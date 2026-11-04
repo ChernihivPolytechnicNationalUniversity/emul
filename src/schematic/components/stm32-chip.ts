@@ -431,7 +431,6 @@ const MODELLED: Record<string, Claim[]> = {
     claim("LTDC, DMA2D and SDRAM display", "tests/sim/lcd.test.ts"),
     claim("MPU memory protection", "tests/sim/stm32f746-mpu.test.ts"),
     claim("Pads burn past absolute maximum", "tests/sim/stm32f746-pad-ratings.test.ts"),
-    claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
     claim("Dies above 4 V supply", T.dies),
   ],
   stm32f429zi: [
@@ -446,7 +445,6 @@ const MODELLED: Record<string, Claim[]> = {
     claim("DMA memory and peripheral transfers", T.f4.dma),
     claim("Sleep and Stop wake-ups", T.f4.lp),
     claim("Pads burn past absolute maximum", "tests/sim/stm32f405-pad-ratings.test.ts"),
-    claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
     claim("Dies above 4 V supply", T.dies),
   ],
 }
@@ -462,7 +460,6 @@ const F40X_MODELLED = [
   claim("I²S audio clocks and standards", "tests/sim/stm32f4-i2s.test.ts"),
   claim("Supply current per peripheral", "tests/sim/ds8626-supply.test.ts"),
   claim("Pads burn past absolute maximum", "tests/sim/stm32f405-pad-ratings.test.ts"),
-  claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
   claim("Dies above 4 V supply", T.dies),
 ]
 const F4X1_MODELLED = [
@@ -476,7 +473,6 @@ const F4X1_MODELLED = [
   claim("I²C master transfers", T.f4.i2c),
   claim("12-bit ADC", T.f4.adc),
   claim("PC13 burns past 3 mA", "tests/sim/blackpill-blink.test.ts"),
-  claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
   claim("Dies above 4 V supply", T.dies),
 ]
 MODELLED.stm32f407vg = F40X_MODELLED
