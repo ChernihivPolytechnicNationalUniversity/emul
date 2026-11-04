@@ -9,7 +9,7 @@ import { DT } from "./speeds"
 import { Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { wireCurrents } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
-import { encodeFrame, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
+import { encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { bounceFlips, bounceSeed } from "./bounce"
 import { nextPulseEdge, pulseHigh, pulseTiming, type PulseEdge, type PulseTiming } from "./pulse"
 import { createDigitalPart, type DigitalPart } from "./digital"
@@ -385,6 +385,8 @@ const MAX_PART_EDGES = 10000
 const AUDIO_CHUNK = 4096
 
 /** Everything the UI needs after a batch of steps. Plain data: it crosses a worker boundary. */
+export type PortStatus = { board: string; chip: string; plugged: boolean; baud: number; frame: string; text: string; framingErrors: number; parityErrors: number; breaks: number }
+
 export type Snapshot = {
   time: number
   converged: boolean
@@ -424,6 +426,8 @@ export type Snapshot = {
   mcus: Record<string, McuStatus>
   /** Serial terminals: what each has received so far. */
   terminals: Record<string, { text: string; framingErrors: number; parityErrors: number; breaks: number }>
+  /** The PC's serial ports (board USB bridges), by port id: which board, the bridge chip, the cable, and what arrived. */
+  ports: Record<string, PortStatus>
   /** Digital parts' own state (an EEPROM's contents), by object id. */
   digital: Record<string, unknown>
   /** Display panels by object id: a new RGBA frame when the picture changed (null: as before), and the panel's verdict on the signal. */
@@ -461,6 +465,14 @@ export class SimLoop {
   private readonly bridgeTerminal = new Map<string, TerminalInstance>()
   /** Terminals on a bridge's PC end: the PC is on USB, so their own drivers stay off the lines. */
   private readonly hostedTerminals = new Set<string>()
+  /**
+   * The PC's serial ports: one per board USB-serial bridge (an FT232RL, a 16U2, a CP2102, the
+   * ST-LINK's VCP), there whenever the board is on the field — no wire to the bridge's pins. A
+   * port is a terminal without pins: it hears the bridge's RXD net and sends through its TXD.
+   */
+  private readonly ports = new Map<string, TerminalInstance & { board: string; chip: string; usb: string; sending: boolean }>()
+  /** A bridge's TXD pin (pin key) → its port. */
+  private readonly bridgePort = new Map<string, TerminalInstance>()
   private digitalParts = new Map<string, DigitalPart>()
   /** Solved nodes of the pins each sensing part reads, refreshed with the digital nets. */
   private senseNodes = new Map<DigitalPart, Map<string, number>>()
@@ -666,6 +678,16 @@ export class SimLoop {
       }
     }
     for (const id of [...this.terminals.keys()]) if (!seen.has(id)) this.terminals.delete(id)
+    // Ports follow the boards that have a bridge; a port keeps its settings and text while its board stays.
+    const portIds = new Set<string>()
+    for (const obj of this.doc.objects) {
+      const out = getDef(obj.def)?.pins.find((p) => p.hostSerial === "out")
+      if (!out) continue
+      const id = `${obj.id}:${out.id}`
+      portIds.add(id)
+      if (!this.ports.has(id)) this.ports.set(id, Object.assign(new TerminalInstance(id, uartFormat(115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false }))
+    }
+    for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
   }
 
   /**
@@ -894,6 +916,22 @@ export class SimLoop {
       t.txNet = engine?.net.pinNet.get(pinKey(t.object, "TX"))
       if (t.txNet !== undefined) netFor(root(t.txNet)).terminal = true
       if (t.rxNet !== undefined) netFor(root(t.rxNet)).rx.push(t)
+    }
+    // Ports: the bridge's RXD net is what they hear, its TXD net where their bytes go.
+    this.bridgePort.clear()
+    for (const port of this.ports.values()) {
+      const pins = getDef(this.doc.objects.find((o) => o.id === port.board)?.def ?? "")?.pins ?? []
+      const rx = pins.find((p) => p.hostSerial === "in")
+      const tx = pins.find((p) => p.hostSerial === "out")
+      // A pin nothing is wired to has no pin net; the board's own node behind it still does.
+      const node = (pin: string) => engine?.net.pinNet.get(pinKey(port.board, pin)) ?? engine?.net.nodeNet.get(pinKey(port.board, pin))
+      port.rxNet = rx && node(rx.id)
+      port.txNet = tx && node(tx.id)
+      if (port.rxNet !== undefined) netFor(root(port.rxNet)).rx.push(port)
+      // The TX net joins the exact-time path once the PC has sent something: until then the bridge
+      // just idles it high, which the solver shows (and a pad's pull against it) as it is.
+      if (port.txNet !== undefined && port.sending) netFor(root(port.txNet)).terminal = true
+      if (tx) this.bridgePort.set(pinKey(port.board, tx.id), port)
     }
     // Terminals wired to a bridge's PC end: the bridge's TXD sends what they type, and they load neither line.
     this.bridgeTerminal.clear()
@@ -1451,9 +1489,16 @@ export class SimLoop {
 
   /** Text typed into a terminal: encoded in its charset, framed at its baud, onto its TX net. */
   sendSerial(object: string, text: string) {
-    const t = this.terminals.get(object)
+    const port = this.ports.get(object)
+    const t = this.terminals.get(object) ?? port
     const engine = this.engine
     if (!t || !engine) return
+    // A port talks over the board's USB: with the cable out, the PC has nothing to send through.
+    if (port && !this.portPlugged(port)) return
+    if (port && !port.sending) {
+      port.sending = true
+      this.mapInputs(true)
+    }
     // A core in a worker may already be running the next step: start the frame past it.
     let at = Math.max(t.txBusyUntil, engine.time + DT * (this.spawnCore ? 3 : 1))
     for (const byte of encodeText(text, t.charset)) {
@@ -1467,9 +1512,24 @@ export class SimLoop {
     t.txBusyUntil = at
   }
 
+  /** A PC port's line settings, as its terminal app sets them (baud, "8N1"-style frame). */
+  setPortFormat(id: string, baud: number, frame: string) {
+    const port = this.ports.get(id)
+    const f = parseFormatName(frame)
+    if (!port || !f || !(baud > 0)) return
+    const format = uartFormat(baud, f)
+    if (sameFormat(port.format, format)) return
+    port.format = format
+    port.decoder.format = format
+  }
+
+  private portPlugged(port: { usb: string }) {
+    return this.readPart(port.usb).on !== false
+  }
+
   /** Terminal TX levels for the analog engine, and received frames, as of `time`. */
   private serviceTerminals(time: number) {
-    for (const t of this.terminals.values()) {
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) {
       while (t.txEdges.length && t.txEdges[0].time <= time) {
         this.padsDirty = true
         const e = t.txEdges.shift()!
@@ -1488,6 +1548,8 @@ export class SimLoop {
       }
       // A core in a worker hands its edges over a step late: the decoder stays a step behind them.
       t.decoder.poll(this.pipelined ? time - DT : time)
+      // A port hears nothing while its board's USB is out: the bridge is not on the PC.
+      if (this.ports.has(t.object) && !this.portPlugged(this.ports.get(t.object)!)) t.decoder.words.length = 0
       if (t.decoder.words.length) {
         // Characters only: a frame with a parity or framing error, or a break, is counted, not shown.
         const bytes = t.decoder.words.filter((w) => !w.break && !w.framingError && !w.parityError).map((w) => w.value & 0xff)
@@ -1517,8 +1579,10 @@ export class SimLoop {
     if (bridge) {
       const key = pinKey(object, bridge.id)
       return () => {
+        // The bridge idles high; whoever sends — a port, or a terminal wired to the bridge — pulls it low.
         const t = this.bridgeTerminal.get(key)
-        return !t || t.txLevel ? "high" : "low"
+        const port = this.bridgePort.get(key)
+        return (!t || t.txLevel) && (!port || port.txLevel) ? "high" : "low"
       }
     }
     const inst = this.mcus.get(object)
@@ -1993,7 +2057,7 @@ export class SimLoop {
     this.deferred.length = 0
     this.appliedDrive.clear()
     this.digitalNow = 0
-    for (const t of this.terminals.values()) {
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) {
       t.text = ""
       t.decoder = new UartReceiver(t.format)
       t.textDecoder = new TextDecoder(t.charset)
@@ -2456,6 +2520,12 @@ export class SimLoop {
       rate: this.rate,
       mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, inst.status()])),
       terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors, parityErrors: t.decoder.parityErrors, breaks: t.decoder.breaks }])),
+      ports: Object.fromEntries(
+        [...this.ports].map(([id, p]) => [
+          id,
+          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks },
+        ]),
+      ),
       digital: Object.fromEntries([...this.digitalParts].map(([id, p]) => [id, p.snapshot()])),
       displays: Object.fromEntries([...this.panels].map(([id, p]) => [id, { width: p.spec.width, height: p.spec.height, ...this.capturePanel(p) }])),
     }

@@ -180,8 +180,8 @@ const VCP = { y: -1.3, tx: 43.87, rx: 54.03 }
 const pins: PinDef[] = [
   // The ST-LINK's virtual COM port: USART3 of the target on PD8/PD9, reachable over the USB
   // cable on a real board; here as two pins beside CN1 for a serial terminal.
-  { id: "VCP-TX", label: "VCP TX", ...cell({ x: VCP.tx, y: VCP.y }), side: "top", labelAt: "left", kind: "digital", stub: 1, mcu: "PD8", signal: "STLK_RX", fn: "USART3_TX", note: "Target → host; connect to a terminal's RX", printed: true },
-  { id: "VCP-RX", label: "VCP RX", ...cell({ x: VCP.rx, y: VCP.y }), side: "top", labelAt: "right", kind: "digital", stub: 1, mcu: "PD9", signal: "STLK_TX", fn: "USART3_RX", note: "Host → target; connect to a terminal's TX", printed: true },
+  { id: "VCP-TX", label: "VCP TX", ...cell({ x: VCP.tx, y: VCP.y }), side: "top", labelAt: "left", kind: "digital", stub: 1, mcu: "PD8", signal: "STLK_RX", fn: "USART3_TX", note: "Target → host: what the board sends to the PC over the ST-LINK's USB (it shows as a port in the Computer panel). A terminal's RX here is the PC listening", printed: true, hostSerial: "in" },
+  { id: "VCP-RX", label: "VCP RX", ...cell({ x: VCP.rx, y: VCP.y }), side: "top", labelAt: "right", kind: "digital", stub: 1, mcu: "PD9", signal: "STLK_TX", fn: "USART3_RX", note: "Host → target: the ST-LINK's TX, idling high while CN1's USB powers it — what the PC sends. A terminal's TX here is the PC typing over USB", printed: true, hostSerial: "out", hostDriver: "$stlinktx", hostChip: "ST-LINK" },
   ...header("CN8", "left", ZIO.cn8, CN8_OUTER, CN8_INNER),
   ...header("CN9", "left", ZIO.cn9, CN9_OUTER, CN9_INNER),
   ...header("CN7", "right", ZIO.cn7 + CN7_SHIFT, CN7_OUTER, CN7_INNER),
@@ -245,6 +245,14 @@ const model: Element[] = [
   { kind: "R", a: "$3v3", b: V3V3, value: 0.02 },
   // IOREF, AVDD and AREF all sit on the 3.3 V rail.
   { kind: "SHORT", nodes: [V3V3, "CN8-3", "CN10-1", "CN7-6"] },
+  // The ST-LINK/V2-1's virtual COM port (UM1974: USART3 on PD8/PD9 through closed solder
+  // bridges): its TX drives PD9 from the 3.3 V the ST-LINK makes out of CN1's USB, so it is there
+  // only with the cable in. The loop drives it with what the PC sends.
+  { kind: "REG", in: "$usbsw", out: "$stlk", gnd: GND, value: 3.3, dropout: 0.3, imax: 0.1 },
+  { kind: "GPIO", node: "$stlinktx", vddNode: "$stlk", drive: { ohms: 40 } },
+  { kind: "R", a: "$stlinktx", b: "VCP-RX", value: 1 },
+  // Its RX listens on PD8 with a weak pull-up (the F103's input pull-up, ~40 kΩ, DS5319 Table 35).
+  { kind: "R", a: "$stlk", b: "VCP-TX", value: 40e3 },
   // The RESET button shorts NRST (held up by the MCU's internal pull-up) to ground.
   { kind: "SW", a: NRST, b: GND, part: "RESET", closed: "pressed" },
   // User LEDs. LD1 shares PB0 with D33 (SB120), LD2 and LD3 hang on pins the headers don't reach.

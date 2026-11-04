@@ -429,7 +429,7 @@ const pins: PinDef[] = [
     note,
     printed: true,
     // A terminal on the CP2102's TXD/RXD is the PC on the USART1 USB: the bridge drives the line.
-    ...(id === "VCP-RX" ? { hostSerial: "out" as const, hostDriver: "$cp2102txd" } : id === "VCP-TX" ? { hostSerial: "in" as const } : {}),
+    ...(id === "VCP-RX" ? { hostSerial: "out" as const, hostDriver: "$cp2102txd", hostChip: "CP2102" } : id === "VCP-TX" ? { hostSerial: "in" as const } : {}),
   })),
   ...line("P6", [SDMMC], countup(1, 9), { x: S.sdmmc.x, y: S.sdmmc.y, side: "top", stub: 5, labelAt: "bottom" }),
   ...line("P3", [QSPI], countup(1, 8), { x: S.qspi.x, y: S.qspi.y, side: "top", stub: 5, labelAt: "bottom" }),

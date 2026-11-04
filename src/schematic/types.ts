@@ -46,6 +46,8 @@ export type PinDef = {
    * "in": the bridge's RXD, which the terminal listens to.
    */
   hostSerial?: "in" | "out"
+  /** The bridge chip behind a `hostSerial` pin (FT232RL, ATmega16U2, CP2102, ST-LINK): how the PC names the port. */
+  hostChip?: string
   /** The node of the bridge's TXD driver when it is not the pin itself (behind the bridge's power switch). */
   hostDriver?: string
 }

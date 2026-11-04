@@ -5,7 +5,7 @@ import { TopologyGate } from "./topology"
 import { benchAudio } from "./audio"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
-import type { LogicChunk, McuStatus, Probe, Snapshot } from "./loop"
+import type { LogicChunk, McuStatus, PortStatus, Probe, Snapshot } from "./loop"
 import type { FromWorker, ToWorker } from "./worker"
 import type { DebugStop, InspectReply } from "@/debug/protocol"
 import type { DebugBridge } from "@/debug/session"
@@ -47,7 +47,9 @@ export type SimReadout = {
   /** State of the emulated MCU on a board object, when it has firmware. */
   mcu: (object: string) => McuStatus | undefined
   /** What a serial terminal has received. */
-  terminal: (object: string) => { text: string; framingErrors: number } | undefined
+  terminal: (object: string) => { text: string; framingErrors: number; parityErrors: number; breaks: number } | undefined
+  /** The PC's serial ports (board USB bridges), by port id. */
+  ports: Record<string, PortStatus>
   /** A digital part's own state (an EEPROM's bytes). */
   digital: (object: string) => unknown
   /** What a display panel object shows. */
@@ -74,6 +76,7 @@ const idle: SimReadout = {
   readings: () => [],
   mcu: () => undefined,
   terminal: () => undefined,
+  ports: {},
   digital: () => undefined,
   display: () => undefined,
 }
@@ -107,6 +110,7 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
     probe: (id) => s.probes[id],
     mcu: (object) => s.mcus[object],
     terminal: (object) => s.terminals[object],
+    ports: s.ports ?? {},
     digital: (object) => s.digital[object],
     display: (object) => displays.get(object),
   }
@@ -287,6 +291,7 @@ export function useSimulation(
 
   /** Type into a serial terminal on the field. */
   const sendSerial = React.useCallback((object: string, text: string) => send({ t: "serial", object, text }), [send])
+  const setPortFormat = React.useCallback((id: string, baud: number, frame: string) => send({ t: "portFormat", id, baud, frame }), [send])
 
   // Pausing freezes the picture: the last state stays on screen, marked paused, until a restart.
   const sim = React.useMemo<SimReadout>(() => {
@@ -298,5 +303,5 @@ export function useSimulation(
   const [simStore] = React.useState(() => new SimStore())
   React.useLayoutEffect(() => simStore.push(sim), [simStore, sim])
 
-  return { sim, simStore, restart, started, sendSerial, debug }
+  return { sim, simStore, restart, started, sendSerial, setPortFormat, debug }
 }
