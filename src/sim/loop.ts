@@ -58,6 +58,8 @@ const LOGIC_HIGH = 0.7 * 3.3
 const LOGIC_LOW = 0.3 * 3.3
 const PIPELINED_PULSE_LEAD_STEPS = 4
 const FOLLOWS_WITHIN = DT / 2
+/** Times this close count as the same instant on the digital path. */
+const EDGE_EPS = 1e-12
 const SOURCE_REFRESH = 1e-3
 
 /** A serial terminal on the field: what it has received, and where its bits go. */
@@ -472,6 +474,20 @@ export class SimLoop {
   private sensedBy = new Map<DigitalPart, { ground: () => number }>()
   private partLevels = new Map<string, boolean>()
   private pendingEdges: { time: number; apply: () => void }[] = []
+  /**
+   * Part drives timed past the present (a slave holding a line for 30 µs, a delayed reply): kept
+   * here, in time order, until the cores and the solver reach their time — applied at once,
+   * they would decide the net's level before the moment they describe. Each is keyed by its
+   * driver: a part that drives the same pin again re-plans from that time on.
+   */
+  private deferred: { time: number; driver: string; apply: () => void }[] = []
+  /**
+   * What each part pin drives as applied on its net (key object/pin): the solver reads this,
+   * not the part's own `drive`, which already answers with drives deferred to later.
+   */
+  private readonly appliedDrive = new Map<string, boolean | null>()
+  /** The present of the digital path: the time of the core whose edges are being delivered, or the solver's. */
+  private digitalNow = 0
   private dispatching = 0
   /** RGB panels, by object id: their wiring to cores, and an instance of our own for one no core drives. */
   private panels = new Map<string, PanelWiring & { own: PanelInstance }>()
@@ -1322,8 +1338,41 @@ export class SimLoop {
     for (const edge of part.out.splice(0, part.out.length)) {
       const node = (engine.net.pinNet.get(pinKey(part.object, edge.pin)) ?? engine.net.nodeNet.get(pinKey(part.object, edge.pin)))
       const net = this.digitalNet(node)
-      if (net) this.queueEdge(edge.time, () => this.setDriver(net, `${part.object}/${edge.pin}`, edge.level, edge.time, false, node!))
+      if (!net) continue
+      const driver = `${part.object}/${edge.pin}`
+      const apply = () => {
+        this.appliedDrive.set(driver, edge.level)
+        this.setDriver(net, driver, edge.level, edge.time, false, node!)
+      }
+      // A new drive re-plans the pin: what the part had scheduled from then on is void.
+      if (this.deferred.length) this.deferred = this.deferred.filter((d) => d.driver !== driver || d.time < edge.time)
+      if (edge.time > this.digitalNow + EDGE_EPS) this.defer(edge.time, driver, apply)
+      else this.queueEdge(edge.time, apply)
     }
+    if (!this.dispatching) this.flushPartEdges()
+  }
+
+  private defer(time: number, driver: string, apply: () => void) {
+    let k = this.deferred.length
+    while (k > 0 && this.deferred[k - 1].time > time) k--
+    this.deferred.splice(k, 0, { time, driver, apply })
+  }
+
+  /** When the next deferred drive is due, or Infinity. */
+  private nextDeferred() {
+    return this.deferred.length ? this.deferred[0].time : Infinity
+  }
+
+  /** The present moved to `time`: deferred drives due by then go onto their nets, in order. */
+  private releaseDeferred(time: number) {
+    if (time > this.digitalNow) this.digitalNow = time
+    if (!this.deferred.length || this.deferred[0].time > time + EDGE_EPS) return
+    this.dispatching++
+    while (this.deferred.length && this.deferred[0].time <= time + EDGE_EPS) {
+      const d = this.deferred.shift()!
+      this.queueEdge(d.time, d.apply)
+    }
+    this.dispatching--
     if (!this.dispatching) this.flushPartEdges()
   }
 
@@ -1342,6 +1391,8 @@ export class SimLoop {
   /** Edges a core made in the run just done: onto their nets, to terminals, parts and other cores. */
   private deliverDigital(inst: McuInstance): boolean {
     const out = inst.mcu.drainEdges()
+    // The present is where this core stands: a part's reply timed after it waits for it.
+    this.digitalNow = inst.mcu.time + inst.offset
     if (!out.length) return false
     this.dispatching++
     for (const e of out) {
@@ -1386,8 +1437,9 @@ export class SimLoop {
       let lead = lagNow
       for (const i of group) if (i !== lag && i.mcu.running) lead = Math.max(lead, i.mcu.time + i.offset)
       // A core alone has no peer to keep pace with: it stops at each of its own edges (`yieldOnOutput`) and goes on.
-      const until = group.length === 1 ? end : Math.min(end, Math.max(lead, lagNow + LOCKSTEP_LEAD))
+      const until = Math.min(group.length === 1 ? end : Math.min(end, Math.max(lead, lagNow + LOCKSTEP_LEAD)), Math.max(lagNow, this.nextDeferred()))
       lag.mcu.runUntil(until - lag.offset)
+      this.releaseDeferred(lag.mcu.time + lag.offset)
       // Edges out, and whatever the peers answered synchronously to a late-applied edge.
       for (let round = 0; round < 8; round++) {
         let any = false
@@ -1503,8 +1555,9 @@ export class SimLoop {
     const part = this.digitalParts.get(object)
     if (part) {
       if (part.analog?.(node) !== undefined) return () => part.analog!(node) ?? null
+      const key = `${object}/${node}`
       return () => {
-        const d = part.drive(node)
+        const d = this.appliedDrive.has(key) ? this.appliedDrive.get(key)! : part.drive(node)
         return d === null ? null : d ? "high" : "low"
       }
     }
@@ -1937,6 +1990,9 @@ export class SimLoop {
     for (const part of this.digitalParts.values()) part.reset()
     this.partLevels.clear()
     this.pendingEdges.length = 0
+    this.deferred.length = 0
+    this.appliedDrive.clear()
+    this.digitalNow = 0
     for (const t of this.terminals.values()) {
       t.text = ""
       t.decoder = new UartReceiver(t.format)
@@ -1950,6 +2006,9 @@ export class SimLoop {
   private rebuild(adopt: boolean) {
     this.padsDirty = true
     this.pendingEdges.length = 0
+    this.deferred.length = 0
+    this.appliedDrive.clear()
+    this.digitalNow = 0
     this.pinReaders = []
     const prev = this.engine
     const next = new Engine(buildNetlist({ ...this.doc, parts: {} }, this.damage, undefined, this.probeKeys()))
@@ -2052,6 +2111,7 @@ export class SimLoop {
     const read = this.readPart
     const mcus = [...this.mcus.values()].filter((m) => m.mcu.loaded)
     for (let i = 0; i < steps; i++) {
+      this.releaseDeferred(engine.time)
       if (this.heldReleases.size) this.releaseHeld(engine.time)
       if (this.bouncing.size) this.applyBounce(engine.time)
       if (this.contactPlan.length) this.applyContacts(engine.time)
@@ -2141,10 +2201,12 @@ export class SimLoop {
       for (const inst of active) {
         if (inst.coupled) continue
         const target = engine.time + DT - inst.base
-        // A core with digital parts on its nets yields at every edge it makes.
+        // A core with digital parts on its nets yields at every edge it makes, and stops where
+        // a part's deferred drive is due so that it reads the line as it is then.
         while (inst.mcu.time < target && inst.mcu.running) {
-          inst.mcu.runUntil(target)
+          inst.mcu.runUntil(Math.min(target, Math.max(inst.mcu.time, this.nextDeferred() - inst.base)))
           this.deliverDigital(inst)
+          this.releaseDeferred(inst.mcu.time + inst.base)
         }
       }
       if (coupled.length) this.runLockstep(coupled, engine.time + DT)
@@ -2185,6 +2247,7 @@ export class SimLoop {
         if (now.size !== was.size) refresh = true
         else for (const [key, level] of now) if (was.get(key) !== level) refresh = true
       }
+      this.releaseDeferred(engine.time + DT)
       this.serviceTerminals(engine.time + DT)
       for (const part of this.digitalParts.values())
         if (part.tick) {
@@ -2240,7 +2303,7 @@ export class SimLoop {
    * a part's scan), no pad sampled at random from a duty. 1 when it must go step by step.
    */
   private quietSteps(engine: Engine, inst: McuInstance, left: number): number {
-    if (left < 2 || this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || !inst.padsLive) return 1
+    if (left < 2 || this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || !inst.padsLive) return 1
     // An in-process core's PWM pads are sampled step by step as they run (`quietDuty`); a worker's are not.
     if (inst.sampled.size && inst.mcu instanceof RemoteCore) return 1
     for (const t of this.terminals.values()) if (t.txEdges.length) return 1
