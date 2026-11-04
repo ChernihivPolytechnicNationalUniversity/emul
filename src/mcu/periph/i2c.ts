@@ -215,8 +215,8 @@ export class I2c extends RegBlock implements Clocked {
       const ccr = this.regs[0x1c >>> 2]
       const div = Math.max(1, ccr & 0xfff)
       if (ccr & 0x8000) {
-        // Fast mode: 2:1 or 16:9 low:high.
-        return ccr & 0x4000 ? { low: 9 * div * scale, high: 16 * div * scale } : { low: 2 * div * scale, high: div * scale }
+        // Fast mode, RM0090 §27.6.8: DUTY=0 Tlow:Thigh = 2:1; DUTY=1 Tlow = 16 × CCR, Thigh = 9 × CCR.
+        return ccr & 0x4000 ? { low: 16 * div * scale, high: 9 * div * scale } : { low: 2 * div * scale, high: div * scale }
       }
       return { low: div * scale, high: div * scale }
     }
