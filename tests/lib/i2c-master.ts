@@ -12,10 +12,11 @@ export class I2cTestMaster {
   private partScl: boolean | null = null
   private sda = true
   private scl = true
-  constructor(
-    private readonly part: DigitalPart,
-    readonly half = 5e-6,
-  ) {
+  private readonly part: DigitalPart
+  readonly half: number
+  constructor(part: DigitalPart, half = 5e-6) {
+    this.part = part
+    this.half = half
     part.input("SDA", true, 0)
     part.input("SCL", true, 0)
   }
