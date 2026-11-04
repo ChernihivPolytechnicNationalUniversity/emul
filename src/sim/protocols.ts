@@ -196,7 +196,11 @@ export function decodeI2c(sda: EdgeSeries, scl: EdgeSeries, from: number, to: nu
           read = (value & 1) === 1
           frames.push({ start: byteStart, end, channel: 0, text: `0x${(value >> 1).toString(16).toUpperCase().padStart(2, "0")} ${read ? "R" : "W"} ${ack ? "A" : "N"}`, kind: ack ? "control" : "error", value: value >> 1 })
           first = false
-        } else frames.push({ start: byteStart, end, channel: 0, text: `${byteText(value)} ${ack ? "A" : "N"}`, kind: ack ? "data" : "error", value })
+        } else {
+          // The master receiver NACKs the byte it wants last (UM10204 §3.1.6): the normal end of a
+          // read. Only a slave receiver's NACK is a refusal.
+          frames.push({ start: byteStart, end, channel: 0, text: `${byteText(value)} ${ack ? "A" : "N"}`, kind: ack || read ? "data" : "error", value })
+        }
         bit = 0
         value = 0
       }
