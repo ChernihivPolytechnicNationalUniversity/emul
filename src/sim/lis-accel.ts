@@ -9,6 +9,7 @@
  */
 import type { PartState } from "@/schematic/types"
 import type { DigitalEdge, DigitalPart } from "./digital-part"
+import { spiFormat, SpiSlavePort } from "./spi-bits"
 
 export type LisVariant = "lis302dl" | "lis3dsh"
 export type LisPins = { cs: string; sck: string; mosi: string; miso: string; int1: string; int2: string }
@@ -91,17 +92,13 @@ export class LisAccelerometer implements DigitalPart {
   private readonly resetValue = new Uint8Array(128)
   private accel = { x: 0, y: 0, z: 1 }
 
-  // SPI framing
-  private cs = true
-  private sck = true
-  private mosi = false
-  private bits = 0
-  private shift = 0
+  // SPI framing (DS §5.2): mode 3 — SPC idles high, SDO changes on the falling edge, SDI is
+  // captured on the rising one; the first byte is RW + address, then data. SDO is released (internal
+  // pull-up, DS302 Table 5 note 3, DS3DSH Fig. 3 note 2) while no transfer is in progress.
+  private readonly port: SpiSlavePort
   private cmd = -1
   private addr = 0
   private reading = false
-  private outByte = 0
-  private misoDrive: boolean | null = null
   private intDrive: [boolean | null, boolean | null] = [null, null]
 
   // Sampling
@@ -121,6 +118,21 @@ export class LisAccelerometer implements DigitalPart {
     this.variant = variant
     this.pins = [pins.cs, pins.sck, pins.mosi, pins.miso, pins.int1, pins.int2]
     this.outputs = [pins.miso, pins.int1, pins.int2]
+    this.port = new SpiSlavePort({ cs: pins.cs, sck: pins.sck, mosi: pins.mosi, miso: pins.miso }, spiFormat({ cpol: 1, cpha: 1 }), {
+      onSelect: () => {
+        this.cmd = -1
+        this.reading = false
+      },
+      onWord: (byte) => this.onByte(byte),
+      // "The chip drives SDO at the start of bit 8": the read data follows the command byte. 3-wire
+      // (SIM): output would go on SDI (not modelled), so MISO stays released.
+      nextWord: () => {
+        if (!this.reading || this.sim()) return null
+        const v = this.readReg(this.addr)
+        this.addr = this.nextAddr()
+        return v
+      },
+    }, this.out)
     if (variant === "lis302dl") this.mapLis302()
     else this.mapLis3dsh()
     this.reset()
@@ -242,10 +254,9 @@ export class LisAccelerometer implements DigitalPart {
   }
 
   reset() {
-    this.bits = 0
     this.cmd = -1
     this.reading = false
-    this.setMiso(null, this.lastTime)
+    this.port.reset()
     this.softReset()
   }
 
@@ -265,7 +276,7 @@ export class LisAccelerometer implements DigitalPart {
   interact(_part: string, _state: PartState, _time: number) {}
 
   drive(pin: string): boolean | null {
-    if (pin === this.p.miso) return this.misoDrive
+    if (pin === this.p.miso) return this.port.drive(pin)
     if (pin === this.p.int1) return this.intDrive[0]
     if (pin === this.p.int2) return this.intDrive[1]
     return null
@@ -273,37 +284,12 @@ export class LisAccelerometer implements DigitalPart {
 
   input(pin: string, level: boolean, time: number) {
     this.advance(time)
-    if (pin === this.p.cs) {
-      if (level === this.cs) return
-      this.cs = level
-      // DS §5.2: CS low starts a transaction, CS high ends it; SDO is released (internal pull-up,
-      // DS302 Table 5 note 3, DS3DSH Fig. 3 note 2) while no transfer is in progress.
-      this.bits = 0
-      this.shift = 0
-      this.cmd = -1
-      this.reading = false
-      if (level) this.setMiso(null, time)
-      return
-    }
-    if (pin === this.p.mosi) {
-      this.mosi = level
-      return
-    }
-    if (pin !== this.p.sck) return
-    if (level === this.sck) return
-    this.sck = level
-    if (this.cs) return // CPOL=1: SPC stopped high while CS is high; ignored
-    if (level) this.onRise()
-    else this.onFall(time)
+    this.port.input(pin, level, time)
   }
 
-  /** DS §5.2: SDI is captured on the rising edge of SPC. */
-  private onRise() {
-    this.shift = ((this.shift << 1) | (this.mosi ? 1 : 0)) & 0xff
-    this.bits++
-    if (this.bits % 8) return
-    if (this.bits === 8) {
-      this.cmd = this.shift
+  private onByte(byte: number) {
+    if (this.cmd < 0) {
+      this.cmd = byte
       this.reading = (this.cmd & 0x80) !== 0 // bit 0 = RW, 1 = read
       // LIS302DL (§5.2): bit 1 = MS, bits 2–7 = AD5..0. LIS3DSH (§5.2 text): bits 1–7 = AD6..0,
       // no MS bit; auto-increment is CTRL_REG6.ADD_INC alone. Fig. 7–12 of DS3DSH still draw
@@ -315,21 +301,9 @@ export class LisAccelerometer implements DigitalPart {
       return
     }
     if (!this.reading) {
-      this.writeReg(this.addr, this.shift, this.lastTime)
+      this.writeReg(this.addr, byte, this.lastTime)
       this.addr = this.nextAddr()
     }
-  }
-
-  /** DS §5.2: SDO is driven on the falling edge; "the chip drives SDO at the start of bit 8". */
-  private onFall(time: number) {
-    if (!this.reading || this.bits < 8) return
-    if (this.sim()) return // 3-wire: output would go on SDI (not modelled); MISO stays released
-    const b = this.bits % 8
-    if (b === 0) {
-      this.outByte = this.readReg(this.addr)
-      this.addr = this.nextAddr()
-    }
-    this.setMiso(((this.outByte >>> (7 - b)) & 1) === 1, time)
   }
 
   private nextAddr(): number {
@@ -339,12 +313,6 @@ export class LisAccelerometer implements DigitalPart {
     }
     // DS3DSH §5.2 / Table 28 ADD_INC. Past 7Fh: wraps (undocumented).
     return this.regs[0x25] & 0x10 ? (this.addr + 1) & 0x7f : this.addr
-  }
-
-  private setMiso(level: boolean | null, time: number) {
-    if (this.misoDrive === level) return
-    this.misoDrive = level
-    this.out.push({ pin: this.p.miso, level, time })
   }
 
   // --- Registers -----------------------------------------------------------------------------

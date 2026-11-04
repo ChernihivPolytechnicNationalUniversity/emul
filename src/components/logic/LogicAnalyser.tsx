@@ -25,6 +25,15 @@ const SPAN_ITEMS = LOGIC_SPANS.map((t) => ({ value: String(t), label: formatSI(t
 const BAUD_ITEMS = BAUDS.map((b) => ({ value: String(b), label: `${b} Bd` }))
 const FRAMES = ["8N1", "8E1", "8O1", "8N2", "7E1", "7O1", "7N1", "8N1.5", "9N1"]
 const FRAME_ITEMS = [...FRAMES.map((f) => ({ value: f, label: f })), ...FRAMES.map((f) => ({ value: `${f}/inv`, label: `${f} inv` }))]
+const WORDS = [8, 16, 12, 9, 4]
+const WORD_ITEMS = WORDS.flatMap((b) => [
+  { value: `${b}m`, label: `${b}-bit MSB` },
+  { value: `${b}l`, label: `${b}-bit LSB` },
+])
+const CS_ITEMS = [
+  { value: "low", label: "CS̅ low" },
+  { value: "high", label: "CS high" },
+]
 const MODE_ITEMS = ["00", "01", "10", "11"].map((m) => ({ value: m, label: `Mode ${Number(m[0]) * 2 + Number(m[1])}` }))
 
 const ROLES: Record<Protocol, { key: string; label: string; optional?: boolean }[]> = {
@@ -74,7 +83,7 @@ function decode(store: LogicStore, cfg: DecoderConfig, from: number, to: number)
     const mosi = series("mosi")
     const miso = series("miso")
     if (sck)
-      for (const f of decodeSpi(sck, mosi, miso, series("cs"), { cpol: cfg.cpol, cpha: cfg.cpha }, pre, to))
+      for (const f of decodeSpi(sck, mosi, miso, series("cs"), { cpol: cfg.cpol, cpha: cfg.cpha, bits: cfg.spiBits ?? 8, lsbFirst: cfg.lsbFirst ?? false, csActiveHigh: cfg.csActiveHigh ?? false }, pre, to))
         out.push({ channel: f.channel === 1 ? cfg.roles.miso : (cfg.roles.mosi ?? cfg.roles.sck), frame: f })
   } else if (cfg.protocol === "i2c") {
     const sda = series("sda")
@@ -402,6 +411,38 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
               {["00", "01", "10", "11"].map((m) => (
                 <SelectItem key={m} value={m} className="text-xs">
                   Mode {Number(m[0]) * 2 + Number(m[1])}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {decoder.protocol === "spi" && (
+          <Select
+            value={`${decoder.spiBits ?? 8}${decoder.lsbFirst ? "l" : "m"}`}
+            items={WORD_ITEMS}
+            onValueChange={(v) => v !== null && onDecoderChange({ ...decoder, spiBits: Number.parseInt(v, 10), lsbFirst: v.endsWith("l") })}
+          >
+            <SelectTrigger size="sm" className="h-6 w-24 text-[0.6875rem]" aria-label="SPI word">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {WORD_ITEMS.map((w) => (
+                <SelectItem key={w.value} value={w.value} className="text-xs">
+                  {w.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {decoder.protocol === "spi" && decoder.roles.cs && (
+          <Select value={decoder.csActiveHigh ? "high" : "low"} items={CS_ITEMS} onValueChange={(v) => v !== null && onDecoderChange({ ...decoder, csActiveHigh: v === "high" })}>
+            <SelectTrigger size="sm" className="h-6 w-20 text-[0.6875rem]" aria-label="Chip select polarity">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {CS_ITEMS.map((c) => (
+                <SelectItem key={c.value} value={c.value} className="text-xs">
+                  {c.label}
                 </SelectItem>
               ))}
             </SelectContent>

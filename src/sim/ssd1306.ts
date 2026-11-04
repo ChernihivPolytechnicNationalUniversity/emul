@@ -20,6 +20,7 @@
  * on the real modules.
  */
 import { I2cSlave, type DigitalEdge, type DigitalPart } from "./digital-part"
+import { spiFormat, SpiSlavePort } from "./spi-bits"
 import type { Screen } from "./screen"
 import { srgbEncode } from "@/lib/srgb"
 
@@ -560,16 +561,30 @@ export class OledSpi implements DigitalPart {
   readonly senses = ["VCC", "GND", "$vdd"] as const
   readonly out: DigitalEdge[] = []
   readonly face: OledFace
-  private level: Record<string, boolean> = { D0: false, D1: false, RES: false, DC: false, CS: true }
-  private shift = 0
-  private bits = 0
-  private lastClock = -Infinity
+  /** 4-wire SPI, mode 0 (mode 3 samples on the same rising edge), write only (SSD1306 §8.1.3). */
+  private readonly port: SpiSlavePort
+  private level: Record<string, boolean> = { RES: false, DC: false }
   private resFell = -Infinity
   private resFloating = true
 
   constructor(object: string, props: Record<string, string>, panel: Panel) {
     this.object = object
     this.face = new OledFace(panel, object)
+    this.port = new SpiSlavePort(
+      { cs: "CS", sck: "D0", mosi: "D1", miso: null },
+      spiFormat(),
+      {
+        // D/C# is read with the eighth bit; nothing reaches the controller while RES# holds it.
+        onWord: (byte, time) => {
+          if (!this.level.RES) return
+          if (this.level.DC) this.face.core.data(byte)
+          else this.face.core.command(byte, time)
+        },
+        minPeriod: SSD1306.spiPeriod,
+        onTooFast: (period, time) => this.face.warn(`SCLK period ${Math.round(period * 1e9)} ns: the SSD1306 needs 100 ns (10 MHz)`, time),
+      },
+      this.out,
+    )
     this.configure(props)
   }
 
@@ -578,8 +593,7 @@ export class OledSpi implements DigitalPart {
   }
 
   reset() {
-    this.shift = 0
-    this.bits = 0
+    this.port.reset()
   }
 
   drive(): boolean | null {
@@ -592,16 +606,18 @@ export class OledSpi implements DigitalPart {
   }
 
   prime(levels: Map<string, boolean>) {
+    this.port.prime(levels)
     for (const [pin, level] of levels) {
-      this.level[pin] = level
+      if (pin === "RES" || pin === "DC") this.level[pin] = level
       if (pin === "RES") this.resFloating = false
     }
   }
 
   input(pin: string, level: boolean, time: number) {
+    this.face.time = Math.max(this.face.time, time)
+    if (this.port.input(pin, level, time)) return
     if (this.level[pin] === level) return
     this.level[pin] = level
-    this.face.time = Math.max(this.face.time, time)
     if (pin === "RES") {
       this.resFloating = false
       if (!level) this.resFell = time
@@ -609,23 +625,7 @@ export class OledSpi implements DigitalPart {
         if (time - this.resFell < SSD1306.resetPulse) this.face.warn(`RES# low for ${Math.round((time - this.resFell) * 1e9)} ns; it must be at least 3 µs`, time)
         else this.face.core.reset()
       }
-      return
     }
-    if (!this.level.RES) return
-    if (pin === "CS") {
-      this.bits = 0
-      this.shift = 0
-      return
-    }
-    if (pin !== "D0" || !level || this.level.CS) return
-    if (time - this.lastClock < SSD1306.spiPeriod - 1e-12) this.face.warn(`SCLK period ${Math.round((time - this.lastClock) * 1e9)} ns: the SSD1306 needs 100 ns (10 MHz)`, time)
-    this.lastClock = time
-    this.shift = ((this.shift << 1) | (this.level.D1 ? 1 : 0)) & 0xff
-    if (++this.bits < 8) return
-    this.bits = 0
-    // D/C# is read with the eighth bit.
-    if (this.level.DC) this.face.core.data(this.shift)
-    else this.face.core.command(this.shift, time)
   }
 
   sense(volts: (pin: string) => number, time: number) {

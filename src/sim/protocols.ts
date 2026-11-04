@@ -5,6 +5,7 @@
  * waveform. Nothing here knows about the MCU: a bit-banged bus decodes the same as a
  * peripheral's.
  */
+import { samplesOn, spiFormat, SpiShifter, type SpiFormat } from "./spi-bits"
 import { sampleFrame, uartFormat, type UartFormat } from "./uart-frame"
 
 /** Level changes of one channel in time order; the level before the first edge is `!levels[0]`. */
@@ -81,57 +82,60 @@ export function decodeUart(rx: EdgeSeries, opts: UartOptions, from: number, to: 
   return frames
 }
 
-export type SpiOptions = { cpol: 0 | 1; cpha: 0 | 1; bits?: number; lsbFirst?: boolean }
+export type SpiOptions = { cpol: 0 | 1; cpha: 0 | 1 } & Partial<Omit<SpiFormat, "cpol" | "cpha">>
 
 /**
- * SPI: data is sampled on the clock's first edge away from idle with CPHA=0, on the second
- * with CPHA=1; `cs` (active low) frames the bytes when it is there, otherwise a pause longer
- * than a byte's worth of clocks starts a new byte. Channels: 0 MOSI, 1 MISO.
+ * SPI, sampled the way the slave parts sample (`spi-bits.ts`): CPHA=0 on the clock's leading
+ * edge, CPHA=1 on the trailing one; words of `bits` in the format's bit order. `cs` frames the
+ * words when it is there (active low unless `csActiveHigh`); otherwise a pause longer than four
+ * clock periods starts a new word. Channels: 0 MOSI, 1 MISO.
  */
 export function decodeSpi(sck: EdgeSeries, mosi: EdgeSeries | null, miso: EdgeSeries | null, cs: EdgeSeries | null, opts: SpiOptions, from: number, to: number): Frame[] {
-  const bits = opts.bits ?? 8
-  // With CPOL=0 the idle is low: the first edge is rising. CPHA=0 samples on it, CPHA=1 on the other.
-  const sampleOnRising = (opts.cpol === 0) === (opts.cpha === 0)
+  const fmt = spiFormat(opts)
   const frames: Frame[] = []
-  let n = 0
-  let vMosi = 0
-  let vMiso = 0
+  const rxMosi = new SpiShifter(fmt)
+  const rxMiso = new SpiShifter(fmt)
   let start = 0
   let lastClock = -Infinity
   let period = Infinity
+  const text = (v: number) => (fmt.bits === 8 ? byteText(v) : `0x${v.toString(16).toUpperCase().padStart(Math.ceil(fmt.bits / 4), "0")}`)
   const flush = (end: number) => {
+    const n = rxMosi.count
     if (n === 0) return
-    if (n === bits) {
-      if (mosi) frames.push({ start, end, channel: 0, text: byteText(vMosi), kind: "data", value: vMosi })
-      if (miso) frames.push({ start, end, channel: 1, text: byteText(vMiso), kind: "data", value: vMiso })
-    } else frames.push({ start, end, channel: 0, text: `${n} bits`, kind: "error" })
-    n = 0
-    vMosi = vMiso = 0
+    if (n === fmt.bits) {
+      if (mosi) frames.push({ start, end, channel: 0, text: text(rxMosi.value), kind: "data", value: rxMosi.value })
+      if (miso) frames.push({ start, end, channel: 1, text: text(rxMiso.value), kind: "data", value: rxMiso.value })
+    } else {
+      // A word cut short by chip select or a pause: shown on every data line that has one.
+      if (mosi || !miso) frames.push({ start, end, channel: 0, text: `${n} bits`, kind: "error" })
+      if (miso) frames.push({ start, end, channel: 1, text: `${n} bits`, kind: "error" })
+    }
+    rxMosi.clear()
+    rxMiso.clear()
   }
+  const inactive = (t: number) => cs !== null && levelAt(cs, t) !== fmt.csActiveHigh
   let i = edgeFrom(sck, from)
   let csIdx = cs ? edgeFrom(cs, from) : 0
   for (; i < sck.count && sck.times[i] < to; i++) {
     const t = sck.times[i]
-    // Chip-select edges before this clock frame the bytes.
+    // Chip-select edges before this clock frame the words.
     if (cs)
       while (csIdx < cs.count && cs.times[csIdx] <= t) {
         flush(cs.times[csIdx])
         csIdx++
       }
-    if ((sck.levels[i] === 1) !== sampleOnRising) continue
-    if (cs && levelAt(cs, t)) continue
-    // A long gap between clocks without a chip select is a byte boundary.
-    if (!cs && n > 0 && t - lastClock > 4 * period) flush(lastClock + period)
-    if (n === 0) start = t - (Number.isFinite(period) ? period / 2 : 0)
-    const bitIndex = opts.lsbFirst ? n : bits - 1 - n
-    if (mosi && levelAt(mosi, t)) vMosi |= 1 << bitIndex
-    if (miso && levelAt(miso, t)) vMiso |= 1 << bitIndex
-    n++
+    if (!samplesOn(sck.levels[i] === 1, fmt)) continue
+    if (inactive(t)) continue
+    // A long gap between clocks without a chip select is a word boundary.
+    if (!cs && rxMosi.count > 0 && t - lastClock > 4 * period) flush(lastClock + period)
+    if (rxMosi.count === 0) start = t - (Number.isFinite(period) ? period / 2 : 0)
+    rxMiso.take(miso ? levelAt(miso, t) : false)
+    const done = rxMosi.take(mosi ? levelAt(mosi, t) : false)
     if (Number.isFinite(lastClock)) period = t - lastClock
     lastClock = t
-    if (n === bits) flush(t + period / 2)
+    if (done) flush(t + period / 2)
   }
-  if (n > 0) flush(lastClock + period / 2)
+  if (rxMosi.count > 0) flush(lastClock + period / 2)
   return frames
 }
 

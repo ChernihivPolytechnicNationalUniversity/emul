@@ -14,6 +14,10 @@ export type DecoderConfig = {
   invert: boolean
   cpol: 0 | 1
   cpha: 0 | 1
+  /** SPI word: bits per word, bit order, chip-select polarity. */
+  spiBits: number
+  lsbFirst: boolean
+  csActiveHigh: boolean
 }
 
-export const DEFAULT_DECODER: DecoderConfig = { protocol: "none", roles: {}, baud: 115200, frame: "8N1", invert: false, cpol: 0, cpha: 0 }
+export const DEFAULT_DECODER: DecoderConfig = { protocol: "none", roles: {}, baud: 115200, frame: "8N1", invert: false, cpol: 0, cpha: 0, spiBits: 8, lsbFirst: false, csActiveHigh: false }
