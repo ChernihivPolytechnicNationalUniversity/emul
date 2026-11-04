@@ -351,7 +351,7 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
           {channels.length === 0 && <span className="text-[0.6875rem] text-muted-foreground">Put the probe (M) on a signal; hold it to add channels.</span>}
         </div>
         <Select value={decoder.protocol} items={PROTOCOLS} onValueChange={(v) => v !== null && setProtocol(v as Protocol)}>
-          <SelectTrigger size="sm" className="h-6 w-20 text-[0.6875rem]" aria-label="Decoder">
+          <SelectTrigger size="sm" className="h-6 w-auto min-w-20 shrink-0 text-[0.6875rem] whitespace-nowrap" aria-label="Decoder">
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="end">

@@ -181,7 +181,7 @@ function PortList({ sources, store, selected, onSelect, onLocate }: { sources: S
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="absolute top-1 right-1 size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    className="absolute top-1/2 right-1.5 size-6 -translate-y-1/2 bg-background/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     onClick={() => onLocate(s.object)}
                     aria-label={`Show ${s.ref} on the bench`}
                   />
