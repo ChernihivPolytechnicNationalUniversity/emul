@@ -173,9 +173,10 @@ export class Eeprom24 implements DigitalPart {
         this.bit++
         return
       case "readAck":
-        // Master ACKs: send the next byte; NACK: done.
-        this.reading = this.sda ? false : true
-        if (!this.sda) this.address = (this.address + 1) % this.size
+        // Master ACKs: send the next byte; NACK: done. The counter moves past the byte sent either
+        // way (DS21709 §7.1: a current address read after it returns the next one).
+        this.reading = !this.sda
+        this.address = (this.address + 1) % this.size
         return
     }
   }
