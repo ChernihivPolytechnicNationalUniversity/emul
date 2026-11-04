@@ -48,6 +48,7 @@ import { Dock, type DockBadge } from "@/components/dock/Dock"
 import { useDockLayout } from "@/components/dock/use-dock-layout"
 import { DEFAULT_LAYOUT, isVisible, show as showDockTab, toggle, type DockTab } from "@/components/dock/dock-layout"
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
+import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore } from "@/components/computer/serial-store"
 import { PortNamer, serialSources, type PortFormat } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
@@ -1431,6 +1432,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     }
   })
   const computerShown = isVisible(dock, "computer")
+  // A port being read in the Computer tab has nothing unread to flag on the bench.
+  const serialUnread = (id: string) => (computerShown && id === (serialSelected ?? serialList[0]?.id) ? { rows: 0, faults: 0 } : serial.unread(id))
   const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
     if (computerShown) return {}
     const u = serial.unread()
@@ -1696,6 +1699,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 onPinPointerUp={onPinPointerUp}
               />
               <PendingWireLayer objects={docObjects} index={index} pending={pending} grid={grid} scale={scale} part="marks" />
+              <PortBadges sources={serialList} objects={docObjects} grid={grid} scale={scale} unread={serialUnread} onOpen={openSerial} />
               {armed && armedAt && <PlacementGhost defId={armed} at={armedAt} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
               {quick && quickPreview && <PlacementGhost defId={quickPreview} at={quick.world} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
               {markRect && (
