@@ -431,6 +431,7 @@ const MODELLED: Record<string, Claim[]> = {
     claim("LTDC, DMA2D and SDRAM display", "tests/sim/lcd.test.ts"),
     claim("MPU memory protection", "tests/sim/stm32f746-mpu.test.ts"),
     claim("Pads burn past absolute maximum", "tests/sim/stm32f746-pad-ratings.test.ts"),
+    claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
     claim("Dies above 4 V supply", T.dies),
   ],
   stm32f429zi: [
@@ -445,6 +446,7 @@ const MODELLED: Record<string, Claim[]> = {
     claim("DMA memory and peripheral transfers", T.f4.dma),
     claim("Sleep and Stop wake-ups", T.f4.lp),
     claim("Pads burn past absolute maximum", "tests/sim/stm32f405-pad-ratings.test.ts"),
+    claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
     claim("Dies above 4 V supply", T.dies),
   ],
 }
@@ -460,6 +462,7 @@ const F40X_MODELLED = [
   claim("I²S audio clocks and standards", "tests/sim/stm32f4-i2s.test.ts"),
   claim("Supply current per peripheral", "tests/sim/ds8626-supply.test.ts"),
   claim("Pads burn past absolute maximum", "tests/sim/stm32f405-pad-ratings.test.ts"),
+  claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
   claim("Dies above 4 V supply", T.dies),
 ]
 const F4X1_MODELLED = [
@@ -473,6 +476,7 @@ const F4X1_MODELLED = [
   claim("I²C master transfers", T.f4.i2c),
   claim("12-bit ADC", T.f4.adc),
   claim("PC13 burns past 3 mA", "tests/sim/blackpill-blink.test.ts"),
+  claim("CRC calculation unit", "tests/sim/stm32-crc.test.ts"),
   claim("Dies above 4 V supply", T.dies),
 ]
 MODELLED.stm32f407vg = F40X_MODELLED
@@ -505,7 +509,6 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("SAI audio interface", 39, "§3.27"),
     gap("Camera interface (DCMI)", 42, "§3.35"),
     gap("Random number generator", 42, "§3.36"),
-    gap("CRC calculation unit", 22, "§3.5"),
     gap("RTC tamper and timestamp", 33, "§3.20"),
     gap("ST system bootloader", 26, "§3.15"),
   ],
@@ -516,7 +519,6 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("SDIO card interface", 38, "§3.27"),
     gap("Camera interface (DCMI)", 40, "§3.32"),
     gap("Random number generator", 40, "§3.33"),
-    gap("CRC calculation unit", 22, "§3.5"),
     gap("RTC tamper and timestamp", 32, "§3.19"),
     gap("ST system bootloader", 25, "§3.13"),
   ],
@@ -525,28 +527,24 @@ const NOT_MODELLED: Record<string, Claim[]> = {
     gap("bxCAN controllers", 39, "§3.29"),
     gap("SDIO card interface", 38, "§3.27"),
     gap("Random number generator", 40, "§3.33"),
-    gap("CRC calculation unit", 22, "§3.5"),
     gap("RTC tamper and timestamp", 32, "§3.19"),
     gap("ST system bootloader", 25, "§3.13"),
   ],
   stm32f411ce: [
     gap("USB OTG full speed", 32, "§3.27"),
     gap("SDIO card interface", 32, "§3.26"),
-    gap("CRC calculation unit", 18, "§3.6"),
     gap("RTC tamper and timestamp", 27, "§3.18"),
     gap("ST system bootloader", 21, "§3.13"),
   ],
   stm32f401ce: [
     gap("USB OTG full speed", 31, "§3.26"),
     gap("SDIO card interface", 30, "§3.25"),
-    gap("CRC calculation unit", 16, "§3.5"),
     gap("RTC tamper and timestamp", 26, "§3.17"),
     gap("ST system bootloader", 19, "§3.12"),
   ],
   stm32f401cc: [
     gap("USB OTG full speed", 30, "§3.26"),
     gap("SDIO card interface", 29, "§3.25"),
-    gap("CRC calculation unit", 16, "§3.5"),
     gap("RTC tamper and timestamp", 25, "§3.17"),
     gap("ST system bootloader", 18, "§3.12"),
   ],

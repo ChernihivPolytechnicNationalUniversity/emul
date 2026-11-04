@@ -19,6 +19,7 @@ import { Exti, Gpio, GPIO_PORTS, type PadDrive } from "./periph/gpio"
 import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
 import { Dbgmcu, Dwt, Pwr, Syscfg } from "./periph/misc"
+import { Crc } from "./periph/crc"
 import { Rcc, type ClockSource, type ClockTree } from "./periph/rcc"
 import { Rtc } from "./periph/rtc"
 import { Iwdg, Wwdg } from "./periph/wdg"
@@ -91,6 +92,7 @@ const AMBIENT_CELSIUS = 25
 const PVD_EXTI_LINE = 16
 const LPTIM_EXTI_LINE = 23
 const AHB1ENR_BKPSRAMEN = 18
+const AHB1ENR_CRCEN = 12
 const VDDA_RESOLUTION = 1e-4
 const INTERNAL_PULL_OHMS = 40e3
 const FLOATING_NODE_LEAK_OHMS = 1e10
@@ -125,6 +127,7 @@ export class Stm32 {
   /** BOOT0 as the board has it at reset (BOOT1 is read off PB2). Nothing on the board: low, boot from flash. */
   boot0 = false
   readonly syscfg: Syscfg
+  readonly crc: Crc
   readonly exti: Exti
   readonly gpio: Gpio[] = []
   readonly dwt: Dwt
@@ -315,6 +318,9 @@ export class Stm32 {
       else bus.remap(mode === 0 ? "flash" : mode === 1 ? "system" : "sram")
     }
     bus.attach(this.syscfg)
+    this.crc = new Crc(chip.line === "f7")
+    this.crc.clocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_CRCEN)
+    bus.attach(this.crc)
     this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE)
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
