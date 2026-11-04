@@ -20,6 +20,7 @@ import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
 import { Dbgmcu, Dwt, Pwr, Syscfg } from "./periph/misc"
 import { Crc } from "./periph/crc"
+import { BxCan, CAN_PADS, CAN_SPECS } from "./periph/can"
 import { Rcc, type ClockSource, type ClockTree } from "./periph/rcc"
 import { Rtc } from "./periph/rtc"
 import { Iwdg, Wwdg } from "./periph/wdg"
@@ -128,6 +129,8 @@ export class Stm32 {
   boot0 = false
   readonly syscfg: Syscfg
   readonly crc: Crc
+  /** bxCAN cells (none on the F401/F411). */
+  readonly can: BxCan[] = []
   readonly exti: Exti
   readonly gpio: Gpio[] = []
   readonly dwt: Dwt
@@ -321,6 +324,21 @@ export class Stm32 {
     this.crc = new Crc(chip.line === "f7")
     this.crc.clocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_CRCEN)
     bus.attach(this.crc)
+    if (chip.line !== "f401" && chip.line !== "f411") {
+      for (const spec of CAN_SPECS) {
+        const c = new BxCan(spec, spec.name === "CAN1")
+        const pads = CAN_PADS[spec.name]
+        const rx = pads.rx.map((n) => ({ port: n.charCodeAt(1) - 65, pin: Number(n.slice(2)) })).filter((p) => blocks.gpio.includes(String.fromCharCode(65 + p.port)))
+        c.rxLevel = () => {
+          for (const p of rx) if (this.padHasAf(p.port, p.pin, pads.af)) return this.gpio[p.port].inputLevel(p.pin)
+          return null
+        }
+        c.clocked = () => this.rcc.apbClockOn(1, spec.rccBit)
+        c.onUnsupported = (what) => this.unmodelled.feature(what)
+        this.can.push(c)
+        bus.attach(c)
+      }
+    }
     this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE)
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
