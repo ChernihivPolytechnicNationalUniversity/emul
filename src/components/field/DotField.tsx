@@ -1644,7 +1644,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         )}
         {logicOpen && (
           <LogicAnalyser
-            className="h-56 shrink-0 border-t"
+            className="shrink-0 border-t"
             store={logic}
             version={logicVersion}
             channels={scopeChannels}

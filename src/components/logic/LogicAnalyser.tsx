@@ -1,4 +1,6 @@
 import * as React from "react"
+import { Splitter } from "@/components/ui/splitter"
+import { usePanelSize } from "@/hooks/use-panel-size"
 import { PauseIcon, PinIcon, PlayIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -107,6 +109,8 @@ function decode(store: LogicStore, cfg: DecoderConfig, from: number, to: number)
  * drag to pan while held.
  */
 export function LogicAnalyser({ className, store, version, channels, span, onSpanChange, decoder, onDecoderChange, canHold, onHold, onRelease, onClose, ...props }: Props) {
+  // Its top edge sets its height, kept in this browser.
+  const { size: height, splitter } = usePanelSize({ key: "emul.logic.height", initial: 224, min: 120, max: () => Math.min(720, window.innerHeight * 0.7) })
   const canvas = React.useRef<HTMLCanvasElement>(null)
   const [held, setHeld] = React.useState(false)
   /** Right edge of the window while held, in simulated seconds. */
@@ -324,7 +328,8 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
   }
 
   return (
-    <div data-slot="logic-analyser" className={cn("flex flex-col bg-card text-card-foreground", className)} {...props}>
+    <div data-slot="logic-analyser" {...props} className={cn("relative flex flex-col bg-card text-card-foreground", className)} style={{ ...props.style, height }}>
+      <Splitter orientation="horizontal" label="Resize logic analyser" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
       {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
         <span className="text-xs font-medium">Logic analyser</span>

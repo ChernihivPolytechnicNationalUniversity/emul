@@ -1,4 +1,6 @@
 import * as React from "react"
+import { Splitter } from "@/components/ui/splitter"
+import { usePanelSize } from "@/hooks/use-panel-size"
 import { toast } from "sonner"
 import { CpuIcon, FolderTreeIcon, HammerIcon, LoaderCircleIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { OPT_LEVELS, SOURCE_LIMITS, isPicTarget, type OptLevel, type SourceFile, type Stm32Target } from "emul-shared/source"
@@ -114,7 +116,8 @@ const keyOfTab = (tab: string | null) => (!tab || tab === DISASM ? null : tab.st
  * events stop here so the field behind it does not act on them.
  */
 export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onBuild, onDebug, debug, onClose, projectName, className, style, ...props }: CodePanelProps) {
-  const [width, setWidth] = React.useState(DEFAULT_WIDTH)
+  // Its left edge sets its width, kept in this browser.
+  const { size: width, splitter } = usePanelSize({ key: "emul.code.width", initial: DEFAULT_WIDTH, min: MIN_WIDTH, max: () => window.innerWidth * MAX_WIDTH })
   // A phone has no room beside the field: the panel covers it, and the explorer slides over the editor on demand.
   const mobile = useIsMobile()
   const [filesShown, setFilesShown] = React.useState(false)
@@ -129,7 +132,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   }))
   const [tabs, setTabs] = React.useState<Record<string, TabState>>({})
   const [builds, setBuilds] = React.useState<Record<string, Build>>({})
-  const [panel, setPanel] = React.useState<{ open: boolean; tab: PanelTab; height: number }>({ open: false, tab: "output", height: 200 })
+  const [panel, setPanel] = React.useState<{ open: boolean; tab: PanelTab }>({ open: false, tab: "output" })
   const [memoryAt, setMemoryAt] = React.useState<{ addr: number; seq: number } | null>(null)
   /** ST library files fetched from the site, by the path the image names them by: text, null when the site has none, undefined while asked. */
   const [site, setSite] = React.useState<Record<string, string | null | undefined>>({})
@@ -529,20 +532,6 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
     if (done.ok && flashed) toast.success(`${boardName(board)} programmed`, { description: `Built at ${opt} in ${formatSI(done.durationMs / 1000, "s", 2)}.` })
   }
 
-  const onResizeStart = (e: React.PointerEvent) => {
-    e.preventDefault()
-    const startX = e.clientX
-    const startW = width
-    const max = window.innerWidth * MAX_WIDTH
-    const move = (ev: PointerEvent) => setWidth(Math.min(max, Math.max(MIN_WIDTH, startW + (startX - ev.clientX))))
-    const up = () => {
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", up)
-    }
-    window.addEventListener("pointermove", move)
-    window.addEventListener("pointerup", up)
-  }
-
   // The program's other sources, for the explorer's second section.
   const programSources = React.useMemo(() => {
     if (!info) return []
@@ -585,7 +574,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
       onPaste={(e) => e.stopPropagation()}
       {...props}
     >
-      {!mobile && <div className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-primary/40" onPointerDown={onResizeStart} aria-label="Resize code panel" />}
+      {!mobile && <Splitter orientation="vertical" label="Resize code panel" className="absolute inset-y-0 -left-1 z-10 w-2 after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2" {...splitter} />}
       {board && id ? (
         <>
           {mobile && filesShown && <div className="absolute inset-0 z-20 bg-black/20" onClick={() => setFilesShown(false)} />}
@@ -735,8 +724,6 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
                   setMemoryAt({ addr, seq: (memoryAt?.seq ?? 0) + 1 })
                   setPanel((p) => ({ ...p, tab: "memory" }))
                 }}
-                height={panel.height}
-                onHeight={(h) => setPanel((p) => ({ ...p, height: h }))}
                 onClose={() => setPanel((p) => ({ ...p, open: false }))}
               />
             ) : (

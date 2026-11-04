@@ -1,4 +1,6 @@
 import * as React from "react"
+import { Splitter } from "@/components/ui/splitter"
+import { usePanelSize } from "@/hooks/use-panel-size"
 import { DownloadIcon, PauseIcon, PinIcon, PlayIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -346,7 +348,8 @@ export function Scope({
   ...props
 }: ScopeProps) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
-  const [height, setHeight] = React.useState(DEFAULT_HEIGHT)
+  // Its top edge sets its height, kept in this browser.
+  const { size: height, splitter } = usePanelSize({ key: "emul.scope.height", initial: DEFAULT_HEIGHT, min: MIN_HEIGHT, max: () => Math.min(MAX_HEIGHT, window.innerHeight * 0.7) })
   /** The screen frozen by the hold button or a single shot; the live store keeps filling behind it. */
   const [frozen, setFrozen] = React.useState<TraceStore | null>(null)
   /** Each channel on its own vertical scale rather than all on one. */
@@ -428,23 +431,6 @@ export function Scope({
     a.click()
     URL.revokeObjectURL(url)
   }, [store, frozen, channels])
-
-  // Dragging the top edge sets the panel's height.
-  const onResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    e.stopPropagation()
-    const startY = e.clientY
-    const startH = height
-    const el = e.currentTarget
-    el.setPointerCapture(e.pointerId)
-    const move = (ev: PointerEvent) => setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, startH - (ev.clientY - startY))))
-    const up = () => {
-      el.removeEventListener("pointermove", move)
-      el.removeEventListener("pointerup", up)
-    }
-    el.addEventListener("pointermove", move)
-    el.addEventListener("pointerup", up)
-  }
 
   React.useEffect(() => {
     let raf = 0
@@ -746,7 +732,7 @@ export function Scope({
 
   return (
     <div data-slot="scope" className={cn("relative flex flex-col bg-card text-card-foreground", className)} style={{ ...style, height }} {...props}>
-      <div className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize touch-none hover:bg-primary/40 max-md:h-3" onPointerDown={onResizeStart} aria-label="Resize oscilloscope" />
+      <Splitter orientation="horizontal" label="Resize oscilloscope" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
       {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
         <span className="text-xs font-medium">Oscilloscope</span>
