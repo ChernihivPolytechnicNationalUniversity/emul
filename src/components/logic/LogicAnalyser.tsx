@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatSI } from "@/sim/units"
 import { decodeI2c, decodeSpi, decodeUart, levelAt, type EdgeSeries, type Frame } from "@/sim/protocols"
 import { parseFormatName } from "@/sim/uart-frame"
+import { decodeOneWire } from "@/sim/onewire"
 import type { ScopeChannel } from "@/components/scope/Scope"
 import { LOGIC_SPANS, type DecoderConfig, type Protocol } from "./decoder-config"
 import type { LogicStore } from "./logic-store"
@@ -20,6 +21,7 @@ const PROTOCOLS: { value: Protocol; label: string }[] = [
   { value: "uart", label: "UART" },
   { value: "spi", label: "SPI" },
   { value: "i2c", label: "I²C" },
+  { value: "onewire", label: "1-Wire" },
 ]
 const SPAN_ITEMS = LOGIC_SPANS.map((t) => ({ value: String(t), label: formatSI(t, "s", 0) }))
 const BAUD_ITEMS = BAUDS.map((b) => ({ value: String(b), label: `${b} Bd` }))
@@ -49,6 +51,7 @@ const ROLES: Record<Protocol, { key: string; label: string; optional?: boolean }
     { key: "sda", label: "SDA" },
     { key: "scl", label: "SCL" },
   ],
+  onewire: [{ key: "dq", label: "DQ" }],
 }
 
 type Props = React.ComponentProps<"div"> & {
@@ -89,6 +92,10 @@ function decode(store: LogicStore, cfg: DecoderConfig, from: number, to: number)
     const sda = series("sda")
     const scl = series("scl")
     if (sda && scl) for (const f of decodeI2c(sda, scl, pre, to)) out.push({ channel: cfg.roles.sda, frame: f })
+  } else if (cfg.protocol === "onewire") {
+    const dq = series("dq")
+    // A transaction spans milliseconds: decode from further back so a reset before the window still frames the bytes.
+    if (dq) for (const f of decodeOneWire(dq, Math.min(pre, from - 20e-3), to)) out.push({ channel: cfg.roles.dq, frame: f })
   }
   return out.filter((f) => f.frame.end >= from && f.frame.start <= to)
 }
