@@ -183,6 +183,10 @@ export class Spi extends Peripheral {
     this.received = this.shiftIn
     this.spif = true
     this.bits = 0
+    // One 8-bit shift register (§19.2): what came in is what goes out next unless SPDR is
+    // written. The slave's next first bit goes out on the byte's last trailing edge, as any bit.
+    this.shiftOut = this.shiftIn
+    this.shiftIn = 0
   }
 
   // --- slave and SS ------------------------------------------------------------------------------

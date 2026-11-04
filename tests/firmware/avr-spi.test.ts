@@ -201,6 +201,21 @@ describe("slave (§19.2, §19.3.1, Table 19-1)", () => {
     expect(miso).toEqual([1, 0, 0, 1, 0, 1, 1, 0])
   })
 
+  it("a slave that writes nothing new sends back the byte it just received (§19.2: one 8-bit shift register)", () => {
+    const m = part([SS, MOSI, SCK])
+    m.setPad(SCK, false)
+    m.poke(DDRB, 0x10)
+    m.poke(SPCR, 0x40)
+    m.poke(SPDR, 0x96)
+    clockIn(m, 0x3c, 2e-6)
+    m.read(SPSR)
+    expect(m.read(SPDR)).toBe(0x3c)
+    // No SPDR write: master and slave registers form a 16-bit ring, so 0x3C comes back out.
+    const miso = clockIn(m, 0xa5, 2e-6)
+    expect(miso).toEqual([0, 0, 1, 1, 1, 1, 0, 0])
+    expect(m.read(SPDR)).toBe(0xa5)
+  })
+
   it("SCK, MOSI and SS are inputs in slave mode whatever DDRB says; MISO is the user's (Table 19-1)", () => {
     const m = part()
     m.poke(DDRB, 0x3c)
