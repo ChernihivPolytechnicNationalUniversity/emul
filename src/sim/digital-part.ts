@@ -65,7 +65,9 @@ export interface DigitalPart {
  * address match, ACK/NACK, bytes in and out. A part built on it gets whole bytes: `onSelected`
  * when addressed, `onByte` for each byte written (returning false NACKs it), `nextByte` for
  * each byte the master reads, `onStart`/`onStop` around transfers. `acceptsAddress` decides
- * whom the part answers (default: `address()`); a busy part NACKs by refusing.
+ * whom the part answers (default: `address()`); a busy part NACKs by refusing. A part that needs
+ * time (a conversion, a page of flash) calls `stretch` from a hook: it holds SCL low from that
+ * SCL fall for the given time, and the master waits (UM10204 §3.1.9).
  */
 export abstract class I2cSlave implements DigitalPart {
   readonly object: string
@@ -80,6 +82,9 @@ export abstract class I2cSlave implements DigitalPart {
   private sendNext = false
   private readByte = 0
   private sdaDrive: boolean | null = null
+  private sclDrive: boolean | null = null
+  /** The time of the SCL fall the hooks are being called from. */
+  private busTime = 0
 
   constructor(object: string, sdaPin: string, sclPin: string) {
     this.object = object
@@ -94,6 +99,7 @@ export abstract class I2cSlave implements DigitalPart {
       onStop: (time) => {
         this.mode = "ignore"
         this.setSda(null, time)
+        this.setScl(null, time)
         this.onStop(time)
       },
       onByte: (_value, ack, first) => {
@@ -122,10 +128,24 @@ export abstract class I2cSlave implements DigitalPart {
     this.framer.reset()
     this.mode = "ignore"
     this.setSda(null, 0)
+    this.setScl(null, 0)
   }
 
   drive(pin: string): boolean | null {
-    return pin === this.sdaPin ? this.sdaDrive : null
+    return pin === this.sdaPin ? this.sdaDrive : pin === this.sclPin ? this.sclDrive : null
+  }
+
+  /** Clock stretching: hold SCL low from the current SCL fall for `seconds`. Call from a hook. */
+  protected stretch(seconds: number) {
+    if (seconds <= 0) return
+    this.setScl(false, this.busTime)
+    this.setScl(null, this.busTime + seconds)
+  }
+
+  private setScl(level: boolean | null, time: number) {
+    if (this.sclDrive === level) return
+    this.sclDrive = level
+    this.out.push({ pin: this.sclPin, level, time })
   }
 
   protected setSda(level: boolean | null, time: number) {
@@ -147,6 +167,7 @@ export abstract class I2cSlave implements DigitalPart {
 
   /** SCL fell: the bus is in bit slot `framer.bit` (8 = the acknowledge) of the current byte. */
   private onSclFall(time: number) {
+    this.busTime = time
     const f = this.framer
     if (!f.inFrame || this.mode === "ignore") return
     const slot = f.bit

@@ -1,8 +1,10 @@
 /**
  * A bit-banged I²C master for driving one `DigitalPart` slave in unit tests: open-drain lines,
- * wired-AND with whatever the part drives, 100 kHz, the part's edges applied in time order.
+ * wired-AND with whatever the part drives, 100 kHz. The part's drives take effect at their own
+ * times (a slave stretching SCL until later), and the master honours clock stretching: after
+ * releasing SCL it waits until the line is really high before it goes on (UM10204 §3.1.9).
  */
-import type { DigitalPart } from "@/sim/digital-part"
+import type { DigitalEdge, DigitalPart } from "@/sim/digital-part"
 
 export class I2cTestMaster {
   private t = 0
@@ -12,8 +14,12 @@ export class I2cTestMaster {
   private partScl: boolean | null = null
   private sda = true
   private scl = true
+  /** Part drives timed after `t`, in time order. */
+  private future: DigitalEdge[] = []
   private readonly part: DigitalPart
   readonly half: number
+  /** How long the master waited on stretched clocks, in total. */
+  stretched = 0
   constructor(part: DigitalPart, half = 5e-6) {
     this.part = part
     this.half = half
@@ -27,16 +33,43 @@ export class I2cTestMaster {
 
   /** Let time pass (a write cycle). */
   wait(seconds: number) {
-    this.t += seconds
+    this.advance(this.t + seconds)
   }
 
-  private settle() {
+  /** Moves time on to `to`, applying the part's drives as they fall due. */
+  private advance(to: number) {
     for (;;) {
-      while (this.part.out.length) {
-        const e = this.part.out.shift()!
+      this.take()
+      const next = this.future.length ? this.future[0].time : Infinity
+      if (next > to) break
+      this.t = Math.max(this.t, next)
+      const e = this.future.shift()!
+      if (e.pin === "SDA") this.partSda = e.level
+      if (e.pin === "SCL") this.partScl = e.level
+      this.resolve()
+    }
+    this.t = to
+  }
+
+  /** The part's new drives: due ones now, later ones queued (a new drive on a pin re-plans it). */
+  private take() {
+    while (this.part.out.length) {
+      const e = this.part.out.shift()!
+      this.future = this.future.filter((f) => f.pin !== e.pin || f.time < e.time)
+      if (e.time <= this.t + 1e-15) {
         if (e.pin === "SDA") this.partSda = e.level
         if (e.pin === "SCL") this.partScl = e.level
+      } else {
+        let k = this.future.length
+        while (k > 0 && this.future[k - 1].time > e.time) k--
+        this.future.splice(k, 0, e)
       }
+    }
+  }
+
+  private resolve() {
+    for (;;) {
+      this.take()
       const sda = this.sdaOut && this.partSda !== false
       const scl = this.sclOut && this.partScl !== false
       if (scl !== this.scl) {
@@ -51,10 +84,16 @@ export class I2cTestMaster {
   private set(line: "sda" | "scl", level: boolean) {
     if (line === "sda") this.sdaOut = level
     else this.sclOut = level
-    this.settle()
+    this.resolve()
+    // Released SCL held low by the slave: wait for it (with a 10 ms bound for a stuck bus).
+    if (line === "scl" && level && !this.scl) {
+      const from = this.t
+      while (!this.scl && this.future.length && this.future[0].time < from + 10e-3) this.advance(this.future[0].time)
+      this.stretched += this.t - from
+    }
   }
   private step() {
-    this.t += this.half / 2
+    this.advance(this.t + this.half / 2)
   }
 
   start() {

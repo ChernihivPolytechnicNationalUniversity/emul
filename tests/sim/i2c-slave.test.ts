@@ -97,3 +97,29 @@ describe("I²C slave scaffold", () => {
     expect.soft(s.drive("SDA")).toBe(null)
   })
 })
+
+/** Needs 50 µs after every byte written to it: holds SCL low through the acknowledge's fall. */
+class Slow extends Regs {
+  protected onByte(b: number) {
+    this.stretch(50e-6)
+    return super.onByte(b)
+  }
+}
+
+describe("I²C clock stretching (UM10204 §3.1.9)", () => {
+  it("holds SCL low after each byte; the master waits and the data goes through", () => {
+    const s = new Slow()
+    const m = new I2cTestMaster(s)
+    m.start()
+    m.write(0x2a << 1)
+    m.write(0x20)
+    m.write(0x77)
+    m.write(0x78)
+    m.stop()
+    // From the SCL fall into the acknowledge slot the master spends two quarter periods (2 × 2.5 µs)
+    // before it releases SCL; it waits out the remaining 45 µs of each stretch.
+    expect.soft(m.stretched * 1e6, "three bytes × (50 − 5) µs").toBeNear(3 * 45, 0.01)
+    expect.soft(s.regs.slice(0x20, 0x22), "written").toEqual([0x77, 0x78])
+    expect.soft(s.drive("SCL"), "SCL let go").toBe(null)
+  })
+})
