@@ -357,3 +357,12 @@ export const OledIcon = make(
     <path d="M7 10h4M7 13h8M8 4V2M11 4V2M14 4V2M17 4V2" />
   </>,
 )
+
+export const UsbUartIcon = make(
+  "UsbUartIcon",
+  <>
+    <rect x={9} y={2} width={6} height={4} rx={0.5} />
+    <rect x={6} y={6} width={12} height={12} rx={1.5} />
+    <path d="M9 18v4M12 18v4M15 18v4M9.5 11l2 2-2 2M13 15h2" />
+  </>,
+)

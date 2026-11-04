@@ -29,6 +29,7 @@ export const PART_FILES: Record<string, () => Promise<{ defs: ComponentDef[] }>>
   "charge-boost": () => import("./components/charge-boost"),
   "power-ics": () => import("./components/power-ics"),
   "meters": () => import("./components/meters"),
+  "usb-uart": () => import("./components/usb-uart"),
   "basic": () => import("./components/basic"),
   "polyfuse": () => import("./components/polyfuse"),
   "rgb-led": () => import("./components/rgb-led"),

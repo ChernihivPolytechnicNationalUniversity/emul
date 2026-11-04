@@ -52,6 +52,12 @@ export type PinDef = {
   hostDriver?: string
   /** On the "out" pin: the board's node the bridge's DTR# drives (a GPIO element the PC's DTR sets), when it is wired to anything. */
   hostDtr?: string
+  /**
+   * On the "out" pin: whether asserting DTR resets the board through its own parts (an Uno's or a
+   * Nano's capacitor from DTR# to RESET). Default: yes when `hostDtr` is set. A USB-UART adapter
+   * brings DTR# out to a pin and says no: what it resets depends on what the user wires to it.
+   */
+  hostDtrResets?: boolean
   /** On the "out" pin: the baud a port opens at before anyone sets one, as the board's own IDE opens its monitor (Arduino: 9600). Default 115200. */
   hostBaud?: number
 }

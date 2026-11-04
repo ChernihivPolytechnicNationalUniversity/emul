@@ -422,8 +422,10 @@ type HostPort = TerminalInstance & {
   chip: string
   usb: string
   sending: boolean
-  /** The board's node the bridge's DTR# drives, when its DTR reaches RESET. */
+  /** The board's node the bridge's DTR# drives: a pin (a USB-UART adapter) or the capacitor into RESET (Uno, Nano). */
   dtrNode: string | undefined
+  /** Asserting DTR resets the board through its own parts (an Uno, a Nano), not through whatever the user wires. */
+  resets: boolean
   open: boolean
   dtr: boolean
   rts: boolean
@@ -735,7 +737,7 @@ export class SimLoop {
       if (!this.ports.has(id))
         this.ports.set(
           id,
-          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, open: false, dtr: false, rts: false, pulseUntil: 0 }),
+          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, dtr: false, rts: false, pulseUntil: 0 }),
         )
     }
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
@@ -1626,7 +1628,7 @@ export class SimLoop {
     const now = this.engine?.time ?? 0
     const notes: string[] = []
     if (was.open !== port.open) notes.push(port.open ? "port opened" : "port closed")
-    if (was.dtr !== this.dtrAsserted(port)) notes.push(`DTR ${this.dtrAsserted(port) ? "on" : "off"}${port.dtrNode && this.dtrAsserted(port) ? ": the board resets" : ""}`)
+    if (was.dtr !== this.dtrAsserted(port)) notes.push(`DTR ${this.dtrAsserted(port) ? "on" : "off"}${port.resets && this.dtrAsserted(port) ? ": the board resets" : ""}`)
     if (was.rts !== (port.rts && port.open)) notes.push(`RTS ${port.rts ? "on" : "off"}`)
     if (notes.length) port.outbox.push(now, "note", [], notes.join(" · "))
     this.padsDirty = true
@@ -1637,7 +1639,7 @@ export class SimLoop {
     const port = this.ports.get(id)
     if (!port || !port.open || !this.engine) return
     port.pulseUntil = this.engine.time + DTR_PULSE_S
-    port.outbox.push(this.engine.time, "note", [], port.dtrNode ? "DTR pulsed: the board resets" : "DTR pulsed")
+    port.outbox.push(this.engine.time, "note", [], port.resets ? "DTR pulsed: the board resets" : "DTR pulsed")
     this.padsDirty = true
   }
 
@@ -2687,7 +2689,7 @@ export class SimLoop {
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [
           id,
-          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.dtrNode !== undefined, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks },
+          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.resets, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks },
         ]),
       ),
       serial: this.drainSerial(),

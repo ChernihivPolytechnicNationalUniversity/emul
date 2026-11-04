@@ -63,10 +63,13 @@ export class PortNamer {
 }
 
 /** The bridge pin behind a board's USB connector, if it has one. */
-export function bridgeOf(obj: PlacedObject): { pin: string; chip: string; baud: number } | null {
+export function bridgeOf(obj: PlacedObject): { pin: string; chip: string; baud: number; resets: boolean } | null {
   const out = getDef(obj.def)?.pins.find((p) => p.hostSerial === "out")
-  return out ? { pin: out.id, chip: out.hostChip ?? "USB-serial", baud: out.hostBaud ?? DEFAULT_PORT_FORMAT.baud } : null
+  return out ? { pin: out.id, chip: out.hostChip ?? "USB-serial", baud: out.hostBaud ?? DEFAULT_PORT_FORMAT.baud, resets: out.hostDtr !== undefined && out.hostDtrResets !== false } : null
 }
+
+/** "Arduino Uno · ATmega16U2"; a part named after its bridge (a USB-UART adapter) is not named twice. */
+export const sourceDetail = (name: string, chip: string) => (name.includes(chip) ? name : `${name} · ${chip}`)
 
 export const portId = (board: string, pin: string) => `${board}:${pin}`
 
@@ -90,12 +93,12 @@ export function serialSources(doc: Schematic, ports: Record<string, PortStatus>,
       object: obj.id,
       name: namer.name(id),
       ref: obj.props?.ref ?? "",
-      detail: `${def.name} · ${bridge.chip}`,
+      detail: sourceDetail(def.name, bridge.chip),
       plugged: status ? status.plugged : doc.parts[partKey(obj.id, "USB")]?.on !== false,
       open: status?.open ?? false,
       dtr: status?.dtr ?? false,
       rts: status?.rts ?? false,
-      resets: status ? status.resets : getDef(obj.def)!.pins.some((p) => p.hostDtr !== undefined),
+      resets: status ? status.resets : bridge.resets,
       baud: format.baud,
       frame: format.frame,
       inverted: false,
