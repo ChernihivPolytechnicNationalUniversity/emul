@@ -7,6 +7,7 @@ import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
 import type { LogicChunk, McuStatus, PortStatus, Probe, Snapshot } from "./loop"
 import type { FromWorker, ToWorker } from "./worker"
+import type { SerialDelta } from "./serial-log"
 import type { DebugStop, InspectReply } from "@/debug/protocol"
 import type { DebugBridge } from "@/debug/session"
 
@@ -130,6 +131,8 @@ export type SimOptions = {
   /** Logic analyser on: probed nets are recorded as exact-time edges. */
   logic?: boolean
   onLogic?: (chunk: LogicChunk, probes: string[]) => void
+  /** What crossed each serial line since the last snapshot (terminals and the PC's ports). */
+  onSerial?: (delta: SerialDelta) => void
   /** Cores stopped for the debugger; the bench has paused. */
   onDebugStop?: (stops: { object: string; stop: DebugStop }[]) => void
   /** The bench started or stopped on its own (a debugger stop, a step): what `running` should now be. */
@@ -150,7 +153,7 @@ const NO_CONTACTS: ReadonlyMap<string, string> = new Map()
 export function useSimulation(
   doc: Schematic,
   running: boolean,
-  { speed = 1, contacts = NO_CONTACTS, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onDebugStop, onRunning }: SimOptions = {},
+  { speed = 1, contacts = NO_CONTACTS, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onSerial, onDebugStop, onRunning }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -161,15 +164,17 @@ export function useSimulation(
   const onFailureRef = React.useRef(onFailure)
   const onTraceRef = React.useRef(onTrace)
   const onLogicRef = React.useRef(onLogic)
+  const onSerialRef = React.useRef(onSerial)
   const onDebugStopRef = React.useRef(onDebugStop)
   const onRunningRef = React.useRef(onRunning)
   React.useEffect(() => {
     onFailureRef.current = onFailure
     onTraceRef.current = onTrace
     onLogicRef.current = onLogic
+    onSerialRef.current = onSerial
     onDebugStopRef.current = onDebugStop
     onRunningRef.current = onRunning
-  }, [onFailure, onTrace, onLogic, onDebugStop, onRunning])
+  }, [onFailure, onTrace, onLogic, onSerial, onDebugStop, onRunning])
   /**
    * What the worker last said about running (or was last told): the `running` prop is sent
    * only when it differs, so a state the worker reached by itself (a stop, a step) is not
@@ -187,6 +192,7 @@ export function useSimulation(
       if (msg.t === "snapshot") {
         if (msg.snapshot && msg.snapshot.trace.count > 0) onTraceRef.current?.(msg.snapshot.trace, msg.snapshot.traceProbes)
         if (msg.snapshot?.logic) onLogicRef.current?.(msg.snapshot.logic, msg.snapshot.traceProbes)
+        if (msg.snapshot && Object.keys(msg.snapshot.serial).length) onSerialRef.current?.(msg.snapshot.serial)
         if (msg.snapshot) {
           const displays = displaysRef.current
           for (const [id, d] of Object.entries(msg.snapshot.displays)) {
@@ -292,6 +298,8 @@ export function useSimulation(
   /** Type into a serial terminal on the field. */
   const sendSerial = React.useCallback((object: string, text: string) => send({ t: "serial", object, text }), [send])
   const setPortFormat = React.useCallback((id: string, baud: number, frame: string) => send({ t: "portFormat", id, baud, frame }), [send])
+  const sendSerialBytes = React.useCallback((object: string, bytes: number[]) => send({ t: "serialBytes", object, bytes }), [send])
+  const sendBreak = React.useCallback((object: string) => send({ t: "serialBreak", object }), [send])
 
   // Pausing freezes the picture: the last state stays on screen, marked paused, until a restart.
   const sim = React.useMemo<SimReadout>(() => {
@@ -303,5 +311,5 @@ export function useSimulation(
   const [simStore] = React.useState(() => new SimStore())
   React.useLayoutEffect(() => simStore.push(sim), [simStore, sim])
 
-  return { sim, simStore, restart, started, sendSerial, setPortFormat, debug }
+  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, debug }
 }

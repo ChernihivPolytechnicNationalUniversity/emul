@@ -48,6 +48,7 @@ const emptyState: FieldState = {
   probing: false,
   scope: false,
   logic: false,
+  computer: false,
   code: false,
 }
 

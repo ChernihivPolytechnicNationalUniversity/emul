@@ -23,6 +23,8 @@ export type ToWorker =
   | { t: "restart" }
   /** Text typed into a serial terminal. */
   | { t: "serial"; object: string; text: string }
+  | { t: "serialBytes"; object: string; bytes: number[] }
+  | { t: "serialBreak"; object: string }
   | { t: "portFormat"; id: string; baud: number; frame: string }
   /** A debugger command for a board's core (breakpoints, vector catch, resume, a step). */
   | { t: "debug"; object: string; cmd: CoreDebugCommand }
@@ -162,6 +164,12 @@ function handle(msg: ToWorker) {
       break
     case "serial":
       loop.sendSerial(msg.object, msg.text)
+      break
+    case "serialBytes":
+      loop.sendSerialBytes(msg.object, msg.bytes)
+      break
+    case "serialBreak":
+      loop.sendBreak(msg.object)
       break
     case "portFormat":
       loop.setPortFormat(msg.id, msg.baud, msg.frame)

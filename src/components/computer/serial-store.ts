@@ -1,0 +1,214 @@
+import type { SerialChunk, SerialDelta, SerialKind } from "@/sim/serial-log"
+
+/**
+ * The page's side of the serial streams: every chunk each terminal and port has seen this run,
+ * turned as it arrives into the rows the Computer tab draws, so a redraw never re-reads history.
+ *
+ * Text rows are lines: received text split at line feeds, what the PC sent on lines of its own,
+ * line events (breaks, framing and parity errors) on theirs, a run of the same event folded into
+ * one row with a count. Hex rows are 16 bytes each, never mixing directions.
+ */
+
+export type TextRow = { t: number; kind: "rx" | "tx" | "event"; text: string; event?: Exclude<SerialKind, "rx" | "tx">; count?: number }
+export type HexRow = { t: number; kind: "rx" | "tx"; bytes: number[] }
+
+/** Rows kept per source: the oldest go first. A terminal app keeps about this much (Arduino's monitor: ~1 M characters). */
+export const MAX_ROWS = 20_000
+const HEX_WIDTH = 16
+
+export class SourceLog {
+  readonly text: TextRow[] = []
+  readonly hex: HexRow[] = []
+  rxBytes = 0
+  txBytes = 0
+  framing = 0
+  parity = 0
+  breaks = 0
+  /** Rows of received text and events ever added (not trimmed): what "unread" counts against. */
+  rxRows = 0
+  /** Line events ever added that are faults (framing, parity). */
+  faults = 0
+  version = 0
+  /** Whether the last text row is a received line still open (no line feed yet). */
+  private open = false
+  private decoder: TextDecoder
+  private charset: string
+
+  constructor(charset = "utf-8") {
+    this.charset = charset
+    this.decoder = decoderFor(charset)
+  }
+
+  setCharset(charset: string) {
+    if (charset === this.charset) return
+    this.charset = charset
+    this.decoder = decoderFor(charset)
+  }
+
+  push(chunk: SerialChunk) {
+    this.version++
+    switch (chunk.kind) {
+      case "rx":
+        this.rxBytes += chunk.bytes.length
+        this.addText(chunk.t, this.decoder.decode(new Uint8Array(chunk.bytes), { stream: true }))
+        this.addHex(chunk.t, "rx", chunk.bytes)
+        break
+      case "tx":
+        this.txBytes += chunk.bytes.length
+        this.open = false
+        this.text.push({ t: chunk.t, kind: "tx", text: decodeOnce(chunk.bytes, this.charset) })
+        this.addHex(chunk.t, "tx", chunk.bytes)
+        break
+      default:
+        if (chunk.kind === "framing") this.framing++
+        if (chunk.kind === "parity") this.parity++
+        if (chunk.kind === "break") this.breaks++
+        if (chunk.kind === "framing" || chunk.kind === "parity") this.faults++
+        this.addEvent(chunk.t, chunk.kind)
+    }
+    trim(this.text)
+    trim(this.hex)
+  }
+
+  private addText(t: number, s: string) {
+    if (!s) return
+    const parts = s.split("\n")
+    parts.forEach((part, i) => {
+      // A carriage return before the line feed (or a stray one) is not drawn.
+      const piece = part.replace(/\r/g, "")
+      if (i === 0 && this.open) {
+        const last = this.text.at(-1)!
+        last.text += piece
+      } else {
+        this.text.push({ t, kind: "rx", text: piece })
+        this.rxRows++
+      }
+      this.open = true
+      // Every part but the last ended at a line feed.
+      if (i < parts.length - 1) this.open = false
+    })
+    // A line feed at the very end leaves an empty row open; drop it until text arrives.
+    const last = this.text.at(-1)
+    if (last && last.kind === "rx" && last.text === "" && parts.length > 1) {
+      this.text.pop()
+      this.rxRows--
+      this.open = false
+    }
+  }
+
+  private addEvent(t: number, event: Exclude<SerialKind, "rx" | "tx">) {
+    this.open = false
+    const last = this.text.at(-1)
+    if (last?.kind === "event" && last.event === event) {
+      last.count = (last.count ?? 1) + 1
+      return
+    }
+    this.text.push({ t, kind: "event", event, text: EVENT_TEXT[event], count: 1 })
+    if (event !== "txbreak") this.rxRows++
+  }
+
+  private addHex(t: number, kind: "rx" | "tx", bytes: readonly number[]) {
+    let i = 0
+    const last = this.hex.at(-1)
+    // Fill the last row of the same direction first, so a slow trickle still reads 16 to a row.
+    if (last && last.kind === kind && last.bytes.length < HEX_WIDTH) {
+      while (i < bytes.length && last.bytes.length < HEX_WIDTH) last.bytes.push(bytes[i++]!)
+    }
+    while (i < bytes.length) {
+      this.hex.push({ t, kind, bytes: bytes.slice(i, i + HEX_WIDTH) })
+      i += HEX_WIDTH
+    }
+  }
+}
+
+export const EVENT_TEXT: Record<Exclude<SerialKind, "rx" | "tx">, string> = {
+  break: "break received",
+  txbreak: "break sent",
+  framing: "framing error",
+  parity: "parity error",
+}
+
+/** Every source's log, filled from the snapshots' serial deltas; what is unread per source. */
+export class SerialStore {
+  private logs = new Map<string, SourceLog>()
+  /** Per source, the received rows and faults counted when the user last looked at it. */
+  private seen = new Map<string, { rows: number; faults: number }>()
+  version = 0
+
+  push(delta: SerialDelta) {
+    for (const [id, chunks] of Object.entries(delta)) {
+      const log = this.log(id)
+      for (const c of chunks) log.push(c)
+    }
+    this.version++
+  }
+
+  log(id: string): SourceLog {
+    let log = this.logs.get(id)
+    if (!log) {
+      log = new SourceLog()
+      this.logs.set(id, log)
+    }
+    return log
+  }
+
+  peek(id: string): SourceLog | undefined {
+    return this.logs.get(id)
+  }
+
+  setCharset(id: string, charset: string) {
+    this.log(id).setCharset(charset)
+  }
+
+  /** Empty one source's log (the Clear button), or all of them (a new run). */
+  clear(id?: string) {
+    if (id === undefined) {
+      this.logs.clear()
+      this.seen.clear()
+    } else {
+      this.logs.delete(id)
+      this.seen.delete(id)
+    }
+    this.version++
+  }
+
+  /** The user is looking at this source: nothing in it is unread any more. */
+  markSeen(id: string) {
+    const log = this.logs.get(id)
+    const now = { rows: log?.rxRows ?? 0, faults: log?.faults ?? 0 }
+    const was = this.seen.get(id)
+    if (was && was.rows === now.rows && was.faults === now.faults) return
+    this.seen.set(id, now)
+  }
+
+  /** Received rows and faults since the user last looked, for one source or all. */
+  unread(id?: string): { rows: number; faults: number } {
+    const ids = id === undefined ? [...this.logs.keys()] : [id]
+    let rows = 0
+    let faults = 0
+    for (const k of ids) {
+      const log = this.logs.get(k)
+      if (!log) continue
+      const s = this.seen.get(k) ?? { rows: 0, faults: 0 }
+      rows += Math.max(0, log.rxRows - s.rows)
+      faults += Math.max(0, log.faults - s.faults)
+    }
+    return { rows, faults }
+  }
+}
+
+function trim<T>(rows: T[]) {
+  if (rows.length > MAX_ROWS) rows.splice(0, rows.length - MAX_ROWS)
+}
+
+function decoderFor(charset: string): TextDecoder {
+  try {
+    return new TextDecoder(charset)
+  } catch {
+    return new TextDecoder("utf-8")
+  }
+}
+
+function decodeOnce(bytes: readonly number[], charset: string): string {
+  return decoderFor(charset).decode(new Uint8Array(bytes))
+}

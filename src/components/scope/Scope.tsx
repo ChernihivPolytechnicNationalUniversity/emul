@@ -1,6 +1,4 @@
 import * as React from "react"
-import { Splitter } from "@/components/ui/splitter"
-import { usePanelSize } from "@/hooks/use-panel-size"
 import { DownloadIcon, PauseIcon, PinIcon, PlayIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -21,10 +19,6 @@ const SCALE_SCREENS = 4
  */
 const PERSISTENCE_RUNS = 16
 const PERSISTENCE_POWER = 2.5
-/** Panel height limits when dragged, and where it starts. */
-const MIN_HEIGHT = 120
-const MAX_HEIGHT = 640
-const DEFAULT_HEIGHT = 224
 
 export type ScopeChannel = {
   id: string
@@ -55,7 +49,6 @@ type ScopeProps = React.ComponentProps<"div"> & {
   canHold: boolean
   onHold: () => void
   onRelease: (id: string) => void
-  onClose: () => void
 }
 
 const MODES: { value: ScopeMode; label: string; hint: string }[] = [
@@ -342,14 +335,11 @@ export function Scope({
   canHold,
   onHold,
   onRelease,
-  onClose,
   className,
   style,
   ...props
 }: ScopeProps) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
-  // Its top edge sets its height, kept in this browser.
-  const { size: height, splitter } = usePanelSize({ key: "emul.scope.height", initial: DEFAULT_HEIGHT, min: MIN_HEIGHT, max: () => Math.min(MAX_HEIGHT, window.innerHeight * 0.7) })
   /** The screen frozen by the hold button or a single shot; the live store keeps filling behind it. */
   const [frozen, setFrozen] = React.useState<TraceStore | null>(null)
   /** Each channel on its own vertical scale rather than all on one. */
@@ -731,11 +721,9 @@ export function Scope({
   }, [store])
 
   return (
-    <div data-slot="scope" className={cn("relative flex flex-col bg-card text-card-foreground", className)} style={{ ...style, height }} {...props}>
-      <Splitter orientation="horizontal" label="Resize oscilloscope" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
+    <div data-slot="scope" className={cn("relative flex min-h-0 flex-1 flex-col bg-card text-card-foreground", className)} style={style} {...props}>
       {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
-        <span className="text-xs font-medium">Oscilloscope</span>
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-md:order-last max-md:basis-full">
           {channels.map((c) => (
             <span
@@ -837,9 +825,6 @@ export function Scope({
           </TooltipTrigger>
           <TooltipContent>Save everything the scope holds as CSV (time, and each channel's trough and peak per sample)</TooltipContent>
         </Tooltip>
-        <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close oscilloscope">
-          <XIcon />
-        </Button>
       </div>
       <div className="relative min-h-0 flex-1">
         <canvas

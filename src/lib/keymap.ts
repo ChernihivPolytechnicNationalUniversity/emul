@@ -26,6 +26,7 @@ const BINDINGS = {
   measure: { key: "m" },
   scope: { key: "o" },
   logic: { key: "l" },
+  computer: { key: "t" },
   code: { key: "j", mod: true },
   sidebar: { key: "b", mod: true },
   zoomIn: [

@@ -9,7 +9,7 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
-import { Inspector } from "@/components/inspector/Inspector"
+import { Inspector, type SerialSummary } from "@/components/inspector/Inspector"
 import { WirePalette } from "@/components/inspector/WirePalette"
 import { paletteDrag } from "@/components/palette/palette-actions"
 import { QuickInsert } from "@/components/palette/QuickInsert"
@@ -44,6 +44,12 @@ import { TraceStore } from "@/components/scope/trace-store"
 import { LogicAnalyser } from "@/components/logic/LogicAnalyser"
 import { LOGIC_SPANS, DEFAULT_DECODER, type DecoderConfig } from "@/components/logic/decoder-config"
 import { LogicStore } from "@/components/logic/logic-store"
+import { Dock, type DockBadge } from "@/components/dock/Dock"
+import { useDockLayout } from "@/components/dock/use-dock-layout"
+import { DEFAULT_LAYOUT, isVisible, show as showDockTab, toggle, type DockTab } from "@/components/dock/dock-layout"
+import { ComputerPanel } from "@/components/computer/ComputerPanel"
+import { SerialStore } from "@/components/computer/serial-store"
+import { PortNamer, serialSources, type PortFormat } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
@@ -116,6 +122,10 @@ export type DotFieldHandle = {
   toggleProbe: () => void
   toggleScope: () => void
   toggleLogic: () => void
+  /** The Computer tab: the PC's serial ports. */
+  toggleComputer: () => void
+  /** The dock's tabs, split, height and ratio back to how they started. */
+  resetDock: () => void
   toggleCode: () => void
   /** Show the code of the board with this designator. */
   openCode: (ref: string) => void
@@ -149,6 +159,7 @@ export type FieldState = {
   probing: boolean
   scope: boolean
   logic: boolean
+  computer: boolean
   code: boolean
 }
 
@@ -240,8 +251,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [textScale, setTextScale] = React.useState(savedTextScale)
   React.useEffect(() => void saveTextScale(textScale), [textScale])
 
+  // --- the dock: Computer, Logic, Scope as tabs, one pane or two ---------------
+  const [dock, setDock] = useDockLayout()
+  const toggleTab = React.useCallback((tab: DockTab) => setDock((l) => toggle(l, tab)), [setDock])
+  const showTab = React.useCallback((tab: DockTab) => setDock((l) => showDockTab(l, tab)), [setDock])
+
   // --- oscilloscope -----------------------------------------------------------
-  const [scopeOpen, setScopeOpen] = React.useState(false)
+  // Samples are collected only while the scope is on screen.
+  const scopeOpen = isVisible(dock, "scope")
   const [scopeWindow, setScopeWindow] = React.useState<number>(TIMEBASES[4])
   const [scopeMode, setScopeMode] = React.useState<ScopeMode>("sweep")
   const [trace] = React.useState(() => new TraceStore())
@@ -257,7 +274,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const traceBucket = scopeOpen ? Math.max(DT, scopeWindow / SCOPE_COLUMNS) : 0
 
   // --- logic analyser ----------------------------------------------------------
-  const [logicOpen, setLogicOpen] = React.useState(false)
+  const logicOpen = isVisible(dock, "logic")
   const [logicSpan, setLogicSpan] = React.useState<number>(LOGIC_SPANS[7])
   const [decoder, setDecoder] = React.useState<DecoderConfig>(DEFAULT_DECODER)
   const [logic] = React.useState(() => new LogicStore())
@@ -269,6 +286,21 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     },
     [logic],
   )
+
+  // --- the PC's serial ports (the Computer tab) ---------------------------------
+  const [serial] = React.useState(() => new SerialStore())
+  const [serialVersion, setSerialVersion] = React.useState(0)
+  const onSerial = React.useCallback<NonNullable<Parameters<typeof useSimulation>[2]>["onSerial"] & object>(
+    (delta) => {
+      serial.push(delta)
+      setSerialVersion(serial.version)
+    },
+    [serial],
+  )
+  const [portNamer] = React.useState(() => new PortNamer())
+  /** Line settings the user gave each board's port; a terminal on the bench keeps its own in its props. */
+  const [portFormats, setPortFormats] = React.useState<ReadonlyMap<string, PortFormat>>(() => new Map())
+  const [serialSelected, setSerialSelected] = React.useState<string | null>(null)
 
   // --- code panel -------------------------------------------------------------
   const [codeOpen, setCodeOpen] = React.useState(false)
@@ -318,7 +350,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const { objects: docObjects, wires: docWires } = sch.doc
   const [router] = React.useState(() => new Router(designatorRects))
   const nets = React.useMemo(() => buildNets(docObjects, docWires, grid), [docObjects, docWires, grid])
-  const { sim, simStore, restart, started, sendSerial, debug: debugApi } = useSimulation(sch.doc, simRunning, {
+  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, debug: debugApi } = useSimulation(sch.doc, simRunning, {
     speed,
     contacts: nets.contacts,
     probes: measure.probes,
@@ -327,6 +359,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onTrace,
     logic: logicOpen,
     onLogic,
+    onSerial,
     onDebugStop: (stops) => debug.onStop(stops),
     onRunning: setSimRunning,
   })
@@ -529,9 +562,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         probing: measure.active,
         scope: scopeOpen,
         logic: logicOpen,
+        computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
-    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, measure.active, scopeOpen, logicOpen, codeOpen],
+    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, measure.active, scopeOpen, logicOpen, dock, codeOpen],
   )
 
   /** World point under the last right-click (or long press), where "Add here…" puts a part. */
@@ -646,13 +680,16 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         restart()
         trace.clear()
         logic.clear()
+        serial.clear()
         setSimRunning(true)
       },
       setSpeed,
       setTextScale,
       toggleProbe: measure.toggle,
-      toggleScope: () => setScopeOpen((o) => !o),
-      toggleLogic: () => setLogicOpen((o) => !o),
+      toggleScope: () => toggleTab("scope"),
+      toggleLogic: () => toggleTab("logic"),
+      toggleComputer: () => toggleTab("computer"),
+      resetDock: () => setDock((l) => ({ ...DEFAULT_LAYOUT, open: l.open, active: [l.active[0], null] })),
       toggleCode: () => setCodeOpen((o) => !o),
       openCode: (ref) => {
         const board = sch.doc.objects.find((o) => o.props?.ref === ref)
@@ -674,7 +711,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, trace, logic, measure.toggle, exportImage, newHdl],
+    [addFreeLoaded, inOrder, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, trace, logic, serial, toggleTab, setDock, measure.toggle, exportImage, newHdl],
   )
 
   // --- moving objects -------------------------------------------------------
@@ -1163,8 +1200,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const selected = () => sch.selectedObjects.size > 0
     dispatch(e, [
       { keys: KEYMAP.measure, run: () => measure.toggle() },
-      { keys: KEYMAP.scope, run: () => setScopeOpen((o) => !o) },
-      { keys: KEYMAP.logic, run: () => setLogicOpen((o) => !o) },
+      { keys: KEYMAP.scope, run: () => toggleTab("scope") },
+      { keys: KEYMAP.logic, run: () => toggleTab("logic") },
+      { keys: KEYMAP.computer, run: () => toggleTab("computer") },
       { keys: KEYMAP.rotate, when: selected, run: () => sch.rotate(sch.selectedObjects, 45) },
       { keys: KEYMAP.rotateBack, when: selected, run: () => sch.rotate(sch.selectedObjects, -45) },
       { keys: KEYMAP.flipHorizontal, when: selected, run: () => sch.flip(sch.selectedObjects, "horizontal") },
@@ -1342,6 +1380,115 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   React.useEffect(() => onProblemCount?.(problems.filter((p) => p.severity !== "info").length), [problems, onProblemCount])
   // The others in a live session see what this client has selected.
   React.useEffect(() => onSelectionShare?.([...selectedObjects]), [selectedObjects, onSelectionShare])
+  // --- the Computer tab's sources and what it does with them -----------------------
+  const serialList = React.useMemo(() => serialSources(sch.doc, sim.ports, portFormats, portNamer), [sch.doc, sim.ports, portFormats, portNamer])
+  // A terminal's charset is a prop; the log decodes what arrives in it.
+  React.useEffect(() => {
+    for (const src of serialList) serial.setCharset(src.id, src.charset)
+  }, [serial, serialList])
+  // Each run starts its ports at 115200 8N1: put back what the user chose.
+  React.useEffect(() => {
+    if (!started) return
+    for (const [id, f] of portFormats) setPortFormat(id, f.baud, f.frame)
+  }, [started, portFormats, setPortFormat])
+  const onSerialSend = useEvent((id: string, data: string | number[]) => (typeof data === "string" ? sendSerial(id, data) : sendSerialBytes(id, data)))
+  const onSerialLine = useEvent((id: string, baud: number, frame: string) => {
+    const src = serialList.find((x) => x.id === id)
+    if (!src) return
+    // A terminal on the bench keeps its line settings in its props, where the Inspector shows them too.
+    if (src.kind === "terminal") return sch.setProps(src.object, { baud: String(baud), format: frame })
+    setPortFormats((m) => new Map(m).set(id, { baud, frame }))
+    setPortFormat(id, baud, frame)
+  })
+  const onSerialLocate = useEvent((object: string) => {
+    // The bench has to be on screen to show the part on it.
+    if (dock.maximized) setDock((l) => ({ ...l, maximized: false }))
+    goTo({ object })
+  })
+  /** Open the Computer tab on a source: a port badge on a board, the Inspector's "Open in Computer". */
+  const openSerial = useEvent((id: string) => {
+    setSerialSelected(id)
+    showTab("computer")
+  })
+  /** The Inspector's line about a part's port: which COM, counters, the last line received. */
+  const serialOf = useEvent((object: string): SerialSummary | undefined => {
+    const src = serialList.find((x) => x.object === object)
+    if (!src) return undefined
+    const log = serial.peek(src.id)
+    return {
+      id: src.id,
+      name: src.name,
+      kind: src.kind,
+      plugged: src.plugged,
+      baud: src.baud,
+      frame: src.frame,
+      rxBytes: log?.rxBytes ?? 0,
+      txBytes: log?.txBytes ?? 0,
+      framing: log?.framing ?? 0,
+      parity: log?.parity ?? 0,
+      breaks: log?.breaks ?? 0,
+      last: log?.text.findLast((r) => r.kind === "rx")?.text ?? null,
+    }
+  })
+  const computerShown = isVisible(dock, "computer")
+  const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
+    if (computerShown) return {}
+    const u = serial.unread()
+    const count = u.rows + u.faults
+    return count ? { computer: { count, error: u.faults > 0, title: u.faults ? `${u.faults} line errors, ${u.rows} new lines` : `${u.rows} new lines` } } : {}
+    // serialVersion: the store changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serial, serialVersion, computerShown])
+  const renderTab = (tab: DockTab) => {
+    switch (tab) {
+      case "computer":
+        return (
+          <ComputerPanel
+            sources={serialList}
+            store={serial}
+            version={serialVersion}
+            live={sim.live}
+            selected={serialSelected}
+            onPick={setSerialSelected}
+            onSend={onSerialSend}
+            onBreak={sendBreak}
+            onLine={onSerialLine}
+            onLocate={onSerialLocate}
+          />
+        )
+      case "scope":
+        return (
+          <Scope
+            store={trace}
+            version={traceVersion}
+            channels={scopeChannels}
+            window={scopeWindow}
+            onWindowChange={setScopeWindow}
+            mode={scopeMode}
+            onModeChange={setScopeMode}
+            canHold={measure.held.length < MAX_HELD}
+            onHold={measure.hold}
+            onRelease={measure.release}
+          />
+        )
+      case "logic":
+        return (
+          <LogicAnalyser
+            store={logic}
+            version={logicVersion}
+            channels={scopeChannels}
+            span={logicSpan}
+            onSpanChange={setLogicSpan}
+            decoder={decoder}
+            onDecoderChange={setDecoder}
+            canHold={measure.held.length < MAX_HELD}
+            onHold={measure.hold}
+            onRelease={measure.release}
+          />
+        )
+    }
+  }
+
   const fieldDocked = fieldShown && !isPhone
   const markRect = hoverObject ? rectOf({ object: hoverObject }) : null
   const pinRect = markedPin ? rectOf(markedPin) : null
@@ -1406,7 +1553,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onChange={sch.setProps}
     onVariant={sch.setVariant}
     onFirmware={onFirmware}
-    onSerial={sendSerial}
+    serialOf={serialOf}
+    onOpenSerial={openSerial}
     onCode={(id) => {
       setCodeBoardId(id)
       setCodeOpen(true)
@@ -1434,7 +1582,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         }}
         {...props}
       >
-        <div data-slot="dot-field-stage" className="relative min-h-0 flex-1 overflow-hidden">
+        <div data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-hidden", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
           {armed && (
             <div
               data-slot="placement-hint"
@@ -1623,44 +1771,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           <ZoomControls className="absolute right-4 bottom-4" scale={scale} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} />
           {hover && <FieldReadout target={hover.target} x={hover.x} y={hover.y} objects={sch.doc.objects} wires={sch.doc.wires} sim={sim} />}
         </div>
-        {scopeOpen && (
-          <Scope
-            className="shrink-0 border-t"
-            store={trace}
-            version={traceVersion}
-            channels={scopeChannels}
-            window={scopeWindow}
-            onWindowChange={setScopeWindow}
-            mode={scopeMode}
-            onModeChange={setScopeMode}
-            canHold={measure.held.length < MAX_HELD}
-            onHold={measure.hold}
-            onRelease={measure.release}
-            onClose={() => setScopeOpen(false)}
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            onKeyDown={keepKeys}
-          />
-        )}
-        {logicOpen && (
-          <LogicAnalyser
-            className="shrink-0 border-t"
-            store={logic}
-            version={logicVersion}
-            channels={scopeChannels}
-            span={logicSpan}
-            onSpanChange={setLogicSpan}
-            decoder={decoder}
-            onDecoderChange={setDecoder}
-            canHold={measure.held.length < MAX_HELD}
-            onHold={measure.hold}
-            onRelease={measure.release}
-            onClose={() => setLogicOpen(false)}
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            onKeyDown={keepKeys}
-          />
-        )}
+        <Dock
+          layout={dock}
+          onLayout={setDock}
+          badges={dockBadges}
+          render={renderTab}
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onKeyDown={keepKeys}
+        />
       </ContextMenuTrigger>
 
       <ContextMenuContent className="w-64">

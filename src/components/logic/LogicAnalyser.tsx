@@ -1,6 +1,4 @@
 import * as React from "react"
-import { Splitter } from "@/components/ui/splitter"
-import { usePanelSize } from "@/hooks/use-panel-size"
 import { PauseIcon, PinIcon, PlayIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -13,6 +11,7 @@ import { decodeOneWire } from "@/sim/onewire"
 import type { ScopeChannel } from "@/components/scope/Scope"
 import { LOGIC_SPANS, type DecoderConfig, type Protocol } from "./decoder-config"
 import type { LogicStore } from "./logic-store"
+import { useElementSize } from "@/hooks/use-element-size"
 
 const ROW = 34
 const LABEL_W = 0
@@ -67,7 +66,6 @@ type Props = React.ComponentProps<"div"> & {
   canHold: boolean
   onHold: () => void
   onRelease: (id: string) => void
-  onClose: () => void
 }
 
 /** Run the configured decoder over the channels' edges inside [from, to]; frames carry the channel id to draw on. */
@@ -108,10 +106,10 @@ function decode(store: LogicStore, cfg: DecoderConfig, from: number, to: number)
  * still), with a UART/SPI/I²C decoder writing the bytes over the signals. Wheel to zoom,
  * drag to pan while held.
  */
-export function LogicAnalyser({ className, store, version, channels, span, onSpanChange, decoder, onDecoderChange, canHold, onHold, onRelease, onClose, ...props }: Props) {
-  // Its top edge sets its height, kept in this browser.
-  const { size: height, splitter } = usePanelSize({ key: "emul.logic.height", initial: 224, min: 120, max: () => Math.min(720, window.innerHeight * 0.7) })
+export function LogicAnalyser({ className, store, version, channels, span, onSpanChange, decoder, onDecoderChange, canHold, onHold, onRelease, ...props }: Props) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
+  // The dock sets its size; a resize redraws even while nothing new arrives (a paused bench).
+  const size = useElementSize(canvas)
   const [held, setHeld] = React.useState(false)
   /** Right edge of the window while held, in simulated seconds. */
   const [holdEnd, setHoldEnd] = React.useState(0)
@@ -261,7 +259,7 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
       ctx.fillText("edges dropped: the bus is faster than the analyser keeps up with", w - 4, 11)
       ctx.restore()
     }
-  }, [store, version, channels, span, decoder, held, holdEnd])
+  }, [store, version, channels, span, decoder, held, holdEnd, size])
 
   // Wheel zooms around the cursor; a drag pans (and holds the screen). The wheel listener is
   // attached by hand so it can be non-passive: the page must not scroll under the analyser.
@@ -328,11 +326,9 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
   }
 
   return (
-    <div data-slot="logic-analyser" {...props} className={cn("relative flex flex-col bg-card text-card-foreground", className)} style={{ ...props.style, height }}>
-      <Splitter orientation="horizontal" label="Resize logic analyser" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
+    <div data-slot="logic-analyser" {...props} className={cn("relative flex min-h-0 flex-1 flex-col bg-card text-card-foreground", className)}>
       {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
-        <span className="text-xs font-medium">Logic analyser</span>
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-md:order-last max-md:basis-full">
           {channels.map((c) => (
             <span key={c.id} className="flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-1.5 text-[0.6875rem] tabular-nums" style={{ borderColor: c.color }}>
@@ -478,9 +474,6 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
           </TooltipTrigger>
           <TooltipContent>{held ? "Follow the newest samples again" : "Hold the screen (drag to pan, wheel to zoom)"}</TooltipContent>
         </Tooltip>
-        <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close logic analyser">
-          <XIcon />
-        </Button>
       </div>
       <div className="relative min-h-0 flex-1">
         <canvas

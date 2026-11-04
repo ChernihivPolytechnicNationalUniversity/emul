@@ -9,7 +9,8 @@ import { DT } from "./speeds"
 import { Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { wireCurrents } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
-import { encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
+import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
+import { SerialOutbox, type SerialDelta } from "./serial-log"
 import { bounceFlips, bounceSeed } from "./bounce"
 import { nextPulseEdge, pulseHigh, pulseTiming, type PulseEdge, type PulseTiming } from "./pulse"
 import { createDigitalPart, type DigitalPart } from "./digital"
@@ -78,6 +79,8 @@ class TerminalInstance {
   txLevel = true
   /** Loop time the TX line is busy until. */
   txBusyUntil = 0
+  /** What crossed the line since the last snapshot, stamped, for the PC's terminal view. */
+  readonly outbox = new SerialOutbox()
   constructor(object: string, format: UartFormat) {
     this.object = object
     this.format = format
@@ -428,6 +431,8 @@ export type Snapshot = {
   terminals: Record<string, { text: string; framingErrors: number; parityErrors: number; breaks: number }>
   /** The PC's serial ports (board USB bridges), by port id: which board, the bridge chip, the cable, and what arrived. */
   ports: Record<string, PortStatus>
+  /** What crossed each terminal's and port's line since the last snapshot (only sources with news). */
+  serial: SerialDelta
   /** Digital parts' own state (an EEPROM's contents), by object id. */
   digital: Record<string, unknown>
   /** Display panels by object id: a new RGBA frame when the picture changed (null: as before), and the panel's verdict on the signal. */
@@ -1490,27 +1495,62 @@ export class SimLoop {
 
   /** Text typed into a terminal: encoded in its charset, framed at its baud, onto its TX net. */
   sendSerial(object: string, text: string) {
+    const t = this.terminals.get(object) ?? this.ports.get(object)
+    if (t) this.sendSerialBytes(object, encodeText(text, t.charset))
+  }
+
+  /** Raw bytes from a terminal (its hex input), framed at its baud, onto its TX net. */
+  sendSerialBytes(object: string, bytes: Iterable<number>) {
+    const t = this.txLine(object)
+    if (!t) return
+    const at0 = this.txStart(t)
+    let at = at0
+    const sent: number[] = []
+    for (const byte of bytes) {
+      this.queueTx(t, encodeFrame(byte & 0xff, at, t.format))
+      sent.push(byte & 0xff)
+      at += frameSeconds(t.format)
+    }
+    if (sent.length) t.outbox.push(at0, "tx", sent)
+    t.txBusyUntil = at
+  }
+
+  /** A break from a terminal: its TX held at space for a frame and a bit, after whatever it is sending. */
+  sendBreak(object: string) {
+    const t = this.txLine(object)
+    if (!t) return
+    const at = this.txStart(t)
+    const edges = encodeBreak(at, t.format)
+    this.queueTx(t, edges)
+    t.outbox.push(at, "txbreak")
+    // A stop bit's worth of mark after it, so the next frame's start edge reads as one.
+    t.txBusyUntil = edges[1]!.time + 1 / t.format.baud
+  }
+
+  /** The terminal or port whose TX line a send goes out on, ready to send (a port's cable in). */
+  private txLine(object: string): TerminalInstance | undefined {
     const port = this.ports.get(object)
     const t = this.terminals.get(object) ?? port
-    const engine = this.engine
-    if (!t || !engine) return
+    if (!t || !this.engine) return undefined
     // A port talks over the board's USB: with the cable out, the PC has nothing to send through.
-    if (port && !this.portPlugged(port)) return
+    if (port && !this.portPlugged(port)) return undefined
     if (port && !port.sending) {
       port.sending = true
       this.mapInputs(true)
     }
-    // A core in a worker may already be running the next step: start the frame past it.
-    let at = Math.max(t.txBusyUntil, engine.time + DT * (this.spawnCore ? 3 : 1))
-    for (const byte of encodeText(text, t.charset)) {
-      const edges = encodeFrame(byte, at, t.format)
-      t.txEdges.push(...edges)
-      // The terminal is the only driver of its TX net: the edges are the levels, ahead of time.
-      const net = this.digitalNet(t.txNet)
-      if (net) for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
-      at += frameSeconds(t.format)
-    }
-    t.txBusyUntil = at
+    return t
+  }
+
+  /** When the next frame can start: after the line's queue, and past a step a worker core may already be running. */
+  private txStart(t: TerminalInstance): number {
+    return Math.max(t.txBusyUntil, this.engine!.time + DT * (this.spawnCore ? 3 : 1))
+  }
+
+  private queueTx(t: TerminalInstance, edges: Edge[]) {
+    t.txEdges.push(...edges)
+    // The terminal is the only driver of its TX net: the edges are the levels, ahead of time.
+    const net = this.digitalNet(t.txNet)
+    if (net) for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
   }
 
   /** A PC port's line settings, as its terminal app sets them (baud, "8N1"-style frame). */
@@ -1554,6 +1594,13 @@ export class SimLoop {
       if (t.decoder.words.length) {
         // Characters only: a frame with a parity or framing error, or a break, is counted, not shown.
         const bytes = t.decoder.words.filter((w) => !w.break && !w.framingError && !w.parityError).map((w) => w.value & 0xff)
+        // The stamped stream marks them where they happened instead.
+        for (const w of t.decoder.words) {
+          if (w.break) t.outbox.push(w.start, "break")
+          else if (w.framingError) t.outbox.push(w.start, "framing")
+          else if (w.parityError) t.outbox.push(w.start, "parity")
+          else t.outbox.push(w.start, "rx", [w.value & 0xff])
+        }
         t.decoder.words.length = 0
         t.text += t.textDecoder.decode(new Uint8Array(bytes), { stream: true })
         if (t.text.length > TERMINAL_MAX) t.text = t.text.slice(-TERMINAL_MAX)
@@ -2065,6 +2112,7 @@ export class SimLoop {
       t.txEdges = []
       t.txLevel = !t.format.invert
       t.txBusyUntil = 0
+      t.outbox.clear()
     }
   }
 
@@ -2446,6 +2494,13 @@ export class SimLoop {
     return host ? host.capturePanel(p, wall, powered) : p.own.capture(wall, powered)
   }
 
+  /** What every terminal and port has seen since the last call; sources with nothing new are left out. */
+  drainSerial(): SerialDelta {
+    const out: SerialDelta = {}
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.outbox.size) out[t.object] = t.outbox.drain()
+    return out
+  }
+
   /** Current operating point, shaped for the UI. Built on demand, not on every step; `paused` builds one for a bench that is not running (a debugger stop). */
   snapshot(paused = false): Snapshot | null {
     const engine = this.engine
@@ -2527,6 +2582,7 @@ export class SimLoop {
           { board: p.board, chip: p.chip, plugged: this.portPlugged(p), baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks },
         ]),
       ),
+      serial: this.drainSerial(),
       digital: Object.fromEntries([...this.digitalParts].map(([id, p]) => [id, p.snapshot()])),
       displays: Object.fromEntries([...this.panels].map(([id, p]) => [id, { width: p.spec.width, height: p.spec.height, ...this.capturePanel(p) }])),
     }

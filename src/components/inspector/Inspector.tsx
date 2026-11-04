@@ -11,7 +11,6 @@ import * as React from "react"
 import { ChevronDownIcon, CodeIcon, CpuIcon, FlameIcon, FlipHorizontal2Icon, FlipVertical2Icon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon, UploadIcon, XIcon, StarIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { KEYMAP, labelFor } from "@/lib/keymap"
-import { currentPlatform } from "@/lib/platform"
 import { chipById } from "@/mcu/chip"
 import { avrChipById } from "@/mcu/avr/chip"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -66,8 +65,10 @@ type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {
   /** Swap the part for another variant of its family. */
   onVariant?: (id: string, defId: string) => void
   onFirmware: (id: string, name: string, bytes: Uint8Array) => boolean
-  /** Text typed into a serial terminal. */
-  onSerial?: (id: string, text: string) => void
+  /** The serial port behind a part (a board's USB bridge, a wired terminal), for its status line. */
+  serialOf?: (object: string) => SerialSummary | undefined
+  /** Open the Computer tab on that port. */
+  onOpenSerial?: (id: string) => void
   /** Open the code panel on this board or chip. */
   onCode?: (id: string) => void
   onHdl?: (defId: string) => void
@@ -119,7 +120,7 @@ function useInspectorTab() {
   return React.useState<InspectorTab>("properties")
 }
 
-export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmware, onSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
+export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
   const sections = useSectionsOpen()
   const [tab, setTab] = useInspectorTab()
   if (selected.length === 0) return null
@@ -194,9 +195,9 @@ export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmwa
           {def.chip && (
             <FirmwarePanel object={object} chip={chipById(def.chip)?.name ?? avrChipById(def.chip)?.name ?? def.chip} sim={sim} sections={sections} onChange={onChange} onFirmware={onFirmware} onCode={onCode} />
           )}
-          {def.id === "serial-terminal" && (
-            <Section id="terminal" label="Terminal" sections={sections}>
-              <TerminalPanel object={object} sim={sim} onSend={(text) => onSerial?.(object.id, text)} />
+          {serialOf?.(object.id) && (
+            <Section id="terminal" label="Serial" sections={sections}>
+              <SerialStatus summary={serialOf(object.id)!} live={sim.live} onOpen={onOpenSerial} />
             </Section>
           )}
           {def.id === "eeprom-24c" && (
@@ -386,38 +387,52 @@ function PropEditor({ field, value, onChange }: { field: PropField; value: strin
  * Serial terminal: what came in on RX, and a line to send out on TX. Enter sends the line with
  * CR LF, the way a PC terminal does.
  */
-function TerminalPanel({ object, sim, onSend }: { object: PlacedObject; sim: SimReadout; onSend: (text: string) => void }) {
-  const [line, setLine] = React.useState("")
-  const box = React.useRef<HTMLPreElement>(null)
-  const term = sim.terminal(object.id)
-  const text = term?.text ?? ""
-  React.useEffect(() => {
-    const el = box.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [text])
+/** What the Inspector shows of a part's serial port; the stream itself lives in the Computer tab. */
+export type SerialSummary = {
+  id: string
+  /** COM3… */
+  name: string
+  kind: "port" | "terminal"
+  plugged: boolean
+  baud: number
+  frame: string
+  rxBytes: number
+  txBytes: number
+  framing: number
+  parity: number
+  breaks: number
+  /** The last line received, as the Computer tab shows it. */
+  last: string | null
+}
+
+/**
+ * A part's serial line at a glance: which port it is, whether anything is coming, the last line,
+ * and the way into the Computer tab. The settings that belong to the part (a terminal's baud, frame,
+ * inversion and encoding) are its properties above; a board's port is set from the Computer tab.
+ */
+function SerialStatus({ summary: s, live, onOpen }: { summary: SerialSummary; live: boolean; onOpen?: (id: string) => void }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">Terminal · {object.props?.baud ?? "115200"} {object.props?.format ?? "8N1"}{object.props?.invert === "true" ? " inverted" : ""}</span>
-        {term && <LineErrors framing={term.framingErrors} parity={term.parityErrors} breaks={term.breaks} />}
+    <div className="flex flex-col gap-2 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span>
+          <span className="font-medium">{s.name}</span>{" "}
+          <span className="text-muted-foreground">
+            {s.baud} {s.frame}
+            {!s.plugged ? " · unplugged" : ""}
+          </span>
+        </span>
+        <LineErrors framing={s.framing} parity={s.parity} breaks={s.breaks} />
       </div>
-      <pre ref={box} className="h-40 overflow-auto rounded-md border bg-muted/30 px-2 py-1.5 font-mono text-[11px] leading-snug whitespace-pre-wrap break-all">
-        {text || <span className="text-muted-foreground">{sim.live ? "Nothing received yet." : "Run the simulation to see what arrives."}</span>}
-      </pre>
-      <form
-        className="flex gap-1.5"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!sim.live) return
-          onSend(line + "\r\n")
-          setLine("")
-        }}
-      >
-        <Input value={line} onChange={(e) => setLine(e.target.value)} placeholder={`Type and press ${currentPlatform() === "apple" ? "Return" : "Enter"}`} className="h-7 font-mono text-xs" disabled={!sim.live} />
-        <Button type="submit" size="sm" variant="outline" className="h-7" disabled={!sim.live}>
-          Send
-        </Button>
-      </form>
+      <div className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
+        RX {s.rxBytes} B · TX {s.txBytes} B
+      </div>
+      <div className="truncate rounded-md border bg-muted/30 px-2 py-1 font-mono text-[0.6875rem]" title={s.last ?? undefined}>
+        {s.last ?? <span className="text-muted-foreground">{live ? "Nothing received yet." : "Run the simulation to see what arrives."}</span>}
+      </div>
+      <Button size="sm" variant="outline" className="h-7" onClick={() => onOpen?.(s.id)}>
+        Open {s.name} in Computer
+        <span className="ml-auto text-muted-foreground">{labelFor(KEYMAP.computer)}</span>
+      </Button>
     </div>
   )
 }
