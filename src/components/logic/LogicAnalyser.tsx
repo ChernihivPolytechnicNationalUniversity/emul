@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatSI } from "@/sim/units"
 import { decodeI2c, decodeSpi, decodeUart, levelAt, type EdgeSeries, type Frame } from "@/sim/protocols"
+import { parseFormatName } from "@/sim/uart-frame"
 import type { ScopeChannel } from "@/components/scope/Scope"
 import { LOGIC_SPANS, type DecoderConfig, type Protocol } from "./decoder-config"
 import type { LogicStore } from "./logic-store"
@@ -22,6 +23,8 @@ const PROTOCOLS: { value: Protocol; label: string }[] = [
 ]
 const SPAN_ITEMS = LOGIC_SPANS.map((t) => ({ value: String(t), label: formatSI(t, "s", 0) }))
 const BAUD_ITEMS = BAUDS.map((b) => ({ value: String(b), label: `${b} Bd` }))
+const FRAMES = ["8N1", "8E1", "8O1", "8N2", "7E1", "7O1", "7N1", "8N1.5", "9N1"]
+const FRAME_ITEMS = [...FRAMES.map((f) => ({ value: f, label: f })), ...FRAMES.map((f) => ({ value: `${f}/inv`, label: `${f} inv` }))]
 const MODE_ITEMS = ["00", "01", "10", "11"].map((m) => ({ value: m, label: `Mode ${Number(m[0]) * 2 + Number(m[1])}` }))
 
 const ROLES: Record<Protocol, { key: string; label: string; optional?: boolean }[]> = {
@@ -64,7 +67,8 @@ function decode(store: LogicStore, cfg: DecoderConfig, from: number, to: number)
   const pre = from - (to - from)
   if (cfg.protocol === "uart") {
     const rx = series("rx")
-    if (rx) for (const f of decodeUart(rx, { baud: cfg.baud }, pre, to)) out.push({ channel: cfg.roles.rx, frame: f })
+    const frame = parseFormatName(cfg.frame ?? "8N1") ?? {}
+    if (rx) for (const f of decodeUart(rx, { baud: cfg.baud, ...frame, invert: cfg.invert }, pre, to)) out.push({ channel: cfg.roles.rx, frame: f })
   } else if (cfg.protocol === "spi") {
     const sck = series("sck")
     const mosi = series("mosi")
@@ -366,6 +370,24 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
               {BAUDS.map((b) => (
                 <SelectItem key={b} value={String(b)} className="text-xs tabular-nums">
                   {b} Bd
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {decoder.protocol === "uart" && (
+          <Select
+            value={`${decoder.frame}${decoder.invert ? "/inv" : ""}`}
+            items={FRAME_ITEMS}
+            onValueChange={(v) => v !== null && onDecoderChange({ ...decoder, frame: v.replace("/inv", ""), invert: v.endsWith("/inv") })}
+          >
+            <SelectTrigger size="sm" className="h-6 w-24 text-[0.6875rem] tabular-nums" aria-label="Frame">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {FRAME_ITEMS.map((f) => (
+                <SelectItem key={f.value} value={f.value} className="text-xs tabular-nums">
+                  {f.label}
                 </SelectItem>
               ))}
             </SelectContent>

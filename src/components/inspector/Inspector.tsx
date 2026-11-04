@@ -398,7 +398,7 @@ function TerminalPanel({ object, sim, onSend }: { object: PlacedObject; sim: Sim
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">Terminal · {object.props?.baud ?? "115200"} 8N1</span>
+        <span className="text-muted-foreground">Terminal · {object.props?.baud ?? "115200"} {object.props?.format ?? "8N1"}{object.props?.invert === "true" ? " inverted" : ""}</span>
         {term && term.framingErrors > 0 && <span className="text-destructive">{term.framingErrors} framing errors</span>}
       </div>
       <pre ref={box} className="h-40 overflow-auto rounded-md border bg-muted/30 px-2 py-1.5 font-mono text-[11px] leading-snug whitespace-pre-wrap break-all">

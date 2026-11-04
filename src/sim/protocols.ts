@@ -5,6 +5,7 @@
  * waveform. Nothing here knows about the MCU: a bit-banged bus decodes the same as a
  * peripheral's.
  */
+import { sampleFrame, uartFormat, type UartFormat } from "./uart-frame"
 
 /** Level changes of one channel in time order; the level before the first edge is `!levels[0]`. */
 export type EdgeSeries = { times: Float64Array; levels: Uint8Array; count: number; /** Level at the end of the recording. */ last: boolean }
@@ -46,41 +47,36 @@ export type Frame = {
   value?: number
 }
 
-export type UartOptions = { baud: number; bits?: number; parity?: "none" | "even" | "odd" }
+export type UartOptions = { baud: number } & Partial<Omit<UartFormat, "baud">>
 
 /**
- * 8N1-style frames: a falling edge from the idle high starts one, bits are sampled mid-bit,
- * LSB first, and a stop bit that reads low is a framing error. `from`/`to` bound the search.
+ * Asynchronous serial frames, read by the same sampler as the terminal (`uart-frame.ts`): a
+ * mark → space edge starts one, bits are sampled mid-bit, only the first stop bit is checked.
+ * Parity and framing errors are marked, a break is labelled as one. `from`/`to` bound the search.
  */
 export function decodeUart(rx: EdgeSeries, opts: UartOptions, from: number, to: number): Frame[] {
-  const bits = opts.bits ?? 8
-  const parity = opts.parity ?? "none"
-  const bit = 1 / opts.baud
+  const fmt = uartFormat(opts.baud, opts)
+  const bit = 1 / fmt.baud
+  const space = fmt.invert ? 1 : 0
   const frames: Frame[] = []
-  const total = 1 + bits + (parity === "none" ? 0 : 1) + 1
+  const line = (t: number) => levelAt(rx, t)
   let i = edgeFrom(rx, from)
   while (i < rx.count && rx.times[i] < to) {
-    if (rx.levels[i] !== 0) {
+    if (rx.levels[i] !== space) {
       i++
       continue
     }
-    const t0 = rx.times[i]
-    let value = 0
-    for (let b = 0; b < bits; b++) if (levelAt(rx, t0 + (b + 1.5) * bit)) value |= 1 << b
-    let ok = true
-    let pos = bits + 1.5
-    if (parity !== "none") {
-      const p = levelAt(rx, t0 + pos * bit)
-      let ones = 0
-      for (let b = 0; b < bits; b++) if (value & (1 << b)) ones++
-      if (p) ones++
-      if ((ones & 1) !== (parity === "odd" ? 1 : 0)) ok = false
-      pos++
+    const w = sampleFrame(line, rx.times[i], fmt)
+    if (w.break) frames.push({ start: w.start, end: w.end, channel: 0, text: "BREAK", kind: "control" })
+    else {
+      const flags = `${w.parityError ? " PE" : ""}${w.framingError ? " FE" : ""}`
+      const bad = w.parityError || w.framingError
+      frames.push({ start: w.start, end: w.end, channel: 0, text: bad ? `${byteText(w.value)}?${flags}` : byteText(w.value), kind: bad ? "error" : "data", value: w.value })
     }
-    if (!levelAt(rx, t0 + pos * bit)) ok = false
-    frames.push({ start: t0, end: t0 + total * bit, channel: 0, text: ok ? byteText(value) : `${byteText(value)}?`, kind: ok ? "data" : "error", value })
-    // The next start bit can follow right after the stop bit.
-    i = edgeFrom(rx, t0 + (total - 0.5) * bit)
+    // The next start bit can follow right after the first stop bit's sample point; a break
+    // holds the line at space, so the next start needs the line back at mark first.
+    i = edgeFrom(rx, w.start + (1 + fmt.dataBits + (fmt.parity === "none" ? 0 : 1) + 0.5) * bit)
+    if (w.break) while (i < rx.count && rx.levels[i] === space) i++
   }
   return frames
 }

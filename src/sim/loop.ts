@@ -9,7 +9,7 @@ import { DT } from "./speeds"
 import { Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { wireCurrents } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
-import { UartDecoder, uartFrameEdges, uartFrameSeconds, type Edge } from "./serial"
+import { encodeFrame, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { bounceFlips, bounceSeed } from "./bounce"
 import { nextPulseEdge, pulseHigh, pulseTiming, type PulseEdge, type PulseTiming } from "./pulse"
 import { createDigitalPart, type DigitalPart } from "./digital"
@@ -63,8 +63,8 @@ const SOURCE_REFRESH = 1e-3
 /** A serial terminal on the field: what it has received, and where its bits go. */
 class TerminalInstance {
   readonly object: string
-  baud: number
-  decoder: UartDecoder
+  format: UartFormat
+  decoder: UartReceiver
   /** Received bytes → text. A multi-byte character can straddle two snapshots, so it streams. */
   charset = "utf-8"
   textDecoder = new TextDecoder("utf-8")
@@ -76,12 +76,20 @@ class TerminalInstance {
   txLevel = true
   /** Loop time the TX line is busy until. */
   txBusyUntil = 0
-  constructor(object: string, baud: number) {
+  constructor(object: string, format: UartFormat) {
     this.object = object
-    this.baud = baud
-    this.decoder = new UartDecoder(baud)
+    this.format = format
+    this.decoder = new UartReceiver(format)
+    this.txLevel = !format.invert
   }
 }
+
+/** A terminal's line settings from its props: baud, "8N1"-style frame, inverted line. */
+function terminalFormat(props: Record<string, string> | undefined): UartFormat {
+  const frame = parseFormatName(props?.format ?? "8N1") ?? parseFormatName("8N1")!
+  return uartFormat(Number(props?.baud) || 115200, { ...frame, invert: props?.invert === "true" })
+}
+const sameFormat = (a: UartFormat, b: UartFormat) => a.baud === b.baud && a.dataBits === b.dataBits && a.parity === b.parity && a.stopBits === b.stopBits && a.invert === b.invert
 
 /**
  * A net on the exact-time digital path: every driver's current level (push-pull true/false,
@@ -413,7 +421,7 @@ export type Snapshot = {
   /** Emulated MCUs by object id. */
   mcus: Record<string, McuStatus>
   /** Serial terminals: what each has received so far. */
-  terminals: Record<string, { text: string; framingErrors: number }>
+  terminals: Record<string, { text: string; framingErrors: number; parityErrors: number; breaks: number }>
   /** Digital parts' own state (an EEPROM's contents), by object id. */
   digital: Record<string, unknown>
   /** Display panels by object id: a new RGBA frame when the picture changed (null: as before), and the panel's verdict on the signal. */
@@ -619,21 +627,22 @@ export class SimLoop {
     return { samples, pitch }
   }
 
-  /** Terminal instances follow the document; a baud change re-arms the decoder. */
+  /** Terminal instances follow the document; a change of line settings re-arms the receiver. */
   private syncTerminals() {
     const seen = new Set<string>()
     for (const obj of this.doc.objects) {
       if (obj.def !== "serial-terminal") continue
       seen.add(obj.id)
-      const baud = Number(obj.props?.baud) || 115200
+      const format = terminalFormat(obj.props)
       const charset = obj.props?.charset || "utf-8"
       let t = this.terminals.get(obj.id)
       if (!t) {
-        t = new TerminalInstance(obj.id, baud)
+        t = new TerminalInstance(obj.id, format)
         this.terminals.set(obj.id, t)
-      } else if (t.baud !== baud) {
-        t.baud = baud
-        t.decoder = new UartDecoder(baud)
+      } else if (!sameFormat(t.format, format)) {
+        t.format = format
+        t.decoder.format = format
+        if (!t.txEdges.length) t.txLevel = !format.invert
       }
       if (t.charset !== charset) {
         t.charset = charset
@@ -1396,12 +1405,12 @@ export class SimLoop {
     // A core in a worker may already be running the next step: start the frame past it.
     let at = Math.max(t.txBusyUntil, engine.time + DT * (this.spawnCore ? 3 : 1))
     for (const byte of encodeText(text, t.charset)) {
-      const edges = uartFrameEdges(byte, at, t.baud)
+      const edges = encodeFrame(byte, at, t.format)
       t.txEdges.push(...edges)
       // The terminal is the only driver of its TX net: the edges are the levels, ahead of time.
       const net = this.digitalNet(t.txNet)
       if (net) for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
-      at += uartFrameSeconds(t.baud)
+      at += frameSeconds(t.format)
     }
     t.txBusyUntil = at
   }
@@ -1427,9 +1436,11 @@ export class SimLoop {
       }
       // A core in a worker hands its edges over a step late: the decoder stays a step behind them.
       t.decoder.poll(this.pipelined ? time - DT : time)
-      if (t.decoder.bytes.length) {
-        t.text += t.textDecoder.decode(new Uint8Array(t.decoder.bytes), { stream: true })
-        t.decoder.bytes.length = 0
+      if (t.decoder.words.length) {
+        // Characters only: a frame with a parity or framing error, or a break, is counted, not shown.
+        const bytes = t.decoder.words.filter((w) => !w.break && !w.framingError && !w.parityError).map((w) => w.value & 0xff)
+        t.decoder.words.length = 0
+        t.text += t.textDecoder.decode(new Uint8Array(bytes), { stream: true })
         if (t.text.length > TERMINAL_MAX) t.text = t.text.slice(-TERMINAL_MAX)
       }
     }
@@ -1928,10 +1939,10 @@ export class SimLoop {
     this.pendingEdges.length = 0
     for (const t of this.terminals.values()) {
       t.text = ""
-      t.decoder = new UartDecoder(t.baud)
+      t.decoder = new UartReceiver(t.format)
       t.textDecoder = new TextDecoder(t.charset)
       t.txEdges = []
-      t.txLevel = true
+      t.txLevel = !t.format.invert
       t.txBusyUntil = 0
     }
   }
@@ -2381,7 +2392,7 @@ export class SimLoop {
       damage: this.damage,
       rate: this.rate,
       mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, inst.status()])),
-      terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors }])),
+      terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors, parityErrors: t.decoder.parityErrors, breaks: t.decoder.breaks }])),
       digital: Object.fromEntries([...this.digitalParts].map(([id, p]) => [id, p.snapshot()])),
       displays: Object.fromEntries([...this.panels].map(([id, p]) => [id, { width: p.spec.width, height: p.spec.height, ...this.capturePanel(p) }])),
     }

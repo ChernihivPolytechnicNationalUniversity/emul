@@ -5,7 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from "vitest"
 import { Stm32F429, parsePad } from "@/mcu/stm32f429"
-import { UartDecoder, uartFrameEdges } from "@/sim/serial"
+import { encodeFrame, uartFormat, UartReceiver } from "@/sim/uart-frame"
 import { buffer, hal } from "../lib/firmware"
 
 const TX = parsePad("PD8")!
@@ -21,7 +21,7 @@ describe("DMA on the F429", () => {
   const sym = (name: string) => mcu.firmware!.symbols.find((s) => s.name === name)!.value
   const word = (name: string) => mcu.bus.read32(sym(name))
 
-  const decoder = new UartDecoder(BAUD)
+  const decoder = new UartReceiver(uartFormat(BAUD))
   const ld2Edges: number[] = []
   function run(seconds: number) {
     const end = mcu.time + seconds
@@ -35,7 +35,7 @@ describe("DMA on the F429", () => {
       decoder.poll(mcu.time)
     }
   }
-  const text = () => String.fromCharCode(...decoder.bytes)
+  const text = () => String.fromCharCode(...decoder.words.filter((w) => !w.framingError).map((w) => w.value))
 
   describe("memory to memory, then the first DMA line", () => {
     beforeAll(() => {
@@ -81,12 +81,12 @@ describe("DMA on the F429", () => {
     beforeAll(() => {
       let at = mcu.time + 1e-3
       const edges = [...frame].flatMap((c) => {
-        const e = uartFrameEdges(c.charCodeAt(0), at, BAUD)
+        const e = encodeFrame(c.charCodeAt(0), at, uartFormat(BAUD))
         at += 10 / BAUD
         return e
       })
       for (const e of edges) mcu.setPadAt(RX, e.level, e.time)
-      before = decoder.bytes.length
+      before = decoder.words.length
       run(0.12)
     })
 

@@ -9,8 +9,11 @@ export type DecoderConfig = {
   /** Signal role → channel id. */
   roles: Record<string, string>
   baud: number
+  /** UART frame, terminal style ("8N1", "7E1", …), and whether the line idles low. */
+  frame: string
+  invert: boolean
   cpol: 0 | 1
   cpha: 0 | 1
 }
 
-export const DEFAULT_DECODER: DecoderConfig = { protocol: "none", roles: {}, baud: 115200, cpol: 0, cpha: 0 }
+export const DEFAULT_DECODER: DecoderConfig = { protocol: "none", roles: {}, baud: 115200, frame: "8N1", invert: false, cpol: 0, cpha: 0 }
