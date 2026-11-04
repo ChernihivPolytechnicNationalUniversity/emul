@@ -7,7 +7,7 @@
  */
 
 import type { PartState } from "@/schematic/types"
-import { I2cSlave, type DigitalEdge, type DigitalPart } from "./digital-part"
+import { I2cSlave, type DigitalPart } from "./digital-part"
 import { hdlModule } from "@/schematic/registry"
 import { isHdlDef } from "@/schematic/hdl"
 import { HdlPart } from "./hdl"
@@ -49,35 +49,27 @@ const EEPROM_TWR = 5e-3
  * address wrapping inside the page, current-address and random reads, sequential reads
  * wrapping at the end of memory, acknowledge polling during the write cycle, WP pin.
  */
-export class Eeprom24 implements DigitalPart {
-  readonly object: string
+export class Eeprom24 extends I2cSlave {
   readonly pins = ["SDA", "SCL", "A0", "A1", "A2", "WP"] as const
-  readonly out: DigitalEdge[] = []
   private bytes = new Uint8Array(256).fill(0xff)
   private size = 256
   private wide = false
   private page = 8
-  private baseAddress = 0x50
-  private sda = true
-  private scl = true
+  private readonly baseAddress = 0x50
   private a = [false, false, false]
   private wp = false
-  /** Bus state machine. */
-  private state: "idle" | "addr" | "wordHi" | "wordLo" | "write" | "read" | "ack" | "readAck" | "skip" = "idle"
-  private shift = 0
-  private bit = 0
+  /** The internal address counter. */
+  private pointer = 0
+  /** What the next byte written is: the word address (high, low) or data. */
+  private phase: "wordHi" | "wordLo" | "data" = "data"
   private selected = false
   private reading = false
-  private address = 0
   private pageBuffer: { address: number; data: number }[] = []
   private busyUntil = -1
   private writes = 0
-  /** Level the part drives on SDA (null released). */
-  private sdaDrive: boolean | null = null
-  private readByte = 0
 
   constructor(object: string, props: Record<string, string>) {
-    this.object = object
+    super(object, "SDA", "SCL")
     this.configure(props)
   }
 
@@ -95,25 +87,14 @@ export class Eeprom24 implements DigitalPart {
 
   reset() {
     // Memory is non-volatile: only the bus state goes.
-    this.state = "idle"
+    super.reset()
     this.selected = false
     this.pageBuffer = []
     this.busyUntil = -1
-    this.setSda(null, 0)
-  }
-
-  drive(pin: string): boolean | null {
-    return pin === "SDA" ? this.sdaDrive : null
   }
 
   snapshot(): EepromSnapshot {
-    return { bytes: Array.from(this.bytes), size: this.size, writes: this.writes, busyUntil: this.busyUntil, address: this.baseAddress | (this.a[2] ? 4 : 0) | (this.a[1] ? 2 : 0) | (this.a[0] ? 1 : 0) }
-  }
-
-  private setSda(level: boolean | null, time: number) {
-    if (this.sdaDrive === level) return
-    this.sdaDrive = level
-    this.out.push({ pin: "SDA", level, time })
+    return { bytes: Array.from(this.bytes), size: this.size, writes: this.writes, busyUntil: this.busyUntil, address: this.address() }
   }
 
   input(pin: string, level: boolean, time: number) {
@@ -126,30 +107,61 @@ export class Eeprom24 implements DigitalPart {
       case "WP":
         this.wp = level
         return
-      case "SDA":
-        if (this.scl) {
-          // SDA moving while SCL is high: START (falling) or STOP (rising).
-          if (!level && this.sda) this.onStart()
-          else if (level && !this.sda) this.onStop(time)
-        }
-        this.sda = level
-        return
-      case "SCL":
-        if (level && !this.scl) this.onSclRise()
-        else if (!level && this.scl) this.onSclFall(time)
-        this.scl = level
-        return
+      default:
+        super.input(pin, level, time)
     }
   }
 
-  private onStart() {
-    this.state = "addr"
-    this.shift = 0
-    this.bit = 0
+  protected address() {
+    return this.baseAddress | (this.a[2] ? 4 : 0) | (this.a[1] ? 2 : 0) | (this.a[0] ? 1 : 0)
+  }
+
+  /** 24C04/08/16 use A0..A2 as memory block bits; during the write cycle the part NACKs everything (acknowledge polling). */
+  protected acceptsAddress(addr: number, _read: boolean, time: number) {
+    const blockBits = this.wide ? 0 : Math.max(0, Math.log2(this.size / 256))
+    const mask = 0x7f & ~((1 << blockBits) - 1)
+    if ((addr & mask) !== (this.address() & mask) || (this.busyUntil >= 0 && time < this.busyUntil)) return false
+    this.busyUntil = -1
+    if (blockBits) this.pointer = ((addr & ((1 << blockBits) - 1)) << 8) | (this.pointer & 0xff)
+    return true
+  }
+
+  protected onStart() {
     this.selected = false
   }
 
-  private onStop(time: number) {
+  protected onSelected(read: boolean) {
+    this.selected = true
+    this.reading = read
+    if (!read) {
+      this.pageBuffer = []
+      this.phase = this.wide ? "wordHi" : "wordLo"
+    }
+  }
+
+  protected onByte(byte: number) {
+    if (this.phase === "wordHi") {
+      this.pointer = ((byte << 8) | (this.pointer & 0xff)) % this.size
+      this.phase = "wordLo"
+    } else if (this.phase === "wordLo") {
+      this.pointer = ((this.pointer & ~0xff) | byte) % this.size
+      this.phase = "data"
+    } else {
+      // Page write: the low bits wrap within the page.
+      this.pageBuffer.push({ address: this.pointer, data: byte })
+      const pageStart = this.pointer - (this.pointer % this.page)
+      this.pointer = pageStart + ((this.pointer + 1) % this.page)
+    }
+  }
+
+  /** Reads: the counter moves past every byte sent, ACKed or not (DS21709 §7.1), wrapping at the end of memory. */
+  protected nextByte() {
+    const v = this.bytes[this.pointer]
+    this.pointer = (this.pointer + 1) % this.size
+    return v
+  }
+
+  protected onStop(time: number) {
     if (this.selected && !this.reading && this.pageBuffer.length && !this.wp) {
       // The write cycle starts at STOP; the part is deaf until it is done.
       for (const w of this.pageBuffer) this.bytes[w.address] = w.data
@@ -157,118 +169,7 @@ export class Eeprom24 implements DigitalPart {
       this.busyUntil = time + EEPROM_TWR
     }
     this.pageBuffer = []
-    this.state = "idle"
     this.selected = false
-    this.setSda(null, time)
-  }
-
-  /** Sample SDA on the rising edge: a data bit, or the master's ACK after a read byte. */
-  private onSclRise() {
-    switch (this.state) {
-      case "addr":
-      case "wordHi":
-      case "wordLo":
-      case "write":
-        this.shift = ((this.shift << 1) | (this.sda ? 1 : 0)) & 0xff
-        this.bit++
-        return
-      case "readAck":
-        // Master ACKs: send the next byte; NACK: done. The counter moves past the byte sent either
-        // way (DS21709 §7.1: a current address read after it returns the next one).
-        this.reading = !this.sda
-        this.address = (this.address + 1) % this.size
-        return
-    }
-  }
-
-  /** Change SDA on the falling edge: our ACK, or the next read bit. */
-  private onSclFall(time: number) {
-    switch (this.state) {
-      case "addr":
-        if (this.bit < 8) return
-        this.bit = 0
-        this.onAddress(time)
-        return
-      case "wordHi":
-      case "wordLo":
-      case "write":
-        if (this.bit < 8) return
-        this.bit = 0
-        this.onDataByte(time)
-        return
-      case "ack":
-        // Our ACK bit was clocked out; release SDA and go on.
-        this.setSda(null, time)
-        this.state = this.reading ? "read" : this.afterAckState
-        if (this.reading) this.startReadByte(time)
-        return
-      case "read":
-        this.bit++
-        if (this.bit < 8) {
-          this.setSda(((this.readByte >>> (7 - this.bit)) & 1) === 1 ? null : false, time)
-        } else {
-          // Byte done: release SDA for the master's ACK.
-          this.setSda(null, time)
-          this.state = "readAck"
-        }
-        return
-      case "readAck":
-        if (this.reading) this.startReadByte(time)
-        else this.state = "skip"
-        return
-    }
-  }
-
-  private afterAckState: "wordHi" | "wordLo" | "write" = "write"
-
-  private onAddress(time: number) {
-    const mine = this.baseAddress | (this.a[2] ? 4 : 0) | (this.a[1] ? 2 : 0) | (this.a[0] ? 1 : 0)
-    const addr = this.shift >>> 1
-    // 24C04/08/16 use A0..A2 as memory block bits: mask what the pins do not decide.
-    const blockBits = this.wide ? 0 : Math.max(0, Math.log2(this.size / 256))
-    const mask = 0x7f & ~((1 << blockBits) - 1)
-    if ((addr & mask) !== (mine & mask) || (this.busyUntil >= 0 && time < this.busyUntil)) {
-      this.state = "skip"
-      return
-    }
-    this.busyUntil = -1
-    this.selected = true
-    this.reading = (this.shift & 1) === 1
-    if (blockBits) this.address = ((addr & ((1 << blockBits) - 1)) << 8) | (this.address & 0xff)
-    if (!this.reading) {
-      this.pageBuffer = []
-      this.afterAckState = this.wide ? "wordHi" : "wordLo"
-    }
-    this.ack(time)
-  }
-
-  private onDataByte(time: number) {
-    if (this.state === "wordHi") {
-      this.address = ((this.shift << 8) | (this.address & 0xff)) % this.size
-      this.afterAckState = "wordLo"
-    } else if (this.state === "wordLo") {
-      this.address = ((this.address & ~0xff) | this.shift) % this.size
-      this.afterAckState = "write"
-    } else {
-      // Page write: the low bits wrap within the page.
-      this.pageBuffer.push({ address: this.address, data: this.shift })
-      const pageStart = this.address - (this.address % this.page)
-      this.address = pageStart + ((this.address + 1) % this.page)
-      this.afterAckState = "write"
-    }
-    this.ack(time)
-  }
-
-  private ack(time: number) {
-    this.setSda(false, time)
-    this.state = "ack"
-  }
-
-  private startReadByte(time: number) {
-    this.readByte = this.bytes[this.address]
-    this.bit = 0
-    this.state = "read"
-    this.setSda((this.readByte & 0x80) !== 0 ? null : false, time)
   }
 }
 

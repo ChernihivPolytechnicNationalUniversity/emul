@@ -5,6 +5,7 @@
  * waveform. Nothing here knows about the MCU: a bit-banged bus decodes the same as a
  * peripheral's.
  */
+import { I2cFramer } from "./i2c-bus"
 import { samplesOn, spiFormat, SpiShifter, type SpiFormat } from "./spi-bits"
 import { sampleFrame, uartFormat, type UartFormat } from "./uart-frame"
 
@@ -140,71 +141,40 @@ export function decodeSpi(sck: EdgeSeries, mosi: EdgeSeries | null, miso: EdgeSe
 }
 
 /**
- * I²C: START (SDA falls with SCL high), 7-bit address + R/W, an acknowledge after every byte
- * (SDA low), data bytes, STOP (SDA rises with SCL high), repeated START. Bits are sampled
- * on SCL's rising edges. Every item goes on channel 0 (SDA).
+ * I²C, framed by the same framer the slave parts use (`i2c-bus.ts`): START, repeated START,
+ * STOP, the address byte with R/W and each byte with its acknowledge. A NACK on an address or
+ * on a byte the master wrote is an error; the master's NACK on the last byte it reads is the
+ * normal end of a read (UM10204 §3.1.6). Every item goes on channel 0 (SDA).
  */
 export function decodeI2c(sda: EdgeSeries, scl: EdgeSeries, from: number, to: number): Frame[] {
   const frames: Frame[] = []
-  // Walk both series merged in time order.
+  let read = false
+  const framer = new I2cFramer({
+    onStart: (t, repeated) => frames.push({ start: t, end: t, channel: 0, text: repeated ? "Sr" : "S", kind: "control" }),
+    onStop: (t) => frames.push({ start: t, end: t, channel: 0, text: "P", kind: "control" }),
+    onByte: (value, ack, first, t, start) => {
+      const end = framer.halfPeriodAfter(t)
+      if (first) {
+        read = (value & 1) === 1
+        frames.push({ start, end, channel: 0, text: `0x${(value >> 1).toString(16).toUpperCase().padStart(2, "0")} ${read ? "R" : "W"} ${ack ? "A" : "N"}`, kind: ack ? "control" : "error", value: value >> 1 })
+      } else frames.push({ start, end, channel: 0, text: `${byteText(value)} ${ack ? "A" : "N"}`, kind: ack || read ? "data" : "error", value })
+    },
+  })
+  // Walk both series merged in time order, from the levels they had at `from`.
   let is = edgeFrom(sda, from)
   let ic = edgeFrom(scl, from)
-  let inFrame = false
-  let bit = 0
-  let value = 0
-  let byteStart = 0
-  let first = true
-  let read = false
-  let lastRise = 0
+  framer.sda = levelAt(sda, from - 1e-15)
+  framer.scl = levelAt(scl, from - 1e-15)
   for (;;) {
     const ts = is < sda.count ? sda.times[is] : Infinity
     const tc = ic < scl.count ? scl.times[ic] : Infinity
     const t = Math.min(ts, tc)
     if (t >= to) break
-    if (ts <= tc) {
-      // SDA moved: a START/STOP if SCL is high.
-      const level = sda.levels[is] === 1
-      is++
-      if (levelAt(scl, t)) {
-        if (!level) {
-          frames.push({ start: t, end: t, channel: 0, text: inFrame ? "Sr" : "S", kind: "control" })
-          inFrame = true
-          bit = 0
-          value = 0
-          first = true
-        } else if (inFrame) {
-          frames.push({ start: t, end: t, channel: 0, text: "P", kind: "control" })
-          inFrame = false
-        }
-      }
-    } else {
-      const rising = scl.levels[ic] === 1
-      ic++
-      if (!rising || !inFrame) continue
-      const period = lastRise ? t - lastRise : 0
-      if (bit === 0) byteStart = t - period / 2
-      lastRise = t
-      const s = levelAt(sda, t)
-      if (bit < 8) {
-        value = (value << 1) | (s ? 1 : 0)
-        bit++
-      } else {
-        // Acknowledge bit.
-        const ack = !s
-        const end = t + period / 2
-        if (first) {
-          read = (value & 1) === 1
-          frames.push({ start: byteStart, end, channel: 0, text: `0x${(value >> 1).toString(16).toUpperCase().padStart(2, "0")} ${read ? "R" : "W"} ${ack ? "A" : "N"}`, kind: ack ? "control" : "error", value: value >> 1 })
-          first = false
-        } else {
-          // The master receiver NACKs the byte it wants last (UM10204 §3.1.6): the normal end of a
-          // read. Only a slave receiver's NACK is a refusal.
-          frames.push({ start: byteStart, end, channel: 0, text: `${byteText(value)} ${ack ? "A" : "N"}`, kind: ack || read ? "data" : "error", value })
-        }
-        bit = 0
-        value = 0
-      }
-    }
+    // At equal times SCL goes first: a peripheral that releases SCL and SDA at the same instant
+    // makes a STOP (or a START), not a data change.
+    if (ts < tc) framer.sdaEdge(sda.levels[is++] === 1, t)
+    else if (scl.levels[ic++] === 1) framer.sclRise(t)
+    else framer.sclFall()
   }
   return frames
 }
