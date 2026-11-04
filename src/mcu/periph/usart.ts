@@ -118,6 +118,8 @@ export class Usart extends RegBlock implements Clocked {
   /** Frame in the transmit shifter as bit levels (start, data, parity, stop), and the next bit to send. */
   private txFrame: boolean[] = []
   private txBit = 0
+  /** Length of the frame's last entry, the stop field, in bit times: 0.5, 1, 1.5 or 2 (CR2 STOP). */
+  private txStop = 1
   /** Core cycles until the next transmit bit boundary. */
   private txDue = Infinity
   /** Receiver: -1 idle, else the index of the next bit to sample; `rxDue` cycles to its sample point. */
@@ -360,8 +362,9 @@ export class Usart extends RegBlock implements Clocked {
       frame.push(b !== inverted)
     }
     if (parity !== "none") frame.push((parity === "even" ? ones % 2 === 1 : ones % 2 === 0) !== inverted)
-    const stop = this.stopBits()
-    for (let i = 0; i < Math.ceil(stop); i++) frame.push(true)
+    // One entry for the whole stop field, held for its own length (RM0090 §30.3.2).
+    frame.push(true)
+    this.txStop = this.stopBits()
     this.txFrame = frame
     this.txBit = 0
     this.txDue = this.bitCycles()
@@ -444,8 +447,12 @@ export class Usart extends RegBlock implements Clocked {
     if (this.flavour === "v2" && (word & 0xff) === cr2 >>> 24) flags |= CMF
     this.rxBit = -1
     this.rxDue = Infinity
-    // IDLE is flagged when the line stays high for a frame after the last stop bit.
-    this.rxDue = this.rxIdleArmed ? this.bitCycles() * (bits + 1) : Infinity
+    // IDLE is flagged when the line stays high for an idle frame, "an entire frame of 1s"
+    // (start + word + stop field), after this frame's stop field ends (RM0090 §30.3.3). From this
+    // last sample point (the middle of the first stop bit, or of the last word bit with 0.5 stop
+    // bits) the stop field still runs to 1 + bits + stop bit times after the start edge.
+    const frame = 1 + bits + this.stopBits()
+    this.rxDue = this.rxIdleArmed ? this.bitCycles() * (frame - (0.5 + this.rxFrameBits()) + frame) : Infinity
     this.rxBit = -2
     this.status |= flags
     if (!withheldFromDma) this.setFlag(RXNE)
@@ -472,7 +479,7 @@ export class Usart extends RegBlock implements Clocked {
         this.txBit++
         if (this.txBit < this.txFrame.length) {
           this.driveTx(this.txFrame[this.txBit])
-          this.txDue += this.bitCycles()
+          this.txDue += this.bitCycles() * (this.txBit === this.txFrame.length - 1 ? this.txStop : 1)
         } else {
           // Last stop bit done: next word or transmission complete.
           const carry = this.txDue
