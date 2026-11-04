@@ -379,7 +379,7 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
         ))}
         {decoder.protocol === "uart" && (
           <Select value={String(decoder.baud)} items={BAUD_ITEMS} onValueChange={(v) => v !== null && onDecoderChange({ ...decoder, baud: Number(v) })}>
-            <SelectTrigger size="sm" className="h-6 w-24 text-[0.6875rem] tabular-nums" aria-label="Baud">
+            <SelectTrigger size="sm" className="h-6 w-28 shrink-0 text-[0.6875rem] tabular-nums" aria-label="Baud">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">

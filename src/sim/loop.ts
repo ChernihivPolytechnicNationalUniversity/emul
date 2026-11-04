@@ -668,8 +668,9 @@ export class SimLoop {
         t = new TerminalInstance(obj.id, format)
         this.terminals.set(obj.id, t)
       } else if (!sameFormat(t.format, format)) {
+        // New line settings: a new receiver, so the error counts are about the settings in use.
         t.format = format
-        t.decoder.format = format
+        t.decoder = new UartReceiver(format)
         if (!t.txEdges.length) t.txLevel = !format.invert
       }
       if (t.charset !== charset) {
@@ -1520,7 +1521,7 @@ export class SimLoop {
     const format = uartFormat(baud, f)
     if (sameFormat(port.format, format)) return
     port.format = format
-    port.decoder.format = format
+    port.decoder = new UartReceiver(format)
   }
 
   private portPlugged(port: { usb: string }) {

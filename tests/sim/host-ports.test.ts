@@ -65,6 +65,16 @@ describe("PC serial ports", () => {
     loop.setPortFormat(port, 115200, "8N1")
   })
 
+  it("counts errors with the wrong parity, and counts afresh with new settings", () => {
+    loop.setPortFormat(port, 115200, "8E1")
+    run(0.1)
+    const wrong = status()
+    expect.soft(wrong.framingErrors + wrong.parityErrors, "8N1 read as 8E1").toBeGreaterThan(0)
+    loop.setPortFormat(port, 115200, "8N1")
+    run(0.1)
+    expect.soft(status().framingErrors + status().parityErrors, "back to 8N1: no errors since").toBe(0)
+  })
+
   it("goes quiet with the USB cable out", () => {
     loop.setParts({ ...doc.parts, [partKey(u.id, "USB")]: { on: false } })
     run(0.05)

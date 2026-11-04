@@ -399,7 +399,7 @@ function TerminalPanel({ object, sim, onSend }: { object: PlacedObject; sim: Sim
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted-foreground">Terminal · {object.props?.baud ?? "115200"} {object.props?.format ?? "8N1"}{object.props?.invert === "true" ? " inverted" : ""}</span>
-        {term && term.framingErrors > 0 && <span className="text-destructive">{term.framingErrors} framing errors</span>}
+        {term && <LineErrors framing={term.framingErrors} parity={term.parityErrors} breaks={term.breaks} />}
       </div>
       <pre ref={box} className="h-40 overflow-auto rounded-md border bg-muted/30 px-2 py-1.5 font-mono text-[11px] leading-snug whitespace-pre-wrap break-all">
         {text || <span className="text-muted-foreground">{sim.live ? "Nothing received yet." : "Run the simulation to see what arrives."}</span>}
@@ -419,6 +419,18 @@ function TerminalPanel({ object, sim, onSend }: { object: PlacedObject; sim: Sim
         </Button>
       </form>
     </div>
+  )
+}
+
+/** What went wrong on the line since its settings last changed: frames the receiver threw away, and breaks. */
+function LineErrors({ framing, parity, breaks }: { framing: number; parity: number; breaks: number }) {
+  const parts = [framing && `${framing} framing`, parity && `${parity} parity`].filter(Boolean)
+  if (!parts.length && !breaks) return null
+  return (
+    <span className="flex gap-2">
+      {parts.length > 0 && <span className="text-destructive">{parts.join(", ")} errors</span>}
+      {breaks > 0 && <span className="text-muted-foreground">{breaks} break{breaks > 1 ? "s" : ""}</span>}
+    </span>
   )
 }
 
