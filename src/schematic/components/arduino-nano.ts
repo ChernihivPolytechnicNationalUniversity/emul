@@ -149,7 +149,7 @@ const pins: PinDef[] = [
   // board only the USB cable reaches it; here a terminal wired to these two pins stands in for
   // the PC.
   { id: "VCP-TX", label: "TX", ...cell({ x: VCP_X.tx, y: VCP_Y }), side: "top", labelAt: "bottom", kind: "digital", stub: 1, signal: "FT232RL RXD", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", printed: true, hostSerial: "in" },
-  { id: "VCP-RX", label: "RX", ...cell({ x: VCP_X.rx, y: VCP_Y }), side: "top", labelAt: "bottom", kind: "digital", stub: 1, signal: "FT232RL TXD", note: "The bridge's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB: the bridge's 5 V output sends it", printed: true, hostSerial: "out", hostChip: "FT232RL" },
+  { id: "VCP-RX", label: "RX", ...cell({ x: VCP_X.rx, y: VCP_Y }), side: "top", labelAt: "bottom", kind: "digital", stub: 1, signal: "FT232RL TXD", note: "The bridge's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB: the bridge's 5 V output sends it", printed: true, hostSerial: "out", hostChip: "FT232RL", hostDtr: "$dtr", hostBaud: 9600 },
   ...header("J2", J2),
   ...header("J1", J1),
   ...icsp,
@@ -325,8 +325,10 @@ const model: ModelElement[] = [
   { kind: "R", a: "J1-1", b: "VCP-TX", value: RP, label: "RP1B" },
   ...activityLed("VCP-TX", "TXLED", "TX LED", "RP2D", "green"),
   ...activityLed("VCP-RX", "RXLED", "RX LED", "RP2B", "red"),
-  // DTR# idles high (no port open) and couples into RESET through C4.
-  { kind: "R", a: FT_VCC, b: "$dtr", value: FT232.outOhms, hidden: true },
+  // DTR# idles high (no port open) and goes low while the PC asserts DTR; C4 couples that edge
+  // into RESET: the auto-reset.
+  { kind: "GPIO", node: "$dtr", vddNode: FT_VCC, drive: { ohms: FT232.outOhms }, label: "FT232RL DTR#" },
+  { kind: "R", a: FT_VCC, b: "$dtr", value: FT232.pullUp, hidden: true },
   { kind: "C", a: "$dtr", b: RESET, value: 100e-9, label: "C4" },
   // RESET: RP1D to +5V, SW1 to ground.
   { kind: "R", a: V5, b: RESET, value: RP, label: "RP1D" },
@@ -392,7 +394,7 @@ export const arduinoNano: ComponentDef = {
     //   lock 0x0F. A sketch uploaded through the boot loader cannot change them, so an image's .fuse section is ignored here
     Fuses: "As Arduino programs them",
     // Not modelled: the boot loader: the boot section is empty, so a reset runs through its erased words straight into the
-    //   sketch (no upload delay, no LED flicker on D13); the USB side of the FT232RL (DTR auto-reset when a port opens, the
+    //   sketch (no upload delay, no LED flicker on D13); the USB side of the FT232RL beyond the port the PC opens and its DTR# (the
     //   drivers); the CBUS LEDs' pulse stretch
     // Source: Arduino Nano V3.3 schematic (A000005-schematics.pdf), A000005 datasheet
   },
@@ -430,7 +432,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "Shorted AREF is reported", cite: { doc: "mchp-ds40002061b", at: "§24.5.2" }, test: "tests/sim/nano-bench.test.ts" },
       { what: "Built-in examples and libraries run", test: "tests/sim/nano-popular.test.ts" },
     ],
-    notModelled: [{ what: "No boot loader" }, { what: "No FT232RL USB side" }, { what: "No DTR auto-reset" }, { what: "The CBUS LEDs' pulse stretch" }, { what: "No ICSP programming" }],
+    notModelled: [{ what: "No boot loader" }, { what: "No FT232RL USB side" }, { what: "The CBUS LEDs' pulse stretch" }, { what: "No ICSP programming" }],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

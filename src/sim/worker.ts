@@ -25,6 +25,8 @@ export type ToWorker =
   | { t: "serial"; object: string; text: string }
   | { t: "serialBytes"; object: string; bytes: number[] }
   | { t: "serialBreak"; object: string }
+  | { t: "portLines"; id: string; open?: boolean; dtr?: boolean; rts?: boolean }
+  | { t: "portReset"; id: string }
   | { t: "portFormat"; id: string; baud: number; frame: string }
   /** A debugger command for a board's core (breakpoints, vector catch, resume, a step). */
   | { t: "debug"; object: string; cmd: CoreDebugCommand }
@@ -170,6 +172,12 @@ function handle(msg: ToWorker) {
       break
     case "serialBreak":
       loop.sendBreak(msg.object)
+      break
+    case "portLines":
+      loop.setPortLines(msg.id, { open: msg.open, dtr: msg.dtr, rts: msg.rts })
+      break
+    case "portReset":
+      loop.pulseDtr(msg.id)
       break
     case "portFormat":
       loop.setPortFormat(msg.id, msg.baud, msg.frame)

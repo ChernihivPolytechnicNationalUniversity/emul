@@ -50,6 +50,10 @@ export type PinDef = {
   hostChip?: string
   /** The node of the bridge's TXD driver when it is not the pin itself (behind the bridge's power switch). */
   hostDriver?: string
+  /** On the "out" pin: the board's node the bridge's DTR# drives (a GPIO element the PC's DTR sets), when it is wired to anything. */
+  hostDtr?: string
+  /** On the "out" pin: the baud a port opens at before anyone sets one, as the board's own IDE opens its monitor (Arduino: 9600). Default 115200. */
+  hostBaud?: number
 }
 
 /** `grip` paints nothing but catches the pointer: a handle to drag a symbol that has no body of its own. */

@@ -351,7 +351,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const { objects: docObjects, wires: docWires } = sch.doc
   const [router] = React.useState(() => new Router(designatorRects))
   const nets = React.useMemo(() => buildNets(docObjects, docWires, grid), [docObjects, docWires, grid])
-  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, debug: debugApi } = useSimulation(sch.doc, simRunning, {
+  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, setPortLines, resetPort, debug: debugApi } = useSimulation(sch.doc, simRunning, {
     speed,
     contacts: nets.contacts,
     probes: measure.probes,
@@ -1421,6 +1421,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       name: src.name,
       kind: src.kind,
       plugged: src.plugged,
+      open: src.open,
       baud: src.baud,
       frame: src.frame,
       rxBytes: log?.rxBytes ?? 0,
@@ -1456,6 +1457,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onSend={onSerialSend}
             onBreak={sendBreak}
             onLine={onSerialLine}
+            onLines={setPortLines}
+            onResetBoard={resetPort}
             onLocate={onSerialLocate}
           />
         )

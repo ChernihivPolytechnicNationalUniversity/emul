@@ -8,7 +8,7 @@
  * only what is new instead of the whole history every frame.
  */
 
-export type SerialKind = "rx" | "tx" | "break" | "txbreak" | "framing" | "parity"
+export type SerialKind = "rx" | "tx" | "break" | "txbreak" | "framing" | "parity" | "note"
 
 export type SerialChunk = {
   /** Simulated seconds at the chunk's first frame. */
@@ -16,6 +16,8 @@ export type SerialChunk = {
   kind: SerialKind
   /** Bytes for rx/tx; empty for line events. */
   bytes: number[]
+  /** What happened, for a "note": the port opened, DTR on, a reset pulse. */
+  note?: string
 }
 
 /** Chunks waiting for the next snapshot, by source id (a terminal object, or a port `board:pin`). */
@@ -30,7 +32,7 @@ export class SerialOutbox {
   private chunks: SerialChunk[] = []
   private bytes = 0
 
-  push(t: number, kind: SerialKind, bytes: readonly number[] = []) {
+  push(t: number, kind: SerialKind, bytes: readonly number[] = [], note?: string) {
     const last = this.chunks.at(-1)
     const data = kind === "rx" || kind === "tx"
     const full = this.chunks.length >= OUTBOX_MAX
@@ -40,7 +42,7 @@ export class SerialOutbox {
       this.bytes += bytes.length
     } else {
       if (full) this.bytes -= this.chunks.shift()!.bytes.length
-      this.chunks.push({ t, kind, bytes: [...bytes] })
+      this.chunks.push(note === undefined ? { t, kind, bytes: [...bytes] } : { t, kind, bytes: [...bytes], note })
       this.bytes += bytes.length
     }
     while (this.bytes > OUTBOX_BYTES_MAX && this.chunks.length > 1) this.bytes -= this.chunks.shift()!.bytes.length

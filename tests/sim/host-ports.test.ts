@@ -37,6 +37,8 @@ describe("PC serial ports", () => {
     loop.setParts(doc.parts)
     loop.setRunning(true)
     loop.advance(clock)
+    // The PC opens the port, as a terminal app does (the ST-LINK's DTR reaches nothing).
+    loop.setPortLines(port, { open: true, dtr: true, rts: true })
     run(0.35)
   })
 

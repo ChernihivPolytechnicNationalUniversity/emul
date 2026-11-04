@@ -41,6 +41,12 @@ const VDD_POR = 1.7
 /** How far one lockstepped core may run ahead of another (seconds). */
 const LOCKSTEP_LEAD = 1e-6
 const NRST_LOW = 0.3 * 3.3
+/**
+ * An AVR's RESET threshold as a share of VCC: the ATmega328P's datasheet gives VRST between 0.2 and
+ * 0.9 VCC (Reset Characteristics); the model takes the middle. A Nano's DTR# through C4 into its
+ * 1 kΩ pull-up dips RESET to about 1.5 V, under it; the STM32's 0.99 V would miss it.
+ */
+const AVR_RESET_FRACTION = 0.5
 /** VBAT keeps the backup domain above this (the datasheet's 1.65 V minimum). */
 const VBAT_MIN = 1.65
 const VBAT_LOAD_RESOLUTION = 0.01
@@ -388,7 +394,42 @@ const MAX_PART_EDGES = 10000
 const AUDIO_CHUNK = 4096
 
 /** Everything the UI needs after a batch of steps. Plain data: it crosses a worker boundary. */
-export type PortStatus = { board: string; chip: string; plugged: boolean; baud: number; frame: string; text: string; framingErrors: number; parityErrors: number; breaks: number }
+export type PortStatus = {
+  board: string
+  chip: string
+  plugged: boolean
+  /** The PC has the port open: it hears and can send. A closed port hears nothing, as on a real PC. */
+  open: boolean
+  /** The PC's modem lines: DTR and RTS asserted. */
+  dtr: boolean
+  rts: boolean
+  /** Asserting DTR resets the board (its bridge's DTR is coupled into RESET, as on an Uno or a Nano). */
+  resets: boolean
+  baud: number
+  frame: string
+  text: string
+  framingErrors: number
+  parityErrors: number
+  breaks: number
+}
+
+/** How long a "reset board" holds DTR the other way: the IDE's pulse before an upload is about this. */
+const DTR_PULSE_S = 0.05
+
+/** A board's USB-serial bridge as the PC's port. */
+type HostPort = TerminalInstance & {
+  board: string
+  chip: string
+  usb: string
+  sending: boolean
+  /** The board's node the bridge's DTR# drives, when its DTR reaches RESET. */
+  dtrNode: string | undefined
+  open: boolean
+  dtr: boolean
+  rts: boolean
+  /** Until this time DTR reads the other way (a reset pulse). */
+  pulseUntil: number
+}
 
 export type Snapshot = {
   time: number
@@ -475,7 +516,7 @@ export class SimLoop {
    * ST-LINK's VCP), there whenever the board is on the field — no wire to the bridge's pins. A
    * port is a terminal without pins: it hears the bridge's RXD net and sends through its TXD.
    */
-  private readonly ports = new Map<string, TerminalInstance & { board: string; chip: string; usb: string; sending: boolean }>()
+  private readonly ports = new Map<string, HostPort>()
   /** A bridge's TXD pin (pin key) → its port. */
   private readonly bridgePort = new Map<string, TerminalInstance>()
   private digitalParts = new Map<string, DigitalPart>()
@@ -691,7 +732,11 @@ export class SimLoop {
       if (!out) continue
       const id = `${obj.id}:${out.id}`
       portIds.add(id)
-      if (!this.ports.has(id)) this.ports.set(id, Object.assign(new TerminalInstance(id, uartFormat(115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false }))
+      if (!this.ports.has(id))
+        this.ports.set(
+          id,
+          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, open: false, dtr: false, rts: false, pulseUntil: 0 }),
+        )
     }
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
   }
@@ -1284,6 +1329,14 @@ export class SimLoop {
         const node = engine.net.pinNet.get(pinKey(t.object, pin))
         if (node !== undefined) pins.add(node)
       }
+    // A bridge's ends are digital pins too, wired or not: an Uno's 16U2 reaches D0/D1 through RN4's
+    // 1 kΩ, and the port has to hear the pad's edges through it as a terminal on those pins would.
+    for (const port of this.ports.values())
+      for (const pin of getDef(this.doc.objects.find((o) => o.id === port.board)?.def ?? "")?.pins ?? []) {
+        if (!pin.hostSerial) continue
+        const node = engine.net.pinNet.get(pinKey(port.board, pin.id)) ?? engine.net.nodeNet.get(pinKey(port.board, pin.id))
+        if (node !== undefined) pins.add(node)
+      }
     const digital = new Set([...pins].filter((n) => n !== GROUND).map(find))
     const series = engine.net.elements.filter((el) => el.kind === "R" && !el.live && el.value > LINK_OHMS && el.value <= SERIES_OHMS) as { a: number; b: number }[]
     for (const el of series) if (digital.has(find(el.a)) && digital.has(find(el.b))) join(el.a, el.b)
@@ -1532,8 +1585,8 @@ export class SimLoop {
     const port = this.ports.get(object)
     const t = this.terminals.get(object) ?? port
     if (!t || !this.engine) return undefined
-    // A port talks over the board's USB: with the cable out, the PC has nothing to send through.
-    if (port && !this.portPlugged(port)) return undefined
+    // A port talks over the board's USB: with the cable out, or the port not opened, nothing goes.
+    if (port && (!port.open || !this.portPlugged(port))) return undefined
     if (port && !port.sending) {
       port.sending = true
       this.mapInputs(true)
@@ -1553,6 +1606,47 @@ export class SimLoop {
     if (net) for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
   }
 
+  /**
+   * The PC opens or closes a port, or sets its modem lines, as a terminal app does. Closing drops
+   * DTR and RTS (the OS does); opening asserts what it is told to, so an app that asserts DTR on
+   * open resets an Uno or a Nano through the capacitor from DTR to RESET.
+   */
+  setPortLines(id: string, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) {
+    const port = this.ports.get(id)
+    if (!port) return
+    const was = { open: port.open, dtr: this.dtrAsserted(port), rts: port.rts && port.open }
+    if (lines.open !== undefined) port.open = lines.open
+    if (lines.dtr !== undefined) port.dtr = lines.dtr
+    if (lines.rts !== undefined) port.rts = lines.rts
+    if (!port.open) {
+      port.dtr = false
+      port.rts = false
+      port.pulseUntil = 0
+    }
+    const now = this.engine?.time ?? 0
+    const notes: string[] = []
+    if (was.open !== port.open) notes.push(port.open ? "port opened" : "port closed")
+    if (was.dtr !== this.dtrAsserted(port)) notes.push(`DTR ${this.dtrAsserted(port) ? "on" : "off"}${port.dtrNode && this.dtrAsserted(port) ? ": the board resets" : ""}`)
+    if (was.rts !== (port.rts && port.open)) notes.push(`RTS ${port.rts ? "on" : "off"}`)
+    if (notes.length) port.outbox.push(now, "note", [], notes.join(" · "))
+    this.padsDirty = true
+  }
+
+  /** "Reset board": DTR the other way for a moment and back, the edge an IDE makes before an upload. */
+  pulseDtr(id: string) {
+    const port = this.ports.get(id)
+    if (!port || !port.open || !this.engine) return
+    port.pulseUntil = this.engine.time + DTR_PULSE_S
+    port.outbox.push(this.engine.time, "note", [], port.dtrNode ? "DTR pulsed: the board resets" : "DTR pulsed")
+    this.padsDirty = true
+  }
+
+  private dtrAsserted(port: HostPort): boolean {
+    const asserted = port.open && port.dtr
+    const pulsing = port.pulseUntil > 0 && (this.engine?.time ?? 0) < port.pulseUntil
+    return pulsing ? !asserted : asserted
+  }
+
   /** A PC port's line settings, as its terminal app sets them (baud, "8N1"-style frame). */
   setPortFormat(id: string, baud: number, frame: string) {
     const port = this.ports.get(id)
@@ -1570,6 +1664,12 @@ export class SimLoop {
 
   /** Terminal TX levels for the analog engine, and received frames, as of `time`. */
   private serviceTerminals(time: number) {
+    // A reset pulse that has run its time: DTR back, and the circuit re-reads it.
+    for (const port of this.ports.values())
+      if (port.pulseUntil > 0 && time >= port.pulseUntil) {
+        port.pulseUntil = 0
+        this.padsDirty = true
+      }
     for (const t of [...this.terminals.values(), ...this.ports.values()]) {
       while (t.txEdges.length && t.txEdges[0].time <= time) {
         this.padsDirty = true
@@ -1590,7 +1690,9 @@ export class SimLoop {
       // A core in a worker hands its edges over a step late: the decoder stays a step behind them.
       t.decoder.poll(this.pipelined ? time - DT : time)
       // A port hears nothing while its board's USB is out: the bridge is not on the PC.
-      if (this.ports.has(t.object) && !this.portPlugged(this.ports.get(t.object)!)) t.decoder.words.length = 0
+      // A port the PC has not opened hears nothing either.
+      const port = this.ports.get(t.object)
+      if (port && (!port.open || !this.portPlugged(port))) t.decoder.words.length = 0
       if (t.decoder.words.length) {
         // Characters only: a frame with a parity or framing error, or a break, is counted, not shown.
         const bytes = t.decoder.words.filter((w) => !w.break && !w.framingError && !w.parityError).map((w) => w.value & 0xff)
@@ -1622,6 +1724,9 @@ export class SimLoop {
   }
   private pinReaders: (() => GpioState)[] = []
   private resolvePin(object: string, node: string): () => GpioState {
+    // A bridge's DTR#: high (idle) unless the PC asserts DTR on an open port.
+    for (const port of this.ports.values())
+      if (port.board === object && port.dtrNode === node) return () => (this.dtrAsserted(port) ? "low" : "high")
     // A bridge's TXD sends what the PC (the terminal behind it) types, and idles high.
     const bridge = getDef(this.doc.objects.find((o) => o.id === object)?.def ?? "")?.pins.find((p) => p.hostSerial === "out" && (p.hostDriver ?? p.id) === node)
     if (bridge) {
@@ -2114,6 +2219,8 @@ export class SimLoop {
       t.txBusyUntil = 0
       t.outbox.clear()
     }
+    // The boards power up anew: their bridges re-enumerate, and the PC's ports start closed.
+    for (const port of this.ports.values()) Object.assign(port, { open: false, dtr: false, rts: false, pulseUntil: 0 })
   }
 
   private rebuild(adopt: boolean) {
@@ -2247,7 +2354,8 @@ export class SimLoop {
         // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
         const outage = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
         inst.vddDown = outage
-        if (outage || nrst < NRST_LOW) {
+        const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
+        if (outage || nrst < resetLow) {
           if (inst.powered) {
             inst.powered = false
             inst.heldByResetPin = !outage
@@ -2579,7 +2687,7 @@ export class SimLoop {
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [
           id,
-          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks },
+          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.dtrNode !== undefined, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks },
         ]),
       ),
       serial: this.drainSerial(),

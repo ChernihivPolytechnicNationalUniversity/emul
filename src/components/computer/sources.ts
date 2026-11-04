@@ -23,6 +23,13 @@ export type SerialSource = {
   detail: string
   /** A port's cable is in (a terminal on the bench always is). */
   plugged: boolean
+  /** The PC has the port open (a terminal on the bench is always listening). */
+  open: boolean
+  /** The PC's DTR and RTS, asserted. */
+  dtr: boolean
+  rts: boolean
+  /** Asserting DTR resets the board (Uno, Nano: DTR through a capacitor to RESET). */
+  resets: boolean
   baud: number
   frame: string
   inverted: boolean
@@ -56,9 +63,9 @@ export class PortNamer {
 }
 
 /** The bridge pin behind a board's USB connector, if it has one. */
-export function bridgeOf(obj: PlacedObject): { pin: string; chip: string } | null {
+export function bridgeOf(obj: PlacedObject): { pin: string; chip: string; baud: number } | null {
   const out = getDef(obj.def)?.pins.find((p) => p.hostSerial === "out")
-  return out ? { pin: out.id, chip: out.hostChip ?? "USB-serial" } : null
+  return out ? { pin: out.id, chip: out.hostChip ?? "USB-serial", baud: out.hostBaud ?? DEFAULT_PORT_FORMAT.baud } : null
 }
 
 export const portId = (board: string, pin: string) => `${board}:${pin}`
@@ -76,7 +83,7 @@ export function serialSources(doc: Schematic, ports: Record<string, PortStatus>,
     const def = getDef(obj.def)!
     const id = portId(obj.id, bridge.pin)
     const status = ports[id]
-    const format = formats.get(id) ?? DEFAULT_PORT_FORMAT
+    const format = formats.get(id) ?? (status ? { baud: status.baud, frame: status.frame } : { ...DEFAULT_PORT_FORMAT, baud: bridge.baud })
     out.push({
       id,
       kind: "port",
@@ -85,6 +92,10 @@ export function serialSources(doc: Schematic, ports: Record<string, PortStatus>,
       ref: obj.props?.ref ?? "",
       detail: `${def.name} · ${bridge.chip}`,
       plugged: status ? status.plugged : doc.parts[partKey(obj.id, "USB")]?.on !== false,
+      open: status?.open ?? false,
+      dtr: status?.dtr ?? false,
+      rts: status?.rts ?? false,
+      resets: status ? status.resets : getDef(obj.def)!.pins.some((p) => p.hostDtr !== undefined),
       baud: format.baud,
       frame: format.frame,
       inverted: false,
@@ -101,6 +112,10 @@ export function serialSources(doc: Schematic, ports: Record<string, PortStatus>,
       ref: obj.props?.ref ?? "",
       detail: "Serial terminal · wired",
       plugged: true,
+      open: true,
+      dtr: false,
+      rts: false,
+      resets: false,
       baud: Number(obj.props?.baud) || 115200,
       frame: obj.props?.format || "8N1",
       inverted: obj.props?.invert === "true",

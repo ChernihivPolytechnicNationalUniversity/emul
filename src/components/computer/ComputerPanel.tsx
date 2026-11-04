@@ -1,11 +1,12 @@
 import * as React from "react"
-import { CrosshairIcon, EraserIcon, SendHorizontalIcon, UnplugIcon, ZapIcon } from "lucide-react"
+import { CrosshairIcon, EllipsisIcon, EraserIcon, PlugIcon, PlugZapIcon, RotateCcwIcon, SendHorizontalIcon, UnplugIcon, ZapIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useElementSize } from "@/hooks/use-element-size"
 import { BAUDS, FRAMES, LINE_ENDINGS, parseHex, type LineEnding, type SerialSource } from "./sources"
 import type { HexRow, SerialStore, SourceLog, TextRow } from "./serial-store"
@@ -13,9 +14,18 @@ import { VirtualRows } from "./VirtualRows"
 
 export type StreamView = "text" | "hex" | "both"
 
-type Prefs = { view: StreamView; stamps: boolean; eol: LineEnding; input: "text" | "hex" }
+type Prefs = {
+  view: StreamView
+  stamps: boolean
+  eol: LineEnding
+  input: "text" | "hex"
+  /** Open a port when the tab shows it, as an IDE's monitor does. */
+  autoOpen: boolean
+  /** Assert DTR and RTS on opening (an OS and every IDE do by default; an Uno or a Nano resets). */
+  dtrOnOpen: boolean
+}
 const PREFS_KEY = "emul.computer.prefs"
-const DEFAULT_PREFS: Prefs = { view: "text", stamps: true, eol: "crlf", input: "text" }
+const DEFAULT_PREFS: Prefs = { view: "text", stamps: true, eol: "crlf", input: "text", autoOpen: true, dtrOnOpen: true }
 const HISTORY_MAX = 100
 /** Below this width the port list gives way to a picker above the terminal. */
 const NARROW = 760
@@ -33,6 +43,10 @@ type Props = React.ComponentProps<"div"> & {
   onSend: (id: string, data: string | number[]) => void
   onBreak: (id: string) => void
   onLine: (id: string, baud: number, frame: string) => void
+  /** Open or close a port, set DTR or RTS. */
+  onLines: (id: string, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) => void
+  /** Pulse DTR: the board resets. */
+  onResetBoard: (id: string) => void
   onLocate: (object: string) => void
 }
 
@@ -42,7 +56,7 @@ type Props = React.ComponentProps<"div"> & {
  * and work the same. Line settings sit over the stream, the line ending by the input (it is about
  * what is sent, not the port), as in Arduino IDE 2 and VS Code's serial monitor.
  */
-export function ComputerPanel({ sources, store, version, live, selected, onPick: onSelect, onSend, onBreak, onLine, onLocate, className, ...props }: Props) {
+export function ComputerPanel({ sources, store, version, live, selected, onPick: onSelect, onSend, onBreak, onLine, onLines, onResetBoard, onLocate, className, ...props }: Props) {
   const root = React.useRef<HTMLDivElement>(null)
   const { width } = useElementSize(root)
   const narrow = width > 0 && width < NARROW
@@ -54,6 +68,20 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
   React.useEffect(() => {
     if (source) store.markSeen(source.id)
   }, [store, source, version])
+
+  // Showing a port opens it, as an IDE's monitor does, unless the user closed it this run.
+  const wantsOpen = !!source && source.kind === "port" && live && source.plugged && !source.open && prefs.autoOpen && !store.closedByUser.has(source.id)
+  React.useEffect(() => {
+    if (wantsOpen && source) onLines(source.id, { open: true, dtr: prefs.dtrOnOpen, rts: prefs.dtrOnOpen })
+    // Once per port it shows: the effect re-runs when the port or its state changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsOpen, source?.id])
+  const setOpen = (open: boolean) => {
+    if (!source) return
+    if (open) store.closedByUser.delete(source.id)
+    else store.closedByUser.add(source.id)
+    onLines(source.id, open ? { open: true, dtr: prefs.dtrOnOpen, rts: prefs.dtrOnOpen } : { open: false })
+  }
 
   return (
     <div ref={root} data-slot="computer" {...props} className={cn("flex min-h-0 flex-1 bg-card text-card-foreground", className)}>
@@ -72,11 +100,14 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
               onSelect={onSelect}
               onLine={onLine}
               onBreak={() => onBreak(source.id)}
+              onOpen={setOpen}
+              onLines={(lines) => onLines(source.id, lines)}
+              onReset={() => onResetBoard(source.id)}
               onClear={() => store.clear(source.id)}
               onLocate={() => onLocate(source.object)}
             />
-            <Stream log={log} version={version} prefs={prefs} live={live} plugged={source.plugged} />
-            <SendBar source={source} prefs={prefs} setPrefs={setPrefs} enabled={live && source.plugged} onSend={(data) => onSend(source.id, data)} />
+            <Stream log={log} version={version} prefs={prefs} live={live} plugged={source.plugged} open={source.open} name={source.name} onOpen={() => setOpen(true)} />
+            <SendBar source={source} prefs={prefs} setPrefs={setPrefs} enabled={live && source.plugged && source.open} onSend={(data) => onSend(source.id, data)} />
             <StatusLine log={log} source={source} />
           </>
         ) : (
@@ -128,12 +159,13 @@ function PortList({ sources, store, selected, onSelect, onLocate }: { sources: S
                 !s.plugged && "opacity-55",
               )}
             >
-              <span className={cn("size-2 rounded-full", s.plugged ? "bg-emerald-500" : "bg-muted-foreground/40")} />
+              <span className={cn("size-2 rounded-full", s.plugged && s.open ? "bg-emerald-500" : s.plugged ? "bg-muted-foreground/60" : "bg-muted-foreground/30")} />
               <span className="truncate font-medium">
                 {s.name} <span className="font-normal text-muted-foreground">{s.ref}</span>
               </span>
               <span className="flex items-center gap-1">
                 {!s.plugged && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">unplugged</span>}
+                {s.plugged && s.kind === "port" && !s.open && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">closed</span>}
                 {s.kind === "terminal" && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">wired</span>}
                 {unread && unread.rows + unread.faults > 0 && (
                   <span className={cn("min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-semibold text-white tabular-nums", unread.faults ? "bg-destructive" : "bg-primary")}>
@@ -166,7 +198,7 @@ function PortList({ sources, store, selected, onSelect, onLocate }: { sources: S
   )
 }
 
-function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onBreak, onClear, onLocate }: {
+function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onBreak, onOpen, onLines, onReset, onClear, onLocate }: {
   source: SerialSource
   /** Given on a narrow dock: the port picker moves up here. */
   sources: SerialSource[] | null
@@ -176,9 +208,14 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
   onSelect: (id: string) => void
   onLine: (id: string, baud: number, frame: string) => void
   onBreak: () => void
+  onOpen: (open: boolean) => void
+  onLines: (lines: { dtr?: boolean; rts?: boolean }) => void
+  onReset: () => void
   onClear: () => void
   onLocate: () => void
 }) {
+  const port = source.kind === "port"
+  const usable = live && source.plugged && source.open
   // What is being typed into the baud box; null shows the port's own rate.
   const [typed, setTyped] = React.useState<string | null>(null)
   const baudText = typed ?? String(source.baud)
@@ -246,6 +283,36 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
         </SelectContent>
       </Select>
       {source.inverted && <span className="shrink-0 rounded-full border px-1.5 text-muted-foreground">inverted</span>}
+      {port && (
+        <>
+          <Tooltip>
+            <TooltipTrigger
+              render={<Button variant={source.open ? "outline" : "default"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!live || !source.plugged} onClick={() => onOpen(!source.open)} />}
+            >
+              {source.open ? <UnplugIcon /> : <PlugIcon />} {source.open ? "Close" : "Open"}
+            </TooltipTrigger>
+            <TooltipContent>{source.open ? "Close the port: the PC stops listening and drops DTR and RTS" : `Open the port${prefs.dtrOnOpen ? ", asserting DTR and RTS" : ""}${prefs.dtrOnOpen && source.resets ? ": the board resets, as when an IDE opens its monitor" : ""}`}</TooltipContent>
+          </Tooltip>
+          {(["dtr", "rts"] as const).map((line) => (
+            <Tooltip key={line}>
+              <TooltipTrigger
+                render={<Button variant={source[line] ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-1.5 font-mono text-[0.625rem] uppercase" aria-pressed={source[line]} disabled={!usable} onClick={() => onLines({ [line]: !source[line] })} />}
+              >
+                {line}
+              </TooltipTrigger>
+              <TooltipContent>{line === "dtr" ? `DTR ${source.dtr ? "asserted" : "off"}${source.resets ? ": asserting it resets the board (DTR → 100 nF → RESET)" : ""}` : `RTS ${source.rts ? "asserted" : "off"}`}</TooltipContent>
+            </Tooltip>
+          ))}
+          {source.resets && (
+            <Tooltip>
+              <TooltipTrigger render={<Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!usable} onClick={onReset} />}>
+                <RotateCcwIcon /> Reset
+              </TooltipTrigger>
+              <TooltipContent>Pulse DTR, as an IDE does before an upload: the board restarts its sketch</TooltipContent>
+            </Tooltip>
+          )}
+        </>
+      )}
       <ToggleGroup size="sm" variant="outline" spacing={0} value={[prefs.view]} onValueChange={(v) => (v as StreamView[])[0] && setPrefs({ view: (v as StreamView[])[0]! })} className="shrink-0">
         {(["text", "hex", "both"] as const).map((v) => (
           <ToggleGroupItem key={v} value={v} className="h-6 px-2 text-[0.6875rem] capitalize aria-pressed:bg-primary aria-pressed:text-primary-foreground">
@@ -258,7 +325,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
       </Button>
       <div className="flex-1" />
       <Tooltip>
-        <TooltipTrigger render={<Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!live || !source.plugged} onClick={onBreak} />}>
+        <TooltipTrigger render={<Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!usable} onClick={onBreak} />}>
           <ZapIcon /> Break
         </TooltipTrigger>
         <TooltipContent>Hold the PC's TX at space for a frame and a bit (a UART break)</TooltipContent>
@@ -275,12 +342,36 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
         </TooltipTrigger>
         <TooltipContent>Show {source.ref} on the bench</TooltipContent>
       </Tooltip>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Port options" />}>
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-72">
+          <DropdownMenuCheckboxItem checked={prefs.autoOpen} onCheckedChange={(v) => setPrefs({ autoOpen: !!v })}>
+            Open a port when this tab shows it
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={prefs.dtrOnOpen} onCheckedChange={(v) => setPrefs({ dtrOnOpen: !!v })}>
+            Assert DTR and RTS on opening (resets an Uno or a Nano)
+          </DropdownMenuCheckboxItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
 
-function Stream({ log, version, prefs, live, plugged }: { log: SourceLog | undefined; version: number; prefs: Prefs; live: boolean; plugged: boolean }) {
+function Stream({ log, version, prefs, live, plugged, open, name, onOpen }: { log: SourceLog | undefined; version: number; prefs: Prefs; live: boolean; plugged: boolean; open: boolean; name: string; onOpen: () => void }) {
   const rows: readonly (TextRow | HexRow)[] = log ? (prefs.view === "text" ? log.text : log.hex) : []
+  if (!rows.length && live && plugged && !open)
+    return (
+      <div className="grid min-h-0 flex-1 place-items-center px-4 text-center text-xs text-muted-foreground">
+        <span className="flex flex-col items-center gap-2">
+          {name} is closed: a port the PC has not opened hears nothing.
+          <Button size="xs" variant="outline" onClick={onOpen}>
+            <PlugZapIcon /> Open {name}
+          </Button>
+        </span>
+      </div>
+    )
   if (!rows.length)
     return (
       <div className="grid min-h-0 flex-1 place-items-center px-4 text-center text-xs text-muted-foreground">
@@ -314,12 +405,7 @@ function TextLine({ row, stamps }: { row: TextRow; stamps: boolean }) {
     <div className="flex gap-2 px-2 whitespace-pre" style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}>
       {stamps && <span className="w-20 shrink-0 text-right text-muted-foreground/70 tabular-nums">{stamp(row.t)}</span>}
       {row.kind === "rx" && <span className="min-w-0 truncate">{visible(row.text)}</span>}
-      {row.kind === "tx" && (
-        <span className="min-w-0 truncate text-emerald-600 dark:text-emerald-400">
-          <span className="text-muted-foreground">› </span>
-          {visible(row.text)}
-        </span>
-      )}
+      {row.kind === "tx" && <SentText text={row.text} />}
       {row.kind === "event" && (
         <span className={cn("min-w-0 truncate italic", row.event === "framing" || row.event === "parity" ? "text-destructive" : "text-muted-foreground")}>
           — {row.text}
@@ -327,6 +413,22 @@ function TextLine({ row, stamps }: { row: TextRow; stamps: boolean }) {
         </span>
       )}
     </div>
+  )
+}
+
+/**
+ * What the PC sent: the text, then the line ending it went with as a quiet tag ("CR LF"), the way
+ * Docklight writes <CR><LF>, rather than as glyphs run into the text.
+ */
+function SentText({ text }: { text: string }) {
+  const eol = /[\r\n]+$/.exec(text)?.[0] ?? ""
+  const body = text.slice(0, text.length - eol.length)
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+      <span className="text-muted-foreground">›</span>
+      <span className="truncate">{visible(body)}</span>
+      {eol && <span className="shrink-0 rounded border px-1 text-[0.5625rem] leading-3.5 text-muted-foreground">{[...eol].map((c) => (c === "\r" ? "CR" : "LF")).join(" ")}</span>}
+    </span>
   )
 }
 
@@ -404,7 +506,7 @@ function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialS
           setAt(next)
           setLine(history[next] ?? "")
         }}
-        placeholder={enabled ? (prefs.input === "hex" ? `Bytes to ${source.name}: 41 42 0D` : `Send to ${source.name}…`) : source.plugged ? "Run the simulation to send" : "The cable is out"}
+        placeholder={enabled ? (prefs.input === "hex" ? `Bytes to ${source.name}: 41 42 0D` : `Send to ${source.name}…`) : !source.plugged ? "The cable is out" : !source.open ? `Open ${source.name} to send` : "Run the simulation to send"}
         aria-label={`Send to ${source.name}`}
         aria-invalid={invalid || undefined}
         disabled={!enabled}
@@ -479,5 +581,7 @@ function sanitize(raw: Partial<Prefs>): Partial<Prefs> {
   if (typeof raw.stamps === "boolean") out.stamps = raw.stamps
   if (LINE_ENDINGS.some((e) => e.value === raw.eol)) out.eol = raw.eol
   if (raw.input === "text" || raw.input === "hex") out.input = raw.input
+  if (typeof raw.autoOpen === "boolean") out.autoOpen = raw.autoOpen
+  if (typeof raw.dtrOnOpen === "boolean") out.dtrOnOpen = raw.dtrOnOpen
   return out
 }

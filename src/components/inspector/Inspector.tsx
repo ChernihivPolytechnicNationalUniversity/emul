@@ -394,6 +394,8 @@ export type SerialSummary = {
   name: string
   kind: "port" | "terminal"
   plugged: boolean
+  /** The PC has it open (a wired terminal always listens). */
+  open: boolean
   baud: number
   frame: string
   rxBytes: number
@@ -418,7 +420,7 @@ function SerialStatus({ summary: s, live, onOpen }: { summary: SerialSummary; li
           <span className="font-medium">{s.name}</span>{" "}
           <span className="text-muted-foreground">
             {s.baud} {s.frame}
-            {!s.plugged ? " · unplugged" : ""}
+            {!s.plugged ? " · unplugged" : !s.open ? " · closed" : ""}
           </span>
         </span>
         <LineErrors framing={s.framing} parity={s.parity} breaks={s.breaks} />
@@ -427,7 +429,7 @@ function SerialStatus({ summary: s, live, onOpen }: { summary: SerialSummary; li
         RX {s.rxBytes} B · TX {s.txBytes} B
       </div>
       <div className="truncate rounded-md border bg-muted/30 px-2 py-1 font-mono text-[0.6875rem]" title={s.last ?? undefined}>
-        {s.last ?? <span className="text-muted-foreground">{live ? "Nothing received yet." : "Run the simulation to see what arrives."}</span>}
+        {s.last ?? <span className="text-muted-foreground">{!live ? "Run the simulation to see what arrives." : !s.open ? "The PC has not opened the port." : "Nothing received yet."}</span>}
       </div>
       <Button size="sm" variant="outline" className="h-7" onClick={() => onOpen?.(s.id)}>
         Open {s.name} in Computer

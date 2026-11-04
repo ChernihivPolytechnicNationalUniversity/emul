@@ -300,6 +300,10 @@ export function useSimulation(
   const setPortFormat = React.useCallback((id: string, baud: number, frame: string) => send({ t: "portFormat", id, baud, frame }), [send])
   const sendSerialBytes = React.useCallback((object: string, bytes: number[]) => send({ t: "serialBytes", object, bytes }), [send])
   const sendBreak = React.useCallback((object: string) => send({ t: "serialBreak", object }), [send])
+  /** The PC opens or closes a port, or sets DTR/RTS on it. */
+  const setPortLines = React.useCallback((id: string, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) => send({ t: "portLines", id, ...lines }), [send])
+  /** A DTR pulse: an Uno or a Nano resets. */
+  const resetPort = React.useCallback((id: string) => send({ t: "portReset", id }), [send])
 
   // Pausing freezes the picture: the last state stays on screen, marked paused, until a restart.
   const sim = React.useMemo<SimReadout>(() => {
@@ -311,5 +315,5 @@ export function useSimulation(
   const [simStore] = React.useState(() => new SimStore())
   React.useLayoutEffect(() => simStore.push(sim), [simStore, sim])
 
-  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, debug }
+  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, setPortLines, resetPort, debug }
 }

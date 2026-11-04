@@ -64,7 +64,7 @@ export class SourceLog {
         if (chunk.kind === "parity") this.parity++
         if (chunk.kind === "break") this.breaks++
         if (chunk.kind === "framing" || chunk.kind === "parity") this.faults++
-        this.addEvent(chunk.t, chunk.kind)
+        this.addEvent(chunk.t, chunk.kind, chunk.note)
     }
     trim(this.text)
     trim(this.hex)
@@ -96,9 +96,14 @@ export class SourceLog {
     }
   }
 
-  private addEvent(t: number, event: Exclude<SerialKind, "rx" | "tx">) {
+  private addEvent(t: number, event: Exclude<SerialKind, "rx" | "tx">, note?: string) {
     this.open = false
     const last = this.text.at(-1)
+    // What the PC did (opened the port, DTR on) is its own row every time, and never unread.
+    if (event === "note") {
+      this.text.push({ t, kind: "event", event, text: note ?? "" })
+      return
+    }
     if (last?.kind === "event" && last.event === event) {
       last.count = (last.count ?? 1) + 1
       return
@@ -122,6 +127,7 @@ export class SourceLog {
 }
 
 export const EVENT_TEXT: Record<Exclude<SerialKind, "rx" | "tx">, string> = {
+  note: "",
   break: "break received",
   txbreak: "break sent",
   framing: "framing error",
@@ -134,6 +140,8 @@ export class SerialStore {
   /** Per source, the received rows and faults counted when the user last looked at it. */
   private seen = new Map<string, { rows: number; faults: number }>()
   version = 0
+  /** Ports the user closed this run: the Computer tab does not open them again by itself. */
+  readonly closedByUser = new Set<string>()
 
   push(delta: SerialDelta) {
     for (const [id, chunks] of Object.entries(delta)) {
@@ -165,6 +173,7 @@ export class SerialStore {
     if (id === undefined) {
       this.logs.clear()
       this.seen.clear()
+      this.closedByUser.clear()
     } else {
       this.logs.delete(id)
       this.seen.delete(id)
