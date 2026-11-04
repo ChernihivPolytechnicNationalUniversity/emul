@@ -134,6 +134,12 @@ export class I2c extends RegBlock implements Clocked {
   private sdaIn = true
   /** Bus owned (between START and STOP). */
   private busy = false
+  /**
+   * The bus is in use, whoever uses it. v1 (RM0090 §27.6.7 SR2.BUSY): set on detecting SDA or SCL
+   * low, cleared on detecting a STOP — so a slave stuck holding SDA keeps it set. v2 (RM0385
+   * §30.7.7 ISR.BUSY): set on a START, cleared on a STOP.
+   */
+  private lineBusy = false
   private transmitter = false
   private pclkHz = 16e6
   private hclkHz = 16e6
@@ -186,6 +192,7 @@ export class I2c extends RegBlock implements Clocked {
     this.awaitScl = null
     this.due = Infinity
     this.busy = false
+    this.lineBusy = false
     this.transmitter = false
     this.sr1 = 0
     this.dr = -1
@@ -245,7 +252,7 @@ export class I2c extends RegBlock implements Clocked {
       case "SR1":
         return this.sr1
       case "SR2":
-        return (this.busy ? SR2_BUSY | SR2_MSL : 0) | (this.transmitter && this.busy ? SR2_TRA : 0)
+        return this.sr2()
       case "DR":
         return this.drData
       case "RXDR":
@@ -272,7 +279,7 @@ export class I2c extends RegBlock implements Clocked {
           this.addrArmed = false
           this.afterAddrCleared()
         }
-        return (this.busy ? SR2_BUSY | SR2_MSL : 0) | (this.transmitter && this.busy ? SR2_TRA : 0)
+        return this.sr2()
       }
       case "DR": {
         const v = this.drData
@@ -280,7 +287,7 @@ export class I2c extends RegBlock implements Clocked {
         return v
       }
       case "ISR":
-        return this.isr | (this.busy ? ISR_BUSY : 0)
+        return this.isr | (this.busy || this.lineBusy ? ISR_BUSY : 0)
       case "RXDR": {
         const v = this.rxdr
         if (this.isr & ISR_RXNE) this.v2RxdrRead()
@@ -412,6 +419,10 @@ export class I2c extends RegBlock implements Clocked {
     }
   }
 
+  private sr2() {
+    return (this.busy || this.lineBusy ? SR2_BUSY : 0) | (this.busy ? SR2_MSL : 0) | (this.transmitter && this.busy ? SR2_TRA : 0)
+  }
+
   /** Something was requested while the engine is idle: START, STOP, or data. */
   private kick() {
     if (this.op !== null || !this.enabled()) return
@@ -424,6 +435,9 @@ export class I2c extends RegBlock implements Clocked {
     if (this.pendingStart) {
       // A START while the address is still awaited makes no sense; it waits for the byte.
       if (this.flavour === "v1" && this.sr1 & SR1_SB) return
+      // A first START waits for the bus to be free (RM0090 §27.3.3, RM0385 §30.4.8): a slave
+      // stuck holding SDA low keeps it waiting, and HAL times out with HAL_BUSY.
+      if (!this.busy && this.lineBusy) return
       this.pendingStart = false
       this.regs[0] &= ~V1_CR1_START
       this.beginOp({ kind: "start", repeated: this.busy })
@@ -669,6 +683,12 @@ export class I2c extends RegBlock implements Clocked {
   private bitHigh() {
     const op = this.op as Extract<Op, { kind: "byte" }>
     const { high } = this.timing()
+    // Sending a 1 (SDA released) and reading a 0: someone else pulls SDA — arbitration is lost
+    // (RM0090 §27.3.4 ARLO, RM0385 §30.4.8).
+    if (op.dir === "tx" && op.bit < 8 && ((op.data >>> (7 - op.bit)) & 1) === 1 && !this.sdaIn) {
+      this.loseArbitration()
+      return
+    }
     if (op.bit < 8) {
       if (op.dir === "rx" && this.sdaIn) op.data |= 1 << (7 - op.bit)
     } else if (op.dir === "tx") op.ack = !this.sdaIn
@@ -791,6 +811,28 @@ export class I2c extends RegBlock implements Clocked {
     if (this.op === null) this.setActive(false)
   }
 
+  /** Arbitration lost: lines released, back to slave mode; the bus stays busy for the winner. */
+  private loseArbitration() {
+    this.op = null
+    this.next = null
+    this.awaitScl = null
+    this.due = Infinity
+    this.busy = false
+    this.transmitter = false
+    this.isAddress = false
+    this.drive("SCL", true)
+    this.drive("SDA", true)
+    if (this.flavour === "v1") {
+      this.sr1 |= SR1_ARLO
+      this.v1CheckIrq()
+    } else {
+      this.regs[1] &= ~(V2_CR2_START | V2_CR2_STOP)
+      this.isr |= ISR_ARLO
+      this.v2CheckIrq()
+    }
+    this.setActive(false)
+  }
+
   /** PE cleared: drop everything and release the bus. */
   private abort() {
     this.op = null
@@ -813,10 +855,21 @@ export class I2c extends RegBlock implements Clocked {
   /** Resolved bus level of a line changed. */
   pinEdge(line: I2cLine, level: boolean) {
     if (line === "SDA") {
+      const was = this.sdaIn
       this.sdaIn = level
+      if (this.sclIn && was && !level) this.lineBusy = true // START
+      else if (this.sclIn && !was && level) {
+        // STOP: the bus is free; a START waiting for it goes now.
+        this.lineBusy = false
+        if (this.pendingStart && !this.busy) {
+          this.kick()
+          if (this.op !== null) this.reschedule()
+        }
+      } else if (!level && this.flavour === "v1") this.lineBusy = true
       return
     }
     this.sclIn = level
+    if (!level && this.flavour === "v1") this.lineBusy = true
     if (level && this.awaitScl) {
       const fn = this.awaitScl
       this.awaitScl = null
