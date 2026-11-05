@@ -98,6 +98,31 @@ describe("Watch bus…: the firmware's word (T2)", () => {
   })
 })
 
+describe("Watch bus…: a board's own chips (T1)", () => {
+  it("Discovery's PA5: SPI1 to the accelerometer the board has, on its header pins, read with its decoder", () => {
+    for (const [accel, chip] of [["lis302dl", "LIS302DL"], ["lis3dsh", "LIS3DSH"]] as const) {
+      const { doc, place, wire } = builder(GRID)
+      const u = place("stm32f4-discovery", 0, 0, { accel })
+      const led = place("led", 80, 0)
+      wire(u, "P1-15", led, "A")
+      const ctx = ctxOf(doc)
+      const [top] = detectBuses(ctx.nets.netOfPin(pinKey(u.id, "P1-15"))!, ctx)
+      expect(top, chip).toMatchObject({ protocol: "spi", evidence: "part", unit: `SPI1 · ${chip}`, stack: chip.toLowerCase() })
+      expect(top.pins).toEqual({ sck: pinKey(u.id, "P1-15"), mosi: pinKey(u.id, "P1-17"), miso: pinKey(u.id, "P1-18"), cs: pinKey(u.id, "P2-16") })
+    }
+  })
+
+  it("Discovery's PB9: the codec on I2C1 at 0x4A, and the firmware's I2C1 on the same pins is not offered again", () => {
+    const { doc, place, wire } = builder(GRID)
+    const u = place("stm32f4-discovery", 0, 0)
+    const r = place("resistor", 80, 0)
+    wire(u, "P2-20", r, "1")
+    const ctx = ctxOf(doc, { [u.id]: [{ name: "I2C1", protocol: "i2c", pads: [{ pad: { port: 1, pin: 9 }, role: "sda" }, { pad: { port: 1, pin: 6 }, role: "scl" }] }] })
+    const top = detectBuses(ctx.nets.netOfPin(pinKey(u.id, "P2-20"))!, ctx).filter((g) => g.evidence !== "board")
+    expect(top.map((g) => g.unit)).toEqual(["I2C1 · CS43L22 (0x4A)"])
+  })
+})
+
 const watch = (protocol: BusWatch["protocol"], roles: string[]): BusWatch => ({
   id: "w",
   name: "W1",

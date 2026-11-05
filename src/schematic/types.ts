@@ -514,6 +514,12 @@ export type ComponentDef = {
   pinsAreSockets?: boolean
   /** Emulated MCU on this component: a chip profile id from `src/mcu/chip.ts`. */
   chip?: string
+  /**
+   * Buses to chips soldered on the board (Discovery's accelerometer on SPI1, its codec on I2C1):
+   * the board's word that those pins are a bus, as a part's `PinDef.bus` is (B11, T1). The chips'
+   * lines are shorted to the header pins named here, so a probe on the pin reads the chip's line.
+   */
+  onboardBuses?: OnboardBus[]
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */
@@ -685,6 +691,20 @@ export type HdlModule = {
   netlist?: HdlNetlist
   built?: string
   builtFrom?: string
+}
+
+/**
+ * An on-board chip's bus: its name on the MCU ("SPI1"), the chip, its address on I²C, and the
+ * board pins (ids) carrying each signal. `deviceBy` names the chip from a prop when the board
+ * shipped with more than one (MB997 A/B LIS302DL, C–E LIS3DSH).
+ */
+export type OnboardBus = {
+  name: string
+  protocol: BusProtocol
+  device: string
+  deviceBy?: { prop: string; values: Record<string, string> }
+  addr?: number
+  pins: Partial<Record<BusRole, string>>
 }
 
 export type BusProtocol = "i2c" | "spi" | "onewire"

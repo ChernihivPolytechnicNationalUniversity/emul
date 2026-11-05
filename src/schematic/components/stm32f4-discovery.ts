@@ -233,6 +233,11 @@ const model: Element[] = [
 export const stm32f4Discovery: ComponentDef = {
   id: "stm32f4-discovery",
   name: "STM32F4 Discovery",
+  // U5 and U7 sit on these header pins: ONBOARD shorts their lines to them, as the board traces do.
+  onboardBuses: [
+    { name: "SPI1", protocol: "spi", device: "LIS302DL", deviceBy: { prop: "accel", values: { lis302dl: "LIS302DL", lis3dsh: "LIS3DSH" } }, pins: { sck: "P1-15", mosi: "P1-17", miso: "P1-18", cs: "P2-16" } },
+    { name: "I2C1", protocol: "i2c", device: "CS43L22", addr: 0x4a, pins: { sda: "P2-20", scl: "P2-23" } },
+  ],
   board: { vendor: "STMicroelectronics", mcu: "STM32F407VG", mhz: 168, volts: 3.3, tags: ["audio", "accel"], photo: "stm32f4-discovery.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["4 LEDs", "user button", "audio DAC", "accelerometer", "microphone"], alias: "STM32F4DISCOVERY", printed: "MB997" },
   description: "STM32F407VG",
   keywords: ["STM32", "STM32F407VG", "STM32F4DISCOVERY", "STM32F407G-DISC1", "Discovery", "Disco", "MB997", "MB997A", "Cortex-M4"],

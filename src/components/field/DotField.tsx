@@ -55,7 +55,7 @@ import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, t
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
 import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
-import { BUS_ROLES, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, resolveBus, savedBus, type BusGuess, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
+import { BUS_ROLES, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, onboardGuess, resolveBus, savedBus, type BusGuess, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
 import { diagnosePort, padLabel } from "@/components/computer/port-diagnosis"
@@ -639,6 +639,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
   const [menuNet, setMenuNet] = React.useState<string | null>(null)
+  const [menuBoard, setMenuBoard] = React.useState<string | null>(null)
   /** World point under the last right-click (or long press), where "Add here…" puts a part. */
   const menuPoint = React.useRef<Point>({ x: 0, y: 0 })
   /** The same point on screen, where Quick Insert opens from the menu. */
@@ -1569,6 +1570,32 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   /** A firmware block's pins without the board's name, which the item already gives: "D14, D15". */
   const pinsText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]!.slice(g.labels[r]!.indexOf(".") + 1)] : [])).join(", ")
   const guessText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
+  /** A board's on-board chips on their buses, offered from the board itself (B11): Discovery's LIS302DL and CS43L22. */
+  const boardBuses = React.useMemo(() => {
+    const o = menuBoard ? docObjects.find((x) => x.id === menuBoard) : undefined
+    const def = o && getDef(o.def)
+    return o && def?.onboardBuses?.length ? def.onboardBuses.map((b) => onboardGuess(o, def, b)) : []
+  }, [menuBoard, docObjects])
+  const boardItems = boardBuses.length > 0 && (
+    <>
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>Watch on-board bus</ContextMenuSubTrigger>
+        <ContextMenuSubContent className="w-72">
+          {boardBuses.map((g) => {
+            const had = buses.find((b) => busNets(b.pins, nets) === busNets(g.pins, nets))
+            return (
+              <ContextMenuItem key={g.unit} onClick={() => watchBus(g)}>
+                <span className="truncate">
+                  {had ? `Show ${had.name} in Bus` : g.unit} <span className="text-muted-foreground">{pinsText(g)}</span>
+                </span>
+              </ContextMenuItem>
+            )
+          })}
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+      <ContextMenuSeparator />
+    </>
+  )
   const watchItems = menuBuses && (
     <>
       {menuBuses.watched ? (
@@ -1901,6 +1928,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           // A wire or a pin under the click: its net is what "Watch bus…" reads.
           const under = targetAt(e.clientX, e.clientY)
           setMenuNet(under ? ((under.kind === "pin" ? nets.netOfPin(pinKey(under.ref.object, under.ref.pin)) : nets.netOfWire(under.id)) ?? null) : null)
+          // A board under the click (not one of its pins): its on-board chips' buses (B11).
+          setMenuBoard(under ? null : objectAt(e.clientX, e.clientY))
         }}
         {...props}
       >
@@ -2106,6 +2135,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
       <ContextMenuContent className="w-64">
         {watchItems}
+        {!menuBuses && boardItems}
         <ContextMenuItem onClick={() => openQuick(menuClient.current)}>
           Add here…
           <ContextMenuShortcut>{labelFor(KEYMAP.addHere[1])}</ContextMenuShortcut>

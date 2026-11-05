@@ -260,6 +260,12 @@ export function detectLines(net: string, ctx: Ctx): LineGuess[] {
     }
   }
   const named = [...best.values()].map(({ score: _s, ...g }) => ({ g, score: _s }))
+  // A board's own chips (T1, the board's word): before what the pin names allow on the same lines.
+  for (const g of onboardLines(net, ctx)) {
+    const i = named.findIndex(({ g: h }) => h.protocol === g.protocol && h.evidence === "board")
+    if (i >= 0) named.splice(i, 1)
+    named.push({ g, score: Infinity })
+  }
   // The firmware's blocks on the net (T2), unless a part's declaration already names the same bus.
   const fromFirmware = firmwareLines(net, ctx).filter((f) => !named.some(({ g }) => g.evidence === "part" && g.protocol === f.protocol && sameBus(g.pins, f.pins, ctx.nets)))
   // A part that declares the bus first, then what the firmware set up; names after, best first.
@@ -268,12 +274,44 @@ export function detectLines(net: string, ctx: Ctx): LineGuess[] {
     .map(({ g }) => g)
 }
 
+/**
+ * The buses to chips soldered on a board on the net (`ComponentDef.onboardBuses`): "U1 SPI1 ·
+ * LIS302DL" on PA5. The chip's lines are the header pins', so the probes go on those pins.
+ */
+export function onboardLines(net: string, ctx: Pick<Ctx, "objects" | "nets" | "defOf">): BusGuess[] {
+  const out: BusGuess[] = []
+  const onNet = new Set(ctx.nets.pinsOf(net))
+  for (const object of ctx.objects) {
+    const def = ctx.defOf(object)
+    for (const bus of def?.onboardBuses ?? []) {
+      const keys = Object.fromEntries(Object.entries(bus.pins).map(([r, id]) => [r, pinKey(object.id, id!)])) as Partial<Record<BusRole, string>>
+      if (!Object.values(keys).some((k) => onNet.has(k!))) continue
+      out.push(onboardGuess(object, def!, bus))
+    }
+  }
+  return out
+}
+
+/** A board's on-board bus as a guess: the chip named by the board's props, read with its own decoder where there is one. */
+export function onboardGuess(object: PlacedObject, def: ComponentDef, bus: NonNullable<ComponentDef["onboardBuses"]>[number]): BusGuess {
+  const name = object.props?.ref || def.name
+  const device = (bus.deviceBy && bus.deviceBy.values[object.props?.[bus.deviceBy.prop] ?? def.defaults?.[bus.deviceBy.prop] ?? ""]) ?? bus.device
+  const pins = Object.fromEntries(Object.entries(bus.pins).map(([r, id]) => [r, pinKey(object.id, id!)])) as Partial<Record<BusRole, string>>
+  const labels = Object.fromEntries(Object.entries(bus.pins).map(([r, id]) => [r, `${name}.${def.pins.find((p) => p.id === id)?.label ?? id}`])) as Partial<Record<BusRole, string>>
+  const own = STACKS[bus.protocol].find((s) => s.id === device.toLowerCase())
+  return { protocol: bus.protocol, pins, labels, device: object.id, stack: own ? own.id : stackOfPart(undefined, undefined, bus.protocol), evidence: "part", unit: `${bus.name} · ${device}${bus.addr !== undefined ? ` (0x${bus.addr.toString(16).toUpperCase()})` : ""}` }
+}
+
 const samePad = (a: PadRef, b: PadRef) => a.port === b.port && a.pin === b.pin
 
-/** Whether every net a part's guess reads is one the firmware's block reads too: one bus, said twice. */
+/**
+ * Whether a part's guess and the firmware's block read one bus, said twice: the nets of one are all
+ * among the other's (an OLED reads no MISO; a block whose NSS is software has no CS pad).
+ */
 function sameBus(part: Partial<Record<LineRole, string>>, block: Partial<Record<LineRole, string>>, nets: Ctx["nets"]) {
-  const theirs = new Set(Object.values(block).map((k) => nets.netOfPin(k!)))
-  return Object.values(part).every((k) => theirs.has(nets.netOfPin(k!)))
+  const a = new Set(Object.values(part).map((k) => nets.netOfPin(k!)))
+  const b = new Set(Object.values(block).map((k) => nets.netOfPin(k!)))
+  return [...a].every((n) => b.has(n)) || [...b].every((n) => a.has(n))
 }
 
 /**
