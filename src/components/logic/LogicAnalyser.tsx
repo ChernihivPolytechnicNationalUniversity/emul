@@ -1,17 +1,30 @@
 import * as React from "react"
-import { PauseIcon, PinIcon, PlayIcon, XIcon } from "lucide-react"
+import { PauseIcon, PinIcon, PlayIcon, TableIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatSI } from "@/sim/units"
-import { decodeI2c, decodeSpi, decodeUart, levelAt, type EdgeSeries, type Frame } from "@/sim/protocols"
-import { parseFormatName } from "@/sim/uart-frame"
-import { decodeOneWire } from "@/sim/onewire"
+import { levelAt } from "@/sim/protocols"
+import { Splitter } from "@/components/ui/splitter"
+import { usePanelSize } from "@/hooks/use-panel-size"
 import type { ScopeChannel } from "@/components/scope/Scope"
-import { LOGIC_SPANS, type DecoderConfig, type Protocol } from "./decoder-config"
+import { assignRoles, LOGIC_SPANS, type DecoderConfig, type Protocol } from "./decoder-config"
 import type { LogicStore } from "./logic-store"
 import { useElementSize } from "@/hooks/use-element-size"
+import { FrameLog, type ChannelFrame, type Packet } from "./frame-log"
+import { FrameTable } from "./FrameTable"
+
+/** The table's height in this browser, and whether it is shown. */
+const TABLE_KEY = "emul.logic.table"
+const TABLE_OPEN_KEY = "emul.logic.tableOpen"
+const readOpen = () => {
+  try {
+    return localStorage.getItem(TABLE_OPEN_KEY) !== "false"
+  } catch {
+    return true
+  }
+}
 
 const ROW = 34
 const LABEL_W = 0
@@ -68,36 +81,17 @@ type Props = React.ComponentProps<"div"> & {
   onRelease: (id: string) => void
 }
 
-/** Run the configured decoder over the channels' edges inside [from, to]; frames carry the channel id to draw on. */
-function decode(store: LogicStore, cfg: DecoderConfig, from: number, to: number): { channel: string; frame: Frame }[] {
-  const series = (role: string): EdgeSeries | null => {
-    const id = cfg.roles[role]
-    return id ? store.edges(id) : null
+/** The packets' frames that reach into [from, to], each with its packet's id. Packets are in time order. */
+function framesIn(packets: readonly Packet[], from: number, to: number): (ChannelFrame & { packet: number })[] {
+  const out: (ChannelFrame & { packet: number })[] = []
+  // Walk back from the newest: a packet that ends a whole window before `from` is the last one to look at.
+  for (let i = packets.length - 1; i >= 0; i--) {
+    const p = packets[i]
+    if (p.end < from - (to - from)) break
+    if (p.start > to || p.end < from) continue
+    for (const f of p.frames) if (f.frame.end >= from && f.frame.start <= to) out.push({ ...f, packet: p.id })
   }
-  const out: { channel: string; frame: Frame }[] = []
-  // Decode a little before the window so a frame straddling the left edge is drawn.
-  const pre = from - (to - from)
-  if (cfg.protocol === "uart") {
-    const rx = series("rx")
-    const frame = parseFormatName(cfg.frame ?? "8N1") ?? {}
-    if (rx) for (const f of decodeUart(rx, { baud: cfg.baud, ...frame, invert: cfg.invert }, pre, to)) out.push({ channel: cfg.roles.rx, frame: f })
-  } else if (cfg.protocol === "spi") {
-    const sck = series("sck")
-    const mosi = series("mosi")
-    const miso = series("miso")
-    if (sck)
-      for (const f of decodeSpi(sck, mosi, miso, series("cs"), { cpol: cfg.cpol, cpha: cfg.cpha, bits: cfg.spiBits ?? 8, lsbFirst: cfg.lsbFirst ?? false, csActiveHigh: cfg.csActiveHigh ?? false }, pre, to))
-        out.push({ channel: f.channel === 1 ? cfg.roles.miso : (cfg.roles.mosi ?? cfg.roles.sck), frame: f })
-  } else if (cfg.protocol === "i2c") {
-    const sda = series("sda")
-    const scl = series("scl")
-    if (sda && scl) for (const f of decodeI2c(sda, scl, pre, to)) out.push({ channel: cfg.roles.sda, frame: f })
-  } else if (cfg.protocol === "onewire") {
-    const dq = series("dq")
-    // A transaction spans milliseconds: decode from further back so a reset before the window still frames the bytes.
-    if (dq) for (const f of decodeOneWire(dq, Math.min(pre, from - 20e-3), to)) out.push({ channel: cfg.roles.dq, frame: f })
-  }
-  return out.filter((f) => f.frame.end >= from && f.frame.start <= to)
+  return out
 }
 
 /**
@@ -114,6 +108,34 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
   /** Right edge of the window while held, in simulated seconds. */
   const [holdEnd, setHoldEnd] = React.useState(0)
   const drag = React.useRef<{ x: number; end: number } | null>(null)
+  const root = React.useRef<HTMLDivElement>(null)
+
+  // Every frame of the capture, grouped into the table's packets; kept up to date chunk by chunk.
+  const [log] = React.useState(() => new FrameLog())
+  // A sync is idempotent (the same capture end decodes nothing new), so it runs as the render derives from it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the store's contents
+  const logVersion = React.useMemo(() => (log.sync(store, decoder), log.version), [log, store, version, decoder])
+  const packets = log.packets
+  const [selected, setSelected] = React.useState<number | null>(null)
+  const [hovered, setHovered] = React.useState<number | null>(null)
+  /** Frame boxes as last drawn, for the pointer to find the packet under it. */
+  const boxes = React.useRef<{ x0: number; x1: number; y0: number; y1: number; packet: number }[]>([])
+
+  const [tableOpen, setTableOpen] = React.useState(readOpen)
+  const toggleTable = () => {
+    setTableOpen(!tableOpen)
+    try {
+      localStorage.setItem(TABLE_OPEN_KEY, String(!tableOpen))
+    } catch {
+      // Private mode: the choice lasts the session.
+    }
+  }
+  // The waveform keeps room for every channel (and the toolbar): the table takes what is left, at most.
+  const waveRoom = 32 + 12 + Math.max(1, channels.length) * ROW
+  const table = usePanelSize({ key: TABLE_KEY, initial: 150, min: 72, max: () => Math.max(72, (root.current?.clientHeight ?? 400) - waveRoom) })
+  const rootSize = useElementSize(root)
+  // A dock made shorter than it was squeezes the table first, never the channels.
+  const tableHeight = rootSize.height ? Math.max(72, Math.min(table.size, rootSize.height - waveRoom)) : table.size
 
   const followEnd = () => (store.lastEdge > 0 && store.end - store.lastEdge > span * 0.2 ? store.lastEdge + span * 0.2 : store.end)
   const toggleHold = () => {
@@ -164,7 +186,9 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
     ctx.restore()
 
     const ids = channels.filter((c) => store.has(c.id))
-    const frames = decoder.protocol === "none" ? [] : decode(store, decoder, from, end)
+    const frames = decoder.protocol === "none" ? [] : framesIn(packets, from, end)
+    const lit = new Set([selected, hovered])
+    boxes.current = []
     ids.forEach((c, row) => {
       const s = store.edges(c.id)
       if (!s) return
@@ -222,7 +246,14 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
         const a = x(f.frame.start)
         const b = x(f.frame.end)
         const mid = (yHigh + yLow) / 2
+        boxes.current.push({ x0: Math.min(a, b - 3) - 2, x1: Math.max(b, a + 3) + 2, y0: top, y1: top + ROW, packet: f.packet })
         ctx.save()
+        // The row lit in the table (hovered or selected): its frames stand out on the waveform.
+        if (lit.has(f.packet)) {
+          ctx.globalAlpha = 0.22
+          ctx.fillStyle = fg
+          ctx.fillRect(Math.min(a, b - 3) - 2, top, Math.max(b - a, 3) + 4, ROW - 2)
+        }
         const color = f.frame.kind === "error" ? "#ef4444" : f.frame.kind === "control" ? "#a855f7" : c.color
         ctx.fillStyle = color
         ctx.strokeStyle = color
@@ -259,7 +290,7 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
       ctx.fillText("edges dropped: the bus is faster than the analyser keeps up with", w - 4, 11)
       ctx.restore()
     }
-  }, [store, version, channels, span, decoder, held, holdEnd, size])
+  }, [store, version, channels, span, decoder, held, holdEnd, size, packets, logVersion, selected, hovered])
 
   // Wheel zooms around the cursor; a drag pans (and holds the screen). The wheel listener is
   // attached by hand so it can be non-passive: the page must not scroll under the analyser.
@@ -306,7 +337,16 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current
     const el = canvas.current
-    if (!d || !el) return
+    if (!el) return
+    if (!d) {
+      // Over a frame: light its row in the table.
+      const r = el.getBoundingClientRect()
+      const px = e.clientX - r.left
+      const py = e.clientY - r.top
+      const box = boxes.current.find((b) => px >= b.x0 && px <= b.x1 && py >= b.y0 && py <= b.y1)
+      setHovered(box ? box.packet : null)
+      return
+    }
     const dt = ((e.clientX - d.x) / (el.clientWidth - LABEL_W)) * span
     setHoldEnd(Math.min(store.end, d.end - dt))
   }
@@ -314,19 +354,23 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
     drag.current = null
   }
 
-  const roles = ROLES[decoder.protocol]
-  const setRole = (key: string, id: string) => onDecoderChange({ ...decoder, roles: { ...decoder.roles, [key]: id } })
-  // A newly assigned protocol takes the channels in order, which is what a probe-in-order student expects.
-  const setProtocol = (p: Protocol) => {
-    const r: Record<string, string> = {}
-    ROLES[p].forEach((role, i) => {
-      if (channels[i]) r[role.key] = channels[i].id
-    })
-    onDecoderChange({ ...decoder, protocol: p, roles: r })
+  /** A row picked in the table: hold the screen with its packet in the middle, zoomed out enough to show it whole. */
+  const selectPacket = (p: Packet) => {
+    setSelected(p.id)
+    const length = p.end - p.start
+    const fit = length * 1.25 > span ? (LOGIC_SPANS.find((t) => t >= length * 1.25) ?? LOGIC_SPANS[LOGIC_SPANS.length - 1]) : span
+    if (fit !== span) onSpanChange(fit)
+    setHeld(true)
+    setHoldEnd(Math.min(store.end, (p.start + p.end) / 2 + fit / 2))
   }
 
+  const roles = ROLES[decoder.protocol]
+  const setRole = (key: string, id: string) => onDecoderChange({ ...decoder, roles: { ...decoder.roles, [key]: id } })
+  // A newly picked protocol takes the channels named for its signals, then the rest in probe order.
+  const setProtocol = (p: Protocol) => onDecoderChange({ ...decoder, protocol: p, roles: assignRoles(ROLES[p].map((r) => r.key), channels) })
+
   return (
-    <div data-slot="logic-analyser" {...props} className={cn("relative flex min-h-0 flex-1 flex-col bg-card text-card-foreground", className)}>
+    <div ref={root} data-slot="logic-analyser" {...props} className={cn("relative flex min-h-0 flex-1 flex-col bg-card text-card-foreground", className)}>
       {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-md:order-last max-md:basis-full">
@@ -456,6 +500,14 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
             </SelectContent>
           </Select>
         )}
+        {decoder.protocol !== "none" && (
+          <Tooltip>
+            <TooltipTrigger render={<Button variant={tableOpen ? "default" : "outline"} size="icon-xs" className="h-6" aria-pressed={tableOpen} onClick={toggleTable} aria-label="Frame table" />}>
+              <TableIcon />
+            </TooltipTrigger>
+            <TooltipContent>{tableOpen ? "Hide the frame table" : "Show the decoded frames as a table"}</TooltipContent>
+          </Tooltip>
+        )}
         <Select value={String(span)} items={SPAN_ITEMS} onValueChange={(v) => v !== null && onSpanChange(Number(v))}>
           <SelectTrigger size="sm" className="h-6 w-24 text-[0.6875rem] tabular-nums" aria-label="Span">
             <SelectValue />
@@ -483,8 +535,15 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onPointerLeave={() => !drag.current && setHovered(null)}
         />
       </div>
+      {decoder.protocol !== "none" && tableOpen && (
+        <>
+          <Splitter orientation="horizontal" label="Resize the frame table" className="relative h-px shrink-0 bg-border after:inset-x-0 after:-inset-y-1" {...table.splitter} />
+          <FrameTable packets={packets} version={logVersion} selected={selected} hovered={hovered} onSelect={selectPacket} onHover={setHovered} style={{ height: tableHeight }} className="shrink-0" />
+        </>
+      )}
     </div>
   )
 }

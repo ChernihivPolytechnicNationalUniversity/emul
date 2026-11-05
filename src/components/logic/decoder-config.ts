@@ -21,3 +21,36 @@ export type DecoderConfig = {
 }
 
 export const DEFAULT_DECODER: DecoderConfig = { protocol: "none", roles: {}, baud: 115200, frame: "8N1", invert: false, cpol: 0, cpha: 0, spiBits: 8, lsbFirst: false, csActiveHigh: false }
+
+/** Names a channel's label may carry for each signal role, as boards and parts print them. */
+const ROLE_NAMES: Record<string, string[]> = {
+  rx: ["TX", "TXD", "RX", "RXD", "UART"],
+  sck: ["SCK", "SCLK", "CLK"],
+  mosi: ["MOSI", "SDI", "DIN", "COPI"],
+  miso: ["MISO", "SDO", "DOUT", "CIPO"],
+  cs: ["CS", "NSS", "SS", "CE", "CSN"],
+  sda: ["SDA"],
+  scl: ["SCL"],
+  dq: ["DQ", "1W", "ONEWIRE", "OW"],
+}
+
+/**
+ * Channels for a decoder's roles, as PulseView assigns them: a channel whose label names the role
+ * ("U2.SCL", "PA5 SCK") takes it; the roles left take the channels left, in probe order.
+ */
+export function assignRoles(roles: readonly string[], channels: readonly { id: string; label: string }[]): Record<string, string> {
+  const words = (label: string) => new Set(label.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean))
+  const out: Record<string, string> = {}
+  const used = new Set<string>()
+  for (const role of roles) {
+    const names = ROLE_NAMES[role] ?? []
+    const hit = channels.find((c) => !used.has(c.id) && names.some((n) => words(c.label).has(n)))
+    if (hit) {
+      out[role] = hit.id
+      used.add(hit.id)
+    }
+  }
+  const rest = channels.filter((c) => !used.has(c.id))
+  for (const role of roles) if (!out[role] && rest.length) out[role] = rest.shift()!.id
+  return out
+}
