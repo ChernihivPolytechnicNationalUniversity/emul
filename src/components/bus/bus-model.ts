@@ -141,11 +141,18 @@ export type LineGuess<P extends LineProtocol = LineProtocol, R extends LineRole 
   device: string
   stack: StackId
   /**
-   * Found from a board's pin functions alone (D13 can be SCK): a guess, since the same pin may just
-   * as well drive an LED. The menu offers it as one, beside watching the line by hand.
+   * Whose word it is (B11): "part", the part's pins declare the bus (`PinDef.bus`) — offered at
+   * the top of the menu; "board", only names (a board pin whose alternate function is SCK, a
+   * label "CLK" with no bus behind it) — offered in the manual path, since the same pin may just
+   * as well drive an LED or read an encoder.
    */
-  fromBoard?: boolean
+  evidence: Evidence
 }
+
+export type Evidence = "part" | "board"
+
+/** Whether a pin declares this signal of this bus. */
+const declares = (pin: PinDef, protocol: LineProtocol, role: LineRole) => pin.bus?.protocol === protocol && pin.bus.role === role
 
 /** A bus "Watch bus…" can put probes on. */
 export type BusGuess = LineGuess<BusProtocol, BusRole>
@@ -212,7 +219,8 @@ export function detectLines(net: string, ctx: Ctx): LineGuess[] {
       for (const protocol of protocolsOf(role)) {
         const pins: Partial<Record<LineRole, string>> = { [role]: key }
         const labels: Partial<Record<LineRole, string>> = { [role]: `${name}.${pin.label}` }
-        let score = labelSays(pin, role) ? 4 : 1
+        let declared = declares(pin, protocol, role)
+        let score = (declared ? 8 : 0) + (labelSays(pin, role) ? 4 : 1)
         for (const other of LINE_ROLES[protocol]) {
           if (other === role) continue
           // The part's own pin for the other signal, among those wired to something (a board has
@@ -232,20 +240,19 @@ export function detectLines(net: string, ctx: Ctx): LineGuess[] {
           pins[other] = pinKey(object.id, found.q.id)
           labels[other] = `${name}.${found.q.label}`
           score += labelSays(found.q, other) ? 4 : 1
+          if (!declares(found.q, protocol, other)) declared = false
         }
         if (!complete(protocol, pins)) continue
         // A part that is not a board: its pins are the signal, not one of its alternate functions.
         if (!def.chip) score += 2
-        const guess: Scored = { protocol, pins, labels, device: object.id, stack: stackOfPart(def, object.props, protocol), score, ...(def.chip ? { fromBoard: true } : {}) }
+        const guess: Scored = { protocol, pins, labels, device: object.id, stack: stackOfPart(def, object.props, protocol), score, evidence: declared && !def.chip ? "part" : "board" }
         const had = best.get(protocol)
         if (!had || guess.score > had.score) best.set(protocol, guess)
       }
     }
   }
-  const all = [...best.values()].sort((a, b) => b.score - a.score)
-  // A part on the net that names the bus outranks what a board's pin functions merely allow.
-  const byPart = all.filter((g) => !g.fromBoard)
-  return (byPart.length ? byPart : all).map(({ score: _s, ...g }) => g)
+  // A part that declares the bus first; names after, best first.
+  return [...best.values()].sort((a, b) => (a.evidence === b.evidence ? b.score - a.score : a.evidence === "part" ? -1 : 1)).map(({ score: _s, ...g }) => g)
 }
 
 /** The buses a net may be part of, best first (`detectLines` without the UART line). */

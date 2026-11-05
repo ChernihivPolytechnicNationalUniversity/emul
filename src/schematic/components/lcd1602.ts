@@ -106,8 +106,8 @@ export const lcd1602I2c: ComponentDef = {
   pins: [
     { id: "GND", label: "GND", x: 0, y: 3, side: "left", labelAt: "right", kind: "gnd" },
     { id: "VCC", label: "VCC", x: 0, y: 4, side: "left", labelAt: "right", kind: "power", note: "+5 V for the module; the PCF8574 takes 2.5–6 V, 7 V absolute" },
-    { id: "SDA", label: "SDA", x: 0, y: 5, side: "left", labelAt: "right", kind: "digital", note: "4.7 kΩ pull-up to VCC on the backpack" },
-    { id: "SCL", label: "SCL", x: 0, y: 6, side: "left", labelAt: "right", kind: "digital", note: "4.7 kΩ pull-up to VCC on the backpack; 100 kHz maximum" },
+    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, label: "SDA", x: 0, y: 5, side: "left", labelAt: "right", kind: "digital", note: "4.7 kΩ pull-up to VCC on the backpack" },
+    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, label: "SCL", x: 0, y: 6, side: "left", labelAt: "right", kind: "digital", note: "4.7 kΩ pull-up to VCC on the backpack; 100 kHz maximum" },
   ],
   body: [
     ...screenBody(I2C_W, I2C_H),

@@ -1523,7 +1523,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const serialUnread = (id: string) => (computerShown && id === (serialSelected ?? serialList[0]?.id) ? { rows: 0, faults: 0 } : serial.unread(id))
   // --- the Bus tab's actions -----------------------------------------------------------
   /** Watch a bus found from a wire: its probes go down, the Bus tab comes up on it (asked for, so no surprise). */
-  const watchBus = useEvent((g: BusGuess) => {
+  const watchBus = useEvent((g: Pick<BusGuess, "protocol" | "pins" | "stack">) => {
     const key = busNets(g.pins, nets)
     const had = buses.find((b) => busNets(b.pins, nets) === key)
     if (!had && buses.length >= MAX_BUSES) {
@@ -1548,32 +1548,34 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const watched = buses.find((b) => Object.values(b.pins).some((k) => nets.netOfPin(k!) === menuNet))
     if (watched) return { watched, guesses: [] as BusGuess[], line: null, uart: null as UartGuess | null, ports: [] as typeof serialList }
     const ctx = busCtx
-    const guesses = detectBuses(menuNet, ctx).slice(0, 3)
+    const guesses = detectBuses(menuNet, ctx)
     // UART is the Computer tab's (what the line says) and Logic's (its frames): the Bus tab watches I²C, SPI and 1-Wire.
     const uart = detectUart(menuNet, ctx)
     const onNet = new Set(nets.pinsOf(menuNet).map((k) => k.slice(0, k.lastIndexOf(":"))))
     const ports = serialList.filter((src) => onNet.has(src.object))
     const first = nets.pinsOf(menuNet)[0]
     const owner = first?.slice(0, first.lastIndexOf(":"))
-    // A board's pin functions alone are a guess (D13 may be SCK, or an LED): the line by hand stays on offer.
-    const line = guesses.every((g) => g.fromBoard) && first ? { key: first, label: pinName(docObjects, { object: owner!, pin: first.slice(first.lastIndexOf(":") + 1) }), owner: owner! } : null
+    // The line by hand is always on offer (B11): a name is a guess, and only a part's word goes on top.
+    const line = first ? { key: first, label: pinName(docObjects, { object: owner!, pin: first.slice(first.lastIndexOf(":") + 1) }), owner: owner! } : null
     return { watched: null, guesses, line, uart, ports }
   }, [menuNet, buses, nets, docObjects, serialList, busCtx])
   const guessText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
   const watchItems = menuBuses && (
     <>
       {menuBuses.watched ? (
-        <ContextMenuItem onClick={() => watchBus({ ...menuBuses.watched!, labels: menuBuses.watched!.labels })}>Show {menuBuses.watched.name} in Bus</ContextMenuItem>
+        <ContextMenuItem onClick={() => watchBus(menuBuses.watched!)}>Show {menuBuses.watched.name} in Bus</ContextMenuItem>
       ) : null}
       {!menuBuses.watched &&
-        menuBuses.guesses.map((g) => (
-          <ContextMenuItem key={g.protocol} onClick={() => watchBus(g)}>
-            <span className="truncate">
-              Watch bus: {PROTOCOL_LABEL[g.protocol]} <span className="text-muted-foreground">{guessText(g)}</span>
-              {g.fromBoard && <span className="text-muted-foreground"> (by its pin functions)</span>}
-            </span>
-          </ContextMenuItem>
-        ))}
+        menuBuses.guesses
+          .filter((g) => g.evidence === "part")
+          .slice(0, 3)
+          .map((g) => (
+            <ContextMenuItem key={g.protocol} onClick={() => watchBus(g)}>
+              <span className="truncate">
+                Watch bus: {PROTOCOL_LABEL[g.protocol]} <span className="text-muted-foreground">{guessText(g)}</span>
+              </span>
+            </ContextMenuItem>
+          ))}
       {menuBuses.ports.map((src) => (
         <ContextMenuItem key={src.id} onClick={() => openSerial(src.id)}>
           Open {src.name} in Computer <span className="text-muted-foreground">{src.ref}</span>
@@ -1583,9 +1585,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       {!menuBuses.watched && menuBuses.line ? (
         <ContextMenuSub>
           <ContextMenuSubTrigger>Watch this line as…</ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-56">
-            <ContextMenuItem onClick={() => watchBus({ protocol: "onewire", pins: { dq: menuBuses.line!.key }, labels: { dq: menuBuses.line!.label }, device: menuBuses.line!.owner, stack: "auto" })}>1-Wire</ContextMenuItem>
-            {!menuBuses.uart && <ContextMenuItem onClick={() => decodeUartInLogic({ protocol: "uart", pins: { rx: menuBuses.line!.key }, labels: { rx: menuBuses.line!.label }, device: menuBuses.line!.owner, stack: "off" })}>UART, decoded in Logic</ContextMenuItem>}
+          <ContextMenuSubContent className="w-72">
+            {/* What the pins' names allow (a board's alternate functions, a label with no bus behind it): the user's call. */}
+            {menuBuses.guesses
+              .filter((g) => g.evidence === "board")
+              .map((g) => (
+                <ContextMenuItem key={g.protocol} onClick={() => watchBus(g)}>
+                  <span className="truncate">
+                    {PROTOCOL_LABEL[g.protocol]} <span className="text-muted-foreground">{guessText(g)} · by pin names</span>
+                  </span>
+                </ContextMenuItem>
+              ))}
+            {!menuBuses.guesses.some((g) => g.protocol === "onewire") && <ContextMenuItem onClick={() => watchBus({ protocol: "onewire", pins: { dq: menuBuses.line!.key }, stack: "auto" })}>1-Wire on this line</ContextMenuItem>}
+            {!menuBuses.uart && <ContextMenuItem onClick={() => decodeUartInLogic({ pins: { rx: menuBuses.line!.key } })}>UART on this line, decoded in Logic</ContextMenuItem>}
           </ContextMenuSubContent>
         </ContextMenuSub>
       ) : null}
@@ -1597,7 +1609,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
    * PC port on the line if there is one (the PC's side is set; a part's is the firmware's). The tab
    * comes up: asked for.
    */
-  const decodeUartInLogic = useEvent((g: UartGuess) => {
+  const decodeUartInLogic = useEvent((g: Pick<UartGuess, "pins">) => {
     const roles = LINE_ROLES.uart.filter((r) => g.pins[r as "rx" | "tx"]) as ("rx" | "tx")[]
     const points = roles.map((r) => {
       const key = g.pins[r]!

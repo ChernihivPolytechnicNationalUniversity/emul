@@ -43,8 +43,8 @@ function i2cModule(id: string, name: string, rows: 64 | 32): ComponentDef {
   const pins: PinDef[] = [
     { id: "GND", label: "GND", x: 3, y: 0, side: "top", labelAt: "bottom", kind: "gnd" },
     { id: "VCC", label: "VCC", x: 5, y: 0, side: "top", labelAt: "bottom", kind: "power", note: "3.3–5 V into the board's 3.3 V regulator" },
-    { id: "SCL", label: "SCL", x: 7, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "I²C clock, 400 kHz maximum; pulled up on the board" },
-    { id: "SDA", label: "SDA", x: 9, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "I²C data; pulled up on the board" },
+    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, label: "SCL", x: 7, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "I²C clock, 400 kHz maximum; pulled up on the board" },
+    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, label: "SDA", x: 9, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "I²C data; pulled up on the board" },
   ]
   return {
     id,
@@ -94,11 +94,11 @@ export const oledSpi: ComponentDef = {
   pins: [
     { id: "GND", label: "GND", x: 1, y: 0, side: "top", labelAt: "bottom", kind: "gnd" },
     { id: "VCC", label: "VCC", x: 3, y: 0, side: "top", labelAt: "bottom", kind: "power", note: "3.3–5 V into the board's 3.3 V regulator" },
-    { id: "D0", label: "D0", x: 5, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "SCLK" },
-    { id: "D1", label: "D1", x: 7, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "SDIN (MOSI)" },
+    { id: "D0", bus: { protocol: "spi", role: "sck" }, label: "D0", x: 5, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "SCLK" },
+    { id: "D1", bus: { protocol: "spi", role: "mosi" }, label: "D1", x: 7, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "SDIN (MOSI)" },
     { id: "RES", label: "RES", x: 9, y: 0, side: "top", labelAt: "bottom", kind: "digital", inverted: true, note: "Reset, active low: at least 3 µs" },
-    { id: "DC", label: "DC", x: 11, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "Data (1) or command (0)" },
-    { id: "CS", label: "CS", x: 13, y: 0, side: "top", labelAt: "bottom", kind: "digital", inverted: true, note: "Chip select, active low" },
+    { id: "DC", bus: { protocol: "spi", role: "dc" }, label: "DC", x: 11, y: 0, side: "top", labelAt: "bottom", kind: "digital", note: "Data (1) or command (0)" },
+    { id: "CS", bus: { protocol: "spi", role: "cs" }, label: "CS", x: 13, y: 0, side: "top", labelAt: "bottom", kind: "digital", inverted: true, note: "Chip select, active low" },
   ],
   body: body(SPI_W, SPI_H, SPI_GLASS),
   parts: [{ type: "screen", id: "GLASS", label: "Display", x: 1.6, y: 1.7, w: SPI_W - 3.2, h: SPI_GLASS }],

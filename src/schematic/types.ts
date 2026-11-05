@@ -33,6 +33,13 @@ export type PinDef = {
   signal?: string
   /** MCU function, e.g. SPI1_SCK. */
   fn?: string
+  /**
+   * The bus this pin of a part speaks on, as its model does (B11, emul-kb protocols/research): a
+   * part's word, offered at the top of "Watch bus…". A name alone (a label "CLK", a board pin
+   * whose alternate function is SCK) is only a guess for the manual path: KY-040's CLK and a
+   * TP4056's CE are no bus. "dc" is SSD1306's data/command line beside SPI, not a bus signal.
+   */
+  bus?: { protocol: BusProtocol | "uart"; role: BusRole | "rx" | "tx" | "dc" }
   /** Physical connector and pin number. */
   connector?: string
   connectorPin?: number

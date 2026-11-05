@@ -35,6 +35,8 @@ describe("Watch bus…: the bus from one wire", () => {
       expect(best.pins).toEqual({ sda: pinKey(rom.id, "SDA"), scl: pinKey(rom.id, "SCL") })
       expect(best.device).toBe(rom.id)
       expect(best.stack).toBe("auto")
+      // The EEPROM declares its bus (B11): the menu offers it at the top; the Uno's A4 "SDA" function is only a name.
+      expect(best.evidence).toBe("part")
     }
   })
 
@@ -82,7 +84,7 @@ describe("Watch bus…: the bus from one wire", () => {
       const [best] = detectBuses(ctx.nets.netOfPin(pinKey(uno.id, pin))!, ctx)
       expect(best?.protocol, `from ${pin}`).toBe("spi")
       expect(best.pins).toEqual({ sck: pinKey(oled.id, "D0"), mosi: pinKey(oled.id, "D1"), cs: pinKey(oled.id, "CS") })
-      expect(best.fromBoard).toBeUndefined()
+      expect(best.evidence, "the OLED declares D0, D1, CS").toBe("part")
     }
   })
 
@@ -95,7 +97,7 @@ describe("Watch bus…: the bus from one wire", () => {
     const ctx = ctxOf(doc)
     const [best] = detectBuses(ctx.nets.netOfPin(pinKey(a.id, "AD-5"))!, ctx)
     expect(best?.protocol).toBe("i2c")
-    expect(best.fromBoard).toBe(true)
+    expect(best.evidence).toBe("board")
     expect(Object.keys(best.pins).sort()).toEqual(["scl", "sda"])
   })
 
@@ -103,7 +105,7 @@ describe("Watch bus…: the bus from one wire", () => {
     const doc = nucleoBlink.build(GRID)
     const ctx = ctxOf(doc)
     for (const net of new Set(doc.objects.flatMap((o) => (getDef(o.def)?.pins ?? []).map((p) => ctx.nets.netOfPin(pinKey(o.id, p.id))).filter((n): n is string => !!n))))
-      for (const g of detectBuses(net, ctx)) expect(g.fromBoard, `${g.protocol} on ${net}`).toBe(true)
+      for (const g of detectBuses(net, ctx)) expect(g.evidence, `${g.protocol} on ${net}`).toBe("board")
   })
 
   it("an encoder's CLK is no SPI clock without a data line", () => {
@@ -114,6 +116,21 @@ describe("Watch bus…: the bus from one wire", () => {
     wire(uno, "IOL-4", enc, "DT")
     const ctx = ctxOf(doc)
     expect(detectBuses(ctx.nets.netOfPin(pinKey(enc.id, "CLK"))!, ctx).map((g) => g.protocol)).not.toContain("spi")
+    // Nothing on that net declares a bus: no guess goes to the top of the menu.
+    expect(detectBuses(ctx.nets.netOfPin(pinKey(enc.id, "CLK"))!, ctx).filter((g) => g.evidence === "part")).toEqual([])
+  })
+
+  it("an I²C OLED and an LCD backpack declare their bus; a part's word comes before a board's names", () => {
+    for (const def of ["oled-ssd1306-i2c", "lcd-1602-i2c"]) {
+      const { doc, place, wire } = builder(GRID)
+      const uno = place("arduino-uno", 10, 10)
+      const part = place(def, 60, 10)
+      wire(uno, "AD-5", part, "SDA")
+      wire(uno, "AD-6", part, "SCL")
+      const ctx = ctxOf(doc)
+      const guesses = detectBuses(ctx.nets.netOfPin(pinKey(uno.id, "AD-5"))!, ctx)
+      expect(guesses[0], def).toMatchObject({ protocol: "i2c", evidence: "part", device: part.id })
+    }
   })
 
   it("a 24C32 and up is read with two address bytes", () => {

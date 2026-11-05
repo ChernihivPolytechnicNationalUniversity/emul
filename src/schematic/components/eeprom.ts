@@ -43,8 +43,8 @@ export const eeprom24c: ComponentDef = {
   width: W,
   height: H,
   pins: [
-    { id: "SCL", label: "SCL", x: 1, y: 1, side: "left", labelAt: "right", kind: "digital", note: "I²C clock (DIP pin 6)" },
-    { id: "SDA", label: "SDA", x: 1, y: 2, side: "left", labelAt: "right", kind: "digital", note: "I²C data, open drain (DIP pin 5)" },
+    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, label: "SCL", x: 1, y: 1, side: "left", labelAt: "right", kind: "digital", note: "I²C clock (DIP pin 6)" },
+    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, label: "SDA", x: 1, y: 2, side: "left", labelAt: "right", kind: "digital", note: "I²C data, open drain (DIP pin 5)" },
     { id: "WP", label: "WP", x: 1, y: 4, side: "left", labelAt: "right", kind: "digital", note: "Write protect, high = read only (DIP pin 7)" },
     { id: "A0", label: "A0", x: W - 1, y: 1, side: "right", labelAt: "left", kind: "digital", note: "Address bit 0 (DIP pin 1)" },
     { id: "A1", label: "A1", x: W - 1, y: 2, side: "right", labelAt: "left", kind: "digital", note: "Address bit 1 (DIP pin 2)" },
