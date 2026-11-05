@@ -7,7 +7,8 @@
  */
 import { describe, expect, it } from "vitest"
 import { DEFAULT_DECODER, type DecoderConfig } from "@/components/logic/decoder-config"
-import { FrameLog, packetsCsv, searchPackets, type EdgeSource, type Packet } from "@/components/logic/frame-log"
+import { FrameLog, MAX_I2C_SEGMENTS, cyclesText, packetsCsv, searchPackets, type EdgeSource, type Packet } from "@/components/logic/frame-log"
+import { describeAll } from "@/components/logic/meaning"
 import { encodeFrame, uartFormat, type Edge } from "@/sim/uart-frame"
 import type { EdgeSeries } from "@/sim/protocols"
 
@@ -178,6 +179,66 @@ describe("I²C", () => {
     expect(csv[0]).toBe("start_s,end_s,decoder,type,address,data,data_in,flags")
     expect(csv).toHaveLength(4)
     expect(csv[1]).toMatch(/,i2c,Write,0x3C,00 AE,,ACK$/)
+  })
+})
+
+describe("I²C: a repeated START is one transaction", () => {
+  const cfg: DecoderConfig = { ...DEFAULT_DECODER, protocol: "i2c", roles: { sda: "sda", scl: "scl" } }
+  const ADDR_W = (a: number) => [a << 1, true] as [number, boolean]
+  const ADDR_R = (a: number) => [(a << 1) | 1, true] as [number, boolean]
+  const capOf = (transactions: Parameters<typeof i2cBus>[0]) => {
+    const b = i2cBus(transactions)
+    return new Capture({ sda: b.sda, scl: b.scl })
+  }
+
+  it("a register read, the pointer written then read back, is one row: W→R, a segment each", () => {
+    // DS3231's time: S 68 W [00] Sr 68 R [56 34 12] P, the master NACKing its last byte.
+    const cap = capOf([
+      { at: 0.1e-3, bytes: [ADDR_W(0x68), [0x00, true]], stop: false },
+      { at: 0.4e-3, bytes: [ADDR_R(0x68), [0x56, true], [0x34, true], [0x12, false]] },
+    ])
+    const [p, ...rest] = oneShot(cap, cfg, 2e-3).packets
+    expect(rest).toEqual([])
+    expect({ type: p.type, addr: p.addr, data: p.data, flags: p.flags.map((f) => f.text) }).toEqual({ type: "W→R", addr: 0x68, data: [0x00, 0x56, 0x34, 0x12], flags: ["NACK last"] })
+    expect(p.segments!.map((s) => [s.repeated, s.rw, s.addr, s.data, s.nack])).toEqual([
+      [false, "W", 0x68, [0x00], null],
+      [true, "R", 0x68, [0x56, 0x34, 0x12], 2],
+    ])
+    expect(p.segments![1].start).toBeGreaterThan(p.segments![0].end - 1e-9)
+    expect(cyclesText(p, "hex")).toBe("00 │ 56 34 12*")
+    // The search still finds a byte of either cycle; the CSV still has one line for it.
+    expect(searchPackets([p], "0x56")).toEqual([0])
+    expect(packetsCsv([p]).trim().split("\n")).toHaveLength(2)
+  })
+
+  it("a repeated START to another slave is noted; its address NACKed says which cycle", () => {
+    const cap = capOf([
+      { at: 0.1e-3, bytes: [ADDR_W(0x50), [0x00, true]], stop: false },
+      { at: 0.4e-3, bytes: [[(0x3c << 1) | 1, false]] },
+    ])
+    const [p] = oneShot(cap, cfg, 2e-3).packets
+    expect(p.flags.map((f) => [f.text, f.tone])).toEqual([
+      ["NACK addr (Sr 2)", "error"],
+      ["Sr → 0x3C", "note"],
+    ])
+    expect(p.segments![1].nack).toBe(-1)
+  })
+
+  it(`a master that never sends a STOP: the row closes as "no STOP" after ${MAX_I2C_SEGMENTS} cycles`, () => {
+    const cap = capOf(Array.from({ length: MAX_I2C_SEGMENTS + 2 }, (_, i) => ({ at: 0.1e-3 + i * 0.3e-3, bytes: [ADDR_W(0x50), [i, true]], stop: false })))
+    const ps = oneShot(cap, cfg, 8e-3).packets
+    expect(ps.map((p) => p.segments!.length)).toEqual([MAX_I2C_SEGMENTS, 2])
+    expect(ps[0].flags.map((f) => f.text)).toEqual(["ACK", "no STOP"])
+    expect(ps[1].segments![0].repeated).toBe(true)
+  })
+
+  it("the device decoder reads each cycle in turn: the EEPROM's pointer, then the read from it", () => {
+    const cap = capOf([
+      { at: 0.1e-3, bytes: [ADDR_W(0x50), [0x10, true]], stop: false },
+      { at: 0.4e-3, bytes: [ADDR_R(0x50), [0xaa, true], [0xbb, false]] },
+    ])
+    const [m] = describeAll("i2c", "auto", oneShot(cap, cfg, 2e-3).packets)
+    expect(m?.text).toBe("read 2 B @ 0x0010: AA BB")
   })
 })
 

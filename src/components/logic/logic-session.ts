@@ -40,7 +40,7 @@ export function trips(p: Packet, t: Trigger, meaning?: (p: Packet) => Meaning | 
   // A NACK the device decoder explains (an EEPROM polled while it writes) is the protocol working: no stop.
   const flags = vouchedFlags(p.flags, meaning?.(p))
   if (t.kind === "error") return flags.some((f) => f.tone === "error") || meaning?.(p)?.tone === "error"
-  if (t.kind === "nack") return flags.some((f) => f.text === "NACK" || f.text === "NACK addr")
+  if (t.kind === "nack") return flags.some((f) => f.text === "NACK" || f.text.startsWith("NACK addr"))
   if (t.kind === "match") {
     const terms = searchTerms(t.query)
     return terms.length > 0 && terms.every((term) => packetHas(p, term, meaning))

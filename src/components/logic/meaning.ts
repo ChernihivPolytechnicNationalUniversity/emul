@@ -599,6 +599,25 @@ function make(id: StackId): Stack | null {
   }
 }
 
+const TONE_RANK: Record<MeaningTone, number> = { ok: 1, note: 2, error: 3 }
+
+/** An I²C transaction's address cycles, each as a one-cycle row: what a device decoder reads. */
+export function segmentPackets(p: Packet): Packet[] {
+  if (!p.segments || p.segments.length < 2) return [p]
+  return p.segments.map((s) => ({
+    id: p.id,
+    start: s.start,
+    end: s.end,
+    protocol: p.protocol,
+    type: s.rw === "R" ? "Read" : s.rw === "W" ? "Write" : "Empty",
+    addr: s.addr,
+    data: s.data,
+    flags: s.nack === -1 ? [{ text: "NACK addr", tone: "error" as const }] : [],
+    frames: [],
+    segments: [s],
+  }))
+}
+
 /** The device an I²C address usually is, as the parts on the bench answer to them. */
 export function deviceAt(addr: number): StackId | null {
   if (addr === 0x3c || addr === 0x3d) return "ssd1306"
@@ -629,6 +648,32 @@ class Router {
 
   describe(p: Packet): Meaning | null {
     if (this.id === "off") return null
+    if (p.segments && p.segments.length > 1) return this.describeCycles(p)
+    return this.describeOne(p)
+  }
+
+  /**
+   * A transaction of several address cycles (a register read: the pointer written, then read): each
+   * cycle goes to its device as a row of its own, in order, so a decoder's state (the EEPROM's
+   * address counter) carries from one to the next. The row says what the last read said (else the
+   * last cycle), in the worst tone of them all.
+   */
+  private describeCycles(p: Packet): Meaning | null {
+    let read: Meaning | null = null
+    let last: Meaning | null = null
+    let tone: MeaningTone | undefined
+    for (const c of segmentPackets(p)) {
+      const m = this.describeOne(c)
+      if (!m) continue
+      last = m
+      if (c.type === "Read") read = m
+      if (m.tone && TONE_RANK[m.tone] > (tone ? TONE_RANK[tone] : 0)) tone = m.tone
+    }
+    const said = read ?? last
+    return said && { ...said, ...(tone ? { tone } : {}) }
+  }
+
+  private describeOne(p: Packet): Meaning | null {
     let kind: StackId | null = this.id
     let key = "bus"
     if (this.id === "auto" || this.id === "auto-eeprom2") {

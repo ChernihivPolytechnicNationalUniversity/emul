@@ -318,7 +318,7 @@ const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` 
 
 /** The log as CSV, as Data Center exports it: one row per transaction, times in seconds, bytes in hex. */
 export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string, numberOf: (i: number) => number | null): string {
-  const out = [["index", "run", "bus", "start_s", "end_s", "type", "address", "length", "data", "data_in", "flags", "device", "meaning"]]
+  const out = [["index", "run", "bus", "start_s", "end_s", "dur_s", "type", "rw", "address", "length", "data", "data_in", "segments", "flags", "device", "meaning"]]
   rows.forEach((r, i) => {
     const p = r.packet
     out.push([
@@ -327,11 +327,15 @@ export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string,
       nameOf(r.bus),
       p.start.toFixed(9),
       p.end.toFixed(9),
+      (p.end - p.start).toFixed(9),
       p.type,
+      p.segments?.map((s) => s.rw ?? "").filter(Boolean).join(">") ?? "",
       p.addr === undefined ? "" : `0x${hex2(p.addr)}`,
       String(p.data.length),
       p.data.map(hex2).join(" "),
       p.dataIn ? p.dataIn.map(hex2).join(" ") : "",
+      // A transaction's address cycles as vendors log them, one per START: "W:00|R:56 34 12".
+      p.segments && p.segments.length > 1 ? p.segments.map((s) => `${s.rw ?? "?"}:${s.data.map(hex2).join(" ")}${s.nack !== null && s.nack >= 0 ? "*" : ""}`).join("|") : "",
       p.flags.map((f) => f.text).join(" "),
       r.meaning?.device ?? "",
       r.meaning?.text ?? "",

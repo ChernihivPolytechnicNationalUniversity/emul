@@ -40,7 +40,33 @@ export type Packet = {
   dataIn?: number[]
   flags: Flag[]
   frames: ChannelFrame[]
+  /**
+   * I²C: the transaction's address cycles, one per START or repeated START (a register read is
+   * `W 00 │ R 56 34 12`). `addr`, `data` and `type` sum them up: the first address, every byte,
+   * "Write", "Read" or "W→R".
+   */
+  segments?: I2cSegment[]
 }
+
+/** One address cycle of an I²C transaction: from its START (or repeated START) to the next one or the STOP. */
+export type I2cSegment = {
+  start: number
+  end: number
+  /** Opened by a repeated START. */
+  repeated: boolean
+  /** Missing when the STOP or the next START came before an address. */
+  addr?: number
+  rw?: "R" | "W"
+  data: number[]
+  /** The byte the receiver NACKed, as an index into `data`; -1 the address; null none. */
+  nack: number | null
+}
+
+/**
+ * Address cycles one row holds before it is closed as "no STOP": a master that never sends a STOP
+ * makes every START after the first a repeated one, and its row would grow for ever.
+ */
+export const MAX_I2C_SEGMENTS = 16
 
 /** Packets kept: the oldest go first. 20 000 rows is minutes of a busy I²C display. */
 export const MAX_PACKETS = 20_000
@@ -274,51 +300,86 @@ const errorFlags = (frames: readonly ChannelFrame[]): Flag[] =>
       tone: "error" as const,
     }))
 
+const RW_SHORT = { W: "W", R: "R" } as const
+
+/**
+ * I²C rows: a START opens one, a repeated START adds an address cycle to it (a register read, a
+ * write then a read, is one transaction), the STOP closes it. A START with no STOP before it, or a
+ * row past MAX_I2C_SEGMENTS cycles or MAX_SELECT_WORDS bytes, is a transaction cut off: "no STOP".
+ */
 function groupI2c(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
   const out: Omit<Packet, "id">[] = []
-  let cur: Omit<Packet, "id"> | null = null
+  let cur: (Omit<Packet, "id"> & { segments: I2cSegment[] }) | null = null
+  let seg: I2cSegment | null = null
+  /** Rows closed by the cap: no STOP, said once. */
+  const capped = new Set<Omit<Packet, "id">>()
   const begin = (f: ChannelFrame, repeated: boolean) => {
-    cur = {
-      start: f.frame.start,
-      end: f.frame.end,
-      protocol: "i2c",
-      type: "—",
-      data: [],
-      flags: repeated ? [{ text: "Sr", tone: "note" }] : [],
-      frames: [f],
-    }
+    cur = { start: f.frame.start, end: f.frame.end, protocol: "i2c", type: "—", data: [], flags: [], frames: [f], segments: [] }
     out.push(cur)
+    segment(f, repeated)
+  }
+  const segment = (f: ChannelFrame, repeated: boolean) => {
+    seg = { start: f.frame.start, end: f.frame.end, repeated, data: [], nack: null }
+    cur!.segments.push(seg)
   }
   for (const f of frames) {
     const { text, kind } = f.frame
-    if (text === "S" || text === "Sr") {
+    if (text === "S" || (text === "Sr" && !cur)) {
       begin(f, text === "Sr")
       continue
     }
+    if (text === "Sr") {
+      const p = cur!
+      if (p.segments.length >= MAX_I2C_SEGMENTS || p.data.length >= MAX_SELECT_WORDS) {
+        capped.add(p)
+        begin(f, true)
+      } else {
+        p.frames.push(f)
+        p.end = Math.max(p.end, f.frame.end)
+        segment(f, true)
+      }
+      continue
+    }
     if (!cur) begin(f, false)
-    const p: Omit<Packet, "id"> = cur!
+    const p = cur!
+    const s = seg!
     p.frames.push(f)
     p.end = Math.max(p.end, f.frame.end)
+    s.end = Math.max(s.end, f.frame.end)
     if (text === "P") {
       cur = null
+      seg = null
       continue
     }
-    if (p.addr === undefined && f.frame.value !== undefined && / [RW] [AN]$/.test(text)) {
-      p.addr = f.frame.value
-      p.type = text.includes(" R ") ? "Read" : "Write"
-      if (text.endsWith(" N")) p.flags.push({ text: "NACK addr", tone: "error" })
+    if (s.addr === undefined && f.frame.value !== undefined && / [RW] [AN]$/.test(text)) {
+      s.addr = f.frame.value
+      s.rw = text.includes(" R ") ? "R" : "W"
+      if (text.endsWith(" N")) s.nack = -1
       continue
     }
-    if (f.frame.value !== undefined) p.data.push(f.frame.value)
-    if (text.endsWith(" N")) p.flags.push(kind === "error" ? { text: "NACK", tone: "error" } : { text: "NACK last", tone: "ok" })
+    if (f.frame.value !== undefined) s.data.push(f.frame.value)
+    if (text.endsWith(" N")) {
+      if (s.nack === null) s.nack = s.data.length - 1
+      // A NACK on a byte the master sends is the slave's refusal; on the last byte it reads, the normal end.
+      p.flags.push(kind === "error" ? { text: "NACK", tone: "error" } : { text: "NACK last", tone: "ok" })
+    }
   }
   out.forEach((p, i) => {
+    const segs = p.segments!
+    const first = segs.find((s) => s.addr !== undefined)
+    p.addr = first?.addr
+    p.data = segs.flatMap((s) => s.data)
+    const cycles = segs.filter((s) => s.rw)
     // A START with no address before its STOP: a probe put on a live bus, or a bus-clear sequence.
-    if (p.addr === undefined) p.type = "Empty"
+    p.type = !cycles.length ? "Empty" : cycles.length === 1 ? (cycles[0].rw === "R" ? "Read" : "Write") : cycles.map((s) => RW_SHORT[s.rw!]).join("→")
+    const refused = segs.findIndex((s) => s.nack === -1)
+    if (refused >= 0) p.flags.unshift({ text: refused === 0 ? "NACK addr" : `NACK addr (Sr ${refused + 1})`, tone: "error" })
+    // A repeated START to another slave: legal (the combined format), and the first thing to look at.
+    for (const s of segs) if (first && s.addr !== undefined && s.addr !== first.addr && !p.flags.some((fl) => fl.text === `Sr → 0x${hex2(s.addr!)}`)) p.flags.push({ text: `Sr → 0x${hex2(s.addr)}`, tone: "note" })
     if (p.addr !== undefined && !p.flags.some((fl) => fl.tone === "error" || fl.text === "NACK last")) p.flags.unshift({ text: "ACK", tone: "ok" })
-    // A transaction the next START cuts off without a STOP (a repeated START is the protocol's own way to chain them).
+    // A transaction the next START cuts off without a STOP, or one the cap closed.
     const next = out[i + 1]
-    if (next && !p.frames.some((f) => f.frame.text === "P") && !next.flags.some((fl) => fl.text === "Sr")) p.flags.push({ text: "no STOP", tone: "error" })
+    if (capped.has(p) || (next && !p.frames.some((f) => f.frame.text === "P"))) p.flags.push({ text: "no STOP", tone: "error" })
   })
   return out
 }
@@ -420,13 +481,27 @@ function groupRuns(frames: readonly ChannelFrame[], protocol: "uart" | "spi", ty
  */
 export function vouchedFlags(flags: readonly Flag[], meaning: { tone?: string } | null | undefined): Flag[] {
   const vouched = !!meaning && meaning.tone !== "error"
-  return flags.map((f) => (vouched && f.text === "NACK addr" ? { text: "busy", tone: "note" as const } : f))
+  return flags.map((f) => (vouched && f.text.startsWith("NACK addr") ? { text: "busy", tone: "note" as const } : f))
 }
 
 /** The bytes as a table cell shows them: "00 AE", in hex or as text. */
 export function dataText(bytes: readonly number[], radix: "hex" | "ascii"): string {
   if (radix === "hex") return bytes.map(hex2).join(" ")
   return bytes.map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : `\\x${hex2(b)}`)).join("")
+}
+
+/**
+ * An I²C row's bytes with its address cycles marked: "00 │ 56 34 12*" (a "│" at each repeated
+ * START, the NACKed byte starred). Any other row: its bytes as `dataText` gives them.
+ */
+export function cyclesText(p: Packet, radix: "hex" | "ascii"): string {
+  const segs = p.segments
+  if (!segs || (segs.length < 2 && !segs.some((s) => s.nack !== null && s.nack >= 0))) return dataText(p.data, radix)
+  const sep = radix === "hex" ? " " : ""
+  return segs
+    .map((s) => s.data.map((b, i) => dataText([b], radix) + (s.nack === i ? "*" : "")).join(sep))
+    .filter((t, i) => t || i > 0)
+    .join(" │ ")
 }
 
 export const addrText = (p: Packet) => (p.addr === undefined ? "" : `0x${hex2(p.addr)}`)

@@ -29,30 +29,40 @@ import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusRow,
 const ROW_PX = 22
 /** An open row shows its bytes one by one under it. */
 const DETAIL_PX = 48
+/** An open row of several address cycles: a line each. */
+const CYCLE_PX = 18
+const detailPx = (r: BusRow | undefined) => Math.max(DETAIL_PX, 10 + CYCLE_PX * (r?.packet.segments?.length ?? 1))
 const GRID = "grid gap-x-3 px-2"
 
-/** The columns a row shows: the optional ones go as the pane narrows, Dur first, then Bus, then Len. */
-type Cols = { dur: boolean; bus: boolean; len: boolean }
+/**
+ * The columns a row shows: the optional ones go as the pane narrows, Dur first, then Bus, Len and
+ * Device (its text stays in the row's tooltip). Narrower still, the table keeps its columns whole
+ * and scrolls sideways, as a data grid does, rather than squeeze Data to nothing.
+ */
+type Cols = { dur: boolean; bus: boolean; len: boolean; device: boolean }
 const REM = 16
 const GAP = 12
-/** Widths in rem; Data and Device share what is left, at least MIN_TEXT px between them. */
-const WIDTH = { n: 4.25, time: 6.5, dur: 4, bus: 4.25, addr: 3, rw: 1.75, len: 2.5, result: 7.5 }
+const WIDTH = { n: 4.25, time: 6.5, dur: 4, bus: 4.25, addr: 3, rw: 2.75, len: 2.75, result: 7.5 }
+/** Data and Device share what is left: at least this between them, or for Data alone. */
 const MIN_TEXT = 280
+const MIN_DATA = 128
+
+/** The width a set of columns needs, in px. */
+function widthOf(c: Cols): number {
+  const fixed = WIDTH.n + WIDTH.time + WIDTH.addr + WIDTH.rw + WIDTH.result + (c.dur ? WIDTH.dur : 0) + (c.bus ? WIDTH.bus : 0) + (c.len ? WIDTH.len : 0)
+  const count = 7 + (c.dur ? 1 : 0) + (c.bus ? 1 : 0) + (c.len ? 1 : 0) - (c.device ? 0 : 1)
+  return fixed * REM + (count - 1) * GAP + 16 + (c.device ? MIN_TEXT : MIN_DATA)
+}
 
 function columnsFor(width: number, buses: number): Cols {
-  const fits = (c: Cols) => {
-    const fixed = WIDTH.n + WIDTH.time + WIDTH.addr + WIDTH.rw + WIDTH.result + (c.dur ? WIDTH.dur : 0) + (c.bus ? WIDTH.bus : 0) + (c.len ? WIDTH.len : 0)
-    const count = 7 + (c.dur ? 1 : 0) + (c.bus ? 1 : 0) + (c.len ? 1 : 0)
-    return fixed * REM + (count - 1) * GAP + 16 + MIN_TEXT <= width
-  }
   // The Bus column says something only with two buses or more in the log.
-  const all: Cols = { dur: true, bus: buses > 1, len: true }
-  for (const c of [all, { ...all, dur: false }, { ...all, dur: false, bus: false }, { dur: false, bus: false, len: false }]) if (fits(c)) return c
-  return { dur: false, bus: false, len: false }
+  const all: Cols = { dur: true, bus: buses > 1, len: true, device: true }
+  const steps: Cols[] = [all, { ...all, dur: false }, { ...all, dur: false, bus: false }, { dur: false, bus: false, len: false, device: true }, { dur: false, bus: false, len: false, device: false }]
+  return steps.find((c) => widthOf(c) <= width) ?? steps[steps.length - 1]
 }
 
 const template = (c: Cols) =>
-  [`${WIDTH.n}rem`, `${WIDTH.time}rem`, c.dur && `${WIDTH.dur}rem`, c.bus && `${WIDTH.bus}rem`, `${WIDTH.addr}rem`, `${WIDTH.rw}rem`, c.len && `${WIDTH.len}rem`, "minmax(0,1fr)", "minmax(0,1.3fr)", `${WIDTH.result}rem`].filter(Boolean).join(" ")
+  [`${WIDTH.n}rem`, `${WIDTH.time}rem`, c.dur && `${WIDTH.dur}rem`, c.bus && `${WIDTH.bus}rem`, `${WIDTH.addr}rem`, `${WIDTH.rw}rem`, c.len && `${WIDTH.len}rem`, c.device ? "minmax(0,1fr)" : `minmax(${MIN_DATA}px,1fr)`, c.device && "minmax(0,1.3fr)", `${WIDTH.result}rem`].filter(Boolean).join(" ")
 const TONE: Record<Tone, string> = {
   ok: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
   error: "bg-destructive/12 text-destructive",
@@ -89,6 +99,7 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  */
 export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, className, ...props }: Props) {
   const root = React.useRef<HTMLDivElement>(null)
+  const header = React.useRef<HTMLDivElement>(null)
   const width = useElementSize(root).width || 1200
   /** Too narrow for the chips beside the tools (search, count, Errors, Clear, CSV take about 560 px). */
   const narrow = width < 760
@@ -128,7 +139,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
   const virtualizer = useVirtualizer({
     count: shownRows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (shownRows[i]?.key === expanded ? ROW_PX + DETAIL_PX : ROW_PX),
+    estimateSize: (i) => (shownRows[i]?.key === expanded ? ROW_PX + detailPx(shownRows[i]) : ROW_PX),
     getItemKey: (i) => shownRows[i]?.key ?? i,
     overscan: 12,
   })
@@ -188,6 +199,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
   const live = new Set(buses.map((b) => b.id))
   const cols = columnsFor(width, session.info.size)
   const grid = template(cols)
+  const minWidth = widthOf(cols)
   const removed = [...session.info.entries()].filter(([id, info]) => info.removed && !live.has(id) && all.some((r) => r.bus === id))
 
   return (
@@ -269,7 +281,9 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
           <DownloadIcon /> CSV
         </Button>
       </div>
-      <div role="row" className={cn(GRID, "h-6 shrink-0 items-center border-b font-medium text-muted-foreground")} style={{ gridTemplateColumns: grid }}>
+      {/* The header follows the list's sideways scroll (a pane too narrow for the columns). */}
+      <div ref={header} className="shrink-0 overflow-hidden border-b">
+      <div role="row" className={cn(GRID, "h-6 items-center font-medium text-muted-foreground")} style={{ gridTemplateColumns: grid, minWidth }}>
         <span className="pl-4">#</span>
         <span>Time</span>
         {cols.dur && <span>Dur</span>}
@@ -278,8 +292,9 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
         <span>R/W</span>
         {cols.len && <span>Len</span>}
         <span>Data</span>
-        <span>Device</span>
+        {cols.device && <span>Device</span>}
         <span>Result</span>
+      </div>
       </div>
       <div
         ref={scroller}
@@ -287,11 +302,12 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
         aria-label="Bus transactions"
         aria-rowcount={shownRows.length}
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onScroll={(e) => {
           // Only a scroll up lets go of the tail: following, the list's own jumps to the end race the
           // rows that keep coming, and one landing a row short must not stop it following.
           const el = e.currentTarget
+          if (header.current) header.current.scrollLeft = el.scrollLeft
           if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_PX * 2) atBottom.current = true
           else if (el.scrollTop < lastTop.current) atBottom.current = false
           lastTop.current = el.scrollTop
@@ -330,14 +346,14 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
             {buses.length === 0 ? "No bus watched yet. Right-click a wire on the field and pick Watch bus…: the probes go on its lines and every transaction lands here." : errorsOnly ? "No faults so far." : "Waiting for traffic: run the bench."}
           </p>
         ) : (
-          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          <div style={{ height: virtualizer.getTotalSize(), position: "relative", minWidth }}>
             {virtualizer.getVirtualItems().map((v) => {
               const r = shownRows[v.index]
               const index = shown[v.index]
               const prev = v.index > 0 ? shownRows[v.index - 1] : null
               const open = r.key === expanded
               return (
-                <div key={r.key} data-index={v.index} className="absolute inset-x-0" style={{ top: v.start, height: open ? ROW_PX + DETAIL_PX : ROW_PX }}>
+                <div key={r.key} data-index={v.index} className="absolute inset-x-0" style={{ top: v.start, height: open ? ROW_PX + detailPx(r) : ROW_PX }}>
                   <Row
                     cols={cols}
                     grid={grid}
@@ -478,6 +494,74 @@ function BusChip({ bus, active, onPick, onChange, onRemove, onLocate, partName }
 }
 
 const RW: Record<string, string> = { Write: "W", Read: "R" }
+/** Writes and reads told apart by colour (Keysight's protocol table). */
+const RW_TONE = { W: "text-sky-600 dark:text-sky-400", R: "text-amber-600 dark:text-amber-400" } as const
+
+/** The R/W cell: "W", "R", or a cycle each, "W→R". */
+function RwCell({ p }: { p: BusRow["packet"] }) {
+  const cycles = p.segments?.filter((s) => s.rw) ?? []
+  if (cycles.length < 2) {
+    const rw = RW[p.type]
+    return <span className={rw ? RW_TONE[rw as "W" | "R"] : undefined}>{rw ?? ""}</span>
+  }
+  return (
+    <span className="truncate" title="One transaction: each address cycle after a repeated START">
+      {cycles.map((s, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && <span className="text-muted-foreground">→</span>}
+          <span className={RW_TONE[s.rw!]}>{s.rw}</span>
+        </React.Fragment>
+      ))}
+    </span>
+  )
+}
+
+/** The Data cell: the bytes, a "│" at each repeated START, the byte the receiver NACKed starred. */
+function DataCell({ p }: { p: BusRow["packet"] }) {
+  const segs = p.segments
+  if (!segs || (segs.length < 2 && segs[0]?.nack === null)) {
+    return (
+      <>
+        {dataText(p.data, "hex") || "—"}
+        {p.dataIn && p.dataIn.length > 0 && <span className="text-muted-foreground"> ← {dataText(p.dataIn, "hex")}</span>}
+      </>
+    )
+  }
+  if (!p.data.length) return <>—</>
+  return (
+    <>
+      {segs.map((s, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && (
+            <span className="text-muted-foreground" title="repeated START">
+              {" │ "}
+            </span>
+          )}
+          {s.data.map((b, k) => (
+            <React.Fragment key={k}>
+              {k > 0 && " "}
+              {hexByte(b)}
+              {s.nack === k && (
+                <span className="text-muted-foreground" title="NACK">
+                  *
+                </span>
+              )}
+            </React.Fragment>
+          ))}
+        </React.Fragment>
+      ))}
+    </>
+  )
+}
+
+const hexByte = (b: number) => b.toString(16).toUpperCase().padStart(2, "0")
+
+/** Len: the bytes, a count per address cycle ("1+3"); an SPI run's out/in. */
+function lenText(p: BusRow["packet"]): string {
+  if (p.dataIn && p.dataIn.length) return `${p.data.length}/${p.dataIn.length}`
+  const cycles = p.segments?.filter((s) => s.rw) ?? []
+  return cycles.length > 1 ? cycles.map((s) => s.data.length).join("+") : String(p.data.length)
+}
 
 function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, selected, hit, open, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; onClick: () => void; onShow: () => void; onToggle: () => void }) {
   const p = row.packet
@@ -485,7 +569,7 @@ function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, sele
   const errors = flags.filter((f) => f.tone === "error")
   const notes = flags.filter((f) => f.tone === "note" || (f.tone === "ok" && f.text !== "ACK" && f.text !== "presence"))
   const deviceError = row.meaning?.tone === "error"
-  const len = p.dataIn && p.dataIn.length ? `${p.data.length}/${p.dataIn.length}` : String(p.data.length)
+  const len = lenText(p)
   return (
     <div
       role="row"
@@ -496,7 +580,7 @@ function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, sele
       onClick={onClick}
       onDoubleClick={onShow}
       aria-keyshortcuts="Enter"
-      title={newRun ? "The bench restarted here: the time starts over" : undefined}
+      title={newRun ? "The bench restarted here: the time starts over" : !cols.device && row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}
     >
       <span className="flex items-center gap-0.5 tabular-nums">
         <button
@@ -522,20 +606,21 @@ function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, sele
         </span>
       )}
       <span>{addrText(p)}</span>
-      <span>{RW[p.type] ?? ""}</span>
+      <RwCell p={p} />
       {cols.len && <span className="tabular-nums">{len}</span>}
-      <span className="truncate" title={dataText(p.data, "hex") + (p.dataIn ? ` ← ${dataText(p.dataIn, "hex")}` : "")}>
-        {dataText(p.data, "hex") || "—"}
-        {p.dataIn && p.dataIn.length > 0 && <span className="text-muted-foreground"> ← {dataText(p.dataIn, "hex")}</span>}
+      <span className="truncate" title={dataTitle(p)}>
+        <DataCell p={p} />
       </span>
-      <span className={cn("truncate font-sans", deviceError && "text-destructive")} title={row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}>
-        {row.meaning && (
-          <>
-            <span className="text-muted-foreground">{row.meaning.device} · </span>
-            {row.meaning.text}
-          </>
-        )}
-      </span>
+      {cols.device && (
+        <span className={cn("truncate font-sans", deviceError && "text-destructive")} title={row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}>
+          {row.meaning && (
+            <>
+              <span className="text-muted-foreground">{row.meaning.device} · </span>
+              {row.meaning.text}
+            </>
+          )}
+        </span>
+      )}
       <span className="flex min-w-0 gap-1 overflow-hidden font-sans">
         {errors.length ? (
           errors.map((f, i) => (
@@ -556,19 +641,47 @@ function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, sele
   )
 }
 
-/** A row opened: each byte as the bus carried it, with its acknowledge, and the way to the waveform. */
+/** A row's data as a tooltip: every address cycle on a line of its own. */
+function dataTitle(p: BusRow["packet"]): string {
+  if (p.segments && p.segments.length > 1) return p.segments.map((s) => `${s.repeated ? "Sr" : "S"} ${s.rw ?? ""} ${dataText(s.data, "hex")}`.trim()).join("\n")
+  return dataText(p.data, "hex") + (p.dataIn ? ` ← ${dataText(p.dataIn, "hex")}` : "")
+}
+
+/** The frames of a row cut at each START and repeated START: one line per address cycle. */
+function cyclesOf(p: BusRow["packet"]) {
+  const out: (typeof p.frames)[] = []
+  for (const f of p.frames) {
+    if (f.frame.text === "P") continue
+    if (f.frame.text === "S" || f.frame.text === "Sr" || !out.length) out.push([])
+    out[out.length - 1].push(f)
+  }
+  return out
+}
+
+/**
+ * A row opened: each byte as the bus carried it, with its acknowledge, and the way to the
+ * waveform. An I²C transaction gives a line to each address cycle (Corelis's address cycles),
+ * with the time from the transaction's START.
+ */
 function Detail({ row, onShow }: { row: BusRow; onShow: () => void }) {
   const p = row.packet
-  const frames = p.frames.filter((f) => f.frame.text !== "S" && f.frame.text !== "P")
   // An address NACK the device decoder explains (a busy EEPROM) is not drawn as a fault here either.
   const vouched = resultFlags(row).some((f) => f.text === "busy")
+  const lines = p.segments && p.segments.length > 1 ? cyclesOf(p) : [p.frames.filter((f) => f.frame.text !== "S" && f.frame.text !== "P")]
+  const many = lines.length > 1
   return (
-    <div className="flex h-12 items-start gap-3 border-b bg-muted/30 py-1 pr-2 pl-[4.75rem]">
-      <div className="flex min-w-0 flex-1 flex-wrap content-start gap-1 overflow-hidden font-mono" style={{ maxHeight: 40 }}>
-        {frames.map((f, i) => (
-          <span key={i} className={cn("rounded border px-1 leading-4", f.frame.kind === "error" && !vouched && "border-destructive/50 text-destructive", (f.frame.kind === "control" || (f.frame.kind === "error" && vouched)) && "text-muted-foreground")} title={formatSI(f.frame.start, "s", 6)}>
-            {f.frame.text}
-          </span>
+    <div className="flex items-start gap-3 border-b bg-muted/30 py-1 pr-2 pl-[4.75rem]" style={{ height: detailPx(row) }}>
+      <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden font-mono", !many && "max-h-10")}>
+        {lines.map((frames, n) => (
+          <div key={n} className={cn("flex min-w-0 gap-1", many ? "h-4 items-center overflow-hidden" : "flex-wrap content-start")}>
+            {/* Each cycle after the first: how long after the transaction's START it began. */}
+            {many && <span className="w-[4.5rem] shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums">{n > 0 ? `+${formatSI(frames[0].frame.start - p.start, "s", 1)}` : ""}</span>}
+            {frames.map((f, i) => (
+              <span key={i} className={cn("shrink-0 rounded border px-1 leading-4 whitespace-nowrap", f.frame.kind === "error" && !vouched && "border-destructive/50 text-destructive", (f.frame.kind === "control" || (f.frame.kind === "error" && vouched)) && "text-muted-foreground")} title={formatSI(f.frame.start, "s", 6)}>
+                {f.frame.text}
+              </span>
+            ))}
+          </div>
         ))}
       </div>
       <span className="shrink-0 pt-0.5 text-muted-foreground tabular-nums">{formatSI(p.end - p.start, "s", 1)}</span>

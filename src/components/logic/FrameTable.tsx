@@ -6,7 +6,7 @@ import { downloadBlob } from "@/lib/download"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatSI } from "@/sim/units"
-import { addrText, dataText, packetsCsv, searchPackets, vouchedFlags, type FrameLog, type Packet, type Tone } from "./frame-log"
+import { addrText, cyclesText, dataText, packetsCsv, searchPackets, vouchedFlags, type FrameLog, type Packet, type Tone } from "./frame-log"
 import { searchLines, TerminalLog, type TermView } from "./terminal-log"
 import { STACKS, type Meaning, type MeaningTone, type StackId } from "./meaning"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -344,8 +344,8 @@ export function FrameTable({
                   <span className="font-sans">{DECODER[p.protocol]}</span>
                   <span className="truncate font-sans">{p.type}</span>
                   <span>{addrText(p)}</span>
-                  <span className="truncate" title={dataText(p.data, radix) + (p.dataIn ? ` ← ${dataText(p.dataIn, radix)}` : "")}>
-                    {dataText(p.data, radix) || "—"}
+                  <span className="truncate" title={cyclesText(p, radix) + (p.dataIn ? ` ← ${dataText(p.dataIn, radix)}` : "")}>
+                    {cyclesText(p, radix) || "—"}
                     {p.dataIn && <span className="text-muted-foreground"> ← {dataText(p.dataIn, radix)}</span>}
                   </span>
                   {meaningOf && <MeaningCell meaning={meaningOf(p)} />}
