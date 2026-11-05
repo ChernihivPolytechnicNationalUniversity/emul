@@ -5,7 +5,7 @@ import { TopologyGate } from "./topology"
 import { benchAudio } from "./audio"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
-import type { LogicChunk, McuStatus, PortStatus, Probe, Snapshot } from "./loop"
+import type { LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot } from "./loop"
 import type { FromWorker, ToWorker } from "./worker"
 import type { SerialDelta } from "./serial-log"
 import type { DebugStop, InspectReply } from "@/debug/protocol"
@@ -51,6 +51,8 @@ export type SimReadout = {
   terminal: (object: string) => { text: string; framingErrors: number; parityErrors: number; breaks: number } | undefined
   /** The PC's serial ports (board USB bridges), by port id. */
   ports: Record<string, PortStatus>
+  /** The MCU pads on each analyser probe's net, by probe id. */
+  probeLines: Record<string, LinePad[]>
   /** A digital part's own state (an EEPROM's bytes). */
   digital: (object: string) => unknown
   /** What a display panel object shows. */
@@ -78,6 +80,7 @@ const idle: SimReadout = {
   mcu: () => undefined,
   terminal: () => undefined,
   ports: {},
+  probeLines: {},
   digital: () => undefined,
   display: () => undefined,
 }
@@ -112,6 +115,7 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
     mcu: (object) => s.mcus[object],
     terminal: (object) => s.terminals[object],
     ports: s.ports ?? {},
+    probeLines: s.probeLines ?? {},
     digital: (object) => s.digital[object],
     display: (object) => displays.get(object),
   }

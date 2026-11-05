@@ -486,6 +486,11 @@ export type Snapshot = {
   traceProbes: string[]
   /** Logic-analyser edges since the last snapshot (probe ids in `traceProbes` order); null while the analyser is off. */
   logic: LogicChunk | null
+  /**
+   * The MCU pads on each analyser probe's net, by probe id (none: no MCU pin there): what the
+   * firmware's own peripheral setup says about the line, as a UART decoder's rate from its USART.
+   */
+  probeLines: Record<string, LinePad[]>
   damage: Record<string, Damage>
   /**
    * Simulated seconds per real second actually achieved, smoothed over the last ~second;
@@ -1314,6 +1319,19 @@ export class SimLoop {
   }
 
   /** The MCU pads on a port's lines (none while the engine is not built, or the board runs no firmware). */
+  private probeLines(): Record<string, LinePad[]> {
+    const out: Record<string, LinePad[]> = {}
+    if (!this.logicOn) return out
+    for (const net of new Set(this.digitalNets.values())) {
+      if (!net.pads.length) continue
+      for (const i of net.logic) {
+        const id = this.probes[i]?.id
+        if (id) out[id] = net.pads.map((x) => ({ mcu: x.inst.object, pad: x.pad }))
+      }
+    }
+    return out
+  }
+
   private portLine(p: HostPort): PortLine {
     const pads = (node: number | undefined) => (this.digitalNet(node)?.pads ?? []).map((x) => ({ mcu: x.inst.object, pad: x.pad }))
     return { listen: pads(p.rxNet), drive: pads(p.txNet) }
@@ -2772,6 +2790,7 @@ export class SimLoop {
         ]),
       ),
       serial: this.drainSerial(),
+      probeLines: this.probeLines(),
       digital: Object.fromEntries([...this.digitalParts].map(([id, p]) => [id, p.snapshot()])),
       displays: Object.fromEntries([...this.panels].map(([id, p]) => [id, { width: p.spec.width, height: p.spec.height, ...this.capturePanel(p) }])),
     }

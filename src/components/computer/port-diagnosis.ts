@@ -2,7 +2,7 @@ import type { McuStatus, PortLine } from "@/sim/loop"
 import type { UsartLine } from "@/sim/core-host"
 import type { PadRef } from "@/mcu/pads"
 import { padName } from "@/mcu/pads"
-import { STANDARD_BAUDS } from "@/sim/uart-baud"
+import { SAME_RATE, lineFrame, nominalBaud } from "@/sim/usart-line"
 
 /**
  * Why an open PC port says nothing, or says garbage: one line over the terminal, from what only a
@@ -40,19 +40,8 @@ export type DiagnosisInput = {
 export const SILENT_S = 1
 /** Line faults that make a quiet-looking port worth explaining. */
 export const FAULTS = 3
-/** Rates closer than this are one rate: an Uno's 117 647 Bd works on a 115 200 port (+2.1 %). */
-const SAME_RATE = 0.03
 
 const samePad = (a: PadRef, b: PadRef) => a.port === b.port && a.pin === b.pin
-
-/** "8N1" for a line as configured; a rate as a port would offer it ("9600", not "9615.4"). */
-export function lineFrame(u: Pick<UsartLine, "dataBits" | "parity" | "stopBits">): string {
-  return `${u.dataBits}${u.parity === "none" ? "N" : u.parity === "even" ? "E" : "O"}${u.stopBits}`
-}
-export function nominalBaud(baud: number): number {
-  const near = STANDARD_BAUDS.find((b) => Math.abs(baud - b) / b <= SAME_RATE)
-  return near ?? Math.round(baud)
-}
 
 const MODE_TEXT: Record<string, string> = { input: "a GPIO input", output: "a GPIO output", analog: "analog", GPIO: "a plain GPIO" }
 

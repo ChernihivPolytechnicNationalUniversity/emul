@@ -46,6 +46,7 @@ import { SCOPE_COLUMNS, TIMEBASES } from "@/components/scope/timebase"
 import { TraceStore } from "@/components/scope/trace-store"
 import { LogicAnalyser } from "@/components/logic/LogicAnalyser"
 import { LOGIC_SPANS, DEFAULT_DECODER, type DecoderConfig } from "@/components/logic/decoder-config"
+import { usartOnLine } from "@/sim/usart-line"
 import { LogicStore } from "@/components/logic/logic-store"
 import { LogicSession } from "@/components/logic/logic-session"
 import { Dock, type DockBadge } from "@/components/dock/Dock"
@@ -1611,9 +1612,30 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     }
     const onLine = new Set(Object.values(g.pins).map((k) => nets.netOfPin(k!)))
     const port = serialList.find((src) => nets.pinsOf([...onLine][0] ?? "").some((k) => k.startsWith(`${src.object}:`)))
-    setDecoder({ ...DEFAULT_DECODER, protocol: "uart", roles: Object.fromEntries(roles.map((r, i) => [r, ids[i]])), baud: port?.baud ?? 115200, frame: port?.frame ?? "8N1", invert: port?.inverted ?? false })
+    const first = { baud: port?.baud ?? 115200, frame: port?.frame ?? "8N1", invert: port?.inverted ?? false }
+    setDecoder({ ...DEFAULT_DECODER, protocol: "uart", roles: Object.fromEntries(roles.map((r, i) => [r, ids[i]])), ...first })
+    // The port's format is a first guess: the USART on the line, once the model reports the new probes, says what is sent.
+    uartFromModel.current = { ids, first, until: performance.now() + 2000 }
     showTab("logic")
   })
+  /**
+   * A UART decode asked for from the field, waiting for the model (B5): the rate, frame and
+   * inversion of the USART that owns the line replace the port's, unless the decoder was changed
+   * by hand meanwhile. A line no USART drives keeps the port's (or the default) rate.
+   */
+  const uartFromModel = React.useRef<{ ids: string[]; first: { baud: number; frame: string; invert: boolean }; until: number } | null>(null)
+  React.useEffect(() => {
+    const want = uartFromModel.current
+    if (!want || !sim) return
+    const u = usartOnLine(
+      want.ids.flatMap((id) => sim.probeLines[id] ?? []),
+      sim.mcu,
+    )
+    if (u) {
+      uartFromModel.current = null
+      setDecoder((d) => (d.protocol === "uart" && d.baud === want.first.baud && d.frame === want.first.frame && d.invert === want.first.invert ? { ...d, baud: u.baud, frame: u.frame, invert: u.invert } : d))
+    } else if (performance.now() > want.until) uartFromModel.current = null
+  }, [sim])
   const changeBus = useEvent((bus: BusWatch) => setBuses((list) => list.map((b) => (b.id === bus.id ? bus : b))))
   const removeBus = useEvent((id: string) => {
     const next = buses.filter((b) => b.id !== id)
