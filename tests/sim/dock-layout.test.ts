@@ -58,7 +58,7 @@ describe("the split", () => {
   it("never makes more than two panes: splitting again moves the tab to the other pane", () => {
     const again = splitWith(split, "computer", "right")
     expect(again.panes[1]).toEqual(["scope", "computer"])
-    expect(again.panes[0]).toEqual(["logic"])
+    expect(again.panes[0]).toEqual(["logic", "bus"])
     expect(visibleTabs(again)).toEqual(["logic", "computer"])
     expect(again.direction).toBe("right")
   })
@@ -78,7 +78,7 @@ describe("the split", () => {
     expect(isSplit(l)).toBe(false)
     expect(l.open).toBe(true)
     expect(visibleTabs(l)).toEqual(["logic"])
-    expect(l.panes[0]).toEqual(["computer", "logic", "scope"])
+    expect(l.panes[0]).toEqual(["computer", "logic", "bus", "scope"])
   })
 
   it("moving the last tab out of a pane closes the split and shows what moved", () => {
@@ -119,7 +119,7 @@ describe("the stored layout", () => {
 
   it("drops tabs it does not know and adds tabs a later version brought", () => {
     const l = parseLayout(JSON.stringify({ open: true, panes: [["logic", "radar"], ["scope"]], active: ["radar", "scope"] }))
-    expect(l.panes[0]).toEqual(["logic", "computer"])
+    expect(l.panes[0]).toEqual(["logic", "computer", "bus"])
     expect(l.panes[1]).toEqual(["scope"])
     expect(l.active).toEqual(["logic", "scope"])
   })
@@ -127,7 +127,15 @@ describe("the stored layout", () => {
   it("a tab in both panes stays in the second only; an empty first pane takes the second's tabs", () => {
     const l = parseLayout(JSON.stringify({ open: true, panes: [["scope"], ["scope", "logic", "computer"]], active: ["scope", "logic"] }))
     expect(isSplit(l)).toBe(false)
-    expect(l.panes[0]).toEqual(["computer", "logic", "scope"])
+    expect(l.panes[0]).toEqual(["computer", "logic", "scope", "bus"])
+  })
+
+  it("a layout stored before the Bus tab gets it at the end of its strip, split or not", () => {
+    const one = parseLayout(JSON.stringify({ open: true, panes: [["computer", "logic", "scope"], []], active: ["logic", null] }))
+    expect(one.panes).toEqual([["computer", "logic", "scope", "bus"], []])
+    const two = parseLayout(JSON.stringify({ open: true, panes: [["computer", "logic"], ["scope"]], active: ["logic", "scope"] }))
+    expect(two.panes).toEqual([["computer", "logic", "bus"], ["scope"]])
+    expect(two.active).toEqual(["logic", "scope"])
   })
 
   it("is never maximised while closed", () => {

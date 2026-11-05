@@ -20,12 +20,13 @@ interface Stack {
   clone(): Stack
 }
 
-export type StackId = "auto" | "off" | "ssd1306" | "eeprom" | "eeprom2" | "lcd" | "ds18b20" | "lis302dl" | "lis3dsh" | "enc28j60"
+export type StackId = "auto" | "auto-eeprom2" | "off" | "ssd1306" | "eeprom" | "eeprom2" | "lcd" | "ds18b20" | "lis302dl" | "lis3dsh" | "enc28j60"
 
 /** What the picker offers for each bus: Auto routes by address where the bus has one. */
 export const STACKS: Record<Exclude<Protocol, "none">, { id: StackId; label: string }[]> = {
   i2c: [
     { id: "auto", label: "Auto (by address)" },
+    { id: "auto-eeprom2", label: "Auto, EEPROM 24C32+" },
     { id: "ssd1306", label: "SSD1306 OLED" },
     { id: "eeprom", label: "24C01–24C16 EEPROM" },
     { id: "eeprom2", label: "24C32–24C512 EEPROM" },
@@ -630,10 +631,12 @@ class Router {
     if (this.id === "off") return null
     let kind: StackId | null = this.id
     let key = "bus"
-    if (this.id === "auto") {
+    if (this.id === "auto" || this.id === "auto-eeprom2") {
       if (this.protocol === "onewire") kind = "ds18b20"
       else if (this.protocol === "i2c" && p.addr !== undefined) {
         kind = deviceAt(p.addr)
+        // The address does not tell a 24C02 from a 24C256; the part on the bench does (the Bus tab knows it).
+        if (kind === "eeprom" && this.id === "auto-eeprom2") kind = "eeprom2"
         key = kind === "eeprom" ? "eeprom" : `${kind}@${p.addr}`
       } else kind = null
     }

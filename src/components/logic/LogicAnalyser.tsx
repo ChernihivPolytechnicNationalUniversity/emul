@@ -387,6 +387,18 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectPacket reads the latest state
   }, [session, log, logVersion])
 
+  // A stretch asked for from elsewhere (a Bus row): the row the analyser decodes there, or just the time.
+  // Every render looks: the ask may come while the bench is paused and nothing else changes here.
+  // It cannot loop: the span is taken once, and the next render finds none.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    const at = session.takeSpan()
+    if (!at) return
+    const own = log.packets.find((q) => q.start <= at.start + 1e-9 && q.end >= at.end - 1e-9) ?? log.packets.find((q) => q.end >= at.start && q.start <= at.end)
+    selectPacket(own ?? { id: -1, start: at.start, end: at.end, protocol: "i2c", type: "", data: [], flags: [], frames: [] })
+    if (!own) setSelected(null)
+  })
+
   const arm = (kind: TriggerKind) => {
     session.arm({ kind, query: kind === "match" ? session.query : "" }, store.end)
     bump()
@@ -419,6 +431,11 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
                     <PinIcon />
                   </TooltipTrigger>
                   <TooltipContent>{canHold ? "Keep this probe as a channel and free the probe" : "All channels in use"}</TooltipContent>
+                </Tooltip>
+              ) : c.bus ? (
+                <Tooltip>
+                  <TooltipTrigger render={<span className="-mr-0.5 rounded bg-muted px-1 font-sans text-[0.625rem] text-muted-foreground" />}>bus</TooltipTrigger>
+                  <TooltipContent>A probe of {c.bus}: it stays while the Bus tab watches it</TooltipContent>
                 </Tooltip>
               ) : (
                 <Button variant="ghost" size="icon-xs" className="-mr-1 size-5" onClick={() => onRelease(c.id)} aria-label="Remove channel">

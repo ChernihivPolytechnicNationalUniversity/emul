@@ -29,6 +29,8 @@ export type ScopeChannel = {
   value?: number
   /** The probe being placed rather than a held channel. */
   live?: boolean
+  /** A watched bus's probe ("I2C1"): it goes with the bus, from the Bus tab, not from here. */
+  bus?: string
 }
 
 /**

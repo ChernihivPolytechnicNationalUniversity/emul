@@ -1,4 +1,4 @@
-import { FrameLog, packetHas, searchTerms, type EdgeSource, type Packet } from "./frame-log"
+import { FrameLog, packetHas, searchTerms, vouchedFlags, type EdgeSource, type Packet } from "./frame-log"
 import type { DecoderConfig } from "./decoder-config"
 import { MeaningLog, STACKS, type Meaning, type StackId } from "./meaning"
 
@@ -34,8 +34,10 @@ export function triggerText(t: Trigger): string {
 
 /** Whether a row trips the trigger. */
 export function trips(p: Packet, t: Trigger, meaning?: (p: Packet) => Meaning | null): boolean {
-  if (t.kind === "error") return p.flags.some((f) => f.tone === "error") || meaning?.(p)?.tone === "error"
-  if (t.kind === "nack") return p.flags.some((f) => f.text === "NACK" || f.text === "NACK addr")
+  // A NACK the device decoder explains (an EEPROM polled while it writes) is the protocol working: no stop.
+  const flags = vouchedFlags(p.flags, meaning?.(p))
+  if (t.kind === "error") return flags.some((f) => f.tone === "error") || meaning?.(p)?.tone === "error"
+  if (t.kind === "nack") return flags.some((f) => f.text === "NACK" || f.text === "NACK addr")
   if (t.kind === "match") {
     const terms = searchTerms(t.query)
     return terms.length > 0 && terms.every((term) => packetHas(p, term, meaning))
@@ -142,6 +144,21 @@ export class LogicSession {
     this.focus = hit
     this.version++
     return this.fired
+  }
+
+  /** A stretch of the capture the waveform should go to (a Bus row picked), taken once. */
+  private span: { start: number; end: number } | null = null
+
+  /** Ask the waveform to show [start, end] (its own row there picked, if it decodes one). */
+  reveal(start: number, end: number) {
+    this.span = { start, end }
+    this.version++
+  }
+
+  takeSpan(): { start: number; end: number } | null {
+    const s = this.span
+    this.span = null
+    return s
   }
 
   /** The row the view should go to, once. */

@@ -413,6 +413,16 @@ function groupRuns(frames: readonly ChannelFrame[], protocol: "uart" | "spi", ty
   return out
 }
 
+/**
+ * A row's flags as the tables show them: the bus's, except that an address nobody acknowledged is
+ * no fault when the device decoder explains it (an EEPROM busy with its write cycle, polled until
+ * it answers: Microchip AN1028), only a note.
+ */
+export function vouchedFlags(flags: readonly Flag[], meaning: { tone?: string } | null | undefined): Flag[] {
+  const vouched = !!meaning && meaning.tone !== "error"
+  return flags.map((f) => (vouched && f.text === "NACK addr" ? { text: "busy", tone: "note" as const } : f))
+}
+
 /** The bytes as a table cell shows them: "00 AE", in hex or as text. */
 export function dataText(bytes: readonly number[], radix: "hex" | "ascii"): string {
   if (radix === "hex") return bytes.map(hex2).join(" ")

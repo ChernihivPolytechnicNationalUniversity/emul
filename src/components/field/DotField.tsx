@@ -7,6 +7,9 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { Inspector, type SerialSummary } from "@/components/inspector/Inspector"
@@ -14,7 +17,7 @@ import { WirePalette } from "@/components/inspector/WirePalette"
 import { paletteDrag } from "@/components/palette/palette-actions"
 import { QuickInsert } from "@/components/palette/QuickInsert"
 import { opensQuickInsert, type KeyTarget, type Rect as ScreenRect } from "@/components/palette/quick-insert"
-import { bendsOnRoute, GRID as FIELD_GRID, nudgeRoutes, objectPins, objectRect, resolvePin, routeBox, Router, snap, touches, unionOf, type FlipAxis, type Point } from "@/schematic/geometry"
+import { bendsOnRoute, DIR, GRID as FIELD_GRID, nudgeRoutes, objectPins, objectRect, resolvePin, routeBox, Router, snap, touches, unionOf, type FlipAxis, type Point } from "@/schematic/geometry"
 import { SpatialIndex } from "@/schematic/spatial"
 import { fieldDetail } from "./detail"
 import { savedTextScale, saveTextScale } from "./text-scale"
@@ -49,12 +52,18 @@ import { Dock, type DockBadge } from "@/components/dock/Dock"
 import { useDockLayout } from "@/components/dock/use-dock-layout"
 import { DEFAULT_LAYOUT, isVisible, show as showDockTab, toggle, type DockTab } from "@/components/dock/dock-layout"
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
+import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
+import { BusSession, type BusRow } from "@/components/bus/bus-session"
+import { BUS_ROLES, DEFAULT_BUS_OPTIONS, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, nextBusColor, nextBusName, type BusGuess, type BusWatch } from "@/components/bus/bus-model"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore } from "@/components/computer/serial-store"
 import { PortNamer, serialSources, type PortFormat } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
+
+/** Buses watched at once: each is up to four probes recorded exactly, and a chip in the Bus tab. */
+const MAX_BUSES = 16
 
 /** Monaco is a few megabytes; it loads the first time the code panel opens, not with the page. */
 const CodePanel = React.lazy(() => import("@/components/code/CodePanel").then((m) => ({ default: m.CodePanel })))
@@ -127,6 +136,8 @@ export type DotFieldHandle = {
   toggleLogic: () => void
   /** The Computer tab: the PC's serial ports. */
   toggleComputer: () => void
+  /** The Bus tab: the watched buses' transactions. */
+  toggleBus: () => void
   /** The dock's tabs, split, height and ratio back to how they started. */
   resetDock: () => void
   toggleCode: () => void
@@ -162,6 +173,7 @@ export type FieldState = {
   probing: boolean
   scope: boolean
   logic: boolean
+  bus: boolean
   computer: boolean
   code: boolean
 }
@@ -287,7 +299,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // A decoder set up keeps the capture running with the tab in the background or the dock folded,
   // as a real analyser records whatever window is in front: a byte sent from the Computer tab
   // is in the capture when you come back.
-  const logicCapture = logicOpen || (decoder.protocol !== "none" && Object.values(decoder.roles).some(Boolean))
+  // --- the bus monitor (the Bus tab) ------------------------------------------------
+  // Watched buses put probes of their own on the field and are decoded from the same capture,
+  // each into the Bus tab's log, which outlives the capture's window.
+  const [buses, setBuses] = React.useState<BusWatch[]>([])
+  const [busSession] = React.useState(() => new BusSession())
+  const [busVersion, setBusVersion] = React.useState(0)
+  const busesNow = React.useRef(buses)
+  React.useEffect(() => {
+    busesNow.current = buses
+    // A setting changed, a bus added or gone, with the bench paused: the log shows it now, not at the next chunk.
+    if (busSession.sync(logic, buses)) setBusVersion(busSession.version)
+  }, [buses, busSession, logic])
+  const logicCapture = logicOpen || buses.length > 0 || (decoder.protocol !== "none" && Object.values(decoder.roles).some(Boolean))
   // The decoded rows, the device layer and the trigger live here, beside the capture, not in the tab.
   const [logicSession] = React.useState(() => new LogicSession())
   const decoderNow = React.useRef(decoder)
@@ -306,9 +330,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           showTab("logic")
         }
       }
+      if ((busesNow.current.length || busSession.info.size) && busSession.sync(logic, busesNow.current)) setBusVersion(busSession.version)
       setLogicVersion(logic.version)
     },
-    [logic, logicSession, showTab],
+    [logic, logicSession, busSession, showTab],
   )
 
   // --- the PC's serial ports (the Computer tab) ---------------------------------
@@ -374,10 +399,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const { objects: docObjects, wires: docWires } = sch.doc
   const [router] = React.useState(() => new Router(designatorRects))
   const nets = React.useMemo(() => buildNets(docObjects, docWires, grid), [docObjects, docWires, grid])
+  // The scope's probes, and each watched bus's on its lines (read against ground, recorded exactly).
+  const simProbes = React.useMemo(() => (buses.length ? [...measure.probes, ...busProbes(buses)] : measure.probes), [measure.probes, buses])
   const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, setPortLines, resetPort, debug: debugApi } = useSimulation(sch.doc, simRunning, {
     speed,
     contacts: nets.contacts,
-    probes: measure.probes,
+    probes: simProbes,
     onFailure,
     traceBucket,
     onTrace,
@@ -388,6 +415,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onRunning: setSimRunning,
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
+  /**
+   * Start the bench over, from the toolbar or the menu alike: the instruments' records start over
+   * with it (their clock is back at zero), the Bus log keeps what it has as a run of its own.
+   */
+  const restartBench = useEvent(() => {
+    restart()
+    trace.clear()
+    logic.clear()
+    serial.clear()
+    busSession.restart()
+    setBusVersion(busSession.version)
+    setSimRunning(true)
+  })
   const index = React.useMemo(() => new SpatialIndex(docObjects, grid), [docObjects, grid])
   const routes = React.useMemo(
     () => nudgeRoutes(router.routeAll(docObjects, docWires, grid), nets.netOfWire, grid),
@@ -586,12 +626,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         probing: measure.active,
         scope: scopeOpen,
         logic: logicOpen,
+        bus: isVisible(dock, "bus"),
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
     [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, measure.active, scopeOpen, logicOpen, dock, codeOpen],
   )
 
+  /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
+  const [menuNet, setMenuNet] = React.useState<string | null>(null)
   /** World point under the last right-click (or long press), where "Add here…" puts a part. */
   const menuPoint = React.useRef<Point>({ x: 0, y: 0 })
   /** The same point on screen, where Quick Insert opens from the menu. */
@@ -662,6 +705,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           restart()
           trace.clear()
           logic.clear()
+          // Another bench: its buses are other wires, and the log of this one's means nothing there.
+          setBuses([])
+          busSession.reset()
           load(next)
           const rects = next.objects.map((o) => objectRect(o, grid))
           if (rects.length === 0) return
@@ -683,6 +729,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         restart()
         trace.clear()
         logic.clear()
+        setBuses([])
+        busSession.reset()
         sch.clear()
       },
       undo,
@@ -700,18 +748,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       zoomOut,
       resetView: reset,
       toggleRun: () => setSimRunning((r) => !r),
-      restart: () => {
-        restart()
-        trace.clear()
-        logic.clear()
-        serial.clear()
-        setSimRunning(true)
-      },
+      restart: restartBench,
       setSpeed,
       setTextScale,
       toggleProbe: measure.toggle,
       toggleScope: () => toggleTab("scope"),
       toggleLogic: () => toggleTab("logic"),
+      toggleBus: () => toggleTab("bus"),
       toggleComputer: () => toggleTab("computer"),
       resetDock: () => setDock((l) => ({ ...DEFAULT_LAYOUT, open: l.open, active: [l.active[0], null] })),
       toggleCode: () => setCodeOpen((o) => !o),
@@ -735,7 +778,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, trace, logic, serial, toggleTab, setDock, measure.toggle, exportImage, newHdl],
+    [addFreeLoaded, inOrder, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, busSession, toggleTab, setDock, measure.toggle, exportImage, newHdl],
   )
 
   // --- moving objects -------------------------------------------------------
@@ -1227,6 +1270,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       { keys: KEYMAP.scope, run: () => toggleTab("scope") },
       { keys: KEYMAP.logic, run: () => toggleTab("logic") },
       { keys: KEYMAP.computer, run: () => toggleTab("computer") },
+      { keys: KEYMAP.bus, run: () => toggleTab("bus") },
       { keys: KEYMAP.rotate, when: selected, run: () => sch.rotate(sch.selectedObjects, 45) },
       { keys: KEYMAP.rotateBack, when: selected, run: () => sch.rotate(sch.selectedObjects, -45) },
       { keys: KEYMAP.flipHorizontal, when: selected, run: () => sch.flip(sch.selectedObjects, "horizontal") },
@@ -1458,14 +1502,123 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const computerShown = isVisible(dock, "computer")
   // A port being read in the Computer tab has nothing unread to flag on the bench.
   const serialUnread = (id: string) => (computerShown && id === (serialSelected ?? serialList[0]?.id) ? { rows: 0, faults: 0 } : serial.unread(id))
+  // --- the Bus tab's actions -----------------------------------------------------------
+  /** Watch a bus found from a wire: its probes go down, the Bus tab comes up on it (asked for, so no surprise). */
+  const watchBus = useEvent((g: BusGuess) => {
+    const key = busNets(g.pins, nets)
+    const had = buses.find((b) => busNets(b.pins, nets) === key)
+    if (!had && buses.length >= MAX_BUSES) {
+      toast.error(`${MAX_BUSES} buses are watched already`, { description: "Stop watching one in the Bus tab (its ⋯ menu) to watch another." })
+      return
+    }
+    const id = had?.id ?? `bus${nextBusId.current++}`
+    if (!had) {
+      const taken = [...buses.map((b) => b.name), ...[...busSession.info.values()].map((i) => i.name)]
+      const bus: BusWatch = { id, name: nextBusName(g.protocol, taken), protocol: g.protocol, pins: g.pins, labels: g.labels, device: g.device, stack: g.stack, options: DEFAULT_BUS_OPTIONS, color: nextBusColor(buses) }
+      setBuses([...buses, bus])
+    }
+    busSession.setView({ bus: id })
+    setBusVersion(busSession.version)
+    showTab("bus")
+  })
+  const nextBusId = React.useRef(1)
+  // What "Watch bus…" offers for the net right-clicked: the bus already watched there, the buses its
+  // pins' names make it part of, or (a net that names nothing) the line on its own.
+  const menuBuses = React.useMemo(() => {
+    if (!menuNet) return null
+    const watched = buses.find((b) => Object.values(b.pins).some((k) => nets.netOfPin(k!) === menuNet))
+    if (watched) return { watched, guesses: [] as BusGuess[], line: null }
+    const guesses = detectBuses(menuNet, { objects: docObjects, nets, defOf: (o) => getDef(o.def) }).slice(0, 3)
+    const first = nets.pinsOf(menuNet)[0]
+    const owner = first?.slice(0, first.lastIndexOf(":"))
+    // A board's pin functions alone are a guess (D13 may be SCK, or an LED): the line by hand stays on offer.
+    const line = guesses.every((g) => g.fromBoard) && first ? { key: first, label: pinName(docObjects, { object: owner!, pin: first.slice(first.lastIndexOf(":") + 1) }), owner: owner! } : null
+    return { watched: null, guesses, line }
+  }, [menuNet, buses, nets, docObjects])
+  const guessText = (g: BusGuess) => BUS_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
+  const watchItems = menuBuses && (
+    <>
+      {menuBuses.watched ? (
+        <ContextMenuItem onClick={() => watchBus({ ...menuBuses.watched!, labels: menuBuses.watched!.labels })}>Show {menuBuses.watched.name} in Bus</ContextMenuItem>
+      ) : null}
+      {!menuBuses.watched &&
+        menuBuses.guesses.map((g) => (
+          <ContextMenuItem key={g.protocol} onClick={() => watchBus(g)}>
+            <span className="truncate">
+              Watch bus: {PROTOCOL_LABEL[g.protocol]} <span className="text-muted-foreground">{guessText(g)}</span>
+              {g.fromBoard && <span className="text-muted-foreground"> (by its pin functions)</span>}
+            </span>
+          </ContextMenuItem>
+        ))}
+      {!menuBuses.watched && menuBuses.line ? (
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>Watch this line as…</ContextMenuSubTrigger>
+          <ContextMenuSubContent className="w-56">
+            <ContextMenuItem onClick={() => watchBus({ protocol: "uart", pins: { rx: menuBuses.line!.key }, labels: { rx: menuBuses.line!.label }, device: menuBuses.line!.owner, stack: "off" })}>UART (baud found from the line)</ContextMenuItem>
+            <ContextMenuItem onClick={() => watchBus({ protocol: "onewire", pins: { dq: menuBuses.line!.key }, labels: { dq: menuBuses.line!.label }, device: menuBuses.line!.owner, stack: "auto" })}>1-Wire</ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      ) : null}
+      <ContextMenuSeparator />
+    </>
+  )
+  const changeBus = useEvent((bus: BusWatch) => setBuses((list) => list.map((b) => (b.id === bus.id ? bus : b))))
+  const removeBus = useEvent((id: string) => {
+    const next = buses.filter((b) => b.id !== id)
+    setBuses(next)
+    // Its rows stay, marked: the log says whose they were until Clear.
+    busSession.sync(logic, next)
+    setBusVersion(busSession.version)
+  })
+  // A part a bus reads goes off the field: so do the bus's probes (the rows stay, marked removed).
+  React.useEffect(() => {
+    const ids = new Set(sch.doc.objects.map((o) => o.id))
+    const pinOwner = (key: string) => key.slice(0, key.lastIndexOf(":"))
+    setBuses((list) => {
+      const kept = list.filter((b) => Object.values(b.pins).every((k) => ids.has(pinOwner(k!))))
+      return kept.length === list.length ? list : kept
+    })
+  }, [sch.doc.objects])
+  const partName = useEvent((object: string) => {
+    const o = sch.doc.objects.find((x) => x.id === object)
+    return o ? o.props?.ref || getDef(o.def)?.name || object : undefined
+  })
+  const onBusLocate = useEvent((id: string) => {
+    const bus = buses.find((b) => b.id === id)
+    if (bus) onSerialLocate(bus.device)
+  })
+  /** A Bus row picked: the Logic waveform goes there (brought up only when asked), if the capture still holds it. */
+  const revealBusRow = useEvent((row: BusRow, open: boolean): RevealResult => {
+    const bus = buses.find((b) => b.id === row.bus)
+    const role = bus && BUS_ROLES[bus.protocol].find((r) => bus.pins[r])
+    const held = !!role && row.run === busSession.run && logic.has(busProbeId(bus.id, role)) && logic.firstTime(busProbeId(bus.id, role)) <= row.packet.start
+    if (!held || !bus) return "outside"
+    // Nowhere to show it: the Logic tab is not on screen and was not asked for. Nothing is left pending.
+    if (!open && !isVisible(dock, "logic")) return "elsewhere"
+    // An analyser with no decoder of its own reads the bus the way the Bus tab does: bubbles on the wave.
+    if (decoder.protocol === "none") setDecoder(busDecoder(bus, busSession.baudOf(bus) ?? bus.options.baud))
+    logicSession.reveal(row.packet.start, row.packet.end)
+    if (open) showTab("logic")
+    else setLogicVersion((v) => v + 1)
+    return "shown"
+  })
+  const busShown = isVisible(dock, "bus")
+  // Faults logged while the Bus tab was out of sight: its badge. Looking at the tab reads them.
+  const [busSeen, setBusSeen] = React.useState(0)
+  if (busShown && busSeen !== busSession.errorsTotal) setBusSeen(busSession.errorsTotal)
+  const busUnseen = busShown ? 0 : busSession.errorsTotal - busSeen
+
   const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
-    if (computerShown) return {}
+    const out: Partial<Record<DockTab, DockBadge>> = {}
+    if (busUnseen > 0) out.bus = { count: busUnseen, error: true, title: `${busUnseen} faulty transactions` }
+    if (computerShown) return out
     const u = serial.unread()
     const count = u.rows + u.faults
-    return count ? { computer: { count, error: u.faults > 0, title: u.faults ? `${u.faults} line errors, ${u.rows} new lines` : `${u.rows} new lines` } } : {}
+    if (count) out.computer = { count, error: u.faults > 0, title: u.faults ? `${u.faults} line errors, ${u.rows} new lines` : `${u.rows} new lines` }
+    return out
     // serialVersion: the store changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serial, serialVersion, computerShown])
+  }, [serial, serialVersion, computerShown, busUnseen])
   const renderTab = (tab: DockTab) => {
     switch (tab) {
       case "computer":
@@ -1500,13 +1653,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onRelease={measure.release}
           />
         )
+      case "bus":
+        return <BusPanel session={busSession} version={busVersion} buses={buses} onBusChange={changeBus} onRemove={removeBus} onLocate={onBusLocate} partName={partName} onReveal={revealBusRow} />
       case "logic":
         return (
           <LogicAnalyser
             store={logic}
             session={logicSession}
             version={logicVersion}
-            channels={scopeChannels}
+            channels={logicChannels}
             span={logicSpan}
             onSpanChange={setLogicSpan}
             decoder={decoder}
@@ -1573,6 +1728,27 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       : []),
   ]
 
+  // Each watched bus's probes where they sit, following their pins around the field.
+  const busTaps = React.useMemo(
+    () =>
+      buses.flatMap((b) =>
+        BUS_ROLES[b.protocol].flatMap((r) => {
+          const key = b.pins[r]
+          if (!key) return []
+          const cut = key.lastIndexOf(":")
+          const found = resolvePin(docObjects, { object: key.slice(0, cut), pin: key.slice(cut + 1) }, grid)
+          // The label goes out along the pin, away from the part: its own pin names stay readable.
+          return found ? [{ key: `${b.id}:${r}`, at: found.point, out: DIR[found.pin.side as keyof typeof DIR] ?? { x: -1, y: 0 }, color: b.color, label: `${b.name} ${r.toUpperCase()}` }] : []
+        }),
+      ),
+    [buses, docObjects, grid],
+  )
+
+  // Logic reads the held probes and every watched bus's lines, each in its bus's colour.
+  const logicChannels = buses.length
+    ? [...scopeChannels, ...buses.flatMap((b) => BUS_ROLES[b.protocol].flatMap((r) => (b.pins[r] ? [{ id: busProbeId(b.id, r), label: `${b.name} ${r.toUpperCase()} · ${b.labels[r] ?? ""}`, color: b.color, bus: b.name }] : [])))]
+    : scopeChannels
+
   // Docked under the explorer while it is open; floating over the field otherwise (and on a phone, across its top, at most half the field high).
   // Floating, it may take the field's right edge down to the bottom, as a properties panel does; the zoom
   // controls step aside only while it actually reaches their strip (folded, or short, it leaves them be).
@@ -1616,6 +1792,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         onContextMenuCapture={(e: React.MouseEvent) => {
           menuPoint.current = toWorld(e.clientX, e.clientY)
           menuClient.current = { x: e.clientX, y: e.clientY }
+          // A wire or a pin under the click: its net is what "Watch bus…" reads.
+          const under = targetAt(e.clientX, e.clientY)
+          setMenuNet(under ? ((under.kind === "pin" ? nets.netOfPin(pinKey(under.ref.object, under.ref.pin)) : nets.netOfWire(under.id)) ?? null) : null)
         }}
         {...props}
       >
@@ -1747,7 +1926,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               {ghosts && ghosts.length > 0 && (
                 <GhostLayer ghosts={ghosts} objects={docObjects} grid={grid} scale={scale} colorOf={colorOf} raster={symbolRaster} />
               )}
-              <MeasureLayer tips={tips} held={heldTips} grid={grid} />
+              <MeasureLayer tips={tips} held={heldTips} grid={grid} taps={busTaps} />
               <div
                 ref={marqueeRef}
                 data-slot="dot-field-selection"
@@ -1774,10 +1953,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             probing={measure.active}
             onProbeToggle={measure.toggle}
             onToggle={() => setSimRunning((r) => !r)}
-            onRestart={() => {
-              restart()
-              setSimRunning(true)
-            }}
+            onRestart={restartBench}
             onSpeedChange={setSpeed}
             onPointerDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
@@ -1823,6 +1999,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       </ContextMenuTrigger>
 
       <ContextMenuContent className="w-64">
+        {watchItems}
         <ContextMenuItem onClick={() => openQuick(menuClient.current)}>
           Add here…
           <ContextMenuShortcut>{labelFor(KEYMAP.addHere[1])}</ContextMenuShortcut>

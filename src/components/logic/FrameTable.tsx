@@ -6,7 +6,7 @@ import { downloadBlob } from "@/lib/download"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatSI } from "@/sim/units"
-import { addrText, dataText, packetsCsv, searchPackets, type FrameLog, type Packet, type Tone } from "./frame-log"
+import { addrText, dataText, packetsCsv, searchPackets, vouchedFlags, type FrameLog, type Packet, type Tone } from "./frame-log"
 import { searchLines, TerminalLog, type TermView } from "./terminal-log"
 import { STACKS, type Meaning, type MeaningTone, type StackId } from "./meaning"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -350,7 +350,7 @@ export function FrameTable({
                   </span>
                   {meaningOf && <MeaningCell meaning={meaningOf(p)} />}
                   <span className="flex min-w-0 gap-1 overflow-hidden font-sans">
-                    {p.flags.map((f, i) => (
+                    {vouchedFlags(p.flags, meaningOf?.(p)).map((f, i) => (
                       <span key={i} className={cn("shrink-0 rounded px-1 leading-4", TONE[f.tone])}>
                         {f.text}
                       </span>

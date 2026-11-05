@@ -23,7 +23,7 @@ export type DecoderConfig = {
 export const DEFAULT_DECODER: DecoderConfig = { protocol: "none", roles: {}, baud: 115200, frame: "8N1", invert: false, cpol: 0, cpha: 0, spiBits: 8, lsbFirst: false, csActiveHigh: false }
 
 /** Names a channel's label may carry for each signal role, as boards and parts print them. */
-const ROLE_NAMES: Record<string, string[]> = {
+export const ROLE_NAMES: Record<string, string[]> = {
   rx: ["RX", "RXD", "UART"],
   tx: ["TX", "TXD"],
   sck: ["SCK", "SCLK", "CLK"],

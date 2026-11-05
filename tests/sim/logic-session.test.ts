@@ -81,4 +81,11 @@ describe("protocol trigger", () => {
     expect(trips(row(["ACK"]), { kind: "match", query: "0x50 read" })).toBe(true)
     expect(trips(row(["ACK"]), { kind: "match", query: "0x50 write" })).toBe(false)
   })
+
+  it("does not stop on an EEPROM polled while it writes: its device decoder explains the address NACK", () => {
+    const row = (flags: string[]): Packet => ({ id: 1, start: 0, end: 0, protocol: "i2c", type: "Write", addr: 0x50, data: [], flags: flags.map((text) => ({ text, tone: "error" as const })), frames: [] })
+    const polling = () => ({ device: "24Cxx", text: "busy: write cycle (ACK polling)", tone: "note" as const })
+    expect(trips(row(["NACK addr"]), { kind: "nack", query: "" }, polling)).toBe(false)
+    expect(trips(row(["NACK addr"]), { kind: "error", query: "" }, polling)).toBe(false)
+  })
 })

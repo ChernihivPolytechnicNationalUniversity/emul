@@ -1,0 +1,339 @@
+import { FrameLog, packetHas, searchTerms, vouchedFlags, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
+import { MeaningLog, type Meaning } from "@/components/logic/meaning"
+import { BUS_ROLES, busDecoder, busProbeId, estimateBaud, type BusProtocol, type BusWatch } from "./bus-model"
+
+/** Transactions the Bus tab keeps, across every bus: the oldest go first (64K, Corelis BusPro-I's default buffer). */
+export const MAX_BUS_ROWS = 65_536
+/** Dropped in one go once the log is this far past its size: a splice per row would copy 64K each time. */
+const DROP_SLACK = 4096
+
+/**
+ * One transaction in the Bus tab: a decoded packet of one bus, the device decoder's reading of it
+ * as it was when the transaction ended, and the run of the bench it came from (a restart starts
+ * the simulated clock over; the log keeps what came before, as a bus monitor keeps logging across
+ * a target's reset).
+ */
+export type BusRow = {
+  /** Unique across buses and runs: what a selection holds on to. */
+  key: string
+  bus: string
+  run: number
+  packet: Packet
+  meaning: Meaning | null
+  /** Still growing (or still provisional): it may change, and its number is given once it closes. */
+  open?: boolean
+}
+
+/** What the tab prints for a bus, kept after the bus is gone so its rows still say whose they were. */
+export type BusInfo = { name: string; protocol: BusProtocol; removed: boolean; device: string }
+
+type Feed = {
+  log: FrameLog
+  meanings: MeaningLog
+  /** Closed packets of the log already copied into the rows. */
+  consumed: number
+  generation: number
+  /** The start of the newest row copied in this run: a log decoded afresh does not copy it twice. */
+  lastStart: number
+  /** The baud the line was measured at, once it said enough (auto-baud). */
+  baud: number | null
+}
+
+/** A row's result flags as the Bus tab reads them: an address NACK its device decoder explains is a note. */
+export const resultFlags = (r: BusRow): Flag[] => vouchedFlags(r.packet.flags, r.meaning)
+
+/** Whether a row is a fault worth the Errors filter: a flag in red, or a device decoder in red. */
+export const isErrorRow = (r: BusRow) => resultFlags(r).some((f) => f.tone === "error") || r.meaning?.tone === "error"
+
+/**
+ * The Bus tab's log: every transaction of every watched bus, in time order, numbered, kept up to
+ * MAX_BUS_ROWS whatever the analyser's edge memory still holds. Each bus is decoded on its own
+ * (its own frame log, its own device decoders) from the same capture the Logic tab draws; the
+ * closed transactions are copied out of it, so the log outlives the capture's window, a decoder
+ * setting changed (decoded afresh, rows already logged are not logged twice), the bus being
+ * removed (its rows stay, marked) and a restart (a new run). Clear empties it.
+ */
+export class BusSession {
+  private closedRows: BusRow[] = []
+  /** Each bus's transaction still open: the newest, which may still grow. */
+  private openRows = new Map<string, BusRow>()
+  /** Rows dropped off the front: the closed row i is transaction #(dropped + i + 1). */
+  dropped = 0
+  run = 1
+  /** Faulty transactions ever logged (Clear included): the dock's badge counts the ones not seen. */
+  errorsTotal = 0
+  private feeds = new Map<string, Feed>()
+  readonly info = new Map<string, BusInfo>()
+  private lastEnd = 0
+  /** The tab's view, kept while it is closed: one bus or all, faults only, the search. */
+  view: { bus: string | null; errorsOnly: boolean; query: string } = { bus: null, errorsOnly: false, query: "" }
+  /** Bumped on any change the tab shows. */
+  version = 0
+
+  private merged: { version: number; rows: readonly BusRow[]; numbers: Int32Array } | null = null
+
+  /**
+   * Every row in time order: the closed ones with the open ones among them. A bus that went quiet
+   * keeps its last transaction open (nothing came yet to say it will not grow), so an open row may
+   * be older than the newest closed one; it goes where its time puts it, which is where it lands
+   * once it closes. Only closed rows are numbered (`numberAt`): an open one may still vanish.
+   */
+  get rows(): readonly BusRow[] {
+    return this.view_().rows
+  }
+
+  /** The transaction number of the row at `index` of `rows`; null while it is open. */
+  numberAt(index: number): number | null {
+    if (!this.openRows.size) return this.dropped + index + 1
+    const n = this.view_().numbers[index]
+    return n > 0 ? n : null
+  }
+
+  private view_() {
+    if (!this.openRows.size) return { rows: this.closedRows, numbers: new Int32Array(0) }
+    if (this.merged?.version === this.version) return this.merged
+    const open = [...this.openRows.values()].sort((a, b) => a.packet.start - b.packet.start)
+    const closed = this.closedRows
+    const rows: BusRow[] = new Array(closed.length + open.length)
+    const numbers = new Int32Array(rows.length)
+    // Open rows are few and near the end: place each by walking back from the tail of the closed ones.
+    const at = open.map((r) => {
+      let i = closed.length
+      while (i > 0 && closed[i - 1].run === r.run && closed[i - 1].packet.start > r.packet.start) i--
+      return i
+    })
+    let k = 0
+    let o = 0
+    for (let c = 0; c <= closed.length; c++) {
+      while (o < open.length && at[o] === c) rows[k++] = open[o++]
+      if (c === closed.length) break
+      numbers[k] = this.dropped + c + 1
+      rows[k++] = closed[c]
+    }
+    this.merged = { version: this.version, rows, numbers }
+    return this.merged
+  }
+
+  get closedCount() {
+    return this.closedRows.length
+  }
+
+  /** The baud a bus is decoded at: its own, or the one measured off the line. */
+  baudOf(bus: BusWatch): number | null {
+    return bus.options.autoBaud && bus.protocol === "uart" ? (this.feeds.get(bus.id)?.baud ?? null) : bus.options.baud
+  }
+
+  /** Empty the log; the buses stay watched, and what they decoded before is not logged again. */
+  clear() {
+    this.closedRows = []
+    this.dropped = 0
+    for (const [id, f] of this.feeds) {
+      f.consumed = f.log.closedTotal
+      // The transaction open now began before Clear: it does not come back once it closes.
+      const open = this.openRows.get(id)
+      if (open) f.lastStart = Math.max(f.lastStart, open.packet.start)
+    }
+    this.openRows.clear()
+    this.version++
+  }
+
+  /** Forget everything: another bench. */
+  reset() {
+    this.clear()
+    this.feeds.clear()
+    this.info.clear()
+    this.run = 1
+    this.lastEnd = 0
+    this.errorsTotal = 0
+    this.view = { bus: null, errorsOnly: false, query: "" }
+    this.version++
+  }
+
+  /**
+   * The bench started over: its clock is back at zero. What each bus had open is logged as it
+   * stands (it ended with the run), and the buses decode the new run from scratch.
+   */
+  restart() {
+    for (const id of this.feeds.keys()) this.settle(id)
+    this.feeds.clear()
+    this.run++
+    this.lastEnd = 0
+    this.version++
+  }
+
+  /** A bus's open transaction into the log as it is: the bus stops being decoded (removed, restarted). */
+  private settle(id: string) {
+    const open = this.openRows.get(id)
+    if (!open) return
+    this.openRows.delete(id)
+    const { open: _o, ...row } = open
+    this.insert(row)
+    const f = this.feeds.get(id)
+    if (f) f.lastStart = Math.max(f.lastStart, row.packet.start)
+  }
+
+  /**
+   * Bring every bus up to the capture. Buses no longer watched keep their rows (marked removed);
+   * a capture that went back in time without a restart() is a new run all the same.
+   */
+  sync(src: EdgeSource, buses: readonly BusWatch[]): boolean {
+    let changed = false
+    if (src.end < this.lastEnd) {
+      this.restart()
+      changed = true
+    }
+    this.lastEnd = src.end
+    const live = new Set(buses.map((b) => b.id))
+    for (const [id, info] of this.info) {
+      if (!live.has(id) && !info.removed) {
+        this.settle(id)
+        this.info.set(id, { ...info, removed: true })
+        this.feeds.delete(id)
+        changed = true
+      }
+    }
+    const fresh: BusRow[] = []
+    for (const bus of buses) {
+      const had = this.info.get(bus.id)
+      if (!had || had.name !== bus.name || had.removed) {
+        this.info.set(bus.id, { name: bus.name, protocol: bus.protocol, removed: false, device: bus.device })
+        changed = true
+      }
+      let feed = this.feeds.get(bus.id)
+      if (!feed) {
+        feed = { log: new FrameLog(), meanings: new MeaningLog(), consumed: 0, generation: -1, lastStart: -Infinity, baud: null }
+        this.feeds.set(bus.id, feed)
+      }
+      const baud = this.resolveBaud(feed, bus, src)
+      if (baud === null) continue
+      feed.log.sync(src, busDecoder(bus, baud))
+      if (feed.log.generation !== feed.generation) {
+        feed.generation = feed.log.generation
+        feed.consumed = 0
+      }
+      const meaning = feed.meanings.view(feed.log, bus.protocol, bus.stack)
+      const closed = feed.log.closedPackets
+      const count = feed.log.closedTotal - feed.consumed
+      feed.consumed = feed.log.closedTotal
+      for (const p of closed.slice(Math.max(0, closed.length - count))) {
+        // Decoded afresh (new settings, the capture's window moved): what was logged stays logged once.
+        if (p.start <= feed.lastStart) continue
+        feed.lastStart = p.start
+        fresh.push({ key: `${bus.id}:${this.run}:${p.id}:${p.start}`, bus: bus.id, run: this.run, packet: p, meaning: meaning(p) })
+      }
+      // The newest transaction, still open: shown, and changed only when it did (a quiet bus costs nothing).
+      const last = feed.log.openPackets.filter((p) => p.start > feed!.lastStart)
+      const p = last[last.length - 1]
+      const was = this.openRows.get(bus.id)
+      if (!p) {
+        if (was) {
+          this.openRows.delete(bus.id)
+          changed = true
+        }
+      } else if (!was || was.packet.start !== p.start || was.packet.end !== p.end || was.packet.frames.length !== p.frames.length || was.packet.flags.length !== p.flags.length) {
+        this.openRows.set(bus.id, { key: `${bus.id}:${this.run}:${p.id}:${p.start}`, bus: bus.id, run: this.run, packet: p, meaning: meaning(p), open: true })
+        changed = true
+      }
+    }
+    if (fresh.length) {
+      fresh.sort((a, b) => a.packet.start - b.packet.start)
+      for (const r of fresh) this.insert(r)
+      changed = true
+    }
+    if (changed) this.version++
+    return changed
+  }
+
+  /**
+   * Into time order: buses close their transactions at their own pace, so one that closes late
+   * lands a little before the newest. Only the tail is ever out of order, and only within a run.
+   */
+  private insert(r: BusRow) {
+    if (isErrorRow(r)) this.errorsTotal++
+    const rows = this.closedRows
+    let i = rows.length
+    while (i > 0 && rows[i - 1].run === r.run && rows[i - 1].packet.start > r.packet.start) i--
+    if (i === rows.length) rows.push(r)
+    else rows.splice(i, 0, r)
+    if (rows.length > MAX_BUS_ROWS + DROP_SLACK) {
+      const n = rows.length - MAX_BUS_ROWS
+      rows.splice(0, n)
+      this.dropped += n
+    }
+  }
+
+  private resolveBaud(feed: Feed, bus: BusWatch, src: EdgeSource): number | null {
+    if (bus.protocol !== "uart" || !bus.options.autoBaud) {
+      feed.baud = null
+      return bus.options.baud
+    }
+    if (feed.baud !== null) return feed.baud
+    // Either line will do; the busier one says it sooner.
+    for (const role of BUS_ROLES.uart) {
+      if (!bus.pins[role]) continue
+      const s = src.edges(busProbeId(bus.id, role))
+      const b = s && estimateBaud(s, bus.options)
+      if (b) {
+        feed.baud = b
+        this.version++
+        return b
+      }
+    }
+    return null
+  }
+
+  setView(v: Partial<BusSession["view"]>) {
+    this.view = { ...this.view, ...v }
+    this.version++
+  }
+
+  /** Forget a bus's measured baud: the line will be measured again (the firmware changed rate). */
+  remeasure(bus: string) {
+    const f = this.feeds.get(bus)
+    if (f) f.baud = null
+    this.version++
+  }
+}
+
+/** Whether a row has every term of a search: the bus's name too ("i2c1 nack"). */
+export function rowMatches(r: BusRow, terms: readonly string[], busName: string): boolean {
+  return terms.every((t) => busName.toLowerCase().includes(t) || packetHas(r.packet, t, () => r.meaning))
+}
+
+/** Rows a search finds, as indices into `rows`. */
+export function searchRows(rows: readonly BusRow[], query: string, nameOf: (bus: string) => string): number[] {
+  const terms = searchTerms(query)
+  if (!terms.length) return []
+  const out: number[] = []
+  rows.forEach((r, i) => {
+    if (rowMatches(r, terms, nameOf(r.bus))) out.push(i)
+  })
+  return out
+}
+
+const hex2 = (v: number) => v.toString(16).toUpperCase().padStart(2, "0")
+const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+
+/** The log as CSV, as Data Center exports it: one row per transaction, times in seconds, bytes in hex. */
+export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string, numberOf: (i: number) => number | null): string {
+  const out = [["index", "run", "bus", "start_s", "end_s", "type", "address", "length", "data", "data_in", "flags", "device", "meaning"]]
+  rows.forEach((r, i) => {
+    const p = r.packet
+    out.push([
+      String(numberOf(i) ?? ""),
+      String(r.run),
+      nameOf(r.bus),
+      p.start.toFixed(9),
+      p.end.toFixed(9),
+      p.type,
+      p.addr === undefined ? "" : `0x${hex2(p.addr)}`,
+      String(p.data.length),
+      p.data.map(hex2).join(" "),
+      p.dataIn ? p.dataIn.map(hex2).join(" ") : "",
+      p.flags.map((f) => f.text).join(" "),
+      r.meaning?.device ?? "",
+      r.meaning?.text ?? "",
+    ])
+  })
+  return out.map((r) => r.map(csvCell).join(",")).join("\n") + "\n"
+}

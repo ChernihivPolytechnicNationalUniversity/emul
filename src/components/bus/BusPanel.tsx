@@ -1,0 +1,569 @@
+import * as React from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
+import { ActivityIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CrosshairIcon, DownloadIcon, EllipsisIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { downloadBlob } from "@/lib/download"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { formatSI } from "@/sim/units"
+import { addrText, dataText, type Tone } from "@/components/logic/frame-log"
+import { STACKS, type StackId } from "@/components/logic/meaning"
+import { BUS_ROLES, PROTOCOL_LABEL, STANDARD_BAUDS, type BusWatch } from "./bus-model"
+import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusRow, type BusSession } from "./bus-session"
+
+const ROW_PX = 22
+/** An open row shows its bytes one by one under it. */
+const DETAIL_PX = 48
+const GRID = "grid grid-cols-[4.25rem_6.5rem_4.25rem_3rem_1.75rem_2.5rem_minmax(0,1fr)_minmax(0,1.3fr)_7.5rem] gap-x-3 px-2"
+const TONE: Record<Tone, string> = {
+  ok: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
+  error: "bg-destructive/12 text-destructive",
+  note: "bg-muted text-muted-foreground",
+}
+const BAUDS = STANDARD_BAUDS.filter((b) => b >= 1200)
+const FRAMES = ["8N1", "8E1", "8O1", "8N2", "7E1", "7O1", "7N1", "9N1"]
+
+export type RevealResult = "shown" | "outside" | "elsewhere"
+
+type Props = Omit<React.ComponentProps<"div">, "children"> & {
+  session: BusSession
+  /** Bumped when the log changes. */
+  version: number
+  buses: readonly BusWatch[]
+  onBusChange: (bus: BusWatch) => void
+  onRemove: (id: string) => void
+  /** Select the part a bus was taken from on the field. */
+  onLocate: (id: string) => void
+  /** A part's designator, or nothing once it is gone. */
+  partName: (objectId: string) => string | undefined
+  /**
+   * Put the Logic tab's waveform on a row: `open` brings the tab up (asked for by a button);
+   * without it the waveform follows only if it is on screen. Says where the row is.
+   */
+  onReveal: (row: BusRow, open: boolean) => RevealResult
+}
+
+/**
+ * The Bus tab: every transaction of every watched bus, one row each, in a log of its own that
+ * outlives the analyser's window (Total Phase Data Center, Corelis BusPro-I). A row opens into
+ * its bytes; picked, it puts the Logic waveform on it when that is on screen, and "Show in Logic"
+ * brings the tab up. Each bus has a chip: its name, protocol, rate; its menu sets the device
+ * decoder and the line options, finds its part on the field, stops watching it.
+ */
+export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, className, ...props }: Props) {
+  const [, bump] = React.useReducer((n: number) => n + 1, 0)
+  const { bus: only, errorsOnly, query } = session.view
+  const setView = (v: Partial<BusSession["view"]>) => {
+    session.setView(v)
+    bump()
+  }
+  const nameOf = React.useCallback((id: string) => session.info.get(id)?.name ?? id, [session])
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
+  const all = React.useMemo(() => session.rows, [session, version])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
+  const shown = React.useMemo(() => {
+    if (!only && !errorsOnly) return all.map((_, i) => i)
+    const out: number[] = []
+    all.forEach((r, i) => {
+      if ((!only || r.bus === only) && (!errorsOnly || isErrorRow(r))) out.push(i)
+    })
+    return out
+  }, [all, only, errorsOnly])
+  const shownRows = React.useMemo(() => shown.map((i) => all[i]), [shown, all])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
+  const hits = React.useMemo(() => searchRows(shownRows, query, nameOf), [shownRows, query, nameOf, version])
+  const hitSet = React.useMemo(() => new Set(hits), [hits])
+  const [hit, setHit] = React.useState(-1)
+
+  const [selected, setSelected] = React.useState<string | null>(null)
+  const [expanded, setExpanded] = React.useState<string | null>(null)
+  const [status, setStatus] = React.useState<string | null>(null)
+  const scroller = React.useRef<HTMLDivElement>(null)
+  const atBottom = React.useRef(true)
+  const lastTop = React.useRef(0)
+
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: shownRows.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: (i) => (shownRows[i]?.key === expanded ? ROW_PX + DETAIL_PX : ROW_PX),
+    getItemKey: (i) => shownRows[i]?.key ?? i,
+    overscan: 12,
+  })
+  React.useEffect(() => virtualizer.measure(), [expanded, virtualizer])
+
+  // Follow the newest row while the list sits at its bottom.
+  React.useEffect(() => {
+    if (atBottom.current && shownRows.length) virtualizer.scrollToIndex(shownRows.length - 1, { align: "end" })
+  }, [version, shownRows.length, virtualizer])
+
+  /** Pick the row at `i` of the rows shown. */
+  const pick = (i: number, open: boolean) => {
+    const r = shownRows[i]
+    if (!r) return
+    setSelected(r.key)
+    atBottom.current = false
+    const where = onReveal(r, open)
+    const n = session.numberAt(shown[i])
+    const what = n === null ? "This transaction" : `#${n}`
+    setStatus(where === "outside" ? `${what} is outside the Logic capture: its edges are gone` : where === "elsewhere" ? `${what}: the Logic tab is not on screen. "Show in Logic" (or Enter on an open row) brings it up there` : null)
+  }
+
+  const go = (k: number) => {
+    if (!hits.length) return
+    const n = ((k % hits.length) + hits.length) % hits.length
+    setHit(n)
+    atBottom.current = false
+    virtualizer.scrollToIndex(hits[n], { align: "center" })
+    pick(hits[n], false)
+  }
+
+  const move = (d: 1 | -1) => {
+    if (!shownRows.length) return
+    const at = shownRows.findIndex((r) => r.key === selected)
+    const i = Math.max(0, Math.min(shownRows.length - 1, at < 0 ? (d > 0 ? 0 : shownRows.length - 1) : at + d))
+    virtualizer.scrollToIndex(i, { align: "auto" })
+    pick(i, false)
+  }
+
+  const exportCsv = () => {
+    const numberOf = (i: number) => session.numberAt(shown[i])
+    downloadBlob(new Blob([busCsv(shownRows, nameOf, numberOf)], { type: "text/csv" }), "emul-bus.csv")
+  }
+
+  const live = new Set(buses.map((b) => b.id))
+  const removed = [...session.info.entries()].filter(([id, info]) => info.removed && !live.has(id) && all.some((r) => r.bus === id))
+
+  return (
+    <div data-slot="bus-panel" {...props} className={cn("flex min-h-0 flex-1 flex-col bg-card text-[0.6875rem] text-card-foreground", className)}>
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:py-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="toolbar" aria-label="Watched buses">
+          <Chip active={!only} onClick={() => setView({ bus: null })}>
+            All
+          </Chip>
+          {buses.map((b) => (
+            <BusChip key={b.id} bus={b} active={only === b.id} baud={session.baudOf(b)} onPick={() => setView({ bus: only === b.id ? null : b.id })} onChange={onBusChange} onRemove={() => onRemove(b.id)} onLocate={() => onLocate(b.id)} onRemeasure={() => session.remeasure(b.id)} partName={partName} />
+          ))}
+          {removed.map(([id, info]) => (
+            <Chip key={id} active={only === id} onClick={() => setView({ bus: only === id ? null : id })} className="text-muted-foreground line-through decoration-muted-foreground/60" title={`${info.name}: no longer watched${partName(info.device) ? "" : ` (${info.device} removed)`}; its rows stay until Clear`}>
+              {info.name}
+            </Chip>
+          ))}
+          {buses.length === 0 && removed.length === 0 && <span className="truncate text-muted-foreground">Right-click a wire of an I²C, SPI, UART or 1-Wire bus → Watch bus…</span>}
+        </div>
+        <div className="relative w-44 shrink">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => {
+              setView({ query: e.target.value })
+              setHit(-1)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault()
+                go(hit + (e.shiftKey ? -1 : 1))
+              }
+              if (e.key === "Escape") setView({ query: "" })
+            }}
+            placeholder="Search 0x68, nack, i2c1…"
+            aria-label="Search the transactions"
+            className="h-6 w-full rounded-md border bg-transparent pr-2 pl-6 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+        <span className="shrink-0 font-mono text-muted-foreground tabular-nums" aria-live="polite">
+          {query.trim() ? (hits.length ? (hit < 0 ? `${hits.length} found` : `${Math.min(hit + 1, hits.length)} / ${hits.length}`) : "no match") : `${shownRows.length.toLocaleString()} transactions`}
+          {session.dropped > 0 && !query.trim() && <span title={`The log keeps the newest ${MAX_BUS_ROWS.toLocaleString()}: the oldest went`}> · {session.dropped.toLocaleString()} oldest dropped</span>}
+        </span>
+        <Button variant="ghost" size="icon-xs" className="size-6" disabled={!hits.length} onClick={() => go(hit - 1)} aria-label="Previous match">
+          <ChevronUpIcon />
+        </Button>
+        <Button variant="ghost" size="icon-xs" className="size-6" disabled={!hits.length} onClick={() => go(hit + 1)} aria-label="Next match">
+          <ChevronDownIcon />
+        </Button>
+        <Button variant={errorsOnly ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" aria-pressed={errorsOnly} onClick={() => setView({ errorsOnly: !errorsOnly })}>
+          Errors
+        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="size-6"
+                disabled={!all.length}
+                onClick={() => {
+                  session.clear()
+                  setSelected(null)
+                  setExpanded(null)
+                  setStatus(null)
+                  bump()
+                }}
+                aria-label="Clear the log"
+              />
+            }
+          >
+            <Trash2Icon />
+          </TooltipTrigger>
+          <TooltipContent>Clear the log (the buses stay watched)</TooltipContent>
+        </Tooltip>
+        <Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!shownRows.length} onClick={exportCsv}>
+          <DownloadIcon /> CSV
+        </Button>
+      </div>
+      <div role="row" className={cn(GRID, "h-6 shrink-0 items-center border-b font-medium text-muted-foreground")}>
+        <span className="pl-4">#</span>
+        <span>Time</span>
+        <span>Bus</span>
+        <span>Addr</span>
+        <span>R/W</span>
+        <span>Len</span>
+        <span>Data</span>
+        <span>Device</span>
+        <span>Result</span>
+      </div>
+      <div
+        ref={scroller}
+        role="table"
+        aria-label="Bus transactions"
+        aria-rowcount={shownRows.length}
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        onScroll={(e) => {
+          // Only a scroll up lets go of the tail: following, the list's own jumps to the end race the
+          // rows that keep coming, and one landing a row short must not stop it following.
+          const el = e.currentTarget
+          if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_PX * 2) atBottom.current = true
+          else if (el.scrollTop < lastTop.current) atBottom.current = false
+          lastTop.current = el.scrollTop
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault()
+            move(e.key === "ArrowDown" ? 1 : -1)
+          } else if ((e.key === "Enter" || e.key === " ") && selected) {
+            e.preventDefault()
+            setExpanded(expanded === selected ? null : selected)
+          } else if (e.key === "End" || e.key === "Home") {
+            e.preventDefault()
+            if (!shownRows.length) return
+            const i = e.key === "End" ? shownRows.length - 1 : 0
+            pick(i, false)
+            virtualizer.scrollToIndex(i, { align: e.key === "End" ? "end" : "start" })
+            // End goes back to following the newest row, as a terminal does.
+            atBottom.current = e.key === "End"
+          }
+        }}
+      >
+        {shownRows.length === 0 ? (
+          <p className="px-2 py-3 text-muted-foreground">
+            {buses.length === 0 ? "No bus watched yet. Right-click a wire on the field and pick Watch bus…: the probes go on its lines and every transaction lands here." : errorsOnly ? "No faults so far." : "Waiting for traffic: run the bench."}
+          </p>
+        ) : (
+          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+            {virtualizer.getVirtualItems().map((v) => {
+              const r = shownRows[v.index]
+              const index = shown[v.index]
+              const prev = v.index > 0 ? shownRows[v.index - 1] : null
+              const open = r.key === expanded
+              return (
+                <div key={r.key} data-index={v.index} className="absolute inset-x-0" style={{ top: v.start, height: open ? ROW_PX + DETAIL_PX : ROW_PX }}>
+                  <Row
+                    row={r}
+                    number={session.numberAt(index)}
+                    newRun={!!prev && prev.run !== r.run}
+                    busName={nameOf(r.bus)}
+                    busColor={buses.find((b) => b.id === r.bus)?.color}
+                    busGone={!live.has(r.bus)}
+                    selected={r.key === selected}
+                    hit={hitSet.has(v.index)}
+                    open={open}
+                    onClick={() => pick(v.index, false)}
+                    onToggle={() => setExpanded(open ? null : r.key)}
+                  />
+                  {open && <Detail row={r} onShow={() => pick(v.index, true)} />}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+      {status && (
+        <div role="status" className="flex h-6 shrink-0 items-center border-t px-2 text-muted-foreground">
+          {status}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Chip({ active, className, children, ...props }: React.ComponentProps<"button"> & { active: boolean }) {
+  return (
+    <button type="button" aria-pressed={active} {...props} className={cn("flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 whitespace-nowrap hover:bg-accent", active && "border-primary bg-primary/10", className)}>
+      {children}
+    </button>
+  )
+}
+
+/** A watched bus: a click shows only its rows; its menu holds the bus's settings. */
+function BusChip({ bus, active, baud, onPick, onChange, onRemove, onLocate, onRemeasure, partName }: { bus: BusWatch; active: boolean; baud: number | null; onPick: () => void; onChange: (b: BusWatch) => void; onRemove: () => void; onLocate: () => void; onRemeasure: () => void; partName: (id: string) => string | undefined }) {
+  const o = bus.options
+  const set = (options: Partial<BusWatch["options"]>) => onChange({ ...bus, options: { ...o, ...options } })
+  const rate = bus.protocol === "uart" ? (o.autoBaud ? (baud ? `${baud} auto` : "auto…") : `${o.baud}`) : null
+  const signals = BUS_ROLES[bus.protocol].filter((r) => bus.pins[r])
+  const stacks = STACKS[bus.protocol]
+  return (
+    <span className={cn("flex h-6 shrink-0 items-center rounded-md border", active && "border-primary bg-primary/10")}>
+      <button type="button" aria-pressed={active} onClick={onPick} className="flex h-full items-center gap-1.5 rounded-l-md pr-1 pl-2 whitespace-nowrap hover:bg-accent" title={signals.map((r) => bus.labels[r] ?? r).join(" · ")}>
+        <span className="size-2 rounded-full" style={{ background: bus.color }} />
+        <span className="font-medium">{bus.name}</span>
+        <span className="text-muted-foreground">
+          {PROTOCOL_LABEL[bus.protocol]}
+          {rate && ` · ${rate}`}
+        </span>
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="size-5 rounded-l-none" aria-label={`${bus.name} settings`} />}>
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-64">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="text-xs">
+              {bus.name} · {PROTOCOL_LABEL[bus.protocol]}
+              <span className="block font-normal text-muted-foreground">{signals.map((r) => bus.labels[r] ?? r).join(" · ")}</span>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuItem className="text-xs" disabled={!partName(bus.device)} onClick={onLocate}>
+            <CrosshairIcon /> Show {partName(bus.device) ?? "the part"} on the field
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {stacks.length > 1 && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="text-xs">Device: {stacks.find((s) => s.id === bus.stack)?.label ?? "None"}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-56">
+                <DropdownMenuRadioGroup value={bus.stack} onValueChange={(v) => onChange({ ...bus, stack: v as StackId })}>
+                  {stacks.map((s) => (
+                    <DropdownMenuRadioItem key={s.id} value={s.id} className="text-xs">
+                      {s.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
+          {bus.protocol === "uart" && (
+            <>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="text-xs">Baud: {rate}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-72 w-44 overflow-y-auto">
+                  <DropdownMenuRadioGroup value={o.autoBaud ? "auto" : String(o.baud)} onValueChange={(v) => (v === "auto" ? set({ autoBaud: true }) : set({ autoBaud: false, baud: Number(v) }))}>
+                    <DropdownMenuRadioItem value="auto" className="text-xs">
+                      Auto (from the line)
+                    </DropdownMenuRadioItem>
+                    {BAUDS.map((b) => (
+                      <DropdownMenuRadioItem key={b} value={String(b)} className="text-xs tabular-nums">
+                        {b} Bd
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              {o.autoBaud && (
+                <DropdownMenuItem className="text-xs" onClick={onRemeasure}>
+                  <ActivityIcon /> Measure the baud again
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="text-xs">
+                  Frame: {o.frame}
+                  {o.invert ? " inverted" : ""}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-40">
+                  <DropdownMenuRadioGroup value={o.frame} onValueChange={(v) => set({ frame: v as string })}>
+                    {FRAMES.map((f) => (
+                      <DropdownMenuRadioItem key={f} value={f} className="text-xs tabular-nums">
+                        {f}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuRadioGroup value={o.invert ? "inv" : "std"} onValueChange={(v) => set({ invert: v === "inv" })}>
+                    <DropdownMenuRadioItem value="std" className="text-xs">
+                      Idles high
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="inv" className="text-xs">
+                      Inverted (idles low)
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </>
+          )}
+          {bus.protocol === "spi" && (
+            <>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="text-xs">Mode {o.cpol * 2 + o.cpha}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-48">
+                  <DropdownMenuRadioGroup value={`${o.cpol}${o.cpha}`} onValueChange={(v) => set({ cpol: Number(v[0]) as 0 | 1, cpha: Number(v[1]) as 0 | 1 })}>
+                    {["00", "01", "10", "11"].map((m) => (
+                      <DropdownMenuRadioItem key={m} value={m} className="text-xs">
+                        Mode {Number(m[0]) * 2 + Number(m[1])} (CPOL {m[0]}, CPHA {m[1]})
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="text-xs">
+                  Word: {o.spiBits}-bit {o.lsbFirst ? "LSB" : "MSB"} first
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-40">
+                  <DropdownMenuRadioGroup value={`${o.spiBits}${o.lsbFirst ? "l" : "m"}`} onValueChange={(v) => set({ spiBits: Number.parseInt(v, 10), lsbFirst: v.endsWith("l") })}>
+                    {[8, 16, 12, 9, 4].flatMap((b) =>
+                      ["m", "l"].map((x) => (
+                        <DropdownMenuRadioItem key={`${b}${x}`} value={`${b}${x}`} className="text-xs">
+                          {b}-bit {x === "m" ? "MSB" : "LSB"} first
+                        </DropdownMenuRadioItem>
+                      )),
+                    )}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              {bus.pins.cs && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="text-xs">Chip select active {o.csActiveHigh ? "high" : "low"}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-36">
+                    <DropdownMenuRadioGroup value={o.csActiveHigh ? "high" : "low"} onValueChange={(v) => set({ csActiveHigh: v === "high" })}>
+                      <DropdownMenuRadioItem value="low" className="text-xs">
+                        Active low
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="high" className="text-xs">
+                        Active high
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+            </>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" className="text-xs" onClick={onRemove}>
+            Stop watching {bus.name}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  )
+}
+
+const RW: Record<string, string> = { Write: "W", Read: "R" }
+
+function Row({ row, number, newRun, busName, busColor, busGone, selected, hit, open, onClick, onToggle }: { row: BusRow; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; onClick: () => void; onToggle: () => void }) {
+  const p = row.packet
+  const flags = resultFlags(row)
+  const errors = flags.filter((f) => f.tone === "error")
+  const notes = flags.filter((f) => f.tone === "note" || (f.tone === "ok" && f.text !== "ACK" && f.text !== "presence"))
+  const deviceError = row.meaning?.tone === "error"
+  const len = p.dataIn && p.dataIn.length ? `${p.data.length}/${p.dataIn.length}` : String(p.data.length)
+  return (
+    <div
+      role="row"
+      aria-selected={selected}
+      aria-expanded={open}
+      className={cn(GRID, "h-[22px] cursor-pointer items-center font-mono hover:bg-accent", newRun && "border-t border-dashed border-muted-foreground/40", hit && "bg-amber-400/15", selected && "bg-primary/15 hover:bg-primary/20", row.open && "text-muted-foreground")}
+      onClick={onClick}
+      onDoubleClick={onToggle}
+      title={newRun ? "The bench restarted here: the time starts over" : undefined}
+    >
+      <span className="flex items-center gap-0.5 tabular-nums">
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggle()
+          }}
+          className="-ml-1 flex size-4 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+          aria-label={open ? "Hide the bytes" : "Show the bytes"}
+        >
+          {open ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
+        </button>
+        {number ?? "…"}
+      </span>
+      <span className="tabular-nums">{formatSI(p.start, "s", 4)}</span>
+      <span className={cn("flex min-w-0 items-center gap-1 truncate font-sans", busGone && "text-muted-foreground line-through decoration-muted-foreground/60")}>
+        <span className="size-1.5 shrink-0 rounded-full" style={{ background: busGone ? "currentColor" : busColor }} />
+        {busName}
+      </span>
+      <span>{addrText(p)}</span>
+      <span>{RW[p.type] ?? (p.line ? p.line.toUpperCase() : "")}</span>
+      <span className="tabular-nums">{len}</span>
+      <span className="truncate" title={dataText(p.data, "hex") + (p.dataIn ? ` ← ${dataText(p.dataIn, "hex")}` : "")}>
+        {p.protocol === "uart" ? <span className="text-foreground">{dataText(p.data, "ascii")}</span> : dataText(p.data, "hex") || "—"}
+        {p.dataIn && p.dataIn.length > 0 && <span className="text-muted-foreground"> ← {dataText(p.dataIn, "hex")}</span>}
+      </span>
+      <span className={cn("truncate font-sans", deviceError && "text-destructive")} title={row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}>
+        {row.meaning && (
+          <>
+            <span className="text-muted-foreground">{row.meaning.device} · </span>
+            {row.meaning.text}
+          </>
+        )}
+      </span>
+      <span className="flex min-w-0 gap-1 overflow-hidden font-sans">
+        {errors.length ? (
+          errors.map((f, i) => (
+            <span key={i} className={cn("shrink-0 rounded px-1 leading-4", TONE.error)}>
+              {f.text}
+            </span>
+          ))
+        ) : (
+          <span className={cn("shrink-0 rounded px-1 leading-4", row.open ? TONE.note : TONE.ok)}>{row.open ? "…" : "ok"}</span>
+        )}
+        {notes.map((f, i) => (
+          <span key={`n${i}`} className={cn("shrink-0 rounded px-1 leading-4", TONE.note)}>
+            {f.text}
+          </span>
+        ))}
+      </span>
+    </div>
+  )
+}
+
+/** A row opened: each byte as the bus carried it, with its acknowledge, and the way to the waveform. */
+function Detail({ row, onShow }: { row: BusRow; onShow: () => void }) {
+  const p = row.packet
+  const frames = p.frames.filter((f) => f.frame.text !== "S" && f.frame.text !== "P")
+  // An address NACK the device decoder explains (a busy EEPROM) is not drawn as a fault here either.
+  const vouched = resultFlags(row).some((f) => f.text === "busy")
+  return (
+    <div className="flex h-12 items-start gap-3 border-b bg-muted/30 py-1 pr-2 pl-[4.75rem]">
+      <div className="flex min-w-0 flex-1 flex-wrap content-start gap-1 overflow-hidden font-mono" style={{ maxHeight: 40 }}>
+        {frames.map((f, i) => (
+          <span key={i} className={cn("rounded border px-1 leading-4", f.frame.kind === "error" && !vouched && "border-destructive/50 text-destructive", (f.frame.kind === "control" || (f.frame.kind === "error" && vouched)) && "text-muted-foreground")} title={formatSI(f.frame.start, "s", 6)}>
+            {f.frame.text}
+          </span>
+        ))}
+      </div>
+      <span className="shrink-0 pt-0.5 text-muted-foreground tabular-nums">{formatSI(p.end - p.start, "s", 1)}</span>
+      <Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" onClick={onShow}>
+        Show in Logic
+      </Button>
+    </div>
+  )
+}
