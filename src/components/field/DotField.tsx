@@ -61,7 +61,7 @@ import type { StackId } from "@/components/logic/meaning"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
 import { diagnosePort, padLabel } from "@/components/computer/port-diagnosis"
-import { PortNamer, serialSources, type PortFormat, type SerialSource } from "@/components/computer/sources"
+import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
@@ -1557,8 +1557,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const guesses = detectBuses(menuNet, ctx)
     // UART is the Computer tab's (what the line says) and Logic's (its frames): the Bus tab watches I²C, SPI and 1-Wire.
     const uart = detectUart(menuNet, ctx)
-    const onNet = new Set(nets.pinsOf(menuNet).map((k) => k.slice(0, k.lastIndexOf(":"))))
-    const ports = serialList.filter((src) => onNet.has(src.object))
+    // A board's port only on its own line, not on every net the board is on.
+    const ports = serialList.filter((src) => sourceOnNet(src, nets.pinsOf(menuNet), docObjects, simNow.current?.ports[src.id]?.line))
     const first = nets.pinsOf(menuNet)[0]
     const owner = first?.slice(0, first.lastIndexOf(":"))
     // The line by hand is always on offer (B11): a name is a guess, and only a part's word goes on top.

@@ -284,7 +284,7 @@ export class BusSession {
         feed.generation = feed.log.generation
         feed.consumed = 0
       }
-      const meaning = feed.meanings.view(feed.log, bus.protocol, bus.stack)
+      const meaning = feed.meanings.view(feed.log, bus.protocol, bus.stack, bus.devices)
       const closed = feed.log.closedPackets
       const count = feed.log.closedTotal - feed.consumed
       feed.consumed = feed.log.closedTotal

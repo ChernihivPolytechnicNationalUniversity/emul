@@ -186,6 +186,9 @@ function resumePoint(cfg: DecoderConfig, finals: readonly ChannelFrame[], lastEn
   if (cfg.protocol === "spi") return lastEnd.size ? Math.max(...lastEnd.values()) : floor
   const marker = cfg.protocol === "i2c" ? "S" : "RESET"
   for (let i = finals.length - 1; i >= 0; i--) if (finals[i].frame.text === marker) return finals[i].frame.start
+  // 1-Wire slots with no reset among them have no ROM phase to keep: each stands alone, as SPI's
+  // words do. Read on after the last one, or a line that never resets is read again in full each sync.
+  if (cfg.protocol === "onewire" && lastEnd.size) return Math.max(floor, ...lastEnd.values())
   return floor
 }
 
@@ -375,6 +378,9 @@ function groupI2c(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
     const cycles = segs.filter((s) => s.rw)
     // A START with no address before its STOP: a probe put on a live bus, or a bus-clear sequence.
     p.type = !cycles.length ? "Empty" : cycles.length === 1 ? (cycles[0].rw === "R" ? "Read" : "Write") : cycles.map((s) => RW_SHORT[s.rw!]).join("→")
+    // Not "ok": nothing was addressed (legal as a bus clear, and what SDA and SCL swapped look like).
+    // Only once it ended (a STOP, or the next START): a transaction still open may yet get its address.
+    if (!cycles.length && (out[i + 1] || p.frames.some((f) => f.frame.text === "P"))) p.flags.push({ text: "no address", tone: "note" })
     const refused = segs.findIndex((s) => s.nack === -1)
     if (refused >= 0) p.flags.unshift({ text: refused === 0 ? "NACK addr" : `NACK addr (Sr ${refused + 1})`, tone: "error" })
     // A repeated START to another slave: legal (the combined format), and the first thing to look at.

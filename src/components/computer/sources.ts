@@ -1,6 +1,7 @@
 import { getDef } from "@/schematic/registry"
 import { partKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import type { PortStatus } from "@/sim/loop"
+import { parsePad } from "@/mcu/pads"
 
 /**
  * Everything the PC can open as a serial port, in one list: each board's USB-serial bridge (no
@@ -152,3 +153,28 @@ export const LINE_ENDINGS: { value: LineEnding; label: string; chars: string }[]
   { value: "cr", label: "CR", chars: "\r" },
   { value: "crlf", label: "CR LF", chars: "\r\n" },
 ]
+
+/**
+ * Whether a net carries a source's serial line: a terminal wired to it, or a board's port whose
+ * line it is — the bridge's own pins, a header pin on the same MCU pad (a Nucleo's PD8 on the
+ * morpho beside its VCP TX), or a pad the running bench finds on the port's line (an Uno's D0/D1
+ * behind their 1 kΩ). Any other pin of the board is not the port: its menu does not offer it.
+ */
+export function sourceOnNet(src: Pick<SerialSource, "kind" | "object">, pins: readonly string[], objects: readonly PlacedObject[], line?: PortStatus["line"]): boolean {
+  const mine = pins.filter((k) => k.slice(0, k.lastIndexOf(":")) === src.object)
+  if (!mine.length) return false
+  if (src.kind === "terminal") return true
+  const obj = objects.find((o) => o.id === src.object)
+  const def = obj && getDef(obj.def)
+  if (!def) return false
+  const bridgePads = new Set(def.pins.filter((p) => p.hostSerial && p.mcu).map((p) => p.mcu!))
+  const linePads = new Set([...(line?.listen ?? []), ...(line?.drive ?? [])].filter((x) => x.mcu === src.object).map((x) => `${x.pad.port}:${x.pad.pin}`))
+  return mine.some((k) => {
+    const pin = def.pins.find((p) => p.id === k.slice(k.lastIndexOf(":") + 1))
+    if (!pin) return false
+    if (pin.hostSerial) return true
+    if (pin.mcu && bridgePads.has(pin.mcu)) return true
+    const pad = pin.mcu ? parsePad(pin.mcu) : null
+    return !!pad && linePads.has(`${pad.port}:${pad.pin}`)
+  })
+}

@@ -635,13 +635,20 @@ class Router {
   private readonly stacks = new Map<string, Stack>()
   readonly id: StackId
   readonly protocol: Exclude<Protocol, "none">
-  constructor(protocol: Exclude<Protocol, "none">, id: StackId) {
+  /**
+   * The device decoders whose parts are on the bus, when the bench knows (the Bus tab does): Auto
+   * reads an address only with a decoder of a part that is there. With no EEPROM on the wires,
+   * 0x50 refused is nobody answering, not a 24Cxx busy in its write cycle.
+   */
+  readonly present: ReadonlySet<StackId> | null
+  constructor(protocol: Exclude<Protocol, "none">, id: StackId, present: ReadonlySet<StackId> | null = null) {
     this.protocol = protocol
     this.id = id
+    this.present = present
   }
 
   clone(): Router {
-    const r = new Router(this.protocol, this.id)
+    const r = new Router(this.protocol, this.id, this.present)
     for (const [k, s] of this.stacks) r.stacks.set(k, s.clone())
     return r
   }
@@ -680,6 +687,7 @@ class Router {
       if (this.protocol === "onewire") kind = "ds18b20"
       else if (this.protocol === "i2c" && p.addr !== undefined) {
         kind = deviceAt(p.addr)
+        if (kind && this.present && !this.present.has(kind)) kind = null
         // The address does not tell a 24C02 from a 24C256; the part on the bench does (the Bus tab knows it).
         if (kind === "eeprom" && this.id === "auto-eeprom2") kind = "eeprom2"
         key = kind === "eeprom" ? "eeprom" : `${kind}@${p.addr}`
@@ -704,13 +712,17 @@ class Router {
  */
 export class MeaningLog {
   private router: Router | null = null
+  private presentKey = ""
   private generation = -1
   private consumed = 0
   private readonly done = new Map<number, Meaning | null>()
 
-  view(log: FrameLog, protocol: Exclude<Protocol, "none">, id: StackId): (p: Packet) => Meaning | null {
-    if (!this.router || this.router.id !== id || this.router.protocol !== protocol || this.generation !== log.generation || log.closedTotal < this.consumed) {
-      this.router = new Router(protocol, id)
+  /** `present`: the device decoders whose parts are on the bus (see `Router.present`); absent, any address is read. */
+  view(log: FrameLog, protocol: Exclude<Protocol, "none">, id: StackId, present?: readonly StackId[]): (p: Packet) => Meaning | null {
+    const key = present ? [...present].sort().join(",") : "*"
+    if (!this.router || this.router.id !== id || this.router.protocol !== protocol || this.presentKey !== key || this.generation !== log.generation || log.closedTotal < this.consumed) {
+      this.router = new Router(protocol, id, present ? new Set(present) : null)
+      this.presentKey = key
       this.generation = log.generation
       this.consumed = 0
       this.done.clear()

@@ -326,6 +326,8 @@ export function decodeOneWire(dq: EdgeSeries, from: number, to: number, opts: On
   const romBytes: number[] = []
   let searchBits: boolean[] = []
   let searchIndex = 0
+  /** The newest short-slot fault and how many slots it spans: a line of them (another protocol's clock) is one frame, not one per slot. */
+  let short: { frame: Frame; n: number; min: number } | null = null
   const flush = (end: number) => {
     if (st.state === "rom") {
       const name = ROM_COMMANDS[byte] ?? "?"
@@ -386,7 +388,19 @@ export function decodeOneWire(dq: EdgeSeries, from: number, to: number, opts: On
     const next = i < dq.count ? dq.times[i] : Infinity
     // AN126: a slot lasts 60–120 µs with ≥ 1 µs recovery; a 1 is pulled 1–15 µs.
     if (low > 120e-6 && low < ONEWIRE_RESET_MIN) frames.push({ start: fall, end: rise, channel: 0, text: `low ${(low * 1e6).toFixed(0)} µs: neither a slot nor a reset`, kind: "error" })
-    else if (next - fall < 60e-6 && next !== Infinity) frames.push({ start: fall, end: next, channel: 0, text: `slot ${((next - fall) * 1e6).toFixed(0)} µs < 60 µs`, kind: "error" })
+    else if (next - fall < 60e-6 && next !== Infinity) {
+      const us = (next - fall) * 1e6
+      if (short && short.frame.end >= fall) {
+        short.n++
+        short.min = Math.min(short.min, us)
+        short.frame.end = next
+        short.frame.text = `${short.n} slots < 60 µs (shortest ${short.min.toFixed(0)} µs)`
+      } else {
+        const frame: Frame = { start: fall, end: next, channel: 0, text: `slot ${us.toFixed(0)} µs < 60 µs`, kind: "error" }
+        frames.push(frame)
+        short = { frame, n: 1, min: us }
+      }
+    }
     if (st.state === "search") {
       searchBits.push(bit)
       if (searchBits.length === 3) {

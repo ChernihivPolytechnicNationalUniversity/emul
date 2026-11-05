@@ -68,6 +68,41 @@ export type BusWatch = {
   state?: BusState
   /** The signals not on a wired pin, for the chip's hint. */
   loose?: BusRole[]
+  /**
+   * The device decoders of the parts on an I²C bus's data line (an EEPROM, an OLED, an LCD
+   * backpack): Auto reads an address only with one of them. Absent: the bench cannot tell (a
+   * second board, which may answer at any address, or a part with no decoder) — any address is read.
+   */
+  devices?: StackId[]
+}
+
+/** The device decoder each part with an I²C model is read with. */
+const I2C_DECODER: Record<string, StackId> = { "eeprom-24c": "eeprom", "oled-ssd1306-i2c": "ssd1306", "lcd-1602-i2c": "lcd" }
+
+/**
+ * Which device decoders a net's parts give (`BusWatch.devices`), or undefined when the bench cannot
+ * say: more than one board on it (a second MCU may be a slave at any address), or a part that
+ * declares the bus but has no decoder here.
+ */
+export function i2cDevices(net: string | undefined, ctx: Pick<Ctx, "objects" | "nets" | "defOf">): StackId[] | undefined {
+  if (net === undefined) return undefined
+  const byObject = new Map(ctx.objects.map((o) => [o.id, o]))
+  const out = new Set<StackId>()
+  const boards = new Set<string>()
+  for (const key of ctx.nets.pinsOf(net)) {
+    const o = byObject.get(ownerOf(key))
+    const def = o && ctx.defOf(o)
+    if (!o || !def) continue
+    if (def.chip) {
+      boards.add(o.id)
+      // A board's own chips (Discovery's codec at 0x4A) have no decoder here, and their addresses are their own.
+      continue
+    }
+    const kind = I2C_DECODER[def.id]
+    if (kind) out.add(kind)
+    else if (def.pins.some((p) => p.bus?.protocol === "i2c")) return undefined
+  }
+  return boards.size > 1 ? undefined : [...out]
 }
 
 export type BusState = "live" | "partial" | "detached"
@@ -462,8 +497,11 @@ export function resolveBus(saved: SavedBus, ctx: Ctx): BusWatch {
     color: saved.color,
     state: gone ? "detached" : loose.length ? "partial" : "live",
     ...(loose.length && !gone ? { loose } : {}),
+    ...(saved.protocol === "i2c" && !gone ? optional("devices", i2cDevices(pins.sda && ctx.nets.netOfPin(pins.sda), ctx)) : {}),
   }
 }
+
+const optional = <K extends string, V>(key: K, v: V | undefined) => (v === undefined ? {} : ({ [key]: v } as Record<K, V>))
 
 /** A bus to save from what "Watch bus…" found. */
 export function savedBus(g: Pick<BusGuess, "protocol" | "pins" | "stack">, id: string, name: string, color: string, ctx: Ctx): SavedBus {
