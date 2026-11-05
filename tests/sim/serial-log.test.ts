@@ -91,15 +91,17 @@ describe("the page's log of a source", () => {
     expect(log.faults).toBe(5)
   })
 
-  it("lays bytes out 16 to a hex row, a trickle filling the last row, directions never mixed", () => {
+  it("lays bytes out at most 16 to a hex row, a pause starting the next, directions never mixed", () => {
     const log = new SourceLog()
-    log.push({ t: 1, kind: "rx", bytes: Array.from({ length: 20 }, (_, i) => i) })
+    log.push({ t: 1, kind: "rx", bytes: Array.from({ length: 20 }, (_, i) => 0x30 + i) })
+    // A second later: the line was idle, a row of its own (variant B; hex-both.test.ts has the rest).
     log.push({ t: 2, kind: "rx", bytes: [0xaa] })
     log.push({ t: 3, kind: "tx", bytes: [0x55] })
-    expect(log.hex.map((r) => [r.kind, r.bytes.length])).toEqual([
-      ["rx", 16],
-      ["rx", 5],
-      ["tx", 1],
+    expect(log.hex.map((r) => [r.kind, r.bytes.length, !!r.wrap])).toEqual([
+      ["rx", 16, false],
+      ["rx", 4, true],
+      ["rx", 1, false],
+      ["tx", 1, false],
     ])
   })
 

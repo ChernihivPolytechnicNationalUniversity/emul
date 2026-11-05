@@ -1,5 +1,6 @@
 import type { SerialChunk, SerialDelta, SerialKind } from "@/sim/serial-log"
 import { runLabel } from "@/lib/runs"
+import { isContinuation, seqLen } from "./hex-cells"
 
 /**
  * The page's side of the serial streams: every chunk each terminal and port has seen this run,
@@ -7,17 +8,37 @@ import { runLabel } from "@/lib/runs"
  *
  * Text rows are lines: received text split at line feeds, what the PC sent on lines of its own,
  * line events (breaks, framing and parity errors) on theirs, a run of the same event folded into
- * one row with a count. Hex rows are 16 bytes each, never mixing directions.
+ * one row with a count. Hex rows are the line's own (variant B of emul-kb protocols/research/
+ * hex-both-view.md, as serial terminals break them, not as a file dump): a row ends after a line
+ * feed, after the line went idle, when the direction turns, or at 16 bytes — never inside a
+ * character, so the text beside the bytes reads whole; a row cut by width is a continuation.
  */
 
 /** A line event, or "run": the bench restarted here (its time starts over), a separator. */
 export type TextRow = { t: number; kind: "rx" | "tx" | "event"; text: string; event?: Exclude<SerialKind, "rx" | "tx"> | "run"; count?: number }
-/** "run": a restart's separator; "mark": a note (the PC opened the port, the board reset), so the bytes either side are read apart. */
-export type HexRow = { t: number; kind: "rx" | "tx" | "run" | "mark"; bytes: number[]; label?: string }
+/**
+ * "run": a restart's separator; "mark": a note (the PC opened the port, the board reset), so the
+ * bytes either side are read apart. `t` is the row's first byte; `wrap` a row that goes on from the
+ * one before it (cut at 16 bytes), stamped "↳"; `faults` the framing and parity errors that came in it.
+ */
+export type HexRow = { t: number; kind: "rx" | "tx" | "run" | "mark"; bytes: number[]; label?: string; wrap?: boolean; faults?: number }
 
 /** Rows kept per source: the oldest go first. A terminal app keeps about this much (Arduino's monitor: ~1 M characters). */
 export const MAX_ROWS = 20_000
 const HEX_WIDTH = 16
+/**
+ * A pause that ends a hex row: 3.5 character times (Modbus RTU's inter-frame gap, the shortest any
+ * protocol calls a break), never under the 1 ms the loop folds a burst's bytes into one chunk by.
+ */
+const IDLE_CHARS = 3.5
+const IDLE_MIN_S = 1e-3
+
+/** Seconds a character takes on the line: start bit, data, parity, stop bits ("8N1" at 9600: 1.04 ms). */
+export function charSeconds(baud: number, frame: string): number {
+  const m = /^([5-9])([NEOMS])(1|1\.5|2)$/i.exec(frame.trim())
+  const bits = m ? 1 + Number(m[1]) + (m[2].toUpperCase() === "N" ? 0 : 1) + Number(m[3]) : 10
+  return bits / (baud > 0 ? baud : 115200)
+}
 
 export class SourceLog {
   readonly text: TextRow[] = []
@@ -38,10 +59,23 @@ export class SourceLog {
   private open = false
   private decoder: TextDecoder
   private charset: string
+  /** A character time on this line, for the pauses that end hex rows. */
+  private charS = charSeconds(115200, "8N1")
+  /** UTF-8 continuation bytes the open hex row still waits for: it is not cut before they come. */
+  private hexNeed = 0
+  /** When the last byte in hex ended (estimated: a chunk's bytes back to back from its stamp). */
+  private hexEnd = -Infinity
+  /** Something (a fault) closed the hex row: the next byte starts a new one. */
+  private hexBreak = false
 
   constructor(charset = "utf-8") {
     this.charset = charset
     this.decoder = decoderFor(charset)
+  }
+
+  /** The line's format: how long a character takes, so a pause is told from a burst. */
+  setFormat(baud: number, frame: string) {
+    this.charS = charSeconds(baud, frame)
   }
 
   setCharset(charset: string) {
@@ -69,7 +103,16 @@ export class SourceLog {
         if (chunk.kind === "framing") this.framing++
         if (chunk.kind === "parity") this.parity++
         if (chunk.kind === "break") this.breaks++
-        if (chunk.kind === "framing" || chunk.kind === "parity") this.faults++
+        if (chunk.kind === "framing" || chunk.kind === "parity") {
+          this.faults++
+          // The bytes with it are suspect: their row says so, and what comes after starts its own.
+          const last = this.hex.at(-1)
+          if (last && last.kind === "rx") {
+            last.faults = (last.faults ?? 0) + 1
+            this.hexBreak = true
+          }
+        }
+        if (chunk.kind === "break") this.hexBreak = true
         this.addEvent(chunk.t, chunk.kind, chunk.note)
     }
     trim(this.text)
@@ -133,22 +176,47 @@ export class SourceLog {
     this.parity = 0
     this.breaks = 0
     this.lastRx = null
+    this.hexNeed = 0
+    this.hexEnd = -Infinity
+    this.hexBreak = false
     this.text.push({ t: 0, kind: "event", event: "run", text: label })
     this.hex.push({ t: 0, kind: "run", bytes: [], label })
     trim(this.text)
     trim(this.hex)
   }
 
+  /**
+   * Bytes onto hex rows, one at a time: each byte is stamped as the chunk's bytes come back to back
+   * from its start. A row goes on with the next byte unless the direction turned, a fault or a note
+   * closed it, its last byte was a line feed, the line was idle in between, or the byte's character
+   * would not fit — a character's bytes always share a row (a lead byte that does not fit with its
+   * sequence opens the next one, which is a continuation), and while one is incomplete nothing cuts it.
+   */
   private addHex(t: number, kind: "rx" | "tx", bytes: readonly number[]) {
-    let i = 0
-    const last = this.hex.at(-1)
-    // Fill the last row of the same direction first, so a slow trickle still reads 16 to a row.
-    if (last && last.kind === kind && last.bytes.length < HEX_WIDTH) {
-      while (i < bytes.length && last.bytes.length < HEX_WIDTH) last.bytes.push(bytes[i++]!)
-    }
-    while (i < bytes.length) {
-      this.hex.push({ t, kind, bytes: bytes.slice(i, i + HEX_WIDTH) })
-      i += HEX_WIDTH
+    const utf8 = /^utf-?8$/i.test(this.charset)
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i]
+      const at = t + i * this.charS
+      let last = this.hex.at(-1)
+      const same = !!last && last.kind === kind && !this.hexBreak
+      const inSeq = same && this.hexNeed > 0 && utf8 && isContinuation(b)
+      let wrap = false
+      let fresh = !same
+      if (same && !inSeq) {
+        const width = utf8 ? seqLen(b) : 1
+        if (last!.bytes.at(-1) === 0x0a || at - this.hexEnd > Math.max(IDLE_CHARS * this.charS, IDLE_MIN_S)) fresh = true
+        else if (last!.bytes.length + width > HEX_WIDTH) fresh = wrap = true
+      }
+      // A sequence longer than a row (broken bytes that never end): the row's width still holds.
+      if (!fresh && last!.bytes.length >= HEX_WIDTH) fresh = wrap = true
+      if (fresh) {
+        last = wrap ? { t: at, kind, bytes: [], wrap: true } : { t: at, kind, bytes: [] }
+        this.hex.push(last)
+        this.hexBreak = false
+      }
+      last!.bytes.push(b)
+      if (utf8) this.hexNeed = inSeq ? this.hexNeed - 1 : seqLen(b) - 1
+      this.hexEnd = at + this.charS
     }
   }
 }
@@ -193,6 +261,11 @@ export class SerialStore {
 
   setCharset(id: string, charset: string) {
     this.log(id).setCharset(charset)
+  }
+
+  /** A source's line format, for the pauses that end its hex rows. */
+  setFormat(id: string, baud: number, frame: string) {
+    this.log(id).setFormat(baud, frame)
   }
 
   /**

@@ -1487,9 +1487,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   React.useEffect(() => onSelectionShare?.([...selectedObjects]), [selectedObjects, onSelectionShare])
   // --- the Computer tab's sources and what it does with them -----------------------
   const serialList = React.useMemo(() => serialSources(sch.doc, sim.ports, portFormats, portNamer), [sch.doc, sim.ports, portFormats, portNamer])
-  // A terminal's charset is a prop; the log decodes what arrives in it.
+  // A terminal's charset is a prop; the log decodes what arrives in it, and breaks its hex rows at the line's pauses.
   React.useEffect(() => {
-    for (const src of serialList) serial.setCharset(src.id, src.charset)
+    for (const src of serialList) {
+      serial.setCharset(src.id, src.charset)
+      serial.setFormat(src.id, src.baud, src.frame)
+    }
   }, [serial, serialList])
   // Each run starts its ports at 115200 8N1: put back what the user chose.
   React.useEffect(() => {

@@ -11,6 +11,7 @@ import { useElementSize } from "@/hooks/use-element-size"
 import { BAUDS, FRAMES, LINE_ENDINGS, parseHex, type LineEnding, type SerialSource } from "./sources"
 import type { HexRow, SerialStore, SourceLog, TextRow } from "./serial-store"
 import { VirtualRows } from "./VirtualRows"
+import { cellTitle, ctrlTag, hexCells, type Cell } from "./hex-cells"
 import type { PortDiagnosis } from "./port-diagnosis"
 
 export type StreamView = "text" | "hex" | "both"
@@ -117,7 +118,7 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
               const why = source.kind === "port" ? diagnose?.(source, log) : null
               return why ? <DiagnosisLine why={why} onFix={why.fix ? () => onLine(source.id, why.fix!.baud, why.fix!.frame) : undefined} /> : null
             })()}
-            <Stream log={log} version={version} prefs={prefs} live={live} plugged={source.plugged} open={source.open} name={source.name} onOpen={() => setOpen(true)} />
+            <Stream log={log} version={version} prefs={prefs} charset={source.charset} live={live} plugged={source.plugged} open={source.open} name={source.name} onOpen={() => setOpen(true)} />
             <SendBar source={source} prefs={prefs} setPrefs={setPrefs} enabled={live && source.plugged && source.open} onSend={(data) => onSend(source.id, data)} />
             <StatusLine log={log} source={source} />
           </>
@@ -416,7 +417,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
   )
 }
 
-function Stream({ log, version, prefs, live, plugged, open, name, onOpen }: { log: SourceLog | undefined; version: number; prefs: Prefs; live: boolean; plugged: boolean; open: boolean; name: string; onOpen: () => void }) {
+function Stream({ log, version, prefs, charset, live, plugged, open, name, onOpen }: { log: SourceLog | undefined; version: number; prefs: Prefs; charset: string; live: boolean; plugged: boolean; open: boolean; name: string; onOpen: () => void }) {
   const rows: readonly (TextRow | HexRow)[] = log ? (prefs.view === "text" ? log.text : log.hex) : []
   if (!rows.length && live && plugged && !open)
     return (
@@ -450,7 +451,7 @@ function Stream({ log, version, prefs, live, plugged, open, name, onOpen }: { lo
       rowHeight={ROW_H}
       version={version}
       label="Serial stream"
-      row={(i) => (prefs.view === "text" ? <TextLine row={rows[i] as TextRow} stamps={prefs.stamps} /> : <HexLine row={rows[i] as HexRow} stamps={prefs.stamps} ascii={prefs.view === "both"} />)}
+      row={(i) => (prefs.view === "text" ? <TextLine row={rows[i] as TextRow} stamps={prefs.stamps} /> : <HexLine row={rows[i] as HexRow} stamps={prefs.stamps} ascii={prefs.view === "both"} charset={charset} />)}
     />
   )
 }
@@ -473,7 +474,9 @@ function TextLine({ row, stamps }: { row: TextRow; stamps: boolean }) {
   return (
     <div className="flex gap-2 px-2 whitespace-pre" style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}>
       {stamps && <span className="w-20 shrink-0 text-right text-muted-foreground/70 tabular-nums">{stamp(row.t)}</span>}
-      {row.kind === "rx" && <span className="min-w-0 truncate">{visible(row.text)}</span>}
+      {row.kind === "rx" && <span className="min-w-0 truncate">
+          <Visible text={row.text} />
+        </span>}
       {row.kind === "tx" && <SentText text={row.text} />}
       {row.kind === "event" && (
         <span className={cn("min-w-0 truncate italic", row.event === "framing" || row.event === "parity" ? "text-destructive" : "text-muted-foreground")}>
@@ -495,19 +498,43 @@ function SentText({ text }: { text: string }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
       <span className="text-muted-foreground">›</span>
-      <span className="truncate">{visible(body)}</span>
+      <span className="truncate">
+        <Visible text={body} />
+      </span>
       {eol && <span className="shrink-0 rounded border px-1 text-[0.5625rem] leading-3.5 text-muted-foreground">{[...eol].map((c) => (c === "\r" ? "CR" : "LF")).join(" ")}</span>}
     </span>
   )
 }
 
-/** Control characters drawn as their names (␍ ␊ ␉…), so a stray byte is seen instead of breaking the row. */
-function visible(s: string): string {
+/**
+ * Text with its control characters as tags ("ESC", "HT", "BEL"), the way the Both view and the sent
+ * line ending draw them: a stray byte is seen, and reads as what it is, rather than breaking the row
+ * or showing as a glyph too small to read (U+240x at 11 px).
+ */
+function Visible({ text }: { text: string }) {
   // oxlint-disable-next-line no-control-regex -- matching control characters is the point
-  return s.replace(/[\x00-\x1f\x7f]/g, (c) => (c === "\x7f" ? "␡" : String.fromCharCode(0x2400 + c.charCodeAt(0))))
+  const parts = text.split(/([\x00-\x1f\x7f])/)
+  if (parts.length === 1) return text
+  return parts.map((p, i) =>
+    i % 2 ? (
+      <span key={i} className="mx-px rounded-sm border px-0.5 align-[1px] font-sans text-[0.5625rem] leading-3 text-muted-foreground">
+        {ctrlTag(p.charCodeAt(0))}
+      </span>
+    ) : (
+      p
+    ),
+  )
 }
 
-function HexLine({ row, stamps, ascii }: { row: HexRow; stamps: boolean; ascii: boolean }) {
+/**
+ * A hex row (variant B, emul-kb protocols/research/hex-both-view.md): the bytes, and in Both the
+ * characters they make, one cell each — a Cyrillic letter over its two bytes, a control as its tag,
+ * a byte the charset cannot read as a red U+FFFD. The bytes of one character share an underline;
+ * pointing at either side lights both. A row cut at 16 bytes goes on under "↳".
+ */
+function HexLine({ row, stamps, ascii, charset }: { row: HexRow; stamps: boolean; ascii: boolean; charset: string }) {
+  const [lit, setLit] = React.useState<number | null>(null)
+  const cells = React.useMemo(() => (ascii && (row.kind === "rx" || row.kind === "tx") ? hexCells(row.bytes, charset) : []), [ascii, row.kind, row.bytes, row.bytes.length, charset])
   if (row.kind === "run") return <RunLine label={row.label ?? ""} />
   if (row.kind === "mark")
     return (
@@ -516,15 +543,57 @@ function HexLine({ row, stamps, ascii }: { row: HexRow; stamps: boolean; ascii: 
         <span className="min-w-0 truncate">— {row.label} —</span>
       </div>
     )
-  const hex = row.bytes.map((b) => b.toString(16).padStart(2, "0")).join(" ")
+  // Which cell each byte belongs to, for the underline and the light.
+  const cellOf = new Int16Array(row.bytes.length).fill(-1)
+  cells.forEach((c, k) => {
+    for (let i = c.start; i < c.start + c.len; i++) cellOf[i] = k
+  })
+  const faulty = (row.faults ?? 0) > 0
   return (
-    <div className={cn("flex gap-2 px-2 whitespace-pre", row.kind === "tx" && "text-emerald-600 dark:text-emerald-400")} style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}>
-      {stamps && <span className="w-20 shrink-0 text-right text-muted-foreground/70 tabular-nums">{stamp(row.t)}</span>}
+    <div
+      className={cn("flex gap-2 px-2 whitespace-pre", row.kind === "tx" && "text-emerald-600 dark:text-emerald-400")}
+      style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}
+      onPointerLeave={() => setLit(null)}
+      title={faulty ? `${row.faults} ${row.faults === 1 ? "framing or parity error" : "framing or parity errors"} in these bytes: is the baud right?` : undefined}
+    >
+      {stamps && <span className="w-20 shrink-0 text-right text-muted-foreground/70 tabular-nums">{row.wrap ? "↳" : stamp(row.t)}</span>}
       <span className="w-4 shrink-0 text-muted-foreground">{row.kind === "tx" ? "›" : ""}</span>
-      <span className="w-[47ch] shrink-0">{hex}</span>
-      {ascii && <span className="text-muted-foreground">{row.bytes.map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : "·")).join("")}</span>}
+      <span className={cn("w-[47ch] shrink-0", faulty && "text-destructive")}>
+        {row.bytes.map((b, i) => {
+          const k = cellOf[i]
+          const multi = k >= 0 && cells[k].len > 1
+          const joined = multi && i < cells[k].start + cells[k].len - 1
+          const under = "underline decoration-muted-foreground/50 underline-offset-2"
+          return (
+            <React.Fragment key={i}>
+              <span onPointerEnter={() => setLit(k)} className={cn(k >= 0 && lit === k && "rounded-sm bg-primary/15", multi && under, k >= 0 && cells[k].role === "bad" && "text-destructive")}>
+                {b.toString(16).padStart(2, "0")}
+              </span>
+              {/* The gap between a character's own bytes is underlined with them; the one after it is not. */}
+              {i < row.bytes.length - 1 && (joined ? <span className={cn(under, lit === k && "bg-primary/15")}> </span> : " ")}
+            </React.Fragment>
+          )
+        })}
+      </span>
+      {ascii && (
+        <span className="min-w-0 truncate">
+          {cells.map((c, k) => (
+            <CellGlyph key={k} cell={c} lit={lit === k} title={cellTitle(c, row.bytes)} onEnter={() => setLit(k)} />
+          ))}
+          {faulty && <span className="ml-2 font-sans text-[0.625rem] text-destructive">framing ×{row.faults} — baud?</span>}
+        </span>
+      )}
     </div>
   )
+}
+
+/** One character of the Both view's text: a letter, a control's tag, a fault in red; a wide glyph keeps to two columns. */
+function CellGlyph({ cell, lit, title, onEnter }: { cell: Cell; lit: boolean; title: string; onEnter: () => void }) {
+  const light = lit && "rounded-sm bg-primary/15"
+  if (cell.role === "ctrl") return <span title={title} onPointerEnter={onEnter} className={cn("mx-px rounded-sm border px-0.5 align-[1px] font-sans text-[0.5625rem] leading-3 text-muted-foreground", lit && "border-primary bg-primary/15")}>{cell.glyph}</span>
+  if (cell.role === "bad") return <span title={title} onPointerEnter={onEnter} className={cn("text-destructive", light)}>{cell.glyph}</span>
+  if (cell.wide) return <span title={title} onPointerEnter={onEnter} className={cn("inline-block w-[2ch] overflow-hidden text-center align-bottom", light)}>{cell.glyph}</span>
+  return <span title={cell.role === "char" ? title : undefined} onPointerEnter={onEnter} className={cn(light)}>{cell.glyph}</span>
 }
 
 function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialSource; prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; enabled: boolean; onSend: (data: string | number[]) => void }) {
