@@ -8,7 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatSI } from "@/sim/units"
 import { addrText, dataText, packetsCsv, searchPackets, type FrameLog, type Packet, type Tone } from "./frame-log"
 import { searchLines, TerminalLog, type TermView } from "./terminal-log"
-import { MeaningLog, STACKS, type Meaning, type MeaningTone, type StackId } from "./meaning"
+import { STACKS, type Meaning, type MeaningTone, type StackId } from "./meaning"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 const ROW_PX = 22
@@ -28,15 +28,6 @@ const GRID = "grid grid-cols-[6.5rem_3.5rem_5rem_3rem_minmax(0,1fr)_minmax(0,11r
 const GRID_MEANING = "grid grid-cols-[6.5rem_3.5rem_5rem_3rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,9rem)] gap-x-3 px-2"
 const MEANING_TONE: Record<MeaningTone, string> = { ok: "", error: "text-destructive", note: "text-muted-foreground" }
 
-/** The device decoder picked for each bus, as last picked in this browser. */
-const STACK_KEY = "emul.logic.stack"
-const readStacks = (): Partial<Record<Packet["protocol"], StackId>> => {
-  try {
-    return JSON.parse(localStorage.getItem(STACK_KEY) ?? "{}") ?? {}
-  } catch {
-    return {}
-  }
-}
 
 export type Radix = "hex" | "ascii"
 type View = "table" | "terminal"
@@ -65,6 +56,11 @@ const readView = (): View => {
 export function FrameTable({
   log,
   protocol,
+  stack,
+  onStackChange,
+  meaningOf,
+  query,
+  onQueryChange,
   packets,
   version,
   selected,
@@ -78,6 +74,13 @@ export function FrameTable({
   log: FrameLog
   /** The bus decoded: which device decoders it offers. */
   protocol: Packet["protocol"]
+  /** The device decoder over the bus, and its reading of each row (none: no device picked). */
+  stack: StackId
+  onStackChange: (id: StackId) => void
+  meaningOf: ((p: Packet) => Meaning | null) | undefined
+  /** The search, kept by the analyser (a trigger can stop on it). */
+  query: string
+  onQueryChange: (q: string) => void
   packets: readonly Packet[]
   /** Bumped when the packets change. */
   version: number
@@ -108,24 +111,10 @@ export function FrameTable({
   const rowCount = term ? term.length : packets.length
 
   // The device layer: picked per bus, Auto where the bus has addresses to route by.
-  const [stacks, setStacks] = React.useState(readStacks)
   const offered = STACKS[protocol]
-  const stack: StackId = stacks[protocol] && offered.some((o) => o.id === stacks[protocol]) ? stacks[protocol]! : offered[0].id
-  const pickStack = (id: StackId) => {
-    const next = { ...stacks, [protocol]: id }
-    setStacks(next)
-    try {
-      localStorage.setItem(STACK_KEY, JSON.stringify(next))
-    } catch {
-      // Private mode: the choice lasts the session.
-    }
-  }
-  const [meaningLog] = React.useState(() => new MeaningLog())
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
-  const meaningOf: ((p: Packet) => Meaning | null) | undefined = React.useMemo(() => (stack === "off" ? undefined : meaningLog.view(log, protocol, stack)), [stack, meaningLog, log, protocol, version])
+  const pickStack = onStackChange
   const grid = meaningOf ? GRID_MEANING : GRID
   const showStack = offered.length > 1 && !term
-  const [query, setQuery] = React.useState("")
   /** The hit stepped to; -1 before the first step. */
   const [hit, setHit] = React.useState(-1)
   const scroller = React.useRef<HTMLDivElement>(null)
@@ -156,6 +145,20 @@ export function FrameTable({
     if (i >= 0) virtualizer.scrollToIndex(i, { align: "auto" })
   }, [hovered, indexOf, virtualizer])
 
+  // A row picked elsewhere (a fired trigger, a search step) comes into view, and the list
+  // stops following the newest row. Only when the pick changes: scrolling away from it stays put.
+  const indexNow = React.useRef(indexOf)
+  React.useEffect(() => {
+    indexNow.current = indexOf
+  })
+  React.useEffect(() => {
+    const i = indexNow.current(selected)
+    if (i < 0) return
+    atBottom.current = false
+    // "auto": a row clicked in view stays where it is; one off screen comes into view.
+    virtualizer.scrollToIndex(i, { align: "auto" })
+  }, [selected, virtualizer])
+
   const packetById = (id: number) => packets.find((p) => p.id === id)
   const go = (k: number) => {
     if (!hits.length) return
@@ -178,7 +181,7 @@ export function FrameTable({
           <input
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value)
+              onQueryChange(e.target.value)
               setHit(-1)
             }}
             onKeyDown={(e) => {
@@ -186,7 +189,7 @@ export function FrameTable({
                 e.preventDefault()
                 go(hit + (e.shiftKey ? -1 : 1))
               }
-              if (e.key === "Escape") setQuery("")
+              if (e.key === "Escape") onQueryChange("")
             }}
             placeholder="Search 0x81, NACK…"
             aria-label="Search the frames"

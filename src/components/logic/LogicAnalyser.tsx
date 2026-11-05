@@ -1,5 +1,6 @@
 import * as React from "react"
-import { PauseIcon, PinIcon, PlayIcon, TableIcon, XIcon } from "lucide-react"
+import { CrosshairIcon, PauseIcon, PinIcon, PlayIcon, TableIcon, XIcon } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -12,7 +13,8 @@ import type { ScopeChannel } from "@/components/scope/Scope"
 import { assignRoles, LOGIC_SPANS, type DecoderConfig, type Protocol } from "./decoder-config"
 import type { LogicStore } from "./logic-store"
 import { useElementSize } from "@/hooks/use-element-size"
-import { FrameLog, type ChannelFrame, type Packet } from "./frame-log"
+import { type ChannelFrame, type Packet } from "./frame-log"
+import { triggerText, type LogicSession, type TriggerKind } from "./logic-session"
 import { FrameTable } from "./FrameTable"
 
 /** The table's height in this browser, and whether it is shown. */
@@ -73,6 +75,8 @@ const ROLES: Record<Protocol, { key: string; label: string; optional?: boolean }
 
 type Props = React.ComponentProps<"div"> & {
   store: LogicStore
+  /** The decoded rows, the device layer, the search and the trigger: kept while the tab is closed. */
+  session: LogicSession
   version: number
   channels: ScopeChannel[]
   span: number
@@ -103,7 +107,7 @@ function framesIn(packets: readonly Packet[], from: number, to: number): (Channe
  * still), with a UART/SPI/I²C decoder writing the bytes over the signals. Wheel to zoom,
  * drag to pan while held.
  */
-export function LogicAnalyser({ className, store, version, channels, span, onSpanChange, decoder, onDecoderChange, canHold, onHold, onRelease, ...props }: Props) {
+export function LogicAnalyser({ className, store, session, version, channels, span, onSpanChange, decoder, onDecoderChange, canHold, onHold, onRelease, ...props }: Props) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
   // The dock sets its size; a resize redraws even while nothing new arrives (a paused bench).
   const size = useElementSize(canvas)
@@ -113,11 +117,18 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
   const drag = React.useRef<{ x: number; end: number } | null>(null)
   const root = React.useRef<HTMLDivElement>(null)
 
-  // Every frame of the capture, grouped into the table's packets; kept up to date chunk by chunk.
-  const [log] = React.useState(() => new FrameLog())
-  // A sync is idempotent (the same capture end decodes nothing new), so it runs as the render derives from it.
+  // Every frame of the capture, grouped into the table's packets; kept up to date chunk by chunk by
+  // the bench (with this tab closed too). A sync is idempotent (the same capture end decodes nothing
+  // new), so it also runs as the render derives from it: a new decoder setting shows at once.
+  const log = session.log
+  // Session changes (the device picked, the search, the trigger) are not React state: a bump re-renders.
+  const [, bump] = React.useReducer((n: number) => n + 1, 0)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the store's contents
-  const logVersion = React.useMemo(() => (log.sync(store, decoder), log.version), [log, store, version, decoder])
+  const logVersion = React.useMemo(() => (session.sync(store, decoder), log.version), [session, log, store, version, decoder])
+  const protocol = decoder.protocol === "none" ? null : decoder.protocol
+  const stack = protocol ? session.stackFor(protocol) : "off"
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `logVersion` stands for the rows
+  const meaningOf = React.useMemo(() => (protocol ? session.meaningOf(protocol) : undefined), [session, protocol, stack, logVersion])
   const packets = log.packets
   const [selected, setSelected] = React.useState<number | null>(null)
   const [hovered, setHovered] = React.useState<number | null>(null)
@@ -358,13 +369,27 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
   }
 
   /** A row picked in the table: hold the screen with its packet in the middle, zoomed out enough to show it whole. */
-  const selectPacket = (p: Packet) => {
+  function selectPacket(p: Packet) {
     setSelected(p.id)
     const length = p.end - p.start
     const fit = length * 1.25 > span ? (LOGIC_SPANS.find((t) => t >= length * 1.25) ?? LOGIC_SPANS[LOGIC_SPANS.length - 1]) : span
     if (fit !== span) onSpanChange(fit)
     setHeld(true)
     setHoldEnd(Math.min(store.end, (p.start + p.end) / 2 + fit / 2))
+  }
+
+  // A trigger that fired (here or with the tab closed) brings its row up, once, as it is now (it may have grown since).
+  React.useEffect(() => {
+    const p = session.takeFocus()
+    if (!p) return
+    selectPacket(log.packets.find((q) => q.id === p.id) ?? p)
+    bump()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectPacket reads the latest state
+  }, [session, log, logVersion])
+
+  const arm = (kind: TriggerKind) => {
+    session.arm({ kind, query: kind === "match" ? session.query : "" }, store.end)
+    bump()
   }
 
   // The terminal draws each UART line in the colour of its channel.
@@ -518,6 +543,57 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
             <TooltipContent>{tableOpen ? "Hide the frame table" : "Show the decoded frames as a table"}</TooltipContent>
           </Tooltip>
         )}
+        {decoder.protocol !== "none" && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant={session.armed ? "default" : "outline"}
+                        size="xs"
+                        className={cn("h-6 max-w-48 shrink-0 px-1.5 text-[0.6875rem]", session.fired && "border-amber-500 text-amber-700 dark:text-amber-400")}
+                        aria-label="Stop on"
+                      />
+                    }
+                  >
+                    <CrosshairIcon />
+                    <span className="truncate">{session.armed ? `Stop on ${triggerText(session.trigger)}` : session.fired ? `Stopped: ${session.fired.why} · ${formatSI(session.fired.packet.start, "s", 4)}` : "Stop on…"}</span>
+                  </DropdownMenuTrigger>
+                }
+              />
+              <TooltipContent>{session.armed ? "Armed: the bench pauses on the first row that matches" : "Pause the bench on a bus event (single shot)"}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-xs">Pause the bench on the next…</DropdownMenuLabel>
+              </DropdownMenuGroup>
+              <DropdownMenuRadioGroup value={session.armed ? session.trigger.kind : "off"} onValueChange={(v) => arm(v as TriggerKind)}>
+                <DropdownMenuRadioItem value="error" className="text-xs">
+                  row with an error
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="nack" className="text-xs">
+                  NACK (address or byte refused)
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="match" className="text-xs" disabled={!session.query.trim()}>
+                  <span className="truncate">row matching the search{session.query.trim() ? `: ${session.query.trim()}` : " (type one in the table)"}</span>
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="off" className="text-xs">
+                  nothing (off)
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              {session.fired && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="text-xs" onClick={() => arm(session.trigger.kind)}>
+                    Re-arm: {triggerText(session.trigger)}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Select value={String(span)} items={SPAN_ITEMS} onValueChange={(v) => v !== null && onSpanChange(Number(v))}>
           <SelectTrigger size="sm" className="h-6 w-24 text-[0.6875rem] tabular-nums" aria-label="Span">
             <SelectValue />
@@ -551,7 +627,21 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
       {decoder.protocol !== "none" && tableOpen && (
         <>
           <Splitter orientation="horizontal" label="Resize the frame table" className="relative h-px shrink-0 bg-border after:inset-x-0 after:-inset-y-1" {...table.splitter} />
-          <FrameTable log={log} protocol={decoder.protocol as Packet["protocol"]} lineColors={lineColors} packets={packets} version={logVersion} selected={selected} hovered={hovered} onSelect={selectPacket} onHover={setHovered} style={{ height: tableHeight }} className="shrink-0" />
+          <FrameTable
+            log={log}
+            protocol={decoder.protocol as Packet["protocol"]}
+            stack={stack}
+            onStackChange={(id) => {
+              session.setStack(decoder.protocol as Packet["protocol"], id)
+              bump()
+            }}
+            meaningOf={meaningOf}
+            query={session.query}
+            onQueryChange={(q) => {
+              session.setQuery(q)
+              bump()
+            }}
+            lineColors={lineColors} packets={packets} version={logVersion} selected={selected} hovered={hovered} onSelect={selectPacket} onHover={setHovered} style={{ height: tableHeight }} className="shrink-0" />
         </>
       )}
     </div>

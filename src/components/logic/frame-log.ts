@@ -92,7 +92,10 @@ export function decodeRange(src: EdgeSource, cfg: DecoderConfig, from: From, to:
       const s = series(role)
       if (!s) continue
       const channel = cfg.roles[role]
-      for (const f of decodeUart(s, { baud: cfg.baud, ...frame, invert: cfg.invert }, at(channel), to)) out.push({ channel, frame: f })
+      // A frame whose stop bit has not been sampled yet is not there: its last bits would be read
+      // from beyond the capture's end (as idle), a byte the wire never carried.
+      const half = 0.5 / cfg.baud
+      for (const f of decodeUart(s, { baud: cfg.baud, ...frame, invert: cfg.invert }, at(channel), to)) if (f.end - half <= to) out.push({ channel, frame: f })
     }
     // Both lines in time order; a tie keeps RX first (the sort is stable).
     out.sort((a, b) => a.frame.start - b.frame.start)
@@ -418,19 +421,36 @@ export function dataText(bytes: readonly number[], radix: "hex" | "ascii"): stri
 
 export const addrText = (p: Packet) => (p.addr === undefined ? "" : `0x${hex2(p.addr)}`)
 
+/** A search's terms: words, or "a phrase" in quotes; every term must match (lower case). */
+export function searchTerms(query: string): string[] {
+  const out: string[] = []
+  for (const m of query.matchAll(/"([^"]*)"|(\S+)/g)) {
+    const t = (m[1] ?? m[2]).trim().toLowerCase()
+    if (t) out.push(t)
+  }
+  return out
+}
+
 /**
- * Rows a search finds: "0x81" or "81" (a hex byte) matches the address or any data byte; anything
- * else matches the row's words (type, flags, its meaning) case-insensitively. Empty: nothing.
+ * Whether a row has a term: "0x81" or "81" (a hex byte) is its address or any data byte; anything
+ * else is in the row's words (type, flags, data as text, its meaning), case-insensitively.
  */
+export function packetHas(p: Packet, term: string, meaning?: (p: Packet) => { text: string } | null): boolean {
+  const hex = /^(?:0x)?([0-9a-f]{1,2})$/.exec(term)
+  if (hex) {
+    const byte = parseInt(hex[1], 16)
+    return p.addr === byte || p.data.includes(byte) || (p.dataIn?.includes(byte) ?? false)
+  }
+  return [p.type, ...p.flags.map((f) => f.text), dataText(p.data, "ascii"), meaning?.(p)?.text ?? ""].some((s) => s.toLowerCase().includes(term))
+}
+
+/** Rows a search finds: every term of it in the row ("0x3C nack": that address, NACKed). Empty: nothing. */
 export function searchPackets(packets: readonly Packet[], query: string, meaning?: (p: Packet) => { text: string } | null): number[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return []
-  const hex = /^(?:0x)?([0-9a-f]{1,2})$/.exec(q)
-  const byte = hex ? parseInt(hex[1], 16) : null
+  const terms = searchTerms(query)
+  if (!terms.length) return []
   const out: number[] = []
   packets.forEach((p, i) => {
-    if (byte !== null && (p.addr === byte || p.data.includes(byte) || p.dataIn?.includes(byte))) out.push(i)
-    else if (byte === null && [p.type, ...p.flags.map((f) => f.text), dataText(p.data, "ascii"), meaning?.(p)?.text ?? ""].some((s) => s.toLowerCase().includes(q))) out.push(i)
+    if (terms.every((t) => packetHas(p, t, meaning))) out.push(i)
   })
   return out
 }

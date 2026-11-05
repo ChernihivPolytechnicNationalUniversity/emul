@@ -44,6 +44,7 @@ import { TraceStore } from "@/components/scope/trace-store"
 import { LogicAnalyser } from "@/components/logic/LogicAnalyser"
 import { LOGIC_SPANS, DEFAULT_DECODER, type DecoderConfig } from "@/components/logic/decoder-config"
 import { LogicStore } from "@/components/logic/logic-store"
+import { LogicSession } from "@/components/logic/logic-session"
 import { Dock, type DockBadge } from "@/components/dock/Dock"
 import { useDockLayout } from "@/components/dock/use-dock-layout"
 import { DEFAULT_LAYOUT, isVisible, show as showDockTab, toggle, type DockTab } from "@/components/dock/dock-layout"
@@ -287,12 +288,27 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // as a real analyser records whatever window is in front: a byte sent from the Computer tab
   // is in the capture when you come back.
   const logicCapture = logicOpen || (decoder.protocol !== "none" && Object.values(decoder.roles).some(Boolean))
+  // The decoded rows, the device layer and the trigger live here, beside the capture, not in the tab.
+  const [logicSession] = React.useState(() => new LogicSession())
+  const decoderNow = React.useRef(decoder)
+  React.useEffect(() => {
+    decoderNow.current = decoder
+  }, [decoder])
   const onLogic = React.useCallback<NonNullable<Parameters<typeof useSimulation>[2]>["onLogic"] & object>(
     (chunk, probes) => {
       logic.push(chunk, probes)
+      const cfg = decoderNow.current
+      if (cfg.protocol !== "none") {
+        logicSession.sync(logic, cfg)
+        // A fired trigger stops the bench where it happened and brings the analyser up on that row.
+        if (logicSession.check(cfg.protocol)) {
+          setSimRunning(false)
+          showTab("logic")
+        }
+      }
       setLogicVersion(logic.version)
     },
-    [logic],
+    [logic, logicSession, showTab],
   )
 
   // --- the PC's serial ports (the Computer tab) ---------------------------------
@@ -1488,6 +1504,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         return (
           <LogicAnalyser
             store={logic}
+            session={logicSession}
             version={logicVersion}
             channels={scopeChannels}
             span={logicSpan}
