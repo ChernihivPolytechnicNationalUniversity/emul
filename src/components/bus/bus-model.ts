@@ -1,7 +1,7 @@
 import type { NetMap } from "@/schematic/nets"
-import { pinKey, type ComponentDef, type PinDef, type PlacedObject } from "@/schematic/types"
+import { MAX_TAPS, pinKey, type BusProtocol, type BusRole, type ComponentDef, type PinDef, type PlacedObject, type SavedBus } from "@/schematic/types"
 import { DEFAULT_DECODER, ROLE_NAMES, type DecoderConfig } from "@/components/logic/decoder-config"
-import type { StackId } from "@/components/logic/meaning"
+import { STACKS, type StackId } from "@/components/logic/meaning"
 
 /**
  * A bus monitor's model: which nets of the field a watched bus reads, how it is decoded, and how
@@ -13,8 +13,7 @@ import type { StackId } from "@/components/logic/meaning"
  * transaction to log: what it says is the Computer tab's, its frames Logic's.
  */
 
-export type BusProtocol = "i2c" | "spi" | "onewire"
-export type BusRole = "sda" | "scl" | "sck" | "mosi" | "miso" | "cs" | "dq"
+export type { BusProtocol, BusRole, SavedBus }
 
 /** A protocol's signals, in the order a probe set lists them. */
 export const BUS_ROLES: Record<BusProtocol, readonly BusRole[]> = {
@@ -24,7 +23,7 @@ export const BUS_ROLES: Record<BusProtocol, readonly BusRole[]> = {
 }
 
 /** The signals a bus cannot be decoded without. */
-const REQUIRED: Record<BusProtocol, readonly BusRole[]> = { i2c: ["sda", "scl"], spi: ["sck"], onewire: ["dq"] }
+export const REQUIRED: Record<BusProtocol, readonly BusRole[]> = { i2c: ["sda", "scl"], spi: ["sck"], onewire: ["dq"] }
 
 export const PROTOCOL_LABEL: Record<BusProtocol, string> = { i2c: "I²C", spi: "SPI", onewire: "1-Wire" }
 const NAME_STEM: Record<BusProtocol, string> = { i2c: "I2C", spi: "SPI", onewire: "1W" }
@@ -59,7 +58,17 @@ export type BusWatch = {
   options: BusOptions
   /** The bus's probes on the field and its channels in Logic. */
   color: string
+  /**
+   * Whether its probes are on the bus (`resolveBus`): live, every signal it needs on a wired pin;
+   * partial, one on a pin wired to nothing (the part beside it went, and the wire with it);
+   * detached, one with no pin left on the field. Absent: live.
+   */
+  state?: BusState
+  /** The signals not on a wired pin, for the chip's hint. */
+  loose?: BusRole[]
 }
+
+export type BusState = "live" | "partial" | "detached"
 
 /** Bus colours, apart from the scope's channel colours (amber, sky, violet, …) and the live probe's red. */
 export const BUS_COLORS = ["#d946ef", "#06b6d4", "#65a30d", "#e11d48", "#7c3aed", "#0891b2", "#ca8a04", "#059669"] as const
@@ -257,4 +266,101 @@ export function busNets(pins: Partial<Record<BusRole, string>>, nets: Pick<NetMa
 export function nextBusName(protocol: BusProtocol, taken: Iterable<string>): string {
   const used = new Set(taken)
   for (let n = 1; ; n++) if (!used.has(`${NAME_STEM[protocol]}${n}`)) return `${NAME_STEM[protocol]}${n}`
+}
+
+// --- a bus kept with the schematic (B1, B10) ---------------------------------------------------------
+
+
+const ownerOf = (key: string) => key.slice(0, key.lastIndexOf(":"))
+
+/** A pin as the field prints it: "U2.SDA". */
+export function pinText(key: string, ctx: Pick<Ctx, "objects" | "defOf">): string {
+  const cut = key.lastIndexOf(":")
+  const object = ctx.objects.find((o) => o.id === key.slice(0, cut))
+  const def = object && ctx.defOf(object)
+  const pin = def?.pins.find((p) => p.id === key.slice(cut + 1))
+  return object && def ? `${object.props?.ref || def.name}.${pin?.label ?? key.slice(cut + 1)}` : key
+}
+
+/**
+ * Where a signal's probe may sit, the pin picked first, then the others of its net: boards first
+ * (the master is there, and it stays when a slave is swapped), then the rest as the net lists them.
+ */
+export function tapsFor(pins: Partial<Record<BusRole, string>>, ctx: Ctx): Partial<Record<BusRole, string[]>> {
+  const byObject = new Map(ctx.objects.map((o) => [o.id, o]))
+  const isBoard = (key: string) => {
+    const o = byObject.get(ownerOf(key))
+    return !!(o && ctx.defOf(o)?.chip)
+  }
+  const out: Partial<Record<BusRole, string[]>> = {}
+  for (const [role, picked] of Object.entries(pins) as [BusRole, string][]) {
+    const net = ctx.nets.netOfPin(picked)
+    const others = net === undefined ? [] : ctx.nets.pinsOf(net).filter((k) => k !== picked)
+    out[role] = [picked, ...others.filter(isBoard), ...others.filter((k) => !isBoard(k))].slice(0, MAX_TAPS)
+  }
+  return out
+}
+
+export type TapState = "wired" | "loose" | "gone"
+
+/** Where a signal's probe sits now: the first listed pin still on the field and wired, else the first still there. */
+export function resolveTap(list: readonly string[], exists: (pin: string) => boolean, nets: Pick<NetMap, "netOfPin" | "pinsOf">): { pin: string | null; state: TapState } {
+  let loose: string | null = null
+  for (const pin of list) {
+    if (!exists(pin)) continue
+    const net = nets.netOfPin(pin)
+    if (net !== undefined && nets.pinsOf(net).length > 1) return { pin, state: "wired" }
+    loose ??= pin
+  }
+  return loose ? { pin: loose, state: "loose" } : { pin: null, state: "gone" }
+}
+
+/** A saved decoder this build offers for the protocol (a file from a newer build may name one it does not). */
+const stackFor = (protocol: BusProtocol, stack: string): StackId => (STACKS[protocol].some((s) => s.id === stack) ? (stack as StackId) : stackOfPart(undefined, undefined, protocol))
+
+/**
+ * A saved bus as the bench has it now: each signal on the first pin of its list still on the field
+ * and wired, its labels and part from those pins (a part renamed U2 → U5 prints U5), and whether it
+ * still reads the bus. A pure function of the document: every peer of a live session resolves the
+ * same, and Undo of a part's removal brings the probe back by resolving again.
+ */
+export function resolveBus(saved: SavedBus, ctx: Ctx): BusWatch {
+  const present = new Set(ctx.objects.map((o) => o.id))
+  const exists = (pin: string) => present.has(ownerOf(pin))
+  const pins: Partial<Record<BusRole, string>> = {}
+  const labels: Partial<Record<BusRole, string>> = {}
+  const loose: BusRole[] = []
+  let gone = false
+  for (const role of BUS_ROLES[saved.protocol]) {
+    const list = saved.taps[role]
+    if (!list?.length) continue
+    const tap = resolveTap(list, exists, ctx.nets)
+    const needed = REQUIRED[saved.protocol].includes(role)
+    if (tap.state === "gone") {
+      if (needed) gone = true
+      continue
+    }
+    if (tap.state === "loose" && needed) loose.push(role)
+    pins[role] = tap.pin!
+    labels[role] = pinText(tap.pin!, ctx)
+  }
+  const first = REQUIRED[saved.protocol].map((r) => pins[r]).find(Boolean) ?? Object.values(pins)[0] ?? saved.taps[REQUIRED[saved.protocol][0]]?.[0] ?? ""
+  return {
+    id: saved.id,
+    name: saved.name,
+    protocol: saved.protocol,
+    pins: gone ? {} : pins,
+    labels: gone ? {} : labels,
+    device: ownerOf(first),
+    stack: stackFor(saved.protocol, saved.stack),
+    options: { ...DEFAULT_BUS_OPTIONS, ...saved.options },
+    color: saved.color,
+    state: gone ? "detached" : loose.length ? "partial" : "live",
+    ...(loose.length && !gone ? { loose } : {}),
+  }
+}
+
+/** A bus to save from what "Watch bus…" found. */
+export function savedBus(g: Pick<BusGuess, "protocol" | "pins" | "stack">, id: string, name: string, color: string, ctx: Ctx): SavedBus {
+  return { id, name, protocol: g.protocol, taps: tapsFor(g.pins, ctx), stack: g.stack, options: DEFAULT_BUS_OPTIONS, color }
 }

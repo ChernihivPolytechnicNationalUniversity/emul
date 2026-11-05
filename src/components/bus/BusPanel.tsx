@@ -413,15 +413,21 @@ function BusChip({ bus, rate, active, onPick, onChange, onRemove, onLocate, part
   const set = (options: Partial<BusWatch["options"]>) => onChange({ ...bus, options: { ...o, ...options } })
   const signals = BUS_ROLES[bus.protocol].filter((r) => bus.pins[r])
   const stacks = STACKS[bus.protocol]
+  const detached = bus.state === "detached"
+  // A signal on a pin wired to nothing (the part beside it went, and its wires with it): the bus is quiet for that reason.
+  const loose = bus.loose?.map((r) => r.toUpperCase()).join(", ")
+  const where = signals.map((r) => bus.labels[r] ?? r).join(" · ")
+  const title = detached ? `${bus.name}: none of the pins it read are on the field any more. Stop watching it, or watch the bus again from a wire` : loose ? `${where}\n${loose} is on a pin wired to nothing` : where
   return (
-    <span className={cn("flex h-6 shrink-0 items-center rounded-md border", active && "border-primary bg-primary/10")}>
-      <button type="button" aria-pressed={active} onClick={onPick} className="flex h-full items-center gap-1.5 rounded-l-md pr-1 pl-2 whitespace-nowrap hover:bg-accent" title={signals.map((r) => bus.labels[r] ?? r).join(" · ")}>
-        <span className="size-2 rounded-full" style={{ background: bus.color }} />
+    <span className={cn("flex h-6 shrink-0 items-center rounded-md border", active && "border-primary bg-primary/10", detached && "border-dashed text-muted-foreground")}>
+      <button type="button" aria-pressed={active} onClick={onPick} className="flex h-full items-center gap-1.5 rounded-l-md pr-1 pl-2 whitespace-nowrap hover:bg-accent" title={title}>
+        <span className="size-2 rounded-full" style={{ background: detached ? "currentColor" : bus.color }} />
         <span className="font-medium">{bus.name}</span>
         <span className="text-muted-foreground">
           {PROTOCOL_LABEL[bus.protocol]}
-          {rate !== null && ` · ${khzText(rate)} kHz`}
+          {detached ? " · detached" : rate !== null && ` · ${khzText(rate)} kHz`}
         </span>
+        {loose && <span className="size-1.5 rounded-full bg-amber-500" aria-label={`${loose} not wired`} />}
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="size-5 rounded-l-none" aria-label={`${bus.name} settings`} />}>
@@ -431,10 +437,11 @@ function BusChip({ bus, rate, active, onPick, onChange, onRemove, onLocate, part
           <DropdownMenuGroup>
             <DropdownMenuLabel className="text-xs">
               {bus.name} · {PROTOCOL_LABEL[bus.protocol]}
-              <span className="block font-normal text-muted-foreground">{signals.map((r) => bus.labels[r] ?? r).join(" · ")}</span>
+              <span className="block font-normal text-muted-foreground">{detached ? "Detached: its pins are gone from the field" : where}</span>
+              {loose && <span className="block font-normal text-amber-700 dark:text-amber-400">{loose}: on a pin wired to nothing</span>}
             </DropdownMenuLabel>
           </DropdownMenuGroup>
-          <DropdownMenuItem className="text-xs" disabled={!partName(bus.device)} onClick={onLocate}>
+          <DropdownMenuItem className="text-xs" disabled={detached || !partName(bus.device)} onClick={onLocate}>
             <CrosshairIcon /> Show {partName(bus.device) ?? "the part"} on the field
           </DropdownMenuItem>
           <DropdownMenuSeparator />

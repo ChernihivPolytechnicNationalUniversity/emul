@@ -680,12 +680,44 @@ export type HdlModule = {
   builtFrom?: string
 }
 
+export type BusProtocol = "i2c" | "spi" | "onewire"
+export type BusRole = "sda" | "scl" | "sck" | "mosi" | "miso" | "cs" | "dq"
+
+/**
+ * A watched bus, saved with the schematic (emul-kb protocols/research/bus-decisions-lifecycle.md,
+ * B1, B10): what it is, how it is decoded, and where its probes may sit. The monitor is tied to the
+ * bus's nets, not to a part: per signal, the pins of that net in order, the one the user picked
+ * first; the probe sits on the first one still on the field and wired, so a part removed moves it
+ * along the wire and Undo brings it back. Outside the undo history, like `debug`: a setting of the
+ * bench, not an edit. The log is never saved (Export CSV is the way out).
+ */
+export type SavedBus = {
+  /** Unique across the peers of a live session. */
+  id: string
+  /** "I2C1": what the Bus tab and the probes print. */
+  name: string
+  protocol: BusProtocol
+  /** Per signal, the pins its probe may sit on, the user's pick first. */
+  taps: Partial<Record<BusRole, string[]>>
+  /** The device decoder over it (a `StackId`). */
+  stack: string
+  /** SPI's options (I²C and 1-Wire have none). */
+  options: { cpol: 0 | 1; cpha: 0 | 1; spiBits: number; lsbFirst: boolean; csActiveHigh: boolean }
+  color: string
+}
+
+/** Buses per schematic and pins per signal a document may bring (a file, a share link, a peer): more is a payload, not a bench. */
+export const MAX_BUSES = 16
+export const MAX_TAPS = 16
+
 export type Schematic = {
   objects: PlacedObject[]
   wires: Wire[]
   /** Keyed by partKey(objectId, partId). */
   parts: Record<string, PartState>
   library?: HdlModule[]
+  /** Watched buses (the Bus tab's setup). */
+  buses?: SavedBus[]
 }
 
 export const partKey = (object: string, part: string) => `${object}:${part}`

@@ -1,4 +1,4 @@
-import type { HdlModule, PartState, PlacedObject, Schematic, Wire } from "@/schematic/types"
+import type { HdlModule, PartState, PlacedObject, SavedBus, Schematic, Wire } from "@/schematic/types"
 
 const FIRMWARE = ["firmware", "firmwareData", "firmwareBuild"] as const
 
@@ -27,6 +27,8 @@ export function split(doc: Schematic): Map<string, string> {
   doc.wires.forEach((w, i) => out.set(`w:${w.id}`, JSON.stringify({ ...w, z: i })))
   for (const [k, v] of Object.entries(doc.parts)) out.set(`s:${k}`, JSON.stringify(v))
   doc.library?.forEach((m, i) => out.set(`m:${m.id}`, JSON.stringify({ ...m, z: i })))
+  // A bus per element: two peers editing two buses do not clash; one bus is last-writer-wins, as `d:` is.
+  doc.buses?.forEach((b, i) => out.set(`b:${b.id}`, JSON.stringify({ ...b, z: i })))
   return out
 }
 
@@ -43,6 +45,7 @@ export function join(elements: ReadonlyMap<string, string>): Schematic {
   const extra = new Map<string, Partial<PlacedObject> & { firmware?: Record<string, string> }>()
   const wires: Ordered<Wire>[] = []
   const library: Ordered<HdlModule>[] = []
+  const buses: Ordered<SavedBus>[] = []
   const parts: Record<string, PartState> = {}
   const more = (id: string) => extra.get(id) ?? extra.set(id, {}).get(id)!
   for (const [key, raw] of elements) {
@@ -62,6 +65,7 @@ export function join(elements: ReadonlyMap<string, string>): Schematic {
     else if (kind === "w") wires.push(value as Ordered<Wire>)
     else if (kind === "s") parts[id] = value as PartState
     else if (kind === "m") library.push(value as Ordered<HdlModule>)
+    else if (kind === "b") buses.push(value as Ordered<SavedBus>)
   }
   const doc: Schematic = {
     objects: objects.sort(byZ).map((o) => {
@@ -73,5 +77,6 @@ export function join(elements: ReadonlyMap<string, string>): Schematic {
     parts,
   }
   if (library.length) doc.library = library.sort(byZ).map(unz)
+  if (buses.length) doc.buses = buses.sort(byZ).map(unz)
   return doc
 }

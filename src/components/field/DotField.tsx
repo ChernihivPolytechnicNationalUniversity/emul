@@ -23,7 +23,7 @@ import { fieldDetail } from "./detail"
 import { savedTextScale, saveTextScale } from "./text-scale"
 import { buildNets } from "@/schematic/nets"
 import { autoNetColor, semanticNetColor, wireColorVar, AUTO_COLOR_ORDER, DEFAULT_SIGNAL_COLOR, wireColorFor, type WireColorKey } from "@/schematic/wire-colors"
-import { partKey, pinKey, type PinRef, type PlacedObject, type Schematic } from "@/schematic/types"
+import { MAX_BUSES, partKey, pinKey, type PinRef, type PlacedObject, type Schematic } from "@/schematic/types"
 import { afterDefs, defIds, defsQueue, ensureDefs, getDef, getMeta, notifyLibrary, partInitial, pinName, setLibrary } from "@/schematic/registry"
 import { newModuleId, TEMPLATES } from "@/schematic/hdl"
 import type { HdlLanguage } from "emul-shared/hdl"
@@ -55,7 +55,7 @@ import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, t
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
 import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
-import { BUS_ROLES, DEFAULT_BUS_OPTIONS, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, type BusGuess, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
+import { BUS_ROLES, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, resolveBus, savedBus, type BusGuess, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
 import { diagnosePort, padLabel } from "@/components/computer/port-diagnosis"
@@ -64,8 +64,6 @@ import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
 
-/** Buses watched at once: each is up to four probes recorded exactly, and a chip in the Bus tab. */
-const MAX_BUSES = 16
 
 /** Monaco is a few megabytes; it loads the first time the code panel opens, not with the page. */
 const CodePanel = React.lazy(() => import("@/components/code/CodePanel").then((m) => ({ default: m.CodePanel })))
@@ -304,7 +302,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // --- the bus monitor (the Bus tab) ------------------------------------------------
   // Watched buses put probes of their own on the field and are decoded from the same capture,
   // each into the Bus tab's log, which outlives the capture's window.
-  const [buses, setBuses] = React.useState<BusWatch[]>([])
+  const { objects: docObjects, wires: docWires } = sch.doc
+  const [router] = React.useState(() => new Router(designatorRects))
+  const nets = React.useMemo(() => buildNets(docObjects, docWires, grid), [docObjects, docWires, grid])
+  // Kept with the schematic (B1), tied to the nets by a list of pins per signal (B10): resolved
+  // against the document as it is, so a part removed moves a probe along the wire and Undo brings it back.
+  const busCtx = React.useMemo(() => ({ objects: docObjects, nets, defOf: (o: PlacedObject) => getDef(o.def) }), [docObjects, nets])
+  const buses = React.useMemo(() => (sch.doc.buses ?? []).map((b) => resolveBus(b, busCtx)), [sch.doc.buses, busCtx])
   const [busSession] = React.useState(() => new BusSession())
   const [busVersion, setBusVersion] = React.useState(0)
   const busesNow = React.useRef(buses)
@@ -398,9 +402,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   React.useEffect(() => debug.sync(boards.map((o) => boardFromObject(o, getDef(o.def)?.chip ?? ""))), [debug, boards])
   React.useEffect(() => debug.onRunning(simRunning), [debug, simRunning])
 
-  const { objects: docObjects, wires: docWires } = sch.doc
-  const [router] = React.useState(() => new Router(designatorRects))
-  const nets = React.useMemo(() => buildNets(docObjects, docWires, grid), [docObjects, docWires, grid])
   // The scope's probes, and each watched bus's on its lines (read against ground, recorded exactly).
   const simProbes = React.useMemo(() => (buses.length ? [...measure.probes, ...busProbes(buses)] : measure.probes), [measure.probes, buses])
   const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, setPortLines, resetPort, debug: debugApi } = useSimulation(sch.doc, simRunning, {
@@ -707,8 +708,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           restart()
           trace.clear()
           logic.clear()
-          // Another bench: its buses are other wires, and the log of this one's means nothing there.
-          setBuses([])
+          // Another bench: its buses come with it (B1), and the log of this one's means nothing there.
           busSession.reset()
           load(next)
           const rects = next.objects.map((o) => objectRect(o, grid))
@@ -731,7 +731,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         restart()
         trace.clear()
         logic.clear()
-        setBuses([])
         busSession.reset()
         sch.clear()
       },
@@ -1530,24 +1529,24 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       toast.error(`${MAX_BUSES} buses are watched already`, { description: "Stop watching one in the Bus tab (its ⋯ menu) to watch another." })
       return
     }
-    const id = had?.id ?? `bus${nextBusId.current++}`
+    // Unique across the peers of a live session: two of them watching at once must not share a bus.
+    const id = had?.id ?? crypto.randomUUID()
     if (!had) {
       const taken = [...buses.map((b) => b.name), ...[...busSession.info.values()].map((i) => i.name)]
-      const bus: BusWatch = { id, name: nextBusName(g.protocol, taken), protocol: g.protocol, pins: g.pins, labels: g.labels, device: g.device, stack: g.stack, options: DEFAULT_BUS_OPTIONS, color: nextBusColor(buses) }
-      setBuses([...buses, bus])
+      const color = nextBusColor(buses)
+      sch.setBuses((list) => [...list, savedBus(g, id, nextBusName(g.protocol, taken), color, busCtx)])
     }
     busSession.setView({ bus: id })
     setBusVersion(busSession.version)
     showTab("bus")
   })
-  const nextBusId = React.useRef(1)
   // What "Watch bus…" offers for the net right-clicked: the bus already watched there, the buses its
   // pins' names make it part of, or (a net that names nothing) the line on its own.
   const menuBuses = React.useMemo(() => {
     if (!menuNet) return null
     const watched = buses.find((b) => Object.values(b.pins).some((k) => nets.netOfPin(k!) === menuNet))
     if (watched) return { watched, guesses: [] as BusGuess[], line: null, uart: null as UartGuess | null, ports: [] as typeof serialList }
-    const ctx = { objects: docObjects, nets, defOf: (o: PlacedObject) => getDef(o.def) }
+    const ctx = busCtx
     const guesses = detectBuses(menuNet, ctx).slice(0, 3)
     // UART is the Computer tab's (what the line says) and Logic's (its frames): the Bus tab watches I²C, SPI and 1-Wire.
     const uart = detectUart(menuNet, ctx)
@@ -1558,7 +1557,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     // A board's pin functions alone are a guess (D13 may be SCK, or an LED): the line by hand stays on offer.
     const line = guesses.every((g) => g.fromBoard) && first ? { key: first, label: pinName(docObjects, { object: owner!, pin: first.slice(first.lastIndexOf(":") + 1) }), owner: owner! } : null
     return { watched: null, guesses, line, uart, ports }
-  }, [menuNet, buses, nets, docObjects, serialList])
+  }, [menuNet, buses, nets, docObjects, serialList, busCtx])
   const guessText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
   const watchItems = menuBuses && (
     <>
@@ -1636,23 +1635,20 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       setDecoder((d) => (d.protocol === "uart" && d.baud === want.first.baud && d.frame === want.first.frame && d.invert === want.first.invert ? { ...d, baud: u.baud, frame: u.frame, invert: u.invert } : d))
     } else if (performance.now() > want.until) uartFromModel.current = null
   }, [sim])
-  const changeBus = useEvent((bus: BusWatch) => setBuses((list) => list.map((b) => (b.id === bus.id ? bus : b))))
+  /** A bus's name, decoder or options changed in the Bus tab: the saved setup, not its pins (those are the wires'). */
+  const changeBus = useEvent((bus: BusWatch) =>
+    sch.setBuses((list) => list.map((b) => (b.id === bus.id ? { ...b, name: bus.name, stack: bus.stack, options: bus.options, color: bus.color } : b))),
+  )
+  /** Stop watching a bus (its ×): the only way one goes; a part removed only moves its probes (B10). */
   const removeBus = useEvent((id: string) => {
-    const next = buses.filter((b) => b.id !== id)
-    setBuses(next)
+    sch.setBuses((list) => list.filter((b) => b.id !== id))
     // Its rows stay, marked: the log says whose they were until Clear.
-    busSession.sync(logic, next)
+    busSession.sync(
+      logic,
+      buses.filter((b) => b.id !== id),
+    )
     setBusVersion(busSession.version)
   })
-  // A part a bus reads goes off the field: so do the bus's probes (the rows stay, marked removed).
-  React.useEffect(() => {
-    const ids = new Set(sch.doc.objects.map((o) => o.id))
-    const pinOwner = (key: string) => key.slice(0, key.lastIndexOf(":"))
-    setBuses((list) => {
-      const kept = list.filter((b) => Object.values(b.pins).every((k) => ids.has(pinOwner(k!))))
-      return kept.length === list.length ? list : kept
-    })
-  }, [sch.doc.objects])
   const partName = useEvent((object: string) => {
     const o = sch.doc.objects.find((x) => x.id === object)
     return o ? o.props?.ref || getDef(o.def)?.name || object : undefined
