@@ -534,6 +534,8 @@ function Visible({ text }: { text: string }) {
  */
 function HexLine({ row, stamps, ascii, charset }: { row: HexRow; stamps: boolean; ascii: boolean; charset: string }) {
   const [lit, setLit] = React.useState<number | null>(null)
+  // The open row grows in place (the log pushes onto its bytes): its length is what changes.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- see above
   const cells = React.useMemo(() => (ascii && (row.kind === "rx" || row.kind === "tx") ? hexCells(row.bytes, charset) : []), [ascii, row.kind, row.bytes, row.bytes.length, charset])
   if (row.kind === "run") return <RunLine label={row.label ?? ""} />
   if (row.kind === "mark")
