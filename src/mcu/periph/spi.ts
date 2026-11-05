@@ -219,6 +219,13 @@ export class Spi extends RegBlock implements Clocked {
   private enabled() {
     return (this.cr1() & CR1_SPE) !== 0
   }
+  /** SPE set in SPI mode (not I²S): the block owns the pads switched to it (B11). NSS is its own only when SSM is clear. */
+  get spiOn() {
+    return !this.i2sMode() && this.enabled()
+  }
+  get softNss() {
+    return (this.cr1() & CR1_SSM) !== 0
+  }
   private master() {
     return (this.cr1() & CR1_MSTR) !== 0
   }

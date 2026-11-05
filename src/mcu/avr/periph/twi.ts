@@ -8,6 +8,7 @@
  * for SCL to really go high, so a slave stretching the clock holds it back as on the bus.
  * The slave follows the edges the circuit puts on SCL and SDA.
  */
+import type { BusLine } from "@/sim/core-host"
 import { Peripheral, type AvrBus } from "../io"
 import type { AvrMcu } from "../mcu"
 import type { PinOverride } from "../port"
@@ -53,6 +54,13 @@ export class Twi extends Peripheral {
   private shift = 0
   private lastTxAck = false
   private lastByte = false
+
+  /** TWEN set: the block overrides SDA and SCL (§22.2.1), the firmware's word on those pads (B11, T2). */
+  busLine(): BusLine | null {
+    if (!(this.twcr & TWEN) || this.mcu.powerReduced(this.spec.prr)) return null
+    const pad = (p: readonly [number, number]) => ({ port: p[0], pin: p[1] })
+    return { name: this.name, protocol: "i2c", pads: [{ pad: pad(this.spec.pins.sda), role: "sda" }, { pad: pad(this.spec.pins.scl), role: "scl" }] }
+  }
 
   constructor(bus: AvrBus, mcu: AvrMcu, spec: TwiSpec) {
     super(bus)

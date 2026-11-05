@@ -1,6 +1,7 @@
 import { FrameLog, clockOf, packetHas, searchTerms, vouchedFlags, type ChannelFrame, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
 import { MeaningLog, type Meaning } from "@/components/logic/meaning"
-import { busDecoder, busProbeId, type BusProtocol, type BusWatch } from "./bus-model"
+import { BUS_ROLES, busDecoder, busProbeId, type BusProtocol, type BusWatch } from "./bus-model"
+import { edgeFrom } from "@/sim/protocols"
 import { formatSI } from "@/sim/units"
 import { runLabel } from "@/lib/runs"
 
@@ -59,6 +60,40 @@ type Feed = {
   generation: number
   /** The start of the newest row copied in this run: a log decoded afresh does not copy it twice. */
   lastStart: number
+  /** Capture time the bus was first decoded in this run, and whether any transaction came since. */
+  since: number
+  heard: boolean
+}
+
+/**
+ * A watched bus that says nothing (B11): the lines toggle but the protocol finds no transaction
+ * (no START on an I²C pair, no reset pulse on a 1-Wire line) — the wrong wires, or the right ones
+ * swapped; or nothing moves at all. Not a fault: no badge, a note in the tab.
+ */
+export type Quiet = { kind: "noise"; edges: number } | { kind: "idle"; seconds: number }
+
+/**
+ * Whether a decoded packet is the protocol talking, not a decoder reading noise: 1-Wire begins with
+ * a reset pulse, I²C with a START; SPI on a select is a transaction, without one the data must at
+ * least change (a clock and a line stuck at one level read as FF FF FF…).
+ */
+export function isTraffic(p: Pick<Packet, "frames" | "data" | "dataIn">, bus: Pick<BusWatch, "protocol" | "pins">): boolean {
+  if (bus.protocol === "onewire") return p.frames[0]?.frame.text === "RESET"
+  if (bus.protocol === "i2c") return p.frames.some((f) => f.frame.text === "S" || f.frame.text === "Sr")
+  if (bus.pins.cs) return p.data.length > 0 || (p.dataIn?.length ?? 0) > 0
+  const bytes = [...p.data, ...(p.dataIn ?? [])]
+  return bytes.some((b) => b !== bytes[0])
+}
+
+/** How long a bus is given before it is called quiet, in simulated seconds, and how many edges make "noise". */
+export const QUIET_AFTER_S = 2
+export const QUIET_EDGES = 64
+
+/** An edge count as the note prints it: two significant figures, so a busy wire does not redraw the tab on every chunk. */
+const roughly = (n: number) => {
+  if (n < 100) return n
+  const step = 10 ** (Math.floor(Math.log10(n)) - 1)
+  return Math.floor(n / step) * step
 }
 
 /**
@@ -96,6 +131,8 @@ export class BusSession {
   errorsTotal = 0
   private feeds = new Map<string, Feed>()
   readonly info = new Map<string, BusInfo>()
+  /** Buses watched for a while with nothing decoded, by id (see `Quiet`). */
+  private quietNow = new Map<string, Quiet>()
   private lastEnd = 0
   /** The tab's view, kept while it is closed: one bus or all, one run or all, faults only, the search. */
   view: { bus: string | null; run: number | null; errorsOnly: boolean; query: string } = { bus: null, run: null, errorsOnly: false, query: "" }
@@ -173,6 +210,7 @@ export class BusSession {
   reset() {
     this.clear()
     this.feeds.clear()
+    this.quietNow.clear()
     this.info.clear()
     this.run = 1
     this.runStarted = [Date.now()]
@@ -189,6 +227,7 @@ export class BusSession {
   restart() {
     for (const id of this.feeds.keys()) this.settle(id)
     this.feeds.clear()
+    this.quietNow.clear()
     this.run++
     this.runStarted[this.run - 1] = Date.now()
     this.lastEnd = 0
@@ -223,6 +262,7 @@ export class BusSession {
         this.settle(id)
         this.info.set(id, { ...info, removed: true })
         this.feeds.delete(id)
+        this.quietNow.delete(id)
         changed = true
       }
     }
@@ -235,7 +275,7 @@ export class BusSession {
       }
       let feed = this.feeds.get(bus.id)
       if (!feed) {
-        feed = { log: new FrameLog(), meanings: new MeaningLog(), consumed: 0, generation: -1, lastStart: -Infinity }
+        feed = { log: new FrameLog(), meanings: new MeaningLog(), consumed: 0, generation: -1, lastStart: -Infinity, since: src.end, heard: false }
         this.feeds.set(bus.id, feed)
       }
       feed.log.sync(src, busDecoder(bus))
@@ -254,6 +294,8 @@ export class BusSession {
         fresh.push(withStretch({ key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p) }, stretchOf(src, bus, p)))
       }
       // The newest transaction, still open: shown, and changed only when it did (a quiet bus costs nothing).
+      if (!feed.heard) feed.heard = closed.some((p) => isTraffic(p, bus)) || feed.log.openPackets.some((p) => isTraffic(p, bus))
+      if (this.judgeQuiet(src, bus, feed)) changed = true
       const last = feed.log.openPackets.filter((p) => p.start > feed!.lastStart)
       const p = last[last.length - 1]
       const was = this.openRows.get(bus.id)
@@ -277,6 +319,29 @@ export class BusSession {
     }
     if (changed) this.version++
     return changed
+  }
+
+  /** Why a watched bus has logged nothing yet, once it has been given the time; null while it talks or it is early. */
+  quietOf(id: string): Quiet | null {
+    return this.quietNow.get(id) ?? null
+  }
+
+  private judgeQuiet(src: EdgeSource, bus: BusWatch, feed: Feed): boolean {
+    const had = this.quietNow.get(bus.id)
+    let now: Quiet | undefined
+    if (!feed.heard && src.end - feed.since >= QUIET_AFTER_S) {
+      let edges = 0
+      for (const role of BUS_ROLES[bus.protocol]) {
+        const s = bus.pins[role] ? src.edges(busProbeId(bus.id, role)) : null
+        if (s) edges += s.count - edgeFrom(s, feed.since)
+      }
+      if (edges >= QUIET_EDGES) now = { kind: "noise", edges: roughly(edges) }
+      else if (edges === 0) now = { kind: "idle", seconds: Math.floor(src.end - feed.since) }
+    }
+    if (!now) return had ? this.quietNow.delete(bus.id) : false
+    if (had && had.kind === now.kind && (had.kind === "noise" ? had.edges === (now as { edges: number }).edges : had.seconds === (now as { seconds: number }).seconds)) return false
+    this.quietNow.set(bus.id, now)
+    return true
   }
 
   /**

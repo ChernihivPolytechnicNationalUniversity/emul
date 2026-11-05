@@ -215,6 +215,10 @@ export class I2c extends RegBlock implements Clocked {
   private enabled() {
     return (this.regs[0] & 1) !== 0
   }
+  /** PE set: the block owns the pads switched to it (the field's "Watch bus" offers it, B11). */
+  get on() {
+    return this.enabled()
+  }
   /** SCL low and high periods in core cycles. */
   private timing(): { low: number; high: number } {
     const scale = this.hclkHz / this.pclkHz

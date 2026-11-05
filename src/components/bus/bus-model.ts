@@ -1,4 +1,6 @@
 import type { NetMap } from "@/schematic/nets"
+import type { BusLine } from "@/sim/core-host"
+import { parsePad, type PadRef } from "@/mcu/pads"
 import { MAX_TAPS, pinKey, type BusProtocol, type BusRole, type ComponentDef, type PinDef, type PlacedObject, type SavedBus } from "@/schematic/types"
 import { DEFAULT_DECODER, ROLE_NAMES, type DecoderConfig } from "@/components/logic/decoder-config"
 import { STACKS, type StackId } from "@/components/logic/meaning"
@@ -142,14 +144,18 @@ export type LineGuess<P extends LineProtocol = LineProtocol, R extends LineRole 
   stack: StackId
   /**
    * Whose word it is (B11): "part", the part's pins declare the bus (`PinDef.bus`) — offered at
-   * the top of the menu; "board", only names (a board pin whose alternate function is SCK, a
+   * the top of the menu; "firmware", an I²C/SPI block the firmware switched on owns the pads now
+   * (`CoreStatus.buses`) — on top too, marked "set up by firmware"; "board", only names (a board pin whose alternate function is SCK, a
    * label "CLK" with no bus behind it) — offered in the manual path, since the same pin may just
    * as well drive an LED or read an encoder.
    */
   evidence: Evidence
+  /** The MCU block behind a firmware guess: "I2C1", "TWI". */
+  unit?: string
 }
 
-export type Evidence = "part" | "board"
+export type Evidence = "part" | "firmware" | "board"
+const EVIDENCE_RANK: Record<Evidence, number> = { part: 0, firmware: 1, board: 2 }
 
 /** Whether a pin declares this signal of this bus. */
 const declares = (pin: PinDef, protocol: LineProtocol, role: LineRole) => pin.bus?.protocol === protocol && pin.bus.role === role
@@ -163,6 +169,8 @@ type Ctx = {
   objects: readonly PlacedObject[]
   nets: Pick<NetMap, "pinsOf" | "netOfPin">
   defOf: (o: PlacedObject) => ComponentDef | undefined
+  /** The I²C/SPI blocks a board's firmware runs now, by board object id (absent: nothing runs, or no snapshot yet). */
+  firmware?: (object: string) => readonly BusLine[] | undefined
 }
 
 /** The protocols a signal belongs to. */
@@ -251,8 +259,60 @@ export function detectLines(net: string, ctx: Ctx): LineGuess[] {
       }
     }
   }
-  // A part that declares the bus first; names after, best first.
-  return [...best.values()].sort((a, b) => (a.evidence === b.evidence ? b.score - a.score : a.evidence === "part" ? -1 : 1)).map(({ score: _s, ...g }) => g)
+  const named = [...best.values()].map(({ score: _s, ...g }) => ({ g, score: _s }))
+  // The firmware's blocks on the net (T2), unless a part's declaration already names the same bus.
+  const fromFirmware = firmwareLines(net, ctx).filter((f) => !named.some(({ g }) => g.evidence === "part" && g.protocol === f.protocol && sameBus(g.pins, f.pins, ctx.nets)))
+  // A part that declares the bus first, then what the firmware set up; names after, best first.
+  return [...named, ...fromFirmware.map((g) => ({ g, score: 0 }))]
+    .sort((a, b) => (a.g.evidence === b.g.evidence ? b.score - a.score : EVIDENCE_RANK[a.g.evidence] - EVIDENCE_RANK[b.g.evidence]))
+    .map(({ g }) => g)
+}
+
+const samePad = (a: PadRef, b: PadRef) => a.port === b.port && a.pin === b.pin
+
+/** Whether every net a part's guess reads is one the firmware's block reads too: one bus, said twice. */
+function sameBus(part: Partial<Record<LineRole, string>>, block: Partial<Record<LineRole, string>>, nets: Ctx["nets"]) {
+  const theirs = new Set(Object.values(block).map((k) => nets.netOfPin(k!)))
+  return Object.values(part).every((k) => theirs.has(nets.netOfPin(k!)))
+}
+
+/**
+ * The I²C and SPI blocks the firmware of a board on the net switched on, whose pads reach the net
+ * (B11, T2): "U1 I2C1 (PB8, PB9)". Each of the block's other pads is the board pin that carries it,
+ * the one wired to something first (an Uno's D13 and its ICSP SCK are one pad); a pad no pin of
+ * the board brings out (Discovery's on-board accelerometer lines) is left out.
+ */
+function firmwareLines(net: string, ctx: Ctx): BusGuess[] {
+  if (!ctx.firmware) return []
+  const byObject = new Map(ctx.objects.map((o) => [o.id, o]))
+  const out: BusGuess[] = []
+  const seen = new Set<string>()
+  for (const key of ctx.nets.pinsOf(net)) {
+    const cut = key.lastIndexOf(":")
+    const object = byObject.get(key.slice(0, cut))
+    const def = object && ctx.defOf(object)
+    const pin = def?.chip ? def.pins.find((p) => p.id === key.slice(cut + 1)) : undefined
+    const here = pin?.mcu ? parsePad(pin.mcu) : null
+    if (!object || !def || !here) continue
+    for (const line of ctx.firmware(object.id) ?? []) {
+      if (!line.pads.some((p) => samePad(p.pad, here)) || seen.has(`${object.id}/${line.name}`)) continue
+      seen.add(`${object.id}/${line.name}`)
+      const name = object.props?.ref || def.name
+      const pins: Partial<Record<BusRole, string>> = {}
+      const labels: Partial<Record<BusRole, string>> = {}
+      for (const { pad, role } of line.pads) {
+        if (pins[role]) continue
+        const carriers = def.pins.filter((q) => q.mcu && parsePad(q.mcu) && samePad(parsePad(q.mcu)!, pad))
+        const q = carriers.find((c) => pinKey(object.id, c.id) === key) ?? carriers.find((c) => wired(ctx, pinKey(object.id, c.id))) ?? carriers[0]
+        if (!q) continue
+        pins[role] = pinKey(object.id, q.id)
+        labels[role] = `${name}.${q.label}`
+      }
+      if (!complete(line.protocol, pins)) continue
+      out.push({ protocol: line.protocol, pins, labels, device: object.id, stack: stackOfPart(undefined, undefined, line.protocol), evidence: "firmware", unit: line.name })
+    }
+  }
+  return out
 }
 
 /** The buses a net may be part of, best first (`detectLines` without the UART line). */

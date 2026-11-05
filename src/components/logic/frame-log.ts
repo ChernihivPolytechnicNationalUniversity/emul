@@ -391,7 +391,9 @@ function groupOneWire(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
   const out: Omit<Packet, "id">[] = []
   let cur: Omit<Packet, "id"> | null = null
   for (const f of frames) {
-    if (f.frame.text === "RESET" || !cur) {
+    // A reset opens a row; so does the cap, which bounds a line that never resets (another
+    // protocol's clock read as slots): one row of it grew without end and blew the stack.
+    if (f.frame.text === "RESET" || !cur || cur.data.length >= MAX_SELECT_WORDS) {
       cur = {
         start: f.frame.start,
         end: f.frame.end,
@@ -417,8 +419,15 @@ function groupOneWire(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
       })
   }
   for (const p of out) {
-    p.flags.push(...errorFlags(p.frames).filter((fl) => fl.text !== "CRC BAD"))
-    if (p.frames[0]?.frame.text === "RESET" && !p.frames.some((f) => f.frame.text === "PRESENCE")) p.flags.push({ text: "no presence", tone: "error" })
+    // Each fault once: a row of noise has a slot error per bit.
+    const said = new Set(p.flags.map((fl) => fl.text))
+    for (const fl of errorFlags(p.frames)) {
+      if (fl.text === "CRC BAD" || said.has(fl.text)) continue
+      said.add(fl.text)
+      p.flags.push(fl)
+    }
+    if (p.frames[0]?.frame.text !== "RESET") p.flags.push({ text: "no reset", tone: "error" })
+    else if (!p.frames.some((f) => f.frame.text === "PRESENCE")) p.flags.push({ text: "no presence", tone: "error" })
   }
   return out
 }

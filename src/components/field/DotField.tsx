@@ -1543,11 +1543,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   // What "Watch bus…" offers for the net right-clicked: the bus already watched there, the buses its
   // pins' names make it part of, or (a net that names nothing) the line on its own.
+  // The firmware's blocks are read as the menu opens, not on every snapshot (B11, T2).
+  const simNow = React.useRef(sim)
+  simNow.current = sim
   const menuBuses = React.useMemo(() => {
     if (!menuNet) return null
     const watched = buses.find((b) => Object.values(b.pins).some((k) => nets.netOfPin(k!) === menuNet))
     if (watched) return { watched, guesses: [] as BusGuess[], line: null, uart: null as UartGuess | null, ports: [] as typeof serialList }
-    const ctx = busCtx
+    const ctx = { ...busCtx, firmware: (object: string) => simNow.current?.mcu(object)?.buses }
     const guesses = detectBuses(menuNet, ctx)
     // UART is the Computer tab's (what the line says) and Logic's (its frames): the Bus tab watches I²C, SPI and 1-Wire.
     const uart = detectUart(menuNet, ctx)
@@ -1559,6 +1562,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const line = first ? { key: first, label: pinName(docObjects, { object: owner!, pin: first.slice(first.lastIndexOf(":") + 1) }), owner: owner! } : null
     return { watched: null, guesses, line, uart, ports }
   }, [menuNet, buses, nets, docObjects, serialList, busCtx])
+  const refOf = (id: string) => {
+    const o = docObjects.find((x) => x.id === id)
+    return (o && (o.props?.ref || getDef(o.def)?.name)) ?? id
+  }
+  /** A firmware block's pins without the board's name, which the item already gives: "D14, D15". */
+  const pinsText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]!.slice(g.labels[r]!.indexOf(".") + 1)] : [])).join(", ")
   const guessText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
   const watchItems = menuBuses && (
     <>
@@ -1567,13 +1576,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       ) : null}
       {!menuBuses.watched &&
         menuBuses.guesses
-          .filter((g) => g.evidence === "part")
+          .filter((g) => g.evidence !== "board")
           .slice(0, 3)
           .map((g) => (
-            <ContextMenuItem key={g.protocol} onClick={() => watchBus(g)}>
-              <span className="truncate">
-                Watch bus: {PROTOCOL_LABEL[g.protocol]} <span className="text-muted-foreground">{guessText(g)}</span>
+            <ContextMenuItem key={`${g.protocol}/${g.unit ?? g.device}`} onClick={() => watchBus(g)} className={g.evidence === "firmware" ? "flex-col items-start gap-0" : undefined}>
+              <span className="max-w-full truncate">
+                Watch bus: {PROTOCOL_LABEL[g.protocol]} <span className="text-muted-foreground">{g.unit ? `${refOf(g.device)} ${g.unit} (${pinsText(g)})` : guessText(g)}</span>
               </span>
+              {/* The firmware's word, not a part's: said under the item, where a long name cannot cut it off. */}
+              {g.evidence === "firmware" && <span className="text-muted-foreground text-xs">set up by firmware</span>}
             </ContextMenuItem>
           ))}
       {menuBuses.ports.map((src) => (
@@ -1588,7 +1599,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           <ContextMenuSubContent className="w-72">
             {/* What the pins' names allow (a board's alternate functions, a label with no bus behind it): the user's call. */}
             {menuBuses.guesses
-              .filter((g) => g.evidence === "board")
+              // A bus the firmware runs on the same wires is on top already: the names add nothing.
+              .filter((g) => g.evidence === "board" && !menuBuses.guesses.some((f) => f.evidence === "firmware" && f.protocol === g.protocol))
               .map((g) => (
                 <ContextMenuItem key={g.protocol} onClick={() => watchBus(g)}>
                   <span className="truncate">

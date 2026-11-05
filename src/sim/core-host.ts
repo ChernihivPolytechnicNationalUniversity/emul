@@ -60,6 +60,13 @@ export type UsartLine = {
   pads: UsartPadState[]
 }
 
+/**
+ * An I²C or SPI block the firmware switched on, with the pads it owns now (enabled and the GPIO
+ * switched to it): the firmware's word on what a wire carries, which the field's "Watch bus…" offers
+ * beside a part's declaration (B11, T2). Disabled blocks and pads left as GPIO are not listed.
+ */
+export type BusLine = { name: string; protocol: "i2c" | "spi"; pads: { pad: PadRef; role: "sda" | "scl" | "sck" | "mosi" | "miso" | "cs" }[] }
+
 /** A pad a USART may use, and whether it does now: the GPIO switched to it ("AF7") or not ("input"). */
 export type UsartPadState = { pad: PadRef; dir: "tx" | "rx"; routed: boolean; mode: string; /** The alternate function that routes it (STM32). */ af?: number }
 
@@ -95,6 +102,8 @@ export type CoreStatus = {
   labels?: { clock?: string; power?: string; reset?: string; noClock?: string; fuses?: string }
   /** The chip's serial blocks as the firmware set them. */
   uarts?: UsartLine[]
+  /** The I²C and SPI blocks the firmware runs, with the pads they own. */
+  buses?: BusLine[]
 }
 
 /** An exact-time edge a core put on a pad. */
@@ -429,6 +438,7 @@ export function statusOf(mcu: Stm32, host: CoreStatus["host"]): CoreStatus {
     faults: mcu.cpu.scs.faults.slice(-5).map((f) => `${f.detail} at 0x${f.pc.toString(16)}`),
     unmodelled: mcu.unmodelled.summary(),
     uarts: mcu.uartLines(),
+    buses: mcu.busLines(),
     resets: mcu.resets,
     lastReset: mcu.lastReset,
     backupKept: mcu.backupKept,

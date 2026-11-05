@@ -34,7 +34,7 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
-import type { UsartLine } from "@/sim/core-host"
+import type { BusLine, UsartLine } from "@/sim/core-host"
 
 const LOAD_AVERAGED_OVER_SECONDS = 0.01
 const FLASH_BASE = 0x08000000
@@ -141,6 +141,8 @@ export class Stm32 {
   readonly usart: Usart[] = []
   /** Each USART's TX/RX pads, as the datasheet's alternate-function table lists them. */
   private readonly usartPadsOf = new Map<Usart, UsartPad[]>()
+  private readonly spiPadsOf = new Map<Spi, SpiPad[]>()
+  private readonly i2cPadsOf = new Map<I2c, I2cPad[]>()
   readonly spi: Spi[] = []
   readonly i2c: I2c[] = []
   readonly dma: Dma[] = []
@@ -493,6 +495,7 @@ export class Stm32 {
       x.reschedule = () => this.schedule()
       x.onActive = (on) => this.setActive(x, on)
       x.onOut = (line, level, lag) => this.driveSpi(pads, line, level, lag)
+      this.spiPadsOf.set(x, pads)
       x.i2sClock = () => this.i2sClock()
       x.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
@@ -512,6 +515,7 @@ export class Stm32 {
       x.reschedule = () => this.schedule()
       x.onActive = (on) => this.setActive(x, on)
       x.onOut = (line, level) => this.driveI2c(pads, line, level)
+      this.i2cPadsOf.set(x, pads)
       x.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
         const key = p.port * 16 + p.pin
@@ -1445,6 +1449,31 @@ export class Stm32 {
       })
       return { name: u.spec.name, ...f, pads }
     })
+  }
+
+  /**
+   * The I²C and SPI blocks switched on, each with the pads routed to it now (MODER = AF and AFR its
+   * function): what the firmware says the wires carry, whatever is wired to them (B11, T2).
+   */
+  busLines(): BusLine[] {
+    const out: BusLine[] = []
+    for (const x of this.i2c) {
+      if (!x.on) continue
+      const pads = (this.i2cPadsOf.get(x) ?? []).filter((p) => this.padHasAf(p.port, p.pin, p.af)).map((p) => ({ pad: { port: p.port, pin: p.pin }, role: p.line === "SDA" ? ("sda" as const) : ("scl" as const) }))
+      if (pads.length) out.push({ name: x.spec.name, protocol: "i2c", pads })
+    }
+    const SPI_ROLE = { SCK: "sck", MOSI: "mosi", MISO: "miso", NSS: "cs" } as const
+    for (const x of this.spi) {
+      if (!x.spiOn) continue
+      const pads = (this.spiPadsOf.get(x) ?? []).flatMap((p) => {
+        if (p.line === "MCK" || !this.padHasAf(p.port, p.pin, p.af)) return []
+        // NSS managed in software (SSM): the pad is not the block's, whatever its AF says.
+        if (p.line === "NSS" && x.softNss) return []
+        return [{ pad: { port: p.port, pin: p.pin }, role: SPI_ROLE[p.line as keyof typeof SPI_ROLE] }]
+      })
+      if (pads.length) out.push({ name: x.spec.name, protocol: "spi", pads })
+    }
+    return out
   }
 
   private padHasAf(port: number, pin: number, af: number) {

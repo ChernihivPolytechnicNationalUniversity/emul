@@ -15,6 +15,8 @@ import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "
 import type { CoreHost, CoreStatus, OutEdge, PanelWiring } from "./core-host"
 import { SupplyLoad } from "./supply-load"
 import { Usart } from "@/mcu/avr/periph/usart"
+import { Spi } from "@/mcu/avr/periph/spi"
+import { Twi } from "@/mcu/avr/periph/twi"
 
 const SLEEP_LABEL: Record<SleepMode, string> = {
   idle: "Idle",
@@ -276,6 +278,7 @@ export class AvrCore implements CoreHost {
       debug: m.debugStop,
       host: "in-process",
       uarts: m.peripherals.flatMap((p) => (p instanceof Usart ? [p.lineFormat(m.firmware && !problem ? m.hz : 0)] : [])),
+      buses: m.peripherals.flatMap((p) => (p instanceof Twi || p instanceof Spi ? [p.busLine()].filter((b) => b !== null) : [])),
       labels: {
         clock: m.clockLabel(),
         power: m.sleepMode ? SLEEP_LABEL[m.sleepMode] : "active",

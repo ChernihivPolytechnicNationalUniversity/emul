@@ -88,6 +88,8 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
    * without it the waveform follows only if it is on screen. Says where the row is.
    */
   onReveal: (row: BusRow, open: boolean) => RevealResult
+  /** Set which net is which signal of a bus (the roles popover, B11). */
+  onSignals?: (id: string) => void
 }
 
 /**
@@ -98,7 +100,7 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  * decoder and SPI's options, finds its part on the field, stops watching it. UART is not here:
  * its text is the Computer tab's, its frames Logic's.
  */
-export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, className, ...props }: Props) {
+export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, onSignals, className, ...props }: Props) {
   const root = React.useRef<HTMLDivElement>(null)
   const header = React.useRef<HTMLDivElement>(null)
   const width = useElementSize(root).width || 1200
@@ -313,6 +315,30 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
           <DownloadIcon /> CSV
         </Button>
       </div>
+      {/* A watched bus that says nothing (B11): told once it has had the time, not as a fault (no badge). */}
+      {buses.flatMap((b) => {
+        const q = session.quietOf(b.id)
+        if (!q) return []
+        const signals = BUS_ROLES[b.protocol].filter((r) => b.pins[r]).map((r) => r.toUpperCase())
+        return [
+          <div key={b.id} role="status" className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-amber-500/8 px-2 py-1 text-amber-800 dark:text-amber-300">
+            <span className="font-medium">{b.name}</span>
+            <span className="min-w-0 flex-1">
+              {q.kind === "noise"
+                ? `No ${PROTOCOL_LABEL[b.protocol]} traffic in ${q.edges.toLocaleString()} edges: the probes may sit on other signals, or the right ones swapped.`
+                : `${signals.join(" and ")} ${signals.length > 1 ? "have" : "has"} not moved for ${q.seconds} s: nothing drives ${signals.length > 1 ? "them" : "it"} yet.`}
+            </span>
+            {onSignals && (
+              <Button variant="outline" size="xs" className="h-5 px-2 text-[0.6875rem]" onClick={() => onSignals(b.id)}>
+                Signals…
+              </Button>
+            )}
+            <Button variant="ghost" size="xs" className="h-5 px-2 text-[0.6875rem]" onClick={() => onRemove(b.id)}>
+              Stop watching
+            </Button>
+          </div>,
+        ]
+      })}
       {/* The header follows the list's sideways scroll (a pane too narrow for the columns). */}
       <div ref={header} className="shrink-0 overflow-hidden border-b">
       <div role="row" className={cn(GRID, "h-6 items-center font-medium text-muted-foreground")} style={{ gridTemplateColumns: grid, minWidth }}>
@@ -380,7 +406,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
       >
         {shownRows.length === 0 ? (
           <p className="px-2 py-3 text-muted-foreground">
-            {buses.length === 0 ? "No bus watched yet. Right-click a wire on the field and pick Watch bus…: the probes go on its lines and every transaction lands here." : errorsOnly ? "No faults so far." : "Waiting for traffic: run the bench."}
+            {buses.length === 0 ? "No bus watched yet. Right-click a wire on the field and pick Watch bus…: the probes go on its lines and every transaction lands here." : errorsOnly ? "No faults so far." : "Waiting for traffic."}
           </p>
         ) : (
           <div style={{ height: virtualizer.getTotalSize(), position: "relative", minWidth }}>
