@@ -1,6 +1,6 @@
 import { FrameLog, packetHas, searchTerms, vouchedFlags, type ChannelFrame, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
 import { MeaningLog, type Meaning } from "@/components/logic/meaning"
-import { BUS_ROLES, busDecoder, busProbeId, estimateBaud, type BusProtocol, type BusWatch } from "./bus-model"
+import { busDecoder, type BusProtocol, type BusWatch } from "./bus-model"
 
 /** Transactions the Bus tab keeps, across every bus: the oldest go first (64K, Corelis BusPro-I's default buffer). */
 export const MAX_BUS_ROWS = 65_536
@@ -41,8 +41,6 @@ type Feed = {
   generation: number
   /** The start of the newest row copied in this run: a log decoded afresh does not copy it twice. */
   lastStart: number
-  /** The baud the line was measured at, once it said enough (auto-baud). */
-  baud: number | null
 }
 
 /** A row's result flags as the Bus tab reads them: an address NACK its device decoder explains is a note. */
@@ -124,11 +122,6 @@ export class BusSession {
     return this.closedRows.length
   }
 
-  /** The baud a bus is decoded at: its own, or the one measured off the line. */
-  baudOf(bus: BusWatch): number | null {
-    return bus.options.autoBaud && bus.protocol === "uart" ? (this.feeds.get(bus.id)?.baud ?? null) : bus.options.baud
-  }
-
   /** Empty the log; the buses stay watched, and what they decoded before is not logged again. */
   clear() {
     this.closedRows = []
@@ -207,12 +200,10 @@ export class BusSession {
       }
       let feed = this.feeds.get(bus.id)
       if (!feed) {
-        feed = { log: new FrameLog(), meanings: new MeaningLog(), consumed: 0, generation: -1, lastStart: -Infinity, baud: null }
+        feed = { log: new FrameLog(), meanings: new MeaningLog(), consumed: 0, generation: -1, lastStart: -Infinity }
         this.feeds.set(bus.id, feed)
       }
-      const baud = this.resolveBaud(feed, bus, src)
-      if (baud === null) continue
-      feed.log.sync(src, busDecoder(bus, baud))
+      feed.log.sync(src, busDecoder(bus))
       if (feed.log.generation !== feed.generation) {
         feed.generation = feed.log.generation
         feed.consumed = 0
@@ -268,26 +259,6 @@ export class BusSession {
     }
   }
 
-  private resolveBaud(feed: Feed, bus: BusWatch, src: EdgeSource): number | null {
-    if (bus.protocol !== "uart" || !bus.options.autoBaud) {
-      feed.baud = null
-      return bus.options.baud
-    }
-    if (feed.baud !== null) return feed.baud
-    // Either line will do; the busier one says it sooner.
-    for (const role of BUS_ROLES.uart) {
-      if (!bus.pins[role]) continue
-      const s = src.edges(busProbeId(bus.id, role))
-      const b = s && estimateBaud(s, bus.options)
-      if (b) {
-        feed.baud = b
-        this.version++
-        return b
-      }
-    }
-    return null
-  }
-
   /**
    * Every watched bus's decoded frames that reach into [from, to], with the key of the row each
    * belongs to: the Logic tab draws them over the bus's channels, its own decoder untouched.
@@ -322,13 +293,6 @@ export class BusSession {
 
   setView(v: Partial<BusSession["view"]>) {
     this.view = { ...this.view, ...v }
-    this.version++
-  }
-
-  /** Forget a bus's measured baud: the line will be measured again (the firmware changed rate). */
-  remeasure(bus: string) {
-    const f = this.feeds.get(bus)
-    if (f) f.baud = null
     this.version++
   }
 }

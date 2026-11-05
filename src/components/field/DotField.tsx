@@ -54,7 +54,7 @@ import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, t
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
 import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
-import { BUS_ROLES, DEFAULT_BUS_OPTIONS, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, nextBusColor, nextBusName, type BusGuess, type BusWatch } from "@/components/bus/bus-model"
+import { BUS_ROLES, DEFAULT_BUS_OPTIONS, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, type BusGuess, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore } from "@/components/computer/serial-store"
 import { PortNamer, serialSources, type PortFormat } from "@/components/computer/sources"
@@ -1505,7 +1505,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // --- the Bus tab's actions -----------------------------------------------------------
   /** Watch a bus found from a wire: its probes go down, the Bus tab comes up on it (asked for, so no surprise). */
   const watchBus = useEvent((g: BusGuess) => {
-    if (g.protocol === "uart") return decodeUartInLogic(g)
     const key = busNets(g.pins, nets)
     const had = buses.find((b) => busNets(b.pins, nets) === key)
     if (!had && buses.length >= MAX_BUSES) {
@@ -1528,11 +1527,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const menuBuses = React.useMemo(() => {
     if (!menuNet) return null
     const watched = buses.find((b) => Object.values(b.pins).some((k) => nets.netOfPin(k!) === menuNet))
-    if (watched) return { watched, guesses: [] as BusGuess[], line: null, uart: null, ports: [] as typeof serialList }
-    const found = detectBuses(menuNet, { objects: docObjects, nets, defOf: (o) => getDef(o.def) })
+    if (watched) return { watched, guesses: [] as BusGuess[], line: null, uart: null as UartGuess | null, ports: [] as typeof serialList }
+    const ctx = { objects: docObjects, nets, defOf: (o: PlacedObject) => getDef(o.def) }
+    const guesses = detectBuses(menuNet, ctx).slice(0, 3)
     // UART is the Computer tab's (what the line says) and Logic's (its frames): the Bus tab watches I²C, SPI and 1-Wire.
-    const guesses = found.filter((g) => g.protocol !== "uart").slice(0, 3)
-    const uart = found.find((g) => g.protocol === "uart") ?? null
+    const uart = detectUart(menuNet, ctx)
     const onNet = new Set(nets.pinsOf(menuNet).map((k) => k.slice(0, k.lastIndexOf(":"))))
     const ports = serialList.filter((src) => onNet.has(src.object))
     const first = nets.pinsOf(menuNet)[0]
@@ -1541,7 +1540,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const line = guesses.every((g) => g.fromBoard) && first ? { key: first, label: pinName(docObjects, { object: owner!, pin: first.slice(first.lastIndexOf(":") + 1) }), owner: owner! } : null
     return { watched: null, guesses, line, uart, ports }
   }, [menuNet, buses, nets, docObjects, serialList])
-  const guessText = (g: BusGuess) => BUS_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
+  const guessText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
   const watchItems = menuBuses && (
     <>
       {menuBuses.watched ? (
@@ -1579,8 +1578,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
    * PC port on the line if there is one (the PC's side is set; a part's is the firmware's). The tab
    * comes up: asked for.
    */
-  const decodeUartInLogic = useEvent((g: BusGuess) => {
-    const roles = BUS_ROLES.uart.filter((r) => g.pins[r])
+  const decodeUartInLogic = useEvent((g: UartGuess) => {
+    const roles = LINE_ROLES.uart.filter((r) => g.pins[r as "rx" | "tx"]) as ("rx" | "tx")[]
     const points = roles.map((r) => {
       const key = g.pins[r]!
       const cut = key.lastIndexOf(":")
@@ -1643,9 +1642,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     busSession.focus(key)
     setBusVersion(busSession.version)
   })
-  // busVersion: a measured baud comes in with the log.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const busDecoders = React.useMemo(() => buses.map((b) => ({ name: b.name, decoder: busDecoder(b, busSession.baudOf(b) ?? b.options.baud) })), [buses, busSession, busVersion])
+  const busDecoders = React.useMemo(() => buses.map((b) => ({ name: b.name, decoder: busDecoder(b) })), [buses])
   const busShown = isVisible(dock, "bus")
   // Faults logged while the Bus tab was out of sight: its badge. Looking at the tab reads them.
   const [busSeen, setBusSeen] = React.useState(0)

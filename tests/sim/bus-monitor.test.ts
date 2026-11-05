@@ -1,8 +1,8 @@
 /**
  * The Bus tab's model (src/components/bus): "Watch bus…" finds a bus from one wire by what the
  * pins on its net are called, taking the other signals from the same part's pins (an EEPROM's
- * SDA wire gives its SCL too); a UART line's baud is measured from its shortest pulse; the
- * session logs every bus's transactions in time order, numbered, and keeps them through a
+ * SDA wire gives its SCL too); a UART line is found the same way but goes to Logic and the
+ * Computer tab, not here; a UART line's baud is measured from its shortest pulse; the session logs every bus's transactions in time order, numbered, and keeps them through a
  * decoder setting changed (no row twice), the bus removed (rows stay, marked), a restart (a new
  * run) — until Clear.
  */
@@ -13,7 +13,8 @@ import { buildNets } from "@/schematic/nets"
 import { getDef } from "@/schematic/registry"
 import { pinKey } from "@/schematic/types"
 import { BusSession, isErrorRow, resultFlags, searchRows, type BusRow } from "@/components/bus/bus-session"
-import { DEFAULT_BUS_OPTIONS, busDecoder, busProbeId, busProbes, detectBuses, estimateBaud, nextBusName, stackOfPart, type BusWatch } from "@/components/bus/bus-model"
+import { DEFAULT_BUS_OPTIONS, busDecoder, busProbeId, busProbes, detectBuses, detectUart, nextBusName, stackOfPart, type BusWatch } from "@/components/bus/bus-model"
+import { estimateBaud } from "@/sim/uart-baud"
 import { nucleoBlink } from "@/schematic/examples"
 import { describeAll } from "@/components/logic/meaning"
 import { Capture, i2cBus, uartLine } from "../lib/edge-capture"
@@ -46,16 +47,17 @@ describe("Watch bus…: the bus from one wire", () => {
     expect(detectBuses(ctx.nets.netOfPin(pinKey(uno.id, "AD-5"))!, ctx).map((g) => g.protocol)).not.toContain("i2c")
   })
 
-  it("a USB-UART adapter on a Nano: UART, both lines named from the adapter", () => {
+  it("a USB-UART adapter on a Nano: a UART line, both lines named from the adapter, and no bus to watch", () => {
     const { doc, place, wire } = builder(GRID)
     const nano = place("arduino-nano", 10, 10)
     const ad = place("usb-uart-cp2102", 60, 10)
     wire(ad, "RXD", nano, "J1-1")
     wire(ad, "TXD", nano, "J1-2")
     const ctx = ctxOf(doc)
-    const [best] = detectBuses(ctx.nets.netOfPin(pinKey(ad.id, "TXD"))!, ctx)
-    expect(best.protocol).toBe("uart")
-    expect(best.pins).toEqual({ rx: pinKey(ad.id, "RXD"), tx: pinKey(ad.id, "TXD") })
+    const net = ctx.nets.netOfPin(pinKey(ad.id, "TXD"))!
+    expect(detectUart(net, ctx)?.pins).toEqual({ rx: pinKey(ad.id, "RXD"), tx: pinKey(ad.id, "TXD") })
+    // The Bus tab watches transactional buses: a UART line is Logic's and the Computer tab's.
+    expect(detectBuses(net, ctx)).toEqual([])
   })
 
   it("a net of plain parts says nothing", () => {
@@ -65,6 +67,7 @@ describe("Watch bus…: the bus from one wire", () => {
     wire(a, "2", b, "1")
     const ctx = ctxOf(doc)
     expect(detectBuses(ctx.nets.netOfPin(pinKey(a.id, "2"))!, ctx)).toEqual([])
+    expect(detectUart(ctx.nets.netOfPin(pinKey(a.id, "2"))!, ctx)).toBeNull()
   })
 
   it("an SPI OLED on an Uno's D13/D11/D10: SPI with its data line, from the OLED's pins (ICSP's duplicates are not wired)", () => {
@@ -144,20 +147,34 @@ describe("auto-baud", () => {
     cap.end = 1
     expect(estimateBaud(cap.edges("rx")!)).toBeNull()
   })
+
+  it("reads 0x30 and 0xCC (no lone bit: the shortest run is two) at their true rate, and shrugs off a glitch", () => {
+    const text = String.fromCharCode(0x30, 0xcc, 0x30, 0xcc, 0x30, 0xcc, 0x30, 0xcc)
+    const cap = new Capture({ rx: uartLine(115200, [[1e-3, text], [3e-3, text]]) })
+    cap.end = 1
+    expect(estimateBaud(cap.edges("rx")!)).toBe(115200)
+    // A 1 µs pulse when the pin was set up, then text: not 1 Mbaud.
+    const glitch = new Capture({ rx: [{ time: 0.2e-3, level: false }, { time: 0.201e-3, level: true }, ...uartLine(115200, [[1e-3, "hello, world"]])] })
+    glitch.end = 1
+    expect(estimateBaud(glitch.edges("rx")!)).toBe(115200)
+  })
 })
 
 const i2cWatch = (id: string, name = "I2C1"): BusWatch => ({ id, name, protocol: "i2c", pins: { sda: "U2:SDA", scl: "U2:SCL" }, labels: {}, device: "U2", stack: "auto", options: DEFAULT_BUS_OPTIONS, color: "#d946ef" })
-const uartWatch = (id: string, autoBaud = true): BusWatch => ({ id, name: "UART1", protocol: "uart", pins: { rx: "X1:RXD" }, labels: {}, device: "X1", stack: "off", options: { ...DEFAULT_BUS_OPTIONS, baud: 115200, autoBaud }, color: "#06b6d4" })
+const rtcWatch = (id: string): BusWatch => ({ ...i2cWatch(id, "I2C2"), pins: { sda: "U3:SDA", scl: "U3:SCL" }, device: "U3", color: "#06b6d4" })
 
-/** A capture with an I²C bus (write 0x3C, then nobody at 0x3D, then 0x50) and a UART line at 9600, under the buses' probe ids. */
+/** A capture with an I²C bus (write 0x3C, then nobody at 0x3D, then 0x50) and a second one (0x68 twice), under the buses' probe ids. */
 function bench() {
   const i2c = i2cBus([
     { at: 0.1e-3, bytes: [[0x3c << 1, true], [0x00, true], [0xae, true]] },
     { at: 3e-3, bytes: [[0x3d << 1, false]] },
     { at: 9e-3, bytes: [[0x50 << 1, true], [0x00, true]] },
   ])
-  const rx = uartLine(9600, [[1e-3, "boot ok\n"], [12e-3, "tick\n"]])
-  return new Capture({ [busProbeId("a", "sda")]: i2c.sda, [busProbeId("a", "scl")]: i2c.scl, [busProbeId("b", "rx")]: rx })
+  const rtc = i2cBus([
+    { at: 1e-3, bytes: [[0x68 << 1, true], [0x00, true]] },
+    { at: 12e-3, bytes: [[0x68 << 1, true], [0x07, true]] },
+  ])
+  return new Capture({ [busProbeId("a", "sda")]: i2c.sda, [busProbeId("a", "scl")]: i2c.scl, [busProbeId("b", "sda")]: rtc.sda, [busProbeId("b", "scl")]: rtc.scl })
 }
 
 function stream(s: BusSession, cap: Capture, buses: BusWatch[], from: number, to: number, step = 0.5e-3) {
@@ -171,24 +188,23 @@ describe("BusSession", () => {
   it("logs both buses in time order, numbered, with the device's reading and the faults", () => {
     const s = new BusSession()
     const cap = bench()
-    const buses = [i2cWatch("a"), uartWatch("b")]
+    const buses = [i2cWatch("a"), rtcWatch("b")]
     stream(s, cap, buses, 0, 40e-3)
     // The last transaction of each bus is still open (nothing came after it yet): in its place all the same.
     const rows = s.rows
     expect(rows.map((r) => [r.bus, r.packet.type])).toEqual([
       ["a", "Write"],
-      ["b", "RX"],
+      ["b", "Write"],
       ["a", "Write"],
       ["a", "Write"],
-      ["b", "RX"],
+      ["b", "Write"],
     ])
     expect(rows.map((r) => r.packet.start)).toEqual([...rows.map((r) => r.packet.start)].sort((x, y) => x - y))
     expect(s.numberAt(0)).toBe(1)
-    expect(String.fromCharCode(...rows[1].packet.data)).toBe("boot ok\n")
-    expect(s.baudOf(buses[1])).toBe(9600)
+    expect(rows[1].packet.addr).toBe(0x68)
     expect(rows[0].meaning?.device).toMatch(/SSD1306/)
     expect(rows.filter(isErrorRow).map((r) => r.packet.addr)).toEqual([0x3d])
-    expect(searchRows(rows, "i2c1 nack", (b) => (b === "a" ? "I2C1" : "UART1"))).toEqual([2])
+    expect(searchRows(rows, "i2c1 nack", (b) => (b === "a" ? "I2C1" : "I2C2"))).toEqual([2])
   })
 
   it("an EEPROM polled while it writes is busy, not a fault: its decoder vouches for the address NACK", () => {
@@ -203,12 +219,12 @@ describe("BusSession", () => {
   it("hands the Logic tab each bus's frames with the key of their row, on the bus's own probes", () => {
     const s = new BusSession()
     const cap = bench()
-    stream(s, cap, [i2cWatch("a"), uartWatch("b")], 0, 20e-3)
+    stream(s, cap, [i2cWatch("a"), rtcWatch("b")], 0, 20e-3)
     const frames = s.framesIn(0, 20e-3)
     const keys = new Set(s.rows.map((r) => r.key))
     expect(frames.length).toBeGreaterThan(10)
     for (const f of frames) expect(keys.has(f.key), f.key).toBe(true)
-    expect(new Set(frames.map((f) => f.channel))).toEqual(new Set(["bus:a:sda", "bus:b:rx"]))
+    expect(new Set(frames.map((f) => f.channel))).toEqual(new Set(["bus:a:sda", "bus:b:sda"]))
     // A bubble clicked there: the tab takes the row once.
     s.focus(frames[0].key)
     expect(s.takeFocus()).toBe(frames[0].key)
@@ -217,7 +233,7 @@ describe("BusSession", () => {
 
   it("decodes each bus on its own probes", () => {
     expect(busDecoder(i2cWatch("a")).roles).toEqual({ sda: "bus:a:sda", scl: "bus:a:scl" })
-    expect(busProbes([i2cWatch("a"), uartWatch("b")]).map((p) => p.id)).toEqual(["bus:a:sda", "bus:a:scl", "bus:b:rx"])
+    expect(busProbes([i2cWatch("a"), rtcWatch("b")]).map((p) => p.id)).toEqual(["bus:a:sda", "bus:a:scl", "bus:b:sda", "bus:b:scl"])
   })
 
   it("a setting changed decodes afresh without logging a row twice", () => {
@@ -225,8 +241,8 @@ describe("BusSession", () => {
     const cap = bench()
     stream(s, cap, [i2cWatch("a")], 0, 6e-3)
     expect(s.rows.map((r) => r.packet.addr)).toEqual([0x3c, 0x3d])
-    // A new option (the frame) makes a new decoder config: the log decodes the whole capture again.
-    const bus = { ...i2cWatch("a"), options: { ...DEFAULT_BUS_OPTIONS, frame: "8E1" } }
+    // A new option makes a new decoder config: the log decodes the whole capture again.
+    const bus = { ...i2cWatch("a"), options: { ...DEFAULT_BUS_OPTIONS, spiBits: 16 } }
     stream(s, cap, [bus], 6.5e-3, 20e-3)
     expect(s.rows.map((r) => r.packet.addr)).toEqual([0x3c, 0x3d, 0x50])
   })
@@ -234,15 +250,15 @@ describe("BusSession", () => {
   it("keeps a removed bus's rows and says so; a restart is a new run; Clear empties the log", () => {
     const s = new BusSession()
     const cap = bench()
-    stream(s, cap, [i2cWatch("a"), uartWatch("b")], 0, 20e-3)
+    stream(s, cap, [i2cWatch("a"), rtcWatch("b")], 0, 20e-3)
     const n = s.closedCount
-    s.sync(cap, [uartWatch("b")])
+    s.sync(cap, [rtcWatch("b")])
     expect(s.info.get("a")?.removed).toBe(true)
     // Its open transaction is logged as it stood: one row more, none lost.
     expect(s.closedCount).toBe(n + 1)
     expect(s.rows.some((r) => r.bus === "a")).toBe(true)
     // The bench restarted: the clock is back at zero, the old rows stay, the new ones are run 2.
-    stream(s, cap, [uartWatch("b")], 0.5e-3, 20e-3)
+    stream(s, cap, [rtcWatch("b")], 0.5e-3, 20e-3)
     const runs = s.rows.map((r) => r.run)
     const firstRun = runs.filter((r) => r === 1).length
     expect(runs.slice(0, firstRun).every((r) => r === 1)).toBe(true)
@@ -251,22 +267,22 @@ describe("BusSession", () => {
     expect(s.rows.length).toBe(0)
     // What was decoded before Clear is not logged again.
     cap.end = 20.5e-3
-    s.sync(cap, [uartWatch("b")])
+    s.sync(cap, [rtcWatch("b")])
     expect(s.closedCount).toBe(0)
   })
 
   it("a restart logs what each bus had open; a bus removed keeps its last row; numbers never shift", () => {
     const s = new BusSession()
     const cap = bench()
-    stream(s, cap, [i2cWatch("a"), uartWatch("b")], 0, 20e-3)
+    stream(s, cap, [i2cWatch("a"), rtcWatch("b")], 0, 20e-3)
     const before = s.rows.map((r, i) => [r.key, s.numberAt(i)] as const).filter(([, n]) => n !== null)
     // The I²C bus's last transaction (0x50) is open: removing the bus logs it, and nothing renumbers.
     expect(s.rows.some((r) => r.open && r.packet.addr === 0x50)).toBe(true)
-    s.sync(cap, [uartWatch("b")])
+    s.sync(cap, [rtcWatch("b")])
     const keyed = new Map(s.rows.map((r, i) => [r.key, s.numberAt(i)]))
     for (const [key, n] of before) expect(keyed.get(key), key).toBe(n)
     expect(s.rows.some((r) => !r.open && r.packet.addr === 0x50)).toBe(true)
-    // A restart: the UART's last line, open till now, is logged with run 1.
+    // A restart: the second bus's last transaction, open till now, is logged with run 1.
     const lines = s.rows.filter((r) => r.bus === "b").length
     s.restart()
     expect(s.rows.filter((r) => r.bus === "b" && r.run === 1 && !r.open)).toHaveLength(lines)
@@ -280,23 +296,5 @@ describe("BusSession", () => {
     // 0x3D was open at Clear; it closes when 0x50 comes, and must not be logged then.
     stream(s, cap, [i2cWatch("a")], 5.5e-3, 20e-3)
     expect(s.rows.map((r) => r.packet.addr)).toEqual([0x50])
-  })
-
-  it("auto-baud reads 0x30 and 0xCC (no lone bit: the shortest run is two) at their true rate, and shrugs off a glitch", () => {
-    const text = String.fromCharCode(0x30, 0xcc, 0x30, 0xcc, 0x30, 0xcc, 0x30, 0xcc)
-    const cap = new Capture({ rx: uartLine(115200, [[1e-3, text], [3e-3, text]]) })
-    cap.end = 1
-    expect(estimateBaud(cap.edges("rx")!)).toBe(115200)
-    // A 1 µs pulse when the pin was set up, then text: not 1 Mbaud.
-    const glitch = new Capture({ rx: [{ time: 0.2e-3, level: false }, { time: 0.201e-3, level: true }, ...uartLine(115200, [[1e-3, "hello, world"]])] })
-    glitch.end = 1
-    expect(estimateBaud(glitch.edges("rx")!)).toBe(115200)
-  })
-
-  it("a fixed baud that is wrong decodes garbage, auto-baud reads the line", () => {
-    const fixed = new BusSession()
-    const cap = bench()
-    stream(fixed, cap, [uartWatch("b", false)], 0, 20e-3)
-    expect(fixed.rows.some((r) => String.fromCharCode(...r.packet.data).includes("boot"))).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import * as React from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { ActivityIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CrosshairIcon, DownloadIcon, EllipsisIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CrosshairIcon, DownloadIcon, EllipsisIcon, SearchIcon, Trash2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { downloadBlob } from "@/lib/download"
 import { Button } from "@/components/ui/button"
@@ -23,7 +23,7 @@ import { formatSI } from "@/sim/units"
 import { useElementSize } from "@/hooks/use-element-size"
 import { addrText, dataText, type Tone } from "@/components/logic/frame-log"
 import { STACKS, type StackId } from "@/components/logic/meaning"
-import { BUS_ROLES, PROTOCOL_LABEL, STANDARD_BAUDS, type BusWatch } from "./bus-model"
+import { BUS_ROLES, PROTOCOL_LABEL, type BusWatch } from "./bus-model"
 import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusRow, type BusSession } from "./bus-session"
 
 const ROW_PX = 22
@@ -58,8 +58,6 @@ const TONE: Record<Tone, string> = {
   error: "bg-destructive/12 text-destructive",
   note: "bg-muted text-muted-foreground",
 }
-const BAUDS = STANDARD_BAUDS.filter((b) => b >= 1200)
-const FRAMES = ["8N1", "8E1", "8O1", "8N2", "7E1", "7O1", "7N1", "9N1"]
 
 export type RevealResult = "shown" | "outside" | "elsewhere"
 
@@ -85,8 +83,9 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  * The Bus tab: every transaction of every watched bus, one row each, in a log of its own that
  * outlives the analyser's window (Total Phase Data Center, Corelis BusPro-I). A row opens into
  * its bytes; picked, it puts the Logic waveform on it when that is on screen, and "Show in Logic"
- * brings the tab up. Each bus has a chip: its name, protocol, rate; its menu sets the device
- * decoder and the line options, finds its part on the field, stops watching it.
+ * brings the tab up. Each bus has a chip: its name and protocol; its menu sets the device
+ * decoder and SPI's options, finds its part on the field, stops watching it. UART is not here:
+ * its text is the Computer tab's, its frames Logic's.
  */
 export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, className, ...props }: Props) {
   const root = React.useRef<HTMLDivElement>(null)
@@ -201,7 +200,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
             All
           </Chip>
           {buses.map((b) => (
-            <BusChip key={b.id} bus={b} active={only === b.id} baud={session.baudOf(b)} onPick={() => setView({ bus: only === b.id ? null : b.id })} onChange={onBusChange} onRemove={() => onRemove(b.id)} onLocate={() => onLocate(b.id)} onRemeasure={() => session.remeasure(b.id)} partName={partName} />
+            <BusChip key={b.id} bus={b} active={only === b.id} onPick={() => setView({ bus: only === b.id ? null : b.id })} onChange={onBusChange} onRemove={() => onRemove(b.id)} onLocate={() => onLocate(b.id)} partName={partName} />
           ))}
           {removed.map(([id, info]) => (
             <Chip key={id} active={only === id} onClick={() => setView({ bus: only === id ? null : id })} className="text-muted-foreground line-through decoration-muted-foreground/60" title={`${info.name}: no longer watched${partName(info.device) ? "" : ` (${info.device} removed)`}; its rows stay until Clear`}>
@@ -380,10 +379,9 @@ function Chip({ active, className, children, ...props }: React.ComponentProps<"b
 }
 
 /** A watched bus: a click shows only its rows; its menu holds the bus's settings. */
-function BusChip({ bus, active, baud, onPick, onChange, onRemove, onLocate, onRemeasure, partName }: { bus: BusWatch; active: boolean; baud: number | null; onPick: () => void; onChange: (b: BusWatch) => void; onRemove: () => void; onLocate: () => void; onRemeasure: () => void; partName: (id: string) => string | undefined }) {
+function BusChip({ bus, active, onPick, onChange, onRemove, onLocate, partName }: { bus: BusWatch; active: boolean; onPick: () => void; onChange: (b: BusWatch) => void; onRemove: () => void; onLocate: () => void; partName: (id: string) => string | undefined }) {
   const o = bus.options
   const set = (options: Partial<BusWatch["options"]>) => onChange({ ...bus, options: { ...o, ...options } })
-  const rate = bus.protocol === "uart" ? (o.autoBaud ? (baud ? `${baud} auto` : "auto…") : `${o.baud}`) : null
   const signals = BUS_ROLES[bus.protocol].filter((r) => bus.pins[r])
   const stacks = STACKS[bus.protocol]
   return (
@@ -391,10 +389,7 @@ function BusChip({ bus, active, baud, onPick, onChange, onRemove, onLocate, onRe
       <button type="button" aria-pressed={active} onClick={onPick} className="flex h-full items-center gap-1.5 rounded-l-md pr-1 pl-2 whitespace-nowrap hover:bg-accent" title={signals.map((r) => bus.labels[r] ?? r).join(" · ")}>
         <span className="size-2 rounded-full" style={{ background: bus.color }} />
         <span className="font-medium">{bus.name}</span>
-        <span className="text-muted-foreground">
-          {PROTOCOL_LABEL[bus.protocol]}
-          {rate && ` · ${rate}`}
-        </span>
+        <span className="text-muted-foreground">{PROTOCOL_LABEL[bus.protocol]}</span>
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="size-5 rounded-l-none" aria-label={`${bus.name} settings`} />}>
@@ -424,54 +419,6 @@ function BusChip({ bus, active, baud, onPick, onChange, onRemove, onLocate, onRe
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-          )}
-          {bus.protocol === "uart" && (
-            <>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="text-xs">Baud: {rate}</DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-72 w-44 overflow-y-auto">
-                  <DropdownMenuRadioGroup value={o.autoBaud ? "auto" : String(o.baud)} onValueChange={(v) => (v === "auto" ? set({ autoBaud: true }) : set({ autoBaud: false, baud: Number(v) }))}>
-                    <DropdownMenuRadioItem value="auto" className="text-xs">
-                      Auto (from the line)
-                    </DropdownMenuRadioItem>
-                    {BAUDS.map((b) => (
-                      <DropdownMenuRadioItem key={b} value={String(b)} className="text-xs tabular-nums">
-                        {b} Bd
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              {o.autoBaud && (
-                <DropdownMenuItem className="text-xs" onClick={onRemeasure}>
-                  <ActivityIcon /> Measure the baud again
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="text-xs">
-                  Frame: {o.frame}
-                  {o.invert ? " inverted" : ""}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-40">
-                  <DropdownMenuRadioGroup value={o.frame} onValueChange={(v) => set({ frame: v as string })}>
-                    {FRAMES.map((f) => (
-                      <DropdownMenuRadioItem key={f} value={f} className="text-xs tabular-nums">
-                        {f}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioGroup value={o.invert ? "inv" : "std"} onValueChange={(v) => set({ invert: v === "inv" })}>
-                    <DropdownMenuRadioItem value="std" className="text-xs">
-                      Idles high
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="inv" className="text-xs">
-                      Inverted (idles low)
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </>
           )}
           {bus.protocol === "spi" && (
             <>
@@ -575,10 +522,10 @@ function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, sele
         </span>
       )}
       <span>{addrText(p)}</span>
-      <span>{RW[p.type] ?? (p.line ? p.line.toUpperCase() : "")}</span>
+      <span>{RW[p.type] ?? ""}</span>
       {cols.len && <span className="tabular-nums">{len}</span>}
       <span className="truncate" title={dataText(p.data, "hex") + (p.dataIn ? ` ← ${dataText(p.dataIn, "hex")}` : "")}>
-        {p.protocol === "uart" ? <span className="text-foreground">{dataText(p.data, "ascii")}</span> : dataText(p.data, "hex") || "—"}
+        {dataText(p.data, "hex") || "—"}
         {p.dataIn && p.dataIn.length > 0 && <span className="text-muted-foreground"> ← {dataText(p.dataIn, "hex")}</span>}
       </span>
       <span className={cn("truncate font-sans", deviceError && "text-destructive")} title={row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}>

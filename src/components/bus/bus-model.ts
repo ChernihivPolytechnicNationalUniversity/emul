@@ -1,7 +1,5 @@
 import type { NetMap } from "@/schematic/nets"
 import { pinKey, type ComponentDef, type PinDef, type PlacedObject } from "@/schematic/types"
-import { decodeUart, type EdgeSeries } from "@/sim/protocols"
-import { parseFormatName } from "@/sim/uart-frame"
 import { DEFAULT_DECODER, ROLE_NAMES, type DecoderConfig } from "@/components/logic/decoder-config"
 import type { StackId } from "@/components/logic/meaning"
 
@@ -10,41 +8,36 @@ import type { StackId } from "@/components/logic/meaning"
  * "Watch bus…" finds all that from one wire. The monitor is the PC end of a probe set, as Total
  * Phase's Beagle or a Saleae with its decoder is: the probes sit on the nets, the decoding and the
  * transaction log live on the PC (the dock's Bus tab).
+ *
+ * The buses are the transactional ones: I²C, SPI, 1-Wire. A UART line has no address and no
+ * transaction to log: what it says is the Computer tab's, its frames Logic's.
  */
 
-export type BusProtocol = "i2c" | "spi" | "uart" | "onewire"
-export type BusRole = "sda" | "scl" | "sck" | "mosi" | "miso" | "cs" | "dq" | "rx" | "tx"
+export type BusProtocol = "i2c" | "spi" | "onewire"
+export type BusRole = "sda" | "scl" | "sck" | "mosi" | "miso" | "cs" | "dq"
 
 /** A protocol's signals, in the order a probe set lists them. */
 export const BUS_ROLES: Record<BusProtocol, readonly BusRole[]> = {
   i2c: ["sda", "scl"],
   spi: ["sck", "mosi", "miso", "cs"],
-  uart: ["rx", "tx"],
   onewire: ["dq"],
 }
 
-/** The signals a bus cannot be decoded without (UART reads either line). */
-const REQUIRED: Record<BusProtocol, readonly BusRole[]> = { i2c: ["sda", "scl"], spi: ["sck"], uart: [], onewire: ["dq"] }
+/** The signals a bus cannot be decoded without. */
+const REQUIRED: Record<BusProtocol, readonly BusRole[]> = { i2c: ["sda", "scl"], spi: ["sck"], onewire: ["dq"] }
 
-export const PROTOCOL_LABEL: Record<BusProtocol, string> = { i2c: "I²C", spi: "SPI", uart: "UART", onewire: "1-Wire" }
-const NAME_STEM: Record<BusProtocol, string> = { i2c: "I2C", spi: "SPI", uart: "UART", onewire: "1W" }
+export const PROTOCOL_LABEL: Record<BusProtocol, string> = { i2c: "I²C", spi: "SPI", onewire: "1-Wire" }
+const NAME_STEM: Record<BusProtocol, string> = { i2c: "I2C", spi: "SPI", onewire: "1W" }
 
-/** How a watched bus is decoded: the decoder's options, a baud the monitor may find by itself. */
-export type BusOptions = Pick<DecoderConfig, "baud" | "frame" | "invert" | "cpol" | "cpha" | "spiBits" | "lsbFirst" | "csActiveHigh"> & {
-  /** UART: measure the baud from the line (the shortest pulse is one bit) instead of taking `baud`. */
-  autoBaud: boolean
-}
+/** How a watched bus is decoded: the decoder's SPI options (I²C and 1-Wire have none). */
+export type BusOptions = Pick<DecoderConfig, "cpol" | "cpha" | "spiBits" | "lsbFirst" | "csActiveHigh">
 
 export const DEFAULT_BUS_OPTIONS: BusOptions = {
-  baud: DEFAULT_DECODER.baud,
-  frame: DEFAULT_DECODER.frame,
-  invert: false,
   cpol: 0,
   cpha: 0,
   spiBits: 8,
   lsbFirst: false,
   csActiveHigh: false,
-  autoBaud: true,
 }
 
 /**
@@ -82,11 +75,10 @@ export function busProbes(buses: readonly BusWatch[]): { id: string; a: string; 
 }
 
 /** The analyser's decoder settings for a bus, its signals on its own probes. */
-export function busDecoder(bus: BusWatch, baud = bus.options.baud): DecoderConfig {
+export function busDecoder(bus: BusWatch): DecoderConfig {
   const roles: Record<string, string> = {}
   for (const role of BUS_ROLES[bus.protocol]) if (bus.pins[role]) roles[role] = busProbeId(bus.id, role)
-  const { autoBaud: _auto, ...opts } = bus.options
-  return { ...DEFAULT_DECODER, ...opts, baud, protocol: bus.protocol, roles }
+  return { ...DEFAULT_DECODER, ...bus.options, protocol: bus.protocol, roles }
 }
 
 // --- finding a bus from one net ------------------------------------------------------------------
@@ -109,11 +101,20 @@ const noteWords = (note: string | undefined) =>
 
 const pinWords = (pin: PinDef) => new Set([...words(pin.label), ...words(pin.signal), ...words(pin.fn), ...noteWords(pin.note)])
 
-/** The bus signals a pin carries, by what it is called: its label, the board's signal, the MCU's function, a note that lists its names. */
-export function pinRoles(pin: PinDef): Set<BusRole> {
+/**
+ * What a wire can be found to carry: the buses, and a UART line, which the field's menu offers to
+ * Logic and the Computer tab rather than to the Bus tab.
+ */
+export type LineProtocol = BusProtocol | "uart"
+export type LineRole = BusRole | "rx" | "tx"
+export const LINE_ROLES: Record<LineProtocol, readonly LineRole[]> = { ...BUS_ROLES, uart: ["rx", "tx"] }
+const LINE_REQUIRED: Record<LineProtocol, readonly LineRole[]> = { ...REQUIRED, uart: [] }
+
+/** The signals a pin carries, by what it is called: its label, the board's signal, the MCU's function, a note that lists its names. */
+export function pinRoles(pin: PinDef): Set<LineRole> {
   const said = pinWords(pin)
-  const out = new Set<BusRole>()
-  for (const [role, names] of Object.entries(ROLE_NAMES) as [BusRole, string[]][]) if (names.some((n) => said.has(n))) out.add(role)
+  const out = new Set<LineRole>()
+  for (const [role, names] of Object.entries(ROLE_NAMES) as [LineRole, string[]][]) if (names.some((n) => said.has(n))) out.add(role)
   return out
 }
 
@@ -121,13 +122,13 @@ export function pinRoles(pin: PinDef): Set<BusRole> {
 const instancesOf = (pin: PinDef) => new Set([...pinWords(pin)].filter((w) => /^(I2C|SPI|USART|UART|LPUART|FMPI2C)\d+$/.test(w)))
 
 /** What the label alone says: a part that prints "SDA" means it more than a board pin whose alternate function is SDA. */
-const labelSays = (pin: PinDef, role: BusRole) => words(pin.label).some((w) => (ROLE_NAMES[role] ?? []).includes(w))
+const labelSays = (pin: PinDef, role: LineRole) => words(pin.label).some((w) => (ROLE_NAMES[role] ?? []).includes(w))
 
-/** A bus "Watch bus…" can put probes on, found from the net it was asked on. */
-export type BusGuess = {
-  protocol: BusProtocol
-  pins: Partial<Record<BusRole, string>>
-  labels: Partial<Record<BusRole, string>>
+/** A bus or a line found from the net the menu was asked on. */
+export type LineGuess<P extends LineProtocol = LineProtocol, R extends LineRole = LineRole> = {
+  protocol: P
+  pins: Partial<Record<R, string>>
+  labels: Partial<Record<R, string>>
   device: string
   stack: StackId
   /**
@@ -137,6 +138,11 @@ export type BusGuess = {
   fromBoard?: boolean
 }
 
+/** A bus "Watch bus…" can put probes on. */
+export type BusGuess = LineGuess<BusProtocol, BusRole>
+/** A UART line: "Decode in Logic as UART", or its PC port in the Computer tab. */
+export type UartGuess = LineGuess<"uart", "rx" | "tx">
+
 type Ctx = {
   objects: readonly PlacedObject[]
   nets: Pick<NetMap, "pinsOf" | "netOfPin">
@@ -144,7 +150,7 @@ type Ctx = {
 }
 
 /** The protocols a signal belongs to. */
-const protocolsOf = (role: BusRole): BusProtocol[] => (Object.keys(BUS_ROLES) as BusProtocol[]).filter((p) => BUS_ROLES[p].includes(role))
+const protocolsOf = (role: LineRole): LineProtocol[] => (Object.keys(LINE_ROLES) as LineProtocol[]).filter((p) => LINE_ROLES[p].includes(role))
 
 /** Whether a pin is wired to anything: a probe on a pin with nothing on it reads a net of one. */
 const wired = (ctx: Pick<Ctx, "nets">, key: string) => {
@@ -153,8 +159,8 @@ const wired = (ctx: Pick<Ctx, "nets">, key: string) => {
 }
 
 /** Whether a guess has the signals its protocol cannot be decoded without: SPI a clock and a data line. */
-function complete(protocol: BusProtocol, pins: Partial<Record<BusRole, string>>) {
-  if (!REQUIRED[protocol].every((r) => pins[r])) return false
+function complete(protocol: LineProtocol, pins: Partial<Record<LineRole, string>>) {
+  if (!LINE_REQUIRED[protocol].every((r) => pins[r])) return false
   return protocol !== "spi" || !!(pins.mosi || pins.miso)
 }
 
@@ -163,7 +169,7 @@ function complete(protocol: BusProtocol, pins: Partial<Record<BusRole, string>>)
  * 24C32 and up takes a two-byte memory address, which the address alone does not tell: the part's
  * own size does. SPI has no addresses: none of its parts has a decoder yet.
  */
-export function stackOfPart(def: ComponentDef | undefined, props: Record<string, string> | undefined, protocol: BusProtocol): StackId {
+export function stackOfPart(def: ComponentDef | undefined, props: Record<string, string> | undefined, protocol: LineProtocol): StackId {
   if (protocol === "i2c" && def?.id === "eeprom-24c") {
     const kbit = Number(/24\D*(\d+)/i.exec(props?.value ?? def.defaults?.value ?? "")?.[1])
     // Auto still: the bus may carry a display or an RTC too; it only learns the EEPROM's size.
@@ -181,10 +187,10 @@ export function stackOfPart(def: ComponentDef | undefined, props: Record<string,
  * display) beats a board whose pin merely can be it; a board-only guess is marked as one. A net
  * with nothing to say gives nothing: the caller offers to watch it as a bare line.
  */
-export function detectBuses(net: string, ctx: Ctx): BusGuess[] {
+export function detectLines(net: string, ctx: Ctx): LineGuess[] {
   const byObject = new Map(ctx.objects.map((o) => [o.id, o]))
-  type Scored = BusGuess & { score: number }
-  const best = new Map<BusProtocol, Scored>()
+  type Scored = LineGuess & { score: number }
+  const best = new Map<LineProtocol, Scored>()
   for (const key of ctx.nets.pinsOf(net)) {
     const cut = key.lastIndexOf(":")
     const object = byObject.get(key.slice(0, cut))
@@ -195,10 +201,10 @@ export function detectBuses(net: string, ctx: Ctx): BusGuess[] {
     const own = instancesOf(pin)
     for (const role of pinRoles(pin)) {
       for (const protocol of protocolsOf(role)) {
-        const pins: Partial<Record<BusRole, string>> = { [role]: key }
-        const labels: Partial<Record<BusRole, string>> = { [role]: `${name}.${pin.label}` }
+        const pins: Partial<Record<LineRole, string>> = { [role]: key }
+        const labels: Partial<Record<LineRole, string>> = { [role]: `${name}.${pin.label}` }
         let score = labelSays(pin, role) ? 4 : 1
-        for (const other of BUS_ROLES[protocol]) {
+        for (const other of LINE_ROLES[protocol]) {
           if (other === role) continue
           // The part's own pin for the other signal, among those wired to something (a board has
           // duplicates: ICSP's SCK beside D13, the SDA header beside A4): one on the same peripheral
@@ -233,6 +239,12 @@ export function detectBuses(net: string, ctx: Ctx): BusGuess[] {
   return (byPart.length ? byPart : all).map(({ score: _s, ...g }) => g)
 }
 
+/** The buses a net may be part of, best first (`detectLines` without the UART line). */
+export const detectBuses = (net: string, ctx: Ctx): BusGuess[] => detectLines(net, ctx).filter((g): g is BusGuess => g.protocol !== "uart")
+
+/** The UART line a net may be, with its pair from the same part. */
+export const detectUart = (net: string, ctx: Ctx): UartGuess | null => (detectLines(net, ctx).find((g) => g.protocol === "uart") as UartGuess | undefined) ?? null
+
 /** The nets a bus reads, as a set key: a second "Watch bus…" on the same wires finds the first. */
 export function busNets(pins: Partial<Record<BusRole, string>>, nets: Pick<NetMap, "netOfPin">): string {
   return Object.entries(pins)
@@ -245,60 +257,4 @@ export function busNets(pins: Partial<Record<BusRole, string>>, nets: Pick<NetMa
 export function nextBusName(protocol: BusProtocol, taken: Iterable<string>): string {
   const used = new Set(taken)
   for (let n = 1; ; n++) if (!used.has(`${NAME_STEM[protocol]}${n}`)) return `${NAME_STEM[protocol]}${n}`
-}
-
-// --- the baud, from the line --------------------------------------------------------------------
-
-export const STANDARD_BAUDS = [300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 74880, 76800, 115200, 230400, 250000, 460800, 500000, 921600, 1000000, 2000000] as const
-
-/**
- * The baud a UART line runs at, from its edges. The shortest pulse is one bit or a few (0x30 and
- * 0xCC never have a lone bit: their shortest run is two, and half the true rate is a standard
- * rate too), and a glitch (a pin toggled while the GPIO was set up) is shorter than any bit. So
- * every standard rate that one, two or three of the shortest pulses could be is tried against all
- * of them: at the true rate every pulse within a frame is a whole number of bits (a multiple of the
- * true rate fits too, half of it does not: a run of five bits is two and a half). The lowest rate
- * that fits, with a pulse in fifty allowed off the grid (a glitch), and that then decodes four
- * bytes without a framing error, is the line's. Null until then: nothing is locked in on a guess.
- */
-export function estimateBaud(series: EdgeSeries, format: { frame?: string; invert?: boolean } = {}): number | null {
-  const first = Math.max(1, series.count - 4096)
-  if (series.count - first < 12) return null
-  const widths: number[] = []
-  for (let i = first; i < series.count; i++) widths.push(series.times[i] - series.times[i - 1])
-  const sorted = widths.filter((w) => w >= 50e-9).sort((a, b) => a - b)
-  const distinct: number[] = []
-  for (const w of sorted) {
-    if (!distinct.length || w > distinct[distinct.length - 1] * 1.03) distinct.push(w)
-    if (distinct.length >= 6) break
-  }
-  const candidates = new Set<number>()
-  for (const w of distinct)
-    for (const bits of [1, 2, 3]) {
-      const near = STANDARD_BAUDS.find((b) => Math.abs(bits / w - b) / b <= 0.05)
-      if (near) candidates.add(near)
-    }
-  const parsed = parseFormatName(format.frame ?? "8N1")
-  const frame = parsed ?? {}
-  const frameBits = 2 + (parsed?.dataBits ?? 8) + (parsed && parsed.parity !== "none" ? 1 : 0)
-  const fits = (baud: number) => {
-    let inFrame = 0
-    let off = 0
-    for (const w of widths) {
-      const bits = w * baud
-      // Longer than a frame: the line idled between bytes, which says nothing about the bit.
-      if (bits > frameBits + 1) continue
-      inFrame++
-      if (bits < 0.5 || Math.abs(bits - Math.round(bits)) > 0.25) off++
-    }
-    return inFrame >= 10 && off <= Math.max(1, inFrame / 50)
-  }
-  const from = series.times[first - 1]
-  const to = series.times[series.count - 1] + 1e-3
-  for (const baud of [...candidates].sort((a, b) => a - b)) {
-    if (!fits(baud)) continue
-    const frames = decodeUart(series, { baud, ...frame, invert: format.invert ?? false }, from, to)
-    if (frames.length >= 4 && !frames.some((f) => f.kind === "error")) return baud
-  }
-  return null
 }
