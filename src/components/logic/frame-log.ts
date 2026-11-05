@@ -2,11 +2,14 @@ import { decodeI2c, decodeSpi, decodeUart, type EdgeSeries, type Frame } from "@
 import { decodeOneWire } from "@/sim/onewire"
 import { parseFormatName } from "@/sim/uart-frame"
 import type { DecoderConfig, Protocol } from "./decoder-config"
+import type { BusEventOn } from "./logic-store"
 
 /** What the log reads the capture from: the analyser's store, or a test's fixture. */
 export type EdgeSource = {
   edges(id: string): EdgeSeries | null
   readonly end: number
+  /** The model's bus events on a channel over [from, to] (clock stretching), where the source has them. */
+  eventsOn?(channel: string, from: number, to: number): readonly BusEventOn[]
 }
 
 /**

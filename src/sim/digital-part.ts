@@ -8,6 +8,13 @@ import { I2cFramer } from "./i2c-bus"
 
 export type DigitalEdge = { pin: string; level: boolean | null; time: number }
 
+/**
+ * What a part did to a bus that its edges alone cannot tell: clock stretching (UM10204 §3.1.9)
+ * looks on SCL exactly like a slow master, and only the model knows which it was. The bus
+ * monitor names it ("stretch 12 µs · U3"); it is never inferred from the waveform.
+ */
+export type PartBusEvent = { kind: "stretch"; pin: string; from: number; to: number }
+
 export interface DigitalPart {
   readonly object: string
   /** Model node names the part listens on and drives. */
@@ -18,6 +25,8 @@ export interface DigitalPart {
   input(pin: string, level: boolean, time: number): void
   /** Drives the part changed since the loop last drained them, in order. */
   readonly out: DigitalEdge[]
+  /** Bus events since the loop last drained them (drained with `out`). */
+  readonly busEvents?: PartBusEvent[]
   /** Power-on state. */
   reset(): void
   /** Props changed on the field. */
@@ -73,6 +82,7 @@ export abstract class I2cSlave implements DigitalPart {
   readonly object: string
   abstract readonly pins: readonly string[]
   readonly out: DigitalEdge[] = []
+  readonly busEvents: PartBusEvent[] = []
   protected readonly sdaPin: string
   protected readonly sclPin: string
   private readonly framer: I2cFramer
@@ -140,6 +150,7 @@ export abstract class I2cSlave implements DigitalPart {
     if (seconds <= 0) return
     this.setScl(false, this.busTime)
     this.setScl(null, this.busTime + seconds)
+    this.busEvents.push({ kind: "stretch", pin: this.sclPin, from: this.busTime, to: this.busTime + seconds })
   }
 
   private setScl(level: boolean | null, time: number) {

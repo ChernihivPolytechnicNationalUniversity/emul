@@ -378,6 +378,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
                     selected={r.key === selected}
                     hit={hitSet.has(v.index)}
                     open={open}
+                    partName={partName}
                     onClick={() => pick(v.index, false)}
                     onShow={() => pick(v.index, true)}
                     onToggle={() => setExpanded(open ? null : r.key)}
@@ -617,9 +618,9 @@ function lenText(p: BusRow["packet"]): string {
   return cycles.length > 1 ? cycles.map((s) => s.data.length).join("+") : String(p.data.length)
 }
 
-function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGone, selected, hit, open, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; clock: Clock | null; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; onClick: () => void; onShow: () => void; onToggle: () => void }) {
+function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGone, selected, hit, open, partName, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; clock: Clock | null; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; partName: (id: string) => string | undefined; onClick: () => void; onShow: () => void; onToggle: () => void }) {
   const p = row.packet
-  const flags = resultFlags(row)
+  const flags = resultFlags(row, partName)
   const errors = flags.filter((f) => f.tone === "error")
   const notes = flags.filter((f) => f.tone === "note" || (f.tone === "ok" && f.text !== "ACK" && f.text !== "presence"))
   const deviceError = row.meaning?.tone === "error"

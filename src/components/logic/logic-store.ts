@@ -1,9 +1,18 @@
-import type { LogicChunk } from "@/sim/loop"
+import type { LogicChunk, LogicEvent } from "@/sim/loop"
 import { LOGIC_UNKNOWN } from "@/sim/logic-codes"
 import type { EdgeSeries } from "@/sim/protocols"
 
 /** Edges kept per channel: a few seconds of a busy SPI bus. */
 const CAPACITY = 1 << 18
+/** Bus events kept (a stretch per byte): about as far back as the edges of a busy I²C bus. */
+const EVENTS = 1 << 15
+/** Dropped in one go once past the size, so a busy bus does not shift the array every chunk. */
+const EVENTS_SLACK = 1 << 12
+/** The longest a bus event lasts that a lookup still finds from its end (a stretch is µs to ms). */
+const EVENT_REACH = 1
+
+/** A bus event the model reported (`LogicEvent`), on the channels of the net it happened on. */
+export type BusEventOn = { kind: LogicEvent["kind"]; object: string; channels: readonly string[]; from: number; to: number }
 
 type Series = { times: Float64Array; levels: Uint8Array; head: number; len: number; last: boolean }
 
@@ -22,6 +31,8 @@ export class LogicStore {
   /** Time of the newest edge on any channel; a bursty bus sits well behind `end`. */
   lastEdge = 0
   version = 0
+  /** The model's bus events, in time order. */
+  private events: BusEventOn[] = []
 
   push(chunk: LogicChunk, probes: string[]) {
     const stale = new Set(this.series.keys())
@@ -48,6 +59,11 @@ export class LogicStore {
       this.series.delete(id)
       this.copies.delete(id)
     }
+    for (const e of chunk.events ?? []) {
+      const channels = e.probes.map((p) => probes[p]).filter((id) => id !== undefined)
+      if (channels.length) this.events.push({ kind: e.kind, object: e.object, channels, from: e.from, to: e.to })
+    }
+    if (this.events.length > EVENTS + EVENTS_SLACK) this.events.splice(0, this.events.length - EVENTS)
     for (let i = 0; i < chunk.count; i++) if (chunk.times[i] > this.lastEdge) this.lastEdge = chunk.times[i]
     if (chunk.dropped) this.dropped = true
     if (this.series.size && this.end === 0) this.start = chunk.end
@@ -56,6 +72,7 @@ export class LogicStore {
   }
 
   clear() {
+    this.events = []
     this.series.clear()
     this.copies.clear()
     this.end = 0
@@ -102,5 +119,16 @@ export class LogicStore {
     const series = { times, levels, count: s.len, last: s.last }
     this.copies.set(id, { version: this.version, series })
     return series
+  }
+
+  /** The model's bus events on a channel that overlap [from, to], oldest first. */
+  eventsOn(channel: string, from: number, to: number): BusEventOn[] {
+    const out: BusEventOn[] = []
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      const e = this.events[i]
+      if (e.from < from - EVENT_REACH) break
+      if (e.from <= to && e.to >= from && e.channels.includes(channel)) out.push(e)
+    }
+    return out.reverse()
   }
 }

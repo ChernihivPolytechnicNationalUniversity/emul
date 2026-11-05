@@ -15,6 +15,7 @@ import { SerialOutbox, type SerialDelta } from "./serial-log"
 import { bounceFlips, bounceSeed } from "./bounce"
 import { nextPulseEdge, pulseHigh, pulseTiming, type PulseEdge, type PulseTiming } from "./pulse"
 import { createDigitalPart, type DigitalPart } from "./digital"
+import type { PartBusEvent } from "./digital-part"
 import { PanelInstance } from "./display"
 import { isAdcPad } from "@/mcu/periph/adc"
 import { makeCore, PAD_KEYS, RemoteCore, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
@@ -386,7 +387,15 @@ export type Probe = { id: string; a: string; b: string | null }
  * level, in time order per probe. `levels` is every probe's level at the end of the chunk
  * (a channel with no edge in a chunk still has a level); `dropped` says the chunk overflowed.
  */
-export type LogicChunk = { count: number; times: Float64Array; codes: Uint16Array; levels: Uint16Array; end: number; dropped: boolean }
+export type LogicChunk = { count: number; times: Float64Array; codes: Uint16Array; levels: Uint16Array; end: number; dropped: boolean; events: LogicEvent[] }
+/**
+ * A bus event the model knows and the edges do not show (`PartBusEvent`), for the analyser: the
+ * part that did it, and the probes on the net it did it on (every probe there, as any of them may
+ * be the channel a bus monitor decodes).
+ */
+export type LogicEvent = { kind: PartBusEvent["kind"]; object: string; probes: number[]; from: number; to: number }
+/** Bus events kept per snapshot: a stretch per byte of a 1 MHz bus is ~6k in 50 ms; past this, the oldest stay. */
+const LOGIC_EVENTS = 4096
 /** Edges kept per snapshot before the analyser starts dropping (a 1 MHz clock makes 100k in 50 ms). */
 const LOGIC_CHUNK = 1 << 17
 
@@ -600,6 +609,7 @@ export class SimLoop {
   private logicCodes = new Uint16Array(LOGIC_CHUNK)
   private logicCount = 0
   private logicDropped = false
+  private logicEvents: LogicEvent[] = []
   private logicLevel: Uint16Array = new Uint16Array(0)
   private stale = true
   /** Wall-clock ms of the last advance; null until the run starts or resumes. */
@@ -1454,6 +1464,7 @@ export class SimLoop {
   private drainPart(part: DigitalPart) {
     const engine = this.engine
     if (!engine) return
+    if (part.busEvents?.length) this.logBusEvents(part, engine)
     this.padsDirty = true
     for (const edge of part.out.splice(0, part.out.length)) {
       const node = (engine.net.pinNet.get(pinKey(part.object, edge.pin)) ?? engine.net.nodeNet.get(pinKey(part.object, edge.pin)))
@@ -1470,6 +1481,20 @@ export class SimLoop {
       else this.queueEdge(edge.time, apply)
     }
     if (!this.dispatching) this.flushPartEdges()
+  }
+
+  /** A part's bus events, onto the probes of the net they happened on (nothing without the analyser or a probe there). */
+  private logBusEvents(part: DigitalPart, engine: Engine) {
+    for (const e of part.busEvents!.splice(0, part.busEvents!.length)) {
+      if (!this.logicOn) continue
+      const net = this.digitalNet(engine.net.pinNet.get(pinKey(part.object, e.pin)) ?? engine.net.nodeNet.get(pinKey(part.object, e.pin)))
+      if (!net?.logic.length) continue
+      if (this.logicEvents.length >= LOGIC_EVENTS) {
+        this.logicDropped = true
+        continue
+      }
+      this.logicEvents.push({ kind: e.kind, object: part.object, probes: [...net.logic], from: e.from, to: e.to })
+    }
   }
 
   private defer(time: number, driver: string, apply: () => void) {
@@ -2115,6 +2140,7 @@ export class SimLoop {
     if (on === this.logicOn) return
     this.logicOn = on
     this.logicCount = 0
+    this.logicEvents = []
     this.logicDropped = false
     this.stale = true
   }
@@ -2138,7 +2164,8 @@ export class SimLoop {
   private drainLogic(): LogicChunk | null {
     if (!this.logicOn) return null
     const n = this.logicCount
-    const chunk: LogicChunk = { count: n, times: this.logicTimes.slice(0, n), codes: this.logicCodes.slice(0, n), levels: this.logicLevel.slice(), end: this.engine?.time ?? 0, dropped: this.logicDropped }
+    const chunk: LogicChunk = { count: n, times: this.logicTimes.slice(0, n), codes: this.logicCodes.slice(0, n), levels: this.logicLevel.slice(), end: this.engine?.time ?? 0, dropped: this.logicDropped, events: this.logicEvents }
+    this.logicEvents = []
     this.logicCount = 0
     this.logicDropped = false
     return chunk

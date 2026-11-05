@@ -122,4 +122,18 @@ describe("I²C clock stretching (UM10204 §3.1.9)", () => {
     expect.soft(s.regs.slice(0x20, 0x22), "written").toEqual([0x77, 0x78])
     expect.soft(s.drive("SCL"), "SCL let go").toBe(null)
   })
+
+  it("reports each stretch to the bus monitor, on its SCL pin, as long as it held the line", () => {
+    const s = new Slow()
+    const m = new I2cTestMaster(s)
+    m.start()
+    m.write(0x2a << 1)
+    m.write(0x20)
+    m.write(0x77)
+    m.stop()
+    expect(s.busEvents.map((e) => [e.kind, e.pin, Math.round((e.to - e.from) * 1e6)])).toEqual([
+      ["stretch", "SCL", 50],
+      ["stretch", "SCL", 50],
+    ])
+  })
 })

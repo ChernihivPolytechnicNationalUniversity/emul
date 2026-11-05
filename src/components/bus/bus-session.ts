@@ -1,6 +1,7 @@
 import { FrameLog, clockOf, packetHas, searchTerms, vouchedFlags, type ChannelFrame, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
 import { MeaningLog, type Meaning } from "@/components/logic/meaning"
-import { busDecoder, type BusProtocol, type BusWatch } from "./bus-model"
+import { busDecoder, busProbeId, type BusProtocol, type BusWatch } from "./bus-model"
+import { formatSI } from "@/sim/units"
 
 /** Transactions the Bus tab keeps, across every bus: the oldest go first (64K, Corelis BusPro-I's default buffer). */
 export const MAX_BUS_ROWS = 65_536
@@ -22,6 +23,22 @@ export type BusRow = {
   meaning: Meaning | null
   /** Still growing (or still provisional): it may change, and its number is given once it closes. */
   open?: boolean
+  /** Clock stretching in it, as the model reports it (never guessed from the edges). */
+  stretch?: Stretch
+}
+
+/** A transaction's clock stretching: the time SCL was held, in all, and the parts (object ids) that held it. */
+export type Stretch = { total: number; by: readonly string[] }
+
+/**
+ * The stretching the model reported on a bus's SCL during a transaction. Only the model says: on
+ * the waveform a slave holding SCL and a slow master (an AVR's TWI waits for TWINT) look the same.
+ */
+export function stretchOf(src: EdgeSource, bus: BusWatch, p: Packet): Stretch | undefined {
+  if (bus.protocol !== "i2c" || !src.eventsOn || !bus.pins.scl) return undefined
+  const events = src.eventsOn(busProbeId(bus.id, "scl"), p.start, p.end).filter((e) => e.kind === "stretch")
+  if (!events.length) return undefined
+  return { total: events.reduce((t, e) => t + (e.to - e.from), 0), by: [...new Set(events.map((e) => e.object))] }
 }
 
 /** A row's key: the bus, the run, the packet (its id and start, which survive the row closing). */
@@ -43,8 +60,16 @@ type Feed = {
   lastStart: number
 }
 
-/** A row's result flags as the Bus tab reads them: an address NACK its device decoder explains is a note. */
-export const resultFlags = (r: BusRow): Flag[] => vouchedFlags(r.packet.flags, r.meaning)
+/**
+ * A row's result flags as the Bus tab reads them: an address NACK its device decoder explains is a
+ * note; clock stretching a note after them ("stretch 12 µs · U3"), named by `ref` (a designator).
+ */
+export function resultFlags(r: BusRow, ref: (object: string) => string | undefined = () => undefined): Flag[] {
+  const flags = vouchedFlags(r.packet.flags, r.meaning)
+  if (!r.stretch) return flags
+  const by = r.stretch.by.map((o) => ref(o) ?? "?").join(", ")
+  return [...flags, { text: `stretch ${formatSI(r.stretch.total, "s", 0)} · ${by}`, tone: "note" }]
+}
 
 /** Whether a row is a fault worth the Errors filter: a flag in red, or a device decoder in red. */
 export const isErrorRow = (r: BusRow) => resultFlags(r).some((f) => f.tone === "error") || r.meaning?.tone === "error"
@@ -216,7 +241,7 @@ export class BusSession {
         // Decoded afresh (new settings, the capture's window moved): what was logged stays logged once.
         if (p.start <= feed.lastStart) continue
         feed.lastStart = p.start
-        fresh.push({ key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p) })
+        fresh.push(withStretch({ key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p) }, stretchOf(src, bus, p)))
       }
       // The newest transaction, still open: shown, and changed only when it did (a quiet bus costs nothing).
       const last = feed.log.openPackets.filter((p) => p.start > feed!.lastStart)
@@ -227,9 +252,12 @@ export class BusSession {
           this.openRows.delete(bus.id)
           changed = true
         }
-      } else if (!was || was.packet.start !== p.start || was.packet.end !== p.end || was.packet.frames.length !== p.frames.length || was.packet.flags.length !== p.flags.length) {
-        this.openRows.set(bus.id, { key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p), open: true })
-        changed = true
+      } else {
+        const stretch = stretchOf(src, bus, p)
+        if (!was || was.packet.start !== p.start || was.packet.end !== p.end || was.packet.frames.length !== p.frames.length || was.packet.flags.length !== p.flags.length || was.stretch?.total !== stretch?.total) {
+          this.openRows.set(bus.id, withStretch({ key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p), open: true }, stretch))
+          changed = true
+        }
       }
     }
     if (fresh.length) {
@@ -297,9 +325,11 @@ export class BusSession {
   }
 }
 
+const withStretch = (r: BusRow, stretch: Stretch | undefined): BusRow => (stretch ? { ...r, stretch } : r)
+
 /** Whether a row has every term of a search: the bus's name too ("i2c1 nack"). */
 export function rowMatches(r: BusRow, terms: readonly string[], busName: string): boolean {
-  return terms.every((t) => busName.toLowerCase().includes(t) || packetHas(r.packet, t, () => r.meaning))
+  return terms.every((t) => busName.toLowerCase().includes(t) || (!!r.stretch && "stretch".startsWith(t)) || packetHas(r.packet, t, () => r.meaning))
 }
 
 /** Rows a search finds, as indices into `rows`. */
@@ -318,7 +348,7 @@ const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` 
 
 /** The log as CSV, as Data Center exports it: one row per transaction, times in seconds, bytes in hex. */
 export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string, numberOf: (i: number) => number | null, bitsOf: (bus: string) => number = () => 8): string {
-  const out = [["index", "run", "bus", "start_s", "end_s", "dur_s", "type", "rw", "address", "length", "data", "data_in", "segments", "khz", "flags", "device", "meaning"]]
+  const out = [["index", "run", "bus", "start_s", "end_s", "dur_s", "type", "rw", "address", "length", "data", "data_in", "segments", "khz", "stretch_s", "flags", "device", "meaning"]]
   rows.forEach((r, i) => {
     const p = r.packet
     out.push([
@@ -337,6 +367,7 @@ export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string,
       // A transaction's address cycles as vendors log them, one per START: "W:00|R:56 34 12".
       p.segments && p.segments.length > 1 ? p.segments.map((s) => `${s.rw ?? "?"}:${s.data.map(hex2).join(" ")}${s.nack !== null && s.nack >= 0 ? "*" : ""}`).join("|") : "",
       clockOf(p, bitsOf(r.bus))?.khz.toFixed(3) ?? "",
+      r.stretch ? r.stretch.total.toFixed(9) : "",
       p.flags.map((f) => f.text).join(" "),
       r.meaning?.device ?? "",
       r.meaning?.text ?? "",
