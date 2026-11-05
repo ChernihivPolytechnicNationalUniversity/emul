@@ -98,6 +98,30 @@ describe("logic analyser", () => {
     expect.soft(wrong[0]?.value, "mode 1 reads it differently").not.toBe(0xa0)
   })
 
+  it("probes renumbered mid-run (the same pins, another order) keep their own edges", () => {
+    // A probe put on a watched bus's pin goes before the bus's probes: the same pins, so no
+    // rebuild, and the nets used to keep the old indices — SDA's edges landed on SCL's id.
+    const doc = nucleoI2c.build(GRID)
+    const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
+    u.props = { ...u.props, firmware: "nucleo-i2c.elf", firmwareData: fw("nucleo-i2c.elf") }
+    const sda = { id: "sda", a: pinKey(u.id, "CN7-4"), b: null }
+    const scl = { id: "scl", a: pinKey(u.id, "CN7-2"), b: null }
+    const { loop, store, run, edges } = analyse(doc, [sda, scl])
+    // The firmware's I²C traffic runs for its first ~20 ms: renumber in the middle of it.
+    run(0.006)
+    const from = store.end
+    loop.setProbes([{ ...sda, id: "live" }, sda, scl])
+    run(0.03)
+    const frames = decodeI2c(edges("sda"), edges("scl"), from + 1e-3, store.end)
+    expect.soft(frames.length, "I²C frames after the renumbering").toBeGreaterThan(10)
+    expect.soft(frames.filter((f) => f.text.startsWith("0x50")).length, "addressed to the EEPROM").toBeGreaterThan(2)
+    const live = edges("live")
+    const own = edges("sda")
+    const tail = (e: EdgeSeries) => [...e.times.slice(Math.max(0, e.count - 20))]
+    expect.soft(live.count, "edges on the new probe").toBeGreaterThan(20)
+    expect.soft(tail(live), "the new probe on SDA sees SDA's edges").toEqual(tail(own))
+  })
+
   it("decodes the I²C EEPROM page write and read-back", () => {
     const doc = nucleoI2c.build(GRID)
     const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!

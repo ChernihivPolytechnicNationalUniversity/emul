@@ -1,4 +1,5 @@
 import type { LogicChunk } from "@/sim/loop"
+import { LOGIC_UNKNOWN } from "@/sim/logic-codes"
 import type { EdgeSeries } from "@/sim/protocols"
 
 /** Edges kept per channel: a few seconds of a busy SPI bus. */
@@ -31,8 +32,8 @@ export class LogicStore {
         s = { times: new Float64Array(CAPACITY), levels: new Uint8Array(CAPACITY), head: 0, len: 0, last: true }
         this.series.set(id, s)
       }
-      // 0xff: nothing seen on that net yet.
-      if (chunk.levels[p] !== 0xff) s.last = (chunk.levels[p] & 1) === 1
+      // Nothing seen on that net yet.
+      if (chunk.levels[p] !== LOGIC_UNKNOWN) s.last = (chunk.levels[p] & 1) === 1
     })
     for (let i = 0; i < chunk.count; i++) {
       const code = chunk.codes[i]
@@ -43,7 +44,10 @@ export class LogicStore {
       s.head = (s.head + 1) % CAPACITY
       if (s.len < CAPACITY) s.len++
     }
-    for (const id of stale) this.series.delete(id)
+    for (const id of stale) {
+      this.series.delete(id)
+      this.copies.delete(id)
+    }
     for (let i = 0; i < chunk.count; i++) if (chunk.times[i] > this.lastEdge) this.lastEdge = chunk.times[i]
     if (chunk.dropped) this.dropped = true
     if (this.series.size && this.end === 0) this.start = chunk.end
@@ -53,6 +57,7 @@ export class LogicStore {
 
   clear() {
     this.series.clear()
+    this.copies.clear()
     this.end = 0
     this.start = 0
     this.lastEdge = 0
@@ -64,10 +69,26 @@ export class LogicStore {
     return this.series.has(id)
   }
 
-  /** A channel's edges as a contiguous series (copied out of the ring), oldest first. */
+  /** Contiguous copies made since the last change: Logic and every watched bus read the same one. */
+  private copies = new Map<string, { version: number; series: EdgeSeries }>()
+
+  /** The time of a channel's oldest edge still held (Infinity: none), without copying the ring. */
+  firstTime(id: string): number {
+    const s = this.series.get(id)
+    if (!s || s.len === 0) return Infinity
+    return s.times[(s.head - s.len + CAPACITY) % CAPACITY]
+  }
+
+  /**
+   * A channel's edges as a contiguous series (copied out of the ring), oldest first. The copy is
+   * kept until the store changes: a chunk costs one copy per channel however many decoders read
+   * it. Read-only: the readers share it.
+   */
   edges(id: string): EdgeSeries | null {
     const s = this.series.get(id)
     if (!s) return null
+    const kept = this.copies.get(id)
+    if (kept && kept.version === this.version) return kept.series
     const times = new Float64Array(s.len)
     const levels = new Uint8Array(s.len)
     const from = (s.head - s.len + CAPACITY) % CAPACITY
@@ -78,6 +99,8 @@ export class LogicStore {
       times.set(s.times.subarray(0, s.len - tail), tail)
       levels.set(s.levels.subarray(0, s.len - tail), tail)
     }
-    return { times, levels, count: s.len, last: s.last }
+    const series = { times, levels, count: s.len, last: s.last }
+    this.copies.set(id, { version: this.version, series })
+    return series
   }
 }

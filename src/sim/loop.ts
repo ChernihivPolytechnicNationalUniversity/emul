@@ -1,4 +1,5 @@
 import { getDef, setLibrary } from "@/schematic/registry"
+import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic } from "@/schematic/types"
 import { parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
@@ -385,11 +386,10 @@ export type Probe = { id: string; a: string; b: string | null }
  * level, in time order per probe. `levels` is every probe's level at the end of the chunk
  * (a channel with no edge in a chunk still has a level); `dropped` says the chunk overflowed.
  */
-export type LogicChunk = { count: number; times: Float64Array; codes: Uint8Array; levels: Uint8Array; end: number; dropped: boolean }
+export type LogicChunk = { count: number; times: Float64Array; codes: Uint16Array; levels: Uint16Array; end: number; dropped: boolean }
 /** Edges kept per snapshot before the analyser starts dropping (a 1 MHz clock makes 100k in 50 ms). */
 const LOGIC_CHUNK = 1 << 17
-/** A probe's level before anything has been seen on its net. */
-const LOGIC_UNKNOWN = 0xff
+
 const MAX_PART_EDGES = 10000
 const AUDIO_CHUNK = 4096
 
@@ -582,10 +582,10 @@ export class SimLoop {
   /** Logic analyser: on, the edge log since the last snapshot, and each probe's last level. */
   private logicOn = false
   private logicTimes = new Float64Array(LOGIC_CHUNK)
-  private logicCodes = new Uint8Array(LOGIC_CHUNK)
+  private logicCodes = new Uint16Array(LOGIC_CHUNK)
   private logicCount = 0
   private logicDropped = false
-  private logicLevel: Uint8Array = new Uint8Array(0)
+  private logicLevel: Uint16Array = new Uint16Array(0)
   private stale = true
   /** Wall-clock ms of the last advance; null until the run starts or resumes. */
   private last: number | null = null
@@ -1007,7 +1007,7 @@ export class SimLoop {
       }
     // The analyser's probes: their nets travel exactly too. A net with nothing digital on it
     // (an analog source, a gate's output) is thresholded from the solution each step.
-    this.logicLevel = new Uint8Array(this.probes.length).fill(LOGIC_UNKNOWN)
+    this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
     if (this.logicOn && engine)
       this.probes.forEach((p, i) => {
         const node = engine.net.pinNet.get(p.a)
@@ -2028,7 +2028,37 @@ export class SimLoop {
     // A probe can pull an otherwise idle MCU pad into the matrix, which needs a rebuild.
     const after = this.probeKeys()
     if (before.size !== after.size || [...after].some((k) => !before.has(k))) this.stale = true
+    // The same pins in another order (a probe put on a watched bus's pin, a bus removed from the
+    // middle of the list): the nets keep their probes by index, so they are numbered afresh.
+    else this.remapLogic()
     this.applyProbes()
+  }
+
+  /**
+   * Point each digital net's analyser probes at the probe list as it is now, without a rebuild. The
+   * edges not yet sent were numbered for the old list: they go, and the chunk says something did.
+   * A probe on a net that is not on the digital path yet needs the rebuild after all.
+   */
+  private remapLogic() {
+    if (this.logicCount) {
+      this.logicCount = 0
+      this.logicDropped = true
+    }
+    this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
+    const engine = this.engine
+    if (!this.logicOn || !engine) return
+    for (const n of new Set(this.digitalNets.values())) n.logic = []
+    this.probes.forEach((p, i) => {
+      const node = engine.net.pinNet.get(p.a)
+      if (node === undefined || node === GROUND) return
+      const net = this.digitalNets.get(this.joined.get(node) ?? node)
+      if (!net) {
+        this.stale = true
+        return
+      }
+      net.logic.push(i)
+      this.logicLevel[i] = i * 2 + (net.terminal || net.level ? 1 : 0)
+    })
   }
 
   private probeKeys(): Set<string> {
