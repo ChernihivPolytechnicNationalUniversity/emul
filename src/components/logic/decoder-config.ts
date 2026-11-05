@@ -24,7 +24,8 @@ export const DEFAULT_DECODER: DecoderConfig = { protocol: "none", roles: {}, bau
 
 /** Names a channel's label may carry for each signal role, as boards and parts print them. */
 const ROLE_NAMES: Record<string, string[]> = {
-  rx: ["TX", "TXD", "RX", "RXD", "UART"],
+  rx: ["RX", "RXD", "UART"],
+  tx: ["TX", "TXD"],
   sck: ["SCK", "SCLK", "CLK"],
   mosi: ["MOSI", "SDI", "DIN", "COPI"],
   miso: ["MISO", "SDO", "DOUT", "CIPO"],

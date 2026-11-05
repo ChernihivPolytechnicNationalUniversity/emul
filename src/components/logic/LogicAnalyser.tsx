@@ -54,7 +54,10 @@ const MODE_ITEMS = ["00", "01", "10", "11"].map((m) => ({ value: m, label: `Mode
 
 const ROLES: Record<Protocol, { key: string; label: string; optional?: boolean }[]> = {
   none: [],
-  uart: [{ key: "rx", label: "Data" }],
+  uart: [
+    { key: "rx", label: "RX", optional: true },
+    { key: "tx", label: "TX", optional: true },
+  ],
   spi: [
     { key: "sck", label: "SCK" },
     { key: "mosi", label: "MOSI", optional: true },
@@ -364,6 +367,13 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
     setHoldEnd(Math.min(store.end, (p.start + p.end) / 2 + fit / 2))
   }
 
+  // The terminal draws each UART line in the colour of its channel.
+  const lineColors = React.useMemo(() => {
+    if (decoder.protocol !== "uart") return undefined
+    const colour = (role: string) => channels.find((c) => c.id === decoder.roles[role])?.color
+    return { rx: colour("rx"), tx: colour("tx") }
+  }, [decoder, channels])
+
   const roles = ROLES[decoder.protocol]
   const setRole = (key: string, id: string) => onDecoderChange({ ...decoder, roles: { ...decoder.roles, [key]: id } })
   // A newly picked protocol takes the channels named for its signals, then the rest in probe order.
@@ -541,7 +551,7 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
       {decoder.protocol !== "none" && tableOpen && (
         <>
           <Splitter orientation="horizontal" label="Resize the frame table" className="relative h-px shrink-0 bg-border after:inset-x-0 after:-inset-y-1" {...table.splitter} />
-          <FrameTable packets={packets} version={logVersion} selected={selected} hovered={hovered} onSelect={selectPacket} onHover={setHovered} style={{ height: tableHeight }} className="shrink-0" />
+          <FrameTable log={log} lineColors={lineColors} packets={packets} version={logVersion} selected={selected} hovered={hovered} onSelect={selectPacket} onHover={setHovered} style={{ height: tableHeight }} className="shrink-0" />
         </>
       )}
     </div>

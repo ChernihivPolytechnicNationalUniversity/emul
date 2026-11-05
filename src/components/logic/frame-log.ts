@@ -4,7 +4,10 @@ import { parseFormatName } from "@/sim/uart-frame"
 import type { DecoderConfig, Protocol } from "./decoder-config"
 
 /** What the log reads the capture from: the analyser's store, or a test's fixture. */
-export type EdgeSource = { edges(id: string): EdgeSeries | null; readonly end: number }
+export type EdgeSource = {
+  edges(id: string): EdgeSeries | null
+  readonly end: number
+}
 
 /** A decoded frame and the channel (probe id) it is drawn on. */
 export type ChannelFrame = { channel: string; frame: Frame }
@@ -24,6 +27,8 @@ export type Packet = {
   end: number
   protocol: Exclude<Protocol, "none">
   type: string
+  /** The UART line the bytes came on. */
+  line?: (typeof UART_LINES)[number]
   addr?: number
   /** MOSI, TX or the bus's data bytes; `dataIn` the MISO bytes of an SPI run. */
   data: number[]
@@ -46,49 +51,89 @@ function guardOf(cfg: DecoderConfig): number {
   return 2e-3
 }
 
-/** Signals a decoder needs present before it can run. */
-const REQUIRED: Record<Exclude<Protocol, "none">, string[]> = { uart: ["rx"], spi: ["sck"], i2c: ["sda", "scl"], onewire: ["dq"] }
+/** Whether the signals a decoder needs are there: UART reads either line (or both), the rest need theirs. */
+function ready(cfg: DecoderConfig, has: (role: string) => boolean): boolean {
+  if (cfg.protocol === "uart") return has("rx") || has("tx")
+  if (cfg.protocol === "spi") return has("sck")
+  if (cfg.protocol === "i2c") return has("sda") && has("scl")
+  return has("dq")
+}
 
-/** Run the configured decoder over [from, to]; frames carry the channel id they are drawn on. */
-export function decodeRange(src: EdgeSource, cfg: DecoderConfig, from: number, to: number): ChannelFrame[] {
+/** The UART lines a decoder reads, in the order a tie goes: RX before TX. */
+export const UART_LINES = ["rx", "tx"] as const
+
+/** Where each channel's decode starts: one time for every channel, or one per channel. */
+export type From = number | ((channel: string) => number)
+
+/**
+ * Run the configured decoder over [from, to]; frames carry the channel id they are drawn on. A
+ * UART decodes each of its lines on its own (two wires that never wait for each other), so each
+ * may start where it left off.
+ */
+export function decodeRange(src: EdgeSource, cfg: DecoderConfig, from: From, to: number): ChannelFrame[] {
   if (cfg.protocol === "none") return []
   const series = (role: string): EdgeSeries | null => {
     const id = cfg.roles[role]
     return id ? src.edges(id) : null
   }
-  if (REQUIRED[cfg.protocol].some((r) => !series(r))) return []
+  if (!ready(cfg, (r) => series(r) !== null)) return []
+  const at = (channel: string) => (typeof from === "number" ? from : from(channel))
   const out: ChannelFrame[] = []
   if (cfg.protocol === "uart") {
     const frame = parseFormatName(cfg.frame ?? "8N1") ?? {}
-    for (const f of decodeUart(series("rx")!, { baud: cfg.baud, ...frame, invert: cfg.invert }, from, to)) out.push({ channel: cfg.roles.rx, frame: f })
-  } else if (cfg.protocol === "spi") {
-    const opts = { cpol: cfg.cpol, cpha: cfg.cpha, bits: cfg.spiBits ?? 8, lsbFirst: cfg.lsbFirst ?? false, csActiveHigh: cfg.csActiveHigh ?? false }
-    for (const f of decodeSpi(series("sck")!, series("mosi"), series("miso"), series("cs"), opts, from, to)) out.push({ channel: f.channel === 1 ? cfg.roles.miso : (cfg.roles.mosi ?? cfg.roles.sck), frame: f })
+    for (const role of UART_LINES) {
+      const s = series(role)
+      if (!s) continue
+      const channel = cfg.roles[role]
+      for (const f of decodeUart(s, { baud: cfg.baud, ...frame, invert: cfg.invert }, at(channel), to)) out.push({ channel, frame: f })
+    }
+    // Both lines in time order; a tie keeps RX first (the sort is stable).
+    out.sort((a, b) => a.frame.start - b.frame.start)
+    return out
+  }
+  const t = at("")
+  if (cfg.protocol === "spi") {
+    const opts = {
+      cpol: cfg.cpol,
+      cpha: cfg.cpha,
+      bits: cfg.spiBits ?? 8,
+      lsbFirst: cfg.lsbFirst ?? false,
+      csActiveHigh: cfg.csActiveHigh ?? false,
+    }
+    for (const f of decodeSpi(series("sck")!, series("mosi"), series("miso"), series("cs"), opts, t, to))
+      out.push({
+        channel: f.channel === 1 ? cfg.roles.miso : (cfg.roles.mosi ?? cfg.roles.sck),
+        frame: f,
+      })
   } else if (cfg.protocol === "i2c") {
-    for (const f of decodeI2c(series("sda")!, series("scl")!, from, to)) out.push({ channel: cfg.roles.sda, frame: f })
+    for (const f of decodeI2c(series("sda")!, series("scl")!, t, to)) out.push({ channel: cfg.roles.sda, frame: f })
   } else {
-    for (const f of decodeOneWire(series("dq")!, from, to)) out.push({ channel: cfg.roles.dq, frame: f })
+    for (const f of decodeOneWire(series("dq")!, t, to)) out.push({ channel: cfg.roles.dq, frame: f })
   }
   return out
 }
 
 /**
- * Where a decode may start again without losing its place: right after the last whole UART frame
- * or SPI word (each stands alone), at the START that opened the last I²C transaction (the framer
- * needs it to tell an address from data), at the last 1-Wire RESET (the ROM phase counts bytes
- * from it). Null: from the beginning.
+ * Where a decode may start again without losing its place: on each UART line mid-way through the
+ * stop bit of its last final frame, right after the last whole SPI word (each stands alone), at the
+ * START that opened the last I²C transaction (the framer needs it to tell an address from data), at
+ * the last 1-Wire RESET (the ROM phase counts bytes from it).
  */
-function resumePoint(cfg: DecoderConfig, finals: readonly ChannelFrame[]): number | null {
-  if (!finals.length) return null
-  const last = finals[finals.length - 1].frame.end
-  // Mid-way through the stop bit, where the line is surely at mark: back-to-back frames put the next
-  // start edge exactly at the last frame's end, and a hair of rounding past it would miss that edge.
-  if (cfg.protocol === "uart") return last - 0.5 / cfg.baud
-  if (cfg.protocol === "spi") return last
-  const protocol = cfg.protocol
-  const marker = protocol === "i2c" ? "S" : "RESET"
+function resumePoint(cfg: DecoderConfig, finals: readonly ChannelFrame[], lastEnd: ReadonlyMap<string, number>, floor: number): From {
+  if (cfg.protocol === "uart") {
+    // Mid-way through the stop bit the line is surely at mark: back-to-back frames put the next start
+    // edge exactly at the last frame's end, and a hair of rounding past it would miss that edge. A line
+    // with no final frame yet is read from the start (a silent line has no edges to walk).
+    const half = 0.5 / cfg.baud
+    return (channel) => {
+      const end = lastEnd.get(channel)
+      return end === undefined ? 0 : end - half
+    }
+  }
+  if (cfg.protocol === "spi") return lastEnd.size ? Math.max(...lastEnd.values()) : floor
+  const marker = cfg.protocol === "i2c" ? "S" : "RESET"
   for (let i = finals.length - 1; i >= 0; i--) if (finals[i].frame.text === marker) return finals[i].frame.start
-  return null
+  return floor
 }
 
 /**
@@ -99,21 +144,40 @@ function resumePoint(cfg: DecoderConfig, finals: readonly ChannelFrame[]): numbe
  */
 export class FrameLog {
   private cfgKey = ""
-  /** Frames that will not change, oldest first, since the last closed packet. */
+  /** Frames that will not change, oldest first, not yet in a closed packet. */
   private finals: ChannelFrame[] = []
+  /** Per channel, the end of its newest final frame: where a UART line picks up again. */
+  private lastFinalEnd = new Map<string, number>()
   private closed: Packet[] = []
   private open: Packet[] = []
   private nextId = 1
   private seenEnd = -1
   /** Bumped whenever the packets change: a cheap key for memos and effects. */
   version = 0
+  /** Bumped when the log starts over: whatever was built from its packets is void. */
+  generation = 0
+  /** Packets ever closed, the ones dropped off the front included: a view built from the closed rows reads on from here. */
+  closedTotal = 0
 
   get packets(): readonly Packet[] {
     return this.open.length ? [...this.closed, ...this.open] : this.closed
   }
 
+  /** Rows that will not change again, oldest first (the oldest may have been dropped). */
+  get closedPackets(): readonly Packet[] {
+    return this.closed
+  }
+
+  /** Rows still growing or still provisional, after the closed ones. */
+  get openPackets(): readonly Packet[] {
+    return this.open
+  }
+
   reset() {
+    this.generation++
+    this.closedTotal = 0
     this.finals = []
+    this.lastFinalEnd.clear()
     this.closed = []
     this.open = []
     this.seenEnd = -1
@@ -130,33 +194,38 @@ export class FrameLog {
     }
     if (cfg.protocol === "none" || src.end === this.seenEnd) return false
     this.seenEnd = src.end
-    const lastClosed = this.closed.length ? this.closed[this.closed.length - 1].end : -Infinity
-    const resume = resumePoint(cfg, this.finals) ?? (Number.isFinite(lastClosed) ? lastClosed : -Infinity)
-    const from = Number.isFinite(resume) ? resume : 0
-    const fresh = decodeRange(src, cfg, from, src.end)
+    const floor = this.closed.length ? this.closed[this.closed.length - 1].end : 0
+    const from = resumePoint(cfg, this.finals, this.lastFinalEnd, floor)
+    const fromOf = typeof from === "number" ? () => from : from
+    const fresh = decodeRange(src, cfg, from, src.end).filter((f) => f.frame.start >= fromOf(f.channel))
     // Frames from the resume point on are decoded again: the kept ones stop just before it.
-    const kept = this.finals.filter((f) => f.frame.start < from)
+    const kept = this.finals.filter((f) => f.frame.start < fromOf(f.channel))
     const horizon = src.end - guardOf(cfg)
-    const nowFinal = fresh.filter((f) => f.frame.end <= horizon && f.frame.start >= from)
-    const provisional = fresh.filter((f) => f.frame.end > horizon && f.frame.start >= from)
+    const nowFinal = fresh.filter((f) => f.frame.end <= horizon)
+    const provisional = fresh.filter((f) => f.frame.end > horizon)
+    for (const f of nowFinal) this.lastFinalEnd.set(f.channel, Math.max(this.lastFinalEnd.get(f.channel) ?? -Infinity, f.frame.end))
     const finals = [...kept, ...nowFinal]
-    const grouped = group(cfg.protocol, [...finals, ...provisional], cfg)
+    const isFinal = new Set(finals)
+    // Two UART lines interleave: the packets read their frames in time order (a stable sort keeps
+    // ties). The other decoders give one stream already in its own order, which a sort would break:
+    // an I²C address byte is dated from its first clock, a hair before the START that opened it.
+    const frames = [...finals, ...provisional]
+    if (cfg.protocol === "uart") frames.sort((a, b) => a.frame.start - b.frame.start)
+    const grouped = group(cfg.protocol, frames, cfg)
     // Every packet but the last made only of final frames is closed for good; its frames leave the working set.
-    const finalCount = finals.length
-    let used = 0
     const closing: Omit<Packet, "id">[] = []
     for (let i = 0; i < grouped.length - 1; i++) {
-      const n = grouped[i].frames.length
-      if (used + n > finalCount) break
+      if (!grouped[i].frames.every((f) => isFinal.has(f))) break
       closing.push(grouped[i])
-      used += n
     }
+    const gone = new Set(closing.flatMap((p) => p.frames))
     // A row keeps the id it had while open (matched by its start), closed or not: a selection does not jump.
     const before = new Map(this.open.map((p) => [p.start, p.id]))
     const idOf = (p: Omit<Packet, "id">) => before.get(p.start) ?? this.nextId++
     for (const p of closing) this.closed.push({ ...p, id: idOf(p) })
+    this.closedTotal += closing.length
     if (this.closed.length > MAX_PACKETS) this.closed.splice(0, this.closed.length - MAX_PACKETS)
-    this.finals = finals.slice(used)
+    this.finals = finals.filter((f) => !gone.has(f))
     this.open = grouped.slice(closing.length).map((p) => ({ ...p, id: idOf(p) }))
     this.version++
     return true
@@ -170,16 +239,30 @@ export function group(protocol: Exclude<Protocol, "none">, frames: readonly Chan
   if (protocol === "i2c") return groupI2c(frames)
   if (protocol === "onewire") return groupOneWire(frames)
   if (protocol === "spi") return groupRuns(frames, "spi", "Transfer", cfg)
-  return groupRuns(frames, "uart", "Data", cfg)
+  return groupRuns(frames, "uart", "", cfg)
 }
 
-const errorFlags = (frames: readonly ChannelFrame[]): Flag[] => frames.filter((f) => f.frame.kind === "error").map((f) => ({ text: f.frame.text.replace(/^0x[0-9A-F]+\??\s*/, "") || f.frame.text, tone: "error" as const }))
+const errorFlags = (frames: readonly ChannelFrame[]): Flag[] =>
+  frames
+    .filter((f) => f.frame.kind === "error")
+    .map((f) => ({
+      text: f.frame.text.replace(/^0x[0-9A-F]+\??\s*/, "") || f.frame.text,
+      tone: "error" as const,
+    }))
 
 function groupI2c(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
   const out: Omit<Packet, "id">[] = []
   let cur: Omit<Packet, "id"> | null = null
   const begin = (f: ChannelFrame, repeated: boolean) => {
-    cur = { start: f.frame.start, end: f.frame.end, protocol: "i2c", type: "—", data: [], flags: repeated ? [{ text: "Sr", tone: "note" }] : [], frames: [f] }
+    cur = {
+      start: f.frame.start,
+      end: f.frame.end,
+      protocol: "i2c",
+      type: "—",
+      data: [],
+      flags: repeated ? [{ text: "Sr", tone: "note" }] : [],
+      frames: [f],
+    }
     out.push(cur)
   }
   for (const f of frames) {
@@ -221,7 +304,15 @@ function groupOneWire(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
   let cur: Omit<Packet, "id"> | null = null
   for (const f of frames) {
     if (f.frame.text === "RESET" || !cur) {
-      cur = { start: f.frame.start, end: f.frame.end, protocol: "onewire", type: "Reset", data: [], flags: [], frames: [] }
+      cur = {
+        start: f.frame.start,
+        end: f.frame.end,
+        protocol: "onewire",
+        type: "Reset",
+        data: [],
+        flags: [],
+        frames: [],
+      }
       out.push(cur)
     }
     const p: Omit<Packet, "id"> = cur
@@ -231,7 +322,11 @@ function groupOneWire(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
     if (text === "PRESENCE") p.flags.push({ text: "presence", tone: "ok" })
     else if (kind === "control" && value !== undefined && p.type === "Reset") p.type = text.replace(/^0x[0-9A-F]+\s*/, "")
     else if (value !== undefined) p.data.push(value)
-    else if (text.startsWith("ROM ")) p.flags.push({ text: text.endsWith("BAD") ? "CRC bad" : "CRC ok", tone: text.endsWith("BAD") ? "error" : "ok" })
+    else if (text.startsWith("ROM "))
+      p.flags.push({
+        text: text.endsWith("BAD") ? "CRC bad" : "CRC ok",
+        tone: text.endsWith("BAD") ? "error" : "ok",
+      })
   }
   for (const p of out) {
     p.flags.push(...errorFlags(p.frames).filter((fl) => fl.text !== "CRC BAD"))
@@ -242,28 +337,47 @@ function groupOneWire(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
 
 /**
  * UART bytes and SPI words come one after another with nothing to say where a message ends: a
- * pause longer than two words ends a run, and so does a run of 16 (a row stays one line).
+ * pause longer than two words ends a run, and so does a run of 16 (a row stays one line). Each UART
+ * line runs on its own (full duplex: an echo comes back while the host is still typing, and the
+ * two must not chop each other into single bytes); its rows are named for it (RX, TX), and an LF
+ * ends one, so a line of text is a row.
  */
 function groupRuns(frames: readonly ChannelFrame[], protocol: "uart" | "spi", type: string, cfg: DecoderConfig): Omit<Packet, "id">[] {
   const out: Omit<Packet, "id">[] = []
-  let cur: Omit<Packet, "id"> | null = null
+  /** The run each line is in; SPI has one (key undefined). */
+  const runs = new Map<Packet["line"], Omit<Packet, "id">>()
   const misoId = protocol === "spi" ? cfg.roles.miso : undefined
+  const lineOf = (channel: string) => (protocol === "uart" ? UART_LINES.find((l) => cfg.roles[l] === channel) : undefined)
   // SPI puts the MOSI and MISO words of one transfer at the same time: they are one word of the run.
   for (const f of frames) {
+    const line = lineOf(f.channel)
+    const cur = runs.get(line)
     const width = f.frame.end - f.frame.start
     const isMiso = misoId !== undefined && f.channel === misoId && cfg.roles.mosi !== undefined
-    const sameWord = cur !== null && isMiso && cur.frames.length > 0 && cur.frames[cur.frames.length - 1].frame.start === f.frame.start
+    const sameWord = cur !== undefined && isMiso && cur.frames.length > 0 && cur.frames[cur.frames.length - 1].frame.start === f.frame.start
     const gap = cur ? f.frame.start - cur.end : Infinity
-    if (!sameWord && (!cur || gap > 2 * width || cur.data.length >= 16)) {
-      cur = { start: f.frame.start, end: f.frame.end, protocol, type, data: [], ...(misoId ? { dataIn: [] } : {}), flags: [], frames: [] }
-      out.push(cur)
+    const lineEnded = protocol === "uart" && cur !== undefined && cur.data[cur.data.length - 1] === 0x0a
+    let p = cur
+    if (!sameWord && (!p || gap > 2 * width || p.data.length >= 16 || lineEnded)) {
+      p = {
+        start: f.frame.start,
+        end: f.frame.end,
+        protocol,
+        type: line ? line.toUpperCase() : type,
+        ...(line ? { line } : {}),
+        data: [],
+        ...(misoId ? { dataIn: [] } : {}),
+        flags: [],
+        frames: [],
+      }
+      runs.set(line, p)
+      out.push(p)
     }
-    const p: Omit<Packet, "id"> = cur!
-    p.frames.push(f)
-    p.end = Math.max(p.end, f.frame.end)
+    p!.frames.push(f)
+    p!.end = Math.max(p!.end, f.frame.end)
     if (f.frame.value === undefined) continue
-    if (isMiso || (misoId !== undefined && cfg.roles.mosi === undefined)) p.dataIn!.push(f.frame.value)
-    else p.data.push(f.frame.value)
+    if (isMiso || (misoId !== undefined && cfg.roles.mosi === undefined)) p!.dataIn!.push(f.frame.value)
+    else p!.data.push(f.frame.value)
   }
   for (const p of out) p.flags.push(...errorFlags(p.frames))
   return out
@@ -299,7 +413,6 @@ const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` 
 /** The table as CSV: times in seconds, bytes in hex, as Saleae's export has them. */
 export function packetsCsv(packets: readonly Packet[]): string {
   const rows = [["start_s", "end_s", "decoder", "type", "address", "data", "data_in", "flags"]]
-  for (const p of packets)
-    rows.push([p.start.toFixed(9), p.end.toFixed(9), p.protocol, p.type, addrText(p), dataText(p.data, "hex"), p.dataIn ? dataText(p.dataIn, "hex") : "", p.flags.map((f) => f.text).join(" ")])
+  for (const p of packets) rows.push([p.start.toFixed(9), p.end.toFixed(9), p.protocol, p.type, addrText(p), dataText(p.data, "hex"), p.dataIn ? dataText(p.dataIn, "hex") : "", p.flags.map((f) => f.text).join(" ")])
   return rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n"
 }

@@ -283,6 +283,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [decoder, setDecoder] = React.useState<DecoderConfig>(DEFAULT_DECODER)
   const [logic] = React.useState(() => new LogicStore())
   const [logicVersion, setLogicVersion] = React.useState(0)
+  // A decoder set up keeps the capture running with the tab in the background or the dock folded,
+  // as a real analyser records whatever window is in front: a byte sent from the Computer tab
+  // is in the capture when you come back.
+  const logicCapture = logicOpen || (decoder.protocol !== "none" && Object.values(decoder.roles).some(Boolean))
   const onLogic = React.useCallback<NonNullable<Parameters<typeof useSimulation>[2]>["onLogic"] & object>(
     (chunk, probes) => {
       logic.push(chunk, probes)
@@ -361,7 +365,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onFailure,
     traceBucket,
     onTrace,
-    logic: logicOpen,
+    logic: logicCapture,
     onLogic,
     onSerial,
     onDebugStop: (stops) => debug.onStop(stops),

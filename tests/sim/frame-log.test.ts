@@ -215,3 +215,125 @@ describe("decoder roles", () => {
     expect(assignRoles(["rx"], [ch("x", "probe 1")])).toEqual({ rx: "x" })
   })
 })
+
+describe("UART, both lines", () => {
+  // A shell: the host types "ls\r", the board echoes it and answers.
+  const cap = new Capture({
+    rx: uartLine([[1e-3, "ls\r"]]),
+    tx: uartLine([
+      [1.1e-3, "ls\r\n"],
+      [2e-3, "a.txt\r\n"],
+    ]),
+  })
+  const cfg: DecoderConfig = { ...uartCfg, roles: { rx: "rx", tx: "tx" } }
+  const END = 4e-3
+  const text = (ps: readonly Packet[]) => ps.map((p) => `${p.type}:${String.fromCharCode(...p.data)}`)
+
+  it("reads each line on its own and puts them in time order, a row per line's run", () => {
+    // The echo starts while the host is still typing: the rows interleave by time.
+    const whole = oneShot(cap, cfg, END).packets
+    expect(whole.map((p) => p.line)).toEqual(whole.map((p) => p.type.toLowerCase()))
+    expect(
+      whole
+        .filter((p) => p.line === "rx")
+        .map((p) => String.fromCharCode(...p.data))
+        .join(""),
+    ).toBe("ls\r")
+    expect(
+      whole
+        .filter((p) => p.line === "tx")
+        .map((p) => String.fromCharCode(...p.data))
+        .join(""),
+    ).toBe("ls\r\na.txt\r\n")
+    for (let i = 1; i < whole.length; i++) expect(whole[i].start).toBeGreaterThanOrEqual(whole[i - 1].start)
+  })
+
+  it("streams to the same rows as one decode of the whole capture", () => {
+    for (const step of [13e-6, 37e-6, 0.4e-3]) expect(text(stream(cap, cfg, END, step).packets)).toEqual(text(oneShot(cap, cfg, END).packets))
+  })
+
+  it("reads a TX line alone", () => {
+    const log = oneShot(cap, { ...uartCfg, roles: { tx: "tx" } }, END)
+    expect(log.packets.every((p) => p.type === "TX")).toBe(true)
+    expect(log.packets.map((p) => String.fromCharCode(...p.data)).join("")).toBe("ls\r\na.txt\r\n")
+  })
+
+  it("names a probe on a TX pin for the TX line", async () => {
+    const { assignRoles } = await import("@/components/logic/decoder-config")
+    expect(assignRoles(["rx", "tx"], [{ id: "a", label: "U1.PA9 TX" }])).toEqual({ tx: "a" })
+    expect(
+      assignRoles(
+        ["rx", "tx"],
+        [
+          { id: "a", label: "U1.PA9 TX" },
+          { id: "b", label: "PA10 RX" },
+        ],
+      ),
+    ).toEqual({ tx: "a", rx: "b" })
+  })
+})
+
+describe("terminal view", () => {
+  const cap = new Capture({
+    rx: uartLine([[1e-3, "ls\r"]]),
+    tx: uartLine([
+      [1.5e-3, "ls\r\n"],
+      [2e-3, "a.txt\r\n\x1b[0m"],
+    ]),
+  })
+  const cfg: DecoderConfig = { ...uartCfg, roles: { rx: "rx", tx: "tx" } }
+  const END = 4e-3
+  const lines = (v: import("@/components/logic/terminal-log").TermView) =>
+    Array.from({ length: v.length }, (_, i) => v.at(i)).map((l) => `${l.segments[0]?.line ?? "-"}:${l.segments.map((s) => s.text).join("")}`)
+
+  it("reads the conversation a line of text at a time, each side's on its own lines", async () => {
+    const { TerminalLog } = await import("@/components/logic/terminal-log")
+    const v = new TerminalLog().view(oneShot(cap, cfg, END), "ascii")
+    expect(lines(v)).toEqual(["rx:ls", "tx:ls", "tx:a.txt", "tx:⟨1B⟩[0m"])
+  })
+
+  it("builds the same lines streamed as at once, and in hex sixteen bytes or an LF to a line", async () => {
+    const { TerminalLog } = await import("@/components/logic/terminal-log")
+    const term = new TerminalLog()
+    const log = new FrameLog()
+    let v = term.view(log, "ascii")
+    for (let t = 17e-6; t < END + 17e-6; t += 17e-6) {
+      cap.end = Math.min(t, END)
+      log.sync(cap, cfg)
+      v = term.view(log, "ascii")
+    }
+    expect(lines(v)).toEqual(lines(new TerminalLog().view(oneShot(cap, cfg, END), "ascii")))
+    // The host's "ls" CR has no LF: in hex its line stays open, with the other unfinished one, at the bottom.
+    expect(lines(term.view(log, "hex"))).toEqual(["tx:6C 73 0D 0A", "tx:61 2E 74 78 74 0D 0A", "rx:6C 73 0D", "tx:1B 5B 30 6D"])
+  })
+
+  it("keeps each side's text whole while both talk at once (an echo over the typing)", async () => {
+    const { TerminalLog } = await import("@/components/logic/terminal-log")
+    const enc = (t: string) => String.fromCharCode(...new TextEncoder().encode(t))
+    // The board echoes upper-cased, a byte behind the host: the two lines' bytes alternate on the wire.
+    const c = new Capture({ tx: uartLine([[1e-3, enc("привет emul\r\n")]]), rx: uartLine([[1e-3 + 10 / BAUD / 2, enc("ПРИВЕТ EMUL\r\n")]]) })
+    const log = oneShot(c, { ...uartCfg, roles: { rx: "rx", tx: "tx" } }, 6e-3)
+    const v = new TerminalLog().view(log, "ascii")
+    expect(lines(v)).toEqual(["tx:привет emul", "rx:ПРИВЕТ EMUL"])
+    // A row is a run of one line's bytes, not a byte at a time.
+    expect(log.packets.length).toBeLessThanOrEqual(4)
+  })
+
+  it("reads UTF-8 as text, and a sequence broken off as its bytes", async () => {
+    const { TerminalLog } = await import("@/components/logic/terminal-log")
+    const bytes = (b: number[]) => String.fromCharCode(...b)
+    // "тік" in UTF-8, then a lead byte the line cuts off with a plain "x".
+    const c = new Capture({ rx: uartLine([[1e-3, bytes([0xd1, 0x82, 0xd1, 0x96, 0xd0, 0xba, 0x0a, 0xd1, 0x78, 0x0a])]]) })
+    const v = new TerminalLog().view(oneShot(c, uartCfg, 4e-3), "ascii")
+    expect(lines(v)).toEqual(["rx:тік", "rx:⟨D1⟩x"])
+  })
+
+  it("finds the line of a row, for the waveform's hover", async () => {
+    const { TerminalLog } = await import("@/components/logic/terminal-log")
+    const log = oneShot(cap, cfg, END)
+    const v = new TerminalLog().view(log, "ascii")
+    const second = log.packets[1]
+    expect(v.at(v.lineOf(second.id)).segments.some((s) => s.packet === second.id)).toBe(true)
+    expect(v.lineOf(-5)).toBe(-1)
+  })
+})
