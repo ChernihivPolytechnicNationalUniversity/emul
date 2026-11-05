@@ -12,7 +12,8 @@ import { runLabel } from "@/lib/runs"
 
 /** A line event, or "run": the bench restarted here (its time starts over), a separator. */
 export type TextRow = { t: number; kind: "rx" | "tx" | "event"; text: string; event?: Exclude<SerialKind, "rx" | "tx"> | "run"; count?: number }
-export type HexRow = { t: number; kind: "rx" | "tx" | "run"; bytes: number[]; label?: string }
+/** "run": a restart's separator; "mark": a note (the PC opened the port, the board reset), so the bytes either side are read apart. */
+export type HexRow = { t: number; kind: "rx" | "tx" | "run" | "mark"; bytes: number[]; label?: string }
 
 /** Rows kept per source: the oldest go first. A terminal app keeps about this much (Arduino's monitor: ~1 M characters). */
 export const MAX_ROWS = 20_000
@@ -107,6 +108,8 @@ export class SourceLog {
     // What the PC did (opened the port, DTR on) is its own row every time, and never unread.
     if (event === "note") {
       this.text.push({ t, kind: "event", event, text: note ?? "" })
+      // In hex too: the next bytes start a row of their own, after what happened.
+      this.hex.push({ t, kind: "mark", bytes: [], label: note ?? "" })
       return
     }
     if (last?.kind === "event" && last.event === event) {

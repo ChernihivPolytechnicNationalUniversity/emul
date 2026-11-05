@@ -5,7 +5,7 @@ import { TopologyGate } from "./topology"
 import { benchAudio } from "./audio"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
-import type { LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot } from "./loop"
+import type { BenchMark, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot } from "./loop"
 import type { FromWorker, ToWorker } from "./worker"
 import type { SerialDelta } from "./serial-log"
 import type { DebugStop, InspectReply } from "@/debug/protocol"
@@ -135,6 +135,8 @@ export type SimOptions = {
   /** Logic analyser on: probed nets are recorded as exact-time edges. */
   logic?: boolean
   onLogic?: (chunk: LogicChunk, probes: string[]) => void
+  /** What happened to the boards since the last snapshot (resets, power, a new image); called before `onLogic`, so a log sees a mark before the edges after it. */
+  onMarks?: (marks: BenchMark[]) => void
   /** What crossed each serial line since the last snapshot (terminals and the PC's ports). */
   onSerial?: (delta: SerialDelta) => void
   /** Cores stopped for the debugger; the bench has paused. */
@@ -157,7 +159,7 @@ const NO_CONTACTS: ReadonlyMap<string, string> = new Map()
 export function useSimulation(
   doc: Schematic,
   running: boolean,
-  { speed = 1, contacts = NO_CONTACTS, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onSerial, onDebugStop, onRunning }: SimOptions = {},
+  { speed = 1, contacts = NO_CONTACTS, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onDebugStop, onRunning }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -168,6 +170,7 @@ export function useSimulation(
   const onFailureRef = React.useRef(onFailure)
   const onTraceRef = React.useRef(onTrace)
   const onLogicRef = React.useRef(onLogic)
+  const onMarksRef = React.useRef(onMarks)
   const onSerialRef = React.useRef(onSerial)
   const onDebugStopRef = React.useRef(onDebugStop)
   const onRunningRef = React.useRef(onRunning)
@@ -175,10 +178,11 @@ export function useSimulation(
     onFailureRef.current = onFailure
     onTraceRef.current = onTrace
     onLogicRef.current = onLogic
+    onMarksRef.current = onMarks
     onSerialRef.current = onSerial
     onDebugStopRef.current = onDebugStop
     onRunningRef.current = onRunning
-  }, [onFailure, onTrace, onLogic, onSerial, onDebugStop, onRunning])
+  }, [onFailure, onTrace, onLogic, onMarks, onSerial, onDebugStop, onRunning])
   /**
    * What the worker last said about running (or was last told): the `running` prop is sent
    * only when it differs, so a state the worker reached by itself (a stop, a step) is not
@@ -204,6 +208,7 @@ export function useSimulation(
         if (msg.snapshot && restarting.current) return
         if (!msg.snapshot) restarting.current = false
         if (msg.snapshot && msg.snapshot.trace.count > 0) onTraceRef.current?.(msg.snapshot.trace, msg.snapshot.traceProbes)
+        if (msg.snapshot?.marks.length) onMarksRef.current?.(msg.snapshot.marks)
         if (msg.snapshot?.logic) onLogicRef.current?.(msg.snapshot.logic, msg.snapshot.traceProbes)
         if (msg.snapshot && Object.keys(msg.snapshot.serial).length) onSerialRef.current?.(msg.snapshot.serial)
         if (msg.snapshot) {

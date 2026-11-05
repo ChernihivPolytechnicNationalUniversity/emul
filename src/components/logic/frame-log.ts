@@ -10,6 +10,9 @@ export type EdgeSource = {
   readonly end: number
   /** The model's bus events on a channel over [from, to] (clock stretching), where the source has them. */
   eventsOn?(channel: string, from: number, to: number): readonly BusEventOn[]
+  /** Counts the bus events taken in, and the earliest start among those since `since` of that count: late ones (a core in a worker) reach rows already logged. */
+  readonly eventsTaken?: number
+  eventsFromSince?(since: number): number
 }
 
 /**

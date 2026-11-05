@@ -314,6 +314,8 @@ class McuInstance {
   /** Engine time VDD went down, while the backup domain is living on VBAT. */
   offAt: number | null = null
   heldByResetPin = false
+  /** The core has run since the bench started: a later outage is news, the first power-up is the run itself. */
+  everPowered = false
   /** What the circuit puts on OSC_IN/OSC_OUT and OSC32_IN/OSC32_OUT (a board's own parts, or crystals wired to a bare chip). */
   hse: ClockFeed = { source: null }
   lse: ClockFeed = { source: null }
@@ -394,12 +396,22 @@ export type LogicChunk = { count: number; times: Float64Array; codes: Uint16Arra
  * be the channel a bus monitor decodes).
  */
 export type LogicEvent = { kind: PartBusEvent["kind"]; object: string; probes: number[]; from: number; to: number }
+/**
+ * Something that happened to a board within a run, which the logs mark where it happened (B4):
+ * the core started over (its RESET pin, the PC's DTR through it, the debugger), lost or got back
+ * its supply, or took a new image. Its own time: a reset does not restart the bench's clock.
+ * "probe" is the page's own: a watched bus's probe moved along its wire (B10).
+ */
+export type BenchMark = { t: number; object: string; kind: "reset" | "power-off" | "power-on" | "reflash" | "debug-reset" | "probe"; text: string }
+/** Marks kept per snapshot: a board reset in a loop (a crash, a brown-out) makes one per reset, the newest beyond this are dropped. */
+const MARKS = 256
 /** Bus events kept per snapshot: a stretch per byte of a 1 MHz bus is ~6k in 50 ms; past this, the oldest stay. */
 const LOGIC_EVENTS = 4096
 /** Edges kept per snapshot before the analyser starts dropping (a 1 MHz clock makes 100k in 50 ms). */
 const LOGIC_CHUNK = 1 << 17
 
 const MAX_PART_EDGES = 10000
+const NO_MARKS: BenchMark[] = []
 const AUDIO_CHUNK = 4096
 
 /** Everything the UI needs after a batch of steps. Plain data: it crosses a worker boundary. */
@@ -486,6 +498,8 @@ export type Snapshot = {
   traceProbes: string[]
   /** Logic-analyser edges since the last snapshot (probe ids in `traceProbes` order); null while the analyser is off. */
   logic: LogicChunk | null
+  /** What happened to the boards since the last snapshot (resets, power, a new image), oldest first; the logs mark them. */
+  marks: BenchMark[]
   /**
    * The MCU pads on each analyser probe's net, by probe id (none: no MCU pin there): what the
    * firmware's own peripheral setup says about the line, as a UART decoder's rate from its USART.
@@ -615,6 +629,7 @@ export class SimLoop {
   private logicCount = 0
   private logicDropped = false
   private logicEvents: LogicEvent[] = []
+  private marks: BenchMark[] = []
   private logicLevel: Uint16Array = new Uint16Array(0)
   private stale = true
   /** Wall-clock ms of the last advance; null until the run starts or resumes. */
@@ -805,6 +820,7 @@ export class SimLoop {
         if (reflash) {
           inst.mcu.boot0 = false
           inst.mcu.reset({ backup: true, supplyKept: true })
+          this.mark(obj.id, "reflash", `${this.refOf(obj.id)} reflashed · ${inst.name}`)
         } else inst.go = true
         inst.base = this.engine?.time ?? 0
         this.mapInputs()
@@ -1332,7 +1348,7 @@ export class SimLoop {
     return out
   }
 
-  private portLine(p: HostPort): PortLine {
+  private portLine(p: TerminalInstance): PortLine {
     const pads = (node: number | undefined) => (this.digitalNet(node)?.pads ?? []).map((x) => ({ mcu: x.inst.object, pad: x.pad }))
     return { listen: pads(p.rxNet), drive: pads(p.txNet) }
   }
@@ -1515,6 +1531,21 @@ export class SimLoop {
     }
   }
 
+  /** A core's bus events (a TWI slave stretching SCL), onto the probes of its pad's net, at bench time. */
+  private logCoreBusEvents(inst: McuInstance) {
+    const events = inst.mcu.drainBusEvents!()
+    if (!events.length || !this.logicOn) return
+    for (const e of events) {
+      const net = this.digitalNet(inst.padNode.get(e.pad.port * 16 + e.pad.pin))
+      if (!net?.logic.length) continue
+      if (this.logicEvents.length >= LOGIC_EVENTS) {
+        this.logicDropped = true
+        continue
+      }
+      this.logicEvents.push({ kind: e.kind, object: inst.object, probes: [...net.logic], from: e.from + inst.offset, to: e.to + inst.offset })
+    }
+  }
+
   private defer(time: number, driver: string, apply: () => void) {
     let k = this.deferred.length
     while (k > 0 && this.deferred[k - 1].time > time) k--
@@ -1553,6 +1584,7 @@ export class SimLoop {
 
   /** Edges a core made in the run just done: onto their nets, to terminals, parts and other cores. */
   private deliverDigital(inst: McuInstance): boolean {
+    if (inst.mcu.drainBusEvents) this.logCoreBusEvents(inst)
     const out = inst.mcu.drainEdges()
     // The present is where this core stands: a part's reply timed after it waits for it.
     this.digitalNow = inst.mcu.time + inst.offset
@@ -2179,6 +2211,40 @@ export class SimLoop {
     this.logicCount++
   }
 
+  /**
+   * A board's mark, into the next snapshot and onto the PC's ports whose lines it is on (its own
+   * USB bridge, an adapter wired to its pins), as a note in their stream: a reset that cut a line
+   * in half is seen where it did.
+   */
+  private mark(object: string, kind: BenchMark["kind"], text: string) {
+    const t = this.engine?.time ?? 0
+    // A board resetting in a loop (a brown-out, a crash) floods nothing: past the cap the newest go.
+    if (this.marks.length >= MARKS) return
+    this.marks.push({ t, object, kind, text })
+    for (const port of this.ports.values()) if (port.board === object || this.onLine(port, object)) port.outbox.push(t, "note", [], text)
+    for (const term of this.terminals.values()) if (this.onLine(term, object)) term.outbox.push(t, "note", [], text)
+  }
+
+  /** Whether a board's pads are on a terminal's or a port's lines. */
+  private onLine(t: TerminalInstance, object: string): boolean {
+    const line = this.portLine(t)
+    return line.listen.some((x) => x.mcu === object) || line.drive.some((x) => x.mcu === object)
+  }
+
+  /** What pulled a core's reset low: the PC's DTR through the board's own coupling, or just the pin. */
+  private resetCause(inst: McuInstance): string {
+    for (const port of this.ports.values()) if (port.board === inst.object && port.resets && this.dtrAsserted(port)) return "DTR"
+    const def = getDef(inst.defId)
+    const pin = def?.mcuReset ? def.pins.find((p) => p.id === def.mcuReset) : undefined
+    return `${pin?.label ?? def?.mcuReset ?? "RESET"} low`
+  }
+
+  /** A part's designator as the field shows it ("U1"), or its id. */
+  private refOf(object: string): string {
+    const obj = this.doc.objects.find((o) => o.id === object)
+    return obj?.props?.ref || getDef(obj?.def ?? "")?.name || object
+  }
+
   private drainLogic(): LogicChunk | null {
     if (!this.logicOn) return null
     const n = this.logicCount
@@ -2187,6 +2253,13 @@ export class SimLoop {
     this.logicCount = 0
     this.logicDropped = false
     return chunk
+  }
+
+  private drainMarks(): BenchMark[] {
+    if (!this.marks.length) return NO_MARKS
+    const out = this.marks
+    this.marks = []
+    return out
   }
 
   /** Oscilloscope resolution in seconds per sample; 0 stops collecting. */
@@ -2251,6 +2324,7 @@ export class SimLoop {
     inst.mcu.reset({ backup: true, supplyKept: true })
     inst.base = this.engine?.time ?? 0
     inst.digitalPads.clear()
+    this.mark(object, "debug-reset", `${this.refOf(object)} reset by the debugger`)
   }
 
   /** Registers and memory of a board's core, read without side effects; null when it has none. */
@@ -2298,11 +2372,13 @@ export class SimLoop {
     for (const inst of this.mcus.values()) {
       inst.burnt = false
       inst.powered = false
+      inst.everPowered = false
       inst.heldByResetPin = false
       inst.mcu.reset()
       inst.digitalPads.clear()
       inst.base = 0
     }
+    this.marks = []
     for (const part of this.digitalParts.values()) part.reset()
     this.partLevels.clear()
     this.pendingEdges.length = 0
@@ -2457,6 +2533,8 @@ export class SimLoop {
         if (outage || nrst < resetLow) {
           if (inst.powered) {
             inst.powered = false
+            if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)
+            else this.mark(inst.object, "reset", `${this.refOf(inst.object)} reset · ${this.resetCause(inst)}`)
             inst.heldByResetPin = !outage
             inst.mcu.reset(outage ? { backup: vbatUp } : { backup: true, supplyKept: true })
             inst.offAt = outage && vbatUp ? engine.time : null
@@ -2474,6 +2552,9 @@ export class SimLoop {
         }
         if (!inst.powered) {
           inst.powered = true
+          // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
+          if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
+          inst.everPowered = true
           // The boot pins are sampled as reset is released.
           inst.mcu.boot0 = !inst.go && this.boot0High(inst)
           inst.go = false
@@ -2779,6 +2860,7 @@ export class SimLoop {
       trace: engine.drainTrace(),
       traceProbes: this.probes.map((p) => p.id),
       logic: this.drainLogic(),
+      marks: this.drainMarks(),
       damage: this.damage,
       rate: this.rate,
       mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, inst.status()])),

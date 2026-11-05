@@ -573,3 +573,26 @@ export function pinsFromNets(nets: Partial<Record<BusRole, string>>, ctx: Pick<C
 
 /** Whether the roles given are enough to decode (I²C both lines, SPI a clock and a data line, 1-Wire its line). */
 export const rolesComplete = (protocol: BusProtocol, nets: Partial<Record<BusRole, string>>) => complete(protocol, nets)
+
+/**
+ * What changed about a watched bus's probes between two resolutions of it (B10), as the logs mark
+ * it: "I2C1: U2 removed · SDA → U1.D14 · SCL → U1.D15" (the part a probe sat on is gone, the probe
+ * moved along the wire), "I2C1 detached · U2 removed" (a line it needs is gone), "I2C1 back on
+ * U2.SDA, U2.SCL" (Undo). A setting changed, a bus renamed: nothing.
+ */
+export function probeMoves(was: BusWatch, now: BusWatch, present: (object: string) => boolean): string[] {
+  const refOf = (label: string | undefined) => label?.slice(0, label.lastIndexOf(".")) || "?"
+  const roles = BUS_ROLES[now.protocol]
+  const removedRefs = (only: (r: BusRole) => boolean) => [...new Set(roles.filter((r) => was.pins[r] && only(r) && !present(ownerOf(was.pins[r]!))).map((r) => refOf(was.labels[r])))]
+  if (was.state !== "detached" && now.state === "detached") {
+    const gone = removedRefs(() => true)
+    return [`${now.name} detached${gone.length ? ` · ${gone.join(", ")} removed` : ""}`]
+  }
+  if (was.state === "detached" && now.state !== "detached") return [`${now.name} back on ${roles.flatMap((r) => (now.labels[r] ? [now.labels[r]!] : [])).join(", ")}`]
+  if (now.state === "detached") return []
+  const moved = roles.filter((r) => was.pins[r] !== now.pins[r] && (was.pins[r] || now.pins[r]))
+  if (!moved.length) return []
+  const gone = removedRefs((r) => moved.includes(r))
+  const what = moved.map((r) => (now.pins[r] ? `${r.toUpperCase()} → ${now.labels[r]}` : `${r.toUpperCase()} lost`))
+  return [`${now.name}: ${gone.length ? `${gone.join(", ")} removed · ` : ""}${what.join(" · ")}`]
+}

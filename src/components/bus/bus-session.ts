@@ -43,6 +43,15 @@ export function stretchOf(src: EdgeSource, bus: BusWatch, p: Packet): Stretch | 
   return { total: events.reduce((t, e) => t + (e.to - e.from), 0), by: [...new Set(events.map((e) => e.object))] }
 }
 
+/**
+ * Something that happened within a run, marked between the transactions it fell between (B4,
+ * B10): a board reset, lost power or took a new image (from the model), a probe moved along its
+ * wire because the part it sat on was removed (from the page). Its time is the run's clock.
+ */
+export type BusMark = { run: number; t: number; text: string; object?: string }
+/** Marks kept: a board resetting in a loop keeps the newest. */
+const MAX_MARKS = 4096
+
 /** A row's key: the bus, the run, the packet (its id and start, which survive the row closing). */
 export const rowKey = (bus: string, run: number, p: Packet) => `${bus}:${run}:${p.id}:${p.start}`
 
@@ -128,6 +137,8 @@ export class BusSession {
   run = 1
   /** When each run began (wall clock, ms), run n at n − 1: its separator says so. */
   private runStarted: number[] = [Date.now()]
+  /** Marks in (run, time) order: they come in that order, runs counting up and time with each. */
+  private markList: BusMark[] = []
   /** Faulty transactions ever logged (Clear included): the dock's badge counts the ones not seen. */
   errorsTotal = 0
   private feeds = new Map<string, Feed>()
@@ -135,6 +146,8 @@ export class BusSession {
   /** Buses watched for a while with nothing decoded, by id (see `Quiet`). */
   private quietNow = new Map<string, Quiet>()
   private lastEnd = 0
+  /** The capture's bus events already read into the rows (`EdgeSource.eventsTaken`). */
+  private eventsRead = 0
   /** The tab's view, kept while it is closed: one bus or all, one run or all, faults only, the search. */
   view: { bus: string | null; run: number | null; errorsOnly: boolean; query: string } = { bus: null, run: null, errorsOnly: false, query: "" }
   /** Bumped on any change the tab shows. */
@@ -189,6 +202,56 @@ export class BusSession {
     return runLabel(run, new Date(this.runStarted[run - 1] ?? Date.now()))
   }
 
+  /** Mark something that happened at `t` of this run (the capture's clock). */
+  mark(t: number, text: string, object?: string) {
+    const list = this.markList
+    // A mark from a snapshot older than the newest of this run (the page's own, stamped with the capture's end) goes in its place.
+    let i = list.length
+    while (i > 0 && list[i - 1].run === this.run && list[i - 1].t > t) i--
+    list.splice(i, 0, { run: this.run, t, text, ...(object ? { object } : {}) })
+    if (list.length > MAX_MARKS) list.splice(0, list.length - MAX_MARKS)
+    this.version++
+  }
+
+  /**
+   * The marks a separator above `row` shows: those after `prev` (the row shown above it, null for
+   * the first) up to the row's start, within the row's run. Two binary searches: a long log costs nothing.
+   */
+  marksBefore(prev: BusRow | null, row: BusRow): BusMark[] {
+    const from = prev && prev.run === row.run ? prev.packet.start : -Infinity
+    return this.marksIn(row.run, from, row.packet.start)
+  }
+
+  /** The marks after the last row shown: a board that reset and went quiet still says so. */
+  marksAfter(last: BusRow | null): BusMark[] {
+    const list = this.markList
+    if (!last) return list.slice()
+    const at = this.lowerBound(last.run, last.packet.start, false)
+    return list.slice(at)
+  }
+
+  /** Marks of `run` in (from, to]. */
+  private marksIn(run: number, from: number, to: number): BusMark[] {
+    const a = this.lowerBound(run, from, false)
+    const b = this.lowerBound(run, to, false)
+    return a < b ? this.markList.slice(a, b) : []
+  }
+
+  /** The first mark after (run, t) — at or after it with `inclusive`. */
+  private lowerBound(run: number, t: number, inclusive: boolean): number {
+    const list = this.markList
+    let lo = 0
+    let hi = list.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      const m = list[mid]
+      const before = m.run < run || (m.run === run && (inclusive ? m.t < t : m.t <= t))
+      if (before) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+
   get closedCount() {
     return this.closedRows.length
   }
@@ -196,6 +259,7 @@ export class BusSession {
   /** Empty the log; the buses stay watched, and what they decoded before is not logged again. */
   clear() {
     this.closedRows = []
+    this.markList = []
     this.dropped = 0
     for (const [id, f] of this.feeds) {
       f.consumed = f.log.closedTotal
@@ -232,6 +296,7 @@ export class BusSession {
     this.run++
     this.runStarted[this.run - 1] = Date.now()
     this.lastEnd = 0
+    this.eventsRead = 0
     this.version++
   }
 
@@ -319,7 +384,37 @@ export class BusSession {
       for (const r of fresh) this.insert(r)
       changed = true
     }
+    if (this.restretch(src, buses)) changed = true
     if (changed) this.version++
+    return changed
+  }
+
+  /**
+   * Bus events that came after the rows they belong to were logged (a core in a worker hands its
+   * own over a snapshot late): the rows of this run they reach get their stretch again. Walked back
+   * from the newest, only as far as the earliest late event.
+   */
+  private restretch(src: EdgeSource, buses: readonly BusWatch[]): boolean {
+    const taken = src.eventsTaken ?? 0
+    if (taken < this.eventsRead) this.eventsRead = 0
+    if (taken === this.eventsRead || !src.eventsFromSince) return false
+    const from = src.eventsFromSince(this.eventsRead)
+    this.eventsRead = taken
+    const byId = new Map(buses.filter((b) => b.protocol === "i2c").map((b) => [b.id, b]))
+    if (!byId.size) return false
+    let changed = false
+    const rows = this.closedRows
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i]
+      if (r.run !== this.run || r.packet.end < from) break
+      const bus = byId.get(r.bus)
+      if (!bus) continue
+      const stretch = stretchOf(src, bus, r.packet)
+      if (stretch?.total === r.stretch?.total) continue
+      const { stretch: _s, ...plain } = r
+      rows[i] = withStretch(plain, stretch)
+      changed = true
+    }
     return changed
   }
 

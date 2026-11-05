@@ -150,3 +150,37 @@ describe("a stretch in the Bus tab", () => {
     expect(csv.slice(1, -1).map((l) => l.split(",")[col])).toEqual(["0.000012000", "", ""])
   })
 })
+
+/** A core in a worker hands its stretches over a snapshot late: after the row they belong to was logged. */
+class LateBench extends Bench {
+  override readonly reported: BusEventOn[] = []
+  eventsTaken = 0
+  eventsFromSince(since: number) {
+    return Math.min(...this.reported.slice(since).map((e) => e.from))
+  }
+  report(e: BusEventOn) {
+    this.reported.push(e)
+    this.eventsTaken++
+  }
+}
+
+describe("a stretch that comes late (an AVR's TWI slave, its core in a worker)", () => {
+  it("reaches the row already logged, and only that one", () => {
+    const s = new BusSession()
+    const cap = new LateBench({ ...bench().lines })
+    const buses = [i2cWatch("a", "I2C1", "U2"), i2cWatch("b", "I2C2", "U4")]
+    for (let t = 0; t <= 5e-3 + 1e-12; t += 0.5e-3) {
+      cap.end = t
+      s.sync(cap, buses)
+    }
+    const first = () => s.rows.filter((r) => r.bus === "a")[0]
+    expect(first().open).toBeUndefined()
+    expect(first().stretch).toBeUndefined()
+    cap.report({ kind: "stretch", object: "obj-u1", channels: [busProbeId("a", "scl")], from: 0.2e-3, to: 0.24e-3 })
+    expect(s.sync(cap, buses)).toBe(true)
+    expect(first().stretch).toEqual({ total: expect.closeTo(40e-6, 12), by: ["obj-u1"] })
+    expect(s.rows.filter((r) => r.stretch).length).toBe(1)
+    // Read once: the next chunk does not walk the log again.
+    expect(s.sync(cap, buses)).toBe(false)
+  })
+})

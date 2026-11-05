@@ -1,4 +1,4 @@
-import type { LogicChunk, LogicEvent } from "@/sim/loop"
+import type { BenchMark, LogicChunk, LogicEvent } from "@/sim/loop"
 import { LOGIC_UNKNOWN } from "@/sim/logic-codes"
 import type { EdgeSeries } from "@/sim/protocols"
 
@@ -8,6 +8,8 @@ const CAPACITY = 1 << 18
 const EVENTS = 1 << 15
 /** Dropped in one go once past the size, so a busy bus does not shift the array every chunk. */
 const EVENTS_SLACK = 1 << 12
+/** Board marks kept (resets, power, a new image): a board resetting in a loop keeps the newest. */
+const MARKS = 1024
 /** The longest a bus event lasts that a lookup still finds from its end (a stretch is µs to ms). */
 const EVENT_REACH = 1
 
@@ -33,6 +35,34 @@ export class LogicStore {
   version = 0
   /** The model's bus events, in time order. */
   private events: BusEventOn[] = []
+  /** Bus events ever taken in (this capture), and the start of each of the newest, in the order they came. */
+  eventsTaken = 0
+  private taken: number[] = []
+  private takenDropped = 0
+
+  /** The earliest start among the events taken after the first `since` of them (Infinity: none since). */
+  eventsFromSince(since: number): number {
+    let min = Infinity
+    for (let i = Math.max(0, since - this.takenDropped); i < this.taken.length; i++) if (this.taken[i] < min) min = this.taken[i]
+    return min
+  }
+
+  /** What happened to the boards (B4), in time order: drawn across the waveform where it happened. */
+  private marks: BenchMark[] = []
+
+  /** Board marks from a snapshot; they come before its edges. */
+  mark(marks: readonly BenchMark[]) {
+    for (const m of marks) this.marks.push(m)
+    if (this.marks.length > MARKS) this.marks.splice(0, this.marks.length - MARKS)
+    this.version++
+  }
+
+  /** The board marks within [from, to], oldest first. */
+  marksIn(from: number, to: number): BenchMark[] {
+    const out: BenchMark[] = []
+    for (let i = this.marks.length - 1; i >= 0 && this.marks[i].t >= from; i--) if (this.marks[i].t <= to) out.push(this.marks[i])
+    return out.reverse()
+  }
 
   push(chunk: LogicChunk, probes: string[]) {
     // Time went back: the bench started over without the store being told. One run's edges after
@@ -64,9 +94,20 @@ export class LogicStore {
     }
     for (const e of chunk.events ?? []) {
       const channels = e.probes.map((p) => probes[p]).filter((id) => id !== undefined)
-      if (channels.length) this.events.push({ kind: e.kind, object: e.object, channels, from: e.from, to: e.to })
+      if (!channels.length) continue
+      // Mostly in order; a core in a worker hands its own over a snapshot late, behind the parts' ones.
+      let i = this.events.length
+      while (i > 0 && this.events[i - 1].from > e.from) i--
+      this.events.splice(i, 0, { kind: e.kind, object: e.object, channels, from: e.from, to: e.to })
+      this.taken.push(e.from)
+      this.eventsTaken++
     }
     if (this.events.length > EVENTS + EVENTS_SLACK) this.events.splice(0, this.events.length - EVENTS)
+    if (this.taken.length > EVENTS + EVENTS_SLACK) {
+      const n = this.taken.length - EVENTS
+      this.taken.splice(0, n)
+      this.takenDropped += n
+    }
     for (let i = 0; i < chunk.count; i++) if (chunk.times[i] > this.lastEdge) this.lastEdge = chunk.times[i]
     if (chunk.dropped) this.dropped = true
     if (this.series.size && this.end === 0) this.start = chunk.end
@@ -76,6 +117,10 @@ export class LogicStore {
 
   clear() {
     this.events = []
+    this.marks = []
+    this.taken = []
+    this.takenDropped = 0
+    this.eventsTaken = 0
     this.series.clear()
     this.copies.clear()
     this.end = 0

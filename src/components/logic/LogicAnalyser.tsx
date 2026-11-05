@@ -31,6 +31,8 @@ const readOpen = () => {
 
 const ROW = 34
 const LABEL_W = 0
+/** A board's mark across the waveform (a reset, an outage, a new image): amber, the colour of a note, not of a fault. */
+const MARK_COLOR = "#f59e0b"
 const BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1000000]
 
 const PROTOCOLS: { value: Protocol; label: string }[] = [
@@ -314,6 +316,41 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
         ctx.restore()
       }
     })
+    // What happened to the boards (a reset, an outage, a new image): a line across every channel, its words at the top.
+    const marks = store.marksIn(from, end)
+    if (marks.length) {
+      ctx.save()
+      ctx.font = "10px ui-sans-serif, system-ui, sans-serif"
+      ctx.textAlign = "left"
+      let freeFrom = -Infinity
+      for (const m of marks) {
+        const xx = Math.round(x(m.t)) + 0.5
+        ctx.strokeStyle = MARK_COLOR
+        ctx.globalAlpha = 0.8
+        ctx.setLineDash([3, 3])
+        ctx.beginPath()
+        ctx.moveTo(xx, 0)
+        ctx.lineTo(xx, h - 14)
+        ctx.stroke()
+        // Marks closer than their words: the later one keeps its line, the words go to the first.
+        if (xx < freeFrom) continue
+        const label = m.text
+        const tw = ctx.measureText(label).width
+        const lx = Math.min(xx + 3, w - tw - 4)
+        // A pill of its own: the words stay legible over a busy channel's frames, in either theme.
+        ctx.setLineDash([])
+        ctx.globalAlpha = 0.92
+        ctx.fillStyle = MARK_COLOR
+        ctx.beginPath()
+        ctx.roundRect(lx - 2, 1, tw + 4, 12, 3)
+        ctx.fill()
+        ctx.globalAlpha = 1
+        ctx.fillStyle = "#1c1917"
+        ctx.fillText(label, lx, 10)
+        freeFrom = lx + tw + 6
+      }
+      ctx.restore()
+    }
     if (store.dropped) {
       ctx.save()
       ctx.fillStyle = "#ef4444"

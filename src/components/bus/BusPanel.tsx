@@ -24,7 +24,7 @@ import { useElementSize } from "@/hooks/use-element-size"
 import { addrText, clockOf, dataText, khzText, rateTone, type Clock, type Packet, type Tone } from "@/components/logic/frame-log"
 import { STACKS, type StackId } from "@/components/logic/meaning"
 import { BUS_ROLES, PROTOCOL_LABEL, type BusWatch } from "./bus-model"
-import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusRow, type BusSession } from "./bus-session"
+import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusMark, type BusRow, type BusSession } from "./bus-session"
 
 const ROW_PX = 22
 /** An open row shows its bytes one by one under it. */
@@ -425,7 +425,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
                     row={r}
                     clock={cols.khz ? clockOf(r.packet, bitsOf(r.bus)) : null}
                     number={session.numberAt(index)}
-                    newRun={prev && prev.run !== r.run ? session.runLabel(r.run) : null}
+                    divider={dividerOf(prev && prev.run !== r.run ? session.runLabel(r.run) : null, session.marksBefore(prev, r))}
                     busName={nameOf(r.bus)}
                     busColor={buses.find((b) => b.id === r.bus)?.color}
                     busGone={!live.has(r.bus)}
@@ -443,6 +443,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
             })}
           </div>
         )}
+        <TrailingMarks marks={session.marksAfter(shownRows.at(-1) ?? null)} />
       </div>
       {status && (
         <div role="status" className="flex h-6 shrink-0 items-center border-t px-2 text-muted-foreground">
@@ -684,7 +685,36 @@ function lenText(p: BusRow["packet"]): string {
   return cycles.length > 1 ? cycles.map((s) => s.data.length).join("+") : String(p.data.length)
 }
 
-function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGone, selected, hit, open, partName, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; clock: Clock | null; number: number | null; newRun: string | null; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; partName: (id: string) => string | undefined; onClick: () => void; onShow: () => void; onToggle: () => void }) {
+/**
+ * What the separator above a row says: the run it starts ("Run 2 · restarted 14:07:31") and what
+ * happened since the row before it ("1.204 s U1 reset · DTR"). Several marks: the first and a count.
+ */
+function dividerOf(run: string | null, marks: readonly BusMark[]): Divider | null {
+  if (!run && !marks.length) return null
+  const said = marks.length ? `${formatSI(marks[0].t, "s", 4)} ${marks[0].text}${marks.length > 1 ? ` · +${marks.length - 1} more` : ""}` : ""
+  const title = [run ? `${run}: the time starts over` : "", ...marks.map((m) => `${formatSI(m.t, "s", 4)} ${m.text}`)].filter(Boolean).join("\n")
+  return { text: [run, said].filter(Boolean).join(" · "), title, tone: run ? "run" : "mark" }
+}
+
+type Divider = { text: string; title: string; tone: "run" | "mark" }
+
+/** What happened after the last transaction shown: a board that reset and went quiet says so under the log. */
+function TrailingMarks({ marks }: { marks: readonly BusMark[] }) {
+  if (!marks.length) return null
+  const shown = marks.slice(-3)
+  return (
+    <div className="border-t border-dashed border-amber-500/70 px-2 py-0.5 font-sans text-[0.625rem] text-amber-700 dark:text-amber-400" title={marks.map((m) => `${formatSI(m.t, "s", 4)} ${m.text}`).join("\n")}>
+      {marks.length > shown.length && <div className="text-muted-foreground">+{marks.length - shown.length} earlier</div>}
+      {shown.map((m, i) => (
+        <div key={i} className="truncate">
+          <span className="tabular-nums">{formatSI(m.t, "s", 4)}</span> {m.text}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Row({ cols, grid, row, clock, number, divider, busName, busColor, busGone, selected, hit, open, partName, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; clock: Clock | null; number: number | null; divider: Divider | null; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; partName: (id: string) => string | undefined; onClick: () => void; onShow: () => void; onToggle: () => void }) {
   const p = row.packet
   const flags = resultFlags(row, partName)
   const errors = flags.filter((f) => f.tone === "error")
@@ -697,14 +727,14 @@ function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGon
       aria-selected={selected}
       aria-expanded={open}
       style={{ gridTemplateColumns: grid }}
-      className={cn(GRID, "relative h-[22px] cursor-pointer items-center font-mono hover:bg-accent", newRun && "border-t border-dashed border-muted-foreground/40", hit && "bg-amber-400/15", selected && "bg-primary/15 hover:bg-primary/20", row.open && "text-muted-foreground")}
+      className={cn(GRID, "relative h-[22px] cursor-pointer items-center font-mono hover:bg-accent", divider && "border-t border-dashed", divider?.tone === "run" && "border-muted-foreground/40", divider?.tone === "mark" && "border-amber-500/70", hit && "bg-amber-400/15", selected && "bg-primary/15 hover:bg-primary/20", row.open && "text-muted-foreground")}
       onClick={onClick}
       onDoubleClick={onShow}
       aria-keyshortcuts="Enter"
-      title={newRun ? `${newRun}: the time starts over` : !cols.device && row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}
+      title={divider ? divider.title : !cols.device && row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}
     >
       {/* The run's label on its separator, out of the grid's flow: a row keeps its height. */}
-      {newRun && <span className="pointer-events-none absolute -top-[7px] left-16 bg-background px-1 font-sans text-[0.5625rem] leading-3 whitespace-nowrap text-muted-foreground">{newRun}</span>}
+      {divider && <span className={cn("pointer-events-none absolute -top-[7px] left-16 bg-background px-1 font-sans text-[0.5625rem] leading-3 whitespace-nowrap", divider.tone === "mark" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{divider.text}</span>}
       <span className="flex items-center gap-0.5 tabular-nums">
         <button
           type="button"

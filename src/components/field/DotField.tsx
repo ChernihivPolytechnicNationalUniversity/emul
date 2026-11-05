@@ -39,6 +39,7 @@ import { contactCheck, designatorRects, freeSpot, landingOffset, placementCheck,
 import { toast } from "sonner"
 import { DT } from "@/sim/speeds"
 import { useSimulation } from "@/sim/use-simulation"
+import type { BenchMark } from "@/sim/loop"
 import { boardFromObject, DebugController } from "@/debug/session"
 import type { BuildRecord } from "@/debug/sources"
 import { Scope, type ScopeMode } from "@/components/scope/Scope"
@@ -55,7 +56,7 @@ import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, t
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
 import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
-import { BUS_ROLES, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, netChoices, onboardGuess, pinsFromNets, prefillRoles, resolveBus, tapsFor, savedBus, type BusGuess, type BusProtocol, type BusRole, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
+import { BUS_ROLES, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, netChoices, onboardGuess, pinsFromNets, prefillRoles, probeMoves, resolveBus, tapsFor, savedBus, type BusGuess, type BusProtocol, type BusRole, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
 import { BusSignalsDialog } from "@/components/bus/BusSignalsDialog"
 import type { StackId } from "@/components/logic/meaning"
 import { PortBadges } from "@/components/computer/PortBadges"
@@ -344,6 +345,36 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     [logic, logicSession, busSession, showTab],
   )
 
+  // What happened to the boards within a run (B4): a reset, an outage, a new image. Logic draws a line
+  // where, the Bus log a separator between the transactions it fell between; the ports have it in
+  // their streams already (the worker puts it there).
+  const onMarks = React.useCallback(
+    (marks: BenchMark[]) => {
+      logic.mark(marks)
+      for (const m of marks) busSession.mark(m.t, m.text, m.object)
+      setBusVersion(busSession.version)
+    },
+    [logic, busSession],
+  )
+  // A probe that moved along its wire (B10: the part it sat on removed, or back with Undo), or a bus
+  // that lost a line it needs: marked where the capture is now, in the Bus log and on the waveform.
+  const busesBefore = React.useRef(buses)
+  React.useEffect(() => {
+    const before = new Map(busesBefore.current.map((b) => [b.id, b]))
+    busesBefore.current = buses
+    const at = logic.end
+    const out: BenchMark[] = []
+    for (const b of buses) {
+      const was = before.get(b.id)
+      if (!was) continue
+      for (const text of probeMoves(was, b, (id) => docObjects.some((o) => o.id === id))) out.push({ t: at, object: b.device, kind: "probe", text })
+    }
+    if (!out.length) return
+    logic.mark(out)
+    for (const m of out) busSession.mark(m.t, m.text, m.object)
+    setBusVersion(busSession.version)
+  }, [buses, logic, busSession, docObjects])
+
   // --- the PC's serial ports (the Computer tab) ---------------------------------
   const [serial] = React.useState(() => new SerialStore())
   const [serialVersion, setSerialVersion] = React.useState(0)
@@ -415,6 +446,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onTrace,
     logic: logicCapture,
     onLogic,
+    onMarks,
     onSerial,
     onDebugStop: (stops) => debug.onStop(stops),
     onRunning: setSimRunning,

@@ -509,6 +509,13 @@ function visible(s: string): string {
 
 function HexLine({ row, stamps, ascii }: { row: HexRow; stamps: boolean; ascii: boolean }) {
   if (row.kind === "run") return <RunLine label={row.label ?? ""} />
+  if (row.kind === "mark")
+    return (
+      <div className="flex gap-2 px-2 whitespace-pre text-muted-foreground italic" style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}>
+        {stamps && <span className="w-20 shrink-0 text-right not-italic opacity-70 tabular-nums">{stamp(row.t)}</span>}
+        <span className="min-w-0 truncate">— {row.label} —</span>
+      </div>
+    )
   const hex = row.bytes.map((b) => b.toString(16).padStart(2, "0")).join(" ")
   return (
     <div className={cn("flex gap-2 px-2 whitespace-pre", row.kind === "tx" && "text-emerald-600 dark:text-emerald-400")} style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}>

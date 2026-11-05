@@ -340,9 +340,11 @@ async function main() {
   }
 }
 
-/** Answer what the messages asked for: status and panel frames. */
+/** Answer what the messages asked for: status and panel frames; and hand over the run's bus events. */
 function serve() {
   if (!core) return
+  const events = core.drainBusEvents?.()
+  if (events?.length) p.post({ t: "busEvents", events })
   if (statusWanted) {
     const seq = statusWanted
     statusWanted = 0

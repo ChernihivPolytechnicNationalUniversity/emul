@@ -191,6 +191,8 @@ export interface CoreHost {
   peekDuty?(pad: PadRef, interval: number): number | null
   /** Edges made since the last drain (own time). */
   drainEdges(): OutEdge[]
+  /** Bus events the core's peripherals made since the last drain (own time): a TWI slave stretching SCL. */
+  drainBusEvents?(): CoreBusEvent[]
   supplyCurrent(): number
   backupDomainState?(): number
   backupDomainCurrent?(vbat: number): number
@@ -207,6 +209,14 @@ export interface CoreHost {
   inspect(req: InspectRequest): Promise<InspectReply>
   dispose(): void
 }
+
+/**
+ * A bus event a core's peripheral knows and the edges do not show, in the core's own seconds: a
+ * TWI slave holding SCL low with TWINT set. The loop puts it on the probes of the pad's net, as a
+ * part's `PartBusEvent`.
+ */
+export type CoreBusEvent = { kind: "stretch"; pad: PadRef; from: number; to: number }
+const NO_BUS_EVENTS: CoreBusEvent[] = []
 
 /** Pad keys (port·16 + pin) cover ports A–K and the analog-only pins (`ANALOG_PORT`). */
 export const PAD_KEYS = (ANALOG_PORT + 1) * 16
@@ -576,6 +586,8 @@ export type FromCore =
   | { t: "frame"; object: string; frame: ArrayBuffer | null; status: string }
   | { t: "inspected"; seq: number; reply: InspectReply }
   | { t: "reference"; seq: number; text: string | null }
+  /** Bus events from the core's last run, sent as they come (the analyser places them by time). */
+  | { t: "busEvents"; events: CoreBusEvent[] }
 
 /** How a remote core's messages travel; the environment (browser or node) provides it. */
 export interface CoreTransport {
@@ -676,6 +688,10 @@ export class RemoteCore implements CoreHost {
       } else if (msg.t === "reference") {
         this.reference = msg.text
         this.referenceGot = msg.seq
+      } else if (msg.t === "busEvents") {
+        // Taken by the loop at its next look; a loop that never looks (no analyser) keeps the newest.
+        for (const e of msg.events) this.busEvents.push(e)
+        if (this.busEvents.length > 4096) this.busEvents.splice(0, this.busEvents.length - 4096)
       }
     })
     this.post({ t: "init", chip: chip.id, external, shm })
@@ -1010,6 +1026,14 @@ export class RemoteCore implements CoreHost {
     const tables = "pads" in this.chip.electrical ? this.chip.electrical.supply : undefined
     return tables ? backupDomainAmps(tables, this.backupDomainState(), vbat) : 0
   }
+  private busEvents: CoreBusEvent[] = []
+  drainBusEvents(): CoreBusEvent[] {
+    if (!this.busEvents.length) return NO_BUS_EVENTS
+    const out = this.busEvents
+    this.busEvents = []
+    return out
+  }
+
   private statusAsked = 0
   private statusGot = 0
   status(): CoreStatus {

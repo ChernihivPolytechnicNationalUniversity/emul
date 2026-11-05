@@ -12,7 +12,7 @@ import type { PadDrive } from "@/mcu/periph/gpio"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import type { PadRef } from "@/mcu/pads"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
-import type { CoreHost, CoreStatus, OutEdge, PanelWiring } from "./core-host"
+import type { CoreBusEvent, CoreHost, CoreStatus, OutEdge, PanelWiring } from "./core-host"
 import { SupplyLoad } from "./supply-load"
 import { Usart } from "@/mcu/avr/periph/usart"
 import { Spi } from "@/mcu/avr/periph/spi"
@@ -229,6 +229,17 @@ export class AvrCore implements CoreHost {
   peekDuty(pad: PadRef, interval: number) {
     return this.mcu.peekDuty(pad, interval)
   }
+  /** The TWI's slave clock stretches since the last look, as bus events on its SCL pad. */
+  drainBusEvents(): CoreBusEvent[] {
+    const out: CoreBusEvent[] = []
+    for (const p of this.mcu.peripherals) {
+      if (!(p instanceof Twi) || !p.stretches.length) continue
+      const pad = { port: p.spec.pins.scl[0], pin: p.spec.pins.scl[1] }
+      for (const s of p.stretches.splice(0, p.stretches.length)) out.push({ kind: "stretch", pad, ...s })
+    }
+    return out
+  }
+
   drainEdges() {
     this.collect()
     const out = this.edges
