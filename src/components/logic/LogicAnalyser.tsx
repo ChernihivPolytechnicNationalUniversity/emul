@@ -551,7 +551,7 @@ export function LogicAnalyser({ className, store, version, channels, span, onSpa
       {decoder.protocol !== "none" && tableOpen && (
         <>
           <Splitter orientation="horizontal" label="Resize the frame table" className="relative h-px shrink-0 bg-border after:inset-x-0 after:-inset-y-1" {...table.splitter} />
-          <FrameTable log={log} lineColors={lineColors} packets={packets} version={logVersion} selected={selected} hovered={hovered} onSelect={selectPacket} onHover={setHovered} style={{ height: tableHeight }} className="shrink-0" />
+          <FrameTable log={log} protocol={decoder.protocol as Packet["protocol"]} lineColors={lineColors} packets={packets} version={logVersion} selected={selected} hovered={hovered} onSelect={selectPacket} onHover={setHovered} style={{ height: tableHeight }} className="shrink-0" />
         </>
       )}
     </div>

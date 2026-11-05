@@ -9,8 +9,11 @@ export type EdgeSource = {
   readonly end: number
 }
 
-/** A decoded frame and the channel (probe id) it is drawn on. */
-export type ChannelFrame = { channel: string; frame: Frame }
+/**
+ * A decoded frame and the channel (probe id) it is drawn on. `select`: for SPI with a chip select,
+ * when the select went active before this word — the words of one transaction share it.
+ */
+export type ChannelFrame = { channel: string; frame: Frame; select?: number }
 
 export type Tone = "ok" | "error" | "note"
 export type Flag = { text: string; tone: Tone }
@@ -29,6 +32,8 @@ export type Packet = {
   type: string
   /** The UART line the bytes came on. */
   line?: (typeof UART_LINES)[number]
+  /** SPI with a chip select: when it went active for this transaction. */
+  select?: number
   addr?: number
   /** MOSI, TX or the bus's data bytes; `dataIn` the MISO bytes of an SPI run. */
   data: number[]
@@ -39,6 +44,8 @@ export type Packet = {
 
 /** Packets kept: the oldest go first. 20 000 rows is minutes of a busy I²C display. */
 export const MAX_PACKETS = 20_000
+/** Words of one SPI transaction kept in one row: a chip select tied low would otherwise make a row without end. */
+export const MAX_SELECT_WORDS = 256
 
 /**
  * How long after the newest sample a frame may still change: until then it is decoded again on
@@ -100,17 +107,31 @@ export function decodeRange(src: EdgeSource, cfg: DecoderConfig, from: From, to:
       lsbFirst: cfg.lsbFirst ?? false,
       csActiveHigh: cfg.csActiveHigh ?? false,
     }
-    for (const f of decodeSpi(series("sck")!, series("mosi"), series("miso"), series("cs"), opts, t, to))
-      out.push({
-        channel: f.channel === 1 ? cfg.roles.miso : (cfg.roles.mosi ?? cfg.roles.sck),
-        frame: f,
-      })
+    const cs = series("cs")
+    for (const f of decodeSpi(series("sck")!, series("mosi"), series("miso"), cs, opts, t, to)) {
+      const channel = f.channel === 1 ? cfg.roles.miso : (cfg.roles.mosi ?? cfg.roles.sck)
+      out.push(cs ? { channel, frame: f, select: selectedAt(cs, f.start, opts.csActiveHigh) } : { channel, frame: f })
+    }
   } else if (cfg.protocol === "i2c") {
     for (const f of decodeI2c(series("sda")!, series("scl")!, t, to)) out.push({ channel: cfg.roles.sda, frame: f })
   } else {
     for (const f of decodeOneWire(series("dq")!, t, to)) out.push({ channel: cfg.roles.dq, frame: f })
   }
   return out
+}
+
+/** When chip select last went active at or before `t` (0: active since the capture began). */
+function selectedAt(cs: EdgeSeries, t: number, activeHigh: boolean): number {
+  // The last edge at or before t, by binary search; walk back to the one into the active level.
+  let lo = 0
+  let hi = cs.count
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (cs.times[mid] <= t) lo = mid + 1
+    else hi = mid
+  }
+  for (let i = lo - 1; i >= 0; i--) if ((cs.levels[i] === 1) === activeHigh) return cs.times[i]
+  return 0
 }
 
 /**
@@ -340,7 +361,9 @@ function groupOneWire(frames: readonly ChannelFrame[]): Omit<Packet, "id">[] {
  * pause longer than two words ends a run, and so does a run of 16 (a row stays one line). Each UART
  * line runs on its own (full duplex: an echo comes back while the host is still typing, and the
  * two must not chop each other into single bytes); its rows are named for it (RX, TX), and an LF
- * ends one, so a line of text is a row.
+ * ends one, so a line of text is a row. SPI with a chip select is framed by it instead: a row is
+ * one transaction, select to deselect, as the device reads it (up to MAX_SELECT_WORDS, which
+ * bounds a select tied low for good).
  */
 function groupRuns(frames: readonly ChannelFrame[], protocol: "uart" | "spi", type: string, cfg: DecoderConfig): Omit<Packet, "id">[] {
   const out: Omit<Packet, "id">[] = []
@@ -357,14 +380,18 @@ function groupRuns(frames: readonly ChannelFrame[], protocol: "uart" | "spi", ty
     const sameWord = cur !== undefined && isMiso && cur.frames.length > 0 && cur.frames[cur.frames.length - 1].frame.start === f.frame.start
     const gap = cur ? f.frame.start - cur.end : Infinity
     const lineEnded = protocol === "uart" && cur !== undefined && cur.data[cur.data.length - 1] === 0x0a
+    const framed = f.select !== undefined
+    const words = cur ? Math.max(cur.data.length, cur.dataIn?.length ?? 0) : 0
+    const split = framed ? !cur || cur.select !== f.select || words >= MAX_SELECT_WORDS : !cur || gap > 2 * width || words >= 16 || lineEnded
     let p = cur
-    if (!sameWord && (!p || gap > 2 * width || p.data.length >= 16 || lineEnded)) {
+    if (!sameWord && split) {
       p = {
         start: f.frame.start,
         end: f.frame.end,
         protocol,
         type: line ? line.toUpperCase() : type,
         ...(line ? { line } : {}),
+        ...(framed ? { select: f.select } : {}),
         data: [],
         ...(misoId ? { dataIn: [] } : {}),
         flags: [],
@@ -393,9 +420,9 @@ export const addrText = (p: Packet) => (p.addr === undefined ? "" : `0x${hex2(p.
 
 /**
  * Rows a search finds: "0x81" or "81" (a hex byte) matches the address or any data byte; anything
- * else matches the row's words (type, flags) case-insensitively. Empty: nothing.
+ * else matches the row's words (type, flags, its meaning) case-insensitively. Empty: nothing.
  */
-export function searchPackets(packets: readonly Packet[], query: string): number[] {
+export function searchPackets(packets: readonly Packet[], query: string, meaning?: (p: Packet) => { text: string } | null): number[] {
   const q = query.trim().toLowerCase()
   if (!q) return []
   const hex = /^(?:0x)?([0-9a-f]{1,2})$/.exec(q)
@@ -403,7 +430,7 @@ export function searchPackets(packets: readonly Packet[], query: string): number
   const out: number[] = []
   packets.forEach((p, i) => {
     if (byte !== null && (p.addr === byte || p.data.includes(byte) || p.dataIn?.includes(byte))) out.push(i)
-    else if (byte === null && [p.type, ...p.flags.map((f) => f.text), dataText(p.data, "ascii")].some((s) => s.toLowerCase().includes(q))) out.push(i)
+    else if (byte === null && [p.type, ...p.flags.map((f) => f.text), dataText(p.data, "ascii"), meaning?.(p)?.text ?? ""].some((s) => s.toLowerCase().includes(q))) out.push(i)
   })
   return out
 }
@@ -411,8 +438,9 @@ export function searchPackets(packets: readonly Packet[], query: string): number
 const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
 
 /** The table as CSV: times in seconds, bytes in hex, as Saleae's export has them. */
-export function packetsCsv(packets: readonly Packet[]): string {
-  const rows = [["start_s", "end_s", "decoder", "type", "address", "data", "data_in", "flags"]]
-  for (const p of packets) rows.push([p.start.toFixed(9), p.end.toFixed(9), p.protocol, p.type, addrText(p), dataText(p.data, "hex"), p.dataIn ? dataText(p.dataIn, "hex") : "", p.flags.map((f) => f.text).join(" ")])
+export function packetsCsv(packets: readonly Packet[], meaning?: (p: Packet) => { text: string } | null): string {
+  const rows = [["start_s", "end_s", "decoder", "type", "address", "data", "data_in", "flags", ...(meaning ? ["meaning"] : [])]]
+  for (const p of packets)
+    rows.push([p.start.toFixed(9), p.end.toFixed(9), p.protocol, p.type, addrText(p), dataText(p.data, "hex"), p.dataIn ? dataText(p.dataIn, "hex") : "", p.flags.map((f) => f.text).join(" "), ...(meaning ? [meaning(p)?.text ?? ""] : [])])
   return rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n"
 }

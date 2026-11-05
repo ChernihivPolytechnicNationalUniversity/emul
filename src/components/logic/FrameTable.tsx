@@ -8,6 +8,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatSI } from "@/sim/units"
 import { addrText, dataText, packetsCsv, searchPackets, type FrameLog, type Packet, type Tone } from "./frame-log"
 import { searchLines, TerminalLog, type TermView } from "./terminal-log"
+import { MeaningLog, STACKS, type Meaning, type MeaningTone, type StackId } from "./meaning"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 const ROW_PX = 22
 const DECODER: Record<Packet["protocol"], string> = {
@@ -21,8 +23,20 @@ const TONE: Record<Tone, string> = {
   error: "bg-destructive/12 text-destructive",
   note: "bg-muted text-muted-foreground",
 }
-/** Time · Decoder · Type · Addr · Data · Flags. */
+/** Time · Decoder · Type · Addr · Data · Flags, and with a device decoder Meaning before the flags. */
 const GRID = "grid grid-cols-[6.5rem_3.5rem_5rem_3rem_minmax(0,1fr)_minmax(0,11rem)] gap-x-3 px-2"
+const GRID_MEANING = "grid grid-cols-[6.5rem_3.5rem_5rem_3rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,9rem)] gap-x-3 px-2"
+const MEANING_TONE: Record<MeaningTone, string> = { ok: "", error: "text-destructive", note: "text-muted-foreground" }
+
+/** The device decoder picked for each bus, as last picked in this browser. */
+const STACK_KEY = "emul.logic.stack"
+const readStacks = (): Partial<Record<Packet["protocol"], StackId>> => {
+  try {
+    return JSON.parse(localStorage.getItem(STACK_KEY) ?? "{}") ?? {}
+  } catch {
+    return {}
+  }
+}
 
 export type Radix = "hex" | "ascii"
 type View = "table" | "terminal"
@@ -50,6 +64,7 @@ const readView = (): View => {
  */
 export function FrameTable({
   log,
+  protocol,
   packets,
   version,
   selected,
@@ -61,6 +76,8 @@ export function FrameTable({
   style,
 }: {
   log: FrameLog
+  /** The bus decoded: which device decoders it offers. */
+  protocol: Packet["protocol"]
   packets: readonly Packet[]
   /** Bumped when the packets change. */
   version: number
@@ -89,6 +106,25 @@ export function FrameTable({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
   const term: TermView | null = React.useMemo(() => (view === "terminal" ? terminalLog.view(log, radix) : null), [view, terminalLog, log, radix, version])
   const rowCount = term ? term.length : packets.length
+
+  // The device layer: picked per bus, Auto where the bus has addresses to route by.
+  const [stacks, setStacks] = React.useState(readStacks)
+  const offered = STACKS[protocol]
+  const stack: StackId = stacks[protocol] && offered.some((o) => o.id === stacks[protocol]) ? stacks[protocol]! : offered[0].id
+  const pickStack = (id: StackId) => {
+    const next = { ...stacks, [protocol]: id }
+    setStacks(next)
+    try {
+      localStorage.setItem(STACK_KEY, JSON.stringify(next))
+    } catch {
+      // Private mode: the choice lasts the session.
+    }
+  }
+  const [meaningLog] = React.useState(() => new MeaningLog())
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
+  const meaningOf: ((p: Packet) => Meaning | null) | undefined = React.useMemo(() => (stack === "off" ? undefined : meaningLog.view(log, protocol, stack)), [stack, meaningLog, log, protocol, version])
+  const grid = meaningOf ? GRID_MEANING : GRID
+  const showStack = offered.length > 1 && !term
   const [query, setQuery] = React.useState("")
   /** The hit stepped to; -1 before the first step. */
   const [hit, setHit] = React.useState(-1)
@@ -105,7 +141,7 @@ export function FrameTable({
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the packets' contents
   // Rows found, or in the terminal lines found: indices into what the list shows.
-  const hits = React.useMemo(() => (term ? searchLines(term, query, radix) : searchPackets(packets, query)), [term, packets, query, radix, version])
+  const hits = React.useMemo(() => (term ? searchLines(term, query, radix) : searchPackets(packets, query, meaningOf)), [term, packets, query, radix, meaningOf, version])
   const hitRows = React.useMemo(() => new Set(hits), [hits])
 
   // Follow the newest row while the list is at its bottom.
@@ -132,7 +168,7 @@ export function FrameTable({
     if (p) onSelect(p)
   }
 
-  const exportCsv = () => downloadBlob(new Blob([packetsCsv(packets)], { type: "text/csv" }), "emul-frames.csv")
+  const exportCsv = () => downloadBlob(new Blob([packetsCsv(packets, meaningOf)], { type: "text/csv" }), "emul-frames.csv")
 
   return (
     <div data-slot="frame-table" className={cn("flex min-h-0 flex-col text-[0.6875rem]", className)} style={style}>
@@ -166,6 +202,21 @@ export function FrameTable({
         <Button variant="ghost" size="icon-xs" className="size-6" disabled={!hits.length} onClick={() => go(hit + 1)} aria-label="Next match">
           <ChevronDownIcon />
         </Button>
+        {showStack && (
+          <Select value={stack} items={offered.map((o) => ({ value: o.id, label: o.label }))} onValueChange={(v) => v !== null && pickStack(v as StackId)}>
+            <SelectTrigger size="sm" className="ml-auto h-6 w-auto shrink-0 text-[0.6875rem] whitespace-nowrap" aria-label="Device decoder">
+              <span className="text-muted-foreground">Meaning</span>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {offered.map((o) => (
+                <SelectItem key={o.id} value={o.id} className="text-xs">
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         {lineColors && (
           <ToggleGroup size="sm" variant="outline" spacing={0} value={[view]} onValueChange={(v) => (v as View[])[0] && pickView((v as View[])[0]!)} className="ml-auto shrink-0" aria-label="View">
             {(["table", "terminal"] as const).map((v) => (
@@ -175,7 +226,7 @@ export function FrameTable({
             ))}
           </ToggleGroup>
         )}
-        <ToggleGroup size="sm" variant="outline" spacing={0} value={[radix]} onValueChange={(v) => (v as Radix[])[0] && setRadix((v as Radix[])[0]!)} className={cn("shrink-0", !lineColors && "ml-auto")}>
+        <ToggleGroup size="sm" variant="outline" spacing={0} value={[radix]} onValueChange={(v) => (v as Radix[])[0] && setRadix((v as Radix[])[0]!)} className={cn("shrink-0", !lineColors && !showStack && "ml-auto")}>
           {(["hex", "ascii"] as const).map((v) => (
             <ToggleGroupItem key={v} value={v} className="h-6 px-2 text-[0.6875rem] aria-pressed:bg-primary aria-pressed:text-primary-foreground">
               {v === "hex" ? "Hex" : view === "terminal" ? "Text" : "ASCII"}
@@ -187,12 +238,13 @@ export function FrameTable({
         </Button>
       </div>
       {!term && (
-        <div role="row" className={cn(GRID, "h-6 shrink-0 items-center border-b font-medium text-muted-foreground")}>
+        <div role="row" className={cn(grid, "h-6 shrink-0 items-center border-b font-medium text-muted-foreground")}>
           <span>Time</span>
           <span>Decoder</span>
           <span>Type</span>
           <span>Addr</span>
           <span>Data</span>
+          {meaningOf && <span>Meaning</span>}
           <span>Flags</span>
         </div>
       )}
@@ -277,7 +329,7 @@ export function FrameTable({
                   aria-rowindex={v.index + 1}
                   aria-selected={p.id === selected}
                   data-packet={p.id}
-                  className={cn(GRID, "absolute inset-x-0 cursor-pointer items-center font-mono hover:bg-accent", p.id === hovered && "bg-accent", isHit && "bg-amber-400/15", p.id === selected && "bg-primary/15 hover:bg-primary/20")}
+                  className={cn(grid, "absolute inset-x-0 cursor-pointer items-center font-mono hover:bg-accent", p.id === hovered && "bg-accent", isHit && "bg-amber-400/15", p.id === selected && "bg-primary/15 hover:bg-primary/20")}
                   style={{ top: v.start, height: ROW_PX }}
                   onPointerEnter={() => onHover(p.id)}
                   onClick={() => {
@@ -293,6 +345,7 @@ export function FrameTable({
                     {dataText(p.data, radix) || "—"}
                     {p.dataIn && <span className="text-muted-foreground"> ← {dataText(p.dataIn, radix)}</span>}
                   </span>
+                  {meaningOf && <MeaningCell meaning={meaningOf(p)} />}
                   <span className="flex min-w-0 gap-1 overflow-hidden font-sans">
                     {p.flags.map((f, i) => (
                       <span key={i} className={cn("shrink-0 rounded px-1 leading-4", TONE[f.tone])}>
@@ -307,5 +360,15 @@ export function FrameTable({
         )}
       </div>
     </div>
+  )
+}
+
+function MeaningCell({ meaning }: { meaning: Meaning | null }) {
+  if (!meaning) return <span />
+  return (
+    <span className={cn("truncate font-sans", MEANING_TONE[meaning.tone ?? "ok"])} title={`${meaning.device}: ${meaning.text}`}>
+      <span className="text-muted-foreground">{meaning.device} · </span>
+      {meaning.text}
+    </span>
   )
 }
