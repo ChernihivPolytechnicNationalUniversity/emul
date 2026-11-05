@@ -21,6 +21,7 @@
 import type { AfMap } from "../chip"
 import type { Clocked } from "./clocked"
 import { RegBlock, type RegDef } from "./regblock"
+import type { UsartLine } from "@/sim/core-host"
 
 export type UsartFlavour = "v1" | "v2"
 
@@ -212,6 +213,28 @@ export class Usart extends RegBlock implements Clocked {
     if (div < 16) return Infinity
     const bitSeconds = (over8 ? div / 2 : div) / this.pclkHz
     return bitSeconds * this.hclkHz
+  }
+
+  /**
+   * The line as configured, for the PC's diagnosis: on, TE/RE, the rate from BRR and the kernel
+   * clock (16× or 8× oversampling), the frame. Pads are the SoC's to add.
+   */
+  lineFormat(): Omit<UsartLine, "name" | "pads"> {
+    const cr1 = this.cr1()
+    const brr = this.regs[(this.flavour === "v1" ? 0x08 : 0x0c) >>> 2] & 0xffff
+    const over8 = (cr1 & CR1_OVER8) !== 0
+    const div = over8 ? (brr & ~7) + ((brr & 7) << 1) : brr
+    const bitSeconds = div < 16 ? 0 : (over8 ? div / 2 : div) / this.pclkHz
+    return {
+      enabled: this.enabled(),
+      tx: (cr1 & CR1_TE) !== 0,
+      rx: (cr1 & CR1_RE) !== 0,
+      baud: bitSeconds ? 1 / bitSeconds : 0,
+      dataBits: this.wordBits(),
+      parity: this.parity(),
+      stopBits: this.stopBits(),
+      invert: this.flavour === "v2" && (this.cr2() & CR2_TXINV) !== 0,
+    }
   }
 
   // --- register file ------------------------------------------------------------------------

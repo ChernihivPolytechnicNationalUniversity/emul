@@ -35,6 +35,34 @@ import type { PanelSignal, PanelSpec } from "@/schematic/types"
 import { PanelInstance } from "./display"
 
 /** What the UI shows about a core: where it is and how it is doing. */
+/**
+ * A serial line as the firmware set it up: the frame format, the rate the clock tree really gives
+ * (not the nominal one: an Uno at 16 MHz with U2X and UBRR = 16 sends 117 647 Bd), and the pads it
+ * may use with whether each is routed to it now. What the Computer tab explains a silent or garbled
+ * port from ("USART3 is off; USART2 sends on PA2").
+ */
+export type UsartLine = {
+  /** As the reference manual names it: "USART3", "USART0", "USART". */
+  name: string
+  /** On and asynchronous: UE set, UMSEL = 00, SPEN with SYNC clear. */
+  enabled: boolean
+  /** Why a block that is on is no serial line: "synchronous", "SPI master". */
+  mode?: string
+  tx: boolean
+  rx: boolean
+  /** The actual rate in baud; 0 while the divider is not set. */
+  baud: number
+  dataBits: number
+  parity: "none" | "even" | "odd"
+  stopBits: number
+  /** The TX pin's level inverted (STM32 v2 TXINV). */
+  invert: boolean
+  pads: UsartPadState[]
+}
+
+/** A pad a USART may use, and whether it does now: the GPIO switched to it ("AF7") or not ("input"). */
+export type UsartPadState = { pad: PadRef; dir: "tx" | "rx"; routed: boolean; mode: string; /** The alternate function that routes it (STM32). */ af?: number }
+
 export type CoreStatus = {
   running: boolean
   /** Why the core stopped, when it did. */
@@ -65,6 +93,8 @@ export type CoreStatus = {
   host: "in-process" | "worker (pipelined)" | "worker (in step)"
   /** Wording a core family needs instead of the STM32 one (the AVR's clock, sleep modes, reset causes). */
   labels?: { clock?: string; power?: string; reset?: string; noClock?: string; fuses?: string }
+  /** The chip's serial blocks as the firmware set them. */
+  uarts?: UsartLine[]
 }
 
 /** An exact-time edge a core put on a pad. */
@@ -398,6 +428,7 @@ export function statusOf(mcu: Stm32, host: CoreStatus["host"]): CoreStatus {
     sysclk: mcu.firmware ? mcu.clocks.sysclk : 0,
     faults: mcu.cpu.scs.faults.slice(-5).map((f) => `${f.detail} at 0x${f.pc.toString(16)}`),
     unmodelled: mcu.unmodelled.summary(),
+    uarts: mcu.uartLines(),
     resets: mcu.resets,
     lastReset: mcu.lastReset,
     backupKept: mcu.backupKept,

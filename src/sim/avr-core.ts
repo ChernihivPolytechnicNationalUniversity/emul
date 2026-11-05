@@ -14,6 +14,7 @@ import type { PadRef } from "@/mcu/pads"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
 import type { CoreHost, CoreStatus, OutEdge, PanelWiring } from "./core-host"
 import { SupplyLoad } from "./supply-load"
+import { Usart } from "@/mcu/avr/periph/usart"
 
 const SLEEP_LABEL: Record<SleepMode, string> = {
   idle: "Idle",
@@ -274,6 +275,7 @@ export class AvrCore implements CoreHost {
       clock: { source: "HSI", pllSource: "HSI", sysclk: m.hz, hse: null, lse: null, problems: problem ? [problem] : [] },
       debug: m.debugStop,
       host: "in-process",
+      uarts: m.peripherals.flatMap((p) => (p instanceof Usart ? [p.lineFormat(m.firmware && !problem ? m.hz : 0)] : [])),
       labels: {
         clock: m.clockLabel(),
         power: m.sleepMode ? SLEEP_LABEL[m.sleepMode] : "active",

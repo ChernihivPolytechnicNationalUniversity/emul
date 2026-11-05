@@ -13,6 +13,7 @@
  * so the RX/DT level between two edges is the pin's level at the earlier one.
  */
 import { Peripheral, type PicBus } from "../io"
+import type { UsartLine } from "@/sim/core-host"
 
 export interface UsartHost {
   /** Set or clear RCIF (20h) / TXIF (10h) in PIR1 at `cycle`. */
@@ -111,6 +112,31 @@ export class Usart extends Peripheral {
   }
   private tickAfter(t: number, period: number) {
     return this.brgOrigin + Math.max(0, Math.ceil((t - this.brgOrigin) / period - 1e-9)) * period
+  }
+
+  /**
+   * The line as configured, for the PC's diagnosis: SPEN with SYNC clear is an asynchronous line on
+   * RB2 (TX) and RB1 (RX), at Fosc / (16 or 64 · (SPBRG + 1)) (Table 12-1), 8 or 9 bits, no parity.
+   * `cycleHz` is the instruction clock (Fosc / 4), the unit `tbit` counts in.
+   */
+  lineFormat(cycleHz: number): UsartLine {
+    const enabled = this.spen && !this.isSync
+    return {
+      name: "USART",
+      enabled,
+      ...(this.spen && this.isSync ? { mode: "synchronous" } : {}),
+      tx: this.txen,
+      rx: this.cren,
+      baud: cycleHz > 0 ? cycleHz / (16 * this.t16) : 0,
+      dataBits: this.tx9 ? 9 : 8,
+      parity: "none",
+      stopBits: 1,
+      invert: false,
+      pads: [
+        { pad: { port: 1, pin: 2 }, dir: "tx", routed: this.spen, mode: this.spen ? "TX" : "GPIO" },
+        { pad: { port: 1, pin: 1 }, dir: "rx", routed: this.spen, mode: this.spen ? "RX" : "GPIO" },
+      ],
+    }
   }
 
   /** What the USART does to RB1 (DT) and RB2 (TX/CK) with SPEN set (Figures 5-9/5-10, D28). */

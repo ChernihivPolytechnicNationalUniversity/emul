@@ -1,16 +1,17 @@
 import * as React from "react"
-import { CrosshairIcon, EllipsisIcon, EraserIcon, PlugIcon, PlugZapIcon, RotateCcwIcon, SendHorizontalIcon, UnplugIcon, ZapIcon } from "lucide-react"
+import { CrosshairIcon, EllipsisIcon, InfoIcon, EraserIcon, PlugIcon, PlugZapIcon, RotateCcwIcon, SendHorizontalIcon, UnplugIcon, ZapIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useElementSize } from "@/hooks/use-element-size"
 import { BAUDS, FRAMES, LINE_ENDINGS, parseHex, type LineEnding, type SerialSource } from "./sources"
 import type { HexRow, SerialStore, SourceLog, TextRow } from "./serial-store"
 import { VirtualRows } from "./VirtualRows"
+import type { PortDiagnosis } from "./port-diagnosis"
 
 export type StreamView = "text" | "hex" | "both"
 
@@ -29,6 +30,10 @@ const DEFAULT_PREFS: Prefs = { view: "text", stamps: true, eol: "crlf", input: "
 const HISTORY_MAX = 100
 /** Below this width the port list gives way to a picker above the terminal. */
 const NARROW = 760
+/** The toolbar's widths with everything on it, and with the view, Time and Break folded into ⋯. */
+const TOOLBAR_FULL = 900
+const TOOLBAR_COMPACT = 600
+const VIEW_LABEL = { text: "Text", hex: "Hex", both: "Hex and text" } as const
 const ROW_H = 18
 
 type Props = React.ComponentProps<"div"> & {
@@ -48,6 +53,8 @@ type Props = React.ComponentProps<"div"> & {
   /** Pulse DTR: the board resets. */
   onResetBoard: (id: string) => void
   onLocate: (object: string) => void
+  /** Why the port is silent or garbled, from the firmware's own USART setup (null: nothing to say). */
+  diagnose?: (source: SerialSource, log: SourceLog | undefined) => PortDiagnosis | null
 }
 
 /**
@@ -56,7 +63,7 @@ type Props = React.ComponentProps<"div"> & {
  * and work the same. Line settings sit over the stream, the line ending by the input (it is about
  * what is sent, not the port), as in Arduino IDE 2 and VS Code's serial monitor.
  */
-export function ComputerPanel({ sources, store, version, live, selected, onPick: onSelect, onSend, onBreak, onLine, onLines, onResetBoard, onLocate, className, ...props }: Props) {
+export function ComputerPanel({ sources, store, version, live, selected, onPick: onSelect, onSend, onBreak, onLine, onLines, onResetBoard, onLocate, diagnose, className, ...props }: Props) {
   const root = React.useRef<HTMLDivElement>(null)
   const { width } = useElementSize(root)
   const narrow = width > 0 && width < NARROW
@@ -106,6 +113,10 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
               onClear={() => store.clear(source.id)}
               onLocate={() => onLocate(source.object)}
             />
+            {(() => {
+              const why = source.kind === "port" ? diagnose?.(source, log) : null
+              return why ? <DiagnosisLine why={why} onFix={why.fix ? () => onLine(source.id, why.fix!.baud, why.fix!.frame) : undefined} /> : null
+            })()}
             <Stream log={log} version={version} prefs={prefs} live={live} plugged={source.plugged} open={source.open} name={source.name} onOpen={() => setOpen(true)} />
             <SendBar source={source} prefs={prefs} setPrefs={setPrefs} enabled={live && source.plugged && source.open} onSend={(data) => onSend(source.id, data)} />
             <StatusLine log={log} source={source} />
@@ -225,8 +236,15 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
     setTyped(null)
   }
   const listId = `bauds-${source.id}`
+  // The tools give way as the toolbar narrows (a split dock, a phone), into the ⋯ menu rather than
+  // off the edge: the view and Time first, then Break, then DTR and RTS. The port, its rate and
+  // frame, Open and Reset stay: they are what the tab is for.
+  const bar = React.useRef<HTMLDivElement>(null)
+  const barWidth = useElementSize(bar).width || 1200
+  const compact = barWidth < TOOLBAR_FULL
+  const tight = barWidth < TOOLBAR_COMPACT
   return (
-    <div className="flex h-8 shrink-0 items-center gap-1.5 overflow-x-auto border-b px-2 text-[0.6875rem]">
+    <div ref={bar} className="flex h-8 shrink-0 items-center gap-1.5 overflow-hidden border-b px-2 text-[0.6875rem]">
       {sources ? (
         <Select value={source.id} items={sources.map((s) => ({ value: s.id, label: `${s.name} ${s.ref}` }))} onValueChange={(v) => v && onSelect(v)}>
           <SelectTrigger size="sm" className="h-6 w-32 shrink-0 text-[0.6875rem]" aria-label="Port">
@@ -289,11 +307,11 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
             <TooltipTrigger
               render={<Button variant={source.open ? "outline" : "default"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!live || !source.plugged} onClick={() => onOpen(!source.open)} />}
             >
-              {source.open ? <UnplugIcon /> : <PlugIcon />} {source.open ? "Close" : "Open"}
+              {source.open ? <UnplugIcon /> : <PlugIcon />} {!tight && (source.open ? "Close" : "Open")}
             </TooltipTrigger>
             <TooltipContent>{source.open ? "Close the port: the PC stops listening and drops DTR and RTS" : `Open the port${prefs.dtrOnOpen ? ", asserting DTR and RTS" : ""}${prefs.dtrOnOpen && source.resets ? ": the board resets, as when an IDE opens its monitor" : ""}`}</TooltipContent>
           </Tooltip>
-          {(["dtr", "rts"] as const).map((line) => (
+          {!tight && (["dtr", "rts"] as const).map((line) => (
             <Tooltip key={line}>
               <TooltipTrigger
                 render={<Button variant={source[line] ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-1.5 font-mono text-[0.625rem] uppercase" aria-pressed={source[line]} disabled={!usable} onClick={() => onLines({ [line]: !source[line] })} />}
@@ -306,13 +324,14 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
           {source.resets && (
             <Tooltip>
               <TooltipTrigger render={<Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!usable} onClick={onReset} />}>
-                <RotateCcwIcon /> Reset
+                <RotateCcwIcon /> {!tight && "Reset"}
               </TooltipTrigger>
               <TooltipContent>Pulse DTR, as an IDE does before an upload: the board restarts its sketch</TooltipContent>
             </Tooltip>
           )}
         </>
       )}
+      {!compact && (
       <ToggleGroup size="sm" variant="outline" spacing={0} value={[prefs.view]} onValueChange={(v) => (v as StreamView[])[0] && setPrefs({ view: (v as StreamView[])[0]! })} className="shrink-0">
         {(["text", "hex", "both"] as const).map((v) => (
           <ToggleGroupItem key={v} value={v} className="h-6 px-2 text-[0.6875rem] capitalize aria-pressed:bg-primary aria-pressed:text-primary-foreground">
@@ -320,16 +339,21 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      )}
+      {!compact && (
       <Button variant={prefs.stamps ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" aria-pressed={prefs.stamps} onClick={() => setPrefs({ stamps: !prefs.stamps })}>
         Time
       </Button>
+      )}
       <div className="flex-1" />
+      {!compact && (
       <Tooltip>
         <TooltipTrigger render={<Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!usable} onClick={onBreak} />}>
           <ZapIcon /> Break
         </TooltipTrigger>
         <TooltipContent>Hold the PC's TX at space for a frame and a bit (a UART break)</TooltipContent>
       </Tooltip>
+      )}
       <Tooltip>
         <TooltipTrigger render={<Button variant="ghost" size="icon-xs" onClick={onClear} aria-label="Clear" />}>
           <EraserIcon />
@@ -347,6 +371,39 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
+          {/* What the toolbar had no room for. */}
+          {tight && port && (
+            <>
+              {(["dtr", "rts"] as const).map((line) => (
+                <DropdownMenuCheckboxItem key={line} checked={source[line]} disabled={!usable} onCheckedChange={(v) => onLines({ [line]: !!v })}>
+                  {line.toUpperCase()} asserted{line === "dtr" && source.resets ? " (asserting it resets the board)" : ""}
+                </DropdownMenuCheckboxItem>
+              ))}
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {compact && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-xs">Show</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={prefs.view} onValueChange={(v) => setPrefs({ view: v as StreamView })}>
+                  {(["text", "hex", "both"] as const).map((v) => (
+                    <DropdownMenuRadioItem key={v} value={v}>
+                      {VIEW_LABEL[v]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+              <DropdownMenuCheckboxItem checked={prefs.stamps} onCheckedChange={(v) => setPrefs({ stamps: !!v })}>
+                Time stamps
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={!usable} onClick={onBreak}>
+                <ZapIcon /> Send a break
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuCheckboxItem checked={prefs.autoOpen} onCheckedChange={(v) => setPrefs({ autoOpen: !!v })}>
             Open a port when this tab shows it
           </DropdownMenuCheckboxItem>
@@ -528,6 +585,25 @@ function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialS
         <SendHorizontalIcon /> Send
       </Button>
     </form>
+  )
+}
+
+/**
+ * One line over the stream when an open port is silent or garbled: the cause, from the firmware's
+ * USART (only a simulator can tell), and the fix a terminal can make, as a button: pressed by hand,
+ * never applied by itself.
+ */
+function DiagnosisLine({ why, onFix }: { why: PortDiagnosis; onFix?: () => void }) {
+  return (
+    <div role="status" className={cn("flex min-h-7 shrink-0 items-center gap-2 border-b px-2 py-1 text-[0.6875rem]", why.tone === "error" ? "bg-amber-500/10 text-amber-800 dark:text-amber-300" : "bg-muted/40 text-muted-foreground")}>
+      <InfoIcon className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1">{why.text}</span>
+      {why.fix && onFix && (
+        <Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" onClick={onFix}>
+          Set port to {why.fix.baud} {why.fix.frame}
+        </Button>
+      )}
+    </div>
   )
 }
 

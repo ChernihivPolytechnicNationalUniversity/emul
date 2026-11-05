@@ -56,8 +56,9 @@ import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
 import { BUS_ROLES, DEFAULT_BUS_OPTIONS, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, type BusGuess, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
 import { PortBadges } from "@/components/computer/PortBadges"
-import { SerialStore } from "@/components/computer/serial-store"
-import { PortNamer, serialSources, type PortFormat } from "@/components/computer/sources"
+import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
+import { diagnosePort, padLabel } from "@/components/computer/port-diagnosis"
+import { PortNamer, serialSources, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
@@ -1460,6 +1461,23 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     for (const [id, f] of portFormats) setPortFormat(id, f.baud, f.frame)
   }, [started, portFormats, setPortFormat])
   const onSerialSend = useEvent((id: string, data: string | number[]) => (typeof data === "string" ? sendSerial(id, data) : sendSerialBytes(id, data)))
+  /** Why an open port is silent or garbled, from the MCU on its line (the Computer tab's one line). */
+  const diagnoseSerial = useEvent((source: SerialSource, log: SourceLog | undefined) => {
+    const st = sim.ports[source.id]
+    if (!st) return null
+    const byId = new Map(sch.doc.objects.map((o) => [o.id, o]))
+    return diagnosePort({
+      port: source,
+      line: st.line,
+      openedAt: st.openedAt,
+      log: { lastRx: log?.lastRx ?? null, framing: log?.framing ?? 0, parity: log?.parity ?? 0 },
+      now: sim.time,
+      mcu: (object) => sim.mcu(object),
+      runsFirmware: (object) => !!getDef(byId.get(object)?.def ?? "")?.chip,
+      ref: (object) => byId.get(object)?.props?.ref || getDef(byId.get(object)?.def ?? "")?.name || object,
+      pin: (object, pad) => padLabel((name) => getDef(byId.get(object)?.def ?? "")?.pins.find((p) => p.mcu === name)?.label)(object, pad),
+    })
+  })
   const onSerialLine = useEvent((id: string, baud: number, frame: string) => {
     const src = serialList.find((x) => x.id === id)
     if (!src) return
@@ -1677,6 +1695,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onLines={setPortLines}
             onResetBoard={resetPort}
             onLocate={onSerialLocate}
+            diagnose={diagnoseSerial}
           />
         )
       case "scope":

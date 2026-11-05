@@ -411,7 +411,20 @@ export type PortStatus = {
   framingErrors: number
   parityErrors: number
   breaks: number
+  /** When the PC last opened the port (simulated seconds): a port silent since then may want explaining. */
+  openedAt: number
+  /** The MCU pads on the port's two lines, for the Computer tab's diagnosis. */
+  line: PortLine
 }
+
+/** An MCU pad on a port's line. */
+export type LinePad = { mcu: string; pad: PadRef }
+/**
+ * Who sits on a port's lines: `listen` the pads on the line the port hears (an MCU's TX should be
+ * one), `drive` those on the line the port sends on (an MCU's RX). The bridge's own series resistor
+ * (an Uno's 1 kΩ) joins the pin to the line, as it does for the signal.
+ */
+export type PortLine = { listen: LinePad[]; drive: LinePad[] }
 
 /** How long a "reset board" holds DTR the other way: the IDE's pulse before an upload is about this. */
 const DTR_PULSE_S = 0.05
@@ -429,6 +442,8 @@ type HostPort = TerminalInstance & {
   open: boolean
   dtr: boolean
   rts: boolean
+  /** When the PC last opened it. */
+  openedAt: number
   /** Until this time DTR reads the other way (a reset pulse). */
   pulseUntil: number
 }
@@ -737,7 +752,7 @@ export class SimLoop {
       if (!this.ports.has(id))
         this.ports.set(
           id,
-          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, dtr: false, rts: false, pulseUntil: 0 }),
+          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
         )
     }
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
@@ -1288,6 +1303,12 @@ export class SimLoop {
     return this.ditherState / 4294967296
   }
 
+  /** The MCU pads on a port's lines (none while the engine is not built, or the board runs no firmware). */
+  private portLine(p: HostPort): PortLine {
+    const pads = (node: number | undefined) => (this.digitalNet(node)?.pads ?? []).map((x) => ({ mcu: x.inst.object, pad: x.pad }))
+    return { listen: pads(p.rxNet), drive: pads(p.txNet) }
+  }
+
   private digitalNet(node: number | undefined) {
     return node === undefined ? undefined : this.digitalNets.get(this.joined.get(node) ?? node)
   }
@@ -1618,6 +1639,7 @@ export class SimLoop {
     if (!port) return
     const was = { open: port.open, dtr: this.dtrAsserted(port), rts: port.rts && port.open }
     if (lines.open !== undefined) port.open = lines.open
+    if (port.open && !was.open) port.openedAt = this.engine?.time ?? 0
     if (lines.dtr !== undefined) port.dtr = lines.dtr
     if (lines.rts !== undefined) port.rts = lines.rts
     if (!port.open) {
@@ -2719,7 +2741,7 @@ export class SimLoop {
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [
           id,
-          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.resets, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks },
+          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.resets, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks, openedAt: p.openedAt, line: this.portLine(p) },
         ]),
       ),
       serial: this.drainSerial(),

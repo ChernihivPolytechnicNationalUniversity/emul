@@ -3,6 +3,7 @@ import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, Minimize2Icon } from "lu
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Splitter } from "@/components/ui/splitter"
+import { ErrorBoundary } from "@/components/ui/error-boundary"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import {
@@ -119,7 +120,10 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
                 actions={p === panes.length - 1 ? actions : null}
                 style={split ? { flexBasis: 0, flexGrow: p === 0 ? layout.ratio : 1 - layout.ratio } : undefined}
               >
-                {render(layout.active[p] ?? layout.active[0])}
+                {/* A fault in one tab stays in its pane; another tab picked starts it afresh. */}
+                <ErrorBoundary key={layout.active[p] ?? layout.active[0]} name={`The ${TAB_LABELS[layout.active[p] ?? layout.active[0]]} tab`}>
+                  {render(layout.active[p] ?? layout.active[0])}
+                </ErrorBoundary>
               </PaneView>
             </React.Fragment>
           ))}

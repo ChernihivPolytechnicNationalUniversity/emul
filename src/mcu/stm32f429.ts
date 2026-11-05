@@ -34,6 +34,7 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
+import type { UsartLine } from "@/sim/core-host"
 
 const LOAD_AVERAGED_OVER_SECONDS = 0.01
 const FLASH_BASE = 0x08000000
@@ -138,6 +139,8 @@ export class Stm32 {
   readonly tim: Tim[] = []
   readonly lptim: Lptim | null
   readonly usart: Usart[] = []
+  /** Each USART's TX/RX pads, as the datasheet's alternate-function table lists them. */
+  private readonly usartPadsOf = new Map<Usart, UsartPad[]>()
   readonly spi: Spi[] = []
   readonly i2c: I2c[] = []
   readonly dma: Dma[] = []
@@ -471,6 +474,7 @@ export class Stm32 {
       u.reschedule = () => this.schedule()
       u.onActive = (on) => this.setActive(u, on)
       u.onTx = (level) => this.driveUsartTx(pads, level)
+      this.usartPadsOf.set(u, pads)
       u.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
         if (p.dir !== "rx") continue
@@ -1424,6 +1428,24 @@ export class Stm32 {
   }
 
   // --- pads ------------------------------------------------------------------------------
+
+  /**
+   * The serial lines as the firmware set them up, each with the pads it may use and how each pad is
+   * switched now ("AF7" routed to it, or "input"/"output"/"analog"/another AF): what tells a silent
+   * PC port's story.
+   */
+  uartLines(): UsartLine[] {
+    const MODES = ["input", "output", "AF", "analog"] as const
+    return this.usart.map((u) => {
+      const f = u.lineFormat()
+      const pads = (this.usartPadsOf.get(u) ?? []).map((p) => {
+        const g = this.gpio[p.port]
+        const m = g.mode(p.pin)
+        return { pad: { port: p.port, pin: p.pin }, dir: p.dir, af: p.af, routed: m === 2 && g.af(p.pin) === p.af, mode: m === 2 ? `AF${g.af(p.pin)}` : MODES[m] }
+      })
+      return { name: u.spec.name, ...f, pads }
+    })
+  }
 
   private padHasAf(port: number, pin: number, af: number) {
     const g = this.gpio[port]

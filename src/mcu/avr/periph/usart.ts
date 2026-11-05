@@ -16,6 +16,7 @@ import { Peripheral, type AvrBus } from "../io"
 import type { AvrMcu } from "../mcu"
 import type { PinOverride } from "../port"
 import { syncEdge } from "./extint"
+import type { UsartLine } from "@/sim/core-host"
 
 export type UsartSpec = {
   name: string
@@ -152,6 +153,36 @@ export class Usart extends Peripheral {
   private get parityMode() {
     return (this.ucsrC >> 4) & 3
   }
+  /**
+   * The line as configured, for the PC's diagnosis: the rate from UBRR, U2X and the CPU clock
+   * (fosc / (16 or 8 · (UBRR + 1)), §20.3.1), the frame, TXEN/RXEN (they take PD1/PD0 over from
+   * the port, so the pads are routed exactly when these are set). A synchronous or SPI mode is no
+   * serial line for a PC.
+   */
+  lineFormat(cpuHz: number): UsartLine {
+    const mode = this.mode
+    // No UE bit: the block is a serial line once TXEN or RXEN is set (and PRUSART0 is clear).
+    const enabled = mode === "async" && (this.txEnabled || this.rxEnabled) && !this.mcu.powerReduced(this.spec.prr)
+    const pm = this.parityMode
+    const pad = (p: readonly [number, number]) => ({ port: p[0], pin: p[1] })
+    return {
+      name: this.name,
+      enabled,
+      ...(mode === "async" ? {} : { mode: mode === "mspim" ? "SPI master" : "synchronous" }),
+      tx: this.txEnabled,
+      rx: this.rxEnabled,
+      baud: cpuHz > 0 ? cpuHz / (this.samples * this.tick) : 0,
+      dataBits: this.dataBits,
+      parity: pm === 2 ? "even" : pm === 3 ? "odd" : "none",
+      stopBits: this.ucsrC & 0x08 ? 2 : 1,
+      invert: false,
+      pads: [
+        { pad: pad(this.spec.pins.txd), dir: "tx", routed: this.txEnabled, mode: this.txEnabled ? "TXD" : "GPIO" },
+        { pad: pad(this.spec.pins.rxd), dir: "rx", routed: this.rxEnabled, mode: this.rxEnabled ? "RXD" : "GPIO" },
+      ],
+    }
+  }
+
   private get txEnabled() {
     return (this.ucsrB & 0x08) !== 0
   }

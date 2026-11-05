@@ -24,6 +24,8 @@ export class SourceLog {
   framing = 0
   parity = 0
   breaks = 0
+  /** When the last byte came in (simulated seconds): how long a port has been silent. */
+  lastRx: number | null = null
   /** Rows of received text and events ever added (not trimmed): what "unread" counts against. */
   rxRows = 0
   /** Line events ever added that are faults (framing, parity). */
@@ -50,6 +52,7 @@ export class SourceLog {
     switch (chunk.kind) {
       case "rx":
         this.rxBytes += chunk.bytes.length
+        this.lastRx = chunk.t
         this.addText(chunk.t, this.decoder.decode(new Uint8Array(chunk.bytes), { stream: true }))
         this.addHex(chunk.t, "rx", chunk.bytes)
         break
