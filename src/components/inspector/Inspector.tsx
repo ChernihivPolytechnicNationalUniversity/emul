@@ -56,6 +56,8 @@ function clockLabel(c: ClockStatus): string {
 }
 
 type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {
+  /** How far down its offset parent the panel reaches (px), on every change of size; 0 once it is gone. */
+  onReach?: (bottom: number) => void
   /** Currently selected objects; the panel edits a single one. */
   selected: PlacedObject[]
   /** Burnt components from the running simulation. */
@@ -120,9 +122,11 @@ function useInspectorTab() {
   return React.useState<InspectorTab>("properties")
 }
 
-export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
+export function Inspector({ onReach, selected, damage, sim, onChange, onVariant, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
   const sections = useSectionsOpen()
   const [tab, setTab] = useInspectorTab()
+  const [card, setCard] = React.useState<HTMLDivElement | null>(null)
+  const more = useMoreBelow(card, onReach)
   if (selected.length === 0) return null
   const object = selected.length === 1 ? selected[0] : null
   const def = object && getDef(object.def)
@@ -133,7 +137,7 @@ export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmwa
   const readable = !!object && sim.live && !damage[object.id]?.fatal
 
   return (
-    <Card data-slot="inspector" className={cn("max-h-[calc(100%-6.75rem)] w-72 gap-4 overflow-y-auto py-4 shadow-md", !open && "py-3", className)} {...props}>
+    <Card ref={setCard} data-slot="inspector" className={cn("max-h-[calc(100%-6.75rem)] w-72 gap-4 overflow-y-auto py-4 shadow-md [scrollbar-width:thin]", !open && "py-3", className)} {...props}>
       <CardHeader className="px-4">
         {/* The name keeps the width: star and fold beside it, the bench tools in their own row below. */}
         <CardTitle className="truncate text-sm leading-7" title={def ? [object?.props?.ref, def.name].filter(Boolean).join(" · ") : `${selected.length} components`}>
@@ -269,6 +273,8 @@ export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmwa
           </Tabs>
         </CardContent>
       )}
+      {/* More below the fold: a fade over the bottom edge says so (a Mac hides the scroll bar until you scroll). */}
+      {more && <div aria-hidden className="pointer-events-none sticky -bottom-4 z-10 -mt-12 h-12 shrink-0 bg-linear-to-t from-card from-25% to-transparent" />}
     </Card>
   )
 }
@@ -748,4 +754,33 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
       {!data && <div className="text-xs text-muted-foreground">No program: the MCU pins float. Load an .elf, .hex or .bin built for the {chip}.</div>}
     </Section>
   )
+}
+
+/** Whether `el` has content scrolled out of sight below it, on scroll, on resize, on new content; and how far down it reaches. */
+function useMoreBelow(el: HTMLElement | null, onReach?: (bottom: number) => void): boolean {
+  const [more, setMore] = React.useState(false)
+  const reach = React.useRef(onReach)
+  React.useEffect(() => {
+    reach.current = onReach
+  })
+  React.useEffect(() => {
+    if (!el) return
+    const check = () => {
+      setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 2)
+      reach.current?.(el.offsetTop + el.offsetHeight)
+    }
+    check()
+    el.addEventListener("scroll", check, { passive: true })
+    const resize = new ResizeObserver(check)
+    resize.observe(el)
+    const content = new MutationObserver(check)
+    content.observe(el, { childList: true, subtree: true })
+    return () => {
+      el.removeEventListener("scroll", check)
+      resize.disconnect()
+      content.disconnect()
+      reach.current?.(0)
+    }
+  }, [el])
+  return more
 }

@@ -144,9 +144,11 @@ export function ProbeReadout({
       rows.push(["RMS", formatSI(reading.rms, "V")])
       rows.push(["Average", formatSI(reading.avg, "V")])
       rows.push(["Peak-peak", formatSI(reading.max - reading.min, "V")])
-    } else if (reading.max - reading.min > Math.max(1e-6, 0.01 * Math.abs(reading.v))) {
-      // A DC circuit that still swings — a flasher, a switching load — is worth showing as a range.
-      rows.push(["Swing", `${formatSI(reading.min, "V")} … ${formatSI(reading.max, "V")}`])
+    } else {
+      // A DC circuit that still swings — a flasher, a switching load, a bus — reads as a range. The
+      // rows stay put when it does not: a line that toggles now and then would make the panel jump.
+      const swings = reading.max - reading.min > Math.max(1e-6, 0.01 * Math.abs(reading.v))
+      rows.push(["Swing", swings ? `${formatSI(reading.min, "V")} … ${formatSI(reading.max, "V")}` : "steady"])
       rows.push(["Average", formatSI(reading.avg, "V")])
     }
     if (!tips.b) note = "Click a second point to measure across it."

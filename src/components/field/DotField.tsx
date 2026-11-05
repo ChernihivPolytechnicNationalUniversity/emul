@@ -63,6 +63,7 @@ import { SelectionLayer } from "./SelectionLayer"
 import { MeasureLayer } from "./MeasureLayer"
 import { PinLayer } from "./PinLayer"
 import { FieldReadout, ProbeReadout, type HoverTarget } from "./Readout"
+import { useElementSize } from "@/hooks/use-element-size"
 import { ScaleBar } from "./ScaleBar"
 import { SimControls } from "./SimControls"
 import { FieldCanvas } from "./FieldCanvas"
@@ -213,6 +214,8 @@ const savedFieldOpen = () => {
 const TAP_SLOP = 8
 
 const CLEAR_OF_CONTROLS_PX = 80
+/** The field's bottom strip the scale bar and zoom controls take (bottom-4 … bottom-14 and the bar's label). */
+const CONTROLS_STRIP_PX = 88
 
 const PINS_WORTH_RASTERISING = 1200
 const PINS_WORTH_KEEPING_RASTERISED = 800
@@ -1550,9 +1553,16 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   ]
 
   // Docked under the explorer while it is open; floating over the field otherwise (and on a phone, across its top, at most half the field high).
+  // Floating, it may take the field's right edge down to the bottom, as a properties panel does; the zoom
+  // controls step aside only while it actually reaches their strip (folded, or short, it leaves them be).
+  const stageRef = React.useRef<HTMLDivElement>(null)
+  const [inspectorReach, setInspectorReach] = React.useState(0)
+  const stageHeight = useElementSize(stageRef).height
+  const inspectorFloats = !fieldDocked && selectedObjectList.length > 0 && inspectorReach > stageHeight - CONTROLS_STRIP_PX
   const inspector = (
   <Inspector
-    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : "absolute top-12 right-3 max-h-[calc(100%-9rem)] max-md:top-3 max-md:left-14 max-md:w-auto max-md:max-h-[45%]"}
+    onReach={fieldDocked ? undefined : setInspectorReach}
+    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : "absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-14 max-md:w-auto max-md:max-h-[45%]"}
     selected={selectedObjectList}
     damage={sim.damage}
     sim={sim}
@@ -1588,7 +1598,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         }}
         {...props}
       >
-        <div data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-hidden", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
+        {/* `overflow-clip`, not `hidden`: a hidden overflow is still a scroll box, and focusing something in a
+            floating panel (the inspector, the probe's readout) scrolled the whole stage up out of view. */}
+        <div ref={stageRef} data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
           {armed && (
             <div
               data-slot="placement-hint"
@@ -1774,8 +1786,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               Cancel wire
             </Button>
           )}
-          <ScaleBar className="absolute right-4 bottom-14" scale={scale} grid={grid} />
-          <ZoomControls className="absolute right-4 bottom-4" scale={scale} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} />
+          <ScaleBar className={cn("absolute right-4 bottom-14", inspectorFloats && "md:right-[19.5rem]")} scale={scale} grid={grid} />
+          <ZoomControls className={cn("absolute right-4 bottom-4", inspectorFloats && "md:right-[19.5rem]")} scale={scale} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} />
           {hover && <FieldReadout target={hover.target} x={hover.x} y={hover.y} objects={sch.doc.objects} wires={sch.doc.wires} sim={sim} />}
         </div>
         <Dock
