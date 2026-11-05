@@ -1,4 +1,5 @@
 import type { SerialChunk, SerialDelta, SerialKind } from "@/sim/serial-log"
+import { runLabel } from "@/lib/runs"
 
 /**
  * The page's side of the serial streams: every chunk each terminal and port has seen this run,
@@ -9,8 +10,9 @@ import type { SerialChunk, SerialDelta, SerialKind } from "@/sim/serial-log"
  * one row with a count. Hex rows are 16 bytes each, never mixing directions.
  */
 
-export type TextRow = { t: number; kind: "rx" | "tx" | "event"; text: string; event?: Exclude<SerialKind, "rx" | "tx">; count?: number }
-export type HexRow = { t: number; kind: "rx" | "tx"; bytes: number[] }
+/** A line event, or "run": the bench restarted here (its time starts over), a separator. */
+export type TextRow = { t: number; kind: "rx" | "tx" | "event"; text: string; event?: Exclude<SerialKind, "rx" | "tx"> | "run"; count?: number }
+export type HexRow = { t: number; kind: "rx" | "tx" | "run"; bytes: number[]; label?: string }
 
 /** Rows kept per source: the oldest go first. A terminal app keeps about this much (Arduino's monitor: ~1 M characters). */
 export const MAX_ROWS = 20_000
@@ -115,6 +117,25 @@ export class SourceLog {
     if (event !== "txbreak") this.rxRows++
   }
 
+  /**
+   * The bench started over (B4: logs keep their runs, captures start afresh): what came before
+   * stays, under a separator; what the next run is read against starts clean (a line left open,
+   * a decoder mid-character, the fault counts the status shows). What is unread is not touched.
+   */
+  restart(label: string) {
+    this.version++
+    this.open = false
+    this.decoder = decoderFor(this.charset)
+    this.framing = 0
+    this.parity = 0
+    this.breaks = 0
+    this.lastRx = null
+    this.text.push({ t: 0, kind: "event", event: "run", text: label })
+    this.hex.push({ t: 0, kind: "run", bytes: [], label })
+    trim(this.text)
+    trim(this.hex)
+  }
+
   private addHex(t: number, kind: "rx" | "tx", bytes: readonly number[]) {
     let i = 0
     const last = this.hex.at(-1)
@@ -171,7 +192,18 @@ export class SerialStore {
     this.log(id).setCharset(charset)
   }
 
-  /** Empty one source's log (the Clear button), or all of them (a new run). */
+  /**
+   * A new run of the same bench: every log keeps what it has under a separator ("Run 2 ·
+   * restarted 14:07:31"), and the ports are the bench's own again (the Computer tab may open them).
+   */
+  restart(run: number, at = new Date()) {
+    const label = runLabel(run, at)
+    for (const log of this.logs.values()) log.restart(label)
+    this.closedByUser.clear()
+    this.version++
+  }
+
+  /** Empty one source's log (the Clear button), or all of them (another bench). */
   clear(id?: string) {
     if (id === undefined) {
       this.logs.clear()

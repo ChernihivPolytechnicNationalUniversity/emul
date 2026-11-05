@@ -457,7 +457,19 @@ function Stream({ log, version, prefs, live, plugged, open, name, onOpen }: { lo
 
 const stamp = (t: number) => `${t.toFixed(3)} s`
 
+/** A run's start: a rule across the log with its label, as the Bus tab draws it. */
+function RunLine({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-2 px-2 text-muted-foreground" style={{ height: ROW_H }}>
+      <span className="h-px flex-1 border-t border-dashed border-muted-foreground/40" />
+      <span className="shrink-0 font-sans text-[0.625rem]">{label}</span>
+      <span className="h-px w-6 border-t border-dashed border-muted-foreground/40" />
+    </div>
+  )
+}
+
 function TextLine({ row, stamps }: { row: TextRow; stamps: boolean }) {
+  if (row.event === "run") return <RunLine label={row.text} />
   return (
     <div className="flex gap-2 px-2 whitespace-pre" style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}>
       {stamps && <span className="w-20 shrink-0 text-right text-muted-foreground/70 tabular-nums">{stamp(row.t)}</span>}
@@ -496,6 +508,7 @@ function visible(s: string): string {
 }
 
 function HexLine({ row, stamps, ascii }: { row: HexRow; stamps: boolean; ascii: boolean }) {
+  if (row.kind === "run") return <RunLine label={row.label ?? ""} />
   const hex = row.bytes.map((b) => b.toString(16).padStart(2, "0")).join(" ")
   return (
     <div className={cn("flex gap-2 px-2 whitespace-pre", row.kind === "tx" && "text-emerald-600 dark:text-emerald-400")} style={{ height: ROW_H, lineHeight: `${ROW_H}px` }}>

@@ -105,7 +105,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
   /** Too narrow for the chips beside the tools (search, count, Errors, Clear, CSV take about 560 px). */
   const narrow = width < 760
   const [, bump] = React.useReducer((n: number) => n + 1, 0)
-  const { bus: only, errorsOnly, query } = session.view
+  const { bus: only, run: onlyRun, errorsOnly, query } = session.view
   const setView = (v: Partial<BusSession["view"]>) => {
     session.setView(v)
     bump()
@@ -120,13 +120,15 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
   const rates = React.useMemo(() => busRates(all, bitsOf), [all, bitsOf])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
   const shown = React.useMemo(() => {
-    if (!only && !errorsOnly) return all.map((_, i) => i)
+    if (!only && !errorsOnly && !onlyRun) return all.map((_, i) => i)
     const out: number[] = []
     all.forEach((r, i) => {
-      if ((!only || r.bus === only) && (!errorsOnly || isErrorRow(r))) out.push(i)
+      if ((!only || r.bus === only) && (!onlyRun || r.run === onlyRun) && (!errorsOnly || isErrorRow(r))) out.push(i)
     })
     return out
-  }, [all, only, errorsOnly])
+  }, [all, only, onlyRun, errorsOnly])
+  /** The runs the log holds (the oldest may have been dropped): a picker once there is more than one. */
+  const runs = React.useMemo(() => [...new Set(all.map((r) => r.run))], [all])
   const shownRows = React.useMemo(() => shown.map((i) => all[i]), [shown, all])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
   const hits = React.useMemo(() => searchRows(shownRows, query, nameOf), [shownRows, query, nameOf, version])
@@ -176,7 +178,9 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
     const where = onReveal(r, open)
     const n = session.numberAt(shown[i])
     const what = n === null ? "This transaction" : `#${n}`
-    setStatus(where === "outside" ? `${what} is outside the Logic capture: its edges are gone` : where === "elsewhere" ? `${what}: Logic is not on screen — Enter or a double click shows it here` : null)
+    // Another run's transaction: the capture started afresh with the run, so it is not a matter of the window.
+    const outside = r.run !== session.run ? `Run ${r.run} is not in the capture: Logic holds run ${session.run}` : `${what} is outside the Logic capture: its edges are gone`
+    setStatus(where === "outside" ? outside : where === "elsewhere" ? `${what}: Logic is not on screen — Enter or a double click shows it here` : null)
   }
 
   const go = (k: number) => {
@@ -257,6 +261,28 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
         <Button variant="ghost" size="icon-xs" className="size-6" disabled={!hits.length} onClick={() => go(hit + 1)} aria-label="Next match">
           <ChevronDownIcon />
         </Button>
+        {runs.length > 1 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant={onlyRun ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" />}>
+              {onlyRun ? `Run ${onlyRun}` : "All runs"}
+              <ChevronDownIcon className="size-3" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuRadioGroup value={String(onlyRun ?? 0)} onValueChange={(v) => setView({ run: Number(v) || null })}>
+                  <DropdownMenuRadioItem value="0" className="text-xs">
+                    All runs
+                  </DropdownMenuRadioItem>
+                  {runs.map((n) => (
+                    <DropdownMenuRadioItem key={n} value={String(n)} className="text-xs">
+                      {session.runLabel(n)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Button variant={errorsOnly ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" aria-pressed={errorsOnly} onClick={() => setView({ errorsOnly: !errorsOnly })}>
           Errors
         </Button>
@@ -371,7 +397,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
                     row={r}
                     clock={cols.khz ? clockOf(r.packet, bitsOf(r.bus)) : null}
                     number={session.numberAt(index)}
-                    newRun={!!prev && prev.run !== r.run}
+                    newRun={prev && prev.run !== r.run ? session.runLabel(r.run) : null}
                     busName={nameOf(r.bus)}
                     busColor={buses.find((b) => b.id === r.bus)?.color}
                     busGone={!live.has(r.bus)}
@@ -625,7 +651,7 @@ function lenText(p: BusRow["packet"]): string {
   return cycles.length > 1 ? cycles.map((s) => s.data.length).join("+") : String(p.data.length)
 }
 
-function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGone, selected, hit, open, partName, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; clock: Clock | null; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; partName: (id: string) => string | undefined; onClick: () => void; onShow: () => void; onToggle: () => void }) {
+function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGone, selected, hit, open, partName, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; clock: Clock | null; number: number | null; newRun: string | null; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; partName: (id: string) => string | undefined; onClick: () => void; onShow: () => void; onToggle: () => void }) {
   const p = row.packet
   const flags = resultFlags(row, partName)
   const errors = flags.filter((f) => f.tone === "error")
@@ -638,12 +664,14 @@ function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGon
       aria-selected={selected}
       aria-expanded={open}
       style={{ gridTemplateColumns: grid }}
-      className={cn(GRID, "h-[22px] cursor-pointer items-center font-mono hover:bg-accent", newRun && "border-t border-dashed border-muted-foreground/40", hit && "bg-amber-400/15", selected && "bg-primary/15 hover:bg-primary/20", row.open && "text-muted-foreground")}
+      className={cn(GRID, "relative h-[22px] cursor-pointer items-center font-mono hover:bg-accent", newRun && "border-t border-dashed border-muted-foreground/40", hit && "bg-amber-400/15", selected && "bg-primary/15 hover:bg-primary/20", row.open && "text-muted-foreground")}
       onClick={onClick}
       onDoubleClick={onShow}
       aria-keyshortcuts="Enter"
-      title={newRun ? "The bench restarted here: the time starts over" : !cols.device && row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}
+      title={newRun ? `${newRun}: the time starts over` : !cols.device && row.meaning ? `${row.meaning.device}: ${row.meaning.text}` : undefined}
     >
+      {/* The run's label on its separator, out of the grid's flow: a row keeps its height. */}
+      {newRun && <span className="pointer-events-none absolute -top-[7px] left-16 bg-background px-1 font-sans text-[0.5625rem] leading-3 whitespace-nowrap text-muted-foreground">{newRun}</span>}
       <span className="flex items-center gap-0.5 tabular-nums">
         <button
           type="button"

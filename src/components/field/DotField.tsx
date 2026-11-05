@@ -424,10 +424,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
    */
   const restartBench = useEvent(() => {
     restart()
+    // Captures start afresh (their time axis starts over); logs keep their runs under a separator (B4).
     trace.clear()
     logic.clear()
-    serial.clear()
     busSession.restart()
+    serial.restart(busSession.run)
     setBusVersion(busSession.version)
     setSimRunning(true)
   })

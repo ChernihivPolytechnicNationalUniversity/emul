@@ -35,6 +35,9 @@ export class LogicStore {
   private events: BusEventOn[] = []
 
   push(chunk: LogicChunk, probes: string[]) {
+    // Time went back: the bench started over without the store being told. One run's edges after
+    // another's in one ring would run backwards in time, which no decoder reads: start afresh.
+    if (chunk.end < this.end) this.clear()
     const stale = new Set(this.series.keys())
     probes.forEach((id, p) => {
       stale.delete(id)

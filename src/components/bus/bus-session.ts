@@ -2,6 +2,7 @@ import { FrameLog, clockOf, packetHas, searchTerms, vouchedFlags, type ChannelFr
 import { MeaningLog, type Meaning } from "@/components/logic/meaning"
 import { busDecoder, busProbeId, type BusProtocol, type BusWatch } from "./bus-model"
 import { formatSI } from "@/sim/units"
+import { runLabel } from "@/lib/runs"
 
 /** Transactions the Bus tab keeps, across every bus: the oldest go first (64K, Corelis BusPro-I's default buffer). */
 export const MAX_BUS_ROWS = 65_536
@@ -89,13 +90,15 @@ export class BusSession {
   /** Rows dropped off the front: the closed row i is transaction #(dropped + i + 1). */
   dropped = 0
   run = 1
+  /** When each run began (wall clock, ms), run n at n − 1: its separator says so. */
+  private runStarted: number[] = [Date.now()]
   /** Faulty transactions ever logged (Clear included): the dock's badge counts the ones not seen. */
   errorsTotal = 0
   private feeds = new Map<string, Feed>()
   readonly info = new Map<string, BusInfo>()
   private lastEnd = 0
-  /** The tab's view, kept while it is closed: one bus or all, faults only, the search. */
-  view: { bus: string | null; errorsOnly: boolean; query: string } = { bus: null, errorsOnly: false, query: "" }
+  /** The tab's view, kept while it is closed: one bus or all, one run or all, faults only, the search. */
+  view: { bus: string | null; run: number | null; errorsOnly: boolean; query: string } = { bus: null, run: null, errorsOnly: false, query: "" }
   /** Bumped on any change the tab shows. */
   version = 0
 
@@ -143,6 +146,11 @@ export class BusSession {
     return this.merged
   }
 
+  /** "Run 2 · restarted 14:07:31": what a run's separator says. */
+  runLabel(run: number): string {
+    return runLabel(run, new Date(this.runStarted[run - 1] ?? Date.now()))
+  }
+
   get closedCount() {
     return this.closedRows.length
   }
@@ -167,9 +175,10 @@ export class BusSession {
     this.feeds.clear()
     this.info.clear()
     this.run = 1
+    this.runStarted = [Date.now()]
     this.lastEnd = 0
     this.errorsTotal = 0
-    this.view = { bus: null, errorsOnly: false, query: "" }
+    this.view = { bus: null, run: null, errorsOnly: false, query: "" }
     this.version++
   }
 
@@ -181,6 +190,7 @@ export class BusSession {
     for (const id of this.feeds.keys()) this.settle(id)
     this.feeds.clear()
     this.run++
+    this.runStarted[this.run - 1] = Date.now()
     this.lastEnd = 0
     this.version++
   }
@@ -329,7 +339,7 @@ const withStretch = (r: BusRow, stretch: Stretch | undefined): BusRow => (stretc
 
 /** Whether a row has every term of a search: the bus's name too ("i2c1 nack"). */
 export function rowMatches(r: BusRow, terms: readonly string[], busName: string): boolean {
-  return terms.every((t) => busName.toLowerCase().includes(t) || (!!r.stretch && "stretch".startsWith(t)) || packetHas(r.packet, t, () => r.meaning))
+  return terms.every((t) => busName.toLowerCase().includes(t) || t === `run${r.run}` || (!!r.stretch && "stretch".startsWith(t)) || packetHas(r.packet, t, () => r.meaning))
 }
 
 /** Rows a search finds, as indices into `rows`. */

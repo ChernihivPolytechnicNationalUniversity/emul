@@ -187,6 +187,13 @@ export function useSimulation(
   const workerRunning = React.useRef(false)
   const inspecting = React.useRef(new Map<number, (reply: InspectReply | null) => void>())
   const inspectSeq = React.useRef(0)
+  /**
+   * A restart sent and not yet acknowledged: snapshots the worker posted before it read the
+   * message belong to the run thrown away. Taken, they would land in captures and logs already
+   * cleared for the new run, at times past where it starts (an analyser's edges going back in
+   * time, a bus log's run counted twice). The worker's acknowledgement is its null snapshot.
+   */
+  const restarting = React.useRef(false)
 
   React.useEffect(() => {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
@@ -194,6 +201,8 @@ export function useSimulation(
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const msg = e.data
       if (msg.t === "snapshot") {
+        if (msg.snapshot && restarting.current) return
+        if (!msg.snapshot) restarting.current = false
         if (msg.snapshot && msg.snapshot.trace.count > 0) onTraceRef.current?.(msg.snapshot.trace, msg.snapshot.traceProbes)
         if (msg.snapshot?.logic) onLogicRef.current?.(msg.snapshot.logic, msg.snapshot.traceProbes)
         if (msg.snapshot && Object.keys(msg.snapshot.serial).length) onSerialRef.current?.(msg.snapshot.serial)
@@ -294,6 +303,8 @@ export function useSimulation(
   )
 
   const restart = React.useCallback(() => {
+    // Only with a worker to acknowledge it: without one, nothing would ever end the wait.
+    if (workerRef.current) restarting.current = true
     setReadout(idle)
     setStarted(false)
     send({ t: "restart" })
