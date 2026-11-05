@@ -490,6 +490,52 @@ export function dataText(bytes: readonly number[], radix: "hex" | "ascii"): stri
   return bytes.map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : `\\x${hex2(b)}`)).join("")
 }
 
+/** A transaction's clock: the median rate over its bytes, the slowest byte's, how many were timed. */
+export type Clock = { khz: number; min: number; bytes: number }
+
+/**
+ * The clock a transaction ran at, from its byte frames: an I²C byte spans nine SCL periods (the
+ * framer dates it half a period before the first rise and half after the ninth), an SPI word its
+ * bits. The median over the bytes, not the mean over the row (Corelis's): a slave's stretch or the
+ * master's pause between bytes would pull a mean down, and the student checking Wire.setClock
+ * wants the rate that was set. Two bytes at least; UART and 1-Wire have no clock to time.
+ */
+export function clockOf(p: Packet, spiBits = 8): Clock | null {
+  const bits = p.protocol === "i2c" ? 9 : p.protocol === "spi" ? spiBits : 0
+  if (!bits) return null
+  const periods: number[] = []
+  const seen = new Set<number>()
+  for (const f of p.frames) {
+    if (f.frame.value === undefined || f.frame.kind === "error") continue
+    // SPI's MOSI and MISO frames of one word share its times: timed once.
+    if (seen.has(f.frame.start)) continue
+    seen.add(f.frame.start)
+    const d = f.frame.end - f.frame.start
+    if (d > 0) periods.push(d / bits)
+  }
+  if (periods.length < 2) return null
+  periods.sort((x, y) => x - y)
+  const mid = periods.length >> 1
+  const median = periods.length % 2 ? periods[mid] : (periods[mid - 1] + periods[mid]) / 2
+  return { khz: 1 / median / 1e3, min: 1 / periods[periods.length - 1] / 1e3, bytes: periods.length }
+}
+
+/** The I²C rates of UM10204: Standard, Fast, Fast-mode Plus. */
+export const I2C_RATES_KHZ = [100, 400, 1000] as const
+
+/**
+ * How a measured I²C rate reads against the standard ones: "ok" within 10 % of one, "slow" below
+ * Standard mode (legal: UM10204 sets no lower limit), "odd" anywhere else (Fm+ exceeded, or a rate
+ * between modes: the clock is not what was meant).
+ */
+export function rateTone(khz: number): "ok" | "slow" | "odd" {
+  if (I2C_RATES_KHZ.some((r) => Math.abs(khz - r) / r <= 0.1)) return "ok"
+  return khz < I2C_RATES_KHZ[0] ? "slow" : "odd"
+}
+
+/** A rate as the table prints it: three figures, "99.8", "400", "1.00k". */
+export const khzText = (khz: number) => (khz >= 1000 ? `${(khz / 1000).toPrecision(3)}k` : khz.toPrecision(3).replace(/\.0+$/, ""))
+
 /**
  * An I²C row's bytes with its address cycles marked: "00 │ 56 34 12*" (a "│" at each repeated
  * START, the NACKed byte starred). Any other row: its bytes as `dataText` gives them.

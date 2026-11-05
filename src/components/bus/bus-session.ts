@@ -1,4 +1,4 @@
-import { FrameLog, packetHas, searchTerms, vouchedFlags, type ChannelFrame, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
+import { FrameLog, clockOf, packetHas, searchTerms, vouchedFlags, type ChannelFrame, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
 import { MeaningLog, type Meaning } from "@/components/logic/meaning"
 import { busDecoder, type BusProtocol, type BusWatch } from "./bus-model"
 
@@ -317,8 +317,8 @@ const hex2 = (v: number) => v.toString(16).toUpperCase().padStart(2, "0")
 const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
 
 /** The log as CSV, as Data Center exports it: one row per transaction, times in seconds, bytes in hex. */
-export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string, numberOf: (i: number) => number | null): string {
-  const out = [["index", "run", "bus", "start_s", "end_s", "dur_s", "type", "rw", "address", "length", "data", "data_in", "segments", "flags", "device", "meaning"]]
+export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string, numberOf: (i: number) => number | null, bitsOf: (bus: string) => number = () => 8): string {
+  const out = [["index", "run", "bus", "start_s", "end_s", "dur_s", "type", "rw", "address", "length", "data", "data_in", "segments", "khz", "flags", "device", "meaning"]]
   rows.forEach((r, i) => {
     const p = r.packet
     out.push([
@@ -336,6 +336,7 @@ export function busCsv(rows: readonly BusRow[], nameOf: (bus: string) => string,
       p.dataIn ? p.dataIn.map(hex2).join(" ") : "",
       // A transaction's address cycles as vendors log them, one per START: "W:00|R:56 34 12".
       p.segments && p.segments.length > 1 ? p.segments.map((s) => `${s.rw ?? "?"}:${s.data.map(hex2).join(" ")}${s.nack !== null && s.nack >= 0 ? "*" : ""}`).join("|") : "",
+      clockOf(p, bitsOf(r.bus))?.khz.toFixed(3) ?? "",
       p.flags.map((f) => f.text).join(" "),
       r.meaning?.device ?? "",
       r.meaning?.text ?? "",

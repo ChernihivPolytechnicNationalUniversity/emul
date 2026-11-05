@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest"
 import { DEFAULT_DECODER, type DecoderConfig } from "@/components/logic/decoder-config"
-import { FrameLog, MAX_I2C_SEGMENTS, cyclesText, packetsCsv, searchPackets, type EdgeSource, type Packet } from "@/components/logic/frame-log"
+import { FrameLog, MAX_I2C_SEGMENTS, clockOf, cyclesText, khzText, rateTone, packetsCsv, searchPackets, type EdgeSource, type Packet } from "@/components/logic/frame-log"
 import { describeAll } from "@/components/logic/meaning"
 import { encodeFrame, uartFormat, type Edge } from "@/sim/uart-frame"
 import type { EdgeSeries } from "@/sim/protocols"
@@ -239,6 +239,46 @@ describe("I²C: a repeated START is one transaction", () => {
     ])
     const [m] = describeAll("i2c", "auto", oneShot(cap, cfg, 2e-3).packets)
     expect(m?.text).toBe("read 2 B @ 0x0010: AA BB")
+  })
+})
+
+describe("the bus clock of a transaction", () => {
+  const cfg: DecoderConfig = { ...DEFAULT_DECODER, protocol: "i2c", roles: { sda: "sda", scl: "scl" } }
+  /** A row whose byte frames last the given numbers of SCL periods of `T`. */
+  const row = (protocol: "i2c" | "spi", T: number, periods: number[]): Packet => {
+    let t = 0
+    const frames = periods.map((n, i) => {
+      const f = { channel: "sda", frame: { start: t, end: t + n * T, channel: 0, text: "0x00 A", kind: "data" as const, value: i } }
+      t += n * T + 3 * T
+      return f
+    })
+    return { id: 1, start: 0, end: t, protocol, type: "Write", data: [], flags: [], frames }
+  }
+
+  it("an I²C master at 100 kHz, as the framer dates its bytes", () => {
+    const b = i2cBus([{ at: 0.1e-3, bytes: [[0x50 << 1, true], [0x00, true], [0x41, true]] }])
+    const [p] = oneShot(new Capture({ sda: b.sda, scl: b.scl }), cfg, 2e-3).packets
+    const c = clockOf(p)!
+    expect(c.khz).toBeCloseTo(100, 0)
+    expect(c.bytes).toBe(3)
+  })
+
+  it("is the median over the bytes: a byte the slave stretched leaves it where the master set it", () => {
+    const c = clockOf(row("i2c", 2.5e-6, [9, 9, 9 + 20, 9]))!
+    expect(c.khz).toBeCloseTo(400, 6)
+    // The stretched byte is the slowest: the tooltip's figure.
+    expect(c.min).toBeCloseTo(400 * (9 / 29), 6)
+  })
+
+  it("times an SPI word over its bits; one byte, or a protocol with no clock, says nothing", () => {
+    expect(clockOf(row("spi", 1e-6, [16, 16]), 16)!.khz).toBeCloseTo(1000, 6)
+    expect(clockOf(row("i2c", 10e-6, [9]))).toBeNull()
+    expect(clockOf({ ...row("i2c", 10e-6, [9, 9]), protocol: "uart" })).toBeNull()
+  })
+
+  it("reads a rate against the standard ones and prints three figures", () => {
+    expect([99.8, 400, 1000, 250, 1200, 71].map(rateTone)).toEqual(["ok", "ok", "ok", "odd", "odd", "slow"])
+    expect([99.83, 400, 1000, 12.345].map(khzText)).toEqual(["99.8", "400", "1.00k", "12.3"])
   })
 })
 

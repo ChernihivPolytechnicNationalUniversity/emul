@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { formatSI } from "@/sim/units"
 import { useElementSize } from "@/hooks/use-element-size"
-import { addrText, dataText, type Tone } from "@/components/logic/frame-log"
+import { addrText, clockOf, dataText, khzText, rateTone, type Clock, type Packet, type Tone } from "@/components/logic/frame-log"
 import { STACKS, type StackId } from "@/components/logic/meaning"
 import { BUS_ROLES, PROTOCOL_LABEL, type BusWatch } from "./bus-model"
 import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusRow, type BusSession } from "./bus-session"
@@ -35,34 +35,35 @@ const detailPx = (r: BusRow | undefined) => Math.max(DETAIL_PX, 10 + CYCLE_PX * 
 const GRID = "grid gap-x-3 px-2"
 
 /**
- * The columns a row shows: the optional ones go as the pane narrows, Dur first, then Bus, Len and
- * Device (its text stays in the row's tooltip). Narrower still, the table keeps its columns whole
+ * The columns a row shows: the optional ones go as the pane narrows, kHz first, then Dur, Bus, Len
+ * and Device (its text stays in the row's tooltip). Narrower still, the table keeps its columns whole
  * and scrolls sideways, as a data grid does, rather than squeeze Data to nothing.
  */
-type Cols = { dur: boolean; bus: boolean; len: boolean; device: boolean }
+type Cols = { khz: boolean; dur: boolean; bus: boolean; len: boolean; device: boolean }
 const REM = 16
 const GAP = 12
-const WIDTH = { n: 4.25, time: 6.5, dur: 4, bus: 4.25, addr: 3, rw: 2.75, len: 2.75, result: 7.5 }
+const WIDTH = { n: 4.25, time: 6.5, dur: 4, bus: 4.25, addr: 3, rw: 2.75, len: 2.75, khz: 3, result: 7.5 }
 /** Data and Device share what is left: at least this between them, or for Data alone. */
 const MIN_TEXT = 280
 const MIN_DATA = 128
 
 /** The width a set of columns needs, in px. */
 function widthOf(c: Cols): number {
-  const fixed = WIDTH.n + WIDTH.time + WIDTH.addr + WIDTH.rw + WIDTH.result + (c.dur ? WIDTH.dur : 0) + (c.bus ? WIDTH.bus : 0) + (c.len ? WIDTH.len : 0)
-  const count = 7 + (c.dur ? 1 : 0) + (c.bus ? 1 : 0) + (c.len ? 1 : 0) - (c.device ? 0 : 1)
+  const fixed = WIDTH.n + WIDTH.time + WIDTH.addr + WIDTH.rw + WIDTH.result + (c.dur ? WIDTH.dur : 0) + (c.bus ? WIDTH.bus : 0) + (c.len ? WIDTH.len : 0) + (c.khz ? WIDTH.khz : 0)
+  const count = 7 + (c.dur ? 1 : 0) + (c.bus ? 1 : 0) + (c.len ? 1 : 0) + (c.khz ? 1 : 0) - (c.device ? 0 : 1)
   return fixed * REM + (count - 1) * GAP + 16 + (c.device ? MIN_TEXT : MIN_DATA)
 }
 
-function columnsFor(width: number, buses: number): Cols {
-  // The Bus column says something only with two buses or more in the log.
-  const all: Cols = { dur: true, bus: buses > 1, len: true, device: true }
-  const steps: Cols[] = [all, { ...all, dur: false }, { ...all, dur: false, bus: false }, { dur: false, bus: false, len: false, device: true }, { dur: false, bus: false, len: false, device: false }]
+function columnsFor(width: number, buses: number, clocked: boolean): Cols {
+  // The Bus column says something only with two buses or more in the log; kHz only with a clocked bus (not 1-Wire).
+  const all: Cols = { khz: clocked, dur: true, bus: buses > 1, len: true, device: true }
+  const none: Cols = { khz: false, dur: false, bus: false, len: false, device: true }
+  const steps: Cols[] = [all, { ...all, khz: false }, { ...all, khz: false, dur: false }, { ...all, khz: false, dur: false, bus: false }, none, { ...none, device: false }]
   return steps.find((c) => widthOf(c) <= width) ?? steps[steps.length - 1]
 }
 
 const template = (c: Cols) =>
-  [`${WIDTH.n}rem`, `${WIDTH.time}rem`, c.dur && `${WIDTH.dur}rem`, c.bus && `${WIDTH.bus}rem`, `${WIDTH.addr}rem`, `${WIDTH.rw}rem`, c.len && `${WIDTH.len}rem`, c.device ? "minmax(0,1fr)" : `minmax(${MIN_DATA}px,1fr)`, c.device && "minmax(0,1.3fr)", `${WIDTH.result}rem`].filter(Boolean).join(" ")
+  [`${WIDTH.n}rem`, `${WIDTH.time}rem`, c.dur && `${WIDTH.dur}rem`, c.bus && `${WIDTH.bus}rem`, `${WIDTH.addr}rem`, `${WIDTH.rw}rem`, c.len && `${WIDTH.len}rem`, c.device ? "minmax(0,1fr)" : `minmax(${MIN_DATA}px,1fr)`, c.device && "minmax(0,1.3fr)", c.khz && `${WIDTH.khz}rem`, `${WIDTH.result}rem`].filter(Boolean).join(" ")
 const TONE: Record<Tone, string> = {
   ok: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
   error: "bg-destructive/12 text-destructive",
@@ -113,6 +114,10 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
   const all = React.useMemo(() => session.rows, [session, version])
+  /** An SPI bus's word: what its clock is timed over. */
+  const bitsOf = React.useCallback((bus: string) => buses.find((b) => b.id === bus)?.options.spiBits ?? 8, [buses])
+  /** Each bus's rate for its chip: the median of its last RATE_ROWS timed transactions. */
+  const rates = React.useMemo(() => busRates(all, bitsOf), [all, bitsOf])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the log's contents
   const shown = React.useMemo(() => {
     if (!only && !errorsOnly) return all.map((_, i) => i)
@@ -193,11 +198,12 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
 
   const exportCsv = () => {
     const numberOf = (i: number) => session.numberAt(shown[i])
-    downloadBlob(new Blob([busCsv(shownRows, nameOf, numberOf)], { type: "text/csv" }), "emul-bus.csv")
+    downloadBlob(new Blob([busCsv(shownRows, nameOf, numberOf, bitsOf)], { type: "text/csv" }), "emul-bus.csv")
   }
 
   const live = new Set(buses.map((b) => b.id))
-  const cols = columnsFor(width, session.info.size)
+  const clocked = [...session.info.values()].some((i) => i.protocol !== "onewire")
+  const cols = columnsFor(width, session.info.size, clocked)
   const grid = template(cols)
   const minWidth = widthOf(cols)
   const removed = [...session.info.entries()].filter(([id, info]) => info.removed && !live.has(id) && all.some((r) => r.bus === id))
@@ -212,7 +218,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
             All
           </Chip>
           {buses.map((b) => (
-            <BusChip key={b.id} bus={b} active={only === b.id} onPick={() => setView({ bus: only === b.id ? null : b.id })} onChange={onBusChange} onRemove={() => onRemove(b.id)} onLocate={() => onLocate(b.id)} partName={partName} />
+            <BusChip key={b.id} bus={b} rate={rates.get(b.id) ?? null} active={only === b.id} onPick={() => setView({ bus: only === b.id ? null : b.id })} onChange={onBusChange} onRemove={() => onRemove(b.id)} onLocate={() => onLocate(b.id)} partName={partName} />
           ))}
           {removed.map(([id, info]) => (
             <Chip key={id} active={only === id} onClick={() => setView({ bus: only === id ? null : id })} className="text-muted-foreground line-through decoration-muted-foreground/60" title={`${info.name}: no longer watched${partName(info.device) ? "" : ` (${info.device} removed)`}; its rows stay until Clear`}>
@@ -293,6 +299,11 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
         {cols.len && <span>Len</span>}
         <span>Data</span>
         {cols.device && <span>Device</span>}
+        {cols.khz && (
+          <span className="text-right" title="The bus clock: median over the transaction's bytes">
+            kHz
+          </span>
+        )}
         <span>Result</span>
       </div>
       </div>
@@ -358,6 +369,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
                     cols={cols}
                     grid={grid}
                     row={r}
+                    clock={cols.khz ? clockOf(r.packet, bitsOf(r.bus)) : null}
                     number={session.numberAt(index)}
                     newRun={!!prev && prev.run !== r.run}
                     busName={nameOf(r.bus)}
@@ -395,7 +407,7 @@ function Chip({ active, className, children, ...props }: React.ComponentProps<"b
 }
 
 /** A watched bus: a click shows only its rows; its menu holds the bus's settings. */
-function BusChip({ bus, active, onPick, onChange, onRemove, onLocate, partName }: { bus: BusWatch; active: boolean; onPick: () => void; onChange: (b: BusWatch) => void; onRemove: () => void; onLocate: () => void; partName: (id: string) => string | undefined }) {
+function BusChip({ bus, rate, active, onPick, onChange, onRemove, onLocate, partName }: { bus: BusWatch; rate: number | null; active: boolean; onPick: () => void; onChange: (b: BusWatch) => void; onRemove: () => void; onLocate: () => void; partName: (id: string) => string | undefined }) {
   const o = bus.options
   const set = (options: Partial<BusWatch["options"]>) => onChange({ ...bus, options: { ...o, ...options } })
   const signals = BUS_ROLES[bus.protocol].filter((r) => bus.pins[r])
@@ -405,7 +417,10 @@ function BusChip({ bus, active, onPick, onChange, onRemove, onLocate, partName }
       <button type="button" aria-pressed={active} onClick={onPick} className="flex h-full items-center gap-1.5 rounded-l-md pr-1 pl-2 whitespace-nowrap hover:bg-accent" title={signals.map((r) => bus.labels[r] ?? r).join(" · ")}>
         <span className="size-2 rounded-full" style={{ background: bus.color }} />
         <span className="font-medium">{bus.name}</span>
-        <span className="text-muted-foreground">{PROTOCOL_LABEL[bus.protocol]}</span>
+        <span className="text-muted-foreground">
+          {PROTOCOL_LABEL[bus.protocol]}
+          {rate !== null && ` · ${khzText(rate)} kHz`}
+        </span>
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="size-5 rounded-l-none" aria-label={`${bus.name} settings`} />}>
@@ -554,6 +569,45 @@ function DataCell({ p }: { p: BusRow["packet"] }) {
   )
 }
 
+/** Transactions a chip's rate is the median of: the bus as it runs now, not since the bench started. */
+const RATE_ROWS = 32
+
+/** Each bus's rate, from its newest timed rows (walked back from the end: a long log costs nothing). */
+function busRates(rows: readonly BusRow[], bitsOf: (bus: string) => number): Map<string, number> {
+  const got = new Map<string, number[]>()
+  const done = new Set<string>()
+  for (let i = rows.length - 1; i >= 0 && i >= rows.length - 4096; i--) {
+    const r = rows[i]
+    if (done.has(r.bus)) continue
+    const c = clockOf(r.packet, bitsOf(r.bus))
+    if (!c) continue
+    const list = got.get(r.bus) ?? []
+    list.push(c.khz)
+    got.set(r.bus, list)
+    if (list.length >= RATE_ROWS) done.add(r.bus)
+  }
+  const out = new Map<string, number>()
+  for (const [bus, list] of got) {
+    list.sort((a, b) => a - b)
+    out.set(bus, list[list.length >> 1])
+  }
+  return out
+}
+
+/**
+ * The kHz cell: the row's clock, amber when an I²C rate is none of the standard ones (between modes,
+ * past Fm+), muted below Standard mode (slow is legal). The tooltip has the slowest byte.
+ */
+function KhzCell({ p, clock }: { p: Packet; clock: Clock | null }) {
+  if (!clock) return <span />
+  const tone = p.protocol === "i2c" ? rateTone(clock.khz) : "ok"
+  return (
+    <span className={cn("truncate text-right tabular-nums", tone === "odd" && "text-amber-600 dark:text-amber-400", tone === "slow" && "text-muted-foreground")} title={`median of ${clock.bytes} bytes, slowest ${khzText(clock.min)} kHz${tone === "odd" ? " — not a standard I²C rate (100, 400, 1000 kHz)" : ""}`}>
+      {khzText(clock.khz)}
+    </span>
+  )
+}
+
 const hexByte = (b: number) => b.toString(16).toUpperCase().padStart(2, "0")
 
 /** Len: the bytes, a count per address cycle ("1+3"); an SPI run's out/in. */
@@ -563,7 +617,7 @@ function lenText(p: BusRow["packet"]): string {
   return cycles.length > 1 ? cycles.map((s) => s.data.length).join("+") : String(p.data.length)
 }
 
-function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, selected, hit, open, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; onClick: () => void; onShow: () => void; onToggle: () => void }) {
+function Row({ cols, grid, row, clock, number, newRun, busName, busColor, busGone, selected, hit, open, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; clock: Clock | null; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; onClick: () => void; onShow: () => void; onToggle: () => void }) {
   const p = row.packet
   const flags = resultFlags(row)
   const errors = flags.filter((f) => f.tone === "error")
@@ -621,6 +675,7 @@ function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, sele
           )}
         </span>
       )}
+      {cols.khz && <KhzCell p={p} clock={clock} />}
       <span className="flex min-w-0 gap-1 overflow-hidden font-sans">
         {errors.length ? (
           errors.map((f, i) => (
