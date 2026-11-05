@@ -200,6 +200,21 @@ describe("BusSession", () => {
     expect(isErrorRow({ ...polled, meaning: null })).toBe(true)
   })
 
+  it("hands the Logic tab each bus's frames with the key of their row, on the bus's own probes", () => {
+    const s = new BusSession()
+    const cap = bench()
+    stream(s, cap, [i2cWatch("a"), uartWatch("b")], 0, 20e-3)
+    const frames = s.framesIn(0, 20e-3)
+    const keys = new Set(s.rows.map((r) => r.key))
+    expect(frames.length).toBeGreaterThan(10)
+    for (const f of frames) expect(keys.has(f.key), f.key).toBe(true)
+    expect(new Set(frames.map((f) => f.channel))).toEqual(new Set(["bus:a:sda", "bus:b:rx"]))
+    // A bubble clicked there: the tab takes the row once.
+    s.focus(frames[0].key)
+    expect(s.takeFocus()).toBe(frames[0].key)
+    expect(s.takeFocus()).toBeNull()
+  })
+
   it("decodes each bus on its own probes", () => {
     expect(busDecoder(i2cWatch("a")).roles).toEqual({ sda: "bus:a:sda", scl: "bus:a:scl" })
     expect(busProbes([i2cWatch("a"), uartWatch("b")]).map((p) => p.id)).toEqual(["bus:a:sda", "bus:a:scl", "bus:b:rx"])

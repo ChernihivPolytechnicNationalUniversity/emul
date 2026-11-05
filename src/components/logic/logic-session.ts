@@ -10,6 +10,9 @@ import { MeaningLog, STACKS, type Meaning, type StackId } from "./meaning"
 export type TriggerKind = "off" | "error" | "nack" | "match"
 export type Trigger = { kind: TriggerKind; query: string }
 
+/** A stretch of the capture to show, and the Bus row it is (its frames are lit). */
+export type Reveal = { start: number; end: number; key?: string }
+
 /** A trigger that fired: the row, and what it was waiting for. */
 export type Fired = { packet: Packet; why: string }
 
@@ -147,15 +150,15 @@ export class LogicSession {
   }
 
   /** A stretch of the capture the waveform should go to (a Bus row picked), taken once. */
-  private span: { start: number; end: number } | null = null
+  private span: Reveal | null = null
 
-  /** Ask the waveform to show [start, end] (its own row there picked, if it decodes one). */
-  reveal(start: number, end: number) {
-    this.span = { start, end }
+  /** Ask the waveform to show [start, end]; a Bus row's key lights that bus's frames there. */
+  reveal(at: Reveal) {
+    this.span = at
     this.version++
   }
 
-  takeSpan(): { start: number; end: number } | null {
+  takeSpan(): Reveal | null {
     const s = this.span
     this.span = null
     return s

@@ -4,7 +4,9 @@ import {
   hide,
   isSplit,
   moveToOther,
+  paneOf,
   parseLayout,
+  revealBeside,
   serializeLayout,
   setRatio,
   show,
@@ -102,6 +104,26 @@ describe("the split", () => {
     const max = toggleMaximized(DEFAULT_LAYOUT)
     expect(max.open && max.maximized).toBe(true)
     expect(hide(show(max, "computer"), "computer").maximized).toBe(false)
+  })
+})
+
+describe("revealBeside: Logic beside the Bus tab", () => {
+  const onBus = show(DEFAULT_LAYOUT, "bus")
+  it("one pane: Logic splits off, the Bus tab stays on screen", () => {
+    const l = revealBeside(onBus, "logic", "bus")
+    expect(visibleTabs(l).sort()).toEqual(["bus", "logic"])
+    expect(l.direction).toBe("right")
+    expect(revealBeside(onBus, "logic", "bus", "down").direction).toBe("down")
+  })
+  it("split with Logic in Bus's pane: Logic moves to the other pane", () => {
+    const split = splitWith(onBus, "scope", "right")
+    const l = revealBeside(split, "logic", "bus")
+    expect(visibleTabs(l).sort()).toEqual(["bus", "logic"])
+    expect(paneOf(l, "logic")).not.toBe(paneOf(l, "bus"))
+  })
+  it("Logic already on screen: nothing changes", () => {
+    const l = revealBeside(onBus, "logic", "bus")
+    expect(revealBeside(l, "logic", "bus")).toBe(l)
   })
 })
 

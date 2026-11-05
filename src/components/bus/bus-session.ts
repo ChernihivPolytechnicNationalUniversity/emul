@@ -1,4 +1,4 @@
-import { FrameLog, packetHas, searchTerms, vouchedFlags, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
+import { FrameLog, packetHas, searchTerms, vouchedFlags, type ChannelFrame, type EdgeSource, type Flag, type Packet } from "@/components/logic/frame-log"
 import { MeaningLog, type Meaning } from "@/components/logic/meaning"
 import { BUS_ROLES, busDecoder, busProbeId, estimateBaud, type BusProtocol, type BusWatch } from "./bus-model"
 
@@ -23,6 +23,12 @@ export type BusRow = {
   /** Still growing (or still provisional): it may change, and its number is given once it closes. */
   open?: boolean
 }
+
+/** A row's key: the bus, the run, the packet (its id and start, which survive the row closing). */
+export const rowKey = (bus: string, run: number, p: Packet) => `${bus}:${run}:${p.id}:${p.start}`
+
+/** A bus's decoded frame on the waveform, and the row it belongs to. */
+export type BusFrame = ChannelFrame & { key: string }
 
 /** What the tab prints for a bus, kept after the bus is gone so its rows still say whose they were. */
 export type BusInfo = { name: string; protocol: BusProtocol; removed: boolean; device: string }
@@ -219,7 +225,7 @@ export class BusSession {
         // Decoded afresh (new settings, the capture's window moved): what was logged stays logged once.
         if (p.start <= feed.lastStart) continue
         feed.lastStart = p.start
-        fresh.push({ key: `${bus.id}:${this.run}:${p.id}:${p.start}`, bus: bus.id, run: this.run, packet: p, meaning: meaning(p) })
+        fresh.push({ key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p) })
       }
       // The newest transaction, still open: shown, and changed only when it did (a quiet bus costs nothing).
       const last = feed.log.openPackets.filter((p) => p.start > feed!.lastStart)
@@ -231,7 +237,7 @@ export class BusSession {
           changed = true
         }
       } else if (!was || was.packet.start !== p.start || was.packet.end !== p.end || was.packet.frames.length !== p.frames.length || was.packet.flags.length !== p.flags.length) {
-        this.openRows.set(bus.id, { key: `${bus.id}:${this.run}:${p.id}:${p.start}`, bus: bus.id, run: this.run, packet: p, meaning: meaning(p), open: true })
+        this.openRows.set(bus.id, { key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p), open: true })
         changed = true
       }
     }
@@ -280,6 +286,38 @@ export class BusSession {
       }
     }
     return null
+  }
+
+  /**
+   * Every watched bus's decoded frames that reach into [from, to], with the key of the row each
+   * belongs to: the Logic tab draws them over the bus's channels, its own decoder untouched.
+   */
+  framesIn(from: number, to: number): BusFrame[] {
+    const out: BusFrame[] = []
+    for (const [bus, feed] of this.feeds) {
+      const packets = feed.log.packets
+      // Packets are in time order: from the newest back to the first that ends a window before `from`.
+      for (let i = packets.length - 1; i >= 0; i--) {
+        const p = packets[i]
+        if (p.end < from - (to - from)) break
+        if (p.start > to || p.end < from) continue
+        const key = rowKey(bus, this.run, p)
+        for (const f of p.frames) if (f.frame.end >= from && f.frame.start <= to) out.push({ ...f, key })
+      }
+    }
+    return out
+  }
+
+  /** A row asked for from elsewhere (a bubble clicked on the waveform), taken once by the tab. */
+  private focusKey: string | null = null
+  focus(key: string) {
+    this.focusKey = key
+    this.version++
+  }
+  takeFocus(): string | null {
+    const k = this.focusKey
+    this.focusKey = null
+    return k
   }
 
   setView(v: Partial<BusSession["view"]>) {

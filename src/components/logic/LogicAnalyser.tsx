@@ -86,6 +86,12 @@ type Props = React.ComponentProps<"div"> & {
   canHold: boolean
   onHold: () => void
   onRelease: (id: string) => void
+  /** The watched buses' decoded frames in a window, drawn over their own channels (the Bus tab decodes them). */
+  busFrames?: (from: number, to: number) => readonly (ChannelFrame & { key: string })[]
+  /** A bus's bubble clicked: its row in the Bus tab. */
+  onBusFramePick?: (key: string) => void
+  /** Decoder settings the watched buses offer: "From bus › I2C1" copies one, on purpose. */
+  busDecoders?: readonly { name: string; decoder: DecoderConfig }[]
 }
 
 /** The packets' frames that reach into [from, to], each with its packet's id. Packets are in time order. */
@@ -107,7 +113,7 @@ function framesIn(packets: readonly Packet[], from: number, to: number): (Channe
  * still), with a UART/SPI/I²C decoder writing the bytes over the signals. Wheel to zoom,
  * drag to pan while held.
  */
-export function LogicAnalyser({ className, store, session, version, channels, span, onSpanChange, decoder, onDecoderChange, canHold, onHold, onRelease, ...props }: Props) {
+export function LogicAnalyser({ className, store, session, version, channels, span, onSpanChange, decoder, onDecoderChange, canHold, onHold, onRelease, busFrames, onBusFramePick, busDecoders = [], ...props }: Props) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
   // The dock sets its size; a resize redraws even while nothing new arrives (a paused bench).
   const size = useElementSize(canvas)
@@ -132,8 +138,10 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
   const packets = log.packets
   const [selected, setSelected] = React.useState<number | null>(null)
   const [hovered, setHovered] = React.useState<number | null>(null)
-  /** Frame boxes as last drawn, for the pointer to find the packet under it. */
-  const boxes = React.useRef<{ x0: number; x1: number; y0: number; y1: number; packet: number }[]>([])
+  /** Frame boxes as last drawn, for the pointer to find the packet under it (or a bus's row). */
+  const boxes = React.useRef<{ x0: number; x1: number; y0: number; y1: number; packet: number; busKey?: string }[]>([])
+  /** The Bus row shown here: its frames are lit on the waveform. */
+  const [busKey, setBusKey] = React.useState<string | null>(null)
 
   const [tableOpen, setTableOpen] = React.useState(readOpen)
   const toggleTable = () => {
@@ -200,7 +208,11 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
     ctx.restore()
 
     const ids = channels.filter((c) => store.has(c.id))
-    const frames = decoder.protocol === "none" ? [] : framesIn(packets, from, end)
+    const own = decoder.protocol === "none" ? [] : framesIn(packets, from, end)
+    // A bus's frames go over its channels, unless the analyser's own decoder already reads that channel.
+    const decoded = new Set(decoder.protocol === "none" ? [] : Object.values(decoder.roles))
+    const bus = (busFrames?.(from, end) ?? []).filter((f) => !decoded.has(f.channel)).map((f) => ({ ...f, packet: -1, busKey: f.key }))
+    const frames: (ChannelFrame & { packet: number; busKey?: string })[] = bus.length ? [...own, ...bus] : own
     const lit = new Set([selected, hovered])
     boxes.current = []
     ids.forEach((c, row) => {
@@ -260,10 +272,10 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
         const a = x(f.frame.start)
         const b = x(f.frame.end)
         const mid = (yHigh + yLow) / 2
-        boxes.current.push({ x0: Math.min(a, b - 3) - 2, x1: Math.max(b, a + 3) + 2, y0: top, y1: top + ROW, packet: f.packet })
+        boxes.current.push({ x0: Math.min(a, b - 3) - 2, x1: Math.max(b, a + 3) + 2, y0: top, y1: top + ROW, packet: f.packet, busKey: f.busKey })
         ctx.save()
-        // The row lit in the table (hovered or selected): its frames stand out on the waveform.
-        if (lit.has(f.packet)) {
+        // The row lit in the table (hovered or selected), or the Bus row shown here: its frames stand out.
+        if (f.busKey ? f.busKey === busKey : lit.has(f.packet)) {
           ctx.globalAlpha = 0.22
           ctx.fillStyle = fg
           ctx.fillRect(Math.min(a, b - 3) - 2, top, Math.max(b - a, 3) + 4, ROW - 2)
@@ -304,7 +316,7 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
       ctx.fillText("edges dropped: the bus is faster than the analyser keeps up with", w - 4, 11)
       ctx.restore()
     }
-  }, [store, version, channels, span, decoder, held, holdEnd, size, packets, logVersion, selected, hovered])
+  }, [store, version, channels, span, decoder, held, holdEnd, size, packets, logVersion, selected, hovered, busFrames, busKey])
 
   // Wheel zooms around the cursor; a drag pans (and holds the screen). The wheel listener is
   // attached by hand so it can be non-passive: the page must not scroll under the analyser.
@@ -346,8 +358,10 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
       setHoldEnd(end)
     }
     drag.current = { x: e.clientX, end }
+    down.current = { x: e.clientX, y: e.clientY }
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
   }
+  const down = React.useRef<{ x: number; y: number } | null>(null)
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current
     const el = canvas.current
@@ -358,14 +372,27 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
       const px = e.clientX - r.left
       const py = e.clientY - r.top
       const box = boxes.current.find((b) => px >= b.x0 && px <= b.x1 && py >= b.y0 && py <= b.y1)
-      setHovered(box ? box.packet : null)
+      setHovered(box && box.packet >= 0 ? box.packet : null)
       return
     }
     const dt = ((e.clientX - d.x) / (el.clientWidth - LABEL_W)) * span
     setHoldEnd(Math.min(store.end, d.end - dt))
   }
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
     drag.current = null
+    // A click, not a drag, on a bus's bubble: that row in the Bus tab.
+    const d = down.current
+    down.current = null
+    const el = canvas.current
+    if (!d || !el || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 3) return
+    const r = el.getBoundingClientRect()
+    const px = e.clientX - r.left
+    const py = e.clientY - r.top
+    const box = boxes.current.find((b) => b.busKey && px >= b.x0 && px <= b.x1 && py >= b.y0 && py <= b.y1)
+    if (box?.busKey) {
+      setBusKey(box.busKey)
+      onBusFramePick?.(box.busKey)
+    }
   }
 
   /** A row picked in the table: hold the screen with its packet in the middle, zoomed out enough to show it whole. */
@@ -394,9 +421,12 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
   React.useEffect(() => {
     const at = session.takeSpan()
     if (!at) return
-    const own = log.packets.find((q) => q.start <= at.start + 1e-9 && q.end >= at.end - 1e-9) ?? log.packets.find((q) => q.end >= at.start && q.start <= at.end)
+    // The analyser's own row only if it is the same transaction (its decoder on the same lines starts
+    // it within a sample); never one that merely overlaps in time, which may be another bus's.
+    const own = log.packets.find((q) => Math.abs(q.start - at.start) < 1e-7 && Math.abs(q.end - at.end) < 1e-6)
     selectPacket(own ?? { id: -1, start: at.start, end: at.end, protocol: "i2c", type: "", data: [], flags: [], frames: [] })
     if (!own) setSelected(null)
+    setBusKey(at.key ?? null)
   })
 
   const arm = (kind: TriggerKind) => {
@@ -446,6 +476,21 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
           ))}
           {channels.length === 0 && <span className="text-[0.6875rem] text-muted-foreground">Put the probe (M) on a signal; hold it to add channels.</span>}
         </div>
+        {busDecoders.length > 0 && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger render={<DropdownMenuTrigger render={<Button variant="outline" size="xs" className="h-6 shrink-0 px-1.5 text-[0.6875rem]" aria-label="Decode as a watched bus" />} />}>From bus</TooltipTrigger>
+              <TooltipContent>Decode here as a bus the Bus tab watches: its lines and settings (the Bus tab is not changed)</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" className="w-48">
+              {busDecoders.map((b) => (
+                <DropdownMenuItem key={b.name} className="text-xs" onClick={() => onDecoderChange(b.decoder)}>
+                  {b.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Select value={decoder.protocol} items={PROTOCOLS} onValueChange={(v) => v !== null && setProtocol(v as Protocol)}>
           <SelectTrigger size="sm" className="h-6 w-auto min-w-20 shrink-0 text-[0.6875rem] whitespace-nowrap" aria-label="Decoder">
             <SelectValue />

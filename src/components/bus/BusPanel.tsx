@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { formatSI } from "@/sim/units"
+import { useElementSize } from "@/hooks/use-element-size"
 import { addrText, dataText, type Tone } from "@/components/logic/frame-log"
 import { STACKS, type StackId } from "@/components/logic/meaning"
 import { BUS_ROLES, PROTOCOL_LABEL, STANDARD_BAUDS, type BusWatch } from "./bus-model"
@@ -28,7 +29,30 @@ import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusRow,
 const ROW_PX = 22
 /** An open row shows its bytes one by one under it. */
 const DETAIL_PX = 48
-const GRID = "grid grid-cols-[4.25rem_6.5rem_4.25rem_3rem_1.75rem_2.5rem_minmax(0,1fr)_minmax(0,1.3fr)_7.5rem] gap-x-3 px-2"
+const GRID = "grid gap-x-3 px-2"
+
+/** The columns a row shows: the optional ones go as the pane narrows, Dur first, then Bus, then Len. */
+type Cols = { dur: boolean; bus: boolean; len: boolean }
+const REM = 16
+const GAP = 12
+/** Widths in rem; Data and Device share what is left, at least MIN_TEXT px between them. */
+const WIDTH = { n: 4.25, time: 6.5, dur: 4, bus: 4.25, addr: 3, rw: 1.75, len: 2.5, result: 7.5 }
+const MIN_TEXT = 280
+
+function columnsFor(width: number, buses: number): Cols {
+  const fits = (c: Cols) => {
+    const fixed = WIDTH.n + WIDTH.time + WIDTH.addr + WIDTH.rw + WIDTH.result + (c.dur ? WIDTH.dur : 0) + (c.bus ? WIDTH.bus : 0) + (c.len ? WIDTH.len : 0)
+    const count = 7 + (c.dur ? 1 : 0) + (c.bus ? 1 : 0) + (c.len ? 1 : 0)
+    return fixed * REM + (count - 1) * GAP + 16 + MIN_TEXT <= width
+  }
+  // The Bus column says something only with two buses or more in the log.
+  const all: Cols = { dur: true, bus: buses > 1, len: true }
+  for (const c of [all, { ...all, dur: false }, { ...all, dur: false, bus: false }, { dur: false, bus: false, len: false }]) if (fits(c)) return c
+  return { dur: false, bus: false, len: false }
+}
+
+const template = (c: Cols) =>
+  [`${WIDTH.n}rem`, `${WIDTH.time}rem`, c.dur && `${WIDTH.dur}rem`, c.bus && `${WIDTH.bus}rem`, `${WIDTH.addr}rem`, `${WIDTH.rw}rem`, c.len && `${WIDTH.len}rem`, "minmax(0,1fr)", "minmax(0,1.3fr)", `${WIDTH.result}rem`].filter(Boolean).join(" ")
 const TONE: Record<Tone, string> = {
   ok: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
   error: "bg-destructive/12 text-destructive",
@@ -65,6 +89,10 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  * decoder and the line options, finds its part on the field, stops watching it.
  */
 export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, className, ...props }: Props) {
+  const root = React.useRef<HTMLDivElement>(null)
+  const width = useElementSize(root).width || 1200
+  /** Too narrow for the chips beside the tools (search, count, Errors, Clear, CSV take about 560 px). */
+  const narrow = width < 760
   const [, bump] = React.useReducer((n: number) => n + 1, 0)
   const { bus: only, errorsOnly, query } = session.view
   const setView = (v: Partial<BusSession["view"]>) => {
@@ -107,6 +135,18 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
   })
   React.useEffect(() => virtualizer.measure(), [expanded, virtualizer])
 
+  // A bus's bubble clicked on the Logic waveform: its row here, picked and in view (no tab switch).
+  React.useEffect(() => {
+    const key = session.takeFocus()
+    if (!key) return
+    const i = shownRows.findIndex((r) => r.key === key)
+    if (i < 0) return
+    setSelected(key)
+    setStatus(null)
+    atBottom.current = false
+    virtualizer.scrollToIndex(i, { align: "center" })
+  }, [version, session, shownRows, virtualizer])
+
   // Follow the newest row while the list sits at its bottom.
   React.useEffect(() => {
     if (atBottom.current && shownRows.length) virtualizer.scrollToIndex(shownRows.length - 1, { align: "end" })
@@ -121,7 +161,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
     const where = onReveal(r, open)
     const n = session.numberAt(shown[i])
     const what = n === null ? "This transaction" : `#${n}`
-    setStatus(where === "outside" ? `${what} is outside the Logic capture: its edges are gone` : where === "elsewhere" ? `${what}: the Logic tab is not on screen. "Show in Logic" (or Enter on an open row) brings it up there` : null)
+    setStatus(where === "outside" ? `${what} is outside the Logic capture: its edges are gone` : where === "elsewhere" ? `${what}: Logic is not on screen — Enter or a double click shows it here` : null)
   }
 
   const go = (k: number) => {
@@ -147,12 +187,16 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
   }
 
   const live = new Set(buses.map((b) => b.id))
+  const cols = columnsFor(width, session.info.size)
+  const grid = template(cols)
   const removed = [...session.info.entries()].filter(([id, info]) => info.removed && !live.has(id) && all.some((r) => r.bus === id))
 
   return (
-    <div data-slot="bus-panel" {...props} className={cn("flex min-h-0 flex-1 flex-col bg-card text-[0.6875rem] text-card-foreground", className)}>
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="toolbar" aria-label="Watched buses">
+    <div ref={root} data-slot="bus-panel" {...props} className={cn("flex min-h-0 flex-1 flex-col bg-card text-[0.6875rem] text-card-foreground", className)}>
+      {/* A narrow pane (the dock split, a phone) puts the buses' chips on a row of their own, under the tools:
+          squeezed beside the search they were cut down to their first letter. */}
+      <div className={cn("flex shrink-0 items-center gap-2 border-b px-2", narrow ? "flex-wrap gap-y-1 py-1" : "h-8")}>
+        <div className={cn("flex min-w-0 items-center gap-1 overflow-x-auto", narrow ? "order-last basis-full" : "min-w-28 flex-1")} role="toolbar" aria-label="Watched buses">
           <Chip active={!only} onClick={() => setView({ bus: null })}>
             All
           </Chip>
@@ -164,9 +208,9 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
               {info.name}
             </Chip>
           ))}
-          {buses.length === 0 && removed.length === 0 && <span className="truncate text-muted-foreground">Right-click a wire of an I²C, SPI, UART or 1-Wire bus → Watch bus…</span>}
+          {buses.length === 0 && removed.length === 0 && <span className="truncate text-muted-foreground">Right-click a wire of an I²C, SPI or 1-Wire bus → Watch bus…</span>}
         </div>
-        <div className="relative w-44 shrink">
+        <div className={cn("relative shrink", narrow ? "min-w-24 flex-1" : "w-44")}>
           <SearchIcon className="pointer-events-none absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
@@ -226,13 +270,14 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
           <DownloadIcon /> CSV
         </Button>
       </div>
-      <div role="row" className={cn(GRID, "h-6 shrink-0 items-center border-b font-medium text-muted-foreground")}>
+      <div role="row" className={cn(GRID, "h-6 shrink-0 items-center border-b font-medium text-muted-foreground")} style={{ gridTemplateColumns: grid }}>
         <span className="pl-4">#</span>
         <span>Time</span>
-        <span>Bus</span>
+        {cols.dur && <span>Dur</span>}
+        {cols.bus && <span>Bus</span>}
         <span>Addr</span>
         <span>R/W</span>
-        <span>Len</span>
+        {cols.len && <span>Len</span>}
         <span>Data</span>
         <span>Device</span>
         <span>Result</span>
@@ -256,9 +301,20 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault()
             move(e.key === "ArrowDown" ? 1 : -1)
-          } else if ((e.key === "Enter" || e.key === " ") && selected) {
+          } else if (e.key === "Enter" && selected) {
+            // Enter: the row in Logic, brought up beside this tab (Keysight's Zoom to Selection on Entry).
             e.preventDefault()
-            setExpanded(expanded === selected ? null : selected)
+            const i = shownRows.findIndex((r) => r.key === selected)
+            if (i >= 0) pick(i, true)
+          } else if ((e.key === " " || e.key === "ArrowRight" || e.key === "ArrowLeft") && selected) {
+            // Space toggles the bytes, → opens and ← closes them (a treegrid's row).
+            e.preventDefault()
+            setExpanded(e.key === "ArrowRight" ? selected : e.key === "ArrowLeft" ? null : expanded === selected ? null : selected)
+          } else if (e.key === "Escape" && selected) {
+            e.preventDefault()
+            setSelected(null)
+            setStatus(null)
+            atBottom.current = true
           } else if (e.key === "End" || e.key === "Home") {
             e.preventDefault()
             if (!shownRows.length) return
@@ -284,6 +340,8 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
               return (
                 <div key={r.key} data-index={v.index} className="absolute inset-x-0" style={{ top: v.start, height: open ? ROW_PX + DETAIL_PX : ROW_PX }}>
                   <Row
+                    cols={cols}
+                    grid={grid}
                     row={r}
                     number={session.numberAt(index)}
                     newRun={!!prev && prev.run !== r.run}
@@ -294,6 +352,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
                     hit={hitSet.has(v.index)}
                     open={open}
                     onClick={() => pick(v.index, false)}
+                    onShow={() => pick(v.index, true)}
                     onToggle={() => setExpanded(open ? null : r.key)}
                   />
                   {open && <Detail row={r} onShow={() => pick(v.index, true)} />}
@@ -473,7 +532,7 @@ function BusChip({ bus, active, baud, onPick, onChange, onRemove, onLocate, onRe
 
 const RW: Record<string, string> = { Write: "W", Read: "R" }
 
-function Row({ row, number, newRun, busName, busColor, busGone, selected, hit, open, onClick, onToggle }: { row: BusRow; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; onClick: () => void; onToggle: () => void }) {
+function Row({ cols, grid, row, number, newRun, busName, busColor, busGone, selected, hit, open, onClick, onShow, onToggle }: { cols: Cols; grid: string; row: BusRow; number: number | null; newRun: boolean; busName: string; busColor?: string; busGone: boolean; selected: boolean; hit: boolean; open: boolean; onClick: () => void; onShow: () => void; onToggle: () => void }) {
   const p = row.packet
   const flags = resultFlags(row)
   const errors = flags.filter((f) => f.tone === "error")
@@ -485,9 +544,11 @@ function Row({ row, number, newRun, busName, busColor, busGone, selected, hit, o
       role="row"
       aria-selected={selected}
       aria-expanded={open}
+      style={{ gridTemplateColumns: grid }}
       className={cn(GRID, "h-[22px] cursor-pointer items-center font-mono hover:bg-accent", newRun && "border-t border-dashed border-muted-foreground/40", hit && "bg-amber-400/15", selected && "bg-primary/15 hover:bg-primary/20", row.open && "text-muted-foreground")}
       onClick={onClick}
-      onDoubleClick={onToggle}
+      onDoubleClick={onShow}
+      aria-keyshortcuts="Enter"
       title={newRun ? "The bench restarted here: the time starts over" : undefined}
     >
       <span className="flex items-center gap-0.5 tabular-nums">
@@ -506,13 +567,16 @@ function Row({ row, number, newRun, busName, busColor, busGone, selected, hit, o
         {number ?? "…"}
       </span>
       <span className="tabular-nums">{formatSI(p.start, "s", 4)}</span>
-      <span className={cn("flex min-w-0 items-center gap-1 truncate font-sans", busGone && "text-muted-foreground line-through decoration-muted-foreground/60")}>
-        <span className="size-1.5 shrink-0 rounded-full" style={{ background: busGone ? "currentColor" : busColor }} />
-        {busName}
-      </span>
+      {cols.dur && <span className="truncate text-muted-foreground tabular-nums">{formatSI(p.end - p.start, "s", 1)}</span>}
+      {cols.bus && (
+        <span className={cn("flex min-w-0 items-center gap-1 truncate font-sans", busGone && "text-muted-foreground line-through decoration-muted-foreground/60")}>
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: busGone ? "currentColor" : busColor }} />
+          {busName}
+        </span>
+      )}
       <span>{addrText(p)}</span>
       <span>{RW[p.type] ?? (p.line ? p.line.toUpperCase() : "")}</span>
-      <span className="tabular-nums">{len}</span>
+      {cols.len && <span className="tabular-nums">{len}</span>}
       <span className="truncate" title={dataText(p.data, "hex") + (p.dataIn ? ` ← ${dataText(p.dataIn, "hex")}` : "")}>
         {p.protocol === "uart" ? <span className="text-foreground">{dataText(p.data, "ascii")}</span> : dataText(p.data, "hex") || "—"}
         {p.dataIn && p.dataIn.length > 0 && <span className="text-muted-foreground"> ← {dataText(p.dataIn, "hex")}</span>}
@@ -561,7 +625,7 @@ function Detail({ row, onShow }: { row: BusRow; onShow: () => void }) {
         ))}
       </div>
       <span className="shrink-0 pt-0.5 text-muted-foreground tabular-nums">{formatSI(p.end - p.start, "s", 1)}</span>
-      <Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" onClick={onShow}>
+      <Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" onClick={onShow} title="Show in Logic (Enter, double click)">
         Show in Logic
       </Button>
     </div>

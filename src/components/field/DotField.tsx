@@ -50,7 +50,7 @@ import { LogicStore } from "@/components/logic/logic-store"
 import { LogicSession } from "@/components/logic/logic-session"
 import { Dock, type DockBadge } from "@/components/dock/Dock"
 import { useDockLayout } from "@/components/dock/use-dock-layout"
-import { DEFAULT_LAYOUT, isVisible, show as showDockTab, toggle, type DockTab } from "@/components/dock/dock-layout"
+import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, type DockTab } from "@/components/dock/dock-layout"
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
 import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
@@ -1505,6 +1505,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // --- the Bus tab's actions -----------------------------------------------------------
   /** Watch a bus found from a wire: its probes go down, the Bus tab comes up on it (asked for, so no surprise). */
   const watchBus = useEvent((g: BusGuess) => {
+    if (g.protocol === "uart") return decodeUartInLogic(g)
     const key = busNets(g.pins, nets)
     const had = buses.find((b) => busNets(b.pins, nets) === key)
     if (!had && buses.length >= MAX_BUSES) {
@@ -1527,14 +1528,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const menuBuses = React.useMemo(() => {
     if (!menuNet) return null
     const watched = buses.find((b) => Object.values(b.pins).some((k) => nets.netOfPin(k!) === menuNet))
-    if (watched) return { watched, guesses: [] as BusGuess[], line: null }
-    const guesses = detectBuses(menuNet, { objects: docObjects, nets, defOf: (o) => getDef(o.def) }).slice(0, 3)
+    if (watched) return { watched, guesses: [] as BusGuess[], line: null, uart: null, ports: [] as typeof serialList }
+    const found = detectBuses(menuNet, { objects: docObjects, nets, defOf: (o) => getDef(o.def) })
+    // UART is the Computer tab's (what the line says) and Logic's (its frames): the Bus tab watches I²C, SPI and 1-Wire.
+    const guesses = found.filter((g) => g.protocol !== "uart").slice(0, 3)
+    const uart = found.find((g) => g.protocol === "uart") ?? null
+    const onNet = new Set(nets.pinsOf(menuNet).map((k) => k.slice(0, k.lastIndexOf(":"))))
+    const ports = serialList.filter((src) => onNet.has(src.object))
     const first = nets.pinsOf(menuNet)[0]
     const owner = first?.slice(0, first.lastIndexOf(":"))
     // A board's pin functions alone are a guess (D13 may be SCK, or an LED): the line by hand stays on offer.
     const line = guesses.every((g) => g.fromBoard) && first ? { key: first, label: pinName(docObjects, { object: owner!, pin: first.slice(first.lastIndexOf(":") + 1) }), owner: owner! } : null
-    return { watched: null, guesses, line }
-  }, [menuNet, buses, nets, docObjects])
+    return { watched: null, guesses, line, uart, ports }
+  }, [menuNet, buses, nets, docObjects, serialList])
   const guessText = (g: BusGuess) => BUS_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
   const watchItems = menuBuses && (
     <>
@@ -1550,18 +1556,47 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             </span>
           </ContextMenuItem>
         ))}
+      {menuBuses.ports.map((src) => (
+        <ContextMenuItem key={src.id} onClick={() => openSerial(src.id)}>
+          Open {src.name} in Computer <span className="text-muted-foreground">{src.ref}</span>
+        </ContextMenuItem>
+      ))}
+      {menuBuses.uart && <ContextMenuItem onClick={() => decodeUartInLogic(menuBuses.uart!)}>Decode in Logic as UART <span className="text-muted-foreground">{guessText(menuBuses.uart)}</span></ContextMenuItem>}
       {!menuBuses.watched && menuBuses.line ? (
         <ContextMenuSub>
           <ContextMenuSubTrigger>Watch this line as…</ContextMenuSubTrigger>
           <ContextMenuSubContent className="w-56">
-            <ContextMenuItem onClick={() => watchBus({ protocol: "uart", pins: { rx: menuBuses.line!.key }, labels: { rx: menuBuses.line!.label }, device: menuBuses.line!.owner, stack: "off" })}>UART (baud found from the line)</ContextMenuItem>
             <ContextMenuItem onClick={() => watchBus({ protocol: "onewire", pins: { dq: menuBuses.line!.key }, labels: { dq: menuBuses.line!.label }, device: menuBuses.line!.owner, stack: "auto" })}>1-Wire</ContextMenuItem>
+            {!menuBuses.uart && <ContextMenuItem onClick={() => decodeUartInLogic({ protocol: "uart", pins: { rx: menuBuses.line!.key }, labels: { rx: menuBuses.line!.label }, device: menuBuses.line!.owner, stack: "off" })}>UART, decoded in Logic</ContextMenuItem>}
           </ContextMenuSubContent>
         </ContextMenuSub>
       ) : null}
       <ContextMenuSeparator />
     </>
   )
+  /**
+   * A UART line's frames: channels held on its lines and Logic's decoder on them, at the rate of the
+   * PC port on the line if there is one (the PC's side is set; a part's is the firmware's). The tab
+   * comes up: asked for.
+   */
+  const decodeUartInLogic = useEvent((g: BusGuess) => {
+    const roles = BUS_ROLES.uart.filter((r) => g.pins[r])
+    const points = roles.map((r) => {
+      const key = g.pins[r]!
+      const cut = key.lastIndexOf(":")
+      return probeAtPin({ object: key.slice(0, cut), pin: key.slice(cut + 1) })
+    })
+    if (points.some((p) => !p)) return
+    const ids = measure.holdAt(points as ProbePoint[])
+    if (ids.length < roles.length) {
+      toast.error("No free channel for the UART's lines", { description: "Remove a held channel in Logic (its ×) and try again." })
+      return
+    }
+    const onLine = new Set(Object.values(g.pins).map((k) => nets.netOfPin(k!)))
+    const port = serialList.find((src) => nets.pinsOf([...onLine][0] ?? "").some((k) => k.startsWith(`${src.object}:`)))
+    setDecoder({ ...DEFAULT_DECODER, protocol: "uart", roles: Object.fromEntries(roles.map((r, i) => [r, ids[i]])), baud: port?.baud ?? 115200, frame: port?.frame ?? "8N1", invert: port?.inverted ?? false })
+    showTab("logic")
+  })
   const changeBus = useEvent((bus: BusWatch) => setBuses((list) => list.map((b) => (b.id === bus.id ? bus : b))))
   const removeBus = useEvent((id: string) => {
     const next = buses.filter((b) => b.id !== id)
@@ -1595,13 +1630,22 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (!held || !bus) return "outside"
     // Nowhere to show it: the Logic tab is not on screen and was not asked for. Nothing is left pending.
     if (!open && !isVisible(dock, "logic")) return "elsewhere"
-    // An analyser with no decoder of its own reads the bus the way the Bus tab does: bubbles on the wave.
-    if (decoder.protocol === "none") setDecoder(busDecoder(bus, busSession.baudOf(bus) ?? bus.options.baud))
-    logicSession.reveal(row.packet.start, row.packet.end)
-    if (open) showTab("logic")
+    // The waveform goes there and lights the bus's own frames; the analyser's decoder is not touched.
+    logicSession.reveal({ start: row.packet.start, end: row.packet.end, key: row.key })
+    // Asked for: Logic comes up beside the Bus tab (split on request, kept), not over it; below in a narrow dock.
+    if (open) setDock((l) => revealBeside(l, "logic", "bus", window.innerWidth < 840 ? "down" : "right"))
     else setLogicVersion((v) => v + 1)
     return "shown"
   })
+  // The buses' bubbles on the Logic waveform, and the way from one back to its row.
+  const busFramesIn = React.useCallback((from: number, to: number) => busSession.framesIn(from, to), [busSession])
+  const pickBusRow = useEvent((key: string) => {
+    busSession.focus(key)
+    setBusVersion(busSession.version)
+  })
+  // busVersion: a measured baud comes in with the log.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const busDecoders = React.useMemo(() => buses.map((b) => ({ name: b.name, decoder: busDecoder(b, busSession.baudOf(b) ?? b.options.baud) })), [buses, busSession, busVersion])
   const busShown = isVisible(dock, "bus")
   // Faults logged while the Bus tab was out of sight: its badge. Looking at the tab reads them.
   const [busSeen, setBusSeen] = React.useState(0)
@@ -1662,6 +1706,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             session={logicSession}
             version={logicVersion}
             channels={logicChannels}
+            busFrames={busFramesIn}
+            onBusFramePick={pickBusRow}
+            busDecoders={busDecoders}
             span={logicSpan}
             onSpanChange={setLogicSpan}
             decoder={decoder}

@@ -94,6 +94,20 @@ export function splitWith(l: DockLayout, tab: DockTab, direction: SplitDirection
   return { ...l, open: true, direction, panes: [rest, [tab]], active: [first, tab] }
 }
 
+/**
+ * Show `tab` without hiding `keep` (Logic beside the Bus tab a row was picked in): `tab` already on
+ * screen stays as it is; split, it goes to the pane `keep` is not in; one pane, it is split off,
+ * to the right or, in a narrow dock, below. The split was asked for (a double click, Enter): it is kept.
+ */
+export function revealBeside(l: DockLayout, tab: DockTab, keep: DockTab, direction: SplitDirection = "right"): DockLayout {
+  if (isVisible(l, tab)) return l
+  if (!isVisible(l, keep) || tab === keep) return show(l, tab)
+  if (!isSplit(l)) return splitWith(show(l, keep), tab, direction)
+  const other: Pane = paneOf(l, keep) === 0 ? 1 : 0
+  const moved = paneOf(l, tab) === other ? l : moveTo(l, tab, other)
+  return { ...moved, open: true, active: withActive(moved.active, other, tab) }
+}
+
 /** Move `tab` to the other pane; a pane left empty closes the split. */
 export function moveToOther(l: DockLayout, tab: DockTab): DockLayout {
   if (!isSplit(l)) return l
