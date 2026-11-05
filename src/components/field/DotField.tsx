@@ -55,7 +55,9 @@ import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, t
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
 import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
-import { BUS_ROLES, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, onboardGuess, resolveBus, savedBus, type BusGuess, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
+import { BUS_ROLES, LINE_ROLES, PROTOCOL_LABEL, busDecoder, busNets, busProbeId, busProbes, detectBuses, detectUart, nextBusColor, nextBusName, netChoices, onboardGuess, pinsFromNets, prefillRoles, resolveBus, tapsFor, savedBus, type BusGuess, type BusProtocol, type BusRole, type BusWatch, type LineGuess, type UartGuess } from "@/components/bus/bus-model"
+import { BusSignalsDialog } from "@/components/bus/BusSignalsDialog"
+import type { StackId } from "@/components/logic/meaning"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
 import { diagnosePort, padLabel } from "@/components/computer/port-diagnosis"
@@ -1570,6 +1572,79 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   /** A firmware block's pins without the board's name, which the item already gives: "D14, D15". */
   const pinsText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]!.slice(g.labels[r]!.indexOf(".") + 1)] : [])).join(", ")
   const guessText = (g: LineGuess) => LINE_ROLES[g.protocol].flatMap((r) => (g.labels[r] ? [g.labels[r]] : [])).join(" + ")
+  // --- the roles by hand (B11): "Watch this line as… › I²C › this is SDA…", a bus's "Signals…" -----
+  const [signals, setSignals] = React.useState<{ protocol: BusProtocol; busId?: string; roles: Partial<Record<BusRole, string>>; stack: StackId; picking?: BusRole } | null>(null)
+  const signalChoices = React.useMemo(() => (signals ? netChoices(busCtx, nets.nets) : []), [signals, busCtx, nets])
+  /** Start a bus by hand from the net right-clicked, in the role chosen; the rest filled from what the parts and the firmware say. */
+  const openSignals = useEvent((protocol: BusProtocol, role: BusRole, net: string) => {
+    const pre = prefillRoles(protocol, role, net, { ...busCtx, firmware: (object: string) => simNow.current?.mcu(object)?.buses })
+    setSignals({ protocol, roles: pre.nets, stack: pre.stack })
+  })
+  /** A watched bus's "Signals…": its nets as the probes sit now. */
+  const openBusSignals = useEvent((id: string) => {
+    const bus = buses.find((b) => b.id === id)
+    if (!bus) return
+    const roles: Partial<Record<BusRole, string>> = {}
+    for (const [r, k] of Object.entries(bus.pins) as [BusRole, string][]) {
+      const n = k ? nets.netOfPin(k) : undefined
+      if (n) roles[r] = n
+    }
+    setSignals({ protocol: bus.protocol, busId: id, roles, stack: bus.stack })
+  })
+  const submitSignals = useEvent(() => {
+    if (!signals) return
+    const pins = pinsFromNets(signals.roles, busCtx)
+    if (signals.busId) {
+      const id = signals.busId
+      sch.setBuses((list) => list.map((b) => (b.id === id ? { ...b, taps: tapsFor(pins, busCtx) } : b)))
+    } else watchBus({ protocol: signals.protocol, pins, stack: signals.stack })
+    setSignals(null)
+  })
+  // "Pick on field": the next wire or pin clicked is the role's net; Esc goes back to the list as it was.
+  const picking = signals?.picking
+  React.useEffect(() => {
+    if (!picking) return
+    const take = (e: PointerEvent) => {
+      const under = targetAt(e.clientX, e.clientY)
+      const net = under ? (under.kind === "pin" ? nets.netOfPin(pinKey(under.ref.object, under.ref.pin)) : nets.netOfWire(under.id)) : undefined
+      if (!net) return
+      e.preventDefault()
+      e.stopPropagation()
+      setSignals((s) => {
+        if (!s) return s
+        const roles = { ...s.roles }
+        for (const r of Object.keys(roles) as BusRole[]) if (roles[r] === net) delete roles[r]
+        roles[picking] = net
+        return { ...s, roles, picking: undefined }
+      })
+    }
+    const cancel = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopPropagation()
+      setSignals((s) => (s ? { ...s, picking: undefined } : s))
+    }
+    window.addEventListener("pointerdown", take, true)
+    window.addEventListener("keydown", cancel, true)
+    return () => {
+      window.removeEventListener("pointerdown", take, true)
+      window.removeEventListener("keydown", cancel, true)
+    }
+  }, [picking, nets])
+  const signalsDialog = signals && (
+    <BusSignalsDialog
+      open={!signals.picking}
+      onOpenChange={(open) => !open && !signals.picking && setSignals(null)}
+      protocol={signals.protocol}
+      busName={signals.busId ? buses.find((b) => b.id === signals.busId)?.name : undefined}
+      roles={signals.roles}
+      onRolesChange={(roles) => setSignals((s) => (s ? { ...s, roles } : s))}
+      choices={signalChoices}
+      onPick={(role) => setSignals((s) => (s ? { ...s, picking: role } : s))}
+      onSubmit={submitSignals}
+    />
+  )
+
   /** A board's on-board chips on their buses, offered from the board itself (B11): Discovery's LIS302DL and CS43L22. */
   const boardBuses = React.useMemo(() => {
     const o = menuBoard ? docObjects.find((x) => x.id === menuBoard) : undefined
@@ -1635,6 +1710,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                   </span>
                 </ContextMenuItem>
               ))}
+            {/* The signals by hand: this net in the role picked, the rest filled in a list to check (B11). */}
+            {(["i2c", "spi"] as const).map((protocol) => (
+              <ContextMenuSub key={protocol}>
+                <ContextMenuSubTrigger>{PROTOCOL_LABEL[protocol]}…</ContextMenuSubTrigger>
+                <ContextMenuSubContent className="w-44">
+                  {BUS_ROLES[protocol].map((role) => (
+                    <ContextMenuItem key={role} onClick={() => menuNet && openSignals(protocol, role, menuNet)}>
+                      this is {role.toUpperCase()}…
+                    </ContextMenuItem>
+                  ))}
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            ))}
             {!menuBuses.guesses.some((g) => g.protocol === "onewire") && <ContextMenuItem onClick={() => watchBus({ protocol: "onewire", pins: { dq: menuBuses.line!.key }, stack: "auto" })}>1-Wire on this line</ContextMenuItem>}
             {!menuBuses.uart && <ContextMenuItem onClick={() => decodeUartInLogic({ pins: { rx: menuBuses.line!.key } })}>UART on this line, decoded in Logic</ContextMenuItem>}
           </ContextMenuSubContent>
@@ -1784,7 +1872,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           />
         )
       case "bus":
-        return <BusPanel session={busSession} version={busVersion} buses={buses} onBusChange={changeBus} onRemove={removeBus} onLocate={onBusLocate} partName={partName} onReveal={revealBusRow} />
+        return <BusPanel session={busSession} version={busVersion} buses={buses} onBusChange={changeBus} onRemove={removeBus} onLocate={onBusLocate} partName={partName} onReveal={revealBusRow} onSignals={openBusSignals} />
       case "logic":
         return (
           <LogicAnalyser
@@ -1936,6 +2024,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         {/* `overflow-clip`, not `hidden`: a hidden overflow is still a scroll box, and focusing something in a
             floating panel (the inspector, the probe's readout) scrolled the whole stage up out of view. */}
         <div ref={stageRef} data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
+          {signals?.picking && (
+            <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
+              <span className="truncate">
+                Click the wire or pin for <span className="font-mono font-semibold">{signals.picking.toUpperCase()}</span>
+                <span className="text-muted-foreground"> · Esc goes back</span>
+              </span>
+            </div>
+          )}
           {armed && (
             <div
               data-slot="placement-hint"
@@ -2232,6 +2328,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+      {signalsDialog}
       {isPhone &&
         fieldSlot &&
         createPortal(

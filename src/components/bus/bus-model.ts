@@ -384,7 +384,7 @@ export function pinText(key: string, ctx: Pick<Ctx, "objects" | "defOf">): strin
   const object = ctx.objects.find((o) => o.id === key.slice(0, cut))
   const def = object && ctx.defOf(object)
   const pin = def?.pins.find((p) => p.id === key.slice(cut + 1))
-  return object && def ? `${object.props?.ref || def.name}.${pin?.label ?? key.slice(cut + 1)}` : key
+  return object && def ? `${object.props?.ref || def.name}.${pin?.label || key.slice(cut + 1)}` : key
 }
 
 /**
@@ -469,3 +469,69 @@ export function resolveBus(saved: SavedBus, ctx: Ctx): BusWatch {
 export function savedBus(g: Pick<BusGuess, "protocol" | "pins" | "stack">, id: string, name: string, color: string, ctx: Ctx): SavedBus {
   return { id, name, protocol: g.protocol, taps: tapsFor(g.pins, ctx), stack: g.stack, options: DEFAULT_BUS_OPTIONS, color }
 }
+
+// --- the roles by hand (B11): "Watch this line as… › I²C › this is SDA", and "Signals…" ------------
+
+/** A net the roles' lists offer: its id and what is on it ("U1.D14 · R2.2 · U3.SDA"). */
+export type NetChoice = { net: string; label: string }
+
+/** The pin a net's probe sits on: a board's first (the master is there), else the first the net lists. */
+export function netPin(net: string, ctx: Pick<Ctx, "objects" | "nets" | "defOf">): string | undefined {
+  const pins = ctx.nets.pinsOf(net)
+  const byObject = new Map(ctx.objects.map((o) => [o.id, o]))
+  const board = pins.find((k) => {
+    const o = byObject.get(ownerOf(k))
+    return !!(o && ctx.defOf(o)?.chip)
+  })
+  return board ?? pins[0]
+}
+
+/** Every net with something on both ends, named by its pins (boards first), sorted by name: the roles' lists. */
+export function netChoices(ctx: Pick<Ctx, "objects" | "nets" | "defOf">, nets: readonly string[]): NetChoice[] {
+  const out: NetChoice[] = []
+  for (const net of nets) {
+    const pins = ctx.nets.pinsOf(net)
+    if (pins.length < 2) continue
+    const first = netPin(net, ctx)!
+    const rest = pins.filter((k) => k !== first)
+    const shown = [first, ...rest].slice(0, 3).map((k) => pinText(k, ctx))
+    out.push({ net, label: shown.join(" · ") + (pins.length > 3 ? ` +${pins.length - 3}` : "") })
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+}
+
+/**
+ * The roles of a bus the user starts by hand from one net ("this is SDA"): that net is the role
+ * given; the other roles are filled from what is offered for it, the part's word first, then the
+ * firmware's, then names — as PulseView's auto_assign_signals, only roles still empty, one net per
+ * role. Returns nets by role, and the device decoder the best offer reads it with.
+ */
+export function prefillRoles(protocol: BusProtocol, role: BusRole, net: string, ctx: Ctx): { nets: Partial<Record<BusRole, string>>; stack: StackId } {
+  const nets: Partial<Record<BusRole, string>> = { [role]: net }
+  const offers = detectBuses(net, ctx).filter((g) => g.protocol === protocol)
+  // An offer that has the clicked net in the same role agrees with the user; one that has it as another signal does not.
+  const agrees = offers.find((g) => g.pins[role] && ctx.nets.netOfPin(g.pins[role]!) === net)
+  const used = new Set([net])
+  if (agrees)
+    for (const r of BUS_ROLES[protocol]) {
+      if (nets[r] || !agrees.pins[r]) continue
+      const n = ctx.nets.netOfPin(agrees.pins[r]!)
+      if (n === undefined || used.has(n)) continue
+      nets[r] = n
+      used.add(n)
+    }
+  return { nets, stack: agrees?.stack ?? stackOfPart(undefined, undefined, protocol) }
+}
+
+/** The pins a bus's probes go on, from the nets its roles were given. */
+export function pinsFromNets(nets: Partial<Record<BusRole, string>>, ctx: Pick<Ctx, "objects" | "nets" | "defOf">): Partial<Record<BusRole, string>> {
+  const out: Partial<Record<BusRole, string>> = {}
+  for (const [r, n] of Object.entries(nets) as [BusRole, string][]) {
+    const pin = n ? netPin(n, ctx) : undefined
+    if (pin) out[r] = pin
+  }
+  return out
+}
+
+/** Whether the roles given are enough to decode (I²C both lines, SPI a clock and a data line, 1-Wire its line). */
+export const rolesComplete = (protocol: BusProtocol, nets: Partial<Record<BusRole, string>>) => complete(protocol, nets)

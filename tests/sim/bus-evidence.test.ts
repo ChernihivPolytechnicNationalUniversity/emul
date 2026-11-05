@@ -9,7 +9,7 @@ import { GRID } from "@/schematic/geometry"
 import { buildNets } from "@/schematic/nets"
 import { getDef } from "@/schematic/registry"
 import { pinKey } from "@/schematic/types"
-import { DEFAULT_BUS_OPTIONS, busProbeId, detectBuses, type BusWatch } from "@/components/bus/bus-model"
+import { DEFAULT_BUS_OPTIONS, busProbeId, detectBuses, netChoices, pinsFromNets, prefillRoles, type BusWatch } from "@/components/bus/bus-model"
 import { BusSession, QUIET_AFTER_S, isTraffic } from "@/components/bus/bus-session"
 import { FrameLog } from "@/components/logic/frame-log"
 import { DEFAULT_DECODER } from "@/components/logic/decoder-config"
@@ -123,6 +123,40 @@ describe("Watch bus…: a board's own chips (T1)", () => {
   })
 })
 
+describe("Watch this line as… by hand: the roles", () => {
+  function eepromBench() {
+    const { doc, place, wire } = builder(GRID)
+    const u = place("nucleo-f429zi", 0, 0)
+    const rom = place("eeprom-24c", 40, 10, { value: "24C32" })
+    wire(u, "CN7-2", rom, "SCL")
+    wire(u, "CN7-4", rom, "SDA")
+    return { doc, u, rom, ctx: ctxOf(doc) }
+  }
+
+  it("the clicked net in the role given, the other from the part's word, read with its decoder; probes on the board's pins", () => {
+    const { u, ctx } = eepromBench()
+    const scl = ctx.nets.netOfPin(pinKey(u.id, "CN7-2"))!
+    const sda = ctx.nets.netOfPin(pinKey(u.id, "CN7-4"))!
+    const pre = prefillRoles("i2c", "scl", scl, ctx)
+    expect(pre).toEqual({ nets: { scl, sda }, stack: "auto-eeprom2" })
+    expect(pinsFromNets(pre.nets, ctx)).toEqual({ scl: pinKey(u.id, "CN7-2"), sda: pinKey(u.id, "CN7-4") })
+  })
+
+  it("the user's word against the part's (SDA on its SCL wire): nothing else is filled in", () => {
+    const { u, ctx } = eepromBench()
+    const scl = ctx.nets.netOfPin(pinKey(u.id, "CN7-2"))!
+    expect(prefillRoles("i2c", "sda", scl, ctx).nets).toEqual({ sda: scl })
+  })
+
+  it("the lists offer the nets with something on both ends, named by their pins, board first", () => {
+    const { u, ctx } = eepromBench()
+    const choices = netChoices(ctx, ctx.nets.nets)
+    const d14 = choices.find((c) => c.net === ctx.nets.netOfPin(pinKey(u.id, "CN7-4")))
+    expect(d14?.label).toMatch(/^U1\.D14 · /)
+    expect(choices.every((c) => ctx.nets.pinsOf(c.net).length > 1)).toBe(true)
+  })
+})
+
 const watch = (protocol: BusWatch["protocol"], roles: string[]): BusWatch => ({
   id: "w",
   name: "W1",
@@ -168,7 +202,7 @@ describe("A watched bus that says nothing", () => {
     const bus = watch("i2c", ["sda", "scl"])
     const s = new BusSession()
     run(s, new Capture({}), [bus], 2.5)
-    expect(s.quietOf("w")).toEqual({ kind: "idle", seconds: 2 })
+    expect(s.quietOf("w")).toEqual({ kind: "idle", seconds: 2, edges: 0 })
   })
 
   it("a bus that talks is never quiet, and one that starts talking stops being so", () => {

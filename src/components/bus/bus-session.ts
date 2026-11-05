@@ -70,16 +70,17 @@ type Feed = {
  * (no START on an I²C pair, no reset pulse on a 1-Wire line) — the wrong wires, or the right ones
  * swapped; or nothing moves at all. Not a fault: no badge, a note in the tab.
  */
-export type Quiet = { kind: "noise"; edges: number } | { kind: "idle"; seconds: number }
+export type Quiet = { kind: "noise"; edges: number } | { kind: "idle"; seconds: number; edges: number }
 
 /**
  * Whether a decoded packet is the protocol talking, not a decoder reading noise: 1-Wire begins with
- * a reset pulse, I²C with a START; SPI on a select is a transaction, without one the data must at
+ * a reset pulse, I²C has a START and an address cycle; SPI on a select is a transaction, without one the data must at
  * least change (a clock and a line stuck at one level read as FF FF FF…).
  */
-export function isTraffic(p: Pick<Packet, "frames" | "data" | "dataIn">, bus: Pick<BusWatch, "protocol" | "pins">): boolean {
+export function isTraffic(p: Pick<Packet, "frames" | "data" | "dataIn" | "addr">, bus: Pick<BusWatch, "protocol" | "pins">): boolean {
   if (bus.protocol === "onewire") return p.frames[0]?.frame.text === "RESET"
-  if (bus.protocol === "i2c") return p.frames.some((f) => f.frame.text === "S" || f.frame.text === "Sr")
+  // A START alone proves little: SDA and SCL swapped make one at every clock fall while data is high. An address byte read to its ninth bit does.
+  if (bus.protocol === "i2c") return p.frames.some((f) => f.frame.text === "S" || f.frame.text === "Sr") && p.addr !== undefined
   if (bus.pins.cs) return p.data.length > 0 || (p.dataIn?.length ?? 0) > 0
   const bytes = [...p.data, ...(p.dataIn ?? [])]
   return bytes.some((b) => b !== bytes[0])
@@ -294,6 +295,7 @@ export class BusSession {
         fresh.push(withStretch({ key: rowKey(bus.id, this.run, p), bus: bus.id, run: this.run, packet: p, meaning: meaning(p) }, stretchOf(src, bus, p)))
       }
       // The newest transaction, still open: shown, and changed only when it did (a quiet bus costs nothing).
+      // The newest transaction stays open while the bus is quiet after it: it counts, once it holds an address or a reset.
       if (!feed.heard) feed.heard = closed.some((p) => isTraffic(p, bus)) || feed.log.openPackets.some((p) => isTraffic(p, bus))
       if (this.judgeQuiet(src, bus, feed)) changed = true
       const last = feed.log.openPackets.filter((p) => p.start > feed!.lastStart)
@@ -336,10 +338,11 @@ export class BusSession {
         if (s) edges += s.count - edgeFrom(s, feed.since)
       }
       if (edges >= QUIET_EDGES) now = { kind: "noise", edges: roughly(edges) }
-      else if (edges === 0) now = { kind: "idle", seconds: Math.floor(src.end - feed.since) }
+      // A few edges (the pull-ups coming up at power-on) are no traffic either.
+      else now = { kind: "idle", seconds: Math.floor(src.end - feed.since), edges }
     }
     if (!now) return had ? this.quietNow.delete(bus.id) : false
-    if (had && had.kind === now.kind && (had.kind === "noise" ? had.edges === (now as { edges: number }).edges : had.seconds === (now as { seconds: number }).seconds)) return false
+    if (had && had.kind === now.kind && had.edges === now.edges && (had.kind === "noise" || had.seconds === (now as { seconds: number }).seconds)) return false
     this.quietNow.set(bus.id, now)
     return true
   }

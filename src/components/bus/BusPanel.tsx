@@ -224,7 +224,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
             All
           </Chip>
           {buses.map((b) => (
-            <BusChip key={b.id} bus={b} rate={rates.get(b.id) ?? null} active={only === b.id} onPick={() => setView({ bus: only === b.id ? null : b.id })} onChange={onBusChange} onRemove={() => onRemove(b.id)} onLocate={() => onLocate(b.id)} partName={partName} />
+            <BusChip key={b.id} bus={b} rate={rates.get(b.id) ?? null} active={only === b.id} onPick={() => setView({ bus: only === b.id ? null : b.id })} onChange={onBusChange} onRemove={() => onRemove(b.id)} onLocate={() => onLocate(b.id)} onSignals={onSignals && (() => onSignals(b.id))} partName={partName} />
           ))}
           {removed.map(([id, info]) => (
             <Chip key={id} active={only === id} onClick={() => setView({ bus: only === id ? null : id })} className="text-muted-foreground line-through decoration-muted-foreground/60" title={`${info.name}: no longer watched${partName(info.device) ? "" : ` (${info.device} removed)`}; its rows stay until Clear`}>
@@ -326,7 +326,9 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
             <span className="min-w-0 flex-1">
               {q.kind === "noise"
                 ? `No ${PROTOCOL_LABEL[b.protocol]} traffic in ${q.edges.toLocaleString()} edges: the probes may sit on other signals, or the right ones swapped.`
-                : `${signals.join(" and ")} ${signals.length > 1 ? "have" : "has"} not moved for ${q.seconds} s: nothing drives ${signals.length > 1 ? "them" : "it"} yet.`}
+                : q.edges === 0
+                  ? `${signals.join(" and ")} ${signals.length > 1 ? "have" : "has"} not moved for ${q.seconds} s: nothing drives ${signals.length > 1 ? "them" : "it"} yet.`
+                  : `${signals.join(" and ")} moved ${q.edges === 1 ? "once" : `${q.edges} times`} in ${q.seconds} s, no transaction: nothing drives ${signals.length > 1 ? "them" : "it"} yet.`}
             </span>
             {onSignals && (
               <Button variant="outline" size="xs" className="h-5 px-2 text-[0.6875rem]" onClick={() => onSignals(b.id)}>
@@ -460,7 +462,7 @@ function Chip({ active, className, children, ...props }: React.ComponentProps<"b
 }
 
 /** A watched bus: a click shows only its rows; its menu holds the bus's settings. */
-function BusChip({ bus, rate, active, onPick, onChange, onRemove, onLocate, partName }: { bus: BusWatch; rate: number | null; active: boolean; onPick: () => void; onChange: (b: BusWatch) => void; onRemove: () => void; onLocate: () => void; partName: (id: string) => string | undefined }) {
+function BusChip({ bus, rate, active, onPick, onChange, onRemove, onLocate, onSignals, partName }: { bus: BusWatch; rate: number | null; active: boolean; onPick: () => void; onChange: (b: BusWatch) => void; onRemove: () => void; onLocate: () => void; onSignals?: () => void; partName: (id: string) => string | undefined }) {
   const o = bus.options
   const set = (options: Partial<BusWatch["options"]>) => onChange({ ...bus, options: { ...o, ...options } })
   const signals = BUS_ROLES[bus.protocol].filter((r) => bus.pins[r])
@@ -496,6 +498,11 @@ function BusChip({ bus, rate, active, onPick, onChange, onRemove, onLocate, part
           <DropdownMenuItem className="text-xs" disabled={detached || !partName(bus.device)} onClick={onLocate}>
             <CrosshairIcon /> Show {partName(bus.device) ?? "the part"} on the field
           </DropdownMenuItem>
+          {onSignals && (
+            <DropdownMenuItem className="text-xs" onClick={onSignals}>
+              Signals…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {stacks.length > 1 && (
             <DropdownMenuSub>
