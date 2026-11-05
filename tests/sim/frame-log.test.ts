@@ -150,6 +150,24 @@ describe("I²C", () => {
     expect(shape(stream(cap, cfg, END, 23e-6).packets)).toEqual(shape(oneShot(cap, cfg, END).packets))
   })
 
+  it("decoded at once, then streamed on over idle gaps, logs no transaction twice", () => {
+    // A quiet bus between transactions: the address byte was dated from the middle of the gap (the
+    // clock measured from the last STOP's rise), before its own START, and a resume from that START
+    // read it a second time. Found by the Bus tab, whose log re-decodes on a setting change.
+    const slow = new Capture(i2cBus([
+      { at: 0.1e-3, bytes: [[0x3c << 1, true], [0x00, true]] },
+      { at: 3e-3, bytes: [[0x3d << 1, false]] },
+      { at: 9e-3, bytes: [[0x50 << 1, true], [0x00, true]] },
+    ]))
+    const log = new FrameLog()
+    for (const t of [6.5e-3, 7e-3, 9.5e-3, 12e-3]) {
+      slow.end = t
+      log.sync(slow, cfg)
+    }
+    expect(log.packets.map((p) => p.addr)).toEqual([0x3c, 0x3d, 0x50])
+    for (const p of log.packets) expect(p.frames[1].frame.start).toBeGreaterThanOrEqual(p.start)
+  })
+
   it("finds rows by byte and by word, and exports them all", () => {
     const ps = oneShot(cap, cfg, END).packets
     expect(searchPackets(ps, "0xAE")).toEqual([0])

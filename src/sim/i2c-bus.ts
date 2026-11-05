@@ -34,6 +34,8 @@ export class I2cFramer {
   private lastRise = -Infinity
   private period = Infinity
   private byteStart = 0
+  /** When the transaction began: no byte of it starts before its START. */
+  private frameStart = -Infinity
   private readonly hooks: I2cFramerHooks
 
   constructor(hooks: I2cFramerHooks = {}) {
@@ -48,6 +50,7 @@ export class I2cFramer {
     this.first = true
     this.lastRise = -Infinity
     this.period = Infinity
+    this.frameStart = -Infinity
   }
 
   /** SDA changed; returns what it meant. */
@@ -61,6 +64,10 @@ export class I2cFramer {
       this.bit = 0
       this.value = 0
       this.first = true
+      // The clock is measured within a transaction: the rise before the idle gap (the last STOP's)
+      // would make the period the gap itself and date the address byte from the middle of it.
+      this.lastRise = -Infinity
+      this.frameStart = time
       this.hooks.onStart?.(time, repeated)
       return "start"
     }
@@ -78,7 +85,7 @@ export class I2cFramer {
     if (!this.inFrame) return
     if (Number.isFinite(this.lastRise)) this.period = time - this.lastRise
     this.lastRise = time
-    if (this.bit === 0) this.byteStart = time - (Number.isFinite(this.period) ? this.period / 2 : 0)
+    if (this.bit === 0) this.byteStart = Math.max(this.frameStart, time - (Number.isFinite(this.period) ? this.period / 2 : 0))
     if (this.bit < 8) {
       this.value = ((this.value << 1) | (this.sda ? 1 : 0)) & 0xff
       this.bit++
