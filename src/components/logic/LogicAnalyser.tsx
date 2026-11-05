@@ -11,6 +11,7 @@ import { Splitter } from "@/components/ui/splitter"
 import { usePanelSize } from "@/hooks/use-panel-size"
 import type { ScopeChannel } from "@/components/scope/Scope"
 import { assignRoles, LOGIC_SPANS, type DecoderConfig, type Protocol } from "./decoder-config"
+import { glide, onWheel, panBy, pinch, stepSpan, zoomTo, type View } from "./view-gesture"
 import type { LogicStore } from "./logic-store"
 import { useElementSize } from "@/hooks/use-element-size"
 import { type ChannelFrame, type Packet } from "./frame-log"
@@ -40,6 +41,11 @@ const PROTOCOLS: { value: Protocol; label: string }[] = [
   { value: "onewire", label: "1-Wire" },
 ]
 const SPAN_ITEMS = LOGIC_SPANS.map((t) => ({ value: String(t), label: formatSI(t, "s", 0) }))
+/** A span between the steps, two decimals at most, no trailing zeros: 3.7 ms, 1.28 ms, 250 µs. */
+const spanLabel = (span: number) => formatSI(span, "s", 2).replace(/(\.\d*?)0+ /, "$1 ").replace(/\. /, " ")
+/** The span steps, and the span the hands left the view at when it is none of them (pinched to 3.7 ms). */
+const spanItems = (span: number) =>
+  SPAN_ITEMS.some((i) => Number(i.value) === span) ? SPAN_ITEMS : [...SPAN_ITEMS, { value: String(span), label: spanLabel(span) }].sort((a, b) => Number(a.value) - Number(b.value))
 const BAUD_ITEMS = BAUDS.map((b) => ({ value: String(b), label: `${b} Bd` }))
 const FRAMES = ["8N1", "8E1", "8O1", "8N2", "7E1", "7O1", "7N1", "8N1.5", "9N1"]
 const FRAME_ITEMS = [...FRAMES.map((f) => ({ value: f, label: f })), ...FRAMES.map((f) => ({ value: `${f}/inv`, label: `${f} inv` }))]
@@ -318,54 +324,117 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
     }
   }, [store, version, channels, span, decoder, held, holdEnd, size, packets, logVersion, selected, hovered, busFrames, busKey])
 
-  // Wheel zooms around the cursor; a drag pans (and holds the screen). The wheel listener is
-  // attached by hand so it can be non-passive: the page must not scroll under the analyser.
-  // Several wheel events can land before React re-renders: the span they step from is tracked here.
+  // The hands on the waveform (view-gesture.ts): a wheel or swipe up and down zooms about the pointer, a
+  // trackpad pinches and swipes, a phone drags with inertia and pinches with two fingers. Panning
+  // holds the screen; zooming while following keeps following. Several events can land before React
+  // re-renders: the view they step from is tracked here. The wheel is attached by hand, non-passive:
+  // the page must neither scroll nor zoom (a pinch is ctrl+wheel) under the analyser.
   const spanNow = React.useRef(span)
+  const endNow = React.useRef(holdEnd)
   React.useEffect(() => {
     spanNow.current = span
   }, [span])
-  const zoom = (e: WheelEvent) => {
-    e.preventDefault()
-    const cur = spanNow.current
-    const i = LOGIC_SPANS.indexOf(cur as (typeof LOGIC_SPANS)[number])
-    const next = LOGIC_SPANS[Math.max(0, Math.min(LOGIC_SPANS.length - 1, (i < 0 ? 5 : i) + (e.deltaY > 0 ? 1 : -1)))]
-    if (next === cur) return
-    spanNow.current = next
-    const el = canvas.current
-    if (held && el) {
-      // Keep the time under the cursor where it is.
-      const frac = (e.clientX - el.getBoundingClientRect().left - LABEL_W) / (el.clientWidth - LABEL_W)
-      setHoldEnd((end) => end - cur + frac * cur + (1 - frac) * next)
-    }
-    onSpanChange(next)
-  }
-  const zoomRef = React.useRef(zoom)
   React.useEffect(() => {
-    zoomRef.current = zoom
+    endNow.current = holdEnd
+  }, [holdEnd])
+  const plotWidth = () => Math.max(1, (canvas.current?.clientWidth ?? 1) - LABEL_W)
+  const fracAt = (clientX: number) => {
+    const el = canvas.current
+    if (!el) return 1
+    return Math.min(1, Math.max(0, (clientX - el.getBoundingClientRect().left - LABEL_W) / plotWidth()))
+  }
+  const viewNow = (): View => ({ span: spanNow.current, end: heldRef.current ? endNow.current : followEnd() })
+  const heldRef = React.useRef(held)
+  React.useEffect(() => {
+    heldRef.current = held
+  }, [held])
+  /**
+   * Show a view: a pan (or a zoom while held) holds the screen at its end, kept on the capture: not
+   * past the newest sample, not before the oldest (a flick stops there instead of gliding into
+   * nothing). Returns whether the end had to be stopped.
+   */
+  const apply = (v: View, panned: boolean): boolean => {
+    if (v.span !== spanNow.current) {
+      spanNow.current = v.span
+      onSpanChange(v.span)
+    }
+    if (!panned && !heldRef.current) return false
+    const lo = Math.min(store.end, store.start + v.span)
+    const end = Math.min(store.end, Math.max(lo, v.end))
+    endNow.current = end
+    heldRef.current = true
+    setHoldEnd(end)
+    setHeld(true)
+    return end !== v.end
+  }
+  const applyRef = React.useRef(apply)
+  React.useEffect(() => {
+    applyRef.current = apply
+  })
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault()
+    const { view, panned } = onWheel(viewNow(), e, fracAt(e.clientX), plotWidth())
+    applyRef.current(view, panned)
+  }
+  const wheelRef = React.useRef(wheel)
+  React.useEffect(() => {
+    wheelRef.current = wheel
   })
   React.useEffect(() => {
     const el = canvas.current
     if (!el) return
-    const handler = (e: WheelEvent) => zoomRef.current(e)
-    el.addEventListener("wheel", handler, { passive: false })
-    return () => el.removeEventListener("wheel", handler)
+    const onWheelEvent = (e: WheelEvent) => wheelRef.current(e)
+    el.addEventListener("wheel", onWheelEvent, { passive: false })
+    return () => el.removeEventListener("wheel", onWheelEvent)
   }, [])
+
+  /** Pointers down on the plot (fingers, the mouse), and the view when the second finger landed. */
+  const pointers = React.useRef(new Map<number, number>())
+  const pinchFrom = React.useRef<{ view: View; a: number; b: number } | null>(null)
+  /** The finger's last moves, for a flick's speed; the glide's frame. */
+  const trail = React.useRef<{ t: number; x: number }[]>([])
+  const coast = React.useRef<number | null>(null)
+  const stopCoast = () => {
+    if (coast.current !== null) cancelAnimationFrame(coast.current)
+    coast.current = null
+  }
+  React.useEffect(() => stopCoast, [])
+  const lastTap = React.useRef<{ t: number; x: number } | null>(null)
+  const xOf = (clientX: number) => clientX - (canvas.current?.getBoundingClientRect().left ?? 0) - LABEL_W
+
   const onPointerDown = (e: React.PointerEvent) => {
-    const end = held ? holdEnd : followEnd()
-    if (!held) {
-      setHeld(true)
-      setHoldEnd(end)
+    stopCoast()
+    pointers.current.set(e.pointerId, e.clientX)
+    try {
+      ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    } catch {
+      // A pointer the browser no longer tracks (lifted already, or synthetic): no capture, the gesture goes on.
     }
+    if (pointers.current.size === 2) {
+      // A second finger: from now on a pinch, about the view as it was.
+      const [a, b] = [...pointers.current.values()]
+      pinchFrom.current = { view: viewNow(), a: xOf(a), b: xOf(b) }
+      drag.current = null
+      down.current = null
+      return
+    }
+    const end = viewNow().end
     drag.current = { x: e.clientX, end }
     down.current = { x: e.clientX, y: e.clientY }
-    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    trail.current = [{ t: e.timeStamp, x: e.clientX }]
   }
   const down = React.useRef<{ x: number; y: number } | null>(null)
   const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current
     const el = canvas.current
     if (!el) return
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, e.clientX)
+    const p = pinchFrom.current
+    if (p && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()]
+      apply(pinch(p.view, p.a, p.b, xOf(a), xOf(b), plotWidth()), true)
+      return
+    }
+    const d = drag.current
     if (!d) {
       // Over a frame: light its row in the table.
       const r = el.getBoundingClientRect()
@@ -375,16 +444,57 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
       setHovered(box && box.packet >= 0 ? box.packet : null)
       return
     }
-    const dt = ((e.clientX - d.x) / (el.clientWidth - LABEL_W)) * span
-    setHoldEnd(Math.min(store.end, d.end - dt))
+    // A press that has not moved yet is still a click (on a bus's bubble, say): no hold.
+    if (down.current && Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) <= 3 && !heldRef.current) return
+    trail.current.push({ t: e.timeStamp, x: e.clientX })
+    if (trail.current.length > 6) trail.current.shift()
+    apply(panBy({ span: spanNow.current, end: d.end }, e.clientX - d.x, plotWidth()), true)
   }
   const onPointerUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId)
+    if (pinchFrom.current) {
+      // One finger of a pinch lifted: the other drags on from where it is.
+      if (pointers.current.size < 2) pinchFrom.current = null
+      const [left] = [...pointers.current.values()]
+      drag.current = left === undefined ? null : { x: left, end: viewNow().end }
+      return
+    }
+    const wasDrag = drag.current
     drag.current = null
+    // A flick on a touch screen glides on and slows down, as a list does.
+    if (wasDrag && e.pointerType === "touch" && e.type === "pointerup") {
+      const t = trail.current
+      const first = t[0]
+      const last = t[t.length - 1]
+      const dt = last && first ? (last.t - first.t) / 1000 : 0
+      let speed = dt > 0 && e.timeStamp - last!.t < 80 ? (last!.x - first!.x) / dt : 0
+      if (Math.abs(speed) > 200) {
+        let prev = performance.now()
+        const step = (now: number) => {
+          const g = glide(speed, (now - prev) / 1000)
+          prev = now
+          speed = g.speed
+          const stopped = applyRef.current(panBy(viewNow(), g.px, plotWidth()), true)
+          coast.current = speed && !stopped ? requestAnimationFrame(step) : null
+        }
+        coast.current = requestAnimationFrame(step)
+      }
+    }
     // A click, not a drag, on a bus's bubble: that row in the Bus tab.
     const d = down.current
     down.current = null
     const el = canvas.current
     if (!d || !el || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 3) return
+    // A double tap (a finger has no double click): zoom in about it, as maps do.
+    if (e.pointerType === "touch") {
+      const tap = lastTap.current
+      lastTap.current = { t: e.timeStamp, x: e.clientX }
+      if (tap && e.timeStamp - tap.t < 300 && Math.abs(e.clientX - tap.x) < 24) {
+        lastTap.current = null
+        apply(zoomTo(viewNow(), stepSpan(spanNow.current, false), fracAt(e.clientX)), false)
+        return
+      }
+    }
     const r = el.getBoundingClientRect()
     const px = e.clientX - r.left
     const py = e.clientY - r.top
@@ -447,10 +557,10 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
   const setProtocol = (p: Protocol) => onDecoderChange({ ...decoder, protocol: p, roles: assignRoles(ROLES[p].map((r) => r.key), channels) })
 
   return (
-    <div ref={root} data-slot="logic-analyser" {...props} className={cn("relative flex min-h-0 flex-1 flex-col bg-card text-card-foreground", className)}>
-      {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-md:order-last max-md:basis-full">
+    <div ref={root} data-slot="logic-analyser" {...props} className={cn("@container/logic relative flex min-h-0 min-w-0 flex-1 flex-col bg-card text-card-foreground", className)}>
+      {/* A narrow pane (a phone, a split dock) cannot fit the controls in one row: they wrap, the channels last, scrolling sideways in what is left. The pane's width decides, not the window's. */}
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 @max-4xl/logic:h-auto @max-4xl/logic:flex-wrap @max-4xl/logic:gap-1.5 @max-4xl/logic:py-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto @max-4xl/logic:order-last @max-4xl/logic:min-w-40">
           {channels.map((c) => (
             <span key={c.id} className="flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-1.5 text-[0.6875rem] tabular-nums" style={{ borderColor: c.color }}>
               <span className="size-2 rounded-full" style={{ background: c.color }} />
@@ -656,14 +766,14 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <Select value={String(span)} items={SPAN_ITEMS} onValueChange={(v) => v !== null && onSpanChange(Number(v))}>
+        <Select value={String(span)} items={spanItems(span)} onValueChange={(v) => v !== null && onSpanChange(Number(v))}>
           <SelectTrigger size="sm" className="h-6 w-24 text-[0.6875rem] tabular-nums" aria-label="Span">
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="end">
-            {LOGIC_SPANS.map((t) => (
-              <SelectItem key={t} value={String(t)} className="text-xs tabular-nums">
-                {formatSI(t, "s", 0)}
+            {spanItems(span).map((t) => (
+              <SelectItem key={t.value} value={t.value} className="text-xs tabular-nums">
+                {t.label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -678,7 +788,8 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
       <div className="relative min-h-0 flex-1">
         <canvas
           ref={canvas}
-          className="block h-full w-full cursor-ew-resize text-foreground"
+          className="block h-full w-full cursor-ew-resize touch-none text-foreground"
+          onDoubleClick={(e) => apply(zoomTo(viewNow(), stepSpan(spanNow.current, e.altKey), fracAt(e.clientX)), false)}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

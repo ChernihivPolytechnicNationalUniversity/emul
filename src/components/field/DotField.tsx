@@ -1850,7 +1850,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     <ContextMenu>
       <ContextMenuTrigger
         data-slot="dot-field"
-        className={cn("flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background", className)}
+        className={cn("flex h-full min-w-0 flex-1 flex-col overflow-clip bg-background", className)}
         // Any right-click that opens the field's menu, on the bench or on a card over it (the inspector), sets where "Add here…" puts a part.
         onContextMenuCapture={(e: React.MouseEvent) => {
           menuPoint.current = toWorld(e.clientX, e.clientY)
