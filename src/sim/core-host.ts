@@ -346,7 +346,7 @@ export class LocalCore implements CoreHost {
         return Number.isNaN(v) ? null : v
       }
     }
-    if (was !== volts) this.mcu.analogChanged?.(pad)
+    if (was !== volts) this.mcu.analogChanged(pad, volts)
   }
   private analogBound = false
   private readonly sourceOhms = new Float64Array(PAD_KEYS).fill(NaN)

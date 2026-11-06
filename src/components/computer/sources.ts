@@ -210,7 +210,7 @@ function nativeSources(
   hids: Record<string, HidStatus>,
 ): SerialSource[] {
   const def = getDef(obj.def)!
-  // Untouched, the connector is as the board ships it: a Nucleo's CN13 starts with no cable in.
+  // Untouched, the connector is as the board ships it: a Nucleo's CN13 or a Discovery's CN5 starts with no cable in.
   const cable = (doc.parts[partKey(obj.id, part)] ?? partInitial(def, part)).on !== false
   const ref = obj.props?.ref ?? ""
   const mine = Object.entries(ports)

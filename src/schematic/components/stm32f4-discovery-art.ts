@@ -11,8 +11,8 @@ import type { BodyShape } from "../types"
  * logo, MB997A instead of MB997E, no STM32F407G-DISC1 title, and a 3 × 5 mm LIS302DL as U5. ST's logo
  * is the shared vector one (st-logo.ts).
  *
- * What emul does not model (the ST-LINK/V2 with its SWD header, CN3 and LD1; USB OTG on CN5 with
- * LD7) is drawn under a "soon" badge, in boxes that keep clear of every working part.
+ * What emul does not model (the ST-LINK/V2 with its SWD header, CN3 and LD1) is drawn under a "soon"
+ * badge, in boxes that keep clear of every working part. CN5, the OTG FS micro-AB, and LD7 work.
  */
 
 export const FRAME: BoardFrame = { originX: 0.508 * 2.54, originY: 0.685 * 2.54, cellsPerMm: 1 / 2.54 }
@@ -26,7 +26,6 @@ export const rowY = (row: number) => HEADER.top + row * PITCH
 export const SOON = {
   stlink: { from: { x: 1.0, y: 3.7 }, to: { x: 39.2, y: 26.2 }, label: "ST-LINK/V2 · SWD" },
   cn3: { from: { x: 42.0, y: 14.3 }, to: { x: 52.6, y: 26.2 }, label: "CN3 ST-LINK/DISCOVERY" },
-  otg: { from: { x: 24.0, y: 88.6 }, to: { x: 41.3, y: 97.8 }, label: "CN5 USB OTG FS" },
 } as const
 
 /**
@@ -152,6 +151,11 @@ export function boardArt(names: HeaderNames): BodyShape[] {
   art.rect("chip", 16.15, 96.6, 21.24, 99.8, 0.3)
   art.text("LD8", 43.4, 92.6, REF)
 
+  // --- CN5, the OTG FS micro-AB shell at the bottom edge (the USB part draws the receptacle), as CN1's; LD7 VBUS.
+  art.rect("connector", 32.9, 92.4, 40.7, 97.6, 0.4)
+  art.text("CN5", 36.8, 90.2, CAPTION)
+  art.text("LD7", 30.2, 92.6, REF)
+
   // --- The things emul does not model, each under its soon badge.
   const stlink = soon(SOON.stlink, (a) => {
     // CN2 SWD (6 × 2.54 mm), LD1 COM, X1, U2 (STM32F103, LQFP48).
@@ -168,12 +172,7 @@ export function boardArt(names: HeaderNames): BodyShape[] {
     a.rect("connector", 45.9, 15.65, 48.7, 20.65, 0.4).rect("connector", 45.9, 21.15, 48.7, 26.1, 0.4)
     a.text("ST-LINK", 43.6, 20.7, named(CAPTION, { size: 0.5, rotate: -90 })).text("DISCOVERY", 51.4, 20.7, named(CAPTION, { size: 0.5, rotate: -90 }))
   })
-  const otg = soon(SOON.otg, (a) => {
-    a.rect("connector", 32.9, 92.4, 40.7, 97.6, 0.4)
-    a.rect("connector", 28.79, 93.9, 29.59, 95.5, 0.1)
-    a.text("CN5", 36.8, 90.2, CAPTION)
-  })
 
   const plate: BodyShape = { type: "rect", x: art.cellX(0), y: art.cellY(0), w: art.cells(BOARD_MM.w), h: art.cells(BOARD_MM.h), rx: art.cells(0.6), fill: "board" }
-  return [plate, ...art.shapes(), stlink, cn3, otg]
+  return [plate, ...art.shapes(), stlink, cn3]
 }

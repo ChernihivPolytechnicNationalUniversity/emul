@@ -2,7 +2,7 @@ import { STM32F407VG } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
 import { boardArt } from "./stm32f4-discovery-art"
-import type { BodyShape, ComponentDef, Element, PartDef, PinDef, PinKind } from "../types"
+import type { BodyShape, ComponentDef, Element, ModelElement, PartDef, PinDef, PinKind } from "../types"
 import { LED_COLORS } from "./basic"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
@@ -60,7 +60,8 @@ const P2: Row[] = [
   [31, "PD3", "PD3"], [32, "PD4", "PD4", "CS43L22 RESET̅, 10 kΩ pull-down"],
   [33, "PD1", "PD1"], [34, "PD2", "PD2"], [35, "PC12", "PC12", "I2S3_SD → CS43L22"], [36, "PD0", "PD0"],
   [37, "PC10", "PC10", "I2S3_CK → CS43L22"], [38, "PC11", "PC11"], [39, "PA14", "PA14", "SWCLK (ST-LINK)"], [40, "PA15", "PA15"],
-  [41, "PA10", "PA10", "OTG_FS_ID"], [42, "PA13", "PA13", "SWDIO (ST-LINK)"], [43, "PA8", "PA8"], [44, "PA9", "PA9", "OTG_FS VBUS"],
+  [41, "PA10", "PA10", "OTG_FS_ID: CN5 pin 4 through R59 0 Ω; floats with a micro-B cable (device), grounded by a micro-A plug (host)"], [42, "PA13", "PA13", "SWDIO (ST-LINK)"], [43, "PA8", "PA8"],
+  [44, "PA9", "PA9", "OTG_FS VBUS: CN5 pin 1 directly, about 5 V with a cable from a PC in CN5, near 0 V without it (CN1 does not feed it); R56 47 kΩ into T1's base (LD7). With CN1 out, the PC's 5 V here is past an FT pin's VDD + 4 V (DS8626 Table 11)"],
   [45, "PC8", "PC8"], [46, "PC9", "PC9"], [47, "PC6", "PC6"], [48, "PC7", "PC7", "I2S3_MCK → CS43L22"],
   [49, "GND"], [50, "GND"],
 ]
@@ -131,11 +132,14 @@ const parts: PartDef[] = [
   ld("LD4", 29.34, 65.91, LED_COLORS.green.css, "PD12", "P1-44"),
   ld("LD5", 37.65, 65.91, LED_COLORS.red.css, "PD14", "P1-46"),
   ld("LD6", 33.51, 70.1, LED_COLORS.blue.css, "PD15", "P1-47"),
+  ld("LD7", 29.19, 94.7, LED_COLORS.green.css),
   ld("LD8", 44.4, 94.7, LED_COLORS.red.css, "PD5", "P2-29"),
   { type: "button", id: "B1", label: "User", ...at(20.96, 65.23), size: 1.4, mcu: "PA0", pin: "P1-12", printed: true },
   { type: "button", id: "B2", label: "Reset", ...at(45.04, 65.23), size: 1.4, mcu: "NRST", pin: "P1-6", printed: true },
   { type: "switch", id: "JP1", label: "JP1 Idd: the MCU's VDD from the 3V rail; take it off to put an ammeter across", x: jp1.x, y: jp1.y - 0.5, span: 1, vertical: true, initial: { on: true } },
   { type: "usb", id: "USB", label: "CN1 USB (ST-LINK)", ...at(33.36, 0.5), side: "top", initial: { on: true } },
+  // CN5, the micro-AB receptacle of the MCU's own OTG FS on the bottom edge: no cable in as shipped (CN1 powers the board).
+  { type: "usb", id: "CN5", label: "CN5 USB OTG FS (micro-AB)", ...at(36.8, 96.0), side: "bottom", initial: { on: false } },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -147,6 +151,8 @@ const V3 = "P2-5"
 const VDD = "P1-3"
 const NRST = "P1-6"
 const BOOT0 = "P2-21"
+/** PA9 on P2-44: OTG_FS_VBUS, CN5's VBUS. */
+const VBUS_FS = "P2-44"
 
 /** D1/D3 BAT60JFILM: VF 0.28 V typ at 10 mA (BAT60J Ed. 6A, static electrical characteristics). */
 const D_VF = 0.28
@@ -177,7 +183,10 @@ const led = (from: string, part: string, vf: number, r: number): Element[] => [
   { kind: "D", anode: `$${part}k`, cathode: GND, vf, part },
 ]
 
-const model: Element[] = [
+/** C49 4.7 µF on CN5's VBUS (U6's output capacitor, MB997 schematic G-01 sheet 6). */
+const C49 = 4.7e-6
+
+const model: ModelElement[] = [
   { kind: "SHORT", nodes: gndPins },
   { kind: "GND", node: GND },
   { kind: "SHORT", nodes: ["P2-3", "P2-4"] },
@@ -199,6 +208,23 @@ const model: Element[] = [
   ...led("P1-45", "LD3", VF.orange, 680),
   ...led("P1-46", "LD5", VF.red, 680),
   ...led("P1-47", "LD6", VF.blue, 680),
+  // USB OTG FS on CN5 (MB997 schematic G-01 sheet 6; the same VBUS and LD7 circuit on MB997D, UM1472 Rev 6 Fig. 13): pin
+  // 1 VBUS straight to PA9 (VBUS_FS), D−/D+ to PA11/PA12 (through U8, an ECMF2 common-mode filter on G-01; 22 Ω and an
+  // EMIF02 on MB997D: the data lines are not circuit nodes here), ID to PA10 through R59 0 Ω. A PC on
+  // CN5 is a USB 2.0 port's 5 V, 500 mA. Nothing joins this VBUS to the board's 5V: the only other thing on it is U6
+  // STMPS2141's output, and a disabled STMPS2141 is Hi-Z at OUT, no reverse current (DocID013793 Rev 7 §3.4) — PC0's
+  // R45 pull-up keeps it disabled — so a cable in CN5 alone leaves the board dark, as on the real one.
+  { kind: "V", plus: "$cn5", minus: GND, value: 5 },
+  { kind: "SW", a: "$cn5", b: "$cn5sw", part: "CN5", closed: "on" },
+  { kind: "REG", in: "$cn5sw", out: VBUS_FS, gnd: GND, value: 5, dropout: 0, imax: 0.5 },
+  { kind: "C", a: VBUS_FS, b: GND, value: C49, hidden: true, label: "C49" },
+  // LD7 VBUS: 3V → R66 330 Ω → LD7 green → T1 (9013 NPN) → GND, T1's base from VBUS through R56 47 kΩ (R57, base to
+  // GND, not fitted). Lit while VBUS is on CN5 and the board has its 3V. T1's β is the model's default: the BOM gives
+  // no hFE grade.
+  { kind: "R", a: VBUS_FS, b: "$t1b", value: 47e3 },
+  { kind: "Q", polarity: "npn", b: "$t1b", c: "$LD7k", e: GND },
+  { kind: "R", a: V3, b: "$LD7a", value: 330 },
+  { kind: "D", anode: "$LD7a", cathode: "$LD7k", vf: VF.green, part: "LD7" },
   // LD8 from 3V through R67 620 Ω into the FAULT̅ node on PD5 (R51 47 kΩ pull-up): lit when PD5 is low.
   { kind: "R", a: V3, b: "$LD8a", value: 620 },
   { kind: "D", anode: "$LD8a", cathode: "P2-29", vf: VF.red, part: "LD8" },
@@ -238,7 +264,10 @@ export const stm32f4Discovery: ComponentDef = {
     { name: "SPI1", protocol: "spi", device: "LIS302DL", deviceBy: { prop: "accel", values: { lis302dl: "LIS302DL", lis3dsh: "LIS3DSH" } }, pins: { sck: "P1-15", mosi: "P1-17", miso: "P1-18", cs: "P2-16" } },
     { name: "I2C1", protocol: "i2c", device: "CS43L22", addr: 0x4a, pins: { sda: "P2-20", scl: "P2-23" } },
   ],
-  board: { vendor: "STMicroelectronics", mcu: "STM32F407VG", mhz: 168, volts: 3.3, tags: ["audio", "accel"], photo: "stm32f4-discovery.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["4 LEDs", "user button", "audio DAC", "accelerometer", "microphone"], alias: "STM32F4DISCOVERY", printed: "MB997" },
+  board: { vendor: "STMicroelectronics", mcu: "STM32F407VG", mhz: 168, volts: 3.3, tags: ["audio", "accel"], photo: "stm32f4-discovery.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["4 LEDs", "user button", "audio DAC", "accelerometer", "microphone", "USB OTG"], alias: "STM32F4DISCOVERY", printed: "MB997" },
+  // OTG FS on PA11/PA12 to CN5, the micro-AB on the bottom edge (not CN1, the ST-LINK's): with a cable from the PC in
+  // CN5, the PC sees whatever the firmware makes of the port.
+  nativeUsb: { part: "CN5" },
   description: "STM32F407VG",
   keywords: ["STM32", "STM32F407VG", "STM32F4DISCOVERY", "STM32F407G-DISC1", "Discovery", "Disco", "MB997", "MB997A", "Cortex-M4"],
   category: "boards",
@@ -288,14 +317,16 @@ export const stm32f4Discovery: ComponentDef = {
     Accelerometer: "LIS302DL/LIS3DSH on SPI1, CS PE3",
     // Microphone: MP45DT02: CLK PB10, PDM PC3
     Microphone: "MP45DT02, CLK PB10, PDM PC3",
-    // USB OTG FS: DM PA11, DP PA12, VBUS PA9, ID PA10, power EN̅ PC0, over-current PD5
-    "USB OTG FS": "PA11/PA12, VBUS PA9",
+    // USB OTG FS: CN5 micro-AB: DM PA11, DP PA12, VBUS PA9 (directly), ID PA10; LD7 green lit by VBUS (T1); STMPS2141
+    //   power switch EN̅ on PC0 (R45 pull-up: off), over-current FAULT̅ on PD5 (LD8). CN5 does not power the board
+    "USB OTG FS": "CN5, PA11/PA12, VBUS PA9",
     // Modelled: LIS302DL/LIS3DSH on SPI (Roll/Pitch below), CS43L22 on I²C and I²S to the bench speaker, MP45DT02 PDM
-    //   microphone (Sound below)
+    //   microphone (Sound below), USB OTG FS device on CN5 (click CN5 to plug a PC in: VBUS on PA9 for VBUS sensing, LD7)
     // Not modelled: The accelerometers' click/free-fall engines, state machines and FIFO; the CS43L22's speaker path,
-    //   tone/limiter and analog performance; the microphone's frequency response; USB OTG (STMPS2141, LD7, LD8
-    //   over-current); the ST-LINK (LD1 COM, SWD, its MCO as a separate source); MCK as a 256·Fs square (the codec takes
-    //   256·Fs while it is driven)
+    //   tone/limiter and analog performance; the microphone's frequency response; USB host mode on CN5 (the STMPS2141
+    //   switching 5V onto VBUS when PC0 goes low, its current limit and FAULT̅ on PD5, a micro-A plug grounding ID); the
+    //   ST-LINK (LD1 COM, SWD, its MCO as a separate source); MCK as a 256·Fs square (the codec takes 256·Fs while it is
+    //   driven)
     // Source: ST UM1472 Rev 9, MB997 schematics B.2–G-01, rev-E board file
   },
 }
@@ -328,8 +359,12 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "LIS302DL/LIS3DSH accelerometer on SPI", test: "tests/sim/discovery-tilt.test.ts" },
       { what: "CS43L22 audio DAC on I²S", test: "tests/sim/discovery-audio.test.ts" },
       { what: "MP45DT02 PDM microphone", test: "tests/sim/discovery-audio.test.ts" },
+      { what: "OTG FS device on CN5", cite: { page: 22, at: "§7.8" }, test: "tests/sim/discovery-usb.test.ts" },
+      { what: "CN5 VBUS on PA9, sensed", cite: { doc: "st-mb997-sch", page: 6, at: "USB_OTG_FS" }, test: "tests/sim/discovery-usb.test.ts" },
+      { what: "LD7 lit by CN5's VBUS", cite: { page: 21, at: "§7.5" }, test: "tests/sim/discovery-usb.test.ts" },
+      { what: "CN5 never powers the board", cite: { doc: "st-mb997-sch", page: 6, at: "USB_OTG_FS" }, test: "tests/sim/discovery-usb.test.ts" },
     ],
-    notModelled: [{ what: "No accelerometer engines or FIFO" }, { what: "No codec speaker, tone, limiter" }, { what: "Flat microphone frequency response" }, { what: "No USB OTG or over-current" }, { what: "No ST-LINK or its MCO" }, { what: "No 256·Fs MCK waveform" }, ...LIS.map((what) => ({ part: "LIS302DL/LIS3DSH", what })), ...CS43L22.map((what) => ({ part: "CS43L22", what })), ...MP45DT02.map((what) => ({ part: "MP45DT02", what }))],
+    notModelled: [{ what: "No accelerometer engines or FIFO" }, { what: "No codec speaker, tone, limiter" }, { what: "Flat microphone frequency response" }, { what: "No host mode on CN5" }, { what: "No STMPS2141 switch or over-current" }, { what: "No ST-LINK or its MCO" }, { what: "No 256·Fs MCK waveform" }, ...LIS.map((what) => ({ part: "LIS302DL/LIS3DSH", what })), ...CS43L22.map((what) => ({ part: "CS43L22", what })), ...MP45DT02.map((what) => ({ part: "MP45DT02", what }))],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

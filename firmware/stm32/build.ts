@@ -15,6 +15,8 @@
  *                  -vbus: VBUS sensing on (PA9 needs the module's OTG JMP VBUS cap)
  *   usb-cdc-nucleo the same CDC program on a NUCLEO-F429ZI's CN13 (8 MHz HSE bypass, 168 MHz, PLLQ 7), VBUS sensing on PA9,
  *                  and the ST-LINK's VCP on USART3 beside it (tests/sim/nucleo-usb.test.ts)
+ *   usb-cdc-disco  the same CDC program on the STM32F4-Discovery's CN5: HSE 8 MHz → 168 MHz, PLLQ 7, and VBUS
+ *                  sensing on PA9 as CubeMX sets it up for the board (tests/sim/discovery-usb.test.ts)
  */
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -48,6 +50,7 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-f746-42mhz", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { USB_CLOCK: "2" } },
   { name: "usb-cdc-f746-vbus", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
   { name: "usb-cdc-nucleo", target: "stm32f429zi", usbd: ["CDC"] },
+  { name: "usb-cdc-disco", target: "stm32f407vg", usbd: ["CDC"] },
 ]
 const USBD_ROOT = process.env.USBD_ROOT ?? "/opt/st/usbd"
 const MIDDLEWARE = "Middlewares/ST/STM32_USB_Device_Library"

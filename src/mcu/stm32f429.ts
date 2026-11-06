@@ -34,7 +34,7 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
-import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs } from "./periph/otgfs"
+import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
 import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
 import type { BusLine, UsartLine } from "@/sim/core-host"
 
@@ -202,19 +202,6 @@ export class Stm32 {
   private stallPendingCharge = 0
   /** Volts on a pad as the circuit has them (set by the board model); null: unknown, reads as 0 V. */
   analogRead: (pad: PadRef) => number | null = () => null
-  private dpHigh = false
-  /** The solver's voltage on a pad changed: what reads it as a level of its own (an external D+ pull-up the PC sees) looks again. */
-  analogChanged(pad: PadRef) {
-    const dp = parsePad(OTG_FS_PADS.dp)!
-    if (pad.port !== dp.port || pad.pin !== dp.pin) return
-    // Only a crossing of the host's threshold matters: the solver's every step does not stop the core.
-    const high = (this.analogRead(pad) ?? 0) >= DP_ATTACH_VOLTS
-    if (high === this.dpHigh) return
-    this.dpHigh = high
-    this.sync(this.usbLink)
-    this.otg.lineChanged()
-    this.schedule()
-  }
   analogSource: (pad: PadRef) => { ohms: number; farads: number } | null = () => null
   /** DAC output voltages by pad key while the channel is enabled. */
   private readonly dacOut = new Map<number, number>()
@@ -1551,6 +1538,37 @@ export class Stm32 {
   usbCommand(cmd: UsbCommand) {
     this.sync(this.usbLink)
     this.usbHost.command(cmd, this.now)
+    this.otg.lineChanged()
+    this.schedule()
+  }
+  private readonly otgVbusPad = parsePad(OTG_FS_PADS.vbus)!
+  private otgVbusValid = false
+  private readonly otgDpPad = parsePad(OTG_FS_PADS.dp)!
+  private otgDpHigh = false
+  /**
+   * The circuit moved a pad's voltage. PA9 crossing the B-session threshold is VBUS arriving or
+   * leaving on a board that wires it there (a Discovery's CN5): the OTG core's comparator sees it
+   * at once, so with VBUS sensing on the pull-up follows without waiting for a register write.
+   */
+  analogChanged(pad: PadRef, volts: number) {
+    let changed = false
+    if (pad.port === this.otgVbusPad.port && pad.pin === this.otgVbusPad.pin) {
+      const valid = volts >= VBUS_VALID_VOLTS
+      if (valid !== this.otgVbusValid) {
+        this.otgVbusValid = valid
+        changed = true
+      }
+    }
+    // D+ held up by the board's own circuit (an Olimex H405's DISC pull-up, a bridge's RTS on PA12): the PC sees that too.
+    if (pad.port === this.otgDpPad.port && pad.pin === this.otgDpPad.pin) {
+      const high = volts >= DP_ATTACH_VOLTS
+      if (high !== this.otgDpHigh) {
+        this.otgDpHigh = high
+        changed = true
+      }
+    }
+    if (!changed) return
+    this.sync(this.usbLink)
     this.otg.lineChanged()
     this.schedule()
   }
