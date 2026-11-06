@@ -168,6 +168,7 @@ export const EXAMPLE_BOARDS: Record<string, string> = {
   "h405-blink": "olimex-stm32-h405",
   "netduino-blink": "netduino-plus-2",
   "blackpill-blink": "weact-blackpill-f411",
+  "blackpill-tinyusb": "weact-blackpill-f411",
   "blackpill-f401cc-blink": "weact-blackpill-f401cc",
   "blackpill-f401ce-blink": "weact-blackpill-f401ce",
   "nano-dimmer": "arduino-nano",
