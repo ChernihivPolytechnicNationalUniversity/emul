@@ -366,6 +366,15 @@ export const LogicAnalyserIcon = make(
   </>,
 )
 
+export const UsbI2cIcon = make(
+  "UsbI2cIcon",
+  <>
+    <rect x={2} y={9} width={5} height={6} rx={0.5} />
+    <rect x={7} y={6} width={11} height={12} rx={1.5} />
+    <path d="M18 8h4M18 12h4M18 16h4M10 10h5M10 14h3" />
+  </>,
+)
+
 export const UsbUartIcon = make(
   "UsbUartIcon",
   <>

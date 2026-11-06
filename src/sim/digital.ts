@@ -19,6 +19,7 @@ import { Servo } from "./servo"
 import { LcdBackpack, LcdParallel } from "./hd44780"
 import { OledI2c, OledSpi } from "./ssd1306"
 import { boardParts } from "./boards"
+import { Ch341Master } from "./ch341"
 
 export type { DigitalEdge, DigitalPart } from "./digital-part"
 export { I2cSlave } from "./digital-part"
@@ -382,6 +383,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
       return new Eeprom24(object, props)
     case "lcd7-f":
       return new Gt911(object, { sda: "37", scl: "38", rst: "39", int: "40" })
+    case "usb-i2c-spi-ch341a":
+      return new Ch341Master(object)
     case "servo-sg90":
       return new Servo(object)
     case "lcd-1602":

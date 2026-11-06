@@ -41,6 +41,10 @@ import { DT } from "@/sim/speeds"
 import { useSimulation } from "@/sim/use-simulation"
 import type { BenchMark } from "@/sim/loop"
 import { analyserChannels } from "@/components/logic/analyser-parts"
+import type { Ch341State, MasterOp } from "@/sim/ch341"
+
+/** The USB-I²C/SPI adapter the Bus tab's Send… drives. */
+const CH341A_DEF = "usb-i2c-spi-ch341a"
 import { boardFromObject, DebugController } from "@/debug/session"
 import type { BuildRecord } from "@/debug/sources"
 import { Scope, type ScopeMode } from "@/components/scope/Scope"
@@ -444,7 +448,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   // The scope's probes, each watched bus's on its lines and each analyser channel (read against ground, recorded exactly).
   const simProbes = React.useMemo(() => (buses.length || analysers.length ? [...measure.probes, ...analysers.map((c) => c.probe), ...busProbes(buses)] : measure.probes), [measure.probes, buses, analysers])
-  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, setPortLines, resetPort, debug: debugApi } = useSimulation(sch.doc, simRunning, {
+  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, debug: debugApi } = useSimulation(sch.doc, simRunning, {
     speed,
     contacts: nets.contacts,
     probes: simProbes,
@@ -459,6 +463,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onRunning: setSimRunning,
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
+  // Sends waiting for their bus's probes: this runs after the hook has posted the new probes (its
+  // effects come first), so the worker takes the transfer after them.
+  React.useEffect(() => {
+    if (!pendingSends.current.length) return
+    for (const p of pendingSends.current.splice(0)) partCommand(p.adapter, p.cmd)
+  }, [simProbes, partCommand])
   /**
    * Start the bench over, from the toolbar or the menu alike: the instruments' records start over
    * with it (their clock is back at zero), the Bus log keeps what it has as a run of its own.
@@ -1566,6 +1576,34 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const computerShown = isVisible(dock, "computer")
   // A port being read in the Computer tab has nothing unread to flag on the bench.
   const serialUnread = (id: string) => (computerShown && id === (serialSelected ?? serialList[0]?.id) ? { rows: 0, faults: 0 } : serial.unread(id))
+  // --- Send… (master): the PC's transfers through a USB-I²C/SPI adapter on the bench ------------
+  const sendAdapters = React.useMemo(
+    () =>
+      docObjects
+        .filter((o) => o.def === CH341A_DEF)
+        .map((o) => ({ id: o.id, name: `${o.props?.ref ?? "U?"} · CH341A`, plugged: (schParts[partKey(o.id, "USB")] ?? partInitial(getDef(o.def)!, "USB")).on !== false })),
+    [docObjects, schParts],
+  )
+  const sendSeq = React.useRef(0)
+  /**
+   * A transfer for an adapter: the adapter's lines are watched first if they are not (the Bus tab
+   * then logs what the PC sent, decoded from the wires like anything else), and the bench runs.
+   */
+  const sendFromPc = useEvent((adapter: string, op: MasterOp) => {
+    const pin = (p: string) => pinKey(adapter, p)
+    const pins: Partial<Record<BusRole, string>> = op.kind === "i2c" ? { sda: pin("SDA"), scl: pin("SCL") } : { sck: pin("SCK"), mosi: pin("MOSI"), miso: pin("MISO"), cs: pin(`CS${op.cs}`) }
+    const key = busNets(pins, nets)
+    const cmd = { send: op, seq: ++sendSeq.current }
+    if (!buses.some((b) => busNets(b.pins, nets) === key)) {
+      watchBus({ protocol: op.kind, pins, stack: "auto" })
+      // Sent once the new bus's probes have gone to the worker (the effect below): sooner, the
+      // transfer — half a millisecond — would be over before anything records it.
+      pendingSends.current.push({ adapter, cmd })
+    } else partCommand(adapter, cmd)
+    if (!simRunning) setSimRunning(true)
+  })
+  const pendingSends = React.useRef<{ adapter: string; cmd: unknown }[]>([])
+
   // --- the Bus tab's actions -----------------------------------------------------------
   /** Watch a bus found from a wire: its probes go down, the Bus tab comes up on it (asked for, so no surprise). */
   const watchBus = useEvent((g: Pick<BusGuess, "protocol" | "pins" | "stack">) => {
@@ -1914,7 +1952,20 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           />
         )
       case "bus":
-        return <BusPanel session={busSession} version={busVersion} buses={buses} onBusChange={changeBus} onRemove={removeBus} onLocate={onBusLocate} partName={partName} onReveal={revealBusRow} onSignals={openBusSignals} />
+        return (
+          <BusPanel
+            session={busSession}
+            version={busVersion}
+            buses={buses}
+            onBusChange={changeBus}
+            onRemove={removeBus}
+            onLocate={onBusLocate}
+            partName={partName}
+            onReveal={revealBusRow}
+            onSignals={openBusSignals}
+            send={{ adapters: sendAdapters, stateOf: (id) => sim.digital(id) as Ch341State | undefined, onSend: sendFromPc }}
+          />
+        )
       case "logic":
         return (
           <LogicAnalyser

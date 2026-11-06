@@ -320,6 +320,8 @@ export function useSimulation(
   const setPortFormat = React.useCallback((id: string, baud: number, frame: string) => send({ t: "portFormat", id, baud, frame }), [send])
   const sendSerialBytes = React.useCallback((object: string, bytes: number[]) => send({ t: "serialBytes", object, bytes }), [send])
   const sendBreak = React.useCallback((object: string) => send({ t: "serialBreak", object }), [send])
+  /** What the PC asks of a part over its USB: a CH341A's transfer. */
+  const partCommand = React.useCallback((object: string, cmd: unknown) => send({ t: "partCommand", object, cmd }), [send])
   /** The PC opens or closes a port, or sets DTR/RTS on it. */
   const setPortLines = React.useCallback((id: string, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) => send({ t: "portLines", id, ...lines }), [send])
   /** A DTR pulse: an Uno or a Nano resets. */
@@ -335,5 +337,5 @@ export function useSimulation(
   const [simStore] = React.useState(() => new SimStore())
   React.useLayoutEffect(() => simStore.push(sim), [simStore, sim])
 
-  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, setPortLines, resetPort, debug }
+  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, debug }
 }

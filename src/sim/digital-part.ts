@@ -29,6 +29,8 @@ export interface DigitalPart {
   readonly busEvents?: PartBusEvent[]
   /** Power-on state. */
   reset(): void
+  /** Something the PC asked of the part through its USB (a CH341A's transfer), at loop time `time`. */
+  command?(cmd: unknown, time: number): void
   /** Props changed on the field. */
   configure(props: Record<string, string>): void
   /** A part of the component was touched on the field (a display's panel): its state, by part id, at loop time `time`. */

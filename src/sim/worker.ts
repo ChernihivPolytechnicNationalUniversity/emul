@@ -25,6 +25,8 @@ export type ToWorker =
   | { t: "serial"; object: string; text: string }
   | { t: "serialBytes"; object: string; bytes: number[] }
   | { t: "serialBreak"; object: string }
+  /** What the PC asks of a part over its USB (a CH341A's transfer). */
+  | { t: "partCommand"; object: string; cmd: unknown }
   | { t: "portLines"; id: string; open?: boolean; dtr?: boolean; rts?: boolean }
   | { t: "portReset"; id: string }
   | { t: "portFormat"; id: string; baud: number; frame: string }
@@ -169,6 +171,9 @@ function handle(msg: ToWorker) {
       break
     case "serialBytes":
       loop.sendSerialBytes(msg.object, msg.bytes)
+      break
+    case "partCommand":
+      loop.partCommand(msg.object, msg.cmd)
       break
     case "serialBreak":
       loop.sendBreak(msg.object)

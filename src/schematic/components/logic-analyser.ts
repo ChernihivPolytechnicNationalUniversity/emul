@@ -20,9 +20,9 @@ const mm = (v: number) => Math.round((v / 2.54) * 100) / 100
 /** The case: 54.7 × 27.4 mm, the header's shroud past its right end. */
 const CASE_W = 21
 const H = 11
-const W = CASE_W + 2
-/** The header's two columns: the inner one (CH0, CH2…) two cells in from the outer, so each keeps its name. */
-const INNER_X = W - 2
+const W = CASE_W + 3
+/** The header's two columns, drawn four cells apart (the real pitch is one) so each pin keeps its printed name beside it. */
+const INNER_X = W - 4
 const OUTER_X = W
 const ROW0 = 3
 
@@ -70,7 +70,7 @@ function pins(): PinDef[] {
 
 function body(): BodyShape[] {
   const top = (H - mm(27.4)) / 2
-  const shroud = { x: INNER_X - 0.9, y: ROW0 - 0.85, w: OUTER_X - INNER_X + 1.5, h: 5 - 1 + 1.7 }
+  const shroud = { x: INNER_X - 0.6, y: ROW0 - 0.85, w: OUTER_X - INNER_X + 1.2, h: 5 - 1 + 1.7 }
   return [
     { type: "rect", x: 0, y: top, w: CASE_W, h: mm(27.4), rx: 0.6, fill: "chip" },
     // The red label across the lid, the white strip with "8CH" and "24MHz" under it.

@@ -1731,6 +1731,17 @@ export class SimLoop {
     this.padsDirty = true
   }
 
+  /**
+   * What the PC asks of a part over its USB (a CH341A's transfer): taken at the bench's present,
+   * refused by the part itself while its plug is out (the PC no longer sees the device).
+   */
+  partCommand(object: string, cmd: unknown) {
+    const part = this.digitalParts.get(object)
+    if (!part?.command) return
+    const unplugged = this.readPart(partKey(object, "USB")).on === false
+    part.command(unplugged && typeof cmd === "object" && cmd ? { ...cmd, unplugged: true } : cmd, this.engine?.time ?? 0)
+  }
+
   /** "Reset board": DTR the other way for a moment and back, the edge an IDE makes before an upload. */
   pulseDtr(id: string) {
     const port = this.ports.get(id)

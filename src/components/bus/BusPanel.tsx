@@ -1,6 +1,6 @@
 import * as React from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CrosshairIcon, DownloadIcon, EllipsisIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CrosshairIcon, DownloadIcon, EllipsisIcon, SearchIcon, Trash2Icon, SendHorizontalIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { downloadBlob } from "@/lib/download"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,7 @@ import { useElementSize } from "@/hooks/use-element-size"
 import { addrText, clockOf, dataText, khzText, rateTone, type Clock, type Packet, type Tone } from "@/components/logic/frame-log"
 import { STACKS, type StackId } from "@/components/logic/meaning"
 import { BUS_ROLES, PROTOCOL_LABEL, type BusWatch } from "./bus-model"
+import { SendBar } from "./SendBar"
 import { MAX_BUS_ROWS, busCsv, isErrorRow, resultFlags, searchRows, type BusMark, type BusRow, type BusSession } from "./bus-session"
 
 const ROW_PX = 22
@@ -90,6 +91,8 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
   onReveal: (row: BusRow, open: boolean) => RevealResult
   /** Set which net is which signal of a bus (the roles popover, B11). */
   onSignals?: (id: string) => void
+  /** Send… (master): the adapters on the bench the PC can send through, what they report, and the send itself. */
+  send?: Omit<React.ComponentProps<typeof SendBar>, "onClose">
 }
 
 /**
@@ -100,7 +103,8 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  * decoder and SPI's options, finds its part on the field, stops watching it. UART is not here:
  * its text is the Computer tab's, its frames Logic's.
  */
-export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, onSignals, className, ...props }: Props) {
+export function BusPanel({ session, version, buses, onBusChange, onRemove, onLocate, partName, onReveal, onSignals, send, className, ...props }: Props) {
+  const [sending, setSending] = React.useState(false)
   const root = React.useRef<HTMLDivElement>(null)
   const header = React.useRef<HTMLDivElement>(null)
   const width = useElementSize(root).width || 1200
@@ -285,6 +289,11 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        {send && (
+          <Button variant={sending ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" aria-pressed={sending} onClick={() => setSending(!sending)} title="Send a transfer from the PC through a USB-I²C/SPI adapter (the master)">
+            <SendHorizontalIcon /> Send…
+          </Button>
+        )}
         <Button variant={errorsOnly ? "default" : "outline"} size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" aria-pressed={errorsOnly} onClick={() => setView({ errorsOnly: !errorsOnly })}>
           Errors
         </Button>
@@ -445,6 +454,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
         )}
         <TrailingMarks marks={session.marksAfter(shownRows.at(-1) ?? null)} />
       </div>
+      {send && sending && <SendBar {...send} onClose={() => setSending(false)} />}
       {status && (
         <div role="status" className="flex h-6 shrink-0 items-center border-t px-2 text-muted-foreground">
           {status}
