@@ -38,6 +38,11 @@ export type DiagnosisInput = {
 
 /** Seconds of simulated silence on an open port before it is worth a word. */
 export const SILENT_S = 1
+/**
+ * After traffic, a pause is the firmware's own rhythm before it is a silence (a sketch printing
+ * every couple of seconds, DallasTemperature's Simple): it is explained only past this.
+ */
+export const QUIET_AFTER_TRAFFIC_S = 5
 /** Line faults that make a quiet-looking port worth explaining. */
 export const FAULTS = 3
 
@@ -48,8 +53,8 @@ const MODE_TEXT: Record<string, string> = { input: "a GPIO input", output: "a GP
 export function diagnosePort(d: DiagnosisInput): PortDiagnosis | null {
   const { port, log } = d
   if (!port.open || !port.plugged) return null
-  const since = Math.max(d.openedAt, log.lastRx ?? -Infinity)
-  const silent = d.now - since >= SILENT_S
+  const heard = log.lastRx !== null && log.lastRx >= d.openedAt
+  const silent = heard ? d.now - log.lastRx! >= QUIET_AFTER_TRAFFIC_S : d.now - d.openedAt >= SILENT_S
   const faulty = log.framing + log.parity >= FAULTS
   // A rate or frame that differs is a fact from the model, said at once: read at the wrong rate a
   // sparse line gives plausible garbage with no framing error at all (a 9600 bit spans a 115 200
@@ -117,7 +122,11 @@ function explain(d: DiagnosisInput, object: string, ref: string, uarts: readonly
     }
     if (u.invert && faulty) return { tone: "error", text: `${ref} ${u.name} sends with its TX inverted (TXINV): the port reads a line that idles low.` }
     // Set up right and silent: the firmware just is not printing (yet).
-    if (silent) return { tone: "note", text: `${ref} ${u.name} is ready on ${pin} at ${nominalBaud(u.baud)} ${frame}: the firmware has sent nothing since the port opened.` }
+    if (silent) {
+      const last = d.log.lastRx
+      const quiet = last !== null && last >= d.openedAt ? `has sent nothing for ${Math.floor(d.now - last)} s` : "has sent nothing since the port opened"
+      return { tone: "note", text: `${ref} ${u.name} is ready on ${pin} at ${nominalBaud(u.baud)} ${frame}: the firmware ${quiet}.` }
+    }
   }
   return null
 }

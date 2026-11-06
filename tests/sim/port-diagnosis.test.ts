@@ -170,3 +170,14 @@ describe("on a real Nucleo-F429ZI port", () => {
     expect(diagnose()).toBeNull()
   })
 })
+
+describe("a port that has talked", () => {
+  const uno = [usart("USART0", { enabled: true, tx: true, baud: 117647, pads: [padState("PD1", "tx", true, "TXD")] })]
+  const at = (lastRx: number, now: number) => diagnosePort(input(status(uno), { line: { listen: [{ mcu: "U1", pad: pad("PD1") }], drive: [] }, log: { lastRx, framing: 0, parity: 0 }, now }))
+  it("a sketch printing every couple of seconds is not a silence (DallasTemperature's Simple prints every ~2.1 s)", () => {
+    expect(at(10, 12.1)).toBeNull()
+  })
+  it("a long pause after traffic is said as one, not as nothing since the port opened", () => {
+    expect(at(10, 16)?.text).toMatch(/the firmware has sent nothing for 6 s\.$/)
+  })
+})
