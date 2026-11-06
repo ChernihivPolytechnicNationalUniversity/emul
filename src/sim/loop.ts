@@ -12,8 +12,10 @@ import { wireCurrents } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { SerialOutbox, type SerialDelta } from "./serial-log"
+import { HidOutbox, hidId, type HidDelta, type HidLocks, type HidStatus } from "./hid-log"
+import { decodeReport, hidLedReport, LOCK_KEYS, PAGE } from "@/usb/hid-report"
 import type { LineCoding } from "@/usb/descriptors"
-import type { UsbDeviceInfo, UsbEvent } from "@/usb/host"
+import type { HidFunction, UsbDeviceInfo, UsbEvent } from "@/usb/host"
 import { bounceFlips, bounceSeed } from "./bounce"
 import { nextPulseEdge, pulseHigh, pulseTiming, type PulseEdge, type PulseTiming } from "./pulse"
 import { createDigitalPart, type DigitalPart } from "./digital"
@@ -404,7 +406,12 @@ export type LogicEvent = { kind: PartBusEvent["kind"]; object: string; probes: n
  * its supply, or took a new image. Its own time: a reset does not restart the bench's clock.
  * "probe" is the page's own: a watched bus's probe moved along its wire (B10).
  */
-export type BenchMark = { t: number; object: string; kind: "reset" | "power-off" | "power-on" | "reflash" | "debug-reset" | "probe"; text: string }
+export type BenchMark = { t: number; object: string; kind: "reset" | "power-off" | "power-on" | "reflash" | "debug-reset" | "probe" | "usb"; text: string }
+
+/** A line of a board's USB log: what the PC's kernel said and each control transfer, stamped. */
+export type UsbLogLine = { t: number; text: string }
+/** Lines kept per board for a page that is not draining: an enumeration is ~30. */
+const USB_LOG_KEPT = 2000
 /** Marks kept per snapshot: a board reset in a loop (a crash, a brown-out) makes one per reset, the newest beyond this are dropped. */
 const MARKS = 256
 /** Bus events kept per snapshot: a stretch per byte of a 1 MHz bus is ~6k in 50 ms; past this, the oldest stay. */
@@ -477,6 +484,22 @@ type UsbPort = {
   text: string
   textDecoder: TextDecoder
   readonly outbox: SerialOutbox
+}
+
+/**
+ * A HID function of a board's own USB (a keyboard, a mouse, a vendor HID) as the PC holds it: there
+ * once enumerated, kept (not `present`) while the device is gone, so its reports stay readable.
+ */
+type UsbHid = {
+  id: string
+  board: string
+  fn: number
+  present: boolean
+  device: UsbDeviceInfo | null
+  info: HidFunction | null
+  /** Keys the keyboard's last input report held: a lock key counts once, on its press. */
+  held: Set<number>
+  readonly outbox: HidOutbox
 }
 
 /** A port's line settings as CDC line coding (PSTN §6.3.11). */
@@ -555,6 +578,12 @@ export type Snapshot = {
   ports: Record<string, PortStatus>
   /** What crossed each terminal's and port's line since the last snapshot (only sources with news). */
   serial: SerialDelta
+  /** The HID functions of the boards' own USB, by id (`board:part:hidN`). */
+  hids: Record<string, HidStatus>
+  /** Reports each HID function sent or was sent since the last snapshot (only those with news). */
+  hid: HidDelta
+  /** New lines of each board's USB log since the last snapshot, by board object id. */
+  usbLog: Record<string, UsbLogLine[]>
   /** Digital parts' own state (an EEPROM's contents), by object id. */
   digital: Record<string, unknown>
   /** Display panels by object id: a new RGBA frame when the picture changed (null: as before), and the panel's verdict on the signal. */
@@ -602,6 +631,13 @@ export class SimLoop {
   private readonly bridgePort = new Map<string, TerminalInstance>()
   /** Ports the boards' own USB makes (CDC ACM), by port id `board:part:fn`. */
   private readonly usbPorts = new Map<string, UsbPort>()
+  private readonly usbHids = new Map<string, UsbHid>()
+  private readonly usbLogs = new Map<string, UsbLogLine[]>()
+  /**
+   * The PC's lock keys. One state for the machine, as on Linux and Windows: Caps Lock pressed on any
+   * keyboard lights every keyboard's LED, through each one's output report.
+   */
+  private pcLocks: HidLocks = { num: false, caps: false, scroll: false }
   /** The cable state each core's PC was last told (a new core after a relocation is told again). */
   private readonly usbVbus = new WeakMap<CoreHost, boolean>()
   private digitalParts = new Map<string, DigitalPart>()
@@ -1916,6 +1952,55 @@ export class SimLoop {
     if (notes.length) p.outbox.push(now, "note", [], notes.join(" · "))
   }
 
+  /**
+   * The PC sends a HID function an output report (a keyboard's lock-key LEDs): on its interrupt OUT
+   * endpoint if it has one, else SET_REPORT on EP0, as usbhid does. Nothing while the device is gone.
+   */
+  hidOutput(id: string, report: readonly number[]) {
+    const h = this.usbHids.get(id)
+    const inst = h && this.mcus.get(h.board)
+    if (!h || !h.present || !inst?.mcu.usbCommand || !report.length) return
+    inst.mcu.usbCommand({ kind: "hid-output", fn: h.fn, report: Uint8Array.from(report) })
+    h.outbox.push({ t: this.engine?.time ?? 0, dir: "out", bytes: [...report] })
+  }
+
+  /** The PC's lock keys, set from the Computer tab (as if pressed on another keyboard): every keyboard's LEDs follow. */
+  setHidLocks(locks: Partial<HidLocks>) {
+    const next = { ...this.pcLocks, ...locks }
+    if (next.num === this.pcLocks.num && next.caps === this.pcLocks.caps && next.scroll === this.pcLocks.scroll) return
+    this.pcLocks = next
+    const now = this.engine?.time ?? 0
+    for (const h of this.usbHids.values()) this.sendLocks(h, now)
+  }
+
+  /** A keyboard's report pressed Num, Caps or Scroll Lock: the PC flips it and tells every keyboard. */
+  private lockKeys(h: UsbHid, report: Uint8Array, time: number) {
+    const layout = h.info?.layout
+    if (!layout || h.info?.usage !== "keyboard") return
+    const d = decodeReport(layout, "input", report)
+    if (!d) return
+    const now = new Set(d.values.filter((v) => v.page === PAGE.KEYBOARD && v.value).map((v) => v.usage))
+    let flipped = false
+    for (const [usage, lock] of LOCK_KEYS)
+      if (now.has(usage) && !h.held.has(usage)) {
+        this.pcLocks = { ...this.pcLocks, [lock]: !this.pcLocks[lock] }
+        flipped = true
+      }
+    h.held = now
+    if (flipped) for (const k of this.usbHids.values()) this.sendLocks(k, time)
+  }
+
+  /** A keyboard's LED output report for the PC's locks, if it has LEDs and is there. */
+  private sendLocks(h: UsbHid, time: number) {
+    const layout = h.info?.layout
+    const inst = this.mcus.get(h.board)
+    if (!h.present || !layout || !inst?.mcu.usbCommand) return
+    const report = hidLedReport(layout, this.pcLocks)
+    if (!report) return
+    inst.mcu.usbCommand({ kind: "hid-output", fn: h.fn, report })
+    h.outbox.push({ t: time, dir: "out", bytes: [...report] })
+  }
+
   /** Tell each board's PC whether its cable is in, and take what the PC saw: enumeration, data, the device going. */
   private serviceUsb(time: number) {
     for (const inst of this.mcus.values()) {
@@ -1940,7 +2025,18 @@ export class SimLoop {
     const time = e.time + inst.offset
     const mine = [...this.usbPorts.values()].filter((p) => p.board === inst.object)
     switch (e.kind) {
+      case "log": {
+        let log = this.usbLogs.get(inst.object)
+        if (!log) this.usbLogs.set(inst.object, (log = []))
+        if (log.length >= USB_LOG_KEPT) log.shift()
+        log.push({ t: time, text: e.text })
+        break
+      }
+      case "failed":
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.windows.replace(/ — Code \d+$/, "")}`)
+        break
       case "enumerated": {
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.device.product ?? "device"} enumerated (${hex4(e.device.vid)}:${hex4(e.device.pid)})`)
         const fns = e.device.functions.filter((f) => f.kind === "cdc")
         for (const f of fns) {
           const id = `${inst.object}:${part}:${f.fn}`
@@ -1959,15 +2055,42 @@ export class SimLoop {
           }
         }
         for (const p of mine) if (!fns.some((f) => f.fn === p.fn)) p.present = false
+        const hids = e.device.functions.filter((f): f is HidFunction => f.kind === "hid")
+        for (const f of hids) {
+          const id = hidId(inst.object, part, f.fn)
+          let h = this.usbHids.get(id)
+          if (!h) this.usbHids.set(id, (h = { id, board: inst.object, fn: f.fn, present: false, device: null, info: null, held: new Set(), outbox: new HidOutbox() }))
+          h.present = true
+          h.device = e.device
+          h.info = f
+          h.held.clear()
+          h.outbox.push({ t: time, dir: "note", bytes: [], note: `${e.device.product ?? "USB device"} connected (${hex4(e.device.vid)}:${hex4(e.device.pid)}), HID ${f.usage}` })
+          // A keyboard plugged in while a lock is on gets the LEDs at once, as the console's state is applied on connect.
+          if (this.pcLocks.num || this.pcLocks.caps || this.pcLocks.scroll) this.sendLocks(h, time)
+        }
+        for (const h of this.usbHids.values()) if (h.board === inst.object && h.present && !hids.some((f) => f.fn === h.fn)) h.present = false
         break
       }
       case "detached":
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: device disconnected`)
         for (const p of mine)
           if (p.present) {
             p.present = false
             p.outbox.push(time, "note", [], "device disconnected")
           }
+        for (const h of this.usbHids.values())
+          if (h.board === inst.object && h.present) {
+            h.present = false
+            h.outbox.push({ t: time, dir: "note", bytes: [], note: "device disconnected" })
+          }
         break
+      case "hid": {
+        const h = this.usbHids.get(hidId(inst.object, part, e.fn))
+        if (!h) break
+        h.outbox.push({ t: time, dir: "in", bytes: [...e.report] })
+        this.lockKeys(h, e.report, time)
+        break
+      }
       case "cdc":
       case "cdc-state":
       case "cdc-error": {
@@ -3016,6 +3139,20 @@ export class SimLoop {
     return out
   }
 
+  /** USB log lines since the last call, by board. */
+  drainUsbLog(): Record<string, UsbLogLine[]> {
+    const out: Record<string, UsbLogLine[]> = {}
+    for (const [board, lines] of this.usbLogs) if (lines.length) out[board] = lines.splice(0)
+    return out
+  }
+
+  /** Reports since the last call, by HID function; functions with nothing new are left out. */
+  drainHid(): HidDelta {
+    const out: HidDelta = {}
+    for (const h of this.usbHids.values()) if (h.outbox.size) out[h.id] = h.outbox.drain()
+    return out
+  }
+
   /** Current operating point, shaped for the UI. Built on demand, not on every step; `paused` builds one for a bench that is not running (a debugger stop). */
   snapshot(paused = false): Snapshot | null {
     const engine = this.engine
@@ -3121,6 +3258,26 @@ export class SimLoop {
         ),
       ),
       serial: this.drainSerial(),
+      hids: Object.fromEntries(
+        [...this.usbHids.values()].map((h) => [
+          h.id,
+          {
+            board: h.board,
+            fn: h.fn,
+            present: h.present,
+            product: h.device?.product ?? null,
+            manufacturer: h.device?.manufacturer ?? null,
+            vid: h.device?.vid ?? 0,
+            pid: h.device?.pid ?? 0,
+            usage: h.info?.usage ?? "HID device",
+            layout: h.info?.layout ?? null,
+            outEndpoint: !!h.info?.out,
+            locks: this.pcLocks,
+          } satisfies HidStatus,
+        ]),
+      ),
+      hid: this.drainHid(),
+      usbLog: this.drainUsbLog(),
       probeLines: this.probeLines(),
       digital: Object.fromEntries([...this.digitalParts].map(([id, p]) => [id, p.snapshot()])),
       displays: Object.fromEntries([...this.panels].map(([id, p]) => [id, { width: p.spec.width, height: p.spec.height, ...this.capturePanel(p) }])),

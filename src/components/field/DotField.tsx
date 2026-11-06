@@ -39,7 +39,7 @@ import { contactCheck, designatorRects, freeSpot, landingOffset, placementCheck,
 import { toast } from "sonner"
 import { DT } from "@/sim/speeds"
 import { useSimulation } from "@/sim/use-simulation"
-import type { BenchMark } from "@/sim/loop"
+import type { BenchMark, UsbLogLine } from "@/sim/loop"
 import { analyserChannels } from "@/components/logic/analyser-parts"
 import type { Ch341State, MasterOp } from "@/sim/ch341"
 
@@ -66,6 +66,8 @@ import { BusSignalsDialog } from "@/components/bus/BusSignalsDialog"
 import type { StackId } from "@/components/logic/meaning"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
+import { HidStore } from "@/components/computer/hid-store"
+import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
@@ -390,6 +392,24 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     },
     [serial],
   )
+  const [hidStore] = React.useState(() => new HidStore())
+  const [hidVersion, setHidVersion] = React.useState(0)
+  const onHid = React.useCallback<NonNullable<Parameters<typeof useSimulation>[2]>["onHid"] & object>(
+    (delta, hids) => {
+      hidStore.push(delta, hids)
+      setHidVersion(hidStore.version)
+    },
+    [hidStore],
+  )
+  const [usbLog] = React.useState(() => new UsbLogStore())
+  const [usbLogVersion, setUsbLogVersion] = React.useState(0)
+  const onUsbLog = React.useCallback(
+    (delta: Record<string, UsbLogLine[]>) => {
+      usbLog.push(delta)
+      setUsbLogVersion(usbLog.version)
+    },
+    [usbLog],
+  )
   const [portNamer] = React.useState(() => new PortNamer())
   /** Line settings the user gave each board's port; a terminal on the bench keeps its own in its props. */
   const [portFormats, setPortFormats] = React.useState<ReadonlyMap<string, PortFormat>>(() => new Map())
@@ -448,7 +468,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   // The scope's probes, each watched bus's on its lines and each analyser channel (read against ground, recorded exactly).
   const simProbes = React.useMemo(() => (buses.length || analysers.length ? [...measure.probes, ...analysers.map((c) => c.probe), ...busProbes(buses)] : measure.probes), [measure.probes, buses, analysers])
-  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, debug: debugApi } = useSimulation(sch.doc, simRunning, {
+  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, simRunning, {
     speed,
     contacts: nets.contacts,
     probes: simProbes,
@@ -459,6 +479,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onLogic,
     onMarks,
     onSerial,
+    onHid,
+    onUsbLog,
     onDebugStop: (stops) => debug.onStop(stops),
     onRunning: setSimRunning,
   })
@@ -480,6 +502,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     logic.clear()
     busSession.restart()
     serial.restart(busSession.run)
+    hidStore.restart(busSession.run)
+    usbLog.restart(busSession.run)
+    setHidVersion(hidStore.version)
     setBusVersion(busSession.version)
     setSimRunning(true)
   })
@@ -1503,11 +1528,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // The others in a live session see what this client has selected.
   React.useEffect(() => onSelectionShare?.([...selectedObjects]), [selectedObjects, onSelectionShare])
   // --- the Computer tab's sources and what it does with them -----------------------
-  const serialList = React.useMemo(() => serialSources(sch.doc, sim.ports, portFormats, portNamer, (object) => sim.mcu(object)?.usb), [sch.doc, sim, portFormats, portNamer])
+  const serialList = React.useMemo(() => serialSources(sch.doc, sim.ports, portFormats, portNamer, (object) => sim.mcu(object)?.usb, sim.hids), [sch.doc, sim, portFormats, portNamer])
   // A terminal's charset is a prop; the log decodes what arrives in it, and breaks its hex rows at the line's pauses.
   React.useEffect(() => {
     for (const src of serialList) {
-      if (src.kind === "usb") continue
+      if (src.kind === "usb" || src.kind === "hid") continue
       serial.setCharset(src.id, src.charset)
       serial.setFormat(src.id, src.baud, src.frame)
     }
@@ -1556,8 +1581,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   /** The Inspector's line about a part's port: which COM, counters, the last line received. */
   const serialOf = useEvent((object: string): SerialSummary | undefined => {
-    const src = serialList.find((x) => x.object === object && x.kind !== "usb")
-    if (!src || src.kind === "usb") return undefined
+    const src = serialList.find((x) => x.object === object && x.kind !== "usb" && x.kind !== "hid")
+    if (!src || src.kind === "usb" || src.kind === "hid") return undefined
     const log = serial.peek(src.id)
     return {
       id: src.id,
@@ -1577,7 +1602,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   const computerShown = isVisible(dock, "computer")
   // A port being read in the Computer tab has nothing unread to flag on the bench.
-  const serialUnread = (id: string) => (computerShown && id === (serialSelected ?? serialList[0]?.id) ? { rows: 0, faults: 0 } : serial.unread(id))
+  const serialUnread = (id: string) =>
+    computerShown && id === (serialSelected ?? (serialList.find((x) => x.kind !== "usb") ?? serialList[0])?.id) ? { rows: 0, faults: 0 } : serialList.find((x) => x.id === id)?.kind === "hid" ? { rows: hidStore.unread(id), faults: 0 } : serial.unread(id)
   // --- Send… (master): the PC's transfers through a USB-I²C/SPI adapter on the bench ------------
   const sendAdapters = React.useMemo(
     () =>
@@ -1936,6 +1962,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onResetBoard={resetPort}
             onLocate={onSerialLocate}
             diagnose={diagnoseSerial}
+            hidStore={hidStore}
+            hidVersion={hidVersion}
+            onHidLocks={setHidLocks}
+            onHidOutput={hidOutput}
+            usbLog={usbLog}
+            usbLogVersion={usbLogVersion}
           />
         )
       case "scope":

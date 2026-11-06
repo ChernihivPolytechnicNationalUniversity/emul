@@ -8,8 +8,10 @@ import type { SerialSource } from "./sources"
 
 /** Screen pixels between the connector and its badge. */
 const GAP_PX = 6
+/** Screen pixels from one badge to the next on the same connector (a CDC port and a keyboard). */
+const STACK_PX = 18
 
-type Badge = { source: SerialSource; at: Point; /** Which way the badge sits off the point. */ side: "top" | "bottom" | "left" | "right" }
+type Badge = { source: SerialSource; at: Point; /** Which way the badge sits off the point. */ side: "top" | "bottom" | "left" | "right"; /** Badges before it on the same connector. */ nth: number }
 
 /**
  * The port name on each board's USB connector, and on each wired terminal: what the PC calls it,
@@ -28,11 +30,15 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
   const byId = React.useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects])
   const badges = React.useMemo(() => {
     const out: Badge[] = []
+    const onConnector = new Map<string, number>()
+    // A board's USB device entry gets a badge only while it has no port or HID function to show for it.
+    const withFunctions = new Set(sources.filter((s) => s.kind === "port" || s.kind === "hid").map((s) => s.object))
     for (const source of sources) {
+      if (source.kind === "usb" && withFunctions.has(source.object)) continue
       const obj = byId.get(source.object)
       const def = obj && getDef(obj.def)
       if (!obj || !def) continue
-      if (source.kind === "port" || source.kind === "usb") {
+      if (source.kind === "port" || source.kind === "usb" || source.kind === "hid") {
         const usb = def.parts.find((p) => p.type === "usb")
         if (!usb) continue
         // Beside the connector, clear of its drawing, across from the way the cable leaves it.
@@ -42,10 +48,12 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
         const side = orientSide(along ? "right" : "bottom", orientationOf(obj))
         const at = objectLocalPoint(obj, def, local, grid)
         // A part turned 45° has a diagonal side: the badge then just sits to the right.
-        out.push({ source, at, side: side === "top" || side === "bottom" || side === "left" || side === "right" ? side : "right" })
+        const nth = onConnector.get(obj.id) ?? 0
+        onConnector.set(obj.id, nth + 1)
+        out.push({ source, at, nth, side: side === "top" || side === "bottom" || side === "left" || side === "right" ? side : "right" })
       } else {
         const r = objectRect(obj, grid)
-        out.push({ source, at: { x: r.x + r.w, y: r.y }, side: "top" })
+        out.push({ source, at: { x: r.x + r.w, y: r.y }, side: "top", nth: 0 })
       }
     }
     return out
@@ -54,10 +62,12 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
   const k = 1 / scale
   return (
     <div data-slot="port-badges" className="pointer-events-none absolute top-0 left-0">
-      {badges.map(({ source, at, side }) => {
+      {badges.map(({ source, at, side, nth }) => {
         const u = unread(source.id)
         const shift =
           side === "right" ? `translate(${GAP_PX}px, -50%)` : side === "bottom" ? `translate(-50%, ${GAP_PX}px)` : side === "left" ? `translate(calc(-100% - ${GAP_PX}px), -50%)` : `translate(-100%, calc(-100% - ${GAP_PX}px))`
+        // More than one on a connector: the next goes beside it, across the way the badge leans off.
+        const stack = nth ? (side === "left" || side === "right" ? ` translateY(${nth * STACK_PX}px)` : ` translateX(${nth * 4 * STACK_PX}px)`) : ""
         return (
           <button
             key={source.id}
@@ -69,7 +79,7 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
               "pointer-events-auto absolute flex origin-top-left items-center gap-1 rounded-full border bg-background/95 px-1.5 font-mono text-[10px] leading-4 font-medium whitespace-nowrap text-primary shadow-sm hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
               !source.plugged && "text-muted-foreground opacity-70",
             )}
-            style={{ left: at.x, top: at.y, transform: `scale(${k}) ${shift}` }}
+            style={{ left: at.x, top: at.y, transform: `scale(${k}) ${shift}${stack}` }}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation()

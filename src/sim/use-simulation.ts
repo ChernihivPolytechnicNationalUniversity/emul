@@ -5,9 +5,10 @@ import { TopologyGate } from "./topology"
 import { benchAudio } from "./audio"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
-import type { BenchMark, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot } from "./loop"
+import type { BenchMark, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot, UsbLogLine } from "./loop"
 import type { FromWorker, ToWorker } from "./worker"
 import type { SerialDelta } from "./serial-log"
+import type { HidDelta, HidStatus } from "./hid-log"
 import type { DebugStop, InspectReply } from "@/debug/protocol"
 import type { DebugBridge } from "@/debug/session"
 
@@ -51,6 +52,8 @@ export type SimReadout = {
   terminal: (object: string) => { text: string; framingErrors: number; parityErrors: number; breaks: number } | undefined
   /** The PC's serial ports (board USB bridges), by port id. */
   ports: Record<string, PortStatus>
+  /** The HID functions of the boards' own USB, by id. */
+  hids: Record<string, HidStatus>
   /** The MCU pads on each analyser probe's net, by probe id. */
   probeLines: Record<string, LinePad[]>
   /** A digital part's own state (an EEPROM's bytes). */
@@ -80,6 +83,7 @@ const idle: SimReadout = {
   mcu: () => undefined,
   terminal: () => undefined,
   ports: {},
+  hids: {},
   probeLines: {},
   digital: () => undefined,
   display: () => undefined,
@@ -115,6 +119,7 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
     mcu: (object) => s.mcus[object],
     terminal: (object) => s.terminals[object],
     ports: s.ports ?? {},
+    hids: s.hids ?? {},
     probeLines: s.probeLines ?? {},
     digital: (object) => s.digital[object],
     display: (object) => displays.get(object),
@@ -139,6 +144,10 @@ export type SimOptions = {
   onMarks?: (marks: BenchMark[]) => void
   /** What crossed each serial line since the last snapshot (terminals and the PC's ports). */
   onSerial?: (delta: SerialDelta) => void
+  /** Reports each board's HID function sent or was sent since the last snapshot. */
+  onHid?: (delta: HidDelta, hids: Record<string, HidStatus>) => void
+  /** New lines of each board's USB log (the PC's kernel and its control transfers). */
+  onUsbLog?: (delta: Record<string, UsbLogLine[]>) => void
   /** Cores stopped for the debugger; the bench has paused. */
   onDebugStop?: (stops: { object: string; stop: DebugStop }[]) => void
   /** The bench started or stopped on its own (a debugger stop, a step): what `running` should now be. */
@@ -159,7 +168,7 @@ const NO_CONTACTS: ReadonlyMap<string, string> = new Map()
 export function useSimulation(
   doc: Schematic,
   running: boolean,
-  { speed = 1, contacts = NO_CONTACTS, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onDebugStop, onRunning }: SimOptions = {},
+  { speed = 1, contacts = NO_CONTACTS, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -172,6 +181,8 @@ export function useSimulation(
   const onLogicRef = React.useRef(onLogic)
   const onMarksRef = React.useRef(onMarks)
   const onSerialRef = React.useRef(onSerial)
+  const onHidRef = React.useRef(onHid)
+  const onUsbLogRef = React.useRef(onUsbLog)
   const onDebugStopRef = React.useRef(onDebugStop)
   const onRunningRef = React.useRef(onRunning)
   React.useEffect(() => {
@@ -180,9 +191,11 @@ export function useSimulation(
     onLogicRef.current = onLogic
     onMarksRef.current = onMarks
     onSerialRef.current = onSerial
+    onHidRef.current = onHid
+    onUsbLogRef.current = onUsbLog
     onDebugStopRef.current = onDebugStop
     onRunningRef.current = onRunning
-  }, [onFailure, onTrace, onLogic, onMarks, onSerial, onDebugStop, onRunning])
+  }, [onFailure, onTrace, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning])
   /**
    * What the worker last said about running (or was last told): the `running` prop is sent
    * only when it differs, so a state the worker reached by itself (a stop, a step) is not
@@ -211,6 +224,8 @@ export function useSimulation(
         if (msg.snapshot?.marks.length) onMarksRef.current?.(msg.snapshot.marks)
         if (msg.snapshot?.logic) onLogicRef.current?.(msg.snapshot.logic, msg.snapshot.traceProbes)
         if (msg.snapshot && Object.keys(msg.snapshot.serial).length) onSerialRef.current?.(msg.snapshot.serial)
+        if (msg.snapshot && Object.keys(msg.snapshot.hid).length) onHidRef.current?.(msg.snapshot.hid, msg.snapshot.hids)
+        if (msg.snapshot && Object.keys(msg.snapshot.usbLog).length) onUsbLogRef.current?.(msg.snapshot.usbLog)
         if (msg.snapshot) {
           const displays = displaysRef.current
           for (const [id, d] of Object.entries(msg.snapshot.displays)) {
@@ -327,6 +342,11 @@ export function useSimulation(
   /** A DTR pulse: an Uno or a Nano resets. */
   const resetPort = React.useCallback((id: string) => send({ t: "portReset", id }), [send])
 
+  /** The PC sends a board's HID function an output report. */
+  const hidOutput = React.useCallback((id: string, report: number[]) => send({ t: "hidOutput", id, report }), [send])
+  /** The PC's Num/Caps/Scroll Lock. */
+  const setHidLocks = React.useCallback((locks: { num?: boolean; caps?: boolean; scroll?: boolean }) => send({ t: "hidLocks", ...locks }), [send])
+
   // Pausing freezes the picture: the last state stays on screen, marked paused, until a restart.
   const sim = React.useMemo<SimReadout>(() => {
     if (running) return readout
@@ -337,5 +357,5 @@ export function useSimulation(
   const [simStore] = React.useState(() => new SimStore())
   React.useLayoutEffect(() => simStore.push(sim), [simStore, sim])
 
-  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, debug }
+  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug }
 }

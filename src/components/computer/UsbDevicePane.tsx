@@ -2,6 +2,8 @@ import { CrosshairIcon, UsbIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import type { SerialSource } from "./sources"
+import type { UsbLogStore } from "./usb-log-store"
+import { VirtualRows } from "./VirtualRows"
 
 const hex4 = (n: number) => n.toString(16).padStart(4, "0")
 
@@ -12,14 +14,15 @@ const hex4 = (n: number) => n.toString(16).padStart(4, "0")
  * enumerating, a failed enumeration with the kernel's line next to Windows' words, or a device
  * with no serial function (a HID keyboard).
  */
-export function UsbDevicePane({ source, onLocate }: { source: SerialSource; onLocate: () => void }) {
+export function UsbDevicePane({ source, log, logVersion = 0, onLocate }: { source: SerialSource; log?: UsbLogStore; logVersion?: number; onLocate: () => void }) {
+  const rows = log?.rows(source.object) ?? []
   const view = source.usb!
   const st = view.status
   const failed = view.state === "failed"
   const device = st?.device ?? null
   const problems = st?.problems ?? []
   return (
-    <div data-slot="usb-device" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+    <div data-slot="usb-device" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-xs">
         <UsbIcon className="size-4 text-muted-foreground" />
         <span className="font-medium">
@@ -30,7 +33,7 @@ export function UsbDevicePane({ source, onLocate }: { source: SerialSource; onLo
           <CrosshairIcon />
         </Button>
       </div>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-3 text-xs">
+      <div className="grid max-h-[55%] min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-3 text-xs">
         <section className="grid gap-1">
           <h3 className="text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">The PC sees</h3>
           <p className={cn("text-sm", failed ? "text-destructive" : view.state === "configured" ? "" : "text-muted-foreground")}>{view.title}</p>
@@ -102,6 +105,35 @@ export function UsbDevicePane({ source, onLocate }: { source: SerialSource; onLo
           </section>
         )}
       </div>
+      <div className="flex h-7 shrink-0 items-center gap-2 border-y px-2 text-[0.6875rem]">
+        <span className="font-semibold tracking-wide text-muted-foreground uppercase">Log</span>
+        <span className="text-muted-foreground">the PC's kernel and each control transfer, as dmesg and usbmon show them</span>
+        <span className="ml-auto text-muted-foreground tabular-nums">{rows.length} lines</span>
+      </div>
+      {rows.length ? (
+        <VirtualRows
+          count={rows.length}
+          rowHeight={18}
+          version={logVersion}
+          label={`${source.ref} USB log`}
+          className="min-h-0 flex-1 font-mono text-[0.6875rem]"
+          row={(i) => {
+            const r = rows[i]
+            if (r.run) return <div className="flex h-[18px] items-center px-2 text-muted-foreground italic">— {r.text} —</div>
+            const control = r.text.startsWith("  ")
+            return (
+              <div className="flex h-[18px] items-center gap-2 px-2 whitespace-pre">
+                <span className="w-20 shrink-0 text-right text-muted-foreground">{(r.t * 1000).toFixed(3)} ms</span>
+                <span className={cn("truncate", control ? "text-muted-foreground" : /error|fail|unable|not accepting/i.test(r.text) ? "text-destructive" : "")} title={r.text.trim()}>
+                  {r.text}
+                </span>
+              </div>
+            )
+          }}
+        />
+      ) : (
+        <p className="p-3 text-xs text-muted-foreground">Nothing on the cable yet.</p>
+      )}
     </div>
   )
 }

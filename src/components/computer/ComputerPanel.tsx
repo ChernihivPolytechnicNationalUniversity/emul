@@ -14,6 +14,10 @@ import { VirtualRows } from "./VirtualRows"
 import { cellTitle, ctrlTag, hexCells, type Cell } from "./hex-cells"
 import type { PortDiagnosis } from "./port-diagnosis"
 import { UsbDevicePane } from "./UsbDevicePane"
+import { HidPane } from "./HidPane"
+import type { HidStore } from "./hid-store"
+import type { UsbLogStore } from "./usb-log-store"
+import type { HidLocks } from "@/sim/hid-log"
 
 export type StreamView = "text" | "hex" | "both"
 
@@ -57,6 +61,16 @@ type Props = React.ComponentProps<"div"> & {
   onLocate: (object: string) => void
   /** Why the port is silent or garbled, from the firmware's own USART setup (null: nothing to say). */
   diagnose?: (source: SerialSource, log: SourceLog | undefined) => PortDiagnosis | null
+  /** The boards' HID functions' reports, decoded; bumps `hidVersion` with news. */
+  hidStore?: HidStore
+  hidVersion?: number
+  /** The PC's lock keys (every keyboard's LEDs follow). */
+  onHidLocks?: (locks: Partial<HidLocks>) => void
+  /** A raw output report to a HID function. */
+  onHidOutput?: (id: string, report: number[]) => void
+  /** Each board's USB log (dmesg and its control transfers). */
+  usbLog?: UsbLogStore
+  usbLogVersion?: number
 }
 
 /**
@@ -65,12 +79,13 @@ type Props = React.ComponentProps<"div"> & {
  * and work the same. Line settings sit over the stream, the line ending by the input (it is about
  * what is sent, not the port), as in Arduino IDE 2 and VS Code's serial monitor.
  */
-export function ComputerPanel({ sources, store, version, live, selected, onPick: onSelect, onSend, onBreak, onLine, onLines, onResetBoard, onLocate, diagnose, className, ...props }: Props) {
+export function ComputerPanel({ sources, store, version, live, selected, onPick: onSelect, onSend, onBreak, onLine, onLines, onResetBoard, onLocate, diagnose, hidStore, hidVersion = 0, onHidLocks, onHidOutput, usbLog, usbLogVersion = 0, className, ...props }: Props) {
   const root = React.useRef<HTMLDivElement>(null)
   const { width } = useElementSize(root)
   const narrow = width > 0 && width < NARROW
   const [prefs, setPrefs] = usePrefs()
-  const source = sources.find((s) => s.id === selected) ?? sources[0] ?? null
+  // Nothing picked: the first port or device to talk to, not a board's USB device entry ahead of its own port.
+  const source = sources.find((s) => s.id === selected) ?? sources.find((s) => s.kind !== "usb") ?? sources[0] ?? null
   const log = source ? store.peek(source.id) : undefined
 
   // Looking at a source reads it.
@@ -95,17 +110,26 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
   return (
     <div ref={root} data-slot="computer" {...props} className={cn("flex min-h-0 flex-1 bg-card text-card-foreground", className)}>
       {!narrow && (
-        <PortList sources={sources} store={store} selected={source?.id ?? null} onSelect={onSelect} onLocate={onLocate} />
+        <PortList sources={sources} store={store} hidStore={hidStore} selected={source?.id ?? null} onSelect={onSelect} onLocate={onLocate} />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {source?.kind === "usb" ? (
+        {source?.kind === "hid" && hidStore ? (
           <>
             {narrow && (
               <div className="flex h-8 shrink-0 items-center border-b px-2">
                 <PortPicker sources={sources} selected={source.id} onSelect={onSelect} />
               </div>
             )}
-            <UsbDevicePane source={source} onLocate={() => onLocate(source.object)} />
+            <HidPane source={source} store={hidStore} version={hidVersion} live={live} onLocks={(l) => onHidLocks?.(l)} onOutput={(r) => onHidOutput?.(source.id, r)} onLocate={() => onLocate(source.object)} />
+          </>
+        ) : source?.kind === "usb" ? (
+          <>
+            {narrow && (
+              <div className="flex h-8 shrink-0 items-center border-b px-2">
+                <PortPicker sources={sources} selected={source.id} onSelect={onSelect} />
+              </div>
+            )}
+            <UsbDevicePane source={source} log={usbLog} logVersion={usbLogVersion} onLocate={() => onLocate(source.object)} />
           </>
         ) : source ? (
           <>
@@ -144,7 +168,7 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
   )
 }
 
-function PortList({ sources, store, selected, onSelect, onLocate }: { sources: SerialSource[]; store: SerialStore; selected: string | null; onSelect: (id: string) => void; onLocate: (object: string) => void }) {
+function PortList({ sources, store, hidStore, selected, onSelect, onLocate }: { sources: SerialSource[]; store: SerialStore; hidStore?: HidStore; selected: string | null; onSelect: (id: string) => void; onLocate: (object: string) => void }) {
   const refs = React.useRef(new Map<string, HTMLButtonElement>())
   const move = (from: number, by: number) => {
     const next = sources[(from + by + sources.length) % sources.length]
@@ -153,10 +177,10 @@ function PortList({ sources, store, selected, onSelect, onLocate }: { sources: S
     refs.current.get(next.id)?.focus()
   }
   return (
-    <div role="listbox" aria-label="Serial ports" className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-1">
+    <div role="listbox" aria-label="Ports and devices" className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-1">
       {sources.map((s, i) => {
         const on = s.id === selected
-        const unread = on ? null : store.unread(s.id)
+        const unread = on ? null : s.kind === "hid" ? { rows: hidStore?.unread(s.id) ?? 0, faults: 0 } : store.unread(s.id)
         return (
           <div key={s.id} className="group relative">
             <button
@@ -189,7 +213,7 @@ function PortList({ sources, store, selected, onSelect, onLocate }: { sources: S
                 {!s.plugged && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">unplugged</span>}
                 {s.plugged && s.kind === "usb" && (
                   <span className={cn("rounded-full border px-1.5 text-[0.625rem]", s.usb?.state === "failed" ? "border-destructive/50 text-destructive" : "text-muted-foreground")}>
-                    {s.usb?.state === "failed" ? "error" : s.usb?.state === "enumerating" ? "…" : s.usb?.state === "configured" ? "no port" : s.usb?.state === "unpowered" ? "not running" : "no device"}
+                    {s.usb?.state === "failed" ? "error" : s.usb?.state === "enumerating" ? "…" : s.usb?.state === "configured" ? "device" : s.usb?.state === "unpowered" ? "not running" : "no device"}
                   </span>
                 )}
                 {s.plugged && s.kind === "port" && !s.open && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">closed</span>}

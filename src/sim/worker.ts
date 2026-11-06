@@ -30,6 +30,10 @@ export type ToWorker =
   | { t: "portLines"; id: string; open?: boolean; dtr?: boolean; rts?: boolean }
   | { t: "portReset"; id: string }
   | { t: "portFormat"; id: string; baud: number; frame: string }
+  /** An output report the PC sends a board's HID function (the lock keys' LEDs). */
+  | { t: "hidOutput"; id: string; report: number[] }
+  /** The PC's lock keys, as if pressed on another keyboard: every board keyboard's LEDs follow. */
+  | { t: "hidLocks"; num?: boolean; caps?: boolean; scroll?: boolean }
   /** A debugger command for a board's core (breakpoints, vector catch, resume, a step). */
   | { t: "debug"; object: string; cmd: CoreDebugCommand }
   /** Registers and memory of a board's core; answered with `inspected` and the same id. */
@@ -186,6 +190,12 @@ function handle(msg: ToWorker) {
       break
     case "portFormat":
       loop.setPortFormat(msg.id, msg.baud, msg.frame)
+      break
+    case "hidOutput":
+      loop.hidOutput(msg.id, msg.report)
+      break
+    case "hidLocks":
+      loop.setHidLocks({ ...(msg.num !== undefined && { num: msg.num }), ...(msg.caps !== undefined && { caps: msg.caps }), ...(msg.scroll !== undefined && { scroll: msg.scroll }) })
       break
     case "audio":
       audio?.close()

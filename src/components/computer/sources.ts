@@ -2,6 +2,7 @@ import { getDef } from "@/schematic/registry"
 import { partKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import type { PortStatus } from "@/sim/loop"
 import type { UsbStatus } from "@/sim/core-host"
+import type { HidStatus } from "@/sim/hid-log"
 import { parsePad } from "@/mcu/pads"
 
 /**
@@ -15,7 +16,7 @@ import { parsePad } from "@/mcu/pads"
 export type SerialSource = {
   id: string
   /** A port (a bridge's, or a CDC function of the board's own USB), a wired terminal, or a board's own USB that is no port (yet). */
-  kind: "port" | "terminal" | "usb"
+  kind: "port" | "terminal" | "usb" | "hid"
   /** The part on the bench behind it (the board, or the terminal). */
   object: string
   /** What the PC calls it: COM3, COM4… held for the session. */
@@ -39,6 +40,8 @@ export type SerialSource = {
   charset: string
   /** The board's own USB as the PC sees it: on a CDC port, the device; on a "usb" entry, why there is no port. */
   usb?: UsbView
+  /** A HID function of the board's own USB (a keyboard, a mouse): what it is and how to read its reports. */
+  hid?: HidStatus
 }
 
 /** What the PC knows of a board's own USB device, for the Computer tab. */
@@ -65,10 +68,27 @@ export function usbTitle(status: UsbStatus | undefined, cable: boolean): string 
       return status.failure?.windows.replace(/ — Code \d+$/, "") ?? "Unknown USB Device"
     case "configured": {
       const d = status.device
-      const hid = d?.functions.find((f) => f.kind === "hid")
-      if (hid?.kind === "hid") return `${d?.product ?? "USB device"} · HID ${hid.usage}`
-      return `${d?.product ?? "USB device"} · no driver for it`
+      const fns = (d?.functions ?? []).map((f) => (f.kind === "cdc" ? "CDC serial" : f.kind === "hid" ? `HID ${f.usage}` : null)).filter(Boolean)
+      return `${d?.product ?? "USB device"} · ${fns.length ? fns.join(", ") : "no driver for it"}`
     }
+  }
+}
+
+/** What a PC's device list calls a HID function. */
+export function hidName(usage: string): string {
+  switch (usage) {
+    case "keyboard":
+    case "keypad":
+      return "Keyboard"
+    case "mouse":
+      return "Mouse"
+    case "joystick":
+    case "gamepad":
+      return "Game controller"
+    case "consumer control":
+      return "Media keys"
+    default:
+      return "HID"
   }
 }
 
@@ -113,12 +133,19 @@ export const portId = (board: string, pin: string) => `${board}:${pin}`
  * The sources on this bench, boards first in their designator order, then the wired terminals.
  * Line settings come from the running simulation when it has them, else from what the user set.
  */
-export function serialSources(doc: Schematic, ports: Record<string, PortStatus>, formats: ReadonlyMap<string, PortFormat>, namer: PortNamer, usbOf: (object: string) => UsbStatus | undefined = () => undefined): SerialSource[] {
+export function serialSources(
+  doc: Schematic,
+  ports: Record<string, PortStatus>,
+  formats: ReadonlyMap<string, PortFormat>,
+  namer: PortNamer,
+  usbOf: (object: string) => UsbStatus | undefined = () => undefined,
+  hids: Record<string, HidStatus> = {},
+): SerialSource[] {
   const out: SerialSource[] = []
   const byRef = [...doc.objects].sort((a, b) => (a.props?.ref ?? "").localeCompare(b.props?.ref ?? "", undefined, { numeric: true }))
   for (const obj of byRef) {
     const native = getDef(obj.def)?.nativeUsb
-    if (native) out.push(...nativeSources(doc, obj, native.part, ports, formats, namer, usbOf(obj.id)))
+    if (native) out.push(...nativeSources(doc, obj, native.part, ports, formats, namer, usbOf(obj.id), hids))
     const bridge = bridgeOf(obj)
     if (!bridge) continue
     const def = getDef(obj.def)!
@@ -167,12 +194,21 @@ export function serialSources(doc: Schematic, ports: Record<string, PortStatus>,
 }
 
 /**
- * A board's own USB in the PC's list: each CDC function it enumerated as a port (kept, greyed, while
- * the device is gone, as a terminal app keeps the name it had open); while there is no present port,
- * an entry for the device itself that says why — unplugged, nothing on D+, a failed enumeration,
- * a HID device.
+ * A board's own USB in the PC's list: the device itself first (what the PC sees — unplugged, nothing
+ * on D+, a failed enumeration, the product and its functions — why, and the USB log), then each CDC
+ * function it enumerated as a port and each HID function (kept, greyed, while the device is gone, as
+ * a terminal app keeps the name it had open).
  */
-function nativeSources(doc: Schematic, obj: PlacedObject, part: string, ports: Record<string, PortStatus>, formats: ReadonlyMap<string, PortFormat>, namer: PortNamer, status: UsbStatus | undefined): SerialSource[] {
+function nativeSources(
+  doc: Schematic,
+  obj: PlacedObject,
+  part: string,
+  ports: Record<string, PortStatus>,
+  formats: ReadonlyMap<string, PortFormat>,
+  namer: PortNamer,
+  status: UsbStatus | undefined,
+  hids: Record<string, HidStatus>,
+): SerialSource[] {
   const def = getDef(obj.def)!
   const cable = doc.parts[partKey(obj.id, part)]?.on !== false
   const ref = obj.props?.ref ?? ""
@@ -201,11 +237,35 @@ function nativeSources(doc: Schematic, obj: PlacedObject, part: string, ports: R
       usb: { state: status?.state ?? "unpowered", title: product, status: status ?? null, cable },
     } satisfies SerialSource
   })
-  const present = mine.some(([, p]) => p.plugged)
-  const gone = !cable || status?.state === "unpowered"
-  if (!present && !(gone && mine.length)) {
-    const id = `${obj.id}:${part}`
+  const myHids = Object.entries(hids)
+    .filter(([, h]) => h.board === obj.id)
+    .sort(([, a], [, b]) => a.fn - b.fn)
+  for (const [id, h] of myHids)
     out.push({
+      id,
+      kind: "hid",
+      object: obj.id,
+      name: hidName(h.usage),
+      ref,
+      detail: `${h.product ?? "USB device"} · HID ${h.usage}`,
+      plugged: h.present,
+      open: h.present,
+      dtr: false,
+      rts: false,
+      resets: false,
+      baud: 0,
+      frame: "",
+      inverted: false,
+      charset: "utf-8",
+      usb: { state: status?.state ?? "unpowered", title: h.product ?? "USB device", status: status ?? null, cable },
+      hid: h,
+    })
+  // The device itself, ahead of its functions, as Device Manager lists a composite device: what the
+  // PC made of it, why it does not work, and its USB log.
+  const gone = !cable || status?.state === "unpowered"
+  {
+    const id = `${obj.id}:${part}`
+    out.unshift({
       id,
       kind: "usb",
       object: obj.id,
