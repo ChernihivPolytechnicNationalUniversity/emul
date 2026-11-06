@@ -703,6 +703,9 @@ export const open746ic: ComponentDef = {
   board: { vendor: "Waveshare", mcu: "STM32F746IG", mhz: 216, volts: 3.3, tags: ["7\" LCD", "SDRAM"], photo: "open746i-c.webp", core: "Cortex-M7", memory: "1 MB / 320 KB", onBoard: ['7" LCD + touch', "8 MB SDRAM", "4 LEDs", "joystick", "USB serial"], alias: "Open7XXI-C" },
   description: "STM32F746IG · Waveshare",
   keywords: ["STM32", "STM32F746IG", "STM32F7", "Cortex-M7", "Waveshare", "Open7XXI-C"],
+  // OTG FS on PA11/PA12 (22 Ω each) to the module's micro-USB, MUSB: plugged, the PC sees whatever
+  // the firmware makes of it. VBUS reaches PA9 only through the OTG JMP's VBUS cap, empty as shipped.
+  nativeUsb: { part: "MUSB" },
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
@@ -795,10 +798,17 @@ export const open746ic: ComponentDef = {
     "POWER JMP": "VBAT, VREF+ from 3.3V",
     // LCD 7inch (P15): 24-bit RGB on the LTDC, backlight PA3, GT911 touch on PD13/PD12 (I2C4), RST PD11, INT PD7
     "LCD 7inch (P15)": "LTDC RGB, GT911 on I2C4",
-    // USB OTG (Core746I): Its VBUS powers the module with SW1 at USB (5Vin from the board's S2 otherwise) and reaches PA9
-    //   through the OTG JMP's VBUS position, empty as shipped. D− and D+ go to PA11/PA12 through 22 Ω and ID to PA10 through
-    //   330 Ω; nothing behind the connector is modelled, so those resistors carry no current here
-    "USB OTG (Core746I)": "PA11/PA12, VBUS powers module",
+    // USB OTG (Core746I): The F746's OTG FS core, a native USB port: plugged, the PC enumerates whatever the firmware makes
+    //   of it (a CDC port in the Computer tab, a HID device, or an "Unknown USB Device" and why). Its VBUS powers the module
+    //   with SW1 at USB (5Vin from the board's S2 otherwise) and reaches PA9 through the OTG JMP's VBUS position, empty as
+    //   shipped: firmware with VBUS sensing on sees no session until that cap is fitted, so CubeMX's default (sensing off,
+    //   the B-valid override) is the one that connects as shipped. D− and D+ go to PA11/PA12 through 22 Ω and ID to PA10
+    //   through 330 Ω. The link is modelled at the packet level: the 22 Ω, the CP2102's CTS and RTS on the same pads through
+    //   JMP2 (fitted as shipped) and CAN1 on P7 do not disturb it here. The 48 MHz clock must be within ±0.25 %: at 216 MHz
+    //   PLLQ 9 gives it, at 200 MHz only PLLSAI P through RCC_DCKCFGR2.CK48MSEL does. With BOOT at SYSTEM a power cycle
+    //   starts ST's bootloader, which on the chip answers on this port as a DFU device (AN2606); it is not modelled, so the
+    //   PC sees nothing until BOOT is at FLASH
+    "USB OTG (Core746I)": "Native USB on PA11/PA12, VBUS powers module",
     // Not modelled: JTAG/SWD (no debugger; no pull resistors on the module), the 4.3" LCD header P14 (RGB as P15, XPT2046
     //   touch on PF7/PF8/PF9 with CS PF6, PENIRQ PD7 and BUSY PD11, backlight PA3), the MIC2025's switch from 5 V to the
     //   module's USB (its enable polarity, -1 or -2, is not printed), RTS following the PC's terminal (held high, as the
@@ -838,6 +848,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "CP2102 USB serial on USART1", test: "tests/sim/lcd.test.ts" },
       { what: "Backup SRAM kept by CR2032", test: "tests/sim/stm32f746-power.test.ts" },
       { what: "Peripherals reach pads through strips", test: "tests/sim/open746-peripherals.test.ts" },
+      { what: "Native USB on the module's OTG FS", test: "tests/sim/usb-bench-open746.test.ts" },
     ],
     notModelled: [{ what: "No JTAG/SWD debugger" }, { what: "No 4.3\" LCD header P14" }, { what: "No MIC2025 module USB switch" }, { what: "RTS held high" }, { what: "No fast fall on PA13/PB3" }, { what: "No PC USB pull-downs" }, { what: "No PDR_ON jumper COMP.J2" }, { what: "No module decoupling" }],
   },

@@ -10,6 +10,9 @@
  *   olimex-disc     PC11 low on an Olimex H405 (its DISC pull-up on D+), USB never started (tests/sim/usb-olimex-disc.test.ts)
  *   libopencm3-cdc  libopencm3's own USB stack, polled, on a Black Pill (tests/sim/usb-libopencm3.test.ts): as is, it
  *                   turns VBUS sensing on and PA9 is free, so the PC sees nothing; -fix adds NOVBUSSENS
+ *   usb-cdc-f746   the same CDC program on the Open746I-C's Core746I, 48 MHz from PLLSAI P (tests/sim/usb-otgfs-f746.test.ts,
+ *                  usb-bench-open746.test.ts); -pllq: CK48MSEL left at PLLQ (50 MHz); -42mhz: PLLSAI P at 42 MHz;
+ *                  -vbus: VBUS sensing on (PA9 needs the module's OTG JMP VBUS cap)
  */
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -38,6 +41,10 @@ const PROGRAMS: Program[] = [
   { name: "olimex-disc", target: "stm32f405rg" },
   { name: "libopencm3-cdc", target: "stm32f411ce", make: true },
   { name: "libopencm3-cdc-fix", dir: "libopencm3-cdc", target: "stm32f411ce", make: true, defines: { FIX_VBUS: "1" } },
+  { name: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"] },
+  { name: "usb-cdc-f746-pllq", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { USB_CLOCK: "1" } },
+  { name: "usb-cdc-f746-42mhz", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { USB_CLOCK: "2" } },
+  { name: "usb-cdc-f746-vbus", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
 ]
 const USBD_ROOT = process.env.USBD_ROOT ?? "/opt/st/usbd"
 const MIDDLEWARE = "Middlewares/ST/STM32_USB_Device_Library"
