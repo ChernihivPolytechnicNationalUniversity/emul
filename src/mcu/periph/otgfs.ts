@@ -67,6 +67,8 @@ const FS_CLOCK_LOST = 0.02
 const LONG_PACKET_BYTES = 32
 /** RM0090 §34.3: the AHB must run at 14.2 MHz or more for the FS core. */
 export const AHB_MIN_HZ = 14.2e6
+/** D+ above this reads as a full-speed device's J state to the host's receiver (USB 2.0 Table 7-7, VIH). */
+export const DP_ATTACH_VOLTS = 2.0
 /** Idle bus for 3 ms: suspend (USB 2.0 §7.1.7.6). */
 const SUSPEND_IDLE_S = 3e-3
 
@@ -170,6 +172,12 @@ export class OtgFs extends RegBlock {
   padsRouted: () => boolean = () => true
   /** Volts on PA9 (VBUS sensing), null when nothing is wired there. */
   vbusPin: () => number | null = () => null
+  /**
+   * Volts the board's own circuit puts on D+ (PA12's net), null when nothing is wired there: an
+   * external 1.5 kΩ pull-up (an Olimex H405's DISC transistor, a Maple's) attaches the device
+   * whatever the core is doing.
+   */
+  dpPin: () => number | null = () => null
   /** Simulated time now. */
   now: () => number = () => 0
   /** The host on the other end of the cable, told when the pull-up or the endpoints change. */
@@ -643,8 +651,18 @@ export class OtgFs extends RegBlock {
     return this.bSessionValid()
   }
 
+  /** D+ held up by the board itself, with the host's VBUS on the cable. */
+  private externallyPulledUp(): boolean {
+    return !!this.peer?.powered && (this.dpPin() ?? 0) >= DP_ATTACH_VOLTS
+  }
+
   attached(): boolean {
-    return this.wantsPullUp()
+    return this.wantsPullUp() || this.externallyPulledUp()
+  }
+
+  /** The core can answer a token: clocked, its PHY powered, in device mode, on its pads. */
+  private answering(): boolean {
+    return this.clocked() && (this.regs[0x38 >>> 2] & PWRDWN) !== 0 && !(this.regs[0x0c >>> 2] & FHMOD) && this.padsRouted()
   }
 
   /** Something that sets the pull-up changed (a register, a pad's AF, the cable): tell the host, raise session events. */
@@ -665,7 +683,7 @@ export class OtgFs extends RegBlock {
       }
       this.reschedule()
     }
-    const up = this.wantsPullUp()
+    const up = this.attached()
     if (up !== this.wasPulledUp) {
       this.wasPulledUp = up
       this.peer?.wake(this.now())
@@ -704,7 +722,9 @@ export class OtgFs extends RegBlock {
         problems.push(`VBUS sensing is on but ${OTG_FS_PADS.vbus} is at ${(this.vbusPin() ?? 0).toFixed(1)} V: no B session, no pull-up on D+`)
       problems.push(...this.fifoProblems())
     }
-    return { pulledUp: this.wantsPullUp(), problems, clock48: f }
+    if (this.externallyPulledUp() && !this.answering())
+      problems.push(`The board pulls D+ up (${OTG_FS_PADS.dp} at ${(this.dpPin() ?? 0).toFixed(1)} V) but the OTG FS core is not running: the PC sees a device that never answers`)
+    return { pulledUp: this.attached(), problems, clock48: f }
   }
 
   /** The FIFO RAM layout HAL_PCDEx_SetRxFiFo/SetTxFiFo gave: overlaps and overflows corrupt packets on the chip. */
@@ -761,7 +781,7 @@ export class OtgFs extends RegBlock {
 
   setup(addr: number, data: Uint8Array): Handshake {
     this.sync()
-    if (!this.addressed(addr) || !this.linkCarries(8)) return "error"
+    if (!this.answering() || !this.addressed(addr) || !this.linkCarries(8)) return "error"
     this.wakeFromSuspend()
     if (this.setupPending) this.backToBack++
     else this.backToBack = 0
@@ -793,7 +813,7 @@ export class OtgFs extends RegBlock {
 
   inToken(addr: number, n: number): InResult {
     this.sync()
-    if (!this.addressed(addr) || n >= this.profile.endpoints) return { kind: "error" }
+    if (!this.answering() || !this.addressed(addr) || n >= this.profile.endpoints) return { kind: "error" }
     const e = this.inEp[n]
     if (n > 0 && !(e.ctl & USBAEP)) return { kind: "error" }
     if (!this.linkCarries(1)) return { kind: "error" }
@@ -842,7 +862,7 @@ export class OtgFs extends RegBlock {
 
   outToken(addr: number, n: number, data: Uint8Array, pid: Pid): Handshake {
     this.sync()
-    if (!this.addressed(addr) || n >= this.profile.endpoints) return "error"
+    if (!this.answering() || !this.addressed(addr) || n >= this.profile.endpoints) return "error"
     const e = this.outEp[n]
     if (n > 0 && !(e.ctl & USBAEP)) return "error"
     if (!this.linkCarries(data.length)) return "error"

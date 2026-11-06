@@ -337,6 +337,7 @@ export class LocalCore implements CoreHost {
   }
   private readonly analog = new Float64Array(PAD_KEYS).fill(NaN)
   setAnalog(pad: PadRef, volts: number) {
+    const was = this.analog[pad.port * 16 + pad.pin]
     this.analog[pad.port * 16 + pad.pin] = volts
     if (!this.analogBound) {
       this.analogBound = true
@@ -345,6 +346,7 @@ export class LocalCore implements CoreHost {
         return Number.isNaN(v) ? null : v
       }
     }
+    if (was !== volts) this.mcu.analogChanged?.(pad)
   }
   private analogBound = false
   private readonly sourceOhms = new Float64Array(PAD_KEYS).fill(NaN)

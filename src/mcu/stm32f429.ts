@@ -34,7 +34,7 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
-import { OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs } from "./periph/otgfs"
+import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs } from "./periph/otgfs"
 import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
 import type { BusLine, UsartLine } from "@/sim/core-host"
 
@@ -202,6 +202,19 @@ export class Stm32 {
   private stallPendingCharge = 0
   /** Volts on a pad as the circuit has them (set by the board model); null: unknown, reads as 0 V. */
   analogRead: (pad: PadRef) => number | null = () => null
+  private dpHigh = false
+  /** The solver's voltage on a pad changed: what reads it as a level of its own (an external D+ pull-up the PC sees) looks again. */
+  analogChanged(pad: PadRef) {
+    const dp = parsePad(OTG_FS_PADS.dp)!
+    if (pad.port !== dp.port || pad.pin !== dp.pin) return
+    // Only a crossing of the host's threshold matters: the solver's every step does not stop the core.
+    const high = (this.analogRead(pad) ?? 0) >= DP_ATTACH_VOLTS
+    if (high === this.dpHigh) return
+    this.dpHigh = high
+    this.sync(this.usbLink)
+    this.otg.lineChanged()
+    this.schedule()
+  }
   analogSource: (pad: PadRef) => { ohms: number; farads: number } | null = () => null
   /** DAC output voltages by pad key while the channel is enabled. */
   private readonly dacOut = new Map<number, number>()
@@ -642,6 +655,7 @@ export class Stm32 {
       otg.hclk = () => this.clocks.hclk
       otg.padsRouted = () => this.padHasAf(dp.port, dp.pin, OTG_FS_PADS.af) && this.padHasAf(dm.port, dm.pin, OTG_FS_PADS.af)
       otg.vbusPin = () => this.analogRead(vbus)
+      otg.dpPin = () => this.analogRead(dp)
       otg.now = () => this.now
       otg.peer = host
       const link: Clocked = {
