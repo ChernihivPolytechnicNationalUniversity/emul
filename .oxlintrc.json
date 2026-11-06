@@ -1,8 +1,44 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
+  "plugins": [
+    "react",
+    "typescript",
+    "oxc"
+  ],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+    "react/only-export-components": [
+      "warn",
+      {
+        "allowConstantExport": true
+      }
+    ],
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "status",
+        "message": "window.status: a prop or local named status was meant (a missing destructure compiles silently)."
+      },
+      {
+        "name": "name",
+        "message": "window.name: a prop or local named name was meant."
+      },
+      {
+        "name": "event",
+        "message": "window.event: take the event as a parameter."
+      },
+      {
+        "name": "length",
+        "message": "window.length: a local named length was meant."
+      },
+      {
+        "name": "parent",
+        "message": "window.parent: a local named parent was meant."
+      },
+      {
+        "name": "top",
+        "message": "window.top: a local named top was meant."
+      }
+    ]
   }
 }

@@ -29,7 +29,10 @@ class Stretcher implements DigitalPart {
   readonly busEvents: PartBusEvent[] = []
   private scl: boolean | null = null
   done = false
-  constructor(readonly object: string) {}
+  readonly object: string
+  constructor(object: string) {
+    this.object = object
+  }
   drive(pin: string) {
     return pin === "SCL" ? this.scl : null
   }

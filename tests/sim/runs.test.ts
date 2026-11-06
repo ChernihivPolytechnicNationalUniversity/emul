@@ -19,7 +19,7 @@ const bytes = (s: string) => [...s].map((c) => c.charCodeAt(0))
 describe("the Computer tab's log across a restart", () => {
   it("keeps the rows under a separator, closes the open line, counts faults afresh, adds nothing unread", () => {
     const store = new SerialStore()
-    store.push({ p: [{ t: 0.1, kind: "rx", bytes: bytes("tick 1\ntick 2") }, { t: 0.2, kind: "framing" }] })
+    store.push({ p: [{ t: 0.1, kind: "rx", bytes: bytes("tick 1\ntick 2") }, { t: 0.2, kind: "framing", bytes: [] }] })
     store.closedByUser.add("p")
     const log = store.log("p")
     const unread = store.unread("p")

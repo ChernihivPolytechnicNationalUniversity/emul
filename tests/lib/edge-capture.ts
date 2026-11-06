@@ -5,7 +5,10 @@ import { encodeFrame, uartFormat, type Edge } from "@/sim/uart-frame"
 /** A capture of fixed edges per channel, revealed up to `end` as a running analyser has them. */
 export class Capture implements EdgeSource {
   end = 0
-  constructor(readonly lines: Record<string, Edge[]>) {}
+  readonly lines: Record<string, Edge[]>
+  constructor(lines: Record<string, Edge[]>) {
+    this.lines = lines
+  }
   edges(id: string): EdgeSeries | null {
     const all = this.lines[id]
     if (!all) return null

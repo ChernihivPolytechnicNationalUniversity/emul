@@ -15,7 +15,10 @@ import type { EdgeSeries } from "@/sim/protocols"
 /** A capture of fixed edges, revealed up to `end` as a running analyser would have them. */
 class Capture implements EdgeSource {
   end = 0
-  constructor(private readonly lines: Record<string, Edge[]>) {}
+  private readonly lines: Record<string, Edge[]>
+  constructor(lines: Record<string, Edge[]>) {
+    this.lines = lines
+  }
   edges(id: string): EdgeSeries | null {
     const all = this.lines[id]
     if (!all) return null

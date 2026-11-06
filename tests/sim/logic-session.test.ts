@@ -14,7 +14,10 @@ import type { EdgeSeries } from "@/sim/protocols"
 const BAUD = 115200
 class Capture implements EdgeSource {
   end = 0
-  constructor(private readonly line: Edge[]) {}
+  private readonly line: Edge[]
+  constructor(line: Edge[]) {
+    this.line = line
+  }
   edges(): EdgeSeries | null {
     const seen = this.line.filter((e) => e.time <= this.end)
     return { times: Float64Array.from(seen.map((e) => e.time)), levels: Uint8Array.from(seen.map((e) => (e.level ? 1 : 0))), count: seen.length, last: true }
