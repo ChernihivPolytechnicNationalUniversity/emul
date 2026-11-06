@@ -15,8 +15,15 @@ import { ESD_CUTS, ESD_PIECES } from "./stm32f4-discovery-art"
  *
  * What emul does not model is under a "soon" badge, in boxes clear of every working pin and part:
  * the ST-LINK/V2-1, the ST morpho headers CN11/CN12, JP3 (power source) with LD6, JP5 (IDD),
- * USB OTG on CN13 with LD7/LD8, and Ethernet on CN14.
+ * and Ethernet on CN14. USB OTG FS on CN13 works: the USB part draws its cable, LD7/LD8 are parts,
+ * JP4 (PG7 to U12's FAULT) is drawn fitted; positions from the MB1137 PcbDoc's component records.
  */
+
+/**
+ * CN13, the USB OTG FS Micro-AB receptacle on the bottom edge, its LEDs (LD7 red over-current, LD8
+ * green VBUS) and JP4 (PG7 to U12's FAULT, pins at 26.09 and 28.63 mm): MB1137 rev B PcbDoc.
+ */
+export const OTG = { cn13: { x: 20.81, y: 132.82 }, ld7: { x: 16.99, y: 121.89 }, ld8: { x: 29.11, y: 121.64 }, jp4: { xs: [26.09, 28.63], y: 39.34 } }
 
 /** Puts CN8/CN9/CN10 (and so every header pin but CN7's, see CN7_SHIFT) on whole cells. */
 export const FRAME: BoardFrame = { originX: 1.85, originY: 1.3, cellsPerMm: 1 / 2.54 }
@@ -44,7 +51,6 @@ export const SOON = {
   cn12: { from: { x: 63.1, y: 30.4 }, to: { x: 68.1, y: 121.9 }, label: "CN12 ST morpho" },
   jp3: { from: { x: 43.6, y: 26.0 }, to: { x: 53.5, y: 37.6 }, label: "JP3 power source · LD6" },
   jp5: { from: { x: 31.55, y: 37.9 }, to: { x: 38.45, y: 41.8 }, label: "JP5 IDD" },
-  otg: { from: { x: 13.8, y: 119.2 }, to: { x: 31.4, y: 136.0 }, label: "CN13 USB OTG FS" },
   eth: { from: { x: 35.6, y: 120.5 }, to: { x: 53.4, y: 136.4 }, label: "CN14 Ethernet" },
 } as const
 
@@ -136,6 +142,12 @@ export function boardArt(names: HeaderNames): BodyShape[] {
   art.text("MB1137 Rev B", 57.2, 115.0, CAPTION)
   art.text("www.st.com/stm32nucleo", 48.6, 118.0, { size: 0.73, muted: true })
 
+  // --- CN13 USB OTG FS (the USB part draws the receptacle and its cable) and JP4, fitted.
+  art.rect("connector", 17.05, 128.6, 24.55, 133.9, 0.4)
+  art.text("USB OTG", OTG.cn13.x, 126.6, CAPTION)
+  header(art, OTG.jp4.xs, [OTG.jp4.y])
+  art.text("JP4", (OTG.jp4.xs[0] + OTG.jp4.xs[1]) / 2, OTG.jp4.y - 2.1, CAPTION)
+
   // --- B1 USER and B2 RESET (6 × 6 mm switches; the parts draw the caps).
   for (const [x, name] of [[7.75, "USER"], [62.38, "RESET"]] as const) {
     art.rect("connector", x - 3.1, 123.95, x + 3.1, 130.15, 0.3)
@@ -174,16 +186,11 @@ export function boardArt(names: HeaderNames): BodyShape[] {
   const jp5 = soon(SOON.jp5, (a) => {
     header(a, [33.71, 36.25], [39.34])
   })
-  const otg = soon(SOON.otg, (a) => {
-    a.rect("connector", 17.05, 128.6, 24.55, 133.9, 0.4)
-    a.rect("connector", 16.59, 121.09, 17.39, 122.69, 0.1).rect("connector", 28.71, 120.84, 29.51, 122.44, 0.1)
-    a.text("USB", 20.8, 126.6, CAPTION)
-  })
   const eth = soon(SOON.eth, (a) => {
     a.rect("connector", 37.5, 121.0, 51.3, 135.8, 0.4)
     a.text("Ethernet", 44.4, 128.0, CAPTION)
   })
 
   const plate: BodyShape = { type: "rect", x: art.cellX(0), y: art.cellY(0), w: art.cells(BOARD_MM.w), h: art.cells(BOARD_MM.h), rx: art.cells(BOARD_MM.corner), fill: "board" }
-  return [plate, ...art.shapes(), stlink, com, morpho("cn11", MORPHO.left), morpho("cn12", MORPHO.right), jp3, jp5, otg, eth]
+  return [plate, ...art.shapes(), stlink, com, morpho("cn11", MORPHO.left), morpho("cn12", MORPHO.right), jp3, jp5, eth]
 }
