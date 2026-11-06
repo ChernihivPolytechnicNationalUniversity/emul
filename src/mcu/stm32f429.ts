@@ -267,7 +267,7 @@ export class Stm32 {
     const blocks = blocksOf(chip)
     this.syscfg = new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
-    this.rcc = new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411")
+    this.rcc = new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7")
     this.rtc = new Rtc(chip.rtcBackupRegisters)
     this.lptim = chip.lptim ? new Lptim(chip.lptim) : null
     this.vdda = chip.electrical.vdd
@@ -639,6 +639,7 @@ export class Stm32 {
       otg.onUnsupported = (what) => this.unmodelled.feature(what)
       otg.clocked = () => this.rcc.enabled("AHB2ENR", AHB2ENR_OTGFSEN)
       otg.clock48 = () => this.rcc.pll48Hz()
+      otg.clock48Source = () => this.rcc.pll48Source()
       otg.hclk = () => this.clocks.hclk
       otg.padsRouted = () => this.padHasAf(dp.port, dp.pin, OTG_FS_PADS.af) && this.padHasAf(dm.port, dm.pin, OTG_FS_PADS.af)
       otg.vbusPin = () => this.analogRead(vbus)

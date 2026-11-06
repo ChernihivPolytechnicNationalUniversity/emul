@@ -165,6 +165,8 @@ export class OtgFs extends RegBlock {
   clocked: () => boolean = () => true
   /** PLL48CLK in Hz, 0 while the PLL is off. */
   clock48: () => number = () => PHY_HZ
+  /** The F7's 48 MHz mux (RCC_DCKCFGR2.CK48MSEL): which PLL output PLL48CLK is; null on a chip where it is PLLQ alone. */
+  clock48Source: () => "PLLQ" | "PLLSAI P" | null = () => null
   hclk: () => number = () => 168e6
   /** Whether PA11/PA12 are in AF10. */
   padsRouted: () => boolean = () => true
@@ -694,10 +696,19 @@ export class OtgFs extends RegBlock {
     const f = this.clock48()
     if (this.clocked() && gccfg & PWRDWN) {
       if (!this.padsRouted()) problems.push(`${OTG_FS_PADS.dm}/${OTG_FS_PADS.dp} are not in AF10 (OTG_FS): the transceiver has no pads`)
-      if (f <= 0) problems.push("No 48 MHz for the USB PHY: the PLL is off (PLL48CLK comes from PLLQ)")
+      const mux = this.clock48Source()
+      if (f <= 0)
+        problems.push(
+          mux === "PLLSAI P"
+            ? "No 48 MHz for the USB PHY: PLLSAI is off (PLL48CLK comes from PLLSAI P, RCC_DCKCFGR2.CK48MSEL = 1)"
+            : `No 48 MHz for the USB PHY: the PLL is off (PLL48CLK comes from PLLQ${mux ? ", RCC_DCKCFGR2.CK48MSEL = 0" : ""})`,
+        )
       else {
         const err = Math.abs(f - PHY_HZ) / PHY_HZ
-        if (err > FS_CLOCK_TOLERANCE) problems.push(`PLL48CLK is ${(f / 1e6).toFixed(3)} MHz (${((f / PHY_HZ - 1) * 100).toFixed(2)} %): USB full speed allows ±0.25 % — ${err > FS_CLOCK_LOST ? "nothing gets through" : "long packets fail CRC"}`)
+        // On the F7 PLLSAI P is the way out when the SYSCLK the PLL is set for leaves no PLLQ that divides to 48 MHz.
+        const hint = mux === "PLLQ" ? "; PLLSAI P can give 48 MHz instead (RCC_DCKCFGR2.CK48MSEL = 1)" : ""
+        if (err > FS_CLOCK_TOLERANCE)
+          problems.push(`PLL48CLK${mux ? ` from ${mux}` : ""} is ${(f / 1e6).toFixed(3)} MHz (${((f / PHY_HZ - 1) * 100).toFixed(2)} %): USB full speed allows ±0.25 % — ${err > FS_CLOCK_LOST ? "nothing gets through" : "long packets fail CRC"}${hint}`)
       }
       if (this.hclk() < AHB_MIN_HZ) problems.push(`HCLK ${(this.hclk() / 1e6).toFixed(1)} MHz: the FS core needs 14.2 MHz or more`)
       if (this.peer?.powered && !this.wantsPullUp() && !(this.dctl & SDIS) && this.sensing() && (this.vbusPin() ?? 0) < VBUS_VALID_VOLTS)

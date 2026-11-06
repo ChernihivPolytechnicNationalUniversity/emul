@@ -1,0 +1,93 @@
+/**
+ * The F7's 48 MHz mux (RM0385 §5.3.25, RCC_DCKCFGR2.CK48MSEL): PLL48CLK from the main PLL's Q
+ * (reset) or PLLSAI's P output, f(PLLSAI VCO) / PLLSAIP with PLLSAIP 2, 4, 6, 8 (§5.3.23). The
+ * F429 has PLLSAI but neither the P output nor the mux (RM0090 §6.2): PLLQ only.
+ */
+import { describe, expect, it } from "vitest"
+import { STM32F429ZI, STM32F746IG } from "@/mcu/chip"
+import { Rcc } from "@/mcu/periph/rcc"
+import { Stm32 } from "@/mcu/stm32f429"
+
+const CR = 0x00
+const PLLCFGR = 0x04
+const PLLSAICFGR = 0x88
+const DCKCFGR = 0x8c
+const DCKCFGR2 = 0x90
+const APB2ENR = 0x44
+const CR_HSEON = 1 << 16
+const CR_PLLON = 1 << 24
+const CR_PLLSAION = 1 << 28
+const CK48MSEL = 1 << 27
+
+/** 8 MHz HSE (the bench's), PLLM 4, PLLN 200, PLLP 2, PLLQ 8: 200 MHz SYSCLK, 50 MHz on PLLQ. */
+const PLL_200 = (1 << 22) | 4 | (200 << 6) | (0 << 16) | (8 << 24)
+/** PLLSAIN, PLLSAIP field (0..3 → /2, /4, /6, /8), PLLSAIQ 2, PLLSAIR 2. */
+const sai = (n: number, p: number) => (n << 6) | (p << 16) | (2 << 24) | (2 << 28)
+
+function f7() {
+  const rcc = new Rcc(STM32F746IG.lptim, {}, true, false, false, true)
+  const unsupported: string[] = []
+  rcc.onUnsupported = (what) => unsupported.push(what)
+  rcc.writeWord(CR, rcc.readWord(CR) | CR_HSEON)
+  rcc.writeWord(PLLCFGR, PLL_200)
+  rcc.writeWord(CR, rcc.readWord(CR) | CR_PLLON)
+  return { rcc, unsupported }
+}
+
+describe("RCC_DCKCFGR2.CK48MSEL on the F746", () => {
+  it("resets to PLLQ: PLL48CLK is the main PLL's Q output", () => {
+    const { rcc } = f7()
+    expect(rcc.get("DCKCFGR2") & CK48MSEL).toBe(0)
+    expect(rcc.pll48Source()).toBe("PLLQ")
+    expect(rcc.pll48Hz()).toBe(50e6)
+  })
+
+  it("set, PLL48CLK is PLLSAI P: 0 until PLLSAI locks, then VCO / PLLSAIP", () => {
+    const { rcc } = f7()
+    rcc.writeWord(PLLSAICFGR, sai(192, 3))
+    rcc.writeWord(DCKCFGR2, CK48MSEL)
+    expect(rcc.pll48Source()).toBe("PLLSAI P")
+    expect(rcc.pll48Hz(), "PLLSAI off").toBe(0)
+    rcc.writeWord(CR, rcc.readWord(CR) | CR_PLLSAION)
+    expect(rcc.pll48Hz()).toBe(48e6)
+    // PLLSAIP = 2, 4, 6, 8 from the 2-bit field.
+    for (const [p, div] of [[0, 2], [1, 4], [2, 6], [3, 8]]) {
+      rcc.writeWord(PLLSAICFGR, sai(96, p))
+      expect(rcc.pll48Hz()).toBe(192e6 / div)
+    }
+    // The main PLL off does not stop PLLSAI's output (it shares only the input divider).
+    rcc.writeWord(PLLSAICFGR, sai(192, 3))
+    rcc.writeWord(CR, rcc.readWord(CR) & ~CR_PLLON)
+    expect(rcc.pll48Hz()).toBe(48e6)
+    rcc.writeWord(DCKCFGR2, 0)
+    expect(rcc.pll48Hz(), "back on PLLQ, whose PLL is off").toBe(0)
+  })
+
+  it("leaves the LTDC's pixel clock (PLLSAI R / PLLSAIDIVR) as it was", () => {
+    const { rcc } = f7()
+    rcc.writeWord(PLLSAICFGR, sai(192, 3))
+    rcc.writeWord(DCKCFGR, 1 << 16)
+    rcc.writeWord(APB2ENR, 1 << 26)
+    rcc.writeWord(CR, rcc.readWord(CR) | CR_PLLSAION)
+    expect(rcc.ltdcHz()).toBe(384e6 / 2 / 4)
+  })
+
+  it("reports the kernel clock choices it does not follow, not CK48MSEL or LPTIM1SEL", () => {
+    const { rcc, unsupported } = f7()
+    rcc.writeWord(DCKCFGR2, CK48MSEL | (1 << 24))
+    expect(unsupported).toEqual([])
+    rcc.writeWord(DCKCFGR2, CK48MSEL | (1 << 24) | 1 | (2 << 22) | (1 << 28))
+    expect(unsupported).toEqual(["USART1 kernel clock from SYSCLK (RCC_DCKCFGR2.USART1SEL = 1)", "I2C4 kernel clock from HSI (RCC_DCKCFGR2.I2C4SEL = 2)", "SDMMC1 kernel clock from SYSCLK (RCC_DCKCFGR2.SDMMC1SEL = 1)"])
+    // Written again unchanged: not reported twice.
+    rcc.writeWord(DCKCFGR2, rcc.get("DCKCFGR2"))
+    expect(unsupported).toHaveLength(3)
+  })
+
+  it("is wired on the F746's SoC, not on the F429's (no DCKCFGR2, PLLQ only)", () => {
+    expect(new Stm32(STM32F746IG).rcc.ck48msel).toBe(true)
+    const f4 = new Stm32(STM32F429ZI).rcc
+    expect(f4.ck48msel).toBe(false)
+    expect(f4.pll48Source()).toBeNull()
+    expect(f4.def(DCKCFGR2)).toBeUndefined()
+  })
+})
