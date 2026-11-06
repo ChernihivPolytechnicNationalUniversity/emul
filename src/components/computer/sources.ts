@@ -1,4 +1,4 @@
-import { getDef } from "@/schematic/registry"
+import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import type { PortStatus } from "@/sim/loop"
 import type { UsbStatus } from "@/sim/core-host"
@@ -210,7 +210,8 @@ function nativeSources(
   hids: Record<string, HidStatus>,
 ): SerialSource[] {
   const def = getDef(obj.def)!
-  const cable = doc.parts[partKey(obj.id, part)]?.on !== false
+  // Untouched, the connector is as the board ships it: a Nucleo's CN13 starts with no cable in.
+  const cable = (doc.parts[partKey(obj.id, part)] ?? partInitial(def, part)).on !== false
   const ref = obj.props?.ref ?? ""
   const mine = Object.entries(ports)
     .filter(([, p]) => p.board === obj.id && p.usb)
