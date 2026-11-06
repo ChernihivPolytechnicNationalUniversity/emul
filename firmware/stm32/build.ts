@@ -13,6 +13,8 @@
  *   usb-cdc-f746   the same CDC program on the Open746I-C's Core746I, 48 MHz from PLLSAI P (tests/sim/usb-otgfs-f746.test.ts,
  *                  usb-bench-open746.test.ts); -pllq: CK48MSEL left at PLLQ (50 MHz); -42mhz: PLLSAI P at 42 MHz;
  *                  -vbus: VBUS sensing on (PA9 needs the module's OTG JMP VBUS cap)
+ *   usb-cdc-nucleo the same CDC program on a NUCLEO-F429ZI's CN13 (8 MHz HSE bypass, 168 MHz, PLLQ 7), VBUS sensing on PA9,
+ *                  and the ST-LINK's VCP on USART3 beside it (tests/sim/nucleo-usb.test.ts)
  */
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -45,6 +47,7 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-f746-pllq", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { USB_CLOCK: "1" } },
   { name: "usb-cdc-f746-42mhz", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { USB_CLOCK: "2" } },
   { name: "usb-cdc-f746-vbus", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
+  { name: "usb-cdc-nucleo", target: "stm32f429zi", usbd: ["CDC"] },
 ]
 const USBD_ROOT = process.env.USBD_ROOT ?? "/opt/st/usbd"
 const MIDDLEWARE = "Middlewares/ST/STM32_USB_Device_Library"

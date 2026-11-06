@@ -1,9 +1,9 @@
 import { STM32F429ZI } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import type { BodyShape, ComponentDef, Element, PartDef, PinDef, PinKind, Side } from "../types"
+import type { BodyShape, ComponentDef, Element, ModelElement, PartDef, PinDef, PinKind, Side } from "../types"
 import { LED_COLORS } from "./basic"
-import { BOARD_MM, boardArt, CN7_SHIFT, FRAME, PITCH, ZIO } from "./nucleo-f429zi-art"
+import { BOARD_MM, boardArt, CN7_SHIFT, FRAME, OTG, PITCH, ZIO } from "./nucleo-f429zi-art"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
@@ -204,6 +204,11 @@ const parts: PartDef[] = [
   { type: "button", id: "B1", label: "USER", ...cell({ x: 7.75, y: 127.05 }), size: 1.4, mcu: "PC13", printed: true },
   { type: "button", id: "RESET", label: "RESET", ...cell({ x: 62.38, y: 127.05 }), size: 1.4, mcu: "NRST", printed: true },
   { type: "usb", id: "USB", label: "CN1 USB", ...cell({ x: 48.95, y: 0.5 }), side: "top", initial: { on: true } },
+  // USB OTG FS (UM1974 §7.10): the Micro-AB receptacle CN13 on the bottom edge, no cable in as
+  // shipped; LD7 (red) lights on U12's over-current FAULT, LD8 (green) while VBUS is up.
+  { type: "usb", id: "CN13", label: "CN13 USB OTG", ...cell(OTG.cn13), side: "bottom", initial: { on: false } },
+  { type: "led", id: "LD7", label: "LD7", ...cell(OTG.ld7), color: "#ef4444", printed: true },
+  { type: "led", id: "LD8", label: "LD8", ...cell(OTG.ld8), color: "#22c55e", printed: true },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -218,6 +223,13 @@ const GND = gndPins[0]
 const V5 = "CN8-9"
 const V3V3 = "CN8-7"
 const NRST = "CN8-5"
+/** CN13 pin 1, the USB_VBUS net of MB1137 sheet 4 (U12's OUT, C54, R35, R68). */
+const OTG_VBUS = "$otgvbus"
+
+/** U12 STMPS2151STR (DocID013793 Rev 7): 90 mΩ at 5 V (Table 9), 0.8 A current limit (Table 11, typ), EN high ≥ 2.0 V, low ≤ 0.8 V (Table 16). */
+const STMPS2151 = { ron: 0.09, ilimit: 0.8, enOn: 2.0, enOff: 0.8 }
+/** T2 (9013, NPN) switching LD8: a small-signal hFE, saturated here by a wide margin. */
+const T2_BETA = 200
 
 /** LED series resistors are roughly what the MB1137 fits; forward drops come from the LED palette. */
 const led = (mcu: string, part: string, color: keyof typeof LED_COLORS, r: number): Element[] => [
@@ -229,7 +241,7 @@ const led = (mcu: string, part: string, color: keyof typeof LED_COLORS, r: numbe
  * Internal MCU pins that reach no header are named "$<MCU pin>" ($PB7); the inspector lists
  * their drivers next to the part (LED, button) that hangs on them.
  */
-const model: Element[] = [
+const model: ModelElement[] = [
   { kind: "SHORT", nodes: gndPins },
   { kind: "GND", node: GND },
   // Power tree (UM1974 §6.3). The host's USB port arrives through CN1 when the cable is in and
@@ -262,11 +274,46 @@ const model: Element[] = [
   // B1 USER pulls PC13 up to 3.3 V against its 100 kΩ pull-down.
   { kind: "R", a: "$PC13", b: GND, value: 100e3 },
   { kind: "SW", a: "$PC13", b: V3V3, part: "B1", closed: "pressed" },
+  // USB OTG FS on CN13 (MB1137 sheet 4 "USB", UM1974 §7.10 Table 10). A PC on the cable gives 5 V
+  // on VBUS. VBUS reaches nothing that powers the board: U12 is a high-side switch from +5V *out*
+  // to VBUS (host mode), off with EN low and then blocking reverse current (DocID013793 §3.4), so
+  // CN13 cannot power the Nucleo (UM1974 §7.10 warning) — the board runs from CN1 (JP3 on U5V),
+  // VIN or E5V.
+  { kind: "V", plus: "$otghost", minus: GND, value: 5 },
+  { kind: "SW", a: "$otghost", b: OTG_VBUS, part: "CN13", closed: "on" },
+  { kind: "C", a: OTG_VBUS, b: GND, value: 4.7e-6, hidden: true, label: "C54" },
+  // U12 STMPS2151STR: IN on +5V, OUT on VBUS, EN on PG6 through SB187 (closed on all but the
+  // F303ZE) with R72 10 kΩ holding it off. Driving PG6 high makes the board a host's 5 V source.
+  { kind: "REG", in: "$5v", out: OTG_VBUS, gnd: GND, value: 6, dropout: 0, rdrop: STMPS2151.ron, imax: STMPS2151.ilimit, en: "$PG6", enOn: STMPS2151.enOn, enOff: STMPS2151.enOff, label: "U12 STMPS2151" },
+  { kind: "R", a: "$PG6", b: GND, value: 10e3, label: "R72" },
+  // U12's open-drain FAULT, held up by R71 47 kΩ, reaches PG7 through SB185 and JP4 (both fitted);
+  // LD7 (red) and R61 620 Ω hang from +3V3_PER (+3V3 through SB2) onto it, lit only while FAULT
+  // pulls low. FAULT asserts on over-current in host mode, which emul does not model: it stays high.
+  { kind: "R", a: V3V3, b: "$PG7", value: 47e3, label: "R71" },
+  { kind: "R", a: V3V3, b: "$ld7a", value: 620, label: "R61" },
+  { kind: "D", anode: "$ld7a", cathode: "$PG7", vf: LED_COLORS.red.vf, part: "LD7" },
+  // LD8 (green): VBUS through R68 47 kΩ / R69 22 kΩ turns T2 on, which sinks LD8 and R64 330 Ω
+  // from +3V3_PER — VBUS from a PC or from U12 alike.
+  { kind: "R", a: OTG_VBUS, b: "$t2b", value: 47e3, label: "R68" },
+  { kind: "R", a: "$t2b", b: GND, value: 22e3, label: "R69" },
+  { kind: "Q", polarity: "npn", b: "$t2b", c: "$ld8k", e: GND, beta: T2_BETA },
+  { kind: "R", a: V3V3, b: "$ld8a", value: 330, label: "R64" },
+  { kind: "D", anode: "$ld8a", cathode: "$ld8k", vf: LED_COLORS.green.vf, part: "LD8" },
+  // VBUS sensing: USB_VBUS through R35 10 kΩ and SB127 (fitted) to PA9, so PA9 sees VBUS itself
+  // (the pad draws next to nothing). ID goes to PA10 through SB125; a Micro-B plug leaves it open.
+  { kind: "R", a: OTG_VBUS, b: "$PA9", value: 10e3, label: "R35" },
+  // D− and D+ straight to PA11/PA12 through SB133/SB132 (closed), no series resistors; the PC's
+  // port holds both down with 15 kΩ (USB 2.0 §7.1.5) while the cable is in. D6 (ESDA6V1BC6, 6.1 V
+  // breakdown) on VBUS, ID, D− and D+ conducts at none of their levels and is left out.
+  { kind: "SW", a: "$PA11", b: "$otgdm", part: "CN13", closed: "on" },
+  { kind: "SW", a: "$PA12", b: "$otgdp", part: "CN13", closed: "on" },
+  { kind: "R", a: "$otgdm", b: GND, value: 15e3, hidden: true, label: "PC's D− pull-down" },
+  { kind: "R", a: "$otgdp", b: GND, value: 15e3, hidden: true, label: "PC's D+ pull-down" },
   // Two header pins on one MCU pin share one driver.
   ...[...byMcu.values()].filter((ids) => ids.length > 1).map((ids): Element => ({ kind: "SHORT", nodes: ids })),
   // The MCU itself: supply load, NRST pull-up, and a GPIO driver behind every header pin
   // and every internal pin (LEDs, button), with the datasheet ratings.
-  ...mcuModel(STM32F429ZI, { vdd: "$3v3", gnd: GND, nrst: NRST, pads: ["$PB7", "$PB14", "$PC13", ...[...byMcu.values()].map((ids) => ids[0])] }),
+  ...mcuModel(STM32F429ZI, { vdd: "$3v3", gnd: GND, nrst: NRST, pads: ["$PB7", "$PB14", "$PC13", "$PA9", "$PA10", "$PA11", "$PA12", "$PG6", "$PG7", ...[...byMcu.values()].map((ids) => ids[0])] }),
 ]
 
 export const nucleoF429zi: ComponentDef = {
@@ -275,6 +322,8 @@ export const nucleoF429zi: ComponentDef = {
   board: { vendor: "STMicroelectronics", mcu: "STM32F429ZI", mhz: 180, volts: 3.3, tags: ["ST-LINK"], photo: "nucleo-f429zi.webp", core: "Cortex-M4F", memory: "2 MB / 256 KB", onBoard: ["ST-LINK", "Ethernet", "USB OTG"], alias: "Nucleo-144", printed: "MB1137" },
   description: "STM32F429ZI",
   keywords: ["STM32", "STM32F429ZI", "NUCLEO-F429ZI", "Nucleo", "Nucleo-144", "MB1137", "ST-LINK", "Cortex-M4"],
+  // OTG FS on PA11/PA12 to CN13 (not CN1, the ST-LINK's): plugged, the PC sees whatever the firmware makes of it.
+  nativeUsb: { part: "CN13" },
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
@@ -296,8 +345,11 @@ export const nucleoF429zi: ComponentDef = {
     // MCU: STM32F429ZIT6, Cortex-M4F 180 MHz, 2 MB Flash, 256 KB SRAM
     // Virtual COM port: USART3, TX PD8, RX PD9 (via ST-LINK)
     "Virtual COM port": "USART3 on PD8/PD9",
-    // USB OTG FS: DM PA11, DP PA12, VBUS PA9, ID PA10, PWR_EN PG6, OVRCR PG7
-    "USB OTG FS": "PA11/PA12, VBUS PA9",
+    // USB OTG FS on CN13 (Micro-AB): D− PA11, D+ PA12 (SB133/SB132), VBUS PA9 through R35 10 kΩ (SB127), ID PA10
+    //   (SB125); U12 STMPS2151 VBUS switch EN on PG6 (SB187, R72 10 kΩ pull-down), its FAULT on PG7 (SB185, JP4) with
+    //   LD7 red; LD8 green while VBUS is up (T2). CN13 does not power the board: CN1 (JP3 on U5V), VIN or E5V does.
+    //   Host mode (PG6 high, U12's 5 V out, over-current) has no device to talk to: not modelled
+    "USB OTG FS": "CN13, PA11/PA12, VBUS PA9",
     // Ethernet RMII: REF_CLK PA1, MDIO PA2, MDC PC1, CRS_DV PA7, RXD0 PC4, RXD1 PC5, TX_EN PG11, TXD0 PG13, TXD1 PB13
     "Ethernet RMII": "RMII, UM1974 Table 16",
     // Source: ST UM1974, Table 16
@@ -332,8 +384,14 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "USB power tree to 3.3V", test: "tests/sim/nucleo.test.ts" },
       { what: "Unplugging USB stops the core", test: "tests/firmware/nucleo-fw.test.ts" },
       { what: "Reflash restarts the core", test: "tests/sim/reflash.test.ts" },
+      { what: "USB device on CN13 enumerates", cite: { page: 27, at: "§7.10" }, test: "tests/sim/nucleo-usb.test.ts" },
+      { what: "VBUS sensed on PA9", cite: { doc: "st-mb1137-sch", page: 2, at: "R35, SB127" }, test: "tests/sim/nucleo-usb.test.ts" },
+      { what: "CN13 cannot power the board", cite: { page: 27, at: "§7.10 Warning" }, test: "tests/sim/nucleo-usb.test.ts" },
+      { what: "LD8 lights with VBUS", cite: { doc: "st-mb1137-sch", page: 4, at: "T2, LD8" }, test: "tests/sim/nucleo-usb.test.ts" },
+      { what: "U12 VBUS switch on PG6", cite: { doc: "st-mb1137-sch", page: 4, at: "U12" }, test: "tests/sim/nucleo-usb.test.ts" },
+      { what: "ST-LINK VCP beside CN13", test: "tests/sim/nucleo-usb.test.ts" },
     ],
-    notModelled: [{ what: "No ST-LINK SWD protocol" }, { what: "No ST-LINK mass storage" }, { what: "No Ethernet MAC or PHY" }, { what: "No USB OTG peripheral" }],
+    notModelled: [{ what: "No ST-LINK SWD protocol" }, { what: "No ST-LINK mass storage" }, { what: "No Ethernet MAC or PHY" }, { what: "No USB host mode" }, { what: "No U12 over-current fault (LD7)" }],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]
