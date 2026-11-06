@@ -190,9 +190,26 @@
         "Dimmer.ino": "d4b17f89"
       },
       "sources": "988a1284b491120357b2d274946935c197f82c1733bdddd322f2c1ace89b6f12",
-      "toolchain": "cb3a258799307a1de493c33fcaa04c8d6e5e822025ab07a8e25a85d29b633faf",
+      "toolchain": "6f00c03dba527b8507c388119532b2510ef15faca62e13a624136f76eefd3d99",
       "elf": "nano-dimmer.U1.elf",
       "bytes": 71324
+    }
+  },
+  "nano-ds18b20": {
+    "U1": {
+      "target": "atmega328p",
+      "options": {
+        "opt": "-Os",
+        "fcpu": 16000000,
+        "arduino": "nano"
+      },
+      "files": {
+        "Simple.ino": "50ae9011"
+      },
+      "sources": "41cd7aafad3c8a138abea54d6558a722a4676d168ee8965e4212cae8c0170e84",
+      "toolchain": "6f00c03dba527b8507c388119532b2510ef15faca62e13a624136f76eefd3d99",
+      "elf": "nano-ds18b20.U1.elf",
+      "bytes": 128440
     }
   },
   "netduino-blink": {

@@ -1,5 +1,5 @@
 import * as React from "react"
-import type { Damage, PartState } from "@/schematic/types"
+import type { Damage, PartState, PartStatus } from "@/schematic/types"
 import type { Reading } from "./engine"
 import type { DisplayFrame, SimReadout } from "./use-simulation"
 import { angleOf, screenOf, type Screen } from "./screen"
@@ -17,11 +17,13 @@ export type ObjectSim = {
   screen: Screen | undefined
   /** A servo model's horn angle, degrees. */
   angle: number | undefined
+  /** What a sensor model shows on its `status` tag. */
+  status: PartStatus | undefined
 }
 
 const NO_PARTS: Record<string, LivePart> = {}
 const NO_READINGS: readonly Reading[] = []
-const IDLE: ObjectSim = { live: false, parts: NO_PARTS, damage: undefined, display: undefined, pixels: undefined, screen: undefined, angle: undefined }
+const IDLE: ObjectSim = { live: false, parts: NO_PARTS, damage: undefined, display: undefined, pixels: undefined, screen: undefined, angle: undefined, status: undefined }
 
 function samePixels(a: readonly number[] | undefined, b: readonly number[] | undefined) {
   if (a === b) return true
@@ -35,6 +37,15 @@ function pixelsOf(snapshot: unknown): readonly number[] | undefined {
   const colors = (snapshot as { colors?: unknown } | undefined)?.colors
   return Array.isArray(colors) && colors.length ? (colors as number[]) : undefined
 }
+
+/** A digital part's `status` tag, if its snapshot has one; progress kept to 2 % steps so a conversion repaints 50 times, not every frame. */
+function statusOf(snapshot: unknown): PartStatus | undefined {
+  const status = (snapshot as { status?: PartStatus } | undefined)?.status
+  if (!status || typeof status.text !== "string") return undefined
+  return status.progress === undefined ? status : { ...status, progress: Math.round(status.progress * 50) / 50 }
+}
+
+const sameStatus = (a: PartStatus | undefined, b: PartStatus | undefined) => a === b || (!!a && !!b && a.text === b.text && a.tone === b.tone && a.progress === b.progress && a.title === b.title)
 
 function samePart(a: LivePart, b: LivePart) {
   return a.level === b.level && a.amps === b.amps && a.on === b.on && a.pressed === b.pressed && a.x === b.x && a.y === b.y
@@ -57,6 +68,7 @@ const sameView = (a: ObjectSim, b: ObjectSim) =>
   a.display === b.display &&
   a.screen?.version === b.screen?.version &&
   a.angle === b.angle &&
+  sameStatus(a.status, b.status) &&
   samePixels(a.pixels, b.pixels) &&
   sameParts(a.parts, b.parts)
 
@@ -179,6 +191,7 @@ export class SimStore {
       pixels: pixelsOf(digital),
       screen: screenOf(digital),
       angle: angleOf(digital),
+      status: statusOf(digital),
     }
   }
 }

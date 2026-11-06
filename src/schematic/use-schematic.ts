@@ -480,9 +480,10 @@ export function useSchematic(grid: number) {
       setDoc((d) => {
         const objects = [...d.objects]
         for (const o of clip.objects) {
-          const prefix = getDef(o.def)?.prefix
+          const def = getDef(o.def)
           const next: PlacedObject = { ...o, id: ids.get(o.id)!, x: o.x + sdx, y: o.y + sdy }
-          if (prefix) next.props = { ...o.props, ref: nextRef(objects, prefix) }
+          if (def?.prefix) next.props = { ...o.props, ref: nextRef(objects, def.prefix) }
+          if (def?.noCopy?.length && next.props) next.props = Object.fromEntries(Object.entries(next.props).filter(([k]) => !def.noCopy!.includes(k)))
           objects.push(next)
         }
         const wires = clip.wires

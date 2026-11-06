@@ -22,7 +22,6 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Slider } from "@/components/ui/slider"
 import { familyOf, swapsFor } from "@/schematic/families"
 import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
@@ -44,6 +43,8 @@ function powerLabel(p: PowerStatus): string {
   }
 }
 import { LiveReadings } from "./LiveReadings"
+import { RangeEditor } from "./RangeEditor"
+import { Ds18b20Panel } from "./Ds18b20Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
 
@@ -204,6 +205,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
               <SerialStatus summary={serialOf(object.id)!} live={sim.live} onOpen={onOpenSerial} />
             </Section>
           )}
+          {def.id === "ds18b20" && (
+            <Section id="sensor" label="Sensor" sections={sections}>
+              <Ds18b20Panel object={object} sim={sim} onChange={(patch) => onChange(object.id, patch)} />
+            </Section>
+          )}
           {def.id === "eeprom-24c" && (
             <Section id="memory" label="Memory" sections={sections}>
               <EepromPanel object={object} sim={sim} />
@@ -359,28 +365,8 @@ function PropEditor({ field, value, onChange }: { field: PropField; value: strin
           </Select>
         </Field>
       )
-    case "range": {
-      const n = Number(value)
-      return (
-        <Field>
-          <div className="flex items-center justify-between">
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <FieldDescription className="tabular-nums">
-              {Number.isFinite(n) ? n : field.min}
-              {field.unit ? ` ${field.unit}` : ""}
-            </FieldDescription>
-          </div>
-          <Slider
-            id={id}
-            min={field.min}
-            max={field.max}
-            step={field.step}
-            value={Number.isFinite(n) ? n : field.min}
-            onValueChange={(v) => onChange(String(Array.isArray(v) ? v[0] : v))}
-          />
-        </Field>
-      )
-    }
+    case "range":
+      return <RangeEditor field={field} value={value} onChange={onChange} id={id} />
   }
 }
 

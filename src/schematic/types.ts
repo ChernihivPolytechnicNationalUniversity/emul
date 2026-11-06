@@ -269,6 +269,20 @@ export type PartDef =
       w: number
       h: number
     }
+  | {
+      /**
+       * A read-only tag the digital model fills (`PartStatus` in its snapshot): a sensor's value and
+       * what it is doing. Centred on (x, y), never wider than `w` cells, so sensors side by side keep
+       * apart. Before a run it shows `idle(props)` muted — what is set, not what is read.
+       */
+      type: "status"
+      id: string
+      label: string
+      x: number
+      y: number
+      w: number
+      idle?: (props: Record<string, string>) => string
+    }
 
 // --- electrical model ---------------------------------------------------------
 
@@ -427,7 +441,20 @@ export type PropField =
   /** A number with an SI prefix in a fixed unit, stored as "4.7 kΩ". `placeholder` is shown when empty (a value the model derives). */
   | { key: string; label: string; type: "quantity"; unit: string; placeholder?: string }
   | { key: string; label: string; type: "select"; options: { value: string; label: string }[] }
-  | { key: string; label: string; type: "range"; min: number; max: number; step: number; /** Shown after the value. */ unit?: string }
+  | {
+      key: string
+      label: string
+      type: "range"
+      min: number
+      max: number
+      step: number
+      /** Shown after the value. */
+      unit?: string
+      /** A number box beside the slider: any value in min…max, not only the slider's steps (a temperature typed exactly). */
+      entry?: boolean
+      /** Values marked under the slider (85 °C, a DS18B20's power-on reading). */
+      marks?: number[]
+    }
 
 export type ModelElement = Element & { label?: string }
 
@@ -499,6 +526,8 @@ export type ComponentDef = {
   prefix?: string
   /** Default props (value, color…); overridable per placed object. */
   defaults?: Record<string, string>
+  /** Props a copy does not take: what makes the part itself (a 1-Wire sensor's serial, so the copy gets its own ROM code). */
+  noCopy?: readonly string[]
   /** Extra "{key}" substitutions for the body text computed from the props (a label that combines several). */
   derive?: (props: Record<string, string>) => Record<string, string>
   /** Editable props. `ref` is added automatically for components with a prefix. */
@@ -676,6 +705,15 @@ export type Wire = {
 }
 
 /** `x`/`y`: where a panel was pressed, in its own pixels. `turns`: detents a knob has been turned clockwise. */
+/** What a model shows on its part's `status` tag: a short text, how it reads, a progress bar, the whole story on hover. */
+export type PartStatus = {
+  text: string
+  tone: "idle" | "busy" | "warn" | "error" | "off"
+  /** 0–1: how far a timed operation has come (a conversion). */
+  progress?: number
+  title: string
+}
+
 export type PartState = { on?: boolean; pressed?: boolean; x?: number; y?: number; turns?: number }
 
 /** A component destroyed by the simulation. Lives in the simulation, not the document. */

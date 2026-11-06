@@ -43,6 +43,9 @@ const SKETCHES: Sketch[] = [
   { name: "ssd1306", files: [{ url: `${GH}/adafruit/Adafruit_SSD1306/2.5.17/examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino`, as: "ssd1306_128x64_i2c.ino" }] },
   { name: "keypad-hello", files: [{ url: `${GH}/Chris--A/Keypad/3.1.1/examples/HelloKeypad/HelloKeypad.ino`, as: "HelloKeypad.ino" }] },
   { name: "shiftout-hello", files: [{ url: `${DOCS}/tutorials/communication/guide-to-shift-out/guide-to-shift-out.md`, as: "ShftOut11.ino", extract: "first-arduino-block" }] },
+  // DallasTemperature 4.0.6's own examples on OneWire 2.3.8 (the image strips examples/: fetched at the tag).
+  { name: "ds18b20-simple", files: [{ url: `${GH}/milesburton/Arduino-Temperature-Control-Library/v4.0.6/examples/Simple/Simple.ino`, as: "Simple.ino" }] },
+  { name: "ds18b20-tester", files: [{ url: `${GH}/milesburton/Arduino-Temperature-Control-Library/v4.0.6/examples/Tester/Tester.ino`, as: "Tester.ino" }] },
   // The palette's own example (src/schematic/examples/nano-dimmer.ts), from this repository.
   { name: "dimmer", files: [{ url: "examples/dimmer/Dimmer.ino", as: "Dimmer.ino", local: true }] },
   {

@@ -375,6 +375,16 @@ export const UsbI2cIcon = make(
   </>,
 )
 
+/** A TO-92 thermometer: the D-shaped body, three leads, a thermometer bulb on its face. */
+export const ThermometerIcon = make(
+  "ThermometerIcon",
+  <>
+    <path d="M6 14h12v-4a6 6 0 0 0-12 0z" />
+    <path d="M8 14v8M12 14v8M16 14v8M12 5v5" />
+    <circle cx={12} cy={10.5} r={1} />
+  </>,
+)
+
 export const UsbUartIcon = make(
   "UsbUartIcon",
   <>

@@ -3,7 +3,7 @@ import { FlameIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { objectSize, orientationOf, placedText, type Orientation } from "@/schematic/geometry"
 import { getDef, partInitial } from "@/schematic/registry"
-import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PlacedObject } from "@/schematic/types"
+import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
 import { grownAt, isPrintedName, printedGrowth, TYPE_B_PLUG_MM, usbDrawing, usbLabelBelow } from "@/schematic/printed-text"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
@@ -151,6 +151,8 @@ export const ComponentView = React.memo(function ComponentView({
               screen={p.type === "screen" ? live.screen : undefined}
               angle={p.type === "horn" ? live.angle : p.type === "knob" ? ((parts[key]?.turns ?? 0) * 360) / (Number(props.detents) || 20) : undefined}
               pixel={p.type === "pixel" ? (live.pixels?.[p.index] ?? (live.live ? 0 : undefined)) : undefined}
+              status={p.type === "status" ? (live.live ? live.status : p.idle ? { text: p.idle(props), tone: "idle", title: `${p.label} · set` } : undefined) : undefined}
+              statusLive={live.live}
               mirror={mirror}
               textScale={detail.textScale}
               partText={partText}
@@ -556,6 +558,34 @@ function parseColor(css: string): [number, number, number] {
   return rgb
 }
 
+const STATUS_TONE: Record<PartStatus["tone"], { box: string; text: string; bar: string }> = {
+  idle: { box: "fill-background stroke-foreground/40", text: "fill-foreground", bar: "fill-sky-500" },
+  busy: { box: "fill-sky-50 stroke-sky-500 dark:fill-sky-950", text: "fill-sky-900 dark:fill-sky-100", bar: "fill-sky-500" },
+  warn: { box: "fill-amber-50 stroke-amber-500 dark:fill-amber-950", text: "fill-amber-900 dark:fill-amber-100", bar: "fill-amber-500" },
+  error: { box: "fill-red-50 stroke-red-500 dark:fill-red-950", text: "fill-red-800 dark:fill-red-100", bar: "fill-red-500" },
+  off: { box: "fill-muted stroke-foreground/25", text: "fill-muted-foreground", bar: "fill-muted-foreground" },
+}
+
+/** A model's status tag over a sensor: its value, coloured by what it is doing, a bar for a timed operation, the story on hover. */
+function StatusTag({ part, g, status, live, textScale, partText }: { part: Extract<PartDef, { type: "status" }>; g: (v: number) => number; status: PartStatus; live: boolean; textScale: number; partText: (x: number, y: number) => string | undefined }) {
+  const tone = STATUS_TONE[status.tone]
+  const w = g(part.w)
+  const h = g(0.62)
+  const x = g(part.x) - w / 2
+  const y = g(part.y) - h / 2
+  const bar = status.progress !== undefined ? Math.max(0, Math.min(1, status.progress)) : undefined
+  return (
+    <g data-status={part.id} className={cn(!live && "opacity-60")}>
+      <title>{status.title}</title>
+      <rect x={x} y={y} width={w} height={h} rx={g(0.12)} className={tone.box} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      {bar !== undefined && <rect x={x + g(0.06)} y={y + h - g(0.1)} width={(w - g(0.12)) * bar} height={g(0.05)} rx={g(0.025)} className={tone.bar} stroke="none" />}
+      <text x={g(part.x)} y={g(part.y) + g(0.1)} fontSize={g(0.3 * textScale)} textAnchor="middle" transform={partText(g(part.x), g(part.y))} className={cn(tone.text, "stroke-none font-mono tabular-nums")}>
+        {status.text}
+      </text>
+    </g>
+  )
+}
+
 /** A servo horn: a two-armed arm around the output spline, turned to the model's angle. */
 function Horn({ part, g, angle }: { part: Extract<PartDef, { type: "horn" }>; g: (v: number) => number; angle: number | undefined }) {
   const cx = g(part.x)
@@ -698,6 +728,8 @@ export function Part({
   pixel,
   screen,
   angle,
+  status,
+  statusLive,
   mirror,
   textScale,
   partText,
@@ -716,6 +748,9 @@ export function Part({
   screen?: Screen
   /** A horn's or knob's angle in degrees, clockwise from straight up. */
   angle?: number
+  /** A status tag's content: the model's while it runs, the set value before. */
+  status?: PartStatus
+  statusLive?: boolean
   mirror: boolean
   textScale: number
   partText: (x: number, y: number) => string | undefined
@@ -736,6 +771,8 @@ export function Part({
   if (part.type === "screen") return <ScreenGlass part={part} g={g} screen={screen} backlight={level ?? 0} />
 
   if (part.type === "horn") return <Horn part={part} g={g} angle={angle} />
+
+  if (part.type === "status") return status ? <StatusTag part={part} g={g} status={status} live={!!statusLive} textScale={textScale} partText={partText} /> : null
 
   if (part.type === "knob") return <Knob part={part} g={g} angle={angle ?? 0} turns={state.turns ?? 0} title={title} onChange={onChange} />
 

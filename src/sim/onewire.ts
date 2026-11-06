@@ -106,8 +106,8 @@ export abstract class OneWireSlave implements DigitalPart {
   protected abstract onFunction(command: number, time: number): void
   /** Bytes the master writes after the function command. */
   protected onData(_byte: number, _time: number): void {}
-  /** A reset pulse ended (every device on the line sees it). */
-  protected onReset(_time: number): void {}
+  /** A reset pulse of `low` seconds ended (every device on the line sees it). */
+  protected onReset(_time: number, _low: number): void {}
   /** Whether ALARM SEARCH finds this device. */
   protected alarm(): boolean {
     return false
@@ -130,14 +130,21 @@ export abstract class OneWireSlave implements DigitalPart {
   abstract snapshot(): unknown
 
   reset() {
+    this.dropBus(0)
+    this.dq = true
+  }
+
+  /** The device lost power (or starts): forget the bus state and let go of DQ at `time`. */
+  protected dropBus(time: number) {
     this.phase = { kind: "idle" }
     this.fallAt = -Infinity
     this.ownUntil = -Infinity
     this.readSlot = false
+    this.readsIdle = false
+    this.functionStarted = false
     this.outBits.length = 0
     this.bits = this.shift = 0
-    this.dq = true
-    this.setDq(null, 0)
+    this.setDq(null, time)
   }
 
   drive(pin: string): boolean | null {
@@ -206,7 +213,7 @@ export abstract class OneWireSlave implements DigitalPart {
       this.outBits.length = 0
       this.readsIdle = false
       this.bits = this.shift = 0
-      this.onReset(time)
+      this.onReset(time, low)
       if (!this.alive()) return
       const start = time + ONEWIRE_PRESENCE_DELAY
       this.setDq(false, start)

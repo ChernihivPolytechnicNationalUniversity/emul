@@ -32,6 +32,7 @@ export const PART_FILES: Record<string, () => Promise<{ defs: ComponentDef[] }>>
   "usb-uart": () => import("./components/usb-uart"),
   "logic-analyser": () => import("./components/logic-analyser"),
   "ch341a": () => import("./components/ch341a"),
+  "ds18b20": () => import("./components/ds18b20"),
   "basic": () => import("./components/basic"),
   "polyfuse": () => import("./components/polyfuse"),
   "rgb-led": () => import("./components/rgb-led"),
