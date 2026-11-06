@@ -132,6 +132,17 @@ describe("USB OTG FS device: CubeMX CDC on a Black Pill F411", () => {
     expect.soft(b.mcu.usbHost.state).toBe("configured")
   })
 
+  it("a power-on reset (the cable is the board's supply) starts the core's clock at 0: the PC enumerates it again", () => {
+    const b = blackPill("usb-cdc")
+    b.run(0.5)
+    b.mcu.usbCommand({ kind: "vbus", on: false })
+    b.run(0.2)
+    b.mcu.reset("por")
+    b.mcu.usbCommand({ kind: "vbus", on: true })
+    b.run(0.6)
+    expect(b.mcu.usbHost.state, b.mcu.usbHost.transcript.slice(-6).join("\n")).toBe("configured")
+  })
+
   it("PLLQ at 50 MHz (+4.2 %): nothing gets through — device descriptor read/64, error -71", () => {
     const b = blackPill("usb-cdc-50mhz")
     b.run(1)

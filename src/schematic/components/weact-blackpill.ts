@@ -294,6 +294,8 @@ function blackPill(chip: ChipProfile, id: string): ComponentDef {
     description: chip.name.slice(0, 11),
     keywords: ["STM32", chip.name.slice(0, 11), "Black Pill", "WeAct", "Cortex-M4"],
     board: { vendor: "WeAct Studio", mcu: chip.name.slice(0, 11), mhz: chip.line === "f411" ? 100 : 84, volts: 3.3, tags: ["USB-C"], photo: "weact-blackpill-f411.webp", core: "Cortex-M4F", memory: BLACKPILL_MEMORY[chip.name.slice(0, 11)], onBoard: ["LED", "user button", "USB-C"], alias: "Black Pill" },
+    // OTG FS on PA11/PA12 to the board's USB connector: plugged, the PC sees whatever the firmware makes of it.
+    nativeUsb: { part: "USB" },
     category: "boards",
     icon: BoardIcon,
     prefix: "U",
@@ -373,7 +375,7 @@ const record = (m: McuSheet): Datasheet => ({
     { what: "BOOT1 held low by R3", test: "tests/sim/blackpill.test.ts" },
     { what: "PC13 burns past 3 mA", test: "tests/sim/blackpill-blink.test.ts" },
   ],
-  notModelled: [{ what: "No USB or DFU bootloader" }, { what: "U3 SPI flash not fitted" }, { what: "No SWD wire protocol" }, { what: "No SB1 solder bridge" }],
+  notModelled: [{ what: "No DFU bootloader" }, { what: "U3 SPI flash not fitted" }, { what: "No SWD wire protocol" }, { what: "No SB1 solder bridge" }],
 })
 
 const RECORDS: Record<string, Datasheet> = {

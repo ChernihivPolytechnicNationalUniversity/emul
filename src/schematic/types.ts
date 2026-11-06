@@ -554,6 +554,12 @@ export type ComponentDef = {
    * channel of the PC's Logic tab, in its lead's colour — no probe held on the field.
    */
   analyser?: { channels: string[]; usb: string; colors: string[] }
+  /**
+   * The MCU's own USB (an STM32's OTG FS on PA11/PA12) behind the board's connector `part`: with the
+   * cable in, the PC powers VBUS and sees what the firmware makes of the port — a CDC serial port in
+   * the Computer tab, a HID device, or an "Unknown USB Device" and why — with no wire on the field.
+   */
+  nativeUsb?: { part: string }
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */

@@ -1212,7 +1212,6 @@ export class Stm32 {
       this.rcc.set("CSR", ((this.rcc.get("CSR") & 0x00ffffff) | (1 << 26) | flag) >>> 0)
     }
     this.synced.clear()
-    this.synced.set(this.usbLink, this.cpu.cycles)
     this.frozen.clear()
     this.lowPower = null
     this.lptimInterruptHeldInStop = false
@@ -1239,6 +1238,9 @@ export class Stm32 {
       if (this.flash.iwdgHardware()) this.iwdg.hardwareStart()
     } else this.cpu.halted = new CpuHalt("fault", "no firmware loaded", 0)
     this.cpu.dbg?.onReset()
+    // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.
+    this.synced.set(this.usbLink, this.cpu.cycles)
+    this.schedule()
   }
 
   private refreshLptimClock(hclk = this.rcc.clocks().hclk) {

@@ -12,6 +12,8 @@ import { wireCurrents } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { SerialOutbox, type SerialDelta } from "./serial-log"
+import type { LineCoding } from "@/usb/descriptors"
+import type { UsbDeviceInfo, UsbEvent } from "@/usb/host"
 import { bounceFlips, bounceSeed } from "./bounce"
 import { nextPulseEdge, pulseHigh, pulseTiming, type PulseEdge, type PulseTiming } from "./pulse"
 import { createDigitalPart, type DigitalPart } from "./digital"
@@ -436,6 +438,8 @@ export type PortStatus = {
   openedAt: number
   /** The MCU pads on the port's two lines, for the Computer tab's diagnosis. */
   line: PortLine
+  /** A port the MCU makes itself over its own USB (CDC ACM): which device the PC enumerated, and its function. */
+  usb?: { fn: number; vid: number; pid: number; product: string | null; manufacturer: string | null; serial: string | null }
 }
 
 /** An MCU pad on a port's line. */
@@ -449,6 +453,38 @@ export type PortLine = { listen: LinePad[]; drive: LinePad[] }
 
 /** How long a "reset board" holds DTR the other way: the IDE's pulse before an upload is about this. */
 const DTR_PULSE_S = 0.05
+/** tcsendbreak(fd, 0) on Linux: a quarter of a second, which cdc-acm turns into SEND_BREAK 250 ms. */
+const USB_BREAK_MS = 250
+
+/**
+ * A CDC ACM function of a board's own USB as the PC's port (ttyACM / COMn): there once the PC has
+ * enumerated the device, gone (not `present`) when the cable or the firmware takes it away. The
+ * PC's settings stay, and a port left open is opened again when the device comes back, as a
+ * serial monitor that reconnects does.
+ */
+type UsbPort = {
+  id: string
+  board: string
+  fn: number
+  present: boolean
+  device: UsbDeviceInfo | null
+  open: boolean
+  dtr: boolean
+  rts: boolean
+  format: UartFormat
+  openedAt: number
+  pulseUntil: number
+  text: string
+  textDecoder: TextDecoder
+  readonly outbox: SerialOutbox
+}
+
+/** A port's line settings as CDC line coding (PSTN §6.3.11). */
+function lineCoding(f: UartFormat): LineCoding {
+  const parity = ({ none: 0, odd: 1, even: 2, mark: 3, space: 4 } as const)[f.parity]
+  const stopBits = f.stopBits === 2 ? 2 : f.stopBits === 1.5 ? 1 : 0
+  return { baud: f.baud, stopBits, parity, dataBits: f.dataBits }
+}
 
 /** A board's USB-serial bridge as the PC's port. */
 type HostPort = TerminalInstance & {
@@ -564,6 +600,10 @@ export class SimLoop {
   private readonly ports = new Map<string, HostPort>()
   /** A bridge's TXD pin (pin key) → its port. */
   private readonly bridgePort = new Map<string, TerminalInstance>()
+  /** Ports the boards' own USB makes (CDC ACM), by port id `board:part:fn`. */
+  private readonly usbPorts = new Map<string, UsbPort>()
+  /** The cable state each core's PC was last told (a new core after a relocation is told again). */
+  private readonly usbVbus = new WeakMap<CoreHost, boolean>()
   private digitalParts = new Map<string, DigitalPart>()
   /** Solved nodes of the pins each sensing part reads, refreshed with the digital nets. */
   private senseNodes = new Map<DigitalPart, Map<string, number>>()
@@ -1679,12 +1719,15 @@ export class SimLoop {
 
   /** Text typed into a terminal: encoded in its charset, framed at its baud, onto its TX net. */
   sendSerial(object: string, text: string) {
+    if (this.usbPorts.has(object)) return this.sendSerialBytes(object, new TextEncoder().encode(text))
     const t = this.terminals.get(object) ?? this.ports.get(object)
     if (t) this.sendSerialBytes(object, encodeText(text, t.charset))
   }
 
   /** Raw bytes from a terminal (its hex input), framed at its baud, onto its TX net. */
   sendSerialBytes(object: string, bytes: Iterable<number>) {
+    const usb = this.usbPorts.get(object)
+    if (usb) return this.usbWrite(usb, Uint8Array.from(bytes))
     const t = this.txLine(object)
     if (!t) return
     const at0 = this.txStart(t)
@@ -1701,6 +1744,14 @@ export class SimLoop {
 
   /** A break from a terminal: its TX held at space for a frame and a bit, after whatever it is sending. */
   sendBreak(object: string) {
+    const usb = this.usbPorts.get(object)
+    if (usb) {
+      if (usb.present && usb.open && this.usbCore(usb)) {
+        this.usbCore(usb)!.usbCommand!({ kind: "cdc-break", fn: usb.fn, ms: USB_BREAK_MS })
+        usb.outbox.push(this.engine?.time ?? 0, "txbreak")
+      }
+      return
+    }
     const t = this.txLine(object)
     if (!t) return
     const at = this.txStart(t)
@@ -1743,6 +1794,8 @@ export class SimLoop {
    * open resets an Uno or a Nano through the capacitor from DTR to RESET.
    */
   setPortLines(id: string, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) {
+    const usb = this.usbPorts.get(id)
+    if (usb) return this.usbLines(usb, lines)
     const port = this.ports.get(id)
     if (!port) return
     const was = { open: port.open, dtr: this.dtrAsserted(port), rts: port.rts && port.open }
@@ -1777,6 +1830,15 @@ export class SimLoop {
 
   /** "Reset board": DTR the other way for a moment and back, the edge an IDE makes before an upload. */
   pulseDtr(id: string) {
+    const usb = this.usbPorts.get(id)
+    if (usb) {
+      // DTR the other way for a moment over SET_CONTROL_LINE_STATE: what a sketch's "reset on DTR" sees.
+      if (!usb.open || !this.engine) return
+      usb.pulseUntil = this.engine.time + DTR_PULSE_S
+      this.usbCore(usb)?.usbCommand?.({ kind: "cdc-lines", fn: usb.fn, dtr: !usb.dtr, rts: usb.rts })
+      usb.outbox.push(this.engine.time, "note", [], "DTR pulsed")
+      return
+    }
     const port = this.ports.get(id)
     if (!port || !port.open || !this.engine) return
     port.pulseUntil = this.engine.time + DTR_PULSE_S
@@ -1792,6 +1854,17 @@ export class SimLoop {
 
   /** A PC port's line settings, as its terminal app sets them (baud, "8N1"-style frame). */
   setPortFormat(id: string, baud: number, frame: string) {
+    const usb = this.usbPorts.get(id)
+    if (usb) {
+      const f = parseFormatName(frame)
+      if (!f || !(baud > 0)) return
+      const format = uartFormat(baud, f)
+      if (sameFormat(usb.format, format)) return
+      usb.format = format
+      // Only the device hears the rate (SET_LINE_CODING); the bytes go at USB speed whatever it is.
+      if (usb.present && usb.open) this.usbCore(usb)?.usbCommand?.({ kind: "cdc-coding", fn: usb.fn, coding: lineCoding(format) })
+      return
+    }
     const port = this.ports.get(id)
     const f = parseFormatName(frame)
     if (!port || !f || !(baud > 0)) return
@@ -1805,8 +1878,114 @@ export class SimLoop {
     return this.readPart(port.usb).on !== false
   }
 
+  // --- the boards' own USB ------------------------------------------------------------------
+
+  private usbCore(p: UsbPort): CoreHost | null {
+    const inst = this.mcus.get(p.board)
+    return inst?.mcu.usbCommand ? inst.mcu : null
+  }
+
+  private usbWrite(p: UsbPort, data: Uint8Array) {
+    const core = this.usbCore(p)
+    if (!core || !p.present || !p.open || !data.length) return
+    core.usbCommand!({ kind: "cdc-write", fn: p.fn, data })
+    p.outbox.push(this.engine?.time ?? 0, "tx", [...data])
+  }
+
+  private usbLines(p: UsbPort, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) {
+    const now = this.engine?.time ?? 0
+    const was = { open: p.open, dtr: p.dtr && p.open, rts: p.rts && p.open }
+    if (lines.open !== undefined) p.open = lines.open
+    if (lines.dtr !== undefined) p.dtr = lines.dtr
+    if (lines.rts !== undefined) p.rts = lines.rts
+    if (!p.open) {
+      p.dtr = p.rts = false
+      p.pulseUntil = 0
+    }
+    if (p.open && !was.open) p.openedAt = now
+    const core = this.usbCore(p)
+    if (core && p.present) {
+      if (p.open && !was.open) core.usbCommand!({ kind: "cdc-open", fn: p.fn, dtr: p.dtr, rts: p.rts, coding: lineCoding(p.format) })
+      else if (!p.open && was.open) core.usbCommand!({ kind: "cdc-close", fn: p.fn })
+      else if (p.open && (was.dtr !== p.dtr || was.rts !== p.rts)) core.usbCommand!({ kind: "cdc-lines", fn: p.fn, dtr: p.dtr, rts: p.rts })
+    }
+    const notes: string[] = []
+    if (was.open !== p.open) notes.push(p.open ? "port opened" : "port closed")
+    if (was.dtr !== (p.dtr && p.open)) notes.push(`DTR ${p.dtr && p.open ? "on" : "off"}`)
+    if (was.rts !== (p.rts && p.open)) notes.push(`RTS ${p.rts && p.open ? "on" : "off"}`)
+    if (notes.length) p.outbox.push(now, "note", [], notes.join(" · "))
+  }
+
+  /** Tell each board's PC whether its cable is in, and take what the PC saw: enumeration, data, the device going. */
+  private serviceUsb(time: number) {
+    for (const inst of this.mcus.values()) {
+      const native = getDef(inst.defId)?.nativeUsb
+      const core = inst.mcu
+      if (!native || !core.usbCommand) continue
+      const plugged = this.readPart(partKey(inst.object, native.part)).on !== false
+      if (this.usbVbus.get(core) !== plugged) {
+        this.usbVbus.set(core, plugged)
+        core.usbCommand({ kind: "vbus", on: plugged })
+      }
+      for (const e of core.drainUsbEvents!()) this.usbEvent(inst, native.part, e)
+    }
+    for (const p of this.usbPorts.values())
+      if (p.pulseUntil > 0 && time >= p.pulseUntil) {
+        p.pulseUntil = 0
+        if (p.present && p.open) this.usbCore(p)?.usbCommand?.({ kind: "cdc-lines", fn: p.fn, dtr: p.dtr, rts: p.rts })
+      }
+  }
+
+  private usbEvent(inst: McuInstance, part: string, e: UsbEvent) {
+    const time = e.time + inst.offset
+    const mine = [...this.usbPorts.values()].filter((p) => p.board === inst.object)
+    switch (e.kind) {
+      case "enumerated": {
+        const fns = e.device.functions.filter((f) => f.kind === "cdc")
+        for (const f of fns) {
+          const id = `${inst.object}:${part}:${f.fn}`
+          let p = this.usbPorts.get(id)
+          if (!p) {
+            p = { id, board: inst.object, fn: f.fn, present: false, device: null, open: false, dtr: false, rts: false, format: uartFormat(115200), openedAt: 0, pulseUntil: 0, text: "", textDecoder: new TextDecoder("utf-8"), outbox: new SerialOutbox() }
+            this.usbPorts.set(id, p)
+          }
+          p.present = true
+          p.device = e.device
+          p.outbox.push(time, "note", [], `${e.device.product ?? "USB device"} connected (${hex4(e.device.vid)}:${hex4(e.device.pid)})`)
+          // A port the PC had open opens again, with its lines and settings.
+          if (p.open) {
+            inst.mcu.usbCommand!({ kind: "cdc-open", fn: p.fn, dtr: p.dtr, rts: p.rts, coding: lineCoding(p.format) })
+            p.openedAt = time
+          }
+        }
+        for (const p of mine) if (!fns.some((f) => f.fn === p.fn)) p.present = false
+        break
+      }
+      case "detached":
+        for (const p of mine)
+          if (p.present) {
+            p.present = false
+            p.outbox.push(time, "note", [], "device disconnected")
+          }
+        break
+      case "cdc":
+      case "cdc-state":
+      case "cdc-error": {
+        const p = mine.find((x) => x.fn === e.fn)
+        if (!p) break
+        if (e.kind === "cdc") {
+          p.outbox.push(time, "rx", [...e.data])
+          p.text += p.textDecoder.decode(e.data, { stream: true })
+          if (p.text.length > TERMINAL_MAX) p.text = p.text.slice(-TERMINAL_MAX)
+        } else if (e.kind === "cdc-error") p.outbox.push(time, "note", [], e.what)
+        break
+      }
+    }
+  }
+
   /** Terminal TX levels for the analog engine, and received frames, as of `time`. */
   private serviceTerminals(time: number) {
+    this.serviceUsb(time)
     // A reset pulse that has run its time: DTR back, and the circuit re-reads it.
     for (const port of this.ports.values())
       if (port.pulseUntil > 0 && time >= port.pulseUntil) {
@@ -2833,6 +3012,7 @@ export class SimLoop {
   drainSerial(): SerialDelta {
     const out: SerialDelta = {}
     for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.outbox.size) out[t.object] = t.outbox.drain()
+    for (const p of this.usbPorts.values()) if (p.outbox.size) out[p.id] = p.outbox.drain()
     return out
   }
 
@@ -2915,8 +3095,30 @@ export class SimLoop {
       ports: Object.fromEntries(
         [...this.ports].map(([id, p]) => [
           id,
-          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.resets, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks, openedAt: p.openedAt, line: this.portLine(p) },
-        ]),
+          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.resets, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks, openedAt: p.openedAt, line: this.portLine(p) } as PortStatus,
+        ]).concat(
+          [...this.usbPorts.values()].map((p) => [
+            p.id,
+            {
+              board: p.board,
+              chip: "USB CDC",
+              plugged: p.present,
+              open: p.open,
+              dtr: p.open && (p.pulseUntil > 0 ? !p.dtr : p.dtr),
+              rts: p.open && p.rts,
+              resets: false,
+              baud: p.format.baud,
+              frame: formatName(p.format),
+              text: p.text,
+              framingErrors: 0,
+              parityErrors: 0,
+              breaks: 0,
+              openedAt: p.openedAt,
+              line: { listen: [], drive: [] },
+              usb: { fn: p.fn, vid: p.device?.vid ?? 0, pid: p.device?.pid ?? 0, product: p.device?.product ?? null, manufacturer: p.device?.manufacturer ?? null, serial: p.device?.serial ?? null },
+            } satisfies PortStatus,
+          ]),
+        ),
       ),
       serial: this.drainSerial(),
       probeLines: this.probeLines(),
@@ -2925,3 +3127,5 @@ export class SimLoop {
     }
   }
 }
+
+const hex4 = (n: number) => n.toString(16).padStart(4, "0")
