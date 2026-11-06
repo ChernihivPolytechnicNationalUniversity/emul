@@ -78,13 +78,16 @@ describe("the STM32F4-Discovery is drawn as ST draws the MB997", () => {
 })
 
 describe("what emul does not model is under a soon badge, and only that", () => {
-  it("the ST-LINK with SWD, CN3 and USB OTG on CN5", () => {
+  it("the ST-LINK with SWD, and CN3", () => {
     expect(soons.map((s) => s.label).sort()).toEqual(Object.values(SOON).map((s) => s.label).sort())
   })
 
-  it("LD1 (COM) and LD7 (OTG VBUS) are drawn there, not as working LEDs", () => {
-    expect(board.parts.map((p) => p.id)).not.toContain("LD1")
-    expect(board.parts.map((p) => p.id)).not.toContain("LD7")
+  it("LD1 (COM) is drawn there, not as a working LED; CN5 and LD7 (OTG VBUS) are working parts at the bottom edge", () => {
+    const ids = board.parts.map((p) => p.id)
+    expect(ids).not.toContain("LD1")
+    expect(ids).toEqual(expect.arrayContaining(["CN5", "LD7"]))
+    const cn5 = board.parts.find((p) => p.id === "CN5")!
+    expect(cn5.y * 2.54 - FRAME.originY, "CN5 within 1.5 mm of the 97 mm bottom edge").toBeGreaterThan(BOARD_MM.h - 1.5)
   })
 
   it("no working part, pin or other badge sits under a badge", () => {
