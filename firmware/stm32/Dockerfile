@@ -10,3 +10,6 @@ COPY backend/worker/targets/ /targets/
 RUN /toolchain/stage-st.sh /opt/st \
   && /toolchain/build-hal.sh stm32f411ce /targets /opt/st /opt/hal \
   && /toolchain/build-hal.sh stm32f429zi /targets /opt/st /opt/hal
+# ST's USB device library, which STM32CubeMX copies into a USB project's Middlewares/ (pinned
+# like the HAL): the test programs that use it bring it in from here (build.ts).
+RUN git clone -q --depth 1 -b v2.11.6 https://github.com/STMicroelectronics/stm32-mw-usb-device /opt/st/usbd && rm -rf /opt/st/usbd/.git

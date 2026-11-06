@@ -131,6 +131,9 @@ function handle(msg: ToCore) {
     case "debug":
       core?.debug(msg.cmd)
       break
+    case "usb":
+      core?.usbCommand?.(msg.cmd)
+      break
     case "reference":
       p.post({ t: "reference", seq: msg.seq, text: core?.referenceProblem?.(msg.volts, msg.wiring) ?? null })
       break
@@ -345,6 +348,8 @@ function serve() {
   if (!core) return
   const events = core.drainBusEvents?.()
   if (events?.length) p.post({ t: "busEvents", events })
+  const usb = core.drainUsbEvents?.()
+  if (usb?.length) p.post({ t: "usbEvents", events: usb })
   if (statusWanted) {
     const seq = statusWanted
     statusWanted = 0

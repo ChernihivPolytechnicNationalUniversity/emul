@@ -34,6 +34,8 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
+import { OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs } from "./periph/otgfs"
+import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
 import type { BusLine, UsartLine } from "@/sim/core-host"
 
 const LOAD_AVERAGED_OVER_SECONDS = 0.01
@@ -95,6 +97,7 @@ const PVD_EXTI_LINE = 16
 const LPTIM_EXTI_LINE = 23
 const AHB1ENR_BKPSRAMEN = 18
 const AHB1ENR_CRCEN = 12
+const AHB2ENR_OTGFSEN = 7
 const VDDA_RESOLUTION = 1e-4
 const INTERNAL_PULL_OHMS = 40e3
 const FLOATING_NODE_LEAK_OHMS = 1e10
@@ -157,6 +160,11 @@ export class Stm32 {
   readonly dma2d = new Dma2d()
   readonly iwdg = new Iwdg()
   readonly wwdg = new Wwdg()
+  /** The USB OTG FS core in device mode, and the PC at the other end of its cable. */
+  readonly otg: OtgFs
+  readonly usbHost: UsbHost
+  /** Keeps the core and the host on the schedule: the host's next transaction, the core's suspend and SOF timers. */
+  private readonly usbLink: Clocked
   /** Why the core last reset, for RCC's CSR flags. */
   private resetCause: ResetCause = "por"
   /** Resets since the firmware was loaded, other than power-on, and the last one's cause. */
@@ -620,6 +628,40 @@ export class Stm32 {
     if (blocks.lcd) {
       bus.attach(this.ltdc)
       bus.attach(this.dma2d)
+    }
+    this.otg = new OtgFs(chip.line === "f7" ? OTG_FS_F7 : OTG_FS_F4)
+    this.usbHost = new UsbHost(this.otg)
+    {
+      const otg = this.otg
+      const host = this.usbHost
+      const [dp, dm, vbus] = [OTG_FS_PADS.dp, OTG_FS_PADS.dm, OTG_FS_PADS.vbus].map((p) => parsePad(p)!)
+      otg.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+      otg.onUnsupported = (what) => this.unmodelled.feature(what)
+      otg.clocked = () => this.rcc.enabled("AHB2ENR", AHB2ENR_OTGFSEN)
+      otg.clock48 = () => this.rcc.pll48Hz()
+      otg.hclk = () => this.clocks.hclk
+      otg.padsRouted = () => this.padHasAf(dp.port, dp.pin, OTG_FS_PADS.af) && this.padHasAf(dm.port, dm.pin, OTG_FS_PADS.af)
+      otg.vbusPin = () => this.analogRead(vbus)
+      otg.now = () => this.now
+      otg.peer = host
+      const link: Clocked = {
+        tick: () => {
+          otg.tick(0)
+          host.run(this.now)
+          otg.tick(0)
+        },
+        cyclesUntilEvent: () => {
+          const s = Math.min(otg.secondsUntilEvent(), host.due() - this.now)
+          return s === Infinity ? Infinity : Math.max(1, Math.ceil(s * this.sliceHz))
+        },
+      }
+      this.usbLink = link
+      otg.sync = () => this.sync(link)
+      otg.reschedule = () => this.schedule()
+      host.onSchedule = () => this.schedule()
+      bus.attach(otg)
+      bus.attach(new OtgFifo(otg))
+      this.synced.set(link, 0)
     }
     this.dwt = new Dwt(() => this.cpu.cycles)
     bus.attach(this.dwt)
@@ -1170,6 +1212,7 @@ export class Stm32 {
       this.rcc.set("CSR", ((this.rcc.get("CSR") & 0x00ffffff) | (1 << 26) | flag) >>> 0)
     }
     this.synced.clear()
+    this.synced.set(this.usbLink, this.cpu.cycles)
     this.frozen.clear()
     this.lowPower = null
     this.lptimInterruptHeldInStop = false
@@ -1487,6 +1530,24 @@ export class Stm32 {
     return g.mode(p.pin) === 2 ? g.af(p.pin) : null
   }
 
+  /** What the PC does on the board's USB (the cable, a port opened, bytes typed), taken at the core's present. */
+  usbCommand(cmd: UsbCommand) {
+    this.sync(this.usbLink)
+    this.usbHost.command(cmd, this.now)
+    this.otg.lineChanged()
+    this.schedule()
+  }
+  /** The PC's view of the native USB port and what keeps it from working. */
+  usbStatus(): import("@/sim/core-host").UsbStatus {
+    const h = this.usbHost
+    const o = this.otg.status()
+    return { state: h.state, pulledUp: o.pulledUp, device: h.device, failure: h.failure, problems: o.problems }
+  }
+  /** What happened on the cable since the last look (attach, enumeration, data), oldest first. */
+  drainUsbEvents(): UsbEvent[] {
+    return this.usbHost.events.length ? this.usbHost.events.splice(0) : []
+  }
+
   /** Simulated time right now, inside a run slice. */
   get now(): number {
     return this.time + (this.cpu.cycles - this.sliceStart) / this.sliceHz
@@ -1512,6 +1573,8 @@ export class Stm32 {
 
   /** A GPIO register changed: watched pads that now drive a different level go out as edges. */
   private watchGpio(port: number) {
+    // PA11/PA12 going to AF10 (or away) connects the USB transceiver to its pads.
+    if (port === 0 && this.otg) this.otg.lineChanged()
     if (this.lptim) this.driveLptim(this.lptim.level, 0, port)
     if (!this.digitalWatch.size) return
     const g = this.gpio[port]

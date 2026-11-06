@@ -33,6 +33,7 @@ import { ANALOG_PORT } from "@/mcu/pads"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest, StopReason } from "@/debug/protocol"
 import type { PanelSignal, PanelSpec } from "@/schematic/types"
 import { PanelInstance } from "./display"
+import type { UsbCommand, UsbDeviceInfo, UsbEvent, UsbHostState } from "@/usb/host"
 
 /** What the UI shows about a core: where it is and how it is doing. */
 /**
@@ -104,6 +105,19 @@ export type CoreStatus = {
   uarts?: UsartLine[]
   /** The I²C and SPI blocks the firmware runs, with the pads they own. */
   buses?: BusLine[]
+  /** The native USB port (an STM32's OTG FS): what the PC made of it, and what keeps it from working. */
+  usb?: UsbStatus
+}
+
+export type UsbStatus = {
+  /** The PC's view: no cable power, nothing on D+, enumerating, configured, or given up. */
+  state: UsbHostState
+  /** The D+ pull-up is on. */
+  pulledUp: boolean
+  device: UsbDeviceInfo | null
+  failure: { linux: string; windows: string } | null
+  /** Why it does not work, in words: clocks, pads, VBUS sensing, FIFO layout. */
+  problems: string[]
 }
 
 /** An exact-time edge a core put on a pad. */
@@ -193,6 +207,10 @@ export interface CoreHost {
   drainEdges(): OutEdge[]
   /** Bus events the core's peripherals made since the last drain (own time): a TWI slave stretching SCL. */
   drainBusEvents?(): CoreBusEvent[]
+  /** What the PC does on the core's own USB (the cable, a port opened, bytes typed), at the core's present. */
+  usbCommand?(cmd: UsbCommand): void
+  /** What happened on that cable since the last drain (own time). */
+  drainUsbEvents?(): UsbEvent[]
   supplyCurrent(): number
   backupDomainState?(): number
   backupDomainCurrent?(vbat: number): number
@@ -217,6 +235,7 @@ export interface CoreHost {
  */
 export type CoreBusEvent = { kind: "stretch"; pad: PadRef; from: number; to: number }
 const NO_BUS_EVENTS: CoreBusEvent[] = []
+const USB_EVENTS_KEPT = 65536
 
 /** Pad keys (port·16 + pin) cover ports A–K and the analog-only pins (`ANALOG_PORT`). */
 export const PAD_KEYS = (ANALOG_PORT + 1) * 16
@@ -387,6 +406,12 @@ export class LocalCore implements CoreHost {
   peekDuty(pad: PadRef, interval: number) {
     return this.mcu.peekDuty(pad, interval)
   }
+  usbCommand(cmd: UsbCommand) {
+    this.mcu.usbCommand(cmd)
+  }
+  drainUsbEvents() {
+    return this.mcu.drainUsbEvents()
+  }
   drainEdges() {
     if (this.mcu.digitalOut.length) {
       this.edges.push(...this.mcu.digitalOut)
@@ -456,6 +481,7 @@ export function statusOf(mcu: Stm32, host: CoreStatus["host"]): CoreStatus {
     clock: mcu.clockStatus(),
     debug: mcu.debugStop,
     host,
+    usb: mcu.usbStatus(),
   }
 }
 
@@ -580,6 +606,7 @@ export type ToCore =
   | { t: "debug"; cmd: CoreDebugCommand }
   | { t: "inspect"; seq: number; req: InspectRequest }
   | { t: "reference"; seq: number; volts: number; wiring: { grounded: boolean; wired: boolean } }
+  | { t: "usb"; cmd: UsbCommand }
 /** Messages from the core worker. */
 export type FromCore =
   | { t: "status"; seq: number; status: CoreStatus }
@@ -588,6 +615,8 @@ export type FromCore =
   | { t: "reference"; seq: number; text: string | null }
   /** Bus events from the core's last run, sent as they come (the analyser places them by time). */
   | { t: "busEvents"; events: CoreBusEvent[] }
+  /** The PC's view of the core's USB since the last report: attach, enumeration, data. */
+  | { t: "usbEvents"; events: UsbEvent[] }
 
 /** How a remote core's messages travel; the environment (browser or node) provides it. */
 export interface CoreTransport {
@@ -692,6 +721,10 @@ export class RemoteCore implements CoreHost {
         // Taken by the loop at its next look; a loop that never looks (no analyser) keeps the newest.
         for (const e of msg.events) this.busEvents.push(e)
         if (this.busEvents.length > 4096) this.busEvents.splice(0, this.busEvents.length - 4096)
+      } else if (msg.t === "usbEvents") {
+        // Data is not dropped: a loop that never drains is a loop with no Computer tab, and the events stay few.
+        for (const e of msg.events) this.usbEvents.push(e)
+        if (this.usbEvents.length > USB_EVENTS_KEPT) this.usbEvents.splice(0, this.usbEvents.length - USB_EVENTS_KEPT)
       }
     })
     this.post({ t: "init", chip: chip.id, external, shm })
@@ -1025,6 +1058,16 @@ export class RemoteCore implements CoreHost {
   backupDomainCurrent(vbat: number) {
     const tables = "pads" in this.chip.electrical ? this.chip.electrical.supply : undefined
     return tables ? backupDomainAmps(tables, this.backupDomainState(), vbat) : 0
+  }
+  private usbEvents: UsbEvent[] = []
+  usbCommand(cmd: UsbCommand) {
+    this.post({ t: "usb", cmd })
+  }
+  drainUsbEvents(): UsbEvent[] {
+    if (!this.usbEvents.length) return []
+    const out = this.usbEvents
+    this.usbEvents = []
+    return out
   }
   private busEvents: CoreBusEvent[] = []
   drainBusEvents(): CoreBusEvent[] {

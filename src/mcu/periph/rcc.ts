@@ -370,6 +370,16 @@ export class Rcc extends RegBlock {
   }
 
   /**
+   * PLL48CLK, the USB OTG FS / SDIO / RNG clock: the main PLL's Q output while the PLL is locked
+   * (RM0090 §6.2: f(USB) = f(VCO) / PLLQ, which must be 48 MHz for USB). The F7's alternative,
+   * PLLSAI's P through DCKCFGR2.CK48MSEL, is not modelled: its reset value picks PLLQ too.
+   */
+  pll48Hz(): number {
+    if (!(this.regs[0] & CR_PLLRDY)) return 0
+    return this.pllOutput().q
+  }
+
+  /**
    * LCD-TFT pixel clock: PLLSAI's R output through DCKCFGR's PLLSAIDIVR (RM0090 §6.3.24,
    * RM0385 §5.3.25). Zero while PLLSAI is off or the LTDC has no clock (APB2ENR.LTDCEN).
    */
