@@ -1464,6 +1464,35 @@ export class SimLoop {
   }
 
   /** One driver on a net changed: re-resolve, and tell everyone if the level moved. */
+/**
+   * A core going into reset tri-states its pins (ATmega328P §14.2.1, RM0090 §8.3.1): what its pads
+   * drove on the exact-time nets lets go now, so a part holding the line sees it as the bench does.
+   */
+  private releaseResetPads(inst: McuInstance, time: number) {
+    for (const net of this.digitalNets.values())
+      for (const p of net.pads) {
+        if (p.inst !== inst) continue
+        const key = p.pad.port * 16 + p.pad.pin
+        const driver = `${inst.object}/${key}`
+        if (net.drivers.get(driver)?.level != null) this.setDriver(net, driver, null, time, true, inst.padNode.get(key) ?? net.node)
+      }
+  }
+
+  /**
+   * A core leaving reset starts its clock over from 0 with its input latches as the reset left
+   * them; edges on its nets while it was held were not its to take. It gets every exact-time
+   * net's level as it is now — or a line a part let go of during the reset (a DS18B20 ending a
+   * read slot's 0) reads low for ever after.
+   */
+  private resyncResetPads(inst: McuInstance) {
+    for (const net of this.digitalNets.values()) {
+      // Only nets the exact-time path keeps the level of (a digital part on them, or a driver):
+      // the others' level comes from the solver, which reads the pads afresh at the next step.
+      if (net.lone || (!net.driven() && !net.parts.length)) continue
+      for (const p of net.pads) if (p.inst === inst) p.inst.drive(p.pad, net.level, 0)
+    }
+  }
+
   private setDriver(net: DigitalNet, driver: string, level: boolean | null, time: number, strong: boolean, node: number) {
     net.drivers.set(driver, { level, strong, node })
     const resolved = net.resolve()
@@ -1505,9 +1534,12 @@ export class SimLoop {
       const net = this.digitalNet(node)
       if (!net) continue
       const driver = `${part.object}/${edge.pin}`
+      // The net is looked up when the drive lands, not when it is planned: a contact changing in
+      // between (a RESET button) rebuilds the digital nets, and a drive on the old object is lost.
       const apply = () => {
         this.appliedDrive.set(driver, edge.level)
-        this.setDriver(net, driver, edge.level, edge.time, false, node!)
+        const now = this.digitalNet(node) ?? net
+        this.setDriver(now, driver, edge.level, edge.time, false, node!)
       }
       // A new drive re-plans the pin: what the part had scheduled from then on is void.
       if (this.deferred.length) this.deferred = this.deferred.filter((d) => d.driver !== driver || d.time < edge.time)
@@ -1598,9 +1630,10 @@ export class SimLoop {
       if (!net) continue
       const pull = e.pull
       this.queueEdge(time, () => {
+        const now = this.digitalNet(node) ?? net
         // A released pad with a pull of its own sets the net now, not at the next analog step.
-        if (e.level === null && pull !== undefined && net.released !== pull) net.released = pull ? true : (net.released ?? false)
-        this.setDriver(net, `${inst.object}/${key}`, e.level, time, true, node!)
+        if (e.level === null && pull !== undefined && now.released !== pull) now.released = pull ? true : (now.released ?? false)
+        this.setDriver(now, `${inst.object}/${key}`, e.level, time, true, node!)
       })
     }
     this.dispatching--
@@ -2550,6 +2583,7 @@ export class SimLoop {
             inst.mcu.reset(outage ? { backup: vbatUp } : { backup: true, supplyKept: true })
             inst.offAt = outage && vbatUp ? engine.time : null
             inst.digitalPads.clear()
+            this.releaseResetPads(inst, engine.time)
           } else if (outage && inst.heldByResetPin) {
             inst.heldByResetPin = false
             inst.mcu.reset({ backup: vbatUp })
@@ -2562,6 +2596,7 @@ export class SimLoop {
           continue
         }
         if (!inst.powered) {
+          const restart = inst.everPowered
           inst.powered = true
           // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
           if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
@@ -2574,6 +2609,7 @@ export class SimLoop {
           inst.heldByResetPin = false
           inst.offAt = null
           inst.base = engine.time
+          if (restart) this.resyncResetPads(inst)
         }
         if (Number.isFinite(vdd)) {
           inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
