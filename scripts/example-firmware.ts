@@ -58,6 +58,8 @@ function missing(target: Target): string | null {
 const vite = await createServer({ root: ROOT, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false } })
 let failed = false
 try {
+  // The parts into the registry Vite's modules read: ./lib/all-parts fills this process's own copy, not theirs.
+  await ((await vite.ssrLoadModule("/src/schematic/registry.ts")) as { loadAllDefs: () => Promise<void> }).loadAllDefs()
   const { examples } = (await vite.ssrLoadModule("/src/schematic/examples.ts")) as { examples: Example[] }
   const { exampleBench, fileHashes } = (await vite.ssrLoadModule("/src/project/prebuilt.ts")) as typeof Prebuilt
   const { GRID } = (await vite.ssrLoadModule("/src/schematic/geometry.ts")) as { GRID: number }

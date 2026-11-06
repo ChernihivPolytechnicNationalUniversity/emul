@@ -66,7 +66,12 @@ export async function exampleBench(example: Example, grid: number): Promise<{ do
     }
     const def = getDef(board.def)
     const target = buildTarget(def)
-    if (def && target) boards.push({ ref: p.ref, board, target, options: buildOptions(board, def, target), files: board.project })
+    if (!def || !target) {
+      // A board the registry does not know is a broken bench, not a board without code: said, never skipped.
+      errors.push(`${p.ref}: ${def ? `${board.def} has no build target` : `${board.def} is not loaded`}`)
+      continue
+    }
+    boards.push({ ref: p.ref, board, target, options: buildOptions(board, def, target), files: board.project })
   }
   return { doc, boards, errors }
 }
