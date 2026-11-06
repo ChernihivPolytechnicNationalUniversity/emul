@@ -7,7 +7,11 @@
  *   usb-cdc        CubeMX-style USB CDC on a Black Pill, ST's device library (tests/sim/usb-otgfs.test.ts);
  *                  -50mhz / -48m5: PLLQ off 48 MHz; -vbus: VBUS sensing on (PA9 is free on the board)
  *   tinyusb-cdc-hid TinyUSB 0.21.0's DWC2 driver on a Black Pill: CDC port + HID keyboard (tests/sim/usb-tinyusb.test.ts)
+ *   olimex-disc     PC11 low on an Olimex H405 (its DISC pull-up on D+), USB never started (tests/sim/usb-olimex-disc.test.ts)
+ *   libopencm3-cdc  libopencm3's own USB stack, polled, on a Black Pill (tests/sim/usb-libopencm3.test.ts): as is, it
+ *                   turns VBUS sensing on and PA9 is free, so the PC sees nothing; -fix adds NOVBUSSENS
  */
+import { execFileSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
@@ -20,6 +24,8 @@ type Program = {
   defines?: Record<string, string>
   /** ST's USB device library and the classes it uses, as CubeMX copies them into Middlewares/. */
   usbd?: string[]
+  /** Built by the folder's own Makefile (`make OUT=… DEFS=…`) instead of the build service: a program on another SDK. */
+  make?: boolean
 }
 
 const PROGRAMS: Program[] = [
@@ -29,6 +35,9 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-48m5", dir: "usb-cdc", target: "stm32f411ce", usbd: ["CDC"], defines: { USB_CLOCK: "2" } },
   { name: "usb-cdc-vbus", dir: "usb-cdc", target: "stm32f411ce", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
   { name: "tinyusb-cdc-hid", target: "stm32f411ce" },
+  { name: "olimex-disc", target: "stm32f405rg" },
+  { name: "libopencm3-cdc", target: "stm32f411ce", make: true },
+  { name: "libopencm3-cdc-fix", dir: "libopencm3-cdc", target: "stm32f411ce", make: true, defines: { FIX_VBUS: "1" } },
 ]
 const USBD_ROOT = process.env.USBD_ROOT ?? "/opt/st/usbd"
 const MIDDLEWARE = "Middlewares/ST/STM32_USB_Device_Library"
@@ -59,6 +68,22 @@ mkdirSync(out, { recursive: true })
 let failed = 0
 for (const p of PROGRAMS) {
   const dir = path.join(here, p.dir ?? p.name)
+  if (p.make) {
+    const defs = Object.entries(p.defines ?? {})
+      .map(([k, v]) => `-D${k}=${v}`)
+      .join(" ")
+    const elf = path.join(out, `${p.name}.elf`)
+    try {
+      const log = execFileSync("make", ["-C", dir, "-B", `OUT=${elf}`, `DEFS=${defs}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+      writeFileSync(path.join(out, `${p.name}.log`), log)
+      console.log(`✓ ${p.name}: ${readFileSync(elf).length} B`)
+    } catch (e) {
+      failed++
+      const err = e as { stdout?: string; stderr?: string }
+      console.log(`✗ ${p.name}\n${err.stdout ?? ""}${err.stderr ?? ""}`)
+    }
+    continue
+  }
   const head = Object.entries(p.defines ?? {})
     .map(([k, v]) => `#define ${k} ${v}\n`)
     .join("")
