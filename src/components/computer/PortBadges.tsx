@@ -39,7 +39,10 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
       const def = obj && getDef(obj.def)
       if (!obj || !def) continue
       if (source.kind === "port" || source.kind === "usb" || source.kind === "hid") {
-        const usb = def.parts.find((p) => p.type === "usb")
+        // A board's own USB (its CDC ports, HID functions, the device) on the connector its OTG core is wired to; a bridge's port on the board's first USB connector.
+        const native = source.kind === "usb" || source.kind === "hid" || (source.kind === "port" && source.usb) ? def.nativeUsb?.part : undefined
+        const usbParts = def.parts.filter((p): p is Extract<typeof p, { type: "usb" }> => p.type === "usb")
+        const usb = (native && usbParts.find((p) => p.id === native)) || usbParts[0]
         if (!usb) continue
         // Beside the connector, clear of its drawing, across from the way the cable leaves it.
         const box = partBox(usb)
@@ -48,8 +51,9 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
         const side = orientSide(along ? "right" : "bottom", orientationOf(obj))
         const at = objectLocalPoint(obj, def, local, grid)
         // A part turned 45° has a diagonal side: the badge then just sits to the right.
-        const nth = onConnector.get(obj.id) ?? 0
-        onConnector.set(obj.id, nth + 1)
+        const slot = `${obj.id}:${usb.id}`
+        const nth = onConnector.get(slot) ?? 0
+        onConnector.set(slot, nth + 1)
         out.push({ source, at, nth, side: side === "top" || side === "bottom" || side === "left" || side === "right" ? side : "right" })
       } else {
         const r = objectRect(obj, grid)
