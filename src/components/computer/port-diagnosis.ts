@@ -137,3 +137,14 @@ export const padLabel = (labelOf: (pad: string) => string | undefined) => (_obje
   const label = labelOf(name)
   return label && label !== name ? `${label} (${name})` : name
 }
+
+/**
+ * A board's own CDC port that is open and silent: the PC is not holding DTR, and CDC firmware
+ * commonly prints only while it does — Arduino's `while (!Serial)`, TinyUSB's
+ * `tud_cdc_connected()`, a CubeMX program that checks the control line state.
+ */
+export function diagnoseUsbPort(input: { open: boolean; dtr: boolean; openedAt: number; now: number; lastRx: number | null }): PortDiagnosis | null {
+  if (!input.open || input.dtr || input.now - input.openedAt < SILENT_S) return null
+  if (input.lastRx !== null && input.lastRx >= input.openedAt) return null
+  return { tone: "note", text: "Open without DTR: CDC firmware often stays quiet until the PC asserts it (Arduino's while (!Serial), TinyUSB's tud_cdc_connected()). Turn DTR on." }
+}

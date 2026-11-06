@@ -13,6 +13,7 @@ import type { HexRow, SerialStore, SourceLog, TextRow } from "./serial-store"
 import { VirtualRows } from "./VirtualRows"
 import { cellTitle, ctrlTag, hexCells, type Cell } from "./hex-cells"
 import type { PortDiagnosis } from "./port-diagnosis"
+import { UsbDevicePane } from "./UsbDevicePane"
 
 export type StreamView = "text" | "hex" | "both"
 
@@ -97,7 +98,16 @@ export function ComputerPanel({ sources, store, version, live, selected, onPick:
         <PortList sources={sources} store={store} selected={source?.id ?? null} onSelect={onSelect} onLocate={onLocate} />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {source ? (
+        {source?.kind === "usb" ? (
+          <>
+            {narrow && (
+              <div className="flex h-8 shrink-0 items-center border-b px-2">
+                <PortPicker sources={sources} selected={source.id} onSelect={onSelect} />
+              </div>
+            )}
+            <UsbDevicePane source={source} onLocate={() => onLocate(source.object)} />
+          </>
+        ) : source ? (
           <>
             <Toolbar
               source={source}
@@ -171,12 +181,17 @@ function PortList({ sources, store, selected, onSelect, onLocate }: { sources: S
                 !s.plugged && "opacity-55",
               )}
             >
-              <span className={cn("size-2 rounded-full", s.plugged && s.open ? "bg-emerald-500" : s.plugged ? "bg-muted-foreground/60" : "bg-muted-foreground/30")} />
+              <span className={cn("size-2 rounded-full", s.kind === "usb" && s.usb?.state === "failed" ? "bg-destructive" : s.plugged && s.open ? "bg-emerald-500" : s.plugged ? "bg-muted-foreground/60" : "bg-muted-foreground/30")} />
               <span className="truncate font-medium">
                 {s.name} <span className="font-normal text-muted-foreground">{s.ref}</span>
               </span>
               <span className="flex items-center gap-1">
                 {!s.plugged && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">unplugged</span>}
+                {s.plugged && s.kind === "usb" && (
+                  <span className={cn("rounded-full border px-1.5 text-[0.625rem]", s.usb?.state === "failed" ? "border-destructive/50 text-destructive" : "text-muted-foreground")}>
+                    {s.usb?.state === "failed" ? "error" : s.usb?.state === "enumerating" ? "…" : s.usb?.state === "configured" ? "no port" : s.usb?.state === "unpowered" ? "not running" : "no device"}
+                  </span>
+                )}
                 {s.plugged && s.kind === "port" && !s.open && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">closed</span>}
                 {s.kind === "terminal" && <span className="rounded-full border px-1.5 text-[0.625rem] text-muted-foreground">wired</span>}
                 {unread && unread.rows + unread.faults > 0 && (
@@ -207,6 +222,24 @@ function PortList({ sources, store, selected, onSelect, onLocate }: { sources: S
         )
       })}
     </div>
+  )
+}
+
+/** The port list as one select, for a dock too narrow for the list. */
+function PortPicker({ sources, selected, onSelect }: { sources: SerialSource[]; selected: string; onSelect: (id: string) => void }) {
+  return (
+    <Select value={selected} items={sources.map((s) => ({ value: s.id, label: `${s.name} ${s.ref}` }))} onValueChange={(v) => v && onSelect(v)}>
+      <SelectTrigger size="sm" className="h-6 w-32 shrink-0 text-[0.6875rem]" aria-label="Port">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {sources.map((s) => (
+          <SelectItem key={s.id} value={s.id} className="text-xs">
+            {s.name} <span className="text-muted-foreground">{s.ref}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -247,18 +280,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
   return (
     <div ref={bar} className="flex h-8 shrink-0 items-center gap-1.5 overflow-hidden border-b px-2 text-[0.6875rem]">
       {sources ? (
-        <Select value={source.id} items={sources.map((s) => ({ value: s.id, label: `${s.name} ${s.ref}` }))} onValueChange={(v) => v && onSelect(v)}>
-          <SelectTrigger size="sm" className="h-6 w-32 shrink-0 text-[0.6875rem]" aria-label="Port">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {sources.map((s) => (
-              <SelectItem key={s.id} value={s.id} className="text-xs">
-                {s.name} <span className="text-muted-foreground">{s.ref}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <PortPicker sources={sources} selected={source.id} onSelect={onSelect} />
       ) : (
         <span className="shrink-0 font-medium">
           {source.name} <span className="font-normal text-muted-foreground">{source.ref}</span>

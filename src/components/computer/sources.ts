@@ -1,6 +1,7 @@
 import { getDef } from "@/schematic/registry"
 import { partKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import type { PortStatus } from "@/sim/loop"
+import type { UsbStatus } from "@/sim/core-host"
 import { parsePad } from "@/mcu/pads"
 
 /**
@@ -13,7 +14,8 @@ import { parsePad } from "@/mcu/pads"
  */
 export type SerialSource = {
   id: string
-  kind: "port" | "terminal"
+  /** A port (a bridge's, or a CDC function of the board's own USB), a wired terminal, or a board's own USB that is no port (yet). */
+  kind: "port" | "terminal" | "usb"
   /** The part on the bench behind it (the board, or the terminal). */
   object: string
   /** What the PC calls it: COM3, COM4… held for the session. */
@@ -35,6 +37,39 @@ export type SerialSource = {
   frame: string
   inverted: boolean
   charset: string
+  /** The board's own USB as the PC sees it: on a CDC port, the device; on a "usb" entry, why there is no port. */
+  usb?: UsbView
+}
+
+/** What the PC knows of a board's own USB device, for the Computer tab. */
+export type UsbView = {
+  state: UsbStatus["state"]
+  /** One line, as the OS would put it: "STM32 Virtual ComPort", "Unknown USB Device (Device Descriptor Request Failed)". */
+  title: string
+  status: UsbStatus | null
+  /** The board's cable is in on the bench (whether or not the simulation runs). */
+  cable: boolean
+}
+
+/** The PC's one-line view of a board's own USB device. */
+export function usbTitle(status: UsbStatus | undefined, cable: boolean): string {
+  if (!cable) return "unplugged"
+  if (!status) return "not running"
+  if (status.state === "unpowered") return "unplugged"
+  switch (status.state) {
+    case "detached":
+      return "No device: nothing pulls D+ up"
+    case "enumerating":
+      return "Enumerating…"
+    case "failed":
+      return status.failure?.windows.replace(/ — Code \d+$/, "") ?? "Unknown USB Device"
+    case "configured": {
+      const d = status.device
+      const hid = d?.functions.find((f) => f.kind === "hid")
+      if (hid?.kind === "hid") return `${d?.product ?? "USB device"} · HID ${hid.usage}`
+      return `${d?.product ?? "USB device"} · no driver for it`
+    }
+  }
 }
 
 export type PortFormat = { baud: number; frame: string }
@@ -78,10 +113,12 @@ export const portId = (board: string, pin: string) => `${board}:${pin}`
  * The sources on this bench, boards first in their designator order, then the wired terminals.
  * Line settings come from the running simulation when it has them, else from what the user set.
  */
-export function serialSources(doc: Schematic, ports: Record<string, PortStatus>, formats: ReadonlyMap<string, PortFormat>, namer: PortNamer): SerialSource[] {
+export function serialSources(doc: Schematic, ports: Record<string, PortStatus>, formats: ReadonlyMap<string, PortFormat>, namer: PortNamer, usbOf: (object: string) => UsbStatus | undefined = () => undefined): SerialSource[] {
   const out: SerialSource[] = []
   const byRef = [...doc.objects].sort((a, b) => (a.props?.ref ?? "").localeCompare(b.props?.ref ?? "", undefined, { numeric: true }))
   for (const obj of byRef) {
+    const native = getDef(obj.def)?.nativeUsb
+    if (native) out.push(...nativeSources(doc, obj, native.part, ports, formats, namer, usbOf(obj.id)))
     const bridge = bridgeOf(obj)
     if (!bridge) continue
     const def = getDef(obj.def)!
@@ -124,6 +161,67 @@ export function serialSources(doc: Schematic, ports: Record<string, PortStatus>,
       frame: obj.props?.format || "8N1",
       inverted: obj.props?.invert === "true",
       charset: obj.props?.charset || "utf-8",
+    })
+  }
+  return out
+}
+
+/**
+ * A board's own USB in the PC's list: each CDC function it enumerated as a port (kept, greyed, while
+ * the device is gone, as a terminal app keeps the name it had open); while there is no present port,
+ * an entry for the device itself that says why — unplugged, nothing on D+, a failed enumeration,
+ * a HID device.
+ */
+function nativeSources(doc: Schematic, obj: PlacedObject, part: string, ports: Record<string, PortStatus>, formats: ReadonlyMap<string, PortFormat>, namer: PortNamer, status: UsbStatus | undefined): SerialSource[] {
+  const def = getDef(obj.def)!
+  const cable = doc.parts[partKey(obj.id, part)]?.on !== false
+  const ref = obj.props?.ref ?? ""
+  const mine = Object.entries(ports)
+    .filter(([, p]) => p.board === obj.id && p.usb)
+    .sort(([, a], [, b]) => a.usb!.fn - b.usb!.fn)
+  const out: SerialSource[] = mine.map(([id, p]) => {
+    const format = formats.get(id) ?? { baud: p.baud, frame: p.frame }
+    const product = p.usb!.product ?? "USB serial"
+    return {
+      id,
+      kind: "port",
+      object: obj.id,
+      name: namer.name(id),
+      ref,
+      detail: `${product} · USB CDC`,
+      plugged: p.plugged,
+      open: p.open,
+      dtr: p.dtr,
+      rts: p.rts,
+      resets: false,
+      baud: format.baud,
+      frame: format.frame,
+      inverted: false,
+      charset: "utf-8",
+      usb: { state: status?.state ?? "unpowered", title: product, status: status ?? null, cable },
+    } satisfies SerialSource
+  })
+  const present = mine.some(([, p]) => p.plugged)
+  const gone = !cable || status?.state === "unpowered"
+  if (!present && !(gone && mine.length)) {
+    const id = `${obj.id}:${part}`
+    out.push({
+      id,
+      kind: "usb",
+      object: obj.id,
+      name: "USB",
+      ref,
+      detail: `${def.name} · ${usbTitle(status, cable)}`,
+      plugged: !gone,
+      open: false,
+      dtr: false,
+      rts: false,
+      resets: false,
+      baud: 0,
+      frame: "",
+      inverted: false,
+      charset: "utf-8",
+      usb: { state: gone || !status ? "unpowered" : status.state, title: usbTitle(status, cable), status: status ?? null, cable },
     })
   }
   return out

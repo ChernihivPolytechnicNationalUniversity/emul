@@ -66,7 +66,7 @@ import { BusSignalsDialog } from "@/components/bus/BusSignalsDialog"
 import type { StackId } from "@/components/logic/meaning"
 import { PortBadges } from "@/components/computer/PortBadges"
 import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
-import { diagnosePort, padLabel } from "@/components/computer/port-diagnosis"
+import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
@@ -1503,10 +1503,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // The others in a live session see what this client has selected.
   React.useEffect(() => onSelectionShare?.([...selectedObjects]), [selectedObjects, onSelectionShare])
   // --- the Computer tab's sources and what it does with them -----------------------
-  const serialList = React.useMemo(() => serialSources(sch.doc, sim.ports, portFormats, portNamer), [sch.doc, sim.ports, portFormats, portNamer])
+  const serialList = React.useMemo(() => serialSources(sch.doc, sim.ports, portFormats, portNamer, (object) => sim.mcu(object)?.usb), [sch.doc, sim, portFormats, portNamer])
   // A terminal's charset is a prop; the log decodes what arrives in it, and breaks its hex rows at the line's pauses.
   React.useEffect(() => {
     for (const src of serialList) {
+      if (src.kind === "usb") continue
       serial.setCharset(src.id, src.charset)
       serial.setFormat(src.id, src.baud, src.frame)
     }
@@ -1521,6 +1522,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const diagnoseSerial = useEvent((source: SerialSource, log: SourceLog | undefined) => {
     const st = sim.ports[source.id]
     if (!st) return null
+    if (st.usb) return diagnoseUsbPort({ open: st.open, dtr: st.dtr, openedAt: st.openedAt, now: sim.time, lastRx: log?.lastRx ?? null })
     const byId = new Map(sch.doc.objects.map((o) => [o.id, o]))
     return diagnosePort({
       port: source,
@@ -1554,8 +1556,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   /** The Inspector's line about a part's port: which COM, counters, the last line received. */
   const serialOf = useEvent((object: string): SerialSummary | undefined => {
-    const src = serialList.find((x) => x.object === object)
-    if (!src) return undefined
+    const src = serialList.find((x) => x.object === object && x.kind !== "usb")
+    if (!src || src.kind === "usb") return undefined
     const log = serial.peek(src.id)
     return {
       id: src.id,

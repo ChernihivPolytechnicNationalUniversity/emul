@@ -32,7 +32,7 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
       const obj = byId.get(source.object)
       const def = obj && getDef(obj.def)
       if (!obj || !def) continue
-      if (source.kind === "port") {
+      if (source.kind === "port" || source.kind === "usb") {
         const usb = def.parts.find((p) => p.type === "usb")
         if (!usb) continue
         // Beside the connector, clear of its drawing, across from the way the cable leaves it.
