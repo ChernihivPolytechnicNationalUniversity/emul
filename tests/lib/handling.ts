@@ -40,13 +40,23 @@ type Control =
   | { kind: "touch"; key: string; name: string }
   | { kind: "pot"; object: PlacedObject; name: string }
 
-type Burn = { ref: string; element: number; reason: string; at: number; doing: string }
+type Burn = { ref: string; def: string; element: number; reason: string; at: number; doing: string }
 
 const BENCH_WOULD_BURN_TOO: Record<string, Record<string, string>> = {
   "system-exam": { R12: "the overload block: 100 Ω ¼ W straight across 12 V is 1.44 W, 5.8 × its rating, and burns open in seconds on a real bench too" },
   "open746-lcd": { U1: "PA9 is USART1 TX in this demo: the OTG VBUS cap put back with the module's USB in ties it to the host's 5 V, and the pad drives into that past its 25 mA on a real board too" },
   "open746-touch": { U1: "PA9 is USART1 TX in this demo: the OTG VBUS cap put back with the module's USB in ties it to the host's 5 V, and the pad drives into that past its 25 mA on a real board too" },
   "open746-cube": { U1: "PA9 is USART1 TX in this demo: the OTG VBUS cap put back with the module's USB in ties it to the host's 5 V, and the pad drives into that past its 25 mA on a real board too" },
+}
+
+/**
+ * Boards a student can burn by their own connectors, whatever the example: the reason is the board's.
+ * A Nucleo with CN13 in and CN1 out puts the PC's 5 V through R35 onto PA9 of an unpowered STM32: past
+ * the FT pad's VDD + 4 V (DS8626 Table 11 note 2, the rule tests/sim/stm32f405-pad-ratings.test.ts
+ * holds), the abuse UM1974 §7.10 warns of.
+ */
+const BOARD_WOULD_BURN_TOO: Record<string, Record<string, string>> = {
+  "nucleo-f429zi": { "PA9": "CN13 in with CN1 out: the PC's 5 V on PA9 of an unpowered STM32, past VDD + 4 V, as UM1974 §7.10 warns" },
 }
 
 function mulberry32(seed: number) {
@@ -107,7 +117,7 @@ function handleLikeAStudent(ex: Example, doc: Schematic, seconds: number) {
     const id = `${f.object}/${f.damage.element}`
     if (seen.has(id)) return
     seen.add(id)
-    burns.push({ ref: refOf.get(f.object) ?? f.object, element: f.damage.element, reason: f.damage.reason, at: clock / 1000, doing })
+    burns.push({ ref: refOf.get(f.object) ?? f.object, def: doc.objects.find((o) => o.id === f.object)?.def ?? "", element: f.damage.element, reason: f.damage.reason, at: clock / 1000, doing })
   }
   const run = (s: number) => {
     const end = clock + s * 1000
@@ -183,6 +193,15 @@ function handleLikeAStudent(ex: Example, doc: Schematic, seconds: number) {
   return { burns, actions, controls: controls.length }
 }
 
+/** A burn the board itself explains: an over-voltage on a pin the student can reach only through the board's connectors. */
+function boardBurn(b: Burn): string | undefined {
+  const reasons = BOARD_WOULD_BURN_TOO[b.def]
+  if (!reasons) return undefined
+  // The 5 V reaches PA9 only by toggling a USB connector; anything else is not the board's to explain.
+  if (!/:(USB|CN13)$/.test(b.doing) || !/^voltage \d\.\d+ V exceeds the \d\.\d+ V rating$/.test(b.reason)) return undefined
+  return reasons.PA9
+}
+
 /** Every `of`-th example from the `part`-th on, so the examples split over several files that run side by side. */
 export function handlingSuite(part: number, of: number) {
   describe("a student at every example burns only what a real bench would", () => {
@@ -192,7 +211,7 @@ export function handlingSuite(part: number, of: number) {
       const { burns, actions, controls } = handleLikeAStudent(ex, doc, HANDLING_SECONDS)
       if (controls) expect.soft(actions, "the student did something").toBeGreaterThan(3)
       for (const b of burns)
-        expect.soft(BENCH_WOULD_BURN_TOO[ex.id]?.[b.ref], `${b.ref} (element ${b.element}) burnt at ${b.at.toFixed(3)} s while ${b.doing}: ${b.reason}`).toBeDefined()
+        expect.soft(BENCH_WOULD_BURN_TOO[ex.id]?.[b.ref] ?? boardBurn(b), `${b.ref} (element ${b.element}) burnt at ${b.at.toFixed(3)} s while ${b.doing}: ${b.reason}`).toBeDefined()
     })
   })
 }
