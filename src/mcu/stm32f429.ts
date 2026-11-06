@@ -34,7 +34,7 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
-import { OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs } from "./periph/otgfs"
+import { OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
 import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
 import type { BusLine, UsartLine } from "@/sim/core-host"
 
@@ -1536,6 +1536,22 @@ export class Stm32 {
   usbCommand(cmd: UsbCommand) {
     this.sync(this.usbLink)
     this.usbHost.command(cmd, this.now)
+    this.otg.lineChanged()
+    this.schedule()
+  }
+  private readonly otgVbusPad = parsePad(OTG_FS_PADS.vbus)!
+  private otgVbusValid = false
+  /**
+   * The circuit moved a pad's voltage. PA9 crossing the B-session threshold is VBUS arriving or
+   * leaving on a board that wires it there (a Discovery's CN5): the OTG core's comparator sees it
+   * at once, so with VBUS sensing on the pull-up follows without waiting for a register write.
+   */
+  analogChanged(pad: PadRef, volts: number) {
+    if (pad.port !== this.otgVbusPad.port || pad.pin !== this.otgVbusPad.pin) return
+    const valid = volts >= VBUS_VALID_VOLTS
+    if (valid === this.otgVbusValid) return
+    this.otgVbusValid = valid
+    this.sync(this.usbLink)
     this.otg.lineChanged()
     this.schedule()
   }
