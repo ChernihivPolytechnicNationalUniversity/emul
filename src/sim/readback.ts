@@ -81,11 +81,14 @@ const terminals = (el: Resolved, net: Netlist): number[] => {
 export class Surroundings {
   private readonly links = new Map<number, number[]>()
   private readonly touching = new Map<number, Resolved[]>()
+  private readonly closed = new Set<Resolved>()
 
   constructor(net: Netlist, linkOhms: number, readPart: (key: string) => PartState) {
     for (const el of net.elements) {
       const nodes = terminals(el, net)
-      const linked = (el.kind === "SW" && switchClosed(el.closed, readPart(partKey(el.object, el.part)))) || (el.kind === "R" && !el.live && el.value <= linkOhms)
+      const shut = el.kind === "SW" && switchClosed(el.closed, readPart(partKey(el.object, el.part)))
+      if (shut) this.closed.add(el)
+      const linked = shut || (el.kind === "R" && !el.live && el.value <= linkOhms)
       if (linked && el.kind !== "C") {
         const [a, b] = nodes
         if (a !== GROUND && b !== GROUND && a !== b) {
@@ -112,6 +115,21 @@ export class Surroundings {
         queue.push(next)
       }
     const own = (el: Resolved) => el.id === pad.id || el.id.startsWith(`${pad.id}$`)
+    // A resistor out to a node nothing else holds (an open switch, capacitors: a button's series
+    // resistor while it is up) carries no current: its far side is the pad's net reached through
+    // it, not a load on it.
+    const dangling = (node: number, via: Resolved) => (this.touching.get(node) ?? []).every((el) => el === via || el.kind === "C" || (el.kind === "SW" && !this.closed.has(el)))
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const node of [...nodes])
+        for (const el of this.touching.get(node) ?? []) {
+          if (el.kind !== "R" || el.live || own(el)) continue
+          const far = el.a === node ? el.b : el.b === node ? el.a : null
+          if (far === null || far === GROUND || nodes.has(far) || !dangling(far, el)) continue
+          nodes.add(far)
+          grew = true
+        }
+    }
     const seen = new Set<Resolved>()
     let bare = true
     let capacitance = 0
