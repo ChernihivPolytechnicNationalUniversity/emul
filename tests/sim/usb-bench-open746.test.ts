@@ -100,6 +100,8 @@ describe.each([
     expect.soft(t.status()?.plugged).toBe(false)
     expect.soft(t.usb()?.state).toBe("unpowered")
     t.set("MUSB", true)
+    // The CP2102's RTS holds D+ up through JMP2 from the moment the module has power: the PC starts
+    // enumerating at once, and the firmware has its USB up before the host's first request.
     await t.advance(1)
     expect.soft(t.status()?.plugged).toBe(true)
     expect.soft(t.usb()?.state).toBe("configured")
@@ -110,13 +112,15 @@ describe.each([
 })
 
 describe("Open746I-C module USB with VBUS sensing on", () => {
-  it("the OTG JMP's VBUS cap empty (as shipped): PA9 is not at 5 V, no pull-up, the PC sees nothing", async () => {
+  it("the OTG JMP's VBUS cap empty (as shipped): no B session, the core answers nothing — but the CP2102's RTS holds D+ up through JMP2, so the PC sees a device that fails", async () => {
     const t = bench(false, "usb-cdc-f746-vbus.elf")
     await t.advance(0.6)
     t.loop.setRunning(false)
     expect.soft(t.usb()?.state).not.toBe("configured")
-    expect.soft(t.usb()?.pulledUp).toBe(false)
-    expect.soft(t.usb()?.problems.join(" ")).toMatch(/VBUS sensing is on but PA9 is at \d\.\d V/)
+    expect.soft(t.usb()?.pulledUp, "D+ held up by RTS, not by the core").toBe(true)
+    const why = t.usb()?.problems.join(" ")
+    expect.soft(why).toMatch(/VBUS sensing is on but PA9 is at \d\.\d V/)
+    expect.soft(why).toMatch(/The board pulls D\+ up \(PA12 at 3\.\d V\) but the OTG FS core has no B session/)
   })
 
   it("the cap fitted: PA9 at the module USB's 5 V, the same image enumerates", async () => {

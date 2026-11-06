@@ -645,12 +645,18 @@ export class OtgFs extends RegBlock {
     if (!(gccfg & PWRDWN)) return false
     if (this.regs[0x0c >>> 2] & FHMOD) return false
     if (this.dctl & SDIS) return false
-    // PCGCCTL.STPPCLK (HAL gates it in suspend) stops the PHY's clock, not the analog pull-up; gating is not modelled further.
+    // PCGCCTL.STPPCLK (CubeMX's SuspendCallback gates it) stops the PHY's clock, not the analog pull-up. Its effect on
+    // tokens is not modelled: HAL v1.8.5 clears it only in USB_DevConnect/DevDisconnect, never on resume or reset, yet
+    // CubeMX devices come back from suspend, so on the FS core's embedded PHY a gated clock does not lose the bus.
     if (!this.padsRouted()) return false
-    // With sensing off the core believes in a session; with it on, PA9 must be at VBUS.
-    const gccfgSense = this.profile.gccfg === "f4" ? gccfg & F4_NOVBUSSENS : this.regs[0] & BVALOEN && this.regs[0] & BVALOVAL
-    if (gccfgSense) return true
-    return this.bSessionValid()
+    return this.inSession()
+  }
+
+  /** A B session as the core sees it: assumed with sensing off (NOVBUSSENS, the F7's B-valid override), else PA9 at VBUS. */
+  private inSession(): boolean {
+    const gccfg = this.regs[0x38 >>> 2]
+    const assumed = this.profile.gccfg === "f4" ? gccfg & F4_NOVBUSSENS : this.regs[0] & BVALOEN && this.regs[0] & BVALOVAL
+    return assumed ? true : this.bSessionValid()
   }
 
   /** D+ held up by the board itself, with the host's VBUS on the cable. */
@@ -664,7 +670,8 @@ export class OtgFs extends RegBlock {
 
   /** The core can answer a token: clocked, its PHY powered, in device mode, on its pads. */
   private answering(): boolean {
-    return this.clocked() && (this.regs[0x38 >>> 2] & PWRDWN) !== 0 && !(this.regs[0x0c >>> 2] & FHMOD) && this.padsRouted()
+    // Without a B session (sensing on, no VBUS on PA9) the device side sits in B-idle and answers nothing, whoever pulls D+ up.
+    return this.clocked() && (this.regs[0x38 >>> 2] & PWRDWN) !== 0 && !(this.regs[0x0c >>> 2] & FHMOD) && this.padsRouted() && this.inSession()
   }
 
   /** Something that sets the pull-up changed (a register, a pad's AF, the cable): tell the host, raise session events. */
@@ -733,8 +740,12 @@ export class OtgFs extends RegBlock {
         problems.push(`VBUS sensing is on but ${OTG_FS_PADS.vbus} is at ${(this.vbusPin() ?? 0).toFixed(1)} V: no B session, no pull-up on D+`)
       problems.push(...this.fifoProblems())
     }
-    if (this.externallyPulledUp() && !this.answering())
-      problems.push(`The board pulls D+ up (${OTG_FS_PADS.dp} at ${(this.dpPin() ?? 0).toFixed(1)} V) but the OTG FS core is not running: the PC sees a device that never answers`)
+    if (this.externallyPulledUp() && !this.wantsPullUp())
+      problems.push(
+        this.answering()
+          ? `Something on the board holds D+ up (${OTG_FS_PADS.dp} at ${(this.dpPin() ?? 0).toFixed(1)} V): the PC sees a device even while the firmware keeps its own pull-up off`
+          : `The board pulls D+ up (${OTG_FS_PADS.dp} at ${(this.dpPin() ?? 0).toFixed(1)} V) but the OTG FS core ${this.clocked() && this.regs[0x38 >>> 2] & PWRDWN && this.padsRouted() ? "has no B session (VBUS sensing on, no VBUS on " + OTG_FS_PADS.vbus + ")" : "is not running"}: the PC sees a device that never answers`,
+      )
     return { pulledUp: this.attached(), problems, clock48: f }
   }
 

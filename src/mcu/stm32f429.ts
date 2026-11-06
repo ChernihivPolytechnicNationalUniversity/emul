@@ -1242,6 +1242,13 @@ export class Stm32 {
     this.cpu.dbg?.onReset()
     // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.
     this.synced.set(this.usbLink, this.cpu.cycles)
+    // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
+    // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
+    // power cycle. The host looks at the line itself, whatever the core last told it.
+    this.otgVbusValid = (this.analogRead(this.otgVbusPad) ?? 0) >= VBUS_VALID_VOLTS
+    this.otgDpHigh = (this.analogRead(this.otgDpPad) ?? 0) >= DP_ATTACH_VOLTS
+    this.otg.lineChanged()
+    this.usbHost.wake(this.now)
     this.schedule()
   }
 
