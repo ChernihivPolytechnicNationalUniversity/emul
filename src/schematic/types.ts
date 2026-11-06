@@ -520,6 +520,11 @@ export type ComponentDef = {
    * lines are shorted to the header pins named here, so a probe on the pin reads the chip's line.
    */
   onboardBuses?: OnboardBus[]
+  /**
+   * A USB logic analyser: plugged in (its `usb` part on), each of its `channels` that is wired is a
+   * channel of the PC's Logic tab, in its lead's colour — no probe held on the field.
+   */
+  analyser?: { channels: string[]; usb: string; colors: string[] }
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */

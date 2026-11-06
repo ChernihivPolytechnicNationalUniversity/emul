@@ -358,6 +358,14 @@ export const OledIcon = make(
   </>,
 )
 
+export const LogicAnalyserIcon = make(
+  "LogicAnalyserIcon",
+  <>
+    <rect x={3} y={6} width={14} height={12} rx={1.5} />
+    <path d="M17 8h4M17 11h4M17 14h4M17 17h4M6 14h2v-4h2v4h2v-4h2" />
+  </>,
+)
+
 export const UsbUartIcon = make(
   "UsbUartIcon",
   <>

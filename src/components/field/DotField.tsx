@@ -40,6 +40,7 @@ import { toast } from "sonner"
 import { DT } from "@/sim/speeds"
 import { useSimulation } from "@/sim/use-simulation"
 import type { BenchMark } from "@/sim/loop"
+import { analyserChannels } from "@/components/logic/analyser-parts"
 import { boardFromObject, DebugController } from "@/debug/session"
 import type { BuildRecord } from "@/debug/sources"
 import { Scope, type ScopeMode } from "@/components/scope/Scope"
@@ -435,8 +436,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   React.useEffect(() => debug.sync(boards.map((o) => boardFromObject(o, getDef(o.def)?.chip ?? ""))), [debug, boards])
   React.useEffect(() => debug.onRunning(simRunning), [debug, simRunning])
 
-  // The scope's probes, and each watched bus's on its lines (read against ground, recorded exactly).
-  const simProbes = React.useMemo(() => (buses.length ? [...measure.probes, ...busProbes(buses)] : measure.probes), [measure.probes, buses])
+  // A logic analyser on the bench (B-analyser): plugged in, its wired channels are the PC's Logic channels.
+  const schParts = sch.doc.parts
+  const analysers = React.useMemo(
+    () => analyserChannels({ objects: docObjects, nets, defOf: (o) => getDef(o.def), partState: (o, part) => schParts[partKey(o.id, part)] ?? partInitial(getDef(o.def)!, part) }),
+    [docObjects, nets, schParts],
+  )
+  // The scope's probes, each watched bus's on its lines and each analyser channel (read against ground, recorded exactly).
+  const simProbes = React.useMemo(() => (buses.length || analysers.length ? [...measure.probes, ...analysers.map((c) => c.probe), ...busProbes(buses)] : measure.probes), [measure.probes, buses, analysers])
   const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, setPortFormat, setPortLines, resetPort, debug: debugApi } = useSimulation(sch.doc, simRunning, {
     speed,
     contacts: nets.contacts,
@@ -2001,8 +2008,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
 
   // Logic reads the held probes and every watched bus's lines, each in its bus's colour.
-  const logicChannels = buses.length
-    ? [...scopeChannels, ...buses.flatMap((b) => BUS_ROLES[b.protocol].flatMap((r) => (b.pins[r] ? [{ id: busProbeId(b.id, r), label: `${b.name} ${r.toUpperCase()} · ${b.labels[r] ?? ""}`, color: b.color, bus: b.name }] : [])))]
+  const analyserRows = analysers.map((c) => ({ id: c.id, label: c.label, color: c.color }))
+  const logicChannels = buses.length || analyserRows.length
+    ? [...scopeChannels, ...analyserRows, ...buses.flatMap((b) => BUS_ROLES[b.protocol].flatMap((r) => (b.pins[r] ? [{ id: busProbeId(b.id, r), label: `${b.name} ${r.toUpperCase()} · ${b.labels[r] ?? ""}`, color: b.color, bus: b.name }] : [])))]
     : scopeChannels
 
   // Docked under the explorer while it is open; floating over the field otherwise (and on a phone, across its top, at most half the field high).
