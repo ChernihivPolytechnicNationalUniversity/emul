@@ -9,8 +9,13 @@
  * On the F7 also TX and RX level inversion, data inversion, MSB first, overrun disable, the
  * reception-error DMA rule (DDRE) and character match (CMF).
  *
+ * Single-wire half-duplex (HDSEL, RM0090 §30.3.10): TX and the receiver are joined inside the
+ * block — the receiver samples the TX pad (the RX pad is free for other uses) and so hears its own
+ * frames — and TX is released whenever no frame is going out, so another device may pull the
+ * line: what 1-Wire over a USART is built on.
+ *
  * Not modelled, and reported when turned on: synchronous clock output, hardware flow control
- * (CTS/RTS), LIN, IrDA, smartcard, half-duplex single wire, mute mode, break characters, and on
+ * (CTS/RTS), LIN, IrDA, smartcard, mute mode, break characters, and on
  * the F7 TX/RX swap, auto-baud, receiver timeout, RS-485 driver enable and MSB first with
  * parity. Noise detection (NF) is not modelled. DMA requests (DMAT/DMAR) are level lines the
  * DMA polls.
@@ -82,6 +87,7 @@ const CR2_TXINV = 1 << 17
 const CR2_DATAINV = 1 << 18
 const CR2_MSBFIRST = 1 << 19
 const CR3_EIE = 1 << 0
+const CR3_HDSEL = 1 << 3
 const CR3_DMAR = 1 << 6
 const CR3_DMAT = 1 << 7
 const CR3_OVRDIS = 1 << 12
@@ -92,7 +98,7 @@ const RECEPTION_ERRORS = PE | FE
 type ModeRegister = "CR1" | "CR2" | "CR3" | "RQR"
 type UnmodelledModes = Partial<Record<ModeRegister, [bit: number, what: string][]>>
 const SHARED_CR2_MODES: [number, string][] = [[1 << 11, "synchronous mode (CK)"], [1 << 14, "LIN mode"]]
-const SHARED_CR3_MODES: [number, string][] = [[1 << 1, "IrDA mode"], [1 << 3, "half-duplex mode"], [1 << 5, "smartcard mode"], [1 << 8, "RTS flow control"], [1 << 9, "CTS flow control"]]
+const SHARED_CR3_MODES: [number, string][] = [[1 << 1, "IrDA mode"], [1 << 5, "smartcard mode"], [1 << 8, "RTS flow control"], [1 << 9, "CTS flow control"]]
 const UNMODELLED_MODES: Record<UsartFlavour, UnmodelledModes> = {
   v1: {
     CR1: [[1 << 0, "break character (SBK)"], [1 << 1, "mute mode (RWU)"]],
@@ -325,7 +331,7 @@ export class Usart extends RegBlock implements Clocked {
     const txOn = this.enabled() && (cr1 & CR1_TE) !== 0
     if (!txOn) {
       this.driveTx(null)
-    } else if (this.txFrame.length === 0) this.driveTx(true)
+    } else if (this.txFrame.length === 0) this.driveTx(this.idleTx())
     if (!this.enabled() || !(cr1 & CR1_RE)) {
       this.rxBit = -1
       this.rxDue = Infinity
@@ -398,6 +404,16 @@ export class Usart extends RegBlock implements Clocked {
     this.status |= TXE
     this.checkIrq()
     if (this.cr3() & CR3_DMAT) this.onDmaRequest("tx")
+  }
+
+  /** Single-wire half-duplex: the receiver reads the TX pad (the SoC routes it), TX is released between frames. */
+  get halfDuplex() {
+    return (this.cr3() & CR3_HDSEL) !== 0
+  }
+
+  /** TX between frames: idle high, or released in half-duplex mode. */
+  private idleTx(): boolean | null {
+    return this.halfDuplex ? null : true
   }
 
   private driveTx(level: boolean | null) {
@@ -512,7 +528,7 @@ export class Usart extends RegBlock implements Clocked {
             this.txDue += carry
           } else {
             this.txDue = Infinity
-            this.driveTx(true)
+            this.driveTx(this.idleTx())
             this.setFlag(TC)
           }
         }

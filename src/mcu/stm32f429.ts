@@ -198,7 +198,8 @@ export class Stm32 {
   /** DAC output voltages by pad key while the channel is enabled. */
   private readonly dacOut = new Map<number, number>()
   /** USART RX taps by pad. */
-  private readonly usartInputs = new Map<number, { usart: Usart; af: number }[]>()
+  /** Pads a USART samples: its RX pads, and its TX pads, which it reads instead in half-duplex mode (HDSEL). */
+  private readonly usartInputs = new Map<number, { usart: Usart; af: number; tx: boolean }[]>()
   /** SPI input taps by pad (SCK/MOSI/NSS for a slave, MISO/NSS for a master). */
   private readonly spiInputs = new Map<number, { spi: Spi; af: number; line: SpiLine }[]>()
   /** I²C taps by pad: both lines are inputs too (open-drain bus, ACKs and stretching come back in). */
@@ -391,7 +392,7 @@ export class Stm32 {
         const rx = this.usartInputs.get(port * 16 + pin)
         if (rx)
           for (const u of rx)
-            if (this.padHasAf(port, pin, u.af)) {
+            if (u.tx === u.usart.halfDuplex && this.padHasAf(port, pin, u.af)) {
               this.sync(u.usart)
               u.usart.rxEdge(level)
               this.schedule()
@@ -479,9 +480,8 @@ export class Stm32 {
       this.usartPadsOf.set(u, pads)
       u.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
-        if (p.dir !== "rx") continue
         const key = p.port * 16 + p.pin
-        this.usartInputs.set(key, [...(this.usartInputs.get(key) ?? []), { usart: u, af: p.af }])
+        this.usartInputs.set(key, [...(this.usartInputs.get(key) ?? []), { usart: u, af: p.af, tx: p.dir === "tx" }])
       }
       this.usart.push(u)
       bus.attach(u)

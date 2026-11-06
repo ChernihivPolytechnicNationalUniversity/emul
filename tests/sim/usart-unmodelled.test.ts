@@ -14,7 +14,7 @@ const SHARED_MODES: [Register, number, string][] = [
   ["CR2", 1 << 11, "USART3 synchronous mode (CK)"],
   ["CR2", 1 << 14, "USART3 LIN mode"],
   ["CR3", 1 << 1, "USART3 IrDA mode"],
-  ["CR3", 1 << 3, "USART3 half-duplex mode"],
+  // CR3 bit 3, HDSEL: modelled (tests/sim/usart-half-duplex.test.ts, tests/sim/ds18b20-boards.test.ts).
   ["CR3", 1 << 5, "USART3 smartcard mode"],
   ["CR3", 1 << 8, "USART3 RTS flow control"],
   ["CR3", 1 << 9, "USART3 CTS flow control"],
