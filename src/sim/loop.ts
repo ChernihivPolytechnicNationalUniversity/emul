@@ -2033,10 +2033,10 @@ export class SimLoop {
         break
       }
       case "failed":
-        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.windows.replace(/ — Code \d+$/, "")}`)
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.windows.replace(/ — Code \d+$/, "")}`, time)
         break
       case "enumerated": {
-        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.device.product ?? "device"} enumerated (${hex4(e.device.vid)}:${hex4(e.device.pid)})`)
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.device.product ?? "device"} enumerated (${hex4(e.device.vid)}:${hex4(e.device.pid)})`, time)
         const fns = e.device.functions.filter((f) => f.kind === "cdc")
         for (const f of fns) {
           const id = `${inst.object}:${part}:${f.fn}`
@@ -2072,7 +2072,7 @@ export class SimLoop {
         break
       }
       case "detached":
-        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: device disconnected`)
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: device disconnected`, time)
         for (const p of mine)
           if (p.present) {
             p.present = false
@@ -2562,8 +2562,8 @@ export class SimLoop {
    * USB bridge, an adapter wired to its pins), as a note in their stream: a reset that cut a line
    * in half is seen where it did.
    */
-  private mark(object: string, kind: BenchMark["kind"], text: string) {
-    const t = this.engine?.time ?? 0
+  private mark(object: string, kind: BenchMark["kind"], text: string, at?: number) {
+    const t = at ?? this.engine?.time ?? 0
     // A board resetting in a loop (a brown-out, a crash) floods nothing: past the cap the newest go.
     if (this.marks.length >= MARKS) return
     this.marks.push({ t, object, kind, text })
