@@ -26,9 +26,7 @@ import {
   DESC,
   describeSetup,
   getDescriptor,
-  hidKind,
   hidReportLength,
-  hidUsage,
   HID_REQ,
   lineCodingBytes,
   parseConfig,
@@ -44,6 +42,7 @@ import {
   type LineCoding,
   type Setup,
 } from "./descriptors"
+import { hidKindOf, parseHidReport, type HidLayout } from "./hid-report"
 
 export type Pid = 0 | 1
 export type Handshake = "ack" | "nak" | "stall" | "error"
@@ -61,7 +60,8 @@ export interface UsbFunction {
 }
 
 export type CdcFunction = { kind: "cdc"; fn: number; comm: number; data: number; name: string; in: EndpointDescriptor; out: EndpointDescriptor; notify: EndpointDescriptor | null }
-export type HidFunction = { kind: "hid"; fn: number; iface: number; name: string; usage: string; in: EndpointDescriptor; out: EndpointDescriptor | null; reportLength: number }
+/** `layout`: the report descriptor as the OS's HID parser reads it (null until it was read, or when the device refused it). */
+export type HidFunction = { kind: "hid"; fn: number; iface: number; name: string; usage: string; in: EndpointDescriptor; out: EndpointDescriptor | null; reportLength: number; layout: HidLayout | null }
 export type OtherFunction = { kind: "other"; fn: number; iface: number; name: string; class: number }
 export type UsbFunctionInfo = CdcFunction | HidFunction | OtherFunction
 
@@ -94,6 +94,8 @@ export type UsbEvent =
   /** A class request the device refused or did not answer (the port still works, as on a PC). */
   | { kind: "cdc-error"; time: number; fn: number; what: string }
   | { kind: "hid"; time: number; fn: number; report: Uint8Array }
+  /** A line of the host's log (the kernel's messages and each control transfer, as usbmon would show them). */
+  | { kind: "log"; time: number; text: string }
 
 export type UsbCommand =
   | { kind: "vbus"; on: boolean }
@@ -415,6 +417,7 @@ export class UsbHost {
 
   private log(time: number, text: string) {
     this.transcript.push(`${(time * 1000).toFixed(3).padStart(10)} ms  ${text}`)
+    this.events.push({ kind: "log", time, text })
     if (this.transcript.length > TRANSCRIPT_LINES) this.transcript.splice(0, this.transcript.length - TRANSCRIPT_LINES)
   }
 
@@ -597,7 +600,11 @@ export class UsbHost {
     for (const h of functions) {
       if (h.kind !== "hid") continue
       const rep = yield* this.control(addr, { bmRequestType: 0x81, bRequest: REQ.GET_DESCRIPTOR, wValue: DESC.HID_REPORT << 8, wIndex: h.iface, wLength: h.reportLength }, undefined, mps)
-      if (rep.ok) h.usage = hidKind(hidUsage(rep.data))
+      if (rep.ok) {
+        h.layout = parseHidReport(rep.data)
+        h.usage = hidKindOf(h.layout)
+        for (const w of h.layout.warnings) this.log(this.lastTime, `hid-generic 0003:${hex4(device.vid)}:${hex4(device.pid)}: ${w}`)
+      }
       yield* this.control(addr, { bmRequestType: 0x21, bRequest: HID_REQ.SET_IDLE, wValue: 0, wIndex: h.iface, wLength: 0 }, undefined, mps)
     }
     for (const w of cfg.warnings) this.log(this.lastTime, `usb 1-1: ${w}`)
@@ -645,7 +652,7 @@ export class UsbHost {
       if (i.bInterfaceClass === CLASS.HID) {
         const input = i.endpoints.find((e) => e.bEndpointAddress & 0x80 && transferType(e) === "interrupt")
         if (input) {
-          const info: HidFunction = { kind: "hid", fn: fn++, iface: i.bInterfaceNumber, name: product ?? "USB HID", usage: "HID device", in: input, out: i.endpoints.find((e) => !(e.bEndpointAddress & 0x80) && transferType(e) === "interrupt") ?? null, reportLength: hidReportLength(i.extra) ?? 64 }
+          const info: HidFunction = { kind: "hid", fn: fn++, iface: i.bInterfaceNumber, name: product ?? "USB HID", usage: "HID device", in: input, out: i.endpoints.find((e) => !(e.bEndpointAddress & 0x80) && transferType(e) === "interrupt") ?? null, reportLength: hidReportLength(i.extra) ?? 64, layout: null }
           out.push(info)
           this.hid.set(info.fn, { info, toggle: 0, outToggle: 0, reader: null })
           taken.add(i.bInterfaceNumber)
@@ -687,7 +694,8 @@ export class UsbHost {
       const h = this.hid.get(cmd.fn)
       if (!h) return
       if (h.info.out) this.spawn("hid-out", this.hidOut(h, cmd.report), now, 2)
-      else this.request({ bmRequestType: 0x21, bRequest: HID_REQ.SET_REPORT, wValue: 0x0200, wIndex: h.info.iface, wLength: cmd.report.length }, cmd.report, now)
+      // usbhid's SET_REPORT(Output): the report ID in wValue's low byte, and still first in the data (hid_hw_raw_request).
+      else this.request({ bmRequestType: 0x21, bRequest: HID_REQ.SET_REPORT, wValue: 0x0200 | (h.info.layout?.usesIds ? cmd.report[0] : 0), wIndex: h.info.iface, wLength: cmd.report.length }, cmd.report, now)
       return
     }
     const p = this.cdc.get(cmd.fn)

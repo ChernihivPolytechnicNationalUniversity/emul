@@ -244,32 +244,3 @@ export function hidReportLength(extra: Uint8Array[]): number | null {
   for (const d of extra) if (d[1] === DESC.HID && d.length >= 9 && d[6] === DESC.HID_REPORT) return d[7] | (d[8] << 8)
   return null
 }
-
-/** Usage page and usage of a report descriptor's first collection: what the OS makes of the device. */
-export function hidUsage(report: Uint8Array): { page: number; usage: number } | null {
-  let page = -1
-  for (let i = 0; i < report.length; ) {
-    const prefix = report[i]
-    if (prefix === 0xfe) {
-      i += 3 + (report[i + 1] ?? 0)
-      continue
-    }
-    const size = [0, 1, 2, 4][prefix & 3]
-    let value = 0
-    for (let k = 0; k < size; k++) value |= (report[i + 1 + k] ?? 0) << (8 * k)
-    const tag = prefix & 0xfc
-    if (tag === 0x04) page = value
-    else if (tag === 0x08 && page >= 0) return { page, usage: value }
-    i += 1 + size
-  }
-  return null
-}
-
-/** What a HID usage is, as a person would say it (HID Usage Tables 1.4, Generic Desktop page 0x01). */
-export function hidKind(u: { page: number; usage: number } | null): string {
-  if (!u) return "HID device"
-  if (u.page === 0x01) return ({ 0x02: "mouse", 0x04: "joystick", 0x05: "gamepad", 0x06: "keyboard", 0x07: "keypad", 0x80: "system control" } as Record<number, string>)[u.usage] ?? "HID device"
-  if (u.page === 0x0c) return "consumer control"
-  if (u.page >= 0xff00) return "vendor HID"
-  return "HID device"
-}

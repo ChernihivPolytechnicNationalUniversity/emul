@@ -41,7 +41,11 @@ export type OtgProfile = {
   /** FIFO RAM in 32-bit words (1.25 KB on both). */
   fifoWords: number
   cid: number
-  /** GSNPSID and GHWCFG1–4, which TinyUSB reads to size the core (its dwc2_info table). */
+  /**
+   * GSNPSID and GHWCFG1–4, which TinyUSB reads to size the core: register dumps of real chips in
+   * TinyUSB's src/portable/synopsys/dwc2/dwc2_info.md ("ST F207/F407/411/429 FS", 2.81a; "ST
+   * F412/76x FS", 3.20a — not the F76x's HS core, whose GHWCFG2 says ULPI and 8 host channels).
+   */
   snpsid: number
   hwcfg: [number, number, number, number]
   /** GCCFG's layout: the F4's VBUS comparators, or the F7's battery-charging/VBDEN one. */
@@ -49,7 +53,7 @@ export type OtgProfile = {
 }
 
 export const OTG_FS_F4: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 4, fifoWords: 320, cid: 0x00001200, snpsid: 0x4f54281a, hwcfg: [0x00000000, 0x229dcd20, 0x020001e8, 0x0ff08030], gccfg: "f4" }
-export const OTG_FS_F7: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 6, fifoWords: 320, cid: 0x00002000, snpsid: 0x4f54320a, hwcfg: [0x00000000, 0x229ed590, 0x03f403e8, 0x17f00030], gccfg: "f7" }
+export const OTG_FS_F7: OtgProfile = { base: 0x50000000, irq: 67, endpoints: 6, fifoWords: 320, cid: 0x00002000, snpsid: 0x4f54320a, hwcfg: [0x00000000, 0x229ed520, 0x0200d1e8, 0x17f08030], gccfg: "f7" }
 
 /** DP/DM on PA12/PA11 in AF10 (DS10314 Table 9, DS8626 Table 9, DS10916 Table 12). */
 export const OTG_FS_PADS = { dp: "PA12", dm: "PA11", vbus: "PA9", af: 10 }

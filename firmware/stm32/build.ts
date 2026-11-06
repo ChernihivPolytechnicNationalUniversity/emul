@@ -6,6 +6,7 @@
  *   onewire-uart   DS18B20 over USART1 in half-duplex on a Black Pill (tests/sim/ds18b20-boards.test.ts)
  *   usb-cdc        CubeMX-style USB CDC on a Black Pill, ST's device library (tests/sim/usb-otgfs.test.ts);
  *                  -50mhz / -48m5: PLLQ off 48 MHz; -vbus: VBUS sensing on (PA9 is free on the board)
+ *   tinyusb-cdc-hid TinyUSB 0.21.0's DWC2 driver on a Black Pill: CDC port + HID keyboard (tests/sim/usb-tinyusb.test.ts)
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -27,6 +28,7 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-50mhz", dir: "usb-cdc", target: "stm32f411ce", usbd: ["CDC"], defines: { USB_CLOCK: "1" } },
   { name: "usb-cdc-48m5", dir: "usb-cdc", target: "stm32f411ce", usbd: ["CDC"], defines: { USB_CLOCK: "2" } },
   { name: "usb-cdc-vbus", dir: "usb-cdc", target: "stm32f411ce", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
+  { name: "tinyusb-cdc-hid", target: "stm32f411ce" },
 ]
 const USBD_ROOT = process.env.USBD_ROOT ?? "/opt/st/usbd"
 const MIDDLEWARE = "Middlewares/ST/STM32_USB_Device_Library"

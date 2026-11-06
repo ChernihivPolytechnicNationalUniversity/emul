@@ -19,6 +19,10 @@ import { arduinoDefines, BOARDS, coreFor, INO, librariesFor, sketchToCpp } from 
  *   targets/common/     batteries every chip shares (syscalls.c)
  *   $ST_ROOT            HAL + CMSIS sources and headers per family
  *   $HAL_ROOT/<target>  libhal.a, the HAL compiled once with our hal_conf.h
+ *   $ST_ROOT/tinyusb    TinyUSB's src/: a project that includes tusb.h gets its device stack
+ *                       and the DWC2 driver compiled in, CFG_TUSB_MCU set for the family
+ *                       (the project brings tusb_config.h and its descriptors, as TinyUSB's
+ *                       own examples do)
  *
  * A project file with the same name as a battery replaces it, so a CubeMX project drops in
  * as is; a project with its own hal_conf.h gets the HAL compiled from source against it.
@@ -59,6 +63,30 @@ const LINKER = /\.ld$/i
 const FLASH_LINKER = /_FLASH\.ld$/i
 const STARTUP = /^startup_.*\.s$/i
 const HAL_CONF = /^stm32f\dxx_hal_conf\.h$/
+const INCLUDES_TUSB = /^\s*#\s*include\s*[<"]tusb\.h[>"]/m
+/** TinyUSB's name for each HAL family it is built for. */
+const TUSB_MCU: Record<string, string> = { f4: "OPT_MCU_STM32F4", f7: "OPT_MCU_STM32F7" }
+
+/**
+ * TinyUSB for a project that includes tusb.h: the device stack, every class's device side (each
+ * compiles to nothing unless tusb_config.h turns its CFG_TUD_* on) and the DWC2 device driver
+ * the STM32 F4/F7 OTG cores use. Host side, Type-C and the other ports stay out.
+ */
+async function tinyusbFor(files: SourceFile[], family: string): Promise<{ includes: string[]; sources: string[]; defines: string[] } | { error: string } | null> {
+  if (!files.some((f) => (C.test(f.path) || CXX.test(f.path) || HEADER.test(f.path)) && INCLUDES_TUSB.test(f.content))) return null
+  const root = path.join(ST_ROOT, "tinyusb", "src")
+  const mcu = TUSB_MCU[path.basename(family)]
+  if (!mcu) return { error: `TinyUSB is not set up for the ${path.basename(family)} family here` }
+  if (!files.some((f) => path.basename(f.path) === "tusb_config.h")) return { error: "the program includes tusb.h but has no tusb_config.h (TinyUSB's configuration: CFG_TUD_ENABLED, CFG_TUD_CDC, …)" }
+  const classes = path.join(root, "class")
+  const sources = [path.join(root, "tusb.c"), path.join(root, "common", "tusb_fifo.c"), path.join(root, "device", "usbd.c")]
+  for (const cls of await readdir(classes)) {
+    for (const name of await readdir(path.join(classes, cls)).catch(() => [] as string[])) if (/_device\.c$/.test(name)) sources.push(path.join(classes, cls, name))
+  }
+  const dwc2 = path.join(root, "portable", "synopsys", "dwc2")
+  sources.push(path.join(dwc2, "dcd_dwc2.c"), path.join(dwc2, "dwc2_common.c"))
+  return { includes: [root], sources, defines: [`-DCFG_TUSB_MCU=${mcu}`] }
+}
 
 export async function build(target: Target, files: SourceFile[], options: BuildOptions = {}): Promise<BuildOutput> {
   const targetDir = path.join(TARGETS_DIR, target)
@@ -106,6 +134,9 @@ export async function build(target: Target, files: SourceFile[], options: BuildO
       }
     }
 
+    const tusb = await tinyusbFor(files, family)
+    if (tusb && "error" in tusb) return { ok: false, log: "", error: tusb.error }
+
     const cxxSources = sources.filter((s) => CXX.test(s))
     const cSources = sources.filter((s) => !CXX.test(s))
     // -g3 at every level: the debugger reads the line table, the variables and the macros from it.
@@ -119,13 +150,14 @@ export async function build(target: Target, files: SourceFile[], options: BuildO
       "-fdata-sections",
       "-fdiagnostics-color=never",
       "-fmax-errors=50",
-      ...[...includes, targetDir, path.join(family, "hal", "Inc"), path.join(family, "cmsis", "Include"), path.join(ST_ROOT, "core", "Include")].map((i) => `-I${i}`),
+      ...(tusb?.defines ?? []),
+      ...[...includes, targetDir, ...(tusb?.includes ?? []), path.join(family, "hal", "Inc"), path.join(family, "cmsis", "Include"), path.join(ST_ROOT, "core", "Include")].map((i) => `-I${i}`),
     ]
     const driver = `${GCC}gcc`
     const batteryNames = batteries.map((b) => path.basename(b)).join(" ")
     const lines = [
       `# ${spec.name}, ${options.opt ?? DEFAULT_OPT}`,
-      `# ${path.basename(driver)} ${sources.join(" ")}${batteryNames ? ` + ${batteryNames}` : ""}${ownConf ? " + HAL from source" : " -lhal"}`,
+      `# ${path.basename(driver)} ${sources.join(" ")}${batteryNames ? ` + ${batteryNames}` : ""}${ownConf ? " + HAL from source" : " -lhal"}${tusb ? " + TinyUSB 0.21.0" : ""}`,
       "",
     ]
 
@@ -148,7 +180,7 @@ export async function build(target: Target, files: SourceFile[], options: BuildO
 
     const args = [
       ...common,
-      ...withLanguages([...cSources, ...batteries, ...halSources]),
+      ...withLanguages([...cSources, ...batteries, ...halSources, ...(tusb?.sources ?? [])]),
       ...(cxxObjects.length ? ["-x", "none", ...cxxObjects] : []),
       "-o",
       "firmware.elf",
