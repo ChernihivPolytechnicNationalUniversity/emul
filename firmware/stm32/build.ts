@@ -7,6 +7,9 @@
  *   usb-cdc        CubeMX-style USB CDC on a Black Pill, ST's device library (tests/sim/usb-otgfs.test.ts);
  *                  -50mhz / -48m5: PLLQ off 48 MHz; -vbus: VBUS sensing on (PA9 is free on the board)
  *   tinyusb-cdc-hid TinyUSB 0.21.0's DWC2 driver on a Black Pill: CDC port + HID keyboard (tests/sim/usb-tinyusb.test.ts)
+ *   usb-cdc-f746   the same CDC program on the Open746I-C's Core746I, 48 MHz from PLLSAI P (tests/sim/usb-otgfs-f746.test.ts,
+ *                  usb-bench-open746.test.ts); -pllq: CK48MSEL left at PLLQ (50 MHz); -42mhz: PLLSAI P at 42 MHz;
+ *                  -vbus: VBUS sensing on (PA9 needs the module's OTG JMP VBUS cap)
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -29,6 +32,10 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-48m5", dir: "usb-cdc", target: "stm32f411ce", usbd: ["CDC"], defines: { USB_CLOCK: "2" } },
   { name: "usb-cdc-vbus", dir: "usb-cdc", target: "stm32f411ce", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
   { name: "tinyusb-cdc-hid", target: "stm32f411ce" },
+  { name: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"] },
+  { name: "usb-cdc-f746-pllq", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { USB_CLOCK: "1" } },
+  { name: "usb-cdc-f746-42mhz", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { USB_CLOCK: "2" } },
+  { name: "usb-cdc-f746-vbus", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
 ]
 const USBD_ROOT = process.env.USBD_ROOT ?? "/opt/st/usbd"
 const MIDDLEWARE = "Middlewares/ST/STM32_USB_Device_Library"
