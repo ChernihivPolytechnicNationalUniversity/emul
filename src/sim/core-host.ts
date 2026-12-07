@@ -125,11 +125,6 @@ export interface CoreHost {
   /** The voltage the ADC would sample on a pad, as the last solve left it. */
   setAnalog(pad: PadRef, volts: number): void
   setAnalogSource(pad: PadRef, ohms: number, farads: number): void
-  /**
-   * Volts at each level of a pad a pulse source drives straight: the ADC then samples the pad
-   * at the level `setPadAt` has left it in, rather than as `setAnalog` last had it. NaN hands
-   * the pad back to `setAnalog`. Absent on parts whose ADC reads `setAnalog` only.
-   */
   setAnalogLevels?(pad: PadRef, low: number, high: number): void
   setSupply(volts: number): void
   setBattery(volts: number): void

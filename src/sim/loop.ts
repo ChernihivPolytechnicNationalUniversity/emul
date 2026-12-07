@@ -59,19 +59,9 @@ const LOGIC_HIGH = 0.7 * 3.3
 const LOGIC_LOW = 0.3 * 3.3
 const PIPELINED_PULSE_LEAD_STEPS = 4
 const FOLLOWS_WITHIN = DT / 2
-/**
- * A pulse source's net that settles within this after an edge brings the edge to the ADC at
- * its exact time too (`ExactAnalog`): far under the shortest sampling window (3 ADC clocks,
- * 83 ns at 36 MHz). A slower one keeps the solver's voltage, which draws its edges as slopes.
- */
 const ADC_FOLLOWS_WITHIN = 10e-9
 const SOURCE_REFRESH = 1e-3
 
-/**
- * An ADC pad a pulse source drives straight: the core samples it at the level its exact-time
- * edges have left it in, with each level's volts from the solver (`feedLevels`), so an edge
- * reaches the ADC at its own time rather than with the next solve, up to a step later.
- */
 type ExactAnalog = { pad: PadRef; node: number; source: Extract<Resolved, { kind: "V" }>; rint: number }
 
 /** A serial terminal on the field: what it has received, and where its bits go. */
@@ -227,7 +217,6 @@ class McuInstance {
   readonly release: (PadRelease | undefined)[] = new Array<PadRelease | undefined>(PAD_KEYS)
   readonly readback = new Map<number, number>()
   readonly sourceStamps = new Map<number, { engine: Engine; count: number; time: number; ohms: number }>()
-  /** ADC pads a pulse source drives straight, sampled at their exact-time level. */
   exactAnalog: ExactAnalog[] = []
   readonly solvedDrive: GpioState[] = new Array<GpioState>(PAD_KEYS).fill(null)
   private readonly pulls = new Map<number, "pullup" | "pulldown" | null>()
@@ -1034,7 +1023,6 @@ export class SimLoop {
         this.pulses.push(pulse)
         this.setDriver(pulse.net, pulse.id, pulseHigh(engine.time, s.el), engine.time, true, s.node)
       }
-    // The ADC pads those sources drive straight, on nets that settle at once: sampled at their exact-time level.
     const exact = new Map<McuInstance, ExactAnalog[]>()
     for (const s of pulseSources) {
       if (s.drive.settles > ADC_FOLLOWS_WITHIN) continue
@@ -1070,11 +1058,6 @@ export class SimLoop {
     return sources
   }
 
-  /**
-   * How a pulse source drives its net, when the net follows it: within the logic levels, and
-   * settled within `FOLLOWS_WITHIN` of an edge. `rint` is the source's internal resistance,
-   * `settles` the net's time constant through it. Null when the net does not follow.
-   */
   private sourceDrive(engine: Engine, source: Extract<Resolved, { kind: "V" }>, net: number, root: (node: number) => number): { rint: number; settles: number } | null {
     const { elements, pinNet, nodeNet } = engine.net
     const onNet = (node: number | undefined) => node !== undefined && node !== GROUND && root(node) === net
@@ -1577,8 +1560,7 @@ export class SimLoop {
       for (const { pad, node, digital, key } of inst.inputs) {
         const v = node === GROUND ? 0 : engine.v[node]
         const { high, low } = own ? own.call(inst.mcu, pad, supply) : { high: rising * supply, low: falling * supply }
-        // The ADC samples the pad's net as the last solve left it (a step old at most), or a
-        // pulse source's line at its exact-time level (`feedLevels`).
+        // The ADC samples the pad's net as the last solve left it (a step old at most).
         inst.mcu.setAnalog(pad, v)
         const padKey = pad.port * 16 + pad.pin
         if (isAdcPad(pad.port, pad.pin)) this.refreshSource(inst, engine, pad, node)
@@ -1604,14 +1586,6 @@ export class SimLoop {
     }
   }
 
-  /**
-   * The volts an ADC pad on a pulse source reads at each level (`ExactAnalog`): the one the
-   * step's solve was for, and the other the source's swing away from it, scaled by the net's
-   * resistance over the source's own (the loads divide it). A level no step ends at (a pulse
-   * shorter than a step, in phase with the steps) is only ever known that way. The engine
-   * solved for its sources at `engine.time` as it stands, the very float, so `pulseHigh` there
-   * names the solved level even for an edge right on the step's end.
-   */
   private feedLevels(inst: McuInstance, engine: Engine, a: ExactAnalog) {
     const v = engine.v[a.node]
     const ohms = inst.sourceStamps.get(a.pad.port * 16 + a.pad.pin)?.ohms ?? NaN

@@ -184,11 +184,6 @@ export class Stm32 {
   /** Volts on a pad as the circuit has them (set by the board model); null: unknown, reads as 0 V. */
   analogRead: (pad: PadRef) => number | null = () => null
   analogSource: (pad: PadRef) => { ohms: number; farads: number } | null = () => null
-  /**
-   * Volts at each level of a pad a pulse source drives straight, by port·16 + pin
-   * (`setAnalogLevels`). The ADC samples such a pad at the level its exact-time edges have
-   * left it in, so an edge reaches the samples at its own time, not with the next solve.
-   */
   readonly analogLevels = new Map<number, { low: number; high: number }>()
   /** DAC output voltages by pad key while the channel is enabled. */
   private readonly dacOut = new Map<number, number>()
@@ -1629,7 +1624,6 @@ export class Stm32 {
     return { volts, ohms: source?.ohms ?? 0, farads: source?.farads ?? 0, throughDacBuffer }
   }
 
-  /** Set or (NaN) drop the volts at each level of a pad a pulse source drives straight (`analogLevels`). */
   setAnalogLevels(p: PadRef, low: number, high: number) {
     const key = p.port * 16 + p.pin
     if (Number.isNaN(low) || Number.isNaN(high)) {
@@ -1644,11 +1638,6 @@ export class Stm32 {
     }
   }
 
-  /**
-   * A pad's volts for the ADC: at its exact-time level where a pulse source drives it straight,
-   * else as the last solve left them. A pad the core drives (an output, an alternate function,
-   * the DAC) fights the source, and only the solver knows who wins.
-   */
   private padVolts(pad: PadRef): number | null {
     const key = pad.port * 16 + pad.pin
     const levels = this.analogLevels.size ? this.analogLevels.get(key) : undefined

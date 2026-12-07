@@ -1,11 +1,3 @@
-/**
- * A pulse source wired straight to an ADC pad: its edges reach the ADC's samples at their own
- * times (`ExactAnalog`, src/sim/loop.ts), where they used to arrive with the next solve, up to
- * a step (20 µs) late, and a pulse shorter than a step could fall between solves and never
- * show. The core idles (adc-idle.elf); the test has ADC1 convert PA3 continuously into SRAM1
- * by DMA, set up through the debugger at the reset clocks: HSI 16 MHz, an 8 MHz ADC clock,
- * 3 + 12 clocks per sample, 1.875 µs.
- */
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
@@ -16,9 +8,7 @@ const SAMPLE = 15 / 8e6
 const COUNT = 4096
 const BUFFER = 0x20010000
 const HALF_SCALE = 2048
-/** PA3 as port·16 + pin. */
 const PA3 = 3
-/** A core in a worker has no Stm32 to look into. */
 const IN_WORKERS = !!process.env.EMUL_WORKERS
 
 const RCC_AHB1ENR = 0x40023830
@@ -35,7 +25,6 @@ const GPIOAEN = 1 << 0
 const DTCMRAMEN = 1 << 20
 const DMA2EN = 1 << 22
 const ADC1EN = 1 << 8
-/** MODER at reset: PA13–PA15 on the debug port. */
 const GPIOA_MODER_RESET = 0xa8000000
 const PA3_ANALOG = 3 << 6
 const HALF_WORDS = (1 << 13) | (1 << 11)
@@ -49,7 +38,6 @@ const SWSTART = 1 << 30
 type Line = { freq: string; width: string; delay?: string; rint?: string; load?: string; capacitor?: string }
 type Stm32View = { analogLevels: Map<number, { low: number; high: number }> }
 
-/** The board with a pulse source on P19-3 (PA3), and what else the line has on it. */
 function bench(line: Line) {
   const b = builder(GRID)
   const u = b.place("open746i-c", 0, 0, { firmware: "adc-idle.elf", firmwareData: exampleBase64("adc-idle.elf") })
@@ -75,7 +63,6 @@ function bench(line: Line) {
 
 const word = (addr: number, value: number) => ({ kind: "memory" as const, addr, bytes: new Uint8Array(new Uint32Array([value >>> 0]).buffer) })
 
-/** Boot the board, start ADC1 on PA3 into memory, and return the samples once the buffer is full. */
 async function capture(line: Line) {
   const b = bench(line)
   const { loop, u } = b
@@ -99,7 +86,6 @@ async function capture(line: Line) {
   return { ...b, codes, runFor }
 }
 
-/** Rising edges (index of each pulse's first high sample) and the pulses' lengths in samples. */
 function pulsesOf(codes: number[]) {
   const rises: number[] = []
   const lengths: number[] = []
@@ -112,7 +98,6 @@ function pulsesOf(codes: number[]) {
   return { rises, lengths }
 }
 
-/** Every pulse caught, each by the first sample after its edge: the k-th rise is k periods after the first, to within a sample. */
 function expectExactEdges(rises: number[], period: number) {
   for (let k = 0; k < rises.length; k++) {
     const since = (rises[k] - rises[0]) * SAMPLE
@@ -155,10 +140,8 @@ describe("a pulse source straight on an ADC pad reaches its samples at its edges
 })
 
 describe("the levels are the solver's", () => {
-  // 100 Ω into 1 kΩ to ground: the line's high is 3.0 V, not the source's 3.3 V.
   const loaded = { rint: "100 Ω", load: "1 kΩ" }
   const divided = (3.3 * 1000) / 1100
-  /** A code for these volts on a VDDA the board's regulator puts anywhere in 3.25–3.35 V. */
   const codeRange = (volts: number) => [(volts / 3.35) * 4095, (volts / 3.25) * 4095] as const
 
   it("a loaded line reads its divided high, solved (1 kHz) or, for pulses no step ends in, through the line's resistance", async () => {

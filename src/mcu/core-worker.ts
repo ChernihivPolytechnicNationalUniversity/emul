@@ -57,7 +57,6 @@ const sourceOhms = new Float64Array(PAD_KEYS).fill(NaN)
 const sourceFarads = new Float64Array(PAD_KEYS).fill(NaN)
 const analogLow = new Float64Array(PAD_KEYS).fill(NaN)
 const analogHigh = new Float64Array(PAD_KEYS).fill(NaN)
-/** Equal volts, NaN (none) included. */
 const sameVolts = (a: number, b: number) => a === b || (Number.isNaN(a) && Number.isNaN(b))
 
 /** A message port ping: resolves after every task already queued (the pending messages) ran. */
