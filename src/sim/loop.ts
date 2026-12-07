@@ -59,7 +59,20 @@ const LOGIC_HIGH = 0.7 * 3.3
 const LOGIC_LOW = 0.3 * 3.3
 const PIPELINED_PULSE_LEAD_STEPS = 4
 const FOLLOWS_WITHIN = DT / 2
+/**
+ * A pulse source's net that settles within this after an edge brings the edge to the ADC at
+ * its exact time too (`ExactAnalog`): far under the shortest sampling window (3 ADC clocks,
+ * 83 ns at 36 MHz). A slower one keeps the solver's voltage, which draws its edges as slopes.
+ */
+const ADC_FOLLOWS_WITHIN = 10e-9
 const SOURCE_REFRESH = 1e-3
+
+/**
+ * An ADC pad a pulse source drives straight: the core samples it at the level its exact-time
+ * edges have left it in, with each level's volts from the solver (`feedLevels`), so an edge
+ * reaches the ADC at its own time rather than with the next solve, up to a step later.
+ */
+type ExactAnalog = { pad: PadRef; node: number; source: Extract<Resolved, { kind: "V" }>; rint: number }
 
 /** A serial terminal on the field: what it has received, and where its bits go. */
 class TerminalInstance {
@@ -213,7 +226,9 @@ class McuInstance {
   inputByPad = new Map<number, PadInput>()
   readonly release: (PadRelease | undefined)[] = new Array<PadRelease | undefined>(PAD_KEYS)
   readonly readback = new Map<number, number>()
-  readonly sourceStamps = new Map<number, { engine: Engine; count: number; time: number }>()
+  readonly sourceStamps = new Map<number, { engine: Engine; count: number; time: number; ohms: number }>()
+  /** ADC pads a pulse source drives straight, sampled at their exact-time level. */
+  exactAnalog: ExactAnalog[] = []
   readonly solvedDrive: GpioState[] = new Array<GpioState>(PAD_KEYS).fill(null)
   private readonly pulls = new Map<number, "pullup" | "pulldown" | null>()
   pullOf(pad: PadRef) {
@@ -870,7 +885,10 @@ export class SimLoop {
           if (node !== undefined) partPinNets.add(root(node))
         }
     const pulseSources = engine
-      ? this.logicPulseSources(engine).filter((s) => (padsByNet.has(root(s.node)) || partPinNets.has(root(s.node))) && this.followsItsSource(engine, s.el, root(s.node), root))
+      ? this.logicPulseSources(engine).flatMap((s) => {
+          const drive = padsByNet.has(root(s.node)) || partPinNets.has(root(s.node)) ? this.sourceDrive(engine, s.el, root(s.node), root) : null
+          return drive ? [{ ...s, drive }] : []
+        })
       : []
     for (const s of pulseSources) netFor(root(s.node)).source = true
     for (const t of this.terminals.values()) {
@@ -1016,6 +1034,21 @@ export class SimLoop {
         this.pulses.push(pulse)
         this.setDriver(pulse.net, pulse.id, pulseHigh(engine.time, s.el), engine.time, true, s.node)
       }
+    // The ADC pads those sources drive straight, on nets that settle at once: sampled at their exact-time level.
+    const exact = new Map<McuInstance, ExactAnalog[]>()
+    for (const s of pulseSources) {
+      if (s.drive.settles > ADC_FOLLOWS_WITHIN) continue
+      for (const { inst, pad } of padsByNet.get(root(s.node)) ?? []) {
+        const input = inst.inputByPad.get(pad.port * 16 + pad.pin)
+        if (!input || !isAdcPad(pad.port, pad.pin) || !inst.mcu.setAnalogLevels) continue
+        exact.set(inst, [...(exact.get(inst) ?? []), { pad, node: input.node, source: s.el, rint: s.drive.rint }])
+      }
+    }
+    for (const inst of this.mcus.values()) {
+      const now = exact.get(inst) ?? []
+      for (const a of inst.exactAnalog) if (!now.some((b) => b.pad.port === a.pad.port && b.pad.pin === a.pad.pin)) inst.mcu.setAnalogLevels?.(a.pad, NaN, NaN)
+      inst.exactAnalog = now
+    }
     if (relink && engine)
       for (const n of nets.values()) {
         if (!n.drivers.size || (n.lone && !n.driven())) continue
@@ -1037,7 +1070,12 @@ export class SimLoop {
     return sources
   }
 
-  private followsItsSource(engine: Engine, source: Extract<Resolved, { kind: "V" }>, net: number, root: (node: number) => number): boolean {
+  /**
+   * How a pulse source drives its net, when the net follows it: within the logic levels, and
+   * settled within `FOLLOWS_WITHIN` of an edge. `rint` is the source's internal resistance,
+   * `settles` the net's time constant through it. Null when the net does not follow.
+   */
+  private sourceDrive(engine: Engine, source: Extract<Resolved, { kind: "V" }>, net: number, root: (node: number) => number): { rint: number; settles: number } | null {
     const { elements, pinNet, nodeNet } = engine.net
     const onNet = (node: number | undefined) => node !== undefined && node !== GROUND && root(node) === net
     const pads = new Set(elements.flatMap((el) => (el.kind === "GPIO" && onNet(el.node) ? [el.id] : [])))
@@ -1055,7 +1093,7 @@ export class SimLoop {
       if (el.object === source.object) {
         if (el.kind === "R") rint = el.value
       } else if (el.kind === "GPIO") {
-        if (!pads.has(el.id)) return false
+        if (!pads.has(el.id)) return null
         conductance += 1 / (el.pull || R_PULL)
       } else if (padOwns(el)) {
         if (el.kind === "C") capacitance += el.value
@@ -1065,10 +1103,11 @@ export class SimLoop {
         if (touching === 2) continue
         if (el.kind === "R") conductance += 1 / el.value
         else capacitance += el.value
-      } else return false
+      } else return null
     }
     const lost = (source.amplitude * rint * conductance) / (1 + rint * conductance)
-    return source.value + lost <= LOGIC_LOW && source.value + source.amplitude - lost >= LOGIC_HIGH && rint * capacitance <= FOLLOWS_WITHIN
+    const settles = rint * capacitance
+    return source.value + lost <= LOGIC_LOW && source.value + source.amplitude - lost >= LOGIC_HIGH && settles <= FOLLOWS_WITHIN ? { rint, settles } : null
   }
 
   private drivePulses(until: number) {
@@ -1526,7 +1565,7 @@ export class SimLoop {
     if (stamp && stamp.engine === engine && (stamp.count === count || engine.time - stamp.time < SOURCE_REFRESH)) return
     const source = node === GROUND ? { ohms: 0, farads: 0 } : engine.sourceAt(node)
     inst.mcu.setAnalogSource(pad, source?.ohms ?? NaN, source?.farads ?? NaN)
-    inst.sourceStamps.set(key, { engine, count, time: engine.time })
+    inst.sourceStamps.set(key, { engine, count, time: engine.time, ohms: source?.ohms ?? NaN })
   }
 
   private sampleInputs(engine: Engine) {
@@ -1538,7 +1577,8 @@ export class SimLoop {
       for (const { pad, node, digital, key } of inst.inputs) {
         const v = node === GROUND ? 0 : engine.v[node]
         const { high, low } = own ? own.call(inst.mcu, pad, supply) : { high: rising * supply, low: falling * supply }
-        // The ADC samples the pad's net as the last solve left it (a step old at most).
+        // The ADC samples the pad's net as the last solve left it (a step old at most), or a
+        // pulse source's line at its exact-time level (`feedLevels`).
         inst.mcu.setAnalog(pad, v)
         const padKey = pad.port * 16 + pad.pin
         if (isAdcPad(pad.port, pad.pin)) this.refreshSource(inst, engine, pad, node)
@@ -1560,7 +1600,24 @@ export class SimLoop {
         if (v > high) inst.mcu.setPad(pad, true, under)
         else if (v < low) inst.mcu.setPad(pad, false, under)
       }
+      for (const a of inst.exactAnalog) this.feedLevels(inst, engine, a)
     }
+  }
+
+  /**
+   * The volts an ADC pad on a pulse source reads at each level (`ExactAnalog`): the one the
+   * step's solve was for, and the other the source's swing away from it, scaled by the net's
+   * resistance over the source's own (the loads divide it). A level no step ends at (a pulse
+   * shorter than a step, in phase with the steps) is only ever known that way. The engine
+   * solved for its sources at `engine.time` as it stands, the very float, so `pulseHigh` there
+   * names the solved level even for an edge right on the step's end.
+   */
+  private feedLevels(inst: McuInstance, engine: Engine, a: ExactAnalog) {
+    const v = engine.v[a.node]
+    const ohms = inst.sourceStamps.get(a.pad.port * 16 + a.pad.pin)?.ohms ?? NaN
+    const swing = a.source.amplitude * (ohms > 0 && Number.isFinite(ohms) ? Math.min(1, ohms / a.rint) : 1)
+    if (pulseHigh(engine.time, a.source)) inst.mcu.setAnalogLevels?.(a.pad, v - swing, v)
+    else inst.mcu.setAnalogLevels?.(a.pad, v, v + swing)
   }
 
   setParts(parts: Record<string, PartState>) {
