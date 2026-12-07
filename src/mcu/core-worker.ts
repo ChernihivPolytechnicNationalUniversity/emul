@@ -55,6 +55,9 @@ const readback = new Float64Array(PAD_KEYS)
 const analog = new Float64Array(PAD_KEYS).fill(NaN)
 const sourceOhms = new Float64Array(PAD_KEYS).fill(NaN)
 const sourceFarads = new Float64Array(PAD_KEYS).fill(NaN)
+const analogLow = new Float64Array(PAD_KEYS).fill(NaN)
+const analogHigh = new Float64Array(PAD_KEYS).fill(NaN)
+const sameVolts = (a: number, b: number) => a === b || (Number.isNaN(a) && Number.isNaN(b))
 
 /** A message port ping: resolves after every task already queued (the pending messages) ran. */
 const channel = new MessageChannel()
@@ -240,6 +243,13 @@ function takePads(cmd: Float64Array) {
       sourceOhms[key] = ohms
       sourceFarads[key] = farads
       c.setAnalogSource(padOf(key), ohms, farads)
+    }
+    const low = cmd[CMD.ANALOG_LOW + key]
+    const high = cmd[CMD.ANALOG_HIGH + key]
+    if (!sameVolts(low, analogLow[key]) || !sameVolts(high, analogHigh[key])) {
+      analogLow[key] = low
+      analogHigh[key] = high
+      c.setAnalogLevels?.(padOf(key), low, high)
     }
     const lv = cmd[CMD.LEVELS + key]
     if (lv === 0) continue

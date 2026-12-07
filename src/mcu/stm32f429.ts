@@ -184,6 +184,7 @@ export class Stm32 {
   /** Volts on a pad as the circuit has them (set by the board model); null: unknown, reads as 0 V. */
   analogRead: (pad: PadRef) => number | null = () => null
   analogSource: (pad: PadRef) => { ohms: number; farads: number } | null = () => null
+  readonly analogLevels = new Map<number, { low: number; high: number }>()
   /** DAC output voltages by pad key while the channel is enabled. */
   private readonly dacOut = new Map<number, number>()
   /** USART RX taps by pad. */
@@ -1617,10 +1618,34 @@ export class Stm32 {
     if (!pad) return null
     const dacChannel = DAC_PADS.indexOf(`P${"ABCDEFGHIJK"[pad.port]}${pad.pin}`)
     const throughDacBuffer = dacChannel >= 0 && this.dacOut.has(pad.port * 16 + pad.pin) && this.gpio[pad.port].mode(pad.pin) === 3 && this.dac.buffered(dacChannel)
-    const volts = this.analogRead(pad)
+    const volts = this.padVolts(pad)
     if (volts === null) return { ...this.loneNetSource(pad), throughDacBuffer }
     const source = this.analogSource(pad)
     return { volts, ohms: source?.ohms ?? 0, farads: source?.farads ?? 0, throughDacBuffer }
+  }
+
+  setAnalogLevels(p: PadRef, low: number, high: number) {
+    const key = p.port * 16 + p.pin
+    if (Number.isNaN(low) || Number.isNaN(high)) {
+      this.analogLevels.delete(key)
+      return
+    }
+    const levels = this.analogLevels.get(key)
+    if (!levels) this.analogLevels.set(key, { low, high })
+    else {
+      levels.low = low
+      levels.high = high
+    }
+  }
+
+  private padVolts(pad: PadRef): number | null {
+    const key = pad.port * 16 + pad.pin
+    const levels = this.analogLevels.size ? this.analogLevels.get(key) : undefined
+    if (levels && !this.dacOut.has(key)) {
+      const mode = this.gpio[pad.port].mode(pad.pin)
+      if (mode === 0 || mode === 3) return this.gpio[pad.port].inputLevel(pad.pin) ? levels.high : levels.low
+    }
+    return this.analogRead(pad)
   }
 
   private loneNetSource(pad: PadRef): Omit<AdcSource, "throughDacBuffer"> {

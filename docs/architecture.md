@@ -416,6 +416,18 @@ charges its sampling capacitor through them in closed form over the sampling tim
 in `src/mcu/periph/adc.ts`), so a source impedance the solver sees only at 20 µs still acts
 within the sub-microsecond window.
 
+The pad's voltage itself is the solve's, a step old at most, which a pulse source wired straight
+to an ADC pad would reach the samples with only: each edge up to a step late, and a pulse shorter
+than a step and in phase with the steps never (a 50 kHz meter's 5 µs pulses were invisible, and
+45 kHz read as 5 kHz). Where the source's net settles within 10 ns of an edge (its internal
+resistance times the net's capacitance, against the 83 ns of the shortest sampling window), the
+core samples the pad at the level the exact-time edges have left it in (`CoreHost.setAnalogLevels`,
+two more sections of a worker's command bank). The volts of each level are still the solver's:
+the level the step's solve was for as solved, the other the source's swing away from it through
+the net's driving-point resistance over the source's own, which is all a level no step ends at
+ever gets. A slower net, and a pad the core drives itself (an output, an alternate function, the
+DAC), keep the solve's voltage (`tests/sim/adc-pulse-edges.test.ts`).
+
 ## Busy-waits
 
 Firmware spends most of its time waiting: `HAL_Delay` calls `HAL_GetTick` and compares until the
