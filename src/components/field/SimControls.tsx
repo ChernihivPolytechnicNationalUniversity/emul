@@ -8,6 +8,8 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -18,6 +20,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { SimReadout } from "@/sim/use-simulation"
 import { SPEEDS, formatSpeed as format } from "@/sim/speeds"
 import { benchAudio, useSoundSettings } from "@/sim/audio"
+import { PRECISIONS, type TimingMode } from "@/sim/timing"
+import { benchTiming, useTimingSettings } from "@/sim/timing-settings"
 
 /** Slider range; wider than the presets and logarithmic, so every decade gets the same travel. */
 const MIN_SPEED = 0.01
@@ -86,7 +90,7 @@ export function SimControls({ sim, speed, started, scopeOpen, logicOpen, onScope
               {lagging ? `Running at ${format(sim.rate!)}: the circuit is too heavy for the ${format(speed)} setting` : "Simulation speed"}
             </TooltipContent>
           </Tooltip>
-          <DropdownMenuContent side="top" align="start" className="w-48">
+          <DropdownMenuContent side="top" align="start" className="w-56">
             <div className="flex items-center gap-2 px-1.5 py-1.5">
               <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground">{format(speed)}</span>
               <Slider
@@ -107,6 +111,8 @@ export function SimControls({ sim, speed, started, scopeOpen, logicOpen, onScope
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <TimingControl />
           </DropdownMenuContent>
         </DropdownMenu>
         {benchAudio.available && <SoundControl />}
@@ -145,6 +151,49 @@ function Instrument({ action, name, keys, open, onToggle, Icon }: InstrumentProp
         {name} — {keys}
       </TooltipContent>
     </Tooltip>
+  )
+}
+
+/**
+ * Fixed 20 µs steps, or adaptive ones: every pin change and pulse edge at its own time, the steps
+ * between sized to the precision (src/sim/timing.ts). Draft runs fastest; finer costs steps where
+ * the circuit moves.
+ */
+function TimingControl() {
+  const timing = useTimingSettings()
+  const precision = PRECISIONS[timing.precision] ?? PRECISIONS[0]
+  return (
+    <>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Timing</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={timing.mode} onValueChange={(mode) => benchTiming.set({ mode: mode as TimingMode })}>
+          <DropdownMenuRadioItem value="fixed">
+            Fixed step
+            <span className="ml-auto text-xs tabular-nums text-muted-foreground">20 µs</span>
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="adaptive">
+            Adaptive
+            <span className="ml-auto text-xs text-muted-foreground">exact edges</span>
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+      {timing.mode === "adaptive" && (
+        <div className="flex flex-col gap-1.5 px-1.5 pt-1 pb-1.5">
+          <div className="flex items-center gap-2">
+            <span className="w-16 shrink-0 text-xs text-muted-foreground">{precision.label}</span>
+            <Slider
+              aria-label="Wanted precision"
+              min={0}
+              max={PRECISIONS.length - 1}
+              step={1}
+              value={timing.precision}
+              onValueChange={(v) => benchTiming.set({ precision: Array.isArray(v) ? v[0] : v })}
+            />
+          </div>
+          <span className="text-xs text-muted-foreground">{precision.hint}</span>
+        </div>
+      )}
+    </>
   )
 }
 

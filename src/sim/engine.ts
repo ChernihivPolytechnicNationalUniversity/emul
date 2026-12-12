@@ -17,7 +17,9 @@ import { bias, dischargeSink, nextLatch, NE555, outputSink, outputSource, quiesc
 import { curveAt, fromPositive, RAIL_CLAMP_OHMS, supplyDrive } from "./opamp"
 import { SparseLU } from "./sparse-lu"
 import { formatSI } from "./units"
-import { nextPulseEdge, pulseHigh, pulseTiming } from "./pulse"
+import { nextPulseEdge, pulseHigh, pulseTiming, type PulseTiming } from "./pulse"
+import type { Precision } from "./timing"
+import { DT } from "./speeds"
 
 const VT = 0.025852
 /** Leak from every node to ground; keeps floating nodes solvable. */
@@ -42,6 +44,12 @@ const MAX_STRIKES = 3
  * while a resonance loses only a couple of percent of its Q.
  */
 const THETA = 0.52
+/**
+ * Adaptive steps' weight for a capacitor they resolve: trapezoidal, second order, so the error
+ * falls with the square of the step. What made the fixed step keep off it is handled apart: the
+ * step that takes a switching edge is backward Euler, as is a capacitor too quick for its step.
+ */
+const ADAPTIVE_CAP_THETA = 0.5
 /** STM32 output driver and weak pull resistances (DS9405: ~40 kΩ pulls). */
 const R_GPIO = 25
 /** Output resistance of a pad sourcing a voltage (the DAC's buffered output). */
@@ -181,6 +189,39 @@ const LEAF_UNMARKED = 255
 const SETTLED_DRIFT = 1e-3
 /** Operating points remembered by switch/pad state (see `solve`). */
 const MEMO_POINTS = 64
+/**
+ * Adaptive timing's step control (see `adaptiveEstimate`). The next step is the one whose
+ * estimated error meets the tolerance, times `STEP_SAFETY`; it grows by at most `STEP_GROW` a
+ * step (also the growth after a break, whose own error cannot be measured) and shrinks by at
+ * most `STEP_SHRINK`. A capacitor ringing under the θ-method needs h > τ / (1 − θ), so one is
+ * taken by backward Euler once the step passes `STIFF_SHARE` × its time constant.
+ */
+const STEP_SAFETY = 0.9
+const STEP_GROW = 4
+const STEP_SHRINK = 0.1
+const STIFF_SHARE = 2
+/** What an adaptive step may leave the capacitors to move by and still be at rest, as a share of the precision's volts (`settledWithin`). */
+const TAIL_SHARE = 0.25
+/** How far a node's own conductance may have moved for an adaptive step to take a cached open-circuit factorization (`cachedTail`), and how many states are kept. */
+const TAIL_REUSE = 0.1
+const TAIL_CACHE = 8
+/** How far a pad's change is taken to reach for the first step after it, in elements (`nearCaps`). */
+const NEAR_HOPS = 3
+/**
+ * How far a part's live load must move, as a share of its larger conductance, to be an edge for
+ * adaptive steps: a buzzer's oscillator switching its coil is one, a load drifting with the share
+ * of each step a PWM output is on is not.
+ */
+const LOAD_EDGE = 0.2
+/**
+ * A break's first step, sized on the time constants of the circuit before the change, is solved
+ * again shorter when the circuit after it shows one this many times faster (`firstStepAfter`).
+ */
+const RECUT_SHARE = 2
+/** …and no shorter than this share of the step it replaces. */
+const MIN_RECUT = 1e-6
+/** A sine source's step: the sine through a step bulges by A·(ωh)²/8 off the chord, held to the precision's volts. */
+const SINE_CHORD = 8
 type OperatingPoint = { v: Float64Array; x: Float64Array; region: Uint8Array; jA: Float64Array; jB: Float64Array; live: Float64Array }
 type Timer = Extract<Resolved, { kind: "TMR" }>
 type Opamp = Extract<Resolved, { kind: "OPAMP" }>
@@ -383,12 +424,24 @@ export class Engine {
   private readonly msV: Float64Array
   private readonly msP: Float64Array
   private msPrimed = false
+  /** Adaptive steps: how long the engine has stepped while its averages are not yet primed (`msPrimed`). */
+  private primingFor = 0
+  /** Adaptive steps: how long each element has been past a rating it breaks at at once, and until when (`instant`). */
+  private readonly overFor: Float64Array
+  private readonly overUntil: Float64Array
+  /** The elements `instant` has seen past a rating; the settled path is not for a step one of them still is. */
+  private readonly overList: number[] = []
+  /** Adaptive steps: when each tripped fuse's resistance last took a step toward its hot branch (`ptcResistances`). */
+  private readonly ptcAt: Float64Array
   /** Diode currents, instantaneous and as the eye sees them. */
   readonly diodeI: Float64Array
   readonly diodeAvg: Float64Array
   private readonly eyeStages: Float64Array
   private eyeDt = 0
   private eyeK = 0
+  /** Scratch for `seeExact`: (h/τ)^m / m!, and each stage's distance from the current. */
+  private readonly eyeCoef = new Float64Array(EYE_INNER_STAGES + 1)
+  private readonly eyeDiff = new Float64Array(EYE_INNER_STAGES + 1)
   /** Battery: per cell (blocks of MAX_CELLS) the state of charge (0..1; below 0 exhausted, above 1 overcharged). */
   private readonly batSoc: Float64Array
   /** Battery: ohmic resistance in force and its 1 % step, pack open-circuit voltage, the two diffusion voltages, cell temperature (°C), charge throughput (A·s, for live cycle wear). */
@@ -560,6 +613,9 @@ export class Engine {
   private tailOut: Float64Array | null = null
   private tailAt = -1
   private tailValid = false
+  /** Adaptive steps: the open circuit's factorization per switch and pad state, with the diagonal it had (`cachedTail`). */
+  private readonly tailCache = new Map<number, { lu: SparseLU; diag: Float64Array; valid: boolean }>()
+  private tailDiag = new Float64Array(0)
   /** Per node, the elements on it when it is a leaf; per pad element, its leaf node or -1. */
   private readonly leafElements: (Int32Array | null)[]
   private readonly leafOf: Int32Array
@@ -579,12 +635,52 @@ export class Engine {
   /** The switch/pad hash without the pads on leaves. */
   private restMask = 0
   private stepRest = 0
+  /** The switch mask's share that is not pads (switches, pulse levels, latches, live resistors…), and the step before's. */
+  private elemMask = 0
+  private stepElem = 0
   private readonly drifting: boolean
   /** The `dt` and switch states `lu` was factorized for; a change invalidates it. */
   private luDt = 0
   private luTheta = THETA
   private luSwitches = 0
+  private luStiff = 0
   private luValid = false
+
+  // --- adaptive timing (`setPrecision`); all of it idle while the bench steps at a fixed DT ---
+  /** The tolerances the step control holds each step to; null: the caller's steps, as given. */
+  private precision: Precision | null = null
+  /** The step the error estimate allows next (s); Infinity while nothing stored is moving. */
+  private proposedDt = Infinity
+  /** The step under way starts at a discontinuity: backward Euler throughout, no history across it. */
+  private breakStep = false
+  private lastBreak = false
+  /** Per element: integrated by backward Euler this step (a capacitor quicker than the precision resolves or than the step can take without ringing). */
+  private readonly stiff: Uint8Array
+  /** Hash of `stiff`, so a factorization is only reused for the same choice. */
+  private stiffKey = 0
+  /** Per capacitor: its time constant against what its nodes see on the last matrix (s). */
+  private readonly tauOf: Float64Array
+  /** Companion conductance each capacitor was last stamped with (S). */
+  private readonly capG: Float64Array
+  /** Capacitor currents and inductor voltages as the step began, for its error estimate. */
+  private readonly capI0: Float64Array
+  private readonly indV0: Float64Array
+  /** First difference of each capacitor's current (inductor's voltage) over the last step, and that step's length; 0: no history. */
+  private readonly slope1: Float64Array
+  private lteDt = 0
+  private readonly reactive: Int32Array
+  private readonly inductors: Int32Array
+  /** Each pulse source's timing, for its edges as breakpoints. */
+  private readonly pulseTimings: PulseTiming[]
+  /** Probes' values at the end of the last step, for the readings and the trace between steps (adaptive). */
+  private probeEnd = new Float64Array(0)
+  private probeLastSeconds = 0
+  /** What changed as the step began: the nodes of the pads (and live resistors) that did, or something not local to a node. */
+  private readonly breakNodes: number[] = []
+  private breakGlobal = false
+  /** Per node, the capacitors near it (`nearCaps`), built as asked; and the elements on each node. */
+  private readonly nearCapsOf = new Map<number, Int32Array>()
+  private nodeElements: number[][] | null = null
 
   constructor(net: Netlist) {
     this.net = net
@@ -696,6 +792,18 @@ export class Engine {
     this.padSteps = new Int32Array(m)
     this.arcStart = new Uint8Array(m)
     this.capacitors = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "C" && !el.euler ? [i] : [])))
+    this.reactive = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "C" ? [i] : [])))
+    this.inductors = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "L" ? [i] : [])))
+    this.pulseTimings = Array.from(this.pulseElements, (i) => pulseTiming(net.elements[i] as Extract<Resolved, { kind: "V" }>))
+    this.stiff = new Uint8Array(m)
+    this.overFor = new Float64Array(m)
+    this.overUntil = new Float64Array(m).fill(-Infinity)
+    this.ptcAt = new Float64Array(m)
+    this.tauOf = new Float64Array(m).fill(Infinity)
+    this.capG = new Float64Array(m)
+    this.capI0 = new Float64Array(m)
+    this.indV0 = new Float64Array(m)
+    this.slope1 = new Float64Array(m)
     for (const i of this.timers) this.ctlT.fill(NaN, i * 3, i * 3 + 3)
     this.ohms = new Float64Array(m)
     this.batSoc = new Float64Array(m * MAX_CELLS)
@@ -763,6 +871,8 @@ export class Engine {
       this.eyeStages.set(prev.eyeStages.subarray(from * EYE_INNER_STAGES, (from + 1) * EYE_INNER_STAGES), to * EYE_INNER_STAGES)
       this.arc[to] = prev.arc[from]
       this.ctl[to] = prev.ctl[from]
+      // A first guess for adaptive steps until this circuit's own matrix says otherwise.
+      this.tauOf[to] = prev.tauOf[from]
       this.oaV[to] = prev.oaV[from]
       this.oaOut[to] = prev.oaOut[from]
       for (let k = 0; k < 3; k++) this.ctlT[to * 3 + k] = prev.ctlT[from * 3 + k]
@@ -812,9 +922,11 @@ export class Engine {
     if (prev.probeNodes.length !== this.probeNodes.length) return
     this.probeAcc.set(prev.probeAcc)
     this.probeLast.set(prev.probeLast)
+    this.probeEnd.set(prev.probeEnd)
     this.probeSeconds = prev.probeSeconds
     this.probeSamples = prev.probeSamples
     this.probeLastSamples = prev.probeLastSamples
+    this.probeLastSeconds = prev.probeLastSeconds
     if (prev.traceBucket !== this.traceBucket || this.traceBucket === 0) return
     this.traceAcc.set(prev.traceAcc)
     this.traceSeconds = prev.traceSeconds
@@ -930,6 +1042,15 @@ export class Engine {
   }
 
   /**
+   * A source over the span starting now: its value at the span's end, as an implicit step takes
+   * it — but a pulse source's level, with adaptive steps, from inside the span: such a step ends
+   * on the edge, and the level at that instant is already the next one.
+   */
+  private sourceOver(el: Extract<Resolved, { kind: "V" }>, span: number) {
+    return this.sourceVoltage(el, this.precision && el.shape === "pulse" ? this.time + span / 2 : this.time + span)
+  }
+
+  /**
    * Shichman–Hodges drain current and its derivatives at (vgs, vds), both already mirrored
    * for a PMOS and with vds ≥ 0: the channel is symmetric, so a negative vds is handled by
    * the caller swapping drain and source.
@@ -1010,16 +1131,25 @@ export class Engine {
         // θ-method companions: i = C/(θ dt) · (v − v₀) − (1−θ)/θ · i₀ for a capacitor,
         // i = i₀ + dt/L · (θ v + (1−θ) v₀) for an inductor.
         case "C": {
-          const theta = el.euler ? 1 : this.theta
+          const theta = el.euler || this.stiff[i] ? 1 : this.capTheta
           const geq = el.value / (theta * dt)
-          if (withA) this.addG(el.a, el.b, geq)
+          if (withA) {
+            this.addG(el.a, el.b, geq)
+            this.capG[i] = geq
+          }
           if (withZ) this.addI(el.a, el.b, -geq * this.capV[i] - ((1 - theta) / theta) * this.capI[i])
           break
         }
-        case "L":
-          if (withA) this.addG(el.a, el.b, (this.theta * dt) / el.value)
-          if (withZ) this.addI(el.a, el.b, this.indI[i] + (((1 - this.theta) * dt) / el.value) * this.indV[i])
+        case "L": {
+          const theta = this.stiff[i] ? 1 : this.capTheta
+          if (withA) {
+            const geq = (theta * dt) / el.value
+            this.addG(el.a, el.b, geq)
+            this.capG[i] = geq
+          }
+          if (withZ) this.addI(el.a, el.b, this.indI[i] + (((1 - theta) * dt) / el.value) * this.indV[i])
           break
+        }
         case "V": {
           const r = n + el.index
           if (withA) {
@@ -1032,7 +1162,7 @@ export class Engine {
               A[this.cell(r, el.minus)] -= 1
             }
           }
-          if (withZ) z[r] = this.sourceVoltage(el, this.time + dt)
+          if (withZ) z[r] = this.sourceOver(el, dt)
           break
         }
         case "BAT": {
@@ -1142,6 +1272,16 @@ export class Engine {
    */
   private settledTick(dt: number): boolean {
     this.failures.length = 0
+    // A part past a rating it breaks at once, still short of the time it takes (`instant`): the
+    // full update times it on.
+    if (this.overList.length) {
+      const over = this.overList
+      for (let k = over.length - 1; k >= 0; k--) {
+        if (this.overUntil[over[k]] >= this.time) return false
+        over[k] = over[over.length - 1]
+        over.pop()
+      }
+    }
     const loaded = this.loadedElements
     const elements = this.net.elements
     // The RMS averages of a pulsed circuit keep moving toward the step's values; one crossing a
@@ -1211,6 +1351,10 @@ export class Engine {
       this.diodeAvg[i] = amps
       return
     }
+    if (this.precision) {
+      this.seeExact(i, amps, dt)
+      return
+    }
     if (dt !== this.eyeDt) {
       this.eyeDt = dt
       this.eyeK = -Math.expm1(-dt / WATSON_STAGE_TAU)
@@ -1222,6 +1366,33 @@ export class Engine {
       upstream = stages[s]
     }
     this.diodeAvg[i] += (upstream - this.diodeAvg[i]) * k
+  }
+
+  /**
+   * The same cascade over a step of any length (adaptive steps run to a millisecond, a good
+   * share of a stage's time constant, where taking the stage before at its end value would run
+   * ahead): the current held over the step, the chain of equal stages solved in closed form —
+   * stage k ends at u + e^{−h/τ}·Σ_{j≤k} (x_j − u)·(h/τ)^{k−j}/(k−j)!.
+   */
+  private seeExact(i: number, amps: number, dt: number) {
+    const n = EYE_INNER_STAGES + 1
+    const p = dt / WATSON_STAGE_TAU
+    const e = Math.exp(-p)
+    const c = this.eyeCoef
+    const d = this.eyeDiff
+    const stages = this.eyeStages
+    const first = i * EYE_INNER_STAGES
+    c[0] = 1
+    for (let m = 1; m < n; m++) c[m] = (c[m - 1] * p) / m
+    for (let k = 0; k < EYE_INNER_STAGES; k++) d[k] = stages[first + k] - amps
+    d[n - 1] = this.diodeAvg[i] - amps
+    for (let k = 0; k < n; k++) {
+      let sum = 0
+      for (let m = 0; m <= k; m++) sum += d[k - m] * c[m]
+      const x = amps + e * sum
+      if (k === n - 1) this.diodeAvg[i] = x
+      else stages[first + k] = x
+    }
   }
 
   /**
@@ -1269,6 +1440,325 @@ export class Engine {
       if ((this.regHot[i] ? target < edge : target > edge) && tj !== target) steps = Math.min(steps, Math.floor((th.tau * Math.log((target - tj) / (target - edge))) / dt) - 1)
     }
     return Math.max(0, steps)
+  }
+
+  /**
+   * Adaptive timing on (a precision) or off (null). On, the caller sizes each step from
+   * `proposedStep` and lands on `nextEdge`; the engine estimates every step's local truncation
+   * error, takes the step that begins with a change by backward Euler and cuts it short
+   * (`firstStepAfter`, the step returns what it took), integrates a capacitor it resolves by
+   * the trapezoid and one quicker than the precision resolves (or than the step can carry
+   * without ringing) by backward Euler, and settles within the precision (`settledWithin`).
+   * Off, nothing changes.
+   */
+  setPrecision(p: Precision | null) {
+    if (p === this.precision) return
+    const toggled = (p === null) !== (this.precision === null)
+    this.precision = p
+    this.lteDt = 0
+    this.proposedDt = Infinity
+    if (!p) {
+      this.stiff.fill(0)
+      this.stiffKey = 0
+    }
+    // Probe windows are weighted by time with adaptive steps and by sample without: start a fresh one.
+    // The capacitors' weights change with it, and the factorization kept for them.
+    if (toggled) {
+      this.luValid = false
+      this.resetProbeWindow()
+      this.probeLastSamples = 0
+      this.probeLastSeconds = 0
+      this.probeEnd.fill(NaN)
+    }
+  }
+
+  get adaptive(): boolean {
+    return this.precision !== null
+  }
+
+  /** The weight a capacitor's companion takes this span: the step's own, or trapezoidal for adaptive steps that are not backward Euler. */
+  private get capTheta(): number {
+    return this.precision && this.theta !== 1 ? ADAPTIVE_CAP_THETA : this.theta
+  }
+
+  /** The last step began with a change (a pad, a switch, a pulse source's edge): what it moved, it moved at its start. */
+  get stepBroke(): boolean {
+    return this.lastBreak
+  }
+
+  /** At its fixed point, nothing driving it: a step changes nothing but the running quantities. */
+  get settled(): boolean {
+    return this.settledRun >= SETTLED_STEPS
+  }
+
+  /** The step the last step's error estimate allows next (s); Infinity while nothing stored is moving. */
+  get proposedStep(): number {
+    return this.settledRun >= SETTLED_STEPS ? Infinity : this.proposedDt
+  }
+
+  /**
+   * The first step after a discontinuity: the precision's share of the fastest time constant it
+   * resolves, so that backward Euler's error there (½·share² of the swing) is within it.
+   * Infinity when nothing stored is slow enough to matter.
+   */
+  private firstStep(): number {
+    const p = this.precision
+    if (!p) return Infinity
+    let tau = Infinity
+    const caps = this.reactive
+    for (let k = 0; k < caps.length; k++) {
+      const t = this.tauOf[caps[k]]
+      if (t >= p.resolve && t < tau) tau = t
+    }
+    const inds = this.inductors
+    for (let k = 0; k < inds.length; k++) {
+      const t = this.tauOf[inds[k]]
+      if (t >= p.resolve && t < tau) tau = t
+    }
+    return p.first * tau
+  }
+
+  /**
+   * The first step after the change this step begins with: `firstStep`, over the capacitors near
+   * the pads that changed (`nearCaps`) when only pads did — a pad toggling into nothing but its own
+   * picofarads, or into an LED, need not hold the step back for an RC across the board.
+   */
+  private firstStepAfter(): number {
+    const p = this.precision!
+    if (this.breakGlobal) return this.firstStep()
+    let tau = Infinity
+    const nodes = this.breakNodes
+    for (let k = 0; k < nodes.length; k++) {
+      if (nodes[k] === GROUND) continue
+      const caps = this.nearCaps(nodes[k])
+      for (let j = 0; j < caps.length; j++) {
+        const t = this.tauOf[caps[j]]
+        if (t >= p.resolve && t < tau) tau = t
+      }
+    }
+    return p.first * tau
+  }
+
+  /**
+   * The capacitors and inductors a change at `node` reaches within `NEAR_HOPS` elements, through any element
+   * (a resistor, a transistor's terminals) but not through ground or a node a source holds (a
+   * rail does not pass a pad's toggle on to the rest of the board).
+   */
+  private nearCaps(node: number): Int32Array {
+    const known = this.nearCapsOf.get(node)
+    if (known) return known
+    const elements = this.net.elements
+    if (!this.nodeElements) {
+      const on: number[][] = Array.from({ length: this.net.nodes }, () => [])
+      elements.forEach((el, i) => {
+        for (const x of new Set(nodesOf(el))) if (x !== undefined && x !== GROUND) on[x].push(i)
+      })
+      this.nodeElements = on
+    }
+    const on = this.nodeElements
+    const held = (x: number) => on[x].some((i) => elements[i].kind === "V" || elements[i].kind === "BAT")
+    const seen = new Set<number>([node])
+    const caps = new Set<number>()
+    let frontier = [node]
+    for (let hop = 0; hop < NEAR_HOPS && frontier.length; hop++) {
+      const next: number[] = []
+      for (const x of frontier)
+        for (const i of on[x]) {
+          if (elements[i].kind === "C" || elements[i].kind === "L") caps.add(i)
+          for (const y of nodesOf(elements[i])) {
+            if (y === undefined || y === GROUND || seen.has(y)) continue
+            seen.add(y)
+            if (!held(y)) next.push(y)
+          }
+        }
+      frontier = next
+    }
+    const out = Int32Array.from(caps)
+    this.nearCapsOf.set(node, out)
+    return out
+  }
+
+  /** The next instant after `after` where the circuit changes by itself: a pulse source's edge. */
+  nextEdge(after: number): number {
+    let next = Infinity
+    for (let k = 0; k < this.pulseTimings.length; k++) {
+      const edge = nextPulseEdge(after, this.pulseTimings[k])
+      if (edge && edge.time < next) next = edge.time
+    }
+    return next
+  }
+
+  /** Longest step a smooth source allows: a sine's chord across the step within the precision's volts. */
+  sourceStep(): number {
+    const p = this.precision
+    if (!p || !this.sine) return Infinity
+    let h = Infinity
+    for (const el of this.net.elements) {
+      if (el.kind !== "V" || !(el.amplitude > 0) || el.shape === "pulse" || !(el.frequency > 0)) continue
+      h = Math.min(h, Math.sqrt((SINE_CHORD * p.volts) / el.amplitude) / (2 * Math.PI * el.frequency))
+    }
+    return h
+  }
+
+  /**
+   * Until when steps are sure to take the settled path, pads and switches as they are (an
+   * absolute time): a pulse source's next edge, a stressed part reaching its limit, a fuse or a
+   * regulator's junction flipping. The time now when the circuit is not at rest.
+   */
+  settledUntil(): number {
+    if (this.settledRun < SETTLED_STEPS) return this.time
+    let until = this.nextEdge(this.time)
+    const elements = this.net.elements
+    const loaded = this.loadedElements
+    for (let j = 0; j < loaded.length; j++) {
+      const i = loaded[j]
+      const load = this.rRatio[i]
+      const lim = elements[i].limits
+      if (!lim || load <= 1) continue
+      until = Math.min(until, this.time + lim.tau * Math.log((load - this.stress[i]) / (load - 1)))
+    }
+    for (let j = 0; j < this.ptcElements.length; j++) {
+      const i = this.ptcElements[j]
+      const ptc = (elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>).ptc!
+      const target = this.ptcTarget(i, ptc, this.rCurrent[i], this.rVoltage[i])
+      const h = this.ptcHeat[i]
+      const edge = this.ptcTripped[i] ? ptc.reset : 1
+      if ((this.ptcTripped[i] ? target < edge : target > edge) && h !== target) until = Math.min(until, this.time + ptc.tau * Math.log((target - h) / (target - edge)))
+    }
+    for (let j = 0; j < this.hotRegulators.length; j++) {
+      const i = this.hotRegulators[j]
+      const el = elements[i] as Extract<Resolved, { kind: "REG" }>
+      const th = el.thermal!
+      const target = AMBIENT + this.regPower(el, i) * th.rja
+      const tj = this.regTj[i]
+      const edge = this.regHot[i] ? th.tsdOff : th.tsd
+      if ((this.regHot[i] ? target < edge : target > edge) && tj !== target) until = Math.min(until, this.time + th.tau * Math.log((target - tj) / (target - edge)))
+    }
+    return until
+  }
+
+  /**
+   * Which capacitors this step of `dt` takes by backward Euler: one the precision does not resolve,
+   * or one whose time constant the step passes by `STIFF_SHARE` (the θ-method would ring on it).
+   * A break takes them all so, and starts the error estimate's history over.
+   */
+  private planAdaptive(dt: number, disturbed: boolean) {
+    const p = this.precision!
+    const caps = this.reactive
+    const elements = this.net.elements
+    let key = LANE_A_SEED
+    for (let k = 0; k < caps.length; k++) {
+      const i = caps[k]
+      const tau = this.tauOf[i]
+      const s = (elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>).euler || tau < p.resolve || STIFF_SHARE * tau < dt ? 1 : 0
+      this.stiff[i] = s
+      if (s) key = mixA(key, i)
+    }
+    const inds = this.inductors
+    for (let k = 0; k < inds.length; k++) {
+      const i = inds[k]
+      const tau = this.tauOf[i]
+      const s = tau < p.resolve || STIFF_SHARE * tau < dt ? 1 : 0
+      this.stiff[i] = s
+      if (s) key = mixA(key, i)
+    }
+    this.stiffKey = key
+    this.breakStep = disturbed
+    if (disturbed) this.lteDt = 0
+  }
+
+  /**
+   * Each capacitor's and inductor's time constant against what its nodes see on the matrix just
+   * solved: C/G, and L·G — a coil let go into a gap of next to nothing changes in no time.
+   */
+  private refreshTaus() {
+    const caps = this.reactive
+    const elements = this.net.elements
+    for (let k = 0; k < caps.length; k++) {
+      const i = caps[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      const g = Math.min(this.conductanceBeside(el.a, this.capG[i]), this.conductanceBeside(el.b, this.capG[i]))
+      this.tauOf[i] = el.value / g
+    }
+    const inds = this.inductors
+    for (let k = 0; k < inds.length; k++) {
+      const i = inds[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      this.tauOf[i] = el.value * Math.min(this.conductanceBeside(el.a, this.capG[i]), this.conductanceBeside(el.b, this.capG[i]))
+    }
+  }
+
+  /**
+   * The local truncation error of the step just taken, and the step that would have met the
+   * tolerance. The θ-method's error on a capacitor's charge is (θ − ½)·h²·I′ + (θ/2 − 1/6)·h³·I″
+   * (backward Euler: θ = 1, the trapezoid: ½), with I′ from the step's own change of current and
+   * I″ from the change of I′ between this step and the last — or, with no step before, from the
+   * capacitor's time constant; over C, a voltage, held to the precision's `share` of its volts
+   * plus their share of the capacitor's voltage. Each term gives a step by its own order,
+   * h·(tol/e)^(1/2) and h·(tol/e)^(1/3); the next step is the least of them, kept within
+   * `STEP_SHRINK`…`STEP_GROW` of this one. An inductor is the same with its voltage, L, its own
+   * time constant and the current tolerance. After a break the step's change includes the jump
+   * itself, which is no error: it grows by `STEP_GROW` and the history starts with the next one.
+   */
+  private adaptiveEstimate(dt: number) {
+    const p = this.precision!
+    const elements = this.net.elements
+    // A step a latch switched in has the switch in its change of current, as a break has its jump.
+    const blind = this.breakStep || this.eventful
+    const history = this.lteDt > 0
+    const prevDt = this.lteDt
+    let best = Infinity
+    // A capacitor whose current changed, with neither a step before nor a time constant to tell
+    // how fast that change changes: the trapezoid's error is in the second, so the step only
+    // grows by STEP_GROW.
+    let unknown = false
+    const caps = this.reactive
+    for (let k = 0; k < caps.length; k++) {
+      const i = caps[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      const d1 = (this.capI[i] - this.capI0[i]) / dt
+      if (blind || this.tauOf[i] < p.resolve) {
+        this.slope1[i] = d1
+        continue
+      }
+      const theta = this.stiff[i] ? 1 : ADAPTIVE_CAP_THETA
+      const tol = p.share * (p.volts + p.relative * Math.abs(this.capV[i]))
+      const e1 = (Math.abs(theta - 0.5) * dt * dt * Math.abs(d1)) / el.value
+      if (e1 > 0) best = Math.min(best, dt * Math.sqrt(tol / e1))
+      // I″ from the last two steps; with no step before (just after a break), from the
+      // capacitor's own time constant: |I″| = |I′|/τ as it eases off exponentially.
+      const tau = this.tauOf[i]
+      const d2 = history ? (2 * (d1 - this.slope1[i])) / (dt + prevDt) : Number.isFinite(tau) ? d1 / tau : 0
+      const e2 = (Math.abs(theta / 2 - 1 / 6) * dt * dt * dt * Math.abs(d2)) / el.value
+      if (e2 > 0) best = Math.min(best, dt * Math.cbrt(tol / e2))
+      else if (!history && (dt * dt * Math.abs(d1)) / el.value > tol) unknown = true
+      this.slope1[i] = d1
+    }
+    const inds = this.inductors
+    for (let k = 0; k < inds.length; k++) {
+      const i = inds[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      const d1 = (this.indV[i] - this.indV0[i]) / dt
+      if (blind || this.tauOf[i] < p.resolve) {
+        this.slope1[i] = d1
+        continue
+      }
+      const theta = this.stiff[i] ? 1 : ADAPTIVE_CAP_THETA
+      const tol = p.share * (p.amps + p.relative * Math.abs(this.indI[i]))
+      const e1 = (Math.abs(theta - 0.5) * dt * dt * Math.abs(d1)) / el.value
+      if (e1 > 0) best = Math.min(best, dt * Math.sqrt(tol / e1))
+      const tau = this.tauOf[i]
+      const d2 = history ? (2 * (d1 - this.slope1[i])) / (dt + prevDt) : Number.isFinite(tau) ? d1 / tau : 0
+      const e2 = (Math.abs(theta / 2 - 1 / 6) * dt * dt * dt * Math.abs(d2)) / el.value
+      if (e2 > 0) best = Math.min(best, dt * Math.cbrt(tol / e2))
+      else if (!history && (dt * dt * Math.abs(d1)) / el.value > tol) unknown = true
+      this.slope1[i] = d1
+    }
+    if (this.breakStep) this.proposedDt = STEP_GROW * dt
+    else if (this.eventful) this.proposedDt = dt
+    else if (best === Infinity) this.proposedDt = unknown ? STEP_GROW * dt : Infinity
+    else this.proposedDt = Math.min(STEP_GROW * dt, Math.max(STEP_SHRINK * dt, STEP_SAFETY * best))
+    this.lteDt = blind ? 0 : dt
   }
 
   /** What a regulator dissipates: its pass element's (VIN − VOUT) · I and its own draw from VIN. */
@@ -1330,12 +1820,21 @@ export class Engine {
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
       if (this.ptcFresh[i]) {
         this.ptcFresh[i] = 0
+        this.ptcAt[i] = this.time
         changed = true
         continue
       }
       const was = this.ohms[i]
       let ohms = el.value
       if (this.ptcTripped[i]) {
+        // A step toward the hot branch reads the voltage the last one left across the fuse, and
+        // the rail behind it takes a while to give that up: one step per fixed step's worth of
+        // time, as the fixed step takes them. Adaptive steps after each change are short enough
+        // that the voltage has not moved yet, and the fuse would walk back down to cold.
+        if (this.precision) {
+          if (this.time < this.ptcAt[i] + DT * (1 - 1e-9)) continue
+          this.ptcAt[i] = this.time
+        }
         const v = this.rVoltage[i]
         ohms = Math.sqrt(was * Math.max(el.value, (v * v) / el.ptc!.pd))
       }
@@ -1397,24 +1896,12 @@ export class Engine {
    * With `leaves`, a fast leaf's capacitor is left out (it is where its pads put it) and the
    * rails may have up to `LEAF_DV` to go, as a leaf's load step leaves them.
    */
-  private tailUnder(dt: number, leaves: boolean): boolean {
+  private tailUnder(dt: number, leaves: boolean, limit = leaves ? LEAF_DV : SETTLED_TAIL): boolean {
     if (!this.luValid) return false
     const size = this.size
     const elements = this.net.elements
-    if (this.tailAt !== this.factorizations) {
-      this.tailAt = this.factorizations
-      const G = (this.tailA ??= new Float64Array(size * size))
-      const lu = (this.tailLu ??= new SparseLU(size))
-      G.set(this.A)
-      lu.adopt(this.lu)
-      lu.register(G)
-      for (let i = 0; i < elements.length; i++) {
-        const el = elements[i]
-        if (el.kind === "C") this.openCapacitor(G, el.a, el.b, el.value / ((el.euler ? 1 : this.luTheta) * this.luDt))
-      }
-      this.tailValid = lu.factorize(G)
-    }
-    if (!this.tailValid) return false
+    const lu = this.precision ? this.cachedTail() : this.freshTail()
+    if (!lu) return false
     const rhs = (this.tailRhs ??= new Float64Array(size))
     const e = (this.tailOut ??= new Float64Array(size))
     rhs.fill(0)
@@ -1425,11 +1912,89 @@ export class Engine {
       if (el.a !== GROUND) rhs[el.a] -= this.capI[i]
       if (el.b !== GROUND) rhs[el.b] += this.capI[i]
     }
-    if (!this.tailLu!.solve(rhs, e)) return false
+    if (!lu.solve(rhs, e)) return false
     const n = this.net.nodes
-    const limit = leaves ? LEAF_DV : SETTLED_TAIL
     for (let i = 0; i < n; i++) if (!(Math.abs(e[i]) <= limit)) return false
     return true
+  }
+
+  /** The circuit with its capacitors open, factorized once per factorization of the step's own. */
+  private freshTail(): SparseLU | null {
+    if (this.tailAt !== this.factorizations) {
+      this.tailAt = this.factorizations
+      const size = this.size
+      this.tailValid = this.factorizeOpen((this.tailA ??= new Float64Array(size * size)), (this.tailLu ??= new SparseLU(size)))
+    }
+    return this.tailValid ? this.tailLu : null
+  }
+
+  /** `G` as the step's matrix with every capacitor's companion taken out, factorized into `lu`. */
+  private factorizeOpen(G: Float64Array, lu: SparseLU): boolean {
+    const elements = this.net.elements
+    G.set(this.A)
+    lu.adopt(this.lu)
+    lu.register(G)
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i]
+      // Adaptive steps choose backward Euler per capacitor: take out what each was stamped with.
+      if (el.kind === "C") this.openCapacitor(G, el.a, el.b, this.precision ? this.capG[i] : el.value / ((el.euler ? 1 : this.luTheta) * this.luDt))
+    }
+    return lu.factorize(G)
+  }
+
+  /**
+   * Adaptive steps: the same, kept per switch and pad state and taken again while every node's own
+   * conductance (the diagonal, capacitors open) is within `TAIL_REUSE` of what it was when it was
+   * factorized — a PWM's two states factorized once each, not at every edge. A diode switching
+   * on or off moves its nodes' diagonal far past that, and the state is factorized afresh.
+   */
+  private cachedTail(): SparseLU | null {
+    const size = this.size
+    const A = this.A
+    const d = this.tailDiag.length === size ? this.tailDiag : (this.tailDiag = new Float64Array(size))
+    for (let i = 0; i < size; i++) d[i] = A[i * size + i]
+    const caps = this.reactive
+    const elements = this.net.elements
+    for (let k = 0; k < caps.length; k++) {
+      const i = caps[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      if (el.kind !== "C") continue
+      if (el.a !== GROUND) d[el.a] -= this.capG[i]
+      if (el.b !== GROUND) d[el.b] -= this.capG[i]
+    }
+    let entry = this.tailCache.get(this.stepMask)
+    if (entry) {
+      let same = true
+      for (let i = 0; i < size && same; i++) if (Math.abs(d[i] - entry.diag[i]) > TAIL_REUSE * Math.max(Math.abs(d[i]), Math.abs(entry.diag[i])) + 1e-15) same = false
+      if (same) return entry.valid ? entry.lu : null
+    } else {
+      if (this.tailCache.size >= TAIL_CACHE) this.tailCache.clear()
+      entry = { lu: new SparseLU(size), diag: new Float64Array(size), valid: false }
+      this.tailCache.set(this.stepMask, entry)
+    }
+    entry.valid = this.factorizeOpen((this.tailA ??= new Float64Array(size * size)), entry.lu)
+    entry.diag.set(d)
+    return entry.valid ? entry.lu : null
+  }
+
+  /**
+   * At rest within the precision (adaptive steps): what the capacitors still have to move any
+   * node by (`tailUnder`) is under `TAIL_SHARE` of its volts, nothing else moving by itself. Judged
+   * on any step, the one that took a change included — what that step moved is behind it, what
+   * counts is what is left — and at once: a PWM's edges a few steps apart still leave the
+   * circuit at rest between them, where the fixed step's three steps to a microvolt never come.
+   */
+  private settledWithin(dt: number, leaves: boolean): boolean {
+    if (!this.converged || this.struck || this.sine || this.drifting || this.eventful || !(dt > 0)) return false
+    const elements = this.net.elements
+    let moving = false
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i]
+      if (el.kind === "C" && Math.abs(this.capI[i]) > el.value * SETTLED_DRIFT) moving = true
+      else if (el.kind === "L" && Math.abs(this.indV[i]) > el.value * SETTLED_DRIFT) return false
+    }
+    const limit = TAIL_SHARE * this.precision!.volts
+    return !moving || this.tailUnder(dt, leaves, leaves ? Math.min(LEAF_DV, limit) : limit)
   }
 
   private openCapacitor(G: Float64Array, a: number, b: number, g: number) {
@@ -1474,6 +2039,7 @@ export class Engine {
     let restB = this.padRestB
     const elements = this.net.elements
     const masked = this.maskElements
+    let elemA = LANE_A_SEED
     for (let k = 0; k < masked.length; k++) {
       const i = masked[k]
       const el = elements[i]
@@ -1495,7 +2061,10 @@ export class Engine {
       maskB = mixB(maskB, t)
       restA = mixA(restA, t)
       restB = mixB(restB, t)
+      // Live resistors are a pad's business (`breakNodes`): the rest goes into what is not.
+      if (!(el.kind === "R" && el.live)) elemA = mixA(elemA, t)
     }
+    this.elemMask = elemA
     this.restMask = keyOf(restA, restB)
     return keyOf(maskA, maskB)
   }
@@ -1718,14 +2287,20 @@ export class Engine {
    * One step of `dt`. `refreshPins` false promises the pads read exactly what they did last
    * step (the caller tracks its MCUs' pad versions), so the reads are skipped.
    */
-  step(dt: number, parts: PartReader, pins: PinReader = NO_PINS, refreshPins = true) {
+  step(dt: number, parts: PartReader, pins: PinReader = NO_PINS, refreshPins = true): number {
     const n = this.net.nodes
     const elements = this.net.elements
-    this.stepEnd = this.time + dt
+    // Fixed steps read a pulse source's level at their end; adaptive ones end on its edges and read it inside.
+    this.stepEnd = this.precision ? this.time + dt / 2 : this.time + dt
     this.stepDt = dt
+    const breaks = this.breakNodes
+    breaks.length = 0
+    this.breakGlobal = false
 
     // Pad states are read once per step: the MCU may change them between steps, not within.
     let disturbed = false
+    // Adaptive steps: a part's live load moved (`loadMoved`) — solved anew, but no edge.
+    let loadMoved = false
     const padElements = this.padElements
     for (let k = 0; refreshPins && k < padElements.length; k++) {
       const i = padElements[k]
@@ -1734,8 +2309,10 @@ export class Engine {
         const st = pins(i, el.object, el.nodeKey)
         if (typeof st === "number") {
           if (this.gpioState[i] !== GPIO_VOLTS || this.gpioVolts[i] !== st) {
-            if (this.leafOf[i] < 0) disturbed = true
-            else this.markLeaf(i)
+            if (this.leafOf[i] < 0) {
+              disturbed = true
+              breaks.push(el.node)
+            } else this.markLeaf(i)
           }
           if (this.gpioState[i] !== GPIO_VOLTS) this.padMaskStale = true
           this.gpioState[i] = GPIO_VOLTS
@@ -1743,8 +2320,10 @@ export class Engine {
         } else {
           const code = st ? GPIO_CODE[st] : 0
           if (this.gpioState[i] !== code) {
-            if (this.leafOf[i] < 0) disturbed = true
-            else this.markLeaf(i)
+            if (this.leafOf[i] < 0) {
+              disturbed = true
+              breaks.push(el.node)
+            } else this.markLeaf(i)
             this.padMaskStale = true
           }
           this.gpioState[i] = code
@@ -1752,31 +2331,61 @@ export class Engine {
       } else if (el.kind === "R" && el.live) {
         const r = pins(i, el.object, el.live)
         const ohms = typeof r === "number" && r > 0 ? r : el.value
-        if (this.ohms[i] !== ohms) disturbed = true
+        const was = this.ohms[i]
+        if (was !== ohms) {
+          // A part's load following its own state (a WS2812's PWM share of each step) moves a
+          // little with every adaptive step; taken as an edge, each would cut the next step short,
+          // and that step move it again. The error estimate sizes the steps after it instead.
+          if (this.precision && Math.abs(ohms - was) <= LOAD_EDGE * Math.max(ohms, was)) loadMoved = true
+          else {
+            disturbed = true
+            breaks.push(el.a, el.b)
+          }
+        }
         this.ohms[i] = ohms
       }
     }
-    if (this.scaledPads.length && this.scalePads()) disturbed = true
-    if (this.ptcElements.length && this.ptcResistances()) disturbed = true
+    if (this.scaledPads.length && this.scalePads()) disturbed = this.breakGlobal = true
+    if (this.ptcElements.length && this.ptcResistances()) disturbed = this.breakGlobal = true
     const mask = this.switchMask(parts)
-    if (mask !== this.stepMask && (this.restMask !== this.stepRest || !this.leafDirty.length)) disturbed = true
+    if (mask !== this.stepMask && (this.restMask !== this.stepRest || !this.leafDirty.length)) {
+      // What moved the mask with no pad of its own and no switch, source or control: live loads.
+      if (this.precision && !disturbed && this.elemMask === this.stepElem) loadMoved = true
+      else disturbed = true
+    }
+    if (this.elemMask !== this.stepElem) this.breakGlobal = true
     this.stepMask = mask
     this.stepRest = this.restMask
+    this.stepElem = this.elemMask
     // Pads that toggled on leaves alone: taken in closed form if the circuit is settled and the rails can.
     const leafOnly = this.leafDirty.length > 0 && !disturbed
     if (this.leafDirty.length) {
-      if (!leafOnly || !(this.leafPath && this.settledRun >= SETTLED_STEPS && this.takeLeaves(dt))) disturbed = true
+      if (!leafOnly || !(this.leafPath && this.settledRun >= SETTLED_STEPS && this.takeLeaves(dt))) {
+        disturbed = true
+        breaks.push(...this.leafDirty)
+      }
       for (const node of this.leafDirty) {
         this.leafMarked[node] = 0
         for (const i of this.leafElements[node]!) this.leafWas[i] = LEAF_UNMARKED
       }
       this.leafDirty.length = 0
     }
+    // Adaptive steps: the first after a change is short enough for what the change can move.
+    if (this.precision && disturbed) {
+      const first = this.firstStepAfter()
+      if (first < dt) {
+        dt = first
+        this.stepEnd = this.time + dt / 2
+        this.stepDt = dt
+      }
+    }
     if (disturbed) {
       this.settledRun = 0
       if (!leafOnly) this.leafSettled = false
       this.restartStiffCapacitors(dt)
-    }
+    } else if (loadMoved) this.settledRun = 0
+    this.lastBreak = disturbed
+    if (this.precision) this.planAdaptive(dt, disturbed)
 
     if (this.settledRun >= SETTLED_STEPS) {
       // At a fixed point of the circuit with nothing driving it anywhere else, this step's
@@ -1787,23 +2396,33 @@ export class Engine {
       else if (this.ac) for (let i = 0; i < n; i++) this.v2[i] = this.ema(this.v2[i], this.v[i] * this.v[i], dt)
       this.updateProbes(dt)
       this.time += dt
-      return
+      if (this.precision) {
+        this.proposedDt = Infinity
+        this.lteDt = 0
+      }
+      return dt
     }
 
     this.struck = false
     this.eventful = false
     this.failures.length = 0
     this.prevV.set(this.v)
+    if (this.precision) {
+      this.capI0.set(this.capI)
+      this.indV0.set(this.indV)
+    }
     for (let k = 0; k < this.timers.length; k++) this.burst[this.timers[k]] = 0
     for (let k = 0; k < this.opamps.length; k++) this.burst[this.opamps[k]] = 0
     const latches = this.timers.length + this.opamps.length
+    // Adaptive break steps: the first is solved again shorter, once, if the change made something fast (`recut`).
+    let recut = !(this.precision && this.breakStep)
     let left = dt
     for (let events = 0; ; ) {
       const controlled = this.subSpan > 0
       const span = controlled ? Math.min(left, this.subSpan) : left
-      this.theta = controlled && this.subBackward ? 1 : THETA
+      this.theta = (controlled && this.subBackward) || this.breakStep ? 1 : THETA
       this.subV.set(this.v)
-      if (latches) this.arcStart.set(this.arc)
+      if (latches || !recut) this.arcStart.set(this.arc)
       const wasStruck: boolean = this.struck
       this.regionAtStart.set(this.rRegion)
       this.solveFrom(span, parts)
@@ -1820,6 +2439,24 @@ export class Engine {
       if (this.opamps.length && this.converged && this.opampsTip()) {
         this.v.set(this.subV)
         this.solveFrom(span, parts)
+      }
+      // The first step after a change was sized on the time constants of the circuit before it.
+      // The change can make one fast that was not — a switch closing a coil onto its supply takes
+      // its L·G from next to nothing to tens of µs — so they are read again on the matrix just
+      // built, and the step solved again shorter if one needs it.
+      if (!recut && events === 0 && span === dt) {
+        recut = true
+        this.refreshTaus()
+        const first = this.firstStepAfter()
+        if (RECUT_SHARE * first < span) {
+          dt = left = Math.max(first, MIN_RECUT * span)
+          this.stepEnd = this.time + dt / 2
+          this.stepDt = dt
+          this.v.set(this.subV)
+          this.arc.set(this.arcStart)
+          this.struck = wasStruck
+          continue
+        }
       }
       if (events >= TMR_MAX_EVENTS * latches || !this.converged || !this.findTimerEvent()) {
         if (span === left) break
@@ -1856,6 +2493,10 @@ export class Engine {
       this.time += left
       if (controlled) this.subSpan = this.nextSubSpan(left, dt)
     }
+    if (this.precision) {
+      this.adaptiveEstimate(dt)
+      this.refreshTaus()
+    }
     this.theta = THETA
     for (let k = 0; k < this.timers.length; k++) {
       const i = this.timers[k]
@@ -1863,8 +2504,10 @@ export class Engine {
       if (this.capped[i] >= TMR_CAPPED_STEPS) this.burstSeen[i] = 1
     }
     this.updateProbes(dt)
+    this.breakStep = false
     // Settled apart from what leaves did to it: settled at once, as it was before they did.
-    if (this.leafSettled && this.leafPath) this.settledRun = this.settledAfter(dt, true) ? SETTLED_STEPS : 0
+    if (this.precision) this.settledRun = this.settledWithin(dt, this.leafSettled && this.leafPath) ? SETTLED_STEPS : 0
+    else if (this.leafSettled && this.leafPath) this.settledRun = this.settledAfter(dt, true) ? SETTLED_STEPS : 0
     else this.settledRun = this.settledAfter(dt, false) ? this.settledRun + 1 : 0
     if (this.settledRun >= SETTLED_STEPS) this.leafSettled = true
     // A full solve took every leaf's load in.
@@ -1877,7 +2520,14 @@ export class Engine {
     if (this.ac) {
       for (let i = 0; i < n; i++) this.v2[i] = this.msPrimed ? this.ema(this.v2[i], this.v[i] * this.v[i], dt) : this.v[i] * this.v[i]
     }
-    this.msPrimed = true
+    // The running averages (RMS, the eye) start from where the circuit stands after its first
+    // fixed step's worth of time: adaptive steps resolve the power-on transient on the way (a
+    // junction's picofarads charging), which the averages would otherwise take as their start.
+    if (!this.msPrimed) {
+      this.primingFor += dt
+      this.msPrimed = !this.precision || this.primingFor >= DT * (1 - 1e-9)
+    }
+    return dt
   }
 
   private conductionChanged() {
@@ -1907,14 +2557,15 @@ export class Engine {
     const next = 2 * span
     const elements = this.net.elements
     const { A, size } = this
-    const companion = (c: number) => c / (this.theta * span)
+    const companion = (c: number) => c / (this.capTheta * span)
     const load = (node: number, c: number) => (node === GROUND ? Infinity : Math.max(A[node * size + node] - companion(c), GMIN))
     let stiff = false
     for (let k = 0; k < this.capacitors.length && !stiff; k++) {
       const i = this.capacitors[k]
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
       const settle = el.value / Math.min(load(el.a, el.value), load(el.b, el.value))
-      const kick = ((1 - THETA) / THETA) * Math.abs(this.capI[i]) * (next / el.value)
+      const th = this.precision ? ADAPTIVE_CAP_THETA : THETA
+      const kick = ((1 - th) / th) * Math.abs(this.capI[i]) * (next / el.value)
       stiff = settle < next && kick > TMR_KICK
     }
     this.subBackward = stiff
@@ -2197,7 +2848,7 @@ export class Engine {
     }
     guess.set(this.v)
     this.targetsFromStart()
-    if (this.linear && this.luValid && this.luDt === dt && this.luSwitches === mask) {
+    if (this.linear && this.luValid && this.luDt === dt && this.luSwitches === mask && this.luTheta === this.theta && this.luStiff === this.stiffKey) {
       z.fill(0)
       this.stampLinear(dt, parts, false, true)
       converged = this.substitute()
@@ -2206,6 +2857,7 @@ export class Engine {
       this.luDt = dt
       this.luTheta = this.theta
       this.luSwitches = mask
+      this.luStiff = this.stiffKey
     }
 
     this.v.set(guess.subarray(0, n))
@@ -2875,7 +3527,7 @@ export class Engine {
 
   private liveValue(i: number): number {
     const el = this.net.elements[i]
-    if (el.kind === "V") return this.sourceVoltage(el, this.time + this.solveDt)
+    if (el.kind === "V") return this.sourceOver(el, this.solveDt)
     return el.kind === "GPIO" ? this.gpioVolts[i] : this.ohms[i]
   }
 
@@ -2890,8 +3542,10 @@ export class Engine {
     this.probeNodes = Int32Array.from(nodes as ArrayLike<number>)
     this.probeAcc = new Float64Array((nodes.length >> 1) * 4)
     this.probeLast = new Float64Array((nodes.length >> 1) * 4)
+    this.probeEnd = new Float64Array(nodes.length >> 1).fill(NaN)
     this.resetProbeWindow()
     this.probeLastSamples = 0
+    this.probeLastSeconds = 0
     this.resetTrace()
   }
 
@@ -2947,6 +3601,7 @@ export class Engine {
   private updateProbes(dt: number) {
     const nodes = this.probeNodes
     if (nodes.length === 0) return
+    if (this.precision) return this.updateProbesTimed(dt)
     const acc = this.probeAcc
     const tracing = this.traceBucket > 0
     const trace = this.traceAcc
@@ -2998,12 +3653,86 @@ export class Engine {
     }
   }
 
+  /**
+   * The probes over a step of adaptive length: each one's voltage runs straight from where the
+   * last step left it to where this one does, so the window takes its mean and mean square over
+   * the step (a step of a millisecond weighs fifty of 20 µs), and the oscilloscope gets a bucket
+   * for every bucket length the step spans, read off that line at the bucket's edge — a long step
+   * across a still circuit fills the screen instead of leaving one sample for it.
+   */
+  private updateProbesTimed(dt: number) {
+    const nodes = this.probeNodes
+    const probes = nodes.length >> 1
+    const acc = this.probeAcc
+    const tracing = this.traceBucket > 0
+    const trace = this.traceAcc
+    const end = this.probeEnd
+    if (this.struck) {
+      const sv = this.strikeV
+      for (let p = 0; p < probes; p++) {
+        const d = this.vol(nodes[p * 2], sv) - this.vol(nodes[p * 2 + 1], sv)
+        const s = p * 4
+        if (d < acc[s + 2]) acc[s + 2] = d
+        if (d > acc[s + 3]) acc[s + 3] = d
+        if (tracing) {
+          if (d < trace[p * 2]) trace[p * 2] = d
+          if (d > trace[p * 2 + 1]) trace[p * 2 + 1] = d
+        }
+      }
+    }
+    // A step that begins with a change starts where it ends: a node with nothing to hold it jumps
+    // with the change (a capacitor's node moves, but such a step is short for it, `firstStepAfter`).
+    const jumped = this.breakStep
+    for (let p = 0; p < probes; p++) {
+      const d1 = this.vol(nodes[p * 2], this.v) - this.vol(nodes[p * 2 + 1], this.v)
+      const d0 = jumped || Number.isNaN(end[p]) ? d1 : end[p]
+      const s = p * 4
+      acc[s] += ((d0 + d1) / 2) * dt
+      acc[s + 1] += ((d0 * d0 + d0 * d1 + d1 * d1) / 3) * dt
+      if (d1 < acc[s + 2]) acc[s + 2] = d1
+      if (d1 > acc[s + 3]) acc[s + 3] = d1
+    }
+    if (tracing) {
+      const bucket = this.traceBucket
+      let into = 0
+      while (this.traceSeconds + (dt - into) >= bucket - 1e-15) {
+        into += bucket - this.traceSeconds
+        const f = Math.min(1, into / dt)
+        for (let p = 0; p < probes; p++) {
+          const d1 = this.vol(nodes[p * 2], this.v) - this.vol(nodes[p * 2 + 1], this.v)
+          const d0 = jumped || Number.isNaN(end[p]) ? d1 : end[p]
+          const d = d0 + (d1 - d0) * f
+          this.traceOut.push(Math.min(trace[p * 2], d), Math.max(trace[p * 2 + 1], d))
+          trace[p * 2] = d
+          trace[p * 2 + 1] = d
+        }
+        this.traceSeconds = 0
+      }
+      this.traceSeconds += dt - into
+      for (let p = 0; p < probes; p++) {
+        const d1 = this.vol(nodes[p * 2], this.v) - this.vol(nodes[p * 2 + 1], this.v)
+        if (d1 < trace[p * 2]) trace[p * 2] = d1
+        if (d1 > trace[p * 2 + 1]) trace[p * 2 + 1] = d1
+      }
+    }
+    for (let p = 0; p < probes; p++) end[p] = this.vol(nodes[p * 2], this.v) - this.vol(nodes[p * 2 + 1], this.v)
+    this.probeSeconds += dt
+    this.probeSamples++
+    if (this.probeSeconds >= Math.max(RMS_MIN_TAU, this.tau)) {
+      this.probeLast.set(acc)
+      this.probeLastSamples = this.probeSamples
+      this.probeLastSeconds = this.probeSeconds
+      this.resetProbeWindow()
+    }
+  }
+
   /** What each probe reads now, in the order the pairs were given. */
   probeReadings(): ProbeReading[] {
     // Before the first window closes the partial one still beats showing nothing.
     const done = this.probeLastSamples > 0
     const src = done ? this.probeLast : this.probeAcc
-    const count = done ? this.probeLastSamples : this.probeSamples
+    // Adaptive steps weigh each sample by its step: the sums are over seconds, not samples.
+    const count = this.precision ? (done ? this.probeLastSeconds : this.probeSeconds) : done ? this.probeLastSamples : this.probeSamples
     const out: ProbeReading[] = []
     for (let p = 0; p < this.probeNodes.length >> 1; p++) {
       const s = p * 4
@@ -3041,7 +3770,7 @@ export class Engine {
         }
         case "C": {
           const vNow = this.vol(el.a, this.v) - this.vol(el.b, this.v)
-          const theta = el.euler ? 1 : this.theta
+          const theta = el.euler || this.stiff[i] ? 1 : this.capTheta
           const cur = (el.value / (theta * dt)) * (vNow - this.capV[i]) - ((1 - theta) / theta) * this.capI[i]
           tc[this.termOf[base]] += cur
           tc[this.termOf[base + 1]] -= cur
@@ -3052,7 +3781,8 @@ export class Engine {
         }
         case "L": {
           const vd = this.vol(el.a, this.v) - this.vol(el.b, this.v)
-          const cur = this.indI[i] + (dt / el.value) * (this.theta * vd + (1 - this.theta) * this.indV[i])
+          const theta = this.stiff[i] ? 1 : this.capTheta
+          const cur = this.indI[i] + (dt / el.value) * (theta * vd + (1 - theta) * this.indV[i])
           this.indI[i] = cur
           this.indV[i] = vd
           tc[this.termOf[base]] += cur
@@ -3062,7 +3792,7 @@ export class Engine {
         }
         case "V": {
           const cur = x[n + el.index]
-          const vs = this.sourceVoltage(el, this.time + dt)
+          const vs = this.sourceOver(el, dt)
           tc[this.termOf[base]] += cur
           tc[this.termOf[base + 1]] -= cur
           this.record(el, i, dt, cur, vs, Math.abs(cur * vs))
@@ -3525,8 +4255,11 @@ export class Engine {
 
     const os = lim.overstress
     if (os) {
-      if (os.surgeVoltage !== undefined && ratedV > os.surgeVoltage) return this.fail(el, lim.fail, "surge voltage", ratedV, os.surgeVoltage, "V")
-      if (os.reverseSurge !== undefined && -ratedV > os.reverseSurge) return this.fail(el, lim.fail, "reverse voltage", -ratedV, os.reverseSurge, "V")
+      if (os.surgeVoltage !== undefined && ratedV > os.surgeVoltage) {
+        if (this.instant(i, dt)) return this.fail(el, lim.fail, "surge voltage", ratedV, os.surgeVoltage, "V")
+      } else if (os.reverseSurge !== undefined && -ratedV > os.reverseSurge) {
+        if (this.instant(i, dt)) return this.fail(el, lim.fail, "reverse voltage", -ratedV, os.reverseSurge, "V")
+      }
       const over = voltageMax !== undefined && ratedV > voltageMax
       this.overstressed[i] = this.overstressTime(i, dt)
       if (this.overstressed[i] > os.seconds) {
@@ -3534,11 +4267,12 @@ export class Engine {
         return this.failWith(el, lim.fail, `${what} ${formatSI(actual, "V")} past the ${formatSI(rated, "V")} rating for over ${formatSI(os.seconds, "s")}`)
       }
     } else {
-      if (voltageMax !== undefined && Math.abs(ratedV) > voltageMax)
-        return this.fail(el, lim.fail, "voltage", Math.abs(ratedV), voltageMax, "V")
-      // Polarity: an electrolytic the wrong way round breaks down long before its rating.
-      if (lim.reverse !== undefined && -ratedV > lim.reverse)
-        return this.fail(el, lim.fail, "reverse voltage", -ratedV, lim.reverse, "V")
+      if (voltageMax !== undefined && Math.abs(ratedV) > voltageMax) {
+        if (this.instant(i, dt)) return this.fail(el, lim.fail, "voltage", Math.abs(ratedV), voltageMax, "V")
+      } else if (lim.reverse !== undefined && -ratedV > lim.reverse) {
+        // Polarity: an electrolytic the wrong way round breaks down long before its rating.
+        if (this.instant(i, dt)) return this.fail(el, lim.fail, "reverse voltage", -ratedV, lim.reverse, "V")
+      }
     }
     if (el.kind === "SW") {
       const weldCurrent = lim.surge ?? Infinity
@@ -3553,7 +4287,7 @@ export class Engine {
     let rated = 0
     let unit = "A"
     if (lim.current !== undefined) {
-      if (lim.surge !== undefined ? Math.abs(cur) > lim.surge : !heatsThroughItsBody && iLoad > SURGE * lim.current)
+      if ((lim.surge !== undefined ? Math.abs(cur) > lim.surge : !heatsThroughItsBody && iLoad > SURGE * lim.current) && this.instant(i, dt))
         return lim.surge !== undefined ? this.fail(el, lim.fail, "surge current", Math.abs(cur), lim.surge, "A") : this.fail(el, lim.fail, "current", iLoad, lim.current, "A")
       const r = Math.abs(cur) / lim.current
       heating = this.isDiode[i] ? r : r * r
@@ -3561,7 +4295,7 @@ export class Engine {
       rated = lim.current
     }
     if (lim.power !== undefined) {
-      if (!heatsThroughItsBody && pLoad > SURGE * lim.power) return this.fail(el, lim.fail, "power", pLoad, lim.power, "W")
+      if (!heatsThroughItsBody && pLoad > SURGE * lim.power && this.instant(i, dt)) return this.fail(el, lim.fail, "power", pLoad, lim.power, "W")
       if (Math.abs(p) / lim.power > heating) {
         heating = Math.abs(p) / lim.power
         what = "power"
@@ -3571,6 +4305,28 @@ export class Engine {
       }
     }
     if (this.warm(i, dt, heating, lim.tau) > 1) this.fail(el, lim.fail, what, actual, rated, unit)
+  }
+
+  /**
+   * Whether a rating a part breaks at at once (a surge, a voltage, a current far past its own)
+   * breaks it now, past it as it is over the span from `time` of `dt`. At a fixed step, at
+   * once: the step is 20 µs, and its solution has already let what is faster than that by.
+   * Adaptive steps resolve that too — the inrush into a rail's capacitors through a supply's
+   * 0.1 Ω, tens of amps for a microsecond — so the part breaks once it has been past the rating
+   * for a fixed step's worth of time without a break.
+   */
+  private instant(i: number, dt: number): boolean {
+    if (!this.precision) return true
+    const t = this.time
+    if (this.overUntil[i] < t) {
+      if (this.overUntil[i] === -Infinity || this.overFor[i] === 0) this.overList.push(i)
+      this.overFor[i] = 0
+    }
+    if (this.overUntil[i] < t + dt) {
+      this.overFor[i] += dt
+      this.overUntil[i] = t + dt
+    }
+    return this.overFor[i] >= DT * (1 - 1e-9)
   }
 
   private warm(i: number, dt: number, heating: number, tau: number): number {
@@ -3839,7 +4595,7 @@ export class Engine {
       const el = this.net.elements[i]
       if (el.kind !== "C") continue
       farads += el.value
-      companion += el.value / ((el.euler ? 1 : this.theta) * this.luDt)
+      companion += this.precision ? this.capG[i] : el.value / ((el.euler ? 1 : this.theta) * this.luDt)
     }
     const conductance = 1 / out[node] - companion
     return { ohms: conductance > 0 ? 1 / conductance : Infinity, farads }

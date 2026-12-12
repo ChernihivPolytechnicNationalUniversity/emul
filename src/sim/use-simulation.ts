@@ -4,6 +4,7 @@ import { pinKey, type Damage, type PartState, type Schematic } from "@/schematic
 import { FlowGate, TopologyGate } from "./topology"
 import type { Circuit } from "@/schematic/circuit"
 import { benchAudio } from "./audio"
+import { useTimingSettings } from "./timing-settings"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
 import type { LogicChunk, McuStatus, Probe, Snapshot } from "./loop"
@@ -239,6 +240,12 @@ export function useSimulation(
   React.useEffect(() => {
     send({ t: "speed", speed })
   }, [send, speed])
+
+  // Fixed or adaptive steps, as set for this browser (the speed menu); taken live.
+  const timing = useTimingSettings()
+  React.useEffect(() => {
+    send({ t: "timing", timing })
+  }, [send, timing])
 
   React.useEffect(() => {
     send({ t: "trace", bucket: traceBucket })

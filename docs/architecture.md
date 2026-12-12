@@ -101,7 +101,7 @@ the levels its nets have now. Cost is per clock edge and grows with the flip-flo
 
 ## Switching inside a step
 
-The analog step is fixed at 20 µs, which is fine for an RC network and far too coarse for a latch: a 555 at
+The analog step is fixed at 20 µs (under the fixed timing; see Adaptive timing), which is fine for an RC network and far too coarse for a latch: a 555 at
 4.8 kHz switching only on step boundaries would be off by tens of per cent. A latched element (`TMR`, the
 NE555) therefore switches where its comparator actually crosses. `Engine.step` solves the step with the states
 it starts with, finds the earliest crossing of any timer by interpolating each comparator's margin across the
@@ -450,6 +450,88 @@ Nucleo blink went from 0.98× to 6–7× real time, the serial example from 0.85
 ADC from about 0.7× to 2.1–2.5×, the PWM example from 0.39× to 0.9× (a core alone in a lockstep
 group now runs to the end of the step, stopping at its own edges, instead of 1 µs at a time),
 the Open746I-C's touch demo from 0.86× to 1.26× and its lab 1 from 1.5× to 2.5×.
+
+## Adaptive timing
+
+The bench keeps time one of two ways (`src/sim/timing.ts`, chosen per browser in the speed menu and
+sent to the worker as `timing`). **Fixed**, the default, is the 20 µs step above: every core runs a
+step ahead of the solver, a pad's change reaches the circuit at the step's end, a PWM pad is
+sampled at a random instant of each step. **Adaptive** drops the step:
+
+- **Edges at their time.** Every pad wired to an analog net (not a pure digital net, which is exact
+  already) is watched like a digital one: the core hands each change over with its time
+  (`digitalOut`, the AVR's and PIC's with the pad's whole drive), the loop queues it, and the solver
+  ends a step on it and takes the new drive from the next (`SimLoop.solveWindow`). A pulse source's
+  edges, a part's own events (`quietUntil`), a terminal's bits and the loop's own (a held release, a
+  bounce) are steps' ends the same way. A step reads a pulse source in its middle, so the level is
+  the one it spans.
+- **Windows.** The cores run first, up to `precision.lead` ahead of the solver (what an input they
+  read may lag by: an ADC sample, a threshold crossed); the solver then crosses the window landing
+  on each edge, and the cores read what it left. A circuit at rest with one core lets the core run
+  on in leads until it changes something (`quietLead`, as `quietSteps` for the fixed step).
+- **Steps between edges** are sized from the local truncation error of every capacitor and
+  inductor (`Engine.adaptiveEstimate`): one the step resolves is trapezoidal (second order), one
+  quicker than `precision.resolve` or than half the step is backward Euler (it settles within the
+  step and cannot ring) — a capacitor's time constant is C/G, an inductor's L·G, against what its
+  nodes see. The step after a change is backward Euler, cut to `precision.first` of the time
+  constants near what changed (`firstStepAfter`); those are the circuit's before the change, so
+  the step is read again on the matrix the change built and solved again shorter if the change
+  made something fast (a MOSFET closing a buzzer's coil onto its supply). Each step may leave
+  `precision.share` of the precision's volts (or amps, for a coil); held so, an RC behind a 7 kHz
+  square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and a buzzer's
+  coil current and sound are the same at every preset. No integrator is exact on a curve, hence
+  the precision slider; edges need none.
+- **Loads that follow a part's state** (a live resistor: a WS2812's supply as its PWM share of
+  each step, an MCU's) are a change only when they move by a fifth or more (`LOAD_EDGE`); smaller
+  moves are left to the error estimate, as a cut after each would move them again.
+- **At rest** is judged against the precision, not the fixed step's microvolt: once what the
+  capacitors still have to move any node by (`tailUnder`, its factorization kept per switch and
+  pad state) is under a quarter of it, the circuit is settled at once, the step that took the
+  change included. Settled steps cost no solve, so a PWM into an LED costs one solve an edge.
+- **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
+  20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
+  oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
+  the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
+  a step of any length.
+- **Digital parts.** A part's clock is read a hair before each step's end, as the fixed step reads
+  it at the end (its next event ends the step), and never goes back when the solver cuts a step
+  short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
+  parts the level at the instant the node crossed the threshold, read off the step it crossed in,
+  and while a part listens on one the steps are kept to `precision.lead`; a pulse source driving
+  a part's net ends a window on each edge, since a part takes an edge as it comes where a core
+  schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
+  the instant it lets go) and is read against the circuit at a window's start, as the fixed step
+  reads it at a step's.
+- **Ratings.** The fixed step's 20 µs lets by what is faster than that — the inrush into a rail's
+  capacitors through a supply's 0.1 Ω, tens of amps for a microsecond — and the ratings a part
+  breaks at at once (a surge, a voltage, a current far past its own) were set against what it
+  shows. Adaptive steps resolve it, so such a rating breaks a part once it has been past it for
+  20 µs without a break (`Engine.instant`); ratings that heat a part were timed already. The
+  running averages (RMS readings, the eye) start from the circuit after its first 20 µs too, and
+  a tripped polyfuse walks up to its hot branch a step per 20 µs, as the fixed step walks it: each
+  step reads the voltage the last left across it, which the rail behind takes that long to give
+  up.
+- **Determinism.** A tick stops after `ADAPTIVE_STEP_BUDGET` × the fixed step's steps, never on the
+  wall clock, so a run is the same on a busy machine; every window and step moves time on by at
+  least a picosecond (more where a run is long enough for a picosecond to round away).
+
+Adaptive cores run in the simulation worker: a pipelined worker would hand its edges over a step
+late. With every bench forced adaptive the suite's checks pass but for the ones that pin the fixed
+step's own arithmetic (its quiet stepping, a core in a worker, the voltage a limit reads at the
+instant it trips, which of two limits trips first on a rise the fixed step takes in one), and the
+ones that read what the fixed step smears: a coil's kick through a reverse path is −13.6 V
+resolved (−9.6 V at 20 µs), a buzzer's drive-level warnings read its peak and mean on the 20 µs
+grid, where an edge off the grid lands differently, and an op amp's output checked against its
+input once per 10 ms lands on another phase of their 1 kHz.
+
+Measured (`pnpm bench "" 3 --speed=100 [--adaptive] [--precision=0]`, Node, in-process), adaptive at
+Normal ran nucleo-blink 22.1× against the fixed step's 13.7× (Draft 50×: a quiet board takes a
+thousand steps a second for the fixed step's fifty thousand), the lab 1 stand 8.9× against 5.7×
+(Draft 21×), nucleo-adc 6.9× against 4.2× (Draft 8.9×); a 20 kHz PWM into an LED (nucleo-pwm) 1.5×
+against 2.2× (Draft 2.2×), and a piezo's resonance resolved to the precision (nucleo-melody) 1.0×
+against 2.9× (Draft 2.0×): a resonator rings through every step, and an error held to a millivolt
+takes about forty of them a cycle. `EMUL_TIMING=adaptive` runs the test suite with every bench
+adaptive (`scripts/lib/adaptive-preload.ts`).
 
 ## Threads
 

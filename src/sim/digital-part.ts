@@ -25,7 +25,11 @@ export interface DigitalPart {
   interact?(part: string, state: PartState, time: number): void
   /**
    * Time passes (called before every solver step, with the step's end): for parts with a clock
-   * of their own (a scan period). True when what `analog` answers changed.
+   * of their own (a scan period). True when what `analog` answers changed. Under adaptive timing
+   * a step ends on the part's `quietUntil`, and `time` is a hair before the step's end: what
+   * happens at that instant belongs to the step after it. `time` never goes back: when the
+   * solver cuts a step short after a change, the steps up to the end the part was read for
+   * do not read it again.
    */
   tick?(time: number): boolean | void
   /** Pins the part can drive; absent, any of `pins`. A core that only feeds listen-only pins need not hand its edges over one by one. */
@@ -36,6 +40,12 @@ export interface DigitalPart {
   readonly senses?: readonly string[]
   sense?(volts: (pin: string) => number, time: number): void
   /**
+   * Seconds between the `sense` calls the part's own filters are designed for (a buzzer's are at
+   * the 20 µs step): under adaptive timing such a part is read on that grid only, and the steps
+   * land on it. Absent, `sense` takes whatever step the solver took.
+   */
+  readonly senseRate?: number
+  /**
    * A model element's value the part sets itself, by node or `live` key: volts for a GPIO
    * node it sources as a voltage, ohms for a live resistor; undefined for a key it does not own.
    */
@@ -45,8 +55,12 @@ export interface DigitalPart {
   pitch?(): number | null
   /** The component burnt out: the die is dead. */
   burn?(): void
-  /** Until when `tick` drives nothing, as long as no input or interaction comes (a part with a `tick` and without this is never skipped over). */
-  quietUntil?(): number
+  /**
+   * Until when `tick` drives nothing, as long as no input or interaction comes (a part with a
+   * `tick` and without this is never skipped over). `now`, when given, is the loop's time: the
+   * answer is then the next change after it, whatever the part last saw.
+   */
+  quietUntil?(now?: number): number
   /** What the UI shows about the part, if anything. Plain data: it crosses the worker boundary. */
   snapshot(): unknown
   /** The part as built no longer matches the object's props (another part number): build a new one. */
