@@ -67,9 +67,12 @@ export type CoreStatus = {
   labels?: { clock?: string; power?: string; reset?: string; noClock?: string; fuses?: string }
 }
 
-/** An exact-time edge a core put on a pad. */
-/** `pull`: a released pad's weak pull, up (true) or down (false). */
-export type OutEdge = { pad: PadRef; level: boolean | null; time: number; pull?: boolean }
+/**
+ * An exact-time edge a core put on a pad. `pull`: a released pad's weak pull, up (true) or down
+ * (false). `drive`: the pad's whole drive from then on, where the core states it (an AVR's or a
+ * PIC's); otherwise it follows from the level and the pull.
+ */
+export type OutEdge = { pad: PadRef; level: boolean | null; time: number; pull?: boolean; drive?: PadDrive }
 
 /** A panel wired to cores: which host and pad drives each signal pin. */
 export type PanelWiring = { object: string; spec: PanelSpec; wired: Map<PanelSignal, { host: CoreHost; pad: PadRef }> }

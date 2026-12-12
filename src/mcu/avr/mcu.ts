@@ -218,8 +218,8 @@ export class AvrMcu implements AvrBus, AvrSystem {
     for (const f of this.analogListeners) f()
   }
 
-  /** Edges on watched pads, stamped with their exact time (the digital fast path out). */
-  readonly digitalOut: { pad: PadRef; level: boolean | null; time: number }[] = []
+  /** Edges on watched pads, stamped with their exact time (the digital fast path out); `drive` is the pad's full drive after the edge (the pull a release leaves on). */
+  readonly digitalOut: { pad: PadRef; level: boolean | null; time: number; drive?: PadDrive }[] = []
   readonly digitalWatch = new Set<number>()
   yieldOnOutput = false
   /** I/O addresses no block answers at, by block name: what the firmware touched that is not modelled. */
@@ -1032,7 +1032,7 @@ export class AvrMcu implements AvrBus, AvrSystem {
     this.trackDuty(key, port, pin, drive, cycle)
     if (!this.digitalWatch.has(key)) return
     const level = drive === "high" ? true : drive === "low" ? false : null
-    this.digitalOut.push({ pad: { port, pin }, level, time: this.cycleTime(cycle) })
+    this.digitalOut.push({ pad: { port, pin }, level, time: this.cycleTime(cycle), drive })
     if (this.yieldOnOutput) this.cpu.stop = true
   }
   hasPad(p: PadRef): boolean {

@@ -6,6 +6,7 @@ import type { CoreTransport, FromCore } from "./core-host"
 import { SimLoop, type Probe, type Snapshot } from "./loop"
 import { defIds, defsQueue } from "@/schematic/registry"
 import type { SoundMessage } from "./sound-stream"
+import type { TimingSettings } from "./timing"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
 
 /** How often the worker reports back to the UI. */
@@ -22,6 +23,8 @@ export type ToWorker =
   | { t: "logic"; on: boolean }
   | { t: "running"; running: boolean }
   | { t: "speed"; speed: number }
+  /** Fixed 20 µs steps or adaptive ones at a precision (src/sim/timing.ts). */
+  | { t: "timing"; timing: TimingSettings }
   | { t: "restart" }
   /** Text typed into a serial terminal. */
   | { t: "serial"; object: string; text: string }
@@ -163,6 +166,9 @@ function handle(msg: ToWorker) {
       break
     case "speed":
       loop.speed = msg.speed
+      break
+    case "timing":
+      loop.setTiming(msg.timing)
       break
     case "serial":
       loop.sendSerial(msg.object, msg.text)
