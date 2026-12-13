@@ -4,6 +4,7 @@
  * the page turns it into lines and hex rows as it arrives, and counts what nobody has read yet.
  */
 import { beforeAll, describe, expect, it } from "vitest"
+import { rewire } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { nucleoSerial } from "@/schematic/examples"
 import { SimLoop } from "@/sim/loop"
@@ -154,8 +155,8 @@ describe("the stream from a real board's port", () => {
   const doc = nucleoSerial.build(GRID)
   const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
   const term = doc.objects.find((o) => o.def === "serial-terminal")!
+  rewire(doc, (w) => (w.from.object === term.id || w.to.object === term.id ? null : w))
   doc.objects = doc.objects.filter((o) => o.id !== term.id)
-  doc.wires = doc.wires.filter((w) => !JSON.stringify(w).includes(term.id))
   u.props = { ...u.props, firmware: "nucleo-uart.elf", firmwareData: exampleBase64("nucleo-uart.elf") }
   const port = `${u.id}:VCP-RX`
   const loop = new SimLoop()

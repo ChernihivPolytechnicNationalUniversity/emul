@@ -1,14 +1,16 @@
 import { getDef, setLibrary } from "@/schematic/registry"
 import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic } from "@/schematic/types"
+import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import { parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
 import { parseValue } from "./units"
 import { DT } from "./speeds"
+import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
 import { Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
-import { wireCurrents } from "./flow"
+import { FlowSolver } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { SerialOutbox, type SerialDelta } from "./serial-log"
@@ -73,7 +75,43 @@ const PIPELINED_PULSE_LEAD_STEPS = 4
 const FOLLOWS_WITHIN = DT / 2
 /** Times this close count as the same instant on the digital path. */
 const EDGE_EPS = 1e-12
+const ADC_FOLLOWS_WITHIN = 10e-9
 const SOURCE_REFRESH = 1e-3
+
+/**
+ * Adaptive timing (`src/sim/timing.ts`). The longest step the solver takes however still the
+ * circuit (the thermal and battery models integrate over it); the shortest it is ever handed,
+ * so two events a rounding error apart do not make a step of nothing; how far before a step's
+ * end a part's clock is read for it (an event at the end belongs to the next step); and how many
+ * steps a tick may take, as a multiple of the fixed step's `STEPS_PER_TICK`, before it hands
+ * control back — counted in steps, not milliseconds, so a run is the same however busy the
+ * machine (a fine precision on a busy circuit runs slower, not differently).
+ */
+const ADAPTIVE_MAX_STEP = 1e-3
+const ADAPTIVE_MIN_STEP = 1e-12
+const TICK_BEFORE_END = 1e-12
+const ADAPTIVE_STEP_BUDGET = 10
+
+/** The least a window or a step moves time on from `t`: `ADAPTIVE_MIN_STEP`, or more where a picosecond is below the double's resolution (a run a day long). */
+const leastStep = (t: number) => Math.max(ADAPTIVE_MIN_STEP, Math.abs(t) * 1e-14)
+
+type ExactAnalog = { pad: PadRef; node: number; source: Extract<Resolved, { kind: "V" }>; rint: number }
+
+/** A core's pad change on its way to the solver (adaptive timing): when, whose, which pad, and what it drives from then on. */
+type AnalogEdge = { time: number; inst: McuInstance; key: number; drive: GpioState }
+
+/** The timing a preload asks every new loop to start with (scripts/lib/adaptive-preload.ts), if any. */
+const presetTiming = () => (globalThis as { __emulTiming?: TimingSettings }).__emulTiming
+
+/** What can end an adaptive step, in the order `solveWindow` weighs them (`SimLoop.stepReasons`). */
+const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part"]
+
+/** What a pad drives after an exact-time edge: the core's own word for it when it gave one, else read off the level and pull. */
+function edgeDrive(e: { level: boolean | null; pull?: boolean; drive?: GpioState }): GpioState {
+  if (e.drive !== undefined) return e.drive
+  if (e.level !== null) return e.level ? "high" : "low"
+  return e.pull === true ? "pullup" : e.pull === false ? "pulldown" : null
+}
 
 /** A serial terminal on the field: what it has received, and where its bits go. */
 class TerminalInstance {
@@ -237,7 +275,8 @@ class McuInstance {
   inputByPad = new Map<number, PadInput>()
   readonly release: (PadRelease | undefined)[] = new Array<PadRelease | undefined>(PAD_KEYS)
   readonly readback = new Map<number, number>()
-  readonly sourceStamps = new Map<number, { engine: Engine; count: number; time: number }>()
+  readonly sourceStamps = new Map<number, { engine: Engine; count: number; time: number; ohms: number }>()
+  exactAnalog: ExactAnalog[] = []
   readonly solvedDrive: GpioState[] = new Array<GpioState>(PAD_KEYS).fill(null)
   private readonly pulls = new Map<number, "pullup" | "pulldown" | null>()
   pullOf(pad: PadRef) {
@@ -256,6 +295,24 @@ class McuInstance {
   sampledPrev = new Map<string, GpioState>()
   /** Pads that have received an exact-time edge: from then on the analog sampler leaves them alone. */
   readonly digitalPads = new Set<number>()
+  /**
+   * Adaptive timing: pads (port·16 + pin) whose every change reaches the solver at its own time
+   * — the analog pads, not those on a net of the exact-time digital path — and what each drives
+   * as of the solver's time, which trails the core's: the edges between are queued in the loop.
+   */
+  readonly exactPad = new Uint8Array(PAD_KEYS)
+  readonly view: GpioState[] = new Array<GpioState>(PAD_KEYS).fill(null)
+  /** Queued edges per pad: one with an edge still to come is not checked against the core's present. */
+  readonly queued = new Uint16Array(PAD_KEYS)
+  /** The core's pad version when its exact pads were last checked against it. */
+  viewVersion = -1
+  /** Resets (and reloads) the loop has given the core, and how many its exact pads have been resynced after. */
+  resets = 0
+  viewResets = 0
+  reset(opts?: { backup?: boolean; supplyKept?: boolean }) {
+    this.resets++
+    this.mcu.reset(opts)
+  }
   /** Deliver an exact-time level to a pad, taking it over from the analog sampler. */
   drive(pad: PadRef, level: boolean, time: number) {
     this.digitalPads.add(pad.port * 16 + pad.pin)
@@ -269,10 +326,14 @@ class McuInstance {
   relocate() {
     // Only a core in a worker moves; one in this thread (an STM32's LocalCore, an AVR) already is here.
     if (!(this.mcu instanceof RemoteCore)) return
-    const remote = this.mcu
-    remote.dispose()
+    this.rehost(null)
+  }
+  /** A new core for the board, in this thread (null) or in a worker of its own, loaded with the same image and settings. */
+  rehost(spawn: (() => CoreTransport) | null) {
+    this.mcu.dispose()
     const def = getDef(this.defId)
-    this.mcu = makeCore(def?.chip, def?.mcuMemory, null)
+    this.mcu = makeCore(def?.chip, def?.mcuMemory, spawn)
+    this.resets++
     this.applyDebug()
     if (this.data) this.mcu.load(this.data.slice(0), this.name)
     if (this.settings) this.mcu.configure?.(this.settings)
@@ -595,7 +656,7 @@ export type Snapshot = {
  * No DOM and no React: this is what the worker runs, and what tests drive directly.
  */
 export class SimLoop {
-  private doc: Schematic = { objects: [], wires: [], parts: {} }
+  private doc: Circuit = { objects: [], nets: [], wired: [], flow: { runs: [], pins: {} } }
   private engine: Engine | null = null
   private damage: Record<string, Damage> = {}
   private parts: Record<string, PartState> = {}
@@ -688,6 +749,8 @@ export class SimLoop {
    * 50 ms of a 1 kHz square wave would alias to whatever phase it happens to land on.
    */
   private flow: { id: string; slots: Int32Array; coefs: Float64Array }[] = []
+  private leads: { key: string; slots: Int32Array; coefs: Float64Array }[] = []
+  private flowSolver: FlowSolver | null = null
   private flowSigned = new Float64Array(0)
   private flowAbs = new Float64Array(0)
   private flowSpeedAmps = new Float64Array(0)
@@ -718,6 +781,33 @@ export class SimLoop {
   /** Most steps a core runs ahead of the solver in one go; 1 steps everything in lockstep. */
   quietMax = QUIET_STEPS
   running = false
+  /**
+   * How the bench keeps time (`setTiming`): the fixed 20 µs step, or adaptive steps landing on
+   * every event. A preload may set the default (scripts/lib/adaptive-preload.ts).
+   */
+  private timingMode: TimingMode = presetTiming()?.mode ?? "fixed"
+  private precision: Precision = precisionAt(presetTiming()?.precision ?? DEFAULT_PRECISION)
+  /** The cores' pad changes the solver has still to reach, in time order, from `analogHead` on (adaptive). */
+  private analogEdges: AnalogEdge[] = []
+  private analogHead = 0
+  /** Sensing parts whose filters assume a fixed rate (a buzzer's, designed at DT): read on that grid only, and its next point. */
+  private gridParts: DigitalPart[] = []
+  private gridNext = 0
+  /** The node voltages as the step under way began, and its span (adaptive): what moved inside it is read off the line between. */
+  private stepFrom = new Float64Array(0)
+  private crossFrom = 0
+  private crossTo = 0
+  private crossJumped = false
+  private sensedAt = -1
+  /** The time the digital parts' clocks were last read for (`solveWindow`): they never go back. */
+  private partsTicked = -1
+  /** What may end the adaptive step under way, by STEP_REASONS (`solveWindow`). */
+  private readonly stepBounds = new Float64Array(STEP_REASONS.length)
+  /** A digital part takes an input from a net no pad drives (adaptive: steps kept to the lead); a part or a logic probe does. */
+  private analogFed = false
+  private analogRead = false
+  /** When set (a benchmark asks), what ended each adaptive step, counted by reason. */
+  stepReasons: Record<string, number> | null = null
   /** Called for every part that burns out, once. */
   onFailure: ((f: Failure) => void) | null = null
   /** Called when cores stop for the debugger; the bench is paused by then. */
@@ -725,8 +815,9 @@ export class SimLoop {
   /** Debug settings by board, for boards whose core does not exist yet (the document has not arrived). */
   private debugConfig = new Map<string, { breakpoints: BreakpointSpec[]; faults: boolean }>()
 
-  setDoc(doc: Schematic) {
-    setLibrary(doc.library)
+  setDoc(input: Schematic | Circuit) {
+    setLibrary(input.library)
+    const doc = circuitIn(input)
     this.doc = doc
     this.stale = true
     this.partDefaults = {}
@@ -741,6 +832,11 @@ export class SimLoop {
     this.syncTerminals()
     this.syncDigitalParts()
     this.syncPanels()
+  }
+
+  setFlow(flow: FlowGraph) {
+    this.doc = { ...this.doc, flow }
+    if (this.engine && !this.stale) this.buildFlow(this.engine)
   }
 
   /** Whether a panel's logic supply pin is up, as the last solve left it. */
@@ -785,12 +881,48 @@ export class SimLoop {
     }
     for (const id of [...this.digitalParts.keys()]) if (!seen.has(id)) this.digitalParts.delete(id)
     this.soundParts = [...this.digitalParts.values()].filter((part) => part.pressure)
+    this.gridParts = [...this.digitalParts.values()].filter((part) => part.sense && part.senseRate !== undefined)
   }
 
   setAudio(on: boolean) {
     this.audioOn = on
     this.audioFill = 0
     this.audioFull = []
+  }
+
+  /**
+   * The timing mode and adaptive timing's precision (`src/sim/timing.ts`). A new mode puts each
+   * core where that mode runs it — adaptive timing in this thread, where the loop can stop a core
+   * at the pin it changes and land the solver there; fixed in a worker of its own where the
+   * environment offers one — and a core that moves starts over (the UI starts the bench over
+   * with it). A new precision applies from the next step.
+   */
+  setTiming({ mode, precision }: TimingSettings) {
+    this.precision = precisionAt(precision)
+    if (mode !== this.timingMode) {
+      this.timingMode = mode
+      for (const inst of this.mcus.values()) {
+        const remote = inst.mcu instanceof RemoteCore
+        const move = mode === "adaptive" ? remote : !remote && this.spawnCore !== null && !inst.coupled && inst.partPads.size === 0
+        if (!move) continue
+        inst.rehost(this.coreSpawner)
+        inst.base = this.engine?.time ?? 0
+      }
+      this.analogEdges = []
+      this.analogHead = 0
+      // The exact pads and what each core watches follow the mode.
+      this.stale = true
+    }
+    this.engine?.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
+  }
+
+  get timing(): TimingSettings {
+    return { mode: this.timingMode, precision: PRECISIONS.indexOf(this.precision) }
+  }
+
+  /** Where a new core goes: a worker of its own when the environment has one, except under adaptive timing. */
+  private get coreSpawner() {
+    return this.timingMode === "adaptive" ? null : this.spawnCore
   }
 
   private collectAudio() {
@@ -877,7 +1009,7 @@ export class SimLoop {
       let inst = this.mcus.get(obj.id)
       const reflash = !!inst && inst.loadedFrom !== ""
       if (!inst) {
-        inst = new McuInstance(obj.id, obj.def, this.spawnCore)
+        inst = new McuInstance(obj.id, obj.def, this.coreSpawner)
         const cfg = this.debugConfig.get(obj.id)
         if (cfg) {
           inst.debug = cfg
@@ -890,12 +1022,13 @@ export class SimLoop {
         inst.name = obj.props?.firmware ?? "firmware"
         inst.data = decodeBase64(data)
         inst.mcu.load(inst.data.slice(0), inst.name)
+        inst.resets++
         // A new image on a live board is a debugger's flash-and-reset: the core starts over
         // (the host's view of its clock too, or a remote core is never asked to run again),
         // the backup domain keeps its time, the rest of the bench does not notice.
         if (reflash) {
           inst.mcu.boot0 = false
-          inst.mcu.reset({ backup: true, supplyKept: true })
+          inst.reset({ backup: true, supplyKept: true })
           this.mark(obj.id, "reflash", `${this.refOf(obj.id)} reflashed · ${inst.name}`)
         } else inst.go = true
         inst.base = this.engine?.time ?? 0
@@ -1083,7 +1216,10 @@ export class SimLoop {
           if (node !== undefined) partPinNets.add(root(node))
         }
     const pulseSources = engine
-      ? this.logicPulseSources(engine).filter((s) => (padsByNet.has(root(s.node)) || partPinNets.has(root(s.node))) && this.followsItsSource(engine, s.el, root(s.node), root))
+      ? this.logicPulseSources(engine).flatMap((s) => {
+          const drive = padsByNet.has(root(s.node)) || partPinNets.has(root(s.node)) ? this.sourceDrive(engine, s.el, root(s.node), root) : null
+          return drive ? [{ ...s, drive }] : []
+        })
       : []
     for (const s of pulseSources) netFor(root(s.node)).source = true
     for (const t of this.terminals.values()) {
@@ -1225,6 +1361,7 @@ export class SimLoop {
       // worker would wait on the loop every step, 2–3 times slower than this thread. One already
       // running stays where it is (a move reloads it).
       if (lockstep || ((inst.coupled || inst.partPads.size > 0) && inst.mcu.time === 0)) inst.relocate()
+      this.markExact(inst, nets, root, watch)
       inst.mcu.setDigitalWatch(watch)
       inst.mcu.setPads(inst.inputs.map((i) => i.pad.port * 16 + i.pad.pin))
       // A part answers an edge at the edge's own time, so the core must hand edges over as it makes them.
@@ -1245,6 +1382,20 @@ export class SimLoop {
         this.pulses.push(pulse)
         this.setDriver(pulse.net, pulse.id, pulseHigh(engine.time, s.el), engine.time, true, s.node)
       }
+    const exact = new Map<McuInstance, ExactAnalog[]>()
+    for (const s of pulseSources) {
+      if (s.drive.settles > ADC_FOLLOWS_WITHIN) continue
+      for (const { inst, pad } of padsByNet.get(root(s.node)) ?? []) {
+        const input = inst.inputByPad.get(pad.port * 16 + pad.pin)
+        if (!input || !isAdcPad(pad.port, pad.pin) || !inst.mcu.setAnalogLevels) continue
+        exact.set(inst, [...(exact.get(inst) ?? []), { pad, node: input.node, source: s.el, rint: s.drive.rint }])
+      }
+    }
+    for (const inst of this.mcus.values()) {
+      const now = exact.get(inst) ?? []
+      for (const a of inst.exactAnalog) if (!now.some((b) => b.pad.port === a.pad.port && b.pad.pin === a.pad.pin)) inst.mcu.setAnalogLevels?.(a.pad, NaN, NaN)
+      inst.exactAnalog = now
+    }
     if (relink && engine)
       for (const n of nets.values()) {
         if (!n.drivers.size || (n.lone && !n.driven())) continue
@@ -1253,6 +1404,27 @@ export class SimLoop {
         n.level = level
         this.deliverLevel(n, level, engine.time)
       }
+  }
+
+  /**
+   * Adaptive timing: which of a core's pads report every change at its own time for the solver
+   * to land on — its analog pads: on no net of the exact-time path, or alone on one (a net only
+   * the logic analyser watches). A pad on a shared digital net keeps the fixed step's sampling:
+   * its traffic is a bus's, delivered exactly on the digital path, and its edges would pin the
+   * solver to every bit. A pad that has just become exact starts from what it drives now.
+   */
+  private markExact(inst: McuInstance, nets: Map<number, DigitalNet>, root: (node: number) => number, watch: number[]) {
+    const was = inst.exactPad.slice()
+    inst.exactPad.fill(0)
+    if (this.timingMode !== "adaptive") return
+    for (const i of inst.inputs) {
+      const net = nets.get(root(i.node))
+      if (net && !net.lone) continue
+      const key = i.pad.port * 16 + i.pad.pin
+      inst.exactPad[key] = 1
+      if (!net) watch.push(key)
+      if (!was[key] && !inst.queued[key]) inst.view[key] = inst.mcu.loaded ? inst.mcu.padDrive(i.pad) : null
+    }
   }
 
   private logicPulseSources(engine: Engine) {
@@ -1266,7 +1438,7 @@ export class SimLoop {
     return sources
   }
 
-  private followsItsSource(engine: Engine, source: Extract<Resolved, { kind: "V" }>, net: number, root: (node: number) => number): boolean {
+  private sourceDrive(engine: Engine, source: Extract<Resolved, { kind: "V" }>, net: number, root: (node: number) => number): { rint: number; settles: number } | null {
     const { elements, pinNet, nodeNet } = engine.net
     const onNet = (node: number | undefined) => node !== undefined && node !== GROUND && root(node) === net
     const pads = new Set(elements.flatMap((el) => (el.kind === "GPIO" && onNet(el.node) ? [el.id] : [])))
@@ -1284,7 +1456,7 @@ export class SimLoop {
       if (el.object === source.object) {
         if (el.kind === "R") rint = el.value
       } else if (el.kind === "GPIO") {
-        if (!pads.has(el.id)) return false
+        if (!pads.has(el.id)) return null
         conductance += 1 / (el.pull || R_PULL)
       } else if (padOwns(el)) {
         if (el.kind === "C") capacitance += el.value
@@ -1294,10 +1466,11 @@ export class SimLoop {
         if (touching === 2) continue
         if (el.kind === "R") conductance += 1 / el.value
         else capacitance += el.value
-      } else return false
+      } else return null
     }
     const lost = (source.amplitude * rint * conductance) / (1 + rint * conductance)
-    return source.value + lost <= LOGIC_LOW && source.value + source.amplitude - lost >= LOGIC_HIGH && rint * capacitance <= FOLLOWS_WITHIN
+    const settles = rint * capacitance
+    return source.value + lost <= LOGIC_LOW && source.value + source.amplitude - lost >= LOGIC_HIGH && settles <= FOLLOWS_WITHIN ? { rint, settles } : null
   }
 
   private drivePulses(until: number) {
@@ -1337,6 +1510,7 @@ export class SimLoop {
   private senseWiring(engine: Engine | null) {
     this.sensed = []
     this.sensedBy.clear()
+    this.sensedAt = -1
     if (!engine) return
     const { pinNet, nodeNet } = engine.net
     const owners = new Map<number, Set<string>>()
@@ -1371,6 +1545,10 @@ export class SimLoop {
   }
 
   private senseSupplies(time: number) {
+    // Once an instant (adaptive steps sense at every step's end, and the window starts on one): a
+    // part counts its reads (a level held against the pin, an input in the band).
+    if (this.timingMode === "adaptive" && time === this.sensedAt) return
+    this.sensedAt = time
     this.dispatching++
     for (const s of this.sensed) {
       s.part.senseSupply!(s.supply(), s.read, time)
@@ -1380,15 +1558,16 @@ export class SimLoop {
     this.flushPartEdges()
   }
 
-  private thresholdInput(part: DigitalPart, pin: string, volts: number, time: number) {
+  private thresholdInput(part: DigitalPart, pin: string, volts: number, time: number, cross?: (threshold: number) => number) {
     const [falling, rising] = part.thresholds!()
-    const v = volts - (this.sensedBy.get(part)?.ground() ?? 0)
+    const ground = this.sensedBy.get(part)?.ground() ?? 0
+    const v = volts - ground
     const key = `${part.object}/${pin}`
     const last = this.partLevels.get(key)
     const level = v > rising ? true : v < falling ? false : (last ?? v > (falling + rising) / 2)
     if (level === last) return
     this.partLevels.set(key, level)
-    part.input(pin, level, time)
+    part.input(pin, level, cross && last !== undefined ? cross((level ? rising : falling) + ground) : time)
     this.drainPart(part)
   }
 
@@ -1492,9 +1671,18 @@ export class SimLoop {
    * nobody drives digitally yet (an address pin strapped to ground, the bus before the first
    * transfer) the level itself, from the analog solution.
    */
-  private refreshReleased(engine: Engine, time: number) {
+  /**
+   * Nets no pad drives take their level from the circuit, at `time` — or, with `cross`, at the
+   * instant the node crossed the threshold along the step just taken (adaptive steps: a level
+   * read at a step's end could be that whole step late). With `cross`, only nets without a pad:
+   * a pad's own net has its level from the core's edges (a released line from its pull-up the
+   * instant it lets go) up to where the cores have run, ahead of the step — read against the
+   * circuit at a window's start, as the fixed step reads it at a step's.
+   */
+  private refreshReleased(engine: Engine, time: number, cross?: (node: number, threshold: number) => number) {
     this.dispatching++
     for (const n of this.digitalNets.values()) {
+      if (cross && n.pads.length) continue
       const released = this.releasedLevel(engine, n)
       const changed = released !== n.released
       n.released = released
@@ -1503,9 +1691,9 @@ export class SimLoop {
         const level = v > LOGIC_HIGH ? true : v < LOGIC_LOW ? false : n.level
         if (level !== n.level) {
           n.level = level
-          this.deliverLevel(n, level, time, true)
+          this.deliverLevel(n, level, cross ? cross(n.node, level ? LOGIC_HIGH : LOGIC_LOW) : time, true)
         }
-        for (const { part, pin } of n.parts) if (part.thresholds) this.thresholdInput(part, pin, v, time)
+        for (const { part, pin } of n.parts) if (part.thresholds) this.thresholdInput(part, pin, v, time, cross && ((th) => cross(n.node, th)))
       } else if (changed && n.drivers.size) {
         const level = n.resolve()
         if (level !== n.level) {
@@ -1703,6 +1891,7 @@ export class SimLoop {
       const node = inst.padNode.get(key)
       const net = this.digitalNet(node)
       const time = e.time + inst.offset
+      if (inst.exactPad[key]) this.queueAnalog(time, inst, key, edgeDrive(e))
       if (!net) continue
       const pull = e.pull
       this.queueEdge(time, () => {
@@ -1715,6 +1904,79 @@ export class SimLoop {
     this.dispatching--
     if (!this.dispatching) this.flushPartEdges()
     return true
+  }
+
+  /** A core's pad change for the solver to land on (adaptive timing), in time order. */
+  private queueAnalog(time: number, inst: McuInstance, key: number, drive: GpioState) {
+    const q = this.analogEdges
+    let k = q.length
+    while (k > this.analogHead && q[k - 1].time > time) k--
+    if (k === q.length) q.push({ time, inst, key, drive })
+    else q.splice(k, 0, { time, inst, key, drive })
+    inst.queued[key]++
+  }
+
+  /** The queued pad changes due by `limit`, into the solver's view: true when one changed what a pad drives. */
+  private applyAnalogEdges(limit: number): boolean {
+    const q = this.analogEdges
+    let changed = false
+    while (this.analogHead < q.length && q[this.analogHead].time <= limit) {
+      const e = q[this.analogHead++]
+      e.inst.queued[e.key]--
+      if (!e.inst.exactPad[e.key] || e.inst.view[e.key] === e.drive) continue
+      e.inst.view[e.key] = e.drive
+      changed = true
+    }
+    if (this.analogHead > 256 && this.analogHead * 2 > q.length) {
+      this.analogEdges = q.slice(this.analogHead)
+      this.analogHead = 0
+    }
+    return changed
+  }
+
+  private nextAnalogEdge(): number {
+    return this.analogHead < this.analogEdges.length ? this.analogEdges[this.analogHead].time : Infinity
+  }
+
+  /** Forget the queued pad changes, of one core (it was reset: they never happened) or of all. */
+  private dropAnalog(inst?: McuInstance) {
+    const q = this.analogEdges
+    const kept: AnalogEdge[] = []
+    for (let k = this.analogHead; k < q.length; k++) {
+      if (!inst || q[k].inst === inst) q[k].inst.queued[q[k].key]--
+      else kept.push(q[k])
+    }
+    this.analogEdges = kept
+    this.analogHead = 0
+  }
+
+  /**
+   * A core that was reset or reloaded (adaptive timing): its pads are what it drives now, and the
+   * changes it had queued from before are dropped. Then whether its exact pads still say what it
+   * drives — once its pad version moved, and only pads with no change on its way: a change the
+   * edges do not carry (a DAC's level, a pad draining as it lets go) is taken at the window's end.
+   */
+  private resyncView(inst: McuInstance) {
+    this.dropAnalog(inst)
+    inst.queued.fill(0)
+    inst.viewResets = inst.resets
+    inst.viewVersion = -1
+    this.checkView(inst)
+  }
+
+  private checkView(inst: McuInstance) {
+    if (!inst.mcu.loaded) return
+    const version = inst.mcu.padVersion()
+    if (version === inst.viewVersion) return
+    inst.viewVersion = version
+    for (const { pad } of inst.inputs) {
+      const key = pad.port * 16 + pad.pin
+      if (!inst.exactPad[key] || inst.queued[key]) continue
+      const drive = inst.mcu.padDrive(pad)
+      if (drive === inst.view[key]) continue
+      inst.view[key] = drive
+      this.padsDirty = true
+    }
   }
 
   /**
@@ -2191,12 +2453,18 @@ export class SimLoop {
       if (node === "$vbat") return () => inst.vbatOhms
       const pad = inst.pads.get(node)
       if (!pad) return () => null
+      const padKey = pad.port * 16 + pad.pin
       // The drive is recomputed only when the core's pads changed (its version counts every
       // GPIO register write and DAC change), so a still board costs a compare per pad per step.
       let version = -1
       let drive: GpioState = null
       return () => {
         if (!inst.mcu.loaded) return null
+        // Adaptive timing: an exact pad reads as the solver's time has it, the core being ahead.
+        if (inst.exactPad[padKey]) {
+          version = -1
+          return (inst.solvedDrive[padKey] = inst.view[padKey])
+        }
         if (inst.sampled.size !== 0) {
           const s = inst.sampled.get(node)
           if (s !== undefined) return s
@@ -2243,7 +2511,7 @@ export class SimLoop {
     if (stamp && stamp.engine === engine && (stamp.count === count || engine.time - stamp.time < SOURCE_REFRESH)) return
     const source = node === GROUND ? { ohms: 0, farads: 0 } : engine.sourceAt(node)
     inst.mcu.setAnalogSource(pad, source?.ohms ?? NaN, source?.farads ?? NaN)
-    inst.sourceStamps.set(key, { engine, count, time: engine.time })
+    inst.sourceStamps.set(key, { engine, count, time: engine.time, ohms: source?.ohms ?? NaN })
   }
 
   private sampleInputs(engine: Engine) {
@@ -2277,7 +2545,19 @@ export class SimLoop {
         if (v > high) inst.mcu.setPad(pad, true, under)
         else if (v < low) inst.mcu.setPad(pad, false, under)
       }
+      for (const a of inst.exactAnalog) this.feedLevels(inst, engine, a)
     }
+  }
+
+  private feedLevels(inst: McuInstance, engine: Engine, a: ExactAnalog) {
+    const v = engine.v[a.node]
+    const ohms = inst.sourceStamps.get(a.pad.port * 16 + a.pad.pin)?.ohms ?? NaN
+    const swing = a.source.amplitude * (ohms > 0 && Number.isFinite(ohms) ? Math.min(1, ohms / a.rint) : 1)
+    // The level the solve that left `v` had: at a fixed step's end; an adaptive step ends on the
+    // source's edges and holds the level before one it ends on.
+    const at = this.timingMode === "adaptive" ? engine.time - leastStep(engine.time) : engine.time
+    if (pulseHigh(at, a.source)) inst.mcu.setAnalogLevels?.(a.pad, v - swing, v)
+    else inst.mcu.setAnalogLevels?.(a.pad, v, v + swing)
   }
 
   setParts(parts: Record<string, PartState>) {
@@ -2631,7 +2911,7 @@ export class SimLoop {
       for (const inst of this.mcus.values())
         if (inst.mcu.loaded && inst.mcu.halted) {
           inst.burnt = false
-          inst.mcu.reset()
+          inst.reset()
           inst.base = this.engine?.time ?? 0
         }
     }
@@ -2667,7 +2947,7 @@ export class SimLoop {
   resetCore(object: string) {
     const inst = this.mcus.get(object)
     if (!inst?.mcu.loaded) return
-    inst.mcu.reset({ backup: true, supplyKept: true })
+    inst.reset({ backup: true, supplyKept: true })
     inst.base = this.engine?.time ?? 0
     inst.digitalPads.clear()
     this.mark(object, "debug-reset", `${this.refOf(object)} reset by the debugger`)
@@ -2720,7 +3000,7 @@ export class SimLoop {
       inst.powered = false
       inst.everPowered = false
       inst.heldByResetPin = false
-      inst.mcu.reset()
+      inst.reset()
       inst.digitalPads.clear()
       inst.base = 0
     }
@@ -2731,6 +3011,10 @@ export class SimLoop {
     this.deferred.length = 0
     this.appliedDrive.clear()
     this.digitalNow = 0
+    this.dropAnalog()
+    this.gridNext = 0
+    this.sensedAt = -1
+    this.partsTicked = -1
     for (const t of [...this.terminals.values(), ...this.ports.values()]) {
       t.text = ""
       t.decoder = new UartReceiver(t.format)
@@ -2752,8 +3036,9 @@ export class SimLoop {
     this.digitalNow = 0
     this.pinReaders = []
     const prev = this.engine
-    const next = new Engine(buildNetlist({ ...this.doc, parts: {} }, this.damage, undefined, this.probeKeys()))
+    const next = new Engine(buildNetlist(this.doc, this.damage, this.probeKeys()))
     if (adopt && prev) next.adopt(prev)
+    next.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
     this.engine = next
     this.stale = false
     this.applyProbes()
@@ -2767,24 +3052,33 @@ export class SimLoop {
   private buildFlow(engine: Engine) {
     const { net } = engine
     const { index, keys } = engine.terminalSlots
+    const solver = new FlowSolver(this.doc.flow, net)
+    this.flowSolver = solver
     const perWire = new Map<string, { slots: number[]; coefs: number[] }>()
+    const perLead = new Map<string, { slots: number[]; coefs: number[] }>()
+    const add = (forms: Map<string, { slots: number[]; coefs: number[] }>, id: string, slot: number, amps: number) => {
+      if (amps === 0) return
+      let f = forms.get(id)
+      if (!f) {
+        f = { slots: [], coefs: [] }
+        forms.set(id, f)
+      }
+      f.slots.push(slot)
+      f.coefs.push(amps)
+    }
     for (const key of keys) {
       const slot = index.get(key)!
-      const unit = wireCurrents(this.doc.wires, net.pinNet, net.groundKeys, (k) => (k === key ? 1 : 0), net.contacts)
-      for (const [id, amps] of unit) {
-        if (amps === 0) continue
-        let f = perWire.get(id)
-        if (!f) {
-          f = { slots: [], coefs: [] }
-          perWire.set(id, f)
-        }
-        f.slots.push(slot)
-        f.coefs.push(amps)
-      }
+      const unit = solver.unit(key)
+      for (const [id, amps] of unit.wires) add(perWire, id, slot, amps)
+      for (const [pin, amps] of unit.leads) add(perLead, pin, slot, amps)
     }
-    this.flow = this.doc.wires.map((w) => {
-      const f = perWire.get(w.id)
-      return { id: w.id, slots: Int32Array.from(f?.slots ?? []), coefs: Float64Array.from(f?.coefs ?? []) }
+    this.flow = this.doc.flow.runs.map((r) => {
+      const f = perWire.get(r.id)
+      return { id: r.id, slots: Int32Array.from(f?.slots ?? []), coefs: Float64Array.from(f?.coefs ?? []) }
+    })
+    this.leads = solver.leadPins.map((key) => {
+      const f = perLead.get(key)
+      return { key, slots: Int32Array.from(f?.slots ?? []), coefs: Float64Array.from(f?.coefs ?? []) }
     })
     this.flowSigned = new Float64Array(this.flow.length)
     this.flowAbs = new Float64Array(this.flow.length)
@@ -2834,6 +3128,7 @@ export class SimLoop {
    * can tell a busy tick from an idle one.
    */
   advance(now: number): number {
+    if (this.timingMode === "adaptive") return this.advanceAdaptive(now)
     if (this.stale) this.rebuild(this.engine !== null)
     const engine = this.engine
     if (!engine || !this.running) return 0
@@ -2859,77 +3154,7 @@ export class SimLoop {
       if (this.links.length && this.linkKey() !== this.linkState) this.mapInputs(true)
       // The cores run ahead of the solver by one step, then the step sees their pads. A core
       // whose VDD is below the power-on threshold sits in reset until the rail comes back.
-      const active: McuInstance[] = []
-      for (const inst of mcus) {
-        if (inst.burnt) continue
-        if (!inst.mcu.ready) {
-          inst.base = engine.time
-          continue
-        }
-        // Reset is held while VDD is below the POR threshold or NRST is pulled low; the core
-        // starts from the vector table when both are released.
-        const vdd = inst.powerNet === undefined ? Infinity : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
-        const nrst = inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet]
-        // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
-        const vbatUp = inst.vbatNet !== undefined && inst.vbatNet !== GROUND && engine.v[inst.vbatNet] > VBAT_MIN
-        // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
-        const outage = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
-        inst.vddDown = outage
-        const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
-        if (outage || nrst < resetLow) {
-          if (inst.powered) {
-            inst.powered = false
-            if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)
-            else this.mark(inst.object, "reset", `${this.refOf(inst.object)} reset · ${this.resetCause(inst)}`)
-            inst.heldByResetPin = !outage
-            inst.mcu.reset(outage ? { backup: vbatUp } : { backup: true, supplyKept: true })
-            inst.offAt = outage && vbatUp ? engine.time : null
-            inst.digitalPads.clear()
-            this.releaseResetPads(inst, engine.time)
-          } else if (outage && inst.heldByResetPin) {
-            inst.heldByResetPin = false
-            inst.mcu.reset({ backup: vbatUp })
-            inst.offAt = vbatUp ? engine.time : null
-          } else if (inst.offAt !== null && !vbatUp) {
-            // The battery went too while VDD was down: the backup domain is gone.
-            inst.mcu.reset()
-            inst.offAt = null
-          }
-          continue
-        }
-        if (!inst.powered) {
-          const restart = inst.everPowered
-          inst.powered = true
-          // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
-          if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
-          inst.everPowered = true
-          // The boot pins are sampled as reset is released.
-          inst.mcu.boot0 = !inst.go && this.boot0High(inst)
-          inst.go = false
-          if (inst.offAt !== null) inst.mcu.runOnBattery(engine.time - inst.offAt)
-          inst.mcu.reset(inst.heldByResetPin ? { backup: true, supplyKept: true } : { backup: inst.offAt !== null })
-          inst.heldByResetPin = false
-          inst.offAt = null
-          inst.base = engine.time
-          if (restart) this.resyncResetPads(inst)
-        }
-        if (Number.isFinite(vdd)) {
-          inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
-          inst.mcu.setSupply(vdd)
-        }
-        // A part that reads its reset pin itself (a PIC's MCLR/VPP) gets the voltage on it.
-        if (inst.mcu.setResetVoltage && inst.resetNet !== undefined) inst.mcu.setResetVoltage(inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet])
-        if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.vbatNet === GROUND ? 0 : engine.v[inst.vbatNet])
-        if (inst.vrefNet !== undefined) inst.setReference(inst.vrefNet === GROUND ? 0 : engine.v[inst.vrefNet])
-        // An oscillator module clocks only while its own supply is up.
-        const feed = (f: ClockFeed) => (f.vccNet === undefined || (f.vccNet !== GROUND && engine.v[f.vccNet] > OSC_VCC_MIN) ? f.source : null)
-        inst.mcu.setClockSources(feed(inst.hse), feed(inst.lse))
-        // Fixed since the core's last reset: a core's overshoot past the step end must stay an
-        // overshoot, or the lockstep ordering below sees two cores "at the step end" and lets
-        // a master clock on before its slave has answered.
-        inst.offset = inst.base
-        if (inst.mcu.running) active.push(inst)
-      }
+      const active = this.poweredCores(engine, mcus)
       if (this.pulses.length) this.drivePulses(engine.time + DT * (this.pipelined ? PIPELINED_PULSE_LEAD_STEPS : 1))
       if (this.pendingEdges.length && !this.dispatching) this.flushPartEdges()
       if (this.sensed.length) this.senseSupplies(engine.time)
@@ -2962,41 +3187,7 @@ export class SimLoop {
       if (coupled.length) this.runLockstep(coupled, engine.time + DT)
       // Whether any pad can read differently from the last step: the engine skips its pad
       // scan otherwise (most steps of a board sitting on a fixed picture).
-      let refresh = this.padsDirty
-      this.padsDirty = false
-      for (const inst of mcus) {
-        if (inst.vbatNet !== undefined) {
-          const vbatOhms = this.backupDomainOhms(inst)
-          if (vbatOhms !== inst.vbatOhms) refresh = true
-          inst.vbatOhms = vbatOhms
-        }
-        const live = !inst.burnt && inst.powered
-        if (live !== inst.padsLive) refresh = true
-        inst.padsLive = live
-        // A core held in reset still has pads (floating, or as the reset left them).
-        const version = inst.mcu.padVersion()
-        if (version !== inst.padVersion) refresh = true
-        inst.padVersion = version
-        if (!live) continue
-        const idd = inst.mcu.supplyCurrent()
-        if (idd !== inst.idd) refresh = true
-        inst.idd = idd
-        // Outputs that switched within the step are sampled at a random instant of it. The
-        // pads are only re-read when a sample differs from the step before.
-        const was = inst.sampled
-        const now = inst.sampledPrev
-        now.clear()
-        for (const padKey of inst.mcu.dutyPads()) {
-          const input = inst.inputByPad.get(padKey)
-          if (input === undefined) continue
-          const d = inst.mcu.takeDuty(input.pad, DT)
-          if (d !== null && d > 0 && d < 1) now.set(input.key, this.dither() < d ? "high" : "low")
-        }
-        inst.sampled = now
-        inst.sampledPrev = was
-        if (now.size !== was.size) refresh = true
-        else for (const [key, level] of now) if (was.get(key) !== level) refresh = true
-      }
+      const refresh = this.padRefresh(mcus, DT)
       this.releaseDeferred(engine.time + DT)
       this.serviceTerminals(engine.time + DT)
       for (const part of this.digitalParts.values())
@@ -3010,25 +3201,7 @@ export class SimLoop {
       this.senseParts(engine)
       this.collectAudio()
       if (engine.failures.length) {
-        // Everything that broke in this step goes at once; the circuit is then re-solved.
-        for (const f of engine.failures) {
-          const had = this.damage[f.object]
-          if (had) {
-            // A dead part cannot break further; one still working can lose another element.
-            if (had.fatal || had.element === f.damage.element || had.also?.some((d) => d.element === f.damage.element)) continue
-            had.also = [...(had.also ?? []), { element: f.damage.element, fail: f.damage.fail, reason: f.damage.reason }]
-            if (f.damage.fatal) {
-              had.fatal = true
-              this.burnOut(f.object, f.damage.reason)
-            }
-            this.onFailure?.(f)
-            continue
-          }
-          this.damage[f.object] = f.damage
-          if (f.damage.fatal) this.burnOut(f.object, f.damage.reason)
-          this.onFailure?.(f)
-        }
-        this.rebuild(true)
+        this.takeFailures(engine)
         return i + 1
       }
       // A core stopped for the debugger freezes the bench at the end of this step: the circuit
@@ -3037,6 +3210,477 @@ export class SimLoop {
       if (this.debugStops(mcus)) return i + 1
     }
     return steps
+  }
+
+  /**
+   * Each core's supply, reset pin, battery, reference and clocks as the circuit has them now: a
+   * core whose VDD is below its power-on threshold, or whose NRST is held low, sits in reset
+   * until both let go, and starts from its vector table then. The cores that may run.
+   */
+  private poweredCores(engine: Engine, mcus: McuInstance[]): McuInstance[] {
+    const active: McuInstance[] = []
+    for (const inst of mcus) {
+      if (inst.burnt) continue
+      if (!inst.mcu.ready) {
+        inst.base = engine.time
+        continue
+      }
+      // Reset is held while VDD is below the POR threshold or NRST is pulled low; the core
+      // starts from the vector table when both are released.
+      const vdd = inst.powerNet === undefined ? Infinity : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
+      const nrst = inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet]
+      // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
+      const vbatUp = inst.vbatNet !== undefined && inst.vbatNet !== GROUND && engine.v[inst.vbatNet] > VBAT_MIN
+      // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
+      const outage = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
+      inst.vddDown = outage
+      const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
+      if (outage || nrst < resetLow) {
+        if (inst.powered) {
+          inst.powered = false
+          if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)
+          else this.mark(inst.object, "reset", `${this.refOf(inst.object)} reset · ${this.resetCause(inst)}`)
+          inst.heldByResetPin = !outage
+          inst.reset(outage ? { backup: vbatUp } : { backup: true, supplyKept: true })
+          inst.offAt = outage && vbatUp ? engine.time : null
+          inst.digitalPads.clear()
+          this.releaseResetPads(inst, engine.time)
+        } else if (outage && inst.heldByResetPin) {
+          inst.heldByResetPin = false
+          inst.reset({ backup: vbatUp })
+          inst.offAt = vbatUp ? engine.time : null
+        } else if (inst.offAt !== null && !vbatUp) {
+          // The battery went too while VDD was down: the backup domain is gone.
+          inst.reset()
+          inst.offAt = null
+        }
+        continue
+      }
+      if (!inst.powered) {
+        const restart = inst.everPowered
+        inst.powered = true
+        // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
+        if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
+        inst.everPowered = true
+        // The boot pins are sampled as reset is released.
+        inst.mcu.boot0 = !inst.go && this.boot0High(inst)
+        inst.go = false
+        if (inst.offAt !== null) inst.mcu.runOnBattery(engine.time - inst.offAt)
+        inst.reset(inst.heldByResetPin ? { backup: true, supplyKept: true } : { backup: inst.offAt !== null })
+        inst.heldByResetPin = false
+        inst.offAt = null
+        inst.base = engine.time
+        if (restart) this.resyncResetPads(inst)
+      }
+      if (Number.isFinite(vdd)) {
+        inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
+        inst.mcu.setSupply(vdd)
+      }
+      // A part that reads its reset pin itself (a PIC's MCLR/VPP) gets the voltage on it.
+      if (inst.mcu.setResetVoltage && inst.resetNet !== undefined) inst.mcu.setResetVoltage(inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet])
+      if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.vbatNet === GROUND ? 0 : engine.v[inst.vbatNet])
+      if (inst.vrefNet !== undefined) inst.setReference(inst.vrefNet === GROUND ? 0 : engine.v[inst.vrefNet])
+      // An oscillator module clocks only while its own supply is up.
+      const feed = (f: ClockFeed) => (f.vccNet === undefined || (f.vccNet !== GROUND && engine.v[f.vccNet] > OSC_VCC_MIN) ? f.source : null)
+      inst.mcu.setClockSources(feed(inst.hse), feed(inst.lse))
+      // Fixed since the core's last reset: a core's overshoot past the step end must stay an
+      // overshoot, or the lockstep ordering below sees two cores "at the step end" and lets
+      // a master clock on before its slave has answered.
+      inst.offset = inst.base
+      if (inst.mcu.running) active.push(inst)
+    }
+    return active
+  }
+
+  /**
+   * Whether any pad can read differently from the solver's last step: the backup domain's load,
+   * a core coming up or going down, its pad version, its supply current, or a PWM pad's sample.
+   * Outputs a peripheral toggled within the `interval` just run are sampled at a random instant
+   * of it, by their duty; under adaptive timing an exact pad's toggles reach the solver at their
+   * own times instead, and its duty is only taken to keep the accounting short.
+   */
+  private padRefresh(mcus: McuInstance[], interval: number): boolean {
+    let refresh = this.padsDirty
+    this.padsDirty = false
+    for (const inst of mcus) {
+      if (inst.vbatNet !== undefined) {
+        const vbatOhms = this.backupDomainOhms(inst)
+        if (vbatOhms !== inst.vbatOhms) refresh = true
+        inst.vbatOhms = vbatOhms
+      }
+      const live = !inst.burnt && inst.powered
+      if (live !== inst.padsLive) refresh = true
+      inst.padsLive = live
+      // A core held in reset still has pads (floating, or as the reset left them).
+      const version = inst.mcu.padVersion()
+      if (version !== inst.padVersion) refresh = true
+      inst.padVersion = version
+      if (!live) continue
+      const idd = inst.mcu.supplyCurrent()
+      if (idd !== inst.idd) refresh = true
+      inst.idd = idd
+      // Outputs that switched within the step are sampled at a random instant of it. The
+      // pads are only re-read when a sample differs from the step before.
+      const was = inst.sampled
+      const now = inst.sampledPrev
+      now.clear()
+      for (const padKey of inst.mcu.dutyPads()) {
+        const input = inst.inputByPad.get(padKey)
+        if (input === undefined) continue
+        const d = inst.mcu.takeDuty(input.pad, interval)
+        // Adaptive steps: a pad of the circuit's lands its every edge (`exactPad`); one on a
+        // digital net, whose edges travel exact on it, drives the circuit as it stands — no draw.
+        if (inst.exactPad[padKey] || this.timingMode === "adaptive") continue
+        if (d !== null && d > 0 && d < 1) now.set(input.key, this.dither() < d ? "high" : "low")
+      }
+      inst.sampled = now
+      inst.sampledPrev = was
+      if (now.size !== was.size) refresh = true
+      else for (const [key, level] of now) if (was.get(key) !== level) refresh = true
+    }
+    return refresh
+  }
+
+  /** Everything that broke in the step just taken, at once: recorded, burnt out where fatal, and the circuit rebuilt without it. */
+  private takeFailures(engine: Engine) {
+    for (const f of engine.failures) {
+      const had = this.damage[f.object]
+      if (had) {
+        // A dead part cannot break further; one still working can lose another element.
+        if (had.fatal || had.element === f.damage.element || had.also?.some((d) => d.element === f.damage.element)) continue
+        had.also = [...(had.also ?? []), { element: f.damage.element, fail: f.damage.fail, reason: f.damage.reason }]
+        if (f.damage.fatal) {
+          had.fatal = true
+          this.burnOut(f.object, f.damage.reason)
+        }
+        this.onFailure?.(f)
+        continue
+      }
+      this.damage[f.object] = f.damage
+      if (f.damage.fatal) this.burnOut(f.object, f.damage.reason)
+      this.onFailure?.(f)
+    }
+    this.rebuild(true)
+  }
+
+  // --- adaptive timing -----------------------------------------------------------------------
+  //
+  // The bench in windows instead of 20 µs steps. A window starts where the solver stands; it
+  // ends at the loop's next event of its own (a held release, a bounce, an encoder's contact)
+  // or once the cores have run as far as they may: `precision.lead` while the circuit moves (as
+  // far as what they read may lag), or, on a circuit at rest with one core, until that core
+  // changes something the circuit sees. The cores run first and hand over every pad change with
+  // its time; the solver then crosses the window step by step and lands on each change, on each
+  // pulse source's edge, on each part's own event and on the buzzers' 20 µs grid, sizing the
+  // steps between from its error estimate. What the cores read comes back at the window's end.
+
+  private advanceAdaptive(now: number): number {
+    if (this.stale) this.rebuild(this.engine !== null)
+    const engine = this.engine
+    if (!engine || !this.running) return 0
+    if (this.last === null) {
+      this.last = now
+      return 0
+    }
+    const wall = (now - this.last) / 1000
+    const want = wall * this.speed
+    // As the fixed step: a tick shorter than a step waits for the next one.
+    if (want < DT) return 0
+    this.last = now
+    const start = engine.time
+    const target = start + Math.min(want, STEPS_PER_TICK * DT * Math.max(1, this.speed))
+    const budget = ADAPTIVE_STEP_BUDGET * STEPS_PER_TICK * Math.max(1, this.speed)
+    const read = this.readPart
+    const mcus = [...this.mcus.values()].filter((m) => m.mcu.loaded)
+    let steps = 0
+    try {
+      while (engine.time < target - leastStep(engine.time)) {
+        const before = engine.time
+        this.releaseDeferred(engine.time)
+        if (this.heldReleases.size) this.releaseHeld(engine.time)
+        if (this.bouncing.size) this.applyBounce(engine.time)
+        if (this.contactPlan.length) this.applyContacts(engine.time)
+        if (this.links.length && this.linkKey() !== this.linkState) this.mapInputs(true)
+        const active = this.poweredCores(engine, mcus)
+        for (const inst of mcus) if (inst.resets !== inst.viewResets) this.resyncView(inst)
+        this.analogFed = false
+        this.analogRead = false
+        for (const n of this.digitalNets.values())
+          if (!n.terminal && !n.pads.length && n.drivers.size === 0) {
+            if (n.parts.length) this.analogFed = true
+            if (n.parts.length || n.logic.length) this.analogRead = true
+          }
+        const coupled = active.filter((i) => i.coupled)
+        const quiet = this.quietLead(engine, active, mcus, coupled)
+        let end = Math.min(target, this.nextLoopEvent(engine.time), engine.time + Math.max(quiet, this.precision.lead), this.nextPartPulse(engine.time), this.nextDeferred())
+        // An event due within a hair of now is taken at the window's end: every window moves on.
+        if (end < engine.time + leastStep(engine.time)) end = Math.min(target, engine.time + leastStep(engine.time))
+        if (this.pulses.length) this.drivePulses(end)
+        if (this.pendingEdges.length && !this.dispatching) this.flushPartEdges()
+        if (this.sensed.length) this.senseSupplies(engine.time)
+        if (this.digitalNets.size) this.refreshReleased(engine, engine.time)
+        end = this.runCores(engine, active, coupled, end, quiet > this.precision.lead)
+        const refresh = this.padRefresh(mcus, end - engine.time)
+        this.releaseDeferred(end)
+        const taken = this.solveWindow(engine, end, read, refresh)
+        steps += Math.abs(taken)
+        if (taken < 0) return steps
+        for (const inst of mcus) this.checkView(inst)
+        if (mcus.length) this.sampleInputs(engine)
+        if (this.debugStops(mcus)) return steps
+        if (steps >= budget) break
+        // Nothing may hold time still; should a window ever fail to move it, the tick ends here
+        // rather than spinning, and the next tick tries again.
+        if (!(engine.time > before)) break
+      }
+    } finally {
+      // What this tick delivered against the wall clock, blended in by how long it took.
+      const achieved = (engine.time - start) / wall
+      this.rate = this.rate === null ? achieved : this.rate + (achieved - this.rate) * (1 - Math.exp(-wall / RATE_TAU))
+    }
+    return steps
+  }
+
+  /**
+   * The next edge after `t` of a pulse source driving a net a digital part listens on: a window
+   * ends there. A window hands its pulse edges over at its start (`drivePulses`), which a core
+   * schedules at their instants, but a part takes each as it comes: an HDL UART clocked by one
+   * would have sampled the window's every clock edge before the serial line's first bit.
+   */
+  private nextPartPulse(t: number): number {
+    let next = Infinity
+    for (const p of this.pulses) {
+      if (!p.net.parts.length || !p.next) continue
+      let at = p.next.time
+      if (at <= t + leastStep(t)) at = nextPulseEdge(at, p.timing)?.time ?? Infinity
+      if (at < next) next = at
+    }
+    return next
+  }
+
+  /** The loop's own next event after `t`: a held release coming due, a contact bouncing, an encoder's contact. */
+  private nextLoopEvent(t: number): number {
+    let next = Infinity
+    for (const key of this.heldReleases.keys()) {
+      const due = (this.pressedAt.get(key) ?? 0) + MIN_PRESS
+      if (due > t && due < next) next = due
+    }
+    for (const b of this.bouncing.values()) if (b.flips.length && b.flips[0] > t && b.flips[0] < next) next = b.flips[0]
+    if (this.contactPlan.length && this.contactPlan[0].at > t && this.contactPlan[0].at < next) next = this.contactPlan[0].at
+    return next
+  }
+
+  /**
+   * How far past the solver a window may let the cores run when the circuit is at rest: until a
+   * pulse source's edge, a part's event or a stressed part's limit (`Engine.settledUntil`), with
+   * one core and nothing on its way to it (as `quietSteps` asks of the fixed step). 0 otherwise:
+   * the window is then `precision.lead`. With no core at all, the whole tick.
+   */
+  private quietLead(engine: Engine, active: McuInstance[], mcus: McuInstance[], coupled: McuInstance[]): number {
+    if (!mcus.length) return Infinity
+    if (active.length !== 1 || mcus.length !== 1 || coupled.length) return 0
+    const inst = active[0]
+    if (this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || !inst.padsLive || inst.sampled.size) return 0
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.txEdges.length) return 0
+    let until = engine.settledUntil()
+    if (until <= engine.time) return 0
+    for (const part of this.digitalParts.values()) {
+      if (!part.tick) continue
+      if (!part.quietUntil) return 0
+      until = Math.min(until, part.quietUntil(engine.time))
+    }
+    return Math.max(0, until - engine.time)
+  }
+
+  /**
+   * The cores' share of a window: each runs to `end`, handing over its edges. A `long` window
+   * (a circuit at rest) is run in leads of `precision.lead`, as `runSteps` runs quiet steps, and
+   * ends after the lead in which the core changed a pad, its supply current or made an edge —
+   * the solver then lands on that change and the core reads its consequences.
+   */
+  private runCores(engine: Engine, active: McuInstance[], coupled: McuInstance[], end: number, long: boolean): number {
+    const lead = this.precision.lead
+    for (const inst of active) {
+      if (inst.coupled) continue
+      if (long) {
+        const n = Math.max(1, Math.floor((end - engine.time) / lead))
+        const k = inst.mcu.runSteps(engine.time, inst.base, lead, n, inst.padVersion, inst.idd, () => true, () => {})
+        if (k > 0) {
+          this.deliverDigital(inst)
+          end = Math.min(end, engine.time + k * lead)
+          continue
+        }
+        end = Math.min(end, engine.time + lead)
+      }
+      const target = end - inst.base
+      // A core with digital parts on its nets yields at every edge it makes, and stops where
+      // a part's deferred drive is due so that it reads the line as it is then.
+      while (inst.mcu.time < target && inst.mcu.running) {
+        inst.mcu.runUntil(Math.min(target, Math.max(inst.mcu.time, this.nextDeferred() - inst.base)))
+        this.deliverDigital(inst)
+        this.releaseDeferred(inst.mcu.time + inst.base)
+      }
+    }
+    if (coupled.length) this.runLockstep(coupled, end)
+    return end
+  }
+
+  /**
+   * The solver across a window to `end`, step by step: each step ends at the next core edge, pulse
+   * source edge, part event or terminal bit, where the error estimate says
+   * (`Engine.proposedStep`), or a lead on while a digital part reads a net no pad drives,
+   * whichever comes first — and the engine cuts a step short when
+   * it begins with a change (`Engine.step` returns what it took). Returns the steps taken, negated when one broke
+   * a part and the bench was rebuilt.
+   */
+  private solveWindow(engine: Engine, end: number, read: PartReader, refresh: boolean): number {
+    const p = this.precision
+    let steps = 0
+    let fresh = refresh
+    while (end - engine.time > ADAPTIVE_MIN_STEP / 2) {
+      const t = engine.time
+      if (this.applyAnalogEdges(t + p.gap)) fresh = true
+      this.serviceTerminals(t)
+      const h = engine.proposedStep
+      // A digital part reading a net no pad drives (a 74HC595 clocked by a pulse source) hears a
+      // level once the step it crossed in is solved, and acts on the circuit from the next: the
+      // steps are kept to the precision's lead, the lag a core's inputs are held to.
+      // Each in the order of STEP_REASONS.
+      const bounds = this.stepBounds
+      bounds[0] = end
+      bounds[1] = this.nextAnalogEdge()
+      bounds[2] = engine.nextEdge(t)
+      bounds[3] = this.partsQuietUntil(t)
+      bounds[4] = this.nextTerminalEdge(t)
+      bounds[5] = t + Math.max(h, ADAPTIVE_MIN_STEP)
+      bounds[6] = t + ADAPTIVE_MAX_STEP
+      bounds[7] = t + engine.sourceStep()
+      bounds[8] = this.analogFed ? t + p.lead : Infinity
+      let stop = Infinity
+      let reason = 0
+      for (let k = 0; k < bounds.length; k++)
+        if (bounds[k] < stop) {
+          stop = bounds[k]
+          reason = k
+        }
+      if (stop < t + leastStep(t)) stop = t + leastStep(t)
+      // A part's clock for this step: just short of its end, where its next event would be (a
+      // light works out each output's on-share of the step coming). Never back: after a step the
+      // engine cut short the parts stay at the end they were read for, which no event of theirs
+      // comes before.
+      const tickAt = stop - Math.min(TICK_BEFORE_END, (stop - t) / 2)
+      if (tickAt > this.partsTicked || t < this.partsTicked - ADAPTIVE_MAX_STEP) {
+        this.partsTicked = tickAt
+        for (const part of this.digitalParts.values())
+          if (part.tick) {
+            if (part.tick(tickAt)) this.padsDirty = true
+            if (part.out.length) this.drainPart(part)
+          }
+      }
+      const dirty = fresh || this.padsDirty
+      this.padsDirty = false
+      fresh = false
+      // Where the step begins, for the grid points it will cross (`senseGrid`) and the levels the
+      // digital nets take on the way (`crossAt`).
+      const gridded = this.gridParts.length > 0 && this.nextGridPoint(t) <= stop + ADAPTIVE_MIN_STEP
+      const crossing = this.analogRead
+      if (gridded || crossing) {
+        if (this.stepFrom.length !== engine.v.length) this.stepFrom = new Float64Array(engine.v.length)
+        this.stepFrom.set(engine.v)
+      }
+      const taken = engine.step(stop - t, read, this.pinState, dirty)
+      // Land on the instant itself, whatever the sum of the spans rounded to; a step the engine
+      // cut short after a change ends where it says.
+      const short = taken < stop - t - ADAPTIVE_MIN_STEP
+      if (short) stop = Math.max(t + taken, t + leastStep(t))
+      engine.time = stop
+      steps++
+      if (this.stepReasons) {
+        const name = short ? "first step after a change" : STEP_REASONS[reason]
+        this.stepReasons[name] = (this.stepReasons[name] ?? 0) + 1
+      }
+      this.accumulateFlow(engine, stop - t)
+      this.senseParts(engine, false)
+      if (gridded) this.senseGrid(engine, t, stop, engine.stepBroke)
+      // What the step did to the digital parts' supplies and to the nets no pad drives, in the
+      // fixed step's order.
+      if (this.sensed.length) this.senseSupplies(stop)
+      if (crossing) {
+        this.crossFrom = t
+        this.crossTo = stop
+        this.crossJumped = engine.stepBroke
+        this.refreshReleased(engine, stop, this.crossAt)
+      }
+      if (engine.failures.length) {
+        this.takeFailures(engine)
+        return -steps
+      }
+    }
+    return steps
+  }
+
+  /**
+   * When a node crossed `threshold` along the step just taken: on the line from where it began to
+   * where it ended, or at its start when it began with a change (a pulse source's edge, a pad's).
+   */
+  private readonly crossAt = (node: number, threshold: number): number => {
+    const t0 = this.crossFrom
+    const t1 = this.crossTo
+    if (this.crossJumped || node === GROUND) return t0
+    const v0 = this.stepFrom[node]
+    const v1 = this.engine?.v[node] ?? v0
+    if (v1 === v0) return t1
+    const f = (threshold - v0) / (v1 - v0)
+    return f <= 0 ? t0 : f >= 1 ? t1 : t0 + f * (t1 - t0)
+  }
+
+  /** The buzzers' next 20 µs grid point after `t`. */
+  private nextGridPoint(t: number): number {
+    if (this.gridNext <= t + ADAPTIVE_MIN_STEP) this.gridNext = (Math.floor(t / DT + 1e-9) + 1) * DT
+    return this.gridNext
+  }
+
+  /**
+   * The parts with a fixed rate (a buzzer's filters run on 20 µs) at each grid point the step from
+   * `from` to `to` crossed, their nodes taken along the step from where it began (`gridFrom`) to
+   * where it ended — or as it ended, when it began with a pad's change, which moves a pin at
+   * once — and the audio sampled there. The grid does not cut the steps.
+   */
+  private senseGrid(engine: Engine, from: number, to: number, jumped: boolean) {
+    const v0 = this.stepFrom
+    const v1 = engine.v
+    while (this.gridNext <= to + ADAPTIVE_MIN_STEP) {
+      const at = this.gridNext
+      const f = jumped || !(to > from) ? 1 : Math.min(1, Math.max(0, (at - from) / (to - from)))
+      for (const part of this.gridParts) {
+        const nodes = this.senseNodes.get(part)
+        if (!nodes) continue
+        part.sense!((pin) => {
+          const node = nodes.get(pin)
+          return node === undefined || node === GROUND ? 0 : v0[node] + (v1[node] - v0[node]) * f
+        }, at)
+      }
+      this.collectAudio()
+      this.gridNext = (Math.round(at / DT) + 1) * DT
+    }
+  }
+
+  /** The next event of a part with a clock of its own after `t`; a part with no `quietUntil`, or one already due, is ticked every 20 µs. */
+  private partsQuietUntil(t: number): number {
+    let until = Infinity
+    for (const part of this.digitalParts.values()) {
+      if (!part.tick) continue
+      const q = part.quietUntil ? part.quietUntil(t) : -Infinity
+      until = Math.min(until, q > t + ADAPTIVE_MIN_STEP ? q : t + DT)
+    }
+    return until
+  }
+
+  /** The next bit a terminal puts on its TX line after `t`. */
+  private nextTerminalEdge(t: number): number {
+    let next = Infinity
+    for (const term of [...this.terminals.values(), ...this.ports.values()]) if (term.txEdges.length && term.txEdges[0].time > t && term.txEdges[0].time < next) next = term.txEdges[0].time
+    return next
   }
 
   private burnOut(object: string, reason: string) {
@@ -3056,7 +3700,7 @@ export class SimLoop {
     if (left < 2 || this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || !inst.padsLive) return 1
     // An in-process core's PWM pads are sampled step by step as they run (`quietDuty`); a worker's are not.
     if (inst.sampled.size && inst.mcu instanceof RemoteCore) return 1
-    for (const t of this.terminals.values()) if (t.txEdges.length) return 1
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.txEdges.length) return 1
     let n = Math.min(left, this.quietMax, engine.settledFor(DT) + 1)
     for (const part of this.digitalParts.values()) {
       if (!part.tick) continue
@@ -3115,12 +3759,19 @@ export class SimLoop {
     this.collectAudio()
   }
 
-  /** Parts that watch voltages (a pixel's supply and data level) read them off the step just solved. */
-  private senseParts(engine: Engine) {
-    for (const [part, nodes] of this.senseNodes) part.sense!((pin) => {
-      const node = nodes.get(pin)
-      return node === undefined || node === GROUND ? 0 : engine.v[node]
-    }, engine.time)
+  /**
+   * Parts that watch voltages (a pixel's supply and data level) read them off the step just
+   * solved. A part whose filters keep a fixed rate (`senseRate`) only on that rate's grid:
+   * `onGrid` says whether this step ended on it (the fixed step always does).
+   */
+  private senseParts(engine: Engine, onGrid = true) {
+    for (const [part, nodes] of this.senseNodes) {
+      if (!onGrid && part.senseRate !== undefined) continue
+      part.sense!((pin) => {
+        const node = nodes.get(pin)
+        return node === undefined || node === GROUND ? 0 : engine.v[node]
+      }, engine.time)
+    }
   }
 
   /** What a panel shows: composed by the core that drives its pixel clock, or by our own instance when none does. */
@@ -3193,7 +3844,8 @@ export class SimLoop {
       this.flowSeconds = 0
     } else {
       // No steps since the last snapshot (paused): report the instantaneous distribution.
-      for (const [id, amps] of wireCurrents(this.doc.wires, net.pinNet, net.groundKeys, (k) => terminals.get(k) ?? 0, net.contacts)) {
+      for (const f of this.flow) wireCurrent[f.id] = wireCurrentAbs[f.id] = 0
+      for (const [id, amps] of (this.flowSolver ?? new FlowSolver(this.doc.flow, net)).currents((k) => terminals.get(k) ?? 0).wires) {
         wireCurrent[id] = amps
         wireCurrentAbs[id] = Math.abs(amps)
       }
@@ -3202,6 +3854,12 @@ export class SimLoop {
     for (const key of net.pinNet.keys()) {
       const amps = terminals.get(key)
       if (amps !== undefined) pinCurrent[key] = amps
+    }
+    const tc = engine.terminalSlots.current
+    for (const { key, slots, coefs } of this.leads) {
+      let amps = 0
+      for (let k = 0; k < slots.length; k++) amps += coefs[k] * tc[slots[k]]
+      pinCurrent[key] = amps
     }
     const probeReadings = engine.probeReadings()
     const probes: Snapshot["probes"] = {}

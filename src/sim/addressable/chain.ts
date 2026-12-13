@@ -275,9 +275,9 @@ export abstract class AddressableChain implements DigitalPart {
     return this.light.tick(time)
   }
 
-  quietUntil(): number {
+  quietUntil(now = this.now): number {
     const latch = this.pending > 0 ? this.latchAt() + LATCH_SLACK : Infinity
-    return Math.min(this.light.quietUntil(this.now), latch)
+    return Math.min(this.light.quietUntil(now), latch)
   }
 
   /** When an open frame latches if nothing more comes (Infinity: the line is still high). */

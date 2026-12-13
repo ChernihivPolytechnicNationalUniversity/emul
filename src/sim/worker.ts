@@ -1,10 +1,12 @@
 /// <reference lib="webworker" />
-import type { PartState, Schematic } from "@/schematic/types"
+import type { PartState } from "@/schematic/types"
+import type { Circuit, FlowGraph } from "@/schematic/circuit"
 import type { Failure } from "./engine"
 import type { CoreTransport, FromCore } from "./core-host"
 import { SimLoop, type Probe, type Snapshot } from "./loop"
 import { defIds, defsQueue } from "@/schematic/registry"
 import type { SoundMessage } from "./sound-stream"
+import type { TimingSettings } from "./timing"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
 
 /** How often the worker reports back to the UI. */
@@ -13,13 +15,16 @@ const REPORT_MS = 50
 const TICK_MS = 4
 
 export type ToWorker =
-  | { t: "doc"; doc: Schematic }
+  | { t: "circuit"; circuit: Circuit }
+  | { t: "flow"; flow: FlowGraph }
   | { t: "parts"; parts: Record<string, PartState> }
   | { t: "probes"; probes: Probe[] }
   | { t: "trace"; bucket: number }
   | { t: "logic"; on: boolean }
   | { t: "running"; running: boolean }
   | { t: "speed"; speed: number }
+  /** Fixed 20 µs steps or adaptive ones at a precision (src/sim/timing.ts). */
+  | { t: "timing"; timing: TimingSettings }
   | { t: "restart" }
   /** Text typed into a serial terminal. */
   | { t: "serial"; object: string; text: string }
@@ -127,13 +132,16 @@ const inOrder = defsQueue()
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const msg = e.data
-  inOrder(msg.t === "doc" ? defIds(msg.doc) : [], () => handle(msg))
+  inOrder(msg.t === "circuit" ? defIds(msg.circuit) : [], () => handle(msg))
 }
 
 function handle(msg: ToWorker) {
   switch (msg.t) {
-    case "doc":
-      loop.setDoc(msg.doc)
+    case "circuit":
+      loop.setDoc(msg.circuit)
+      break
+    case "flow":
+      loop.setFlow(msg.flow)
       break
     case "parts":
       loop.setParts(msg.parts)
@@ -169,6 +177,9 @@ function handle(msg: ToWorker) {
       break
     case "speed":
       loop.speed = msg.speed
+      break
+    case "timing":
+      loop.setTiming(msg.timing)
       break
     case "serial":
       loop.sendSerial(msg.object, msg.text)

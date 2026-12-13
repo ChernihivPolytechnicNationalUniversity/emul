@@ -3,10 +3,15 @@
 ## Layout
 
 - `src/mcu/` — the emulator: `cpu.ts`, `decode.ts`, `jit.ts` (blocks compiled to JavaScript), `scs.ts` (NVIC/SysTick/SCB), `mpu.ts` (the MPU and the unprivileged PPB rule, checked in front of the bus only while they can refuse something), `bus.ts`, `periph/*`, `chip.ts` (profiles), `supply.ts` (the supply-current tables a profile may carry: base by HCLK, per-peripheral µA/MHz, low-power and VBAT rows), `stm32f429.ts` (the SoC class `Stm32`), `debugger.ts` (breakpoints and stepping, beside the core), `core-worker.ts` (one core in a worker of its own)
-- `src/sim/` — analog engine (`engine.ts`), netlist, the co-simulation loop (`loop.ts`) and its worker, `core-host.ts` (a core in this thread or in a worker, over a SharedArrayBuffer), digital parts (`digital.ts`)
-- `src/schematic/` — component definitions (`components/*`, each file loaded the first time one of its parts is wanted: listed in `parts.ts`, named in the generated `catalogue.gen.ts` that the palette and search run on; `pnpm catalogue` after changing a part or an example, a test fails while it is stale), examples, geometry, `mcu-model.ts`; wiring in `nets.ts` (the net map), `wiring.ts` (connect, tap), `wire-colors.ts` (palette, shortcuts, the automatic rule)
+- `src/sim/` — analog engine (`engine.ts`), netlist, the current on wires and in pin leads (`flow.ts`), the co-simulation loop (`loop.ts`) and its worker, `core-host.ts` (a core in this thread or in a worker, over a SharedArrayBuffer), digital parts (`digital.ts`)
+- `src/schematic/` — component definitions (`components/*`, each file loaded the first time one of its parts is wanted: listed in `parts.ts`, named in the generated `catalogue.gen.ts` that the palette and search run on; `pnpm catalogue` after changing a part or an example, a test fails while it is stale), examples, `mcu-model.ts`, and the schematic model:
+  - `wires/` — wiring stored as segments on the half-cell lattice: `segment.ts` (the segment, exact integer geometry at any angle), `normal-form.ts` (the normal form after every edit, and `commitEdit`'s delta), `graph.ts` (nets, junction dots, dangling ends and the pin partition, updated from each delta), `sheet.ts` (the index of segments and pins by row, column and slope), `drag.ts` (the rubber band: a plan at pointer-down, a frame per offset, the release audit), `router.ts` (A* over whole cells and headings: the completion while drawing, re-route, the upgrade) with `headers.ts` (a board header's sides and printed names), `lattice-route.ts` (a dragged wire's private run laid again), `clear-path.ts` and `conductors.ts` (the half-cell search that lays a wire clear of other nets), `overlay-map.ts` (immutable layered maps for the kept indexes)
+  - `circuit.ts` — runs (chains of segments), the flow graph and the `Circuit` the solver takes: the pin partition, the wired pins, the flow graph
+  - `wire-edits.ts` (connect, tap, delete, move, turn, copy, `withSegments`, and `wiringOf`: the runs, routes, net map, dots and circuit a commit derives, net by net), `wire-draw.ts` (drawing as a pure state: ends, posture, line modes 90°/45°/any, completion, refusals, shortening), `rubber-band.ts` (`PartDrag`, `SegmentDrag`, `TurnRun`, flips: the rubber band on documents), `wire-select.ts` (what a click and the marquee select, and the selection carried through edits), `junction-tool.ts` (`J` on a crossing), `splice.ts` (a two-pin part dropped into a wire), `body-crossing.ts` (no wire through a part's body), `conflict-marks.ts`, `wire-look.ts` (turns at pins, rounded run paths), `wire-colors.ts` (palette, shortcuts, the automatic rule)
+  - `geometry.ts` (orientation, the 3 × 3 diagonal, pin placement, boxes and paths), `pin-index.ts` (placed pins kept per object), `placement.ts` and `body.ts` (a part occupies its drawn body and leads; where it may land), `fields.ts` (designator and value as fields, KiCad's autoplacer), `checker.ts` (the light ERC behind the explorer's Problems), `contacts.ts` (pins on pins), `spatial.ts` (bucket indexes), `field-state.ts` (the commit pipeline the store and the benches share), `use-schematic.ts` (the document, selection and undo)
+  - `migrate.ts` (version steps on load), `migrate-lattice.ts` (old parts onto the pin lattice), `migrate-wires.ts` and `freeze.ts` (old pin-to-pin wires frozen into segments), `nets.ts` (the net map's type and the old model's nets, which only the upgrade reads)
+- `src/components/` — the React UI; `field/` is the schematic field (`DotField.tsx` and its layers: `WireLayer.tsx`, `PinLayer.tsx`, `SelectionLayer.tsx`, `FieldCanvas.tsx` with `field-paint.ts` for the canvas band and the PNG export, `rubber-band-layer.ts` for a drag frame written straight to the DOM, `move-drag.ts`, `wire-flow.ts`, `wire-paths.ts`, `wire-plate.ts`, `FieldToolbar.tsx`), `code/` is the editor panel (Monaco, explorer, tabs, build output), `debug/` its debugger toolbar and panes
 - `src/debug/` — the debugger's reading of an image: `dwarf/*` (DWARF 2–5: units, line programs, range and location lists, call frame information, expressions, macros), `lines.ts` (the line table, shared by the core and the editor), `info.ts`, `unwind.ts`, `values.ts` and `eval.ts` (values and C expressions over a stop's memory), `disasm.ts`, `sources.ts` (where a file the image names comes from); `session.ts` is the UI's controller for the whole bench
-- `src/components/` — the React UI; `code/` is the editor panel (Monaco, explorer, tabs, build output), `debug/` its debugger toolbar and panes
 - `src/project/` — a board's firmware project: file operations that mirror the API's rules, the template, the build-service client, and the STM32 project import and export (`cubemx.ts` reads the `.ioc` and decides what to keep; `entries.ts` turns a picked folder, a drop or a `.zip` into files, `.zip`s through `src/lib/zip.ts`; `cubeide.ts` makes an STM32CubeIDE project from a board's code, its `.cproject` and `.project` from the templates in `cubeide/`, the drivers and the build service's files from the site's `/st/` through `st-sources`' index)
 - `firmware/` — test firmware and HAL apps (`hal/Src/main.c` blink, `square.c`, `pwm.c`, `uart.c`, `spi.c`, `spi-slave.c`, `i2c.c`, `dma.c`, `adc.c`, `wdg.c`), the lab's CubeIDE project (`lab1/`), the Open746I-C demos (`lcd/`), the ADC benches (`adc/`: an idle core for register-level tests, the sample-and-hold scan, the lecturer's F767 ADC exemplar ported), the labs' variants (`labs/`), and their built images in `examples/` for the test scripts; the site bundles the sources as the examples' projects (`src/schematic/projects.ts`)
 - `scripts/` — the test drivers above
@@ -96,7 +101,7 @@ the levels its nets have now. Cost is per clock edge and grows with the flip-flo
 
 ## Switching inside a step
 
-The analog step is fixed at 20 µs, which is fine for an RC network and far too coarse for a latch: a 555 at
+The analog step is fixed at 20 µs (under the fixed timing; see Adaptive timing), which is fine for an RC network and far too coarse for a latch: a 555 at
 4.8 kHz switching only on step boundaries would be off by tens of per cent. A latched element (`TMR`, the
 NE555) therefore switches where its comparator actually crosses. `Engine.step` solves the step with the states
 it starts with, finds the earliest crossing of any timer by interpolating each comparator's margin across the
@@ -148,6 +153,41 @@ sorted by time and go out once the delivery is over. A clock shared by two chips
 delayed output reaches the other. Edges an MCU makes a few nanoseconds apart are still delivered one by one, each
 with whatever its parts answer, so a part's reply can overtake a second MCU edge less than its propagation delay
 behind the first.
+
+## When Newton does not settle
+
+The device models carry no charge of their own — a BJT has no junction capacitance — so a latch tipping over
+(two transistors cross-coupled through capacitors, an astable multivibrator) is a jump, an impasse point of the
+circuit's equations (Chua & Deng, 1989). Where the loop gain passes one, the step's equations fold: the branch the
+circuit was on ends partway through the step, and the only root left is on the other branch, volts away. Newton
+from the step's start cannot get there — near the fold the Jacobian is all but singular, the iterates chatter and
+the junction limiting keeps each one within a few VT of the last. ngspice has the same trouble on the same netlist
+(`tests/data/multivibrator/`): with the trapezoid it gives up at the first switch ("timestep too small",
+1.25·10⁻¹⁸ s, node b1), with Gear it spends thousands of sub-nanosecond steps at every switch until an iterate
+happens to land on the far branch. Cutting the step does not help a fixed-step engine: a shorter step still has to
+cross the same fold.
+
+A step whose Newton iteration runs out (60 iterations) on a matrix that is not singular is therefore solved again
+by pseudo-transient continuation (`pseudoTransient`; Kelley & Keyes, 1998; Coffey, Kelley & Keyes, 2003, for
+DAEs): every node is tied through a conductance g to an anchor — the companion of a capacitor to ground in a
+pseudo-time — and Newton solves the anchored step. A pseudo-step that settles within 10 iterations (SPICE's ITL4)
+moves the anchor to its solution and divides g by 4; one that does not is retried from the anchor with g sixteen
+times larger (SPICE cuts a time step that fails by 8). It starts at 1 S from where the span began and stops once g
+is below GMIN, the leak every node already has, after 200 pseudo-steps (twice the most a switch of the astable took),
+or when a pseudo-step fails below 100 · GMIN — there a node held by GMIN alone, a floating subcircuit, is as badly
+conditioned with the anchor as without it, and more pseudo-steps change nothing. Newton alone (10 iterations) then
+solves the step from the last anchor; failing that, the step keeps its least-moving iterate as before. The anchors are the parasitic capacitance the model leaves out, and where a circuit missing it
+jumps is defined by what small parasitic capacitances would do (Sastry & Desoer, 1981); at the end they carry no
+current, so the result is a root of the step's own equations. The switch lands in the step the fold falls in,
+which places the edge to within a step, and a step Newton settles is not touched.
+
+Before, such a step kept the iterate that had moved least, which is no solution: the capacitors took their charge
+and current from it, the next step started from the last operating point that had settled (the memo, from before
+the switch), and the transistor astable of `tests/sim/astable-solver.test.ts` drifted by +19…+405 µs a
+half-period and sometimes switched back; an NE555 with TRIG left open held it at 5000 V (0.5 µA into GMIN). A
+switch now costs about 250 factorizations, fewer than the six failed steps of 60 iterations it used to take; a
+floating circuit whose failures the fallback cannot cure pays about a tenth more (`tests/sim/physics.test.ts`, the
+regulator grounded while it runs).
 
 ## Buzzers
 
@@ -376,6 +416,18 @@ charges its sampling capacitor through them in closed form over the sampling tim
 in `src/mcu/periph/adc.ts`), so a source impedance the solver sees only at 20 µs still acts
 within the sub-microsecond window.
 
+The pad's voltage itself is the solve's, a step old at most, which a pulse source wired straight
+to an ADC pad would reach the samples with only: each edge up to a step late, and a pulse shorter
+than a step and in phase with the steps never (a 50 kHz meter's 5 µs pulses were invisible, and
+45 kHz read as 5 kHz). Where the source's net settles within 10 ns of an edge (its internal
+resistance times the net's capacitance, against the 83 ns of the shortest sampling window), the
+core samples the pad at the level the exact-time edges have left it in (`CoreHost.setAnalogLevels`,
+two more sections of a worker's command bank). The volts of each level are still the solver's:
+the level the step's solve was for as solved, the other the source's swing away from it through
+the net's driving-point resistance over the source's own, which is all a level no step ends at
+ever gets. A slower net, and a pad the core drives itself (an output, an alternate function, the
+DAC), keep the solve's voltage (`tests/sim/adc-pulse-edges.test.ts`).
+
 ## Busy-waits
 
 Firmware spends most of its time waiting: `HAL_Delay` calls `HAL_GetTick` and compares until the
@@ -398,6 +450,88 @@ Nucleo blink went from 0.98× to 6–7× real time, the serial example from 0.85
 ADC from about 0.7× to 2.1–2.5×, the PWM example from 0.39× to 0.9× (a core alone in a lockstep
 group now runs to the end of the step, stopping at its own edges, instead of 1 µs at a time),
 the Open746I-C's touch demo from 0.86× to 1.26× and its lab 1 from 1.5× to 2.5×.
+
+## Adaptive timing
+
+The bench keeps time one of two ways (`src/sim/timing.ts`, chosen per browser in the speed menu and
+sent to the worker as `timing`). **Fixed**, the default, is the 20 µs step above: every core runs a
+step ahead of the solver, a pad's change reaches the circuit at the step's end, a PWM pad is
+sampled at a random instant of each step. **Adaptive** drops the step:
+
+- **Edges at their time.** Every pad wired to an analog net (not a pure digital net, which is exact
+  already) is watched like a digital one: the core hands each change over with its time
+  (`digitalOut`, the AVR's and PIC's with the pad's whole drive), the loop queues it, and the solver
+  ends a step on it and takes the new drive from the next (`SimLoop.solveWindow`). A pulse source's
+  edges, a part's own events (`quietUntil`), a terminal's bits and the loop's own (a held release, a
+  bounce) are steps' ends the same way. A step reads a pulse source in its middle, so the level is
+  the one it spans.
+- **Windows.** The cores run first, up to `precision.lead` ahead of the solver (what an input they
+  read may lag by: an ADC sample, a threshold crossed); the solver then crosses the window landing
+  on each edge, and the cores read what it left. A circuit at rest with one core lets the core run
+  on in leads until it changes something (`quietLead`, as `quietSteps` for the fixed step).
+- **Steps between edges** are sized from the local truncation error of every capacitor and
+  inductor (`Engine.adaptiveEstimate`): one the step resolves is trapezoidal (second order), one
+  quicker than `precision.resolve` or than half the step is backward Euler (it settles within the
+  step and cannot ring) — a capacitor's time constant is C/G, an inductor's L·G, against what its
+  nodes see. The step after a change is backward Euler, cut to `precision.first` of the time
+  constants near what changed (`firstStepAfter`); those are the circuit's before the change, so
+  the step is read again on the matrix the change built and solved again shorter if the change
+  made something fast (a MOSFET closing a buzzer's coil onto its supply). Each step may leave
+  `precision.share` of the precision's volts (or amps, for a coil); held so, an RC behind a 7 kHz
+  square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and a buzzer's
+  coil current and sound are the same at every preset. No integrator is exact on a curve, hence
+  the precision slider; edges need none.
+- **Loads that follow a part's state** (a live resistor: a WS2812's supply as its PWM share of
+  each step, an MCU's) are a change only when they move by a fifth or more (`LOAD_EDGE`); smaller
+  moves are left to the error estimate, as a cut after each would move them again.
+- **At rest** is judged against the precision, not the fixed step's microvolt: once what the
+  capacitors still have to move any node by (`tailUnder`, its factorization kept per switch and
+  pad state) is under a quarter of it, the circuit is settled at once, the step that took the
+  change included. Settled steps cost no solve, so a PWM into an LED costs one solve an edge.
+- **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
+  20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
+  oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
+  the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
+  a step of any length.
+- **Digital parts.** A part's clock is read a hair before each step's end, as the fixed step reads
+  it at the end (its next event ends the step), and never goes back when the solver cuts a step
+  short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
+  parts the level at the instant the node crossed the threshold, read off the step it crossed in,
+  and while a part listens on one the steps are kept to `precision.lead`; a pulse source driving
+  a part's net ends a window on each edge, since a part takes an edge as it comes where a core
+  schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
+  the instant it lets go) and is read against the circuit at a window's start, as the fixed step
+  reads it at a step's.
+- **Ratings.** The fixed step's 20 µs lets by what is faster than that — the inrush into a rail's
+  capacitors through a supply's 0.1 Ω, tens of amps for a microsecond — and the ratings a part
+  breaks at at once (a surge, a voltage, a current far past its own) were set against what it
+  shows. Adaptive steps resolve it, so such a rating breaks a part once it has been past it for
+  20 µs without a break (`Engine.instant`); ratings that heat a part were timed already. The
+  running averages (RMS readings, the eye) start from the circuit after its first 20 µs too, and
+  a tripped polyfuse walks up to its hot branch a step per 20 µs, as the fixed step walks it: each
+  step reads the voltage the last left across it, which the rail behind takes that long to give
+  up.
+- **Determinism.** A tick stops after `ADAPTIVE_STEP_BUDGET` × the fixed step's steps, never on the
+  wall clock, so a run is the same on a busy machine; every window and step moves time on by at
+  least a picosecond (more where a run is long enough for a picosecond to round away).
+
+Adaptive cores run in the simulation worker: a pipelined worker would hand its edges over a step
+late. With every bench forced adaptive the suite's checks pass but for the ones that pin the fixed
+step's own arithmetic (its quiet stepping, a core in a worker, the voltage a limit reads at the
+instant it trips, which of two limits trips first on a rise the fixed step takes in one), and the
+ones that read what the fixed step smears: a coil's kick through a reverse path is −13.6 V
+resolved (−9.6 V at 20 µs), a buzzer's drive-level warnings read its peak and mean on the 20 µs
+grid, where an edge off the grid lands differently, and an op amp's output checked against its
+input once per 10 ms lands on another phase of their 1 kHz.
+
+Measured (`pnpm bench "" 3 --speed=100 [--adaptive] [--precision=0]`, Node, in-process), adaptive at
+Normal ran nucleo-blink 22.1× against the fixed step's 13.7× (Draft 50×: a quiet board takes a
+thousand steps a second for the fixed step's fifty thousand), the lab 1 stand 8.9× against 5.7×
+(Draft 21×), nucleo-adc 6.9× against 4.2× (Draft 8.9×); a 20 kHz PWM into an LED (nucleo-pwm) 1.5×
+against 2.2× (Draft 2.2×), and a piezo's resonance resolved to the precision (nucleo-melody) 1.0×
+against 2.9× (Draft 2.0×): a resonator rings through every step, and an error held to a millivolt
+takes about forty of them a cycle. `EMUL_TIMING=adaptive` runs the test suite with every bench
+adaptive (`scripts/lib/adaptive-preload.ts`).
 
 ## Threads
 

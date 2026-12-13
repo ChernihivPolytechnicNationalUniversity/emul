@@ -11,7 +11,8 @@ import { DS18B20_TCONV, Ds18b20, ds18b20Celsius, ds18b20Raw, parseSerial } from 
 import { ARDUINO_ONEWIRE, OneWireTestMaster } from "../lib/onewire-master"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { buildNets } from "@/schematic/nets"
+import { wiringOf } from "@/schematic/wire-edits"
+import { WireGraph } from "@/schematic/wires/graph"
 import { staticProblems } from "@/components/explorer/problems"
 
 /** A sensor powered as wired: VDD at `vdd`, DQ at `dq` volts (parasite: VDD 0). */
@@ -204,7 +205,7 @@ describe("DS18B20 problems on the bench", () => {
       b.wire(r, "1", rail, "V")
       b.wire(r, "2", sensors[0], "DQ")
     }
-    return { sensors, problems: staticProblems(b.doc.objects, buildNets(b.doc.objects, b.doc.wires, GRID)) }
+    return { sensors, problems: staticProblems(b.doc.objects, wiringOf(new WireGraph(), { ...b.doc, objects: [...b.doc.objects], wires: [...b.doc.wires] }).nets) }
   }
   const titles = (p: { title: string }[]) => p.map((x) => x.title)
 

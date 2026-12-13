@@ -1,4 +1,5 @@
-import { CrosshairIcon, GaugeIcon, PauseIcon, PlayIcon, RotateCcwIcon, TriangleAlertIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
+import { ActivityIcon, BinaryIcon, GaugeIcon, PauseIcon, PlayIcon, RotateCcwIcon, TriangleAlertIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
+import { KEYMAP, labelFor } from "@/lib/keymap"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -7,6 +8,8 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -17,6 +20,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { SimReadout } from "@/sim/use-simulation"
 import { SPEEDS, formatSpeed as format } from "@/sim/speeds"
 import { benchAudio, useSoundSettings } from "@/sim/audio"
+import { PRECISIONS, type TimingMode } from "@/sim/timing"
+import { benchTiming, useTimingSettings } from "@/sim/timing-settings"
 
 /** Slider range; wider than the presets and logarithmic, so every decade gets the same travel. */
 const MIN_SPEED = 0.01
@@ -41,15 +46,16 @@ type SimControlsProps = React.ComponentProps<"div"> & {
   speed: number
   /** False before the first step: there is nothing to start over from. */
   started: boolean
-  /** Whether clicks on the field are placing probe tips. */
-  probing: boolean
-  onProbeToggle: () => void
+  scopeOpen: boolean
+  logicOpen: boolean
+  onScopeToggle: () => void
+  onLogicToggle: () => void
   onToggle: () => void
   onRestart: () => void
   onSpeedChange: (speed: number) => void
 }
 
-export function SimControls({ sim, speed, started, probing, onProbeToggle, onToggle, onRestart, onSpeedChange, className, ...props }: SimControlsProps) {
+export function SimControls({ sim, speed, started, scopeOpen, logicOpen, onScopeToggle, onLogicToggle, onToggle, onRestart, onSpeedChange, className, ...props }: SimControlsProps) {
   // A heavy circuit (an MCU rendering a display) can't keep up with the setting: the gauge then
   // reads the achieved speed, not the wish, and says so.
   const lagging = sim.running && sim.rate !== null && sim.rate < speed * LAGGING
@@ -84,7 +90,7 @@ export function SimControls({ sim, speed, started, probing, onProbeToggle, onTog
               {lagging ? `Running at ${format(sim.rate!)}: the circuit is too heavy for the ${format(speed)} setting` : "Simulation speed"}
             </TooltipContent>
           </Tooltip>
-          <DropdownMenuContent side="top" align="start" className="w-48">
+          <DropdownMenuContent side="top" align="start" className="w-56">
             <div className="flex items-center gap-2 px-1.5 py-1.5">
               <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground">{format(speed)}</span>
               <Slider
@@ -105,16 +111,14 @@ export function SimControls({ sim, speed, started, probing, onProbeToggle, onTog
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <TimingControl />
           </DropdownMenuContent>
         </DropdownMenu>
         {benchAudio.available && <SoundControl />}
         <ButtonGroupSeparator />
-        <Tooltip>
-          <TooltipTrigger render={<Button variant={probing ? "default" : "outline"} size="icon-sm" onClick={onProbeToggle} aria-pressed={probing} />}>
-            <CrosshairIcon />
-          </TooltipTrigger>
-          <TooltipContent>{probing ? "Stop probing (M)" : "Probe the voltage between two points (M)"}</TooltipContent>
-        </Tooltip>
+        <Instrument action="scope" name="Oscilloscope" keys={labelFor(KEYMAP.scope)} open={scopeOpen} onToggle={onScopeToggle} Icon={ActivityIcon} />
+        <Instrument action="logic" name="Logic analyser" keys={labelFor(KEYMAP.logic)} open={logicOpen} onToggle={onLogicToggle} Icon={BinaryIcon} />
       </ButtonGroup>
       {sim.live && (
         <Badge variant="secondary" className="tabular-nums">
@@ -131,6 +135,65 @@ export function SimControls({ sim, speed, started, probing, onProbeToggle, onTog
         </Tooltip>
       )}
     </div>
+  )
+}
+
+type InstrumentProps = { action: string; name: string; keys: string; open: boolean; onToggle: () => void; Icon: React.ComponentType<{ className?: string }> }
+
+function Instrument({ action, name, keys, open, onToggle, Icon }: InstrumentProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button variant={open ? "default" : "outline"} size="sm" data-action={action} aria-pressed={open} aria-label={name} aria-keyshortcuts={keys} onClick={onToggle} />}>
+        <Icon />
+        <kbd className={cn("inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] px-0.5 font-mono text-[10px] leading-none pointer-coarse:hidden", open ? "border border-b-2 border-primary-foreground/40" : "border border-b-2 bg-background text-foreground/70")}>{keys}</kbd>
+      </TooltipTrigger>
+      <TooltipContent>
+        {name} — {keys}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * Fixed 20 µs steps, or adaptive ones: every pin change and pulse edge at its own time, the steps
+ * between sized to the precision (src/sim/timing.ts). Draft runs fastest; finer costs steps where
+ * the circuit moves.
+ */
+function TimingControl() {
+  const timing = useTimingSettings()
+  const precision = PRECISIONS[timing.precision] ?? PRECISIONS[0]
+  return (
+    <>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Timing</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={timing.mode} onValueChange={(mode) => benchTiming.set({ mode: mode as TimingMode })}>
+          <DropdownMenuRadioItem value="fixed">
+            Fixed step
+            <span className="ml-auto text-xs tabular-nums text-muted-foreground">20 µs</span>
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="adaptive">
+            Adaptive
+            <span className="ml-auto text-xs text-muted-foreground">exact edges</span>
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+      {timing.mode === "adaptive" && (
+        <div className="flex flex-col gap-1.5 px-1.5 pt-1 pb-1.5">
+          <div className="flex items-center gap-2">
+            <span className="w-16 shrink-0 text-xs text-muted-foreground">{precision.label}</span>
+            <Slider
+              aria-label="Wanted precision"
+              min={0}
+              max={PRECISIONS.length - 1}
+              step={1}
+              value={timing.precision}
+              onValueChange={(v) => benchTiming.set({ precision: Array.isArray(v) ? v[0] : v })}
+            />
+          </div>
+          <span className="text-xs text-muted-foreground">{precision.hint}</span>
+        </div>
+      )}
+    </>
   )
 }
 

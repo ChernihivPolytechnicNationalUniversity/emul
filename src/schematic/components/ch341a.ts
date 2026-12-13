@@ -73,7 +73,6 @@ function pins(): PinDef[] {
         side: isOuter ? "right" : "left",
         labelAt: isOuter ? "left" : "right",
         kind,
-        stub: 1,
         connector: "2×8 header",
         connectorPin: row * 2 + (isOuter ? 2 : 1),
         note: NOTES[base] ?? NOTES[id] ?? "",

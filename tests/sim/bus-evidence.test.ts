@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { buildNets } from "@/schematic/nets"
+import { wiringOf } from "@/schematic/wire-edits"
+import { WireGraph } from "@/schematic/wires/graph"
 import { getDef } from "@/schematic/registry"
 import { pinKey } from "@/schematic/types"
 import { DEFAULT_BUS_OPTIONS, busProbeId, detectBuses, netChoices, pinsFromNets, prefillRoles, type BusWatch } from "@/components/bus/bus-model"
@@ -20,7 +21,7 @@ import { Capture, i2cBus } from "../lib/edge-capture"
 type Doc = ReturnType<typeof builder>["doc"]
 const ctxOf = (doc: Doc, firmware: Record<string, BusLine[]> = {}) => ({
   objects: doc.objects,
-  nets: buildNets(doc.objects, doc.wires, GRID),
+  nets: wiringOf(new WireGraph(), { ...doc, objects: [...doc.objects], wires: [...doc.wires] }).nets,
   defOf: (o: { def: string }) => getDef(o.def),
   firmware: (object: string) => firmware[object],
 })
@@ -88,9 +89,9 @@ describe("Watch bus…: the firmware's word (T2)", () => {
     const nano = place("arduino-nano", 10, 10)
     const led = place("led", 60, 10)
     const d13 = getDef("arduino-nano")!.pins.find((p) => p.mcu === "PB5" && p.label === "D13")!
-    wire(nano, d13.id, led, "A")
+    wire(nano, d13.id, led, "1")
     const spi: BusLine = { name: "SPI", protocol: "spi", pads: [{ pad: { port: 1, pin: 5 }, role: "sck" }, { pad: { port: 1, pin: 3 }, role: "mosi" }, { pad: { port: 1, pin: 4 }, role: "miso" }] }
-    const net = buildNets(doc.objects, doc.wires, GRID).netOfPin(pinKey(nano.id, d13.id))!
+    const net = wiringOf(new WireGraph(), { ...doc, objects: [...doc.objects], wires: [...doc.wires] }).nets.netOfPin(pinKey(nano.id, d13.id))!
     expect(detectBuses(net, ctxOf(doc)).filter((g) => g.evidence !== "board")).toEqual([])
     const [top] = detectBuses(net, ctxOf(doc, { [nano.id]: [spi] }))
     expect(top).toMatchObject({ protocol: "spi", evidence: "firmware", unit: "SPI" })
@@ -104,7 +105,7 @@ describe("Watch bus…: a board's own chips (T1)", () => {
       const { doc, place, wire } = builder(GRID)
       const u = place("stm32f4-discovery", 0, 0, { accel })
       const led = place("led", 80, 0)
-      wire(u, "P1-15", led, "A")
+      wire(u, "P1-15", led, "1")
       const ctx = ctxOf(doc)
       const [top] = detectBuses(ctx.nets.netOfPin(pinKey(u.id, "P1-15"))!, ctx)
       expect(top, chip).toMatchObject({ protocol: "spi", evidence: "part", unit: `SPI1 · ${chip}`, stack: chip.toLowerCase() })

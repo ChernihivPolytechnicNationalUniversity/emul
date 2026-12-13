@@ -5,6 +5,7 @@
  * USB cable out the port hears nothing and sends nothing.
  */
 import { beforeAll, describe, expect, it } from "vitest"
+import { rewire } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { nucleoSerial } from "@/schematic/examples"
 import { partKey } from "@/schematic/types"
@@ -16,8 +17,8 @@ describe("PC serial ports", () => {
   const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
   // No terminal on the field and no wires to the VCP pins: the PC reaches the board over USB.
   const term = doc.objects.find((o) => o.def === "serial-terminal")!
+  rewire(doc, (w) => (w.from.object === term.id || w.to.object === term.id ? null : w))
   doc.objects = doc.objects.filter((o) => o.id !== term.id)
-  doc.wires = doc.wires.filter((w) => !JSON.stringify(w).includes(term.id))
   u.props = { ...u.props, firmware: "nucleo-uart.elf", firmwareData: exampleBase64("nucleo-uart.elf") }
   const port = `${u.id}:VCP-RX`
 

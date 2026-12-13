@@ -1,7 +1,6 @@
-import { GRID } from "@/schematic/geometry"
-import { pinContacts } from "@/schematic/contacts"
+import { circuitIn, type Circuit } from "@/schematic/circuit"
 import { getDef } from "@/schematic/registry"
-import { pinKey, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type Value } from "@/schematic/types"
+import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type Value } from "@/schematic/types"
 import { chemistryById, defaultResistance, type Chemistry } from "./battery"
 import { JUNCTION_VT as VT, saturationCurrent } from "./junction"
 import { opampSpec, type OpampSpec } from "./opamp"
@@ -119,10 +118,14 @@ export type Netlist = {
   pinNet: Map<string, number>
   nodeNet: Map<string, number>
   /** Node keys tied to the reference node by GND elements (current sinks for wire flow). */
-  groundKeys: Set<string>
-  /** Pins joined by touching another pin rather than by a wire, keyed to their group. */
+  groundTies: ReadonlyMap<string, GroundTie>
+  /** Pins joined only by touching another pin, on a net no wire reaches, keyed to their group. */
   contacts: ReadonlyMap<string, string>
+  conductorOf: ReadonlyMap<string, string>
+  partShorts: readonly (readonly string[])[]
 }
+
+export type GroundTie = "schematic" | "reference"
 
 /** Contact resistance of a switch that does not state its own. */
 const SW_RON = 0.05
@@ -168,6 +171,36 @@ class UnionFind {
     const rb = this.find(b)
     if (ra !== rb) this.parent.set(ra, rb)
   }
+  classes(): Map<string, string[]> {
+    const out = new Map<string, string[]>()
+    for (const k of this.parent.keys()) {
+      const root = this.find(k)
+      const list = out.get(root)
+      if (list) list.push(k)
+      else out.set(root, [k])
+    }
+    return out
+  }
+}
+
+const tiesByDef = new WeakMap<ComponentDef, ReadonlyMap<NodeRef, GroundTie>>()
+
+export function groundTiesOf(def: ComponentDef): ReadonlyMap<NodeRef, GroundTie> {
+  const known = tiesByDef.get(def)
+  if (known) return known
+  const model = def.model ?? []
+  const inside = new UnionFind()
+  for (const el of model) if (el.kind === "SHORT") for (const n of el.nodes) inside.union(el.nodes[0], n)
+  const ties = new Map<NodeRef, GroundTie>()
+  for (const el of model) {
+    if (el.kind !== "GND") continue
+    const conductor = inside.find(el.node)
+    const wireable = def.pins.some((p) => inside.find(p.id) === conductor)
+    const hasOtherPins = def.pins.some((p) => inside.find(p.id) !== conductor)
+    ties.set(el.node, wireable && hasOtherPins ? "reference" : "schematic")
+  }
+  tiesByDef.set(def, ties)
+  return ties
 }
 
 const GND_KEY = "\0gnd"
@@ -262,35 +295,49 @@ function damaged(el: Element, index: number, dmg: Damage | undefined): Element |
  * looking at (oscilloscope probes): an MCU pad on such a net is solved even with nothing
  * else attached, so a bare pin can be probed.
  */
-export function buildNetlist(doc: Schematic, damage: Record<string, Damage> = {}, grid = GRID, watched: Iterable<string> = []): Netlist {
+export function buildNetlist(input: Schematic | Circuit, damage: Record<string, Damage> = {}, watched: Iterable<string> = []): Netlist {
+  const doc = circuitIn(input)
   const uf = new UnionFind()
   const node = (obj: PlacedObject, ref: string) => `${obj.id}:${ref}`
 
-  for (const w of doc.wires) uf.union(pinKey(w.from.object, w.from.pin), pinKey(w.to.object, w.to.pin))
-  // Pins placed on top of each other are the same conductor, wire or no wire.
-  const contacts = pinContacts(doc.objects, grid)
-  for (const [key, root] of contacts.groups) uf.union(key, root)
+  for (const group of doc.nets) for (let i = 1; i < group.length; i++) uf.union(group[0], group[i])
 
   type Pending = { obj: PlacedObject; el: Element; index: number; props: Record<string, string> }
   const pending: Pending[] = []
-  const groundKeys = new Set<string>()
+  const groundTies = new Map<string, GroundTie>()
+  const ownGround = new Map<string, string>()
+  const conductors = new UnionFind()
+  const contacts = new Map<string, string>()
+  for (const group of doc.nets) if (!(group[0] in doc.flow.pins)) for (const key of group) contacts.set(key, group[0])
+  for (const [key, group] of contacts) conductors.union(key, group)
+  const partShorts: string[][] = []
   for (const obj of doc.objects) {
     const def = getDef(obj.def)
     if (!def?.model) continue
     const props = { ...def.defaults, ...obj.props }
+    const ties = groundTiesOf(def)
+    const shorts = new UnionFind()
     def.model.forEach((raw, index) => {
       const el = damaged(raw, index, damage[obj.id])
       if (!el) return
       if (el.kind === "SHORT") {
-        for (let i = 1; i < el.nodes.length; i++) uf.union(node(obj, el.nodes[0]), node(obj, el.nodes[i]))
+        for (let i = 1; i < el.nodes.length; i++) {
+          uf.union(node(obj, el.nodes[0]), node(obj, el.nodes[i]))
+          conductors.union(node(obj, el.nodes[0]), node(obj, el.nodes[i]))
+          shorts.union(node(obj, el.nodes[0]), node(obj, el.nodes[i]))
+        }
       } else if (el.kind === "GND") {
         uf.union(node(obj, el.node), GND_KEY)
-        groundKeys.add(node(obj, el.node))
+        groundTies.set(node(obj, el.node), ties.get(el.node) ?? "schematic")
+        if (!ownGround.has(obj.id)) ownGround.set(obj.id, node(obj, el.node))
       } else {
         pending.push({ obj, el, index, props })
       }
     })
+    for (const group of shorts.classes().values()) if (group.length > 1) partShorts.push(group)
   }
+  const conductorOf = new Map<string, string>()
+  for (const [root, keys] of conductors.classes()) for (const key of keys) conductorOf.set(key, root)
 
   // Nets that need a matrix row: touched by a conducting element.
   const active = new Set<string>()
@@ -369,10 +416,7 @@ export function buildNetlist(doc: Schematic, damage: Record<string, Damage> = {}
   // A pad joins the matrix when something else is on its net, when a wire leaves it, or when
   // a probe watches it; a pad with nothing attached has nothing to compute and is left out.
   const wanted = new Set<string>()
-  for (const w of doc.wires) {
-    wanted.add(uf.find(pinKey(w.from.object, w.from.pin)))
-    wanted.add(uf.find(pinKey(w.to.object, w.to.pin)))
-  }
+  for (const key of doc.wired) wanted.add(uf.find(key))
   for (const key of watched) wanted.add(uf.find(key))
   // Two drivers on one net with no wire between them: a board's MCU pad and a chip of the same
   // board on it (an accelerometer's SPI lines, a codec's I²C).
@@ -548,7 +592,8 @@ export function buildNetlist(doc: Schematic, damage: Record<string, Damage> = {}
         if (!active.has(uf.find(node(obj, el.node)))) break
         if (obj.def === "serial-terminal" && hostRoots.has(uf.find(node(obj, el.node)))) base.limits = undefined
         const pin = node(obj, el.node)
-        const keys = [pin, el.vddNode ? node(obj, el.vddNode) : pin, el.gndNode ? node(obj, el.gndNode) : pin]
+        const groundKey = el.gndNode ? node(obj, el.gndNode) : (ownGround.get(obj.id) ?? GND_KEY)
+        const keys = [pin, el.vddNode ? node(obj, el.vddNode) : pin, el.gndNode || ownGround.has(obj.id) ? groundKey : pin]
         const ohms = el.drive ? resolveValue(el.drive.ohms, props) : NaN
         const at = el.drive?.at !== undefined ? resolveValue(el.drive.at, props) : NaN
         const pull = el.pull === undefined ? NaN : resolveValue(el.pull, props)
@@ -567,7 +612,6 @@ export function buildNetlist(doc: Schematic, damage: Record<string, Damage> = {}
           keys,
         })
         const ground = el.gndNode ? netOf(obj, el.gndNode) : GROUND
-        const groundKey = el.gndNode ? node(obj, el.gndNode) : GND_KEY
         if (el.capacitance && el.capacitance > 0)
           elements.push({ ...base, id: `${base.id}$cio`, kind: "C", a: netOf(obj, el.node), b: ground, value: el.capacitance, euler: true, hidden: true, limits: undefined, keys: [pin, groundKey] })
         const injection = el.clamp ? resolveValue(el.clamp.injection, props) : NaN
@@ -720,5 +764,5 @@ export function buildNetlist(doc: Schematic, damage: Record<string, Damage> = {}
     }
   }
 
-  return { nodes, sources, elements, pinNet, nodeNet, groundKeys, contacts: contacts.groups }
+  return { nodes, sources, elements, pinNet, nodeNet, groundTies, contacts, conductorOf, partShorts }
 }

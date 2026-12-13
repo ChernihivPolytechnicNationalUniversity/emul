@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { buildNets } from "@/schematic/nets"
+import { wiringOf } from "@/schematic/wire-edits"
+import { WireGraph } from "@/schematic/wires/graph"
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, pinKey, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
@@ -28,7 +29,7 @@ function bench() {
 }
 
 const channels = (doc: Schematic) =>
-  analyserChannels({ objects: doc.objects, nets: buildNets(doc.objects, doc.wires, GRID), defOf: (o) => getDef(o.def), partState: (o, part) => doc.parts[partKey(o.id, part)] ?? partInitial(getDef(o.def)!, part) })
+  analyserChannels({ objects: doc.objects, nets: wiringOf(new WireGraph(), { ...doc, objects: [...doc.objects], wires: [...doc.wires] }).nets, defOf: (o) => getDef(o.def), partState: (o, part) => doc.parts[partKey(o.id, part)] ?? partInitial(getDef(o.def)!, part) })
 
 describe("the logic analyser part", () => {
   it("a 2×5 header, CH0/CH1 … CH6/CH7 and GND/GND, pin 1 at CH0", () => {

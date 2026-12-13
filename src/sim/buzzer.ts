@@ -483,6 +483,8 @@ export class Buzzer implements DigitalPart {
   readonly pins: readonly string[] = []
   readonly out: DigitalEdge[] = []
   senses: readonly string[] = ["1", "2"]
+  /** The sounder's filters are carried to the 20 µs step (z = e^{sT}): it hears the drive on that grid. */
+  readonly senseRate = DT
   private readonly preset: BuzzerPreset
   private spec: BuzzerPreset
   private sound!: Acoustics
@@ -574,10 +576,10 @@ export class Buzzer implements DigitalPart {
     return this.ohms !== was
   }
 
-  quietUntil(): number {
+  quietUntil(now = this.time): number {
     if (!isActive(this.spec.kind) || !this.oscillating) return Infinity
     const half = 0.5 / this.toneHz
-    return this.oscillatingSince + (Math.floor((this.time - this.oscillatingSince) / half) + 1) * half
+    return this.oscillatingSince + (Math.floor((now - this.oscillatingSince) / half) + 1) * half
   }
 
   sense(volts: (pin: string) => number, time: number) {

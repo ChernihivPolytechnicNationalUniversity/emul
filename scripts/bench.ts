@@ -6,6 +6,9 @@
  *   pnpm bench                 all examples, 3 s wall each
  *   pnpm bench cube 10         one example (substring of its id), 10 s wall
  *   pnpm bench "" 3 --workers  every core in a worker thread (the browser's arrangement)
+ *   pnpm bench "" 3 --adaptive adaptive timing (src/sim/timing.ts) at the Normal precision;
+ *                              --precision=0…3 picks another (Draft … Very fine)
+ *   pnpm bench "" 3 --speed=100 ask for more than 8× (a board faster than 8× otherwise reads 8×)
  */
 import "./lib/all-parts"
 import { readFileSync } from "node:fs"
@@ -20,6 +23,9 @@ import { spawnNodeCore } from "./lib/core-threads"
 const filter = process.argv[2] ?? ""
 const seconds = Number(process.argv[3] ?? 3)
 const workers = process.argv.includes("--workers")
+const adaptive = process.argv.includes("--adaptive")
+const precision = Number(process.argv.find((a) => a.startsWith("--precision="))?.slice("--precision=".length) ?? 1)
+const speed = Number(process.argv.find((a) => a.startsWith("--speed="))?.slice("--speed=".length) ?? 8)
 
 /** The examples' programs as built ELFs (firmware/examples): the site ships sources, the bench wants images. */
 const FIRMWARE: Record<string, Record<string, string>> = {
@@ -76,20 +82,30 @@ scenarios.push({ id: "nano-lcd1602", build: nanoLcd })
 
 for (const sc of scenarios) {
   if (!sc.id.includes(filter)) continue
-  const doc = sc.build()
+  let doc: Schematic
+  try {
+    doc = sc.build()
+  } catch (e) {
+    // A checkout without the Arduino sketches built (`pnpm firmware-arduino`) still benches the rest.
+    console.log(`${sc.id.padEnd(22)} skipped: ${(e as Error).message.split("\n")[0]}`)
+    continue
+  }
   const loop = new SimLoop()
   if (workers) loop.spawnCore = spawnNodeCore
+  loop.setTiming({ mode: adaptive ? "adaptive" : "fixed", precision })
+  if (adaptive) loop.stepReasons = {}
   loop.setDoc(doc)
   loop.setParts(doc.parts)
-  loop.speed = 8
+  loop.speed = speed
   loop.setRunning(true)
   while (loop.booting) await new Promise((r) => setTimeout(r, 10))
   loop.advance(performance.now())
   const wall0 = performance.now()
   let now = wall0
   let ticks = 0
+  let steps = 0
   while (now - wall0 < seconds * 1000) {
-    loop.advance(now)
+    steps += loop.advance(now)
     now = performance.now()
     ticks++
   }
@@ -101,8 +117,13 @@ for (const sc of scenarios) {
   const hosts = [...new Set(mcus.map((m) => m.host))].join(", ")
   console.log(
     `${sc.id.padEnd(22)} ${(snap.time / wall).toFixed(3).padStart(6)}×  sim ${snap.time.toFixed(2)} s in ${wall.toFixed(1)} s wall` +
-      `  ${(instr / wall / 1e6).toFixed(1).padStart(5)} MIPS @ ${mhz} MHz  ${(ticks / wall).toFixed(0)} ticks/s  ${hosts}`,
+      `  ${(instr / wall / 1e6).toFixed(1).padStart(5)} MIPS @ ${mhz} MHz  ${(ticks / wall).toFixed(0)} ticks/s  ${(steps / snap.time / 1e3).toFixed(1)}k steps/sim s  ${hosts}`,
   )
+  if (loop.stepReasons) {
+    const total = Object.values(loop.stepReasons).reduce((a, b) => a + b, 0)
+    const top = Object.entries(loop.stepReasons).sort((a, b) => b[1] - a[1])
+    console.log(`${"".padEnd(22)} steps ended by: ${top.map(([why, n]) => `${why} ${((100 * n) / total).toFixed(0)}%`).join(", ")}`)
+  }
   loop.setRunning(false)
   loop.dispose()
 }

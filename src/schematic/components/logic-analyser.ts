@@ -56,7 +56,6 @@ function pins(): PinDef[] {
         side: outer ? "right" : "left",
         labelAt: outer ? "left" : "right",
         kind: gnd ? "gnd" : "digital",
-        stub: 1,
         connector: "2×5 header",
         connectorPin: row * 2 + col + 1,
         note: gnd

@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { buildNets } from "@/schematic/nets"
+import { wiringOf } from "@/schematic/wire-edits"
+import { WireGraph } from "@/schematic/wires/graph"
 import { getDef } from "@/schematic/registry"
 import { pinKey } from "@/schematic/types"
 import { DEFAULT_BUS_OPTIONS, busProbeId, i2cDevices, type BusWatch } from "@/components/bus/bus-model"
@@ -15,7 +16,7 @@ import { sourceOnNet } from "@/components/computer/sources"
 import { decodeOneWire } from "@/sim/onewire"
 import { Capture, i2cBus } from "../lib/edge-capture"
 
-const ctxOf = (doc: ReturnType<typeof builder>["doc"]) => ({ objects: doc.objects, nets: buildNets(doc.objects, doc.wires, GRID), defOf: (o: { def: string }) => getDef(o.def) })
+const ctxOf = (doc: ReturnType<typeof builder>["doc"]) => ({ objects: doc.objects, nets: wiringOf(new WireGraph(), { ...doc, objects: [...doc.objects], wires: [...doc.wires] }).nets, defOf: (o: { def: string }) => getDef(o.def) })
 
 describe("Auto reads an address only with a part that is on the bus", () => {
   it("the decoders a net's parts give: none for bare pull-ups, the EEPROM's with one, no saying with a second board", () => {

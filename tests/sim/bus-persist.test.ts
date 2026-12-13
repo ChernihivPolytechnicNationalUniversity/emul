@@ -10,21 +10,18 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { buildNets } from "@/schematic/nets"
+import { removed, wiringOf } from "@/schematic/wire-edits"
+import { WireGraph } from "@/schematic/wires/graph"
 import { getDef } from "@/schematic/registry"
 import { pinKey, type PlacedObject, type SavedBus, type Schematic } from "@/schematic/types"
 import { detectBuses, resolveBus, savedBus } from "@/components/bus/bus-model"
 import { checkedBuses } from "@/schematic/use-schematic"
 import { join, split } from "@/collab/elements"
 
-const ctxOf = (doc: Schematic) => ({ objects: doc.objects, nets: buildNets(doc.objects, doc.wires, GRID), defOf: (o: PlacedObject) => getDef(o.def) })
+const ctxOf = (doc: Schematic) => ({ objects: doc.objects, nets: wiringOf(new WireGraph(), { ...doc, objects: [...doc.objects], wires: [...doc.wires] }).nets, defOf: (o: PlacedObject) => getDef(o.def) })
 
-/** The part gone from the field, and its wires with it (as the editor removes them). */
-const without = (doc: Schematic, ...ids: string[]): Schematic => ({
-  ...doc,
-  objects: doc.objects.filter((o) => !ids.includes(o.id)),
-  wires: doc.wires.filter((w) => !ids.some((id) => JSON.stringify(w).includes(`"${id}"`))),
-})
+/** The part gone from the field, as the editor removes it: its wires stay where they were drawn. */
+const without = (doc: Schematic, ...ids: string[]): Schematic => removed({ ...doc, objects: [...doc.objects], wires: [...doc.wires] }, new Set(ids), new Set())
 
 /** An Uno's A4/A5 to an EEPROM and an OLED: in a chain through the EEPROM, or each wired to the Uno. */
 function bench(shape: "chain" | "star") {
@@ -40,7 +37,8 @@ function bench(shape: "chain" | "star") {
   // Watched from the EEPROM's SDA wire, as a student right-clicks it.
   const ctx = ctxOf(doc)
   const [guess] = detectBuses(ctx.nets.netOfPin(pinKey(rom.id, "SDA"))!, ctx)
-  const saved = savedBus(guess, "b1", "I2C1", "#d946ef", ctx)
+  // The EEPROM's pins as the ones picked, whichever the net lists first.
+  const saved = savedBus({ ...guess, pins: { sda: pinKey(rom.id, "SDA"), scl: pinKey(rom.id, "SCL") } }, "b1", "I2C1", "#d946ef", ctx)
   return { doc, uno, rom, oled, saved }
 }
 
@@ -70,9 +68,9 @@ describe("resolving a saved bus against the field", () => {
     expect(bus.device).toBe(uno.id)
   })
 
-  it("chain: the EEPROM removed takes the wires through it; the Uno's pins are wired to nothing: partial, both loose", () => {
+  it("chain: the EEPROM removed with every wire selected too; the Uno's pins are wired to nothing: partial, both loose", () => {
     const { doc, uno, rom, saved } = bench("chain")
-    const bus = resolveBus(saved, ctxOf(without(doc, rom.id)))
+    const bus = resolveBus(saved, ctxOf(removed({ ...doc, objects: [...doc.objects], wires: [...doc.wires] }, new Set([rom.id]), new Set(doc.wires.map((w) => w.id)))))
     expect(bus.state).toBe("partial")
     expect(bus.loose).toEqual(["sda", "scl"])
     expect(bus.pins.sda).toBe(pinKey(uno.id, "AD-5"))

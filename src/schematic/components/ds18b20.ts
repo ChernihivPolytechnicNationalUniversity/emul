@@ -52,7 +52,7 @@ export const DS18B20: ComponentDef = {
   width: W,
   height: H,
   pins: [
-    { id: "GND", label: "GND", x: 1, y: H, side: "bottom", labelAt: "left", kind: "gnd", stub: 0.6, note: "Ground (pin 1)" },
+    { id: "GND", label: "GND", x: 1, y: H, side: "bottom", labelAt: "left", kind: "gnd", note: "Ground (pin 1)" },
     {
       id: "DQ",
       label: "DQ",
@@ -61,11 +61,10 @@ export const DS18B20: ComponentDef = {
       side: "bottom",
       labelAt: "bottom",
       kind: "digital",
-      stub: 0.6,
       bus: { protocol: "onewire", role: "dq" },
       note: "1-Wire data, open drain: needs a pull-up (4.7 kΩ to VDD); in parasite power it also feeds the die (pin 2)",
     },
-    { id: "VDD", label: "VDD", x: 3, y: H, side: "bottom", labelAt: "right", kind: "power", stub: 0.6, note: "3.0–5.5 V, or tied to ground for parasite power (pin 3)" },
+    { id: "VDD", label: "VDD", x: 3, y: H, side: "bottom", labelAt: "right", kind: "power", note: "3.0–5.5 V, or tied to ground for parasite power (pin 3)" },
   ],
   body: [
     { type: "path", d: bodyPath(), fill: "chip" },
