@@ -70,6 +70,21 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
     onReset: () => set(setHeight(layout, DEFAULT_HEIGHT)),
   }
 
+  const root = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return
+    const html = document.documentElement
+    const put = () => html.style.setProperty("--dock-height", `${el.getBoundingClientRect().height}px`)
+    put()
+    const seen = new ResizeObserver(put)
+    seen.observe(el)
+    return () => {
+      seen.disconnect()
+      html.style.removeProperty("--dock-height")
+    }
+  }, [])
+
   const split = isSplit(layout)
   const panes: Pane[] = split ? [0, 1] : [0]
   const body = React.useRef<HTMLDivElement>(null)
@@ -94,6 +109,7 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
 
   return (
     <div
+      ref={root}
       data-slot="dock"
       {...props}
       className={cn("relative flex flex-col border-t bg-card text-card-foreground", layout.maximized ? "min-h-0 flex-1" : "shrink-0", className)}

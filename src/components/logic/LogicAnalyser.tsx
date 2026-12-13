@@ -2,6 +2,7 @@ import * as React from "react"
 import { CrosshairIcon, PauseIcon, PinIcon, PlayIcon, TableIcon, XIcon } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { OverflowRow } from "@/components/ui/overflow-row"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -30,6 +31,7 @@ const readOpen = () => {
 }
 
 const ROW = 34
+const TIME_PREFIXES: readonly (readonly [number, string])[] = [[1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"]]
 const LABEL_W = 0
 /** A board's mark across the waveform (a reset, an outage, a new image): amber, the colour of a note, not of a fault. */
 const MARK_COLOR = "#f59e0b"
@@ -200,7 +202,13 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
     ctx.strokeStyle = fg
     ctx.fillStyle = fg
     ctx.font = "10px ui-monospace, monospace"
-    ctx.textAlign = "center"
+    ctx.textAlign = "left"
+    const [scale, prefix] = TIME_PREFIXES.find(([k]) => span * 0.9 >= k) ?? TIME_PREFIXES[TIME_PREFIXES.length - 1]
+    const decimals = Math.min(3, Math.max(0, Math.ceil(-Math.log10(span / 10 / scale) - 1e-9)))
+    const tick = (i: number) => `−${((span * (1 - i / 10)) / scale).toFixed(decimals)} ${prefix}s`
+    const widest = Math.max(...Array.from({ length: 9 }, (_, k) => ctx.measureText(tick(k + 1)).width))
+    const division = (w - LABEL_W) / 10
+    const every = [1, 2, 5, 10].find((k) => k * division >= widest + 8) ?? 10
     for (let i = 0; i <= 10; i++) {
       const xx = Math.round(LABEL_W + (i / 10) * (w - LABEL_W)) + 0.5
       ctx.globalAlpha = 0.12
@@ -208,9 +216,9 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
       ctx.moveTo(xx, 0)
       ctx.lineTo(xx, h)
       ctx.stroke()
-      if (i > 0 && i < 10) {
+      if (i > 0 && i < 10 && i % every === 0 && xx + 3 + ctx.measureText(tick(i)).width <= w) {
         ctx.globalAlpha = 0.5
-        ctx.fillText(`−${formatSI(span * (1 - i / 10), "s", 2)}`, xx, h - 3)
+        ctx.fillText(tick(i), xx + 3, h - 3)
       }
     }
     ctx.restore()
@@ -595,9 +603,8 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
 
   return (
     <div ref={root} data-slot="logic-analyser" {...props} className={cn("@container/logic relative flex min-h-0 min-w-0 flex-1 flex-col bg-card text-card-foreground", className)}>
-      {/* A narrow pane (a phone, a split dock) cannot fit the controls in one row: they wrap, the channels last, scrolling sideways in what is left. The pane's width decides, not the window's. */}
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 @max-4xl/logic:h-auto @max-4xl/logic:flex-wrap @max-4xl/logic:gap-1.5 @max-4xl/logic:py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto @max-4xl/logic:order-last @max-4xl/logic:min-w-40">
+      <OverflowRow leadMin={160} label="More analyser controls">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {channels.map((c) => (
             <span key={c.id} className="flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-1.5 text-[0.6875rem] tabular-nums" style={{ borderColor: c.color }}>
               <span className="size-2 rounded-full" style={{ background: c.color }} />
@@ -621,7 +628,7 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
               )}
             </span>
           ))}
-          {channels.length === 0 && <span className="text-[0.6875rem] text-muted-foreground">Put the probe (M) on a signal; hold it to add channels.</span>}
+          {channels.length === 0 && <span className="truncate text-[0.6875rem] text-muted-foreground" title="Put the probe (M) on a signal; hold it to add channels.">Put the probe (M) on a signal; hold it to add channels.</span>}
         </div>
         {busDecoders.length > 0 && (
           <DropdownMenu>
@@ -821,7 +828,7 @@ export function LogicAnalyser({ className, store, session, version, channels, sp
           </TooltipTrigger>
           <TooltipContent>{held ? "Follow the newest samples again" : "Hold the screen (drag to pan, wheel to zoom)"}</TooltipContent>
         </Tooltip>
-      </div>
+      </OverflowRow>
       <div className="relative min-h-0 flex-1">
         <canvas
           ref={canvas}

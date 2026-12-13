@@ -39,6 +39,7 @@ const NARROW = 760
 /** The toolbar's widths with everything on it, and with the view, Time and Break folded into ⋯. */
 const TOOLBAR_FULL = 900
 const TOOLBAR_COMPACT = 600
+const TOOLBAR_NARROW = 440
 const VIEW_LABEL = { text: "Text", hex: "Hex", both: "Hex and text" } as const
 const ROW_H = 18
 
@@ -253,8 +254,8 @@ function PortList({ sources, store, hidStore, selected, onSelect, onLocate }: { 
 function PortPicker({ sources, selected, onSelect }: { sources: SerialSource[]; selected: string; onSelect: (id: string) => void }) {
   return (
     <Select value={selected} items={sources.map((s) => ({ value: s.id, label: `${s.name} ${s.ref}` }))} onValueChange={(v) => v && onSelect(v)}>
-      <SelectTrigger size="sm" className="h-6 w-32 shrink-0 text-[0.6875rem]" aria-label="Port">
-        <SelectValue />
+      <SelectTrigger size="sm" className="h-6 w-32 min-w-16 shrink text-[0.6875rem]" aria-label="Port">
+        <SelectValue className="min-w-0 truncate" />
       </SelectTrigger>
       <SelectContent>
         {sources.map((s) => (
@@ -301,6 +302,7 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
   const barWidth = useElementSize(bar).width || 1200
   const compact = barWidth < TOOLBAR_FULL
   const tight = barWidth < TOOLBAR_COMPACT
+  const narrow = barWidth < TOOLBAR_NARROW
   return (
     <div ref={bar} className="flex h-8 shrink-0 items-center gap-1.5 overflow-hidden border-b px-2 text-[0.6875rem]">
       {sources ? (
@@ -401,24 +403,39 @@ function Toolbar({ source, sources, prefs, setPrefs, live, onSelect, onLine, onB
         <TooltipContent>Hold the PC's TX at space for a frame and a bit (a UART break)</TooltipContent>
       </Tooltip>
       )}
-      <Tooltip>
-        <TooltipTrigger render={<Button variant="ghost" size="icon-xs" onClick={onClear} aria-label="Clear" />}>
-          <EraserIcon />
-        </TooltipTrigger>
-        <TooltipContent>Clear this port's log</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger render={<Button variant="ghost" size="icon-xs" onClick={onLocate} aria-label={`Show ${source.ref} on the bench`} />}>
-          <CrosshairIcon />
-        </TooltipTrigger>
-        <TooltipContent>Show {source.ref} on the bench</TooltipContent>
-      </Tooltip>
+      {!narrow && (
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-xs" className="shrink-0" onClick={onClear} aria-label="Clear" />}>
+            <EraserIcon />
+          </TooltipTrigger>
+          <TooltipContent>Clear this port's log</TooltipContent>
+        </Tooltip>
+      )}
+      {!narrow && (
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-xs" className="shrink-0" onClick={onLocate} aria-label={`Show ${source.ref} on the bench`} />}>
+            <CrosshairIcon />
+          </TooltipTrigger>
+          <TooltipContent>Show {source.ref} on the bench</TooltipContent>
+        </Tooltip>
+      )}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Port options" />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="shrink-0" aria-label="Port options" />}>
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
           {/* What the toolbar had no room for. */}
+          {narrow && (
+            <>
+              <DropdownMenuItem onClick={onClear}>
+                <EraserIcon /> Clear this port's log
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onLocate}>
+                <CrosshairIcon /> Show {source.ref} on the bench
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {tight && port && (
             <>
               {(["dtr", "rts"] as const).map((line) => (
@@ -704,10 +721,10 @@ function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialS
         aria-label={`Send to ${source.name}`}
         aria-invalid={invalid || undefined}
         disabled={!enabled}
-        className="h-7 min-w-24 flex-1 font-mono text-xs md:text-xs"
+        className="h-7 min-w-16 flex-1 font-mono text-xs md:text-xs"
       />
       <Select value={prefs.eol} items={LINE_ENDINGS.map((e) => ({ value: e.value, label: e.label }))} onValueChange={(v) => v && setPrefs({ eol: v as LineEnding })}>
-        <SelectTrigger size="sm" className="h-6 w-24 shrink-0 text-[0.6875rem]" aria-label="Line ending">
+        <SelectTrigger size="sm" className="h-6 w-24 shrink-0 text-[0.6875rem] max-[360px]:w-20" aria-label="Line ending">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="end">
@@ -718,8 +735,8 @@ function SendBar({ source, prefs, setPrefs, enabled, onSend }: { source: SerialS
           ))}
         </SelectContent>
       </Select>
-      <Button type="submit" size="sm" variant="outline" className="h-7" disabled={!enabled || invalid}>
-        <SendHorizontalIcon /> Send
+      <Button type="submit" size="sm" variant="outline" className="h-7 shrink-0" aria-label="Send" disabled={!enabled || invalid}>
+        <SendHorizontalIcon /> <span className="max-[360px]:sr-only">Send</span>
       </Button>
     </form>
   )

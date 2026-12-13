@@ -2,6 +2,7 @@ import * as React from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CrosshairIcon, DownloadIcon, EllipsisIcon, SearchIcon, Trash2Icon, SendHorizontalIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { OverflowRow } from "@/components/ui/overflow-row"
 import { downloadBlob } from "@/lib/download"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -108,8 +109,6 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
   const root = React.useRef<HTMLDivElement>(null)
   const header = React.useRef<HTMLDivElement>(null)
   const width = useElementSize(root).width || 1200
-  /** Too narrow for the chips beside the tools (search, count, Errors, Clear, CSV take about 560 px). */
-  const narrow = width < 760
   const [, bump] = React.useReducer((n: number) => n + 1, 0)
   const { bus: only, run: onlyRun, errorsOnly, query } = session.view
   const setView = (v: Partial<BusSession["view"]>) => {
@@ -220,10 +219,8 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
 
   return (
     <div ref={root} data-slot="bus-panel" {...props} className={cn("flex min-h-0 flex-1 flex-col bg-card text-[0.6875rem] text-card-foreground", className)}>
-      {/* A narrow pane (the dock split, a phone) puts the buses' chips on a row of their own, under the tools:
-          squeezed beside the search they were cut down to their first letter. */}
-      <div className={cn("flex shrink-0 items-center gap-2 border-b px-2", narrow ? "flex-wrap gap-y-1 py-1" : "h-8")}>
-        <div className={cn("flex min-w-0 items-center gap-1 overflow-x-auto", narrow ? "order-last basis-full" : "min-w-28 flex-1")} role="toolbar" aria-label="Watched buses">
+      <OverflowRow leadMin={112} label="More bus controls">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="toolbar" aria-label="Watched buses">
           <Chip active={!only} onClick={() => setView({ bus: null })}>
             All
           </Chip>
@@ -237,7 +234,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
           ))}
           {buses.length === 0 && removed.length === 0 && <span className="truncate text-muted-foreground">Right-click a wire of an I²C, SPI or 1-Wire bus → Watch bus…</span>}
         </div>
-        <div className={cn("relative shrink", narrow ? "min-w-24 flex-1" : "w-44")}>
+        <div className="relative w-40">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
@@ -323,7 +320,7 @@ export function BusPanel({ session, version, buses, onBusChange, onRemove, onLoc
         <Button variant="outline" size="xs" className="h-6 shrink-0 px-2 text-[0.6875rem]" disabled={!shownRows.length} onClick={exportCsv}>
           <DownloadIcon /> CSV
         </Button>
-      </div>
+      </OverflowRow>
       {/* A watched bus that says nothing (B11): told once it has had the time, not as a fault (no badge). */}
       {buses.flatMap((b) => {
         const q = session.quietOf(b.id)

@@ -2927,10 +2927,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             sim={sim}
             speed={speed}
             started={started}
-            scopeOpen={scopeOpen}
-            logicOpen={logicOpen}
-            onScopeToggle={() => toggleTab("scope")}
-            onLogicToggle={() => toggleTab("logic")}
             onToggle={() => setSimRunning((r) => !r)}
             onRestart={restartBench}
             onSpeedChange={setSpeed}

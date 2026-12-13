@@ -1,6 +1,7 @@
 import * as React from "react"
 import { DownloadIcon, PauseIcon, PinIcon, PlayIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { OverflowRow } from "@/components/ui/overflow-row"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -724,9 +725,8 @@ export function Scope({
 
   return (
     <div data-slot="scope" className={cn("relative flex min-h-0 flex-1 flex-col bg-card text-card-foreground", className)} style={style} {...props}>
-      {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-md:order-last max-md:basis-full">
+      <OverflowRow leadMin={112} label="More scope controls">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {channels.map((c) => (
             <span
               key={c.id}
@@ -753,7 +753,7 @@ export function Scope({
               )}
             </span>
           ))}
-          {channels.length === 0 && <span className="text-[0.6875rem] text-muted-foreground">Put the probe (M) on a point to get a trace.</span>}
+          {channels.length === 0 && <span className="truncate text-[0.6875rem] text-muted-foreground" title="Put the probe (M) on a point to get a trace.">Put the probe (M) on a point to get a trace.</span>}
           {mode === "xy" && channels.length === 1 && (
             <span className="text-[0.6875rem] text-muted-foreground">XY needs two channels: hold this one, then probe the second.</span>
           )}
@@ -827,7 +827,7 @@ export function Scope({
           </TooltipTrigger>
           <TooltipContent>Save everything the scope holds as CSV (time, and each channel's trough and peak per sample)</TooltipContent>
         </Tooltip>
-      </div>
+      </OverflowRow>
       <div className="relative min-h-0 flex-1">
         <canvas
           ref={canvas}
