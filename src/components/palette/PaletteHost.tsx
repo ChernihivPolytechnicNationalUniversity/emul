@@ -247,7 +247,7 @@ function BottomSheet({ open, onOpenChange, sidebar, hasField, fieldSlot, fieldCo
           setDetent("half")
           onOpenChange(true)
         }}
-        className="fixed right-3 bottom-20 z-40 flex size-14 items-center justify-center rounded-2xl bg-foreground text-background shadow-lg active:scale-95 [&>svg]:size-6"
+        className="fixed right-3 bottom-[calc(var(--dock-height,0px)+5rem)] z-40 flex size-14 items-center justify-center rounded-2xl bg-foreground text-background shadow-lg active:scale-95 [&>svg]:size-6"
       >
         <PlusIcon />
         {!!fieldCount && <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-semibold text-white tabular-nums ring-2 ring-background">{fieldCount}</span>}

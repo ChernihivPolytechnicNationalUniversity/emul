@@ -28,6 +28,7 @@ const cubeTexture = glob(() => import.meta.glob("../../firmware/lcd/cube/texture
 const sketches = glob(() => import.meta.glob("../../firmware/arduino/examples/*/*.{ino,h,cpp}", { query: "?raw", import: "default" }) as Raw)
 const netduino = glob(() => import.meta.glob("../../firmware/netduino/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const discovery = glob(() => import.meta.glob("../../firmware/discovery/*/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
+const tinyusb = glob(() => import.meta.glob("../../firmware/stm32/tinyusb-cdc-hid/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const retarget = glob(() => import.meta.glob("../../firmware/lcd/retarget.c", { query: "?raw", import: "default" }) as Raw)
 
 const MAIN_H = '#ifndef MAIN_H\n#define MAIN_H\n\n#include "stm32f4xx_hal.h"\n\n#endif /* MAIN_H */\n'
@@ -56,6 +57,13 @@ async function under(files: Raw, prefix: string): Promise<SourceFile[]> {
 
 /** The Netduino Plus 2 example (`firmware/netduino`): Core/ with its own hal_conf for the 25 MHz HSE. */
 export const netduinoProject: ProjectLoader = () => under(netduino, "../../firmware/netduino/")
+
+/**
+ * TinyUSB 0.21.0 on a Black Pill (`firmware/stm32/tinyusb-cdc-hid`): a CDC port and a keyboard. The
+ * build service brings TinyUSB in for a program that includes tusb.h; the project has its
+ * tusb_config.h, descriptors and main, as TinyUSB's own examples do.
+ */
+export const tinyusbProject: ProjectLoader = () => under(tinyusb, "../../firmware/stm32/tinyusb-cdc-hid/")
 
 /** One of the STM32F4-Discovery examples (`firmware/discovery/<name>`), Core/ only. */
 export const discoveryProject =

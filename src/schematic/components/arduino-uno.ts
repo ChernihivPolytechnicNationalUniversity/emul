@@ -139,7 +139,7 @@ const icsp: PinDef[] = ICSP_ROWS.map(([pin, label, mcu]) => {
 const USB_FACE_X = 0
 const pins: PinDef[] = [
   { id: "VCP-TX", label: "TX", ...cell({ x: USB_FACE_X, y: 4 * PITCH }), side: "left", labelAt: "right", kind: "digital", signal: "ATmega16U2 RXD1", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", printed: true, hostSerial: "in" },
-  { id: "VCP-RX", label: "RX", ...cell({ x: USB_FACE_X, y: 8 * PITCH }), side: "left", labelAt: "right", kind: "digital", signal: "ATmega16U2 TXD1", note: "The 16U2's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB", printed: true, hostSerial: "out" },
+  { id: "VCP-RX", label: "RX", ...cell({ x: USB_FACE_X, y: 8 * PITCH }), side: "left", labelAt: "right", kind: "digital", signal: "ATmega16U2 TXD1", note: "The 16U2's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB", printed: true, hostSerial: "out", hostChip: "ATmega16U2", hostDtr: "$dtr", hostBaud: 9600 },
   // The jack, as the Open746I-C's 5VDC: its centre pin at the mouth; the supply's minus goes to any GND.
   { id: "JACK", label: "DC", ...cell({ x: JACK.mouth, y: JACK.y }), side: "left", labelAt: "right", kind: "power", signal: "PWRIN", connector: "X1", connectorPin: 2, note: "The 2.1 mm jack's centre pin, plus: 7–12 V recommended, through D1 (M7) to VIN. Its sleeve is the board's ground: the supply's minus to any GND", printed: true },
   ...strip("IOH"),
@@ -251,8 +251,10 @@ const model: ModelElement[] = [
   { kind: "R", a: "IOL-2", b: "VCP-TX", value: RN, label: "RN4B" },
   ...activityLed("VCP-TX", "TXLED", "TX LED"),
   ...activityLed("VCP-RX", "RXLED", "RX LED"),
-  // DTR (PD7) idles high and couples into RESET through C5 while RESET-EN is joined.
-  { kind: "R", a: V5, b: "$dtr", value: U2.outOhms, hidden: true },
+  // DTR (PD7) idles high and goes low while the PC asserts DTR (a port opened by the IDE's
+  // monitor); C5 couples that edge into RESET while RESET-EN is joined: the auto-reset.
+  { kind: "GPIO", node: "$dtr", vddNode: V5, drive: { ohms: U2.outOhms }, label: "ATmega16U2 DTR (PD7)" },
+  { kind: "R", a: V5, b: "$dtr", value: U2.pullUp, hidden: true },
   { kind: "SW", a: "$dtr", b: "$dtrc", part: "RESET-EN", closed: "on", label: "RESET-EN" },
   { kind: "C", a: "$dtrc", b: RESET, value: 100e-9, label: "C5" },
   // RESET: RN1D to +5V with D2 across it, the button to ground.
@@ -323,7 +325,7 @@ export const arduinoUno: ComponentDef = {
     //   lock 0x0F
     Fuses: "As Arduino programs them",
     // Not modelled: the boot loader (Optiboot): the boot section is empty, so a reset runs straight into the sketch; the
-    //   ATmega16U2's own firmware and USB (DTR auto-reset when a port opens, the TX/RX LEDs' pulse stretch, ICSP1, JP2); the
+    //   ATmega16U2's own firmware and USB beyond the port the PC opens and its DTR (the TX/RX LEDs' pulse stretch, ICSP1, JP2); the
     //   USB ESD varistors and the ferrite; L2, AVCC's 10 µH filter (159 kHz with C10, beyond the solver's step)
     // Source: Arduino UNO Rev3e schematic and Eagle files (A000066), A000066 datasheet, Arduino AVR boards.txt
   },
@@ -360,7 +362,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "RESET button holds the sketch", test: "tests/sim/uno-bench.test.ts" },
       { what: "Sketches compile for the Uno", test: "tests/firmware/arduino-sketch.test.ts" },
     ],
-    notModelled: [{ what: "No Optiboot boot loader" }, { what: "No ATmega16U2 firmware or USB" }, { what: "No DTR auto-reset" }, { what: "No USB varistors or ferrite" }, { what: "No L2 AVCC filter" }, { what: "No ICSP programming" }],
+    notModelled: [{ what: "No Optiboot boot loader" }, { what: "No 16U2 USB beyond serial" }, { what: "No USB varistors or ferrite" }, { what: "No L2 AVCC filter" }, { what: "No ICSP programming" }],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

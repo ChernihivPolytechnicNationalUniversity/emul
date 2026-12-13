@@ -42,6 +42,20 @@ const CR_PLLSAION = 1 << 28
 const CR_PLLSAIRDY = 1 << 29
 /** CFGR.I2SSRC: the I²S clock from the external I2S_CKIN pad instead of PLLI2S (RM0090 §6.3.3, §7.3.3). */
 const CFGR_I2SSRC = 1 << 23
+/** F7 DCKCFGR2.CK48MSEL (RM0385 §5.3.25): PLL48CLK from PLLSAI's P output (1) instead of the main PLL's Q (0). */
+const DCKCFGR2_CK48MSEL = 1 << 27
+
+/**
+ * The F746's DCKCFGR2 kernel clock selections the model does not follow (RM0385 §5.3.25): the
+ * UARTs, I²Cs, HDMI-CEC and SDMMC1 run on their reset choice whatever is written here, so any
+ * other choice is reported. LPTIM1SEL and CK48MSEL are modelled.
+ */
+const DCKCFGR2_UNMODELLED: { name: string; shift: number; bits: number; sources: string[] }[] = [
+  ...["USART1", "USART2", "USART3", "UART4", "UART5", "USART6", "UART7", "UART8"].map((name, i) => ({ name: `${name}SEL`, shift: 2 * i, bits: 3, sources: ["APB clock", "SYSCLK", "HSI", "LSE"] })),
+  ...["I2C1", "I2C2", "I2C3", "I2C4"].map((name, i) => ({ name: `${name}SEL`, shift: 16 + 2 * i, bits: 3, sources: ["APB1 clock", "SYSCLK", "HSI", "a reserved value"] })),
+  { name: "CECSEL", shift: 26, bits: 1, sources: ["LSE", "HSI / 488"] },
+  { name: "SDMMC1SEL", shift: 28, bits: 1, sources: ["PLL48CLK", "SYSCLK"] },
+]
 
 const REGS: RegDef[] = [
   { name: "CR", offset: 0x00, reset: 0x00000083, rw: 0x150dff01 },
@@ -101,8 +115,14 @@ export class Rcc extends RegBlock {
   readonly timpreOnly: boolean
   /** F411 (RM0383 §6.3.20): PLLI2S has its own input divider PLLI2SM[5:0]; the F401 shares PLLCFGR.PLLM (RM0368 §6.3.20, bits 5:0 reserved). */
   readonly plli2sm: boolean
+  /**
+   * F7 (RM0385 §5.3.25, §5.3.23): the 48 MHz mux DCKCFGR2.CK48MSEL, between the main PLL's Q and
+   * PLLSAI's P output (PLLSAICFGR.PLLSAIP). The F42x/F43x have PLLSAI but neither its P output nor
+   * the mux: their PLL48CLK is PLLQ (RM0090 §6.2).
+   */
+  readonly ck48msel: boolean
 
-  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false) {
+  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false) {
     const regs = REGS.filter((d) => pllsai || d.name !== "PLLSAICFGR")
       .filter((d) => pllsai || timpreOnly || d.name !== "DCKCFGR")
       .map((d) => (d.name === "DCKCFGR" && timpreOnly ? { ...d, rw: 1 << 24 } : d))
@@ -114,6 +134,7 @@ export class Rcc extends RegBlock {
     this.pllsai = pllsai
     this.timpreOnly = timpreOnly
     this.plli2sm = plli2sm
+    this.ck48msel = ck48msel
   }
 
   apbClockOn(apb: 1 | 2, bit: number): boolean {
@@ -302,11 +323,18 @@ export class Rcc extends RegBlock {
         if (v !== old) this.bump()
         return v
       }
+      case "DCKCFGR2":
+        if (this.ck48msel)
+          for (const f of DCKCFGR2_UNMODELLED) {
+            const v = (next >>> f.shift) & f.bits
+            if (v && v !== ((old >>> f.shift) & f.bits)) this.onUnsupported(`${f.name.slice(0, -3)} kernel clock from ${f.sources[v]} (RCC_DCKCFGR2.${f.name} = ${v})`)
+          }
+        if (next !== old) this.bump()
+        return
       case "PLLCFGR":
       case "PLLI2SCFGR":
       case "PLLSAICFGR":
       case "DCKCFGR":
-      case "DCKCFGR2":
         if (next !== old) this.bump()
         return
       case "APB1ENR":
@@ -370,21 +398,50 @@ export class Rcc extends RegBlock {
   }
 
   /**
+   * Where PLL48CLK comes from: the main PLL's Q output, or on the F7 PLLSAI's P output while
+   * DCKCFGR2.CK48MSEL is set (RM0385 §5.3.25, Figure 13 "Clock tree"). Null on a chip without the
+   * mux, whose only source is PLLQ (RM0090 §6.2).
+   */
+  pll48Source(): "PLLQ" | "PLLSAI P" | null {
+    if (!this.ck48msel) return null
+    return this.get("DCKCFGR2") & DCKCFGR2_CK48MSEL ? "PLLSAI P" : "PLLQ"
+  }
+
+  /**
+   * PLL48CLK, the USB OTG FS / SDIO / RNG clock, which must be 48 MHz for USB: the main PLL's Q
+   * output while the PLL is locked (RM0090 §6.2: f(VCO) / PLLQ), or on the F7 with CK48MSEL set
+   * PLLSAI's P output while PLLSAI is locked: f(PLLSAI VCO) / PLLSAIP, PLLSAIP being 2, 4, 6 or 8
+   * (RM0385 §5.3.23, §5.3.25).
+   */
+  pll48Hz(): number {
+    if (this.pll48Source() === "PLLSAI P") {
+      if (!(this.regs[0] & CR_PLLSAIRDY)) return 0
+      const p = (((this.get("PLLSAICFGR") >>> 16) & 3) + 1) * 2
+      return this.pllsaiVcoHz() / p
+    }
+    if (!(this.regs[0] & CR_PLLRDY)) return 0
+    return this.pllOutput().q
+  }
+
+  /** PLLSAI's VCO: the main PLL's input (PLLSRC / PLLM) times PLLSAIN (RM0090 §6.3.24, RM0385 §5.3.23). */
+  private pllsaiVcoHz(): number {
+    const cfg = this.get("PLLCFGR")
+    const m = cfg & 0x3f
+    const src = cfg & (1 << 22) ? this.hseHz() : HSI_HZ
+    return m === 0 ? 0 : (src / m) * ((this.get("PLLSAICFGR") >>> 6) & 0x1ff)
+  }
+
+  /**
    * LCD-TFT pixel clock: PLLSAI's R output through DCKCFGR's PLLSAIDIVR (RM0090 §6.3.24,
-   * RM0385 §5.3.25). Zero while PLLSAI is off or the LTDC has no clock (APB2ENR.LTDCEN).
+   * RM0385 §5.3.24). Zero while PLLSAI is off or the LTDC has no clock (APB2ENR.LTDCEN).
    */
   ltdcHz(): number {
     if (!this.pllsai || !(this.regs[0] & CR_PLLSAION)) return 0
     if (!(this.get("APB2ENR") & (1 << 26))) return 0
-    const cfg = this.get("PLLCFGR")
-    const m = cfg & 0x3f
-    const src = cfg & (1 << 22) ? this.hseHz() : HSI_HZ
-    const sai = this.get("PLLSAICFGR")
-    const n = (sai >>> 6) & 0x1ff
-    const r = (sai >>> 28) & 7
+    const r = (this.get("PLLSAICFGR") >>> 28) & 7
     const divr = 2 ** (((this.get("DCKCFGR") >>> 16) & 3) + 1)
-    if (m === 0 || r === 0) return 0
-    return ((src / m) * n) / r / divr
+    if (r === 0) return 0
+    return this.pllsaiVcoHz() / r / divr
   }
 
   /**

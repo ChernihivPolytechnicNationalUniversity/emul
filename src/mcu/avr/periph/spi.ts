@@ -8,6 +8,7 @@
  * (CPHA = 1), MISO is sampled on the sampling edges, SPIF rises after the sixteenth edge.
  * A slave follows the edges the circuit puts on SCK (through the pin synchronizer).
  */
+import type { BusLine } from "@/sim/core-host"
 import { Peripheral, type AvrBus } from "../io"
 import type { AvrMcu } from "../mcu"
 import type { PinOverride } from "../port"
@@ -73,6 +74,20 @@ export class Spi extends Peripheral {
 
   private get enabled() {
     return (this.spcr & 0x40) !== 0
+  }
+  /**
+   * SPE set: the pads the block overrides (B11, T2). A master's SS is a GPIO the sketch toggles
+   * (§19.3.1), so only a slave's SS is the block's; the clock and data pads are its own either way.
+   */
+  busLine(): BusLine | null {
+    if (!this.enabled || this.mcu.powerReduced(this.spec.prr)) return null
+    const pad = (p: readonly [number, number]) => ({ port: p[0], pin: p[1] })
+    const { sck, mosi, miso, ss } = this.spec.pins
+    return {
+      name: this.name,
+      protocol: "spi",
+      pads: [{ pad: pad(sck), role: "sck" }, { pad: pad(mosi), role: "mosi" }, { pad: pad(miso), role: "miso" }, ...(this.isMaster ? [] : [{ pad: pad(ss), role: "cs" as const }])],
+    }
   }
   private get isMaster() {
     return (this.spcr & 0x10) !== 0
@@ -183,6 +198,10 @@ export class Spi extends Peripheral {
     this.received = this.shiftIn
     this.spif = true
     this.bits = 0
+    // One 8-bit shift register (§19.2): what came in is what goes out next unless SPDR is
+    // written. The slave's next first bit goes out on the byte's last trailing edge, as any bit.
+    this.shiftOut = this.shiftIn
+    this.shiftIn = 0
   }
 
   // --- slave and SS ------------------------------------------------------------------------------

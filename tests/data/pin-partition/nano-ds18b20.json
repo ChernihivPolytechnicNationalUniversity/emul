@@ -1,0 +1,19 @@
+{
+  "source": "example nano-ds18b20",
+  "objects": [
+    "ground@-3,16 (ground)",
+    "ground@12,10 (ground)",
+    "R1 (resistor)",
+    "TERM1 (serial-terminal)",
+    "U1 (arduino-nano)",
+    "U2 (ds18b20)"
+  ],
+  "nets": [
+    ["ground@-3,16.GND","U1.J2-2"],
+    ["ground@12,10.GND","U2.GND"],
+    ["R1.1","U1.J2-4","U2.VDD"],
+    ["R1.2","U1.J1-5","U2.DQ"],
+    ["TERM1.RX","U1.VCP-TX"],
+    ["TERM1.TX","U1.VCP-RX"]
+  ]
+}

@@ -230,6 +230,8 @@ export const olimexStm32H405: ComponentDef = {
   id: "olimex-stm32-h405",
   name: "Olimex STM32-H405",
   board: { vendor: "Olimex", mcu: "STM32F405RG", mhz: 168, volts: 3.3, tags: [], photo: "olimex-stm32-h405.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["LED", "user button", "USB", "JTAG"] },
+  // OTG FS on PA11/PA12 to the board's USB connector: plugged, the PC sees whatever the firmware makes of it.
+  nativeUsb: { part: "USB" },
   description: "STM32F405RG",
   keywords: ["STM32", "STM32F405RG", "Olimex", "H405", "Cortex-M4"],
   category: "boards",
@@ -350,7 +352,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "Supply current from DS8626 tables", test: "tests/sim/f405-boards-firmware.test.ts" },
       { what: "FT pads burn past VDD+4V", cite: { doc: "st-ds8626", page: 80, at: "Table 11" }, test: "tests/sim/stm32f405-pad-ratings.test.ts" },
     ],
-    notModelled: [{ what: "No USB or ST bootloader" }, { what: "No JTAG/SWD protocol" }, { what: "Ideal crystals, no load network" }, { what: "LM1117 regulator is static" }, { what: "No ESL or DC-bias curve" }, { what: "Bead impedance only at DC" }, { what: "VDDA current drawn from VDD" }, { what: "Core regulator ignores VOS, Standby" }, { what: "No pad switching current" }, { what: "U2/U3, C16/C17 not fitted" }],
+    notModelled: [{ what: "No ST bootloader" }, { what: "No JTAG/SWD protocol" }, { what: "Ideal crystals, no load network" }, { what: "LM1117 regulator is static" }, { what: "No ESL or DC-bias curve" }, { what: "Bead impedance only at DC" }, { what: "VDDA current drawn from VDD" }, { what: "Core regulator ignores VOS, Standby" }, { what: "No pad switching current" }, { what: "U2/U3, C16/C17 not fitted" }],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

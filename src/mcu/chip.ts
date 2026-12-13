@@ -255,6 +255,8 @@ const RM0090_FACTORY: MemoryRegion = { name: "FACTORY", base: 0x1fff7800, size: 
 
 const SYNTHETIC_UID_F40X: [number, number, number] = [0x00410032, 0x5732510d, 0x34313533]
 const SYNTHETIC_UID_F429: [number, number, number] = [0x00360027, 0x3235510f, 0x31343938]
+const SYNTHETIC_UID_F411: [number, number, number] = [0x0034003c, 0x3133510b, 0x38343235]
+const SYNTHETIC_UID_F401: [number, number, number] = [0x00290041, 0x3236510e, 0x30353131]
 
 const TWELVE_BIT_CODES = 4095
 
@@ -476,8 +478,12 @@ export const STM32F411CE: ChipProfile = {
     { name: "FLASH", base: 0x08000000, size: 512 * 1024, kind: "flash", aliases: [0x00000000] },
     { name: "SRAM", base: 0x20000000, size: 128 * 1024, kind: "ram" },
     { name: "SYSTEM", base: 0x1fff0000, size: 30 * 1024, kind: "rom" },
+    // RM0383 §3.6, §24.1–24.2: OTP at 0x1FFF7800, the unique ID at 0x1FFF7A10 and the flash size at 0x1FFF7A22, as on the F40x.
+    RM0090_FACTORY,
     { name: "OPT", base: 0x1fffc000, size: 16, kind: "rom" },
   ],
+  // DS10314 Table 72 (TS_CAL1/2 at 0x1FFF7A2C/2E), Table 75 (VREFIN_CAL at 0x1FFF7A2A).
+  factory: rm0090FactoryBytes(512, SYNTHETIC_UID_F411),
   // RM0383 Rev 4 §23.6.1: DEV_ID 0x431, REV_ID 0x1000 = revision A.
   idcode: 0x10000431,
   bootVector: 0x08000000,
@@ -555,6 +561,8 @@ const f401Memory = (flashKb: number, sramKb: number): MemoryRegion[] => [
   { name: "FLASH", base: 0x08000000, size: flashKb * 1024, kind: "flash", aliases: [0x00000000] },
   { name: "SRAM", base: 0x20000000, size: sramKb * 1024, kind: "ram" },
   { name: "SYSTEM", base: 0x1fff0000, size: 30 * 1024, kind: "rom" },
+  // RM0368 §3.6, §24.1–24.2: OTP, the unique ID at 0x1FFF7A10, the flash size at 0x1FFF7A22.
+  RM0090_FACTORY,
   { name: "OPT", base: 0x1fffc000, size: 16, kind: "rom" },
 ]
 
@@ -564,6 +572,7 @@ export const STM32F401CC: ChipProfile = {
   id: "stm32f401cc",
   name: "STM32F401CCU6",
   memory: f401Memory(256, 64),
+  factory: rm0090FactoryBytes(256, SYNTHETIC_UID_F401),
   idcode: 0x10010423,
   flash: { map: "v1", sectors: [16, 16, 16, 16, 64, 128].map((k) => k * 1024), banks: 1, system: { base: 0x1fff0000, size: 30 * 1024 }, optionBytes: 0x1fffc000, latencyBits: 4 },
   // DS9716 Tables 23/26 at 3.3 V: 0.235 mA/MHz over 1.9 mA, 0.159 mA/MHz over 2.1 mA.
@@ -576,6 +585,7 @@ export const STM32F401CE: ChipProfile = {
   id: "stm32f401ce",
   name: "STM32F401CEU6",
   memory: f401Memory(512, 96),
+  factory: rm0090FactoryBytes(512, SYNTHETIC_UID_F401),
   idcode: 0x10010433,
   flash: { map: "v1", sectors: [16, 16, 16, 16, 64, 128, 128, 128].map((k) => k * 1024), banks: 1, system: { base: 0x1fff0000, size: 30 * 1024 }, optionBytes: 0x1fffc000, latencyBits: 4 },
   // DS10086 Tables 23/26 at 3.3 V: 0.252 mA/MHz over 1.4 mA, 0.166 mA/MHz over 1.9 mA.

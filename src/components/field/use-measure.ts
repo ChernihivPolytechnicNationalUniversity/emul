@@ -56,6 +56,24 @@ export function useMeasure() {
     setHeld([...held, { id, tips: { a, b: tips.b }, color }])
     setTips({ a: null, b: null })
   }, [tips, held])
+  /**
+   * Hold channels on these points straight away (each against ground), as many as there are free:
+   * "Decode in Logic as UART" puts one on each line. Returns the channels' ids, in order.
+   */
+  const holdAt = React.useCallback(
+    (points: readonly ProbePoint[]): string[] => {
+      const used = new Set(held.map((c) => c.color))
+      const added: HeldChannel[] = []
+      for (const a of points.slice(0, MAX_HELD - held.length)) {
+        const color = CHANNEL_COLORS.find((c) => !used.has(c)) ?? CHANNEL_COLORS[0]
+        used.add(color)
+        added.push({ id: `ch${nextId.current++}`, tips: { a, b: null }, color })
+      }
+      if (added.length) setHeld([...held, ...added])
+      return added.map((c) => c.id)
+    },
+    [held],
+  )
   const release = React.useCallback((id: string) => setHeld((list) => list.filter((c) => c.id !== id)), [])
   const releaseAll = React.useCallback(() => setHeld([]), [])
 
@@ -88,5 +106,5 @@ export function useMeasure() {
     return list.length ? list : NO_PROBES
   }, [tips, held])
 
-  return { active, toggle, stop, tips, pick, clear, drop, probes, held, hold, release, releaseAll }
+  return { active, toggle, stop, tips, pick, clear, drop, probes, held, hold, holdAt, release, releaseAll }
 }

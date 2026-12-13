@@ -19,6 +19,8 @@ import { Exti, Gpio, GPIO_PORTS, type PadDrive } from "./periph/gpio"
 import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
 import { Dbgmcu, Dwt, Pwr, Syscfg } from "./periph/misc"
+import { Crc } from "./periph/crc"
+import { BxCan, CAN_PADS, CAN_SPECS } from "./periph/can"
 import { Rcc, type ClockSource, type ClockTree } from "./periph/rcc"
 import { Rtc } from "./periph/rtc"
 import { Iwdg, Wwdg } from "./periph/wdg"
@@ -32,6 +34,9 @@ import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c
 import { i2sMckPads, Spi, SPI_SPECS, spiPads, type SpiLine, type SpiPad } from "./periph/spi"
 import { connectTimers, Tim, TIM_LINE, TIM_SPECS, timAuxPads, timPads, type TimPad } from "./periph/tim"
 import { Usart, USART_SPECS, usartPads, type UsartPad } from "./periph/usart"
+import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
+import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
+import type { BusLine, UsartLine } from "@/sim/core-host"
 
 const LOAD_AVERAGED_OVER_SECONDS = 0.01
 const FLASH_BASE = 0x08000000
@@ -91,6 +96,8 @@ const AMBIENT_CELSIUS = 25
 const PVD_EXTI_LINE = 16
 const LPTIM_EXTI_LINE = 23
 const AHB1ENR_BKPSRAMEN = 18
+const AHB1ENR_CRCEN = 12
+const AHB2ENR_OTGFSEN = 7
 const VDDA_RESOLUTION = 1e-4
 const INTERNAL_PULL_OHMS = 40e3
 const FLOATING_NODE_LEAK_OHMS = 1e10
@@ -125,6 +132,9 @@ export class Stm32 {
   /** BOOT0 as the board has it at reset (BOOT1 is read off PB2). Nothing on the board: low, boot from flash. */
   boot0 = false
   readonly syscfg: Syscfg
+  readonly crc: Crc
+  /** bxCAN cells (none on the F401/F411). */
+  readonly can: BxCan[] = []
   readonly exti: Exti
   readonly gpio: Gpio[] = []
   readonly dwt: Dwt
@@ -132,6 +142,10 @@ export class Stm32 {
   readonly tim: Tim[] = []
   readonly lptim: Lptim | null
   readonly usart: Usart[] = []
+  /** Each USART's TX/RX pads, as the datasheet's alternate-function table lists them. */
+  private readonly usartPadsOf = new Map<Usart, UsartPad[]>()
+  private readonly spiPadsOf = new Map<Spi, SpiPad[]>()
+  private readonly i2cPadsOf = new Map<I2c, I2cPad[]>()
   readonly spi: Spi[] = []
   readonly i2c: I2c[] = []
   readonly dma: Dma[] = []
@@ -146,6 +160,11 @@ export class Stm32 {
   readonly dma2d = new Dma2d()
   readonly iwdg = new Iwdg()
   readonly wwdg = new Wwdg()
+  /** The USB OTG FS core in device mode, and the PC at the other end of its cable. */
+  readonly otg: OtgFs
+  readonly usbHost: UsbHost
+  /** Keeps the core and the host on the schedule: the host's next transaction, the core's suspend and SOF timers. */
+  private readonly usbLink: Clocked
   /** Why the core last reset, for RCC's CSR flags. */
   private resetCause: ResetCause = "por"
   /** Resets since the firmware was loaded, other than power-on, and the last one's cause. */
@@ -188,7 +207,8 @@ export class Stm32 {
   /** DAC output voltages by pad key while the channel is enabled. */
   private readonly dacOut = new Map<number, number>()
   /** USART RX taps by pad. */
-  private readonly usartInputs = new Map<number, { usart: Usart; af: number }[]>()
+  /** Pads a USART samples: its RX pads, and its TX pads, which it reads instead in half-duplex mode (HDSEL). */
+  private readonly usartInputs = new Map<number, { usart: Usart; af: number; tx: boolean }[]>()
   /** SPI input taps by pad (SCK/MOSI/NSS for a slave, MISO/NSS for a master). */
   private readonly spiInputs = new Map<number, { spi: Spi; af: number; line: SpiLine }[]>()
   /** I²C taps by pad: both lines are inputs too (open-drain bus, ACKs and stretching come back in). */
@@ -248,7 +268,7 @@ export class Stm32 {
     const blocks = blocksOf(chip)
     this.syscfg = new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
-    this.rcc = new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411")
+    this.rcc = new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7")
     this.rtc = new Rtc(chip.rtcBackupRegisters)
     this.lptim = chip.lptim ? new Lptim(chip.lptim) : null
     this.vdda = chip.electrical.vdd
@@ -316,6 +336,24 @@ export class Stm32 {
       else bus.remap(mode === 0 ? "flash" : mode === 1 ? "system" : "sram")
     }
     bus.attach(this.syscfg)
+    this.crc = new Crc(chip.line === "f7")
+    this.crc.clocked = () => this.rcc.enabled("AHB1ENR", AHB1ENR_CRCEN)
+    bus.attach(this.crc)
+    if (chip.line !== "f401" && chip.line !== "f411") {
+      for (const spec of CAN_SPECS) {
+        const c = new BxCan(spec, spec.name === "CAN1")
+        const pads = CAN_PADS[spec.name]
+        const rx = pads.rx.map((n) => ({ port: n.charCodeAt(1) - 65, pin: Number(n.slice(2)) })).filter((p) => blocks.gpio.includes(String.fromCharCode(65 + p.port)))
+        c.rxLevel = () => {
+          for (const p of rx) if (this.padHasAf(p.port, p.pin, pads.af)) return this.gpio[p.port].inputLevel(p.pin)
+          return null
+        }
+        c.clocked = () => this.rcc.apbClockOn(1, spec.rccBit)
+        c.onUnsupported = (what) => this.unmodelled.feature(what)
+        this.can.push(c)
+        bus.attach(c)
+      }
+    }
     this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE)
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
@@ -363,7 +401,7 @@ export class Stm32 {
         const rx = this.usartInputs.get(port * 16 + pin)
         if (rx)
           for (const u of rx)
-            if (this.padHasAf(port, pin, u.af)) {
+            if (u.tx === u.usart.halfDuplex && this.padHasAf(port, pin, u.af)) {
               this.sync(u.usart)
               u.usart.rxEdge(level)
               this.schedule()
@@ -448,11 +486,11 @@ export class Stm32 {
       u.reschedule = () => this.schedule()
       u.onActive = (on) => this.setActive(u, on)
       u.onTx = (level) => this.driveUsartTx(pads, level)
+      this.usartPadsOf.set(u, pads)
       u.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
-        if (p.dir !== "rx") continue
         const key = p.port * 16 + p.pin
-        this.usartInputs.set(key, [...(this.usartInputs.get(key) ?? []), { usart: u, af: p.af }])
+        this.usartInputs.set(key, [...(this.usartInputs.get(key) ?? []), { usart: u, af: p.af, tx: p.dir === "tx" }])
       }
       this.usart.push(u)
       bus.attach(u)
@@ -466,6 +504,7 @@ export class Stm32 {
       x.reschedule = () => this.schedule()
       x.onActive = (on) => this.setActive(x, on)
       x.onOut = (line, level, lag) => this.driveSpi(pads, line, level, lag)
+      this.spiPadsOf.set(x, pads)
       x.i2sClock = () => this.i2sClock()
       x.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
@@ -485,6 +524,7 @@ export class Stm32 {
       x.reschedule = () => this.schedule()
       x.onActive = (on) => this.setActive(x, on)
       x.onOut = (line, level) => this.driveI2c(pads, line, level)
+      this.i2cPadsOf.set(x, pads)
       x.onUnsupported = (what) => this.unmodelled.feature(what)
       for (const p of pads) {
         const key = p.port * 16 + p.pin
@@ -589,6 +629,42 @@ export class Stm32 {
     if (blocks.lcd) {
       bus.attach(this.ltdc)
       bus.attach(this.dma2d)
+    }
+    this.otg = new OtgFs(chip.line === "f7" ? OTG_FS_F7 : OTG_FS_F4)
+    this.usbHost = new UsbHost(this.otg)
+    {
+      const otg = this.otg
+      const host = this.usbHost
+      const [dp, dm, vbus] = [OTG_FS_PADS.dp, OTG_FS_PADS.dm, OTG_FS_PADS.vbus].map((p) => parsePad(p)!)
+      otg.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+      otg.onUnsupported = (what) => this.unmodelled.feature(what)
+      otg.clocked = () => this.rcc.enabled("AHB2ENR", AHB2ENR_OTGFSEN)
+      otg.clock48 = () => this.rcc.pll48Hz()
+      otg.clock48Source = () => this.rcc.pll48Source()
+      otg.hclk = () => this.clocks.hclk
+      otg.padsRouted = () => this.padHasAf(dp.port, dp.pin, OTG_FS_PADS.af) && this.padHasAf(dm.port, dm.pin, OTG_FS_PADS.af)
+      otg.vbusPin = () => this.analogRead(vbus)
+      otg.dpPin = () => this.analogRead(dp)
+      otg.now = () => this.now
+      otg.peer = host
+      const link: Clocked = {
+        tick: () => {
+          otg.tick(0)
+          host.run(this.now)
+          otg.tick(0)
+        },
+        cyclesUntilEvent: () => {
+          const s = Math.min(otg.secondsUntilEvent(), host.due() - this.now)
+          return s === Infinity ? Infinity : Math.max(1, Math.ceil(s * this.sliceHz))
+        },
+      }
+      this.usbLink = link
+      otg.sync = () => this.sync(link)
+      otg.reschedule = () => this.schedule()
+      host.onSchedule = () => this.schedule()
+      bus.attach(otg)
+      bus.attach(new OtgFifo(otg))
+      this.synced.set(link, 0)
     }
     this.dwt = new Dwt(() => this.cpu.cycles)
     bus.attach(this.dwt)
@@ -1165,6 +1241,16 @@ export class Stm32 {
       if (this.flash.iwdgHardware()) this.iwdg.hardwareStart()
     } else this.cpu.halted = new CpuHalt("fault", "no firmware loaded", 0)
     this.cpu.dbg?.onReset()
+    // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.
+    this.synced.set(this.usbLink, this.cpu.cycles)
+    // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
+    // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
+    // power cycle. The host looks at the line itself, whatever the core last told it.
+    this.otgVbusValid = (this.analogRead(this.otgVbusPad) ?? 0) >= VBUS_VALID_VOLTS
+    this.otgDpHigh = (this.analogRead(this.otgDpPad) ?? 0) >= DP_ATTACH_VOLTS
+    this.otg.lineChanged()
+    this.usbHost.wake(this.now)
+    this.schedule()
   }
 
   private refreshLptimClock(hclk = this.rcc.clocks().hclk) {
@@ -1402,6 +1488,49 @@ export class Stm32 {
 
   // --- pads ------------------------------------------------------------------------------
 
+  /**
+   * The serial lines as the firmware set them up, each with the pads it may use and how each pad is
+   * switched now ("AF7" routed to it, or "input"/"output"/"analog"/another AF): what tells a silent
+   * PC port's story.
+   */
+  uartLines(): UsartLine[] {
+    const MODES = ["input", "output", "AF", "analog"] as const
+    return this.usart.map((u) => {
+      const f = u.lineFormat()
+      const pads = (this.usartPadsOf.get(u) ?? []).map((p) => {
+        const g = this.gpio[p.port]
+        const m = g.mode(p.pin)
+        return { pad: { port: p.port, pin: p.pin }, dir: p.dir, af: p.af, routed: m === 2 && g.af(p.pin) === p.af, mode: m === 2 ? `AF${g.af(p.pin)}` : MODES[m] }
+      })
+      return { name: u.spec.name, ...f, pads }
+    })
+  }
+
+  /**
+   * The I²C and SPI blocks switched on, each with the pads routed to it now (MODER = AF and AFR its
+   * function): what the firmware says the wires carry, whatever is wired to them (B11, T2).
+   */
+  busLines(): BusLine[] {
+    const out: BusLine[] = []
+    for (const x of this.i2c) {
+      if (!x.on) continue
+      const pads = (this.i2cPadsOf.get(x) ?? []).filter((p) => this.padHasAf(p.port, p.pin, p.af)).map((p) => ({ pad: { port: p.port, pin: p.pin }, role: p.line === "SDA" ? ("sda" as const) : ("scl" as const) }))
+      if (pads.length) out.push({ name: x.spec.name, protocol: "i2c", pads })
+    }
+    const SPI_ROLE = { SCK: "sck", MOSI: "mosi", MISO: "miso", NSS: "cs" } as const
+    for (const x of this.spi) {
+      if (!x.spiOn) continue
+      const pads = (this.spiPadsOf.get(x) ?? []).flatMap((p) => {
+        if (p.line === "MCK" || !this.padHasAf(p.port, p.pin, p.af)) return []
+        // NSS managed in software (SSM): the pad is not the block's, whatever its AF says.
+        if (p.line === "NSS" && x.softNss) return []
+        return [{ pad: { port: p.port, pin: p.pin }, role: SPI_ROLE[p.line as keyof typeof SPI_ROLE] }]
+      })
+      if (pads.length) out.push({ name: x.spec.name, protocol: "spi", pads })
+    }
+    return out
+  }
+
   private padHasAf(port: number, pin: number, af: number) {
     const g = this.gpio[port]
     return g.mode(pin) === 2 && g.af(pin) === af
@@ -1411,6 +1540,55 @@ export class Stm32 {
   padAf(p: PadRef): number | null {
     const g = this.gpio[p.port]
     return g.mode(p.pin) === 2 ? g.af(p.pin) : null
+  }
+
+  /** What the PC does on the board's USB (the cable, a port opened, bytes typed), taken at the core's present. */
+  usbCommand(cmd: UsbCommand) {
+    this.sync(this.usbLink)
+    this.usbHost.command(cmd, this.now)
+    this.otg.lineChanged()
+    this.schedule()
+  }
+  private readonly otgVbusPad = parsePad(OTG_FS_PADS.vbus)!
+  private otgVbusValid = false
+  private readonly otgDpPad = parsePad(OTG_FS_PADS.dp)!
+  private otgDpHigh = false
+  /**
+   * The circuit moved a pad's voltage. PA9 crossing the B-session threshold is VBUS arriving or
+   * leaving on a board that wires it there (a Discovery's CN5): the OTG core's comparator sees it
+   * at once, so with VBUS sensing on the pull-up follows without waiting for a register write.
+   */
+  analogChanged(pad: PadRef, volts: number) {
+    let changed = false
+    if (pad.port === this.otgVbusPad.port && pad.pin === this.otgVbusPad.pin) {
+      const valid = volts >= VBUS_VALID_VOLTS
+      if (valid !== this.otgVbusValid) {
+        this.otgVbusValid = valid
+        changed = true
+      }
+    }
+    // D+ held up by the board's own circuit (an Olimex H405's DISC pull-up, a bridge's RTS on PA12): the PC sees that too.
+    if (pad.port === this.otgDpPad.port && pad.pin === this.otgDpPad.pin) {
+      const high = volts >= DP_ATTACH_VOLTS
+      if (high !== this.otgDpHigh) {
+        this.otgDpHigh = high
+        changed = true
+      }
+    }
+    if (!changed) return
+    this.sync(this.usbLink)
+    this.otg.lineChanged()
+    this.schedule()
+  }
+  /** The PC's view of the native USB port and what keeps it from working. */
+  usbStatus(): import("@/sim/core-host").UsbStatus {
+    const h = this.usbHost
+    const o = this.otg.status()
+    return { state: h.state, pulledUp: o.pulledUp, device: h.device, failure: h.failure, problems: o.problems }
+  }
+  /** What happened on the cable since the last look (attach, enumeration, data), oldest first. */
+  drainUsbEvents(): UsbEvent[] {
+    return this.usbHost.events.length ? this.usbHost.events.splice(0) : []
   }
 
   /** Simulated time right now, inside a run slice. */
@@ -1438,6 +1616,8 @@ export class Stm32 {
 
   /** A GPIO register changed: watched pads that now drive a different level go out as edges. */
   private watchGpio(port: number) {
+    // PA11/PA12 going to AF10 (or away) connects the USB transceiver to its pads.
+    if (port === 0 && this.otg) this.otg.lineChanged()
     if (this.lptim) this.driveLptim(this.lptim.level, 0, port)
     if (!this.digitalWatch.size) return
     const g = this.gpio[port]

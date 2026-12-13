@@ -9,6 +9,8 @@ import { getDef, withLibrary } from "./registry"
 import { migrated, SCHEMATIC_VERSION, upgradedFrom, type SavedSchematic } from "./migrate"
 import {
   emptySchematic,
+  MAX_BUSES,
+  MAX_TAPS,
   partKey,
   type ComponentDef,
   type PartState,
@@ -16,6 +18,7 @@ import {
   type Schematic,
   type BoardDebug,
   type HdlModule,
+  type SavedBus,
 } from "./types"
 import { isHdlDef } from "./hdl"
 import type { WireColorKey } from "./wire-colors"
@@ -56,6 +59,57 @@ function checkedLibrary(library: unknown): HdlModule[] | undefined {
     : undefined
 }
 
+const PROTOCOLS = new Set(["i2c", "spi", "onewire"])
+const ROLES = new Set(["sda", "scl", "sck", "mosi", "miso", "cs", "dq"])
+
+/**
+ * Watched buses as a document brings them: an entry with no id or a protocol this build does not
+ * know is dropped, a second entry with an id already seen too (two peers raced), pins are strings
+ * and bounded. The decoder and the options are checked where they are used (`resolveBus`), which
+ * knows the defaults.
+ */
+export function checkedBuses(buses: unknown): SavedBus[] | undefined {
+  if (!Array.isArray(buses)) return undefined
+  const seen = new Set<string>()
+  const out: SavedBus[] = []
+  for (const b of buses) {
+    if (out.length >= MAX_BUSES) break
+    if (!b || typeof b !== "object" || typeof b.id !== "string" || !b.id || seen.has(b.id) || !PROTOCOLS.has(b.protocol)) continue
+    seen.add(b.id)
+    const taps: SavedBus["taps"] = {}
+    for (const [role, list] of Object.entries((b.taps ?? {}) as Record<string, unknown>)) {
+      if (!ROLES.has(role) || !Array.isArray(list)) continue
+      const pins = list.filter((k): k is string => typeof k === "string").slice(0, MAX_TAPS)
+      if (pins.length) taps[role as keyof SavedBus["taps"]] = pins
+    }
+    const o = (b.options ?? {}) as Partial<SavedBus["options"]>
+    out.push({
+      id: b.id,
+      name: typeof b.name === "string" && b.name ? b.name.slice(0, 32) : b.id.slice(0, 8),
+      protocol: b.protocol,
+      taps,
+      stack: typeof b.stack === "string" ? b.stack : "auto",
+      options: {
+        cpol: o.cpol === 1 ? 1 : 0,
+        cpha: o.cpha === 1 ? 1 : 0,
+        spiBits: Number.isInteger(o.spiBits) && o.spiBits! >= 4 && o.spiBits! <= 32 ? o.spiBits! : 8,
+        lsbFirst: o.lsbFirst === true,
+        csActiveHigh: o.csActiveHigh === true,
+      },
+      color: typeof b.color === "string" && /^#[0-9a-f]{3,8}$/i.test(b.color) ? b.color : "#d946ef",
+    })
+  }
+  return out.length ? out : undefined
+}
+
+/** A document as a file or a peer brings it: the boards, the HDL library and the watched buses re-checked. */
+function checkedDoc(next: Schematic): Schematic {
+  const { library, buses, ...rest } = next
+  const modules = checkedLibrary(library)
+  const watched = checkedBuses(buses)
+  return { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }) }
+}
+
 /** Next free designator with this prefix among `objects`. */
 function nextRef(objects: readonly PlacedObject[], prefix: string): string {
   const used = new Set(objects.map((o) => o.props?.ref))
@@ -76,6 +130,7 @@ function keepLive(target: Schematic, current: Schematic): Schematic {
     ...target,
     parts: current.parts,
     library: current.library,
+    buses: current.buses,
     objects: target.objects.map((o) => {
       const now = live.get(o.id)
       if (!now || (now.project === o.project && now.build === o.build && now.debug === o.debug)) return o
@@ -159,9 +214,10 @@ export function pastedInto(doc: Schematic, clip: Clip, dx: number, dy: number, i
   const objects = [...doc.objects]
   const added: PlacedObject[] = []
   for (const o of clipOnTheLattice(clip).objects) {
-    const prefix = getDef(o.def)?.prefix
+    const def = getDef(o.def)
     const next: PlacedObject = { ...o, id: ids.get(o.id)!, x: o.x + dx, y: o.y + dy }
-    if (prefix) next.props = { ...o.props, ref: nextRef(objects, prefix) }
+    if (def?.prefix) next.props = { ...o.props, ref: nextRef(objects, def.prefix) }
+    if (def?.noCopy?.length && next.props) next.props = Object.fromEntries(Object.entries(next.props).filter(([k]) => !def.noCopy!.includes(k)))
     objects.push(next)
     added.push(next)
   }
@@ -289,15 +345,7 @@ export function useSchematic(grid: number) {
 
   const replace = React.useCallback(
     (next: Schematic) => {
-      setDoc(
-        () => {
-          const { library, ...rest } = next
-          const modules = checkedLibrary(library)
-          const doc: Schematic = { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }) }
-          return withLibrary(doc.library, () => inNormalForm(doc))
-        },
-        { silent: true },
-      )
+      setDoc(() => withLibrary(next.library, () => inNormalForm(checkedDoc(next))), { silent: true })
       const objects = new Set(next.objects.map((o) => o.id))
       setSelectedObjects((s) => ([...s].every((id) => objects.has(id)) ? s : new Set([...s].filter((id) => objects.has(id)))))
     },
@@ -306,9 +354,7 @@ export function useSchematic(grid: number) {
 
   /** Replace the whole document (loading an example or a file; the boards' projects, build options and debugger settings are re-checked). */
   const load = React.useCallback((next: Schematic) => {
-    const { library, ...rest } = next
-    const modules = checkedLibrary(library)
-    setHistory((h) => ({ past: [], present: { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }) }, future: [], edits: h.edits }))
+    setHistory((h) => ({ past: [], present: checkedDoc(next), future: [], edits: h.edits }))
     setSelectedObjects(new Set())
     setSelectedWires(new Set())
   }, [])
@@ -415,6 +461,19 @@ export function useSchematic(grid: number) {
   /** A board's debugger settings (breakpoints, added sources, watches); not an undo step. */
   const setDebug = React.useCallback((id: string, fn: (d: BoardDebug) => BoardDebug) => {
     setDoc((d) => ({ ...d, objects: d.objects.map((o) => (o.id === id ? { ...o, debug: fn(o.debug ?? {}) } : o)) }), { silent: true })
+  }, [setDoc])
+
+  /** The watched buses (the Bus tab's setup): saved with the schematic, not an undo step (B1). */
+  const setBuses = React.useCallback((fn: (buses: SavedBus[]) => SavedBus[]) => {
+    setDoc(
+      (d) => {
+        const buses = fn(d.buses ?? [])
+        if (buses === d.buses) return d
+        const { buses: _old, ...rest } = d
+        return buses.length ? { ...rest, buses } : rest
+      },
+      { silent: true },
+    )
   }, [setDoc])
 
   const setModule = React.useCallback((module: HdlModule) => {
@@ -582,6 +641,7 @@ export function useSchematic(grid: number) {
     setProject,
     setBuild,
     setDebug,
+    setBuses,
     setModule,
     removeModule,
     setWireColors,

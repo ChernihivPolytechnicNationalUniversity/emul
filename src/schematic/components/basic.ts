@@ -821,19 +821,20 @@ export const logicState: ComponentDef = {
 
 /**
  * Serial terminal: a UART endpoint. RX listens to whatever drives its net (an MCU TX pad),
- * TX drives its net with the bytes typed in; both at the configured baud, 8N1. Bits reach a
+ * TX drives its net with the bytes typed in; both at the configured baud and frame (8N1 by
+ * default, any of 5–9 data bits, parity, 1/1.5/2 stop bits, inverted line). Bits reach a
  * connected MCU pad with exact timing through the digital fast path; the analog engine sees
  * the same levels at its own time step.
  */
 export const serialTerminal: ComponentDef = {
   id: "serial-terminal",
   name: "Serial terminal",
-  description: "UART console, 8N1",
+  description: "UART console",
   keywords: ["UART", "USART", "console", "serial monitor", "terminal", "COM port"],
   category: "instruments",
   icon: TerminalIcon,
   prefix: "TERM",
-  defaults: { baud: "115200", charset: "utf-8" },
+  defaults: { baud: "115200", format: "8N1", charset: "utf-8" },
   fields: [
     {
       key: "baud",
@@ -841,6 +842,14 @@ export const serialTerminal: ComponentDef = {
       type: "select",
       options: ["1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"].map((b) => ({ value: b, label: b })),
     },
+    // The frame both ways; the firmware's Serial.begin(baud, SERIAL_8E1) or HAL Init.Parity must match.
+    {
+      key: "format",
+      label: "Frame",
+      type: "select",
+      options: ["8N1", "8E1", "8O1", "8N2", "7E1", "7O1", "7N1", "7E2", "7O2", "8E2", "8O2", "8N1.5", "6N1", "5N1"].map((f) => ({ value: f, label: f })),
+    },
+    { key: "invert", label: "Inverted line", type: "select", options: [{ value: "false", label: "No (idles high)" }, { value: "true", label: "Yes (idles low)" }] },
     // Bytes above 0x7F mean nothing without a charset; GCC's string literals are UTF-8.
     { key: "charset", label: "Encoding", type: "select", options: [{ value: "utf-8", label: "UTF-8" }, { value: "windows-1251", label: "Windows-1251" }] },
   ],

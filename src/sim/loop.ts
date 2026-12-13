@@ -1,4 +1,5 @@
 import { getDef, setLibrary } from "@/schematic/registry"
+import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import { parsePad, type PadRef } from "@/mcu/stm32f429"
@@ -11,10 +12,16 @@ import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type Timing
 import { Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { FlowSolver } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
-import { UartDecoder, uartFrameEdges, uartFrameSeconds, type Edge } from "./serial"
+import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
+import { SerialOutbox, type SerialDelta } from "./serial-log"
+import { HidOutbox, hidId, type HidDelta, type HidLocks, type HidStatus } from "./hid-log"
+import { decodeReport, hidLedReport, LOCK_KEYS, PAGE } from "@/usb/hid-report"
+import type { LineCoding } from "@/usb/descriptors"
+import type { HidFunction, UsbDeviceInfo, UsbEvent } from "@/usb/host"
 import { bounceFlips, bounceSeed } from "./bounce"
 import { nextPulseEdge, pulseHigh, pulseTiming, type PulseEdge, type PulseTiming } from "./pulse"
 import { createDigitalPart, type DigitalPart } from "./digital"
+import type { PartBusEvent } from "./digital-part"
 import { PanelInstance } from "./display"
 import { isAdcPad } from "@/mcu/periph/adc"
 import { makeCore, PAD_KEYS, RemoteCore, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
@@ -42,6 +49,12 @@ const VDD_POR = 1.7
 /** How far one lockstepped core may run ahead of another (seconds). */
 const LOCKSTEP_LEAD = 1e-6
 const NRST_LOW = 0.3 * 3.3
+/**
+ * An AVR's RESET threshold as a share of VCC: the ATmega328P's datasheet gives VRST between 0.2 and
+ * 0.9 VCC (Reset Characteristics); the model takes the middle. A Nano's DTR# through C4 into its
+ * 1 kΩ pull-up dips RESET to about 1.5 V, under it; the STM32's 0.99 V would miss it.
+ */
+const AVR_RESET_FRACTION = 0.5
 /** VBAT keeps the backup domain above this (the datasheet's 1.65 V minimum). */
 const VBAT_MIN = 1.65
 const VBAT_LOAD_RESOLUTION = 0.01
@@ -60,6 +73,8 @@ const LOGIC_HIGH = 0.7 * 3.3
 const LOGIC_LOW = 0.3 * 3.3
 const PIPELINED_PULSE_LEAD_STEPS = 4
 const FOLLOWS_WITHIN = DT / 2
+/** Times this close count as the same instant on the digital path. */
+const EDGE_EPS = 1e-12
 const ADC_FOLLOWS_WITHIN = 10e-9
 const SOURCE_REFRESH = 1e-3
 
@@ -101,8 +116,8 @@ function edgeDrive(e: { level: boolean | null; pull?: boolean; drive?: GpioState
 /** A serial terminal on the field: what it has received, and where its bits go. */
 class TerminalInstance {
   readonly object: string
-  baud: number
-  decoder: UartDecoder
+  format: UartFormat
+  decoder: UartReceiver
   /** Received bytes → text. A multi-byte character can straddle two snapshots, so it streams. */
   charset = "utf-8"
   textDecoder = new TextDecoder("utf-8")
@@ -114,12 +129,22 @@ class TerminalInstance {
   txLevel = true
   /** Loop time the TX line is busy until. */
   txBusyUntil = 0
-  constructor(object: string, baud: number) {
+  /** What crossed the line since the last snapshot, stamped, for the PC's terminal view. */
+  readonly outbox = new SerialOutbox()
+  constructor(object: string, format: UartFormat) {
     this.object = object
-    this.baud = baud
-    this.decoder = new UartDecoder(baud)
+    this.format = format
+    this.decoder = new UartReceiver(format)
+    this.txLevel = !format.invert
   }
 }
+
+/** A terminal's line settings from its props: baud, "8N1"-style frame, inverted line. */
+function terminalFormat(props: Record<string, string> | undefined): UartFormat {
+  const frame = parseFormatName(props?.format ?? "8N1") ?? parseFormatName("8N1")!
+  return uartFormat(Number(props?.baud) || 115200, { ...frame, invert: props?.invert === "true" })
+}
+const sameFormat = (a: UartFormat, b: UartFormat) => a.baud === b.baud && a.dataBits === b.dataBits && a.parity === b.parity && a.stopBits === b.stopBits && a.invert === b.invert
 
 /**
  * A net on the exact-time digital path: every driver's current level (push-pull true/false,
@@ -354,6 +379,8 @@ class McuInstance {
   /** Engine time VDD went down, while the backup domain is living on VBAT. */
   offAt: number | null = null
   heldByResetPin = false
+  /** The core has run since the bench started: a later outage is news, the first power-up is the run itself. */
+  everPowered = false
   /** What the circuit puts on OSC_IN/OSC_OUT and OSC32_IN/OSC32_OUT (a board's own parts, or crystals wired to a bare chip). */
   hse: ClockFeed = { source: null }
   lse: ClockFeed = { source: null }
@@ -427,15 +454,141 @@ export type Probe = { id: string; a: string; b: string | null }
  * level, in time order per probe. `levels` is every probe's level at the end of the chunk
  * (a channel with no edge in a chunk still has a level); `dropped` says the chunk overflowed.
  */
-export type LogicChunk = { count: number; times: Float64Array; codes: Uint8Array; levels: Uint8Array; end: number; dropped: boolean }
+export type LogicChunk = { count: number; times: Float64Array; codes: Uint16Array; levels: Uint16Array; end: number; dropped: boolean; events: LogicEvent[] }
+/**
+ * A bus event the model knows and the edges do not show (`PartBusEvent`), for the analyser: the
+ * part that did it, and the probes on the net it did it on (every probe there, as any of them may
+ * be the channel a bus monitor decodes).
+ */
+export type LogicEvent = { kind: PartBusEvent["kind"]; object: string; probes: number[]; from: number; to: number }
+/**
+ * Something that happened to a board within a run, which the logs mark where it happened (B4):
+ * the core started over (its RESET pin, the PC's DTR through it, the debugger), lost or got back
+ * its supply, or took a new image. Its own time: a reset does not restart the bench's clock.
+ * "probe" is the page's own: a watched bus's probe moved along its wire (B10).
+ */
+export type BenchMark = { t: number; object: string; kind: "reset" | "power-off" | "power-on" | "reflash" | "debug-reset" | "probe" | "usb"; text: string }
+
+/** A line of a board's USB log: what the PC's kernel said and each control transfer, stamped. */
+export type UsbLogLine = { t: number; text: string }
+/** Lines kept per board for a page that is not draining: an enumeration is ~30. */
+const USB_LOG_KEPT = 2000
+/** Marks kept per snapshot: a board reset in a loop (a crash, a brown-out) makes one per reset, the newest beyond this are dropped. */
+const MARKS = 256
+/** Bus events kept per snapshot: a stretch per byte of a 1 MHz bus is ~6k in 50 ms; past this, the oldest stay. */
+const LOGIC_EVENTS = 4096
 /** Edges kept per snapshot before the analyser starts dropping (a 1 MHz clock makes 100k in 50 ms). */
 const LOGIC_CHUNK = 1 << 17
-/** A probe's level before anything has been seen on its net. */
-const LOGIC_UNKNOWN = 0xff
+
 const MAX_PART_EDGES = 10000
+const NO_MARKS: BenchMark[] = []
 const AUDIO_CHUNK = 4096
 
 /** Everything the UI needs after a batch of steps. Plain data: it crosses a worker boundary. */
+export type PortStatus = {
+  board: string
+  chip: string
+  plugged: boolean
+  /** The PC has the port open: it hears and can send. A closed port hears nothing, as on a real PC. */
+  open: boolean
+  /** The PC's modem lines: DTR and RTS asserted. */
+  dtr: boolean
+  rts: boolean
+  /** Asserting DTR resets the board (its bridge's DTR is coupled into RESET, as on an Uno or a Nano). */
+  resets: boolean
+  baud: number
+  frame: string
+  text: string
+  framingErrors: number
+  parityErrors: number
+  breaks: number
+  /** When the PC last opened the port (simulated seconds): a port silent since then may want explaining. */
+  openedAt: number
+  /** The MCU pads on the port's two lines, for the Computer tab's diagnosis. */
+  line: PortLine
+  /** A port the MCU makes itself over its own USB (CDC ACM): which device the PC enumerated, and its function. */
+  usb?: { fn: number; vid: number; pid: number; product: string | null; manufacturer: string | null; serial: string | null }
+}
+
+/** An MCU pad on a port's line. */
+export type LinePad = { mcu: string; pad: PadRef }
+/**
+ * Who sits on a port's lines: `listen` the pads on the line the port hears (an MCU's TX should be
+ * one), `drive` those on the line the port sends on (an MCU's RX). The bridge's own series resistor
+ * (an Uno's 1 kΩ) joins the pin to the line, as it does for the signal.
+ */
+export type PortLine = { listen: LinePad[]; drive: LinePad[] }
+
+/** How long a "reset board" holds DTR the other way: the IDE's pulse before an upload is about this. */
+const DTR_PULSE_S = 0.05
+/** tcsendbreak(fd, 0) on Linux: a quarter of a second, which cdc-acm turns into SEND_BREAK 250 ms. */
+const USB_BREAK_MS = 250
+
+/**
+ * A CDC ACM function of a board's own USB as the PC's port (ttyACM / COMn): there once the PC has
+ * enumerated the device, gone (not `present`) when the cable or the firmware takes it away. The
+ * PC's settings stay, and a port left open is opened again when the device comes back, as a
+ * serial monitor that reconnects does.
+ */
+type UsbPort = {
+  id: string
+  board: string
+  fn: number
+  present: boolean
+  device: UsbDeviceInfo | null
+  open: boolean
+  dtr: boolean
+  rts: boolean
+  format: UartFormat
+  openedAt: number
+  pulseUntil: number
+  text: string
+  textDecoder: TextDecoder
+  readonly outbox: SerialOutbox
+}
+
+/**
+ * A HID function of a board's own USB (a keyboard, a mouse, a vendor HID) as the PC holds it: there
+ * once enumerated, kept (not `present`) while the device is gone, so its reports stay readable.
+ */
+type UsbHid = {
+  id: string
+  board: string
+  fn: number
+  present: boolean
+  device: UsbDeviceInfo | null
+  info: HidFunction | null
+  /** Keys the keyboard's last input report held: a lock key counts once, on its press. */
+  held: Set<number>
+  readonly outbox: HidOutbox
+}
+
+/** A port's line settings as CDC line coding (PSTN §6.3.11). */
+function lineCoding(f: UartFormat): LineCoding {
+  const parity = ({ none: 0, odd: 1, even: 2, mark: 3, space: 4 } as const)[f.parity]
+  const stopBits = f.stopBits === 2 ? 2 : f.stopBits === 1.5 ? 1 : 0
+  return { baud: f.baud, stopBits, parity, dataBits: f.dataBits }
+}
+
+/** A board's USB-serial bridge as the PC's port. */
+type HostPort = TerminalInstance & {
+  board: string
+  chip: string
+  usb: string
+  sending: boolean
+  /** The board's node the bridge's DTR# drives: a pin (a USB-UART adapter) or the capacitor into RESET (Uno, Nano). */
+  dtrNode: string | undefined
+  /** Asserting DTR resets the board through its own parts (an Uno, a Nano), not through whatever the user wires. */
+  resets: boolean
+  open: boolean
+  dtr: boolean
+  rts: boolean
+  /** When the PC last opened it. */
+  openedAt: number
+  /** Until this time DTR reads the other way (a reset pulse). */
+  pulseUntil: number
+}
+
 export type Snapshot = {
   time: number
   converged: boolean
@@ -465,6 +618,13 @@ export type Snapshot = {
   traceProbes: string[]
   /** Logic-analyser edges since the last snapshot (probe ids in `traceProbes` order); null while the analyser is off. */
   logic: LogicChunk | null
+  /** What happened to the boards since the last snapshot (resets, power, a new image), oldest first; the logs mark them. */
+  marks: BenchMark[]
+  /**
+   * The MCU pads on each analyser probe's net, by probe id (none: no MCU pin there): what the
+   * firmware's own peripheral setup says about the line, as a UART decoder's rate from its USART.
+   */
+  probeLines: Record<string, LinePad[]>
   damage: Record<string, Damage>
   /**
    * Simulated seconds per real second actually achieved, smoothed over the last ~second;
@@ -474,7 +634,17 @@ export type Snapshot = {
   /** Emulated MCUs by object id. */
   mcus: Record<string, McuStatus>
   /** Serial terminals: what each has received so far. */
-  terminals: Record<string, { text: string; framingErrors: number }>
+  terminals: Record<string, { text: string; framingErrors: number; parityErrors: number; breaks: number }>
+  /** The PC's serial ports (board USB bridges), by port id: which board, the bridge chip, the cable, and what arrived. */
+  ports: Record<string, PortStatus>
+  /** What crossed each terminal's and port's line since the last snapshot (only sources with news). */
+  serial: SerialDelta
+  /** The HID functions of the boards' own USB, by id (`board:part:hidN`). */
+  hids: Record<string, HidStatus>
+  /** Reports each HID function sent or was sent since the last snapshot (only those with news). */
+  hid: HidDelta
+  /** New lines of each board's USB log since the last snapshot, by board object id. */
+  usbLog: Record<string, UsbLogLine[]>
   /** Digital parts' own state (an EEPROM's contents), by object id. */
   digital: Record<string, unknown>
   /** Display panels by object id: a new RGBA frame when the picture changed (null: as before), and the panel's verdict on the signal. */
@@ -512,6 +682,25 @@ export class SimLoop {
   private readonly bridgeTerminal = new Map<string, TerminalInstance>()
   /** Terminals on a bridge's PC end: the PC is on USB, so their own drivers stay off the lines. */
   private readonly hostedTerminals = new Set<string>()
+  /**
+   * The PC's serial ports: one per board USB-serial bridge (an FT232RL, a 16U2, a CP2102, the
+   * ST-LINK's VCP), there whenever the board is on the field — no wire to the bridge's pins. A
+   * port is a terminal without pins: it hears the bridge's RXD net and sends through its TXD.
+   */
+  private readonly ports = new Map<string, HostPort>()
+  /** A bridge's TXD pin (pin key) → its port. */
+  private readonly bridgePort = new Map<string, TerminalInstance>()
+  /** Ports the boards' own USB makes (CDC ACM), by port id `board:part:fn`. */
+  private readonly usbPorts = new Map<string, UsbPort>()
+  private readonly usbHids = new Map<string, UsbHid>()
+  private readonly usbLogs = new Map<string, UsbLogLine[]>()
+  /**
+   * The PC's lock keys. One state for the machine, as on Linux and Windows: Caps Lock pressed on any
+   * keyboard lights every keyboard's LED, through each one's output report.
+   */
+  private pcLocks: HidLocks = { num: false, caps: false, scroll: false }
+  /** The cable state each core's PC was last told (a new core after a relocation is told again). */
+  private readonly usbVbus = new WeakMap<CoreHost, boolean>()
   private digitalParts = new Map<string, DigitalPart>()
   /** Solved nodes of the pins each sensing part reads, refreshed with the digital nets. */
   private senseNodes = new Map<DigitalPart, Map<string, number>>()
@@ -525,6 +714,20 @@ export class SimLoop {
   private sensedBy = new Map<DigitalPart, { ground: () => number }>()
   private partLevels = new Map<string, boolean>()
   private pendingEdges: { time: number; apply: () => void }[] = []
+  /**
+   * Part drives timed past the present (a slave holding a line for 30 µs, a delayed reply): kept
+   * here, in time order, until the cores and the solver reach their time — applied at once,
+   * they would decide the net's level before the moment they describe. Each is keyed by its
+   * driver: a part that drives the same pin again re-plans from that time on.
+   */
+  private deferred: { time: number; driver: string; apply: () => void }[] = []
+  /**
+   * What each part pin drives as applied on its net (key object/pin): the solver reads this,
+   * not the part's own `drive`, which already answers with drives deferred to later.
+   */
+  private readonly appliedDrive = new Map<string, boolean | null>()
+  /** The present of the digital path: the time of the core whose edges are being delivered, or the solver's. */
+  private digitalNow = 0
   private dispatching = 0
   /** RGB panels, by object id: their wiring to cores, and an instance of our own for one no core drives. */
   private panels = new Map<string, PanelWiring & { own: PanelInstance }>()
@@ -561,10 +764,12 @@ export class SimLoop {
   /** Logic analyser: on, the edge log since the last snapshot, and each probe's last level. */
   private logicOn = false
   private logicTimes = new Float64Array(LOGIC_CHUNK)
-  private logicCodes = new Uint8Array(LOGIC_CHUNK)
+  private logicCodes = new Uint16Array(LOGIC_CHUNK)
   private logicCount = 0
   private logicDropped = false
-  private logicLevel: Uint8Array = new Uint8Array(0)
+  private logicEvents: LogicEvent[] = []
+  private marks: BenchMark[] = []
+  private logicLevel: Uint16Array = new Uint16Array(0)
   private stale = true
   /** Wall-clock ms of the last advance; null until the run starts or resumes. */
   private last: number | null = null
@@ -751,21 +956,23 @@ export class SimLoop {
     return { samples, pitch }
   }
 
-  /** Terminal instances follow the document; a baud change re-arms the decoder. */
+  /** Terminal instances follow the document; a change of line settings re-arms the receiver. */
   private syncTerminals() {
     const seen = new Set<string>()
     for (const obj of this.doc.objects) {
       if (obj.def !== "serial-terminal") continue
       seen.add(obj.id)
-      const baud = Number(obj.props?.baud) || 115200
+      const format = terminalFormat(obj.props)
       const charset = obj.props?.charset || "utf-8"
       let t = this.terminals.get(obj.id)
       if (!t) {
-        t = new TerminalInstance(obj.id, baud)
+        t = new TerminalInstance(obj.id, format)
         this.terminals.set(obj.id, t)
-      } else if (t.baud !== baud) {
-        t.baud = baud
-        t.decoder = new UartDecoder(baud)
+      } else if (!sameFormat(t.format, format)) {
+        // New line settings: a new receiver, so the error counts are about the settings in use.
+        t.format = format
+        t.decoder = new UartReceiver(format)
+        if (!t.txEdges.length) t.txLevel = !format.invert
       }
       if (t.charset !== charset) {
         t.charset = charset
@@ -773,6 +980,20 @@ export class SimLoop {
       }
     }
     for (const id of [...this.terminals.keys()]) if (!seen.has(id)) this.terminals.delete(id)
+    // Ports follow the boards that have a bridge; a port keeps its settings and text while its board stays.
+    const portIds = new Set<string>()
+    for (const obj of this.doc.objects) {
+      const out = getDef(obj.def)?.pins.find((p) => p.hostSerial === "out")
+      if (!out) continue
+      const id = `${obj.id}:${out.id}`
+      portIds.add(id)
+      if (!this.ports.has(id))
+        this.ports.set(
+          id,
+          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
+        )
+    }
+    for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
   }
 
   /**
@@ -808,6 +1029,7 @@ export class SimLoop {
         if (reflash) {
           inst.mcu.boot0 = false
           inst.reset({ backup: true, supplyKept: true })
+          this.mark(obj.id, "reflash", `${this.refOf(obj.id)} reflashed · ${inst.name}`)
         } else inst.go = true
         inst.base = this.engine?.time ?? 0
         this.mapInputs()
@@ -1006,6 +1228,22 @@ export class SimLoop {
       if (t.txNet !== undefined) netFor(root(t.txNet)).terminal = true
       if (t.rxNet !== undefined) netFor(root(t.rxNet)).rx.push(t)
     }
+    // Ports: the bridge's RXD net is what they hear, its TXD net where their bytes go.
+    this.bridgePort.clear()
+    for (const port of this.ports.values()) {
+      const pins = getDef(this.doc.objects.find((o) => o.id === port.board)?.def ?? "")?.pins ?? []
+      const rx = pins.find((p) => p.hostSerial === "in")
+      const tx = pins.find((p) => p.hostSerial === "out")
+      // A pin nothing is wired to has no pin net; the board's own node behind it still does.
+      const node = (pin: string) => engine?.net.pinNet.get(pinKey(port.board, pin)) ?? engine?.net.nodeNet.get(pinKey(port.board, pin))
+      port.rxNet = rx && node(rx.id)
+      port.txNet = tx && node(tx.id)
+      if (port.rxNet !== undefined) netFor(root(port.rxNet)).rx.push(port)
+      // The TX net joins the exact-time path once the PC has sent something: until then the bridge
+      // just idles it high, which the solver shows (and a pad's pull against it) as it is.
+      if (port.txNet !== undefined && port.sending) netFor(root(port.txNet)).terminal = true
+      if (tx) this.bridgePort.set(pinKey(port.board, tx.id), port)
+    }
     // Terminals wired to a bridge's PC end: the bridge's TXD sends what they type, and they load neither line.
     this.bridgeTerminal.clear()
     this.hostedTerminals.clear()
@@ -1027,7 +1265,7 @@ export class SimLoop {
       }
     // The analyser's probes: their nets travel exactly too. A net with nothing digital on it
     // (an analog source, a gate's output) is thresholded from the solution each step.
-    this.logicLevel = new Uint8Array(this.probes.length).fill(LOGIC_UNKNOWN)
+    this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
     if (this.logicOn && engine)
       this.probes.forEach((p, i) => {
         const node = engine.net.pinNet.get(p.a)
@@ -1351,6 +1589,25 @@ export class SimLoop {
     return this.ditherState / 4294967296
   }
 
+  /** The MCU pads on a port's lines (none while the engine is not built, or the board runs no firmware). */
+  private probeLines(): Record<string, LinePad[]> {
+    const out: Record<string, LinePad[]> = {}
+    if (!this.logicOn) return out
+    for (const net of new Set(this.digitalNets.values())) {
+      if (!net.pads.length) continue
+      for (const i of net.logic) {
+        const id = this.probes[i]?.id
+        if (id) out[id] = net.pads.map((x) => ({ mcu: x.inst.object, pad: x.pad }))
+      }
+    }
+    return out
+  }
+
+  private portLine(p: TerminalInstance): PortLine {
+    const pads = (node: number | undefined) => (this.digitalNet(node)?.pads ?? []).map((x) => ({ mcu: x.inst.object, pad: x.pad }))
+    return { listen: pads(p.rxNet), drive: pads(p.txNet) }
+  }
+
   private digitalNet(node: number | undefined) {
     return node === undefined ? undefined : this.digitalNets.get(this.joined.get(node) ?? node)
   }
@@ -1392,6 +1649,14 @@ export class SimLoop {
     for (const t of this.terminals.values())
       for (const pin of ["RX", "TX"]) {
         const node = engine.net.pinNet.get(pinKey(t.object, pin))
+        if (node !== undefined) pins.add(node)
+      }
+    // A bridge's ends are digital pins too, wired or not: an Uno's 16U2 reaches D0/D1 through RN4's
+    // 1 kΩ, and the port has to hear the pad's edges through it as a terminal on those pins would.
+    for (const port of this.ports.values())
+      for (const pin of getDef(this.doc.objects.find((o) => o.id === port.board)?.def ?? "")?.pins ?? []) {
+        if (!pin.hostSerial) continue
+        const node = engine.net.pinNet.get(pinKey(port.board, pin.id)) ?? engine.net.nodeNet.get(pinKey(port.board, pin.id))
         if (node !== undefined) pins.add(node)
       }
     const digital = new Set([...pins].filter((n) => n !== GROUND).map(find))
@@ -1463,6 +1728,35 @@ export class SimLoop {
   }
 
   /** One driver on a net changed: re-resolve, and tell everyone if the level moved. */
+/**
+   * A core going into reset tri-states its pins (ATmega328P §14.2.1, RM0090 §8.3.1): what its pads
+   * drove on the exact-time nets lets go now, so a part holding the line sees it as the bench does.
+   */
+  private releaseResetPads(inst: McuInstance, time: number) {
+    for (const net of this.digitalNets.values())
+      for (const p of net.pads) {
+        if (p.inst !== inst) continue
+        const key = p.pad.port * 16 + p.pad.pin
+        const driver = `${inst.object}/${key}`
+        if (net.drivers.get(driver)?.level != null) this.setDriver(net, driver, null, time, true, inst.padNode.get(key) ?? net.node)
+      }
+  }
+
+  /**
+   * A core leaving reset starts its clock over from 0 with its input latches as the reset left
+   * them; edges on its nets while it was held were not its to take. It gets every exact-time
+   * net's level as it is now — or a line a part let go of during the reset (a DS18B20 ending a
+   * read slot's 0) reads low for ever after.
+   */
+  private resyncResetPads(inst: McuInstance) {
+    for (const net of this.digitalNets.values()) {
+      // Only nets the exact-time path keeps the level of (a digital part on them, or a driver):
+      // the others' level comes from the solver, which reads the pads afresh at the next step.
+      if (net.lone || (!net.driven() && !net.parts.length)) continue
+      for (const p of net.pads) if (p.inst === inst) p.inst.drive(p.pad, net.level, 0)
+    }
+  }
+
   private setDriver(net: DigitalNet, driver: string, level: boolean | null, time: number, strong: boolean, node: number) {
     net.drivers.set(driver, { level, strong, node })
     const resolved = net.resolve()
@@ -1497,12 +1791,78 @@ export class SimLoop {
   private drainPart(part: DigitalPart) {
     const engine = this.engine
     if (!engine) return
+    if (part.busEvents?.length) this.logBusEvents(part, engine)
     this.padsDirty = true
     for (const edge of part.out.splice(0, part.out.length)) {
       const node = (engine.net.pinNet.get(pinKey(part.object, edge.pin)) ?? engine.net.nodeNet.get(pinKey(part.object, edge.pin)))
       const net = this.digitalNet(node)
-      if (net) this.queueEdge(edge.time, () => this.setDriver(net, `${part.object}/${edge.pin}`, edge.level, edge.time, false, node!))
+      if (!net) continue
+      const driver = `${part.object}/${edge.pin}`
+      // The net is looked up when the drive lands, not when it is planned: a contact changing in
+      // between (a RESET button) rebuilds the digital nets, and a drive on the old object is lost.
+      const apply = () => {
+        this.appliedDrive.set(driver, edge.level)
+        const now = this.digitalNet(node) ?? net
+        this.setDriver(now, driver, edge.level, edge.time, false, node!)
+      }
+      // A new drive re-plans the pin: what the part had scheduled from then on is void.
+      if (this.deferred.length) this.deferred = this.deferred.filter((d) => d.driver !== driver || d.time < edge.time)
+      if (edge.time > this.digitalNow + EDGE_EPS) this.defer(edge.time, driver, apply)
+      else this.queueEdge(edge.time, apply)
     }
+    if (!this.dispatching) this.flushPartEdges()
+  }
+
+  /** A part's bus events, onto the probes of the net they happened on (nothing without the analyser or a probe there). */
+  private logBusEvents(part: DigitalPart, engine: Engine) {
+    for (const e of part.busEvents!.splice(0, part.busEvents!.length)) {
+      if (!this.logicOn) continue
+      const net = this.digitalNet(engine.net.pinNet.get(pinKey(part.object, e.pin)) ?? engine.net.nodeNet.get(pinKey(part.object, e.pin)))
+      if (!net?.logic.length) continue
+      if (this.logicEvents.length >= LOGIC_EVENTS) {
+        this.logicDropped = true
+        continue
+      }
+      this.logicEvents.push({ kind: e.kind, object: part.object, probes: [...net.logic], from: e.from, to: e.to })
+    }
+  }
+
+  /** A core's bus events (a TWI slave stretching SCL), onto the probes of its pad's net, at bench time. */
+  private logCoreBusEvents(inst: McuInstance) {
+    const events = inst.mcu.drainBusEvents!()
+    if (!events.length || !this.logicOn) return
+    for (const e of events) {
+      const net = this.digitalNet(inst.padNode.get(e.pad.port * 16 + e.pad.pin))
+      if (!net?.logic.length) continue
+      if (this.logicEvents.length >= LOGIC_EVENTS) {
+        this.logicDropped = true
+        continue
+      }
+      this.logicEvents.push({ kind: e.kind, object: inst.object, probes: [...net.logic], from: e.from + inst.offset, to: e.to + inst.offset })
+    }
+  }
+
+  private defer(time: number, driver: string, apply: () => void) {
+    let k = this.deferred.length
+    while (k > 0 && this.deferred[k - 1].time > time) k--
+    this.deferred.splice(k, 0, { time, driver, apply })
+  }
+
+  /** When the next deferred drive is due, or Infinity. */
+  private nextDeferred() {
+    return this.deferred.length ? this.deferred[0].time : Infinity
+  }
+
+  /** The present moved to `time`: deferred drives due by then go onto their nets, in order. */
+  private releaseDeferred(time: number) {
+    if (time > this.digitalNow) this.digitalNow = time
+    if (!this.deferred.length || this.deferred[0].time > time + EDGE_EPS) return
+    this.dispatching++
+    while (this.deferred.length && this.deferred[0].time <= time + EDGE_EPS) {
+      const d = this.deferred.shift()!
+      this.queueEdge(d.time, d.apply)
+    }
+    this.dispatching--
     if (!this.dispatching) this.flushPartEdges()
   }
 
@@ -1520,7 +1880,10 @@ export class SimLoop {
 
   /** Edges a core made in the run just done: onto their nets, to terminals, parts and other cores. */
   private deliverDigital(inst: McuInstance): boolean {
+    if (inst.mcu.drainBusEvents) this.logCoreBusEvents(inst)
     const out = inst.mcu.drainEdges()
+    // The present is where this core stands: a part's reply timed after it waits for it.
+    this.digitalNow = inst.mcu.time + inst.offset
     if (!out.length) return false
     this.dispatching++
     for (const e of out) {
@@ -1532,9 +1895,10 @@ export class SimLoop {
       if (!net) continue
       const pull = e.pull
       this.queueEdge(time, () => {
+        const now = this.digitalNet(node) ?? net
         // A released pad with a pull of its own sets the net now, not at the next analog step.
-        if (e.level === null && pull !== undefined && net.released !== pull) net.released = pull ? true : (net.released ?? false)
-        this.setDriver(net, `${inst.object}/${key}`, e.level, time, true, node!)
+        if (e.level === null && pull !== undefined && now.released !== pull) now.released = pull ? true : (now.released ?? false)
+        this.setDriver(now, `${inst.object}/${key}`, e.level, time, true, node!)
       })
     }
     this.dispatching--
@@ -1639,8 +2003,9 @@ export class SimLoop {
       let lead = lagNow
       for (const i of group) if (i !== lag && i.mcu.running) lead = Math.max(lead, i.mcu.time + i.offset)
       // A core alone has no peer to keep pace with: it stops at each of its own edges (`yieldOnOutput`) and goes on.
-      const until = group.length === 1 ? end : Math.min(end, Math.max(lead, lagNow + LOCKSTEP_LEAD))
+      const until = Math.min(group.length === 1 ? end : Math.min(end, Math.max(lead, lagNow + LOCKSTEP_LEAD)), Math.max(lagNow, this.nextDeferred()))
       lag.mcu.runUntil(until - lag.offset)
+      this.releaseDeferred(lag.mcu.time + lag.offset)
       // Edges out, and whatever the peers answered synchronously to a late-applied edge.
       for (let round = 0; round < 8; round++) {
         let any = false
@@ -1652,25 +2017,367 @@ export class SimLoop {
 
   /** Text typed into a terminal: encoded in its charset, framed at its baud, onto its TX net. */
   sendSerial(object: string, text: string) {
-    const t = this.terminals.get(object)
-    const engine = this.engine
-    if (!t || !engine) return
-    // A core in a worker may already be running the next step: start the frame past it.
-    let at = Math.max(t.txBusyUntil, engine.time + DT * (this.spawnCore ? 3 : 1))
-    for (const byte of encodeText(text, t.charset)) {
-      const edges = uartFrameEdges(byte, at, t.baud)
-      t.txEdges.push(...edges)
-      // The terminal is the only driver of its TX net: the edges are the levels, ahead of time.
-      const net = this.digitalNet(t.txNet)
-      if (net) for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
-      at += uartFrameSeconds(t.baud)
+    if (this.usbPorts.has(object)) return this.sendSerialBytes(object, new TextEncoder().encode(text))
+    const t = this.terminals.get(object) ?? this.ports.get(object)
+    if (t) this.sendSerialBytes(object, encodeText(text, t.charset))
+  }
+
+  /** Raw bytes from a terminal (its hex input), framed at its baud, onto its TX net. */
+  sendSerialBytes(object: string, bytes: Iterable<number>) {
+    const usb = this.usbPorts.get(object)
+    if (usb) return this.usbWrite(usb, Uint8Array.from(bytes))
+    const t = this.txLine(object)
+    if (!t) return
+    const at0 = this.txStart(t)
+    let at = at0
+    const sent: number[] = []
+    for (const byte of bytes) {
+      this.queueTx(t, encodeFrame(byte & 0xff, at, t.format))
+      sent.push(byte & 0xff)
+      at += frameSeconds(t.format)
     }
+    if (sent.length) t.outbox.push(at0, "tx", sent)
     t.txBusyUntil = at
+  }
+
+  /** A break from a terminal: its TX held at space for a frame and a bit, after whatever it is sending. */
+  sendBreak(object: string) {
+    const usb = this.usbPorts.get(object)
+    if (usb) {
+      if (usb.present && usb.open && this.usbCore(usb)) {
+        this.usbCore(usb)!.usbCommand!({ kind: "cdc-break", fn: usb.fn, ms: USB_BREAK_MS })
+        usb.outbox.push(this.engine?.time ?? 0, "txbreak")
+      }
+      return
+    }
+    const t = this.txLine(object)
+    if (!t) return
+    const at = this.txStart(t)
+    const edges = encodeBreak(at, t.format)
+    this.queueTx(t, edges)
+    t.outbox.push(at, "txbreak")
+    // A stop bit's worth of mark after it, so the next frame's start edge reads as one.
+    t.txBusyUntil = edges[1]!.time + 1 / t.format.baud
+  }
+
+  /** The terminal or port whose TX line a send goes out on, ready to send (a port's cable in). */
+  private txLine(object: string): TerminalInstance | undefined {
+    const port = this.ports.get(object)
+    const t = this.terminals.get(object) ?? port
+    if (!t || !this.engine) return undefined
+    // A port talks over the board's USB: with the cable out, or the port not opened, nothing goes.
+    if (port && (!port.open || !this.portPlugged(port))) return undefined
+    if (port && !port.sending) {
+      port.sending = true
+      this.mapInputs(true)
+    }
+    return t
+  }
+
+  /** When the next frame can start: after the line's queue, and past a step a worker core may already be running. */
+  private txStart(t: TerminalInstance): number {
+    return Math.max(t.txBusyUntil, this.engine!.time + DT * (this.spawnCore ? 3 : 1))
+  }
+
+  private queueTx(t: TerminalInstance, edges: Edge[]) {
+    t.txEdges.push(...edges)
+    // The terminal is the only driver of its TX net: the edges are the levels, ahead of time.
+    const net = this.digitalNet(t.txNet)
+    if (net) for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
+  }
+
+  /**
+   * The PC opens or closes a port, or sets its modem lines, as a terminal app does. Closing drops
+   * DTR and RTS (the OS does); opening asserts what it is told to, so an app that asserts DTR on
+   * open resets an Uno or a Nano through the capacitor from DTR to RESET.
+   */
+  setPortLines(id: string, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) {
+    const usb = this.usbPorts.get(id)
+    if (usb) return this.usbLines(usb, lines)
+    const port = this.ports.get(id)
+    if (!port) return
+    const was = { open: port.open, dtr: this.dtrAsserted(port), rts: port.rts && port.open }
+    if (lines.open !== undefined) port.open = lines.open
+    if (port.open && !was.open) port.openedAt = this.engine?.time ?? 0
+    if (lines.dtr !== undefined) port.dtr = lines.dtr
+    if (lines.rts !== undefined) port.rts = lines.rts
+    if (!port.open) {
+      port.dtr = false
+      port.rts = false
+      port.pulseUntil = 0
+    }
+    const now = this.engine?.time ?? 0
+    const notes: string[] = []
+    if (was.open !== port.open) notes.push(port.open ? "port opened" : "port closed")
+    if (was.dtr !== this.dtrAsserted(port)) notes.push(`DTR ${this.dtrAsserted(port) ? "on" : "off"}${port.resets && this.dtrAsserted(port) ? ": the board resets" : ""}`)
+    if (was.rts !== (port.rts && port.open)) notes.push(`RTS ${port.rts ? "on" : "off"}`)
+    if (notes.length) port.outbox.push(now, "note", [], notes.join(" · "))
+    this.padsDirty = true
+  }
+
+  /**
+   * What the PC asks of a part over its USB (a CH341A's transfer): taken at the bench's present,
+   * refused by the part itself while its plug is out (the PC no longer sees the device).
+   */
+  partCommand(object: string, cmd: unknown) {
+    const part = this.digitalParts.get(object)
+    if (!part?.command) return
+    const unplugged = this.readPart(partKey(object, "USB")).on === false
+    part.command(unplugged && typeof cmd === "object" && cmd ? { ...cmd, unplugged: true } : cmd, this.engine?.time ?? 0)
+  }
+
+  /** "Reset board": DTR the other way for a moment and back, the edge an IDE makes before an upload. */
+  pulseDtr(id: string) {
+    const usb = this.usbPorts.get(id)
+    if (usb) {
+      // DTR the other way for a moment over SET_CONTROL_LINE_STATE: what a sketch's "reset on DTR" sees.
+      if (!usb.open || !this.engine) return
+      usb.pulseUntil = this.engine.time + DTR_PULSE_S
+      this.usbCore(usb)?.usbCommand?.({ kind: "cdc-lines", fn: usb.fn, dtr: !usb.dtr, rts: usb.rts })
+      usb.outbox.push(this.engine.time, "note", [], "DTR pulsed")
+      return
+    }
+    const port = this.ports.get(id)
+    if (!port || !port.open || !this.engine) return
+    port.pulseUntil = this.engine.time + DTR_PULSE_S
+    port.outbox.push(this.engine.time, "note", [], port.resets ? "DTR pulsed: the board resets" : "DTR pulsed")
+    this.padsDirty = true
+  }
+
+  private dtrAsserted(port: HostPort): boolean {
+    const asserted = port.open && port.dtr
+    const pulsing = port.pulseUntil > 0 && (this.engine?.time ?? 0) < port.pulseUntil
+    return pulsing ? !asserted : asserted
+  }
+
+  /** A PC port's line settings, as its terminal app sets them (baud, "8N1"-style frame). */
+  setPortFormat(id: string, baud: number, frame: string) {
+    const usb = this.usbPorts.get(id)
+    if (usb) {
+      const f = parseFormatName(frame)
+      if (!f || !(baud > 0)) return
+      const format = uartFormat(baud, f)
+      if (sameFormat(usb.format, format)) return
+      usb.format = format
+      // Only the device hears the rate (SET_LINE_CODING); the bytes go at USB speed whatever it is.
+      if (usb.present && usb.open) this.usbCore(usb)?.usbCommand?.({ kind: "cdc-coding", fn: usb.fn, coding: lineCoding(format) })
+      return
+    }
+    const port = this.ports.get(id)
+    const f = parseFormatName(frame)
+    if (!port || !f || !(baud > 0)) return
+    const format = uartFormat(baud, f)
+    if (sameFormat(port.format, format)) return
+    port.format = format
+    port.decoder = new UartReceiver(format)
+  }
+
+  private portPlugged(port: { usb: string }) {
+    return this.readPart(port.usb).on !== false
+  }
+
+  // --- the boards' own USB ------------------------------------------------------------------
+
+  private usbCore(p: UsbPort): CoreHost | null {
+    const inst = this.mcus.get(p.board)
+    return inst?.mcu.usbCommand ? inst.mcu : null
+  }
+
+  private usbWrite(p: UsbPort, data: Uint8Array) {
+    const core = this.usbCore(p)
+    if (!core || !p.present || !p.open || !data.length) return
+    core.usbCommand!({ kind: "cdc-write", fn: p.fn, data })
+    p.outbox.push(this.engine?.time ?? 0, "tx", [...data])
+  }
+
+  private usbLines(p: UsbPort, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) {
+    const now = this.engine?.time ?? 0
+    const was = { open: p.open, dtr: p.dtr && p.open, rts: p.rts && p.open }
+    if (lines.open !== undefined) p.open = lines.open
+    if (lines.dtr !== undefined) p.dtr = lines.dtr
+    if (lines.rts !== undefined) p.rts = lines.rts
+    if (!p.open) {
+      p.dtr = p.rts = false
+      p.pulseUntil = 0
+    }
+    if (p.open && !was.open) p.openedAt = now
+    const core = this.usbCore(p)
+    if (core && p.present) {
+      if (p.open && !was.open) core.usbCommand!({ kind: "cdc-open", fn: p.fn, dtr: p.dtr, rts: p.rts, coding: lineCoding(p.format) })
+      else if (!p.open && was.open) core.usbCommand!({ kind: "cdc-close", fn: p.fn })
+      else if (p.open && (was.dtr !== p.dtr || was.rts !== p.rts)) core.usbCommand!({ kind: "cdc-lines", fn: p.fn, dtr: p.dtr, rts: p.rts })
+    }
+    const notes: string[] = []
+    if (was.open !== p.open) notes.push(p.open ? "port opened" : "port closed")
+    if (was.dtr !== (p.dtr && p.open)) notes.push(`DTR ${p.dtr && p.open ? "on" : "off"}`)
+    if (was.rts !== (p.rts && p.open)) notes.push(`RTS ${p.rts && p.open ? "on" : "off"}`)
+    if (notes.length) p.outbox.push(now, "note", [], notes.join(" · "))
+  }
+
+  /**
+   * The PC sends a HID function an output report (a keyboard's lock-key LEDs): on its interrupt OUT
+   * endpoint if it has one, else SET_REPORT on EP0, as usbhid does. Nothing while the device is gone.
+   */
+  hidOutput(id: string, report: readonly number[]) {
+    const h = this.usbHids.get(id)
+    const inst = h && this.mcus.get(h.board)
+    if (!h || !h.present || !inst?.mcu.usbCommand || !report.length) return
+    inst.mcu.usbCommand({ kind: "hid-output", fn: h.fn, report: Uint8Array.from(report) })
+    h.outbox.push({ t: this.engine?.time ?? 0, dir: "out", bytes: [...report] })
+  }
+
+  /** The PC's lock keys, set from the Computer tab (as if pressed on another keyboard): every keyboard's LEDs follow. */
+  setHidLocks(locks: Partial<HidLocks>) {
+    const next = { ...this.pcLocks, ...locks }
+    if (next.num === this.pcLocks.num && next.caps === this.pcLocks.caps && next.scroll === this.pcLocks.scroll) return
+    this.pcLocks = next
+    const now = this.engine?.time ?? 0
+    for (const h of this.usbHids.values()) this.sendLocks(h, now)
+  }
+
+  /** A keyboard's report pressed Num, Caps or Scroll Lock: the PC flips it and tells every keyboard. */
+  private lockKeys(h: UsbHid, report: Uint8Array, time: number) {
+    const layout = h.info?.layout
+    if (!layout || h.info?.usage !== "keyboard") return
+    const d = decodeReport(layout, "input", report)
+    if (!d) return
+    const now = new Set(d.values.filter((v) => v.page === PAGE.KEYBOARD && v.value).map((v) => v.usage))
+    let flipped = false
+    for (const [usage, lock] of LOCK_KEYS)
+      if (now.has(usage) && !h.held.has(usage)) {
+        this.pcLocks = { ...this.pcLocks, [lock]: !this.pcLocks[lock] }
+        flipped = true
+      }
+    h.held = now
+    if (flipped) for (const k of this.usbHids.values()) this.sendLocks(k, time)
+  }
+
+  /** A keyboard's LED output report for the PC's locks, if it has LEDs and is there. */
+  private sendLocks(h: UsbHid, time: number) {
+    const layout = h.info?.layout
+    const inst = this.mcus.get(h.board)
+    if (!h.present || !layout || !inst?.mcu.usbCommand) return
+    const report = hidLedReport(layout, this.pcLocks)
+    if (!report) return
+    inst.mcu.usbCommand({ kind: "hid-output", fn: h.fn, report })
+    h.outbox.push({ t: time, dir: "out", bytes: [...report] })
+  }
+
+  /** Tell each board's PC whether its cable is in, and take what the PC saw: enumeration, data, the device going. */
+  private serviceUsb(time: number) {
+    for (const inst of this.mcus.values()) {
+      const native = getDef(inst.defId)?.nativeUsb
+      const core = inst.mcu
+      if (!native || !core.usbCommand) continue
+      const plugged = this.readPart(partKey(inst.object, native.part)).on !== false
+      if (this.usbVbus.get(core) !== plugged) {
+        this.usbVbus.set(core, plugged)
+        core.usbCommand({ kind: "vbus", on: plugged })
+      }
+      for (const e of core.drainUsbEvents!()) this.usbEvent(inst, native.part, e)
+    }
+    for (const p of this.usbPorts.values())
+      if (p.pulseUntil > 0 && time >= p.pulseUntil) {
+        p.pulseUntil = 0
+        if (p.present && p.open) this.usbCore(p)?.usbCommand?.({ kind: "cdc-lines", fn: p.fn, dtr: p.dtr, rts: p.rts })
+      }
+  }
+
+  private usbEvent(inst: McuInstance, part: string, e: UsbEvent) {
+    const time = e.time + inst.offset
+    const mine = [...this.usbPorts.values()].filter((p) => p.board === inst.object)
+    switch (e.kind) {
+      case "log": {
+        let log = this.usbLogs.get(inst.object)
+        if (!log) this.usbLogs.set(inst.object, (log = []))
+        if (log.length >= USB_LOG_KEPT) log.shift()
+        log.push({ t: time, text: e.text })
+        break
+      }
+      case "failed":
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.windows.replace(/ — Code \d+$/, "")}`, time)
+        break
+      case "enumerated": {
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: ${e.device.product ?? "device"} enumerated (${hex4(e.device.vid)}:${hex4(e.device.pid)})`, time)
+        const fns = e.device.functions.filter((f) => f.kind === "cdc")
+        for (const f of fns) {
+          const id = `${inst.object}:${part}:${f.fn}`
+          let p = this.usbPorts.get(id)
+          if (!p) {
+            p = { id, board: inst.object, fn: f.fn, present: false, device: null, open: false, dtr: false, rts: false, format: uartFormat(115200), openedAt: 0, pulseUntil: 0, text: "", textDecoder: new TextDecoder("utf-8"), outbox: new SerialOutbox() }
+            this.usbPorts.set(id, p)
+          }
+          p.present = true
+          p.device = e.device
+          p.outbox.push(time, "note", [], `${e.device.product ?? "USB device"} connected (${hex4(e.device.vid)}:${hex4(e.device.pid)})`)
+          // A port the PC had open opens again, with its lines and settings.
+          if (p.open) {
+            inst.mcu.usbCommand!({ kind: "cdc-open", fn: p.fn, dtr: p.dtr, rts: p.rts, coding: lineCoding(p.format) })
+            p.openedAt = time
+          }
+        }
+        for (const p of mine) if (!fns.some((f) => f.fn === p.fn)) p.present = false
+        const hids = e.device.functions.filter((f): f is HidFunction => f.kind === "hid")
+        for (const f of hids) {
+          const id = hidId(inst.object, part, f.fn)
+          let h = this.usbHids.get(id)
+          if (!h) this.usbHids.set(id, (h = { id, board: inst.object, fn: f.fn, present: false, device: null, info: null, held: new Set(), outbox: new HidOutbox() }))
+          h.present = true
+          h.device = e.device
+          h.info = f
+          h.held.clear()
+          h.outbox.push({ t: time, dir: "note", bytes: [], note: `${e.device.product ?? "USB device"} connected (${hex4(e.device.vid)}:${hex4(e.device.pid)}), HID ${f.usage}` })
+          // A keyboard plugged in while a lock is on gets the LEDs at once, as the console's state is applied on connect.
+          if (this.pcLocks.num || this.pcLocks.caps || this.pcLocks.scroll) this.sendLocks(h, time)
+        }
+        for (const h of this.usbHids.values()) if (h.board === inst.object && h.present && !hids.some((f) => f.fn === h.fn)) h.present = false
+        break
+      }
+      case "detached":
+        this.mark(inst.object, "usb", `${this.refOf(inst.object)} USB: device disconnected`, time)
+        for (const p of mine)
+          if (p.present) {
+            p.present = false
+            p.outbox.push(time, "note", [], "device disconnected")
+          }
+        for (const h of this.usbHids.values())
+          if (h.board === inst.object && h.present) {
+            h.present = false
+            h.outbox.push({ t: time, dir: "note", bytes: [], note: "device disconnected" })
+          }
+        break
+      case "hid": {
+        const h = this.usbHids.get(hidId(inst.object, part, e.fn))
+        if (!h) break
+        h.outbox.push({ t: time, dir: "in", bytes: [...e.report] })
+        this.lockKeys(h, e.report, time)
+        break
+      }
+      case "cdc":
+      case "cdc-state":
+      case "cdc-error": {
+        const p = mine.find((x) => x.fn === e.fn)
+        if (!p) break
+        if (e.kind === "cdc") {
+          p.outbox.push(time, "rx", [...e.data])
+          p.text += p.textDecoder.decode(e.data, { stream: true })
+          if (p.text.length > TERMINAL_MAX) p.text = p.text.slice(-TERMINAL_MAX)
+        } else if (e.kind === "cdc-error") p.outbox.push(time, "note", [], e.what)
+        break
+      }
+    }
   }
 
   /** Terminal TX levels for the analog engine, and received frames, as of `time`. */
   private serviceTerminals(time: number) {
-    for (const t of this.terminals.values()) {
+    this.serviceUsb(time)
+    // A reset pulse that has run its time: DTR back, and the circuit re-reads it.
+    for (const port of this.ports.values())
+      if (port.pulseUntil > 0 && time >= port.pulseUntil) {
+        port.pulseUntil = 0
+        this.padsDirty = true
+      }
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) {
       while (t.txEdges.length && t.txEdges[0].time <= time) {
         this.padsDirty = true
         const e = t.txEdges.shift()!
@@ -1689,9 +2396,22 @@ export class SimLoop {
       }
       // A core in a worker hands its edges over a step late: the decoder stays a step behind them.
       t.decoder.poll(this.pipelined ? time - DT : time)
-      if (t.decoder.bytes.length) {
-        t.text += t.textDecoder.decode(new Uint8Array(t.decoder.bytes), { stream: true })
-        t.decoder.bytes.length = 0
+      // A port hears nothing while its board's USB is out: the bridge is not on the PC.
+      // A port the PC has not opened hears nothing either.
+      const port = this.ports.get(t.object)
+      if (port && (!port.open || !this.portPlugged(port))) t.decoder.words.length = 0
+      if (t.decoder.words.length) {
+        // Characters only: a frame with a parity or framing error, or a break, is counted, not shown.
+        const bytes = t.decoder.words.filter((w) => !w.break && !w.framingError && !w.parityError).map((w) => w.value & 0xff)
+        // The stamped stream marks them where they happened instead.
+        for (const w of t.decoder.words) {
+          if (w.break) t.outbox.push(w.start, "break")
+          else if (w.framingError) t.outbox.push(w.start, "framing")
+          else if (w.parityError) t.outbox.push(w.start, "parity")
+          else t.outbox.push(w.start, "rx", [w.value & 0xff])
+        }
+        t.decoder.words.length = 0
+        t.text += t.textDecoder.decode(new Uint8Array(bytes), { stream: true })
         if (t.text.length > TERMINAL_MAX) t.text = t.text.slice(-TERMINAL_MAX)
       }
     }
@@ -1711,13 +2431,18 @@ export class SimLoop {
   }
   private pinReaders: (() => GpioState)[] = []
   private resolvePin(object: string, node: string): () => GpioState {
+    // A bridge's DTR#: high (idle) unless the PC asserts DTR on an open port.
+    for (const port of this.ports.values())
+      if (port.board === object && port.dtrNode === node) return () => (this.dtrAsserted(port) ? "low" : "high")
     // A bridge's TXD sends what the PC (the terminal behind it) types, and idles high.
     const bridge = getDef(this.doc.objects.find((o) => o.id === object)?.def ?? "")?.pins.find((p) => p.hostSerial === "out" && (p.hostDriver ?? p.id) === node)
     if (bridge) {
       const key = pinKey(object, bridge.id)
       return () => {
+        // The bridge idles high; whoever sends — a port, or a terminal wired to the bridge — pulls it low.
         const t = this.bridgeTerminal.get(key)
-        return !t || t.txLevel ? "high" : "low"
+        const port = this.bridgePort.get(key)
+        return (!t || t.txLevel) && (!port || port.txLevel) ? "high" : "low"
       }
     }
     const inst = this.mcus.get(object)
@@ -1760,8 +2485,9 @@ export class SimLoop {
     const part = this.digitalParts.get(object)
     if (part) {
       if (part.analog?.(node) !== undefined) return () => part.analog!(node) ?? null
+      const key = `${object}/${node}`
       return () => {
-        const d = part.drive(node)
+        const d = this.appliedDrive.has(key) ? this.appliedDrive.get(key)! : part.drive(node)
         return d === null ? null : d ? "high" : "low"
       }
     }
@@ -2025,7 +2751,37 @@ export class SimLoop {
     // A probe can pull an otherwise idle MCU pad into the matrix, which needs a rebuild.
     const after = this.probeKeys()
     if (before.size !== after.size || [...after].some((k) => !before.has(k))) this.stale = true
+    // The same pins in another order (a probe put on a watched bus's pin, a bus removed from the
+    // middle of the list): the nets keep their probes by index, so they are numbered afresh.
+    else this.remapLogic()
     this.applyProbes()
+  }
+
+  /**
+   * Point each digital net's analyser probes at the probe list as it is now, without a rebuild. The
+   * edges not yet sent were numbered for the old list: they go, and the chunk says something did.
+   * A probe on a net that is not on the digital path yet needs the rebuild after all.
+   */
+  private remapLogic() {
+    if (this.logicCount) {
+      this.logicCount = 0
+      this.logicDropped = true
+    }
+    this.logicLevel = new Uint16Array(this.probes.length).fill(LOGIC_UNKNOWN)
+    const engine = this.engine
+    if (!this.logicOn || !engine) return
+    for (const n of new Set(this.digitalNets.values())) n.logic = []
+    this.probes.forEach((p, i) => {
+      const node = engine.net.pinNet.get(p.a)
+      if (node === undefined || node === GROUND) return
+      const net = this.digitalNets.get(this.joined.get(node) ?? node)
+      if (!net) {
+        this.stale = true
+        return
+      }
+      net.logic.push(i)
+      this.logicLevel[i] = i * 2 + (net.terminal || net.level ? 1 : 0)
+    })
   }
 
   private probeKeys(): Set<string> {
@@ -2060,6 +2816,7 @@ export class SimLoop {
     if (on === this.logicOn) return
     this.logicOn = on
     this.logicCount = 0
+    this.logicEvents = []
     this.logicDropped = false
     this.stale = true
   }
@@ -2080,13 +2837,55 @@ export class SimLoop {
     this.logicCount++
   }
 
+  /**
+   * A board's mark, into the next snapshot and onto the PC's ports whose lines it is on (its own
+   * USB bridge, an adapter wired to its pins), as a note in their stream: a reset that cut a line
+   * in half is seen where it did.
+   */
+  private mark(object: string, kind: BenchMark["kind"], text: string, at?: number) {
+    const t = at ?? this.engine?.time ?? 0
+    // A board resetting in a loop (a brown-out, a crash) floods nothing: past the cap the newest go.
+    if (this.marks.length >= MARKS) return
+    this.marks.push({ t, object, kind, text })
+    for (const port of this.ports.values()) if (port.board === object || this.onLine(port, object)) port.outbox.push(t, "note", [], text)
+    for (const term of this.terminals.values()) if (this.onLine(term, object)) term.outbox.push(t, "note", [], text)
+  }
+
+  /** Whether a board's pads are on a terminal's or a port's lines. */
+  private onLine(t: TerminalInstance, object: string): boolean {
+    const line = this.portLine(t)
+    return line.listen.some((x) => x.mcu === object) || line.drive.some((x) => x.mcu === object)
+  }
+
+  /** What pulled a core's reset low: the PC's DTR through the board's own coupling, or just the pin. */
+  private resetCause(inst: McuInstance): string {
+    for (const port of this.ports.values()) if (port.board === inst.object && port.resets && this.dtrAsserted(port)) return "DTR"
+    const def = getDef(inst.defId)
+    const pin = def?.mcuReset ? def.pins.find((p) => p.id === def.mcuReset) : undefined
+    return `${pin?.label ?? def?.mcuReset ?? "RESET"} low`
+  }
+
+  /** A part's designator as the field shows it ("U1"), or its id. */
+  private refOf(object: string): string {
+    const obj = this.doc.objects.find((o) => o.id === object)
+    return obj?.props?.ref || getDef(obj?.def ?? "")?.name || object
+  }
+
   private drainLogic(): LogicChunk | null {
     if (!this.logicOn) return null
     const n = this.logicCount
-    const chunk: LogicChunk = { count: n, times: this.logicTimes.slice(0, n), codes: this.logicCodes.slice(0, n), levels: this.logicLevel.slice(), end: this.engine?.time ?? 0, dropped: this.logicDropped }
+    const chunk: LogicChunk = { count: n, times: this.logicTimes.slice(0, n), codes: this.logicCodes.slice(0, n), levels: this.logicLevel.slice(), end: this.engine?.time ?? 0, dropped: this.logicDropped, events: this.logicEvents }
+    this.logicEvents = []
     this.logicCount = 0
     this.logicDropped = false
     return chunk
+  }
+
+  private drainMarks(): BenchMark[] {
+    if (!this.marks.length) return NO_MARKS
+    const out = this.marks
+    this.marks = []
+    return out
   }
 
   /** Oscilloscope resolution in seconds per sample; 0 stops collecting. */
@@ -2151,6 +2950,7 @@ export class SimLoop {
     inst.reset({ backup: true, supplyKept: true })
     inst.base = this.engine?.time ?? 0
     inst.digitalPads.clear()
+    this.mark(object, "debug-reset", `${this.refOf(object)} reset by the debugger`)
   }
 
   /** Registers and memory of a board's core, read without side effects; null when it has none. */
@@ -2198,31 +2998,42 @@ export class SimLoop {
     for (const inst of this.mcus.values()) {
       inst.burnt = false
       inst.powered = false
+      inst.everPowered = false
       inst.heldByResetPin = false
       inst.reset()
       inst.digitalPads.clear()
       inst.base = 0
     }
+    this.marks = []
     for (const part of this.digitalParts.values()) part.reset()
     this.partLevels.clear()
     this.pendingEdges.length = 0
+    this.deferred.length = 0
+    this.appliedDrive.clear()
+    this.digitalNow = 0
     this.dropAnalog()
     this.gridNext = 0
     this.sensedAt = -1
     this.partsTicked = -1
-    for (const t of this.terminals.values()) {
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) {
       t.text = ""
-      t.decoder = new UartDecoder(t.baud)
+      t.decoder = new UartReceiver(t.format)
       t.textDecoder = new TextDecoder(t.charset)
       t.txEdges = []
-      t.txLevel = true
+      t.txLevel = !t.format.invert
       t.txBusyUntil = 0
+      t.outbox.clear()
     }
+    // The boards power up anew: their bridges re-enumerate, and the PC's ports start closed.
+    for (const port of this.ports.values()) Object.assign(port, { open: false, dtr: false, rts: false, pulseUntil: 0 })
   }
 
   private rebuild(adopt: boolean) {
     this.padsDirty = true
     this.pendingEdges.length = 0
+    this.deferred.length = 0
+    this.appliedDrive.clear()
+    this.digitalNow = 0
     this.pinReaders = []
     const prev = this.engine
     const next = new Engine(buildNetlist(this.doc, this.damage, this.probeKeys()))
@@ -2336,6 +3147,7 @@ export class SimLoop {
     const read = this.readPart
     const mcus = [...this.mcus.values()].filter((m) => m.mcu.loaded)
     for (let i = 0; i < steps; i++) {
+      this.releaseDeferred(engine.time)
       if (this.heldReleases.size) this.releaseHeld(engine.time)
       if (this.bouncing.size) this.applyBounce(engine.time)
       if (this.contactPlan.length) this.applyContacts(engine.time)
@@ -2364,16 +3176,19 @@ export class SimLoop {
       for (const inst of active) {
         if (inst.coupled) continue
         const target = engine.time + DT - inst.base
-        // A core with digital parts on its nets yields at every edge it makes.
+        // A core with digital parts on its nets yields at every edge it makes, and stops where
+        // a part's deferred drive is due so that it reads the line as it is then.
         while (inst.mcu.time < target && inst.mcu.running) {
-          inst.mcu.runUntil(target)
+          inst.mcu.runUntil(Math.min(target, Math.max(inst.mcu.time, this.nextDeferred() - inst.base)))
           this.deliverDigital(inst)
+          this.releaseDeferred(inst.mcu.time + inst.base)
         }
       }
       if (coupled.length) this.runLockstep(coupled, engine.time + DT)
       // Whether any pad can read differently from the last step: the engine skips its pad
       // scan otherwise (most steps of a board sitting on a fixed picture).
       const refresh = this.padRefresh(mcus, DT)
+      this.releaseDeferred(engine.time + DT)
       this.serviceTerminals(engine.time + DT)
       for (const part of this.digitalParts.values())
         if (part.tick) {
@@ -2419,13 +3234,17 @@ export class SimLoop {
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
       const outage = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
       inst.vddDown = outage
-      if (outage || nrst < NRST_LOW) {
+      const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
+      if (outage || nrst < resetLow) {
         if (inst.powered) {
           inst.powered = false
+          if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)
+          else this.mark(inst.object, "reset", `${this.refOf(inst.object)} reset · ${this.resetCause(inst)}`)
           inst.heldByResetPin = !outage
           inst.reset(outage ? { backup: vbatUp } : { backup: true, supplyKept: true })
           inst.offAt = outage && vbatUp ? engine.time : null
           inst.digitalPads.clear()
+          this.releaseResetPads(inst, engine.time)
         } else if (outage && inst.heldByResetPin) {
           inst.heldByResetPin = false
           inst.reset({ backup: vbatUp })
@@ -2438,7 +3257,11 @@ export class SimLoop {
         continue
       }
       if (!inst.powered) {
+        const restart = inst.everPowered
         inst.powered = true
+        // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
+        if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
+        inst.everPowered = true
         // The boot pins are sampled as reset is released.
         inst.mcu.boot0 = !inst.go && this.boot0High(inst)
         inst.go = false
@@ -2447,6 +3270,7 @@ export class SimLoop {
         inst.heldByResetPin = false
         inst.offAt = null
         inst.base = engine.time
+        if (restart) this.resyncResetPads(inst)
       }
       if (Number.isFinite(vdd)) {
         inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
@@ -2572,6 +3396,7 @@ export class SimLoop {
     try {
       while (engine.time < target - leastStep(engine.time)) {
         const before = engine.time
+        this.releaseDeferred(engine.time)
         if (this.heldReleases.size) this.releaseHeld(engine.time)
         if (this.bouncing.size) this.applyBounce(engine.time)
         if (this.contactPlan.length) this.applyContacts(engine.time)
@@ -2587,7 +3412,7 @@ export class SimLoop {
           }
         const coupled = active.filter((i) => i.coupled)
         const quiet = this.quietLead(engine, active, mcus, coupled)
-        let end = Math.min(target, this.nextLoopEvent(engine.time), engine.time + Math.max(quiet, this.precision.lead), this.nextPartPulse(engine.time))
+        let end = Math.min(target, this.nextLoopEvent(engine.time), engine.time + Math.max(quiet, this.precision.lead), this.nextPartPulse(engine.time), this.nextDeferred())
         // An event due within a hair of now is taken at the window's end: every window moves on.
         if (end < engine.time + leastStep(engine.time)) end = Math.min(target, engine.time + leastStep(engine.time))
         if (this.pulses.length) this.drivePulses(end)
@@ -2596,6 +3421,7 @@ export class SimLoop {
         if (this.digitalNets.size) this.refreshReleased(engine, engine.time)
         end = this.runCores(engine, active, coupled, end, quiet > this.precision.lead)
         const refresh = this.padRefresh(mcus, end - engine.time)
+        this.releaseDeferred(end)
         const taken = this.solveWindow(engine, end, read, refresh)
         steps += Math.abs(taken)
         if (taken < 0) return steps
@@ -2654,8 +3480,8 @@ export class SimLoop {
     if (!mcus.length) return Infinity
     if (active.length !== 1 || mcus.length !== 1 || coupled.length) return 0
     const inst = active[0]
-    if (this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || !inst.padsLive || inst.sampled.size) return 0
-    for (const t of this.terminals.values()) if (t.txEdges.length) return 0
+    if (this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || !inst.padsLive || inst.sampled.size) return 0
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.txEdges.length) return 0
     let until = engine.settledUntil()
     if (until <= engine.time) return 0
     for (const part of this.digitalParts.values()) {
@@ -2687,10 +3513,12 @@ export class SimLoop {
         end = Math.min(end, engine.time + lead)
       }
       const target = end - inst.base
-      // A core with digital parts on its nets yields at every edge it makes.
+      // A core with digital parts on its nets yields at every edge it makes, and stops where
+      // a part's deferred drive is due so that it reads the line as it is then.
       while (inst.mcu.time < target && inst.mcu.running) {
-        inst.mcu.runUntil(target)
+        inst.mcu.runUntil(Math.min(target, Math.max(inst.mcu.time, this.nextDeferred() - inst.base)))
         this.deliverDigital(inst)
+        this.releaseDeferred(inst.mcu.time + inst.base)
       }
     }
     if (coupled.length) this.runLockstep(coupled, end)
@@ -2851,7 +3679,7 @@ export class SimLoop {
   /** The next bit a terminal puts on its TX line after `t`. */
   private nextTerminalEdge(t: number): number {
     let next = Infinity
-    for (const term of this.terminals.values()) if (term.txEdges.length && term.txEdges[0].time > t && term.txEdges[0].time < next) next = term.txEdges[0].time
+    for (const term of [...this.terminals.values(), ...this.ports.values()]) if (term.txEdges.length && term.txEdges[0].time > t && term.txEdges[0].time < next) next = term.txEdges[0].time
     return next
   }
 
@@ -2869,10 +3697,10 @@ export class SimLoop {
    * a part's scan), no pad sampled at random from a duty. 1 when it must go step by step.
    */
   private quietSteps(engine: Engine, inst: McuInstance, left: number): number {
-    if (left < 2 || this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || !inst.padsLive) return 1
+    if (left < 2 || this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || !inst.padsLive) return 1
     // An in-process core's PWM pads are sampled step by step as they run (`quietDuty`); a worker's are not.
     if (inst.sampled.size && inst.mcu instanceof RemoteCore) return 1
-    for (const t of this.terminals.values()) if (t.txEdges.length) return 1
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.txEdges.length) return 1
     let n = Math.min(left, this.quietMax, engine.settledFor(DT) + 1)
     for (const part of this.digitalParts.values()) {
       if (!part.tick) continue
@@ -2954,6 +3782,28 @@ export class SimLoop {
     return host ? host.capturePanel(p, wall, powered) : p.own.capture(wall, powered)
   }
 
+  /** What every terminal and port has seen since the last call; sources with nothing new are left out. */
+  drainSerial(): SerialDelta {
+    const out: SerialDelta = {}
+    for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.outbox.size) out[t.object] = t.outbox.drain()
+    for (const p of this.usbPorts.values()) if (p.outbox.size) out[p.id] = p.outbox.drain()
+    return out
+  }
+
+  /** USB log lines since the last call, by board. */
+  drainUsbLog(): Record<string, UsbLogLine[]> {
+    const out: Record<string, UsbLogLine[]> = {}
+    for (const [board, lines] of this.usbLogs) if (lines.length) out[board] = lines.splice(0)
+    return out
+  }
+
+  /** Reports since the last call, by HID function; functions with nothing new are left out. */
+  drainHid(): HidDelta {
+    const out: HidDelta = {}
+    for (const h of this.usbHids.values()) if (h.outbox.size) out[h.id] = h.outbox.drain()
+    return out
+  }
+
   /** Current operating point, shaped for the UI. Built on demand, not on every step; `paused` builds one for a bench that is not running (a debugger stop). */
   snapshot(paused = false): Snapshot | null {
     const engine = this.engine
@@ -3032,12 +3882,65 @@ export class SimLoop {
       trace: engine.drainTrace(),
       traceProbes: this.probes.map((p) => p.id),
       logic: this.drainLogic(),
+      marks: this.drainMarks(),
       damage: this.damage,
       rate: this.rate,
       mcus: Object.fromEntries([...this.mcus].map(([id, inst]) => [id, inst.status()])),
-      terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors }])),
+      terminals: Object.fromEntries([...this.terminals].map(([id, t]) => [id, { text: t.text, framingErrors: t.decoder.framingErrors, parityErrors: t.decoder.parityErrors, breaks: t.decoder.breaks }])),
+      ports: Object.fromEntries(
+        [...this.ports].map(([id, p]) => [
+          id,
+          { board: p.board, chip: p.chip, plugged: this.portPlugged(p), open: p.open, dtr: this.dtrAsserted(p), rts: p.rts && p.open, resets: p.resets, baud: p.format.baud, frame: formatName(p.format), text: p.text, framingErrors: p.decoder.framingErrors, parityErrors: p.decoder.parityErrors, breaks: p.decoder.breaks, openedAt: p.openedAt, line: this.portLine(p) } as PortStatus,
+        ]).concat(
+          [...this.usbPorts.values()].map((p) => [
+            p.id,
+            {
+              board: p.board,
+              chip: "USB CDC",
+              plugged: p.present,
+              open: p.open,
+              dtr: p.open && (p.pulseUntil > 0 ? !p.dtr : p.dtr),
+              rts: p.open && p.rts,
+              resets: false,
+              baud: p.format.baud,
+              frame: formatName(p.format),
+              text: p.text,
+              framingErrors: 0,
+              parityErrors: 0,
+              breaks: 0,
+              openedAt: p.openedAt,
+              line: { listen: [], drive: [] },
+              usb: { fn: p.fn, vid: p.device?.vid ?? 0, pid: p.device?.pid ?? 0, product: p.device?.product ?? null, manufacturer: p.device?.manufacturer ?? null, serial: p.device?.serial ?? null },
+            } satisfies PortStatus,
+          ]),
+        ),
+      ),
+      serial: this.drainSerial(),
+      hids: Object.fromEntries(
+        [...this.usbHids.values()].map((h) => [
+          h.id,
+          {
+            board: h.board,
+            fn: h.fn,
+            present: h.present,
+            product: h.device?.product ?? null,
+            manufacturer: h.device?.manufacturer ?? null,
+            vid: h.device?.vid ?? 0,
+            pid: h.device?.pid ?? 0,
+            usage: h.info?.usage ?? "HID device",
+            layout: h.info?.layout ?? null,
+            outEndpoint: !!h.info?.out,
+            locks: this.pcLocks,
+          } satisfies HidStatus,
+        ]),
+      ),
+      hid: this.drainHid(),
+      usbLog: this.drainUsbLog(),
+      probeLines: this.probeLines(),
       digital: Object.fromEntries([...this.digitalParts].map(([id, p]) => [id, p.snapshot()])),
       displays: Object.fromEntries([...this.panels].map(([id, p]) => [id, { width: p.spec.width, height: p.spec.height, ...this.capturePanel(p) }])),
     }
   }
 }
+
+const hex4 = (n: number) => n.toString(16).padStart(4, "0")

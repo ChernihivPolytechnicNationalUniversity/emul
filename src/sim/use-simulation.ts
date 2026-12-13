@@ -7,8 +7,10 @@ import { benchAudio } from "./audio"
 import { useTimingSettings } from "./timing-settings"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
-import type { LogicChunk, McuStatus, Probe, Snapshot } from "./loop"
+import type { BenchMark, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot, UsbLogLine } from "./loop"
 import type { FromWorker, ToWorker } from "./worker"
+import type { SerialDelta } from "./serial-log"
+import type { HidDelta, HidStatus } from "./hid-log"
 import type { DebugStop, InspectReply } from "@/debug/protocol"
 import type { DebugBridge } from "@/debug/session"
 
@@ -49,7 +51,13 @@ export type SimReadout = {
   /** State of the emulated MCU on a board object, when it has firmware. */
   mcu: (object: string) => McuStatus | undefined
   /** What a serial terminal has received. */
-  terminal: (object: string) => { text: string; framingErrors: number } | undefined
+  terminal: (object: string) => { text: string; framingErrors: number; parityErrors: number; breaks: number } | undefined
+  /** The PC's serial ports (board USB bridges), by port id. */
+  ports: Record<string, PortStatus>
+  /** The HID functions of the boards' own USB, by id. */
+  hids: Record<string, HidStatus>
+  /** The MCU pads on each analyser probe's net, by probe id. */
+  probeLines: Record<string, LinePad[]>
   /** A digital part's own state (an EEPROM's bytes). */
   digital: (object: string) => unknown
   /** What a display panel object shows. */
@@ -76,6 +84,9 @@ const idle: SimReadout = {
   readings: () => [],
   mcu: () => undefined,
   terminal: () => undefined,
+  ports: {},
+  hids: {},
+  probeLines: {},
   digital: () => undefined,
   display: () => undefined,
 }
@@ -109,6 +120,9 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
     probe: (id) => s.probes[id],
     mcu: (object) => s.mcus[object],
     terminal: (object) => s.terminals[object],
+    ports: s.ports ?? {},
+    hids: s.hids ?? {},
+    probeLines: s.probeLines ?? {},
     digital: (object) => s.digital[object],
     display: (object) => displays.get(object),
   }
@@ -127,6 +141,14 @@ export type SimOptions = {
   /** Logic analyser on: probed nets are recorded as exact-time edges. */
   logic?: boolean
   onLogic?: (chunk: LogicChunk, probes: string[]) => void
+  /** What happened to the boards since the last snapshot (resets, power, a new image); called before `onLogic`, so a log sees a mark before the edges after it. */
+  onMarks?: (marks: BenchMark[]) => void
+  /** What crossed each serial line since the last snapshot (terminals and the PC's ports). */
+  onSerial?: (delta: SerialDelta) => void
+  /** Reports each board's HID function sent or was sent since the last snapshot. */
+  onHid?: (delta: HidDelta, hids: Record<string, HidStatus>) => void
+  /** New lines of each board's USB log (the PC's kernel and its control transfers). */
+  onUsbLog?: (delta: Record<string, UsbLogLine[]>) => void
   /** Cores stopped for the debugger; the bench has paused. */
   onDebugStop?: (stops: { object: string; stop: DebugStop }[]) => void
   /** The bench started or stopped on its own (a debugger stop, a step): what `running` should now be. */
@@ -147,7 +169,7 @@ export function useSimulation(
   doc: Schematic,
   circuit: Circuit,
   running: boolean,
-  { speed = 1, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onDebugStop, onRunning }: SimOptions = {},
+  { speed = 1, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -158,15 +180,23 @@ export function useSimulation(
   const onFailureRef = React.useRef(onFailure)
   const onTraceRef = React.useRef(onTrace)
   const onLogicRef = React.useRef(onLogic)
+  const onMarksRef = React.useRef(onMarks)
+  const onSerialRef = React.useRef(onSerial)
+  const onHidRef = React.useRef(onHid)
+  const onUsbLogRef = React.useRef(onUsbLog)
   const onDebugStopRef = React.useRef(onDebugStop)
   const onRunningRef = React.useRef(onRunning)
   React.useEffect(() => {
     onFailureRef.current = onFailure
     onTraceRef.current = onTrace
     onLogicRef.current = onLogic
+    onMarksRef.current = onMarks
+    onSerialRef.current = onSerial
+    onHidRef.current = onHid
+    onUsbLogRef.current = onUsbLog
     onDebugStopRef.current = onDebugStop
     onRunningRef.current = onRunning
-  }, [onFailure, onTrace, onLogic, onDebugStop, onRunning])
+  }, [onFailure, onTrace, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning])
   /**
    * What the worker last said about running (or was last told): the `running` prop is sent
    * only when it differs, so a state the worker reached by itself (a stop, a step) is not
@@ -175,6 +205,13 @@ export function useSimulation(
   const workerRunning = React.useRef(false)
   const inspecting = React.useRef(new Map<number, (reply: InspectReply | null) => void>())
   const inspectSeq = React.useRef(0)
+  /**
+   * A restart sent and not yet acknowledged: snapshots the worker posted before it read the
+   * message belong to the run thrown away. Taken, they would land in captures and logs already
+   * cleared for the new run, at times past where it starts (an analyser's edges going back in
+   * time, a bus log's run counted twice). The worker's acknowledgement is its null snapshot.
+   */
+  const restarting = React.useRef(false)
 
   React.useEffect(() => {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
@@ -182,8 +219,14 @@ export function useSimulation(
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const msg = e.data
       if (msg.t === "snapshot") {
+        if (msg.snapshot && restarting.current) return
+        if (!msg.snapshot) restarting.current = false
         if (msg.snapshot && msg.snapshot.trace.count > 0) onTraceRef.current?.(msg.snapshot.trace, msg.snapshot.traceProbes)
+        if (msg.snapshot?.marks.length) onMarksRef.current?.(msg.snapshot.marks)
         if (msg.snapshot?.logic) onLogicRef.current?.(msg.snapshot.logic, msg.snapshot.traceProbes)
+        if (msg.snapshot && Object.keys(msg.snapshot.serial).length) onSerialRef.current?.(msg.snapshot.serial)
+        if (msg.snapshot && Object.keys(msg.snapshot.hid).length) onHidRef.current?.(msg.snapshot.hid, msg.snapshot.hids)
+        if (msg.snapshot && Object.keys(msg.snapshot.usbLog).length) onUsbLogRef.current?.(msg.snapshot.usbLog)
         if (msg.snapshot) {
           const displays = displaysRef.current
           for (const [id, d] of Object.entries(msg.snapshot.displays)) {
@@ -289,6 +332,8 @@ export function useSimulation(
   )
 
   const restart = React.useCallback(() => {
+    // Only with a worker to acknowledge it: without one, nothing would ever end the wait.
+    if (workerRef.current) restarting.current = true
     setReadout(idle)
     setStarted(false)
     send({ t: "restart" })
@@ -296,6 +341,20 @@ export function useSimulation(
 
   /** Type into a serial terminal on the field. */
   const sendSerial = React.useCallback((object: string, text: string) => send({ t: "serial", object, text }), [send])
+  const setPortFormat = React.useCallback((id: string, baud: number, frame: string) => send({ t: "portFormat", id, baud, frame }), [send])
+  const sendSerialBytes = React.useCallback((object: string, bytes: number[]) => send({ t: "serialBytes", object, bytes }), [send])
+  const sendBreak = React.useCallback((object: string) => send({ t: "serialBreak", object }), [send])
+  /** What the PC asks of a part over its USB: a CH341A's transfer. */
+  const partCommand = React.useCallback((object: string, cmd: unknown) => send({ t: "partCommand", object, cmd }), [send])
+  /** The PC opens or closes a port, or sets DTR/RTS on it. */
+  const setPortLines = React.useCallback((id: string, lines: { open?: boolean; dtr?: boolean; rts?: boolean }) => send({ t: "portLines", id, ...lines }), [send])
+  /** A DTR pulse: an Uno or a Nano resets. */
+  const resetPort = React.useCallback((id: string) => send({ t: "portReset", id }), [send])
+
+  /** The PC sends a board's HID function an output report. */
+  const hidOutput = React.useCallback((id: string, report: number[]) => send({ t: "hidOutput", id, report }), [send])
+  /** The PC's Num/Caps/Scroll Lock. */
+  const setHidLocks = React.useCallback((locks: { num?: boolean; caps?: boolean; scroll?: boolean }) => send({ t: "hidLocks", ...locks }), [send])
 
   // Pausing freezes the picture: the last state stays on screen, marked paused, until a restart.
   const sim = React.useMemo<SimReadout>(() => {
@@ -307,5 +366,5 @@ export function useSimulation(
   const [simStore] = React.useState(() => new SimStore())
   React.useLayoutEffect(() => simStore.push(sim), [simStore, sim])
 
-  return { sim, simStore, restart, started, sendSerial, debug }
+  return { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug }
 }

@@ -1,4 +1,6 @@
 import * as React from "react"
+import { Splitter } from "@/components/ui/splitter"
+import { usePanelSize } from "@/hooks/use-panel-size"
 import { toast } from "sonner"
 import { CircleIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -47,8 +49,6 @@ type Props = {
   onReveal: (b: BreakpointSpec) => void
   memoryAt: { addr: number; seq: number } | null
   onMemory: (addr: number) => void
-  height: number
-  onHeight: (h: number) => void
   onClose: () => void
 }
 
@@ -60,21 +60,11 @@ type Props = {
  */
 export function DebugPanel(p: Props) {
   const { debug, boardId, view, info, tab, onTab } = p
-  const onResizeStart = (e: React.PointerEvent) => {
-    e.preventDefault()
-    const startY = e.clientY
-    const startH = p.height
-    const move = (ev: PointerEvent) => p.onHeight(Math.min(window.innerHeight * 0.7, Math.max(96, startH + (startY - ev.clientY))))
-    const up = () => {
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", up)
-    }
-    window.addEventListener("pointermove", move)
-    window.addEventListener("pointerup", up)
-  }
+  // Its top edge sets its height, kept in this browser.
+  const { size: height, splitter } = usePanelSize({ key: "emul.debug.height", initial: 200, min: 96, max: () => window.innerHeight * 0.7 })
   return (
-    <div data-slot="debug-panel" className="relative flex shrink-0 flex-col border-t" style={{ height: p.height }}>
-      <div className="absolute inset-x-0 top-0 z-10 h-1 cursor-row-resize touch-none hover:bg-primary/40 max-md:h-3" onPointerDown={onResizeStart} aria-label="Resize panel" />
+    <div data-slot="debug-panel" className="relative flex shrink-0 flex-col border-t" style={{ height }}>
+      <Splitter orientation="horizontal" label="Resize debug panel" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
       <div className="flex h-7 shrink-0 items-center bg-sidebar pr-1 text-xs">
         <div className="flex min-w-0 flex-1 items-stretch self-stretch overflow-x-auto [scrollbar-width:none]" role="tablist">
           {TABS.map((t) => (

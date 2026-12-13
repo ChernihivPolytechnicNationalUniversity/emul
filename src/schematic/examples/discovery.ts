@@ -1,8 +1,8 @@
-import { CpuIcon } from "lucide-react"
+import { CpuIcon, KeyboardIcon } from "lucide-react"
 import { template } from "@/project/template"
 import { builder } from "../builder"
 import type { Example } from "../examples"
-import { discoveryProject, netduinoProject } from "../projects"
+import { discoveryProject, netduinoProject, tinyusbProject } from "../projects"
 
 /**
  * The STM32F4-Discovery on its own, running the board's starting project (src/project/template.ts):
@@ -98,6 +98,23 @@ export const blackpillBlink: Example = {
   description: "WeAct Black Pill F411: the C13 LED blinks every 500 ms, every 100 ms while KEY is held.",
   icon: CpuIcon,
   projects: [{ ref: "U1", load: async () => template("stm32f411ce") }],
+  build(grid) {
+    const { doc, place } = builder(grid)
+    place("weact-blackpill-f411", 0, 0)
+    return doc
+  },
+}
+
+/**
+ * The Black Pill as a USB device of its own with TinyUSB: one cable, and the PC gets a COM port that
+ * ticks and echoes and a keyboard that types "hi" when KEY is pressed; the PC's Caps Lock is the C13 LED.
+ */
+export const blackpillTinyusb: Example = {
+  id: "blackpill-tinyusb",
+  name: "Black Pill USB keyboard + serial (TinyUSB)",
+  description: "WeAct Black Pill F411 with TinyUSB: a CDC port and a HID keyboard on its own USB-C. KEY types “hi”, Caps Lock on the PC lights C13.",
+  icon: KeyboardIcon,
+  projects: [{ ref: "U1", load: tinyusbProject, opt: "-O2" }],
   build(grid) {
     const { doc, place } = builder(grid)
     place("weact-blackpill-f411", 0, 0)

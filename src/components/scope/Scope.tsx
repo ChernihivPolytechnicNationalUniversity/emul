@@ -1,6 +1,7 @@
 import * as React from "react"
 import { DownloadIcon, PauseIcon, PinIcon, PlayIcon, XIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { OverflowRow } from "@/components/ui/overflow-row"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -19,10 +20,6 @@ const SCALE_SCREENS = 4
  */
 const PERSISTENCE_RUNS = 16
 const PERSISTENCE_POWER = 2.5
-/** Panel height limits when dragged, and where it starts. */
-const MIN_HEIGHT = 120
-const MAX_HEIGHT = 640
-const DEFAULT_HEIGHT = 224
 
 export type ScopeChannel = {
   id: string
@@ -33,6 +30,8 @@ export type ScopeChannel = {
   value?: number
   /** The probe being placed rather than a held channel. */
   live?: boolean
+  /** A watched bus's probe ("I2C1"): it goes with the bus, from the Bus tab, not from here. */
+  bus?: string
 }
 
 /**
@@ -53,7 +52,6 @@ type ScopeProps = React.ComponentProps<"div"> & {
   canHold: boolean
   onHold: () => void
   onRelease: (id: string) => void
-  onClose: () => void
 }
 
 const MODES: { value: ScopeMode; label: string; hint: string }[] = [
@@ -340,13 +338,11 @@ export function Scope({
   canHold,
   onHold,
   onRelease,
-  onClose,
   className,
   style,
   ...props
 }: ScopeProps) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
-  const [height, setHeight] = React.useState(DEFAULT_HEIGHT)
   /** The screen frozen by the hold button or a single shot; the live store keeps filling behind it. */
   const [frozen, setFrozen] = React.useState<TraceStore | null>(null)
   /** Each channel on its own vertical scale rather than all on one. */
@@ -428,23 +424,6 @@ export function Scope({
     a.click()
     URL.revokeObjectURL(url)
   }, [store, frozen, channels])
-
-  // Dragging the top edge sets the panel's height.
-  const onResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    e.stopPropagation()
-    const startY = e.clientY
-    const startH = height
-    const el = e.currentTarget
-    el.setPointerCapture(e.pointerId)
-    const move = (ev: PointerEvent) => setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, startH - (ev.clientY - startY))))
-    const up = () => {
-      el.removeEventListener("pointermove", move)
-      el.removeEventListener("pointerup", up)
-    }
-    el.addEventListener("pointermove", move)
-    el.addEventListener("pointerup", up)
-  }
 
   React.useEffect(() => {
     let raf = 0
@@ -745,12 +724,9 @@ export function Scope({
   }, [store])
 
   return (
-    <div data-slot="scope" className={cn("relative flex flex-col bg-card text-card-foreground", className)} style={{ ...style, height }} {...props}>
-      <div className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize touch-none hover:bg-primary/40 max-md:h-3" onPointerDown={onResizeStart} aria-label="Resize oscilloscope" />
-      {/* A phone cannot fit the controls in one row: they wrap, and the channels take a row of their own below. */}
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:flex-wrap max-md:gap-1.5 max-md:py-1">
-        <span className="text-xs font-medium">Oscilloscope</span>
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-md:order-last max-md:basis-full">
+    <div data-slot="scope" className={cn("relative flex min-h-0 flex-1 flex-col bg-card text-card-foreground", className)} style={style} {...props}>
+      <OverflowRow leadMin={112} label="More scope controls">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {channels.map((c) => (
             <span
               key={c.id}
@@ -777,7 +753,7 @@ export function Scope({
               )}
             </span>
           ))}
-          {channels.length === 0 && <span className="text-[0.6875rem] text-muted-foreground">Put the probe (M) on a point to get a trace.</span>}
+          {channels.length === 0 && <span className="truncate text-[0.6875rem] text-muted-foreground" title="Put the probe (M) on a point to get a trace.">Put the probe (M) on a point to get a trace.</span>}
           {mode === "xy" && channels.length === 1 && (
             <span className="text-[0.6875rem] text-muted-foreground">XY needs two channels: hold this one, then probe the second.</span>
           )}
@@ -851,10 +827,7 @@ export function Scope({
           </TooltipTrigger>
           <TooltipContent>Save everything the scope holds as CSV (time, and each channel's trough and peak per sample)</TooltipContent>
         </Tooltip>
-        <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close oscilloscope">
-          <XIcon />
-        </Button>
-      </div>
+      </OverflowRow>
       <div className="relative min-h-0 flex-1">
         <canvas
           ref={canvas}

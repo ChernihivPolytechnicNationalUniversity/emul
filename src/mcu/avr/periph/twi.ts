@@ -8,6 +8,7 @@
  * for SCL to really go high, so a slave stretching the clock holds it back as on the bus.
  * The slave follows the edges the circuit puts on SCL and SDA.
  */
+import type { BusLine } from "@/sim/core-host"
 import { Peripheral, type AvrBus } from "../io"
 import type { AvrMcu } from "../mcu"
 import type { PinOverride } from "../port"
@@ -53,6 +54,31 @@ export class Twi extends Peripheral {
   private shift = 0
   private lastTxAck = false
   private lastByte = false
+  /** The cycle of the edge being handled (an input's own time, between instructions). */
+  private edgeCycle = 0
+  /** Since this cycle the slave holds SCL low with TWINT set (null: not holding): a clock stretch. */
+  private holdFrom: number | null = null
+  /**
+   * Clock stretches this unit made as a slave, in the core's own seconds, until the host takes them:
+   * on the waveform a slave holding SCL and a slow master look the same, only the model knows (B9).
+   */
+  readonly stretches: { from: number; to: number }[] = []
+
+  /** The slave lets SCL go: the stretch since `holdFrom` is over. */
+  private endHold(cycle: number) {
+    if (this.holdFrom === null) return
+    // A host that never takes them (a test without the analyser) keeps the newest few thousand.
+    if (this.stretches.length >= 4096) this.stretches.shift()
+    this.stretches.push({ from: this.mcu.cycleTime(this.holdFrom), to: this.mcu.cycleTime(Math.max(cycle, this.holdFrom)) })
+    this.holdFrom = null
+  }
+
+  /** TWEN set: the block overrides SDA and SCL (§22.2.1), the firmware's word on those pads (B11, T2). */
+  busLine(): BusLine | null {
+    if (!(this.twcr & TWEN) || this.mcu.powerReduced(this.spec.prr)) return null
+    const pad = (p: readonly [number, number]) => ({ port: p[0], pin: p[1] })
+    return { name: this.name, protocol: "i2c", pads: [{ pad: pad(this.spec.pins.sda), role: "sda" }, { pad: pad(this.spec.pins.scl), role: "scl" }] }
+  }
 
   constructor(bus: AvrBus, mcu: AvrMcu, spec: TwiSpec) {
     super(bus)
@@ -117,6 +143,7 @@ export class Twi extends Peripheral {
       this.seq = null
       this.wait = null
       this.slave = "off"
+      this.endHold(this.now)
       this.sclLow = this.sdaLow = false
       this.twcr &= ~(TWSTA | TWSTO)
       this.bus.pinsChanged()
@@ -159,11 +186,13 @@ export class Twi extends Peripheral {
     if (c & TWSTO) {
       this.twcr &= ~TWSTO
       this.slave = c & TWEA ? "idle" : "off"
+      this.endHold(this.now)
       this.sclLow = this.sdaLow = false
       this.bus.pinsChanged()
       return
     }
     if (this.slave === "hold") {
+      this.endHold(this.now)
       this.sclLow = false
       if (this.slaveRole === "tx") {
         this.lastByte = (c & TWEA) === 0
@@ -203,6 +232,8 @@ export class Twi extends Peripheral {
   reset() {
     this.lateSda = null
     this.twdrAt = -Infinity
+    this.holdFrom = null
+    this.stretches.length = 0
     this.twbr = this.twps = 0
     this.status = 0xf8
     this.twdr = 0xff
@@ -364,6 +395,7 @@ export class Twi extends Peripheral {
     const isScl = port === this.spec.pins.scl[0] && pin === this.spec.pins.scl[1]
     const isSda = port === this.spec.pins.sda[0] && pin === this.spec.pins.sda[1]
     if (!isScl && !isSda) return
+    this.edgeCycle = cycle
     if (isSda && this.sclIn()) {
       // START (SDA falls) or STOP (SDA rises) while SCL is high.
       if (!level) this.onStart()
@@ -453,6 +485,7 @@ export class Twi extends Peripheral {
       case "ack": {
         // End of the ACK clock: report and hold SCL low while TWINT is set.
         this.drive(true, false)
+        this.holdFrom = this.edgeCycle
         this.slave = "hold"
         const addressPhase = this.bits === 8 && this.lastStatusWasAddress()
         if (this.slaveRole === "tx") {

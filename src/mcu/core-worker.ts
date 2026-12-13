@@ -134,6 +134,9 @@ function handle(msg: ToCore) {
     case "debug":
       core?.debug(msg.cmd)
       break
+    case "usb":
+      core?.usbCommand?.(msg.cmd)
+      break
     case "reference":
       p.post({ t: "reference", seq: msg.seq, text: core?.referenceProblem?.(msg.volts, msg.wiring) ?? null })
       break
@@ -350,9 +353,13 @@ async function main() {
   }
 }
 
-/** Answer what the messages asked for: status and panel frames. */
+/** Answer what the messages asked for: status and panel frames; and hand over the run's bus events. */
 function serve() {
   if (!core) return
+  const events = core.drainBusEvents?.()
+  if (events?.length) p.post({ t: "busEvents", events })
+  const usb = core.drainUsbEvents?.()
+  if (usb?.length) p.post({ t: "usbEvents", events: usb })
   if (statusWanted) {
     const seq = statusWanted
     statusWanted = 0

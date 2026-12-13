@@ -348,6 +348,15 @@ export function MenuBar({
               Logic analyser
               <MenubarShortcut>{labelFor(KEYMAP.logic)}</MenubarShortcut>
             </MenubarCheckboxItem>
+            <MenubarCheckboxItem checked={state.bus} onClick={act((f) => f.toggleBus())}>
+              Bus monitor
+              <MenubarShortcut>{labelFor(KEYMAP.bus)}</MenubarShortcut>
+            </MenubarCheckboxItem>
+            <MenubarCheckboxItem checked={state.computer} onClick={act((f) => f.toggleComputer())}>
+              Computer: serial ports
+              <MenubarShortcut>{labelFor(KEYMAP.computer)}</MenubarShortcut>
+            </MenubarCheckboxItem>
+            <MenubarItem onClick={act((f) => f.resetDock())}>Reset dock layout</MenubarItem>
             <MenubarSeparator />
             <MenubarSub>
               <MenubarSubTrigger>Speed</MenubarSubTrigger>

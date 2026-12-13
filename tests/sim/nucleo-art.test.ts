@@ -83,12 +83,12 @@ describe("the Nucleo-144 is drawn as ST draws the MB1137", () => {
 })
 
 describe("what emul does not model is under a soon badge, and only that", () => {
-  it("the ST-LINK, the morpho headers, JP3 with LD6, JP5, USB OTG and Ethernet", () => {
+  it("the ST-LINK, the morpho headers, JP3 with LD6, JP5 and Ethernet", () => {
     expect(soons.map((s) => s.label).sort()).toEqual(Object.values(SOON).map((s) => s.label).sort())
   })
 
-  it("the working LEDs and buttons are LD1–LD3, B1 and RESET", () => {
-    expect(board.parts.map((p) => p.id).sort()).toEqual(["B1", "LD1", "LD2", "LD3", "RESET", "USB"])
+  it("the working parts are LD1–LD3, B1, RESET, CN1 and CN13 with its LD7/LD8", () => {
+    expect(board.parts.map((p) => p.id).sort()).toEqual(["B1", "CN13", "LD1", "LD2", "LD3", "LD7", "LD8", "RESET", "USB"])
   })
 
   it("no working part, pin or other badge sits under a badge", () => {

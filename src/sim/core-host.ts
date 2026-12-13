@@ -33,8 +33,44 @@ import { ANALOG_PORT } from "@/mcu/pads"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest, StopReason } from "@/debug/protocol"
 import type { PanelSignal, PanelSpec } from "@/schematic/types"
 import { PanelInstance } from "./display"
+import type { UsbCommand, UsbDeviceInfo, UsbEvent, UsbHostState } from "@/usb/host"
 
 /** What the UI shows about a core: where it is and how it is doing. */
+/**
+ * A serial line as the firmware set it up: the frame format, the rate the clock tree really gives
+ * (not the nominal one: an Uno at 16 MHz with U2X and UBRR = 16 sends 117 647 Bd), and the pads it
+ * may use with whether each is routed to it now. What the Computer tab explains a silent or garbled
+ * port from ("USART3 is off; USART2 sends on PA2").
+ */
+export type UsartLine = {
+  /** As the reference manual names it: "USART3", "USART0", "USART". */
+  name: string
+  /** On and asynchronous: UE set, UMSEL = 00, SPEN with SYNC clear. */
+  enabled: boolean
+  /** Why a block that is on is no serial line: "synchronous", "SPI master". */
+  mode?: string
+  tx: boolean
+  rx: boolean
+  /** The actual rate in baud; 0 while the divider is not set. */
+  baud: number
+  dataBits: number
+  parity: "none" | "even" | "odd"
+  stopBits: number
+  /** The TX pin's level inverted (STM32 v2 TXINV). */
+  invert: boolean
+  pads: UsartPadState[]
+}
+
+/**
+ * An I²C or SPI block the firmware switched on, with the pads it owns now (enabled and the GPIO
+ * switched to it): the firmware's word on what a wire carries, which the field's "Watch bus…" offers
+ * beside a part's declaration (B11, T2). Disabled blocks and pads left as GPIO are not listed.
+ */
+export type BusLine = { name: string; protocol: "i2c" | "spi"; pads: { pad: PadRef; role: "sda" | "scl" | "sck" | "mosi" | "miso" | "cs" }[] }
+
+/** A pad a USART may use, and whether it does now: the GPIO switched to it ("AF7") or not ("input"). */
+export type UsartPadState = { pad: PadRef; dir: "tx" | "rx"; routed: boolean; mode: string; /** The alternate function that routes it (STM32). */ af?: number }
+
 export type CoreStatus = {
   running: boolean
   /** Why the core stopped, when it did. */
@@ -65,6 +101,23 @@ export type CoreStatus = {
   host: "in-process" | "worker (pipelined)" | "worker (in step)"
   /** Wording a core family needs instead of the STM32 one (the AVR's clock, sleep modes, reset causes). */
   labels?: { clock?: string; power?: string; reset?: string; noClock?: string; fuses?: string }
+  /** The chip's serial blocks as the firmware set them. */
+  uarts?: UsartLine[]
+  /** The I²C and SPI blocks the firmware runs, with the pads they own. */
+  buses?: BusLine[]
+  /** The native USB port (an STM32's OTG FS): what the PC made of it, and what keeps it from working. */
+  usb?: UsbStatus
+}
+
+export type UsbStatus = {
+  /** The PC's view: no cable power, nothing on D+, enumerating, configured, or given up. */
+  state: UsbHostState
+  /** The D+ pull-up is on. */
+  pulledUp: boolean
+  device: UsbDeviceInfo | null
+  failure: { linux: string; windows: string } | null
+  /** Why it does not work, in words: clocks, pads, VBUS sensing, FIFO layout. */
+  problems: string[]
 }
 
 /**
@@ -156,6 +209,12 @@ export interface CoreHost {
   peekDuty?(pad: PadRef, interval: number): number | null
   /** Edges made since the last drain (own time). */
   drainEdges(): OutEdge[]
+  /** Bus events the core's peripherals made since the last drain (own time): a TWI slave stretching SCL. */
+  drainBusEvents?(): CoreBusEvent[]
+  /** What the PC does on the core's own USB (the cable, a port opened, bytes typed), at the core's present. */
+  usbCommand?(cmd: UsbCommand): void
+  /** What happened on that cable since the last drain (own time). */
+  drainUsbEvents?(): UsbEvent[]
   supplyCurrent(): number
   backupDomainState?(): number
   backupDomainCurrent?(vbat: number): number
@@ -172,6 +231,15 @@ export interface CoreHost {
   inspect(req: InspectRequest): Promise<InspectReply>
   dispose(): void
 }
+
+/**
+ * A bus event a core's peripheral knows and the edges do not show, in the core's own seconds: a
+ * TWI slave holding SCL low with TWINT set. The loop puts it on the probes of the pad's net, as a
+ * part's `PartBusEvent`.
+ */
+export type CoreBusEvent = { kind: "stretch"; pad: PadRef; from: number; to: number }
+const NO_BUS_EVENTS: CoreBusEvent[] = []
+const USB_EVENTS_KEPT = 65536
 
 /** Pad keys (port·16 + pin) cover ports A–K and the analog-only pins (`ANALOG_PORT`). */
 export const PAD_KEYS = (ANALOG_PORT + 1) * 16
@@ -273,6 +341,7 @@ export class LocalCore implements CoreHost {
   }
   private readonly analog = new Float64Array(PAD_KEYS).fill(NaN)
   setAnalog(pad: PadRef, volts: number) {
+    const was = this.analog[pad.port * 16 + pad.pin]
     this.analog[pad.port * 16 + pad.pin] = volts
     if (!this.analogBound) {
       this.analogBound = true
@@ -281,6 +350,7 @@ export class LocalCore implements CoreHost {
         return Number.isNaN(v) ? null : v
       }
     }
+    if (was !== volts) this.mcu.analogChanged(pad, volts)
   }
   private analogBound = false
   setAnalogLevels(pad: PadRef, low: number, high: number) {
@@ -345,6 +415,12 @@ export class LocalCore implements CoreHost {
   peekDuty(pad: PadRef, interval: number) {
     return this.mcu.peekDuty(pad, interval)
   }
+  usbCommand(cmd: UsbCommand) {
+    this.mcu.usbCommand(cmd)
+  }
+  drainUsbEvents() {
+    return this.mcu.drainUsbEvents()
+  }
   drainEdges() {
     if (this.mcu.digitalOut.length) {
       this.edges.push(...this.mcu.digitalOut)
@@ -405,6 +481,8 @@ export function statusOf(mcu: Stm32, host: CoreStatus["host"]): CoreStatus {
     sysclk: mcu.firmware ? mcu.clocks.sysclk : 0,
     faults: mcu.cpu.scs.faults.slice(-5).map((f) => `${f.detail} at 0x${f.pc.toString(16)}`),
     unmodelled: mcu.unmodelled.summary(),
+    uarts: mcu.uartLines(),
+    buses: mcu.busLines(),
     resets: mcu.resets,
     lastReset: mcu.lastReset,
     backupKept: mcu.backupKept,
@@ -412,6 +490,7 @@ export function statusOf(mcu: Stm32, host: CoreStatus["host"]): CoreStatus {
     clock: mcu.clockStatus(),
     debug: mcu.debugStop,
     host,
+    usb: mcu.usbStatus(),
   }
 }
 
@@ -536,12 +615,17 @@ export type ToCore =
   | { t: "debug"; cmd: CoreDebugCommand }
   | { t: "inspect"; seq: number; req: InspectRequest }
   | { t: "reference"; seq: number; volts: number; wiring: { grounded: boolean; wired: boolean } }
+  | { t: "usb"; cmd: UsbCommand }
 /** Messages from the core worker. */
 export type FromCore =
   | { t: "status"; seq: number; status: CoreStatus }
   | { t: "frame"; object: string; frame: ArrayBuffer | null; status: string }
   | { t: "inspected"; seq: number; reply: InspectReply }
   | { t: "reference"; seq: number; text: string | null }
+  /** Bus events from the core's last run, sent as they come (the analyser places them by time). */
+  | { t: "busEvents"; events: CoreBusEvent[] }
+  /** The PC's view of the core's USB since the last report: attach, enumeration, data. */
+  | { t: "usbEvents"; events: UsbEvent[] }
 
 /** How a remote core's messages travel; the environment (browser or node) provides it. */
 export interface CoreTransport {
@@ -642,6 +726,14 @@ export class RemoteCore implements CoreHost {
       } else if (msg.t === "reference") {
         this.reference = msg.text
         this.referenceGot = msg.seq
+      } else if (msg.t === "busEvents") {
+        // Taken by the loop at its next look; a loop that never looks (no analyser) keeps the newest.
+        for (const e of msg.events) this.busEvents.push(e)
+        if (this.busEvents.length > 4096) this.busEvents.splice(0, this.busEvents.length - 4096)
+      } else if (msg.t === "usbEvents") {
+        // Data is not dropped: a loop that never drains is a loop with no Computer tab, and the events stay few.
+        for (const e of msg.events) this.usbEvents.push(e)
+        if (this.usbEvents.length > USB_EVENTS_KEPT) this.usbEvents.splice(0, this.usbEvents.length - USB_EVENTS_KEPT)
       }
     })
     this.post({ t: "init", chip: chip.id, external, shm })
@@ -980,6 +1072,24 @@ export class RemoteCore implements CoreHost {
     const tables = "pads" in this.chip.electrical ? this.chip.electrical.supply : undefined
     return tables ? backupDomainAmps(tables, this.backupDomainState(), vbat) : 0
   }
+  private usbEvents: UsbEvent[] = []
+  usbCommand(cmd: UsbCommand) {
+    this.post({ t: "usb", cmd })
+  }
+  drainUsbEvents(): UsbEvent[] {
+    if (!this.usbEvents.length) return []
+    const out = this.usbEvents
+    this.usbEvents = []
+    return out
+  }
+  private busEvents: CoreBusEvent[] = []
+  drainBusEvents(): CoreBusEvent[] {
+    if (!this.busEvents.length) return NO_BUS_EVENTS
+    const out = this.busEvents
+    this.busEvents = []
+    return out
+  }
+
   private statusAsked = 0
   private statusGot = 0
   status(): CoreStatus {

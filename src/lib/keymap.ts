@@ -37,6 +37,8 @@ const BINDINGS = {
   lineMode: { key: " ", shift: true },
   scope: { key: "o" },
   logic: { key: "l" },
+  computer: { key: "p" },
+  bus: { key: "b" },
   code: { key: "j", mod: true },
   sidebar: { key: "b", mod: true },
   zoomIn: [

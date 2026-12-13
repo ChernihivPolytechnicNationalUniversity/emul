@@ -17,6 +17,7 @@
  * Power: `setPower(on, time)` (the PC15 load switch); `reset()` is a power-on reset at time 0.
  */
 import type { DigitalEdge, DigitalPart } from "./digital-part"
+import { spiFormat, SpiSlavePort } from "./spi-bits"
 
 export type Enc28j60Pins = { cs: string; sck: string; mosi: string; miso: string; int: string; reset: string; clkin: string }
 
@@ -209,13 +210,9 @@ export class Enc28j60 implements DigitalPart {
   private readonly p: Enc28j60Pins
 
   // Pins as last seen. CS and RESET have internal weak pull-ups (Table 1-1 note 4).
-  private cs = true
-  private sck = false
-  private mosi = false
   private rstPin = true
   private resetLowAt = -Infinity
   private resetApplied = false
-  private soDrive: boolean | null = null
   private intDrive: boolean | null = true
 
   // Supply and clock.
@@ -262,17 +259,14 @@ export class Enc28j60 implements DigitalPart {
   private lastTx = { start: -Infinity, end: -Infinity }
   private lastRx = { start: -Infinity, end: -Infinity }
 
-  // SPI.
+  // SPI (§4): mode 0, MSb first; SO high-Z while CS is high (Figure 4-1).
+  private readonly port: SpiSlavePort
   private phase: Phase = "idle"
-  private bits = 0
-  private shift = 0
   private arg = 0
   private bank = 0
   private dummy = false
+  /** A read command's next byte is due on SO. */
   private outPending = false
-  private outByte = 0
-  private outBit = -1
-  private lastSckRise = -Infinity
 
   private revision = REVISIONS.B7
   private revisionName = "B7"
@@ -284,6 +278,33 @@ export class Enc28j60 implements DigitalPart {
     this.p = pins
     this.pins = [pins.cs, pins.sck, pins.mosi, pins.miso, pins.int, pins.reset, pins.clkin]
     this.outputs = [pins.miso, pins.int]
+    this.port = new SpiSlavePort(
+      { cs: pins.cs, sck: pins.sck, mosi: pins.mosi, miso: pins.miso },
+      spiFormat(),
+      {
+        onSelect: () => {
+          this.phase = this.alive() ? "cmd" : "skip"
+          this.outPending = false
+        },
+        // CS high ends every command; a byte not complete is dropped (§4.2.3–4.2.6).
+        onDeselect: () => {
+          this.phase = "idle"
+        },
+        onWord: (b, time) => {
+          if (!this.alive() || this.phase === "idle" || this.phase === "skip") return
+          this.byteDone(b, time, this.port.lastPeriod)
+        },
+        // The first bit of a read follows the falling edge after the command byte (Figures 4-3, 4-4).
+        nextWord: () => {
+          if ((this.phase !== "rcr" && this.phase !== "rbm") || !this.outPending) return null
+          this.outPending = false
+          return this.loadOut()
+        },
+        minPeriod: 1 / F_SCK_MAX,
+        onTooFast: (period, time) => this.warn(`SCK at ${(1 / period / 1e6).toFixed(1)} MHz: the ENC28J60 allows 20 MHz (Table 16-6)`, time),
+      },
+      this.out,
+    )
     this.por(0)
   }
 
@@ -306,60 +327,43 @@ export class Enc28j60 implements DigitalPart {
     this.sentCount = 0
     this.receivedCount = 0
     this.warnings.clear()
-    this.cs = true
-    this.sck = false
-    this.mosi = false
+    this.port.reset()
     this.rstPin = true
     this.resetApplied = false
     this.lastClkRise = -Infinity
-    this.lastSckRise = -Infinity
     this.cable = true
     this.now = 0
     this.clockSince = this.clockHz > 0 ? 0 : Infinity
-    this.soDrive = null
     this.intDrive = this.powered ? true : null
     if (this.powered) this.por(0)
   }
 
   prime(levels: Map<string, boolean>) {
-    for (const [pin, level] of levels) {
-      if (pin === this.p.cs) this.cs = level
-      else if (pin === this.p.sck) this.sck = level
-      else if (pin === this.p.mosi) this.mosi = level
-      else if (pin === this.p.reset) this.rstPin = level
-    }
+    this.port.prime(levels)
+    for (const [pin, level] of levels) if (pin === this.p.reset) this.rstPin = level
   }
 
   drive(pin: string): boolean | null {
-    if (pin === this.p.miso) return this.soDrive
+    if (pin === this.p.miso) return this.port.drive(pin)
     if (pin === this.p.int) return this.intDrive
     return null
   }
 
   input(pin: string, level: boolean, time: number) {
     this.advance(time)
-    if (pin === this.p.cs) {
-      if (level === this.cs) return
-      this.cs = level
-      if (!level) this.spiBegin()
-      else this.spiEnd(time)
-    } else if (pin === this.p.sck) {
-      if (level === this.sck) return
-      this.sck = level
-      if (!this.cs && this.alive()) {
-        if (level) this.sckRise(time)
-        else this.sckFall(time)
-      }
-    } else if (pin === this.p.mosi) {
-      this.mosi = level
-    } else if (pin === this.p.reset) {
+    if (this.port.input(pin, level, time)) {
+      // A command may have changed EIE/EIR: INT follows at once.
+      this.updateInt(time)
+      return
+    }
+    if (pin === this.p.reset) {
       if (level === this.rstPin) return
       this.rstPin = level
       if (!level) {
         this.resetLowAt = time
         this.resetApplied = false
         this.phase = "skip"
-        this.setSo(null, time)
+        this.port.release(time)
       } else if (this.resetApplied) {
         // §11.2: the System Reset ends when RESET is released; the PHY restarts from here ([ERR] issue 2).
         this.phyReadyAt = time + OST_CYCLES / this.oscHz()
@@ -440,7 +444,7 @@ export class Enc28j60 implements DigitalPart {
     if (!was && hz > 0) this.clockSince = time
     if (hz <= 0) {
       this.clockSince = Infinity
-      this.setSo(null, time)
+      this.port.release(time)
     } else if (Math.abs(hz - F_OSC) / F_OSC > F_TOLERANCE)
       this.warn(`OSC1 at ${(hz / 1e6).toFixed(3)} MHz: the ENC28J60 needs 25 MHz ±50 ppm (Table 16-2); no Ethernet link`, time)
     this.updateInt(time)
@@ -462,7 +466,7 @@ export class Enc28j60 implements DigitalPart {
       this.miiDoneAt = Infinity
       this.scanning = false
       this.phase = "idle"
-      this.setSo(null, time)
+      this.port.release(time)
     }
     this.updateInt(time)
   }
@@ -549,7 +553,7 @@ export class Enc28j60 implements DigitalPart {
     this.dmaApply = null
     this.dmaDoneAt = Infinity
     this.phase = "skip"
-    this.setSo(null, time)
+    this.port.release(time)
     if (!por) {
       // [ERR] issue 2: after a reset command the PHY clock stops while CLKRDY stays set; the 300 µs
       // start-up may pass before the device is ready, so firmware waits 1 ms. Decision: the PHY is
@@ -610,12 +614,6 @@ export class Enc28j60 implements DigitalPart {
     if (!this.warnings.has(text)) this.warnings.set(text, time)
   }
 
-  private setSo(level: boolean | null, time: number) {
-    if (this.soDrive === level) return
-    this.soDrive = level
-    this.out.push({ pin: this.p.miso, level, time })
-  }
-
   /** §12, Figure 12-1: INT low while an enabled flag is set and INTIE; INTIE = 0 drives it high (Register 12-2). */
   private updateInt(time: number) {
     let level: boolean | null = null
@@ -638,43 +636,6 @@ export class Enc28j60 implements DigitalPart {
   }
 
   // --- SPI (§4) ------------------------------------------------------------------------------
-
-  private spiBegin() {
-    this.phase = this.alive() ? "cmd" : "skip"
-    this.bits = 0
-    this.shift = 0
-    this.outPending = false
-    this.outBit = -1
-  }
-
-  /** CS high ends every command; a byte not complete is dropped (§4.2.3–4.2.6); SO back to high-Z (Figure 4-1). */
-  private spiEnd(time: number) {
-    this.phase = "idle"
-    this.setSo(null, time)
-  }
-
-  /** §4.1: data is clocked in on the rising edge of SCK, MSb first. */
-  private sckRise(time: number) {
-    const period = time - this.lastSckRise
-    if (period < 1 / F_SCK_MAX - 1e-12) this.warn(`SCK at ${(1 / period / 1e6).toFixed(1)} MHz: the ENC28J60 allows 20 MHz (Table 16-6)`, time)
-    this.lastSckRise = time
-    if (this.phase === "idle" || this.phase === "skip") return
-    this.shift = ((this.shift << 1) | (this.mosi ? 1 : 0)) & 0xff
-    if (++this.bits < 8) return
-    this.bits = 0
-    this.byteDone(this.shift, time, period)
-  }
-
-  /** §4.1: data is driven out on the falling edge of SCK. The first bit follows the falling edge after the command byte (Figures 4-3, 4-4). */
-  private sckFall(time: number) {
-    if (this.phase !== "rcr" && this.phase !== "rbm") return
-    if (this.outPending) {
-      this.outByte = this.loadOut()
-      this.outBit = 7
-      this.outPending = false
-    } else this.outBit--
-    this.setSo(this.outBit >= 0 ? ((this.outByte >> this.outBit) & 1) === 1 : false, time)
-  }
 
   private loadOut(): number {
     if (this.phase === "rbm") return this.mem[this.get16(ERDPTL)]

@@ -176,6 +176,8 @@ export const netduinoPlus2: ComponentDef = {
   id: "netduino-plus-2",
   name: "Netduino Plus 2",
   board: { vendor: "Secret Labs", mcu: "STM32F405RG", mhz: 168, volts: 3.3, tags: ["Ethernet"], photo: "netduino-plus-2.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["Ethernet", "microSD", "LED", "button"] },
+  // OTG FS on PA11/PA12 to the board's USB connector: plugged, the PC sees whatever the firmware makes of it.
+  nativeUsb: { part: "USB" },
   description: "STM32F405RG",
   keywords: ["STM32", "STM32F405RG", "Netduino", "Ethernet", "ENC28J60", "Cortex-M4"],
   category: "boards",
@@ -245,7 +247,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "BOOT0 low, button raises it", cite: { doc: "secretlabs-cw0034", page: 1, at: "BOOT0" }, test: "tests/sim/netduino-plus-2.test.ts" },
       { what: "D0–D13 and A0–A5 mapped", test: "tests/sim/netduino-plus-2.test.ts" },
     ],
-    notModelled: [{ what: "No microSD card" }, { what: "Ethernet reaches no other host" }, { what: "No MCO1 clock signal" }, { what: "No VIN/USB comparator" }, { what: "No USB device or bootloader" }, { what: "MiniJTAG header does nothing" }, ...ENC28J60.map((what) => ({ part: "ENC28J60", what }))],
+    notModelled: [{ what: "No microSD card" }, { what: "Ethernet reaches no other host" }, { what: "No MCO1 clock signal" }, { what: "No VIN/USB comparator" }, { what: "No USB bootloader" }, { what: "MiniJTAG header does nothing" }, ...ENC28J60.map((what) => ({ part: "ENC28J60", what }))],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

@@ -32,6 +32,13 @@ export type PinDef = {
   signal?: string
   /** MCU function, e.g. SPI1_SCK. */
   fn?: string
+  /**
+   * The bus this pin of a part speaks on, as its model does (B11, emul-kb protocols/research): a
+   * part's word, offered at the top of "Watch bus…". A name alone (a label "CLK", a board pin
+   * whose alternate function is SCK) is only a guess for the manual path: KY-040's CLK and a
+   * TP4056's CE are no bus. "dc" is SSD1306's data/command line beside SPI, not a bus signal.
+   */
+  bus?: { protocol: BusProtocol | "uart"; role: BusRole | "rx" | "tx" | "dc" }
   /** Physical connector and pin number. */
   connector?: string
   connectorPin?: number
@@ -45,8 +52,20 @@ export type PinDef = {
    * "in": the bridge's RXD, which the terminal listens to.
    */
   hostSerial?: "in" | "out"
+  /** The bridge chip behind a `hostSerial` pin (FT232RL, ATmega16U2, CP2102, ST-LINK): how the PC names the port. */
+  hostChip?: string
   /** The node of the bridge's TXD driver when it is not the pin itself (behind the bridge's power switch). */
   hostDriver?: string
+  /** On the "out" pin: the board's node the bridge's DTR# drives (a GPIO element the PC's DTR sets), when it is wired to anything. */
+  hostDtr?: string
+  /**
+   * On the "out" pin: whether asserting DTR resets the board through its own parts (an Uno's or a
+   * Nano's capacitor from DTR# to RESET). Default: yes when `hostDtr` is set. A USB-UART adapter
+   * brings DTR# out to a pin and says no: what it resets depends on what the user wires to it.
+   */
+  hostDtrResets?: boolean
+  /** On the "out" pin: the baud a port opens at before anyone sets one, as the board's own IDE opens its monitor (Arduino: 9600). Default 115200. */
+  hostBaud?: number
 }
 
 /** `grip` paints nothing but catches the pointer: a handle to drag a symbol that has no body of its own. */
@@ -249,6 +268,20 @@ export type PartDef =
       w: number
       h: number
     }
+  | {
+      /**
+       * A read-only tag the digital model fills (`PartStatus` in its snapshot): a sensor's value and
+       * what it is doing. Centred on (x, y), never wider than `w` cells, so sensors side by side keep
+       * apart. Before a run it shows `idle(props)` muted — what is set, not what is read.
+       */
+      type: "status"
+      id: string
+      label: string
+      x: number
+      y: number
+      w: number
+      idle?: (props: Record<string, string>) => string
+    }
 
 // --- electrical model ---------------------------------------------------------
 
@@ -407,7 +440,20 @@ export type PropField =
   /** A number with an SI prefix in a fixed unit, stored as "4.7 kΩ". `placeholder` is shown when empty (a value the model derives). */
   | { key: string; label: string; type: "quantity"; unit: string; placeholder?: string }
   | { key: string; label: string; type: "select"; options: { value: string; label: string }[] }
-  | { key: string; label: string; type: "range"; min: number; max: number; step: number; /** Shown after the value. */ unit?: string }
+  | {
+      key: string
+      label: string
+      type: "range"
+      min: number
+      max: number
+      step: number
+      /** Shown after the value. */
+      unit?: string
+      /** A number box beside the slider: any value in min…max, not only the slider's steps (a temperature typed exactly). */
+      entry?: boolean
+      /** Values marked under the slider (85 °C, a DS18B20's power-on reading). */
+      marks?: number[]
+    }
 
 export type ModelElement = Element & { label?: string }
 
@@ -480,6 +526,8 @@ export type ComponentDef = {
   prefix?: string
   /** Default props (value, color…); overridable per placed object. */
   defaults?: Record<string, string>
+  /** Props a copy does not take: what makes the part itself (a 1-Wire sensor's serial, so the copy gets its own ROM code). */
+  noCopy?: readonly string[]
   /** Extra "{key}" substitutions for the body text computed from the props (a label that combines several). */
   derive?: (props: Record<string, string>) => Record<string, string>
   /** Editable props. `ref` is added automatically for components with a prefix. */
@@ -495,6 +543,23 @@ export type ComponentDef = {
   pinsAreSockets?: boolean
   /** Emulated MCU on this component: a chip profile id from `src/mcu/chip.ts`. */
   chip?: string
+  /**
+   * Buses to chips soldered on the board (Discovery's accelerometer on SPI1, its codec on I2C1):
+   * the board's word that those pins are a bus, as a part's `PinDef.bus` is (B11, T1). The chips'
+   * lines are shorted to the header pins named here, so a probe on the pin reads the chip's line.
+   */
+  onboardBuses?: OnboardBus[]
+  /**
+   * A USB logic analyser: plugged in (its `usb` part on), each of its `channels` that is wired is a
+   * channel of the PC's Logic tab, in its lead's colour — no probe held on the field.
+   */
+  analyser?: { channels: string[]; usb: string; colors: string[] }
+  /**
+   * The MCU's own USB (an STM32's OTG FS on PA11/PA12) behind the board's connector `part`: with the
+   * cable in, the PC powers VBUS and sees what the firmware makes of the port — a CDC serial port in
+   * the Computer tab, a HID device, or an "Unknown USB Device" and why — with no wire on the field.
+   */
+  nativeUsb?: { part: string }
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */
@@ -648,6 +713,15 @@ export type LegacyWire = {
 }
 
 /** `x`/`y`: where a panel was pressed, in its own pixels. `turns`: detents a knob has been turned clockwise. */
+/** What a model shows on its part's `status` tag: a short text, how it reads, a progress bar, the whole story on hover. */
+export type PartStatus = {
+  text: string
+  tone: "idle" | "busy" | "warn" | "error" | "off"
+  /** 0–1: how far a timed operation has come (a conversion). */
+  progress?: number
+  title: string
+}
+
 export type PartState = { on?: boolean; pressed?: boolean; x?: number; y?: number; turns?: number }
 
 /** A component destroyed by the simulation. Lives in the simulation, not the document. */
@@ -670,12 +744,58 @@ export type HdlModule = {
   builtFrom?: string
 }
 
+/**
+ * An on-board chip's bus: its name on the MCU ("SPI1"), the chip, its address on I²C, and the
+ * board pins (ids) carrying each signal. `deviceBy` names the chip from a prop when the board
+ * shipped with more than one (MB997 A/B LIS302DL, C–E LIS3DSH).
+ */
+export type OnboardBus = {
+  name: string
+  protocol: BusProtocol
+  device: string
+  deviceBy?: { prop: string; values: Record<string, string> }
+  addr?: number
+  pins: Partial<Record<BusRole, string>>
+}
+
+export type BusProtocol = "i2c" | "spi" | "onewire"
+export type BusRole = "sda" | "scl" | "sck" | "mosi" | "miso" | "cs" | "dq"
+
+/**
+ * A watched bus, saved with the schematic (emul-kb protocols/research/bus-decisions-lifecycle.md,
+ * B1, B10): what it is, how it is decoded, and where its probes may sit. The monitor is tied to the
+ * bus's nets, not to a part: per signal, the pins of that net in order, the one the user picked
+ * first; the probe sits on the first one still on the field and wired, so a part removed moves it
+ * along the wire and Undo brings it back. Outside the undo history, like `debug`: a setting of the
+ * bench, not an edit. The log is never saved (Export CSV is the way out).
+ */
+export type SavedBus = {
+  /** Unique across the peers of a live session. */
+  id: string
+  /** "I2C1": what the Bus tab and the probes print. */
+  name: string
+  protocol: BusProtocol
+  /** Per signal, the pins its probe may sit on, the user's pick first. */
+  taps: Partial<Record<BusRole, string[]>>
+  /** The device decoder over it (a `StackId`). */
+  stack: string
+  /** SPI's options (I²C and 1-Wire have none). */
+  options: { cpol: 0 | 1; cpha: 0 | 1; spiBits: number; lsbFirst: boolean; csActiveHigh: boolean }
+  color: string
+}
+
+/** Buses per schematic and pins per signal a document may bring (a file, a share link, a peer): more is a payload, not a bench. */
+export const MAX_BUSES = 16
+export const MAX_TAPS = 16
+
 export type Schematic = {
   objects: PlacedObject[]
   wires: WireSegment[]
   /** Keyed by partKey(objectId, partId). */
   parts: Record<string, PartState>
   library?: HdlModule[]
+  /** Watched buses (the Bus tab's setup). */
+  buses?: SavedBus[]
 }
 
 export const partKey = (object: string, part: string) => `${object}:${part}`

@@ -1,4 +1,6 @@
 import * as React from "react"
+import { Splitter } from "@/components/ui/splitter"
+import { usePanelSize } from "@/hooks/use-panel-size"
 import { CircleCheckIcon, FilePlusIcon, HammerIcon, LoaderCircleIcon, Trash2Icon, TriangleAlertIcon, UploadIcon, XIcon } from "lucide-react"
 import { guessTop, languageOf, scanHdl, type HdlNetlist } from "emul-shared/hdl"
 import { sourcePath, type SourceFile } from "emul-shared/source"
@@ -51,7 +53,8 @@ type HdlPanelProps = Omit<React.ComponentProps<"div">, "onChange"> & {
 }
 
 export function HdlPanel({ module, placed, onChange, onDelete, onClose, className, style, ...props }: HdlPanelProps) {
-  const [width, setWidth] = React.useState(DEFAULT_WIDTH)
+  // Its left edge sets its width, kept in this browser.
+  const { size: width, splitter } = usePanelSize({ key: "emul.hdl.width", initial: DEFAULT_WIDTH, min: MIN_WIDTH, max: () => window.innerWidth * MAX_WIDTH })
   const mobile = useIsMobile()
   const [activeByModule, setActiveByModule] = React.useState<Record<string, string>>({})
   const [builds, setBuilds] = React.useState<Record<string, Build>>({})
@@ -122,20 +125,6 @@ export function HdlPanel({ module, placed, onChange, onDelete, onClose, classNam
     update({ files: files.filter((f) => f.path !== path) })
   }
 
-  const onResizeStart = (e: React.PointerEvent) => {
-    e.preventDefault()
-    const startX = e.clientX
-    const startW = width
-    const max = window.innerWidth * MAX_WIDTH
-    const move = (ev: PointerEvent) => setWidth(Math.min(max, Math.max(MIN_WIDTH, startW + (startX - ev.clientX))))
-    const up = () => {
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", up)
-    }
-    window.addEventListener("pointermove", move)
-    window.addEventListener("pointerup", up)
-  }
-
   const errors = build?.phase === "done" ? build.diagnostics.filter((d) => d.severity === "error").length : 0
 
   return (
@@ -150,7 +139,7 @@ export function HdlPanel({ module, placed, onChange, onDelete, onClose, classNam
       onPaste={(e) => e.stopPropagation()}
       {...props}
     >
-      {!mobile && <div className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-primary/40" onPointerDown={onResizeStart} aria-label="Resize HDL panel" />}
+      {!mobile && <Splitter orientation="vertical" label="Resize HDL panel" className="absolute inset-y-0 -left-1 z-10 w-2 after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2" {...splitter} />}
       <div className="flex h-8 shrink-0 items-center gap-1.5 border-b bg-sidebar pr-1 pl-3 text-xs">
         <input
           className="h-6 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 font-medium hover:border-border focus:border-border focus:bg-background focus:outline-none"

@@ -227,6 +227,7 @@ export class PicCore implements CoreHost {
       clock: { source: "HSI", pllSource: "HSI", sysclk: m.fosc, hse: null, lse: null, problems: problem ? [problem] : [] },
       debug: null,
       host: "in-process",
+      uarts: [m.usart.lineFormat(m.firmware && !problem ? m.hz : 0)],
       labels: {
         clock: m.clockLabel(),
         power: m.programmingMode ? "Program/Verify mode" : m.cpu.sleeping ? "Sleep" : m.inReset ? "in reset" : "active",

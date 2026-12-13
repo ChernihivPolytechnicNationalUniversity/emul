@@ -9,6 +9,8 @@
  *
  *   pnpm example-firmware [--force] [example id…]          ARM, with ST_ROOT and HAL_ROOT laid out
  *                                                           by backend/worker/toolchain/{stage-st,build-hal}.sh
+ *   pnpm example-firmware-stm32 [--force] [example id…]    ARM, in the emul-stm32 image (Debian's GCC 12.2 and
+ *                                                           the HAL for every chip, as the worker builds)
  *   pnpm example-firmware-avr                               AVR, in the emul-arduino image
  *
  * ARM_GCC defaults to the 14.2 toolchain the firmware Makefiles use; AVR_GCC and ARDUINO_ROOT
@@ -58,6 +60,8 @@ function missing(target: Target): string | null {
 const vite = await createServer({ root: ROOT, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false } })
 let failed = false
 try {
+  // The parts into the registry Vite's modules read: ./lib/all-parts fills this process's own copy, not theirs.
+  await ((await vite.ssrLoadModule("/src/schematic/registry.ts")) as { loadAllDefs: () => Promise<void> }).loadAllDefs()
   const { examples } = (await vite.ssrLoadModule("/src/schematic/examples.ts")) as { examples: Example[] }
   const { exampleBench, fileHashes } = (await vite.ssrLoadModule("/src/project/prebuilt.ts")) as typeof Prebuilt
   const { GRID } = (await vite.ssrLoadModule("/src/schematic/geometry.ts")) as { GRID: number }

@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest"
 import { createAtmega328p } from "@/mcu/avr/atmega328p"
 import type { AvrMcu } from "@/mcu/avr/mcu"
+import { Twi } from "@/mcu/avr/periph/twi"
 
 const TWBR = 0xb8
 const TWSR = 0xb9
@@ -443,6 +444,30 @@ describe("slave modes (Tables 22-4, 22-5)", () => {
     bus.run(20e-6)
     expect(statuses).toEqual([0x60, 0x80, 0x80, 0xa0])
     expect(data).toEqual([0x5a, 0xc3])
+  })
+
+  it("the slave holding SCL with TWINT set is a clock stretch the unit reports (B9), as long as the firmware took", () => {
+    const { m, master, bus } = slavePart()
+    const twi = m.peripherals.find((p): p is Twi => p instanceof Twi)!
+    // The "ISR" answers each TWINT 40 µs late: SCL stays low that long after each ACK clock.
+    let due: number | null = null
+    const origRun = bus.run.bind(bus)
+    bus.run = (s: number, step?: number) => {
+      origRun(s, step)
+      if (m.read(TWCR) & INT && due === null) due = m.time + 40e-6
+      if (due !== null && m.time >= due) {
+        due = null
+        go(m, EA)
+      }
+    }
+    master.start(bus)
+    expect(master.write(bus, (0x29 << 1) | 0)).toBe(true)
+    expect(master.write(bus, 0x5a)).toBe(true)
+    master.stop(bus)
+    bus.run(60e-6)
+    expect(twi.stretches.length).toBeGreaterThanOrEqual(2)
+    for (const st of twi.stretches.slice(0, 2)) expect(st.to - st.from).toBeGreaterThan(38e-6)
+    for (const st of twi.stretches.slice(0, 2)) expect(st.to - st.from).toBeLessThan(45e-6)
   })
 
   it("other addresses are not acknowledged; TWAMR masks address bits (§22.9.6)", () => {

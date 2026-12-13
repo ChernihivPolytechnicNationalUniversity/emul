@@ -367,7 +367,8 @@ describe("a bare chip fed from a rail, its ground pins left unwired: the return 
 
 describe("which ground ties take a return: the schematic's own grounds before a part's reference", () => {
   it("a ground symbol and the rails ground a net; every board and chip grounds its own GND pin as a reference", () => {
-    const expected = (def: ComponentDef): GroundTie => (def.mcuPower ? "reference" : "schematic")
+    const ownGround = new Set(["usb-uart-ch340g", "usb-uart-cp2102", "usb-uart-ft232rl", "logic-analyser-8ch", "usb-i2c-spi-ch341a", "ds18b20"])
+    const expected = (def: ComponentDef): GroundTie => (def.mcuPower || ownGround.has(def.id) ? "reference" : "schematic")
     let checked = 0
     for (const def of allDefs())
       for (const [node, tie] of groundTiesOf(def)) {

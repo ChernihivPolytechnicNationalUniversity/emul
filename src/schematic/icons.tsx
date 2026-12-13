@@ -357,3 +357,39 @@ export const OledIcon = make(
     <path d="M7 10h4M7 13h8M8 4V2M11 4V2M14 4V2M17 4V2" />
   </>,
 )
+
+export const LogicAnalyserIcon = make(
+  "LogicAnalyserIcon",
+  <>
+    <rect x={3} y={6} width={14} height={12} rx={1.5} />
+    <path d="M17 8h4M17 11h4M17 14h4M17 17h4M6 14h2v-4h2v4h2v-4h2" />
+  </>,
+)
+
+export const UsbI2cIcon = make(
+  "UsbI2cIcon",
+  <>
+    <rect x={2} y={9} width={5} height={6} rx={0.5} />
+    <rect x={7} y={6} width={11} height={12} rx={1.5} />
+    <path d="M18 8h4M18 12h4M18 16h4M10 10h5M10 14h3" />
+  </>,
+)
+
+/** A TO-92 thermometer: the D-shaped body, three leads, a thermometer bulb on its face. */
+export const ThermometerIcon = make(
+  "ThermometerIcon",
+  <>
+    <path d="M6 14h12v-4a6 6 0 0 0-12 0z" />
+    <path d="M8 14v8M12 14v8M16 14v8M12 5v5" />
+    <circle cx={12} cy={10.5} r={1} />
+  </>,
+)
+
+export const UsbUartIcon = make(
+  "UsbUartIcon",
+  <>
+    <rect x={9} y={2} width={6} height={4} rx={0.5} />
+    <rect x={6} y={6} width={12} height={12} rx={1.5} />
+    <path d="M9 18v4M12 18v4M15 18v4M9.5 11l2 2-2 2M13 15h2" />
+  </>,
+)

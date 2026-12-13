@@ -369,7 +369,8 @@ function SidebarSeparator({
     <Separator
       data-slot="sidebar-separator"
       data-sidebar="separator"
-      className={cn("mx-2 w-auto bg-sidebar-border", className)}
+      // The base separator's width comes under data-horizontal: a bare w-auto loses to it, and full width plus the margin overflows the panel.
+      className={cn("mx-2 data-horizontal:w-auto bg-sidebar-border", className)}
       {...props}
     />
   )

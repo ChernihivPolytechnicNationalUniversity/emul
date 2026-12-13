@@ -3,6 +3,8 @@ import type { NetMap } from "@/schematic/nets"
 import { pinKey, type Damage, type PinDef, type PlacedObject } from "@/schematic/types"
 import type { McuStatus } from "@/sim/loop"
 import { compareRefs } from "./field-index"
+import { DS18B20_FAMILY, ds18b20Serial, parseSerial, type Ds18b20Snapshot } from "@/sim/ds18b20"
+import { romCode } from "@/sim/onewire"
 import { LEVEL_OF, type CheckKind, type Finding } from "@/schematic/checker"
 
 // What is wrong on the field, one flat list, worst first. Two kinds of check:
@@ -38,7 +40,8 @@ export type Problem = {
  * cathode) or the source itself: those groups and parts stay out.
  */
 const SUPPLIED_CATEGORIES = new Set(["mcus", "ics", "displays", "leds", "input", "sound"])
-const NOT_SUPPLIED = [/^rgb-led/, /^seven-segment/, /^resonator$/]
+// A DS18B20's VDD may be tied to ground (parasite power): its own checks below.
+const NOT_SUPPLIED = [/^rgb-led/, /^seven-segment/, /^resonator$/, /^ds18b20$/]
 
 const suppliedPart = (defId: string, category: string | undefined) => !!category && SUPPLIED_CATEGORIES.has(category) && !NOT_SUPPLIED.some((r) => r.test(defId))
 
@@ -51,8 +54,8 @@ const listPins = (pins: PinDef[]) => {
 const nameOf = (o: PlacedObject) => o.props?.ref || getMeta(o.def)?.name || o.def
 
 /** Problems the bench shows without running: supply, ground, firmware. */
-export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetMap, "connected">): Problem[] {
-  const out: Problem[] = []
+export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetMap, "connected" | "netOfPin" | "pinsOf" | "kindsOf">): Problem[] {
+  const out: Problem[] = [...oneWireProblems(objects, nets)]
   for (const o of objects) {
     const def = getDef(o.def)
     if (!def) continue
@@ -73,6 +76,57 @@ export function staticProblems(objects: readonly PlacedObject[], nets: Pick<NetM
     }
     if (def.chip && !o.props?.firmware)
       out.push({ key: `${o.id}:no-firmware`, severity: "info", object: o.id, title: `${who} has no firmware`, detail: "Nothing runs until code is built or loaded.", fix: "Open its code (⌘J) and Compile, or drop an .elf on it." })
+  }
+  return out
+}
+
+const hex2 = (b: number) => b.toString(16).padStart(2, "0")
+
+/**
+ * DS18B20s (emul-kb protocols/research/ds18b20-ui.md §4.4): DQ with no resistor up to a supply
+ * (open drain: nobody answers a reset, DallasTemperature reads −127 °C), two sensors with one ROM
+ * code on the same line (the search cannot tell them apart), VDD left open (neither external nor
+ * parasite power), ground not wired.
+ */
+function oneWireProblems(objects: readonly PlacedObject[], nets: Pick<NetMap, "connected" | "netOfPin" | "pinsOf" | "kindsOf">): Problem[] {
+  const out: Problem[] = []
+  const byId = new Map(objects.map((o) => [o.id, o]))
+  const sensors = objects.filter((o) => o.def === "ds18b20")
+  if (!sensors.length) return out
+  /** A resistor on `net` whose other end reaches a supply. */
+  const pulledUp = (net: string) =>
+    nets.pinsOf(net).some((key) => {
+      const [id, pin] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)]
+      if (byId.get(id)?.def !== "resistor") return false
+      const other = nets.netOfPin(pinKey(id, pin === "1" ? "2" : "1"))
+      return !!other && nets.kindsOf(other).has("power")
+    })
+  const lines = new Map<string, { o: PlacedObject; rom: string }[]>()
+  for (const o of sensors) {
+    const who = nameOf(o)
+    const dq = nets.netOfPin(pinKey(o.id, "DQ"))
+    if (!nets.connected(pinKey(o.id, "GND")))
+      out.push({ key: `${o.id}:no-ground`, severity: "error", object: o.id, pin: "GND", title: `${who} has no ground`, detail: "GND not wired.", fix: "Wire GND to ground." })
+    if (!nets.connected(pinKey(o.id, "VDD")))
+      out.push({ key: `${o.id}:vdd-open`, severity: "warning", object: o.id, pin: "VDD", title: `${who}: VDD left open`, detail: "Neither a supply (external power) nor ground (parasite power).", fix: "Wire VDD to 3.3–5 V, or to ground for parasite power." })
+    if (!dq || !nets.connected(pinKey(o.id, "DQ"))) continue
+    if (!pulledUp(dq))
+      out.push({ key: `${o.id}:no-pull-up`, severity: "error", object: o.id, pin: "DQ", title: `No pull-up on ${who}'s DQ`, detail: "DQ is open drain: with no resistor to a supply the sensor cannot answer, and DallasTemperature reads −127 °C.", fix: "Add 4.7 kΩ from DQ to VDD." })
+    const rom = romCode(DS18B20_FAMILY, parseSerial(o.props?.serial) ?? ds18b20Serial(o.id))
+    const list = lines.get(dq) ?? []
+    list.push({ o, rom: `${hex2(rom[0])}-${rom.slice(1, 7).reverse().map(hex2).join("")}` })
+    lines.set(dq, list)
+  }
+  for (const list of lines.values()) {
+    const seen = new Map<string, PlacedObject>()
+    for (const { o, rom } of list) {
+      const first = seen.get(rom)
+      if (!first) {
+        seen.set(rom, o)
+        continue
+      }
+      out.push({ key: `${o.id}:same-rom`, severity: "error", object: o.id, title: "Two sensors share a ROM code", detail: `${nameOf(first)} and ${nameOf(o)}: ${rom} on one line.`, fix: "Give one of them a new serial (Sensor section)." })
+    }
   }
   return out
 }
@@ -123,6 +177,8 @@ export type RuntimeReadout = {
   converged: boolean
   damage: Readonly<Record<string, Damage>>
   mcu: (object: string) => McuStatus | undefined
+  /** A digital part's snapshot (a DS18B20 says when parasite power starved it). */
+  digital?: (object: string) => unknown
 }
 
 /** Problems only a running simulation shows: burnt parts, stopped or unpowered MCUs, a solver that cannot settle. */
@@ -134,6 +190,11 @@ export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeRe
     if (damage)
       out.push({ key: `${o.id}:burnt`, severity: "error", object: o.id, title: damage.fatal ? `${who} burnt out` : `${who} is damaged`, detail: damage.reason, fix: "Fix what overloaded it, then restart the simulation." })
     if (!sim.live) continue
+    if (o.def === "ds18b20") {
+      const snap = sim.digital?.(o.id) as Pick<Ds18b20Snapshot, "starved" | "status"> | undefined
+      if (snap?.starved)
+        out.push({ key: `${o.id}:starved`, severity: "warning", object: o.id, pin: "DQ", title: `${who}: parasite power starved`, detail: snap.status.title, fix: "Hold DQ high (a strong pull-up) for the conversion, or power VDD." })
+    }
     const status = sim.mcu(o.id)
     if (!status || !status.firmware) continue
     if (!status.powered)

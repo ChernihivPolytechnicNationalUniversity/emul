@@ -28,6 +28,17 @@ export type ToWorker =
   | { t: "restart" }
   /** Text typed into a serial terminal. */
   | { t: "serial"; object: string; text: string }
+  | { t: "serialBytes"; object: string; bytes: number[] }
+  | { t: "serialBreak"; object: string }
+  /** What the PC asks of a part over its USB (a CH341A's transfer). */
+  | { t: "partCommand"; object: string; cmd: unknown }
+  | { t: "portLines"; id: string; open?: boolean; dtr?: boolean; rts?: boolean }
+  | { t: "portReset"; id: string }
+  | { t: "portFormat"; id: string; baud: number; frame: string }
+  /** An output report the PC sends a board's HID function (the lock keys' LEDs). */
+  | { t: "hidOutput"; id: string; report: number[] }
+  /** The PC's lock keys, as if pressed on another keyboard: every board keyboard's LEDs follow. */
+  | { t: "hidLocks"; num?: boolean; caps?: boolean; scroll?: boolean }
   /** A debugger command for a board's core (breakpoints, vector catch, resume, a step). */
   | { t: "debug"; object: string; cmd: CoreDebugCommand }
   /** Registers and memory of a board's core; answered with `inspected` and the same id. */
@@ -172,6 +183,30 @@ function handle(msg: ToWorker) {
       break
     case "serial":
       loop.sendSerial(msg.object, msg.text)
+      break
+    case "serialBytes":
+      loop.sendSerialBytes(msg.object, msg.bytes)
+      break
+    case "partCommand":
+      loop.partCommand(msg.object, msg.cmd)
+      break
+    case "serialBreak":
+      loop.sendBreak(msg.object)
+      break
+    case "portLines":
+      loop.setPortLines(msg.id, { open: msg.open, dtr: msg.dtr, rts: msg.rts })
+      break
+    case "portReset":
+      loop.pulseDtr(msg.id)
+      break
+    case "portFormat":
+      loop.setPortFormat(msg.id, msg.baud, msg.frame)
+      break
+    case "hidOutput":
+      loop.hidOutput(msg.id, msg.report)
+      break
+    case "hidLocks":
+      loop.setHidLocks({ ...(msg.num !== undefined && { num: msg.num }), ...(msg.caps !== undefined && { caps: msg.caps }), ...(msg.scroll !== undefined && { scroll: msg.scroll }) })
       break
     case "audio":
       audio?.close()

@@ -9,8 +9,13 @@
  * On the F7 also TX and RX level inversion, data inversion, MSB first, overrun disable, the
  * reception-error DMA rule (DDRE) and character match (CMF).
  *
+ * Single-wire half-duplex (HDSEL, RM0090 §30.3.10): TX and the receiver are joined inside the
+ * block — the receiver samples the TX pad (the RX pad is free for other uses) and so hears its own
+ * frames — and TX is released whenever no frame is going out, so another device may pull the
+ * line: what 1-Wire over a USART is built on.
+ *
  * Not modelled, and reported when turned on: synchronous clock output, hardware flow control
- * (CTS/RTS), LIN, IrDA, smartcard, half-duplex single wire, mute mode, break characters, and on
+ * (CTS/RTS), LIN, IrDA, smartcard, mute mode, break characters, and on
  * the F7 TX/RX swap, auto-baud, receiver timeout, RS-485 driver enable and MSB first with
  * parity. Noise detection (NF) is not modelled. DMA requests (DMAT/DMAR) are level lines the
  * DMA polls.
@@ -21,6 +26,7 @@
 import type { AfMap } from "../chip"
 import type { Clocked } from "./clocked"
 import { RegBlock, type RegDef } from "./regblock"
+import type { UsartLine } from "@/sim/core-host"
 
 export type UsartFlavour = "v1" | "v2"
 
@@ -81,6 +87,7 @@ const CR2_TXINV = 1 << 17
 const CR2_DATAINV = 1 << 18
 const CR2_MSBFIRST = 1 << 19
 const CR3_EIE = 1 << 0
+const CR3_HDSEL = 1 << 3
 const CR3_DMAR = 1 << 6
 const CR3_DMAT = 1 << 7
 const CR3_OVRDIS = 1 << 12
@@ -91,7 +98,7 @@ const RECEPTION_ERRORS = PE | FE
 type ModeRegister = "CR1" | "CR2" | "CR3" | "RQR"
 type UnmodelledModes = Partial<Record<ModeRegister, [bit: number, what: string][]>>
 const SHARED_CR2_MODES: [number, string][] = [[1 << 11, "synchronous mode (CK)"], [1 << 14, "LIN mode"]]
-const SHARED_CR3_MODES: [number, string][] = [[1 << 1, "IrDA mode"], [1 << 3, "half-duplex mode"], [1 << 5, "smartcard mode"], [1 << 8, "RTS flow control"], [1 << 9, "CTS flow control"]]
+const SHARED_CR3_MODES: [number, string][] = [[1 << 1, "IrDA mode"], [1 << 5, "smartcard mode"], [1 << 8, "RTS flow control"], [1 << 9, "CTS flow control"]]
 const UNMODELLED_MODES: Record<UsartFlavour, UnmodelledModes> = {
   v1: {
     CR1: [[1 << 0, "break character (SBK)"], [1 << 1, "mute mode (RWU)"]],
@@ -118,6 +125,8 @@ export class Usart extends RegBlock implements Clocked {
   /** Frame in the transmit shifter as bit levels (start, data, parity, stop), and the next bit to send. */
   private txFrame: boolean[] = []
   private txBit = 0
+  /** Length of the frame's last entry, the stop field, in bit times: 0.5, 1, 1.5 or 2 (CR2 STOP). */
+  private txStop = 1
   /** Core cycles until the next transmit bit boundary. */
   private txDue = Infinity
   /** Receiver: -1 idle, else the index of the next bit to sample; `rxDue` cycles to its sample point. */
@@ -212,6 +221,28 @@ export class Usart extends RegBlock implements Clocked {
     return bitSeconds * this.hclkHz
   }
 
+  /**
+   * The line as configured, for the PC's diagnosis: on, TE/RE, the rate from BRR and the kernel
+   * clock (16× or 8× oversampling), the frame. Pads are the SoC's to add.
+   */
+  lineFormat(): Omit<UsartLine, "name" | "pads"> {
+    const cr1 = this.cr1()
+    const brr = this.regs[(this.flavour === "v1" ? 0x08 : 0x0c) >>> 2] & 0xffff
+    const over8 = (cr1 & CR1_OVER8) !== 0
+    const div = over8 ? (brr & ~7) + ((brr & 7) << 1) : brr
+    const bitSeconds = div < 16 ? 0 : (over8 ? div / 2 : div) / this.pclkHz
+    return {
+      enabled: this.enabled(),
+      tx: (cr1 & CR1_TE) !== 0,
+      rx: (cr1 & CR1_RE) !== 0,
+      baud: bitSeconds ? 1 / bitSeconds : 0,
+      dataBits: this.wordBits(),
+      parity: this.parity(),
+      stopBits: this.stopBits(),
+      invert: this.flavour === "v2" && (this.cr2() & CR2_TXINV) !== 0,
+    }
+  }
+
   // --- register file ------------------------------------------------------------------------
 
   read(offset: number, size: 1 | 2 | 4): number {
@@ -300,7 +331,7 @@ export class Usart extends RegBlock implements Clocked {
     const txOn = this.enabled() && (cr1 & CR1_TE) !== 0
     if (!txOn) {
       this.driveTx(null)
-    } else if (this.txFrame.length === 0) this.driveTx(true)
+    } else if (this.txFrame.length === 0) this.driveTx(this.idleTx())
     if (!this.enabled() || !(cr1 & CR1_RE)) {
       this.rxBit = -1
       this.rxDue = Infinity
@@ -360,8 +391,9 @@ export class Usart extends RegBlock implements Clocked {
       frame.push(b !== inverted)
     }
     if (parity !== "none") frame.push((parity === "even" ? ones % 2 === 1 : ones % 2 === 0) !== inverted)
-    const stop = this.stopBits()
-    for (let i = 0; i < Math.ceil(stop); i++) frame.push(true)
+    // One entry for the whole stop field, held for its own length (RM0090 §30.3.2).
+    frame.push(true)
+    this.txStop = this.stopBits()
     this.txFrame = frame
     this.txBit = 0
     this.txDue = this.bitCycles()
@@ -372,6 +404,16 @@ export class Usart extends RegBlock implements Clocked {
     this.status |= TXE
     this.checkIrq()
     if (this.cr3() & CR3_DMAT) this.onDmaRequest("tx")
+  }
+
+  /** Single-wire half-duplex: the receiver reads the TX pad (the SoC routes it), TX is released between frames. */
+  get halfDuplex() {
+    return (this.cr3() & CR3_HDSEL) !== 0
+  }
+
+  /** TX between frames: idle high, or released in half-duplex mode. */
+  private idleTx(): boolean | null {
+    return this.halfDuplex ? null : true
   }
 
   private driveTx(level: boolean | null) {
@@ -444,8 +486,12 @@ export class Usart extends RegBlock implements Clocked {
     if (this.flavour === "v2" && (word & 0xff) === cr2 >>> 24) flags |= CMF
     this.rxBit = -1
     this.rxDue = Infinity
-    // IDLE is flagged when the line stays high for a frame after the last stop bit.
-    this.rxDue = this.rxIdleArmed ? this.bitCycles() * (bits + 1) : Infinity
+    // IDLE is flagged when the line stays high for an idle frame, "an entire frame of 1s"
+    // (start + word + stop field), after this frame's stop field ends (RM0090 §30.3.3). From this
+    // last sample point (the middle of the first stop bit, or of the last word bit with 0.5 stop
+    // bits) the stop field still runs to 1 + bits + stop bit times after the start edge.
+    const frame = 1 + bits + this.stopBits()
+    this.rxDue = this.rxIdleArmed ? this.bitCycles() * (frame - (0.5 + this.rxFrameBits()) + frame) : Infinity
     this.rxBit = -2
     this.status |= flags
     if (!withheldFromDma) this.setFlag(RXNE)
@@ -472,7 +518,7 @@ export class Usart extends RegBlock implements Clocked {
         this.txBit++
         if (this.txBit < this.txFrame.length) {
           this.driveTx(this.txFrame[this.txBit])
-          this.txDue += this.bitCycles()
+          this.txDue += this.bitCycles() * (this.txBit === this.txFrame.length - 1 ? this.txStop : 1)
         } else {
           // Last stop bit done: next word or transmission complete.
           const carry = this.txDue
@@ -482,7 +528,7 @@ export class Usart extends RegBlock implements Clocked {
             this.txDue += carry
           } else {
             this.txDue = Infinity
-            this.driveTx(true)
+            this.driveTx(this.idleTx())
             this.setFlag(TC)
           }
         }

@@ -11,7 +11,6 @@ import * as React from "react"
 import { ChevronDownIcon, CodeIcon, CpuIcon, FlameIcon, FlipHorizontal2Icon, FlipVertical2Icon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon, UploadIcon, XIcon, StarIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { KEYMAP, labelFor } from "@/lib/keymap"
-import { currentPlatform } from "@/lib/platform"
 import { chipById } from "@/mcu/chip"
 import { avrChipById } from "@/mcu/avr/chip"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -25,7 +24,6 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Slider } from "@/components/ui/slider"
 import { familyOf, swapsFor } from "@/schematic/families"
 import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
@@ -47,6 +45,8 @@ function powerLabel(p: PowerStatus): string {
   }
 }
 import { LiveReadings } from "./LiveReadings"
+import { RangeEditor } from "./RangeEditor"
+import { Ds18b20Panel } from "./Ds18b20Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
 
@@ -59,6 +59,8 @@ function clockLabel(c: ClockStatus): string {
 }
 
 type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {
+  /** How far down its offset parent the panel reaches (px), on every change of size; 0 once it is gone. */
+  onReach?: (bottom: number) => void
   /** Currently selected objects; the panel edits a single one. */
   selected: PlacedObject[]
   /** Burnt components from the running simulation. */
@@ -68,8 +70,10 @@ type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {
   /** Swap the part for another variant of its family. */
   onVariant?: (id: string, defId: string) => void
   onFirmware: (id: string, name: string, bytes: Uint8Array) => boolean
-  /** Text typed into a serial terminal. */
-  onSerial?: (id: string, text: string) => void
+  /** The serial port behind a part (a board's USB bridge, a wired terminal), for its status line. */
+  serialOf?: (object: string) => SerialSummary | undefined
+  /** Open the Computer tab on that port. */
+  onOpenSerial?: (id: string) => void
   /** Open the code panel on this board or chip. */
   onCode?: (id: string) => void
   onHdl?: (defId: string) => void
@@ -136,9 +140,11 @@ function SelectionAction({ name, keys, onClick, Icon, className }: SelectionActi
   )
 }
 
-export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmware, onSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
+export function Inspector({ onReach, selected, damage, sim, onChange, onVariant, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
   const sections = useSectionsOpen()
   const [tab, setTab] = useInspectorTab()
+  const [card, setCard] = React.useState<HTMLDivElement | null>(null)
+  const more = useMoreBelow(card, onReach)
   if (selected.length === 0) return null
   const object = selected.length === 1 ? selected[0] : null
   const def = object && getDef(object.def)
@@ -149,7 +155,7 @@ export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmwa
   const readable = !!object && sim.live && !damage[object.id]?.fatal
 
   return (
-    <Card data-slot="inspector" className={cn("max-h-[calc(100%-6.75rem)] w-72 gap-4 overflow-y-auto py-4 shadow-md", !open && "py-3", className)} {...props}>
+    <Card ref={setCard} data-slot="inspector" className={cn("max-h-[calc(100%-6.75rem)] w-72 gap-4 overflow-y-auto py-4 shadow-md [scrollbar-width:thin]", !open && "py-3", className)} {...props}>
       <CardHeader className="px-4">
         {/* The name keeps the width: star and fold beside it, the bench tools in their own row below. */}
         <CardTitle className="truncate text-sm leading-7" title={def ? [object?.props?.ref, def.name].filter(Boolean).join(" · ") : `${selected.length} components`}>
@@ -201,9 +207,14 @@ export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmwa
           {def.chip && (
             <FirmwarePanel object={object} chip={chipById(def.chip)?.name ?? avrChipById(def.chip)?.name ?? def.chip} sim={sim} sections={sections} onChange={onChange} onFirmware={onFirmware} onCode={onCode} />
           )}
-          {def.id === "serial-terminal" && (
-            <Section id="terminal" label="Terminal" sections={sections}>
-              <TerminalPanel object={object} sim={sim} onSend={(text) => onSerial?.(object.id, text)} />
+          {serialOf?.(object.id) && (
+            <Section id="terminal" label="Serial" sections={sections}>
+              <SerialStatus summary={serialOf(object.id)!} live={sim.live} onOpen={onOpenSerial} />
+            </Section>
+          )}
+          {def.id === "ds18b20" && (
+            <Section id="sensor" label="Sensor" sections={sections}>
+              <Ds18b20Panel object={object} sim={sim} onChange={(patch) => onChange(object.id, patch)} />
             </Section>
           )}
           {def.id === "eeprom-24c" && (
@@ -275,6 +286,8 @@ export function Inspector({ selected, damage, sim, onChange, onVariant, onFirmwa
           </Tabs>
         </CardContent>
       )}
+      {/* More below the fold: a fade over the bottom edge says so (a Mac hides the scroll bar until you scroll). */}
+      {more && <div aria-hidden className="pointer-events-none sticky -bottom-4 z-10 -mt-12 h-12 shrink-0 bg-linear-to-t from-card from-25% to-transparent" />}
     </Card>
   )
 }
@@ -359,28 +372,8 @@ function PropEditor({ field, value, onChange }: { field: PropField; value: strin
           </Select>
         </Field>
       )
-    case "range": {
-      const n = Number(value)
-      return (
-        <Field>
-          <div className="flex items-center justify-between">
-            <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-            <FieldDescription className="tabular-nums">
-              {Number.isFinite(n) ? n : field.min}
-              {field.unit ? ` ${field.unit}` : ""}
-            </FieldDescription>
-          </div>
-          <Slider
-            id={id}
-            min={field.min}
-            max={field.max}
-            step={field.step}
-            value={Number.isFinite(n) ? n : field.min}
-            onValueChange={(v) => onChange(String(Array.isArray(v) ? v[0] : v))}
-          />
-        </Field>
-      )
-    }
+    case "range":
+      return <RangeEditor field={field} value={value} onChange={onChange} id={id} />
   }
 }
 
@@ -393,39 +386,67 @@ function PropEditor({ field, value, onChange }: { field: PropField; value: strin
  * Serial terminal: what came in on RX, and a line to send out on TX. Enter sends the line with
  * CR LF, the way a PC terminal does.
  */
-function TerminalPanel({ object, sim, onSend }: { object: PlacedObject; sim: SimReadout; onSend: (text: string) => void }) {
-  const [line, setLine] = React.useState("")
-  const box = React.useRef<HTMLPreElement>(null)
-  const term = sim.terminal(object.id)
-  const text = term?.text ?? ""
-  React.useEffect(() => {
-    const el = box.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [text])
+/** What the Inspector shows of a part's serial port; the stream itself lives in the Computer tab. */
+export type SerialSummary = {
+  id: string
+  /** COM3… */
+  name: string
+  kind: "port" | "terminal"
+  plugged: boolean
+  /** The PC has it open (a wired terminal always listens). */
+  open: boolean
+  baud: number
+  frame: string
+  rxBytes: number
+  txBytes: number
+  framing: number
+  parity: number
+  breaks: number
+  /** The last line received, as the Computer tab shows it. */
+  last: string | null
+}
+
+/**
+ * A part's serial line at a glance: which port it is, whether anything is coming, the last line,
+ * and the way into the Computer tab. The settings that belong to the part (a terminal's baud, frame,
+ * inversion and encoding) are its properties above; a board's port is set from the Computer tab.
+ */
+function SerialStatus({ summary: s, live, onOpen }: { summary: SerialSummary; live: boolean; onOpen?: (id: string) => void }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">Terminal · {object.props?.baud ?? "115200"} 8N1</span>
-        {term && term.framingErrors > 0 && <span className="text-destructive">{term.framingErrors} framing errors</span>}
+    <div className="flex flex-col gap-2 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span>
+          <span className="font-medium">{s.name}</span>{" "}
+          <span className="text-muted-foreground">
+            {s.baud} {s.frame}
+            {!s.plugged ? " · unplugged" : !s.open ? " · closed" : ""}
+          </span>
+        </span>
+        <LineErrors framing={s.framing} parity={s.parity} breaks={s.breaks} />
       </div>
-      <pre ref={box} className="h-40 overflow-auto rounded-md border bg-muted/30 px-2 py-1.5 font-mono text-[11px] leading-snug whitespace-pre-wrap break-all">
-        {text || <span className="text-muted-foreground">{sim.live ? "Nothing received yet." : "Run the simulation to see what arrives."}</span>}
-      </pre>
-      <form
-        className="flex gap-1.5"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!sim.live) return
-          onSend(line + "\r\n")
-          setLine("")
-        }}
-      >
-        <Input value={line} onChange={(e) => setLine(e.target.value)} placeholder={`Type and press ${currentPlatform() === "apple" ? "Return" : "Enter"}`} className="h-7 font-mono text-xs" disabled={!sim.live} />
-        <Button type="submit" size="sm" variant="outline" className="h-7" disabled={!sim.live}>
-          Send
-        </Button>
-      </form>
+      <div className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
+        RX {s.rxBytes} B · TX {s.txBytes} B
+      </div>
+      <div className="truncate rounded-md border bg-muted/30 px-2 py-1 font-mono text-[0.6875rem]" title={s.last ?? undefined}>
+        {s.last ?? <span className="text-muted-foreground">{!live ? "Run the simulation to see what arrives." : !s.open ? "The PC has not opened the port." : "Nothing received yet."}</span>}
+      </div>
+      <Button size="sm" variant="outline" className="h-7" onClick={() => onOpen?.(s.id)}>
+        Open {s.name} in Computer
+        <span className="ml-auto text-muted-foreground">{labelFor(KEYMAP.computer)}</span>
+      </Button>
     </div>
+  )
+}
+
+/** What went wrong on the line since its settings last changed: frames the receiver threw away, and breaks. */
+function LineErrors({ framing, parity, breaks }: { framing: number; parity: number; breaks: number }) {
+  const parts = [framing && `${framing} framing`, parity && `${parity} parity`].filter(Boolean)
+  if (!parts.length && !breaks) return null
+  return (
+    <span className="flex gap-2">
+      {parts.length > 0 && <span className="text-destructive">{parts.join(", ")} errors</span>}
+      {breaks > 0 && <span className="text-muted-foreground">{breaks} break{breaks > 1 ? "s" : ""}</span>}
+    </span>
   )
 }
 
@@ -726,4 +747,33 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
       {!data && <div className="text-xs text-muted-foreground">No program: the MCU pins float. Load an .elf, .hex or .bin built for the {chip}.</div>}
     </Section>
   )
+}
+
+/** Whether `el` has content scrolled out of sight below it, on scroll, on resize, on new content; and how far down it reaches. */
+function useMoreBelow(el: HTMLElement | null, onReach?: (bottom: number) => void): boolean {
+  const [more, setMore] = React.useState(false)
+  const reach = React.useRef(onReach)
+  React.useEffect(() => {
+    reach.current = onReach
+  })
+  React.useEffect(() => {
+    if (!el) return
+    const check = () => {
+      setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 2)
+      reach.current?.(el.offsetTop + el.offsetHeight)
+    }
+    check()
+    el.addEventListener("scroll", check, { passive: true })
+    const resize = new ResizeObserver(check)
+    resize.observe(el)
+    const content = new MutationObserver(check)
+    content.observe(el, { childList: true, subtree: true })
+    return () => {
+      el.removeEventListener("scroll", check)
+      resize.disconnect()
+      content.disconnect()
+      reach.current?.(0)
+    }
+  }, [el])
+  return more
 }

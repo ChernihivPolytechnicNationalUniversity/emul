@@ -20,5 +20,10 @@ clone adafruit/Adafruit_SSD1306 2.5.17 "$ARDUINO/libraries/Adafruit_SSD1306"
 clone adafruit/Adafruit-GFX-Library 1.12.6 "$ARDUINO/libraries/Adafruit_GFX_Library"
 clone adafruit/Adafruit_BusIO 1.17.4 "$ARDUINO/libraries/Adafruit_BusIO"
 clone Chris--A/Keypad 3.1.1 "$ARDUINO/libraries/Keypad"
+# 1-Wire: OneWire (MIT in OneWire.cpp's header, the Dallas notice on its CRC code kept) and
+# DallasTemperature (MIT since v4). Its test/ sources include ArduinoUnitTests.h: not a library's.
+clone PaulStoffregen/OneWire v2.3.8 "$ARDUINO/libraries/OneWire"
+clone milesburton/Arduino-Temperature-Control-Library v4.0.6 "$ARDUINO/libraries/DallasTemperature"
+rm -rf "$ARDUINO/libraries/DallasTemperature/test"
 # Sources and headers are what a build reads; examples, docs and the bootloaders' binaries go.
 rm -rf "$ARDUINO/core/bootloaders" "$ARDUINO/core/firmwares" "$ARDUINO"/libraries/*/examples "$ARDUINO"/core/libraries/*/examples

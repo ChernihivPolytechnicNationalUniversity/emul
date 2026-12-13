@@ -193,6 +193,14 @@ export function orientPin(pin: PinDef, def: ComponentDef, orientation: Orientati
   }
 }
 
+/** A point given in a part's own cells (a connector on a board), where it lands on the field: rotation and mirror applied. */
+export function objectLocalPoint(obj: PlacedObject, def: ComponentDef, local: Point, grid: number): Point {
+  const orientation = orientationOf(obj)
+  const box = objectSize(def, orientation.rotation)
+  const at = orientOffset({ x: local.x - def.width / 2, y: local.y - def.height / 2 }, orientation)
+  return { x: obj.x + (at.x + box.w / 2) * grid, y: obj.y + (at.y + box.h / 2) * grid }
+}
+
 export type TextAnchor = "start" | "middle" | "end"
 
 export type PlacedText = { angle: 0 | -90; anchor: TextAnchor }

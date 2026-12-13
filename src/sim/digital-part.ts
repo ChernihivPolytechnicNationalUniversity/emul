@@ -4,8 +4,16 @@
  * module can extend these without importing the registry of parts.
  */
 import type { PartState } from "@/schematic/types"
+import { I2cFramer } from "./i2c-bus"
 
 export type DigitalEdge = { pin: string; level: boolean | null; time: number }
+
+/**
+ * What a part did to a bus that its edges alone cannot tell: clock stretching (UM10204 §3.1.9)
+ * looks on SCL exactly like a slow master, and only the model knows which it was. The bus
+ * monitor names it ("stretch 12 µs · U3"); it is never inferred from the waveform.
+ */
+export type PartBusEvent = { kind: "stretch"; pin: string; from: number; to: number }
 
 export interface DigitalPart {
   readonly object: string
@@ -17,8 +25,12 @@ export interface DigitalPart {
   input(pin: string, level: boolean, time: number): void
   /** Drives the part changed since the loop last drained them, in order. */
   readonly out: DigitalEdge[]
+  /** Bus events since the loop last drained them (drained with `out`). */
+  readonly busEvents?: PartBusEvent[]
   /** Power-on state. */
   reset(): void
+  /** Something the PC asked of the part through its USB (a CH341A's transfer), at loop time `time`. */
+  command?(cmd: unknown, time: number): void
   /** Props changed on the field. */
   configure(props: Record<string, string>): void
   /** A part of the component was touched on the field (a display's panel): its state, by part id, at loop time `time`. */
@@ -74,49 +86,93 @@ export interface DigitalPart {
 // --- I²C slave scaffold ----------------------------------------------------------------------
 
 /**
- * The bit-level side of an I²C slave: START/STOP detection, address match, ACKs, bytes in and
- * out. A part built on it gets whole bytes: `onSelected` when addressed, `onByte` for each
- * byte written, `nextByte` for each byte the master reads, `onStop` at the end.
+ * The bit-level side of an I²C slave on the shared framer (`i2c-bus.ts`, the analyser's too):
+ * address match, ACK/NACK, bytes in and out. A part built on it gets whole bytes: `onSelected`
+ * when addressed, `onByte` for each byte written (returning false NACKs it), `nextByte` for
+ * each byte the master reads, `onStart`/`onStop` around transfers. `acceptsAddress` decides
+ * whom the part answers (default: `address()`); a busy part NACKs by refusing. A part that needs
+ * time (a conversion, a page of flash) calls `stretch` from a hook: it holds SCL low from that
+ * SCL fall for the given time, and the master waits (UM10204 §3.1.9).
  */
 export abstract class I2cSlave implements DigitalPart {
   readonly object: string
   abstract readonly pins: readonly string[]
   readonly out: DigitalEdge[] = []
+  readonly busEvents: PartBusEvent[] = []
   protected readonly sdaPin: string
   protected readonly sclPin: string
-  private sda = true
-  private scl = true
-  private state: "idle" | "addr" | "ack" | "write" | "read" | "readAck" | "skip" = "idle"
-  private shift = 0
-  private bit = 0
-  private reading = false
+  private readonly framer: I2cFramer
+  /** What the part does in the transfer since the last (repeated) START. */
+  private mode: "address" | "write" | "read" | "ignore" = "ignore"
+  /** In read mode: the master acknowledged the last byte (or the address was just ACKed): send another. */
+  private sendNext = false
   private readByte = 0
   private sdaDrive: boolean | null = null
+  private sclDrive: boolean | null = null
+  /** The time of the SCL fall the hooks are being called from. */
+  private busTime = 0
 
   constructor(object: string, sdaPin: string, sclPin: string) {
     this.object = object
     this.sdaPin = sdaPin
     this.sclPin = sclPin
+    this.framer = new I2cFramer({
+      onStart: (time) => {
+        this.mode = "address"
+        this.setSda(null, time)
+        this.onStart()
+      },
+      onStop: (time) => {
+        this.mode = "ignore"
+        this.setSda(null, time)
+        this.setScl(null, time)
+        this.onStop(time)
+      },
+      onByte: (_value, ack, first) => {
+        if (this.mode === "read") this.sendNext = first || ack
+      },
+    })
   }
 
   /** 7-bit address this part answers, or -1 to stay silent. */
   protected abstract address(): number
   protected abstract onSelected(read: boolean): void
-  protected abstract onByte(byte: number): void
+  /** A byte the master wrote; false NACKs it. */
+  protected abstract onByte(byte: number): boolean | void
   protected abstract nextByte(): number
   protected onStop(_time: number): void {}
   protected onStart(): void {}
+  /** Whether to ACK this address (7-bit) for a read or a write at `time`. */
+  protected acceptsAddress(address: number, _read: boolean, _time: number): boolean {
+    return address === this.address()
+  }
 
   abstract configure(props: Record<string, string>): void
   abstract snapshot(): unknown
 
   reset() {
-    this.state = "idle"
+    this.framer.reset()
+    this.mode = "ignore"
     this.setSda(null, 0)
+    this.setScl(null, 0)
   }
 
   drive(pin: string): boolean | null {
-    return pin === this.sdaPin ? this.sdaDrive : null
+    return pin === this.sdaPin ? this.sdaDrive : pin === this.sclPin ? this.sclDrive : null
+  }
+
+  /** Clock stretching: hold SCL low from the current SCL fall for `seconds`. Call from a hook. */
+  protected stretch(seconds: number) {
+    if (seconds <= 0) return
+    this.setScl(false, this.busTime)
+    this.setScl(null, this.busTime + seconds)
+    this.busEvents.push({ kind: "stretch", pin: this.sclPin, from: this.busTime, to: this.busTime + seconds })
+  }
+
+  private setScl(level: boolean | null, time: number) {
+    if (this.sclDrive === level) return
+    this.sclDrive = level
+    this.out.push({ pin: this.sclPin, level, time })
   }
 
   protected setSda(level: boolean | null, time: number) {
@@ -126,86 +182,51 @@ export abstract class I2cSlave implements DigitalPart {
   }
 
   input(pin: string, level: boolean, time: number) {
-    if (pin === this.sdaPin) {
-      if (this.scl) {
-        if (!level && this.sda) {
-          this.state = "addr"
-          this.shift = 0
-          this.bit = 0
-          this.onStart()
-        } else if (level && !this.sda) {
-          this.state = "idle"
-          this.setSda(null, time)
-          this.onStop(time)
-        }
+    if (pin === this.sdaPin) this.framer.sdaEdge(level, time)
+    else if (pin === this.sclPin) {
+      if (level) this.framer.sclRise(time)
+      else if (this.framer.scl) {
+        this.framer.sclFall()
+        this.onSclFall(time)
       }
-      this.sda = level
-    } else if (pin === this.sclPin) {
-      if (level && !this.scl) this.onSclRise()
-      else if (!level && this.scl) this.onSclFall(time)
-      this.scl = level
     }
   }
 
-  private onSclRise() {
-    switch (this.state) {
-      case "addr":
-      case "write":
-        this.shift = ((this.shift << 1) | (this.sda ? 1 : 0)) & 0xff
-        this.bit++
-        return
-      case "readAck":
-        this.reading = !this.sda
-        return
-    }
-  }
-
+  /** SCL fell: the bus is in bit slot `framer.bit` (8 = the acknowledge) of the current byte. */
   private onSclFall(time: number) {
-    switch (this.state) {
-      case "addr":
-        if (this.bit < 8) return
-        this.bit = 0
-        if (this.shift >>> 1 !== this.address()) {
-          this.state = "skip"
+    this.busTime = time
+    const f = this.framer
+    if (!f.inFrame || this.mode === "ignore") return
+    const slot = f.bit
+    if (slot === 8) {
+      if (this.mode === "address") {
+        const read = (f.value & 1) === 1
+        if (!this.acceptsAddress(f.value >>> 1, read, time)) {
+          this.mode = "ignore"
           return
         }
-        this.reading = (this.shift & 1) === 1
-        this.onSelected(this.reading)
+        this.mode = read ? "read" : "write"
+        this.onSelected(read)
         this.setSda(false, time)
-        this.state = "ack"
-        return
-      case "write":
-        if (this.bit < 8) return
-        this.bit = 0
-        this.onByte(this.shift)
-        this.setSda(false, time)
-        this.state = "ack"
-        return
-      case "ack":
-        this.setSda(null, time)
-        if (this.reading) this.startReadByte(time)
-        else this.state = "write"
-        return
-      case "read":
-        this.bit++
-        if (this.bit < 8) this.setSda(((this.readByte >>> (7 - this.bit)) & 1) === 1 ? null : false, time)
-        else {
-          this.setSda(null, time)
-          this.state = "readAck"
-        }
-        return
-      case "readAck":
-        if (this.reading) this.startReadByte(time)
-        else this.state = "skip"
-        return
+      } else if (this.mode === "write") this.setSda(this.onByte(f.value) === false ? null : false, time)
+      // Read: SDA released for the master's acknowledge.
+      else this.setSda(null, time)
+      return
     }
-  }
-
-  private startReadByte(time: number) {
-    this.readByte = this.nextByte() & 0xff
-    this.bit = 0
-    this.state = "read"
-    this.setSda((this.readByte & 0x80) !== 0 ? null : false, time)
+    if (this.mode !== "read") {
+      // Our ACK ends with the slot after it; nothing to drive while the master writes.
+      if (slot === 0) this.setSda(null, time)
+      return
+    }
+    if (slot === 0) {
+      // Read: a new byte after the address ACK or the master's ACK; after its NACK, silence until STOP/Sr.
+      if (!this.sendNext) {
+        this.mode = "ignore"
+        this.setSda(null, time)
+        return
+      }
+      this.readByte = this.nextByte() & 0xff
+    }
+    this.setSda(((this.readByte >>> (7 - slot)) & 1) === 1 ? null : false, time)
   }
 }
-
