@@ -98,23 +98,13 @@ function KeyboardView({ log, locks, hasLeds, usable, onLocks, onClear }: { log: 
   const box = React.useRef<HTMLPreElement>(null)
   const typed = log?.typed ?? ""
   React.useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth
   }, [typed])
   return (
     <>
       <div className="flex items-center gap-2">
-        <span className="text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">Typed</span>
-        <span className="text-[0.6875rem] text-muted-foreground">into a text field on the PC (US layout)</span>
-        <Button variant="ghost" size="icon-xs" className="ml-auto" onClick={onClear} aria-label="Clear the typed text" disabled={!typed}>
-          <EraserIcon />
-        </Button>
-      </div>
-      <pre ref={box} aria-label="Typed text" className="h-16 overflow-auto rounded-md border bg-background px-2 py-1 font-mono text-xs whitespace-pre-wrap">
-        {typed || <span className="text-muted-foreground">Nothing typed yet.</span>}
-      </pre>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[0.6875rem] text-muted-foreground">Held</span>
-        <span className="flex min-h-5 flex-wrap gap-1" aria-label="Keys held">
+        <span className="w-10 shrink-0 text-[0.6875rem] text-muted-foreground">Held</span>
+        <span className="flex min-h-5 min-w-0 items-center gap-1 overflow-hidden" aria-label="Keys held">
           {(log?.held ?? []).length ? (
             log!.held.map((u) => (
               <kbd key={u} className="rounded border bg-muted px-1 font-mono text-[0.6875rem]">
@@ -125,7 +115,7 @@ function KeyboardView({ log, locks, hasLeds, usable, onLocks, onClear }: { log: 
             <span className="text-[0.6875rem] text-muted-foreground">none</span>
           )}
         </span>
-        <span className="ml-auto flex items-center gap-1" title={hasLeds ? "The PC's lock keys: every keyboard is sent its LEDs, as on a PC" : "This keyboard has no LED output report"}>
+        <span className="ml-auto flex shrink-0 items-center gap-1" title={hasLeds ? "The PC's lock keys: every keyboard is sent its LEDs, as on a PC" : "This keyboard has no LED output report"}>
           {(["num", "caps", "scroll"] as const).map((k) => (
             <Toggle key={k} size="sm" variant="outline" className="h-6 px-2 text-[0.6875rem]" pressed={locks[k]} disabled={!usable} onPressedChange={(on) => onLocks({ [k]: on })} aria-label={`${k === "num" ? "Num" : k === "caps" ? "Caps" : "Scroll"} Lock`}>
               <span className={cn("size-1.5 rounded-full", locks[k] ? "bg-emerald-500" : "bg-muted-foreground/30")} />
@@ -133,6 +123,15 @@ function KeyboardView({ log, locks, hasLeds, usable, onLocks, onClear }: { log: 
             </Toggle>
           ))}
         </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="w-10 shrink-0 text-[0.6875rem] text-muted-foreground" title="Typed into a text field on the PC (US layout)">Typed</span>
+        <pre ref={box} aria-label="Typed text" title="Typed into a text field on the PC (US layout)" className="h-6 min-w-0 flex-1 overflow-x-auto overflow-y-hidden rounded-md border bg-background px-2 font-mono text-xs leading-[22px] whitespace-pre [scrollbar-width:none]">
+          {typed ? typed.replace(/\r?\n/g, "⏎") : <span className="font-sans text-muted-foreground">Nothing typed yet.</span>}
+        </pre>
+        <Button variant="ghost" size="icon-xs" className="shrink-0" onClick={onClear} aria-label="Clear the typed text" disabled={!typed}>
+          <EraserIcon />
+        </Button>
       </div>
     </>
   )

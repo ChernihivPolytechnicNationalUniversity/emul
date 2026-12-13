@@ -868,6 +868,16 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   /** The explorer's commands, made further down: the menu reaches them through here. */
   const explorerKeys = React.useRef<(Pick<DotFieldHandle, "fitAll" | "zoomToSelection" | "find" | "nextProblem"> & { previousProblem: () => void }) | null>(null)
   const { load } = sch
+  const dropBenchLogs = useEvent(() => {
+    busSession.reset()
+    serial.clear()
+    hidStore.clearAll()
+    usbLog.clear()
+    setBusVersion(busSession.version)
+    setSerialVersion(serial.version)
+    setHidVersion(hidStore.version)
+    setUsbLogVersion(usbLog.version)
+  })
   React.useImperativeHandle(
     ref,
     () => ({
@@ -881,8 +891,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           restart()
           trace.clear()
           logic.clear()
-          // Another bench: its buses come with it (B1), and the log of this one's means nothing there.
-          busSession.reset()
+          // Another bench: its buses come with it (B1), and the logs of this one mean nothing there.
+          dropBenchLogs()
           load(next)
           const rects = next.objects.map((o) => objectRect(o, grid))
           if (rects.length === 0) return
@@ -904,7 +914,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         restart()
         trace.clear()
         logic.clear()
-        busSession.reset()
+        dropBenchLogs()
         sch.clear()
       },
       undo,
@@ -953,7 +963,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, toggleProbe, exportImage, newHdl, busSession, toggleTab, setDock, turn, mirror],
+    [addFreeLoaded, inOrder, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, toggleProbe, exportImage, newHdl, dropBenchLogs, toggleTab, setDock, turn, mirror],
   )
 
   // --- moving objects -------------------------------------------------------
@@ -2438,6 +2448,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       setDecoder((d) => (d.protocol === "uart" && d.baud === want.first.baud && d.frame === want.first.frame && d.invert === want.first.invert ? { ...d, baud: u.baud, frame: u.frame, invert: u.invert } : d))
     } else if (performance.now() > want.until) uartFromModel.current = null
   }, [sim])
+  /** The analyser's own decoder picked or changed: UART picked on channels a USART drives takes that USART's line settings too (B5). */
+  const changeDecoder = useEvent((next: DecoderConfig) => {
+    if (next.protocol === "uart" && decoderNow.current.protocol !== "uart") {
+      const ids = Object.values(next.roles).filter((id): id is string => !!id)
+      if (ids.length) uartFromModel.current = { ids, first: { baud: next.baud, frame: next.frame, invert: next.invert }, until: performance.now() + 2000 }
+    }
+    setDecoder(next)
+  })
   /** A bus's name, decoder or options changed in the Bus tab: the saved setup, not its pins (those are the wires'). */
   const changeBus = useEvent((bus: BusWatch) =>
     sch.setBuses((list) => list.map((b) => (b.id === bus.id ? { ...b, name: bus.name, stack: bus.stack, options: bus.options, color: bus.color } : b))),
@@ -2568,7 +2586,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             span={logicSpan}
             onSpanChange={setLogicSpan}
             decoder={decoder}
-            onDecoderChange={setDecoder}
+            onDecoderChange={changeDecoder}
             canHold={measure.held.length < MAX_HELD}
             onHold={measure.hold}
             onRelease={measure.release}

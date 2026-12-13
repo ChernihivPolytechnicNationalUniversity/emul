@@ -35,8 +35,9 @@ export class UsbLogStore {
     this.version++
   }
 
-  clear(board: string) {
-    this.logs.delete(board)
+  clear(board?: string) {
+    if (board === undefined) this.logs.clear()
+    else this.logs.delete(board)
     this.version++
   }
 }

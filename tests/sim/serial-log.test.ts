@@ -92,6 +92,18 @@ describe("the page's log of a source", () => {
     expect(log.faults).toBe(5)
   })
 
+  it("counts a line's errors afresh once its rate or frame changes, and not when the same settings come again", () => {
+    const log = new SourceLog()
+    log.setFormat(9600, "8N1")
+    for (let i = 0; i < 3; i++) log.push({ t: i, kind: "framing", bytes: [] })
+    log.push({ t: 4, kind: "break", bytes: [] })
+    log.setFormat(9600, "8N1")
+    expect([log.framing, log.breaks]).toEqual([3, 1])
+    log.setFormat(115200, "8N1")
+    expect([log.framing, log.parity, log.breaks]).toEqual([0, 0, 0])
+    expect(log.text.map((r) => r.event)).toEqual(["framing", "break"])
+  })
+
   it("lays bytes out at most 16 to a hex row, a pause starting the next, directions never mixed", () => {
     const log = new SourceLog()
     log.push({ t: 1, kind: "rx", bytes: Array.from({ length: 20 }, (_, i) => 0x30 + i) })

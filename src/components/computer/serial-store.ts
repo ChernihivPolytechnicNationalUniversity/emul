@@ -57,6 +57,7 @@ export class SourceLog {
   version = 0
   /** Whether the last text row is a received line still open (no line feed yet). */
   private open = false
+  private line: string | undefined
   private decoder: TextDecoder
   private charset: string
   /** A character time on this line, for the pauses that end hex rows. */
@@ -75,6 +76,14 @@ export class SourceLog {
 
   /** The line's format: how long a character takes, so a pause is told from a burst. */
   setFormat(baud: number, frame: string) {
+    const line = `${baud} ${frame}`
+    if (this.line !== undefined && line !== this.line) {
+      this.framing = 0
+      this.parity = 0
+      this.breaks = 0
+      this.version++
+    }
+    this.line = line
     this.charS = charSeconds(baud, frame)
   }
 
