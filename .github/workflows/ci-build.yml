@@ -52,7 +52,7 @@ jobs:
         id: images
         with:
           path: ${{ runner.temp }}/images
-          key: images-${{ hashFiles('firmware/*/Dockerfile', 'backend/worker/toolchain/stage-arduino.sh') }}
+          key: images-${{ hashFiles('firmware/*/Dockerfile', 'backend/worker/toolchain/**', 'backend/worker/targets/**') }}
       - if: steps.firmware.outputs.cache-hit != 'true' && steps.images.outputs.cache-hit == 'true'
         run: docker load -i "$RUNNER_TEMP/images/images.tar"
       - if: steps.firmware.outputs.cache-hit != 'true'
@@ -63,9 +63,11 @@ jobs:
           pnpm firmware-avr &
           pnpm firmware-arduino &
           pnpm firmware-pic &
+          pnpm firmware-stm32 &
+          pnpm firmware-stm32duino &
           for job in $(jobs -p); do wait "$job"; done
       - if: steps.firmware.outputs.cache-hit != 'true' && steps.images.outputs.cache-hit != 'true'
-        run: mkdir -p "$RUNNER_TEMP/images" && docker save emul-avr emul-arduino emul-pic -o "$RUNNER_TEMP/images/images.tar"
+        run: mkdir -p "$RUNNER_TEMP/images" && docker save emul-avr emul-arduino emul-pic emul-stm32 emul-stm32duino -o "$RUNNER_TEMP/images/images.tar"
 
   toolchains:
     name: Types and toolchain tests
