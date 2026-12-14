@@ -40,5 +40,16 @@
         "message": "window.top: a local named top was meant."
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.stories.tsx",
+        ".storybook/**"
+      ],
+      "rules": {
+        "react/only-export-components": "off"
+      }
+    }
+  ]
 }

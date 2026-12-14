@@ -1,0 +1,16 @@
+import path from 'node:path'
+import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
+import { playwright } from '@vitest/browser-playwright'
+import { defineConfig, mergeConfig } from 'vitest/config'
+import ui from './vite.ui.ts'
+
+export default mergeConfig(
+  ui,
+  defineConfig({
+    plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook') })],
+    test: {
+      name: 'storybook',
+      browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] },
+    },
+  }),
+)

@@ -35,3 +35,6 @@ logs
 public/symbols
 public/st
 public/peripherals
+
+# Storybook static build
+storybook-static
