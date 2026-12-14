@@ -32,6 +32,17 @@ export const FAMILIES: readonly Family[] = [
     hint: "F411 · F401",
   },
   {
+    // Any other length is a size setting away in the inspector (components/breadboard.ts).
+    id: "breadboard",
+    name: "Breadboard",
+    variants: [
+      ["breadboard-30", "Half · 400"],
+      ["breadboard-63", "Full · 830"],
+      ["breadboard-17-no-rails", "Mini · 170"],
+    ],
+    hint: "400 · 830 · 170",
+  },
+  {
     id: "stm32f4x1-qfn48",
     name: "STM32F401 / F411",
     variants: [

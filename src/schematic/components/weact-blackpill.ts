@@ -305,6 +305,8 @@ function blackPill(chip: ChipProfile, id: string): ComponentDef {
     model: model(chip, pins),
     hideIdle: true,
     pinsAreSockets: true,
+    // The side headers' pins point down into a breadboard; P3 (SWD) sits off the holes' pitch.
+    plugsIn: ["P1", "P2"],
     chip: chip.id,
     mcuPower: V33,
     mcuReset: NRST,

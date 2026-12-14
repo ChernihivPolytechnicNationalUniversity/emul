@@ -4,6 +4,7 @@ import { familyHint, familyOf, variantLabel, type Family } from "@/schematic/fam
 import { searchParts, similarParts, type SearchHit } from "./search"
 import { CATEGORIES } from "@/schematic/categories"
 import type { PartMeta } from "@/schematic/registry"
+import { isMcuBoard } from "@/schematic/types"
 
 export { PALETTE_DRAG_TYPE }
 
@@ -42,7 +43,8 @@ export function hitEntries(hits: SearchHit[]): (PaletteEntry & { hit: SearchHit 
   for (const hit of hits) {
     const family = familyOf(hit.def.id)
     // A board says its MCU, whatever found it: "STM32" against every board tells nothing apart.
-    if (!family) out.push({ key: hit.def.id, name: hit.def.name, def: hit.def, hint: hit.def.board?.mcu ?? hit.matched, hit })
+    const board = hit.def.board
+    if (!family) out.push({ key: hit.def.id, name: hit.def.name, def: hit.def, hint: board ? (isMcuBoard(board) ? board.mcu : board.summary) : hit.matched, hit })
     else if (!shown.has(family.id)) {
       shown.add(family.id)
       out.push({ ...familyEntry(family, hit.def), hint: variantLabel(hit.def.id), hit })

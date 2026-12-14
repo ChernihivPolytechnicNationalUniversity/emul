@@ -1,5 +1,5 @@
 import * as React from "react"
-import { isOffered } from "@/schematic/registry"
+import { isMadeToMeasure, isOffered } from "@/schematic/registry"
 
 // The parts a student placed lately and the ones they starred, kept in this browser only.
 // Two strips, not one adaptive list: the palette's own order never moves under the pointer.
@@ -8,11 +8,14 @@ const RECENT_KEY = "emul.palette.recent"
 const FAVOURITE_KEY = "emul.palette.favourites"
 export const RECENT_KEEP = 12
 
-/** Saved ids that are still parts; anything else in storage is ignored. */
+/**
+ * Saved ids that are still parts; anything else in storage is ignored. A size made to measure (a
+ * 40-column breadboard) is kept: its file loads with the other quick parts, and it shows from then.
+ */
 export function readIds(raw: string | null): string[] {
   try {
     const saved: unknown = JSON.parse(raw ?? "[]")
-    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string" && isOffered(id)) : []
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string" && (isOffered(id) || isMadeToMeasure(id))) : []
   } catch {
     return []
   }

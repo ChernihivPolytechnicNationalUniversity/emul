@@ -58,15 +58,24 @@ function shuntFrom(o: PlacedObject, def: ComponentDef, at: Point): Point | undef
   return undefined
 }
 
+/**
+ * A socketed board's pin stands clear of what is under the board unless its connector reaches
+ * down into it (`plugsIn`): a hole of a breadboard under it is covered, not plugged.
+ */
+export const standsClear = (def: ComponentDef | undefined, connector: string | undefined) => !!def?.pinsAreSockets && !def.underlay && !(connector !== undefined && def.plugsIn?.includes(connector))
+
 export function wirePins(objects: readonly PlacedObject[]): WirePin[] {
   return objects.flatMap((o) => {
     if (isJunction(o)) return []
     const def = getDef(o.def)
     const socket = !!def?.pinsAreSockets
+    // A breadboard's hole has no way out: a wire comes to it, or passes over it, any way.
+    const under = !!def?.underlay
     return objectPins(o, GRID).flatMap((p) => {
       if (!onLattice(p.point)) return []
       const shunt = socket && def?.parts ? shuntFrom(o, def, p.point) : undefined
-      return [{ key: p.key, at: p.point, socket, kind: p.pin.kind, ...(p.pin.side in DIR && { out: DIR[p.pin.side as Direction] }), ...(shunt && { shunt }) }]
+      const aloft = standsClear(def, p.pin.connector)
+      return [{ key: p.key, at: p.point, socket, kind: p.pin.kind, ...(!under && p.pin.side in DIR && { out: DIR[p.pin.side as Direction] }), ...(shunt && { shunt }), ...(under && { under }), ...(aloft && { aloft }) }]
     })
   })
 }

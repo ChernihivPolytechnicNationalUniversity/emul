@@ -5,7 +5,8 @@ import { contains } from "./segment"
 
 const same = (p: Point, q: Point) => p.x === q.x && p.y === q.y
 
-export type Fixed = { at: Point; net: string; socket: boolean; along?: Point }
+/** `under`: a breadboard's hole, which a wire passes over either way (`along` is the one way a header's socket lets it). */
+export type Fixed = { at: Point; net: string; socket: boolean; along?: Point; under?: boolean }
 
 export type Clash = { wires: Set<number>; points: boolean }
 
@@ -86,7 +87,7 @@ export class Conductors {
     const buckets = this.bucketsMeeting(around)
     const met = new Set<{ a: Point; b: Point; net: string }>()
     for (const b of buckets) {
-      for (const f of this.fixed.get(b) ?? []) if (!own.has(f.net) && within(f.at)) lattice.pin(f.at, f.socket, f.along)
+      for (const f of this.fixed.get(b) ?? []) if (!own.has(f.net) && within(f.at)) lattice.pin(f.at, f.socket, f.along, f.under)
       for (const s of this.segments.get(b) ?? []) met.add(s)
     }
     for (const s of met) {

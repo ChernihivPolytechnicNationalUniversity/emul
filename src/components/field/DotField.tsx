@@ -18,7 +18,8 @@ import { WirePalette } from "@/components/inspector/WirePalette"
 import { paletteDrag } from "@/components/palette/palette-actions"
 import { QuickInsert } from "@/components/palette/QuickInsert"
 import { opensQuickInsert, type KeyTarget, type Rect as ScreenRect } from "@/components/palette/quick-insert"
-import { DIR, GRID as FIELD_GRID, objectPins, objectRect, resolvePin, snap, unionOf, type FlipAxis, type Point, type Turn } from "@/schematic/geometry"
+import { DIR, GRID as FIELD_GRID, objectPins, objectRect, pinPoint, resolvePin, snap, unionOf, type FlipAxis, type Point, type Turn } from "@/schematic/geometry"
+import { JUMPERS, parseJumpers, withJumper, withJumperAt } from "@/schematic/jumpers"
 import type { PinCorner } from "@/schematic/wire-look"
 import type { FieldKey } from "@/schematic/fields"
 import { fieldDetail } from "./detail"
@@ -47,7 +48,8 @@ import { segmentNearest } from "@/schematic/wire-select"
 import type { DragFrame, DragPiece } from "@/schematic/wires/drag"
 import { pointKey, samePoint } from "@/schematic/wires/segment"
 import { announceUpgrade } from "@/hooks/use-projects"
-import { contactCheck, designatorRects, footprint, freeSpot, landingOffset, placementCheck, placementClashes, type PlacementScene } from "@/schematic/placement"
+import { contactCheck, designatorRects, footprint, freeSpot, landingOffset, placementCheck, placementClashes, takenHoles, underlaysFirst, withPlugged, type JumperSkip, type PlacementScene } from "@/schematic/placement"
+import { JumperDraftView, type JumperDraft, type JumperEnd } from "./JumperWires"
 import { toast } from "sonner"
 import { REROUTE_REFUSED } from "@/schematic/wires/router"
 import { DT } from "@/sim/speeds"
@@ -559,7 +561,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   }, [sch.selectedWires, wiring.runBySegment])
 
   const visible = React.useMemo(() => view.w > 0 ? committedField.visible(view) : { objects: docObjects, routes: wiring.routes }, [committedField, view, docObjects, wiring])
-  const visibleObjects: readonly PlacedObject[] = visible.objects
+  // Bottom first: a breadboard is drawn under the parts that stand on it.
+  const visibleObjects: readonly PlacedObject[] = React.useMemo(() => underlaysFirst(visible.objects), [visible.objects])
   const visibleRoutes = visible.routes
   const detail = React.useMemo(() => fieldDetail(grid, scale, visibleObjects.length, textScale), [grid, scale, visibleObjects, textScale])
   const sheetText = React.useMemo(() => ({ boost: detail.textBoost, pinSize: detail.pinLabelSize }), [detail.textBoost, detail.pinLabelSize])
@@ -826,7 +829,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const exportImage = useEvent(async () => {
     const host = containerRef.current
     if (!host) return null
-    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true) })
+    return exportPng({ host, theme, objects: underlaysFirst(docObjects), routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true) })
   })
 
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
@@ -846,12 +849,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setUnlaid({ at: landed.unlaid.map((u) => u.at), edits: sch.edits + 1 })
   })
 
+  /** The objects picked, and with a breadboard among them the parts plugged into it: they go where it goes. */
+  const withWhatIsPlugged = (picked: ReadonlySet<string>) => withPlugged(picked, docObjects, (at) => wiring.index.at(at), grid)
   const turn = useEvent((direction: Turn, alone = false) => {
-    const landed = alone ? sch.rotateAlone(sch.selectedObjects, direction) : sch.rotate(sch.selectedObjects, direction, index, sch.selectedWires)
+    const landed = alone ? sch.rotateAlone(sch.selectedObjects, direction) : sch.rotate(withWhatIsPlugged(sch.selectedObjects), direction, index, sch.selectedWires)
     if (landed) reportLanding(landed, "turn")
   })
   const mirror = useEvent((axis: FlipAxis, alone = false) => {
-    const landed = alone ? sch.flipAlone(sch.selectedObjects, axis) : sch.flip(sch.selectedObjects, axis, index, sch.selectedWires)
+    const landed = alone ? sch.flipAlone(sch.selectedObjects, axis) : sch.flip(withWhatIsPlugged(sch.selectedObjects), axis, index, sch.selectedWires)
     if (landed) reportLanding(landed, "turn")
   })
 
@@ -1026,10 +1031,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     marquee.clear()
     const content = contentRef.current
     if (!content) return
-    const moving = toggle ? new Set([...sch.selectedObjects, id]) : wasSelected ? sch.selectedObjects : new Set([id])
+    const picked = toggle ? new Set([...sch.selectedObjects, id]) : wasSelected ? sch.selectedObjects : new Set([id])
+    const detach = e.altKey
+    // A breadboard lifts what is plugged into it; with Alt it slides out alone.
+    const moving = detach ? picked : withWhatIsPlugged(picked)
     if (detail.canvas || labelsOnCanvas) setLifted(moving)
     const pinsDrawn = detail.pins && !detail.canvas
-    const detach = e.altKey
     const carriedWires = wasSelected && !toggle && !detach ? sch.selectedWires : EMPTY_IDS
     const partDrag = new PartDrag(sch.doc, wiring, { objects: moving, ...(carriedWires.size > 0 && { wires: carriedWires }) }, { detach, index })
     const carried = docObjects.filter((o) => moving.has(o.id))
@@ -1263,6 +1270,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   // --- wiring: drag from pin to pin, or click bend by bend ------------------
   const [pending, setPending] = React.useState<Pending | null>(null)
+  /**
+   * A breadboard's jumper being drawn from a hole, or moved by an end (`editing`), and the one
+   * selected: Delete takes it out, the colour keys paint it. See JumperDraft.
+   */
+  const [jumperDraft, setJumperDraft] = React.useState<JumperDraft | null>(null)
+  const [selectedJumper, setSelectedJumper] = React.useState<JumperSkip | null>(null)
+  const jumperHoles = React.useRef<{ key: string; taken: ReadonlySet<string> } | null>(null)
   const [wireArmed, setWireArmed] = React.useState<Point | null>(null)
   const [lineMode, setLineMode] = React.useState<LineMode>(DEFAULT_LINE_MODE)
   const preview = React.useMemo(() => (pending ? previewOf(sch.doc, wiring, pending.d, pending.target ?? undefined, (area) => index.query(area)) : null), [pending, sch.doc, wiring, index])
@@ -1502,6 +1516,105 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setPending({ d: cornered, mode: "click", target: null, moved: true })
   }
 
+  // --- jumpers: a breadboard's own wires, hole to hole ------------------------
+  const boardOf = (id: string) => sch.doc.objects.find((o) => o.id === id)
+  /** The free hole of the draft's board nearest the pointer, within reach of it. */
+  const freeHoleNear = (draft: JumperDraft, board: PlacedObject, world: Point): string | null => {
+    const key = `${board.id}|${draft.editing ?? ""}|${sch.edits}`
+    if (jumperHoles.current?.key !== key) jumperHoles.current = { key, taken: takenHoles(board, sch.doc.objects, grid, draft.editing === undefined ? undefined : { board: board.id, index: draft.editing }) }
+    const taken = jumperHoles.current.taken
+    let best: string | null = null
+    let reach = grid * 0.6
+    for (const { pin, point } of objectPins(board, grid)) {
+      const d = Math.hypot(point.x - world.x, point.y - world.y)
+      if (d < reach && pin.id !== draft.from && !taken.has(pin.id)) {
+        best = pin.id
+        reach = d
+      }
+    }
+    return best
+  }
+  const startJumper = (e: React.PointerEvent, board: string, from: string, more: Partial<JumperDraft> = {}) => {
+    containerRef.current?.setPointerCapture(e.pointerId)
+    sch.deselectAll()
+    setPending(null)
+    jumperHoles.current = null
+    setJumperDraft({ board, from, to: null, cursor: toWorld(e.clientX, e.clientY), mode: "drag", moved: false, start: { x: e.clientX, y: e.clientY }, ...more })
+  }
+  /** The pointer moved with a jumper in hand: to the free hole under it; off the board a new one becomes a wire from its hole, one being moved comes out. */
+  const followJumper = (clientX: number, clientY: number) => {
+    const draft = jumperDraft
+    if (!draft) return
+    const board = boardOf(draft.board)
+    if (!board) return setJumperDraft(null)
+    const world = toWorld(clientX, clientY)
+    const moved = draft.moved || Math.hypot(clientX - draft.start.x, clientY - draft.start.y) >= TAP_SLOP
+    const area = objectRect(board, grid)
+    const inside = world.x >= area.x && world.x <= area.x + area.w && world.y >= area.y && world.y <= area.y + area.h
+    if (!inside && moved && draft.editing === undefined) {
+      const at = pinPoint(board, draft.from, grid)
+      setJumperDraft(null)
+      if (at) startAt({ kind: "pin", key: pinKey(board.id, draft.from), at }, draft.mode)
+      return
+    }
+    setJumperDraft({ ...draft, cursor: world, moved, to: inside ? freeHoleNear(draft, board, world) : null, out: !inside })
+  }
+  const commitJumper = (draft: JumperDraft) => {
+    setJumperDraft(null)
+    const board = boardOf(draft.board)
+    const def = board && getDef(board.def)
+    if (!board || !def) return
+    const text = board.props?.[JUMPERS]
+    if (draft.editing === undefined) {
+      const next = draft.to && withJumper(def, text, draft.from, draft.to, draft.color)
+      if (next) sch.setProps(board.id, { [JUMPERS]: next })
+      return
+    }
+    const old = parseJumpers(text)[draft.editing]
+    if (!old) return
+    if (draft.out && draft.moved) {
+      sch.setProps(board.id, { [JUMPERS]: withJumperAt(text, draft.editing, null) })
+      setSelectedJumper(null)
+      return
+    }
+    setSelectedJumper({ board: board.id, index: draft.editing })
+    if (!draft.to || !draft.moved) return
+    const moved = old.a === draft.from ? { ...old, b: draft.to } : { ...old, a: draft.to }
+    sch.setProps(board.id, { [JUMPERS]: withJumperAt(text, draft.editing, { ...moved, color: draft.color ?? old.color }) })
+  }
+  const releaseJumper = (e: React.PointerEvent) => {
+    const draft = jumperDraft
+    if (!draft) return
+    if (containerRef.current?.hasPointerCapture(e.pointerId)) containerRef.current.releasePointerCapture(e.pointerId)
+    if (e.type === "pointercancel") return setJumperDraft(null)
+    // A click on a hole: the other end is clicked next.
+    if (draft.editing === undefined && !draft.moved) return setJumperDraft({ ...draft, mode: "click" })
+    commitJumper(draft)
+  }
+  const changeSelectedJumper = (next: (old: { a: string; b: string; color: WireColorKey }) => { a: string; b: string; color: WireColorKey } | null) => {
+    const chosen = selectedJumper
+    const board = chosen && boardOf(chosen.board)
+    const old = board && parseJumpers(board.props?.[JUMPERS])[chosen.index]
+    if (!chosen || !board || !old) return setSelectedJumper(null)
+    const changed = next(old)
+    sch.setProps(board.id, { [JUMPERS]: withJumperAt(board.props?.[JUMPERS], chosen.index, changed) })
+    if (!changed) setSelectedJumper(null)
+  }
+  const onJumperPointerDown = useEvent((e: React.PointerEvent<SVGElement>, board: string, index: number, end: JumperEnd) => {
+    if (armed || measure.active || pending || !primaryClick(e) || spaceHeld) return
+    e.stopPropagation()
+    const jumper = parseJumpers(boardOf(board)?.props?.[JUMPERS])[index]
+    if (!jumper) return
+    if (end === null) {
+      sch.deselectAll()
+      setSelectedJumper({ board, index })
+      return
+    }
+    // An end in hand: it goes to another hole, the other end stays.
+    startJumper(e, board, end === "a" ? jumper.b : jumper.a, { editing: index, to: end === "a" ? jumper.a : jumper.b, color: jumper.color })
+    setSelectedJumper({ board, index })
+  })
+
   const onPinPointerDown = useEvent((e: React.PointerEvent<SVGElement>, object: string, pin: string) => {
     if (armed) return
     if (!primaryClick(e)) return
@@ -1516,6 +1629,17 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (!at) return
     if (pending?.mode === "click") {
       finish({ kind: "pin", key, at })
+      return
+    }
+    if (jumperDraft?.mode === "click") {
+      const board = boardOf(jumperDraft.board)
+      if (board && jumperDraft.board === object && freeHoleNear(jumperDraft, board, at) === pin) commitJumper({ ...jumperDraft, to: pin, moved: true })
+      return
+    }
+    const owner = boardOf(object)
+    if (owner && getDef(owner.def)?.jumpers) {
+      setSelectedJumper(null)
+      startJumper(e, object, pin)
       return
     }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -1678,6 +1802,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onPointerWorld?.(toWorld(e.clientX, e.clientY))
     if (armed && e.pointerType !== "touch") setArmedAt(toWorld(e.clientX, e.clientY))
     if (movePan(e)) return
+    if (jumperDraft) {
+      followJumper(e.clientX, e.clientY)
+      return
+    }
     pressTravelled(e)
     if (tool === "hand") return
     const press = wirePress.current
@@ -1707,6 +1835,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     marquee.move(e)
   }
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (jumperDraft?.mode === "drag") return releaseJumper(e)
     const tapped = tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < TAP_SLOP
     tap.current = null
     // A part dragged out of the palette lands where the button comes up.
@@ -1819,6 +1948,16 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       e.preventDefault()
       return setPending({ ...pending, d: flipPosture(pending.d) })
     }
+    if ((jumperDraft || selectedJumper) && matches(e, KEYMAP.deselect)) {
+      e.preventDefault()
+      setJumperDraft(null)
+      setSelectedJumper(null)
+      return
+    }
+    if (selectedJumper && !jumperDraft && matchesAny(e, KEYMAP.remove)) {
+      e.preventDefault()
+      return changeSelectedJumper(() => null)
+    }
     if (matchesAny(e, KEYMAP.remove) && (!e.defaultPrevented || keepsPageInPlace(e))) {
       sch.removeSelected()
       return
@@ -1845,6 +1984,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     // A menu or a list that types ahead keeps plain letters; the explorer's list is the field's own and does not.
     const typing = typesAhead(e.target) && !(e.target as HTMLElement | null)?.closest?.('[data-slot="field-panel"]')
     if (dispatch(e, commands) || typing) return
+    const jumperPaint = jumperDraft || selectedJumper ? wireColorFor(e) : undefined
+    if (jumperPaint) {
+      e.preventDefault()
+      if (jumperDraft) setJumperDraft({ ...jumperDraft, color: jumperPaint })
+      else changeSelectedJumper((old) => ({ ...old, color: jumperPaint }))
+      return
+    }
     const color = pending || sch.selectedWires.size > 0 ? wireColorFor(e) : undefined
     if (color) {
       e.preventDefault()
@@ -2621,6 +2767,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       for (const id of owners.get(pointKey(cut.pin)) ?? []) byObject.set(id, [...(byObject.get(id) ?? []), [cut.from, cut.to, cut.pin]])
     return byObject
   }, [visibleRoutes, wiring.corners, visibleObjects, grid])
+  const movingBoard = jumperDraft?.editing === undefined ? undefined : jumperDraft.board
+  const movingIndex = jumperDraft?.editing
+  const movingJumper = React.useMemo(() => (movingBoard !== undefined && movingIndex !== undefined ? { board: movingBoard, index: movingIndex } : null), [movingBoard, movingIndex])
   const objectViews = React.useMemo(
     () =>
       visibleObjects.map((o) => (
@@ -2640,10 +2789,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onPartChange={setPart}
             onFieldPointerDown={onFieldPointerDown}
             leadCuts={leadCuts.get(o.id)}
+            selectedJumper={selectedJumper?.board === o.id ? selectedJumper.index : undefined}
+            movingJumper={movingJumper?.board === o.id ? movingJumper.index : undefined}
+            onJumperPointerDown={onJumperPointerDown}
           />
         </div>
       )),
-    [leadCuts, visibleObjects, grid, detail, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, onFieldPointerDown, lit],
+    [leadCuts, visibleObjects, grid, detail, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, onFieldPointerDown, lit, selectedJumper, movingJumper, onJumperPointerDown],
   )
   const across = (a: ProbePoint, b: ProbePoint | null) => `${a.label} → ${b ? b.label : "ground"}`
   const scopeChannels = [
@@ -2774,6 +2926,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             style={{ ["--wire-cursor" as string]: shownCue ? "var(--cursor-precise)" : "move" }}
             onPointerDownCapture={(e) => {
               countPress(e)
+              const pressed = e.target as Element
+              if (selectedJumper && !pressed.closest?.('[data-slot="jumper"]')) setSelectedJumper(null)
+              if (jumperDraft?.mode === "click" && primaryClick(e) && (pressed.closest?.("[data-pins]")?.getAttribute("data-pins") !== jumperDraft.board || !pressed.closest?.("[data-pin]"))) {
+                e.stopPropagation()
+                setJumperDraft(null)
+                return
+              }
               // A long press opens the field menu without a contextmenu event on iOS: add there.
               if (e.pointerType === "touch") {
                 menuPoint.current = toWorld(e.clientX, e.clientY)
@@ -2894,7 +3053,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 onPinPointerDown={onPinPointerDown}
                 onPinPointerMove={onPinPointerMove}
                 onPinPointerUp={onPinPointerUp}
+                movingJumper={movingJumper}
               />
+              {jumperDraft && <JumperDraftView draft={jumperDraft} objects={sch.doc.objects} grid={grid} />}
               <OpenEndCue cue={shownCue} grid={grid} scale={scale} />
               <PendingWireLayer pending={pendingLook} grid={grid} scale={scale} part="marks" />
               {lineModeAt && (
@@ -2986,7 +3147,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
           <ScaleBar className={cn("absolute right-4 bottom-14", inspectorFloats && "md:right-[19.5rem]")} scale={scale} grid={grid} />
           <ZoomControls className={cn("absolute right-4 bottom-4", inspectorFloats && "md:right-[19.5rem]")} scale={scale} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} />
-          {hover && !pending && <FieldReadout target={hover.target} x={hover.x} y={hover.y} objects={sch.doc.objects} runEnds={runEnds} sim={sim} />}
+          {hover && !pending && !jumperDraft && <FieldReadout target={hover.target} x={hover.x} y={hover.y} objects={sch.doc.objects} runEnds={runEnds} sim={sim} />}
         </div>
         <Dock
           layout={dock}

@@ -1,4 +1,5 @@
-import { framePoint, intersects, objectPins, objectRect, orientationOf, placedText, routeBox, standsOnItsDiagonal, unionOf, type Point, type Rect, type RoutedWire } from "./geometry"
+import { framePoint, intersects, objectPins, objectRect, orientationOf, pinPoint, placedText, routeBox, standsOnItsDiagonal, touches as touchesRect, unionOf, type Point, type Rect, type RoutedWire } from "./geometry"
+import { JUMPER, jumpersOn } from "./jumpers"
 import { getDef } from "./registry"
 import { BoxIndex, BUCKET_CELLS } from "./spatial"
 import { PointGrid } from "./contacts"
@@ -6,7 +7,9 @@ import { bodyAndLeads, bodyBounds, type Lead } from "./body"
 import { blocksOf } from "./printed-text"
 import { drawsAsField, placedFields } from "./fields"
 import { bodiesOf, crossable, segmentBox, shiftedBody, spliceSpan, staysThrough } from "./body-crossing"
+import { standsClear } from "./freeze"
 import type { ComponentDef, PlacedObject } from "./types"
+import type { WirePin } from "./wires/segment"
 
 export { bodyBounds }
 
@@ -208,6 +211,203 @@ const overlap = (a: readonly Point[], b: readonly Point[]) => !separated(a, b)
 
 const bothSocketed = (a: PlacedObject, b: PlacedObject) => !!(getDef(a.def)?.pinsAreSockets && getDef(b.def)?.pinsAreSockets)
 
+/** A board parts stand on (a breadboard): in no part's way, nor any part in its; a pin may land in any of its holes. */
+export const isUnderlay = (object: PlacedObject) => !!getDef(object.def)?.underlay
+
+/**
+ * What moving, turning or flipping these objects takes along: with a breadboard among them, the
+ * parts plugged into it, a pin of theirs that reaches down in one of its holes, as lifting a
+ * breadboard lifts what stands in it. `pinsAt` gives the pins at a point of the field.
+ */
+export function withPlugged(picked: ReadonlySet<string>, objects: readonly PlacedObject[], pinsAt: (point: Point) => readonly WirePin[], grid: number): ReadonlySet<string> {
+  const boards = objects.filter((o) => picked.has(o.id) && isUnderlay(o))
+  if (!boards.length) return picked
+  const ids = new Set(boards.map((b) => b.id))
+  const areas = boards.map((b) => objectRect(b, grid))
+  const ownerOf = (key: string) => key.slice(0, key.indexOf(":"))
+  const out = new Set(picked)
+  for (const o of objects) {
+    if (out.has(o.id) || isUnderlay(o) || !areas.some((area) => intersects(objectRect(o, grid), area))) continue
+    const plugged = objectPins(o, grid).some(({ key, point }) => {
+      const here = pinsAt(point)
+      return !here.find((p) => p.key === key)?.aloft && here.some((p) => p.under && ids.has(ownerOf(p.key)))
+    })
+    if (plugged) out.add(o.id)
+  }
+  return out
+}
+
+const NONE_COVERED: ReadonlyMap<string, ReadonlySet<string>> = new Map()
+
+const COVER_EPS = 1e-6
+
+function insideConvex(corners: readonly Point[], p: Point) {
+  let side = 0
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i]
+    const b = corners[(i + 1) % corners.length]
+    const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+    if (Math.abs(cross) <= COVER_EPS * Math.hypot(b.x - a.x, b.y - a.y)) continue
+    if (side && Math.sign(cross) !== side) return false
+    side = Math.sign(cross)
+  }
+  return true
+}
+
+function onSegment([a, b]: Lead, p: Point) {
+  const length = Math.hypot(b.x - a.x, b.y - a.y)
+  if (Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) > COVER_EPS * Math.max(length, 1)) return false
+  const along = (p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)
+  return along >= -COVER_EPS && along <= length * length + COVER_EPS
+}
+
+function distanceToSegment(a: Point, b: Point, p: Point) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const length2 = dx * dx + dy * dy
+  const t = length2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
+/** Within `reach` of the segment from `a` to `b`. */
+const nearSegment = (a: Point, b: Point, p: Point, reach: number) => distanceToSegment(a, b, p) <= reach
+
+/** A breadboard's jumper left out (the one being moved), so that its holes count as free. */
+export type JumperSkip = { readonly board: string; readonly index: number }
+
+/**
+ * The holes of each breadboard that something on it covers: a part standing on it, under its body
+ * or a lead, or under a pin of its that stands clear of the board (a Nano's ICSP header); and its
+ * jumpers, at their ends and across the holes they lie over. They are not drawn, and a press there
+ * is the part's or the jumper's. A hole a pin reaches down into shows, plugged.
+ */
+export function coveredHoles(objects: readonly PlacedObject[], grid: number, skip?: JumperSkip): ReadonlyMap<string, ReadonlySet<string>> {
+  const boards = objects.filter(isUnderlay)
+  if (!boards.length) return NONE_COVERED
+  const covered = new Map<string, Set<string>>()
+  const cover = (board: string, hole: string) => {
+    let set = covered.get(board)
+    if (!set) covered.set(board, (set = new Set()))
+    set.add(hole)
+  }
+  for (const board of boards) {
+    const area = objectRect(board, grid)
+    const holes = objectPins(board, grid)
+    const boardDef = getDef(board.def)
+    for (const { index, a, b } of boardDef ? jumpersOn(boardDef, board.props) : []) {
+      if (skip?.board === board.id && skip.index === index) continue
+      const from = pinPoint(board, a.id, grid)
+      const to = pinPoint(board, b.id, grid)
+      if (!from || !to) continue
+      for (const { pin, point } of holes) if (nearSegment(from, to, point, JUMPER.covers * grid)) cover(board.id, pin.id)
+    }
+    for (const o of objects) {
+      if (isUnderlay(o) || isJunction(o)) continue
+      const def = getDef(o.def)
+      if (!def) continue
+      const frame = frameOf(o, def, grid)
+      const hull = bodyAndLeads(def).hull.map(frame)
+      const leads = placedLeads(o, def, grid)
+      const placed = objectPins(o, grid)
+      const pins = placed.map(({ point }) => point)
+      const plugs = placed.filter(({ pin }) => !standsClear(def, pin.connector)).map(({ point }) => point)
+      const box = unionOf([...hull, ...leads.flat(), ...pins].map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })))
+      if (!intersects({ x: box.x - COVER_EPS, y: box.y - COVER_EPS, w: box.w + 2 * COVER_EPS, h: box.h + 2 * COVER_EPS }, area)) continue
+      for (const { pin, point } of holes) {
+        if (point.x < box.x - COVER_EPS || point.x > box.x + box.w + COVER_EPS || point.y < box.y - COVER_EPS || point.y > box.y + box.h + COVER_EPS) continue
+        const at = (q: Point) => Math.abs(q.x - point.x) < COVER_EPS && Math.abs(q.y - point.y) < COVER_EPS
+        if (plugs.some(at)) continue
+        const under = insideConvex(hull, point) || leads.some((lead) => onSegment(lead, point)) || pins.some(at)
+        if (under) cover(board.id, pin.id)
+      }
+    }
+  }
+  return covered
+}
+
+/** Holes an ordinary wire lies across, within this many cells of its line. */
+const WIRE_COVERS_CELLS = 0.2
+
+/**
+ * The holes of each breadboard an ordinary wire lies across: under its line but for its tips,
+ * which go into their holes. They are not drawn, as for a jumper: the wire is over the board.
+ */
+export function holesUnderWires(objects: readonly PlacedObject[], routes: readonly RoutedWire[], grid: number): ReadonlyMap<string, ReadonlySet<string>> {
+  const boards = objects.filter(isUnderlay)
+  if (!boards.length || !routes.length) return NONE_COVERED
+  const out = new Map<string, Set<string>>()
+  for (const board of boards) {
+    const area = objectRect(board, grid)
+    const crossing = routes.filter((route) => route.pts.length > 1 && touchesRect(routeBox(route), area))
+    if (!crossing.length) continue
+    const holes = objectPins(board, grid)
+    const under = new Set<string>()
+    for (const { pts } of crossing) {
+      const first = pts[0]
+      const last = pts[pts.length - 1]
+      for (const { pin, point } of holes) {
+        if ((point.x === first.x && point.y === first.y) || (point.x === last.x && point.y === last.y)) continue
+        for (let i = 1; i < pts.length; i++)
+          if (nearSegment(pts[i - 1], pts[i], point, WIRE_COVERS_CELLS * grid)) {
+            under.add(pin.id)
+            break
+          }
+      }
+    }
+    if (under.size) out.set(board.id, under)
+  }
+  return out
+}
+
+/** How close a hole may be to a jumper, in cells, before a press there is more likely the jumper's. */
+const JUMPER_NEAR_CELLS = 0.7
+
+/**
+ * The holes of each breadboard beside one of its jumpers, but not under it, with their distance
+ * to it in cells: a press on the jumper there is the jumper's, so these holes answer a smaller reach.
+ */
+export function holesNearJumpers(objects: readonly PlacedObject[], grid: number, skip?: JumperSkip): ReadonlyMap<string, ReadonlyMap<string, number>> {
+  const out = new Map<string, Map<string, number>>()
+  for (const board of objects) {
+    const def = isUnderlay(board) ? getDef(board.def) : undefined
+    const jumpers = def ? jumpersOn(def, board.props).filter(({ index }) => !(skip?.board === board.id && skip.index === index)) : []
+    if (!jumpers.length) continue
+    const lines = jumpers.flatMap(({ a, b }) => {
+      const from = pinPoint(board, a.id, grid)
+      const to = pinPoint(board, b.id, grid)
+      return from && to ? [[from, to] as const] : []
+    })
+    const near = new Map<string, number>()
+    for (const { pin, point } of objectPins(board, grid)) {
+      let closest = Infinity
+      for (const [from, to] of lines) closest = Math.min(closest, distanceToSegment(from, to, point) / grid)
+      if (closest > JUMPER.covers && closest < JUMPER_NEAR_CELLS) near.set(pin.id, closest)
+    }
+    if (near.size) out.set(board.id, near)
+  }
+  return out
+}
+
+/**
+ * The holes of a breadboard a jumper's end cannot go into: covered (see coveredHoles), or with a
+ * pin of a part in it already, one lead to a hole.
+ */
+export function takenHoles(board: PlacedObject, objects: readonly PlacedObject[], grid: number, skip?: JumperSkip): ReadonlySet<string> {
+  const others = objects.filter((o) => o.id !== board.id && !isUnderlay(o) && !isJunction(o))
+  const taken = new Set(coveredHoles([board, ...others], grid, skip).get(board.id) ?? [])
+  const area = objectRect(board, grid)
+  const plugged = new Set<string>()
+  for (const o of others) if (intersects(objectRect(o, grid), area)) for (const { point } of objectPins(o, grid)) plugged.add(`${point.x},${point.y}`)
+  for (const { pin, point } of objectPins(board, grid)) if (plugged.has(`${point.x},${point.y}`)) taken.add(pin.id)
+  return taken
+}
+
+/** Objects in the order they are drawn, bottom first: the boards parts stand on under every part, whenever they were placed. */
+export function underlaysFirst<T extends PlacedObject>(objects: readonly T[]): readonly T[] {
+  if (!objects.some(isUnderlay)) return objects
+  return [...objects.filter(isUnderlay), ...objects.filter((o) => !isUnderlay(o))]
+}
+
 function strictlyInside(corners: readonly Point[], p: Point) {
   let side = 0
   for (let i = 0; i < corners.length; i++) {
@@ -292,7 +492,7 @@ type MoverHits = { readonly movers: readonly PlacedObject[]; readonly at: (dx: n
 function moverHits(scene: PlacementScene, moving: readonly PlacedObject[]): MoverHits | null {
   const ids = new Set(moving.map((o) => o.id))
   const place = (object: PlacedObject): Placed | null => {
-    if (isJunction(object)) return null
+    if (isJunction(object) || isUnderlay(object)) return null
     const f = footprints(object, scene.grid)
     if (!f) return null
     const leadBoxes = f.leads.map(([p, q]) => ({ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) }))
@@ -405,9 +605,10 @@ export function wireCheck(scene: PlacementScene, moving: readonly PlacedObject[]
 
 export function contactCheck(scene: PlacementScene, moving: readonly PlacedObject[], keep: readonly Point[] = []): (dx: number, dy: number) => boolean {
   const ids = new Set(moving.map((o) => o.id))
-  const fixed = pinGridOf(scene.objects.filter((o) => !ids.has(o.id)), scene.grid)
+  // Landing in a breadboard's holes is what it is for: they are no pins to keep clear of.
+  const fixed = pinGridOf(scene.objects.filter((o) => !ids.has(o.id) && !isUnderlay(o)), scene.grid)
   for (const p of keep) for (const pin of fixed.at(p.x, p.y)) fixed.remove(pin)
-  const pins = moving.flatMap((o) => objectPins(o, scene.grid).map(({ point }) => point))
+  const pins = moving.filter((o) => !isUnderlay(o)).flatMap((o) => objectPins(o, scene.grid).map(({ point }) => point))
   return (dx, dy) => pins.some((p) => fixed.has(p.x + dx, p.y + dy))
 }
 
@@ -463,7 +664,8 @@ const onRoute = (p: Point, { pts }: RoutedWire) =>
   })
 
 export function pinOnWireCheck(scene: PlacementScene, moving: readonly PlacedObject[]): (dx: number, dy: number) => boolean {
-  const pins = moving.flatMap((o) => objectPins(o, scene.grid).map(({ point }) => point))
+  // A wire passes over a breadboard's holes without touching them.
+  const pins = moving.filter((o) => !isUnderlay(o)).flatMap((o) => objectPins(o, scene.grid).map(({ point }) => point))
   const index = new BoxIndex(scene.routes, routeBox, BUCKET_CELLS * scene.grid)
   return (dx, dy) =>
     pins.some((pin) => {

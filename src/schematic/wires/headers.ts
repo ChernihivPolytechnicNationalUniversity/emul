@@ -48,7 +48,8 @@ function headersOf(def: ComponentDef): ReadonlyMap<string, DefHeader> {
   const at = new Map(def.pins.map((p) => [`${p.x},${p.y}`, p]))
   const ahead = (p: PinDef) => at.get(`${p.x + OUTWARD[p.side].x},${p.y + OUTWARD[p.side].y}`)
   const groups = new Map<string, PinDef[]>()
-  if (def.pinsAreSockets)
+  // A breadboard's holes are no header: a wire leaves one any way (its pins have no way out).
+  if (def.pinsAreSockets && !def.underlay)
     for (const p of def.pins) {
       if (!(p.side in OUTWARD) || ahead(p)) continue
       const key = `${p.connector ?? ""}|${p.side}`

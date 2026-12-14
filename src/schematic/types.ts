@@ -541,6 +541,30 @@ export type ComponentDef = {
   /** Inspector hides internal elements that carry no current: boards have dozens of them. */
   hideIdle?: boolean
   pinsAreSockets?: boolean
+  /**
+   * A board other parts stand on, their pins in its holes (a breadboard): it is in no part's way,
+   * it is drawn under every part, and a wire crosses its holes any way without touching them. Its
+   * holes are sockets; a hole under a pin that stands clear of it (see `plugsIn`) is covered and
+   * touches nothing.
+   */
+  underlay?: boolean
+  /**
+   * The connectors of a socketed board whose pins reach down into a breadboard's holes (a Nano's
+   * two rows of header pins). Its other pins stand clear of what is under the board (a Nano's ICSP
+   * header points up), and so does every pin of a socketed board without this.
+   */
+  plugsIn?: readonly string[]
+  /**
+   * Takes jumper wires between its own pins, kept in its props (src/schematic/jumpers.ts): a
+   * breadboard's. Each joins its two pins and nothing it lies across, and draws on the part.
+   */
+  jumpers?: boolean
+  /**
+   * Props that are the part's size rather than a setting of it (a breadboard's columns and rails):
+   * setting one swaps the object for the part `to` names, its first pin kept where it was. Their
+   * values are the part's own `defaults`, never kept in an object's props.
+   */
+  resize?: { keys: readonly string[]; to: (change: Record<string, string>) => string }
   /** Emulated MCU on this component: a chip profile id from `src/mcu/chip.ts`. */
   chip?: string
   /**
@@ -598,7 +622,27 @@ export type ComponentDef = {
 }
 
 /** What a board's palette tile says about it, so that a student knows which board it is. */
-export type BoardCard = {
+export type BoardCard = McuBoardCard | BareBoardCard
+
+/**
+ * A board with nothing on it to run (a breadboard): what it holds instead of an MCU. Its tile says
+ * `summary` where an MCU board names its chip, and its card lists `facts`.
+ */
+export type BareBoardCard = {
+  /** A picture of the real thing in `public/boards/`, as an MCU board's photo is. */
+  photo: string
+  /** The tile's line under the name. */
+  summary: string
+  /** What sets it apart, a word or two each. */
+  tags: string[]
+  /** The card's rows: what a student compares such boards by. */
+  facts: [label: string, value: string][]
+}
+
+export const isMcuBoard = (card: BoardCard): card is McuBoardCard => "mcu" in card
+
+/** An MCU board's tile: the chip, its clock and logic level, what else the board carries. */
+export type McuBoardCard = {
   /** Who makes it. */
   vendor: string
   /** The MCU as its datasheet names it: also one of the part's keywords. */

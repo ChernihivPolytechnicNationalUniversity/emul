@@ -119,6 +119,7 @@ type FrameMark = { readonly along: number; readonly at: Point; readonly net: str
 type Placed = { readonly a: Point; readonly net: string; readonly lo: number; readonly hi: number }
 
 function latticePassOf(pin: WirePin): number {
+  if (pin.under) return LATTICE_PASS
   if (!pin.socket || pin.shunt || !pin.out) return LATTICE_END
   return pin.out.y === 0 ? LATTICE_ACROSS_V : LATTICE_ACROSS_H
 }

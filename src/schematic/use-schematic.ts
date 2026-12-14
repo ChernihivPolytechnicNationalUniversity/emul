@@ -34,6 +34,7 @@ import { reroutedRuns, type RerouteRefusal } from "./wires/router"
 import type { WireSegment } from "./wires/segment"
 import { documentPins, editedObjects } from "./pin-index"
 import { bodyRefusal, type BodyRefusal } from "./body-crossing"
+import { withProps } from "./resize"
 
 /** A board as a file brings it: its project, build options and debugger settings re-checked. */
 function checked(saved: PlacedObject): PlacedObject {
@@ -414,12 +415,13 @@ export function useSchematic(grid: number) {
   )
 
   /** Merge props into an object (ref, value, …). */
+  /** Set an object's props; a size setting (a breadboard's columns) makes it the part of that size, where it stands. */
   const setProps = React.useCallback((id: string, patch: Record<string, string>) => {
-    setDoc((d) => ({
-      ...d,
-      objects: d.objects.map((o) => (o.id === id ? { ...o, props: { ...o.props, ...patch } } : o)),
-    }))
-  }, [setDoc])
+    setDoc((d) => {
+      const objects = d.objects.map((o) => (o.id === id ? withProps(o, patch, grid) : o))
+      return objects.every((o, i) => o === d.objects[i]) ? d : { ...d, objects }
+    })
+  }, [setDoc, grid])
 
   const moveField = React.useCallback((id: string, key: FieldKey, dx: number, dy: number) => {
     setDoc((d) => {

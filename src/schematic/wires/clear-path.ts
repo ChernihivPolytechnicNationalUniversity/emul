@@ -48,8 +48,8 @@ export class Foreign {
     if (k >= 0) this.flags[k] |= flag
   }
 
-  pin(at: Point, socket: boolean, along?: Point) {
-    this.mark(at, PIN | (socket ? SOCKET | (along ? (along.y === 0 ? ALONG_X : ALONG_Y) : 0) : STOP))
+  pin(at: Point, socket: boolean, along?: Point, under = false) {
+    this.mark(at, PIN | (socket ? SOCKET | (under ? ALONG_X | ALONG_Y : along ? (along.y === 0 ? ALONG_X : ALONG_Y) : 0) : STOP))
   }
 
   close({ box, blocks }: Closed) {

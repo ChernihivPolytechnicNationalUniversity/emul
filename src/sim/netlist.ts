@@ -1,4 +1,5 @@
 import { circuitIn, type Circuit } from "@/schematic/circuit"
+import { jumpersOn } from "@/schematic/jumpers"
 import { getDef } from "@/schematic/registry"
 import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type Value } from "@/schematic/types"
 import { chemistryById, defaultResistance, type Chemistry } from "./battery"
@@ -334,6 +335,12 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
         pending.push({ obj, el, index, props })
       }
     })
+    // A breadboard's jumper wires join their two holes, as a SHORT of its model would.
+    for (const { jumper } of jumpersOn(def, obj.props)) {
+      uf.union(node(obj, jumper.a), node(obj, jumper.b))
+      conductors.union(node(obj, jumper.a), node(obj, jumper.b))
+      shorts.union(node(obj, jumper.a), node(obj, jumper.b))
+    }
     for (const group of shorts.classes().values()) if (group.length > 1) partShorts.push(group)
   }
   const conductorOf = new Map<string, string>()

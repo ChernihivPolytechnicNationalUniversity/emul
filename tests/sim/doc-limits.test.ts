@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { allDefs, getDef } from "@/schematic/registry"
 import { hasDatasheet } from "@/schematic/datasheets"
-import type { ComponentDef, DocKind, DocRecord } from "@/schematic/types"
+import { isMcuBoard, type ComponentDef, type DocKind, type DocRecord } from "@/schematic/types"
 
 /**
  * How many documents a part cites, of which kinds, and which comes first (the one its card links).
@@ -58,7 +58,7 @@ function problems(def: ComponentDef): string[] {
   for (const anyOf of rule.required) if (!docs.some((d) => anyOf.includes(d.kind))) out.push(`no ${anyOf.join(" or ")}`)
   if (!rule.first.includes(docs[0].kind)) out.push(`first is a ${docs[0].kind}, wants ${rule.first.join(" or ")}`)
   // A board cites its MCU's datasheet: the one the board card links beside the manual.
-  if (def.board) {
+  if (def.board && isMcuBoard(def.board)) {
     const chip = getDef(def.board.mcu.toLowerCase())?.datasheet
     const chipDoc = hasDatasheet(chip) ? chip.docs[0] : undefined
     if (chipDoc && !docs.some((d) => d.key === chipDoc.key)) out.push(`no ${chipDoc.id}, its MCU's datasheet`)

@@ -12,6 +12,7 @@ import type { DisplayFrame } from "@/sim/use-simulation"
 import { screenCanvas, type Screen } from "@/sim/screen"
 import { useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
+import { JumperWires, type JumperPointerHandler } from "./JumperWires"
 import { formatSI } from "@/sim/units"
 import { fixedText, soonBadgeText } from "./symbol-raster"
 import { GLOW_OPACITY, glowOf, HALO_OPACITY, visible } from "./led-glow"
@@ -76,6 +77,10 @@ type ComponentViewProps = {
   onPartChange: (objectId: string, partId: string, patch: PartState) => void
   onFieldPointerDown?: FieldPointerHandler
   leadCuts?: readonly LeadCut[]
+  /** A breadboard's jumper that is selected, and the one being moved (drawn by the field where it goes). */
+  selectedJumper?: number
+  movingJumper?: number
+  onJumperPointerDown?: JumperPointerHandler
 }
 
 const leadCutId = (objectId: string) => `lead-cut-${objectId.replace(/[^a-zA-Z0-9_-]/g, "_")}`
@@ -113,6 +118,9 @@ export const ComponentView = React.memo(function ComponentView({
   onPartChange,
   onFieldPointerDown,
   leadCuts,
+  selectedJumper,
+  movingJumper,
+  onJumperPointerDown,
 }: ComponentViewProps) {
   const live = useObjectSim(sim, object.id)
   const def = getDef(object.def)
@@ -159,6 +167,9 @@ export const ComponentView = React.memo(function ComponentView({
         ))}
       </g>
       <rect data-hit="" x={hit.x * grid} y={hit.y * grid} width={hit.w * grid} height={hit.h * grid} fill="transparent" pointerEvents="all" className="cursor-move" />
+      {def.jumpers && (
+        <JumperWires def={def} props={object.props} objectId={object.id} cell={grid} selected={selectedJumper} hidden={movingJumper} onPointerDown={detail.pins ? onJumperPointerDown : undefined} />
+      )}
       <g className="parts" pointerEvents="visiblePainted">
         {detail.pins && def.parts.map((p) => {
           const key = partKey(object.id, p.id)

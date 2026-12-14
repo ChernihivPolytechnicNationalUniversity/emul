@@ -4,6 +4,7 @@ import { getDef } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
 import { readFieldPalette, useThemeName } from "./field-palette"
 import { deviceScale, MAX_CANVAS_PX, TextRaster, type SheetText, type Symbol } from "./symbol-raster"
+import { changedArea, type Drawn } from "./text-patch"
 
 type TextCanvasProps = {
   objects: readonly PlacedObject[]
@@ -14,8 +15,6 @@ type TextCanvasProps = {
   raster: TextRaster
   bare: (object: PlacedObject) => ReadonlySet<string>
 }
-
-type Drawn = { surface: string; objects: readonly PlacedObject[]; bare: ReadonlyMap<string, string> }
 
 export function TextCanvas({ objects, view, grid, scale, text, raster, bare }: TextCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
@@ -104,32 +103,4 @@ export function TextCanvas({ objects, view, grid, scale, text, raster, bare }: T
       style={{ left: view.x, top: view.y, width: view.w, height: view.h }}
     />
   )
-}
-
-function changedArea(
-  { objects: before, bare: bareBefore }: Drawn,
-  after: readonly PlacedObject[],
-  bareAfter: ReadonlyMap<string, string>,
-  placed: (object: PlacedObject) => Rect | null,
-): Rect | "nothing" | "everything" {
-  const now = new Set(after.map((o) => o.id))
-  const was = new Map(before.map((o) => [o.id, o]))
-  const changed: PlacedObject[] = []
-  for (const object of before) if (!now.has(object.id)) changed.push(object)
-  for (const object of after) if (was.get(object.id) !== object || bareBefore.get(object.id) !== bareAfter.get(object.id)) changed.push(object)
-  if (changed.length === 0) return "nothing"
-  if (changed.length > before.length / 4) return "everything"
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const object of changed) {
-    const at = placed(object)
-    if (!at) return "everything"
-    minX = Math.min(minX, at.x)
-    minY = Math.min(minY, at.y)
-    maxX = Math.max(maxX, at.x + at.w)
-    maxY = Math.max(maxY, at.y + at.h)
-  }
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
 }
