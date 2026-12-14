@@ -121,13 +121,20 @@ export const HC_SR04_SLOW = familyMember(
   {
     maker: "HC-SR04 clone (RCWL-9300 / LM324 boards)",
     package: "45 × 20 mm module",
-    docs: [DOCS["synthiam-hc-sr04"], DOCS["elecfreaks-hc-sr04"]],
+    docs: [DOCS["synthiam-hc-sr04"], DOCS["elecfreaks-hc-sr04"], DOCS["cytron-hc-sr04"]],
     specs: [],
+    characteristics: [
+      { kind: "supply", value: { min: 4.5, typ: 5, max: 5.5 }, cite: { doc: "cytron-hc-sr04", page: 6, at: "§4 Electrical specification" } },
+      { kind: "supplyCurrent", value: { min: 10e-3, typ: 15e-3, max: 20e-3 }, cite: { doc: "cytron-hc-sr04", page: 6, at: "§4, working current" } },
+      { kind: "pulseWidth", value: { min: 10e-6 }, cite: { doc: "elecfreaks-hc-sr04", page: 1, at: "Product features: trigger" } },
+      { kind: "delay", value: { typ: 2.25e-3 }, cite: { at: "posts #83–85" } },
+    ],
     modelled: [
       { what: "ECHO rises after 2.25 ms", cite: { at: "posts #83–85" }, test: TEST },
+      { what: "10 µs minimum trigger", cite: { doc: "elecfreaks-hc-sr04", page: 1 }, test: TEST },
       { what: "Otherwise the classic HC-SR04", test: TEST },
     ],
-    notModelled: [{ what: "Which chip gives which delay" }],
+    notModelled: [{ what: "Which chip gives which delay" }, { what: "Humidity effect on sound" }],
   },
   ["slow", "RCWL-9300", "clone"],
 )
@@ -142,7 +149,12 @@ export const HC_SR04P = familyMember(
     package: "45 × 20 mm module",
     docs: [DOCS["cytron-hc-sr04p"], DOCS["rcwl-9610"]],
     specs: [],
-    characteristics: [{ kind: "supply", value: { min: 3, max: 5.5 }, cite: { at: "Features" } }],
+    characteristics: [
+      { kind: "supply", value: { min: 3, max: 5.5 }, cite: { at: "Features" } },
+      { kind: "quiescent", value: { typ: 2.2e-3 }, cite: { at: "Features" } },
+      { kind: "pulseWidth", value: { min: 10e-6 }, cite: { doc: "rcwl-9610", page: 5, at: "GPIO mode" } },
+      { kind: "delay", value: { typ: 20e-3 }, cite: { doc: "rcwl-9610", page: 5, at: "GPIO mode" } },
+    ],
     modelled: [
       { what: "Works from 3 V", cite: { at: "Features" }, test: TEST },
       { what: "ECHO rises after 20 ms", cite: { doc: "rcwl-9610", page: 5, at: "GPIO mode" }, test: TEST },
@@ -161,12 +173,18 @@ export const RCWL_1601 = familyMember(
   {
     maker: "Wuxi Richen (RCWL) / Adafruit",
     package: "40 × 18 mm module",
-    docs: [DOCS["adafruit-4007"]],
+    docs: [DOCS["adafruit-4007"], DOCS["sfu-rcwl-1601"]],
     specs: [],
-    characteristics: [{ kind: "supply", value: { min: 3, max: 5.5 }, cite: { at: "Technical Details" } }],
+    characteristics: [
+      { kind: "supply", value: { min: 3, max: 5.5 }, cite: { at: "Technical Details" } },
+      { kind: "quiescent", value: { typ: 2.2e-3 }, cite: { at: "Technical Details" } },
+      { kind: "pulseWidth", value: { typ: 10e-6 }, cite: { doc: "sfu-rcwl-1601", at: "§2.2" } },
+      { kind: "timing", value: { typ: 50e-3 }, cite: { at: "Technical Details" } },
+    ],
     modelled: [
       { what: "Works from 3 V", cite: { at: "Technical Details" }, test: TEST },
       { what: "Range up to 450 cm", cite: { at: "Technical Details" } },
+      { what: "Busy until ECHO falls", test: TEST },
     ],
     notModelled: [{ what: "ECHO delay taken as HC-SR04" }, { what: "No-echo width taken as HC-SR04" }, { what: "I²C board version" }],
   },
@@ -195,7 +213,12 @@ export const PARALLAX_PING: ComponentDef = {
     package: "45.7 × 21.3 mm module",
     docs: [DOCS["parallax-28015"]],
     specs: [],
-    characteristics: [{ kind: "pulseWidth", value: { min: PING.triggerMin, typ: 5e-6 }, cite: { page: 2, at: "Timing" } }],
+    characteristics: [
+      { kind: "supply", value: { typ: 5 }, cite: { page: 1 } },
+      { kind: "pulseWidth", value: { min: PING.triggerMin, typ: 5e-6 }, cite: { page: 2, at: "Timing" } },
+      { kind: "delay", value: { typ: 750e-6 }, cite: { page: 2, at: "Timing" } },
+      { kind: "timing", value: { max: 18.5e-3 }, cite: { page: 2, at: "Timing" } },
+    ],
     modelled: [
       { what: "Trigger and echo on SIG", cite: { page: 2 }, test: TEST },
       { what: "Echo starts after 750 µs", cite: { page: 2, at: "Timing" }, test: TEST },
@@ -241,9 +264,14 @@ export const US_100: ComponentDef = {
   datasheet: {
     maker: "e-Gizmo / Adafruit",
     package: "45 × 20 mm module",
-    docs: [DOCS["adafruit-4019"], DOCS["egizmo-us-100"]],
+    docs: [DOCS["adafruit-4019"], DOCS["egizmo-us-100"], DOCS["abela-us-100"]],
     specs: [],
-    characteristics: [{ kind: "supply", value: { min: 2.4, max: 5.5 }, cite: { at: "Technical Details" } }],
+    characteristics: [
+      { kind: "supply", value: { min: 2.4, max: 5.5 }, cite: { at: "Technical Details" } },
+      { kind: "pulseWidth", value: { min: 5e-6 }, cite: { doc: "egizmo-us-100", page: 2, at: "Figure 2" } },
+      { kind: "timing", value: { min: 60e-3 }, cite: { doc: "egizmo-us-100", page: 2, at: "out of range" } },
+      { kind: "busClock", value: { typ: 9600 }, cite: { doc: "abela-us-100", at: "Serial Data Mode" } },
+    ],
     modelled: [
       { what: "Jumper picks GPIO or UART", cite: { at: "Description" }, test: TEST },
       { what: "0x55 returns millimetres", cite: { doc: "egizmo-us-100", page: 2 }, test: TEST },
@@ -286,7 +314,12 @@ export const JSN_SR04T: ComponentDef = {
     package: "Control board and cabled probe",
     docs: [DOCS["manorshi-jsn-sr04t"], DOCS["hestore-jsn-sr04t"]],
     specs: [],
-    characteristics: [{ kind: "supply", value: { min: 3, max: 5.5 }, cite: { page: 1 } }],
+    characteristics: [
+      { kind: "supply", value: { min: 3, max: 5.5 }, cite: { page: 1 } },
+      { kind: "supplyCurrent", value: { max: 8e-3 }, cite: { page: 1 } },
+      { kind: "pulseWidth", value: { min: 10e-6 }, cite: { page: 2, at: "Mode 0" } },
+      { kind: "timing", value: { max: 40e-3 }, cite: { page: 2, at: "Ultrasonic Timing Diagram" } },
+    ],
     modelled: [
       { what: "Blind below 21 cm", cite: { page: 1 }, test: TEST },
       { what: "Range up to 600 cm", cite: { page: 1 } },
