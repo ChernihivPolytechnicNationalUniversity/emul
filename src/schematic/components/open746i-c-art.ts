@@ -78,7 +78,7 @@ export const FFC_PINS = { x: 35, rowA: 55, rowB: 56 }
 const SAI_FIRST_PIN_MM = 93.5
 const SAI_HEADER_TOP_MM = SAI_FIRST_PIN_MM - 1.3
 const FFC_CORNER_MM = 0.3 * PITCH
-const DC_JACK_DEPTH_MM = 10.2
+export const DC_JACK_DEPTH_MM = 10.2
 
 const NAME: TextStyle = { size: 0.5, mono: true }
 const TABLE: TextStyle = { size: 0.4, mono: true }
@@ -328,7 +328,6 @@ export function boardArt(strips: { left: StripNames; right: StripNames }, ffcNam
   const s2 = art.grouped()
   ;[["5VDC", 1.9], ["5Vin", 4.35], ["U5V", 6.8]].forEach(([name, y]) => s2.text(name as string, 20.3, y as number, named(NAME, { anchor: "end" })))
   art.text("5V DC", 27.2, 4.8, named(TITLE, { rotate: 90 }))
-  onBoard(SEATS.dcJack).rect("connector", 30.0, -0.2, 36.0, DC_JACK_DEPTH_MM, 0.4)
 
   art.text("USART1", 123.7, 8.65, TITLE)
   smd(art, 122.8, 12.8, true)

@@ -289,14 +289,11 @@ describe("VBAT: a CR2032 on the VBAT pin (jumper open) through a power cut", () 
   })
 })
 
-it("comes back on SW1 at 5Vin, S2 to the jack, 5 V on 5VDC, both USBs out", () => {
+it("comes back on SW1 at 5Vin, S2 to the jack, the 5 V plug in, both USBs out", () => {
   const doc2 = lab1Board.build(GRID)
   const u2 = doc2.objects.find((o) => o.def === "open746i-c")!
   u2.props = { ...u2.props, firmware: "lab1-f746.elf", firmwareData: elf.toString("base64") }
-  const sup = { id: "sup", def: "supply", x: 5 * GRID, y: -6 * GRID, props: { value: "+5V", voltage: "5 V" } }
-  const gnd = { id: "g", def: "ground", x: -6 * GRID, y: 3 * GRID, props: {} }
-  doc2.objects.push(sup, gnd)
-  connect(doc2, { id: "w1", from: { object: sup.id, pin: "V" }, to: { object: u2.id, pin: "5VDC" } }, { id: "w2", from: { object: gnd.id, pin: "GND" }, to: { object: u2.id, pin: "P24-1" } })
+  doc2.parts[partKey(u2.id, "DC")] = { on: true }
   doc2.parts[partKey(u2.id, "USB")] = { on: false }
   doc2.parts[partKey(u2.id, "MUSB")] = { on: false }
   doc2.parts[partKey(u2.id, "SW1")] = { on: false }

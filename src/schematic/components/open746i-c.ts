@@ -3,7 +3,8 @@ import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
 import type { BodyShape, ComponentDef, Element, PartDef, PinDef, PinKind, Side } from "../types"
 import { BOUNCE_FIELDS } from "./basic"
-import { boardArt, cellAt, FFC_PINS, FRAME, moduleArt, MODULE_PAD, onModule, PC13_LINK, PITCH, POWER_JMP, SEATS, SMD_MM } from "./open746i-c-art"
+import { dcJack } from "../dc-jack"
+import { boardArt, cellAt, DC_JACK_DEPTH_MM, FFC_PINS, FRAME, moduleArt, MODULE_PAD, onModule, PC13_LINK, PITCH, POWER_JMP, SEATS, SMD_MM } from "./open746i-c-art"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
@@ -403,7 +404,6 @@ const LCD7_A = LCD7.slice(0, 20)
 const LCD7_B = LCD7.slice(20)
 
 const pins: PinDef[] = [
-  { id: "5VDC", label: "5VDC", x: S.dcJack.x, y: S.dcJack.y, side: "top", labelAt: "bottom", kind: "power", connector: "DC jack", note: "5 V in; S2 picks this or the USART1 USB as 5Vin, and the module takes 5Vin with SW1 off", printed: true },
   ...(["P22", "P24", "P23"] as const).flatMap((connector, row) =>
     [1, 2, 3, 4].map((pin): PinDef => {
       const label = ["5V", "GND", "3V3"][row]
@@ -492,7 +492,12 @@ const keyRow = (row: number) => at(161.2, 119.8 + row * PITCH)
 const keyCap = (row: number) => at(163.7, 119.8 + row * PITCH)
 const ledRow = (row: number) => at(176.6, 14.1 + row * 2.82)
 
+const gndPins = pins.filter((p) => p.kind === "gnd").map((p) => p.id)
+const GND = gndPins[0]
+const DC = dcJack({ ...at(33.0 + S.dcJack.shift.x, S.dcJack.shift.y), side: "top", connector: "dc35135", mouth: 0.2, socket: { w: 6.0, d: DC_JACK_DEPTH_MM + 0.2 }, centre: "$5vdc", sleeve: GND, volts: "5 V" })
+
 const parts: PartDef[] = [
+  DC.part,
   { type: "usb", id: "USB", label: "USART1 USB", ...at(123.4, 1.6), side: "top", connector: "micro-b", mouth: 1.6, initial: { on: true } },
   changeover("S2", "S2: 5Vin from the 5VDC jack (on) or from the USART1 USB's U5V (off)", at(21.9, 4.35), at(23.9, 1.9), at(23.9, 6.8)),
   { type: "usb", id: "MUSB", label: "USB OTG", ...atModule(29.5, 81.6), side: "bottom", connector: "micro-b", mouth: 1.52, initial: { on: true } },
@@ -540,8 +545,6 @@ for (const p of pins) if (p.mcu && !BEHIND_A_JUMPER.has(p.id)) byMcu.set(p.mcu, 
 /** Node of an MCU pin: its first header pin, or an internal "$Pxn" when no header reaches it. */
 const nodeOf = (mcu: string) => byMcu.get(mcu)?.[0] ?? `$${mcu}`
 
-const gndPins = pins.filter((p) => p.kind === "gnd").map((p) => p.id)
-const GND = gndPins[0]
 const v5Pins = pins.filter((p) => p.label === "5V" || p.connector === "P22").map((p) => p.id)
 const v33Pins = pins.filter((p) => p.label === "3V3" || p.label === "IOREF" || p.label === "AVDD" || p.connector === "P23").map((p) => p.id)
 const V5 = "P22-1"
@@ -633,6 +636,7 @@ const arduinoJumpers: Element[] = [
 ]
 
 const model: Element[] = [
+  ...DC.model,
   { kind: "SHORT", nodes: gndPins },
   { kind: "GND", node: GND },
   { kind: "SHORT", nodes: v5Pins },
@@ -647,7 +651,7 @@ const model: Element[] = [
   { kind: "REG", in: "$u5v", out: "$u5vlim", gnd: GND, value: 5, dropout: 0, imax: 0.5 },
   { kind: "R", a: "$u5v", b: GND, value: 250 },
   { kind: "SW", a: "$u5vlim", b: "$5vin", part: "S2", closed: "off" },
-  { kind: "SW", a: "5VDC", b: "$5vin", part: "S2", closed: "on" },
+  { kind: "SW", a: "$5vdc", b: "$5vin", part: "S2", closed: "on" },
   { kind: "V", plus: "$musb", minus: GND, value: 5 },
   { kind: "SW", a: "$musb", b: "$usb5v", part: "MUSB", closed: "on" },
   { kind: "REG", in: "$usb5v", out: USB_5V, gnd: GND, value: 5, dropout: 0, imax: 0.5 },
@@ -712,8 +716,8 @@ export const open746ic: ComponentDef = {
   pins,
   parts,
   bounces: JOYSTICK,
-  defaults: { bounce: "on", tbounce: GANSSLE_LONGEST_BOUNCE },
-  fields: JOYSTICK_BOUNCE_FIELDS,
+  defaults: { bounce: "on", tbounce: GANSSLE_LONGEST_BOUNCE, ...DC.defaults },
+  fields: [...JOYSTICK_BOUNCE_FIELDS, ...DC.fields],
   model,
   hideIdle: true,
   pinsAreSockets: true,

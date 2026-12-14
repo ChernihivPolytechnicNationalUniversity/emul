@@ -80,9 +80,9 @@ describe("the Netduino Plus 2 is drawn as the board is made", () => {
       expect.soft(b.box.x + b.box.w, `${b.fill} at ${at(b.box)}`).toBeLessThanOrEqual(board.width + 0.01)
       expect.soft(b.box.y + b.box.h, `${b.fill} at ${at(b.box)}`).toBeLessThanOrEqual(board.height)
     }
-    const jack = solids.filter((b) => b.box.x < cell({ x: 0, y: 0 }).x)
-    const usb = board.parts.find((p) => p.type === "usb")!
-    expect(jack.length + (partBox(usb)!.x < cell({ x: 0, y: 0 }).x ? 1 : 0), "parts over the left edge").toBeGreaterThanOrEqual(2)
+    const edge = cell({ x: 0, y: 0 }).x
+    const over = board.parts.filter((p) => (p.type === "usb" || p.type === "dc") && partBox(p)!.x < edge)
+    expect(over.map((p) => p.type).sort(), "parts over the left edge").toEqual(["dc", "usb"])
   })
 
   it("the headers stand on the Uno R3's rows; D8–SCL drawn 0.4 pitch left, where its pins are rounded to", () => {
@@ -207,8 +207,8 @@ describe("what emul does not model is under a soon badge, and only that", () => 
     expect(soons.map((s) => s.label).sort()).toEqual(Object.values(SOON).map((s) => s.label).sort())
   })
 
-  it("the working LEDs, button and USB are LED, PWR, ACT, BTN and USB", () => {
-    expect(board.parts.map((p) => p.id).sort()).toEqual(["ACT", "BTN", "LED", "PWR", "USB"])
+  it("the working LEDs, button, USB and DC jack are LED, PWR, ACT, BTN, USB and DC", () => {
+    expect(board.parts.map((p) => p.id).sort()).toEqual(["ACT", "BTN", "DC", "LED", "PWR", "USB"])
   })
 
   it("no working part, pin or other badge sits under a badge", () => {

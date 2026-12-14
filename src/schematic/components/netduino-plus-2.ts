@@ -7,6 +7,7 @@ import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 import { NOT_MODELLED as ENC28J60 } from "@/sim/enc28j60"
 import { BOARD_MM, boardArt, FRAME, HEADER } from "./netduino-plus-2-art"
+import { dcJack } from "../dc-jack"
 
 /**
  * Netduino Plus 2, Rev A (Secret Labs CW0034, STM32F405RGT6). Sources (docs/netduino-plus-2/
@@ -63,7 +64,11 @@ const pins: PinDef[] = [...header(TOP, true), ...header(BOTTOM, false)]
 const body: BodyShape[] = boardArt()
 
 /** Positions measured on the board (mm from its top-left corner); see netduino-plus-2-art.ts. */
+const GND = "GND1"
+const DC = dcJack({ ...cell({ x: 0, y: 45.1 }), side: "left", connector: "dc5521", mouth: 1.8, socket: { w: 6.9, d: 12.0 }, centre: "VIN", sleeve: GND, volts: "9 V" })
+
 const parts: PartDef[] = [
+  DC.part,
   { type: "led", id: "LED", label: "LED", ...cell({ x: 60.2, y: 10.45 }), color: LED_COLORS.blue.css, mcu: "PA10", printed: true },
   { type: "led", id: "PWR", label: "PWR", ...cell({ x: 9.55, y: 33.0 }), color: LED_COLORS.white.css, mcu: "PC13", printed: true },
   { type: "led", id: "ACT", label: "ACT", ...cell({ x: 2.7, y: 3.85 }), color: LED_COLORS.green.css, printed: true },
@@ -73,7 +78,6 @@ const parts: PartDef[] = [
 
 // --- electrical model ---------------------------------------------------------
 
-const GND = "GND1"
 const V5 = "$5v"
 const V33 = "$3v3"
 const NRST = "$NRST"
@@ -93,6 +97,7 @@ const ST1S12 = { value: 0.6 * (1 + 162 / 36), dropout: 0.2, imax: 0.7 }
 const pfet = (gate: string, from: string, to: string): Element => ({ kind: "M", polarity: "pmos", g: gate, s: from, d: to, vth: PFET.vth, k: PFET.k })
 
 const model: Element[] = [
+  ...DC.model,
   { kind: "SHORT", nodes: ["GND1", "GND2", "GND3"] },
   { kind: "GND", node: GND },
   // USB VBUS → F1 500 mA polyfuse → USB5V_F (also PA9, OTG_FS_VBUS) → Q4 → +5V. The LMV7271 hands
@@ -189,6 +194,8 @@ export const netduinoPlus2: ComponentDef = {
   pins,
   parts,
   model,
+  defaults: DC.defaults,
+  fields: DC.fields,
   hideIdle: true,
   pinsAreSockets: true,
   chip: STM32F405RG.id,

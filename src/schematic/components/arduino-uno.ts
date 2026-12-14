@@ -10,6 +10,7 @@ import { LP2985_33_GQ, lp2985Element, ncp1117Element } from "./power-ics"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 import { usbPort } from "../usb-connectors"
+import { dcJack } from "../dc-jack"
 
 /**
  * Arduino UNO Rev3 (A000066), from the Rev3e schematic and Eagle files (UNO-TH_Rev3e, 06/03/19),
@@ -139,8 +140,6 @@ const icsp: PinDef[] = ICSP_ROWS.map(([pin, label, mcu]) => {
 const PORT = usbPort({ type: "usb", id: "USB", label: "USB-B", ...cell(PARTS.usb), side: "left", connector: "usb-b", mouth: 0.46, initial: { on: true }, serial: { edge: cell({ x: 0, y: 0 }).x, tx: { kind: "digital", signal: "ATmega16U2 RXD1", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", hostSerial: "in" }, rx: { kind: "digital", signal: "ATmega16U2 TXD1", note: "The 16U2's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB", hostSerial: "out", hostChip: "ATmega16U2", hostDtr: "$dtr", hostBaud: 9600 } } })
 const pins: PinDef[] = [
   ...PORT.pins,
-  // The jack, as the Open746I-C's 5VDC: its centre pin at the mouth; the supply's minus goes to any GND.
-  { id: "JACK", label: "DC", ...cell({ x: JACK.mouth, y: JACK.y }), side: "left", labelAt: "right", kind: "power", signal: "PWRIN", connector: "X1", connectorPin: 2, note: "The 2.1 mm jack's centre pin, plus: 7–12 V recommended, through D1 (M7) to VIN. Its sleeve is the board's ground: the supply's minus to any GND", printed: true },
   ...strip("IOH"),
   ...strip("IOL"),
   ...strip("POWER"),
@@ -154,8 +153,12 @@ const body = [...boardArt({ ioh: printed(IOH), iol: printed(IOL), power: printed
 const WIDTH = Math.ceil(cell({ x: 68.58, y: 0 }).x)
 const HEIGHT = Math.ceil(cell({ x: 0, y: 53.34 }).y)
 
+const GND = "POWER-6"
+const DC = dcJack({ ...cell({ x: 0, y: JACK.y }), side: "left", connector: "dc5521", mouth: -JACK.mouth, socket: { w: JACK.h, d: JACK.depth }, centre: "$jack", sleeve: GND, volts: "9 V" })
+
 const parts: PartDef[] = [
   PORT.part,
+  DC.part,
   { type: "button", id: "RESET", label: "RESET", ...cell(PARTS.reset), size: 1.1, printed: true },
   { type: "switch", id: "RESET-EN", label: "RESET EN", ...cell({ x: PARTS.resetEn.x - PITCH / 2, y: PARTS.resetEn.y }), span: 1, initial: { on: true } },
   ...(["L", "TXLED", "RXLED", "ON"] as const).map((id): PartDef => {
@@ -167,7 +170,6 @@ const parts: PartDef[] = [
 
 // --- electrical model ---------------------------------------------------------
 
-const GND = "POWER-6"
 const V5 = "POWER-5"
 const VIN = "POWER-8"
 const V3V3 = "POWER-4"
@@ -227,7 +229,8 @@ const model: ModelElement[] = [
   { kind: "R", a: "$cmp", b: GND, value: RN1, label: "RN1B" },
   { kind: "OPAMP", inp: "$cmp", inn: V3V3, out: "$gate", vcc: V5, vee: GND, part: "lmv358", label: "U5A LMV358" },
   // Jack → D1 → VIN → U1 → +5V.
-  { kind: "D", anode: "JACK", cathode: VIN, vf: D1_VF, label: "D1 M7" },
+  ...DC.model,
+  { kind: "D", anode: "$jack", cathode: VIN, vf: D1_VF, label: "D1 M7" },
   { kind: "C", a: VIN, b: GND, value: 47e-6, label: "PC1 47 µF" },
   ncp1117Element({ in: VIN, out: V5, gnd: GND }, 5, "U1 NCP1117ST50T3G"),
   { kind: "C", a: V5, b: GND, value: 47e-6, label: "PC2 47 µF" },
@@ -303,8 +306,8 @@ export const arduinoUno: ComponentDef = {
   mcuReset: RESET,
   mcuVref: AREF,
   mcuClocks: { hse: { hz: 16e6, kind: "crystal", startup: RESONATOR_STARTUP }, lse: null },
-  defaults: { fuseLow: hex(UNO_FUSES.low), fuseHigh: hex(UNO_FUSES.high), fuseExtended: hex(UNO_FUSES.extended), lock: hex(UNO_FUSES.lock), revision: ATMEGA328P.revisions[ATMEGA328P.revisions.length - 1] },
-  fields: avrFields(ATMEGA328P, UNO_FUSES, "Arduino"),
+  defaults: { fuseLow: hex(UNO_FUSES.low), fuseHigh: hex(UNO_FUSES.high), fuseExtended: hex(UNO_FUSES.extended), lock: hex(UNO_FUSES.lock), revision: ATMEGA328P.revisions[ATMEGA328P.revisions.length - 1], ...DC.defaults },
+  fields: [...avrFields(ATMEGA328P, UNO_FUSES, "Arduino"), ...DC.fields],
   info: {
     // MCU: ATmega328P-PU (28 PDIP, in a socket), 16 MHz resonator (CSTCE16M0V53, ±0.5 %), 32 KB Flash (512 bytes of it
     //   Optiboot's boot section), 2 KB SRAM, 1 KB EEPROM

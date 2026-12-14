@@ -73,7 +73,7 @@ describe("a project saved on emul 1.28.0 keeps its Open746I-C wiring now that P1
   })
 
   it("a wire on every pin of the 1.28.0 board ends on the same signal, and no wire moves onto another rail", () => {
-    const pins = Object.keys(BOARD_1_28.pins)
+    const pins = Object.keys(BOARD_1_28.pins).filter((pin) => pin !== "5VDC")
     const resistor: PlacedObject = { id: "R1", def: "resistor", x: -480, y: 0 }
     const wires: Wire[] = [
       ...pins.map((pin, i): Wire => ({ id: `w${i}`, from: { object: "U1", pin }, to: { object: "R1", pin: "1" } })),

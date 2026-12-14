@@ -63,7 +63,6 @@ const one = (id: string, at: Partial<PinDef>): PinDef => ({ ...open746ic.pins.fi
 export function edgeHeaderBoard(): ComponentDef {
   shrouds.clear()
   const pins: PinDef[] = [
-    one("5VDC", { x: 13, y: 3, side: "top", labelAt: "bottom" }),
     one("VCP-TX", { x: 46, y: 3, side: "top", labelAt: "bottom" }),
     one("VCP-RX", { x: 52, y: 3, side: "top", labelAt: "bottom" }),
     ...top("P6", real("P6"), 17),

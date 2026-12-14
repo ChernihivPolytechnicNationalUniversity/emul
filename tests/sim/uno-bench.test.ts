@@ -16,11 +16,9 @@ function bench(opts: { usb?: boolean; jack?: number; load5v?: string; firmware?:
   const { doc, place, wire } = builder(GRID)
   const uno = place("arduino-uno", 10, 10, opts.firmware === false ? {} : { firmware: "avr-blink.elf", firmwareData: exampleBase64("avr-blink.elf") })
   doc.parts[partKey(uno.id, "USB")] = { on: opts.usb !== false }
-  let jack: PlacedObject | undefined
   if (opts.jack) {
-    jack = place("dc-source", -10, 40, { value: `${opts.jack} V`, rint: "0.1 Ω", imax: "3 A" })
-    wire(jack, "+", uno, "JACK")
-    wire(jack, "-", uno, "POWER-6")
+    uno.props = { ...uno.props, dcVolts: `${opts.jack} V` }
+    doc.parts[partKey(uno.id, "DC")] = { on: true }
   }
   if (opts.load5v) {
     const r = place("resistor", 30, 60, { value: opts.load5v, power: "100" })
@@ -30,7 +28,7 @@ function bench(opts: { usb?: boolean; jack?: number; load5v?: string; firmware?:
   const term = place("serial-terminal", -20, 5, { baud: "9600" })
   wire(uno, "VCP-TX", term, "RX")
   wire(uno, "VCP-RX", term, "TX")
-  return { doc, uno, term, jack }
+  return { doc, uno, term }
 }
 
 function start(doc: Schematic) {
