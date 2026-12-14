@@ -344,7 +344,14 @@ export type ProbeReading = {
  * each holding the trough and peak every probe saw in it, laid out [bucket][probe][min, max].
  * Peak detection per bucket rather than plain decimation, so a narrow spike is never missed.
  */
-export type TraceChunk = { start: number; bucket: number; count: number; data: Float32Array }
+export type TraceChunk = {
+  start: number
+  bucket: number
+  count: number
+  data: Float32Array
+  /** Simultaneous voltages at each bucket end, [bucket][probe]. Extrema can occur at different times. */
+  samples?: Float32Array
+}
 
 /** What a battery's charge and drain rate (per second, negative when charging) amount to in the inspector. */
 function batteryTimeLeft(lo: number, hi: number, rate: number, amps: number, rechargeable: boolean): string {
@@ -480,6 +487,7 @@ export class Engine {
   private traceSeconds = 0
   /** Finished buckets since the last drain, and the time the first of them started. */
   private traceOut: number[] = []
+  private traceSamples: number[] = []
   private traceStart = 0
   // Operating point of every element after the last step.
   private readonly rCurrent: Float64Array
@@ -931,6 +939,7 @@ export class Engine {
     this.traceAcc.set(prev.traceAcc)
     this.traceSeconds = prev.traceSeconds
     this.traceOut = prev.traceOut
+    this.traceSamples = prev.traceSamples
     this.traceStart = prev.traceStart
   }
 
@@ -3565,6 +3574,7 @@ export class Engine {
     }
     this.traceSeconds = 0
     this.traceOut = []
+    this.traceSamples = []
     this.traceStart = this.time
   }
 
@@ -3573,8 +3583,12 @@ export class Engine {
     const probes = this.probeNodes.length >> 1
     const stride = probes * 2
     const count = stride ? this.traceOut.length / stride : 0
-    const chunk = { start: this.traceStart, bucket: this.traceBucket, count, data: Float32Array.from(this.traceOut) }
+    const chunk = {
+      start: this.traceStart, bucket: this.traceBucket, count,
+      data: Float32Array.from(this.traceOut), samples: Float32Array.from(this.traceSamples),
+    }
     this.traceOut = []
+    this.traceSamples = []
     this.traceStart += count * this.traceBucket
     return chunk
   }
@@ -3637,6 +3651,7 @@ export class Engine {
       if (this.traceSeconds >= this.traceBucket - 1e-12) {
         for (let p = 0; p < trace.length; p += 2) {
           this.traceOut.push(trace[p], trace[p + 1])
+          this.traceSamples.push(this.vol(nodes[p], this.v) - this.vol(nodes[p + 1], this.v))
           trace[p] = Infinity
           trace[p + 1] = -Infinity
         }
@@ -3703,6 +3718,7 @@ export class Engine {
           const d0 = jumped || Number.isNaN(end[p]) ? d1 : end[p]
           const d = d0 + (d1 - d0) * f
           this.traceOut.push(Math.min(trace[p * 2], d), Math.max(trace[p * 2 + 1], d))
+          this.traceSamples.push(d)
           trace[p * 2] = d
           trace[p * 2 + 1] = d
         }
