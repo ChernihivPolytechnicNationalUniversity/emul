@@ -589,3 +589,26 @@ function wireBoxes(doc: Schematic, wires: ReadonlySet<string>): Rect[] {
   if (!wires.size) return []
   return doc.wires.filter((s) => wires.has(s.id)).map((s) => ({ x: Math.min(s.a.x, s.b.x), y: Math.min(s.a.y, s.b.y), w: Math.abs(s.a.x - s.b.x), h: Math.abs(s.a.y - s.b.y) }))
 }
+
+export function wiresOn(doc: Schematic, wiring: Wiring | undefined, id: string): ReadonlySet<string> {
+  return attachedRuns(currentWiring(doc, wiring).sheet, carriedPins(doc, new Set([id])))
+}
+
+export function wiredPins(doc: Schematic, wiring: Wiring | undefined, id: string): string[] {
+  const sheet = currentWiring(doc, wiring).sheet
+  const object = doc.objects.find((o) => o.id === id)
+  const def = object && getDef(object.def)
+  if (!def) return []
+  const wired = new Set(carriedPins(doc, new Set([id])).filter((p) => sheet.endsAt(p.at).length).map((p) => p.key.slice(id.length + 1)))
+  return def.pins.filter((p) => wired.has(p.id)).map((p) => p.label || p.id)
+}
+
+export function variantSwapped(doc: Schematic, wiring: Wiring | undefined, id: string, defId: string, props: Record<string, string> | undefined, rewires: boolean, newId: NewId = randomId): Schematic {
+  const object = doc.objects.find((o) => o.id === id)
+  if (!object || object.def === defId) return doc
+  const objects = doc.objects.map((o) => (o.id === id ? { ...o, def: defId, props } : o))
+  if (!rewires) return { ...doc, objects }
+  const cut = wiresOn(doc, wiring, id)
+  const points = pinsOf(doc.objects.filter((o) => o.id === id)).map((p) => p.at)
+  return withSegments({ ...doc, objects }, [], doc.wires.filter((s) => cut.has(s.id)), points, newId)
+}

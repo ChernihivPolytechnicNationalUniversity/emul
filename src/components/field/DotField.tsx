@@ -2714,6 +2714,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     parts={sch.doc.parts}
     onPart={sch.setPart}
     onVariant={sch.setVariant}
+    wiredPinsOf={sch.wiredPinsOf}
     onFirmware={onFirmware}
     serialOf={serialOf}
     onOpenSerial={openSerial}

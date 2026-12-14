@@ -2,102 +2,28 @@ import { HCSR04, HCSR04_SUPPLY_KEY, SONARS, type SonarProfile } from "@/sim/hcsr
 import { UltrasonicIcon } from "../icons"
 import { DOCS } from "../datasheets/docs"
 import type { BodyShape, ComponentDef, ModelElement, PinDef } from "../types"
-
-const UNITS_PER_CELL = 50.8
-const OX = 8 - 373.8 / UNITS_PER_CELL
-const OY = 8 - 368 / UNITS_PER_CELL
-const W = 19
-const H = 9
-
-const r3 = (v: number) => Math.round(v * 1000) / 1000
-const cx = (u: number) => r3(u / UNITS_PER_CELL + OX)
-const cy = (u: number) => r3(u / UNITS_PER_CELL + OY)
-const cl = (u: number) => r3(u / UNITS_PER_CELL)
-
-function ring(x: number, y: number, r: number): string {
-  return `M ${cx(x - r)} ${cy(y)} A ${cl(r)} ${cl(r)} 0 1 0 ${cx(x + r)} ${cy(y)} A ${cl(r)} ${cl(r)} 0 1 0 ${cx(x - r)} ${cy(y)} Z`
-}
-
-function mesh(x: number, y: number): string {
-  const R = 129
-  const PITCH_U = 14.1
-  const turn = Math.SQRT1_2
-  const at = (a: number, b: number) => `${cx(x + (a - b) * turn)} ${cy(y + (a + b) * turn)}`
-  const lines: string[] = []
-  for (let k = -9; k <= 9; k++) {
-    const o = k * PITCH_U
-    const half = Math.sqrt(R * R - o * o)
-    lines.push(`M ${at(o, -half)} L ${at(o, half)}`, `M ${at(-half, o)} L ${at(half, o)}`)
-  }
-  return lines.join(" ")
-}
-
-function transducer(x: number, y: number): BodyShape[] {
-  return [
-    { type: "circle", cx: cx(x), cy: cy(y), r: cl(160), fill: "zone" },
-    { type: "path", d: ring(x, y, 138), fill: "board", muted: true },
-    { type: "circle", cx: cx(x), cy: cy(y), r: cl(130), fill: "none" },
-    { type: "circle", cx: cx(x), cy: cy(y), r: cl(92), fill: "zone" },
-    { type: "path", d: ring(x, y, 66), fill: "board", muted: true },
-    { type: "circle", cx: cx(x), cy: cy(y), r: cl(56), fill: "none" },
-    { type: "path", d: mesh(x, y), muted: true },
-  ]
-}
-
-function hole(x: number, y: number): BodyShape[] {
-  return [
-    { type: "circle", cx: cx(x), cy: cy(y), r: cl(23), fill: "zone" },
-    { type: "circle", cx: cx(x), cy: cy(y), r: cl(15.5), fill: "board" },
-  ]
-}
+import { SONAR_ART } from "./ultrasonic-art.gen"
 
 type HeaderPin = { id: string; label: string; kind: PinDef["kind"]; note: string }
 
-const PITCH_U = UNITS_PER_CELL
-const PAD_Y = 368
-
-function headerX(n: number, first: number) {
-  return Array.from({ length: n }, (_, i) => (first + i - OX) * UNITS_PER_CELL)
+function artOf(key: string) {
+  const art = SONAR_ART[key]!
+  return { art, w: Math.ceil(art.board.ox + art.board.w), h: Math.ceil(art.board.oy + art.board.h) }
 }
 
-function pinsOf(header: readonly HeaderPin[], first: number): PinDef[] {
-  const xs = headerX(header.length, first)
-  return header.map((p, i) => ({ id: p.id, label: p.label, x: cx(xs[i]), y: cy(PAD_Y), side: "bottom", labelAt: "top", kind: p.kind, note: p.note, printed: true }))
+function pinsOf(key: string, header: readonly HeaderPin[]): PinDef[] {
+  const { art } = artOf(key)
+  return header.map((p, i) => ({ id: p.id, label: p.label, x: art.pins[i]!.x, y: art.pins[i]!.y, side: "bottom", labelAt: "top", kind: p.kind, note: p.note, printed: true }))
 }
 
-function board(header: readonly HeaderPin[], first: number, name: string, transducers: "pair" | "probe"): BodyShape[] {
-  const xs = headerX(header.length, first)
-  const left = xs[0] - PITCH_U / 2
-  const shapes: BodyShape[] = [
-    { type: "rect", x: cx(0), y: cy(0), w: cl(900), h: cl(400), rx: cl(10), fill: "board" },
-    ...hole(27, 27),
-    ...hole(873, 27),
-    ...hole(27, 373),
-    ...hole(873, 373),
-  ]
-  if (transducers === "pair") {
-    shapes.push(
-      ...transducer(183, 200),
-      ...transducer(717, 200),
-      { type: "rect", x: cx(344), y: cy(19), w: cl(212), h: cl(75), rx: cl(37.5), fill: "zone" },
-      { type: "text", x: cx(78), y: cy(372), text: "T", size: cl(32), muted: true },
-      { type: "text", x: cx(822), y: cy(372), text: "R", size: cl(32), muted: true },
-    )
-  } else {
-    shapes.push(
-      { type: "rect", x: cx(700), y: cy(150), w: cl(200), h: cl(100), rx: cl(12), fill: "connector" },
-      { type: "text", x: cx(790), y: cy(200), text: "PROBE", size: cl(26), muted: true },
-      { type: "rect", x: cx(200), y: cy(60), w: cl(160), h: cl(160), rx: cl(8), fill: "chip" },
-    )
-  }
-  shapes.push(
-    { type: "text", x: cx(450), y: cy(158), text: name, size: cl(name.length > 8 ? 30 : 34) },
-    ...header.map((p, i): BodyShape => ({ type: "text", x: cx(xs[i]), y: cy(333), text: p.label, size: cl(26), mono: true, printed: true, rotate: -90, anchor: "start" })),
-    { type: "rect", x: cx(left - 0.2 * PITCH_U), y: cy(345), w: cl(PITCH_U * (header.length + 0.4)), h: cl(46), rx: cl(8), fill: "none" },
-    { type: "rect", x: cx(xs[0] - 16.5), y: cy(PAD_Y - 16.5), w: cl(33), h: cl(33), rx: cl(4), fill: "none" },
-    { type: "text", x: W - 0.6, y: 0.3, text: "{ref}", size: 0.32, muted: true, anchor: "end" },
-  )
-  return shapes
+function bodyOf(key: string): BodyShape[] {
+  const { art, w } = artOf(key)
+  return [...art.shapes, { type: "text", x: w - 0.3, y: 0.3, text: "{ref}", size: 0.32, muted: true, anchor: "end" }]
+}
+
+function frame(key: string) {
+  const { w, h } = artOf(key)
+  return { width: w, height: h }
 }
 
 const supplyNote = (p: SonarProfile) => `Supply, ${p.minVolts}–${p.maxVolts} V`
@@ -118,8 +44,8 @@ const IO = (node: string, p: SonarProfile, name: string): ModelElement => ({ kin
 
 const CLASSIC = SONARS["hc-sr04"]!
 const HEADER = fourPin(CLASSIC)
-const PINS = pinsOf(HEADER, 8)
-const BODY = board(HEADER, 8, "HC-SR04", "pair")
+const PINS = pinsOf("hc-sr04", HEADER)
+const BODY = bodyOf("hc-sr04")
 
 const TEST = "tests/sim/hc-sr04.test.ts"
 
@@ -131,8 +57,7 @@ export const HC_SR04: ComponentDef = {
   category: "input",
   icon: UltrasonicIcon,
   prefix: "U",
-  width: W,
-  height: H,
+  ...frame("hc-sr04"),
   pins: PINS,
   body: BODY,
   parts: [],
@@ -171,7 +96,7 @@ export const HC_SR04: ComponentDef = {
 
 const KEYWORDS = ["ultrasonic", "sonar", "distance", "range finder"]
 
-function familyMember(id: string, name: string, description: string, docs: NonNullable<ComponentDef["datasheet"]>, keywords: string[]): ComponentDef {
+function familyMember(id: string, art: string, name: string, description: string, docs: NonNullable<ComponentDef["datasheet"]>, keywords: string[]): ComponentDef {
   const p = SONARS[id]!
   const header = fourPin(p)
   return {
@@ -180,8 +105,9 @@ function familyMember(id: string, name: string, description: string, docs: NonNu
     name: `${p.name} ultrasonic sensor`,
     description,
     keywords: [name, ...keywords, ...KEYWORDS],
-    pins: pinsOf(header, 8),
-    body: board(header, 8, name, "pair"),
+    ...frame(art),
+    pins: pinsOf(art, header),
+    body: bodyOf(art),
     model: [SUPPLY(p, name), IO("TRIG", p, name), IO("ECHO", p, name)],
     datasheet: docs,
   }
@@ -189,6 +115,7 @@ function familyMember(id: string, name: string, description: string, docs: NonNu
 
 export const HC_SR04_SLOW = familyMember(
   "hc-sr04-slow",
+  "hc-sr04",
   "HC-SR04",
   "HC-SR04, 2.25 ms delay",
   {
@@ -206,6 +133,7 @@ export const HC_SR04_SLOW = familyMember(
 )
 
 export const HC_SR04P = familyMember(
+  "hc-sr04p",
   "hc-sr04p",
   "HC-SR04P",
   "3 V HC-SR04, RCWL-9610",
@@ -226,6 +154,7 @@ export const HC_SR04P = familyMember(
 )
 
 export const RCWL_1601 = familyMember(
+  "rcwl-1601",
   "rcwl-1601",
   "RCWL-1601",
   "3 V HC-SR04 compatible",
@@ -257,8 +186,9 @@ export const PARALLAX_PING: ComponentDef = {
   name: "PING))) ultrasonic sensor",
   description: "One-pin Parallax sonar",
   keywords: ["PING", "Parallax", "28015", "Ping)))", "single pin", ...KEYWORDS],
-  pins: pinsOf(PING_HEADER, 8),
-  body: board(PING_HEADER, 8, "PING)))", "pair"),
+  ...frame("parallax-ping"),
+  pins: pinsOf("parallax-ping", PING_HEADER),
+  body: bodyOf("parallax-ping"),
   model: [SUPPLY(PING, "PING)))"), IO("SIG", PING, "PING)))")],
   datasheet: {
     maker: "Parallax",
@@ -304,8 +234,9 @@ export const US_100: ComponentDef = {
       ],
     },
   ],
-  pins: pinsOf(US100_HEADER, 7),
-  body: board(US100_HEADER, 7, "US-100", "pair"),
+  ...frame("us-100"),
+  pins: pinsOf("us-100", US100_HEADER),
+  body: bodyOf("us-100"),
   model: [SUPPLY(US100, "US-100"), { kind: "R", a: "GND2", b: "GND", value: 1e-3, label: "US-100 ground pins" }, IO("TRIG", US100, "US-100"), IO("ECHO", US100, "US-100")],
   datasheet: {
     maker: "e-Gizmo / Adafruit",
@@ -346,8 +277,9 @@ export const JSN_SR04T: ComponentDef = {
       ],
     },
   ],
-  pins: pinsOf(JSN_HEADER, 6),
-  body: board(JSN_HEADER, 6, "JSN-SR04T", "probe"),
+  ...frame("jsn-sr04t"),
+  pins: pinsOf("jsn-sr04t", JSN_HEADER),
+  body: bodyOf("jsn-sr04t"),
   model: [SUPPLY(JSN, "JSN-SR04T"), IO("TRIG", JSN, "JSN-SR04T"), IO("ECHO", JSN, "JSN-SR04T")],
   datasheet: {
     maker: "Manorshi",

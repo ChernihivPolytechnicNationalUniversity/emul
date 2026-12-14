@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { catalogue, getDef } from "@/schematic/registry"
-import { FAMILIES, familyOf, swapsFor } from "@/schematic/families"
+import { FAMILIES, familyOf, variantChoices } from "@/schematic/families"
 import { keptProps } from "@/schematic/use-schematic"
 import { hitEntries, paletteGroups } from "@/components/palette/items"
 import { searchParts } from "@/components/palette/search"
@@ -82,12 +82,11 @@ describe("switching a variant", () => {
 })
 
 describe("the inspector's variant switch", () => {
-  it("offers only variants a swap leaves every wire on", () => {
-    const swaps = swapsFor("ws2812b").map(([id]) => id)
-    expect(swaps).toContain("sk6812")
-    // The 6-pin WS2812 and the WS2813's backup input have other pins: a search away, not a swap.
-    expect(swaps).not.toContain("ws2812-6pin")
-    expect(swaps).not.toContain("ws2813")
-    expect(swapsFor("resistor")).toEqual([])
+  it("offers every variant, marking those that move pins", () => {
+    const choices = new Map(variantChoices("ws2812b").map((c) => [c.id, c] as const))
+    expect(choices.get("sk6812")?.rewires).toBe(false)
+    expect(choices.get("ws2812-6pin")?.rewires).toBe(true)
+    expect(choices.get("ws2813")?.rewires).toBe(true)
+    expect(variantChoices("resistor")).toEqual([])
   })
 })
