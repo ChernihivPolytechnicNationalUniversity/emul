@@ -4,10 +4,11 @@ import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState } from "@/schematic/types"
 import { LogicStore } from "@/components/logic/logic-store"
 import { SimLoop } from "@/sim/loop"
-import { HCSR04, HCSR04_AIR, HCSR04_TARGET, HcSr04, type HcSr04Snapshot } from "@/sim/hcsr04"
+import { HCSR04, HCSR04_AIR, HCSR04_TARGET, HcSr04, SONARS, usPerCm, type HcSr04Snapshot } from "@/sim/hcsr04"
+import { UartReceiver, encodeFrame, uartFormat } from "@/sim/uart-frame"
 
 function powered(vcc = 5) {
-  const s = new HcSr04("U1")
+  const s = new HcSr04("U1", SONARS["hc-sr04"]!)
   s.sense((pin) => (pin === "VCC" ? vcc : 0), 0)
   return s
 }
@@ -173,5 +174,105 @@ describe("HC-SR04 on the bench", () => {
     const widths = b.pulses("echo").map((p) => Math.round(p.width * 1e6))
     expect(widths[0]).toBe(1164)
     expect(widths.at(-1)).toBe(11645)
+  })
+})
+
+function sensorOf(id: string, props: Record<string, string> = {}, vcc = 5) {
+  const s = new HcSr04("U1", SONARS[id]!, props)
+  s.reset()
+  s.out.length = 0
+  s.sense((pin) => (pin === "VCC" ? vcc : 0), 0)
+  return s
+}
+
+const bytesOn = (edges: { level: boolean | null; time: number }[]) => {
+  const rx = new UartReceiver(uartFormat(9600))
+  for (const e of edges) if (e.level !== null) rx.edge({ time: e.time, level: e.level })
+  rx.poll(10)
+  return rx.words.map((w) => w.value)
+}
+
+function sendByte(s: HcSr04, byte: number, at: number) {
+  for (const e of encodeFrame(byte, at, uartFormat(9600))) s.input("TRIG", e.level, e.time)
+  s.tick(at + 2e-3)
+}
+
+describe("HC-SR04 variants", () => {
+  it("the slow revision raises ECHO 2.25 ms after the trigger", () => {
+    const s = sensorOf("hc-sr04-slow")
+    trigger(s, 0)
+    expect(echo(s)[0].us).toBeCloseTo(10 + 2250, 6)
+  })
+
+  it("HC-SR04P runs from 3.3 V and answers 20 ms after the trigger", () => {
+    const s = sensorOf("hc-sr04p", {}, 3.3)
+    trigger(s, 0)
+    expect(echo(s)[0].us).toBeCloseTo(10 + 20000, 6)
+  })
+
+  it("RCWL-1601 runs from 3.3 V and reaches 450 cm", () => {
+    const s = sensorOf("rcwl-1601", {}, 3.3)
+    s.interact(HCSR04_TARGET, { value: 450 })
+    trigger(s, 0)
+    const [rise, fall] = echo(s)
+    expect(fall.us - rise.us).toBeCloseTo(450 * usPerCm(20), 1)
+  })
+
+  it("PING))) answers on SIG after 750 µs and lets the line go 200 µs after", () => {
+    const s = sensorOf("parallax-ping")
+    s.input("SIG", true, 0)
+    s.input("SIG", false, 5e-6)
+    const out = s.out.splice(0)
+    const high = out.find((e) => e.level === true)!
+    const low = out.filter((e) => e.level === false).at(-1)!
+    const free = out.find((e) => e.level === null)!
+    expect((high.time - 5e-6) * 1e6).toBeCloseTo(750, 6)
+    expect((low.time - high.time) * 1e6).toBeCloseTo(100 * usPerCm(20), 1)
+    expect((free.time - low.time) * 1e6).toBeCloseTo(200, 6)
+  })
+
+  it("US-100 in UART mode answers 0x55 with millimetres and 0x50 with temperature + 45", () => {
+    const s = sensorOf("us-100", { mode: "uart" })
+    s.interact(HCSR04_TARGET, { value: 100 })
+    s.interact(HCSR04_AIR, { value: 20 })
+    sendByte(s, 0x55, 1e-3)
+    expect(bytesOn(s.out.splice(0))).toEqual([0x03, 0xe8])
+    sendByte(s, 0x50, 0.2)
+    expect(bytesOn(s.out.splice(0))).toEqual([65])
+  })
+
+  it("US-100 compensates its echo for air temperature", () => {
+    const cold = sensorOf("us-100")
+    cold.interact(HCSR04_AIR, { value: -20 })
+    trigger(cold, 0)
+    const hot = sensorOf("us-100")
+    hot.interact(HCSR04_AIR, { value: 40 })
+    trigger(hot, 0)
+    const width = (s: HcSr04) => {
+      const [r, f] = echo(s)
+      return f.us - r.us
+    }
+    expect(width(cold)).toBeCloseTo(width(hot), 6)
+  })
+
+  it("JSN-SR04T is blind below 21 cm and sends FF H L SUM frames in mode 2", () => {
+    const blind = sensorOf("jsn-sr04t")
+    blind.interact(HCSR04_TARGET, { value: 15 })
+    trigger(blind, 0)
+    const [r, f] = echo(blind)
+    expect((f.us - 10)).toBeCloseTo(40000, 6)
+    expect(r.us).toBeCloseTo(460, 6)
+    const s = sensorOf("jsn-sr04t", { mode: "2" })
+    s.interact(HCSR04_TARGET, { value: 100 })
+    sendByte(s, 0x55, 1e-3)
+    expect(bytesOn(s.out.splice(0))).toEqual([0xff, 0x03, 0xe8, 0xea])
+  })
+
+  it("JSN-SR04T in mode 1 sends a frame every 100 ms by itself", () => {
+    const s = sensorOf("jsn-sr04t", { mode: "1" })
+    s.interact(HCSR04_TARGET, { value: 50 })
+    s.tick(0.1)
+    s.tick(0.2)
+    expect(bytesOn(s.out.splice(0))).toEqual([0xff, 0x01, 0xf4, 0xf4, 0xff, 0x01, 0xf4, 0xf4])
   })
 })

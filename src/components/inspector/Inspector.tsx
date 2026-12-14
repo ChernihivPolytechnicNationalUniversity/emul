@@ -29,7 +29,7 @@ import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
 import type { FlipAxis, Turn } from "@/schematic/geometry"
 import { partKey, type ComponentDef, type Damage, type PartState, type PlacedObject, type PropField } from "@/schematic/types"
-import { HCSR04_AIR, HCSR04_TARGET } from "@/sim/hcsr04"
+import { HCSR04_AIR, HCSR04_TARGET, sonarProfile } from "@/sim/hcsr04"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import type { SimReadout } from "@/sim/use-simulation"
 import { formatSI, SI_PREFIXES, UNIT_PREFIXES, joinValue, splitValue } from "@/sim/units"
@@ -221,9 +221,9 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
               <Ds18b20Panel object={object} sim={sim} onChange={(patch) => onChange(object.id, patch)} />
             </Section>
           )}
-          {def.id === "hc-sr04" && onPart && (
+          {sonarProfile(def.id) && onPart && (
             <Section id="sensor" label="Sensor" sections={sections}>
-              <HcSr04Panel object={object} sim={sim} state={parts?.[partKey(object.id, HCSR04_TARGET)]} air={parts?.[partKey(object.id, HCSR04_AIR)]} onPart={(patch) => onPart(object.id, HCSR04_TARGET, patch)} onAir={(patch) => onPart(object.id, HCSR04_AIR, patch)} />
+              <HcSr04Panel object={object} profile={sonarProfile(def.id)!} sim={sim} state={parts?.[partKey(object.id, HCSR04_TARGET)]} air={parts?.[partKey(object.id, HCSR04_AIR)]} onPart={(patch) => onPart(object.id, HCSR04_TARGET, patch)} onAir={(patch) => onPart(object.id, HCSR04_AIR, patch)} />
             </Section>
           )}
           {def.id === "eeprom-24c" && (

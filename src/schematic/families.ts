@@ -22,6 +22,17 @@ export type Family = {
 
 export const FAMILIES: readonly Family[] = [
   {
+    id: "ultrasonic-sr04",
+    name: "HC-SR04 ultrasonic",
+    variants: [
+      ["hc-sr04", "HC-SR04"],
+      ["hc-sr04-slow", "Slow revision"],
+      ["hc-sr04p", "HC-SR04P 3 V"],
+      ["rcwl-1601", "RCWL-1601"],
+    ],
+    hint: "HC-SR04 · SR04P · RCWL",
+  },
+  {
     id: "weact-blackpill",
     name: "WeAct Black Pill",
     variants: [
