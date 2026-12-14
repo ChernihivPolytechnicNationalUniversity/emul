@@ -6,7 +6,7 @@ import { normalizeDebug } from "@/debug/saved"
 import { GRID, objectPins, snap, type FlipAxis, type Point, type Rect, type Turn } from "./geometry"
 import { freeSpot, placementCheck, wireCheck, type PlacementScene } from "./placement"
 import { getDef, withLibrary } from "./registry"
-import { migrated, SCHEMATIC_VERSION, upgradedFrom, type SavedSchematic } from "./migrate"
+import { migrated, SCHEMATIC_VERSION, SEGMENTS_VERSION, upgradedFrom, type SavedSchematic } from "./migrate"
 import {
   emptySchematic,
   MAX_BUSES,
@@ -158,7 +158,8 @@ export function clipOfThisVersion(saved: SavedClip, version: number | undefined)
       return null
     }
   }
-  const { doc, notes } = upgradedFrom({ objects: saved.objects, wires: saved.wires ?? [], parts } as SavedSchematic, version)
+  const wires = saved.segments && version !== undefined && version >= SEGMENTS_VERSION ? saved.segments : (saved.wires ?? [])
+  const { doc, notes } = upgradedFrom({ objects: saved.objects, wires, parts } as SavedSchematic, version)
   return { clip: { objects: doc.objects, wires: doc.wires, parts: doc.parts }, notes }
 }
 

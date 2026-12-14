@@ -8,7 +8,7 @@ import { GRID, objectIndex, objectPins, type Point } from "@/schematic/geometry"
 import { getDef, withLibrary } from "@/schematic/registry"
 import type { HdlNetlist } from "emul-shared/hdl"
 import counter from "./hdl/counter.json"
-import { legacyUpgraded, SCHEMATIC_VERSION, upgraded, versionOf } from "@/schematic/migrate"
+import { legacyUpgraded, SCHEMATIC_VERSION, SEGMENTS_VERSION, upgraded, versionOf } from "@/schematic/migrate"
 import { wiresAsSegments, wirePins } from "@/schematic/migrate-wires"
 import { laidAgain } from "@/schematic/freeze"
 import { Conductors } from "@/schematic/wires/conductors"
@@ -377,10 +377,10 @@ describe("the version (design.md §10)", () => {
     expect.soft(legacyUpgraded({ ...legacy, version: 3 } as LegacySchematic).doc.wires, "no legacy step left to run on a version 3 file").toBe(legacy.wires)
   })
 
-  it("a document drawn in segments but saved without a stamp is taken as this version, its wires kept as drawn", () => {
+  it("a document drawn in segments but saved without a stamp is taken as the first segment version, its wires kept as drawn", () => {
     const doc: Schematic = { ...examples.find((e) => e.id === "bridge")!.build(GRID) }
     const unstamped = JSON.parse(JSON.stringify(doc)) as Schematic
-    expect.soft(versionOf(unstamped), "this version").toBe(SCHEMATIC_VERSION)
+    expect.soft(versionOf(unstamped), "the first version drawn in segments").toBe(SEGMENTS_VERSION)
     expect.soft(upgraded(unstamped).doc.wires, "the wires as drawn").toEqual(doc.wires)
     expect.soft(versionOf({ objects: [], wires: [], parts: {} }), "an empty unstamped document is the oldest").toBe(1)
   })

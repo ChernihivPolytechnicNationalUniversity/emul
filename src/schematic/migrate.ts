@@ -1,6 +1,7 @@
 import { GRID, orientationOf, orientPin, pinPoint, type Point } from "./geometry"
 import { partsOnTheLattice, uprightOnTheLattice } from "./migrate-lattice"
 import { BOARD_IN_1_28, RENUMBERED_SINCE_1_28 } from "./migrate-open746i-c"
+import { pinsAsTheyAreNow, retiredPinsInLegacy } from "./migrate-pins"
 import { wiresAsSegments } from "./migrate-wires"
 import { inNormalForm } from "./wire-edits"
 import { seededIds } from "./wires/segment"
@@ -31,14 +32,18 @@ const wireIdsOf = (doc: LegacySchematic) => doc.wires.map((w) => w.id)
 
 const legacySteps: ((doc: LegacySchematic) => LegacyUpgrade)[] = [open746HeadersAsOnTheBoard, (doc) => partsOnTheLattice(doc, seededIds(wireIdsOf(doc), new Set(wireIdsOf(doc))))]
 
-export const SCHEMATIC_VERSION = legacySteps.length + 2
+export const SEGMENTS_VERSION = legacySteps.length + 2
+
+const segmentSteps: ((doc: Schematic) => Upgrade)[] = [pinsAsTheyAreNow]
+
+export const SCHEMATIC_VERSION = SEGMENTS_VERSION + segmentSteps.length
 
 const drawnAsSegments = (wires: unknown) => Array.isArray(wires) && wires.length > 0 && wires.every((w) => !!w && typeof w === "object" && "a" in w && "b" in w && !("from" in w))
 
 export function versionOf(doc: object): number {
   const { version, wires } = doc as { version?: unknown; wires?: unknown }
   if (typeof version === "number" && Number.isInteger(version) && version >= 1) return version
-  return drawnAsSegments(wires) ? SCHEMATIC_VERSION : 1
+  return drawnAsSegments(wires) ? SEGMENTS_VERSION : 1
 }
 
 export const stamped = (doc: Schematic): VersionedSchematic => ({ ...doc, version: SCHEMATIC_VERSION })
@@ -58,15 +63,32 @@ export function legacyUpgraded(doc: SavedSchematic | LegacySchematic): LegacyUpg
 }
 
 export function upgraded(doc: SavedSchematic | Schematic): Upgrade {
-  if (versionOf(doc) >= SCHEMATIC_VERSION) return { doc: withLibrary(doc.library, () => inNormalForm(doc as Schematic)), notes: [] }
-  const legacy = legacyUpgraded(doc as SavedSchematic)
-  const frozen = withLibrary(doc.library, () => wiresAsSegments(legacy.doc))
-  return { doc: stamped(frozen.doc), notes: [...legacy.notes, ...frozen.notes] }
+  const from = versionOf(doc)
+  if (from >= SCHEMATIC_VERSION) return { doc: withLibrary(doc.library, () => inNormalForm(doc as Schematic)), notes: [] }
+  return withLibrary(doc.library, () => {
+    const notes: string[] = []
+    let now: Schematic
+    if (from < SEGMENTS_VERSION) {
+      const legacy = legacyUpgraded(doc as SavedSchematic)
+      const unplugged = retiredPinsInLegacy(legacy.doc)
+      const frozen = wiresAsSegments(unplugged.doc)
+      notes.push(...legacy.notes, ...unplugged.notes, ...frozen.notes)
+      now = frozen.doc
+    } else {
+      now = doc as Schematic
+      for (const step of segmentSteps.slice(from - SEGMENTS_VERSION)) {
+        const next = step(now)
+        now = next.doc
+        notes.push(...next.notes)
+      }
+    }
+    return { doc: stamped(inNormalForm(now)), notes }
+  })
 }
 
 const BEFORE_VERSIONS = 2
 
-export const upgradedFrom = (doc: SavedSchematic | Schematic, version: number | undefined): Upgrade => upgraded({ ...doc, version: version ?? (drawnAsSegments(doc.wires) ? SCHEMATIC_VERSION : BEFORE_VERSIONS) } as SavedSchematic)
+export const upgradedFrom = (doc: SavedSchematic | Schematic, version: number | undefined): Upgrade => upgraded({ ...doc, version: version ?? (drawnAsSegments(doc.wires) ? SEGMENTS_VERSION : BEFORE_VERSIONS) } as SavedSchematic)
 
 const OPEN746 = "open746i-c"
 const LCD7 = "lcd7-f"

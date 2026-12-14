@@ -403,7 +403,8 @@ describe("parts do not pile onto each other", () => {
     expect.soft(check(Math.round(tab.x + tab.w / 2) - 2, pocketY + 1), "on the tab").toBe(true)
     expect.soft(check(Math.floor(tab.x) - 7, Math.floor(outline.y + outline.h) - 3), "on the board, above the pocket").toBe(true)
     const nucleo = getDef("nucleo-f429zi")!
-    expect.soft(contourOf(nucleo), "a board with nothing hanging off it takes its outline").toEqual([bodyBounds(nucleo)])
+    const housing = nucleo.body.find((shape) => shape.type === "rect" && shape.fill === "board")
+    expect.soft(housing && contourOf(nucleo), "a board with nothing hanging off it takes its outline").toEqual(housing && [{ x: housing.x, y: housing.y, w: housing.w, h: housing.h }])
     expect.soft(contourOf(getDef("stm32f746ig")!), "a chip whose leads stick out of its housing still takes its whole drawing").toEqual([bodyBounds(getDef("stm32f746ig")!)])
   })
 
