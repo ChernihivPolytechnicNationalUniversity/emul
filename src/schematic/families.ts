@@ -22,15 +22,18 @@ export type Family = {
 
 export const FAMILIES: readonly Family[] = [
   {
-    id: "ultrasonic-sr04",
-    name: "HC-SR04 ultrasonic",
+    id: "ultrasonic",
+    name: "Ultrasonic sensor",
     variants: [
       ["hc-sr04", "HC-SR04"],
-      ["hc-sr04-slow", "Slow revision"],
+      ["hc-sr04-slow", "HC-SR04 slow"],
       ["hc-sr04p", "HC-SR04P 3 V"],
       ["rcwl-1601", "RCWL-1601"],
+      ["parallax-ping", "PING)))"],
+      ["us-100", "US-100"],
+      ["jsn-sr04t", "JSN-SR04T"],
     ],
-    hint: "HC-SR04 · SR04P · RCWL",
+    hint: "HC-SR04 · PING · US-100 …",
   },
   {
     id: "weact-blackpill",
