@@ -524,6 +524,8 @@ export type CatalogueEntry = Pick<ComponentDef, "id" | "name" | "description" | 
 }
 
 export type ComponentDef = {
+  /** Shared package layout. Electrical properties remain on the pins and model. */
+  ic?: import("./ic-symbol").IcLayout
   id: string
   name: string
   retired?: boolean

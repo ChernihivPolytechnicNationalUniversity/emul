@@ -282,8 +282,7 @@ const NO_PINS: readonly ObjectPin[] = []
  * Every pin of a placed object, in world coordinates. Used wherever pins have to be found by
  * position rather than by name: touching pins, hit-testing, contact dots.
  */
-export function objectPins(obj: PlacedObject, grid: number): readonly ObjectPin[] {
-  const def = getDef(obj.def)
+export function objectPins(obj: PlacedObject, grid: number, def = getDef(obj.def)): readonly ObjectPin[] {
   if (!def) return NO_PINS
   const placement = placementOf(obj, grid)
   const cached = placedPins.get(obj)

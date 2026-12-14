@@ -175,12 +175,17 @@ function outlinePoints(shape: BodyShape): Point[] {
   return rectCorners(shape)
 }
 
+/** Existing projects route and collide against the original housing, including the gaps at its corners. */
+export function mechanicalBody(def: ComponentDef): BodyShape[] {
+  return def.ic?.footprint ? [def.ic.footprint, ...def.body.slice(1)] : def.body
+}
+
 const bounds = new WeakMap<ComponentDef, Rect>()
 
 export function bodyBounds(def: ComponentDef): Rect {
   const cached = bounds.get(def)
   if (cached) return cached
-  const points = [...def.body.flatMap(shapePoints), ...def.pins.map((pin) => ({ x: pin.x, y: pin.y }))]
+  const points = [...mechanicalBody(def).flatMap(shapePoints), ...def.pins.map((pin) => ({ x: pin.x, y: pin.y }))]
   const xs = points.map((p) => p.x)
   const ys = points.map((p) => p.y)
   const rect = points.length
@@ -326,7 +331,7 @@ export function bodyAndLeads(def: ComponentDef): BodyAndLeads {
   if (cached) return cached
   const leads: Lead[] = []
   const points: Point[] = []
-  for (const shape of def.body) {
+  for (const shape of mechanicalBody(def)) {
     const extent = shapeExtent(shape, def.pins)
     leads.push(...extent.leads)
     points.push(...extent.points)

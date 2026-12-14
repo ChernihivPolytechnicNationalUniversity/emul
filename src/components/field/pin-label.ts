@@ -1,4 +1,6 @@
-import { DIR, objectPins, orientationOf, orientPin, unorientOffset, type Direction, type Orientation, type PlacedPin, type Point } from "@/schematic/geometry"
+import { drawsAsField } from "@/schematic/fields"
+import { partBox, printedBox } from "@/schematic/printed-text"
+import { DIR, intersects, objectPins, orientationOf, orientPin, orientOffset, placedText, UPRIGHT, unorientOffset, type Direction, type Orientation, type PlacedPin, type Point } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import type { BodyShape, ComponentDef, Fill, PlacedObject } from "@/schematic/types"
 import { entersBox } from "@/schematic/wires/segment"
@@ -145,7 +147,7 @@ export function labelsOnTheirWires(object: PlacedObject, size: number, advanceEm
     if (!wires.has(`${point.x},${point.y}`)) continue
     labels ??= pinLabelById(pinLabels(def, orientationOf(object)))
     const label = labels.get(pin.id)
-    if (label && labelOnItsWire(label, point, size, advanceEm, grid, wires)) found.add(pin.id)
+    if (label && labelOnItsWire(label, point, pinTextSize(def, size), advanceEm, grid, wires)) found.add(pin.id)
   }
   return found.size ? found : NO_PINS
 }
@@ -322,7 +324,12 @@ export function pinLabels(def: ComponentDef, orientation: Orientation): readonly
   const key = `${orientation.rotation}|${orientation.mirror}`
   const cached = byOrientation.get(key)
   if (cached) return cached
-  const laid = layOut(def, orientation)
+  // Package names rotate with their columns, including the clearance reserved for the display.
+  const laid = def.ic && orientation.rotation % 180 === 90
+    ? pinLabels(def, UPRIGHT).map(label => ({
+        ...label, dir: orientOffset(label.dir, orientation), ...placedText(label.anchor, label.angle, orientation),
+      }))
+    : layOut(def, orientation)
   byOrientation.set(key, laid)
   return laid
 }
@@ -337,3 +344,47 @@ export function pinLabelById(labels: readonly PinLabel[]): ReadonlyMap<string, P
   }
   return index
 }
+
+const packageLimits = new WeakMap<ComponentDef, { boost: number; pinSize: number }>()
+
+/** Keep centred captions between the terminals, also when the user enlarges the labels.
+ * Measure once on the upright package. All its text follows the same turns and flips. */
+function limitsFor(def: ComponentDef) {
+  const cached = packageLimits.get(def)
+  if (cached) return cached
+  const props = { ...def.defaults, ...def.derive?.(def.defaults ?? {}) }
+  const captions = def.body.flatMap(s => s.type === "text" && !drawsAsField(s)
+    ? [{ ...s, text: s.text.replace(/\{(\w+)\}/g, (_, key: string) => props[key] ?? "") }]
+    : [])
+  const obstacles: Box[] = [
+    ...def.body.flatMap(s => s.type === "rect" && s.fill === "chip" ? [s] : []),
+    ...def.parts.flatMap(p => partBox(p) ?? []),
+  ]
+  const names = pinLabelById(pinLabels(def, UPRIGHT))
+  const pins = def.pins.flatMap(raw => {
+    const name = names.get(raw.id)
+    return name ? [{ pin: orientPin(raw, def, UPRIGHT), name }] : []
+  })
+  let limit = { boost: 1, pinSize: PIN_LABEL_CELLS }
+  // Leave a gap between the two lines of the caption. Pins can grow farther on roomy packages.
+  for (let step = 20; step > 10; step--) {
+    const boost = Math.min(step / 10, 1.2)
+    const pinSize = PIN_LABEL_CELLS * (step / 10)
+    const boxes = [...obstacles, ...captions.map(s => printedBox(s, boost))]
+    if (pins.some(({ pin, name }) => {
+      const { box } = footprintOn(pin, name, pinSize)
+      const frame = def.ic!.frame
+      if (pin.side === "top" || pin.side === "bottom") {
+        if (box.x < frame.x || box.x + box.w > frame.x + frame.w) return true
+      }
+      return boxes.some(b => intersects(b, box))
+    })) continue
+    limit = { boost, pinSize }
+    break
+  }
+  packageLimits.set(def, limit)
+  return limit
+}
+
+export const bodyTextScale = (def: ComponentDef, boost: number) => def.ic ? Math.min(boost, limitsFor(def).boost) : boost
+export const pinTextSize = (def: ComponentDef | undefined, size: number) => def?.ic ? Math.min(size, limitsFor(def).pinSize) : size

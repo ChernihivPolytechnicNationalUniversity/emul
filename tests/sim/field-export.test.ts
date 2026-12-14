@@ -61,7 +61,7 @@ afterEach(() => {
 
 let exported = 0
 
-async function painted(objects: readonly PlacedObject[]): Promise<Recording> {
+async function painted(objects: readonly PlacedObject[], showPinNumbers?: boolean): Promise<Recording> {
   canvases = []
   await exportPng({
     host: {} as Element,
@@ -73,6 +73,7 @@ async function painted(objects: readonly PlacedObject[]): Promise<Recording> {
     symbols: new SymbolRaster(),
     texts: new TextRaster(),
     textScale: 1,
+    showPinNumbers,
   })
   return { texts: canvases.flatMap((c) => c.texts), closedPaths: canvases.reduce((sum, c) => sum + c.closedPaths, 0), arcs: canvases.reduce((sum, c) => sum + c.arcs, 0) }
 }
@@ -145,4 +146,12 @@ describe("the PNG export paints the wiring's marks through the field's own paint
     await exportPng({ host: {} as Element, theme: `export-${exported++}`, objects: doc.objects, routes: w.routes, grid: GRID, colorOf: () => "black", symbols: new SymbolRaster(), texts: new TextRaster(), textScale: 1, marks: wireMarks(w.routes, w.dots, w.dangling, w.corners, () => "black", true) })
     expect.soft(canvases.reduce((sum, c) => sum + c.arcs, 0), "the dot and the open end, no white ring round the dot (the user, 2026-11-11)").toBe(2)
   })
+})
+
+it("exports physical package numbers only when enabled in View", async () => {
+  const chip: PlacedObject = { id: "shift", def: "hc595", x: 0, y: 0, props: { ref: "U1" } }
+  const off = await painted([chip])
+  const on = await painted([chip], true)
+  expect(off.texts).not.toContain("9")
+  expect(on.texts.filter(s => /^\d+$/.test(s)).map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1))
 })

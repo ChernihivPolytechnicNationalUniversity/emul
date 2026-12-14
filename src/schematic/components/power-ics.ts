@@ -1,15 +1,9 @@
+import { chipFootprint, icSymbol } from "../ic-symbol"
 import { ChipIcon } from "../icons"
 import { dw03, mt3608, tp4056 } from "../power-model"
-import type { BodyShape, ComponentDef, ModelElement, Value } from "../types"
+import type { ComponentDef, ModelElement, Value } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
-
-const chipBody = (w: number, h: number, part: string, what: string, y: number): BodyShape[] => [
-  { type: "rect", x: 1, y: 0.5, w: w - 2, h: h - 1, rx: 0.2, fill: "board" },
-  { type: "text", x: w / 2, y: y + 0.15, text: part, size: 0.4 },
-  { type: "text", x: w / 2, y: y + 0.75, text: what, size: 0.24, muted: true },
-  { type: "text", x: w - 1.6, y: 0.15, text: "{ref}", size: 0.3, muted: true },
-]
 
 export const tp4056Chip: ComponentDef = {
   id: "tp4056",
@@ -19,20 +13,23 @@ export const tp4056Chip: ComponentDef = {
   category: "power",
   icon: ChipIcon,
   prefix: "U",
-  width: 9,
-  height: 8,
-  pins: [
-    { id: "VCC", label: "VCC", x: 1, y: 1, side: "left", labelAt: "right", kind: "power", note: "4–8 V supply (pin 4)" },
-    { id: "CE", label: "CE", x: 1, y: 4, side: "left", labelAt: "right", kind: "digital", note: "Chip enable, high to charge; tie to VCC (pin 8)" },
-    { id: "TEMP", label: "TEMP", x: 1, y: 5, side: "left", labelAt: "right", kind: "analog", note: "NTC divider: charges between 45 % and 80 % of VCC; to GND disables the check (pin 1)" },
-    { id: "PROG", label: "PROG", x: 1, y: 6, side: "left", labelAt: "right", kind: "analog", note: "R_PROG to GND: I = 1200 V / R_PROG (pin 2)" },
-    { id: "BAT", label: "BAT", x: 8, y: 1, side: "right", labelAt: "left", kind: "power", note: "Cell plus (pin 5)" },
-    { id: "CHRG", label: "CHRG", x: 8, y: 4, side: "right", labelAt: "left", kind: "digital", note: "Open drain, low while charging (pin 7)" },
-    { id: "STDBY", label: "STDBY", x: 8, y: 5, side: "right", labelAt: "left", kind: "digital", note: "Open drain, low once charged (pin 6)" },
-    { id: "GND", label: "GND", x: 5, y: 8, side: "bottom", labelAt: "right", kind: "gnd", note: "Pin 3 and the exposed pad" },
-  ],
-  body: chipBody(9, 8, "TP4056", "Li-ion charger", 2),
-  parts: [],
+  ...icSymbol({
+    title: "TP4056", subtitle: "Li-ion charger", width: 9, height: 8, footprint: chipFootprint(9, 8),
+    left: [
+      { id: "VCC", at: 1, number: 4, note: "4–8 V supply (pin 4)" },
+      { id: "CE", at: 4, number: 8, note: "Chip enable, high to charge; tie to VCC (pin 8)" },
+      { id: "TEMP", at: 5, kind: "analog", number: 1, note: "NTC divider: charges between 45 % and 80 % of VCC; to GND disables the check (pin 1)" },
+      { id: "PROG", at: 6, kind: "analog", number: 2, note: "R_PROG to GND: I = 1200 V / R_PROG (pin 2)" },
+    ],
+    right: [
+      { id: "BAT", at: 1, kind: "power", number: 5, note: "Cell plus (pin 5)" },
+      { id: "CHRG", at: 4, number: 7, note: "Open drain, low while charging (pin 7)" },
+      { id: "STDBY", at: 5, number: 6, note: "Open drain, low once charged (pin 6)" },
+    ],
+    bottom: [
+      { id: "GND", at: 5, number: 3, note: "Pin 3 and the exposed pad" },
+    ],
+  }),
   model: tp4056({ vcc: "VCC", bat: "BAT", gnd: "GND", prog: "PROG", chrg: "CHRG", stdby: "STDBY", ce: "CE", temp: "TEMP" }),
   // Source (in the datasheet record): "TP4056 datasheet (NanJing Top Power)"
   info: { Package: "SOP-8 with exposed pad" },
@@ -46,15 +43,14 @@ export const dw03Chip: ComponentDef = {
   category: "power",
   icon: ChipIcon,
   prefix: "U",
-  width: 8,
-  height: 5,
-  pins: [
-    { id: "VDD", label: "VDD", x: 4, y: 0, side: "top", labelAt: "right", kind: "power", note: "Cell plus, through 1 kΩ with 0.1 µF to GND on a board (pin 3); 6 V absolute" },
-    { id: "GND", label: "GND", x: 1, y: 4, side: "left", labelAt: "right", kind: "gnd", note: "Cell minus (pin 2)" },
-    { id: "VM", label: "VM", x: 7, y: 4, side: "right", labelAt: "left", kind: "gnd", note: "Pack minus, P− (pins 4 and 5)" },
-  ],
-  body: chipBody(8, 5, "DW03", "Li-ion protection", 1.8),
-  parts: [],
+  ...icSymbol({
+    title: "DW03", subtitle: "Li-ion protection", width: 8, height: 5, footprint: chipFootprint(8, 5),
+    pins: [
+      { id: "VDD", x: 4, y: 0, side: "top", kind: "power", number: 3, note: "Cell plus, through 1 kΩ with 0.1 µF to GND on a board (pin 3); 6 V absolute" },
+      { id: "GND", x: 1, y: 4, side: "left", kind: "gnd", number: 2, note: "Cell minus (pin 2)" },
+      { id: "VM", x: 7, y: 4, side: "right", kind: "gnd", number: "4,5", note: "Pack minus, P− (pins 4 and 5)" },
+    ],
+  }),
   model: dw03({ vdd: "VDD", gnd: "GND", vm: "VM" }, true),
   // Source (in the datasheet record): "DW03 datasheet (PJSEMI)"
   info: { Package: "SOT-23-5 (pin 1 NC)", "On resistance": "40 mΩ GND to VM" },
@@ -68,17 +64,20 @@ export const mt3608Chip: ComponentDef = {
   category: "power",
   icon: ChipIcon,
   prefix: "U",
-  width: 9,
-  height: 6,
-  pins: [
-    { id: "IN", label: "IN", x: 1, y: 1, side: "left", labelAt: "right", kind: "power", note: "2–24 V supply (pin 5)" },
-    { id: "EN", label: "EN", x: 1, y: 4, side: "left", labelAt: "right", kind: "digital", note: "High to run; tie to IN (pin 4)" },
-    { id: "SW", label: "SW", x: 8, y: 1, side: "right", labelAt: "left", kind: "power", note: "Switch: inductor from the supply, Schottky to the output (pin 1)" },
-    { id: "FB", label: "FB", x: 8, y: 4, side: "right", labelAt: "left", kind: "analog", note: "Feedback, 0.6 V: Vout = 0.6 × (1 + R1/R2) (pin 3)" },
-    { id: "GND", label: "GND", x: 5, y: 6, side: "bottom", labelAt: "right", kind: "gnd", note: "Pin 2" },
-  ],
-  body: chipBody(9, 6, "MT3608", "boost converter", 2.2),
-  parts: [],
+  ...icSymbol({
+    title: "MT3608", subtitle: "boost converter", width: 9, height: 6, footprint: chipFootprint(9, 6),
+    left: [
+      { id: "IN", at: 1, kind: "power", number: 5, note: "2–24 V supply (pin 5)" },
+      { id: "EN", at: 4, number: 4, note: "High to run; tie to IN (pin 4)" },
+    ],
+    right: [
+      { id: "SW", at: 1, kind: "power", number: 1, note: "Switch: inductor from the supply, Schottky to the output (pin 1)" },
+      { id: "FB", at: 4, kind: "analog", number: 3, note: "Feedback, 0.6 V: Vout = 0.6 × (1 + R1/R2) (pin 3)" },
+    ],
+    bottom: [
+      { id: "GND", at: 5, number: 2, note: "Pin 2" },
+    ],
+  }),
   model: mt3608({ power: "SW", gnd: "GND", fb: "FB", vin: "IN", en: "EN" }),
   // "Switch limit": "4 A peak, ~2 A average from the input"; Source (in the datasheet record): "MT3608 datasheet (Aerosemi)"
   info: { Package: "SOT-23-6 (pin 6 NC)", "Switch limit": "4 A peak", "Average input": "~2 A", Output: "up to 28 V" },
@@ -119,15 +118,18 @@ export const ncp1117Chip: ComponentDef = {
   prefix: "U",
   defaults: { vout: "5.0" },
   fields: [{ key: "vout", label: "Output", type: "select", options: NCP1117.volts.map((v) => ({ value: v, label: `${v} V (NCP1117ST${v.replace(".", "").padEnd(2, "0").slice(0, 2)}T3G)` })) }],
-  width: 8,
-  height: 4,
-  pins: [
-    { id: "IN", label: "IN", x: 1, y: 1, side: "left", labelAt: "right", kind: "power", connector: "SOT-223", connectorPin: 3, note: "Input, 20 V at most (pin 3)" },
-    { id: "OUT", label: "OUT", x: 7, y: 1, side: "right", labelAt: "left", kind: "power", connector: "SOT-223", connectorPin: 2, note: "Output (pin 2 and the tab)" },
-    { id: "GND", label: "GND", x: 4, y: 4, side: "bottom", labelAt: "right", kind: "gnd", connector: "SOT-223", connectorPin: 1, note: "Ground (pin 1, GND/ADJ)" },
-  ],
-  body: chipBody(8, 4, "NCP1117", "{vout} V LDO", 1.6),
-  parts: [],
+  ...icSymbol({
+    title: "NCP1117", subtitle: "{vout} V LDO", width: 8, height: 4, footprint: chipFootprint(8, 4),
+    left: [
+      { id: "IN", at: 1, kind: "power", connector: "SOT-223", connectorPin: 3, note: "Input, 20 V at most (pin 3)" },
+    ],
+    right: [
+      { id: "OUT", at: 1, kind: "power", connector: "SOT-223", connectorPin: 2, note: "Output (pin 2 and the tab)" },
+    ],
+    bottom: [
+      { id: "GND", at: 4, connector: "SOT-223", connectorPin: 1, note: "Ground (pin 1, GND/ADJ)" },
+    ],
+  }),
   model: [
     ncp1117Element({ in: "IN", out: "OUT", gnd: "GND" }, "{vout}"),
   ],
@@ -185,17 +187,20 @@ export const lp2985Chip: ComponentDef = {
   prefix: "U",
   defaults: { vout: "3.3" },
   fields: [{ key: "vout", label: "Output", type: "select", options: LP2985.volts.map((v) => ({ value: v, label: `${v} V (LP2985-${v.replace(".", "").slice(0, 2)}DBVR)` })) }],
-  width: 9,
-  height: 6,
-  pins: [
-    { id: "IN", label: "IN", x: 1, y: 1, side: "left", labelAt: "right", kind: "power", connector: "SOT-23-5", connectorPin: 1, note: "Input, 2.5–16 V; 18 V at most (pin 1)" },
-    { id: "EN", label: "ON/OFF", x: 1, y: 4, side: "left", labelAt: "right", kind: "digital", connector: "SOT-23-5", connectorPin: 3, note: "High (above 0.85 V) runs, low (below 0.72 V) shuts down; tie to IN to run always (pin 3)" },
-    { id: "OUT", label: "OUT", x: 8, y: 1, side: "right", labelAt: "left", kind: "power", connector: "SOT-23-5", connectorPin: 5, note: "Output, 150 mA (pin 5)" },
-    { id: "BP", label: "BP", x: 8, y: 4, side: "right", labelAt: "left", kind: "analog", connector: "SOT-23-5", connectorPin: 4, note: "Bypass: 10 nF to GND lowers the noise; may be left open (pin 4)" },
-    { id: "GND", label: "GND", x: 5, y: 6, side: "bottom", labelAt: "right", kind: "gnd", connector: "SOT-23-5", connectorPin: 2, note: "Ground (pin 2)" },
-  ],
-  body: chipBody(9, 6, "LP2985", "{vout} V LDO", 2.2),
-  parts: [],
+  ...icSymbol({
+    title: "LP2985", subtitle: "{vout} V LDO", width: 9, height: 6, footprint: chipFootprint(9, 6),
+    left: [
+      { id: "IN", at: 1, kind: "power", connector: "SOT-23-5", connectorPin: 1, note: "Input, 2.5–16 V; 18 V at most (pin 1)" },
+      { id: "EN", label: "ON/OFF", at: 4, connector: "SOT-23-5", connectorPin: 3, note: "High (above 0.85 V) runs, low (below 0.72 V) shuts down; tie to IN to run always (pin 3)" },
+    ],
+    right: [
+      { id: "OUT", at: 1, kind: "power", connector: "SOT-23-5", connectorPin: 5, note: "Output, 150 mA (pin 5)" },
+      { id: "BP", at: 4, kind: "analog", connector: "SOT-23-5", connectorPin: 4, note: "Bypass: 10 nF to GND lowers the noise; may be left open (pin 4)" },
+    ],
+    bottom: [
+      { id: "GND", at: 5, connector: "SOT-23-5", connectorPin: 2, note: "Ground (pin 2)" },
+    ],
+  }),
   model: [
     lp2985Element({ in: "IN", out: "OUT", gnd: "GND", en: "EN" }, "{vout}", (p) => LP2985.iq / (Number(p.vout ?? "3.3") + 1)),
   ],

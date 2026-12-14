@@ -1,5 +1,5 @@
 import { bodyAndLeads } from "./body"
-import { DIR, framePoint, orientationOf, orientPin, standsOnItsDiagonal, unorientOffset, type Direction, type Orientation, type Point, type Rect, type TextAnchor } from "./geometry"
+import { DIR, framePoint, orientationOf, orientPin, standsOnItsDiagonal, unionOf, unorientOffset, type Direction, type Orientation, type Point, type Rect, type TextAnchor } from "./geometry"
 import { getDef } from "./registry"
 import type { BodyShape, ComponentDef, PlacedObject } from "./types"
 
@@ -70,7 +70,8 @@ function placementOf(def: ComponentDef, orientation: Orientation): Placement {
   if (!variants) placementCache.set(def, variants = new Map())
   const cached = variants.get(key)
   if (cached) return cached
-  const { box, leads } = bodyAndLeads(def)
+  const { box: hull, leads } = bodyAndLeads(def)
+  const box = def.ic ? unionOf([hull, def.ic.frame]) : hull
   const corners = [
     { x: box.x, y: box.y },
     { x: box.x + box.w, y: box.y },
@@ -102,6 +103,7 @@ const swap = <T>(list: T[], i: number, j: number) => {
 function preferredSides(p: Placement): FieldSide[] {
   const sides: FieldSide[] = ["right", "top", "left", "bottom"]
   const turn = ((p.orientation.rotation % 360) + 360) % 360
+  if (p.def.ic) return ["top", "right", "left", "bottom"]
   if (isPowerSymbol(p.def)) {
     if (turn === 0) {
       swap(sides, 0, 1)
@@ -131,7 +133,8 @@ function chosenSide(p: Placement): SideChoice {
   const cached = sideChoices.get(p)
   if (cached) return cached
   const order = preferredSides(p).map((name) => ({ side: SIDES[name], pins: pinsOn(p, name).length }))
-  const best = order.find((s) => s.pins === 0) ?? order.reduce((chosen, s) => s.pins < chosen.pins ? s : chosen)
+  const header = p.def.ic && order.find(s => s.side.name === "top" && s.pins === p.pins.length)
+  const best = header || (order.find((s) => s.pins === 0) ?? order.reduce((chosen, s) => s.pins < chosen.pins ? s : chosen))
   const points = pinsOn(p, best.side.name).flatMap((pin) => [pin.at, pin.inner])
   const choice = { ...best, maxX: Math.max(...points.map((point) => point.x)), minY: Math.min(...points.map((point) => point.y)) }
   sideChoices.set(p, choice)
@@ -169,12 +172,28 @@ const boxAt = (at: Point, anchor: TextAnchor, w: number, h: number): Rect => ({ 
 function autoplaced(p: Placement, fields: readonly Sized[]): Placed[] {
   const { side, pins, maxX, minY } = chosenSide(p)
   const width = Math.max(...fields.map((f) => f.w))
-  const height = fields.reduce((sum, f) => sum + f.h, 0) + LINE_GAP * (fields.length - 1)
-  const centre = { x: p.body.x + p.body.w / 2, y: p.body.y + p.body.h / 2 }
-  const offsetX = (p.body.w + width) / 2 + FIELD_GAP
-  const offsetY = (p.body.h + height) / 2 + FIELD_GAP
-  let x = centre.x + side.x * offsetX - width / 2
-  let y = centre.y + side.y * offsetY - height / 2
+  const lineGap = p.def.ic ? 0.12 : LINE_GAP
+  const height = fields.reduce((sum, f) => sum + f.h, 0) + lineGap * (fields.length - 1)
+  const frame = p.def.ic?.frame
+  const centre = frame ? framePoint(p.def, p.orientation, { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 })
+    : { x: p.body.x + p.body.w / 2, y: p.body.y + p.body.h / 2 }
+  if (p.def.ic && side.name === "top" && pins > 1) {
+    const terminals = pinsOn(p, "top").map(pin => pin.at.x)
+    const clearance = width / 2 + 0.3
+    const choices = [centre.x, ...terminals.flatMap(x => [x - clearance, x + clearance])]
+    const fits = choices.filter(x => terminals.every(t => Math.abs(x - t) >= clearance - 1e-6))
+    const nearest = fits.sort((a, b) => Math.abs(a - centre.x) - Math.abs(b - centre.x))[0]
+    const dense = Math.abs(nearest - centre.x) > p.body.w / 3
+    const x = dense ? centre.x : nearest
+    let top = p.body.y - height - (dense ? 0.82 : FIELD_GAP)
+    return fields.map(f => {
+      const at = { x, y: top + f.h / 2 }
+      top += f.h + lineGap
+      return { at, anchor: "middle", side: "top" }
+    })
+  }
+  let x = side.x ? (side.x > 0 ? p.body.x + p.body.w + FIELD_GAP : p.body.x - width - FIELD_GAP) : centre.x - width / 2
+  let y = side.y ? (side.y > 0 ? p.body.y + p.body.h + FIELD_GAP : p.body.y - height - FIELD_GAP) : centre.y - height / 2
   if (pins > 0) {
     if (side.y) x = maxX + FIELD_GAP * 2
     else y = minY - (height + FIELD_GAP * 2)
@@ -184,7 +203,7 @@ function autoplaced(p: Placement, fields: readonly Sized[]): Placed[] {
   let top = y
   return fields.map((f) => {
     const atY = top + f.h / 2
-    top += f.h + LINE_GAP
+    top += f.h + lineGap
     return { at: { x: atX, y: atY }, anchor: justified, side: side.name }
   })
 }

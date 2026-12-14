@@ -9,7 +9,8 @@
  * that "almost all" eBay 1602 modules carry (forum.arduino.cc; Vishay's own module has none).
  */
 import { CharacterLcdIcon } from "../icons"
-import type { BodyShape, ComponentDef, ModelElement as Element, PinDef } from "../types"
+import { displaySymbol } from "../ic-symbol"
+import type { ComponentDef, ModelElement as Element, PinDef } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
@@ -31,12 +32,6 @@ const GLASS_FIELDS = [
   { key: "temp", label: "Ambient temperature", type: "range" as const, min: 0, max: 50, step: 1, unit: "°C" },
 ]
 
-const screenBody = (w: number, h: number): BodyShape[] => [
-  { type: "rect", x: 0.5, y: 1.4, w: w - 1, h: h - 1.9, rx: 0.3, fill: "board" },
-  { type: "rect", x: 1.6, y: 2.6, w: w - 3.2, h: h - 4.4, rx: 0.15, fill: "chip" },
-  { type: "text", x: w - 0.6, y: 0.35, text: "{ref}", size: 0.32, muted: true, anchor: "end" },
-]
-
 const backlight = (a: string, k: string): Element[] => [
   { kind: "R", a, b: "$r8", value: 100, label: "R8 backlight resistor" },
   { kind: "D", anode: "$r8", cathode: k, vf: BACKLIGHT_VJ10, emission: BACKLIGHT_EMISSION, part: "BL", label: "Backlight LED", limits: BACKLIGHT_LIMITS },
@@ -54,7 +49,7 @@ const PARALLEL_PINS: { id: string; label: string; note: string; kind?: PinDef["k
   { id: "K", label: "K", note: "Backlight cathode", kind: "gnd" },
 ]
 
-const parallelPins: PinDef[] = PARALLEL_PINS.map((p, k) => ({ id: p.id, label: p.label, x: 2 + k, y: 0, side: "top", labelAt: "bottom", kind: p.kind ?? "digital", connector: "16-pin header", connectorPin: k + 1, note: p.note }))
+const parallelPins = PARALLEL_PINS.map((pin, k) => ({ ...pin, connector: "16-pin header", connectorPin: k + 1 }))
 
 export const lcd1602: ComponentDef = {
   id: "lcd-1602",
@@ -64,13 +59,9 @@ export const lcd1602: ComponentDef = {
   keywords: ["LCD", "1602", "16x2", "HD44780", "character", "KS0066", "ST7066", "LCD1602", "parallel", "4-bit", "8-bit"],
   icon: CharacterLcdIcon,
   prefix: "DS",
-  width: W,
-  height: H,
   defaults: { glass: "blue", temp: "25" },
   fields: GLASS_FIELDS,
-  pins: parallelPins,
-  body: screenBody(W, H),
-  parts: [{ type: "screen", id: "GLASS", label: "Display", x: 2, y: 3, w: W - 4, h: H - 5.2, backlight: "BL" }],
+  ...displaySymbol(W, H, { top: parallelPins }, H - 5.2, "LCD 1602 · HD44780", true),
   model: [
     { kind: "R", a: "VDD", b: "VSS", value: MODULE_LOAD, label: "Module supply", limits: { voltage: 7, fail: "short" } },
     ...["RS", "RW", "E", "V0"].map((node): Element => ({ kind: "GPIO", node, vddNode: "VDD", gndNode: "VSS", limits: CONTROLLER_INPUT })),
@@ -92,8 +83,6 @@ export const lcd1602I2c: ComponentDef = {
   keywords: ["LCD", "1602", "16x2", "I2C", "IIC", "PCF8574", "PCF8574AT", "backpack", "HD44780", "LCD1602", "0x27", "0x3F", "character"],
   icon: CharacterLcdIcon,
   prefix: "DS",
-  width: I2C_W,
-  height: I2C_H,
   defaults: { glass: "blue", temp: "25", chip: "PCF8574T", a0: "open", a1: "open", a2: "open", contrast: "16", jumper: "fitted" },
   derive: (props) => ({ address: `0x${((props.chip === "PCF8574AT" ? 0x38 : 0x20) | (props.a0 === "bridged" ? 0 : 1) | (props.a1 === "bridged" ? 0 : 2) | (props.a2 === "bridged" ? 0 : 4)).toString(16).toUpperCase()}` }),
   fields: [
@@ -103,17 +92,12 @@ export const lcd1602I2c: ComponentDef = {
     { key: "jumper", label: "Backlight jumper", type: "select", options: [{ value: "fitted", label: "Fitted" }, { value: "removed", label: "Removed" }] },
     ...GLASS_FIELDS,
   ],
-  pins: [
-    { id: "GND", label: "GND", x: 0, y: 3, side: "left", labelAt: "right", kind: "gnd" },
-    { id: "VCC", label: "VCC", x: 0, y: 4, side: "left", labelAt: "right", kind: "power", note: "+5 V for the module; the PCF8574 takes 2.5–6 V, 7 V absolute" },
-    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, label: "SDA", x: 0, y: 5, side: "left", labelAt: "right", kind: "digital", note: "4.7 kΩ pull-up to VCC on the backpack" },
-    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, label: "SCL", x: 0, y: 6, side: "left", labelAt: "right", kind: "digital", note: "4.7 kΩ pull-up to VCC on the backpack; 100 kHz maximum" },
-  ],
-  body: [
-    ...screenBody(I2C_W, I2C_H),
-    { type: "text", x: 1.2, y: I2C_H - 0.35, text: "PCF8574 · {address}", size: 0.28, muted: true, anchor: "start" },
-  ],
-  parts: [{ type: "screen", id: "GLASS", label: "Display", x: 2, y: 3, w: I2C_W - 4, h: I2C_H - 5.2, backlight: "BL" }],
+  ...displaySymbol(I2C_W, I2C_H, { left: [
+    "GND",
+    { id: "VCC", note: "+5 V for the module; the PCF8574 takes 2.5–6 V, 7 V absolute" },
+    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, note: "4.7 kΩ pull-up to VCC on the backpack" },
+    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, note: "4.7 kΩ pull-up to VCC on the backpack; 100 kHz maximum" },
+  ] }, I2C_H - 5.2, "LCD 1602 · PCF8574 · {address}", true),
   model: [
     { kind: "R", a: "VCC", b: "GND", value: MODULE_LOAD, label: "Module supply", limits: { voltage: 7, fail: "short" } },
     // The contrast pot (10 kΩ on the boards; the schematic prints no value): VCC to ground, V0 on the wiper.

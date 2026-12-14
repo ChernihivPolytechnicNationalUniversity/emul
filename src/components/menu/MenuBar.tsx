@@ -311,6 +311,9 @@ export function MenuBar({
               <MenubarShortcut>{labelFor(KEYMAP.nextProblem)}</MenubarShortcut>
             </MenubarItem>
             <MenubarSeparator />
+            <MenubarCheckboxItem checked={state.showPinNumbers} onClick={act((f) => f.togglePinNumbers())}>
+              Show package pin numbers
+            </MenubarCheckboxItem>
             <MenubarSub>
               <MenubarSubTrigger>Schematic text size</MenubarSubTrigger>
               <MenubarSubContent>

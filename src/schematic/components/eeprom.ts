@@ -4,6 +4,7 @@
  * address straps on the right) with the DIP-8 pin numbers in the notes. The behaviour lives
  * in `src/sim/digital.ts` (Eeprom24); this is the symbol and the analog face of the pins.
  */
+import { chipFootprint, icSymbol } from "../ic-symbol"
 import { MemoryIcon } from "../icons"
 import type { ComponentDef } from "../types"
 import { DOCS } from "../datasheets/docs"
@@ -40,26 +41,26 @@ export const eeprom24c: ComponentDef = {
       ],
     },
   ],
-  width: W,
-  height: H,
-  pins: [
-    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, label: "SCL", x: 1, y: 1, side: "left", labelAt: "right", kind: "digital", note: "I²C clock (DIP pin 6)" },
-    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, label: "SDA", x: 1, y: 2, side: "left", labelAt: "right", kind: "digital", note: "I²C data, open drain (DIP pin 5)" },
-    { id: "WP", label: "WP", x: 1, y: 4, side: "left", labelAt: "right", kind: "digital", note: "Write protect, high = read only (DIP pin 7)" },
-    { id: "A0", label: "A0", x: W - 1, y: 1, side: "right", labelAt: "left", kind: "digital", note: "Address bit 0 (DIP pin 1)" },
-    { id: "A1", label: "A1", x: W - 1, y: 2, side: "right", labelAt: "left", kind: "digital", note: "Address bit 1 (DIP pin 2)" },
-    { id: "A2", label: "A2", x: W - 1, y: 3, side: "right", labelAt: "left", kind: "digital", note: "Address bit 2 (DIP pin 3)" },
-    { id: "VCC", label: "VCC", x: 3, y: 0, side: "top", labelAt: "right", kind: "power", note: "1.7–5.5 V (DIP pin 8)" },
-    { id: "GND", label: "GND", x: 3, y: H, side: "bottom", labelAt: "right", kind: "gnd", note: "DIP pin 4" },
-  ],
-  body: [
-    // Light body so the pin names (drawn inside by the renderer) stay readable, like the MCU symbol.
-    { type: "rect", x: 1, y: 0.5, w: W - 2, h: H - 1, rx: 0.2, fill: "board" },
-    { type: "text", x: W / 2, y: 3.15, text: "{value}", size: 0.4 },
-    { type: "text", x: W / 2, y: 5.2, text: "I²C EEPROM", size: 0.24, muted: true },
-    { type: "text", x: W / 2 + 1.4, y: 0.15, text: "{ref}", size: 0.3, muted: true },
-  ],
-  parts: [],
+  ...icSymbol({
+    title: "24Cxx", subtitle: "I²C EEPROM", width: W, height: H, footprint: chipFootprint(W, H),
+    fields: ["ref", "value"],
+    left: [
+      { id: "SCL", bus: { protocol: "i2c", role: "scl" }, at: 1, number: 6, note: "I²C clock (DIP pin 6)" },
+      { id: "SDA", bus: { protocol: "i2c", role: "sda" }, at: 2, number: 5, note: "I²C data, open drain (DIP pin 5)" },
+      { id: "WP", at: 4, number: 7, note: "Write protect, high = read only (DIP pin 7)" },
+    ],
+    right: [
+      { id: "A0", at: 1, number: 1, note: "Address bit 0 (DIP pin 1)" },
+      { id: "A1", at: 2, number: 2, note: "Address bit 1 (DIP pin 2)" },
+      { id: "A2", at: 3, number: 3, note: "Address bit 2 (DIP pin 3)" },
+    ],
+    top: [
+      { id: "VCC", at: 3, number: 8, note: "1.7–5.5 V (DIP pin 8)" },
+    ],
+    bottom: [
+      { id: "GND", at: 3, number: 4, note: "DIP pin 4" },
+    ],
+  }),
   model: [
     // Supply: a few hundred µA active, and the pins as 3.3 V logic. SDA is open drain: the
     // part pulls low or lets go; SCL, A0–A2 and WP only listen.

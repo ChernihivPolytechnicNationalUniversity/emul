@@ -20,6 +20,7 @@ import { GLOW_OPACITY, glowOf, HALO_OPACITY, visible } from "./led-glow"
 import { selectionOutline } from "./selection-geometry"
 import { bodyBounds } from "@/schematic/body"
 import { toPartFrame, type LeadCut } from "./part-frame"
+import { bodyTextScale } from "./pin-label"
 import { LUCIDE_CLOCK, SOON_BADGE, soonBadge, soonImage, textBoost } from "./body-paint"
 import { readFieldPalette, useThemeName, type FieldPalette } from "./field-palette"
 import { SWITCH_CONTACT_CELLS } from "./pin-marker"
@@ -64,6 +65,7 @@ export type BodyPointerHandler = (e: React.PointerEvent<SVGSVGElement>, objectId
 export type FieldPointerHandler = (e: React.PointerEvent<SVGTextElement>, objectId: string, key: FieldKey) => void
 
 type ComponentViewProps = {
+  definition?: ComponentDef
   object: PlacedObject
   grid: number
   detail: FieldDetail
@@ -101,6 +103,7 @@ function LeadCutMask({ id, cuts, toLocal, w, h }: { id: string; cuts: readonly L
 
 /** Generic renderer: draws any ComponentDef from its body shapes, pins and parts. */
 export const ComponentView = React.memo(function ComponentView({
+  definition,
   object,
   grid,
   detail,
@@ -117,7 +120,7 @@ export const ComponentView = React.memo(function ComponentView({
   leadCuts,
 }: ComponentViewProps) {
   const live = useObjectSim(sim, object.id)
-  const def = getDef(object.def)
+  const def = definition ?? getDef(object.def)
   if (!def) return null
   const w = def.width * grid
   const h = def.height * grid
@@ -125,13 +128,14 @@ export const ComponentView = React.memo(function ComponentView({
   const props = { ...def.defaults, ...object.props }
   if (def.derive) Object.assign(props, def.derive(props))
   const growth = printedGrowth(def)
+  const boost = bodyTextScale(def, detail.textBoost)
   const orientation = orientationOf(object)
   const { rotation, mirror } = orientation
   const levelText = placedText("middle", 0, orientation).angle
   const partText = (x: number, y: number) => uprightAt(x, y, levelText, orientation)
   const damage: Damage | undefined = live.damage
   const centre = bodyCentre(def, orientation)
-  const hit = bodyBounds(def)
+  const hit = def.ic?.frame ?? bodyBounds(def)
   const left = object.x + centre.x * grid - w / 2
   const top = object.y + centre.y * grid - h / 2
 
@@ -157,7 +161,7 @@ export const ComponentView = React.memo(function ComponentView({
       <g className={cn("body", damage && "opacity-50 saturate-0")} mask={leadCuts?.length ? `url(#${leadCutId(object.id)})` : undefined}>
         <HollowBackdrop def={def} grid={grid} />
         {drawnBody(def, orientation).filter((s) => !drawsAsField(s)).map((s, i) => (
-          <Shape key={i} shape={s} g={g} grid={grid} labels={detail.labels} boost={detail.textBoost} growth={growth.get(s)} sheeted={sheeted} props={props} orientation={orientation} />
+          <Shape key={i} shape={s} g={g} grid={grid} labels={detail.labels} boost={boost} growth={growth.get(s)} sheeted={sheeted} props={props} orientation={orientation} />
         ))}
       </g>
       <rect data-hit="" x={hit.x * grid} y={hit.y * grid} width={hit.w * grid} height={hit.h * grid} fill="transparent" pointerEvents="all" className="cursor-move" />
@@ -211,7 +215,7 @@ export const ComponentView = React.memo(function ComponentView({
         </g>
       )}
     </svg>
-    {detail.labels && <Fields object={object} def={def} grid={grid} boost={detail.textBoost} onPointerDown={onFieldPointerDown} />}
+    {detail.labels && <Fields object={object} def={def} grid={grid} boost={def.ic ? Math.min(boost, 1) : boost} onPointerDown={onFieldPointerDown} />}
     </>
   )
 })

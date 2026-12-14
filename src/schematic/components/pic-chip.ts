@@ -1,6 +1,7 @@
 import { PIC_CHIPS, vddMin, type PicProfile } from "@/mcu/pic/chip"
 import { ChipIcon } from "../icons"
-import type { BodyShape, ComponentDef, Element, PinDef, PinKind, PropField } from "../types"
+import { mcuSymbol } from "../ic-symbol"
+import type { ComponentDef, Element, PinKind, PropField } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Claim, Datasheet } from "../types"
 import type { Characteristic } from "../characteristics"
@@ -15,7 +16,6 @@ import type { Characteristic } from "../characteristics"
 type Package = { name: string; pins: [number, string][]; source: string }
 
 const WIDTH = 10
-const TOP = 4
 
 /** Alternate functions for the pin notes (DS40044G Table 3-2). */
 export const PIC_ALT: Record<string, string> = {
@@ -50,47 +50,24 @@ export function picChip(chip: PicProfile, pkg: Package, description: string, id 
   const left: Group[] = [{ names: ["VDD"], kind: "power" }, { names: ["VSS"], kind: "gnd" }, port("A")]
   const right: Group[] = [port("B")]
 
-  const decorations: BodyShape[] = []
-  const column = (groups: Group[], x: number, side: "left" | "right"): PinDef[] => {
-    const pins: PinDef[] = []
-    const out = side === "left" ? -1 : 1
-    let y = TOP
-    for (const [gi, g] of groups.entries()) {
-      if (gi > 0) decorations.push({ type: "path", d: `M${x} ${y - 0.5} h${out * -1.5}`, muted: true })
-      for (const name of g.names) {
-        const nums = byName.get(name) ?? []
-        const isPort = /^R[AB]\d$/.test(name)
-        pins.push({
-          id: name,
-          label: SHORT[name] ? `${name}/${SHORT[name]}` : name,
-          x,
-          y,
-          side,
-          labelAt: side === "left" ? "right" : "left",
-          kind: g.kind ?? (/^RA[0-3]$/.test(name) ? "analog" : "digital"),
-          mcu: isPort ? name : undefined,
-          connector: pkg.name,
-          connectorPin: nums[0],
-          note: PIC_ALT[name] ?? (nums.length > 1 ? `pins ${nums.join(", ")}, joined on the die` : undefined),
-        })
-        decorations.push({ type: "text", x: x + out * 1.1, y: y - 0.32, text: String(nums[0]), size: 0.22, muted: true })
-        y++
+  const symbol = mcuSymbol({
+    width: WIDTH, title: chip.name, subtitle: `PIC16 · ${pkg.name}`,
+    left, right,
+    pin(name, groupKind) {
+      const nums = byName.get(name) ?? []
+      const isPort = /^R[AB]\d$/.test(name)
+      return {
+        id: name,
+        label: SHORT[name] ? `${name}/${SHORT[name]}` : name,
+        kind: groupKind ?? (/^RA[0-3]$/.test(name) ? "analog" : "digital"),
+        mcu: isPort ? name : undefined,
+        connector: pkg.name,
+        connectorPin: nums[0],
+        note: PIC_ALT[name] ?? (nums.length > 1 ? `pins ${nums.join(", ")}, joined on the die` : undefined),
       }
-      y++
-    }
-    return pins
-  }
-  const pins: PinDef[] = [...column(left, 0, "left"), ...column(right, WIDTH, "right")]
-  const height = Math.max(...pins.map((p) => p.y)) + 1
-  const body: BodyShape[] = [
-    { type: "rect", x: 0, y: 0, w: WIDTH, h: height, rx: 0.2, fill: "board" },
-    { type: "circle", cx: 0.8, cy: 0.8, r: 0.22, fill: "foreground" },
-    { type: "text", x: WIDTH / 2, y: 1.2, text: "{ref}", size: 0.45 },
-    { type: "text", x: WIDTH / 2, y: 2.05, text: chip.name, size: 0.5 },
-    { type: "text", x: WIDTH / 2, y: 2.8, text: `PIC16 · ${pkg.name}`, size: 0.3, muted: true },
-    { type: "path", d: `M0.6 ${TOP - 0.6} H${WIDTH - 0.6}`, muted: true },
-    ...decorations,
-  ]
+    },
+  })
+  const { pins } = symbol
   const pads = pins.filter((p) => p.mcu).map((p) => p.id)
   const e = chip.electrical
   const vddText = `${chip.lowVoltage ? e.vddMinLf : e.vddMin}–${e.vddMax} V`
@@ -102,11 +79,7 @@ export function picChip(chip: PicProfile, pkg: Package, description: string, id 
     category: "mcus",
     icon: ChipIcon,
     prefix: "DD",
-    width: WIDTH,
-    height,
-    body,
-    pins,
-    parts: [],
+    ...symbol,
     model: [{ kind: "GND", node: "VSS" }, ...picMcuModel(chip, { vdd: "VDD", gnd: "VSS", pads })],
     hideIdle: true,
     chip: chip.id,

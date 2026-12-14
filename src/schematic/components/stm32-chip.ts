@@ -1,7 +1,8 @@
 import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
 import { ChipIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import type { BodyShape, ComponentDef, Element, PinDef, PinKind } from "../types"
+import { mcuSymbol } from "../ic-symbol"
+import type { ComponentDef, Element, PinKind } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Claim, Datasheet } from "../types"
 import type { Characteristic } from "../characteristics"
@@ -27,8 +28,6 @@ type Package = { name: string; pins: [number, string][]; source: string; leftPor
 
 /** Body width in cells: room for two pin-name columns and the title block. */
 const WIDTH = 12
-/** First pin row; the title block sits above. */
-const TOP = 4
 
 const PIN_NOTES: Record<string, string> = {
   PH0: "OSC_IN",
@@ -82,51 +81,24 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
   ]
   const right: Group[] = ports.slice(half)
 
-  /** Package pin numbers drawn over the stubs, and thin rules between pin groups. */
-  const decorations: BodyShape[] = []
-  const column = (groups: Group[], x: number, side: "left" | "right"): PinDef[] => {
-    const pins: PinDef[] = []
-    const out = side === "left" ? -1 : 1
-    let y = TOP
-    for (const [gi, g] of groups.entries()) {
-      if (gi > 0) decorations.push({ type: "path", d: `M${x} ${y - 0.5} h${out * -1.5}`, muted: true })
-      for (const name of g.names) {
-        const nums = byName.get(name) ?? []
-        const isPort = /^P[A-K]\d+$/.test(name)
-        pins.push({
-          id: name,
-          label: name,
-          x,
-          y,
-          side,
-          labelAt: side === "left" ? "right" : "left",
-          kind: g.kind ?? "digital",
-          mcu: isPort ? name : undefined,
-          connector: pkg.name,
-          connectorPin: nums[0],
-          note: PIN_NOTES[name] ?? (nums.length > 1 ? `all ${nums.length} ${name} pads: pins ${nums.join(", ")}` : undefined),
-        })
-        decorations.push({ type: "text", x: x + out * 1.1, y: y - 0.32, text: String(nums[0]), size: 0.22, muted: true })
-        y++
+  const symbol = mcuSymbol({
+    width: WIDTH, title: chip.name, subtitle: `${chip.core.name} · ${pkg.name}`,
+    left, right,
+    pin(name, groupKind) {
+      const nums = byName.get(name) ?? []
+      const isPort = /^P[A-K]\d+$/.test(name)
+      return {
+        id: name,
+        label: name,
+        kind: groupKind ?? "digital",
+        mcu: isPort ? name : undefined,
+        connector: pkg.name,
+        connectorPin: nums[0],
+        note: PIN_NOTES[name] ?? (nums.length > 1 ? `all ${nums.length} ${name} pads: pins ${nums.join(", ")}` : undefined),
       }
-      y++
-    }
-    return pins
-  }
-
-  const pins: PinDef[] = [...column(left, 0, "left"), ...column(right, WIDTH, "right")]
-  const height = Math.max(...pins.map((p) => p.y)) + 1
-
-  const body: BodyShape[] = [
-    { type: "rect", x: 0, y: 0, w: WIDTH, h: height, rx: 0.2, fill: "board" },
-    // Pin-1 mark in the corner, as on the package.
-    { type: "circle", cx: 0.8, cy: 0.8, r: 0.22, fill: "foreground" },
-    { type: "text", x: WIDTH / 2, y: 1.2, text: "{ref}", size: 0.45 },
-    { type: "text", x: WIDTH / 2, y: 2.05, text: chip.name, size: 0.5 },
-    { type: "text", x: WIDTH / 2, y: 2.8, text: `${chip.core.name} · ${pkg.name}`, size: 0.3, muted: true },
-    { type: "path", d: `M0.6 ${TOP - 0.6} H${WIDTH - 0.6}`, muted: true },
-    ...decorations,
-  ]
+    },
+  })
+  const { pins } = symbol
 
   const model: Element[] = [
     { kind: "SHORT", nodes: ["VSS", "VSSA"].filter(has) },
@@ -147,11 +119,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
     category: "mcus",
     icon: ChipIcon,
     prefix: "DD",
-    width: WIDTH,
-    height,
-    body,
-    pins,
-    parts: [],
+    ...symbol,
     model,
     hideIdle: true,
     chip: chip.id,
