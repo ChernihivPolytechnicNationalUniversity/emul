@@ -33,11 +33,9 @@ const NO_KINDS: ReadonlySet<PinKind> = new Set()
 
 const sameOut = (a: WirePin, b: WirePin) => a.out === b.out || (!!a.out && !!b.out && a.out.x === b.out.x && a.out.y === b.out.y)
 
-const samePinEntry = (a: WirePin, b: WirePin) => a === b || (a.key === b.key && a.at.x === b.at.x && a.at.y === b.at.y && !!a.socket === !!b.socket && a.kind === b.kind && sameOut(a, b))
+const sameLayer = (a: WirePin, b: WirePin) => !!a.under === !!b.under && !!a.aloft === !!b.aloft
 
-const isJunction = (v: Vertex) => v.ends.size + v.pins.size >= 3
-
-const isDangling = (v: Vertex) => v.ends.size === 1 && v.pins.size === 0
+const samePinEntry = (a: WirePin, b: WirePin) => a === b || (a.key === b.key && a.at.x === b.at.x && a.at.y === b.at.y && !!a.socket === !!b.socket && a.kind === b.kind && sameOut(a, b) && sameLayer(a, b))
 
 const isNet = (net: Net) => net.segments.size > 0 || net.pins.size > 1
 
@@ -133,7 +131,7 @@ export class WireGraph {
     const seen = new Set<string>()
     for (const p of pins) {
       const was = this.pins.get(p.key)
-      if (!was || seen.has(p.key) || !moved(was.at, p.at) || !!was.socket !== !!p.socket || was.kind !== p.kind || !sameOut(was, p)) return null
+      if (!was || seen.has(p.key) || !moved(was.at, p.at) || !!was.socket !== !!p.socket || was.kind !== p.kind || !sameOut(was, p) || !sameLayer(was, p)) return null
       seen.add(p.key)
     }
     return shift
@@ -262,6 +260,44 @@ export class WireGraph {
 
   private keyAt(p: Point): PointCode { return this.moved.x || this.moved.y ? exactPointCode({ x: p.x - this.moved.x, y: p.y - this.moved.y }) : exactPointCode(p) }
 
+  /**
+   * Whether a pin at this vertex is covered. A breadboard's hole (`under`) touches nothing when a
+   * pin that stands clear of it (`aloft`, a Nano's ICSP header) is over it, shut by the board on
+   * it; nor when a wire only lies across it, bending or meeting another there: only a wire's tip,
+   * or a part's pin, goes into a hole.
+   */
+  private coveredAt(v: Vertex): ((key: string) => boolean) | null {
+    let under = false
+    let aloft = false
+    let plugged = false
+    for (const key of v.pins) {
+      const p = this.pins.get(key)
+      if (p?.under) under = true
+      else if (p?.aloft) aloft = true
+      else plugged = true
+    }
+    if (!under) return null
+    const lying = v.ends.size >= 2 && !plugged
+    return aloft || lying ? (key) => !!this.pins.get(key)?.under : null
+  }
+
+  /** The pins at a vertex that touch what meets there: all but the covered. */
+  private liveCount(v: Vertex): number {
+    const covered = this.coveredAt(v)
+    if (!covered) return v.pins.size
+    let n = 0
+    for (const key of v.pins) if (!covered(key)) n++
+    return n
+  }
+
+  private isJunction(v: Vertex) {
+    return v.ends.size + this.liveCount(v) >= 3
+  }
+
+  private isDangling(v: Vertex) {
+    return v.ends.size === 1 && this.liveCount(v) === 0
+  }
+
   private vertexAt(p: Point): Vertex {
     const key = this.keyAt(p)
     let v = this.vertices.get(key)
@@ -309,9 +345,10 @@ export class WireGraph {
     this.release(key)
   }
 
-  private flood(start: Vertex, visited: Set<PointCode>): { net: Net; olds: Set<string> } {
+  private flood(start: Vertex, visited: Set<PointCode>): { net: Net; olds: Set<string>; covered: string[] } {
     const net: Net = { segments: new Set(), pins: new Set() }
     const olds = new Set<string>()
+    const covered: string[] = []
     const note = (old: string | undefined) => {
       if (old !== undefined) olds.add(old)
     }
@@ -319,7 +356,13 @@ export class WireGraph {
     visited.add(exactPointCode(start.at))
     while (stack.length) {
       const v = stack.pop()!
+      const shut = this.coveredAt(v)
       for (const key of v.pins) {
+        if (shut?.(key)) {
+          covered.push(key)
+          note(this.netOfPin.get(key))
+          continue
+        }
         net.pins.add(key)
         note(this.netOfPin.get(key))
       }
@@ -336,14 +379,15 @@ export class WireGraph {
         }
       }
     }
-    return { net, olds }
+    return { net, olds, covered }
   }
 
   private reflood(starts: readonly Vertex[]) {
     const visited = new Set<PointCode>()
-    const found: { net: Net; olds: Set<string> }[] = []
+    const found: { net: Net; olds: Set<string>; covered: string[] }[] = []
     for (const start of starts) if (!visited.has(exactPointCode(start.at))) found.push(this.flood(start, visited))
     for (const { olds } of found) for (const old of olds) this.members.delete(old)
+    for (const { covered } of found) for (const key of covered) this.netOfPin.delete(key)
     const claimed = new Set<string>()
     for (const { net, olds } of found) {
       if (!isNet(net)) {
@@ -366,9 +410,9 @@ export class WireGraph {
 
   private restatus(key: PointCode, point: Point) {
     const v = this.vertices.get(key)
-    if (v && isJunction(v)) this.junctionPoints.set(key, point)
+    if (v && this.isJunction(v)) this.junctionPoints.set(key, point)
     else this.junctionPoints.delete(key)
-    if (v && isDangling(v)) this.danglingPoints.set(key, point)
+    if (v && this.isDangling(v)) this.danglingPoints.set(key, point)
     else this.danglingPoints.delete(key)
   }
 

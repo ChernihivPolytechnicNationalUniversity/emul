@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { allDefs } from "@/schematic/registry"
 import { hasDatasheet } from "@/schematic/datasheets"
 import { formatNumber, type KindId, type Level } from "@/schematic/characteristics"
-import type { ComponentDef } from "@/schematic/types"
+import { isMcuBoard, type ComponentDef } from "@/schematic/types"
 
 /**
  * How much each part says about itself: characteristics, modelled and not-modelled claims, each
@@ -54,7 +54,7 @@ function problems(def: ComponentDef): string[] {
 
   // A board's card and its characteristics are one truth.
   const board = def.board
-  if (board && rows.length) {
+  if (board && isMcuBoard(board) && rows.length) {
     const top = (kind: KindId) => {
       const v = rows.find((c) => c.kind === kind)?.value
       return v && (num(v.max) ?? num(v.typ) ?? num(v.min))

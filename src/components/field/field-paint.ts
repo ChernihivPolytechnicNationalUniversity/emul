@@ -1,4 +1,5 @@
-import { bodyCentre, objectRect, orientationOf, stretchedLeads, toPath, trimRouteEnds, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
+import { bodyCentre, objectRect, orientationOf, pinPoint, stretchedLeads, toPath, trimRouteEnds, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
+import { JUMPER, jumperInk, jumpersOn, type PlacedJumper } from "@/schematic/jumpers"
 import { runPath } from "@/schematic/wire-look"
 import { getDef } from "@/schematic/registry"
 import type { ComponentDef, PlacedObject } from "@/schematic/types"
@@ -326,6 +327,32 @@ function onLayer(context: CanvasRenderingContext2D, layer: Layer | null, size: {
   context.restore()
 }
 
+/** A breadboard's jumper wires in world units, as JumperShape draws them on the field. */
+function paintJumpers(target: CanvasRenderingContext2D, object: PlacedObject, jumpers: readonly PlacedJumper[], grid: number, colorFor: (key: WireColorKey) => string, dark: boolean) {
+  const line = (from: Point, to: Point, width: number, style: string) => {
+    target.beginPath()
+    target.moveTo(from.x, from.y)
+    target.lineTo(to.x, to.y)
+    target.lineWidth = width
+    target.strokeStyle = style
+    target.stroke()
+  }
+  target.lineCap = "round"
+  for (const { jumper, a, b } of jumpers) {
+    const p = pinPoint(object, a.id, grid)
+    const q = pinPoint(object, b.id, grid)
+    if (!p || !q) continue
+    const length = Math.hypot(q.x - p.x, q.y - p.y) || 1
+    const tip = Math.min(JUMPER.tip * grid, length / 3)
+    const along = { x: ((q.x - p.x) / length) * tip, y: ((q.y - p.y) / length) * tip }
+    const i1 = { x: p.x + along.x, y: p.y + along.y }
+    const i2 = { x: q.x - along.x, y: q.y - along.y }
+    line(p, q, JUMPER.lead * grid, dark ? "#71717a" : "#a1a1aa")
+    line(i1, i2, (JUMPER.width + 2 * JUMPER.rim) * grid, dark ? "rgba(255, 255, 255, 0.4)" : "rgba(0, 0, 0, 0.45)")
+    line(i1, i2, JUMPER.width * grid, jumperInk(jumper.color, colorFor))
+  }
+}
+
 export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, layer }: FieldPaint) {
   raster.setPalette(readFieldPalette(host, theme))
   const size = { width: Math.max(1, Math.round(view.w * pixels)), height: Math.max(1, Math.round(view.h * pixels)) }
@@ -397,6 +424,14 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
         symbol.width,
         symbol.height,
       )
+      // A breadboard's jumpers are its props, not its symbol: drawn on it, under what comes next.
+      const jumpers = jumpersOn(def, object.props)
+      if (jumpers.length) {
+        target.save()
+        world(target)
+        paintJumpers(target, object, jumpers, grid, colorFor, theme === "dark")
+        target.restore()
+      }
     }
     if (!turned || !marks) return
     target.save()

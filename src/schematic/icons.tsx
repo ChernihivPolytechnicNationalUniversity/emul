@@ -249,6 +249,16 @@ export const BoardIcon = make(
 )
 
 
+/** A breadboard seen from above: two blocks of holes either side of the channel, a rail along each edge. */
+export const BreadboardIcon = make(
+  "BreadboardIcon",
+  <>
+    <rect x={2} y={4} width={20} height={16} rx={1.5} />
+    <path d="M4.5 6.75h15M4.5 17.25h15" strokeWidth={1} />
+    {[6, 10, 14, 18].flatMap((x) => [9.5, 14.5].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r={1.1} fill="currentColor" stroke="none" />))}
+  </>,
+)
+
 export const BuzzerIcon = make("BuzzerIcon", <path d="M4 8h16M5 8a7 7 0 0 0 14 0M9 14.3V21M15 14.3V21M3.5 18h3M5 16.5v3M9.5 4.6a4 4 0 0 1 5 0" />)
 
 export const OpAmpIcon = make("OpAmpIcon", <path d="M6 4l14 8-14 8zM2 9h4M2 15h4M20 12h2M8 9h3M8 15h3M9.5 13.5v3" />)

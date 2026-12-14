@@ -24,7 +24,7 @@ import type { PartMeta } from "@/schematic/registry"
 import type { HdlLanguage } from "emul-shared/hdl"
 import { HdlIcon } from "@/schematic/icons"
 import { isModified } from "@/schematic/hdl"
-import { ensureDefs, getMeta, isOffered } from "@/schematic/registry"
+import { ensureDefs, getDefsVersion, getMeta, isOffered, subscribeDefs } from "@/schematic/registry"
 import { BoardTile } from "./BoardTile"
 import { useQuickLists } from "./recents"
 import { Actions, clickEndsDrag, useDragOut, usePaletteActions, type PaletteActions } from "./palette-actions"
@@ -203,6 +203,8 @@ function QuickChip({ def }: { def: PartMeta }) {
 
 /** Favourite or recent parts: round chips with the part's icon and name, wrapping. */
 function QuickStrip({ label, ids, action }: { label: string; ids: readonly string[]; action?: React.ReactNode }) {
+  // A size made to measure is a part once its file is here: show it when it comes.
+  React.useSyncExternalStore(subscribeDefs, getDefsVersion)
   const defs = ids.flatMap((id) => (isOffered(id) ? (getMeta(id) ?? []) : []))
   if (defs.length === 0) return null
   return (

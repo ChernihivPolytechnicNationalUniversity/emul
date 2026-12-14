@@ -369,6 +369,8 @@ export const arduinoNano: ComponentDef = {
   model,
   hideIdle: true,
   pinsAreSockets: true,
+  // The two rows of header pins point down into a breadboard; ICSP points up, and the USB side's TX and RX are the PC's.
+  plugsIn: ["J1", "J2"],
   chip: ATMEGA328P.id,
   mcuPower: V5,
   mcuReset: RESET,

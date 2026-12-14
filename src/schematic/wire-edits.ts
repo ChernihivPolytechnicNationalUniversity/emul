@@ -44,7 +44,7 @@ const segmentsAlong = (pts: readonly Point[], color: WireColorKey | undefined, n
 
 function conductorsOf(doc: Schematic, view: WireNets, pins: readonly WirePin[]): Conductors {
   const conductors = new Conductors()
-  for (const p of pins) conductors.addFixed({ at: p.at, net: view.netOfPin(p.key) ?? `pin:${p.key}`, socket: !!p.socket, ...(p.out && !p.shunt && { along: p.out }) })
+  for (const p of pins) conductors.addFixed({ at: p.at, net: view.netOfPin(p.key) ?? `pin:${p.key}`, socket: !!p.socket, ...(p.out && !p.shunt && { along: p.out }), ...(p.under && { under: true }) })
   doc.wires.forEach((s, i) => conductors.lay(i, view.netOfSegment(s.id) ?? `wire:${s.id}`, [s.a, s.b]))
   return conductors
 }

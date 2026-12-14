@@ -365,7 +365,8 @@ class Field {
     if (Number.isInteger(i) && Number.isInteger(j)) {
       if (i < 0 || j < 0 || i >= this.cols || j >= this.rows) return
       const cell = j * this.cols + i
-      this.node[cell] |= connects ? NO_TURN : !p.socket || !p.out || taken ? STOP : p.shunt ? NO_TURN | NO_H | NO_V : NO_TURN | (horizontalOut ? NO_V : NO_H)
+      // A breadboard's hole: a wire goes over it either way, and turns there only by ending in it.
+      this.node[cell] |= connects ? NO_TURN : !p.socket || taken ? STOP : p.under ? NO_TURN : !p.out ? STOP : p.shunt ? NO_TURN | NO_H | NO_V : NO_TURN | (horizontalOut ? NO_V : NO_H)
       if (p.shunt) this.lead([p.at, plus(p.at, p.shunt, 1)])
       return
     }

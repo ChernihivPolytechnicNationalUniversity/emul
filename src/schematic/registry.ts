@@ -4,7 +4,7 @@ import { withPadClasses } from "./mcu-model"
 import * as ICONS from "./icons"
 import type { Icon } from "./icons"
 import { CATALOGUE } from "./catalogue.gen"
-import { PART_FILES } from "./parts"
+import { MADE_TO_MEASURE, PART_FILES } from "./parts"
 
 /**
  * The parts, known two ways. The catalogue (generated, small) names every part, its group, size
@@ -28,6 +28,8 @@ const fileOf = new Map(CATALOGUE.map((e) => [e.id, e.file]))
 const byId = new Map<string, ComponentDef>()
 const loading = new Map<string, Promise<void>>()
 const loaded: string[] = []
+/** Per file that makes parts to measure, once it has loaded: what makes them. */
+const makers = new Map<string, (id: string) => ComponentDef | undefined>()
 
 const library = new Map<string, { module: HdlModule; def: ComponentDef | null }>()
 const listeners = new Set<() => void>()
@@ -36,14 +38,39 @@ let libraryVersion = 0
 const defListeners = new Set<() => void>()
 let defsVersion = 0
 
-/** A part's full definition, or undefined while its file has not loaded (or for an id nobody knows). */
-export function getDef(id: string): ComponentDef | undefined {
-  return byId.get(id) ?? library.get(id)?.def ?? undefined
+/** The file a part comes from: the catalogue's word, or the file that makes parts of its kind to measure. */
+function fileFor(id: string): string | undefined {
+  const listed = fileOf.get(id)
+  if (listed) return listed
+  for (const prefix in MADE_TO_MEASURE) if (id.startsWith(prefix)) return MADE_TO_MEASURE[prefix]
+  return undefined
 }
 
-/** What the palette, search and menus need of a part: there from the start, no file to wait for. */
+/** A part made to measure, once its file is here: made the first time it is asked for, the same definition after. */
+function madeDef(id: string): ComponentDef | undefined {
+  const file = fileFor(id)
+  const make = file === undefined ? undefined : makers.get(file)
+  const def = make?.(id)
+  // An id spelt otherwise than its file spells it (a leading zero) is no part: one size, one id.
+  if (!def || def.id !== id) return undefined
+  const ready = withPadClasses(def)
+  byId.set(id, ready)
+  return ready
+}
+
+/** A part's full definition, or undefined while its file has not loaded (or for an id nobody knows). */
+export function getDef(id: string): ComponentDef | undefined {
+  return byId.get(id) ?? library.get(id)?.def ?? madeDef(id)
+}
+
+/** What the palette, search and menus need of a part: there from the start, no file to wait for (a size made to measure: once its file is here). */
 export function getMeta(id: string): PartMeta | ComponentDef | undefined {
-  return metaById.get(id) ?? library.get(id)?.def ?? undefined
+  return metaById.get(id) ?? library.get(id)?.def ?? madeDef(id)
+}
+
+/** Whether an id names a size made to measure (a breadboard of any length): a part once its file has loaded, and not before. */
+export function isMadeToMeasure(id: string): boolean {
+  return !fileOf.has(id) && fileFor(id) !== undefined
 }
 
 export function isOffered(id: string): boolean {
@@ -55,8 +82,9 @@ function loadFile(file: string): Promise<void> {
   let pending = loading.get(file)
   if (!pending) {
     const load = PART_FILES[file]
-    pending = load().then(({ defs }) => {
+    pending = load().then(({ defs, made }) => {
       for (const def of defs) byId.set(def.id, withPadClasses(def))
+      if (made) makers.set(file, made)
       loaded.push(file)
       defsVersion++
       for (const l of defListeners) l()
@@ -71,14 +99,15 @@ function loadFile(file: string): Promise<void> {
 /**
  * Load the files these parts live in. Null when every one is here already, so a caller that has
  * nothing to wait for goes on in the same tick. Ids the catalogue does not know (HDL modules, a
- * part from a newer version) are passed over: getDef answers for them as before.
+ * part from a newer version) are passed over: getDef answers for them as before. A size made to
+ * measure loads the file that makes it.
  */
 export function ensureDefs(ids: Iterable<string>): Promise<void> | null {
   const files = new Set<string>()
   for (const id of ids) {
-    if (byId.has(id)) continue
-    const file = fileOf.get(id)
-    if (file) files.add(file)
+    if (getDef(id)) continue
+    const file = fileFor(id)
+    if (file !== undefined && (fileOf.has(id) || !loaded.includes(file))) files.add(file)
   }
   return files.size ? Promise.all([...files].map(loadFile)).then(() => {}) : null
 }
@@ -133,7 +162,8 @@ export function allDefs(): ComponentDef[] {
 export function need(id: string): ComponentDef {
   const def = getDef(id)
   if (def) return def
-  if (fileOf.has(id)) throw new MissingDefs([id])
+  const file = fileFor(id)
+  if (fileOf.has(id) || (file !== undefined && !loaded.includes(file))) throw new MissingDefs([id])
   throw new Error(`Unknown part "${id}"`)
 }
 
@@ -153,7 +183,7 @@ export async function withDefs<T>(build: () => T): Promise<T> {
     } catch (e) {
       if (!(e instanceof MissingDefs)) throw e
       await ensureDefs(e.ids)
-      const still = e.ids.filter((id) => !byId.has(id))
+      const still = e.ids.filter((id) => !getDef(id))
       if (still.length) throw new Error(`The catalogue puts ${still.join(", ")} in a file that does not define it: run pnpm catalogue`)
     }
   }

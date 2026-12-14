@@ -358,7 +358,8 @@ type Inner = { def: string; pin: PinDef; outer: PinDef; d: Point; passed: number
 function innerRowPins(): Inner[] {
   const out: Inner[] = []
   for (const def of allDefs()) {
-    if (!def.pinsAreSockets) continue
+    // A breadboard's holes are no header: a wire passes over them any way (tests/sim/breadboard.test.ts).
+    if (!def.pinsAreSockets || def.underlay) continue
     const byPoint = new Map(def.pins.map((p) => [`${p.x},${p.y}`, p]))
     const size = objectSize(def)
     for (const p of def.pins) {

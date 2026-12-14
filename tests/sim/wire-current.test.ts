@@ -6,7 +6,7 @@ import { samePoint } from "@/schematic/wires/segment"
 import { builder } from "@/schematic/builder"
 import { allDefs, getDef } from "@/schematic/registry"
 import { circuitOf, runsOf, type FlowGraph } from "@/schematic/circuit"
-import { pinKey, type ComponentDef, type LegacyWire as Wire, type PlacedObject, type Schematic } from "@/schematic/types"
+import { isMcuBoard, pinKey, type ComponentDef, type LegacyWire as Wire, type PlacedObject, type Schematic } from "@/schematic/types"
 import { Engine, GMIN } from "@/sim/engine"
 import { FlowSolver, type FlowNet } from "@/sim/flow"
 import { SimLoop, type Snapshot } from "@/sim/loop"
@@ -325,7 +325,7 @@ describe("every board and bare chip in the catalogue, fed on each pin of its sup
     const ground = [...groundTiesOf(def).keys()][0]
     const groundPins = pinsWith(def, ground)
     const supplyPins = pinsWith(def, def.mcuPower!)
-    const volts = def.board?.volts ?? 3.3
+    const volts = def.board && isMcuBoard(def.board) ? def.board.volts : 3.3
     it(`${def.id}: ${volts} V across ${supplyPins.length} supply × ${groundPins.length} ground pins`, () => {
       const cases = [...groundPins.map((g) => [supplyPins[0], g] as const), ...supplyPins.slice(1).map((s) => [s, groundPins[0]] as const)]
       expect.soft(cases.length, "the board has a supply and a ground pin to wire").toBeGreaterThan(0)

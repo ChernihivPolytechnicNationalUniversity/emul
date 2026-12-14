@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { pushRecent, toggleFavourite, readIds, RECENT_KEEP } from "@/components/palette/recents"
 import { hdlCreateMatch } from "@/components/palette/search"
 
@@ -30,6 +30,12 @@ describe("saved lists", () => {
     expect(readIds("{}")).toEqual([])
     expect(readIds("not json")).toEqual([])
     expect(readIds(null)).toEqual([])
+  })
+
+  it("keep a breadboard of a length the palette does not list, though a page has not loaded its file yet", async () => {
+    vi.resetModules()
+    const fresh = await import("@/components/palette/recents")
+    expect(fresh.readIds('["breadboard-40","no-such-part","resistor"]')).toEqual(["breadboard-40", "resistor"])
   })
 })
 

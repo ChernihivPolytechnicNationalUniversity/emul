@@ -46,6 +46,7 @@ function powerLabel(p: PowerStatus): string {
 }
 import { LiveReadings } from "./LiveReadings"
 import { RangeEditor } from "./RangeEditor"
+import { JumperList } from "./JumperList"
 import { Ds18b20Panel } from "./Ds18b20Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
@@ -260,7 +261,9 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
               )}
               {def.fields?.map((f) => (
                 <PropEditor
-                  key={f.key}
+                  // A select whose choices change with the part (a breadboard's sizes) starts afresh: Base UI's
+                  // select, its list changed under it, would put back the value it was first given.
+                  key={f.type === "select" ? `${f.key}:${f.options.map((o) => o.value).join("|")}` : f.key}
                   field={f}
                   value={object.props?.[f.key] ?? def.defaults?.[f.key] ?? ""}
                   onChange={(v) => onChange(object.id, { [f.key]: v })}
@@ -272,6 +275,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
               </Field>
             </FieldGroup>
           </Section>
+          {def.jumpers && (
+            <Section id="jumpers" label="Jumpers" sections={sections}>
+              <JumperList def={def} object={object} onChange={(jumpers) => onChange(object.id, { jumpers })} />
+            </Section>
+          )}
             </TabsPanel>
             <TabsPanel value="part">
               <PartTab def={def} />

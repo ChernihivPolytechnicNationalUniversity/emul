@@ -4,6 +4,7 @@ import { CATEGORIES, categoryLabel, isPaletteCategory } from "@/schematic/catego
 import * as icons from "@/schematic/icons"
 import { getDef, allDefs } from "@/schematic/registry"
 import { FAMILIES, familyOf, pinLayout, swapsFor } from "@/schematic/families"
+import { isMcuBoard } from "@/schematic/types"
 
 // The palette's rules, checked for every part so that a new part cannot break them:
 // a closed set of groups in a fixed order, names that fit a palette row, no clashes, English
@@ -58,14 +59,21 @@ describe("boards", () => {
       }
       expect.soft(card, `${def.id}: give it a board card`).toBeDefined()
       if (!card) continue
-      expect.soft(card.vendor.trim(), def.id).toBeTruthy()
-      // Search finds a board by its MCU: the tile's MCU is one of its keywords.
-      expect.soft(def.keywords ?? [], `${def.id}: ${card.mcu} among the keywords`).toContain(card.mcu)
-      expect.soft(card.mhz, def.id).toBeGreaterThan(0)
       expect.soft(card.tags.length, `${def.id}: two tags at most`).toBeLessThanOrEqual(2)
       for (const tag of card.tags) expect.soft(tag.length, `${def.id}: "${tag}"`).toBeLessThanOrEqual(10)
       // A photo of the real board: the drawing alone does not tell a beginner which board is on the desk.
       expect.soft(existsSync(`public/boards/${card.photo}`), `${def.id}: public/boards/${card.photo}`).toBe(true)
+      if (!isMcuBoard(card)) {
+        // A board with nothing to run (a breadboard) says what it holds: a line on the tile, facts on the card.
+        expect.soft(card.summary.trim(), def.id).toBeTruthy()
+        expect.soft(card.facts.length, def.id).toBeGreaterThan(0)
+        expect.soft(def.chip, `${def.id}: a board with an MCU names it on its card`).toBeUndefined()
+        continue
+      }
+      expect.soft(card.vendor.trim(), def.id).toBeTruthy()
+      // Search finds a board by its MCU: the tile's MCU is one of its keywords.
+      expect.soft(def.keywords ?? [], `${def.id}: ${card.mcu} among the keywords`).toContain(card.mcu)
+      expect.soft(card.mhz, def.id).toBeGreaterThan(0)
     }
   })
 })

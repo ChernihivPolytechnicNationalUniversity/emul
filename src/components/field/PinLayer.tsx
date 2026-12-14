@@ -2,6 +2,8 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { objectPins, objectSize, orientationOf, routeBox, touches, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
+import { JUMPER } from "@/schematic/jumpers"
+import { coveredHoles, holesNearJumpers, holesUnderWires, type JumperSkip } from "@/schematic/placement"
 import type { PinKind, PlacedObject } from "@/schematic/types"
 import type { FieldDetail } from "./detail"
 import type { PinPointerHandler } from "./ComponentView"
@@ -98,12 +100,15 @@ type PinLayerProps = {
   onPinPointerDown: PinPointerHandler
   onPinPointerMove: PinPointerHandler
   onPinPointerUp: PinPointerHandler
+  /** A breadboard's jumper being moved: the holes it covered show while it is in hand. */
+  movingJumper?: JumperSkip | null
 }
 
-function PinMarks({ object, grid }: { object: PlacedObject; grid: number }) {
+function PinMarks({ object, grid, covered }: { object: PlacedObject; grid: number; covered?: ReadonlySet<string> }) {
   const r = grid * MARK_CELLS
   const byKind = new Map<PinKind, string[]>()
   for (const { pin, point } of objectPins(object, grid)) {
+    if (covered?.has(pin.id)) continue
     const marks = byKind.get(pin.kind)
     const mark = `M${point.x - r} ${point.y - r}h${r * 2}v${r * 2}h${-r * 2}z`
     if (marks) marks.push(mark)
@@ -138,16 +143,22 @@ export const PinLayer = React.memo(function PinLayer({
   onPinPointerDown,
   onPinPointerMove,
   onPinPointerUp,
+  movingJumper,
 }: PinLayerProps) {
   const g = (v: number) => v * grid
   const wiresAt = React.useMemo(() => wiresAtPins(routes ?? []), [routes])
+  // A breadboard's holes under a part standing on it are the part's: not drawn, not pressed.
+  const holesUnderParts = React.useMemo(() => coveredHoles(objects, grid, movingJumper ?? undefined), [objects, grid, movingJumper])
+  // And those an ordinary wire lies across, and those beside a jumper, which answer a smaller reach.
+  const holesUnderRoutes = React.useMemo(() => holesUnderWires(objects, routes ?? [], grid), [objects, routes, grid])
+  const holesBesideJumpers = React.useMemo(() => holesNearJumpers(objects, grid, movingJumper ?? undefined), [objects, grid, movingJumper])
   if (!detail.pins) {
     if (!detail.pinMarks || detail.canvas) return null
     return (
       <svg data-slot="pins" className="pointer-events-none absolute top-0 left-0 overflow-visible" width={1} height={1}>
         {objects.map((object) => (
           <g key={object.id} data-pins={object.id}>
-            <PinMarks object={object} grid={grid} />
+            <PinMarks object={object} grid={grid} covered={holesUnderParts.get(object.id)} />
           </g>
         ))}
       </svg>
@@ -165,6 +176,9 @@ export const PinLayer = React.memo(function PinLayer({
         const labels = names && def ? pinLabelById(pinLabels(def, orientationOf(object))) : undefined
         const numbered = detail.labels && def !== undefined && selected.has(object.id) && numbersItsPins(def)
         const underCaps = def ? pinsOnSwitchContacts(def) : undefined
+        const hidden = holesUnderParts.get(object.id)
+        const underWire = holesUnderRoutes.get(object.id)
+        const besideJumper = holesBesideJumpers.get(object.id)
         const labelled: Knockout[] = []
         if (labels) {
           for (const { key, pin, point } of pins) {
@@ -213,6 +227,9 @@ export const PinLayer = React.memo(function PinLayer({
           )}
           {labelled.length > 0 && <LabelKnockouts items={labelled} grid={grid} />}
           {pins.map(({ key, pin, point }) => {
+            if (hidden?.has(pin.id) || underWire?.has(pin.id)) return null
+            const beside = besideJumper?.get(pin.id)
+            const reach = beside === undefined ? (pin.kind === "node" ? 0.22 : 0.45) : Math.max(0.15, Math.min(0.45, beside - JUMPER.width / 2 - JUMPER.rim - 0.02))
             const live = connected(key)
             const contact = contacts.has(key)
             const color = live ? netColor?.(key) : undefined
@@ -228,12 +245,12 @@ export const PinLayer = React.memo(function PinLayer({
                 key={key}
                 data-object={object.id}
                 data-pin={pin.id}
-                className="group/pin pointer-events-auto cursor-precise"
+                className={cn("group/pin cursor-precise", beside === undefined ? "pointer-events-auto" : "pointer-events-none")}
                 onPointerDown={(e) => onPinPointerDown(e, object.id, pin.id)}
                 onPointerMove={(e) => onPinPointerMove(e, object.id, pin.id)}
                 onPointerUp={(e) => onPinPointerUp(e, object.id, pin.id)}
               >
-                <circle cx={point.x} cy={point.y} r={g(pin.kind === "node" ? 0.22 : 0.45)} className="fill-transparent stroke-none" />
+                <circle cx={point.x} cy={point.y} r={g(reach)} className={cn("fill-transparent stroke-none", beside !== undefined && "pointer-events-auto")} />
                 {marker && <circle
                   data-marker=""
                   cx={point.x}

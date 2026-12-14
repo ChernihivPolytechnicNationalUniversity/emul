@@ -6,7 +6,13 @@ export const HALF_CELL = GRID / 2
 
 export type WireSegment = { readonly id: string; readonly a: Readonly<Point>; readonly b: Readonly<Point>; readonly color?: WireColorKey }
 
-export type WirePin = { readonly key: string; readonly at: Readonly<Point>; readonly socket?: boolean; readonly kind?: PinKind; readonly out?: Readonly<Point>; readonly shunt?: Readonly<Point> }
+/**
+ * `under`: a hole of a board parts stand on (a breadboard), with no way out of its own: a wire
+ * passes over it any way without touching it, and an `aloft` pin on it covers it, so that it
+ * touches nothing there. `aloft`: a socketed board's pin that stands clear of what is under the
+ * board (`ComponentDef.plugsIn`).
+ */
+export type WirePin = { readonly key: string; readonly at: Readonly<Point>; readonly socket?: boolean; readonly kind?: PinKind; readonly out?: Readonly<Point>; readonly shunt?: Readonly<Point>; readonly under?: boolean; readonly aloft?: boolean }
 
 export type LineKey = number | string
 
@@ -49,7 +55,7 @@ export const isDiagonal = (s: Pick<WireSegment, "a" | "b">) => s.a.x !== s.b.x &
 
 export const isOrthogonal = (s: Pick<WireSegment, "a" | "b">) => (s.a.x === s.b.x) !== (s.a.y === s.b.y)
 
-export const passesAlongItsRow = (pin: WirePin, s: Pick<WireSegment, "a" | "b">) => !!pin.socket && !pin.shunt && !!pin.out && (s.a.y === s.b.y ? pin.out.y === 0 : s.a.x === s.b.x && pin.out.x === 0)
+export const passesAlongItsRow = (pin: WirePin, s: Pick<WireSegment, "a" | "b">) => !!pin.under || (!!pin.socket && !pin.shunt && !!pin.out && (s.a.y === s.b.y ? pin.out.y === 0 : s.a.x === s.b.x && pin.out.x === 0))
 
 export function greatestDivisor(a: number, b: number): number {
   a = Math.abs(a)

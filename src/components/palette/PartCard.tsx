@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { docUrl, hasDatasheet } from "@/schematic/datasheets"
 import { familyOf, variantLabel } from "@/schematic/families"
 import { ensureDefs, getDef, getDefsVersion, getMeta, subscribeDefs, type PartMeta } from "@/schematic/registry"
-import type { BoardCard, ComponentDef } from "@/schematic/types"
+import { isMcuBoard, type BoardCard, type ComponentDef } from "@/schematic/types"
 import { usePaletteActions } from "./palette-actions"
 import { SpecList, SymbolPreview } from "@/components/parts/PartFacts"
 import { CharacteristicList } from "@/components/parts/Characteristics"
@@ -173,34 +173,38 @@ const LABEL = "text-[11px] font-medium tracking-wide text-muted-foreground upper
 
 /**
  * A board's card, as students pick a board: the real thing and how it stands on the bench, the
- * MCU and what else it carries, its manual and its chip's datasheet, and the chip on its own.
+ * MCU and what else it carries, its manual and its chip's datasheet, and the chip on its own. A
+ * board with no MCU (a breadboard) lists what it holds instead.
  */
 function BoardContent({ meta, board, def }: { meta: PartMeta; board: BoardCard; def: ComponentDef | undefined }) {
   const { activate } = usePaletteActions()
+  const mcu = isMcuBoard(board) ? board : null
   // The bare chip of the board's MCU, when the palette has it: its datasheet is the board's too.
-  const chipId = board.mcu.toLowerCase()
-  const chip = getMeta(chipId)
+  const chipId = mcu?.mcu.toLowerCase()
+  const chip = chipId === undefined ? undefined : getMeta(chipId)
   React.useEffect(() => {
-    if (chip) void ensureDefs([chipId])?.catch(() => {})
+    if (chip && chipId) void ensureDefs([chipId])?.catch(() => {})
   }, [chip, chipId])
-  const chipSheet = getDef(chipId)?.datasheet
+  const chipSheet = chipId === undefined ? undefined : getDef(chipId)?.datasheet
   const chipDoc = hasDatasheet(chipSheet) ? chipSheet.docs[0] : undefined
   const sheet = hasDatasheet(def?.datasheet) ? def.datasheet : undefined
   const manual = sheet?.docs[0]
-  const facts: [string, string | undefined][] = [
-    ["MCU", `${board.mcu} · ${board.core}`],
-    ["Clock", `${board.mhz} MHz`],
-    ["Flash / RAM", board.memory],
-    ["Logic", `${board.volts} V`],
-    ["On board", board.onBoard.join(" · ")],
-    ["Printed", board.printed],
-  ]
+  const facts: [string, string | undefined][] = !isMcuBoard(board)
+    ? board.facts
+    : [
+        ["MCU", `${board.mcu} · ${board.core}`],
+        ["Clock", `${board.mhz} MHz`],
+        ["Flash / RAM", board.memory],
+        ["Logic", `${board.volts} V`],
+        ["On board", board.onBoard.join(" · ")],
+        ["Printed", board.printed],
+      ]
   const link = "inline-flex items-center gap-1 font-medium text-primary hover:underline"
   return (
     <>
       <div className="flex items-baseline gap-2">
         <span className="text-[17px] leading-tight font-semibold">{meta.name}</span>
-        <span className="truncate text-muted-foreground">{[board.alias, board.vendor].filter(Boolean).join(" · ")}</span>
+        <span className="truncate text-muted-foreground">{isMcuBoard(board) ? [board.alias, board.vendor].filter(Boolean).join(" · ") : board.summary}</span>
         <FavouriteButton def={meta} className="ml-auto shrink-0 self-center" />
       </div>
       <div className="grid grid-cols-2 gap-3">
