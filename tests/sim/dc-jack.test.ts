@@ -5,7 +5,7 @@ import { getDef } from "@/schematic/registry"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 
-const BOARDS = [
+const BOARDS: { id: string; rail: string; want: number; volts: number; parts: Record<string, boolean> }[] = [
   { id: "arduino-uno", rail: "POWER-5", want: 5, volts: 9, parts: { USB: false } },
   { id: "netduino-plus-2", rail: "VIN", want: 9, volts: 9, parts: { USB: false } },
   { id: "open746i-c", rail: "P23-1", want: 3.3, volts: 5, parts: { USB: false, MUSB: false, SW1: false, S2: true } },
