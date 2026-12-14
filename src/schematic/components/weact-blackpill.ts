@@ -185,6 +185,7 @@ const parts: PartDef[] = [
     label: "USB-C",
     ...at(-0.7, 10.4),
     side: "left",
+    connector: "usb-c",
     initial: { on: true },
   },
 ]

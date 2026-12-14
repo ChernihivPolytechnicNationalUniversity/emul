@@ -136,9 +136,9 @@ const parts: PartDef[] = [
   { type: "button", id: "B1", label: "User", ...at(20.96, 65.23), size: 1.4, mcu: "PA0", pin: "P1-12", printed: true },
   { type: "button", id: "B2", label: "Reset", ...at(45.04, 65.23), size: 1.4, mcu: "NRST", pin: "P1-6", printed: true },
   { type: "switch", id: "JP1", label: "JP1 Idd: the MCU's VDD from the 3V rail; take it off to put an ammeter across", x: jp1.x, y: jp1.y - 0.5, span: 1, vertical: true, initial: { on: true } },
-  { type: "usb", id: "USB", label: "CN1 USB (ST-LINK)", ...at(33.36, 0.5), side: "top", initial: { on: true } },
+  { type: "usb", id: "USB", label: "CN1 USB", ...at(33.36, 0.5), side: "top", connector: "mini-b", mouth: 2.19, initial: { on: true } },
   // CN5, the micro-AB receptacle of the MCU's own OTG FS on the bottom edge: no cable in as shipped (CN1 powers the board).
-  { type: "usb", id: "CN5", label: "CN5 USB OTG FS (micro-AB)", ...at(36.8, 96.0), side: "bottom", initial: { on: false } },
+  { type: "usb", id: "CN5", label: "CN5 OTG", ...at(36.8, 96.0), side: "bottom", connector: "micro-ab", mouth: 1.6, initial: { on: false } },
 ]
 
 // --- electrical model ---------------------------------------------------------

@@ -598,7 +598,7 @@ export function moduleArt(): BodyShape[] {
 
   art.outline(21.6, 73.8, 23.6, 76.2, 0.3).text("PWR LED", 24.6, 74.7, named(CAPTION, { size: 0.36, rotate: 90 }))
   smd(art, 22.6, 79.8, true)
-  art.outline(35.0, 73.0, 37.1, 77.6, 0.3).text("VBUS LED", 34.0, 75.3, named(CAPTION, { size: 0.36, rotate: 90 }))
+  art.outline(35.0, 73.0, 37.1, 77.6, 0.3).text("VBUS LED", 34.0, 74.7, named(CAPTION, { size: 0.36, rotate: 90 }))
   smd(art, 36.1, 79.75, true)
   art.text("RESET", 38.9, 75.25, named(CAPTION, { rotate: 90 }))
   smd(art, 45.65, 77.4, true)

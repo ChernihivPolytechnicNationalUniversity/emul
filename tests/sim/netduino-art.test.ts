@@ -81,7 +81,8 @@ describe("the Netduino Plus 2 is drawn as the board is made", () => {
       expect.soft(b.box.y + b.box.h, `${b.fill} at ${at(b.box)}`).toBeLessThanOrEqual(board.height)
     }
     const jack = solids.filter((b) => b.box.x < cell({ x: 0, y: 0 }).x)
-    expect(jack.length, "parts over the left edge").toBeGreaterThanOrEqual(2)
+    const usb = board.parts.find((p) => p.type === "usb")!
+    expect(jack.length + (partBox(usb)!.x < cell({ x: 0, y: 0 }).x ? 1 : 0), "parts over the left edge").toBeGreaterThanOrEqual(2)
   })
 
   it("the headers stand on the Uno R3's rows; D8–SCL drawn 0.4 pitch left, where its pins are rounded to", () => {

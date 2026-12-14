@@ -1,7 +1,7 @@
 /**
  * The Computer tab for a NUCLEO-F429ZI with two USB connectors: CN1, the ST-LINK's, carries the
  * VCP bridge port; CN13, the STM32's own OTG FS, carries the device and its CDC port. The list has
- * both, each on its own cable (CN13 ships empty), and the badges on the field sit by the connector
+ * both, each on its own cable (CN13 ships empty), and the badges on the field sit at the end of the cable
  * each one comes through.
  */
 import * as React from "react"
@@ -99,9 +99,9 @@ describe("Computer sources for a Nucleo's ST-LINK VCP and its CN13 USB OTG", () 
     const cdcBadge = at(id)
     const vcpBadge = at(`${u.id}:VCP-RX`)
     expect.soft(near(cdcBadge, "CN13"), "CDC port by CN13").toBeLessThan(near(cdcBadge, "USB"))
-    expect.soft(near(cdcBadge, "CN13"), "beside it, within a few cells").toBeLessThan(5 * GRID)
+    expect.soft(near(cdcBadge, "CN13"), "at the end of its cable").toBeLessThan(10 * GRID)
     expect.soft(near(vcpBadge, "USB"), "VCP by CN1").toBeLessThan(near(vcpBadge, "CN13"))
-    expect.soft(near(vcpBadge, "USB")).toBeLessThan(5 * GRID)
+    expect.soft(near(vcpBadge, "USB"), "at the end of its cable").toBeLessThan(10 * GRID)
     expect.soft(html, "the device itself has its CDC port to show: no badge of its own").not.toContain(`data-port-badge="${u.id}:CN13"`)
   })
 })

@@ -45,8 +45,8 @@ export const CN7_SHIFT = -0.4 * PITCH
 export const MORPHO = { left: [3.23, 5.77], right: [64.19, 66.73], first: 31.72, rows: 36 }
 
 export const SOON = {
-  stlink: { from: { x: 0.6, y: 0.6 }, to: { x: 44.8, y: 24.3 }, label: "ST-LINK/V2-1 · SWD" },
-  com: { from: { x: 53.5, y: 0.6 }, to: { x: 62.3, y: 24.3 }, label: "LD4 COM" },
+  stlink: { from: { x: 0.6, y: 4.2 }, to: { x: 44.8, y: 24.3 }, label: "ST-LINK/V2-1 · SWD" },
+  com: { from: { x: 53.5, y: 4.2 }, to: { x: 62.3, y: 24.3 }, label: "LD4 COM" },
   cn11: { from: { x: 1.9, y: 30.4 }, to: { x: 6.9, y: 121.9 }, label: "CN11 ST morpho" },
   cn12: { from: { x: 63.1, y: 30.4 }, to: { x: 68.1, y: 121.9 }, label: "CN12 ST morpho" },
   jp3: { from: { x: 43.6, y: 26.0 }, to: { x: 53.5, y: 37.6 }, label: "JP3 power source · LD6" },
@@ -117,7 +117,6 @@ export function boardArt(names: HeaderNames): BodyShape[] {
 
   // --- The ST-LINK break-off slots, and CN1 (the USB part draws the receptacle).
   for (const [x0, x1] of [[0, 15.47], [18.97, 37.97], [54.0, 70]]) art.rect("zone", x0, 24.49, x1, 25.51, 0.5)
-  art.rect("connector", 45.2, -0.6, 52.7, 3.55, 0.4)
 
   // --- ST Zio headers CN8/CN9 (left) and CN7/CN10 (right), their names either side as printed.
   zio(art, names.cn8, ZIO.left, ZIO.cn8, "CN8")
@@ -143,8 +142,6 @@ export function boardArt(names: HeaderNames): BodyShape[] {
   art.text("www.st.com/stm32nucleo", 48.6, 118.0, { size: 0.73, muted: true })
 
   // --- CN13 USB OTG FS (the USB part draws the receptacle and its cable) and JP4, fitted.
-  art.rect("connector", 17.05, 128.6, 24.55, 133.9, 0.4)
-  art.text("USB OTG", OTG.cn13.x, 126.6, CAPTION)
   header(art, OTG.jp4.xs, [OTG.jp4.y])
   art.text("JP4", (OTG.jp4.xs[0] + OTG.jp4.xs[1]) / 2, OTG.jp4.y - 2.1, CAPTION)
 

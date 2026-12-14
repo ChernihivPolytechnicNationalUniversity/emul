@@ -116,7 +116,7 @@ const parts: PartDef[] = [
   { type: "led", id: "STAT", label: "STAT", ...at(AT.stat), color: LED_COLORS.green.css, mcu: "PC12", pin: "EXT1-10", printed: true },
   { type: "button", id: "BUT", label: "BUT", ...at(AT.but), size: 1.4, mcu: "PA0", pin: "EXT2-4", printed: true },
   { type: "button", id: "RESET", label: "RESET", ...at(AT.reset), size: 1.1, mcu: "NRST", pin: "EXT1-25", printed: true },
-  { type: "usb", id: "USB", label: "USB", ...at(AT.usb), side: "left", plug: "usb-b", initial: { on: true } },
+  { type: "usb", id: "USB", label: "USB", ...at(AT.usb), side: "left", connector: "usb-b", initial: { on: true } },
   changeover("B1", "B1_H/B1_L: BOOT1 (PB2) through R28 33 kΩ to 3.3 V (on, B1_H) or GND (off, B1_L as shipped)", BOOT_BRIDGES.b1),
   changeover("B0", "B0_H/B0_L: BOOT0 through R15 33 kΩ to 3.3 V (on, B0_H) or GND (off, B0_L as shipped: flash). B0_H boots system memory with B1_L (ST's bootloader is not modelled: the core sleeps there) and SRAM with B1_H; sampled at RESET", BOOT_BRIDGES.b0),
   { type: "switch", id: "USBP_E", label: "USBP_E: PC4 ↔ the VBUS divider (closed as shipped)", ...usbpE, span: Math.round((USBP_E.x1 - USBP_E.x0) * FRAME.cellsPerMm * 100) / 100, initial: { on: true } },

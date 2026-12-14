@@ -83,7 +83,7 @@ function body(): BodyShape[] {
 
 function parts(): PartDef[] {
   return [
-    { type: "usb", id: "USB", label: "USB-C", x: 0, y: H / 2, side: "left", initial: { on: true } },
+    { type: "usb", id: "USB", label: "USB-C", x: 0, y: H / 2, side: "left", connector: "usb-c", initial: { on: true } },
     { type: "led", id: "PWR", label: "PWR", x: 1.4, y: H / 2 - 2.6, color: "red" },
   ]
 }

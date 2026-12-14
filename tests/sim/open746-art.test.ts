@@ -14,6 +14,7 @@ import { objectPins, UPRIGHT, type Point } from "@/schematic/geometry"
 import { routeBetween } from "@/schematic/wires/router"
 import { pinContacts } from "@/schematic/contacts"
 import { blocksOf, boxesMeet, boxInside, boxMeetsPolygon, homeOf, isPrintedName, marksOf, MAX_PRINTED_GROWTH, partBox, pointInPolygon, printedBox, printedGrowth, ruleCrossesBox, rulesOf, switchContacts, type Box } from "@/schematic/printed-text"
+import { USB_UNPLUGGED_GAP_MM, usbGeometry } from "@/schematic/usb-connectors"
 import { getDef, allDefs } from "@/schematic/registry"
 import type { BodyShape, Element, Fill, PartDef, PlacedObject } from "@/schematic/types"
 
@@ -21,9 +22,6 @@ const board = getDef("open746i-c")!
 const MM_PER_CELL = 2.54
 const HEADER_ROUNDING_MM = 1.35
 const GRID = 24
-const USB_BOOT_CELLS = 1.4
-const USB_CABLE_CELLS = 6
-const USB_CABLE_WIDTH_CELLS = 0.3
 
 const toMm = (cell: number, origin: number) => cell * MM_PER_CELL - origin
 const pin = (id: string) => board.pins.find((p) => p.id === id)!
@@ -256,12 +254,12 @@ describe("no two blocks overlap, and no block runs into a name (the 5V DC jack, 
   })
 
   it("a USB part's footprint is all it draws, its cable included, so the board's title is clear of the module's OTG cable (review, 2026-10-13)", () => {
-    const cableReach = USB_BOOT_CELLS + USB_CABLE_CELLS + USB_CABLE_WIDTH_CELLS / 2
     for (const id of ["USB", "MUSB"]) {
       const usb = part(id) as Extract<PartDef, { type: "usb" }>
+      const { mouth, reach: cable } = usbGeometry(usb)
       const box = partBox(usb)!
       const reach = usb.side === "bottom" ? box.y + box.h - usb.y : usb.y - box.y
-      expect(reach, `${id} reaches the end of its cable`).toBeCloseTo(cableReach, 6)
+      expect(reach, `${id} reaches the end of its cable`).toBeCloseTo((mouth + cable + USB_UNPLUGGED_GAP_MM) / MM_PER_CELL, 6)
     }
     const cable = partBox(part("MUSB"))!
     const title = printed.find((t) => t.text === "Open7XXI-C")!

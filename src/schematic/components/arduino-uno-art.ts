@@ -145,9 +145,6 @@ export function boardArt(names: UnoNames): BodyShape[] {
 
   // --- USB-B over the left edge, the jack under it, its mouth where its pin is.
   // Centred on the grid row between TX and RX (0.5 mm under the .brd's 14.73), so the two sit evenly in it.
-  art.rect("connector", -6.35, 6 * PITCH - 6.23, 9.53, 6 * PITCH + 6.23, 0.4)
-  // The serial port's two pins sit on the receptacle, above and below the plug: their names beside them.
-  art.text("TX", 1.2, 4 * PITCH, named(SMALL, { anchor: "start" })).text("RX", 1.2, 8 * PITCH, named(SMALL, { anchor: "start" }))
   art.rect("connector", JACK.mouth, JACK.y - JACK.h / 2, JACK.mouth + JACK.depth, JACK.y + JACK.h / 2, 0.6)
   art.outline(JACK.mouth, JACK.y - 3.2, JACK.mouth + 1.6, JACK.y + 3.2, 0.3)
 

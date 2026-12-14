@@ -24,7 +24,7 @@ export const HEADER = { p1: 6.33, p2: 57.13, top: 33.82, rows: 25 }
 export const rowY = (row: number) => HEADER.top + row * PITCH
 
 export const SOON = {
-  stlink: { from: { x: 1.0, y: 3.7 }, to: { x: 39.2, y: 26.2 }, label: "ST-LINK/V2 · SWD" },
+  stlink: { from: { x: 1.0, y: 8.0 }, to: { x: 39.2, y: 26.2 }, label: "ST-LINK/V2 · SWD" },
   cn3: { from: { x: 42.0, y: 14.3 }, to: { x: 52.6, y: 26.2 }, label: "CN3 ST-LINK/DISCOVERY" },
 } as const
 
@@ -98,7 +98,6 @@ export function boardArt(names: HeaderNames): BodyShape[] {
   art.text("P1", HEADER.p1 + 1.27, 31.0, CAPTION).text("P2", HEADER.p2 + 1.27, 31.0, CAPTION)
 
   // --- CN1 mini-B shell (the USB part draws the receptacle) and LD2's PWR.
-  art.rect("connector", 29.5, -1.7, 37.3, 3.5, 0.3)
   art.text("PWR", 43.2, 13.0, named(REF, { rotate: -90 }))
 
   // --- MB997A, the ESD sign and ST's logo, stacked down the right as on the MB997A.
@@ -152,8 +151,6 @@ export function boardArt(names: HeaderNames): BodyShape[] {
   art.text("LD8", 43.4, 92.6, REF)
 
   // --- CN5, the OTG FS micro-AB shell at the bottom edge (the USB part draws the receptacle), as CN1's; LD7 VBUS.
-  art.rect("connector", 32.9, 92.4, 40.7, 97.6, 0.4)
-  art.text("CN5", 36.8, 90.2, CAPTION)
   art.text("LD7", 30.2, 92.6, REF)
 
   // --- The things emul does not model, each under its soon badge.

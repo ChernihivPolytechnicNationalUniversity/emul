@@ -287,7 +287,6 @@ export function boardArt(): BodyShape[] {
   art.text("MC33269", 20.55, 29.75, { size: 0.3, inverse: true })
 
   // --- The micro-B USB shell (the USB part draws the receptacle) and PWR.
-  art.rect("connector", -1.45, 26.75, 4.45, 34.65, 0.4)
   art.text("PWR", 9.45, 30.6, caption(0.48))
 
   // --- The DC jack, 1.8 mm over the left edge, with its polarity and rating.

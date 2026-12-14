@@ -23,7 +23,7 @@ const pins: PinDef[] = [
 ]
 
 const parts: PartDef[] = [
-  { type: "usb", id: "USB", label: "USB-C", x: 4.5, y: H - 0.6, side: "bottom" },
+  { type: "usb", id: "USB", label: "USB-C", x: 4.5, y: H - 0.6, side: "bottom", connector: "usb-c", mouth: 1.52 },
   { type: "led", id: "CHRG", label: "CHRG", x: 1.4, y: 8.4, color: LED_COLORS.red.css },
   { type: "led", id: "STDBY", label: "STDBY", x: 2.4, y: 8.4, color: LED_COLORS.blue.css },
 ]

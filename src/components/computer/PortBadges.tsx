@@ -44,11 +44,10 @@ export function PortBadges({ sources, objects, grid, scale, unread, onOpen }: {
         const usbParts = def.parts.filter((p): p is Extract<typeof p, { type: "usb" }> => p.type === "usb")
         const usb = (native && usbParts.find((p) => p.id === native)) || usbParts[0]
         if (!usb) continue
-        // Beside the connector, clear of its drawing, across from the way the cable leaves it.
+        // At the end of the connector's cable, off the board: the cable goes to this port.
         const box = partBox(usb)
-        const along = usb.side === "top" || usb.side === "bottom"
-        const local = box ? (along ? { x: box.x + box.w, y: usb.y } : { x: usb.x, y: box.y + box.h }) : { x: usb.x, y: usb.y }
-        const side = orientSide(along ? "right" : "bottom", orientationOf(obj))
+        const local = box ? { left: { x: box.x, y: usb.y }, right: { x: box.x + box.w, y: usb.y }, top: { x: usb.x, y: box.y }, bottom: { x: usb.x, y: box.y + box.h } }[usb.side] : { x: usb.x, y: usb.y }
+        const side = orientSide(usb.side, orientationOf(obj))
         const at = objectLocalPoint(obj, def, local, grid)
         // A part turned 45° has a diagonal side: the badge then just sits to the right.
         const slot = `${obj.id}:${usb.id}`

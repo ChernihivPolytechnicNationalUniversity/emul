@@ -5,6 +5,7 @@ import type { BodyShape, ComponentDef, Element, ModelElement, PartDef, PinDef, P
 import { LED_COLORS } from "./basic"
 import { BOARD_MM, boardArt, CN7_SHIFT, FRAME, OTG, PITCH, ZIO } from "./nucleo-f429zi-art"
 import { DOCS } from "../datasheets/docs"
+import { usbPort } from "../usb-connectors"
 import type { Datasheet } from "../types"
 
 /**
@@ -173,14 +174,12 @@ function header(connector: string, side: Side, firstRow: number, outer: Row[], i
     : [...col(outer, columns.outer, "right"), ...col(inner, columns.inner, "left")]
 }
 
-/** The VCP's two pins stand just past the top edge either side of CN1, where the ST-LINK's USB is. */
-const VCP = { y: -1.3, tx: 43.87, rx: 54.03 }
+const PORT = usbPort({ type: "usb", id: "USB", label: "CN1 USB", ...cell({ x: 48.95, y: 0.5 }), side: "top", connector: "micro-b", mouth: 1.09, initial: { on: true }, serial: { edge: cell({ x: 0, y: 0 }).y, tx: { kind: "digital", mcu: "PD8", signal: "STLK_RX", fn: "USART3_TX", note: "Target → host: what the board sends to the PC over the ST-LINK's USB (it shows as a port in the Computer panel). A terminal's RX here is the PC listening", hostSerial: "in" }, rx: { kind: "digital", mcu: "PD9", signal: "STLK_TX", fn: "USART3_RX", note: "Host → target: the ST-LINK's TX, idling high while CN1's USB powers it — what the PC sends. A terminal's TX here is the PC typing over USB", hostSerial: "out", hostDriver: "$stlinktx", hostChip: "ST-LINK" } } })
 
 const pins: PinDef[] = [
   // The ST-LINK's virtual COM port: USART3 of the target on PD8/PD9, reachable over the USB
   // cable on a real board; here as two pins beside CN1 for a serial terminal.
-  { id: "VCP-TX", label: "VCP TX", ...cell({ x: VCP.tx, y: VCP.y }), side: "top", labelAt: "left", kind: "digital", mcu: "PD8", signal: "STLK_RX", fn: "USART3_TX", note: "Target → host: what the board sends to the PC over the ST-LINK's USB (it shows as a port in the Computer panel). A terminal's RX here is the PC listening", printed: true, hostSerial: "in" },
-  { id: "VCP-RX", label: "VCP RX", ...cell({ x: VCP.rx, y: VCP.y }), side: "top", labelAt: "right", kind: "digital", mcu: "PD9", signal: "STLK_TX", fn: "USART3_RX", note: "Host → target: the ST-LINK's TX, idling high while CN1's USB powers it — what the PC sends. A terminal's TX here is the PC typing over USB", printed: true, hostSerial: "out", hostDriver: "$stlinktx", hostChip: "ST-LINK" },
+  ...PORT.pins,
   ...header("CN8", "left", ZIO.cn8, CN8_OUTER, CN8_INNER),
   ...header("CN9", "left", ZIO.cn9, CN9_OUTER, CN9_INNER),
   ...header("CN7", "right", ZIO.cn7 + CN7_SHIFT, CN7_OUTER, CN7_INNER),
@@ -193,7 +192,7 @@ const body: BodyShape[] = boardArt({
   cn9: names(CN9_OUTER, CN9_INNER),
   cn7: names(CN7_OUTER, CN7_INNER),
   cn10: names(CN10_OUTER, CN10_INNER),
-})
+}).concat(PORT.body)
 
 /** Positions from the MB1137 pick-and-place file (mm from the board's top-left corner). */
 const parts: PartDef[] = [
@@ -202,10 +201,10 @@ const parts: PartDef[] = [
   { type: "led", id: "LD3", label: "LD3", ...cell({ x: 29.92, y: 27.66 }), color: "#ef4444", mcu: "PB14", printed: true },
   { type: "button", id: "B1", label: "USER", ...cell({ x: 7.75, y: 127.05 }), size: 1.4, mcu: "PC13", printed: true },
   { type: "button", id: "RESET", label: "RESET", ...cell({ x: 62.38, y: 127.05 }), size: 1.4, mcu: "NRST", printed: true },
-  { type: "usb", id: "USB", label: "CN1 USB", ...cell({ x: 48.95, y: 0.5 }), side: "top", initial: { on: true } },
+  PORT.part,
   // USB OTG FS (UM1974 §7.10): the Micro-AB receptacle CN13 on the bottom edge, no cable in as
   // shipped; LD7 (red) lights on U12's over-current FAULT, LD8 (green) while VBUS is up.
-  { type: "usb", id: "CN13", label: "CN13 USB OTG", ...cell(OTG.cn13), side: "bottom", initial: { on: false } },
+  { type: "usb", id: "CN13", label: "CN13 OTG", ...cell(OTG.cn13), side: "bottom", connector: "micro-ab", mouth: 1.09, initial: { on: false } },
   { type: "led", id: "LD7", label: "LD7", ...cell(OTG.ld7), color: "#ef4444", printed: true },
   { type: "led", id: "LD8", label: "LD8", ...cell(OTG.ld8), color: "#22c55e", printed: true },
 ]

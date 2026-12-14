@@ -79,10 +79,6 @@ export function boardArt(names: { p1: string[]; p2: string[] }, part: string): B
   art.line([{ x: 0.4, y: 4.06 }, { x: 50.8, y: 4.06 }])
   art.line([{ x: 0.4, y: 16.8 }, { x: 50.8, y: 16.8 }])
 
-  // --- J1 USB-C (16-pin, mid-mount): the shell sticks 0.7 mm past the edge, its contact row inboard.
-  art.rect("connector", -0.7, 5.8, 7.4, 15.0, 0.6)
-  for (let i = 0; i < 12; i++) art.rect("connector", 7.6, 6.95 + i * 0.6, 8.3, 7.25 + i * 0.6, 0.05)
-
   // --- D4 B5819WS (SOD-323, cathode band) and U2 ME6231A33 (SOT-23-3) behind the connector.
   art.rect("chip", 9.1, 5.4, 10.9, 6.7, 0.1)
   art.polygon("mark", [{ x: 10.25, y: 5.55 }, { x: 10.6, y: 5.55 }, { x: 10.6, y: 6.55 }, { x: 10.25, y: 6.55 }])

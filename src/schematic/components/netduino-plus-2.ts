@@ -68,7 +68,7 @@ const parts: PartDef[] = [
   { type: "led", id: "PWR", label: "PWR", ...cell({ x: 9.55, y: 33.0 }), color: LED_COLORS.white.css, mcu: "PC13", printed: true },
   { type: "led", id: "ACT", label: "ACT", ...cell({ x: 2.7, y: 3.85 }), color: LED_COLORS.green.css, printed: true },
   { type: "button", id: "BTN", label: "BTN", ...cell({ x: 55.45, y: 26.3 }), size: 1.3, mcu: "PB11", printed: true },
-  { type: "usb", id: "USB", label: "USB", ...cell({ x: 1.5, y: 30.7 }), side: "left", initial: { on: true } },
+  { type: "usb", id: "USB", label: "USB", ...cell({ x: 1.5, y: 30.7 }), side: "left", connector: "micro-b", mouth: 2.95, initial: { on: true } },
 ]
 
 // --- electrical model ---------------------------------------------------------

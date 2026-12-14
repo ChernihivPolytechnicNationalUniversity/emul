@@ -6,6 +6,7 @@ import { avrFields, avrMcuModel, AVR_ALT } from "./avr-chip"
 import { LED_COLORS } from "./basic"
 import { crystalStartup } from "./clock"
 import { PITCH } from "./open746i-c-art"
+import { usbPort } from "../usb-connectors"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
@@ -137,16 +138,13 @@ const icsp: PinDef[] = ICSP.map(([pin, label, mcu]) => {
   }
 })
 
-/** The two FT232RL-side pins sit just past the USB end, either side of the connector. */
-const VCP_Y = -1.27
-const VCP_X = { tx: 4.19, rx: 14.35 }
+const PORT = usbPort({ type: "usb", id: "USB", label: "Mini-USB", ...cell({ x: MID_X, y: -0.9 }), side: "top", connector: "mini-b", mouth: 0.41, initial: { on: true }, serial: { edge: cell({ x: 0, y: 0 }).y, tx: { kind: "digital", signal: "FT232RL RXD", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", hostSerial: "in" }, rx: { kind: "digital", signal: "FT232RL TXD", note: "The bridge's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB: the bridge's 5 V output sends it", hostSerial: "out", hostChip: "FT232RL", hostDtr: "$dtr", hostBaud: 9600 } } })
 
 const pins: PinDef[] = [
   // The FT232RL's side of RP1A/RP1B: where the PC's end of the USB serial port is. On the real
   // board only the USB cable reaches it; here a terminal wired to these two pins stands in for
   // the PC.
-  { id: "VCP-TX", label: "TX", ...cell({ x: VCP_X.tx, y: VCP_Y }), side: "top", labelAt: "bottom", kind: "digital", signal: "FT232RL RXD", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", printed: true, hostSerial: "in" },
-  { id: "VCP-RX", label: "RX", ...cell({ x: VCP_X.rx, y: VCP_Y }), side: "top", labelAt: "bottom", kind: "digital", signal: "FT232RL TXD", note: "The bridge's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB: the bridge's 5 V output sends it", printed: true, hostSerial: "out", hostChip: "FT232RL", hostDtr: "$dtr", hostBaud: 9600 },
+  ...PORT.pins,
   ...header("J2", J2),
   ...header("J1", J1),
   ...icsp,
@@ -199,10 +197,6 @@ function boardArt(): BodyShape[] {
   extra.text("SDA", ROW_X.j2 + NAME_FROM_PAD_MM + 1.25, rowY(8), named(TABLE, { rotate: 90, size: 0.32 })).text("SCL", ROW_X.j2 + NAME_FROM_PAD_MM + 1.25, rowY(7), named(TABLE, { rotate: 90, size: 0.32 }))
   // Pin 1 of each header: a square pad.
   for (const [px, py] of [[ROW_X.j2, rowY(1)], [ROW_X.j1, rowY(1)], [ICSP_X[0], ICSP_Y.odd]]) art.outline(px - 0.95, py - 0.95, px + 0.95, py + 0.95, 0)
-  // Mini-B receptacle, overhanging the USB end: the shell and its mouth.
-  art.rect("connector", MID_X - 3.85, -1.3, MID_X + 3.85, 7.0, 0.4)
-  art.outline(MID_X - 2.6, -1.3, MID_X + 2.6, 1.2, 0.3)
-  art.text("TX", VCP_X.tx, 0.9, TABLE).text("RX", VCP_X.rx, 0.9, TABLE)
   // ATmega328P-MUR: the body at 45°, eight pads along each edge, the pin-1 dot.
   const turn = Math.PI / 4
   art.polygon("chip", turned(CHIP.x, CHIP.y, CHIP.side, CHIP.side, turn), 0.15)
@@ -240,12 +234,12 @@ function boardArt(): BodyShape[] {
   return [plate, ...art.shapes()]
 }
 
-const body = boardArt()
+const body = [...boardArt(), ...PORT.body]
 const WIDTH = Math.ceil(cell({ x: BOARD_MM.w, y: 0 }).x)
 const HEIGHT = Math.ceil(cell({ x: 0, y: BOARD_MM.h }).y)
 
 const parts: PartDef[] = [
-  { type: "usb", id: "USB", label: "Mini-USB", ...cell({ x: MID_X, y: -0.9 }), side: "top", initial: { on: true } },
+  PORT.part,
   { type: "button", id: "RESET", label: "RESET", ...cell(RESET_AT), size: 1.1, printed: true },
   ...(["L", "PWR", "RXLED", "TXLED"] as const).map((id, i): PartDef => {
     const color = { L: LED_COLORS.yellow, PWR: LED_COLORS.green, RXLED: LED_COLORS.red, TXLED: LED_COLORS.green }[id].css

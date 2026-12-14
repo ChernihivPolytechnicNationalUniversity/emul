@@ -119,12 +119,7 @@ export const AT: Record<keyof typeof ON_THE_BOARD, Mm> = {
 }
 
 export const USB_SHELL = { x0: -6.9, y0: 11.1, x1: 9.7, y1: 23.2 }
-const USB_SPRINGS: Mm[][] = [
-  [{ x: 1.8, y: 12.13 }, { x: -4.34, y: 13.08 }, { x: -4.34, y: 14.14 }, { x: 1.69, y: 15.2 }],
-  [{ x: 1.8, y: 19.11 }, { x: -4.34, y: 20.17 }, { x: -4.34, y: 21.23 }, { x: 1.69, y: 22.18 }],
-]
 const USB_LUGS = { x: 3.34, top: 11.13, bottom: 23.18, r: 1.97 }
-const SPRING_STROKE = 0.2
 
 export const SWITCH_BODIES = { reset: { x: 15.3, y: 12.46 }, but: { x: 15.3, y: 21.22 } }
 const BUT_POSTS = { offset: 2.35, r: 0.45 }
@@ -256,9 +251,6 @@ function usbB(art: Artwork) {
   const below = clip(USB_SHELL.y1, bottom)
   art.polygon("zone", arc({ x, y: top }, r, Math.PI + above, 2 * Math.PI - above, 32))
   art.polygon("zone", arc({ x, y: bottom }, r, below, Math.PI - below, 32))
-  art.rect("connector", USB_SHELL.x0, USB_SHELL.y0, USB_SHELL.x1, USB_SHELL.y1, 0.4)
-  for (const spring of USB_SPRINGS) penStroke(art, spring, SPRING_STROKE)
-  art.text("USB", 10.95, 15.8, upward(named(TITLE, { size: 0.72 })))
 }
 
 function regulator(art: Artwork) {

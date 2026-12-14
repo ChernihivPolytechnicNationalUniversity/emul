@@ -87,10 +87,6 @@ function pins(): PinDef[] {
 function body(): BodyShape[] {
   const top = (H - mm(26)) / 2
   return [
-    // The USB-A plug's shell past the board's end, with its two windows.
-    { type: "rect", x: 0, y: H / 2 - mm(12) / 2, w: PLUG, h: mm(12), rx: 0.1, fill: "connector" },
-    { type: "rect", x: 1, y: H / 2 - 0.75, w: 0.5, h: 0.4, fill: "board" },
-    { type: "rect", x: 1, y: H / 2 + 0.35, w: 0.5, h: 0.4, fill: "board" },
     { type: "rect", x: PLUG, y: top, w: W - PLUG - 0.5, h: mm(26), rx: 0.2, fill: "board" },
     // The CH341A (SOP-28, 18 × 7.5 mm) above its 12 MHz crystal; the AMS1117 by the plug.
     { type: "rect", x: PLUG + 2.6, y: top + 1.2, w: mm(18), h: mm(7.5), rx: 0.08, fill: "chip" },
@@ -105,7 +101,7 @@ function parts(): PartDef[] {
   const x = PLUG + 1.6
   const y = H - 1.6
   return [
-    { type: "usb", id: "USB", label: "USB", x: 0, y: H / 2, side: "left", initial: { on: true } },
+    { type: "usb", id: "USB", label: "USB", x: 0, y: H / 2, side: "left", connector: "usb-a-plug", reach: PLUG * 2.54, initial: { on: true } },
     { type: "led", id: "PWR", label: "PWR", x: PLUG + 9.6, y: 1.1, color: "blue" },
     { type: "led", id: "ACT", label: "ACT", x: PLUG + 10.8, y: 1.1, color: "red" },
     // The voltage jumper: up 5 V, down 3.3 V (as hpaluch sets it for 3.3 V parts).

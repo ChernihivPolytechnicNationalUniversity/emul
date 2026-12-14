@@ -493,9 +493,9 @@ const keyCap = (row: number) => at(163.7, 119.8 + row * PITCH)
 const ledRow = (row: number) => at(176.6, 14.1 + row * 2.82)
 
 const parts: PartDef[] = [
-  { type: "usb", id: "USB", label: "USART1 USB", ...at(123.4, 1.6), side: "top", initial: { on: true } },
+  { type: "usb", id: "USB", label: "USART1 USB", ...at(123.4, 1.6), side: "top", connector: "micro-b", mouth: 1.6, initial: { on: true } },
   changeover("S2", "S2: 5Vin from the 5VDC jack (on) or from the USART1 USB's U5V (off)", at(21.9, 4.35), at(23.9, 1.9), at(23.9, 6.8)),
-  { type: "usb", id: "MUSB", label: "Core746I USB OTG", ...atModule(29.5, 81.6), side: "bottom", initial: { on: true } },
+  { type: "usb", id: "MUSB", label: "USB OTG", ...atModule(29.5, 81.6), side: "bottom", connector: "micro-b", mouth: 1.52, initial: { on: true } },
   { ...changeover("SW1", "SW1: the module's 5 V from its own USB (on) or from the board's 5Vin, S2 (off)", atModule(15.6, 74.4), atModule(13.0, 70.4), atModule(13.0, 78.4)), initial: { on: true } },
   jumper("VBATJ", "POWER JMP, VBAT cap: on = VBAT from the 3.3 V rail (as shipped), off = a battery on the VBAT pin", atModule(POWER_JMP.vbat.rail.x, POWER_JMP.vbat.rail.y), atModule(POWER_JMP.vbat.pin.x, POWER_JMP.vbat.pin.y)),
   jumper("VREFJ", "POWER JMP, VREF+ cap: on = VREF+ from the 3.3 V rail (as shipped), off = the ADC and DAC referred to whatever is wired to the VREF+ pin, or to nothing", atModule(POWER_JMP.vref.rail.x, POWER_JMP.vref.rail.y), atModule(POWER_JMP.vref.pin.x, POWER_JMP.vref.pin.y)),

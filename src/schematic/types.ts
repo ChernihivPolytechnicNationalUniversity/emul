@@ -201,7 +201,9 @@ export type PartDef =
       y: number
       /** Cable comes from this side of the connector. */
       side: Side
-      plug?: "usb-b"
+      connector: UsbConnectorKind
+      mouth?: number
+      reach?: number
       /** State before the user touches it (a board ships plugged in). */
       initial?: PartState
     }
@@ -804,3 +806,5 @@ export const pinKey = (object: string, pin: string) => `${object}:${pin}`
 export type LegacySchematic = Omit<Schematic, "wires"> & { wires: LegacyWire[] }
 
 export const emptySchematic = (): Schematic => ({ objects: [], wires: [], parts: {} })
+
+export type UsbConnectorKind = "usb-c" | "usb-b" | "mini-b" | "micro-b" | "micro-ab" | "usb-a-plug"

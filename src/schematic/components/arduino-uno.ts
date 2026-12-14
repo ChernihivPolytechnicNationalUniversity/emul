@@ -9,6 +9,7 @@ import { MF_MSMF } from "./polyfuse"
 import { LP2985_33_GQ, lp2985Element, ncp1117Element } from "./power-ics"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
+import { usbPort } from "../usb-connectors"
 
 /**
  * Arduino UNO Rev3 (A000066), from the Rev3e schematic and Eagle files (UNO-TH_Rev3e, 06/03/19),
@@ -135,11 +136,9 @@ const icsp: PinDef[] = ICSP_ROWS.map(([pin, label, mcu]) => {
   }
 })
 
-/** The 16U2's end of the USB serial port on the USB-B, above and below the plug, on the board's edge, well inside the receptacle. */
-const USB_FACE_X = 0
+const PORT = usbPort({ type: "usb", id: "USB", label: "USB-B", ...cell(PARTS.usb), side: "left", connector: "usb-b", mouth: 0.46, initial: { on: true }, serial: { edge: cell({ x: 0, y: 0 }).x, tx: { kind: "digital", signal: "ATmega16U2 RXD1", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", hostSerial: "in" }, rx: { kind: "digital", signal: "ATmega16U2 TXD1", note: "The 16U2's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB", hostSerial: "out", hostChip: "ATmega16U2", hostDtr: "$dtr", hostBaud: 9600 } } })
 const pins: PinDef[] = [
-  { id: "VCP-TX", label: "TX", ...cell({ x: USB_FACE_X, y: 4 * PITCH }), side: "left", labelAt: "right", kind: "digital", signal: "ATmega16U2 RXD1", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", printed: true, hostSerial: "in" },
-  { id: "VCP-RX", label: "RX", ...cell({ x: USB_FACE_X, y: 8 * PITCH }), side: "left", labelAt: "right", kind: "digital", signal: "ATmega16U2 TXD1", note: "The 16U2's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB", printed: true, hostSerial: "out", hostChip: "ATmega16U2", hostDtr: "$dtr", hostBaud: 9600 },
+  ...PORT.pins,
   // The jack, as the Open746I-C's 5VDC: its centre pin at the mouth; the supply's minus goes to any GND.
   { id: "JACK", label: "DC", ...cell({ x: JACK.mouth, y: JACK.y }), side: "left", labelAt: "right", kind: "power", signal: "PWRIN", connector: "X1", connectorPin: 2, note: "The 2.1 mm jack's centre pin, plus: 7–12 V recommended, through D1 (M7) to VIN. Its sleeve is the board's ground: the supply's minus to any GND", printed: true },
   ...strip("IOH"),
@@ -151,12 +150,12 @@ const pins: PinDef[] = [
 
 /** What the board prints by each header: no NC, no SDA/SCL on top, one GND for the pair (the art draws it), Vin. */
 const printed = (rows: Row[]) => rows.map(([, label]) => (/^(NC|SDA|SCL|GND)$/.test(label) && rows !== IOH ? "" : /^(SDA|SCL)$/.test(label) ? "" : label === "VIN" ? "Vin" : label))
-const body = boardArt({ ioh: printed(IOH), iol: printed(IOL), power: printed(POWER), ad: printed(AD) })
+const body = [...boardArt({ ioh: printed(IOH), iol: printed(IOL), power: printed(POWER), ad: printed(AD) }), ...PORT.body]
 const WIDTH = Math.ceil(cell({ x: 68.58, y: 0 }).x)
 const HEIGHT = Math.ceil(cell({ x: 0, y: 53.34 }).y)
 
 const parts: PartDef[] = [
-  { type: "usb", id: "USB", label: "USB-B", ...cell(PARTS.usb), side: "left", initial: { on: true } },
+  PORT.part,
   { type: "button", id: "RESET", label: "RESET", ...cell(PARTS.reset), size: 1.1, printed: true },
   { type: "switch", id: "RESET-EN", label: "RESET EN", ...cell({ x: PARTS.resetEn.x - PITCH / 2, y: PARTS.resetEn.y }), span: 1, initial: { on: true } },
   ...(["L", "TXLED", "RXLED", "ON"] as const).map((id): PartDef => {

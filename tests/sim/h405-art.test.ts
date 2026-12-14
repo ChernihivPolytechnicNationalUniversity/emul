@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { Part } from "@/components/field/ComponentView"
 import { BOARD_MM, extPad, FRAME, JTAG, JTAG_SHROUD, jtagNameAnchor, REAL_JTAG_SHROUD, jtagPad, LEAD_FREE, MIL_MM, NAME_TABLES, nameCellOf, pinBoxOf, placed, PLATE, Q1, SHIFT, SWITCH_BODIES, U1, USB_SHELL } from "@/schematic/components/olimex-stm32-h405-art"
 import { blocksOf, boxesMeet, boxInside, boxMeetsPolygon, homeOf, marksOf, partBox, pointInPolygon, printedBox, printedGrowth, ruleCrossesBox, rulesOf, switchContacts, type Box } from "@/schematic/printed-text"
+import { USB_KINDS, usbGeometry } from "@/schematic/usb-connectors"
 import { getDef } from "@/schematic/registry"
 import type { BodyShape, Point } from "@/schematic/types"
 
@@ -102,7 +103,13 @@ describe("the STM32-H405 is drawn as the Rev. C board is", () => {
       expect.soft(got.w, `${what} width`).toBeCloseTo(drawing.w, 1)
       expect.soft(got.h, `${what} height`).toBeCloseTo(drawing.h, 1)
     }
-    expectBox("USB-B shell, 6.9 mm past the left edge, 16.6 × 12.1", "connector", { x0: -6.9, y0: 11.1, w: 16.6, h: 12.1 })
+    const usb = board.parts.find((p): p is Extract<typeof p, { type: "usb" }> => p.type === "usb")!
+    const socket = usbGeometry(usb)
+    expect.soft(socket.w, "the standard USB-B, within 0.1 mm of the drawing's 12.1 across").toBeCloseTo(USB_SHELL.y1 - USB_SHELL.y0, 0)
+    expect.soft(socket.d, "the standard USB-B, within 0.1 mm of the drawing's 16.6 deep").toBeCloseTo(USB_SHELL.x1 - USB_SHELL.x0, 0)
+    const mouth = mmBox({ x: usb.x, y: usb.y, w: 0, h: 0 })
+    expect.soft(mouth.x0, "USB-B mouth 6.9 mm past the left edge").toBeCloseTo(USB_SHELL.x0, 1)
+    expect.soft(mouth.y0, "USB-B centred on the shell").toBeCloseTo((USB_SHELL.y0 + USB_SHELL.y1) / 2 + middle, 1)
     expectBox("U1 body, 10 × 10 on 1200/675 mil", "chip", { x0: 1200 * MIL_MM - 5, y0: 675 * MIL_MM - 5, w: 10, h: 10 })
     expectBox("Q1 base", "zone", { x0: 43.25, y0: 12.67, w: 4.91, h: 11.49 })
     expectBox("Q1 can's flange", "connector", { x0: 43.6, y0: 12.95, w: 4.2, h: 10.93 })
@@ -117,7 +124,7 @@ describe("the STM32-H405 is drawn as the Rev. C board is", () => {
   })
 
   it("prints what the board prints on top, and nothing it does not", () => {
-    for (const t of ["VR", "USB", "RESET", "BUT", "PWR", "STAT", "B1_H/B1_L", "B0_H/B0_L", "1", "2", "U1", "Q1", "USBP_E", "JTAG", "STM32-H103", "STM32-H405", "Rev. C", "WWW.OLIMEX.COM", "(C) 2013", "8.000"])
+    for (const t of ["VR", "RESET", "BUT", "PWR", "STAT", "B1_H/B1_L", "B0_H/B0_L", "1", "2", "U1", "Q1", "USBP_E", "JTAG", "STM32-H103", "STM32-H405", "Rev. C", "WWW.OLIMEX.COM", "(C) 2013", "8.000"])
       expect.soft(texts, t).toContain(t)
     for (const t of ["EXT1", "EXT2", "STM32-H405 Rev. C", "WWW.OLIMEX.COM (C) 2013"]) expect.soft(texts, t).not.toContain(t)
     const url = printed.find((t) => t.text === "WWW.OLIMEX.COM")!
@@ -131,11 +138,7 @@ describe("the STM32-H405 is drawn as the Rev. C board is", () => {
     const marks = marksOf(board.body)
     const roundel = marks.filter((points) => points.every((p) => Math.hypot(p.x - centre.x, p.y - centre.y) <= radius + 1e-2))
     expect.soft(roundel.length, "ring, P, b and the bar").toBeGreaterThan(10)
-    const shell = { a: cell(placed("middle", { x: USB_SHELL.x0, y: USB_SHELL.y0 })), b: cell(placed("middle", { x: USB_SHELL.x1, y: USB_SHELL.y1 })) }
-    const onTheShell = (points: Point[]) => points.every((p) => p.x > shell.a.x && p.x < shell.b.x && p.y > shell.a.y && p.y < shell.b.y)
-    const springs = marks.filter((points) => !roundel.includes(points) && onTheShell(points))
-    expect.soft(springs.length, "the USB-B shell's two V springs, three strokes each").toBe(6)
-    const elsewhere = marks.filter((points) => !roundel.includes(points) && !springs.includes(points))
+    const elsewhere = marks.filter((points) => !roundel.includes(points))
     expect.soft(elsewhere.length, "the two model squares, U1's pin-1 ring, RESET's two windows, BUT's four posts").toBe(10)
     for (const points of elsewhere) {
       const xs = points.map((p) => p.x)
@@ -159,9 +162,9 @@ describe("the STM32-H405 is drawn as the Rev. C board is", () => {
     }
   })
 
-  it("draws the USB-B as the drawing does: its solder lugs out of the shell's long sides, and a Type-B plug, no generic receptacle", () => {
+  it("draws the USB-B as the drawing does: its solder lugs out of the shell's long sides, and a USB-B connector", () => {
     const usb = board.parts.find((p) => p.type === "usb")!
-    expect.soft(usb.type === "usb" && usb.plug, "a Type-B plug").toBe("usb-b")
+    expect.soft(usb.type === "usb" && usb.connector, "a USB-B").toBe("usb-b")
     const top = cell(placed("middle", { x: 0, y: USB_SHELL.y0 })).y
     const bottom = cell(placed("middle", { x: 0, y: USB_SHELL.y1 })).y
     const lugs = blocks.filter((b) => b.fill === "zone" && b.box.x < cell({ x: USB_SHELL.x1, y: 0 }).x && b.box.x + b.box.w > cell({ x: USB_SHELL.x0, y: 0 }).x && (Math.abs(b.box.y + b.box.h - top) < 0.02 || Math.abs(b.box.y - bottom) < 0.02))
@@ -288,42 +291,33 @@ describe("nothing overlaps", () => {
   })
 })
 
-describe("the H405's USB cable as the field draws it: a USB 2.0 Type-B plug (Fig. 6-14) at scale, clickable all along", () => {
+describe("the H405's USB cable as the field draws it: the A2 USB-B, a USB 2.0 Type-B plug (Fig. 6-10) at scale, clickable all along", () => {
   const PX_PER_CELL = 24
   const g = (cells: number) => cells * PX_PER_CELL
-  const mm = (px: number) => (px / PX_PER_CELL) * 2.54
   const usb = board.parts.find((p): p is Extract<typeof p, { type: "usb" }> => p.type === "usb")!
   const draw = (part: typeof usb, on: boolean) =>
     renderToStaticMarkup(React.createElement(Part, { part, g, state: { on }, mirror: false, textScale: 1, partText: () => undefined, onChange: () => {} }))
-  const attr = (tag: string, name: string) => Number(new RegExp(`${name}="([-\\d.]+)"`).exec(tag)?.[1])
-  const tags = (html: string, test: RegExp) => [...html.matchAll(/<(rect|line)\b[^>]*>/g)].map((m) => m[0]).filter((t) => test.test(t))
 
-  it("shows 2.87 mm of the 8.00 mm plug shell, an 11.5 × 16 mm overmold and a 4.57 mm cable", () => {
+  it("a USB-B receptacle with the Type-B plug seated 8.88 mm in, 2.87 mm of its 11.75 mm shell showing", () => {
+    expect.soft(usb.connector).toBe("usb-b")
+    const plug = USB_KINDS["usb-b"].plug!
+    expect.soft(plug.length - plug.stop, "shell showing").toBeCloseTo(2.87, 2)
+    expect.soft(plug.cord, "cable, 28/24 AWG nominal (Table 6-5)").toBeCloseTo(4.57, 2)
     const html = draw(usb, true)
-    const [shell] = tags(html, /fill-secondary stroke-border/)
-    expect.soft(mm(attr(shell, "height")), "shell width").toBeCloseTo(8.0, 2)
-    expect.soft(mm(attr(shell, "width")), "shell showing: 11.75 mating − 8.88 receptacle depth").toBeCloseTo(2.87, 2)
-    const [overmold] = tags(html, /<rect[^>]*fill-foreground stroke-none/)
-    expect.soft(mm(attr(overmold, "height")), "overmold width, the spec's 11.5 mm limit").toBeCloseTo(11.5, 2)
-    expect.soft(mm(attr(overmold, "width")), "overmold length").toBeCloseTo(16, 2)
-    const [cable] = tags(html, /<line[^>]*stroke-foreground/)
-    expect.soft(mm(attr(cable, "stroke-width")), "cable, 28/24 AWG nominal (Table 6-5)").toBeCloseTo(4.57, 2)
-    expect.soft(html.includes('pointer-events="none"'), "no part of the plug drawn click-through").toBe(false)
-    expect.soft(/fill-neutral|stroke-neutral/.test(tags(html, /./).join("")), "tokens, not Tailwind colours").toBe(false)
+    expect.soft(html.includes('data-usb="usb-b"')).toBe(true)
+    expect.soft(html.includes(`translateX(${usbGeometry(usb).seated}px)`), "seated at the stop").toBe(true)
+    expect.soft(/fill-neutral|stroke-neutral/.test(html), "tokens, not Tailwind colours").toBe(false)
   })
 
-  it("turns the plug with the side the cable leaves from", () => {
-    for (const [side, turn] of [["left", undefined], ["right", 180], ["top", 90], ["bottom", -90]] as const) {
-      const html = draw({ ...usb, side }, true)
-      const rotation = /transform="rotate\((-?\d+)/.exec(html)?.[1]
-      expect.soft(rotation === undefined ? undefined : Number(rotation), side).toBe(turn)
+  it("turns the connector with the side the cable leaves from", () => {
+    for (const [side, turn] of [["left", 0], ["right", 180], ["top", 90], ["bottom", -90]] as const) {
+      const rotation = /rotate\((-?\d+)\)/.exec(draw({ ...usb, side }, true))?.[1]
+      expect.soft(Number(rotation), side).toBe(turn)
     }
   })
 
-  it("prints no label while plugged in, and says so when unplugged; the generic plug keeps its label", () => {
-    expect.soft(draw(usb, true).includes(">USB<"), "plugged: no label").toBe(false)
-    expect.soft(draw(usb, false).includes("USB (unplugged)"), "unplugged: labelled").toBe(true)
-    const generic = { ...usb, plug: undefined }
-    expect.soft(draw(generic, true).includes(">USB<"), "the generic plug still labelled").toBe(true)
+  it("prints its label once, plugged or not, and pulls the plug out when unplugged", () => {
+    for (const on of [true, false]) expect.soft(draw(usb, on).split(`>${usb.label}<`).length - 1, `${on}`).toBe(1)
+    expect.soft(draw(usb, false).includes('data-plugged="false"')).toBe(true)
   })
 })

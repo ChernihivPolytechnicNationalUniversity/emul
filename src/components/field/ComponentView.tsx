@@ -6,7 +6,8 @@ import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/sch
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
-import { grownAt, isPrintedName, printedGrowth, TYPE_B_PLUG_MM, usbDrawing, usbLabelBelow } from "@/schematic/printed-text"
+import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
+import { UsbConnector } from "./UsbConnector"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import type { DisplayFrame } from "@/sim/use-simulation"
 import { screenCanvas, type Screen } from "@/sim/screen"
@@ -524,26 +525,6 @@ function DisplayPanel({ part, g, level, display, mirror, onChange }: { part: Ext
   )
 }
 
-const PLUG_TURN: Record<"left" | "right" | "top" | "bottom", number> = { left: 0, right: 180, top: 90, bottom: -90 }
-const PLUG_BODY_OPACITY = 0.78
-
-function TypeBPlug({ cx, cy, side, g, cableCells }: { cx: number; cy: number; side: "left" | "right" | "top" | "bottom"; g: (v: number) => number; cableCells: number }) {
-  const mm = (v: number) => g(v / 2.54)
-  const { shell, overmold, cable } = TYPE_B_PLUG_MM
-  const shellEnd = cx - mm(shell.exposed)
-  const moldEnd = shellEnd - mm(overmold.length)
-  const half = mm(overmold.width / 2)
-  return (
-    <g transform={PLUG_TURN[side] ? `rotate(${PLUG_TURN[side]} ${cx} ${cy})` : undefined}>
-      <rect x={shellEnd} y={cy - mm(shell.width / 2)} width={cx - shellEnd} height={mm(shell.width)} className="fill-secondary stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      <g opacity={PLUG_BODY_OPACITY}>
-        <line x1={moldEnd + mm(1)} y1={cy} x2={moldEnd - g(cableCells)} y2={cy} className="stroke-foreground" strokeWidth={mm(cable)} strokeLinecap="round" />
-        <rect x={moldEnd} y={cy - half} width={shellEnd - moldEnd} height={half * 2} rx={mm(overmold.corner)} className="fill-foreground stroke-none" />
-      </g>
-    </g>
-  )
-}
-
 /**
  * A passive LCD or OLED: the dots its model reports, each coloured between the glass and the
  * ink by how strongly it is driven, character cells set apart by a dot-wide gap.
@@ -930,65 +911,7 @@ export function Part({
     )
   }
 
-  if (part.type === "usb") {
-    // Connector body with the cable plugged in (or not). The cable leaves toward `side`.
-    const dir = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] }[part.side]
-    const drawing = usbDrawing(part)
-    const plugged = !!state.on
-    const cx2 = cx + dir[0] * g(drawing.boot.alongX)
-    const cy2 = cy + dir[1] * g(drawing.boot.alongY)
-    const across = g(drawing.boot.across)
-    const labelY = cy + g(usbLabelBelow(drawing))
-    const reach = Math.max(g(1.2), across / 2)
-    return (
-      <g
-        className="cursor-pointer"
-        onPointerDown={stop}
-        onClick={(e) => {
-          stop(e)
-          onChange?.({ on: !state.on })
-        }}
-      >
-        <title>{`${title}: click to ${plugged ? "unplug" : "plug in"}`}</title>
-        {drawing.receptacle && (
-          <>
-            <rect x={cx - g(drawing.receptacle.w) / 2} y={cy - g(drawing.receptacle.h) / 2} width={g(drawing.receptacle.w)} height={g(drawing.receptacle.h)} rx={g(0.15)} className="fill-neutral-300 stroke-foreground/50 dark:fill-neutral-600" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-            <rect x={cx - g(drawing.receptacle.w) / 2 + g(0.3)} y={cy - g(drawing.receptacle.h) / 2 + g(0.3)} width={g(drawing.receptacle.w) - g(0.6)} height={g(drawing.receptacle.h) - g(0.6)} className="fill-neutral-500 stroke-none dark:fill-neutral-800" />
-            {plugged && <rect x={cx - g(0.9)} y={cy - g(0.45)} width={g(1.8)} height={g(0.9)} rx={g(0.1)} className="fill-neutral-700 stroke-none dark:fill-neutral-300" />}
-          </>
-        )}
-        {plugged && !drawing.receptacle && <TypeBPlug cx={cx} cy={cy} side={part.side} g={g} cableCells={drawing.cable.length} />}
-        {plugged && drawing.receptacle && (
-          <>
-            <rect
-              x={Math.min(cx, cx2) - (dir[1] ? across / 2 : 0)}
-              y={Math.min(cy, cy2) - (dir[0] ? across / 2 : 0)}
-              width={dir[0] ? Math.abs(cx2 - cx) : across}
-              height={dir[1] ? Math.abs(cy2 - cy) : across}
-              rx={g(0.3)}
-              className="fill-neutral-700 stroke-none dark:fill-neutral-300"
-            />
-            <line
-              x1={cx2}
-              y1={cy2}
-              x2={cx2 + dir[0] * g(drawing.cable.length)}
-              y2={cy2 + dir[1] * g(drawing.cable.length)}
-              className="stroke-neutral-700 dark:stroke-neutral-300"
-              strokeWidth={g(drawing.cable.width)}
-              strokeLinecap="round"
-            />
-          </>
-        )}
-        {(!plugged || drawing.receptacle) && (
-          <text x={cx} y={labelY} fontSize={g(0.3 * textScale)} textAnchor="middle" transform={partText(cx, labelY)} className={cn("stroke-none font-mono", plugged ? "fill-foreground" : "fill-muted-foreground")}>
-            {plugged ? "USB" : "USB (unplugged)"}
-          </text>
-        )}
-        {/* generous hit area */}
-        <rect x={cx - reach * 2} y={cy - reach} width={reach * 4} height={reach * 2} className="fill-transparent stroke-none" />
-      </g>
-    )
-  }
+  if (part.type === "usb") return <UsbConnector part={part} g={g} plugged={!!state.on} title={title} textScale={textScale} partText={partText} onToggle={onChange && (() => onChange({ on: !state.on }))} />
 
   if (part.type === "logic") {
     // A logic-level box: reads 1 or 0, click flips it.

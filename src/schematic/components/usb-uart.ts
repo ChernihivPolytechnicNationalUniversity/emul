@@ -98,16 +98,8 @@ function pinsOf(b: Bridge): PinDef[] {
 }
 
 function bodyOf(b: Bridge): BodyShape[] {
-  const { H, W, pcbX, pcbW, pcbH, top, plugLeft } = geometry(b)
-  const plugW = mm(b.plug.width)
-  const reach = mm(b.plug.reach)
+  const { pcbX, pcbW, pcbH, top } = geometry(b)
   const shapes: BodyShape[] = [{ type: "rect", x: pcbX, y: top, w: pcbW, h: pcbH, rx: 0.2, fill: "board" }]
-  // A USB-A plug's steel shell past the board's end, with its two windows; a mini-B receptacle is the USB part's own drawing.
-  if (b.plug.kind === "usb-a") {
-    shapes.push({ type: "rect", x: plugLeft ? 0 : W - reach, y: H / 2 - plugW / 2, w: reach, h: plugW, rx: 0.1, fill: "connector" })
-    const wx = plugLeft ? 1 : W - 1.5
-    for (const dy of [-0.55, 0.55]) shapes.push({ type: "rect", x: wx, y: H / 2 + dy - 0.2, w: 0.5, h: 0.4, fill: "board" })
-  }
   if (b.crystal) shapes.push({ type: "rect", x: b.crystal.x + pcbX, y: b.crystal.y + top, w: b.crystal.w, h: b.crystal.h, rx: b.crystal.h / 2, fill: "connector" })
   for (const pad of b.pads ?? []) shapes.push({ type: "circle", cx: pad.x + pcbX, cy: pad.y + top, r: 0.22 })
   const c = b.chipBox
@@ -119,10 +111,12 @@ function bodyOf(b: Bridge): BodyShape[] {
   return shapes
 }
 
+const usbConnector = (b: Bridge) => (b.plug.kind === "usb-a" ? { connector: "usb-a-plug" as const, reach: b.plug.reach } : { connector: "mini-b" as const })
+
 function partsOf(b: Bridge): PartDef[] {
   const { H, W, pcbX, top, plugLeft } = geometry(b)
   const parts: PartDef[] = [
-    { type: "usb", id: "USB", label: "USB", x: plugLeft ? 0 : W, y: H / 2, side: plugLeft ? "left" : "right", initial: { on: true } },
+    { type: "usb", id: "USB", label: "USB", x: plugLeft ? 0 : W, y: H / 2, side: plugLeft ? "left" : "right", ...usbConnector(b), initial: { on: true } },
     ...(["PWR", "TXL", "RXL"] as const).map((id): PartDef => ({ type: "led", id, label: id === "PWR" ? "PWR" : id === "TXL" ? "TX" : "RX", x: b.leds[id].x + pcbX, y: b.leds[id].y + top, color: id === "PWR" ? "red" : "green" })),
   ]
   if (b.jumper) {
