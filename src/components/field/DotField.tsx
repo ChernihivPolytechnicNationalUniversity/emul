@@ -63,6 +63,7 @@ import type { BuildRecord } from "@/debug/sources"
 import { Scope, type ScopeMode } from "@/components/scope/Scope"
 import { SCOPE_COLUMNS, TIMEBASES } from "@/components/scope/timebase"
 import { TraceStore } from "@/components/scope/trace-store"
+import { DEFAULT_SCOPE } from "@/components/scope/scope-options"
 import { LogicAnalyser } from "@/components/logic/LogicAnalyser"
 import { LOGIC_SPANS, DEFAULT_DECODER, type DecoderConfig } from "@/components/logic/decoder-config"
 import { usartOnLine } from "@/sim/usart-line"
@@ -323,12 +324,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const scopeOpen = isVisible(dock, "scope")
   const [scopeWindow, setScopeWindow] = React.useState<number>(TIMEBASES[4])
   const [scopeMode, setScopeMode] = React.useState<ScopeMode>("sweep")
+  const [scopeOptions, setScopeOptions] = React.useState(DEFAULT_SCOPE)
   const [trace] = React.useState(() => new TraceStore())
-  const [traceVersion, setTraceVersion] = React.useState(0)
   const onTrace = React.useCallback<NonNullable<Parameters<typeof useSimulation>[3]>["onTrace"] & object>(
     (chunk, probes) => {
       trace.push(chunk, probes)
-      setTraceVersion(trace.version)
     },
     [trace],
   )
@@ -2553,12 +2553,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         return (
           <Scope
             store={trace}
-            version={traceVersion}
             channels={scopeChannels}
             window={scopeWindow}
             onWindowChange={setScopeWindow}
             mode={scopeMode}
             onModeChange={setScopeMode}
+            running={simRunning}
+            options={scopeOptions}
+            onOptionsChange={setScopeOptions}
             canHold={measure.held.length < MAX_HELD}
             onHold={measure.hold}
             onRelease={measure.release}
