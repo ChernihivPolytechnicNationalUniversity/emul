@@ -7,6 +7,7 @@ import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
 import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
+import { DcConnector } from "./DcConnector"
 import { UsbConnector } from "./UsbConnector"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import type { DisplayFrame } from "@/sim/use-simulation"
@@ -912,6 +913,8 @@ export function Part({
   }
 
   if (part.type === "usb") return <UsbConnector part={part} g={g} plugged={!!state.on} title={title} textScale={textScale} partText={partText} onToggle={onChange && (() => onChange({ on: !state.on }))} />
+
+  if (part.type === "dc") return <DcConnector part={part} g={g} plugged={!!state.on} title={title} onToggle={onChange && (() => onChange({ on: !state.on }))} />
 
   if (part.type === "logic") {
     // A logic-level box: reads 1 or 0, click flips it.

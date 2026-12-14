@@ -208,6 +208,18 @@ export type PartDef =
       initial?: PartState
     }
   | {
+      type: "dc"
+      id: string
+      label: string
+      x: number
+      y: number
+      side: Side
+      connector: DcConnectorKind
+      mouth?: number
+      socket?: { w: number; d: number }
+      initial?: PartState
+    }
+  | {
       /**
        * A shaft turned by hand in detents (a rotary encoder): the wheel over it, or the arrows
        * beside it, turn it one detent at a time; its state's `turns` counts detents clockwise.
@@ -808,3 +820,5 @@ export type LegacySchematic = Omit<Schematic, "wires"> & { wires: LegacyWire[] }
 export const emptySchematic = (): Schematic => ({ objects: [], wires: [], parts: {} })
 
 export type UsbConnectorKind = "usb-c" | "usb-b" | "mini-b" | "micro-b" | "micro-ab" | "usb-a-plug"
+
+export type DcConnectorKind = "dc5521" | "dc5525" | "dc35135"

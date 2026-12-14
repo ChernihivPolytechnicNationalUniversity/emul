@@ -134,7 +134,7 @@ describe("names that would run into each other turn to run along their pins", ()
   })
 
   it("a name with room to spare stays level", () => {
-    for (const pin of ["VCP-TX", "VCP-RX", "5VDC"]) expect(labelOf(board, pin), pin).toMatchObject({ run: "across", angle: 0, anchor: "middle" })
+    for (const pin of ["VCP-TX", "VCP-RX"]) expect(labelOf(board, pin), pin).toMatchObject({ run: "across", angle: 0, anchor: "middle" })
   })
 
   it("a header turns as a whole, never half its names", () => {

@@ -290,7 +290,6 @@ export function boardArt(): BodyShape[] {
   art.text("PWR", 9.45, 30.6, caption(0.48))
 
   // --- The DC jack, 1.8 mm over the left edge, with its polarity and rating.
-  art.rect("chip", -1.8, 41.65, 10.2, 48.55, 0.4)
   polarity(art, 49.7)
   art.text("7.5-9.0V", 4.1, 51.75, caption(0.5))
   art.text("MicroSD", 18.6, 52.1, caption(0.5))

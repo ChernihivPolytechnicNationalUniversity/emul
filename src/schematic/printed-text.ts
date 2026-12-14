@@ -1,4 +1,5 @@
 import type { BodyShape, ComponentDef, Fill, PartDef, PinDef, Point } from "./types"
+import { dcFootprint } from "./dc-jack"
 import { MM_PER_CELL, USB_LABEL_CELLS, usbFootprint, usbLabelAt } from "./usb-connectors"
 
 export type Box = { x: number; y: number; w: number; h: number }
@@ -299,6 +300,8 @@ export function partBox(part: PartDef): Box | null {
       return spanBox(switchContacts(part), CONTACT_DOT_CELLS)
     case "usb":
       return usbDrawingBox(part)
+    case "dc":
+      return boxOfPoints(dcFootprint(part))
     case "link":
       return { x: part.x - part.w / 2, y: part.y - part.h / 2, w: part.w, h: part.h }
     default:

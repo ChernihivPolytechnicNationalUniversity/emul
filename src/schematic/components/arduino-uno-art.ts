@@ -145,8 +145,6 @@ export function boardArt(names: UnoNames): BodyShape[] {
 
   // --- USB-B over the left edge, the jack under it, its mouth where its pin is.
   // Centred on the grid row between TX and RX (0.5 mm under the .brd's 14.73), so the two sit evenly in it.
-  art.rect("connector", JACK.mouth, JACK.y - JACK.h / 2, JACK.mouth + JACK.depth, JACK.y + JACK.h / 2, 0.6)
-  art.outline(JACK.mouth, JACK.y - 3.2, JACK.mouth + 1.6, JACK.y + 3.2, 0.3)
 
   // --- RESET: the tact switch by the USB, its name on the board's edge.
   art.rect("connector", PARTS.reset.x - 2.6, PARTS.reset.y - 2.1, PARTS.reset.x + 2.6, PARTS.reset.y + 2.1, 0.3)

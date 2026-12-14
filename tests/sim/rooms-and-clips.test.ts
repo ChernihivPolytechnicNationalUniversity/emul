@@ -5,7 +5,7 @@ import * as Y from "yjs"
 import { formatOf, guestRoom, hostRoom, join as joinRoom, newerPeers, newerThanThis, olderPeers, onNewerFormat, pushTo, readRoom, reloadForNewer, ROOM_FORMAT, ROOM_VERSION, roomOf, shelfName, split, type NewerSeen, type Room } from "@/collab/elements"
 import { readProjectFile } from "@/project/project-store"
 import { GRID, objectPins } from "@/schematic/geometry"
-import { legacyUpgraded, SCHEMATIC_VERSION } from "@/schematic/migrate"
+import { legacyUpgraded, SCHEMATIC_VERSION, SEGMENTS_VERSION } from "@/schematic/migrate"
 import type { LegacySchematic, PlacedObject, Schematic } from "@/schematic/types"
 import { clipboardText, clipFromClipboard, clipOfThisVersion, pastedInto, type Clip } from "@/schematic/use-schematic"
 import { inNormalForm, withSegments } from "@/schematic/wire-edits"
@@ -14,6 +14,7 @@ import type { WireSegment } from "@/schematic/wires/segment"
 import { pinPartition } from "../lib/pin-partition"
 
 const OLD = join(import.meta.dirname, "..", "data", "emul-1.42.0")
+const LATTICE_FORMAT = 3
 
 async function rawOld(file: string): Promise<LegacySchematic> {
   const { Zstd } = await import("@hpcc-js/wasm-zstd")
@@ -37,13 +38,13 @@ function emptyRoom(): Room {
 
 function roomAnOlderTabFilled(doc: LegacySchematic, stamp?: string): Room {
   const room = emptyRoom()
-  const legacy = room.ydoc.getMap<string>(shelfName(SCHEMATIC_VERSION - 1))
+  const legacy = room.ydoc.getMap<string>(shelfName(LATTICE_FORMAT))
   for (const [k, v] of split(doc as unknown as Schematic)) legacy.set(k, v)
   if (stamp) room.meta.set(ROOM_VERSION, stamp)
   return room
 }
 
-const legacyShelf = (room: Room) => new Map(room.ydoc.getMap<string>(shelfName(SCHEMATIC_VERSION - 1)).entries())
+const legacyShelf = (room: Room) => new Map(room.ydoc.getMap<string>(shelfName(LATTICE_FORMAT)).entries())
 
 describe("a live room keeps a shelf per format, so a tab of an older εmul never sees the wires it cannot read (design.md §13.16)", () => {
   it("the shelves are named by format: the old one keeps its name, this one carries its number", () => {
@@ -65,6 +66,20 @@ describe("a live room keeps a shelf per format, so a tab of an older εmul never
     const again = readRoom(room)
     expect.soft(again.notes, "read again: nothing to say").toEqual([])
     expect.soft(placements(again.doc), "nor anything moved").toEqual(placements(file.doc))
+  })
+
+  it("a room a tab of the first segment version filled, its Uno powered by a wire to the JACK pin, comes in with the DC plug in instead", () => {
+    const saved = JSON.parse(readFileSync(join(import.meta.dirname, "..", "data", "before-the-dc-jack", "uno-jack-wired.json"), "utf8")) as Schematic
+    const room = emptyRoom()
+    const shelf = room.ydoc.getMap<string>(shelfName(SEGMENTS_VERSION))
+    for (const [k, v] of split(saved)) shelf.set(k, v)
+    room.meta.set(ROOM_FORMAT, String(SEGMENTS_VERSION))
+    const entered = guestRoom(room)!
+    const uno = entered.doc.objects.find((o) => o.def === "arduino-uno")!
+    expect.soft(entered.notes.join(" "), "said so").toContain("JACK")
+    expect.soft(entered.doc.parts[`${uno.id}:DC`], "the plug").toEqual({ on: true })
+    expect.soft(uno.props?.dcVolts, "at the supply's voltage").toBe("12 V")
+    expect.soft(formatOf(room), "the room's format").toBe(SCHEMATIC_VERSION)
   })
 
   it("a room a tab of the lattice's version stamped is frozen without being moved onto the lattice again", async () => {
@@ -224,7 +239,7 @@ describe("found by phase 3's reviews", () => {
     const room = roomAnOlderTabFilled(await rawOld("power-supply.emul"))
     expect.soft(guestRoom(room)!.doc.objects.length, "the first entry upgrades the old shelf").toBeGreaterThan(0)
     pushTo(room, { objects: [], wires: [], parts: {} })
-    room.ydoc.getMap<string>(shelfName(SCHEMATIC_VERSION - 1)).set("o:old-tab-edit", JSON.stringify({ id: "old-tab-edit", def: "resistor", x: 0, y: 0, z: 99 }))
+    room.ydoc.getMap<string>(shelfName(LATTICE_FORMAT)).set("o:old-tab-edit", JSON.stringify({ id: "old-tab-edit", def: "resistor", x: 0, y: 0, z: 99 }))
     expect.soft(readRoom(room).doc.objects, "emptied on purpose, it stays empty").toEqual([])
     expect.soft(hostRoom(room, { objects: [], wires: [], parts: {} }), "a host finds nothing to take back").toBeNull()
   })
@@ -262,8 +277,8 @@ describe("found by phase 3's reviews", () => {
     Y.applyUpdate(right.ydoc, Y.encodeStateAsUpdate(left.ydoc))
     const z = old.objects.length
     const ground = (id: string, x: number) => JSON.stringify({ id, def: "ground", x: x * GRID, y: 60 * GRID, props: { ref: id }, z })
-    left.ydoc.getMap<string>(shelfName(SCHEMATIC_VERSION - 1)).set("o:extra-a", ground("extra-a", 0))
-    right.ydoc.getMap<string>(shelfName(SCHEMATIC_VERSION - 1)).set("o:extra-b", ground("extra-b", 20))
+    left.ydoc.getMap<string>(shelfName(LATTICE_FORMAT)).set("o:extra-a", ground("extra-a", 0))
+    right.ydoc.getMap<string>(shelfName(LATTICE_FORMAT)).set("o:extra-b", ground("extra-b", 20))
     Y.applyUpdate(left.ydoc, Y.encodeStateAsUpdate(right.ydoc))
     Y.applyUpdate(right.ydoc, Y.encodeStateAsUpdate(left.ydoc))
     const fromLeft = guestRoom(left)!.doc

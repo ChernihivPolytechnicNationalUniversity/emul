@@ -15,6 +15,7 @@ import { routeBetween } from "@/schematic/wires/router"
 import { pinContacts } from "@/schematic/contacts"
 import { blocksOf, boxesMeet, boxInside, boxMeetsPolygon, homeOf, isPrintedName, marksOf, MAX_PRINTED_GROWTH, partBox, pointInPolygon, printedBox, printedGrowth, ruleCrossesBox, rulesOf, switchContacts, type Box } from "@/schematic/printed-text"
 import { USB_UNPLUGGED_GAP_MM, usbGeometry } from "@/schematic/usb-connectors"
+import { type DcPart, dcSocketOutline } from "@/schematic/dc-jack"
 import { getDef, allDefs } from "@/schematic/registry"
 import type { BodyShape, Element, Fill, PartDef, PlacedObject } from "@/schematic/types"
 
@@ -267,11 +268,11 @@ describe("no two blocks overlap, and no block runs into a name (the 5V DC jack, 
   })
 
   it("the DC jack stops short of the left strip's names and of SDMMC's", () => {
-    const jack = solids.filter((b) => b.fill === "connector" && pointInPolygon(pin("5VDC"), b.points))
-    expect(jack).toHaveLength(1)
+    const jack = dcSocketOutline(part("DC") as DcPart)
+    const mouth = part("DC")
     for (const name of ["PB12", "PH12", "3.3V"]) {
-      const near = printed.filter((t) => t.text === name && Math.hypot(t.x - pin("5VDC").x, t.y - pin("5VDC").y) < 8)
-      for (const t of near) expect(boxMeetsPolygon(printedBox(t), jack[0].points), `${name} at ${t.x}, ${t.y}`).toBe(false)
+      const near = printed.filter((t) => t.text === name && Math.hypot(t.x - mouth.x, t.y - mouth.y) < 8)
+      for (const t of near) expect(boxMeetsPolygon(printedBox(t), jack), `${name} at ${t.x}, ${t.y}`).toBe(false)
     }
   })
 })
@@ -460,7 +461,7 @@ describe("S2, SW1 and BOOT are changeovers: a lever pivoting on the common, poin
     const s2 = (board.model as Element[]).filter((e): e is Extract<Element, { kind: "SW" }> => e.kind === "SW" && e.part === "S2")
     expect(s2).toHaveLength(2)
     expect(s2.every((e) => e.b === "$5vin")).toBe(true)
-    expect(s2.map((e) => [e.a, e.closed]).sort()).toEqual([["$u5vlim", "off"], ["5VDC", "on"]].sort())
+    expect(s2.map((e) => [e.a, e.closed]).sort()).toEqual([["$u5vlim", "off"], ["$5vdc", "on"]].sort())
   })
 
   it("SW1 and BOOT are drawn the same way, and nothing else on the board is a changeover", () => {
