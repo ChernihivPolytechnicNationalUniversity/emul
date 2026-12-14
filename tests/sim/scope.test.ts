@@ -110,9 +110,9 @@ describe("Fast sweep and Auto", () => {
     trigId: "x", settings: { ...DEFAULT_BEAM, grid: false }, frozen: false, shot: -1, hidden: 0, cursor: null, hover: null,
     ...patch,
   })
-  const firstPoint = (beam: Phosphor) => {
-    const line = vi.mocked(beam.line)
-    return line.mock.calls[0].slice(0, 2)
+  const firstPoint = (beam: Phosphor): [number, number] => {
+    const [x, y] = vi.mocked(beam.line).mock.calls[0]
+    return [x, y]
   }
 
   it("draws a fast sweep as a frame aligned to the trigger, without a spot", () => {
