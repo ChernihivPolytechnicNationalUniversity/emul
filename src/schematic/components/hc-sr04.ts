@@ -1,4 +1,4 @@
-import { HCSR04, HCSR04_SUPPLY_KEY, HCSR04_TARGET, hcSr04Target } from "@/sim/hcsr04"
+import { HCSR04, HCSR04_SUPPLY_KEY } from "@/sim/hcsr04"
 import { UltrasonicIcon } from "../icons"
 import { DOCS } from "../datasheets/docs"
 import type { BodyShape, ComponentDef, PinDef } from "../types"
@@ -92,20 +92,7 @@ export const HC_SR04: ComponentDef = {
   height: H,
   pins: PINS,
   body: BODY,
-  parts: [
-    {
-      type: "status",
-      id: HCSR04_TARGET,
-      label: "Distance",
-      x: cx(450),
-      y: cy(56.5) - 0.2,
-      w: cl(200),
-      idle: (_props, state) => {
-        const t = hcSr04Target(state)
-        return t.present ? `${Math.round(t.cm * 10) / 10} cm` : "no echo"
-      },
-    },
-  ],
+  parts: [],
   model: [
     { kind: "R", a: "VCC", b: "GND", value: 1e9, live: HCSR04_SUPPLY_KEY, label: "HC-SR04 supply", limits: { voltage: 7, fail: "short" } },
     { kind: "GPIO", node: "TRIG", vddNode: "VCC", gndNode: "GND", limits: { voltage: 7, fail: "open" }, label: "HC-SR04 TRIG" },
