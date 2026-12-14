@@ -239,14 +239,60 @@ class Converter:
             elif stroke != "NONE":
                 self.shapes.append({"type": "art", "d": d, "fill": "none"})
             return
-        shape = {"type": "path", "d": d}
         if token:
-            shape["fill"] = token
+            self.shapes.append({"type": "art", "d": d, "fill": token})
         elif fill in BLACK:
-            shape["fill"] = "foreground"
+            self.shapes.append({"type": "art", "d": d})
+        elif fill in DARK:
+            self.shapes.append({"type": "art", "d": d, "muted": True})
+        line = {"type": "art", "d": self.outline(m, subs, width)}
         if stroke not in BLACK:
+            line["muted"] = True
+        self.shapes.append(line)
+
+    def emit_fill(self, m, subs, fill):
+        fill = (fill or "none").upper()
+        d = self.d_of(m, subs)
+        if FILLS.get(fill):
+            self.shapes.append({"type": "art", "d": d, "fill": FILLS[fill]})
+        elif fill in BLACK:
+            self.shapes.append({"type": "art", "d": d})
+        elif fill in DARK:
+            self.shapes.append({"type": "art", "d": d, "muted": True})
+
+    def band(self, m, subs, stroke):
+        shape = {"type": "art", "d": self.d_of(m, subs)}
+        if stroke.upper() not in BLACK:
             shape["muted"] = True
         self.shapes.append(shape)
+
+    def outline(self, m, subs, width):
+        half = width * math.hypot(m[0], m[1]) / UNIT / 2
+        polys = []
+
+        def ring_at(c):
+            n = 10
+            return [(c[0] + half * math.cos(2 * math.pi * k / n), c[1] + half * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+        for pts, closed in subs:
+            cs = [(x / UNIT + self.ox, y / UNIT + self.oy) for x, y in (apply(m, *p) for p in pts)]
+            segs = list(zip(cs, cs[1:])) + ([(cs[-1], cs[0])] if closed and len(cs) > 2 else [])
+            for a, b in segs:
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                L = math.hypot(dx, dy)
+                if L < 1e-9:
+                    continue
+                nx, ny = -dy / L * half, dx / L * half
+                polys.append([(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)])
+            if self.round and len(cs) <= 40:
+                polys.extend(ring_at(c) for c in cs)
+        out = []
+        for poly in polys:
+            area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]))
+            if area < 0:
+                poly = poly[::-1]
+            out.append("M " + " L ".join(f"{fmt(round(x, 3))} {fmt(round(y, 3))}" for x, y in poly) + " Z")
+        return " ".join(out)
 
     def native(self, m, fill, stroke, width):
         fill = (fill or "none").upper()
@@ -310,6 +356,7 @@ class Converter:
                 self.walk(c, m, logo or eid in LOGOS)
             return
         fill = e.get("fill") or self.inherited_fill(e)
+        self.round = (e.get("stroke-linecap") or self.inherited(e, "stroke-linecap")) == "round"
         stroke = e.get("stroke")
         width = float(e.get("stroke-width", "1"))
         if tag == "circle":
@@ -324,6 +371,11 @@ class Converter:
                 shape["fill"] = token or "none"
                 self.shapes.append(shape)
                 return
+            if stroke and stroke.upper() not in LIGHT and stroke != "none":
+                self.emit_fill(m, circle_d(cx, cy, r), fill)
+                band = [circle_d(cx, cy, r + width / 2)[0], circle_d(cx, cy, max(0.01, r - width / 2), ccw=True)[0]]
+                self.band(m, band, stroke)
+                return
             self.emit(m, circle_d(cx, cy, r), fill, stroke, width)
         elif tag == "rect":
             x, y, w, h, rx = float(e.get("x", 0)), float(e.get("y", 0)), float(e.get("width")), float(e.get("height")), float(e.get("rx", 0))
@@ -336,13 +388,30 @@ class Converter:
                 shape["fill"] = FILLS.get((fill or "none").upper()) or "none"
                 self.shapes.append(shape)
                 return
-            self.emit(m, rect_d(float(e.get("x", 0)), float(e.get("y", 0)), float(e.get("width")), float(e.get("height")), float(e.get("rx", 0))), fill, stroke, width)
+            if stroke and stroke.upper() not in LIGHT and stroke != "none":
+                self.emit_fill(m, rect_d(x, y, w, h, rx), fill)
+                hw = width / 2
+                outer = rect_d(x - hw, y - hw, w + width, h + width, rx + hw)[0]
+                inner = rect_d(x + hw, y + hw, max(0.01, w - width), max(0.01, h - width), max(0, rx - hw))[0]
+                self.band(m, [outer, (inner[0][::-1], True)], stroke)
+                return
+            self.emit(m, rect_d(x, y, w, h, rx), fill, stroke, width)
         elif tag == "path":
             self.emit(m, flatten(e.get("d", "")), fill, stroke, width)
         else:
             raise ValueError(tag)
 
     parents = {}
+
+    round = False
+
+    def inherited(self, e, key):
+        p = self.parents.get(e)
+        while p is not None:
+            if p.get(key):
+                return p.get(key)
+            p = self.parents.get(p)
+        return None
 
     def inherited_fill(self, e):
         p = self.parents.get(e)
