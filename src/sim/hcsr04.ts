@@ -4,7 +4,11 @@ import type { DigitalEdge, DigitalPart } from "./digital-part"
 export const HCSR04 = {
   triggerMin: 10e-6,
   echoDelay: 450e-6,
-  perCm: 58e-6,
+  soundAt0C: 331.5,
+  soundPerC: 0.6,
+  minC: -20,
+  maxC: 40,
+  defaultC: 20,
   noEcho: 38e-3,
   minCm: 2,
   maxCm: 400,
@@ -18,6 +22,17 @@ export const HCSR04 = {
 
 export const HCSR04_SUPPLY_KEY = "$isr04"
 export const HCSR04_TARGET = "TARGET"
+export const HCSR04_AIR = "AIR"
+
+export function hcSr04Air(state: PartState | undefined): number {
+  const raw = state?.value
+  const c = typeof raw === "number" && Number.isFinite(raw) ? raw : HCSR04.defaultC
+  return Math.max(HCSR04.minC, Math.min(HCSR04.maxC, c))
+}
+
+export const soundSpeed = (celsius: number) => HCSR04.soundAt0C + HCSR04.soundPerC * celsius
+
+export const usPerCm = (celsius: number) => 2e4 / soundSpeed(celsius)
 
 export type HcSr04Target = { cm: number; present: boolean }
 
@@ -27,10 +42,11 @@ export function hcSr04Target(state: PartState | undefined): HcSr04Target {
   return { cm: Math.max(HCSR04.minCm, Math.min(HCSR04.maxCm, cm)), present: state?.on !== false }
 }
 
-export const hcSr04EchoWidth = (target: HcSr04Target) => (target.present ? target.cm * HCSR04.perCm : HCSR04.noEcho)
+export const hcSr04EchoWidth = (target: HcSr04Target, celsius: number = HCSR04.defaultC) => (target.present ? (target.cm * usPerCm(celsius)) / 1e6 : HCSR04.noEcho)
 
 export type HcSr04Snapshot = {
   target: HcSr04Target
+  air: number
   powered: boolean
   vcc: number
   busy: { from: number; rise: number; fall: number } | null
@@ -52,7 +68,7 @@ export function hcSr04Status(s: Omit<HcSr04Snapshot, "status">, time: number): P
     return { text, tone: "busy", progress, title: `Measuring · ECHO ${Math.round((s.busy.fall - s.busy.rise) * 1e6)} µs` }
   }
   if (s.shortTriggers && s.measurements === 0) return { text, tone: "warn", title: `TRIG pulses shorter than ${HCSR04.triggerMin * 1e6} µs are ignored` }
-  return { text, tone: "idle", title: s.target.present ? `Obstacle at ${text} · ECHO ${Math.round(hcSr04EchoWidth(s.target) * 1e6)} µs` : `Nothing in range · ECHO ${HCSR04.noEcho * 1e3} ms` }
+  return { text, tone: "idle", title: s.target.present ? `Obstacle at ${text} · ${s.air} °C · ECHO ${Math.round(hcSr04EchoWidth(s.target, s.air) * 1e6)} µs` : `Nothing in range · ECHO ${HCSR04.noEcho * 1e3} ms` }
 }
 
 export class HcSr04 implements DigitalPart {
@@ -62,6 +78,7 @@ export class HcSr04 implements DigitalPart {
   readonly senses = ["VCC", "GND"] as const
   readonly out: DigitalEdge[] = []
   private target: HcSr04Target = hcSr04Target(undefined)
+  private air: number = HCSR04.defaultC
   private vcc = 0
   private trig = false
   private trigAt = -Infinity
@@ -109,6 +126,7 @@ export class HcSr04 implements DigitalPart {
 
   interact(part: string, state: PartState) {
     if (part === HCSR04_TARGET) this.target = hcSr04Target(state)
+    if (part === HCSR04_AIR) this.air = hcSr04Air(state)
   }
 
   sense(volts: (pin: string) => number, time: number) {
@@ -137,7 +155,7 @@ export class HcSr04 implements DigitalPart {
     }
     this.lastTrigger = time - this.trigAt
     const rise = time + HCSR04.echoDelay
-    const fall = rise + hcSr04EchoWidth(this.target)
+    const fall = rise + hcSr04EchoWidth(this.target, this.air)
     this.busy = { from: time, rise, fall }
     this.lastEcho = fall - rise
     this.measurements++
@@ -177,6 +195,7 @@ export class HcSr04 implements DigitalPart {
   snapshot(): HcSr04Snapshot {
     const s = {
       target: this.target,
+      air: this.air,
       powered: this.powered,
       vcc: this.vcc,
       busy: this.busy,

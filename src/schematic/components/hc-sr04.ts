@@ -54,7 +54,7 @@ function hole(x: number, y: number): BodyShape[] {
 const HEADER = [
   { id: "VCC", label: "Vcc", u: 373.8, kind: "power", note: "Supply, 5 V (4.5–5.5 V)" },
   { id: "TRIG", label: "Trig", u: 424.6, kind: "digital", note: "Trigger input: a high pulse of at least 10 µs starts a measurement on its falling edge" },
-  { id: "ECHO", label: "Echo", u: 475.4, kind: "digital", note: "Echo output, 5 V logic: high for 58 µs per cm of distance, about 450 µs after the trigger; 38 ms when nothing echoes" },
+  { id: "ECHO", label: "Echo", u: 475.4, kind: "digital", note: "Echo output, 5 V logic: high for about 58 µs per cm of distance (2d / speed of sound), about 450 µs after the trigger; 38 ms when nothing echoes" },
   { id: "GND", label: "Gnd", u: 526.2, kind: "gnd", note: "Ground" },
 ] as const
 
@@ -112,6 +112,7 @@ export const HC_SR04: ComponentDef = {
     modelled: [
       { what: "10 µs minimum trigger", cite: { page: 1 }, test: TEST },
       { what: "ECHO 58 µs per cm", cite: { page: 2, at: "Timing diagram" }, test: TEST },
+      { what: "Sound speed follows air temperature", cite: { doc: "kt-hc-sr04", page: 3 }, test: TEST },
       { what: "ECHO rises after 450 µs", cite: { doc: "kt-hc-sr04", page: 1 }, test: TEST },
       { what: "38 ms ECHO without echo", cite: { doc: "itead-hc-sr04", page: 2 }, test: TEST },
       { what: "Busy until ECHO falls", test: TEST },
@@ -121,7 +122,7 @@ export const HC_SR04: ComponentDef = {
       { what: "Distance changed live, no rebuild", test: TEST },
     ],
     notModelled: [
-      { what: "Speed of sound vs temperature", cite: { doc: "kt-hc-sr04", page: 3 } },
+      { what: "Humidity effect on sound", cite: { doc: "kt-hc-sr04", page: 3 } },
       { what: "15° beam and target shape", cite: { page: 1 } },
       { what: "Echoes from earlier bursts" },
       { what: "Clone timing differences" },

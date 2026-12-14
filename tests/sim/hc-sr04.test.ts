@@ -4,7 +4,7 @@ import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState } from "@/schematic/types"
 import { LogicStore } from "@/components/logic/logic-store"
 import { SimLoop } from "@/sim/loop"
-import { HCSR04, HCSR04_TARGET, HcSr04, type HcSr04Snapshot } from "@/sim/hcsr04"
+import { HCSR04, HCSR04_AIR, HCSR04_TARGET, HcSr04, type HcSr04Snapshot } from "@/sim/hcsr04"
 
 function powered(vcc = 5) {
   const s = new HcSr04("U1")
@@ -21,29 +21,42 @@ const echo = (s: HcSr04) => s.out.splice(0).map((e) => ({ level: e.level, us: Ma
 
 describe("HC-SR04 model", () => {
   it.each([
-    [2, 116],
-    [10, 580],
-    [100, 5800],
-    [400, 23200],
-  ])("%s cm gives a %s µs ECHO, 450 µs after TRIG falls", (cm, width) => {
+    [2, 116.45],
+    [10, 582.24],
+    [100, 5822.42],
+    [400, 23289.67],
+  ])("%s cm at 20 °C gives a %s µs ECHO, 450 µs after TRIG falls", (cm, width) => {
     const s = powered()
     s.interact(HCSR04_TARGET, { value: cm })
     trigger(s, 1e-3)
-    expect(echo(s)).toEqual([
-      { level: true, us: 1010 + 450 },
-      { level: false, us: 1010 + 450 + width },
-    ])
+    const [rise, fall] = echo(s)
+    expect(rise).toEqual({ level: true, us: 1010 + 450 })
+    expect(fall.level).toBe(false)
+    expect(fall.us - rise.us).toBeCloseTo(width, 1)
+  })
+
+  it.each([
+    [0, 6033.18],
+    [-20, 6259.78],
+    [40, 5625.88],
+  ])("100 cm at %s °C gives a %s µs ECHO", (celsius, width) => {
+    const s = powered()
+    s.interact(HCSR04_TARGET, { value: 100 })
+    s.interact(HCSR04_AIR, { value: celsius })
+    trigger(s, 0)
+    const [rise, fall] = echo(s)
+    expect(fall.us - rise.us).toBeCloseTo(width, 1)
   })
 
   it("clamps the distance to 2–400 cm", () => {
     const s = powered()
     s.interact(HCSR04_TARGET, { value: 0.5 })
     trigger(s, 0)
-    expect(echo(s)[1].us).toBeCloseTo(10 + 450 + 116, 6)
+    expect(echo(s)[1].us).toBeCloseTo(10 + 450 + 116.45, 1)
     s.interact(HCSR04_TARGET, { value: 900 })
     s.tick(0.1)
     trigger(s, 0.1)
-    expect(echo(s)[1].us).toBeCloseTo(100010 + 450 + 23200, 6)
+    expect(echo(s)[1].us).toBeCloseTo(100010 + 450 + 23289.67, 1)
   })
 
   it("answers with a 38 ms ECHO when nothing is in range", () => {
@@ -81,11 +94,11 @@ describe("HC-SR04 model", () => {
     expect((s.snapshot() as HcSr04Snapshot).status.tone).toBe("off")
   })
 
-  it("defaults to 100 cm", () => {
+  it("defaults to 100 cm at 20 °C", () => {
     const s = powered()
     trigger(s, 0)
     const [rise, fall] = echo(s)
-    expect(fall.us - rise.us).toBeCloseTo(5800, 6)
+    expect(fall.us - rise.us).toBeCloseTo(5822.42, 1)
   })
 })
 
@@ -139,7 +152,7 @@ describe("HC-SR04 on the bench", () => {
     expect(echo.length).toBeGreaterThanOrEqual(2)
     expect(echo.length).toBe(trig.length)
     for (const [i, e] of echo.entries()) {
-      expect(e.width * 1e6).toBeCloseTo(2900, 0)
+      expect(e.width * 1e6).toBeCloseTo(2911.2, 0)
       expect((e.from - (trig[i].from + trig[i].width)) * 1e6).toBeCloseTo(450, 0)
     }
   })
@@ -158,7 +171,7 @@ describe("HC-SR04 on the bench", () => {
     b.loop.setParts({ ...b.doc.parts, [key]: { value: 200 } })
     b.run(60)
     const widths = b.pulses("echo").map((p) => Math.round(p.width * 1e6))
-    expect(widths[0]).toBe(1160)
-    expect(widths.at(-1)).toBe(11600)
+    expect(widths[0]).toBe(1164)
+    expect(widths.at(-1)).toBe(11645)
   })
 })
