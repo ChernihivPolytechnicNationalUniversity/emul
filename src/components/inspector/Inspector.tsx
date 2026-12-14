@@ -28,7 +28,8 @@ import { familyOf, swapsFor } from "@/schematic/families"
 import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
 import type { FlipAxis, Turn } from "@/schematic/geometry"
-import type { ComponentDef, Damage, PlacedObject, PropField } from "@/schematic/types"
+import { partKey, type ComponentDef, type Damage, type PartState, type PlacedObject, type PropField } from "@/schematic/types"
+import { HCSR04_TARGET } from "@/sim/hcsr04"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import type { SimReadout } from "@/sim/use-simulation"
 import { formatSI, SI_PREFIXES, UNIT_PREFIXES, joinValue, splitValue } from "@/sim/units"
@@ -47,6 +48,7 @@ function powerLabel(p: PowerStatus): string {
 import { LiveReadings } from "./LiveReadings"
 import { RangeEditor } from "./RangeEditor"
 import { Ds18b20Panel } from "./Ds18b20Panel"
+import { HcSr04Panel } from "./HcSr04Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
 
@@ -67,6 +69,8 @@ type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {
   damage: Record<string, Damage>
   sim: SimReadout
   onChange: (id: string, patch: Record<string, string>) => void
+  parts?: Record<string, PartState>
+  onPart?: (object: string, part: string, patch: PartState) => void
   /** Swap the part for another variant of its family. */
   onVariant?: (id: string, defId: string) => void
   onFirmware: (id: string, name: string, bytes: Uint8Array) => boolean
@@ -140,7 +144,7 @@ function SelectionAction({ name, keys, onClick, Icon, className }: SelectionActi
   )
 }
 
-export function Inspector({ onReach, selected, damage, sim, onChange, onVariant, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
+export function Inspector({ onReach, selected, damage, sim, onChange, parts, onPart, onVariant, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
   const sections = useSectionsOpen()
   const [tab, setTab] = useInspectorTab()
   const [card, setCard] = React.useState<HTMLDivElement | null>(null)
@@ -215,6 +219,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
           {def.id === "ds18b20" && (
             <Section id="sensor" label="Sensor" sections={sections}>
               <Ds18b20Panel object={object} sim={sim} onChange={(patch) => onChange(object.id, patch)} />
+            </Section>
+          )}
+          {def.id === "hc-sr04" && onPart && (
+            <Section id="sensor" label="Sensor" sections={sections}>
+              <HcSr04Panel object={object} sim={sim} state={parts?.[partKey(object.id, HCSR04_TARGET)]} onPart={(patch) => onPart(object.id, HCSR04_TARGET, patch)} />
             </Section>
           )}
           {def.id === "eeprom-24c" && (

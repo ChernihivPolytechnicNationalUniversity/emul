@@ -189,7 +189,7 @@ export const ComponentView = React.memo(function ComponentView({
               screen={p.type === "screen" ? live.screen : undefined}
               angle={p.type === "horn" ? live.angle : p.type === "knob" ? ((parts[key]?.turns ?? 0) * 360) / (Number(props.detents) || 20) : undefined}
               pixel={p.type === "pixel" ? (live.pixels?.[p.index] ?? (live.live ? 0 : undefined)) : undefined}
-              status={p.type === "status" ? (live.live ? live.status : p.idle ? { text: p.idle(props), tone: "idle", title: `${p.label} · set` } : undefined) : undefined}
+              status={p.type === "status" ? (live.live ? live.status : p.idle ? { text: p.idle(props, parts[key] ?? {}), tone: "idle", title: `${p.label} · set` } : undefined) : undefined}
               statusLive={live.live}
               mirror={mirror}
               textScale={detail.textScale}

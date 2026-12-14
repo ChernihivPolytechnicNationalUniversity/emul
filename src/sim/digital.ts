@@ -21,6 +21,7 @@ import { OledI2c, OledSpi } from "./ssd1306"
 import { boardParts } from "./boards"
 import { Ch341Master } from "./ch341"
 import { Ds18b20 } from "./ds18b20"
+import { HcSr04 } from "./hcsr04"
 
 export type { DigitalEdge, DigitalPart } from "./digital-part"
 export { I2cSlave } from "./digital-part"
@@ -390,6 +391,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
       return new Ch341Master(object)
     case "servo-sg90":
       return new Servo(object)
+    case "hc-sr04":
+      return new HcSr04(object)
     case "lcd-1602":
       return new LcdParallel(object, props)
     case "lcd-1602-i2c":
