@@ -98,6 +98,7 @@ import { SelectionLayer } from "./SelectionLayer"
 import { wirePlates as platesOf, type Axis as PlateAxis } from "./wire-plate"
 import { BodyMask } from "./BodyMask"
 import { MeasureLayer } from "./MeasureLayer"
+import { DEFAULT_PIN_NUMBERS } from "./package-number"
 import { PinLayer } from "./PinLayer"
 import { FieldReadout, type RunEnds, ProbeReadout, type HoverTarget } from "./Readout"
 import { useElementSize } from "@/hooks/use-element-size"
@@ -165,6 +166,7 @@ export type DotFieldHandle = {
   restart: () => void
   setSpeed: (speed: number) => void
   setTextScale: (scale: number) => void
+  togglePinNumbers: () => void
   toggleProbe: () => void
   toggleScope: () => void
   toggleLogic: () => void
@@ -205,6 +207,7 @@ export type FieldState = {
   started: boolean
   speed: number
   textScale: number
+  showPinNumbers: boolean
   probing: boolean
   scope: boolean
   logic: boolean
@@ -306,6 +309,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   // Simulated seconds per real second; 1 is real time.
   const [speed, setSpeed] = React.useState(1)
+  const [showPinNumbers, setShowPinNumbers] = React.useState(DEFAULT_PIN_NUMBERS)
   const [textScale, setTextScale] = React.useState(savedTextScale)
   React.useEffect(() => void saveTextScale(textScale), [textScale])
 
@@ -772,6 +776,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         started,
         speed,
         textScale,
+        showPinNumbers,
         probing: measure.active,
         scope: scopeOpen,
         logic: logicOpen,
@@ -779,7 +784,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
-    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, measure.active, scopeOpen, logicOpen, dock, codeOpen],
+    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, scopeOpen, logicOpen, dock, codeOpen],
   )
 
   /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
@@ -826,7 +831,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const exportImage = useEvent(async () => {
     const host = containerRef.current
     if (!host) return null
-    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true) })
+    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true) })
   })
 
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
@@ -935,6 +940,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       restart: restartBench,
       setSpeed,
       setTextScale,
+      togglePinNumbers: () => setShowPinNumbers(on => !on),
       toggleProbe,
       toggleScope: () => toggleTab("scope"),
       toggleLogic: () => toggleTab("logic"),
@@ -2882,6 +2888,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               <PendingWireLayer pending={pendingLook} grid={grid} scale={scale} part="route" />
               {/* Above the wires: a pin on a wire has to stay visible and clickable. */}
               <PinLayer
+                showPinNumbers={showPinNumbers}
+                wirePreview={showPinNumbers && detail.labels ? preview?.points : undefined}
                 objects={visibleObjects}
                 grid={grid}
                 detail={detail}
@@ -2907,8 +2915,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 </div>
               )}
               <PortBadges sources={serialList} objects={docObjects} grid={grid} scale={scale} unread={serialUnread} onOpen={openSerial} />
-              {armed && armedAt && <PlacementGhost defId={armed} at={armedAt} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
-              {quick && quickPreview && <PlacementGhost defId={quickPreview} at={quick.world} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
+              {armed && armedAt && <PlacementGhost showPinNumbers={showPinNumbers} defId={armed} at={armedAt} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
+              {quick && quickPreview && <PlacementGhost showPinNumbers={showPinNumbers} defId={quickPreview} at={quick.world} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
               {markRect && (
                 <div data-slot="field-hover-mark" className="pointer-events-none absolute rounded-md ring-2 ring-selection/70" style={{ left: markRect.x - 4 / scale, top: markRect.y - 4 / scale, width: markRect.w + 8 / scale, height: markRect.h + 8 / scale, ["--tw-ring-width" as string]: `${2 / scale}px` }} />
               )}

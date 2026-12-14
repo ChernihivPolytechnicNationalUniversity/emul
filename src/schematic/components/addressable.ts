@@ -15,7 +15,8 @@ import { chipCount, partOf, PRODUCTS, SHEETS, type Layout as LayoutId, type Prod
 import { wordBits } from "@/sim/addressable/spec"
 import type { Characteristic, Value } from "../characteristics"
 import { PixelIcon, PixelMatrixIcon, PixelRingIcon, PixelStickIcon, ChipIcon } from "../icons"
-import type { BodyShape, ComponentDef, Element, PartDef, PinDef, PinKind, Side } from "../types"
+import { chipFootprint, icSymbol } from "../ic-symbol"
+import type { ComponentDef, Element, PinKind } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Cite, Claim, Datasheet, NoDatasheet } from "../types"
 
@@ -177,125 +178,33 @@ const layoutOf = (p: Product) => (p.layout === "module" ? MODULE_LAYOUT : LAYOUT
 
 // --- symbol -------------------------------------------------------------------------------------
 
-type Geometry = { width: number; height: number; pins: PinDef[]; body: BodyShape[]; parts: PartDef[] }
-
-/** Pins on the four sides of a box from (1, 0.5) to (width − 1, height − 0.5). */
-function placePins(layout: Layout, width: number, height: number, top0 = 1): PinDef[] {
-  const pins: PinDef[] = []
-  const side = (list: PinSpec[], s: Side) =>
-    list.forEach((p, i) => {
-      // Side pins a cell apart from `top0` down; top and bottom pins two cells apart, centred.
-      const along = s === "left" || s === "right" ? top0 + i : Math.floor(width / 2) - (list.length - 1) + 2 * i
-      const x = s === "left" ? 1 : s === "right" ? width - 1 : along
-      const y = s === "top" ? 0 : s === "bottom" ? height : along
-      const labelAt: Side = s === "left" ? "right" : s === "right" ? "left" : s === "top" ? "right" : "right"
-      pins.push({ id: p.id, label: p.label, x, y, side: s, labelAt, kind: p.kind ?? "digital", note: p.note })
-    })
-  side(layout.left, "left")
-  side(layout.right, "right")
-  side(layout.top, "top")
-  side(layout.bottom, "bottom")
-  return pins
-}
-
-/**
- * Room a side pin's name takes inside the body, cells: "DOUT" at the largest size the field
- * draws names at (0.8 cell, 0.6 em a character) plus its gap from the pin.
- */
-const NAME_ROOM = 2.5
-
-const frame = (width: number, height: number): BodyShape => ({ type: "rect", x: 1, y: 0.5, w: width - 2, h: height - 1, rx: 0.2, fill: "board" })
-
-function geometry(p: Product): Geometry {
+/** Keep the module's original pitch and pin order. The common symbol owns the outline and labels. */
+function geometry(p: Product) {
   const layout = layoutOf(p)
-  const shape = p.shape
-  switch (shape.kind) {
-    case "pixel": {
-      const rows = Math.max(layout.left.length, layout.right.length)
-      const width = 9
-      const height = rows + 4
-      return {
-        width,
-        height,
-        pins: placePins(layout, width, height, 2),
-        body: [frame(width, height), { type: "text", x: width / 2, y: height - 0.85, text: "{part}", size: 0.3 }, { type: "text", x: width - 0.6, y: 0.15, text: "{ref}", size: 0.3, muted: true }],
-        parts: [{ type: "pixel", id: "P0", label: "", x: width / 2, y: height / 2 + 0.1, index: 0, size: 1.3 }],
-      }
-    }
-    case "driver": {
-      const rows = Math.max(layout.left.length, layout.right.length)
-      const width = 8
-      const height = rows + 3
-      return {
-        width,
-        height,
-        pins: placePins(layout, width, height, 2),
-        body: [
-          frame(width, height),
-          { type: "text", x: width / 2, y: height / 2 + 0.1, text: "{part}", size: 0.36 },
-          { type: "text", x: width / 2, y: height / 2 + 0.65, text: "LED driver", size: 0.24, muted: true },
-          { type: "text", x: width - 0.6, y: 0.15, text: "{ref}", size: 0.3, muted: true },
-        ],
-        parts: [],
-      }
-    }
-    case "stick": {
-      // Pixels a cell apart, the names' room clear on both sides.
-      const first = 1 + NAME_ROOM + 0.4
-      const width = Math.ceil(first + shape.count - 1 + 0.4 + NAME_ROOM + 1)
-      const height = 4
-      return {
-        width,
-        height,
-        pins: placePins(layout, width, height, 2),
-        body: [frame(width, height), { type: "text", x: width / 2, y: height - 0.75, text: "{part} ×" + shape.count, size: 0.26, muted: true }],
-        parts: Array.from({ length: shape.count }, (_, i) => ({ type: "pixel" as const, id: `P${i}`, label: `D${i + 1}`, x: first + i, y: 1.8, index: i, size: 0.8 })),
-      }
-    }
-    case "ring": {
-      // Pixels a cell apart round the circle, the first at the top, going clockwise.
-      const radius = Math.max(2, shape.count / (2 * Math.PI))
-      const size = Math.ceil(2 * (radius + 0.4 + NAME_ROOM + 1))
-      const width = size % 2 ? size + 1 : size
-      const height = width
-      const c = width / 2
-      return {
-        width,
-        height,
-        pins: placePins(layout, width, height, Math.floor(c)),
-        body: [
-          frame(width, height),
-          { type: "circle", cx: c, cy: c, r: radius + 0.6, fill: "none" },
-          { type: "circle", cx: c, cy: c, r: radius - 0.6, fill: "none" },
-          { type: "text", x: c, y: c + 0.1, text: "{part}", size: 0.3, muted: true },
-        ],
-        parts: Array.from({ length: shape.count }, (_, i) => {
-          const a = (2 * Math.PI * i) / shape.count - Math.PI / 2
-          return { type: "pixel" as const, id: `P${i}`, label: `D${i + 1}`, x: c + radius * Math.cos(a), y: c + radius * Math.sin(a), index: i, size: 0.75 }
-        }),
-      }
-    }
-    case "matrix": {
-      const first = 1 + NAME_ROOM + 0.4
-      const width = Math.ceil(first + shape.columns - 1 + 0.4 + NAME_ROOM + 1)
-      const height = shape.rows + 3
-      return {
-        width,
-        height,
-        pins: placePins(layout, width, height, Math.floor(height / 2)),
-        body: [frame(width, height), { type: "text", x: width / 2, y: height - 0.7, text: "{part} " + `${shape.columns}×${shape.rows}`, size: 0.26, muted: true }],
-        parts: Array.from({ length: shape.columns * shape.rows }, (_, i) => ({
-          type: "pixel" as const,
-          id: `P${i}`,
-          label: `D${i + 1}`,
-          x: first + (i % shape.columns),
-          y: 1.5 + Math.floor(i / shape.columns),
-          index: i,
-          size: 0.8,
-        })),
-      }
-    }
-  }
+  const { shape } = p
+  const rows = Math.max(layout.left.length, layout.right.length)
+  const driver = shape.kind === "driver"
+  const single = shape.kind === "pixel"
+  // Two and a half cells at either end of a strip clear even the largest DOUT label.
+  const first = 3.9
+  const radius = shape.kind === "ring" ? Math.max(2, shape.count / (2 * Math.PI)) : 0
+  const width = driver ? 8 : single ? 9 : shape.kind === "ring" ? 2 * Math.ceil(radius + first)
+    : 7 + (shape.kind === "stick" ? shape.count : shape.columns)
+  const height = driver ? rows + 3 : single ? rows + 4 : shape.kind === "ring" ? width
+    : shape.kind === "stick" ? 4 : shape.rows + 3
+  const start = single || driver ? 2 : Math.floor(height / 2)
+  const side = (pins: PinSpec[]) => pins.map((pin, i) => ({ ...pin, at: start + i }))
+  const suffix = shape.kind === "stick" ? " ×" + shape.count : shape.kind === "matrix" ? " " + shape.columns + "×" + shape.rows : ""
+  return icSymbol({
+    width, height, footprint: chipFootprint(width, height),
+    title: "{part}" + suffix, subtitle: driver ? "LED driver" : undefined,
+    left: side(layout.left), right: side(layout.right), top: layout.top, bottom: layout.bottom,
+    fields: single || driver ? ["ref"] : [],
+    content: driver ? undefined : shape,
+    contentAt: single ? { x: width / 2 - 0.65, y: height / 2 - 0.55 }
+      : shape.kind === "matrix" || shape.kind === "stick" ? { x: first - 0.4, y: shape.kind === "matrix" ? 1.3 : 1.4 }
+      : undefined,
+  })
 }
 
 // --- electrical model ---------------------------------------------------------------------------
@@ -385,11 +294,7 @@ function addressableDef(p: Product): ComponentDef {
       // A single chip can be marked dead: what a broken pixel does to the rest of a chain, and what a backup line saves.
       ...(chipCount(p.shape) === 1 ? [{ key: "fault", label: "Chip", type: "select" as const, options: [{ value: "ok", label: "Working" }, { value: "dead", label: "Dead (no output)" }] }] : []),
     ],
-    width: g.width,
-    height: g.height,
-    pins: g.pins,
-    body: g.body,
-    parts: g.parts,
+    ...g,
     model: model(p, layout),
     hideIdle: true,
   }

@@ -1,13 +1,14 @@
 import { drawsAsField, fieldTemplates, placedFields } from "@/schematic/fields"
 import { pinContacts } from "@/schematic/contacts"
-import { bodyCentre, objectRect, orientationOf, orientOffset, placedText, routeBox, type Rect, type RoutedWire } from "@/schematic/geometry"
+import { bodyCentre, objectPins, objectRect, orientationOf, orientOffset, placedText, routeBox, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
 import type { WireColorKey } from "@/schematic/wire-colors"
 import { cssColor, paintField } from "./field-paint"
 import type { WireMarks } from "./wire-marks"
 import { readFieldPalette } from "./field-palette"
-import { labelsOnTheirWires, MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS, wiresAtPins } from "./pin-label"
+import { bodyTextScale, labelsOnTheirWires, MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS, wiresAtPins } from "./pin-label"
+import { DEFAULT_PIN_NUMBERS, packageNumber } from "./package-number"
 import { monoAdvanceEm, namesUnderDocked } from "./printed-names"
 import { fixedText, type SymbolRaster, type TextRaster } from "./symbol-raster"
 
@@ -26,6 +27,7 @@ type ExportImage = {
   symbols: SymbolRaster
   texts: TextRaster
   textScale: number
+  showPinNumbers?: boolean
   marks?: WireMarks
 }
 
@@ -42,6 +44,7 @@ function paintLabels(context: CanvasRenderingContext2D, host: Element, objects: 
   for (const object of objects) {
     const def = getDef(object.def)
     if (!def) continue
+    const boost = bodyTextScale(def, textScale)
     const props: Record<string, string> = { ...def.defaults, ...object.props }
     if (def.derive) Object.assign(props, def.derive(props))
     const orientation = orientationOf(object)
@@ -52,7 +55,7 @@ function paintLabels(context: CanvasRenderingContext2D, host: Element, objects: 
       const template = fieldTemplates(def).find((t) => t.key === field.key)!
       context.save()
       context.translate((field.at.x - view.x) * pixels, (field.at.y - view.y) * pixels)
-      context.font = `${template.size * textScale * grid * pixels}px ${family}`
+      context.font = `${template.size * (def.ic ? Math.min(boost, 1) : boost) * grid * pixels}px ${family}`
       context.textAlign = ALIGN[field.anchor]
       context.fillStyle = template.muted ? colors.muted : colors.foreground
       context.fillText(field.text, 0, 0)
@@ -67,7 +70,7 @@ function paintLabels(context: CanvasRenderingContext2D, host: Element, objects: 
       context.save()
       context.translate((cx + at.x - view.x) * pixels, (cy + at.y - view.y) * pixels)
       context.rotate((placed.angle * Math.PI) / 180)
-      context.font = `${(shape.size ?? 0.4) * textScale * grid * pixels}px ${family}`
+      context.font = `${(shape.size ?? 0.4) * boost * grid * pixels}px ${family}`
       context.textAlign = ALIGN[placed.anchor]
       context.fillStyle = shape.inverse ? colors.background : shape.muted ? colors.muted : colors.foreground
       context.fillText(text, 0, 0)
@@ -86,7 +89,7 @@ function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[],
   return { x, y, w, h }
 }
 
-export async function exportPng({ host, theme, objects, routes, grid, colorOf, symbols, texts, textScale, marks }: ExportImage): Promise<Blob | null> {
+export async function exportPng({ host, theme, objects, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage): Promise<Blob | null> {
   const view = bounds(objects, routes, grid)
   if (!view) return null
   await document.fonts?.ready
@@ -102,12 +105,30 @@ export async function exportPng({ host, theme, objects, routes, grid, colorOf, s
   context.fillRect(0, 0, canvas.width, canvas.height)
   paintField(context, host, { objects, routes, view, grid, pixels, device: pixels, theme, colorOf, raster: symbols, marks })
 
-  texts.setPalette(readFieldPalette(host, theme))
+  const palette = readFieldPalette(host, theme)
+  texts.setPalette(palette)
   const sheetText = { boost: textScale, pinSize: Math.min(MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS * textScale) }
-  const underDocked = namesUnderDocked(objects, pinContacts(objects, grid).groups, { grid, boost: textScale, advanceEm: monoAdvanceEm() })
+  const contacts = pinContacts(objects, grid).groups
+  const underDocked = namesUnderDocked(objects, contacts, { grid, boost: textScale, advanceEm: monoAdvanceEm() })
   const wiresAt = wiresAtPins(routes)
   for (const object of objects) {
     const def = getDef(object.def)
+    if (showPinNumbers && def?.ic) {
+      const fields = placedFields(object, grid, def)
+      context.save()
+      context.textAlign = "center"
+      context.textBaseline = "middle"
+      context.fillStyle = palette.text.muted
+      for (const { key, pin, point } of objectPins(object, grid)) {
+        const value = def.ic.numbers[pin.id]
+        if (!value || contacts.has(key)) continue
+        const number = packageNumber(value, pin, point, grid, textScale, monoAdvanceEm(), wiresAt, fields)
+        if (!number) continue
+        context.font = `${number.size * pixels}px ${palette.text.mono}`
+        context.fillText(value, (number.x - view.x) * pixels, (number.y - view.y) * pixels)
+      }
+      context.restore()
+    }
     const sheet = def && texts.get(def, orientationOf(object), grid, pixels, sheetText, underDocked(object), labelsOnTheirWires(object, sheetText.pinSize, monoAdvanceEm(), grid, wiresAt))
     if (!sheet) continue
     const stretch = pixels / sheet.scale

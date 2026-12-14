@@ -1,6 +1,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { DotField, type DotFieldHandle, type FieldState } from "@/components/field/DotField"
+import { DEFAULT_PIN_NUMBERS } from "@/components/field/package-number"
 import { DEFAULT_TEXT_SCALE } from "@/components/field/text-scale"
 import { MenuBar } from "@/components/menu/MenuBar"
 import { GRID } from "@/schematic/geometry"
@@ -45,6 +46,7 @@ const emptyState: FieldState = {
   started: false,
   speed: 1,
   textScale: DEFAULT_TEXT_SCALE,
+  showPinNumbers: DEFAULT_PIN_NUMBERS,
   probing: false,
   scope: false,
   logic: false,

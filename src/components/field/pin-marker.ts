@@ -25,14 +25,17 @@ const PIN_FILL: Record<PinKind, string> = {
   nc: "fill-muted",
 }
 
+// Keep package terminals visible like board headers. Only real sockets affect routing and docking.
+const keepsMarker = (def: ComponentDef | undefined) => !!(def?.pinsAreSockets || def?.ic)
+
 export const hollowMarkerHidden = (def: ComponentDef | undefined, kind: PinKind, connected: boolean, contact: boolean) =>
-  (connected || contact) && kind !== "nc" && kind !== "node" && !def?.pinsAreSockets
+  (connected || contact) && kind !== "nc" && kind !== "node" && !keepsMarker(def)
 
 export type PinMarker = { radiusCells: number; fill?: string; stroke?: string; className: string; strokeWidth: number }
 
 export function pinMarker(def: ComponentDef | undefined, kind: PinKind, live: boolean, touching: boolean, color: string | undefined): PinMarker | null {
   if (hollowMarkerHidden(def, kind, live, touching)) return null
-  const contact = touching && !!def?.pinsAreSockets
+  const contact = touching && !!keepsMarker(def)
   const filled = !!color && (contact || kind === "node")
   return {
     radiusCells: contact ? 0.26 : kind === "nc" ? 0.14 : 0.2,

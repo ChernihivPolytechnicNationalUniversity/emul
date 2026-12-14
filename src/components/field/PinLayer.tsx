@@ -2,10 +2,12 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { objectPins, objectSize, orientationOf, routeBox, touches, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
-import type { PinKind, PlacedObject } from "@/schematic/types"
+import { placedFields } from "@/schematic/fields"
+import { DEFAULT_PIN_NUMBERS, packageNumber } from "./package-number"
+import type { ComponentDef, PinKind, PlacedObject } from "@/schematic/types"
 import type { FieldDetail } from "./detail"
 import type { PinPointerHandler } from "./ComponentView"
-import { boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOnItsWire, labelOrigin, numbersItsPins, OVERBAR_WEIGHT_EM, overbar, PIN_NUMBER_SCALE, pinLabelById, pinLabels, pinNumberPlacement, wiresAtPins, type Box, type KnockoutAxis, type LabelAnchor, type LabelGround } from "./pin-label"
+import { boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOnItsWire, labelOrigin, numbersItsPins, OVERBAR_WEIGHT_EM, overbar, PIN_NUMBER_SCALE, pinLabelById, pinLabels, pinTextSize, pinNumberPlacement, wiresAtPins, type Box, type KnockoutAxis, type LabelAnchor, type LabelGround } from "./pin-label"
 import { pinMarker, pinsOnSwitchContacts, SWITCH_CONTACT_CELLS } from "./pin-marker"
 import { crossedBy, monoAdvanceEm, namesUnderDocked, printedNameAt, printedNameLayout, printedNameOnField, printedNameSize } from "./printed-names"
 
@@ -86,6 +88,9 @@ function LabelKnockouts({ items, grid }: { items: Knockout[]; grid: number }) {
 
 type PinLayerProps = {
   objects: readonly PlacedObject[]
+  definition?: ComponentDef
+  showPinNumbers?: boolean
+  wirePreview?: readonly Point[]
   grid: number
   detail: FieldDetail
   connected: (pinKey: string) => boolean
@@ -100,10 +105,10 @@ type PinLayerProps = {
   onPinPointerUp: PinPointerHandler
 }
 
-function PinMarks({ object, grid }: { object: PlacedObject; grid: number }) {
+function PinMarks({ object, grid, definition }: { object: PlacedObject; grid: number; definition?: ComponentDef }) {
   const r = grid * MARK_CELLS
   const byKind = new Map<PinKind, string[]>()
-  for (const { pin, point } of objectPins(object, grid)) {
+  for (const { pin, point } of objectPins(object, grid, definition)) {
     const marks = byKind.get(pin.kind)
     const mark = `M${point.x - r} ${point.y - r}h${r * 2}v${r * 2}h${-r * 2}z`
     if (marks) marks.push(mark)
@@ -127,6 +132,9 @@ function routesOver(routes: readonly RoutedWire[], object: PlacedObject, def: No
 
 export const PinLayer = React.memo(function PinLayer({
   objects,
+  definition,
+  showPinNumbers = DEFAULT_PIN_NUMBERS,
+  wirePreview,
   grid,
   detail,
   connected,
@@ -147,7 +155,7 @@ export const PinLayer = React.memo(function PinLayer({
       <svg data-slot="pins" className="pointer-events-none absolute top-0 left-0 overflow-visible" width={1} height={1}>
         {objects.map((object) => (
           <g key={object.id} data-pins={object.id}>
-            <PinMarks object={object} grid={grid} />
+            <PinMarks object={object} grid={grid} definition={definition} />
           </g>
         ))}
       </svg>
@@ -159,20 +167,24 @@ export const PinLayer = React.memo(function PinLayer({
     <svg data-slot="pins" className="pointer-events-none absolute top-0 left-0 overflow-visible" width={1} height={1}>
       <KnockoutFades />
       {objects.map((object) => {
-        const def = getDef(object.def)
+        const def = definition ?? getDef(object.def)
         const names = detail.labels && !sheeted?.(object)
-        const pins = objectPins(object, grid)
+        const pinSize = pinTextSize(def, detail.pinLabelSize)
+        const pins = objectPins(object, grid, def)
         const labels = names && def ? pinLabelById(pinLabels(def, orientationOf(object))) : undefined
+        const numbers = showPinNumbers && detail.labels ? def?.ic?.numbers : undefined
+        const fields = numbers ? placedFields(object, grid, def) : []
         const numbered = detail.labels && def !== undefined && selected.has(object.id) && numbersItsPins(def)
         const underCaps = def ? pinsOnSwitchContacts(def) : undefined
         const labelled: Knockout[] = []
-        if (labels) {
+        // Package labels face into the housing. A knockout here can erase part of the display.
+        if (labels && !def?.ic) {
           for (const { key, pin, point } of pins) {
             const label = labels.get(pin.id)
             if (!label || contacts.has(key) || (pin.labelAt !== pin.side && !connected(key))) continue
-            if (labelOnItsWire(label, point, detail.pinLabelSize, metrics.advanceEm, grid, wiresAt)) continue
-            const origin = labelOrigin(label, detail.pinLabelSize)
-            labelled.push({ ...label, at: { x: point.x + g(origin.x), y: point.y + g(origin.y) }, size: detail.pinLabelSize })
+            if (labelOnItsWire(label, point, pinSize, metrics.advanceEm, grid, wiresAt)) continue
+            const origin = labelOrigin(label, pinSize)
+            labelled.push({ ...label, at: { x: point.x + g(origin.x), y: point.y + g(origin.y) }, size: pinSize })
           }
         }
         const printed = names && def ? printedNameLayout(def, orientationOf(object)) : []
@@ -217,11 +229,13 @@ export const PinLayer = React.memo(function PinLayer({
             const contact = contacts.has(key)
             const color = live ? netColor?.(key) : undefined
             const label = labels?.get(pin.id)
-            const origin = label && labelOrigin(label, detail.pinLabelSize)
-            const numberSize = detail.pinLabelSize * PIN_NUMBER_SCALE
+            const origin = label && labelOrigin(label, pinSize)
+            const numberSize = pinSize * PIN_NUMBER_SCALE
             const numberAt = numbered && !contact ? labelOrigin(pinNumberPlacement(pin), numberSize) : undefined
+            const value = numbers?.[pin.id]
+            const physical = value && !contact ? packageNumber(value, pin, point, grid, detail.textBoost, metrics.advanceEm, wiresAt, fields, wirePreview) : undefined
             const marker = pinMarker(def, pin.kind, live, contact, color)
-            const bar = !contact && label && pin.inverted ? overbar(label, label.text, detail.pinLabelSize, monoAdvanceEm()) : undefined
+            const bar = !contact && label && pin.inverted ? overbar(label, label.text, pinSize, monoAdvanceEm()) : undefined
 
             return (
               <g
@@ -250,7 +264,7 @@ export const PinLayer = React.memo(function PinLayer({
                   <text
                     x={point.x + g(origin.x)}
                     y={point.y + g(origin.y)}
-                    fontSize={g(detail.pinLabelSize)}
+                    fontSize={g(pinSize)}
                     textAnchor={label.anchor}
                     dominantBaseline="middle"
                     transform={label.angle ? `rotate(${label.angle} ${point.x + g(origin.x)} ${point.y + g(origin.y)})` : undefined}
@@ -269,9 +283,14 @@ export const PinLayer = React.memo(function PinLayer({
                     y1={point.y + g(bar[0].y)}
                     x2={point.x + g(bar[1].x)}
                     y2={point.y + g(bar[1].y)}
-                    strokeWidth={g(detail.pinLabelSize * OVERBAR_WEIGHT_EM)}
+                    strokeWidth={g(pinSize * OVERBAR_WEIGHT_EM)}
                     className="pointer-events-none stroke-foreground"
                   />
+                )}
+                {physical && (
+                  <text data-pin-number={pin.id} x={physical.x} y={physical.y} fontSize={physical.size} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none fill-muted-foreground stroke-none font-mono">
+                    {physical.value}
+                  </text>
                 )}
                 {numberAt && (
                   <text

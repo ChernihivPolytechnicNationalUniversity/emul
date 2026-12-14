@@ -3,7 +3,7 @@ import type { BodyShape, ComponentDef, PlacedObject } from "@/schematic/types"
 import { paintShape, SOON_BADGE, soonBadge, textBoost, textColor, textFont } from "./body-paint"
 import type { FieldPalette } from "./field-palette"
 import { selectionOutline } from "./selection-geometry"
-import { boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOrigin, OVERBAR_WEIGHT_EM, overbarSpan, pinLabels, type Box, type LabelGround, type LabelKnockout, type PinLabel } from "./pin-label"
+import { bodyTextScale, pinTextSize, boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOrigin, OVERBAR_WEIGHT_EM, overbarSpan, pinLabels, type Box, type LabelGround, type LabelKnockout, type PinLabel } from "./pin-label"
 import { printedNames } from "./printed-names"
 import { grownAt, printedGrowth } from "@/schematic/printed-text"
 
@@ -231,6 +231,7 @@ export class TextRaster {
       this.cache.clear()
     }
     const drawAt = this.fitting(def, orientation, grid, scale)
+    if (def.ic) text = { boost: bodyTextScale(def, text.boost), pinSize: pinTextSize(def, text.pinSize) }
     if (hidden.size) return this.draw(def, orientation, grid, drawAt, text, palette, hidden, bare)
     const id = `${key(def, orientation, palette.theme, drawAt)}|${text.boost}|${text.pinSize}|${[...bare].sort().join(" ")}`
     const cached = this.cache.get(id)
@@ -272,7 +273,7 @@ export class TextRaster {
       context.restore()
     }
     for (const { label, pin } of labelled) {
-      if (bare.has(label.id)) continue
+      if (def.ic || bare.has(label.id)) continue
       const knockout = labelKnockout(label.text, label.anchor, text.pinSize, advance)
       atLabel(pin, label, () => paintKnockout(context, knockout, groundColor(label.ground, palette), grid))
     }

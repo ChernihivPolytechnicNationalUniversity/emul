@@ -79,7 +79,7 @@ const unconnected = () => false
  * The part in hand, drawn as the field draws a placed one (its body and its pins, at the field's
  * level of detail) and see-through. Zoomed far out the field paints parts on a canvas, so does the ghost.
  */
-export function PlacementGhost({ defId, at, grid, scale, detail, sim, colorOf, raster }: { defId: string; at: { x: number; y: number }; grid: number; scale: number; detail: FieldDetail; sim: SimStore; colorOf: (wireId: string) => WireColorKey; raster: SymbolRaster }) {
+export function PlacementGhost({ defId, at, grid, scale, detail, sim, colorOf, raster, showPinNumbers }: { showPinNumbers: boolean; defId: string; at: { x: number; y: number }; grid: number; scale: number; detail: FieldDetail; sim: SimStore; colorOf: (wireId: string) => WireColorKey; raster: SymbolRaster }) {
   // Redrawn when a file of parts arrives: the part in hand may be the one that was loading.
   const version = React.useSyncExternalStore(subscribeDefs, getDefsVersion)
   const object = React.useMemo(() => (void version, placementObject(defId, at, grid)), [defId, at, grid, version])
@@ -95,13 +95,13 @@ export function PlacementGhost({ defId, at, grid, scale, detail, sim, colorOf, r
   }
   return (
     <div data-slot="placement-ghost" className="pointer-events-none absolute top-0 left-0 opacity-60">
-      <PartDrawing object={object} grid={grid} detail={detail} sim={sim} />
+      <PartDrawing showPinNumbers={showPinNumbers} object={object} grid={grid} detail={detail} sim={sim} />
     </div>
   )
 }
 
 /** One part as the field draws it at this level of detail, body and pins, with nothing to press: a ghost, a preview. */
-export function PartDrawing({ object, grid, detail, sim }: { object: PlacedObject; grid: number; detail: FieldDetail; sim: SimStore }) {
+export function PartDrawing({ object, grid, detail, sim, showPinNumbers }: { showPinNumbers?: boolean; object: PlacedObject; grid: number; detail: FieldDetail; sim: SimStore }) {
   return (
     <div className="pointer-events-none [&_*]:pointer-events-none!">
       <div className="absolute top-0 left-0">
@@ -120,7 +120,7 @@ export function PartDrawing({ object, grid, detail, sim }: { object: PlacedObjec
           onPartChange={ignore}
         />
       </div>
-      <PinLayer objects={[object]} grid={grid} detail={detail} connected={unconnected} contacts={NO_CONTACTS} selected={NOTHING} onPinPointerDown={ignore} onPinPointerMove={ignore} onPinPointerUp={ignore} />
+      <PinLayer showPinNumbers={showPinNumbers} objects={[object]} grid={grid} detail={detail} connected={unconnected} contacts={NO_CONTACTS} selected={NOTHING} onPinPointerDown={ignore} onPinPointerMove={ignore} onPinPointerUp={ignore} />
     </div>
   )
 }

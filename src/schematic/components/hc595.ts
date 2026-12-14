@@ -1,7 +1,7 @@
 import { HC595_INPUTS, HC595_LINKS, HC595_OUTPUTS, SHIFT_REGISTER_DEFS, shiftRegisterOfDef, type ShiftRegisterPart } from "@/sim/hc595"
 import { ShiftRegisterIcon } from "../icons"
-import { pinNumbers } from "../pin-numbers"
-import type { ComponentDef, Element, PinDef } from "../types"
+import { icSymbol, type FixedIcPin } from "../ic-symbol"
+import type { ComponentDef, Element } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
@@ -10,32 +10,31 @@ const H = 14
 
 const OUTPUT_DIP = [15, 1, 2, 3, 4, 5, 6, 7]
 
-const INPUT_PINS: PinDef[] = [
-  { id: "SER", label: "SER", x: 1, y: 2, side: "left", labelAt: "right", kind: "digital", connector: "PDIP-16", connectorPin: 14, note: "Serial data in, sampled on the rising edge of SRCLK" },
-  { id: "SRCLK", label: "SRCLK", x: 1, y: 4, side: "left", labelAt: "right", kind: "digital", connector: "PDIP-16", connectorPin: 11, note: "Shift clock: on the rising edge QA takes SER and every stage moves one on" },
-  { id: "SRCLR", label: "SRCLR", x: 1, y: 5, side: "left", labelAt: "right", kind: "digital", inverted: true, connector: "PDIP-16", connectorPin: 10, note: "Shift register clear, active low; the storage register keeps its data" },
-  { id: "RCLK", label: "RCLK", x: 1, y: 7, side: "left", labelAt: "right", kind: "digital", connector: "PDIP-16", connectorPin: 12, note: "Storage clock: on the rising edge the shift register is copied to QA–QH" },
-  { id: "OE", label: "OE", x: 1, y: 8, side: "left", labelAt: "right", kind: "digital", inverted: true, connector: "PDIP-16", connectorPin: 13, note: "Output enable, active low: high puts QA–QH in high impedance, not QH'" },
+const INPUT_PINS: FixedIcPin[] = [
+  { id: "SER", x: 1, y: 2, side: "left", connector: "PDIP-16", connectorPin: 14, note: "Serial data in, sampled on the rising edge of SRCLK" },
+  { id: "SRCLK", x: 1, y: 4, side: "left", connector: "PDIP-16", connectorPin: 11, note: "Shift clock: on the rising edge QA takes SER and every stage moves one on" },
+  { id: "SRCLR", x: 1, y: 5, side: "left", inverted: true, connector: "PDIP-16", connectorPin: 10, note: "Shift register clear, active low; the storage register keeps its data" },
+  { id: "RCLK", x: 1, y: 7, side: "left", connector: "PDIP-16", connectorPin: 12, note: "Storage clock: on the rising edge the shift register is copied to QA–QH" },
+  { id: "OE", x: 1, y: 8, side: "left", inverted: true, connector: "PDIP-16", connectorPin: 13, note: "Output enable, active low: high puts QA–QH in high impedance, not QH'" },
 ]
 
-const OUTPUT_PINS: PinDef[] = [
+const OUTPUT_PINS: FixedIcPin[] = [
   ...HC595_OUTPUTS.map(
-    (id, k): PinDef => ({ id, label: id, x: W - 1, y: 2 + k, side: "right", labelAt: "left", kind: "digital", connector: "PDIP-16", connectorPin: OUTPUT_DIP[k], note: `Storage register bit ${k}, 3-state, ±35 mA` }),
+    (id, k): FixedIcPin => ({ id, x: W - 1, y: 2 + k, side: "right", connector: "PDIP-16", connectorPin: OUTPUT_DIP[k], note: `Storage register bit ${k}, 3-state, ±35 mA` }),
   ),
-  { id: "QHS", label: "QH'", x: W - 1, y: 11, side: "right", labelAt: "left", kind: "digital", connector: "PDIP-16", connectorPin: 9, note: "Serial out from the last shift stage, for the next chip's SER; never 3-state" },
+  { id: "QHS", label: "QH'", x: W - 1, y: 11, side: "right", connector: "PDIP-16", connectorPin: 9, note: "Serial out from the last shift stage, for the next chip's SER; never 3-state" },
 ]
 
-const pinsOf = (supply: string): PinDef[] => [
+const pinsOf = (supply: string): FixedIcPin[] => [
   ...INPUT_PINS,
   ...OUTPUT_PINS,
-  { id: "VCC", label: "VCC", x: 4, y: 1, side: "top", labelAt: "bottom", kind: "power", connector: "PDIP-16", connectorPin: 16, note: `${supply}, 7 V absolute; ±70 mA through VCC and GND` },
-  { id: "GND", label: "GND", x: 4, y: H - 1, side: "bottom", labelAt: "top", kind: "gnd", connector: "PDIP-16", connectorPin: 8 },
+  { id: "VCC", x: 4, y: 1, side: "top", connector: "PDIP-16", connectorPin: 16, note: `${supply}, 7 V absolute; ±70 mA through VCC and GND` },
+  { id: "GND", x: 4, y: H - 1, side: "bottom", connector: "PDIP-16", connectorPin: 8 },
 ]
 
 const CLAMP = { current: 0.02, tau: 1, fail: "short" } as const
 
 const OUTPUT_LIMITS = { voltage: 7, current: 0.035, tau: 1, fail: "open" } as const
-
 
 const model: Element[] = [
   { kind: "R", a: "VCC", b: "$vcc", value: 0.05, hidden: true, limits: { current: 0.5, tau: 1, fail: "open", fatal: false } },
@@ -63,17 +62,7 @@ function shiftRegister({ id, supply, description, keywords }: Variant): Componen
     keywords: ["595", "shift register", "serial to parallel", "SIPO", "PDIP-16", ...keywords],
     icon: ShiftRegisterIcon,
     prefix: "U",
-    width: W,
-    height: H,
-    pins,
-    body: [
-      { type: "rect", x: 1, y: 1, w: W - 2, h: H - 2, rx: 0.2, fill: "board" },
-      { type: "text", x: 1.5, y: 10, text: part, size: 0.36, anchor: "start" },
-      { type: "text", x: 1.5, y: 10.65, text: "shift register", size: 0.22, muted: true, anchor: "start" },
-      { type: "text", x: W - 1.4, y: 1.3, text: "{ref}", size: 0.26, muted: true, anchor: "end" },
-      ...pinNumbers(pins),
-    ],
-    parts: [],
+    ...icSymbol({ width: W, height: H, title: part, subtitle: "shift register", pins }),
     model,
     // Source (in the datasheet record): the variant's `source`
     info: { Package: "PDIP-16" },

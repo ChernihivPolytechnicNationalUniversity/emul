@@ -2,7 +2,7 @@ import { framePoint, intersects, objectPins, objectRect, orientationOf, placedTe
 import { getDef } from "./registry"
 import { BoxIndex, BUCKET_CELLS } from "./spatial"
 import { PointGrid } from "./contacts"
-import { bodyAndLeads, bodyBounds, type Lead } from "./body"
+import { bodyAndLeads, bodyBounds, mechanicalBody, type Lead } from "./body"
 import { blocksOf } from "./printed-text"
 import { drawsAsField, placedFields } from "./fields"
 import { bodiesOf, crossable, segmentBox, shiftedBody, spliceSpan, staysThrough } from "./body-crossing"
@@ -132,8 +132,9 @@ const contours = new WeakMap<ComponentDef, readonly Rect[]>()
 export function contourOf(def: ComponentDef): readonly Rect[] {
   const cached = contours.get(def)
   if (cached) return cached
-  const housings = def.body.flatMap((shape): Rect[] => (shape.type === "rect" && shape.fill === "board" ? [{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }] : []))
-  const tabs = blocksOf(def.body).map((block) => block.box).filter((box) => !housings.some((h) => holds(h, box)))
+  const body = mechanicalBody(def)
+  const housings = body.flatMap((shape): Rect[] => (shape.type === "rect" && shape.fill === "board" ? [{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }] : []))
+  const tabs = blocksOf(body).map((block) => block.box).filter((box) => !housings.some((h) => holds(h, box)))
   const pieces = [...housings, ...tabs]
   const everyPinOnAPiece = def.pins.every((pin) => pieces.some((r) => holds(r, { x: pin.x, y: pin.y, w: 0, h: 0 })))
   const contour = housings.length && everyPinOnAPiece ? pieces : [bodyBounds(def)]
