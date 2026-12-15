@@ -18,6 +18,7 @@ import {
 } from "@/project/project-store"
 import { emptySchematic, type Schematic } from "@/schematic/types"
 import { useEvent } from "./use-event"
+import { entryKind, track } from "@/lib/analytics"
 
 const DELAY = 500
 const CHANNEL = "emul-projects"
@@ -257,6 +258,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
 
   const view = useEvent(async (id: string) => {
     const got = await readShare(id).catch(() => null)
+    track("share-open", { ok: !!got })
     if (!got) {
       toast.error("That shared bench could not be opened", { description: "The link may be cut short, or the service is out of reach." })
       return false
@@ -302,6 +304,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
   const boot = useEvent(async () => {
     const all = await listProjects()
     setList(all)
+    track("visit", { entry: entryKind(), returning: all.length > 0 })
     const shareId = sharedId()
     if (shareId && (await view(shareId))) return
     if (shareId) history.replaceState(null, "", "/")

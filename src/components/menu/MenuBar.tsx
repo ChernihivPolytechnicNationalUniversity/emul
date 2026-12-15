@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button"
 import { SPEEDS, formatSpeed } from "@/sim/speeds"
 import { TEXT_SCALES } from "@/components/field/text-scale"
 import { KEYMAP, labelFor } from "@/lib/keymap"
+import { track } from "@/lib/analytics"
 
 // A desktop menu is compact: small type, one line per command, a check column on the left
 // that every row shares so labels line up, and a shortcut column on the right. The generated
@@ -440,6 +441,7 @@ export function MenuBar({
               target="_blank"
               rel="noreferrer"
               title="Star εmul on GitHub"
+              onClick={() => track("star-click", { place: "menubar" })}
             />
           }
         >

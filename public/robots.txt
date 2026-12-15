@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /collab
+Disallow: /s/
+Disallow: /r/
+
+Sitemap: https://emul.digituni.org/sitemap.xml

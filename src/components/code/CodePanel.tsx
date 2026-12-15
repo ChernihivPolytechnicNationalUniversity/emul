@@ -48,6 +48,7 @@ import { Explorer } from "./Explorer"
 import { ProgramSources } from "./ProgramSources"
 import { Tabs } from "./Tabs"
 import { setDebugHover } from "./debug-hover"
+import { track } from "@/lib/analytics"
 
 // The debugger's analysis travels with this panel's chunk, not with the page.
 provideAnalysis({ parseFirmware, MemorySnapshot, DebugInfo, unwind, evaluateExpression, Pending, show, assignment, registerAssignment })
@@ -529,6 +530,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
       done = { phase: "done", ok: false, log: "", error: (e as Error).message, durationMs: Date.now() - startedAt, diagnostics: [] }
     }
     setBuilds((b) => ({ ...b, [id]: done }))
+    track("compile", { chip, ok: done.ok, seconds: Math.round(done.durationMs / 1000) })
     if (done.ok && flashed) toast.success(`${boardName(board)} programmed`, { description: `Built at ${opt} in ${formatSI(done.durationMs / 1000, "s", 2)}.` })
   }
 
