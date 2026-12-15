@@ -133,6 +133,7 @@ import { pressesKey, toolSpec, type ToolId } from "@/lib/tools"
 import { FieldToolbar, ToolHint } from "./FieldToolbar"
 import { TOOLBAR_CLEARANCE } from "./use-viewport"
 import { ShortcutsDialog } from "./ShortcutsDialog"
+import { track } from "@/lib/analytics"
 
 type FieldTool = Exclude<ToolId, "part" | "probe">
 
@@ -484,6 +485,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return false
     }
     sch.setProps(id, { firmware: name, firmwareData: bytesToBase64(bytes), firmwareBuild: build ? JSON.stringify(build) : "" })
+    if (!build) track("firmware-load", { ext: name.split(".").pop()?.toLowerCase() ?? "", chip: def?.chip ?? "" })
     return true
   })
 
@@ -502,6 +504,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   React.useEffect(() => debug.sync(boards.map((o) => boardFromObject(o, getDef(o.def)?.chip ?? ""))), [debug, boards])
   React.useEffect(() => debug.onRunning(simRunning), [debug, simRunning])
+  const wasRunning = React.useRef(false)
+  React.useEffect(() => {
+    if (simRunning && !wasRunning.current) {
+      const chips = [...new Set(boards.map((o) => getDef(o.def)?.chip).filter(Boolean))].sort().join(",")
+      track("sim-start", { chips: chips || "none" })
+    }
+    wasRunning.current = simRunning
+  }, [simRunning, boards])
 
   // A logic analyser on the bench (B-analyser): plugged in, its wired channels are the PC's Logic channels.
   const schParts = sch.doc.parts

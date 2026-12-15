@@ -31,6 +31,7 @@ import { ProjectsSheet } from "@/components/projects/ProjectsSheet"
 import { hostedRoom, roomFromPath, useLive } from "@/collab/use-live"
 import { LiveCursors } from "@/components/share/LiveCursors"
 import { ShareDialog } from "@/components/share/ShareDialog"
+import { track } from "@/lib/analytics"
 
 /** Height of the menu bar; the sidebar is fixed, so it has to be told to start below it. */
 const MENU_H = 28
@@ -118,7 +119,8 @@ export default function App() {
         toast(`There is no example “${slug}”`, { description: "Pick one from File → Examples." })
         return null
       }
-      const { name, doc } = await benchOf(example)
+      const { name, doc, programmed } = await benchOf(example)
+      track("example-open", { example: example.id, via: slug === null ? "first-visit" : "link", programmed })
       return { name, doc }
     },
     [benchOf],
@@ -166,9 +168,11 @@ export default function App() {
     try {
       await live.start(projects.current?.name ?? "Live bench", doc)
     } catch (e) {
+      track("live-start", { ok: false })
       toast.error("Could not start a live session", { description: (e as Error).message })
       return live.leave()
     }
+    track("live-start", { ok: true })
     const link = live.linkFor()
     if (link) await navigator.clipboard.writeText(link).then(() => toast.success("Live session started", { description: "Link copied: send it to whoever joins." }), () => {})
   }
@@ -188,6 +192,7 @@ export default function App() {
     const room = roomFromPath()
     if (room) {
       const got = await live.join(room).catch(() => null)
+      track("live-join", { ok: !!got })
       if (!got) {
         history.replaceState(null, "", "/")
         return void toast.error("That live session is not there", { description: "It has ended, or the link is cut short." })
@@ -215,6 +220,7 @@ export default function App() {
       toast.error("Nothing to import", { description: "Pick .vhd, .vhdl, .v or .sv files." })
       return
     }
+    track("project-import", { kind: "hdl" })
     field.current?.importHdl(files)
   }
 
@@ -228,11 +234,13 @@ export default function App() {
     try {
       url = await shareLink(projects.current?.name ?? "Shared bench", doc)
     } catch (e) {
+      track("share-create", { ok: false })
       toast.error("Could not make a link", { description: (e as Error).message })
       return
     } finally {
       toast.dismiss(pending)
     }
+    track("share-create", { ok: true })
     try {
       await navigator.clipboard.writeText(url)
       toast.success("Link copied", { description: url })
@@ -268,6 +276,7 @@ export default function App() {
    */
   const loadExample = async (example: Example) => {
     const { name, doc, programmed, code } = await benchOf(example)
+    track("example-open", { example: example.id, via: "menu", programmed })
     await projects.create(name, doc)
     autorun.current = false
     if (!code) return
@@ -290,6 +299,7 @@ export default function App() {
       toast.dismiss(pending)
     }
     const { target } = project
+    track("project-import", { kind: "cube", chip: target ?? "unsupported" })
     if (!target) return void toast.error(unsupportedChip(project).title, { description: unsupportedChip(project).description })
     const { doc, board } = cubeBench({ ...project, target }, GRID)
     await projects.create(project.name, doc)
@@ -310,6 +320,7 @@ export default function App() {
       return
     }
     await projects.create(read.name ?? nameFromFile(file.name), read.doc)
+    track("project-import", { kind: "emul" })
     announceUpgrade(read.notes)
   }
 
@@ -324,7 +335,10 @@ export default function App() {
     const project = list.find((f) => /\.emul$/i.test(f.name))
     if (project) return openFile(project)
     const hdl = await readHdlFiles(list)
-    if (hdl.length) return field.current?.importHdl(hdl)
+    if (hdl.length) {
+      track("project-import", { kind: "hdl" })
+      return field.current?.importHdl(hdl)
+    }
     toast.error("Nothing to open", { description: "Drop an .emul file, an STM32 project folder or .zip, or .vhd/.v files." })
   })
 

@@ -15,6 +15,7 @@ import { useEvent } from "@/hooks/use-event"
 import { MOBILE_PANEL, NARROW_PANEL, useIsMobile } from "@/hooks/use-mobile"
 import { HDL_ACCEPT, mergeFiles, readHdlFiles } from "./files"
 import { languageId, registerHdlLanguages } from "./languages"
+import { track } from "@/lib/analytics"
 
 registerHdlLanguages()
 
@@ -105,9 +106,11 @@ export function HdlPanel({ module, placed, onChange, onDelete, onClose, classNam
         onChange({ ...latest.current, netlist, built: jobId, builtFrom: key })
       }
       setBuilds((b) => ({ ...b, [id]: { phase: "done", ok, log, error, diagnostics: parseDiagnostics(error && !log.includes(error) ? `${log}\n${error}` : log) } }))
+      track("hdl-synth", { lang: m.files.some((f) => languageOf(f.path) === "verilog") ? "verilog" : "vhdl", ok })
       if (!ok) setLogOpen(true)
     } catch (e) {
       setBuilds((b) => ({ ...b, [id]: { phase: "done", ok: false, log: "", error: (e as Error).message, diagnostics: [] } }))
+      track("hdl-synth", { lang: m.files.some((f) => languageOf(f.path) === "verilog") ? "verilog" : "vhdl", ok: false })
       setLogOpen(true)
     }
   })

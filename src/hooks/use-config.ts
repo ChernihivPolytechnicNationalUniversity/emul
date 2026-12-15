@@ -3,13 +3,14 @@ import { useEffect, useState } from "react"
 /** Deploy-time settings served next to the app; edit public/config.json without a rebuild. */
 export type AppConfig = {
   version: string
+  analytics?: { host: string; websiteId: string }
 }
 
 const FALLBACK: AppConfig = { version: "dev" }
 
 let cached: Promise<AppConfig> | undefined
 
-function load(): Promise<AppConfig> {
+export function loadConfig(): Promise<AppConfig> {
   cached ??= fetch("/config.json")
     .then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.statusText))))
     .then((json: Partial<AppConfig>) => ({ ...FALLBACK, ...json }))
@@ -22,7 +23,7 @@ export function useConfig(): AppConfig {
   const [config, setConfig] = useState<AppConfig>(FALLBACK)
   useEffect(() => {
     let live = true
-    load().then((c) => live && setConfig(c))
+    loadConfig().then((c) => live && setConfig(c))
     return () => {
       live = false
     }
