@@ -439,7 +439,7 @@ export function MenuBar({
             <a
               href="https://github.com/ChernihivPolytechnicNationalUniversity/emul"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener"
               title="Star εmul on GitHub"
               onClick={() => track("star-click", { place: "menubar" })}
             />
