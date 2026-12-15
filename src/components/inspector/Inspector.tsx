@@ -23,12 +23,14 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { familyOf, swapsFor } from "@/schematic/families"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { familyOf, variantChoices, type VariantChoice } from "@/schematic/families"
 import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
 import type { FlipAxis, Turn } from "@/schematic/geometry"
-import type { ComponentDef, Damage, PlacedObject, PropField } from "@/schematic/types"
+import { partKey, type ComponentDef, type Damage, type PartState, type PlacedObject, type PropField } from "@/schematic/types"
+import { HCSR04_AIR, HCSR04_TARGET, sonarProfile } from "@/sim/hcsr04"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import type { SimReadout } from "@/sim/use-simulation"
 import { formatSI, SI_PREFIXES, UNIT_PREFIXES, joinValue, splitValue } from "@/sim/units"
@@ -47,6 +49,7 @@ function powerLabel(p: PowerStatus): string {
 import { LiveReadings } from "./LiveReadings"
 import { RangeEditor } from "./RangeEditor"
 import { Ds18b20Panel } from "./Ds18b20Panel"
+import { HcSr04Panel } from "./HcSr04Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
 
@@ -67,8 +70,11 @@ type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {
   damage: Record<string, Damage>
   sim: SimReadout
   onChange: (id: string, patch: Record<string, string>) => void
+  parts?: Record<string, PartState>
+  onPart?: (object: string, part: string, patch: PartState) => void
   /** Swap the part for another variant of its family. */
   onVariant?: (id: string, defId: string) => void
+  wiredPinsOf?: (id: string) => string[]
   onFirmware: (id: string, name: string, bytes: Uint8Array) => boolean
   /** The serial port behind a part (a board's USB bridge, a wired terminal), for its status line. */
   serialOf?: (object: string) => SerialSummary | undefined
@@ -140,7 +146,7 @@ function SelectionAction({ name, keys, onClick, Icon, className }: SelectionActi
   )
 }
 
-export function Inspector({ onReach, selected, damage, sim, onChange, onVariant, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
+export function Inspector({ onReach, selected, damage, sim, onChange, parts, onPart, onVariant, wiredPinsOf, onFirmware, serialOf, onOpenSerial, onCode, onHdl, onRotate, onFlip, onDelete, className, ...props }: InspectorProps) {
   const sections = useSectionsOpen()
   const [tab, setTab] = useInspectorTab()
   const [card, setCard] = React.useState<HTMLDivElement | null>(null)
@@ -150,7 +156,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
   const def = object && getDef(object.def)
   const family = def ? familyOf(def.id) : undefined
   // Only variants a swap leaves every wire on: the same pins in the same places.
-  const swaps = def ? swapsFor(def.id) : []
+  const choices = def ? variantChoices(def.id) : []
   const open = sections.isOpen("panel")
   const readable = !!object && sim.live && !damage[object.id]?.fatal
 
@@ -217,6 +223,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
               <Ds18b20Panel object={object} sim={sim} onChange={(patch) => onChange(object.id, patch)} />
             </Section>
           )}
+          {sonarProfile(def.id) && onPart && (
+            <Section id="sensor" label="Sensor" sections={sections}>
+              <HcSr04Panel object={object} profile={sonarProfile(def.id)!} sim={sim} state={parts?.[partKey(object.id, HCSR04_TARGET)]} air={parts?.[partKey(object.id, HCSR04_AIR)]} onPart={(patch) => onPart(object.id, HCSR04_TARGET, patch)} onAir={(patch) => onPart(object.id, HCSR04_AIR, patch)} />
+            </Section>
+          )}
           {def.id === "eeprom-24c" && (
             <Section id="memory" label="Memory" sections={sections}>
               <EepromPanel object={object} sim={sim} />
@@ -244,13 +255,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
           )}
           <Section id="properties" label="Properties" sections={sections}>
             <FieldGroup className="gap-4">
-              {family && onVariant && swaps.length > 1 && (
-                <PropEditor
-                  field={{ key: "variant", label: `Variant · ${family.name}`, type: "select", options: swaps.map(([value, label]) => ({ value, label })) }}
-                  value={def.id}
-                  onChange={(v) => onVariant(object.id, v)}
-                />
-              )}
+              {family && onVariant && choices.length > 1 && <VariantEditor label={`Variant · ${family.name}`} choices={choices} value={def.id} wired={wiredPinsOf?.(object.id) ?? []} onChange={(v) => onVariant(object.id, v)} />}
               {def.prefix && (
                 <PropEditor
                   field={{ key: "ref", label: "Designator", type: "text", placeholder: `${def.prefix}1` }}
@@ -289,6 +294,71 @@ export function Inspector({ onReach, selected, damage, sim, onChange, onVariant,
       {/* More below the fold: a fade over the bottom edge says so (a Mac hides the scroll bar until you scroll). */}
       {more && <div aria-hidden className="pointer-events-none sticky -bottom-4 z-10 -mt-12 h-12 shrink-0 bg-linear-to-t from-card from-25% to-transparent" />}
     </Card>
+  )
+}
+
+function VariantEditor({ label, choices, value, wired, onChange }: { label: string; choices: VariantChoice[]; value: string; wired: string[]; onChange: (v: string) => void }) {
+  const id = React.useId()
+  const [asked, setAsked] = React.useState<VariantChoice | null>(null)
+  const same = choices.filter((c) => !c.rewires)
+  const other = choices.filter((c) => c.rewires)
+  const pick = (v: string) => {
+    const c = choices.find((x) => x.id === v)
+    if (!c || c.id === value) return
+    if (c.rewires && wired.length > 0) setAsked(c)
+    else onChange(c.id)
+  }
+  const item = (c: VariantChoice) => (
+    <SelectItem key={c.id} value={c.id} title={c.rewires ? "Other pins: the part's wires are removed" : undefined}>
+      <span className="flex w-full items-center justify-between gap-2">
+        {c.label}
+        {c.rewires && wired.length > 0 && <span className="text-xs text-muted-foreground">removes wires</span>}
+      </span>
+    </SelectItem>
+  )
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select value={value} items={choices.map((c) => ({ value: c.id, label: c.label }))} onValueChange={(v) => v !== null && pick(String(v))}>
+        <SelectTrigger id={id} size="sm" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {same.map(item)}
+          {other.length > 0 && (
+            <>
+              {same.length > 0 && <SelectSeparator />}
+              <SelectGroup>
+                <SelectLabel>Other pins</SelectLabel>
+                {other.map(item)}
+              </SelectGroup>
+            </>
+          )}
+        </SelectContent>
+      </Select>
+      <Dialog open={asked !== null} onOpenChange={(open) => !open && setAsked(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{`Switch to ${asked?.label ?? ""}?`}</DialogTitle>
+            <DialogDescription>{`Its pins are not where these are, so the wires on ${wired.join(", ")} will be removed. Undo brings them back.`}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsked(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (asked) onChange(asked.id)
+                setAsked(null)
+              }}
+            >
+              Switch and remove wires
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Field>
   )
 }
 

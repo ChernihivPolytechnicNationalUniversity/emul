@@ -4,8 +4,9 @@ import type { ComponentDef } from "./types"
 /**
  * Parts the palette shows as one row: the same kind of thing in several variants (part numbers,
  * revisions, polarities, sizes). A variant is a part of its own, with the id saved projects know it
- * by; the family only gathers them. The inspector swaps a part only for a variant with the same pins
- * in the same places, so a swap never moves a wire (`swapsFor`); other variants are a search away.
+ * by; the family only gathers them. The inspector offers every variant (`variantChoices`): one with
+ * the same pins in the same places swaps in place, wires and all; one with other pins swaps only
+ * after a warning, and the part's wires are removed.
  * `tests/sim/catalogue.test.ts` fails when two parts with the same pins are left as two rows.
  *
  * The first variant is the one a click on the row places.
@@ -21,6 +22,20 @@ export type Family = {
 }
 
 export const FAMILIES: readonly Family[] = [
+  {
+    id: "ultrasonic",
+    name: "Ultrasonic sensor",
+    variants: [
+      ["hc-sr04", "HC-SR04"],
+      ["hc-sr04-slow", "HC-SR04 slow"],
+      ["hc-sr04p", "HC-SR04P 3 V"],
+      ["rcwl-1601", "RCWL-1601"],
+      ["parallax-ping", "PING)))"],
+      ["us-100", "US-100"],
+      ["jsn-sr04t", "JSN-SR04T"],
+    ],
+    hint: "HC-SR04 · PING · US-100 …",
+  },
   {
     id: "weact-blackpill",
     name: "WeAct Black Pill",
@@ -197,15 +212,17 @@ export const variantLabel = (defId: string): string | undefined => BY_PART.get(d
 // Pins by where they sit: a variant may be bigger or smaller, a wire stays put if its pin does.
 export const pinLayout = (d: ComponentDef) => d.pins.map((p) => `${p.id}@${p.x},${p.y}${p.side}`).sort().join(" ")
 
-/** The variants a placed part can become in the inspector: its family's, with the same pins in the same places. */
-export function swapsFor(defId: string): (readonly [string, string])[] {
+export type VariantChoice = { id: string; label: string; rewires: boolean }
+
+export function variantChoices(defId: string): VariantChoice[] {
   const family = familyOf(defId)
   const own = getDef(defId)
   if (!family || !own) return []
   const layout = pinLayout(own)
-  return family.variants.filter(([id]) => {
+  return family.variants.flatMap(([id, label]) => {
     const def = getDef(id)
-    return def !== undefined && pinLayout(def) === layout
+    if (!def) return []
+    return [{ id, label, rewires: pinLayout(def) !== layout }]
   })
 }
 

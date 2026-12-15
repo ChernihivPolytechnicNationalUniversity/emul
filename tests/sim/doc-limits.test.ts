@@ -30,6 +30,7 @@ function ruleOf(def: ComponentDef): Rule {
     return { min: 1, max: 5, required: [["datasheet"]], first: ["datasheet"] }
   }
   if (def.category === "power" && def.id === "lx-lcbst") return { ...SIMPLE, max: 4 }
+  if (def.id === "hc-sr04") return { ...SIMPLE, max: 4 }
   return SIMPLE
 }
 

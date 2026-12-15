@@ -340,6 +340,15 @@ export const ServoIcon = make(
   </>,
 )
 
+export const UltrasonicIcon = make(
+  "UltrasonicIcon",
+  <>
+    <rect x={2} y={6} width={20} height={12} rx={1} />
+    <circle cx={7} cy={12} r={3.5} />
+    <circle cx={17} cy={12} r={3.5} />
+  </>,
+)
+
 export const CharacterLcdIcon = make(
   "CharacterLcdIcon",
   <>

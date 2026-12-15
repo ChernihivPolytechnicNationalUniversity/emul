@@ -294,7 +294,7 @@ export type PartDef =
       x: number
       y: number
       w: number
-      idle?: (props: Record<string, string>) => string
+      idle?: (props: Record<string, string>, state: PartState) => string
     }
 
 // --- electrical model ---------------------------------------------------------
@@ -738,7 +738,7 @@ export type PartStatus = {
   title: string
 }
 
-export type PartState = { on?: boolean; pressed?: boolean; x?: number; y?: number; turns?: number }
+export type PartState = { on?: boolean; pressed?: boolean; x?: number; y?: number; turns?: number; value?: number }
 
 /** A component destroyed by the simulation. Lives in the simulation, not the document. */
 /** One broken model element: what it became and why. */

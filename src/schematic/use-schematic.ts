@@ -23,7 +23,8 @@ import {
 import { isHdlDef } from "./hdl"
 import type { WireColorKey } from "./wire-colors"
 import { clipOf, moved, inNormalForm, placedObject, recoloured, removed, wiringOf, withModule, withSegments } from "./wire-edits"
-import { flippedAlone, flippedWithWires, turnedAlone, TurnRun, type Landed } from "./rubber-band"
+import { flippedAlone, flippedWithWires, turnedAlone, TurnRun, variantSwapped, wiredPins, type Landed } from "./rubber-band"
+import { variantChoices } from "./families"
 import { drawnTo, isRefusal, type DrawEnd, type Drawing, type DrawRefusal, type Near } from "./wire-draw"
 import { junctionAt, type JunctionRefusal } from "./junction-tool"
 import { carriedSelection, inRect, pressesGoOn, type SelectionWiring, type TurnPresses } from "./wire-select"
@@ -441,12 +442,13 @@ export function useSchematic(grid: number) {
    */
   const setVariant = React.useCallback((id: string, defId: string) => {
     const next = getDef(defId)
-    if (!next) return
-    setDoc((d) => ({
-      ...d,
-      objects: d.objects.map((o) => (o.id === id && o.def !== defId ? { ...o, def: defId, props: keptProps(o.props, getDef(o.def), next) } : o)),
-    }))
-  }, [setDoc])
+    const object = doc.objects.find((o) => o.id === id)
+    if (!next || !object || object.def === defId) return
+    const rewires = variantChoices(object.def).find((c) => c.id === defId)?.rewires ?? true
+    commitFrom(doc, variantSwapped(doc, wiring, id, defId, keptProps(object.props, getDef(object.def), next), rewires))
+  }, [doc, wiring, commitFrom])
+
+  const wiredPinsOf = React.useCallback((id: string) => wiredPins(doc, wiring, id), [doc, wiring])
 
   /** Replace a board's firmware sources; typing is not an undo step (see `undo`). */
   const setProject = React.useCallback((id: string, files: SourceFile[], expected?: SourceFile[]) => {
@@ -639,6 +641,7 @@ export function useSchematic(grid: number) {
     setProps,
     moveField,
     setVariant,
+    wiredPinsOf,
     setProject,
     setBuild,
     setDebug,

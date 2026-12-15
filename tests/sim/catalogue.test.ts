@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { CATEGORIES, categoryLabel, isPaletteCategory } from "@/schematic/categories"
 import * as icons from "@/schematic/icons"
 import { getDef, allDefs } from "@/schematic/registry"
-import { FAMILIES, familyOf, pinLayout, swapsFor } from "@/schematic/families"
+import { FAMILIES, familyOf, pinLayout, variantChoices } from "@/schematic/families"
 
 // The palette's rules, checked for every part so that a new part cannot break them:
 // a closed set of groups in a fixed order, names that fit a palette row, no clashes, English
@@ -147,14 +147,14 @@ describe("families", () => {
     }
   })
 
-  it("keep to one group, and offer in the inspector only swaps that leave every wire in place", () => {
+  it("keep to one group, and mark in the inspector every swap that moves a pin", () => {
     for (const f of FAMILIES) {
       const [first, ...rest] = f.variants.map(([id]) => getDef(id)!)
       for (const def of rest) expect.soft(def.category, `${f.id}: ${def.id}`).toBe(first.category)
       for (const [id] of f.variants) {
-        const swaps = swapsFor(id)
-        expect.soft(swaps.map(([v]) => v), `${id} swaps for itself`).toContain(id)
-        for (const [other] of swaps) expect.soft(pinsOf(getDef(other)!), `${id} → ${other}`).toBe(pinsOf(getDef(id)!))
+        const choices = variantChoices(id)
+        expect.soft(choices.find((c) => c.id === id)?.rewires, `${id} swaps for itself in place`).toBe(false)
+        for (const c of choices) if (!c.rewires) expect.soft(pinsOf(getDef(c.id)!), `${id} → ${c.id}`).toBe(pinsOf(getDef(id)!))
       }
     }
   })
