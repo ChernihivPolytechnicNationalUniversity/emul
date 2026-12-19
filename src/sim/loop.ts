@@ -3601,11 +3601,18 @@ export class SimLoop {
       const tickAt = stop - Math.min(TICK_BEFORE_END, (stop - t) / 2)
       if (tickAt > this.partsTicked || t < this.partsTicked - ADAPTIVE_MAX_STEP) {
         this.partsTicked = tickAt
-        for (const part of this.digitalParts.values())
-          if (part.tick) {
-            if (part.tick(tickAt)) this.padsDirty = true
-            if (part.out.length) this.drainPart(part)
-          }
+        // The present is the tick, not the window's end the cores have run to: what a part plans
+        // past it (a 1-Wire slave's hold, answering another part's tick) waits for the solver.
+        this.solverAt = tickAt
+        try {
+          for (const part of this.digitalParts.values())
+            if (part.tick) {
+              if (part.tick(tickAt)) this.padsDirty = true
+              if (part.out.length) this.drainPart(part)
+            }
+        } finally {
+          this.solverAt = null
+        }
       }
       const dirty = fresh || this.padsDirty
       this.padsDirty = false

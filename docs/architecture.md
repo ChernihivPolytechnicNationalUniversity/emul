@@ -543,7 +543,10 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   such a level lands when the solver reaches its time (`solverAt`), and the solver ends a step
   there: the window's cores and exact edges already stand at its end, but a crossing is only
   known after its step, so a drive put on the net at once could not be withdrawn by the next
-  step's crossing (a pulse shorter than a TTL gate's delay). A pulse source driving
+  step's crossing (a pulse shorter than a TTL gate's delay). The parts' ticks likewise take the
+  tick as the present: a 1-Wire slave answering another part's pull plans its release 60 µs on,
+  and without that the release landed at once, the window's end being well past it, and the line
+  rose when the master let go (`tests/sim/loop-deferred-drives.test.ts`). A pulse source driving
   a part's net ends a window on each edge, since a part takes an edge as it comes where a core
   schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
   the instant it lets go) and is read against the circuit at a window's start, as the fixed step

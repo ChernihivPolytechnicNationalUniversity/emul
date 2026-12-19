@@ -3,7 +3,8 @@
  * stretching SCL) must not take effect before its time. Two test parts share a pulled-up line:
  * the "master" pulls it low and lets go a solver step later, the "slave" answers the falling edge
  * by holding the line low until 60 µs after it. The line has to rise at 60 µs — when the slave
- * lets go — not when the master does.
+ * lets go — not when the master does. Under adaptive timing the parts tick inside a window the
+ * cores have already run to its end; the slave's release must still wait for the solver.
  */
 import { describe, expect, it, vi } from "vitest"
 import { GRID } from "@/schematic/geometry"
@@ -72,7 +73,7 @@ class Slave extends TestPart {
 }
 
 describe("deferred part drives", () => {
-  it("a slave's hold outlasts the master's release", () => {
+  it.each(["fixed", "adaptive"] as const)("a slave's hold outlasts the master's release, under %s timing", (mode) => {
     const { doc, place, wire } = builder(GRID)
     const a = place("eeprom-24c", 10, 10, { value: "24C02" })
     const b = place("eeprom-24c", 30, 10, { value: "24C02" })
@@ -92,6 +93,7 @@ describe("deferred part drives", () => {
     overrides.set(b.id, slave)
 
     const loop = new SimLoop()
+    loop.setTiming({ mode, precision: 1 })
     loop.setDoc(doc)
     loop.setParts(doc.parts)
     loop.setProbes([{ id: "sda", a: pinKey(a.id, "SDA"), b: null }])
