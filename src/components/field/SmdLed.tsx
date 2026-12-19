@@ -1,30 +1,30 @@
 import type { CSSProperties, MouseEvent, PointerEvent } from "react"
-import { boardLedColors, LED_WIDTH_RATIO, type BoardLedPart } from "@/schematic/board-led"
+import { smdLedColors, LED_WIDTH_RATIO, type SmdLedPart } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { ledAppearance, type BoardLedTier } from "./board-led-detail"
-import "./BoardLed.css"
+import { ledAppearance, type SmdLedTier } from "./smd-led-detail"
+import "./SmdLed.css"
 
-export type BoardLedProps = {
-  part: BoardLedPart
+export type SmdLedProps = {
+  part: SmdLedPart
   g: (cells: number) => number
   level: number
-  tier: BoardLedTier
+  tier: SmdLedTier
   title?: string
   partText?: (x: number, y: number) => string | undefined
   onToggle?: () => void
 }
 
-export function BoardLed({ part, g, level, tier, title, partText, onToggle }: BoardLedProps) {
+export function SmdLed({ part, g, level, tier, title, partText, onToggle }: SmdLedProps) {
   const { color, x, y, label, smd } = part
   const light = ledAppearance(level)
   const mm = g(1) / MM_PER_CELL
   const length = smd.lengthMm * mm
   const placement = {
-    className: "board-led",
+    className: "smd-led",
     transform: `translate(${g(x)} ${g(y)}) rotate(${smd.angle})`,
     "data-led": part.id,
     "data-tier": tier,
-    "data-pale": color === boardLedColors.white || color === boardLedColors["warm-white"] ? "" : undefined,
+    "data-pale": color === smdLedColors.white || color === smdLedColors["warm-white"] ? "" : undefined,
     style: { "--led-color": color, "--led-glow": light.glow, cursor: onToggle ? "pointer" : undefined } as CSSProperties,
     onPointerDown: (e: PointerEvent) => e.stopPropagation(),
     onClick: (e: MouseEvent) => {

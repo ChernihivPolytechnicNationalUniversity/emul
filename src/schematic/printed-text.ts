@@ -1,6 +1,6 @@
 import type { BodyShape, ComponentDef, Fill, PartDef, PinDef, Point } from "./types"
 import { dcFootprint } from "./dc-jack"
-import { boardLedBox, isBoardLed } from "./board-led"
+import { smdLedBox, isSmdLed } from "./smd-led"
 import { MM_PER_CELL, USB_LABEL_CELLS, usbFootprint, usbLabelAt } from "./usb-connectors"
 
 export type Box = { x: number; y: number; w: number; h: number }
@@ -294,7 +294,7 @@ export function partBox(part: PartDef): Box | null {
   const at = { x: part.x, y: part.y }
   switch (part.type) {
     case "led":
-      if (isBoardLed(part)) return boardLedBox(part)
+      if (isSmdLed(part)) return smdLedBox(part)
       return part.style === "glow" ? null : { x: part.x - 0.35, y: part.y - 0.25, w: 0.7, h: 0.5 }
     case "button":
       return around(at, (part.size ?? 1.6) / 2)

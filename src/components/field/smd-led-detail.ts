@@ -1,16 +1,16 @@
 import { glowOf } from "./led-glow"
 
-export const boardLedTiers = [
+export const smdLedTiers = [
   { name: "full", fromCellPx: 12, budget: 20 },
   { name: "simple", fromCellPx: 5, budget: 6 },
   { name: "silhouette", fromCellPx: 0, budget: 2 },
 ] as const
 
-export type BoardLedTier = (typeof boardLedTiers)[number]["name"]
+export type SmdLedTier = (typeof smdLedTiers)[number]["name"]
 
-export function boardLedTier(cellPx: number, previous?: BoardLedTier): BoardLedTier {
-  const last = boardLedTiers.findIndex((tier) => tier.name === previous)
-  for (const [index, tier] of boardLedTiers.entries()) {
+export function smdLedTier(cellPx: number, previous?: SmdLedTier): SmdLedTier {
+  const last = smdLedTiers.findIndex((tier) => tier.name === previous)
+  for (const [index, tier] of smdLedTiers.entries()) {
     const percent = last < 0 ? 100 : index < last ? 110 : 90
     if (cellPx >= tier.fromCellPx * percent / 100) return tier.name
   }

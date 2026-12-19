@@ -6,10 +6,10 @@ import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/sch
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
-import { isBoardLed } from "@/schematic/board-led"
+import { isSmdLed } from "@/schematic/smd-led"
 import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
 import { DcConnector } from "./DcConnector"
-import { BoardLed } from "./BoardLed"
+import { SmdLed } from "./SmdLed"
 import { UsbConnector } from "./UsbConnector"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import type { DisplayFrame } from "@/sim/use-simulation"
@@ -168,7 +168,7 @@ export const ComponentView = React.memo(function ComponentView({
       </g>
       <rect data-hit="" x={hit.x * grid} y={hit.y * grid} width={hit.w * grid} height={hit.h * grid} fill="transparent" pointerEvents="all" className="cursor-move" />
       <g className="parts" pointerEvents="visiblePainted">
-        {(detail.pins ? def.parts : def.parts.filter(isBoardLed)).map((p) => {
+        {(detail.pins ? def.parts : def.parts.filter(isSmdLed)).map((p) => {
           const key = partKey(object.id, p.id)
           const mixed = p.type === "led" && p.mix ? rgbLedGlow(p.mix.map((id) => live.parts[partKey(object.id, id)]), ambientOf(props)) : undefined
           const simulated = mixed ? { on: true, level: mixed.level } : live.parts[key]
@@ -837,8 +837,8 @@ export function Part({
       </g>
     )
 
-  if (isBoardLed(part)) {
-    return <BoardLed part={part} g={g} level={level ?? (state.on ? 1 : 0)} tier={ledTier} title={title} partText={partText} onToggle={onChange && (() => onChange({ on: !state.on }))} />
+  if (isSmdLed(part)) {
+    return <SmdLed part={part} g={g} level={level ?? (state.on ? 1 : 0)} tier={ledTier} title={title} partText={partText} onToggle={onChange && (() => onChange({ on: !state.on }))} />
   }
 
   if (part.type === "led" && part.style === "segment") {

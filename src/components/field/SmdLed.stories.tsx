@@ -1,47 +1,45 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import { expect, waitFor } from "storybook/test"
-import { boardLed, boardLedColors, type BoardLedColor, type BoardLedSpec } from "@/schematic/board-led"
+import { smdLed, smdLedColors, isSmdLed, type SmdLedColor, type SmdLedSpec } from "@/schematic/smd-led"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { partKey, type PartState, type PlacedObject } from "@/schematic/types"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { SimStore } from "@/sim/sim-store"
 import { GRID } from "@/schematic/grid"
-import { LED_RATED_AMPS, ledLight, ledTechnology } from "@/sim/led-light"
+import { LED_RATED_AMPS, ledLight } from "@/sim/led-light"
 import preview from "../../../.storybook/preview"
 import { ComponentView, Part } from "./ComponentView"
 import { fieldDetail } from "./detail"
 import { useThemeName } from "./field-palette"
 import { PinLayer } from "./PinLayer"
-import { boardLedTiers, type BoardLedTier } from "./board-led-detail"
+import { smdLedTiers, type SmdLedTier } from "./smd-led-detail"
 
 const nanoLength = 41 * MM_PER_CELL / 75
-const colors = Object.keys(boardLedColors) as BoardLedColor[]
+const colors = Object.keys(smdLedColors) as SmdLedColor[]
 const levels = [0, 1, 5, 10, 25, 50, 75, 90, 100]
 const maxCurrent = LED_RATED_AMPS * 1000
 
-type Example = Pick<BoardLedSpec, "color" | "label" | "lengthMm" | "angle"> & { brightness: number; tier: BoardLedTier }
+type Example = Pick<SmdLedSpec, "color" | "label" | "lengthMm" | "angle"> & { brightness: number; tier: SmdLedTier }
 
 type Controls = Omit<Example, "tier"> & {
   active: boolean
-  drive: "level" | "current"
   current: number
   vf: number
   zoom: number
-  tier: "auto" | BoardLedTier
+  tier: "auto" | SmdLedTier
 }
 
-function reading({ active, drive, current, vf, zoom, tier, ...led }: Controls) {
-  const light = drive === "current" ? ledLight(Math.min(maxCurrent, Math.max(0, current)) / 1000, vf) : null
-  const brightness = active ? Math.min(100, Math.max(0, light ? light.level * 100 : led.brightness)) : 0
+function reading({ active, brightness, zoom, tier, color, angle, label, lengthMm }: Controls) {
   const cellPx = GRID * zoom / 100
   const detail = tier === "auto" ? fieldDetail(cellPx, 1, 1).ledTier : tier
-  return { light, cellPx, props: { ...led, brightness, tier: detail } }
+  const level = active ? Math.min(100, Math.max(0, brightness)) : 0
+  return { cellPx, props: { color, angle, label, lengthMm, brightness: level, tier: detail } }
 }
 
 function Sample({ led, size, scale }: { led: Example; size: number; scale: number }) {
   const span = size / scale
   const { brightness, tier, ...spec } = led
-  const part = boardLed({ ...spec, id: "LED", x: 0, y: 0, label: spec.label ?? "" })
+  const part = smdLed({ ...spec, id: "LED", x: 0, y: 0, label: spec.label ?? "" })
   return (
     <svg width={size} height={size} className="overflow-visible" viewBox={`${-span / 2} ${-span / 2} ${span} ${span}`} role="img"
       aria-label={`${led.label || "LED"}, ${led.color}, ${+led.brightness.toFixed(2)}%, ${led.tier}`}>
@@ -52,67 +50,59 @@ function Sample({ led, size, scale }: { led: Example; size: number; scale: numbe
 }
 
 function Preview(args: Controls) {
-  const { light, cellPx, props } = reading(args)
+  const current = args.active ? Math.min(maxCurrent, Math.max(0, args.current)) : 0
+  const light = ledLight(current / 1000, args.vf)
+  return renderPreview({ ...args, current, brightness: light.level * 100 }, light.mcd)
+}
+
+function renderPreview(args: Controls, mcd?: number) {
+  const { cellPx, props } = reading(args)
   return (
     <div className="flex flex-wrap items-center justify-center gap-8 bg-card p-4 text-center text-xs text-card-foreground tabular-nums">
       <figure className="grid justify-items-center">
         <Sample led={props} size={216} scale={Math.min(46, 94 / (props.lengthMm ?? 2))} />
         <figcaption className="font-medium capitalize">{props.color.replace("-", " ")} · {args.active ? `${+props.brightness.toFixed(2)}%` : "Off"}</figcaption>
-        {light && <div className="mt-1 text-muted-foreground">{ledTechnology(args.vf)} · {args.current} mA · {args.active ? +light.mcd.toFixed(3) : 0} mcd</div>}
+        {mcd !== undefined && <div data-current="" className="mt-1 text-muted-foreground">{args.current} mA · {+mcd.toFixed(3)} mcd</div>}
       </figure>
       <figure className="grid justify-items-center">
         <Sample led={props} size={216} scale={cellPx / MM_PER_CELL} />
         <figcaption className="capitalize">{props.tier} · {args.zoom}% zoom</figcaption>
-        {light && <div className="mt-1 text-muted-foreground">{+cellPx.toFixed(2)} px per cell</div>}
+        {mcd !== undefined && <div className="mt-1 text-muted-foreground">{+cellPx.toFixed(2)} px per cell</div>}
       </figure>
     </div>
   )
 }
 
-const example = `import { boardLed } from "@/schematic/board-led"
-
-const parts = [
-  boardLed({ id: "PWR", x: 3, y: 5, color: "green" }),
-  boardLed({ id: "RXLED", label: "RX", x: 4, y: 5, color: "red", angle: 90, lengthMm: 2 }),
-]`
-
 const meta = preview.meta({
-  title: "Field/BoardLed",
+  title: "Field/SmdLed",
   component: Preview,
-  parameters: {
-    docs: { description: { component: [
-      "Add an SMD indicator to a board’s `parts` array. Coordinates use the same grid cells as the other parts. Connect its `id` to the matching LED in the electrical model. The field supplies the live level (0–1) and selects the detail.",
-      "```ts\n" + example + "\n```",
-      "The label defaults to the ID. Use `printed: true` for existing silkscreen. Body length defaults to 0.7 cells (1.778 mm), angle to 0° from vertical. Optional `pin` and `mcu` preserve the board connections.",
-      "The 26 × 41 housing, 17 × 23 lens, circular halo (radius 24), light falloff and off-state tint are fixed. Only the inner light is blurred. The colour control leaves the electrical model unchanged.",
-      "The left view magnifies the selected detail. The right view uses field zoom. Full starts at 12 px per cell and Simple at 5. Below 5 only the silhouette remains. Pass the previous tier to `boardLedTier` for 10% hysteresis during continuous zoom.",
-    ].join("\n\n") } },
-  },
   args: {
-    color: "green", lengthMm: nanoLength, angle: 0, label: "PWR",
-    active: true, drive: "level", brightness: 100, current: 1, vf: 2.1, zoom: 100, tier: "auto",
+    current: 5, vf: 2.1, color: "green", lengthMm: nanoLength, angle: 0, label: "PWR",
+    active: true, brightness: 100, zoom: 100, tier: "auto",
   },
   argTypes: {
+    current: { name: "Current (mA)", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 } },
+    vf: { name: "Forward voltage (V)", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 } },
     color: { name: "Emission colour", options: colors, control: "select" },
-    angle: { name: "Package angle (°)", control: { type: "number", step: 0.01 }, description: "Clockwise from vertical. Angles wrap at 360°." },
+    angle: { name: "Package angle (°)", control: { type: "number", step: 0.01 } },
     lengthMm: { name: "Body length (mm)", control: { type: "number", min: 0.5, max: 4, step: 0.01 } },
-    label: { name: "Label", control: "text", description: "Leave empty for a board without a printed legend." },
+    label: { name: "Label", control: "text" },
     active: { name: "On", control: "boolean" },
-    drive: { name: "Drive", options: ["level", "current"], control: { type: "inline-radio", labels: { level: "Brightness", current: "Current" } } },
-    brightness: { name: "Brightness (%)", control: { type: "range", min: 0, max: 100, step: 1 }, if: { arg: "drive", eq: "level" } },
-    current: { name: "Current (mA)", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 }, if: { arg: "drive", eq: "current" } },
-    vf: { name: "Forward voltage (V)", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 }, if: { arg: "drive", eq: "current" },
-      description: "Steady current preview using εmul’s LED model. Below 2.4 V uses AlGaInP, otherwise InGaN." },
+    brightness: { table: { disable: true } },
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 10, max: 300, step: 1 } },
-    tier: { name: "Detail", options: ["auto", ...boardLedTiers.map((tier) => tier.name)], control: "inline-radio" },
+    tier: { name: "Detail", options: ["auto", ...smdLedTiers.map((tier) => tier.name)], control: "inline-radio" },
   },
 })
 
 export const Playground = meta.story({
-  parameters: { docs: { source: { code: example, language: "typescript" } } },
   play: async ({ canvasElement, args }) => {
     const { props } = reading(args)
-    const leds = canvasElement.querySelectorAll(".board-led")
+    await expect(canvasElement).toHaveTextContent("mcd")
+    if (args.active && args.current === 5 && args.vf === 2.1) {
+      await expect(canvasElement).toHaveTextContent("51.96%")
+      await expect(canvasElement.querySelector("[data-current]")).toHaveTextContent(/^5 mA · 21\.6 mcd$/)
+    }
+    const leds = canvasElement.querySelectorAll(".smd-led")
     await expect(leds).toHaveLength(2)
     for (const led of leds) {
       await expect(led).toHaveAttribute("data-tier", props.tier)
@@ -122,11 +112,12 @@ export const Playground = meta.story({
 })
 
 export const Current = meta.story({
-  args: { drive: "current" },
+  args: { current: 1 },
   play: async ({ canvasElement, args }) => {
-    if (args.drive === "current" && args.active && args.current === 1 && args.vf === 2.1) {
+    await expect(canvasElement).toHaveTextContent("mcd")
+    if (args.active && args.current === 1 && args.vf === 2.1) {
       await expect(canvasElement).toHaveTextContent("22.58%")
-      await expect(canvasElement).toHaveTextContent("4.08 mcd")
+      await expect(canvasElement.querySelector("[data-current]")).toHaveTextContent(/^1 mA · 4\.08 mcd$/)
     }
   },
 })
@@ -135,7 +126,7 @@ const comparison = { controls: { disable: true } }
 
 function Strip({ samples }: { samples: [string, Partial<Example>][] }) {
   return (
-    <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-y-3 bg-card p-3 text-xs text-card-foreground tabular-nums">
+    <div data-strip="" className="mx-auto flex max-w-3xl flex-wrap justify-center gap-y-3 bg-card p-3 text-xs text-card-foreground tabular-nums">
       {samples.map(([name, props]) => (
         <figure key={name} className="grid justify-items-center">
           <Sample led={{ color: "green", lengthMm: 2, brightness: 100, tier: "full", ...props }} size={80} scale={22} />
@@ -147,10 +138,21 @@ function Strip({ samples }: { samples: [string, Partial<Example>][] }) {
 }
 
 export const Brightness = meta.story({
-  parameters: comparison,
-  render: () => <Strip samples={levels.map((brightness) => [`${brightness}%`, { brightness }])} />,
-  play: async ({ canvasElement }) => {
-    const halos = [...canvasElement.querySelectorAll("circle")]
+  argTypes: {
+    current: { table: { disable: true } },
+    vf: { table: { disable: true } },
+    brightness: { name: "Brightness (%)", table: { disable: false }, control: { type: "range", min: 0, max: 100, step: 1 } },
+  },
+  render: (args) => (
+    <>
+      {renderPreview(args)}
+      <Strip samples={levels.map((brightness) => [`${brightness}%`, { color: args.color, brightness }])} />
+    </>
+  ),
+  play: async ({ canvasElement, args }) => {
+    await expect(canvasElement).not.toHaveTextContent("mcd")
+    await expect(canvasElement.querySelector("figcaption")).toHaveTextContent(args.active ? `${+reading(args).props.brightness.toFixed(2)}%` : "Off")
+    const halos = canvasElement.querySelectorAll("[data-strip] circle")
     await expect(halos).toHaveLength(levels.length)
     let previous = -1
     for (const halo of halos) {
@@ -236,7 +238,7 @@ export const Detail = meta.story({
   ),
   play: async ({ canvasElement }) => {
     let previous = Infinity
-    for (const { name, budget } of boardLedTiers) {
+    for (const { name, budget } of smdLedTiers) {
       const row = canvasElement.querySelector(`[data-detail="${name}"]`)!
       const svg = row.querySelector("svg")!
       const cost = svg.querySelectorAll("*").length + svg.querySelectorAll("text").length
@@ -255,10 +257,10 @@ export const Detail = meta.story({
 const nano = {
   ...arduinoNano,
   parts: arduinoNano.parts.map((part) => {
-    if (part.type !== "led") return part
-    const color = colors.find((key) => boardLedColors[key] === part.color)
+    if (part.type !== "led" || isSmdLed(part)) return part
+    const color = colors.find((key) => smdLedColors[key] === part.color)
     if (!color) throw new Error(`Unknown Nano LED colour for ${part.id}`)
-    return boardLed({ ...part, color, lengthMm: nanoLength })
+    return smdLed({ ...part, color, lengthMm: nanoLength })
   }),
 }
 const object: PlacedObject = { id: "nano", def: nano.id, x: 0, y: 0 }
@@ -285,10 +287,7 @@ function Nano({ zoom }: { zoom: number }) {
 
 export const ArduinoNano = meta.story({
   args: { zoom: 125 },
-  parameters: {
-    controls: { include: ["zoom"] },
-    docs: { description: { story: "The four original LED positions, IDs, colours and printed labels on a copy of the Nano definition. Click an indicator to toggle it." } },
-  },
+  parameters: { controls: { include: ["zoom"] } },
   render: ({ zoom }) => <div className="p-8"><Nano zoom={zoom} /></div>,
   play: async ({ canvasElement, userEvent, args }) => {
     const lamps = [...canvasElement.querySelectorAll<SVGElement>("[data-led]")]
