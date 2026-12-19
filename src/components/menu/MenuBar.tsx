@@ -436,11 +436,11 @@ export function MenuBar({
           size="xs"
           variant="outline"
           nativeButton={false}
-          className="h-5 gap-1 max-md:hidden"
+          className="h-5 gap-1"
           render={<a href={DOCS_HOME} target="_blank" rel="noopener" title="Every part: pinout and examples" onClick={() => track("docs-click", { place: "menubar" })} />}
         >
           <BookOpen className="size-3" />
-          Docs
+          <span className="max-md:sr-only">Docs</span>
         </Button>
         <Button
           size="xs"

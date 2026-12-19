@@ -110,6 +110,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
     })
   })
 
+  const firstVisit = React.useRef(false)
   const post = (m: Message) => channel.current?.postMessage(m)
 
   const refresh = useEvent(async () => setList(await listProjects()))
@@ -119,7 +120,8 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
     stored.current = isStored
     setCurrent(m)
     setTabProject(m.id)
-    document.title = `${m.name} – εmul`
+    document.title = firstVisit.current ? "εmul – Circuit Simulator" : `${m.name} – εmul`
+    firstVisit.current = false
   }
 
   const flush = useEvent(async () => {
@@ -341,7 +343,9 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
       return
     }
     // A first visit opens on something running rather than an empty sheet.
-    if (asked === null && !all.length && (await fresh(null))) return
+    firstVisit.current = asked === null && !all.length
+    if (firstVisit.current && (await fresh(null))) return
+    firstVisit.current = false
     const now = Date.now()
     enter({ id: newId(), name: uniqueName("Untitled", all), created: now, at: now }, null, emptySchematic(), false)
   })

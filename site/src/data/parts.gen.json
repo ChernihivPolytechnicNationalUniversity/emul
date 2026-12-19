@@ -5677,7 +5677,7 @@
      "id": "DocID018658",
      "title": "MP45DT02 MEMS audio sensor omnidirectional digital microphone datasheet",
      "rev": "DocID018658 Rev 8 (January 2016)",
-     "url": "https://www.st.com/resource/en/datasheet/mp45dt02.pdf"
+     "url": "https://web.archive.org/web/20210622005427id_/https://www.st.com/resource/en/datasheet/mp45dt02.pdf"
     }
    ],
    "noDatasheet": null
@@ -10728,7 +10728,7 @@
      "id": "DDI0439",
      "title": "Cortex-M4 Technical Reference Manual",
      "rev": "DDI 0439B (r0p0, 2009-2010)",
-     "url": "https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
     }
    ],
    "noDatasheet": null
@@ -11481,7 +11481,7 @@
      "id": "DDI0439",
      "title": "Cortex-M4 Technical Reference Manual",
      "rev": "DDI 0439B (r0p0, 2009-2010)",
-     "url": "https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
     }
    ],
    "noDatasheet": null
@@ -11986,7 +11986,7 @@
      "id": "DDI0439",
      "title": "Cortex-M4 Technical Reference Manual",
      "rev": "DDI 0439B (r0p0, 2009-2010)",
-     "url": "https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
     }
    ],
    "noDatasheet": null
@@ -12379,7 +12379,7 @@
      "id": "DDI0439",
      "title": "Cortex-M4 Technical Reference Manual",
      "rev": "DDI 0439B (r0p0, 2009-2010)",
-     "url": "https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
     }
    ],
    "noDatasheet": null
@@ -12764,7 +12764,7 @@
      "id": "DDI0439",
      "title": "Cortex-M4 Technical Reference Manual",
      "rev": "DDI 0439B (r0p0, 2009-2010)",
-     "url": "https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
     }
    ],
    "noDatasheet": null
@@ -13149,7 +13149,7 @@
      "id": "DDI0439",
      "title": "Cortex-M4 Technical Reference Manual",
      "rev": "DDI 0439B (r0p0, 2009-2010)",
-     "url": "https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
+     "url": "https://web.archive.org/web/20260724230159/https://documentation-service.arm.com/static/5f19da2a20b7cf4bc524d99a"
     }
    ],
    "noDatasheet": null
@@ -17361,7 +17361,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B",
      "title": "WS2812B datasheet",
-     "rev": "2013 (drawing date 9-Apr-2013",
+     "rev": "2013 (drawing date 9-Apr-2013)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf"
     },
     {
@@ -17369,7 +17369,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B-V5",
      "title": "WS2812B-V5 datasheet",
-     "rev": "V6.1 (WS2812B-V5/W",
+     "rev": "V6.1 (WS2812B-V5/W)",
      "url": "https://www.world-semi.com/web/userfiles/productfile/WS2812B_V5WDatasheet_V6.1_EN.pdf"
     },
     {
@@ -17385,7 +17385,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B-V7",
      "title": "WS2812B-V7 datasheet",
-     "rev": "V1.3 (page footer",
+     "rev": "V1.3 (page footer)",
      "url": "https://www.world-semi.com/downloads/datasheets/en/ws2812b-v7-1.0.pdf"
     },
     {
@@ -17470,7 +17470,7 @@
      "maker": "Worldsemi",
      "id": "WS2812 (2012, 6-pin)",
      "title": "WS2812 intelligent control LED integrated light source (6-pin)",
-     "rev": "2012 (PDF created 2012-11-01",
+     "rev": "2012 (PDF created 2012-11-01)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2812.pdf"
     }
    ],
@@ -17635,7 +17635,7 @@
      "maker": "Worldsemi",
      "id": "WS2812D-F8",
      "title": "WS2812D-F8 datasheet",
-     "rev": "undated, no version string (PDF created 2016-07-",
+     "rev": "undated, no version string (PDF created 2016-07)",
      "url": "https://datasheet.lcsc.com/datasheet/pdf/2a784b9b99f69781502e473598706390.pdf?productCode=C139126"
     }
    ],
@@ -18261,7 +18261,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B",
      "title": "WS2812B datasheet",
-     "rev": "2013 (drawing date 9-Apr-2013",
+     "rev": "2013 (drawing date 9-Apr-2013)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf"
     },
     {
@@ -18312,7 +18312,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B",
      "title": "WS2812B datasheet",
-     "rev": "2013 (drawing date 9-Apr-2013",
+     "rev": "2013 (drawing date 9-Apr-2013)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf"
     },
     {
@@ -18363,7 +18363,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B",
      "title": "WS2812B datasheet",
-     "rev": "2013 (drawing date 9-Apr-2013",
+     "rev": "2013 (drawing date 9-Apr-2013)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf"
     },
     {
@@ -18414,7 +18414,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B",
      "title": "WS2812B datasheet",
-     "rev": "2013 (drawing date 9-Apr-2013",
+     "rev": "2013 (drawing date 9-Apr-2013)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf"
     },
     {
@@ -18465,7 +18465,7 @@
      "maker": "Worldsemi",
      "id": "WS2812B",
      "title": "WS2812B datasheet",
-     "rev": "2013 (drawing date 9-Apr-2013",
+     "rev": "2013 (drawing date 9-Apr-2013)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf"
     },
     {
@@ -19076,7 +19076,7 @@
      "maker": "Worldsemi",
      "id": "WS2801",
      "title": "WS2801 3-channel constant current LED driver",
-     "rev": "'Preliminary', dated Nov. 2008 (PDF created 2009",
+     "rev": "'Preliminary', dated Nov. 2008 (PDF created 2009)",
      "url": "https://cdn-shop.adafruit.com/datasheets/WS2801.pdf"
     }
    ],
@@ -21732,7 +21732,7 @@
      "id": "PCF8574_PCF8574A",
      "title": "PCF8574; PCF8574A remote 8-bit I/O expander for I2C-bus with interrupt",
      "rev": "5 (27 May 2013)",
-     "url": "https://www.nxp.com/docs/en/data-sheet/PCF8574_PCF8574A.pdf"
+     "url": "https://web.archive.org/web/20261019144207/https://www.nxp.com/docs/en/data-sheet/PCF8574_PCF8574A.pdf"
     },
     {
      "kind": "datasheet",

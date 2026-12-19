@@ -92,7 +92,7 @@
 .pinout th, .sl-markdown-content th:not(:where(.not-content *)) { color: var(--sl-color-gray-3); font-weight: 500; }
 .pinout td code { font-size: var(--sl-text-xs); }
 
-.example { margin-block: 2rem; display: grid; gap: 0.75rem; }
+.example { margin-block: 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .example h3 { margin: 0; font-size: var(--sl-text-h4); }
 .example-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .example .open-small {
@@ -187,3 +187,6 @@ a.zoom { cursor: zoom-in; }
 .example-parts ul, .used-in ul { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
 .used-in ul { flex-direction: column; }
 .example-parts a, .used-in a { color: var(--sl-color-gray-2); }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding-block: 0.25rem; }
+.katex .katex-mathml { width: 1px; height: 1px; overflow: hidden; }
+.example-head h3 { min-width: 0; overflow-wrap: anywhere; }

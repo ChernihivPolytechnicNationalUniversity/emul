@@ -6,3 +6,4 @@ Disallow: /s/
 Disallow: /r/
 
 Sitemap: https://emul.digituni.org/sitemap.xml
+Sitemap: https://emul.digituni.org/docs/sitemap-index.xml
