@@ -1,5 +1,4 @@
 import { expect } from "storybook/test"
-import { allDefs, loadAllDefs } from "@/schematic/registry"
 import { ChipIcon } from "@/schematic/icons"
 import { icSymbol } from "@/schematic/ic-symbol"
 import type { ComponentDef } from "@/schematic/types"
@@ -7,11 +6,10 @@ import { HD44780_A00 } from "@/sim/hd44780-a00"
 import type { Screen } from "@/sim/screen"
 import { SimStore } from "@/sim/sim-store"
 import preview from "../../../.storybook/preview"
+import { icCatalogue as catalogue } from "./ic-catalogue"
 import { DEFAULT_PIN_NUMBERS } from "./package-number"
 import { IcSymbol, type IcSymbolProps } from "./IcSymbol"
 
-await loadAllDefs()
-const catalogue = allDefs().filter(d => d.ic)
 
 function example(custom: boolean, orientationDot: boolean): ComponentDef {
   return {
@@ -30,7 +28,6 @@ function example(custom: boolean, orientationDot: boolean): ComponentDef {
   }
 }
 
-// Supply a sample frame through the same interface as the running simulator.
 function screenFor(id: string, lines: string[]): Screen {
   const cells = id.startsWith("lcd-")
   const width = cells ? 80 : 128
@@ -49,7 +46,7 @@ function screenFor(id: string, lines: string[]): Screen {
   }
 }
 
-type Controls = Omit<IcSymbolProps, "definition" | "props" | "sim"> & {
+type PlaygroundArgs = {
   model: string
   orientationDot: boolean
   lit: boolean
@@ -57,18 +54,25 @@ type Controls = Omit<IcSymbolProps, "definition" | "props" | "sim"> & {
   secondLine: string
 }
 
-function PlaygroundView({ model, orientationDot, lit, firstLine, secondLine, ...options }: Controls) {
-  const definition = catalogue.find(d => d.id === model) ?? example(model === "custom", orientationDot)
+type PlaygroundProps = PlaygroundArgs & Omit<IcSymbolProps, "definition" | "sim"> & Partial<Pick<IcSymbolProps, "definition" | "sim">>
+
+function sampleFrame(definition: ComponentDef, lines: string[]): SimStore {
   const sim = new SimStore()
-  if (lit) {
-    const palette = [0x8b5cf6, 0x3b82f6, 0x22d3ee, 0x10b981, 0xfacc15, 0xf97316, 0xf43f5e, 0xec4899]
-    const pixels = definition.parts.filter(p => p.type === "pixel").map((_, i) => palette[i % palette.length])
-    const screen = definition.parts.some(p => p.type === "screen") ? screenFor(model, [firstLine, secondLine]) : undefined
-    const frame = { ...sim.viewOf(""), live: true, screen, pixels }
-    sim.viewOf = () => frame
-  }
+  const palette = [0x8b5cf6, 0x3b82f6, 0x22d3ee, 0x10b981, 0xfacc15, 0xf97316, 0xf43f5e, 0xec4899]
+  const pixels = definition.parts.filter(p => p.type === "pixel").map((_, i) => palette[i % palette.length])
+  const screen = definition.parts.some(p => p.type === "screen") ? screenFor(definition.id, lines) : undefined
+  const frame = { ...sim.viewOf(""), live: true, screen, pixels }
+  sim.viewOf = () => frame
+  return sim
+}
+
+function PlaygroundView({ model, orientationDot, lit, firstLine, secondLine, definition: given, sim: givenSim, ...options }: PlaygroundProps) {
+  const definition = given ?? catalogue.find(d => d.id === model) ?? example(model === "custom", orientationDot)
+  const sim = givenSim ?? (lit ? sampleFrame(definition, [firstLine, secondLine]) : undefined)
   return <IcSymbol {...options} definition={definition} sim={sim} />
 }
+
+const playground = { category: "Playground" }
 
 const meta = preview.meta({
   title: "Field/IcSymbol",
@@ -79,12 +83,21 @@ const meta = preview.meta({
     lit: true, firstLine: "Temperature", secondLine: "24.8 C",
   },
   argTypes: {
-    model: { control: "select", options: [...catalogue.map(d => d.id), "minimal", "custom"] },
+    model: {
+      control: "select", options: [...catalogue.map(d => d.id), "minimal", "custom"], table: playground,
+      description: "Part whose definition is drawn, or one of the two built-in examples",
+    },
+    lit: { table: playground, description: "Feeds a sample frame to the pixels and the display" },
+    firstLine: { table: playground, description: "First line of text on a lit display" },
+    secondLine: { table: playground, description: "Second line of text on a lit display" },
+    definition: { control: false, description: "Part definition to draw; the playground picks it with model" },
+    props: { control: "object", description: "Overrides for the placed object's props, such as ref" },
+    sim: { control: false, description: "Simulator store the symbol reads live state from" },
     wires: { control: "inline-radio", options: ["none", "outward", "parallel", "mixed"] },
     rotation: { control: "inline-radio", options: [0, 90, 180, 270] },
     zoom: { control: { type: "range", min: 0.5, max: 3, step: 0.25 } },
     textScale: { control: { type: "range", min: 0.7, max: 2, step: 0.1 } },
-    orientationDot: { description: "Optional marker on the minimal and custom examples" },
+    orientationDot: { table: playground, description: "Optional marker on the minimal and custom examples" },
   },
 })
 

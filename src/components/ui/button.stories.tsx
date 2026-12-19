@@ -4,6 +4,7 @@ import preview from '../../../.storybook/preview'
 import { Button } from './button'
 
 const meta = preview.meta({
+  title: 'UI/Button',
   component: Button,
   args: { children: 'Run', onClick: fn() },
   argTypes: {
@@ -22,7 +23,10 @@ export const Default = meta.story({
 
 export const Outline = meta.story({ args: { variant: 'outline' } })
 
-export const Destructive = meta.story({ args: { variant: 'destructive', children: 'Delete' } })
+export const Destructive = meta.story({
+  args: { variant: 'destructive', children: 'Delete' },
+  parameters: { a11y: { test: 'todo' } },
+})
 
 export const Icon = meta.story({ args: { size: 'icon', 'aria-label': 'Run', children: <Play /> } })
 

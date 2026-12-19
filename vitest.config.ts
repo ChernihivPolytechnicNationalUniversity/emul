@@ -1,5 +1,17 @@
 import path from 'node:path'
+import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
+import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
+
+export const storybookProject = {
+  plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook') })],
+  test: {
+    name: 'storybook',
+    provide: { theme: 'light' as const },
+    setupFiles: ['./tests/storybook/theme.ts'],
+    browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' as const }] },
+  },
+}
 
 export default defineConfig({
   resolve: {
@@ -20,6 +32,7 @@ export default defineConfig({
     projects: [
       { extends: true, test: { name: 'sim', include: ['tests/sim/**/*.test.ts'] } },
       { extends: true, test: { name: 'firmware', include: ['tests/firmware/**/*.test.ts'] } },
+      { extends: './vite.ui.ts', ...storybookProject },
     ],
   },
 })
