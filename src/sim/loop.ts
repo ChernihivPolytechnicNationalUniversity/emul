@@ -1703,7 +1703,14 @@ export class SimLoop {
           n.level = level
           this.deliverLevel(n, level, cross ? cross(n.node, level ? LOGIC_HIGH : LOGIC_LOW) : time, true)
         }
-        for (const { part, pin } of n.parts) if (part.thresholds) this.thresholdInput(part, pin, v, time, cross && ((th) => cross(n.node, th)))
+        for (const { part, pin } of n.parts)
+          if (part.thresholds) {
+            this.thresholdInput(part, pin, v, time, cross && ((th) => cross(n.node, th)))
+            // A part reading the net by its own thresholds can hold another level than the net's (an
+            // open TTL input's 1.2 V is high to the chip, between the generic levels): the next drive
+            // reaches it even when the net's level stays.
+            if (this.partLevels.get(`${part.object}/${pin}`) !== n.level) n.sampled = true
+          }
       } else if (changed && n.drivers.size) {
         const level = n.resolve()
         if (level !== n.level) {

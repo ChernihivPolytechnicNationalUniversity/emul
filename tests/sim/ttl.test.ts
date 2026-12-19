@@ -133,6 +133,26 @@ describe("74LS gates", () => {
     expect(snap(c).powered).toBe(false)
     expect(c.drive("1Y")).toBeNull()
   })
+
+  it("wakes its gates one by one within a nanosecond of power-up, differently each power-up", () => {
+    for (const part of ["74LS00", "74LS04"] as const) {
+      const c = new LsGates("U1", part)
+      c.reset()
+      const wakes = (t: number) => {
+        c.senseSupply(5, () => NaN, t)
+        return take(c).map((e) => e.time - t)
+      }
+      const first = wakes(US)
+      expect(first.length, part).toBe(part === "74LS04" ? 6 : 4)
+      const sorted = [...first].sort((a, b) => a - b)
+      expect(sorted[0], part).toBeGreaterThanOrEqual(0)
+      expect(sorted.at(-1)!, part).toBeLessThan(NS)
+      for (let i = 1; i < sorted.length; i++) expect(sorted[i] - sorted[i - 1], `${part}: two gates awake together`).toBeGreaterThan(0.08 * NS)
+      c.senseSupply(0, () => NaN, 2 * US)
+      take(c)
+      expect(wakes(3 * US), part).not.toEqual(first)
+    }
+  })
 })
 
 describe("74LS74 D flip-flop", () => {
@@ -844,6 +864,77 @@ describe("a race between two paths, chip to chip", () => {
     expect(r.nand.length, "one hazard per rising edge of A").toBeGreaterThanOrEqual(3)
     for (const w of r.nand) expect(w / NS).toBeCloseTo(28, 6)
     expect(r.or, "the OR's output never drops").toEqual([])
+  })
+})
+
+describe("an SR latch of two 74LS00 gates", () => {
+  // The latch lab: /S and /R from switches, each NAND's output into the other's second input.
+  // With both inputs high it holds, and at power-up it must fall into one state, not toggle in step.
+  it.each(["fixed", "adaptive"] as const)("powers up into one state, then sets, resets and holds, under %s timing", (mode) => {
+    const b = builder(GRID)
+    const u = b.place("74ls00", 30, 10, { ref: "U1" })
+    b.place("supply", 34, 9, { value: "+5V", voltage: "5 V" })
+    b.place("ground", 34, 27)
+    const s = b.place("logic-state", 20, 11, { vdd: "5 V", ref: "S" })
+    const r = b.place("logic-state", 20, 17, { vdd: "5 V", ref: "R" })
+    b.wire(s, "OUT", u, "1A")
+    b.wire(r, "OUT", u, "2B")
+    b.wire(u, "1Y", u, "2A", [[41, 13], [41, 21], [27, 21], [27, 16]])
+    b.wire(u, "2Y", u, "1B", [[44, 17], [44, 8], [29, 8], [29, 14]])
+    const nets = pinPartition(b.doc).map((n) => n.filter((p) => /^(U1|S|R)\./.test(p)).sort().join(" ")).filter((n) => n.includes("U1.")).sort()
+    expect(nets).toEqual(["R.OUT U1.2B", "S.OUT U1.1A", "U1.1B U1.2Y", "U1.1Y U1.2A", "U1.GND", "U1.VCC"])
+
+    const loop = new SimLoop()
+    loop.setTiming({ mode, precision: 1 })
+    loop.setDoc(b.doc)
+    const inputs = (sLow: boolean, rLow: boolean) => loop.setParts({ ...b.doc.parts, [partKey(s.id, "S")]: { on: !sLow }, [partKey(r.id, "S")]: { on: !rLow } })
+    inputs(false, false)
+    loop.setProbes([
+      { id: "Q", a: pinKey(u.id, "1Y"), b: null },
+      { id: "QN", a: pinKey(u.id, "2Y"), b: null },
+    ])
+    loop.setLogic(true)
+    loop.setRunning(true)
+    const store = new LogicStore()
+    let clock = 0
+    let from = 0
+    loop.advance(0)
+    /** Runs to `until`: Q and /Q as levels (null between them), and each one's edges since the last run. */
+    const run = (until: number) => {
+      let snap = loop.snapshot()!
+      while (snap.time < until) {
+        loop.advance((clock += 0.02))
+        snap = loop.snapshot()!
+        if (snap.logic) store.push(snap.logic, snap.traceProbes)
+      }
+      const level = (pin: string) => {
+        const v = snap.pinVoltage[pinKey(u.id, pin)]
+        return v > 3 ? true : v < 0.4 ? false : null
+      }
+      const edges = (id: string) => {
+        const e = store.edges(id)
+        let n = 0
+        if (e) for (let i = 0; i < e.count; i++) if (e.times[i] > from && e.times[i] <= snap.time) n++
+        return n
+      }
+      const out = { q: level("1Y"), qn: level("2Y"), edges: edges("Q") + edges("QN"), warnings: (snap.digital[u.id] as TtlSnapshot).warnings }
+      from = snap.time
+      return out
+    }
+
+    const up = run(200 * US)
+    expect(up.q, "Q settles high or low").not.toBeNull()
+    expect(up.qn, "/Q is Q's complement").toBe(!up.q)
+    expect(up.edges, "a few edges as it powers up, not a 50 MHz ring").toBeLessThanOrEqual(6)
+    expect(run(400 * US)).toEqual({ q: up.q, qn: up.qn, edges: 0, warnings: [] })
+    inputs(true, false)
+    expect(run(500 * US)).toMatchObject({ q: true, qn: false })
+    inputs(false, false)
+    expect(run(700 * US), "holds set").toEqual({ q: true, qn: false, edges: 0, warnings: [] })
+    inputs(false, true)
+    expect(run(800 * US)).toMatchObject({ q: false, qn: true, edges: 2 })
+    inputs(false, false)
+    expect(run(1000 * US), "holds reset").toEqual({ q: false, qn: true, edges: 0, warnings: [] })
   })
 })
 

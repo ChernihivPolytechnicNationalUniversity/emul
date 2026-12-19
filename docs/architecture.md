@@ -156,6 +156,16 @@ are more than a pad): at the fixed step its edge counts at the end of the 20 µs
 a step can pass unseen; adaptive timing lands on the source's edges and hands each one over at its own time.
 Chip-to-chip edges keep their nanoseconds either way.
 
+At power-up each gate comes alive at its own moment within a nanosecond, drawn from the power-up's seed, and drives
+what its inputs ask for then, those the loop senses at that instant included. Two gates cross-coupled into an SR
+latch then fall into one state, which can differ from one power-up to the next as on a bench. If the gates woke
+together, both outputs would leave power-up in step and toggle together every 19 ns for ever. A net a part reads by
+its own thresholds can float where the part and the net disagree: an open TTL input's 1.2 V is high to the chip but
+below the loop's generic high, so the net keeps its old low. Such a net is marked `sampled`, as a microcontroller
+pad's floating net is, so the first drive on it reaches the part even when the net's level stays the same.
+Otherwise the latch's first low drive went unheard, and fixed timing held both outputs low
+(`tests/sim/ttl.test.ts`, "an SR latch of two 74LS00 gates").
+
 An MCU pad on a net nobody else drives on the exact-time path reads its own drive change at
 once, inside the core's run, rather than a solver step later: its driven level, or, released, the
 level its net settles to (`src/sim/readback.ts`). The loop works that release level out per pad

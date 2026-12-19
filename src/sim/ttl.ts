@@ -367,14 +367,17 @@ export abstract class TtlChip implements DigitalPart {
   protected plan(pin: string, level: boolean | null, time: number, delay: number) {
     const now = this.planned.get(pin) ?? null
     if (now === level) return
-    if (this.plannedAt.get(pin)! > time + SAME && this.plannedFrom.get(pin) === level) {
+    const pending = this.plannedAt.get(pin)! > time + SAME
+    if (pending && this.plannedFrom.get(pin) === level) {
       // The loop drops a driver's planned edges from the new edge's time on: this one lands now, unchanged.
       this.planned.set(pin, level)
       this.plannedAt.set(pin, time)
       this.out.push({ pin, level, time })
       return
     }
-    this.plannedFrom.set(pin, now)
+    // A change for the very moment of the one on its way replaces it (a gate at power-up, its
+    // inputs found at that instant): the loop drops the old one, and the pin changes from where it was.
+    if (!pending || Math.abs(this.plannedAt.get(pin)! - (time + delay)) > SAME) this.plannedFrom.set(pin, now)
     this.planned.set(pin, level)
     this.plannedAt.set(pin, time + delay)
     this.out.push({ pin, level, time: time + delay })
@@ -458,8 +461,15 @@ export const GATE_SPECS = {
 
 export type GatePart = keyof typeof GATE_SPECS
 
+/** How far apart a chip's gates come alive at power-up (s): well inside one propagation delay. */
+const WAKE_SPREAD = 1e-9
+/** The golden ratio's fractional part: gate k wakes k of these around the spread from a random start, so no two coincide. */
+const WAKE_STRIDE = 0.6180339887498949
+
 export class LsGates extends TtlChip {
   private readonly spec: GateSpec
+  /** When each gate drives its output after power-up, past the moment the chip came up (s). */
+  private wake: number[] = []
 
   constructor(object: string, part: GatePart) {
     const spec: GateSpec = GATE_SPECS[part]
@@ -473,18 +483,32 @@ export class LsGates extends TtlChip {
     this.reset()
   }
 
-  protected clear() {}
+  /**
+   * The gates of a real chip are never quite alike, and at power-up that decides where two of them
+   * cross-coupled into a latch come to rest. If all of them woke at once, a latch's two gates would
+   * leave power-up in step and stay so: both outputs falling together, then rising together, every
+   * 19 ns for ever. Each gate wakes at its own moment within WAKE_SPREAD instead, at least 0.09 ns
+   * from the chip's other gates, and drives what its inputs ask for then, those found at the
+   * power-up instant included. The first one awake decides, and the latch falls into a state.
+   * The moments follow the power-up's seed, so the state can differ from one power-up to the
+   * next, as on a bench. After power-up the propagation delays are the sheet's typical ones.
+   */
+  protected clear(seed: number) {
+    const start = seed / 2 ** 32
+    this.wake = this.spec.gates.map((_, k) => ((start + k * WAKE_STRIDE) % 1) * WAKE_SPREAD)
+  }
 
   protected edge() {}
 
   protected settle(time: number, cause?: string) {
-    for (const g of this.spec.gates) {
+    const waking = cause === undefined || time <= this.poweredAt + SAME
+    for (const [k, g] of this.spec.gates.entries()) {
       if (cause !== undefined && !g.inputs.includes(cause)) continue
       const y = this.spec.fn(g.inputs.map((p) => this.high(p)))
       let { rise, fall } = this.spec.delays
       const other = cause !== undefined && this.spec.delays.otherHigh ? g.inputs.find((p) => p !== cause) : undefined
       if (other !== undefined && this.high(other)) ({ rise, fall } = this.spec.delays.otherHigh!)
-      this.plan(g.output, y, time, cause === undefined ? 0 : y ? rise : fall)
+      this.plan(g.output, y, time, waking ? this.wake[k] : y ? rise : fall)
     }
   }
 
