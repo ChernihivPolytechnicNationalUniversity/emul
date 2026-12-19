@@ -42,6 +42,7 @@ export function toolchainFiles(target: Target): string[] {
 
 export function toolchainHash(target: Target): string {
   const h = createHash("sha256")
-  for (const p of toolchainFiles(target)) h.update(`${p.slice(ROOT.length)}\0`).update(readFileSync(p)).update("\0")
+  // These are source files. Use the same paths and line endings as the Linux build worker.
+  for (const p of toolchainFiles(target)) h.update(`${p.slice(ROOT.length).replace(/\\/g, "/")}\0`).update(readFileSync(p, "utf8").replace(/\r\n/g, "\n")).update("\0")
   return h.digest("hex")
 }

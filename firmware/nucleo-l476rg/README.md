@@ -39,6 +39,10 @@ On this chip the GPIO analog switch must also be closed. The [Rust example](src/
 
 In [buses.emul](buses.emul), PB8 (D15) and PB9 (D14) connect the I²C clock and data lines to a 24C02 with 4.7 kΩ pull-ups. Each reset writes **0xA5** to EEPROM offset **0x40** at device address **0x50**. The loop reads it back, sends it on MOSI (D11) and listens on MISO (D12). Disconnect the D11–D12 wire to see the SPI diagnostic. D13 is the SPI clock and shares PA5 with LD2.
 
+## Use the built-in C editor
+
+Open **Examples → STM32 · Nucleo-L476RG → Nucleo-L476RG blink** and press **Run**, or start a project on a fresh Nucleo-L476RG. The C starter uses the STM32L4 HAL at 4 MHz. Hold B1 to shorten the LD2 toggle interval from 500 ms to 100 ms. The build worker needs the L4 target installed. CubeMX import and CubeIDE export use STM32L476RGTx.
+
 ## Load your own firmware
 
 Place **Nucleo-L476RG** from Boards or search for **MB1136**. Select the board and choose **Firmware → Load** or **Replace**. Use an externally built ELF for the STM32L476RG. Cargo produces an extensionless executable, so copy it to a file ending in `.elf`. The browser build service does not compile this Rust project.

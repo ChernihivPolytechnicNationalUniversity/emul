@@ -54,7 +54,7 @@ for (const target of readdirSync(targetsDir)) {
   families.add(t.family)
   // -DSTM32F746xx names the device header stm32f746xx.h.
   for (const d of t.defines) {
-    const m = /^-D(STM32F\w+xx)$/.exec(d)
+    const m = /^-D(STM32[FL]\w+xx)$/.exec(d)
     if (m) devices.add(`${t.family}:${m[1].toLowerCase()}.h`)
   }
 }
@@ -63,7 +63,7 @@ for (const family of families) {
   tree(join(st, family, "hal", "Inc"), join(out, family, "hal", "Inc"))
   const include = join(st, family, "cmsis", "Include")
   // The family header and the system header; of the device headers, only the targets'.
-  const keep = (n: string) => /^stm32f\dxx\.h$/.test(n) || /^system_stm32f\dxx\.h$/.test(n) || devices.has(`${family}:${n}`)
+  const keep = (n: string) => /^stm32[fl]\dxx\.h$/.test(n) || /^system_stm32[fl]\dxx\.h$/.test(n) || devices.has(`${family}:${n}`)
   tree(include, join(out, family, "cmsis", "Include"), keep)
 }
 tree(targetsDir, join(out, "targets"), (n) => SOURCE.test(n) || n.endsWith(".ld") || n === "target.json")

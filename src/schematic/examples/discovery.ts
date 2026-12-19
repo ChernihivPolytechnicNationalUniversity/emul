@@ -149,3 +149,16 @@ export const blackpillF401ceBlink: Example = {
     return doc
   },
 }
+
+export const nucleoL476Blink: Example = {
+  id: "nucleo-l476rg-blink",
+  name: "Nucleo-L476RG blink",
+  description: "LD2 toggles every 500 ms. Hold B1 USER to shorten the interval to 100 ms.",
+  icon: CpuIcon,
+  projects: [{ ref: "U1", load: async () => template("stm32l476rg") }],
+  build(grid) {
+    const { doc, place } = builder(grid)
+    place("nucleo-l476rg", 0, 0)
+    return doc
+  },
+}

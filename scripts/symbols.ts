@@ -158,7 +158,7 @@ function scan(text: string, file: string, syms: Sym[]) {
 function build(target: string) {
   const spec = JSON.parse(readFileSync(join(targetsDir, target, "target.json"), "utf8")) as { family: string; cpu: string[]; defines: string[] }
   const family = join(st, spec.family)
-  const device = spec.defines.find((d) => /^-DSTM32F\d/.test(d))!.slice(2).toLowerCase()
+  const device = spec.defines.find((d) => /^-DSTM32[FL]\d/.test(d))!.slice(2).toLowerCase()
   const core = /cortex-m7/.test(spec.cpu.join(" ")) ? "core_cm7.h" : "core_cm4.h"
   const syms: Sym[] = []
   const headers: string[] = []
@@ -185,7 +185,7 @@ function build(target: string) {
       file(join(targetsDir, target, name), name)
     }
   }
-  for (const name of ["stm32f4xx.h", "stm32f7xx.h", `${device}.h`, core, "cmsis_gcc.h"]) if (!headers.includes(name)) headers.push(name)
+  for (const name of [`stm32${spec.family}xx.h`, `${device}.h`, core, "cmsis_gcc.h"]) if (!headers.includes(name)) headers.push(name)
 
   // A prototype in a header and a definition in a .c: keep the one with the doc.
   const best = new Map<string, Sym>()

@@ -13,6 +13,11 @@ The Rust lab images in `firmware/nucleo-l476rg/` use
 [stm32l4xx-hal](https://github.com/stm32-rs/stm32l4xx-hal) and the Cortex-M
 runtime. The accompanying Cargo.lock lists the exact crate versions.
 
+The build worker uses ST’s [CMSIS device files v1.7.5](https://github.com/STMicroelectronics/cmsis-device-l4/tree/v1.7.5)
+and [HAL v1.13.6](https://github.com/STMicroelectronics/stm32l4xx-hal-driver/tree/v1.13.6).
+The L476 startup, system and configuration files and the corresponding licenses
+are in `backend/worker/targets/stm32l476rg/`.
+
 ## Oscilloscope beam
 
 The line shaders in `src/components/scope/beam-gl.ts` adapt the moving Gaussian

@@ -50,7 +50,7 @@ function tree(dir: string, prefix: string): ProjectEntry[] {
     .map((d) => entry(`${prefix}/${relative(dir, join(d.parentPath, d.name)).replace(/\\/g, "/")}`, readFileSync(join(d.parentPath, d.name))))
 }
 
-export const battery = (name: string) => readFileSync(join(TARGETS, "stm32f746ig", name), "utf8")
+export const battery = (name: string, target = "stm32f746ig") => readFileSync(join(TARGETS, target, name), "utf8").replace(/\r\n/g, "\n")
 
 export function cubeIdeFolder(root = "Lab1", mcu = "STM32F746IGTx"): ProjectEntry[] {
   const name = root.slice(root.lastIndexOf("/") + 1)

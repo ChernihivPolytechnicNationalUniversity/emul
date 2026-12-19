@@ -62,7 +62,7 @@ const HEADER = /\.(h|hpp)$/i
 const LINKER = /\.ld$/i
 const FLASH_LINKER = /_FLASH\.ld$/i
 const STARTUP = /^startup_.*\.s$/i
-const HAL_CONF = /^stm32f\dxx_hal_conf\.h$/
+const HAL_CONF = /^stm32[fl]\dxx_hal_conf\.h$/
 const INCLUDES_TUSB = /^\s*#\s*include\s*[<"]tusb\.h[>"]/m
 /** TinyUSB's name for each HAL family it is built for. */
 const TUSB_MCU: Record<string, string> = { f4: "OPT_MCU_STM32F4", f7: "OPT_MCU_STM32F7" }

@@ -4,10 +4,11 @@ import { join } from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { SourceFile } from "emul-shared/source"
 import { cubeBench, readCubeProject, type CubeProject } from "@/project/cubemx"
+import { template } from "@/project/template"
 import { GRID } from "@/schematic/geometry"
 import { partKey, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
-import { battery, cubeIdeFolder } from "../lib/cubemx"
+import { battery, cubeIdeFolder, entry } from "../lib/cubemx"
 
 const ST = process.env.ST ?? join(homedir(), "tools", "st")
 const TOOL = process.env.TOOL ?? join(homedir(), "tools", "arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi", "bin", "arm-none-eabi-")
@@ -85,3 +86,28 @@ describe("a CubeIDE project opened in the editor, built by the build service, on
     expect(b.leds(), "after boot").toBe("●○○○")
   })
 })
+
+it("imports the Nucleo-L476RG starter, builds with its HAL configuration and blinks LD2", async () => {
+  const files = template("stm32l476rg").map((f) => entry(f.path, f.content))
+  const project = await readCubeProject([
+    ...files,
+    entry("blink.ioc", "Mcu.UserName=STM32L476RGTx"),
+    entry("Core/Inc/stm32l4xx_hal_conf.h", battery("stm32l4xx_hal_conf.h", "stm32l476rg")),
+  ])
+  expect(project.target).toBe("stm32l476rg")
+  const out = await build("stm32l476rg", project.files)
+  if (!out.ok) throw new Error(`${out.error}\n${out.log.slice(-3000)}`)
+  expect(out.log).toContain("HAL from source")
+  const { doc, board } = cubeBench({ ...project, target: "stm32l476rg" }, GRID)
+  expect(board.def).toBe("nucleo-l476rg")
+  board.props = { ...board.props, firmware: "blink.elf", firmwareData: out.elf!.toString("base64") }
+  const loop = new SimLoop()
+  loop.setDoc(doc)
+  loop.setParts(doc.parts)
+  loop.setRunning(true)
+  const led = () => loop.snapshot()!.parts[partKey(board.id, "LD2")]?.on
+  for (let t = 0; t <= 200; t += 5) loop.advance(t)
+  expect(led()).toBe(true)
+  for (let t = 205; t <= 700; t += 5) loop.advance(t)
+  expect(led()).toBe(false)
+}, 120_000)
