@@ -12,8 +12,8 @@ const packageOf = (id: string) => getDef(id)!
 
 describe("shared package layout", () => {
   it("puts every terminal centre on the corresponding edge and its name inside", () => {
-    expect(packages).toHaveLength(68)
-    expect(packages.flatMap(d => d.pins)).toHaveLength(1121)
+    expect(packages).toHaveLength(78)
+    expect(packages.flatMap(d => d.pins)).toHaveLength(1259)
     const broken: string[] = []
     for (const d of packages) {
       const f = d.ic!.frame
@@ -30,7 +30,7 @@ describe("shared package layout", () => {
 
   it("centres both lines as one block in every plain IC, including asymmetric DW03", () => {
     const plain = packages.filter(d => !d.chip && !d.parts.length)
-    expect(plain).toHaveLength(18)
+    expect(plain).toHaveLength(28)
     for (const d of plain) {
       const f = d.ic!.frame
       const lines = d.body.filter((s): s is Extract<BodyShape, { type: "text" }> => s.type === "text" && !drawsAsField(s))
@@ -51,7 +51,7 @@ describe("shared package layout", () => {
     expect(ic.numbers).toEqual({ EN: "2" })
     expect(body.some(s => s.type === "circle")).toBe(false)
     expect(packageOf("dw03").ic!.numbers.VM).toBe("4,5")
-    expect(packages.filter(d => Object.keys(d.ic!.numbers).length)).toHaveLength(31)
+    expect(packages.filter(d => Object.keys(d.ic!.numbers).length)).toHaveLength(41)
   })
 
   it("uses one orientation dot in each MCU header and supports it in plain packages", () => {

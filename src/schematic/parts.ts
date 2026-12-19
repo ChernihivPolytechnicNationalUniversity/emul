@@ -21,6 +21,7 @@ export const PART_FILES: Record<string, () => Promise<{ defs: ComponentDef[] }>>
   "clock": () => import("./components/clock"),
   "eeprom": () => import("./components/eeprom"),
   "hc595": () => import("./components/hc595"),
+  "ttl": () => import("./components/ttl"),
   "ne555": () => import("./components/ne555"),
   "opamp": () => import("./components/opamp"),
   "lcd7-f": () => import("./components/lcd7-f"),

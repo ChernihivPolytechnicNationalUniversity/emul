@@ -5,6 +5,7 @@ import { need } from "./registry"
 import { systemExam } from "./exam"
 import { transistorLogic } from "./logic"
 import { ne555Flasher, nucleoShiftRegister } from "./timers"
+import { ttlLabs } from "./ttl-labs"
 import { metronome } from "./metronome"
 import { buzzerExamples } from "./buzzers"
 import type { Icon } from "./icons"
@@ -691,7 +692,7 @@ export const nucleoAdc: Example = {
   },
 }
 
-export const examples: Example[] = [nucleoBlink, nucleoSquare, nucleoPwm, nucleoSerial, nucleoSpi, nucleoI2c, nucleoShiftRegister, nucleoWs2812, nucleoAdc, nucleoSevenSeg, nucleoKeypad, nucleoEncoder, nucleoServo, nucleoLcdI2c, nucleoOled, discoveryRunningLight, discoveryTilt, discoveryAudio, h405Blink, netduinoBlink, blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, nanoDimmer, nanoDs18b20, lab1Board, lab1RunningLight, lcdDemo, touchDemo, cubeDemo, lab1Stand, powerSupply, batteryLife, chargeBoost, chargeBoostChips, ne555Flasher, ...opampExamples, metronome, ...buzzerExamples, systemExam, transistorLogic, lissajous, bridge]
+export const examples: Example[] = [nucleoBlink, nucleoSquare, nucleoPwm, nucleoSerial, nucleoSpi, nucleoI2c, nucleoShiftRegister, nucleoWs2812, nucleoAdc, nucleoSevenSeg, nucleoKeypad, nucleoEncoder, nucleoServo, nucleoLcdI2c, nucleoOled, discoveryRunningLight, discoveryTilt, discoveryAudio, h405Blink, netduinoBlink, blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, nanoDimmer, nanoDs18b20, lab1Board, lab1RunningLight, lcdDemo, touchDemo, cubeDemo, lab1Stand, powerSupply, batteryLife, chargeBoost, chargeBoostChips, ne555Flasher, ...opampExamples, metronome, ...buzzerExamples, systemExam, transistorLogic, ...ttlLabs, lissajous, bridge]
 
 /** The example a first visit opens, programmed and running: the README's hero circuit. */
 export const showcase = nucleoShiftRegister

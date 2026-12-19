@@ -137,6 +137,25 @@ the opposite of what the driver claims (a 2 V chip's high on a 6 V chip's input)
 voltage and warns. Its pins are GPIO elements switching to its internal VCC and GND rails, with a drive resistance
 that scales with its supply, rated against its own ground.
 
+The 74LS TTL parts (`src/sim/ttl.ts`, `src/schematic/components/ttl.ts`: the 7400, 7404, 7408, 7432 and 7486 gates,
+the 7474 and 7476 flip-flops, the 7490 and 7493 counters, the 7447 decoder) are such parts, built after TI's sheets
+and its "Designing With Logic" (SDYA009C) for what the family shares. An input is the sheets' equivalent circuit in
+elements: a pull-up of the sheet's Req into a node two base-emitter drops above ground (a diode of emission 2),
+a Schottky diode to the pin and a clamp from ground, so an open input floats near 1.2 V, a grounded one sources
+IIL, and a resistor must be small to pull it low; the part reads against 1.0/1.1 V, the family's threshold.
+A totem-pole output is a GPIO whose high side is an internal node behind 56 Ω and a Darlington's two drops (about
+3.5 V behind 100 Ω and 33 mA into a short, SDYA009C Table 2), its low side 44 Ω to ground; the 7447's segment
+outputs only sink. A live resistor (`icc`) draws what the pin models do not, so ICC comes to each sheet's typical.
+Each output changes a typical propagation delay after its cause, and a change that the cause undoes before the
+delay is up is withdrawn: the part re-drives the pin's old level at once, and the loop drops what it had planned
+for that pin from then on — the planned edges still deferred, and those already released into the queue of the
+instant being dispatched (two gates racing within one window). A net tied to ground is low whatever drives it, so
+an output shorted to ground sinks its short-circuit current there instead of flipping every input on the ground
+net. A pulse source or a switch into a TTL input is sensed, not driven on the exact-time path (the input's diodes
+are more than a pad): at the fixed step its edge counts at the end of the 20 µs it came in, and a pulse shorter than
+a step can pass unseen; adaptive timing lands on the source's edges and hands each one over at its own time.
+Chip-to-chip edges keep their nanoseconds either way.
+
 An MCU pad on a net nobody else drives on the exact-time path reads its own drive change at
 once, inside the core's run, rather than a solver step later: its driven level, or, released, the
 level its net settles to (`src/sim/readback.ts`). The loop works that release level out per pad
@@ -497,7 +516,11 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
   short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
   parts the level at the instant the node crossed the threshold, read off the step it crossed in,
-  and while a part listens on one the steps are kept to `precision.lead`; a pulse source driving
+  and while a part listens on one the steps are kept to `precision.lead`. What a part plans from
+  such a level lands when the solver reaches its time (`solverAt`), and the solver ends a step
+  there: the window's cores and exact edges already stand at its end, but a crossing is only
+  known after its step, so a drive put on the net at once could not be withdrawn by the next
+  step's crossing (a pulse shorter than a TTL gate's delay). A pulse source driving
   a part's net ends a window on each edge, since a part takes an edge as it comes where a core
   schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
   the instant it lets go) and is read against the circuit at a window's start, as the fixed step

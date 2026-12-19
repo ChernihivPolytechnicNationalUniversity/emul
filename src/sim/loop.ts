@@ -104,7 +104,7 @@ type AnalogEdge = { time: number; inst: McuInstance; key: number; drive: GpioSta
 const presetTiming = () => (globalThis as { __emulTiming?: TimingSettings }).__emulTiming
 
 /** What can end an adaptive step, in the order `solveWindow` weighs them (`SimLoop.stepReasons`). */
-const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part"]
+const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part", "part drive"]
 
 /** What a pad drives after an exact-time edge: the core's own word for it when it gave one, else read off the level and pull. */
 function edgeDrive(e: { level: boolean | null; pull?: boolean; drive?: GpioState }): GpioState {
@@ -187,6 +187,8 @@ class DigitalNet {
     return false
   }
   resolve(): boolean {
+    // Ground is low whatever drives it: an output shorted to it only sinks its current there.
+    if (this.node === GROUND) return false
     let strongHigh = false
     let weakLow = false
     let weakHigh = false
@@ -713,7 +715,8 @@ export class SimLoop {
   private sensed: { part: DigitalPart; read: (pin: string) => number; supply: () => number; ground: () => number }[] = []
   private sensedBy = new Map<DigitalPart, { ground: () => number }>()
   private partLevels = new Map<string, boolean>()
-  private pendingEdges: { time: number; apply: () => void }[] = []
+  /** Edges due now, in time order; a part's carry its driver, so a re-plan reaches them too. */
+  private pendingEdges: { time: number; apply: () => void; driver?: string }[] = []
   /**
    * Part drives timed past the present (a slave holding a line for 30 µs, a delayed reply): kept
    * here, in time order, until the cores and the solver reach their time — applied at once,
@@ -728,6 +731,13 @@ export class SimLoop {
   private readonly appliedDrive = new Map<string, boolean | null>()
   /** The present of the digital path: the time of the core whose edges are being delivered, or the solver's. */
   private digitalNow = 0
+  /**
+   * Where the solver stands while it crosses an adaptive window, or null. The window's cores and
+   * exact edges are already at its end, but a level the solver finds on the way (a pulse source
+   * into a TTL input) comes with its own time: what a part plans from it past this point waits
+   * for the solver to land there, so a level the next step brings can still withdraw it.
+   */
+  private solverAt: number | null = null
   private dispatching = 0
   /** RGB panels, by object id: their wiring to cores, and an instance of our own for one no core drives. */
   private panels = new Map<string, PanelWiring & { own: PanelInstance }>()
@@ -1805,10 +1815,13 @@ export class SimLoop {
         const now = this.digitalNet(node) ?? net
         this.setDriver(now, driver, edge.level, edge.time, false, node!)
       }
-      // A new drive re-plans the pin: what the part had scheduled from then on is void.
+      // A new drive re-plans the pin: what the part had scheduled from then on is void, whether
+      // still deferred or already released to the queue (a gate's input returning before its
+      // output's delay is up: the pulse never reaches the pin).
       if (this.deferred.length) this.deferred = this.deferred.filter((d) => d.driver !== driver || d.time < edge.time)
-      if (edge.time > this.digitalNow + EDGE_EPS) this.defer(edge.time, driver, apply)
-      else this.queueEdge(edge.time, apply)
+      if (this.pendingEdges.length) this.pendingEdges = this.pendingEdges.filter((d) => d.driver !== driver || d.time < edge.time)
+      if (edge.time > (this.solverAt ?? this.digitalNow) + EDGE_EPS) this.defer(edge.time, driver, apply)
+      else this.queueEdge(edge.time, apply, driver)
     }
     if (!this.dispatching) this.flushPartEdges()
   }
@@ -1860,16 +1873,16 @@ export class SimLoop {
     this.dispatching++
     while (this.deferred.length && this.deferred[0].time <= time + EDGE_EPS) {
       const d = this.deferred.shift()!
-      this.queueEdge(d.time, d.apply)
+      this.queueEdge(d.time, d.apply, d.driver)
     }
     this.dispatching--
     if (!this.dispatching) this.flushPartEdges()
   }
 
-  private queueEdge(time: number, apply: () => void) {
+  private queueEdge(time: number, apply: () => void, driver?: string) {
     let k = this.pendingEdges.length
     while (k > 0 && this.pendingEdges[k - 1].time > time) k--
-    this.pendingEdges.splice(k, 0, { time, apply })
+    this.pendingEdges.splice(k, 0, { time, apply, driver })
   }
 
   private flushPartEdges() {
@@ -3539,6 +3552,15 @@ export class SimLoop {
     let fresh = refresh
     while (end - engine.time > ADAPTIVE_MIN_STEP / 2) {
       const t = engine.time
+      // A part's drive planned in this window from a level found on the way, due now.
+      if (this.deferred.length && this.deferred[0].time <= t + EDGE_EPS) {
+        this.solverAt = t
+        try {
+          this.releaseDeferred(t)
+        } finally {
+          this.solverAt = null
+        }
+      }
       if (this.applyAnalogEdges(t + p.gap)) fresh = true
       this.serviceTerminals(t)
       const h = engine.proposedStep
@@ -3556,6 +3578,7 @@ export class SimLoop {
       bounds[6] = t + ADAPTIVE_MAX_STEP
       bounds[7] = t + engine.sourceStep()
       bounds[8] = this.analogFed ? t + p.lead : Infinity
+      bounds[9] = this.nextDeferred()
       let stop = Infinity
       let reason = 0
       for (let k = 0; k < bounds.length; k++)
@@ -3603,13 +3626,18 @@ export class SimLoop {
       this.senseParts(engine, false)
       if (gridded) this.senseGrid(engine, t, stop, engine.stepBroke)
       // What the step did to the digital parts' supplies and to the nets no pad drives, in the
-      // fixed step's order.
-      if (this.sensed.length) this.senseSupplies(stop)
-      if (crossing) {
-        this.crossFrom = t
-        this.crossTo = stop
-        this.crossJumped = engine.stepBroke
-        this.refreshReleased(engine, stop, this.crossAt)
+      // fixed step's order; what the parts plan from it lands as the solver reaches it.
+      this.solverAt = stop
+      try {
+        if (this.sensed.length) this.senseSupplies(stop)
+        if (crossing) {
+          this.crossFrom = t
+          this.crossTo = stop
+          this.crossJumped = engine.stepBroke
+          this.refreshReleased(engine, stop, this.crossAt)
+        }
+      } finally {
+        this.solverAt = null
       }
       if (engine.failures.length) {
         this.takeFailures(engine)
