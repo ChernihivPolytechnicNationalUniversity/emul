@@ -2863,7 +2863,7 @@ export class Engine {
       this.stampLinear(dt, parts, false, true)
       converged = this.substitute()
     } else {
-      converged = this.newton(dt, parts, 0, MAX_ITER) || (this.luValid && this.pseudoTransient(dt, parts))
+      converged = this.newton(dt, parts, 0, MAX_ITER) || ((this.luValid || this.strayedSingular) && this.pseudoTransient(dt, parts))
       this.luDt = dt
       this.luTheta = this.theta
       this.luSwitches = mask
@@ -2883,6 +2883,7 @@ export class Engine {
     let converged = false
     /** Smallest error any iterate reached, and with it the `best` solution vector. */
     let bestErr = Infinity
+    this.strayedSingular = false
     for (let iter = 0; iter < iterations; iter++) {
       this.frozen = iter >= MODE_FREEZE
       A.fill(0)
@@ -2994,7 +2995,10 @@ export class Engine {
         }
       }
 
-      if (!this.factorize()) break
+      if (!this.factorize()) {
+        this.strayedSingular = iter > 0
+        break
+      }
       this.substitute()
 
       let maxErr = 0
@@ -3508,6 +3512,13 @@ export class Engine {
   /** The operating points by switch/pad state, a few of the last distinct ones. */
   private readonly memo = new Map<number, OperatingPoint>()
   private frozen = false
+  /**
+   * Whether the last Newton iteration stopped on a singular matrix after its first: the step's
+   * own matrix factorized, but an iterate linearized it into one that does not (MOSFETs flung into
+   * saturation with only GMIN under a node). The anchors of `pseudoTransient` make that regular
+   * again, so the step is not given up as one with a singular circuit would be.
+   */
+  private strayedSingular = false
   private remember(mask: number) {
     const live = this.liveElements
     const point = this.memo.get(mask) ?? {

@@ -208,6 +208,19 @@ switch now costs about 250 factorizations, fewer than the six failed steps of 60
 floating circuit whose failures the fallback cannot cure pays about a tenth more (`tests/sim/physics.test.ts`, the
 regulator grounded while it runs).
 
+The same continuation takes a step whose iteration stops on a singular matrix after its first iterate
+(`strayedSingular`). The step's own matrix factorized, but an iterate linearized the circuit into one that does
+not. MOSFETs thrown into saturation stamp large one-sided transconductances, and a node that only GMIN holds then
+leaves no pivot within 10⁻³ of its column's largest entry. The anchors make that matrix regular again. A matrix
+that is singular from the step's start (a loop of voltage sources) is still given up at once: no anchor makes that
+circuit solvable. The transistor-logic example shows the case: 24 MOSFETs and no capacitor, so every step is a DC
+solve, the first from every node at 0 V. Its eighth or ninth iterate would not factorize, and the first two steps
+kept non-solutions: NOR's output at 0.74 V where it is at 4.99 V, then 72 V and −62 V on a 5 V circuit. Adaptive
+timing held the wrong state for 3 ms. Now the first step takes 23 pseudo-steps, about a hundred factorizations
+(19 ms, once: the steps after it reuse its operating point), and every node is within a millivolt of TINA-TI's
+from the first sample (`pnpm tina compare logic`; `tests/sim/logic-power-up.test.ts`). Across the examples' first
+hundred steps and the example's 128 input combinations, no other step takes this path.
+
 ## Buzzers
 
 Every preset in `BUZZER_PRESETS` (`src/sim/buzzer.ts`, with the physics) is a datasheet and a
