@@ -84,7 +84,7 @@ export type PadClasses = {
   releaseFromHighDrainsAtSpeed: Record<string, number>
 }
 
-export type AfMap = "f40x" | "f401" | "f411" | "f42x" | "f74x"
+export type AfMap = "l4" | "f40x" | "f401" | "f411" | "f42x" | "f74x"
 
 /**
  * The blocks a die has out of the full F42x/F7 set: GPIO ports by letter, timer/USART/SPI
@@ -144,7 +144,7 @@ export type ChipProfile = {
    * Which reference-manual variant the part follows where one manual covers several lines:
    * F405/F407 vs F42x/F43x in RM0090 (blocks present, PWR/RCC/FLASH/SYSCFG/ADC/I²C/FSMC details), F7.
    */
-  line: "f40x" | "f401" | "f411" | "f42x" | "f7"
+  line: "f40x" | "f401" | "f411" | "f42x" | "f7" | "l4"
   id: string
   /** Part number as printed on the package. */
   name: string
@@ -154,6 +154,8 @@ export type ChipProfile = {
   idcode: number
   /** Vector table the core boots from with BOOT0 low (F7: the BOOT_ADD0 option byte's default). */
   bootVector: number
+  /** Reset HCLK for the initial supply load, default 16 MHz HSI. */
+  resetMHz?: number
   /**
    * Boot selection: "pins" (F4: BOOT0/BOOT1 pick flash, system memory or SRAM) or "options"
    * (F7: BOOT0 picks BOOT_ADD0 or BOOT_ADD1 from the option bytes, in 16 KB units).
@@ -161,8 +163,8 @@ export type ChipProfile = {
   boot: "pins" | "options"
   /** Flash controller geometry (RM0090 §3.3, RM0385 §3.3). */
   flash: {
-    /** Controller register map: "v1" (F4: WDG_SW, two banks, boot by pins) or "v2" (F7: IWDG/WWDG_SW, BOOT_ADD0/1). */
-    map: "v1" | "v2"
+    /** Controller register map: "v1" (F4: WDG_SW, two banks, boot by pins), "v2" (F7: IWDG/WWDG_SW, BOOT_ADD0/1), or "l4" (page erase and double-word programming). */
+    map: "v1" | "v2" | "l4"
     /** Sector sizes of one bank in order; a second bank repeats them (SNB codes 16 + index). */
     sectors: number[]
     banks: 1 | 2
@@ -176,7 +178,7 @@ export type ChipProfile = {
   /** RCC reset values that differ between parts (RM0090 §6.3 vs §7.3); absent → the RCC table default. */
   rccResets?: Partial<Record<"AHB1LPENR" | "APB1LPENR" | "APB2LPENR" | "PLLI2SCFGR", number>>
   /** I²C instances: I2C1–3 on F4 (RM0090 Table 1), I2C1–4 on F7 (RM0385 Table 1). */
-  i2cCount: 3 | 4
+  i2cCount: 0 | 3 | 4
   /** USART register map: "v1" (F4: SR/DR) or "v2" (F7: ISR/ICR/RDR/TDR). */
   usart: "v1" | "v2"
   /** SPI register map: "v1" (F4: DFF, one-word holding registers) or "v2" (F7: DS, FIFOs). */
@@ -184,7 +186,7 @@ export type ChipProfile = {
   /** I²C register map: "v1" (F4: CR1 START/STOP, SR1/SR2, CCR) or "v2" (F7: CR2 NBYTES, ISR, TIMINGR). */
   i2c: "v1" | "v2"
   /** PWR register map: "v1" (F4: CR/CSR, one WKUP pin) or "v2" (F7: CR1/CSR1 plus CR2/CSR2 for six WKUP pins). */
-  pwr: "v1" | "v2"
+  pwr: "v1" | "v2" | "l4"
   tim: "v1" | "v2"
   af: AfMap
   rtcBackupRegisters: number
@@ -192,6 +194,7 @@ export type ChipProfile = {
   backupSram: { base: number; size: number } | null
   blocks?: ChipBlocks
   lptim?: LptimProfile
+  lptim2?: LptimProfile
   factory?: FactoryBytes
   adc: AdcProfile
   dac: DacProfile
@@ -680,7 +683,84 @@ export const STM32F746IG: ChipProfile = {
   },
 }
 
-export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F746IG, STM32F407VG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE]
+/** STM32L476RG (DS10198, RM0351). Only expose blocks with a working L4 register map. */
+export const STM32L476RG: ChipProfile = {
+  line: "l4",
+  id: "stm32l476rg",
+  name: "STM32L476RGT6",
+  core: { ...CORTEX_M4F, irqCount: 82 },
+  memory: [
+    { name: "FLASH", base: 0x08000000, size: 1024 * 1024, kind: "flash", aliases: [0] },
+    { name: "SRAM1", base: 0x20000000, size: 96 * 1024, kind: "ram" },
+    { name: "SRAM2", base: 0x10000000, size: 32 * 1024, kind: "ram" },
+    { name: "SYSTEM", base: 0x1fff0000, size: 28 * 1024, kind: "rom" },
+    { name: "FACTORY", base: 0x1fff7000, size: 0x1000, kind: "rom" },
+  ],
+  idcode: 0x10070415, // STM32L476 revision 4
+  resetMHz: 4,
+  bootVector: 0x08000000,
+  boot: "pins",
+  flash: { map: "l4", sectors: Array(256).fill(2048), banks: 2, system: { base: 0x1fff0000, size: 28 * 1024 }, optionBytes: 0x1fff7800, latencyBits: 3 },
+  lptim: {
+    base: 0x40007c00, irq: 65, clockSelectOffset: 0x88, clockSelectShift: 18, enableBit: 31,
+    pads: [
+      { pad: "PB2", af: 1, signal: "OUT" }, { pad: "PC1", af: 1, signal: "OUT" },
+      { pad: "PB5", af: 1, signal: "IN1" }, { pad: "PC0", af: 1, signal: "IN1" },
+      { pad: "PB7", af: 1, signal: "IN2" }, { pad: "PC2", af: 1, signal: "IN2" },
+      { pad: "PB6", af: 1, signal: "ETR" }, { pad: "PC3", af: 1, signal: "ETR" },
+    ],
+  },
+  lptim2: {
+    base: 0x40009400, irq: 66, clockSelectOffset: 0x88, clockSelectShift: 20, enableBit: 5,
+    pads: [
+      { pad: "PA4", af: 14, signal: "OUT" }, { pad: "PA8", af: 14, signal: "OUT" },
+      { pad: "PB1", af: 14, signal: "IN1" }, { pad: "PC0", af: 14, signal: "IN1" },
+      { pad: "PA5", af: 14, signal: "ETR" }, { pad: "PC3", af: 14, signal: "ETR" },
+    ],
+  },
+  // Synthetic typical calibration values at 3 V and a fixed simulator UID.
+  factory: {
+    otp: { base: 0x1fff7000, size: 1024 },
+    uid: { at: 0x1fff7590, words: [0x00110026, 0x45365012, 0x3132364c] },
+    flashSizeKb: { at: 0x1fff75e0, value: 1024 },
+    vrefintCal: { at: 0x1fff75aa, value: 1652 },
+    tsCal1: { at: 0x1fff75a8, value: 1037, celsius: 30 },
+    tsCal2: { at: 0x1fff75ca, value: 1283, celsius: 110 },
+    calibrationVdda: 3,
+  },
+  blocks: {
+    gpio: "ABCDEFGH",
+    tim: ["TIM1", "TIM2", "TIM3", "TIM4", "TIM5", "TIM6", "TIM7", "TIM8", "TIM15", "TIM16", "TIM17"],
+    usart: ["USART1", "USART2", "USART3", "UART4", "UART5", "LPUART1"],
+    spi: ["SPI1", "SPI2", "SPI3"], adcs: 3, dac: true, fmc: null, lcd: false,
+  },
+  i2cCount: 3,
+  usart: "v2",
+  spi: "v2",
+  i2c: "v2",
+  pwr: "l4",
+  tim: "v2",
+  af: "l4",
+  rtcBackupRegisters: 32,
+  backupSram: null,
+  // RM0351 Tables 111 and 112.
+  adc: {
+    regularTriggers: ["TIM1_CH1", "TIM1_CH2", "TIM1_CH3", "TIM2_CH2", "TIM3_TRGO", "TIM4_CH4", "EXTI11", "TIM8_TRGO", "TIM8_TRGO2", "TIM1_TRGO", "TIM1_TRGO2", "TIM2_TRGO", "TIM4_TRGO", "TIM6_TRGO", "TIM15_TRGO", "TIM3_CH4"],
+    injectedTriggers: ["TIM1_TRGO", "TIM1_CH4", "TIM2_TRGO", "TIM2_CH1", "TIM3_CH4", "TIM4_TRGO", "EXTI15", "TIM8_CH4", "TIM1_TRGO2", "TIM8_TRGO", "TIM8_TRGO2", "TIM3_CH3", "TIM3_TRGO", "TIM3_CH1", "TIM6_TRGO", "TIM15_TRGO"],
+  },
+  dac: {},
+  // DS10198 Tables 20–21. Supply and wake-up figures are estimates for the bench.
+  electrical: {
+    vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.02, pinCapacitance: 5e-12,
+    idd: { run: [0.2e-3, 0.1e-3], sleep: [0.1e-3, 0.04e-3], stop: 100e-6, stopLp: 1.1e-6, standby: 0.3e-6 },
+    wakeup: { stop: 5e-6, stopLp: 7e-6, standby: 20e-6 },
+    nrstPullUp: 40e3,
+    inputThresholdsOfVdd: { rising: 0.7, falling: 0.3 },
+    adcInternal: DATASHEET_ADC_INTERNAL,
+  },
+}
+
+export const CHIPS: ChipProfile[] = [STM32F429ZI, STM32F746IG, STM32F407VG, STM32F405RG, STM32F411CE, STM32F401CC, STM32F401CE, STM32L476RG]
 
 const ALL_TIMERS = ["TIM1", "TIM2", "TIM3", "TIM4", "TIM5", "TIM6", "TIM7", "TIM8", "TIM9", "TIM10", "TIM11", "TIM12", "TIM13", "TIM14"]
 const ALL_USARTS = ["USART1", "USART2", "USART3", "UART4", "UART5", "USART6", "UART7", "UART8"]

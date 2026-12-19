@@ -9,6 +9,7 @@ import type { ComponentDef } from "./types"
 export const PART_FILES: Record<string, () => Promise<{ defs: ComponentDef[] }>> = {
   "open746i-c": () => import("./components/open746i-c"),
   "nucleo-f429zi": () => import("./components/nucleo-f429zi"),
+  "nucleo-l476rg": () => import("./components/nucleo-l476rg"),
   "stm32f4-discovery": () => import("./components/stm32f4-discovery"),
   "olimex-stm32-h405": () => import("./components/olimex-stm32-h405"),
   "netduino-plus-2": () => import("./components/netduino-plus-2"),

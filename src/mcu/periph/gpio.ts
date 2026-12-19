@@ -54,6 +54,7 @@ const REGS: RegDef[] = [
 ]
 
 /** Reset values differ per port because of the debug pins (RM0090 §8.4). */
+const L4_MODER = [0xabffffff, 0xfffffebf]
 const RESET_MODER = [0xa8000000, 0x00000280, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 const RESET_OSPEEDR = [0x0c000000, 0x000000c0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 const RESET_PUPDR = [0x64000000, 0x00000100, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -85,8 +86,12 @@ export class Gpio extends RegBlock {
   /** Fired after a register write that may have changed what the pads drive. */
   onOutput: ((port: number) => void) | null = null
 
-  constructor(index: number, drainSpeed: readonly number[] = []) {
-    super(`GPIO${PORT_NAMES[index]}`, GPIO_BASE + index * 0x400, 0x400, REGS)
+  private readonly l4: boolean
+  clocked: () => boolean = () => true
+  constructor(index: number, drainSpeed: readonly number[] = [], l4 = false) {
+    const regs = l4 ? [...REGS, { name: "BRR", offset: 0x28, rw: 0xffff }, { name: "ASCR", offset: 0x2c, rw: 0xffff }] : REGS
+    super(`GPIO${PORT_NAMES[index]}`, (l4 ? 0x48000000 : GPIO_BASE) + index * 0x400, 0x400, regs)
+    this.l4 = l4
     this.index = index
     this.drainSpeed = Array.from({ length: 16 }, (_, pin) => drainSpeed[pin] ?? NEVER)
     this.drainable = this.drainSpeed.reduce((mask, speed, pin) => (speed < NEVER ? mask | (1 << pin) : mask), 0)
@@ -109,7 +114,8 @@ export class Gpio extends RegBlock {
   }
   private resetPort() {
     if (!this.regs) return
-    this.regs[0] = RESET_MODER[this.index] ?? 0
+    // RM0351 §8.5.1: analog except for the debug pins.
+    this.regs[0] = this.l4 ? (L4_MODER[this.index] ?? 0xffffffff) : (RESET_MODER[this.index] ?? 0)
     this.regs[2] = RESET_OSPEEDR[this.index] ?? 0
     this.regs[3] = RESET_PUPDR[this.index] ?? 0
     this.ownHigh = 0
@@ -120,14 +126,18 @@ export class Gpio extends RegBlock {
   }
 
   protected onRead(d: RegDef, current: number): number {
+    if (!this.clocked() || d.name === "BRR") return 0
     if (d.name === "IDR") return this.input & ~this.analogPins()
     if (d.name === "BSRR") return 0
     return current
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
+    if (!this.clocked()) return old
     switch (d.name) {
+      case "BRR":
       case "BSRR": {
+        if (d.name === "BRR") written <<= 16
         // Set bits win over reset bits (RM0090: BSx has priority).
         const set = written & 0xffff
         const clr = (written >>> 16) & 0xffff
@@ -348,8 +358,8 @@ export class Exti extends RegBlock {
   private syscfg: Syscfg
   private readonly lines: number
 
-  constructor(syscfg: Syscfg, raise: (irq: number) => void, lines = F4_EXTI_LINES) {
-    super("EXTI", 0x40013c00, 0x400, [
+  constructor(syscfg: Syscfg, raise: (irq: number) => void, lines = F4_EXTI_LINES, base = 0x40013c00) {
+    super("EXTI", base, 0x400, [
       { name: "IMR", offset: 0x00, rw: lineMask(lines) },
       { name: "EMR", offset: 0x04, rw: lineMask(lines) },
       { name: "RTSR", offset: 0x08, rw: lineMask(lines) },
@@ -392,7 +402,7 @@ export class Exti extends RegBlock {
     const eventMode = (this.regs[1] & bit) !== 0
     if (irqMode) {
       this.regs[5] |= bit
-      const irq = extiIrq(line)
+      const irq = this.base === 0x40010400 && line >= 17 ? [1, 41, 2, 3][line - 17] : extiIrq(line)
       if (irq >= 0) this.raise(irq)
     }
     if (eventMode) this.onEvent()

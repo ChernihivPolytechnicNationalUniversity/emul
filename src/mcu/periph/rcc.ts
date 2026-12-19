@@ -93,7 +93,7 @@ export type ClockTree = {
   /** Timer kernel clocks (×2 when the APB prescaler is not 1, RM0090 §7.2). */
   timclk1: number
   timclk2: number
-  source: "HSI" | "HSE" | "PLL"
+  source: "MSI" | "HSI" | "HSE" | "PLL"
 }
 
 export class Rcc extends RegBlock {
@@ -122,14 +122,14 @@ export class Rcc extends RegBlock {
    */
   readonly ck48msel: boolean
 
-  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false) {
+  constructor(lptim?: LptimProfile, resets: Partial<Record<string, number>> = {}, pllsai = true, timpreOnly = false, plli2sm = false, ck48msel = false, layout?: { base: number; regs: RegDef[] }) {
     const regs = REGS.filter((d) => pllsai || d.name !== "PLLSAICFGR")
       .filter((d) => pllsai || timpreOnly || d.name !== "DCKCFGR")
       .map((d) => (d.name === "DCKCFGR" && timpreOnly ? { ...d, rw: 1 << 24 } : d))
       .map((d) => (d.name === "PLLI2SCFGR" && timpreOnly ? { ...d, rw: plli2sm ? 0x70007fff : 0x70007fc0 } : d))
       .map((d) => (d.name === "CR" && !pllsai ? { ...d, rw: d.rw! & ~CR_PLLSAION } : d))
       .map((d) => (resets[d.name] === undefined ? d : { ...d, reset: resets[d.name] }))
-    super("RCC", RCC_BASE, 0x400, lptim ? [...regs, { name: "DCKCFGR2", offset: lptim.clockSelectOffset, rw: 0x1fffffff }] : regs)
+    super("RCC", layout?.base ?? RCC_BASE, 0x400, layout?.regs ?? (lptim ? [...regs, { name: "DCKCFGR2", offset: lptim.clockSelectOffset, rw: 0x1fffffff }] : regs))
     this.lptim = lptim
     this.pllsai = pllsai
     this.timpreOnly = timpreOnly
@@ -157,8 +157,7 @@ export class Rcc extends RegBlock {
     return next >>> 0
   }
 
-  lptimClock(stopped = false): { hz: number; enabled: boolean; operational: boolean } {
-    const spec = this.lptim
+  lptimClock(stopped = false, spec = this.lptim): { hz: number; enabled: boolean; operational: boolean } {
     if (!spec) return { hz: 0, enabled: false, operational: false }
     const source = (this.regs[spec.clockSelectOffset >>> 2] >>> spec.clockSelectShift) & 3
     const enabled = this.enabled("APB1ENR", spec.enableBit) && !(this.get("APB1RSTR") & (1 << spec.enableBit))
@@ -175,13 +174,13 @@ export class Rcc extends RegBlock {
   /** Core time in seconds, for the oscillator start-up delays. */
   now: () => number = () => 0
   /** When HSEON / LSEON were last set, for the start-up delay. */
-  private hseOnAt = 0
+  protected hseOnAt = 0
   private lseOnAt = 0
 
   reset() {
-    const bdcr = this.regs ? this.regs[0x70 >>> 2] : 0
+    const bdcr = this.regs ? this.regs[this.bdcrIndex] : 0
     super.reset()
-    if (!this.powerOn) this.regs[0x70 >>> 2] = bdcr
+    if (!this.powerOn) this.regs[this.bdcrIndex] = bdcr
     // Core time restarts at zero: an LSE that was oscillating keeps going through a system
     // reset; HSE is switched off by every reset and starts over when firmware enables it.
     this.hseOnAt = 0
@@ -195,7 +194,7 @@ export class Rcc extends RegBlock {
     if (!s) return null
     return s.kind === "any" || (cr & CR_HSEBYP ? s.kind === "clock" : s.kind === "crystal") ? s : null
   }
-  private lseSource(bdcr = this.regs[0x70 >>> 2]): ClockSource | null {
+  private lseSource(bdcr = this.regs[this.bdcrIndex]): ClockSource | null {
     const s = this.lse
     if (!s) return null
     return s.kind === "any" || (bdcr & BDCR_LSEBYP ? s.kind === "clock" : s.kind === "crystal") ? s : null
@@ -220,7 +219,7 @@ export class Rcc extends RegBlock {
     return this.regs[0]
   }
   private refreshLse(): number {
-    const i = 0x70 >>> 2
+    const i = this.bdcrIndex
     const bdcr = this.regs[i]
     const src = this.lseSource(bdcr)
     const ready = (bdcr & BDCR_LSEON) !== 0 && src !== null && this.now() >= this.lseOnAt + src.startup
@@ -242,7 +241,7 @@ export class Rcc extends RegBlock {
     return null
   }
   lseProblem(): string | null {
-    const bdcr = this.regs[0x70 >>> 2]
+    const bdcr = this.regs[this.bdcrIndex]
     if (!(bdcr & BDCR_LSEON) || this.refreshLse() & BDCR_LSERDY) return null
     const s = this.lse
     if (!s) return bdcr & BDCR_LSEBYP ? "LSE bypass on: no external clock on OSC32_IN" : "LSE on: no crystal on OSC32_IN/OSC32_OUT"
@@ -253,7 +252,7 @@ export class Rcc extends RegBlock {
 
   /** The RTC clock in Hz per BDCR (RTCEN, RTCSEL) and CFGR.RTCPRE; 0 when off. */
   rtcHz(): number {
-    const bdcr = this.regs[0x70 >>> 2]
+    const bdcr = this.regs[this.bdcrIndex]
     if (!(bdcr & (1 << 15))) return 0
     switch ((bdcr >>> 8) & 3) {
       case 1:
@@ -268,7 +267,15 @@ export class Rcc extends RegBlock {
         return 0
     }
   }
-  private bump() {
+  protected get bdcrIndex() {
+    return 0x70 >>> 2
+  }
+
+  pllSource(): "MSI" | "HSI" | "HSE" {
+    return this.get("PLLCFGR") & (1 << 22) ? "HSE" : "HSI"
+  }
+
+  protected bump() {
     this.version++
     this.onChange?.()
   }
@@ -359,7 +366,7 @@ export class Rcc extends RegBlock {
         if (v & BDCR_LSEON) v |= old & BDCR_LSERDY
         if (v & (1 << 16)) v &= 1 << 16
         if (v !== old) this.bump()
-        this.regs[0x70 >>> 2] = v >>> 0
+        this.regs[this.bdcrIndex] = v >>> 0
         return this.refreshLse()
       }
     }
@@ -478,13 +485,17 @@ export class Rcc extends RegBlock {
       sysclk = HSI_HZ
       source = "HSI"
     }
+    const timpre = (this.pllsai || this.timpreOnly) && (this.get("DCKCFGR") & (1 << 24)) !== 0
+    return this.prescale(sysclk, source, cfgr, 10, timpre)
+  }
+
+  protected prescale(sysclk: number, source: ClockTree["source"], cfgr: number, apbShift: number, timpre = false): ClockTree {
     const hpre = (cfgr >>> 4) & 0xf
     const ahbDiv = hpre < 8 ? 1 : 2 ** (hpre - 7 + (hpre >= 12 ? 1 : 0))
     const hclk = sysclk / ahbDiv
     const apbDiv = (v: number) => (v < 4 ? 1 : 2 ** (v - 3))
-    const ppre1 = apbDiv((cfgr >>> 10) & 7)
-    const ppre2 = apbDiv((cfgr >>> 13) & 7)
-    const timpre = (this.pllsai || this.timpreOnly) && (this.get("DCKCFGR") & (1 << 24)) !== 0
+    const ppre1 = apbDiv((cfgr >>> apbShift) & 7)
+    const ppre2 = apbDiv((cfgr >>> (apbShift + 3)) & 7)
     const timclk = (pclk: number, div: number) => (timpre ? (div <= 4 ? hclk : pclk * 4) : div === 1 ? pclk : pclk * 2)
     return {
       sysclk,

@@ -18,9 +18,9 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
   const e = chip.electrical
   const pin = { voltage: e.pinVoltageMax, current: e.pinCurrentMax, fail: "short" } as const
   const out: ModelElement[] = [
-    // Supply current as a load the loop sets by power mode (run at HSI until firmware says
+    // Supply current as a load the loop sets by power mode (run at the reset clock until firmware says
     // otherwise); over-voltage destroys the part.
-    { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / (e.supply ? resetRunAmps(e.supply) : e.idd.run[0] + e.idd.run[1] * 16), live: "$idd", supply: true, limits: { voltage: e.vddMax, fail: "short" } },
+    { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / (e.supply ? resetRunAmps(e.supply) : e.idd.run[0] + e.idd.run[1] * (chip.resetMHz ?? 16)), live: "$idd", supply: true, limits: { voltage: e.vddMax, fail: "short" } },
   ]
   if (at.vbat && e.supply) out.push({ kind: "R", a: at.vbat, b: at.gnd, value: BACKUP_DOMAIN_IDLE_OHMS, live: "$vbat", hidden: true })
   if (at.vcap && e.coreRegulator) out.push({ kind: "REG", in: at.vdd, out: at.vcap, gnd: at.gnd, value: e.coreRegulator.volts, imax: e.coreRegulator.inrushAmps, label: "Core regulator (VCAP)" })

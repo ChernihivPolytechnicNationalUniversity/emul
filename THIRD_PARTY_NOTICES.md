@@ -4,6 +4,15 @@
 The following third-party material is included in or fetched by this repository
 under its own terms.
 
+## Nucleo-L476RG
+
+The palette uses the [Nucleo-L476RG board photograph hosted by SEGGER](https://www.segger.com/fileadmin/images/evaluate-our-software/ST/1648-st-stm32l476rg-nucleo.png)
+in `public/boards/nucleo-l476rg.png`.
+
+The Rust lab images in `firmware/nucleo-l476rg/` use
+[stm32l4xx-hal](https://github.com/stm32-rs/stm32l4xx-hal) and the Cortex-M
+runtime. The accompanying Cargo.lock lists the exact crate versions.
+
 ## Oscilloscope beam
 
 The line shaders in `src/components/scope/beam-gl.ts` adapt the moving Gaussian

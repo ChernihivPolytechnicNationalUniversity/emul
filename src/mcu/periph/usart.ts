@@ -153,7 +153,7 @@ export class Usart extends RegBlock implements Clocked {
   private txLevel: boolean | null = null
 
   constructor(spec: UsartSpec, flavour: UsartFlavour) {
-    super(spec.name, spec.base, 0x400, flavour === "v1" ? V1_REGS : V2_REGS)
+    super(spec.name, spec.base, 0x400, flavour === "v1" ? V1_REGS : spec.name === "LPUART1" ? V2_REGS.map((r) => r.name === "BRR" ? { ...r, rw: 0xfffff } : r) : V2_REGS)
     this.spec = spec
     this.flavour = flavour
   }
@@ -210,15 +210,12 @@ export class Usart extends RegBlock implements Clocked {
   }
   /** Core cycles per bit from BRR; Infinity when the baud rate is not set. */
   private bitCycles() {
-    const brr = this.regs[(this.flavour === "v1" ? 0x08 : 0x0c) >>> 2] & 0xffff
+    const brr = this.regs[(this.flavour === "v1" ? 0x08 : 0x0c) >>> 2]
+    if (this.spec.name === "LPUART1") return brr < 0x300 ? Infinity : brr * this.hclkHz / (256 * this.pclkHz)
     const over8 = (this.cr1() & CR1_OVER8) !== 0
-    let div: number
-    if (this.flavour === "v1") div = over8 ? (brr & ~7) + ((brr & 7) << 1) : brr
-    else div = over8 ? (brr & ~7) + ((brr & 7) << 1) : brr
-    // baud = fck / div (16× oversampling) or 2·fck / div (8×): both give bit time = div / fck (or half).
+    const div = over8 ? (brr & ~7) + ((brr & 7) << 1) : brr
     if (div < 16) return Infinity
-    const bitSeconds = (over8 ? div / 2 : div) / this.pclkHz
-    return bitSeconds * this.hclkHz
+    return (over8 ? div / 2 : div) / this.pclkHz * this.hclkHz
   }
 
   /**
@@ -227,10 +224,7 @@ export class Usart extends RegBlock implements Clocked {
    */
   lineFormat(): Omit<UsartLine, "name" | "pads"> {
     const cr1 = this.cr1()
-    const brr = this.regs[(this.flavour === "v1" ? 0x08 : 0x0c) >>> 2] & 0xffff
-    const over8 = (cr1 & CR1_OVER8) !== 0
-    const div = over8 ? (brr & ~7) + ((brr & 7) << 1) : brr
-    const bitSeconds = div < 16 ? 0 : (over8 ? div / 2 : div) / this.pclkHz
+    const bitSeconds = this.bitCycles() / this.hclkHz
     return {
       enabled: this.enabled(),
       tx: (cr1 & CR1_TE) !== 0,
@@ -571,6 +565,12 @@ export const USART_SPECS: UsartSpec[] = [
   { name: "UART8", base: 0x40007c00, apb: 1, irq: 83 },
 ]
 
+export const L4_USART_SPECS: UsartSpec[] = [
+  { name: "USART1", base: 0x40013800, apb: 2, irq: 37 },
+  ...USART_SPECS.slice(1, 5),
+  { name: "LPUART1", base: 0x40008000, apb: 1, irq: 70 },
+]
+
 export type UsartPad = { port: number; pin: number; af: number; dir: "tx" | "rx" }
 
 /** TX/RX pads (DS9405 Table 12 / DS10916 Rev 5 Table 12 / DS8626 Rev 12 Table 9, the same on all three; the Nucleo-144 header map agrees). */
@@ -602,8 +602,17 @@ const DS10086_REV5_PADS: Record<string, string> = {
   USART6: "TX PA11; RX PA12 @8",
 }
 
+const L4_PADS: Record<string, string> = {
+  USART1: PADS.USART1,
+  USART2: "TX PA2; RX PA3 @7",
+  USART3: "TX PB10 PC4 PC10; RX PB11 PC5 PC11 @7",
+  UART4: PADS.UART4,
+  UART5: PADS.UART5,
+  LPUART1: "TX PB11 PC1; RX PB10 PC0 @8",
+}
+
 export function usartPads(name: string, map?: AfMap): UsartPad[] {
-  const spec = map === "f411" ? DS10314_REV8_PADS[name] : map === "f401" ? DS10086_REV5_PADS[name] : PADS[name]
+  const spec = map === "l4" ? L4_PADS[name] : map === "f411" ? DS10314_REV8_PADS[name] : map === "f401" ? DS10086_REV5_PADS[name] : PADS[name]
   if (!spec) return []
   const [body, afText] = spec.split("@")
   const af = Number(afText)

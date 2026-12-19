@@ -453,7 +453,7 @@ export class I2c extends RegBlock implements Clocked {
   private v2Write(d: RegDef, next: number, old: number, written: number): number | void {
     switch (d.name) {
       case "CR1":
-        if (next & V2_CR1_DMA && !(old & V2_CR1_DMA)) this.onUnsupported(`${this.name} DMA`)
+        if (!this.onDmaRequest && next & V2_CR1_DMA && !(old & V2_CR1_DMA)) this.onUnsupported(`${this.name} DMA`)
         if (next & V2_CR1_SMBUS && !(old & V2_CR1_SMBUS)) this.onUnsupported(`${this.name} SMBus`)
         this.regs[0] = next
         if (!(next & V2_CR1_PE) && old & V2_CR1_PE) {
@@ -497,10 +497,20 @@ export class I2c extends RegBlock implements Clocked {
     }
   }
 
+  onDmaRequest?: (line: "TX" | "RX") => void
+  dmaLevel(line: "TX" | "RX") {
+    const tx = line === "TX"
+    return !!(this.regs[0] & (tx ? 1 << 14 : 1 << 15)) && !!(this.isr & (tx ? ISR_TXIS : ISR_RXNE))
+  }
+
   private v2CheckIrq() {
     if (this.flavour !== "v2") return
     const cr1 = this.regs[0]
     const isr = this.isr
+    if (this.onDmaRequest) {
+      if (this.dmaLevel("TX")) this.onDmaRequest("TX")
+      if (this.dmaLevel("RX")) this.onDmaRequest("RX")
+    }
     if ((cr1 & V2_CR1_TXIE && isr & ISR_TXIS) || (cr1 & V2_CR1_RXIE && isr & ISR_RXNE) || (cr1 & V2_CR1_NACKIE && isr & ISR_NACKF) || (cr1 & V2_CR1_STOPIE && isr & ISR_STOPF) || (cr1 & V2_CR1_TCIE && isr & (ISR_TC | ISR_TCR)))
       this.raiseIrq(this.spec.irqEvent)
     if (cr1 & V2_CR1_ERRIE && isr & (ISR_BERR | ISR_ARLO | ISR_OVR)) this.raiseIrq(this.spec.irqError)
@@ -954,7 +964,13 @@ const DS10086_REV5_PADS: Record<string, string> = {
   I2C3: "SCL PA8; SDA PB4@9 @4",
 }
 
-const PADS: Record<AfMap, Record<string, string>> = { f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
+const L4_PADS: Record<string, string> = {
+  I2C1: "SCL PB6 PB8; SDA PB7 PB9 @4",
+  I2C2: "SCL PB10 PB13; SDA PB11 PB14 @4",
+  I2C3: "SCL PC0; SDA PC1 @4",
+}
+
+const PADS: Record<AfMap, Record<string, string>> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
 
 export function i2cPads(name: string, map: AfMap): I2cPad[] {
   const spec = PADS[map][name]

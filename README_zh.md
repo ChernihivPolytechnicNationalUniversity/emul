@@ -49,7 +49,7 @@
 - 支持**实时协作**：分享一个 `/r/…` 链接，光标、元件移动和连线都会实时同步。
 - **开源**，Apache-2.0 协议。
 
-<sub>支持的板子：STM32 F429 (Nucleo-144) · F746 (Open746I-C) · F407 (STM32F4-Discovery) · F405 (Olimex STM32-H405, Netduino Plus 2) · F411 / F401 (WeAct Black Pill) · Arduino Nano (ATmega328P) · PIC16F627A/628A/648A · ESP32 开发中。</sub>
+<sub>支持的板子：STM32 F429 (Nucleo-144) · <a href="firmware/nucleo-l476rg/">L476 (Nucleo-64，六个 Rust 实验)</a> · F746 (Open746I-C) · F407 (STM32F4-Discovery) · F405 (Olimex STM32-H405, Netduino Plus 2) · F411 / F401 (WeAct Black Pill) · Arduino Nano (ATmega328P) · PIC16F627A/628A/648A · ESP32 开发中。</sub>
 
 ## 快速开始
 

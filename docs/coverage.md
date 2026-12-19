@@ -32,6 +32,7 @@ panel says which blocks the program touched that are missing**, so it is never a
 | Part | Package component | Board |
 |---|---|---|
 | STM32F429ZIT6 (Cortex-M4F, 2 MB / 256 KB) | `STM32F429ZI` LQFP144 | Nucleo-144 (NUCLEO-F429ZI) |
+| STM32L476RGT6 (Cortex-M4F, 1 MB / 96 KB SRAM1 + 32 KB SRAM2) | LQFP64 on board only | [Nucleo-64 (NUCLEO-L476RG), Rust labs and model limits](../firmware/nucleo-l476rg/) |
 | STM32F746IGT6 (Cortex-M7, 1 MB / 320 KB) | `STM32F746IG` LQFP176 | Open746I-C (Waveshare, with the Core746I module) |
 | STM32F407VGT6 (Cortex-M4F, 1 MB / 128 KB + 64 KB CCM) | `STM32F407VG` LQFP100 (DS8626 Table 7) | STM32F4-Discovery (MB997, `stm32f4-discovery`) |
 | STM32F405RGT6 (Cortex-M4F, 1 MB / 128 KB + 64 KB CCM) | `STM32F405RG` LQFP64 (DS8626 Table 7) | Olimex STM32-H405 Rev. C, Netduino Plus 2 Rev A |

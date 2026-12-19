@@ -2,6 +2,7 @@
  * Small system peripherals: PWR (regulator flags, low-power mode selection, Standby wake-up),
  * SYSCFG, DWT cycle counter, DBGMCU id. The FLASH interface lives in flash.ts.
  */
+import type { ChipProfile } from "../chip"
 import { WordPeripheral } from "../bus"
 import { RegBlock, type RegDef } from "./regblock"
 
@@ -29,7 +30,7 @@ export class Pwr extends RegBlock {
   /** Set before a reset: a power-on clears the Standby/wake-up flags, any other reset keeps them. */
   powerOn = true
   backupDomainReset = true
-  readonly map: "v1" | "v2"
+  readonly map: ChipProfile["pwr"]
   private readonly pvdLevels: PvdLevels | null
   private vdd: number
   private vddBelowPvd = false
@@ -43,13 +44,23 @@ export class Pwr extends RegBlock {
   /** F411 / F401 (RM0383 Rev 4, RM0368 Rev 6 §5.4.1): their own CR layout, see the CR definition. */
   readonly f411: boolean
 
-  constructor(map: "v1" | "v2" = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null) {
+  constructor(map: ChipProfile["pwr"] = "v1", pvdLevels: PvdLevels | null = null, vdd = 3.3, overdrive = true, small: "f411" | "f401" | null = null) {
     const f411 = small !== null
     super(
       "PWR",
       0x40007000,
       0x400,
-      map === "v1"
+      map === "l4"
+        ? [
+            { name: "CR1", offset: 0, reset: 0x200, rw: 0x77f },
+            { name: "CR2", offset: 4 },
+            { name: "CR3", offset: 8, reset: 0x8000 },
+            { name: "CR4", offset: 12 },
+            { name: "SR1", offset: 16, rw: 0 },
+            { name: "SCR", offset: 24, rw: 0 },
+            { name: "SR2", offset: 20, rw: 0 }, // VOSF clear: voltage scaling completes immediately.
+          ]
+        : map === "v1"
         ? [
             // F40x: reset 0x0000 4000, one VOS bit, bits 31:15 and 13:10 reserved (RM0090 §5.4.1, Table 32).
             // F411: reset 0x0000 8000 (VOS = 10, scale 2), FISSR 21, FMSSR 20, VOS[15:14], ADCDC1 13, MRLVDS 11,
@@ -79,7 +90,12 @@ export class Pwr extends RegBlock {
   reset() {
     const csr = this.regs ? this.regs[1] : 0
     const csr2 = this.regs ? this.regs[3] : 0
+    const sr1 = this.regs?.[4] ?? 0
     super.reset()
+    if (this.map === "l4") {
+      if (!this.powerOn) this.regs[4] = sr1
+      return
+    }
     // SBF and the wake-up flags survive everything but a power-on (they are how firmware
     // learns it came back from Standby); so do the wake-up pin enables.
     if (!this.powerOn && this.regs) {
@@ -100,7 +116,7 @@ export class Pwr extends RegBlock {
 
   setVdd(volts: number) {
     this.vdd = volts
-    this.updatePvd(this.regs[0])
+    if (this.map !== "l4") this.updatePvd(this.regs[0])
   }
   stopPvdForStandby() {
     this.pvdStoppedByStandby = true
@@ -120,6 +136,11 @@ export class Pwr extends RegBlock {
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
+    if (this.map === "l4") {
+      if (d.name === "SCR") this.regs[4] &= ~(written & 0x11f)
+      if (d.name === "CR1" && (next & 7) === 4) this.onUnsupported("L4 shutdown approximated by standby")
+      return
+    }
     switch (d.name) {
       case "CR":
       case "CR1": {
@@ -161,11 +182,13 @@ export class Pwr extends RegBlock {
 
   /** PDDS: the next deep sleep is Standby rather than Stop. */
   standby() {
+    if (this.map === "l4") return (this.regs[0] & 7) >= 3
     return (this.regs[0] & 2) !== 0
   }
   /** Which Stop flavour the regulator bits select, for the current and wake-up figures. */
   stopKind(): "stop" | "stopLp" | "stopUd" {
     const cr = this.regs[0]
+    if (this.map === "l4") return (cr & 7) ? "stopLp" : "stop"
     const lp = (cr & 1) !== 0
     const underDrive = this.overdrive && ((cr >>> 18) & 3) === 3 && (cr & (lp ? 1 << 10 : 1 << 11)) !== 0
     return underDrive ? "stopUd" : lp ? "stopLp" : "stop"
@@ -174,6 +197,11 @@ export class Pwr extends RegBlock {
   /** Whether a pad edge is an enabled wake-up pin event; returns the pin's index (WKUP1 = 0) or −1. */
   wakeupPin(port: number, pin: number, level: boolean): number {
     if (this.map === "v1") return port === 0 && pin === 0 && level && this.regs[1] & (1 << 8) ? 0 : -1
+    if (this.map === "l4") {
+      const i = [0, 45, 70, 2, 37].indexOf(port * 16 + pin) // PA0, PC13, PE6, PA2, PC5
+      if (i < 0 || !(this.regs[2] & (1 << i))) return -1
+      return level !== !!(this.regs[3] & (1 << i)) ? i : -1
+    }
     const i = WKUP_V2.indexOf(port * 16 + pin)
     if (i < 0 || !(this.regs[3] & (1 << (8 + i)))) return -1
     const falling = (this.regs[2] & (1 << (8 + i))) !== 0
@@ -182,6 +210,10 @@ export class Pwr extends RegBlock {
 
   /** Coming back from Standby: SBF, and the wake-up flag when a WKUP pin did it. */
   flagStandbyExit(pin: number) {
+    if (this.map === "l4") {
+      this.regs[4] |= (1 << 8) | (pin < 0 ? 0 : 1 << pin)
+      return
+    }
     this.regs[1] |= 2
     if (pin < 0) return
     if (this.map === "v1") this.regs[1] |= 1
@@ -192,20 +224,20 @@ export class Pwr extends RegBlock {
 // --- SYSCFG (RM0090 §9) -------------------------------------------------------------------
 
 export class Syscfg extends RegBlock {
-  constructor(line: "f40x" | "f401" | "f411" | "f42x" | "f7" = "f42x") {
+  constructor(line: ChipProfile["line"] = "f42x") {
     const f40x = line === "f40x"
     // F401: the same MEMRMP/PMC as the F411 (RM0368 Rev 6 §7.2.1, §7.2.2).
     const f411 = line === "f411" || line === "f401"
-    super("SYSCFG", 0x40013800, 0x400, [
+    super("SYSCFG", line === "l4" ? 0x40010000 : 0x40013800, 0x400, [
       // F40x: MEM_MODE[1:0] only, PMC MII_RMII_SEL only (RM0090 §9.2.1, §9.2.2).
       // F411: MEM_MODE[1:0] only, PMC ADC1DC2 (bit 16) only (RM0383 Rev 4 §7.2.1, §7.2.2).
       f40x || f411 ? { name: "MEMRMP", offset: 0x00, rw: 0x3 } : { name: "MEMRMP", offset: 0x00 },
-      f40x ? { name: "PMC", offset: 0x04, rw: 0x00800000 } : f411 ? { name: "PMC", offset: 0x04, rw: 0x00010000 } : { name: "PMC", offset: 0x04 },
+      line === "l4" ? { name: "CFGR1", offset: 0x04 } : f40x ? { name: "PMC", offset: 0x04, rw: 0x00800000 } : f411 ? { name: "PMC", offset: 0x04, rw: 0x00010000 } : { name: "PMC", offset: 0x04 },
       { name: "EXTICR1", offset: 0x08, rw: 0xffff },
       { name: "EXTICR2", offset: 0x0c, rw: 0xffff },
       { name: "EXTICR3", offset: 0x10, rw: 0xffff },
       { name: "EXTICR4", offset: 0x14, rw: 0xffff },
-      { name: "CMPCR", offset: 0x20, rw: 1 },
+      ...(line === "l4" ? [] : [{ name: "CMPCR", offset: 0x20, rw: 1 }]),
     ])
   }
   /** MEMRMP.MEM_MODE written: what address 0 should alias (0 flash, 1 system memory, 3 SRAM; 2 = FMC, unmodelled). */

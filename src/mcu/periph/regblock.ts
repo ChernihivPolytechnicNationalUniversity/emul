@@ -22,6 +22,7 @@ export abstract class RegBlock extends WordPeripheral {
   /** Accesses to offsets that have no register, for diagnostics. */
   readonly unknown = new Map<number, number>()
   changes = 0
+  busEnabled?: () => boolean
 
   constructor(name: string, base: number, size: number, defs: RegDef[]) {
     super(name, base, size)
@@ -64,6 +65,7 @@ export abstract class RegBlock extends WordPeripheral {
   }
 
   readWord(offset: number): number {
+    if (this.busEnabled && !this.busEnabled()) return 0
     const d = this.defs.get(offset)
     if (!d) {
       this.unknown.set(offset, (this.unknown.get(offset) ?? 0) + 1)
@@ -73,11 +75,13 @@ export abstract class RegBlock extends WordPeripheral {
   }
 
   peekWord(offset: number): number {
+    if (this.busEnabled && !this.busEnabled()) return 0
     const d = this.defs.get(offset)
     return d ? this.peekValue(d, this.regs[offset >>> 2]) >>> 0 : 0
   }
 
   writeWord(offset: number, value: number): void {
+    if (this.busEnabled && !this.busEnabled()) return
     const d = this.defs.get(offset)
     if (!d) {
       this.unknown.set(offset, (this.unknown.get(offset) ?? 0) + 1)
