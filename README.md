@@ -17,7 +17,8 @@
 
 <p align="center">
   <a href="https://emul.digituni.org/"><b>Live demo</b></a> ·
-  <a href="#contributing">Contributing</a>
+  <a href="#contributing">Contributing</a> ·
+  <a href="README_zh.md">简体中文</a>
 </p>
 
 <p align="center">

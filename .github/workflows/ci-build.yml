@@ -18,8 +18,38 @@ env:
   SHARDS: 8
 
 jobs:
+  # Docs-only changes (Markdown, docs/, README assets) skip the build: the required "Tests"
+  # check still reports, because it treats skipped jobs as passed.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if ! files=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null) || [ -z "$files" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "$files"
+          if echo "$files" | grep -qvE '\.md$|^docs/|^\.github/assets/|^LICENSE$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   firmware:
     name: Firmware
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,6 +101,8 @@ jobs:
 
   toolchains:
     name: Types and toolchain tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -130,6 +162,8 @@ jobs:
 
   storybook:
     name: Storybook
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
@@ -159,7 +193,7 @@ jobs:
 
   tests:
     name: Tests
-    needs: [firmware, toolchains, shard, storybook]
+    needs: [changes, firmware, toolchains, shard, storybook]
     if: always()
     runs-on: ubuntu-latest
     steps:
