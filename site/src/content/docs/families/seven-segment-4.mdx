@@ -1,0 +1,11 @@
+---
+title: "4-digit 7-segment"
+description: "4-digit 7-segment in εmul: Common cathode, Common anode. Compare the variants' pinouts and pick the one you need."
+family: seven-segment-4
+---
+
+import Family from "~/components/Family.astro"
+
+A four-digit seven-segment display shares the segment pins between the digits and is driven by multiplexing: the code lights one digit at a time fast enough that all four look steady. Common-cathode and common-anode versions need opposite logic on the digit and segment pins.
+
+<Family id="seven-segment-4" />

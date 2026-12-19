@@ -1,7 +1,37 @@
 ---
 import Default from "@astrojs/starlight/components/Head.astro"
+import { getImage } from "astro:assets"
+import type { ImageMetadata } from "astro"
+import { partData } from "../../data"
+import { UI } from "../../i18n"
+import { lessons, numbered } from "../../lessons"
+
+const route = Astro.locals.starlightRoute
+const examplesItem = route.toc?.items.find((i) => i.depth === 2 && (i.text === "Examples" || i.text === "示例"))
+if (examplesItem) {
+  examplesItem.children = lessons(route.entry.body).map((l) => ({ depth: 3, slug: `example-${l.id}`, text: numbered(l), children: [] }))
+}
+const id = route.entry.data.part as string | undefined
+const renders = import.meta.glob<{ default: ImageMetadata }>("../../assets/parts/*-light.webp", { eager: true })
+const render = id ? renders[`../../assets/parts/${id}-light.webp`]?.default : undefined
+let ld: string | null = null
+if (id && render) {
+  const png = await getImage({ src: render, format: "png", width: Math.min(1200, render.width), background: "#ffffff" })
+  const url = Astro.site ? new URL(png.src, Astro.site).href : png.src
+  const t = UI[route.lang === "zh-CN" ? "zh-CN" : "en"]
+  const alt = t.altPart(route.entry.data.title, partData(id)?.pins.length ?? 0)
+  route.head = route.head.filter((h) => !(h.tag === "meta" && ["og:image", "og:image:alt", "twitter:image"].includes(String(h.attrs?.property ?? h.attrs?.name))))
+  route.head.push(
+    { tag: "meta", attrs: { property: "og:image", content: url } },
+    { tag: "meta", attrs: { property: "og:image:alt", content: alt } },
+    { tag: "meta", attrs: { name: "twitter:image", content: url } },
+  )
+  ld = JSON.stringify({ "@context": "https://schema.org", "@type": "TechArticle", headline: route.entry.data.title, description: route.entry.data.description, inLanguage: route.lang, image: { "@type": "ImageObject", contentUrl: url, caption: alt }, about: { "@type": "Product", name: route.entry.data.title } })
+}
 ---
 <Default />
+{ld && <script type="application/ld+json" set:html={ld} />}
 <script>
   import "../../analytics"
+  import "../../lightbox"
 </script>

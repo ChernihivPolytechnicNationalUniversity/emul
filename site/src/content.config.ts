@@ -6,6 +6,6 @@ import { docsSchema } from "@astrojs/starlight/schema"
 export const collections = {
   docs: defineCollection({
     loader: docsLoader(),
-    schema: docsSchema({ extend: z.object({ part: z.string().optional(), verified: z.coerce.date().optional() }) }),
+    schema: docsSchema({ extend: z.object({ part: z.string().optional(), family: z.string().optional(), notParts: z.array(z.string()).optional(), verified: z.coerce.date().optional() }) }),
   }),
 }

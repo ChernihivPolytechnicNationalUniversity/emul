@@ -1,0 +1,11 @@
+---
+title: "Ultrasonic sensor"
+description: "Ultrasonic sensor in εmul: HC-SR04, HC-SR04 slow, HC-SR04P 3 V, RCWL-1601, PING))), US-100, JSN-SR04T. Compare the variants' pinouts and pick the one you need."
+family: ultrasonic
+---
+
+import Family from "~/components/Family.astro"
+
+Ultrasonic rangefinders send a burst of sound and time the echo: the width of the echo pulse tells the distance. In εmul each variant keeps its own timing, supply range and quirks, so you can see why a sketch written for the HC-SR04 misbehaves on a 3 V board or on a waterproof JSN-SR04T before you buy the part.
+
+<Family id="ultrasonic" />

@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "resistor",
+  "supply"
+ ]
+}

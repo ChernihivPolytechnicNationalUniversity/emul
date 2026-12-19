@@ -1,4 +1,5 @@
 import { defineConfig } from "astro/config"
+import { remarkPartLinks } from "./src/remark-part-links.ts"
 import starlight from "@astrojs/starlight"
 import { unified } from "@astrojs/markdown-remark"
 import remarkMath from "remark-math"
@@ -10,9 +11,23 @@ export default defineConfig({
   base: "/docs",
   trailingSlash: "always",
   markdown: {
-    processor: unified({ remarkPlugins: [remarkMath], rehypePlugins: [[rehypeKatex, { output: "htmlAndMathml" }]] }),
+    processor: unified({ remarkPlugins: [remarkMath, remarkPartLinks], rehypePlugins: [[rehypeKatex, { output: "htmlAndMathml" }]] }),
   },
   vite: {
+    plugins: [
+      {
+        name: "fresh-dev-images",
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url?.includes("/_image")) {
+              const setHeader = res.setHeader.bind(res)
+              res.setHeader = (name, value) => setHeader(name, String(name).toLowerCase() === "cache-control" ? "no-cache" : value)
+            }
+            next()
+          })
+        },
+      },
+    ],
     server: {
       proxy: {
         "/boards": { target: "https://emul.digituni.org", changeOrigin: true },
@@ -38,6 +53,7 @@ export default defineConfig({
       components: {
         Head: "./src/components/overrides/Head.astro",
         SocialIcons: "./src/components/overrides/SocialIcons.astro",
+        Sidebar: "./src/components/overrides/Sidebar.astro",
       },
     }),
   ],

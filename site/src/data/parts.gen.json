@@ -1,246 +1,4 @@
 {
- "examples": [
-  {
-   "id": "nucleo-blink",
-   "name": "Nucleo blink",
-   "description": "Nucleo-144 running the STM32 HAL blink firmware, with an external LED on D13 through 220 Ω."
-  },
-  {
-   "id": "nucleo-square",
-   "name": "Nucleo signal generator",
-   "description": "STM32 firmware bit-banging 1 kHz on D13 and 250 Hz on D33 into resistive loads — probe them with the oscilloscope."
-  },
-  {
-   "id": "nucleo-pwm",
-   "name": "Nucleo timers and PWM",
-   "description": "TIM3 PWM dimming LD1, TIM1 complementary PWM into an external LED, TIM2 interrupt blink, TIM4 input capture."
-  },
-  {
-   "id": "nucleo-serial",
-   "name": "Nucleo serial console",
-   "description": "USART3 over the ST-LINK virtual COM port into a serial terminal: prints ticks (some in UTF-8 Ukrainian), echoes what you type upper-cased."
-  },
-  {
-   "id": "nucleo-spi",
-   "name": "Nucleo SPI link",
-   "description": "Two Nucleos over SPI: master on U1 (SPI1, D13/D12/D11, chip select on D10) sends a byte every 10 ms, slave on U2 (SPI4 on CN9) answers with its count."
-  },
-  {
-   "id": "nucleo-i2c",
-   "name": "Nucleo I²C EEPROM",
-   "description": "I2C1 at 100 kHz to a 24C02: page writes with acknowledge polling, read-back check on LD1, a counter that survives resets."
-  },
-  {
-   "id": "nucleo-74hc595",
-   "name": "Nucleo + 74HC595 running light",
-   "description": "SPI1 shifts one lit bit into a 74HC595 every 125 ms: SCK on SRCLK, MOSI on SER, PD14 latches it on RCLK. Eight LEDs through 330 Ω on QA–QH, the chip on the board's 3.3 V."
-  },
-  {
-   "id": "nucleo-ws2812",
-   "name": "Nucleo WS2812 stick",
-   "description": "TIM1 PWM + DMA sends GRB frames to an 8-LED WS2812B-V5 stick on D6; try the 2013 WS2812B to see 3.3 V data fall short of VIH."
-  },
-  {
-   "id": "nucleo-adc",
-   "name": "Nucleo ADC and DAC",
-   "description": "Potentiometer on A0 read by ADC1 dims LD1 through PWM; DAC1 on D24 plays a 50 Hz sine (TIM6 + DMA) into an LED — probe it."
-  },
-  {
-   "id": "nucleo-7seg",
-   "name": "Nucleo 4-digit 7-segment",
-   "description": "A CC56-12EWA multiplexed by TIM6 at 1 kHz: segments through 220 Ω from eight GPIOs, each digit's cathode pulled down by a BC547; counts seconds 00.00–99.99."
-  },
-  {
-   "id": "nucleo-keypad",
-   "name": "Nucleo 4×4 keypad",
-   "description": "Matrix keypad scanned every 5 ms (open-drain rows on D7–D4, pulled-up columns on D3–D0), debounced over two scans; each new key goes to the serial terminal. Hold 1, 2 and 4 to see the diode-less matrix ghost a 5."
-  },
-  {
-   "id": "nucleo-encoder",
-   "name": "Nucleo rotary encoder",
-   "description": "KY-040 on TIM4 in encoder mode (D29/D28): turn the knob and the VCP prints the position in detents, press it to zero; LD1 toggles on every step."
-  },
-  {
-   "id": "nucleo-servo",
-   "name": "Nucleo servo SG90",
-   "description": "TIM1 PWM on D6 at 50 Hz sweeps an SG90 servo −90° → +90° in 15° steps; hold B1 (USER) to park it at 0°."
-  },
-  {
-   "id": "nucleo-lcd-i2c",
-   "name": "Nucleo I²C LCD 1602",
-   "description": "I2C1 at 100 kHz to a 1602 LCD on a PCF8574 backpack (0x27): HD44780 4-bit initialisation by instruction, a greeting and a seconds counter. The module runs on +5V with its own pull-ups."
-  },
-  {
-   "id": "nucleo-oled",
-   "name": "Nucleo I²C OLED 128×64",
-   "description": "I2C1 at 400 kHz to an SSD1306 OLED (0x3C): Adafruit's init, a 1 KB framebuffer with a 5 × 7 font — frame, greeting and a seconds counter — sent once a second. The module runs on +3V3 with its own pull-ups."
-  },
-  {
-   "id": "discovery-running-light",
-   "name": "Discovery running light",
-   "description": "STM32F4-Discovery: the four user LEDs chase round the board, the USER button reverses them."
-  },
-  {
-   "id": "discovery-tilt",
-   "name": "Discovery tilt",
-   "description": "STM32F4-Discovery: the on-board accelerometer over SPI; tip the board (Roll/Pitch) and the LED on that side lights."
-  },
-  {
-   "id": "discovery-audio",
-   "name": "Discovery audio",
-   "description": "STM32F4-Discovery: a tone through the CS43L22 to the headphone jack, and the MP45DT02 microphone as a clap detector."
-  },
-  {
-   "id": "h405-blink",
-   "name": "STM32-H405 blink",
-   "description": "Olimex STM32-H405: the STAT LED toggles every 500 ms, every 100 ms while BUT is held."
-  },
-  {
-   "id": "netduino-blink",
-   "name": "Netduino Plus 2 blink",
-   "description": "Netduino Plus 2: the blue LED blinks, BTN speeds it up; the header rails and the ENC28J60 are switched on."
-  },
-  {
-   "id": "blackpill-blink",
-   "name": "Black Pill blink",
-   "description": "WeAct Black Pill F411: the C13 LED blinks every 500 ms, every 100 ms while KEY is held."
-  },
-  {
-   "id": "blackpill-tinyusb",
-   "name": "Black Pill USB keyboard + serial (TinyUSB)",
-   "description": "WeAct Black Pill F411 with TinyUSB: a CDC port and a HID keyboard on its own USB-C. KEY types “hi”, Caps Lock on the PC lights C13."
-  },
-  {
-   "id": "blackpill-f401cc-blink",
-   "name": "Black Pill F401CC blink",
-   "description": "WeAct Black Pill F401CC: the C13 LED blinks every 500 ms, every 100 ms while KEY is held."
-  },
-  {
-   "id": "blackpill-f401ce-blink",
-   "name": "Black Pill F401CE blink",
-   "description": "WeAct Black Pill F401CE: the C13 LED blinks every 500 ms, every 100 ms while KEY is held."
-  },
-  {
-   "id": "nano-dimmer",
-   "name": "Arduino Nano dimmer",
-   "description": "A pot on A0 sets an LED's brightness on D9 through analogWrite; the USB serial prints the reading and the duty cycle."
-  },
-  {
-   "id": "nano-ds18b20",
-   "name": "Arduino Nano DS18B20 thermometer",
-   "description": "DallasTemperature's Simple example: a DS18B20 on D2 with a 4.7 kΩ pull-up, the reading printed over the USB serial."
-  },
-  {
-   "id": "lab1-open746i-c",
-   "name": "Open746I-C: LED staircase",
-   "description": "The Waveshare Open746I-C running the LED staircase the lab starts from — the CubeIDE project as handed out — on its own LEDs and joystick."
-  },
-  {
-   "id": "lab1-running-light",
-   "name": "Lab 1: running light",
-   "description": "The lab as completed for variant 1 on the Open746I-C: one LED runs along the row; joystick C and B set the direction, A and D the dwell (1–5 s), the centre stops it."
-  },
-  {
-   "id": "open746-lcd",
-   "name": "Open746I-C: 7\" LCD demo",
-   "description": "Waveshare's LCD demo on the stand: the 1024×600 panel on the LTDC with the framebuffer in the SDRAM, text drawn through the DMA2D. It sets up USART1 on PA9, so the module's OTG VBUS cap is off."
-  },
-  {
-   "id": "open746-touch",
-   "name": "Open746I-C: touch test",
-   "description": "Waveshare's GT911 test on the stand: press the panel and crosshairs follow; the controller's id goes out on USART1, so the module's OTG VBUS cap is off (PA9 is TX)."
-  },
-  {
-   "id": "open746-cube",
-   "name": "Open746I-C: spinning cube",
-   "description": "A textured cube rotating on the 7\" panel: software rasteriser in C++ into double-buffered SDRAM framebuffers, scanned out by the LTDC. It sets up USART1 on PA9, so the module's OTG VBUS cap is off."
-  },
-  {
-   "id": "lab1-f746",
-   "name": "STM32F746 stand: LED staircase",
-   "description": "Bare STM32F746IGT6 with four LEDs and a joystick drawn around it, running the handed-out LED staircase firmware."
-  },
-  {
-   "id": "power-supply",
-   "name": "Basic power supply",
-   "description": "230 V mains, 12 V transformer, bridge rectifier, 1000 µF filter and an LED load."
-  },
-  {
-   "id": "battery-life",
-   "name": "Battery life",
-   "description": "Two AA alkalines lighting a red LED through 100 Ω. The inspector shows the charge and how long the cells will last; try a CR2032 or a flat pack."
-  },
-  {
-   "id": "charge-boost",
-   "name": "Li-ion charger + boost",
-   "description": "An 18650 on an LX-LCBST module (TP4056 + DW03 + MT3608), 5 V into 100 Ω. Plug the USB-C in to charge; short the output or run the cell flat to see the protection."
-  },
-  {
-   "id": "charge-boost-chips",
-   "name": "Li-ion charger + boost from chips",
-   "description": "The LX-LCBST's circuit from bare chips: TP4056 at 1 A (R_PROG 1.2 kΩ) with CHRG/STDBY LEDs, DW03 on the cell, MT3608 with 22 µH, an SS34 and 75k/10k for 5.1 V into 100 Ω. SW1 is the USB plug."
-  },
-  {
-   "id": "ne555-flasher",
-   "name": "NE555 flasher",
-   "description": "A 555 astable at about 1 Hz from a 9 V battery: RA 10 kΩ, RB 68 kΩ, 10 µF. OUT drives two LEDs in turn, one to ground and one from VCC. Select the timer to read its frequency and duty."
-  },
-  {
-   "id": "opamp-amplifier",
-   "name": "Op amp inverting amplifier",
-   "description": "A TL072 on ±12 V with 10 kΩ in and 100 kΩ of feedback: a 1 kHz sine of 0.5 V peak comes out ×10 and inverted. Probe G1 and the output with the oscilloscope; raise G1 past 1.1 V peak to see the output clip short of the rails."
-  },
-  {
-   "id": "opamp-flasher",
-   "name": "Op amp flasher",
-   "description": "The textbook astable on ±9 V: R1 and C1 time it, R2 and R3 feed half the output back to IN+, so it flips every R1·C1·ln 3 — a period of 1.03 s — and lights LED1 and LED2 in turn. Select U1 to watch it held at a rail by its own positive feedback."
-  },
-  {
-   "id": "metronome",
-   "name": "Metronome: three NE555s and a 74HC595",
-   "description": "U1 beats 60–180 times a minute (VR1); each beat clocks the 74HC595 ring LED1 → LED4, fires U2's 52 ms pulse and lets U3 sound VR2's pitch through Q5. Q2 clears the register at power-on, Q3 seeds the first step. BZ1 is a passive 12 mm magnetic buzzer (CEM-1203(42) with the schematic's 41.5 Ω coil): select it while running for the tone and how loud it is; VR2 near 0.8 puts the tone on its 2 kHz resonance."
-  },
-  {
-   "id": "buzzers-on-dc",
-   "name": "Buzzers on DC: active beeps, passive clicks",
-   "description": "Hold SW1: the active TMB12A05 beeps its own 2.4 kHz for as long as it has DC, while the passive CEM-1203(42) only clicks when the button closes and again when it opens — a passive buzzer needs a changing current. Select either buzzer to read what it is doing."
-  },
-  {
-   "id": "buzzer-tone-generator",
-   "name": "Buzzer: 555 tone generator, sweep the resonance",
-   "description": "An NE555 astable from 630 Hz to 4.8 kHz (VR1) switching a passive CEM-1203(42) through a 2N2222 with a 1N4148 across the coil; 22 Ω holds the coil at its rated 3.3 V. Turn VR1 and watch BZ1's level: it peaks near 0.8, where the tone sits on the buzzer's 2.08 kHz resonance, and at low settings the loudest part of the sound is a harmonic of the drive landing on it."
-  },
-  {
-   "id": "buzzer-siren",
-   "name": "Buzzer: two-tone siren from two 555s",
-   "description": "U1 runs at about 1 Hz and pulls U2's CONT pin down through 4.7 kΩ every other half second: U2's thresholds drop and its tone jumps from 1.4 kHz to 2.1 kHz, right onto the CEM-1203(42)'s resonance, so the high note is also the loud one. Select BZ1 to watch the tone and level alternate."
-  },
-  {
-   "id": "nucleo-melody",
-   "name": "Nucleo melody on a piezo",
-   "description": "STM32 firmware playing tunes the way Arduino's tone() does: TIM2 makes a 50 % square on D13 at each note's frequency (ARR = 1 MHz / f) and silences it between notes. A piezo needs no transistor, so it hangs straight on the pin. Arduino's toneMelody jingle, then Ode to Joy, over and over; select BZ1 to read each note."
-  },
-  {
-   "id": "system-exam",
-   "name": "System exam",
-   "description": "Nine textbook circuits with known answers: regulator, amplifier, filters, rectifier, LED, overload, current mirror, MOSFET switches."
-  },
-  {
-   "id": "logic",
-   "name": "Transistor logic",
-   "description": "CMOS NOT, NAND and NOR gates from discrete MOSFETs, and a half adder built out of them. Flip the switches, watch the LEDs."
-  },
-  {
-   "id": "lissajous",
-   "name": "Lissajous figures",
-   "description": "Sine pairs for the oscilloscope's XY mode: 100 Hz against 100 Hz at 90° draws a circle, 300 Hz against 200 Hz a knot."
-  },
-  {
-   "id": "bridge",
-   "name": "Resistor bridge",
-   "description": "Unbalanced seven-resistor bridge across 12 V, with R3 bridging the two arms."
-  }
- ],
  "families": [
   {
    "id": "ultrasonic",
@@ -4030,13 +3788,6 @@
      "connectorPin": 36
     }
    ],
-   "examples": [
-    "lab1-open746i-c",
-    "lab1-running-light",
-    "open746-lcd",
-    "open746-touch",
-    "open746-cube"
-   ],
    "documents": [
     {
      "kind": "userManual",
@@ -5060,24 +4811,6 @@
      "connectorPin": 33
     }
    ],
-   "examples": [
-    "nucleo-blink",
-    "nucleo-square",
-    "nucleo-pwm",
-    "nucleo-serial",
-    "nucleo-spi",
-    "nucleo-i2c",
-    "nucleo-74hc595",
-    "nucleo-ws2812",
-    "nucleo-adc",
-    "nucleo-7seg",
-    "nucleo-keypad",
-    "nucleo-encoder",
-    "nucleo-servo",
-    "nucleo-lcd-i2c",
-    "nucleo-oled",
-    "nucleo-melody"
-   ],
    "documents": [
     {
      "kind": "userManual",
@@ -5889,11 +5622,6 @@
      "connectorPin": 50
     }
    ],
-   "examples": [
-    "discovery-running-light",
-    "discovery-tilt",
-    "discovery-audio"
-   ],
    "documents": [
     {
      "kind": "userManual",
@@ -6510,9 +6238,6 @@
      "connectorPin": 20
     }
    ],
-   "examples": [
-    "h405-blink"
-   ],
    "documents": [
     {
      "kind": "userManual",
@@ -6749,9 +6474,6 @@
      "kind": "analog",
      "mcu": "PC5"
     }
-   ],
-   "examples": [
-    "netduino-blink"
    ],
    "documents": [
     {
@@ -7160,10 +6882,6 @@
      "connectorPin": 4
     }
    ],
-   "examples": [
-    "blackpill-blink",
-    "blackpill-tinyusb"
-   ],
    "documents": [
     {
      "kind": "userManual",
@@ -7554,9 +7272,6 @@
      "connector": "P3",
      "connectorPin": 4
     }
-   ],
-   "examples": [
-    "blackpill-f401ce-blink"
    ],
    "documents": [
     {
@@ -7949,9 +7664,6 @@
      "connectorPin": 4
     }
    ],
-   "examples": [
-    "blackpill-f401cc-blink"
-   ],
    "documents": [
     {
      "kind": "userManual",
@@ -8332,7 +8044,6 @@
      "connectorPin": 6
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "userManual",
@@ -8721,10 +8432,6 @@
      "connector": "J4",
      "connectorPin": 6
     }
-   ],
-   "examples": [
-    "nano-dimmer",
-    "nano-ds18b20"
    ],
    "documents": [
     {
@@ -9973,9 +9680,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [
-    "lab1-f746"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -10985,7 +10689,6 @@
      "connectorPin": 24
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -11739,7 +11442,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -12245,7 +11947,6 @@
      "connectorPin": 6
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -12631,7 +12332,6 @@
      "connectorPin": 6
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -13025,7 +12725,6 @@
      "connectorPin": 6
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -13411,7 +13110,6 @@
      "connectorPin": 6
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -13672,7 +13370,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -13933,7 +13630,6 @@
      "connectorPin": 11
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -14108,7 +13804,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -14307,7 +14002,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -14506,7 +14200,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -14705,7 +14398,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -14904,7 +14596,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -15103,7 +14794,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -15302,7 +14992,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -15493,7 +15182,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -15684,7 +15372,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -15875,7 +15562,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -16066,7 +15752,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -16257,7 +15942,6 @@
      "connectorPin": 13
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -16316,9 +16000,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "lab1-f746"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -16353,7 +16034,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "catalogue",
@@ -16392,7 +16072,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -16451,9 +16130,6 @@
      "label": "GND",
      "kind": "gnd"
     }
-   ],
-   "examples": [
-    "nucleo-i2c"
    ],
    "documents": [
     {
@@ -16591,10 +16267,6 @@
      "connectorPin": 8
     }
    ],
-   "examples": [
-    "nucleo-74hc595",
-    "metronome"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -16731,7 +16403,6 @@
      "connectorPin": 8
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -16804,12 +16475,6 @@
      "connectorPin": 5
     }
    ],
-   "examples": [
-    "ne555-flasher",
-    "metronome",
-    "buzzer-tone-generator",
-    "buzzer-siren"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -16850,9 +16515,6 @@
      "label": "",
      "kind": "power"
     }
-   ],
-   "examples": [
-    "opamp-flasher"
    ],
    "documents": [],
    "noDatasheet": {
@@ -16899,7 +16561,6 @@
      "connectorPin": 4
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -16951,7 +16612,6 @@
      "connectorPin": 4
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17002,9 +16662,6 @@
      "connector": "PDIP-8",
      "connectorPin": 4
     }
-   ],
-   "examples": [
-    "opamp-amplifier"
    ],
    "documents": [
     {
@@ -17057,7 +16714,6 @@
      "connectorPin": 4
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17109,7 +16765,6 @@
      "connectorPin": 4
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17406,11 +17061,6 @@
      "connectorPin": 40
     }
    ],
-   "examples": [
-    "open746-lcd",
-    "open746-touch",
-    "open746-cube"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -17453,12 +17103,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "metronome",
-    "buzzers-on-dc",
-    "buzzer-tone-generator",
-    "buzzer-siren"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -17485,7 +17129,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17512,7 +17155,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17538,9 +17180,6 @@
      "label": "",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "buzzers-on-dc"
    ],
    "documents": [
     {
@@ -17568,7 +17207,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "catalogue",
@@ -17595,7 +17233,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17621,9 +17258,6 @@
      "label": "",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "nucleo-melody"
    ],
    "documents": [
     {
@@ -17659,7 +17293,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "catalogue",
@@ -17686,7 +17319,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "catalogue",
@@ -17723,7 +17355,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17792,7 +17423,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17834,7 +17464,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17876,7 +17505,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17913,7 +17541,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17950,7 +17577,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -17995,7 +17621,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18040,7 +17665,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18085,7 +17709,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18122,7 +17745,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18169,7 +17791,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18240,7 +17861,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18303,7 +17923,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18350,7 +17969,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18392,7 +18010,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18437,7 +18054,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18495,7 +18111,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18550,7 +18165,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18605,7 +18219,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18641,9 +18254,6 @@
      "label": "GND",
      "kind": "gnd"
     }
-   ],
-   "examples": [
-    "nucleo-ws2812"
    ],
    "documents": [
     {
@@ -18696,7 +18306,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18748,7 +18357,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18800,7 +18408,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18852,7 +18459,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18924,7 +18530,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -18989,7 +18594,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19046,7 +18650,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19111,7 +18714,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19181,7 +18783,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19248,7 +18849,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19315,7 +18915,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19382,7 +18981,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19464,7 +19062,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19518,9 +19115,6 @@
      "label": "IN+",
      "kind": "power"
     }
-   ],
-   "examples": [
-    "charge-boost"
    ],
    "documents": [
     {
@@ -19594,9 +19188,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [
-    "charge-boost-chips"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -19627,9 +19218,6 @@
      "label": "VM",
      "kind": "gnd"
     }
-   ],
-   "examples": [
-    "charge-boost-chips"
    ],
    "documents": [
     {
@@ -19672,9 +19260,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [
-    "charge-boost-chips"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -19712,7 +19297,6 @@
      "connectorPin": 1
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19763,7 +19347,6 @@
      "connectorPin": 2
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19790,7 +19373,6 @@
      "kind": "analog"
     }
    ],
-   "examples": [],
    "documents": [],
    "noDatasheet": {
     "basis": "tool",
@@ -19811,7 +19393,6 @@
      "kind": "analog"
     }
    ],
-   "examples": [],
    "documents": [],
    "noDatasheet": {
     "basis": "tool",
@@ -19852,7 +19433,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19899,7 +19479,6 @@
      "kind": "power"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -19946,7 +19525,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20033,7 +19611,6 @@
      "connectorPin": 10
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20176,7 +19753,6 @@
      "connectorPin": 16
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20213,9 +19789,6 @@
      "label": "VDD",
      "kind": "power"
     }
-   ],
-   "examples": [
-    "nano-ds18b20"
    ],
    "documents": [
     {
@@ -20269,7 +19842,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20327,7 +19899,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20378,7 +19949,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20422,7 +19992,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20467,7 +20036,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20509,7 +20077,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20559,7 +20126,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -20591,33 +20157,6 @@
      "label": "",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "nucleo-blink",
-    "nucleo-square",
-    "nucleo-pwm",
-    "nucleo-i2c",
-    "nucleo-74hc595",
-    "nucleo-adc",
-    "nucleo-7seg",
-    "nano-dimmer",
-    "nano-ds18b20",
-    "lab1-f746",
-    "power-supply",
-    "battery-life",
-    "charge-boost",
-    "charge-boost-chips",
-    "ne555-flasher",
-    "opamp-amplifier",
-    "opamp-flasher",
-    "metronome",
-    "buzzers-on-dc",
-    "buzzer-tone-generator",
-    "buzzer-siren",
-    "system-exam",
-    "logic",
-    "lissajous",
-    "bridge"
    ],
    "documents": [
     {
@@ -20668,12 +20207,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "nucleo-adc",
-    "nano-dimmer",
-    "metronome",
-    "buzzer-tone-generator"
-   ],
    "documents": [
     {
      "kind": "appNote",
@@ -20701,15 +20234,6 @@
      "label": "",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "lab1-f746",
-    "ne555-flasher",
-    "opamp-flasher",
-    "metronome",
-    "buzzer-tone-generator",
-    "buzzer-siren",
-    "system-exam"
    ],
    "documents": [
     {
@@ -20739,13 +20263,6 @@
      "label": "−",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "power-supply",
-    "ne555-flasher",
-    "metronome",
-    "buzzer-siren",
-    "system-exam"
    ],
    "documents": [
     {
@@ -20784,10 +20301,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "charge-boost-chips",
-    "system-exam"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -20816,14 +20329,6 @@
      "label": "K",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "power-supply",
-    "charge-boost-chips",
-    "metronome",
-    "buzzer-tone-generator",
-    "buzzer-siren",
-    "system-exam"
    ],
    "documents": [
     {
@@ -20862,9 +20367,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "system-exam"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -20893,22 +20395,6 @@
      "label": "K",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "nucleo-blink",
-    "nucleo-pwm",
-    "nucleo-74hc595",
-    "nucleo-adc",
-    "nano-dimmer",
-    "lab1-f746",
-    "power-supply",
-    "battery-life",
-    "charge-boost-chips",
-    "ne555-flasher",
-    "opamp-flasher",
-    "metronome",
-    "system-exam",
-    "logic"
    ],
    "documents": [
     {
@@ -20968,13 +20454,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "nucleo-7seg",
-    "metronome",
-    "buzzer-tone-generator",
-    "buzzer-siren",
-    "system-exam"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -21017,7 +20496,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -21060,11 +20538,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "metronome",
-    "system-exam",
-    "logic"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -21099,10 +20572,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "system-exam",
-    "logic"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -21132,10 +20601,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "lab1-f746",
-    "buzzers-on-dc"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -21163,14 +20628,6 @@
      "label": "",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "battery-life",
-    "charge-boost",
-    "charge-boost-chips",
-    "metronome",
-    "system-exam",
-    "logic"
    ],
    "documents": [
     {
@@ -21201,14 +20658,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [
-    "battery-life",
-    "charge-boost",
-    "charge-boost-chips",
-    "ne555-flasher",
-    "metronome",
-    "buzzers-on-dc"
-   ],
    "documents": [
     {
      "kind": "appNote",
@@ -21238,11 +20687,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [
-    "charge-boost-chips",
-    "buzzer-tone-generator",
-    "buzzer-siren"
-   ],
    "documents": [],
    "noDatasheet": {
     "basis": "ideal",
@@ -21263,12 +20707,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [
-    "power-supply",
-    "opamp-amplifier",
-    "system-exam",
-    "lissajous"
-   ],
    "documents": [],
    "noDatasheet": {
     "basis": "ideal",
@@ -21288,9 +20726,6 @@
      "label": "−",
      "kind": "gnd"
     }
-   ],
-   "examples": [
-    "system-exam"
    ],
    "documents": [],
    "noDatasheet": {
@@ -21322,10 +20757,6 @@
      "kind": "analog"
     }
    ],
-   "examples": [
-    "power-supply",
-    "system-exam"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -21350,33 +20781,6 @@
      "kind": "gnd"
     }
    ],
-   "examples": [
-    "nucleo-blink",
-    "nucleo-square",
-    "nucleo-pwm",
-    "nucleo-i2c",
-    "nucleo-74hc595",
-    "nucleo-adc",
-    "nucleo-7seg",
-    "nucleo-oled",
-    "nano-dimmer",
-    "nano-ds18b20",
-    "lab1-f746",
-    "power-supply",
-    "battery-life",
-    "charge-boost-chips",
-    "ne555-flasher",
-    "opamp-amplifier",
-    "opamp-flasher",
-    "metronome",
-    "buzzers-on-dc",
-    "buzzer-tone-generator",
-    "buzzer-siren",
-    "system-exam",
-    "logic",
-    "lissajous",
-    "bridge"
-   ],
    "documents": [],
    "noDatasheet": {
     "basis": "ideal",
@@ -21391,15 +20795,6 @@
      "label": "",
      "kind": "power"
     }
-   ],
-   "examples": [
-    "nucleo-i2c",
-    "lab1-f746",
-    "opamp-amplifier",
-    "opamp-flasher",
-    "system-exam",
-    "logic",
-    "bridge"
    ],
    "documents": [],
    "noDatasheet": {
@@ -21416,7 +20811,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [],
    "noDatasheet": {
     "basis": "ideal",
@@ -21436,14 +20830,6 @@
      "label": "TX",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "nucleo-serial",
-    "nucleo-keypad",
-    "nucleo-encoder",
-    "nano-dimmer",
-    "nano-ds18b20",
-    "open746-touch"
    ],
    "documents": [],
    "noDatasheet": {
@@ -21465,7 +20851,6 @@
      "kind": "power"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -21505,7 +20890,6 @@
      "connectorPin": 4
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -21592,7 +20976,6 @@
      "connectorPin": 8
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -21711,7 +21094,6 @@
      "connectorPin": 8
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -21844,7 +21226,6 @@
      "connectorPin": 6
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -21953,9 +21334,6 @@
      "connectorPin": 6
     }
    ],
-   "examples": [
-    "nucleo-7seg"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -22036,9 +21414,6 @@
      "connectorPin": 1
     }
    ],
-   "examples": [
-    "nucleo-keypad"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -22087,7 +21462,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "catalogue",
@@ -22129,9 +21503,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "nucleo-encoder"
-   ],
    "documents": [
     {
      "kind": "catalogue",
@@ -22165,9 +21536,6 @@
      "label": "SIG",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "nucleo-servo"
    ],
    "documents": [
     {
@@ -22305,7 +21673,6 @@
      "connectorPin": 16
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -22357,9 +21724,6 @@
      "label": "SCL",
      "kind": "digital"
     }
-   ],
-   "examples": [
-    "nucleo-lcd-i2c"
    ],
    "documents": [
     {
@@ -22429,9 +21793,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [
-    "nucleo-oled"
-   ],
    "documents": [
     {
      "kind": "datasheet",
@@ -22468,7 +21829,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",
@@ -22520,7 +21880,6 @@
      "kind": "digital"
     }
    ],
-   "examples": [],
    "documents": [
     {
      "kind": "datasheet",

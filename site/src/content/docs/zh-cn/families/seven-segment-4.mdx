@@ -1,0 +1,11 @@
+---
+title: "四位七段数码管"
+description: "εmul 中的四位七段数码管：Common cathode, Common anode。比较各型号的引脚与参数，选择合适的型号。"
+family: seven-segment-4
+---
+
+import Family from "~/components/Family.astro"
+
+四位七段数码管的各位共用段引脚，通过动态扫描驱动：程序每次只点亮一位，切换得足够快，四位看起来就同时稳定显示。共阴极和共阳极两种版本在位引脚和段引脚上需要相反的逻辑电平。
+
+<Family id="seven-segment-4" />

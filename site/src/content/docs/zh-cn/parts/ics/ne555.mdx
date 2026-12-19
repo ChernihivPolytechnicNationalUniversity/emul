@@ -1,13 +1,12 @@
 ---
 title: "NE555"
-description: "εmul 中的 NE555 定时器：引脚、无稳态与单稳态用法、供电范围，以及四个可在仿真器中打开运行的示例。"
+description: "εmul 中的 NE555 定时器：引脚、无稳态与单稳态用法与供电范围。"
 part: ne555
 verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
-import Example from "~/components/Example.astro"
 
 <PartSpecs id="ne555" />
 
@@ -15,12 +14,20 @@ NE555 是经典的定时器芯片：8 脚封装内含两个比较器、一个触
 
 ## 引脚
 
-<Pinout id="ne555" />
+<Pinout id="ne555" notes={{
+  TRIG: "低于 $V_{\\text{CC}}/3$ 时，输出置高。",
+  THRES: "高于 $2V_{\\text{CC}}/3$ 时，输出置低并导通 DISCH。",
+  DISCH: "输出为低时对地导通，用于给定时电容放电。",
+  CONT: "内部分压器的 $2V_{\\text{CC}}/3$ 点。不需要改变阈值时接 10 nF 电容到地。",
+  RESET: "保持低电平时输出强制为低。不用时接 VCC。",
+  OUT: "输出端，高电平或低电平。",
+  VCC: "电源，4.5 V 到 16 V。",
+  GND: "地。",
+}} />
 
-- **TRIG** 低于 $V_{\text{CC}}/3$ 时，输出置高。
-- **THRES** 高于 $2V_{\text{CC}}/3$ 时，输出置低并导通 **DISCH**。
-- **CONT** 是内部分压器的 $2V_{\text{CC}}/3$ 点。拉动它会同时移动两个阈值；不用时接 10 nF 电容到地。
-- **RESET** 保持低电平时输出强制为低。不用时接 VCC。
+## 工作原理
+
+芯片内部由三个相等[电阻](part:resistor)组成的分压器设定两个阈值：$V_{\text{CC}}/3$ 和 $2V_{\text{CC}}/3$。一个比较器把 TRIG 与下阈值比较，另一个把 THRES 与上阈值比较，两者共同驱动一个触发器。TRIG 被拉低时触发器置位，输出变高。THRES 升到上阈值以上时触发器复位：输出变低，放电晶体管把 DISCH 对地导通。改变 CONT 的电压会同时移动两个阈值，RESET 则优先于其他一切输入。
 
 ## 在仿真器中
 
@@ -31,28 +38,3 @@ NE555 是经典的定时器芯片：8 脚封装内含两个比较器、一个触
 $$
 f \approx \frac{1.44}{(R_A + 2R_B)\,C}
 $$
-
-
-## 示例
-
-<Example id="ne555-flasher" title="NE555 闪烁灯">
-9 V 电池供电的无稳态电路，约 1 Hz：$R_A = 10\,\text{k}\Omega$、$R_B = 68\,\text{k}\Omega$、$C = 10\,\mu\text{F}$：
-
-$$
-f \approx \dfrac{1.44}{146\,\text{k}\Omega \cdot 10\,\mu\text{F}} \approx 1\,\text{Hz}
-$$
-
-OUT 驱动一个接地的 LED 和一个接 VCC 的 LED，两者交替闪烁。
-</Example>
-
-<Example id="buzzer-tone-generator" title="蜂鸣器：555 音调发生器">
-同样的无稳态电路工作在音频范围，VR1 调节 630 Hz 到 4.8 kHz，经 2N2222 驱动无源蜂鸣器。转动 VR1，蜂鸣器在 2.08 kHz 谐振点附近最响。
-</Example>
-
-<Example id="buzzer-siren" title="蜂鸣器：两个 555 组成的双音警报">
-U1 约 1 Hz，每隔半秒经 4.7 kΩ 把 U2 的 CONT 拉低。U2 的阈值随之下降，音调从 1.4 kHz 跳到 2.1 kHz。
-</Example>
-
-<Example id="metronome" title="节拍器：三个 NE555 和一个 74HC595">
-U1 决定节拍速度，U2 在每一拍产生 52 ms 脉冲，U3 产生滴答声。
-</Example>

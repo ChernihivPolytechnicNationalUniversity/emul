@@ -1,14 +1,94 @@
 ---
 title: "OLED 0.96\" I²C (SSD1306)"
-description: "OLED 0.96\" I²C (SSD1306): 128×64 I²C OLED display. Pins, behaviour and limits of the simulated part in εmul."
+description: "The 0.96\" 128×64 OLED module on I²C in εmul: the SSD1306 controller, its pages of display RAM, addresses 0x3C and 0x3D, the charge pump and the supply current."
 part: oled-ssd1306-i2c
+verified: 2026-12-19
+notParts: [ground]
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="oled-ssd1306-i2c" />
 
+The 0.96" OLED module is a 128 × 64 pixel graphic display with four pins: power, ground and the two wires of the I²C bus. Every pixel is a tiny organic [LED](part:led) that makes its own light, so the screen needs no backlight. In εmul it is a full model of the SSD1306 controller: it shows nothing until a microcontroller sends it the right commands and the picture, bit by bit.
+
 ## Pinout
 
-<Pinout id="oled-ssd1306-i2c" />
+<Pinout id="oled-ssd1306-i2c" notes={{
+  GND: "Ground of the module and of the I²C signals. Join it to the ground of the board that drives it.",
+  VCC: "3.3–5 V into the module's 3.3 V regulator. The SSD1306 itself runs from that regulated rail.",
+  SCL: "I²C clock from the master, at most 400 kHz. A 10 kΩ on the module pulls it up to its 3.3 V rail.",
+  SDA: "I²C data both ways: the module pulls it low to acknowledge. 10 kΩ pull-up to the module's 3.3 V.",
+}} />
+
+## How it works
+
+The SSD1306 is a single-chip driver with controller for organic LED dot-matrix panels: 128 segment outputs drive the columns and 64 common outputs the rows. It holds the picture in its own display RAM (GDDRAM) of 128 × 64 bits. The RAM is split into eight **pages** of eight rows each. One byte written to it fills one column of one page: bit 0 is the top pixel and bit 7 the bottom one. A screen is therefore 8 pages × 128 bytes, 1024 bytes in all.
+
+The controller knows pixels, not letters. It has no font: a program that wants text keeps a table of small bitmaps, draws them into a copy of the RAM and sends the bytes. A common font is 5 × 7 pixels, drawn in a cell 6 pixels wide so that letters do not touch.
+
+On I²C the module answers at the 7-bit address 0111100b (0x3C) or 0111101b (0x3D); the SA0 bit chooses. After the address comes a control byte. Its D/C# bit says what follows: 0 means commands, 1 means display data that goes into the RAM. With its Co bit at 0, every byte after it in the same transfer is of that kind.
+
+The panel needs about 7.5 V, more than the logic supply. The chip makes it with an internal charge pump, which is off after reset and is turned on by the command pair 8Dh 14h. The controller runs from 1.65 to 3.3 V, with 4 V as the absolute maximum, and its inputs may go only 0.3 V above its supply. That is why the module carries a 3.3 V regulator and pulls the bus up to the regulated rail. Each lit pixel draws a segment current set by the contrast register, up to 100 µA at contrast FFh, so a picture with more pixels on takes more current.
+
+## In the simulator
+
+The module is a 3.3 V regulator, the SSD1306 behind it, and a 10 kΩ pull-up from each of SDA and SCL to the regulated rail. When that rail rises past 1.65 V the controller starts with every register at its reset value, as the module's power-on reset does on the bench. The RAM is *not* cleared: it comes up as random bits, so a program should write a whole frame before it turns the display on.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Address | 0x3C | 0x3C, or 0x3D |
+| Colour | White | White, blue, or yellow-blue |
+
+- **What lights the glass.** The panel stays dark until the display is on (AFh) *and* the charge pump is on (8Dh 14h). Both are off after reset.
+- **Commands.** The whole command table is modelled: page, horizontal and vertical addressing, column and page windows, start line, display offset, segment and COM remap, COM pin layout, inverse, entire display on, contrast and continuous scrolling. A command the model does not support shows a "Not modelled" warning on the part.
+- **I²C.** The module acknowledges only its own address. It reads the control byte's Co and D/C# bits as the datasheet describes. Every SCL period is checked against 2.5 µs (400 kHz); a faster clock raises a warning, but the bytes are still taken.
+- **Brightness.** Lit pixels are drawn brighter or dimmer with the contrast register. The colour field only changes how the glass is drawn. *Yellow-blue* paints rows 0 to 15, RAM pages 0 and 1, yellow, and the rest blue, like the two-colour modules.
+- **Inputs.** SDA and SCL clamp at the 3.3 V rail plus 0.3 V. Current pushed in above that is carried into the rail; the model treats 100 mA as the level a CMOS input survives. So a 5 V board's own pull-ups on this bus are harmless.
+
+The supply current is computed from the picture. With the contrast register $C$ and $N$ lit pixels out of 64 multiplexed rows, the segment current is passed through an ideal 7.5 V charge pump to the 3.3 V rail:
+
+$$
+I = 50\ \mu\text{A} + 430\ \mu\text{A} + \frac{C}{256} \cdot 100\ \mu\text{A} \cdot \frac{N}{64} \cdot \frac{7.5\ \text{V}}{3.3\ \text{V}}
+$$
+
+With the display off it takes 20 µA, the sleep currents of the logic and the panel supply.
+
+### Model and datasheet
+
+| Property | εmul | SSD1306 Rev 1.1 |
+| --- | --- | --- |
+| Controller supply | 3.3 V from the regulator | 1.65–3.3 V, 4 V max. |
+| I²C clock | Each SCL period checked | 400 kHz max. |
+| I²C timing | Only the clock period | Set-up, hold, start, stop |
+| Picture after AFh | At once | After 100 ms |
+| Brightness | Contrast only | Also pre-charge, VCOMH |
+| Scroll speed | Reset oscillator, 370 kHz | Set by D5h |
+| Module parts | Vendor and forum values | No maker schematic |
+
+Where they disagree:
+
+- **Turn-on.** The datasheet allows 100 ms after the display-on command before the picture is stable; εmul shows it at once.
+- **Bus timing.** Only the SCL period is checked. Set-up and hold times, start and stop conditions are not, so a bus that works in εmul can still fail them on the bench.
+- **Brightness.** The pre-charge period (D9h) and the VCOMH level (DBh) are stored but do not change the picture; only contrast does.
+- **The board.** No maker publishes a schematic of these modules. The regulator, the 10 kΩ pull-ups and the reset RC are the values vendor manuals and forums report. In εmul the regulator gives its 3.3 V even when VCC is 3.3 V.
+
+## Examples
+
+<Example id="oled-ssd1306-i2c-first-line" title="One line of text, 21 characters wide">
+A [WeAct Black Pill F411](part:weact-blackpill-f411) drives DS1 over I²C1: B8 is SCL and B9 is SDA. Its 3V3 pin feeds VCC and its G pin goes to GND with a wire, as on a breadboard. On the board G and 3V3 sit to the right of B8 and B9, while on the module GND and VCC come first, so the two power wires go round the module instead of crossing the bus. The program sends the start-up commands once, including 8Dh 14h for the charge pump, then draws two lines into a 1024-byte copy of the RAM and sends it whole, once a second. Look at the top line: "εmul woke me up (-_-)" runs from the left edge to the right one. Each character takes 6 pixels, 5 for the glyph and 1 for the gap, so a 128-pixel row holds 21 of them with 2 pixels to spare. The caret on the second line points at that full row. The SSD1306 has no idea what an ε is: the program simply keeps a 5 × 7 bitmap for it, like for every other character it uses. Any character missing from its table would come out as a blank.
+
+$$
+\left\lfloor \frac{128\ \text{px}}{6\ \text{px}} \right\rfloor = 21 \text{ characters}
+$$
+</Example>
+
+<Example id="oled-ssd1306-i2c-eight-pages" title="Eight pages make a full screen of text">
+The same wiring, now with a line on every page. The program puts the top of each line at row 0, 8, 16 and so on up to 56, one line per RAM page. The 7-row font plus one blank row fits a page exactly, so the screen holds 8 lines of 21 characters, 168 in all. Read the screenshot as εmul's boot log: wires ok, solder none, bugs 0 with a wink, coffee low. More pixels are lit than in the first example, 1191 instead of 350, so εmul computes about 3.9 mA for the module instead of about 1.5 mA. The supply current follows the picture, not the number of lines.
+</Example>
+
+<Example id="oled-ssd1306-i2c-address-scan" title="Address 0x3D and a bus scan">
+The wiring is the same, but DS1 has its *Address* field set to 0x3D, as when the address [resistor](part:resistor) is moved on a real module; the label at the bottom of the module shows it. Before it draws anything, the program asks every address from 0x08 to 0x77 with `HAL_I2C_IsDeviceReady`: it sends the address and checks whether a device pulls SDA low to acknowledge. The module acknowledges only its own address, so 0x3C gets silence and 0x3D answers. The program then sends the start-up commands and the frame to the address it found and prints the result: one acknowledge out of 112 addresses. A program that wrote only to 0x3C would get no acknowledge and leave this module dark. SA0 is a single bit, so at most two of these modules can share one bus.
+</Example>

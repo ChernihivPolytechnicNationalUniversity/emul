@@ -7,16 +7,30 @@ import { CATALOGUE } from "@/schematic/catalogue.gen"
 import { partFromSearch, partLink } from "@/lib/part-link"
 import { docsDataSource, DOCS_DATA_PATH } from "../../scripts/lib/docs-data"
 import { getDef, loadAllDefs } from "@/schematic/registry"
+import { FAMILY_ZH } from "../../site/src/i18n"
+import { examples } from "@/schematic/examples"
+import { linkedParts, mentions } from "../../site/src/part-mentions"
 
 const DOCS = path.resolve(import.meta.dirname, "../../site/src/content/docs")
 const LOCALES = [
-  { name: "en", dir: "parts" },
-  { name: "zh-CN", dir: "zh-cn/parts" },
+  { name: "en", dir: "parts", sections: ["Pinout", "How it works", "In the simulator", "Examples"] },
+  { name: "zh-CN", dir: "zh-cn/parts", sections: ["引脚", "工作原理", "在仿真器中", "示例"] },
 ]
 const ROOT = path.resolve(import.meta.dirname, "../..")
 const SHOTS = path.resolve(ROOT, "site/src/assets/examples")
+const EXAMPLE_DATA = path.resolve(ROOT, "site/src/data/examples")
 const MIN_EXAMPLES = 2
-const DATA = JSON.parse(readFileSync(path.resolve(ROOT, DOCS_DATA_PATH), "utf8")) as { parts: { id: string; examples: string[]; documents: { url: string }[]; noDatasheet: { none: string } | null }[] }
+const MIN_INTRO_WORDS = 30
+const MIN_LESSON_WORDS = 50
+const MAX_COLUMNS = 4
+const MAX_CELL = 32
+const MAX_NOTE = 110
+const MAX_TITLE = 56
+const MIN_PAGE_WORDS = 120
+const MIN_PAGE_HAN = 180
+const MIN_LESSON_HAN = 80
+const MIN_INTRO_HAN = 50
+const DATA = JSON.parse(readFileSync(path.resolve(ROOT, DOCS_DATA_PATH), "utf8")) as { families: { id: string; name: string }[]; parts: { id: string; documents: { url: string }[]; noDatasheet: { none: string } | null }[] }
 const TODAY = new Date().toISOString().slice(0, 10)
 
 function modelDate(file: string): string | null {
@@ -44,7 +58,7 @@ function frontmatter(text: string): Record<string, string> {
   const fields: Record<string, string> = {}
   for (const line of block[1].split("\n")) {
     const m = /^(\w+):\s*(.*)$/.exec(line)
-    if (m) fields[m[1]] = m[2].replace(/^"(.*)"$/, "$1").trim()
+    if (m) fields[m[1]] = (m[2].startsWith('"') ? (JSON.parse(m[2]) as string) : m[2]).trim()
   }
   return fields
 }
@@ -57,7 +71,7 @@ function mdxUnder(dir: string): string[] {
   })
 }
 
-describe.each(LOCALES)("docs pages ($name)", ({ dir }) => {
+describe.each(LOCALES)("docs pages ($name)", ({ dir, sections }) => {
   it("every part in the catalogue has its page", () => {
     const missing = LIVE.filter((p) => !existsSync(pageOf(dir, p.category, p.id))).map((p) => `${p.category}/${p.id}`)
     expect(missing).toEqual([])
@@ -79,22 +93,123 @@ describe.each(LOCALES)("docs pages ($name)", ({ dir }) => {
   })
 
   it("every page shows the pinout", () => {
-    const wrong = LIVE.filter((p) => existsSync(pageOf(dir, p.category, p.id)) && !readFileSync(pageOf(dir, p.category, p.id), "utf8").includes(`<Pinout id="${p.id}" />`)).map((p) => p.id)
+    const wrong = LIVE.filter((p) => existsSync(pageOf(dir, p.category, p.id)) && !readFileSync(pageOf(dir, p.category, p.id), "utf8").match(new RegExp(`<Pinout id="${p.id}"[\\s/]`))).map((p) => p.id)
     expect(wrong).toEqual([])
   })
 
-  it(`every page has at least ${MIN_EXAMPLES} examples with the part on the bench and a screenshot`, () => {
+  it(`every page has the standard sections, in order and nothing else at that level: ${sections.join(" · ")}`, () => {
     const wrong: string[] = []
     for (const p of LIVE) {
       const file = pageOf(dir, p.category, p.id)
       if (!existsSync(file)) continue
-      const ids = [...readFileSync(file, "utf8").matchAll(/<Example id="([^"]+)"/g)].map((m) => m[1])
-      const has = new Set(DATA.parts.find((d) => d.id === p.id)?.examples ?? [])
-      if (new Set(ids).size < MIN_EXAMPLES) wrong.push(`${p.id}: ${new Set(ids).size} examples`)
-      for (const id of ids) {
-        if (!has.has(id)) wrong.push(`${p.id}: example ${id} does not have the part`)
-        if (!existsSync(path.join(SHOTS, `${id}.webp`))) wrong.push(`${p.id}: no screenshot for ${id}`)
+      const found = [...readFileSync(file, "utf8").matchAll(/^## (.+)$/gm)].map((m) => m[1].trim())
+      if (found.join(" · ") !== sections.join(" · ")) wrong.push(`${p.id}: sections are "${found.join(" · ")}"`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it("the pinout section holds only the pin table: a pin is explained in its row, through notes", () => {
+    const wrong: string[] = []
+    for (const p of LIVE) {
+      const file = pageOf(dir, p.category, p.id)
+      if (!existsSync(file)) continue
+      const text = readFileSync(file, "utf8")
+      const at = text.indexOf(`## ${sections[0]}\n`)
+      if (at < 0) continue
+      const rest = text.slice(at + sections[0].length + 4)
+      const body = rest.slice(0, rest.search(/^## /m) < 0 ? undefined : rest.search(/^## /m))
+      if (body.replace(/<Pinout\b[\s\S]*?\/>/, "").trim()) wrong.push(`${p.id}: text in the pinout section outside the table`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it(`tables, pin notes and example titles fit the layout: at most ${MAX_COLUMNS} columns, short cells, short notes and titles`, () => {
+    const visible = (t: string) => t.replace(/\$[^$]*\$/g, "x").replace(/[*`_]/g, "").trim()
+    const width = (t: string) => [...visible(t)].reduce((n, ch) => n + (/\p{Script=Han}|[\u3000-\u303f\uff00-\uffef]/u.test(ch) ? 2 : 1), 0)
+    const wrong: string[] = []
+    for (const p of LIVE) {
+      const file = pageOf(dir, p.category, p.id)
+      if (!existsSync(file)) continue
+      const text = readFileSync(file, "utf8")
+      for (const row of text.split("\n").filter((l) => /^\s*\|.*\|\s*$/.test(l) && !/^\s*\|[\s:|-]+\|\s*$/.test(l))) {
+        const cells = row.trim().slice(1, -1).split("|")
+        if (cells.length > MAX_COLUMNS) wrong.push(`${p.id}: a table with ${cells.length} columns`)
+        for (const c of cells) if (width(c) > MAX_CELL) wrong.push(`${p.id}: table cell "${visible(c)}" is wider than ${MAX_CELL}`)
       }
+      const notes = /<Pinout\b[^>]*notes=\{\{([\s\S]*?)\}\}/.exec(text)?.[1] ?? ""
+      for (const m of notes.matchAll(/^\s*(?:"[^"]+"|[\w-]+):\s*"((?:[^"\\]|\\.)*)"/gm)) if (width(m[1]) > MAX_NOTE) wrong.push(`${p.id}: pin note "${visible(m[1])}" is wider than ${MAX_NOTE}`)
+      for (const m of text.matchAll(/<Example\b[^>]*\btitle="([^"]+)"/g)) if (width(m[1]) > MAX_TITLE) wrong.push(`${p.id}: example title "${m[1]}" is wider than ${MAX_TITLE}`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it("every other part the text names is linked at least once, as on Wikipedia: [resistor](part:resistor), or listed in notParts when the word means something else", () => {
+    const lang = dir.startsWith("zh-cn") ? "zh-CN" : "en"
+    const wrong: string[] = []
+    for (const p of LIVE) {
+      const file = pageOf(dir, p.category, p.id)
+      if (!existsSync(file)) continue
+      const text = readFileSync(file, "utf8")
+      const linked = linkedParts(text)
+      const skip = new Set((/^notParts:\s*\[([^\]]*)\]/m.exec(text)?.[1] ?? "").split(",").map((x) => x.trim()).filter(Boolean))
+      for (const id of skip) if (!LIVE.some((x) => x.id === id)) wrong.push(`${p.id}: notParts lists "${id}", which the catalogue does not have`)
+      for (const id of linked) if (!LIVE.some((x) => x.id === id)) wrong.push(`${p.id}: links to part "${id}", which the catalogue does not have`)
+      const named = new Map<string, string>()
+      for (const m of mentions(text, lang, p.id)) if (!named.has(m.id)) named.set(m.id, text.slice(m.start, m.end))
+      for (const [id, word] of named) if (!linked.has(id) && !skip.has(id)) wrong.push(`${p.id}: names "${word}" but never links it: write [${word}](part:${id}), or add ${id} to notParts if the word means something else`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it("every page explains the part in its own words, besides the examples: what it is, how it works and what εmul models", () => {
+    const zh = dir.startsWith("zh-cn")
+    const wrong: string[] = []
+    for (const p of LIVE) {
+      const file = pageOf(dir, p.category, p.id)
+      if (!existsSync(file)) continue
+      const prose = readFileSync(file, "utf8")
+        .replace(/^---[\s\S]*?---/, "")
+        .replace(/^import .*$/gm, "")
+        .replace(/<Example\b[\s\S]*?(?:\/>|<\/Example>)/g, "")
+        .replace(/<[^>]+\/>/g, "")
+        .replace(/\$\$[\s\S]*?\$\$/g, "")
+      const size = zh ? (prose.match(/\p{Script=Han}/gu) ?? []).length : prose.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length
+      const need = zh ? MIN_PAGE_HAN : MIN_PAGE_WORDS
+      if (size < need) wrong.push(`${p.id}: ${size} ${zh ? "Chinese characters" : "words"} about the part, needs ${need}`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it(`every page teaches with at least ${MIN_EXAMPLES} examples: each one a lesson for students, with a title, a screenshot and an explanation of what to look at and why`, () => {
+    const gallery = new Set(examples.map((e) => e.id))
+    const zh = dir.startsWith("zh-cn")
+    const wrong: string[] = []
+    for (const p of LIVE) {
+      const file = pageOf(dir, p.category, p.id)
+      if (!existsSync(file)) continue
+      const found = [...readFileSync(file, "utf8").matchAll(/<Example\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Example>)/g)].map((m) => ({ tag: m[1], body: m[2] ?? "" }))
+      const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]+)"`).exec(tag)?.[1]
+      const ids = found.map((f) => attr(f.tag, "id") ?? "")
+      if (new Set(ids).size < MIN_EXAMPLES) wrong.push(`${p.id}: ${new Set(ids).size} examples`)
+      found.forEach(({ tag, body }, i) => {
+        const id = ids[i]
+        if (!id) return wrong.push(`${p.id}: <Example> without id`)
+        if (!attr(tag, "title")) wrong.push(`${p.id}: example ${id} has no title`)
+        else if (/^\s*(\d+|[一二三四五六七八九十]+)\s*[.、:：)]/.test(attr(tag, "title")!)) wrong.push(`${p.id}: example ${id} numbers its own title; the page numbers the lessons`)
+        if (!existsSync(path.join(SHOTS, `${id}.webp`))) wrong.push(`${p.id}: no screenshot for ${id}`)
+        const partsFile = path.join(EXAMPLE_DATA, `${id}.json`)
+        if (!existsSync(partsFile)) wrong.push(`${p.id}: example ${id} has no parts list ${path.relative(ROOT, partsFile)}`)
+        else {
+          const listed = (JSON.parse(readFileSync(partsFile, "utf8")) as { parts?: string[] }).parts ?? []
+          if (!listed.includes(p.id)) wrong.push(`${p.id}: example ${id} does not have the part on its bench`)
+          for (const q of listed) if (!LIVE.some((x) => x.id === q)) wrong.push(`${p.id}: example ${id} lists "${q}", which the catalogue does not have`)
+        }
+        const app = attr(tag, "app")
+        if (app && !gallery.has(app)) wrong.push(`${p.id}: example ${id} links to "${app}", which εmul does not have`)
+        const size = zh ? (body.match(/\p{Script=Han}/gu) ?? []).length : body.split(/\s+/).filter(Boolean).length
+        const need = zh ? MIN_LESSON_HAN : MIN_LESSON_WORDS
+        if (size < need) wrong.push(`${p.id}: example ${id} explains in ${size} ${zh ? "Chinese characters" : "words"}; a lesson needs at least ${need}: what the circuit does, what to look at and why`)
+      })
     }
     expect(wrong).toEqual([])
   })
@@ -164,8 +279,72 @@ describe("datasheets from the simulator", () => {
   })
 })
 
+describe("families", () => {
+  const families = DATA.families
+  const zhLabel = (id: string, name: string) => FAMILY_ZH[id] ?? name
+
+  it("every family has an overview page in both languages, linked from its sidebar group", () => {
+    const wrong: string[] = []
+    for (const f of families) {
+      for (const [dir, title] of [["families", f.name], ["zh-cn/families", zhLabel(f.id, f.name)]] as const) {
+        const file = path.resolve(DOCS, dir, `${f.id}.mdx`)
+        if (!existsSync(file)) {
+          wrong.push(`${dir}/${f.id}: no page`)
+          continue
+        }
+        const src = readFileSync(file, "utf8")
+        if (!src.includes(`<Family id="${f.id}" />`)) wrong.push(`${dir}/${f.id}: no <Family id="${f.id}" />`)
+        if (frontmatter(src).title !== title) wrong.push(`${dir}/${f.id}: title is not "${title}"`)
+      }
+    }
+    const sidebar = readFileSync(path.resolve(ROOT, "site/src/components/overrides/Sidebar.astro"), "utf8")
+    if (!sidebar.includes("familyPath(")) wrong.push("sidebar: family groups do not link to their pages")
+    expect(wrong).toEqual([])
+  })
+
+  it("every family page explains what the family is and why to pick a variant, before the cards", () => {
+    const wrong: string[] = []
+    for (const f of families) {
+      for (const [dir, zh] of [["families", false], ["zh-cn/families", true]] as const) {
+        const file = path.resolve(DOCS, dir, `${f.id}.mdx`)
+        if (!existsSync(file)) continue
+        const body = readFileSync(file, "utf8").replace(/^---[\s\S]*?---/, "")
+        const before = body.slice(0, body.indexOf("<Family")).replace(/^import .*$/gm, "").trim()
+        const size = zh ? (before.match(/\p{Script=Han}/gu) ?? []).length : before.split(/\s+/).filter(Boolean).length
+        const need = zh ? MIN_INTRO_HAN : MIN_INTRO_WORDS
+        if (size < need) wrong.push(`${dir}/${f.id}: intro has ${size} ${zh ? "Chinese characters" : "words"}, needs ${need}`)
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it("a generic family name is translated: only part numbers stay as in English", () => {
+    const kept = (token: string) => /\d/.test(token) || !/[a-z]/.test(token) || BRANDS.has(token)
+    const wrong = families.filter((f) => { const label = zhLabel(f.id, f.name); return !HAN.test(label) && !label.split(/\s+/).every(kept) }).map((f) => `${f.id}: ${zhLabel(f.id, f.name)}`)
+    expect(wrong).toEqual([])
+  })
+})
+
 describe("part pictures", () => {
-  it("every part has εmul's own drawing for both themes, and a board its real photo: run pnpm part-shots in site/", () => {
+  it("every picture is described for search and can be zoomed: alt from the i18n templates in both languages", () => {
+    const dir = path.resolve(ROOT, "site/src/components")
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".astro"))
+    const wrong: string[] = []
+    for (const f of files) {
+      const src = readFileSync(path.join(dir, f), "utf8")
+      for (const m of src.matchAll(/<(Image|img)\b[^>]*>/g)) {
+        const alt = /\balt=(\{[^}]+\}|"[^"]*")/.exec(m[0])?.[1]
+        if (!alt || alt === '""') wrong.push(`${f}: image without alt`)
+        else if (f !== "overrides/Head.astro" && !/\bt\.alt(Part|Photo|Example|Variant)\(|^\{alt\}$/.test(alt)) wrong.push(`${f}: alt ${alt} does not describe the picture`)
+      }
+    }
+    const i18n = readFileSync(path.resolve(ROOT, "site/src/i18n.ts"), "utf8")
+    for (const key of ["altPart", "altPhoto", "altExample", "altVariant"]) if ((i18n.match(new RegExp(`\\b${key}:`, "g")) ?? []).length !== 2) wrong.push(`i18n: ${key} not in both languages`)
+    for (const f of ["Example.astro", "PartSpecs.astro"]) if (!readFileSync(path.join(dir, f), "utf8").includes(`class="zoom`)) wrong.push(`${f}: pictures cannot be zoomed`)
+    expect(wrong).toEqual([])
+  })
+
+  it("every part has εmul's own drawing for both themes, and a board its real photo", () => {
     const wrong: string[] = []
     for (const p of LIVE) {
       if (p.board?.photo && !existsSync(path.join(ROOT, "public/boards", p.board.photo))) wrong.push(`${p.id}: photo ${p.board.photo} is missing`)

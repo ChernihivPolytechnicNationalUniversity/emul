@@ -1,13 +1,12 @@
 ---
 title: "NE555"
-description: "NE555 timer in εmul: pinout, astable and monostable use, supply range, and four running examples you can open in the simulator."
+description: "NE555 timer in εmul: pinout, astable and monostable use, and supply range."
 part: ne555
 verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
-import Example from "~/components/Example.astro"
 
 <PartSpecs id="ne555" />
 
@@ -15,12 +14,20 @@ The NE555 is the classic timer: two comparators, a flip-flop, a discharge transi
 
 ## Pinout
 
-<Pinout id="ne555" />
+<Pinout id="ne555" notes={{
+  TRIG: "Below $V_{\\text{CC}}/3$ it sets the output high.",
+  THRES: "Above $2V_{\\text{CC}}/3$ it sets the output low and turns on DISCH.",
+  DISCH: "Shorted to ground while the output is low: it empties the timing capacitor.",
+  CONT: "The $2V_{\\text{CC}}/3$ point of the internal divider. Leave it on 10 nF to ground unless you want to move the thresholds.",
+  RESET: "Held low, it forces the output low. Tie it to VCC when unused.",
+  OUT: "The output, high or low.",
+  VCC: "Supply, 4.5 V to 16 V.",
+  GND: "Ground.",
+}} />
 
-- **TRIG** going below $V_{\text{CC}}/3$ sets the output high.
-- **THRES** going above $2V_{\text{CC}}/3$ sets it low and turns on **DISCH**.
-- **CONT** is the $2V_{\text{CC}}/3$ point of the internal divider. Pulling it moves both thresholds; leave it on 10 nF to ground otherwise.
-- **RESET** held low forces the output low. Tie it to VCC when unused.
+## How it works
+
+Inside, a divider of three equal [resistors](part:resistor) sets two thresholds, $V_{\text{CC}}/3$ and $2V_{\text{CC}}/3$. One comparator watches TRIG against the lower one, the other watches THRES against the upper one, and both drive a flip-flop. TRIG pulled low sets the flip-flop and the output goes high. THRES rising above the upper threshold resets it: the output goes low and the discharge transistor shorts DISCH to [ground](part:ground). Pulling CONT moves both thresholds together, and RESET overrides everything.
 
 ## In the simulator
 
@@ -31,28 +38,3 @@ The NE555 is the classic timer: two comparators, a flip-flop, a discharge transi
 $$
 f \approx \frac{1.44}{(R_A + 2R_B)\,C}
 $$
-
-
-## Examples
-
-<Example id="ne555-flasher">
-An astable at about 1 Hz from a 9 V battery: $R_A = 10\,\text{k}\Omega$, $R_B = 68\,\text{k}\Omega$, $C = 10\,\mu\text{F}$:
-
-$$
-f \approx \dfrac{1.44}{146\,\text{k}\Omega \cdot 10\,\mu\text{F}} \approx 1\,\text{Hz}.
-$$
-
-OUT drives one LED to ground and one from VCC, so they blink in turn.
-</Example>
-
-<Example id="buzzer-tone-generator">
-The same astable at audio rate, 630 Hz to 4.8 kHz on VR1, switching a passive buzzer through a 2N2222. Turn VR1 and watch the buzzer get loudest near its 2.08 kHz resonance.
-</Example>
-
-<Example id="buzzer-siren">
-Two 555s: U1 at about 1 Hz pulls U2's CONT down through 4.7 kΩ every other half second. U2's thresholds drop and its tone jumps from 1.4 kHz to 2.1 kHz.
-</Example>
-
-<Example id="metronome">
-Three 555s and a 74HC595: U1 sets the tempo, U2 makes a 52 ms pulse on each beat, U3 makes the click tone.
-</Example>

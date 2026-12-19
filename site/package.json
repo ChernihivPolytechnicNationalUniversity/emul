@@ -12,10 +12,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview",
-    "parts": "node scripts/parts.ts",
-    "shots": "node scripts/shots.ts",
-    "part-shots": "node scripts/part-shots.ts"
+    "preview": "astro preview"
   },
   "devDependencies": {},
   "dependencies": {
@@ -24,6 +21,7 @@
     "@fontsource-variable/geist": "^5.3.0",
     "astro": "^7.5.2",
     "katex": "^0.16.47",
+    "photoswipe": "^5.4.4",
     "rehype-katex": "^7.0.1",
     "remark-math": "^6.0.0",
     "sharp": "^0.35.6"

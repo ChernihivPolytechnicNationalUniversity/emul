@@ -1,8 +1,12 @@
 ---
 import { partData, type PinInfo } from "../data"
 import { UI } from "../i18n"
+import { createMarkdownProcessor } from "@astrojs/markdown-remark"
+import remarkMath from "remark-math"
+import rehypeKatex from "rehype-katex"
 
-const { id } = Astro.props as { id: string }
+const COLLAPSE_ABOVE = 16
+const { id, notes = {} } = Astro.props as { id: string; notes?: Record<string, string> }
 const part = partData(id)
 if (!part) throw new Error(`no data for ${id}`)
 const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
@@ -10,12 +14,18 @@ const t = UI[lang]
 const pins = [...part.pins].sort((a: PinInfo, b: PinInfo) => (a.connectorPin ?? 1e9) - (b.connectorPin ?? 1e9))
 const numbered = pins.some((p) => p.connectorPin != null)
 const withMcu = pins.some((p) => p.mcu)
-const withFn = pins.some((p) => p.fn || p.signal)
-const long = pins.length > 40
+const name = (p: PinInfo) => p.label || p.id
+const known = new Set(pins.map(name))
+const stray = Object.keys(notes).filter((k) => !known.has(k))
+if (stray.length) throw new Error(`${id}: notes for pins it does not have: ${stray.join(", ")}`)
+const md = await createMarkdownProcessor({ remarkPlugins: [remarkMath], rehypePlugins: [[rehypeKatex, { output: "htmlAndMathml" }]] })
+const noteHtml = Object.fromEntries(await Promise.all(Object.entries(notes).map(async ([k, v]) => [k, (await md.render(v)).code.replace(/^<p>([\s\S]*)<\/p>\s*$/, "$1")])))
+const withFn = pins.some((p) => p.fn || p.signal || notes[name(p)])
+const long = pins.length > COLLAPSE_ABOVE
 ---
 <div class="not-content pinout" data-part={id}>
   <details open={!long}>
-    <summary>{t.pins(pins.length)}</summary>
+    <summary>{t.pinCount(pins.length)}</summary>
     <table>
       <thead>
         <tr>
@@ -30,10 +40,10 @@ const long = pins.length > 40
         {pins.map((p) => (
           <tr>
             {numbered && <td>{p.connectorPin != null ? `${p.connector ? `${p.connector} ` : ""}${p.connectorPin}` : ""}</td>}
-            <td><code>{p.label}</code></td>
+            <td><code>{name(p)}</code></td>
             <td>{t.kinds[p.kind as keyof typeof t.kinds] ?? p.kind}</td>
             {withMcu && <td>{p.mcu}</td>}
-            {withFn && <td>{[p.fn, p.signal].filter(Boolean).join(" · ")}</td>}
+            {withFn && (noteHtml[name(p)] ? <td set:html={noteHtml[name(p)]} /> : <td>{[p.fn, p.signal].filter(Boolean).join(" · ")}</td>)}
           </tr>
         ))}
       </tbody>

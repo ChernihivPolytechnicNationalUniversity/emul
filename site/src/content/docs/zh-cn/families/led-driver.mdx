@@ -1,0 +1,11 @@
+---
+title: "LED 驱动器"
+description: "εmul 中的LED 驱动器：WS2811, WS2913, WS2818, WS2801, WS2814, WS2814B, WS2805, WS2914, WS2915。比较各型号的引脚与参数，选择合适的型号。"
+family: led-driver
+---
+
+import Family from "~/components/Family.astro"
+
+这些芯片就是可寻址 LED 灯带内部的控制器，也单独出售，用于驱动外接的 LED。它们在数据协议、通道数、输出电流和供电电压上各不相同。当你的 LED 本身不可寻址、但又希望像灯带一样控制时，就可以使用它们。
+
+<Family id="led-driver" />
