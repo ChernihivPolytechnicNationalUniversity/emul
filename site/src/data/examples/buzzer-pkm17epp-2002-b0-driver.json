@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "buzzer-pkm17epp-2002-b0",
+  "ground",
+  "npn",
+  "pulse-source",
+  "resistor",
+  "supply"
+ ]
+}

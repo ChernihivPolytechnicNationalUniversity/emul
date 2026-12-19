@@ -1,14 +1,62 @@
 ---
 title: "CEM-1203(42)"
-description: "CEM-1203(42): Passive magnetic buzzer. Pins, behaviour and limits of the simulated part in εmul."
+description: "Drive the CEM-1203(42) passive magnetic buzzer in εmul. Compare a DC click with a 2.08 kHz tone and trace the current through a transistor driver."
 part: buzzer-cem-1203-42
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="buzzer-cem-1203-42" />
 
+The CEM-1203(42) is a passive magnetic buzzer. A single pulse makes it click. To keep it sounding, send a train of pulses. Their timing sets the pitch.
+
 ## Pinout
 
-<Pinout id="buzzer-cem-1203-42" />
+<Pinout id="buzzer-cem-1203-42" notes={{
+  "1": "Coil start, marked +. Connect it to the positive side of the drive.",
+  "2": "Coil return, marked − on the part. In a low-side driver this goes to the collector of the transistor.",
+}} />
+
+## How it works
+
+Current through the coil creates a magnetic field that pulls on a diaphragm. When the current changes, the diaphragm moves and pushes air. Under steady DC it settles in one position. The click dies away, but the coil keeps dissipating heat.
+
+The coil stores energy in its magnetic field. Its current takes time to rise and also to fall. When a transistor cuts off, the current needs a path back around the coil. The application circuit on page 2 of the Same Sky datasheet puts a [diode](part:diode) across the buzzer for this purpose.
+
+The diaphragm responds more strongly at some frequencies than at others. Near resonance, each pulse reinforces the vibration left by the preceding one. Changing only the pulse rate can therefore make the sound much louder.
+
+## In the simulator
+
+Select BZ1 while the circuit runs and open **Sound** in **Properties**. *Tone* estimates the repetition rate of the coil current. *Level at 10 cm* gives the A-weighted sound pressure level in free air. The model leaves out the enclosure and listening direction. *Coil voltage* estimates the drive from recent peaks, so its reading can vary slightly from one cycle to the next.
+
+εmul models the coil as a [resistor](part:resistor) in series with an [inductor](part:inductor). After about half a second of steady DC, the inspector warns that the coil is heating. A sustained overload can burn the winding open.
+
+### Model and datasheet
+
+| Property | εmul | Same Sky rev. 1.05 |
+| --- | --- | --- |
+| Coil resistance | 42 Ω | 36–48 Ω |
+| Coil inductance | 1.65 mH | Unspecified |
+| Rated drive | 3.5 V, 2048 Hz | 3.5 V, 2048 Hz |
+| Level at 10 cm | 95 dB(A) reference | 85 min, 95 typ dB(A) |
+
+The ratings on page 1 use a square wave from 0 to 3.5 V at 50% duty. Current consumption is at most 35 mA under those conditions. The 3–5 V operating range refers to the pulse height. Holding that voltage across the coil continuously would heat it.
+
+The model uses 2048 Hz for calibration and 2080 Hz for its main resonance. The response curve on page 2 peaks closer to 2.7 kHz. The sheet gives no drive conditions beside that plot, so use the page 1 ratings when comparing levels.
+
+## Examples
+
+<Example id="buzzer-cem-1203-42-dc" title="Current flows after the click fades">
+A 3.5 V [DC source](part:dc-source) feeds BZ1 through 68 Ω. Follow the moving dashes around the loop. They show that current still flows even though there are no sound waves beside BZ1. With the source's internal 0.5 Ω and the 42 Ω coil, the current settles at 31.7 mA. That explains the 1.33 V in the inspector. The coil now dissipates 42 mW as heat. This is a short experiment in εmul to show why DC fails to sustain a tone.
+</Example>
+
+<Example id="buzzer-cem-1203-42-tone" title="Find the resonance by changing the pulse rate">
+Set a [pulse source](part:pulse-source) to alternate between 0 and 3.2 V at 2080 Hz with a 45% duty cycle. It drives BZ1 directly through its own 1 Ω output resistance. Look for the arcs beside BZ1 and a level close to 95 dB(A). Now change only the frequency to 1500 Hz. The level drops to about 75 dB(A) because the pulses no longer arrive in time with the main resonance.
+</Example>
+
+<Example id="buzzer-cem-1203-42-driver" title="Let a transistor carry the coil current">
+G1 now sends 3.3 V pulses at 2048 Hz and 50% duty through 680 Ω to the base of an [NPN transistor](part:npn). When Q1 conducts, trace the current from the 3.5 V [power rail](part:supply) through BZ1 and Q1 to [ground](part:ground). When Q1 cuts off, current returns through D1 to the top of the coil. The bar on D1 marks its cathode, which faces the positive rail. Q1 takes part of the rail voltage, so the inspector shows about 3 V of coil drive and 94 dB(A).
+</Example>

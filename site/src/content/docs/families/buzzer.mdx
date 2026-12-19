@@ -1,11 +1,13 @@
 ---
 title: "Buzzer"
-description: "Buzzer in εmul: CEM-1203(42), AT-1224-TWT-5V-2-R, CMT-0904-83T, TMB12A05, SDC1610M5-01, CMI-9650C-030, PKM13EPYH4000-A0, PKM17EPP-2002-B0, PKB24SPCH3601-B0. Compare the variants' pinouts and pick the one you need."
+description: "Choose a magnetic or piezo buzzer in εmul. Compare active buzzers that beep on DC with passive sounders that let you set the pitch."
 family: buzzer
 ---
 
 import Family from "~/components/Family.astro"
 
-Buzzers turn an electrical signal into sound. Magnetic and piezo transducers need a drive signal at their resonant frequency, while active buzzers have an oscillator inside and only need a supply. Each variant here follows its own datasheet, so you can hear how loud it is and where it resonates.
+**For a steady beep**, choose an active buzzer. Its internal oscillator starts when you apply DC with the correct polarity. Try the magnetic [TMB12A05](part:buzzer-tmb12a05) at 5 V or the piezo [PKB24SPCH3601-B0](part:buzzer-pkb24spch3601-b0) at 12 V.
+
+**To play different notes**, drive a passive sounder with a [pulse source](part:pulse-source). Try the piezo [PKM13EPYH4000-A0](part:buzzer-pkm13epyh4000-a0) with a square wave between −1.5 V and +1.5 V. Change the frequency from 2 kHz to 4 kHz and watch *Tone* and *Level at 10 cm*. Both notes sound, but the second is louder because it is close to resonance.
 
 <Family id="buzzer" />

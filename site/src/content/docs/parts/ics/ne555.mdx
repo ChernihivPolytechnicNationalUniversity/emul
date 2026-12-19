@@ -1,12 +1,13 @@
 ---
 title: "NE555"
-description: "NE555 timer in εmul: pinout, astable and monostable use, and supply range."
+description: "NE555 timer in εmul: pinout, astable and monostable use, timing formulas, and supply limits."
 part: ne555
 verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ne555" />
 
@@ -15,11 +16,11 @@ The NE555 is the classic timer: two comparators, a flip-flop, a discharge transi
 ## Pinout
 
 <Pinout id="ne555" notes={{
-  TRIG: "Below $V_{\\text{CC}}/3$ it sets the output high.",
+  TRIG: "Below $V_{\\text{CC}}/3$ it sets the output high, whatever THRES says.",
   THRES: "Above $2V_{\\text{CC}}/3$ it sets the output low and turns on DISCH.",
-  DISCH: "Shorted to ground while the output is low: it empties the timing capacitor.",
+  DISCH: "Open collector: pulled to ground while the output is low, which empties the timing capacitor.",
   CONT: "The $2V_{\\text{CC}}/3$ point of the internal divider. Leave it on 10 nF to ground unless you want to move the thresholds.",
-  RESET: "Held low, it forces the output low. Tie it to VCC when unused.",
+  RESET: "Below about 0.7 V it forces the output low. Tie it to VCC when unused.",
   OUT: "The output, high or low.",
   VCC: "Supply, 4.5 V to 16 V.",
   GND: "Ground.",
@@ -31,10 +32,31 @@ Inside, a divider of three equal [resistors](part:resistor) sets two thresholds,
 
 ## In the simulator
 
-- Supply from 4.5 V to 16 V. Above that the part is over its rating and εmul flags it.
-- Select the chip while the circuit runs to read its frequency and duty cycle.
-- Astable frequency follows the datasheet formula:
+- **Supply.** The chip is off below 1.8 V. From there to 4.5 V it runs but the inspector warns, and it warns again above 16 V. Past 18 V, the absolute maximum, it is destroyed. A supply connected backwards makes it fail short.
+- **Thresholds.** They follow the supply and CONT: with CONT open, at 9 V the inspector shows $3.00\ \text{V}$ and $6.00\ \text{V}$. Drive CONT from a source and both move.
+- **Output.** The high level sits a Darlington drop under VCC, about 1.3 V at 1 mA and 1.65 V at 100 mA, so on 9 V into an LED at 12 mA the pin reads 7.58 V. The output is rated for 200 mA either way; above the 225 mA absolute maximum, and on a shorted output, the chip fails.
+- **DISCH.** It saturates at about 0.15 V, not at exactly 0 V.
+- **Readings.** Select the chip while the circuit runs: it shows the output state, the thresholds, and, once the output has cycled, the frequency, period and duty cycle. A monostable shows `Last pulse`.
+- **Astable timing.** The period does not depend on the supply voltage, and the frequency follows
 
 $$
-f \approx \frac{1.44}{(R_A + 2R_B)\,C}
+f \approx \frac{1.44}{(R_A + 2R_B)\,C}, \qquad D = \frac{R_A + R_B}{R_A + 2R_B}
 $$
+
+  with $R_A$ between VCC and DISCH and $R_B$ between DISCH and the [capacitor](part:capacitor). The duty cycle comes out a little under $D$ because of the DISCH level above.
+- **Monostable timing.** The pulse lasts $\ln 3 \cdot RC \approx 1.1\,RC$, the $t_w = 1.1 R_A C$ of the TI datasheet (SLFS022K §6.3.1). The astable formulas above are its equations (4) and (6) in §6.3.2.
+- **Not modelled.** Propagation and rise times, the 10 µs comparator storage time, temperature drift, the supply dependence of timing, and the minimum and maximum spreads of the datasheet: the values are the typical ones at 25 °C. A circuit fast enough to outrun the solver gets a `Timing` warning in the inspector instead of a wrong frequency.
+
+## Examples
+
+<Example id="ne555-astable-led" title="Blinking an LED at 1 Hz">
+The classic astable: TRIG and THRES are tied together and watch the [capacitor](part:capacitor) C1, which charges through R1 and R2 and discharges through R2 into DISCH. It swings between $V_{\text{CC}}/3$ and $2V_{\text{CC}}/3$, and OUT drives a [red LED](part:led) through 470 Ω. The formula gives $1.44 / ((10\ \text{k}\Omega + 2 \cdot 68\ \text{k}\Omega) \cdot 10\ \mu\text{F}) = 0.986\ \text{Hz}$. Select U1: the inspector reads 988.6 mHz, a period of 1.01 s and a duty cycle of 52.9 %, while the formula's duty is 53.4 %. An oscilloscope probe on OUT sees it swing between 0 and 7.58 V. The 10 nF capacitor on CONT only steadies the reference.
+</Example>
+
+<Example id="ne555-duty-diode" title="Duty cycle below 50 % with one diode">
+In the plain astable the capacitor charges through $R_A + R_B$ but discharges through $R_B$ alone, so the high time is always longer than the low time and the duty cycle $D = (R_A + R_B)/(R_A + 2R_B)$ can never fall below 50 %. A [diode](part:diode) D1 across R2, anode towards DISCH, lets the charging current skip it: the capacitor now charges through R1 only, so the high time is about $0.693 R_A C = 69\ \text{ms}$, and it still discharges through R2 in $0.693 R_B C = 326\ \text{ms}$. The ideal duty cycle is 17.5 %. Select U1: it reads 2.45 Hz and 19.5 %, a little higher because the 1N4148's 0.7 V drop slows the charge. The LED is now lit for only a fifth of each cycle, so it gives short flashes and long pauses; the screenshot caught one flash.
+</Example>
+
+<Example id="ne555-monostable-pulse" title="One pulse of 1.1 RC from a trigger">
+Here THRES and DISCH are joined, so the timing capacitor C1 charges through R1 alone and DISCH empties it once the pulse is over. R2 holds TRIG high; a falling edge on it starts one pulse of $\ln 3 \cdot 100\ \text{k}\Omega \cdot 10\ \mu\text{F} = 1.10\ \text{s}$. Here a [pulse source](part:pulse-source) pulls TRIG low for 0.2 s every 2 s, standing in for a quick tap on a [pushbutton](part:pushbutton) to ground. The readings of U1 (the inset in the corner) show a period of 2.00 s and a duty cycle of 55.0 %: the output is high for 1.10 s of each 2 s, and the LED stays on that long, not for the 0.2 s of the trigger. The wire from DISCH and THRES crosses the one from R2 to TRIG; there is no dot, so they are not connected. With a real button, tap it: as long as TRIG stays low the output stays high, so a press longer than 1.1 s ends the pulse only when you let go.
+</Example>

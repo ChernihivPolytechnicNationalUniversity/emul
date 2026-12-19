@@ -1,14 +1,61 @@
 ---
 title: "SDC1610M5-01"
-description: "SDC1610M5-01: Active magnetic buzzer. Pins, behaviour and limits of the simulated part in εmul."
+description: "Compare the SDC1610M5-01 at 5 V and 7 V in εmul. Measure the rise in sound level and the drop in pitch, then find out why the buzzer stays silent on startup at 3 V."
 part: buzzer-sdc1610m5-01
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="buzzer-sdc1610m5-01" />
 
+The SDC1610M5-01 is an active magnetic buzzer. Connect it to 5 V DC and it produces a steady tone near 2.4 kHz. Raise the voltage to 7 V and the sound gets louder while the pitch drops.
+
 ## Pinout
 
-<Pinout id="buzzer-sdc1610m5-01" />
+<Pinout id="buzzer-sdc1610m5-01" notes={{
+  "1": "Positive lead (+). Connect to the positive terminal of the DC source. The rated voltage is 5 V.",
+  "2": "Negative lead (−). Connect to the supply return. With the leads reversed at 5 V the buzzer stays silent.",
+}} />
+
+## How it works
+
+An oscillator inside the buzzer sends pulses of current through a coil. The changing magnetic field sets the buzzer vibrating. That is why it produces a continuous tone even when the voltage at its pins is steady.
+
+Pitch depends on how often the vibrations repeat. Sound pressure depends on how strongly the buzzer moves the air. The SDC1610M5-01 can produce stronger pressure waves even as its oscillator slows down.
+
+## In the simulator
+
+Run the circuit, select BZ1 and open *Properties → Sound*. Read the frequency under *Tone* and the voltage across the pins under *Supply*. The arcs above BZ1 look the same at 5 V and 7 V. To see the difference, compare *Level at 10 cm*. It shows the A-weighted sound pressure level in dB(A), the same scale TDK uses.
+
+### Model and datasheet
+
+| At 5 V DC | εmul | TDK, page 3 |
+| --- | --- | --- |
+| Frequency | 2426 Hz | 2400 Hz ± 20% |
+| Level at 10 cm | 90.2 dB(A) | 85 dB(A) minimum |
+| Mean current | 19.5 mA | 30 mA maximum |
+
+The limits in the table apply at the rated 5 V. To calculate how these three quantities change with voltage, εmul uses the graphs on [page 3 of TDK's SDC catalogue](https://product.tdk.com/en/system/files/dam/doc/product/sw_piezo/sw_piezo/em-buzzer/catalog/electromagnetic_buzzer_sdc_en.pdf#page=3). Follow the traces labelled **SDC1610M5-01**. The other traces belong to the 12 V version. The model leaves out differences between individual buzzers and the effect of mounting on sound pressure.
+
+TDK specifies **4–8 V** for operation. In εmul the oscillator starts at 3.2 V and stops below 2.88 V. These thresholds are estimates. Even at 3.3 V the simulated buzzer can sound with a low voltage warning.
+
+On page 5, TDK recommends placing a protective [diode](part:diode) across the real buzzer because its coil is an inductive load. εmul represents this active buzzer as a pulsed load with no [inductor](part:inductor). That is why the examples omit the protection diode.
+
+## Examples
+
+<Example id="buzzer-sdc1610m5-01-rated" title="Read the tone and level at 5 V">
+Set the [DC source](part:dc-source) G1 to 5 V with 0.1 Ω internal resistance and 1 A maximum current. Follow the red wire to the plus sign on BZ1 and the black wire back to G1. Record the two readings in *Sound*, 2.426 kHz and 90.2 dB(A). Why does *Supply* show 4.996 V here? The screenshot catches a 39 mA current pulse, which drops about 4 mV across the internal resistance. The average over many pulses is only 19.5 mA.
+</Example>
+
+<Example id="buzzer-sdc1610m5-01-higher" title="A louder sound at a lower pitch">
+Change only the voltage of G1 to 7 V. The level rises to 91.8 dB(A), a gain of about 1.6 dB. Now compare *Tone* with the first reading. At 2.341 kHz the oscillator completes about 85 fewer cycles each second. That is the drop in pitch.
+
+On the *Readings* tab, the oscillator can briefly show 133% of its power rating during a 49 mA pulse. Between pulses the current falls nearly to zero. The model accounts for heating over time, and the mean current here is about 24.6 mA.
+</Example>
+
+<Example id="buzzer-sdc1610m5-01-below" title="Why a fresh start at 3 V is silent">
+Stop the simulation, set G1 to 3 V and start again. The red wire still feeds the positive pin and *Supply* reads 3.000 V, but the arcs have disappeared. The warning explains why the *Tone* and *Level at 10 cm* rows are missing. The oscillator needs 3.2 V to start. If the voltage dips to 3 V after the buzzer starts at 5 V, it keeps sounding because 3 V is still above the 2.88 V stopping threshold. Both cases fall below TDK's 4 V minimum.
+</Example>

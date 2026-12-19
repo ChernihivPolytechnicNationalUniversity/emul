@@ -1,14 +1,100 @@
 ---
 title: "MCP6002"
-description: "MCP6002: Rail-to-rail CMOS dual op amp. Pins, behaviour and limits of the simulated part in εmul."
+description: "MCP6002 in εmul: a rail-to-rail CMOS op amp for 1.8 V to 6 V, with datasheet gain, bandwidth, input range past the rails, output swing, current limits and a 7 V destruction limit."
 part: opamp-mcp6002
+notParts: [diode]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="opamp-mcp6002" />
 
+The MCP6002 is a dual [op amp](part:opamp-generic) from Microchip, and εmul models it from the MCP6001 family datasheet. Each symbol you place is one of the two amplifiers. It runs from 1.8 V to 6 V, so it suits a 3.3 V microcontroller board, and both its inputs and its output reach the supply rails. Where the [LM358](part:opamp-lm358) loses 1.4 V at the top of its output and 1.5 V at the top of its input, the MCP6002 loses almost nothing. Its price is a low supply ceiling: 7 V destroys it.
+
 ## Pinout
 
-<Pinout id="opamp-mcp6002" />
+<Pinout id="opamp-mcp6002" notes={{
+  "−": "Inverting input, pin 2. With negative feedback the circuit keeps it at the voltage of the + input.",
+  "+": "Non-inverting input, pin 3. May sit from 0.3 V below V− to 0.3 V above V+.",
+  OUT: "Output of this amplifier, pin 1. Stops within 25 mV of either rail; limited to 6 to 23 mA.",
+  "V+": "Positive supply, pin 8. Up to 6 V above V−; past 7 V the part is destroyed.",
+  "V-": "Negative supply, pin 4. [Ground](part:ground) on a single supply. Pins 5 to 7 belong to the second amplifier.",
+}} />
+
+## How it works
+
+The MCP6002 follows the [ideal op amp](part:opamp-generic): the output is $A\,(V_+ - V_-)$, negative feedback holds the inputs equal, and the gain is limited by the gain-bandwidth product GBW. The generic page has the full derivation of the amplifier circuits; here is what is special in this part.
+
+The MCP6002 is built for a low single supply, and it is rail-to-rail at both ends. The datasheet gives two input stages in parallel: one works when the inputs are near the negative rail, the other near the positive rail, and the part hands over between them around $V_{DD} - 1.1\ \text{V}$. Together they let the inputs go from 0.3 V below the negative supply to 0.3 V above the positive one, and the output stops within 25 mV of either rail. A circuit on 3.3 V can therefore use almost the whole 3.3 V: a follower can track a signal that sits at the supply voltage itself.
+
+The price is a low ceiling. The datasheet specifies 1.8 V to 6 V and gives 7.0 V as the absolute maximum, so between 6 V and 7 V the part still works but is outside its specification, and above 7 V it is destroyed. The [LMV358](part:opamp-lmv358) is also a low-voltage rail-to-rail part, but it has no such margin: its 5.5 V maximum is also its absolute maximum.
+
+## In the simulator
+
+εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. The figures are the datasheet's typical values at 25 °C:
+
+- **Gain and bandwidth.** Open-loop gain 398 V/mV (112 dB), gain-bandwidth 1 MHz. A circuit with gain 100 is therefore 3 dB down at about 10 kHz.
+- **Slew rate.** 0.6 V/µs. εmul steps time in 20 µs, so the limit is 12 V a step: it never matters on a supply of 6 V or less.
+- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle, so a response near its corner comes out a few percent low.
+- **Offset and bias.** The model has no input offset, so a follower reads exactly what it is fed. Each input draws 1 pA, flowing into the pin. There is no input resistance between the inputs.
+- **Output swing.** Unloaded, the output reaches the rail. A 75 Ω output resistance makes it sag under load, by about 20 mV into 10 kΩ to half the supply, inside the datasheet's 25 mV.
+- **Current limit.** The output sources and sinks up to 6 mA on a 1.8 V supply and 23 mA on 5.5 V, between them along a straight line; beyond that it holds that current and its voltage gives way. An output shorted to a rail does not break the part.
+- **Input range.** The inputs may go 0.3 V past either rail. The inspector flags an input more than 0.3 V past a rail as outside the common-mode range, but the output still behaves normally: it stops at the rail and does not flip. An input more than 1 V past a rail is flagged as past the absolute maximum. Nothing breaks for an input above V+: εmul has no clamp there.
+- **Input diodes.** An input pulled below V− is held about 0.7 V under it by a protection diode to V−. That diode is destroyed by 2 mA, so a source that is strong enough to push 2 mA into the diode burns the part.
+- **Supply.** The part is specified for 1.8 V to 6 V. Below 1.8 V it loses drive, and below half of that it shows no output. Above 6 V the inspector warns. Past 7 V the die is destroyed and shorts the supply. A supply wired backwards burns the part through its substrate diode. Each placed amplifier draws 100 µA.
+- **Power.** The die has a 1.47 W package rating. Dissipation above it heats the die with a 1 s time constant, and the part is destroyed once the heat passes its rating.
+
+Not modelled: input offset (the datasheet gives only a maximum), the crossover between the two input stages near $V_{DD} - 1.1\ \text{V}$, input diodes toward V+, the larger current that flows out of an input below ground, the ±30 mA pin rating, noise, common-mode and supply rejection, phase margin and ringing with capacitive loads, and the supply current of the amplifier you did not place.
+
+### Model and datasheet
+
+| Figure | εmul | Datasheet, MCP6002, 25 °C |
+| --- | --- | --- |
+| Open-loop gain | 398 V/mV (112 dB) | 112 dB typ, 88 dB min |
+| Input offset | 0 | ±4.5 mV max |
+| Input bias | 1 pA into the pin | ±1.0 pA typ |
+| Common-mode range | V− − 0.3 V to V+ + 0.3 V | V− − 0.3 V to V+ + 0.3 V |
+| Gain-bandwidth | 1 MHz | 1.0 MHz typ |
+| Slew rate | 0.6 V/µs | 0.6 V/µs typ |
+| Output to rail (5.5 V, 10 kΩ) | about 20 mV | 25 mV max |
+| Short-circuit current | 6 mA at 1.8 V, 23 mA at 5.5 V | ±6 mA, ±23 mA typ |
+| Supply current, one amplifier | 100 µA | 100 µA typ, 170 µA max |
+| Supply voltage | 1.8 V to 6 V, 7 V destroys | 1.8 V to 6 V, 7.0 V absolute max |
+
+Where they disagree:
+
+- **Offset.** εmul uses 0. The datasheet gives no typical value, only ±4.5 mV as a maximum, so a real part reads some offset that εmul does not show.
+- **Destruction.** The datasheet calls 7.0 V an absolute maximum: stresses above it "may cause permanent damage". εmul always destroys the part past 7 V.
+- **Inputs above the supply.** The datasheet says the input ESD diodes also clamp voltages that go too far above V+, and recommends a series [resistor](part:resistor) and external diodes. εmul has the diode to V− only, so an input above V+ is flagged but not clamped.
+- **Bias direction.** The datasheet gives ±1.0 pA with no direction, so the direction εmul uses is a choice.
+- **Supply range.** The datasheet measures all specifications at 1.8 V and 5.5 V, and says parts made since November 2007 are screened for 6.0 V. εmul takes 6 V as the top of the range.
+- **Other versions.** The datasheet covers the whole MCP6001 family, in single, dual and quad. εmul models the dual in its PDIP-8 pinout.
+
+## Examples
+
+<Example id="opamp-mcp6002-rail-input" title="A follower on 3.3 V tracks an input near the rail">
+The MCP6002 runs from +3.3 V, with V− on ground. G1 puts 3.2 V on +, and the output is wired straight back to −, so the gain is 1. Both [voltmeters](part:voltmeter) read 3.200 V: the output follows an input only 0.1 V below the supply. Here the MCP6002 differs from the LM358, whose inputs must stay 1.5 V below V+, which on 3.3 V means they stop at 1.8 V: a follower on that part could not follow the 3.2 V. The voltmeters read exactly equal because εmul gives the MCP6002 no offset; a real part would read up to 4.5 mV off. Raise G1 to 3.3 V and the output reaches the rail itself, and the inspector shows U1 as saturated there.
+
+$$
+V_{\text{out}} = V_{\text{in}} = 3.200\ \text{V}
+$$
+</Example>
+
+<Example id="opamp-mcp6002-past-the-rail" title="An input 0.2 V over the supply: output stops at the rail">
+The circuit is the same, but G1 now gives 3.5 V, 0.2 V above the 3.3 V supply. The datasheet allows this: the inputs may go 0.3 V past either rail. The voltmeter PV2 reads 3.300 V. The follower cannot make − equal +, so the difference stays at 200 mV and the output stops at the rail; the inspector shows U1 as saturated, but raises no warning about the input. At 3.8 V the inspector would flag IN+ as outside the common-mode range, and past 4.3 V, 1 V above the supply, as beyond the absolute maximum. The output does not flip to the other rail on the way: the datasheet states that the part prevents phase reversal when the inputs exceed the supply. Below ground the same holds: −0.2 V in gives 0 V out.
+
+$$
+V_{\text{out}} = V_+ = 3.300\ \text{V}
+$$
+</Example>
+
+<Example id="opamp-mcp6002-over-supply" title="A 9 V supply destroys it: the limit is 7 V">
+Everything is as in the first lesson, but the +9V supply replaces the 3.3 V one, and G1 gives 2 V. Feeding it from a 9 V [battery](part:battery) is the common mistake: the MCP6002 is specified to 6 V, and 7 V is the absolute maximum. Here U1 is past it. The inspector marks U1 as destroyed, "voltage 9.00 V exceeds the 7.00 V rating", and the part fails as a short between its supply pins. The short also overloads the 1 A rating of the supply symbol, so that fails too, and PV2 reads 0 V. Between 6 V and 7 V the part still works, and the inspector warns that the supply is above the 6.00 V maximum. The LM358, specified to 30 V, would not mind; the price of the MCP6002's low-voltage design is its low ceiling.
+
+$$
+V_{DD} > 7\ \text{V} \Rightarrow \text{destroyed}
+$$
+</Example>

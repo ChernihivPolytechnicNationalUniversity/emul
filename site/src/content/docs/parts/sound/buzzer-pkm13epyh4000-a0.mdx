@@ -1,14 +1,63 @@
 ---
 title: "PKM13EPYH4000-A0"
-description: "PKM13EPYH4000-A0: Passive piezo sounder. Pins, behaviour and limits of the simulated part in εmul."
+description: "Drive Murata’s passive piezo sounder in εmul. Compare 2 kHz and 4 kHz at 3 V peak to peak, then shorten the pulses and see why the voltage reading changes."
 part: buzzer-pkm13epyh4000-a0
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="buzzer-pkm13epyh4000-a0" />
 
+The PKM13EPYH4000-A0 is a passive piezo sounder. You set the pitch with a [pulse source](part:pulse-source). Keep the voltage swing the same and double the frequency from 2 kHz to 4 kHz. Why does the higher note sound so much louder?
+
 ## Pinout
 
-<Pinout id="buzzer-pkm13epyh4000-a0" />
+<Pinout id="buzzer-pkm13epyh4000-a0" notes={{
+  "1": "Drive input, marked + in εmul. Connect it to the pulse output, which can swing above and below zero.",
+  "2": "Return. Connect it to the − terminal of the source. εmul measures the voltage on pin 1 relative to pin 2.",
+}} />
+
+## How it works
+
+A voltage makes the piezoelectric ceramic change shape and bend the diaphragm. Reverse the voltage and the diaphragm bends the other way. Repeating this motion pushes air back and forth, producing sound. A steady voltage holds the diaphragm in one position, so the sound dies away.
+
+The diaphragm vibrates most readily at certain frequencies. Near **resonance**, each cycle of the drive reinforces the vibration left by the previous cycle. Murata’s frequency response curve shows a peak near 4 kHz. At 2 kHz the sounder still plays, but the same voltage produces much less sound pressure.
+
+## In the simulator
+
+Select BZ1 while the circuit runs and open **Sound** under **Properties**. *Tone* estimates how often the voltage across BZ1 repeats. *Level at 10 cm* gives the sound pressure level in free air with A-weighting, which gives different weights to different frequencies. The pictures below show G1’s settings above BZ1’s sound readings. Select each part in turn to see them.
+
+εmul models the disc as a [capacitor](part:capacitor) in parallel with a branch that represents its vibration. That branch contains a [resistor](part:resistor), an [inductor](part:inductor) and a second capacitor in series.
+
+### Model and datasheets
+
+| Property | εmul | Murata |
+| --- | --- | --- |
+| Capacitance at 1 kHz | 5.5 nF | 5.5 nF ±30% |
+| Test signal | 0 to 3 V, 4 kHz square wave | ±1.5 V, 4 kHz square wave |
+| Level at 10 cm | 78 dB reference | 70 dB min, 78 dB typical |
+
+Murata’s product specifications give the typical level. Catalogue P37E (PDF p. 15) gives the minimum. εmul uses 78 dB **without weighting** for calibration. Both test signals span 3 V peak to peak (3 Vpp). They give the same A-weighted reading of about 78.9 dB(A) in **Sound**. The examples use Murata’s levels so that a 50% duty cycle gives zero DC bias.
+
+Murata limits the input to ±15 V, or 30 Vpp for a centred square wave. εmul estimates the peak and can warn too early. With a 1 Ω source set to ±14.9 V at 4 kHz and 50% duty, a probe across BZ1 shows peaks near ±14.91 V, yet the warning can report 15.55 V after two seconds. The model only fails open when the instantaneous voltage exceeds 30 V in either direction. Use Murata’s limit for the real part.
+
+A 3 V [DC source](part:dc-source) produces no sustained tone. Murata warns that prolonged DC bias can cause silver migration (P37E, PDF p. 17). εmul warns about steady DC. It skips this warning while it detects a tone and leaves out the gradual damage.
+
+## Examples
+
+<Example id="buzzer-pkm13epyh4000-a0-below" title="Set up a 3 V swing at 2 kHz">
+Connect G1 across BZ1 and tie the return wire to [ground](part:ground). Set G1’s *Internal resistance* to 25 Ω and leave *Pulse width* blank. Set *High level* to +1.5 V and *Low level* to −1.5 V. Choose 2 kHz and 50% duty. Each level lasts 250 µs, so the average voltage is zero. The label beside G1 shows only the high level. Subtract the low level to get the full swing of 3 Vpp. Select BZ1 and record the starting level of about 61.6 dB(A).
+</Example>
+
+<Example id="buzzer-pkm13epyh4000-a0-tone" title="Move closer to resonance at 4 kHz">
+Change only G1’s *Frequency* to 4 kHz. Before checking the level, compare the two voltage settings with the first example. Both are unchanged. Now look at *Tone* and *Level at 10 cm*. The pulse rate has doubled and the level has risen to 78.9 dB(A), a gain of about 17 dB. Each cycle now takes 250 µs, close to the natural period of the diaphragm.
+</Example>
+
+<Example id="buzzer-pkm13epyh4000-a0-duty" title="Shorten the pulses without changing the pitch">
+Keep 4 kHz and set *Duty cycle* to 25%. G1 now spends just 62.5 µs of each 250 µs cycle at +1.5 V. The 4 kHz component of the drive gets weaker. *Tone* stays at 4 kHz and the level falls to about 76–77 dB(A).
+
+Why does *Drive, peak to peak* show only about 2.4 V here? εmul tracks the average voltage and measures how far each reading lies above or below it. It smooths those distances over time and doubles the result. This estimate works well at 50% duty but reads low at 25%. G1’s two levels are still 3 V apart. G1 spends three times as long at −1.5 V as at +1.5 V, giving the source waveform a DC component of −0.75 V. Return to 50% to remove that bias and watch the estimate climb back to nearly 3 V.
+</Example>

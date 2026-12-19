@@ -1,14 +1,105 @@
 ---
 title: "RCWL-1601 ultrasonic sensor"
-description: "RCWL-1601 ultrasonic sensor: 3 V HC-SR04 compatible. Pins, behaviour and limits of the simulated part in εmul."
+description: "The RCWL-1601 ultrasonic range finder in εmul: a 3 V to 5.5 V part with ECHO at the supply level, a 450 cm range, and where the model and the documents differ."
 part: rcwl-1601
+verified: 2026-12-19
+notParts: [ground, switch]
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="rcwl-1601" />
 
+The RCWL-1601 is an ultrasonic range finder that plugs in where an [HC-SR04](part:hc-sr04) does: four pins for power, [ground](part:ground), a trigger input and an echo output. What sets it apart is the supply. It runs from 3 V to 5.5 V and its ECHO output follows the supply, so a 3.3 V microcontroller can read it without a divider. In εmul you place an obstacle at a distance in the inspector, up to 450 cm, and every trigger pulse is answered by an ECHO pulse of the matching width.
+
 ## Pinout
 
-<Pinout id="rcwl-1601" />
+<Pinout id="rcwl-1601" notes={{
+  Vcc: "Supply, 3–5.5 V. Below 3 V the module does nothing. 2.2 mA idle, 15 mA while measuring.",
+  Trig: "Trigger input. A high pulse of 10 µs or more starts a measurement when it falls.",
+  Echo: "Output at the VCC level: high for about 58 µs per cm, 450 µs after TRIG falls; 38 ms if nothing echoes.",
+  Gnd: "Ground. Join it to the ground of the board that reads ECHO.",
+}} />
+
+## How it works
+
+Two ultrasonic transducers sit on the front of the board: one sends, one listens. When the module is triggered it sends a burst of 40 kHz sound and waits for it to come back from an obstacle. The sound goes out and returns, so the time $t$ it takes is twice the distance $d$ divided by the speed of sound $c$:
+
+$$
+d = \frac{c \cdot t}{2}
+$$
+
+The speed of sound in air depends on temperature. For −20 to +40 °C the KT-Elektronic datasheet of the HC-SR04 gives
+
+$$
+c = 331.5 + 0.6\,T\ \text{m/s}
+$$
+
+with $T$ in degrees Celsius, so $c$ is 343.5 m/s at 20 °C. The HC-SR04 datasheets boil this down to a rule: the ECHO width in µs divided by 58 is the distance in cm.
+
+A measurement is a short exchange. The program raises TRIG for at least 10 µs and lowers it. The module then sends its burst and raises ECHO. ECHO stays high for exactly the round-trip time and then falls, so the program times the pulse, with a timer in capture mode or a function like `pulseIn`, and converts it with the formula. The next trigger must wait for ECHO to finish: Adafruit lists a measurement cycle of 50 ms. Adafruit gives the range as 2 to 450 cm, and recommends 10 to 250 cm for the best results; the SFU course guide recommends 2 to 60 cm.
+
+The supply is the point of this part. Adafruit sells it as a sensor that "can be powered by 3V or 5V and the logic level will be the same", with a supply of 3 V to 5.5 V. The SFU guide runs it from the 3.3 V pin of a BeagleBone and says a voltage divider is not needed then. A classic HC-SR04 is a 5 V part, and its ECHO would have to be divided down; the RCWL-1601 on 3.3 V makes the divider unnecessary. If you power the RCWL-1601 from 5 V instead, ECHO swings to 5 V, and a 3.3 V input has to cope with that, as with the classic.
+
+## In the simulator
+
+The module is a supply with its current draw, two digital pins and a timing machine. Select it in the schematic to set what it "sees":
+
+| Control | Default | What it does |
+| --- | --- | --- |
+| Obstacle in range | on | Off: the sensor hears no echo |
+| Distance | 100 cm | 2–450 cm, also while running |
+| Air temperature | 20 °C | −20 to 40 °C, sound speed |
+
+The inspector also shows the sound speed, the ECHO width for the current setting, the supply voltage, the number of measurements, the length of the last TRIG, and counts of ignored triggers.
+
+- **Trigger.** TRIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when TRIG falls after a pulse of at least 10 µs. A shorter pulse is ignored and counted as *Short TRIG*. A trigger that arrives while ECHO is still high is ignored too and counted as *While busy*.
+- **Echo.** ECHO rises 450 µs after TRIG falls and stays high for $2d/c$. At 20 °C that is 58.22 µs per cm: 116 µs at 2 cm, 5822 µs at 100 cm, 26.20 ms at 450 cm. ECHO swings between ground and VCC, so with a 3.3 V supply the high level is 3.3 V, and it is low between measurements.
+- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 38 ms, whatever the distance. The distance is limited to 2–450 cm; the model has no blind zone and no too-far echo, so "nothing" is always the [switch](part:switch).
+- **Temperature.** The width follows $c$: for 100 cm it is 6033 µs at 0 °C, 5822 µs at 20 °C and 5626 µs at 40 °C.
+- **Supply.** The module needs 3 V or more; below that it does nothing and the inspector shows *Off*. It draws 2.2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens. A source set to exactly 3.0 V does not start the module: the voltage at the pin is a hair under 3 V and the inspector shows *Off · 3.00 V*. Use 3.05 V or more.
+
+### Model and datasheets
+
+There is no maker datasheet for the RCWL-1601; the chip on the board is unconfirmed. The documents are the Adafruit product page (#4007) and its copy kept by DigiKey, and a how-to guide from Simon Fraser University (SFU).
+
+| Property | εmul | Documents |
+| --- | --- | --- |
+| Supply | 3–5.5 V | 3–5.5 V (Adafruit) |
+| Current | 2.2 mA idle, 15 mA measuring | 2.2 mA (Adafruit) |
+| Range | 2–450 cm | 2–450 cm (Adafruit) |
+| Blind spot | none | 2–3 cm (Adafruit) |
+| Trigger pulse | 10 µs or more | 10 µs in example (SFU) |
+| ECHO width | 58.22 µs/cm at 20 °C | 34300 cm/s in code (SFU) |
+| Delay to ECHO, no echo | 450 µs, 38 ms | not given |
+| Trigger spacing | not enforced | cycle 50 ms (Adafruit) |
+
+Where they disagree:
+
+- **Borrowed numbers.** No RCWL-1601 document gives the delay before ECHO, the no-echo time, the trigger minimum or the width per cm. εmul takes them from the HC-SR04: 450 µs from the KT-Elektronic datasheet, 38 ms from the ITEAD one, 10 µs and the sound-speed formula from the datasheets of the classic. The SFU code only sleeps 10 µs after raising TRIG and uses 343 m/s.
+- **Current.** Adafruit gives one figure, 2.2 mA. The 15 mA during a measurement is the Cytron HC-SR04 figure, kept because the model needs a value for the burst.
+- **Range.** Adafruit claims 2–450 cm, with 10–250 cm best. SFU recommends 2–60 cm. εmul clamps at 450 cm and has no blind zone: Adafruit's table lists a blind spot of 2 and 3 cm.
+- **Trigger spacing.** Adafruit lists a measurement cycle of 50 ms. εmul only refuses a trigger while ECHO is high and accepts any later one, however soon.
+- **Temperature.** The Adafruit PDF gives an operating temperature of 0 to 70 °C, and the table on its web page −10 to 90 °C, labelled "Aluminum shell probe". εmul has no operating temperature: the air temperature control only changes the speed of sound.
+- **Supply limit.** No document gives an absolute maximum. The 7 V limit is a choice of the model, 1.5 V above the 5.5 V upper supply limit.
+- **Not modelled.** The ±15° to ±20° beam and the shape of the target, humidity, echoes of earlier bursts. The drawing's silkscreen also names SCL/Rx next to Trig and SDA/Tx next to Echo; εmul models the Trig/Echo pulse mode only.
+
+## Examples
+
+<Example id="rcwl-1601-range-450" title="450 cm: the far end of the range, at 3.3 V">
+A 3.3 V [DC source](part:dc-source) powers U1 directly. A [pulse source](part:pulse-source), G2, stands in for the microcontroller: 3.3 V for 12 µs on TRIG, ten times a second. The obstacle is set to 450 cm, the farthest the inspector allows. ECHO goes to channel CH1 of a [logic analyser](part:logic-analyser-8ch), and the Logic tab draws it across 50 ms, a line every 5 ms. The pulse is a little over five divisions wide, 26.2 ms, which is $2 \cdot 4.5\ \text{m}$ divided by 343.5 m/s; it starts 450 µs after TRIG falls. A probe on ECHO reads 3.3 V when it is high, the supply voltage, so a 3.3 V input needs no divider. Drag the distance to 400 cm and the pulse shrinks to 23.3 ms, the longest echo of a classic HC-SR04.
+
+$$
+t = \frac{2d}{c} = \frac{2 \cdot 4.5\ \text{m}}{343.5\ \text{m/s}} \approx 26.2\ \text{ms}
+$$
+</Example>
+
+<Example id="rcwl-1601-busy-cycle" title="Triggering every 25 ms: the far echo is not finished">
+The same circuit, with G2 sending a pulse every 25 ms and each pulse stretched to 2 ms so it shows on the screen; TRIG is also wired to CH3, and the Logic tab spans 100 ms. The obstacle is still at 450 cm, so ECHO lasts 26.2 ms and falls 28.7 ms after the trigger rises. The next trigger rises 25 ms after the first and falls at 27 ms, while ECHO is still high, so the module ignores it: only every second trigger gets an answer, two ECHO pulses for four trigger pulses. Select U1 and the inspector counts *While busy*. Set the distance to 400 cm and all four triggers are answered, because that echo ends in time. Adafruit's 50 ms cycle is long enough for the whole range.
+</Example>
+
+<Example id="rcwl-1601-low-supply" title="Below 3 V the module is silent">
+The same circuit again, with G1 set to 2.9 V, G2 triggering twenty times a second with 2 ms pulses, and TRIG on CH3. The trigger pulses are there on the screen, but the line from ECHO on CH1 stays flat and low: nothing answers. Select U1 and the inspector shows the power as *Off · 2.90 V* and no measurements. The module needs at least 3 V, and below that it does not start, whatever TRIG does, so a supply that sags under 3 V looks like a dead sensor. Set G1 to 3.1 V and every trigger gets an ECHO of 5.8 ms for the default 100 cm.
+</Example>

@@ -1,12 +1,13 @@
 ---
 title: "NE555"
-description: "εmul 中的 NE555 定时器：引脚、无稳态与单稳态用法与供电范围。"
+description: "εmul 中的 NE555 定时器：引脚、无稳态与单稳态用法、定时公式与供电极限。"
 part: ne555
 verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ne555" />
 
@@ -15,11 +16,11 @@ NE555 是经典的定时器芯片：8 脚封装内含两个比较器、一个触
 ## 引脚
 
 <Pinout id="ne555" notes={{
-  TRIG: "低于 $V_{\\text{CC}}/3$ 时，输出置高。",
+  TRIG: "低于 $V_{\\text{CC}}/3$ 时输出置高，不论 THRES 如何。",
   THRES: "高于 $2V_{\\text{CC}}/3$ 时，输出置低并导通 DISCH。",
-  DISCH: "输出为低时对地导通，用于给定时电容放电。",
+  DISCH: "集电极开路：输出为低时被拉到地，给定时电容放电。",
   CONT: "内部分压器的 $2V_{\\text{CC}}/3$ 点。不需要改变阈值时接 10 nF 电容到地。",
-  RESET: "保持低电平时输出强制为低。不用时接 VCC。",
+  RESET: "低于约 0.7 V 时输出强制为低。不用时接 VCC。",
   OUT: "输出端，高电平或低电平。",
   VCC: "电源，4.5 V 到 16 V。",
   GND: "地。",
@@ -31,10 +32,31 @@ NE555 是经典的定时器芯片：8 脚封装内含两个比较器、一个触
 
 ## 在仿真器中
 
-- 供电 4.5 V 到 16 V。超出范围时 εmul 会给出提示。
-- 电路运行时选中芯片，可以读出频率和占空比。
-- 无稳态频率按数据手册公式计算：
+- **供电。** 低于 1.8 V 芯片不工作；1.8 V 到 4.5 V 之间会运行，但检查器给出警告，高于 16 V 同样警告。超过 18 V（绝对最大值）芯片损坏。电源接反时芯片以短路方式失效。
+- **阈值。** 阈值随电源和 CONT 变化：CONT 悬空、9 V 供电时，检查器显示 $3.00\ \text{V}$ 和 $6.00\ \text{V}$。用电源驱动 CONT，两个阈值一起移动。
+- **输出。** 高电平比 VCC 低一个达林顿压降：1 mA 时约 1.3 V，100 mA 时约 1.65 V。所以 9 V 供电、12 mA 驱动 LED 时，引脚读数为 7.58 V。输出两个方向的额定电流都是 200 mA；超过 225 mA 的绝对最大值，或输出短路，芯片即失效。
+- **DISCH。** 它在约 0.15 V 处饱和，而不是恰好 0 V。
+- **读数。** 电路运行时选中芯片，可看到输出状态、阈值，输出翻转几个周期后还有频率、周期和占空比。单稳态显示 `Last pulse`。
+- **无稳态定时。** 周期与电源电压无关，频率按下式计算：
 
 $$
-f \approx \frac{1.44}{(R_A + 2R_B)\,C}
+f \approx \frac{1.44}{(R_A + 2R_B)\,C}, \qquad D = \frac{R_A + R_B}{R_A + 2R_B}
 $$
+
+  其中 $R_A$ 接在 VCC 与 DISCH 之间，$R_B$ 接在 DISCH 与[电容](part:capacitor)之间。因为上面说的 DISCH 电平，实际占空比比 $D$ 略小。
+- **单稳态定时。** 脉冲宽度为 $\ln 3 \cdot RC \approx 1.1\,RC$，即 TI 数据手册（SLFS022K §6.3.1）的 $t_w = 1.1 R_A C$。上面的无稳态公式是其 §6.3.2 的公式 (4) 和 (6)。
+- **未建模。** 传播延迟和上升时间、10 µs 的比较器存储时间、温度漂移、定时对电源的依赖，以及数据手册的最小/最大离散范围：取值都是 25 °C 的典型值。电路快到求解器跟不上时，检查器给出 `Timing` 警告，而不是错误的频率。
+
+## 示例
+
+<Example id="ne555-astable-led" title="让 LED 以 1 Hz 闪烁">
+经典的无稳态电路：TRIG 与 THRES 接在一起，监视[电容](part:capacitor) C1。C1 经 R1 和 R2 充电，经 R2 流入 DISCH 放电，在 $V_{\text{CC}}/3$ 与 $2V_{\text{CC}}/3$ 之间摆动；OUT 经 470 Ω 驱动一个[红色 LED](part:led)。公式给出 $1.44 / ((10\ \text{k}\Omega + 2 \cdot 68\ \text{k}\Omega) \cdot 10\ \mu\text{F}) = 0.986\ \text{Hz}$。选中 U1：检查器读出 988.6 mHz、周期 1.01 s、占空比 52.9 %，而公式给出的占空比是 53.4 %。用示波器探头接在 OUT 上，可见电压在 0 到 7.58 V 之间摆动。CONT 上的 10 nF 电容只起稳定基准的作用。
+</Example>
+
+<Example id="ne555-duty-diode" title="用一个二极管把占空比降到 50 % 以下">
+普通无稳态电路中，电容经 $R_A + R_B$ 充电，却只经 $R_B$ 放电，所以高电平时间总比低电平长，占空比 $D = (R_A + R_B)/(R_A + 2R_B)$ 永远不会低于 50 %。在 R2 两端并联[二极管](part:diode) D1，阳极朝向 DISCH，充电电流就绕过 R2：电容现在只经 R1 充电，高电平时间约为 $0.693 R_A C = 69\ \text{ms}$，放电仍经 R2，用时 $0.693 R_B C = 326\ \text{ms}$。理想占空比是 17.5 %。选中 U1：读出 2.45 Hz 和 19.5 %，略高一些，因为 1N4148 的 0.7 V 压降让充电变慢。LED 现在每个周期只亮约五分之一，是短闪加长停；截图截在一次闪光上。
+</Example>
+
+<Example id="ne555-monostable-pulse" title="由触发产生一个 1.1 RC 的脉冲">
+这里 THRES 与 DISCH 连在一起，定时电容 C1 只经 R1 充电，脉冲结束后由 DISCH 放电。R2 把 TRIG 拉高，TRIG 上的下降沿启动一个宽度为 $\ln 3 \cdot 100\ \text{k}\Omega \cdot 10\ \mu\text{F} = 1.10\ \text{s}$ 的脉冲。图中用[脉冲源](part:pulse-source)每 2 s 把 TRIG 拉低 0.2 s，代替对地[按钮](part:pushbutton)的一次快速点按。U1 的读数（角落里的插图）显示周期 2.00 s、占空比 55.0 %：输出每 2 s 中有 1.10 s 为高，LED 亮的时间也是这么久，而不是触发的 0.2 s。DISCH 与 THRES 的连线和 R2 到 TRIG 的连线交叉，交叉处没有圆点，说明两线不相连。换成真按钮时请轻点：只要 TRIG 保持低电平，输出就保持高电平，所以按住超过 1.1 s 时，要松手脉冲才结束。
+</Example>

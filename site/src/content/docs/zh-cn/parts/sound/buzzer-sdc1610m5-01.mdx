@@ -1,14 +1,61 @@
 ---
 title: "SDC1610M5-01"
-description: "SDC1610M5-01：有源电磁蜂鸣器。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中比较 SDC1610M5-01 在 5 V 和 7 V 下的表现，观察声音变响时音调如何降低，再看看为什么接上 3 V 电源时蜂鸣器不响。"
 part: buzzer-sdc1610m5-01
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="buzzer-sdc1610m5-01" />
 
+SDC1610M5-01 是一款有源电磁蜂鸣器。接上 5 V 直流电源，它就会持续发出频率约为 2.4 kHz 的声音。把电压升到 7 V，声音变响了，音调却降低了。
+
 ## 引脚
 
-<Pinout id="buzzer-sdc1610m5-01" />
+<Pinout id="buzzer-sdc1610m5-01" notes={{
+  "1": "正极（+），接直流电源正端。额定电压为 5 V。",
+  "2": "负极（−），接电源负端。5 V 供电时若把两脚接反，蜂鸣器不会发声。",
+}} />
+
+## 工作原理
+
+蜂鸣器内部的振荡电路使线圈中流过脉冲电流，变化的磁场引起振动。因此，即使两端的电压保持稳定，蜂鸣器也能持续发声。
+
+每秒振动的次数决定音调的高低。振动引起的空气压力变化越大，声压就越大。对 SDC1610M5-01 来说，即使内部电路的振荡频率降低，声压也可能增大。
+
+## 在仿真器中
+
+运行仿真，选中 BZ1，打开 *Properties → Sound*。*Tone* 显示发声频率，*Supply* 显示两脚之间的电压。分别用 5 V 和 7 V 供电时，BZ1 上方的弧线看起来一样。要看出差别，可以比较 *Level at 10 cm* 一栏的读数。这里显示距蜂鸣器 10 cm 处的 A 计权声压级，单位为 dB(A)，与 TDK 手册使用的单位相同。
+
+### 模型与数据手册
+
+| 5 V 直流供电 | εmul | TDK 手册第 3 页 |
+| --- | --- | --- |
+| 发声频率 | 2426 Hz | 2400 Hz ± 20% |
+| 10 cm 处声压级 | 90.2 dB(A) | 最低 85 dB(A) |
+| 平均电流 | 19.5 mA | 最大 30 mA |
+
+表中的规格限值适用于额定电压 5 V。电压变化时，εmul 根据 [TDK 的 SDC 系列产品目录第 3 页](https://product.tdk.com/en/system/files/dam/doc/product/sw_piezo/sw_piezo/em-buzzer/catalog/electromagnetic_buzzer_sdc_en.pdf#page=3)的三张图计算各项读数。每张图都要看标有 **SDC1610M5-01** 的曲线，另一条曲线对应的是 12 V 型号。模型没有考虑不同样品之间的差异，也没有模拟安装方式对声压的影响。
+
+TDK 规定的工作电压为 **4–8 V**。εmul 估算的起振电压为 3.2 V，电压降到 2.88 V 以下才会停振。因此，仿真中的蜂鸣器接上 3.3 V 也能发声，同时会出现欠压警告。
+
+实物内部的线圈是感性负载。TDK 在手册第 5 页建议给蜂鸣器并联保护[二极管](part:diode)。εmul 把这款有源蜂鸣器模拟为脉冲负载，模型中没有代表线圈的[电感](part:inductor)，因此下面的示例省略了保护二极管。
+
+## 示例
+
+<Example id="buzzer-sdc1610m5-01-rated" title="读取 5 V 下的发声频率和声压级">
+将[直流电源](part:dc-source) G1 的电压设为 5 V，内阻设为 0.1 Ω，最大电流设为 1 A。沿红色导线找到 BZ1 上标有加号的引脚，再沿黑色导线回到 G1。记下 *Sound* 面板上的两个读数，分别是 2.426 kHz 和 90.2 dB(A)。为什么图中 *Supply* 显示的是 4.996 V？截图时恰好有约 39 mA 的脉冲电流流过，在电源内阻上产生了约 4 mV 的压降。对多个周期取平均，电流只有约 19.5 mA。
+</Example>
+
+<Example id="buzzer-sdc1610m5-01-higher" title="声音更响，音调更低">
+只把 G1 的电压改为 7 V。声压级升到 91.8 dB(A)，增加了约 1.6 dB。再把 *Tone* 一栏与上一次的读数作比较。现在的频率为 2.341 kHz，意味着内部电路每秒少振荡约 85 次，所以音调降低了。
+
+在 *Readings* 选项卡里，电流脉冲达到约 49 mA 时，振荡电路的瞬时功率可达额定功率的 133%。两个脉冲之间，电流又降到接近零。模型会计算热量随时间的积累，这里测得的平均电流约为 24.6 mA。
+</Example>
+
+<Example id="buzzer-sdc1610m5-01-below" title="为什么一开始就接 3 V 电源，蜂鸣器不响">
+停止仿真，将 G1 设为 3 V，再重新运行。红色导线仍接在正极，*Supply* 显示 3.000 V，但弧线消失了。警告信息解释了为什么面板上没有 *Tone* 和 *Level at 10 cm* 这两行读数。内部电路需要 3.2 V 才能起振。如果先用 5 V 让蜂鸣器响起来，电压随后降到 3 V，蜂鸣器仍会继续响，因为 3 V 还高于 2.88 V 的停振阈值。这两种情况中的 3 V 都低于 TDK 规定的工作电压下限 4 V。
+</Example>

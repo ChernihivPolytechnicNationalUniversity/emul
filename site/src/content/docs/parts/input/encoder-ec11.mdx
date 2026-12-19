@@ -1,14 +1,111 @@
 ---
 title: "Rotary encoder EC11E"
-description: "Rotary encoder EC11E: Rotary encoder with push switch. Pins, behaviour and limits of the simulated part in εmul."
+description: "Rotary encoder EC11E in εmul: quadrature A and B contacts, detents and pulses, optional contact bounce and the push switch."
 part: encoder-ec11
+notParts: [switch]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="encoder-ec11" />
 
+The EC11E is a knob that turns without end and clicks from one detent to the next. Inside are not sensors but plain contacts: two of them open and close in a pattern that tells a microcontroller how far and which way the knob went, and a third [switch](part:switch) is the push button on the shaft. This page is for the bare ALPS encoder, which has no resistors on it.
+
 ## Pinout
 
-<Pinout id="encoder-ec11" />
+<Pinout id="encoder-ec11" notes={{
+  A: "Phase A contact to C. Closes first when the knob turns clockwise. Needs a pull-up resistor.",
+  C: "Common of the A and B contacts. Wire it to ground.",
+  B: "Phase B contact to C. Closes second when the knob turns clockwise. Needs a pull-up resistor.",
+  D: "One side of the push switch. The switch is separate from A, B and C.",
+  E: "Other side of the push switch. It closes D to E while the shaft is pressed.",
+}} />
+
+## How it works
+
+### Two contacts in quadrature
+
+The shaft carries a contact pattern that sweeps over two contacts, A and B, both tied to the common pin C. While the knob turns, A and B open and close in the same rhythm, but B is shifted by a quarter of a cycle against A. Both open, A closed, both closed, B closed with A open again: this is a two-bit Gray code, and it repeats every full cycle (one *pulse*). Which of the two contacts changes first tells the direction. Turned clockwise, A closes before B and opens before B; turned the other way, B leads.
+
+A microcontroller does not need to measure any voltage level for this: on every edge of one line it reads the other, or it feeds both lines to a counter peripheral built for quadrature signals.
+
+### Detents and pulses
+
+A detent is one click of the knob; a pulse is one full cycle of A and B. The EC11E exists in three versions that differ in these two numbers:
+
+| Part | Detents per turn | Pulses per turn | Angle per detent |
+| --- | --- | --- | --- |
+| EC11E15244G1 | 30 | 15 | 12° |
+| EC11E09244BS | 18 | 9 | 20° |
+| EC11E18244AU | 36 | 18 | 10° |
+
+Each of them has half as many pulses as detents, so one detent is half a cycle. The knob rests at a detent with both contacts open or both closed, alternately: two clicks make one full cycle. All three versions listed here have the push switch.
+
+### Pull-ups are yours to add
+
+A contact is only a switch: closed, it ties its pin to C, and open, it leaves the pin floating. To get a logic level out of it, tie C to [ground](part:ground) and give each of A and B a [resistor](part:resistor) to the supply, a pull-up. Open contact: the line sits at the supply voltage. Closed contact: the line is pulled to ground. Many microcontrollers have pull-ups of their own that can do this job; a bare encoder brings none. The [KY-040](part:ky-040) module has pull-ups on its board.
+
+### The push switch
+
+D and E are the two ends of a normally open switch under the shaft, a single-pole single-throw contact in the catalogue. It shares nothing with A, B and C, so you can use it with its own pull-up, or leave the pins off altogether.
+
+## In the simulator
+
+### Turning the shaft
+
+The knob is drawn on the part, with a curved arrow on either side. Click the right arrow to turn one detent clockwise and the left arrow to turn one detent anticlockwise; the pointer on the knob moves by one detent's angle, and hovering the knob shows how many detents it has been turned. It works while the circuit runs. Clicks that come faster than the shaft can follow are queued and played one after the other. The small ⏎ button on the shaft is the push switch: it closes D to E while it is pressed.
+
+The shaft does not jump. In εmul the contacts walk through the code one quarter-cycle at a time, as if the shaft turned at 360° per second. A quarter-cycle then takes $1/(4 \cdot \text{pulses})$ seconds:
+
+| Part | Quarter-cycle | One detent | Full cycle |
+| --- | --- | --- | --- |
+| EC11E15244G1 | 16.7 ms | 33.3 ms | 66.7 ms |
+| EC11E09244BS | 27.8 ms | 55.6 ms | 111 ms |
+| EC11E18244AU | 13.9 ms | 27.8 ms | 55.6 ms |
+
+In εmul, from rest, a clockwise detent closes A first and B a quarter-cycle later; a counter-clockwise one closes B first. Two detents in one direction bring both contacts back to open.
+
+### Contacts
+
+In εmul every closed contact has the resistance set by *Contact resistance* in the inspector, 2.14 kΩ by default. The push switch has 100 mΩ. With a 10 kΩ pull-up on 3.3 V, a closed A or B line sits at 0.57 V and an open one near the supply voltage (3.0 V in the first example, because the logic analyser's own input leads to ground through 100 kΩ). Each of the A and B contacts has a current rating of 10 mA and the push switch 100 mA; a contact that carries more shows a load above 100 %, and εmul does not burn it open.
+
+The inspector also lets you pick the *Part* from the table above.
+
+### Contact bounce
+
+Contact bounce is off by default. Switched on in the inspector, with a *Bounce time* of 2 ms by default, every make and every break of A, B and the push switch comes as a burst. A burst holds 3 to 9 impacts where they fit in the bounce time, is different at every edge but the same every time you run the circuit, ends no later than the bounce time after the edge, and leaves the contact where the shaft put it.
+
+### Model and datasheets
+
+The model follows the ALPS EC11E catalogue (update 2510). Where the catalogue and εmul differ or are silent:
+
+| Item | Catalogue | εmul |
+| --- | --- | --- |
+| Detents and pulses | three versions, as above | the same three versions |
+| Contact rating | 10 mA, minimum 1 mA | 10 mA, minimum not checked |
+| Push switch contact | 100 mΩ max, new | 100 mΩ, always |
+| Output at the detent | A and B, or A only | A and B, alternately |
+| Life | 15,000 cycles | no wear |
+
+- **Minimum current.** The catalogue gives 1 mA as the minimum operating current for the contacts. A 10 kΩ pull-up on 3.3 V carries only about 0.27 mA through a closed contact, and εmul does not complain.
+- **Waveform.** The catalogue draws no waveform, so the phase order (A leads clockwise) and the alternating resting states are εmul's choice: check them against a real part.
+- **Contact resistance.** The catalogue gives no resistance for the rotary contacts. The 2.14 kΩ default is εmul's own choice, not a catalogue value.
+- **Chatter and noise.** Bounce is a plain burst of edges. Real sliding noise and chatter waveforms are not modelled, nor are detent torque and push force.
+- **Temperature.** The catalogue gives −40 °C to +85 °C and εmul ignores temperature.
+
+## Examples
+
+<Example id="encoder-ec11-direction" title="Direction from the order of A and B">
+Two 10 kΩ [resistors](part:resistor) pull lines A and B up to 3.3 V, C goes to ground, and a [logic analyser](part:logic-analyser-8ch) watches both lines: in the Logic tab the brown trace of channel CH1 is line A and the purple trace of channel CH7 is line B. Click the clockwise arrow twice and pause: the upper pair of traces is the result. Both lines start high, A falls first and B follows a quarter-cycle (17 ms) later, then A rises and B rises after it. Turning the knob counter-clockwise twice gives the lower pair, where B leads A. A program reads the direction from exactly this: which line is already low when the other one falls.
+</Example>
+
+<Example id="encoder-ec11-push-switch" title="The push switch is a separate contact">
+The push switch lives on pins D and E and has nothing to do with the rotation. Here D and E close a loop from 3.3 V through a 150 Ω [resistor](part:resistor) and a red [LED](part:led) to ground; A, B and C stay unwired. In the screenshot the ⏎ button on the shaft is held down, so the loop is closed: the LED takes 9.35 mA, which is 1.40 V across the resistor and 1.90 V across the LED, and the switch itself drops under a millivolt. Release the button and the LED goes out, whatever the knob does. The same two pins serve a microcontroller input with a pull-up to read the press.
+</Example>
+
+<Example id="encoder-ec11-contact-bounce" title="Contact bounce on A and B">
+The same circuit as the first lesson, but with *Contact bounce* switched on in the inspector, and the analyser zoomed to 50 ms. One clockwise detent from rest closes A and then B, 17 ms apart, as before. This time each edge is a burst of closely spaced pulses that lasts about 1 to 2 ms, the 2 ms bounce time at most, and then settles. A program that counts every edge would count several steps for one click. Either read the lines only at a slower rate than the bursts last, or ignore any new edge for a few milliseconds after the last one. The bursts are drawn from a fixed random sequence, so the same click gives the same picture every time.
+</Example>

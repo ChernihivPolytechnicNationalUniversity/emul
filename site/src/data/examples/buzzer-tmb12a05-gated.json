@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "buzzer-tmb12a05",
+  "ground",
+  "pulse-source"
+ ]
+}

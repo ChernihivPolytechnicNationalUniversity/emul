@@ -1,14 +1,116 @@
 ---
 title: "Diode"
-description: "Diode in εmul: pins, behaviour and limits of the simulated part."
+description: "Diode in εmul: a Shockley junction with an adjustable forward voltage, a constant leakage, and ratings that short it when passed."
 part: diode
+notParts: [switch, capacitor]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="diode" />
 
+A diode passes current one way and blocks it the other. In εmul it is a silicon small-signal diode, the 1N4148 by default: it conducts from anode to cathode once about 0.7 V is across it, leaks almost nothing the other way, and breaks into a short when its current, surge or reverse voltage ratings are passed.
+
 ## Pinout
 
-<Pinout id="diode" />
+<Pinout id="diode" notes={{
+  A: "Anode, pin 1. Current flows in here when the diode conducts; it has to be the more positive side.",
+  K: "Cathode, pin 2, the side drawn with the bar. Current flows out here; on the real part a band marks it.",
+}} />
+
+## How it works
+
+A diode is a p-n junction. With the anode positive the junction is forward biased: below a threshold only a tiny current flows, and then it grows exponentially, so a small rise in voltage brings a large rise in current. For silicon the threshold sits around 0.6 to 0.7 V. The onsemi 1N914 datasheet, for instance, lists 0.62 to 0.72 V at 5 mA for its 914B and 4448 types. With the cathode positive the junction is reverse biased and passes only a leakage of nanoamps, until the reverse breakdown voltage (100 V at 100 µA for the 1N4148) is reached.
+
+Two things follow in every circuit. A diode drops about 0.7 V whatever the current, so it cannot be put straight across a source: a [resistor](part:resistor) has to limit the current, as it does for an [LED](part:led), whose page gives the diode equation behind all this. And it works as a one-way valve, which is used in three ways: to rectify AC into pulses of one polarity, to block a supply connected the wrong way round, and to give the current of an [inductor](part:inductor) a path when it is switched off.
+
+For a diode fed from a supply $V_S$ through a resistor, the current follows from the drop $V_F$:
+
+$$
+I = \frac{V_S - V_F}{R}
+$$
+
+A real diode also takes time to [switch](part:switch) off, because charge stored in the junction has to leave first: the reverse recovery time, at most 4 ns in the onsemi datasheet for the 1N4148 and 4 to 8 ns in Vishay's, depending on the test. The junction also acts as a [capacitor](part:capacitor), up to 4 pF at 0 V reverse in both.
+
+## In the simulator
+
+The model is the same Shockley junction as in the [LED](part:led), with the same emission coefficient $n = 1.8$ and thermal voltage $V_T = 25.852\ \text{mV}$. The difference is in how its current is set: the saturation current $I_S$ is chosen so that the diode carries exactly 10 mA at the *Forward voltage* field. Fields in the inspector:
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Part | 1N4148 | A label, changes no number |
+| Forward voltage | 0.7 V | Drop at 10 mA, 0.2 to 1.2 V |
+| Max average forward current | 300 mA | Heats it, see below |
+| Surge current (IFSM) | 4 A | Above it the part breaks |
+| Max reverse voltage | 100 V | Above it the part breaks |
+
+At the default 0.7 V the drop rises by $n V_T \ln 10 \approx 107\ \text{mV}$ for every tenfold increase in current:
+
+| Current | Drop |
+| --- | --- |
+| 0.1 mA | 0.49 V |
+| 1 mA | 0.59 V |
+| 10 mA | 0.70 V |
+| 100 mA | 0.81 V |
+| 300 mA | 0.86 V |
+
+- **Reverse.** The reverse current is the constant $-I_S$, 2.9 nA at the default: it does not grow with the voltage and there is no breakdown knee. Reading the part at 9 V and at 99 V reverse gives the same 2.9 nA. This matters in series: with a part that leaks even less, such as an εmul [LED](part:led), whose leakage is about $10^{-20}$ A, the diode's 2.9 nA drops almost all of the reverse voltage across the LED, not across the diode. A blue LED behind a reversed 1N4148 was still broken by 9 V. Give such a diode a load that conducts, as a resistor does.
+- **Heating.** The heat follows the size of the current itself, not its square, smoothed with a 3 s time constant, so brief peaks count by their average. The part fails when that passes the *Max average forward current*. At 393 mA, 1.31 times the rating, εmul broke it after more than 3 s and before 5 s. At 596 mA, twice the rating, after more than 1.8 s and before 2.5 s. An overloaded part is flagged before it breaks.
+- **Surge.** A current above *Surge current* breaks the part at once, with a surge-current message. A 5 V source with its 0.5 Ω internal resistance, through a further 0.1 Ω, would push about 8 A and broke it.
+- **Reverse voltage.** A reverse voltage above *Max reverse voltage* breaks it at once; a forward voltage never counts. At 99 V the part held, at 120 V it broke.
+- **How it fails.** Always short: the part becomes 0.01 Ω between the pins and εmul draws it as burnt out.
+- **Not modelled.** The forward voltage does not change with temperature, there is no series resistance, no junction capacitance, no reverse recovery and no breakdown conduction. A diode in εmul switches off instantly.
+- **Readings.** Select the diode while the circuit runs to read its voltage, current and the share of its rating in use.
+
+### Model and datasheets
+
+| Property | εmul | onsemi 1N914/D | Vishay 81857 |
+| --- | --- | --- | --- |
+| $V_F$ at 10 mA | 0.70 V | max 1.0 V | max 1 V |
+| Continuous $I_F$ | 300 mA | 300 mA | 300 mA |
+| Average $I_F$ | 300 mA | 200 mA | 150 mA |
+| Surge $I_{FSM}$ | 4 A | 4 A, 1 µs; 1 A, 1 s | 2 A, 1 µs |
+| Reverse voltage | 100 V | 100 V repetitive | 75 V; 100 V repet. |
+| Leakage | 2.9 nA | max 25 nA, 20 V | max 25 nA, 20 V |
+
+Where they disagree:
+
+- **Forward voltage.** The datasheets give only a maximum of 1 V at 10 mA for the 1N4148; εmul's 0.70 V is the model's default, and at 5 mA it gives 0.67 V, inside the 0.62 to 0.72 V onsemi lists for its 914B and 4448 types. The model has no spread between parts.
+- **Average current.** The *Max average forward current* of 300 mA is the datasheets' continuous DC current. Their average rated current is 150 mA (Vishay) or 200 mA (onsemi), so a diode that εmul keeps alive at 250 mA is out of rating for a real one.
+- **Surge.** εmul's 4 A is onsemi's figure for a 1 µs pulse; Vishay allows 2 A. The model does not look at pulse length, so a current of 2 to 4 A is allowed for as long as the heating rule lets it live, a few tenths of a second, while onsemi allows only 1 A for a second.
+- **Reverse voltage.** εmul breaks at 100 V, the repetitive peak; Vishay's continuous reverse voltage is 75 V.
+- **Leakage.** Real leakage grows with the voltage and with temperature: both datasheets allow 5 µA at 75 V and 50 µA at 150 °C and 20 V. εmul's is a fixed 2.9 nA.
+- **Switching.** Reverse recovery and junction capacitance are in both datasheets and not in the model.
+
+## Examples
+
+<Example id="diode-forward-drop" title="The drop hardly depends on the current">
+A 5 V source feeds two branches, each a [resistor](part:resistor) in series with a 1N4148, and a [voltmeter](part:voltmeter) reads the voltage across each diode. The left resistor is 10 kΩ and lets 0.44 mA through; the right one is 330 Ω and lets 13.0 mA through, about 29 times more. Look at the two readings: the diode drops 555 mV on the left and 712 mV on the right. A 29-fold change in current moved the drop by only 157 mV, because the current in the model grows exponentially with the voltage. The resistor takes the rest, and Ohm's law gives the current. For the left branch:
+
+$$
+I = \frac{5\ \text{V} - 0.555\ \text{V}}{10\ \text{k}\Omega} \approx 0.44\ \text{mA}
+$$
+
+That is why a designer guesses 0.7 V for a diode before computing the resistor, and is rarely far off. Select D1 or D2 while it runs to read the same numbers from the part.
+</Example>
+
+<Example id="diode-or-supplies" title="Two supplies share one load through diodes">
+A 9 V and a 5 V source each feed the same 1 kΩ load through a 1N4148, with a [voltmeter](part:voltmeter) across each diode and across the load. The load sits at 8.30 V: the higher source wins, minus the 0.69 V its diode drops at the 8.3 mA load current. Look at the lower diode: it reads −3.30 V, the 8.30 V at the load against the 5 V source. It is reversed and blocks, so the 5 V source supplies only about 0.3 µA, the leakage and the meter, and the 9 V source cannot push current back into it. Without the diodes the two sources would be wired together and fight. This is how a board takes power from either of two supplies, and it shows the cost of a diode too: the load gets 0.7 V less than the supply it follows. If the 9 V source is removed or fails, D2 takes over and the load drops to about 4.3 V.
+
+$$
+V_{\text{load}} = 9\ \text{V} - 0.69\ \text{V} \approx 8.3\ \text{V}, \qquad V_{\text{D2}} = 5\ \text{V} - 8.3\ \text{V} = -3.3\ \text{V}
+$$
+</Example>
+
+<Example id="diode-half-wave" title="A half-wave rectifier on the scope">
+A 6 V RMS, 50 Hz [AC source](part:ac-source) feeds a 1 kΩ load through a diode. The scope shows two traces against [ground](part:ground): the orange one at the source, the blue one at the load. Look at the positive half-cycles: the blue trace follows the orange one a little below it, and during the negative half-cycles blue stays flat at 0 V because the diode blocks. The source peak is the RMS value times the square root of two, and the load peak is lower by the diode's drop at that current:
+
+$$
+V_{\text{peak}} = 6\ \text{V} \cdot \sqrt{2} = 8.49\ \text{V}, \qquad 8.49\ \text{V} - 0.69\ \text{V} \approx 7.8\ \text{V}
+$$
+
+The scope readouts, 8.48 V and 7.79 V, match. The reversed diode holds up to 8.5 V, far below its 100 V rating. The load gets pulses of one polarity only, whose average is about $7.8\ \text{V}/\pi \approx 2.5$ V. Each period takes 20 ms, two divisions at 10 ms per division. The screenshot joins the circuit with εmul's scope panel.
+</Example>

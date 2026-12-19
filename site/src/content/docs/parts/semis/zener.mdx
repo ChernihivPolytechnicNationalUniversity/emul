@@ -1,14 +1,105 @@
 ---
 title: "Zener diode"
-description: "Zener diode in εmul: pins, behaviour and limits of the simulated part."
+description: "Zener diode in εmul: a breakdown voltage you set, read at 5 mA, a 0.7 V forward drop, and a power rating that shorts it when passed."
 part: zener
+notParts: [supply, switch]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="zener" />
 
+A zener diode is used the wrong way round on purpose. Connected like an ordinary [diode](part:diode) it conducts at about 0.7 V, but with its cathode made positive it blocks only up to its zener voltage, then conducts hard and holds the voltage across it almost constant. That makes it a cheap voltage reference and a simple regulator. In εmul you set the zener voltage and the power rating; the part reads its rated voltage at 5 mA and fails short when its power rating is passed.
+
 ## Pinout
 
-<Pinout id="zener" />
+<Pinout id="zener" notes={{
+  A: "Anode, pin 1. Normally the lower-voltage side: in a regulator it goes to ground.",
+  K: "Cathode, pin 2, the bent-bar side. Normally the higher side: breakdown starts at the zener voltage above A.",
+}} />
+
+## How it works
+
+A zener diode is a p-n junction made so that its reverse breakdown is sharp and happens at a chosen voltage. In the reverse direction the junction blocks almost everything until the voltage reaches the zener voltage $V_Z$; there the current rises steeply while the voltage hardly moves. The breakdown voltage also drifts with temperature. In the Vishay BZX55 datasheet the coefficient is negative for low-voltage parts (-0.09 to -0.06 %/K at 2.4 V), near zero at 5.1 V (-0.02 to 0.02 %/K) and positive for higher ones (0.03 to 0.1 %/K at 10 V).
+
+The steepness is the dynamic resistance $r_Z = \Delta V / \Delta I$. The BZX55C5V1 has at most 35 Ω at 5 mA, and at 1 mA, in the bend of the curve, up to 550 Ω. The smaller it is, the better the part holds its voltage.
+
+The standard use is a shunt regulator: a series [resistor](part:resistor) $R_S$ from a higher supply, the zener across the load, anode to [ground](part:ground), cathode to the positive side. The zener takes whatever current the load leaves over:
+
+$$
+I_Z = \frac{V_{in} - V_Z}{R_S} - I_{load}
+$$
+
+It only regulates while this is positive and large enough to stay above the knee. The same equation sets the power in the zener, $P \approx V_Z \cdot I_Z$, which is the limit that matters: BZX55 parts are rated 500 mW, with the lead 4 mm long and the surroundings at 25 °C. In the forward direction the zener is an ordinary silicon diode; the [diode](part:diode) page explains that branch.
+
+## In the simulator
+
+Breakdown is a second junction of the same kind, mirrored and offset by the zener voltage, so the reverse branch rises exponentially just as the forward branch does. The forward branch is the Shockley junction of the [diode](part:diode) page, with emission coefficient $n = 1.5$ instead of 1.8, and it is not adjustable: 0.70 V at 10 mA. Fields in the inspector:
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Zener voltage | 5.1 V | Voltage at 5 mA in breakdown |
+| Power rating | 0.5 W | 0.125, 0.25, 0.5, 1, 2 or 5 W |
+
+- **Rated voltage.** The offset is set so that the part reads the zener voltage at 5 mA, where the datasheet measures it. A 5.1 V part gave 5.10 V at 5.00 mA, a 12 V part 12.0 V at 5.9 mA, a 3.3 V part 3.29 V at 4.1 mA.
+- **The knee.** Each tenfold step of current costs $n V_T \ln 10 \approx 89\ \text{mV}$, so the knee is sharp, and the dynamic resistance is $n V_T / I$: 7.9 Ω at 5 mA, 38 Ω at 1 mA. A 5.1 V part read:
+
+| Voltage across it | Current |
+| --- | --- |
+| 4.50 V | 0.95 nA |
+| 4.80 V | 2.1 µA |
+| 4.93 V | 67 µA |
+| 5.10 V | 5 mA |
+| 5.20 V | 68 mA |
+
+- **Below the knee.** The leakage is a few nanoamps at most: 1 V and 3 V read 0.
+- **Forward.** 0.70 V at 10 mA, 0.61 V at 1 mA, 0.79 V at 97 mA, 0.81 V at 190 mA.
+- **Heating.** The heat follows the power $V \cdot I$ in either direction, smoothed with a 3 s time constant like the diode's heating, and the part fails when it passes the *Power rating*. 145 % of the rating held for 3.4 s and broke before 3.6 s; 211 % held 1.8 s and broke before 2.0 s; 114 % was still running after 6 s, flagged as overloaded; 65 % ran for 12 s untouched.
+- **Reverse voltage.** There is no reverse voltage rating: a zener is meant to break down, so only the power counts.
+- **How it fails.** Short: 0.01 Ω between the pins, so a regulator's output drops to the millivolts, and the part is drawn burnt out.
+- **Not modelled.** Voltage tolerance, the temperature coefficient of $V_Z$, noise and the derating of the power rating with temperature or lead length.
+- **Readings.** Select the part while the circuit runs to read its voltage, current and the share of the power rating in use.
+
+### Model and datasheets
+
+| Property | εmul | Vishay BZX55C5V1 |
+| --- | --- | --- |
+| $V_Z$ at 5 mA | 5.10 V | 4.8 to 5.4 V (B: 5.0 to 5.2) |
+| $r_Z$ at 5 mA | 7.9 Ω | max 35 Ω (B: 60 Ω) |
+| $r_Z$ at 1 mA | 38 Ω | max 550 Ω |
+| Leakage at 1 V | about 0 | max 0.1 µA |
+| Temperature coefficient | none | -0.02 to 0.02 %/K |
+| Power | 0.125 to 5 W | 500 mW |
+| Forward voltage | 0.81 V, 190 mA | max 1.5 V, 200 mA |
+
+Where they disagree:
+
+- **Tolerance.** The datasheet gives two grades: C, 4.8 to 5.4 V, and B, 5.0 to 5.2 V. εmul's part is exact, so a real regulator will land somewhere inside the band, not on 5.10 V.
+- **Sharpness.** The model's knee is far sharper than the datasheet's maximum: 38 Ω against 550 Ω at 1 mA. The datasheet figures are maxima, and the model's are the junction law, not a measured curve; a real part may hold its voltage worse at low current.
+- **Test current.** εmul reads every zener voltage at 5 mA, while the datasheet uses 2.5 mA for 39 V and above.
+- **Temperature.** The model's voltage is the same hot or cold; the datasheet's coefficient of up to 0.1 %/K moves a 10 V part by up to 0.1 V over 10 K.
+- **Power.** The 500 mW is for 25 °C and 4 mm leads. The model rates a part at any of six fixed values and does not derate.
+- **Forward.** The datasheet only bounds the forward drop at 200 mA by 1.5 V.
+
+## Examples
+
+<Example id="zener-shunt-regulator" title="A shunt regulator and its numbers">
+A 12 V source feeds a 1 kΩ load through a 470 Ω resistor, and a 5.1 V zener sits across the load, cathode up. The [voltmeter](part:voltmeter) reads 5.125 V on the load, not 12 V. The resistor carries the same current whatever the load takes: with the output at 5.125 V it drops $12 - 5.125 = 6.875$ V, and Ohm's law gives the total current:
+
+$$
+I = \frac{12\ \text{V} - 5.125\ \text{V}}{470\ \Omega} \approx 14.6\ \text{mA}
+$$
+
+The load takes 5.1 mA and the [ammeter](part:ammeter) in the zener branch reads 9.49 mA, the rest. That is the load line of the circuit: the output sits where the zener curve meets the line $V = 12\ \text{V} - 470\ \Omega \cdot I$. Select D1 to read its power, 48.7 mW, a tenth of its rating.
+</Example>
+
+<Example id="zener-regulation-limit" title="Where the regulation stops">
+Two copies of the same regulator, 12 V through 470 Ω into a 5.1 V zener, differ only in the load: 1 kΩ on the left, 220 Ω on the right. The left output is 5.125 V. The right one is 3.82 V, no longer regulated. The series resistor can supply at most $(12 - 5.1)/470 = 14.7$ mA, and 220 Ω wants 17.4 mA even at 3.82 V, so nothing is left for the zener, which stays below its knee and carries almost nothing. Then the circuit is just a divider, $12 \cdot 220 / (470 + 220) = 3.83$ V. The same happens when the input falls: with the 1 kΩ load, 8 V in still gives 5.05 V and 24 V in gives 5.18 V, a threefold input change for 0.13 V, but at 6 V in the output sags to 4.08 V. Regulation holds while the supply can push the load current and keep the zener above the knee.
+</Example>
+
+<Example id="zener-overpower" title="Too little series resistance breaks the zener">
+Both branches are 12 V through a series resistor into a 5.1 V, 0.5 W zener with a voltmeter across it. On the left the resistor is 470 Ω: the zener carries 14.2 mA, about 73 mW (below the ideal 14.6 mA because the source's 0.5 Ω internal resistance lets its terminal sag to 11.8 V under the 372 mA both branches draw), and the voltmeter reads 5.14 V. On the right it is 33 Ω, so the zener has to carry $(12 - 5.2)/33 \approx 0.2$ A, 1.06 W, about twice its rating. The heat builds up with a 3 s time constant, so it holds for almost two seconds, then breaks. D2 is drawn burnt, a short, and the voltmeter reads 3.6 mV: the output is now shorted to ground, and the resistor carries 360 mA. Choose the series resistor from the worst case: the highest input and no load put the whole current through the zener.
+</Example>

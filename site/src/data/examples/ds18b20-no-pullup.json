@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "arduino-nano",
+  "ds18b20",
+  "serial-terminal"
+ ]
+}

@@ -1,14 +1,117 @@
 ---
 title: "74HCT595"
-description: "74HCT595: 8-bit shift register, TTL inputs. Pins, behaviour and limits of the simulated part in εmul."
+description: "74HCT595 8-bit shift register in εmul: shift clock, storage latch, 3-state outputs, QH' for chaining, TTL input levels and limits."
 part: hct595
+notParts: [switch]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="hct595" />
 
+The 74HCT595 is an 8-bit shift register with a storage latch behind it, and its inputs accept TTL levels. Three signals from a microcontroller are enough to set eight outputs, and chips can be chained for more. In εmul it is a model of the datasheet's logic, clock timing, 3-state outputs and electrical limits, not just a table of bits.
+
 ## Pinout
 
-<Pinout id="hct595" />
+<Pinout id="hct595" notes={{
+  SER: "Serial data in. Its level is sampled on each rising edge of SRCLK and enters the first stage.",
+  SRCLK: "Shift clock. On its rising edge SER enters the first stage and every stage passes its bit on.",
+  SRCLR: "Active low. Clears the shift register at once; the storage register and QA–QH keep their bits.",
+  RCLK: "Storage clock. On its rising edge the shift register is copied to the storage register and QA–QH.",
+  OE: "Output enable, active low. High puts QA–QH in high impedance; QH' and the registers are untouched.",
+  QA: "Output 0: the bit that entered last. 3-state, off while OE is high.",
+  QB: "Output 1. 3-state, off while OE is high.",
+  QC: "Output 2. 3-state, off while OE is high.",
+  QD: "Output 3. 3-state, off while OE is high.",
+  QE: "Output 4. 3-state, off while OE is high.",
+  QF: "Output 5. 3-state, off while OE is high.",
+  QG: "Output 6. 3-state, off while OE is high.",
+  QH: "Output 7: the bit that entered first. 3-state, off while OE is high.",
+  "QH'": "Serial output of the last shift stage, never 3-state. Wire it to SER of the next chip to chain.",
+  VCC: "Supply, 4.5–5.5 V. Above 7 V the chip is destroyed.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+Inside are two 8-bit registers in a row. The **shift register** takes its input from SER: on every rising edge of SRCLK, SER enters the first stage and every stage hands its bit to the next one, so bits travel from QA towards QH. Eight clock pulses load a whole byte, one bit at a time, and the bit sent first ends up in QH.
+
+Behind it sits the **storage register**, which drives the output pins. It copies the shift register only on a rising edge of RCLK. That is the point of the chip: the outputs do not flicker while bits march through, they all change together when RCLK is pulsed. The clocks may be tied together, but then the storage register is one clock pulse behind the shift register.
+
+The outputs are 3-state: with OE high, QA–QH are disconnected and anything else on the same lines can drive them. QH' is different. It comes straight from the last shift stage and is never switched off, so wiring it to SER of a second chip, with SRCLK and RCLK shared, gives 16 bits on the same three wires. SRCLR low clears the shift register at once without a clock; the storage register keeps its bits until the next RCLK.
+
+An output gives about 6 mA at 5 V, enough for an [LED](part:led) behind a series [resistor](part:resistor), not for a motor. The inputs are TTL-compatible but still high-impedance: none may be left open, so tie SRCLR to VCC and OE to [ground](part:ground) when you do not use them. The [74HC595](part:hc595) has the same pinout and function with CMOS input levels and a 2–6 V supply.
+
+## In the simulator
+
+εmul models the function table, the 3-state outputs, the timing checks and the electrical limits. Select the chip while the circuit runs: the panel shows the Shift and Latch registers bit by bit, the supply voltage, and any warning.
+
+### Logic and clocks
+
+- Only rising edges count: SRCLK shifts, RCLK latches, falling edges do nothing.
+- While SRCLR is low the shift register is held at 0 and SRCLK pulses do nothing; QH' goes low.
+- If RCLK and SRCLK rise at the same instant, the storage register takes the value from before the shift, as on a real chip with tied clocks.
+- The chip counts as powered from VCC = 1.2 V and as off again below 0.8 V; those two numbers are εmul's own. Unpowered, every output is high impedance.
+- The datasheets do not say what the registers hold at power-up. εmul fills both with pseudo-random bits that differ from chip to chip, so latch a value before you rely on the outputs.
+- Outputs change a typical delay after the clock edge: 25 ns for RCLK to QA–QH and SRCLK to QH', 23 ns for SRCLR to QH', 30 ns for OE enabling or disabling the outputs. These delays do not change with the supply voltage.
+
+### Outputs and limits
+
+- QA–QH are CMOS drivers with an output resistance of 29 Ω at 4.5 V, QH' of 44 Ω. At 4.5 V an output carrying 6.25 mA sits at 4.32 V.
+- An output that carries more than 35 mA (QH': 25 mA) burns and fails open.
+- Current through VCC or GND above 70 mA, the datasheet's limit, only raises an over-rating alert in the panel. εmul breaks the supply path only at 0.5 A.
+- Every input has clamp [diodes](part:diode) to VCC and to ground; an input that carries more than 20 mA burns.
+
+### Supply and input levels
+
+VCC must be 4.5–5.5 V; outside it the panel warns, and above 7 V the chip is destroyed. Unlike the [74HC595](part:hc595), the input thresholds do not follow the supply. The datasheet guarantees a high at or above VIH = 2.0 V and a low at or below VIL = 0.8 V, and εmul [switches](part:switch) between them, at 1.6 V going up and 1.2 V going down, at any supply voltage.
+
+A level that sits between 0.8 V and 2.0 V for some time gives a warning, because on a real chip it is undefined. An open input also gives a warning. A 3.3 V output driving an input of this chip on 5 V is the usual case, and here it passes without any warning: 3.3 V is well above 2.0 V. The 74HC595 on 5 V needs 3.15 V at least, εmul interpolates 3.5 V for it, and the same 3.3 V signal makes its panel warn. Only the input side is TTL: the outputs are driven by the same kind of stage as the 74HC595's, with 29 Ω of output resistance.
+
+### Timing checks
+
+εmul checks the datasheet's minimum times and warns when the circuit breaks one; the chip keeps working. The values are Nexperia's 25 °C column and the same at every supply voltage in 4.5–5.5 V:
+
+| Check | Minimum |
+| --- | --- |
+| SRCLK, RCLK pulse width | 16 ns |
+| SRCLR pulse width | 20 ns |
+| SER set before SRCLK rising | 16 ns |
+| SRCLK rising before RCLK rising | 16 ns |
+| SRCLR high before SRCLK rising | 10 ns |
+| SER held after SRCLK rising | 3 ns |
+
+εmul has no separate maximum-frequency check: pulses that are too narrow are caught by the pulse-width check.
+
+### Model and datasheets
+
+Only the Nexperia 74HC_HCT595 datasheet covers the HCT part; Texas Instruments does not make a 74HCT595.
+
+| Quantity | εmul | Nexperia 74HCT595 |
+| --- | --- | --- |
+| VIH min, VIL max | 2.0 V, 0.8 V | 2.0 V, 0.8 V |
+| Output limit, QA–QH | 35 mA | 35 mA |
+| Output limit, QH' | 25 mA | 25 mA |
+| QA–QH high at 6 mA, 4.5 V | 4.32 V | min 3.7 V |
+| RCLK to QA–QH | 25 ns | typ 24 ns |
+
+Where they disagree or the model leaves something out:
+
+- **Input levels.** The datasheet guarantees operation only above VIH and below VIL. εmul switches at its own typical points, 1.6 V and 1.2 V, so a circuit can work in εmul that the datasheet does not promise.
+- **Output high level.** εmul gives the typical 4.32 V; the datasheet promises at least 3.7 V, so a real chip may sit lower.
+- **TTL supply current.** An input held at 2.0 V instead of VCC makes a real chip draw extra supply current (ΔICC in Table 6). εmul does not model it, nor the quiescent and dynamic supply current.
+- **Timing minimums and delays.** εmul uses the 25 °C column and the typical delay, never the maximum. Rise and fall times and the effect of the load on the delay are not modelled.
+- **Slow edges.** A slow input edge that can clock twice on a real chip is only reported as a warning; εmul never clocks twice.
+
+## Examples
+
+<Example id="hct595-3v3-drive" title="Driving a 5 V chip from 3.3 V logic">
+The 74HCT595 runs on 5 V (the +5 V rail, and VCC 5.00 V on the card of U1), but everything that drives it works at 3.3 V, like a 3.3 V microcontroller would. The card of the [pulse source](part:pulse-source) G2 on the right shows its high level, 3.3 V; G1 and G3 are set the same, and the two [logic states](part:logic-state) holding SRCLR and OE are 3.3 V too. G2 clocks SRCLK at 8 Hz, G1 holds SER high for three of every eight pulses, and G3 raises RCLK once a second, so QA, QB and QC light, as in the 74HC595 lesson. Look at what is missing: the card of U1 shows the Shift and Latch registers and no warning. The input needs 2.0 V for a high, so 3.3 V is far above it, and εmul switches at 1.6 V. Swap the part for a 74HC595 on the same 5 V supply and its card warns that 3.3 V lies between VIL and VIH, because that chip wants at least 3.15 V and εmul interpolates 3.5 V. This is why the HCT chip is the usual choice next to a 3.3 V microcontroller.
+</Example>
+
+<Example id="hct595-3v3-supply" title="A 74HCT595 on a 3.3 V supply">
+Here the chip itself runs on 3.3 V, with the same 3.3 V signals and the same three LEDs. The registers still fill and the LEDs on QA, QB and QC are lit, but dimmer than on 5 V: with 3.3 V behind them the outputs give about 2.4 mA, not 5 mA. The card of U1, beside the circuit, shows VCC 3.30 V and carries the warning "VCC 3.30 V is below the 4.50 V minimum". εmul does not stop the chip, but 4.5–5.5 V is the only supply range the datasheet promises, so a real chip may do anything at 3.3 V. The input levels cause no trouble, since the thresholds are fixed at 2.0 V and 0.8 V, and that is the trap: the logic looks fine and only the supply is wrong. A 3.3 V design needs the [74HC595](part:hc595), which accepts 2–6 V. Compare the two lessons: with HCT, the signals may be 3.3 V, the supply may not.
+</Example>

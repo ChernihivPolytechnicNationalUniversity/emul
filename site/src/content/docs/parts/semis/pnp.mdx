@@ -1,14 +1,104 @@
 ---
 title: "PNP transistor"
-description: "PNP transistor in εmul: pins, behaviour and limits of the simulated part."
+description: "PNP transistor in εmul: an Ebers-Moll model with fixed current gain, a collector resistance that sets V_CE(sat), and ratings that break it short."
 part: pnp
+notParts: [switch]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pnp" />
 
+In εmul the PNP transistor is the mirror image of the [NPN transistor](part:npn): a small current out of the base lets a collector current about $\beta$ times larger flow out of the collector, with the emitter at the most positive voltage. It is a generic part, so you set the gain, the collector resistance and the ratings in the inspector, and the default values are those of a BC557.
+
 ## Pinout
 
-<Pinout id="pnp" />
+<Pinout id="pnp" notes={{
+  B: "Base. The current out of it sets the collector current; it shows from about 0.6 V below the emitter.",
+  C: "Collector, drawn at the top. The load current flows out of it.",
+  E: "Emitter, drawn at the bottom, arrow pointing in. Its current leaves through the base and the collector.",
+}} />
+
+## How it works
+
+A PNP transistor works like the [NPN transistor](part:npn), which explains the two junctions, the three regions (cut-off, active, saturation) and the gain $I_C = \beta I_B$. Everything there holds here with the polarities reversed: the base–emitter junction, a [diode](part:diode), conducts once $V_{EB}$, the emitter voltage above the base, reaches about 0.6 to 0.7 V, and below about 0.5 V the transistor is cut off.
+
+As a switch the transistor is driven into saturation on purpose, with a base current larger than $I_C / \beta$ and a margin for the spread of $\beta$. The base [resistor](part:resistor) sets that current from the voltage $V_{low}$ the logic pulls the base to, below the emitter voltage $V_E$:
+
+$$
+R_B = \frac{V_E - V_{EB} - V_{low}}{I_B}
+$$
+
+### PNP: polarities and current directions
+
+These facts belong to the PNP type; the [NPN transistor](part:npn) mirrors all of them.
+
+- The emitter is the most positive pin, the collector is more negative than the emitter, and the base is about 0.6 to 0.7 V below the emitter.
+- The emitter current flows into the emitter, and leaves through the base and the collector. That is the direction of the arrow on the emitter, which points in toward the base.
+- A base pulled low, to 0.6 to 0.7 V below the emitter or lower, turns the transistor on. A base at the emitter voltage turns it off, so the base has to swing all the way up to the emitter's rail, and a logic level lower than that rail does not turn it off.
+- A load that has its other end on [ground](part:ground) is switched on its supply side (a high-side switch): the emitter is on the supply, the load sits between the collector and ground, and a low at the base turns the load on.
+
+## In the simulator
+
+εmul uses the Ebers-Moll transport model, in which the collector current is the difference of a forward and a reverse junction current:
+
+$$
+I_F = I_S\left(e^{\frac{V_{BE}}{V_T}} - 1\right) \qquad I_R = I_S\left(e^{\frac{V_{BC}}{V_T}} - 1\right)
+$$
+
+for an NPN. A PNP uses the same equations with every voltage and current reversed, so $V_{BE}$ and $V_{BC}$ are negative when it conducts. The constants are $I_S = 10^{-14}\ \text{A}$ and $V_T = 25.852\ \text{mV}$. The forward base current is $I_F / \beta$ and the reverse current gain is a fixed 3. What it includes and what it leaves out:
+
+- **Gain.** $\beta$ is a constant you set with the inspector slider, from 20 to 600, default 200. It does not change with collector current, collector voltage or temperature.
+- **Collector resistance.** The *Collector resistance* field, 5 Ω by default, puts a resistor in series with the collector. It sets $V_{CE(sat)}$: the drop is the 5 Ω times the collector current plus the junction's own few tens of millivolts.
+- **Readings.** Select the transistor while the circuit runs to read $V_{BE}$, the base current and the region. For a PNP the $V_{BE}$ reading is negative, about −0.7 V when it conducts, and the base current is shown as a magnitude. The region reads *cut-off* below 0.5 V of $V_{EB}$, *saturation* when the junction's own $V_{CE}$ (without the collector resistance) is under 0.3 V, and *active* otherwise; *reverse* shows when the collector junction conducts without the transistor being saturated.
+- **Ratings.** *Max collector current* is 100 mA, *Max Vce* is 45 V and *Max dissipation* is 500 mW. Past the current or power rating the part heats with a 35 ms time constant and breaks once the heat passes its rating; at 20 times the rating it breaks at once. A $V_{CE}$ above the voltage rating breaks it at once. A broken transistor becomes a short of about 0.01 Ω between collector and emitter.
+- **Not modelled.** There is no Early effect (the collector current in the active region does not depend on $V_{CE}$), no junction capacitance (so no switching time and no frequency limit), no temperature dependence and no emitter–base breakdown.
+
+### Model and datasheets
+
+The defaults are set for a BC557, and the part lists the Diotec BC556...BC559 and onsemi BC556B/BC557A, B, C/BC558B datasheets.
+
+| Quantity | εmul | BC557 datasheets |
+| --- | --- | --- |
+| Gain | constant, default 200 | $h_{FE}$ 110–800 at 2 mA |
+| $V_{EB}$ at 2 mA | 0.67 V | 0.55–0.75 V, typ. 0.62–0.66 V |
+| $V_{CE(sat)}$, 10 mA/0.5 mA | 0.11 V | typ. 0.075–0.08 V, max 0.3 V |
+| $V_{CE(sat)}$, 95 mA/5 mA | 0.53 V | 100 mA: 0.25 V typ., 0.65 V max |
+| Limits | 100 mA, 45 V, 500 mW | 100 mA, 45 V, 500 or 625 mW |
+| $V_{EBO}$ | no breakdown | 5 V (both) |
+
+Where they disagree:
+
+- **Gain.** The default 200 sits at the low end of the BC557B group (200–450 at 2 mA in the Diotec datasheet, 180–460 in onsemi's; group A about 110–220, group C 420–800). A real transistor of the same type may come in anywhere between 110 and 800 at 2 mA, and onsemi lists the typical gain of group B falling from 290 at 2 mA to 180 at 100 mA. εmul keeps the one value you set, which is why a design that works at gain 200 in εmul still needs a base current with margin.
+- **Saturation.** At 10 mA the model is within the datasheet range. At about 100 mA it gives 0.53 V, well above the typical 0.25 V and under the maximum of 0.65 V, because the fixed 5 Ω collector resistance alone drops about 0.5 V. For a transistor with a lower saturation resistance, lower the collector resistance in the inspector.
+- **Emitter–base voltage.** A base 10 V above the emitter, the reverse direction for a PNP, changes nothing in εmul. A real BC557 is rated for only 5 V there, so do not pull the base above the emitter by more than that in your own designs.
+- **Dissipation.** The default 500 mW is the Diotec value; onsemi gives 625 mW at an ambient of 25 °C. The limits row shows both.
+
+## Examples
+
+<Example id="pnp-high-side-switch" title="Switching an LED from the supply side">
+The symbol is drawn flipped, with the emitter on top, so that it faces the supply. The 0 V [DC source](part:dc-source) G1 stands for a logic output that is low. It pulls the base 0.72 V below the emitter, 0.91 mA flows out of the base through R2, and the transistor passes the current from the 5 V rail to the red [LED](part:led) and its 330 Ω resistor R1: a high-side switch, with the load between the collector and ground. The LED current is about 9.1 mA. The logic is inverted compared with the NPN: low is on. Set G1 to 5 V and the LED goes dark, because the base is level with the emitter and nothing flows. Select Q1 while it runs: $V_{BE}$ reads −0.72 V, negative for a PNP.
+
+$$
+R_B = \frac{V_E - V_{EB} - V_{low}}{I_C / 10} = \frac{5\ \text{V} - 0.72\ \text{V} - 0\ \text{V}}{0.91\ \text{mA}} \approx 4.7\ \text{kΩ}
+$$
+</Example>
+
+<Example id="pnp-rail-mismatch" title="A 5 V logic high does not turn it off">
+Two identical stages share a 12 V rail: the BC557 emitters are both on +12 V, each with a 4.7 kΩ base resistor and an LED with a 1 kΩ resistor in the collector circuit. The left base is driven to 5 V, the level of a 5 V logic high. The right base is driven to 12 V. The right LED is dark, as it should be: the base is level with the emitter. The left LED is on, with 10.0 mA, even though 5 V is "high": the base is still 7 V below the emitter, the junction conducts, and the base resistor lets 1.33 mA flow and drives the transistor into saturation with 86 mV across it. A PNP is only off when its base is within about 0.5 V of the emitter. With the base at 11.5 V the current is 2.5 µA, at 11.4 V it is 108 µA and at 11.3 V it is 1.5 mA. A logic output that is lower than the emitter's rail cannot turn a PNP off, so the base has to be driven from that rail or through another stage.
+
+$$
+I_B = \frac{12\ \text{V} - 0.72\ \text{V} - 5\ \text{V}}{4.7\ \text{kΩ}} \approx 1.3\ \text{mA}
+$$
+</Example>
+
+<Example id="pnp-npn-driver" title="Driving a PNP on 12 V from 5 V logic">
+An [NPN transistor](part:npn) Q2 solves the problem of the last lesson. G1 is a 5 V logic high: R4 gives Q2 a base current of 432 µA, and Q2 saturates (17 mV across it) and pulls the 22 kΩ resistor R3 to ground. R3 takes 512 µA out of the base node of the PNP Q1; the 10 kΩ resistor R1 supplies 72 µA of it from the rail, and 440 µA comes out of Q1's base, so Q1 saturates too and the LED gets 10 mA from the 12 V rail through its 1 kΩ resistor R2. Set G1 to 0 V and Q2 turns off, nothing pulls R3 down, and R1 holds the base of Q1 at 12 V, level with its emitter: Q1 is off and the LED is dark. The two inversions cancel, so a high turns the LED on again, and the pull-up R1 is what defines the base while Q2 is off.
+
+$$
+I_{B(Q1)} = \frac{12\ \text{V} - 0.72\ \text{V} - 0.02\ \text{V}}{22\ \text{kΩ}} - \frac{0.72\ \text{V}}{10\ \text{kΩ}} \approx 440\ \mu\text{A}
+$$
+</Example>

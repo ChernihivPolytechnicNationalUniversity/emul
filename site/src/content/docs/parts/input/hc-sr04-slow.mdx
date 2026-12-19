@@ -1,14 +1,76 @@
 ---
 title: "HC-SR04 (slow revision) ultrasonic sensor"
-description: "HC-SR04 (slow revision) ultrasonic sensor: HC-SR04, 2.25 ms delay. Pins, behaviour and limits of the simulated part in εmul."
+description: "The slow HC-SR04 revision in εmul: ECHO rises 2.25 ms after the trigger instead of 450 µs, and what that does to timeouts and measurement rate."
 part: hc-sr04-slow
+verified: 2026-12-19
+notParts: [switch]
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="hc-sr04-slow" />
 
+This is an [HC-SR04](part:hc-sr04) clone that answers late. The pins, the 10 µs trigger and the 58 µs per cm of echo are the same, but ECHO rises 2.25 ms after TRIG falls, five times later than on the classic module. A program written for the fast boards, with a short timeout or a trigger every few milliseconds, can get nothing from this one.
+
 ## Pinout
 
-<Pinout id="hc-sr04-slow" />
+<Pinout id="hc-sr04-slow" notes={{
+  Vcc: "Supply, 4.5–5.5 V. Below 4.5 V the module does nothing. About 2 mA idle, 15 mA while measuring.",
+  Trig: "Trigger input. A high pulse of 10 µs or more starts a measurement when it falls.",
+  Echo: "Output at the VCC level: high for about 58 µs per cm, 2.25 ms after TRIG falls; 38 ms if nothing echoes.",
+  Gnd: "Ground. Join it to the ground of the board that reads ECHO.",
+}} />
+
+## How it works
+
+The sensing is the same as in the [HC-SR04](part:hc-sr04): the module sends a burst of 40 kHz sound, listens, and holds ECHO high for the round trip, $t = 2d/c$. The page of the classic module has the details, the temperature formula and the 5 V warning for 3.3 V inputs. What differs is the wait between the end of the trigger and the start of the echo pulse.
+
+The delay is the one thing εmul takes from a forum thread instead of a datasheet. In a Synthiam forum discussion of HC-SR04 boards, one user compared several and reported "bad" boards with a trigger-to-echo separation of 2.25 ms and "good" boards with 500 µs. The slow ones carried an RCWL-9300 microcontroller, an RCWL-9206 and an LM324 quad op-amp, some fast ones an SGM324. The same thread says that the slow clones made the author's controller code time out. No datasheet of the module gives a delay at all, and one thread is not a survey, so the model keeps the number and does not claim which chip causes it.
+
+A program has to cover this gap. The echo pulse is only valid from 2.25 ms after TRIG falls until $2.25\ \text{ms} + 2d/c$. For a full 4 m range the echo ends
+
+$$
+t_{\text{end}} = 2.25\ \text{ms} + \frac{2 \cdot 4\ \text{m}}{343.5\ \text{m/s}} \approx 25.5\ \text{ms}
+$$
+
+after the trigger, where the classic module needs 23.7 ms. A timeout counted from the trigger that was just enough for the fast board cuts off the far readings of this one.
+
+## In the simulator
+
+The module has the same controls as the [HC-SR04](part:hc-sr04): an obstacle that can be switched off, a distance of 2–400 cm and an air temperature of −20 to 40 °C. Everything else is the classic model; only the delay is changed.
+
+- **Trigger.** TRIG is read with TTL thresholds, 0.8 V and 2.0 V. A measurement starts when TRIG falls after a pulse of 10 µs or more. A shorter pulse is counted as *Short TRIG*.
+- **Echo.** ECHO rises 2.25 ms after TRIG falls and stays high for $2d/c$: 58.22 µs per cm at 20 °C. With nothing in range it rises at the same moment and stays high for 38 ms.
+- **Busy.** The module is busy until ECHO falls. A trigger that falls before that is ignored and counted as *While busy*. With the late echo the busy time is longer by 1.8 ms than on the classic module.
+- **Supply.** 4.5 V or more, 2 mA idle and 15 mA from the trigger until ECHO falls. A supply above 7 V, or more than 7 V on TRIG or ECHO, breaks the part.
+
+### Model and datasheets
+
+| Property | εmul | Sources |
+| --- | --- | --- |
+| Trigger pulse | 10 µs or more | 10 µs (Elecfreaks) |
+| Delay to ECHO | 2.25 ms | 2.25 ms (forum) |
+| ECHO width | 58.22 µs/cm at 20 °C | 58 µs/cm |
+| Supply | 4.5–5.5 V | 4.5–5.5 V (Cytron) |
+
+Where they disagree:
+
+- **Delay.** The only source is the forum thread. The fast boards in it have 500 µs, the classic model of εmul 450 µs. The model does not say which chip set gives which delay.
+- **Everything else.** No-echo width, range, trigger spacing and the supply limit are the same as in the [HC-SR04](part:hc-sr04) and have the same disagreements with the datasheets, listed on that page.
+- **Not modelled.** Humidity, the beam and the target shape.
+
+## Examples
+
+<Example id="hc-sr04-slow-delay" title="ECHO starts 2.25 ms after the trigger">
+A 5 V [DC source](part:dc-source) powers U1, and a [pulse source](part:pulse-source), G2, stands in for the microcontroller: a 12 µs pulse on TRIG fifty times a second. The obstacle is at 20 cm. TRIG is on channel CH3 and ECHO on CH1 of a [logic analyser](part:logic-analyser-8ch), and the Logic tab spans 10 ms with a line every millisecond. The thin orange pulse is the trigger. ECHO stays low for two divisions and a quarter, 2.25 ms, and then rises for 1.16 ms, which is $2 \cdot 0.2\ \text{m}$ divided by 343.5 m/s. On the classic module the same picture would show the rise at 0.45 ms, hardly a division after the trigger. Measure the gap from the end of the trigger to the rising edge: that is the delay.
+</Example>
+
+<Example id="hc-sr04-slow-far-echo" title="The whole cycle takes 25.5 ms at 4 m">
+The same circuit with the obstacle at 400 cm and a trigger 20 times a second, the Logic tab spanning 50 ms with a line every 5 ms. The trigger is the thin orange pulse; ECHO rises 2.25 ms later and falls 23.3 ms after that, so the echo ends 25.5 ms after the trigger. The classic module would finish at 23.7 ms. Suppose a program waits at most 24 ms from the trigger for the echo to end: that is enough for the classic module at 400 cm, but here it gives up on everything farther than $(24 - 2.25)/0.05822 \approx 373$ cm. The program must wait for the rise first, with its own time limit above 2.25 ms, and for the fall after that.
+</Example>
+
+<Example id="hc-sr04-slow-fast-trigger" title="Triggers every 2 ms: every second one is ignored">
+The obstacle is at 5 cm, so ECHO is only 0.29 ms wide, and G2 now sends a trigger 500 times a second, one every 2 ms. The Logic tab spans 10 ms with a line every millisecond. The orange trigger pulses are evenly spaced, but ECHO answers only every second one: the module is busy for 2.25 + 0.29 = 2.54 ms after a trigger falls, so the next trigger, 2 ms later, is ignored, and the one after it is accepted. Each ECHO pulse follows an accepted trigger by 2.25 ms, so it may seem to start just after the ignored one. Select U1 and the inspector counts the ignored triggers as *While busy*. The classic module is busy for 0.74 ms in this case and answers every trigger.
+</Example>

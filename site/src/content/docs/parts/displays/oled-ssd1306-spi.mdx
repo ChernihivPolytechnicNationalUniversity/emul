@@ -38,7 +38,7 @@ The SPI clock comes from the microcontroller's bus clock divided by a power of t
 
 ## In the simulator
 
-εmul models the SSD1306 controller itself (`src/sim/ssd1306.ts`): the whole command table, the three addressing modes, display offset, start line, remaps, contrast, inverse display and the continuous scrolls. The SPI side follows the datasheet: mode 0, highest bit first, DC taken on the eighth clock, no MISO. The board is modelled as a 3.3 V regulator that supplies the controller, and the five signal pins switch at 20 % and 80 % of that 3.3 V.
+εmul models the SSD1306 controller itself: the whole command table, the three addressing modes, display offset, start line, remaps, contrast, inverse display and the continuous scrolls. The SPI side follows the datasheet: mode 0, highest bit first, DC taken on the eighth clock, no MISO. The board is modelled as a 3.3 V regulator that supplies the controller, and the five signal pins switch at 20 % and 80 % of that 3.3 V.
 
 What the model does at the edges of the interface:
 

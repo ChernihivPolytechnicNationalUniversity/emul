@@ -1,14 +1,102 @@
 ---
 title: "HC-SR04P ultrasonic sensor"
-description: "HC-SR04P ultrasonic sensor: 3 V HC-SR04, RCWL-9610. Pins, behaviour and limits of the simulated part in εmul."
+description: "The HC-SR04P in εmul: the 3 V version of the HC-SR04, ECHO at the 3.3 V level, a 20 ms delay before ECHO, and where the model and the datasheets differ."
 part: hc-sr04p
+verified: 2026-12-19
+notParts: [ground]
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="hc-sr04p" />
 
+The HC-SR04P is the 3 V relative of the [HC-SR04](part:hc-sr04): the same four pins, power, [ground](part:ground), TRIG and ECHO, the same 40 kHz burst and the same pulse width for distance. It differs in two ways that matter in a program. It runs from 3 V to 5.5 V, so a 3.3 V board can power it and read it directly. And its ECHO pulse starts 20 ms after the trigger instead of a fraction of a millisecond. In εmul you place an obstacle at a distance in the inspector, and every trigger pulse is answered by an ECHO pulse of the matching width.
+
 ## Pinout
 
-<Pinout id="hc-sr04p" />
+<Pinout id="hc-sr04p" notes={{
+  Vcc: "Supply, 3–5.5 V. Below 3 V the module does nothing. About 2.2 mA idle, 15 mA while measuring.",
+  Trig: "Trigger input. A high pulse of 10 µs or more starts a measurement when it falls.",
+  Echo: "Output at the VCC level: high for about 58 µs per cm, 20 ms after TRIG falls; 38 ms if nothing echoes.",
+  Gnd: "Ground. Join it to the ground of the board that reads ECHO.",
+}} />
+
+## How it works
+
+Two ultrasonic transducers sit on the front of the board: one sends, one listens. When the module is triggered it sends a burst of eight cycles at 40 kHz and waits for the sound to come back from an obstacle. The sound goes out and returns, so the time $t$ it takes is twice the distance $d$ divided by the speed of sound $c$:
+
+$$
+d = \frac{c \cdot t}{2}
+$$
+
+The speed of sound in air depends on temperature. The datasheet of the RCWL-9610 chip, on which this module is built, prints $c = 331.45 + 0.61\,T$ m/s with $T$ in degrees Celsius, and lists 342.62 m/s at 20 °C. The program turns the ECHO width into a distance with the same rule as for the HC-SR04: the width in µs divided by 58 is the distance in cm.
+
+The exchange is the HC-SR04 one, with a long pause in the middle. The program raises TRIG for at least 10 µs and lowers it. The module sends its burst, which lasts $8 / 40\ \text{kHz} = 0.2$ ms, and then does nothing visible for about 20 ms: the RCWL-9610 datasheet draws exactly that gap between the burst and the rising edge of ECHO and calls it dead zone processing time. ECHO then stays high for the round-trip time and falls. The pause has two consequences for a program. A reader that gives up waiting for ECHO after the time of the farthest distance it cares about, 12 ms for a 100 cm limit, gives up before ECHO has even risen, and reports "nothing" for a close wall. And the trigger period has a floor that is much higher than for the HC-SR04: the next trigger must come after ECHO has fallen, so at least $20\ \text{ms} + 2d/c$, which is 46.2 ms at the 450 cm limit. The chip datasheet lists a measurement cycle of 70 ms.
+
+The supply is what makes this part easy to use with a 3.3 V board such as the [WeAct Black Pill](part:weact-blackpill-f411). In εmul the output levels of TRIG and ECHO follow VCC. Powered from 3.3 V, ECHO swings between 0 and 3.3 V, which a 3.3 V pin reads as it is, with no divider of two [resistors](part:resistor) as the HC-SR04 needs at 5 V. Powered from 5 V, the P version also gives 5 V on ECHO, so the divider is back. The same 3 V idea comes with the [RCWL-1601](part:rcwl-1601), which keeps the short delay of the classic.
+
+## In the simulator
+
+The module is a supply with its current draw, two digital pins and a timing machine. Select it in the schematic to set what it "sees":
+
+| Control | Default | What it does |
+| --- | --- | --- |
+| Obstacle in range | on | Off: the sensor hears no echo |
+| Distance | 100 cm | 2–450 cm, also while running |
+| Air temperature | 20 °C | −20 to 40 °C, sound speed |
+
+The inspector also shows the sound speed, the ECHO width for the current setting, the supply voltage, the number of measurements, the length of the last TRIG, and counts of ignored triggers.
+
+- **Trigger.** TRIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when TRIG falls after a pulse of at least 10 µs. A shorter pulse is ignored and counted as *Short TRIG*. A trigger that arrives while the module is still busy is ignored too and counted as *While busy*.
+- **Delay and echo.** ECHO rises 20 ms after TRIG falls and stays high for $2d/c$. At 20 °C that is 58.22 µs per cm: 116 µs at 2 cm, 11.64 ms at 200 cm, 26.20 ms at 450 cm. The module is busy from the trigger until ECHO falls, so the 20 ms of waiting counts as busy time.
+- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 20 ms but stays high for 38 ms, whatever the distance: 58 ms from the trigger to the fall. The 38 ms is the value of the classic HC-SR04 and is longer than the longest real echo, 26.2 ms.
+- **Temperature.** The width follows $c$, with the same formula as for the HC-SR04: for 100 cm it is 6033 µs at 0 °C, 5822 µs at 20 °C and 5626 µs at 40 °C.
+- **Supply.** The module needs 3 V or more; below that it does nothing and the inspector shows it as off. At exactly 3.00 V on a source with a small series resistance the inspector still showed "No power", so power it from 3.3 V or more. It draws 2.2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens.
+
+### Model and datasheets
+
+| Property | εmul | Datasheets |
+| --- | --- | --- |
+| Trigger pulse | 10 µs or more | over 10 µs (RCWL-9610) |
+| Delay to ECHO | 20 ms | 20 ms (RCWL-9610) |
+| ECHO width | 58.22 µs/cm at 20 °C | proportional to distance |
+| No echo | 38 ms | not given |
+| Supply | 3–5.5 V | 2.8–5.5 V chip; 3–5.5 V Cytron |
+| Range | 2–450 cm | 2 cm to 6 m chip |
+| Measurement cycle | not enforced | 70 ms (RCWL-9610) |
+
+Where they disagree:
+
+- **Where the 20 ms starts.** The RCWL-9610 drawing marks 20 ms from the end of the burst to the rising edge of ECHO. εmul counts it from the falling edge of TRIG. The burst is 0.2 ms long, one percent of the delay.
+- **Sound speed.** The RCWL-9610 prints 331.45 in its formula but gives 330.45, 342.62 and 354.85 m/s at 0, 20 and 40 °C, which fit 330.45 plus 0.61 per degree. εmul uses 331.5 + 0.6 $T$, 343.5 m/s at 20 °C, so its widths are about 0.25 % shorter than the datasheet's example values.
+- **Supply.** The chip is specified from 2.8 V; the module, according to Cytron, from 3 V. εmul takes the module's 3 V.
+- **No echo.** No document for this part says how long ECHO stays high when nothing is heard; εmul reuses the 38 ms of the classic.
+- **Range.** The Cytron page quotes up to 450 cm, which εmul uses. The model lists a shorter range at 3 V as not modelled: the range is the same at any supply.
+- **Delay on other boards.** The model lists the shorter delay of some other boards of this name, from 2021, as not modelled. εmul always uses 20 ms.
+- **Current.** The 2.2 mA idle current comes from Cytron. The 15 mA while measuring is the classic's figure; no document for this part gives one.
+- **Trigger spacing.** The chip datasheet lists a 70 ms cycle. εmul only refuses a trigger while the module is busy and accepts any later one, however soon.
+- **Not modelled.** The 15° beam and the shape of the target, humidity, echoes of earlier bursts: the obstacle is a point at the set distance. The 7 V limit is a choice of the model, 1.5 V above the 5.5 V upper supply limit.
+
+## Examples
+
+<Example id="hc-sr04p-delay-width" title="A 3.3 V module: ECHO starts 20 ms late">
+A 3.3 V [DC source](part:dc-source) powers U1, and a [pulse source](part:pulse-source), G2, stands in for the microcontroller with 3.3 V pulses of 12 µs, ten times a second. ECHO goes to channel CH1 of a [logic analyser](part:logic-analyser-8ch) and TRIG to CH3, and the Logic tab shows both over 100 ms, a line every 10 ms. The obstacle is at 200 cm. The tick on TRIG is the trigger. Two divisions later, 20 ms, ECHO rises, and it stays high for 11.645 ms, just over one division, which is $2 \cdot 2\ \text{m}$ divided by 343.5 m/s. An HC-SR04 would raise ECHO 0.45 ms after the tick, a gap too small to see here. ECHO is 3.3 V high, so a 3.3 V pin reads it without a divider.
+
+$$
+t = \frac{2d}{c} = \frac{2 \cdot 2\ \text{m}}{343.5\ \text{m/s}} \approx 11.645\ \text{ms}
+$$
+</Example>
+
+<Example id="hc-sr04p-busy-retrigger" title="Triggering every 40 ms: every second trigger is lost">
+The circuit of the first example, with G2 at 25 Hz, a trigger every 40 ms, and the obstacle at 450 cm. The HC-SR04 would be happy with 40 ms: its longest measurement is 23.8 ms. Here the module is busy for 20 ms of waiting plus 26.2 ms of ECHO, 46.2 ms, so the next tick on TRIG arrives 20 ms into the ECHO pulse, while the module is still busy, and is ignored. The following tick comes 80 ms after the first one and starts a new measurement, so ECHO appears at half the rate you asked for. Select U1: *While busy* counts every lost trigger. Lower G2 to 10 Hz, or set the distance to 200 cm, and no triggers are lost.
+
+$$
+T_{\text{trigger}} > 20\ \text{ms} + \frac{2 \cdot 4.5\ \text{m}}{343.5\ \text{m/s}} \approx 46.2\ \text{ms}
+$$
+</Example>
+
+<Example id="hc-sr04p-low-supply" title="Under 3 V the module stays silent">
+The circuit of the first example, with the source G1 set to 2.8 V, a value that the RCWL-9610 chip itself allows but the module does not. TRIG still pulses, as the tick on CH3 shows, and ECHO stays flat and low through the whole 100 ms. Select U1 and look at the inspector: it shows the module as off and says that the module needs 3–5.5 V. The measurement count stays at zero and no ignored triggers are counted, because a module without power takes no measurement. Set G1 back to 3.3 V and the pulses from the first example return, 20 ms after each tick.
+</Example>

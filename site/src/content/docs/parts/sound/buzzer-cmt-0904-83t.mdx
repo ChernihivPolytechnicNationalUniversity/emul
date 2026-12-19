@@ -1,14 +1,66 @@
 ---
 title: "CMT-0904-83T"
-description: "CMT-0904-83T: Passive magnetic buzzer. Pins, behaviour and limits of the simulated part in εmul."
+description: "Measure the 15 Ω coil of the CMT-0904-83T in εmul, compare 2730 Hz with 3 kHz and choose a transistor for the peak current."
 part: buzzer-cmt-0904-83t
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="buzzer-cmt-0904-83t" />
 
+The CMT-0904-83T is a passive magnetic buzzer. You set its pitch with a train of pulses. A 3 V pulse can drive nearly 200 mA through the 15 Ω coil, so the transistor that drives it must handle that peak.
+
 ## Pinout
 
-<Pinout id="buzzer-cmt-0904-83t" />
+<Pinout id="buzzer-cmt-0904-83t" notes={{
+  "1": "Coil start. The + on top of the case identifies this lead. Connect it to the positive side of the drive.",
+  "2": "Coil return (−). In the MOSFET circuit below, connect it to the drain of Q1.",
+}} />
+
+## How it works
+
+Current through the coil creates a magnetic field that pulls on a diaphragm. A sudden change in current makes the diaphragm vibrate. On steady DC the vibration dies away after a click, although current still heats the coil. Repeated pulses keep the diaphragm moving. Near resonance each pulse reinforces the vibration, so the sound grows louder at the same drive voltage.
+
+The coil stores energy in its magnetic field. When the transistor turns off, the current takes time to fall. The application circuit on page 3 of the Same Sky datasheet puts a [diode](part:diode) across the coil. Its cathode faces the positive terminal. This lets the current circulate through the coil and diode as the field collapses.
+
+## In the simulator
+
+εmul models the winding as a [resistor](part:resistor) in series with an [inductor](part:inductor). The inspector warns about heating after about half a second of steady DC in the first example. Sustained overload can burn the winding open.
+
+Select BZ1 while the circuit runs and open **Sound** in **Properties**. *Coil voltage* estimates the drive from recent voltage and current peaks. *Tone* estimates the repetition rate of the coil current. It can fluctuate or briefly say *no steady tone* even while the buzzer sounds. *State* may then incorrectly report DC. Check the frequency on G1 and watch *Level at 10 cm* to see whether the sound continues.
+
+### Model and datasheet
+
+| Property | εmul | Same Sky rev. 1.03 |
+| --- | --- | --- |
+| Coil resistance | 15 Ω | 13–17 Ω |
+| Coil inductance | 0.28 mH | Unspecified |
+| Rated drive | 3 V, 2730 Hz | 3 V, 2730 Hz |
+| Level at 10 cm | 89.1 dB reference | 83 dB minimum |
+
+The ratings on page 1 use a square wave from 0 to 3 V at 2730 Hz and 50% duty. The 2–5 V operating range describes the pulse height. The sheet lists 90 mA maximum current consumption under the rated conditions and gives no peak current. In the last example, compare 90 mA with the mean current from the 3 V [power rail](part:supply).
+
+The frequency response curve on page 3 peaks near 3 kHz. εmul sets the main resonance to 2921 Hz and calibrates the sound level at 2730 Hz. The sheet gives the level in dB without specifying a weighting. The model uses unweighted dB for its reference. The inspector applies A-weighting, so the last example reads about 90 dB(A) for an unweighted level of about 89 dB.
+
+## Examples
+
+<Example id="buzzer-cmt-0904-83t-dc" title="Measure the winding after the click">
+For a brief resistance measurement in εmul, connect a 1 V [DC source](part:dc-source) and an [ammeter](part:ammeter) in series with BZ1. Even after the click fades, PA1 reads 64.475 mA. Use the voltage across the winding shown under *Coil voltage*. The rest of the voltage drops across the source's internal resistance and the meter. Divide the two readings to find the coil resistance.
+
+$$
+R = \frac{967.118\ \text{mV}}{64.475\ \text{mA}} \approx 15\ \Omega
+$$
+</Example>
+
+<Example id="buzzer-cmt-0904-83t-tone" title="Compare 2730 Hz with 3 kHz">
+Set the [pulse source](part:pulse-source) to 0 and 2.5 V, 2730 Hz and 50% duty. The inspector shows about 88 dB(A). Now change only the frequency to 3000 Hz. The level rises to about 94.7 dB(A) as the drive moves closer to the peak of the response curve. The peak coil current stays close to 156 mA at both frequencies. The extra sound comes from the stronger response of the diaphragm.
+</Example>
+
+<Example id="buzzer-cmt-0904-83t-driver" title="Choose a transistor for the peak current">
+G1 now sends 5 V pulses at 2730 Hz and 50% duty to the gate of an [N-channel MOSFET](part:nmos), the IRLZ44N. Follow the current from the 3 V rail through PA1, BZ1 and Q1 to [ground](part:ground). When Q1 turns off, current returns through D1, bypassing PA1.
+
+The rail delivers 89.8 mA on average. PA1 shows about 130 mA RMS, the DC current that would produce the same heating in its shunt. Q1 carries up to 199 mA near the end of a pulse. That peak exceeds the 100 mA collector rating of εmul's default [NPN transistor](part:npn), the BC547.
+</Example>

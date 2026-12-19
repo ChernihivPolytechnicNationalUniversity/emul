@@ -1,14 +1,94 @@
 ---
 title: "LM358"
-description: "LM358: Single-supply dual op amp. Pins, behaviour and limits of the simulated part in εmul."
+description: "LM358 in εmul: a single-supply op amp with datasheet gain, bandwidth, offset, output swing, current limits and supply limits."
 part: opamp-lm358
+notParts: [diode]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="opamp-lm358" />
 
+The LM358 is a dual [op amp](part:opamp-generic) for a single supply, and εmul models it from the Texas Instruments LMx58 datasheet. Each symbol you place is one of the two amplifiers. It runs from 3 V to 30 V, its inputs can go down to [ground](part:ground), and its output comes within millivolts of ground but stops well short of the positive supply. Those limits are what you design around.
+
 ## Pinout
 
-<Pinout id="opamp-lm358" />
+<Pinout id="opamp-lm358" notes={{
+  "−": "Inverting input, pin 2. With negative feedback the circuit keeps it at the voltage of the + input.",
+  "+": "Non-inverting input, pin 3. The output moves in the same direction as the voltage here.",
+  OUT: "Output of this amplifier, pin 1. Its current is limited to 30 mA sourced and 20 mA sunk.",
+  "V+": "Positive supply, pin 8. The output cannot reach it: it stops about 1.4 V below.",
+  "V-": "Negative supply, pin 4. Ground on a single supply. Pins 5 to 7 belong to the second amplifier.",
+}} />
+
+## How it works
+
+An op amp amplifies the difference between its two inputs, and with negative feedback the output moves until the inputs are almost equal. The formulas for the non-inverting and inverting amplifier and for gain-bandwidth are on the [ideal op amp](part:opamp-generic) page. This page covers what is particular to the LM358.
+
+The LM358 is built for a single supply. Its inputs can go down to the negative supply, so with that pin on ground a signal can sit at 0 V, and its output can come within millivolts of ground. In εmul this goes with an input bias current that flows out of the pins, as it does with PNP input transistors. The price is at the top. The inputs must stay at least 1.5 V below the positive supply, and the output stops about 1.4 V below it. On 5 V that leaves a usable range of about 0 V to 3.5 V at the inputs and 0 V to 3.6 V at the output. An output that must reach the positive rail needs a part with a rail-to-rail output, such as the [LMV358](part:opamp-lmv358).
+
+## In the simulator
+
+εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. The figures are the datasheet's typical values at 25 °C:
+
+- **Gain and bandwidth.** Open-loop gain 100 V/mV (100 dB), gain-bandwidth 0.7 MHz. A circuit with gain 1000 is therefore 3 dB down at about 700 Hz.
+- **Slew rate.** 0.3 V/µs. εmul steps time in 20 µs, so the limit is 6 V a step: it matters only for output swings above 6 V, not for the small signals of a 5 V circuit.
+- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle. The response comes out a few percent low near the corner: about 2.5 % at the 700 Hz corner of a gain-1000 amplifier.
+- **Offset and bias.** 2 mV of input offset, as if in series with +. Each input draws 20 nA, flowing out of the pin, and it fades to zero within the top 1.5 V below V+. There is no input resistance between the inputs.
+- **Output swing.** Unloaded, the output stops 1.4 V below V+ and 5 mV above V−. A 50 Ω output resistance makes it sag further under load: into 2 kΩ at 5 V it is 1.5 V below V+.
+- **Current limit.** The output sources up to 30 mA and sinks up to 20 mA; beyond that it holds that current and its voltage gives way. An output shorted to ground does not break the part.
+- **Input range.** The common-mode range is from V− to V+ − 1.5 V. The inspector flags an input outside it, but the output still behaves normally: only the datasheet says the output phase is then undefined. An input more than 0.3 V below V−, or more than 32 V above it, is flagged too, and nothing breaks.
+- **Supply.** The part is specified for 3 V to 30 V. Below 3 V it loses drive, and below half of that it shows no output. Above 30 V the inspector warns. Past 32 V the die is destroyed and shorts the supply. A supply wired backwards burns the part through its substrate diode. Each placed amplifier draws 350 µA at 5 V, rising to 500 µA at 30 V.
+- **Power.** The die has a 1.55 W package rating. Dissipation above it heats the die with a 1 s time constant, and the part is destroyed once the heat passes its rating.
+
+Not modelled: common-mode and supply rejection, channel separation between the two halves, noise, input offset current, drift with temperature, heating from a shorted output, phase margin and ringing with capacitive loads, and the supply current of the amplifier you did not place.
+
+### Model and datasheet
+
+| Figure | εmul | Datasheet, LM358, 25 °C |
+| --- | --- | --- |
+| Open-loop gain | 100 V/mV | 100 V/mV typ, 25 min |
+| Input offset | 2 mV | 3 mV typ, 7 mV max |
+| Input bias | 20 nA out of the pin | 20 nA typ, 250 nA max |
+| Gain-bandwidth | 0.7 MHz | 0.7 MHz typ |
+| Slew rate | 0.3 V/µs | 0.3 V/µs typ |
+| Output below V+ (5 V, 2 kΩ) | 1.5 V | 1.5 V max |
+| Output above V− | 5 mV | 5 mV typ, 20 mV max |
+| Output current | 30 mA out, 20 mA in | 30 / 20 mA typ |
+| Supply current, one amplifier | 350 µA at 5 V | 350 µA typ, 600 µA max |
+
+Where they disagree:
+
+- **Offset.** εmul uses 2 mV. For the LM358 the datasheet gives 3 mV typical and 7 mV maximum. 2 mV is the typical value of the LM358A version of the same datasheet, so a real LM358 reads more offset than εmul shows.
+- **Output high.** εmul's 1.4 V plus the 50 Ω output resistance gives 1.5 V into 2 kΩ. The datasheet gives 1.5 V only as a maximum, not a typical value.
+- **Other versions.** The datasheet also covers the newer LM358B, with 36 V supply and 1.2 MHz bandwidth. εmul uses the original LM358 column.
+- **Temperature.** The datasheet limits for 0 °C to 70 °C, such as an input range to V+ − 2 V, are not modelled.
+
+## Examples
+
+<Example id="opamp-lm358-single-supply" title="Non-inverting amplifier on a single 5 V supply">
+The LM358 runs from +5 V, with V− on ground. G1 puts 200 mV on +, and R1 (100 kΩ) and R2 (10 kΩ) set the gain $1 + 100/10 = 11$. The ideal output is 2.200 V; the [voltmeter](part:voltmeter) PV2 reads 2.220 V. The 20 mV difference is the amplifier's own error: its 2 mV offset is amplified by 11 and adds 22 mV, and the 20 nA bias current through R1 takes away 2 mV. The same offset shows in the virtual short: select R2 and it carries 202 mV, not 200. The inputs sit at 0.2 V, inside the range from ground to 3.5 V, so no negative supply is needed.
+
+$$
+V_{\text{out}} = 11 \cdot (0.200 + 0.002) - 100\ \text{k}\Omega \cdot 20\ \text{nA} = 2.220\ \text{V}
+$$
+</Example>
+
+<Example id="opamp-lm358-output-swing" title="The output stops 1.4 V short of the supply">
+The circuit is the same, but G1 now gives 500 mV. The gain of 11 asks for 5.5 V, more than the 5 V supply, and the voltmeter PV2 reads 3.598 V instead. The output stops 1.4 V below V+ because the output stage cannot reach the rail, and the output resistance of 50 Ω drops about 2 mV more. The output follows the input only up to about 0.33 V; past that the inspector shows U1 as saturated and the inputs no longer match, because the feedback cannot be satisfied. A 12 V supply would let the same circuit reach 5.52 V. With an LM358, plan on losing about 1.5 V at the top.
+
+$$
+V_{\text{out,max}} \approx V_+ - 1.4\ \text{V} = 3.6\ \text{V}
+$$
+</Example>
+
+<Example id="opamp-lm358-input-range" title="Input range: the inspector flags 4.2 V on 5 V">
+A voltage follower, gain 1, on the 5 V supply: the output is wired straight back to −, so it should copy the input. With 3.4 V from G1 it does, and the output is 3.40 V with no flag. Here G1 gives 4.2 V and PV2 reads 3.60 V. The output limit of 1.4 V below V+ is the same one as in the previous lesson, so look at the card on the right instead. Select U1 and open Readings: Inputs says "IN+, IN− outside the common-mode range, V− to V+ − 1.50 V". That is the real cause, an input above V+ − 1.5 V = 3.5 V. εmul only warns and keeps the amplifier running; the datasheet says the output phase is then undefined. On 5 V, keep LM358 inputs below about 3.5 V.
+
+$$
+V_{\text{in,max}} = V_+ - 1.5\ \text{V} = 3.5\ \text{V}
+$$
+</Example>

@@ -1,14 +1,109 @@
 ---
 title: "HC-SR04 ultrasonic sensor"
-description: "HC-SR04 ultrasonic sensor: Ultrasonic distance sensor, 2–400 cm. Pins, behaviour and limits of the simulated part in εmul."
+description: "The HC-SR04 ultrasonic range finder in εmul: the TRIG pulse, the ECHO pulse as long as the sound's round trip, the supply, and where the model and the datasheets differ."
 part: hc-sr04
+verified: 2026-12-19
+notParts: [ground, switch]
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="hc-sr04" />
 
+The HC-SR04 is an ultrasonic range finder with four pins: power, [ground](part:ground), one input that starts a measurement and one output that reports it. It sends a short burst of 40 kHz sound, waits for the echo and gives the round-trip time as the width of a pulse. In εmul it is a model of the whole module: you place an obstacle at a distance in the inspector, and every trigger pulse is answered by an ECHO pulse of the matching width.
+
 ## Pinout
 
-<Pinout id="hc-sr04" />
+<Pinout id="hc-sr04" notes={{
+  Vcc: "Supply, 4.5–5.5 V. Below 4.5 V the module does nothing. About 2 mA idle, 15 mA while measuring.",
+  Trig: "Trigger input. A high pulse of 10 µs or more starts a measurement when it falls.",
+  Echo: "Output at the VCC level: high for about 58 µs per cm, 450 µs after TRIG falls; 38 ms if nothing echoes.",
+  Gnd: "Ground. Join it to the ground of the board that reads ECHO.",
+}} />
+
+## How it works
+
+Two ultrasonic transducers sit on the front of the board: one sends, one listens. When the module is triggered it sends a burst of eight cycles at 40 kHz and waits for the sound to come back from an obstacle. The sound goes out and returns, so the time $t$ it takes is twice the distance $d$ divided by the speed of sound $c$:
+
+$$
+d = \frac{c \cdot t}{2}
+$$
+
+The speed of sound in air depends on temperature. For −20 to +40 °C the KT-Elektronic datasheet gives
+
+$$
+c = 331.5 + 0.6\,T\ \text{m/s}
+$$
+
+with $T$ in degrees Celsius, so $c$ is 343.5 m/s at 20 °C. The datasheets boil this down to a rule: the ECHO width in µs divided by 58 is the distance in cm.
+
+A measurement is a short exchange. The program raises TRIG for at least 10 µs and lowers it. The module then sends its burst and raises ECHO. ECHO stays high for exactly the round-trip time and then falls, so the program times the pulse, with a timer in capture mode or a function like `pulseIn`, and converts it with the formula. The next trigger must wait: one datasheet asks for a cycle of at least 50 ms, another for more than 60 ms, so the new burst does not meet the tail of the last echo. When nothing is heard, ECHO goes high for 38 ms (ITEAD datasheet) and falls. That is longer than any real echo of the 4 m range, which is 23.3 ms, so a program can tell "nothing there" from "far".
+
+The module is a 5 V part. The Cytron manual says it sets ECHO to 5 V, and the Elecfreaks and KT datasheets call TRIG and ECHO TTL levels. A 3.3 V input, such as a pin of a [WeAct Black Pill](part:weact-blackpill-f411), may not take 5 V; in εmul's Black Pill F411 model every pin except PA0 and PB5 is marked 5 V tolerant. Where a pin is not, two [resistors](part:resistor) divide ECHO down. With 1 kΩ in series and 2 kΩ to ground:
+
+$$
+V_{\text{in}} = 5\ \text{V} \cdot \frac{2\ \text{k}\Omega}{1\ \text{k}\Omega + 2\ \text{k}\Omega} \approx 3.3\ \text{V}
+$$
+
+## In the simulator
+
+The module is a supply with its current draw, two digital pins and a timing machine. Select it in the schematic to set what it "sees":
+
+| Control | Default | What it does |
+| --- | --- | --- |
+| Obstacle in range | on | Off: the sensor hears no echo |
+| Distance | 100 cm | 2–400 cm, also while running |
+| Air temperature | 20 °C | −20 to 40 °C, sound speed |
+
+The inspector also shows the sound speed, the ECHO width for the current setting, the supply voltage, the number of measurements, the length of the last TRIG, and counts of ignored triggers.
+
+- **Trigger.** TRIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when TRIG falls after a pulse of at least 10 µs. A shorter pulse is ignored and counted as *Short TRIG*. A trigger that arrives while ECHO is still high is ignored too and counted as *While busy*.
+- **Echo.** ECHO rises 450 µs after TRIG falls and stays high for $2d/c$. At 20 °C that is 58.22 µs per cm: 116 µs at 2 cm, 5822 µs at 100 cm, 23.29 ms at 400 cm. ECHO swings between ground and VCC, and is low between measurements.
+- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 38 ms, whatever the distance. The distance itself is limited to 2–400 cm; the model has no blind zone and no too-far echo, so "nothing" is always the [switch](part:switch).
+- **Temperature.** The width follows $c$: for 100 cm it is 6033 µs at 0 °C, 5822 µs at 20 °C and 5626 µs at 40 °C.
+- **Supply.** The module needs 4.5 V or more; below that it does nothing and the inspector shows it as off. It draws 2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens.
+
+### Model and datasheets
+
+| Property | εmul | Datasheets |
+| --- | --- | --- |
+| Trigger pulse | 10 µs or more | 10 µs or more |
+| Delay to ECHO | 450 µs | 250 + 200 µs (KT) |
+| ECHO width | 58.22 µs/cm at 20 °C | 58 µs/cm |
+| No echo | 38 ms | 38 ms (ITEAD), 200 ms (KT) |
+| Supply | 4.5–5.5 V | 4.5–5.5 V (Cytron) |
+| Trigger spacing | not enforced | 50–60 ms |
+
+Where they disagree:
+
+- **The 58.** Elecfreaks and Cytron give 58 µs per cm and also a sound speed of 340 m/s, which would be 58.8 µs per cm. εmul takes its width from the temperature formula, 58.22 µs per cm at 20 °C. The KT table, computed with 343 m/s, has 2.915 ms for 50 cm, where εmul gives 2.911 ms.
+- **Delay.** KT measured the burst leaving 250 µs after the trigger and lasting 200 µs, with ECHO rising after that, 456 µs in all. εmul uses 450 µs.
+- **No echo.** The KT datasheet keeps ECHO high for 200 ms when nothing is heard, ITEAD for 38 ms; εmul follows ITEAD. The model lists the long no-echo revisions as not modelled.
+- **Range.** The datasheets claim 2–300, 2–400 or 2–500 cm. εmul clamps at 400 cm, as Elecfreaks and Cytron do.
+- **Trigger spacing.** ITEAD asks for a cycle of at least 50 ms, Elecfreaks for more than 60 ms. εmul only refuses a trigger while ECHO is high and accepts any later one, however soon.
+- **Supply limit.** No datasheet gives an absolute maximum. The 7 V limit is a choice of the model, 1.5 V above the 5.5 V upper supply limit.
+- **Not modelled.** The 15° beam and the shape of the target, humidity, echoes of earlier bursts: the obstacle is a point at the set distance.
+
+## Examples
+
+<Example id="hc-sr04-distance-width" title="Distance becomes ECHO width">
+A 5 V [DC source](part:dc-source) powers U1. A [pulse source](part:pulse-source), G2, stands in for the microcontroller: 5 V for 12 µs on TRIG, ten times a second, a cycle of 100 ms, above the 50 ms minimum. The obstacle is set to 200 cm in the inspector. ECHO goes to channel CH1 of a [logic analyser](part:logic-analyser-8ch), and the Logic tab under the field draws it: the screen spans 50 ms, with a vertical line every 5 ms. The ECHO pulse is a little over two divisions wide, 11.645 ms, which is $2 \cdot 2\ \text{m}$ divided by 343.5 m/s. It starts 450 µs after TRIG falls, too little to see at this scale. Set the distance to 100 cm in the inspector and the pulse shrinks to half, 5.8 ms; at 400 cm it grows to about 23 ms, four and a half divisions.
+
+$$
+t = \frac{2d}{c} = \frac{2 \cdot 2\ \text{m}}{343.5\ \text{m/s}} \approx 11.645\ \text{ms}
+$$
+</Example>
+
+<Example id="hc-sr04-no-echo" title="Nothing in range: ECHO stays high for 38 ms">
+The same circuit, with *Obstacle in range* switched off in the inspector, and the Logic tab set to 100 ms across the screen, a line every 10 ms. The sensor hears nothing, so after the usual 450 µs it raises ECHO for 38 ms, nearly four divisions, whatever the distance is set to. Compare it with the first example: 200 cm gave 11.6 ms, and even the farthest obstacle, 400 cm, gives only 23.3 ms. An ECHO longer than that cannot be an echo, so a program can treat a pulse over 23.3 ms as "nothing found" instead of "far away". Switch the obstacle back on and the pulse falls back to the width of the distance you set.
+
+$$
+t_{\text{max}} = \frac{2 \cdot 4\ \text{m}}{343.5\ \text{m/s}} \approx 23.3\ \text{ms} < 38\ \text{ms}
+$$
+</Example>
+
+<Example id="hc-sr04-short-trigger" title="A trigger pulse that is too short is ignored">
+The circuit of the first example again, with G2 set to a pulse of 8 µs instead of 12 µs. The sensor never starts: the line from ECHO in the Logic tab stays flat and low, with no pulse in the whole 50 ms. Select U1 and look at the inspector: *Short TRIG* counts every ignored pulse, and the measurement count stays at zero. The module needs a high pulse of at least 10 µs, and it acts when the pulse falls, so what counts is the length, not the rising edge. If a sketch gets no echo, check the trigger length first. Set G2 back to 12 µs and the pulses from the first example return.
+</Example>

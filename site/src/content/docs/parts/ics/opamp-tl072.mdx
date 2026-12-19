@@ -1,14 +1,97 @@
 ---
 title: "TL072"
-description: "TL072: JFET-input dual op amp. Pins, behaviour and limits of the simulated part in εmul."
+description: "TL072 in εmul: a JFET-input op amp with picoamp input bias, higher bandwidth than the LM358, a ±15 V supply and a 1.5 V loss at each rail."
 part: opamp-tl072
+notParts: [diode]
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="opamp-tl072" />
 
+The TL072 is a dual [op amp](part:opamp-generic) with JFET inputs, and εmul models it from the Texas Instruments TL07x datasheet. Each symbol you place is one of the two amplifiers. It is meant for a split supply such as ±15 V, from 10 V to 40 V in total. Its inputs draw picoamps instead of the nanoamps of an [LM358](part:opamp-lm358), its bandwidth is about four times wider at the same gain, and its output stops 1.5 V short of both supply rails.
+
 ## Pinout
 
-<Pinout id="opamp-tl072" />
+<Pinout id="opamp-tl072" notes={{
+  "−": "Inverting input, pin 2. With negative feedback the circuit keeps it at the voltage of the + input.",
+  "+": "Non-inverting input, pin 3. The output moves in the same direction as the voltage here.",
+  OUT: "Output of this amplifier, pin 1. Its current is limited to 26 mA, sourced or sunk.",
+  "V+": "Positive supply, pin 8. The output cannot reach it: it stops about 1.5 V below.",
+  "V-": "Negative supply, pin 4. The output stops 1.5 V above it too. Pins 5 to 7 belong to the second amplifier.",
+}} />
+
+## How it works
+
+The TL072 follows the [ideal op amp](part:opamp-generic): $V_{\text{out}} = A\,(V_+ - V_-)$, and with negative feedback the output moves until the two inputs are almost equal. The gain formulas and the gain-bandwidth limit are on that page. What sets the TL072 apart is its input stage.
+
+The two inputs of the TL072 are the gates of junction field-effect transistors, a JFET. A gate is a reverse-biased junction, so only a leakage current crosses it: the bias current is about 65 pA, about 300 times smaller than the 20 nA of the LM358's bipolar inputs. A source with a high resistance $R_s$ then loses almost nothing, because the voltage the bias current drops across it is
+
+$$
+\Delta V = I_B \, R_s
+$$
+
+The price is the input range. The inputs may go up to the positive supply but not down to the negative one: the common-mode range runs from about 3 V above V− to V+. The TL072 is therefore a part for a split supply such as ±15 V. On a single supply, with V− on ground, the signal must stay at least 3 V above ground.
+
+## In the simulator
+
+εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. The figures are the datasheet's typical values at 25 °C and ±15 V:
+
+- **Gain and bandwidth.** Open-loop gain 200 V/mV (106 dB), gain-bandwidth 3 MHz. A circuit with gain 1000 is therefore 3 dB down at about 3 kHz.
+- **Slew rate.** 20 V/µs. εmul steps time in 20 µs, so the limit is 400 V a step: it never matters for a ±15 V output.
+- **Time resolution.** With 20 µs steps a 3 kHz signal gets about 17 steps a cycle. The response comes out a few percent low near the corner: about 7 % at 3 kHz in the example below.
+- **Offset and bias.** 3 mV of input offset, as if in series with +. Each input draws 65 pA, flowing into the pin, and it fades to zero within the lowest 3 V above V−. There is no input resistance between the inputs.
+- **Output swing.** Unloaded, the output stops 1.06 V short of each rail. A 323 Ω output resistance makes it sag further under load: on ±15 V it reaches ±13.5 V into 10 kΩ and ±12 V into 2 kΩ.
+- **Current limit.** The output sources and sinks up to 26 mA; beyond that it holds that current and its voltage gives way. An output shorted to ground does not break the part.
+- **Input range.** The common-mode range is from V− + 3 V to V+. The inspector flags an input outside it, but the output still behaves normally. An input more than 0.5 V past either supply pin is flagged as past the absolute maximum, and nothing breaks.
+- **Supply.** εmul specifies the part for 10 V to 40 V in total. Below 10 V it loses drive, and below half of that it shows no output. Above 40 V the inspector warns. Past 42 V the die is destroyed and shorts the supply. A supply wired backwards burns the part through its substrate [diode](part:diode). Each placed amplifier draws 1.4 mA.
+- **Power.** The die has a 1.47 W package rating. Dissipation above it heats the die with a 1 s time constant, and the part is destroyed once the heat passes its rating.
+
+Not modelled: the diodes that clamp each input to the supply rails, common-mode and supply rejection, noise and distortion, input offset current, the rise of bias current with temperature, phase margin and ringing with capacitive loads, channel separation, and the supply current of the amplifier you did not place.
+
+### Model and datasheet
+
+| Figure | εmul | Datasheet, TL07xC, 25 °C |
+| --- | --- | --- |
+| Open-loop gain | 200 V/mV | 200 V/mV typ, 25 min |
+| Input offset | 3 mV | 3 mV typ, 10 mV max |
+| Input bias | 65 pA into the pin | 65 pA typ, 200 pA max |
+| Gain-bandwidth | 3 MHz | 5.25 MHz (DIP), 3 MHz (SO) |
+| Slew rate | 20 V/µs | 20 V/µs typ, 8 min |
+| Output swing, 10 kΩ | ±13.5 V | ±13.5 V typ, ±12 min |
+| Output swing, 2 kΩ | ±12 V | ±10 V min |
+| Common-mode range | V− + 3 V to V+ | −12 to 15 V typ |
+| Supply current, one amplifier | 1.4 mA | 1.4 mA typ, 2.5 max |
+| Supply voltage | 10 V to 40 V | 4.5–40 V (DIP); 10–30 V (SO) |
+
+Where they disagree:
+
+- **Bandwidth.** εmul uses 3 MHz, the figure for the SO packages. The datasheet gives 5.25 MHz for the other packages, which include the 8-pin DIP that εmul draws. A real DIP part is 1.75 times faster than εmul shows: a gain of 1000 stays flat to about 5 kHz, not 3 kHz.
+- **Supply minimum.** εmul's 10 V is the SO figure too. The datasheet allows the DIP from 4.5 V, where εmul already warns and weakens the output.
+- **Input range.** εmul's V− + 3 V matches the typical −12 V at ±15 V. The datasheet recommends inputs at least 4 V above V− for the DIP.
+- **Output into 2 kΩ.** The datasheet gives only a minimum, ±10 V. εmul's ±12 V lies above it.
+- **Short circuit.** The TL07xC table gives no short-circuit current. εmul uses the ±26 mA of the TL07xH version in the same datasheet, which also calls the short to ground continuous.
+- **Other versions.** The datasheet also covers the TL07xH, with 1 mV typical offset and 940 µA per amplifier. εmul uses the TL07xC column.
+- **Input clamps.** The datasheet says the inputs are diode-clamped to both rails and asks to limit the current to 10 mA when they go more than 0.5 V past a rail. εmul only flags such an input.
+- **Temperature.** The bias current of 65 pA is for 25 °C. Over 0 °C to 70 °C the maximum is 7 nA, and εmul does not model the rise.
+
+## Examples
+
+<Example id="opamp-tl072-input-bias" title="Picoamp bias: 100 MΩ at the input costs 6 mV">
+The TL072 runs from ±15 V as a voltage follower: OUT goes straight back to −. The + input has no source at all, only R1 of 100 MΩ to [ground](part:ground), so the voltage on it comes only from the amplifier's own input current. The [voltmeter](part:voltmeter) PV1 reads −3.44 mV. With a 1 Ω resistor in place of R1 the same circuit reads +3.00 mV, the 3 mV offset alone. The 6.4 mV between the two is the bias current: 65 pA flowing into + through 100 MΩ pulls it below ground. The same circuit with an LM358 would read 1.98 V, because its 20 nA through 100 MΩ is 2 V.
+
+$$
+V_{\text{out}} = V_{OS} - I_B R_1 = 3\ \text{mV} - 65\ \text{pA} \cdot 100\ \text{M}\Omega = -3.5\ \text{mV}
+$$
+</Example>
+
+<Example id="opamp-tl072-gain-bandwidth" title="Gain 1000 keeps 3 kHz, four times the LM358">
+The circuit is the gain-1001 amplifier you would build with an LM358: R1 (100 kΩ) and R2 (100 Ω), two [resistors](part:resistor),, with C1 (470 µF) in R2's leg so that the 3 mV offset is not amplified into 3 V. G1 gives 0.707 mV RMS, and the supply is ±15 V. At 300 Hz the voltmeter PV2 reads 0.700 V, the full gain of 990. At 3 kHz it reads 459 mV: about 3.7 dB down, the corner at $f_c = 3\ \text{MHz} / 1001 \approx 3\ \text{kHz}$ (the 20 µs steps read it a little low). At 7 kHz only 249 mV remains. The LM358 on the same circuit (gain 1001) is 3 dB down at 700 Hz, so the TL072 keeps about four times the bandwidth.
+
+$$
+f_c = \frac{\text{GBW}}{G} = \frac{3\ \text{MHz}}{1001} \approx 3\ \text{kHz}
+$$
+</Example>
