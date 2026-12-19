@@ -1,0 +1,24 @@
+.board-led {
+  --led-rim: var(--led-color);
+  --led-halo: var(--led-color);
+  --led-peak: color-mix(in srgb, var(--led-color) 76%, var(--color-white));
+  --led-rest: color-mix(in srgb, var(--led-color) 15%, var(--color-neutral-800));
+  --led-edge: color-mix(in srgb, var(--led-rim) calc(25% + 75% * var(--led-glow)), var(--muted-foreground));
+  --led-lens: color-mix(in srgb, var(--led-rim) calc(100% * var(--led-glow)), var(--led-rest));
+  --led-reduced: color-mix(in srgb, var(--led-peak) calc(100% * var(--led-glow)), var(--led-rest));
+}
+
+.dark .board-led {
+  --led-rest: color-mix(in srgb, var(--led-color) 15%, var(--color-neutral-900));
+}
+
+.board-led[data-pale] {
+  --led-rim: color-mix(in srgb, var(--led-color) 80%, var(--muted-foreground));
+  --led-halo: color-mix(in srgb, var(--led-color) 52%, var(--muted-foreground));
+  --led-peak: var(--led-rim);
+}
+
+.dark .board-led[data-pale] {
+  --led-rim: var(--led-color);
+  --led-halo: var(--led-color);
+}

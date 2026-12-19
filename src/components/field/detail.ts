@@ -1,7 +1,9 @@
 import { MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS } from "./pin-label"
 import { DEFAULT_TEXT_SCALE } from "./text-scale"
+import { boardLedTier, type BoardLedTier } from "./board-led-detail"
 
 export type FieldDetail = {
+  ledTier: BoardLedTier
   labels: boolean
   pins: boolean
   pinMarks: boolean
@@ -26,6 +28,7 @@ export function fieldDetail(grid: number, scale: number, onScreen: number, textS
   const zoomBoost = Math.min(Math.max(1, MAX_TEXT_BOOST / textScale), Math.max(1, READABLE_LABEL_PX / chosenPx))
   const textBoost = textScale * zoomBoost
   return {
+    ledTier: boardLedTier(cellPx),
     textScale,
     textBoost,
     pinLabelSize: Math.min(MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS * textBoost),

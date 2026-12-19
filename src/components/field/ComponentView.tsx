@@ -6,8 +6,10 @@ import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/sch
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
+import { isBoardLed } from "@/schematic/board-led"
 import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
 import { DcConnector } from "./DcConnector"
+import { BoardLed } from "./BoardLed"
 import { UsbConnector } from "./UsbConnector"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import type { DisplayFrame } from "@/sim/use-simulation"
@@ -166,7 +168,7 @@ export const ComponentView = React.memo(function ComponentView({
       </g>
       <rect data-hit="" x={hit.x * grid} y={hit.y * grid} width={hit.w * grid} height={hit.h * grid} fill="transparent" pointerEvents="all" className="cursor-move" />
       <g className="parts" pointerEvents="visiblePainted">
-        {detail.pins && def.parts.map((p) => {
+        {(detail.pins ? def.parts : def.parts.filter(isBoardLed)).map((p) => {
           const key = partKey(object.id, p.id)
           const mixed = p.type === "led" && p.mix ? rgbLedGlow(p.mix.map((id) => live.parts[partKey(object.id, id)]), ambientOf(props)) : undefined
           const simulated = mixed ? { on: true, level: mixed.level } : live.parts[key]
@@ -176,6 +178,7 @@ export const ComponentView = React.memo(function ComponentView({
               part={p.type === "led" ? { ...p, color: mixed?.color ?? resolveColor(template(p.color, props)) } : p}
               g={g}
               state={simulated ?? parts[key] ?? partInitial(def, p.id)}
+              ledTier={detail.ledTier}
               level={
                 p.type === "display" || p.type === "screen"
                   ? live.live
@@ -772,6 +775,7 @@ export function Part({
   g,
   state,
   level,
+  ledTier = "full",
   display,
   pixel,
   screen,
@@ -788,6 +792,7 @@ export function Part({
   state: PartState
   /** 0..1 brightness from the simulation; undefined when not simulated. */
   level?: number
+  ledTier?: FieldDetail["ledTier"]
   /** The frame a display shows. */
   display?: DisplayFrame
   /** The colour an addressable pixel shows (0xRRGGBB, 0 dark); undefined when not simulated. */
@@ -831,6 +836,10 @@ export function Part({
         <rect x={cx - g(part.w / 2)} y={cy - g(part.h / 2)} width={g(part.w)} height={g(part.h)} className="fill-transparent stroke-none" />
       </g>
     )
+
+  if (isBoardLed(part)) {
+    return <BoardLed part={part} g={g} level={level ?? (state.on ? 1 : 0)} tier={ledTier} title={title} partText={partText} onToggle={onChange && (() => onChange({ on: !state.on }))} />
+  }
 
   if (part.type === "led" && part.style === "segment") {
     const glow = glowOf(level ?? 0)
