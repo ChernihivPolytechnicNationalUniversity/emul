@@ -1,6 +1,8 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
-import { CpuIcon, ExternalLinkIcon } from "lucide-react"
+import { BookOpenIcon, CpuIcon, ExternalLinkIcon } from "lucide-react"
+import { docsLink } from "@/lib/docs-link"
+import { track } from "@/lib/analytics"
 import { Button } from "@/components/ui/button"
 import { docUrl, hasDatasheet } from "@/schematic/datasheets"
 import { familyOf, variantLabel } from "@/schematic/families"
@@ -164,6 +166,10 @@ function CardBody() {
       </div>
       </>
       )}
+      <Button variant="secondary" size="sm" nativeButton={false} className="w-full gap-1.5" render={<a href={docsLink(meta)} target="_blank" rel="noopener" onClick={() => track("docs-click", { place: "card", part: meta.id })} />}>
+        <BookOpenIcon className="size-3.5" />
+        Pinout & examples
+      </Button>
     </div>,
     document.body,
   )

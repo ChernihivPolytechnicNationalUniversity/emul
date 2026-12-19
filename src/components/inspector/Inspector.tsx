@@ -1,4 +1,7 @@
 import type { EepromSnapshot } from "@/sim/digital"
+import { docsLink } from "@/lib/docs-link"
+import { isPaletteCategory } from "@/schematic/categories"
+import { track } from "@/lib/analytics"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { PartTab } from "@/components/parts/PartTab"
 import { flipFavourite, useQuickLists } from "@/components/palette/recents"
@@ -8,7 +11,7 @@ import { BUZZER_KINDS, buzzerOfDef, type BuzzerSnapshot } from "@/sim/buzzer"
 import { productById } from "@/sim/addressable/products"
 import type { ClockStatus, PowerStatus } from "@/mcu/stm32f429"
 import * as React from "react"
-import { ChevronDownIcon, CodeIcon, CpuIcon, FlameIcon, FlipHorizontal2Icon, FlipVertical2Icon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon, UploadIcon, XIcon, StarIcon } from "lucide-react"
+import { ChevronDownIcon, CodeIcon, CpuIcon, FlameIcon, FlipHorizontal2Icon, FlipVertical2Icon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon, UploadIcon, XIcon, StarIcon, BookOpenIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { KEYMAP, labelFor } from "@/lib/keymap"
 import { chipById } from "@/mcu/chip"
@@ -170,6 +173,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
         {open && def && maker(def) && <CardDescription className="col-span-2 -mt-1 text-xs">{maker(def)}</CardDescription>}
         <CardAction className="row-span-1">
           <ButtonGroup>
+            {def && isPaletteCategory(def.category) && (
+              <Button variant="ghost" size="icon-sm" nativeButton={false} aria-label="Pinout & examples" title="Pinout & examples" render={<a href={docsLink(def)} target="_blank" rel="noopener" onClick={() => track("docs-click", { place: "inspector", part: def.id })} />}>
+                <BookOpenIcon />
+              </Button>
+            )}
             {def && <PinStar defId={def.id} name={def.name} />}
             <Button variant="ghost" size="icon-sm" onClick={() => sections.setOpen("panel", !open)} aria-label={open ? "Collapse the inspector" : "Expand the inspector"} aria-expanded={open}>
               <ChevronDownIcon className={cn("transition-transform duration-200 ease-out motion-reduce:transition-none", open && "rotate-180")} />

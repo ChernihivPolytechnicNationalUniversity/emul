@@ -1,0 +1,23 @@
+---
+import { Image } from "astro:assets"
+import type { ImageMetadata } from "astro"
+import { exampleData } from "../data"
+import { UI } from "../i18n"
+import { appUrl } from "../app-url"
+
+const { id, title } = Astro.props as { id: string; title?: string }
+const example = exampleData(id)
+if (!example) throw new Error(`no example ${id}`)
+const shots = import.meta.glob<{ default: ImageMetadata }>("../assets/examples/*.webp", { eager: true })
+const shot = shots[`../assets/examples/${id}.webp`]
+if (!shot) throw new Error(`no screenshot for example ${id}: run pnpm shots ${id}`)
+const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
+const t = UI[lang]
+const name = title ?? example.name
+---
+<figure class="example not-content">
+  <h3 id={`example-${id}`}>{name}</h3>
+  <a href={appUrl(`/?example=${encodeURIComponent(id)}&utm_source=docs&utm_medium=example`)} data-track="docs-open-app" data-track-place="example-image" data-track-example={id}><Image src={shot.default} alt={name} widths={[720, 1440]} sizes="(min-width: 50rem) 46rem, 100vw" /></a>
+  <figcaption><slot /></figcaption>
+  <a class="open" href={appUrl(`/?example=${encodeURIComponent(id)}&utm_source=docs&utm_medium=example`)} data-track="docs-open-app" data-track-place="example" data-track-example={id}>{t.openExample} →</a>
+</figure>
