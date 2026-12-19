@@ -1,0 +1,58 @@
+---
+title: "NE555"
+description: "NE555 timer in εmul: pinout, astable and monostable use, supply range, and four running examples you can open in the simulator."
+part: ne555
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ne555" />
+
+The NE555 is the classic timer: two comparators, a flip-flop, a discharge transistor and an output stage in an 8-pin package. In εmul it runs as an electrical model, not a logic block: the thresholds follow the supply, the output sags under load, and the supply current changes with the voltage.
+
+## Pinout
+
+<Pinout id="ne555" />
+
+- **TRIG** going below $V_{\text{CC}}/3$ sets the output high.
+- **THRES** going above $2V_{\text{CC}}/3$ sets it low and turns on **DISCH**.
+- **CONT** is the $2V_{\text{CC}}/3$ point of the internal divider. Pulling it moves both thresholds; leave it on 10 nF to ground otherwise.
+- **RESET** held low forces the output low. Tie it to VCC when unused.
+
+## In the simulator
+
+- Supply from 4.5 V to 16 V. Above that the part is over its rating and εmul flags it.
+- Select the chip while the circuit runs to read its frequency and duty cycle.
+- Astable frequency follows the datasheet formula:
+
+$$
+f \approx \frac{1.44}{(R_A + 2R_B)\,C}
+$$
+
+
+## Examples
+
+<Example id="ne555-flasher">
+An astable at about 1 Hz from a 9 V battery: $R_A = 10\,\text{k}\Omega$, $R_B = 68\,\text{k}\Omega$, $C = 10\,\mu\text{F}$:
+
+$$
+f \approx \dfrac{1.44}{146\,\text{k}\Omega \cdot 10\,\mu\text{F}} \approx 1\,\text{Hz}.
+$$
+
+OUT drives one LED to ground and one from VCC, so they blink in turn.
+</Example>
+
+<Example id="buzzer-tone-generator">
+The same astable at audio rate, 630 Hz to 4.8 kHz on VR1, switching a passive buzzer through a 2N2222. Turn VR1 and watch the buzzer get loudest near its 2.08 kHz resonance.
+</Example>
+
+<Example id="buzzer-siren">
+Two 555s: U1 at about 1 Hz pulls U2's CONT down through 4.7 kΩ every other half second. U2's thresholds drop and its tone jumps from 1.4 kHz to 2.1 kHz.
+</Example>
+
+<Example id="metronome">
+Three 555s and a 74HC595: U1 sets the tempo, U2 makes a 52 ms pulse on each beat, U3 makes the click tone.
+</Example>

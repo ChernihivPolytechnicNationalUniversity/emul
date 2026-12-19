@@ -1,0 +1,58 @@
+---
+title: "NE555"
+description: "εmul 中的 NE555 定时器：引脚、无稳态与单稳态用法、供电范围，以及四个可在仿真器中打开运行的示例。"
+part: ne555
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ne555" />
+
+NE555 是经典的定时器芯片：8 脚封装内含两个比较器、一个触发器、一个放电晶体管和输出级。在 εmul 中它按电气模型运行，而不是逻辑块：阈值随电源电压变化，输出在负载下会下降，电源电流也随电压改变。
+
+## 引脚
+
+<Pinout id="ne555" />
+
+- **TRIG** 低于 $V_{\text{CC}}/3$ 时，输出置高。
+- **THRES** 高于 $2V_{\text{CC}}/3$ 时，输出置低并导通 **DISCH**。
+- **CONT** 是内部分压器的 $2V_{\text{CC}}/3$ 点。拉动它会同时移动两个阈值；不用时接 10 nF 电容到地。
+- **RESET** 保持低电平时输出强制为低。不用时接 VCC。
+
+## 在仿真器中
+
+- 供电 4.5 V 到 16 V。超出范围时 εmul 会给出提示。
+- 电路运行时选中芯片，可以读出频率和占空比。
+- 无稳态频率按数据手册公式计算：
+
+$$
+f \approx \frac{1.44}{(R_A + 2R_B)\,C}
+$$
+
+
+## 示例
+
+<Example id="ne555-flasher" title="NE555 闪烁灯">
+9 V 电池供电的无稳态电路，约 1 Hz：$R_A = 10\,\text{k}\Omega$、$R_B = 68\,\text{k}\Omega$、$C = 10\,\mu\text{F}$：
+
+$$
+f \approx \dfrac{1.44}{146\,\text{k}\Omega \cdot 10\,\mu\text{F}} \approx 1\,\text{Hz}
+$$
+
+OUT 驱动一个接地的 LED 和一个接 VCC 的 LED，两者交替闪烁。
+</Example>
+
+<Example id="buzzer-tone-generator" title="蜂鸣器：555 音调发生器">
+同样的无稳态电路工作在音频范围，VR1 调节 630 Hz 到 4.8 kHz，经 2N2222 驱动无源蜂鸣器。转动 VR1，蜂鸣器在 2.08 kHz 谐振点附近最响。
+</Example>
+
+<Example id="buzzer-siren" title="蜂鸣器：两个 555 组成的双音警报">
+U1 约 1 Hz，每隔半秒经 4.7 kΩ 把 U2 的 CONT 拉低。U2 的阈值随之下降，音调从 1.4 kHz 跳到 2.1 kHz。
+</Example>
+
+<Example id="metronome" title="节拍器：三个 NE555 和一个 74HC595">
+U1 决定节拍速度，U2 在每一拍产生 52 ms 脉冲，U3 产生滴答声。
+</Example>

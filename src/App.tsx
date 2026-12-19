@@ -32,6 +32,7 @@ import { hostedRoom, roomFromPath, useLive } from "@/collab/use-live"
 import { LiveCursors } from "@/components/share/LiveCursors"
 import { ShareDialog } from "@/components/share/ShareDialog"
 import { track } from "@/lib/analytics"
+import { PART_PARAM, partFromSearch } from "@/lib/part-link"
 
 /** Height of the menu bar; the sidebar is fixed, so it has to be told to start below it. */
 const MENU_H = 28
@@ -76,7 +77,7 @@ export default function App() {
   const [paletteWidth, setPaletteWidth] = React.useState(savedWidth)
   const isMobile = useIsMobile()
   /** A part taken from the palette, waiting for a click on the field. */
-  const [armed, setArmed] = React.useState<string | null>(null)
+  const [armed, setArmed] = React.useState<string | null>(() => partFromSearch(location.search)?.id ?? null)
   // "/" goes to the palette's search from anywhere outside a text field, as on most sites.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -204,6 +205,19 @@ export default function App() {
     const doc = field.current?.doc()
     if (hosted && doc) await live.start(store.current?.name ?? "Live bench", doc).catch(() => live.leave())
   })
+  const partLinked = React.useRef(false)
+  React.useEffect(() => {
+    if (!store.ready || partLinked.current) return
+    partLinked.current = true
+    if (!new URLSearchParams(location.search).has(PART_PARAM)) return
+    const part = partFromSearch(location.search)
+    const url = new URL(location.href)
+    url.searchParams.delete(PART_PARAM)
+    history.replaceState(history.state, "", url)
+    track("part-link", { part: part?.id ?? "unknown" })
+    if (!part) return void toast.error("That part is not in εmul", { description: "The link names a part the library does not have." })
+    toast(`${part.name} is in your hand`, { description: "Click the bench to place it." })
+  }, [store.ready])
   React.useEffect(() => {
     if (!store.ready || autoJoined.current) return
     autoJoined.current = true

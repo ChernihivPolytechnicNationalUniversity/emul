@@ -1,6 +1,7 @@
 import { Logo } from "./Logo"
+import { DOCS_HOME } from "@/lib/docs-link"
 import { useConfig } from "@/hooks/use-config"
-import { CheckIcon, PlayIcon, Star } from "lucide-react"
+import { CheckIcon, PlayIcon, BookOpen, Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   Menubar,
@@ -391,6 +392,7 @@ export function MenuBar({
         <MenubarMenu>
           <MenubarTrigger>Help</MenubarTrigger>
           <MenubarContent>
+            <MenubarItem render={<a href={DOCS_HOME} target="_blank" rel="noopener" />}>Parts documentation</MenubarItem>
             <MenubarItem onClick={act((f) => f.showShortcuts())}>
               Keyboard shortcuts
               <MenubarShortcut>{labelFor(KEYMAP.shortcuts)}</MenubarShortcut>
@@ -430,6 +432,16 @@ export function MenuBar({
             {people.length > 5 && <span className="pl-2.5 text-xs text-muted-foreground">+{people.length - 5}</span>}
           </button>
         )}
+        <Button
+          size="xs"
+          variant="outline"
+          nativeButton={false}
+          className="h-5 gap-1 max-md:hidden"
+          render={<a href={DOCS_HOME} target="_blank" rel="noopener" title="Every part: pinout and examples" onClick={() => track("docs-click", { place: "menubar" })} />}
+        >
+          <BookOpen className="size-3" />
+          Docs
+        </Button>
         <Button
           size="xs"
           variant="ghost"

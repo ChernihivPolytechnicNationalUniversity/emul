@@ -1,0 +1,42 @@
+---
+import { partData, type PinInfo } from "../data"
+import { UI } from "../i18n"
+
+const { id } = Astro.props as { id: string }
+const part = partData(id)
+if (!part) throw new Error(`no data for ${id}`)
+const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
+const t = UI[lang]
+const pins = [...part.pins].sort((a: PinInfo, b: PinInfo) => (a.connectorPin ?? 1e9) - (b.connectorPin ?? 1e9))
+const numbered = pins.some((p) => p.connectorPin != null)
+const withMcu = pins.some((p) => p.mcu)
+const withFn = pins.some((p) => p.fn || p.signal)
+const long = pins.length > 40
+---
+<div class="not-content pinout" data-part={id}>
+  <details open={!long}>
+    <summary>{t.pins(pins.length)}</summary>
+    <table>
+      <thead>
+        <tr>
+          {numbered && <th>{t.pinNo}</th>}
+          <th>{t.pin}</th>
+          <th>{t.kind}</th>
+          {withMcu && <th>{t.mcuPin}</th>}
+          {withFn && <th>{t.fn}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {pins.map((p) => (
+          <tr>
+            {numbered && <td>{p.connectorPin != null ? `${p.connector ? `${p.connector} ` : ""}${p.connectorPin}` : ""}</td>}
+            <td><code>{p.label}</code></td>
+            <td>{t.kinds[p.kind as keyof typeof t.kinds] ?? p.kind}</td>
+            {withMcu && <td>{p.mcu}</td>}
+            {withFn && <td>{[p.fn, p.signal].filter(Boolean).join(" · ")}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>
+</div>

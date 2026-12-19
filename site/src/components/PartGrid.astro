@@ -1,0 +1,20 @@
+---
+import { CATEGORIES, PARTS } from "../catalogue"
+import { CATEGORY_ZH } from "../i18n"
+import NAMES_ZH from "../data/names-zh.json"
+
+const zh = Astro.locals.starlightRoute.lang === "zh-CN"
+const prefix = `${import.meta.env.BASE_URL.replace(/\/$/, "")}${zh ? "/zh-cn" : ""}`
+---
+<div class="part-grid not-content">
+  {CATEGORIES.map((c) => (
+    <section>
+      <h2 id={c.id}>{zh ? CATEGORY_ZH[c.id] : c.label}</h2>
+      <ul>
+        {PARTS.filter((p) => p.category === c.id).map((p) => (
+          <li><a href={`${prefix}/parts/${c.id}/${p.id}/`}>{zh ? NAMES_ZH[p.id as keyof typeof NAMES_ZH][0] : p.name}{(zh ? NAMES_ZH[p.id as keyof typeof NAMES_ZH][1] : p.description) && <small>{zh ? NAMES_ZH[p.id as keyof typeof NAMES_ZH][1] : p.description}</small>}</a></li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</div>
