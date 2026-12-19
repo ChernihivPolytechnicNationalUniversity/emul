@@ -294,7 +294,8 @@ export type Reading = {
   charge?: number
 }
 
-const Q_IS = 1e-14
+/** A BJT's saturation current and reverse beta (Ebers–Moll transport; the forward beta is the part's). */
+export const Q_IS = 1e-14
 const Q_VCRIT = VT * Math.log(VT / (Math.SQRT2 * Q_IS))
 
 /**
@@ -305,7 +306,7 @@ const Q_VCRIT = VT * Math.log(VT / (Math.SQRT2 * Q_IS))
 function diodeExpCap(vcritOverNvt: number) {
   return Math.max(80, vcritOverNvt + 10)
 }
-const Q_BR = 3
+export const Q_BR = 3
 const BJT_REGIONS = ["cut-off", "saturation", "reverse", "active"] as const
 const MOS_REGIONS = ["off", "ohmic", "reverse", "saturation"] as const
 

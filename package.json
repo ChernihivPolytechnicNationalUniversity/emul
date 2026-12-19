@@ -28,6 +28,7 @@
     "geom-bench": "tsx --tsconfig tsconfig.app.json scripts/geom-bench.ts",
     "route-bench": "tsx --tsconfig tsconfig.app.json scripts/route-bench.ts",
     "pin-partitions": "tsx --tsconfig tsconfig.app.json scripts/pin-partitions.ts",
+    "tina": "tsx --tsconfig tsconfig.app.json scripts/tina.ts",
     "wire-bench": "tsx --tsconfig tsconfig.app.json scripts/wire-bench.ts",
     "mcu-jit": "tsx --tsconfig tsconfig.app.json scripts/mcu-jit.ts",
     "symbols": "tsx --tsconfig tsconfig.app.json scripts/symbols.ts",
