@@ -61,12 +61,12 @@ function renderPreview(args: Controls, mcd?: number) {
     <div className="flex flex-wrap items-center justify-center gap-8 bg-card p-4 text-center text-xs text-card-foreground tabular-nums">
       <figure className="grid justify-items-center">
         <Sample led={props} size={216} scale={Math.min(46, 94 / (props.lengthMm ?? 2))} />
-        <figcaption className="font-medium capitalize">{props.color.replace("-", " ")} · {args.active ? `${+props.brightness.toFixed(2)}%` : "Off"}</figcaption>
-        {mcd !== undefined && <div data-current="" className="mt-1 text-muted-foreground">{args.current} mA · {+mcd.toFixed(3)} mcd</div>}
+        <figcaption className="font-medium capitalize">{props.color.replace("-", " ")} {args.active ? `${+props.brightness.toFixed(2)}%` : "Off"}</figcaption>
+        {mcd !== undefined && <div data-current="" className="mt-1 text-muted-foreground">{args.current} mA, {+mcd.toFixed(3)} mcd</div>}
       </figure>
       <figure className="grid justify-items-center">
         <Sample led={props} size={216} scale={cellPx / MM_PER_CELL} />
-        <figcaption className="capitalize">{props.tier} · {args.zoom}% zoom</figcaption>
+        <figcaption className="capitalize">{props.tier} ({args.zoom}% zoom)</figcaption>
         {mcd !== undefined && <div className="mt-1 text-muted-foreground">{+cellPx.toFixed(2)} px per cell</div>}
       </figure>
     </div>
@@ -81,7 +81,7 @@ const meta = preview.meta({
     active: true, brightness: 100, zoom: 100, tier: "auto",
   },
   argTypes: {
-    current: { name: "Current (mA)", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 } },
+    current: { name: "Current (mA)", description: "Sets the brightness while the LED is on.", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 } },
     vf: { name: "Forward voltage (V)", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 } },
     color: { name: "Emission colour", options: colors, control: "select" },
     angle: { name: "Package angle (°)", control: { type: "number", step: 0.01 } },
@@ -90,7 +90,7 @@ const meta = preview.meta({
     active: { name: "On", control: "boolean" },
     brightness: { table: { disable: true } },
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 10, max: 300, step: 1 } },
-    tier: { name: "Detail", options: ["auto", ...smdLedTiers.map((tier) => tier.name)], control: "inline-radio" },
+    tier: { name: "Detail", description: "Auto follows the field zoom.", options: ["auto", ...smdLedTiers.map((tier) => tier.name)], control: "inline-radio" },
   },
 })
 
@@ -100,7 +100,7 @@ export const Playground = meta.story({
     await expect(canvasElement).toHaveTextContent("mcd")
     if (args.active && args.current === 5 && args.vf === 2.1) {
       await expect(canvasElement).toHaveTextContent("51.96%")
-      await expect(canvasElement.querySelector("[data-current]")).toHaveTextContent(/^5 mA · 21\.6 mcd$/)
+      await expect(canvasElement.querySelector("[data-current]")).toHaveTextContent(/^5 mA, 21\.6 mcd$/)
     }
     const leds = canvasElement.querySelectorAll(".smd-led")
     await expect(leds).toHaveLength(2)
@@ -117,7 +117,7 @@ export const Current = meta.story({
     await expect(canvasElement).toHaveTextContent("mcd")
     if (args.active && args.current === 1 && args.vf === 2.1) {
       await expect(canvasElement).toHaveTextContent("22.58%")
-      await expect(canvasElement.querySelector("[data-current]")).toHaveTextContent(/^1 mA · 4\.08 mcd$/)
+      await expect(canvasElement.querySelector("[data-current]")).toHaveTextContent(/^1 mA, 4\.08 mcd$/)
     }
   },
 })
@@ -218,7 +218,7 @@ function DetailRow({ zoom }: { zoom: number }) {
   }, [tier, theme])
   return (
     <div ref={row} data-detail={tier} className="grid grid-cols-4 items-center justify-items-center border-t">
-      <span className="capitalize">{tier} · {zoom}%</span>
+      <span className="capitalize">{tier} ({zoom}%)</span>
       <Sample led={led} size={112} scale={36} />
       <canvas width={112} height={112} aria-label={`${tier} LED on canvas`} />
       <Sample led={led} size={112} scale={cellPx / MM_PER_CELL} />

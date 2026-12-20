@@ -1,6 +1,6 @@
 import a11y from '@storybook/addon-a11y'
 import docs from '@storybook/addon-docs'
-import { DocsContainer, type DocsContainerProps } from '@storybook/addon-docs/blocks'
+import { Controls, DocsContainer, type DocsContainerProps, DocsPage, Primary, Stories, Title, useOf } from '@storybook/addon-docs/blocks'
 import themes, { withThemeByClassName } from '@storybook/addon-themes'
 import { definePreview } from '@storybook/react-vite'
 import { type PropsWithChildren, useLayoutEffect, useSyncExternalStore } from 'react'
@@ -8,6 +8,7 @@ import { GLOBALS_UPDATED, SET_GLOBALS } from 'storybook/internal/core-events'
 import type { Globals } from 'storybook/internal/types'
 import { themes as docsThemes } from 'storybook/theming'
 import '../src/index.css'
+import './preview.css'
 
 type Channel = DocsContainerProps['context']['channel']
 type GlobalsPayload = { globals: Globals }
@@ -58,10 +59,41 @@ function ThemedDocsContainer(props: PropsWithChildren<DocsContainerProps>) {
   return <DocsContainer {...props} theme={dark ? docsThemes.dark : docsThemes.light} />
 }
 
+function ComponentDocs() {
+  const { story } = useOf('story', ['story'])
+  if (!story.title.startsWith('Field/')) return <DocsPage />
+  return (
+    <>
+      <Title />
+      <Primary />
+      <div className="field-controls">
+        <Controls />
+      </div>
+      <Stories includePrimary={false} />
+    </>
+  )
+}
+
 export default definePreview({
   addons: [docs(), a11y(), themes()],
   tags: ['autodocs'],
-  parameters: { a11y: { test: 'error' }, docs: { container: ThemedDocsContainer }, layout: 'centered' },
+  argTypesEnhancers: [({ title, argTypes, initialArgs }) => {
+    if (!title.startsWith('Field/')) return argTypes
+    const rows = { ...argTypes }
+    for (const key of Object.keys({ ...initialArgs, ...argTypes })) {
+      const row = argTypes[key] ?? { name: key }
+      rows[key] = {
+        ...row,
+        table: {
+          ...row.table,
+          // @ts-expect-error Storybook 11 keeps the inferred summary for undefined and omits it for null.
+          type: { summary: null },
+        },
+      }
+    }
+    return rows
+  }],
+  parameters: { a11y: { test: 'error' }, docs: { container: ThemedDocsContainer, page: ComponentDocs }, layout: 'centered' },
   decorators: [withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' })],
   afterEach: ({ globals, canvasElement }) => {
     if (globals.visual === true) canvasElement.dataset.visualCanvas = ''
