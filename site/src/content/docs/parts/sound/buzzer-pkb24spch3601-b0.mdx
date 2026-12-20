@@ -1,14 +1,55 @@
 ---
 title: "PKB24SPCH3601-B0"
-description: "PKB24SPCH3601-B0: Active piezo buzzer. Pins, behaviour and limits of the simulated part in εmul."
+description: "Compare the PKB24SPCH3601-B0 active piezo buzzer at 5 V and 12 V in εmul. Read its sound level and find out why the pitch stays the same."
 part: buzzer-pkb24spch3601-b0
+verified: 2026-12-19
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="buzzer-pkb24spch3601-b0" />
 
+Murata's PKB24SPCH3601-B0 is an active piezo buzzer that runs on **3–15 V DC**. In εmul, raising the supply from 5 V to 12 V makes the buzzer louder while its tone stays at 3.6 kHz.
+
 ## Pinout
 
-<Pinout id="buzzer-pkb24spch3601-b0" />
+<Pinout id="buzzer-pkb24spch3601-b0" notes={{
+  "1": "Positive lead (+). Connect to the positive terminal of a 3–15 V DC source.",
+  "2": "Negative lead (−). Connect to the negative terminal to complete the circuit.",
+}} />
+
+## How it works
+
+Inside the case, a piezoelectric diaphragm has three terminals. All three connect to a built-in oscillator. The oscillator takes DC power from the two external pins and applies a changing voltage to the diaphragm. The diaphragm vibrates and sets the air in motion. At 3.6 kHz it completes 3,600 cycles each second.
+
+Murata warns that adding a series [resistor](part:resistor) alone can make the oscillation irregular. If a resistor is needed to reduce the volume, Murata shows a 1 µF [capacitor](part:capacitor) connected **across the buzzer**, after the resistor (P37E, PDF p. 25). Keep the sound hole open and leave 15 mm clear above it.
+
+## In the simulator
+
+Select BZ1 and open *Properties → Sound*. Read the pitch under *Tone* and the sound pressure level under *Level at 10 cm*. The latter uses A-weighting, which gives different weights to different frequencies. At 12 V the inspector shows 99.1 dB(A). The corresponding unweighted level is about 98.1 dB.
+
+### Model and datasheet
+
+| At 12 V DC | εmul | Murata P37E, PDF p. 24 |
+| --- | --- | --- |
+| Tone | 3.6 kHz | 3.6 ± 0.5 kHz |
+| Mean current | about 12.5 mA | 16 mA maximum |
+| Sound level at 10 cm | about 98.1 dB | 90 dB minimum |
+
+The εmul readings come from the 12 V example below. To compare them with the curves on PDF p. 24, read sound level on the left scale and current on the right. εmul uses the current curve to set the average over a cycle. The individual pulses are a model assumption.
+
+Murata gives the frequency only at 12 V. By default, εmul holds it at 3.6 kHz across the range while the sound level follows the voltage curve. The model omits variations between units, temperature drift and irregular oscillation caused by a series resistor or an obstruction.
+
+The simulated oscillator starts at 2.4 V, below Murata's 3 V minimum. At 2.5 V it sounds with a low voltage warning. At the upper limit of 15 V, *Readings* can briefly show 160 % of rating during a current pulse. The percentage compares instantaneous power with the model's power limit. Heating depends on power over time, which averages about 80 % of the limit at 15 V.
+
+## Examples
+
+<Example id="buzzer-pkb24spch3601-b0-dc-5v" title="A continuous tone from 5 V DC">
+Set the [DC source](part:dc-source) G1 to 5 V, with 0.1 Ω internal resistance and 1 A maximum current. The two wires carry power to BZ1. Where does the 3.600 kHz reading come from? BZ1 generates the tone internally. In εmul its oscillator draws about 8.5 mA for half of each cycle and almost zero for the other half, averaging about 4.3 mA. The screenshot catches a current pulse, so the small voltage drop inside G1 brings *Supply* down to 4.999 V.
+</Example>
+
+<Example id="buzzer-pkb24spch3601-b0-dc-12v" title="More sound at the same pitch">
+Change only the voltage of G1 to 12 V. Compare *Level at 10 cm* in the two screenshots. It rises from 90.4 to 99.1 dB(A), a gain of 8.7 dB, while *Tone* still reads 3.600 kHz. The current pulses now reach about 24.9 mA. The mean current is about 12.5 mA, nearly three times the value at 5 V. For an active buzzer whose simulated pitch falls as its supply voltage rises, see the [SDC1610M5-01](part:buzzer-sdc1610m5-01).
+</Example>

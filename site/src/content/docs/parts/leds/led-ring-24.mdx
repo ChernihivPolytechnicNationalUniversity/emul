@@ -1,14 +1,55 @@
 ---
 title: "LED ring ×24"
-description: "LED ring ×24: Ring of 24 addressable LEDs. Pins, behaviour and limits of the simulated part in εmul."
+description: "Draw a six-pixel arc on a 24-pixel ring in εmul. Use the remainder after division by 24 to carry the arc from pixel 23 back to pixel 0."
 part: led-ring-24
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="led-ring-24" />
 
+Pixels 23 and 0 sit side by side on this ring of 24 addressable [LEDs](part:led). In the colour data they sit at opposite ends. How do you draw a continuous arc across that gap?
+
 ## Pinout
 
-<Pinout id="led-ring-24" />
+<Pinout id="led-ring-24" notes={{
+  DIN: "Data input for pixel 0. Connect to the controller’s data output.",
+  DOUT: "Pixel 23 forwards extra data here. Connect to DIN on another module or leave open.",
+  "5V": "Supply for all 24 pixels. In these examples it comes from the board’s 5V pin.",
+  GND: "Supply return and reference for the data signal. Connect to G on the board.",
+}} />
+
+## How it works
+
+Each [WS2812B](part:ws2812b) reads the first 24 bits it receives, one byte each for green, red and blue. It passes the remaining bits to the next pixel. After the last pixel, any extra data goes to DOUT. Sending a 25th colour would put it on the wire to the next module. Pixel 0 would keep the first colour.
+
+To move a pattern around the ring, prepare a list of 24 colours. Start with all entries black. Add the number of clockwise steps $k$ to the starting index $s$. The remainder after dividing that sum by 24 gives the position $i$ to colour.
+
+$$
+i = (s + k) \bmod 24
+$$
+
+Send the list in order from 0 to 23, including the black entries. A long low interval on DIN ends the frame and the pixels display the new pattern.
+
+## In the simulator
+
+With the ring as shown, pixel 0 is at the top. Each step clockwise advances by $15^\circ$. Select the ring and open *LEDs*. Row 6 corresponds to the rightmost pixel, row 12 to the bottom and row 18 to the left.
+
+Under *Properties*, choose **WS2812B-V5** for *Part*. Both examples use the 3.3 V data output of a [WeAct Black Pill F411](part:weact-blackpill-f411). Check *Input* to see how far the signal rises above the V5 model’s 2.7 V threshold. The default WS2812B (2013) requires $0.7 V_{DD}$, which is 3.5 V at a 5 V supply.
+
+Adafruit lists both WS2812B and [SK6812](part:sk6812) as possible chips on its #1586 ring. The SK6812 datasheet gives a typical high threshold of 3.4 V at 5 V. εmul uses 3.4 V as a fixed threshold. Check the chip on a physical ring before choosing the data voltage.
+
+## Examples
+
+<Example id="led-ring-24-arc" title="Light six neighbours starting at pixel 6">
+Connect A8 to DIN, 5V to 5V and G to GND. Find the red pixel at the right edge. It marks the start of the arc. Count five cyan pixels clockwise from there. The last one sits just short of the bottom, at index 11. Why is pixel 12 dark? The red starting pixel already counts as the first of the six, so the offsets run from 0 to 5. Look for `last 576 bits` under *Frames*. All 24 pixels receive 24 bits each, including the 18 that stay dark.
+</Example>
+
+<Example id="led-ring-24-wrap" title="Carry the arc across the top of the ring">
+Keep the wiring and move the start to index 21. The first three positions are 21, 22 and 23. At the fourth pixel, $21+3=24$. Dividing by 24 leaves a remainder of zero, so the arc continues at **0, 1 and 2**.
+
+Look at the top of the ring. The arc is continuous. Scroll to the bottom of the *LEDs* list to find red at 21 and cyan at 22 and 23. Scroll back to the top. Rows 0 to 2 also read `G ff R 00 B ff`. Green and blue together make the cyan that carries the arc past the top.
+</Example>

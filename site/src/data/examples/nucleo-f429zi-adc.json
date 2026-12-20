@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "nucleo-f429zi",
+  "potentiometer",
+  "resistor"
+ ]
+}

@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "resistor",
+  "rgb-led",
+  "weact-blackpill-f401cc"
+ ]
+}

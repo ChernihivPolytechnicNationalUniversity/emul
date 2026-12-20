@@ -1,14 +1,71 @@
 ---
 title: "WS2813B"
-description: "WS2813B: Addressable RGB LED with BI/BO. Pins, behaviour and limits of the simulated part in εmul."
+description: "Trace the main and backup data wires of two WS2813B pixels in εmul. Break one connection and use the inspector to see which input keeps the second pixel lit."
 part: ws2813b
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2813b" />
 
+A WS2813B combines an RGB [LED](part:led) and a controller. One pin on the board drives the whole chain, but two data wires run between neighbouring pixels. If the main wire breaks, the second pixel can still get its own colour over the backup wire.
+
 ## Pinout
 
-<Pinout id="ws2813b" />
+<Pinout id="ws2813b" notes={{
+  DI: "Main input (DIN) from the board or the previous DO. Pin 4 on the 5050, pin 2 on the 2121.",
+  BI: "Backup input (BIN) from the previous BO. Connect the first BI to GND. Pin 6 on the 5050, pin 1 on the 2121.",
+  DO: "Main output to the next DI. Pin 3 on the 5050, pin 4 on the 2121.",
+  BO: "Backup output to the next BI. Pin 1 on the 5050, pin 5 on the 2121.",
+  VDD: "Power for the controller and all three colours. Pin 2 (VCC) on the 5050, pin 3 on the 2121.",
+  GND: "Common return for power and data. Connect to the board's G pin. Pin 5 on the 5050, pin 6 on the 2121.",
+}} />
+
+## How it works
+
+Send one 24-bit word per pixel in **green, red, blue** order (GRB), eight bits per colour, most significant bit first. The first pixel takes the first word, reshapes the remaining pulses and sends them through DO. The second pixel now sees its own word first on DI.
+
+The width of each high pulse encodes a bit. A zero stays high for 220–380 ns and a one for 580–1000 ns. Follow either with 580–1000 ns low. Allow at least 1.25 µs for the whole bit. After the final word, hold the line low for more than 280 µs to latch the new colours.
+
+## In the simulator
+
+Select **WS2813B-V6** under *Properties → Part* on both pixels for the examples. With a 5 V supply, a 3.3 V data signal clears the V6 input threshold. The default V5 needs a higher signal.
+
+| Part | Supply range | Minimum high at 5 V |
+| --- | --- | --- |
+| WS2813B-V5 | 3.7–5.3 V | 3.50 V |
+| WS2813B-V6 | 3.3–5.3 V | 2.75 V |
+| WS2813C-2121 | 3.7–5.3 V | 3.50 V |
+
+Under *LEDs*, compare the high voltage in *Input* with *VIH*. On the V6, the threshold is 55% of the actual supply. In the first example the pixel gets 4.743 V, so it needs 2.608 V for a high. The board delivers 3.300 V.
+
+The V5 link above redirects to the V6 sheet. See page 3 of the [archived V5/W datasheet](https://web.archive.org/web/20260213045855id_/http://www.world-semi.com/web/userfiles/productfile/WS2813B-V5WDatasheet_V6.0_EN.pdf#page=3) for the 70% threshold.
+
+Keep the supply within the range in the table. The [V6 ratings on page 3](https://www.world-semi.com/downloads/datasheets/en/ws2813b-v6-1.0.pdf#page=3) stop at 5.3 V. εmul uses the 7 V limit mentioned on page 1 as its damage threshold, so the simulated V6 can survive an out-of-range supply.
+
+εmul checks the high and low times separately. A zero with 312.5 ns high and 812.5 ns low passes both checks, yet the total is only 1.125 µs. The examples use 1.25 µs per bit to meet the datasheet minimum.
+
+### What the backup wire carries
+
+The [V6 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2813b-v6-1.0.pdf#page=6) shows BO feeding the next BI and describes how a pixel can bypass a faulty neighbour. It gives no detailed BO waveform. In εmul, BO repeats the full input, including the word that this pixel keeps. The inspector calls DI `DIN` and BI `BIN`.
+
+A broken wire and a dead chip have different effects. In εmul, setting *Chip* to *Dead (no output)* disables **both** DO and BO. If you start with LED1 dead in the circuit below, LED2 receives no frames and stays dark. To test the backup path, keep both chips working and break just the main wire.
+
+The examples omit supply filtering to keep the two data paths visible. For hardware, the V6 circuit on page 6 shows a 100 nF [capacitor](part:capacitor) across each pixel's supply pins.
+
+## Examples
+
+<Example id="ws2813b-dual" title="Follow two colours along the main wire">
+Connect 5V and G on the [WeAct Black Pill F411](part:weact-blackpill-f411) to both pixels' VDD and GND. Tie the first BI to GND. A8 sends `ff 00 00` followed by `00 ff ff` to LED1. The first word turns on green. The second turns on red and blue together, making LED2 magenta.
+
+Trace the upper wire from DO to DI. On LED1, *Frames* shows `last 24 bits` and `24 passed on`. On LED2, *Input* reads `DIN`. Both pixels have counted 253 frames in the picture. Compare *Supply* on the two pixels. The V6 model draws about 16 mA for one full channel and 32 mA for two.
+</Example>
+
+<Example id="ws2813b-backup" title="Why does LED2 stay magenta without the upper wire?">
+Start with only the lower data wire, BO to BI, between the pixels. The program still sends the same 48 bits repeatedly. LED2 sees both words on BI while DI stays silent. In εmul it takes the first frame to detect the break. On the next frame LED2 skips the green word and takes the magenta one.
+
+Pause and compare *Frames*. In the picture LED1 has counted 358 frames and LED2 only 357. LED2's *Input* now reads `BIN` and stays there until power is cycled. LED1 still reports `24 passed on` because that count measures what it sends through DO, even with the wire missing.
+</Example>

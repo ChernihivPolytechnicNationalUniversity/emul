@@ -1,14 +1,55 @@
 ---
 title: "SK6812RGBW"
-description: "SK6812RGBW：可寻址 RGBW LED，5050。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中用 Arduino Nano 驱动 SK6812RGBW。在 32 位数据中找出控制红光的字节，再用两种方法调出相同的粉红色，比较电流大小。"
 part: sk6812rgbw
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="sk6812rgbw" />
 
+SK6812RGBW 是一颗带独立白光通道的可寻址 [LED](part:led)。调节一个字节就能给原有的颜色加上白光。在 εmul 中，只用红、绿、蓝三个通道也能调出相同的颜色。哪种方法更省电？
+
 ## 引脚
 
-<Pinout id="sk6812rgbw" />
+<Pinout id="sk6812rgbw" notes={{
+  DIN: "4 脚。接收开发板或上一颗灯珠的 DOUT 发来的数据。",
+  DOUT: "2 脚。把剩余数据传给下一颗灯珠的 DIN，最后一颗的 DOUT 留空。",
+  VDD: "1 脚。给控制器和四个发光通道供电。",
+  VSS: "3 脚。电源和数据信号共用的地，接开发板的 GND。",
+}} />
+
+## 工作原理
+
+每颗灯珠取走 DIN 收到的前 **32 位**数据，把剩下的脉冲从 DOUT 送出。这四个字节分别控制四个通道，每个字节的取值为 0 到 255，高位先发。即使要关掉白光，也要给白光通道发送 `00`。如果漏掉这个字节，第一颗灯珠就会把下一颗的第一个字节当成自己的白光亮度。
+
+高电平的持续时间决定这一位是零还是一。发送零时，高电平通常持续 0.3 µs，低电平持续 0.9 µs。发送一时，高低电平各持续 0.6 µs。发完最后一颗的数据后，让 DIN 保持低电平至少 80 µs，整串灯珠就会显示新的一帧。即使数据线上没有新脉冲，每颗灯珠的控制器仍以 1.2 kHz 的频率通过脉宽调制（PWM）控制四个通道的亮度。
+
+## 在仿真器中
+
+[欧思科第 01 版数据手册第 6 页](https://cdn-shop.adafruit.com/product-files/2757/p2757_SK6812RGBW_REV01.pdf#page=6)给出的字节顺序是 RGBW。εmul 采用**绿、红、蓝、白**（GRBW）的顺序。如果红绿两色颠倒了，先检查头两个字节。选中灯珠，在 *LEDs* 栏中就能按发送顺序看到各个字节的值。
+
+模型在供电电压达到 3.5 V 时开始工作。DIN 的高电平门限固定为 3.4 V，3.3 V 的信号达不到这个门限。[数据手册第 4 页](https://cdn-shop.adafruit.com/product-files/2757/p2757_SK6812RGBW_REV01.pdf#page=4)在供电电压为 5 V 的条件下给出了这个门限，并规定 DIN 的电压上限为 $V_{\mathrm{DD}} + 0.5\,\mathrm{V}$。εmul 把 DIN 的过压损坏门限固定为 6 V。
+
+绘制灯珠颜色时，εmul 把 W 的值分别加到红、绿、蓝三个分量上，每个分量最高为 255。实际灯珠的白光有不同的色温。*Supply* 显示一个 PWM 周期内的平均电流。模型中控制器消耗 1 mA，每个通道全亮时的电流按 12 mA 估算。数据手册没有给出单个通道全亮时的电流。
+
+## 示例
+
+<Example id="sk6812rgbw-red" title="哪个字节让灯珠亮红光？">
+把 [Arduino Nano](part:arduino-nano) 的 5V 和 GND 分别接到 VDD 和 VSS。D7 向 DIN 连续发送四帧相同的 `00 ff 00 00`，帧间保持约 0.5 ms 的低电平。随后 Nano 进入睡眠，D7 保持低电平。为什么 LED1 还亮着红光？
+
+选中 LED1。*Supply* 显示供电电压约为 4.63 V，*Input* 显示 D7 的高电平达到约 4.6 V，超过了 3.4 V 的门限。查看 *Frames* 栏，帧数是 4，旁边显示 `last 32 bits`。灯珠记住了 `G 00 R ff B 00 W 00`。第二个字节把红光亮度设为 255，最后一个零补齐了 32 位。如果上电后只发送 `00 ff 00`，灯珠只收到 24 位，就会一直熄灭。
+</Example>
+
+<Example id="sk6812rgbw-pink" title="两颗灯珠颜色相同，电流为什么不同？">
+把 LED1 的 DOUT 接到 LED2 的 DIN，两颗灯珠共用电源线和地线。现在 Nano 每帧发出八个字节。LED1 留下 `00 aa 00 55`，把 `55 ff 55 00` 传给 LED2。在 LED1 的 *Frames* 栏中可以看到 `32 passed on`。
+
+两颗灯珠都呈粉红色。左边灯珠的红光亮度为 170（`aa`），白光又给红、绿、蓝三个分量各加了 85（`55`）。右边灯珠关闭了白光通道，直接把红、绿、蓝设为 255、85 和 85，得到相同的颜色。
+
+分别查看两颗灯珠的 *Supply*。LED1 的红光和白光通道占空比分别为三分之二和三分之一，平均电流为 13 mA。LED2 的红光通道全亮，绿光和蓝光通道的占空比又各占三分之一，所以平均电流达到 21 mA。
+
+注意帧中连在一起的两个 `55`。如果上电后漏发了第一个 `55`，LED1 会把 LED2 的绿光字节当成自己的白光字节，颜色碰巧没变。LED2 只收到 24 位，所以不会亮。
+</Example>

@@ -1,14 +1,68 @@
 ---
 title: "WS2815B"
-description: "WS2815B：12 V 双输入可寻址 LED。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中用 3.3 V 数据信号驱动 12 V 的 WS2815B。比较 RGB 与 RGBW 版本，沿备用线路追踪绕过故障灯珠的信号。"
 part: ws2815b
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2815b" />
 
+WS2815B 是一款有两个数据输入端的 12 V 可寻址 [LED](part:led)。如果一颗灯珠停止转发数据，下一颗仍能通过另一根线收到自己的颜色数据。RGBW 版本还带有独立的白光通道。
+
 ## 引脚
 
-<Pinout id="ws2815b" />
+<Pinout id="ws2815b" notes={{
+  DIN: "主数据输入，接开发板或上一颗的 DOUT。RGB 为 4 脚（DIN1），RGBW 为 3 脚（DI）。",
+  BIN: "备用数据输入。在 εmul 中把第一颗的 BIN 接到 GND。RGB 为 6 脚（DIN2），RGBW 为 2 脚（BI）。",
+  DOUT: "数据输出（DO），接下一颗的 DIN，最后一颗留空。RGB 为 3 脚，RGBW 为 6 脚。",
+  VDD: "在 εmul 中接 12 V。RGB 为 2 脚，RGBW 为 4 脚。NC 焊盘悬空（RGB 为 1 脚，RGBW 为 5 脚）。",
+  GND: "与开发板和 12 V 电源共地。RGB 为 5 脚，RGBW 为 1 脚。",
+}} />
+
+## 工作原理
+
+从最靠近开发板的灯珠开始，依次为每颗灯珠发送一组颜色数据。每颗灯珠取走从 DIN 收到的第一组数据，把余下的脉冲整形后从 DOUT 转发出去。前三个字节依次控制**绿、红、蓝**。RGBW 版本用第四个字节控制白光，即使不需要白光也要发送这个字节。每个字节都先发最高位。
+
+高电平持续的时间决定这一位是零还是一。把随后的低电平也算在内，每位至少要占 1.25 µs。最后一位发完后，让数据线保持低电平超过 280 µs，整串灯珠就会显示新的一帧。
+
+| 数据位 | 高电平 | 低电平 |
+| --- | --- | --- |
+| 0 | 220–380 ns | 900–5000 ns |
+| 1 | 580–840 ns | 600–5000 ns |
+
+## 在仿真器中
+
+在 *Properties → Part* 中选择版本。两种模型的 VDD 供电范围都是 9.5–13.5 V。**切勿将 DIN 或 BIN 上拉到 12 V。** 模型中数据输入端的电压上限为 5.7 V。每个字节控制一个通道的脉宽调制（PWM）占空比，从 `00`（熄灭）到 `ff`（全亮）。
+
+| 型号 | 每颗的数据 | 最低高电平 | 仿真 PWM 频率 |
+| --- | --- | --- | --- |
+| WS2815B-V1 | 24 位，GRB | 2.7 V | 4 kHz |
+| WS2815B-RGBW-V1 | 32 位，GRBW | 3.0 V | 2 kHz |
+
+从第二颗开始，每颗灯珠的 BIN 都接到上一颗的 **DIN**。这条支路上的数据多了上一颗的那一组。如果 BIN 已收到两组数据，而 DIN 一直没有脉冲，εmul 就改用 BIN，直到断电。这颗灯珠会错过当前帧。从下一帧起，它跳过故障灯珠的那组数据，取走属于自己的一组。
+
+### 模型与数据手册
+
+[RGB 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2815b-v1-v1.pdf#page=2)列出了 DIN2，但未说明接法和切换条件。首页同时提到了 2 kHz 和 4 kHz。[RGBW 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2815b-rgbw-v1-1.0.pdf#page=3)第 1 页给出的刷新频率为 4 kHz。第 3 页的引脚表写的是 5 V，下方的额定值表却写着 9.5–13.5 V。εmul 采用第 5 页应用电路中的 12 V 接法，该图也给出了备用线的接法。给实物通电前请核对具体型号。
+
+**时序。** εmul 分别检查高电平和低电平的持续时间。发送零时，如果高电平为 250 ns，低电平为 937.5 ns，两项检查都能通过，但合计只有 1.1875 µs，仍然太短。下面两个示例发送零时都将高电平延长到 312.5 ns，使每位正好占 1.25 µs。
+
+**电流。** 在 *LEDs → Supply* 中，εmul 按每颗灯珠 2 mA 的静态电流计算，每个全亮的通道再加 12 mA。RGB 数据手册给出的静态电流小于 2 mA。RGB 三个通道全亮时合成白光，仿真电流为 38 mA，按 12 V 计算功耗约为 0.46 W，超过了 RGB 数据手册第 2 页所列的 0.18 W 上限。可以用仿真电流比较不同图案的耗电量，实物的额定功耗则要单独核对。
+
+## 示例
+
+<Example id="ws2815b-blue" title="如何用 3.3 V 引脚驱动 12 V 灯珠？">
+沿着红线从 12 V [直流电源](part:dc-source)的正极找到 VDD。将电源负极、灯珠的 GND 和 BIN，以及 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 G 引脚接在一起。这样开发板和灯珠就有了共同的[参考地](part:ground)，两端都以它为基准判断 A8 送到 DIN 的脉冲电平。
+
+运行电路，选中发蓝光的灯珠。在 *LEDs* 下可以看到，*Input* 的高电平为 3.30 V，高于 2.70 V 的门限。`G 00 R 00 B ff` 的最后一个字节让蓝光通道全亮。*Supply* 显示 14 mA，包含控制器和一个发光通道的电流。
+</Example>
+
+<Example id="ws2815b-backup" title="LED1 已经失效，LED2 怎么还能亮白光？">
+换用两颗 RGBW 灯珠，将 LED1 的 DOUT 接到 LED2 的 DIN，并把 LED1 的 *Chip* 设为 *Dead (no output)*。A8 在每帧中先发代表蓝光的 `00 00 ff 00`，再发代表白光的 `00 00 00 ff`。沿下方支路从 A8 找到 LED2 的 BIN。它与地线的交叉处没有圆点，两线不相连。
+
+浅色背景上不容易看清白光。比较两颗灯珠的 *Frames* 读数，LED1 一帧也没收到，LED2 的输入却显示为 *BIN*，每帧留下了 32 位（`last 32 bits`）。它跳过了蓝光数据。`W ff` 和 14 mA 的读数表明只有白光通道在发光。把 LED1 改回 *Working*，重新启动仿真。这时 LED1 亮蓝光，LED2 改从 DIN 收到同样的白光数据。
+</Example>

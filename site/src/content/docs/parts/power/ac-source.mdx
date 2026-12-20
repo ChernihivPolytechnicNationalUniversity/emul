@@ -1,14 +1,56 @@
 ---
 title: "AC source"
-description: "AC source: Ideal AC voltage source. Pins, behaviour and limits of the simulated part in εmul."
+description: "Use the εmul scope and probe to compare a sine wave’s peak, RMS and average. Add a DC offset and measure two sources in opposite phase."
 part: ac-source
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ac-source" />
 
+An AC source produces a voltage that varies as a sine wave. In εmul, a source marked 3 V swings more than 4 V above and below its centre. A [voltmeter](part:voltmeter) and the *Scope* view let you see why both numbers describe the same signal.
+
 ## Pinout
 
-<Pinout id="ac-source" />
+<Pinout id="ac-source" notes={{
+  "~": "Both ends carry this mark. Measure from the upper terminal to the lower one for the phase set on G1.",
+}} />
+
+## How it works
+
+A sine wave repeats after one period $T = 1/f$, where $f$ is the frequency in hertz. Phase sets where the wave starts in that cycle. At 0° it starts at the centre and rises. At 180° it starts at the same voltage and falls.
+
+The **root mean square** (RMS) voltage tells you which steady voltage would heat a [resistor](part:resistor) by the same amount on average. With no offset the mean voltage over one cycle is zero. The heating remains positive because it depends on voltage squared. For a sine of RMS value $U$, the peak is $\sqrt{2}\,U$.
+
+## In the simulator
+
+Set *Voltage (RMS)* to the value of the sine component alone. *DC offset* moves the centre of the wave to $V_0$. With phase $\phi$ expressed in radians, the open-circuit voltage is
+
+$$
+v(t) = V_0 + \sqrt{2}\,U\sin(2\pi f t + \phi).
+$$
+
+The phase slider uses degrees. The default settings are 230 V RMS, 50 Hz, zero phase and zero offset. Set the lower voltages in the lessons before clicking *Run*. The model includes 0.5 Ω of series resistance and a 16 A current rating by default. The resistance reduces the voltage under load. Sustained overload can damage the simulated source.
+
+For the first two experiments, choose *Probe* and click the upper terminal of G1, then the lower one. Open *Scope* and choose **1 ms/div**. The probe reports statistics over a recent time window. The meter weights recent samples more heavily, so its reading moves slightly around the RMS value.
+
+## Examples
+
+<Example id="ac-source-sine" title="Read a 3 V sine wave on the scope">
+Set G1 to 3 V RMS and 200 Hz with zero offset. Put 10 kΩ across it and measure the same two points with PV1. On the trace, count five divisions between crests. Each cycle takes 5 ms. Find *Peak-peak* on the probe. Half of **8.48 V** gives a peak of 4.24 V. The two halves of the cycle cancel in *Average*, which reads close to zero. The probe’s *RMS* row gives **3.00 V**.
+</Example>
+
+<Example id="ac-source-offset" title="Move the centre of the wave up by 4 V">
+Keep the 3 V sine and set *DC offset* to 4 V. Locate the zero line on the scope. The trough just dips below it, reaching about −0.24 V, and the crest reaches about 8.24 V. The probe still shows **8.48 V** peak to peak. Its average has risen to **4.00 V**. The meter includes both the steady and alternating contributions to heating. Add their squares before taking the square root.
+
+$$
+V_{\mathrm{RMS}} = \sqrt{V_0^2 + U^2} = \sqrt{4^2 + 3^2}\,\text{V} = 5\,\text{V}
+$$
+</Example>
+
+<Example id="ac-source-phase" title="Two 2 V sources give 4 V between their outputs">
+Set both sources to 2 V RMS at 200 Hz with no offset. Connect their lower terminals to [ground](part:ground). Set G1 to 0° and G2 to 180°. PV1 and PV2 each see about **2 V**. PV3 measures the difference between the two upper terminals. At the crest of G1, G2 is at its trough. The difference has twice the amplitude, so PV3 reads about **4 V**. Change G2 to 0° and let the meters settle. The two outputs now move together, so the difference falls to zero.
+</Example>

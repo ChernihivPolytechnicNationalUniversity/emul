@@ -1,14 +1,65 @@
 ---
 title: "LED matrix 8×8"
-description: "LED matrix 8×8: 8×8 addressable LED matrix. Pins, behaviour and limits of the simulated part in εmul."
+description: "Find where one row ends and the next begins on an 8×8 LED matrix in εmul. Turn coordinates into pixel numbers and draw a smile with ten lights."
 part: led-matrix-8x8
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="led-matrix-8x8" />
 
+The matrix has eight rows of eight addressable [LEDs](part:led), but just one data input. To draw a picture, you need to know how the 64 places in a single chain line up with the squares on the grid.
+
 ## Pinout
 
-<Pinout id="led-matrix-8x8" />
+<Pinout id="led-matrix-8x8" notes={{
+  DIN: "Data input to the first pixel, at the top left in εmul.",
+  DOUT: "Data remaining after the last pixel. Connect to DIN on the next panel or leave open.",
+  "5V": "Power for all 64 pixels, including their controllers.",
+  GND: "Common return for power and data. Connect to the board’s G pin.",
+}} />
+
+## How it works
+
+Each [WS2812B](part:ws2812b) keeps the first 24 bits it receives and passes the rest to the next pixel. The three bytes set the brightness of **green, red and blue**, in that order. A long low pulse at the end tells the pixels to display the new colours.
+
+The controller sends a colour for every position, including three zero bytes for each dark pixel. A full picture takes $64 \times 24 = 1536$ bits. There is no signal to mark the end of a row. The wiring inside the panel determines where the next colour appears.
+
+## In the simulator
+
+In εmul, start at the top left with column $x = 0$ and row $y = 0$. Count to the right in **every** row. To find a pixel’s index, count eight pixels for each row above it, then add the column number.
+
+$$
+i = 8y + x
+$$
+
+Moving down one square adds eight to the index. Check the layout of a physical panel before using the same formula.
+
+Under *Properties → Part*, choose **WS2812B-V5** for both examples. The board sends 3.3 V pulses. In the *LEDs* section, *Input* shows that the V5 model accepts a high from 2.7 V. The default 2013 chip needs $0.7 V_{DD}$, or 3.5 V at a 5 V supply.
+
+Adafruit lists both WS2812B and [SK6812](part:sk6812) pixels for its #1487 panel. The SK6812 datasheet gives a typical input threshold of 3.4 V at 5 V. εmul uses a fixed 3.4 V threshold. Check which chip you have before choosing the signal level.
+
+**Power matters.** The V5 model draws 0.6 mA per controller and 12 mA per fully lit colour channel. All 64 pixels at full white would need about 2.34 A, well above the simulated board’s 500 mA USB limit. The two patterns below light only a few pixels.
+
+[Adafruit’s power guide](https://learn.adafruit.com/adafruit-neopixel-uberguide/powering-neopixels) recommends budgeting 60 mA per pixel for full white. For that pattern on hardware, use a separate 5 V supply rated for your panel’s maximum current. With power off, disconnect the wire between the board’s 5V pin and the matrix’s 5V pin. Connect the matrix’s 5V pin only to the external supply’s positive terminal. Join the supply’s negative terminal, matrix GND and board G together.
+
+## Examples
+
+<Example id="led-matrix-8x8-rows" title="Where does pixel 8 go?">
+Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN, 5V to 5V and G to GND. Click *Run* and follow the top row from blue at index 0 to red at 7. The very next colour, green at 8, appears directly below **blue**. That tells you the second row starts on the left again.
+
+Select the matrix and scroll to index 63 under *LEDs*. Its `G ff R ff B 00` mixes green and red to make the yellow dot at the bottom right. Check *Frames* for `last 1536 bits`.
+</Example>
+
+<Example id="led-matrix-8x8-smile" title="Draw a smile by reflecting three points">
+Keep the wiring and change the picture. The left eye starts at $(2,1)$, index 10. Its second blue pixel is one row lower at 18. The right eye uses 13 and 21.
+
+For the red smile, start at $(1,4)$, $(2,5)$ and $(3,6)$. Reflect each point across the centre by replacing $x$ with $7-x$ and keeping $y$ unchanged. Find the six red entries in the inspector. They form pairs **33 and 38**, **42 and 45**, **51 and 52**. Only ten colour channels are on, yet all 64 controllers draw current. Compare your calculation with *Supply*.
+
+$$
+I = 64 \times 0.6\,\text{mA} + 10 \times 12\,\text{mA} = 158.4\,\text{mA}
+$$
+</Example>

@@ -1,14 +1,59 @@
 ---
 title: "PIC16F628A"
-description: "PIC16F628A: 8-bit PIC16 MCU, 2K Flash. Pins, behaviour and limits of the simulated part in εmul."
+description: "Keep an LED lit while a PIC16F628A sleeps. Use the current meter and reset indicator in εmul to see what the output latch remembers."
 part: pic16f628a
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pic16f628a" />
 
+Can an [LED](part:led) stay on when the processor stops executing instructions? On a PIC16F628A the output latch holds its value in Sleep. Pull the reset pin low and the very same lamp goes dark.
+
 ## Pinout
 
-<Pinout id="pic16f628a" />
+<Pinout id="pic16f628a" notes={{
+  VDD: "Pin 14. Connect the 5 V rail here.",
+  VSS: "Pin 5. Common return for the supply and the LED.",
+  RA0: "Digital I/O or comparator input AN0.",
+  RA1: "Digital I/O or comparator input AN1.",
+  RA2: "Comparator input AN2 or reference output VREF. Set TRISA bit 2 for VREF.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "Pin 4. With MCLRE set, a low level holds the chip in reset.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Oscillator input or digital I/O, depending on the clock mode.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "USART receive input or synchronous data line.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Pin 9. Drives the LED through a series resistor in both lessons.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+An output has two settings. A bit in the PORTB latch stores the level to drive. A bit in TRISB connects or disconnects the driver. Writing a zero to a direction bit turns the driver on. The program can set the latch first and then enable the output, so the load sees the intended level from the start.
+
+The 8-bit core fetches instructions from a Flash array of 2,048 words. Each word holds 14 bits. The `sleep` instruction stops the oscillator while the ports retain their states. A reset returns the port pins to inputs. See [Microchip DS40044G, sections 5.2 and 14.8](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=112).
+
+## In the simulator
+
+Connect a 5 V [supply](part:supply) to VDD and VSS to [ground](part:ground). Pull MCLR up to VDD through a 10 kΩ [resistor](part:resistor). Select DD1 and open *Code*. For these examples use the assembly listing in `main.asm` and click *Compile*. Leave *Configuration word* empty so the program supplies `3F38`. This selects the internal 4 MHz oscillator, enables MCLR and disables the watchdog.
+
+Select DD1 during the run and compare *Power* with the external [ammeter](part:ammeter). The processor's estimated supply current excludes the current delivered to the LED. εmul uses about 71 Ω for both output directions. The [DC specifications on page 140](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=140) test high and low levels at different currents, so use the readings as model values.
+
+## Examples
+
+<Example id="pic16f628a-first-light" title="Measure the current while the core sleeps">
+Wire RB3 through 1 kΩ, the red LED and PA1 to ground. The program writes `0x08` to PORTB and clears bit 3 of TRISB. Click *Run* and select DD1. The inspector shows *Sleep* while PA1 reads **2.949 mA**. A probe from RB3 to VSS reads about 4.79 V. The latch holds RB3 high without a loop continually writing to the port.
+</Example>
+
+<Example id="pic16f628a-reset" title="Hold MCLR low, then release it">
+The [switch](part:switch) now connects MCLR to ground. Start with SW1 closed as shown. VDD still measures 5 V, but DD1 reports *in reset* and PA1 reads **0 A**. The current through R1 goes through SW1 to ground. Open SW1 and R1 pulls MCLR high. DD1 starts from the reset vector, sets RB3 again and goes back to Sleep. PA1 returns to **2.949 mA**.
+</Example>

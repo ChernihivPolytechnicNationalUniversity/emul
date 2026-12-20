@@ -1,11 +1,15 @@
 ---
 title: "Addressable LED"
-description: "Addressable LED in εmul: WS2812B, WS2812, WS2812A, WS2812C, WS2812D, WS2812E, SK6812, SK6812RGBW, WS2812 (6-pin), WS2812S, WS2813, WS2813B, WS2813B-RGBW, WS2815, WS2815B, WS2815B (4-pin), WS2816, WS2916, WS2916A-RGBW. Compare the variants' pinouts and pick the one you need."
+description: "Pick a pixel by supply voltage, pinout and colour format. Follow the data from DIN to DOUT and compare RGB and RGBW frames in εmul."
 family: addressable-led
 ---
 
 import Family from "~/components/Family.astro"
 
-Addressable LEDs have a tiny controller inside each pixel, so one data line sets the colour of a whole chain. The variants differ in timing, colour order, a white channel, supply voltage and a backup data line. Pick the exact one on your strip: a timing mismatch is the usual reason for wrong colours.
+For a first chain, try two [WS2812B](part:ws2812b) pixels. Connect DOUT on the first to DIN on the second. Send six bytes. The first pixel takes the first three for green, red and blue and passes the other three to its neighbour.
+
+**Matching an existing strip?** Check the supply and package first. The [four-pin WS2812](part:ws2812) and the [six-pin WS2812](part:ws2812-6pin) have different power connections. The [WS2815B](part:ws2815b) uses a 12 V supply and has a second data input.
+
+**Need a separate white channel?** In εmul the [SK6812RGBW](part:sk6812rgbw) takes four bytes per pixel in green, red, blue, white order. If you keep sending three bytes per pixel, the first byte for the next pixel becomes the white level of the previous one.
 
 <Family id="addressable-led" />

@@ -1,14 +1,107 @@
 ---
 title: "STM32F401CC"
-description: "STM32F401CC：Cortex-M4F 单片机，UFQFPN48。εmul 仿真元件的引脚、行为与限制。"
+description: "用 STM32F401CC 的 GPIO 灌电流点亮 LED，启用内部上拉后读取按钮状态，测量按下和松开时的引脚电压。"
 part: stm32f401cc
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="stm32f401cc" />
 
+STM32F401CC 是一款采用 Cortex-M4F 内核的单片机，片上有 256 KB 闪存和 64 KB SRAM。UFQFPN48 封装引出了 36 个通用输入输出引脚（GPIO）。试着用它点亮 [LED](part:led)、读取[按钮](part:pushbutton)状态，看看同样的低电平在两种接法中怎样分别表示“亮”和“按下”。
+
 ## 引脚
 
-<Pinout id="stm32f401cc" />
+<Pinout id="stm32f401cc" notes={{
+  VDD: "数字电源。符号中的一个引脚代表实物的第 24、36、48 脚。",
+  VDDA: "模拟电源。示例中与 VDD 一起接 3.3 V。",
+  VBAT: "后备电源。两个示例中都接 VDD。",
+  VSS: "数字地。符号中的一个引脚代表实物的第 23、35、47 脚。",
+  VSSA: "模拟地。示例中与 VSS 相连。",
+  NRST: "拉低时复位，悬空时由内部上拉保持高电平。",
+  BOOT0: "接低电平，从闪存启动。",
+  PA0: "按钮输入。程序为这个引脚启用内部上拉。",
+  PA1: "ADC1 输入通道 1 或 TIM2 通道 2。",
+  PA2: "ADC1 输入通道 2 或 USART2 发送端。",
+  PA3: "ADC1 输入通道 3 或 USART2 接收端。",
+  PA4: "ADC1 输入通道 4 或 SPI1 片选。",
+  PA5: "推挽输出。第一个电路中，低电平点亮红灯。",
+  PA6: "ADC1 通道 6、SPI1 的 MISO 或 TIM3 通道 1。",
+  PA7: "ADC1 通道 7、SPI1 的 MOSI 或 TIM3 通道 2。",
+  PA8: "TIM1 通道 1 或时钟输出 MCO1。",
+  PA9: "USART1 发送端或 TIM1 通道 2。",
+  PA10: "USART1 接收端或 TIM1 通道 3。",
+  PA11: "USART6 发送端或 TIM1 通道 4。",
+  PA12: "USART6 接收端或 TIM1 外部触发输入。",
+  PA13: "实物芯片上的串行线调试数据线 SWDIO。",
+  PA14: "实物芯片上的串行线调试时钟线 SWCLK。",
+  PA15: "TIM2 通道 1 或 SPI1 片选。",
+  PB0: "ADC1 输入通道 8 或 TIM3 通道 3。",
+  PB1: "ADC1 输入通道 9 或 TIM3 通道 4。",
+  PB2: "实物芯片上的 BOOT1 输入。BOOT0 为高电平时参与选择启动方式。",
+  PB3: "SPI1 时钟或 TIM2 通道 2。",
+  PB4: "SPI1 的 MISO 或 TIM3 通道 1。",
+  PB5: "SPI1 的 MOSI 或 TIM3 通道 2。",
+  PB6: "松开按钮时输出高电平，点亮绿灯。",
+  PB7: "I²C1 数据或 TIM4 通道 2。",
+  PB8: "I²C1 时钟或 TIM4 通道 3。",
+  PB9: "I²C1 数据或 TIM4 通道 4。",
+  PB10: "按下按钮时输出高电平，点亮红灯。",
+  PB12: "SPI2 片选。",
+  PB13: "SPI2 时钟。",
+  PB14: "SPI2 的 MISO。",
+  PB15: "SPI2 的 MOSI。",
+  PC13: "备份域 GPIO。不能用来向外提供电流。",
+  PC14: "低速时钟输入 OSC32_IN。不能用来向外提供电流。",
+  PC15: "低速时钟输出 OSC32_OUT。不能用来向外提供电流。",
+  PH0: "外部高速时钟输入 OSC_IN。",
+  PH1: "外部高速晶振的输出端 OSC_OUT。",
+}} />
+
+## 工作原理
+
+推挽输出引脚上的电流可以向两个方向流动。负载一端接[地](part:ground)时，引脚输出高电平，电流从引脚流向负载。负载一端接正[电源轨](part:supply)时，引脚输出低电平，电流就经过负载流入引脚，这叫灌电流。后一种接法是**低电平有效**。
+
+要让 PA5 输出电平，先在 `RCC->AHB1ENR` 中使能 A 端口的时钟。程序可以先写入初始电平，再启用输出驱动器。即使内核进入睡眠，输出锁存器也会保持这个电平。GPIO 寄存器的定义见 [RM0368 第 8.4 节](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=160)。
+
+| 寄存器 | 对 A 端口的操作 |
+| --- | --- |
+| `BSRR` | 第 21 位写 1，清零 PA5 |
+| `BSRR` | 第 5 位写 1，置位 PA5 |
+| `MODER` | 选择输入或输出模式 |
+| `PUPDR` | 选择输入上拉 |
+| `IDR` | 读取引脚电平 |
+
+输入模式下，输出驱动器断开。按钮松开时，内部上拉让输入保持高电平。按下按钮后，引脚到地的阻值远小于上拉阻值，因此读到的是 0。
+
+## 在仿真器中
+
+将 VDD、VDDA、VBAT 接到 3.3 V，VSS、VSSA、BOOT0 接地，NRST 悬空。两个程序都使用 16 MHz 内部时钟（HSI）。改变时钟配置后，芯片的主频最高可达 84 MHz。
+
+εmul 将推挽输出驱动器的等效电阻设为 25 Ω。电流流入 PA5 时，即使输出为低电平，探针测得的电压也会略高于 0 V。模型可以运行 GPIO 程序，尚未模拟 ST 系统引导程序、USB OTG 和 SDIO。
+
+### 模型与数据手册
+
+εmul 中 PA0 的上拉电阻固定为 40 kΩ。[DS9716 第 90 页](https://www.st.com/resource/en/datasheet/stm32f401cc.pdf#page=90)给出的范围是 30 至 50 kΩ，测量条件为输入端接地。仿真符号合并了同名电源脚和地脚，还省略了第 22 脚 `VCAP_1`。设计实物电路时，请查阅数据手册表 8 中完整的 UFQFPN48 引脚定义和手册中的供电电路图。
+
+## 示例
+
+<Example id="stm32f401cc-sink" title="输出低电平，点亮 LED">
+电流从 3.3 V 电源出发，依次流过[电流表](part:ammeter)、470 Ω [电阻](part:resistor) R1 和 LED1，再流入 PA5。注意标有 K 的阴极朝向芯片。电流表读数为 2.943 mA，乘以驱动器的 25 Ω，得到约 74 mV，正好与 PA5 上的探针读数相符。此时 PA5 正在灌电流。
+
+选中 DD1，打开 *Code…*，将 `LIGHT_ON` 从 `1` 改成 `0`，点击 *Compile* 后重新运行。程序这次把输出锁存器的第 5 位设为 1。PA5 升到 3.30 V，电流表读数接近零，LED1 熄灭。
+</Example>
+
+<Example id="stm32f401cc-pullup" title="用内部上拉读取按钮状态">
+观察并联在 SW1 两端的[电压表](part:voltmeter) PV1。按钮松开时，PA0 保持高电平。流入电压表的微小电流在上拉电阻上产生了压降，所以读数比 3.3 V 略低。按住 SW1 将 PA0 拉低到接近 0 V，然后松开。
+
+| SW1 | PV1 | `IDR` 第 0 位 | 亮起的灯 |
+| --- | --- | --- | --- |
+| 松开 | 3.287 V | 1 | PB6 上的绿灯 |
+| 按下 | 接近 0 V | 0 | PB10 上的红灯 |
+
+程序每毫秒读取一次 PA0，随后只需写一次 `GPIOB->BSRR`，就能将一个输出置高，另一个置低。这个电路里，两只 LED 的阴极都接地，因此电流由输出高电平的引脚提供。
+</Example>

@@ -1,14 +1,95 @@
 ---
 title: "ATmega328P"
-description: "ATmega328P: 8-bit AVR MCU, PDIP-28. Pins, behaviour and limits of the simulated part in εmul."
+description: "Read a switch with a pull-up, time an LED with Timer1 and measure how Idle mode changes the current drawn by a bare ATmega328P in εmul."
 part: atmega328p
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="atmega328p" />
 
+The ATmega328P is an 8-bit AVR microcontroller. This 28-pin package has six analog inputs. Start with a program that reads a [switch](part:switch), then let a timer blink an [LED](part:led) while the processor sleeps.
+
 ## Pinout
 
-<Pinout id="atmega328p" />
+<Pinout id="atmega328p" notes={{
+  VCC: "Digital supply for the core and most I/O pins.",
+  AVCC: "Supply for the ADC and PC0–PC3. Connect it even when the ADC is off.",
+  AREF: "ADC reference pin. Leave open in these examples.",
+  GND: "Common return for pins 8 and 22.",
+  "PC6/RESET": "Reset input by default. Pull low to reset the chip.",
+  PB0: "Timer1 input capture (ICP1) or clock output.",
+  PB1: "Timer1 compare output A (OC1A).",
+  PB2: "SPI select (SS) or Timer1 output OC1B.",
+  PB3: "SPI data (MOSI) or Timer2 output OC2A.",
+  PB4: "SPI data (MISO).",
+  PB5: "SPI clock (SCK). Used here as a digital output.",
+  "PB6/XTAL1": "Oscillator input. Available as PB6 with the default clock.",
+  "PB7/XTAL2": "Oscillator output. Available as PB7 with the default clock.",
+  PC0: "Digital I/O or analog input ADC0.",
+  PC1: "Digital I/O or analog input ADC1.",
+  PC2: "Digital I/O or analog input ADC2.",
+  PC3: "Digital I/O or analog input ADC3.",
+  PC4: "Analog input ADC4 or two-wire data (SDA).",
+  PC5: "Analog input ADC5 or two-wire clock (SCL).",
+  "PD0/RXD": "USART receive input.",
+  "PD1/TXD": "USART transmit output.",
+  PD2: "External interrupt input INT0.",
+  PD3: "External interrupt input INT1 or Timer2 output OC2B.",
+  PD4: "USART clock (XCK) or Timer0 clock input T0.",
+  PD5: "Timer1 clock input T1 or Timer0 output OC0B.",
+  PD6: "Timer0 output OC0A or comparator input AIN0.",
+  PD7: "Comparator input AIN1.",
+}} />
+
+## How it works
+
+The processor runs instructions from 32 KB of flash memory. It has 2 KB of SRAM for working data and 1 KB of EEPROM for values that need to survive a power cycle.
+
+A pin name tells you which bit to use in a register. **PB5** means bit 5 of port B. Find it on pin 19 of this PDIP-28 package or pin 17 of the [ATmega328P TQFP-32](part:atmega328p-au). The same program can drive either one.
+
+- Set bit 5 in `DDRB` to make PB5 an output. Bit 5 of `PORTB` then sets its level.
+- Clear the direction bit to make it an input. With the default settings, writing a one to the `PORTB` bit now enables a weak internal pull-up. Read `PINB` to sample the pin.
+- A peripheral can also drive an output. For example, Timer1 can change PB1 each time its counter matches a value chosen by the program.
+
+## In the simulator
+
+Connect VCC and AVCC to the same 5 V [power rail](part:supply) and GND to [ground](part:ground). The symbol combines the two physical ground pins. Leave RESET open for these experiments. Its internal pull-up holds it high.
+
+Select DD1 and open *Code* to see the program. During a run, check *SYSCLK* and *Fuses* in the inspector. The factory clock settings divide the internal 8 MHz oscillator by eight, giving a **1 MHz** CPU clock. A fuse byte in the firmware can change that setting. An entry in the inspector's *Low fuse* field takes precedence.
+
+### Model and datasheet
+
+εmul uses a 35 kΩ pull-up on an ordinary input and a 45 Ω output resistance. Expect the high level to fall under load. The model powers all of port C from AVCC. The chip uses VCC for PC4 through PC6 (Microchip DS40002061B, section 1.1.7). Also, when the program selects AVCC as the analog reference, εmul uses VCC. Connecting both supplies together keeps those differences out of the measurements.
+
+For analog measurements, the datasheet allows a [capacitor](part:capacitor) between AREF and GND to reduce noise (section 24.5.2). With AVCC selected, εmul can mistake that capacitor for an external source and warn of a short. Leave AREF open in these simulations.
+
+## Examples
+
+<Example id="atmega328p-pull-up" title="Why does closing SW1 light the LED?">
+The program enables the pull-up on PC0 (pin 23) and reads bit 0 of `PINC`. When that bit is zero, it drives PB5 high. Current flows through [ammeter](part:ammeter) PA1, the 330 Ω [resistor](part:resistor) R1 and the red LED.
+
+Click *Run*. With SW1 closed as shown, press **M** and probe PC0 against GND. The input is near 0 V, PB5 supplies **8.289 mA** and its voltage is about 4.63 V. Open SW1. The pull-up brings PC0 to nearly 5 V, the program drives PB5 low and PA1 drops to zero. This is an **active-low** input. A low level signals a closed contact.
+</Example>
+
+<Example id="atmega328p-timer1" title="Set the blink rate with Timer1">
+This time the LED branch starts at PB1 (pin 15). In *Code*, look for `OCR1A = 31249`. Timer1 divides the CPU clock by eight and counts from 0 through 31,249. On each match the timer toggles its OC1A output and starts the count over. That takes 250 ms at the factory clock speed. Two toggles make one complete cycle.
+
+Probe PB1 in the *Oscilloscope* and measure between rising edges. PA1 reads zero in the low half shown here and about 8.29 mA in the high half. Pause, select DD1, enter `E2` under *Low fuse* and restart. This removes the initial clock division. Timer1 still divides by eight.
+
+| Low fuse | CPU | Period | Blink rate |
+| --- | --- | --- | --- |
+| `62` | 1 MHz | 500 ms | 2 Hz |
+| `E2` | 8 MHz | 62.5 ms | 16 Hz |
+</Example>
+
+<Example id="atmega328p-idle" title="Can Timer1 run while the CPU sleeps?">
+Use the factory clock again. PA1 now measures the current feeding VCC and AVCC. A [voltmeter](part:voltmeter) on PB1 replaces the LED branch so its load barely affects the supply current.
+
+The program sets up Timer1, then puts the CPU into **Idle**. PA1 reads about **150 µA**. Select DD1 and check that *Power* shows *Idle*. PV1 alternates between 0 and 5 V at 2 Hz because Idle leaves Timer1 running. In *Code*, change `USE_IDLE` from `1` to `0`, click *Compile* and run again. The CPU now runs an empty loop and *Power* shows *active*. PA1 rises to about **650 µA** while the waveform stays the same.
+
+These are estimates at 5 V and 1 MHz. εmul scales typical 8 MHz currents from datasheet Table 29-8 in proportion to clock frequency. Use the difference of about 500 µA to compare the programs in this model.
+</Example>

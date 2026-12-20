@@ -1,14 +1,70 @@
 ---
 title: "LP2985"
-description: "LP2985: Low-noise 150 mA LDO regulator. Pins, behaviour and limits of the simulated part in εmul."
+description: "Use the LP2985 in εmul to control a 3.3 V output, measure the regulator’s own current and see why simulated dropout differs from TI’s figures at light loads."
 part: lp2985
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="lp2985" />
 
+The LP2985 is a fixed-output linear regulator that can supply up to 150 mA. In εmul you can leave 5 V on its input and turn a 3.3 V output on and off with one logic signal. How much current does the regulator itself use?
+
 ## Pinout
 
-<Pinout id="lp2985" />
+<Pinout id="lp2985" notes={{
+  IN: "Power input. TI specifies 2.5–16 V for the new chip. Allow for dropout above the desired output.",
+  GND: "Common reference for IN, OUT and ON/OFF. The regulator’s own current returns here.",
+  "ON/OFF": "High enables the output. Low disables it. Connect to IN for continuous operation.",
+  BP: "BYPASS on the chip. A capacitor here filters the reference voltage. εmul leaves BP disconnected internally.",
+  OUT: "Regulated output. The voltage depends on the fixed version selected in the inspector.",
+}} />
+
+## How it works
+
+Inside the LP2985, a feedback circuit compares a fraction of the output voltage with a reference. If a load pulls OUT down, the regulator makes the transistor between IN and OUT conduct more current. That brings OUT back up.
+
+As the input voltage falls, the transistor eventually turns fully on. The voltage it still needs between IN and OUT is called the **dropout voltage**. If the input falls any further, the output falls with it. A low-dropout regulator (LDO) can keep regulating even when the input is only slightly above the target voltage.
+
+The current entering IN splits into two paths. One supplies the load through OUT. The other powers the regulator’s internal circuits and returns through GND. With a very light load, this **ground current** can exceed the load current.
+
+## In the simulator
+
+Select U1 and open *Properties*. The *Output* menu offers seven fixed voltages from 1.8 V to 5 V. The default is 3.3 V. During a run, open *Readings* and look for *mode*. The percentage beside *Regulator* compares the input voltage with the 18 V absolute maximum. At 5 V it reads 28 %. The meters in these experiments show instantaneous DC readings.
+
+### Model and datasheet
+
+εmul models the version TI calls the **new chip** in [SLVS522S](https://www.ti.com/lit/ds/symlink/lp2985.pdf#page=3). The pin numbers refer to the five-pin DBV package. The drawing groups the pins by function.
+
+- **Enable.** ON/OFF must rise above 0.85 V to start the model. Once on, it stays on until ON/OFF falls to 0.72 V or below. Between those thresholds the previous state matters. These are typical values from section 5.5. The model omits the chip’s input undervoltage lockout and the internal circuit that discharges OUT during shutdown.
+- **Capacitors.** TI shows 1 µF at IN and 2.2 µF at OUT in its electrical tests. The new chip needs at least 1 µF of effective output capacitance for stability. A separate 10 nF [capacitor](part:capacitor) from BP to [ground](part:ground) reduces reference noise. εmul skips the stability check and the BP noise filter.
+- **Current.** At 4.3 V in, the 3.3 V model draws about 69 µA through GND while enabled, regardless of load. TI’s typical figures at 25 °C rise from 69 µA with no load to 175 µA at 10 mA. The model uses 375 mA, TI’s typical short-circuit current, for current limiting. The normal load rating is 150 mA.
+- **Temperature.** The *Tj* reading estimates the junction temperature. εmul assumes a 25 °C ambient temperature and a one-second thermal time constant. It shuts down at 170 °C and restarts at 150 °C. TI’s recommended operating range ends at 125 °C.
+- **Dropout.** Once regulation is lost, εmul estimates the voltage drop as follows. The fixed 92 mV term explains why it overestimates the loss at very low currents.
+
+$$
+V_{\text{IN}} - V_{\text{OUT}} \approx 92\ \text{mV} + 0.596\ \Omega \cdot I_{\text{OUT}}
+$$
+
+## Examples
+
+<Example id="lp2985-enable" title="Turn off the output while IN stays at 5 V">
+The [DC source](part:dc-source) G1 powers IN. The [Logic state](part:logic-state) control LS1 drives ON/OFF. With LS1 at **1**, the [voltmeter](part:voltmeter) PV1 reads **3.300 V** across the 3.3 kΩ [resistor](part:resistor) R1. Click the digit to change it to **0**. U1 stops supplying current and C2 discharges through R1 and the meter. PV1 falls close to zero. Check *Pin voltages* on U1 to see that IN still has 5 V.
+
+Click LS1 again to restore the output. The 10 nF capacitor C3 on BP has no effect on this DC reading. The real chip uses it to reduce noise.
+</Example>
+
+<Example id="lp2985-ground-current" title="Where do the other 69 µA go?">
+This simulation leaves out the capacitors to isolate the DC paths. The real LP2985 needs its output capacitor. Set G1 to 4.3 V and R1 to **330 kΩ**. Compare the [ammeters](part:ammeter) on either side of U1. PA1 measures **79 µA** entering IN. PA2 measures just **10 µA** going to R1. The other **69 µA** return through the wire from GND.
+
+Click LS1 to select **0**. PA2 drops to zero, but PA1 still reads about **301 nA**. εmul scales its shutdown current in proportion to the input voltage. The 301 nA reading is the model’s estimate at 4.3 V. TI specifies shutdown current at 16 V.
+</Example>
+
+<Example id="lp2985-dropout" title="Measure dropout at two load currents">
+ON/OFF now connects directly to IN. G1 supplies only 3.2 V, so U1 cannot hold OUT at 3.3 V. PV2 reads **3.107 V** across R1. At 3.1 kΩ that gives a load current of about 1 mA. Follow both leads of PV1. They go to IN and OUT, so the meter reads the drop across U1 directly, about **92.6 mV**.
+
+Change R1 to **310 Ω** and run again. The current rises to about 10 mA and PV1 reads about **98 mV**. Compare both readings with [TI’s typical values at 25 °C](https://www.ti.com/lit/ds/symlink/lp2985.pdf#page=6). At 10 mA the model agrees closely with TI. At 1 mA TI gives only **11.5 mV**.
+</Example>

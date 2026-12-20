@@ -1,14 +1,122 @@
 ---
 title: "Netduino Plus 2"
-description: "Netduino Plus 2: STM32F405RG. Pins, behaviour and limits of the simulated part in εmul."
+description: "Find out why the 3V3 and 5V pins can read zero while the board runs. Drive two LEDs from A0, send readings from A2 and identify the Ethernet chip in εmul."
 part: netduino-plus-2
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="netduino-plus-2" />
 
+The white power light is on, but a [voltmeter](part:voltmeter) on 3V3 reads zero. Where did the power go? On the Netduino Plus 2, the [STM32F405RG](part:stm32f405rg) can disconnect both supply pins on the lower header while it keeps running.
+
+This Secret Labs board also carries an ENC28J60 Ethernet controller and a microSD socket. Each has its own power control. You can talk to the Ethernet chip even with both header supplies off.
+
 ## Pinout
 
-<Pinout id="netduino-plus-2" />
+<Pinout id="netduino-plus-2" notes={{
+  "0": "USART6 receive. Connect to the other device’s TX.",
+  "1": "USART6 transmit. Connect to the other device’s RX.",
+  "2": "USART2 receive.",
+  "3": "USART2 transmit.",
+  "4": "SPI2 chip select (NSS).",
+  "5": "Timer TIM4 channel 3 for pulse output.",
+  "6": "Timer TIM4 channel 4. Shares a counter with pin 5.",
+  "7": "UART4 receive.",
+  "8": "UART4 transmit.",
+  "9": "Timer TIM3 channel 1 for pulse output.",
+  "10": "Timer TIM2 channel 3 or USART3 transmit.",
+  "11": "SPI2 data from the controller (MOSI).",
+  "12": "SPI2 data to the controller (MISO).",
+  "13": "SPI2 clock (SCK). The blue LED uses PA10.",
+  GND: "All three ground sockets connect together. Use any one for the return wire.",
+  AREF: "Unconnected socket between SD and GND. Leave open.",
+  SD: "I²C1 data (SDA). Provide an external pull-up to 3.3 V.",
+  SC: "I²C1 clock (SCL). Provide an external pull-up to 3.3 V.",
+  NC: "Spare socket next to IOREF. Leave open.",
+  IOREF: "Logic supply reference. Connected directly to the switched 3V3 pin.",
+  "/RESET": "Pull low to reset the chip. An internal reset does not drive this socket low.",
+  "3V3": "3.3 V output. Drive PB2 high to turn it on.",
+  "5V": "5 V output. PB2 enables it together with 3V3.",
+  VIN: "7.5–9 V supply input, connected to the centre of the DC jack.",
+  A0: "ADC1 channel 10 or digital I/O. The two-colour indicator uses this pin.",
+  A1: "ADC1 channel 11 or digital I/O.",
+  A2: "ADC1 channel 12 or digital I/O. Reads the dial in the serial example.",
+  A3: "ADC1 channel 13 or digital I/O.",
+  A4: "ADC1 channel 14 or digital I/O. Use SD for I²C1 data.",
+  A5: "ADC1 channel 15 or digital I/O. Use SC for the I²C1 clock.",
+}} />
+
+## How it works
+
+The board takes power from USB or a 7.5–9 V supply on VIN. An internal regulator feeds the processor at 3.3 V. Two transistors between the internal supplies and the header let the program power a sensor only when it needs a reading. After reset the header supplies stay off until the program drives PB2 high.
+
+| Processor pin | Level | What turns on |
+| --- | --- | --- |
+| PB2 | High | 3V3, IOREF and 5V |
+| PC15 | Low | Ethernet controller |
+| PB1 | Low | microSD supply |
+| PA10 | High | Blue user LED |
+
+A 10 kΩ pull-up on PA10 can light the blue [LED](part:led) before the first instruction runs. The white **PWR** light has its own control. Driving PC13 low diverts current around that LED, so even a dark board can have power.
+
+## In the simulator
+
+USB power is connected at the start. Leave **BTN** released during reset. Pressing this [pushbutton](part:pushbutton) raises PB11, PC14 and the boot selection pin BOOT0 together. To reset the board externally, connect **/RESET** briefly to GND.
+
+Look for the two rows of numbered sockets. The top row is *Digital I/O*. The lower row marked *Analog In* numbers its inputs 0 to 5. In these lessons **A2** means the lower 2. The upper 2 goes to a different processor pin.
+
+### Model and hardware
+
+The physical board uses a comparator to select between VIN and USB. In εmul both paths feed the internal 5 V line and the higher voltage wins. Use one source at a time for these experiments.
+
+On the real board PA8 supplies a 25 MHz clock to the Ethernet controller. εmul assumes that clock is present when the chip has power. You can read its registers over SPI, but there is no network host at the other end of the cable. The model also omits the microSD card, MiniJTAG and the USB bootloader.
+
+The last example runs the processor at 16 MHz and SPI1 at 2 MHz. Keep that divider when trying the register reads. At 8 MHz on SPI1, the same program missed the clock-ready bit in εmul.
+
+## Examples
+
+<Example id="netduino-plus-2-blink" title="Change the blink rate with BTN" app="netduino-blink">
+Watch the blue LED above **BTN**. Count from one flash to the next. With the button released, a cycle takes about one second of simulated time. Hold **BTN** for several cycles. The interval drops to about 0.2 s.
+
+Select U1 and check *SYSCLK* under *Firmware*. The program uses the 25 MHz [crystal](part:crystal) to run the processor at **168 MHz**. Pressing the button changes the delay in the program. PB11 goes high and the program waits 100 ms instead of 500 ms after each change on PA10. Two changes make one full cycle.
+</Example>
+
+<Example id="netduino-plus-2-headers" title="Disconnect both supplies while the board runs">
+Connect the positive leads of PV1 and PV2 to 3V3 and 5V respectively. Join both negative leads to GND. With USB power on, run the program. PB2 goes high and the meters read about **3.30 V** and **4.99 V**.
+
+Hold **BTN**. Both readings fall to zero while **PWR** stays lit. The processor still has its own 3.3 V supply, so it can keep reading PB11. Release the button and watch both voltages return. A sensor connected to 3V3 would lose power during the press, even though the processor never reset.
+</Example>
+
+<Example id="netduino-plus-2-indicator" title="Light two colours with one output">
+Use A0 as a digital output. Trace the lower branch from 3V3 through the 470 Ω [resistor](part:resistor) R1 and the red LED D1 to A0. The upper branch runs from A0 through green D2 and R2 to GND. The LEDs face opposite ways.
+
+Run the program. A0 is low, so current flows **into** the pin through D1. Hold **BTN**. A0 goes high and current flows **out of** the pin through D2. Each resistor limits the current in its branch.
+
+Use *Probe* to measure A0 relative to GND. The low level is about 0.07 V and the high level about 3.24 V. The output driver drops a little voltage while it carries the LED current.
+</Example>
+
+<Example id="netduino-plus-2-sample" title="Read a dial on A2 through the serial terminal">
+Connect the right end of the 10 kΩ [potentiometer](part:potentiometer) RV1 to GND and the left end to 3V3. Wire the wiper to A2. Connect **digital 1** to RX on the [serial terminal](part:serial-terminal) TERM1. Leave TX open.
+
+Run the program and click the **COM** label on TERM1 to open *Computer*. Use *Text* at **115200 8N1**. Look for a line like `A2 = 2047`. Select RV1 and change *Wiper position*. Compare the next few lines with these readings.
+
+| Position | A2 voltage | ADC reading |
+| --- | --- | --- |
+| 0.25 | 0.825 V | 1024 |
+| 0.50 | 1.650 V | 2047 |
+| 0.75 | 2.475 V | 3071 |
+
+The 12-bit analogue-to-digital converter (ADC) assigns a number from 0 to 4095 to the input voltage. Halfway along the track gives about half the full count. USART6 sends those digits to the terminal about four times per simulated second.
+</Example>
+
+<Example id="netduino-plus-2-revision" title="Read the Ethernet chip’s revision in binary">
+Connect digital pins **13, 12 and 11** each through a 330 Ω resistor and a red LED to GND. Read the LEDs from left to right. Give them the weights **4, 2 and 1**. Which number do you see?
+
+The program powers the ENC28J60 by driving PC15 low, releases reset on PD2 and selects the chip with PC8. It reads the revision register `EREVID` in bank 3 over SPI1. The three header pins display the low three bits. The first two LEDs light, giving **4 + 2 = 6**. The simulated chip reports `0x06`, the code for silicon revision B7.
+
+Select U1, open *Code…* and find `enc(0x12, 0)` in `main.c`. Change it to `enc(0x1D, 0)`, click *Compile* and run again. Now you are reading the status register `ESTAT`. Only the rightmost LED lights. Its bit tells you the clock is ready.
+</Example>

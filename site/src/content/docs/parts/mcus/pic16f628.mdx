@@ -1,14 +1,59 @@
 ---
 title: "PIC16F628"
-description: "PIC16F628: 8-bit PIC16 MCU, 2K Flash. Pins, behaviour and limits of the simulated part in εmul."
+description: "Build a two-threshold voltage indicator with a PIC16F628. Read CMCON, light two LEDs and test the comparator inputs in εmul."
 part: pic16f628
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pic16f628" />
 
+The PIC16F628 can tell whether a voltage lies below, between or above two thresholds. Its two comparators do the comparisons. A short program reads their decisions and displays the result on two [LEDs](part:led).
+
 ## Pinout
 
-<Pinout id="pic16f628" />
+<Pinout id="pic16f628" notes={{
+  VDD: "Positive supply. The examples use 5 V.",
+  VSS: "Supply return and reference for pin voltages.",
+  RA0: "Pin 17. Negative input of comparator 1 in mode 011.",
+  RA1: "Pin 18. Negative input of comparator 2 in mode 011.",
+  RA2: "Pin 1. Common positive input in mode 011.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "MCLR is held high internally here. RA5 remains an input.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Oscillator input or digital I/O, depending on the clock mode.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "Pin 7. Lights red LED1 when RA2 exceeds RA0.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Capture input, compare output or PWM output.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Pin 12. Lights green LED2 when RA2 exceeds RA1.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+A comparator produces a single bit. With inversion disabled, a high bit means the positive input is above the negative input. In mode `011` both comparators use RA2 for the positive input. If RA0 is at 1 V and RA1 at 3 V, raising RA2 past the lower threshold sets C1OUT first. Passing the upper threshold sets C2OUT as well.
+
+These two bits occupy positions 6 and 7 of CMCON. The CPU tests them and assembles a new output byte in its working register. It writes that byte to PORTB, leaving the analog pins available for measurement. See [Microchip DS40300C, register 9-1 and figure 9-1](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=55).
+
+## In the simulator
+
+Connect VDD to a 5 V [supply](part:supply) and VSS to [ground](part:ground). Compile the assembly listing in *Code* and leave *Configuration word* blank. The program supplies `3F18`, so RA5 is a digital input and the reset function is tied high internally.
+
+εmul compares the solved input voltages directly. Use test points well away from the thresholds. A physical comparator has an input offset and a response time. On the original PIC16F628, εmul also models a fault in mode `001` with CIS set by holding the previous C1 result. The lessons use mode `011` throughout.
+
+## Examples
+
+<Example id="pic16f628-compare" title="Test one threshold on RA0">
+Set [DC source](part:dc-source) G1 to 1 V and G2 to 2 V. G1 feeds RA0 and RA1 together. The program checks only C1OUT. With RA2 above RA0, RB1 drives LED1 through a 1 kΩ [resistor](part:resistor). A probe from RB1 to VSS reads **4.79 V**. Lower G2 to 0.5 V and run again. RB1 falls to zero and the lamp goes dark.
+</Example>
+
+<Example id="pic16f628-window" title="Distinguish three voltage ranges">
+Separate the two thresholds. G1 holds RA0 at 1 V and G2 holds RA1 at 3 V. G3 now supplies the signal on RA2. Start at **2 V** as shown. Only the red LED lights, which places the signal between the thresholds. Try **0.5 V** and then **3.25 V**. Both lamps go dark at the lower setting and both light at the higher one. Predict which CMCON bits are set before each run.
+</Example>

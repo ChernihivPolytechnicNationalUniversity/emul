@@ -1,14 +1,66 @@
 ---
 title: "WS2811"
-description: "WS2811: 3-channel constant-current LED driver, single-wire. Pins, behaviour and limits of the simulated part in εmul."
+description: "Drive two external LEDs from an Arduino Nano in εmul. Find out why the same three bytes light different colours on two WS2811 revisions."
 part: ws2811
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2811" />
 
+The WS2811 controls three external [LEDs](part:led) over one data wire. Each output regulates the current through one LED. In εmul the first byte sets green on the default driver and red on the 2011 version. You can see the difference without moving a wire.
+
 ## Pinout
 
-<Pinout id="ws2811" />
+<Pinout id="ws2811" notes={{
+  DIN: "Pin 6. Data from the board or the previous driver's DO.",
+  SET: "Pin 7. Leave open on the default part (NC). On the 2011 part, open selects 800 kHz and VDD selects 400 kHz.",
+  OUTR: "Pin 1. Connect the cathode of the red LED here.",
+  OUTG: "Pin 2. Connect the cathode of the green LED here.",
+  OUTB: "Pin 3. Connect the cathode of the blue LED here.",
+  DO: "Pin 5. Data to the next driver's DIN. Leave open on the last driver.",
+  VDD: "Pin 8. Power for the chip. Both examples feed it from 5V through 100 Ω.",
+  GND: "Pin 4. Common return for the chip and the LEDs. Connect to the board's GND.",
+}} />
+
+## How it works
+
+Connect the LED anodes to the positive rail. When a channel turns on, current flows through its LED into the corresponding OUT pin and returns through GND. This makes the output a **current sink**. The driver dims the LED by turning that current on for a smaller fraction of each cycle. This is pulse-width modulation (PWM).
+
+Send three bytes per driver, most significant bit first. A short high pulse on DIN represents a zero and a longer pulse represents a one. Each driver keeps the first 24 bits it receives, reshapes the remaining pulses and forwards them through DO. A long low interval on DIN ends the frame. All the drivers then apply the new brightness settings and hold them until the next update.
+
+## In the simulator
+
+Select the WS2811 and check *Properties → Part*. The symbol says WS2811 for both versions. The table gives the model's current per fully lit channel and the low interval to leave after a frame.
+
+| Part | Byte order | Current | Reset gap |
+| --- | --- | --- | --- |
+| V1.1 (2017), default | GRB | 16.5 mA | Over 280 µs |
+| 2011 | RGB | 18.5 mA | Over 50 µs |
+
+Under *LEDs*, compare *Input* with the minimum high level $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$. At 5 V this is 3.5 V. *Supply* shows VDD and the chip's own current, 600 µA in both examples. Select an external LED to read the current through it.
+
+### Model and datasheets
+
+The 2017 sheet gives RGB in its table and GRB in the note. The default model follows the note. [Worldsemi V1.52, pages 4–5](https://www.world-semi.com/downloads/datasheets/en/ws2811-2.5.pdf#page=4) specifies **RGB** and a low interval of **580–1000 ns** after a one. The default model expects **220–420 ns** there. Its 2 kHz PWM also differs from the 4 kHz on page 1. Check the revision before using the example timing on hardware.
+
+The default model starts at 3.5 V. V1.52 lists this under absolute maximum ratings and gives electrical characteristics at 4.5–5.5 V. The 2011 model needs at least 4.5 V and assumes the same 600 µA idle current as the default model.
+
+The 5 V circuit in V1.52 shows a 150 Ω [resistor](part:resistor) feeding VDD. Both examples use the 100 Ω shown in the [2011 circuit on page 5](https://cdn-shop.adafruit.com/datasheets/WS2811.pdf#page=5). The examples simplify the wiring by leaving out the 33 Ω resistor on DIN and the 100 nF bypass [capacitor](part:capacitor) across VDD and GND shown in both sheets.
+
+## Examples
+
+<Example id="ws2811-grb" title="Trace the current through the green LED">
+The [Arduino Nano](part:arduino-nano) sends `ff 00 00` from D7 to DIN four times, with about 0.5 ms low between frames. Each bit takes 1.25 µs. D7 stays high for 312.5 ns for a zero and 875 ns for a one. Select U2 and look for `G ff R 00 B 00` under *LEDs*. The first byte sets green to its maximum, 255.
+
+Follow the wire from 5V round the bottom of the board to LED2. Current flows through this lower LED into OUTG and back to the Nano through GND. LED2 reads 16.5 mA. R1 sits on a separate branch feeding VDD, so the LED current bypasses it.
+</Example>
+
+<Example id="ws2811-rgb" title="Why does the same first byte now light red?">
+Keep the wiring and the bytes `ff 00 00`. With **WS2811 (2011)** and SET open, U2 reads `R ff G 00 B 00`. The upper LED, LED1, now carries 18.5 mA. Check *Supply* on U2 for about 4.55 V under load.
+
+The second program also changes the timing of a one to 625 ns high and 625 ns low. To see why, go back to the first circuit, change only U2 to the 2011 version and restart. LED1 still lights, but *LEDs* reports `T1H long` and `T1L short`. The first program leaves only 375 ns low after a one. The 2011 model with SET open needs at least 500 ns.
+</Example>

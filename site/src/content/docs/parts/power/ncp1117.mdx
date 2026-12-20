@@ -1,14 +1,77 @@
 ---
 title: "NCP1117"
-description: "NCP1117: 1 A low-dropout regulator. Pins, behaviour and limits of the simulated part in εmul."
+description: "Measure how the NCP1117 holds 5 V under load, find its dropout voltage and use two current readings to predict its temperature in εmul."
 part: ncp1117
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ncp1117" />
 
+The NCP1117 is a low-dropout linear regulator. The 5 V version can give the same output from a 7 V or a 10 V input. The difference shows up as heat. Lower the input too far and the output starts to fall with it.
+
 ## Pinout
 
-<Pinout id="ncp1117" />
+<Pinout id="ncp1117" notes={{
+  GND: "Voltage reference for the fixed-output versions. The regulator's own current returns through this pin.",
+  OUT: "Regulated output to the load. The metal tab of the SOT-223 package also connects to OUT.",
+  IN: "Positive input. The absolute maximum input voltage is 20 V relative to GND.",
+}} />
+
+## How it works
+
+Inside the fixed-output chip, two [resistors](part:resistor) feed a fraction of the output voltage back to the regulator. It compares that fraction with a reference and adjusts the current from IN to OUT. When the load draws more current, the regulator lets more through to keep the output voltage steady.
+
+This only works while IN is high enough above OUT. The minimum voltage difference needed at a given load is called the **dropout voltage**. It increases with load current. The [onsemi NCP1117/D datasheet](https://www.onsemi.com/download/data-sheet/pdf/ncp1117-d.pdf) measures the difference when the output has fallen 100 mV below its regulated value. Page 3 gives typical values of 0.95 V at 100 mA and 1.07 V at 800 mA, both at 25 °C.
+
+Extra input voltage costs power. The load current flows through the regulator across the voltage difference between IN and OUT. The chip also draws a small current $I_{\text{GND}}$ from IN to [ground](part:ground). Both paths heat the chip.
+
+$$
+P_{\text{heat}} = (V_{\text{IN}} - V_{\text{OUT}}) I_{\text{OUT}} + V_{\text{IN}} I_{\text{GND}}
+$$
+
+## In the simulator
+
+Select U1 and use *Output* to choose a fixed version. The choices are 1.5, 1.8, 2.0, 2.5, 3.3, 5.0 and 12 V. The default is 5.0 V. The datasheet also describes an adjustable version that uses pin 1 to set the voltage. εmul models only the fixed versions.
+
+While the circuit runs, look at *mode* in the inspector. In *regulating* mode the model includes a small voltage drop across an internal resistance of 0.01 Ω. In *dropout* mode it adds 0.933 V and a further 0.171 Ω. The total drop in this mode is
+
+$$
+V_{\text{IN}} - V_{\text{OUT}} = 0.933\ \text{V} + 0.181\ \Omega\, I_{\text{OUT}}.
+$$
+
+The *Power* reading covers only the first term in the heat equation. εmul uses both terms to calculate the junction temperature *Tj*. The chip draws 0.4 mA per volt of input for its own use in the simulation. This matches the typical 6 mA at 15 V for the 5 V version on page 4. The model uses the same rule for every version.
+
+### Model and datasheet
+
+- **Dropout.** At 500 mA the model gives a drop of 1.0235 V. Page 3 lists 1.01 V typical and 1.15 V maximum. The equation approximates the typical curve.
+- **Stability.** εmul can hold a steady output even with no output [capacitor](part:capacitor). Page 9 requires at least 4.7 µF for stability and specifies equivalent series resistance (ESR) from 33 mΩ (typical lower limit) to 2.2 Ω.
+- **Limits.** The model fails open above 20 V at IN. Its current limit approaches 1.5 A. Page 3 gives this typical value at 25 °C with 5 V across the chip. The model omits safe operating area protection. Page 2 limits output current to 1 A when the input exceeds 12 V.
+- **Temperature.** εmul assumes 25 °C ambient and 160 °C/W from junction to ambient, the SOT-223 value for a minimum pad. Board copper changes this resistance in hardware. Page 2 gives a maximum junction temperature of 150 °C. Thermal shutdown occurs at about 175 °C. The model assumes a restart at 160 °C and a thermal time constant of 2 s.
+
+## Examples
+
+<Example id="ncp1117-regulation" title="Draw ten times the current at nearly the same voltage">
+In all three simulations, [DC source](part:dc-source) G1 has 10 mΩ internal resistance. Both 10 µF [electrolytic capacitors](part:capacitor-polarized) have 1 Ω ESR. Check the instantaneous DC readings once the capacitors have charged.
+
+With G1 at 7 V, [voltmeter](part:voltmeter) PV1 reads **5.000 V** across R1. Dividing by 500 Ω gives 10 mA. Change R1 to 50 Ω, keeping its 1 W rating. U1 now supplies about 100 mA and PV1 reads **4.999 V**. The tenfold increase in current costs only about a millivolt. Select U1 to confirm that it is still regulating.
+</Example>
+
+<Example id="ncp1117-dropout" title="Measure the voltage the regulator needs">
+Keep the 50 Ω load and lower G1 to 5.5 V. Follow the two leads of PV2 above U1. Its positive lead goes to IN and its negative lead to OUT, so it reads the drop across the chip directly. PV2 shows **949.470 mV**. That leaves **4.550 V** for the load, as PV1 shows. The current has fallen to about 91 mA and U1 reports *dropout*. Raise G1 to 6.5 V. PV1 returns to 4.999 V and PV2 now reads 1.500 V. U1 absorbs the extra voltage once it can regulate again.
+</Example>
+
+<Example id="ncp1117-dissipation" title="Find the heat loss with two ammeters">
+Set G1 to 10 V and keep R1 at 50 Ω. Compare the two [ammeters](part:ammeter). PA1 reads **103.959 mA** going in and PA2 reads **99.960 mA** going out. The difference of about 4 mA returns through GND. U1 shows about 500 mW under *Power*. Its own current adds another 40 mW, giving about 540 mW of heat.
+
+With 160 °C/W of thermal resistance, the predicted steady junction temperature is
+
+$$
+T_j \approx 25\ ^\circ\text{C} + 0.54\ \text{W} \times 160\ ^\circ\text{C/W} \approx 111\ ^\circ\text{C}.
+$$
+
+Select U1 and watch *Tj*. After 15 seconds of simulated time, it reaches about **111 °C**. Repeat at 7 V. PA2 still reads about 100 mA, but *Tj* settles near **60 °C**. The load still receives about 500 mW. The smaller voltage across the regulator cuts its total heat loss to about 220 mW.
+</Example>

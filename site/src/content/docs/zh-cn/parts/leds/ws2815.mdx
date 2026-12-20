@@ -1,14 +1,66 @@
 ---
 title: "WS2815"
-description: "WS2815：12 V 可寻址 RGB LED。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中用 12 V 电源给 WS2815 供电，用 Arduino Nano 发送数据。测量 DIN 的逻辑电平，跟着第二颗灯珠的颜色数据走过 DO。"
 part: ws2815
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2815" />
 
+WS2815 把 RGB [LED](part:led) 和控制器封装在一颗灯珠里。灯珠用 12 V 供电，控制器用较低的电压接收数据。每颗灯珠都有两个数据输入端，即使上一颗停止转发，数据仍然可以通过备用线路到达这一颗。
+
 ## 引脚
 
-<Pinout id="ws2815" />
+<Pinout id="ws2815" notes={{
+  DIN: "4 脚。主数据输入端，接开发板或上一颗灯珠的 DO。",
+  BIN: "6 脚。备用数据输入端。第一颗的 BIN 接 GND，后面每颗的 BIN 接上一颗的 DIN。",
+  DO: "3 脚。数据输出端，接下一颗的 DIN。最后一颗的 DO 留空。",
+  VCC: "1 脚。控制器的内部电源端。两个示例中均悬空。",
+  VDD: "2 脚。接 12 V 电源的正极。",
+  GND: "5 脚。将电源负极和开发板的 GND 一起接到这里。",
+}} />
+
+## 工作原理
+
+每颗灯珠占 24 位，按**绿、红、蓝**（GRB）的顺序发送。每种颜色占八位，高位先发。第一颗灯珠取走前 24 位，把剩下的脉冲整形后从 DO 转发出去。因此，开发板发出的第二组颜色数据就成了下一颗灯珠从 DIN 收到的第一组。
+
+高电平的持续时间决定这一位是零还是一。两个示例都用 [Arduino Nano](part:arduino-nano) 发送数据，每位占 1.25 µs。把 Nano 发出的高、低电平持续时间和允许的范围比较一下。
+
+| 数据位 | 高电平 | 低电平 | Nano 高 / 低电平 |
+| --- | --- | --- | --- |
+| 0 | 220–380 ns | 580–1600 ns | 312.5 / 937.5 ns |
+| 1 | 580–1600 ns | 220–420 ns | 875 / 375 ns |
+
+发完最后一位后，让数据线保持低电平超过 280 µs。每颗灯珠都会显示新颜色。只要数据线继续保持低电平，灯珠就会一直显示这种颜色。
+
+## 在仿真器中
+
+εmul 的 WS2815 对应 [Worldsemi 2018 年版 WS2815B V1.0 数据手册](https://akizukidenshi.com/goodsaffix/ws2815b.pdf#page=2)中 **1 脚为 VCC** 的六脚灯珠。后来的 [WS2815B](part:ws2815b) 在 εmul 中另有模型。WS2815 模型的 VDD 需要 9.5–13.5 V，内部稳压器在 VCC 上提供 5 V。
+
+在 *LEDs → Supply* 中可以看到一个脉宽调制（PWM）周期内的平均电流。静态电流为 2.1 mA，每个全亮的通道再加 10 mA。模型以 2 kHz 的频率调节各通道的导通时间。
+
+### DIN 应该用多高的电压？
+
+**12 V 只接 VDD。切勿把 DIN 或 BIN 上拉到 12 V。** 数据手册第 2 页列出的输入高电平范围是 3.7–5.3 V。第 3 页却把输入高电平门限 $V_{\mathrm{IH}}$ 写成 $0.7 V_{\mathrm{DD}}$，按 12 V 供电计算会得到 8.4 V，已经超过了输入电压上限。
+
+模型采用固定的 3.5 V 门限，相当于控制器电源电压 5 V 的 70%。3.3 V 信号达不到这个门限。模型的输入电压上限为 5.7 V。给实物选择数据电平前，请核对手中这版灯珠的额定值。
+
+## 示例
+
+<Example id="ws2815-power" title="VCC 没接线，为什么也有 5 V？">
+沿着红线从 12 V [直流电源](part:dc-source)的正极找到 VDD。把电源负极、灯珠的 BIN 和 GND、Nano 的 GND 连在一起。这样[共地](part:ground)后，D7 和 DIN 就有了相同的电压参考点。把 D7 接到 DIN。
+
+数据手册第 4 页的电路在 VCC 和 GND 之间接了滤波[电容](part:capacitor)，第 5 页的电路把 VCC 悬空。这里试试第二种接法。用探针测量 VCC 对 GND 的电压，仍能读到内部稳压器提供的 5 V。
+
+Nano 连续发送四次 `ff 00 00`，随后让 D7 保持低电平。选中发绿光的灯珠，查看 *LEDs* 栏中的 *Input*。高电平约为 4.6 V，高于 3.5 V 的门限。第一个字节让绿色通道全亮，所以 *Supply* 显示 12.1 mA，这是控制器和一个通道的电流之和。
+</Example>
+
+<Example id="ws2815-forward" title="哪根线只传蓝色数据？">
+两颗灯珠共用 12 V 电源和地线。把 LED1 的 DO 接到 LED2 的 DIN。从 D7 沿下方的支路找到 LED2 的 BIN。支路与 LED1 地线的交叉处没有圆点，两线互不相连。这条备用线传送每帧的全部 48 位，先是绿色的 `ff 00 00`，接着是蓝色的 `00 00 ff`。
+
+选中发绿光的 LED1，查看 *Frames*。`last 24 bits` 表示它留下了 24 位，`24 passed on` 表示它又转发了 24 位。经过 DO 的只有蓝色数据。再选中 LED2，*Input* 显示 *DIN*，下方显示 `G 00 R 00 B ff`。虽然两组数据都到达了 BIN，第二颗灯珠仍然从主输入端读出了自己的颜色。
+</Example>

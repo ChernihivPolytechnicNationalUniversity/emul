@@ -1,14 +1,93 @@
 ---
 title: "ATmega328P TQFP-32"
-description: "ATmega328P TQFP-32: 8-bit AVR MCU, TQFP-32. Pins, behaviour and limits of the simulated part in εmul."
+description: "Use the ATmega328P TQFP-32 in εmul to measure a voltage on ADC6, set an LED threshold and turn an ADC7 reading into a pulse width and a filtered voltage."
 part: atmega328p-au
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="atmega328p-au" />
 
+The 32-pin ATmega328P adds two analog inputs to the six on the [28-pin ATmega328P](part:atmega328p). Use ADC6 and ADC7 to measure voltages while keeping the digital pins available for an indicator or a pulsed output.
+
 ## Pinout
 
-<Pinout id="atmega328p-au" />
+<Pinout id="atmega328p-au" notes={{
+  VCC: "Digital supply. Pins 4 and 6 share this terminal.",
+  AVCC: "Supply for the ADC, PC0–PC3, ADC6 and ADC7.",
+  AREF: "ADC reference pin. Leave open in these examples.",
+  GND: "Common return for pins 3, 5 and 21.",
+  "PC6/RESET": "Reset input by default. Pull low to reset the chip.",
+  PB0: "Timer1 input capture (ICP1) or clock output.",
+  PB1: "Timer1 compare output A (OC1A).",
+  PB2: "SPI select (SS) or Timer1 output OC1B.",
+  PB3: "SPI data (MOSI) or Timer2 output OC2A.",
+  PB4: "SPI data (MISO).",
+  PB5: "SPI clock (SCK). Drives the threshold indicator here.",
+  "PB6/XTAL1": "Oscillator input. Available as PB6 with the default clock.",
+  "PB7/XTAL2": "Oscillator output. Available as PB7 with the default clock.",
+  PC0: "Digital I/O or analog input ADC0.",
+  PC1: "Digital I/O or analog input ADC1.",
+  PC2: "Digital I/O or analog input ADC2.",
+  PC3: "Digital I/O or analog input ADC3.",
+  PC4: "Analog input ADC4 or two-wire data (SDA).",
+  PC5: "Analog input ADC5 or two-wire clock (SCL).",
+  ADC6: "Analog input only. Select channel 6 in ADMUX.",
+  ADC7: "Analog input only. Select channel 7 in ADMUX.",
+  "PD0/RXD": "USART receive input.",
+  "PD1/TXD": "USART transmit output.",
+  PD2: "External interrupt input INT0.",
+  PD3: "External interrupt input INT1 or Timer2 output OC2B.",
+  PD4: "USART clock (XCK) or Timer0 clock input T0.",
+  PD5: "Timer1 clock input T1 or Timer0 output OC0B.",
+  PD6: "Timer0 output OC0A or comparator input AIN0.",
+  PD7: "Comparator input AIN1.",
+}} />
+
+## How it works
+
+The chip has one 10-bit analog-to-digital converter (ADC). A multiplexer connects one input at a time to the converter. The first six inputs share pins with PC0 through PC5. **ADC6 and ADC7 are analog inputs only.** The 6 in ADC6 identifies the channel. PC6 is a separate pin that normally serves as RESET.
+
+The program writes the channel number and the choice of reference voltage to `ADMUX`. It sets `ADSC` to start a conversion, waits for that bit to clear and reads the result. With a 5 V reference, each step of the 10-bit scale represents about 4.88 mV. Half the reference gives a code of 512.
+
+A timer can use the result to vary the width of a pulse. The fraction of each period spent high is the **duty cycle**. A low-pass filter smooths the pulses into a voltage that rises with duty cycle.
+
+## In the simulator
+
+Connect VCC and AVCC to the same 5 V [power rail](part:supply) and GND to [ground](part:ground). The symbol groups the two VCC pins together and shows one GND for all three ground pins. Select DD1 and open *Code*. Both programs divide the 1 MHz processor clock by eight to give the ADC a 125 kHz clock.
+
+εmul multiplies the input voltage by 1024, divides by the reference voltage and rounds down. It limits the result to 0 through 1023. A real ADC also has offset, gain and linearity errors (Microchip DS40002061B, Table 29-15).
+
+### Model and datasheet
+
+On the chip, selecting AVCC as the reference uses the voltage on AVCC. εmul uses VCC for this setting. The model also powers PC4 through PC6 from AVCC, while the chip uses VCC (sections 1.1.7 and 24.5.2). With separate supplies these differences can move the threshold or change a pin voltage.
+
+Section 24.5.2 allows a [capacitor](part:capacitor) from AREF to GND to reduce noise. With AVCC selected, even a lone 100 nF capacitor here can trigger a false warning that AREF is driven from outside. Leave AREF open in these simulations.
+
+For pulse measurements, open the speed menu and choose *Adaptive* under *Timing*. With *Fixed step*, extra transitions can appear in the PD6 trace in the second experiment and make the measured frequency too high.
+
+## Examples
+
+<Example id="atmega328p-au-threshold" title="Turn on an LED above half the supply">
+Connect the ends of the 10 kΩ [potentiometer](part:potentiometer) RV1 to 5 V and GND as shown. Its wiper feeds ADC6 (pin 19). The [voltmeter](part:voltmeter) PV1 measures that input. The program drives PB5 (pin 17) high whenever the ADC code is at least 512. The red [LED](part:led) then lights through the 330 Ω [resistor](part:resistor) R1.
+
+Click *Run* and compare PV1 with [ammeter](part:ammeter) PA1. Select RV1 and move *Wiper position* from 0.25 to 0.75. The position is measured from the 5 V end, so increasing it lowers the input voltage.
+
+| Position | PV1 | ADC code | PA1 |
+| --- | --- | --- | --- |
+| 0.25 | 3.749 V | 767 | 8.289 mA |
+| 0.75 | 1.250 V | 255 | 0 mA |
+
+Why 767? At position 0.25 the unloaded divider would give 3.75 V on an ideal 5 V supply. PV1 places 10 MΩ across the lower section, nudging the voltage below the boundary for code 768. The code uses the voltage before the meter rounds it for display.
+</Example>
+
+<Example id="atmega328p-au-pwm" title="Turn an ADC7 reading into a pulse width">
+Move the wiper to ADC7 (pin 22). The program keeps the top eight bits of each reading with `OCR0A = ADC >> 2`. At position 0.25 the code 767 becomes 191. Timer0 runs in fast PWM mode and holds PD6 (pin 10) high for 192 of every 256 counts, a **75 % duty cycle**.
+
+Probe PD6 before the 10 kΩ resistor. Timer0 takes one tick every 8 µs, so pulses repeat every 2.048 ms, about **488 Hz**. After R1, the 4.7 µF capacitor C1 charges and discharges slowly. The filter's time constant is about 47 ms, much longer than one pulse period.
+
+Wait for the voltage to settle. PV2 shows the instantaneous voltage across C1, **3.726 V** in the picture. A small ripple remains near 3.75 V. Move RV1 to 0.75. The duty cycle falls to 25 % and PV2 settles near 1.25 V. Check that the pulse period stays the same.
+</Example>

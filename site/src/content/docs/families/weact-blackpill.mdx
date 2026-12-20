@@ -1,11 +1,19 @@
 ---
 title: "WeAct Black Pill"
-description: "WeAct Black Pill in εmul: STM32F411CE, STM32F401CE, STM32F401CC. Compare the variants' pinouts and pick the one you need."
+description: "Choose a WeAct Black Pill by its STM32 marking and compare the three boards’ Flash, SRAM and clock limits."
 family: weact-blackpill
 ---
 
 import Family from "~/components/Family.astro"
 
-The WeAct Black Pill is a small STM32F4 board with USB-C, a user LED and a button. The variants differ only in the chip: the F411CE runs faster and has more RAM, the F401CE and F401CC are cheaper and have less flash. Pick the one you own so the simulated pins, clocks and memory match your board.
+Read the marking on the large chip between USB-C and the debug header. All three WeAct Black Pill boards in εmul put the blue C13 [LED](part:led) on PC13 and the KEY [button](part:pushbutton) on PA0. The wiring alone cannot tell you which target to compile for.
+
+| Chip | Flash | SRAM | Max clock |
+| --- | --- | --- | --- |
+| [STM32F401CC](part:stm32f401cc) | 256 KB | 64 KB | 84 MHz |
+| [STM32F401CE](part:stm32f401ce) | 512 KB | 96 KB | 84 MHz |
+| [STM32F411CE](part:stm32f411ce) | 512 KB | 128 KB | 100 MHz |
+
+The F401CE and F411CE have the same space for firmware. A 100 KB sample buffer fits only in the F411CE’s SRAM. Select the matching board before opening **Code**. In the blink example, press **KEY** to speed up the flashes. The LED lights when PC13 goes low.
 
 <Family id="weact-blackpill" />

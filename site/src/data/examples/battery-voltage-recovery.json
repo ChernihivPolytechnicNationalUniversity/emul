@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ammeter",
+  "battery",
+  "ground",
+  "resistor",
+  "switch",
+  "voltmeter"
+ ]
+}

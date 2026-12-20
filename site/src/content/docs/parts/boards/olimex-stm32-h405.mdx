@@ -1,14 +1,155 @@
 ---
 title: "Olimex STM32-H405"
-description: "Olimex STM32-H405: STM32F405RG. Pins, behaviour and limits of the simulated part in εmul."
+description: "Trace the Olimex STM32-H405 headers in εmul, test USB sensing, compare analog voltages, position a servo and count button presses on an OLED."
 part: olimex-stm32-h405
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="olimex-stm32-h405" />
 
+The Olimex STM32-H405 connects an [STM32F405RG](part:stm32f405rg) to two 26-pin expansion headers. Some pins already have jobs on the board. You can probe the blue [pushbutton](part:pushbutton) at EXT2 pin 4 and the green [LED](part:led) at EXT1 pin 10 while the program runs.
+
 ## Pinout
 
-<Pinout id="olimex-stm32-h405" />
+<Pinout id="olimex-stm32-h405" notes={{
+  "VDDA": "Analog supply and reference via L1 from 3.3 V.",
+  "PC2": "ADC1 input 12.",
+  "AGND": "Analog return, joined to GND by R16.",
+  "PA0": "BUT input. Low while pressed.",
+  "3.3V": "Regulated rail shared by EXT1, EXT2 and JTAG.",
+  "GND": "Common return for power and signals.",
+  "PA2": "AF7 · USART2_TX",
+  "PA1": "ADC1 input 1 reads the wiper of RV1.",
+  "PC3": "ADC1 input 13.",
+  "PA3": "AF7 · USART2_RX",
+  "PA4": "DAC output 1 in analog mode.",
+  "PC4": "ADC1 input 14 senses USB power through USBP_E.",
+  "PC5": "ADC1 input 15.",
+  "PB10": "AF4 · I2C2_SCL",
+  "PB11": "AF4 · I2C2_SDA",
+  "PB13": "AF5 · SPI2_SCK",
+  "PB12": "AF5 · SPI2_NSS",
+  "PB14": "AF5 · SPI2_MISO",
+  "PB15": "AF5 · SPI2_MOSI",
+  "PC6": "AF8 · USART6_TX",
+  "PC7": "AF8 · USART6_RX",
+  "PC8": "AF2 · TIM3 channel 3 drives the servo signal.",
+  "+5V_USB": "USB VBUS before D1. Supplies the servo.",
+  "PC9": "AF2 · TIM3_CH4",
+  "VIN": "Regulator input after D1 and D2. EXT2 pin 26.",
+  "PA11": "USB D− through R22, 22 Ω.",
+  "PA8": "AF1 · TIM1_CH1",
+  "PA12": "USB D+ through R21, 22 Ω. DISC controls the pull-up.",
+  "PA9": "AF7 · USART1_TX",
+  "PA10": "AF7 · USART1_RX",
+  "PC10": "AF7 · USART3_TX",
+  "PC11": "DISC. Low enables the D+ pull-up when USB power is present.",
+  "PC12": "STAT lights at low level with LED_E closed.",
+  "PD2": "AF8 · UART5_RX",
+  "PB5": "AF5 · SPI1_MOSI",
+  "PB6": "AF4 · I2C1 clock for the OLED.",
+  "PA6": "AF5 · SPI1_MISO",
+  "PB7": "AF4 · I2C1 data for the OLED.",
+  "PB8": "AF4 · I2C1_SCL",
+  "PB9": "AF4 · I2C1_SDA",
+  "PA5": "DAC output 2 in analog mode.",
+  "PC0": "ADC1 input 10.",
+  "PC1": "ADC1 input 11.",
+  "PB0": "AF2 · TIM3_CH3",
+  "PA7": "AF5 · SPI1_MOSI",
+  "VBAT": "Backup supply. The VBAT bridge ties it to 3.3 V by default.",
+  "PC13": "GPIO in the backup domain.",
+  "RST": "Active-low reset shared by EXT1, JTAG and RESET.",
+  "PB1": "AF2 · TIM3_CH4",
+  "TRST": "JTAG reset. The R-T bridge to RST is open by default.",
+  "TDI": "JTAG data in, 10 kΩ pull-up.",
+  "TMS": "JTAG mode select or SWDIO.",
+  "TCK": "JTAG clock or SWCLK.",
+  "RTCK": "R24 pulls this line down through 10 kΩ.",
+  "TDO": "JTAG data out or SWO.",
+  "NC": "No MCU connection. R2 provides a 10 kΩ pull-down.",
+  "5V": "Debugger supply input via D2 to VIN.",
+}} />
+
+## How it works
+
+With the USB connector on the left in εmul, **EXT2** runs across the top and **EXT1** across the bottom. Look for the small 1 at the right of EXT2 and the left of EXT1. On both headers the inner row has odd numbers. The AF numbers in the table select alternate pin functions in firmware.
+
+USB supplies about 5 V on `+5V_USB`. Current passes through [diode](part:diode) D1 to VIN and then through the LM1117 regulator to the 3.3 V rail. The red PWR light monitors that rail. A separate branch takes USB voltage through a pair of [resistors](part:resistor) to PC4 so the processor can sense it.
+
+Both **BUT** and **STAT** are active low. A 10 kΩ pull-up normally holds the button signal high. Pressing BUT connects it to [ground](part:ground). PA0 reads that signal through 560 Ω. To light STAT, the processor drives PC12 low so current flows from 3.3 V through the LED, a 2 kΩ resistor and the `LED_E` bridge into PC12.
+
+## In the simulator
+
+USB starts connected. Keep B0 and B1 at L for these programs. The processor samples the boot settings at reset and starts from flash with B0 low. The blink program uses the 8 MHz [crystal](part:crystal) to reach 168 MHz. The other four programs use the internal 16 MHz clock.
+
+On this board, both the analog-to-digital converter (ADC) and the digital-to-analog converter (DAC) use VDDA as their reference. The DAC model scales the 12-bit code from 0 to 4095 over the full reference voltage. Half of that voltage falls between codes 2047 and 2048.
+
+The drawing spaces the headers farther apart to fit the labels. The physical spacing is 1 inch (Olimex manual §6.3). εmul models the JTAG header wiring but omits the debug protocol and ST system bootloader.
+
+### Which wiring to follow
+
+The revision B manual identifies the chip as STM32F405RG. εmul uses that model, although the separate schematic labels the chip STM32F405RET6. Three wiring details also differ between the documents. Here εmul follows the **revision C schematic**.
+
+- **EXT2 power.** Section 5.3 prints pin 26 twice. The pin table in §6.3.2 agrees with the schematic. Pin **25 is GND** and **26 is VIN**.
+- **JTAG.** Section 6.2 lists pins 11, 17 and 19 as ground. Pins 11 and 17 have 10 kΩ pull-downs. Pin 19 is a **5 V input** through D2 to VIN.
+- **USB sensing.** Section 6.4.5 says opening `USBP_E` cuts USB power. In the schematic and in εmul, that bridge disconnects just the sense input. Try the second example to see both voltages.
+
+## Examples
+
+<Example id="olimex-stm32-h405-blink" title="Change the blink rate with BUT" app="h405-blink">
+
+Run **STM32-H405 blink**. Red PWR stays on. The program toggles green STAT about every 500 ms, so one complete blink takes about a second. Hold BUT to shorten the delay to 100 ms per toggle. The program reads PA0 once per toggle, so it finishes the current delay first.
+
+Open the `LED_E` bridge in the board properties and run again. STAT stays dark. Probe PC12 at EXT1 pin 10 to see the program still alternating between nearly 0 V and 3.3 V. Close the bridge to restore the light.
+
+</Example>
+
+<Example id="olimex-stm32-h405-sense" title="Separate USB sensing from USB power">
+
+[Voltmeter](part:voltmeter) PV1 measures USB power on EXT2 pin 23. PV2 measures PC4 on pin 12, after the 15 kΩ and 22 kΩ divider. The program samples PC4 with the ADC and lights STAT when the reading reaches half scale.
+
+Click `USBP_E` beside the top header. The meter on PC4 provides a weak path to ground when the bridge opens. PV2 falls and STAT goes out. PV1 and PWR show that the board still has power.
+
+| `USBP_E` | PV1 | PV2 | STAT |
+| --- | --- | --- | --- |
+| Closed | 4.99 V | 2.96 V | On |
+| Open | 4.99 V | 0 V | Off |
+
+</Example>
+
+<Example id="olimex-stm32-h405-balance" title="Find the point where two voltages match">
+
+The 10 kΩ [potentiometer](part:potentiometer) RV1 spans 3.3 V and ground. Its wiper feeds PA1 on EXT2 pin 8. The program subtracts the 12-bit ADC reading from 4095 and sends the result to the DAC on PA4, pin 11. Raising one voltage lowers the other.
+
+PV1 measures **PA1 minus PA4**. Move the wiper from 75% to 25% and watch the sign change. At the midpoint, probe each pin relative to ground. Both sit near 1.65 V even though PV1 reads almost zero.
+
+| Wiper | PA1 | PA4 | PV1 |
+| --- | --- | --- | --- |
+| 75% | 2.48 V | 0.83 V | +1.65 V |
+| 50% | 1.65 V | 1.65 V | Near 0 V |
+| 25% | 0.83 V | 2.48 V | −1.65 V |
+
+</Example>
+
+<Example id="olimex-stm32-h405-servo" title="Set two servo positions with one timer">
+
+Trace the three wires to the [SG90 servo](part:servo-sg90). On EXT2, pin 25 provides ground and pin 23 supplies USB power. Pin 22 carries the control signal from PC8. Timer TIM3 generates one pulse every 20 ms on channel 3.
+
+Hold BUT until the horn stops moving, then release it. Probe PC8 and compare the high times. The pulses widen from 1.25 ms to 1.75 ms while held, moving the simulated horn from about −45° to +45°. The period stays the same.
+
+</Example>
+
+<Example id="olimex-stm32-h405-counter" title="Count presses on an I²C display">
+
+The [SSD1306 OLED](part:oled-ssd1306-i2c) takes 3.3 V and ground from EXT1 pins 5 and 6. PB6 on pin 13 supplies the I²C clock and PB7 on pin 15 carries data. The display module supplies the pull-ups.
+
+The count starts at **00**. Hold BUT and watch it advance once. The program waits for release before accepting another press.
+
+To test the error indicator, change the display address from `0x3C` to `0x3D` and restart. The program still addresses `0x3C`. With no acknowledgement, STAT lights and the screen stays blank. Restore `0x3C` and restart to count again.
+
+</Example>

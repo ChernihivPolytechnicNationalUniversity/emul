@@ -1,11 +1,21 @@
 ---
 title: "PIC16F62x / 648A"
-description: "PIC16F62x / 648A in εmul: PIC16F628A, PIC16F627A, PIC16F648A, PIC16LF627A, PIC16LF628A, PIC16LF648A, PIC16F627, PIC16F628, PIC16F627-04, PIC16F628-04, PIC16LF627, PIC16LF628. Compare the variants' pinouts and pick the one you need."
+description: "Choose among twelve 18-pin PIC16 microcontrollers in εmul by program size, supply voltage and oscillator circuit."
 family: pic16f62x
 ---
 
 import Family from "~/components/Family.astro"
 
-The PIC16F627, PIC16F628 and PIC16F648A are 18-pin 8-bit Microchip microcontrollers that share one pinout. The A versions are the newer silicon, the LF versions run from a lower supply, and the -04 parts are rated for a lower clock. Choose the exact marking on your chip so the simulated limits match it.
+All twelve parts use the same 18-pin layout. Start with the marking on your chip. The first three digits after F tell you how much program space you have. Flash is measured in 14-bit instruction words. The other two columns count bytes.
+
+| Part | Flash words | RAM | EEPROM |
+| --- | --- | --- | --- |
+| 627 or 627A | 1,024 | 224 | 128 |
+| 628 or 628A | 2,048 | 224 | 128 |
+| 648A | 4,096 | 256 | 256 |
+
+For a 2.5 V circuit, choose **LF** and keep the clock at or below 4 MHz. The F versions start at 3 V. The original LF627 and LF628 and the two **-04** parts have a 4 MHz ceiling even at 5 V.
+
+Check the clock wiring before changing variants. The original [PIC16F627](part:pic16f627) can run with a single timing resistor to ground. On the A revision, external RC mode needs a resistor to VDD and a capacitor to ground. For a first experiment with the internal oscillator, try the [PIC16F628A](part:pic16f628a) and see what happens to an LED during Sleep.
 
 <Family id="pic16f62x" />

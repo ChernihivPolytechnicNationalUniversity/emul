@@ -1,14 +1,63 @@
 ---
 title: "WS2813"
-description: "WS2813: Addressable RGB LED, backup input. Pins, behaviour and limits of the simulated part in εmul."
+description: "Wire two WS2813A-V7 pixels to a Black Pill in εmul. Follow the colour data through DIN and find out why LED2 keeps its colour when LED1 fails."
 part: ws2813
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2813" />
 
+The WS2813 combines an RGB [LED](part:led) and a controller with two data inputs. If one pixel stops forwarding data, the next one can still receive its own colour through the backup input, BIN. One data pin on the board drives both paths.
+
 ## Pinout
 
-<Pinout id="ws2813" />
+<Pinout id="ws2813" notes={{
+  DIN: "Pin 4. Main input from the board or the previous pixel’s DOUT.",
+  BIN: "Pin 6. Connect to GND on the first pixel and to the previous pixel’s DIN on each later one.",
+  DOUT: "Pin 3, called DO in the datasheets. Connect to the next DIN. Leave open on the last pixel.",
+  VCC: "Pin 1. Controller power on V1.4 and Mini. Leave open on A-V7, WS2813E and the 2016 model.",
+  VDD: "Pin 2. Connect to 5V on the board. The A-V7 datasheet calls this pin VCC.",
+  GND: "Pin 5. Common return for power and data. Connect to G on the board.",
+}} />
+
+## How it works
+
+Send one 24-bit word for each pixel. Send the bytes in **green, red, blue** (GRB) order, most significant bit first. Each controller keeps the first word on DIN, reshapes the remaining pulses and sends them through DOUT.
+
+Follow the two wires into the second pixel. Its DIN gets the stream **after** the first pixel has taken its word. Its BIN taps the stream **before** that pixel, so it carries one extra word. Skipping that word on BIN keeps the colours in position. The [WS2813B](part:ws2813b) has a separate BO output for the next BI.
+
+On the **WS2813A-V7**, a zero starts with 220–380 ns high and a one with 580–1000 ns high. Both end with 580–1000 ns low. Each bit must last at least 1.25 µs in total. Hold the line low for more than 280 µs after the frame to display the new colours.
+
+## In the simulator
+
+Choose **WS2813A-V7** under *Properties → Part* for both examples. **Leave VCC open and power VDD.** The symbol keeps the labels of the default V1.4 part. [Worldsemi’s A-V7 pin table](https://www.world-semi.com/downloads/datasheets/en/ws2813a-v7-1.1.pdf#page=3) calls pin 1 NC and pin 2 VCC. At 5 V the minimum high input voltage is 2.75 V, so a 3.3 V signal clears it.
+
+εmul checks the high and low times separately. Check their sum yourself. In these examples a zero lasts 312.5 ns high plus 937.5 ns low. A one lasts 625 ns high plus 625 ns low. Both add up to 1.25 µs.
+
+Under *LEDs*, check *Input* and *Frames*. If DIN stays silent for the first 48 bits on BIN, εmul selects BIN until power is cycled. It misses that frame and skips the first 24 bits of each subsequent frame. The A-V7 datasheet describes the bypass without specifying that one-frame delay.
+
+**DOUT voltage.** On A-V7, εmul still takes the analogue output voltage from the unused VCC pin. The next pixel can decode digital pulses while *Input* shows DIN without a measured high. Use *Frames* to check the data and keep pin 1 open.
+
+### Revision differences
+
+- The recommended V1.4 circuit feeds pin 1 through a 150–390 Ω [resistor](part:resistor) from 5 V. The Mini allows 100–300 Ω or a direct connection to VDD. Both datasheets specify $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$ as the minimum. εmul uses the voltage at pin 1 instead, so a drop across the resistor lowers the simulated threshold.
+- εmul models the older WS2813E with a 3.5 V minimum, 0.7 mA at idle and 220–420 ns low after a one. The [WS2813E V2.2 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2813e-1.0.pdf#page=3) lists 3.7 V, 0.6 mA typical and 580–1000 ns respectively.
+- For A-V7, εmul uses 7 V as the damage threshold. Keep within the 3.3–5.3 V range in the ratings table.
+
+## Examples
+
+<Example id="ws2813-pair" title="Which wire carries both colours?">
+Connect 5V and G on the [WeAct Black Pill F411](part:weact-blackpill-f411) to both pixels’ VDD and GND. Tie LED1’s BIN to GND. Find the dot on the wire from A8. One branch goes to LED1’s DIN and the other loops below LED1 to LED2’s BIN. Where it crosses the GND wire without a dot, the wires are separate.
+
+A8 sends `ff 00 00` followed by `00 ff ff`. All 48 bits reach LED2’s BIN. LED1 lights green and reports `24 passed on`. LED2 takes that second word on DIN. Red and blue together give magenta. Compare *Supply* on the two pixels. The model adds 16 mA per full channel to 1 µA at idle, so LED2 reads 32.0 mA and LED1 reads 16.0 mA.
+</Example>
+
+<Example id="ws2813-bypass" title="Why does the second pixel stay magenta?">
+Keep the wiring and program. Before starting, set LED1’s *Chip* to *Dead (no output)*. The left pixel stays dark. Its DOUT sends nothing, yet the right pixel still lights magenta. Select LED2. *Input* now reads BIN, with a 3.30 V high against a 2.62 V threshold. LED2 skips the green word and keeps `G 00 R ff B ff`.
+
+Trace the backup wire past the crossing without a dot. It runs straight from A8 to BIN. Stop the simulation, disconnect LED2’s BIN from A8 and connect it to GND. Run again. LED2 still has power but its frame count stays at zero and both pixels remain dark.
+</Example>

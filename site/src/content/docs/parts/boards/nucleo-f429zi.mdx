@@ -1,14 +1,195 @@
 ---
 title: "Nucleo-F429ZI"
-description: "Nucleo-F429ZI: STM32F429ZI. Pins, behaviour and limits of the simulated part in εmul."
+description: "Trace the Nucleo-F429ZI headers, count button presses in binary, exchange serial messages and compare PWM with a DAC waveform in εmul."
 part: nucleo-f429zi
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="nucleo-f429zi" />
 
+The Nucleo-F429ZI puts an [STM32F429ZI](part:stm32f429zi) microcontroller on a board with a USB connection, three user [LEDs](part:led) and a blue [pushbutton](part:pushbutton). You can follow a signal from a line of code to a pin on the board and measure it there.
+
 ## Pinout
 
-<Pinout id="nucleo-f429zi" />
+<Pinout id="nucleo-f429zi" notes={{
+  TX: "USART3 to the computer through ST-LINK.",
+  RX: "Computer to USART3 through ST-LINK.",
+  NC: "No electrical connection.",
+  IOREF: "3.3 V logic reference.",
+  RESET: "Pull low to reset the processor.",
+  "+3V3": "Regulated 3.3 V rail.",
+  "+5V": "5 V rail when USB powers CN1.",
+  GND: "Common return for all headers.",
+  VIN: "External supply input, 7 to 12 V.",
+  AREF: "Analog reference, tied to 3.3 V here.",
+  AVDD: "Analog supply, 3.3 V in εmul.",
+  AGND: "Analog return, common with GND.",
+  A0: "ADC1 input 3. Wiper in the ADC lesson.",
+  A1: "ADC1 input 10.",
+  A2: "ADC1 input 13.",
+  A3: "ADC3 input 9.",
+  A4: "ADC3 input 15. Use D14 for I2C1 data.",
+  A5: "ADC3 input 8. Use D15 for I2C1 clock.",
+  A6: "ADC1 input 9.",
+  A7: "ADC1 input 12.",
+  A8: "ADC3 input 14.",
+  D0: "USART6 receive, AF8.",
+  D1: "USART6 transmit, AF8.",
+  D2: "Digital I/O. Hardware FMC address A9.",
+  D3: "TIM1 channel 3, AF1.",
+  D4: "Digital I/O. Hardware FMC address A8.",
+  D5: "TIM1 channel 2, AF1.",
+  D6: "TIM1 channel 1, AF1. Yellow LED in the counter.",
+  D7: "Digital I/O. Hardware FMC address A7.",
+  D8: "Digital I/O. Hardware FMC address A6.",
+  D9: "TIM4 channel 4, AF2.",
+  D10: "SPI chip select by GPIO or TIM4 channel 3, AF2.",
+  D11: "SPI1 MOSI, AF5. Shared with D71 here.",
+  D12: "SPI1 MISO, AF5.",
+  D13: "SPI1 clock, AF5. Drives the external LED in Blink.",
+  D14: "I2C1 data (SDA), AF4.",
+  D15: "I2C1 clock (SCL), AF4.",
+  D16: "USART6 transmit or I2S2 master clock.",
+  D17: "SPI2 MOSI or I2S2 data, AF5.",
+  D18: "SPI2 clock, AF5. JP7 also routes it to Ethernet on hardware.",
+  D19: "SPI2 chip select or I2S2 word select, AF5.",
+  D20: "SPI3 chip select or I2S3 word select, AF6.",
+  D21: "USART6 receive or I2S3 master clock.",
+  D22: "SPI3 MOSI, AF6.",
+  D23: "SPI3 clock, AF6.",
+  D24: "DAC output 1. SPI3 chip select, AF6.",
+  D25: "SPI3 MISO, AF6.",
+  D26: "TIM4 channel 1, AF2.",
+  D27: "Digital I/O. Also BOOT1 on the chip.",
+  D28: "TIM4 channel 2, AF2.",
+  D29: "TIM4 channel 1, AF2. Also available at D26.",
+  D30: "Digital I/O. Hardware USART3 flow control input (CTS).",
+  D31: "Same signal as D56 on the opposite header.",
+  D32: "TIM2 channel 1, AF1.",
+  D33: "Green LD1. TIM3 channel 3, AF2, controls its brightness.",
+  D34: "TIM4 external trigger, AF2.",
+  D35: "TIM2 channel 4, AF1.",
+  D36: "TIM2 channel 3, AF1.",
+  D37: "TIM1 break input, AF1.",
+  D38: "TIM1 channel 4, AF1.",
+  D39: "TIM1 channel 3 complementary output, AF1.",
+  D40: "TIM1 channel 2 complementary output, AF1.",
+  D41: "TIM1 external trigger, AF1.",
+  D42: "TIM1 channel 1 complementary output, AF1.",
+  D43: "TIM3 channel 3, AF2.",
+  D44: "TIM3 channel 4, AF2.",
+  D45: "SPI3 clock, AF6, or USART3 transmit, AF7.",
+  D46: "SPI3 MISO, AF6, or USART3 receive, AF7.",
+  D47: "SPI3 MOSI, AF6, or UART5 transmit, AF8.",
+  D48: "UART5 receive, AF8.",
+  D49: "Digital I/O. Hardware FMC address A12.",
+  D50: "Digital I/O. Hardware FMC address A13.",
+  D51: "Hardware USART2 synchronous clock.",
+  D52: "USART2 receive, AF7.",
+  D53: "USART2 transmit, AF7.",
+  D54: "Hardware USART2 flow control output (RTS).",
+  D55: "SPI2 clock, AF5. Hardware USART2 flow control input (CTS).",
+  D56: "Same signal as D31. SPI4 clock, AF5.",
+  D57: "SPI4 chip select, AF5.",
+  D58: "SPI4 MISO, AF5.",
+  D59: "SPI4 MOSI, AF5.",
+  D60: "Digital I/O. Hardware SAI1 data for block B.",
+  D61: "SPI5 MISO, AF5.",
+  D62: "SPI5 clock, AF5.",
+  D63: "SPI5 MOSI, AF5.",
+  D64: "Digital I/O. Hardware FMC address A11.",
+  D65: "Digital I/O. Hardware FMC address A10.",
+  D66: "Hardware CAN1 transmit.",
+  D67: "Hardware CAN1 receive.",
+  D68: "I2C2 data (SDA), AF4.",
+  D69: "I2C2 clock (SCL), AF4.",
+  D70: "Hardware I2C2 SMBus alert.",
+  D71: "Shares D11 in εmul. Hardware link via JP6.",
+  D72: "No electrical connection on this board.",
+}} />
+
+## How it works
+
+Where does a program send a signal when it writes to PB0? Expand the pin table and find PB0 in the **Pin / MCU** column. It reaches D33 on connector CN10, contact 31. On this board the same line also drives the green LED. A probe on D33 can show you a pulse too short to see by eye.
+
+| On the board | MCU pin | Active level |
+| --- | --- | --- |
+| LD1 green | PB0 | High |
+| LD2 blue | PB7 | High |
+| LD3 red | PB14 | High |
+| USER | PC13 | High |
+| RESET | NRST | Low |
+
+A pull-down [resistor](part:resistor) keeps PC13 low until you press USER. Pressing it connects the pin to 3.3 V. The program decides what to do with that change. The black RESET button acts directly on the processor. Release it and the program starts again.
+
+The ST-LINK section at the top of the board supplies an 8 MHz clock and carries serial data between the computer and USART3. The gallery programs use the chip’s clock multiplier to run at 180 MHz. The two programs for the meters and the counter keep the 16 MHz internal clock selected at reset.
+
+## In the simulator
+
+Leave the upper USB cable at CN1 connected for these lessons. εmul supplies the board through CN1 and makes 5 V and 3.3 V available on CN8. The simulated USB supply limits current at 500 mA. On a physical board with the standard USB configuration, ST specifies a maximum of **300 mA for the board and shield together** after USB enumeration ([UM1974, §7.4.1](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=22)).
+
+The lower USB connector, CN13, belongs to the target chip. It cannot power the board. On real hardware, power the board before plugging in CN13 ([UM1974, §7.10](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)).
+
+The table covers the four Zio headers and two simulator contacts, TX and RX, for the ST-LINK virtual serial port. An **AF** number selects a peripheral function on a chip pin. See [DS9405, Table 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75) for the full list. Some functions are available only on hardware. εmul models the virtual serial port and USB device operation. It omits the ST-LINK debug link and storage drive, Ethernet and USB host operation.
+
+The model fixes the solder bridges and jumpers in one configuration. LD1 uses PB0, USER uses PC13, and D11 shares PA7 with D71. On a physical board JP6 controls the D71 connection. For the header map and the alternatives, see [UM1974 Rev 11, Table 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53).
+
+## Examples
+
+<Example id="nucleo-f429zi-blink" title="Why does the external LED follow LD1?" app="nucleo-blink">
+Run *Nucleo blink*. The red LED on the right connects to D13 through 220 Ω. Watch it and the green LD1. They change together about every half second. Are they wired to the same output?
+
+Find the two calls to `HAL_GPIO_TogglePin` in the main loop. One changes PB0 for LD1. The next changes PA5 for D13. The program keeps the two outputs in step.
+
+Try holding USER. The red **LD3 on the board** changes once when you press, then waits for another press. The blue LD2 keeps changing every 100 ms because the system timer handles it separately.
+</Example>
+
+<Example id="nucleo-f429zi-shared" title="Find one signal on two different headers">
+Connect the positive lead of one [voltmeter](part:voltmeter) to D56 on CN9 and another to D31 on CN10. Connect each negative lead to a nearby GND on the board. Both signal wires end on the inner row. They pass over D72 and D39 without connecting to them.
+
+Run the program. Both meters read about **3.30 V**. Press and hold USER. Both drop to almost zero. Release it and both readings return to 3.30 V.
+
+This time the program writes to just one output, PE2. Both sockets connect to that pin. You can measure the same signal in two places, but you cannot program the two sockets independently.
+</Example>
+
+<Example id="nucleo-f429zi-count" title="Count from zero to fifteen with four lights">
+Connect D6 through 330 Ω to the anode of a yellow LED. Return its cathode to a GND on CN10. Run the counter. All four lights start dark. Press and release USER slowly. The program waits for ten matching samples, one millisecond apart. A long press counts once.
+
+Give each lit LED a value and add the values.
+
+| Light | Value |
+| --- | --- |
+| LD1 green | 1 |
+| LD2 blue | 2 |
+| LD3 red | 4 |
+| D6 yellow | 8 |
+
+After seven presses, the three onboard LEDs are lit. Predict the eighth press. Only yellow lights up as the count carries into the fourth bit. The picture shows thirteen, with yellow, red and green on. The sixteenth press returns to zero. Press RESET to start over at any time.
+</Example>
+
+<Example id="nucleo-f429zi-serial" title="Send a message through ST-LINK" app="nucleo-serial">
+Run *Nucleo serial console*. The [serial terminal](part:serial-terminal) at the left connects to the TX and RX contacts beside CN1. These carry USART3 on PD8 and PD9. D0 and D1 on this board belong to USART6.
+
+Click the **COM** label above **TERM1**. In *Computer*, select **115200 8N1**, *Text* and the *CR LF* line ending. Type `hi5` and press **Enter**. Find your green line and the reply `HI5` among the numbered messages. The program converts lowercase ASCII letters to uppercase and leaves the digit unchanged.
+
+Look for a number ending in 9. Every tenth message starts with `Крок` in place of `tick`. Use UTF-8 to read the Ukrainian letters.
+</Example>
+
+<Example id="nucleo-f429zi-adc" title="Compare PWM duty with the DAC waveform" app="nucleo-adc">
+Run *Nucleo ADC and DAC*. The 10 kΩ [potentiometer](part:potentiometer) RV1 connects between +3V3 and [ground](part:ground). D24 drives the red LED through 1 kΩ. Both ground symbols share the board’s GND in εmul. On a physical board, return both the potentiometer and the LED circuit to GND.
+
+Select RV1 and change *Wiper position* from 0.70 to 0.20. The wiper moves toward the 3.3 V end. The analog-to-digital converter reads A0 and the program sets the fraction of each millisecond that LD1 is on. This is pulse-width modulation (PWM).
+
+| Position | A0 | LD1 on time |
+| --- | --- | --- |
+| 0.70 | 0.99 V | About 30% |
+| 0.20 | 2.64 V | About 80% |
+
+Now choose **Probe**, click D24 and then GND. Open *Scope*, select **5 ms/div** and click *Hold*. The digital-to-analog converter plays a sine wave with 32 steps per cycle. Peaks are four divisions apart, or 20 ms.
+
+Click *Run* on the scope, move RV1 back to 0.70 and hold a new trace. The green LED dims while the 50 Hz waveform keeps its period.
+</Example>

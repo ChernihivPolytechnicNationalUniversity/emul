@@ -1,14 +1,66 @@
 ---
 title: "WS2815"
-description: "WS2815: 12 V addressable RGB LED. Pins, behaviour and limits of the simulated part in εmul."
+description: "Power a WS2815 from 12 V in εmul, check the logic voltage on DIN and follow a second pixel’s colour through DO with an Arduino Nano."
 part: ws2815
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2815" />
 
+The WS2815 combines an RGB [LED](part:led) and its controller in one 12 V pixel. The controller reads data at a lower voltage. Each pixel has two inputs so that a signal can reach it even if the preceding pixel stops forwarding data.
+
 ## Pinout
 
-<Pinout id="ws2815" />
+<Pinout id="ws2815" notes={{
+  DIN: "Pin 4. Main data input from the board or the preceding pixel’s DO.",
+  BIN: "Pin 6. Backup input. Connect the first BIN to GND and each later BIN to the preceding DIN.",
+  DO: "Pin 3. Data output to the next DIN. Leave open on the last pixel.",
+  VCC: "Pin 1. Internal controller supply. Leave open in both examples.",
+  VDD: "Pin 2. Connect the positive terminal of the 12 V source here.",
+  GND: "Pin 5. Join the source’s negative terminal and the board’s GND here.",
+}} />
+
+## How it works
+
+Send one 24-bit word per pixel in **green, red, blue** order (GRB). Each colour takes eight bits, most significant bit first. The first pixel keeps the first word, reshapes the remaining pulses and sends them through DO. The second word on the board’s wire is therefore the first word to reach the next DIN.
+
+The width of the high pulse distinguishes a zero from a one. The [Arduino Nano](part:arduino-nano) in both examples takes 1.25 µs per bit. Compare its high and low times with the allowed ranges.
+
+| Bit | High | Low | Nano high / low |
+| --- | --- | --- | --- |
+| 0 | 220–380 ns | 580–1600 ns | 312.5 / 937.5 ns |
+| 1 | 580–1600 ns | 220–420 ns | 875 / 375 ns |
+
+After the last bit, hold the line low for more than 280 µs. Each pixel displays its new colour and holds it while the line stays low.
+
+## In the simulator
+
+εmul uses the six-pin device with **VCC on pin 1** from [Worldsemi’s 2018 WS2815B V1.0 datasheet](https://akizukidenshi.com/goodsaffix/ws2815b.pdf#page=2). The later [WS2815B](part:ws2815b) has a separate entry in εmul. The WS2815 model needs 9.5–13.5 V on VDD. Its internal regulator provides 5 V at VCC.
+
+Under *LEDs → Supply*, εmul shows the average current over a pulse-width modulation (PWM) cycle. It starts at 2.1 mA and adds 10 mA for each channel at full brightness. The model varies each channel’s on-time at 2 kHz.
+
+### Which voltage belongs on DIN?
+
+**Apply 12 V only to VDD. Never pull DIN or BIN up to 12 V.** Page 2 of the datasheet lists 3.7–5.3 V for a logic high. Page 3 gives $V_{\mathrm{IH}}$ as $0.7 V_{\mathrm{DD}}$, which would be 8.4 V at 12 V and would exceed the input rating.
+
+The model uses a fixed 3.5 V threshold, equivalent to 70% of its 5 V controller supply. A 3.3 V signal falls below it. The model’s upper input limit is 5.7 V. For hardware, check your revision’s ratings before choosing a data voltage.
+
+## Examples
+
+<Example id="ws2815-power" title="Why does VCC have 5 V with no wire attached?">
+Follow the red wire from the 12 V [DC source](part:dc-source) to VDD. Join the source’s negative terminal to BIN, the pixel’s GND and the Nano’s GND. This common [ground](part:ground) gives D7 and DIN the same voltage reference. Connect D7 to DIN.
+
+The datasheet shows a filter [capacitor](part:capacitor) from VCC to GND on page 4 and leaves VCC open on page 5. Try the second arrangement here. A probe from VCC to GND still reads 5 V from the internal regulator.
+
+The Nano sends `ff 00 00` four times, then leaves D7 low. Select the green pixel. Under *LEDs*, *Input* shows a high of about 4.6 V, above the 3.5 V threshold. The first byte turns green fully on, so *Supply* reads 12.1 mA for the controller and one channel.
+</Example>
+
+<Example id="ws2815-forward" title="Which wire carries only the blue word?">
+Share the 12 V supply and ground between the two pixels. Connect LED1’s DO to LED2’s DIN. Follow the lower branch from D7 to LED2’s BIN. It crosses LED1’s ground wire without a dot, so the wires are separate. This backup branch carries all 48 bits of each frame, `ff 00 00` for green followed by `00 00 ff` for blue.
+
+Check *Frames* on the green pixel. LED1 shows `last 24 bits` and `24 passed on`. Only the blue word travels through DO. Select LED2 and look for *DIN* under *Input* and `G 00 R 00 B ff` below it. The second pixel took its colour from the main wire even though both words reached BIN.
+</Example>

@@ -42,7 +42,7 @@ Select BZ1 while the circuit runs and open **Sound** under **Properties**. *Tone
 
 Murata’s product specifications give the typical level. Catalogue P37E (PDF p. 15) gives the minimum. εmul uses 78 dB **without weighting** for calibration. Both test signals span 3 V peak to peak (3 Vpp). They give the same A-weighted reading of about 78.9 dB(A) in **Sound**. The examples use Murata’s levels so that a 50% duty cycle gives zero DC bias.
 
-Murata limits the input to ±15 V, or 30 Vpp for a centred square wave. εmul estimates the peak and can warn too early. With a 1 Ω source set to ±14.9 V at 4 kHz and 50% duty, a probe across BZ1 shows peaks near ±14.91 V, yet the warning can report 15.55 V after two seconds. The model only fails open when the instantaneous voltage exceeds 30 V in either direction. Use Murata’s limit for the real part.
+Murata limits the input to ±15 V, or 30 Vpp for a centred square wave. εmul estimates the peak and can warn too early. With a 1 Ω source set to ±14.9 V at 4 kHz and 50% duty, a probe across BZ1 shows 29.83 V under *Peak-peak*. The waveform is symmetric about zero, so half that reading gives the peak voltage, about 14.9 V. Yet after two seconds the warning can report 15.55 V. The model only fails open when the instantaneous voltage exceeds 30 V in either direction. Use Murata’s limit for the real part.
 
 A 3 V [DC source](part:dc-source) produces no sustained tone. Murata warns that prolonged DC bias can cause silver migration (P37E, PDF p. 17). εmul warns about steady DC. It skips this warning while it detects a tone and leaves out the gradual damage.
 

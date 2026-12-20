@@ -1,14 +1,83 @@
 ---
 title: "DW03"
-description: "DW03: Li-ion cell protection IC. Pins, behaviour and limits of the simulated part in εmul."
+description: "Measure the DW03 return path in εmul. Use the voltage at VM and the load current to distinguish normal operation, over-discharge and overcurrent."
 part: dw03
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="dw03" />
 
+How can a cell still have 2.7 V across it when the load sees almost zero? The DW03 protects a single lithium-ion or lithium-polymer cell by interrupting the path between the cell's negative terminal and the pack's negative terminal.
+
 ## Pinout
 
-<Pinout id="dw03" />
+<Pinout id="dw03" notes={{
+  VDD: "Pin 3. Supply and cell voltage sense input, measured relative to GND.",
+  GND: "Pin 2. Cell negative terminal and reference for both voltage measurements.",
+  VM: "Pins 4 and 5 share one symbol terminal. Pack negative terminal for the load or charger.",
+}} />
+
+## How it works
+
+The positive side of the [battery](part:battery) stays connected to the load. During discharge, current returns from the load through VM, two internal [N-channel MOSFETs](part:nmos) and GND. The conducting transistors have a small resistance, so VM sits slightly above GND. The larger the discharge current, the larger this voltage drop.
+
+The DW03 can turn off either transistor. Excessive cell voltage blocks charging. Low cell voltage or excessive discharge current blocks discharging. With the discharge path open, a resistive load pulls VM up towards the positive terminal. Both ends of the load then sit at nearly the same voltage. A **large** voltage between VM and GND can therefore mean that **very little** current is flowing.
+
+## In the simulator
+
+The pin table labels both GND and VM as *Ground*. Keep them separate in εmul. A wire between them bypasses both transistors.
+
+Select U1 while the circuit runs. In the inspector, *State* gives the protection status and *CS drop* gives the voltage at VM relative to GND. The *Current* row under *Protection* reads zero even when the transistors conduct. Read the load current on the [ammeter](part:ammeter). All three examples use DC and show instantaneous readings after the circuit settles.
+
+These are the model's thresholds and delays for a steady fault starting in the *normal* state. Both voltages use GND as their reference.
+
+| State | Trigger | Delay |
+| --- | --- | --- |
+| overcharge | VDD above 4.3 V | 128 ms |
+| over-discharge | VDD below 2.4 V | 40 ms |
+| overcurrent | VM above 140 mV, up to 800 mV | 10 ms |
+| short circuit | VM above 800 mV | 200 µs |
+
+A drop below 4.1 V at VDD clears the overcharge flag. After an over-discharge trip with no charger, VDD must rise above 3.0 V to restore discharge. The gap between the trip and release voltages is called **hysteresis**.
+
+After an overcurrent trip, the model connects a 20 kΩ [resistor](part:resistor) from VM to GND. Removing the load lets this resistor pull VM below 140 mV and clear the fault.
+
+### Model and datasheet
+
+The symbol combines the two VM pins and omits unused pin 1. The [PJSEMI DW03 datasheet](https://datasheet.lcsc.com/datasheet/pdf/2e3ccfd52aad944a9e62a2f49febed3b.pdf?productCode=C686634#page=2) shows the five-pin package and a filter on VDD on page 2. The examples drive VDD directly from a simulated [DC source](part:dc-source). **Run these experiments only in εmul.** The model omits thermal shutdown, abnormal charge current detection and the low-power mode after over-discharge.
+
+- **Resistance and current.** Page 1 mentions 12 mΩ. Pages 3–4 give a typical combined on-resistance of 40 mΩ at 3.6 V and 1 A. In εmul the resistance varies with the voltage driving each transistor. Page 3 lists typical detection currents at 3.6 V of 3.5 A for overloads and 20 A for short circuits. The model tests VM, so the trip currents can vary.
+- **Timing.** The model uses the maximum over-discharge delay of 40 ms. The typical delay is 20 ms. Page 3 gives 200 µs as the typical short-circuit delay and 400 µs as the maximum.
+- **False overcurrent.** Page 5 says ordinary overcurrent detection is inactive while the cell voltage exceeds the overcharge threshold. In εmul the check stays active. In a variant of the first simulation with G1 at 4.4 V, the charge transistor turns off and its internal [diode](part:diode) conducts. The resulting 662 mV drop at just 37 mA triggers a second fault. The inspector then shows *overcurrent, overcharge*.
+
+## Examples
+
+<Example id="dw03-return-path" title="Measure the resistance of the return path">
+Check that U1 shows *normal*. Follow the 35.802 mA from G1 through PA1 and the 100 Ω load to VM. The [voltmeter](part:voltmeter) PV1 has its positive lead on VM and its negative lead on the [ground](part:ground) side of U1. It reads **1.497 mV**. Divide this drop by the load current to estimate the resistance of the two conducting transistors together.
+
+$$
+R_{\text{on}} \approx \frac{1.497\ \text{mV}}{35.802\ \text{mA}} \approx 41.8\ \text{m}\Omega
+$$
+
+Keep G1 at 3.6 V with 0.5 Ω internal resistance. Double R1 to 200 Ω and run again. PA1 now reads about 18 mA and PV1 about 748 µV. Both readings nearly halve, so their ratio barely changes.
+</Example>
+
+<Example id="dw03-voltage-sag" title="Why the load stays off after VDD recovers">
+G1 is set to 2.7 V with 20 Ω internal resistance. At first the 100 Ω load draws 22.5 mA. About 0.45 V drops inside G1, leaving just 2.25 V at VDD. After 40 ms below 2.4 V, U1 cuts off discharge.
+
+Now compare the meters. PV1 reads **2.700 V** across the open path and PV2 reads just **29.566 µV** across R1. Of the 296 nA that PA1 measures, about 270 nA flows through PV1 itself. VDD has recovered to 2.70 V, still below the 3.0 V release threshold. Select U1 to see *over-discharge*.
+
+Restart with G1's *Internal resistance* set to 5 Ω. VDD stays near 2.57 V under load, so U1 stays in *normal* and PA1 reads about 25.7 mA.
+</Example>
+
+<Example id="dw03-overcurrent" title="Trace the remaining current after an overload">
+In this simulation G1 is set to 3.6 V with 0.1 Ω internal resistance and *Max current* of 5 A. R1 and R2 are each 0.5 Ω, rated at 5 W. At first PA1 carries 3.11 A and VDD falls to 3.29 V. VM reaches 149 mV, above the 140 mV threshold. About 10 ms later U1 enters *overcurrent*.
+
+PV1 now reads nearly the full 3.6 V. Why does PA1 still show **180.377 µA**? The internal 20 kΩ resistor provides a return path. At 3.6 V it carries about 180 µA. PV1 also draws about 0.36 µA through its 10 MΩ input.
+
+Set R1 and R2 to 1 Ω each and restart. The current settles at 1.67 A and VM at 74.6 mV, below the trip threshold.
+</Example>

@@ -1,14 +1,55 @@
 ---
 title: "SK6812RGBW"
-description: "SK6812RGBW: Addressable RGBW LED, 5050. Pins, behaviour and limits of the simulated part in εmul."
+description: "Drive the SK6812RGBW from an Arduino Nano in εmul. Find the red byte in a 32-bit word and compare two ways to mix the same pink using different currents."
 part: sk6812rgbw
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="sk6812rgbw" />
 
+The SK6812RGBW is an addressable [LED](part:led) with a separate white channel. You can add white to a colour with a single byte. In εmul you can also mix the same shade using red, green and blue alone. Which method draws less current?
+
 ## Pinout
 
-<Pinout id="sk6812rgbw" />
+<Pinout id="sk6812rgbw" notes={{
+  DIN: "Pin 4. Receives data from the board or the previous pixel's DOUT.",
+  DOUT: "Pin 2. Passes the remaining data to the next DIN. Leave open on the last pixel.",
+  VDD: "Pin 1. Power for the controller and all four channels.",
+  VSS: "Pin 3. Common return for power and data. Connect to the board's GND.",
+}} />
+
+## How it works
+
+Each pixel takes the first **32 bits** it receives on DIN and sends the remaining pulses through DOUT. Each of the four bytes sets one channel from 0 to 255, most significant bit first. Even when white is off, send its byte as `00`. Otherwise the first pixel takes the first byte of the next pixel's colour as its white level.
+
+The width of the high pulse carries the bit. A zero is typically high for 0.3 µs and low for 0.9 µs. A one spends 0.6 µs at each level. After the last pixel's word, hold DIN low for at least 80 µs. The pixels then display the new frame. Each controller keeps adjusting its four outputs by pulse-width modulation (PWM) at 1.2 kHz while the data line stays quiet.
+
+## In the simulator
+
+[Page 6 of Opsco's Rev. 01 datasheet](https://cdn-shop.adafruit.com/product-files/2757/p2757_SK6812RGBW_REV01.pdf#page=6) shows RGBW. εmul reads **green, red, blue, white** (GRBW). If red and green trade places, check the first two bytes. Select a pixel and look under *LEDs* to see the values in transmission order.
+
+The model powers up at 3.5 V and uses a fixed 3.4 V threshold for a high on DIN. A 3.3 V signal falls short. [Page 4](https://cdn-shop.adafruit.com/product-files/2757/p2757_SK6812RGBW_REV01.pdf#page=4) specifies that threshold at a 5 V supply and limits DIN to $V_{\mathrm{DD}} + 0.5\,\mathrm{V}$. εmul uses a fixed 6 V damage limit for DIN.
+
+For the on-screen colour, εmul adds W equally to red, green and blue, capping each at 255. Real parts come in different shades of white. *Supply* shows the average current over a PWM cycle. The model uses 1 mA for the controller and estimates 12 mA per channel at full brightness. The datasheet gives no full-scale channel current.
+
+## Examples
+
+<Example id="sk6812rgbw-red" title="Which byte turns the pixel red?">
+Connect 5V and GND on the [Arduino Nano](part:arduino-nano) to VDD and VSS. D7 sends `00 ff 00 00` to DIN four times with about 0.5 ms low between frames. The Nano then sleeps with D7 low. Why does LED1 stay red?
+
+Select LED1. *Supply* shows about 4.63 V and *Input* shows that D7 reached about 4.6 V, above the 3.4 V threshold. Under *Frames* you should see four frames and `last 32 bits`. The pixel remembers `G 00 R ff B 00 W 00`. The second byte sets red to 255. The final zero completes the word. Sending just `00 ff 00` at startup leaves the pixel dark with only 24 bits received.
+</Example>
+
+<Example id="sk6812rgbw-pink" title="Two pink pixels, two different currents">
+Connect LED1's DOUT to LED2's DIN and share both power wires. The Nano now sends eight bytes per frame. LED1 keeps `00 aa 00 55` and forwards `55 ff 55 00`. Look for `32 passed on` under *Frames* on LED1.
+
+Both pixels look pink. On the left, red starts at 170 (`aa`) and white adds 85 (`55`) to each colour. That gives the same red, green and blue levels as the right pixel, which mixes 255, 85 and 85 with W off.
+
+Compare *Supply* on the two pixels. LED1 draws 13 mA. Its red and white channels run at two thirds and one third of full duty. LED2 draws 21 mA because it runs red at full duty and adds two channels at one third each.
+
+Notice the two consecutive `55` bytes. If you omit the first one at startup, LED1 still looks right because it takes LED2's green byte as white. Only 24 bits reach LED2, so it stays dark.
+</Example>

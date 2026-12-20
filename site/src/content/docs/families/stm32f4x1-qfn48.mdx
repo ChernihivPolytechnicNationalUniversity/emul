@@ -1,11 +1,21 @@
 ---
 title: "STM32F401 / F411"
-description: "STM32F401 / F411 in εmul: STM32F411CE, STM32F401CE, STM32F401CC. Compare the variants' pinouts and pick the one you need."
+description: "Compare the Flash, SRAM and clock limits of the STM32F401CC, STM32F401CE and STM32F411CE in the 48-pin package."
 family: stm32f4x1-qfn48
 ---
 
 import Family from "~/components/Family.astro"
 
-The STM32F401 and STM32F411 are Cortex-M4F microcontrollers in the same 48-pin package, so their pinouts line up. They differ in clock speed, flash and RAM. Use this family to compare them and to place the bare chip on the bench when you design your own board.
+These three Cortex-M4F chips put the same 36 GPIOs on the same UFQFPN48 pins. You can keep the wiring for a simple [LED](part:led) circuit when you change chips. Build the program for the part you select.
+
+| Chip | Flash | SRAM | Max CPU clock |
+| --- | --- | --- | --- |
+| [STM32F401CC](part:stm32f401cc) | 256 KB | 64 KB | 84 MHz |
+| [STM32F401CE](part:stm32f401ce) | 512 KB | 96 KB | 84 MHz |
+| [STM32F411CE](part:stm32f411ce) | 512 KB | 128 KB | 100 MHz |
+
+Check the size of the program in Flash and the space its data needs in SRAM separately. For example, an 80 KB sample buffer alone exceeds the F401CC’s SRAM. It leaves 16 KB for the stack and other data on the F401CE, or 48 KB on the F411CE. All three start on the internal 16 MHz clock. To run faster, your program must configure the clock.
+
+The cards count **43 connections** on each symbol. Each group of three VDD or VSS pads shares one connection, and εmul omits the regulator pin VCAP_1.
 
 <Family id="stm32f4x1-qfn48" />

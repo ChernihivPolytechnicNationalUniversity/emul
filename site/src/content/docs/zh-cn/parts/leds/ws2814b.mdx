@@ -1,14 +1,66 @@
 ---
 title: "WS2814B"
-description: "WS2814B：四通道 RGBW 双输入 LED 驱动器。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中按 WRGB 顺序读懂 WS2814B 的数据，比较红色和白色 LED 的电流，追踪 BIN 上的备用信号。"
 part: ws2814b
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2814b" />
 
+WS2814B 能驱动四颗外接 [LED](part:led)。白光有独立的通道，因此可以单独点亮白灯，让红、绿、蓝三盏灯都保持熄灭。将多片芯片级联时，即使其中一片出了故障，下一片也能从备用输入端接收数据。
+
 ## 引脚
 
-<Pinout id="ws2814b" />
+<Pinout id="ws2814b" notes={{
+  DIN: "8 脚。主数据输入端，接开发板或前一片芯片的 DOUT。",
+  BIN: "9 脚。备用数据输入端。第一片接 GND，其余各片接前一片的 DIN。",
+  OUTR: "1 脚。红色通道的恒流输出端，接红色 LED 的阴极。",
+  OUTG: "2 脚。绿色通道的恒流输出端，接绿色 LED 的阴极。",
+  OUTB: "3 脚。蓝色通道的恒流输出端，接蓝色 LED 的阴极。",
+  OUTW: "4 脚。白色通道的恒流输出端，接白色 LED 的阴极。第一个字节控制此输出。",
+  DOUT: "6 脚。将剩余数据送到下一片芯片的 DIN，最后一片的 DOUT 留空。",
+  VDD: "10 脚。逻辑电源。用 5 V 供电时，在此支路串联 100 Ω 电阻。",
+  GND: "5 脚和 7 脚。εmul 将两者画成一个引脚，搭建实物时两脚都要接到开发板的地。",
+}} />
+
+## 工作原理
+
+输出引脚从红色排到白色，发送数据时却要先发**白色**。每片芯片占四个字节，顺序为**白、红、绿、蓝**（WRGB），每个字节先发最高位。芯片取走 DIN 收到的前 32 位，将剩下的脉冲整形后从 DOUT 转发出去。
+
+每位至少占 1.25 µs。发送零时，高电平持续 220–380 ns，发送一时则持续 580–1000 ns。两者随后都要保持低电平 580–1000 ns。发完最后一位后，保持低电平超过 280 µs，四路输出就会同时更新。
+
+电流从电源正极经过各颗 LED 流入对应的输出引脚，再经 GND 返回电源。每个通道导通时，芯片都单独调节该通道的电流，使其保持恒定。芯片采用频率为 4 kHz 的脉宽调制（PWM），通过改变每个周期内的导通时间，为每个通道提供 256 级亮度。
+
+## 在仿真器中
+
+选中驱动芯片，打开 *LEDs*，将 *Input* 中的高电平读数与门限 $V_{\mathrm{IH}} = 0.55 V_{\mathrm{DD}}$ 比较。第一个电路中，VDD 为 4.71 V，门限为 2.59 V，因此 A8 输出的 3.30 V 高电平足够高。
+
+*Supply* 显示的是驱动芯片自身消耗的 400 µA。要查看各颗 LED 的电流，请分别选中它们。εmul 中每个通道全亮时的电流都是 15.5 mA，这是 [Worldsemi 电气参数表](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=3)中的典型值，表中给出的范围是 13.5–17.5 mA。
+
+BIN 接在前一片芯片的输入端，因此收到的数据中还保留着前一片的 32 位。如果 BIN 收到了 64 位数据，DIN 却始终没有脉冲，εmul 中的芯片就会错过这一帧。从下一帧开始，它跳过 BIN 上的前 32 位，取走接下来的 32 位。此后它一直使用 BIN，直到重新上电。[Worldsemi 对备用线路的说明](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=6)没有给出切换所需的时间。
+
+### 模型与数据手册
+
+εmul 分别检查高、低电平的持续时间。如果发送一时高、低电平各持续 600 ns，两项检查都能通过，但总时长达不到[每位至少 1.25 µs 的要求](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=4)。下面两个示例中，每位占 1.25 µs，零的高电平持续 312.5 ns，一的高电平持续 625 ns。
+
+εmul 将手册第 1 页列出的 9 V 耐压值用作数据输入端的损坏门限。第 3 页给出的绝对最大输入电压更低，为 $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$。该页标注的下限 $V_{\mathrm{DD}} - 0.7\ \mathrm{V}$ 与输入低电平不得超过 $0.3 V_{\mathrm{DD}}$ 的要求相互矛盾。搭建实物电路前，请向厂商确认输入电压范围。
+
+示例中每片芯片的 VDD 都经过一个 100 Ω [电阻](part:resistor)供电。[5 V 典型应用电路](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=5)还在每片芯片的 VDD 和 GND 之间接了一个 1 µF [电容](part:capacitor)，并在数据输入线上串联了一个 33 Ω 电阻。示例省略了这两种元件。
+
+## 示例
+
+<Example id="ws2814b-two-channels" title="红灯和白灯的电流一样大吗？">
+将 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 A8 接到 DIN，G 同时接到 GND 和 BIN。A8 发送 `ff ff 00 00`。第一个字节点亮下方的白灯，第二个字节点亮上方的红灯，两个通道的亮度都达到最大值。
+
+白光在浅色背景上很难看清。选中 LED2，将它的读数与 LED1 比较。白灯的正向压降为 3.02 V，红灯为 1.92 V，但两颗 LED 的电流都是 15.5 mA。用探针测得 OUTW 为 1.73 V，OUTR 为 2.83 V。把每颗 LED 的压降与对应输出端的电压相加，结果都是阳极电压 4.75 V。两个输出端的电压正好补偿了两颗 LED 的压降差，让两路电流保持一致。
+</Example>
+
+<Example id="ws2814b-backup" title="蓝灯如何收到第二组数据？">
+A8 现在循环发送两组数据，先发给 U2 的 `ff ff 00 00`，再发给 U3 的 `00 00 00 ff`。U2 的 *Chip* 已设为 *Dead (no output)*。左边两颗 LED 都不亮，U2 也没有向 U3 的 DIN 发送脉冲。沿最下方的导线从 A8 追踪到 U3 的 BIN。它与回流线的交叉处没有圆点，两线互不相连。
+
+选中 U3，*Input* 显示 `BIN`，锁存的数据为 `W 00 R 00 G 00 B ff`。U3 跳过了给 U2 的那组数据，让 15.5 mA 的电流流过蓝色的 LED3。停止仿真，把 U2 设为 *Working* 再运行。现在三颗 LED 都亮了。U2 显示 `32 passed on`，U3 通过 DIN 收到了同样的蓝色数据。
+</Example>

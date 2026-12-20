@@ -1,14 +1,59 @@
 ---
 title: "PIC16F648A"
-description: "PIC16F648A: 8-bit PIC16 MCU, 4K Flash. Pins, behaviour and limits of the simulated part in εmul."
+description: "Compare the two program pages and 256 bytes of data EEPROM on a PIC16F648A. Use two voltmeters to read the bit pattern returned to PORTB."
 part: pic16f648a
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pic16f648a" />
 
+Where does a program keep a pattern of output levels? The PIC16F648A can return a constant from its second page of Flash or read a byte from data EEPROM. Two [voltmeters](part:voltmeter) make the difference visible.
+
 ## Pinout
 
-<Pinout id="pic16f648a" />
+<Pinout id="pic16f648a" notes={{
+  VDD: "Positive supply. The examples use 5 V.",
+  VSS: "Supply return and reference for pin voltages.",
+  RA0: "Digital I/O or comparator input AN0.",
+  RA1: "Digital I/O or comparator input AN1.",
+  RA2: "Comparator input AN2 or reference output VREF. Set TRISA bit 2 for VREF.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "Pin 4. The 10 kΩ pull-up keeps reset inactive.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Oscillator input or digital I/O, depending on the clock mode.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "Pin 7. PV1 shows bit 1 of the pattern.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Capture input, compare output or PWM output.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Pin 12. PV2 shows bit 6 of the pattern.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+The PIC16F648A stores 4,096 instruction words in two pages. The `call` instruction contains only 11 address bits, enough to select one of 2,048 words. The upper part of the destination comes from PCLATH. The assembler directive `pagesel` sets those bits before the call. A return instruction retrieves the full return address from the hardware stack.
+
+Data EEPROM has its own address space. The processor selects one of 256 bytes with EEADR and reads the value through EEDATA. The [PIC16F628A](part:pic16f628a) has just one program page and 128 bytes of data EEPROM. See [Microchip DS40044G, sections 4.1 and 4.3](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=17) and [section 13](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=91).
+
+## In the simulator
+
+Connect the 5 V [supply](part:supply) to VDD, VSS to [ground](part:ground) and a 10 kΩ [resistor](part:resistor) from VDD to MCLR. Compile the `main.asm` listing in *Code*. Leave *Configuration word* blank. εmul loads both the program words and any initial EEPROM bytes from the HEX image.
+
+The program sets only RB1 and RB6 as outputs. Each meter has a 10 MΩ input, so even the high output supplies only about 0.5 µA. A reading close to the supply represents a set bit.
+
+## Examples
+
+<Example id="pic16f648a-page-two" title="Call the first word of the second page">
+Go to `org 0x0800` in the listing. The instruction there, `retlw 0x40`, returns with bit 6 set in the working register W. The caller copies W to PORTB. Run the circuit and read **0 V** on PV1 and **5.000 V** on PV2. Replace the returned constant with `0x02` and compile again. The meters exchange readings because the call now returns with bit 1 set.
+</Example>
+
+<Example id="pic16f648a-eeprom" title="Read the last byte of data EEPROM">
+The program image contains `0x02` at EEPROM address zero and `0x42` at address `0xFF`. Look for `org 0x21FF` in the listing. The image reserves the range starting at `0x2100` for EEPROM, so the program needs only `0xFF` in EEADR to select the last byte. Run it and both meters show **5.000 V**. Change `movlw 0xFF` to `movlw 0x00`, compile and run. PV1 stays high and PV2 drops to zero.
+</Example>

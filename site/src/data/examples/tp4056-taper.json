@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ammeter",
+  "battery",
+  "dc-source",
+  "ground",
+  "resistor",
+  "tp4056",
+  "voltmeter"
+ ]
+}

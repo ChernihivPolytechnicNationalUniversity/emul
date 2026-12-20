@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ammeter",
+  "capacitor-polarized",
+  "dc-source",
+  "ground",
+  "ncp1117",
+  "resistor"
+ ]
+}

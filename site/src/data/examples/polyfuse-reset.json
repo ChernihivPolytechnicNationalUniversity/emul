@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ammeter",
+  "dc-source",
+  "ground",
+  "polyfuse",
+  "resistor",
+  "switch",
+  "voltmeter"
+ ]
+}

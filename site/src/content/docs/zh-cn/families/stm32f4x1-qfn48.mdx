@@ -1,11 +1,21 @@
 ---
 title: "STM32F401 / F411"
-description: "εmul 中的STM32F401 / F411：STM32F411CE, STM32F401CE, STM32F401CC。比较各型号的引脚与参数，选择合适的型号。"
+description: "比较三款 48 引脚单片机 STM32F401CC、STM32F401CE 和 STM32F411CE 的 Flash、SRAM 容量及最高主频。"
 family: stm32f4x1-qfn48
 ---
 
 import Family from "~/components/Family.astro"
 
-STM32F401 和 STM32F411 是同一 48 引脚封装的 Cortex-M4F 单片机，引脚排列一致，区别在于主频、Flash 和 RAM。通过这一系列可以比较各型号，并在设计自己的电路板时把裸芯片放到工作台上。
+这三款 Cortex-M4F 单片机都采用 UFQFPN48 封装，36 个 GPIO 的位置相同。在简单的 [LED](part:led) 电路中更换芯片时，可以保留原来的接线，再按所选型号编译程序。
+
+| 型号 | Flash | SRAM | 最高主频 |
+| --- | --- | --- | --- |
+| [STM32F401CC](part:stm32f401cc) | 256 KB | 64 KB | 84 MHz |
+| [STM32F401CE](part:stm32f401ce) | 512 KB | 96 KB | 84 MHz |
+| [STM32F411CE](part:stm32f411ce) | 512 KB | 128 KB | 100 MHz |
+
+选型时，要分别估算程序占用的 Flash 和运行时数据占用的 SRAM。假设采样缓冲区需要 80 KB，F401CC 的 SRAM 就放不下。换成 F401CE，栈和其他数据还能用 16 KB，换成 F411CE 则还剩 48 KB。三款芯片复位后都使用 16 MHz 内部时钟，要提高主频还需在程序中配置时钟。
+
+下方卡片标出的 **43 个引脚**是原理图符号上的连接点。εmul 把三个 VDD 焊盘合为一个连接点，三个 VSS 焊盘也合为一个，并省略了稳压器引脚 VCAP_1。
 
 <Family id="stm32f4x1-qfn48" />

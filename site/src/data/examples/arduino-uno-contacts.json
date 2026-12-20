@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "arduino-uno",
+  "led",
+  "pushbutton",
+  "resistor"
+ ]
+}

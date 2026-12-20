@@ -1,0 +1,12 @@
+{
+ "parts": [
+  "ammeter",
+  "atmega328p-au",
+  "ground",
+  "led",
+  "potentiometer",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

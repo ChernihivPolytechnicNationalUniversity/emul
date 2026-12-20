@@ -1,11 +1,15 @@
 ---
 title: "可寻址 LED"
-description: "εmul 中的可寻址 LED：WS2812B, WS2812, WS2812A, WS2812C, WS2812D, WS2812E, SK6812, SK6812RGBW, WS2812 (6-pin), WS2812S, WS2813, WS2813B, WS2813B-RGBW, WS2815, WS2815B, WS2815B (4-pin), WS2816, WS2916, WS2916A-RGBW。比较各型号的引脚与参数，选择合适的型号。"
+description: "按供电电压、引脚和颜色数据格式选择灯珠。在 εmul 中追踪从 DIN 到 DOUT 的数据，比较 RGB 和 RGBW 的帧格式。"
 family: addressable-led
 ---
 
 import Family from "~/components/Family.astro"
 
-可寻址 LED 在每个像素内部集成了微型控制器，一根数据线就能设置整串灯珠的颜色。各型号在时序、颜色顺序、是否带白光通道、供电电压以及备用数据线上有所不同。请选择灯带上的确切型号：时序不匹配是颜色出错的常见原因。
+第一次尝试级联时，可以用两颗 [WS2812B](part:ws2812b)。把第一颗的 DOUT 接到第二颗的 DIN，发送六个字节。第一颗取走前三个字节，分别设置绿、红、蓝三色的亮度，再把后三个字节传给第二颗。
+
+**要模拟手头的灯带？** 先核对电源和封装。[四脚 WS2812](part:ws2812) 和[六脚 WS2812](part:ws2812-6pin) 的电源接法不同。[WS2815B](part:ws2815b) 采用 12 V 供电，还有第二个数据输入端。
+
+**需要独立的白光通道？** 在 εmul 中，[SK6812RGBW](part:sk6812rgbw) 每颗接收四个字节，顺序为绿、红、蓝、白。如果仍按每颗三个字节发送，原本发给第二颗的第一个字节就会变成第一颗的白光亮度。
 
 <Family id="addressable-led" />

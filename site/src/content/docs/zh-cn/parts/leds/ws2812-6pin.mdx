@@ -1,14 +1,61 @@
 ---
 title: "WS2812（6 脚）"
-description: "WS2812（6 脚）：初代 6 脚可寻址 RGB LED。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中用 Arduino Nano 驱动六脚 WS2812。分清 VCC 和 VDD 两条供电支路，读懂 GRB 数据，测量控制器电源滤波电路上的压降。"
 part: ws2812-6pin
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2812-6pin" />
 
+初代六脚 WS2812 把 RGB [LED](part:led) 和控制器封装在一起。看符号顶部的两个电源引脚，**VCC 给控制器供电**，**VDD 给三个发光通道供电**。[四脚 WS2812](part:ws2812) 则由 VDD 同时给两者供电。
+
 ## 引脚
 
-<Pinout id="ws2812-6pin" />
+<Pinout id="ws2812-6pin" notes={{
+  DIN: "2 脚。数据输入，接开发板或上一颗灯珠的 DOUT。",
+  DOUT: "1 脚。数据输出，接下一颗灯珠的 DIN，最后一颗留空。",
+  VCC: "3 脚。控制器电源。4 脚为空脚（NC），所以 εmul 的符号中省略了它。",
+  VDD: "5 脚。给红、绿、蓝三个发光通道供电。",
+  VSS: "6 脚。两条供电支路和数据信号共用的地，接开发板的 GND。",
+}} />
+
+## 工作原理
+
+DIN 收到的前 24 位决定灯珠的颜色。按**绿、红、蓝**（GRB）的顺序发送，每种颜色占一个字节，高位先发。每颗灯珠把剩下的脉冲整形后，通过 DOUT 送到下一颗灯珠。
+
+高电平的持续时间决定这一位是零还是一。[2012 年的数据手册](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=4)给出的时序范围如下。
+
+| 数据位 | 高电平 | 低电平 |
+| --- | --- | --- |
+| 0 | 200–500 ns | 650–950 ns |
+| 1 | 550–850 ns | 450–750 ns |
+
+发完最后一位，让 DIN 保持低电平超过 50 µs，灯珠就会锁存各自的颜色。即使 DIN 一直保持低电平，控制器仍会按锁存的数值驱动三个通道。
+
+## 在仿真器中
+
+选中灯珠，打开 *LEDs*。*Supply* 显示的是 VCC 相对 VSS 的电压。低于 4.5 V 时，控制器停止接收数据。请再用探针单独测量 VDD。εmul 显示锁存的颜色时只检查 VCC，所以即使 VDD 断开，画面上的灯珠也可能亮着。
+
+[数据手册第 3 页的电气特性表](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=3)给出的 VDD 范围为 4.5–5.5 V，输入高电平至少为 $0.7 V_{\mathrm{DD}}$。仿真器在 *Input* 栏按 $0.7 V_{\mathrm{CC}}$ 计算门限。两个引脚都是 5 V 时，两种算法都得到 3.5 V。在第二个示例中，检查器显示的门限是 3.16 V，按数据手册计算则是 3.21 V。
+
+同一页把两个电源脚的绝对最大额定电压都写作“+6.0~+7.0 V”。εmul 采用其中较低的 6 V，也把输入电压上限固定为 6 V。使用实物时，按数据手册的要求，DIN 电压应在 −0.5 V 到 VDD 加 0.5 V 之间。
+
+*Supply* 显示的电流是一个脉宽调制（PWM）周期内的平均值。εmul 在 VDD 支路计入 0.6 mA 静态电流，每个全亮的通道再加 18.5 mA。模型还在 VCC 与 VSS 之间接了一个 10 kΩ 的负载，这部分电流另计。
+
+## 示例
+
+<Example id="ws2812-6pin-supply" title="给两个电源脚供电，点亮一个通道">
+从 [Arduino Nano](part:arduino-nano) 标有 5V 的引脚沿红线看过去，它分成两路，分别接到 VCC 和 VDD。把 GND 接到 VSS，D7 接到 DIN。程序连续发送四帧相同的 `00 ff 00`，随后让 D7 保持低电平。每位占 1.25 µs，发送零时高电平持续 312.5 ns，发送一时则持续 625 ns。
+
+为什么 LED1 会一直亮红灯？查看 *Frames* 栏的 `last 24 bits`，确认最后一帧有 24 位。灯珠记住了 `G 00 R ff B 00`，让红色通道保持全亮。*Supply* 显示约 4.62 V 和 19.1 mA，电流包括一个全亮通道的电流和静态电流。
+</Example>
+
+<Example id="ws2812-6pin-filter" title="VCC 支路上的滤波电路会产生多大压降？">
+对照 [Worldsemi 的典型应用电路](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=5)，看两条供电支路的走向。VDD 仍直接接 5V。VCC 经 150 Ω [电阻](part:resistor)供电，并通过 100 nF [电容](part:capacitor)接到[公共地](part:ground)。D7 每帧发送 `00 ff ff`，红光和蓝光混合成品红色，*Supply* 的电流读数升到 37.6 mA。
+
+这些电流都经过 R1 吗？等 C1 充好电，选中 R1。流过 R1、供给控制器 10 kΩ 负载的电流只有约 452 µA。发光通道的电流直接从 VDD 流入。R1 上的压降约为 68 mV，所以测得 VDD 为 4.59 V 时，VCC 只有约 4.52 V。试着把 R1 改成 390 Ω，重新运行仿真。VCC 只能升到 4.48 V，控制器四帧都收不到，LED1 也就不会亮。
+</Example>

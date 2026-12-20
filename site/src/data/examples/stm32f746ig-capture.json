@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "led",
+  "pulse-source",
+  "resistor",
+  "stm32f746ig"
+ ]
+}

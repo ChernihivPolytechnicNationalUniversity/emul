@@ -1,14 +1,66 @@
 ---
 title: "WS2812C"
-description: "WS2812C: Low-current addressable RGB LED. Pins, behaviour and limits of the simulated part in εmul."
+description: "Drive a WS2812C from a Black Pill in εmul. Check the DIN threshold for each package and use the GRB bytes to predict the pixel's average current."
 part: ws2812c
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2812c" />
 
+The WS2812C is an addressable RGB [LED](part:led). Each colour draws 5 mA while it is on. The controller inside the pixel sets how long each colour stays on, so two pixels can show different colours and still draw the same average current.
+
 ## Pinout
 
-<Pinout id="ws2812c" />
+<Pinout id="ws2812c" notes={{
+  DIN: "Data from the board or the preceding pixel. Pin 4 on the 5050, pin 3 (DI) on the 2020.",
+  DOUT: "Data to the next DIN. Leave open on the last pixel. Pin 2 on the 5050, pin 1 (DO) on the 2020.",
+  VDD: "Supply for the controller and all three colours. Pin 1 on the 5050, pin 4 on the 2020.",
+  VSS: "Common return for power and data. Connect to G on the board. Pin 3 on the 5050, pin 2 (GND) on the 2020.",
+}} />
+
+## How it works
+
+Send one 24-bit word per pixel, starting with the pixel nearest the board. Each word contains three bytes in **green, red, blue** order (GRB), most significant bit first. A pixel keeps the first word it receives, reshapes the remaining pulses and sends them through DOUT to the next pixel.
+
+At 800 kbit/s each bit takes 1.25 µs. The high pulse lasts 220–380 ns for a zero or 580–1000 ns for a one. Either pulse needs 580–1000 ns low afterwards. At the end of the frame, hold DIN low for more than 280 µs to display the new colours.
+
+The controller uses pulse-width modulation (PWM) at 2 kHz. A byte of `00` keeps that channel off and `ff` keeps it on. Intermediate values set the fraction of each PWM period the channel spends on. The controller itself still draws current with all three colours off.
+
+## In the simulator
+
+Select the pixel and open *Properties → Part*. Both models use a 3.7–5.3 V supply. They differ in the minimum high voltage at DIN, $V_{\mathrm{IH}}$, and the idle current, $I_{\mathrm{idle}}$.
+
+| Part | $V_{\mathrm{IH}}$ at 5 V | $I_{\mathrm{idle}}$ in εmul |
+| --- | --- | --- |
+| WS2812C · 5050 (default) | 3.50 V | 0.6 mA |
+| WS2812C-2020-V1 | 2.70 V | 0.5 mA |
+
+The examples use **WS2812C-2020-V1** so a 3.3 V output can drive DIN directly. The 5050 model follows the [WS2812C V1.5 datasheet](https://web.archive.org/web/20260610130825/http://www.world-semi.com/web/userfiles/productfile/WS2812C_V1.5_EN.pdf#page=3), which gives $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$. Check the heading on the manufacturer's PDF. The [WS2812C-V6 sheet](https://www.world-semi.com/web/userfiles/productfile/WS2812C_V1.5_EN.pdf#page=3) now at the same address gives $0.55 V_{\mathrm{DD}}$ for a newer part.
+
+Under *LEDs*, compare *Input* with the threshold and check that *Frames* keeps increasing. In the first circuit, changing LED1 to the default 5050 raises its threshold to about 3.38 V, above A8's 3.30 V. εmul may decode a frame before it samples the high voltage. The pixel can then stay lit even as *Data below VIH* reports ignored pulses.
+
+*Supply* shows the pixel's average current over a PWM period. For byte values $G$, $R$ and $B$ from 0 to 255, εmul calculates
+
+$$
+I_{\mathrm{avg}} = I_{\mathrm{idle}} + 5\,\mathrm{mA}\,\frac{G + R + B}{255}
+$$
+
+The [WS2812C-2020-V1 datasheet](https://datasheet.lcsc.com/datasheet/pdf/09f4c697250f44092a00c11d7628f2c6.pdf?productCode=C2976072#page=3) specifies an idle current **below** 0.5 mA. εmul uses exactly 0.5 mA. The sheet also limits DIN to $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$, or 5.7 V at a 5 V supply. The model uses a fixed 6 V damage limit.
+
+## Examples
+
+<Example id="ws2812c-blue" title="Why does a blue pixel draw 5.5 mA?">
+Connect 5V and G on the [WeAct Black Pill F411](part:weact-blackpill-f411) to VDD and VSS. The 100 nF [capacitor](part:capacitor) C1 filters the supply. A8 sends `00 00 ff` to DIN, with a 20 ms pause between frames.
+
+Look at the blue pixel below the board. Select LED1 and check `G 00 R 00 B ff` under *LEDs*. The last byte sets blue to 255. Blue draws 5 mA for the entire PWM period. Add the controller's 0.5 mA and you get the 5.5 mA shown under *Supply*.
+</Example>
+
+<Example id="ws2812c-shared" title="Two colours, the same average current">
+Connect LED1's DOUT to LED2's DIN and share the power wires. A8 now sends 48 bits per frame. LED1 keeps `00 00 ff` and stays blue. Its *Frames* line shows `24 passed on`. Select the pink pixel on the right to check that its three bytes match the second word in the program, `G 00 R aa B 55`.
+
+Does LED2 draw twice as much because it uses two channels? The hexadecimal values `aa` and `55` are 170 and 85. Red is on for two thirds of each period and blue for one third. Their average currents add up to 5 mA. Check *Supply* on each pixel. Both read 5.5 mA, so the pair draws 11 mA on average.
+</Example>

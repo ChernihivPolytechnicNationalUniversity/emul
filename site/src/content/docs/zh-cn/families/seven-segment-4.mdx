@@ -1,11 +1,16 @@
 ---
 title: "四位七段数码管"
-description: "εmul 中的四位七段数码管：Common cathode, Common anode。比较各型号的引脚与参数，选择合适的型号。"
+description: "比较 Kingbright CC56-12 和 CA56-12 的位选与段选电平。用共用的 DP 引脚点亮指定位置的小数点。"
 family: seven-segment-4
 ---
 
 import Family from "~/components/Family.astro"
 
-四位七段数码管的各位共用段引脚，通过动态扫描驱动：程序每次只点亮一位，切换得足够快，四位看起来就同时稳定显示。共阴极和共阳极两种版本在位引脚和段引脚上需要相反的逻辑电平。
+四位共用一个 **DP** 引脚，怎么决定小数点亮在哪一位？这取决于选通了哪一位。**D1** 控制最左位，**D4** 控制最右位。给 DP 串联一个[电阻](part:resistor)，试着只点亮最左位的小数点。
+
+- [CC56-12 共阴极数码管](part:seven-segment-4-cc)的 D1 接低电平，DP 通过电阻接高电平。
+- [CA56-12 共阳极数码管](part:seven-segment-4-ca)的 D1 接高电平，DP 通过电阻接低电平。
+
+其余各位保持关闭。先关掉 D1，再选通 D2，小数点就向右移动一位。按同样的顺序依次选通各位，在换位时更新七根段线的电平，就能让各位显示不同的数字。
 
 <Family id="seven-segment-4" />

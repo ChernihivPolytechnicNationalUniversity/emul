@@ -1,22 +1,27 @@
 ---
 import { Image } from "astro:assets"
+import { Code } from "@astrojs/starlight/components"
 import type { ImageMetadata } from "astro"
 import { UI } from "../i18n"
 import { lessons, numbered } from "../lessons"
 import { appUrl } from "../app-url"
 import ArrowIcon from "./ArrowIcon.astro"
+import { lessonProgram } from "../firmware"
 import { exampleParts, partRef } from "../example-graph"
 
 const { id, title, app } = Astro.props as { id: string; title: string; app?: string }
 if (!title) throw new Error(`example ${id}: give it a title`)
-const shots = import.meta.glob<{ default: ImageMetadata }>("../assets/examples/*.webp", { eager: true })
-const shot = shots[`../assets/examples/${id}.webp`]
-if (!shot) throw new Error(`no screenshot src/assets/examples/${id}.webp`)
-const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
+const locale = Astro.locals.starlightRoute.lang
+const lang = locale === "zh-CN" ? "zh-CN" : "en"
+const shots = import.meta.glob<{ default: ImageMetadata }>("../assets/examples/**/*.webp", { eager: true })
+const baseShot = shots[`../assets/examples/${id}.webp`]
+if (!baseShot) throw new Error(`no screenshot src/assets/examples/${id}.webp`)
+const shot = shots[`../assets/examples/${locale.toLowerCase()}/${id}.webp`] ?? baseShot
 const t = UI[lang]
 const lesson = lessons(Astro.locals.starlightRoute.entry.body).find((l) => l.id === id)
 const heading = lesson ? numbered(lesson) : title
 const used = (exampleParts(id) ?? []).map((p) => partRef(p, lang)).filter((r) => r !== null)
+const program = await lessonProgram(id, app)
 const partName = Astro.locals.starlightRoute.entry.data.title
 const alt = t.altExample(title, partName)
 const shotUrl = Astro.site ? new URL(shot.default.src, Astro.site).href : shot.default.src
@@ -29,6 +34,13 @@ const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "ImageObj
   </div>
   <a class="zoom" href={shot.default.src} data-pswp-width={shot.default.width} data-pswp-height={shot.default.height} data-track="docs-image-zoom" data-track-image={`example:${id}`}><Image src={shot.default} alt={alt} widths={[720, 1440]} sizes="(min-width: 50rem) 46rem, 100vw" /></a>
   <figcaption><slot /></figcaption>
+  {program && (
+    <details class="example-parts example-code">
+      <summary>{t.program} · {program.path}</summary>
+      <p>{t.setup[program.setup]}</p>
+      <Code code={program.content} lang={program.path.endsWith(".c") ? "c" : program.path.endsWith(".asm") ? "asm" : "cpp"} locale={lang} wrap />
+    </details>
+  )}
   {used.length > 0 && (
     <details class="example-parts">
       <summary>{t.partsInCircuit(used.length)}</summary>

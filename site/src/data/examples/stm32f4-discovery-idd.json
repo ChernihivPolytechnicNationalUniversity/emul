@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "ammeter",
+  "stm32f4-discovery",
+  "voltmeter"
+ ]
+}

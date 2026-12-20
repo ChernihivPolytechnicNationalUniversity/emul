@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "battery",
+  "dc-source",
+  "ground",
+  "resistor",
+  "tp4056"
+ ]
+}

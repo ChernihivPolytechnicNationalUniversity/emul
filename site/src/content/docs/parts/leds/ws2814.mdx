@@ -1,14 +1,62 @@
 ---
 title: "WS2814"
-description: "WS2814: 4-channel RGBW LED driver. Pins, behaviour and limits of the simulated part in εmul."
+description: "Use an Arduino Nano to drive external LEDs in εmul. Decode the WS2814A's WRGB bytes, measure the white channel's contribution and check timing for the WS2814F."
 part: ws2814
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2814" />
 
+The WS2814 controls four external [LEDs](part:led) over one data wire. Each output regulates the current through its own LED. White has a separate channel, so you can add white light without changing the red, green or blue settings.
+
 ## Pinout
 
-<Pinout id="ws2814" />
+<Pinout id="ws2814" notes={{
+  DIN: "Pin 6. Data input from the board or the preceding driver's DOUT.",
+  OUTR: "Pin 1. Connect the red LED's cathode here. The second byte sets its brightness.",
+  OUTG: "Pin 2. Green LED cathode, controlled by the third byte.",
+  OUTB: "Pin 3. Blue LED cathode, controlled by the fourth byte.",
+  OUTW: "Pin 8. White LED cathode, controlled by the first byte.",
+  DOUT: "Pin 5. Sends the remaining data to the next DIN. Leave open on the last driver.",
+  VDD: "Pin 7. Logic supply. From 5 V use 100 Ω for WS2814A or 150 Ω for WS2814F.",
+  GND: "Pin 4. Return for the chip and all four LEDs. Connect to the board's GND.",
+}} />
+
+## How it works
+
+Current flows from the positive rail through each LED into its output pin and back to GND. The driver **sinks** this current. Pulse-width modulation (PWM) sets how long each output conducts in every cycle. The longer it conducts, the brighter the LED.
+
+Send one 32-bit word per driver in **white, red, green, blue** order (WRGB), eight bits each, most significant bit first. Each driver takes the first word it sees on DIN, reshapes the remaining pulses and sends them through DOUT. A long low interval at the end of the frame updates all the outputs together.
+
+Allow at least 1.25 µs per bit. Start a zero with 220–380 ns high or a one with 580–1000 ns high. Finish either bit with 580–1000 ns low. The [WS2814A timing table](https://www.world-semi.com/downloads/datasheets/en/ws2814a-2.1.pdf#page=3) requires a reset low **longer than 350 µs**, although the diagram on page 4 says 280 µs. The [WS2814F table](https://www.world-semi.com/downloads/datasheets/en/ws2814f-2.1.pdf#page=3) requires more than 280 µs. The examples leave about 500 µs between frames.
+
+## In the simulator
+
+Choose the version under *Properties → Part*. Both examples use the default WS2814A. Under *LEDs → Input*, compare the measured high on DIN with $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$. At 5 V the threshold is 3.5 V. In the first circuit *Supply* reads 4.56 V, so the threshold is 3.19 V. D7 clears it at about 4.6 V.
+
+*Supply* shows the driver's own 600 µA. Select an LED to see its current. At full duty εmul uses 15.5 mA, the typical value in both datasheets. A level of `80` in hexadecimal gives 128 of 255, about half duty. Sending just three bytes leaves the previous word in place.
+
+### Model and datasheets
+
+- **Timing.** εmul checks the high and low intervals separately. Verify the total bit length too. Both V2.1 datasheets specify 4 kHz PWM on page 1. εmul uses 2 kHz, so a PWM cycle lasts 500 µs in the model and 250 µs in the datasheets.
+- **Data voltage.** εmul sets the damage limit for DIN and DOUT at 9 V. Both sheets mention 24 V withstand on page 1 but give $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$ as the upper input limit on page 2. The printed lower limit conflicts with the low level on page 3. Keep data signals within the logic rails.
+- **5 V wiring.** The 100 Ω [resistor](part:resistor) in the VDD pin hint applies to the [WS2814A circuit](https://www.world-semi.com/downloads/datasheets/en/ws2814a-2.1.pdf#page=5). The examples also use 100 Ω on DIN but omit the 100 nF [capacitor](part:capacitor) between VDD and GND. The [WS2814F circuit](https://www.world-semi.com/downloads/datasheets/en/ws2814f-2.1.pdf#page=5) uses 150 Ω on VDD, 33 Ω on DIN and 1 µF across the supply. This diagram and εmul use pin 7 for power even though the F pin table calls it a backup input.
+- **Package.** The part selector labels the WS2814F as FSOP8. Check the [SOT23-8 drawing on page 6](https://www.world-semi.com/downloads/datasheets/en/ws2814f-2.1.pdf#page=6) before choosing a footprint.
+
+## Examples
+
+<Example id="ws2814-red" title="Which byte lights the red LED?">
+Connect D7 on the [Arduino Nano](part:arduino-nano) through R2 to DIN and join the two GND pins. D7 sends `00 ff 00 00` four times, then stays low. Each bit takes 1.25 µs, with 312.5 ns high for a zero or 625 ns for a one. Select U2. *Frames* shows `4 · last 32 bits`. The second byte holds red at full brightness even after the pulses stop.
+
+Follow the wire from 5V to the dot above R1. One branch feeds VDD through R1. The other goes through [ammeter](part:ammeter) PA1 and LED1 to OUTR. PA1 reads 15.500 mA. The red LED draws all of that current while the driver's *Supply* reads about 4.56 V and 600 µA.
+</Example>
+
+<Example id="ws2814-white" title="How much current does white add?">
+LED2 now connects to OUTW and D7 sends `ff ff 00 00` four times. Only the first byte has changed. Predict the new reading on PA1 before you run the circuit. The white glow can be hard to see against the background, so check U2 for `W ff R ff G 00 B 00` and select each LED in turn.
+
+LED1 still carries 15.5 mA. LED2 adds another 15.5 mA. Find the junction to the right of LED1. PA1 sits before the split and reads their sum, 31.000 mA. The extra current lowers VDD slightly to about 4.53 V.
+</Example>

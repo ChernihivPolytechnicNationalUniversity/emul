@@ -1,14 +1,70 @@
 ---
 title: "WS2818"
-description: "WS2818：三通道双输入 LED 驱动器。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中追踪外接 LED 的电流路径，比较 WS2818B 和 WS2818F 的输入门限，观察 DIN2 如何绕过故障芯片继续传输数据。"
 part: ws2818
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2818" />
 
+WS2818 用一路串行数据控制三个外接 [LED](part:led)。两个输入端从级联线路的不同位置接收同一串数据。即使前一片驱动芯片停止转发脉冲，后一片也能通过备用输入端收到自己的颜色数据。
+
 ## 引脚
 
-<Pinout id="ws2818" />
+<Pinout id="ws2818" notes={{
+  DIN1: "5 脚。主数据输入端，接开发板或前一片芯片的 DO。",
+  DIN2: "7 脚。备用数据输入端。第一片接 GND，其余各片接前一片的 DIN1。",
+  OUTR: "1 脚。红色通道的恒流输出端，接红色 LED 的阴极。",
+  OUTG: "2 脚。绿色通道的恒流输出端，接绿色 LED 的阴极。",
+  OUTB: "3 脚。蓝色通道的恒流输出端，接蓝色 LED 的阴极。",
+  DO: "4 脚。将剩余数据送到下一片的 DIN1，最后一片的 DO 留空。",
+  VDD: "8 脚。逻辑电源。WS2818B 用 5 V 供电时，在此支路串联 150 Ω 电阻。",
+  GND: "6 脚。逻辑电路和 LED 电流共用的回流端，接开发板的 G 引脚。",
+}} />
+
+## 工作原理
+
+从电源正极沿着 LED 追踪电流，就能找到相应的输出引脚。电流从输出引脚流入芯片，再经 GND 返回电源，这种驱动方式称为**灌电流**。通道导通时，芯片把电流维持在固定值。脉宽调制（PWM）改变每个周期内的导通时间。占空比为一半时，平均电流就是导通电流的一半。
+
+每片芯片占 24 位数据，按**红、绿、蓝**的顺序发送，每种颜色占八位，高位先发。发送零时，高电平持续 220–380 ns，发送一时则持续 580–1000 ns。两者随后都保持低电平 580–1000 ns。每片芯片取走 DIN1 收到的前 24 位，将其余脉冲整形后从 DO 转发出去。发完后保持低电平超过 280 µs，所有芯片就会同时更新输出。
+
+DIN2 接在前一片芯片的输入端，收到的数据中还保留着前一片的 24 位。因此第一片停止转发时，第二片仍能从备用线路找到自己的颜色数据。
+
+## 在仿真器中
+
+在 *Properties → Part* 中选择型号。两个示例都使用默认的 WS2818B。请将 *LEDs → Input* 中的高电平读数与所选型号的最低输入高电平 $V_{\mathrm{IH}}$ 比较。
+
+| 型号 | 5 V 供电时的 $V_{\mathrm{IH}}$ | 每通道导通电流 | PWM 频率 |
+| --- | --- | --- | --- |
+| WS2818B | 2.50 V | 16 mA | 4 kHz |
+| WS2818F | 3.50 V | 16.5 mA | 2 kHz |
+
+两个型号的门限分别为 $0.5 V_{\mathrm{DD}}$ 和 $0.7 V_{\mathrm{DD}}$。试着把第一个电路中的型号换成 WS2818F。当 VDD 为 4.73 V 时，门限为 3.31 V，略高于 A8 的 3.30 V。εmul 有时在采到脉冲电压之前就已锁存一组数据。因此即使出现 *Data below VIH* 警告，*Frames* 计数停止增加，LED 也可能一直亮着。
+
+检查器把 DIN1 显示为 **DIN**，把 DIN2 显示为 **BIN**。如果 DIN2 已收到两组 24 位数据，而 DIN1 始终没有脉冲，εmul 中的芯片就会错过这一帧。从下一帧开始，它跳过 DIN2 上的第一组数据，取走第二组。此后它会一直使用 DIN2，直到重新上电。
+
+### 模型与数据手册
+
+*Supply* 显示驱动芯片自身的电流。εmul 对两种型号都采用 350 µA。[WS2818B 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2818b-2.3.pdf#page=3)给出了 5 V 供电时的这个典型值，[WS2818F 数据手册](https://datasheet.lcsc.com/datasheet/pdf/2b327b20304f1cbd711e8b42ae6a9614.pdf?productCode=C5446693#page=3)没有列出这项参数。
+
+εmul 将两份手册在主要特点中列出的 9 V 耐压值用作数据输入端的损坏门限。搭建实物电路时，请遵守两份手册第 2 页中更严格的逻辑输入电压范围，即 −0.7 V 至 $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$。
+
+示例中每片芯片的 VDD 都经过一个 150 Ω [电阻](part:resistor)供电。[Worldsemi 的 5 V 应用电路](https://www.world-semi.com/downloads/datasheets/en/ws2818b-2.3.pdf#page=5)还在每片芯片的 VDD 和 GND 之间接了一个 1 µF [电容](part:capacitor)，并在数据输入线上串联了一个 33 Ω 电阻。示例省略了这两种元件。
+
+## 示例
+
+<Example id="ws2818-red" title="为什么流过 LED1 的电流比 R1 的大？">
+将 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 A8 接到 DIN1，G 同时接到 GND 和 DIN2。A8 发送 `ff 00 00`，每位占 1.25 µs。发送零时高电平持续 312.5 ns，发送一时则持续 625 ns。第一个字节把红色亮度设为最大值，所以 OUTR 持续导通。选中 LED1，可以看到电流为 16.0 mA，正向压降为 1.92 V。
+
+从 5V 引脚下方的红点沿两条支路分别看过去。一条经过 R1 给 VDD 供电，电流约为 0.35 mA。另一条直接接到 LED1 的阳极，电流从阴极流入 OUTR，再经 GND 回到开发板。这个回路完全绕过了 R1。
+</Example>
+
+<Example id="ws2818-backup" title="第一片芯片失效后，绿灯为什么还能亮？">
+A8 现在反复发送两组数据，给 U2 的是 `ff 00 00`，给 U3 的是 `00 ff 00`。启动前将 U2 的 *Chip* 设为 *Dead (no output)*。LED1 不亮，U2 也没有向 U3 的 DIN1 发送脉冲。沿最下方的导线从 A8 追踪到 U3 的 DIN2。它与回流线的交叉处没有圆点，两线互不相连。
+
+选中 U3，*Input* 显示 `BIN`，锁存的数据为 `R 00 G ff B 00`。U3 跳过了红色数据，打开了绿色通道。此时有 16.0 mA 的电流经过绿色 LED 流入 OUTG。停止仿真，把 U2 改回 *Working* 再运行。两颗 LED 都亮了，U3 现在从 `DIN` 收到同样的绿色数据。
+</Example>

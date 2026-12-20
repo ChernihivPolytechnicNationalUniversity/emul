@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "pushbutton",
+  "resistor",
+  "stm32f401ce",
+  "supply",
+  "voltmeter"
+ ]
+}

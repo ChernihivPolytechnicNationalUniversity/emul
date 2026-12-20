@@ -1,14 +1,67 @@
 ---
 title: "WS2816"
-description: "WS2816: 16-bit addressable RGB LED. Pins, behaviour and limits of the simulated part in εmul."
+description: "Drive WS2816 pixels from an Arduino Nano in εmul. Decode 16-bit GRB levels, check the average current and test the backup wire between two pixels."
 part: ws2816
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2816" />
 
+The WS2816 combines an RGB [LED](part:led) and a controller in one package. Each of the three colours has 65,536 levels. Two wires carry data between neighbouring pixels so the second pixel can still receive its colour if the main wire breaks.
+
 ## Pinout
 
-<Pinout id="ws2816" />
+<Pinout id="ws2816" notes={{
+  DI: "Main input from the board or the previous DO. Pin 4 on the 5050, pin 2 on the 2121.",
+  BI: "Backup input from the previous BO. Connect the first BI to GND. Pin 6 on the 5050, pin 1 on the 2121.",
+  DO: "Sends the remaining words to the next DI. Pin 3 on the 5050, pin 4 on the 2121.",
+  BO: "Repeats the incoming data for the next BI. Pin 1 on the 5050, pin 5 on the 2121.",
+  VDD: "Power for the controller and all three channels. Pin 2 (VCC) on the 5050, pin 3 on the 2121.",
+  GND: "Common return for data and power. Pin 5 on the 5050, pin 6 on the 2121.",
+}} />
+
+## How it works
+
+The frame starts with the first pixel's colour. There is no gain header. Send **green, red, blue** (GRB), 16 bits per channel, most significant bit first. Each pixel keeps the first 48 bits it receives on DI and reshapes the remaining pulses for DO. Two pixels therefore need 12 bytes in a single frame.
+
+The width of the high pulse encodes the bit. Allow at least 1.25 µs for the high and low times together. After the final bit, keep the line low for more than 280 µs to latch the colours. The pixels keep displaying them while the line stays low.
+
+| Bit | High | Low |
+| --- | --- | --- |
+| 0 | 200–320 ns | 800–1200 ns |
+| 1 | 520–800 ns | 480–1000 ns |
+
+## In the simulator
+
+Choose a version under *Properties → Part*. The examples use the default **WS2816B**. Under *LEDs*, the *Input* line calls DI `DIN` and BI `BIN`. Both versions need a high of at least $0.7 V_{\mathrm{DD}}$, or 3.5 V with a 5 V supply.
+
+| Part | Package | VDD | Per channel at full duty |
+| --- | --- | --- | --- |
+| WS2816B | 5050 | 3.3–5.5 V | 20 mA |
+| WS2816C-2121 | 2121 | 3.7–5.5 V | 10.5 mA |
+
+εmul converts each 16-bit level linearly to a duty cycle for 10 kHz pulse-width modulation (PWM). The colour on the canvas is rounded to eight bits per channel. To tell two nearby levels apart, read the four hexadecimal digits per channel in the inspector.
+
+### Model and datasheets
+
+The [WS2816B datasheet](https://datasheet.lcsc.com/datasheet/pdf/33bcf57fa38933354736aabd35a09e83.pdf?productCode=C22371534#page=3) and the [archived WS2816C-2121 datasheet](https://web.archive.org/web/20260213034704id_/http://www.world-semi.com/web/userfiles/productfile/WS2816C_21Datasheet_EN_V1.1.pdf#page=3) both list output current for `OUTR+OUTG+OUTB`. εmul applies that value to **each** channel at full duty and adds 0.8 mA for the controller. The *Supply* reading is the resulting average over a PWM cycle. Both sheets specify idle current below 0.8 mA and internal 4-bit gamma correction. εmul omits that correction. Check the current on hardware before sizing a supply.
+
+εmul checks high and low times separately. Check the 1.25 µs minimum bit period yourself. Also keep data inputs below the datasheet limit of $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$. The model uses a fixed 6.2 V damage threshold.
+
+## Examples
+
+<Example id="ws2816-half" title="Why does 80 00 set green to half duty?">
+Connect 5V on the [Arduino Nano](part:arduino-nano) to VDD, GND to both GND and BI, and D7 to DI. The Nano sends `80 00 00 00 00 00` four times with about 0.5 ms low between frames. Each bit lasts 1.25 µs, with 250 ns high for zero and 625 ns high for one.
+
+Select the green pixel and look for `G 8000 R 0000 B 0000`. The first two bytes together give 32,768 out of 65,535. Green conducts for about half of each PWM cycle. Its 10 mA average plus the controller's 0.8 mA explains the 10.8 mA under *Supply*.
+</Example>
+
+<Example id="ws2816-pair" title="Which wire keeps the second pixel blue?">
+Share the power wires and connect DO to DI and BO to BI. D7 now appends `00 00 00 00 ff ff` to the green word. LED1 shows `48 passed on` under *Frames*. LED2 takes those 48 bits on `DIN` and lights blue at full duty. Both pixels count four frames.
+
+Stop the simulation, remove only the upper data wire (DO to DI) and run again. LED2 still lights blue. Check its *Input* and *Frames* readings. The model uses the first frame to detect the silent DI and changes to `BIN`. BO repeats both words, so LED2 skips the green word and takes the blue one in each of the three remaining frames.
+</Example>

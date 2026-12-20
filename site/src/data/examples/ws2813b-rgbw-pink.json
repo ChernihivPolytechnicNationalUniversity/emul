@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "arduino-nano",
+  "ws2813b-rgbw"
+ ]
+}

@@ -1,14 +1,59 @@
 ---
 title: "PIC16F627A"
-description: "PIC16F627A：8 位 PIC16 单片机，1K Flash。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中设置 PIC16F627A 的输出位掩码，用一次端口写入控制两只 LED，再让 RA7 上的开关选择颜色。"
 part: pic16f627a
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pic16f627a" />
 
+一个字节中的两位就能让红、绿两只 [LED](part:led) 分别点亮或同时点亮。先让 PIC16F627A 输出固定图案，再用[开关](part:switch)在运行时选择颜色。
+
 ## 引脚
 
-<Pinout id="pic16f627a" />
+<Pinout id="pic16f627a" notes={{
+  VDD: "正电源。示例使用 5 V。",
+  VSS: "电源回路的地，也是测量引脚电压的参考点。",
+  RA0: "数字输入输出或比较器输入 AN0。",
+  RA1: "数字输入输出或比较器输入 AN1。",
+  RA2: "可作比较器输入 AN2 或参考电压输出 VREF。输出参考电压时将 TRISA 第 2 位置一。",
+  RA3: "可作比较器输入 AN3 或比较器 1 的输出。",
+  RA4: "漏极开路输出。也可接收 Timer0 时钟或输出比较器 2 的结果。",
+  "RA5/MCLR": "4 脚。R1 把复位输入上拉到 VDD。",
+  "RA6/OSC2": "可作振荡器输出或数字输入输出，功能由时钟模式决定。",
+  "RA7/OSC1": "16 脚。采用内部振荡器后，可用这个引脚读取 SW1。",
+  RB0: "数字输入输出或外部中断输入 INT。",
+  "RB1/RX": "7 脚。第 1 位控制红色 LED。",
+  "RB2/TX": "串口发送输出或同步时钟线。",
+  "RB3/CCP1": "捕获输入、比较输出或 PWM 输出。",
+  RB4: "LVP 置一时用作低压编程输入 PGM。",
+  RB5: "设为输入时，电平变化可触发中断。",
+  RB6: "12 脚。第 6 位控制绿色 LED。",
+  RB7: "可作 Timer1 振荡器输入或编程数据线。",
+}} />
+
+## 工作原理
+
+PIC16F627A 配有 1024 个字的程序闪存和 224 字节的工作 RAM。CPU 用一条指令就能写入 PORTB 的全部八个锁存位。每个引脚还有一个方向位。在 TRISB 中，零表示输出。因此，写入二进制掩码 `10111101` 后，只有 RB6 和 RB1 是输出。
+
+读取 PORTB 得到的是各引脚当时的电平。用读改写指令修改其中一位时，其他引脚受负载影响的电平可能被意外写回锁存器。先在工作寄存器 W 中准备完整的字节，再用 `movwf PORTB` 写入，就能避免这个问题。详见 [Microchip DS40044G 第 5.3.1 节](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=46)。
+
+## 在仿真器中
+
+DD1 接 5 V [电源](part:supply)，VSS [接地](part:ground)，用一只 10 kΩ [电阻](part:resistor)把 MCLR 拉高。打开 *Code*，把汇编程序放入 `main.asm` 并点 *Compile*。让 *Configuration word* 保持空白，采用程序中的 `3F38`。这样使用内部 4 MHz 振荡器，RA7 就可以读取 SW1。
+
+εmul 对输出的两个方向都采用约 71 Ω 的串联电阻，所以高电平会随 LED 电流变化。实际器件的两个方向各有驱动指标，见 [DS40044G 第 140 页](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=140)。
+
+## 示例
+
+<Example id="pic16f627a-mask" title="用一个字节点亮两只 LED">
+每只灯都串联一只 1 kΩ 电阻。第一次向 PORTB 写入 `0x02` 时，只有第 1 位为一，所以红色 LED1 亮，绿色 LED2 灭。把数值改成 `0x42`，让第 6 位也置位，重新编译并运行。现在两只灯都亮了。用探针测量引脚相对 VSS 的电压。RB1 为 **4.79 V**，RB6 为 **4.80 V**。两种颜色的灯电流略有不同，因此电压也略有差别。
+</Example>
+
+<Example id="pic16f627a-select" title="让 RA7 选择颜色">
+开始时 SW1 闭合，RA7 为高电平。循环中的 `btfsc PORTA,7` 检查第 7 位，只有该位为零时才跳过下一条指令。现在程序执行 `movlw 0x40`，覆盖原来的红灯图案，绿色 LED2 亮。断开 SW1，R4 将 RA7 拉低。程序跳过这次替换，向端口写入 `0x02`，只有红色 LED1 亮。操作开关时用探针观察 RA7，把输入电压与灯的颜色对应起来。
+</Example>

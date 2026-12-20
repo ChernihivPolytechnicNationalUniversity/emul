@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "arduino-nano",
+  "resistor",
+  "ws2812s"
+ ]
+}

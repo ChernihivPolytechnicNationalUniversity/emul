@@ -75,13 +75,14 @@
 
 .pinout { margin-block: 1rem; }
 .pinout summary { cursor: pointer; font-weight: 600; margin-bottom: 0.5rem; }
-.pinout table, .sl-markdown-content table:not(:where(.not-content *)) {
+/* The same table layout applies inside .not-content components such as lessons and pinouts. */
+.sl-markdown-content table {
   display: table;
   width: 100%;
   border-collapse: collapse;
   font-size: var(--sl-text-sm);
 }
-.pinout th, .pinout td, .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+.sl-markdown-content :is(th, td) {
   text-align: left;
   vertical-align: top;
   padding: 0.45rem 0.75rem;
@@ -89,12 +90,30 @@
   border-bottom: 1px solid var(--sl-color-hairline);
   background: transparent;
 }
-.pinout th, .sl-markdown-content th:not(:where(.not-content *)) { color: var(--sl-color-gray-3); font-weight: 500; }
+.sl-markdown-content th { color: var(--sl-color-gray-3); font-weight: 500; }
+.example figcaption table { margin-block: 1rem; }
 .pinout td code { font-size: var(--sl-text-xs); }
+.pinout[data-chip] :is(th, td:not(:last-child)) { white-space: nowrap; }
+.pinout[data-board] td code { white-space: nowrap; }
+.pinout .pad { display: block; color: var(--sl-color-gray-3); }
+.pinout[data-board]:lang(zh) :is(th, td):nth-last-child(2) { white-space: nowrap; }
+@media (width > 40rem) {
+  .pinout :is(td, th):first-child { white-space: nowrap; }
+}
+@media (max-width: 40rem) {
+  .sl-markdown-content :is(th, td) { padding-inline: 0.5rem; }
+  .pinout td:last-child, .pinout td code { overflow-wrap: anywhere; }
+}
+@media (max-width: 22rem) {
+  .sl-markdown-content :is(th, td) { padding-inline: 0.25rem; }
+}
 
 .example { margin-block: 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .example h3 { margin: 0; font-size: var(--sl-text-h4); }
 .example-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+@media (max-width: 32rem) {
+  .example-head { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+}
 .example .open-small {
   flex: none;
   display: inline-flex;
@@ -178,12 +197,12 @@ a.zoom { cursor: zoom-in; }
 .app-link, .part-card .open { line-height: 1; }
 .part-card .open { padding: 0.5rem 0.7rem 0.5rem 0.9rem; }
 .arrow-icon { position: relative; top: -0.04em; }
-.pinout td:first-child, .pinout th:first-child { white-space: nowrap; }
 
 
 .example-parts, .used-in { font-size: var(--sl-text-xs); color: var(--sl-color-gray-3); }
 .example-parts summary, .used-in summary { cursor: pointer; width: fit-content; }
 .example-parts summary:hover, .used-in summary:hover { color: var(--sl-color-white); }
+.example-code p { font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); margin-block: 0.5rem; }
 .example-parts ul, .used-in ul { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
 .used-in ul { flex-direction: column; }
 .example-parts a, .used-in a { color: var(--sl-color-gray-2); }

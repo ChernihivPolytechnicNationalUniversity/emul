@@ -1,14 +1,118 @@
 ---
 title: "WeAct Black Pill F411"
-description: "WeAct Black Pill F411：STM32F411CE。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中用串口控制 Black Pill F411 的板载灯，从逻辑波形读出 SPI 数据，再查找 I²C 显示屏黑屏的原因。"
 part: weact-blackpill-f411
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="weact-blackpill-f411" />
 
+同一个 **B6** 引脚，怎么既能向终端发送文字，又能给显示屏提供时钟？WeAct Black Pill F411 通过两排长排针和一个四针调试接口引出 [STM32F411CE](part:stm32f411ce) 的引脚。程序可以选择由哪个片内外设来驱动引脚。下面用两套不同的接线和程序，看看 B6 的用途怎样随配置改变。
+
 ## 引脚
 
-<Pinout id="weact-blackpill-f411" />
+<Pinout id="weact-blackpill-f411" notes={{
+  "5V": "两个 5V 引脚相通，都接在 USB 输入二极管 D4 的后端。",
+  G: "外接电路的地线接这里。两个 G 引脚都与 GND 相通。",
+  "3V3": "稳压后的 3.3 V 电源，三个接口共用。",
+  B10: "I²C2 时钟或 TIM2 通道 3。",
+  B2: "复位时用作 BOOT1，板上有 10 kΩ 下拉电阻。",
+  B1: "ADC1 输入 9 或 TIM3 通道 4。",
+  B0: "ADC1 输入 8 或 TIM3 通道 3。",
+  A7: "回环测试中的 SPI1 数据输出端（MOSI）。",
+  A6: "SPI1 数据输入端（MISO）。回环程序在这里启用内部下拉。",
+  A5: "SPI1 时钟。用探针在这里数脉冲。",
+  A4: "SPI1 片选，也接到未装芯片的 U3 闪存焊盘。",
+  A3: "USART2 接收端或 ADC1 输入 3。",
+  A2: "USART2 发送端或 ADC1 输入 2。",
+  A1: "ADC1 输入 1 或 TIM2 通道 2。",
+  A0: "按下 KEY 时为低电平。使用时启用内部上拉。此脚不耐 5 V。",
+  R: "复位输入。按下 NRST 将它拉低。",
+  C15: "接 32.768 kHz 晶体的振荡器输出端。",
+  C14: "接 32.768 kHz 晶体的振荡器输入端。",
+  C13: "输出低电平时蓝灯亮。用作输出时只可灌电流。",
+  VB: "备用电源输入。VB 或 3V3 通过 D1 为 VBAT 供电。",
+  B12: "在移位寄存器电路中用作普通输出，发送锁存脉冲。也可作 SPI2 片选。",
+  B13: "SPI2 时钟，接 SRCLK。",
+  B14: "SPI2 数据输入端（MISO）。移位寄存器电路中留空。",
+  B15: "SPI2 数据输出端（MOSI），接 SER。",
+  A8: "TIM1 通道 1 或时钟输出 MCO1。",
+  A9: "USART1 的另一个可选发送端。",
+  A10: "USART1 接收端，接终端的 TX。",
+  A11: "接 USB-C 接口的 D−。",
+  A12: "接 USB-C 接口的 D+。",
+  A15: "TIM2 通道 1 或 SPI1 片选。",
+  B3: "SPI1 的另一个可选时钟引脚。",
+  B4: "SPI1 的另一个可选数据输入端（MISO）。",
+  B5: "SPI1 的另一个可选数据输出端（MOSI）。此脚不耐 5 V。",
+  B6: "选 AF7 用作 USART1 发送端，选 AF4 用作 I²C1 时钟。",
+  B7: "选 AF4 用作 I²C1 数据线，选 AF7 用作 USART1 接收端。",
+  B8: "I²C1 的另一个可选时钟引脚。",
+  B9: "I²C1 的另一个可选数据引脚。",
+  DIO: "串行线调试数据（SWDIO）。",
+  SCK: "串行线调试时钟（SWCLK）。SPI1 实验在 A5 上观察时钟。",
+  GND: "调试接口的地，与两个 G 引脚相通。",
+}} />
+
+## 工作原理
+
+板上的引脚标记省去了开头的字母 P。比如，芯片的 `PB6` 在板上标成 `B6`。固件通过设置**复用功能**（AF）来选择引脚上的信号。接收设备要根据所选的功能来解读这个信号。
+
+| 程序使用的外设 | B6 配置 | 接收端的定时依据 |
+| --- | --- | --- |
+| USART1 | AF7，TX | 双方约定的波特率 |
+| I²C1 | AF4，SCL | B6 上的时钟脉冲 |
+
+在串口电路中，每个字符都从一个低电平的起始位开始。接收端用自己的时钟确定后续各位的采样时刻。在 I²C 电路中，开发板用单独一根线发送时钟，显示屏据此读取 B7 上的数据。这两种接法都可以在 [STM32F411 引脚复用表](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=48)中找到。
+
+沿着 [WeAct V3.1 原理图](https://raw.githubusercontent.com/WeActStudio/WeActStudio.MiniSTM32F4x1/master/Hardware/MiniF4x1Cx_V31%20SchDoc.pdf)看供电路径。USB-C 输入的 5 V 经过[二极管](part:diode) D4 送到稳压器，稳压器输出 3.3 V，红色 *PWR* [指示灯](part:led)随即亮起。蓝灯的接法不同。当芯片把 C13 拉低时，电流从 3V3 流过 1.5 kΩ [电阻](part:resistor)和蓝灯，再流入 C13，蓝灯才亮。
+
+## 在仿真器中
+
+保持 USB 线接通，外接芯片从 **3V3** 和 **G** 取电。读取 *KEY* [按键](part:pushbutton)时，先在程序中启用 A0 的内部上拉。按下 *KEY*，A0 通过 330 Ω 电阻[接地](part:ground)。松开按键，内部上拉使 A0 稳定在高电平。
+
+选中 U1，查看 *Firmware → SYSCLK*。闪灯程序用锁相环（PLL）把板上 25 MHz [晶体](part:crystal)提供的时钟升到 100 MHz。后面四个通信电路沿用复位时选中的 16 MHz 内部时钟。计算每一位持续多久时，要先看程序选用了哪个时钟。
+
+εmul 的内置调试器直接访问处理器。仿真器省略了 SWD 线上的通信协议、出厂的 USB DFU 引导程序和跨接 D4 的焊桥。板上没有安装可选的 U3 闪存，因此 A4 至 A7 可以用于 SPI 实验。
+
+## 示例
+
+<Example id="weact-blackpill-f411-blink" title="按住 KEY，测一次完整的闪烁周期" app="blackpill-blink">
+打开 *Black Pill blink*，观察 C13 旁的蓝灯。从灯亮的那一刻开始计时，直到它熄灭后再次亮起。程序每隔 500 ms 改变一次引脚电平，所以一次完整的闪烁要经过约 **1 秒**的仿真时间。
+
+按住 *KEY*。程序每次改变灯的状态后都会读取 A0，如果读到低电平，就把下一次延时缩短为 100 ms。等当前这段延时结束后，蓝灯约每 **200 ms** 闪一次。查看属性面板中的 *SYSCLK*，系统时钟仍为 100 MHz，红色 *PWR* 灯也始终亮着。
+</Example>
+
+<Example id="weact-blackpill-f411-command" title="从串口发出指令，检查开发板的回复">
+把 B6 接到[串口终端](part:serial-terminal)的 RX，A10 接到 TX。这样双方的发送端各自连到对方的接收端。运行电路，点击 TERM1 上的 *COM* 标记打开 *Computer*。选择 **9600** 和 **8N1**，即八个数据位、无校验、一个停止位。
+
+看到 `F411 ready`，说明从 B6 到 RX 的通路正常。要检查反方向的通路，选择 *Text* 和 *No line ending*，输入 `0` 后按回车键。开发板回复 `C13 OFF`。再发送 `1`，收到 `C13 ON` 时蓝灯亮起。程序收到字符 `1` 后，会让 C13 输出**低电平**。
+</Example>
+
+<Example id="weact-blackpill-f411-loopback" title="从时钟和数据波形读出一个 SPI 字节">
+用一根跳线把 SPI1 的输出端 A7 接回输入端 A6，发出的每个字节都会回到开发板。运行电路。只要收到的字节与发送的字节相同，程序就会点亮 C13 蓝灯。
+
+选择 *Probe*，点击 A5，打开 *Logic*。点击图钉图标（*Hold as channel*）保留时钟波形，再探测 A7。选择 **500 µs** 的时间范围并点击 *Hold*。短排针上标着 SCK 的引脚传送的是调试时钟，这次传输的时钟要看 A5。
+
+找出连续的八个时钟脉冲。相邻上升沿间隔 16 µs，时钟频率为 **62.5 kHz**。在每个上升沿读出 A7 的电平，从最高位开始依次得到 `10100110`，即 `0xA6`。拆下跳线再运行，内部下拉使 A6 保持低电平，收发数据不再相同，蓝灯熄灭。
+</Example>
+
+<Example id="weact-blackpill-f411-latch" title="新字节什么时候才会改变灯的状态？">
+把 B15 接到 [74HC595](part:hc595) 的 SER，B13 接到 SRCLK，B12 接到 RCLK。把 VCC 和 SRCLR 接到 3V3，GND 和 OE 接到 G。导线交叉处没有圆点就表示彼此不相连。每只 LED 各串联一只 1 kΩ 电阻。
+
+运行电路并选中 U2，在 *Outputs* 中比较 *Shift* 和 *Latch* 两行。程序通过 SPI2 发出 `0x01`，再给 RCLK 一个脉冲。此时 *Latch* 行的 QA 为 1，D1 亮起。接着程序发送 `0x80`。*Shift* 行的 1 已移到 QH，**D1 却仍然亮着**。
+
+按一次 *KEY*，程序通过 B12 发出脉冲，把等待中的字节复制到输出锁存器。两行的 QH 都变成 1。D2 亮起，松手后仍然亮着。
+</Example>
+
+<Example id="weact-blackpill-f411-display" title="I²C 显示屏为什么不亮？">
+把 B6 接到 [128 × 32 OLED 显示屏](part:oled-ssd1306-i2c-32)的 SCL，B7 接到 SDA。把 3V3 接到 VCC，G 接到 GND。开发板可以把信号线拉低，也可以释放信号线。释放后，显示模块上的上拉电阻会把线上的电平拉高。
+
+运行电路。程序在屏幕上画出 `0x3C`，这是程序里设定的七位目标地址。发起写操作时，程序把地址左移一位，发出的首字节是 `0x78`。最低位为零，表示写入。
+
+只把显示模块的 *Address* 改成 `0x3D`，重新启动电路。此时没有设备应答 `0x3C`，所以屏幕保持黑屏，C13 蓝灯亮起。选中 U1，打开 *Code…*，把 `OLED_ADDRESS` 的值改成 `0x3D`。点击 *Compile* 后再次运行。蓝灯熄灭，屏幕显示 **0x3D**。
+</Example>

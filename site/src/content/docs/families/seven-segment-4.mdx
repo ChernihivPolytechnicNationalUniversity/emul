@@ -1,11 +1,16 @@
 ---
 title: "4-digit 7-segment"
-description: "4-digit 7-segment in εmul: Common cathode, Common anode. Compare the variants' pinouts and pick the one you need."
+description: "Compare the digit and segment signals for the Kingbright CC56-12 and CA56-12. Learn how four positions share the decimal point line."
 family: seven-segment-4
 ---
 
 import Family from "~/components/Family.astro"
 
-A four-digit seven-segment display shares the segment pins between the digits and is driven by multiplexing: the code lights one digit at a time fast enough that all four look steady. Common-cathode and common-anode versions need opposite logic on the digit and segment pins.
+Where does the decimal point go if all four digits share one **DP** pin? The answer depends on which digit you select. **D1** selects the leftmost position and **D4** the rightmost. Put a [resistor](part:resistor) in series with DP and try lighting just the leftmost point.
+
+- On the [CC56-12, common cathode](part:seven-segment-4-cc), hold D1 low and drive DP high.
+- On the [CA56-12, common anode](part:seven-segment-4-ca), hold D1 high and drive DP low.
+
+Leave the other digits off. To move the point one place to the right, turn off D1 and select D2. Use the same sequence with the seven bar signals to show a different number at each position.
 
 <Family id="seven-segment-4" />

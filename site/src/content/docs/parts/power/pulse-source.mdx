@@ -1,14 +1,55 @@
 ---
 title: "Pulse source"
-description: "Pulse source: Square-wave pulse source. Pins, behaviour and limits of the simulated part in εmul."
+description: "Set pulse frequency, duty cycle, width and delay in εmul. Use two logic analyser traces to see which timing settings change together."
 part: pulse-source
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pulse-source" />
 
+A pulse source alternates between two voltages. It can clock a counter, wake a circuit at regular intervals or drive a load for part of each cycle. In εmul you can keep the fraction of time spent high constant or fix the length of each pulse.
+
 ## Pinout
 
-<Pinout id="pulse-source" />
+<Pinout id="pulse-source" notes={{
+  "+": "Output. Both voltage levels are measured relative to the − terminal.",
+  "−": "Return. Connect it to the reference used by the circuit that receives the pulses.",
+}} />
+
+## How it works
+
+The period $T$ is the time between successive rising edges. Frequency $f$ counts those cycles per second. The high time $t_{\mathrm{H}}$ runs from a rising edge to the next falling edge. Duty cycle $D$ is the fraction of one period spent high. For 25 %, use $D = 0.25$.
+
+$$
+T = \frac{1}{f}, \qquad t_{\mathrm{H}} = DT
+$$
+
+Double the frequency at the same duty cycle and both the period and the high time halve. Keep the high time fixed instead and the duty cycle doubles, up to 100 %. Once the pulse fills the period, there is no low interval between pulses.
+
+## In the simulator
+
+The defaults give 0 V and 5 V at 1 kHz and 50 % duty. The output spends 0.5 ms at each level. The edges are ideal steps. A 1 Ω internal resistance causes a voltage drop under load. The default current rating is 1 A.
+
+- Leave *Pulse width* empty to use the *Duty cycle* slider. Entering a width overrides the slider. Select the running source to read the resulting duty and width in the inspector.
+- *First rising edge at* sets the initial wait at the low level. After that the source repeats at the selected frequency.
+- Keep *High level* above *Low level*. εmul adds the absolute difference to the low level. Entering 1 V for high and 3 V for low gives a waveform from 3 V to 5 V.
+
+## Examples
+
+<Example id="pulse-source-duty" title="Double the frequency at 25 % duty">
+Connect G1 to CH1 and G2 to CH5 of the [USB logic analyser](part:logic-analyser-8ch). Join the two returns to its GND pin. Set G1 to 25 Hz and G2 to 50 Hz. Set both sources to 0 V and 5 V with 25 % duty and leave both widths empty. Click *Run*, open *Logic*, select a **100 ms** span and hold the view. Each division is 10 ms. The traces may shift sideways between runs. Compare the spacing between edges.
+
+The brown trace from G1 repeats every four divisions at 25 Hz. It stays high for one division, or **10 ms**. The green trace from G2 repeats every two divisions at 50 Hz. A quarter of this shorter period is only **5 ms**. Both channels spend the same fraction of the time high.
+</Example>
+
+<Example id="pulse-source-width" title="Keep the high time fixed at 10 ms">
+On G2, enter **10 ms** in *Pulse width*. Leave the duty slider at 25 % and run again with the same span. Find the first pair of rising edges at −80 ms in the capture. Both traces now fall at −70 ms. G2 rises again at −60 ms, while G1 stays low until −40 ms. G2 spends 10 ms out of 20 ms high. Its effective duty is **50 %**. Clear the width field to recover the shorter green pulses.
+</Example>
+
+<Example id="pulse-source-delay" title="Shift the second pulse train by 5 ms">
+Set both frequencies to 25 Hz, clear both widths and use 25 % duty. Set *First rising edge at* to **5 ms** on G2 only. At −80 ms the brown trace rises. The green trace follows half a division later. Both pulses still last 10 ms, so they overlap for 5 ms. Check the next pair of pulses. The delay stays at half a division because the two generators have the same period.
+</Example>

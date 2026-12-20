@@ -1,11 +1,19 @@
 ---
 title: "WeAct Black Pill"
-description: "εmul 中的WeAct Black Pill：STM32F411CE, STM32F401CE, STM32F401CC。比较各型号的引脚与参数，选择合适的型号。"
+description: "根据主芯片丝印选择 WeAct Black Pill，比较三款开发板的 Flash、SRAM 和最高时钟频率。"
 family: weact-blackpill
 ---
 
 import Family from "~/components/Family.astro"
 
-WeAct Black Pill 是一块带 USB-C、用户 LED 和按键的小型 STM32F4 开发板。各型号只在芯片上不同：F411CE 主频更高、RAM 更大，F401CE 和 F401CC 更便宜、Flash 更小。选择你手上的型号，仿真中的引脚、时钟和存储就与实物一致。
+先看 USB-C 接口和调试排针之间那块主芯片的丝印。εmul 中三款 WeAct Black Pill 的蓝色 C13 [发光二极管](part:led)都接在 PC13 上，KEY [按键](part:pushbutton)都接在 PA0 上。仅凭接线无法判断编译时该选哪款芯片。
+
+| 芯片 | Flash | SRAM | 最高频率 |
+| --- | --- | --- | --- |
+| [STM32F401CC](part:stm32f401cc) | 256 KB | 64 KB | 84 MHz |
+| [STM32F401CE](part:stm32f401ce) | 512 KB | 96 KB | 84 MHz |
+| [STM32F411CE](part:stm32f411ce) | 512 KB | 128 KB | 100 MHz |
+
+F401CE 和 F411CE 的固件存储空间相同。若要在 SRAM 中分配一个 100 KB 的采样缓冲区，三款中只有 F411CE 容得下。先选好与芯片丝印一致的开发板，再打开 **Code**。在闪灯示例中，按住 **KEY** 可以让闪烁加快。PC13 输出低电平时蓝灯亮。
 
 <Family id="weact-blackpill" />

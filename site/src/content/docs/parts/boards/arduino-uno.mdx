@@ -1,14 +1,93 @@
 ---
 title: "Arduino Uno R3"
-description: "Arduino Uno R3: Arduino Uno board, ATmega328P. Pins, behaviour and limits of the simulated part in εmul."
+description: "Trace a sketch from the Uno’s ATmega328P to the headers, sense the jack supply, send USB commands and build a reaction timer in εmul."
 part: arduino-uno
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="arduino-uno" />
 
+The Arduino Uno R3 runs your sketch on the long [ATmega328P](part:atmega328p) in the socket. A second chip, the ATmega16U2 beside the USB connector, carries serial data between the sketch and the computer. You can test both paths with the yellow **L** [LED](part:led).
+
 ## Pinout
 
-<Pinout id="arduino-uno" />
+<Pinout id="arduino-uno" notes={{
+  TX: "Virtual USB output. Connect a terminal’s RX here to hear the sketch.",
+  RX: "Virtual USB input. Send data here from a terminal’s TX.",
+  "RX←0": "D0 receives serial data from the USB bridge through 1 kΩ.",
+  "TX→1": "D1 sends serial data to the bridge through 1 kΩ.",
+  "2": "D2, external interrupt INT0. Button input in the timer.",
+  "~3": "D3, PWM output OC2B or external interrupt INT1.",
+  "4": "D4, digital I/O or external clock for Timer0.",
+  "~5": "D5, PWM output OC0B.",
+  "~6": "D6, PWM output OC0A.",
+  "7": "D7, digital I/O. Drives the green timing cue.",
+  "8": "D8, Timer1 input capture ICP1.",
+  "~9": "D9, Timer1 PWM output OC1A.",
+  "~10": "D10, PWM output OC1B or SPI select SS.",
+  "~11": "D11, PWM output OC2A or SPI MOSI.",
+  "12": "D12, SPI MISO. Also on ICSP pin 1.",
+  "13": "D13, SPI clock and the input to the L buffer.",
+  GND: "Common return for all headers.",
+  AREF: "ADC reference with 100 nF to ground.",
+  SDA: "I²C data, wired directly to A4.",
+  SCL: "I²C clock, wired directly to A5.",
+  NC: "Unused socket. No electrical connection.",
+  IOREF: "Tells a shield the logic voltage. Tied to 5V.",
+  RESET: "Pulled up by 10 kΩ. Grounding it holds the processor in reset.",
+  "3.3V": "LP2985 output. Arduino specifies 50 mA at this pin.",
+  "5V": "Main supply rail from USB or the regulator.",
+  VIN: "Regulator input after the jack diode D1.",
+  A0: "ADC channel 0 or digital pin 14.",
+  A1: "ADC channel 1 or digital pin 15.",
+  A2: "ADC channel 2 or digital pin 16.",
+  A3: "ADC channel 3 or digital pin 17.",
+  A4: "ADC channel 4, digital pin 18 or SDA.",
+  A5: "ADC channel 5, digital pin 19 or SCL.",
+  MISO: "ICSP data back to the controller, shared with D12.",
+  "+5V": "ICSP supply, same rail as 5V.",
+  SCK: "ICSP clock, shared with D13.",
+  MOSI: "ICSP data from the controller, shared with D11.",
+}} />
+
+## How it works
+
+Follow D13 on the [Uno schematic](https://content.arduino.cc/assets/UNO-TH_Rev3e_sch.pdf). The wire reaches PB5, the SCK contact and the input of amplifier U5B. The amplifier supplies the current for L. An external load on D13 draws its current from PB5 itself. This distinction matters when you put an [ammeter](part:ammeter) in the circuit.
+
+The green **ON** indicator watches the 5 V rail. USB feeds that rail through a [resettable fuse](part:polyfuse) and transistor T1. The barrel jack feeds VIN through [diode](part:diode) D1. A regulator converts VIN to 5 V. When half of VIN exceeds the 3.3 V rail, comparator U5A turns T1 off. You can keep using USB for data while the jack supplies power.
+
+## In the simulator
+
+εmul runs the ATmega328P at 16 MHz and models the supply paths, RESET and serial bridge. A reset starts the sketch directly. The Optiboot startup delay, the USB chip’s own firmware and programming through ICSP are outside the model. Click the COM badge next to the USB cable to use the bridge without adding a [serial terminal](part:serial-terminal).
+
+The simulated 3.3 V regulator is rated at 150 mA. For the physical board, Arduino’s [pinout sheet](https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf) gives a **50 mA** limit at the 3.3V header.
+
+## Examples
+
+<Example id="arduino-uno-load" title="Measure the load on D13">
+Connect the positive end of the ammeter to D13, then run the negative end through a 1 kΩ [resistor](part:resistor) to the adjacent GND socket. The sketch holds D13 high. L lights and the meter reads **4.77 mA**. That is the current in the external resistor alone. Probe D13 to see why it is a little below the 5 mA you might predict. The loaded pin sits at about 4.77 V.
+</Example>
+
+<Example id="arduino-uno-contacts" title="Drive SDA by writing to A4">
+Wire a [pushbutton](part:pushbutton) from D2 to GND. Find SDA immediately to the left of AREF. Connect it through 470 Ω and the green LED to that same [ground](part:ground). The sketch uses A4 as a digital output and enables the pull-up on D2. With the button released, probe A4 on the lower header and SDA on the upper one. Both read **4.73 V**. Hold the button down. Both fall to zero and the light goes out. The two sockets share one copper trace.
+</Example>
+
+<Example id="arduino-uno-jack" title="Detect power at the barrel jack">
+Leave USB connected. Put 20 kΩ between VIN and A0 and 10 kΩ from A0 to GND. Place a [voltmeter](part:voltmeter) across the lower resistor. Plug in the **9 V** jack. D1 drops part of the voltage, leaving about 8.09 V at VIN and **2.69 V** at A0.
+
+The sketch lights L when the ADC reading exceeds 450. With the divider and a 5 V reference that corresponds to about 6.6 V at VIN. Unplug the jack. The reading decays as the input [capacitor](part:capacitor-polarized) discharges. L goes out while ON stays green. The sketch measures VIN and cannot tell how much current each source supplies.
+</Example>
+
+<Example id="arduino-uno-serial" title="Give the board a command over USB">
+Use the board alone. Open its COM port at **9600 baud, 8N1** and select *Text*. Send `0` to check that L is off, then send `1`. The sketch lights L and replies `L on`. Send `x` and read `Send 1 or 0`. L keeps its previous state because the error branch never writes to D13. Send `0` to turn L off. The sketch ignores both CR and LF, so a line ending produces no extra reply.
+</Example>
+
+<Example id="arduino-uno-reaction" title="Build a reaction timer">
+Connect the button between D2 and GND. Drive a green LED from D7 through 330 Ω. Open the USB port at **9600 baud, 8N1**. Press and release the button to arm the timer. Wait for the green light, then press again. The sketch prints the time between the light coming on and D2 going low.
+
+Try pressing before the light appears. You should see `Too soon`. The delay varies from trial to trial. Both the wait and your result use the simulated clock, so check the speed beside **Pause** before comparing the reading with a stopwatch.
+</Example>

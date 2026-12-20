@@ -1,14 +1,60 @@
 ---
 title: "WS2815B（4 脚）"
-description: "WS2815B（4 脚）：12 V 单输入可寻址 LED。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中驱动 12 V 单输入灯珠。把 RGBW 和 RGB 灯珠串起来，跟踪白光字节的去向，观察第一颗停止转发数据后的变化。"
 part: ws2815b-4pin
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2815b-4pin" />
 
+在 εmul 中，4 脚 WS2815B 是一款用 12 V 供电的可寻址 [LED](part:led)，只有一个数据输入。除了第一颗，后面的每颗灯珠都靠上一颗的 DOUT 接收数据。需要备用线路绕过故障灯珠时，可以看看[双输入 WS2815B](part:ws2815b)。
+
 ## 引脚
 
-<Pinout id="ws2815b-4pin" />
+<Pinout id="ws2815b-4pin" notes={{
+  DIN: "数据输入，接开发板或上一颗的 DOUT。εmul 中的电压上限为 5.7 V。",
+  DOUT: "数据输出，接下一颗的 DIN，最后一颗留空。",
+  VDD: "接独立的 12 V 电源正极。",
+  VSS: "12 V 电源和开发板的公共地，接开发板的 G 引脚。",
+}} />
+
+## 工作原理
+
+每颗灯珠从 DIN 收到数据，留下第一组完整的颜色数据，剩余的脉冲通过 DOUT 转发。高电平的持续时间决定这一位是零还是一。每个字节都先发最高位，等**整帧发完**后再让数据线保持低电平超过 280 µs，灯珠就会显示新的颜色。
+
+RGB 灯珠按**绿、红、蓝**的顺序取走三个字节。RGBW 灯珠还要取第四个字节，单独控制白光通道。即使白光要关掉，也得发送这个字节。省略它，灯珠就会把原本发给下一颗的第一个字节当成白光亮度。
+
+## 在仿真器中
+
+**目前没有可供核实的 4 脚型号数据手册。** [RGB 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2815b-v1-v1.pdf#page=2)和 [RGBW 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2815b-rgbw-v1-1.0.pdf#page=3)介绍的都是 6 脚型号。例如，RGBW 手册规定输入高电平至少为 3.0 V，εmul 中两款 4 脚模型的门限都是 2.7 V。连接实物前，请核对手中型号的引脚排列和额定值。
+
+选中灯珠，在 *Properties → Part* 中选择型号。两款灯珠的接线相同，每颗要接收的位数却不同。
+
+| 型号 | 每颗的位数 | 字节顺序 |
+| --- | --- | --- |
+| WS2815B-V1-4P | 24 | GRB |
+| WS2815B-RGBW-4P | 32 | GRBW |
+
+两款模型的 VDD 供电范围都是 9.5–13.5 V。**切勿把 DIN 上拉到 12 V。** 这会超过输入端 5.7 V 的上限。*Data below VIH* 提示中建议把数据线拉到 LED 电源电压，这条建议在这里不适用。
+
+两个示例都用 1.25 µs 发送一位。发送零时，高电平持续 312.5 ns，发送一时持续 625 ns。在 *LEDs* 栏中，*Frames* 只统计收到完整颜色数据的帧。数据不足时，灯珠保持原来的颜色。*Supply* 显示一个脉宽调制（PWM）周期内的平均电流。模型的静态电流为 2 mA，每个通道全亮时再加 12 mA。
+
+## 示例
+
+<Example id="ws2815b-4pin-green" title="三个字节能点亮两种型号吗？">
+把 12 V [直流电源](part:dc-source)的正极接到 VDD。将负极、VSS 和 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 G 引脚连在一起，让电源和开发板[共地](part:ground)。A8 直接驱动 DIN。选中发绿光的灯珠，*Input* 显示高电平为 3.30 V，高于 2.70 V 的门限。`G ff R 00 B 00` 让绿色通道全亮，所以 *Supply* 显示 14 mA。
+
+停止仿真，只把 *Part* 改为 WS2815B-RGBW-4P，再次运行。灯珠一直不亮。*Frames* 虽然显示 `last 24 bits`，帧数却始终为零。每次还没收到白光字节，复位间隔就到了。
+</Example>
+
+<Example id="ws2815b-4pin-mixed" title="第四个字节去哪了？">
+把 RGBW 灯珠的 DOUT 接到 RGB 灯珠的 DIN。现在 A8 每帧发送七个字节 `ff 00 00 40 00 ff 00`。左边的灯珠留下 `ff 00 00 40`，在绿光中混入少量白光，平均电流升至 17 mA。查看它的检查器，可以看到 `last 32 bits` 和 `24 passed on`。右边的灯珠收到 `00 ff 00`，亮起红灯。
+
+停止仿真，只把 LED1 改成 RGB 型号。先猜猜 LED2 会亮什么颜色，再启动仿真。现在 LED1 转发的是 `40 00 ff 00`。LED2 读到 `G 40 R 00 B ff`，发出略带绿色的蓝光，再把最后八位传出去。
+
+接着把 LED1 的 *Chip* 设为 *Dead (no output)*，重新运行。LED2 仍有 12 V 供电，却一帧数据也收不到。两颗灯珠之间的那根线是它唯一的数据通路。
+</Example>

@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ammeter",
+  "potentiometer",
+  "servo-sg90",
+  "weact-blackpill-f401ce"
+ ]
+}

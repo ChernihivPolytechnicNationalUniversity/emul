@@ -1,14 +1,203 @@
 ---
 title: "STM32F429ZI"
-description: "STM32F429ZI：Cortex-M4F 单片机，LQFP144。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中使用 STM32F429ZI 的 USART2 串口，从启动消息判断芯片是否复位，发送命令控制 LED，再查询开关状态。"
 part: stm32f429zi
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="stm32f429zi" />
 
+STM32F429ZI 是一款单片机，内含 Cortex-M4F 处理器和 2 MB 用于存放程序的闪存。你可以通过[串口终端](part:serial-terminal)与它通信。在终端里输入一个字符，芯片会如何回应？这取决于它正在运行的程序。
+
 ## 引脚
 
-<Pinout id="stm32f429zi" />
+<Pinout id="stm32f429zi" notes={{
+  VDD: "主电源。这一行代表所有 VDD 引脚。",
+  VDDA: "模拟电源，接 VDD。",
+  VBAT: "备用电源。这里与 VDD 共用 3.3 V 电源。",
+  VSS: "所有 VSS 引脚共用的回流端。",
+  VSSA: "模拟地，接 VSS。",
+  NRST: "拉低时芯片复位，松开后内部上拉电阻使它恢复高电平。",
+  BOOT0: "复位时保持低电平，让芯片从闪存启动。",
+  PA0: "AF1 · TIM2 通道 1。",
+  PA1: "AF1 · TIM2 通道 2。",
+  PA2: "选择复用功能 7 后用作 USART2 发送端，接终端的 RX。",
+  PA3: "选择复用功能 7 后用作 USART2 接收端，接终端的 TX。",
+  PA4: "AF5 · SPI1 片选信号 NSS。",
+  PA5: "AF5 · SPI1 时钟线 SCK。",
+  PA6: "AF5 · SPI1 主机数据输入 MISO。",
+  PA7: "第二个实验用作数字输出，第三个实验用作数字输入。AF5 · SPI1 主机数据输出 MOSI。",
+  PA8: "AF4 · I2C3 时钟线 SCL。",
+  PA9: "AF7 · USART1 发送端 TX。仅仿真中另有 SPI2 SCK (AF5)。",
+  PA10: "AF7 · USART1 接收端 RX。",
+  PA11: "AF1 · TIM1 通道 4。",
+  PA12: "AF1 · TIM1 外部触发输入 ETR。",
+  PA13: "实物 AF0 · SWD 数据线 SWDIO。",
+  PA14: "实物 AF0 · SWD 时钟线 SWCLK。",
+  PA15: "AF1 · TIM2 通道 1。",
+  PB0: "AF2 · TIM3 通道 3。",
+  PB1: "AF2 · TIM3 通道 4。",
+  PB2: "复位时用作 BOOT1，与 BOOT0 一起选择启动位置。",
+  PB3: "AF5 · SPI1 时钟线 SCK。仅仿真中另有 I2C2 SDA (AF9)。",
+  PB4: "AF5 · SPI1 主机数据输入 MISO。仅仿真中另有 SPI2 NSS (AF7)、I2C3 SDA (AF9)。",
+  PB5: "AF5 · SPI1 主机数据输出 MOSI。",
+  PB6: "AF4 · I2C1 时钟线 SCL。AF2 · TIM4 通道 1。",
+  PB7: "AF4 · I2C1 数据线 SDA。AF2 · TIM4 通道 2。",
+  PB8: "AF2 · TIM4 通道 3。",
+  PB9: "AF2 · TIM4 通道 4。",
+  PB10: "AF4 · I2C2 时钟线 SCL。AF7 · USART3 发送端 TX。",
+  PB11: "AF4 · I2C2 数据线 SDA。AF7 · USART3 接收端 RX。",
+  PB12: "AF5 · SPI2 片选信号 NSS。",
+  PB13: "AF5 · SPI2 时钟线 SCK。",
+  PB14: "AF5 · SPI2 主机数据输入 MISO。",
+  PB15: "AF5 · SPI2 主机数据输出 MOSI。",
+  PC0: "ADC1 模拟输入通道 10。",
+  PC1: "ADC1 模拟输入通道 11。仅仿真中另有 SPI2 MOSI (AF5)。",
+  PC2: "AF5 · SPI2 主机数据输入 MISO。",
+  PC3: "AF5 · SPI2 主机数据输出 MOSI。",
+  PC4: "ADC1 模拟输入通道 14。",
+  PC5: "ADC1 模拟输入通道 15。",
+  PC6: "AF8 · USART6 发送端 TX。",
+  PC7: "AF8 · USART6 接收端 RX。",
+  PC8: "AF2 · TIM3 通道 3。",
+  PC9: "AF4 · I2C3 数据线 SDA。AF2 · TIM3 通道 4。",
+  PC10: "AF6 · SPI3 时钟线 SCK。",
+  PC11: "AF6 · SPI3 主机数据输入 MISO。",
+  PC12: "AF6 · SPI3 主机数据输出 MOSI。AF8 · UART5 发送端 TX。",
+  PC13: "实物的防篡改输入 TAMP_1。",
+  PC14: "低速振荡器输入 OSC32_IN。",
+  PC15: "低速振荡器输出 OSC32_OUT。",
+  PD0: "实物 AF12 · FMC 数据线 D2。",
+  PD1: "实物 AF12 · FMC 数据线 D3。",
+  PD2: "AF8 · UART5 接收端 RX。",
+  PD3: "AF5 · SPI2 时钟线 SCK。",
+  PD4: "实物 AF7 · USART2 流控输出 RTS。",
+  PD5: "AF7 · USART2 发送端 TX。",
+  PD6: "AF7 · USART2 接收端 RX。",
+  PD7: "实物 AF7 · USART2 同步时钟 CK。仅仿真中另有 SPI1 MOSI (AF5)。",
+  PD8: "AF7 · USART3 发送端 TX。",
+  PD9: "AF7 · USART3 接收端 RX。",
+  PD10: "实物 AF7 · USART3 同步时钟 CK。",
+  PD11: "实物 AF7 · USART3 流控输入 CTS。",
+  PD12: "AF2 · TIM4 通道 1。",
+  PD13: "AF2 · TIM4 通道 2。",
+  PD14: "AF2 · TIM4 通道 3。",
+  PD15: "AF2 · TIM4 通道 4。",
+  PE0: "AF8 · UART8 接收端 RX。",
+  PE1: "AF8 · UART8 发送端 TX。",
+  PE2: "AF5 · SPI4 时钟线 SCK。",
+  PE3: "实物 AF12 · FMC 地址线 A19。",
+  PE4: "AF5 · SPI4 片选信号 NSS。",
+  PE5: "AF5 · SPI4 主机数据输入 MISO。",
+  PE6: "AF5 · SPI4 主机数据输出 MOSI。",
+  PE7: "AF8 · UART7 接收端 RX。",
+  PE8: "AF8 · UART7 发送端 TX。",
+  PE9: "AF1 · TIM1 通道 1。",
+  PE10: "AF1 · TIM1 通道 2 互补输出。",
+  PE11: "AF1 · TIM1 通道 2。",
+  PE12: "AF1 · TIM1 通道 3 互补输出。",
+  PE13: "AF1 · TIM1 通道 3。",
+  PE14: "AF1 · TIM1 通道 4。",
+  PE15: "AF1 · TIM1 刹车输入 BKIN。",
+  PF0: "AF4 · I2C2 数据线 SDA。",
+  PF1: "AF4 · I2C2 时钟线 SCL。",
+  PF2: "实物 AF12 · FMC 地址线 A2。",
+  PF3: "ADC3 模拟输入通道 9。",
+  PF4: "ADC3 模拟输入通道 14。",
+  PF5: "ADC3 模拟输入通道 15。",
+  PF6: "AF5 · SPI5 片选信号 NSS。",
+  PF7: "AF5 · SPI5 时钟线 SCK。",
+  PF8: "AF5 · SPI5 主机数据输入 MISO。",
+  PF9: "AF5 · SPI5 主机数据输出 MOSI。",
+  PF10: "ADC3 模拟输入通道 8。",
+  PF11: "AF5 · SPI5 主机数据输出 MOSI。",
+  PF12: "实物 AF12 · FMC 地址线 A6。",
+  PF13: "实物 AF12 · FMC 地址线 A7。",
+  PF14: "实物 AF12 · FMC 地址线 A8。",
+  PF15: "实物 AF12 · FMC 地址线 A9。",
+  PG0: "实物 AF12 · FMC 地址线 A10。",
+  PG1: "实物 AF12 · FMC 地址线 A11。",
+  PG2: "实物 AF12 · FMC 地址线 A12。",
+  PG3: "实物 AF12 · FMC 地址线 A13。",
+  PG4: "实物 AF12 · FMC 地址线 A14。",
+  PG5: "实物 AF12 · FMC 地址线 A15。",
+  PG6: "实物 AF13 · DCMI 数据线 D12。",
+  PG7: "实物 AF13 · DCMI 数据线 D13。",
+  PG8: "AF5 · SPI6 片选信号 NSS。",
+  PG9: "AF8 · USART6 接收端 RX。仅仿真中另有 SPI1 MISO (AF5)。",
+  PG10: "实物 AF13 · DCMI 数据线 D2。仅仿真中另有 SPI1 NSS (AF5)。",
+  PG11: "实物 AF13 · DCMI 数据线 D3。仅仿真中另有 SPI1 SCK (AF5)。",
+  PG12: "AF5 · SPI6 主机数据输入 MISO。",
+  PG13: "AF5 · SPI6 时钟线 SCK。",
+  PG14: "AF8 · USART6 发送端 TX。AF5 · SPI6 主机数据输出 MOSI。",
+  PG15: "实物 AF8 · USART6 流控输入 CTS。",
+  PH0: "高速振荡器输入 OSC_IN。",
+  PH1: "高速振荡器输出 OSC_OUT。",
+}} />
+
+## 工作原理
+
+芯片内部有专门负责某项工作的电路，称为外设。处理器可以把引脚交给外设控制。例如，把 PA2 和 PA3 都设为**复用功能 7**，这两个引脚就分别接到了串口 **USART2** 的发送端和接收端（DS9405 表 12）。
+
+处理器向数据寄存器 `DR` 写入一个字节，USART2 就会通过 PA2 逐位发送。采用 **8N1** 格式时，线路空闲时为高电平。发送时先拉低一个位周期作为起始位，接着发出八个数据位，省去校验位，最后用一个高电平的停止位结束。一共需要十个位周期。
+
+每一位占多长时间？下面的程序沿用复位时选中的 16 MHz 内部时钟，APB1 总线以同样的频率为 USART2 提供时钟。将波特率寄存器 `BRR` 设为 139，每一位就占 139 个时钟周期，约 8.69 µs。终端的波特率设为 **115200**。
+
+| 标志位 | 置位时的含义 |
+| --- | --- |
+| `TXE` | 可以写入下一个字节 |
+| `TC` | 最后一个停止位已发完 |
+| `RXNE` | 有一个字节待读取 |
+
+第一个程序在写入每个字节前等待 `TXE` 置位，最后等到 `TC` 置位才进入睡眠。后两个程序让 `RXNE` 触发中断，唤醒处理器。处理器读取 `DR`，就知道你输入了什么字符。
+
+## 在仿真器中
+
+把 VDD、VDDA 和 VBAT 接到 3.3 V [电源轨](part:supply)，把 VSS、VSSA 和 BOOT0 [接地](part:ground)。每张图都展示了 DD1 符号的上半部分，接线全部集中在这里。下方是终端日志。
+
+εmul 将所有 VDD 引脚合并为一个端子，VSS 也同样处理。模型在内部把 VSSA 接到 VSS，由 VDD 供电，未单独模拟 VDDA 和 VBAT 供电，也未模拟 ST 的系统引导程序。实际的 LQFP144 封装还有 VREF+、PDR_ON 和两个 VCAP 引脚，符号中省略了这些引脚。片内稳压器需要在 VCAP 引脚上外接[电容](part:capacitor)（DS9405 图 13 及第 3.18.1 节）。
+
+实物串口可以在每一位的中间附近采样三次，取其中出现至少两次的电平（RM0090 第 30.3.3 节）。εmul 只在正中间采样一次。如果此时恰好出现短暂的毛刺，仿真中就可能读错这一位，而实物用另外两次采样仍可能判断正确。
+
+每个电路都有各自的程序。自己搭建电路时，展开示例下的*源代码*。选中 DD1，点击 *Firmware* 下的 *Code…*，用该程序替换 `main.c` 的内容，然后点击 **Compile**。
+
+点击 **Run**，再点击 TERM1 的 **COM** 标签打开 *Computer*。选择 **115200 8N1** 和 *Text*。发送命令时，在 **Send** 旁选择 *No line ending*，每次只输入一个字符，按 **Enter**，等芯片回复后再发下一条命令。
+
+## 示例
+
+<Example id="stm32f429zi-boot" title="复位后，终端一共收到了几个字节？">
+把 PA2 接到 TERM1 的 RX，TX 留空。在 NRST 和地之间接一个[按钮](part:pushbutton)。运行第一个程序，找到终端里的 `F429`。明明只有四个字符，为什么计数器显示 **RX 6 B**？因为程序还发送了一个回车符和一个换行符。
+
+按住 SW1，εmul 会在日志中标出 `DD1 reset · NRST low`。松开 SW1，芯片再次从闪存启动，终端收到第二行 `F429`，计数增至 **RX 12 B**。中间那条灰色的复位提示由 εmul 生成，因此没有计入接收字节数。
+</Example>
+
+<Example id="stm32f429zi-lamp" title="用串口命令点亮 LED">
+保留 PA2 到 RX 的连线，再把 TERM1 的 TX 接到 PA3。将 PA7 通过一个 470 Ω [电阻](part:resistor)接到红色 [LED](part:led) 的阳极，阴极接地。
+
+移除复位按钮，运行第二个程序。先发送 `x`，再发送 `1`。日志中绿色的字符是你发出的命令，在每条命令的下一行查看芯片的回复。
+
+| 发送 | 回复 | LED |
+| --- | --- | --- |
+| `x` | `?` | 保持原状态 |
+| `1` | `ON` | 亮 |
+| `0` | `OFF` | 灭 |
+
+程序通过写入 GPIO 端口的 `BSRR` 寄存器，把输出寄存器的第 7 位置位或清零。LED 亮起时，用探针测量 PA7，电压约为 3.23 V，流过 LED 的电流约为 2.94 mA。再发送一次 `x`，程序只回复消息，没有改写端口，所以 LED 仍然亮着。发送 `0` 就能让它熄灭。
+</Example>
+
+<Example id="stm32f429zi-sense" title="向芯片查询开关状态">
+保留两根串口连线，拆掉 LED 和电阻，在 PA7 和地之间接一个[开关](part:switch)。在开关两端并联[电压表](part:voltmeter)，正端接 PA7。第三个程序把 PA7 改为输入，并启用内部弱上拉。
+
+让 SW1 保持断开，发送半角问号 `?`，对照芯片的回复和 PV1 的读数。再闭合 SW1。表上的读数已经变了，日志里却仍是上次的回复。再发送一次 `?`，看看这次的回复。
+
+| SW1 | PV1 | 回复 |
+| --- | --- | --- |
+| 断开 | 3.29 V | `PA7=1` |
+| 闭合 | 约 825 nV | `PA7=0` |
+
+开关断开时，内部上拉使输入保持高电平。闭合后，开关将输入拉低，微小的电流在触点两端产生的压降不到一微伏。程序只在收到问号时才读取输入寄存器 `IDR` 的第 7 位，所以每条回复记录的都是查询那一刻的状态。
+</Example>

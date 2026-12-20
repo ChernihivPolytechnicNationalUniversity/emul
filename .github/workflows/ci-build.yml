@@ -194,6 +194,8 @@ jobs:
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: sh scripts/model-dates.sh
       - run: pnpm --filter emul-site build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:docs-tables
       - run: |
           html="$RUNNER_TEMP/html"
           mkdir -p "$html" && cp -r site/dist "$html/docs" && cp public/robots.txt public/llms.txt "$html/"

@@ -1,14 +1,76 @@
 ---
 title: "7-segment display, common cathode"
-description: "7-segment display, common cathode: Single-digit 7-segment display, common cathode. Pins, behaviour and limits of the simulated part in εmul."
+description: "Wire a Kingbright SC56-11 in εmul, turn a 1 into a 7 and use two ammeters to see why each segment needs its own resistor."
 part: seven-segment-cc
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="seven-segment-cc" />
 
+The difference between a **1** and a **7** is one bar across the top. To add that bar, connect pin **a** to the positive supply through a [resistor](part:resistor). The seven bars and the decimal point each have their own [LED](part:led). All eight cathodes share a connection called COM.
+
 ## Pinout
 
-<Pinout id="seven-segment-cc" />
+<Pinout id="seven-segment-cc" notes={{
+  a: "Top bar, anode.",
+  b: "Upper right bar, anode.",
+  c: "Lower right bar, anode.",
+  d: "Bottom bar, anode.",
+  e: "Lower left bar, anode.",
+  f: "Upper left bar, anode.",
+  g: "Middle bar, anode.",
+  DP: "Decimal point at the lower right. Drive its anode just like a bar.",
+  COM: "Common cathode. Pins 3 and 8 are joined inside the display. Either can carry the return current.",
+}} />
+
+## How it works
+
+Connect COM to [ground](part:ground). To light a bar, drive its pin high through a series resistor. Current enters the anode, flows through the LED and leaves through COM. A [common-anode display](part:seven-segment-ca) takes the opposite polarity.
+
+Each bar needs its own resistor because the current in COM is the **sum** of the currents in the lit bars. A single resistor in that return path limits the total. As you light more bars, they have to share it.
+
+To estimate the current in one branch, subtract the LED’s forward voltage $V_F$ from the drive voltage and divide by the resistance. The red SC56-11EWA typically drops 1.9 V at 10 mA. With a 5 V drive and 330 Ω, that gives
+
+$$
+I \approx \frac{5\ \text{V} - 1.9\ \text{V}}{330\ \Omega} \approx 9.4\ \text{mA}
+$$
+
+## In the simulator
+
+Select DS1 and open *Properties*. The *Part* setting picks a Kingbright model, its colour and its current–voltage curve. The default is SC56-11EWA. These datasheet values apply to **one segment** at 25 °C. The last column gives an absolute maximum.
+
+| Part | Colour | Typical $V_F$ at 10 mA | Max. DC current |
+| --- | --- | --- | --- |
+| SC56-11EWA | Red | 1.9 V | 30 mA |
+| SC56-11SRWA | Red | 1.8 V | 30 mA |
+| SC56-11GWA | Green | 2.0 V | 25 mA |
+| SC56-11SYKWA | Yellow | 1.95 V | 30 mA |
+| SC56-11CGKWA | Green | 2.0 V | 30 mA |
+
+*Ambient temperature* ranges from −40 to 85 °C and starts at 25 °C. It changes the allowable DC current. At 85 °C the model’s limit for SC56-11EWA falls to **5.15 mA**. The 9.4 mA branch above would then overload its segment. A failed segment goes open in εmul. The other segments can still light.
+
+Kingbright gives a curve of light output against temperature. εmul keeps the segment’s electrical curve fixed and omits this temperature effect on light output. The drawing helps you compare currents, but it cannot tell you how bright a particular display will look at 85 °C.
+
+## Examples
+
+<Example id="seven-segment-cc-one" title="Light the two bars on the right">
+Set the [DC source](part:dc-source) G1 to 5 V. Connect its positive terminal to **b** through R1 and to **c** through R2. Set both resistors to 330 Ω. Join the lower COM pin to the negative terminal and ground. Leave the upper COM pin free.
+
+Click *Run*. The two right bars form a **1**. Select each resistor and check *Readings*. Each drops about 3.11 V and carries 9.42 mA. Both currents return through the same wire at the bottom of DS1.
+</Example>
+
+<Example id="seven-segment-cc-seven" title="Turn 1 into 7 with a switch">
+Pause the simulation. Add a third branch through [switch](part:switch) SW1 and a 330 Ω resistor R3 to **a**. Put [ammeter](part:ammeter) PA1 before the split and PA2 in the branch feeding **b**. Click *Run* and close SW1. The top bar lights and the **7** appears. PA1 reads **28.206 mA**, three times the **9.402 mA** that PA2 measures.
+
+Click SW1 to open it. The top bar goes dark and the total falls to about 18.8 mA. PA2 still reads about 9.4 mA. With a separate resistor in each branch, the two right bars keep almost the same brightness.
+</Example>
+
+<Example id="seven-segment-cc-shared" title="What if all three bars share one resistor?">
+Try this comparison in εmul. Pause the simulation and insert a single 330 Ω resistor between COM and ground. Replace the three branch resistors with wires. Click *Run* and close SW1. Look at the paler **7**. PA1 reads **9.811 mA** for the whole display. Only **3.270 mA** flows through **b**.
+
+Open SW1. Watch PA2 rise to about **4.84 mA** as the two remaining bars brighten. The shared resistor now carries the current of just two bars. Real LEDs can also differ in forward voltage and divide the current unevenly. For a physical circuit, follow Kingbright’s recommendation and use a separate resistor for each segment.
+</Example>

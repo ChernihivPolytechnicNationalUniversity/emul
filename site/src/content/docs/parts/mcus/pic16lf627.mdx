@@ -1,14 +1,65 @@
 ---
 title: "PIC16LF627"
-description: "PIC16LF627: Low-voltage PIC16 MCU, 1K Flash. Pins, behaviour and limits of the simulated part in εmul."
+description: "Run a PIC16LF627 on 2.5 V in εmul. Read a switch on RB1, then measure how much load the internal pull-up can handle."
 part: pic16lf627
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pic16lf627" />
 
+How can an open [switch](part:switch) produce a 1? On the PIC16LF627, software can enable a weak pull-up that connects each PORTB input to the positive supply. These experiments use a 2.5 V [supply rail](part:supply), below the 3 V minimum of the [PIC16F627-04](part:pic16f627-04).
+
 ## Pinout
 
-<Pinout id="pic16lf627" />
+<Pinout id="pic16lf627" notes={{
+  "RA2": "AN2 comparator input or VREF output.",
+  "RA3": "AN3 comparator input or CMP1 output.",
+  "RA4": "T0CKI counts pulses for Timer0. Open-drain output, also used by CMP2.",
+  "RA5/MCLR": "Active-low reset in these programs. Input only, also accepts VPP during programming.",
+  "VSS": "Ground and reference for all pin voltages.",
+  "RB0": "Digital I/O or external interrupt input INT.",
+  "RB1/RX": "Input with a weak pull-up in both circuits. Also serial receive or data.",
+  "RB2/TX": "USART transmit or synchronous clock.",
+  "RB3/CCP1": "CCP1 capture input, compare output or PWM output.",
+  "RB4": "Digital I/O when low-voltage programming is off. Otherwise PGM.",
+  "RB5": "Digital I/O with interrupt on input change.",
+  "RB6": "Outputs the bit read on RB1. Also T1CKI, T1OSO or programming clock.",
+  "RB7": "Timer1 oscillator input or programming data.",
+  "VDD": "Supply, 2.0–5.5 V. The examples use 2.5 V.",
+  "RA6/OSC2": "Digital I/O with the clock setting used here. Also OSC2 or CLKOUT.",
+  "RA7/OSC1": "Digital I/O here. Other clock modes use it for OSC1, CLKIN or an external timing resistor.",
+  "RA0": "AN0 comparator input or digital I/O.",
+  "RA1": "AN1 comparator input or digital I/O.",
+}} />
+
+## How it works
+
+The PIC16LF627 is an 8-bit microcontroller with room for 1,024 instruction words. The **LF** version runs from 2.0 to 5.5 V and has a 4 MHz clock rating. In a digital input circuit two things happen in sequence. The voltage on the pin settles according to the connected components, then an input buffer turns that voltage into a bit.
+
+After reset, PORTB starts with its weak pull-ups disabled. Clearing bit 7 of `OPTION_REG` enables them together. Setting a pin to output turns off its own pull-up. In these examples RB1 stays an input. The program clears bit 6 of `TRISB` so RB6 can drive the bit it reads on RB1.
+
+## In the simulator
+
+Connect VSS to [ground](part:ground) and pull MCLR up to VDD through a 10 kΩ [resistor](part:resistor). Select DD1, open *Code*, put the program in `main.asm` and click *Compile*. Both circuits use the same program. Leave *Configuration word* blank so εmul uses `3F38` from the HEX image. It selects the internal 4 MHz oscillator and disables brown-out reset, whose typical threshold is 4 V. Click *Run* and check *SYSCLK* in DD1's inspector.
+
+εmul models the pull-up as 25 kΩ. Microchip specifies a current of 50–400 µA with the pin grounded at a 5 V supply ([DS40300C, D070](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=134)). The model uses the typical 200 µA at that test point. A real pull-up can give a different voltage under load.
+
+At 2.5 V the simulated RB1 input reads low below **0.375 V** and high above **1.425 V**. In between it keeps its previous state. These boundaries come from the TTL input limits D030 and D040. On hardware a voltage between them has no guaranteed logic value.
+
+## Examples
+
+<Example id="pic16lf627-contact" title="Read an open contact">
+Connect SW1 between RB1 and ground. Put one [voltmeter](part:voltmeter) on RB1 and another on RB6, both referenced to ground. With SW1 open, PV1 reads **2.494 V**. Even the meter draws a little current through the weak pull-up. The program reads a 1, so the output on PV2 reaches **2.500 V**.
+
+Close SW1 while the simulation runs. Both readings fall practically to zero. Select SW1 and check the current through the closed contact. The pull-up limits it to about 100 µA. Open SW1 to restore both high levels.
+</Example>
+
+<Example id="pic16lf627-divider" title="Which load changes the input bit?">
+Replace SW1 with a **47 kΩ** resistor to ground. Together with the internal pull-up it forms a voltage divider. PV1 now reads **1.629 V**, above the high input limit. PV2 still reads 2.500 V because the program copies just one bit.
+
+Change R2 to **3.3 kΩ** and run again. Predict the output from PV1 before looking at PV2. The input falls to about 0.291 V, below the low input limit, so RB6 goes low.
+</Example>

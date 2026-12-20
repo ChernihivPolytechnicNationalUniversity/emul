@@ -1,14 +1,59 @@
 ---
 title: "PIC16F628"
-description: "PIC16F628：8 位 PIC16 单片机，2K Flash。εmul 仿真元件的引脚、行为与限制。"
+description: "用 PIC16F628 搭建双阈值电压指示器，在 εmul 中读取 CMCON，用两只 LED 显示比较器的判断结果。"
 part: pic16f628
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pic16f628" />
 
+PIC16F628 可以判断一个电压是低于两个阈值、落在两者之间，还是高于两个阈值。两个比较器分别作出判断，一段短程序读取结果并用两只 [LED](part:led) 显示。
+
 ## 引脚
 
-<Pinout id="pic16f628" />
+<Pinout id="pic16f628" notes={{
+  VDD: "正电源。示例使用 5 V。",
+  VSS: "电源回路的地，也是测量引脚电压的参考点。",
+  RA0: "17 脚。模式 011 下是比较器 1 的负输入端。",
+  RA1: "18 脚。模式 011 下是比较器 2 的负输入端。",
+  RA2: "1 脚。模式 011 下是两个比较器共用的正输入端。",
+  RA3: "可作比较器输入 AN3 或比较器 1 的输出。",
+  RA4: "漏极开路输出。也可接收 Timer0 时钟或输出比较器 2 的结果。",
+  "RA5/MCLR": "配置字将 MCLR 接至内部高电平，这个引脚可用作数字输入。",
+  "RA6/OSC2": "可作振荡器输出或数字输入输出，功能由时钟模式决定。",
+  "RA7/OSC1": "可作振荡器输入或数字输入输出，功能由时钟模式决定。",
+  RB0: "数字输入输出或外部中断输入 INT。",
+  "RB1/RX": "7 脚。RA2 电压超过 RA0 时点亮红色 LED1。",
+  "RB2/TX": "串口发送输出或同步时钟线。",
+  "RB3/CCP1": "捕获输入、比较输出或 PWM 输出。",
+  RB4: "LVP 置一时用作低压编程输入 PGM。",
+  RB5: "设为输入时，电平变化可触发中断。",
+  RB6: "12 脚。RA2 电压超过 RA1 时点亮绿色 LED2。",
+  RB7: "可作 Timer1 振荡器输入或编程数据线。",
+}} />
+
+## 工作原理
+
+比较器的结果只有一位。未启用反相功能时，结果为一表示正输入端的电压高于负输入端。模式 `011` 下，两个比较器都用 RA2 作正输入。若 RA0 为 1 V，RA1 为 3 V，逐渐提高 RA2 的电压，超过下限时 C1OUT 先置位，超过上限后 C2OUT 也会置位。
+
+这两位是 CMCON 的第 6 位和第 7 位。CPU 检查它们，在工作寄存器里组合出一个新的输出字节，再把它写入 PORTB。这样，模拟输入引脚仍可用于测量。详见 [Microchip DS40300C 寄存器 9-1 和图 9-1](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=55)。
+
+## 在仿真器中
+
+VDD 接 5 V [电源](part:supply)，VSS [接地](part:ground)。在 *Code* 中编译汇编程序，保持 *Configuration word* 为空。程序给出的配置字是 `3F18`，因此 RA5 是数字输入，复位信号在芯片内部保持高电平。
+
+εmul 直接比较电路求解得到的输入电压。请选择与阈值有明显差距的测试点。实际比较器还存在输入失调和响应时间。初版 PIC16F628 在模式 `001` 下置位 CIS 时有一处缺陷，εmul 用保持 C1 上一次结果的方式来模拟。以下实验均采用模式 `011`。
+
+## 示例
+
+<Example id="pic16f628-compare" title="测试 RA0 上的一个阈值">
+将[直流源](part:dc-source) G1 设为 1 V、G2 设为 2 V。G1 同时连接 RA0 和 RA1，程序只检查 C1OUT。RA2 电压高于 RA0 时，RB1 通过一只 1 kΩ [电阻](part:resistor)驱动 LED1。用探针测量 RB1 相对 VSS 的电压，读数为 **4.79 V**。把 G2 降到 0.5 V 后重新运行，RB1 降到零，灯随之熄灭。此时正输入端的电压低于负输入端，比较结果已经从一变成了零。
+</Example>
+
+<Example id="pic16f628-window" title="区分三个电压区间">
+将两个阈值分开。G1 让 RA0 保持在 1 V，G2 让 RA1 保持在 3 V。现在由 G3 向 RA2 提供信号。先按图设为 **2 V**，这时只有红灯亮，说明信号介于两个阈值之间。再分别试 **0.5 V** 和 **3.25 V**。较低电压下两只灯都灭，较高电压下两只灯都亮。每次运行前先预测 CMCON 中哪几位会置位。
+</Example>

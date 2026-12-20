@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "weact-blackpill-f411",
+  "ws2812e"
+ ]
+}

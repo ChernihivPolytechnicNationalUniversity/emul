@@ -1,14 +1,63 @@
 ---
 title: "PIC16F627"
-description: "PIC16F627：8 位 PIC16 单片机，1K Flash。εmul 仿真元件的引脚、行为与限制。"
+description: "用 RA7 上的电阻设置 PIC16F627 的时钟，根据 Timer0 预测 LED 闪烁周期，再在 εmul 中改写配置字。"
 part: pic16f627
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="pic16f627" />
 
+初版 PIC16F627 只用一只外接[电阻](part:resistor)就能设置时钟频率。即使程序从未读取这个引脚，改变电阻也会改变程序运行的速度。
+
 ## 引脚
 
-<Pinout id="pic16f627" />
+<Pinout id="pic16f627" notes={{
+  VDD: "正电源。示例使用 5 V。",
+  VSS: "电源回路的地，也是测量引脚电压的参考点。",
+  RA0: "数字输入输出或比较器输入 AN0。",
+  RA1: "数字输入输出或比较器输入 AN1。",
+  RA2: "可作比较器输入 AN2 或参考电压输出 VREF。输出参考电压时将 TRISA 第 2 位置一。",
+  RA3: "可作比较器输入 AN3 或比较器 1 的输出。",
+  RA4: "漏极开路输出。也可接收 Timer0 时钟或输出比较器 2 的结果。",
+  "RA5/MCLR": "4 脚。R1 让复位输入保持高电平。",
+  "RA6/OSC2": "可作振荡器输出或数字输入输出，功能由时钟模式决定。",
+  "RA7/OSC1": "16 脚。在 ER 模式下，接到 VSS 的电阻决定振荡频率。",
+  RB0: "数字输入输出或外部中断输入 INT。",
+  "RB1/RX": "串口接收输入或同步数据线。",
+  "RB2/TX": "串口发送输出或同步时钟线。",
+  "RB3/CCP1": "9 脚。Timer0 每溢出四次，程序翻转一次输出。",
+  RB4: "LVP 置一时用作低压编程输入 PGM。",
+  RB5: "设为输入时，电平变化可触发中断。",
+  RB6: "可作 Timer1 时钟输入、Timer1 振荡器输出或编程时钟线。",
+  RB7: "可作 Timer1 振荡器输入或编程数据线。",
+}} />
+
+## 工作原理
+
+这颗 8 位单片机有 1024 个字的程序闪存。在外接电阻（ER）模式下，RA7 的偏置决定片内振荡器的频率。[PIC16F627A](part:pic16f627a) 的外部定时电路有所不同。它的 RC 模式需要一只接到 VDD 的电阻和一只接到 VSS 的[电容](part:capacitor)。
+
+Timer0 可以对指令周期计数。每个指令周期占四个振荡周期。这里预分频器每收到 256 个指令周期才让 Timer0 加一。八位计数器每计满 256 次就回到零。程序每等到四次溢出才翻转 RB3，因此一次完整的闪烁需要八次溢出。
+
+$$
+T_{\text{blink}} = \frac{8 \cdot 256 \cdot 256 \cdot 4}{f_{\text{osc}}}
+$$
+
+## 在仿真器中
+
+VDD 接 5 V [电源](part:supply)，VSS [接地](part:ground)，通过 R1 把 MCLR 拉高。在 *Code* 中编译示例的汇编程序，将 *Configuration word* 留空，采用程序中的 `3F3A`。运行时选中 DD1。*SYSCLK* 显示振荡器频率，*Fuses* 显示所选模式。
+
+εmul 采用 [Microchip DS40300C 表 14-3](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=96) 中的典型数值，在相邻数据点之间插值。实际 ER 振荡器还会受温度和漏电流影响。仿真速度可能变化，计时时请使用仿真时钟。
+
+## 示例
+
+<Example id="pic16f627-er-clock" title="预测 3 MHz 时的闪烁周期">
+沿着 R3 查看从 RA7 到地的连线。电阻为 **47 kΩ** 时，DD1 显示 **3 MHz**，时钟说明中也提到了 RA7 上的电阻。Timer0 约每 87.4 ms 溢出一次。四次溢出后红色 [LED](part:led) 熄灭，再过四次又亮起。用探针测 RB3 相对 VSS 的电压，从一个上升沿量到下一个上升沿，正好包括一次亮灯和一次灭灯，间隔约 **0.70 s**。
+</Example>
+
+<Example id="pic16f627-slow" title="不改程序也能切换时钟">
+把 R3 增大到 **220 kΩ**，面板现在显示 **800 kHz**。灯亮和灯灭各持续约 1.31 s，完整周期为 **2.62 s**。停止仿真，在 DD1 的 *Configuration word* 里填入 `3F38`，再运行。虽然电阻仍接在原处，单片机已经改用内部 4 MHz 时钟，周期缩短到约 0.52 s。重新选中芯片，查看时钟来源是否变成了内部振荡器。清空该字段即可恢复程序指定的 ER 模式。
+</Example>

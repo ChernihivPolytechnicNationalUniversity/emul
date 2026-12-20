@@ -1,14 +1,93 @@
 ---
 title: "Arduino Uno R3"
-description: "Arduino Uno R3：Arduino Uno 开发板，ATmega328P。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中从 ATmega328P 追踪信号到 Uno 排针，检测圆孔电源插座的供电状态，通过 USB 发送指令，再做一个反应计时器。"
 part: arduino-uno
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="arduino-uno" />
 
+Arduino Uno R3 上，插座里的长芯片 [ATmega328P](part:atmega328p) 负责运行你的程序。USB 接口旁的 ATmega16U2 负责在程序与计算机之间传送串口数据。用板上标有 **L** 的黄色 [LED](part:led) 就可以验证这两条信号路径。
+
 ## 引脚
 
-<Pinout id="arduino-uno" />
+<Pinout id="arduino-uno" notes={{
+  TX: "虚拟 USB 输出。接终端的 RX 就能收到程序发出的数据。",
+  RX: "虚拟 USB 输入。终端的 TX 从这里发送数据。",
+  "RX←0": "D0 通过 1 kΩ 电阻接收 USB 串口桥发来的数据。",
+  "TX→1": "D1 通过 1 kΩ 电阻向串口桥发送数据。",
+  "2": "D2，外部中断 INT0。计时器示例用它读取按键。",
+  "~3": "D3，PWM 输出 OC2B 或外部中断 INT1。",
+  "4": "D4，数字输入输出或定时器 0 的外部时钟输入。",
+  "~5": "D5，PWM 输出 OC0B。",
+  "~6": "D6，PWM 输出 OC0A。",
+  "7": "D7，数字输入输出。用于点亮计时提示灯。",
+  "8": "D8，定时器 1 的输入捕获端 ICP1。",
+  "~9": "D9，定时器 1 的 PWM 输出 OC1A。",
+  "~10": "D10，PWM 输出 OC1B 或 SPI 片选 SS。",
+  "~11": "D11，PWM 输出 OC2A 或 SPI 的 MOSI。",
+  "12": "D12，SPI 的 MISO，也接到 ICSP 第 1 脚。",
+  "13": "D13，SPI 时钟，也接到 L 灯缓冲器的输入端。",
+  GND: "所有排针共用的地线。",
+  AREF: "ADC 参考电压端，经 100 nF 电容接地。",
+  SDA: "I²C 数据线，与 A4 直连。",
+  SCL: "I²C 时钟线，与 A5 直连。",
+  NC: "空脚，无电气连接。",
+  IOREF: "向扩展板提供逻辑电平参考，与 5V 相连。",
+  RESET: "由 10 kΩ 电阻上拉。接地时处理器保持复位。",
+  "3.3V": "LP2985 输出。Arduino 规定此引脚的电流上限为 50 mA。",
+  "5V": "主电源轨，来自 USB 或稳压器。",
+  VIN: "圆孔插座经二极管 D1 后的稳压器输入端。",
+  A0: "ADC 通道 0，也可作数字引脚 14。",
+  A1: "ADC 通道 1，也可作数字引脚 15。",
+  A2: "ADC 通道 2，也可作数字引脚 16。",
+  A3: "ADC 通道 3，也可作数字引脚 17。",
+  A4: "ADC 通道 4、数字引脚 18 或 SDA。",
+  A5: "ADC 通道 5、数字引脚 19 或 SCL。",
+  MISO: "ICSP 返回控制器的数据，与 D12 共用。",
+  "+5V": "ICSP 电源，与 5V 共用同一条电源轨。",
+  SCK: "ICSP 时钟，与 D13 共用。",
+  MOSI: "ICSP 来自控制器的数据，与 D11 共用。",
+}} />
+
+## 工作原理
+
+在 [Uno 原理图](https://content.arduino.cc/assets/UNO-TH_Rev3e_sch.pdf)上沿着 D13 走，可以找到 PB5、SCK 插孔和放大器 U5B 的输入端。L 灯的电流由放大器提供。外接在 D13 上的负载则直接从 PB5 取电。串入[电流表](part:ammeter)读数时，要分清这两条路径。
+
+绿色 **ON** 指示灯接在 5 V [电源轨](part:supply)上。USB 通过[自恢复保险丝](part:polyfuse)和晶体管 T1 向这条电源轨供电。圆孔电源插座经过[二极管](part:diode) D1 接到 VIN，稳压器再把 VIN 降到 5 V。当 VIN 的一半高于 3.3 V 电源轨电压时，比较器 U5A 关断 T1。这时可以用圆孔插座供电，同时保留 USB 数据连接。
+
+## 在仿真器中
+
+εmul 以 16 MHz 运行 ATmega328P，并模拟供电线路、复位和串口桥。复位后程序直接运行，省去了 Optiboot 的启动等待。模型未运行 USB 芯片自身的固件，也不支持通过 ICSP 烧录。点击 USB 线旁的 COM 标签即可使用板载串口桥，无需另接[串口终端](part:serial-terminal)。
+
+模型中 3.3 V 稳压器的额定电流为 150 mA。实际接线时要看 Arduino 的[引脚图](https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf)，其中规定 3.3V 排针的电流上限为 **50 mA**。
+
+## 示例
+
+<Example id="arduino-uno-load" title="测量 D13 的负载电流">
+将电流表正端接到 D13，负端经过一个 1 kΩ [电阻](part:resistor)接到旁边的 GND 插孔。程序让 D13 保持高电平。L 灯亮起，电流表显示 **4.77 mA**，这是流经外接电阻的电流。为什么比按 5 V 估算的 5 mA 略小？用探针测量 D13 就会发现，接上负载后引脚电压约为 4.77 V。
+</Example>
+
+<Example id="arduino-uno-contacts" title="写入 A4，控制 SDA 上的灯">
+在 D2 与 GND 之间接入[按键](part:pushbutton)。在 AREF 左侧紧挨着它的插孔就是 SDA。从这里依次经过 470 Ω 电阻和绿色 LED 接到同一地线。程序将 A4 设为数字输出，并启用 D2 的内部上拉。松开按键时，分别测量下方排针的 A4 和上方排针的 SDA，两个位置都约为 **4.73 V**。按住按键，两处电压同时降至零，绿灯熄灭。两个插孔在板上通过同一条铜箔相连。
+</Example>
+
+<Example id="arduino-uno-jack" title="检测圆孔插座是否供电">
+保持 USB 连接。在 VIN 和 A0 之间接 20 kΩ 电阻，从 A0 到 GND 再接 10 kΩ 电阻。[电压表](part:voltmeter)并联在下方电阻两端。插入 **9 V** 圆孔电源插头。D1 上有压降，所以 VIN 约为 8.09 V，A0 约为 **2.69 V**。
+
+当 ADC 读数超过 450 时，程序点亮 L 灯。按此分压比和 5 V 参考电压计算，门限对应的 VIN 约为 6.6 V。拔出圆孔插头，输入[电容](part:capacitor-polarized)逐渐放电，表上读数随之下降。L 灯熄灭，绿色 ON 灯仍亮。程序检测的是 VIN，无法据此判断每个电源各自提供了多少电流。
+</Example>
+
+<Example id="arduino-uno-serial" title="通过 USB 向开发板发送命令">
+只放一块开发板。打开它的 COM 端口，设置为 **9600 波特、8N1**，选择 *Text*。先发送 `0` 确认 L 灯熄灭，再发送 `1`，程序点亮 L 灯并回复 `L on`。发送 `x`，可以看到 `Send 1 or 0`。处理错误命令的代码没有写入 D13，所以灯的状态保持不变。再发送 `0` 关灯。程序会忽略回车和换行字符，因此行尾符不会引发额外回复。
+</Example>
+
+<Example id="arduino-uno-reaction" title="制作反应计时器">
+把按键接在 D2 与 GND 之间，从 D7 串联 330 Ω 电阻和绿色 LED 接地。以 **9600 波特、8N1** 打开 USB 串口。按下并松开按键，计时器进入准备状态。看到绿灯亮起就再按一次。程序会输出从绿灯亮起到 D2 变为低电平之间经过的毫秒数。
+
+试着在灯亮之前就按下按键，看看串口是否显示 `Too soon`。每次试验的等待时间会变化。等待和计时都以仿真时钟为准。如果要与秒表对照，先看 **Pause** 旁显示的仿真速度。
+</Example>

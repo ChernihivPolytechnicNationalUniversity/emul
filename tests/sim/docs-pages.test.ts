@@ -9,6 +9,9 @@ import { docsDataSource, DOCS_DATA_PATH } from "../../scripts/lib/docs-data"
 import { getDef, loadAllDefs } from "@/schematic/registry"
 import { FAMILY_ZH } from "../../site/src/i18n"
 import { examples } from "@/schematic/examples"
+import { GRID } from "@/schematic/geometry"
+import type { ProjectLoader } from "@/schematic/projects"
+import { lessonProgram } from "../../site/src/firmware"
 import { linkedParts, mentions } from "../../site/src/part-mentions"
 
 const DOCS = path.resolve(import.meta.dirname, "../../site/src/content/docs")
@@ -248,6 +251,57 @@ describe.each(LOCALES)("docs pages ($name)", ({ dir, sections }) => {
     const expected = new Set(LIVE.map((p) => pageOf(dir, p.category, p.id)))
     const orphans = mdxUnder(path.join(DOCS, dir)).filter((f) => !expected.has(f)).map((f) => path.relative(DOCS, f))
     expect(orphans).toEqual([])
+  })
+})
+
+describe("board lessons", () => {
+  it("teaches each board with five or more programs, including originals and matching gallery projects where available", async () => {
+    await loadAllDefs()
+    const gallery = new Map<string, Map<string, ProjectLoader>>()
+    for (const example of examples) {
+      if (!example.projects?.length) continue
+      const doc = example.build(GRID)
+      for (const project of example.projects) {
+        const board = doc.objects.find(o => o.props?.ref === project.ref)?.def
+        if (!board) continue
+        if (!gallery.has(board)) gallery.set(board, new Map())
+        gallery.get(board)!.set(example.id, project.load)
+      }
+    }
+    const wrong: string[] = []
+    for (const board of LIVE.filter(p => p.category === "boards")) {
+      const available = gallery.get(board.id)
+      const localized = []
+      for (const { dir } of LOCALES) {
+        const file = pageOf(dir, board.category, board.id)
+        const tags = readFileSync(file, "utf8").match(/<Example\b[^>]*>/g) ?? []
+        const lessons = tags.map(tag => ({ id: /\bid="([^"]+)"/.exec(tag)?.[1] ?? "", app: /\bapp="([^"]+)"/.exec(tag)?.[1] }))
+        localized.push(lessons)
+        const label = `${dir}/${board.id}`
+        if (!lessons.some(l => !l.app)) wrong.push(`${label}: missing original lesson`)
+        if (available?.size && !lessons.some(l => l.app && available.has(l.app))) wrong.push(`${label}: missing gallery lesson`)
+        const programs = new Set<string>()
+        for (const { id, app } of lessons) {
+          if (app && !available?.has(app)) {
+            wrong.push(`${label}: ${id} links to ${app}, which does not program this board`)
+            continue
+          }
+          const program = await lessonProgram(id, app)
+          if (!program?.content.trim()) {
+            wrong.push(`${label}: ${id} has no code`)
+            continue
+          }
+          if (app) {
+            const files = await available!.get(app)!()
+            if (!files.some(f => f.path === program.path && f.content === program.content)) wrong.push(`${label}: ${id} code differs from ${app}`)
+          }
+          programs.add(program.content.trim())
+        }
+        if (programs.size < 5) wrong.push(`${label}: only ${programs.size} distinct programs`)
+      }
+      expect(localized[1], `${board.id}: lessons differ between languages`).toEqual(localized[0])
+    }
+    expect(wrong).toEqual([])
   })
 })
 

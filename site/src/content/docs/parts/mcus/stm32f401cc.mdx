@@ -1,14 +1,107 @@
 ---
 title: "STM32F401CC"
-description: "STM32F401CC: Cortex-M4F MCU, UFQFPN48. Pins, behaviour and limits of the simulated part in εmul."
+description: "Use the STM32F401CC to sink current through an LED and read a pushbutton. Measure the voltage at a GPIO pin with its internal pull-up enabled."
 part: stm32f401cc
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="stm32f401cc" />
 
+The STM32F401CC is a Cortex-M4F microcontroller with 256 KB of flash and 64 KB of SRAM. Its UFQFPN48 package brings out 36 general-purpose input and output pins (GPIOs). Try driving an [LED](part:led) and reading a [pushbutton](part:pushbutton) to see how a low voltage can mean either “on” or “pressed”.
+
 ## Pinout
 
-<Pinout id="stm32f401cc" />
+<Pinout id="stm32f401cc" notes={{
+  VDD: "Digital supply. One symbol pin covers package pins 24, 36 and 48.",
+  VDDA: "Analog supply. Connect to the same 3.3 V rail as VDD here.",
+  VBAT: "Backup supply. Both examples connect it to VDD.",
+  VSS: "Digital ground. One symbol pin covers package pins 23, 35 and 47.",
+  VSSA: "Analog ground. Connect to VSS here.",
+  NRST: "Pull low to reset. An internal pull-up holds it high when left open.",
+  BOOT0: "Tie low to boot from flash.",
+  PA0: "Button input. The program enables a pull-up on this pin.",
+  PA1: "ADC1 input 1 or TIM2 channel 2.",
+  PA2: "ADC1 input 2 or USART2 transmit.",
+  PA3: "ADC1 input 3 or USART2 receive.",
+  PA4: "ADC1 input 4 or SPI1 chip select.",
+  PA5: "Push-pull output. A low level lights the red LED in the first circuit.",
+  PA6: "ADC1 channel 6, SPI1 MISO or TIM3 channel 1.",
+  PA7: "ADC1 channel 7, SPI1 MOSI or TIM3 channel 2.",
+  PA8: "TIM1 channel 1 or clock output MCO1.",
+  PA9: "USART1 transmit or TIM1 channel 2.",
+  PA10: "USART1 receive or TIM1 channel 3.",
+  PA11: "USART6 transmit or TIM1 channel 4.",
+  PA12: "USART6 receive or TIM1 external trigger input.",
+  PA13: "Serial wire debug data (SWDIO) on the physical chip.",
+  PA14: "Serial wire debug clock (SWCLK) on the physical chip.",
+  PA15: "TIM2 channel 1 or SPI1 chip select.",
+  PB0: "ADC1 input 8 or TIM3 channel 3.",
+  PB1: "ADC1 input 9 or TIM3 channel 4.",
+  PB2: "BOOT1 input on the physical chip. Used for boot selection when BOOT0 is high.",
+  PB3: "SPI1 clock or TIM2 channel 2.",
+  PB4: "SPI1 MISO or TIM3 channel 1.",
+  PB5: "SPI1 MOSI or TIM3 channel 2.",
+  PB6: "High lights the green LED when the button is released.",
+  PB7: "I²C1 data or TIM4 channel 2.",
+  PB8: "I²C1 clock or TIM4 channel 3.",
+  PB9: "I²C1 data or TIM4 channel 4.",
+  PB10: "High lights the red LED while the button is down.",
+  PB12: "SPI2 chip select.",
+  PB13: "SPI2 clock.",
+  PB14: "SPI2 MISO.",
+  PB15: "SPI2 MOSI.",
+  PC13: "Backup domain GPIO. Do not use it to source current.",
+  PC14: "Low-speed clock input OSC32_IN. Do not use this pin to source current.",
+  PC15: "Low-speed clock output OSC32_OUT. Do not use this pin to source current.",
+  PH0: "External high-speed clock input OSC_IN.",
+  PH1: "External high-speed crystal connection OSC_OUT.",
+}} />
+
+## How it works
+
+A push-pull output can carry current in either direction. Drive the pin high and it can supply current to a load connected to [ground](part:ground). Drive it low and it can sink current from a load connected to the positive [supply rail](part:supply). The second arrangement is *active low*.
+
+To use PA5 as an output, enable the port A clock in `RCC->AHB1ENR`. The program can then choose the initial level before it enables the driver. The output latch holds that level even while the CPU sleeps. [RM0368, section 8.4](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=160) describes the GPIO registers.
+
+| Register | Action on port A |
+| --- | --- |
+| `BSRR` | Write 1 to bit 21 to clear PA5 |
+| `BSRR` | Write 1 to bit 5 to set PA5 |
+| `MODER` | Select input or output mode |
+| `PUPDR` | Select the input pull-up |
+| `IDR` | Read the pin levels |
+
+In input mode the output driver disconnects. A pull-up gives the input a known high level when the button is open. Closing the button provides a much lower resistance to ground, so the input reads zero.
+
+## In the simulator
+
+Connect VDD, VDDA and VBAT to 3.3 V, and VSS, VSSA and BOOT0 to ground. Leave NRST open. Both programs run on the 16 MHz internal clock (HSI). The chip supports up to 84 MHz with a different clock configuration.
+
+εmul models a push-pull driver with 25 Ω of resistance. With current flowing into PA5, a probe will therefore read a small positive voltage even when the output is low. The model runs GPIO firmware but leaves out the ST system bootloader, USB OTG and SDIO.
+
+### Model and datasheet
+
+εmul uses a fixed 40 kΩ pull-up on PA0. [DS9716, page 90](https://www.st.com/resource/en/datasheet/stm32f401cc.pdf#page=90) gives a range of 30 to 50 kΩ with the input at ground. The symbol also groups the repeated supply pins and omits `VCAP_1` at pin 22. For a physical board, use the full UFQFPN48 pin list in Table 8 and the datasheet's power supply circuit.
+
+## Examples
+
+<Example id="stm32f401cc-sink" title="A low output lights the LED">
+Follow the current from 3.3 V through the [ammeter](part:ammeter), the 470 Ω [resistor](part:resistor) R1 and LED1 to PA5. The cathode marked K faces the chip. The meter reads 2.943 mA. Multiply that by the driver's 25 Ω and you get about 74 mV, just what a probe on PA5 reads. The pin is sinking current.
+
+Select DD1 and open *Code…*. Change `LIGHT_ON` from `1` to `0`, choose *Compile* and run again. The program now sets bit 5 in the output latch. PA5 rises to 3.30 V, the meter falls to nearly zero and LED1 goes dark.
+</Example>
+
+<Example id="stm32f401cc-pullup" title="Read a button with the internal pull-up">
+Watch the [voltmeter](part:voltmeter) PV1 across SW1. The open button leaves PA0 high. PV1 draws a little current through the pull-up, which explains why the reading falls just short of 3.3 V. Hold SW1 down to pull PA0 to ground, then release it.
+
+| SW1 | PV1 | Bit 0 of `IDR` | Lit LED |
+| --- | --- | --- | --- |
+| Released | 3.287 V | 1 | Green on PB6 |
+| Pressed | Near 0 V | 0 | Red on PB10 |
+
+Every millisecond the program reads PA0 and writes once to `GPIOB->BSRR` to set one output high and the other low. Both LED cathodes now go to ground, so the high output supplies the current.
+</Example>

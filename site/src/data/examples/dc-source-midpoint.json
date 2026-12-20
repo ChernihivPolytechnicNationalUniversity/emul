@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "voltmeter"
+ ]
+}

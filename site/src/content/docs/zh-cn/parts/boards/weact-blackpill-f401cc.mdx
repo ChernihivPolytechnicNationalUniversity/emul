@@ -1,14 +1,114 @@
 ---
 title: "WeAct Black Pill F401CC"
-description: "WeAct Black Pill F401CC：STM32F401CC。εmul 仿真元件的引脚、行为与限制。"
+description: "在 εmul 中用 WeAct Black Pill F401CC 学习数字逻辑。先观察板载 LED 的波形，再用两个开关控制一盏灯，最后用七段数码管显示按键次数。"
 part: weact-blackpill-f401cc
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="weact-blackpill-f401cc" />
 
+WeAct Black Pill F401CC 上的蓝色 [LED](part:led) 在引脚为低电平时点亮。按下 *KEY* 也会把一个引脚拉低。利用这两个信号，接线前就能测试 [STM32F401CC](part:stm32f401cc) 的一个输入和一个输出。
+
 ## 引脚
 
-<Pinout id="weact-blackpill-f401cc" />
+<Pinout id="weact-blackpill-f401cc" notes={{
+  "5V": "USB 电源经过 D4 后接到这里，两个 5V 引脚相通。",
+  "G": "地线回路。两个 G 引脚都与调试排针上的 GND 相通。",
+  "3V3": "稳压后的 3.3 V。三个引脚相通，计数器用它给 COM 供电。",
+  "B10": "I²C2 时钟或 TIM2 通道 3。",
+  "B2": "BOOT1。板载 10 kΩ 下拉电阻使它在复位时保持低电平。",
+  "B1": "ADC1 输入 9 或 TIM3 通道 4。",
+  "B0": "ADC1 输入 8 或 TIM3 通道 3。",
+  "A7": "SPI1 数据输出，接预留的闪存焊盘。也可作 ADC1 输入 7。",
+  "A6": "两个实验中接 SW1。也可从闪存焊盘接收 SPI1 数据。",
+  "A5": "预留闪存的 SPI1 时钟，也可作 ADC1 输入 5。",
+  "A4": "预留 SPI 闪存的片选，低电平有效。",
+  "A3": "USART2 接收或 ADC1 输入 3。",
+  "A2": "异或控制灯的 SW2 输入，也可作 USART2 发送端。",
+  "A1": "ADC1 输入 1 或 TIM2 通道 2。",
+  "A0": "按下 KEY 时经 330 Ω 接地。请启用内部上拉。",
+  "R": "复位输入，按下 NRST 将它拉低。",
+  "C15": "接 32.768 kHz 晶体的振荡输出端。",
+  "C14": "接 32.768 kHz 晶体的振荡输入端。",
+  "C13": "板载蓝灯，输出低电平时点亮。",
+  "VB": "备用电源输入。D1 还可以从 3V3 给备份域供电。",
+  "B12": "异或控制灯、交通红灯、RGB 的绿色通道或数码管 g 段。",
+  "B13": "SPI2 时钟。",
+  "B14": "计数器中接 f 段，也可作 SPI2 MISO。",
+  "B15": "交通黄灯、RGB 的蓝色通道或数码管 e 段。",
+  "A8": "时钟输出 MCO1 或 TIM1 通道 1。",
+  "A9": "USART1 发送或 TIM1 通道 2。",
+  "A10": "USART1 接收或 TIM1 通道 3。",
+  "A11": "USB-C 接口的 USB D− 数据线。",
+  "A12": "USB-C 接口的 USB D+ 数据线。",
+  "A15": "TIM2 通道 1 或 SPI1 片选。",
+  "B3": "数码管 d 段。计数程序把这个调试引脚改为通用输出。",
+  "B4": "TIM3 通道 1 或 SPI1 MISO。",
+  "B5": "计数器中接 c 段，也可作 SPI1 MOSI。",
+  "B6": "交通绿灯或 RGB 的红色通道，也可作 I²C1 时钟。",
+  "B7": "计数器中接 b 段，也可作 I²C1 数据线。",
+  "B8": "I²C1 时钟或 TIM4 通道 3。",
+  "B9": "计数器中接 a 段，也可作 I²C1 数据线。",
+  "DIO": "调试排针上的 SWD 数据线。",
+  "SCK": "调试排针上的 SWD 时钟线。",
+  "GND": "调试排针上的地线，和两个 G 引脚相通。",
+}} />
+
+## 工作原理
+
+开发板给单片机提供 3.3 V 电源，通过两排长排针引出单片机的引脚。将 USB-C 接口朝左放置，上排是 P1，下排是 P2，两排的第 1 脚都靠近 USB 接口。板上用的是简写，**A0** 对应程序中的 PA0，**B12** 对应 PB12。
+
+对照 [WeAct V3.1 原理图](https://raw.githubusercontent.com/WeActStudio/WeActStudio.MiniSTM32F4x1/master/Hardware/MiniF4x1Cx_V31%20SchDoc.pdf)，可以找到以下两条通路。
+
+- **输入。** 程序启用芯片内部的上拉，让 A0 保持高电平。按下 KEY，A0 通过 330 Ω [电阻](part:resistor)[接地](part:ground)，程序就会读到零。
+- **输出。** C13 输出低电平时，电流从 3V3 经过 1.5 kΩ 电阻和蓝色 LED 流入 C13。C13 输出高电平时蓝灯熄灭。红色 PWR 电源指示灯另有一条通向 3V3 的支路。
+
+F401CC 有 256 KB 闪存和 64 KB SRAM。第一个实验用板上的 25 MHz [晶体](part:crystal)给锁相环（PLL）提供参考时钟，产生 84 MHz 的系统时钟。其余四个程序使用内部 16 MHz 时钟，并设置 SysTick 每毫秒唤醒处理器一次。
+
+## 在仿真器中
+
+保持 USB-C 连接。运行示例库中的闪灯电路时，以 G 为参考，分别用探针测量 **5V** 和 **3V3**。前者是 USB 电源经过[二极管](part:diode)后的电压，约 4.78 V。后者是稳压后的电压，约 3.30 V。断开 USB-C，PWR 会熄灭。重新接上即可恢复供电。
+
+选中 U1 查看 *SYSCLK*。需要修改程序时，打开 *Code*。编辑后点击 *Compile* 并重新运行。εmul 模拟了板上的按键和启动时钟。可选的 SPI 闪存焊盘在模型中留空，模型也没有实现 SWD 编程协议和 USB DFU 引导程序。
+
+## 示例
+
+<Example id="weact-blackpill-f401cc-blink" title="测量 C13 闪烁一次的时间" app="blackpill-f401cc-blink">
+打开示例库中的电路，先松开 KEY。按 **O** 打开 *Scope*，再按 **M**，点击 C13。点击图钉按钮（*Hold as channel*），将时基设为 **200 ms/div**，再选 *Trig*。上图的波形中，每段低电平持续约 500 ms。蓝灯亮起时，C13 的电压约为 **7.6 mV**。相邻上升沿相隔五格，说明一次完整的亮灭周期约为一秒。
+
+按 Escape 退出探针工具，按住 KEY。程序在每次翻转电平后读取 A0，因此可能需要等当前这次延时结束。对照下方的波形，可以看到电平约每 100 ms 翻转一次。此时完整的亮灭周期约为 **200 ms**，正好占一格。
+</Example>
+
+<Example id="weact-blackpill-f401cc-xor" title="用两个开关控制一盏灯">
+从 A6 和 A2 各接一个[开关](part:switch)到 G。程序启用两个输入的内部上拉，把触点闭合记为 1。异或运算 `sw1 ^ sw2` 使 LED1 只在恰好有一个开关闭合时亮起。
+
+图中 SW1 的触点连成一条直线，表示闭合，SW2 则断开。用探针测量 A6、A2 和 B12，电压应分别约为 **0 V、3.30 V 和 3.20 V**。此时拨动任一开关，灯就会熄灭。把 `sw1 ^ sw2` 改成 `sw1 & sw2` 并重新编译。现在两个开关都闭合时 LED1 才亮。
+</Example>
+
+<Example id="weact-blackpill-f401cc-traffic" title="给三盏交通灯定时">
+每只 LED 各串联一只 330 Ω 电阻，三个阴极都接回 G。观察仿真时钟，对照下表看程序按什么顺序点亮三盏灯。程序只需写一次 `GPIOB->BSRR`，就能把一个输出拉高，同时将另外两个输出拉低。
+
+| 灯 | 引脚 | 持续时间 | 点亮时的电流 |
+| --- | --- | --- | --- |
+| 红 | B12 | 1.5 s | 4.06 mA |
+| 绿 | B6 | 2.0 s | 3.52 mA |
+| 黄 | B15 | 0.5 s | 3.79 mA |
+
+选中电阻查看电流。三种颜色的 LED 正向压降各不相同。把 `show(RED, 1500)` 改为 `show(RED, 500)`，红灯连续两次亮起的间隔便从 **4 s 缩短到 3 s**。
+</Example>
+
+<Example id="weact-blackpill-f401cc-colours" title="按一次换一种颜色">
+把 [RGB LED](part:rgb-led) 的公共阴极 K 接到 G。起初灯为红色。用探针测量 A0，松开 KEY 时约为 3.30 V，按下时约为 27 mV。按住 KEY 半秒，灯变成绿色并保持不变。表达式 `down && !was_down` 只在刚检测到按下动作的那一次采样中成立。继续按住时，后面的采样不会再改变颜色序号。
+
+松开再按一次，灯变成蓝色。查看 R2 的电流，约为 **2.60 mA**。在这个符号上，无论哪种颜色亮起，光斑都画在中间的支路上。要判断哪条支路正在工作，可以沿着电流路径看。交换 `colours[]` 中 GREEN 和 BLUE 的位置，重新编译后，第一次按键就会变成蓝色。
+</Example>
+
+<Example id="weact-blackpill-f401cc-digit" title="从八开始计数，观察回零">
+将[共阳极数码管](part:seven-segment-ca)的 COM 接到 3V3。a 到 g 每段各串联一只 470 Ω 电阻。程序从 **8** 开始显示，便于同时检查七个发光段。每个点亮的段都有约 **3.13 mA** 电流流入低电平输出引脚。
+
+按住 A6 上的外接[按钮](part:pushbutton)，计数值变成 **9** 后保持不变。松开再按一次，显示 **0**，这时只有中间一段熄灭。程序连续 20 次采样得到一致的新状态后，才确认一次按下或松开，约需 20 ms。这样就能滤掉触点稳定前的短暂变化。把 `unsigned count = 8` 改为 `unsigned count = 0`，即可从零开始计数。
+</Example>

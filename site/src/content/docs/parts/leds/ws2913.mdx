@@ -1,14 +1,71 @@
 ---
 title: "WS2913"
-description: "WS2913: 3-channel 16-bit LED driver. Pins, behaviour and limits of the simulated part in εmul."
+description: "Decode a WS2913 frame in εmul and compare the currents of two identical LEDs at the same 16-bit PWM level with different gains."
 part: ws2913
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ws2913" />
 
+The WS2913 drives three external [LEDs](part:led) from one data line. You can dim each LED in two ways. The **gain** sets the current while the output is on. The **level** sets how long it stays on in each cycle.
+
 ## Pinout
 
-<Pinout id="ws2913" />
+<Pinout id="ws2913" notes={{
+  DIN: "Pin 6. Serial data from the board or the preceding driver's DO.",
+  SET: "Pin 7. Connect to VDD for 16-bit PWM. Leaving it open selects 8-bit PWM on the chip.",
+  OUTR: "Pin 1. Constant-current sink for the red channel. Connect the LED cathode here.",
+  OUTG: "Pin 2. Constant-current sink for the green channel. Connect the LED cathode here.",
+  OUTB: "Pin 3. Constant-current sink for the blue channel. Connect the LED cathode here.",
+  DO: "Pin 5. Data to the next driver's DIN. Leave open on the last driver.",
+  VDD: "Pin 8. Logic supply. Feed it from 5 V through 150 Ω.",
+  GND: "Pin 4. Common return for data and power. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+Each output draws current through its LED to GND. The driver uses pulse-width modulation (PWM) at 2 kHz. With SET tied to VDD, the 16-bit level gives 65,536 choices of duty cycle. In hexadecimal, `0000` keeps the output off, `8000` turns it on for about half of each cycle and `ffff` keeps it on continuously.
+
+Both the gain and the level data travel in **red, green, blue** order, most significant bit first. The gain word contains three 5-bit codes followed by a check bit set to one. Each driver takes one 48-bit word of levels and forwards the remaining words through DO.
+
+Allow at least 1.25 µs per bit. A zero starts with 220–380 ns high and a one with 580–1000 ns high. Both end with 580–1000 ns low. After the last bit, hold DIN low for more than 280 µs to update the outputs together.
+
+## In the simulator
+
+Select the driver and open *LEDs*. Under *Input*, compare the high voltage on DIN with the threshold $0.55 V_{\mathrm{DD}}$. The *gain* line shows decimal codes from 0 to 31. The row below shows the hexadecimal levels. *Supply* gives the driver's own current of 0.8 mA. Select each LED to measure its current.
+
+### Model and datasheet
+
+[Worldsemi's frame diagram](https://www.world-semi.com/downloads/datasheets/en/ws2913-v1.6.pdf#page=4) shows the 48-bit words but leaves the position of the gain word unspecified. εmul puts one **16-bit gain header** at the start of the frame. Each driver reads and forwards it. The model ignores the check bit and still uses 16-bit levels if SET is open.
+
+In a chain, DO stays low while the driver takes its own 48 bits. At 1.25 µs per bit this adds 60 µs after the header. The next simulated driver can flag *T1L long* even when the board sends valid pulses.
+
+εmul scales the current in equal steps up to 17.36 mA. [The gain table](https://www.world-semi.com/downloads/datasheets/en/ws2913-v1.6.pdf#page=5) has slightly uneven steps. At code 8 it gives 4.68 mA, compared with 4.48 mA in εmul. The model also omits channel mismatch and the staggered turn-on of the outputs.
+
+The VDD pin hint in εmul says to use at most 100 Ω at 5 V. [Worldsemi's 5 V circuit](https://www.world-semi.com/downloads/datasheets/en/ws2913-v1.6.pdf#page=6) allows 100 Ω and recommends 150 Ω. Both examples use the recommended 150 Ω [resistor](part:resistor) feeding VDD. They omit the 1 µF [capacitor](part:capacitor) across VDD and GND and the series resistors on the data and LED lines.
+
+## Examples
+
+<Example id="ws2913-red" title="Read the 64 bits that light one LED">
+Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN. In both circuits the wire from SET to VDD crosses the A8 wire without a dot, so the wires are separate. Select U2. Under *Input*, A8's 3.30 V high clears the 2.56 V threshold.
+
+A8 sends `f8 01 ff ff 00 00 00 00`. Under *Frames*, the 16 bits passed on are the header `11111 00000 00000 1`. Only red has a nonzero gain, 31.
+
+The remaining bytes read `R ffff G 0000 B 0000`. Follow the current from 5V through LED1 into OUTR and back through GND to G. This path bypasses R1. Select LED1 to see 17.36 mA flowing continuously.
+</Example>
+
+<Example id="ws2913-gain" title="Why is the lower LED dimmer at the same level?">
+Connect a second red LED to OUTB so you can compare two identical LEDs. The board now sends `f8 11 ff ff 00 00 ff ff`. Both R and B read `ffff`, so both outputs conduct for the entire cycle. The B field controls the lower LED, whose colour comes from the LED itself.
+
+Split the header into `11111 00000 01000 1`. The B gain is only 8. Select LED2 to check the predicted current.
+
+$$
+I_{\mathrm{LED2}} = 17.36\ \mathrm{mA} \times \frac{8}{31} = 4.48\ \mathrm{mA}
+$$
+
+In *Code*, change the second byte of `frame` from `0x11` to `0x01`. Click *Compile* and run again. LED2 goes dark because its gain falls to zero, even though its level still reads `ffff`.
+</Example>
