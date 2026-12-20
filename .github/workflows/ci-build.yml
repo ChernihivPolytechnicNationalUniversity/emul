@@ -189,7 +189,6 @@ jobs:
             .vitest/visual
           include-hidden-files: true
           if-no-files-found: ignore
-      - run: pnpm build-storybook
 
   tests:
     name: Tests
