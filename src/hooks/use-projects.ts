@@ -29,6 +29,7 @@ type Message = { id: string; at: number } | { list: true }
 export type Projects = {
   current: ProjectMeta | null
   list: ProjectMeta[]
+  returning: boolean
   shared: boolean
   keep: (doc: Schematic) => Promise<void>
   visit: (name: string, doc: Schematic) => Promise<void>
@@ -89,6 +90,7 @@ export function announceUpgrade(notes: readonly string[]) {
 export function useProjects(load: (doc: Schematic) => void, landing?: Landing): Projects {
   const [current, setCurrent] = React.useState<ProjectMeta | null>(null)
   const [list, setList] = React.useState<ProjectMeta[]>([])
+  const [returning, setReturning] = React.useState(false)
   const [shared, setShared] = React.useState(false)
   const viewing = React.useRef(false)
   const meta = React.useRef<ProjectMeta | null>(null)
@@ -306,6 +308,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
   const boot = useEvent(async () => {
     const all = await listProjects()
     setList(all)
+    setReturning(all.length > 0)
     track("visit", { entry: entryKind(), returning: all.length > 0 })
     const shareId = sharedId()
     if (shareId && (await view(shareId))) return
@@ -405,5 +408,5 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
     [flush],
   )
 
-  return { current, list, shared, keep, visit, ready: current !== null, onChange, create, open, rename, duplicate, remove, read }
+  return { current, list, returning, shared, keep, visit, ready: current !== null, onChange, create, open, rename, duplicate, remove, read }
 }

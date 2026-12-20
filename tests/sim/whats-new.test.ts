@@ -8,6 +8,8 @@ const today = new Date("2026-12-20T12:00:00Z")
 describe("what's new", () => {
   it("shows nothing on a first visit", () => {
     expect(unseen([f("a", "2026-12-19")], null, today)).toEqual([])
+    expect(unseen([f("a", "2026-12-19")], null, today, true).map((x) => x.id)).toEqual(["a"])
+    expect(unseen([f("old", "2026-06-01")], null, today, true)).toEqual([])
   })
 
   it("shows features released since the last visit, newest first", () => {
