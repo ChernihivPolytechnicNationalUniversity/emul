@@ -127,6 +127,9 @@ class TerminalInstance {
   /** Edges the terminal's own TX line goes through (for the analog level), and its current level. */
   txEdges: Edge[] = []
   txLevel = true
+  /** Direct receivers whose inputs can follow both levels of the current burst. */
+  directRx: TerminalInstance[] | undefined
+  txPad = -1
   /** Loop time the TX line is busy until. */
   txBusyUntil = 0
   /** What crossed the line since the last snapshot, stamped, for the PC's terminal view. */
@@ -1222,7 +1225,10 @@ export class SimLoop {
         })
       : []
     for (const s of pulseSources) netFor(root(s.node)).source = true
+    const driver = (object: string, node: string) =>
+      engine?.net.elements.findIndex((el) => el.kind === "GPIO" && el.object === object && el.nodeKey === node) ?? -1
     for (const t of this.terminals.values()) {
+      t.txPad = driver(t.object, "TX")
       t.rxNet = engine?.net.pinNet.get(pinKey(t.object, "RX"))
       t.txNet = engine?.net.pinNet.get(pinKey(t.object, "TX"))
       if (t.txNet !== undefined) netFor(root(t.txNet)).terminal = true
@@ -1238,6 +1244,7 @@ export class SimLoop {
       const node = (pin: string) => engine?.net.pinNet.get(pinKey(port.board, pin)) ?? engine?.net.nodeNet.get(pinKey(port.board, pin))
       port.rxNet = rx && node(rx.id)
       port.txNet = tx && node(tx.id)
+      if (tx) port.txPad = driver(port.board, tx.hostDriver ?? tx.id)
       if (port.rxNet !== undefined) netFor(root(port.rxNet)).rx.push(port)
       // The TX net joins the exact-time path once the PC has sent something: until then the bridge
       // just idles it high, which the solver shows (and a pad's pull against it) as it is.
@@ -1256,6 +1263,7 @@ export class SimLoop {
           if (net === undefined) continue
           for (const t of this.terminals.values()) {
             if (pin.hostSerial === "out" && t.txNet === net) {
+              t.txPad = driver(obj.id, pin.hostDriver ?? pin.id)
               this.bridgeTerminal.set(pinKey(obj.id, pin.id), t)
               this.hostedTerminals.add(t.object)
             }
@@ -1651,12 +1659,14 @@ export class SimLoop {
         const node = engine.net.pinNet.get(pinKey(t.object, pin))
         if (node !== undefined) pins.add(node)
       }
-    // A bridge's ends are digital pins too, wired or not: an Uno's 16U2 reaches D0/D1 through RN4's
-    // 1 kΩ, and the port has to hear the pad's edges through it as a terminal on those pins would.
+    // A board's USB bridge reaches the header through series resistors (e.g. RN4 on
+    // the Uno). A D0–D1 jumper must still work without firmware, when there are no
+    // MCU inputs above to identify the digital pins on the far side of the resistors.
     for (const port of this.ports.values())
       for (const pin of getDef(this.doc.objects.find((o) => o.id === port.board)?.def ?? "")?.pins ?? []) {
-        if (!pin.hostSerial) continue
-        const node = engine.net.pinNet.get(pinKey(port.board, pin.id)) ?? engine.net.nodeNet.get(pinKey(port.board, pin.id))
+        if (!pin.hostSerial && !(pin.mcu && pin.kind === "digital" && !this.mcus.has(port.board))) continue
+        const key = pinKey(port.board, pin.id)
+        const node = engine.net.pinNet.get(key) ?? (pin.hostSerial ? engine.net.nodeNet.get(key) : undefined)
         if (node !== undefined) pins.add(node)
       }
     const digital = new Set([...pins].filter((n) => n !== GROUND).map(find))
@@ -2074,16 +2084,29 @@ export class SimLoop {
     return t
   }
 
-  /** When the next frame can start: after the line's queue, and past a step a worker core may already be running. */
+  /** Allow a step for initial power-up, then one to establish the idle level.
+   * A worker core may already be running the next step. */
   private txStart(t: TerminalInstance): number {
-    return Math.max(t.txBusyUntil, this.engine!.time + DT * (this.spawnCore ? 3 : 1))
+    return Math.max(3 * DT, t.txBusyUntil, this.engine!.time + DT * (this.spawnCore ? 3 : 1))
   }
 
   private queueTx(t: TerminalInstance, edges: Edge[]) {
+    if (!t.txEdges.length) t.directRx = undefined
     t.txEdges.push(...edges)
-    // The terminal is the only driver of its TX net: the edges are the levels, ahead of time.
+    // MCU pads accept the whole burst ahead of time.
     const net = this.digitalNet(t.txNet)
-    if (net) for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
+    if (net && net.node !== GROUND && !net.driven())
+      for (const e of edges) for (const p of net.pads) p.inst.drive(p.pad, e.level, e.time - p.inst.offset)
+  }
+
+  /** Check the swing at the first edge of a burst, once the idle circuit has
+   * been solved. Both levels must get through any series resistors to RX. */
+  private directReceivers(t: TerminalInstance, net: DigitalNet) {
+    if (net.node === GROUND || net.driven()) return []
+    return net.rx.filter((rx) => {
+      const levels = this.engine!.padLevels(t.txPad, rx.rxNet!)
+      return levels && levels.low <= LOGIC_LOW && levels.high >= LOGIC_HIGH
+    })
   }
 
   /**
@@ -2377,13 +2400,20 @@ export class SimLoop {
         port.pulseUntil = 0
         this.padsDirty = true
       }
-    for (const t of [...this.terminals.values(), ...this.ports.values()]) {
+    const terminals = [...this.terminals.values(), ...this.ports.values()]
+    for (const t of terminals) {
       while (t.txEdges.length && t.txEdges[0].time <= time) {
         this.padsDirty = true
         const e = t.txEdges.shift()!
         t.txLevel = e.level
         const net = this.digitalNet(t.txNet)
         if (net) {
+          // MCU pads already got these edges in queueTx. A directly wired RX (including
+          // loopback) needs the same bit times, not the level at the end of the step.
+          if (net.rx.length) {
+            t.directRx ??= this.directReceivers(t, net)
+            if (!net.driven()) for (const rx of t.directRx) if (net.rx.includes(rx)) rx.decoder.edge(e)
+          }
           for (const probe of net.logic) this.logEdge(probe, e.level, e.time)
           if (net.parts.length) {
             net.level = e.level
@@ -2394,12 +2424,17 @@ export class SimLoop {
           }
         }
       }
+    }
+    // Deliver every sender's edges before sampling any receiver's stop bit. Several
+    // bits can fall in one step, and the receiving port may precede the sender.
+    for (const t of terminals) {
+      const port = this.ports.get(t.object)
+      if (port && (!port.open || !this.portPlugged(port))) {
+        t.decoder.rearm()
+        continue
+      }
       // A core in a worker hands its edges over a step late: the decoder stays a step behind them.
       t.decoder.poll(this.pipelined ? time - DT : time)
-      // A port hears nothing while its board's USB is out: the bridge is not on the PC.
-      // A port the PC has not opened hears nothing either.
-      const port = this.ports.get(t.object)
-      if (port && (!port.open || !this.portPlugged(port))) t.decoder.words.length = 0
       if (t.decoder.words.length) {
         // Characters only: a frame with a parity or framing error, or a break, is counted, not shown.
         const bytes = t.decoder.words.filter((w) => !w.break && !w.framingError && !w.parityError).map((w) => w.value & 0xff)
@@ -2480,7 +2515,17 @@ export class SimLoop {
     const term = this.terminals.get(object)
     if (term) {
       const hosted = () => this.hostedTerminals.has(object)
-      return node === "TX" ? () => (hosted() ? null : term.txLevel ? "high" : "low") : node === "RX" ? () => (hosted() ? null : "pullup") : () => null
+      if (node === "TX") return () => {
+        if (hosted()) return null
+        // Connect the virtual console after the initial power-up step. Driving
+        // 3.3 V before the Uno's supply has risen trips D0's VCC + 0.5 V limit.
+        if (this.engine!.time < DT) {
+          this.padsDirty = true
+          return null
+        }
+        return term.txLevel ? "high" : "low"
+      }
+      return node === "RX" ? () => (hosted() ? null : "pullup") : () => null
     }
     const part = this.digitalParts.get(object)
     if (part) {
@@ -3676,8 +3721,9 @@ export class SimLoop {
     return until
   }
 
-  /** The next bit a terminal puts on its TX line after `t`. */
+  /** The next change on a TX line, including the console enabling its driver. */
   private nextTerminalEdge(t: number): number {
+    if (t < DT && this.terminals.size) return DT
     let next = Infinity
     for (const term of [...this.terminals.values(), ...this.ports.values()]) if (term.txEdges.length && term.txEdges[0].time > t && term.txEdges[0].time < next) next = term.txEdges[0].time
     return next

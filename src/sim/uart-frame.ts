@@ -172,9 +172,14 @@ export class UartReceiver {
   /** A new format re-arms the receiver; counters stay. */
   set format(fmt: UartFormat) {
     this.fmt = fmt
+    this.rearm()
+  }
+
+  /** Discard an unfinished frame when the listener disconnects. Keep the counters. */
+  rearm() {
     this.edges.length = 0
     this.frameAt = null
-    this.level = !fmt.invert
+    this.level = !this.fmt.invert
   }
 
   edge(e: Edge) {
