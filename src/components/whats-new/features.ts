@@ -15,10 +15,10 @@ export type Feature = {
 export const FEATURES: readonly Feature[] = [
   {
     id: "parts-docs",
-    date: "2026-12-20",
+    date: "2026-12-21",
     title: "Every part has a docs page",
     text: "Pinouts, how each part works and examples you can run. Press Docs in the menu bar.",
-    media: { src: partsDocs, alt: "An NE555 astable flasher from the NE555 docs page" },
+    media: { src: partsDocs, alt: "The NE555 docs page with its pinout and datasheet" },
     action: { label: "Open the docs", href: DOCS_HOME },
   },
 ]

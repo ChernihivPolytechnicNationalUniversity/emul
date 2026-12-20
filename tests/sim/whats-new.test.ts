@@ -26,6 +26,10 @@ describe("what's new", () => {
     expect(unseen(list, "2026-11-30", today)).toHaveLength(MAX_SHOWN)
   })
 
+  it("treats today's local date as released", () => {
+    expect(unseen([f("today", "2026-12-21")], "2026-12-20", new Date(2026, 11, 21, 0, 30))).toHaveLength(1)
+  })
+
   it("hides features dated in the future", () => {
     expect(unseen([f("soon", "2026-12-25")], "2026-12-01", today)).toEqual([])
   })

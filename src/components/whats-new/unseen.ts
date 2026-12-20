@@ -5,7 +5,7 @@ export const FRESH_DAYS = 60
 export const MAX_SHOWN = 3
 
 const DAY = 86_400_000
-const iso = (d: Date) => d.toISOString().slice(0, 10)
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
 export const newest = (features: readonly Feature[]) => features.reduce<string | null>((max, f) => (max === null || f.date > max ? f.date : max), null)
 
