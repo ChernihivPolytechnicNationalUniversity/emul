@@ -1,0 +1,127 @@
+---
+title: "STM32F411CE"
+description: "Measure TIM3 pulses on PA6 and PA7, vary the brightness of two LEDs and turn an ADC reading into a filtered PWM voltage in εmul."
+part: stm32f411ce
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f411ce" />
+
+How can one timer drive two [LEDs](part:led) at different brightness levels? The STM32F411CE lets you send two outputs from timer TIM3 to neighbouring pins PA6 and PA7. Compare their pulses in *Logic*, then let an analogue input set the pulse width.
+
+This Cortex-M4F microcontroller has 512 KB of flash and 128 KB of SRAM. Its 48-pin package exposes 36 general-purpose I/O pins (GPIOs). The table lists **43 connections** because εmul groups repeated supply pins and omits the regulator pin `VCAP_1`.
+
+## Pinout
+
+<Pinout id="stm32f411ce" notes={{
+  VBAT: "Backup supply for the clock and backup registers. Tied to VDD here.",
+  PC13: "Backup domain GPIO. Do not use it to source current.",
+  PC14: "Low-speed clock input OSC32_IN. Do not use this pin to source current.",
+  PC15: "Low-speed clock output OSC32_OUT. Do not use this pin to source current.",
+  PH0: "External high-speed clock input OSC_IN.",
+  PH1: "External high-speed crystal connection OSC_OUT.",
+  NRST: "Pull low to reset. An internal pull-up holds this pin high when open.",
+  VSSA: "Analogue ground and negative ADC reference.",
+  VDDA: "Analogue supply and positive ADC reference.",
+  PA0: "ADC1 input 0. Reads the wiper voltage in the last circuit.",
+  PA1: "ADC1 input 1 or TIM2 channel 2.",
+  PA2: "ADC1 input 2 or USART2 transmit.",
+  PA3: "ADC1 input 3 or USART2 receive.",
+  PA4: "ADC1 input 4 or SPI1 chip select.",
+  PA5: "ADC1 input 5 or SPI1 clock.",
+  PA6: "AF2 selects TIM3 channel 1. Other choices include ADC1 input 6 and SPI1 MISO.",
+  PA7: "AF2 selects TIM3 channel 2. Other choices include ADC1 input 7 and SPI1 MOSI.",
+  PB0: "ADC1 input 8 or TIM3 channel 3.",
+  PB1: "ADC1 input 9 or TIM3 channel 4.",
+  PB2: "BOOT1 at reset. With BOOT0 low it does not affect boot selection.",
+  PB10: "I²C2 clock or TIM2 channel 3.",
+  VSS: "Digital ground. Represents pins 23, 35 and 47.",
+  VDD: "Digital supply. Represents pins 24, 36 and 48.",
+  PB12: "SPI2 chip select.",
+  PB13: "SPI2 clock.",
+  PB14: "SPI2 MISO.",
+  PB15: "SPI2 MOSI.",
+  PA8: "TIM1 channel 1 or clock output MCO1.",
+  PA9: "USART1 transmit or TIM1 channel 2.",
+  PA10: "USART1 receive or TIM1 channel 3.",
+  PA11: "USART6 transmit or TIM1 channel 4.",
+  PA12: "USART6 receive.",
+  PA13: "Serial wire debug data (SWDIO).",
+  PA14: "Serial wire debug clock (SWCLK).",
+  PA15: "TIM2 channel 1 or SPI1 chip select.",
+  PB3: "SPI1 clock or TIM2 channel 2.",
+  PB4: "TIM3 channel 1 can also appear here.",
+  PB5: "TIM3 channel 2 can also appear here.",
+  PB6: "I²C1 clock or TIM4 channel 1.",
+  PB7: "I²C1 data or TIM4 channel 2.",
+  BOOT0: "Tie low to boot from flash.",
+  PB8: "I²C1 clock or TIM4 channel 3.",
+  PB9: "I²C1 data or TIM4 channel 4.",
+}} />
+
+## How it works
+
+The program enables the clocks for GPIO port A and TIM3, then selects **alternate function 2** (AF2) on PA6. This connects the timer to the pin. Once started, TIM3 can keep generating pulses while the processor sleeps.
+
+In these circuits TIM3 counts up from zero. Three registers determine the waveform in pulse width modulation (PWM) mode 1 with an active-high output.
+
+| Register | What it sets |
+| --- | --- |
+| `PSC` | Clock cycles per tick = PSC + 1 |
+| `ARR` | Ticks per period = ARR + 1 |
+| `CCR1` | High ticks on channel 1 |
+
+Channel 1 stays high while the count is below `CCR1`. At the end of the period the count returns to zero. Channel 2 shares that count and has its own threshold `CCR2`. The fraction of each period spent high is the **duty cycle**.
+
+$$
+f_{\mathrm{PWM}} = \frac{f_{\mathrm{TIM3}}}{(\mathrm{PSC}+1)(\mathrm{ARR}+1)}
+$$
+
+## In the simulator
+
+Connect VDD, VDDA and VBAT to a 3.3 V [power rail](part:supply). Connect VSS, VSSA and BOOT0 to [ground](part:ground). Leave NRST open. Click *Run* and select U1. Check *SYSCLK* in the *Firmware* section. The chip can run at up to 100 MHz, but these programs keep the internal 16 MHz clock (HSI) selected at reset. TIM3 also receives 16 MHz here.
+
+The output driver in εmul has 25 Ω of series resistance. With the first LED drawing about 4 mA, the high level at PA6 is about 3.20 V. Use *Probe* to measure that voltage and *Logic* to measure time.
+
+### Model and hardware
+
+εmul powers the core from VDD and joins VSSA to VSS. The symbol exposes VDDA and VBAT, but the model does not simulate them as independent supplies. εmul also omits the ST system bootloader, USB OTG FS and SDIO.
+
+On a physical UFQFPN48 chip, connect all supply pins and fit the bypass [capacitors](part:capacitor) shown in [DS10314, Figure 17](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=60). Pin 22 (`VCAP_1`) needs its own 4.7 µF capacitor to ground to stabilise the internal regulator.
+
+## Examples
+
+<Example id="stm32f411ce-period" title="Measure the period on PA6">
+Wire PA6 through a 330 Ω [resistor](part:resistor) to the anode of D1. Connect its cathode to ground. Click *Run*, select *Probe* and click PA6, then VSS. Open *Logic*, select a 100 ms span and click the pause icon beside it.
+
+With `PSC = 1599`, each tick takes 100 µs. The counter goes from 0 to 399, and `CCR1 = 200` sets the high time to 200 ticks. Check the prediction on the trace.
+
+Each division covers 10 ms. The trace rises near −90 ms, falls near −70 ms and rises again near −50 ms. That gives **20 ms high in a 40 ms period**, or 25 Hz at 50% duty.
+
+Press Esc to leave the probe tool. Select U1 and open *Code…*. Change `PSC` from `1599` to `799`, click *Compile* and run again. Resume the trace if it is still on hold. Each tick now takes half as long. The period falls to 20 ms and the frequency doubles to 50 Hz. The duty cycle stays at 50%.
+</Example>
+
+<Example id="stm32f411ce-duty" title="Why is D2 brighter at the same frequency?">
+Connect matching LED circuits to PA6 and PA7. Probe PA6 against VSS, open *Logic* and click the pin icon (*Hold as channel*) beside the trace name. Now probe PA7 against VSS. Choose a 5 ms span and hold the view.
+
+The two traces rise together every four divisions, or 2 ms. Compare where they fall. Each division is 0.5 ms.
+
+| Pin | Compare value | Time high | Duty cycle |
+| --- | --- | --- | --- |
+| PA6 | `CCR1 = 500` | 0.5 ms | 25% |
+| PA7 | `CCR2 = 1500` | 1.5 ms | 75% |
+
+D2 carries current for three times as long in each period. Swap the two compare values in *Code…*, compile and run again. D1 becomes the brighter LED. Both outputs still repeat at 500 Hz.
+</Example>
+
+<Example id="stm32f411ce-knob" title="Turn an ADC reading into a steady voltage">
+Can the chip reproduce an input voltage without a digital-to-analogue converter? Connect the 10 kΩ [potentiometer](part:potentiometer) RV1 between 3.3 V and ground, with its wiper on PA0. The program copies each 12-bit ADC reading into `CCR1`. One PWM period now lasts 4096 ticks, so a reading near 3072 keeps PA6 high for about 75% of each period.
+
+Select RV1. At *Wiper position* 0.25, one quarter of the track lies between 3.3 V and the wiper. PA0 therefore sees about 2.47 V. PA6 still sends pulses. Each period lasts 256 µs. R1 and C1 have a much longer time constant of 47 ms, so C1 charges or discharges very little in one pulse. The [voltmeter](part:voltmeter) PV1 reads **2.472 V** across C1 in this capture.
+
+Move the slider to 0.5. The input falls to half the supply voltage. Give C1 about 0.4 seconds of simulation time to settle, then check that PV1 reads close to 1.65 V.
+</Example>

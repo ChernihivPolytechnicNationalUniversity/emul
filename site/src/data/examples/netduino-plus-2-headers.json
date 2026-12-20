@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "netduino-plus-2",
+  "voltmeter"
+ ]
+}

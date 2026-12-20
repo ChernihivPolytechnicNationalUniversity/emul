@@ -1,0 +1,76 @@
+---
+title: "7-segment display, common anode"
+description: "Drive a Kingbright SA56-11 display in εmul. Light the middle bar and the decimal point, then find out why a logic 1 can leave a faint glow."
+part: seven-segment-ca
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="seven-segment-ca" />
+
+Why does a logic **0** light a segment? Inside a common-anode display, the seven bars and the decimal point each have an [LED](part:led). All eight anodes connect to the positive supply through COM. A low output gives current a path back to ground.
+
+## Pinout
+
+<Pinout id="seven-segment-ca" notes={{
+  a: "Top bar, cathode.",
+  b: "Upper right bar, cathode.",
+  c: "Lower right bar, cathode.",
+  d: "Bottom bar, cathode.",
+  e: "Lower left bar, cathode.",
+  f: "Upper left bar, cathode.",
+  g: "Middle bar, cathode. Light this bar alone for a minus sign.",
+  DP: "Cathode of the decimal point at the lower right. Drive it independently of the bars.",
+  COM: "Common anode. Pins 3 and 8 are joined inside the display. Connect either to the positive supply.",
+}} />
+
+## How it works
+
+Current enters COM, passes through the selected LED and leaves through its cathode. Put a separate [resistor](part:resistor) between each cathode you use and the output that drives it. The output **sinks** current when it pulls low. On a [common-cathode display](part:seven-segment-cc) the direction is reversed.
+
+For a lit segment, the voltage across its resistor is the voltage at COM minus the LED’s forward drop $V_F$ and the voltage at the driving output. For a first estimate, connect a 150 Ω resistor from one cathode straight to [ground](part:ground). With 3.3 V at COM, the red SA56-11EWA draws roughly
+
+$$
+I \approx \frac{3.3\ \text{V} - 1.9\ \text{V}}{150\ \Omega} \approx 9.3\ \text{mA}
+$$
+
+Driving the output up to the voltage at COM turns the segment off. If the output can only reach a lower voltage, some current may still flow.
+
+## In the simulator
+
+Select DS1 and open *Properties*. The *Part* setting picks the colour and the current–voltage curve for all eight LEDs. The default is SA56-11EWA. Kingbright gives these values per segment at 25 °C. The last column lists absolute maximum ratings.
+
+| Part | Colour | Typical $V_F$ at 10 mA | Max. DC current |
+| --- | --- | --- | --- |
+| SA56-11EWA | Red | 1.9 V | 30 mA |
+| SA56-11SRWA | Red | 1.8 V | 30 mA |
+| SA56-11GWA | Green | 2.0 V | 25 mA |
+| SA56-11SYKWA | Yellow | 1.95 V | 30 mA |
+| SA56-11CGKWA | Green | 2.0 V | 30 mA |
+
+*Ambient temperature* starts at 25 °C. Raising it to 85 °C lowers the SA56-11EWA’s DC limit to **5.13 mA** in εmul. At that temperature the first circuit below overloads the middle bar. It fails open, leaving the other segments usable.
+
+Kingbright’s curves show how light output changes with temperature. εmul adjusts the current limit but keeps the electrical curve fixed and omits this change in light output. Use the drawing to identify lit segments and compare their currents with the inspector.
+
+## Examples
+
+<Example id="seven-segment-ca-minus" title="Light the middle bar">
+Connect the 3.3 V [power rail](part:supply) to the upper COM pin. Run a wire from **g** through R1, 150 Ω, to ground. Leave the other pins free. Click *Run* and look for a red minus sign. The lower COM contact also turns red because it connects internally to the upper one.
+
+At 25 °C the bar drops about 1.88 V, leaving 1.42 V across R1. The current is **9.45 mA**. The estimate above used the typical forward voltage at 10 mA, while εmul finds the operating point on the LED’s curve.
+</Example>
+
+<Example id="seven-segment-ca-point" title="Control the decimal point separately">
+Keep COM at 3.3 V. Replace the ground connection at R1 with a [Logic state](part:logic-state) output, LS1. Connect **DP** through another 150 Ω resistor to LS2. Set both *High level* values to 3.3 V.
+
+With LS1 at **1** and LS2 at **0**, only the dot lights. Click the 1 on LS1 to light the bar as well. Click the 0 on LS2 to leave just the minus sign. Each low output sinks about **8.2 mA**. Its internal 25 Ω adds to the 150 Ω in that branch, reducing the current compared with a direct connection to ground.
+</Example>
+
+<Example id="seven-segment-ca-levels" title="Why is the bar still glowing at logic 1?">
+Try this in εmul with the two Logic state outputs. Raise the rail’s *Voltage* to 5 V and change its *Label* to +5V. Insert an [ammeter](part:ammeter) in each branch with its + terminal facing the resistor. Set *High level* to 3.3 V on LS1 and 5 V on LS2. Set both outputs to **1**.
+
+Look at **g**. COM is 1.7 V above LS1’s *High level* setting. About 1.60 V falls across the bar and PA1 reads **575 µA**, enough for a faint glow. DP stays dark. PA2’s −1 nA comes from tiny leakage paths that εmul adds to solve the circuit. Set LS1’s *High level* to 5 V too. The bar goes dark without changing either logic digit.
+</Example>

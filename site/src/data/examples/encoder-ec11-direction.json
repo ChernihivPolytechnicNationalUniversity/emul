@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "encoder-ec11",
+  "ground",
+  "logic-analyser-8ch",
+  "resistor",
+  "supply"
+ ]
+}

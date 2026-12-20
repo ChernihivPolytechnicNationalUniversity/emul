@@ -1,0 +1,110 @@
+---
+title: "Electrolytic capacitor"
+description: "Electrolytic capacitor in εmul: a capacitance with its ESR from the Nichicon UVR table, a voltage rating and a reverse-voltage limit that short it the moment they are passed."
+part: capacitor-polarized
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="capacitor-polarized" />
+
+An electrolytic capacitor packs a large capacitance into a small can, but it has a plus and a minus. In εmul it charges like any [capacitor](part:capacitor), through a series resistance (ESR) taken from a real catalogue, and it breaks into a short the moment it sees more than its voltage rating, or more than 1.5 V the wrong way round.
+
+## Pinout
+
+<Pinout id="capacitor-polarized" notes={{
+  "+": "Anode, pin 1, marked + on the symbol. Keep it at the higher voltage of the two.",
+  "−": "Cathode, pin 2, the curved plate. More than 1.5 V above the anode breaks the part.",
+}} />
+
+## How it works
+
+In an aluminium electrolytic capacitor the dielectric is a layer of aluminium oxide grown on the anode foil by anodic oxidation. The layer grows by about 1.2 nm for every volt of forming voltage, so even high-voltage parts have a layer under 1 µm thick, and the etched foil gives it a huge area: that is where the large capacitance per volume comes from. The cathode is a liquid electrolyte held in paper between the anode foil and a second, cathode foil.
+
+The oxide only works one way. With the anode positive it insulates. With the polarity reversed, an electrolytic process starts to grow oxide on the cathode foil instead, with strong internal heat and gas that may destroy the capacitor. The cathode foil only carries a thin air-grown oxide that breaks down at about 1.5 V, which is why up to 1.5 V of reverse voltage is tolerated for a short time.
+
+The rated voltage $V_R$ sits on the gentle part of the oxide's current-voltage curve. Above it the leakage current rises steeply, and past the forming voltage the oxide starts to grow again with gas and heat.
+
+A real electrolytic also has losses. The datasheet gives them as the dissipation factor $\tan\delta$ at 120 Hz, which is the ratio of the equivalent series resistance (ESR) to the reactance:
+
+$$
+\text{ESR} = \frac{\tan\delta}{2\pi f C}
+$$
+
+## In the simulator
+
+The part is two elements in series: the ESR from pin + to an internal node, and an ideal capacitance from that node to pin −. Its fields in the inspector:
+
+- **Capacitance**, 10 µF unless you change it. The value is exact, with no tolerance.
+- **Voltage rating**, 16 V unless you change it.
+- **Max reverse voltage**, 1.5 V unless you change it.
+- **ESR**, empty unless you type one. Left empty, εmul computes it from the maximum $\tan\delta$ of the Nichicon UVR series at 120 Hz, using the row for the voltage rating:
+
+| Rating | $\tan\delta$ | Rating | $\tan\delta$ |
+| --- | --- | --- | --- |
+| 6.3 V | 0.28 | 50 V | 0.12 |
+| 10 V | 0.24 | 63 V | 0.10 |
+| 16 V | 0.20 | 100 V | 0.08 |
+| 25 V | 0.16 | 160 V | 0.20 |
+| 35 V | 0.14 | 350 V | 0.25 |
+
+A rating between two rows takes the lower row. Above 1000 µF, 0.02 is added for every full 1000 µF more. The default part therefore has
+
+$$
+\text{ESR} = \frac{0.20}{2\pi \cdot 120\ \text{Hz} \cdot 10\ \mu\text{F}} \approx 26.5\ \Omega
+$$
+
+A 100 µF part rated 16 V gets 2.65 Ω, a 1000 µF one 0.265 Ω. The ESR stays the same at every frequency and temperature.
+
+- **Limits.** Both ratings are checked against the voltage on the capacitance itself, behind the ESR. Once that voltage goes above *Voltage rating*, or below minus *Max reverse voltage*, the capacitor breaks at once. Up to those limits it lasts for ever.
+- **How it fails.** Always short. The capacitance and the ESR each become 0.01 Ω, so 0.02 Ω is left between the pins, and εmul draws the part as burnt out and names the cause.
+- **Not modelled.** No leakage current, no ageing or drying out, no surge-voltage allowance and no change of ESR with frequency or temperature.
+- **Readings.** Select the capacitor while the circuit runs to read the voltage on its capacitance, the current and how much of its limit that uses.
+
+### Model and datasheets
+
+| Property | εmul | Datasheet |
+| --- | --- | --- |
+| Reverse voltage | up to 1.5 V, no time limit | up to 1.5 V for under 1 s (TDK) |
+| Above $V_R$ | shorts at once | surge $V_S$: 5 × 1 min an hour (TDK) |
+| How it fails | 0.02 Ω short | heat and gas, may be destroyed |
+| ESR | fixed, worst case at 120 Hz | varies with $f$ and $T$ (TDK) |
+| Leakage | none | up to $0.03\,CV$ µA (UVR) |
+| Capacitance | exactly the value set | ±20 % (UVR) |
+
+Where they disagree:
+
+- **Reverse voltage.** TDK allows up to 1.5 V in reverse only for less than a second, and never continuously or repeatedly. εmul lets the part sit at 1.4 V reversed for as long as the circuit runs. Treat any lasting reverse voltage as a fault in your own designs.
+- **Over-voltage.** TDK rates a surge voltage $V_S$ above $V_R$ that the part may take up to five times an hour for a minute each. εmul has no surge rating: 0.01 V over *Voltage rating* shorts it.
+- **Failure.** TDK says a reversed capacitor heats, gasses and may be destroyed, but not that it ends as a short. εmul always leaves a short.
+- **ESR.** The UVR $\tan\delta$ is a maximum, so εmul's ESR is the highest a UVR part may have at 120 Hz and 20 °C. TDK shows ESR changing with frequency and temperature; εmul keeps it fixed.
+- **Leakage.** A UVR part may leak up to $0.03\,CV$ µA one minute after the rated voltage is applied, 48 µA for 100 µF at 16 V. εmul's leaks nothing, so a charged one holds its voltage for ever.
+
+## Examples
+
+<Example id="capacitor-polarized-voltage-rating" title="The voltage rating is a hard limit">
+A 12 V source charges two 100 µF electrolytics, each through 1 kΩ and a red [LED](part:led). The drawing does not show a rating, so the orange marks give it: C1 is rated 16 V, C2 only 6.3 V. C1 charges up, its LED fades out, and after 2 s it holds 10.5 V, 65 % of its rating: the LED still drops about 1.5 V at the few microamps left. C2 passes 6.3 V while charging and breaks at once into a short. Now LED2 stays lit at 10.1 mA, because nothing blocks the current any more. Look at the two LEDs: a dark one means a healthy capacitor, a lit one means a shorted one. Pick a rating above the highest voltage the capacitor will ever see.
+
+$$
+\frac{10.5\ \text{V}}{16\ \text{V}} \approx 65\ \%
+$$
+</Example>
+
+<Example id="capacitor-polarized-polarity" title="Plus goes to the higher voltage">
+The same two rows on 5 V, both capacitors now 100 µF rated 16 V. C1 has its + towards the LED, the higher voltage. C2 is turned round: find the small + on its symbol, now on the [ground](part:ground) side. C1 charges to 3.46 V after 2 s, 22 % of its rating, and LED1 goes dark. C2 charges the wrong way: once its cathode is 1.5 V above its anode it breaks and shorts, although 5 V is far below its 16 V rating. LED2 stays lit at 3.15 mA. The reverse limit is about a tenth of the forward rating, so on a schematic always check which side of an electrolytic sits at the higher voltage.
+
+$$
+I_{\text{LED2}} = \frac{5\ \text{V} - 1.85\ \text{V}}{1\ \text{k}\Omega} \approx 3.15\ \text{mA}
+$$
+</Example>
+
+<Example id="capacitor-polarized-reverse-diode" title="A diode guards against a reversed supply">
+Here the supply itself is the mistake: G1 is connected upside down, with its + to ground and its − to the rail, so both capacitors get their + pulled to −5 V through 220 Ω. C1 is alone and breaks like C2 before. C2 has a 1N4148 across it, cathode to +, anode to −. As soon as the reverse voltage reaches the [diode](part:diode)'s forward voltage the diode conducts and takes the current, 19.3 mA. Read PV1: the capacitor sees only −0.73 V, 49 % of its 1.5 V reverse limit, and survives. TDK recommends a diode for this and allows its drop of about 0.8 V. In εmul the part can stay there for ever; a real one should not, so the diode only guards against a fault, it does not make reverse operation normal.
+
+$$
+I_{\text{D1}} = \frac{4.25\ \text{V}}{220\ \Omega} \approx 19.3\ \text{mA}
+$$
+</Example>

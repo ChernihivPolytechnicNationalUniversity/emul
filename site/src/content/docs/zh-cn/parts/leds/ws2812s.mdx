@@ -1,0 +1,59 @@
+---
+title: "WS2812S"
+description: "在 εmul 中用 Arduino Nano 驱动六脚 WS2812S，核对数据脉冲的宽度，分别测量流入 VCC 和 VDD 的电流。"
+part: ws2812s
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812s" />
+
+WS2812S 把 RGB [LED](part:led) 和控制器装在同一个六脚封装里。其中两个引脚负责供电。VCC 给读取数据的控制器供电，VDD 给红、绿、蓝三个发光通道供电。这两路电流可以分别测量。
+
+## 引脚
+
+<Pinout id="ws2812s" notes={{
+  DIN: "2 脚。数据输入，接开发板或上一颗灯珠的 DOUT。",
+  DOUT: "1 脚。数据输出，接下一颗灯珠的 DIN。最后一颗的 DOUT 留空。",
+  VCC: "3 脚。给控制器供电。4 脚为 NC，留空。",
+  VDD: "5 脚。给红、绿、蓝三个发光通道供电。",
+  VSS: "6 脚。两路电源和数据信号共用的地，接开发板的 GND。",
+}} />
+
+## 工作原理
+
+每颗灯珠占 24 位数据，按**绿、红、蓝**的顺序发送，每种颜色占八位，高位先发。每颗灯珠留下自己收到的前 24 位，从 DOUT 转发剩余的数据。最后一位发完后，让 DIN 保持低电平超过 280 µs。这段复位间隔让灯珠显示新颜色。控制器以 2 kHz 的频率进行脉宽调制（PWM），分别控制三个通道的亮度。
+
+每一位都先高后低。设置时序时，**高、低电平的持续时间都要核对**。
+
+| 数据位 | 高电平 | 低电平 |
+| --- | --- | --- |
+| 0 | 220–380 ns | 580–1000 ns |
+| 1 | 580–1000 ns | 220–420 ns |
+
+[初代六脚 WS2812（WS2812-6P）](part:ws2812-6pin)的引脚排列相同。它的 [2012 年版数据手册](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=4)规定，发送 1 时低电平持续 450–750 ns，复位间隔超过 50 µs。高、低电平各持续 625 ns 就符合这款灯珠的要求。换成 WS2812S，低电平就超过了 420 ns 的上限。
+
+## 在仿真器中
+
+选中灯珠，打开 *LEDs* 栏。若采用上面提到的 625 ns 低电平，εmul 里的灯珠虽然会亮，却会出现 *T1L long* 警告。灯珠亮起也可能掩盖接线错误。*Supply* 显示的电压是 VCC 相对 VSS 的电压。低于 3.7 V 时，控制器停止接收数据。只要 VCC 有足够的电压，即使 VDD 悬空，εmul 也可能显示灯珠亮起。请分别检查两个电源引脚相对 VSS 的电压，两者都要在 3.7–5.3 V 范围内。
+
+[WS2812S V1.4 数据手册第 3 页](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=3)规定输入高电平至少为 $0.7 V_{\mathrm{DD}}$。在 εmul 的 *Input* 一栏，门限按 $0.7 V_{\mathrm{CC}}$ 计算。两个引脚都接 5 V 时，两种算法得到的门限都是 3.5 V。
+
+*Supply* 显示的电流是模型估算的 VDD 支路在一个 PWM 周期内的平均电流。模型采用 0.6 mA 的静态电流，每个全亮通道再加 16.5 mA。数据手册给出的静态电流参考值为 0.7 mA。εmul 另用一个 10 kΩ 的负载来模拟 VCC 支路。
+
+## 示例
+
+<Example id="ws2812s-blue" title="D7 回到低电平后，蓝灯为什么还亮着？">
+将 [Arduino Nano](part:arduino-nano) 的 D7 接到 DIN，GND 接到 VSS。沿着 5V 引脚的连线找到分支点。一路直达 VDD，另一路经过 68 Ω 的[电阻](part:resistor)接到 VCC。[数据手册第 4 页的应用电路](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=4)要求保护电阻小于 100 Ω，并配有 100 nF 的旁路[电容](part:capacitor)。这两个仿真示例都省略了该电容。
+
+时钟频率为 16 MHz，每位数据占 20 个时钟周期。发送 0 时，高电平占 5 个周期，低电平占 15 个周期。发送 1 时，高电平占 14 个周期（875 ns），低电平占 6 个周期（375 ns）。Nano 发出四帧相同的数据后让 D7 保持低电平。选中发蓝光的灯珠，查看 *Frames* 中的 `last 24 bits`。灯珠记住了 `G 00 R 00 B ff`，所以脉冲停止后蓝色通道仍然全亮。
+</Example>
+
+<Example id="ws2812s-currents" title="点亮红色通道，多出的电流从哪个引脚流入？">
+这次 D7 发送 `00 ff ff`。中间的字节让红色通道也全亮，红光和蓝光混合后，LED1 就发出品红色的光。先猜猜多出的 16.5 mA 流经哪条支路，再沿两只[电流表](part:ammeter)的连线看一看。
+
+PA1 接在 VDD 支路上，读数约为 33.3 mA。PA2 经 R1 接到 VCC，读数只有约 456 µA。*Supply* 的估算值从 17.1 mA 增至 33.6 mA。为什么 PA1 的读数略低？εmul 根据两个通道亮起前的电压确定负载阻值。点亮后，Nano 的输出电压随负载增加而略有下降，流过该负载的电流也就稍小一些。
+</Example>

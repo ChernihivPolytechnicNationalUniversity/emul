@@ -1,0 +1,122 @@
+---
+title: "JSN-SR04T waterproof sonar"
+description: "The JSN-SR04T waterproof ultrasonic range finder in εmul: the blind zone below 21 cm, the 600 cm range, the three modes it models, and where the model and the datasheets differ."
+part: jsn-sr04t
+verified: 2026-12-19
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="jsn-sr04t" />
+
+The JSN-SR04T is an ultrasonic range finder for wet places such as water tanks: a small control board on a cable, with one sealed probe that both sends the sound and listens for the echo. In its default mode it is used like the [HC-SR04](part:hc-sr04): a pulse on Trig, a pulse on Echo as long as the round trip. It reaches farther, up to 600 cm, but it cannot see anything closer than 21 cm, and it can also answer with serial bytes. In εmul you set an obstacle distance in the inspector.
+
+## Pinout
+
+<Pinout id="jsn-sr04t" notes={{
+  "5V": "Supply, 3–5.5 V. About 5 mA idle, 8 mA while measuring. Below 3 V the module does nothing.",
+  Trig: "Mode 0: a high pulse of 10 µs or more starts a measurement when it falls. Modes 1, 2: the module's RX.",
+  Echo: "Mode 0: high ~58 µs per cm after 450 µs; ends at 40 ms if no echo. Modes 1, 2: TX.",
+  GND: "Ground. Join it to the ground of the board that reads Echo.",
+}} />
+
+## How it works
+
+The control board drives a single waterproof transducer at 40 kHz. It sends a burst, then listens with the same transducer. The sound goes out and comes back, so the time $t$ is twice the distance $d$ divided by the speed of sound $c$:
+
+$$
+d = \frac{c \cdot t}{2}
+$$
+
+Because one transducer both sends and listens, the module cannot listen at once, and the nearest object it measures is 21 cm away (Manorshi datasheet; HESTORE measured about 23 cm). An object closer than that gives no usable echo. The HC-SR04 has two transducers and measures from 2 cm. The sound spreads in a cone of 75°, wide enough to catch a tank wall by mistake, and a drop of water on the probe changes the reading. The probe is waterproof but does not work under water.
+
+The module has six modes, chosen by shorting two pads or by fitting a resistor across the MODE pads. Mode 0 is the factory setting:
+
+| Mode | Chosen by | Output | In εmul |
+| --- | --- | --- | --- |
+| 0 | nothing fitted | pulse on Echo | yes |
+| 1 | M1 pads or 47 kΩ | serial every 100 ms | yes |
+| 2 | M2 pads or 120 kΩ | serial after byte 0x55 | yes |
+| 3 | 200 kΩ | pulse every 200 ms | no |
+| 4 | 360 kΩ | pulse, low power | no |
+| 5 | 470 kΩ | high if nearer than 1.5 m | no |
+
+In mode 0 a measurement is a short exchange. The program raises Trig and lowers it. The module sends its burst and raises Echo, which stays high for the round-trip time, and the program times the pulse. If no echo comes, the module gives up after a fixed delay so that it does not hang. Manorshi says a 10 µs pulse is enough; HESTORE found erroneous readings with less than 20 µs.
+
+In the serial modes the module speaks 9600 baud on Echo, which is then its TX pin. A frame is four bytes: 0xFF, the high byte H and the low byte L of the distance in millimetres, and a checksum, the low byte of $\text{0xFF} + H + L$. Mode 1 sends a frame every 100 ms by itself. In mode 2 the program sends the byte 0x55 on Trig, which is then the RX pin, and gets one frame back; HESTORE gives 60 ms as the shortest cycle.
+
+The module is a 3.0–5.5 V part, but HESTORE found 3.3 V operation spotty and advises 5 V with level shifting on the signals. A 3.3 V input, such as a pin of a [WeAct Black Pill](part:weact-blackpill-f411), may not take 5 V on Echo; in εmul's Black Pill F411 model every pin except PA0 and PB5 is marked 5 V tolerant. Where a pin is not, two [resistors](part:resistor) divide Echo down. With 1 kΩ in series and 2 kΩ to [ground](part:ground):
+
+$$
+V_{\text{in}} = 5\ \text{V} \cdot \frac{2\ \text{k}\Omega}{1\ \text{k}\Omega + 2\ \text{k}\Omega} \approx 3.3\ \text{V}
+$$
+
+## In the simulator
+
+The module is a supply with its current draw, two digital pins and a timing machine. Select it in the schematic to set what it "sees":
+
+| Control | Default | What it does |
+| --- | --- | --- |
+| Obstacle in range | on | Off: the sensor hears no echo |
+| Distance | 100 cm | 2–600 cm, also while running |
+| Air temperature | 20 °C | −20 to 40 °C, sound speed |
+| Mode | 0 | 0 pulse; 1 and 2 serial |
+
+The inspector also shows the sound speed, the echo width, the supply voltage, the number of measurements and, in the serial modes, the mode.
+
+- **Trigger (mode 0).** Trig is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when it falls after a pulse of at least 10 µs. A shorter pulse is ignored and counted as *Short TRIG*; a trigger while Echo is still high is ignored and counted as *While busy*.
+- **Echo (mode 0).** Echo rises 450 µs after Trig falls and stays high for $2d/c$: 58.22 µs per cm at 20 °C, 5822 µs at 100 cm, 34.93 ms at 600 cm. It swings between [ground](part:ground) and the supply voltage and is low between measurements.
+- **Blind zone.** An obstacle nearer than 21 cm is treated as no obstacle at all. The inspector shows *Closer than the 21 cm blind zone*, and Echo does what it does when nothing is there. At exactly 21 cm the sensor still measures: 1.22 ms.
+- **Nothing in range.** With *Obstacle in range* off, or in the blind zone, Echo rises after the same 450 µs and falls 40 ms after Trig fell, so the pulse is 39.55 ms long. The longest real echo, 600 cm, is 34.93 ms.
+- **Serial modes.** Frames are 9600 baud, 8 data bits, no parity, one stop bit. Echo idles high. At 100 cm the frame is FF 03 E8 EA; 0x03E8 is 1000 mm. Nearer than 21 cm, or with no obstacle, εmul sends a distance of 0: FF 00 00 FF.
+- **Temperature.** In mode 0 the width follows $c$: at 100 cm it is 6033 µs at 0 °C, 5822 µs at 20 °C and 5626 µs at 40 °C. In the serial modes the module converts time to millimetres with the 20 °C sound speed, so the same 100 cm reads 1036 mm at 0 °C and 966 mm at 40 °C.
+- **Supply.** The module needs 3 V or more; below that it does nothing. It draws 5 mA idle (a model value; no datasheet gives it) and 8 mA from the start of a measurement until Echo falls. A supply above 7 V, or more than 7 V on Trig or Echo, breaks the part: the supply shorts, the pin opens.
+
+### Model and datasheets
+
+| Property | εmul | Datasheets |
+| --- | --- | --- |
+| Trigger pulse | 10 µs or more | 10 µs; 20 µs (HESTORE) |
+| Nearest object | 21 cm | 21 cm; 23 cm (HESTORE) |
+| Farthest object | 600 cm | 600 cm |
+| No echo | Echo ends at 40 ms | no figure given |
+| Supply | 3–5.5 V | 3–5.5 V |
+| Current | 5 mA idle, 8 mA | 8 mA at most |
+| Modes | 0, 1, 2 | 0 to 5 |
+
+Where they disagree:
+
+- **Trigger.** HESTORE saw numerous erroneous readings with a 10 µs pulse and wants 20 µs. εmul accepts anything from 10 µs and never gives a wrong reading.
+- **Blind zone.** The Manorshi datasheet says V3.0 "solves the problem of data jumping in the blind area", and does not say what the output is there. εmul gives the same 40 ms pulse as for no echo. The nearest object is 21 cm in the model and in the Manorshi datasheet; HESTORE measured about 23 cm.
+- **No echo.** εmul ends the no-echo pulse after 40 ms. This is the model's value: the listed datasheets give no figure for it, and HESTORE only says the module times out after a fixed delay. The delay of 450 µs before Echo rises is taken from the HC-SR04, as neither datasheet gives it.
+- **3.3 V.** HESTORE found operation at 3.3 V spotty. εmul works cleanly from 3 V.
+- **Sound speed.** HESTORE's sample program uses $c = 331.1 + 0.606\,T$, 343.2 m/s at 20 °C; εmul uses $331.5 + 0.6\,T$, 343.5 m/s.
+- **Modes 3, 4 and 5.** Not modelled; neither is the 60 ms minimum cycle of mode 2, which εmul does not enforce.
+- **Supply limit.** No datasheet gives an absolute maximum. The 7 V limit is a model value, 1.5 V above the 5.5 V upper supply limit.
+- **Board drawing.** The board in εmul is labelled JSN-SR04T-2.0, while the behaviour follows the V3.0 datasheets.
+- **Not modelled.** The 75° cone, the shape of the target, water on the probe, the ±1 cm accuracy and the transducer cable: the obstacle is a point at the set distance.
+
+## Examples
+
+<Example id="jsn-sr04t-distance-width" title="Far away: ECHO width up to 600 cm">
+A 5 V [DC source](part:dc-source) powers U1. A [pulse source](part:pulse-source), G2, stands in for the microcontroller: 5 V for 20 µs on Trig, ten times a second, a cycle of 100 ms. The obstacle is set to 500 cm, beyond the 400 cm of the HC-SR04. Echo goes to channel CH1 of a [logic analyser](part:logic-analyser-8ch), and the Logic tab under the field spans 50 ms, a vertical line every 5 ms. The pulse is almost six divisions wide, 29.1 ms, which is $2 \cdot 5\ \text{m}$ divided by 343.5 m/s. Set 200 cm in the inspector and it shrinks to 11.6 ms. At 600 cm it grows to 34.9 ms, still under the 40 ms of the next lesson.
+
+$$
+t = \frac{2d}{c} = \frac{2 \cdot 5\ \text{m}}{343.5\ \text{m/s}} \approx 29.1\ \text{ms}
+$$
+</Example>
+
+<Example id="jsn-sr04t-blind-zone" title="Blind zone: an obstacle at 15 cm gives no echo">
+The same circuit, with the obstacle set to 15 cm and the Logic tab set to 100 ms across the screen, a line every 10 ms. A real obstacle is there, but nearer than 21 cm, so Echo stays high for 40 ms, four divisions: the pulse of "nothing found". Select U1: the inspector says *Closer than the 21 cm blind zone*. Set 25 cm and the pulse drops to 1.46 ms; set 21 cm and it is 1.22 ms. A program cannot tell "too close" from "nothing there", so a pulse over 34.9 ms, the longest echo of the range, should be read as no result, not as a distance.
+
+$$
+t_{\text{max}} = \frac{2 \cdot 6\ \text{m}}{343.5\ \text{m/s}} \approx 34.9\ \text{ms} < 40\ \text{ms}
+$$
+</Example>
+
+<Example id="jsn-sr04t-serial-mode1" title="Mode 1: distance as serial bytes, no trigger">
+Mode is set to 1 in the inspector, so the module needs no trigger: Trig is not wired, and Echo is now its TX pin. The logic analyser has the UART decoder on at 9600 baud, 8N1, with the Logic tab at 10 ms across the screen. Every 100 ms Echo sends four bytes, 0xFF, 0x03, 0xE8 and 0xEA, and the table below lists each frame. The two middle bytes are the distance, $3 \cdot 256 + 232 = 1000$ mm for the 100 cm obstacle; the last is the checksum, the low byte of $\text{0xFF} + 3 + 232$. Change the distance and the bytes follow.
+</Example>

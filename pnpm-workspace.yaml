@@ -3,3 +3,4 @@ allowBuilds:
   msgpackr-extract: false
 packages:
   - backend/*
+  - site

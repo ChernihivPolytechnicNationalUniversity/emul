@@ -1,0 +1,203 @@
+---
+title: "STM32F429ZI"
+description: "Use USART2 on the STM32F429ZI in εmul to spot a reset, control an LED and ask the chip to read a switch."
+part: stm32f429zi
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f429zi" />
+
+The STM32F429ZI is a microcontroller with a Cortex-M4F processor and 2 MB of flash memory for programs. You can talk to it through a [serial terminal](part:serial-terminal). What happens when you type a character depends on the program running on the chip.
+
+## Pinout
+
+<Pinout id="stm32f429zi" notes={{
+  VDD: "Main supply. This row represents all VDD pins.",
+  VDDA: "Analog supply. Tie it to VDD.",
+  VBAT: "Backup supply. These circuits use the same 3.3 V as VDD.",
+  VSS: "Common return for all VSS pins.",
+  VSSA: "Analog ground. Tie it to VSS.",
+  NRST: "Pull low to reset. An internal pull-up brings it high again on release.",
+  BOOT0: "Hold low at reset to start the program in flash.",
+  PA0: "AF1 · TIM2 channel 1.",
+  PA1: "AF1 · TIM2 channel 2.",
+  PA2: "USART2 transmit output with alternate function 7. Connect to the terminal’s RX.",
+  PA3: "USART2 receive input with alternate function 7. Connect to the terminal’s TX.",
+  PA4: "AF5 · SPI1 chip select (NSS).",
+  PA5: "AF5 · SPI1 clock (SCK).",
+  PA6: "AF5 · SPI1 data to the controller (MISO).",
+  PA7: "Used here as a digital output in the second circuit and an input in the third. AF5 · SPI1 MOSI.",
+  PA8: "AF4 · I2C3 clock (SCL).",
+  PA9: "AF7 · USART1 transmit (TX). Simulator only · SPI2 SCK (AF5).",
+  PA10: "AF7 · USART1 receive (RX).",
+  PA11: "AF1 · TIM1 channel 4.",
+  PA12: "AF1 · TIM1 external trigger (ETR).",
+  PA13: "Hardware AF0 · SWD data (SWDIO).",
+  PA14: "Hardware AF0 · SWD clock (SWCLK).",
+  PA15: "AF1 · TIM2 channel 1.",
+  PB0: "AF2 · TIM3 channel 3.",
+  PB1: "AF2 · TIM3 channel 4.",
+  PB2: "BOOT1 at reset. Used with BOOT0 to select where to start.",
+  PB3: "AF5 · SPI1 clock (SCK). Simulator only · I2C2 SDA (AF9).",
+  PB4: "AF5 · SPI1 data to the controller (MISO). Simulator only · SPI2 NSS (AF7), I2C3 SDA (AF9).",
+  PB5: "AF5 · SPI1 data from the controller (MOSI).",
+  PB6: "AF4 · I2C1 clock (SCL). AF2 · TIM4 channel 1.",
+  PB7: "AF4 · I2C1 data (SDA). AF2 · TIM4 channel 2.",
+  PB8: "AF2 · TIM4 channel 3.",
+  PB9: "AF2 · TIM4 channel 4.",
+  PB10: "AF4 · I2C2 clock (SCL). AF7 · USART3 transmit (TX).",
+  PB11: "AF4 · I2C2 data (SDA). AF7 · USART3 receive (RX).",
+  PB12: "AF5 · SPI2 chip select (NSS).",
+  PB13: "AF5 · SPI2 clock (SCK).",
+  PB14: "AF5 · SPI2 data to the controller (MISO).",
+  PB15: "AF5 · SPI2 data from the controller (MOSI).",
+  PC0: "ADC1 analog input 10.",
+  PC1: "ADC1 analog input 11. Simulator only · SPI2 MOSI (AF5).",
+  PC2: "AF5 · SPI2 data to the controller (MISO).",
+  PC3: "AF5 · SPI2 data from the controller (MOSI).",
+  PC4: "ADC1 analog input 14.",
+  PC5: "ADC1 analog input 15.",
+  PC6: "AF8 · USART6 transmit (TX).",
+  PC7: "AF8 · USART6 receive (RX).",
+  PC8: "AF2 · TIM3 channel 3.",
+  PC9: "AF4 · I2C3 data (SDA). AF2 · TIM3 channel 4.",
+  PC10: "AF6 · SPI3 clock (SCK).",
+  PC11: "AF6 · SPI3 data to the controller (MISO).",
+  PC12: "AF6 · SPI3 data from the controller (MOSI). AF8 · UART5 transmit (TX).",
+  PC13: "Hardware tamper input TAMP_1.",
+  PC14: "Low-speed oscillator input OSC32_IN.",
+  PC15: "Low-speed oscillator output OSC32_OUT.",
+  PD0: "Hardware AF12 · FMC data line D2.",
+  PD1: "Hardware AF12 · FMC data line D3.",
+  PD2: "AF8 · UART5 receive (RX).",
+  PD3: "AF5 · SPI2 clock (SCK).",
+  PD4: "Hardware AF7 · USART2 flow control output (RTS).",
+  PD5: "AF7 · USART2 transmit (TX).",
+  PD6: "AF7 · USART2 receive (RX).",
+  PD7: "Hardware AF7 · USART2 synchronous clock (CK). Simulator only · SPI1 MOSI (AF5).",
+  PD8: "AF7 · USART3 transmit (TX).",
+  PD9: "AF7 · USART3 receive (RX).",
+  PD10: "Hardware AF7 · USART3 synchronous clock (CK).",
+  PD11: "Hardware AF7 · USART3 flow control input (CTS).",
+  PD12: "AF2 · TIM4 channel 1.",
+  PD13: "AF2 · TIM4 channel 2.",
+  PD14: "AF2 · TIM4 channel 3.",
+  PD15: "AF2 · TIM4 channel 4.",
+  PE0: "AF8 · UART8 receive (RX).",
+  PE1: "AF8 · UART8 transmit (TX).",
+  PE2: "AF5 · SPI4 clock (SCK).",
+  PE3: "Hardware AF12 · FMC address line A19.",
+  PE4: "AF5 · SPI4 chip select (NSS).",
+  PE5: "AF5 · SPI4 data to the controller (MISO).",
+  PE6: "AF5 · SPI4 data from the controller (MOSI).",
+  PE7: "AF8 · UART7 receive (RX).",
+  PE8: "AF8 · UART7 transmit (TX).",
+  PE9: "AF1 · TIM1 channel 1.",
+  PE10: "AF1 · TIM1 channel 2 complementary output.",
+  PE11: "AF1 · TIM1 channel 2.",
+  PE12: "AF1 · TIM1 channel 3 complementary output.",
+  PE13: "AF1 · TIM1 channel 3.",
+  PE14: "AF1 · TIM1 channel 4.",
+  PE15: "AF1 · TIM1 break input (BKIN).",
+  PF0: "AF4 · I2C2 data (SDA).",
+  PF1: "AF4 · I2C2 clock (SCL).",
+  PF2: "Hardware AF12 · FMC address line A2.",
+  PF3: "ADC3 analog input 9.",
+  PF4: "ADC3 analog input 14.",
+  PF5: "ADC3 analog input 15.",
+  PF6: "AF5 · SPI5 chip select (NSS).",
+  PF7: "AF5 · SPI5 clock (SCK).",
+  PF8: "AF5 · SPI5 data to the controller (MISO).",
+  PF9: "AF5 · SPI5 data from the controller (MOSI).",
+  PF10: "ADC3 analog input 8.",
+  PF11: "AF5 · SPI5 data from the controller (MOSI).",
+  PF12: "Hardware AF12 · FMC address line A6.",
+  PF13: "Hardware AF12 · FMC address line A7.",
+  PF14: "Hardware AF12 · FMC address line A8.",
+  PF15: "Hardware AF12 · FMC address line A9.",
+  PG0: "Hardware AF12 · FMC address line A10.",
+  PG1: "Hardware AF12 · FMC address line A11.",
+  PG2: "Hardware AF12 · FMC address line A12.",
+  PG3: "Hardware AF12 · FMC address line A13.",
+  PG4: "Hardware AF12 · FMC address line A14.",
+  PG5: "Hardware AF12 · FMC address line A15.",
+  PG6: "Hardware AF13 · DCMI data line D12.",
+  PG7: "Hardware AF13 · DCMI data line D13.",
+  PG8: "AF5 · SPI6 chip select (NSS).",
+  PG9: "AF8 · USART6 receive (RX). Simulator only · SPI1 MISO (AF5).",
+  PG10: "Hardware AF13 · DCMI data line D2. Simulator only · SPI1 NSS (AF5).",
+  PG11: "Hardware AF13 · DCMI data line D3. Simulator only · SPI1 SCK (AF5).",
+  PG12: "AF5 · SPI6 data to the controller (MISO).",
+  PG13: "AF5 · SPI6 clock (SCK).",
+  PG14: "AF8 · USART6 transmit (TX). AF5 · SPI6 data from the controller (MOSI).",
+  PG15: "Hardware AF8 · USART6 flow control input (CTS).",
+  PH0: "High-speed oscillator input OSC_IN.",
+  PH1: "High-speed oscillator output OSC_OUT.",
+}} />
+
+## How it works
+
+The processor can give a pin to a peripheral, a circuit on the chip that handles a particular job. For example, the program can select **alternate function 7** on PA2 and PA3. That connects the pins to the transmitter and receiver of serial port **USART2** (DS9405, Table 12).
+
+The processor writes a byte to the data register `DR`. USART2 sends it one bit at a time on PA2. With the **8N1** setting, the line rests high, goes low for one start bit, carries eight data bits with no parity bit and returns high for one stop bit. Each byte takes ten bit periods.
+
+How long is a bit? The examples keep the internal 16 MHz clock selected at reset. USART2 gets that full rate on the APB1 bus. Setting the baud rate register `BRR` to 139 gives 139 clock cycles per bit, about 8.69 µs. Use **115200 baud** on the terminal.
+
+| Flag | What it tells the program |
+| --- | --- |
+| `TXE` | Room for the next byte |
+| `TC` | Last stop bit sent |
+| `RXNE` | A byte is ready to read |
+
+The first program waits for `TXE` before writing each byte and for `TC` before going to sleep. The last two programs let `RXNE` trigger an interrupt. This wakes the processor, which reads `DR` to find out what you typed.
+
+## In the simulator
+
+Connect VDD, VDDA and VBAT to a 3.3 V [power rail](part:supply). Connect VSS, VSSA and BOOT0 to [ground](part:ground). The pictures show the top of DD1, where all the connections are. The terminal log sits below it.
+
+εmul groups the VDD pins and the VSS pins, joins VSSA to VSS and uses VDD to power the chip. It does not model separate VDDA and VBAT supplies or ST’s system bootloader. The real LQFP144 package also has VREF+, PDR_ON and two VCAP pins missing from this symbol. The regulator needs external [capacitors](part:capacitor) on the VCAP pins (DS9405, Figure 13 and §3.18.1).
+
+A real USART can take three samples near the middle of each bit and use the majority value (RM0090, §30.3.3). εmul samples once at the center. A short glitch there can change the received bit in εmul even when the other two samples would have outvoted it.
+
+Each circuit needs its own program. If you are wiring a new circuit, expand *Source code* below the example. Select DD1, open *Code…* under *Firmware*, replace the contents of `main.c` with that program and click **Compile**.
+
+Click **Run**, then click TERM1’s **COM** label to open *Computer*. Use **115200 8N1** and *Text*. For commands, select *No line ending* beside **Send**. Type one character, press **Enter** and wait for the reply.
+
+## Examples
+
+<Example id="stm32f429zi-boot" title="Count the bytes after a reset">
+Connect PA2 to TERM1’s RX. Leave TX open. Wire a [pushbutton](part:pushbutton) from NRST to ground. Run the first program and look for `F429`. Why does the terminal count **RX 6 B** for four characters? The program also sends a carriage return and a line feed.
+
+Hold SW1 down. εmul marks the reset with `DD1 reset · NRST low`. Release SW1 to let the chip start from flash again. A second `F429` brings the count to **RX 12 B**. The gray reset message came from εmul, so it adds no bytes to that count.
+</Example>
+
+<Example id="stm32f429zi-lamp" title="Send a command to light an LED">
+Keep PA2 connected to RX and add the return wire from TERM1’s TX to PA3. Connect PA7 through a 470 Ω [resistor](part:resistor) to the anode of a red [LED](part:led). Ground the cathode.
+
+Remove the reset button and run the second program. Send `x` first, then `1`. Your commands appear in green. Look for the reply below each one.
+
+| Send | Reply | LED |
+| --- | --- | --- |
+| `x` | `?` | Unchanged |
+| `1` | `ON` | Lit |
+| `0` | `OFF` | Dark |
+
+The program writes to the GPIO port’s `BSRR` register to set or clear output bit 7. With the LED lit, a probe on PA7 reads about 3.23 V and about 2.94 mA flows through the LED. Send `x` again. The LED stays lit because the program replies without writing to the port. Send `0` to turn it off.
+</Example>
+
+<Example id="stm32f429zi-sense" title="Ask the chip to read a switch">
+Keep both serial wires. Replace the LED and resistor with a [switch](part:switch) between PA7 and ground. Put a [voltmeter](part:voltmeter) across the switch with its positive lead on PA7. The third program makes PA7 an input with a weak internal pull-up.
+
+Leave SW1 open and send `?`. Compare the reply with PV1. Now close SW1. Watch the meter change while the last reply stays on screen. Send another `?`.
+
+| SW1 | PV1 | Reply |
+| --- | --- | --- |
+| Open | 3.29 V | `PA7=1` |
+| Closed | About 825 nV | `PA7=0` |
+
+The pull-up holds the open input high. Closing SW1 pulls it low. The small current through the closed contacts leaves less than a microvolt across them. The terminal shows a snapshot because the program reads bit 7 of the input register `IDR` only when it receives a question mark.
+</Example>

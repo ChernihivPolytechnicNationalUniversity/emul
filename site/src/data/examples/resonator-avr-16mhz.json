@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "atmega328p",
+  "ground",
+  "led",
+  "resistor",
+  "resonator",
+  "supply"
+ ]
+}

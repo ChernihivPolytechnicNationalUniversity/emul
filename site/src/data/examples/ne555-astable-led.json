@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "capacitor",
+  "capacitor-polarized",
+  "dc-source",
+  "ground",
+  "led",
+  "ne555",
+  "resistor"
+ ]
+}

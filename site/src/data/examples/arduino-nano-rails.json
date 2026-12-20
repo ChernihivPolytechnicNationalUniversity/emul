@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "arduino-nano",
+  "dc-source",
+  "switch",
+  "voltmeter"
+ ]
+}

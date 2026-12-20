@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "led",
+  "netduino-plus-2",
+  "resistor"
+ ]
+}

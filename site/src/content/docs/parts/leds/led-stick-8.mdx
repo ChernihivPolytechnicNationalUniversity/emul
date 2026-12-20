@@ -1,0 +1,61 @@
+---
+title: "LED stick ×8"
+description: "Drive eight pixels from one data pin in εmul. Find the two ends of the stick, then build a level bar and predict its current from the colours."
+part: led-stick-8
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="led-stick-8" />
+
+How do you light the last pixel on a stick when the only data wire goes to the first one? Each of the eight addressable [LEDs](part:led) takes its own colour from the stream and passes the rest along.
+
+## Pinout
+
+<Pinout id="led-stick-8" notes={{
+  DIN: "Data into the first pixel, at the left end of the stick.",
+  DOUT: "Data left after the eighth pixel. Connect to DIN on a second stick or leave open.",
+  "5V": "Power for all eight pixels. Connect to the board’s 5V pin.",
+  GND: "Return for the supply and reference for DIN. Connect to the board’s G pin.",
+}} />
+
+## How it works
+
+Each [WS2812B](part:ws2812b) contains a controller and red, green and blue emitters. The length of each high pulse tells the controller whether the bit is a zero or a one. The first 24 bits set three brightness levels, one byte each in **green, red, blue** order. The controller reshapes the following pulses and sends them to the next pixel.
+
+A full frame for eight WS2812B pixels takes $8 \times 24 = 192$ bits. A long low interval on DIN ends the frame, and the pixels display their new colours together. To leave a pixel dark in the middle of a pattern, send three zero bytes for it. Skipping those bytes moves every following colour one place to the left.
+
+The controller sets brightness by varying how long each channel stays on during each cycle. In hexadecimal, `00` means off, `80` means on for about half the cycle and `ff` means fully on.
+
+## In the simulator
+
+Select the stick and use *Part* to choose the chip fitted at all eight positions. The default is **WS2812B (2013)**. Both examples use **WS2812B-V5**. In the inspector’s *LEDs* section, compare *Input* with the high threshold $V_{IH}$ before checking the colour data.
+
+| Part | $V_{IH}$ in εmul at 5 V | Reset low in εmul |
+| --- | --- | --- |
+| WS2812B (2013) | 3.5 V | 50 µs |
+| WS2812B-V5 | 2.7 V | 280 µs |
+| [SK6812](part:sk6812) | 3.4 V | 80 µs |
+
+The 2013 chip uses $0.7 V_{DD}$, so its threshold changes with the actual supply. The SK6812 datasheet gives 3.4 V as a **typical** value at 5 V. εmul treats it as a fixed threshold. Try SK6812 in the first circuit. The board’s 3.3 V data pulses fall below that threshold, *Frames* stays at zero and the stick stays dark. For the SK6812 reset, εmul follows the 80 µs table entry on page 5. The diagram on page 6 shows a minimum of 50 µs.
+
+Adafruit lists more than one pixel type for its #1426 stick. Its product page mentions operation up to 7 V, but the 2013 WS2812B datasheet gives an absolute maximum of **5.3 V**. εmul also models a short circuit above 5.3 V for the V5. Use the 5 V connection shown here. The model omits the stick’s connectors and [capacitors](part:capacitor).
+
+## Examples
+
+<Example id="led-stick-8-ends" title="Mark the first and last pixels">
+The [WeAct Black Pill F411](part:weact-blackpill-f411) sends data from A8 to DIN. Follow the 5V and G wires back to the board, then look at the two ends of the stick. The red pixel beside DIN is row 0 in the inspector. Its bytes read `G 00 R ff B 00`. The blue pixel beside DOUT is row 7. Rows 1 through 6 are all zeros. Check *Frames* for `last 192 bits`. Even with only two pixels lit, the program sends all eight colours to put blue in the last position.
+</Example>
+
+<Example id="led-stick-8-level" title="Read a level bar and predict its current">
+The program now displays a level of **six out of eight**. Four green pixels and two yellow ones fill three quarters of the bar. How many colour channels are on? Look at rows 4 and 5. Each yellow pixel has both green and red at `ff`, so six lit pixels use eight channels at full brightness.
+
+In the V5 model, each full channel draws 12 mA and each controller draws 0.6 mA, even in the two dark pixels. Compare your result with *Supply* in the stick’s *LEDs* section.
+
+$$
+I = 8 \times 12\,\text{mA} + 8 \times 0.6\,\text{mA} = 100.8\,\text{mA}
+$$
+</Example>

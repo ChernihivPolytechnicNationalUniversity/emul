@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "logic-analyser-8ch",
+  "pulse-source",
+  "resistor"
+ ]
+}

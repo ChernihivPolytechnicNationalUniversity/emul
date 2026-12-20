@@ -1,0 +1,74 @@
+---
+title: "USB logic analyser 8CH"
+description: "Measure pulse width and period in εmul’s Logic tab. Compare two channels and use a voltage probe to find out why one trace goes flat."
+part: logic-analyser-8ch
+notParts: [logic-state]
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="logic-analyser-8ch" />
+
+A logic analyser records when each of eight signals changes between 0 and 1. In εmul, the *Logic* tab draws the connected channels on a common time axis. You can measure how long a pulse lasts and see whether two signals change together.
+
+## Pinout
+
+<Pinout id="logic-analyser-8ch" notes={{
+  CH0: "Digital input 0. Grey trace in Logic.",
+  CH1: "Digital input 1. Brown trace in Logic.",
+  CH2: "Digital input 2. Red trace in Logic.",
+  CH3: "Digital input 3. Orange trace in Logic.",
+  CH4: "Digital input 4. Yellow trace in Logic.",
+  CH5: "Digital input 5. Green trace in Logic.",
+  CH6: "Digital input 6. Blue trace in Logic.",
+  CH7: "Digital input 7. Violet trace in Logic.",
+  GND: "Common reference for all eight inputs. The two GND pins are joined inside. Wire either to the circuit’s GND.",
+}} />
+
+## How it works
+
+The analyser reads each input voltage relative to GND and records one bit per channel at each sample. A step up from 0 to 1 is a **rising edge**. A step down is a **falling edge**. The time from a rise to the next fall gives the high pulse width. The time between successive rises gives the period. The height of a step only tells you that the logic level changed.
+
+The SparkFun TOL-18627 takes power over USB-C. Its **24 MHz** marking refers to the maximum sampling rate. At that setting, samples are about 41.7 ns apart. A pulse that starts and ends between two samples can go undetected. SparkFun specifies a low level up to 0.8 V and a high level from 2.0 V, with a maximum input of 5.25 V. Between 0.8 V and 2.0 V the reading is unspecified.
+
+## In the simulator
+
+Leave the USB-C plug connected. When you click *Run*, the red PWR indicator lights. Open *Logic* below the circuit. Each wired input gets a row automatically. Unused inputs stay hidden. Clicking the plug disconnects the analyser and removes its channels.
+
+The time selector sets the **span** across all ten divisions. The negative labels count back from the right edge of the window. Click the pause icon beside the span to hold the view while the simulation continues. Drag the trace sideways to line up an edge with a grid line. Before changing the circuit, click the play icon beside the span to follow the live signal again.
+
+### Model and hardware
+
+- **Timing.** SparkFun specifies sampling rates from 20 kHz to 24 MHz. εmul records the times when the simulated lines change logic level. Changing the span zooms the display.
+- **Input load.** SparkFun lists an input impedance above 100 kΩ and 5 pF of capacitance. εmul connects each input to GND through a 100 kΩ [resistor](part:resistor) and omits the capacitance. That resistor can lower the voltage you are measuring.
+- **Logic levels.** The analyser uses the line’s logic state. On the analogue nodes in these examples, εmul changes to 1 above 2.31 V and to 0 below 0.99 V. In between, it keeps the previous state. A pulse can meet the hardware’s 2.0 V high requirement and still be missed here.
+- **Misleading traces.** A channel wired directly to GND can appear high in *Logic* even though a voltage probe reads 0 V. Above 5.25 V, εmul marks the whole analyser as damaged, yet *Logic* can keep showing pulses. Disregard the trace if the analyser shows a flame.
+
+## Examples
+
+<Example id="logic-analyser-8ch-pulse-width" title="Measure pulse width and period">
+Add a [pulse source](part:pulse-source) G1 and an analyser LA1. Wire G1’s + terminal to CH1 and its − terminal to the GND pin below CH7. Select G1 and set *High level* to 5 V, *Low level* to 0 V, *Frequency* to 25 Hz and *Duty cycle* to 25 %. Leave *Pulse width* empty so the duty cycle sets the width.
+
+Click *Run*, open *Logic*, leave *No decoder* selected and set the span to 100 ms. Hold the view. Each division is 10 ms. In this capture CH1 rises at −80 ms, falls at −70 ms and rises again at −40 ms. The high pulse lasts one division, or 10 ms. The period spans four divisions, or 40 ms. One quarter of each period is high, just as you set it.
+</Example>
+
+<Example id="logic-analyser-8ch-divider" title="Compare two pulses with different voltages">
+Keep CH1 wired to G1. Connect one end of a 100 kΩ resistor R1 to the same + terminal and the other end to CH5. Run the circuit and capture another 100 ms in *Logic*. The brown and green traces rise and fall together. Do both inputs reach 5 V?
+
+The picture pairs the capture with a separate voltage reading. While the circuit runs, select *Probe* on the toolbar and click CH5, then GND on LA1. This adds a row to *Logic*. If you see *edges dropped*, the recording has a gap. Use the capture from before you added the probe for timing.
+
+Read *Peak-peak* in the probe panel. It shows 2.50 V. R1 and the 100 kΩ inside CH5 form a voltage divider. They split the 5 V pulse equally, and 2.50 V still clears the 2.31 V threshold. Both channels therefore record a 1. Click × on the probe panel to clear it and press Esc to leave the tool.
+</Example>
+
+<Example id="logic-analyser-8ch-threshold" title="Find a pulse hidden behind a flat trace">
+Select R1 and change only its *Resistance* to 120 kΩ. Run the circuit and look at the same 100 ms span. CH1 still shows a pulse every 40 ms, but the green CH5 trace stays low. Check CH5 against GND with *Probe* again. The *Peak-peak* reading is 2.27 V, just what the new divider predicts.
+
+$$
+V_{\mathrm{CH5,high}} \approx 5\ \mathrm{V}\cdot\frac{100\ \mathrm{k}\Omega}{120\ \mathrm{k}\Omega+100\ \mathrm{k}\Omega} \approx 2.27\ \mathrm{V}
+$$
+
+Each time G1 goes low, CH5 returns to 0 V. The next pulse falls short of the 2.31 V threshold for a rising edge in εmul. The voltage still changes, but the analyser records no new edge on CH5. This is why a flat trace is worth checking with a voltage probe.
+</Example>

@@ -1,0 +1,92 @@
+---
+title: "Capacitor"
+description: "Capacitor in εmul: an ideal capacitance that charges through a resistor with time constant RC, has no ESR or leakage, and fails short above its voltage rating."
+part: capacitor
+notParts: [switch]
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="capacitor" />
+
+In εmul the capacitor is an ideal, non-polarised capacitance: you set its value and its voltage rating in the inspector. It stores charge, its voltage changes only as fast as current can fill or empty it, and a voltage above its rating breaks it into a short.
+
+## Pinout
+
+<Pinout id="capacitor" notes={{
+  "1": "One plate. Pins 1 and 2 are interchangeable: the part has no polarity and works the same either way round.",
+  "2": "The other plate. No direct current flows from pin 1 to pin 2 once the capacitor has charged.",
+}} />
+
+## How it works
+
+A capacitor is two conducting plates separated by an insulator, the dielectric. Current cannot cross the dielectric, but it can push charge onto one plate and pull the same charge off the other. The charge $Q$ it holds is proportional to the voltage across it, and the capacitance $C$ is that ratio, $Q = C V$. The current into it is the rate at which that charge changes:
+
+$$
+i = C \frac{dV}{dt}
+$$
+
+So the voltage on a capacitor cannot jump: changing it takes current, and current takes time. Charged from a source $V_S$ through a [resistor](part:resistor) $R$, an empty capacitor follows
+
+$$
+V_C(t) = V_S \left(1 - e^{-\frac{t}{RC}}\right)
+$$
+
+The product $\tau = RC$ is the time constant. After one $\tau$ the capacitor has 63 % of the final voltage, after three about 95 %, after five more than 99 %. Once charged, no current flows and the capacitor looks like an open circuit to DC. A fast change, on the other hand, passes through it almost as if it were a wire.
+
+The KEMET C1002 X7R datasheet that εmul lists describes a typical ceramic part: a stack of barium titanate ($\text{BaTiO}_3$) layers between nickel electrodes, sold from 10 pF to 47 µF, rated from 6.3 V to 250 V DC, and non-polar.
+
+## In the simulator
+
+εmul's capacitor is one ideal element between pins 1 and 2 that obeys $i = C\,dV/dt$, with the value you type as *Capacitance* (100 nF unless you change it). Nothing else is in the model: no series resistance (ESR), no series inductance, no leakage, no tolerance, and no change of capacitance with temperature, voltage or age.
+
+- **Start.** When the simulation starts, every capacitor is empty: 0 V across it.
+- **Voltage rating.** *Voltage rating* is 50 V unless you change it. The moment the voltage across the part goes above it, in either direction, the capacitor breaks and fails short: it becomes a 0.01 Ω resistor between its pins, and the current that the dielectric used to block now flows straight through.
+- **Readings.** Select the capacitor while the circuit runs to read the current through it, the voltage across it and how much of its voltage rating that is. With an AC or [pulse source](part:pulse-source) in the circuit the inspector shows RMS values instead.
+
+### Model and datasheet
+
+| Property | εmul | KEMET C1002 X7R |
+| --- | --- | --- |
+| Capacitance | exactly the value set | ±5, ±10 or ±20 % |
+| Over temperature | fixed | ±15 % from −55 to +125 °C |
+| With DC voltage and age | fixed | changes (Class II dielectric) |
+| Losses | none, no ESR | DF up to 2.5–10 % |
+| Leakage | none | insulation resistance limit |
+| Above rated voltage | shorts at once | withstands 250 % for 5 s |
+
+Where they disagree:
+
+- **Breakdown.** εmul breaks the capacitor as soon as the voltage passes its rating. KEMET tests every X7R part at 250 % of its rated voltage for 5 s (the dielectric withstanding voltage test) without breakdown. A real capacitor therefore survives a short overvoltage that kills it in εmul; the rating is still the voltage to design for.
+- **Capacitance is not constant.** The datasheet calls X7R a Class II dielectric whose capacitance changes predictably with time and with applied voltage, and by up to ±15 % over temperature. εmul keeps the value you set under every condition, so the time constant of a real RC circuit built with X7R can differ from the one εmul shows.
+- **Losses and leakage.** The datasheet limits the dissipation factor (2.5 % to 10 %, depending on size and rating) and sets a minimum insulation resistance: for a 100 nF part, 500 MΩ·µF, that is 5 GΩ, so at 50 V it leaks no more than 10 nA. εmul models neither: its capacitor holds its charge for ever when nothing is connected.
+- **Range.** The KEMET series ends at 47 µF. εmul accepts any value, so larger ceramic values in the simulator stand for parts this datasheet does not cover.
+
+## Examples
+
+<Example id="capacitor-rc-charge" title="Charging through a resistor">
+A 5 V source charges C1, 47 µF, through R1, 10 kΩ, and a [voltmeter](part:voltmeter) reads the voltage across the capacitor. The time constant is $\tau = RC = 0.47\ \text{s}$. εmul gives 3.16 V after 0.47 s (one $\tau$), 4.32 V after 0.94 s, 4.75 V after 1.41 s and 4.96 V after 2.35 s, exactly the curve of the formula below. The screenshot is taken at 4.37 s, about nine time constants, so the meter shows the end of the charge: 4.994 V. Most of the missing 6 mV is the meter itself: its 10 MΩ input draws half a microamp through R1, which drops 5 mV. The voltage creeps up instead of jumping because every volt on C1 has to be carried there by current through R1. Change R1 or C1 and the whole curve stretches or shrinks in proportion to their product.
+
+$$
+V_C(0.47\ \text{s}) = 5\ \text{V}\left(1 - e^{-1}\right) \approx 3.16\ \text{V}
+$$
+</Example>
+
+<Example id="capacitor-square-wave" title="A square wave into a fast and a slow RC">
+A pulse source switches between 0 V and 5 V ten times a second: 50 ms high, 50 ms low. It feeds two RC pairs. R1 and C1 (1 kΩ, 1 µF) have $\tau = 1\ \text{ms}$, far shorter than each half-period, so C1 follows the square wave from 0 V to 5 V with only its edges rounded. R2 and C2 (10 kΩ, 10 µF) have $\tau = 100\ \text{ms}$, twice each half-period: C2 never gets near either level. It ripples between about 1.9 V and 3.1 V around the 2.5 V average. The screenshot cannot show a voltage, but it shows current: the moving dashes on both branches mean both capacitors keep charging and discharging. This is what a capacitor is used for when it smooths a signal: it keeps the average and swallows changes that are fast compared with $\tau$. With εmul's probes on both capacitors, C1 reads 0 to 5.00 V and C2 reaches 3.08 V when sampled every 10 ms. The peak follows from the formula:
+
+$$
+V_{\max} = \frac{5\ \text{V}}{1 + e^{-0.5}} \approx 3.11\ \text{V}
+$$
+</Example>
+
+<Example id="capacitor-voltage-rating" title="Past the voltage rating">
+Now a 12 V source charges C1, 10 µF with a 10 V rating, through R1, 1 kΩ. The capacitor would like to charge all the way to 12 V, but its rating is 10 V. With $\tau \approx 10\ \text{ms}$ it reaches 10.0 V after 17.9 ms, and at that instant εmul breaks it. The flame on the screenshot marks the broken part, and the moving dashes through C1 show what a failed short means: the capacitor that blocked DC is now a wire, and current flows through it. R1 alone limits the current, which settles at 12.0 mA, and R1 dissipates 144 mW. Choose a capacitor rated above the highest voltage it will ever see, with margin. Remember that in εmul the rating counts in both directions, because this capacitor has no polarity.
+
+$$
+t = \tau \ln\frac{12\ \text{V}}{12\ \text{V} - 10\ \text{V}} \approx 17.9\ \text{ms}
+$$
+</Example>

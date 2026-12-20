@@ -1,0 +1,101 @@
+---
+title: "Potentiometer"
+description: "Potentiometer in εmul: a resistive track split at the wiper, how the position sets the voltage, why a load on the wiper pulls it down, and the wiper current limit."
+part: potentiometer
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="potentiometer" />
+
+The potentiometer in εmul is a linear resistive track between pins 1 and 2 with a sliding contact, the wiper, on pin W. You set the wiper's place along the track in the inspector; the part then behaves as two [resistors](part:resistor) that always add up to the total. Too much current through either half overheats that half and breaks it open.
+
+## Pinout
+
+<Pinout id="potentiometer" notes={{
+  "1": "One end of the track. The wiper position counts from here: at 0 the wiper sits on pin 1.",
+  "2": "The other end of the track. At position 1 the wiper sits on pin 2.",
+  W: "The wiper, the sliding contact. Its resistance to pin 1 is the position times the total resistance.",
+}} />
+
+## How it works
+
+A potentiometer is a strip of resistive material with a terminal at each end and a contact that slides along it. The contact, the wiper, splits the strip into two parts: the part above the wiper and the part below. Moving the wiper makes one part longer and the other shorter, while their sum, the total resistance, stays the same.
+
+Wired with all three terminals, it is a voltage divider: a voltage across the two ends appears at the wiper as a fraction set by the wiper position. The Bourns primer calls this the voltage divider mode and notes that a trimmer's output is nominally linear in the wiper position. Wired with only one end and the wiper, it is a variable resistor in series with a load, the rheostat mode. Then the whole load current flows through the wiper contact, and the primer names too much wiper current as the most common design error with trimmers.
+
+With the track split at a position $p$ between 0 and 1 and the total resistance $R$:
+
+$$
+R_{1W} = p \cdot R \qquad R_{W2} = (1 - p) \cdot R
+$$
+
+## In the simulator
+
+The part is two resistors that share pin W: $R_{1W}$ from pin 1 to the wiper and $R_{W2}$ from the wiper to pin 2, as in the formula above. Neither half goes below 1 mΩ, so at position 0 or 1 the wiper is joined to the end pin through 1 mΩ.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Resistance | 10 kΩ | Total, pin 1 to pin 2 |
+| Wiper position | 0.5 | 0 at pin 1, 1 at pin 2 |
+| Power rating | 0.25 W | Sets the wiper current limit |
+
+- **Position.** The *Wiper position* slider runs from 0 to 1 in steps of 0.01. The symbol does not show it: the wiper arrow is always drawn in the middle, so read the position in the inspector.
+- **Wiper current limit.** Each half is rated for the current that would dissipate the power rating in the whole track, but never more than 100 mA. That is the rule the Bourns primer gives for a trimmer whose maximum wiper current is not stated. A 10 kΩ, 0.25 W part is rated 5 mA; a 1 kΩ, 0.25 W part 15.8 mA.
+- **Overload.** Above its rating a half heats with a 35 ms time constant, and the heat grows with the square of the current. When the heat passes the rating, that half breaks open. Only the overloaded half breaks: the other half keeps working.
+- **Readings.** Select the potentiometer while the circuit runs: there is one reading for each half, with its voltage, current, power and load in percent of the current limit.
+
+$$
+I_{\max} = \min\left(\sqrt{\frac{P}{R}},\ 100\ \text{mA}\right)
+$$
+
+### Model and the Bourns primer
+
+The potentiometer is a generic part: no one product's datasheet sets it. εmul lists the Bourns *Trimmer potentiometer primer* as its source.
+
+| Property | εmul | Bourns primer |
+| --- | --- | --- |
+| Output vs. position | Linear only | Trimmers nominally linear |
+| Wiper current limit | $\sqrt{P/R}$, max 100 mA | Same rule, Table 1 |
+| Tolerance | None, exact value | ±20 % std. (model 3314) |
+| Setting resolution | Steps of 0.01 | 0.05 % of applied voltage |
+| End zone | 1 mΩ at each end | Irregular, 1–2 % of travel |
+| Contact resistance | Not modelled | CRV 1 % or 3 Ω (3314) |
+| Minimum wiper current | None | 25 µA, better over 100 µA |
+
+Where they disagree:
+
+- **Noise and contact resistance.** The primer explains that a real wiper moving over the track gives small irregularities, which limit how finely and how stably a trimmer can be set. εmul's track is perfectly smooth and the wiper has no resistance of its own.
+- **Ends of travel.** The primer warns that output is irregular in a small region at each end, usually less than 1 or 2 % of the range, and asks designers to avoid it. In εmul the track is exact right to the end, where 1 mΩ remains.
+- **Dry circuit.** The primer recommends a wiper current of at least 25 µA, preferably over 100 µA, to keep oxide films from degrading the contact over time. εmul has no lower limit.
+- **Power above 1 W.** The primer's Table 1 stops at 1 W and gives the 100 mA ceiling only below 100 Ω. εmul offers ratings up to 5 W and applies the 100 mA ceiling to any value.
+- **Tolerance.** A real trimmer's total resistance can be off by its tolerance, ±20 % for the Bourns 3314; εmul uses the exact value you type.
+
+## Examples
+
+<Example id="potentiometer-divider" title="The wiper position sets the voltage">
+Two 10 kΩ potentiometers sit across the same 5 V source, pin 1 on the supply and pin 2 on [ground](part:ground), and a [voltmeter](part:voltmeter) reads each wiper. The orange marks give the positions, because εmul always draws the wiper arrow in the middle: RV1 is at 0.25 and RV2 at 0.75. PV1 reads 3.749 V and PV2 reads 1.250 V. The position counts from pin 1, so the half between pin 1 and the wiper grows as the position goes up, and with pin 1 on the supply a larger position gives a *lower* voltage. Swap pins 1 and 2 if you want it the other way round. The same 0.5 mA flows through both tracks, 10 % of their 5 mA rating.
+
+$$
+V_W = V_S \cdot (1 - p) = 5\ \text{V} \cdot (1 - 0.25) = 3.75\ \text{V}
+$$
+</Example>
+
+<Example id="potentiometer-loaded-wiper" title="A load on the wiper pulls the voltage down">
+Both potentiometers are now at position 0.50, so without a load each wiper would sit at 2.50 V. Each wiper also feeds a resistor to ground. Under RV1 that load is 100 kΩ, ten times the track, and PV1 reads 2.438 V, close to the unloaded value. Under RV2 the load is 1 kΩ, and PV2 reads only 0.714 V. The load sits in parallel with the lower half of the track, 5 kΩ in parallel with 1 kΩ is about 833 Ω, and the divider is now 5 kΩ over 833 Ω. The Bourns primer gives the rule of thumb: keep the load at least ten times the potentiometer's total resistance.
+
+$$
+V_W = 5\ \text{V} \cdot \frac{833\ \Omega}{5\ \text{k}\Omega + 833\ \Omega} \approx 0.714\ \text{V}
+$$
+</Example>
+
+<Example id="potentiometer-rheostat" title="As a rheostat, mind the wiper current">
+Here each potentiometer is a variable resistor: pin 1 on the supply, and the wiper tied to pin 2, as the Bourns primer advises for the unused end. In series follow 150 Ω and a red [LED](part:led). Both are set to 200 Ω between pin 1 and the wiper; the orange marks give the positions: RV1 is 10 kΩ at 0.02, RV2 is 1 kΩ at 0.20. Each loop would carry 8.86 mA. For RV2 that is 56 % of its 15.8 mA limit, and LED2 lights. For RV1 it is 177 % of only 5 mA, so after about 13 ms its upper half breaks open: εmul draws RV1 burnt and LED1 stays dark. The same resistance setting is safe on a low-value potentiometer and fatal on a high-value one. When you use a pot as a rheostat, check the wiper current against $\sqrt{P/R}$ of the whole track.
+
+$$
+I = \frac{5\ \text{V} - 1.89\ \text{V}}{200\ \Omega + 150\ \Omega + 0.5\ \Omega} \approx 8.86\ \text{mA}
+$$
+</Example>

@@ -1,0 +1,108 @@
+---
+title: "STM32F401CE"
+description: "用 STM32F401CE 的 12 位 ADC 测量 PA0 上的电压。先用一个阈值控制 LED，再用两个阈值实现迟滞，观察同一电压下 LED 的两种状态。"
+part: stm32f401ce
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f401ce" />
+
+STM32F401CE 是一款采用 Cortex-M4F 内核的单片机，片上有 512 KB 闪存、96 KB SRAM 和一个 12 位模数转换器（ADC）。给 PA0 输入一个电压，程序就能根据转换结果决定是否点亮 [LED](part:led)。如果分别设置点亮和熄灭的阈值，同一个输入电压下，灯有时亮，有时灭。
+
+## 引脚
+
+<Pinout id="stm32f401ce" notes={{
+  VDD: "数字电源。符号中的一个引脚代表实物的第 24、36、48 脚。",
+  VDDA: "模拟电源，在实物芯片上也用作 ADC 的正参考端。",
+  VBAT: "后备电源。两个示例中都接 VDD。",
+  VSS: "数字地。符号中的一个引脚代表实物的第 23、35、47 脚。",
+  VSSA: "模拟地，在实物芯片上也用作 ADC 的负参考端。",
+  NRST: "拉低时复位，悬空时由内部上拉保持高电平。",
+  BOOT0: "接低电平，从闪存启动。",
+  PA0: "ADC1 通道 0。两个电路都测量此处的电压。",
+  PA1: "ADC1 通道 1。",
+  PA2: "ADC1 通道 2。",
+  PA3: "ADC1 通道 3。",
+  PA4: "ADC1 通道 4。",
+  PA5: "ADC1 通道 5。",
+  PA6: "ADC1 通道 6。",
+  PA7: "ADC1 通道 7。",
+  PA8: "TIM1 通道 1 或时钟输出 MCO1。",
+  PA9: "USART1 发送端或 TIM1 通道 2。",
+  PA10: "USART1 接收端或 TIM1 通道 3。",
+  PA11: "USART6 发送端或 TIM1 通道 4。",
+  PA12: "USART6 接收端或 TIM1 外部触发输入。",
+  PA13: "实物芯片上的串行线调试数据线 SWDIO。",
+  PA14: "实物芯片上的串行线调试时钟线 SWCLK。",
+  PA15: "TIM2 通道 1 或 SPI1 片选。",
+  PB0: "ADC1 通道 8。",
+  PB1: "ADC1 通道 9。",
+  PB2: "实物芯片上的 BOOT1 输入。BOOT0 为高电平时参与选择启动方式。",
+  PB3: "SPI1 时钟或 TIM2 通道 2。",
+  PB4: "SPI1 的 MISO 或 TIM3 通道 1。",
+  PB5: "SPI1 的 MOSI 或 TIM3 通道 2。",
+  PB6: "推挽输出。输出高电平时点亮 LED。",
+  PB7: "I²C1 数据或 TIM4 通道 2。",
+  PB8: "I²C1 时钟或 TIM4 通道 3。",
+  PB9: "I²C1 数据或 TIM4 通道 4。",
+  PB10: "I²C2 时钟或 TIM2 通道 3。",
+  PB12: "SPI2 片选。",
+  PB13: "SPI2 时钟。",
+  PB14: "SPI2 的 MISO。",
+  PB15: "SPI2 的 MOSI。",
+  PC13: "备份域 GPIO。不能用来向外提供电流。",
+  PC14: "低速时钟输入 OSC32_IN。不能用来向外提供电流。",
+  PC15: "低速时钟输出 OSC32_OUT。不能用来向外提供电流。",
+  PH0: "外部高速时钟输入 OSC_IN。",
+  PH1: "外部高速晶振的输出端 OSC_OUT。",
+}} />
+
+## 工作原理
+
+ADC 将输入电压与参考电压进行比较。12 位转换共有 4096 个可能的码值，负参考端的电压对应 0，满量程对应 4095。当参考电压为 3.3 V 时，码值接近 2048 就意味着输入电压约为 1.65 V。
+
+程序将 PA0 设为模拟模式，选择 ADC1 的通道 0，采样时间设为 480 个 ADC 时钟周期。每隔 1 毫秒，程序就置位 `SWSTART` 启动一次转换，等到转换结束标志 `EOC` 置位后读取 `ADC1->DR`。这个寄存器中的码值可以直接用来和阈值比较。
+
+## 在仿真器中
+
+将 VDD、VDDA 和 VBAT 接到 3.3 V [电源轨](part:supply)，VSS、VSSA 和 BOOT0 接[地](part:ground)，NRST 悬空。两个程序都使用 16 MHz 内部时钟。PB6 输出高电平时，电流经 470 Ω [电阻](part:resistor)流过 LED1，灯就亮了。
+
+在 0 V 到 VDD 之间，εmul 将计算结果四舍五入到最接近的整数。把[电压表](part:voltmeter) PV1 的读数代入下面的公式，就能估算 PA0 对应的码值。
+
+$$
+N = \operatorname{round}\left(4095 \cdot \frac{V_{\mathrm{PA0}}}{V_{\mathrm{DD}}}\right)
+$$
+
+### 模型与数据手册
+
+仿真中的 ADC 以 VDD 为参考。根据 [DS10086 表 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39)，UFQFPN48 封装的实物芯片使用 VDDA 和 VSSA 作为参考端。即使仿真中 VDDA 悬空仍能读到转换结果，也应把两个电源端都接好。仿真符号合并了同名电源脚和地脚，还省略了第 22 脚 `VCAP_1`。设计实物电路时请参照数据手册中的供电电路图。
+
+## 示例
+
+<Example id="stm32f401ce-level" title="移动滑片，让电压越过阈值">
+10 kΩ [电位器](part:potentiometer) RV1 的 1 脚接 3.3 V，2 脚接地，滑片接 PA0。选中 RV1，在检查器中调整 *Wiper position*。位置从 1 脚开始算，所以数值越大，电压越低。拖动滑块时观察 PV1 的读数，图形符号上的箭头始终画在中间。
+
+| 滑片位置 | PV1 | ADC 码值 | LED1 |
+| --- | --- | --- | --- |
+| 0.30 | 2.309 V | 2866 | 亮 |
+| 0.70 | 0.990 V | 1228 | 灭 |
+
+码值达到 2048 时，程序就会点亮 LED1。把滑片调回 0.30，选中 DD1，打开 *Code…*，将 `THRESHOLD` 从 `2048u` 改为 `3072u`，点击 *Compile* 后重新运行。PV1 依然显示 2.309 V，但新阈值高于 2866，所以 LED1 不亮。
+</Example>
+
+<Example id="stm32f401ce-hysteresis" title="用两个阈值让输出记住上一次的状态">
+四个 10 kΩ 电阻串联分压，PA0 接在中点。由于 PV1 会分走一点电流，中点电压从电源电压的一半降到 1.648 V。程序启动时点亮 LED1。每次只按一个[按钮](part:pushbutton)。按下 SW2 短接 R3，电压下降。按下 SW1 短接 R2，电压上升。
+
+| 操作 | PV1 | ADC 码值 | LED1 |
+| --- | --- | --- | --- |
+| 按住 SW2 | 1.099 V | 1364 | 灭 |
+| 松开 SW2 | 1.648 V | 2045 | 灭 |
+| 按住 SW1 | 2.198 V | 2728 | 亮 |
+| 松开 SW1 | 1.648 V | 2045 | 亮 |
+
+比较两次松开按钮后的读数。码值小于或等于 1638 时，程序把 `lit` 清零。码值大于或等于 2457 时，程序把它置 1。在两个阈值之间，`lit` 保持原值。这就是**迟滞**。即使电压在 1.65 V 附近小幅波动，LED 也不会来回闪烁。
+</Example>

@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ammeter",
+  "ground",
+  "pushbutton",
+  "resistor",
+  "seven-segment-cc",
+  "stm32f407vg",
+  "supply"
+ ]
+}

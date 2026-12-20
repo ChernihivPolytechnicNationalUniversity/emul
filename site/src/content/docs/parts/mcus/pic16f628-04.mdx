@@ -1,0 +1,65 @@
+---
+title: "PIC16F628-04"
+description: "Generate PWM on RB3 of the PIC16F628-04 in εmul. Measure the duty cycle on the scope, then smooth the pulses into a voltage you can adjust."
+part: pic16f628-04
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16f628-04" />
+
+The PIC16F628-04 can vary the brightness of an [LED](part:led) while its processor does nothing but repeat a single jump. Two pieces of hardware take care of the timing. Timer2 starts each cycle, and CCP1 decides how long RB3 stays high.
+
+## Pinout
+
+<Pinout id="pic16f628-04" notes={{
+  "RA2": "AN2 comparator input or VREF output.",
+  "RA3": "AN3 comparator input or CMP1 output.",
+  "RA4": "T0CKI counts pulses for Timer0. Open-drain output, also used by CMP2.",
+  "RA5/MCLR": "Active-low reset in these programs. Input only, also accepts VPP during programming.",
+  "VSS": "Ground and reference for all pin voltages.",
+  "RB0": "Digital I/O or INT input. Drives the steady reference light.",
+  "RB1/RX": "USART receive or synchronous data.",
+  "RB2/TX": "USART transmit or synchronous clock.",
+  "RB3/CCP1": "PWM output to the second light or filter. Also supports capture and compare.",
+  "RB4": "Digital I/O when low-voltage programming is off. Otherwise PGM.",
+  "RB5": "Digital I/O with interrupt on input change.",
+  "RB6": "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  "RB7": "Timer1 oscillator input or programming data.",
+  "VDD": "Supply, 3.0–5.5 V. The examples use 5 V.",
+  "RA6/OSC2": "Digital I/O with the clock setting used here. Also OSC2 or CLKOUT.",
+  "RA7/OSC1": "Digital I/O here. Other clock modes use it for OSC1, CLKIN or an external timing resistor.",
+  "RA0": "AN0 comparator input or digital I/O.",
+  "RA1": "AN1 comparator input or digital I/O.",
+}} />
+
+## How it works
+
+This 8-bit microcontroller has 2,048 words of program memory. The **-04** grade supports a clock frequency of up to 4 MHz. At that speed the instruction clock ticks once per microsecond. The programs here divide that clock by four on its way to Timer2. Each count lasts 4 µs.
+
+In **pulse-width modulation** (PWM), the share of each period spent high is the **duty cycle**. Set `PR2` to 199 and the timer counts from 0 through 199 before starting over. Those 200 counts give a period of 800 µs and a frequency of 1.25 kHz.
+
+CCP1 stores a ten-bit number for the pulse width. The upper eight bits come from `CCPR1L`. Both programs leave the bottom two bits at zero, so each step in `CCPR1L` adds one whole Timer2 count to the high interval. The hardware takes the new setting at the start of a period ([DS40300C, §11.3](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=66)).
+
+## In the simulator
+
+Use a 5 V [supply rail](part:supply) and connect MCLR to VDD through a 10 kΩ [resistor](part:resistor). Connect VSS to [ground](part:ground). Select DD1 and open *Code*. Put the program for the circuit in `main.asm`, then click *Compile* and *Run*. Keep *Configuration word* blank to use `3F38` from the HEX image. Check *SYSCLK* for the internal 4 MHz clock.
+
+εmul uses the nominal oscillator frequency. On a real chip the frequency can vary. To measure duty cycle on either one, compare the high interval with the full period. A voltage reading taken at just one instant can catch either level.
+
+## Examples
+
+<Example id="pic16f628-04-duty" title="Measure the fraction of time the LED is on">
+Use two red LEDs, each with 1 kΩ in series. RB0 keeps LED1 on. RB3 drives LED2 with `CCPR1L` set to 50. Both can look lit because the pulses repeat so quickly. The dot before a number in `movlw .50` marks it as decimal.
+
+Press **O** to open *Scope*, then **M** and click RB3. Choose *Hold as channel*, **200 µs/div** and *Trig*. The pulse is high for one division out of four, giving **25 %** duty. Change `movlw .50` to `movlw .150`, compile and run again. The high interval grows to three divisions while the rising edges stay four divisions apart.
+</Example>
+
+<Example id="pic16f628-04-filter" title="Turn pulse width into a voltage">
+Run the second circuit at **75 %** duty. Connect RB3 through R2 to the top of a 1 µF [capacitor](part:capacitor). Put the [voltmeter](part:voltmeter) across C1. The 10 kΩ resistor and C1 give a 10 ms time constant, much longer than one PWM period. C1 gains or loses only a little charge on each pulse.
+
+After about 0.1 s, PV1 fluctuates around **3.75 V**, three quarters of the 5 V supply. It reads 3.756 V in this capture. Change the value for `CCPR1L` back to 50 and run the recompiled program. PV1 now settles near **1.25 V**.
+</Example>

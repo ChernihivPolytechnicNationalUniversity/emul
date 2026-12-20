@@ -1,0 +1,84 @@
+---
+title: "Serial terminal"
+description: "Connect two UART terminals in εmul, exchange a message and a reply, fix a parity error and read the bytes of a UTF-8 character."
+part: serial-terminal
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="serial-terminal" />
+
+A serial terminal lets you type a message and read the reply over a UART link. In εmul you can take both sides of the conversation with just two terminals and two wires. No firmware is needed.
+
+## Pinout
+
+<Pinout id="serial-terminal" notes={{
+  RX: "Receive input. Connect it to the other terminal’s TX to read what that terminal sends.",
+  TX: "Transmit output. Connect it to the other terminal’s RX to send a message there.",
+}} />
+
+## How it works
+
+Each terminal has a transmitter and a receiver. The transmitter puts one bit at a time on TX. The receiver at the far end reads those bits on RX. A second wire carries bits in the opposite direction, so the two terminals can send at the same time.
+
+How does the receiver know when to read a bit? Normally the line rests high. The transmitter pulls it low for one **start bit**. The receiver uses that falling edge and its own baud rate to sample each data bit near the middle of its time slot. Both ends need to agree on the rate.
+
+They also need to agree on the **frame**, the sequence of bits that begins with the start bit. In **8N1** the transmitter sends eight data bits, least significant bit first, skips parity (N) and finishes with one high stop bit. That takes ten bit periods in all.
+
+With **8E1** or **8O1** the transmitter inserts a parity bit just before the stop bit. The receiver counts the ones in the data and parity bits together. It expects an even count for E and an odd count for O.
+
+Compare three ways to send the letter `A`. Each row starts just after the low start bit. Read the data bits from left to right in the order they travel down the wire.
+
+| Frame | Data bits | Parity | Stop |
+| --- | --- | --- | --- |
+| 8N1 | `1 0 0 0 0 0 1 0` | None | 1 |
+| 8E1 | `1 0 0 0 0 0 1 0` | 0 | 1 |
+| 8O1 | `1 0 0 0 0 0 1 0` | 1 | 1 |
+
+## In the simulator
+
+The terminal represents the computer end of a serial cable. It has just two signal pins. εmul provides the voltage reference internally and leaves out hardware flow control (RTS and CTS). With the default settings, the two wires in these examples rest at 3.3 V.
+
+Click a terminal to see its *Properties*. Each terminal uses its own settings for both sending and receiving.
+
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| Baud | 115200 | Bit periods per second |
+| Frame | 8N1 | Data, parity and stop bits |
+| Inverted line | No (idles high) | Which level means idle |
+| Encoding | UTF-8 | How text maps to bytes |
+
+The *Inverted line* field can appear blank on a new terminal. Leave it as it is or select *No (idles high)* for these examples. The receiver checks only the first stop bit, even if you select two.
+
+Click a **COM** label to open that terminal in *Computer*. The COM numbers can vary, so look for **TERM1** and **TERM2**. Both listen while the simulation runs, even when you are viewing the other port. You can change the baud rate and frame above the log. On a narrow panel, open **⋯** to find the log views.
+
+## Examples
+
+<Example id="serial-terminal-exchange" title="Send a question and a reply">
+Place two *Serial terminal* instruments side by side. Before wiring, select TERM1 on the left and press **R** twice to turn it 180°. Connect TERM1’s TX to TERM2’s RX along the upper wire. Connect TERM2’s TX to TERM1’s RX along the lower wire.
+
+Leave both at **115200 8N1**. Click **Run**, then TERM1’s COM label. Choose *Text* for the log and for the input. Select *No line ending* next to **Send** so that only the characters you type go out. Type `Ready?` and press **Enter**.
+
+Click TERM2’s COM label. When you see `Ready?`, type `OK` and press **Enter**. Return to TERM1. The green `› Ready?` records the six bytes sent on the upper wire (**TX 6 B**). The `OK` below it came back on the lower wire (**RX 2 B**). Check TERM2’s counters to see those numbers trade places.
+</Example>
+
+<Example id="serial-terminal-parity" title="Find and fix a parity error">
+Keep the same wires, baud rate and *No line ending*. Select TERM1 and click the eraser (*Clear*) to reset its log and counters. In the frame menu beside the baud rate, choose **8E1**. Select TERM2, clear its log and choose **8O1** (the letter O).
+
+Send a single uppercase `A` from TERM1. Look at TERM2 in *Text* view. The upper panel shows `parity error` in red and **RX 0 B**. Why did the receiver reject the byte?
+
+The byte for `A` is `41` in hexadecimal. Count the ones in the data bits in the frame table above. There are already two. TERM1 sends a zero to keep the count even. TERM2 expects a one to make it odd.
+
+Change TERM2 to **8E1** and send `A` again from TERM1. The lower panel shows TERM2 after the change. The old error stays in the log, but the new `A` below it and **RX 1 B** confirm that the second frame passed.
+</Example>
+
+<Example id="serial-terminal-utf8" title="Why do two characters take three bytes?">
+Keep both terminals at **115200 8E1** with *Encoding* set to *UTF-8*. Clear each log. On TERM1 select *Text* beside the input, keep *No line ending* and send `Aε`.
+
+On TERM2 choose *Both* above the log, or **⋯** → *Hex and text*. The first row shows `41 ce b5` on the left and `Aε` on the right. The `41` represents `A`. The underline joins `ce b5` because those two bytes together represent the Greek letter `ε` in UTF-8.
+
+Now choose *Hex* beside TERM2’s input, type `41 ce b5` and press **Enter**. The green row shows the same three bytes going back. Open TERM1 to read `Aε` again. The menu beside the input changes how you enter bytes. The view above the log changes how you read them.
+</Example>

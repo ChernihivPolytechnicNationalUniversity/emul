@@ -1,0 +1,59 @@
+---
+title: "PIC16F628A"
+description: "让 PIC16F628A 进入休眠，用 εmul 的电流表和复位状态观察输出锁存器如何让 LED 保持点亮。"
+part: pic16f628a
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16f628a" />
+
+处理器停止执行指令后，[LED](part:led) 还能亮吗？PIC16F628A 进入休眠时，输出锁存器会保留原来的电平。把复位引脚拉低，同一只灯就会熄灭。
+
+## 引脚
+
+<Pinout id="pic16f628a" notes={{
+  VDD: "14 脚，接 5 V 电源。",
+  VSS: "5 脚，电源和 LED 共用的回流端。",
+  RA0: "数字输入输出或比较器输入 AN0。",
+  RA1: "数字输入输出或比较器输入 AN1。",
+  RA2: "可作比较器输入 AN2 或参考电压输出 VREF。输出参考电压时将 TRISA 第 2 位置一。",
+  RA3: "可作比较器输入 AN3 或比较器 1 的输出。",
+  RA4: "漏极开路输出。也可接收 Timer0 时钟或输出比较器 2 的结果。",
+  "RA5/MCLR": "4 脚。MCLRE 置位时，低电平使芯片保持复位。",
+  "RA6/OSC2": "可作振荡器输出或数字输入输出，功能由时钟模式决定。",
+  "RA7/OSC1": "可作振荡器输入或数字输入输出，功能由时钟模式决定。",
+  RB0: "数字输入输出或外部中断输入 INT。",
+  "RB1/RX": "串口接收输入或同步数据线。",
+  "RB2/TX": "串口发送输出或同步时钟线。",
+  "RB3/CCP1": "9 脚。两个实验都用它通过串联电阻驱动 LED。",
+  RB4: "LVP 置一时用作低压编程输入 PGM。",
+  RB5: "设为输入时，电平变化可触发中断。",
+  RB6: "可作 Timer1 时钟输入、Timer1 振荡器输出或编程时钟线。",
+  RB7: "可作 Timer1 振荡器输入或编程数据线。",
+}} />
+
+## 工作原理
+
+控制输出要设置两个位。PORTB 锁存器中的一位保存要输出的电平，TRISB 中对应的位决定是否接通输出驱动器。把方向位清零就能接通驱动器。程序可以先写入锁存器，再接通输出，让负载从一开始就得到所需的电平。
+
+这颗 8 位单片机的程序闪存能容纳 2048 个指令字，每个字长 14 位。执行 `sleep` 后振荡器停止，端口仍保持原来的状态。复位时，端口引脚恢复为输入。详见 [Microchip DS40044G 第 5.2 和 14.8 节](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=112)。
+
+## 在仿真器中
+
+VDD 接 5 V [电源](part:supply)，VSS [接地](part:ground)。用一只 10 kΩ [电阻](part:resistor)把 MCLR 上拉到 VDD。选中 DD1，打开 *Code*，将示例中的汇编程序放入 `main.asm`，点 *Compile*。将 *Configuration word* 留空，让仿真器采用程序中的 `3F38`。这个配置选择内部 4 MHz 振荡器，启用 MCLR，关闭看门狗。
+
+运行时选中 DD1，比较 *Power* 和外接[电流表](part:ammeter)的读数。内核的估算电流不含流过 LED 的电流。εmul 对高低电平均采用约 71 Ω 的输出电阻。[手册第 140 页](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=140)在不同电流下测试高低电平，实验读数只代表模型。
+
+## 示例
+
+<Example id="pic16f628a-first-light" title="测量内核休眠时的电流">
+从 RB3 出发，依次串接 1 kΩ 电阻、红色 LED 和 PA1，最后接地。程序向 PORTB 写入 `0x08`，再把 TRISB 的第 3 位清零。点 *Run* 并选中 DD1。面板显示 *Sleep*，PA1 却仍读出 **2.949 mA**。用探针测 RB3 对 VSS 的电压，读数约为 4.79 V。此时电源仍通过输出驱动器向灯供电。锁存器能保持高电平，程序无需反复写端口。
+</Example>
+
+<Example id="pic16f628a-reset" title="先拉低 MCLR，再释放复位">
+增加一只连接 MCLR 与地的[开关](part:switch)。如图闭合 SW1 后启动仿真。VDD 仍为 5 V，DD1 显示 *in reset*，PA1 读数为 **0 A**。此时输出引脚已恢复为输入，无法继续给灯供电。流过 R1 的电流经 SW1 回到地。断开 SW1 后，R1 把 MCLR 拉高。DD1 从复位向量开始执行程序，重新设置 RB3 并进入休眠，PA1 又显示 **2.949 mA**。
+</Example>

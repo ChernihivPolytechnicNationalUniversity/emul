@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ground",
+  "pulse-source",
+  "resistor",
+  "seven-segment-4-cc",
+  "supply"
+ ]
+}

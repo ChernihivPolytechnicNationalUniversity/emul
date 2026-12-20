@@ -1,0 +1,74 @@
+---
+title: "PIC16LF628A"
+description: "Select a voltage reference on the PIC16LF628A, measure it at RA2 and see how the supply and load alter the result."
+part: pic16lf628a
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16lf628a" />
+
+The PIC16LF628A is a low-voltage 8-bit microcontroller with 2,048 words of program memory. Its two comparators can use an internal voltage reference. You can also route the reference to RA2 and measure the threshold directly.
+
+## Pinout
+
+<Pinout id="pic16lf628a" notes={{
+  VDD: "Positive supply, 2.0–5.5 V at 4 MHz.",
+  VSS: "Supply return and reference for pin voltages.",
+  RA0: "Digital I/O or comparator input AN0.",
+  RA1: "Digital I/O or comparator input AN1.",
+  RA2: "Comparator input AN2 or reference output VREF. Set TRISA bit 2 for VREF.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "Input only. Pull low to reset when MCLRE is set.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Oscillator input or digital I/O, depending on the clock mode.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "USART receive input or synchronous data line.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Capture input, compare output or PWM output.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+The reference comes from a chain of [resistors](part:resistor) between VDD and VSS. The low four bits of `VRCON` select a tap $N$ from 0 to 15. Bit 5, `VRR`, changes the range. With $N=8$, the same tap gives one third of the supply in the low range and half in the high range.
+
+$$
+V_{\text{low}} = V_{DD}\frac{N}{24}
+\qquad
+V_{\text{high}} = V_{DD}\left(\frac{1}{4}+\frac{N}{32}\right)
+$$
+
+| Range (VRR) | Tap 8 at 3.3 V |
+| --- | --- |
+| Low (1) | 1.100 V |
+| High (0) | 1.650 V |
+
+Set `VREN` to power the chain and `VROE` to connect it to RA2. Keep bit 2 of `TRISA` set so the digital driver stays off. The reference operates even with both comparators disabled.
+
+## In the simulator
+
+Connect VDD to the 3.3 V [power rail](part:supply) and VSS to [ground](part:ground). The 10 kΩ resistor R1 holds MCLR high. Leave **Configuration word** blank to use the internal 4 MHz clock selected by `0x3F38` in the HEX image.
+
+εmul calculates the selected fraction of VDD but drives the external circuit through just 100 Ω. At tap 8 in the high range, the physical ladder has about 32 kΩ on either side of the tap. The two paths in parallel give about 16 kΩ of source resistance (DS40044G, Figure 11-1 and D312). A load can therefore pull the real voltage down much further. Microchip calls for a buffer when using VREF externally (§11.5). The supply current model also omits the reference module's own consumption.
+
+## Examples
+
+<Example id="pic16lf628a-reference" title="Follow the reference as VDD changes">
+Measure RA2 relative to VSS with the 10 MΩ [voltmeter](part:voltmeter) PV1. In `main.asm` the program disables the comparators with `CMCON = 0x07` and selects low-range tap 8 with `VRCON = 0xE8`. The meter reads **1.100 V**.
+
+Change the rail's **Voltage** to 3.0 V and run the circuit again. PV1 now reads about **1.00 V**. The reference tracks the supply because the tap still selects one third of VDD. The rail's **Label** only changes the text on the drawing.
+</Example>
+
+<Example id="pic16lf628a-reference-load" title="How far does a 10 kΩ load pull RA2 down?">
+Here `VRCON = 0xC8` selects the high range at tap 8. Predict half of 3.3 V, then look at PV1. R2 connects RA2 to VSS, drawing current through the output resistance. The meter reads **1.634 V**, about 16 mV below the ideal 1.650 V.
+
+Increase R2 from 10 kΩ to 100 kΩ. The smaller current brings PV1 up to **1.648 V**. The small voltage drop reflects the 100 Ω output in εmul. Use a buffer before connecting this load to a physical chip.
+</Example>

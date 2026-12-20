@@ -1,0 +1,62 @@
+---
+title: "WS2812E"
+description: "Compare the WS2812E and WS2812E-V5 input levels and timing in εmul. Send a blue word, then mix red and blue at the same average current."
+part: ws2812e
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812e" />
+
+The WS2812E combines three [LED](part:led) channels and a controller in one 5050 package. A single data pin can set a different colour for each pixel in a string. Whether a 3.3 V signal can drive the first pixel depends on its revision.
+
+## Pinout
+
+<Pinout id="ws2812e" notes={{
+  DIN: "Pin 4. Data from the board or the preceding pixel's DOUT.",
+  DOUT: "Pin 2. Reshaped data for the next DIN. Leave open on the last pixel.",
+  VDD: "Pin 1. Power for the controller and all three colour channels.",
+  VSS: "Pin 3. Common return for power and data. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+Each pixel takes the first 24 bits it receives and passes the remaining bits along through DOUT. Send one byte each for **green, red and blue** (GRB), most significant bit first. After the last pixel's word, hold DIN low for more than 280 µs. This gap tells the pixels to display the new colours. The controllers keep driving the channels between frames.
+
+At 800 kbit/s each bit lasts 1.25 µs. Its high pulse lasts 220–380 ns for a zero or 580–1000 ns for a one. The low part of a zero lasts 580–1000 ns on both revisions. For a one, check the revision before setting the timer.
+
+## In the simulator
+
+Select a pixel and open *Properties → Part*. The [2018 WS2812E](https://datasheet.lcsc.com/datasheet/pdf/68d57a6979e57c1a75683b6ba9f6516b.pdf?productCode=C139127#page=2) is the default. Both examples use **WS2812E-V5 · 5050**. Both models need at least 3.7 V on VDD and fail short above 5.3 V.
+
+| Setting in εmul | WS2812E | WS2812E-V5 |
+| --- | --- | --- |
+| Minimum high on DIN | $0.7 V_{\mathrm{DD}}$ | 2.7 V |
+| Low time of a one (T1L) | 220–420 ns | 580–1000 ns |
+| Idle current | 0.7 mA | 0.6 mA |
+| Per channel at full power | 16 mA | 12.5 mA |
+
+**Check the datasheet for your actual pixel.** The V5 model uses values from the 2020 revision. The cover of [Worldsemi's V1.5 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2812e-2.1.pdf#page=3) says WS2812E-V5, but page 3 is headed [WS2812B](part:ws2812b)-V6. Its table lists 0.3 mA at idle and a minimum high of $0.7 V_{\mathrm{DD}}$. At 5 V that would require 3.5 V, beyond a 3.3 V output. Confirm the threshold before connecting a board directly.
+
+In the *LEDs* panel, *Supply* shows the average current over one cycle of the pixel's 2 kHz pulse-width modulation (PWM). A channel set to 255 stays on for the whole cycle. At 128 it is on for just over half the cycle. For a V5 pixel, use the three channel values from 0 to 255 to predict the reading.
+
+$$
+I_{\mathrm{avg}} = 0.6\ \mathrm{mA} + 12.5\ \mathrm{mA}\cdot\frac{G+R+B}{255}
+$$
+
+## Examples
+
+<Example id="ws2812e-blue" title="Turn sixteen zeros and eight ones into blue">
+Connect 5V and G on the [WeAct Black Pill F411](part:weact-blackpill-f411) to VDD and VSS. A8 drives DIN. Each frame starts with sixteen short pulses (312.5 ns high) for the two `00` bytes, then eight longer ones (625 ns high) for `ff`. Select the blue pixel and check for `G 00 R 00 B ff`. Only blue is at full power, so *Supply* reads 13.1 mA.
+
+Try the default WS2812E with the same program. The low part of a one lasts 625 ns, longer than its 420 ns limit. Look for `T1L long`. Once εmul samples the 3.30 V high, compare it with the threshold under *Input*. It clears the V5's 2.70 V threshold but falls short of the default pixel's 3.35 V at the measured 4.79 V supply. Early frames can leave the pixel blue even as later pulses are ignored. Watch whether *Frames* keeps counting.
+</Example>
+
+<Example id="ws2812e-equal-current" title="Why do blue and purple draw the same current?">
+Connect two V5 pixels to the same power wires. A8 now sends 48 bits per frame. Follow the data wire from LED1's DOUT to LED2's DIN. LED1 keeps its blue word and reports `24 passed on`. The pixel on the right receives `G 00 R 80 B 7f` and glows purple.
+
+Predict the *Supply* reading for LED2 before selecting it. In decimal, red is 128 and blue is 127. Their sum is 255, exactly the level of blue on LED1. The two channels together draw an average of 12.5 mA. With the controller's 0.6 mA, each pixel draws 13.1 mA.
+</Example>

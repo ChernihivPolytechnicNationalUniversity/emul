@@ -1,0 +1,94 @@
+---
+title: "Keypad 4×4"
+description: "Keypad 4×4 in εmul: sixteen keys on four rows and four columns, how a scan finds the pressed key, and why three keys ghost a fourth."
+part: keypad-4x4
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="keypad-4x4" />
+
+The 4 × 4 keypad is a thin membrane sheet with sixteen keys and only eight wires. Each key is a plain contact between one row wire and one column wire; the keypad has no electronics, no power pin and no [diodes](part:diode). A [microcontroller](part:stm32f411ce) finds the pressed key by driving the rows and reading the columns, and εmul models exactly that: sixteen independent [switches](part:switch).
+
+## Pinout
+
+<Pinout id="keypad-4x4" notes={{
+  R1: "Row 1, keys 1 2 3 A. Joined to a column only through a pressed key of this row.",
+  R2: "Row 2, keys 4 5 6 B. Joined to a column only through a pressed key of this row.",
+  R3: "Row 3, keys 7 8 9 C. Joined to a column only through a pressed key of this row.",
+  R4: "Row 4, keys * 0 # D. Joined to a column only through a pressed key of this row.",
+  C1: "Column 1, keys 1 4 7 *. Joined to a row only through a pressed key of this column.",
+  C2: "Column 2, keys 2 5 8 0. Joined to a row only through a pressed key of this column.",
+  C3: "Column 3, keys 3 6 9 #. Joined to a row only through a pressed key of this column.",
+  C4: "Column 4, keys A B C D. Joined to a row only through a pressed key of this column.",
+}} />
+
+## How it works
+
+A matrix keypad puts a key where a row wire crosses a column wire. Pressing the key joins that one row to that one column, and nothing else: the key does not connect to power or [ground](part:ground), and the other fifteen keys are unaffected. Sixteen keys need only 4 + 4 = 8 wires instead of 16, which is why a matrix of keys is the usual way to put many keys on few pins of a microcontroller.
+
+To find which key is down, a microcontroller **scans** the matrix. It sets one row to a low level, leaves the other rows disconnected, and reads the four columns, which it holds high with pull-up [resistors](part:resistor). A column reads low only if a pressed key joins it to the row being driven low. The row and the column together name the key. The program repeats this for each row, many times a second.
+
+The keypad has no diodes, so a current can wander through several pressed keys in a row. Press three keys at the corners of a rectangle of the matrix, say keys 1, 2 and 5, and the path row 2, key 5, column 2, key 2, row 1, key 1, column 1 joins row 2 to column 1. The scan sees a key at the fourth corner, key 4, although nobody touches it. This is called **ghosting**. A diode in series with each key would stop the extra path, but this keypad has none.
+
+The keypad's rows and columns are brought out on an 8-pin header. Parallax's sheet numbers the columns as pins 1 to 4 and the rows as pins 5 to 8, and says a key is a [pushbutton](part:pushbutton) with one end on one row and the other end on one column. In εmul the pins stand left to right as R1, R2, R3, R4, C1, C2, C3, C4.
+
+## In the simulator
+
+Every key is a switch element between its row pin and its column pin. Pressed, it is a resistor of *Contact resistance*; released, there is nothing between the two pins at all. To press a key, hold the mouse button on it while the circuit runs; a pressed key is drawn darker, as keys 1, 2 and 5 are in the examples below. Nothing inside the keypad pulls a line high or low: a row or column that nothing else holds floats.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Contact rating | 30 mA | Sets the 100 % of the reading |
+| Contact resistance | 100 Ω | Resistance of a pressed key |
+| Contact bounce | Off | Bursts on press and release |
+| Bounce time | 5 ms | Length of the bounce |
+
+- **No diodes.** The sixteen switches share the row and column pins, so ghosting happens in εmul as on the real part: three pressed corners of a rectangle also close the fourth.
+- **Rating.** Select a key while the circuit runs to read its current and its percentage of *Contact rating*. A key that carries more than 30 mA reads over 100 %. It does **not** break: no sheet gives a carry limit or a failure for a printed membrane contact, so εmul only reports it.
+- **Contact resistance.** Every pressed key has the same resistance, and several pressed keys in one path add up. The default is the 100 Ω that Adafruit gives as the limit, so a real key is usually better than the model.
+- **Bounce.** With *Contact bounce* on, a press and a release become a short burst of contacts as long as *Bounce time*. It is off by default.
+
+### Model and datasheet
+
+| Property | εmul | Parallax #27899 / Adafruit |
+| --- | --- | --- |
+| Wiring | 16 contacts, no diodes | One button per key |
+| Contact resistance | 100 Ω | Under 100 Ω (Adafruit) |
+| Rating | 30 mA, only shown | 30 mA at 24 V DC |
+| Bounce time | 5 ms, off by default | Not given by the maker |
+| Temperature | Not checked | 0 to 50 °C |
+| Actuation force and travel | Not modelled | Given by Adafruit |
+
+Where they disagree:
+
+- **Rating.** The real keypad is rated 30 mA at 24 V DC, a switching rating. εmul shows only the current as a percentage and has no 24 V limit.
+- **Bounce.** Neither Parallax nor Adafruit gives a bounce time. The 5 ms used when bounce is on is the "up to 5 ms" figure from retailers' listings, not from a maker's sheet.
+- **Feel.** Actuation force, key travel and the 0 to 50 °C operating range are not modelled.
+
+## Examples
+
+<Example id="keypad-4x4-one-key" title="One key joins one row to one column">
+Row 2 is wired to 5 V, and each of the four columns goes through a 330 Ω resistor and a red [LED](part:led) to [ground](part:ground). Key 6, the darker one on the screenshot, is held down: it sits where row 2 crosses column 3, so only the LED on column 3 lights. The other three columns are joined to nothing and stay dark, and rows 1, 3 and 4 are not connected to anything. The current runs from the 5 V supply through the pressed key and R3 into D3. It is about 7.2 mA, so the 100 Ω contact drops 0.72 V and the key works at 24 % of its 30 mA rating.
+
+$$
+I = \frac{5\ \text{V} - 1.88\ \text{V}}{330\ \Omega + 100\ \Omega} \approx 7.2\ \text{mA}
+$$
+</Example>
+
+<Example id="keypad-4x4-ghosting" title="Three keys at corners ghost a fourth">
+The circuit is the same, with row 2 on 5 V, but now keys 1, 2 and 5 are held down, the three darker ones on the screenshot. Key 5 joins row 2 to column 2, so D2 lights, as expected. Key 4 is not pressed, yet D1 on column 1 lights too: the current goes from row 2 through key 5 to column 2, back through key 2 to row 1, and out to column 1 through key 1. This is the ghost, and a microcontroller scanning row 2 would read key 4 as pressed. D1 is dimmer, 4.0 mA against 6.3 mA, because its path crosses three 100 Ω contacts and shares key 5 with D2.
+
+$$
+V_{\text{C2}} = 5\ \text{V} - 100\ \Omega \cdot (6.3 + 4.0)\ \text{mA} \approx 3.97\ \text{V}
+$$
+</Example>
+
+<Example id="keypad-4x4-scan" title="Scanning the matrix with a Black Pill">
+A [WeAct Black Pill](part:weact-blackpill-f411) runs a small program that scans the keypad over and over. Pins B1, B0, A7 and A6 drive rows 1 to 4: the row being scanned is pulled low and the other three are released, so nothing drives them. Pins A5, A4, A3 and A2 read columns 1 to 4 with the chip's internal pull-ups on, so a column reads high until a pressed key joins it to the low row. After pulling a row low the program waits a moment so the column can follow, then reads all four columns and releases the row. Keys 1, 6 and D are held down, the darker ones. The board is powered through its USB-C port, and pin A9 sends text to the [serial terminal](part:serial-terminal); open the Computer panel at the bottom to read it.
+
+A key counts as pressed only after two scans in a row agree, which skips contact bounce. Then the program prints one line per new key. The terminal shows `R1 C1 = 1`, `R2 C3 = 6` and `R4 C4 = D`: the row being scanned and the column that read low name the key. No two of these keys share a row or a column, so nothing ghosts. The program is not in the εmul gallery, so this lesson cannot be opened to try. The ghost of the previous lesson is not run on this firmware: it shows only that the current path exists, so a program that scans row 2 with keys 1, 2 and 5 held would see column 1 low too.
+</Example>

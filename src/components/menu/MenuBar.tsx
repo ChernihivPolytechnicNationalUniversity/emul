@@ -1,6 +1,7 @@
 import { Logo } from "./Logo"
+import { DOCS_HOME } from "@/lib/docs-link"
 import { useConfig } from "@/hooks/use-config"
-import { CheckIcon, PlayIcon, Star } from "lucide-react"
+import { CheckIcon, PlayIcon, BookOpen, Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   Menubar,
@@ -89,6 +90,8 @@ type MenuBarProps = React.ComponentProps<"div"> & {
   onExportPng: () => void
   onImportHdl: () => void
   onExample: (example: Example) => void
+  onWhatsNew: () => void
+  whatsNewUnread: boolean
 }
 
 /**
@@ -117,6 +120,8 @@ export function MenuBar({
   onExportPng,
   onImportHdl,
   onExample,
+  onWhatsNew,
+  whatsNewUnread,
   className,
   ...props
 }: MenuBarProps) {
@@ -389,8 +394,16 @@ export function MenuBar({
         </MenubarMenu>
 
         <MenubarMenu>
-          <MenubarTrigger>Help</MenubarTrigger>
+          <MenubarTrigger className="relative">
+            Help
+            {whatsNewUnread && <span aria-label="New features" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />}
+          </MenubarTrigger>
           <MenubarContent>
+            <MenubarItem render={<a href={DOCS_HOME} target="_blank" rel="noopener" />}>Parts documentation</MenubarItem>
+            <MenubarItem onClick={onWhatsNew}>
+              What's new
+              {whatsNewUnread && <span className="ml-auto size-1.5 rounded-full bg-primary" />}
+            </MenubarItem>
             <MenubarItem onClick={act((f) => f.showShortcuts())}>
               Keyboard shortcuts
               <MenubarShortcut>{labelFor(KEYMAP.shortcuts)}</MenubarShortcut>
@@ -430,6 +443,16 @@ export function MenuBar({
             {people.length > 5 && <span className="pl-2.5 text-xs text-muted-foreground">+{people.length - 5}</span>}
           </button>
         )}
+        <Button
+          size="xs"
+          variant="outline"
+          nativeButton={false}
+          className="h-5 gap-1"
+          render={<a href={DOCS_HOME} target="_blank" rel="noopener" title="Every part: pinout and examples" onClick={() => track("docs-click", { place: "menubar" })} />}
+        >
+          <BookOpen className="size-3" />
+          <span className="max-md:sr-only">Docs</span>
+        </Button>
         <Button
           size="xs"
           variant="ghost"

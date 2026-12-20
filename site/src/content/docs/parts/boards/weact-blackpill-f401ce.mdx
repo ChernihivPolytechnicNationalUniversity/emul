@@ -1,0 +1,129 @@
+---
+title: "WeAct Black Pill F401CE"
+description: "Measure the Black Pill's KEY voltage, compare two analog inputs, filter a PWM signal and position a servo with a potentiometer."
+part: weact-blackpill-f401ce
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="weact-blackpill-f401ce" />
+
+The WeAct Black Pill F401CE carries an [STM32F401CE](part:stm32f401ce) with 512 KB of flash and 96 KB of SRAM. Its blue [LED](part:led) and KEY [pushbutton](part:pushbutton) let you run a first program with just USB power. Add a single [resistor](part:resistor) and you can use the same button to explore how the board measures voltage.
+
+## Pinout
+
+<Pinout id="weact-blackpill-f401ce" notes={{
+  "5V": "Shared by both rows. USB power reaches these pins through diode D4.",
+  G: "Common ground for the supply and signals. Also connected to GND on P3.",
+  "3V3": "Regulated 3.3 V rail shared by all three headers. Use it to power the voltage dividers.",
+  B10: "I²C2 clock or TIM2 channel 3.",
+  B2: "BOOT1 on the chip. A 10 kΩ resistor on the board pulls it low.",
+  B1: "ADC1 channel 9. Reads the first wiper in the comparison circuit.",
+  B0: "ADC1 channel 8 or TIM3 channel 3.",
+  A7: "ADC1 channel 7 or SPI1 MOSI. Data input to the optional flash chip.",
+  A6: "ADC1 channel 6 or TIM3 channel 1. Drives the filter in the PWM circuit.",
+  A5: "ADC1 channel 5 or SPI1 clock.",
+  A4: "ADC1 channel 4 or SPI1 chip select.",
+  A3: "ADC1 channel 3 or USART2 receive.",
+  A2: "ADC1 channel 2 or USART2 transmit.",
+  A1: "ADC1 channel 1. Reads the reference wiper, filter voltage or servo control knob.",
+  A0: "ADC1 channel 0. Pressing KEY connects this pin to ground through 330 Ω.",
+  R: "Reset input. The NRST button pulls it low. A 100 nF capacitor connects it to ground.",
+  C15: "OSC32_OUT on the 32.768 kHz crystal.",
+  C14: "OSC32_IN on the 32.768 kHz crystal.",
+  C13: "Drive low to light the blue LED. Its 1.5 kΩ series resistor is on the board.",
+  VB: "Backup supply input. Diode D1 feeds VBAT from VB or 3V3.",
+  B12: "SPI2 chip select.",
+  B13: "SPI2 clock.",
+  B14: "SPI2 MISO.",
+  B15: "SPI2 MOSI.",
+  A8: "TIM1 channel 1 or clock output MCO1.",
+  A9: "USART1 transmit or TIM1 channel 2.",
+  A10: "USART1 receive or TIM1 channel 3.",
+  A11: "USB D− on the board. Also TIM1 channel 4.",
+  A12: "USB D+ on the board. Also USART6 receive.",
+  A15: "TIM2 channel 1 or SPI1 chip select.",
+  B3: "SPI1 clock or TIM2 channel 2.",
+  B4: "SPI1 MISO or TIM3 channel 1.",
+  B5: "SPI1 MOSI or TIM3 channel 2.",
+  B6: "Green LED output in the comparison circuit. Also I²C1 clock.",
+  B7: "TIM4 channel 2. Sends the servo pulses.",
+  B8: "Red LED output in the comparison circuit. Also TIM4 channel 3.",
+  B9: "I²C1 data or TIM4 channel 4.",
+  DIO: "Serial wire debug data on P3.",
+  SCK: "Serial wire debug clock on P3.",
+  GND: "Ground on P3. Connected to both G pins.",
+}} />
+
+## How it works
+
+With the USB-C connector on the left, the upper row is P1 and the lower row is P2. Both start at the USB end. The board drops the first letter of a port name, so A1 in the drawing is PA1 in the program. The number on the board does not always match the channel number of the analog-to-digital converter (ADC). For instance, B1 is ADC1 channel 9.
+
+USB power passes through [diode](part:diode) D4 to the pins marked 5V. A regulator then supplies 3.3 V to the chip and the 3V3 pins. Connect a [potentiometer](part:potentiometer) across 3V3 and [ground](part:ground) to keep its wiper within the ADC's input range. The 12-bit ADC gives a code from 0 to 4095. A wiper halfway up the track gives about 1.65 V and a code near 2048.
+
+## In the simulator
+
+USB starts connected. The red PWR light follows the 3.3 V supply. Firmware controls the blue light by pulling C13 low. In the gallery program the 25 MHz [crystal](part:crystal) feeds the clock multiplier to run the core at 84 MHz. The four measurement programs use the internal 16 MHz clock. Their timer settings depend on that choice.
+
+### Model and board schematic
+
+The [WeAct V3.1 schematic](https://raw.githubusercontent.com/WeActStudio/WeActStudio.MiniSTM32F4x1/master/Hardware/MiniF4x1Cx_V31%20SchDoc.pdf) shows a solder bridge SB1 across D4. εmul leaves the bridge open and approximates the diode's voltage drop. In the servo example the 5V pin measures about 4.82 V with the horn at rest.
+
+The simulated ADC uses the chip's digital supply as its reference. On the board, the 3.3 V rail feeds the analog reference through a filter at L1. εmul omits this filter.
+
+The optional SPI flash at U3 is absent. The simulator omits the USB DFU bootloader and the SWD wire protocol. Use the built-in debugger to inspect the running program.
+
+## Examples
+
+<Example id="weact-blackpill-f401ce-blink" title="Change the blink rate with KEY" app="blackpill-f401ce-blink">
+Open the gallery example and watch the blue light marked C13 next to KEY. The program changes its state every 500 ms. A complete blink takes two changes, so you see about one flash per second. Hold KEY down. Each state now lasts 100 ms and the light flashes about five times per second.
+
+The program enables the internal pull-up on A0. KEY pulls that input low while you hold it. Release KEY to restore the slower rate. The red PWR light stays on throughout. Select the board and look for *SYSCLK* in the inspector to check that this program runs at 84 MHz.
+</Example>
+
+<Example id="weact-blackpill-f401ce-key" title="Measure A0 as you press KEY">
+This time A0 is an analog input. R10 pulls it up to 3V3 and [voltmeter](part:voltmeter) PV1 reads 3.300 V with KEY released. Hold KEY and the reading drops to about 0.819 V. The button has a 330 Ω resistor in its path to ground, so pressing it completes a voltage divider with R10.
+
+$$
+V_{\mathrm{A0}} = 3.3\,\mathrm{V}\cdot\frac{330}{1000+330}\approx 0.819\,\mathrm{V}
+$$
+
+The program lights C13 for codes below 1200. Change R10 to 330 Ω and press KEY again. Two equal resistors put A0 at 1.65 V, a code of about 2048. The light now stays off even with the button down.
+</Example>
+
+<Example id="weact-blackpill-f401ce-compare" title="Compare two wiper voltages">
+RV1 feeds B1 and RV2 sets the reference on A1. PV1 measures B1 relative to A1. Follow the wires above RV2 carefully. The crossing without a dot keeps the ground wire separate from 3V3.
+
+Leave RV1 at 0.25 and change *Wiper position* on RV2. Both tracks start at the positive end, so reducing the setting raises the reference voltage.
+
+| RV2 | PV1 | Indicator |
+| --- | --- | --- |
+| 0.75 | +1.649 V | Green on B6 |
+| 0.25 | 0 V | Both off |
+| 0.10 | −0.495 V | Red on B8 |
+
+The program reads each channel separately and compares the two codes. A negative meter reading means A1 is higher than B1. Both inputs are still above ground.
+</Example>
+
+<Example id="weact-blackpill-f401ce-filter" title="Measure the average of a pulse train">
+Timer TIM3 drives A6 high for 250 µs out of every millisecond. The 10 kΩ resistor and 10 µF [capacitor](part:capacitor) smooth these pulses. PV1 and the ADC on A1 both measure the voltage across the capacitor. The picture catches PV1 at 808 mV as the capacitor charges. Wait for it to settle near 0.82 V, about a quarter of 3.3 V.
+
+Hold KEY to increase the high time to 750 µs. PV1 rises toward 2.47 V. The program lights C13 when the measured voltage passes half scale. Release KEY and watch the voltage fall again. The capacitor takes time to charge and discharge, so the voltage changes gradually even though the duty cycle changes in one step.
+</Example>
+
+<Example id="weact-blackpill-f401ce-servo" title="Turn a knob to aim a servo">
+Connect the [SG90 servo](part:servo-sg90) to 5V and G on P2. B7 carries the control pulses. RV1 uses 3V3 and G on P1, with pin 1 at ground this time. Increasing *Wiper position* raises the voltage on A1.
+
+| Position | A1 | High time | Horn |
+| --- | --- | --- | --- |
+| 0.25 | 0.825 V | 1.25 ms | 45° left |
+| 0.50 | 1.65 V | 1.50 ms | Centre |
+| 0.75 | 2.475 V | 1.75 ms | 45° right |
+
+TIM4 sends a pulse every 20 ms. The program changes the pulse width to set the angle. Move the slider between 0.25 and 0.75 and watch the [ammeter](part:ammeter). The simulated motor draws about 90 mA while turning and about 4 mA while holding the unloaded horn.
+
+This experiment uses an unloaded servo in εmul. The model's stall current of 750 mA would exceed the board's simulated USB limit of 500 mA.
+</Example>

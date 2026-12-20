@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "logic-state",
+  "pic16f627-04",
+  "resistor",
+  "supply"
+ ]
+}

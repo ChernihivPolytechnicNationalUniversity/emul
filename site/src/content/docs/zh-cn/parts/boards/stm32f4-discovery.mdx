@@ -1,0 +1,206 @@
+---
+title: "STM32F4 Discovery"
+description: "在 εmul 中用 STM32F4 Discovery 的四盏灯显示方向和电压，测量流过 JP1 的电流，检测第二根 USB 线，再试用加速度计、音频输出和麦克风。"
+part: stm32f4-discovery
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f4-discovery" />
+
+STM32F4 Discovery 开发板把 [STM32F407VG](part:stm32f407vg) 单片机与四盏用户 [LED](part:led)、两个[按钮](part:pushbutton)、运动传感器和音频电路连在一起。加速度计周围的四盏灯可以用来显示测量结果。下面的程序会用它们指示方向、电压范围和声音强弱。
+
+## 引脚
+
+<Pinout id="stm32f4-discovery" notes={{
+  GND: "两组排针共用的地线。",
+  VDD: "经过 JP1 的单片机电源，三个触点相连。",
+  NRST: "按下复位键 B2 时拉低。",
+  PC1: "ADC1 通道 11，接 RV1 的滑动端。",
+  PC0: "实物板的 USB 电源开关使能，低电平有效，默认上拉。",
+  PC3: "数字麦克风的 PDM 数据输出。",
+  PC2: "ADC1、ADC2 或 ADC3 的模拟输入通道 12。",
+  PA1: "AF2 · TIM5_CH2 / AF8 · UART4_RX",
+  PA0: "用户键 B1，按下为高电平，板上有 220 kΩ 下拉电阻。",
+  PA3: "AF7 · USART2_RX",
+  PA2: "AF7 · USART2_TX",
+  PA5: "SPI1_SCK，加速度计的时钟。",
+  PA4: "I2S3_WS，音频编解码器的声道选择信号。",
+  PA7: "SPI1_MOSI，向加速度计写入数据。",
+  PA6: "SPI1_MISO，读取加速度计的数据。",
+  PC5: "ADC1 或 ADC2 的模拟输入通道 15。",
+  PC4: "ADC1 或 ADC2 的模拟输入通道 14。",
+  PB1: "AF2 · TIM3_CH4",
+  PB0: "AF2 · TIM3_CH3",
+  PB2: "复位时用作 BOOT1，经 10 kΩ 电阻上拉。",
+  PE7: "AF1 · TIM1_ETR",
+  PE8: "AF1 · TIM1_CH1N",
+  PE9: "AF1 · TIM1_CH1",
+  PE10: "AF1 · TIM1_CH2N",
+  PE11: "AF1 · TIM1_CH2",
+  PE12: "AF1 · TIM1_CH3N",
+  PE13: "AF1 · TIM1_CH3",
+  PE14: "AF1 · TIM1_CH4",
+  PE15: "AF1 · TIM1_BKIN",
+  PB10: "MP45DT02 数字麦克风的时钟。",
+  PB11: "AF4 · I2C2_SDA / AF7 · USART3_RX",
+  PB12: "AF5 · SPI2_NSS",
+  PB13: "AF5 · SPI2_SCK",
+  PB14: "AF5 · SPI2_MISO",
+  PB15: "AF5 · SPI2_MOSI",
+  PD8: "AF7 · USART3_TX",
+  PD9: "AF7 · USART3_RX",
+  PD10: "AF7 · USART3_CK",
+  PD11: "AF7 · USART3_CTS",
+  PD12: "绿色 LD4，高电平点亮，串联 510 Ω 电阻。",
+  PD13: "橙色 LD3，高电平点亮，串联 680 Ω 电阻。",
+  PD14: "红色 LD5，高电平点亮，串联 680 Ω 电阻。",
+  PD15: "蓝色 LD6，高电平点亮，串联 680 Ω 电阻。",
+  NC: "未连接。",
+  "5V": "USB 保护二极管后的电源轨，也可输入外部 5 V。",
+  "3V": "JP1 前的稳压电源轨，给板载外设供电。",
+  PH0: "OSC_IN，焊桥 SB13 默认断开，排针与芯片隔离。",
+  PH1: "OSC_OUT，焊桥 SB14 默认断开，排针与芯片隔离。",
+  PC14: "OSC32_IN，经 SB16 引出，未安装晶体 X3。",
+  PC15: "OSC32_OUT，经 SB15 引出，未安装晶体 X3。",
+  PE6: "AF3 · TIM9_CH2",
+  PC13: "RTC_OUT 输出或 RTC_TS 时间戳输入。",
+  PE4: "AF0 · TRACED1",
+  PE5: "AF3 · TIM9_CH1",
+  PE2: "AF0 · TRACECLK",
+  PE3: "加速度计的 SPI1 片选信号。",
+  PE0: "加速度计的 INT1 中断信号。",
+  PE1: "加速度计的 INT2 中断信号。",
+  PB8: "AF4 · I2C1_SCL / AF2 · TIM4_CH3",
+  PB9: "I2C1_SDA，音频控制数据，4.7 kΩ 上拉。",
+  BOOT0: "默认下拉，从闪存启动。",
+  PB6: "I2C1_SCL，音频控制时钟，4.7 kΩ 上拉。",
+  PB7: "AF4 · I2C1_SDA / AF7 · USART1_RX",
+  PB4: "AF5 · SPI1_MISO",
+  PB5: "AF5 · SPI1_MOSI",
+  PD7: "AF7 · USART2_CK",
+  PB3: "实物板上通往 ST-LINK 的 SWO 跟踪信号。",
+  PD5: "低电平点亮 LD8，实物板用作 USB 过流信号。",
+  PD6: "AF7 · USART2_RX",
+  PD3: "AF7 · USART2_CTS",
+  PD4: "CS43L22 低电平复位，启动时由 10 kΩ 电阻下拉。",
+  PD1: "AF9 · CAN1_TX",
+  PD2: "AF8 · UART5_RX / AF12 · SDIO_CMD",
+  PC12: "I2S3_SD，发往 CS43L22 的数字音频。",
+  PD0: "AF9 · CAN1_RX",
+  PC10: "I2S3_CK，CS43L22 的位时钟。",
+  PC11: "AF6 · SPI3_MISO / AF7 · USART3_RX",
+  PA14: "实物板上的 SWCLK 调试时钟。",
+  PA15: "AF5 · SPI1_NSS",
+  PA10: "CN5 的 USB ID 信号，接入 Micro-B 插头时悬空。",
+  PA13: "实物板上的 SWDIO 调试数据。",
+  PA8: "AF4 · I2C3_SCL / AF1 · TIM1_CH1",
+  PA9: "连接 CN5 的 VBUS。检测线缆时保持输入模式。",
+  PC8: "AF2 · TIM3_CH3 / AF12 · SDIO_D0",
+  PC9: "AF2 · TIM3_CH4 / AF12 · SDIO_D1",
+  PC6: "AF8 · USART6_TX / AF2 · TIM3_CH1",
+  PC7: "I2S3_MCK，CS43L22 的主时钟。",
+}} />
+
+## 工作原理
+
+将 Mini-B 接口 **CN1** 朝上，左边的排针是 P1，右边的是 P2。两组排针都是左列为奇数号、右列为偶数号，编号从上往下递增。排针上的触点可能与板载元件共用同一根信号线。例如，程序让 PD12 输出高电平时，P1 的第 44 脚变高，板上的 LD4 也会亮。
+
+| 引脚 | 用户 LED | 位置 |
+| --- | --- | --- |
+| PD12 | 绿色 LD4 | 左 |
+| PD13 | 橙色 LD3 | 上 |
+| PD14 | 红色 LD5 | 右 |
+| PD15 | 蓝色 LD6 | 下 |
+
+CN1 经保护[二极管](part:diode)给开发板供电。电流再经过稳压器和第二个二极管到达 [3V 电源轨](part:supply)。跳线 **JP1** 将这条电源轨接到单片机的电源端 **VDD**。红色电源灯 LD2 接在 3V 一侧，即使单片机断电，它也能保持点亮。
+
+下方的 USB 接口 **CN5** 由单片机使用。它的 VBUS 接到 PA9，同时控制绿色指示灯 LD7。板上的 5V 电源轨与 CN5 的 VBUS 彼此独立。在实物板上，用 5V 或 3V 引脚给另一块板供电时，[UM1472 第 7.4 节](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf#page=21)要求负载电流低于 100 mA。
+
+## 在仿真器中
+
+εmul 默认接好 CN1、闭合 JP1，CN5 保持空接。做这些实验时请保持 CN1 接通。按下 **User** 会把 PA0 拉高，按下 **Reset** 会把 NRST 拉低。选中开发板，在 **Properties** 面板中可以查看时钟并调整传感器的输入。
+
+引脚表中的 AF 编号表示 DS8626 表 9 所列的硬件复用功能，εmul 只模拟其中一部分。CN5 支持 USB 设备模式。USB 主机模式和 ST-LINK 调试器尚未模拟。
+
+在实物板上运行传感器和音频程序前，请先核对板卡版本。εmul 可选 LIS302DL 或 LIS3DSH 加速度计，使用 MP45DT02 麦克风和 CS43L22 音频芯片。[UM1472 表 9](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf#page=35)记载，E-01 版更换了麦克风，G-01 版又改用 IIS2DLPC 加速度计和 WM8904 音频芯片。
+
+## 示例
+
+<Example id="stm32f4-discovery-running-light" title="让流水灯反向转动" app="discovery-running-light">
+
+从上往下看右侧的四张局部图。绿灯、橙灯、红灯和蓝灯依次点亮。程序每走一步等待 **150 ms**，所以转一圈大约需要 **0.6 秒**的仿真时间。
+
+按一下 **User**。PA0 上的上升沿让流水灯反向转动，绿灯之后亮起的是蓝灯。按住按钮时，灯会沿着新的方向继续转动，直到下次按下。
+
+在属性面板中找到 **SYSCLK**。程序通过锁相环（PLL）将板上振荡器的 **8 MHz** 信号倍频，得到 **168 MHz** 的系统时钟。
+
+</Example>
+
+<Example id="stm32f4-discovery-idd" title="测出四盏灯额外消耗的电流">
+
+图中标有 **Idd** 的 JP1 已断开。[电流表](part:ammeter)串接在 P2 第 6 脚的 3V 和第 22 脚的 VDD 之间，为单片机接通供电回路。[电压表](part:voltmeter)测量 VDD 对地电压。测量时保持跳线断开，让流入 VDD 的电流全部经过电流表。
+
+程序让处理器持续以 **16 MHz** 运行。按住 **User** 熄灭四盏灯，松开后四盏灯重新点亮。
+
+| User 按钮 | 电流 | VDD |
+| --- | --- | --- |
+| 松开 | 13.014 mA | 3.004 V |
+| 按住 | 7.463 mA | 3.027 V |
+
+两次读数相差约 **5.55 mA**。四盏灯由单片机的输出引脚供电，所以它们的电流也经过电流表。电源灯 LD2 接在 JP1 的另一侧，始终亮着。
+
+</Example>
+
+<Example id="stm32f4-discovery-vbus" title="通过 PA9 检测第二根 USB 线">
+
+开始时只接通 CN1。PV1 测得二极管后方的 5V 电源轨电压为 **4.719 V**，PV2 测得 PA9 上的电压接近 **0 V**。程序读到低电平，点亮红色 LD5。
+
+点击开发板下方的 **CN5**，插入第二根 USB 线。PV2 升到 **5.000 V**。程序点亮绿色 LD4，接口旁边独立的 VBUS 指示灯 LD7 也亮了。
+
+再次点击 CN5 拔线，观察 PV2 的读数。VBUS 上的 **4.7 µF** [电容](part:capacitor)需要时间放电。在这个电路中，拔线 150 ms 后 PA9 仍有约 **2.87 V**。拔线一秒后，电压降至约 **0.68 V**，红色 LD5 已经重新点亮。
+
+</Example>
+
+<Example id="stm32f4-discovery-level" title="转动旋钮，用四盏灯指示电压范围">
+
+RV1 是一个接在 VDD 和 GND 之间的 10 kΩ [电位器](part:potentiometer)。它的滑动端接到 P1 第 7 脚的 PC1。选中 RV1 并调整 **Wiper position**。滑动端的位置从 VDD 一端算起，数值越大，输出电压越低。
+
+| 位置 | PV1 | ADC 读数 | 亮灯 |
+| --- | --- | --- | --- |
+| 0.90 | 0.301 V | 409 | LD4 |
+| 0.60 | 1.204 V | 1638 | LD3 |
+| 0.40 | 1.806 V | 2456 | LD5 |
+| 0.10 | 2.713 V | 3685 | LD6 |
+
+ADC1 对通道 11 采样。表达式 `sample >> 10` 只保留 12 位转换结果中最高的两位，四盏灯各对应 1024 个读数。图中的读数 **2456** 落在第三个区间，所以红灯点亮。
+
+</Example>
+
+<Example id="stm32f4-discovery-tilt" title="倾斜多少度，指示灯才会亮？" app="discovery-tilt">
+
+打开示例时，**Roll (about X)** 为 **20°**，**Pitch (about Y)** 为 **0°**。程序通过 SPI1 读取加速度计，点亮橙色 LD3。将 Roll 调到 **0°**，四盏用户指示灯就都熄灭了。
+
+先试 **10°**，再试 **15°**。程序要求某一水平轴上的加速度绝对值超过 **200 mg**，这里的 1000 mg 表示一个重力加速度。默认的 LIS302DL 在这两个角度下测得的 Y 轴加速度分别是 **180 mg** 和 **252 mg**，所以只有后一个角度能点亮 LD3。
+
+| Roll | Pitch | 亮灯 |
+| --- | --- | --- |
+| 30° | 0° | 橙色 LD3 |
+| −30° | 0° | 蓝色 LD6 |
+| 0° | 30° | 绿色 LD4 |
+| 0° | −30° | 红色 LD5 |
+
+</Example>
+
+<Example id="stm32f4-discovery-audio" title="分清播放的声音和麦克风接收的声音" app="discovery-audio">
+
+绿色 LD4 亮起，表示音频播放已经开始。等仿真时间超过 0.2 秒，再比较指示灯的状态。程序通过 I²C 配置 CS43L22，再通过 I²S 循环发送一段 40 帧的波形。每秒播放约 **16000 帧**，因此输出音调的频率是 **400 Hz**。
+
+保持 **Tone** 为 **1000 Hz**。在开发板的属性面板中，将 **Sound at the microphone** 从 **0** 调到 **110 dB SPL**。红色 LD5 和绿色 LD4 同时亮起。把滑块调回零，过一会儿就只剩 LD4 亮着。
+
+这两个控件设置的是模拟麦克风的输入。程序每 16 ms 计算一次麦克风采样值的平方均值，当 `mic_power` 超过 40 时点亮 LD5。音频输出仍然独立循环播放原来的波形。
+
+</Example>

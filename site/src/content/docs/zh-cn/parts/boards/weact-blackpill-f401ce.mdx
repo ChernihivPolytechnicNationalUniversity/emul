@@ -1,0 +1,129 @@
+---
+title: "WeAct Black Pill F401CE"
+description: "测量 Black Pill 板载 KEY 按钮的电压，比较两路模拟输入，给 PWM 信号滤波，再用电位器控制舵机角度。"
+part: weact-blackpill-f401ce
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="weact-blackpill-f401ce" />
+
+WeAct Black Pill F401CE 搭载 [STM32F401CE](part:stm32f401ce) 单片机，片上有 512 KB 闪存和 96 KB SRAM。只要接通 USB 电源，就能用板载蓝色 [LED](part:led) 和 KEY [按钮](part:pushbutton)运行第一个程序。再加一个[电阻](part:resistor)，就能用同一个按钮探索开发板如何测量电压。
+
+## 引脚
+
+<Pinout id="weact-blackpill-f401ce" notes={{
+  "5V": "两排排针共用。USB 电源通过二极管 D4 接到这两个引脚。",
+  G: "电源和信号的公共地。与 P3 上的 GND 相连。",
+  "3V3": "三组排针共用的 3.3 V 稳压电源。示例中给分压电路供电。",
+  B10: "I²C2 时钟或 TIM2 通道 3。",
+  B2: "芯片的 BOOT1 引脚。板上有 10 kΩ 下拉电阻。",
+  B1: "ADC1 通道 9。在比较电路中读取第一个滑动端的电压。",
+  B0: "ADC1 通道 8 或 TIM3 通道 3。",
+  A7: "ADC1 通道 7 或 SPI1 的 MOSI。也接到可选闪存的数据输入端。",
+  A6: "ADC1 通道 6 或 TIM3 通道 1。在滤波电路中输出 PWM 信号。",
+  A5: "ADC1 通道 5 或 SPI1 时钟。",
+  A4: "ADC1 通道 4 或 SPI1 片选。",
+  A3: "ADC1 通道 3 或 USART2 接收端。",
+  A2: "ADC1 通道 2 或 USART2 发送端。",
+  A1: "ADC1 通道 1。测量参考电压、滤波后的电压或舵机控制旋钮的电压。",
+  A0: "ADC1 通道 0。按下 KEY 后通过 330 Ω 电阻接地。",
+  R: "复位输入。按下 NRST 时拉低，板上有 100 nF 电容接地。",
+  C15: "32.768 kHz 晶振的 OSC32_OUT 端。",
+  C14: "32.768 kHz 晶振的 OSC32_IN 端。",
+  C13: "输出低电平时点亮蓝灯。板上已串联 1.5 kΩ 电阻。",
+  VB: "后备电源输入。VB 或 3V3 经二极管 D1 给 VBAT 供电。",
+  B12: "SPI2 片选。",
+  B13: "SPI2 时钟。",
+  B14: "SPI2 的 MISO。",
+  B15: "SPI2 的 MOSI。",
+  A8: "TIM1 通道 1 或时钟输出 MCO1。",
+  A9: "USART1 发送端或 TIM1 通道 2。",
+  A10: "USART1 接收端或 TIM1 通道 3。",
+  A11: "板上接 USB 的 D−，也可用作 TIM1 通道 4。",
+  A12: "板上接 USB 的 D+，也可用作 USART6 接收端。",
+  A15: "TIM2 通道 1 或 SPI1 片选。",
+  B3: "SPI1 时钟或 TIM2 通道 2。",
+  B4: "SPI1 的 MISO 或 TIM3 通道 1。",
+  B5: "SPI1 的 MOSI 或 TIM3 通道 2。",
+  B6: "比较电路中驱动绿灯。也可用作 I²C1 时钟。",
+  B7: "TIM4 通道 2。输出舵机控制脉冲。",
+  B8: "比较电路中驱动红灯。也可用作 TIM4 通道 3。",
+  B9: "I²C1 数据或 TIM4 通道 4。",
+  DIO: "P3 上的串行线调试数据线。",
+  SCK: "P3 上的串行线调试时钟线。",
+  GND: "P3 上的地，与两个 G 引脚相连。",
+}} />
+
+## 工作原理
+
+把 USB-C 接口朝左放，上排排针是 P1，下排是 P2，两排都从 USB 端开始编号。板上丝印省去了端口名称开头的 P，所以图中的 A1 在程序中写作 PA1。引脚编号和模数转换器（ADC）的通道编号有时不同。例如，B1 对应的是 ADC1 通道 9。
+
+USB 电源经过[二极管](part:diode) D4 接到标有 5V 的引脚，再由稳压器给芯片和 3V3 引脚提供 3.3 V。将[电位器](part:potentiometer)的两端分别接到 3V3 和[地](part:ground)，滑动端的电压就会落在 ADC 的输入范围内。12 位 ADC 输出的码值从 0 到 4095，滑动端位于正中间时电压约为 1.65 V，码值接近 2048。
+
+## 在仿真器中
+
+USB 默认已接通。红色 PWR 灯指示 3.3 V 电源状态，程序将 C13 拉低时，蓝灯亮起。示例库中的程序以 25 MHz [晶振](part:crystal)为时钟源，通过锁相环将内核时钟提高到 84 MHz。后面四个测量程序使用 16 MHz 内部时钟，定时器参数也是按这个频率设置的。
+
+### 模型与开发板原理图
+
+[WeAct V3.1 原理图](https://raw.githubusercontent.com/WeActStudio/WeActStudio.MiniSTM32F4x1/master/Hardware/MiniF4x1Cx_V31%20SchDoc.pdf)中的焊桥 SB1 与 D4 并联。εmul 按焊桥断开处理，并近似模拟二极管的压降。在舵机示例中，舵臂静止时 5V 引脚的电压约为 4.82 V。
+
+仿真中的 ADC 以芯片的数字电源为参考。实物板上的 3.3 V 电源经过 L1 所在的滤波电路，再接到模拟参考端。εmul 省略了这个滤波电路。
+
+板上未安装可选的 SPI 闪存 U3。仿真器未模拟 USB DFU 引导程序和 SWD 通信协议。要查看程序的运行状态，可以使用内置调试器。
+
+## 示例
+
+<Example id="weact-blackpill-f401ce-blink" title="用 KEY 改变蓝灯的闪烁速度" app="blackpill-f401ce-blink">
+打开示例库中的电路，观察 KEY 旁标有 C13 的蓝灯。程序每 500 ms 改变一次蓝灯的状态。一亮一灭需要改变两次，因此每秒大约闪一次。按住 KEY，亮和灭各持续 100 ms，蓝灯就改成每秒大约闪五次。
+
+程序给 A0 启用了内部上拉。按住 KEY 会把这个输入拉低，松开后蓝灯恢复慢闪。整个过程中红色 PWR 灯一直亮着。选中开发板，在检查器中找到 *SYSCLK*，可以确认这个程序运行在 84 MHz。
+</Example>
+
+<Example id="weact-blackpill-f401ce-key" title="测量按下 KEY 时的电压">
+这次将 A0 设为模拟输入，由 R10 上拉到 3V3。松开 KEY 时，[电压表](part:voltmeter) PV1 显示 3.300 V。按住 KEY 后，读数降到约 0.819 V。按钮到地的通路上串有一个 330 Ω 电阻，按下按钮时，这个电阻和 R10 就组成了分压电路。
+
+$$
+V_{\mathrm{A0}} = 3.3\,\mathrm{V}\cdot\frac{330}{1000+330}\approx 0.819\,\mathrm{V}
+$$
+
+程序在码值低于 1200 时点亮 C13。把 R10 改为 330 Ω，再按一次 KEY。两个阻值相同的电阻将电压平分，A0 电压为 1.65 V，码值约为 2048。这时即使一直按住按钮，蓝灯也不会亮。
+</Example>
+
+<Example id="weact-blackpill-f401ce-compare" title="比较两个滑动端的电压">
+RV1 给 B1 提供输入电压，RV2 给 A1 提供参考电压。PV1 测量 B1 相对于 A1 的电压。注意 RV2 上方两根导线交叉处没有连接点，地线与 3V3 线在这里互不相连。
+
+保持 RV1 的位置为 0.25，在检查器中调整 RV2 的 *Wiper position*。两个电位器的位置都从正电源端开始算，因此数值越小，参考电压越高。
+
+| RV2 | PV1 | 指示灯 |
+| --- | --- | --- |
+| 0.75 | +1.649 V | B6 上的绿灯亮 |
+| 0.25 | 0 V | 两灯都灭 |
+| 0.10 | −0.495 V | B8 上的红灯亮 |
+
+程序分别读取两个通道，再比较所得的码值。电压表出现负读数，表示 A1 的电压高于 B1。两个输入端对地的电压仍然都是正值。
+</Example>
+
+<Example id="weact-blackpill-f401ce-filter" title="测量脉冲序列的平均电压">
+定时器 TIM3 让 A6 每毫秒输出 250 µs 高电平。10 kΩ 电阻和 10 µF [电容](part:capacitor)将脉冲平滑成较稳定的电压。PV1 和接在 A1 上的 ADC 都测量电容两端的电压。图中电容还在充电，PV1 显示约 808 mV。稍等片刻，读数就会稳定在 0.82 V 附近，约为 3.3 V 的四分之一。
+
+按住 KEY，高电平时间增加到 750 µs，PV1 的读数逐渐升到 2.47 V 左右。测得的电压超过满量程的一半时，程序点亮 C13。松开 KEY，观察电压再次下降。占空比可以一步改变，但电容充放电需要时间，所以电压是逐渐变化的。
+</Example>
+
+<Example id="weact-blackpill-f401ce-servo" title="用旋钮控制舵机角度">
+将[舵机 SG90](part:servo-sg90) 的电源线和地线分别接到 P2 上的 5V 和 G，控制脉冲由 B7 提供。RV1 接到 P1 上的 3V3 和 G，这次把 1 脚接地。增大 *Wiper position* 的数值会提高 A1 的电压。
+
+| 位置 | A1 | 高电平时间 | 舵臂方向 |
+| --- | --- | --- | --- |
+| 0.25 | 0.825 V | 1.25 ms | 向左 45° |
+| 0.50 | 1.65 V | 1.50 ms | 居中 |
+| 0.75 | 2.475 V | 1.75 ms | 向右 45° |
+
+TIM4 每隔 20 ms 发出一个脉冲，程序通过改变脉宽来设定角度。在 0.25 与 0.75 之间来回移动滑块，观察[电流表](part:ammeter)。仿真中的电机转动时电流约为 90 mA，空载舵臂停在目标位置时电流约为 4 mA。
+
+这个实验使用 εmul 中的空载舵机。模型的堵转电流为 750 mA，超过了仿真中开发板 USB 电源的 500 mA 限值。
+</Example>

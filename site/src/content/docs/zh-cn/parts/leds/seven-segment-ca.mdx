@@ -1,0 +1,76 @@
+---
+title: "七段数码管，共阳极"
+description: "在 εmul 中驱动 Kingbright SA56-11 共阳极数码管。分别点亮中横段和小数点，看看为什么输出逻辑 1 时仍会有微光。"
+part: seven-segment-ca
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="seven-segment-ca" />
+
+为什么输出逻辑 **0** 就能点亮一段？共阳极数码管的七个笔画和小数点各有一颗 [LED](part:led)。八颗 LED 的阳极都通过公共端 COM 接到电源正极。输出低电平时，电流就有了回到地的通路。
+
+## 引脚
+
+<Pinout id="seven-segment-ca" notes={{
+  a: "上横段的阴极。",
+  b: "右上竖段的阴极。",
+  c: "右下竖段的阴极。",
+  d: "下横段的阴极。",
+  e: "左下竖段的阴极。",
+  f: "左上竖段的阴极。",
+  g: "中横段的阴极。单独点亮这一段就能显示负号。",
+  DP: "右下角小数点的阴极。小数点可以单独控制。",
+  COM: "公共阳极。第 3 脚和第 8 脚在内部相连，把其中任意一脚接到电源正极即可。",
+}} />
+
+## 工作原理
+
+电流从 COM 流入，经过所选的 LED，再从它的阴极流出。每个用到的阴极都要单独串联一个[电阻](part:resistor)，再接到驱动电路的输出端。输出低电平时，电流流入输出端，这叫**灌电流**。[共阴极数码管](part:seven-segment-cc)中电流的方向正好相反。
+
+某一段点亮时，用 COM 的电压减去 LED 的正向压降 $V_F$，再减去驱动端的输出电压，就得到该段串联电阻两端的电压。以红色的 SA56-11EWA 为例，把 COM 接到 3.3 V，让其中一个阴极通过 150 Ω 电阻直接[接地](part:ground)，估算出的电流为
+
+$$
+I \approx \frac{3.3\ \text{V} - 1.9\ \text{V}}{150\ \Omega} \approx 9.3\ \text{mA}
+$$
+
+当输出电压升到与 COM 相同时，这一段就熄灭了。如果输出高电平时仍达不到 COM 的电压，电路里可能还有电流。
+
+## 在仿真器中
+
+选中 DS1，打开 *Properties*。在 *Part* 中选择型号，就能设置八颗 LED 的颜色和伏安特性曲线。默认型号为 SA56-11EWA。下表列出 Kingbright 数据手册中 25 °C 时每一段的参数，最后一列为绝对最大额定值。
+
+| 型号 | 颜色 | 10 mA 时的典型 $V_F$ | 最大直流电流 |
+| --- | --- | --- | --- |
+| SA56-11EWA | 红 | 1.9 V | 30 mA |
+| SA56-11SRWA | 红 | 1.8 V | 30 mA |
+| SA56-11GWA | 绿 | 2.0 V | 25 mA |
+| SA56-11SYKWA | 黄 | 1.95 V | 30 mA |
+| SA56-11CGKWA | 绿 | 2.0 V | 30 mA |
+
+*Ambient temperature* 的默认值为 25 °C。把环境温度调到 85 °C 时，εmul 中 SA56-11EWA 每段的直流电流上限降至 **5.13 mA**。在这个温度下运行下面的第一个电路，中横段会因过载而开路，其他各段仍可正常使用。
+
+Kingbright 数据手册给出了发光强度随环境温度变化的曲线。εmul 会调整电流上限，但保持伏安特性曲线不变，也没有模拟温度对发光强度的直接影响。可以从画面上看出哪些段亮了，再用检查器比较各段的电流。
+
+## 示例
+
+<Example id="seven-segment-ca-minus" title="点亮中间的一横">
+把 3.3 V [电源轨](part:supply)接到上方的 COM 引脚，让 **g** 脚通过 150 Ω 的 R1 接地，其他引脚留空。点击 *Run*，数码管上出现红色的负号。下方的 COM 接点也变红了，因为它在内部与上方的 COM 相连。
+
+在 25 °C 时，中横段的压降约为 1.88 V，剩下的 1.42 V 落在 R1 上，电流为 **9.45 mA**。前面的估算采用了 10 mA 时的典型正向电压，εmul 则根据 LED 的伏安特性曲线求出实际工作点。
+</Example>
+
+<Example id="seven-segment-ca-point" title="单独控制小数点">
+保持 COM 接 3.3 V。把 R1 接地的一端改接到[逻辑电平](part:logic-state)源 LS1，再把 **DP** 脚通过另一个 150 Ω 电阻接到 LS2。两个输出的 *High level* 都设为 3.3 V。
+
+图中 LS1 为 **1**，LS2 为 **0**，只有小数点亮。点击 LS1 上的 1，中横段也亮了。再点击 LS2 上的 0，就只剩下负号。每个输出端在低电平时吸收约 **8.2 mA** 的电流。由于输出端内部的 25 Ω 电阻与该支路的 150 Ω 电阻串联，电流比直接接地时小。
+</Example>
+
+<Example id="seven-segment-ca-levels" title="为什么输出逻辑 1 时中横段还会发光？">
+在 εmul 中用两个逻辑电平源做这个实验。将电源轨的 *Voltage* 调至 5 V，把 *Label* 改为 +5V。在每条支路中各串联一只[电流表](part:ammeter)，让正端朝向电阻。将 LS1 的 *High level* 设为 3.3 V，LS2 的设为 5 V，两个输出都置 **1**。
+
+观察 **g** 段。COM 的电压比 LS1 的高电平设定值高 1.7 V，其中约 1.60 V 落在中横段上。PA1 显示的 **575 µA** 足以让它微微发亮。小数点保持熄灭。PA2 显示的 −1 nA 来自 εmul 为求解电路而引入的微小漏电流。把 LS1 的 *High level* 也调到 5 V，两个输出仍然显示 1，中横段却熄灭了。
+</Example>

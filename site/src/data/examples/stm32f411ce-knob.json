@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "capacitor",
+  "ground",
+  "potentiometer",
+  "resistor",
+  "stm32f411ce",
+  "supply",
+  "voltmeter"
+ ]
+}

@@ -1,0 +1,71 @@
+---
+title: "Voltmeter"
+description: "Connect a voltmeter in parallel in εmul, read the sign, predict how its 10 MΩ input changes a voltage divider and compare RMS voltage with pulse peaks."
+part: voltmeter
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="voltmeter" />
+
+A voltmeter measures the voltage between two points. To measure the drop across a [resistor](part:resistor), leave both ends wired up and connect one meter lead to each end. The meter and resistor are now **in parallel**.
+
+## Pinout
+
+<Pinout id="voltmeter" notes={{
+  "+": "Measurement point. A positive DC reading means its potential is higher than at the − terminal.",
+  "−": "Reference for the measurement. Connect to the other end of the part, even if that end is above 0 V.",
+}} />
+
+## How it works
+
+The voltage across the meter is $v = V_{+} - V_{-}$. On DC, reversing the leads reverses the sign. If you connect the negative lead to [ground](part:ground), the reading gives the potential of the positive lead relative to 0 V.
+
+The meter draws a little current through its input resistance $R_{\text{in}}$. This extra path for current can change the very voltage you want to measure. To predict the effect, draw another resistor of value $R_{\text{in}}$ in parallel with the resistor $R$ under test. Their combined resistance is
+
+$$
+R_{\text{parallel}} = \frac{R\,R_{\text{in}}}{R + R_{\text{in}}}.
+$$
+
+When $R$ is small compared with $R_{\text{in}}$, the result is close to $R$. When the two are equal, their combined resistance is half of $R$.
+
+For a changing voltage, the **root mean square (RMS)** tells you what steady DC voltage would produce the same average heating in a resistor. Power depends on the square of the voltage, so both positive and negative pulses contribute. Square the voltage, take the average, then take the square root.
+
+## In the simulator
+
+εmul puts a fixed **10 MΩ** between the terminals. At 4 V the meter draws about 400 nA. Select it while the circuit runs to see this current in the inspector.
+
+- **DC.** Read the signed voltage beside the V symbol. The sign tells you which end is at the higher potential.
+- **RMS.** An [AC source](part:ac-source) or [pulse source](part:pulse-source) with nonzero amplitude and positive frequency puts every voltmeter in the circuit into RMS mode. The inspector labels the reading *Voltage (RMS)*. εmul includes any DC offset and gives recent samples more weight. The averaging time constant is 50 ms or three periods of the slowest source, whichever is longer. The last digits can move even with a steady pulse train.
+- **Max voltage.** The default is 600 V. εmul checks the magnitude of the instantaneous voltage in either polarity. With the fixed 20 µs simulation step, a single sample above the limit breaks the meter. Its input goes open circuit.
+
+The model omits the accuracy, resolution and settling time of a particular bench instrument. With fixed steps, a pulse edge between samples can shift the measured duty cycle. The examples below use pulse widths and periods that are whole multiples of 20 µs.
+
+## Examples
+
+<Example id="voltmeter-polarity" title="Measure the same voltage with the leads reversed">
+Follow the red wire from the 4 V [DC source](part:dc-source) G1 to the top of R1. It also reaches the + terminal of PV1 and the − terminal of PV2. Both meters span the same 10 kΩ resistor. PV1 reads **4.000 V**. Before looking at PV2, find its + terminal on the right. It connects to ground, so PV2 subtracts 4 V from 0 V and reads **−4.000 V**. The current in R1 still flows from top to bottom.
+</Example>
+
+<Example id="voltmeter-loading" title="Why does only one divider give half the voltage?">
+Each divider has two equal resistors. With the meters disconnected, both midpoints sit at about 2 V. On the left, PV1 draws only about 200 nA compared with 909 µA through R2, so the display reads **2.000 V**. On the right, PV2 and R4 each have 10 MΩ and each carries about 133 nA. Together they make a 5 MΩ lower leg. R3 is still 10 MΩ, so the lower leg gets only a third of the source voltage. PV2 reads **1.333 V**.
+
+$$
+V_{\text{PV2}} \approx 4\ \text{V}\cdot\frac{5\ \text{M}\Omega}{10\ \text{M}\Omega + 5\ \text{M}\Omega} \approx 1.33\ \text{V}
+$$
+</Example>
+
+<Example id="voltmeter-pulse-rms" title="Why 4 V pulses give a 2 V RMS reading">
+Set pulse source G1 to alternate between 0 V and 4 V at 625 Hz with a 25 % duty cycle. Each 1.6 ms period gives R1 about 4 V for 0.4 ms and 0 V for the remaining 1.2 ms. The average voltage is about 1 V. At 4 V, R1 dissipates four times as much power as it would at a steady 2 V. A quarter of the time at four times the power gives the same average heating. PV1 hovers around **2 V** as it averages the squared voltage. At the instant shown it reads 2.008 V.
+
+$$
+V_{\text{RMS}} \approx \sqrt{0.25\,(4\ \text{V})^2 + 0.75\,(0\ \text{V})^2} = 2\ \text{V}
+$$
+</Example>
+
+<Example id="voltmeter-peak" title="Can a 2 V RMS signal exceed a 3 V limit?">
+Keep the same pulses and add PV2 in parallel with PV1. Leave PV1 at its default rating and set *Max voltage* on PV2 to 3 V. Both meters see the same waveform. PV1 still reads about 2 V (1.995 V here). The flame and dash on PV2 show that its input has failed. Each high pulse reaches about 4 V, enough to exceed the limit even though the RMS reading is below 3 V.
+</Example>

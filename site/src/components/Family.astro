@@ -1,0 +1,47 @@
+---
+import { Image } from "astro:assets"
+import type { ImageMetadata } from "astro"
+import { familyById, familyLabel } from "../family"
+import { partById } from "../catalogue"
+import { partData } from "../data"
+import { UI } from "../i18n"
+import NAMES_ZH from "../data/names-zh.json"
+
+const { id } = Astro.props as { id: string }
+const family = familyById(id)
+if (!family) throw new Error(`unknown family ${id}`)
+const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
+const t = UI[lang]
+const zh = lang === "zh-CN"
+const prefix = `${import.meta.env.BASE_URL.replace(/\/$/, "")}${zh ? "/zh-cn" : ""}`
+const renders = import.meta.glob<{ default: ImageMetadata }>("../assets/parts/*.webp", { eager: true })
+const variants = family.variants.map((v) => {
+  const part = partById(v.id)
+  if (!part) throw new Error(`family ${id}: unknown part ${v.id}`)
+  const names = (NAMES_ZH as Record<string, [string, string]>)[v.id]
+  return {
+    ...v,
+    href: `${prefix}/parts/${part.category}/${v.id}/`,
+    summary: zh ? names?.[1] : part.description,
+    pins: partData(v.id)?.pins.length ?? 0,
+    light: renders[`../assets/parts/${v.id}-light.webp`]!.default,
+    dark: renders[`../assets/parts/${v.id}-dark.webp`]!.default,
+  }
+})
+const label = familyLabel(id, lang)
+---
+<ul class="family not-content" data-family={id}>
+  {variants.map((v) => (
+    <li>
+      <a href={v.href} data-track="docs-family-variant" data-track-family={id} data-track-part={v.id}>
+        <span class="family-pic">
+          <Image class="dark:sl-hidden" src={v.light} alt={t.altVariant(label, v.label, v.pins)} widths={[320, 640]} sizes="20rem" quality={90} />
+          <Image class="light:sl-hidden" src={v.dark} alt={t.altVariant(label, v.label, v.pins)} widths={[320, 640]} sizes="20rem" quality={90} />
+        </span>
+        <strong>{v.label}</strong>
+        {v.summary && <small>{v.summary}</small>}
+        <small>{t.pinCount(v.pins)}</small>
+      </a>
+    </li>
+  ))}
+</ul>

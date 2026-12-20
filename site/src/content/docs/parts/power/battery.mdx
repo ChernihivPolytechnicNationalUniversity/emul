@@ -1,0 +1,115 @@
+---
+title: "Battery"
+description: "Choose among nine battery chemistries in εmul. Measure voltage under load, compare cold and worn cells, find the weakest cell in a pack and follow a charging estimate."
+part: battery
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="battery" />
+
+Select the battery and open *Chemistry* in the inspector to choose from **nine cell chemistries**. Two batteries marked 3 V can give quite different voltages in the same circuit. In εmul you can watch the voltage fall under load, see it recover at rest and find out which cell in a pack runs out first.
+
+## Pinout
+
+<Pinout id="battery" notes={{
+  "+": "Positive terminal at the long line. Conventional current leaves here during discharge.",
+  "−": "Negative terminal at the short line. Current returns here from the load.",
+}} />
+
+## How it works
+
+A cell converts chemical energy into electrical energy. In an alkaline cell, zinc releases electrons at the negative electrode. When the circuit closes, the electrons travel through the load to the positive electrode, where manganese dioxide accepts them. Ions move inside the cell to complete the circuit.
+
+**Capacity** measures how much charge a cell can deliver under given conditions. A steady 100 mA for 15 hours amounts to 1,500 mAh. **State of charge** (SOC) tells you what fraction of the available capacity remains. At 50 % SOC, a 2 Ah cell has about 1 Ah left. Its voltage depends on the chemical reactions and the load.
+
+The **nominal voltage** is the value on the label. The **open-circuit voltage** is what you would measure after the cell has rested with no load. Once current flows, internal resistance causes an immediate voltage drop. A slower drop follows as the reactions use up material near the electrodes faster than it can be replaced. This effect, called **polarization**, gradually subsides when the load is removed.
+
+## In the simulator
+
+### Compare the nine chemistries
+
+Start with one cell at 25 °C. Set *Charge* to 100 %, then repeat at 20 %. The last column shows the two open-circuit voltages for each simulated chemistry. Li-ion loses 0.60 V between those points, while LiFePO₄ loses only 0.18 V. On a flatter curve a small voltage difference can hide a large change in charge.
+
+| Chemistry | Rated | Recharge? | 100 % → 20 % (V) |
+| --- | --- | --- | --- |
+| Alkaline | 1.5 V | No | 1.60 → 1.17 |
+| Zinc–carbon | 1.5 V | No | 1.55 → 1.08 |
+| Li-ion | 3.7 V | Yes | 4.20 → 3.60 |
+| LiFePO₄ | 3.2 V | Yes | 3.45 → 3.27 |
+| NiMH | 1.2 V | Yes | 1.42 → 1.21 |
+| NiCd | 1.2 V | Yes | 1.38 → 1.19 |
+| Lead-acid | 2.0 V | Yes | 2.13 → 1.93 |
+| Lithium coin (CR) | 3.0 V | No | 3.25 → 2.85 |
+| Li-SOCl₂ | 3.6 V | No | 3.67 → 3.475 |
+
+A new battery starts as one fully charged 2 Ah Li-ion cell. *Cells in series* lets you model up to 20 cells with the same two terminals. Their voltages and internal resistances add. The same current passes through every cell, so two matched 2 Ah cells in series still give 2 Ah.
+
+### Read the voltage and the clock
+
+Select the running battery and open *Readings*. With discharge current $I$ taken as positive, the three readings *Open-circuit*, *Internal R* and *Polarization* explain the voltage at the terminals.
+
+$$
+V_{\text{terminal}} = V_{\text{open}} - I R_{\text{internal}} - V_{\text{polarization}}
+$$
+
+Leave *Internal resistance* blank to let εmul calculate it from chemistry, capacity and cell count. The resistance rises as the cells run down. Two time constants set how quickly polarization builds up and fades. For alkaline cells they are 8 s and 240 s.
+
+In these DC experiments *Current* shows the instantaneous magnitude. *Load (avg)* or *Charging (avg)* gives the direction and the recent average. εmul looks back up to 10 s and can use a shorter interval once a new load has settled.
+
+*Time left* assumes that the battery will keep gaining or losing charge at the recent rate. The estimate includes self-discharge and the extra capacity used at high discharge rates (the Peukert effect). As current falls, the estimate can grow. A series pack reads *empty* when its first cell runs out. During charging it estimates when the first cell will be full.
+
+### Model and real cells
+
+εmul uses a generic curve for each chemistry. The [Energizer alkaline handbook](https://data.energizer.com/pdfs/alkaline_appman.pdf#page=11) shows why a device can stop well before *Time left* reaches zero. In figure 12, an AA cell supplying 100 mA reaches 1.2 V after 15 hours and 0.8 V after 25 hours. The device's cutoff voltage makes a ten-hour difference. εmul estimates time to an empty cell independently of the voltage the device needs.
+
+Even with *Max current* left blank, εmul tracks heating. For a series pack it applies the losses of all the cells to the thermal mass of just one cell, so the temperature can rise unusually fast. Treat *Temperature* as a rough indication for a pack.
+
+Depending on the chemistry, overheating can cause simulated venting or thermal runaway. A deeply discharged Li-ion pack can fail open and an overcharged one can fail short. These simulated failures give no safe operating limits for a real cell. Never recharge a primary cell. It can leak or rupture ([Energizer, page 14](https://data.energizer.com/pdfs/alkaline_appman.pdf#page=14)).
+
+## Examples
+
+<Example id="battery-nine-chemistries" title="Compare nine fully charged cells">
+Read the cells from left to right, one row at a time, in the same order as the chemistry table. Each has one cell at 25 °C and a [voltmeter](part:voltmeter) as its only load. Compare the two 1.5 V labels in the first row. The alkaline cell gives **1.600 V** and the zinc–carbon cell gives **1.550 V**. The label shows the nominal voltage for the chemistry. The meter shows what the cell delivers now.
+
+Try changing *Charge* from 100 % to 20 % on BT3 (Li-ion) and BT4 (LiFePO₄). Predict which voltage will change less, then compare PV3 and PV4 with the table.
+</Example>
+
+<Example id="battery-state-of-charge" title="What does half charge look like?">
+Each Li-ion cell supplies only a 10 MΩ [voltmeter](part:voltmeter), so both readings are close to the open-circuit voltages. BT1 starts at 100 % and PV1 reads **4.200 V**. BT2 starts at 50 % and PV2 still reads **3.750 V**. Halving the remaining charge has lowered the voltage by just 0.45 V. Set *Charge* on BT2 to 40 % and run again. PV2 now reads 3.700 V, exactly the nominal voltage printed beside both cells.
+</Example>
+
+<Example id="battery-three-volts" title="Which 3 V battery holds up under load?">
+BT1 contains two alkaline cells in series. BT2 is a single lithium coin cell. Both start full at 220 mAh. Compare *Open-circuit* in their inspectors. The coin cell leads by 0.05 V, with 3.25 V against 3.20 V. Now look at the meters across the two 150 Ω [resistors](part:resistor). About five seconds into the run, the order has reversed. PV1 reads **3.106 V** and PV2 reads **2.838 V**. Check *Internal R*. The coin cell has 15 Ω against 3.18 Ω for the pair, so it loses more voltage inside the cell even though it delivers slightly less current.
+</Example>
+
+<Example id="battery-voltage-recovery" title="Why does the voltage rise when the load turns off?">
+The [switch](part:switch) starts closed. A full 1 Ah alkaline cell supplies a 10 Ω resistor rated at 0.5 W. Early in the run the [ammeter](part:ammeter) reads about 153 mA and PV1 shows 1.531 V. Wait for 20 s on the simulation clock. At about 150 mA, PV1 has fallen to 1.50 V. Open SW1. PA1 drops to zero and PV1 jumps to 1.55 V as the drop across the cell's 0.35 Ω internal resistance almost disappears. Watch *Polarization* fall from about 45 mV to 9 mV over the next 20 s. PV1 climbs to 1.59 V without any charging current. The battery now supplies only the meter. As *Load (avg)* falls from 150 mA to about 160 nA, the estimate jumps from about 4 hours to years.
+</Example>
+
+<Example id="battery-cold-and-age" title="How much charge fits in a full cell?">
+BT1 is a 2 Ah Li-ion cell at 25 °C with *Cycles* set to 500 and *Age* to 2 years. The charge bar shows **100 %**, but the cell now holds only **1.52 Ah**. The 76 % beside *Capacity* compares that amount with the original 2 Ah. Keep the 10 Ω, 5 W load and repeat with both wear settings at zero. Then change only *Temperature* to −20 °C. Start each run at full charge and compare the readings after about 10 s.
+
+| Cell | Capacity | Internal R | Time left |
+| --- | --- | --- | --- |
+| Worn, 25 °C | 1.52 Ah | 132 mΩ | 3 h 39 min |
+| Fresh, 25 °C | 2.00 Ah | 60 mΩ | 4 h 47 min |
+| Fresh, −20 °C | 1.30 Ah | 239 mΩ | 3 h 9 min |
+
+All three runs show 4.20 V under *Open-circuit*. The higher resistance and lower usable capacity of the cold cell show up under load. Returning the fresh cell to 25 °C restores its capacity in the model.
+</Example>
+
+<Example id="battery-weak-cell" title="Which cell empties the pack?">
+To watch a pack run down in seconds, start three simulated NiMH cells at **2 %** charge. Use a small capacity of 20 mAh, set *Cell mismatch* to 30 % and put 27 Ω across the pack. The three cells now have nominal capacities of 14, 20 and 26 mAh. They carry the same current, so the smallest cell uses up its share first.
+
+Watch *Cells* in BT1's readings. It shows the lowest and highest SOC rounded to whole percentages. The lower number reaches 0 % while *Time left* still shows a few seconds. Wait for **empty**, about 15 s from the start. The strongest cell still reads 1 %. The 99 % beside *Capacity* describes how much the weakest cell could hold if full. Run again with zero mismatch. At 15 s the matched pack still supplies about 1.53 V and has an estimated 6 s left.
+</Example>
+
+<Example id="battery-charging" title="Why does the time to full get longer?">
+Start a single 1 Ah Li-ion cell at 95 % charge. In this simulation a 5 V [DC source](part:dc-source) powers a [TP4056](part:tp4056) with 2.4 kΩ on PROG. Select BT1 and compare its readings about 4 s into the run (left) and at 30 s (right). Both readings round to 4.20 V. Select U1 to watch the charger switch from constant current to constant voltage. The charging current then tapers off.
+
+On the right, *Current* has fallen to 361.36 mA, below the recent average of 369.66 mA. Follow *Charging (avg)* across the two cards. As it falls from about 472 mA to 370 mA, *Time left* grows from **6 min to 8 min**. The estimate assumes the recent rate continues. The charger can end the cycle before the model reaches 100 %.
+</Example>

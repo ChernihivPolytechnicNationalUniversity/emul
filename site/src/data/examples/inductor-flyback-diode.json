@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "diode",
+  "ground",
+  "inductor",
+  "nmos",
+  "pulse-source",
+  "resistor",
+  "supply"
+ ]
+}

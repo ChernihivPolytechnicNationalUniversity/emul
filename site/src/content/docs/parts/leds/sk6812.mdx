@@ -1,0 +1,64 @@
+---
+title: "SK6812"
+description: "Drive one or two SK6812 pixels from an Arduino Nano in εmul. Decode GRB bytes and see how an 80 µs reset gap determines which pixel gets the next colour."
+part: sk6812
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="sk6812" />
+
+Each SK6812 combines an RGB [LED](part:led) and a controller in a 5050 package. A single data pin on the board can set a different colour for every pixel in a chain. The colours stay on even when the board stops sending data.
+
+## Pinout
+
+<Pinout id="sk6812" notes={{
+  DIN: "Data input from the board or the previous pixel's DOUT.",
+  DOUT: "Data output to the next pixel's DIN. Leave open on the last pixel.",
+  VDD: "Power for the controller and the three colour channels. Connect to 5V on the board.",
+  VSS: "Common return for power and data. Connect to GND on the board.",
+}} />
+
+## How it works
+
+Send one 24-bit word per pixel, starting with the pixel nearest the board. The three bytes set **green, red, blue** (GRB), in that order, most significant bit first. Each pixel keeps the first word it receives and forwards the remaining pulses through DOUT.
+
+Each bit starts high and ends low. The width of the high pulse distinguishes a zero from a one. The datasheet gives these timings.
+
+| Bit | High on DIN | Low on DIN |
+| --- | --- | --- |
+| 0 | 0.30 ± 0.15 µs | 0.90 ± 0.15 µs |
+| 1 | 0.60 ± 0.15 µs | 0.60 ± 0.15 µs |
+
+After the **last** word, hold DIN low for at least 80 µs. This reset gap tells the pixels to display the colours they just received. The next word belongs to the first pixel again. Each controller uses pulse-width modulation (PWM) at about 1.2 kHz to set the brightness of its three channels.
+
+## In the simulator
+
+### Why wait 80 µs?
+
+The [LED COLOR datasheet](https://cdn-shop.adafruit.com/product-files/1138/SK6812+LED+datasheet+.pdf#page=5) gives 80 µs in the timing table on page 5 and at least 50 µs in the diagram on page 6. εmul follows the table. If the low part of a zero lasts 60 µs before the next bit starts, the inspector shows a *T0L long* warning. Both bits still belong to the same frame.
+
+### Check the pins and voltages
+
+Wire by **pin name** in εmul. The [package drawing on page 3](https://cdn-shop.adafruit.com/product-files/1138/SK6812+LED+datasheet+.pdf#page=3) numbers pins 1 to 4 as VSS, DIN, VDD, DOUT. The circuit on page 7 and εmul's 5050 pin notes give VDD, DOUT, VSS, DIN. Check the pinout of your exact package before applying power to a real pixel.
+
+Select a pixel and open *LEDs*. Under *Input*, compare the high level on DIN with the model's fixed 3.4 V threshold. Page 4 gives 3.4 V as a typical value at 5 V. A 3.3 V signal falls below that threshold. The model uses the 3.5–5.5 V supply range of the [SK6812RGBW](part:sk6812rgbw).
+
+*Supply* shows the current averaged over a PWM cycle. The model starts with 1 mA at idle and adds 12 mA per fully lit channel. The SK6812 datasheet gives the idle current only, so the channel current is an estimate.
+
+## Examples
+
+<Example id="sk6812-green" title="Why does ff 00 00 give green?">
+Connect 5V and GND on the [Arduino Nano](part:arduino-nano) to VDD and VSS. D7 drives DIN high for 312.5 ns for a zero or 625 ns for a one. Each bit takes 1.25 µs, so the 24 bits take 30 µs. The Nano sends four identical frames with about 0.5 ms of low time between them, then sleeps with D7 low.
+
+Look at the green pixel to the right of the Nano. Select LED1 and find `G ff R 00 B 00` under *LEDs*. The first byte sets green to 255, its maximum. Red and blue are off. *Frames* stops at 4 while the pixel keeps its colour. *Supply* reads about 4.63 V and 13 mA for the controller and one full channel.
+</Example>
+
+<Example id="sk6812-pair" title="Where should the reset gap go?">
+Connect LED1's DOUT to LED2's DIN and share both power wires. D7 now sends `ff 00 00` followed immediately by `00 ff ff`. The reset gap comes after all 48 bits. LED1 stays green and its *Frames* line shows `24 passed on`. The red and blue channels on LED2 mix to make magenta. With two channels fully on, what current would you expect? Check LED2's *Supply* reading of 25 mA.
+
+What if D7 went low for 100 µs between the two words? LED1 would take the magenta word as the start of a new frame. LED2 would receive no data and stay dark from power-up.
+</Example>

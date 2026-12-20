@@ -1,0 +1,73 @@
+---
+title: "WS2914"
+description: "Decode a WS2914 frame in εmul, set the current of an external LED and see why one white channel controls two outputs."
+part: ws2914
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2914" />
+
+The WS2914 drives external [LEDs](part:led) from a single data line. Count the outputs and you'll find five pins for four colours. Red, green and blue each have one output. The white channel controls both OUTW1 and OUTW2.
+
+## Pinout
+
+<Pinout id="ws2914" notes={{
+  DIN: "Pin 9. Serial data from the board or the previous driver's DOUT.",
+  BIN: "Pin 8, also called FDIN. Connect to GND on the first driver and to the previous DIN on later drivers.",
+  OUTR: "Pin 1. Red current sink. Connect the red LED cathode here.",
+  OUTG: "Pin 2. Green current sink. Connect the green LED cathode here.",
+  OUTB: "Pin 3. Blue current sink. Connect the blue LED cathode here.",
+  OUTW1: "Pin 4. First white current sink. Connect the LED cathode here.",
+  OUTW2: "Pin 5. Second white current sink. Shares the gain and PWM level of OUTW1 in εmul.",
+  DOUT: "Pin 7. Serial data to the next driver's DIN. Leave open on the last driver.",
+  VDD: "Pin 10. Logic supply. Feed it through 150 Ω from a 5 V rail.",
+  GND: "Pin 6. Common return for logic and LED currents. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+When an output conducts, it draws current through its LED to GND. The **gain** sets the current during that time. The **level** sets the fraction of each cycle for which the output conducts. This is pulse-width modulation (PWM).
+
+A frame starts with a 32-bit header shared by all drivers. Send four 5-bit gains in **red, green, blue, white** order, then twelve zero check bits. Follow the header with one 64-bit word per driver. Each word contains four 16-bit levels in the same colour order. Send the most significant bit first. Each driver keeps one word and forwards the header and remaining words through DOUT.
+
+Allow at least 1.25 µs per bit. A zero starts with 220–380 ns high and a one with 580–1000 ns high. Both end with 580–1000 ns low. Hold DIN low for more than 280 µs at the end of the frame to update the outputs.
+
+## In the simulator
+
+Select the driver and open *LEDs*. The *gain* row shows decimal codes from 0 to 31. The next row shows levels in hexadecimal. At 2 kHz, `8000` gives about 250 µs on per 500 µs cycle. Use `ffff` for continuous current or `0000` to turn a channel off. *Supply* shows the driver's own 300 µA. Select an LED to read its current.
+
+### Model and datasheet
+
+εmul turns the driver on at 3.5 V. Worldsemi lists 3.5–5.7 V under absolute maximum ratings and specifies electrical characteristics at 4.5–5.5 V.
+
+[Worldsemi's current table](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=3) gives typical values of 30 mA per RGB output, 60 mA for W1 and 120 mA for W1 and W2 in parallel. εmul models two separate 60 mA sinks driven by the same W field. It scales the current linearly with gain. The datasheet gives no current table for intermediate codes. Full gain on either W output exceeds the default 30 mA LED rating.
+
+[The data diagram](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=5) labels the check bits zero. εmul counts them without checking their values. The model also omits the staggered turn-on of the outputs. It treats BIN as a backup input. [The application circuit](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=6) shows its wiring but leaves the conditions for switching to BIN unspecified.
+
+[Worldsemi's timing diagram](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=4) shows each driver delaying the header before forwarding it. εmul forwards the header as it arrives, then holds DOUT low while taking its own 64 bits. At 1.25 µs per bit this adds 80 µs of low time. The next simulated driver can report *T0L long* even with correct timing at the first DIN.
+
+## Examples
+
+<Example id="ws2914-red" title="Read the 96 bits that light a red LED">
+Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN and join BIN and GND to G. Both examples use the recommended 150 Ω [resistor](part:resistor) from 5V to VDD and omit the 0.1 µF [capacitor](part:capacitor) across VDD and GND. Select U2. At 4.74 V on VDD, the input threshold is $0.60 V_{\mathrm{DD}}$, about 2.84 V. A8 reaches 3.30 V.
+
+A8 sends `80 00 00 00 ff ff 00 00 00 00 00 00`. In *Frames*, the 32 bits passed on are the header. Its first five bits, `10000`, set red gain to 16. The rest are zero. The levels read `R ffff G 0000 B 0000 W 0000`.
+
+Trace the current from 5V through LED1 into OUTR. It bypasses R1. Select LED1 to check the current at full duty.
+
+$$
+I_{\mathrm{LED1}} = 30\ \mathrm{mA} \times \frac{16}{31} \approx 15.48\ \mathrm{mA}
+$$
+</Example>
+
+<Example id="ws2914-shared-w" title="Why do two green LEDs light with G at zero?">
+Follow the wires from LED2 and LED3 to OUTW1 and OUTW2. The LEDs themselves give the green colour. Both take their settings from W. The board now sends `80 00 80 00 ff ff 00 00 00 00 ff ff`. Bits 16–20 of the header, counting from 1, set W gain to `01000` (8) and the last two bytes set W to full duty.
+
+Predict the current in each green LED. Each W output has twice the full-scale current of OUTR and half its gain code. Select all three LEDs in turn. Each reads 15.48 mA.
+
+In *Code*, change only the last two bytes of `frame` to `0x00, 0x00`. Click *Compile* and run again. Both green LEDs go dark together while LED1 stays red.
+</Example>

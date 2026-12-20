@@ -1,0 +1,61 @@
+---
+title: "WS2805"
+description: "在 εmul 中用 WS2805 独立调节两路白光。读懂 Black Pill 发出的 40 位数据，沿线路追踪每个外接 LED 的电流。"
+part: ws2805
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2805" />
+
+WS2805 只用一根数据线就能驱动五个外接 [LED](part:led)。除了红、绿、蓝三个通道，它还有两个可以独立调节亮度的白光通道。一路接冷白光 LED，另一路接暖白光 LED，就能调节冷暖白光的混合比例。
+
+## 引脚
+
+<Pinout id="ws2805" notes={{
+  DIN: "9 脚。主数据输入，接开发板或上一级驱动器的 DOUT。",
+  BIN: "8 脚。备用数据输入。第一级接 GND，后面各级接上一级的 DIN。",
+  OUTR: "1 脚。红光通道的恒流输出，接红色 LED 的阴极。",
+  OUTG: "2 脚。绿光通道的恒流输出，接绿色 LED 的阴极。",
+  OUTB: "3 脚。蓝光通道的恒流输出，接蓝色 LED 的阴极。",
+  OUTW1: "4 脚。接第一路白光 LED 的阴极，由第 4 个字节控制亮度。",
+  OUTW2: "5 脚。接第二路白光 LED 的阴极，由第 5 个字节控制亮度。",
+  DOUT: "7 脚。数据输出，接下一级驱动器的 DIN。最后一级留空。",
+  VDD: "10 脚。逻辑电源。用 5 V 供电时，通过 150 Ω 电阻接到此脚。",
+  GND: "6 脚。驱动器、LED 和数据信号共用的地，接开发板的 G 引脚。",
+}} />
+
+## 工作原理
+
+把各个 LED 的阳极接到电源正极。某一路导通时，电流经过 LED 流入对应的输出引脚，再经 GND 返回。每一路独立调节电流，导通时的典型值为 16 mA。驱动器采用频率为 4 kHz 的脉宽调制（PWM），通过改变每个周期内导通时间的比例来调节亮度。
+
+每个驱动器占 **40 位**，按 **R、G、B、W1、W2** 的顺序发送，每个通道占八位，高位先发。每一级驱动器留下收到的前 40 位，其余数据通过 DOUT 传给下一级。即使只用 W1，也要发完最后一个字节 W2。
+
+每位数据至少持续 1.25 µs。发送零时，DIN 保持高电平 220–380 ns，发送一时则保持 580–1000 ns。两者随后都要保持低电平 580–1000 ns。发完最后一位后，让 DIN 保持低电平超过 280 µs，所有驱动器就会同时更新各路亮度。
+
+## 在仿真器中
+
+选中 WS2805，展开 *LEDs*。检查器用 `W` 表示 W1，用 `W2` 表示 W2。在 *Frames* 一栏确认出现 `last 40 bits`。如果驱动器只收到四个字节，εmul 会让五个通道都保持原来的亮度。
+
+*Supply* 显示的是控制器自身的电流，数值为 600 µA。要查看各支路的电流，请分别选中对应的 LED。模型在全亮时将每路电流设为 16 mA。[Worldsemi V1.6 数据手册第 3 页](https://www.world-semi.com/downloads/datasheets/en/ws2805-1.6.pdf#page=3)给出的范围是 5 V 供电时每路 14.5–17.5 mA。
+
+把 *Input* 中的高电平与最低要求 $V_{\mathrm{IH}} = 0.55 V_{\mathrm{DD}}$ 进行比较。模型将 DIN 的损坏门限固定在 6.5 V。数据手册规定的电压上限是 $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$，逻辑电源为 5 V 时只有 5.7 V。
+
+εmul 分别检查高电平和低电平的持续时间。发送零时，若高电平持续 312.5 ns，低电平持续 625 ns，两项检查都能通过，但合计只有 937.5 ns，低于数据手册第 4 页规定的 1.25 µs。下面的示例保持高电平时间不变，把零的**低电平**延长到 937.5 ns。
+
+## 示例
+
+<Example id="ws2805-w1" title="为什么 B 为零，蓝灯却亮了？">
+为了区分两路白光输出，这里用蓝色和黄色 LED 分别指示两路的状态。把 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 A8 接到 DIN，G 同时接 GND 和 BIN。5V 引脚直接接到两个 LED 的阳极，另一路经过 150 Ω [电阻](part:resistor)接到 VDD。搭建实物时，按 [Worldsemi 的 5 V 典型电路](https://www.world-semi.com/downloads/datasheets/en/ws2805-1.6.pdf#page=5)，还应在 VDD 和 GND 之间接一个 1 µF [电容](part:capacitor)。
+
+选中 U2。VDD 为 4.70 V，DIN 的高电平为 3.30 V，高于 2.58 V 的门限。A8 发送 `00 00 00 ff 00`。沿着上方 LED 的阴极连线找到 OUTW1。第四个字节让这一路完全导通，所以尽管 OUTB 悬空，蓝色的 LED1 仍有 16 mA 电流流过。最后一个字节为零，黄色的 LED2 保持熄灭。
+</Example>
+
+<Example id="ws2805-w2" title="再点亮第二路，第一路的电流会变吗？">
+保持接线不变，只修改最后一个字节，发送 `00 00 00 ff ff`。先预测一下，LED2 点亮后，LED1 的电流会怎样变化？两个 LED 会平分原来的 16 mA 吗？
+
+依次选中两个 LED。LED1 的电流仍为 16 mA，LED2 也有 16 mA 电流流过。顺着两条支路往回看，找到 5V 引脚下方的分支点。两路电流都绕过了 R1，这个电阻只给控制器供电。两个 LED 的电流合计达到 32 mA，而 U2 的 *Supply* 仍显示 600 µA。
+</Example>

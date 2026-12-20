@@ -1,0 +1,16 @@
+---
+title: "7-segment display"
+description: "Choose the single-digit Kingbright display that matches your circuit. Compare the COM connection and the signal that lights a segment."
+family: seven-segment
+---
+
+import Family from "~/components/Family.astro"
+
+To display **1**, light the two bars on the right, **b** and **c**. Both versions use the same pins for these bars. The difference is which way the current flows.
+
+- On the [SC56-11, common cathode](part:seven-segment-cc), connect COM to [ground](part:ground). Drive **b** and **c** high, each through its own [resistor](part:resistor).
+- On the [SA56-11, common anode](part:seven-segment-ca), connect COM to the positive supply. Pull **b** and **c** low through their resistors.
+
+If you already have a display, check the part number on its case. On both versions, pins 3 and 8 connect to the same COM inside the package.
+
+<Family id="seven-segment" />

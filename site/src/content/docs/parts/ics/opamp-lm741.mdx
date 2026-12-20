@@ -1,0 +1,96 @@
+---
+title: "LM741"
+description: "LM741 in εmul: the classic split-supply op amp with datasheet gain, offset, bias, output swing, current limit and supply limits."
+part: opamp-lm741
+notParts: [diode]
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="opamp-lm741" />
+
+The LM741 is the classic single [op amp](part:opamp-generic) in an 8-pin package, and εmul models it from the Texas Instruments LM741 datasheet, LM741C column. It is built for a split supply: the datasheet recommends ±10 V to ±18 V, with the signal swinging around [ground](part:ground) between a positive and a negative rail. Its output stops about 1 V short of each rail, so on ±15 V you get roughly ±14 V. Those limits, and the habit of using two supplies, are what you design around.
+
+## Pinout
+
+<Pinout id="opamp-lm741" notes={{
+  "−": "Inverting input, pin 2. With negative feedback the circuit keeps it at the voltage of the + input.",
+  "+": "Non-inverting input, pin 3. The output moves in the same direction as the voltage here.",
+  OUT: "Output, pin 6. Its current is limited to 25 mA either way.",
+  "V+": "Positive supply, pin 7. The output stops about 0.7 V below it, and about 1 V below it into 10 kΩ.",
+  "V-": "Negative supply, pin 4. A real negative rail, not ground. Pins 1 and 5 (offset null) and 8 are not drawn.",
+}} />
+
+## How it works
+
+The LM741 follows the [ideal op amp](part:opamp-generic): a huge gain on the difference between the inputs, so that with negative feedback the inputs end up at nearly the same voltage and [resistors](part:resistor) set the gain, $G = 1 + R_f/R_g$ non-inverting or $G = -R_f/R_{\text{in}}$ inverting. What sets the 741 apart is what it needs around it.
+
+Its input stage is NPN, so each input draws a bias current, 80 nA typical, into the pin; the datasheet also gives an input offset of 2 mV typical and offset-null pins (1 and 5) for trimming it out. The datasheet says it is protected against overload on the inputs and output, and that it does not latch up when the common-mode range is exceeded. Without feedback it works as a comparator: a positive voltage on + against − at 0 V drives the output positive, a negative one drives it negative.
+
+The LM741 is a split-supply part: it puts ground between a positive and a negative rail, usually +15 V and −15 V, so the output can go both above and below ground. The price is margin at both ends. The inputs must stay about 2 V away from each supply pin (the datasheet guarantees ±12 V on ±15 V), and the output stops short of each rail by 0.7 V unloaded and by about 1 V into a 10 kΩ load. It was not designed for a single low supply, and the datasheet's recommended range starts at ±10 V.
+
+## In the simulator
+
+εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. The figures are the datasheet's typical values for the LM741C at ±15 V and 25 °C:
+
+- **Gain and bandwidth.** Open-loop gain 200 V/mV (106 dB), gain-bandwidth 1 MHz. A circuit with gain 1000 is therefore 3 dB down at about 1 kHz.
+- **Slew rate.** 0.5 V/µs. εmul steps time in 20 µs, so the limit is 10 V a step: it matters only for output jumps above 10 V, such as the output flipping from one rail to the other.
+- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle. The response comes out a few percent low near the corner, and a gain-10 circuit, with its corner at 100 kHz, is far beyond what the steps can show.
+- **Offset and bias.** 2 mV of input offset, as if in series with +. Each input draws 80 nA, flowing into the pin (an NPN input stage), and it fades to zero within the last 2 V above V−. A 2 MΩ resistance sits between the two inputs.
+- **Output swing.** Unloaded, the output stops 0.73 V below V+ and 0.73 V above V−. A 196 Ω output resistance makes it sag further under load: on ±15 V it reaches ±13.97 V into 10 kΩ and ±13 V into 2 kΩ.
+- **Current limit.** The output sources or sinks up to 25 mA; beyond that it holds that current and its voltage gives way, and the inspector shows "current limited". An output shorted to ground does not break the part. Each amplifier draws 1.7 mA from the supply.
+- **Input range.** The common-mode range is from V− + 2 V to V+ − 2 V, so ±13 V on ±15 V. The inspector flags an input outside it, but the output still behaves normally. An input beyond either supply pin is flagged as past the absolute maximum, and nothing breaks.
+- **Supply.** The datasheet recommends ±10 V to ±18 V. εmul compares the total, V+ − V−, with 10 V and flags it below that and above 36 V; ±18 V is the rating. Below 10 V total the output current limit and the supply current shrink in proportion, so at 5 V the limit is 12.5 mA. Past 36 V, ±19 V in the test, the die is destroyed and shorts the supply. A supply wired backwards burns the part through its substrate diode.
+- **Power.** The die has a 0.5 W rating. Dissipation above it heats the die with a 1 s time constant, and the part is destroyed once the heat passes its rating.
+
+Not modelled: offset null (pins 1 and 5), common-mode and supply rejection, noise, input offset current, the 0.3 µs rise time and 5 % overshoot, drift with temperature, heating from a shorted output, phase margin and ringing with capacitive loads.
+
+### Model and datasheet
+
+| Figure | εmul | Datasheet, LM741C, 25 °C |
+| --- | --- | --- |
+| Open-loop gain | 200 V/mV | 200 V/mV typ, 20 min |
+| Input offset | 2 mV | 2 mV typ, 6 mV max |
+| Input bias | 80 nA into the pins | 80 nA typ, 500 nA max |
+| Input resistance | 2 MΩ | 2 MΩ typ, 0.3 MΩ min |
+| Gain-bandwidth | 1 MHz | no figure; rise time 0.3 µs |
+| Slew rate | 0.5 V/µs | 0.5 V/µs typ |
+| Output swing, 10 kΩ | ±13.97 V | ±14 V typ, ±12 V min |
+| Output swing, 2 kΩ | ±13 V | ±13 V typ, ±10 V min |
+| Output current | 25 mA | 25 mA typ |
+| Supply current | 1.7 mA | 1.7 mA typ, 2.8 mA max |
+
+Where they disagree:
+
+- **Bandwidth.** The LM741C column has no bandwidth line. εmul's 1 MHz is an assumption from the 0.3 µs rise time: the formula in the LM741A table, bandwidth in MHz = 0.35 / rise time in µs, gives 1.2 MHz, and 1 MHz is the usual figure.
+- **Supply range.** The datasheet's ±10 V is per rail, 20 V in total. εmul flags only a total below 10 V, so a 15 V supply (±7.5 V) raises no warning although it is under the recommended range.
+- **Input range.** The datasheet gives ±12 V minimum and ±13 V typical at ±15 V only. εmul uses 2 V from each rail at any supply.
+- **Input rating.** The datasheet limits the input voltage to ±15 V, and to the supply voltage on lower supplies. εmul flags an input only when it passes a supply pin, so on ±18 V it does not warn between 15 V and 18 V.
+- **Input resistance.** The 2 MΩ is given at ±20 V; εmul uses it at every supply.
+- **Other versions.** The datasheet also covers the LM741 and LM741A, with a ±22 V rating. εmul uses the LM741C column, rated ±18 V.
+- **Temperature.** The datasheet limits for 0 °C to 70 °C are not modelled.
+
+## Examples
+
+<Example id="opamp-lm741-inverting" title="Inverting amplifier on ±15 V">
+The supplies are +15 V and −15 V with ground between them, as the LM741 expects. G1 puts 1 V on R1 (10 kΩ), + is on ground, and R2 (100 kΩ) closes the loop, so the gain is $-100/10 = -10$. The ideal output is −10.000 V; the [voltmeter](part:voltmeter) PV2 reads −9.969 V. The 30 mV difference is the amplifier's own error: the 2 mV offset holds − at 2 mV instead of 0 and adds 22 mV, and the 80 nA bias current flowing into − through R2 adds 8 mV. Select R1: it carries 998 mV, not 1 V, because − is the virtual ground, 2 mV above real ground. A positive input gives a negative output, which is only possible because there is a negative rail.
+
+$$
+V_{\text{out}} = -10 \cdot 1\ \text{V} + 11 \cdot 2\ \text{mV} + 100\ \text{k}\Omega \cdot 80\ \text{nA} \approx -9.97\ \text{V}
+$$
+</Example>
+
+<Example id="opamp-lm741-output-swing" title="The output stops 1 V short of ±15 V">
+The circuit is the same, now with a 10 kΩ load R3 on the output and 2 V from G1. The gain of −10 asks for −20 V, which is beyond the −15 V rail, and PV2 reads −13.97 V instead. The inspector shows U1 as saturated low and its inputs no longer match, because the feedback cannot be satisfied. With no load but the feedback network the output reaches −14.2 V, and into 2 kΩ only −13 V: the 196 Ω output resistance drops more as the load current grows. With −2 V on the input it stops at +13.97 V. The output follows the input only up to about 1.4 V. Plan on losing 1 V at each end.
+
+$$
+V_{\text{out,max}} \approx \pm 14\ \text{V}\ \text{into}\ 10\ \text{k}\Omega
+$$
+</Example>
+
+<Example id="opamp-lm741-single-supply" title="On a single 5 V supply εmul warns, then amplifies">
+The LM741 is wired as a non-inverting amplifier with R1 and R2 (100 kΩ each), gain 2, on +5 V with V− on ground, the way the [LM358](part:opamp-lm358) would be. G1 gives 1 V and PV2 reads 2.006 V, as if nothing were wrong. Select U1 and the inspector reports that the supply is below the 10 V minimum, that the inputs are outside the common-mode range, V− + 2 V to V+ − 2 V, and that the output has no supply. The model keeps working because it checks these limits but does not enforce them. The datasheet recommends ±10 V and guarantees an input range of ±12 V on ±15 V, so treat the warnings as the answer: this circuit is outside the part's range, and the simulator only tells you so. Even so, 2.5 V on the input gives 4.27 V, 0.73 V short of the rail.
+</Example>

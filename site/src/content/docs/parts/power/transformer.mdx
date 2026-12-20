@@ -1,0 +1,84 @@
+---
+title: "Transformer"
+description: "Measure a transformer's voltage ratio in εmul, trace the voltage drop under load and see how frequency affects the current in an unloaded primary."
+part: transformer
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="transformer" />
+
+Why does a transformer marked 12 V to 6 V give only 3 V in the first circuit? The two numbers set a ratio. The voltage you measure also depends on what drives the primary and how much current the secondary supplies.
+
+## Pinout
+
+<Pinout id="transformer" notes={{
+  P1: "Upper left. Connect one side of the simulated AC source here.",
+  P2: "Lower left. Connect the other side of the source here. Measure the input between P1 and P2.",
+  S1: "Upper right. One end of the secondary winding.",
+  S2: "Lower right. Connect the load and measure the output between S1 and S2.",
+}} />
+
+## How it works
+
+The primary and secondary windings share a magnetic core. Alternating current in the primary creates a changing magnetic flux in the core. That changing flux induces a voltage in each turn of the secondary, even with no wire joining the two circuits.
+
+In an ideal transformer each turn sees the same change in flux. If the primary has $N_p$ turns and the secondary has $N_s$, the voltages follow the [turns ratio](https://info.triadmagnetics.com/hubfs/PDF_Offers/Impedance_Matching_Transformers_FINAL.pdf#page=10).
+
+$$
+\frac{V_s}{V_p} = \frac{N_s}{N_p}
+$$
+
+With half as many turns on the secondary, you get half the voltage. When a [resistor](part:resistor) draws current from the secondary, the primary draws more current too. Real windings have resistance, so each winding drops some voltage and less reaches the load.
+
+## In the simulator
+
+εmul uses *Secondary voltage* divided by *Primary voltage* as the ratio for an ideal transformer. It adds resistance in series with each winding and an [inductor](part:inductor) across the ideal primary. That inductor draws the **magnetising current** even when the secondary is open.
+
+| T1 setting | Default | These simulations |
+| --- | --- | --- |
+| Primary voltage | 230 V | 12 V |
+| Secondary voltage | 12 V | 6 V |
+| Primary winding resistance | 200 Ω | 3.5 Ω |
+| Secondary winding resistance | 1 Ω | 4 Ω |
+| Magnetising inductance | 50 H | 5 H |
+| Rated power | 10 VA | 10 VA |
+
+For all three experiments in εmul, set [AC source](part:ac-source) G1 to **6 V RMS**, 50 Hz and 90° phase. Leave its internal resistance at 0.5 Ω and its DC offset at zero. The [voltmeters](part:voltmeter) and [ammeters](part:ammeter) show running root mean square (RMS) values. Their last digits can move as the waveform cycles.
+
+Select T1 while the circuit runs and open *Readings*. *Ratio* reads `1 : 500.00 m`. The prefix m means one thousandth, so 500 m means 0.5. *Transformer 1* shows the internal secondary voltage before the drop in the winding resistance. *Resistor 2* shows that drop.
+
+Each entry in *Pin voltages (RMS)* is relative to [ground](part:ground). The secondary in these circuits has no ground connection. To measure across it, choose *Simulate → Probe two points* and click S1 and S2. Read *RMS* for the effective voltage, *ΔV* for the instantaneous value and *Peak-peak* for the full swing.
+
+### Model and datasheet
+
+The [Triad VPP24-420 datasheet](https://catalog.triadmagnetics.com/Asset/VPP24-420.pdf#page=1) shows two primary and two secondary windings with eight terminals. The two secondaries in parallel provide 12 V at 0.84 A. In series, they provide 24 V at 0.42 A with a centre tap. Typical voltage regulation from full load to no load is 25 %. The four pins in the pin table belong to εmul's generic model. It has no centre tap, and the winding resistances help determine how much the voltage changes under load.
+
+A sustained overload can heat the model until it fails open. εmul omits core saturation and hysteresis.
+
+The *Transformer 1* load indicator compares the running average of $|v_s i_s|$ inside the transformer with *Rated power*. With a reactive load this can understate the [apparent power](https://download.tek.com/document/55W_29828_1_Power%20Measurements%20on%20AC-DC.pdf#page=14) in VA. To find the apparent power at the load, multiply its RMS voltage by its RMS current.
+
+## Examples
+
+<Example id="transformer-ratio" title="Measure the voltage ratio">
+PV1 measures the primary voltage and PV2 measures the secondary voltage. In the screenshot PV1 reads **5.946 V** and PV2 reads **2.973 V**. Divide the second reading by the first to get about 0.5. With just the 10 MΩ meter on the output there is very little voltage drop in the windings. A two-point probe across S1 and S2 shows about 3 V RMS and 8.49 V peak to peak. Change G1 to 4 V and run again. PV2 now reads about 2 V, still half the input.
+</Example>
+
+<Example id="transformer-load" title="Where did the missing 0.6 V go?">
+Set G1 back to 6 V. Connect PA1 and a 20 Ω resistor rated at 1 W in series between S1 and S2. In the screenshot PA1 reads **119.732 mA** and PV1 measures **2.395 V** across R1. Select T1 and open *Readings* to see where the missing 0.6 V went. The source resistance and the primary winding resistance bring the internal secondary voltage down to about 2.88 V. At about 120 mA, the 4 Ω secondary winding accounts for almost all the remaining difference. The ammeter itself drops just over 1 mV.
+
+$$
+V_{\text{winding}} \approx 0.120\ \text{A} \times 4\ \Omega = 0.48\ \text{V}
+$$
+</Example>
+
+<Example id="transformer-magnetising" title="Why is there current with the load removed?">
+Leave only PV1 across the secondary and move PA1 into the primary circuit, in series with G1. At 2.982 V the 10 MΩ input of PV1 draws only about 0.3 µA, yet PA1 reads **3.834 mA**. Nearly all of that current goes into the 5 H magnetising inductance. Double the frequency of G1 to 100 Hz and run again. The meter on the secondary still reads about 3 V, while the primary current falls to about **1.9 mA**. Doubling the frequency doubles the [inductive reactance](https://openstax.org/books/college-physics-2e/pages/23-11-reactance-inductive-and-capacitive), so the same voltage produces half as much magnetising current.
+
+$$
+I_m \approx \frac{6\ \text{V}}{2\pi \times 50\ \text{Hz} \times 5\ \text{H}} \approx 3.82\ \text{mA}
+$$
+</Example>

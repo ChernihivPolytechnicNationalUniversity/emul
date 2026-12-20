@@ -1,0 +1,72 @@
+---
+title: "WS2915"
+description: "在 εmul 中解读 WS2915 的 106 位数据帧，调节增益，让接在不同输出端的两颗 LED 流过相同的电流。"
+part: ws2915
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2915" />
+
+WS2915 只用一根数据线就能控制五颗外接 [LED](part:led)。每个通道都有两个调节参数。**增益**决定 LED 导通时的电流，**灰度值**决定每个周期内导通时间所占的比例。即使把灰度值调到最大，LED 也可能不亮。
+
+## 引脚
+
+<Pinout id="ws2915" notes={{
+  DIN: "9 脚。串行数据输入，接开发板或上一级驱动器的 DO。",
+  SET: "8 脚。悬空时为五通道模式，实际芯片上接 GND 可选用四通道模式。",
+  OUTR: "1 脚。红光通道的恒流输出，接红色 LED 的阴极。",
+  OUTG: "2 脚。绿光通道的恒流输出，接绿色 LED 的阴极。",
+  OUTB: "3 脚。蓝光通道的恒流输出，接蓝色 LED 的阴极。",
+  OUTW1: "4 脚。第一路白光输出，接 LED 的阴极。",
+  OUTW2: "5 脚。第二路白光输出，接 LED 的阴极。",
+  DO: "7 脚。数据输出，接下一级驱动器的 DIN，最后一级留空。",
+  VDD: "10 脚。逻辑电源，接到 5 V 时串联 150 Ω 电阻。",
+  GND: "6 脚。电源和数据共用的地，接开发板的 G 引脚。",
+}} />
+
+## 工作原理
+
+将 SET 悬空，除了红、绿、蓝三个通道，还可以单独控制两路白光。通道导通时，电流经过 LED 流入对应的输出引脚，再经 GND 返回。芯片采用频率为 4 kHz 的脉宽调制（PWM），每个周期为 250 µs。十六进制灰度值 `0000` 表示关断，`8000` 表示导通约半个周期，`ffff` 表示整个周期都导通。
+
+[数据帧](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=5)分两部分，两部分都按 **R、G、B、W1、W2** 的顺序发送，每个字段都从最高位开始。
+
+- 先发送整串驱动器共用的 **26 位帧头**。五个通道的增益各占 5 位，最后一位是校验位，发送 1。
+- 接着为每颗驱动器发送一个 **80 位数据字**，其中包含五个 16 位灰度值。每颗驱动器读取帧头，留下自己的数据字，再把帧头和剩余的数据字从 DO 转发出去。
+
+每位至少占 1.25 µs。发送零时先保持高电平 220–380 ns，发送一时先保持高电平 580–1000 ns，随后都保持低电平 580–1000 ns。发完一帧后，让 DIN 保持低电平超过 280 µs，新设置就会生效。
+
+## 在仿真器中
+
+选中 WS2915，打开 *LEDs*。*gain* 一行以十进制显示各通道的增益，范围为 0 到 31。下一行以十六进制显示灰度值。检查器把 W1 标为 `W`，把 W2 标为 `W2`。*Supply* 显示驱动器自身消耗的 300 µA 电流。要测量某颗 LED 的电流，请选中它。
+
+εmul 按等步长调节电流。增益最大时，红、绿、蓝每路为 30 mA，两路白光各为 60 mA。增益码为 $g$ 时，通道导通时的电流为
+
+$$
+I_{\mathrm{on}} = I_{\mathrm{full}} \times \frac{g}{31}
+$$
+
+[Worldsemi 的电气特性表](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=3)在 60 mA 一栏标注了并联，而[第 2 页](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=2)写明四通道模式下两路白光并联可达 120 mA。εmul 只模拟五个独立通道，即使把 SET 接到 GND 也一样。
+
+模型接受校验位为零或一的数据帧。它会立即转发帧头，随后在接收自己的数据字时让 DO 保持低电平。每位占 1.25 µs 时，帧头后就多出 100 µs 的间隔，因此仿真中的下一级驱动器可能会报告 *T1L long*。
+
+## 示例
+
+<Example id="ws2915-zero-gain" title="灰度值已经最大，为什么 LED2 还不亮？">
+把 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 A8 接到 DIN，G 接到 GND，SET 留空。5V 引脚直接接两颗红色 LED 的阳极，另一路经过 150 Ω [电阻](part:resistor)接到 VDD。与 [Worldsemi 的应用电路](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=6)相比，这两个示例省去了 VDD 和 GND 之间的 0.1 µF [电容](part:capacitor)，也省去了数据线和 LED 支路上的串联电阻。
+
+选中 U2。*Input* 显示高电平为 3.30 V，超过 2.62 V 的门限。这个门限是 VDD 实测值 4.77 V 的 55%。查看 *Frames* 中的 `last 106 bits` 和 `26 passed on`。转发的 26 位就是帧头 `01000 00000 00000 00000 00000 1`。
+
+R 和 W2 的灰度值都是 `ffff`，但只有 R 的增益大于零，数值为 8。顺着连线看，电流从 5V 经过 LED1 流入 OUTR，再经 GND 返回。LED1 的电流为 7.74 mA。W2 的增益为零，因此 LED2 不亮。
+</Example>
+
+<Example id="ws2915-equal-gain" title="让 OUTR 和 OUTW2 的电流相等">
+只把最后一个增益字段从 `00000` 改成 `01000`。现在两个通道的增益都是 8，灰度值都是 `ffff`。两颗 LED 的电流会相等吗？
+
+依次选中两颗 LED。上方那颗的电流仍为 7.74 mA，下方那颗却达到 15.48 mA，因为 OUTW2 的满量程电流是 OUTR 的两倍。为了在相同负载下比较电流，这里给白光通道也接了一颗红色 LED。
+
+要让两路电流相等，把 W2 的增益减半。在 *Code* 中将 `frame` 的第三个字节从 `0x04` 改成 `0x02`，点击 *Compile*，重新运行。检查 W2 的增益是否变成了 4，此时两颗 LED 的电流都应为 7.74 mA。
+</Example>

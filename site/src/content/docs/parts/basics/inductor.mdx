@@ -1,0 +1,100 @@
+---
+title: "Inductor"
+description: "Inductor in εmul: an ideal coil whose current cannot jump, the L/R time constant, the spike when its current is cut, and the rating that burns it."
+part: inductor
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="inductor" />
+
+In εmul the inductor is an ideal coil: its voltage is set by how fast its current changes, it has no resistance of its own, and its current cannot jump. That makes it a plain wire at steady DC, a brake on every change of current, and a source of high voltage when its current is cut off.
+
+## Pinout
+
+<Pinout id="inductor" notes={{
+  "1": "One end of the winding. Pins 1 and 2 are interchangeable: the coil has no polarity.",
+  "2": "The other end of the winding. Current entering pin 1 leaves here, and keeps flowing when the circuit changes.",
+}} />
+
+## How it works
+
+An inductor is a coil of wire, often wound on a magnetic core. Current through the coil builds a magnetic field, and the field stores energy. Any change of current changes the field, and the changing field induces a voltage across the coil that opposes the change:
+
+$$
+v = L \frac{di}{dt}
+$$
+
+$L$ is the inductance in henries. Three consequences follow, and they are what students most often get wrong:
+
+- **At steady DC the coil is a wire.** When the current no longer changes, $di/dt = 0$ and the ideal coil drops no voltage. Inductance does not limit a DC current: only resistance does.
+- **The current needs time.** In series with a resistance $R$, the current approaches its final value $V/R$ exponentially, with the time constant $\tau = L/R$. After one $\tau$ it has reached 63 %, after $5\tau$ more than 99 %.
+- **The current cannot stop at once.** Open the circuit and the coil drives its current on, raising whatever voltage it takes. The energy it gives up is the energy in the field:
+
+$$
+E = \frac{1}{2} L I^2
+$$
+
+A [diode](part:diode) across the coil, the flyback diode, gives that current a path, so the voltage stays low and the energy is spent in the resistance of that loop and in the diode.
+
+## In the simulator
+
+The inductor is a single ideal element of inductance $L$ between pins 1 and 2. It carries its current from one step to the next, so the current is continuous and the voltage $v = L\,di/dt$ follows from the circuit around it.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Inductance | 10 µH | Sets $L$ |
+| Rated current | 1 A | Heats the part past it |
+
+- **No losses.** There is no winding resistance, no core loss and no self-resonance. A coil in εmul at steady DC drops 0 V, and only the rest of the circuit sets its current.
+- **No saturation.** The inductance stays the same at any current, and does not change with temperature or tolerance.
+- **Rated current.** The part heats with the square of the ratio of its current to *Rated current*, through a 35 ms time constant, and fails open once that heat passes the rating. There is no instant failure: a short burst far over the rating survives if it ends soon enough. The reading shows the current as a share of *Rated current*.
+- **Cutting the current.** What happens depends on what opens the circuit. A transistor that turns off sees the voltage rise until something conducts: its own breakdown, or a flyback diode. The open gap of a [switch](part:switch) or [pushbutton](part:pushbutton) in εmul arcs over at 300 V and then drops 15 V across 20 Ω until the current falls below 20 mA.
+
+### Model and datasheet
+
+εmul lists the Bourns RLB series, part RLB0712-100KL, a 10 µH radial coil on a ferrite drum core. Its values, from the RLB0712 table of the datasheet:
+
+| Property | εmul | RLB0712-100KL |
+| --- | --- | --- |
+| Inductance | 10 µH, exact | 10 µH ± 10 % at 1 kHz |
+| DC resistance | 0 Ω | 0.07 Ω max. |
+| Rated current | 1 A, then fails open | 1.1 A max. |
+| Self-resonance | none | 16 MHz min. |
+| Q | no loss | 20, ref., at 2.52 MHz |
+| Temperature | not modelled | −40 to +125 °C |
+
+Where they disagree:
+
+- **Resistance.** A real coil is also a [resistor](part:resistor): 0.07 Ω here, much more for coils of many turns. In εmul a coil straight across a supply meets only the supply's internal resistance, so its current grows until the part burns.
+- **What the rating means.** Bourns rates the RLB0712 by heating: 1.1 A gives at most 20 °C of temperature rise. It does not give a saturation current for this series. εmul uses 1 A by default and breaks the part when its heat model passes that rating.
+- **High frequency.** Above its self-resonant frequency, 16 MHz at minimum for this part, a real coil stops behaving as an inductor. εmul's coil stays ideal at every frequency.
+
+## Examples
+
+<Example id="inductor-dc-wire" title="At steady DC a coil is only a wire">
+Two circuits run from 5 V. On the left, PA1, the 100 mH coil L1 and the 100 Ω resistor R1 sit in series, and PV1 measures the voltage across L1. Read the meters: PV1 shows 0 V and PA1 shows 49.746 mA, exactly what the resistors alone allow: 100 Ω, the source's 0.5 Ω and the [ammeter](part:ammeter)'s 0.01 Ω. The coil adds nothing at steady DC. On the right, L2 is the same coil straight across G2, and εmul marks it burnt out. With no resistor its current kept climbing at about 50 A per second, $V/L$, towards 10 A. It passed the 1 A rating and burnt open about 40 ms after Run, at 1.81 A. Inductance only slows a DC current down; it never limits it.
+
+$$
+I = \frac{5\ \text{V}}{100\ \Omega + 0.5\ \Omega + 0.01\ \Omega} \approx 49.75\ \text{mA}
+$$
+</Example>
+
+<Example id="inductor-time-constant" title="The current needs L/R to build up">
+A [pulse source](part:pulse-source) switches between 5 V and 0 V at 100 Hz, so each level lasts 5 ms. It feeds L1, 100 mH, in series with R1, 100 Ω, and the source's own 1 Ω. The screenshot shows only the circuit, so the numbers come from a run sampled every 20 µs. At the rising edge the current is 0 and the coil takes the whole 4.95 V. The current then climbs: 31.3 mA after 1 ms, 63 % of the final 49.5 mA, then 47.1 mA after 3 ms and 49.2 mA after 5 ms. At the falling edge the coil's voltage flips to −4.92 V, and the current, still flowing the same way, decays to 17.7 mA after 1 ms. A coil delays a change in current; the voltage across it is what jumps.
+
+$$
+\tau = \frac{L}{R} = \frac{100\ \text{mH}}{100\ \Omega + 1\ \Omega} \approx 0.99\ \text{ms}
+$$
+</Example>
+
+<Example id="inductor-flyback-diode" title="Switching a coil off needs a flyback diode">
+Two identical coil drivers share one gate signal: 12 V, a 200 mH coil with 120 Ω in series, and a 2N7000 MOSFET that switches 10 times a second. Each carries 95.7 mA while on. The right one has a 1N4148 across the coil and resistor; the left one has none. When the gate falls, Q1 has nowhere to send the coil's current: its drain jumps to 72.1 V, the 1.2 × 60 V at which εmul's MOSFET breaks down, and Q1 burns out within 0.1 ms. The screenshot shows it marked and failed short, so L1 now conducts all the time. Q2's drain rises only to 12.8 V: the current goes round through D1 and dies away within about 5 ms. The energy is under 1 mJ, yet a 2N7000 without an avalanche rating gets only 0.4 mJ in εmul, its 400 mW for 1 ms.
+
+$$
+E = \frac{1}{2} L I^2 = \frac{1}{2} \cdot 0.2\ \text{H} \cdot (95.7\ \text{mA})^2 \approx 0.92\ \text{mJ}
+$$
+</Example>

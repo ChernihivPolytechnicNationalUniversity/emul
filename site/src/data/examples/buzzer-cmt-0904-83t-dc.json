@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ammeter",
+  "buzzer-cmt-0904-83t",
+  "dc-source",
+  "ground"
+ ]
+}

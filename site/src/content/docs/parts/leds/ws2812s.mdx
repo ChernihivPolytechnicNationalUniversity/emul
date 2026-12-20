@@ -1,0 +1,59 @@
+---
+title: "WS2812S"
+description: "Drive a WS2812S from an Arduino Nano in εmul. Check the pulse widths for this six-pin pixel and measure the currents through VCC and VDD separately."
+part: ws2812s
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812s" />
+
+The WS2812S combines an RGB [LED](part:led) and a controller in a six-pin package. VCC powers the controller that reads the data, while VDD supplies the current that lights the three colours. You can measure those currents separately.
+
+## Pinout
+
+<Pinout id="ws2812s" notes={{
+  DIN: "Pin 2. Data from the board or the preceding pixel's DOUT.",
+  DOUT: "Pin 1. Data for the next DIN. Leave open on the last pixel.",
+  VCC: "Pin 3. Controller power. Pin 4 is NC and stays unconnected.",
+  VDD: "Pin 5. Power for the red, green and blue channels.",
+  VSS: "Pin 6. Common return for both supplies and the data signal. Connect to the board's GND.",
+}} />
+
+## How it works
+
+Send one 24-bit word per pixel in **green, red, blue** order, eight bits per colour, most significant bit first. Each pixel keeps its first word and passes the remaining bits through DOUT. After the last bit, hold DIN low for more than 280 µs. This reset gap tells the pixels to display their new colours. Each controller then adjusts brightness by pulse-width modulation (PWM) at 2 kHz.
+
+Each bit starts high and ends low. Check **both** intervals when choosing the timings.
+
+| Bit | High | Low |
+| --- | --- | --- |
+| 0 | 220–380 ns | 580–1000 ns |
+| 1 | 580–1000 ns | 220–420 ns |
+
+The [original six-pin WS2812 (WS2812-6P)](part:ws2812-6pin) has the same pinout. Its [2012 datasheet](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=4) allows 450–750 ns low for a one and a reset gap over 50 µs. A 625 ns high followed by a 625 ns low works for that part. On the WS2812S the low interval exceeds the 420 ns limit.
+
+## In the simulator
+
+Select the pixel and open *LEDs*. With the 625 ns low interval above, εmul still lights the pixel but reports *T1L long*. A lit pixel can also hide a wiring error. The voltage in *Supply* is VCC. Below 3.7 V the controller stops taking data. With VCC powered, εmul can show a colour even if VDD is disconnected. Check both power pins against VSS and keep each within 3.7–5.3 V.
+
+[Page 3 of the WS2812S V1.4 datasheet](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=3) gives a minimum input high of $0.7 V_{\mathrm{DD}}$. εmul uses $0.7 V_{\mathrm{CC}}$ for the threshold in *Input*. Both give 3.5 V when both pins are at 5 V.
+
+The current in *Supply* is the model's estimate for VDD over a PWM cycle. It adds 16.5 mA per fully lit channel to 0.6 mA at idle. The datasheet gives 0.7 mA at idle. εmul models the VCC branch separately as a 10 kΩ load.
+
+## Examples
+
+<Example id="ws2812s-blue" title="Keep the blue channel on after D7 goes low">
+Connect D7 on the [Arduino Nano](part:arduino-nano) to DIN and GND to VSS. Follow the wire from 5V to the junction. One branch goes straight to VDD. The other feeds VCC through a 68 Ω [resistor](part:resistor). The [application circuit on page 4](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=4) specifies a protective resistor below 100 Ω and a 100 nF bypass [capacitor](part:capacitor). These two simulations omit the capacitor.
+
+At 16 MHz each bit takes 20 clock cycles. A zero uses 5 high and 15 low. A one uses 14 high and 6 low, giving 875 ns high and 375 ns low. The Nano sends four identical frames, then holds D7 low. Select the blue pixel and check *Frames* for `last 24 bits`. The stored word `G 00 R 00 B ff` keeps blue at full brightness after the pulses stop.
+</Example>
+
+<Example id="ws2812s-currents" title="Which pin carries the extra current for red?">
+This time D7 sends `00 ff ff`. The middle byte turns on red alongside blue, so LED1 lights up magenta. Predict which branch carries the extra 16.5 mA, then follow the wires from the two [ammeters](part:ammeter).
+
+PA1 feeds VDD and reads about 33.3 mA. PA2 feeds VCC through R1 and reads only about 456 µA. The *Supply* estimate rises from 17.1 to 33.6 mA. Why does PA1 read slightly less? εmul sets the load resistance using the voltage just before the channels turn on. The Nano's voltage then drops a little under load, reducing the current through that resistance.
+</Example>

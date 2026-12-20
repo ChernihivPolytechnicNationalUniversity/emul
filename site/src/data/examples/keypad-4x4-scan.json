@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "keypad-4x4",
+  "serial-terminal",
+  "weact-blackpill-f411"
+ ]
+}

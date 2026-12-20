@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "usb-uart-ft232rl",
+  "voltmeter"
+ ]
+}
