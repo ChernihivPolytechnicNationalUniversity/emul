@@ -1,14 +1,71 @@
 ---
 title: "CH340G USB-UART adapter"
-description: "CH340G USB-UART adapter: USB to 5/3.3 V UART. Pins, behaviour and limits of the simulated part in εmul."
+description: "Send bytes through the CH340G in εmul, read the TX and RX counters, and get a distance reading from a US-100 over UART."
 part: usb-uart-ch340g
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="usb-uart-ch340g" />
 
+The CH340G adds a serial port to a computer over USB. With this six-pin adapter you can send a command straight to a UART sensor and read its reply in the *Computer* tab of εmul. The two data wires each carry bytes in one direction.
+
 ## Pinout
 
-<Pinout id="usb-uart-ch340g" />
+<Pinout id="usb-uart-ch340g" notes={{
+  "5V": "5 V from the USB port. Upper contact of the jumper.",
+  VCC: "Middle contact. The jumper selects the supply for the chip and its UART signals.",
+  "3V3": "Lower contact, selected by default. The model supplies 3.3 V here.",
+  TXD: "Output from the computer. Connect to the other device’s receive input.",
+  RXD: "Input to the computer. Connect to the other device’s transmit output. A pull-up holds it high when idle.",
+  GND: "Common voltage reference. Connect to GND on the other device.",
+}} />
+
+## How it works
+
+When you send a byte, the CH340G takes it from its transmit buffer and drives TXD one bit at a time. Meanwhile its receiver can collect bits on RXD and return a byte to the computer. This is called **full duplex**. The two devices share a voltage reference through GND.
+
+How does the receiver know when to read each bit? The line rests high. A falling edge starts the frame, then the receiver uses the agreed baud rate to sample each data bit near its centre. Set both ends to the same rate and frame format.
+
+With **8N1**, one low start bit precedes eight data bits, least significant bit first. The N means no parity bit. One high stop bit ends the frame. That makes ten bit periods for one byte. At 9600 baud the byte occupies just over a millisecond on the wire.
+
+$$
+t = \frac{10}{9600}\ \text{s} \approx 1.04\ \text{ms}
+$$
+
+## In the simulator
+
+Start the simulation with **Run**. Click the COM label by the USB plug to open *Computer*, or press **P** and select the CH340G. The port opens automatically by default at 115200 baud, 8N1. The COM number can vary. The green line marked `›` records what you sent. A reply appears on its own line. The **TX** and **RX** counters at the bottom count bytes sent and received, respectively.
+
+The red PWR [LED](part:led) runs from USB. The green TX and RX indicators draw current when their lines go low. The black jumper beside VCC selects the idle voltage on TXD. The lower position gives 3.3 V and the upper position gives 5 V. Match this setting to the other device before connecting it.
+
+### Model and datasheet
+
+- **Voltage limits.** WCH specifies an absolute maximum of $V_{\mathrm{CC}} + 0.5\ \text{V}$ on an I/O pin (§6.1). At 3.3 V that is 3.8 V. εmul uses a fixed 5.5 V limit on TXD and has no such check on RXD. **Keep 5 V signals off RXD when VCC is 3.3 V**, even if the simulation shows no damage.
+- **Power.** The model assumes a 50 mA limit for 3V3. WCH gives no load current rating for V3. For 3.3 V operation the chip requires an external 3.3 V supply with V3 tied to VCC (§5.1). The model draws 4.62 mA for the chip alone at 3.3 V and 7 mA at 5 V. WCH lists typical currents of 4 mA and 7 mA respectively (§§6.2–6.3).
+- **Serial port.** εmul uses the selected baud rate directly. WCH specifies a transmit rate error below 0.3 % for the CH340G (§5.4). USB enumeration, drivers and hardware flow control are outside this model.
+
+## Examples
+
+<Example id="usb-uart-ch340g-loopback" title="Loopback — why does Hi take four bytes?">
+Join TXD to RXD with one wire and leave the jumper on 3V3. This connection is called a **loopback**. Every bit the adapter sends goes straight back into its own receiver.
+
+Open the port at 115200 baud, 8N1. Choose *Text* and *CR LF* beside the input, type `Hi` and press **Send**. Find both copies of `Hi` in the log. The green one records the transmission. The one below it arrived through the wire.
+
+Why do **TX 4 B** and **RX 4 B** each show four bytes? The two letters take one byte each. The port adds two more, a carriage return (CR) and a line feed (LF). Click the eraser (*Clear*) to reset the counters, choose *No line ending* and send `Hi` again. Both counters now show **2 B**.
+</Example>
+
+<Example id="usb-uart-ch340g-distance" title="Ask a US-100 for the distance">
+Remove the loopback wire. Set U1’s jumper to 5V, connect 5V to Vcc on the [US-100](part:us-100) and join the two modules’ GND pins. Follow the straight wires in the picture. U1’s TXD goes to **Trig/Tx**, where the sensor receives commands. **Echo/Rx** sends the reply to U1’s RXD.
+
+Set the sensor’s *Mode jumper* to *On · UART 9600* and *Distance* to 42 cm. Set the port to 9600 baud, 8N1. Choose *Hex* both above the log and beside the input. Choose *No line ending* so that only the command byte goes out. If the counters still show earlier traffic, click *Clear*. Type `55` and press **Send**.
+
+The green `55` accounts for **TX 1 B**. The next line, `01 a4`, accounts for **RX 2 B**. The sensor sends millimetres with the high byte first. In hexadecimal, `01` is 1 and `a4` is 164. Combine them to check the distance you set.
+
+$$
+1 \times 256 + 164 = 420\ \text{mm} = 42\ \text{cm}
+$$
+</Example>

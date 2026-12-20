@@ -1,14 +1,85 @@
 ---
 title: "Ammeter"
-description: "Ammeter: DC and AC ammeter. Pins, behaviour and limits of the simulated part in εmul."
+description: "Wire an ammeter in series in εmul, measure the voltage drop across its shunt, check how current splits between branches and see when the fuse opens."
 part: ammeter
+verified: 2026-12-20
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
 import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
 
 <PartSpecs id="ammeter" />
 
+An ammeter measures the current through a wire. To find the current in a [resistor](part:resistor), pause the simulation, remove the wire feeding the resistor and connect the meter between the two points you just separated. The meter and resistor are now **in series**.
+
 ## Pinout
 
-<Pinout id="ammeter" />
+<Pinout id="ammeter" notes={{
+  "+": "For a positive DC reading, connect this terminal to the side where current enters the meter.",
+  "−": "Current leaves here for a positive DC reading. Connect to the other side of the gap in the wire.",
+}} />
+
+## How it works
+
+Inside the meter, current flows through a low-value resistor called a **shunt**. The current produces a voltage drop across it, called the **burden voltage**. The meter can find the current by dividing that voltage by the known resistance.
+
+$$
+I = \frac{V_{+} - V_{-}}{R_{\text{shunt}}}
+$$
+
+The shunt adds resistance to the loop. Its effect on the current is small if the rest of the loop has much more resistance. If you connect the meter across the load, the shunt gives current a path around the load. Connecting it directly across a voltage source creates a near short circuit.
+
+Where a wire splits in two, the current arriving at the split equals the sum of the currents leaving it. Place the meter before the split to measure the total, or in one branch to measure just its share.
+
+## In the simulator
+
+εmul uses a fixed **0.01 Ω** shunt (10 mΩ). Select the ammeter and open *Properties* to set *Fuse*, which defaults to 10 A. Changing this rating leaves the shunt resistance unchanged. εmul models a generic meter and omits the accuracy and resolution of any particular instrument.
+
+- **DC.** The reading under the A symbol is positive for current from + to − and negative in the opposite direction. Select the meter during a run and open *Readings* to see the voltage drop as well.
+- **AC and pulses.** An [AC source](part:ac-source) or [pulse source](part:pulse-source) with nonzero amplitude and positive frequency puts all ammeters in the circuit into *Current (RMS)* mode. εmul squares the current, averages it with more weight on recent samples, then takes the square root. The reading includes any DC component and can fluctuate between pulses.
+- **Fuse.** εmul tracks heating separately from the display. At each step it divides the instantaneous current by the fuse rating and squares the result. Doubling the current gives four times the heating in either direction. The model heats and cools with a 35 ms time constant. Once the accumulated heat exceeds the limit, the meter goes open circuit. A short pulse can end before that happens.
+
+With pulses, the *Burnt out* message can incorrectly say that a smaller current exceeds a larger rating. It quotes the running RMS reading. Check how much current flowed during the pulse and how long it lasted.
+
+## Examples
+
+<Example id="ammeter-series" title="Replace a wire with the meter">
+Set the [DC source](part:dc-source) G1 to 2 V and R1 to 100 Ω. Connect G1's + terminal to PA1's + terminal and PA1's − terminal to the top of R1. Wire the bottom of R1 back to G1's − terminal and add [ground](part:ground) there. Click *Run*. PA1 reads **19.899 mA**. There is only one path, so all of that current flows through R1. The total resistance includes G1's default internal resistance of 0.5 Ω and the shunt.
+
+$$
+I = \frac{2\ \text{V}}{100\ \Omega + 0.5\ \Omega + 0.01\ \Omega} \approx 19.899\ \text{mA}
+$$
+</Example>
+
+<Example id="ammeter-shunt" title="How much voltage does the meter take?">
+Keep the same loop. Set G1's *Voltage* to 30 mV, its *Internal resistance* to 10 mΩ and R1's *Resistance* to 10 mΩ. Check the unit prefixes. Connect a [voltmeter](part:voltmeter) PV1 across PA1, + to + and − to −. Click *Run*. PA1 reads **1.000 A** and PV1 reads **10.000 mV**. The shunt takes a third of the source voltage because all three resistances are equal. To check the effect, remove both meters and reconnect the wire. Run the circuit again and open *Readings* on R1. With only 20 mΩ left in the loop, the current rises to **1.50 A**.
+</Example>
+
+<Example id="ammeter-branches" title="Add the two branch currents">
+Return to the 2 V source with 0.5 Ω internal resistance. Wire G1's + terminal to PA1's + terminal. From PA1's − terminal, run one wire to PA2's + terminal and another to PA3's + terminal. Connect the − terminals of PA2 and PA3 through separate resistors to G1's grounded − terminal. Use 100 Ω above and 200 Ω below.
+
+Click *Run*. Both branches have the same voltage across them. The upper branch has about half the resistance, so PA2 reads almost twice as much as PA3. Add their readings and compare the result with PA1, just before the split.
+
+$$
+19.846\ \text{mA} + 9.924\ \text{mA} = 29.770\ \text{mA}
+$$
+</Example>
+
+<Example id="ammeter-fuse" title="Which branch still carries current?">
+Pause the two-branch circuit. Select PA2, open *Properties* and change *Fuse* to **10 mA**. Leave PA1 and PA3 at 10 A. Click *Run*. The upper branch initially carries 19.846 mA. In about 10.3 ms the fuse opens, leaving a flame and a dash on PA2. The lower branch is now the only path, so PA1 and PA3 both read **9.974 mA**. That is slightly above PA3's earlier 9.924 mA. With less total current, less voltage drops across G1's internal resistance and PA1, leaving more for the lower branch.
+</Example>
+
+<Example id="ammeter-pulse-duration" title="Same peak current, different pulse lengths">
+In a new circuit, build two copies of the first loop with pulse sources and a shared ground. Use 100 Ω for each resistor and set both meters' *Fuse* to 10 mA. On each source set *Low level* to 0 V, *High level* to 2 V, *Frequency* to 10 Hz and *First rising edge at* to 10 ms. Leave *Pulse width* blank. Set *Duty cycle* to 5 % on G1 and 15 % on G2.
+
+Leave both sources at their default *Internal resistance* of 1 Ω. Click *Run*. With 101.01 Ω in each loop, the first pulse starts at about **19.8 mA** on both sides. On the left, the pulse ends after 5 ms and the fuse has 95 ms to cool. PA1 keeps working and shows a changing RMS value, 4.696 mA in the picture. On the right, the first pulse would last 15 ms, but PA2 opens about 10.3 ms into it. Select PA2. The 3.64 mA in its warning is the RMS reading at failure. The 19.8 mA pulse heated the fuse.
+
+You can predict the result for a cold fuse. For a constant current $I$ above the rating $I_f$, the model gives the following time to reach the heat limit. Compare it with the two pulse lengths.
+
+$$
+t = 35\ \text{ms}\,\ln\!\left(\frac{I^2}{I^2-I_f^2}\right)
+  = 35\ \text{ms}\,\ln\!\left(\frac{19.8^2}{19.8^2-10^2}\right)
+  \approx 10.3\ \text{ms}
+$$
+</Example>
