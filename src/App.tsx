@@ -13,7 +13,7 @@ import { notePlaced } from "@/components/palette/recents"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { exampleBySlug, showcase, type Example } from "@/schematic/examples"
+import { exampleBySlug, examples, showcase, type Example } from "@/schematic/examples"
 import { exampleBench, programExample } from "@/project/prebuilt"
 import type { Schematic } from "@/schematic/types"
 import { HDL_ACCEPT, readHdlFiles } from "@/components/hdl/files"
@@ -31,6 +31,8 @@ import { ProjectsSheet } from "@/components/projects/ProjectsSheet"
 import { hostedRoom, roomFromPath, useLive } from "@/collab/use-live"
 import { LiveCursors } from "@/components/share/LiveCursors"
 import { ShareDialog } from "@/components/share/ShareDialog"
+import { WhatsNew } from "@/components/whats-new/WhatsNew"
+import { useWhatsNew } from "@/components/whats-new/use-whats-new"
 import { track } from "@/lib/analytics"
 import { PART_PARAM, partFromSearch } from "@/lib/part-link"
 
@@ -162,6 +164,7 @@ export default function App() {
   const onFieldPicked = React.useCallback(() => setFieldPeek((n) => n + 1), [])
   const [projectsOpen, setProjectsOpen] = React.useState(false)
   const [shareOpen, setShareOpen] = React.useState(false)
+  const whatsNew = useWhatsNew({ ready: projects.ready, quiet: projects.shared || !!live.room || location.pathname.startsWith("/r/") })
 
   const startLive = async () => {
     const doc = field.current?.doc()
@@ -417,6 +420,8 @@ export default function App() {
           onExportPng={() => void exportImage()}
           onImportHdl={importHdl}
           onExample={(example) => void loadExample(example)}
+          onWhatsNew={whatsNew.show}
+          whatsNewUnread={whatsNew.unread}
           style={{ height: isMobile ? MENU_H_TOUCH : MENU_H }}
         />
         <SidebarProvider open style={{ minHeight: 0, flex: 1 } as React.CSSProperties}>
@@ -487,6 +492,15 @@ export default function App() {
         onStart={() => void startLive()}
         onCopyLink={() => void share()}
         onExportPng={() => void exportImage()}
+      />
+      <WhatsNew
+        features={whatsNew.shown}
+        onClose={whatsNew.close}
+        onAction={(feature, action) => {
+          track("whats-new-action", { id: feature.id })
+          const example = "example" in action ? examples.find((e) => e.id === action.example) : undefined
+          if (example) void loadExample(example)
+        }}
       />
       <ProjectsSheet open={projectsOpen} onOpenChange={setProjectsOpen} projects={projects} onNew={newProject} onDownload={(id) => void downloadProject(id)} />
       <input ref={fileInput} type="file" accept=".emul,.zip" className="hidden" onChange={onFile} />
