@@ -30,6 +30,8 @@ import { useQuickLists } from "./recents"
 import { Actions, clickEndsDrag, useDragOut, usePaletteActions, type PaletteActions } from "./palette-actions"
 import { FavouriteButton } from "./FavouriteButton"
 import { hdlCreateMatch, highlight, requestPartUrl, toolHints } from "./search"
+import { searchLog, type SearchVia } from "./search-log"
+import { useEvent } from "@/hooks/use-event"
 
 type ComponentsSidebarProps = React.ComponentProps<typeof Sidebar> & {
   /** Place the part at once, at the centre of the view: the keyboard's way in. */
@@ -241,7 +243,7 @@ function useSearchRows(query: string): SearchRows {
   return React.useMemo(() => searchRows(query), [query])
 }
 
-export function SearchResults({ query, search, selected, onHdlNew, onHdlImport }: { query: string; search: SearchRows; selected: number } & Pick<ComponentsSidebarProps, "onHdlNew" | "onHdlImport">) {
+export function SearchResults({ query, search, selected, via, onHdlNew, onHdlImport }: { query: string; search: SearchRows; selected: number; via: SearchVia } & Pick<ComponentsSidebarProps, "onHdlNew" | "onHdlImport">) {
   const { hits, rows, similar } = search
   const tools = toolHints(query)
   const asked = query.trim()
@@ -264,14 +266,26 @@ export function SearchResults({ query, search, selected, onHdlNew, onHdlImport }
           <SidebarMenu className="mb-1">
             {(["vhdl", "verilog"] as const).map((lang) => (
               <SidebarMenuItem key={lang}>
-                <SidebarMenuButton onClick={() => onHdlNew?.(lang)} className="text-[13px]">
+                <SidebarMenuButton
+                  onClick={() => {
+                    searchLog.ended(via, "hdl")
+                    onHdlNew?.(lang)
+                  }}
+                  className="text-[13px]"
+                >
                   <PlusIcon />
                   <span>New {lang === "vhdl" ? "VHDL" : "Verilog"} component</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
             <SidebarMenuItem>
-              <SidebarMenuButton onClick={() => onHdlImport?.()} className="text-[13px]">
+              <SidebarMenuButton
+                onClick={() => {
+                  searchLog.ended(via, "hdl")
+                  onHdlImport?.()
+                }}
+                className="text-[13px]"
+              >
                 <FileUpIcon />
                 <span>Import .vhd / .v…</span>
               </SidebarMenuButton>
@@ -322,6 +336,7 @@ export function SearchResults({ query, search, selected, onHdlNew, onHdlImport }
             )}
             <a
               href={requestPartUrl(query)}
+              onClick={() => searchLog.ended(via, "requested")}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-3 block rounded-lg border border-dashed px-3 py-2.5 outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring"
@@ -401,6 +416,18 @@ export function ComponentsSidebar({ onPick, armed = null, onArm, onHdlNew, onHdl
   // Typing never waits for the search: with thousands of parts the results follow a frame behind the letters.
   const searched = React.useDeferredValue(query)
   const search = useSearchRows(searched)
+  React.useEffect(() => searchLog.typed("palette", searched, search), [searched, search])
+  const lastQuery = React.useRef(searched)
+  lastQuery.current = searched
+  React.useEffect(
+    () => () => {
+      if (lastQuery.current.trim()) searchLog.ended("palette", "closed")
+    },
+    [],
+  )
+  const picked = useEvent((def: PartMeta) => {
+    if (searched.trim()) searchLog.picked("palette", def.id, search.pickable.findIndex((r) => r.def.id === def.id))
+  })
   const favourites = React.useMemo(() => new Set(quick.favourites), [quick.favourites])
   const recent = quick.recent.filter((id) => !favourites.has(id)).slice(0, 6)
 
@@ -420,12 +447,14 @@ export function ComponentsSidebar({ onPick, armed = null, onArm, onHdlNew, onHdl
       // A click has a pointer behind it (detail ≥ 1); Enter or Space on a focused row has none.
       activate: (def, e) => {
         if (clickEndsDrag()) return
+        picked(def)
         if (e.detail === 0) onPick?.(def)
         else onArm?.(def)
       },
       // A drag takes the part (not toggles it); let go off the field, nothing stays in hand.
       take: (def) => {
         const now = inHand.current
+        if (def) picked(def)
         if (def && now !== def.id) onArm?.(def)
         else if (!def && now) {
           const held = getMeta(now)
@@ -435,7 +464,7 @@ export function ComponentsSidebar({ onPick, armed = null, onArm, onHdlNew, onHdl
       armed,
       favourites,
     }),
-    [onPick, onArm, armed, favourites],
+    [onPick, onArm, armed, favourites, picked],
   )
 
   const hdlMenu = (trigger: React.ReactElement) => (
@@ -472,6 +501,7 @@ export function ComponentsSidebar({ onPick, armed = null, onArm, onHdlNew, onHdl
                   setSelected((s) => (s + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length)
                 } else if (e.key === "Enter" && rows[selected]) {
                   e.preventDefault()
+                  picked(rows[selected].def)
                   onPick?.(rows[selected].def)
                 } else if (e.key === "Escape") {
                   e.preventDefault()
@@ -504,7 +534,7 @@ export function ComponentsSidebar({ onPick, armed = null, onArm, onHdlNew, onHdl
         </SidebarHeader>
         <SidebarContent className="@container gap-0">
           {q ? (
-            <SearchResults query={searched} search={search} selected={selected} onHdlNew={onHdlNew} onHdlImport={onHdlImport} />
+            <SearchResults query={searched} search={search} selected={selected} via="palette" onHdlNew={onHdlNew} onHdlImport={onHdlImport} />
           ) : (
             <>
               {(focused || only === SEARCH_GROUP) && <SearchIntro onExample={ask} />}
