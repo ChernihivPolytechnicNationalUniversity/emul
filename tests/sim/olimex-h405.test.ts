@@ -10,7 +10,7 @@ import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type ModelElement, type PlacedObject } from "@/schematic/types"
 import { Engine } from "@/sim/engine"
 import { SimLoop, type Snapshot } from "@/sim/loop"
-import { buildNetlist } from "@/sim/netlist"
+import { buildNetlist, GROUND } from "@/sim/netlist"
 import { DT } from "@/sim/speeds"
 import { EYE_SETTLED } from "../lib/eye"
 import { FIRMWARE } from "../lib/firmware"
@@ -393,6 +393,22 @@ describe("Olimex STM32-H405 circuits beyond the headers' own pins", () => {
 })
 
 describe("JTAG 11 and 17 are wired pins, not NC (R24/R2 10 kΩ to GND, Rev. C schematic)", () => {
+  it("matches each 10k→GND caption to a single fixed resistor on the simulated net", () => {
+    const b = builder(GRID)
+    const board = b.place("olimex-stm32-h405", 0, 0)
+    const net = buildNetlist(b.doc)
+    for (const id of ["JTAG-11", "JTAG-17"]) {
+      expect.soft(pin(id).secondaryLabel, id).toBe("10k→GND")
+      expect.soft(pin(id).mcu, id).toBeUndefined()
+      const node = net.pinNet.get(pinKey(board.id, id))
+      expect.soft(node, id).toBeGreaterThanOrEqual(0)
+      const connected = net.elements.filter(el => el.keys.some(key => net.nodeNet.get(key) === node))
+      expect.soft(connected, id).toMatchObject([{ kind: "R", value: 10_000, live: undefined, ptc: undefined }])
+      const [resistor] = connected
+      if (resistor?.kind === "R") expect.soft(new Set([resistor.a, resistor.b]), id).toEqual(new Set([node, GROUND]))
+    }
+  })
+
   function divider(pin: string, by: "contact" | "wire") {
     const b = builder(GRID)
     const board = b.place("olimex-stm32-h405", 0, 0)

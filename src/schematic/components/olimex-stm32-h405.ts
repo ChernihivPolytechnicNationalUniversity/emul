@@ -10,7 +10,7 @@ import type { Datasheet } from "../types"
 
 const at = (mm: { x: number; y: number }) => ({ x: Math.round((mm.x + FRAME.originX) * FRAME.cellsPerMm * 100) / 100, y: Math.round((mm.y + FRAME.originY) * FRAME.cellsPerMm * 100) / 100 })
 
-type Row = [number, string, string?, string?]
+type Row = [pin: number, label: string, mcu?: string, note?: string, secondaryLabel?: string]
 
 const EXT1: Row[] = [
   [1, "PA11", "PA11", "USB D− through R22 22 Ω"], [2, "PA8", "PA8"], [3, "PA12", "PA12", "USB D+ through R21 22 Ω; the DISC circuit's 1.5 kΩ (R20) pulls it up"], [4, "PA9", "PA9", "Not VBUS on this board: a free pin"],
@@ -37,10 +37,10 @@ const JTAG_ROWS: Row[] = [
   [5, "TDI", "PA15", "R13 10 kΩ to 3.3 V"], [6, "GND"],
   [7, "TMS", "PA13", "SWDIO; R6 10 kΩ to 3.3 V"], [8, "GND"],
   [9, "TCK", "PA14", "SWCLK; R5 10 kΩ to 3.3 V"], [10, "GND"],
-  [11, "RTCK", undefined, "R24 10 kΩ to GND (the UM's table calls it GND)"], [12, "GND"],
+  [11, "RTCK", undefined, "R24 10 kΩ to GND (the UM's table calls it GND)", "10k→GND"], [12, "GND"],
   [13, "TDO", "PB3", "SWO; R25 10 kΩ to 3.3 V"], [14, "GND"],
   [15, "RST", "NRST"], [16, "GND"],
-  [17, "NC", undefined, "ARM's DBGRQ, which debuggers leave unconnected; R2 10 kΩ to GND on this board (the UM's table calls it GND)"], [18, "GND"],
+  [17, "NC", undefined, "ARM's DBGRQ, which debuggers leave unconnected; R2 10 kΩ to GND on this board (the UM's table calls it GND)", "10k→GND"], [18, "GND"],
   [19, "5V", undefined, "A debugger's 5 V supply: through D2 (1N5819S) to VIN, R3 47 kΩ to GND (the UM's table calls it GND)"], [20, "GND"],
 ]
 
@@ -54,13 +54,14 @@ const WIDTH = Math.ceil(at({ x: PLATE.x1, y: 0 }).x + 0.75)
 const HEIGHT = Math.ceil(at({ x: 0, y: PLATE.y1 }).y + 0.75)
 
 function ext(connector: "EXT1" | "EXT2", rows: Row[]): PinDef[] {
-  return rows.map(([pin, label, mcu, note]) => {
+  return rows.map(([pin, label, mcu, note, secondaryLabel]) => {
     const odd = pin % 2 === 1
     const { x, y } = at(extPad(connector, pin))
     const top = connector === "EXT2"
     return {
       id: `${connector}-${pin}`,
       label,
+      secondaryLabel,
       x,
       y,
       side: top ? "top" : "bottom",
@@ -78,12 +79,13 @@ function ext(connector: "EXT1" | "EXT2", rows: Row[]): PinDef[] {
 const JTAG_PULLED_DOWN = [11, 17]
 
 function jtag(rows: Row[]): PinDef[] {
-  return rows.map(([pin, label, mcu, note]) => {
+  return rows.map(([pin, label, mcu, note, secondaryLabel]) => {
     const odd = pin % 2 === 1
     const { x, y } = at(jtagPad(pin))
     return {
       id: `JTAG-${pin}`,
       label,
+      secondaryLabel,
       x,
       y,
       side: "right",

@@ -7,20 +7,10 @@ import { DEFAULT_PIN_NUMBERS, packageNumber } from "./package-number"
 import type { ComponentDef, PinKind, PlacedObject } from "@/schematic/types"
 import type { FieldDetail } from "./detail"
 import type { PinPointerHandler } from "./ComponentView"
-import { boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOnItsWire, labelOrigin, numbersItsPins, OVERBAR_WEIGHT_EM, overbar, PIN_NUMBER_SCALE, pinLabelById, pinLabels, pinTextSize, pinNumberPlacement, wiresAtPins, type Box, type KnockoutAxis, type LabelAnchor, type LabelGround } from "./pin-label"
-import { pinMarker, pinsOnSwitchContacts, SWITCH_CONTACT_CELLS } from "./pin-marker"
+import { boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOnItsWire, labelOrigin, numbersItsPins, PIN_NUMBER_SCALE, pinLabelById, pinLabels, pinTextSize, pinNumberPlacement, wiresAtPins, type Box, type KnockoutAxis, type LabelAnchor, type LabelGround } from "./pin-label"
+import { Pin } from "./Pin"
+import { PIN_MARK, PIN_MARK_CELLS, pinsOnSwitchContacts } from "./pin-marker"
 import { crossedBy, monoAdvanceEm, namesUnderDocked, printedNameAt, printedNameLayout, printedNameOnField, printedNameSize } from "./printed-names"
-
-const PIN_MARK: Record<PinKind, string> = {
-  power: "fill-red-500",
-  gnd: "fill-neutral-700 dark:fill-neutral-300",
-  analog: "fill-amber-500",
-  digital: "fill-foreground/70",
-  node: "fill-foreground",
-  nc: "fill-muted-foreground/40",
-}
-
-const MARK_CELLS = 0.16
 
 const KNOCKOUT_COLOR: Record<LabelGround, string> = {
   board: "var(--card)",
@@ -106,7 +96,7 @@ type PinLayerProps = {
 }
 
 function PinMarks({ object, grid, definition }: { object: PlacedObject; grid: number; definition?: ComponentDef }) {
-  const r = grid * MARK_CELLS
+  const r = grid * PIN_MARK_CELLS
   const byKind = new Map<PinKind, string[]>()
   for (const { pin, point } of objectPins(object, grid, definition)) {
     const marks = byKind.get(pin.kind)
@@ -229,13 +219,11 @@ export const PinLayer = React.memo(function PinLayer({
             const contact = contacts.has(key)
             const color = live ? netColor?.(key) : undefined
             const label = labels?.get(pin.id)
-            const origin = label && labelOrigin(label, pinSize)
             const numberSize = pinSize * PIN_NUMBER_SCALE
             const numberAt = numbered && !contact ? labelOrigin(pinNumberPlacement(pin), numberSize) : undefined
             const value = numbers?.[pin.id]
             const physical = value && !contact ? packageNumber(value, pin, point, grid, detail.textBoost, metrics.advanceEm, wiresAt, fields, wirePreview) : undefined
-            const marker = pinMarker(def, pin.kind, live, contact, color)
-            const bar = !contact && label && pin.inverted ? overbar(label, label.text, pinSize, monoAdvanceEm()) : undefined
+            const junction = live && (wiresAt.get(`${point.x},${point.y}`)?.length ?? 0) >= 2
 
             return (
               <g
@@ -247,46 +235,9 @@ export const PinLayer = React.memo(function PinLayer({
                 onPointerMove={(e) => onPinPointerMove(e, object.id, pin.id)}
                 onPointerUp={(e) => onPinPointerUp(e, object.id, pin.id)}
               >
-                <circle cx={point.x} cy={point.y} r={g(pin.kind === "node" ? 0.22 : 0.45)} className="fill-transparent stroke-none" />
-                {marker && <circle
-                  data-marker=""
-                  cx={point.x}
-                  cy={point.y}
-                  r={g(marker.radiusCells)}
-                  fill={marker.fill}
-                  stroke={marker.stroke}
-                  className={marker.className}
-                  strokeWidth={marker.strokeWidth}
-                  vectorEffect="non-scaling-stroke"
-                />}
-                {marker && !contact && underCaps?.has(pin.id) && <circle data-switch-contact="" cx={point.x} cy={point.y} r={g(SWITCH_CONTACT_CELLS)} className="pointer-events-none fill-foreground stroke-none" />}
-                {!contact && label && origin && (
-                  <text
-                    x={point.x + g(origin.x)}
-                    y={point.y + g(origin.y)}
-                    fontSize={g(pinSize)}
-                    textAnchor={label.anchor}
-                    dominantBaseline="middle"
-                    transform={label.angle ? `rotate(${label.angle} ${point.x + g(origin.x)} ${point.y + g(origin.y)})` : undefined}
-                    className={cn(
-                      "pointer-events-none stroke-none font-mono",
-                      pin.kind === "nc" ? "fill-muted-foreground" : "fill-foreground",
-                    )}
-                  >
-                    {pin.label}
-                  </text>
-                )}
-                {bar && (
-                  <line
-                    data-overbar={pin.id}
-                    x1={point.x + g(bar[0].x)}
-                    y1={point.y + g(bar[0].y)}
-                    x2={point.x + g(bar[1].x)}
-                    y2={point.y + g(bar[1].y)}
-                    strokeWidth={g(pinSize * OVERBAR_WEIGHT_EM)}
-                    className="pointer-events-none stroke-foreground"
-                  />
-                )}
+                <Pin definition={def} kind={pin.kind} x={point.x} y={point.y} grid={grid} connected={live}
+                  pinId={pin.id} label={label?.text} labelAt={label} labelSize={pinSize} inverted={pin.inverted}
+                  touching={contact} junction={junction} color={color} switchContact={underCaps?.has(pin.id)} />
                 {physical && (
                   <text data-pin-number={pin.id} x={physical.x} y={physical.y} fontSize={physical.size} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none fill-muted-foreground stroke-none font-mono">
                     {physical.value}

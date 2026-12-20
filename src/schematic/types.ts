@@ -12,7 +12,6 @@ import type { WireSegment } from "./wires/segment"
 /** Direction pointing outward from the component; wires leave the pin this way. */
 export type Side = "left" | "right" | "top" | "bottom"
 
-/** "node" is a bare wire node — a junction dot rather than a component terminal. */
 export type PinKind = "power" | "gnd" | "digital" | "analog" | "node" | "nc"
 
 /** A connection point. Coordinates are in grid cells relative to the component's top-left corner. */
@@ -20,6 +19,7 @@ export type PinDef = {
   id: string
   /** Short label drawn next to the pin (D13, A0, GND). */
   label: string
+  secondaryLabel?: string
   x: number
   y: number
   side: Side

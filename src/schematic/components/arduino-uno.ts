@@ -87,6 +87,7 @@ const ICSP_ROWS: [number, string, string?][] = [
 const cell = (mm: { x: number; y: number }) => ({ x: Math.round((mm.x + FRAME.originX) * FRAME.cellsPerMm * 100) / 100, y: Math.round((mm.y + FRAME.originY) * FRAME.cellsPerMm * 100) / 100 })
 
 function kindOf(label: string, mcu?: string): PinKind {
+  if (label === "NC") return "nc"
   if (label === "GND") return "gnd"
   if (/^(VIN|5V|\+5V|3\.3V|IOREF)$/.test(label)) return "power"
   if (label === "AREF") return "analog"

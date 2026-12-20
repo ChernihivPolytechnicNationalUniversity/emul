@@ -22,10 +22,11 @@ const TOKENS = [
   "--background",
   "--font-mono",
   "--font-sans",
-  "--color-red-500",
-  "--color-amber-500",
-  "--color-neutral-700",
-  "--color-neutral-300",
+  "--pin-power",
+  "--pin-analog",
+  "--pin-ground",
+  "--pin-node",
+  "--pin-nc",
 ] as const
 
 type Token = (typeof TOKENS)[number]
@@ -44,7 +45,6 @@ export function readFieldPalette(host: Element, theme: string): FieldPalette {
   const border = token("--border")
   const mutedForeground = token("--muted-foreground")
   const background = token("--background")
-  const gnd = token(theme === "dark" ? "--color-neutral-300" : "--color-neutral-700")
 
   return {
     theme,
@@ -58,12 +58,12 @@ export function readFieldPalette(host: Element, theme: string): FieldPalette {
       grip: { fill: null, stroke: null },
     },
     pinMark: {
-      power: token("--color-red-500"),
-      gnd,
-      analog: token("--color-amber-500"),
+      power: token("--pin-power"),
+      gnd: token("--pin-ground"),
+      analog: token("--pin-analog"),
       digital: withAlpha(foreground, 0.7),
-      node: foreground,
-      nc: withAlpha(mutedForeground, 0.4),
+      node: token("--pin-node"),
+      nc: token("--pin-nc"),
     },
     symbolStroke: foreground,
     mutedStroke: mutedForeground,

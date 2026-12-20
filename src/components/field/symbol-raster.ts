@@ -6,8 +6,9 @@ import { selectionOutline } from "./selection-geometry"
 import { bodyTextScale, pinTextSize, boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOrigin, OVERBAR_WEIGHT_EM, overbarSpan, pinLabels, type Box, type LabelGround, type LabelKnockout, type PinLabel } from "./pin-label"
 import { printedNames } from "./printed-names"
 import { grownAt, printedGrowth } from "@/schematic/printed-text"
+import { PIN_MARK_CELLS } from "./pin-marker"
 
-export const PIN_MARK_CELLS = 0.16
+export { PIN_MARK_CELLS }
 const MARGIN_PX = 4
 const MAX_SYMBOL_PX = 4096
 
