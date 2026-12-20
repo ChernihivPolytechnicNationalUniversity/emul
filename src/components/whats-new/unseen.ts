@@ -15,8 +15,8 @@ export const latest = (features: readonly Feature[], today: Date) =>
     .toSorted((a, b) => b.date.localeCompare(a.date))
     .slice(0, MAX_SHOWN)
 
-export function unseen(features: readonly Feature[], seen: string | null, today: Date): Feature[] {
-  if (seen === null) return []
+export function unseen(features: readonly Feature[], seen: string | null, today: Date, returning = false): Feature[] {
+  if (seen === null && !returning) return []
   const cutoff = iso(new Date(today.getTime() - FRESH_DAYS * DAY))
-  return latest(features.filter((f) => f.date > seen && f.date >= cutoff), today)
+  return latest(features.filter((f) => (seen === null || f.date > seen) && f.date >= cutoff), today)
 }

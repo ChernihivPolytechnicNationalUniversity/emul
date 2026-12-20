@@ -164,7 +164,7 @@ export default function App() {
   const onFieldPicked = React.useCallback(() => setFieldPeek((n) => n + 1), [])
   const [projectsOpen, setProjectsOpen] = React.useState(false)
   const [shareOpen, setShareOpen] = React.useState(false)
-  const whatsNew = useWhatsNew({ ready: projects.ready, quiet: projects.shared || !!live.room || location.pathname.startsWith("/r/") })
+  const whatsNew = useWhatsNew({ ready: projects.ready, returning: projects.returning, quiet: projects.shared || !!live.room || location.pathname.startsWith("/r/") })
 
   const startLive = async () => {
     const doc = field.current?.doc()

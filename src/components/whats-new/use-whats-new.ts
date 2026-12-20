@@ -23,7 +23,7 @@ function markSeen(features: readonly Feature[]) {
   }
 }
 
-export function useWhatsNew({ ready, quiet }: { ready: boolean; quiet: boolean }) {
+export function useWhatsNew({ ready, quiet, returning }: { ready: boolean; quiet: boolean; returning: boolean }) {
   const [shown, setShown] = React.useState<readonly Feature[]>([])
   const [pending, setPending] = React.useState<readonly Feature[]>([])
   const checked = React.useRef(false)
@@ -42,12 +42,12 @@ export function useWhatsNew({ ready, quiet }: { ready: boolean; quiet: boolean }
   React.useEffect(() => {
     if (checked.current || !ready) return
     const seen = readSeen()
-    if (seen === null) {
+    if (seen === null && !returning) {
       checked.current = true
       markSeen(latest(FEATURES, new Date()))
       return
     }
-    const fresh = unseen(FEATURES, seen, new Date())
+    const fresh = unseen(FEATURES, seen, new Date(), returning)
     if (!fresh.length) {
       checked.current = true
       return
@@ -67,7 +67,7 @@ export function useWhatsNew({ ready, quiet }: { ready: boolean; quiet: boolean }
       track("whats-new-shown", { id: fresh[0].id, count: fresh.length })
     }, SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [ready, quiet])
+  }, [ready, quiet, returning])
 
   React.useEffect(() => {
     const onStorage = (e: StorageEvent) => {
