@@ -5,7 +5,7 @@ type Node = { type: string; url?: string; children?: Node[] }
 export function remarkPartLinks() {
   return (tree: Node, file: { path?: string; history?: string[] }) => {
     const path = file.path ?? file.history?.[0] ?? ""
-    const prefix = `/docs${path.includes("/zh-cn/") ? "/zh-cn" : ""}`
+    const prefix = `/docs${path.replaceAll("\\", "/").includes("/zh-cn/") ? "/zh-cn" : ""}`
     const walk = (node: Node) => {
       if (node.type === "link" && node.url?.startsWith("part:")) {
         const id = node.url.slice(5)

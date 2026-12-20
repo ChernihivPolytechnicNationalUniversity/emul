@@ -1,7 +1,9 @@
 ---
+import { pathToFileURL } from "node:url"
 import { partData, type PinInfo } from "../data"
 import { partById } from "../catalogue"
 import { UI } from "../i18n"
+import { remarkPartLinks } from "../remark-part-links"
 import { createMarkdownProcessor } from "@astrojs/markdown-remark"
 import remarkMath from "remark-math"
 import rehypeKatex from "rehype-katex"
@@ -28,8 +30,13 @@ const withMcu = !board && pins.some((p) => p.mcu && (!chip || !name(p).split("/"
 const known = new Set(pins.map(name))
 const stray = Object.keys(notes).filter((k) => !known.has(k))
 if (stray.length) throw new Error(`${id}: notes for pins it does not have: ${stray.join(", ")}`)
-const md = await createMarkdownProcessor({ remarkPlugins: [remarkMath], rehypePlugins: [[rehypeKatex, { output: "htmlAndMathml" }]] })
-const noteHtml = Object.fromEntries(await Promise.all(Object.entries(notes).map(async ([k, v]) => [k, (await md.render(v)).code.replace(/^<p>([\s\S]*)<\/p>\s*$/, "$1")])))
+const md = await createMarkdownProcessor({ remarkPlugins: [remarkMath, remarkPartLinks], rehypePlugins: [[rehypeKatex, { output: "htmlAndMathml" }]] })
+// Resolve part: links relative to the same language as the surrounding article.
+const fileURL = pathToFileURL(Astro.locals.starlightRoute.entry.filePath)
+const noteHtml = Object.fromEntries(await Promise.all(Object.entries(notes).map(async ([k, v]) => {
+  const { code } = await md.render(v, { fileURL })
+  return [k, code.replace(/^<p>([\s\S]*)<\/p>\s*$/, "$1")]
+})))
 const withFn = pins.some((p) => p.fn || p.signal || notes[name(p)])
 const long = pins.length > COLLAPSE_ABOVE
 ---

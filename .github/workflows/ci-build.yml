@@ -198,6 +198,7 @@ jobs:
       - run: sh scripts/model-dates.sh
       - run: pnpm --filter emul-site build
       - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:docs-links
       - run: pnpm test:docs-tables
       - run: |
           html="$RUNNER_TEMP/html"
