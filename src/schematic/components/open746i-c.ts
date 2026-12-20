@@ -193,7 +193,7 @@ const USART3: Row[] = [
 ]
 const CAN1: Row[] = [[1, "3V3"], [2, "GND"], [3, "RX", "PA11", "CAN1_RX", undefined, "Shared with the CP2102's CTS input (JMP2) and the module USB's D− (22 Ω)"], [4, "TX", "PA12", "CAN1_TX", undefined, "Shared with the CP2102's RTS output (JMP2) and the module USB's D+ (22 Ω)"]]
 const CAN2: Row[] = [[1, "3V3"], [2, "GND"], [3, "RX", "PB12", "CAN2_RX", undefined, "Shared with SPI2 NSS, I2S2 WS, ULPI D5, Arduino D10"], [4, "TX", "PB13", "CAN2_TX", undefined, "Shared with SPI2 SCK, I2S2 CK, ULPI D6, Arduino D13"]]
-const I2C_ODD: Row[] = [[1, "3V3"], [3, "GND"], [5, "SDA", "PD13", "I2C4_SDA", undefined, "Also the 7\" LCD's touch SDA (P15-37); no pull-up on the board; the board prints I2C2, the Open429I-C's name; on the F746 these pads are I2C4 (AF4)"], [7, "SCL", "PD12", "I2C4_SCL", undefined, "Also the 7\" LCD's touch SCL (P15-38); no pull-up on the board; the board prints I2C2, the Open429I-C's name; on the F746 these pads are I2C4 (AF4)"], [9, "SMBA", "PD11", "I2C4_SMBA", undefined, "The board prints I2C2, the Open429I-C's name; on the F746 this pad is I2C4 (AF4)"]]
+const I2C_ODD: Row[] = [[1, "3V3"], [3, "GND"], [5, "SDA", "PD13", "I2C4_SDA", undefined, "Also the 7\" LCD's touch SDA (P15-37); no pull-up on the board; P4 is marked I2C4 (AF4)"], [7, "SCL", "PD12", "I2C4_SCL", undefined, "Also the 7\" LCD's touch SCL (P15-38); no pull-up on the board; P4 is marked I2C4 (AF4)"], [9, "SMBA", "PD11", "I2C4_SMBA", undefined, "P4 is marked I2C4 (AF4)"]]
 const I2C_EVEN: Row[] = [[2, "3V3"], [4, "GND"], [6, "SDA", "PB9", "I2C1_SDA", undefined, "No pull-up on the board"], [8, "SCL", "PB8", "I2C1_SCL", undefined, "No pull-up on the board"], [10, "SMBA", "PB5", "I2C1_SMBA"]]
 const DCMI_ODD: Row[] = [
   [1, "3V3"],
@@ -466,13 +466,14 @@ const pins: PinDef[] = [
   ...pinStrip("P21", P21, 1, "left"),
 ]
 
-const body: BodyShape[] = [
-  ...boardArt({
+export function openBoardArt(layers?: Parameters<typeof boardArt>[2]) {
+  return boardArt({
     left: stripNames([{ rows: P20, half: 0 }, { rows: P21, half: 1 }], "left"),
     right: stripNames([{ rows: P19, half: 0 }, { rows: P18, half: 1 }], "right"),
-  }, { rowA: LCD7_A.map(([, label]) => label), rowB: LCD7_B.map(([, label]) => label) }),
-  ...moduleArt(),
-]
+  }, { rowA: LCD7_A.map(([, label]) => label), rowB: LCD7_B.map(([, label]) => label) }, layers)
+}
+
+const body: BodyShape[] = [...openBoardArt(), ...moduleArt()]
 
 const at = (x: number, y: number) => cellAt({ x, y })
 const atModule = (x: number, y: number) => cellAt(onModule({ x, y }))

@@ -1,6 +1,6 @@
 # Pin
 
-The individual pin design was approved on 2026-12-20. A pin header arranges these contacts and has its own design review.
+The individual pin and the pin header were approved separately on 2026-12-20.
 
 [Field / Pin](http://localhost:6006/?path=/docs/field-pin--docs) compares the markers, connections, electrical roles, label positions, zoom levels, module layouts and Uno sockets. The [Field template](../.storybook/preview.tsx) shows Playground once, followed by Controls and the remaining visual stories. The [Field Docs test](../tests/storybook/field-docs.test.ts) checks the built pages.
 
@@ -11,6 +11,8 @@ A [Pin](../src/components/field/Pin.tsx) has one electrical centre. Omit `label`
 The board author can set `secondaryLabel` on a [pin definition](../src/schematic/types.ts). Omit it to leave the second line blank. The examples pass that text directly to `Pin`. Neither the board circuit nor attached wires generate text. Both lines rotate together and disappear during direct contact.
 
 In Storybook, **Label** sets the pin name and **Secondary label** sets the line below it. Clear the second field to keep just the name. Clearing the name hides both lines. Choosing **Node** with both fields empty loads the H405 JTAG-11 example into the two controls. Switching away from Node clears the example if it is unchanged. Custom text stays in the controls.
+
+[PinHeader](pin-header.md) groups these contacts and keeps the connector name visible.
 
 The container arranges its pins. A single row can share one side. Two rows can have labels facing away from the gap. Use individual offsets for irregular positions. [Label examples](http://localhost:6006/?path=/story/field-pin--labels) use Nano J2, H405 JTAG and Nano J4.
 

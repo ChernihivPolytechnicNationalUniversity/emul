@@ -1,0 +1,217 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import { PinHeader } from "@/components/field/PinHeader"
+import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/components/field/pin-header-catalogue"
+import { contactNumber, orientHeader, validateHeader, type Header, type HeaderTable } from "@/schematic/pin-header"
+import { getDef } from "@/schematic/registry"
+import { openBoardArt } from "@/schematic/components/open746i-c"
+import { FRAME, SEATS } from "@/schematic/components/open746i-c-art"
+import { Artwork } from "@/schematic/pcb-art"
+
+const draw = (header: Header) => renderToStaticMarkup(createElement(PinHeader, { header }))
+const find = (board: string, ref: string) => boardHeaders.find(h => h.board === board && h.ref === ref)!
+
+describe("PinHeader", () => {
+  it("keeps every complete board strip and all four module headers tied to their source pins", () => {
+    const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [3,72], [4,32], [25,358]]
+    const ids = new Set<string>()
+    const boards = [...new Set(boardHeaders.map(h => h.board))]
+    expect.soft(boards.map(id => {
+      const group = boardHeaders.filter(h => h.board === id)
+      return [group.length, group.flatMap(h => h.rows.flat()).length]
+    })).toEqual(totals)
+    expect.soft(moduleHeaders.map(h => h.rows.flat().length).sort((a,b) => a-b)).toEqual([8,10,16,16])
+    for (const h of [...boardHeaders, ...moduleHeaders]) {
+      const original = getDef(h.board)!
+      const origin = original.pins.find(p => p.id === h.rows[0][0].id)!
+      const svg = draw(h)
+      expect.soft(svg, h.ref).toContain('data-header-name')
+      expect.soft(svg, h.ref).toContain('fill="var(--secondary)"')
+      expect.soft(svg.match(/data-marker=/g)?.length, h.ref).toBe(h.rows.flat().length)
+      for (const [i,row] of h.rows.entries()) for (const [j,p] of row.entries()) {
+        const key = h.board + "/" + p.id
+        expect.soft(ids.has(key), key).toBe(false)
+        ids.add(key)
+        const source = original.pins.find(pin => pin.id === p.id)!
+        const cross = i * (h.rowPitch ?? 1)
+        const offset = h.orientation === "Vertical" ? [cross, j] : [j, cross ? -cross : 0]
+        expect.soft([source.x - origin.x, source.y - origin.y], key).toEqual(offset)
+        expect.soft(p.kind, key).toBe(source.kind)
+        expect.soft(p.label.trim(), key).not.toBe("")
+        expect.soft(p.secondaryLabel, key).toBe(source.secondaryLabel)
+      }
+    }
+  })
+
+  it("numbers a new header across rows, along rows or around the perimeter", () => {
+    for (const [order,expected] of [
+      ["Interleaved", [[1,3,5],[2,4,6]]],
+      ["Row by row", [[1,2,3],[4,5,6]]],
+      ["Serpentine", [[1,2,3],[6,5,4]]],
+    ] as const) {
+      expect.soft([0,1].map(i => [0,1,2].map(j => contactNumber(order,2,3,i,j)))).toEqual(expected)
+      for (const rows of [1,2,3,4,5,6]) {
+        const all = Array.from({ length: rows }, (_,i) => Array.from({ length: 40 }, (_,j) => contactNumber(order,rows,40,i,j)))
+        expect.soft(all.flat().sort((a,b) => a-b)).toEqual(Array.from({ length: 40*rows }, (_,i) => i+1))
+      }
+    }
+  })
+
+  it("keeps both H405 pull-down notes and the true NC cross on Uno", () => {
+    const jtag = draw(find("olimex-stm32-h405", "JTAG"))
+    expect.soft(jtag.match(/>10k→GND</g)).toHaveLength(2)
+    expect.soft(jtag).not.toContain("data-nc=")
+    expect.soft(draw(find("arduino-uno", "POWER"))).toContain("data-nc=")
+  })
+
+  it("prints the six Open tables, preserving all terminal identities through every turn and reflection", () => {
+    for (const [ref, cells, shared] of [["P11",12,2], ["P9",10,6], ["P5",10,6], ["P10",18,2], ["P12",18,2], ["P13",24,0]] as const) {
+      const header = find("open746i-c", ref)
+      const ids = header.rows.flat().map(p => p.id).sort()
+      for (const turn of [0,90,180,270] as const) for (const mirror of [false,true]) {
+        const view = orientHeader(header, turn, mirror)
+        const svg = draw(view)
+        const legends = [...svg.matchAll(/data-cell="([^"]+)"/g)].map(m => m[1].split(" "))
+        expect.soft(legends, ref).toHaveLength(cells)
+        expect.soft(legends.filter(c => c.length > 1), ref).toHaveLength(shared)
+        expect.soft(legends.flat().sort(), ref).toEqual(ids)
+        expect.soft(svg.match(/data-marker=/g), ref).toHaveLength(ids.length)
+      }
+    }
+  })
+
+  it("matches every table label to the original printed Open artwork, including the row names", () => {
+    const seats = { P5: SEATS.i2s, P9: SEATS.sai, P10: SEATS.ulpi, P11: SEATS.eth, P12: SEATS.fmc, P13: SEATS.dcmi }
+    const layers = new Map(Object.values(seats).map(seat => [seat,new Artwork(FRAME)]))
+    openBoardArt(layers)
+    for (const [ref,seat] of Object.entries(seats)) {
+      const printed = layers.get(seat)!.shapes().flatMap(s => s.type === "text" ? [s.text] : [])
+      const h = find("open746i-c",ref)
+      const cells = validateHeader(h)!.cells
+      expect.soft([h.name,...(h.rowNames ?? []),...cells.flatMap(c => c.lines)].sort(),ref).toEqual(printed.sort())
+    }
+    const p4 = getDef("open746i-c")!.pins.filter(pin => pin.connector === "P4" && pin.signal?.startsWith("I2C4"))
+    expect(p4).toHaveLength(3)
+    for (const p of p4) expect.soft(p.note).not.toContain("I2C2")
+  })
+
+  it("shares only explicit cells, keeps line breaks and does not lose the individual function", () => {
+    const eth = find("open746i-c","P11")
+    const svg = draw(eth)
+    expect.soft(svg).toContain('data-cell="P11-1 P11-2"')
+    for (const label of ["3.3V","GND","MDIO","MDC","REF","CLK","CRS","NC"])
+      expect.soft(svg.split(">" + label + "<"), label).toHaveLength(2)
+    expect.soft(svg).toContain('data-nc=""')
+    expect.soft(svg).toContain("ETH_CRS_DV")
+    expect.soft(draw(find("open746i-c","P10"))).toContain("data-partition")
+    const audio = draw(find("open746i-c","P9"))
+    expect.soft(audio).toContain("SAI1_SCK_A")
+    expect.soft(audio).toContain("SAI1_SCK_B")
+    expect.soft(audio.split(">SAI1_SCK<")).toHaveLength(2)
+    expect.soft(draw(find("arduino-uno","POWER")).split(">GND<")).toHaveLength(2)
+  })
+
+  it("rejects misleading or overlapping print cells and invalid dividers", () => {
+    const h = find("open746i-c","P11")
+    for (const merge of [[["P11-1","bad"]], [["P11-1","P11-3"]], [["P11-5","P11-6"]],
+      [["P11-1","P11-2"],["P11-2","P11-1"]], [["P11-1","P11-1"]], [[]]]) {
+      expect.soft(() => validateHeader({ ...h, table: { side: "Left", merge } })).toThrow()
+    }
+    const invalid: Partial<HeaderTable>[] = [{ dividers: [["P11-1","P11-2"]] }, { dividers: [["P11-5","P11-9"]] },
+      { labels: { "P11-1": " " } }, { labels: { bad: "ABC" } }]
+    for (const patch of invalid) {
+      expect.soft(() => validateHeader({ ...h, table: { side: "Left", ...patch } })).toThrow()
+    }
+  })
+
+  it("keeps the ETH rails, XMega ranges and staggered pin labels on the intended contacts", () => {
+    for (const angle of [0,90,180,270] as const) for (const mirror of [false,true]) {
+      const silk = validateHeader(orientHeader(find("open746i-c","P11"),angle,mirror))!
+      expect.soft(silk.cells.filter(c => c.w === 2).map(c => [c.lines[0],...c.ids])).toEqual([
+        ["3.3V","P11-1","P11-2"],["GND","P11-3","P11-4"],
+      ])
+      const bank = orientHeader({ ...xmega, stagger: true },angle,mirror)
+      for (const { name, span } of bank.ranges!) {
+        const signals = bank.rows.flatMap(row => row.slice(span[0]-1,span[1]).map(pin => pin.label))
+        expect.soft(signals.sort()).toEqual(Array.from({ length: 8 }, (_,i) => name.slice(0,2)+i))
+      }
+      expect.soft(draw(bank).match(/data-stagger=/g)).toHaveLength(12)
+    }
+    const range = xmega.ranges![0]
+    expect(() => validateHeader({ ...xmega, ranges: [range,range] })).toThrow("Overlapping")
+    expect(() => validateHeader({ ...xmega, ranges: [{ ...range, span: [1,14] }] })).toThrow("Invalid")
+  })
+
+  it("aligns the two I2C banks by position without merging their signals or copying the old silk", () => {
+    const h = find("open746i-c", "P4")
+    expect.soft(h.rowNames).toEqual(["I2C1", "I2C4"])
+    expect.soft(h.rows.map(row => row.map(p => p.id))).toEqual([["P4-10","P4-8","P4-6","P4-4","P4-2"], ["P4-9","P4-7","P4-5","P4-3","P4-1"]])
+    expect.soft(h.rows.map(row => row[2].signal)).toEqual(["I2C1_SDA", "I2C4_SDA"])
+    expect.soft(draw(h).match(/>SDA</g)).toHaveLength(1)
+    expect.soft(draw(find("open746i-c", "P5"))).toContain(">NC<")
+    expect.soft(draw(find("open746i-c", "P5"))).toContain(">SDA<")
+  })
+
+  it("distinguishes three neighbouring strips from three or more rows in one housing", () => {
+    expect.soft(draw(powerBanks).match(/data-header-body/g)).toHaveLength(3)
+    expect.soft(powerBanks.rows.map(row => row[0].label)).toEqual(["3V3", "GND", "5V"])
+    expect.soft(draw(servoBank).match(/data-header-body/g)).toHaveLength(8)
+    expect.soft(servoBank.rows[0].map(p => p.label)).toEqual(["SIG","VCC","GND"])
+    for (const h of [oneWire, uartBank]) {
+      expect.soft(h.rows.length).toBeGreaterThan(2)
+      expect.soft(draw(h).match(/data-header-body/g)).toHaveLength(1)
+      expect.soft(draw(h).match(/data-row-name/g)).toHaveLength(h.rows.length)
+    }
+  })
+
+  it("keeps CN2's bracket on supply pins 4 through 8 and preserves pin identity under all eight orientations", () => {
+    const base = find("open746i-c", "CN2")
+    expect.soft(base.span).toEqual([4,8])
+    for (const rotation of [0,90,180,270] as const) for (const mirror of [false,true]) {
+      const turned = orientHeader(base,rotation,mirror)
+      const [start,end] = turned.span!
+      expect.soft(turned.rows[0].slice(start-1,end).map(p => p.connectorPin).sort()).toEqual([4,5,6,7,8])
+      const h = orientHeader(oneWire,rotation,mirror)
+      for (const [i,row] of h.rows.entries()) for (const [j,pin] of row.entries()) {
+        const channel = Number(h.positions![j])
+        const lane = ["VCC","OW","GND"].indexOf(h.rowNames![i])
+        expect.soft(pin.connectorPin).toBe(channel * 3 + lane + 1)
+      }
+    }
+  })
+
+  it("leaves the Cortex key empty and keeps numbering past the missing seventh position", () => {
+    const svg = draw(cortexDebug)
+    expect.soft(svg.match(/data-marker=/g)).toHaveLength(9)
+    expect.soft(svg).toContain('data-key="7"')
+    expect.soft(svg).toContain('data-number="10"')
+    expect.soft(svg).not.toContain('data-number="7"')
+  })
+
+  it("keeps a bracket visible on single positions and rejects invalid ranges", () => {
+    const header = find("open746i-c", "CN2")
+    for (const rotation of [0, 90, 180, 270] as const) for (const mirror of [false, true]) {
+      const oriented = orientHeader({ ...header, span: [4,4] }, rotation, mirror)
+      const [start, end] = oriented.span!
+      expect.soft(start).toBe(end)
+      expect.soft(oriented.rows[0][start - 1].id).toBe("CN2-4")
+      expect.soft(draw(oriented)).toContain("data-bracket")
+    }
+    for (const span of [[0,3], [3,9], [2,1], [1.5,3], [1,NaN]] as const) {
+      expect.soft(() => validateHeader({ ...header, span })).toThrow("invalid label span")
+    }
+  })
+
+  it("rejects absent names, duplicate contacts, broken grids and misleading shared legends", () => {
+    const h = find("open746i-c", "P4")
+    const [a,b] = h.rows
+    for (const patch of [{ name: "  " }, { rows: [] }, { rows: [a, b.slice(1)] }, { rows: [a,a] },
+      { rowNames: ["I2C1", ""] }, { rowNames: ["I2C1","I2C1"] }, { rowNames: undefined }]) {
+      expect.soft(() => validateHeader({ ...h, ...patch })).toThrow()
+    }
+    for (const patch of [{ label: "" }, { label: "ALERT" }, { kind: "nc" as const }, { secondaryLabel: "10k→GND" }]) {
+      expect.soft(() => validateHeader({ ...h, rows: [a, [{ ...b[0], ...patch }, ...b.slice(1)]] })).toThrow()
+    }
+  })
+})

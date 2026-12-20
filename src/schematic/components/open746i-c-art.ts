@@ -156,13 +156,17 @@ function topSocket(a: Artwork, x0: number, count: number, names: readonly string
   names.forEach((name, i) => a.text(name, xs[i], 11.95, named(NAME, { anchor: "end", rotate: -90 })))
 }
 
-function bottomSocket(a: Artwork, x0: number, table: { top: number; rowOne: readonly string[]; rowTwo: readonly string[]; split: number }) {
+function bottomSocket(a: Artwork, x0: number, table: { top: number; rowOne: readonly string[]; rowTwo: readonly string[]; split: number; rowTwoBreak?: number }) {
   const xs = rows(x0, 10)
   const left = xs[0] - 1.4
   const right = xs[9] + 1.4
   pinBox(a, left, 121.15, right, 126.25, { x: xs[9] - 1.27 })
   a.outline(left, table.top, right, 121.15, 0.6)
   a.line([{ x: table.split, y: table.top }, { x: table.split, y: 121.15 }]).line([{ x: left, y: 117.3 }, { x: table.split, y: 117.3 }])
+  if (table.rowTwoBreak) {
+    const x = xs[table.rowTwoBreak] - PITCH / 2
+    a.line([{ x, y: 117.3 }, { x, y: 121.15 }])
+  }
   const column = named(TABLE, { rotate: -90 })
   table.rowOne.forEach((name, i) => a.text(name, xs[i], (table.top + 117.3) / 2, column))
   table.rowTwo.forEach((name, i) => {
@@ -275,11 +279,12 @@ function arrowhead(a: Artwork, centre: Mm, reach: number, quarterTurns: number) 
   a.polygon("mark", tip.map(turn))
 }
 
-export function boardArt(strips: { left: StripNames; right: StripNames }, ffcNames: FfcNames): BodyShape[] {
+export function boardArt(strips: { left: StripNames; right: StripNames }, ffcNames: FfcNames, layers?: ReadonlyMap<Seat, Artwork>): BodyShape[] {
   const art = new Artwork(FRAME)
-  const at = (s: Seat) => art.moved(s.shift)
+  const layer = (s: Seat) => layers?.get(s) ?? art
+  const at = (s: Seat) => layer(s).moved(s.shift)
   const onBoard = (s: Seat) => at(s).within(BOARD_BOX)
-  const alongEdge = (s: Seat) => art.moved(s.edge === "left" || s.edge === "right" ? { x: 0, y: s.shift.y } : { x: s.shift.x, y: 0 }).within(BOARD_BOX)
+  const alongEdge = (s: Seat) => layer(s).moved(s.edge === "left" || s.edge === "right" ? { x: 0, y: s.shift.y } : { x: s.shift.x, y: 0 }).within(BOARD_BOX)
 
   leftSocket(onBoard(SEATS.usart3), alongEdge(SEATS.usart3), ["CK", "RTS", "CTS", "TX", "RX", "GND", "3.3V"], 16.01, ["USART3", 34.4])
   leftSocket(onBoard(SEATS.can2), alongEdge(SEATS.can2), ["CANTX", "CANRX", "GND", "3.3V"], 39.73, ["CAN2", 50.6])
@@ -310,7 +315,7 @@ export function boardArt(strips: { left: StripNames; right: StripNames }, ffcNam
   strip(at(SEATS.rightStrip), 99.35, 96.8, 12.0, strips.right, [17, 35], MODULE_AT.x + MODULE_MM.w - SEATS.rightStrip.shift.x)
 
   topSocket(onBoard(SEATS.sdmmc), 39.35, 9, ["3.3V", "GND", "D0", "CMD", "CLK", "D3", "D2", "D1", "CD"])
-  art.text("SDMMC", 63.6, 4.4, named(TITLE, { rotate: -90 }))
+  layer(SEATS.sdmmc).text("SDMMC", 63.6, 4.4, named(TITLE, { rotate: -90 }))
   art.outline(60.9, 9.25, 64.6, 10.95, 0.3).grouped().text("PC13", PC13_LINK.x, 12.6, NAME)
   smd(art, PC13_LINK.x, PC13_LINK.y)
   topSocket(onBoard(SEATS.qspi), 68.7, 8, ["3.3V", "GND", "D0", "D1", "CLK", "CD", "D2", "D3"])
@@ -340,7 +345,7 @@ export function boardArt(strips: { left: StripNames; right: StripNames }, ffcNam
     art.rect("mark", across - 0.12, 17.5, across + 0.12, 17.9).rect("mark", across - 0.12, 22.9, across + 0.12, 23.3)
   }
   for (const y of [17.7, 19.7, 21.7]) smd(art, 130.8, y)
-  art.text("I2S", 131.0, 9.2, named(TITLE, { rotate: -90 }))
+  layer(SEATS.i2s).text("I2S", 131.0, 9.2, named(TITLE, { rotate: -90 }))
 
   {
     const a = onBoard(SEATS.i2s)
@@ -456,10 +461,10 @@ export function boardArt(strips: { left: StripNames; right: StripNames }, ffcNam
   }
 
   bottomSocket(onBoard(SEATS.fmc), 30.0, { top: 113.4, split: 49.05, rowOne: ["D7", "D6", "D5", "D4", "D3", "D2", "D1", "D0"], rowTwo: ["NC", "NC", "A16", "A17", "R/B", "WE", "RE", "CE"] })
-  art.text("8BIT FMC", 56.6, 125.8, named(TITLE, { rotate: -90 }))
+  layer(SEATS.fmc).text("8BIT FMC", 56.6, 125.8, named(TITLE, { rotate: -90 }))
   smd(art, 60.6, 124.1, true)
-  bottomSocket(onBoard(SEATS.ulpi), 63.9, { top: 111.55, split: 82.95, rowOne: ["DATA0", "DATA1", "DATA2", "DATA3", "DATA4", "DATA5", "DATA6", "DATA7"], rowTwo: ["5V", "5V", "NC", "NC", "CLK OUT", "DIR", "NXT", "STP"] })
-  art.text("ULPI", 89.8, 127.4, named(TITLE, { rotate: -90 }))
+  bottomSocket(onBoard(SEATS.ulpi), 63.9, { top: 111.55, split: 82.95, rowTwoBreak: 2, rowOne: ["DATA0", "DATA1", "DATA2", "DATA3", "DATA4", "DATA5", "DATA6", "DATA7"], rowTwo: ["5V", "5V", "NC", "NC", "CLK OUT", "DIR", "NXT", "STP"] })
+  layer(SEATS.ulpi).text("ULPI", 89.8, 127.4, named(TITLE, { rotate: -90 }))
 
   ffc(art, ffcNames)
 

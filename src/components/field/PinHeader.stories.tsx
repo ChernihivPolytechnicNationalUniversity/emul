@@ -1,0 +1,154 @@
+import { useArgs } from "storybook/preview-api"
+import { expect, waitFor } from "storybook/test"
+import preview from "../../../.storybook/preview"
+import { OpenHeaderBoard } from "./OpenHeaderBoard"
+import { BoardHeaders, HeaderBanks, HeaderConnections, HeaderLabels, HeaderNumbering, HeaderProgramming, HeaderTables, ModuleHeaders, PinHeaderPreview } from "./PinHeaderPreview"
+
+const examples = { controls: { disable: true } }
+
+const meta = preview.meta({
+  title: "Field/PinHeader",
+  component: PinHeaderPreview,
+  parameters: { layout: "padded" },
+  args: {
+    name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
+    labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "",
+    rowNames: "", rowNamesAt: "End", stagger: false,
+    rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, zoom: 100,
+  },
+  argTypes: {
+    example: { table: { disable: true } },
+    onExampleChange: { table: { disable: true } },
+    name: { name: "Group name", control: "text", description: "Leave empty to hide the name and bracket." },
+    placement: { name: "Name position", options: ["Bracket", "Start", "End"], control: "inline-radio", description: "Choose a range of pins or label the whole connector." },
+    bracketStart: { name: "Bracket start", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Count from the top at 0°. Each position includes all rows." },
+    bracketEnd: { name: "Bracket end", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Include this position. The bracket follows the pins through rotation." },
+    labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "A table keeps all signals on one side of the connector." },
+    stagger: { name: "Stagger labels", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Move every other label farther from the pins." },
+    labelSide: { name: "Label side", options: ["Left","Right"], control: "inline-radio", description: "Place a table or a single list at 0°. Separate rows face outwards." },
+    tableFrame: { name: "Table lines", if: { arg: "labels", eq: "Table" }, options: ["Outline","Grid","Open"], control: "inline-radio", description: "An outline marks changes between shared and separate cells." },
+    sharedPositions: { name: "Shared positions", if: { arg: "labels", eq: "Table" }, control: "text", description: "Use 1, 2 or 1-2 to share across rows. On a single strip, 6-7 joins neighbours. Clear to split." },
+    rowNames: { name: "Row names", control: "text", description: "One name per strip, separated by commas. Shared signals need distinct row names." },
+    rowNamesAt: { name: "Row name position", options: ["Start","End","Both"], control: "select", description: "Follows the first or last position as the header turns." },
+    rotation: { name: "Rotation", options: [0, 90, 180, 270], control: { type: "inline-radio", labels: { 0: "0°", 90: "90°", 180: "180°", 270: "270°" } }, description: "Names stay readable as the block turns." },
+    mirror: { name: "Mirror", control: "boolean", description: "View the opposite side without renumbering pins." },
+    numbers: { name: "Pin numbers", control: "boolean", description: "Uses the connector pinout. Select any contact for its signal." },
+    markFirst: { name: "Pin 1 mark", control: "boolean", description: "The triangle marks the first pin on each connector." },
+    rowPitch: { name: "Row spacing (cells)", control: { type: "range", min: 1, max: 2, step: 0.25 }, description: "Changes the distance between parallel rows." },
+    zoom: { name: "Field zoom (%)", control: { type: "range", min: 75, max: 250, step: 5 }, description: "The reference view stays at 175%." },
+  },
+})
+
+export const Playground = meta.story({
+  decorators: [(Story, { args }) => {
+    const [, updateArgs] = useArgs()
+    return <Story args={{ ...args, onExampleChange: updateArgs }} />
+  }],
+  play: async ({ canvasElement, canvas, userEvent }) => {
+    const pick = (name: string) => userEvent.click(canvas.getByRole("button", { name }))
+    const example = () => canvasElement.querySelector("figure")!
+    await expect(example().querySelector("[data-header-name], [data-bracket]")).toBeNull()
+    await expect(canvasElement.querySelector("output")).toBeNull()
+    await pick("I2C")
+    await waitFor(() => expect(example().querySelectorAll("[data-pin]")).toHaveLength(10))
+    await expect(example().querySelector("[data-pin-one]")?.closest("[data-pin]")).toHaveAttribute("data-pin", "P4-1")
+    await userEvent.click(example().querySelector('[data-pin="P4-5"]')!)
+    await waitFor(() => expect(canvasElement.querySelector("output")).toHaveTextContent("I2C4_SDA"))
+    await pick("JTAG")
+    await waitFor(() => expect(example().querySelectorAll("[data-secondary-label]")).toHaveLength(2))
+    await expect(canvasElement.querySelector("output")).toBeNull()
+    await pick("POWER")
+  },
+})
+
+export const Labels = meta.story({
+  parameters: examples,
+  render: () => <HeaderLabels />,
+  play: async ({ canvasElement }) => {
+    const rows = canvasElement.querySelectorAll('[data-header="I2C"] [data-row-name]')
+    await expect(Array.from(rows, el => el.textContent)).toEqual(["I2C1", "I2C4"])
+    await expect(canvasElement.querySelectorAll('[data-header="I2S"] [data-nc]')).toHaveLength(2)
+  },
+})
+
+export const PrintedLabels = meta.story({
+  name: "Tables and ranges",
+  parameters: examples,
+  render: () => <HeaderTables />,
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll('[data-table]')).toHaveLength(4)
+    await expect(canvasElement.querySelectorAll('[data-header="ETH"] [data-cell]')).toHaveLength(12)
+    await expect(canvasElement.querySelectorAll('[data-header="SAI1"] [data-cell]')).toHaveLength(10)
+    await expect(canvasElement.querySelectorAll('[data-header="U5/U6"] [data-range]')).toHaveLength(3)
+  },
+})
+
+export const MultipleRows = meta.story({
+  parameters: examples,
+  render: () => <HeaderBanks />,
+  play: async ({ canvasElement }) => {
+    for (const [i,count] of [3,1,8].entries()) {
+      await expect(canvasElement.querySelectorAll("figure")[i].querySelectorAll("[data-header-body]")).toHaveLength(count)
+    }
+  },
+})
+
+export const Programming = meta.story({
+  parameters: examples,
+  render: () => <HeaderProgramming />,
+  play: async ({ canvasElement }) => {
+    for (const title of ["ICSP", "JTAG", "SWD"]) {
+      await expect(canvasElement.querySelector(`[data-header="${title}"] [data-header-name]`)).toHaveTextContent(title)
+    }
+  },
+})
+
+export const Numbering = meta.story({
+  parameters: examples,
+  render: () => <HeaderNumbering />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const rows = canvas.getByRole("combobox", { name: "Rows" })
+    await userEvent.selectOptions(rows, "6")
+    await waitFor(() => expect(Array.from(canvasElement.querySelectorAll("figure"), view =>
+      view.querySelectorAll("[data-header-row]").length)).toEqual([6,6]))
+    await userEvent.selectOptions(rows, "2")
+  },
+})
+
+export const Connections = meta.story({
+  parameters: examples,
+  render: () => <HeaderConnections />,
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll("[data-wire]")).toHaveLength(6)
+    await expect(canvasElement.querySelectorAll("[data-pin-junction]")).toHaveLength(2)
+  },
+})
+
+export const OpenBoard = meta.story({
+  name: "Open746I-C",
+  parameters: examples,
+  render: () => <OpenHeaderBoard />,
+  play: async ({ canvasElement, canvas, userEvent }) => {
+    await expect(canvasElement.querySelectorAll("[data-connector] [data-pin]")).toHaveLength(358)
+    await userEvent.click(canvas.getByRole("button", { name: "I2C (P4)" }))
+    await expect(canvasElement.querySelector("[data-header]")).toHaveAttribute("data-header", "I2C")
+    await userEvent.selectOptions(canvas.getByRole("combobox"), "CN2")
+    await expect(canvasElement.querySelector("[data-header]")).toHaveAttribute("data-header", "POWER")
+  },
+})
+
+export const Boards = meta.story({
+  parameters: examples,
+  render: () => <BoardHeaders />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("combobox", { name: "Source" }).querySelectorAll("option")).toHaveLength(8)
+  },
+})
+
+export const Modules = meta.story({
+  parameters: examples,
+  render: () => <ModuleHeaders />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("combobox", { name: "Source" }).querySelectorAll("option")).toHaveLength(4)
+  },
+})

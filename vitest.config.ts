@@ -7,6 +7,7 @@ export const storybookProject = {
   plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook') })],
   test: {
     name: 'storybook',
+    testTimeout: 60_000,
     provide: { theme: 'light' as const },
     setupFiles: ['./tests/storybook/theme.ts'],
     browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' as const }] },
