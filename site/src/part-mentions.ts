@@ -1,7 +1,7 @@
 import { CATALOGUE } from "../../src/schematic/catalogue.gen.ts"
 import namesZh from "./data/names-zh.json" with { type: "json" }
 
-const NAMES_ZH = namesZh as Record<string, [string, string]>
+const NAMES_ZH: Record<string, readonly string[]> = namesZh
 const LIVE = CATALOGUE.filter((p) => !p.retired)
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
