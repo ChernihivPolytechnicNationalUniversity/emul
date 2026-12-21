@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest"
+import { HOLES } from "@/schematic/components/arduino-uno-art"
+import { boardProfiles, sampleBoard, sampleShapes, shapeBoard } from "@/components/field/pcb-examples"
+import { cut, openingKinds, openingTier, pcb, roundedBox, through } from "@/schematic/pcb"
+
+describe("PCB profiles in millimetres", () => {
+  it("keeps the Open746I-C envelope and all eight mounting positions", () => {
+    const board = boardProfiles["Open746I-C"]
+    expect.soft([board.width, board.height]).toEqual([185, 135])
+    expect.soft(board.openings.map(h => [h.x, h.y])).toEqual([
+      [14.1, 8.4], [171.1, 8.3], [14.3, 123.2], [171, 123.2], [110.9, 8.35], [159.2, 8.35], [110.9, 97.2], [159.2, 97.2],
+    ])
+    expect.soft(board.openings.every(h => h.size === 3.2 && h.kind === "Mount")).toBe(true)
+  })
+
+  it("preserves the Uno CAD pattern and the Nucleo break line", () => {
+    expect.soft(boardProfiles["Arduino Uno"].openings.map(({ x, y }) => ({ x, y }))).toEqual(HOLES)
+    const nucleo = boardProfiles["Nucleo-F429ZI"]
+    const [left, right] = nucleo.openings.filter(h => h.kind === "Edge slot")
+    expect.soft(left.x - left.length / 2).toBeLessThan(0)
+    expect.soft(right.x + right.length / 2).toBeGreaterThan(nucleo.width)
+    expect.soft(nucleo.openings.filter(h => h.y === 25)).toHaveLength(4)
+    expect.soft(boardProfiles["Netduino Plus 2"].outline).toContain("9.619996")
+  })
+
+  it("accepts independent closed contours, rotated cuts and intersections", () => {
+    const outline = "M0 0H30V15Q0 15 0 0Z"
+    const slot = cut("Slot", 10, 5, 2, { length: 7, angle: -35 })
+    const route = cut("Window", 10, 5, 2, { path: "M-1 0L1 0L0 1Z" })
+    const board = pcb(30, 15, [slot, route], outline)
+    expect.soft(board.outline).toBe(outline)
+    expect.soft(board.openings[0].angle).toBe(-35)
+    expect.soft(board.openings[1].path).toBe("M-1 0L1 0L0 1Z")
+    expect.soft(roundedBox(10, 4, 7)).toBe(roundedBox(10, 4, 2))
+  })
+
+  it("rejects unusable dimensions and non-finite placement", () => {
+    for (const n of [0, -1, NaN, Infinity]) {
+      expect(() => pcb(n, 10)).toThrow(RangeError)
+      expect(() => cut("Via", 0, 0, n)).toThrow(RangeError)
+    }
+    expect(() => cut("Mount", Infinity, 4, 2)).toThrow(RangeError)
+    expect(() => cut("Slot", 1, 1, 2, { length: 1 })).toThrow(RangeError)
+  })
+
+  it("keeps the bore round on a square land and the recess outside the through cut", () => {
+    const bore = cut("Mount", 0, 0, 2).path
+    for (const kind of ["Square land", "Counterbore", "Countersink"] as const) expect.soft(cut(kind, 0, 0, 2).path).toBe(bore)
+    expect.soft(openingKinds.filter(k => !through(cut(k, 0, 0, 1)))).toEqual(["Blind via", "Tented via"])
+  })
+
+  it("switches detail at 2 and 7 screen pixels in both directions", () => {
+    const hole = cut("Slot", 0, 0, 2, { length: 9, angle: 38 })
+    expect([.99, 1, 3.49, 3.5, 3.49, 1, .99].map(px => openingTier(hole, px))).toEqual([
+      "silhouette", "simple", "simple", "full", "simple", "simple", "silhouette",
+    ])
+  })
+
+  it("resizes the outline in millimetres without scaling or dropping editable cuts", () => {
+    const slot = cut("Slot", 38, 19, 4, { length: 16, angle: -20 })
+    const dimensions = { width: 28.25, height: 42.5, radius: 3 }
+    const rounded = shapeBoard({ ...dimensions, shape: "Rounded" }, [slot])
+    expect.soft(rounded.outline).toBe(roundedBox(28.25, 42.5, 3))
+    expect.soft(rounded.openings).toEqual([slot])
+    expect.soft(shapeBoard({ ...dimensions, shape: "Rounded" }, []).openings).toEqual([])
+    for (const shape of ["Disc", "Ring"] as const) {
+      const board = shapeBoard({ ...dimensions, shape }, [slot])
+      expect.soft([board.width, board.height]).toEqual([42.5, 42.5])
+      expect.soft(board.openings[0]).toEqual(slot)
+      expect.soft(board.openings.slice(1)).toEqual(shape === "Ring" ? [cut("Unplated bore", 21.25, 21.25, 42.5 * .55)] : [])
+    }
+    const castellated = shapeBoard({ ...dimensions, shape: "Castellated" }, [])
+    expect.soft(castellated.openings).toHaveLength(16)
+    expect.soft(castellated.openings.at(-1)?.x).toBe(28.25)
+  })
+
+  it("builds every example without degenerate paths", () => {
+    expect.soft(sampleShapes).toHaveLength(11)
+    expect.soft(openingKinds).toHaveLength(21)
+    expect.soft(Object.keys(boardProfiles)).toHaveLength(8)
+    for (const shape of sampleShapes) for (const kind of openingKinds) {
+      const board = sampleBoard({ shape, kind, width: 64, height: 42, radius: 4, size: 3.2, angle: 25, dx: 0, dy: 0 })
+      for (const path of [board.outline, ...board.openings.map(h => h.path)]) {
+        expect(path).toMatch(/^M.+Z$/)
+        expect(path).not.toMatch(/NaN|Infinity|undefined/)
+      }
+    }
+  })
+})

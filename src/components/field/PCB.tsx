@@ -1,0 +1,86 @@
+import { useId } from "react"
+import { openingTier, roundedBox, through, type OpeningKind, type PcbOpening, type PcbProfile } from "@/schematic/pcb"
+
+const plated = new Set<OpeningKind>(["Plated bore", "Plated slot", "Via", "Square land", "Blind via", "Castellation"])
+const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
+const stroke = "non-scaling-stroke"
+const selectionWidth = 3.6
+const plateScale = selectionWidth / 1.4
+
+function placement({ x, y, angle, scale }: PcbOpening) {
+  return `translate(${x} ${y}) rotate(${angle}) scale(${scale})`
+}
+
+function Lip({ hole, px, selected }: { hole: PcbOpening; px: number; selected: boolean }) {
+  const { kind, path, size } = hole
+  const tier = openingTier(hole, px)
+  const ring = plated.has(kind)
+  const land = kind === "Square land"
+  const edge = kind === "Edge slot" || kind === "Castellation"
+  const rim = ring ? Math.min(10, Math.max(1.2, size * px * .56)) : 5
+  const ink = tier === "silhouette" ? "var(--border)" : ring ? "var(--foreground)" : "var(--muted-foreground)"
+  return <g data-opening={kind} data-tier={tier} transform={placement(hole)} fill="none">
+    <g opacity={.77}>
+      {(kind === "Counterbore" || kind === "Countersink") && <circle r={size} vectorEffect={stroke}
+        fill={kind === "Countersink" ? metal : "var(--secondary)"} stroke="var(--muted-foreground)" />}
+      {!through(hole) && <path d={path} fill={kind === "Blind via" ? "var(--muted-foreground)" : "var(--card)"} />}
+      {land && <path d={roundedBox(size * 2, size * 2, .27, -size, -size)} fill={metal} stroke="var(--muted-foreground)" vectorEffect={stroke} />}
+      {!land && tier !== "silhouette" && <path d={path} vectorEffect={stroke} stroke={ring ? "var(--muted-foreground)" : metal}
+        strokeWidth={tier === "simple" ? Math.min(2, rim) : rim} />}
+      <path d={path} vectorEffect={stroke} stroke={ink} strokeWidth={tier === "silhouette" ? .8 : 2} strokeOpacity={kind === "Tented via" ? .25 : 1} />
+    </g>
+    {selected && edge && <path d={path} vectorEffect={stroke} stroke="var(--selection)" strokeWidth={2.5 * plateScale} />}
+  </g>
+}
+
+type PCBProps = {
+  profile: PcbProfile
+  pxPerMm: number
+  selected?: boolean
+  label?: string
+  onSelectionChange?: (selected: boolean) => void
+}
+
+export function PCB({ profile, pxPerMm, selected = false, label = "PCB", onSelectionChange }: PCBProps) {
+  const uid = useId()
+  const { width, height, outline, openings } = profile
+  const pad = 8 / pxPerMm
+  const shell = { d: outline, vectorEffect: stroke }
+  const drills = openings.filter(through)
+  return <svg data-pcb="" data-selected={selected} viewBox={`0 0 ${width} ${height}`} width={width * pxPerMm} height={height * pxPerMm}
+    className="block overflow-visible" role={onSelectionChange ? "group" : "img"} aria-label={label} strokeLinejoin="round" strokeLinecap="round">
+    <defs>
+      <clipPath id={uid + "-edge"}><path d={outline} /></clipPath>
+      <mask id={uid + "-cuts"} maskUnits="userSpaceOnUse" x={-pad} y={-pad} width={width + pad * 2} height={height + pad * 2}>
+        <rect x={-pad} y={-pad} width={width + pad * 2} height={height + pad * 2} fill="white" />
+        {drills.map((hole, i) => <path key={i} d={hole.path} transform={placement(hole)} fill="black" />)}
+      </mask>
+    </defs>
+    <g mask={`url(#${uid}-cuts)`} pointerEvents="none">
+      {selected && <g fill="none" opacity="var(--selection-plate-opacity)">
+        <path {...shell} stroke="var(--selection-feather)" strokeWidth={5 * plateScale} />
+        <path {...shell} stroke="var(--selection)" strokeWidth={3.5 * plateScale} />
+      </g>}
+      <path {...shell} data-perimeter="" fill="var(--card)" stroke={selected ? "var(--selection)" : "var(--border)"} strokeWidth={selected ? selectionWidth : 3} />
+      <g clipPath={`url(#${uid}-edge)`}>
+        {selected && <path data-plate-fill="" d={outline} fill="var(--selection)" opacity="var(--pcb-selection-opacity)" />}
+        {openings.map((hole, i) => <Lip key={i} hole={hole} px={pxPerMm} selected={selected} />)}
+      </g>
+    </g>
+    {onSelectionChange && <>
+      <path {...shell} role="button" tabIndex={0} aria-label="Select board" aria-pressed={selected} fill="transparent"
+        className="cursor-pointer outline-none focus-visible:stroke-selection" strokeDasharray="4 3" strokeWidth={2}
+        onClick={() => onSelectionChange(!selected)}
+        onKeyDown={event => {
+          if (event.key === "Escape") onSelectionChange(false)
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault()
+            if (!event.repeat) onSelectionChange(!selected)
+          }
+        }} />
+      <g clipPath={`url(#${uid}-edge)`} fill="transparent" onClick={() => onSelectionChange(false)}>
+        {drills.map((hole, i) => <path key={i} d={hole.path} transform={placement(hole)}><title>{hole.kind}</title></path>)}
+      </g>
+    </>}
+  </svg>
+}

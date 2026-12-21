@@ -1,0 +1,35 @@
+# PCB profiles and openings
+
+Open [Field / Boards / PCB](http://localhost:6006/?path=/docs/field-boards-pcb--docs) to change the board and its openings. The initial rounded board measures 64 × 42 mm. Its four mounts and one slot are examples.
+
+## Resize the board
+
+Use **Board** above the drawing. Change Board width and Board height, or choose Disc or Ring and set Board diameter. Rounded also has a Corner radius up to half the shorter side. The [Playground](http://localhost:6006/?path=/story/field-boards-pcb--playground) exposes the same dimensions in Controls. Changing width moves the right edge. Changing height moves the bottom edge. The drawing scales to fit. The opening centres and tool sizes stay in millimetres.
+
+## Place openings
+
+Use **Openings** to add a cut, pick one from the list or remove it. The list has no fixed maximum. You can remove all five examples. Ring adds a fixed centre bore and Castellated adds 16 fixed edge cuts. Changing the outline replaces these fixed cuts.
+
+Drag a centre, focus it and press an arrow key, or enter X and Y. An arrow moves it by 1 mm. Shift with an arrow moves it by 0.1 mm. X increases to the right and Y downwards from the top left of the board bounds. Angles turn clockwise. Set X to zero to cut a notch on the straight left edge. A centre outside the drawing remains accessible from the list. A cut entirely outside the board leaves the material intact. Reset restores the original dimensions and openings.
+
+The opening list is local to the preview. A link to Playground can share board dimensions. It does not store edits to individual cuts.
+
+## Inspect selection and reference boards
+
+[Selection](http://localhost:6006/?path=/story/field-boards-pcb--selection) responds to click, Enter and Space. Escape clears selection when the outline has focus. [Board layouts](http://localhost:6006/?path=/story/field-boards-pcb--boards) starts with Open746I-C. It reuses the field artwork with the original substrate removed. The card, cutouts and selection come from [PCB](../src/components/field/PCB.tsx). Select a different reference to check its mechanical layout.
+
+## Geometry
+
+[pcb.ts](../src/schematic/pcb.ts) keeps the substrate and machining features in millimetres. The width and height bound the local drawing. Supply a closed SVG path to `pcb` for a profile with straight segments, arcs or curves. Each `cut` has a centre, a diameter or scale and an optional angle. Slots accept an overall length including both round ends. A local path can describe a routed window. The renderer subtracts all through openings in a single mask, so a drill overlap stays open. Only the central bore of a counterbore or countersink goes through. A square land surrounds a circular bore. A blind via stops in the board and a tented via retains its cover.
+
+The screen scale is pixels per millimetre. Below 2 pixels across the tool diameter only the silhouette remains. From 2 to just under 7 pixels the lip narrows. At 7 pixels it reaches full detail. The cut geometry stays constant at every scale.
+
+## Appearance
+
+The field card has a 3 px outline. Selection follows the actual contour with a 3.6 px stroke and the neutral plate. The fill uses 4.5% of the selection colour in light mode and 17% in dark mode. A mask preserves transparency through the selected board. Rims use 77% opacity. The holes carry no independent selection mark.
+
+## Reference limits
+
+The [eight examples](../src/components/field/pcb-examples.ts) show mechanical features. The Uno example reuses the mounting coordinates in its artwork. Nano uses the V3.3 drawing. The Netduino outline includes the notch below the Ethernet jack. The Open746I-C mounts and fourth Nucleo break slot are photo estimates. The remaining rectangular examples without documented openings show their outlines only. The custom shapes, plating and section diagrams are illustrative. The library does not check machining tolerances or infer electrical connections from holes.
+
+The component is available in Storybook. The live field, canvas export, routing and saved board definitions retain their current artwork and contacts.
