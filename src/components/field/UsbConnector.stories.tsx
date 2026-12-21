@@ -4,17 +4,18 @@ import { usbExamples } from "./connector-examples"
 import { UsbConnectorPreview } from "./ConnectorPreview"
 
 const meta = preview.meta({
-  title: "Field/UsbConnector",
+  title: "Field/Connectors/UsbConnector",
   component: UsbConnectorPreview,
-  args: { parts: usbExamples.usbC, initial: true },
+  render: args => <UsbConnectorPreview key={String(args.initial)} {...args} />,
+  args: { parts: usbExamples.usbC, initial: true, serial: false },
   argTypes: {
-    parts: { description: "Positions are in grid cells." },
-    initial: { description: "Starts with the cable plugged in when enabled." },
-    serial: { description: "Shows the TX and RX pins on the board." },
+    parts: { table: { disable: true } },
+    initial: { name: "Plugged in at start", control: "boolean", description: "Change the starting state and reset the cable." },
+    serial: { name: "Serial pins", control: "boolean", description: "Shows the TX and RX pins on the board." },
   },
 })
 
-export const UsbC = meta.story({
+export const Playground = meta.story({
   play: async ({ canvasElement, userEvent }) => {
     const usb = canvasElement.querySelector<SVGGElement>("[data-usb]")!
     await expect(usb.dataset.plugged).toBe("true")
@@ -26,18 +27,22 @@ export const UsbC = meta.story({
 export const Unplugged = meta.story({ args: { initial: false } })
 
 export const AllKinds = meta.story({
+  name: "Connector types",
   args: { parts: usbExamples.allKinds },
 })
 
 export const FourSides = meta.story({
+  name: "Board edges",
   args: { parts: usbExamples.fourSides },
 })
 
 export const LongLabel = meta.story({
+  name: "Long label",
   args: { parts: usbExamples.longLabel },
 })
 
 export const SerialPort = meta.story({
+  name: "Serial port",
   args: {
     serial: true,
     parts: usbExamples.serialPort,

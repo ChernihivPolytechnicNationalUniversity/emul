@@ -8,7 +8,10 @@ export default defineMain({
     options: { strictMode: true, builder: { viteConfigPath: path.resolve(import.meta.dirname, '../vite.ui.ts') } },
   },
   stories: ['../src/**/*.mdx', '../src/**/*.stories.tsx'],
-  storySorts: [{ order: ['Introduction', 'Foundations', 'Field', 'UI'] }],
+  storySorts: [{
+    method: 'alphabetical',
+    order: ['Introduction', 'Foundations', 'Field', ['Boards', 'Contacts', 'Connectors', 'Indicators', 'Symbols'], 'UI', 'Guides', ['Board assembly', 'Accessibility', 'Contributing']],
+  }],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-themes', '@storybook/addon-vitest'],
   staticDirs: [{ from: '../public/loader', to: '/loader' }],
   core: { disableTelemetry: true, disableWhatsNewNotifications: true, crossOriginIsolated: true },

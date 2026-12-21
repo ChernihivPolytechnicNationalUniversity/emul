@@ -1,0 +1,125 @@
+.sbdocs-wrapper:has(.ref-page) {
+  background: var(--background);
+  padding: 40px 5% 64px;
+}
+.sbdocs-wrapper .sbdocs-content:has(.ref-page) {
+  max-width: 960px;
+  min-width: 0;
+}
+.ref-page {
+  color: var(--foreground);
+  font: 400 14px/1.5 var(--font-sans);
+  text-align: left;
+  min-width: 0;
+}
+.ref-page :is(h1, h2, p, dl, dd) { margin: 0; }
+.ref-page h1 { font-size: 30px; font-weight: 600; line-height: 1.2; letter-spacing: -.035em; }
+.ref-page h2 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 12px; }
+.ref-page .ref-intro { color: var(--muted-foreground); margin: 8px 0 24px; font-size: 16px; max-width: 72ch; }
+.ref-page > section { margin-top: 24px; }
+.ref-page > section > p { max-width: 72ch; margin: 0 0 14px; }
+.ref-page dt, .ref-page strong { font-weight: 550; }
+.ref-page dl > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 18%) minmax(0, 1fr);
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+  gap: 14px;
+}
+.ref-page dd { color: var(--muted-foreground); max-width: 72ch; }
+.ref-page a { display: inline-flex; align-items: center; gap: 4px; color: var(--foreground); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; }
+.ref-page a:hover { text-decoration-color: currentColor; }
+.ref-page a svg { color: var(--muted-foreground); }
+.ref-preview { overflow: auto; }
+.ref-preview:not([data-example="PCB"]) { border: 1px solid var(--border); border-radius: 10px; padding: 16px 16px 0; }
+.ref-preview:not([data-example="PCB"]) .sb-story { display: grid; align-items: center; justify-items: center; min-height: 134px; }
+.ref-preview .sb-story > * { max-width: 100%; }
+.ref-preview:is([data-example="Pin"], [data-example="PinHeader"], [data-example="SmdLed"]) .sb-story { display: block; }
+.ref-preview .sb-story > div { width: 100%; }
+.ref-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ref-heading { margin-bottom: 14px; }
+.ref-heading h2 { margin-bottom: 0; }
+.ref-heading [role="group"] { display: flex; gap: 2px; padding: 3px; background: var(--muted); border-radius: 8px; }
+.ref-heading button { color: var(--foreground); padding: 4px 11px; font-size: 13px; font-weight: 500; border-radius: 6px; cursor: pointer; }
+.ref-heading button[aria-pressed="true"] { background: var(--background); color: var(--foreground); box-shadow: 0 1px 3px var(--border); }
+.ref-page .field-controls { overflow-x: auto; }
+.ref-page .field-controls table { margin: 0; }
+.ref-example { max-width: 960px; margin: 24px auto; }
+@media (max-width: 660px) {
+  .ref-page dl > div { grid-template-columns: 1fr; gap: 2px; }
+  .ref-page h1 { font-size: 26px; }
+  .sbdocs-wrapper:has(.ref-page) { padding: 16px 16px 0; }
+}
+.ref-scroll { max-width: 100%; overflow-x: auto; }
+.ref-page .ref-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; text-align: left; font-size: 14px; }
+.ref-page .ref-table :is(td,th) { padding: 13px 9px; text-align: left; border-bottom: 1px solid var(--border); }
+.ref-page .ref-table th { font-weight: 500; }
+.ref-page .ref-table thead th { color: var(--muted-foreground); font-size: 13px; white-space: nowrap; }
+.ref-page .ref-table tr > :first-child { padding-left: 0; }
+.ref-page .ref-table tr > :last-child { padding-right: 0; }
+.ref-page code { font: 13px/1.55 var(--font-mono); }
+.ref-table code { display: block; }
+.ref-colour { display: flex; align-items: center; gap: 14px; }
+.ref-swatch { background: var(--background); border-radius: 7px; }
+.ref-swatch > span { display: grid; place-items: center; height: 48px; width: 62px; font-size: 24px; font-weight: 500; box-shadow: inset 0 0 0 1px var(--border); border-radius: inherit; overflow: hidden; }
+.ref-swatch i { width: 24px; height: 24px; background: currentColor; border-radius: 50%; }
+.ref-values span, .ref-values code { font-size: 12px; }
+.ref-values span { color: var(--muted-foreground); white-space: nowrap; }
+.ref-values [data-low="true"] { color: var(--foreground); font-weight: 600; }
+.ref-page dl + nav { margin-top: 18px; }
+.ref-page .ref-select {
+  margin-left: 5px; color: var(--foreground); background: var(--background);
+  border: 1px solid var(--border); border-radius: 7px; padding: 0 9px; height: 33px;
+}
+.ref-page :is(a, button, select):focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+@media (max-width: 870px) {
+  .ref-page .colour-table :is(tbody, tr) { display: grid; }
+  .ref-page .colour-table tr { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; border-top: 1px solid var(--border); padding: 13px 0; }
+  .ref-page .colour-table :is(th,td) { padding: 0; border: 0; }
+  .ref-page .colour-table thead { display: none; }
+  .ref-page .colour-table td:nth-child(2) { grid-column: 1/-1; }
+  .ref-page .colour-table td:nth-child(3)::before { content: "Light"; }
+  .ref-page .colour-table td:last-child::before { content: "Dark"; }
+  .ref-colour { margin-top: 6px; gap: 8px; flex-wrap: wrap; }
+}
+.ref-page nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.ref-page .ref-fields .docblock-argstable > :is(thead,tbody) > tr > :nth-child(3):not([colspan]) { display: none; }
+.ref-page .ref-fields .docblock-argstable tr>td { font-family: var(--font-sans); }
+.ref-page .ref-fields .docblock-argstable tr>td:nth-child(2) :is(code,span:has(>code)) { display: none; }
+.ref-page .ref-fields .docblock-argstable { box-shadow: none; }
+.ref-page .ref-preview:is([data-example="Button"],[data-example="Popover"]) .sb-story > div { width: fit-content; }
+.ref-page .ref-preview .sb-story > svg { max-width: 100%; height: auto; }
+.ref-page .ref-fields .docblock-argstable td:nth-child(2) > div + div:has(>div>span:only-child) { display: none; }
+.ref-page .ref-heading button[aria-pressed=true] { font-weight: 600; }
+.ref-page .ref-fields label:has(>input[role=switch]) > span[aria-hidden=true] { color: var(--foreground); }
+.ref-preview .sbdocs-preview { box-shadow: none; border: none; margin: 0; background: transparent; }
+.ref-preview .sbdocs-preview > div:first-child { background: var(--background); }
+.ref-preview .sbdocs-preview .docblock-code-toggle { box-shadow: none; background: var(--background); color: var(--foreground); }
+.ref-page :is(.ref-preview, .field-controls) { scrollbar-width: thin; }
+.ref-page nav a { min-height: 24px; }
+.ref-page .ref-preview .sbdocs-preview-actions { margin: 0; }
+.ref-page .ref-preview .sbdocs-preview-actions > div { justify-content: flex-end; padding: 0; }
+.ref-page .sbdocs-preview-actions button { color: var(--foreground); }
+.ref-page .ref-preview [data-pcb] { overflow: visible; }
+.ref-page .ref-table :is(th,td) { overflow-wrap: break-word; }
+.ref-page .ref-scroll table { min-width: 660px; }
+.ref-page dd { overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .ref-page .ref-fields .field-controls table :is(thead,tbody,tr,td) { display: block; width: 100%; }
+  .ref-page .ref-fields .field-controls table thead th:not(:last-child) { display: none; }
+  .ref-page .ref-fields .field-controls table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .ref-page .ref-fields .field-controls table tbody tr > td { padding: 0; border: 0; width: 100%; }
+  .ref-page .ref-fields table { display: block; }
+  .ref-page .ref-fields .field-controls table thead th:last-child { padding: 0; display: flex; justify-content: flex-end; }
+  .ref-page .ref-fields .field-controls table tbody tr > td:nth-child(3) { display: none; }
+}
+.ref-page .ref-preview .sb-story { grid-template-columns: minmax(0,1fr); }
+.ref-page .ref-preview .sb-story > div { min-width: 0; }
+.ref-page .ref-preview[data-example$="Connector"] .sb-story > div > svg { max-width: 100%; height: auto; margin: auto; }
+.ref-page .ref-preview[data-example="IcSymbol"] .sb-story > div { display: flex; overflow: auto; }
+.ref-page .ref-preview[data-example="IcSymbol"] .sb-story > div > div { flex-shrink: 0; margin: auto; }
+@media (max-width: 680px) {
+  .sbdocs-content .ref-page .ref-fields .field-controls table.docblock-argstable tbody tr > td:nth-child(n) { width: 100%; box-shadow: none; background: var(--background); }
+  .sbdocs-content .ref-page .ref-fields .field-controls table.docblock-argstable tbody tr > td:first-child { max-width: 100%; }
+  .ref-page .ref-fields .field-controls table.docblock-argstable thead tr > th:last-child { width: 100%; }
+}

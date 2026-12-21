@@ -2,7 +2,7 @@
 
 The individual pin and the pin header were approved separately on 2026-12-20.
 
-[Field / Pin](http://localhost:6006/?path=/docs/field-pin--docs) compares the markers, connections, electrical roles, label positions, zoom levels, module layouts and Uno sockets. The [Field template](../.storybook/preview.tsx) shows Playground once, followed by Controls and the remaining visual stories. The [Field Docs test](../tests/storybook/field-docs.test.ts) checks the built pages.
+[Field / Contacts / Pin](http://localhost:6006/?path=/docs/field-contacts-pin--docs) compares the markers, connections, electrical roles, label positions, zoom levels, module layouts and Uno sockets. The [component template](../src/docs/ComponentDocs.tsx) shows Playground once, followed by Controls, Usage and links to examples. The [Field Docs test](../tests/storybook/field-docs.test.ts) checks the built pages.
 
 ## Labels
 
@@ -14,7 +14,7 @@ In Storybook, **Label** sets the pin name and **Secondary label** sets the line 
 
 [PinHeader](pin-header.md) groups these contacts and keeps the connector name visible.
 
-The container arranges its pins. A single row can share one side. Two rows can have labels facing away from the gap. Use individual offsets for irregular positions. [Label examples](http://localhost:6006/?path=/story/field-pin--labels) use Nano J2, H405 JTAG and Nano J4.
+The container arranges its pins. A single row can share one side. Two rows can have labels facing away from the gap. Use individual offsets for irregular positions. [Label examples](http://localhost:6006/?path=/story/field-contacts-pin--labels) use Nano J2, H405 JTAG and Nano J4.
 
 On the field, [PinLayer](../src/components/field/PinLayer.tsx) passes in the orientation, spacing and size computed by [pin-label](../src/components/field/pin-label.ts). It handles pin numbers separately. A board that already prints a name sets `printed` on that pin. Its silkscreen draws the text once. The pin ID, wire endpoint and net are independent of the visible label.
 

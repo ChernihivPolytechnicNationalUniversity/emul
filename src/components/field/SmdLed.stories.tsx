@@ -74,7 +74,7 @@ function renderPreview(args: Controls, mcd?: number) {
 }
 
 const meta = preview.meta({
-  title: "Field/SmdLed",
+  title: "Field/Indicators/SmdLed",
   component: Preview,
   args: {
     current: 5, vf: 2.1, color: "green", lengthMm: nanoLength, angle: 0, label: "PWR",
@@ -82,14 +82,14 @@ const meta = preview.meta({
   },
   argTypes: {
     current: { name: "Current (mA)", description: "Sets the brightness while the LED is on.", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 } },
-    vf: { name: "Forward voltage (V)", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 } },
-    color: { name: "Emission colour", options: colors, control: "select" },
-    angle: { name: "Package angle (°)", control: { type: "number", step: 0.01 } },
-    lengthMm: { name: "Body length (mm)", control: { type: "number", min: 0.5, max: 4, step: 0.01 } },
-    label: { name: "Label", control: "text" },
-    active: { name: "On", control: "boolean" },
+    vf: { name: "Forward voltage (V)", description: "Used with current to calculate light output.", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 } },
+    color: { name: "Emission colour", description: "Change the lens tint and emitted light.", options: colors, control: "select" },
+    angle: { name: "Package angle (°)", description: "Turn the package in place.", control: { type: "number", step: 0.01 } },
+    lengthMm: { name: "Body length (mm)", description: "Resize the package around its centre.", control: { type: "number", min: 0.5, max: 4, step: 0.01 } },
+    label: { name: "Label", description: "Printed beside the LED at full detail.", control: "text" },
+    active: { name: "On", description: "Switch off without losing the current setting.", control: "boolean" },
     brightness: { table: { disable: true } },
-    zoom: { name: "Field zoom (%)", control: { type: "range", min: 10, max: 300, step: 1 } },
+    zoom: { name: "Field zoom (%)", description: "Scale the field example on the right.", control: { type: "range", min: 10, max: 300, step: 1 } },
     tier: { name: "Detail", description: "Auto follows the field zoom.", options: ["auto", ...smdLedTiers.map((tier) => tier.name)], control: "inline-radio" },
   },
 })
@@ -138,6 +138,7 @@ function Strip({ samples }: { samples: [string, Partial<Example>][] }) {
 }
 
 export const Brightness = meta.story({
+  name: "Manual brightness",
   argTypes: {
     current: { table: { disable: true } },
     vf: { table: { disable: true } },
@@ -227,6 +228,7 @@ function DetailRow({ zoom }: { zoom: number }) {
 }
 
 export const Detail = meta.story({
+  name: "Zoom",
   parameters: comparison,
   render: () => (
     <div className="mx-auto max-w-2xl bg-card p-3 text-xs text-card-foreground tabular-nums">

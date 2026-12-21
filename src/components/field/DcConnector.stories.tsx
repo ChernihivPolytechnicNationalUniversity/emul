@@ -4,16 +4,17 @@ import { dcExamples } from "./connector-examples"
 import { DcConnectorPreview } from "./ConnectorPreview"
 
 const meta = preview.meta({
-  title: "Field/DcConnector",
+  title: "Field/Connectors/DcConnector",
   component: DcConnectorPreview,
+  render: args => <DcConnectorPreview key={String(args.initial)} {...args} />,
   args: { parts: dcExamples.dc5521, initial: false },
   argTypes: {
-    parts: { description: "Positions are in grid cells." },
-    initial: { description: "Starts with the cable plugged in when enabled." },
+    parts: { table: { disable: true } },
+    initial: { name: "Plugged in at start", control: "boolean", description: "Change the starting state and reset the cable." },
   },
 })
 
-export const Dc5521 = meta.story({
+export const Playground = meta.story({
   play: async ({ canvasElement, userEvent }) => {
     const dc = canvasElement.querySelector<SVGGElement>("[data-dc]")!
     await expect(dc.dataset.plugged).toBe("false")
@@ -25,9 +26,11 @@ export const Dc5521 = meta.story({
 export const Plugged = meta.story({ args: { initial: true } })
 
 export const AllKinds = meta.story({
+  name: "Barrel sizes",
   args: { parts: dcExamples.allKinds },
 })
 
 export const FourSides = meta.story({
+  name: "Board edges",
   args: { parts: dcExamples.fourSides },
 })

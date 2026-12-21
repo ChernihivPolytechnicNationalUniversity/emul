@@ -8,7 +8,7 @@ import { PinPreview, PinConnections, PinElectricalRoles, PinLabels, PinDetail, P
 const comparison = { controls: { disable: true } }
 
 const meta = preview.meta({
-  title: "Field/Pin",
+  title: "Field/Contacts/Pin",
   component: PinPreview,
   parameters: { layout: "padded", controls: { include: ["Mount", "Label", "Secondary label", "Label side", "Wire colour", "Field zoom (%)"] } },
   args: { label: "", secondaryLabel: "", labelAt: "right", mount: "Socket", color: "Auto", zoom: 100 },
@@ -61,6 +61,7 @@ export const Connections = meta.story({
 })
 
 export const ElectricalRoles = meta.story({
+  name: "Electrical roles",
   parameters: comparison,
   render: () => <PinElectricalRoles />,
   play: async ({ canvasElement }) => {
@@ -84,6 +85,7 @@ export const Labels = meta.story({
 })
 
 export const Detail = meta.story({
+  name: "Zoom",
   parameters: comparison,
   render: () => <PinDetail />,
   play: async ({ canvasElement }) => {
@@ -94,6 +96,7 @@ export const Detail = meta.story({
 })
 
 export const ModulePlacement = meta.story({
+  name: "Module placement",
   parameters: comparison,
   render: () => <PinModulePlacement />,
   play: async ({ canvasElement }) => {

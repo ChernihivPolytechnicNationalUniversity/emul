@@ -72,10 +72,8 @@ function PlaygroundView({ model, orientationDot, lit, firstLine, secondLine, def
   return <IcSymbol {...options} definition={definition} sim={sim} />
 }
 
-const playground = { category: "Playground" }
-
 const meta = preview.meta({
-  title: "Field/IcSymbol",
+  title: "Field/Symbols/IcSymbol",
   component: PlaygroundView,
   args: {
     model: "mt3608", numbers: DEFAULT_PIN_NUMBERS, orientationDot: false, wires: "none",
@@ -83,21 +81,23 @@ const meta = preview.meta({
     lit: true, firstLine: "Temperature", secondLine: "24.8 C",
   },
   argTypes: {
-    model: {
-      control: "select", options: [...catalogue.map(d => d.id), "minimal", "custom"], table: playground,
+    numbers: { name: "Pin numbers", control: "boolean", description: "Show pin numbers where the model defines them." },
+    mirror: { name: "Mirror", control: "boolean", description: "Reflect the package without renumbering." },
+    model: { name: "Model",
+      control: "select", options: [...catalogue.map(d => d.id), "minimal", "custom"],
       description: "Part whose definition is drawn, or one of the two built-in examples",
     },
-    lit: { table: playground, description: "Feeds a sample frame to the pixels and the display" },
-    firstLine: { table: playground, description: "First line of text on a lit display" },
-    secondLine: { table: playground, description: "Second line of text on a lit display" },
-    definition: { control: false, description: "Part definition to draw; the playground picks it with model" },
-    props: { control: "object", description: "Overrides for the placed object's props, such as ref" },
-    sim: { control: false, description: "Simulator store the symbol reads live state from" },
-    wires: { control: "inline-radio", options: ["none", "outward", "parallel", "mixed"] },
-    rotation: { control: "inline-radio", options: [0, 90, 180, 270] },
-    zoom: { control: { type: "range", min: 0.5, max: 3, step: 0.25 } },
-    textScale: { control: { type: "range", min: 0.7, max: 2, step: 0.1 } },
-    orientationDot: { table: playground, description: "Optional marker on the minimal and custom examples" },
+    lit: { name: "Sample frame", control: "boolean", description: "Feeds a sample frame to the pixels and the display" },
+    firstLine: { name: "First line", control: "text", if: { arg: "lit" }, description: "First line of text on a lit display" },
+    secondLine: { name: "Second line", control: "text", if: { arg: "lit" }, description: "Second line of text on a lit display" },
+    definition: { table: { disable: true } },
+    props: { table: { disable: true } },
+    sim: { table: { disable: true } },
+    wires: { name: "Wires", description: "Show how wires leave the package.", control: "inline-radio", options: ["none", "outward", "parallel", "mixed"] },
+    rotation: { name: "Rotation (°)", description: "Turn the body and its contacts together.", control: "inline-radio", options: [0, 90, 180, 270] },
+    zoom: { name: "Zoom", description: "Scale the complete symbol.", control: { type: "range", min: 0.5, max: 3, step: 0.25 } },
+    textScale: { name: "Text scale", description: "Enlarge text up to the package limit.", control: { type: "range", min: 0.7, max: 2, step: 0.1 } },
+    orientationDot: { name: "Orientation dot", control: "boolean", description: "Optional marker on the minimal and custom examples" },
   },
 })
 
@@ -109,7 +109,7 @@ export const Minimal = meta.story({
     await expect(canvasElement.querySelector("[data-pin-number]")).toBeNull()
   },
 })
-export const Centre = meta.story({ args: { model: "dw03", zoom: 2 } })
+export const Centre = meta.story({ name: "Centred label", args: { model: "dw03", zoom: 2 } })
 export const Wired = meta.story({
   args: { model: "hc595", numbers: true, wires: "outward" },
   play: async ({ canvasElement }) => {
@@ -127,16 +127,17 @@ export const Connections = meta.story({
   },
 })
 export const Microcontroller = meta.story({ args: { model: "stm32f411ce", zoom: 0.75 } })
-export const Pixel = meta.story({ args: { model: "ws2812b", zoom: 2 } })
-export const Ring = meta.story({ args: { model: "led-ring-16" } })
-export const Matrix = meta.story({ args: { model: "led-matrix-8x8" } })
-export const Lcd = meta.story({ args: { model: "lcd-1602" } })
-export const Oled = meta.story({ args: { model: "oled-ssd1306-i2c" } })
+export const Pixel = meta.story({ name: "LED pixel", args: { model: "ws2812b", zoom: 2 } })
+export const Ring = meta.story({ name: "LED ring", args: { model: "led-ring-16" } })
+export const Matrix = meta.story({ name: "LED matrix", args: { model: "led-matrix-8x8" } })
+export const Lcd = meta.story({ name: "LCD", args: { model: "lcd-1602" } })
+export const Oled = meta.story({ name: "OLED", args: { model: "oled-ssd1306-i2c" } })
 export const EdgeHeader = meta.story({
+  name: "Edge header",
   args: { model: "oled-ssd1306-spi", zoom: 1.75 },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelectorAll("[data-pin]")).toHaveLength(7)
     await expect(canvasElement.querySelectorAll("[data-overbar]")).toHaveLength(2)
   },
 })
-export const Custom = meta.story({ args: { model: "custom", orientationDot: true, wires: "outward" } })
+export const Custom = meta.story({ name: "Custom artwork", args: { model: "custom", orientationDot: true, wires: "outward" } })

@@ -1,0 +1,228 @@
+import { chromium, type Browser, type Page } from "playwright"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import approved from "./approved-text.json"
+import { catalogue, type PageKey } from "./catalogue"
+import { entries, openPage, visit } from "./library"
+import { controlGroups, readControls, readPage, review } from "./review"
+
+let browser: Browser
+let page: Page
+const errors: string[] = []
+beforeAll(async () => {
+  browser = await chromium.launch()
+  page = await openPage(browser)
+  page.on("pageerror", error => errors.push(error.message))
+})
+afterAll(async () => browser?.close())
+
+it("keeps an independent copy review for every page", () => {
+  expect(Object.keys(approved)).toEqual(Object.keys(catalogue))
+})
+
+it("flags empty, redundant and long prose for editing", () => {
+  expect(review("")).toContain("empty text")
+  expect(review("boolean")).toContain("type instead of behaviour")
+  expect(review("Move the the pin.")).toContain("repeated word")
+  expect(review("Move • Reset")).toContain("bullet separator")
+  expect(review("One. Two. Three. Four. Five. Six.")).toContain("6 sentences in a paragraph")
+  const phrase = "Change the board width to eighty millimetres and measure the distance between the centre of the first opening and the right edge of the board."
+  expect(review(phrase)).toEqual([])
+  expect(review("Now " + phrase)).toContain("26 words in a sentence")
+})
+
+const paths = new Set(entries.map(e => "/" + e.type + "/" + e.id))
+for (const id of Object.keys(catalogue) as PageKey[]) {
+  const { title, examples } = catalogue[id]
+  const stories = Object.entries(examples)
+  const { copy, controls } = approved[id]
+  const hasControls = Object.keys(controls).length > 0
+
+  describe(title, () => {
+    for (const theme of ["light", "dark"]) it(`keeps layout, text, links and controls in ${theme}`, async () => {
+      errors.length = 0
+      const content = await visit(page, id + "--docs", theme)
+      const article = content.locator("article.ref-page")
+      await article.locator(":scope > .ref-intro").waitFor()
+      expect(await page.locator("html").evaluate(el => el.classList.contains("dark"))).toBe(theme === "dark")
+      expect(await content.locator("h1").allTextContents()).toEqual([id === "introduction" ? "εmul components" : title.split("/").at(-1)])
+      expect(await content.locator("h3,h4,h5,h6").count()).toBe(0)
+      const blocks = await article.evaluate(el => Array.from(el.children, child =>
+        child.matches("section") ? child.querySelector("h2")?.textContent : child.matches(".ref-preview") ? "Playground" : child.tagName))
+      const sections = stories.length ? [...(hasControls ? ["Controls"] : []), "Usage", "Examples"] :
+        copy.filter(line => line.startsWith("h2 ")).map(line => line.slice(3))
+      expect(blocks).toEqual(["H1", "P", ...(stories.length ? ["Playground"] : []), ...sections])
+      expect(await content.locator(".sb-story").count()).toBe(stories.length ? 1 : 0)
+      if (stories.length) {
+        const preview = article.locator(".ref-preview")
+        await preview.locator(".sb-story > *").first().waitFor({ state: "attached" })
+        expect(await preview.locator(".sb-story").getAttribute("id")).toBe("story--" + id + "--playground")
+        expect(await article.locator("nav a").allTextContents()).toEqual(stories.slice(1).map(([, name]) => name))
+        const toggle = preview.locator(".docblock-code-toggle")
+        expect(await toggle.getAttribute("aria-expanded")).toBe("false")
+        await toggle.click()
+        const snippet = preview.locator("pre").first()
+        await expect.poll(() => snippet.innerText(), { timeout: 10000 }).toMatch(/<[A-Z]\w*/)
+        expect(await preview.getByRole("button", { name: "Incomplete code snippet" }).count()).toBe(0)
+        await toggle.click()
+      }
+      const invalid = await article.evaluate(el => {
+        const copy = el.cloneNode(true) as HTMLElement
+        copy.querySelectorAll('[data-slot="component"], pre, code').forEach(node => node.remove())
+        const captions = [copy.textContent, ...Array.from(copy.querySelectorAll("[aria-label]"), node => node.getAttribute("aria-label")!)]
+        return captions.filter(text => /[·•‧⋅∙]/u.test(text))
+      })
+      expect(invalid).toEqual([])
+      const unnamed = article.getByRole("button", { name: "", exact: true })
+      expect(await unnamed.count()).toBe(0)
+      const lines = await readPage(article)
+      const words = (lines: string[]) => new Set(lines.flatMap(line => line.match(/[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)*/gu) ?? []))
+      const known = words(copy)
+      expect.soft([...words(lines)].filter(word => !known.has(word)), "unreviewed terms and values").toEqual([])
+      expect.soft(lines, "review changes to text and link destinations").toEqual(copy)
+      for (const line of lines) {
+        const body = line.slice(line.indexOf(" ") + 1).split(" → ")[0]
+        expect.soft(review(body), line).toEqual([])
+      }
+      const links = await article.locator("a").evaluateAll(nodes => nodes.map(a => {
+        if (!(a instanceof HTMLAnchorElement)) throw new Error("Expected an HTML link")
+        const url = new URL(a.href)
+        return { local: url.origin === location.origin, path: url.searchParams.get("path"), theme: url.searchParams.get("globals"), target: a.target, file: url.pathname }
+      }))
+      for (const link of links.filter(l => l.local)) {
+        expect.soft(link.target).toBe("_top")
+        expect.soft(link.file).toBe("/index.html")
+        expect.soft(link.theme).toBe("theme:" + theme)
+        expect.soft(paths.has(link.path!), link.path!).toBe(true)
+      }
+      const groups = await controlGroups(article)
+      expect(Object.keys(groups)).toEqual(Object.keys(controls))
+      for (const [key, rows] of Object.entries(groups)) {
+        const expected = (controls as Record<string, Record<string, string>>)[key]
+        expect(rows.map(r => r.name)).toEqual(Object.keys(expected))
+        for (const row of rows) {
+          expect.soft(row.description, row.name).toBe(expected[row.name])
+          expect.soft(review(row.description), row.name).toEqual([])
+          expect.soft(row.labelled, row.name).toBe(true)
+          expect.soft(row.badges || row.listed, row.name).toBe(false)
+        }
+      }
+      for (const width of [320, 390, 1440]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+        expect.soft(overflow, title + " at " + width).toBeLessThanOrEqual(0)
+      }
+      expect(errors).toEqual([])
+    })
+  })
+}
+
+it("detects a wrong destination behind a valid label, changed units and an unnamed action", async () => {
+  const article = (await visit(page, "field-indicators-smdled--docs")).locator("article.ref-page")
+  const original = approved["field-indicators-smdled"]
+  expect(await readPage(article)).toEqual(original.copy)
+  const link = article.getByRole("link", { name: "Zoom", exact: true })
+  await link.evaluate(node => node.setAttribute("href", "./index.html?path=/story/field-boards-pcb--zoom"))
+  expect(await readPage(article)).not.toEqual(original.copy)
+  const group = article.getByRole("group", { name: "Control group" })
+  await group.getByRole("button", { name: "Package" }).click()
+  const cell = article.locator(".field-controls td:first-child").filter({ hasText: "Body length" })
+  await cell.evaluate(node => { node.textContent = "Body length (px)" })
+  expect((await readControls(article)).map(row => row.name)).not.toEqual(Object.keys(original.controls.Package))
+  await group.getByRole("button", { name: "View" }).evaluate(node => { node.textContent = "" })
+  expect(await article.getByRole("button", { name: "", exact: true }).count()).toBe(1)
+})
+
+it("measures token pairs in both themes and computes the normal text threshold from the displayed channels", async () => {
+  const colors = await visit(page, "foundations-colors--docs", "dark")
+  const rows = colors.locator("tbody tr")
+  const luminance = (hex: string) => {
+    const rgb = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255)
+    const linear = rgb.map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+    return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
+  }
+  for (const [group, count] of [["Text", 12], ["Interface", 7], ["Field", 8], ["Wires", 12]] as const) {
+    await colors.getByRole("button", { name: group, exact: true }).click()
+    await expect.poll(() => rows.locator(".ref-values").count()).toBe(count * 2)
+    const pairs = await rows.evaluateAll(items => items.flatMap(row => {
+      const tokens = Array.from(row.querySelectorAll("td:first-of-type code"), el => el.textContent)
+      return Array.from(row.querySelectorAll(".ref-colour"), el => {
+        const sample = el.querySelector(".ref-swatch")!
+        const values = el.querySelector(".ref-values")!
+        const ratio = values.querySelector("span")
+        return {
+          tokens, mode: sample.getAttribute("data-palette"),
+          missing: tokens.filter(t => t.startsWith("--") && !getComputedStyle(sample).getPropertyValue(t)),
+          colors: Array.from(values.querySelectorAll("code"), el => el.textContent),
+          ratio: ratio?.textContent, low: ratio?.getAttribute("data-low"),
+        }
+      })
+    }))
+    for (const [index, pair] of pairs.entries()) {
+      expect.soft(pair.missing, pair.tokens.join(" ")).toEqual([])
+      expect.soft(pair.mode).toBe(index % 2 === 0 ? "light" : "dark")
+      expect.soft(pair.colors).toHaveLength(2)
+      if (group === "Wires") expect(pair.tokens[1]).toBe(pair.tokens[0] + "-flow")
+      if (group !== "Text") {
+        expect(pair.ratio).toBeUndefined()
+        continue
+      }
+      const [darker, lighter] = pair.colors.map(luminance).sort((a, b) => a - b)
+      const ratio = (lighter + .05) / (darker + .05)
+      expect.soft(pair.ratio).toBe(ratio.toFixed(2) + "∶1" + (ratio < 4.5 ? "  Below AA" : ""))
+      expect.soft(pair.low).toBe(String(ratio < 4.5))
+    }
+    if (group === "Text") {
+      expect(pairs[0].colors).toEqual(["#0a0a0a", "#ffffff"])
+      expect(pairs[1].colors).toEqual(["#fafafa", "#0a0a0a"])
+    }
+  }
+  await colors.getByRole("button", { name: "Text", exact: true }).click()
+  await page.evaluate(() => {
+    const marker = document.createElement("style")
+    marker.textContent = "[data-palette=light] { --foreground: var(--background) }"
+    document.head.append(marker)
+  })
+  await colors.getByRole("button", { name: "Field", exact: true }).click()
+  await colors.getByRole("button", { name: "Text", exact: true }).click()
+  await expect.poll(() => rows.first().locator(".ref-values span").first().textContent()).toBe("1.00∶1  Below AA")
+})
+
+it("measures the interface and scales only the field specimens with zoom", async () => {
+  const typography = await visit(page, "foundations-typography--docs")
+  const tables = typography.locator("table")
+  const ui = tables.first().locator("tbody tr")
+  await ui.first().locator("td").nth(4).waitFor()
+  const fonts = await ui.evaluateAll(items => items.map(row => {
+    const cells = row.querySelectorAll("td")
+    const css = getComputedStyle(cells[0].firstElementChild!)
+    return { displayed: [...cells].slice(1).map(c => c.textContent), actual: [css.fontFamily.split(",")[0].replaceAll('"', ""), css.fontWeight, css.fontSize, css.lineHeight] }
+  }))
+  expect(fonts).toHaveLength(5)
+  for (const { displayed, actual } of fonts) expect(displayed).toEqual(actual)
+  const original = await ui.allTextContents()
+  for (const zoom of [50, 100, 150, 200, 300]) {
+    await typography.getByRole("combobox", { name: "Field zoom" }).selectOption(String(zoom))
+    const measurements = await tables.last().locator("tbody tr").evaluateAll(rows => rows.map(row => {
+      const cells = row.querySelectorAll("td")
+      return [Number(cells[2].textContent), parseFloat(cells[3].textContent), parseFloat(getComputedStyle(cells[0].firstElementChild!).fontSize)]
+    }))
+    expect(measurements.map(([cells]) => cells)).toEqual([.44, .28, .32, .4, .29])
+    for (const [cells, displayed, computed] of measurements) {
+      expect(displayed).toBe(+(cells * 24 * zoom / 100).toFixed(2))
+      expect(computed).toBeCloseTo(cells * 24 * zoom / 100, 2)
+    }
+    expect(await ui.allTextContents()).toEqual(original)
+  }
+})
+
+it("supports the keyboard sequence in the accessibility guide", async () => {
+  const docs = await visit(page, "ui-overlays-popover--docs")
+  const trigger = docs.getByRole("button", { name: "Pin details" })
+  await trigger.press("Enter")
+  const dialog = page.getByRole("dialog", { name: "Pin details" })
+  await dialog.waitFor()
+  await page.keyboard.press("Escape")
+  await dialog.waitFor({ state: "hidden" })
+  await expect.poll(() => trigger.evaluate(el => document.activeElement === el)).toBe(true)
+})

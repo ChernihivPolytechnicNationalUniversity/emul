@@ -13,11 +13,12 @@ function OpenablePopover() {
 }
 
 const meta = preview.meta({
-  title: 'UI/Popover',
+  title: 'UI/Overlays/Popover',
   component: OpenablePopover,
+  parameters: { controls: { disable: true } },
 })
 
-export const Closed = meta.story({})
+export const Playground = meta.story({})
 
 export const Open = meta.story({
   play: async ({ canvas, userEvent }) => {

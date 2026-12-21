@@ -7,7 +7,7 @@ import { BoardHeaders, HeaderBanks, HeaderConnections, HeaderLabels, HeaderNumbe
 const examples = { controls: { disable: true } }
 
 const meta = preview.meta({
-  title: "Field/PinHeader",
+  title: "Field/Contacts/PinHeader",
   component: PinHeaderPreview,
   parameters: { layout: "padded" },
   args: {
@@ -88,6 +88,7 @@ export const PrintedLabels = meta.story({
 })
 
 export const MultipleRows = meta.story({
+  name: "Multiple rows",
   parameters: examples,
   render: () => <HeaderBanks />,
   play: async ({ canvasElement }) => {
@@ -142,6 +143,7 @@ export const OpenBoard = meta.story({
 })
 
 export const Boards = meta.story({
+  name: "Board headers",
   parameters: examples,
   render: () => <BoardHeaders />,
   play: async ({ canvas }) => {
@@ -150,6 +152,7 @@ export const Boards = meta.story({
 })
 
 export const Modules = meta.story({
+  name: "Module headers",
   parameters: examples,
   render: () => <ModuleHeaders />,
   play: async ({ canvas }) => {

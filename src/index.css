@@ -53,6 +53,7 @@
     --cursor-ibeam: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'><path d='M9 3.5h7M9 20.5h7M12.5 3.5v17' stroke='white' stroke-width='3'/><path d='M9.5 3.5h6M9.5 20.5h6M12.5 4v16' stroke='black'/></svg>") 12 12, text;
 }
 
+:where([data-palette]),
 :root {
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
@@ -63,6 +64,7 @@
     --primary: oklch(0.205 0 0);
     --selection: oklch(0.205 0 0);
     --selection-plate-opacity: 0.09;
+    --pcb-selection-opacity: calc(var(--selection-plate-opacity) / 2);
     --selection-feather: color-mix(in srgb, var(--selection) 50%, var(--background));
     --selection-tint: color-mix(in srgb, var(--selection) 9%, var(--background));
     --selection-tint-feather: color-mix(in srgb, var(--selection) 4.5%, var(--background));
@@ -137,6 +139,7 @@
     --primary: oklch(0.922 0 0);
     --selection: oklch(0.922 0 0);
     --selection-plate-opacity: 0.17;
+    --pcb-selection-opacity: var(--selection-plate-opacity);
     --selection-tint: color-mix(in srgb, var(--selection) 17%, var(--background));
     --selection-tint-feather: color-mix(in srgb, var(--selection) 8.5%, var(--background));
     --primary-foreground: oklch(0.205 0 0);

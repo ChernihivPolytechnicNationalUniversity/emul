@@ -2,7 +2,7 @@
 
 `IcSymbol` renders the same body, parts, fields and [pins](pin.md) as the schematic field.
 
-Run `pnpm storybook` and open [Field / IcSymbol](http://localhost:6006/?path=/story/field-icsymbol--playground). The model selector uses the registry and includes every definition built with [icSymbol](../src/schematic/ic-symbol.ts). The catalogue currently has 18 plain packages, 21 microcontrollers, 24 addressable LED devices and five LCD or OLED modules.
+Run `pnpm storybook` and open [Field / Symbols / IcSymbol](http://localhost:6006/?path=/story/field-symbols-icsymbol--playground). The model selector uses the registry and includes every definition built with [icSymbol](../src/schematic/ic-symbol.ts). The catalogue currently has 18 plain packages, 21 microcontrollers, 24 addressable LED devices and five LCD or OLED modules.
 
 ## Add a package
 

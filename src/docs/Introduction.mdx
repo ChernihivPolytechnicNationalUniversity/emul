@@ -1,32 +1,6 @@
 import { Meta } from "@storybook/addon-docs/blocks"
+import { Directory } from "./Directory"
 
 <Meta title="Introduction" />
 
-# εmul components
-
-This Storybook shows the components used to build εmul boards. Each Field story uses the same renderer as the schematic field.
-
-## What you'll find here
-
-- **Foundations** covers [colours](?path=/docs/foundations-colors--docs) in both themes and [typography](?path=/docs/foundations-typography--docs) across the interface and field.
-- **Field** shows the [pin](?path=/docs/field-pin--docs), [pin header](?path=/docs/field-pinheader--docs), [IC body](?path=/docs/field-icsymbol--docs), [USB socket](?path=/docs/field-usbconnector--docs), [DC jack](?path=/docs/field-dcconnector--docs) and [SMD LED](?path=/docs/field-smdled--docs). See the indicators together on an [Arduino Nano](?path=/story/field-smdled--arduino-nano).
-- **UI** covers interface controls such as [Button](?path=/docs/ui-button--docs) and [Popover](?path=/docs/ui-popover--docs).
-
-Schematic symbols drawn to a standard are not part of this library.
-
-## How this site works
-
-Open **Docs** to see the controls and all the stories for a component. Open a story on the **Canvas** to change its props in **Controls**.
-
-The theme switcher in the toolbar sets light or dark for the stories and for these pages.
-
-## Testing
-
-Run the stories in Chromium in both themes. The visual comparison uses Docker locally.
-
-```sh
-pnpm test:storybook
-pnpm test:visual
-```
-
-The **Run tests** button at the foot of the sidebar runs the same stories in the light theme only.
+<Directory />
