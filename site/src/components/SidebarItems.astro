@@ -1,0 +1,74 @@
+---
+import { Icon } from "@astrojs/starlight/components"
+import SidebarRestorePoint from "@astrojs/starlight/components/SidebarRestorePoint.astro"
+import type { StarlightRouteData } from "@astrojs/starlight/route-data"
+
+interface Props {
+  entries: StarlightRouteData["sidebar"]
+  families: Map<string, { href: string; current: boolean }>
+  nested?: boolean
+}
+
+const { entries, families, nested } = Astro.props
+const hasCurrent = (item: Props["entries"][number]): boolean =>
+  item.type === "link" ? item.isCurrent : !!families.get(item.label)?.current || item.entries.some(hasCurrent)
+---
+
+<ul class:list={{ "top-level": !nested }}>
+  {entries.map(item => {
+    if (item.type === "link") return (
+      <li><a href={item.href} aria-current={item.isCurrent ? "page" : undefined} {...item.attrs}>{item.label}</a></li>
+    )
+    const family = nested && families.get(item.label)
+    const current = hasCurrent(item)
+    return (
+      <li>
+        {family && <a class="family-link" href={family.href} aria-current={family.current ? "page" : undefined}>{item.label}</a>}
+        <details open={!item.collapsed || current} data-current={current || undefined}>
+          <summary aria-label={family ? item.label : undefined}>
+            {!family && <span>{item.label}</span>}
+            <Icon name="right-caret" class="caret" size="1.25rem" />
+          </summary>
+          <SidebarRestorePoint />
+          <Astro.self entries={item.entries} families={families} nested />
+        </details>
+      </li>
+    )
+  })}
+</ul>
+
+<style>
+  ul { list-style: none; padding: 0; }
+  li { position: relative; overflow-wrap: anywhere; }
+  ul:not(.top-level) > li {
+    margin-inline-start: 0.5rem;
+    border-inline-start: 1px solid var(--sl-color-hairline-light);
+    padding-inline-start: 0.5rem;
+  }
+  .top-level > li + li { margin-top: 0.5rem; }
+  a, summary { line-height: 1.4; border-radius: 0.25rem; }
+  a { display: block; padding: 0.3em 0.5rem; color: var(--sl-color-gray-2); text-decoration: none; font-size: var(--sl-text-sm); }
+  a:hover, a:focus { color: var(--sl-color-white); }
+  summary, .top-level > li > a, .family-link { color: var(--sl-color-white); font-size: var(--sl-text-base); font-weight: 600; }
+  a[aria-current] { color: var(--sl-color-text-invert); background: var(--sl-color-text-accent); font-weight: 600; }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.2em 0.5rem;
+    cursor: pointer;
+    user-select: none;
+  }
+  summary::marker, summary::-webkit-details-marker { display: none; }
+  .caret { flex-shrink: 0; transition: transform 0.2s ease-in-out; }
+  details[open] > summary .caret { transform: rotate(90deg); }
+  /* The link and the native disclosure are independent keyboard targets. */
+  .family-link { margin-inline-end: 2.5rem; padding-block: 0.2em; }
+  .family-link + details > summary { position: absolute; inset-block-start: 0; inset-inline-end: 0; width: 2.5rem; justify-content: center; min-height: 1.8em; }
+  .family-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+  @media (max-width: 49.999rem) {
+    .top-level > li + li { margin-top: 0.75rem; }
+    a { font-size: var(--sl-text-base); }
+    summary, .top-level > li > a, .family-link { font-size: var(--sl-text-lg); }
+  }
+</style>

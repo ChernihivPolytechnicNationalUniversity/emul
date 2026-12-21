@@ -15,6 +15,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:sim": "vitest run --project sim",
+    "test:docs-links": "node --test scripts/docs-links.test.mjs",
     "test:docs-tables": "node --test scripts/docs-tables.test.mjs",
     "test:watch": "vitest",
     "preview": "vite preview",
