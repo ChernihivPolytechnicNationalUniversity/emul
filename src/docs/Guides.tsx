@@ -5,8 +5,17 @@ const github = "https://github.com/ChernihivPolytechnicNationalUniversity/emul"
 
 export function Assembly() {
   return <article className="ref-page sb-unstyled">
-    <h1>Board assembly</h1>
-    <p className="ref-intro">Check how components fit together on a board. Changes in Storybook stay in the preview.</p>
+    <h1>Board and module assembly</h1>
+    <p className="ref-intro">Check the outline, contact order and indicators on a board or module. Changes stay in the preview.</p>
+    <section>
+      <h2>Choose a component</h2>
+      <p>Boards and modules share the same parts. Find each part by function in Field. Add and test any missing part in the library before using it.</p>
+      <dl>
+        <div><dt>Boards</dt><dd>Use PCB for the outline, holes and cutouts.</dd></div>
+        <div><dt>Contacts</dt><dd>Use Pin for a single contact and PinHeader for a group of pins.</dd></div>
+        <div><dt>Assemblies</dt><dd>Use ModuleAssembly for complete modules and BoardAssembly for complete boards. Each page appears when its first layout passes review.</dd></div>
+      </dl>
+    </section>
     <section>
       <h2>Place the openings</h2>
       <p>Set the rounded board to 80 × 50 mm. Select the slot and set X to zero. The slot now cuts into the left edge. Move it inward until both ends sit inside the outline.</p>
@@ -16,7 +25,9 @@ export function Assembly() {
     <section>
       <h2>Check the contacts</h2>
       <p>On Open746I-C, choose the I2C header at P4. Check the order of the signals against the pins. Switch to CN2 to inspect the power header.</p>
+      <p>In Module headers, set Source to Keypad 4×4 and count the eight contacts. Switch to the CH341A adapter and check all 16 pin numbers.</p>
       <nav><BookLink path="/story/field-contacts-pinheader--open-board">Inspect Open746I-C headers</BookLink>
+        <BookLink path="/story/field-contacts-pinheader--modules">Compare module headers</BookLink>
         <BookLink path="/story/field-contacts-pin--electrical-roles">Compare electrical roles</BookLink></nav>
     </section>
     <section>
@@ -28,7 +39,6 @@ export function Assembly() {
     <section>
       <h2>What the examples cover</h2>
       <p>PCB takes dimensions in millimetres. The schematic uses grid cells. A board layout can stretch to keep pin names readable. Check the physical mounting pattern separately.</p>
-      <p>Build new boards from existing library components. If a part is missing, implement and test it in the library first.</p>
       <p>The examples exercise drawing and interaction. Verify electrical behaviour in the simulator.</p>
     </section>
   </article>
@@ -74,14 +84,14 @@ export function Contributing() {
       <h2>Choose the component</h2>
       <p>Look in Field for schematic parts and UI for interface controls. Open Docs to check the component’s purpose, settings and limits.</p>
       <nav><BookLink path="/docs/introduction--docs">Component directory</BookLink>
-        <BookLink path="/docs/guides-board-assembly--docs">Board assembly</BookLink></nav>
+        <BookLink path="/docs/guides-board-and-module-assembly--docs">Board and module assembly</BookLink></nav>
     </section>
     <section>
       <h2>Write a story</h2>
       <dl>
         <div><dt>Playground</dt><dd>Show one usable state. Give each control a visible name. Include units for measurements and explain what changes.</dd></div>
         <div><dt>States</dt><dd>Name the behaviour or variant. Include a state only if it shows a distinct result. Keep technical names such as USB-C and Open746I-C intact.</dd></div>
-        <div><dt>Assembly</dt><dd>Use an existing board or module to show the component in context. Identify any simulated data or estimated positions.</dd></div>
+        <div><dt>Assembly</dt><dd>Keep examples of a single part on its own page. Put complete boards and modules in Field / Assemblies. Identify simulated data and estimated positions.</dd></div>
       </dl>
       <nav><a href="https://storybook.js.org/blog/structuring-your-storybook/" target="_blank" rel="noreferrer">Organising stories</a>
         <a href="https://storybook.js.org/docs/api/arg-types" target="_blank" rel="noreferrer">Control metadata</a></nav>

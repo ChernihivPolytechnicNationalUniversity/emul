@@ -19,6 +19,18 @@ it("keeps an independent copy review for every page", () => {
   expect(Object.keys(approved)).toEqual(Object.keys(catalogue))
 })
 
+it("lists every published component once under its sidebar group and skips empty groups", async () => {
+  const intro = await visit(page, "introduction--docs")
+  for (const section of ["Field", "UI"]) {
+    const docs = entries.filter(e => e.type === "docs" && e.title.startsWith(section + "/"))
+    const groups = intro.locator("section").filter({ has: page.getByRole("heading", { name: section, exact: true }) })
+    expect(await groups.locator("dt").allTextContents()).toEqual([...new Set(docs.map(e => e.title.split("/")[1]))])
+    const actual = await groups.locator("dl > div").evaluateAll(rows => rows.flatMap(row =>
+      Array.from(row.querySelectorAll("a"), link => [row.querySelector("dt")?.textContent, link.textContent, new URL(link.href).searchParams.get("path")])))
+    expect(actual).toEqual(docs.map(e => [...e.title.split("/").slice(1), "/docs/" + e.id]))
+  }
+})
+
 it("flags empty, redundant and long prose for editing", () => {
   expect(review("")).toContain("empty text")
   expect(review("boolean")).toContain("type instead of behaviour")

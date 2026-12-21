@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { defineMain } from '@storybook/react-vite/node'
 import { mergeConfig } from 'vite'
+import { assemblyNames, fieldGroups } from '../src/docs/field-library.ts'
 
 export default defineMain({
   framework: {
@@ -10,7 +11,10 @@ export default defineMain({
   stories: ['../src/**/*.mdx', '../src/**/*.stories.tsx'],
   storySorts: [{
     method: 'alphabetical',
-    order: ['Introduction', 'Foundations', 'Field', ['Boards', 'Contacts', 'Connectors', 'Indicators', 'Symbols'], 'UI', 'Guides', ['Board assembly', 'Accessibility', 'Contributing']],
+    order: [
+      'Introduction', 'Foundations', 'Field', [...Object.keys(fieldGroups), [...assemblyNames]], 'UI',
+      'Guides', ['Board and module assembly', 'Accessibility', 'Contributing'],
+    ],
   }],
   addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-themes', '@storybook/addon-vitest'],
   staticDirs: [{ from: '../public/loader', to: '/loader' }],

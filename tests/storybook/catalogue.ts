@@ -81,7 +81,7 @@ export const catalogue = {
     "playground": "Playground",
     "open": "Open",
   } },
-  "guides-board-assembly": { title: "Guides/Board assembly", examples: { } },
+  "guides-board-and-module-assembly": { title: "Guides/Board and module assembly", examples: { } },
   "guides-accessibility": { title: "Guides/Accessibility", examples: { } },
   "guides-contributing": { title: "Guides/Contributing", examples: { } },
 } as const

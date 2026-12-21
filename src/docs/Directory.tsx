@@ -1,15 +1,9 @@
 import { BookLink } from "./BookLink"
+import { fieldGroups } from "./field-library"
 
-const components = {
-  PCB: "Field/Boards",
-  Pin: "Field/Contacts",
-  PinHeader: "Field/Contacts",
-  UsbConnector: "Field/Connectors",
-  DcConnector: "Field/Connectors",
-  SmdLed: "Field/Indicators",
-  IcSymbol: "Field/Symbols",
-  Button: "UI/Actions",
-  Popover: "UI/Overlays",
+const sections = {
+  Field: fieldGroups,
+  UI: { Actions: ["Button"], Overlays: ["Popover"] },
 }
 
 const repo = "https://github.com/ChernihivPolytechnicNationalUniversity/emul"
@@ -19,12 +13,11 @@ function link(name: string, section: string) {
   return <BookLink key={name} path={"/docs/" + root + "-" + name.toLowerCase() + "--docs"}>{name}</BookLink>
 }
 
-function Library({ root }: { root: string }) {
-  const items = Object.entries(components).filter(([, path]) => path.startsWith(root + "/"))
-  const groups = [...new Set(items.map(([, path]) => path))]
-  return <section><h2>{root}</h2><dl>{groups.map(group =>
-    <div key={group}><dt>{group.split("/")[1]}</dt><dd><nav>
-      {items.filter(([, path]) => path === group).map(([name]) => link(name, group))}
+function Library({ root }: { root: keyof typeof sections }) {
+  const groups = Object.entries(sections[root]).filter(([, names]) => names.length)
+  return <section><h2>{root}</h2><dl>{groups.map(([group, names]) =>
+    <div key={group}><dt>{group}</dt><dd><nav>
+      {names.map((name: string) => link(name, root + "/" + group))}
     </nav></dd></div>
   )}</dl></section>
 }
@@ -32,14 +25,14 @@ function Library({ root }: { root: string }) {
 export function Directory() {
   return <article className="ref-page sb-unstyled">
     <h1>εmul components</h1>
-    <p className="ref-intro">Explore the parts used to draw boards and the controls used in the simulator interface.</p>
+    <p className="ref-intro">Explore the parts used on boards and modules, and the controls in the simulator interface.</p>
     <section>
       <h2>Get started</h2>
-      <p>Open Docs for the component and its controls. Try changes in Playground. Use the examples to check individual states and complete assemblies.</p>
+      <p>Open Docs for the component and its controls. Try changes in Playground. Use the examples to check individual states and placement.</p>
       <nav>
         <BookLink path="/docs/field-boards-pcb--docs">Set board size and openings</BookLink>
         <BookLink path="/story/field-contacts-pin--electrical-roles">Compare pin types</BookLink>
-        <BookLink path="/docs/guides-board-assembly--docs">Check a board assembly</BookLink>
+        <BookLink path="/docs/guides-board-and-module-assembly--docs">Check a board or module</BookLink>
       </nav>
     </section>
     <section>
@@ -53,7 +46,7 @@ export function Directory() {
     <Library root="UI" />
     <section>
       <h2>Guides</h2>
-      <nav><BookLink path="/docs/guides-board-assembly--docs">Board assembly</BookLink>
+      <nav><BookLink path="/docs/guides-board-and-module-assembly--docs">Board and module assembly</BookLink>
         <BookLink path="/docs/guides-accessibility--docs">Accessibility</BookLink>
         <BookLink path="/docs/guides-contributing--docs">Contributing</BookLink></nav>
     </section>

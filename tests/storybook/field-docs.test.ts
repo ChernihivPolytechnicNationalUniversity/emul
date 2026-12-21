@@ -25,6 +25,27 @@ const switchGroup = (name: string) => content().getByRole('group', { name: 'Cont
 
 const example = (id: string) => visit(sample, id)
 
+it('follows the assembly guide to the same PinHeader story for both module pinouts', async () => {
+  const guide = await visit(page, 'guides-board-and-module-assembly--docs')
+  const link = guide.getByRole('link', { name: 'Compare module headers' })
+  const target = new URL((await link.getAttribute('href'))!, page.url()).searchParams.get('path')
+  expect(target).toBe('/story/field-contacts-pinheader--modules')
+  const headers = await example(target!.slice('/story/'.length))
+  const source = headers.getByRole('combobox', { name: 'Source' })
+  for (const [model, name, ids] of [
+    ['Keypad 4×4', 'KEYPAD', ['C4', 'C3', 'C2', 'C1', 'R4', 'R3', 'R2', 'R1']],
+    ['CH341A USB-I²C/SPI adapter', 'CH341A', ['VCC', 'VCC2', 'GND', 'SDA', 'CS0', 'SCL', 'CS1', 'GND2', 'CS2', 'VCC3', 'SCK', 'TXD', 'MOSI', 'RXD', 'MISO', 'GND3']],
+  ] as const) {
+    await source.selectOption({ label: model })
+    const pins = headers.locator(`[data-header="${name}"] [data-pin]`)
+    await expect.poll(() => pins.count()).toBe(ids.length)
+    const assignments = await pins.evaluateAll(nodes => nodes.map(node =>
+      [Number(node.getAttribute('data-number')), node.getAttribute('data-pin')] as const))
+    expect(assignments.sort(([a], [b]) => a - b)).toEqual(ids.map((id, i) => [i + 1, id]))
+    expect(await headers.locator('tbody tr th').allTextContents()).toEqual(ids.map((_, i) => String(i + 1)))
+  }
+})
+
 describe('Field/Boards/PCB', () => {
   it('fits the Open746I-C connectors and toggles only the PCB selection', async () => {
     const layouts = await example('field-boards-pcb--boards')

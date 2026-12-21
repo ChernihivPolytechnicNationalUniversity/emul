@@ -1,0 +1,100 @@
+import { expect, it } from "vitest"
+import { assemblyNames, fieldGroups, sharedParts } from "../../src/docs/field-library"
+import { CATALOGUE } from "../../src/schematic/catalogue.gen"
+import { checkAssemblies, checkParts, moduleModels, type Layout } from "./assemblies"
+import { entries } from "./library"
+
+const docs = entries.filter(e => e.type === "docs" && e.title.startsWith("Field/"))
+const layouts: Record<string, Layout> = {}
+const reviewedParts = new Map<string, readonly string[]>()
+
+it("publishes each Field component once in its functional group and keeps assemblies separate", () => {
+  expect(assemblyNames).toEqual(["ModuleAssembly", "BoardAssembly"])
+  expect(sharedParts).toEqual({
+    Boards: ["PCB"], Contacts: ["Pin", "PinHeader"], Connectors: ["DcConnector", "UsbConnector"], Indicators: ["SmdLed"],
+  })
+  const names = Object.values(fieldGroups).flat()
+  expect(new Set(names).size).toBe(names.length)
+  expect(docs.map(d => d.title)).toEqual(Object.entries(fieldGroups).flatMap(([group, components]) =>
+    components.map(name => `Field/${group}/${name}`)))
+  for (const part of Object.values(sharedParts).flat()) checkParts([part], entries)
+  checkAssemblies(entries, layouts, reviewedParts)
+})
+
+it("keeps the reviewed composite peripherals distinct from boards, retired models and individual parts", () => {
+  const active = CATALOGUE.filter(model => !model.retired && !model.board && moduleModels.has(model.id))
+  expect(active.map(model => model.id).sort()).toEqual([...moduleModels].sort())
+})
+
+it("requires the shared Pin inside PinHeader, with Docs, Playground and examples", () => {
+  checkParts(["PinHeader"], entries)
+  const pin = "Field/Contacts/Pin"
+  for (const missing of ["docs", "playground", "examples"]) {
+    const rest = entries.filter(e => e.title !== pin || (missing === "docs" ? e.type !== "docs" :
+      missing === "playground" ? e.name !== "Playground" : e.type === "docs" || e.name === "Playground"))
+    expect(() => checkParts(["PinHeader"], rest), missing).toThrow(/Pin/)
+  }
+  const copy = { id: "field-modules-pin--docs", type: "docs", title: "Field/Modules/Pin" }
+  expect(() => checkParts(["Pin"], [...entries, copy])).toThrow(/Pin/)
+})
+
+it("rejects unknown parts, standalone symbols, UI controls, nested assemblies and drawing overrides", () => {
+  for (const part of ["IcPackage", "IcSymbol", "Button", "BoardAssembly", "ModuleAssembly", "path", "toString", "<svg/>"]) {
+    expect(() => checkParts(["PCB", part], entries), part).toThrow(/part/)
+  }
+})
+
+for (const [name, model, wrong] of [
+  ["ModuleAssembly", "usb-i2c-spi-ch341a", "arduino-uno"],
+  ["BoardAssembly", "arduino-uno", "usb-i2c-spi-ch341a"],
+]) {
+  const title = "Field/Assemblies/" + name
+  const id = "field-assemblies-" + name.toLowerCase() + "--"
+  const page = ["docs", "playground", "example"].map(slug => ({
+    id: id + slug, title, type: slug === "docs" ? "docs" : "story",
+  }))
+  const example = id + "example"
+  const layout = { models: [model], parts: ["PCB", "PinHeader", "SmdLed", "SmdLed"] }
+  const published = [...entries, ...page]
+  const evidence = { [example]: layout }
+  const fixture = new Map([[model, ["PinHeader", "SmdLed", "PCB", "SmdLed"]]])
+
+  it(`cannot publish ${name} from a list of known parts without an independent inventory`, () => {
+    expect(() => checkAssemblies(published, evidence, new Map())).toThrow(/inventory/)
+    for (const parts of [["PCB", "PinHeader"], [...layout.parts, "UsbConnector"], layout.parts.slice(1), layout.parts.slice(0, -1)]) {
+      expect(() => checkAssemblies(published, { [example]: { ...layout, parts } }, fixture)).toThrow(/inventory/)
+    }
+  })
+
+  it(`checks every model that shares a ${name} layout`, () => {
+    const models = name === "ModuleAssembly" ? ["hc-sr04", "hc-sr04-slow"] : ["weact-blackpill-f411", "weact-blackpill-f401ce"]
+    const shared = { [example]: { ...layout, models } }
+    const inventory = new Map(models.map(id => [id, layout.parts]))
+    checkAssemblies(published, shared, inventory)
+    inventory.set(models[1], [...layout.parts, "Pin"])
+    expect(() => checkAssemblies(published, shared, inventory)).toThrow(/inventory/)
+    expect(() => checkAssemblies(published, evidence, new Map([...fixture, ...inventory]))).toThrow(/Unpublished model/)
+  })
+
+  it(`requires a reviewed layout for every ${name} example and rejects empty or misplaced pages`, () => {
+    checkAssemblies(published, evidence, fixture)
+    expect(() => checkAssemblies(published, {}, fixture)).toThrow(/layout/)
+    expect(() => checkAssemblies(entries, evidence, fixture)).toThrow(/layout/)
+    expect(() => checkAssemblies([...entries, ...page.slice(0, 2)], {}, fixture)).toThrow(/example/)
+    expect(() => checkAssemblies([...entries, ...page.map(e => ({ ...e, title: "Field/Boards/" + name }))], evidence, fixture)).toThrow(/path/)
+    expect(() => checkAssemblies([...entries, { ...page[0], title: "Field/Assemblies/PinHeader" }], {}, fixture)).toThrow(/path/)
+  })
+
+  it(`blocks ${name} with mismatched models, duplicate coverage or unready dependencies`, () => {
+    for (const models of [[], [wrong], ["resistor"], ["unknown"], [model, model]]) {
+      expect(() => checkAssemblies(published, { [example]: { ...layout, models } }, fixture)).toThrow(/model/)
+    }
+    for (const parts of [[], ["PCB"], ["PinHeader"], ["PCB", "Unregistered"]]) {
+      expect(() => checkAssemblies(published, { [example]: { ...layout, parts } }, fixture)).toThrow(/part/)
+    }
+    const duplicate = { ...page[2], id: id + "other" }
+    expect(() => checkAssemblies([...published, duplicate], { ...evidence, [duplicate.id]: layout }, fixture)).toThrow(/model/)
+    const custom = { ...layout, render: () => null }
+    expect(() => checkAssemblies(published, { [example]: custom }, fixture)).toThrow(/layout/)
+  })
+}
