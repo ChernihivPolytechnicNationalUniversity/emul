@@ -11,7 +11,7 @@ const reviewedParts = new Map<string, readonly string[]>()
 it("publishes each Field component once in its functional group and keeps assemblies separate", () => {
   expect(assemblyNames).toEqual(["ModuleAssembly", "BoardAssembly"])
   expect(sharedParts).toEqual({
-    Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText"], Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"], Connectors: ["DcConnector", "UsbConnector"],
+    Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText", "Soon"], Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"], Connectors: ["DcConnector", "UsbConnector"],
     Controls: ["Joystick", "PushButton", "SlideSwitch"], Indicators: ["BicolourLed", "SmdLed"], Packages: ["IcPackage"],
     Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
     Protection: ["EsdSuppressor", "Fuse", "Varistor"],

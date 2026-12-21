@@ -33,6 +33,7 @@ export const profiles = {
   "boards-boardline": { showLine: true, length: range(12, 0, 30, .1), stroke: range(.24, .05, 1, .01), ...print },
   "boards-boardlogo": { symbol: true, files: { type: "file", accept: ".svg,image/svg+xml" }, symbolHeight: range(4, 1, 12, .1), ...print },
   "boards-boardtext": { showText: true, text: "DIGITAL", textSize: range(2, .25, 5, .05), inverse: true, ...print },
+  "boards-soon": { ...size(16.3, 15.4), angle: rotation, color: select("Grey", "Black", "Dark grey", "Grey", "Light grey"), label: "Ethernet", zoom: range(100, 10, 300), tier: detail },
   "contacts-jumper": {
     pattern: select("Three posts", "Pair", "Three posts", "Inline", "Double", "Dual selector", "Power block"),
     pitch: range(2.54, .4, 5.08, .01), angle, mirror: false, initial: true, caption: "JP1", ...label,
@@ -122,6 +123,7 @@ export const subjects: Record<keyof typeof profiles, string> = {
   "boards-boardline": "[data-silk-role=line]",
   "boards-boardlogo": "[data-silk-role=logo]",
   "boards-boardtext": "[data-silk-role=legend]",
+  "boards-soon": "[data-soon]",
   "contacts-jumper": "[data-jumper]",
   "contacts-pin": "figure svg",
   "contacts-pinheader": "[data-header]",

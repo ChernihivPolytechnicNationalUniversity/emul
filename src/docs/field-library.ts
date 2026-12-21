@@ -1,5 +1,5 @@
 export const sharedParts = {
-  Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText"],
+  Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText", "Soon"],
   Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"],
   Connectors: ["DcConnector", "UsbConnector"],
   Controls: ["Joystick", "PushButton", "SlideSwitch"],
@@ -23,6 +23,7 @@ export const partPolicies: Record<PartName, PartPolicy> = {
   BoardLine: { status: "candidate" },
   BoardLogo: { status: "candidate" },
   BoardText: { status: "candidate" },
+  Soon: { status: "candidate" },
   Jumper: { status: "candidate", requires: ["Pin"] },
   Pin: { status: "approved" },
   PinHeader: { status: "approved", requires: ["Pin"] },

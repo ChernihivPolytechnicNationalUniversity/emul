@@ -1,11 +1,12 @@
 import type { BodyShape } from "@/schematic/types"
+import { SOON_BLUR_CELLS, soonInset } from "../../schematic/soon.ts"
 import type { FieldPalette } from "./field-palette"
 
 const SYMBOL_STROKE_PX = 2
 const HAIRLINE_PX = 1
 
 export const SOON_BADGE = { w: 2.7, h: 0.95, text: "soon", textSize: 0.5, icon: 0.62 } as const
-export const SOON_BLUR_CELLS = 0.22
+export { SOON_BLUR_CELLS }
 const SOON_PX_PER_CELL = 14
 
 export const LUCIDE_CLOCK = { box: 24, circle: { cx: 12, cy: 12, r: 10 }, hands: "M12 6v6l4 2" } as const
@@ -136,7 +137,7 @@ export function soonImage(shape: Soon, palette: FieldPalette): SoonImage | null 
   const mask = makeCanvas(width, height)
   const maskContext = mask.getContext("2d") as CanvasRenderingContext2D | null
   if (maskContext) {
-    const inset = Math.min(blurPx * 1.5, width / 4, height / 4)
+    const inset = soonInset(blurPx, width, height)
     maskContext.filter = `blur(${blurPx}px)`
     maskContext.fillStyle = "#fff"
     maskContext.fillRect(inset, inset, width - 2 * inset, height - 2 * inset)

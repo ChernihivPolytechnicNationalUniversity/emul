@@ -414,6 +414,97 @@ it("ST board frames and direct brightness keep board-specific states separate fr
   expect(await direct.locator("[data-channel]").allTextContents()).toEqual(["A red, 50%", "B green, 25%"])
 })
 
+for (const theme of ["light", "dark"]) it(`Soon feathers only the footprint and preserves WCAG text contrast in ${theme}`, async () => {
+  await visit(page, "field-boards-soon--docs", theme)
+  const area = preview().locator("[data-soon]")
+  const paint = area.locator("[data-blur]")
+  expect(await paint.count()).toBe(1)
+  const shades = []
+  for (const color of ["Black", "Dark grey", "Grey", "Light grey"]) {
+    await field("color").selectOption(color)
+    await expect.poll(() => paint.getAttribute("data-blur")).toBe(color)
+    const pixels = await preview().locator("svg").screenshot()
+    const sample = await area.evaluate(async (element, png) => {
+      const image = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob())
+      const ctx = document.createElement("canvas").getContext("2d")!
+      ctx.drawImage(image, 0, 0)
+      const edge = Array.from({ length: 32 }, (_, x) => ctx.getImageData(x, Math.floor(image.height / 4), 1, 1).data[0])
+      const caption = element.querySelectorAll("text")[1]
+      ctx.fillStyle = getComputedStyle(caption).fill
+      ctx.fillRect(0, 0, 1, 1)
+      const light = (c: number) => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4
+      const text = light(ctx.getImageData(0, 0, 1, 1).data[0] / 255)
+      const body = light(edge.at(-1)! / 255)
+      const filtered = element.querySelectorAll("[filter] :is(text, [data-clock], [data-badge])")
+      return { shade: edge.at(-1)!, steps: new Set(edge).size, filtered: filtered.length,
+        contrast: (Math.max(text, body) + .05) / (Math.min(text, body) + .05) }
+    }, pixels.toString("base64"))
+    expect.soft(sample.filtered).toBe(0)
+    expect.soft(sample.contrast, color).toBeGreaterThanOrEqual(4.5)
+    if (color === "Grey") expect.soft(sample.steps).toBeGreaterThan(8)
+    shades.push(sample.shade)
+  }
+  expect(new Set(shades).size).toBe(4)
+  expect(shades).toEqual(shades.toSorted((a, b) => a - b))
+  await reset()
+  await expect.poll(() => paint.getAttribute("data-blur")).toBe("Grey")
+})
+
+it("Soon draws, moves and resizes a shape under rotation, then deletes it without changing the others", async () => {
+  await page.goto("http://storybook.test/iframe.html?viewMode=story&id=field-boards-soon--editor&args=angle:90")
+  const editor = page.locator(".soon-editor")
+  const plane = editor.locator('svg[aria-label="Drawing area"]')
+  const figures = editor.locator("[data-figure]")
+  await figures.first().waitFor()
+  const original = await figures.evaluateAll(nodes => nodes.map(n => n.outerHTML))
+  const count = original.length
+  const drag = async (x: number, y: number, dx: number, dy: number) => {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + dy, { steps: 5 })
+    await page.mouse.up()
+  }
+  await editor.getByRole("button", { name: "Rectangle", exact: true }).click()
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const box = (await plane.boundingBox())!
+  const x = box.x + box.width * .27, y = box.y + box.height * .27
+  await drag(x, y, box.width * .3, box.height * .2)
+  await expect.poll(() => figures.count()).toBe(count + 1)
+  const coordinate = async (key: string) => Number(await editor.getByLabel(key + " (%)").inputValue())
+  const x1 = await coordinate("X1"), y1 = await coordinate("Y1")
+  expect(await coordinate("X2")).toBeGreaterThan(x1)
+  expect(await coordinate("Y2")).toBeLessThan(y1)
+  await drag(x + box.width * .15, y + box.height * .1, -10, 10)
+  await expect.poll(() => coordinate("X1")).toBeGreaterThan(x1)
+  expect(await coordinate("Y1")).toBeGreaterThan(y1)
+  const handle = (await editor.locator('[data-handle="last"]').boundingBox())!
+  await drag(handle.x + handle.width / 2, handle.y + handle.height / 2, box.width, box.height)
+  await expect.poll(() => coordinate("X2")).toBe(100)
+  expect(await coordinate("Y2")).toBe(0)
+  await editor.getByRole("button", { name: "Remove", exact: true }).click()
+  await expect.poll(() => figures.count()).toBe(count)
+  expect(await figures.evaluateAll(nodes => nodes.map(n => n.outerHTML))).toEqual(original)
+})
+
+it("Soon keeps one inert reservation across renaming, rotation and zoom without obscuring the accessible name", async () => {
+  await visit(page, "field-boards-soon--docs")
+  const area = preview().locator("[data-soon]")
+  await field("label").fill("Microphone")
+  await expect.poll(() => area.getAttribute("aria-label")).toContain("Microphone")
+  await preview().getByText("Microphone", { exact: true }).waitFor()
+  await page.locator('.field-controls input[value="90"]').check()
+  await expect.poll(() => area.locator("g").first().getAttribute("transform")).toBe("rotate(90)")
+  await field("zoom").fill("25")
+  await expect.poll(() => area.getAttribute("data-tier")).toBe("simple")
+  expect(await area.locator("text").count()).toBe(0)
+  expect(await area.getAttribute("aria-label")).toContain("Microphone")
+  await field("zoom").fill("10")
+  await expect.poll(() => area.getAttribute("data-tier")).toBe("silhouette")
+  expect(await area.locator("[data-clock],a,button,[tabindex],[data-pin]").count()).toBe(0)
+  await reset()
+  await expect.poll(() => area.getAttribute("aria-label")).toContain("Ethernet")
+})
+
 it("Storybook 11 keeps a switch in sync with the rendered light before the controls receive the update", async () => {
   const delayed = await openPage(browser)
   try {

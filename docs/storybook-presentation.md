@@ -50,6 +50,7 @@ Exact upstream values below come from the installed `@storybook/addon-docs@11.0.
 | IcPackage | Show the physical case, its terminals and its marking. Put package comparisons and zoom in separate examples. | [IC package](ic-package.md) |
 | Jumper, PushButton, Joystick | Operate the drawing. Keep geometry in Controls and comparisons, packages, traces and wiring in examples. | [Jumper](jumper.md), [PushButton](push-button.md), [Joystick](joystick.md) |
 | UsbConnector, DcConnector | Plug and unplug on the drawing. Kinds, edge and starting state are inputs. | [USB](../src/schematic/usb-connectors.ts), [DC](../src/schematic/dc-jack.ts) |
+| Soon | One reserved area with a shade control. Open the shape editor separately, as for PCB openings. Compare shades, labels and six placements in dedicated examples. | [Area and scale rules](soon.md), [shape editor](../src/components/field/SoonEditor.tsx), [placement examples](../src/components/field/Soon.stories.tsx) |
 | BicolourLed | One lens and independent channel groups. Current, manual brightness, colours, orientation, zoom and board states stay in examples. | [ST schematics and preview limits](bicolour-led.md), [LED response](../src/sim/led-light.ts) |
 | SmdLed | Current drives emission. Current comparison, readings and manual brightness have separate examples. | [Current response](../src/sim/led-light.ts) and [LED settings](../src/components/field/SmdLed.stories.tsx) |
 | IcSymbol | Model and display settings drive one package. Wired, pixel and custom examples stay separate. | [Symbol layouts](ic-symbol.md) |

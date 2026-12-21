@@ -24,7 +24,7 @@ it("reserves both assembly pages after the functional groups even before their f
   if (!sort || !("order" in sort) || !sort.order) throw Error("Missing Storybook sidebar order")
   const order = sort.order
   expect(order[order.indexOf("Field") + 1]).toEqual([
-    "Boards", ["PCB", "BoardLine", "BoardLogo", "BoardText"], "Contacts", "Connectors", "Controls", "Indicators", "Packages", "Passives", "Protection", "Semiconductors", "Sensors", "Timing", "Symbols", "Assemblies", ["ModuleAssembly", "BoardAssembly"],
+    "Boards", ["PCB", "BoardLine", "BoardLogo", "BoardText", "Soon"], "Contacts", "Connectors", "Controls", "Indicators", "Packages", "Passives", "Protection", "Semiconductors", "Sensors", "Timing", "Symbols", "Assemblies", ["ModuleAssembly", "BoardAssembly"],
   ])
   expect(entries.filter(e => e.title.startsWith("Guides/") && e.name === "Docs").map(e => e.title))
     .toEqual(["Guides/Board and module assembly", "Guides/Accessibility", "Guides/Contributing"])

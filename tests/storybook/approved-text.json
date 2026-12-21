@@ -19,6 +19,7 @@
       "a BoardLine → /docs/field-boards-boardline--docs",
       "a BoardLogo → /docs/field-boards-boardlogo--docs",
       "a BoardText → /docs/field-boards-boardtext--docs",
+      "a Soon → /docs/field-boards-soon--docs",
       "dt Contacts",
       "a Jumper → /docs/field-contacts-jumper--docs",
       "a Pin → /docs/field-contacts-pin--docs",
@@ -340,6 +341,37 @@
         "Text": "Write a caption for the board.",
         "Text size (mm)": "Resize the text and its backing together.",
         "Show plate": "Put a solid background behind the letters, as on the Uno GND labels."
+      }
+    }
+  },
+  "field-boards-soon": {
+    "copy": [
+      "h1 Soon",
+      "p Mark the footprint of a component whose drawing is pending.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Placement",
+      "dd Match the area to the board layout. The label stays upright when the area turns.",
+      "dt Scale",
+      "dd At smaller sizes the clock replaces the text. The area has no contacts or actions.",
+      "h2 Examples",
+      "a Shape editor → /story/field-boards-soon--editor",
+      "a Colours → /story/field-boards-soon--colours",
+      "a Labels → /story/field-boards-soon--labels",
+      "a Placements → /story/field-boards-soon--placements",
+      "a Zoom → /story/field-boards-soon--zoom"
+    ],
+    "controls": {
+      "View": {
+        "Field zoom (%)": "Scale the area with the field.",
+        "Detail": "Auto follows the field zoom."
+      },
+      "Area": {
+        "Width (mm)": "Set the horizontal span before rotation.",
+        "Height (mm)": "Set the vertical span before rotation.",
+        "Angle (°)": "Turn the area around its centre.",
+        "Blur colour": "Choose the shade behind the clock and label.",
+        "Label": "Name the reserved area. Clear the name to keep only the status."
       }
     }
   },

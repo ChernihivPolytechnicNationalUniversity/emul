@@ -34,7 +34,7 @@ for (const { id } of entries.filter(e => e.type === "story" && !e.id.endsWith("-
     errors.length = 0
     const [base, name] = id.split("--")
     const root = await visit(page, id)
-    const wide = (padded.has(base) && name !== "comparison") || id === "field-controls-pushbutton--arduino-uno"
+    const wide = (padded.has(base) && name !== "comparison") || id === "field-controls-pushbutton--arduino-uno" || id === "field-boards-soon--editor"
     await page.locator("body.sb-show-main").waitFor()
     const state = await root.evaluate(async el => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))

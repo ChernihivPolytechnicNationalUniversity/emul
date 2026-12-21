@@ -27,6 +27,14 @@ export const catalogue = {
     "legends": "Group markings",
     "grounds": "Ground markings",
   } },
+  "field-boards-soon": { title: "Field/Boards/Soon", examples: {
+    "playground": "Playground",
+    "editor": "Shape editor",
+    "colours": "Colours",
+    "labels": "Labels",
+    "placements": "Placements",
+    "zoom": "Zoom",
+  } },
   "field-contacts-jumper": { title: "Field/Contacts/Jumper", examples: {
     "playground": "Playground",
     "comparison": "Scale comparison",

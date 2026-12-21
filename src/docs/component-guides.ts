@@ -294,6 +294,14 @@ export const guides: Record<string, Guide> = {
       View: ["Rotation", "Mirror", "Field zoom (%)"],
     },
   },
+  Soon: {
+    purpose: "Mark the footprint of a component whose drawing is pending.",
+    rules: {
+      Placement: "Match the area to the board layout. The label stays upright when the area turns.",
+      Scale: "At smaller sizes the clock replaces the text. The area has no contacts or actions.",
+    },
+    controls: { Area: ["Width (mm)", "Height (mm)", "Angle (°)", "Blur colour", "Label"], View: view },
+  },
   BicolourLed: {
     purpose: "Drive two emitters independently and see their combined light through one lens.",
     rules: {

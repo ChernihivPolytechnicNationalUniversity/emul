@@ -10,6 +10,7 @@ const approved = ["PCB", "Pin", "PinHeader", "UsbConnector", "DcConnector", "Smd
 it("owner decisions: a component page alone never admits a candidate to either assembly", () => {
   expect(Object.keys(partPolicies).sort()).toEqual(Object.values(sharedParts).flat().sort())
   expect(Object.entries(partPolicies).filter(([, policy]) => policy.status === "approved").map(([name]) => name).sort()).toEqual([...approved].sort())
+  expect(partPolicies.Soon.status).toBe("candidate")
   checkParts(approved, entries, true)
   for (const candidate of Object.values(sharedParts).flat().filter(part => !approved.includes(part))) {
     checkParts([candidate], entries)
