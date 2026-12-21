@@ -10,7 +10,7 @@ const sets: Record<string, Pair[]> = {
     surface("Menus", "popover"), surface("Primary action", "primary"), surface("Secondary action", "secondary"),
     surface("Caption", "background", "muted-foreground"), surface("Caption on muted fill", "muted"),
     surface("Active menu item", "accent"), surface("Side panel", "sidebar"), surface("Active panel item", "sidebar-accent"),
-    surface("Error text", "background", "destructive"), surface("Destructive action", "destructive-fill", "destructive"),
+    surface("Error text", "background", "destructive"), surface("Destructive action", "destructive-fill", "destructive-text"),
   ],
   Interface: [
     surface("Divider", "background", "border"), surface("Input outline", "background", "input"),

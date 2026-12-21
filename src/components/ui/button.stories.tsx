@@ -27,7 +27,6 @@ export const Outline = meta.story({ args: { variant: 'outline' } })
 
 export const Destructive = meta.story({
   args: { variant: 'destructive', children: 'Delete' },
-  parameters: { a11y: { test: 'todo' } },
 })
 
 export const Icon = meta.story({ name: 'Icon only', args: { size: 'icon', 'aria-label': 'Run', children: <Play /> } })
