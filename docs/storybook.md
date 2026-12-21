@@ -2,6 +2,8 @@
 
 Run `pnpm storybook` and open [Introduction](http://localhost:6006/?path=/docs/introduction--docs). The library covers schematic parts and interface controls in εmul. It uses the same renderers and tokens as the application.
 
+The [presentation rules and evidence](storybook-presentation.md) cover the full catalogue, native toolbar, reset behaviour, layout measurements and the limits of the supporting research. Changes to Storybook itself require a fresh review of its rendered controls.
+
 ## Where a page belongs
 
 | Section | Reader's task | Source |
@@ -18,11 +20,23 @@ This hierarchy is an εmul decision. [Storybook's survey of 60 libraries](https:
 
 ## Boards and modules
 
+Use the [part standard](part-standard.md) before adding a component, variant or assembly. It records the decision criteria, the parameter review for each family and the evidence for one stable, interactive preview.
+
 | Path | What belongs here |
 |---|---|
 | Field / Boards / PCB | The substrate, its outline, holes and cutouts |
+| Field / Boards / BoardLine, BoardLogo and BoardText | [Background marks](silkscreen.md) including logos, group headings and contact plates |
+| Field / Contacts / Jumper | [Removable caps](jumper.md) and their posts |
+| Field / Contacts | [SolderBridge](solder-bridge.md), [ZeroOhmLink and ZeroOhmSelector](zero-ohm.md) |
+| Field / Controls | [PushButton](push-button.md), [Joystick](joystick.md) and [SlideSwitch](slide-switch.md) |
+| Field / Passives | [ChipCapacitor, ChipResistor, ElectrolyticCan, FerriteBead, Inductor, PolarisedCapacitor, ResistorArray, TantalumCapacitor and Transformer](mounted-parts.md) |
+| Field / Protection | [EsdSuppressor, Fuse and Varistor](mounted-parts.md) |
+| Field / Semiconductors | [ChipDiode and Transistor](mounted-parts.md) |
+| Field / Sensors | [Accelerometer](mounted-parts.md) |
+| Field / Timing | [Crystal and resonator housings](mounted-parts.md) |
+| Field / Packages / IcPackage | [IC housings and terminals](ic-package.md) |
 | Field / Contacts, Connectors, Indicators and further functional groups | One component page per shared part, including examples of that part on real devices |
-| Field / Symbols / IcSymbol | A schematic symbol for a complete object. A physical IC package needs its own part. |
+| Field / Symbols / IcSymbol | A schematic symbol for a complete object. The physical case has its own IcPackage page. |
 | Field / Assemblies / ModuleAssembly | Complete peripheral modules |
 | Field / Assemblies / BoardAssembly | Complete boards |
 | [Guides / Board and module assembly](http://localhost:6006/?path=/docs/guides-board-and-module-assembly--docs) | A task that spans several component pages |
@@ -33,7 +47,7 @@ The [Field library](../src/docs/field-library.ts) reserves the two assembly name
 
 ### Before publishing a layout
 
-1. Use only reviewed parts from the shared library. Implement and test a missing part there first. Include dependencies such as Pin inside PinHeader. Each part needs its own Docs, Playground and examples.
+1. Use only parts with explicit design approval from the shared library. A candidate can have Docs while approval is pending. Implement and test a missing part there first. Include dependencies such as Pin inside PinHeader and Jumper. Each part needs its own Docs, Playground and examples.
 2. Check the active schematic model, its pins, states and connections against its source definition. Validate the actual layout before rendering. Reject extra drawing code and unregistered parts. Verify the visible result with [interaction tests](https://storybook.js.org/docs/writing-tests/interaction-testing).
 3. In the [assembly tests](../tests/storybook/assemblies.test.ts), derive each example's model IDs and part names from its validated source. Supply an independently reviewed inventory for each model. Count repeated placements separately. The [checks](../tests/storybook/assemblies.ts) compare both directions and reject an unreviewed model, missing or extra parts, duplicate coverage and misplaced stories.
 
@@ -43,9 +57,15 @@ These are εmul publication rules. Both lists start empty. Neither assembly page
 
 Use [Autodocs](https://storybook.js.org/docs/writing-docs/autodocs) and the shared [component page](../src/docs/ComponentDocs.tsx). Give it a single heading and a sentence naming the task. Show the working Playground once with its source collapsed. A click on the primary example should do only what its instructions promise. For example, [PCB](pcb.md) keeps selection in a separate story.
 
-1. **Controls** groups editable settings by task. Use visible names and units. Explain the effect of a change and put choices in the input. Hide implementation objects and callbacks. Skip the table when the example contains all controls, as on PCB and Popover. See [ArgTypes](https://storybook.js.org/docs/api/arg-types), [IBM Products](https://github.com/carbon-design-system/ibm-products/blob/main/docs/CODE_GUIDELINES.md#L274-L300) and [WCAG labels and instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions).
+1. **Controls** groups editable settings by task. Use visible names and units. Explain the effect of a change and put choices in the input. Hide implementation objects and callbacks. Skip the table for a direct trigger with no editable inputs, as on Popover. PCB has an outline and dimensions table. The opening editor has its own story. See [ArgTypes](https://storybook.js.org/docs/api/arg-types), [IBM Products](https://github.com/carbon-design-system/ibm-products/blob/main/docs/CODE_GUIDELINES.md#L274-L300) and [WCAG labels and instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions).
 2. **Usage** explains placement, dependencies and limits that affect the result. Mark estimates, example data and behaviours that only change a drawing. The renderer, model and executable scenarios supply those facts.
 3. **Examples** links to each remaining story once, in sidebar order. Use a real assembly where it answers a question. [Storybook composition](https://storybook.js.org/docs/writing-stories/stories-for-multiple-components) describes showing components together.
+
+For a board or module part, let the author build one instance directly in Playground. Start in the same state in Docs and Canvas. Put comparisons in separate stories. Keep all configuration fields in native Controls. Put measurements and circuit-specific traces in examples. Expose its dimensions, physical options, markings, state and zoom where applicable. Keep specific board presets, wiring and connector IDs in the examples. A board may supply values to the same preview through its link. Use direct pointer, touch and keyboard interaction on the drawing. A hit area can extend beyond a small part. Draw feedback on the part’s contour.
+
+Keep printing on a moving actuator separate from a label beside the case. Give the label its own size and position. Exercise limits, empty input, a change of control group and a second edit after a reset. Clearing a dropdown with an initial value restores that value and leaves the other settings intact.
+
+The [manager addon](../.storybook/manager.ts) and Docs restore a cleared selection before Storybook handles the change. The [manager API](https://storybook.js.org/docs/addons/addons-api) supplies the current story. In Storybook 11.0.5 the empty option has no value attribute. Keep the browser checks when upgrading. The light and dark Vitest configurations enable the exercise global for scripted input. Public previews and visual tests use the resting state.
 
 Use [standalone MDX](https://storybook.js.org/docs/writing-docs/mdx) for the directory, foundations and task guides. Each has a single heading, an introduction and the sections listed in the [reviewed text](../tests/storybook/approved-text.json). Keep links specific to the task and preserve the active theme. This follows the separation of role, example and usage in [Atlassian typography](https://atlassian.design/foundations/typography), [Atlassian color](https://atlassian.design/foundations/color) and [Carbon themes](https://www.carbondesignsystem.com/building-blocks/foundations/themes/overview).
 
@@ -55,7 +75,7 @@ Use sentence case and preserve technical identifiers such as USB-C, I2C and Open
 
 The tests flag English prose at 26 words per sentence or six sentences per paragraph. These are editorial review thresholds from [Google](https://developers.google.com/style/accessibility) and [GOV.UK](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/). Count English words and sentences with `Intl.Segmenter`. Review any wording change against the implementation and task before updating the fixture. There is no minimum page length. A readability score cannot establish comprehension, as illustrated by [Duffy and Kabance](https://files.eric.ed.gov/fulltext/ED215330.pdf).
 
-The [page stylesheet](../src/docs/pages.css) uses the product fonts and colour roles. The 960 px content width, 72ch prose measure and 24 px section spacing are local layout choices. [USWDS typography](https://designsystem.digital.gov/components/typography/) informs the line measure. At [320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow), keep horizontal scrolling local to the drawing or table. Also check 390 and 1440 px as regression sizes. Provide [keyboard access](https://www.w3.org/WAI/WCAG22/Understanding/keyboard) and a [pointer alternative to dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements).
+The [page stylesheet](../src/docs/pages.css) uses the product fonts and colour roles. The native document column is at most 1000 px wide. Use the Carbon spacing and type metrics listed in the [presentation rules](storybook-presentation.md), including a 24 px gap between sections. [USWDS typography](https://designsystem.digital.gov/components/typography/) informs the line measure. At [320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow), keep horizontal scrolling local to the drawing or table. Also check 390 and 1440 px as regression sizes. Provide [keyboard access](https://www.w3.org/WAI/WCAG22/Understanding/keyboard) and a [pointer alternative to dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements).
 
 Colors reports [normal text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) from 8-bit sRGB pairs. The 4.5∶1 label describes a sampled pair. Check the actual background, text size and [non-text cues](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast) separately. Review incomplete automated checks manually.
 

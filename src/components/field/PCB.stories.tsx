@@ -3,18 +3,17 @@ import { useArgs, useEffect } from "storybook/preview-api"
 import { expect, fn, waitFor } from "storybook/test"
 import { openingKinds } from "@/schematic/pcb"
 import preview from "../../../.storybook/preview"
-import { BoardEditor } from "./BoardEditor"
+import { BoardEditor, BoardSample } from "./BoardEditor"
 import { PCB } from "./PCB"
 import { DrillSections, OpeningSamples, PCBPreview, ProfileSamples, ZoomSamples } from "./PCBPreview"
 import { boardProfiles, initialBoard, isCircular, sampleShapes } from "./pcb-examples"
 
-const examples = { controls: { disable: true } }
+const examples = { layout: "padded" as const, controls: { disable: true } }
 const rectangular = { arg: "circular", truthy: false }
 const dimension = { type: "number", min: Number.MIN_VALUE, step: .1 } as const
 const meta = preview.meta({
   title: "Field/Boards/PCB",
-  component: BoardEditor,
-  parameters: { layout: "padded" },
+  component: BoardSample,
   args: { ...initialBoard, circular: false, onChange: fn() },
   argTypes: {
     onChange: { table: { disable: true } },
@@ -43,7 +42,7 @@ function SelectionExample() {
   </Example>
 }
 
-export const Playground = meta.story({
+const board = meta.story({
   decorators: [(Story, { args }) => {
     const [, updateArgs] = useArgs()
     const circular = isCircular(args.shape)
@@ -56,7 +55,21 @@ export const Playground = meta.story({
     }
     return <Story args={{ ...args, onChange }} />
   }],
-  play: async ({ canvas, canvasElement, args, userEvent }) => {
+})
+
+export const Playground = board.extend({
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll("[data-pcb]")).toHaveLength(1)
+    await expect(canvasElement.querySelectorAll("[data-opening]")).toHaveLength(5)
+  },
+})
+
+export const Editor = board.extend({
+  name: "Opening editor",
+  render: args => <BoardEditor {...args} />,
+  parameters: { layout: "padded" },
+  play: async ({ globals, canvas, canvasElement, args, userEvent }) => {
+    if (!globals.exercise) return
     const circular = isCircular(args.shape)
     const dimension = (name: string) => (canvas.getByRole("spinbutton", { name }) as HTMLInputElement).valueAsNumber
     const width = dimension(circular ? "Board diameter (mm)" : "Board width (mm)")
@@ -95,7 +108,7 @@ export const Profiles = meta.story({
 export const Openings = meta.story({
   name: "Holes and cutouts",
   parameters: examples,
-  render: () => <Example title="Holes and cutouts" description="Choose any of these 21 types in Playground. An edge slot crosses the outline. Breakaway rows use a series of individual drills.">
+  render: () => <Example title="Holes and cutouts" description="Choose any of these 21 types in the opening editor. An edge slot crosses the outline. Breakaway rows use a series of individual drills.">
     <OpeningSamples />
   </Example>,
   play: async ({ canvasElement }) => {
@@ -120,7 +133,8 @@ export const Sections = meta.story({
 export const Selection = meta.story({
   parameters: examples,
   render: () => <SelectionExample />,
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ globals, canvas, canvasElement, userEvent }) => {
+    if (!globals.exercise) return
     const board = canvas.getByRole("button", { name: "Select board" })
     const perimeter = canvasElement.querySelector("[data-perimeter]")
     await expect(perimeter).toHaveAttribute("stroke-width", "3")
@@ -156,7 +170,8 @@ export const Boards = meta.story({
   render: () => <Example title="Board layouts" description="Compare eight reference layouts. Click the substrate to toggle selection. Only Open746I-C includes components. Its mounts and the fourth Nucleo slot are photo estimates.">
     <PCBPreview />
   </Example>,
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ globals, canvas, canvasElement, userEvent }) => {
+    if (!globals.exercise) return
     const board = await canvas.findByRole("button", { name: "Select board" })
     const profile = canvas.getByRole("combobox", { name: "PCB profile" })
     const openings = () => canvasElement.querySelectorAll("[data-opening]")

@@ -1,5 +1,7 @@
+import { GRID } from "@/schematic/grid"
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { useId, useRef, useState } from "react"
-import { Plus, RotateCcw, Trash2 } from "lucide-react"
+import { Plus, Trash2 } from "lucide-react"
 import { PCB } from "./PCB"
 import { initialBoard, isCircular, shapeBoard, sampleShapes, type Outline } from "./pcb-examples"
 import "./board-editor.css"
@@ -65,6 +67,18 @@ function machine(h: Opening) {
   return cut(h.kind, h.x, h.y, h.size, { angle: h.angle, length })
 }
 
+export function BoardSample(args: BoardEditorProps) {
+  const circle = isCircular(args.shape)
+  const width = circle ? args.diameter ?? initialBoard.diameter : args.width ?? initialBoard.width
+  const height = circle ? args.diameter ?? initialBoard.diameter : args.height ?? initialBoard.height
+  const radius = args.radius ?? initialBoard.radius
+  if (![width, height].every(n => Number.isFinite(n) && n > 0) || !Number.isFinite(radius) || radius < 0) {
+    return <p role="alert">Use positive dimensions and a non-negative corner radius.</p>
+  }
+  const profile = shapeBoard({ shape: args.shape, width, height, radius }, pattern.map(machine))
+  return <PCB profile={profile} pxPerMm={Math.min(GRID / MM_PER_CELL, GRID * initialBoard.width / MM_PER_CELL / Math.max(width, height))} label="Board outline and openings" />
+}
+
 export function BoardEditor({ onChange, ...args }: BoardEditorProps) {
   const placementHelp = useId()
   const circle = isCircular(args.shape)
@@ -87,12 +101,6 @@ export function BoardEditor({ onChange, ...args }: BoardEditorProps) {
     setHoles(prev => prev.map((old, j) => i === j ? { ...old, ...patch } : old))
   }
   const adjust = (patch: Partial<Opening>) => change(active, patch)
-  const reset = () => {
-    onChange(initialBoard)
-    setHoles(pattern)
-    select(pattern.length - 1)
-    show(true)
-  }
   const add = () => {
     let x = width / 2
     let y = height / 2
@@ -117,7 +125,6 @@ export function BoardEditor({ onChange, ...args }: BoardEditorProps) {
       <div className="board-heading">
         <strong>Board</strong>
         <span>The preview scales to fit. Resizing keeps openings at the same X and Y.</span>
-        <button className="ref-reset" onClick={reset}><RotateCcw size={14} />Reset</button>
       </div>
       <div className="board-top">
         <label>Outline<select aria-label="Outline" value={args.shape} onChange={e => onChange({ shape: e.target.value as Outline["shape"] })}>

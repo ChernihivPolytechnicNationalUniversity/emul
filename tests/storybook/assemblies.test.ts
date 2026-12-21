@@ -11,7 +11,13 @@ const reviewedParts = new Map<string, readonly string[]>()
 it("publishes each Field component once in its functional group and keeps assemblies separate", () => {
   expect(assemblyNames).toEqual(["ModuleAssembly", "BoardAssembly"])
   expect(sharedParts).toEqual({
-    Boards: ["PCB"], Contacts: ["Pin", "PinHeader"], Connectors: ["DcConnector", "UsbConnector"], Indicators: ["SmdLed"],
+    Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText"], Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"], Connectors: ["DcConnector", "UsbConnector"],
+    Controls: ["Joystick", "PushButton", "SlideSwitch"], Indicators: ["SmdLed"], Packages: ["IcPackage"],
+    Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
+    Protection: ["EsdSuppressor", "Fuse", "Varistor"],
+    Semiconductors: ["ChipDiode", "Transistor"],
+    Sensors: ["Accelerometer"],
+    Timing: ["Crystal"],
   })
   const names = Object.values(fieldGroups).flat()
   expect(new Set(names).size).toBe(names.length)
@@ -26,20 +32,20 @@ it("keeps the reviewed composite peripherals distinct from boards, retired model
   expect(active.map(model => model.id).sort()).toEqual([...moduleModels].sort())
 })
 
-it("requires the shared Pin inside PinHeader, with Docs, Playground and examples", () => {
-  checkParts(["PinHeader"], entries)
+it.each(["PinHeader", "Jumper"])("requires the shared Pin inside %s, with Docs, Playground and examples", part => {
+  checkParts([part], entries)
   const pin = "Field/Contacts/Pin"
   for (const missing of ["docs", "playground", "examples"]) {
     const rest = entries.filter(e => e.title !== pin || (missing === "docs" ? e.type !== "docs" :
       missing === "playground" ? e.name !== "Playground" : e.type === "docs" || e.name === "Playground"))
-    expect(() => checkParts(["PinHeader"], rest), missing).toThrow(/Pin/)
+    expect(() => checkParts([part], rest), missing).toThrow(/Pin/)
   }
   const copy = { id: "field-modules-pin--docs", type: "docs", title: "Field/Modules/Pin" }
   expect(() => checkParts(["Pin"], [...entries, copy])).toThrow(/Pin/)
 })
 
 it("rejects unknown parts, standalone symbols, UI controls, nested assemblies and drawing overrides", () => {
-  for (const part of ["IcPackage", "IcSymbol", "Button", "BoardAssembly", "ModuleAssembly", "path", "toString", "<svg/>"]) {
+  for (const part of ["CustomPackage", "IcSymbol", "Button", "BoardAssembly", "ModuleAssembly", "path", "toString", "<svg/>"]) {
     expect(() => checkParts(["PCB", part], entries), part).toThrow(/part/)
   }
 })

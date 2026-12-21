@@ -1,51 +1,54 @@
-import { useArgs } from "storybook/preview-api"
-import { expect, waitFor } from "storybook/test"
+import { useArgs, useEffect, useRef } from "storybook/preview-api"
+import { expect } from "storybook/test"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { WIRE_COLORS } from "@/schematic/wire-colors"
 import preview from "../../../.storybook/preview"
+import { kinds, states, titles, nodeLabels } from "./pin-controls"
 import { PinPreview, PinConnections, PinElectricalRoles, PinLabels, PinDetail, PinModulePlacement, PinArduinoUno } from "./PinPreview"
 
-const comparison = { controls: { disable: true } }
+const comparison = { layout: "padded" as const, controls: { disable: true } }
 
 const meta = preview.meta({
   title: "Field/Contacts/Pin",
   component: PinPreview,
-  parameters: { layout: "padded", controls: { include: ["Mount", "Label", "Secondary label", "Label side", "Wire colour", "Field zoom (%)"] } },
-  args: { label: "", secondaryLabel: "", labelAt: "right", mount: "Socket", color: "Auto", zoom: 100 },
+  args: { kind: "nc", state: "Free", label: "", secondaryLabel: "", labelAt: "right", mount: "Socket", color: "Auto", zoom: 400 },
   argTypes: {
+    kind: { name: "Contact type", description: "Choose the electrical role. Node fills empty labels with the H405 example.", options: kinds, control: { type: "select", labels: titles } },
+    state: { name: "Connection", description: "Show wire ends or direct contact with a second terminal.", options: states, control: "select" },
     label: { name: "Label", description: "Clear to hide both lines.", control: "text" },
     secondaryLabel: { name: "Secondary label", description: "Appears below the pin name. Clear to keep only the name.", control: "text" },
     labelAt: { name: "Label side", description: "Wires leave room for the label.", options: ["left", "right", "top", "bottom"], control: "inline-radio" },
     mount: { name: "Mount", description: "When wired, a discrete lead loses its circle. Other pins keep their rim.", options: ["Socket", "Package", "Lead"], control: "inline-radio" },
     color: { name: "Wire colour", description: "Auto picks a colour based on the pin’s role.", options: ["Auto", ...WIRE_COLORS], control: "select" },
-    zoom: { name: "Field zoom (%)", description: "The detail view stays at 400%.", control: { type: "range", min: 5, max: 400, step: 5 } },
+    zoom: { name: "Field zoom (%)", description: "Scale the terminal and its labels together.", control: { type: "range", min: 5, max: 400, step: 5 } },
   },
 })
 
-export const Playground = meta.story({
+const contact = meta.story({
   decorators: [(Story, { args }) => {
     const [, updateArgs] = useArgs()
-    return <Story args={{ ...args, onLabelsChange: updateArgs }} />
+    const previous = useRef(args.kind)
+    useEffect(() => {
+      const before = previous.current
+      previous.current = args.kind
+      if (args.kind === before) return
+      if (args.kind === "node" && !args.label && !args.secondaryLabel) updateArgs(nodeLabels)
+      if (before === "node" && args.label === nodeLabels.label && args.secondaryLabel === nodeLabels.secondaryLabel) {
+        updateArgs({ label: "", secondaryLabel: "" })
+      }
+    }, [args, updateArgs])
+    return <Story />
   }],
-  play: async ({ canvasElement, canvas, userEvent }) => {
-    const pick = (name: string) => userEvent.click(canvas.getByRole("button", { name }))
-    const stage = canvasElement.querySelector("figure")!
-    await expect(stage.querySelector("[data-nc]")).toBeInTheDocument()
-    await pick("Digital")
-    await pick("1 wire")
-    await waitFor(() => expect(stage.querySelector("[data-marker]")).toHaveAttribute("stroke", "var(--wire-black)"))
-    await expect(stage.querySelector("[data-nc], [data-junction]")).toBeNull()
-    await pick("2 wires")
-    await waitFor(() => expect(stage.querySelector("[data-pin-junction]")).toBeInTheDocument())
-    await pick("3 wires")
-    await waitFor(() => expect(stage.querySelectorAll("[data-wire]")).toHaveLength(3))
-    await pick("Contact")
-    await waitFor(() => expect(stage.querySelector("[data-marker]")).toHaveClass("fill-foreground"))
-    await pick("Free")
-    await pick("NC")
-    await waitFor(() => expect(stage.querySelector("[data-nc]")).toBeInTheDocument())
+})
+
+export const Playground = contact.extend({
+  play: async ({ canvasElement, args }) => {
+    await expect(canvasElement.querySelectorAll("figure")).toHaveLength(1)
+    if (args.kind === "nc") await expect(canvasElement.querySelector("[data-nc]")).toBeInTheDocument()
   },
 })
+
+export const Comparison = contact.extend({ name: "Scale comparison", args: { zoom: 100 } })
 
 export const Connections = meta.story({
   parameters: comparison,

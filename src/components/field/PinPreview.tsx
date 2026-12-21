@@ -1,40 +1,31 @@
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
+import { useComparison } from "@/docs/comparison"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { resistor } from "@/schematic/components/basic"
 import { ne555 } from "@/schematic/components/ne555"
 import { oledSpi } from "@/schematic/components/oled"
-import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
+import { titles, kinds, states, jtag, rtck } from "./pin-controls"
 import { DIR } from "@/schematic/geometry"
 import { GRID } from "@/schematic/grid"
 import type { PinDef, PinKind, Side } from "@/schematic/types"
 import { autoNetColor, wireColorVar, type WireColorKey } from "@/schematic/wire-colors"
 import { wireNets } from "@/schematic/wires/graph"
 import { fieldDetail } from "./detail"
-import { dotGridStyle } from "./dot-grid"
 import { IcSymbol } from "./IcSymbol"
 import { Pin, type PinProps } from "./Pin"
 import { firstLabelLine, LABEL_LINE_HEIGHT, labelKnockout, labelOrigin, pinLabelPlacement, SECONDARY_LABEL_SCALE } from "./pin-label"
 import { PIN_MARK, PIN_MARK_CELLS } from "./pin-marker"
 import { dotRadius, WIRE_PX } from "./wire-style"
 
-const titles = {
-  digital: "Digital", analog: "Analog", power: "Power", gnd: "Ground", nc: "NC", node: "Node",
-} satisfies Record<PinKind, string>
-const kinds = Object.keys(titles) as PinKind[]
-const jtag = olimexStm32H405.pins.filter(pin => pin.connector === "JTAG")
-const rtck = jtag.find(pin => pin.id === "JTAG-11")!
 const mounts = { Socket: arduinoUno, Package: ne555, Lead: resistor }
-const states = ["Free", "1 wire", "2 wires", "3 wires", "Contact"] as const
 type State = typeof states[number]
 type Controls = {
   kind: PinKind
+  state: State
   mount: keyof typeof mounts
   label?: string
   secondaryLabel?: string
   labelAt?: Side
-  state: State
   color: WireColorKey | "Auto"
   zoom: number
 }
@@ -85,51 +76,15 @@ function Sample({ kind, mount, state, color, zoom, size, label, secondaryLabel, 
 
 const initial: Controls = { kind: "nc", mount: "Socket", color: "Auto", state: "Free", zoom: 100 }
 
-type PreviewControls = Omit<Controls, "kind" | "state"> & {
-  onLabelsChange?: (labels: Pick<Controls, "label" | "secondaryLabel">) => void
-}
-
-export function PinPreview({ onLabelsChange, ...controls }: PreviewControls) {
-  const [selected, setKind] = useState<PinKind>(initial.kind)
-  const [connection, setConnection] = useState<State>(initial.state)
-  const props = { ...controls, kind: selected, state: connection }
-  function selectKind(kind: PinKind) {
-    if (kind === selected) return
-    if (kind === "node" && !controls.label && !controls.secondaryLabel) {
-      onLabelsChange?.({ label: rtck.label, secondaryLabel: rtck.secondaryLabel })
-    } else if (selected === "node" && controls.label === rtck.label && controls.secondaryLabel === rtck.secondaryLabel) {
-      onLabelsChange?.({ label: "", secondaryLabel: "" })
-    }
-    setKind(kind)
-  }
-  const dots = dotGridStyle(GRID, 1)
-  return (
-    <div className="@container mx-auto max-w-3xl bg-background text-center text-sm text-foreground">
-      <div role="group" aria-label="Pin kind" className="grid grid-cols-3 gap-1 p-2 @md:grid-cols-6">
-        {kinds.map(kind => <button key={kind} type="button" aria-label={titles[kind]} aria-pressed={props.kind === kind}
-          className="rounded-lg border border-transparent pb-2 text-xs hover:bg-muted focus-visible:outline-2 aria-pressed:border-foreground aria-pressed:font-semibold"
-          onClick={() => selectKind(kind)}>
-          <Sample {...initial} kind={kind} size={44} zoom={175} />
-          {titles[kind]}
-        </button>)}
-      </div>
-      <div className="grid grid-cols-1 divide-y border-y @md:grid-cols-2 @md:divide-x @md:divide-y-0">
-        {[400, props.zoom].map((zoom, i) =>
-          <figure key={i} className="m-0 flex flex-col items-center justify-center py-3">
-            <div className="flex min-h-36 w-full items-center overflow-x-auto" style={{
-              backgroundImage: dots.backgroundImage, backgroundSize: dots.backgroundSize, backgroundPosition: "center",
-            }}>
-              <Sample {...props} zoom={zoom} size={144} />
-            </div>
-            <figcaption className="mt-1 text-xs tabular-nums">{i ? "Field" : "Detail"} {zoom}%</figcaption>
-          </figure>)}
-      </div>
-      <div role="group" aria-label="Connection" className="flex flex-wrap justify-center gap-1 p-3">
-        {states.map(state => <Button key={state} size="sm" variant={state === props.state ? "default" : "ghost"}
-          aria-pressed={state === props.state} onClick={() => setConnection(state)}>{state}</Button>)}
-      </div>
-    </div>
-  )
+export function PinPreview(props: Controls) {
+  const compare = useComparison()
+  if (!compare) return <figure><Sample {...props} size={GRID * 6} /></figure>
+  return <div className="flex flex-wrap items-center justify-center gap-4 text-center text-xs">
+    {[400, props.zoom].map((zoom, i) => <figure key={i}>
+      <Sample {...props} zoom={zoom} size={GRID * 6} />
+      <figcaption>{i ? "Field" : "Detail"} {zoom}%</figcaption>
+    </figure>)}
+  </div>
 }
 
 type Role = [kind: PinKind, label: string, role: string, style?: "overbar" | "switch" | "lead", secondaryLabel?: string]

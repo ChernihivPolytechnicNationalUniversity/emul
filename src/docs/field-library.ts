@@ -1,9 +1,62 @@
 export const sharedParts = {
-  Boards: ["PCB"],
-  Contacts: ["Pin", "PinHeader"],
+  Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText"],
+  Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"],
   Connectors: ["DcConnector", "UsbConnector"],
+  Controls: ["Joystick", "PushButton", "SlideSwitch"],
   Indicators: ["SmdLed"],
+  Packages: ["IcPackage"],
+  Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
+  Protection: ["EsdSuppressor", "Fuse", "Varistor"],
+  Semiconductors: ["ChipDiode", "Transistor"],
+  Sensors: ["Accelerometer"],
+  Timing: ["Crystal"],
 } as const
+
+type PartName = typeof sharedParts[keyof typeof sharedParts][number]
+type PartPolicy = {
+  status: "approved" | "candidate"
+  requires?: readonly PartName[]
+}
+
+export const partPolicies: Record<PartName, PartPolicy> = {
+  PCB: { status: "approved" },
+  BoardLine: { status: "candidate" },
+  BoardLogo: { status: "candidate" },
+  BoardText: { status: "candidate" },
+  Jumper: { status: "candidate", requires: ["Pin"] },
+  Pin: { status: "approved" },
+  PinHeader: { status: "approved", requires: ["Pin"] },
+  DcConnector: { status: "approved" },
+  UsbConnector: { status: "approved" },
+  Joystick: { status: "candidate" },
+  PushButton: { status: "candidate" },
+  SolderBridge: { status: "approved" },
+  ZeroOhmLink: { status: "approved" },
+  ZeroOhmSelector: { status: "approved" },
+  SlideSwitch: { status: "approved" },
+  IcPackage: { status: "approved" },
+  ChipCapacitor: { status: "approved" },
+  ChipResistor: { status: "approved" },
+  ElectrolyticCan: { status: "approved" },
+  FerriteBead: { status: "approved" },
+  Inductor: { status: "approved" },
+  PolarisedCapacitor: { status: "approved" },
+  ResistorArray: { status: "approved" },
+  TantalumCapacitor: { status: "approved" },
+  Transformer: { status: "approved" },
+  EsdSuppressor: { status: "approved" },
+  Fuse: { status: "approved" },
+  Varistor: { status: "approved" },
+  ChipDiode: { status: "approved" },
+  Transistor: { status: "approved" },
+  Accelerometer: { status: "approved" },
+  Crystal: { status: "approved" },
+  SmdLed: { status: "approved" },
+}
+
+export function partPolicy(name: string): PartPolicy | undefined {
+  return Object.hasOwn(partPolicies, name) ? partPolicies[name as PartName] : undefined
+}
 
 export const assemblyNames = ["ModuleAssembly", "BoardAssembly"] as const
 export type AssemblyName = typeof assemblyNames[number]

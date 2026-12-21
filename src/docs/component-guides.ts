@@ -1,0 +1,356 @@
+type Guide = {
+  purpose: string
+  rules: Record<string, string>
+  controls?: Record<string, string[]>
+}
+
+const placement = ["X offset (mm)", "Y offset (mm)", "Rotation (°)", "Size (%)", "Field zoom (%)"]
+const label = ["Show label", "Label", "Label size (mm)", "Label side", "Gap (mm)", "Along edge (mm)", "Label angle (°)"]
+const printPlacement = "Move the mark from the board centre. The board edge and holes clip the ink. Parts can cover it."
+
+const footprint = ["Width (mm)", "Height (mm)", "Angle (°)"]
+const zero = ["Show zero", "Print scale (%)", "Print angle (°)"]
+const view = ["Field zoom (%)", "Detail"]
+
+const mounted = (dimensions = ["Width (mm)", "Height (mm)"]) => ({
+  Package: [...dimensions, "Case colour", "Angle (°)", "Mirror"],
+  Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
+  Label: label, View: view,
+})
+
+export const guides: Record<string, Guide> = {
+  ChipCapacitor: {
+    purpose: "Place a chip capacitor with two metal ends.",
+    rules: {
+      Terminals: "The two ends have the same shape. Use PolarisedCapacitor for a rectangular package with a positive band and unknown chemistry.",
+      Packages: "Compare C1 on Black Pill, Open746I-C and Netduino.",
+    },
+    controls: mounted(),
+  },
+  ChipResistor: {
+    purpose: "Place a fixed chip resistor and set its printed code.",
+    rules: {
+      Placement: "JMP1 on Open746I-C is a fixed zero-ohm resistor. Use ZeroOhmLink for a removable chip.",
+      Markings: "The code is a surface marking. Editing it leaves the circuit resistance unchanged.",
+    },
+    controls: mounted(),
+  },
+  ElectrolyticCan: {
+    purpose: "Place a round electrolytic capacitor on a square base.",
+    rules: {
+      Polarity: "The stripe identifies the negative terminal. Turning the can moves the stripe and the two printed lines together.",
+      Diameter: "One dimension sets both sides of the base. The lid stays circular.",
+    },
+    controls: mounted(["Diameter (mm)"]),
+  },
+  FerriteBead: {
+    purpose: "Place a ferrite bead with two metal ends and two bands.",
+    rules: {
+      Bands: "The bands distinguish the ferrite body from a chip resistor. Both ends have the same shape.",
+      Packages: "Compare the sizes used on Netduino, Discovery and Uno.",
+    },
+    controls: mounted(),
+  },
+  Inductor: {
+    purpose: "Place an inductor with a circular core and two end contacts.",
+    rules: {
+      Core: "The core stays round when the housing changes shape. Rotating the case moves both contacts.",
+      Packages: "Compare Netduino L1 with the smaller Uno L2.",
+    },
+    controls: mounted(),
+  },
+  PolarisedCapacitor: {
+    purpose: "Place a polarised chip capacitor and align its positive end.",
+    rules: {
+      Polarity: "The band marks the positive end in this drawing. Mirror swaps the ends and keeps the print readable.",
+      Package: "Discovery C22 has a positive terminal on the schematic. The drawing leaves the capacitor chemistry open.",
+    },
+    controls: mounted(),
+  },
+  ResistorArray: {
+    purpose: "Place a resistor network with two rows of terminals.",
+    rules: {
+      Pins: "Choose four or eight terminals. The dot identifies the first pin and moves with the body.",
+      Packages: "Compare the short Netduino packages with the long marked array on Uno.",
+    },
+    controls: mounted(["Width (mm)", "Height (mm)", "Pins"]),
+  },
+  TantalumCapacitor: {
+    purpose: "Place a tantalum capacitor with a positive terminal band.",
+    rules: {
+      Polarity: "The band marks the positive terminal. Mirroring moves the band and keeps the letters readable.",
+      Marking: "Netduino C25 carries a code. The H405 example leaves the body blank.",
+    },
+    controls: mounted(),
+  },
+  Transformer: {
+    purpose: "Place a transformer with two banks of eight leads.",
+    rules: {
+      Leads: "The dot identifies pin one. At low magnification the two banks appear as strips. Zoom in to separate the leads.",
+      Packages: "Compare the two lines on Netduino T1 with the single line on Nucleo U11.",
+    },
+    controls: mounted(),
+  },
+  EsdSuppressor: {
+    purpose: "Place a bidirectional ESD suppressor with two metal ends.",
+    rules: {
+      Terminals: "Both ends have the same appearance. Use ChipDiode for a case with a cathode band.",
+      Orientation: "Turn the body to line up the contacts with the pads.",
+    },
+    controls: mounted(),
+  },
+  Fuse: {
+    purpose: "Place a fuse or resettable PTC in a two-terminal package.",
+    rules: {
+      Markings: "Netduino F1 has a printed letter. The unmarked Uno package has a visible centre strip.",
+      Circuit: "Changing the print leaves the trip behaviour of the circuit unchanged.",
+    },
+    controls: mounted(),
+  },
+  Varistor: {
+    purpose: "Place a bidirectional protection device like Z1 or Z2 on Uno.",
+    rules: {
+      Terminals: "Both ends are equivalent. Rotating the case lines up the terminals with the board pads.",
+      Marking: "The centre patch distinguishes an unprinted varistor at full detail. Adding text replaces the patch.",
+    },
+    controls: mounted(),
+  },
+  ChipDiode: {
+    purpose: "Place a chip diode and align its cathode with the board.",
+    rules: {
+      Polarity: "The band marks the cathode. Mirroring reverses the package while keeping the code readable.",
+      Marking: "Netduino D1 has two lines of print. Uno D1 has one.",
+    },
+    controls: mounted(),
+  },
+  Transistor: {
+    purpose: "Place a transistor package with three or six leads.",
+    rules: {
+      Pins: "The three-lead body has two leads on one side and one opposite. The six-lead body has three on each side.",
+      Index: "The dot follows the first pin. The circuit assigns each lead its function.",
+    },
+    controls: mounted(["Width (mm)", "Height (mm)", "Pins"]),
+  },
+  Accelerometer: {
+    purpose: "Place the LIS302DL accelerometer used at U5 on Discovery.",
+    rules: {
+      Orientation: "The dot identifies pin one. Turn or mirror the case to align it with the board.",
+      Contacts: "Two rows of seven marks represent the fourteen contacts. The actual pads sit underneath the case.",
+    },
+    controls: mounted(),
+  },
+  Crystal: {
+    purpose: "Place a crystal or resonator and set its housing and printed code.",
+    rules: {
+      Housing: "Choose the rounded or rectangular metal case, a ceramic body or a cylinder. The seam and contact positions follow the housing.",
+      Marking: "The rectangular Netduino Y1 carries a code. The oval Uno Y1 has a plain lid.",
+    },
+    controls: mounted(["Width (mm)", "Height (mm)", "Housing"]),
+  },
+  PCB: {
+    purpose: "Set the board size and shape. Use the opening editor to place holes and cutouts.",
+    rules: {
+      Board: "Set width and height in millimetres. Disc and Ring use a single diameter. Rounded also accepts a corner radius.",
+      Openings: "Open the opening editor to add, move or remove cuts. Choose from 21 types. Board definitions also accept custom paths. Ring and Castellated include fixed cuts.",
+      Placement: "X runs right and Y runs down from the top left. Angles turn clockwise. A cut across an edge makes a notch. Overlapping cuts join.",
+      Limits: "Blind and tented vias leave material in place. A cut fully outside the board removes nothing. Changes stay in this preview. It skips clearance and wiring checks.",
+    },
+    controls: { Board: ["Outline", "Board width (mm)", "Board height (mm)", "Board diameter (mm)", "Corner radius (mm)"] },
+  },
+  BoardLine: {
+    purpose: "Place a straight line on the board surface.",
+    rules: {
+      Placement: printPlacement,
+      Dimensions: "Length and width are independent. A zero length hides the line.",
+    },
+    controls: { Print: ["Show line", "Line length (mm)", "Line width (mm)"], Placement: placement },
+  },
+  BoardLogo: {
+    purpose: "Choose a local SVG and position it on the board.",
+    rules: {
+      Placement: printPlacement,
+      File: "Use a static SVG with local shapes and inline attributes. The image stays in this preview. Use Reset controls to restore the εmul mark.",
+      Zoom: "The logo keeps its proportions and disappears below 12 pixels in height.",
+    },
+    controls: { Print: ["Show logo", "SVG file", "Logo height (mm)"], Placement: placement },
+  },
+  BoardText: {
+    purpose: "Place a caption with an optional plate on the board.",
+    rules: {
+      Placement: printPlacement,
+      Contacts: "Use Show plate in Ground markings to switch the GND background on or off. Two contacts can share one label and keep separate connections.",
+      Zoom: "The caption and plate disappear together below seven pixels of text height.",
+    },
+    controls: { Print: ["Show text", "Text", "Text size (mm)", "Show plate"], Placement: placement },
+  },
+  IcPackage: {
+    purpose: "Place an IC body, its terminals and a readable marking on a board.",
+    rules: {
+      Package: "The pin count belongs to the package. The board defines the signals.",
+      Zoom: "Dense four-sided packages use fewer marks to keep the gaps visible. Auto merges each row into a strip when the marks get too close.",
+      Marking: "The pin one mark follows the case. Set the orientation of the print separately.",
+    },
+    controls: {
+      Package: ["Layout", "Width (mm)", "Height (mm)", "Pins", "Angle (°)", "Mirror", "Case colour"],
+      Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
+      Label: label, View: view,
+    },
+  },
+  SlideSwitch: {
+    purpose: "Click the grip or press Space or Enter to change the switch position.",
+    rules: {
+      Travel: "Position B is on the right before mirroring and rotation. The grip stays in place after release.",
+      Leads: "Choose the visible terminal count to match the package. Both packages have two positions.",
+      Placement: "Packages shows the three switches on Open746I-C and the signals selected in each position.",
+    },
+    controls: {
+      Switch: ["Width (mm)", "Height (mm)", "Leads", "Angle (°)", "Mirror", "Start in B"],
+      Label: label, View: view,
+    },
+  },
+  SolderBridge: {
+    purpose: "Join or separate solder pads directly on the footprint.",
+    rules: {
+      Pads: "Two pads can be open or closed. On three pads the middle pad joins one neighbour at a time.",
+      Interaction: "Click the bridge or use Space or Enter to change the joint. The pads have no wire sockets.",
+    },
+    controls: { Footprint: [...footprint, "Mirror", "Pads", "Start closed or right"], Label: label, View: view },
+  },
+  ZeroOhmLink: {
+    purpose: "Fit or remove a zero-ohm resistor across two pads.",
+    rules: {
+      Interaction: "Click the link or use Space or Enter. Removing the chip uncovers both pads.",
+      Marking: "The zero belongs to the chip. The board label stays in place.",
+    },
+    controls: { Footprint: [...footprint, "Start fitted"], Print: zero, Label: label, View: view },
+  },
+  ZeroOhmSelector: {
+    purpose: "Move a zero-ohm resistor between two adjacent pairs of pads.",
+    rules: {
+      Interaction: "Click the footprint or use Space or Enter to switch pairs. The centre pad is always covered.",
+      Marking: "The zero moves with the chip. The caption belongs to the board.",
+    },
+    controls: { Footprint: [...footprint, "Mirror", "Start on right"], Print: zero, Label: label, View: view },
+  },
+  Joystick: {
+    purpose: "Tilt the stick or press its centre to close a contact.",
+    rules: {
+      Interaction: "Use the arrow keys to tilt and Space or Enter to press the centre. Release to return to neutral.",
+      Geometry: "The cap and the centre press target have independent sizes.",
+      Bounce: "Open Bounce to inspect simulated contact closures and openings.",
+    },
+    controls: {
+      Contact: ["Direction", "Cap diameter (mm)", "Centre radius (mm)", "Rotation (°)"],
+      Markings: ["Show arrows", "Show labels", "Label size (mm)", "Label gap (mm)", "Up label", "Right label", "Left label", "Down label"],
+      View: ["Field zoom (%)", "Detail"],
+    },
+  },
+  PushButton: {
+    purpose: "Set the case and actuator dimensions, then hold the button to press it.",
+    rules: {
+      Interaction: "Press with the pointer, Space or Enter. Hold down keeps the button pressed after release.",
+      Markings: "Print moves with the actuator. The label stays beside the case and has its own size and angle.",
+      Limits: "The preview shows motion only. The circuit determines polarity and contact bounce.",
+    },
+    controls: {
+      Case: ["Case width (mm)", "Case height (mm)", "Mount", "Leads", "Angle (°)"],
+      Actuator: ["Shape", "Actuator colour", "Actuator width (mm)", "Actuator height (mm)", "Hold down"],
+      Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
+      Label: label,
+      View: ["Field zoom (%)", "Detail"],
+    },
+  },
+  Jumper: {
+    purpose: "Click a cap to remove it or a free post to fit the cap there.",
+    rules: {
+      Interaction: "Use Tab to reach a pair and Space or Enter to toggle it.",
+      Routing: "The power block accepts one cap. Each column of the dual selector has its own cap.",
+      Access: "Use Double for two independent caps. Assign a contact to a post to reveal its pin when uncovered. See Open746I-C POWER JMP.",
+    },
+    controls: {
+      Posts: ["Post layout", "Pitch (mm)", "Angle (°)", "Mirror", "Start fitted", "Left cap", "Right cap", "Second cap"],
+      Contacts: ["Post 1", "Post 2", "Post 3", "Post 4", "Pair post 1", "Pair post 2", "Rail label", "Left label", "Right label", "Post label size (mm)"],
+      Label: label,
+      View: ["Field zoom (%)", "Detail"],
+    },
+  },
+  Pin: {
+    purpose: "Choose a contact type, then add wires to compare connection marks.",
+    rules: {
+      Labels: "The second line describes the actual circuit. Enter it explicitly. Clearing the name hides both lines.",
+      Connections: "A discrete lead loses its circle when wired. A socket keeps the rim. NC marks an unused contact.",
+    },
+    controls: { Contact: ["Contact type", "Connection", "Mount", "Label", "Secondary label", "Label side", "Wire colour", "Field zoom (%)"] },
+  },
+  PinHeader: {
+    purpose: "Choose a pin bank, then select a contact to inspect its signal and number.",
+    rules: {
+      Labels: "Give each bank a visible name on a board. Leave it blank to inspect the contacts by themselves.",
+      Placement: "Bracket positions count from one and include both endpoints. Rotation and mirroring preserve the pinout.",
+    },
+    controls: {
+      Labels: ["Pin bank", "Group name", "Name position", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Label side", "Table lines", "Shared positions"],
+      Rows: ["Row names", "Row name position", "Pin numbers", "Pin 1 mark", "Row spacing (cells)"],
+      View: ["Rotation", "Mirror", "Field zoom (%)"],
+    },
+  },
+  SmdLed: {
+    purpose: "Set the current to see the brightness of a surface-mounted LED.",
+    rules: {
+      Brightness: "Current drives the main preview. Use Manual brightness to compare the artwork at a fixed light level.",
+      Scale: "Auto changes the package detail with field zoom. The off state keeps the body visible.",
+    },
+    controls: {
+      Light: ["Current (mA)", "Forward voltage (V)", "Emission colour", "On"],
+      Package: ["Body length (mm)", "Package angle (°)"],
+      Label: label,
+      View: ["Field zoom (%)", "Detail"],
+    },
+  },
+  IcSymbol: {
+    purpose: "Choose a model to inspect its package, pin numbers and wire exits.",
+    rules: {
+      Orientation: "Rotate the symbol or mirror it without changing the signal assigned to a pin.",
+      Displays: "The screen and LED examples use a sample frame. Live firmware is outside this preview.",
+    },
+    controls: {
+      Model: ["Model", "Pin numbers", "Wires", "Rotation (°)", "Mirror", "Zoom", "Text scale"],
+      Display: ["Sample frame", "First line", "Second line"],
+    },
+  },
+  UsbConnector: {
+    purpose: "Select the USB socket to plug or unplug the cable.",
+    rules: {
+      Placement: "Point the socket mouth outwards. Allow space beyond the board edge for the cable.",
+      Signals: "Serial pins show where TX and RX connect. Plugging in the cable here changes the drawing only.",
+    },
+    controls: { Cable: ["Connector", "Board edge", "Plugged in at start", "Serial pins", "Show label", "Label", "Field zoom (%)"] },
+  },
+  DcConnector: {
+    purpose: "Select the barrel jack to plug or unplug the DC cable.",
+    rules: {
+      Placement: "Place the mouth on a board edge with room for the plug outside the outline.",
+      Polarity: "This example connects the centre to VIN and the sleeve to GND. The preview shows the plug state only.",
+    },
+    controls: { Cable: ["Connector", "Board edge", "Plugged in at start", "Field zoom (%)"] },
+  },
+  Button: {
+    purpose: "Use a button for a single action such as starting a simulation.",
+    rules: {
+      Label: "Use a verb that names the action. Give an icon-only button an accessible name.",
+      Keyboard: "Press Enter or Space to activate a focused button. Disabled buttons ignore activation.",
+    },
+    controls: { Button: ["Label", "Variant", "Size", "Disabled"] },
+  },
+  Popover: {
+    purpose: "Open Pin details to inspect a signal without leaving the field.",
+    rules: {
+      Dismissal: "Press Escape to close the popover and return focus to the trigger.",
+    },
+  },
+}
+
+export function controlsFor(name: string) {
+  const groups = guides[name].controls
+  return groups ? { include: Object.values(groups).flat() } : { disable: true }
+}

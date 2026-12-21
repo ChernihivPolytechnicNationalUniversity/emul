@@ -12,11 +12,11 @@ function offset(side: Side, distance: number): [number, number] {
   return [side === "left" ? -distance : side === "right" ? distance : 0, side === "top" ? -distance : side === "bottom" ? distance : 0]
 }
 
-function usb(connector: UsbConnectorKind, side: Side, label: string, x = 0, y = 0): UsbPart {
+export function usb(connector: UsbConnectorKind, side: Side, label: string, x = 0, y = 0): UsbPart {
   return { type: "usb", id: `${connector}-${side}-${x}-${y}`, label, connector, side, x, y }
 }
 
-function dc(connector: DcConnectorKind, side: Side, x = 0, y = 0): DcPart {
+export function dc(connector: DcConnectorKind, side: Side, x = 0, y = 0): DcPart {
   return dcJack({ id: `${connector}-${side}-${x}-${y}`, label: DC_KINDS[connector].name, connector, side, x, y, centre: "VIN", sleeve: "GND", volts: "9 V" }).part
 }
 
@@ -38,3 +38,8 @@ export const dcExamples = {
   allKinds: dcKinds.map((kind, i) => dc(kind, "left", 0, i * 5)),
   fourSides: sides.map(side => dc("dc35135", side, ...offset(side, 12))),
 }
+
+export const cableControls = {
+  side: { name: "Board edge", control: "inline-radio", options: ["left", "right", "top", "bottom"], description: "Point the mouth outwards on the selected edge." },
+  zoom: { name: "Field zoom (%)", control: { type: "range", min: 10, max: 200, step: 1 }, description: "Resize the socket and the cable together." },
+} as const

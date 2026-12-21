@@ -1,47 +1,21 @@
+import { useComparison } from "@/docs/comparison"
 import { useRef, useState } from "react"
-import { Button } from "@/components/ui/button"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
-import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
+import { examples, type headerPreset } from "./pin-header-controls"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { weactBlackpillF411 } from "@/schematic/components/weact-blackpill"
 import { GRID } from "@/schematic/grid"
 import { contactNumber, orientHeader, validateHeader, validHeaderSpan, type Header, type HeaderPin, type HeaderRotation, type Numbering } from "@/schematic/pin-header"
-import { dotGridStyle } from "./dot-grid"
 import { BoardHeaderDetail } from "./OpenHeaderBoard"
 import { PinHeader } from "./PinHeader"
-import { boardHeaders, cortexDebug, headerExample, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega, type HeaderExample } from "./pin-header-catalogue"
+import { boardHeaders, cortexDebug, headerExample, moduleHeaders, oneWire, powerBanks, servoBank, xmega, type HeaderExample } from "./pin-header-catalogue"
 
-const power = headerExample(open746ic, "CN2")
-const ext2 = headerExample(olimexStm32H405, "EXT2")
-const jtag = headerExample(olimexStm32H405, "JTAG")
-const i2c = headerExample(open746ic, "P4")
-const eth = headerExample(open746ic, "P11")
-const sai = headerExample(open746ic, "P9")
+const { POWER: power, EXT2: ext2, JTAG: jtag, I2C: i2c, ETH: eth, SAI1: sai } = examples
 const uno = headerExample(arduinoUno, "POWER")
-const examples = {
-  POWER: power, JTAG: jtag, EXT2: ext2, I2C: i2c, ETH: eth, SAI1: sai, SWD: cortexDebug, "1-Wire": oneWire, PWM: servoBank, UART: uartBank,
-}
-
-function headerPreset(example: keyof typeof examples) {
-  const header = examples[example]
-  const [bracketStart, bracketEnd] = header.span ?? [1, header.rows[0].length]
-  const { table } = header
-  return {
-    example, bracketStart, bracketEnd,
-    labels: table ? "Table" as const : "Inline" as const,
-    labelSide: table?.side ?? header.labelSide ?? "Right",
-    tableFrame: table?.frame ?? "Outline",
-    sharedPositions: header.rows[0].flatMap((pin,j) =>
-      header.layout === "shared" || table?.merge?.some(group => group.includes(pin.id)) ? [j+1] : []).join(", "),
-    rowNamesAt: header.rowNamesAt ?? "End",
-    rowNames: header.rowNames?.join(", ") ?? "",
-  }
-}
 
 type Preset = ReturnType<typeof headerPreset>
-type Controls = Preset & {
-  onExampleChange?: (preset: Preset) => void
+type Controls = { example: keyof typeof examples } & Preset & {
   name?: string
   placement: "Bracket" | "Start" | "End"
   stagger: boolean
@@ -65,41 +39,16 @@ function sharedGroups(header: Header, requested: string) {
   })
 }
 
-function Preview({ header, caption, placement, scale, selected, onSelect, numbers, markFirst }: {
-  header: Header
-  caption: string
-  placement: Controls["placement"]
-  scale: number
-  selected?: string
-  numbers: boolean
-  markFirst: boolean
-  onSelect: (pin: HeaderPin) => void
-}) {
-  const grid = GRID * scale
-  const dots = dotGridStyle(GRID, Math.min(1, scale))
-  return <figure className="m-0 flex min-w-[min(16rem,100%)] max-w-full flex-auto flex-col bg-background">
-    <div className="flex min-h-72 flex-1 items-center overflow-auto p-3" style={{
-      backgroundImage: dots.backgroundImage, backgroundSize: dots.backgroundSize, backgroundPosition: "center",
-    }}>
-      <div className="mx-auto">
-        <PinHeader header={header} grid={grid} caption={caption} placement={placement} selected={selected} onSelect={onSelect} numbers={numbers} markFirst={markFirst} />
-      </div>
-    </div>
-    <figcaption className="p-2 text-center text-xs tabular-nums">{Math.round(scale * 100)}%</figcaption>
-  </figure>
-}
-
 export function PinHeaderPreview(props: Controls) {
   return <HeaderDemo key={props.example} {...props} />
 }
 
 function HeaderDemo(props: Controls) {
-  const { example, onExampleChange, name = "", placement, rotation, mirror, rowPitch, zoom, numbers, markFirst } = props
-  const [active, choose] = useState(example)
+  const { example, name = "", placement, rotation, mirror, rowPitch, zoom, numbers, markFirst } = props
+  const compare = useComparison()
   const [pin, select] = useState<HeaderPin>()
-  const source = examples[active]
-  const { labels, labelSide, tableFrame, sharedPositions, rowNames, rowNamesAt, bracketStart, bracketEnd } =
-    active === example ? props : headerPreset(active)
+  const source = examples[example]
+  const { labels, labelSide, tableFrame, sharedPositions, rowNames, rowNamesAt, bracketStart, bracketEnd } = props
   const count = source.rows[0].length
   const span = placement === "Bracket" ? [bracketStart, bracketEnd] as const : source.span
   const invalid = span && !validHeaderSpan(span, count)
@@ -128,24 +77,17 @@ function HeaderDemo(props: Controls) {
   }
   const header = orientHeader(base, rotation, mirror)
   const position = placement === "Bracket" || rotation === 0 || rotation === 270 ? placement : placement === "Start" ? "End" : "Start"
-  function change(key: Preset["example"]) {
-    choose(key)
-    select(undefined)
-    onExampleChange?.(headerPreset(key))
-  }
   const pick = (p: HeaderPin) => select(pin?.id === p.id ? undefined : p)
   const details = pin && [...new Set([pin.id, pin.signal ?? pin.label, pin.mcu, pin.secondaryLabel].filter(Boolean))]
-  return <div className="@container mx-auto max-w-3xl bg-background text-sm text-foreground">
-    <div role="group" aria-label="Header examples" className="flex flex-wrap justify-center gap-1 p-3">
-      {(Object.keys(examples) as (keyof typeof examples)[]).map(key =>
-        <Button key={key} variant={active === key ? "default" : "ghost"} size="sm" aria-pressed={active === key}
-          onClick={() => change(key)}>{key}</Button>)}
-    </div>
+  return <div className="text-center text-sm">
     {invalid && <p role="alert" className="pb-3 text-center text-xs">Use positions 1 to {count}. The end can’t be before the start.</p>}
     {warning && <p role="alert" className="pb-3 text-center text-xs">{warning}</p>}
-    <div className="flex flex-wrap gap-px border-t bg-border">
-      {[1.75, zoom / 100].map((scale,i) => <Preview key={i} header={header} caption={invalid ? "" : name} scale={scale} placement={position}
-        selected={pin?.id} onSelect={pick} numbers={numbers} markFirst={markFirst} />)}
+    <div className="flex flex-wrap items-center justify-center gap-4">
+      {(compare ? [1.75, zoom / 100] : [zoom / 100]).map((scale,i) => <figure key={i} className="w-fit">
+        <PinHeader header={header} grid={GRID * scale} caption={invalid ? "" : name} placement={position}
+          selected={pin?.id} onSelect={pick} numbers={numbers} markFirst={markFirst} />
+        {compare && <figcaption>{Math.round(scale * 100)}%</figcaption>}
+      </figure>)}
     </div>
     {details && <output className="flex flex-wrap justify-center gap-3 border-t p-2 font-mono text-xs">
       {details.map(text => <span key={text}>{text}</span>)}

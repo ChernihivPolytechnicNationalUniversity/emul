@@ -1,7 +1,7 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import approved from './approved-text.json'
-import { review } from './review'
+import { review, inspectGroup } from './review'
 import { catalogue } from './catalogue'
 import { openPage, visit } from './library'
 
@@ -21,7 +21,7 @@ afterAll(async () => browser?.close())
 
 const content = () => page.locator('#storybook-docs .sbdocs-content')
 const stage = () => content().locator('.ref-preview .sb-story')
-const switchGroup = (name: string) => content().getByRole('group', { name: 'Control group' }).getByRole('button', { name }).click()
+const switchGroup = (name: string) => inspectGroup(content(), name)
 
 const example = (id: string) => visit(sample, id)
 
@@ -49,6 +49,12 @@ it('follows the assembly guide to the same PinHeader story for both module pinou
 describe('Field/Boards/PCB', () => {
   it('fits the Open746I-C connectors and toggles only the PCB selection', async () => {
     const layouts = await example('field-boards-pcb--boards')
+    const profile = layouts.getByRole('combobox', { name: 'PCB profile' })
+    expect(await profile.inputValue()).toBe('Open746I-C')
+    await profile.selectOption('Nucleo-F429ZI')
+    await expect.poll(() => layouts.locator('[data-opening="Edge slot"]').count()).toBe(2)
+    await profile.selectOption('Open746I-C')
+    await expect.poll(() => layouts.locator('[data-opening]').count()).toBe(8)
     const viewport = layouts.getByRole('region', { name: 'PCB preview' })
     const board = viewport.getByRole('button', { name: 'Select board' })
     await board.waitFor()
@@ -73,12 +79,38 @@ describe('Field/Boards/PCB', () => {
     await expect.poll(() => viewport.locator('[data-opening=Mount]').count()).toBe(8)
   })
 
-  it('resizes the board in millimetres without moving or scaling the openings', async () => {
+  it('resizes the primary PCB in Controls, switches to a diameter and resets its dimensions', async () => {
     const docs = await visit(page, 'field-boards-pcb--docs')
+    const field = (key: string) => docs.locator(`.field-controls input[name="${key}"]`)
+    const outline = docs.getByRole('combobox', { name: 'Outline' })
+    const size = () => stage().locator('[data-pcb]').getAttribute('viewBox')
+    await field('width').fill('80.5')
+    await field('height').fill('50')
+    await expect.poll(size).toBe('0 0 80.5 50')
+    const toggle = docs.locator('.ref-preview .docblock-code-toggle')
+    await toggle.click()
+    const code = docs.locator('.ref-preview pre').first()
+    await expect.poll(() => code.textContent()).toContain('width={80.5}')
+    expect(await code.textContent()).toMatch(/import .*BoardSample.* from/)
+    expect(await code.textContent()).toContain('height={50}')
+    expect(await code.textContent()).not.toMatch(/useArgs|updateArgs|isCircular/)
+    await toggle.click()
+    await outline.selectOption('Ring')
+    await field('diameter').fill('60.25')
+    await expect.poll(size).toBe('0 0 60.25 60.25')
+    expect(await field('width').count()).toBe(0)
+    expect(await stage().locator('[data-opening]').count()).toBe(6)
+    await docs.getByRole('button', { name: 'Reset controls' }).click()
+    await expect.poll(size).toBe('0 0 64 42')
+    expect(await stage().locator('[data-opening]').count()).toBe(5)
+  })
+
+  it('resizes the board in millimetres without moving or scaling the openings', async () => {
+    const docs = await visit(page, 'field-boards-pcb--editor')
     const board = docs.getByRole('group', { name: 'Board dimensions' })
     const input = (label: string) => board.getByLabel(label + ' (mm)', { exact: true })
     const outline = board.getByLabel('Outline')
-    const image = stage().locator('[data-pcb]')
+    const image = docs.locator('[data-pcb]')
     const size = () => image.getAttribute('viewBox')
     const cuts = () => image.locator('mask path').evaluateAll(paths => paths.map(p => [p.getAttribute('d'), p.getAttribute('transform')]))
     await expect.poll(size).toBe('0 0 64 42')
@@ -90,14 +122,6 @@ describe('Field/Boards/PCB', () => {
     await expect.poll(size).toBe('0 0 80.5 50')
     await expect.poll(() => image.locator('[data-perimeter]').getAttribute('d')).toContain('a5 5')
     expect(await cuts()).toEqual(initial)
-    const toggle = docs.locator('.ref-preview .docblock-code-toggle')
-    await toggle.click()
-    const code = docs.locator('.ref-preview pre').first()
-    await expect.poll(() => code.textContent()).toContain('width={80.5}')
-    expect(await code.textContent()).toContain('height={50}')
-    expect(await code.textContent()).toMatch(/import .*BoardEditor.* from/)
-    expect(await code.textContent()).not.toMatch(/useArgs|updateArgs|isCircular/)
-    await toggle.click()
     await image.click({ position: { x: 25, y: 25 } })
     expect(await image.getAttribute('data-selected')).toBe('false')
     expect(await image.getByRole('button').count()).toBe(0)
@@ -115,13 +139,14 @@ describe('Field/Boards/PCB', () => {
     await outline.selectOption('Shield')
     await expect.poll(size).toBe('0 0 80.5 50')
     expect(await input('Corner radius').count()).toBe(0)
-    await board.getByRole('button', { name: 'Reset' }).click()
+    await input('Board width').fill('64')
+    await input('Board height').fill('42')
     await expect.poll(size).toBe('0 0 64 42')
     expect(await cuts()).toEqual(initial)
   })
 
   it('moves one slot by drag, arrow and exact coordinates, supports removing every opening and adding one again', async () => {
-    const docs = await visit(page, 'field-boards-pcb--docs')
+    const docs = await visit(page, 'field-boards-pcb--editor')
     const slot = docs.getByRole('button', { name: 'Move opening 5' })
     const x = docs.getByLabel('X (mm)', { exact: true })
     const y = docs.getByLabel('Y (mm)', { exact: true })
@@ -139,21 +164,21 @@ describe('Field/Boards/PCB', () => {
     await y.fill('21.5')
     await docs.getByLabel('Length (mm)').fill('18')
     await docs.getByLabel('Angle (°)').fill('30')
-    const opening = stage().locator('[data-opening="Slot"]')
+    const opening = docs.locator('[data-opening="Slot"]')
     await expect.poll(() => opening.getAttribute('transform')).toContain('translate(0 21.5) rotate(30)')
     expect(await opening.locator('path').first().getAttribute('d')).toContain('h14')
     await docs.getByLabel('Type', { exact: true }).selectOption('Keyhole')
-    await expect.poll(() => stage().locator('[data-opening=Keyhole]').count()).toBe(1)
+    await expect.poll(() => docs.locator('[data-opening=Keyhole]').count()).toBe(1)
     for (let n = 4; n >= 0; n--) {
       await docs.getByRole('button', { name: 'Remove opening' }).click()
-      expect(await stage().locator('[data-opening]').count()).toBe(n)
+      expect(await docs.locator('[data-opening]').count()).toBe(n)
     }
     await docs.getByRole('button', { name: 'Add opening' }).click()
-    expect(await stage().locator('[data-opening=Mount]').count()).toBe(1)
+    expect(await docs.locator('[data-opening=Mount]').count()).toBe(1)
   })
 
   it('keeps every contour and cut available and describes the active machining operation', async () => {
-    const docs = await visit(page, 'field-boards-pcb--docs')
+    const docs = await visit(page, 'field-boards-pcb--editor')
     const copy = approved['field-boards-pcb']
     const type = docs.getByRole('combobox', { name: 'Type', exact: true })
     const outline = docs.getByRole('combobox', { name: 'Outline' })
@@ -166,12 +191,12 @@ describe('Field/Boards/PCB', () => {
     expect(await outline.locator('option').allTextContents()).toEqual(copy.outline)
     for (const kind of copy.opening) {
       await type.selectOption(kind)
-      await expect.poll(() => stage().locator('[data-opening]').last().getAttribute('data-opening')).toBe(kind)
+      await expect.poll(() => docs.locator('[data-opening]').last().getAttribute('data-opening')).toBe(kind)
       await collect()
     }
     for (const shape of copy.outline) {
       await outline.selectOption(shape)
-      await expect.poll(() => stage().locator('[data-opening]').count()).toBe(shape === 'Castellated' ? 21 : shape === 'Ring' ? 6 : 5)
+      await expect.poll(() => docs.locator('[data-opening]').count()).toBe(shape === 'Castellated' ? 21 : shape === 'Ring' ? 6 : 5)
       await collect()
     }
     await docs.getByLabel('X (mm)', { exact: true }).fill('-1')
@@ -212,6 +237,11 @@ describe('Field/Boards/PCB', () => {
 })
 
 describe('Field/Contacts/PinHeader', () => {
+  const pick = async (name: string) => {
+    const bank = content().getByRole('combobox', { name: 'Pin bank' })
+    await bank.focus()
+    await bank.selectOption(name)
+  }
   beforeEach(async () => {
     await visit(page, 'field-contacts-pinheader--docs')
     await stage().locator('figure').first().waitFor()
@@ -228,8 +258,8 @@ describe('Field/Contacts/PinHeader', () => {
     expect.soft(await captions.count()).toBe(0)
     expect.soft(await brackets.count()).toBe(0)
     await name.fill('POWER')
-    await expect.poll(() => captions.allTextContents()).toEqual(['POWER', 'POWER'])
-    expect(await brackets.count()).toBe(2)
+    await expect.poll(() => captions.allTextContents()).toEqual(['POWER'])
+    expect(await brackets.count()).toBe(1)
     await name.fill('   ')
     await expect.poll(() => captions.count()).toBe(0)
     expect(await brackets.count()).toBe(0)
@@ -273,34 +303,33 @@ describe('Field/Contacts/PinHeader', () => {
       const { y, height } = (node as SVGGraphicsElement).getBBox()
       return [y + 1, y + height]
     }))
-    const pick = (name: string) => preview.getByRole('button', { name, exact: true }).click()
     expect(await first.inputValue()).toBe('4')
     expect(await last.inputValue()).toBe('8')
     await name.fill('POWER')
-    await expect.poll(range).toEqual([[4,8], [4,8]])
+    await expect.poll(range).toEqual([[4,8]])
     await first.fill('2')
     await last.fill('5')
-    await expect.poll(range).toEqual([[2,5], [2,5]])
+    await expect.poll(range).toEqual([[2,5]])
     await switchGroup('View')
     await controls.getByRole('radio', { name: '90°', exact: true }).check()
     await switchGroup('Labels')
-    await expect.poll(range).toEqual([[4,7], [4,7]])
+    await expect.poll(range).toEqual([[4,7]])
     await last.fill('2')
-    await expect.poll(range).toEqual([[7,7], [7,7]])
+    await expect.poll(range).toEqual([[7,7]])
     await last.fill('1')
     await expect.poll(() => preview.getByRole('alert').count()).toBe(1)
     expect(await range()).toEqual([])
     await pick('I2C')
     await expect.poll(() => last.inputValue()).toBe('5')
     await expect.poll(() => first.inputValue()).toBe('1')
-    await expect.poll(range).toEqual([[1,5], [1,5]])
+    await expect.poll(range).toEqual([[1,5]])
     expect(await preview.getByRole('alert').count()).toBe(0)
     await controls.getByRole('radio', { name: 'End', exact: true }).check()
     await expect.poll(() => first.count()).toBe(0)
     expect(await last.count()).toBe(0)
     expect(await range()).toEqual([])
     await controls.getByRole('radio', { name: 'Bracket', exact: true }).check()
-    await expect.poll(range).toEqual([[1,5], [1,5]])
+    await expect.poll(range).toEqual([[1,5]])
     await name.fill('')
     await expect.poll(range).toEqual([])
     await switchGroup('View')
@@ -327,32 +356,41 @@ describe('Field/Contacts/PinHeader', () => {
 
   it('keeps the long EXT2 supply inside its own cell at both scales without shrinking neighbouring signals', async () => {
     const examples = stage()
-    await examples.getByRole('button', { name: 'EXT2', exact: true }).click()
-    await expect.poll(() => examples.locator('[data-cell="EXT2-23"]').count()).toBe(2)
-    const results = await examples.locator('[data-header="EXT2"]').evaluateAll(headers => headers.map(header => {
-      const cell = (n: number) => header.querySelector<SVGGElement>(`[data-cell="EXT2-${n}"]`)!
-      const text = (n: number) => cell(n).querySelector('text')!
-      const font = (n: number) => Number(text(n).getAttribute('font-size'))
-      const box = cell(23).querySelector('rect')!.getBoundingClientRect()
-      const label = text(23).getBoundingClientRect()
-      return {
-        signal: text(23).textContent,
-        count: header.querySelectorAll('[data-cell]').length,
-        smaller: font(23) > 0 && font(23) < font(24),
-        normal: font(24) === font(1) && font(1) === font(26),
-        inside: label.left > box.left && label.right < box.right && label.top > box.top && label.bottom < box.bottom,
-      }
-    }))
+    await pick('EXT2')
+    await expect.poll(() => examples.locator('[data-cell="EXT2-23"]').count()).toBe(1)
+    const results = []
+    for (const zoom of [100,175]) {
+      await content().locator('.field-controls [name="zoom"]').fill(String(zoom))
+      await expect.poll(() => examples.locator('[data-header="EXT2"] [data-marker]').first().evaluate(el => el.getBoundingClientRect().width)).toBeCloseTo(9.6 * zoom / 100, 1)
+      results.push(...await examples.locator('[data-header="EXT2"]').evaluateAll(headers => headers.map(header => {
+        const cell = (n: number) => header.querySelector<SVGGElement>(`[data-cell="EXT2-${n}"]`)!
+        const text = (n: number) => cell(n).querySelector('text')!
+        const font = (n: number) => Number(text(n).getAttribute('font-size'))
+        const box = cell(23).querySelector('rect')!.getBoundingClientRect()
+        const label = text(23).getBoundingClientRect()
+        return {
+          signal: text(23).textContent,
+          count: header.querySelectorAll('[data-cell]').length,
+          smaller: font(23) > 0 && font(23) < font(24),
+          normal: font(24) === font(1) && font(1) === font(26),
+          inside: label.left > box.left && label.right < box.right && label.top > box.top && label.bottom < box.bottom,
+        }
+      })))
+    }
     expect(results).toEqual(Array(2).fill({ signal: '+5V_USB', count: 26, smaller: true, normal: true, inside: true }))
-    await examples.getByRole('button', { name: 'POWER', exact: true }).click()
+    await pick('POWER')
     await expect.poll(() => examples.locator('[data-table]').count()).toBe(0)
   })
 
   it('keeps mixed ETH cells aligned with their pins through all rotations, mirrors and table settings', async () => {
     const preview = stage()
     const controls = content().locator('.docblock-argstable')
-    const pick = (name: string) => preview.getByRole('button', { name, exact: true }).click()
-    const radio = (name: string) => controls.getByRole('radio', { name, exact: true }).check()
+    const radio = async (name: string) => {
+      const field = controls.getByRole('radio', { name, exact: true })
+      await field.scrollIntoViewIfNeeded()
+      await field.click()
+      await expect.poll(() => field.isChecked(), { message: name }).toBe(true)
+    }
     const toggle = (name: string, value: boolean) =>
       controls.locator(`label:has(input[name="${name}"])`).getByText(value ? 'True' : 'False', { exact: true }).click()
     const sample = preview.locator('figure').first()
@@ -442,8 +480,12 @@ describe('Field/Contacts/PinHeader', () => {
     const stageView = stage()
     const controls = content().locator('.docblock-argstable')
     const sample = stageView.locator('figure').first()
-    const pick = (name: string) => stageView.getByRole('button', { name, exact: true }).click()
-    const radio = (name: string) => controls.getByRole('radio', { name, exact: true }).check()
+    const radio = async (name: string) => {
+      const field = controls.getByRole('radio', { name, exact: true })
+      await field.scrollIntoViewIfNeeded()
+      await field.click()
+      await expect.poll(() => field.isChecked(), { message: name }).toBe(true)
+    }
     const shared = controls.locator('textarea[name="sharedPositions"]')
     const names = controls.locator('textarea[name="rowNames"]')
     const last = controls.locator('input[name="bracketEnd"]')
@@ -477,7 +519,7 @@ describe('Field/Contacts/PinHeader', () => {
     await shared.fill('6-7')
     await expect.poll(() => sample.locator('[data-cell="CN2-6 CN2-7"]').allTextContents()).toEqual(['GND'])
     expect(await sample.locator('[data-pin]').count()).toBe(8)
-    await pick('POWER')
+    await content().getByRole('button', { name: 'Reset controls' }).click()
     await expect.poll(() => sample.locator('[data-table]').count()).toBe(0)
   })
 
@@ -534,7 +576,6 @@ describe('Field/Contacts/PinHeader', () => {
   it('keeps the selected I2C bus through rotation, mirroring and a custom caption', async () => {
     const preview = stage()
     const controls = content().locator('.docblock-argstable')
-    const pick = (name: string) => preview.getByRole('button', { name, exact: true }).click()
     await pick('I2C')
     const group = preview.locator('figure').first()
     expect(await preview.innerText()).not.toMatch(/Open746I-C|P4|2 × 5|2\.54 mm/)
@@ -562,7 +603,7 @@ describe('Field/Contacts/PinHeader', () => {
     await switchGroup('Labels')
     await name.fill('BUS')
     await expect.poll(() => name.inputValue()).toBe('BUS')
-    await expect.poll(() => preview.locator('[data-header-name]').allTextContents()).toEqual(['BUS', 'BUS'])
+    await expect.poll(() => preview.locator('[data-header-name]').allTextContents()).toEqual(['BUS'])
     await name.fill('')
     await expect.poll(() => name.inputValue()).toBe('')
     await expect.poll(() => preview.locator('[data-header-name], [data-bracket]').count()).toBe(0)
@@ -581,7 +622,7 @@ describe('Field/Contacts/Pin', () => {
   it('keeps separate Pin label controls together with the placement control', async () => {
     const controls = content().locator('.docblock-argstable')
     const names = await controls.locator('tbody tr > td:first-child').allTextContents()
-    expect(names.map(name => name.replace(/\*$/, ''))).toEqual(['Mount', 'Label', 'Secondary label', 'Label side', 'Wire colour', 'Field zoom (%)'])
+    expect(names.map(name => name.replace(/\*$/, ''))).toEqual(['Contact type', 'Connection', 'Mount', 'Label', 'Secondary label', 'Label side', 'Wire colour', 'Field zoom (%)'])
     const description = (name: string) => controls.getByRole('row').filter({ hasText: name }).locator('td').nth(1)
     expect(await description('Mount').innerText()).toMatch(/wired/i)
     expect(await description('Wire colour').innerText()).toMatch(/auto/i)
@@ -600,8 +641,10 @@ describe('Field/Contacts/Pin', () => {
     await code.waitFor()
     expect(await code.textContent()).toMatch(/import\s*\{[^}]*\bPinPreview\b[^}]*\}\s*from/)
     for (const name of ['Package', 'Lead', 'Socket']) {
-      await controls.getByRole('radio', { name }).check()
+      const mount = controls.getByRole('radio', { name })
+      await mount.click()
       await expect.poll(() => code.textContent()).toContain(`mount="${name}"`)
+      await expect.poll(() => mount.isChecked()).toBe(true)
       expect(await example.getByRole('button', { name: 'Incomplete code snippet' }).count()).toBe(0)
     }
     await toggle.click()
@@ -633,7 +676,7 @@ describe('Field/Contacts/Pin', () => {
     const input = content().locator('textarea[name="label"]')
     const secondInput = content().locator('textarea[name="secondaryLabel"]')
     const secondary = stage.locator('figure [data-secondary-label]')
-    const select = (name: string) => stage.getByRole('button', { name, exact: true }).click()
+    const select = (name: string) => content().getByRole('combobox', { name: ['Node', 'NC'].includes(name) ? 'Contact type' : 'Connection' }).selectOption({ label: name })
     expect(await secondInput.count()).toBe(1)
     await select('Node')
     await expect.poll(() => input.inputValue()).toBe('RTCK')
@@ -643,19 +686,19 @@ describe('Field/Contacts/Pin', () => {
     await expect.poll(() => secondInput.inputValue()).toBe('')
     await select('Node')
     await select('2 wires')
-    await expect.poll(() => secondary.allTextContents()).toEqual(['10k→GND', '10k→GND'])
-    expect(await stage.locator('figure [data-pin-junction]').count()).toBe(2)
+    await expect.poll(() => secondary.allTextContents()).toEqual(['10k→GND'])
+    expect(await stage.locator('figure [data-pin-junction]').count()).toBe(1)
     await expect.poll(() => secondInput.inputValue()).toBe('10k→GND')
     await secondInput.fill('')
-    await expect.poll(() => stage.locator('figure text').allTextContents()).toEqual(['RTCK', 'RTCK'])
+    await expect.poll(() => stage.locator('figure text').allTextContents()).toEqual(['RTCK'])
     await secondInput.fill('4.7k→3V3')
-    await expect.poll(() => secondary.allTextContents()).toEqual(['4.7k→3V3', '4.7k→3V3'])
+    await expect.poll(() => secondary.allTextContents()).toEqual(['4.7k→3V3'])
     await input.fill('SENSE')
-    await expect.poll(() => stage.locator('figure text').allTextContents()).toEqual(['SENSE4.7k→3V3', 'SENSE4.7k→3V3'])
+    await expect.poll(() => stage.locator('figure text').allTextContents()).toEqual(['SENSE4.7k→3V3'])
     await select('Contact')
     await expect.poll(() => stage.locator('figure text').count()).toBe(0)
     await select('Free')
-    await expect.poll(() => secondary.count()).toBe(2)
+    await expect.poll(() => secondary.count()).toBe(1)
     await expect.poll(() => secondInput.inputValue()).toBe('4.7k→3V3')
     await secondInput.fill('')
     await expect.poll(() => secondary.count()).toBe(0)
@@ -679,4 +722,186 @@ describe('Field/Contacts/Pin', () => {
     await input.fill('')
     await label.waitFor({ state: 'detached' })
   })
+})
+
+describe('Field/Contacts/Jumper', () => {
+  it('previews the entire cap on either pair even when hit areas split the centre post', async () => {
+    const docs = await visit(page, 'field-contacts-jumper--docs')
+    const closeUp = stage().locator('figure').first()
+    const field = stage().locator('figure').last()
+    const caps = () => stage().locator('[data-shunt]').evaluateAll(items => items.map(e => e.getAttribute('data-shunt')))
+    const pair = (name: string) => closeUp.getByRole('button', { name: 'Posts ' + name })
+    expect(await stage().locator('button').allTextContents()).toEqual([])
+    await pair('1–2').click()
+    await expect.poll(caps).toEqual([])
+    for (const [i, name] of ['1–2', '2–3'].entries()) {
+      const target = pair(name)
+      await target.hover()
+      expect(await target.evaluate(node => getComputedStyle(node).stroke)).toBe('none')
+      const outline = closeUp.locator('[data-cap-outline]').nth(i)
+      expect(await outline.evaluate(node => getComputedStyle(node).opacity)).toBe('1')
+      const ends = await closeUp.locator('[data-post]').evaluateAll(posts => posts.map(post => {
+        const box = post.getBoundingClientRect()
+        return box.x + box.width / 2
+      }))
+      const box = (await outline.boundingBox())!
+      expect(box.x).toBeLessThan(ends[i])
+      expect(box.x + box.width).toBeGreaterThan(ends[i+1])
+      expect(box.x + box.width / 2).toBeCloseTo((ends[i] + ends[i+1]) / 2, 1)
+    }
+    await pair('2–3').click()
+    await expect.poll(caps).toEqual(['2-3'])
+    await field.getByRole('button', { name: 'Posts 1–2' }).click()
+    await expect.poll(caps).toEqual(['1-2'])
+    await pair('1–2').press('Space')
+    await expect.poll(caps).toEqual([])
+    await pair('2–3').press('Enter')
+    await expect.poll(caps).toEqual(['2-3'])
+    const layout = docs.locator('.field-controls select')
+    await layout.selectOption('Power block')
+    await expect.poll(caps).toEqual(['1-4'])
+    await layout.selectOption({ index: 0 })
+    await expect.poll(() => layout.inputValue(), { timeout: 5000 }).toBe('Three posts')
+    await expect.poll(caps).toEqual(['1-2'])
+    await pair('2–3').click()
+    await expect.poll(caps).toEqual(['2-3'])
+  })
+
+  it('keeps both selectors independent on touch and preserves the choice across label and scale changes', async () => {
+    const touch = await openPage(browser, { hasTouch: true, viewport: { width: 390, height: 800 } })
+    try {
+      const docs = await visit(touch, 'field-contacts-jumper--docs', 'dark')
+      const group = (name: string) => inspectGroup(docs, name)
+      const field = (key: string) => docs.locator(`.field-controls [name="${key}"]`)
+      const preview = docs.locator('.ref-preview')
+      const caps = () => preview.locator('[data-shunt]').evaluateAll(items => items.map(e => e.getAttribute('data-shunt')))
+      await docs.locator('.field-controls select').selectOption('Dual selector')
+      await expect.poll(caps).toEqual(['1-3','2-4'])
+      await preview.getByRole('button', { name: 'Posts 3–5' }).first().tap()
+      await expect.poll(caps).toEqual(['3-5','2-4'])
+      await field('angle').fill('90')
+      await group('Label')
+      await field('caption').fill('CFG')
+      await field('labelSize').fill('2.5')
+      await field('labelAngle').fill('-90')
+      const label = preview.locator('[data-feature=label]').first()
+      await expect.poll(() => label.textContent()).toBe('CFG')
+      await expect.poll(() => label.getAttribute('font-size')).toBe('2.5')
+      await expect.poll(() => label.getAttribute('transform')).toContain('rotate(-90)')
+      await group('View')
+      await field('zoom').fill('10')
+      await expect.poll(() => preview.locator('[data-jumper]').last().getAttribute('data-tier')).toBe('silhouette')
+      await expect.poll(caps).toEqual(['3-5','2-4'])
+      await preview.getByRole('button', { name: 'Posts 2–4' }).first().tap()
+      await expect.poll(caps).toEqual(['3-5'])
+    } finally {
+      await touch.close()
+    }
+  })
+})
+
+it('edits a generic label without loading a board preset, then checks placement and visibility', async () => {
+  const docs = await visit(page, 'field-boards-boardtext--docs')
+  const field = (key: string) => docs.locator(`.field-controls [name="${key}"]`)
+  const legend = stage().locator('[data-silk-role=legend]')
+  expect(await stage().locator('[data-bank]').count()).toBe(0)
+  await field('text').fill('TEST')
+  await field('textSize').fill('3')
+  await expect.poll(() => legend.textContent()).toBe('TEST')
+  await expect.poll(() => legend.locator('text').getAttribute('font-size')).toBe('3')
+  await field('inverse').press('Space')
+  await expect.poll(() => legend.locator('path').count()).toBe(0)
+  await switchGroup('Placement')
+  await field('dx').fill('3')
+  await field('angle').fill('90')
+  await expect.poll(() => legend.getAttribute('transform')).toBe('translate(25 9) rotate(90) scale(1)')
+  await field('zoom').fill('10')
+  await expect.poll(() => stage().locator('[data-silkscreen]').count()).toBe(0)
+  await field('zoom').fill('100')
+  await expect.poll(() => legend.textContent()).toBe('TEST')
+})
+
+it('restores independent text, backing, line and logo settings and composes them only in examples', async () => {
+  const field = (key: string) => content().locator(`.field-controls [name="${key}"]`)
+  const toggle = (key: string) => field(key).press('Space')
+  const legend = stage().locator('[data-silk-role=legend]')
+  await visit(page, 'field-boards-boardtext--docs')
+  await field('text').fill('GND')
+  await field('textSize').fill('2.5')
+  await expect.poll(() => legend.textContent()).toBe('GND')
+  expect(await legend.locator('path').count()).toBe(1)
+  expect(await legend.locator('text').getAttribute('fill')).toBe('var(--card)')
+  await toggle('inverse')
+  await expect.poll(() => legend.locator('path').count()).toBe(0)
+  expect(await legend.locator('text').getAttribute('fill')).toBe('var(--foreground)')
+  await toggle('showText')
+  await expect.poll(() => stage().locator('[data-silkscreen]').count()).toBe(0)
+  for (const key of ['text', 'textSize', 'inverse']) await expect.poll(() => field(key).count()).toBe(0)
+  await switchGroup('Placement')
+  await switchGroup('Print')
+  await toggle('showText')
+  await expect.poll(() => legend.textContent()).toBe('GND')
+  expect(await field('inverse').isChecked()).toBe(false)
+  expect(await legend.locator('text').getAttribute('font-size')).toBe('2.5')
+
+  await visit(page, 'field-boards-boardline--docs')
+  await field('length').fill('9')
+  await field('stroke').fill('0.4')
+  await toggle('showLine')
+  await expect.poll(() => field('length').count()).toBe(0)
+  expect(await field('stroke').count()).toBe(0)
+  expect(await stage().locator('[data-silkscreen]').count()).toBe(0)
+  await toggle('showLine')
+  const rule = stage().locator('[data-silk-role=line]')
+  await expect.poll(() => rule.locator('path').count()).toBe(1)
+  expect(await rule.locator('text').count()).toBe(0)
+  const line = await rule.locator('path').evaluate(path => {
+    const { y, width, height } = (path as SVGPathElement).getBBox()
+    return { y, width, height }
+  })
+  expect(line.width).toBeCloseTo(9)
+  expect(line.height).toBeCloseTo(.4)
+  expect(line.y + line.height / 2).toBeCloseTo(0)
+
+  await visit(page, 'field-boards-boardlogo--docs')
+  const logo = stage().locator('[data-silk-role=logo]')
+  await field('symbolHeight').fill('5')
+  await toggle('symbol')
+  await expect.poll(() => logo.count()).toBe(0)
+  await expect.poll(() => field('symbolHeight').count()).toBe(0)
+  await toggle('symbol')
+  await expect.poll(() => logo.count()).toBe(1)
+  expect(await legend.count()).toBe(0)
+  expect(Number(await field('symbolHeight').inputValue())).toBe(5)
+  const assembly = await example('field-boards-boardline--arduino-uno')
+  expect(await assembly.locator('[data-silk-role=logo]').count()).toBe(2)
+  expect(await assembly.locator('[data-silk-role=legend]').count()).toBeGreaterThan(0)
+})
+
+it('rotates and relabels the joystick independently of its cap, hit area and press bounce', async () => {
+  const docs = await visit(page, 'field-controls-joystick--docs')
+  const field = (key: string) => docs.locator(`.field-controls [name="${key}"]`)
+  const stick = stage().locator('.joystick')
+  expect(await stage().innerText()).not.toMatch(/JMP|GPIO|Open746/)
+  await field('capDiameterMm').fill('3.8')
+  await field('centerRadiusMm').fill('2.6')
+  await expect.poll(() => stick.locator('.stick circle').getAttribute('r')).toBe('1.9')
+  await expect.poll(() => stick.getAttribute('data-center-radius')).toBe('2.6')
+  await docs.getByRole('radio', { name: '90', exact: true }).check()
+  await switchGroup('Markings')
+  await field('upLabel').fill('UP')
+  await field('labelSizeMm').fill('2')
+  const up = stick.locator('[data-id=up] text')
+  await expect.poll(() => up.textContent()).toBe('UP')
+  await expect.poll(() => up.getAttribute('font-size')).toBe('2')
+  await expect.poll(() => up.getAttribute('transform')).toContain('rotate(-90')
+  const before = Number(await up.getAttribute('y'))
+  await field('labelGap').fill('1.5')
+  await expect.poll(async () => Number(await up.getAttribute('y'))).toBeCloseTo(before - 1.5)
+  expect(await stage().locator('[data-edge]').count()).toBe(0)
+  await stick.focus()
+  await page.keyboard.down('ArrowRight')
+  await expect.poll(() => stick.getAttribute('data-direction')).toBe('up')
+  await page.keyboard.up('ArrowRight')
+  await expect.poll(() => stick.getAttribute('data-direction')).toBe('neutral')
 })

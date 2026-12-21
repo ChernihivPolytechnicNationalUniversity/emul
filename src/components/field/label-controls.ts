@@ -1,0 +1,29 @@
+import type { PartLabelSpec } from "@/schematic/part-label"
+
+export type LabelControls = {
+  showLabel: boolean
+  labelSize: number
+  side: PartLabelSpec["side"]
+  gap: number
+  offset: number
+  labelAngle: number
+}
+
+const number = (min: number, max: number, step: number) => ({ type: "number", min, max, step } as const)
+const visible = { arg: "showLabel" }
+
+export const labelDefaults: LabelControls = { showLabel: true, labelSize: 1.1, side: "bottom", gap: .45, offset: 0, labelAngle: 0 }
+export const labelToggle = { name: "Show label", control: "boolean", description: "Hide the caption and keep its settings." } as const
+export const labelText = { name: "Label", if: visible, control: "text", description: "Print a name beside the part at full detail." } as const
+export const labelPlacement = {
+  labelSize: { name: "Label size (mm)", if: visible, control: number(.25, 5, .05), description: "Set the height of the letters." },
+  side: { name: "Label side", if: visible, control: "inline-radio", options: ["top", "right", "bottom", "left"], description: "Choose the edge nearest the caption." },
+  gap: { name: "Gap (mm)", if: visible, control: number(0, 10, .05), description: "Leave space between the part and the caption." },
+  offset: { name: "Along edge (mm)", if: visible, control: number(-30, 30, .1), description: "Slide the caption along the chosen edge." },
+  labelAngle: { name: "Label angle (°)", if: visible, control: { type: "range", min: -180, max: 180, step: 1 }, description: "Rotate the caption independently of the part." },
+} as const
+
+export function externalLabel(text: string | undefined, fields: LabelControls): PartLabelSpec | undefined {
+  if (!fields.showLabel || !text?.trim()) return
+  return { text: text.trim(), size: fields.labelSize, side: fields.side, gap: fields.gap, offset: fields.offset, angle: fields.labelAngle }
+}

@@ -1,14 +1,19 @@
+import { USB_KINDS } from "@/schematic/usb-connectors"
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { usbExamples } from "./connector-examples"
+import { cableControls, usbExamples } from "./connector-examples"
 import { UsbConnectorPreview } from "./ConnectorPreview"
 
 const meta = preview.meta({
   title: "Field/Connectors/UsbConnector",
   component: UsbConnectorPreview,
   render: args => <UsbConnectorPreview key={String(args.initial)} {...args} />,
-  args: { parts: usbExamples.usbC, initial: true, serial: false },
+  args: { connector: "usb-c", side: "left", zoom: 100, initial: true, serial: false, label: "USB-C", showLabel: true },
   argTypes: {
+    connector: { name: "Connector", options: Object.keys(USB_KINDS), control: "select", description: "Use matching dimensions for the socket and plug." },
+    ...cableControls,
+    showLabel: { name: "Show label", control: "boolean", description: "Hide the name without losing its text." },
+    label: { name: "Label", control: "text", if: { arg: "showLabel" }, description: "Print a name beside the socket." },
     parts: { table: { disable: true } },
     initial: { name: "Plugged in at start", control: "boolean", description: "Change the starting state and reset the cable." },
     serial: { name: "Serial pins", control: "boolean", description: "Shows the TX and RX pins on the board." },
@@ -16,7 +21,8 @@ const meta = preview.meta({
 })
 
 export const Playground = meta.story({
-  play: async ({ canvasElement, userEvent }) => {
+  play: async ({ globals, canvasElement, userEvent }) => {
+    if (!globals.exercise) return
     const usb = canvasElement.querySelector<SVGGElement>("[data-usb]")!
     await expect(usb.dataset.plugged).toBe("true")
     await userEvent.click(usb)

@@ -1,0 +1,364 @@
+import { inspectGroup } from "./review"
+import { chromium, type Browser, type Page } from "playwright"
+import { afterAll, beforeAll, expect, it } from "vitest"
+import { entries, openPage, visit } from "./library"
+
+let browser: Browser
+let page: Page
+beforeAll(async () => {
+  browser = await chromium.launch()
+  page = await openPage(browser, { hasTouch: true })
+})
+afterAll(async () => browser?.close())
+
+const field = (key: string) => page.locator(`.field-controls [name="${key}"], .field-controls select[id$="-${key}"]`).first()
+const group = (name: string) => inspectGroup(page.locator(".ref-fields"), name)
+const reset = () => page.getByRole("button", { name: "Reset controls" }).click()
+const preview = () => page.locator(".ref-preview .sb-story")
+
+it("resets a plugged cable even when Storybook has yet to announce the first completed render", async () => {
+  const cold = await openPage(browser)
+  try {
+    await cold.addInitScript(() => {
+      type Channel = { emit: (event: string, ...args: unknown[]) => void }
+      let current: Channel
+      let delayed = 0
+      Object.defineProperty(window, "__STORYBOOK_ADDONS_CHANNEL__", {
+        configurable: true,
+        get: () => current,
+        set(channel: Channel) {
+          current = channel
+          const emit = channel.emit.bind(channel)
+          channel.emit = (event, ...args) => {
+            if (event === "storyRendered") delayed++
+            else emit(event, ...args)
+          }
+        },
+      })
+      Object.defineProperty(window, "delayedRenders", { get: () => delayed })
+    })
+    const root = await visit(cold, "field-connectors-dcconnector--docs")
+    const jack = root.locator(".ref-preview [data-dc]")
+    await jack.press("Enter")
+    await expect.poll(() => jack.getAttribute("data-plugged")).toBe("true")
+    await root.getByRole("button", { name: "Reset controls" }).click()
+    await expect.poll(() => cold.evaluate(() => Reflect.get(window, "delayedRenders"))).toBeGreaterThan(0)
+    await expect.poll(() => jack.getAttribute("data-plugged")).toBe("false")
+  } finally {
+    await cold.close()
+  }
+})
+
+for (const [kind, initial] of [["usb", true], ["dc", false]] as const) {
+  it(`WCAG keyboard and pointer: ${kind} keeps the cable through kind, edge and zoom edits, then resets`, async () => {
+    await visit(page, `field-connectors-${kind}connector--docs`)
+    const jack = preview().locator(`[data-${kind}]`)
+    const plugged = () => jack.getAttribute("data-plugged")
+    expect(await jack.getAttribute("role")).toBe("button")
+    expect(await jack.getAttribute("tabindex")).toBe("0")
+    expect(await plugged()).toBe(String(initial))
+    for (const action of [() => jack.press("Space"), () => jack.press("Enter"), () => jack.tap()]) {
+      const before = await plugged()
+      await action()
+      await expect.poll(plugged).toBe(String(before !== "true"))
+      expect(await jack.getAttribute("aria-pressed")).toBe(await plugged())
+    }
+    const selected = kind === "usb" ? "mini-b" : "dc35135"
+    await field("connector").selectOption(selected)
+    await expect.poll(() => jack.getAttribute("data-" + kind)).toBe(selected)
+    const pose = () => jack.locator("g[transform]").first().getAttribute("transform")
+    const first = await pose()
+    await page.getByRole("radio", { name: "top" }).check()
+    await expect.poll(pose).not.toBe(first)
+    const oriented = await pose()
+    await field("zoom").fill("80")
+    await expect.poll(pose).not.toBe(oriented)
+    expect(await plugged()).toBe(String(!initial))
+    await reset()
+    await expect.poll(() => Promise.all([plugged(), pose(), field("zoom").inputValue(), field("connector").inputValue()]),
+      { timeout: 5000 }).toEqual([String(initial), first, "100", kind === "usb" ? "usb-c" : "dc5521"])
+    await jack.click()
+    await expect.poll(plugged).toBe(String(!initial))
+  })
+}
+
+for (const theme of ["light", "dark"]) {
+  it(`Nucleo and Discovery B1, Uno RESET: independent actuator colours and print in ${theme}`, async () => {
+    await visit(page, "field-controls-pushbutton--docs", theme)
+    await group("Actuator")
+    expect(await field("capColor").count()).toBe(1)
+    const button = preview().locator("[data-push-button]")
+    const cap = button.locator('[data-feature="cap"]')
+    const paint = () => cap.evaluate(node => getComputedStyle(node).fill)
+    const contrast = () => cap.evaluate(node => {
+      const context = document.createElement("canvas").getContext("2d")!
+      const luminance = (element: Element) => {
+        context.fillStyle = getComputedStyle(element).fill
+        context.fillRect(0, 0, 1, 1)
+        const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, channel => channel / 255)
+          .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+        return .2126 * r + .7152 * g + .0722 * b
+      }
+      const a = luminance(node)
+      const b = luminance(node.parentElement!.querySelector("text")!)
+      return (Math.max(a, b) + .05) / (Math.min(a, b) + .05)
+    })
+    const colors = new Set([await paint()])
+    expect(await contrast(), "Ink").toBeGreaterThanOrEqual(4.5)
+    for (const color of ["Blue", "Ivory"]) {
+      const before = await paint()
+      await field("capColor").selectOption(color)
+      await expect.poll(paint).not.toBe(before)
+      colors.add(await paint())
+      await button.focus()
+      await page.keyboard.down("Space")
+      await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true")
+      expect(await button.locator("text").textContent()).toBe("A")
+      expect(await contrast(), color).toBeGreaterThanOrEqual(4.5)
+      await page.keyboard.up("Space")
+      await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
+    }
+    expect(colors.size).toBe(3)
+    await reset()
+    await expect.poll(() => field("capColor").inputValue()).toBe("Ink")
+  })
+}
+
+for (const [id, tab, toggle, key, mark] of [
+  ["controls-pushbutton", "Print", "showPrint", "first", "[data-feature=print]"],
+  ["controls-pushbutton", "Label", "showLabel", "caption", "[data-feature=label]"],
+  ["contacts-jumper", "Label", "showLabel", "caption", "[data-feature=label]"],
+  ["controls-joystick", "Markings", "showLabels", "upLabel", "[data-id=up] text"],
+  ["indicators-smdled", "Label", "showLabel", "label", "[data-feature=label]"],
+]) {
+  it(`conditional controls: ${id} restores ${key} across group changes and accepts another edit`, async () => {
+    await visit(page, "field-" + id + "--docs")
+    expect(await page.locator(`tr[title="Hide ${tab} items"]`).count()).toBe(1)
+    await group(tab)
+    expect(await field(toggle).count()).toBe(1)
+    const printed = preview().locator(mark)
+    await field(key).fill("RT")
+    await expect.poll(() => printed.allTextContents()).toEqual(["RT"])
+    await field(toggle).press("Space")
+    await expect.poll(() => field(key).count()).toBe(0)
+    expect(await printed.count()).toBe(0)
+    await group("View")
+    await group(tab)
+    await field(toggle).press("Space")
+    await expect.poll(() => printed.allTextContents()).toEqual(["RT"])
+    expect(await field(key).inputValue()).toBe("RT")
+    await field(key).fill("IO")
+    await expect.poll(() => printed.allTextContents()).toEqual(["IO"])
+  })
+}
+
+it("W3C SVG image mode: only static logo files render, with independent size and a reversible local selection", async () => {
+  const id = "field-boards-boardlogo--docs"
+  expect(entries.some(e => e.id === id)).toBe(true)
+  await visit(page, id)
+  const file = page.locator(".field-controls input[type=file]")
+  const upload = (body: string) => file.setInputFiles({
+    name: "mark.svg", mimeType: "image/svg+xml",
+    buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 10">${body}</svg>`),
+  })
+  const image = preview().locator("image")
+  for (const source of ['<animate attributeName="x"/>', '<script/>', '<foreignObject/>', '<path onclick=""/>', '<image href="remote.svg"/>', '<style/>']) {
+    await upload(source)
+    await expect.poll(() => preview().getByRole("alert").count()).toBe(1)
+    expect(await image.count()).toBe(0)
+  }
+  await upload('<path d="M0 0H30V10Z"/>')
+  await expect.poll(() => image.count()).toBe(1)
+  expect(await image.getAttribute("href")).toMatch(/^data:image\/svg\+xml/)
+  expect(await preview().getByRole("alert").count()).toBe(0)
+  await field("symbolHeight").fill("6")
+  await expect.poll(() => image.getAttribute("height")).toBe("6")
+  expect(await image.getAttribute("width")).toBe("18")
+  await reset()
+  await expect.poll(() => image.count()).toBe(0)
+  await expect.poll(() => file.inputValue()).toBe("")
+  expect(await preview().locator("[data-silk-role=logo] path").count()).toBe(1)
+})
+
+it("Storybook manager: a bounce comparison lives outside Playground and restores the selected limit and cycle", async () => {
+  await page.goto("http://storybook.test/index.html?path=/story/field-controls-joystick--bounce")
+  const story = page.frameLocator("#storybook-preview-iframe").locator("#storybook-root")
+  const transitions = () => story.locator("[data-edge]").evaluateAll(traces => traces.map(trace => Number(trace.getAttribute("data-transitions"))))
+  const limit = page.locator("#control-bounceMs")
+  const cycle = page.locator("#control-cycle")
+  await story.locator("[data-edge]").first().waitFor()
+  expect((await transitions()).every(n => n >= 7 && n % 2 === 1)).toBe(true)
+  await limit.fill("12")
+  await cycle.fill("7")
+  await cycle.blur()
+  await expect.poll(() => story.innerText()).toContain("12 ms")
+  await page.locator("#control-bounce").press("Space")
+  await expect.poll(transitions).toEqual([1, 1])
+  await expect.poll(() => limit.count()).toBe(0)
+  expect(await cycle.count()).toBe(0)
+  await page.locator("#control-bounce").press("Space")
+  await expect.poll(() => limit.inputValue()).toBe("12")
+  expect(await cycle.inputValue()).toBe("7")
+  expect((await transitions()).every(n => n >= 7 && n % 2 === 1)).toBe(true)
+})
+
+it("Storybook manager: clear, reselect, operate and reset the same jumper repeatedly", async () => {
+  await page.goto("http://storybook.test/index.html?path=/story/field-contacts-jumper--playground")
+  const story = page.frameLocator("#storybook-preview-iframe").locator("#storybook-root")
+  const layout = page.locator("#control-pattern")
+  await story.locator("[data-jumper]").waitFor({ timeout: 20000 })
+  const selection = () => Promise.all([
+    story.locator("[data-jumper]").getAttribute("data-jumper"),
+    layout.inputValue(),
+  ])
+  for (const choice of ["Dual selector", "Pair", "Power block"]) {
+    await layout.selectOption(choice)
+    await expect.poll(selection).toEqual([choice, choice])
+    await layout.selectOption({ index: 0 })
+    await expect.poll(selection).toEqual(["Three posts", "Three posts"])
+    await story.getByRole("button", { name: "Posts 2–3" }).click()
+    const fitted = () => story.locator("[data-shunt]").getAttribute("data-shunt")
+    await expect.poll(fitted).toBe("2-3")
+    await page.getByRole("button", { name: "Reset controls", exact: true }).click()
+    await expect.poll(fitted).toBe("1-2")
+    expect(await selection()).toEqual(["Three posts", "Three posts"])
+  }
+})
+
+for (const [part, board, selector, attribute, held, idle] of [
+  ["pushbutton", "arduino-uno", "[data-push-button]", "aria-pressed", "true", "false"],
+  ["joystick", "open-board", ".joystick", "data-direction", "center", "neutral"],
+]) {
+  for (const example of ["docs", "playground", board]) {
+    for (const theme of ["light", "dark"]) {
+      it(`WCAG C45: ${part} ${example} in ${theme} shows keyboard focus on the case and no pointer halo`, async () => {
+        const root = await visit(page, `field-controls-${part}--${example}`, theme)
+        await expect.poll(() => page.locator("html").evaluate(el => el.classList.contains("dark"))).toBe(theme === "dark")
+        const control = root.locator(selector)
+        const state = () => control.getAttribute(attribute)
+        const frame = () => control.evaluate(node => {
+          const svg = node.closest("svg")!
+          const body = getComputedStyle(node.querySelector('[data-feature="case"], [data-joystick-case]')!)
+          return {
+            outlines: [node, svg].map(el => getComputedStyle(el).outlineStyle),
+            shadows: [node, svg].map(el => getComputedStyle(el).boxShadow),
+            stroke: body.stroke, width: body.strokeWidth, effect: body.vectorEffect,
+          }
+        })
+        const rest = await frame()
+        expect(rest.outlines).toEqual(["none", "none"])
+        expect(rest.shadows).toEqual(["none", "none"])
+        await control.hover()
+        await page.mouse.down()
+        await expect.poll(state).toBe(held)
+        const pressed = await frame()
+        await page.mouse.up()
+        await expect.poll(state).toBe(idle)
+        expect.soft(pressed, "mouse held").toEqual(rest)
+        expect.soft(await frame(), "mouse released").toEqual(rest)
+        await control.tap()
+        expect.soft(await frame(), "touch released").toEqual(rest)
+        await page.keyboard.down("Space")
+        await expect.poll(state).toBe(held)
+        const keyboard = await frame()
+        await page.keyboard.up("Space")
+        await expect.poll(state).toBe(idle)
+        const foreground = await page.evaluate(() => {
+          const sample = document.createElement("span")
+          sample.style.color = "var(--foreground)"
+          document.body.append(sample)
+          const color = getComputedStyle(sample).color
+          sample.remove()
+          return color
+        })
+        expect.soft(keyboard).toEqual({ ...rest, stroke: foreground, width: "2px", effect: "non-scaling-stroke" })
+        expect.soft(keyboard.stroke).not.toBe(rest.stroke)
+        expect.soft(keyboard.stroke).not.toBe("none")
+        expect.soft(await frame(), "keyboard released").toEqual(keyboard)
+        await control.click()
+        expect.soft(await frame(), "mouse after keyboard").toEqual(rest)
+        await page.keyboard.press("Tab")
+        await page.keyboard.press("Shift+Tab")
+        expect(await control.evaluate(node => node === document.activeElement)).toBe(true)
+        expect(await frame(), "tab focus").toEqual(keyboard)
+      })
+    }
+  }
+}
+
+it("WCAG pointer cancellation: momentary controls release on loss of capture and ignore secondary clicks", async () => {
+  for (const [name, selector, key, idle, held] of [
+    ["pushbutton", "[data-push-button]", "aria-pressed", "false", "true"],
+    ["joystick", ".joystick", "data-direction", "neutral", "center"],
+  ]) {
+    await visit(page, "field-controls-" + name + "--docs")
+    const control = preview().locator(selector)
+    const state = () => control.getAttribute(key)
+    await control.click({ button: "right" })
+    expect(await state()).toBe(idle)
+    await control.hover()
+    await page.mouse.down()
+    await expect.poll(state).toBe(held)
+    await control.evaluate(node => node.releasePointerCapture(1))
+    await page.mouse.move(1, 1)
+    await expect.poll(state).toBe(idle)
+    await page.mouse.up()
+    await control.focus()
+    await page.keyboard.down("Enter")
+    await expect.poll(state).toBe(held)
+    await control.blur()
+    await expect.poll(state).toBe(idle)
+    await page.keyboard.up("Enter")
+  }
+})
+
+it("KiCad graphic objects: moving a line in a composition leaves the caption and SVG logo in place", async () => {
+  const id = "field-boards-boardline--combined"
+  expect(entries.some(e => e.id === id)).toBe(true)
+  await page.goto("http://storybook.test/index.html?path=/story/" + id)
+  const story = page.frameLocator("#storybook-preview-iframe").locator("#storybook-root")
+  const at = (role: string) => story.locator(`[data-silk-role="${role}"]`).getAttribute("transform")
+  await story.locator('[data-silk-role="line"]').waitFor({ timeout: 20000 })
+  const [logo, text, line] = await Promise.all(["logo", "legend", "line"].map(at))
+  await page.locator("#control-dx").fill("2")
+  await expect.poll(() => at("line")).not.toBe(line)
+  expect(await at("logo")).toBe(logo)
+  expect(await at("legend")).toBe(text)
+  await page.locator("#control-showLine").press("Space")
+  await expect.poll(() => story.locator("[data-silk-role=line]").count()).toBe(0)
+  expect(await at("logo")).toBe(logo)
+  expect(await at("legend")).toBe(text)
+})
+
+it("Pin Controls: all connections affect the same terminal and repeated reset clears direct state and labels", async () => {
+  const docs = await visit(page, "field-contacts-pin--docs")
+  const kind = docs.getByRole("combobox", { name: "Contact type" })
+  const state = docs.getByRole("combobox", { name: "Connection" })
+  const terminal = preview().locator("figure")
+  const wires = terminal.locator("[data-wire]")
+  const marker = terminal.locator("[data-marker]")
+  await kind.selectOption({ label: "Digital" })
+  await state.selectOption("1 wire")
+  await expect.poll(() => marker.getAttribute("stroke")).toBe("var(--wire-black)")
+  expect(await wires.count()).toBe(1)
+  expect(await terminal.locator("[data-nc], [data-junction]").count()).toBe(0)
+  for (const count of [2, 3]) {
+    await state.selectOption(count + " wires")
+    await expect.poll(() => wires.count()).toBe(count)
+    expect(await terminal.locator("[data-pin-junction]").count()).toBe(1)
+  }
+  await state.selectOption("Contact")
+  await expect.poll(() => marker.getAttribute("class")).toContain("fill-foreground")
+  expect(await wires.count()).toBe(0)
+  for (const label of ["Node", "Analog"]) {
+    await kind.selectOption({ label })
+    await state.selectOption("Free")
+    await field("label").fill("TEST")
+    await reset()
+    await expect.poll(() => terminal.locator("[data-nc]").count()).toBe(1)
+    await expect.poll(() => field("label").inputValue()).toBe("")
+    expect(await field("secondaryLabel").inputValue()).toBe("")
+    expect(await state.inputValue()).toBe("Free")
+    await expect.poll(() => kind.inputValue()).toBe("NC")
+  }
+})

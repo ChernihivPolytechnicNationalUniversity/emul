@@ -7,7 +7,7 @@ import { storybookProject } from './vitest.config.ts'
 export default mergeConfig(
   ui,
   defineConfig({
-    plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook'), initialGlobals: { theme: 'dark' } })],
+    plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook'), initialGlobals: { theme: 'dark', exercise: true } })],
     test: { ...storybookProject.test, name: 'storybook-dark', provide: { theme: 'dark' } },
   }),
 )

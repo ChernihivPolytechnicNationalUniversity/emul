@@ -8,8 +8,8 @@ const origin = "http://storybook.test"
 const index: StoryIndex = JSON.parse(readFileSync(resolve(root, "index.json"), "utf8"))
 export const entries = Object.values(index.entries)
 
-export async function openPage(browser: Browser) {
-  const page = await browser.newPage()
+export async function openPage(browser: Browser, options?: Parameters<Browser["newPage"]>[0]) {
+  const page = await browser.newPage(options)
   page.setDefaultTimeout(10000)
   await page.route("**/*", route => {
     const url = new URL(route.request().url())

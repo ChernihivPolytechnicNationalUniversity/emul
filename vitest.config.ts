@@ -4,7 +4,7 @@ import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 
 export const storybookProject = {
-  plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook') })],
+  plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook'), initialGlobals: { exercise: true } })],
   test: {
     name: 'storybook',
     testTimeout: 60_000,
@@ -33,7 +33,7 @@ export default defineConfig({
     projects: [
       { extends: true, test: { name: 'sim', include: ['tests/sim/**/*.test.ts'] } },
       { extends: true, test: { name: 'firmware', include: ['tests/firmware/**/*.test.ts'] } },
-      { test: { name: 'storybook-docs', include: ['tests/storybook/**/*.test.ts'], testTimeout: 30_000 } },
+      { test: { name: 'storybook-docs', maxWorkers: 4, include: ['tests/storybook/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000 } },
       { extends: './vite.ui.ts', ...storybookProject },
     ],
   },

@@ -1,15 +1,15 @@
-import { useArgs } from "storybook/preview-api"
+import { useArgs, useEffect, useRef } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { OpenHeaderBoard } from "./OpenHeaderBoard"
+import { headerBanks, headerPreset } from "./pin-header-controls"
 import { BoardHeaders, HeaderBanks, HeaderConnections, HeaderLabels, HeaderNumbering, HeaderProgramming, HeaderTables, ModuleHeaders, PinHeaderPreview } from "./PinHeaderPreview"
 
-const examples = { controls: { disable: true } }
+const examples = { layout: "padded" as const, controls: { disable: true } }
 
 const meta = preview.meta({
   title: "Field/Contacts/PinHeader",
   component: PinHeaderPreview,
-  parameters: { layout: "padded" },
   args: {
     name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
     labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "",
@@ -17,8 +17,7 @@ const meta = preview.meta({
     rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, zoom: 100,
   },
   argTypes: {
-    example: { table: { disable: true } },
-    onExampleChange: { table: { disable: true } },
+    example: { name: "Pin bank", description: "Load the pinout, label positions and row names for a bank.", options: headerBanks, control: "select" },
     name: { name: "Group name", control: "text", description: "Leave empty to hide the name and bracket." },
     placement: { name: "Name position", options: ["Bracket", "Start", "End"], control: "inline-radio", description: "Choose a range of pins or label the whole connector." },
     bracketStart: { name: "Bracket start", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Count from the top at 0°. Each position includes all rows." },
@@ -35,31 +34,36 @@ const meta = preview.meta({
     numbers: { name: "Pin numbers", control: "boolean", description: "Uses the connector pinout. Select any contact for its signal." },
     markFirst: { name: "Pin 1 mark", control: "boolean", description: "The triangle marks the first pin on each connector." },
     rowPitch: { name: "Row spacing (cells)", control: { type: "range", min: 1, max: 2, step: 0.25 }, description: "Changes the distance between parallel rows." },
-    zoom: { name: "Field zoom (%)", control: { type: "range", min: 75, max: 250, step: 5 }, description: "The reference view stays at 175%." },
+    zoom: { name: "Field zoom (%)", control: { type: "range", min: 75, max: 250, step: 5 }, description: "Scale the bank and contact spacing together." },
   },
 })
 
-export const Playground = meta.story({
+const bank = meta.story({
   decorators: [(Story, { args }) => {
     const [, updateArgs] = useArgs()
-    return <Story args={{ ...args, onExampleChange: updateArgs }} />
+    const previous = useRef(args.example)
+    useEffect(() => {
+      if (previous.current === args.example) return
+      previous.current = args.example
+      updateArgs(headerPreset(args.example))
+    }, [args.example, updateArgs])
+    return <Story />
   }],
-  play: async ({ canvasElement, canvas, userEvent }) => {
-    const pick = (name: string) => userEvent.click(canvas.getByRole("button", { name }))
-    const example = () => canvasElement.querySelector("figure")!
-    await expect(example().querySelector("[data-header-name], [data-bracket]")).toBeNull()
+})
+
+export const Playground = bank.extend({
+  play: async ({ globals, canvasElement, userEvent }) => {
+    if (!globals.exercise) return
+    const pin = canvasElement.querySelector('[data-pin="CN2-4"]')!
+    await expect(canvasElement.querySelector("[data-header-name], [data-bracket], output")).toBeNull()
+    await userEvent.click(pin)
+    await waitFor(() => expect(canvasElement.querySelector("output")).toHaveTextContent("CN2-4"))
+    await userEvent.click(pin)
     await expect(canvasElement.querySelector("output")).toBeNull()
-    await pick("I2C")
-    await waitFor(() => expect(example().querySelectorAll("[data-pin]")).toHaveLength(10))
-    await expect(example().querySelector("[data-pin-one]")?.closest("[data-pin]")).toHaveAttribute("data-pin", "P4-1")
-    await userEvent.click(example().querySelector('[data-pin="P4-5"]')!)
-    await waitFor(() => expect(canvasElement.querySelector("output")).toHaveTextContent("I2C4_SDA"))
-    await pick("JTAG")
-    await waitFor(() => expect(example().querySelectorAll("[data-secondary-label]")).toHaveLength(2))
-    await expect(canvasElement.querySelector("output")).toBeNull()
-    await pick("POWER")
   },
 })
+
+export const Comparison = bank.extend({ name: "Scale comparison", args: { name: "POWER" } })
 
 export const Labels = meta.story({
   parameters: examples,
@@ -111,7 +115,8 @@ export const Programming = meta.story({
 export const Numbering = meta.story({
   parameters: examples,
   render: () => <HeaderNumbering />,
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ globals, canvas, canvasElement, userEvent }) => {
+    if (!globals.exercise) return
     const rows = canvas.getByRole("combobox", { name: "Rows" })
     await userEvent.selectOptions(rows, "6")
     await waitFor(() => expect(Array.from(canvasElement.querySelectorAll("figure"), view =>
@@ -133,7 +138,8 @@ export const OpenBoard = meta.story({
   name: "Open746I-C",
   parameters: examples,
   render: () => <OpenHeaderBoard />,
-  play: async ({ canvasElement, canvas, userEvent }) => {
+  play: async ({ globals, canvasElement, canvas, userEvent }) => {
+    if (!globals.exercise) return
     await expect(canvasElement.querySelectorAll("[data-connector] [data-pin]")).toHaveLength(358)
     await userEvent.click(canvas.getByRole("button", { name: "I2C (P4)" }))
     await expect(canvasElement.querySelector("[data-header]")).toHaveAttribute("data-header", "I2C")

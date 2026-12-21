@@ -17,7 +17,8 @@ const meta = preview.meta({
 })
 
 export const Playground = meta.story({
-  play: async ({ args, canvas, userEvent }) => {
+  play: async ({ globals, args, canvas, userEvent }) => {
+    if (!globals.exercise) return
     await userEvent.click(canvas.getByRole('button', { name: 'Run' }))
     await expect(args.onClick).toHaveBeenCalledOnce()
   },

@@ -4,9 +4,12 @@ import { DocsContainer, type DocsContainerProps } from '@storybook/addon-docs/bl
 import themes, { withThemeByClassName } from '@storybook/addon-themes'
 import { definePreview } from '@storybook/react-vite'
 import { type PropsWithChildren, useLayoutEffect, useSyncExternalStore } from 'react'
-import { GLOBALS_UPDATED, SET_GLOBALS } from 'storybook/internal/core-events'
+import { GLOBALS_UPDATED, SET_GLOBALS, RESET_STORY_ARGS } from 'storybook/internal/core-events'
 import type { Globals } from 'storybook/internal/types'
+import { addons, useArgs, useEffect, useState } from 'storybook/preview-api'
 import { themes as docsThemes } from 'storybook/theming'
+import { Comparison } from '../src/docs/comparison'
+import { guides } from '../src/docs/component-guides'
 import { ComponentDocs } from '../src/docs/ComponentDocs'
 import '../src/index.css'
 import './preview.css'
@@ -61,10 +64,23 @@ function ThemedDocsContainer(props: PropsWithChildren<DocsContainerProps>) {
   return <DocsContainer {...props} theme={dark ? docsThemes.dark : docsThemes.light} />
 }
 
+function ResettableStory({ id, onReset, children }: PropsWithChildren<{ id: string; onReset: () => void }>) {
+  useLayoutEffect(() => {
+    const channel = addons.getChannel()
+    function reset({ storyId, argNames }: { storyId: string; argNames?: string[] }) {
+      if (storyId === id && !argNames?.length) onReset()
+    }
+    channel.on(RESET_STORY_ARGS, reset)
+    return () => { channel.off(RESET_STORY_ARGS, reset) }
+  }, [id, onReset])
+  return <Comparison.Provider value={id.endsWith('--comparison')}>{children}</Comparison.Provider>
+}
+
 export default definePreview({
   addons: [docs(), a11y(), themes()],
   tags: ['autodocs'],
-  argTypesEnhancers: [({ argTypes, initialArgs }) => {
+  argTypesEnhancers: [({ argTypes, initialArgs, title }) => {
+    const groups = Object.entries(guides[title.split('/').at(-1)!]?.controls ?? {})
     const rows = { ...argTypes }
     for (const key of Object.keys({ ...initialArgs, ...argTypes })) {
       const row = argTypes[key] ?? { name: key }
@@ -72,6 +88,7 @@ export default definePreview({
         ...row,
         table: {
           ...row.table,
+          category: groups.length > 1 ? groups.find(([, labels]) => labels.includes(row.name ?? key))?.[0] : row.table?.category,
           // @ts-expect-error Storybook 11 keeps the inferred summary for undefined and omits it for null.
           type: { summary: null },
         },
@@ -79,8 +96,28 @@ export default definePreview({
     }
     return rows
   }],
-  parameters: { a11y: { test: 'error' }, docs: { container: ThemedDocsContainer, page: ComponentDocs }, layout: 'centered' },
-  decorators: [withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' })],
+  parameters: { controls: { disableSaveFromUI: true }, a11y: { test: 'error' }, docs: { container: ThemedDocsContainer, page: ComponentDocs }, layout: 'centered' },
+  decorators: [
+    withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' }),
+    (Story, { id }) => {
+      const [revision, remount] = useState(0)
+      const primary = id.startsWith('field-') && id.endsWith('--playground')
+      return <ResettableStory key={revision} id={id} onReset={() => remount(value => value + 1)}>
+        {primary ? <div className="story-subject"><Story /></div> : <Story />}
+      </ResettableStory>
+    },
+    (Story, { initialArgs, unmappedArgs }) => {
+      const [args, , resetArgs] = useArgs()
+      const cleared = Object.keys(initialArgs).filter(key =>
+        initialArgs[key] != null && (unmappedArgs ?? args)[key] === undefined)
+      useEffect(() => {
+        if (cleared.length) resetArgs(cleared)
+      })
+      if (!cleared.length) return <Story />
+      const defaults = Object.fromEntries(cleared.map(key => [key, initialArgs[key]]))
+      return <Story args={{ ...args, ...defaults }} />
+    },
+  ],
   afterEach: ({ globals, canvasElement }) => {
     if (globals.visual === true) canvasElement.dataset.visualCanvas = ''
   },

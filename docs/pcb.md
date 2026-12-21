@@ -1,16 +1,16 @@
 # PCB profiles and openings
 
-Open [Field / Boards / PCB](http://localhost:6006/?path=/docs/field-boards-pcb--docs) to change the board and its openings. The initial rounded board measures 64 × 42 mm. Its four mounts and one slot are examples.
+Open [Field / Boards / PCB](http://localhost:6006/?path=/docs/field-boards-pcb--docs) for the outline and [Opening editor](http://localhost:6006/?path=/story/field-boards-pcb--editor) for individual cuts. The initial rounded board measures 64 × 42 mm. Its four mounts and one slot are examples.
 
 ## Resize the board
 
-Use **Board** above the drawing. Change Board width and Board height, or choose Disc or Ring and set Board diameter. Rounded also has a Corner radius up to half the shorter side. The [Playground](http://localhost:6006/?path=/story/field-boards-pcb--playground) exposes the same dimensions in Controls. Changing width moves the right edge. Changing height moves the bottom edge. The drawing scales to fit. The opening centres and tool sizes stay in millimetres.
+Use **Controls** in Docs or Playground. The opening editor also places **Board** above its drawing. Change Board width and Board height, or choose Disc or Ring and set Board diameter. Rounded also has a Corner radius up to half the shorter side. The [Playground](http://localhost:6006/?path=/story/field-boards-pcb--playground) exposes the same dimensions in Controls. Changing width moves the right edge. Changing height moves the bottom edge. The drawing scales to fit. The opening centres and tool sizes stay in millimetres.
 
 ## Place openings
 
-Use **Openings** to add a cut, pick one from the list or remove it. The list has no fixed maximum. You can remove all five examples. Ring adds a fixed centre bore and Castellated adds 16 fixed edge cuts. Changing the outline replaces these fixed cuts.
+In [Opening editor](http://localhost:6006/?path=/story/field-boards-pcb--editor), use **Openings** to add a cut, pick one from the list or remove it. The list has no fixed maximum. You can remove all five examples. Ring adds a fixed centre bore and Castellated adds 16 fixed edge cuts. Changing the outline replaces these fixed cuts.
 
-Drag a centre, focus it and press an arrow key, or enter X and Y. An arrow moves it by 1 mm. Shift with an arrow moves it by 0.1 mm. X increases to the right and Y downwards from the top left of the board bounds. Angles turn clockwise. Set X to zero to cut a notch on the straight left edge. A centre outside the drawing remains accessible from the list. A cut entirely outside the board leaves the material intact. Reset restores the original dimensions and openings.
+Drag a centre, focus it and press an arrow key, or enter X and Y. An arrow moves it by 1 mm. Shift with an arrow moves it by 0.1 mm. X increases to the right and Y downwards from the top left of the board bounds. Angles turn clockwise. Set X to zero to cut a notch on the straight left edge. A centre outside the drawing remains accessible from the list. A cut entirely outside the board leaves the material intact. Use **Reset controls** in the Storybook panel to restore the original dimensions, guides and openings.
 
 The opening list is local to the preview. A link to Playground can share board dimensions. It does not store edits to individual cuts.
 

@@ -5,7 +5,7 @@
       "p Explore the parts used on boards and modules, and the controls in the simulator interface.",
       "h2 Get started",
       "p Open Docs for the component and its controls. Try changes in Playground. Use the examples to check individual states and placement.",
-      "a Set board size and openings → /docs/field-boards-pcb--docs",
+      "a Set board size and openings → /story/field-boards-pcb--editor",
       "a Compare pin types → /story/field-contacts-pin--electrical-roles",
       "a Check a board or module → /docs/guides-board-and-module-assembly--docs",
       "h2 Foundations",
@@ -16,14 +16,48 @@
       "h2 Field",
       "dt Boards",
       "a PCB → /docs/field-boards-pcb--docs",
+      "a BoardLine → /docs/field-boards-boardline--docs",
+      "a BoardLogo → /docs/field-boards-boardlogo--docs",
+      "a BoardText → /docs/field-boards-boardtext--docs",
       "dt Contacts",
+      "a Jumper → /docs/field-contacts-jumper--docs",
       "a Pin → /docs/field-contacts-pin--docs",
       "a PinHeader → /docs/field-contacts-pinheader--docs",
+      "a SolderBridge → /docs/field-contacts-solderbridge--docs",
+      "a ZeroOhmLink → /docs/field-contacts-zeroohmlink--docs",
+      "a ZeroOhmSelector → /docs/field-contacts-zeroohmselector--docs",
       "dt Connectors",
       "a DcConnector → /docs/field-connectors-dcconnector--docs",
       "a UsbConnector → /docs/field-connectors-usbconnector--docs",
+      "dt Controls",
+      "a Joystick → /docs/field-controls-joystick--docs",
+      "a PushButton → /docs/field-controls-pushbutton--docs",
+      "a SlideSwitch → /docs/field-controls-slideswitch--docs",
       "dt Indicators",
       "a SmdLed → /docs/field-indicators-smdled--docs",
+      "dt Packages",
+      "a IcPackage → /docs/field-packages-icpackage--docs",
+      "dt Passives",
+      "a ChipCapacitor → /docs/field-passives-chipcapacitor--docs",
+      "a ChipResistor → /docs/field-passives-chipresistor--docs",
+      "a ElectrolyticCan → /docs/field-passives-electrolyticcan--docs",
+      "a FerriteBead → /docs/field-passives-ferritebead--docs",
+      "a Inductor → /docs/field-passives-inductor--docs",
+      "a PolarisedCapacitor → /docs/field-passives-polarisedcapacitor--docs",
+      "a ResistorArray → /docs/field-passives-resistorarray--docs",
+      "a TantalumCapacitor → /docs/field-passives-tantalumcapacitor--docs",
+      "a Transformer → /docs/field-passives-transformer--docs",
+      "dt Protection",
+      "a EsdSuppressor → /docs/field-protection-esdsuppressor--docs",
+      "a Fuse → /docs/field-protection-fuse--docs",
+      "a Varistor → /docs/field-protection-varistor--docs",
+      "dt Semiconductors",
+      "a ChipDiode → /docs/field-semiconductors-chipdiode--docs",
+      "a Transistor → /docs/field-semiconductors-transistor--docs",
+      "dt Sensors",
+      "a Accelerometer → /docs/field-sensors-accelerometer--docs",
+      "dt Timing",
+      "a Crystal → /docs/field-timing-crystal--docs",
       "dt Symbols",
       "a IcSymbol → /docs/field-symbols-icsymbol--docs",
       "h2 UI",
@@ -123,17 +157,19 @@
   "field-boards-pcb": {
     "copy": [
       "h1 PCB",
-      "p Set the board size and shape, then place any number of holes and cutouts.",
+      "p Set the board size and shape. Use the opening editor to place holes and cutouts.",
+      "h2 Controls",
       "h2 Usage",
       "dt Board",
       "dd Set width and height in millimetres. Disc and Ring use a single diameter. Rounded also accepts a corner radius.",
       "dt Openings",
-      "dd You can remove every opening from the rounded board. Choose from 21 types here. Board definitions also accept custom paths. Ring and Castellated include fixed cuts.",
+      "dd Open the opening editor to add, move or remove cuts. Choose from 21 types. Board definitions also accept custom paths. Ring and Castellated include fixed cuts.",
       "dt Placement",
       "dd X runs right and Y runs down from the top left. Angles turn clockwise. A cut across an edge makes a notch. Overlapping cuts join.",
       "dt Limits",
       "dd Blind and tented vias leave material in place. A cut fully outside the board removes nothing. Changes stay in this preview. It skips clearance and wiring checks.",
       "h2 Examples",
+      "a Opening editor → /story/field-boards-pcb--editor",
       "a Board shapes → /story/field-boards-pcb--profiles",
       "a Holes and cutouts → /story/field-boards-pcb--openings",
       "a Drill sections → /story/field-boards-pcb--sections",
@@ -141,7 +177,18 @@
       "a Zoom → /story/field-boards-pcb--zoom",
       "a Board layouts → /story/field-boards-pcb--boards"
     ],
-    "controls": {},
+    "controls": {
+      "Controls": {
+        "Outline": "Change the board shape without moving the openings.",
+        "Board width (mm)": "Move the right edge.",
+        "Board height (mm)": "Move the bottom edge.",
+        "Corner radius (mm)": "Corners stop at half the shorter side."
+      },
+      "Circle": {
+        "Outline": "Change the board shape without moving the openings.",
+        "Board diameter (mm)": "Resize the disc or ring along both axes."
+      }
+    },
     "outline": [
       "Rectangle",
       "Rounded",
@@ -196,11 +243,146 @@
     ],
     "scenario": {
       "profiles": "These 11 presets illustrate common outlines. A closed SVG path can also define any custom contour.",
-      "openings": "Choose any of these 21 types in Playground. An edge slot crosses the outline. Breakaway rows use a series of individual drills.",
+      "openings": "Choose any of these 21 types in the opening editor. An edge slot crosses the outline. Breakaway rows use a series of individual drills.",
       "sections": "The shaded material remains after drilling. Blind and tented vias keep the grid covered.",
       "selection": "Click the board or press Enter or Space to toggle selection. Click a hole or press Escape to clear it.",
       "zoom": "The lip simplifies below 7 screen pixels across the tool. Below 2 pixels only the silhouette remains.",
       "boards": "Compare eight reference layouts. Click the substrate to toggle selection. Only Open746I-C includes components. Its mounts and the fourth Nucleo slot are photo estimates."
+    }
+  },
+  "field-boards-boardline": {
+    "copy": [
+      "h1 BoardLine",
+      "p Place a straight line on the board surface.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Placement",
+      "dd Move the mark from the board centre. The board edge and holes clip the ink. Parts can cover it.",
+      "dt Dimensions",
+      "dd Length and width are independent. A zero length hides the line.",
+      "h2 Examples",
+      "a Combined print → /story/field-boards-boardline--combined",
+      "a Zoom → /story/field-boards-boardline--zoom",
+      "a Arduino Uno → /story/field-boards-boardline--arduino-uno"
+    ],
+    "controls": {
+      "Placement": {
+        "X offset (mm)": "Move right from the board centre.",
+        "Y offset (mm)": "Move down from the board centre.",
+        "Rotation (°)": "Turn the artwork clockwise around its centre.",
+        "Size (%)": "Scale the complete mark around its centre.",
+        "Field zoom (%)": "Resize the board and check the print at field scale."
+      },
+      "Print": {
+        "Show line": "Hide or restore the line without changing its length.",
+        "Line length (mm)": "Set the length of the printed line.",
+        "Line width (mm)": "Set the thickness of the printed line."
+      }
+    }
+  },
+  "field-boards-boardlogo": {
+    "copy": [
+      "h1 BoardLogo",
+      "p Choose a local SVG and position it on the board.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Placement",
+      "dd Move the mark from the board centre. The board edge and holes clip the ink. Parts can cover it.",
+      "dt File",
+      "dd Use a static SVG with local shapes and inline attributes. The image stays in this preview. Use Reset controls to restore the εmul mark.",
+      "dt Zoom",
+      "dd The logo keeps its proportions and disappears below 12 pixels in height.",
+      "h2 Examples",
+      "a Under a header → /story/field-boards-boardlogo--overlap"
+    ],
+    "controls": {
+      "Placement": {
+        "X offset (mm)": "Move right from the board centre.",
+        "Y offset (mm)": "Move down from the board centre.",
+        "Rotation (°)": "Turn the artwork clockwise around its centre.",
+        "Size (%)": "Scale the complete mark around its centre.",
+        "Field zoom (%)": "Resize the board and check the print at field scale."
+      },
+      "Print": {
+        "Show logo": "Hide or restore the emblem.",
+        "Logo height (mm)": "Resize the emblem while preserving its proportions.",
+        "SVG file": "Choose one local, static SVG. Use Reset controls to restore the original logo."
+      }
+    }
+  },
+  "field-boards-boardtext": {
+    "copy": [
+      "h1 BoardText",
+      "p Place a caption with an optional plate on the board.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Placement",
+      "dd Move the mark from the board centre. The board edge and holes clip the ink. Parts can cover it.",
+      "dt Contacts",
+      "dd Use Show plate in Ground markings to switch the GND background on or off. Two contacts can share one label and keep separate connections.",
+      "dt Zoom",
+      "dd The caption and plate disappear together below seven pixels of text height.",
+      "h2 Examples",
+      "a Group markings → /story/field-boards-boardtext--legends",
+      "a Ground markings → /story/field-boards-boardtext--grounds"
+    ],
+    "controls": {
+      "Placement": {
+        "X offset (mm)": "Move right from the board centre.",
+        "Y offset (mm)": "Move down from the board centre.",
+        "Rotation (°)": "Turn the artwork clockwise around its centre.",
+        "Size (%)": "Scale the complete mark around its centre.",
+        "Field zoom (%)": "Resize the board and check the print at field scale."
+      },
+      "Print": {
+        "Show text": "Hide or restore the lettering and its plate together.",
+        "Text": "Write a caption for the board.",
+        "Text size (mm)": "Resize the text and its backing together.",
+        "Show plate": "Put a solid background behind the letters, as on the Uno GND labels."
+      }
+    }
+  },
+  "field-contacts-jumper": {
+    "copy": [
+      "h1 Jumper",
+      "p Click a cap to remove it or a free post to fit the cap there.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Interaction",
+      "dd Use Tab to reach a pair and Space or Enter to toggle it.",
+      "dt Routing",
+      "dd The power block accepts one cap. Each column of the dual selector has its own cap.",
+      "dt Access",
+      "dd Use Double for two independent caps. Assign a contact to a post to reveal its pin when uncovered. See Open746I-C POWER JMP.",
+      "h2 Examples",
+      "a Scale comparison → /story/field-contacts-jumper--comparison",
+      "a Post layouts → /story/field-contacts-jumper--layouts",
+      "a Power selector → /story/field-contacts-jumper--power",
+      "a Open746I-C VBAT → /story/field-contacts-jumper--battery",
+      "a Open746I-C POWER JMP → /story/field-contacts-jumper--power-jmp",
+      "a Zoom → /story/field-contacts-jumper--zoom"
+    ],
+    "controls": {
+      "Posts": {
+        "Start fitted": "Start on the first pair of each selector. Inline has a separate second cap.",
+        "Post layout": "Choose the post arrangement and the pairs that a cap can join.",
+        "Pitch (mm)": "Set the distance between neighbouring post centres.",
+        "Angle (°)": "Rotate the bank around its centre.",
+        "Mirror": "Reverse the columns before rotation."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the posts and cap together.",
+        "Detail": "Follow the field zoom or keep one drawing."
+      }
     }
   },
   "field-contacts-pin": {
@@ -214,6 +396,7 @@
       "dt Connections",
       "dd A discrete lead loses its circle when wired. A socket keeps the rim. NC marks an unused contact.",
       "h2 Examples",
+      "a Scale comparison → /story/field-contacts-pin--comparison",
       "a Connections → /story/field-contacts-pin--connections",
       "a Electrical roles → /story/field-contacts-pin--electrical-roles",
       "a Labels → /story/field-contacts-pin--labels",
@@ -223,12 +406,14 @@
     ],
     "controls": {
       "Controls": {
+        "Contact type": "Choose the electrical role. Node fills empty labels with the H405 example.",
+        "Connection": "Show wire ends or direct contact with a second terminal.",
         "Mount": "When wired, a discrete lead loses its circle. Other pins keep their rim.",
         "Label": "Clear to hide both lines.",
         "Secondary label": "Appears below the pin name. Clear to keep only the name.",
         "Label side": "Wires leave room for the label.",
         "Wire colour": "Auto picks a colour based on the pin’s role.",
-        "Field zoom (%)": "The detail view stays at 400%."
+        "Field zoom (%)": "Scale the terminal and its labels together."
       }
     }
   },
@@ -237,15 +422,13 @@
       "h1 PinHeader",
       "p Choose a pin bank, then select a contact to inspect its signal and number.",
       "h2 Controls",
-      "button Labels",
-      "button Rows",
-      "button View",
       "h2 Usage",
       "dt Labels",
       "dd Give each bank a visible name on a board. Leave it blank to inspect the contacts by themselves.",
       "dt Placement",
       "dd Bracket positions count from one and include both endpoints. Rotation and mirroring preserve the pinout.",
       "h2 Examples",
+      "a Scale comparison → /story/field-contacts-pinheader--comparison",
       "a Labels → /story/field-contacts-pinheader--labels",
       "a Tables and ranges → /story/field-contacts-pinheader--printed-labels",
       "a Multiple rows → /story/field-contacts-pinheader--multiple-rows",
@@ -258,6 +441,7 @@
     ],
     "controls": {
       "Labels": {
+        "Pin bank": "Load the pinout, label positions and row names for a bank.",
         "Bracket start": "Count from the top at 0°. Each position includes all rows.",
         "Bracket end": "Include this position. The bracket follows the pins through rotation.",
         "Pin labels": "Long names shrink to fit. A table keeps the signals on one side.",
@@ -265,16 +449,6 @@
         "Group name": "Leave empty to hide the name and bracket.",
         "Name position": "Choose a range of pins or label the whole connector.",
         "Stagger labels": "Move every other label farther from the pins."
-      },
-      "Table": {
-        "Bracket start": "Count from the top at 0°. Each position includes all rows.",
-        "Bracket end": "Include this position. The bracket follows the pins through rotation.",
-        "Pin labels": "Long names shrink to fit. A table keeps the signals on one side.",
-        "Label side": "Place a table or a single list at 0°. Separate rows face outwards.",
-        "Table lines": "An outline marks changes between shared and separate cells.",
-        "Shared positions": "Use 1, 2 or 1-2 to share across rows. On a single strip, 6-7 joins neighbours. Clear to split.",
-        "Group name": "Leave empty to hide the name and bracket.",
-        "Name position": "Choose a range of pins or label the whole connector."
       },
       "Rows": {
         "Row name position": "Follows the first or last position as the header turns.",
@@ -286,7 +460,139 @@
       "View": {
         "Rotation": "Names stay readable as the block turns.",
         "Mirror": "View the opposite side without renumbering pins.",
-        "Field zoom (%)": "The reference view stays at 175%."
+        "Field zoom (%)": "Scale the bank and contact spacing together."
+      },
+      "Table": {
+        "Pin bank": "Load the pinout, label positions and row names for a bank.",
+        "Bracket start": "Count from the top at 0°. Each position includes all rows.",
+        "Bracket end": "Include this position. The bracket follows the pins through rotation.",
+        "Pin labels": "Long names shrink to fit. A table keeps the signals on one side.",
+        "Label side": "Place a table or a single list at 0°. Separate rows face outwards.",
+        "Table lines": "An outline marks changes between shared and separate cells.",
+        "Shared positions": "Use 1, 2 or 1-2 to share across rows. On a single strip, 6-7 joins neighbours. Clear to split.",
+        "Group name": "Leave empty to hide the name and bracket.",
+        "Name position": "Choose a range of pins or label the whole connector."
+      }
+    }
+  },
+  "field-contacts-solderbridge": {
+    "copy": [
+      "h1 SolderBridge",
+      "p Join or separate solder pads directly on the footprint.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Pads",
+      "dd Two pads can be open or closed. On three pads the middle pad joins one neighbour at a time.",
+      "dt Interaction",
+      "dd Click the bridge or use Space or Enter to change the joint. The pads have no wire sockets.",
+      "h2 Examples",
+      "a States → /story/field-contacts-solderbridge--states",
+      "a Zoom → /story/field-contacts-solderbridge--zoom"
+    ],
+    "controls": {
+      "Footprint": {
+        "Width (mm)": "Set the length of the complete row of pads.",
+        "Height (mm)": "Set the height of the footprint across the row.",
+        "Angle (°)": "Rotate the footprint clockwise about its centre.",
+        "Start closed or right": "Close two pads or join pads 2 and 3 before mirroring. Otherwise start open or on pads 1 and 2.",
+        "Mirror": "Reverse the pad order before rotation.",
+        "Pads": "Open or close two pads. On three pads, move the bridge to the other pair."
+      },
+      "Label": {
+        "Label": "Print a name beside the part at full detail.",
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the footprint on the field grid.",
+        "Detail": "Follow the field zoom or keep one drawing."
+      }
+    }
+  },
+  "field-contacts-zeroohmlink": {
+    "copy": [
+      "h1 ZeroOhmLink",
+      "p Fit or remove a zero-ohm resistor across two pads.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Interaction",
+      "dd Click the link or use Space or Enter. Removing the chip uncovers both pads.",
+      "dt Marking",
+      "dd The zero belongs to the chip. The board label stays in place.",
+      "h2 Examples",
+      "a States → /story/field-contacts-zeroohmlink--states",
+      "a Zoom → /story/field-contacts-zeroohmlink--zoom"
+    ],
+    "controls": {
+      "Footprint": {
+        "Width (mm)": "Set the length of the complete row of pads.",
+        "Height (mm)": "Set the height of the footprint across the row.",
+        "Angle (°)": "Rotate the footprint clockwise about its centre.",
+        "Start fitted": "Place the chip across both pads at the start."
+      },
+      "Label": {
+        "Label": "Print a name beside the part at full detail.",
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the footprint on the field grid.",
+        "Detail": "Follow the field zoom or keep one drawing."
+      },
+      "Print": {
+        "Show zero": "Print 0 on the fitted chip at full detail.",
+        "Print angle (°)": "Rotate the zero relative to the chip.",
+        "Print scale (%)": "Scale the zero within the chip body."
+      }
+    }
+  },
+  "field-contacts-zeroohmselector": {
+    "copy": [
+      "h1 ZeroOhmSelector",
+      "p Move a zero-ohm resistor between two adjacent pairs of pads.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Interaction",
+      "dd Click the footprint or use Space or Enter to switch pairs. The centre pad is always covered.",
+      "dt Marking",
+      "dd The zero moves with the chip. The caption belongs to the board.",
+      "h2 Examples",
+      "a States → /story/field-contacts-zeroohmselector--states",
+      "a Zoom → /story/field-contacts-zeroohmselector--zoom"
+    ],
+    "controls": {
+      "Footprint": {
+        "Width (mm)": "Set the length of the complete row of pads.",
+        "Height (mm)": "Set the height of the footprint across the row.",
+        "Angle (°)": "Rotate the footprint clockwise about its centre.",
+        "Start on right": "Fit the chip on pads 2 and 3 before mirroring. Otherwise it joins pads 1 and 2.",
+        "Mirror": "Reverse the pad order before rotation."
+      },
+      "Label": {
+        "Label": "Print a name beside the part at full detail.",
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the footprint on the field grid.",
+        "Detail": "Follow the field zoom or keep one drawing."
+      },
+      "Print": {
+        "Show zero": "Print 0 on the fitted chip at full detail.",
+        "Print angle (°)": "Rotate the zero relative to the chip.",
+        "Print scale (%)": "Scale the zero within the chip body."
       }
     }
   },
@@ -307,6 +613,9 @@
     ],
     "controls": {
       "Controls": {
+        "Connector": "Use matching dimensions for the socket and plug.",
+        "Board edge": "Point the mouth outwards on the selected edge.",
+        "Field zoom (%)": "Resize the socket and the cable together.",
         "Plugged in at start": "Change the starting state and reset the cable."
       }
     }
@@ -314,7 +623,7 @@
   "field-connectors-usbconnector": {
     "copy": [
       "h1 UsbConnector",
-      "p Select the USB-C socket to plug or unplug the cable.",
+      "p Select the USB socket to plug or unplug the cable.",
       "h2 Controls",
       "h2 Usage",
       "dt Placement",
@@ -330,8 +639,152 @@
     ],
     "controls": {
       "Controls": {
+        "Connector": "Use matching dimensions for the socket and plug.",
+        "Board edge": "Point the mouth outwards on the selected edge.",
+        "Field zoom (%)": "Resize the socket and the cable together.",
         "Plugged in at start": "Change the starting state and reset the cable.",
-        "Serial pins": "Shows the TX and RX pins on the board."
+        "Serial pins": "Shows the TX and RX pins on the board.",
+        "Label": "Print a name beside the socket.",
+        "Show label": "Hide the name without losing its text."
+      }
+    }
+  },
+  "field-controls-joystick": {
+    "copy": [
+      "h1 Joystick",
+      "p Tilt the stick or press its centre to close a contact.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Interaction",
+      "dd Use the arrow keys to tilt and Space or Enter to press the centre. Release to return to neutral.",
+      "dt Geometry",
+      "dd The cap and the centre press target have independent sizes.",
+      "dt Bounce",
+      "dd Open Bounce to inspect simulated contact closures and openings.",
+      "h2 Examples",
+      "a Contacts → /story/field-controls-joystick--contacts",
+      "a Bounce → /story/field-controls-joystick--bounce",
+      "a Zoom → /story/field-controls-joystick--zoom",
+      "a Open746I-C → /story/field-controls-joystick--open-board"
+    ],
+    "controls": {
+      "Markings": {
+        "Up label": "Name the top contact before rotation.",
+        "Right label": "Name the right contact before rotation.",
+        "Left label": "Name the left contact before rotation.",
+        "Down label": "Name the bottom contact before rotation.",
+        "Show arrows": "Show the direction markers at full detail.",
+        "Show labels": "Show the four contact names at full detail.",
+        "Label size (mm)": "Set the font size of direction labels.",
+        "Label gap (mm)": "Move all four names away from the centre."
+      },
+      "View": {
+        "Field zoom (%)": "Resize the joystick on the field grid.",
+        "Detail": "Follow the zoom level or keep one drawing."
+      },
+      "Contact": {
+        "Rotation (°)": "Turn the switch and its markings while keeping text upright.",
+        "Direction": "Start with a chosen contact held.",
+        "Cap diameter (mm)": "Resize the handle without changing the press target.",
+        "Centre radius (mm)": "Set the minimum radius of the centre press target."
+      }
+    }
+  },
+  "field-controls-pushbutton": {
+    "copy": [
+      "h1 PushButton",
+      "p Set the case and actuator dimensions, then hold the button to press it.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Interaction",
+      "dd Press with the pointer, Space or Enter. Hold down keeps the button pressed after release.",
+      "dt Markings",
+      "dd Print moves with the actuator. The label stays beside the case and has its own size and angle.",
+      "dt Limits",
+      "dd The preview shows motion only. The circuit determines polarity and contact bounce.",
+      "h2 Examples",
+      "a Scale comparison → /story/field-controls-pushbutton--comparison",
+      "a States → /story/field-controls-pushbutton--states",
+      "a Packages → /story/field-controls-pushbutton--packages",
+      "a Zoom → /story/field-controls-pushbutton--zoom",
+      "a Arduino Uno → /story/field-controls-pushbutton--arduino-uno"
+    ],
+    "controls": {
+      "Case": {
+        "Case width (mm)": "Resize the case horizontally before rotation.",
+        "Case height (mm)": "Resize the case vertically before rotation.",
+        "Mount": "Show flat pads or drilled holes at full detail.",
+        "Leads": "A fifth lead adds a separate ground pad on the left.",
+        "Angle (°)": "Turn the case and actuator together."
+      },
+      "Actuator": {
+        "Shape": "Choose the actuator outline and side slots.",
+        "Actuator width (mm)": "The actuator stops at the case width.",
+        "Actuator height (mm)": "The actuator stops at the case height.",
+        "Hold down": "Keep the actuator pressed after release.",
+        "Actuator colour": "Change the cap and keep its print legible."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print text on the actuator.",
+        "Second line": "Fit another line below the first.",
+        "Print X (%)": "Move right within the room left on the actuator.",
+        "Print Y (%)": "Move down within the room left on the actuator.",
+        "Print scale (%)": "Scale both lines within the actuator.",
+        "Print angle (°)": "Turn the print relative to the actuator."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the case, actuator and label together.",
+        "Detail": "Auto follows the field zoom."
+      }
+    }
+  },
+  "field-controls-slideswitch": {
+    "copy": [
+      "h1 SlideSwitch",
+      "p Click the grip or press Space or Enter to change the switch position.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Travel",
+      "dd Position B is on the right before mirroring and rotation. The grip stays in place after release.",
+      "dt Leads",
+      "dd Choose the visible terminal count to match the package. Both packages have two positions.",
+      "dt Placement",
+      "dd Packages shows the three switches on Open746I-C and the signals selected in each position.",
+      "h2 Examples",
+      "a Packages → /story/field-controls-slideswitch--packages",
+      "a Zoom → /story/field-controls-slideswitch--zoom"
+    ],
+    "controls": {
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "Switch": {
+        "Start in B": "Set the position before the first click.",
+        "Width (mm)": "Set the length along the travel axis before rotation.",
+        "Height (mm)": "Set the span across the terminal rows.",
+        "Leads": "Distribute the terminals equally between the two rows.",
+        "Angle (°)": "Turn the case and the travel axis clockwise.",
+        "Mirror": "Reverse the travel axis before turning the case."
+      },
+      "View": {
+        "Field zoom (%)": "Resize the switch on the field grid.",
+        "Detail": "Follow the field zoom or keep one level of detail."
       }
     }
   },
@@ -340,9 +793,6 @@
       "h1 SmdLed",
       "p Set the current to see the brightness of a surface-mounted LED.",
       "h2 Controls",
-      "button Light",
-      "button Package",
-      "button View",
       "h2 Usage",
       "dt Brightness",
       "dd Current drives the main preview. Use Manual brightness to compare the artwork at a fixed light level.",
@@ -357,6 +807,15 @@
       "a Arduino Nano → /story/field-indicators-smdled--arduino-nano"
     ],
     "controls": {
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
       "Light": {
         "Current (mA)": "Sets the brightness while the LED is on.",
         "Forward voltage (V)": "Used with current to calculate light output.",
@@ -365,12 +824,799 @@
       },
       "Package": {
         "Body length (mm)": "Resize the package around its centre.",
-        "Package angle (°)": "Turn the package in place.",
-        "Label": "Printed beside the LED at full detail."
+        "Package angle (°)": "Turn the package in place."
       },
       "View": {
-        "Field zoom (%)": "Scale the field example on the right.",
+        "Field zoom (%)": "Scale the LED body and its label together.",
         "Detail": "Auto follows the field zoom."
+      }
+    }
+  },
+  "field-packages-icpackage": {
+    "copy": [
+      "h1 IcPackage",
+      "p Place an IC body, its terminals and a readable marking on a board.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Package",
+      "dd The pin count belongs to the package. The board defines the signals.",
+      "dt Zoom",
+      "dd Dense four-sided packages use fewer marks to keep the gaps visible. Auto merges each row into a strip when the marks get too close.",
+      "dt Marking",
+      "dd The pin one mark follows the case. Set the orientation of the print separately.",
+      "h2 Examples",
+      "a Packages → /story/field-packages-icpackage--packages",
+      "a Zoom → /story/field-packages-icpackage--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Layout": "Choose the arrangement of terminals around the case.",
+        "Width (mm)": "Set the horizontal span before rotation. The socket extends beyond the case.",
+        "Height (mm)": "Set the vertical span before rotation.",
+        "Pins": "Set the physical pin count. Four-sided packages show up to 16 leads per edge. The socket has 28 pins and the tabbed packages have three.",
+        "Case colour": "Change the finish and match the print to its contrast.",
+        "Angle (°)": "Turn the case, terminals and print together.",
+        "Mirror": "Reflect the pin arrangement while keeping both inscriptions readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print a part number on the case.",
+        "Second line": "Fit another line below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the complete package and its caption.",
+        "Detail": "Auto follows the projected distance between leads."
+      }
+    }
+  },
+  "field-passives-chipcapacitor": {
+    "copy": [
+      "h1 ChipCapacitor",
+      "p Place a chip capacitor with two metal ends.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Terminals",
+      "dd The two ends have the same shape. Use PolarisedCapacitor for a rectangular package with a positive band and unknown chemistry.",
+      "dt Packages",
+      "dd Compare C1 on Black Pill, Open746I-C and Netduino.",
+      "h2 Examples",
+      "a Packages → /story/field-passives-chipcapacitor--packages",
+      "a Zoom → /story/field-passives-chipcapacitor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-chipresistor": {
+    "copy": [
+      "h1 ChipResistor",
+      "p Place a fixed chip resistor and set its printed code.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Placement",
+      "dd JMP1 on Open746I-C is a fixed zero-ohm resistor. Use ZeroOhmLink for a removable chip.",
+      "dt Markings",
+      "dd The code is a surface marking. Editing it leaves the circuit resistance unchanged.",
+      "h2 Examples",
+      "a Markings → /story/field-passives-chipresistor--markings",
+      "a Zoom → /story/field-passives-chipresistor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-electrolyticcan": {
+    "copy": [
+      "h1 ElectrolyticCan",
+      "p Place a round electrolytic capacitor on a square base.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Polarity",
+      "dd The stripe identifies the negative terminal. Turning the can moves the stripe and the two printed lines together.",
+      "dt Diameter",
+      "dd One dimension sets both sides of the base. The lid stays circular.",
+      "h2 Examples",
+      "a Polarity → /story/field-passives-electrolyticcan--polarity",
+      "a Zoom → /story/field-passives-electrolyticcan--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Diameter (mm)": "Size the round can and its square base together.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-ferritebead": {
+    "copy": [
+      "h1 FerriteBead",
+      "p Place a ferrite bead with two metal ends and two bands.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Bands",
+      "dd The bands distinguish the ferrite body from a chip resistor. Both ends have the same shape.",
+      "dt Packages",
+      "dd Compare the sizes used on Netduino, Discovery and Uno.",
+      "h2 Examples",
+      "a Packages → /story/field-passives-ferritebead--packages",
+      "a Zoom → /story/field-passives-ferritebead--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-inductor": {
+    "copy": [
+      "h1 Inductor",
+      "p Place an inductor with a circular core and two end contacts.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Core",
+      "dd The core stays round when the housing changes shape. Rotating the case moves both contacts.",
+      "dt Packages",
+      "dd Compare Netduino L1 with the smaller Uno L2.",
+      "h2 Examples",
+      "a Packages → /story/field-passives-inductor--packages",
+      "a Zoom → /story/field-passives-inductor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-polarisedcapacitor": {
+    "copy": [
+      "h1 PolarisedCapacitor",
+      "p Place a polarised chip capacitor and align its positive end.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Polarity",
+      "dd The band marks the positive end in this drawing. Mirror swaps the ends and keeps the print readable.",
+      "dt Package",
+      "dd Discovery C22 has a positive terminal on the schematic. The drawing leaves the capacitor chemistry open.",
+      "h2 Examples",
+      "a Polarity → /story/field-passives-polarisedcapacitor--polarity",
+      "a Zoom → /story/field-passives-polarisedcapacitor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-resistorarray": {
+    "copy": [
+      "h1 ResistorArray",
+      "p Place a resistor network with two rows of terminals.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Pins",
+      "dd Choose four or eight terminals. The dot identifies the first pin and moves with the body.",
+      "dt Packages",
+      "dd Compare the short Netduino packages with the long marked array on Uno.",
+      "h2 Examples",
+      "a Packages → /story/field-passives-resistorarray--packages",
+      "a Zoom → /story/field-passives-resistorarray--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Pins": "Choose the number of leads across both rows.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-tantalumcapacitor": {
+    "copy": [
+      "h1 TantalumCapacitor",
+      "p Place a tantalum capacitor with a positive terminal band.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Polarity",
+      "dd The band marks the positive terminal. Mirroring moves the band and keeps the letters readable.",
+      "dt Marking",
+      "dd Netduino C25 carries a code. The H405 example leaves the body blank.",
+      "h2 Examples",
+      "a Polarity → /story/field-passives-tantalumcapacitor--polarity",
+      "a Zoom → /story/field-passives-tantalumcapacitor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-passives-transformer": {
+    "copy": [
+      "h1 Transformer",
+      "p Place a transformer with two banks of eight leads.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Leads",
+      "dd The dot identifies pin one. At low magnification the two banks appear as strips. Zoom in to separate the leads.",
+      "dt Packages",
+      "dd Compare the two lines on Netduino T1 with the single line on Nucleo U11.",
+      "h2 Examples",
+      "a Packages → /story/field-passives-transformer--packages",
+      "a Zoom → /story/field-passives-transformer--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-protection-esdsuppressor": {
+    "copy": [
+      "h1 EsdSuppressor",
+      "p Place a bidirectional ESD suppressor with two metal ends.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Terminals",
+      "dd Both ends have the same appearance. Use ChipDiode for a case with a cathode band.",
+      "dt Orientation",
+      "dd Turn the body to line up the contacts with the pads.",
+      "h2 Examples",
+      "a Orientation → /story/field-protection-esdsuppressor--orientation",
+      "a Zoom → /story/field-protection-esdsuppressor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-protection-fuse": {
+    "copy": [
+      "h1 Fuse",
+      "p Place a fuse or resettable PTC in a two-terminal package.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Markings",
+      "dd Netduino F1 has a printed letter. The unmarked Uno package has a visible centre strip.",
+      "dt Circuit",
+      "dd Changing the print leaves the trip behaviour of the circuit unchanged.",
+      "h2 Examples",
+      "a Markings → /story/field-protection-fuse--markings",
+      "a Zoom → /story/field-protection-fuse--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-protection-varistor": {
+    "copy": [
+      "h1 Varistor",
+      "p Place a bidirectional protection device like Z1 or Z2 on Uno.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Terminals",
+      "dd Both ends are equivalent. Rotating the case lines up the terminals with the board pads.",
+      "dt Marking",
+      "dd The centre patch distinguishes an unprinted varistor at full detail. Adding text replaces the patch.",
+      "h2 Examples",
+      "a Orientation → /story/field-protection-varistor--orientation",
+      "a Zoom → /story/field-protection-varistor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-semiconductors-chipdiode": {
+    "copy": [
+      "h1 ChipDiode",
+      "p Place a chip diode and align its cathode with the board.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Polarity",
+      "dd The band marks the cathode. Mirroring reverses the package while keeping the code readable.",
+      "dt Marking",
+      "dd Netduino D1 has two lines of print. Uno D1 has one.",
+      "h2 Examples",
+      "a Polarity → /story/field-semiconductors-chipdiode--polarity",
+      "a Zoom → /story/field-semiconductors-chipdiode--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-semiconductors-transistor": {
+    "copy": [
+      "h1 Transistor",
+      "p Place a transistor package with three or six leads.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Pins",
+      "dd The three-lead body has two leads on one side and one opposite. The six-lead body has three on each side.",
+      "dt Index",
+      "dd The dot follows the first pin. The circuit assigns each lead its function.",
+      "h2 Examples",
+      "a Packages → /story/field-semiconductors-transistor--packages",
+      "a Zoom → /story/field-semiconductors-transistor--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Pins": "Choose the number of leads across both rows.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-sensors-accelerometer": {
+    "copy": [
+      "h1 Accelerometer",
+      "p Place the LIS302DL accelerometer used at U5 on Discovery.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Orientation",
+      "dd The dot identifies pin one. Turn or mirror the case to align it with the board.",
+      "dt Contacts",
+      "dd Two rows of seven marks represent the fourteen contacts. The actual pads sit underneath the case.",
+      "h2 Examples",
+      "a Orientation → /story/field-sensors-accelerometer--orientation",
+      "a Zoom → /story/field-sensors-accelerometer--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
+      }
+    }
+  },
+  "field-timing-crystal": {
+    "copy": [
+      "h1 Crystal",
+      "p Place a crystal or resonator and set its housing and printed code.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Housing",
+      "dd Choose the rounded or rectangular metal case, a ceramic body or a cylinder. The seam and contact positions follow the housing.",
+      "dt Marking",
+      "dd The rectangular Netduino Y1 carries a code. The oval Uno Y1 has a plain lid.",
+      "h2 Examples",
+      "a Packages → /story/field-timing-crystal--packages",
+      "a Zoom → /story/field-timing-crystal--zoom"
+    ],
+    "controls": {
+      "Package": {
+        "Width (mm)": "Set the complete width before rotation.",
+        "Height (mm)": "Set the complete height before rotation.",
+        "Housing": "Match the seam and contacts to the package.",
+        "Case colour": "Use the original finish or choose a neutral surface.",
+        "Angle (°)": "Turn the case and its print together.",
+        "Mirror": "Reflect the body before rotation. The letters stay readable."
+      },
+      "Print": {
+        "Show print": "Hide both lines and keep their settings.",
+        "First line": "Print up to 28 characters on the case.",
+        "Second line": "Fit another line of up to 28 characters below the first.",
+        "Print X (%)": "Shift the print horizontally within the case.",
+        "Print Y (%)": "Shift the print vertically within the case.",
+        "Print scale (%)": "Scale both lines inside the print area.",
+        "Print angle (°)": "Turn the marking relative to the case."
+      },
+      "Label": {
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part.",
+        "Label": "Print a name beside the part at full detail."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the part and its board label together.",
+        "Detail": "Follow field zoom or hold a level of detail."
       }
     }
   },
@@ -379,8 +1625,6 @@
       "h1 IcSymbol",
       "p Choose a model to inspect its package, pin numbers and wire exits.",
       "h2 Controls",
-      "button Model",
-      "button Display",
       "h2 Usage",
       "dt Orientation",
       "dd Rotate the symbol or mirror it without changing the signal assigned to a pin.",
@@ -468,7 +1712,7 @@
       "dd Use ModuleAssembly for complete modules and BoardAssembly for complete boards. Each page appears when its first layout passes review.",
       "h2 Place the openings",
       "p Set the rounded board to 80 × 50 mm. Select the slot and set X to zero. The slot now cuts into the left edge. Move it inward until both ends sit inside the outline.",
-      "a Edit the outline and slots → /docs/field-boards-pcb--docs",
+      "a Edit the outline and slots → /story/field-boards-pcb--editor",
       "a Compare board layouts → /story/field-boards-pcb--boards",
       "h2 Check the contacts",
       "p On Open746I-C, choose the I2C header at P4. Check the order of the signals against the pins. Switch to CN2 to inspect the power header.",
@@ -495,7 +1739,7 @@
       "dd Tab to Pin details. Press Enter to open the popover. Escape should close it and return focus to the trigger.",
       "a Board selection → /story/field-boards-pcb--selection",
       "dd Tab to the board. Space and Enter toggle selection. Escape clears it. Check that the focus outline stays visible.",
-      "a Opening position → /docs/field-boards-pcb--docs",
+      "a Opening position → /story/field-boards-pcb--editor",
       "dd Move an opening with a pointer. Repeat the move with the X and Y fields. A focused opening also accepts arrow keys.",
       "a WCAG keyboard access → https://www.w3.org/WAI/WCAG22/Understanding/keyboard",
       "a WCAG dragging movements → https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements",

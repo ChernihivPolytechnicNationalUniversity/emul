@@ -88,6 +88,7 @@ export function UsbConnector({
   title,
   textScale,
   partText,
+  keyboard,
   onToggle,
 }: {
   part: UsbPart
@@ -96,6 +97,7 @@ export function UsbConnector({
   title: string
   textScale: number
   partText: (x: number, y: number) => string | undefined
+  keyboard?: boolean
   onToggle?: () => void
 }) {
   const geo = usbGeometry(part)
@@ -115,6 +117,16 @@ export function UsbConnector({
       className="cursor-pointer"
       data-usb={part.connector}
       data-plugged={plugged}
+      role={keyboard && onToggle ? "button" : undefined}
+      tabIndex={keyboard && onToggle ? 0 : undefined}
+      aria-label={keyboard && onToggle ? title : undefined}
+      aria-pressed={keyboard && onToggle ? plugged : undefined}
+      onKeyDown={event => {
+        if (!keyboard || !onToggle || (event.key !== "Enter" && event.key !== " ")) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) onToggle()
+      }}
       onPointerDown={stop}
       onClick={(e) => {
         stop(e)

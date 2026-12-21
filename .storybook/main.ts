@@ -3,6 +3,8 @@ import { defineMain } from '@storybook/react-vite/node'
 import { mergeConfig } from 'vite'
 import { assemblyNames, fieldGroups } from '../src/docs/field-library.ts'
 
+const fieldOrder = Object.keys(fieldGroups).flatMap(group => group === 'Boards' ? [group, [...fieldGroups.Boards]] : [group])
+
 export default defineMain({
   framework: {
     name: '@storybook/react-vite',
@@ -12,7 +14,7 @@ export default defineMain({
   storySorts: [{
     method: 'alphabetical',
     order: [
-      'Introduction', 'Foundations', 'Field', [...Object.keys(fieldGroups), [...assemblyNames]], 'UI',
+      'Introduction', 'Foundations', 'Field', [...fieldOrder, [...assemblyNames]], 'UI',
       'Guides', ['Board and module assembly', 'Accessibility', 'Contributing'],
     ],
   }],

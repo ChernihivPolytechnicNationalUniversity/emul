@@ -97,12 +97,14 @@ const meta = preview.meta({
     rotation: { name: "Rotation (°)", description: "Turn the body and its contacts together.", control: "inline-radio", options: [0, 90, 180, 270] },
     zoom: { name: "Zoom", description: "Scale the complete symbol.", control: { type: "range", min: 0.5, max: 3, step: 0.25 } },
     textScale: { name: "Text scale", description: "Enlarge text up to the package limit.", control: { type: "range", min: 0.7, max: 2, step: 0.1 } },
-    orientationDot: { name: "Orientation dot", control: "boolean", description: "Optional marker on the minimal and custom examples" },
+    orientationDot: { table: { disable: true } },
   },
 })
 
 export const Playground = meta.story({})
+const artwork = { orientationDot: { name: "Orientation dot", control: "boolean", description: "Mark the first corner." } } as const
 export const Minimal = meta.story({
+  argTypes: { orientationDot: { ...artwork.orientationDot, table: { disable: false } } },
   args: { model: "minimal" },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[data-pin="GND"]')).toBeInTheDocument()
@@ -140,4 +142,4 @@ export const EdgeHeader = meta.story({
     await expect(canvasElement.querySelectorAll("[data-overbar]")).toHaveLength(2)
   },
 })
-export const Custom = meta.story({ name: "Custom artwork", args: { model: "custom", orientationDot: true, wires: "outward" } })
+export const Custom = meta.story({ name: "Custom artwork", argTypes: { orientationDot: { ...artwork.orientationDot, table: { disable: false } } }, args: { model: "custom", orientationDot: true, wires: "outward" } })

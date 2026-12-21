@@ -75,7 +75,7 @@ function Plug({ od, length, scale }: { od: number; length: number; scale: number
   )
 }
 
-export function DcConnector({ part, g, plugged, title, onToggle }: { part: DcPart; g: (cells: number) => number; plugged: boolean; title: string; onToggle?: () => void }) {
+export function DcConnector({ part, g, plugged, title, keyboard, onToggle }: { part: DcPart; g: (cells: number) => number; plugged: boolean; title: string; keyboard?: boolean; onToggle?: () => void }) {
   const { kind, w, d, mouth } = dcGeometry(part)
   const px = g(1) / 2.54
   const travel = plugged ? kind.length - DC_SEAT_MM - mouth : -mouth - DC_UNPLUGGED_GAP_MM
@@ -86,6 +86,16 @@ export function DcConnector({ part, g, plugged, title, onToggle }: { part: DcPar
       className="cursor-pointer"
       data-dc={part.connector}
       data-plugged={plugged}
+      role={keyboard && onToggle ? "button" : undefined}
+      tabIndex={keyboard && onToggle ? 0 : undefined}
+      aria-label={keyboard && onToggle ? title : undefined}
+      aria-pressed={keyboard && onToggle ? plugged : undefined}
+      onKeyDown={event => {
+        if (!keyboard || !onToggle || (event.key !== "Enter" && event.key !== " ")) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) onToggle()
+      }}
       onPointerDown={stop}
       onClick={(e) => {
         stop(e)

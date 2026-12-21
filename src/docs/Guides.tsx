@@ -19,7 +19,7 @@ export function Assembly() {
     <section>
       <h2>Place the openings</h2>
       <p>Set the rounded board to 80 × 50 mm. Select the slot and set X to zero. The slot now cuts into the left edge. Move it inward until both ends sit inside the outline.</p>
-      <nav><BookLink path="/docs/field-boards-pcb--docs">Edit the outline and slots</BookLink>
+      <nav><BookLink path="/story/field-boards-pcb--editor">Edit the outline and slots</BookLink>
         <BookLink path="/story/field-boards-pcb--boards">Compare board layouts</BookLink></nav>
     </section>
     <section>
@@ -53,7 +53,7 @@ export function Accessibility() {
       <dl>
         <div><dt><BookLink path="/docs/ui-overlays-popover--docs">Popover</BookLink></dt><dd>Tab to Pin details. Press Enter to open the popover. Escape should close it and return focus to the trigger.</dd></div>
         <div><dt><BookLink path="/story/field-boards-pcb--selection">Board selection</BookLink></dt><dd>Tab to the board. Space and Enter toggle selection. Escape clears it. Check that the focus outline stays visible.</dd></div>
-        <div><dt><BookLink path="/docs/field-boards-pcb--docs">Opening position</BookLink></dt><dd>Move an opening with a pointer. Repeat the move with the X and Y fields. A focused opening also accepts arrow keys.</dd></div>
+        <div><dt><BookLink path="/story/field-boards-pcb--editor">Opening position</BookLink></dt><dd>Move an opening with a pointer. Repeat the move with the X and Y fields. A focused opening also accepts arrow keys.</dd></div>
       </dl>
       <nav><a href={wcag + "keyboard"} target="_blank" rel="noreferrer">WCAG keyboard access</a>
         <a href={wcag + "dragging-movements"} target="_blank" rel="noreferrer">WCAG dragging movements</a></nav>

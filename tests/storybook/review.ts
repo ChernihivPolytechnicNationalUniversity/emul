@@ -45,7 +45,7 @@ export async function readPage(root: Locator) {
 }
 
 export async function readControls(root: Locator) {
-  const rows = root.locator(".docblock-argstable tbody tr")
+  const rows = root.locator(".docblock-argstable tbody tr:not([title])")
   return rows.evaluateAll(items => items.map(item => {
     const row = item as HTMLTableRowElement
     const [name, help, , cell] = Array.from(row.cells)
@@ -60,24 +60,44 @@ export async function readControls(root: Locator) {
     const labelled = fields.length > 0 && fields.every(field => field.matches("input[type=radio]") ?
       field.closest("label") || field.getAttribute("aria-label") :
       name.id && field.getAttribute("aria-labelledby") === name.id && field.getAttribute("aria-describedby") === help.id)
-    return { name: name.innerText.replace(/\*$/, ""), description, listed, badges, labelled }
+    let group = row.previousElementSibling
+    while (group && !group.hasAttribute("title")) group = group.previousElementSibling
+    const category = group?.getAttribute("title")?.match(/^Hide (.+) items?$/)?.[1] ?? "Controls"
+    return { category, name: name.innerText.replace(/\*$/, ""), description, listed, badges, labelled }
   }))
 }
 
+export async function revealMountedFields(root: Locator) {
+  if (!await root.locator(".ref-preview [data-mounted-part]").count()) return
+  for (const [toggle, key] of [["showLabel", "caption"], ["showPrint", "first"]]) {
+    const control = root.locator(`.field-controls [name="${toggle}"]`)
+    if (!await control.isChecked()) await control.press("Space")
+    await root.locator(`.field-controls [name="${key}"]`).waitFor()
+  }
+}
+
 export async function controlGroups(root: Locator) {
+  await revealMountedFields(root)
   const groups: Record<string, Awaited<ReturnType<typeof readControls>>> = {}
   if (!await root.locator(".ref-fields").count()) return groups
-  const buttons = await root.locator(".ref-fields .ref-heading button").all()
-  if (!buttons.length) groups.Controls = await readControls(root)
-  for (const button of buttons) {
-    const key = await button.innerText()
-    await button.click()
-    groups[key] = await readControls(root)
-    if (key === "Labels") {
-      await root.getByRole("radio", { name: "Table", exact: true }).check()
-      await root.locator('textarea[name="sharedPositions"]').waitFor()
-      groups.Table = await readControls(root)
-    }
+  for (const row of await readControls(root)) (groups[row.category] ??= []).push(row)
+  if (groups.Labels) {
+    await root.getByRole("radio", { name: "Table", exact: true }).check()
+    await root.locator('textarea[name="sharedPositions"]').waitFor()
+    groups.Table = (await readControls(root)).filter(row => row.category === "Labels")
+  }
+  if (await root.locator('[name="shape"],select[id$="-shape"]').count() && await root.getByRole('combobox', { name: 'Outline', exact: true }).count()) {
+    await root.getByRole("combobox", { name: "Outline", exact: true }).selectOption("Ring")
+    await root.locator('[name="diameter"]').waitFor()
+    groups.Circle = await readControls(root)
   }
   return groups
+}
+
+export async function inspectGroup(root: Locator, name: string) {
+  const row = root.locator('tr[title="Hide ' + name + ' items"]')
+  await row.locator("button").first().press("Enter")
+  const closed = root.locator('tr[title="Show ' + name + ' items"]')
+  await closed.locator("button").first().press("Space")
+  await row.waitFor()
 }

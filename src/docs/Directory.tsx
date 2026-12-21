@@ -30,7 +30,7 @@ export function Directory() {
       <h2>Get started</h2>
       <p>Open Docs for the component and its controls. Try changes in Playground. Use the examples to check individual states and placement.</p>
       <nav>
-        <BookLink path="/docs/field-boards-pcb--docs">Set board size and openings</BookLink>
+        <BookLink path="/story/field-boards-pcb--editor">Set board size and openings</BookLink>
         <BookLink path="/story/field-contacts-pin--electrical-roles">Compare pin types</BookLink>
         <BookLink path="/docs/guides-board-and-module-assembly--docs">Check a board or module</BookLink>
       </nav>

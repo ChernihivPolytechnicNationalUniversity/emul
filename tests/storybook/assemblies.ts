@@ -1,4 +1,4 @@
-import { assemblyNames, sharedParts } from "../../src/docs/field-library"
+import { assemblyNames, partPolicy, sharedParts } from "../../src/docs/field-library"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
 
 export const moduleModels = new Set([
@@ -15,12 +15,15 @@ const groups = new Map<string, string>(Object.entries(sharedParts).flatMap(([gro
 type Entry = { id: string; title: string; type: string }
 export type Layout = { models: readonly string[]; parts: readonly string[] }
 
-export function checkParts(parts: readonly string[], entries: readonly Entry[]) {
+export function checkParts(parts: readonly string[], entries: readonly Entry[], forAssembly = false) {
   const required = new Set(parts)
-  if (required.has("PinHeader")) required.add("Pin")
   for (const name of required) {
     const group = groups.get(name)
     if (!group) throw Error(`Unknown shared part: ${name}`)
+    const policy = partPolicy(name)
+    if (!policy) throw Error(`Missing part policy: ${name}`)
+    for (const child of policy.requires ?? []) required.add(child)
+    if (forAssembly && policy.status !== "approved") throw Error(`Missing design approval: ${name}`)
     const title = `Field/${group}/${name}`
     const pages = entries.filter(e => e.type === "docs" && e.title.startsWith("Field/") && e.title.split("/").at(-1) === name)
     const stories = entries.filter(e => e.type === "story" && e.title === title)
@@ -73,7 +76,7 @@ export function checkAssemblies(entries: readonly Entry[], layouts: Record<strin
         if (!allowed.has(model) || covered.has(model)) throw Error(`Unexpected or duplicate model: ${model}`)
         covered.add(model)
       }
-      checkParts(parts, entries)
+      checkParts(parts, entries, true)
       if (parts.length < 2) throw Error(`Missing assembly parts for ${id}`)
       checkInventory(layout, reviewedParts)
       if (name === "BoardAssembly" && !parts.includes("PCB")) throw Error(`Missing PCB for ${id}`)

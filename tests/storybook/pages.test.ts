@@ -50,6 +50,39 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
   const hasControls = Object.keys(controls).length > 0
 
   describe(title, () => {
+    if (hasControls) it("keeps the preview usable through every select option and clearing the selection", async () => {
+      errors.length = 0
+      const article = await visit(page, id + "--docs")
+      const preview = article.locator(".ref-preview .sb-story")
+      const check = async () => {
+        expect(await preview.locator("svg, button").count()).toBeGreaterThan(0)
+        expect(await preview.innerText()).not.toMatch(/(?:Type|Range|Reference)?Error:|NaN|Infinity/)
+        expect(errors).toEqual([])
+      }
+      const groups = await article.locator(".ref-fields .ref-heading button").all()
+      for (const group of groups.length ? groups : [null]) {
+        await group?.click()
+        for (const select of await article.locator(".field-controls select").all()) {
+          const initial = await select.inputValue()
+          const values = await select.locator("option[value]").evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))
+          expect(values).toContain(initial)
+          for (const value of values) {
+            await select.selectOption(value)
+            await expect.poll(() => select.inputValue()).toBe(value)
+            await check()
+          }
+          if (await select.locator("option:not([value])").count()) {
+            await select.selectOption({ index: 0 })
+            await check()
+            await expect.poll(() => select.inputValue(), { timeout: 5000 }).toBe(initial)
+          }
+          const another = values.find(value => value !== initial)
+          if (another) await select.selectOption(another)
+          await check()
+        }
+      }
+    })
+
     for (const theme of ["light", "dark"]) it(`keeps layout, text, links and controls in ${theme}`, async () => {
       errors.length = 0
       const content = await visit(page, id + "--docs", theme)
@@ -58,6 +91,20 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
       expect(await page.locator("html").evaluate(el => el.classList.contains("dark"))).toBe(theme === "dark")
       expect(await content.locator("h1").allTextContents()).toEqual([id === "introduction" ? "εmul components" : title.split("/").at(-1)])
       expect(await content.locator("h3,h4,h5,h6").count()).toBe(0)
+      expect(await article.evaluate(el => {
+        const type = (element: Element) => {
+          const style = getComputedStyle(element)
+          return [style.fontSize, style.lineHeight]
+        }
+        return {
+          body: type(el), heading: type(el.querySelector("h1")!), intro: type(el.querySelector(".ref-intro")!),
+          subheadings: [...new Set([...el.querySelectorAll("h2")].map(h => type(h).join("/")))],
+          sections: [...new Set([...el.querySelectorAll(":scope > section")].map(s => getComputedStyle(s).marginTop))],
+        }
+      }), "Carbon body-01, heading-04, body-02, heading-03 and spacing-06").toEqual({
+        body: ["14px", "20px"], heading: ["28px", "36px"], intro: ["16px", "24px"],
+        subheadings: ["20px/28px"], sections: ["24px"],
+      })
       const blocks = await article.evaluate(el => Array.from(el.children, child =>
         child.matches("section") ? child.querySelector("h2")?.textContent : child.matches(".ref-preview") ? "Playground" : child.tagName))
       const sections = stories.length ? [...(hasControls ? ["Controls"] : []), "Usage", "Examples"] :
@@ -98,9 +145,16 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
       const links = await article.locator("a").evaluateAll(nodes => nodes.map(a => {
         if (!(a instanceof HTMLAnchorElement)) throw new Error("Expected an HTML link")
         const url = new URL(a.href)
-        return { local: url.origin === location.origin, path: url.searchParams.get("path"), theme: url.searchParams.get("globals"), target: a.target, file: url.pathname }
+        return { native: !!a.closest(".sbdocs-preview"), id: url.searchParams.get("id"), rel: a.rel, local: url.origin === location.origin, path: url.searchParams.get("path"), theme: url.searchParams.get("globals"), target: a.target, file: url.pathname }
       }))
       for (const link of links.filter(l => l.local)) {
+        if (link.native) {
+          expect(link.file).toBe("/iframe.html")
+          expect(link.target).toBe("_blank")
+          expect(link.id).toBe(id + "--playground")
+          expect(link.rel.split(" ")).toContain("noopener")
+          continue
+        }
         expect.soft(link.target).toBe("_top")
         expect.soft(link.file).toBe("/index.html")
         expect.soft(link.theme).toBe("theme:" + theme)
@@ -121,6 +175,15 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
       for (const width of [320, 390, 1440]) {
         await page.setViewportSize({ width, height: 800 })
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        const misses = await article.evaluate(el => {
+          const box = el.getBoundingClientRect()
+          const nodes = el.querySelectorAll(":scope > *, nav a, .ref-heading button, .ref-select, .ref-preview .sbdocs-preview, .ref-fields .docblock-argstable")
+          return Array.from(nodes).filter(node => {
+            const r = node.getBoundingClientRect()
+            return r.left < box.left - 1 || r.right > box.right + 1 || (node.matches("nav a, .ref-heading button, .ref-select") && r.height < 24)
+          }).map(n => n.className || n.tagName)
+        })
+        expect.soft(misses, title + " content bounds and targets at " + width).toEqual([])
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
         expect.soft(overflow, title + " at " + width).toBeLessThanOrEqual(0)
       }
@@ -136,12 +199,11 @@ it("detects a wrong destination behind a valid label, changed units and an unnam
   const link = article.getByRole("link", { name: "Zoom", exact: true })
   await link.evaluate(node => node.setAttribute("href", "./index.html?path=/story/field-boards-pcb--zoom"))
   expect(await readPage(article)).not.toEqual(original.copy)
-  const group = article.getByRole("group", { name: "Control group" })
-  await group.getByRole("button", { name: "Package" }).click()
+  const group = article.locator('tr[title="Hide View items"]')
   const cell = article.locator(".field-controls td:first-child").filter({ hasText: "Body length" })
   await cell.evaluate(node => { node.textContent = "Body length (px)" })
-  expect((await readControls(article)).map(row => row.name)).not.toEqual(Object.keys(original.controls.Package))
-  await group.getByRole("button", { name: "View" }).evaluate(node => { node.textContent = "" })
+  expect((await readControls(article)).filter(r => r.category === "Package").map(row => row.name)).not.toEqual(Object.keys(original.controls.Package))
+  await group.getByRole("button").first().evaluate(node => { node.textContent = "" })
   expect(await article.getByRole("button", { name: "", exact: true }).count()).toBe(1)
 })
 

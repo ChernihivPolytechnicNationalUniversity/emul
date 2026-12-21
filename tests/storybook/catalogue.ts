@@ -4,6 +4,7 @@ export const catalogue = {
   "foundations-typography": { title: "Foundations/Typography", examples: { } },
   "field-boards-pcb": { title: "Field/Boards/PCB", examples: {
     "playground": "Playground",
+    "editor": "Opening editor",
     "profiles": "Board shapes",
     "openings": "Holes and cutouts",
     "sections": "Drill sections",
@@ -11,8 +12,33 @@ export const catalogue = {
     "zoom": "Zoom",
     "boards": "Board layouts",
   } },
+  "field-boards-boardline": { title: "Field/Boards/BoardLine", examples: {
+    "playground": "Playground",
+    "combined": "Combined print",
+    "zoom": "Zoom",
+    "arduino-uno": "Arduino Uno",
+  } },
+  "field-boards-boardlogo": { title: "Field/Boards/BoardLogo", examples: {
+    "playground": "Playground",
+    "overlap": "Under a header",
+  } },
+  "field-boards-boardtext": { title: "Field/Boards/BoardText", examples: {
+    "playground": "Playground",
+    "legends": "Group markings",
+    "grounds": "Ground markings",
+  } },
+  "field-contacts-jumper": { title: "Field/Contacts/Jumper", examples: {
+    "playground": "Playground",
+    "comparison": "Scale comparison",
+    "layouts": "Post layouts",
+    "power": "Power selector",
+    "battery": "Open746I-C VBAT",
+    "power-jmp": "Open746I-C POWER JMP",
+    "zoom": "Zoom",
+  } },
   "field-contacts-pin": { title: "Field/Contacts/Pin", examples: {
     "playground": "Playground",
+    "comparison": "Scale comparison",
     "connections": "Connections",
     "electrical-roles": "Electrical roles",
     "labels": "Labels",
@@ -22,6 +48,7 @@ export const catalogue = {
   } },
   "field-contacts-pinheader": { title: "Field/Contacts/PinHeader", examples: {
     "playground": "Playground",
+    "comparison": "Scale comparison",
     "labels": "Labels",
     "printed-labels": "Tables and ranges",
     "multiple-rows": "Multiple rows",
@@ -31,6 +58,21 @@ export const catalogue = {
     "open-board": "Open746I-C",
     "boards": "Board headers",
     "modules": "Module headers",
+  } },
+  "field-contacts-solderbridge": { title: "Field/Contacts/SolderBridge", examples: {
+    "playground": "Playground",
+    "states": "States",
+    "zoom": "Zoom",
+  } },
+  "field-contacts-zeroohmlink": { title: "Field/Contacts/ZeroOhmLink", examples: {
+    "playground": "Playground",
+    "states": "States",
+    "zoom": "Zoom",
+  } },
+  "field-contacts-zeroohmselector": { title: "Field/Contacts/ZeroOhmSelector", examples: {
+    "playground": "Playground",
+    "states": "States",
+    "zoom": "Zoom",
   } },
   "field-connectors-dcconnector": { title: "Field/Connectors/DcConnector", examples: {
     "playground": "Playground",
@@ -46,6 +88,26 @@ export const catalogue = {
     "long-label": "Long label",
     "serial-port": "Serial port",
   } },
+  "field-controls-joystick": { title: "Field/Controls/Joystick", examples: {
+    "playground": "Playground",
+    "contacts": "Contacts",
+    "bounce": "Bounce",
+    "zoom": "Zoom",
+    "open-board": "Open746I-C",
+  } },
+  "field-controls-pushbutton": { title: "Field/Controls/PushButton", examples: {
+    "playground": "Playground",
+    "comparison": "Scale comparison",
+    "states": "States",
+    "packages": "Packages",
+    "zoom": "Zoom",
+    "arduino-uno": "Arduino Uno",
+  } },
+  "field-controls-slideswitch": { title: "Field/Controls/SlideSwitch", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
   "field-indicators-smdled": { title: "Field/Indicators/SmdLed", examples: {
     "playground": "Playground",
     "current": "Current",
@@ -54,6 +116,91 @@ export const catalogue = {
     "orientation": "Orientation",
     "detail": "Zoom",
     "arduino-nano": "Arduino Nano",
+  } },
+  "field-packages-icpackage": { title: "Field/Packages/IcPackage", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
+  "field-passives-chipcapacitor": { title: "Field/Passives/ChipCapacitor", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
+  "field-passives-chipresistor": { title: "Field/Passives/ChipResistor", examples: {
+    "playground": "Playground",
+    "markings": "Markings",
+    "zoom": "Zoom",
+  } },
+  "field-passives-electrolyticcan": { title: "Field/Passives/ElectrolyticCan", examples: {
+    "playground": "Playground",
+    "polarity": "Polarity",
+    "zoom": "Zoom",
+  } },
+  "field-passives-ferritebead": { title: "Field/Passives/FerriteBead", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
+  "field-passives-inductor": { title: "Field/Passives/Inductor", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
+  "field-passives-polarisedcapacitor": { title: "Field/Passives/PolarisedCapacitor", examples: {
+    "playground": "Playground",
+    "polarity": "Polarity",
+    "zoom": "Zoom",
+  } },
+  "field-passives-resistorarray": { title: "Field/Passives/ResistorArray", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
+  "field-passives-tantalumcapacitor": { title: "Field/Passives/TantalumCapacitor", examples: {
+    "playground": "Playground",
+    "polarity": "Polarity",
+    "zoom": "Zoom",
+  } },
+  "field-passives-transformer": { title: "Field/Passives/Transformer", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
+  "field-protection-esdsuppressor": { title: "Field/Protection/EsdSuppressor", examples: {
+    "playground": "Playground",
+    "orientation": "Orientation",
+    "zoom": "Zoom",
+  } },
+  "field-protection-fuse": { title: "Field/Protection/Fuse", examples: {
+    "playground": "Playground",
+    "markings": "Markings",
+    "zoom": "Zoom",
+  } },
+  "field-protection-varistor": { title: "Field/Protection/Varistor", examples: {
+    "playground": "Playground",
+    "orientation": "Orientation",
+    "zoom": "Zoom",
+  } },
+  "field-semiconductors-chipdiode": { title: "Field/Semiconductors/ChipDiode", examples: {
+    "playground": "Playground",
+    "polarity": "Polarity",
+    "zoom": "Zoom",
+  } },
+  "field-semiconductors-transistor": { title: "Field/Semiconductors/Transistor", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
+  } },
+  "field-sensors-accelerometer": { title: "Field/Sensors/Accelerometer", examples: {
+    "playground": "Playground",
+    "orientation": "Orientation",
+    "zoom": "Zoom",
+  } },
+  "field-timing-crystal": { title: "Field/Timing/Crystal", examples: {
+    "playground": "Playground",
+    "packages": "Packages",
+    "zoom": "Zoom",
   } },
   "field-symbols-icsymbol": { title: "Field/Symbols/IcSymbol", examples: {
     "playground": "Playground",
