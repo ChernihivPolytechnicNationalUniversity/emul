@@ -83,7 +83,11 @@ export const boardHeaders = [
   ...headers(weactBlackpillF411, { P1: "P1", P2: "P2", P3: "SWD" }),
   ...headers(stm32f4Discovery, { P1: "P1", P2: "P2" }),
   ...headers(nucleoF429zi, { CN7: "CN7", CN8: "CN8", CN9: "CN9", CN10: "CN10" }),
-  ...headers(olimexStm32H405, { JTAG: "JTAG", EXT1: "EXT1", EXT2: "EXT2" }),
+  ...headers(olimexStm32H405, {
+    JTAG: "JTAG",
+    EXT1: { name: "EXT1", layout: "individual", table: { side: "Right" } },
+    EXT2: { name: "EXT2", layout: "individual", table: { side: "Left" } },
+  }),
   ...Object.entries(netduinoRows).map(([ref, ids]) =>
     example(netduinoPlus2, ref, ref, netduinoPlus2.pins.filter(p => ids.includes(p.id)))),
   ...headers(open746ic, openLegends),

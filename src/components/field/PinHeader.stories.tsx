@@ -23,7 +23,7 @@ const meta = preview.meta({
     placement: { name: "Name position", options: ["Bracket", "Start", "End"], control: "inline-radio", description: "Choose a range of pins or label the whole connector." },
     bracketStart: { name: "Bracket start", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Count from the top at 0°. Each position includes all rows." },
     bracketEnd: { name: "Bracket end", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Include this position. The bracket follows the pins through rotation." },
-    labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "A table keeps all signals on one side of the connector." },
+    labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "Long names shrink to fit. A table keeps the signals on one side." },
     stagger: { name: "Stagger labels", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Move every other label farther from the pins." },
     labelSide: { name: "Label side", options: ["Left","Right"], control: "inline-radio", description: "Place a table or a single list at 0°. Separate rows face outwards." },
     tableFrame: { name: "Table lines", if: { arg: "labels", eq: "Table" }, options: ["Outline","Grid","Open"], control: "inline-radio", description: "An outline marks changes between shared and separate cells." },
@@ -76,7 +76,11 @@ export const PrintedLabels = meta.story({
   parameters: examples,
   render: () => <HeaderTables />,
   play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelectorAll('[data-table]')).toHaveLength(4)
+    await expect(canvasElement.querySelectorAll('[data-table]')).toHaveLength(5)
+    const label = (n: number) => canvasElement.querySelector<SVGTextElement>(`[data-cell="EXT2-${n}"] text`)!
+    await expect(label(23)).toHaveTextContent("+5V_USB")
+    await expect(Number(label(23).getAttribute("font-size"))).toBeLessThan(Number(label(24).getAttribute("font-size")))
+    await expect(label(23).getBoundingClientRect().height).toBeLessThan(label(23).closest("[data-cell]")!.getBoundingClientRect().height - 1)
     await expect(canvasElement.querySelectorAll('[data-header="ETH"] [data-cell]')).toHaveLength(12)
     await expect(canvasElement.querySelectorAll('[data-header="SAI1"] [data-cell]')).toHaveLength(10)
     await expect(canvasElement.querySelectorAll('[data-header="U5/U6"] [data-range]')).toHaveLength(3)

@@ -13,13 +13,14 @@ import { PinHeader } from "./PinHeader"
 import { boardHeaders, cortexDebug, headerExample, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega, type HeaderExample } from "./pin-header-catalogue"
 
 const power = headerExample(open746ic, "CN2")
+const ext2 = headerExample(olimexStm32H405, "EXT2")
 const jtag = headerExample(olimexStm32H405, "JTAG")
 const i2c = headerExample(open746ic, "P4")
 const eth = headerExample(open746ic, "P11")
 const sai = headerExample(open746ic, "P9")
 const uno = headerExample(arduinoUno, "POWER")
 const examples = {
-  POWER: power, JTAG: jtag, I2C: i2c, ETH: eth, SAI1: sai, SWD: cortexDebug, "1-Wire": oneWire, PWM: servoBank, UART: uartBank,
+  POWER: power, JTAG: jtag, EXT2: ext2, I2C: i2c, ETH: eth, SAI1: sai, SWD: cortexDebug, "1-Wire": oneWire, PWM: servoBank, UART: uartBank,
 }
 
 function headerPreset(example: keyof typeof examples) {
@@ -175,12 +176,13 @@ export function HeaderTables() {
   const groups: [Header,string][][] = [
     [[eth,"Shared supply (ETH)"], [sai,"Shared functions (SAI1)"]],
     [[headerExample(open746ic,"P10"),"Partial divider (ULPI)"], [uno,"Adjacent grounds (Uno)"], [xmega,"Three ranges (XMega100)"]],
+    [[ext2,"Long signal name (H405 EXT2)"]],
   ]
   return <div className="@container mx-auto grid max-w-4xl gap-8">
-    {groups.map((group,i) => <div key={i} className={`grid items-stretch gap-5 ${i ? "@[50rem]:grid-cols-[4fr_3fr_5fr]" : "@[32rem]:grid-cols-2"}`}>
+    {groups.map((group,i) => <div key={i} className={`grid items-stretch gap-5 ${group.length === 3 ? "@[50rem]:grid-cols-[4fr_3fr_5fr]" : group.length === 2 ? "@[32rem]:grid-cols-2" : ""}`}>
       {group.map(([header,title]) => <figure key={title} className="m-0 flex min-w-0 flex-col">
       <div className="flex flex-1 items-center justify-center [&>svg]:h-auto [&>svg]:max-w-full">
-        <PinHeader header={header} grid={i ? 26 : 32} placement="End" />
+        <PinHeader header={header} grid={group.length === 1 ? 40 : group.length === 2 ? 32 : 26} placement="End" />
       </div>
       <figcaption className="mt-3 text-center text-xs">{title}</figcaption>
       </figure>)}

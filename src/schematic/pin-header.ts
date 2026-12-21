@@ -1,5 +1,7 @@
 import type { PinDef } from "./types"
 
+export const HEADER_LANE_CELLS = 1.8
+
 export type HeaderPin = Pick<PinDef, "id" | "label" | "secondaryLabel" | "connectorPin" | "signal" | "mcu" | "fn"> & {
   kind: PinDef["kind"] | "key"
 }

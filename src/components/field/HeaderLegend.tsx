@@ -23,8 +23,8 @@ export function HeaderLegend({ layout, grid, selected }: {
         <g transform={`scale(${1/grid})`}>
           {labels.map((label,k) => {
             const secondary = k === cell.lines.length
-            return <text key={k} x={cell.w*lane*grid/2} y={grid*(cell.h/2 + (k-(labels.length-1)/2)*cell.font*1.05)}
-              fontSize={cell.font*grid*(secondary ? 0.85 : 1)} textAnchor="middle" dominantBaseline="central"
+            return <text key={k} x={cell.w*lane*grid/2} y={grid*(cell.h/2 + (k-(labels.length-1)/2)*cell.lineHeight)}
+              fontSize={grid*(secondary ? cell.secondaryFont : cell.font)} textAnchor="middle" dominantBaseline="central"
               data-secondary-label={secondary ? "" : undefined}
               className={`font-mono ${secondary ? "fill-muted-foreground" : "fill-foreground"} ${active ? "font-bold" : ""}`}>{label}</text>
           })}

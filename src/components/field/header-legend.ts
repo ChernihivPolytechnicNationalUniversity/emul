@@ -1,16 +1,28 @@
-import type { HeaderRange, validateHeader } from "@/schematic/pin-header"
+import { HEADER_LANE_CELLS, type HeaderRange, type validateHeader } from "@/schematic/pin-header"
 import { MONO_ADVANCE_EM } from "./pin-label"
 
 type Table = NonNullable<ReturnType<typeof validateHeader>>
 
-export function headerTableLayout(table: Table, rows: number, count: number, width: number, font: number) {
+const inset = 0.19
+export const HEADER_TEXT_CELLS = HEADER_LANE_CELLS - 2 * inset
+
+export function headerLabelSize(label: string, font: number, room = HEADER_TEXT_CELLS) {
+  const width = label.length * MONO_ADVANCE_EM
+  if (width * font <= room) return font
+  const limit = room / width
+  return Math.floor(limit * 100) / 100 || limit
+}
+
+export function headerTableLayout(table: Table, rows: number, count: number, width: number, font: number, lane = HEADER_LANE_CELLS) {
   const { cells, frame = "Outline" } = table
-  const size = (cell: Table["cells"][number]) =>
-    Math.min(font, 0.88 * cell.h / (cell.lines.length + (cell.secondary ? 1 : 0)))
-  const lane = Math.max(1, ...cells.map(c => {
-    const chars = Math.max(...c.lines.map(s => s.length), c.secondary?.length ?? 0)
-    return (chars * MONO_ADVANCE_EM * size(c) + 0.5) / c.w
-  }))
+  function fit(cell: Table["cells"][number]) {
+    const room = lane * cell.w - 2 * Math.min(inset, lane * 0.12)
+    const lines = cell.lines.length + (cell.secondary ? 1 : 0)
+    const size = Math.min(font, 0.88 * cell.h / lines)
+    const primary = Math.min(...cell.lines.map(line => headerLabelSize(line,size,room)))
+    const secondaryFont = headerLabelSize(cell.secondary ?? "",size * 0.85,room)
+    return { ...cell, font: primary, secondaryFont, lineHeight: size * 1.05 }
+  }
   const w = lane * rows
   const before = table.side === "Left"
   const gap = 0.18
@@ -25,7 +37,7 @@ export function headerTableLayout(table: Table, rows: number, count: number, wid
   }
   return {
     x, w, count, lane, frame, borders: borders.join(""),
-    cells: cells.map(cell => ({ ...cell, font: size(cell) })),
+    cells: cells.map(fit),
     partitions: table.dividers.map(({ i,j }) => `M${i*lane} ${j}h${lane}`).join(""),
   }
 }

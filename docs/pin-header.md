@@ -41,6 +41,8 @@ Use [Numbering](http://localhost:6006/?path=/story/field-pinheader--numbering) t
 
 In [Playground](http://localhost:6006/?path=/docs/field-pinheader--docs), select ETH for the mixed table or SAI1 for two shared regions. Positions count from 1 down the unrotated view. Enter `1-2, 5-8` in Shared positions for SAI1. Each of those six positions has one printed cell across the two rows. The two positions in between keep separate labels. Clearing the field splits every cell. On a single strip a range such as `6-7` spans neighbouring contacts instead. Invalid combinations show a warning and keep the contacts separate.
 
+The [H405 EXT2 example](http://localhost:6006/?path=/story/field-pinheader--printed-labels) has 26 contacts in two bands of 1.8 grid cells each. The default follows the [H405 board artwork](../src/schematic/components/olimex-stm32-h405-art.ts) rounded to a tenth of a cell. A long signal such as `+5V_USB` keeps its full spelling. Only its own font shrinks. The other names, table boundaries and marker positions stay fixed. Inline labels have the same width limit. Merged labels have the combined width, and the second line of a passive contact has its own size limit.
+
 The board author supplies a table by contact ID. Each merge describes one contiguous rectangle. Every member must agree on the printed text, marker kind and secondary label. The renderer rejects duplicate members, overlaps, missing IDs and dividers through a merged cell. Repeated names alone never imply a merge.
 
 | Field | Meaning |

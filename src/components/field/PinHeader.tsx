@@ -1,9 +1,9 @@
 import { GRID } from "@/schematic/grid"
 import { validateHeader, type Header, type HeaderPin } from "@/schematic/pin-header"
 import { HeaderLegend, HeaderRangeLabel } from "./HeaderLegend"
-import { headerTableLayout, rangeLayout } from "./header-legend"
+import { HEADER_TEXT_CELLS, headerLabelSize, headerTableLayout, rangeLayout } from "./header-legend"
 import { Pin, type PinProps } from "./Pin"
-import { MONO_ADVANCE_EM } from "./pin-label"
+import { MONO_ADVANCE_EM, SECONDARY_LABEL_SCALE } from "./pin-label"
 import { WIRE_PX } from "./wire-style"
 
 export type HeaderConnection = Pick<PinProps, "definition" | "connected" | "touching" | "junction" | "color"> & {
@@ -50,7 +50,10 @@ export function PinHeader({ header, grid = GRID, caption = header.name, placemen
     if (printed || table || strips || !individual && i !== (labelsLeft ? 0 : last)) return ""
     return positions?.[j] ?? rows[i][j].label
   }
-  const laneWidth = (i: number) => longest(rows[i].flatMap((pin,j) => [legend(i,j), pin.secondaryLabel ?? ""])) + gap
+  const laneWidth = (i: number) => {
+    const labels = rows[i].flatMap((pin,j) => [legend(i,j), pin.secondaryLabel ?? ""])
+    return gap + (labels.some(text => text.length >= 4) ? HEADER_TEXT_CELLS + 0.15 * font : longest(labels))
+  }
   const extent = (i: number) => laneWidth(i) * (header.stagger ? 2 : 1)
   const leftEdge = table ? Math.min(table.x,0) : onBothSides || labelsLeft ? -extent(0) : 0
   const rightEdge = table ? Math.max(width,table.x+table.w) : width + (strips || labelsLeft ? 0 : extent(last))
@@ -121,11 +124,14 @@ export function PinHeader({ header, grid = GRID, caption = header.name, placemen
             {row.map((pin,j) => {
               const y = j + 0.5
               const label = legend(i,j)
+              const labelSize = headerLabelSize(label, pin.secondaryLabel
+                ? headerLabelSize(pin.secondaryLabel, Math.min(0.38, font), HEADER_TEXT_CELLS / SECONDARY_LABEL_SCALE)
+                : font)
               const stagger = !!extra && !!label && (j % 2 === 1) !== !!header.staggerFirst
               const dx = side * (0.5 + gap + (stagger ? extra : 0))
               if (pin.kind === "key") return <g key={pin.id} data-key={pin.connectorPin} data-stagger={stagger ? "" : undefined} aria-label={pin.label}>
                 <text x={x + dx} y={y} textAnchor={before ? "end" : "start"}
-                  className="fill-muted-foreground font-mono" dominantBaseline="central" fontSize={font}>{label}</text>
+                  className="fill-muted-foreground font-mono" dominantBaseline="central" fontSize={labelSize}>{label}</text>
               </g>
               const active = selected === pin.id
               const { ends: leads, ...state } = connections?.get(pin.id) ?? {}
@@ -143,7 +149,7 @@ export function PinHeader({ header, grid = GRID, caption = header.name, placemen
                 {leads?.map((to,k) => <line key={k} data-wire="" x1={x} y1={y} x2={to.x} y2={to.y}
                   stroke={state.color} strokeWidth={WIRE_PX} vectorEffect="non-scaling-stroke" strokeLinecap="round" />)}
                 <Pin {...state} kind={pin.kind} x={x} y={y} grid={1} label={label} secondaryLabel={label ? pin.secondaryLabel : undefined}
-                  labelSize={pin.secondaryLabel ? Math.min(0.38, font) : font}
+                  labelSize={labelSize}
                   labelAt={{ offset: { x: dx, y: 0 }, anchor: before ? "end" : "start", angle: 0 }} />
                 {markFirst && pin.connectorPin === 1 && <path data-pin-one="" transform={`translate(${x} ${y})`}
                   className="fill-foreground" d="M-.39 -.39h.22l-.22 .22Z" />}

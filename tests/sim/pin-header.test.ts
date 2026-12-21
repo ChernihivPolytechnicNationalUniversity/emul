@@ -1,6 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { headerTableLayout } from "@/components/field/header-legend"
 import { PinHeader } from "@/components/field/PinHeader"
 import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/components/field/pin-header-catalogue"
 import { contactNumber, orientHeader, validateHeader, type Header, type HeaderTable } from "@/schematic/pin-header"
@@ -56,6 +57,61 @@ describe("PinHeader", () => {
         expect.soft(all.flat().sort((a,b) => a-b)).toEqual(Array.from({ length: 40*rows }, (_,i) => i+1))
       }
     }
+  })
+
+  it("fits +5V_USB in the fixed EXT2 band without resizing any neighbour, pin or grid line", () => {
+    const header = find("olimex-stm32-h405","EXT2")
+    for (const turn of [0,90,180,270] as const) for (const mirror of [false,true]) {
+      const bank = orientHeader(header,turn,mirror)
+      for (const font of [0.4,0.5,0.59]) {
+        const table = (label: string) => headerTableLayout(validateHeader({
+          ...bank, table: { side: mirror ? "Left" : "Right", frame: "Grid", labels: { "EXT2-23": label } },
+        })!,2,13,2,font)
+        const { cells, ...geometry } = table("+5V_USB")
+        const { cells: short, ...baseline } = table("5V")
+        expect.soft(geometry).toEqual(baseline)
+        expect.soft(geometry.lane).toBeCloseTo(1.8,5)
+        for (const [i,cell] of cells.entries()) {
+          if (cell.ids[0] !== "EXT2-23") {
+            expect.soft(cell).toEqual(short[i])
+            expect.soft(cell.font).toBe(font)
+          } else {
+            expect.soft(cell.lines).toEqual(["+5V_USB"])
+            expect.soft(cell.font).toBeLessThan(font)
+            expect.soft(cell.font * 7 * 0.6).toBeLessThanOrEqual(geometry.lane - 0.39)
+          }
+        }
+      }
+    }
+  })
+
+  it("uses the full span of a merged label and fits extra lines independently", () => {
+    const signal = find("open746i-c","P9")
+    const layout = headerTableLayout(validateHeader(signal)!,2,8,2,0.5)
+    const shared = layout.cells.find(c => c.lines.includes("SAI1_MCLK"))!
+    expect.soft(shared.w).toBe(2)
+    expect.soft(shared.font).toBe(0.5)
+    const header = find("olimex-stm32-h405","JTAG")
+    const table = validateHeader({ ...header, table: { side: "Left" } })!
+    const { cells, lane } = headerTableLayout(table,2,10,2,0.5)
+    const node = cells.find(c => c.ids.includes("JTAG-11"))!
+    expect.soft(node.font).toBeCloseTo(0.44)
+    expect.soft(node.secondary).toBe("10k→GND")
+    const svg = draw({ ...header, table: { side: "Left" } })
+    const note = svg.match(/font-size="([.0-9]+)"[^>]*data-secondary-label=""[^>]*>10k→GND/)
+    expect.soft(Number(note?.[1]) / 24 * 7 * 0.6).toBeLessThanOrEqual(lane - 0.39)
+  })
+
+  it("fits the long inline label without letting it push out the bracket", () => {
+    const header = { ...find("olimex-stm32-h405","EXT2"), table: undefined }
+    const sample = (name: string) => draw({ ...header, rows: header.rows.map(row => row.map(p => p.id === "EXT2-23" ? { ...p, label: name } : p)) })
+    const normal = sample("VDDA")
+    const long = sample("+5V_USB")
+    expect.soft(long.match(/viewBox="[^"]+"/)?.[0]).toBe(normal.match(/viewBox="[^"]+"/)?.[0])
+    const font = (name: string) => Number([...long.matchAll(/<text [^>]*font-size="([.0-9]+)"[^>]*>([^<]+)/g)].find(m => m[2] === name)?.[1])
+    expect.soft(font("+5V_USB")).toBeGreaterThan(0)
+    expect.soft(font("+5V_USB")).toBeLessThan(font("VDDA"))
+    expect.soft(font("VIN")).toBe(font("VDDA"))
   })
 
   it("keeps both H405 pull-down notes and the true NC cross on Uno", () => {
