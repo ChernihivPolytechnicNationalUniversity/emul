@@ -1,0 +1,33 @@
+export type PartLabelSpec = {
+  text: string
+  size: number
+  side: "top" | "right" | "bottom" | "left"
+  gap: number
+  offset: number
+  angle: number
+}
+
+export function rotatedSize(width: number, height: number, angle: number) {
+  const radians = angle * Math.PI / 180
+  const c = Math.abs(Math.cos(radians))
+  const s = Math.abs(Math.sin(radians))
+  return { width: c * width + s * height, height: s * width + c * height }
+}
+
+export function partLayout(width: number, height: number, angle: number, label?: PartLabelSpec) {
+  const body = rotatedSize(width, height, angle)
+  const bounds = { left: -body.width / 2, right: body.width / 2, top: -body.height / 2, bottom: body.height / 2 }
+  if (!label?.text) return { ...bounds, print: null }
+  const text = rotatedSize(label.text.length * .65 * label.size, 1.2 * label.size, label.angle)
+  const dx = (body.width + text.width) / 2 + label.gap
+  const dy = (body.height + text.height) / 2 + label.gap
+  const [x, y] = {
+    top: [label.offset, -dy], bottom: [label.offset, dy],
+    left: [-dx, label.offset], right: [dx, label.offset],
+  }[label.side]
+  return {
+    left: Math.min(bounds.left, x - text.width / 2), right: Math.max(bounds.right, x + text.width / 2),
+    top: Math.min(bounds.top, y - text.height / 2), bottom: Math.max(bounds.bottom, y + text.height / 2),
+    print: { ...label, x, y },
+  }
+}

@@ -111,6 +111,10 @@
     --wire-yellow: oklch(0.72 0.155 88);
     --wire-green: oklch(0.60 0.155 150);
     --wire-blue: oklch(0.55 0.185 255);
+    --button-cap-blue: oklch(0.55 0.185 255);
+    --button-cap-ivory: oklch(0.95 0.025 95);
+    --button-ink-dark: oklch(0.145 0 0);
+    --button-ink-light: oklch(0.985 0 0);
     --wire-violet: oklch(0.52 0.215 300);
     --wire-grey: oklch(0.64 0 0);
     --wire-white: oklch(0.86 0 0);
@@ -221,6 +225,14 @@
   [contenteditable="true"] {
     cursor: var(--cursor-ibeam);
   }
+}
+:is(.momentary-control, .case-control):focus {
+  outline: none;
+}
+:is(.momentary-control, .case-control):focus-visible:not([data-pointer-focus]) :is([data-feature="case"], [data-joystick-case]) {
+  stroke: var(--foreground);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
 }
 .monaco-editor .monaco-mouse-cursor-text {
   cursor: var(--cursor-ibeam);
