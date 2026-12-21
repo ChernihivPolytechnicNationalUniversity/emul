@@ -1,6 +1,6 @@
-import { LED_COLORS } from "./led-colors"
+import { LED_COLORS } from "./led-colors.ts"
 import type { PartDef } from "./types"
-import { MM_PER_CELL } from "./usb-connectors"
+import { MM_PER_CELL } from "./usb-connectors.ts"
 
 export const smdLedColors = {
   red: LED_COLORS.red.css,

@@ -34,6 +34,7 @@
       "a PushButton → /docs/field-controls-pushbutton--docs",
       "a SlideSwitch → /docs/field-controls-slideswitch--docs",
       "dt Indicators",
+      "a BicolourLed → /docs/field-indicators-bicolourled--docs",
       "a SmdLed → /docs/field-indicators-smdled--docs",
       "dt Packages",
       "a IcPackage → /docs/field-packages-icpackage--docs",
@@ -785,6 +786,58 @@
       "View": {
         "Field zoom (%)": "Resize the switch on the field grid.",
         "Detail": "Follow the field zoom or keep one level of detail."
+      }
+    }
+  },
+  "field-indicators-bicolourled": {
+    "copy": [
+      "h1 BicolourLed",
+      "p Drive two emitters independently and see their combined light through one lens.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Channels",
+      "dd Switch either emitter off to isolate the other. Both keep their own current, voltage and colour settings.",
+      "dt Output",
+      "dd The lens shows an approximate mix. Use Manual brightness to set each light level directly.",
+      "h2 Examples",
+      "a Current → /story/field-indicators-bicolourled--current",
+      "a Manual brightness → /story/field-indicators-bicolourled--brightness",
+      "a Palette → /story/field-indicators-bicolourled--palette",
+      "a Orientation → /story/field-indicators-bicolourled--orientation",
+      "a Zoom → /story/field-indicators-bicolourled--detail",
+      "a Discovery LD1 → /story/field-indicators-bicolourled--discovery",
+      "a Nucleo LD4 → /story/field-indicators-bicolourled--nucleo"
+    ],
+    "controls": {
+      "Channel A": {
+        "A on": "Switch the first emitter without changing its settings.",
+        "A current (mA)": "Set the current through the first emitter.",
+        "A forward voltage (V)": "Choose the light response for the first emitter.",
+        "A colour": "Set the first contribution to the lens colour."
+      },
+      "Channel B": {
+        "B on": "Switch the second emitter without changing its settings.",
+        "B current (mA)": "Set the current through the second emitter.",
+        "B forward voltage (V)": "Choose the light response for the second emitter.",
+        "B colour": "Set the second contribution to the lens colour."
+      },
+      "Label": {
+        "Label": "Print a name beside the part at full detail.",
+        "Show label": "Hide the caption and keep its settings.",
+        "Label size (mm)": "Set the height of the letters.",
+        "Label side": "Choose the edge nearest the caption.",
+        "Gap (mm)": "Leave space between the part and the caption.",
+        "Along edge (mm)": "Slide the caption along the chosen edge.",
+        "Label angle (°)": "Rotate the caption independently of the part."
+      },
+      "View": {
+        "Field zoom (%)": "Scale the LED body and its label together.",
+        "Detail": "Auto follows the field zoom."
+      },
+      "Package": {
+        "Width (mm)": "Set the horizontal span before rotation.",
+        "Height (mm)": "Include both rows of contacts.",
+        "Package angle (°)": "Turn the package in place."
       }
     }
   },

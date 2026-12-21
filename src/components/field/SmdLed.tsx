@@ -1,7 +1,8 @@
-import type { CSSProperties, MouseEvent, PointerEvent } from "react"
-import { smdLedColors, LED_WIDTH_RATIO, type SmdLedPart } from "@/schematic/smd-led"
+import { LedLens } from "./LedLens"
+import type { MouseEvent, PointerEvent } from "react"
+import { LED_WIDTH_RATIO, type SmdLedPart } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { ledAppearance, type SmdLedTier } from "./smd-led-detail"
+import { lensStyle, ledAppearance, type SmdLedTier } from "./smd-led-detail"
 import "./SmdLed.css"
 
 export type SmdLedProps = {
@@ -19,13 +20,13 @@ export function SmdLed({ part, g, level, tier, title, partText, onToggle }: SmdL
   const light = ledAppearance(level)
   const mm = g(1) / MM_PER_CELL
   const length = smd.lengthMm * mm
+  const lens = lensStyle(color, light.glow)
   const placement = {
-    className: "smd-led",
+    ...lens,
     transform: `translate(${g(x)} ${g(y)}) rotate(${smd.angle})`,
     "data-led": part.id,
     "data-tier": tier,
-    "data-pale": color === smdLedColors.white || color === smdLedColors["warm-white"] ? "" : undefined,
-    style: { "--led-color": color, "--led-glow": light.glow, cursor: onToggle ? "pointer" : undefined } as CSSProperties,
+    style: onToggle ? { ...lens.style, cursor: "pointer" } : lens.style,
     onPointerDown: (e: PointerEvent) => e.stopPropagation(),
     onClick: (e: MouseEvent) => {
       e.stopPropagation()
@@ -51,13 +52,7 @@ export function SmdLed({ part, g, level, tier, title, partText, onToggle }: SmdL
       {title && <title>{title}</title>}
       <g transform={`scale(${length / 41})`}>
         <rect x={-13} y={-20.5} width={26} height={41} rx={4.8} fill="var(--secondary)" stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <g opacity={0.1 * light.glow + 0.16 * light.level} pointerEvents="none">
-          <circle r={24} fill="var(--led-halo)" vectorEffect="non-scaling-stroke" />
-        </g>
-        <rect x={-8.5} y={-11.5} width={17} height={23} rx={2} fill="var(--led-lens)" stroke="var(--led-edge)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <g opacity={0.84 * light.level} style={{ filter: light.level > 0 ? "blur(2.25px)" : undefined }} pointerEvents="none">
-          <rect x={-5.5} y={-8.5} width={11} height={17} rx={2} fill="var(--color-white)" />
-        </g>
+        <LedLens light={light} />
         {!part.printed && label && (
           <g transform={`rotate(${-smd.angle}) translate(0 36)`}>
             <text transform={partText?.(0, 0)} fontSize={13} fill="var(--foreground)" textAnchor="middle" dominantBaseline="central" fontFamily="var(--font-mono)" fontWeight={400} pointerEvents="none">{label}</text>

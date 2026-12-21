@@ -12,6 +12,7 @@ function Fields({ groups }: { groups: Record<string, string[]> }) {
   const { channel } = context
   const table = useRef<HTMLDivElement>(null)
   const restoreFocus = useRef(false)
+  const pendingSwitches = useRef(new Set<string>())
   const [revision, refresh] = useState(0)
   const id = useId()
   function reconcileNumber(input: EventTarget | null) {
@@ -28,18 +29,30 @@ function Fields({ groups }: { groups: Record<string, string[]> }) {
   }
   useLayoutEffect(() => {
     let pending = false
+    const switches = pendingSwitches.current
+    function changing({ storyId, updatedArgs }: { storyId: string; updatedArgs: Record<string, unknown> }) {
+      if (storyId !== story.id) return
+      for (const [key, value] of Object.entries(updatedArgs)) {
+        if (typeof value === "boolean") switches.add(key)
+      }
+    }
     function begin({ storyId, argNames }: { storyId: string; argNames?: string[] }) {
       if (storyId === story.id && !argNames?.length) pending = true
     }
     function complete({ storyId }: { storyId: string }) {
-      if (!pending || storyId !== story.id) return
+      if (storyId !== story.id) return
+      switches.clear()
+      if (!pending) return
       pending = false
       restoreFocus.current = !!table.current?.contains(document.activeElement)
       refresh(n => n + 1)
     }
+    channel.on(UPDATE_STORY_ARGS, changing)
     channel.on(RESET_STORY_ARGS, begin)
     channel.on(STORY_ARGS_UPDATED, complete)
     return () => {
+      switches.clear()
+      channel.off(UPDATE_STORY_ARGS, changing)
       channel.off(RESET_STORY_ARGS, begin)
       channel.off(STORY_ARGS_UPDATED, complete)
     }
@@ -77,6 +90,12 @@ function Fields({ groups }: { groups: Record<string, string[]> }) {
     <div className="field-controls" ref={table}
       onInput={event => reconcileNumber(event.target)}
       onChangeCapture={event => restoreSelection(event.target, story)}
+      onBlurCapture={event => {
+        const input = event.target
+        if (input instanceof HTMLInputElement && input.type === "checkbox" && pendingSwitches.current.has(input.name)) {
+          event.stopPropagation()
+        }
+      }}
       onBlur={({ target }) => {
         if (target instanceof HTMLInputElement && target.type === "number" && !target.value) refresh(n => n + 1)
       }}>

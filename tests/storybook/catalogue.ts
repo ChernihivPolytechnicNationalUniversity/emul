@@ -108,6 +108,16 @@ export const catalogue = {
     "packages": "Packages",
     "zoom": "Zoom",
   } },
+  "field-indicators-bicolourled": { title: "Field/Indicators/BicolourLed", examples: {
+    "playground": "Playground",
+    "current": "Current",
+    "brightness": "Manual brightness",
+    "palette": "Palette",
+    "orientation": "Orientation",
+    "detail": "Zoom",
+    "discovery": "Discovery LD1",
+    "nucleo": "Nucleo LD4",
+  } },
   "field-indicators-smdled": { title: "Field/Indicators/SmdLed", examples: {
     "playground": "Playground",
     "current": "Current",

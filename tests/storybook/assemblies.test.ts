@@ -12,7 +12,7 @@ it("publishes each Field component once in its functional group and keeps assemb
   expect(assemblyNames).toEqual(["ModuleAssembly", "BoardAssembly"])
   expect(sharedParts).toEqual({
     Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText"], Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"], Connectors: ["DcConnector", "UsbConnector"],
-    Controls: ["Joystick", "PushButton", "SlideSwitch"], Indicators: ["SmdLed"], Packages: ["IcPackage"],
+    Controls: ["Joystick", "PushButton", "SlideSwitch"], Indicators: ["BicolourLed", "SmdLed"], Packages: ["IcPackage"],
     Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
     Protection: ["EsdSuppressor", "Fuse", "Varistor"],
     Semiconductors: ["ChipDiode", "Transistor"],

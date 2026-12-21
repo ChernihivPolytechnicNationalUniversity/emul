@@ -129,6 +129,7 @@ for (const [id, tab, toggle, key, mark] of [
   ["controls-pushbutton", "Label", "showLabel", "caption", "[data-feature=label]"],
   ["contacts-jumper", "Label", "showLabel", "caption", "[data-feature=label]"],
   ["controls-joystick", "Markings", "showLabels", "upLabel", "[data-id=up] text"],
+  ["indicators-bicolourled", "Label", "showLabel", "label", "[data-feature=label]"],
   ["indicators-smdled", "Label", "showLabel", "label", "[data-feature=label]"],
 ]) {
   it(`conditional controls: ${id} restores ${key} across group changes and accepts another edit`, async () => {
@@ -360,5 +361,101 @@ it("Pin Controls: all connections affect the same terminal and repeated reset cl
     expect(await field("secondaryLabel").inputValue()).toBe("")
     expect(await state.inputValue()).toBe("Free")
     await expect.poll(() => kind.inputValue()).toBe("NC")
+  }
+})
+
+it("BicolourLed keeps independent current, voltage and colour settings while one shared lens changes", async () => {
+  await visit(page, "field-indicators-bicolourled--docs")
+  const led = preview().locator("[data-bicolour]")
+  const levels = () => led.evaluate(node => [node.getAttribute("data-a"), node.getAttribute("data-b")].map(Number))
+  const tint = () => led.evaluate(node => getComputedStyle(node).getPropertyValue("--led-color").trim())
+  await expect.poll(tint).toBe("#ef4444")
+  await field("onB").press("Space")
+  await expect.poll(tint).toBe("#f97316")
+  await field("onA").press("Space")
+  await expect.poll(tint).toBe("#22c55e")
+  await field("currentB").fill("1")
+  await expect.poll(levels).toEqual([0, Math.sqrt(.051)])
+  await field("vfB").fill("3.1")
+  await field("vfB").blur()
+  await expect.poll(levels).toEqual([0, Math.sqrt(.24 / 2.85)])
+  await field("colorB").selectOption("blue")
+  await expect.poll(tint).toBe("#3b82f6")
+  await field("onB").press("Space")
+  await expect.poll(levels).toEqual([0, 0])
+  await field("onB").press("Space")
+  await expect.poll(tint).toBe("#3b82f6")
+  await expect.poll(levels).toEqual([0, Math.sqrt(.24 / 2.85)])
+  await field("angle").fill("37.5")
+  await expect.poll(() => led.getAttribute("transform")).toBe("rotate(37.5)")
+  await field("zoom").fill("25")
+  await expect.poll(() => led.getAttribute("data-tier")).toBe("simple")
+  expect(await preview().locator("[data-feature=label]").count()).toBe(0)
+  await reset()
+  await expect.poll(tint).toBe("#ef4444")
+  await expect.poll(() => led.getAttribute("data-tier")).toBe("full")
+  await expect.poll(() => field("colorB").inputValue()).toBe("green")
+  await expect.poll(() => field("currentB").inputValue()).toBe("5")
+  expect(await led.locator("[data-pad]").count()).toBe(4)
+})
+
+it("ST board frames and direct brightness keep board-specific states separate from the current model", async () => {
+  const base = "field-indicators-bicolourled--"
+  for (const [story, names] of [["discovery", ["Off", "At rest", "Communication"]], ["nucleo", ["Off", "USB ready", "Communication", "Error"]]] as const) {
+    const root = await visit(page, base + story)
+    expect(await root.locator("figcaption").allTextContents()).toEqual(names)
+    const colors = await root.locator("[data-bicolour]").evaluateAll(nodes => nodes.map(node =>
+      Number(node.getAttribute("data-a")) + Number(node.getAttribute("data-b")) > 0 ? getComputedStyle(node).getPropertyValue("--led-color") : "off"))
+    expect(colors).toEqual(["off", "#ef4444", "#22c55e", "#f97316"].slice(0, names.length))
+  }
+  const current = await visit(page, base + "current")
+  expect(await current.locator("[data-channel]").allTextContents()).toEqual(["A red, 22.58%, 1 mA, 4.08 mcd", "B green, 51.96%, 5 mA, 21.60 mcd"])
+  const direct = await visit(page, base + "brightness")
+  expect(await direct.locator("[data-channel]").allTextContents()).toEqual(["A red, 50%", "B green, 25%"])
+})
+
+it("Storybook 11 keeps a switch in sync with the rendered light before the controls receive the update", async () => {
+  const delayed = await openPage(browser)
+  try {
+    await delayed.addInitScript(() => {
+      type Channel = { emit: (event: string, ...args: unknown[]) => void }
+      let current: Channel
+      const saved: unknown[][] = []
+      Object.defineProperty(window, "__STORYBOOK_ADDONS_CHANNEL__", {
+        configurable: true,
+        get: () => current,
+        set(channel: Channel) {
+          current = channel
+          const emit = channel.emit.bind(channel)
+          channel.emit = (event, ...args) => {
+            if (event === "storyArgsUpdated") saved.push(args)
+            else emit(event, ...args)
+          }
+          Object.assign(window, { pendingControls: () => saved.length, releaseControls: () => {
+            channel.emit = emit
+            for (const args of saved) emit("storyArgsUpdated", ...args)
+            return saved.length
+          } })
+        },
+      })
+    })
+    const root = await visit(delayed, "field-indicators-bicolourled--docs")
+    const toggle = root.locator('.field-controls input[name="onB"]')
+    const light = root.locator(".ref-preview [data-bicolour]")
+    const voltage = root.locator('.field-controls input[name="vfB"]')
+    for (const enabled of [true, false, true, false]) {
+      await toggle.press("Space")
+      await expect.poll(async () => Number(await light.getAttribute("data-b")) > 0).toBe(enabled)
+      await voltage.fill(enabled ? "3.1" : "2.1")
+      await voltage.blur()
+      if (enabled) await expect.poll(async () => Number(await light.getAttribute("data-b"))).toBeCloseTo(Math.sqrt(1 / 2.85), 14)
+      expect(await toggle.isChecked()).toBe(enabled)
+    }
+    await expect.poll(() => delayed.evaluate(() => Reflect.get(window, "pendingControls")())).toBeGreaterThan(0)
+    await delayed.evaluate(() => Reflect.get(window, "releaseControls")())
+    expect(await toggle.isChecked()).toBe(false)
+    expect(await light.getAttribute("data-b")).toBe("0")
+  } finally {
+    await delayed.close()
   }
 })

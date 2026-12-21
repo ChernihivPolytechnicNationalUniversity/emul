@@ -79,6 +79,14 @@ export const profiles = {
     ...size(13.3, 5), pins: radio("8", "6", "8"), angle: range(270, -360, 360), mirror: false, initial: true,
     caption: "SW1", ...label, zoom: range(100, 10, 400), detail,
   },
+  "indicators-bicolourled": {
+    onA: true, onB: false, currentA: range(5, 0, 20, .01), currentB: range(5, 0, 20, .01),
+    vfA: number(1.9, 1.6, 3.6, .01), vfB: number(2.1, 1.6, 3.6, .01),
+    colorA: select("red", "red", "orange", "amber", "yellow", "yellow-green", "green", "cyan", "blue", "violet", "warm-white", "white"),
+    colorB: select("green", "red", "orange", "amber", "yellow", "yellow-green", "green", "cyan", "blue", "violet", "warm-white", "white"),
+    width: number(2.6, .5, 4, .01), height: number(3.5, .5, 4, .01), angle: number(0, null, null, .01),
+    label: "COM", ...label, zoom: range(300, 10, 300), tier: detail,
+  },
   "indicators-smdled": {
     current: range(5, 0, 20, .01), vf: number(2.1, 1.6, 3.6, .01), active: true,
     color: select("green", "red", "orange", "amber", "yellow", "yellow-green", "green", "cyan", "blue", "violet", "warm-white", "white"),
@@ -125,6 +133,7 @@ export const subjects: Record<keyof typeof profiles, string> = {
   "contacts-zeroohmlink": "[data-zero-ohm-link]",
   "contacts-zeroohmselector": "[data-zero-ohm-selector]",
   "controls-slideswitch": "[data-slide-switch]",
+  "indicators-bicolourled": "[data-bicolour]",
   "indicators-smdled": ".smd-led",
   "packages-icpackage": "[data-ic-package]",
   "passives-chipcapacitor": '[data-mounted-part="ChipCapacitor"]',

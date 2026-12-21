@@ -4,7 +4,7 @@ import { partPolicies, sharedParts } from "../../src/docs/field-library"
 import { checkAssemblies, checkParts, moduleModels } from "./assemblies"
 import { entries } from "./library"
 
-const approved = ["PCB", "Pin", "PinHeader", "UsbConnector", "DcConnector", "SmdLed", "ZeroOhmSelector", "ZeroOhmLink", "SolderBridge", "SlideSwitch", "IcPackage",
+const approved = ["PCB", "Pin", "PinHeader", "UsbConnector", "DcConnector", "SmdLed", "BicolourLed", "ZeroOhmSelector", "ZeroOhmLink", "SolderBridge", "SlideSwitch", "IcPackage",
   "ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "ResistorArray", "TantalumCapacitor", "Transformer", "EsdSuppressor", "Fuse", "ChipDiode", "Transistor", "Crystal", "PolarisedCapacitor", "Varistor", "Accelerometer"]
 
 it("owner decisions: a component page alone never admits a candidate to either assembly", () => {

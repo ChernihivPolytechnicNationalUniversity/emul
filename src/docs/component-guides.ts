@@ -294,6 +294,19 @@ export const guides: Record<string, Guide> = {
       View: ["Rotation", "Mirror", "Field zoom (%)"],
     },
   },
+  BicolourLed: {
+    purpose: "Drive two emitters independently and see their combined light through one lens.",
+    rules: {
+      Channels: "Switch either emitter off to isolate the other. Both keep their own current, voltage and colour settings.",
+      Output: "The lens shows an approximate mix. Use Manual brightness to set each light level directly.",
+    },
+    controls: {
+      "Channel A": ["A on", "A current (mA)", "A forward voltage (V)", "A colour"],
+      "Channel B": ["B on", "B current (mA)", "B forward voltage (V)", "B colour"],
+      Package: ["Width (mm)", "Height (mm)", "Package angle (°)"],
+      Label: label, View: view,
+    },
+  },
   SmdLed: {
     purpose: "Set the current to see the brightness of a surface-mounted LED.",
     rules: {

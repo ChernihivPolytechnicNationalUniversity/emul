@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react"
+import { smdLedColors } from "@/schematic/smd-led"
 import { glowOf } from "./led-glow"
 
 export const smdLedTiers = [
@@ -20,4 +22,12 @@ export function smdLedTier(cellPx: number, previous?: SmdLedTier): SmdLedTier {
 export function ledAppearance(brightness: number) {
   const level = Number.isFinite(brightness) ? Math.min(1, Math.max(0, brightness)) : 0
   return { level, glow: glowOf(level) }
+}
+
+export function lensStyle(color: string, glow: number) {
+  return {
+    className: "smd-led",
+    "data-pale": color === smdLedColors.white || color === smdLedColors["warm-white"] ? "" : undefined,
+    style: { "--led-color": color, "--led-glow": glow } as CSSProperties,
+  }
 }

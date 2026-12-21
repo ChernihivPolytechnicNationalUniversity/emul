@@ -3,7 +3,7 @@ export const sharedParts = {
   Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"],
   Connectors: ["DcConnector", "UsbConnector"],
   Controls: ["Joystick", "PushButton", "SlideSwitch"],
-  Indicators: ["SmdLed"],
+  Indicators: ["BicolourLed", "SmdLed"],
   Packages: ["IcPackage"],
   Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
   Protection: ["EsdSuppressor", "Fuse", "Varistor"],
@@ -51,6 +51,7 @@ export const partPolicies: Record<PartName, PartPolicy> = {
   Transistor: { status: "approved" },
   Accelerometer: { status: "approved" },
   Crystal: { status: "approved" },
+  BicolourLed: { status: "approved" },
   SmdLed: { status: "approved" },
 }
 
