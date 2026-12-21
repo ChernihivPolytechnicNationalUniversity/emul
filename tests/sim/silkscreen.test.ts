@@ -1,0 +1,74 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import { PCB } from "@/components/field/PCB"
+import { boardProfiles } from "@/components/field/pcb-examples"
+import { arduinoUno } from "@/schematic/components/arduino-uno"
+import { contactPrint, printTier, printTransform } from "@/schematic/silkscreen"
+import { unoGrounds, unoPrint } from "@/components/field/uno-print"
+
+const ground = arduinoUno.pins.filter(p => p.connector === "POWER" && p.kind === "gnd")
+const image = (pxPerMm: number) => renderToStaticMarkup(createElement(PCB, {
+  profile: boardProfiles["Arduino Uno"], pxPerMm, printing: Object.values(unoPrint),
+}))
+
+describe("Silkscreen", () => {
+  it("keeps the Uno drawings and contact assignments in separate roles", () => {
+    const layers = Object.values(unoPrint)
+    expect.soft(layers.filter(p => p.role === "logo")).toHaveLength(2)
+    expect.soft(layers.filter(p => p.role === "legend").flatMap(p => p.texts?.map(t => t.text))).toEqual(["DIGITAL - PWM~", "POWER", "ANALOG IN"])
+    expect.soft(layers.filter(p => p.role === "contact").map(p => p.pins)).toEqual([["IOH-7"], ["POWER-6", "POWER-7"]])
+    expect.soft(ground.map(p => p.id)).toEqual(["POWER-6", "POWER-7"])
+  })
+
+  it("keeps the same Uno GND contacts, position and lettering with or without a plate", () => {
+    const plated = Object.values(unoGrounds(true))
+    for (const [i, mark] of Object.values(unoGrounds(false)).entries()) {
+      expect.soft(mark).toEqual({
+        ...plated[i], path: undefined, texts: plated[i].texts!.map(t => ({ ...t, inverse: false })),
+      })
+      expect.soft(mark.texts![0].text).toBe("GND")
+      expect.soft(plated[i].path).toBeTruthy()
+      expect.soft(plated[i].texts![0].inverse).toBe(true)
+    }
+    for (const width of [0, -1, Infinity, NaN]) expect(() => contactPrint(ground, 0, 0, 1, width)).toThrow(RangeError)
+  })
+
+  it("rejects an empty, repeated, mixed or unnamed set of contacts", () => {
+    for (const pins of [[], [ground[0],ground[0]], [ground[0],{ ...ground[1], label: "5V" }],
+      [ground[0],{ ...ground[1], kind: "power" as const }], [{ ...ground[0], label: "" }]]) {
+      expect(() => contactPrint(pins, 3, 4, 1.3, 4)).toThrow()
+    }
+  })
+
+  it("places ink inside the substrate mask and outline clip, below the opening rims", () => {
+    const html = image(12)
+    const ink = html.indexOf("data-silkscreen")
+    expect.soft(ink).toBeGreaterThan(html.indexOf("data-perimeter"))
+    expect.soft(ink).toBeLessThan(html.indexOf("data-opening"))
+    expect.soft(html.slice(0, ink)).toMatch(/<g mask="[^"]+" pointer-events="none">.*<g clip-path="[^"]+">/)
+    expect.soft(html).toContain('data-contacts="POWER-6 POWER-7"')
+    expect.soft(html).not.toMatch(/tabindex|role="button"|data-pin=/i)
+  })
+
+  it("drops the entire plate with its text and restores all paths and letters together", () => {
+    expect.soft(image(1)).not.toContain("data-silkscreen")
+    expect.soft(image(4)).toContain("data-silk-role=\"logo\"")
+    expect.soft(image(4)).not.toContain("data-contacts")
+    expect.soft(image(10).match(/>GND</g)).toHaveLength(2)
+    expect.soft(image(10)).toEqual(image(10))
+    const print = unoPrint.Digital
+    const threshold = 7 / print.texts![0].size
+    expect.soft(printTier(print, threshold - .001)).toBe("hidden")
+    expect.soft(printTier(print, threshold + .001)).toBe("full")
+    expect.soft(printTier({ ...print, scale: 2 }, threshold * .6)).toBe("full")
+  })
+
+  it("rotates about the mark and rejects invalid geometry", () => {
+    const mark = { ...unoPrint.Digital, x: 7, y: 3, angle: -90, scale: .8 }
+    expect.soft(printTransform(mark)).toBe("translate(7 3) rotate(-90) scale(0.8)")
+    for (const props of [{ x: NaN }, { angle: Infinity }, { scale: 0 }, { scale: -1 }]) {
+      expect(() => printTransform({ ...mark, ...props })).toThrow(RangeError)
+    }
+  })
+})

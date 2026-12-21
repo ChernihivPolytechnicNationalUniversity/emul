@@ -1,4 +1,6 @@
 import { useId } from "react"
+import type { SilkMark } from "@/schematic/silkscreen"
+import { Silkscreen } from "./Silkscreen"
 import { openingTier, roundedBox, through, type OpeningKind, type PcbOpening, type PcbProfile } from "@/schematic/pcb"
 
 const plated = new Set<OpeningKind>(["Plated bore", "Plated slot", "Via", "Square land", "Blind via", "Castellation"])
@@ -35,13 +37,14 @@ function Lip({ hole, px, selected }: { hole: PcbOpening; px: number; selected: b
 
 type PCBProps = {
   profile: PcbProfile
+  printing?: readonly SilkMark[]
   pxPerMm: number
   selected?: boolean
   label?: string
   onSelectionChange?: (selected: boolean) => void
 }
 
-export function PCB({ profile, pxPerMm, selected = false, label = "PCB", onSelectionChange }: PCBProps) {
+export function PCB({ profile, printing, pxPerMm, selected = false, label = "PCB", onSelectionChange }: PCBProps) {
   const uid = useId()
   const { width, height, outline, openings } = profile
   const pad = 8 / pxPerMm
@@ -63,6 +66,7 @@ export function PCB({ profile, pxPerMm, selected = false, label = "PCB", onSelec
       </g>}
       <path {...shell} data-perimeter="" fill="var(--card)" stroke={selected ? "var(--selection)" : "var(--border)"} strokeWidth={selected ? selectionWidth : 3} />
       <g clipPath={`url(#${uid}-edge)`}>
+        {printing && <Silkscreen marks={printing} pxPerMm={pxPerMm} />}
         {selected && <path data-plate-fill="" d={outline} fill="var(--selection)" opacity="var(--pcb-selection-opacity)" />}
         {openings.map((hole, i) => <Lip key={i} hole={hole} px={pxPerMm} selected={selected} />)}
       </g>

@@ -1,0 +1,32 @@
+# Silkscreen
+
+[BoardText](http://localhost:6006/?path=/docs/field-boards-boardtext--docs), [BoardLine](http://localhost:6006/?path=/docs/field-boards-boardline--docs) and [BoardLogo](http://localhost:6006/?path=/docs/field-boards-boardlogo--docs) are separate items. Each has an origin, rotation, visibility and size. Hiding the item preserves its values. **Show plate** adds a backing to the text. Empty text leaves no plate. Move the line in [Combined print](http://localhost:6006/?path=/story/field-boards-boardline--combined) to check that the caption and logo keep their positions. The [mark constructors](../src/schematic/board-print.ts) centre each item independently.
+
+BoardLogo takes one local SVG through [Storybook Controls](https://storybook.js.org/docs/essentials/controls) using a [file input](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/file). The [loader](../src/components/field/logo-file.ts) accepts static shapes, groups, text, local references, masks and gradients with a positive viewBox or dimensions. Use presentation attributes. Script, event attributes, animation, embedded images, external references and stylesheets are outside this subset. Use Reset controls to restore the original mark. The file argument accepts one same-origin blob URL and rejects multiple selections. The file stays in memory and is never added to the catalogue or sent to a server.
+
+The preview uses SVG [image mode](https://www.w3.org/TR/SVG/embedded.html) with no inserted user markup. SVG [processing modes](https://www.w3.org/TR/SVG/conform.html) can permit declarative animation even in an image. The static subset is an additional εmul restriction. Image content still needs review before use in a device.
+
+In [Ground markings](http://localhost:6006/?path=/story/field-boards-boardtext--grounds), use **Show plate** to compare plain and reversed GND labels. In the light theme the plate is dark and the letters are light. The colours swap in the dark theme. **Show text** hides both labels and leaves the contacts in place.
+
+The [Arduino Uno example](http://localhost:6006/?path=/story/field-boards-boardline--arduino-uno) uses the [original vector artwork](../src/schematic/arduino-logo.ts), [board profile](../src/components/field/pcb-examples.ts) and [pin assignments](../src/schematic/components/arduino-uno.ts). It shows four banks at the physical pitch. The legacy field shifts IOH by 0.4 pitch to reach its wiring grid.
+
+## Authoring
+
+The internal paint layer receives a list of [marks](../src/schematic/silkscreen.ts) through the PCB’s `printing` prop. The origin is the top left of the board in millimetres. Each mark has a local origin, a clockwise rotation and a uniform scale. A vector path can include any number of contours. Glyphs can be part of the path, as in the UNO block. Editable lettering uses a list of text runs. Each run can use the board colour to reverse the lettering on a dark plate.
+
+| Role | Use | Uno example |
+|---|---|---|
+| Line | One straight printed rule | A separate rule can move independently of the header caption. |
+| Logo | An emblem, wordmark or model badge | The Arduino emblem and UNO R3 badge can move separately. |
+| Legend | A group heading with its lines and printed blocks | DIGITAL and its horizontal rule form one mark. POWER and ANALOG IN share another. |
+| Contact | A decorated name for one or more contacts | IOH pin 7 has a vertical legend. POWER pins 6 and 7 share a horizontal label. |
+
+[Contact print](../src/components/field/uno-print.ts) takes explicit pin IDs from the board and requires matching names and kinds. The author checks that the pins share a net. Supply a positive plate width for reversed lettering or omit the width for plain lettering. The two contacts retain independent hit targets. Choosing a ground pin by itself adds no plate. An author can keep the ordinary Pin or PinHeader label on other boards.
+
+## Rendering
+
+PCB paints these marks inside its edge and through-cut mask. Opening rims and all mounted parts appear above them. Artwork ignores hit testing, has no electrical state and cannot supply a connection. Arbitrary SVG elements and event handlers are outside the mark format.
+
+At less than 7 projected pixels of text height the whole legend disappears, including its backing. A logo disappears below 12 pixels of height. A logo with a simplified path uses that path until it reaches 32 pixels. These are display choices for the preview. Print scale affects the thresholds. The [overlap example](http://localhost:6006/?path=/story/field-boards-boardlogo--overlap) deliberately moves the emblem behind IOH.
+
+This work adds a library component. Placed boards, exported schematics and their existing printed name sheets retain their original renderers.
