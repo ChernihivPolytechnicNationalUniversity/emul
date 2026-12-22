@@ -87,13 +87,13 @@ const LEAVES = new Set(["j", "jx", "ret", "call0", "callx0"])
 
 const plain = (op: string) => (op.endsWith(".n") ? op.slice(0, -2) : op)
 
-export function compileBlock(start: number, decodeAt: (pc: number) => Insn, end: number): LxBlock | null {
+export function compileBlock(start: number, decodeAt: (pc: number) => Insn, end: number, stops: ReadonlySet<number> | null = null): LxBlock | null {
   const line: Line[] = []
   const calls: number[] = []
   const seen = new Set<number>()
   let at = 0
   for (let pc = start; line.length < MAX_BLOCK && !seen.has(pc); ) {
-    if (pc >= end && start < FLASH) break
+    if ((pc >= end && start < FLASH) || (pc !== start && stops?.has(pc))) break
     const i = decodeAt(pc)
     const op = plain(i.op)
     if (!(op in PURE || op in CONDITION || op in LOADS || op in STORES || LEAVES.has(op))) break
@@ -115,12 +115,12 @@ export function compileBlock(start: number, decodeAt: (pc: number) => Insn, end:
   const n = line.length
   const last = line[n - 1]
   last.follow = false
-  const loops = line.some(({ i, op, follow }) => (op in CONDITION || (op === "j" && !follow)) && i.imm === start)
+  const loops = !stops?.has(start) && line.some(({ i, op, follow }) => (op in CONDITION || (op === "j" && !follow)) && i.imm === start)
   const span = last.at
 
   const leave = (k: number, to: string, extra: number) => `c.cycles = y + ${line[k].at + 1 + extra}; c.instructions = n + ${k + 1}; c.pc = ${to}; return;`
   const taken = (k: number, target: number) =>
-    target === start ? `y += ${line[k].at + 1 + JUMP_CYCLES}; n += ${k + 1}; if (y + ${span} < c.limit) continue; c.cycles = y; c.instructions = n; c.pc = ${start}; return;` : leave(k, String(target), JUMP_CYCLES)
+    target === start && loops ? `y += ${line[k].at + 1 + JUMP_CYCLES}; n += ${k + 1}; if (y + ${span} < c.limit) continue; c.cycles = y; c.instructions = n; c.pc = ${start}; return;` : leave(k, String(target), JUMP_CYCLES)
   const sync = (k: number, pc: number) => `c.cycles = y + ${line[k].at + 1}; c.instructions = n + ${k + 1}; c.pc = ${pc};`
 
   const body = line.map(({ i, op, pc, follow }, k) => {

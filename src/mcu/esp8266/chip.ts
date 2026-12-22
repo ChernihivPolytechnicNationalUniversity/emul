@@ -44,3 +44,4 @@ export const ESP8266EX: EspProfile = {
 
 export const ESP_CHIPS: EspProfile[] = [ESP8266EX]
 export const espChipById = (id: string): EspProfile | undefined => ESP_CHIPS.find((c) => c.id === id)
+export const ESP_DATA_RAM = { addr: 0x3ffe8000, size: 0x18000 }

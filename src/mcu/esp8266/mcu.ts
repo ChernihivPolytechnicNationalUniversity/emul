@@ -1,7 +1,11 @@
+import type { CoreDebugCommand, DebugStop, DebugWrite, InspectReply, InspectRequest, MemoryChunk, XtensaRegisters } from "@/debug/protocol"
+import { CoreDebugger, DBG_STEP_QUIET, DBG_STOP } from "../debugger"
 import { CpuHalt, emulatorError } from "../faults"
 import { parseFirmware, type Firmware } from "../elf"
 import type { PadDrive } from "../periph/gpio"
-import { CAUSE, LxCpu, LxException, PS_EXCM, PS_INTLEVEL, SR, type LxBus, type LxSystem } from "./cpu"
+import { CAUSE, LxCpu, LxException, PS_EXCM, PS_INTLEVEL, PS_UM, SR, VEC_KERNEL, VEC_USER, type LxBus, type LxSystem } from "./cpu"
+import { LxDebugTarget } from "./debug"
+import { decode, type Insn } from "./decode"
 import { Gpio } from "./periph/gpio"
 import { stagedUpdate } from "./boot"
 import { appImageOf, EM_XTENSA, FLASH_HEADER, parseFlashImage } from "./image"
@@ -14,6 +18,7 @@ import { Wdt } from "./periph/wdt"
 import { Uart } from "./periph/uart"
 import { ROM_ADDRESSES } from "./rom-addresses"
 import { AES_ROUNDS, AES_TABLE, createRom, ROM, ROM_TEXTS, type RomCall, type RomRoutine } from "./rom"
+import { TRAP, WAIT } from "./rom-exits"
 import { APB_HZ, INT, type Soc } from "./soc"
 
 const DRAM = 0x3ffe8000
@@ -29,8 +34,6 @@ const FLASH_ID = 0x1640ef
 const APP_OFFSET = 0x1000
 const BOOT_COMMAND = 0x200
 const STACK_TOP = 0x3ffffff0
-const TRAP = 0x4000ff00
-const WAIT = 0x4000ff04
 const ROM_BASE = 0x40000000
 const ROM_SIZE = 0x10000
 const RTC_MEM = 0x60001000
@@ -99,6 +102,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private held = true
   private restartWith: number | null = null
   stop = false
+  private target: LxDebugTarget | null = null
   idleCallback: { fn: number; arg: number } | null = null
   analogVolts = 0
   sleepCycles = 0
@@ -215,6 +219,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
       if (!m || addr + data.length > m.base + m.bytes.length) throw new Error(`segment outside memory: 0x${addr.toString(16)}`)
     }
     this.firmware = fw
+    this.cpu.dbg?.onLoad(fw)
     this.symbols.clear()
     for (const s of fw.symbols) this.symbols.set(s.name, s.value)
     this.flash.fill(0xff)
@@ -305,6 +310,8 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.installRom(fw)
     this.cpu.invalidate()
     this.cpu.a[1] = STACK_TOP
+    this.cpu.skipTo = null
+    this.cpu.dbg?.onReset()
     this.bootMode = null
     this.held = true
     this.bootAt = this.apb + STRAP_DELAY * APB_HZ
@@ -333,6 +340,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   }
   private adopt(fw: Firmware) {
     this.firmware = fw
+    this.cpu.dbg?.onLoad(fw)
     this.symbols.clear()
     this.dram.fill(0)
     this.iram.fill(0)
@@ -406,6 +414,10 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
       try {
         if (this.restartWith !== null) this.restart(this.restartWith)
         if (c.cycles >= this.nextEvent) this.runEvents()
+        if (c.dbg && this.checked(c.dbg)) {
+          if (c.dbg.stop) break
+          continue
+        }
         if (c.attention && !this.held) this.checkInterrupts()
         if (this.restartWith !== null) continue
         if (c.waiting || this.held) {
@@ -415,12 +427,109 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
           continue
         }
         if (c.pc >>> 16 === ROM_BASE >>> 16) this.callRom()
+        else if (this.target && (this.target.dbgActive || c.stops?.has(c.pc))) c.step()
         else c.runTo(Math.min(this.nextEvent, stop), ROM_BASE >>> 16)
       } catch (e) {
+        if (c.dbg && e instanceof CpuHalt && e.reason === "bkpt") {
+          c.pc = e.pc
+          c.dbg.onBkpt(e.detail)
+          continue
+        }
         c.halted = e instanceof CpuHalt ? e : emulatorError(e, c.pc)
       }
     }
-    return !c.halted
+    return !c.halted && !c.dbg?.stop
+  }
+
+  private checked(dbg: CoreDebugger): boolean {
+    const c = this.cpu
+    const target = this.target!
+    c.stepping = target.dbgActive
+    if (dbg.stop) return true
+    if (this.held || c.waiting || c.pc >>> 16 === ROM_BASE >>> 16) return false
+    if (c.skipTo) {
+      if (c.pc !== c.skipTo.pc || c.a[1] !== c.skipTo.sp) return false
+      c.skipTo = null
+    }
+    if (!target.dbgActive && !c.stops?.has(c.pc)) return false
+    const act = dbg.check()
+    if (act === DBG_STEP_QUIET) {
+      c.stepping = true
+      c.step()
+      return true
+    }
+    return act === DBG_STOP
+  }
+  get debugger(): CoreDebugger {
+    const c = this.cpu
+    if (!c.dbg) {
+      this.target = new LxDebugTarget(c, (addr) => this.insnAt(addr), () => this.interruptDue())
+      c.dbg = new CoreDebugger(this.target)
+      c.dbg.onLoad(this.firmware)
+    }
+    return c.dbg
+  }
+  debug(cmd: CoreDebugCommand) {
+    const d = this.debugger
+    if (cmd.op === "breakpoints") d.setBreakpoints(cmd.list)
+    else if (cmd.op === "catch") d.catchFaults = cmd.faults
+    else {
+      this.cpu.skipTo = null
+      if (cmd.op === "resume") d.resume()
+      else d.step(cmd.step)
+    }
+  }
+  get debugStop(): DebugStop | null {
+    return this.cpu.dbg?.stop ?? null
+  }
+  private insnAt(addr: number): Insn | null {
+    const m = this.memory(addr)
+    return m && !m.byteAccess && addr + 3 <= m.base + m.bytes.length ? decode(this.fetch(addr), addr) : null
+  }
+  private interruptDue() {
+    const c = this.cpu
+    if (this.nmiPending) return (c.ps & PS_INTLEVEL) < 3
+    return c.intLevel === 0 && (this.interrupts() & c.sr[SR.INTENABLE] & IRQ_LEVEL1) !== 0
+  }
+  inspect(req: InspectRequest): InspectReply {
+    const c = this.cpu
+    const writeErrors = req.write?.length ? req.write.map((w) => this.applyWrite(w)).filter((e): e is string => e !== null) : undefined
+    const regs: XtensaRegisters | null = req.regs
+      ? { arch: "xtensa", r: Array.from(c.a, (v) => v >>> 0), pc: c.pc, sp: c.a[1] >>> 0, ps: c.ps, sar: c.sar, epc1: c.sr[SR.EPC1] >>> 0, cause: c.sr[SR.EXCCAUSE], vector: ((c.sr[SR.VECBASE] >>> 0) + (c.ps & PS_UM ? VEC_USER : VEC_KERNEL)) >>> 0, s: null, cycles: c.cycles, instructions: c.instructions, sleeping: c.waiting }
+      : null
+    return { regs, memory: (req.ranges ?? []).map((q) => this.peekRange(q.addr >>> 0, Math.max(0, Math.min(q.size, 1 << 20)))), stop: this.debugStop, time: this.time, halted: c.halted?.message ?? null, writeErrors }
+  }
+  private peekRange(addr: number, size: number): MemoryChunk {
+    const bytes = new Uint8Array(size)
+    const invalid: [number, number][] = []
+    for (let i = 0; i < size; i++) {
+      const v = this.peek(addr + i)
+      if (v !== null) bytes[i] = v
+      else if (invalid.at(-1)?.[1] === addr + i) invalid.at(-1)![1]++
+      else invalid.push([addr + i, addr + i + 1])
+    }
+    return invalid.length ? { addr, bytes, invalid } : { addr, bytes }
+  }
+  private applyWrite(w: DebugWrite): string | null {
+    const c = this.cpu
+    if (w.kind === "register") {
+      const n = /^a(\d{1,2})$/.exec(w.reg)
+      if (n && Number(n[1]) < 16) c.a[Number(n[1])] = w.value
+      else if (w.reg === "sar") c.sar = w.value & 63
+      else if (w.reg === "ps") c.setPs(w.value)
+      else if (w.reg === "pc") {
+        c.pc = w.value >>> 0
+        if (c.dbg?.stop) c.dbg.stop = { ...c.dbg.stop, pc: c.pc }
+      } else return `${w.reg} is not a register of this core`
+      return null
+    }
+    const m = this.memory(w.addr)
+    const at = `0x${w.addr.toString(16)}`
+    if (!m || w.addr + w.bytes.length > m.base + m.bytes.length) return `nothing answers at ${at}`
+    if (m.readonly) return `${at} is in flash, which only a new build changes`
+    m.bytes.set(w.bytes, w.addr - m.base)
+    if (!m.byteAccess) c.invalidate()
+    return null
   }
 
   private checkInterrupts() {

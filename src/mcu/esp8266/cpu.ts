@@ -1,4 +1,5 @@
 import { CpuHalt } from "../faults"
+import type { CoreDebugger } from "../debugger"
 import { decode, type Insn } from "./decode"
 import { compileBlock, type LxBlock, type LxMemory } from "./jit"
 
@@ -17,10 +18,11 @@ export const PS_UM = 0x20
 export const CAUSE = { ILLEGAL: 0, SYSCALL: 1, FETCH: 2, LOAD_STORE: 3, LEVEL1: 4, DIVIDE: 6, UNALIGNED: 9, LOAD_PROHIBITED: 28, STORE_PROHIBITED: 29 } as const
 
 const VEC_NMI = 0x20
-const VEC_KERNEL = 0x30
-const VEC_USER = 0x50
+export const VEC_KERNEL = 0x30
+export const VEC_USER = 0x50
 const VEC_DOUBLE = 0x70
 const NMI_LEVEL = 3
+const NMI_CONTEXT = 256
 const JUMP_CYCLES = 2
 
 export class LxException extends Error {
@@ -64,6 +66,9 @@ export class LxCpu {
   limit = 0
   compiled = true
   memory: LxMemory | null = null
+  dbg: CoreDebugger | null = null
+  stops: ReadonlySet<number> | null = null
+  skipTo: { pc: number; sp: number } | null = null
 
   constructor(bus: LxBus, system: LxSystem) {
     this.bus = bus
@@ -111,10 +116,11 @@ export class LxCpu {
   runTo(limit: number, romPage: number) {
     this.limit = limit
     const memory = this.compiled ? this.memory : null
-    const { a, pages } = this
+    const { a, pages, stops } = this
+    const from = this.pc
     while (this.cycles < this.limit && !this.attention && !this.waiting) {
       const pc = this.pc
-      if (pc >>> 16 === romPage) return
+      if (pc >>> 16 === romPage || (stops !== null && pc !== from && stops.has(pc))) return
       let block: LxBlock | null = null
       if (memory) {
         const page = pages[(pc & CODE_MASK) >>> PAGE_BITS]
@@ -141,7 +147,7 @@ export class LxCpu {
     blocks[at] = seen
     if (seen !== HOT) return null
     try {
-      const block = compileBlock(pc, (a) => decode(this.bus.fetch(a), a), pc - at + PAGE_SIZE)
+      const block = compileBlock(pc, (a) => decode(this.bus.fetch(a), a), pc - at + PAGE_SIZE, this.stops)
       if (block) blocks[at] = block
       return block
     } catch (e) {
@@ -159,6 +165,7 @@ export class LxCpu {
     return Math.max(this.ps & PS_INTLEVEL, this.ps & PS_EXCM ? 1 : 0)
   }
   raise(cause: number, vaddr = 0) {
+    if (this.dbg) this.entering(cause, vaddr)
     this.sr[SR.EXCCAUSE] = cause
     if (cause !== CAUSE.LEVEL1) this.sr[SR.EXCVADDR] = vaddr
     const base = this.sr[SR.VECBASE] >>> 0
@@ -172,7 +179,18 @@ export class LxCpu {
     this.ps |= PS_EXCM
     this.waiting = false
   }
+  private entering(cause: number, vaddr: number) {
+    if (cause === CAUSE.LOAD_STORE) {
+      if (this.dbg && this.stepping) this.skipTo ??= { pc: this.pc + decode(this.bus.fetch(this.pc), this.pc).len, sp: this.a[1] }
+      return
+    }
+    if (cause !== CAUSE.LEVEL1) this.sr[SR.EXCVADDR] = vaddr
+    this.dbg!.onException(cause, this.pc, this.a[1] >>> 0, 0)
+    this.attention = true
+  }
+  stepping = false
   nmi() {
+    this.dbg?.onException(NMI_CONTEXT, this.pc, this.a[1] >>> 0, 0)
     this.sr[SR.EPC3] = this.pc
     this.sr[SR.EPS3] = this.ps
     this.ps = (this.ps & ~PS_INTLEVEL) | NMI_LEVEL | PS_EXCM

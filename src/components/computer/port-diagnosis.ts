@@ -78,6 +78,7 @@ export function diagnosePort(d: DiagnosisInput): PortDiagnosis | null {
       if (!st) return { tone: "error", text: `${ref} has no firmware: nothing drives the port's line.` }
       if (!st.powered) return { tone: "error", text: `${ref} has no power.` }
       if (st.halted) return { tone: "error", text: `${ref} stopped: ${st.halted}.` }
+      if (st.debug) return { tone: "note", text: `${ref} is stopped in the debugger.` }
       return { tone: "note", text: `${ref} is held in reset.` }
     }
     const found = explain(d, object, ref, st.uarts ?? [], listen.filter((p) => p.mcu === object).map((p) => p.pad), silent, faulty)

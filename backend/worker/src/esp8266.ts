@@ -49,7 +49,7 @@ const PREPROCESSOR = [
   "-DFLASHMODE_DIO",
   ...[path.join(sdk, "include"), path.join(sdk, "lwip2", "include"), path.join(sdk, "libc", "xtensa-lx106-elf", "include"), path.join(core, "cores", "esp8266"), path.join(core, "variants", "nodemcu")].map((i) => `-I${i}`),
 ]
-const CODE = ["-g", "-free", "-fipa-pta", "-Werror=return-type", "-mlongcalls", "-mtext-section-literals", "-falign-functions=4", "-ffunction-sections", "-fdata-sections", "-fno-exceptions", "-fdiagnostics-color=never", "-fmax-errors=50"]
+const CODE = ["-free", "-fipa-pta", "-Werror=return-type", "-mlongcalls", "-mtext-section-literals", "-falign-functions=4", "-ffunction-sections", "-fdata-sections", "-fno-exceptions", "-fdiagnostics-color=never", "-fmax-errors=50"]
 const LIBS = ["hal", "phy", "pp", "net80211", "lwip2-536-feat", "wpa", "crypto", "main", "wps", "bearssl", "espnow", "smartconfig", "airkiss", "wpa2", "stdc++", "m", "c", "gcc"].map((l) => `-l${l}`)
 
 export type Library = { name: string; includes: string[]; headers: string[]; uses: string[]; objects: string[] }
@@ -84,7 +84,7 @@ async function each<T>(list: T[], limit: number, work: (item: T, i: number) => P
 }
 
 function compiler(file: string, level: string[]): { driver: string; args: string[] } {
-  if (ASM.test(file)) return { driver: tool("gcc"), args: [...PREPROCESSOR, "-g", "-x", "assembler-with-cpp", "-mlongcalls", `-I${path.join(ROOT, "toolchain", "include")}`] }
+  if (ASM.test(file)) return { driver: tool("gcc"), args: [...PREPROCESSOR, "-x", "assembler-with-cpp", "-mlongcalls", `-I${path.join(ROOT, "toolchain", "include")}`] }
   if (C.test(file)) return { driver: tool("gcc"), args: [...PREPROCESSOR, ...CODE, ...level, "-std=gnu17", "-Wpointer-arith", "-Wno-implicit-function-declaration", "-fno-inline-functions", "-nostdlib"] }
   return { driver: tool("g++"), args: [...PREPROCESSOR, ...CODE, ...level, "-std=gnu++17", "-fno-rtti"] }
 }
@@ -158,6 +158,15 @@ export async function prepare(parallel: number): Promise<{ libraries: Library[];
     if (out.error) throw new Error(out.output)
   }
 
+  await mkdir(path.join(built, "sdk"))
+  await each(LIBS, parallel, async (flag) => {
+    const name = `lib${flag.slice(2)}.a`
+    const folders = [path.join(sdk, "lib"), path.join(sdk, "lib", "NONOSDK22x_190703"), path.join(sdk, "libc", "xtensa-lx106-elf", "lib")]
+    const from = folders.map((f) => path.join(f, name)).find((f) => existsSync(f)) ?? (await exec(tool("gcc"), [`-print-file-name=${name}`], built)).output.trim()
+    const out = await exec(tool("objcopy"), ["--strip-debug", from, path.join(built, "sdk", name)], built)
+    if (out.error) throw new Error(`${name}: ${out.output}`)
+  })
+
   const all = await installed()
   const libraries: Library[] = []
   const skipped: { name: string; log: string }[] = []
@@ -226,7 +235,7 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
     const objects = sources.map((f, i) => path.join("..", "obj", `${i}-${path.basename(f)}.o`))
     let failed: string | undefined
     await each(sources, PARALLEL, async (file, i) => {
-      const out = await compile(file, objects[i], includes, [opt, "-Wall"], src)
+      const out = await compile(file, objects[i], includes, [opt, "-Wall", "-g"], src)
       if (out.output.trim()) lines.push(out.output)
       failed ??= out.error
     })
@@ -249,7 +258,7 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
         "-u",
         "_scanf_float",
         "-Wl,-static",
-        ...[path.join(sdk, "lib"), path.join(sdk, "lib", "NONOSDK22x_190703"), built, path.join(sdk, "libc", "xtensa-lx106-elf", "lib")].map((l) => `-L${l}`),
+        ...[path.join(built, "sdk"), path.join(sdk, "lib"), path.join(sdk, "lib", "NONOSDK22x_190703"), built, path.join(sdk, "libc", "xtensa-lx106-elf", "lib")].map((l) => `-L${l}`),
         "-Tlocal.eagle.flash.ld",
         "-Wl,--gc-sections",
         "-Wl,-wrap,system_restart_local",
@@ -267,8 +276,6 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
     )
     if (link.output.trim()) lines.push(link.output)
     if (link.error) return { ok: false, log: lines.join("\n"), error: link.error }
-    const strip = await exec(tool("objcopy"), ["--strip-debug", "firmware.elf"], src)
-    if (strip.error) return { ok: false, log: lines.join("\n") + strip.output, error: strip.error }
     const size = await exec(tool("size"), ["firmware.elf"], src)
     lines.push(size.output)
     return { ok: true, log: lines.join("\n"), elf: await readFile(path.join(src, "firmware.elf")), map: await readFile(path.join(src, "firmware.map")) }

@@ -1,4 +1,6 @@
-import { parseFirmware, type Firmware, type Segment } from "../elf"
+import { EM_XTENSA, parseFirmware, type Firmware, type Segment } from "../elf"
+
+export { EM_XTENSA }
 
 const MAGIC = 0xe9
 const CHECKSUM_SEED = 0xef
@@ -6,7 +8,6 @@ const EBOOT_ENTRY = 0x4010f000
 const APP_OFFSET = 0x1000
 const FLASH_WINDOW = 0x40200000
 const ELF_MAGIC = 0x7f454c46
-export const EM_XTENSA = 94
 export const FLASH_HEADER = [MAGIC, 0x01, 0x02, 0x40]
 
 export function appImageOf({ entry, segments }: Pick<Firmware, "entry" | "segments">): Uint8Array {

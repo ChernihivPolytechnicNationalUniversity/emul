@@ -8,8 +8,6 @@ export const ARDUINO_BUILD_OPT: OptLevel = "-Os"
 
 export const isArduinoTarget = (target: Target | undefined) => target === "atmega328p" || target === "esp8266ex"
 
-export const hasDebugger = (target: Target | undefined) => target !== "esp8266ex"
-
 /** The build target of a board or chip: its chip's id (an AVR's, upper-case in its profile, too). */
 export const buildTarget = (def: Pick<ComponentDef, "chip"> | undefined): Target | undefined => TARGETS.find((t) => t === def?.chip?.toLowerCase())
 

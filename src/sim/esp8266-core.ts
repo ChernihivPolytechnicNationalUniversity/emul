@@ -42,7 +42,6 @@ export class Esp8266Core implements CoreHost {
   readonly ready = true
   boot0 = false
   yieldOnOutput = false
-  readonly debugStop: DebugStop | null = null
   private edges: OutEdge[] = []
   private readonly watch = new Set<number>()
   private readonly duty = new Map<number, Duty>()
@@ -63,11 +62,14 @@ export class Esp8266Core implements CoreHost {
   get loaded() {
     return this.mcu.firmware !== null
   }
+  get debugStop(): DebugStop | null {
+    return this.mcu.debugStop
+  }
   get halted() {
     return this.mcu.cpu.halted !== null
   }
   get running() {
-    return this.loaded && !this.halted
+    return this.loaded && !this.halted && !this.debugStop
   }
   get time() {
     return this.mcu.time
@@ -275,7 +277,7 @@ export class Esp8266Core implements CoreHost {
       backupKept: false,
       power: { mode: asleep > 0.5 ? "stop" : "run", asleep, current: this.current(asleep), regulator: "main" },
       clock: { source: "HSE", pllSource: "HSE", sysclk: m.hz, hse: null, lse: null, problems: [] },
-      debug: null,
+      debug: this.debugStop,
       host: "in-process",
       uarts: this.uarts(),
       labels: { clock: `${m.hz / 1e6} MHz from the module's 26 MHz crystal`, power: m.rtc.deepSleep ? "deep sleep" : asleep > 0.5 ? "light sleep" : "active", reset: this.loaded ? RESET_LABEL[m.resetReason] : undefined },
@@ -286,19 +288,11 @@ export class Esp8266Core implements CoreHost {
     return { frame: null, status: "no display controller on this MCU" }
   }
   dropPanel() {}
-  debug(_cmd: CoreDebugCommand) {}
+  debug(cmd: CoreDebugCommand) {
+    this.mcu.debug(cmd)
+  }
   inspect(req: InspectRequest): Promise<InspectReply> {
-    const memory = (req.ranges ?? []).map((r) => {
-      const bytes = new Uint8Array(r.size)
-      const invalid: [number, number][] = []
-      for (let i = 0; i < r.size; i++) {
-        const v = this.mcu.peek(r.addr + i)
-        if (v === null) invalid.push([r.addr + i, r.addr + i + 1])
-        else bytes[i] = v
-      }
-      return { addr: r.addr, bytes, invalid }
-    })
-    return Promise.resolve({ regs: null, memory, stop: null, time: this.time, halted: this.mcu.cpu.halted?.message ?? null })
+    return Promise.resolve(this.mcu.inspect(req))
   }
   dispose() {
     this.air?.close()
