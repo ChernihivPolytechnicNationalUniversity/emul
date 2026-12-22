@@ -6,7 +6,7 @@ import type { TcpConnection } from "@/net/tcp"
 import { acceptOf, frameOf, openSocket } from "@/net/websocket"
 
 class Server extends Computer {
-  serve(port: number, take: (c: TcpConnection) => void) {
+  listen(port: number, take: (c: TcpConnection) => void) {
     this.listeners.set(port, take)
   }
 }
@@ -21,7 +21,7 @@ async function pair(answer: (key: string) => string, protocols: string[] = []) {
   const events: unknown[] = []
   const received: Uint8Array[] = []
   let held: TcpConnection | null = null
-  server.serve(81, (c) => {
+  server.listen(81, (c) => {
     held = c
     c.onData = (d) => {
       const key = /Sec-WebSocket-Key: (\S+)/.exec(latin(d))?.[1]
