@@ -10,7 +10,7 @@ import { fetchArtifact, fetchText, submitBuild, waitForJob } from "@/project/api
 import { parseDiagnostic, parseDiagnostics, type Diagnostic } from "@/project/diagnostics"
 import { createFile, mainFile, removeFile, renameFile, renameFolder, writeFile } from "@/project/files"
 import { template } from "@/project/template"
-import { ARDUINO_BUILD_OPT, DEFAULT_BUILD_OPT, buildOpt, buildOptions, buildTarget, isArduinoTarget } from "@/project/board-build"
+import { ARDUINO_BUILD_OPT, DEFAULT_BUILD_OPT, buildOpt, buildOptions, buildTarget, hasDebugger, isArduinoTarget } from "@/project/board-build"
 import { importNotes, readCubeProject, unsupportedChip, type CubeProject, type ProjectEntry } from "@/project/cubemx"
 import { filesEntries, pickFolder } from "@/project/entries"
 import { cubeIdeProject } from "@/project/cubeide"
@@ -143,6 +143,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   const chip = buildTarget(def)
   const avr = chip === "atmega328p"
   const arduino = isArduinoTarget(chip)
+  const debuggable = hasDebugger(chip)
   // A PIC builds with SDCC or gpasm: no GCC -O levels, no CubeIDE import or export.
   const pic = isPicTarget(chip)
   const stm32 = arduino || pic ? undefined : (chip as Stm32Target | undefined)
@@ -329,6 +330,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   const instructions = active === DISASM
   const act = (k: DebugKey, line?: number) => {
     if (!id) return
+    if (!debuggable && k !== "continue") return toast("The debugger does not work with the ESP8266 yet")
     // Breakpoints go in before there is a program; everything else needs one.
     if (k === "toggleBreakpoint") return line && toggleBreakpoint(line)
     if (!board?.props?.firmwareData) return
@@ -366,7 +368,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
       e.preventDefault()
       if (!e.repeat || DEBUG_SHORTCUTS[k].repeats) act(k, k === "runToCursor" ? editor.current?.line() : undefined)
     }
-    dispatch(e.nativeEvent, [{ keys: KEYMAP.disassembly, run: () => openFile(active === DISASM ? (tabOfFrame(frame) ?? first ?? DISASM) : DISASM) }])
+    if (debuggable) dispatch(e.nativeEvent, [{ keys: KEYMAP.disassembly, run: () => openFile(active === DISASM ? (tabOfFrame(frame) ?? first ?? DISASM) : DISASM) }])
   }
 
   /** Add source files the image names: each to the file it stands for (the one missing here, when this is for it). */
@@ -644,7 +646,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
                 </Button>
               </div>
             </div>
-            {hasImage && (
+            {hasImage && debuggable && (
               <DebugToolbar
                 view={view}
                 running={running}
@@ -702,6 +704,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
             {panel.open ? (
               <DebugPanel
                 debug={debug}
+                outputOnly={!debuggable}
                 boardId={id}
                 chip={chip ?? "stm32f429zi"}
                 view={view}
@@ -732,7 +735,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
             ) : (
               (hasImage || build) && (
                 <div className="flex h-6 shrink-0 items-center gap-3 border-t bg-sidebar px-2 text-[11px] text-muted-foreground">
-                  {(["output", "variables", "watch", "stack", "breakpoints"] as PanelTab[]).map((t) => (
+                  {((debuggable ? ["output", "variables", "watch", "stack", "breakpoints"] : ["output"]) as PanelTab[]).map((t) => (
                     <button key={t} type="button" className="uppercase hover:text-foreground" onClick={() => setPanel((p) => ({ ...p, open: true, tab: t }))}>
                       {t === "stack" ? "call stack" : t}
                     </button>

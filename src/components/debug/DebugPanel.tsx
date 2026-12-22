@@ -31,6 +31,8 @@ const TABS: { id: PanelTab; label: string }[] = [
 
 type Props = {
   debug: DebugController
+  /** The chip has no debugger: the build log is all there is. */
+  outputOnly?: boolean
   boardId: string
   chip: string
   view: BoardView
@@ -59,7 +61,9 @@ type Props = {
  * what they had.
  */
 export function DebugPanel(p: Props) {
-  const { debug, boardId, view, info, tab, onTab } = p
+  const { debug, boardId, view, info, onTab } = p
+  const tab = p.outputOnly ? "output" : p.tab
+  const tabs = p.outputOnly ? TABS.filter((t) => t.id === "output") : TABS
   // Its top edge sets its height, kept in this browser.
   const { size: height, splitter } = usePanelSize({ key: "emul.debug.height", initial: 200, min: 96, max: () => window.innerHeight * 0.7 })
   return (
@@ -67,7 +71,7 @@ export function DebugPanel(p: Props) {
       <Splitter orientation="horizontal" label="Resize debug panel" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
       <div className="flex h-7 shrink-0 items-center bg-sidebar pr-1 text-xs">
         <div className="flex min-w-0 flex-1 items-stretch self-stretch overflow-x-auto [scrollbar-width:none]" role="tablist">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"

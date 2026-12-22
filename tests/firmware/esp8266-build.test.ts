@@ -88,6 +88,15 @@ describe.skipIf(!ready)("ESP8266 build service", () => {
     expect(core.mcu.gpio.drive[2]).toBe("low")
   })
 
+  it("links the Wi-Fi library as an archive, so an unused WPS does not cost the sketch 4 KB of heap", async () => {
+    const linked = async (call: string) => {
+      const out = await buildEsp8266(sketch(`#include <ESP8266WiFi.h>\nvoid setup() { ${call}; }\nvoid loop() {}\n`))
+      expect(out.error).toBeUndefined()
+      return out.elf!.includes("disable_extra4k_at_link_time")
+    }
+    expect(await linked('WiFi.begin("emul")')).toBe(false)
+    expect(await linked("WiFi.beginWPSConfig()")).toBe(true)
+  })
   it("puts a compile error on the sketch's own line", async () => {
     const out = await buildEsp8266(sketch("void setup() {\n  nothing();\n}\nvoid loop() {}\n"))
     expect(out).toMatchObject({ ok: false, error: "xtensa-lx106-elf-g++ exited with 1" })

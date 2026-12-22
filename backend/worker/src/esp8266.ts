@@ -53,7 +53,7 @@ const CODE = ["-g", "-free", "-fipa-pta", "-Werror=return-type", "-mlongcalls", 
 const LIBS = ["hal", "phy", "pp", "net80211", "lwip2-536-feat", "wpa", "crypto", "main", "wps", "bearssl", "espnow", "smartconfig", "airkiss", "wpa2", "stdc++", "m", "c", "gcc"].map((l) => `-l${l}`)
 
 export type Library = { name: string; includes: string[]; headers: string[]; uses: string[]; objects: string[] }
-type Found = Omit<Library, "uses" | "objects"> & { sources: string[] }
+type Found = Omit<Library, "uses" | "objects"> & { sources: string[]; archived: boolean }
 
 const run = promisify(execFile)
 
@@ -130,7 +130,8 @@ async function installed(): Promise<Found[]> {
       const includes = nested ? [src] : existsSync(utility) ? [dir, utility] : [dir]
       const files = nested ? await walk(src) : (await Promise.all(includes.map(flat))).flat()
       const headers = nested ? files.filter((f) => HEADER.test(f)).map((f) => path.relative(src, f)) : (await readdir(dir)).filter((f) => HEADER.test(f))
-      out.push({ name, includes, headers, sources: files.filter((f) => SOURCE.test(f)) })
+      const properties = await readFile(path.join(dir, "library.properties"), "utf8").catch(() => "")
+      out.push({ name, includes, headers, sources: files.filter((f) => SOURCE.test(f)), archived: /^dot_a_linkage=true\s*$/m.test(properties) })
     }
   }
   return out
@@ -175,6 +176,13 @@ export async function prepare(parallel: number): Promise<{ libraries: Library[];
         return
       }
       out.push(object)
+    }
+    if (lib.archived && out.length) {
+      const file = path.join(dir, "library.a")
+      const done = await exec(tool("ar"), ["crs", file, ...out], built)
+      if (done.error) throw new Error(done.output)
+      await Promise.all(out.map((object) => rm(object)))
+      out.splice(0, out.length, file)
     }
     libraries.push({ name: lib.name, includes: lib.includes, headers: lib.headers, uses: [...used].filter((n) => n !== lib.name), objects: out })
   })
