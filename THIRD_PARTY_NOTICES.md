@@ -145,6 +145,15 @@ user's own firmware.
 The license texts: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html,
 https://www.gnu.org/licenses/lgpl-3.0.html, https://www.gnu.org/licenses/old-licenses/gpl-2.0.html.
 
+## NodeMCU board photograph
+
+[Nodemcu amica bot 02.png](https://commons.wikimedia.org/wiki/File:Nodemcu_amica_bot_02.png)
+by Make Magazin DE, 17 November 2016. The photograph and the adapted
+`public/boards/nodemcu-devkit.webp` are licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The adaptation removes the background, rotates the photo 180 degrees and
+scales it to fit the 192 × 128 WebP thumbnail.
+
 ## npm dependencies
 
 Listed with their licenses by `pnpm licenses list`. All are under MIT, Apache-2.0, ISC,
@@ -163,9 +172,6 @@ BSD, MPL-2.0, 0BSD, BlueOak-1.0.0, OFL-1.1 (Geist font) or CC-BY-4.0 terms.
   Its `ncenB08` font is derived from the X11 New Century Schoolbook bitmap, Copyright 1984–1989,
   1994 Adobe Systems Incorporated and 1988, 1994 Digital Equipment Corporation, distributed under
   their permission notice reproduced in u8g2's LICENSE.
-
-- **nodemcu/nodemcu-devkit-v1.0** (`public/boards/nodemcu-devkit.webp`, cropped and straightened from
-  `Documents/NodeMCU_DEVKIT_1.0.jpg`) — MIT License, Copyright (c) 2014 NODE MCU TEAM, Vowstar.
 
 The MIT License text is reproduced above (wokwi-elements). The two-clause BSD License:
 

@@ -13,7 +13,7 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
   const computers = viewers(doc, network, boards)
   const computer = computers.find((c) => c.id === from) ?? computers.at(0)
   const online = computer?.serves ?? []
-  const joining = boards.map((b) => network.hotspotOf(b.id)).find((s) => s && !s.ip)
+  const joining = boards.map((b) => network.hotspotOf(b.id)).find((s) => s?.expectsPhone && !s.ip)
   const onPhone = !!computer && !doc.devices.some((d) => d.id === computer.id)
   const known = !onPhone || online.some((b) => visited.startsWith(`http://${b.ip}/`))
   const seeking = boards.flatMap((b) => {

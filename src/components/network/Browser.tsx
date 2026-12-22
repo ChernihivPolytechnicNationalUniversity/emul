@@ -10,8 +10,8 @@ type Props = { name: string; start: string; narrow: boolean; embedded?: boolean;
 export type Dial = (url: string, protocols: string[], on: SocketEvents) => Promise<Socket>
 type FromPage =
   | { emulPage: true; kind: "open"; url: string }
-  | { emulPage: true; kind: "submit"; method: string; url: string; data: string }
-  | { emulPage: true; kind: "fetch"; id: number; method: string; url: string; headers: Record<string, string>; body?: string }
+  | { emulPage: true; kind: "submit"; method: string; url: string; data: string | Uint8Array; type?: string }
+  | { emulPage: true; kind: "fetch"; id: number; method: string; url: string; headers: Record<string, string>; body?: string | Uint8Array }
   | { emulPage: true; kind: "socket"; id: number; url: string; protocols: string[] }
   | { emulPage: true; kind: "socket-send"; id: number; data: string | Uint8Array }
   | { emulPage: true; kind: "socket-close"; id: number; code?: number; reason?: string }
@@ -128,8 +128,8 @@ export function Browser({ name, start, narrow, embedded = false, source, auto, w
       }
       if (m.kind === "open") return void go({ method: "GET", url: url.href })
       if (m.kind === "submit") {
-        if (m.method === "POST") return void go({ method: "POST", url: url.href, headers: { "Content-Type": FORM }, body: m.data })
-        url.search = m.data
+        if (m.method === "POST") return void go({ method: "POST", url: url.href, headers: { "Content-Type": m.type || FORM }, body: m.data })
+        url.search = String(m.data)
         return void go({ method: "GET", url: url.href })
       }
       follow((r) => loader.current(r), { method: m.method, url: url.href, headers: m.headers, body: m.body }).then(

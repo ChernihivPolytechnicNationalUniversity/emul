@@ -2,18 +2,24 @@ import { fetchHttp, type HttpRequest, type HttpResponse } from "./http"
 import { describeMqtt, MQTT_PORT, MqttBroker } from "./mqtt"
 import { openSocket, type Socket, type SocketEvents } from "./websocket"
 import { Computer, Lan, Router, type Port } from "./lan"
-import type { AirMessage, ApOffer } from "./air"
+import { base64ToBytes } from "@/lib/bytes"
+import { Shelf } from "./shelf"
+import { updateOverAir } from "./ota"
+import { FTP_PORT } from "./ftp"
+import { hostsPhone, type AirMessage, type ApOffer } from "./air"
 import { BROADCAST_IP, decode, decodeDhcp, decodeDnsAnswer, decodeDnsQuestion, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, DNS_PORT, formatIp, ICMP_ECHO, MDNS_PORT, NTP_PORT, parseIp, type Packet } from "./packet"
 import { DEFAULT_CHANNEL, hostName, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
 
 const LOG_LIMIT = 200
+const TLS_PORT = 443
+const TLS_NAMES: Record<number, string> = { 1: "Client hello", 2: "Server hello", 11: "Certificate", 16: "Key exchange" }
 const DHCP_NAMES: Record<number, string> = { 1: "Discover", 2: "Offer", 3: "Request", 5: "Ack", 6: "Nak" }
 
 type Board = { ap: string; mac: string; ip: string | null; lan: Lan; port: Port }
 type Phone = { ssid: string; host: Computer; port: Port; timer: ReturnType<typeof setInterval> }
 type Hotspot = { ssid: string; secured: boolean }
 type Node = { key: string; lan: Lan; host: Router | Computer | null }
-export type PacketRow = { n: number; cable: string; from: string; to: string; kind: "ARP" | "DHCP" | "DNS" | "PING" | "TCP" | "HTTP" | "UDP" | "NTP" | "mDNS" | "MQTT" | "NOW" | "IP"; text: string }
+export type PacketRow = { n: number; cable: string; from: string; to: string; kind: "ARP" | "DHCP" | "DNS" | "PING" | "TCP" | "HTTP" | "UDP" | "NTP" | "mDNS" | "MQTT" | "TLS" | "FTP" | "NOW" | "IP"; text: string }
 export type LineRequest = { kind: "udp" | "tcp"; address: string; port: number }
 export type Line = { send(data: Uint8Array): void; close(): void }
 export type PingResult = { ok: boolean; text: string }
@@ -56,6 +62,9 @@ export function describe(p: Packet): Pick<PacketRow, "kind" | "text"> {
     if (line) return { kind: "HTTP", text: line[0] }
     const mqtt = tcp.data.length && (tcp.to === MQTT_PORT || tcp.from === MQTT_PORT) ? describeMqtt(tcp.data) : null
     if (mqtt) return { kind: "MQTT", text: mqtt }
+    const greeting = tcp.data[0] === 22 && tcp.data[1] === 3 ? TLS_NAMES[tcp.data[5]] : undefined
+    if (tcp.data.length && (tcp.to === TLS_PORT || tcp.from === TLS_PORT)) return { kind: "TLS", text: greeting ?? `Encrypted, ${tcp.data.length} bytes` }
+    if (tcp.data.length && (tcp.to === FTP_PORT || tcp.from === FTP_PORT)) return { kind: "FTP", text: new TextDecoder("latin1").decode(tcp.data.subarray(0, 80)).split("\r\n")[0].replace(/^PASS .*/i, "PASS ***") }
     const names = [[2, "SYN"], [1, "FIN"], [4, "RST"], [16, "ACK"]] as const
     return { kind: "TCP", text: `${names.filter(([bit]) => tcp.flags & bit).map(([, name]) => name).join(" ")}${tcp.data.length ? `, ${tcp.data.length} bytes` : ""}` }
   }
@@ -85,6 +94,7 @@ export class Network {
   private readonly phones = new Map<string, Phone>()
   private readonly stations = new Map<string, { addresses: string[]; member: string | null; talks?: boolean }>()
   private readonly wants = new Map<string, WantedNetwork>()
+  private readonly shelves = new Map<string, { shelf: Shelf; files: NetDevice["files"] }>()
   private readonly brokers = new Map<string, MqttBroker>()
   private readonly pings = new Map<string, () => void>()
   send: (message: AirMessage) => void = () => {}
@@ -198,11 +208,12 @@ export class Network {
     this.spots.delete(board)
     for (const s of this.stations.values()) if (s.member === board) s.member = null
   }
-  hotspotOf(board: string): (Hotspot & { phone: string | null; ip: string | null }) | null {
+  hotspotOf(board: string): (Hotspot & { phone: string | null; ip: string | null; expectsPhone: boolean; mesh: boolean }) | null {
     const spot = this.spots.get(board)
     if (!spot) return null
     const a = this.phones.get(board)?.host.address
-    return { ...spot, phone: a ? formatIp(a.ip) : null, ip: a?.gateway ? formatIp(a.gateway) : null }
+    const spots = [...this.spots].map(([id, s]): [string, string] => [id, s.ssid])
+    return { ...spot, expectsPhone: hostsPhone(board, spot.ssid, spots), mesh: spots.some(([id, ssid]) => id !== board && ssid === spot.ssid), phone: a ? formatIp(a.ip) : null, ip: a?.gateway ? formatIp(a.gateway) : null }
   }
   talksNow(board: string): boolean {
     return !!this.stations.get(board)?.talks
@@ -256,7 +267,7 @@ export class Network {
   }
   wantedBy(id: string): Wanted | null {
     const wanted = this.boards.has(id) || this.memberOf(id) ? undefined : this.wants.get(id)
-    if (wanted && [...this.spots].some(([board, s]) => board !== id && s.ssid === wanted.ssid)) return null
+    if (wanted && [...this.spots.values()].some((s) => s.ssid === wanted.ssid)) return null
     return wanted ? mismatch(this.doc, wanted) : null
   }
   busyRouters(): Set<string> {
@@ -300,6 +311,7 @@ export class Network {
         touched.add(d.id)
       }
     for (const d of doc.devices) this.serve(d)
+    for (const id of [...this.shelves.keys()]) if (!devices.has(id)) this.shelves.delete(id)
     for (const id of [...this.brokers.keys()]) if (!devices.has(id)) this.brokers.delete(id)
     for (const c of doc.cables) {
       if (this.cables.has(c.id)) continue
@@ -334,6 +346,7 @@ export class Network {
   }
   private serve(d: NetDevice) {
     const host = this.nodes.get(d.id)?.host
+    if (host instanceof Computer) return this.share(d, host)
     if (!(host instanceof Router)) return
     const wanted = d.mqtt !== false
     let broker = this.brokers.get(d.id) ?? null
@@ -348,6 +361,30 @@ export class Network {
       this.brokers.delete(d.id)
     }
     host.serveMqtt(wanted ? broker : null)
+  }
+  private share(d: NetDevice, host: Computer) {
+    let kept = this.shelves.get(d.id)
+    if (!kept) {
+      kept = { shelf: new Shelf(), files: undefined }
+      kept.shelf.onChange = () => this.onChange()
+      this.shelves.set(d.id, kept)
+    }
+    if (kept.files !== d.files) {
+      kept.files = d.files
+      kept.shelf.share((d.files ?? []).map((f) => ({ name: f.name, data: base64ToBytes(f.data) })))
+    }
+    const name = hostName(d)
+    host.serve(d.server === false ? null : kept.shelf, d.name, name ? [`${name}.lan`, name] : ["bench.lan"])
+  }
+  shelfOf(computer: string): Shelf | null {
+    return this.shelves.get(computer)?.shelf ?? null
+  }
+  async updateBoard(from: string, board: string, image: Uint8Array, password: string, onProgress: (done: number) => void): Promise<void> {
+    const host = this.hostOf(from)
+    const ip = this.boardOf(board)?.ip
+    if (!(host instanceof Computer) || !host.address) throw new Error("No computer in this network has an address.")
+    if (!ip) throw new Error("The board is not on Wi-Fi.")
+    await updateOverAir(host, parseIp(ip)!, image, password, onProgress)
   }
   brokerOf(router: string): MqttBroker | null {
     return this.brokers.get(router) ?? null

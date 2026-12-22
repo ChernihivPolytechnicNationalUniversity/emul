@@ -3,6 +3,7 @@ import { cipherHeader, countOf, open, OVERHEAD, seal } from "./ciphers"
 import { aesUnwrap, hmacSha1, joined, PROTECTED, pskOf, sha1Prf } from "./crypto"
 
 const RETRY_US = 1_000_000
+const LEAVING = 8
 const CAPABILITY = 0x0421
 const RSN = [48, 20, 1, 0]
 const OUI = [0x00, 0x0f, 0xac]
@@ -46,6 +47,10 @@ export class Station {
     const kind = (frame[0] >> 2) & 3
     if (kind === 0) this.manage(frame, timeUs)
     else if (kind === 2) this.data(frame)
+  }
+  part() {
+    if (this.spot && this.stage !== "idle") this.send(Uint8Array.from([...this.header(TYPE.DISASSOC, 0, this.spot.bssid), LEAVING, 0]))
+    this.leave()
   }
   leave() {
     const was = this.joined

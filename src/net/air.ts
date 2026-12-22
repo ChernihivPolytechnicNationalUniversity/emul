@@ -50,10 +50,21 @@ export interface StationRadio {
 
 const RSSI = -45
 const TURNAROUND_US = 300
+const GUEST_WAIT_US = 1_000_000
 const PROBE_REQUEST = 0x40
 const SSID_AT = 36
+const TIM = 5
+const PROBE_RESPONSE = 0x50
 const FROM_AP = 2
 const TO_AP = 1
+export const hostsPhone = (board: string, ssid: string, spots: Iterable<[string, string]>) => ![...spots].some(([other, name]) => name === ssid && other < board)
+function probeResponse(beacon: Uint8Array, to: Uint8Array): Uint8Array {
+  const out = [...beacon.subarray(0, SSID_AT)]
+  out[0] = PROBE_RESPONSE
+  out.splice(4, 6, ...to)
+  for (let at = SSID_AT; at + 2 <= beacon.length; at += 2 + beacon[at + 1]) if (beacon[at] !== TIM) out.push(...beacon.subarray(at, at + 2 + beacon[at + 1]))
+  return Uint8Array.from(out)
+}
 export const guestMac = (bssid: string) => ["02", "45", "50", ...bssid.split(":").slice(3)].join(":")
 
 export class BoardAir {
@@ -65,6 +76,9 @@ export class BoardAir {
   private readonly peers = new Map<string, { channel: number; addresses: string[] }>()
   private tuned = ""
   private hotspot = ""
+  private hotspotAt = 0
+  private readonly spots = new Map<string, string>()
+  private readonly beacons = new Map<string, { channel: number; frame: Uint8Array }>()
   private guest: Station | null = null
 
   constructor(board: string, line: AirLine, radio: StationRadio) {
@@ -73,6 +87,7 @@ export class BoardAir {
     this.radio = radio
     radio.onTransmit = (frame) => {
       this.sought(frame)
+      this.answered(frame)
       for (const p of this.points.values()) if (this.near(p)) p.heard(frame, radio.timeUs)
       this.spread(frame)
     }
@@ -119,6 +134,10 @@ export class BoardAir {
     if (type === TYPE.ASSOC_RESPONSE || type === TYPE.REASSOC_RESPONSE) {
       if (!frame[26] && !frame[27]) line.post({ t: "member", board, mac: to, joined: true })
     } else if ((type === TYPE.DEAUTH || type === TYPE.DISASSOC) && macOf(frame, 16) === macOf(frame, 10)) line.post({ t: "member", board, mac: to, joined: false })
+    else if ((type === TYPE.DEAUTH || type === TYPE.DISASSOC) && macOf(frame, 16) === to) {
+      const host = [...this.peers].find(([, p]) => p.addresses.includes(to))?.[0]
+      if (host) line.post({ t: "member", board: host, mac: macOf(frame, 10), joined: false })
+    }
     const toRouter = direction === TO_AP && [...this.points.values()].some((p) => p.config.bssid === to)
     if (!toRouter && ((frame[4] & 1) || this.peersHave(to))) line.post({ t: "radio", board, channel: radio.channel, frame })
     if (this.guest && (direction === FROM_AP || !(type & 0x0c))) this.guest.heard(frame, radio.timeUs)
@@ -132,9 +151,15 @@ export class BoardAir {
     const now = JSON.stringify([ssid, secured])
     if (now !== this.hotspot) {
       this.hotspot = now
+      this.hotspotAt = this.radio.timeUs
       this.line.post({ t: "hotspot", board: this.board, ssid, secured })
     }
-    if (this.guest) return
+    if (!hostsPhone(this.board, ssid, this.spots)) {
+      this.guest?.part()
+      this.guest = null
+      return
+    }
+    if (this.guest || this.radio.timeUs - this.hotspotAt < GUEST_WAIT_US) return
     const guest = new Station(guestMac(macOf(frame, 10)))
     guest.passwordOf = (name) => this.radio.ownPasswordOf(name)
     guest.send = (f) => this.radio.receive(f, RSSI, TURNAROUND_US)
@@ -152,6 +177,15 @@ export class BoardAir {
     this.wanted = key
     this.line.post({ t: "wants", board: this.board, ssid, password })
   }
+  private answered(frame: Uint8Array) {
+    if (frame[0] !== PROBE_REQUEST || frame[24] !== 0) return
+    const name = frame.subarray(26, 26 + frame[25])
+    for (const { channel, frame: beacon } of this.beacons.values()) {
+      if (channel !== this.radio.channel) continue
+      if (name.length && (beacon[SSID_AT + 1] !== name.length || name.some((v, i) => beacon[SSID_AT + 2 + i] !== v))) continue
+      this.radio.receive(probeResponse(beacon, frame.subarray(10, 16)), RSSI, TURNAROUND_US)
+    }
+  }
   private forget() {
     this.wanted = ""
     this.guest?.leave()
@@ -168,10 +202,22 @@ export class BoardAir {
     if (m.t === "offers") this.offered(m.offers)
     else if (m.t === "hello" && m.board !== this.board) {
       this.peers.delete(m.board)
+      this.spots.delete(m.board)
+      this.beacons.delete(m.board)
       this.tuned = ""
       this.tell()
+      if (this.hotspot) {
+        const [ssid, secured] = JSON.parse(this.hotspot) as [string, boolean]
+        this.line.post({ t: "hotspot", board: this.board, ssid, secured })
+      }
+    } else if (m.t === "hotspot" && m.board !== this.board) {
+      if (m.ssid === null) {
+        this.spots.delete(m.board)
+        this.beacons.delete(m.board)
+      } else this.spots.set(m.board, m.ssid)
     } else if (m.t === "tuned" && m.board !== this.board) this.peers.set(m.board, m)
     else if (m.t === "radio" && m.board !== this.board) {
+      if (m.frame[0] === TYPE.BEACON) this.beacons.set(m.board, { channel: m.channel, frame: m.frame })
       if (m.channel === this.radio.channel && this.radio.listening) this.radio.receive(m.frame, RSSI, TURNAROUND_US)
     } else if (m.t === "guest-down" && m.board === this.board) this.guest?.deliver(m.frame)
     else if (m.t === "down" && m.board === this.board) this.points.get(m.ap)?.deliver(m.frame)

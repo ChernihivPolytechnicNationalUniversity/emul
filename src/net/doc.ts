@@ -1,15 +1,19 @@
 import { formatIp, parseIp } from "./packet"
 import { bandOf, GENERATIONS, generationOf, has24, type Band, type Generation } from "./generations"
+import { cleanName } from "./shelf"
 import { isSecurity, wepKey, type Security } from "./security"
 
 export type NetKind = "router" | "switch" | "computer"
-export type NetDevice = { id: string; kind: NetKind; name: string; x: number; y: number; ip?: string; mask?: string; gateway?: string; dhcp?: boolean; mqtt?: boolean; poolStart?: string; poolSize?: number; wifi?: boolean; ssid?: string; password?: string; security?: Security; band?: Band; generation?: Generation; channel?: number }
+export type NetDevice = { id: string; kind: NetKind; name: string; x: number; y: number; ip?: string; mask?: string; gateway?: string; dhcp?: boolean; mqtt?: boolean; poolStart?: string; poolSize?: number; wifi?: boolean; ssid?: string; password?: string; security?: Security; band?: Band; generation?: Generation; channel?: number; server?: boolean; files?: NetFile[] }
+export type NetFile = { name: string; data: string }
 export type NetCable = { id: string; a: string; aPort: number; b: string; bPort: number }
 export type NewCable = Omit<NetCable, "aPort" | "bPort"> & { aPort?: number; bPort?: number }
 export type NetDoc = { devices: NetDevice[]; cables: NetCable[] }
 
 export const NET_LABELS: Record<NetKind, string> = { router: "Router", switch: "Switch", computer: "Computer" }
 export const MAX_DEVICES = 64
+export const MAX_FILES = 32
+export const MAX_FILE_BYTES = 4 * 1024 * 1024
 export const PORTS: Record<NetKind, number> = { router: 4, switch: 8, computer: 1 }
 export const DEVICE_WIDTH = 144
 export const DEVICE_HEIGHT = 56
@@ -203,6 +207,16 @@ const place = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Mat
 const portOf = (v: unknown) => (typeof v === "number" ? v : undefined)
 const address = (v: unknown) => (typeof v === "string" && isHostIp(v) ? v : undefined)
 
+function filesOf(value: unknown): NetFile[] {
+  const names = new Set<string>()
+  return (Array.isArray(value) ? value : []).flatMap((f): NetFile[] => {
+    if (!isRecord(f) || typeof f.name !== "string" || typeof f.data !== "string" || names.size >= MAX_FILES) return []
+    const name = cleanName(f.name)
+    if (!name || names.has(name) || f.data.length > Math.ceil(MAX_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data) || f.data.length % 4) return []
+    names.add(name)
+    return [{ name, data: f.data }]
+  })
+}
 function radioOf(d: Record<string, unknown>): Partial<NetDevice> {
   const security = isSecurity(d.security) ? d.security : "wpa2"
   const secret = typeof d.password === "string" && d.password && !passwordProblem(d.password, security)
@@ -228,7 +242,8 @@ export function checkedNetwork(value: unknown): NetDoc | undefined {
     const poolStart = d.kind === "router" ? address(d.poolStart) : undefined
     const poolSize = d.kind === "router" && Number.isInteger(d.poolSize) ? Math.min(MAX_POOL, Math.max(1, d.poolSize as number)) : undefined
     const name = typeof d.name === "string" && d.name.trim() ? d.name.slice(0, MAX_NAME) : NET_LABELS[d.kind]
-    devices.push({ id: d.id, kind: d.kind, name, x: place(d.x), y: place(d.y), ...(ip && { ip }), ...(mask && { mask }), ...(gateway && { gateway }), ...(poolStart && { poolStart }), ...(poolSize && { poolSize }), ...(d.kind === "router" && typeof d.ssid === "string" && !ssidProblem(d.ssid) && { ssid: d.ssid }), ...(d.kind === "router" && radioOf(d)), ...(d.kind === "router" && d.wifi === false && { wifi: false }), ...(d.kind === "router" && { dhcp: d.dhcp !== false }), ...(d.kind === "router" && d.mqtt === false && { mqtt: false }) })
+    const files = d.kind === "computer" ? filesOf(d.files) : []
+    devices.push({ ...(files.length && { files }), ...(d.kind === "computer" && d.server === false && { server: false }), id: d.id, kind: d.kind, name, x: place(d.x), y: place(d.y), ...(ip && { ip }), ...(mask && { mask }), ...(gateway && { gateway }), ...(poolStart && { poolStart }), ...(poolSize && { poolSize }), ...(d.kind === "router" && typeof d.ssid === "string" && !ssidProblem(d.ssid) && { ssid: d.ssid }), ...(d.kind === "router" && radioOf(d)), ...(d.kind === "router" && d.wifi === false && { wifi: false }), ...(d.kind === "router" && { dhcp: d.dhcp !== false }), ...(d.kind === "router" && d.mqtt === false && { mqtt: false }) })
   }
   let net: NetDoc = { devices, cables: [] }
   const cables = new Set<string>()

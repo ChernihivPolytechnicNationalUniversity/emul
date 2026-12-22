@@ -1,12 +1,13 @@
 import { ByteQueue } from "./bytes"
 import { joined, sha1 } from "./crypto"
 import type { Computer } from "./lan"
-import type { TcpConnection } from "./tcp"
+import type { Stream } from "./tcp"
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 const OP = { MORE: 0, TEXT: 1, BINARY: 2, CLOSE: 8, PING: 9, PONG: 10 } as const
 const CODE = { NORMAL: 1000, PROTOCOL: 1002, NONE: 1005, LOST: 1006, TEXT: 1007, LARGE: 1009 } as const
 const HANDSHAKE_MS = 10000
+const SECURE_HANDSHAKE_MS = 30000
 const CLOSING_MS = 3000
 const MAX_MESSAGE = 8 * 1024 * 1024
 const MAX_HEAD = 16 * 1024
@@ -26,15 +27,16 @@ export function frameOf(op: number, data: Uint8Array, mask: Uint8Array): Uint8Ar
 
 export async function openSocket(computer: Computer, address: string, protocols: string[], on: SocketEvents): Promise<Socket> {
   const target = new URL(address)
-  if (target.protocol !== "ws:") throw new Error("Only ws:// sockets open here: there is no TLS in this network yet.")
+  const secure = target.protocol === "wss:"
+  if (!secure && target.protocol !== "ws:") throw new Error("Only ws:// and wss:// sockets open here.")
   if (!computer.address) throw new Error("This computer has no address. Connect it to a router.")
   const ip = await computer.resolve(target.hostname)
   if (ip === null) throw new Error(`Nobody in this network is called “${target.hostname}”.`)
-  return new WebSocketClient(computer.connect(ip, Number(target.port || 80)), target, protocols, on)
+  return new WebSocketClient(secure ? computer.connectSecurely(ip, Number(target.port || 443), target.hostname) : computer.connect(ip, Number(target.port || 80)), target, protocols, on)
 }
 
 class WebSocketClient implements Socket {
-  private readonly connection: TcpConnection
+  private readonly connection: Stream
   private readonly on: SocketEvents
   private readonly protocols: string[]
   private readonly queue = new ByteQueue()
@@ -45,11 +47,11 @@ class WebSocketClient implements Socket {
   private size = 0
   private timer: ReturnType<typeof setTimeout>
 
-  constructor(connection: TcpConnection, target: URL, protocols: string[], on: SocketEvents) {
+  constructor(connection: Stream, target: URL, protocols: string[], on: SocketEvents) {
     this.connection = connection
     this.on = on
     this.protocols = protocols
-    this.timer = setTimeout(() => this.end(CODE.LOST, "", false, "The device did not answer the WebSocket request."), HANDSHAKE_MS)
+    this.timer = setTimeout(() => this.end(CODE.LOST, "", false, "The device did not answer the WebSocket request."), target.protocol === "wss:" ? SECURE_HANDSHAKE_MS : HANDSHAKE_MS)
     connection.onClose = (error) => this.end(CODE.LOST, "", false, error ?? "The device closed the connection.")
     connection.onData = (data) => {
       this.queue.add(data)
@@ -62,7 +64,7 @@ class WebSocketClient implements Socket {
       "Connection: Upgrade",
       `Sec-WebSocket-Key: ${this.key}`,
       "Sec-WebSocket-Version: 13",
-      `Origin: http://${target.hostname}`,
+      `Origin: ${target.protocol === "wss:" ? "https" : "http"}://${target.hostname}`,
       ...(protocols.length ? [`Sec-WebSocket-Protocol: ${protocols.join(", ")}`] : []),
     ]
     connection.write(new TextEncoder().encode(`${lines.join("\r\n")}\r\n\r\n`))

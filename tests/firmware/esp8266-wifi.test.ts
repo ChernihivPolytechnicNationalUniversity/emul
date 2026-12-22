@@ -258,3 +258,34 @@ describe.skipIf(!existsSync(built("NowSend")))("ESP-NOW", () => {
     expect(rows.some((r) => r.from === "board-b" && r.to === "board-a" && r.text.startsWith("echo"))).toBe(true)
   })
 })
+
+describe.skipIf(!existsSync(built("Mesh")))("a mesh of boards", () => {
+  const ids = (serial: string[]) => serial.map((s) => /me (\d+)/.exec(s)?.[1] ?? "?")
+  const hears = (serial: string[], n: number) => ids(serial).filter((id, i) => i !== n && serial[n].includes(`got ${id}: hello from ${id}`)).length
+  it.each([[2], [3]])("%d boards started together all hear each other, with one phone for the whole mesh", async (count) => {
+    const boards = ["board-a", "board-b", "board-c"].slice(0, count)
+    const { network, cores, run } = bench(boards, DEFAULT_NETWORK, built("Mesh"))
+    const serial = listening(cores)
+    expect(await run(() => boards.every((_, i) => hears(serial, i) === count - 1), 45)).toBe(true)
+    expect(new Set(ids(serial)).size).toBe(count)
+    expect(boards.filter((id) => network.memberOf(id))).not.toHaveLength(0)
+    expect(boards.every((id) => network.hotspotOf(id)?.mesh)).toBe(true)
+    expect(boards.filter((id) => network.hotspotOf(id)?.expectsPhone)).toEqual(["board-a"])
+    expect(boards.slice(1).every((id) => network.hotspotOf(id)?.phone === null)).toBe(true)
+    expect(boards.every((id) => network.wantedBy(id) === null)).toBe(true)
+    expect(await run(() => !!network.hotspotOf("board-a")?.phone, 10)).toBe(true)
+  })
+})
+
+describe.skipIf(!existsSync(built("Both")))("a board that is a station and an access point at once", () => {
+  it("joins the router, keeps its own network, and serves its page to both", async () => {
+    const { network, run, during } = bench(["board-a"], DEFAULT_NETWORK, built("Both"))
+    expect(await run(() => !!network.boardOf("board-a")?.ip && !!network.hotspotOf("board-a")?.phone, 20)).toBe(true)
+    await run(() => false, 0.5)
+    const pages = [
+      await during(network.browse("computer-1", { method: "GET", url: `http://${network.boardOf("board-a")!.ip}/` })),
+      await during(network.browse(phoneId("board-a"), { method: "GET", url: "http://192.168.4.1/" })),
+    ]
+    for (const page of pages) expect(new TextDecoder().decode(page.body)).toContain("Both")
+  })
+})

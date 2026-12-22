@@ -23,6 +23,8 @@ const KEY_SLOTS = 25
 const KEYS_END = KEYS + KEY_STRIDE * KEY_SLOTS
 const CIPHERS: (CipherName | null)[] = [null, "wep", "tkip", "ccmp"]
 const WEP_LONG = 1
+const FROM_AP = 2
+const TRANSMITTER = 10
 const TX_QUEUES = 8
 const TX_GO = 0xc0000000
 const ENABLED = 1 << 31
@@ -206,6 +208,7 @@ export class Radio {
     const valid = this.regs.get(KEY_VALID) ?? 0
     const group = (frame[4] & 1) === 1
     const id = frame[headerLength(frame) + 3] >> 6
+    const side = Number(((frame[1] & 3) === FROM_AP) !== (peer === TRANSMITTER))
     for (let slot = 0; slot < KEY_SLOTS; slot++) {
       if (!((valid >>> slot) & 1)) continue
       const at = KEYS + slot * KEY_STRIDE
@@ -214,6 +217,7 @@ export class Radio {
       const cipher = CIPHERS[(high >> 18) & 7]
       if (!cipher) continue
       const ours = low === (frame[peer] | (frame[peer + 1] << 8) | (frame[peer + 2] << 16) | (frame[peer + 3] << 24)) && (high & 0xffff) === (frame[peer + 4] | (frame[peer + 5] << 8))
+      if (group && cipher !== "wep" && ((high >>> 24) & 1) !== side) continue
       if (cipher === "wep" || group ? high >>> 30 !== id || (cipher !== "wep" && slot >= PAIRWISE_SLOT) : !ours || slot < PAIRWISE_SLOT) continue
       let found = this.keys.get(slot)
       if (!found) {
@@ -234,10 +238,11 @@ export class Radio {
     }
     const ours = [0, 1].map((slot) => this.matches(ADDRESS, ADDRESS_MASK, slot, frame, 4))
     const bssidAt = [16, 4, 10, 16][frame[1] & 3]
-    const network = [0, 1].map((slot) => (this.filters(BSSID_MASK, slot) ? this.matches(BSSID, BSSID_MASK, slot, frame, bssidAt) : this.filters(ADDRESS_MASK, slot)))
+    const anyNetwork = frame.length >= bssidAt + 6 && frame.subarray(bssidAt, bssidAt + 6).every((v) => v === 0xff)
+    const network = [0, 1].map((slot) => (this.filters(BSSID_MASK, slot) ? anyNetwork || this.matches(BSSID, BSSID_MASK, slot, frame, bssidAt) : this.filters(ADDRESS_MASK, slot)))
     if (!(frame[4] & 1) && !ours[0] && !ours[1]) return
     if (frame[1] & PROTECTED) {
-      const keys = this.keyFor(frame, 10)
+      const keys = this.keyFor(frame, TRANSMITTER)
       const opened = keys && open(keys, frame)
       if (!opened) {
         this.dropped++

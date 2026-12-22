@@ -23,6 +23,8 @@ import { Terminal } from "./Terminal"
 import { wifiProblem } from "./problems"
 import { toast } from "sonner"
 import "./network.css"
+import { BoardUpdate, type Update } from "./BoardUpdate"
+import { ServerSettings } from "./ServerSettings"
 
 const ICONS: Record<NetKind, LucideIcon> = { router: RouterIcon, switch: NetworkIcon, computer: MonitorIcon }
 const KINDS: NetKind[] = ["router", "switch", "computer"]
@@ -214,7 +216,7 @@ function boardStatus(network: Network, id: string, running: boolean): { status: 
   const joined = network.boardOf(id)
   const spot = network.hotspotOf(id)
   if (joined) return { status: joined.ip ?? "getting an address", tone: "quiet" }
-  if (spot) return { status: `Wi-Fi “${spot.ssid}”`, tone: "quiet" }
+  if (spot) return { status: `${spot.mesh ? "Mesh" : "Wi-Fi"} “${spot.ssid}”`, tone: "quiet" }
   if (network.memberOf(id)) return { status: "on a board’s Wi-Fi", tone: "quiet" }
   if (network.talksNow(id)) return { status: "ESP-NOW", tone: "quiet" }
   return running ? { status: "not on Wi-Fi", tone: "warning" } : { status: "not running", tone: "quiet" }
@@ -282,7 +284,7 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
         const spot = network.hotspotOf(b.id)
         const by = wireless.find((n) => n.id === b.id)!
         const before = kept.get(phoneId(b.id)) as BoardNode | undefined
-        return spot ? [{ ...before, id: phoneId(b.id), type: "board", deletable: false, position: before?.position ?? { x: by.position.x + DEVICE_WIDTH + BOARD_GAP * 2, y: by.position.y }, data: { name: "Phone", status: spot.phone ?? "joining", tone: "quiet", phone: true }, selected: !fresh && !!before?.selected }] : []
+        return spot?.expectsPhone ? [{ ...before, id: phoneId(b.id), type: "board", deletable: false, position: before?.position ?? { x: by.position.x + DEVICE_WIDTH + BOARD_GAP * 2, y: by.position.y }, data: { name: "Phone", status: spot.phone ?? "joining", tone: "quiet", phone: true }, selected: !fresh && !!before?.selected }] : []
       })
       return [...devices, ...wireless, ...phones]
     })
@@ -294,9 +296,9 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
         return joined ? [{ id: wirelessId(b.id), type: "cable", source: joined.ap, sourceHandle: WIFI, target: b.id, targetHandle: WIFI, data: { wireless: true }, selectable: false, deletable: false }] : []
       })
       const air = boards.flatMap((b): CableEdge[] => {
-        const wave = (id: string, target: string): CableEdge => ({ id, type: "cable", source: b.id, sourceHandle: AIR, target, targetHandle: WIFI, data: { wireless: true }, selectable: false, deletable: false })
-        const members = boards.filter((m) => network.memberOf(m.id) === b.id).map((m) => wave(`member:${m.id}`, m.id))
-        return network.hotspotOf(b.id) ? [wave(`guest:${b.id}`, phoneId(b.id)), ...members] : members
+        const wave = (id: string, target: string, targetHandle = WIFI): CableEdge => ({ id, type: "cable", source: b.id, sourceHandle: AIR, target, targetHandle, data: { wireless: true }, selectable: false, deletable: false })
+        const members = boards.filter((m) => network.memberOf(m.id) === b.id).map((m) => wave(`member:${m.id}`, m.id, AIR))
+        return network.hotspotOf(b.id)?.expectsPhone ? [wave(`guest:${b.id}`, phoneId(b.id)), ...members] : members
       })
       return [...cables, ...waves, ...air]
     })
@@ -458,7 +460,7 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
                   onPinged={(first) => (play(first), refresh())}
                 />
               ) : board ? (
-                <BoardInfo board={board} doc={doc} network={network} running={running} onProblem={() => onProblem(board.id)} onOpen={viewer ? (address) => setBrowsing({ id: viewer.id, address }) : undefined} onPhone={(address) => setBrowsing({ id: phoneId(board.id), address })} nameOf={nameOf} />
+                <BoardInfo board={board} doc={doc} network={network} running={running} onUpdate={viewer ? (image, password, onProgress) => network.updateBoard(viewer.id, board.id, image, password, onProgress) : undefined} onProblem={() => onProblem(board.id)} onOpen={viewer ? (address) => setBrowsing({ id: viewer.id, address }) : undefined} onPhone={(address) => setBrowsing({ id: phoneId(board.id), address })} nameOf={nameOf} />
               ) : cable ? (
                 <ul className="flex flex-col gap-1">
                   {[{ id: cable.a, port: cable.aPort }, { id: cable.b, port: cable.bPort }].map((end) => (
@@ -604,6 +606,7 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
           )}
         </>
       )}
+      {device.kind === "computer" && <ServerSettings device={device} shelf={network.shelfOf(device.id)} onPatch={onPatch} />}
       {device.kind !== "switch" && <Row label="MAC">{network.macOf(device.id)}</Row>}
       {device.kind === "computer" && (
         <>
@@ -696,7 +699,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   )
 }
 
-function BoardInfo({ board, doc, network, running, onOpen, onPhone, onProblem, nameOf }: { onPhone: (address: string) => void; nameOf: (id: string) => string; onProblem: () => void; board: WirelessBoard; doc: NetDoc; network: Network; running: boolean; onOpen?: (address: string) => void }) {
+function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, onProblem, nameOf }: { onUpdate?: Update; onPhone: (address: string) => void; nameOf: (id: string) => string; onProblem: () => void; board: WirelessBoard; doc: NetDoc; network: Network; running: boolean; onOpen?: (address: string) => void }) {
   const ip = network.boardOf(board.id)?.ip
   const joined = network.boardOf(board.id)
   const router = doc.devices.find((d) => d.kind === "router" && (joined ? d.id === joined.ap : d.wifi !== false))
@@ -712,15 +715,18 @@ function BoardInfo({ board, doc, network, running, onOpen, onPhone, onProblem, n
             <GlobeIcon /> Open its page
           </Button>
         )}
+        {ip && onUpdate && <BoardUpdate key={board.id} update={onUpdate} />}
       </>
     )
   const spot = network.hotspotOf(board.id)
+  const host = network.memberOf(board.id)
   if (spot)
     return (
       <>
-        <Row label="Its Wi-Fi">{spot.ssid}{spot.secured ? ", with a password" : ", open"}</Row>
-        <Row label="Address">{spot.ip ?? "—"}</Row>
-        <Row label="Phone">{spot.phone ?? "joining"}</Row>
+        <Row label={spot.mesh ? "Mesh" : "Its Wi-Fi"}>{spot.ssid}{spot.secured ? ", with a password" : ", open"}</Row>
+        {host && <Row label="Joined">{nameOf(host)}</Row>}
+        {spot.expectsPhone && <Row label="Address">{spot.ip ?? "—"}</Row>}
+        {spot.expectsPhone && <Row label="Phone">{spot.phone ?? "joining"}</Row>}
         {spot.ip && (
           <Button variant="outline" size="xs" className={cn(CONTROL, "max-md:h-8")} onClick={() => onPhone(spot.ip!)}>
             <GlobeIcon /> Open its page
@@ -728,7 +734,6 @@ function BoardInfo({ board, doc, network, running, onOpen, onPhone, onProblem, n
         )}
       </>
     )
-  const host = network.memberOf(board.id)
   if (host) return <p className="text-muted-foreground">On the Wi-Fi of {nameOf(host)}.</p>
   const wanted = running ? network.wantedBy(board.id) : null
   if (wanted)

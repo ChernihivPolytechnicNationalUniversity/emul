@@ -11,12 +11,19 @@ const BRIDGE = `((base) => {
   const at = new URL(base)
   const waiting = new Map(); let count = 0
   const send = (m) => parent.postMessage({ emulPage: true, ...m }, "*")
-  const form = (f, by) => {
+  const packed = async (data) => { const r = new Response(data); return { type: r.headers.get("content-type") || "", body: new Uint8Array(await r.arrayBuffer()) } }
+  const form = async (f, by) => {
     const data = new URLSearchParams(); const all = new FormData(f)
     for (const [k, v] of all) data.append(k, typeof v === "string" ? v : v.name)
     if (by && by.name) data.append(by.name, by.value)
     const method = (by && by.getAttribute("formmethod") || f.getAttribute("method") || "GET").toUpperCase()
     const action = by && by.getAttribute("formaction") || f.getAttribute("action") || ""
+    const kind = by && by.getAttribute("formenctype") || f.getAttribute("enctype") || ""
+    if (method === "POST" && kind.toLowerCase() === "multipart/form-data") {
+      if (by && by.name) all.append(by.name, by.value)
+      const { type, body } = await packed(all)
+      return send({ kind: "submit", method, url: action, data: body, type })
+    }
     send({ kind: "submit", method, url: action, data: data.toString() })
   }
   addEventListener("click", (e) => {
@@ -41,11 +48,16 @@ const BRIDGE = `((base) => {
     e.data.error ? no(new TypeError(e.data.error)) : ok(e.data)
   })
   const ask = (method, url, headers, body) => new Promise((ok, no) => { const id = ++count; waiting.set(id, { ok, no }); send({ kind: "fetch", id, method, url, headers, body }) })
-  const text = (b) => b === undefined || b === null ? undefined : String(b)
+  const loaded = async (b, headers) => {
+    if (b === undefined || b === null) return undefined
+    if (typeof b === "string") return b
+    const { type, body } = await packed(b)
+    if (type && !Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) headers["content-type"] = type
+    return body
+  }
   window.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url || String(input)
-    const body = text(init.body); const headers = Object.fromEntries(new Headers(init.headers))
-    if (init.body instanceof URLSearchParams && !headers["content-type"]) headers["content-type"] = "application/x-www-form-urlencoded"
+    const headers = Object.fromEntries(new Headers(init.headers)); const body = await loaded(init.body, headers)
     const r = await ask((init.method || "GET").toUpperCase(), url, headers, body)
     return new Response([204, 304].includes(r.status) ? null : r.body, { status: r.status, statusText: r.reason, headers: r.headers })
   }
@@ -88,7 +100,7 @@ const BRIDGE = `((base) => {
   }
   for (const k in states) Object.defineProperty(WebSocket, k, { value: states[k] }), Object.defineProperty(WebSocket.prototype, k, { value: states[k] })
   window.XMLHttpRequest = class extends EventTarget {
-    constructor() { super(); this.readyState = 0; this.status = 0; this.responseText = ""; this.response = ""; this.responseType = ""; this.sent = {} }
+    constructor() { super(); this.upload = new EventTarget(); this.readyState = 0; this.status = 0; this.responseText = ""; this.response = ""; this.responseType = ""; this.sent = {} }
     open(method, url) { this.how = [method.toUpperCase(), String(url)]; this.step(1) }
     setRequestHeader(k, v) { this.sent[k] = v }
     getResponseHeader(k) { return (this.got || {})[k.toLowerCase()] ?? null }
@@ -96,7 +108,7 @@ const BRIDGE = `((base) => {
     step(n) { this.readyState = n; this.fire("readystatechange") }
     fire(name) { const e = new Event(name); this["on" + name] && this["on" + name].call(this, e); this.dispatchEvent(e) }
     send(body) {
-      ask(this.how[0], this.how[1], this.sent, text(body)).then((r) => {
+      loaded(body, this.sent).then((b) => ask(this.how[0], this.how[1], this.sent, b)).then((r) => {
         if (this.gone) return
         this.status = r.status; this.statusText = r.reason; this.got = r.headers
         this.responseText = new TextDecoder().decode(r.body)
@@ -157,6 +169,7 @@ export async function openPage(load: Load, request: HttpRequest): Promise<Page> 
   const { url, response } = await follow(load, request)
   const type = typeOf(response)
   if (type.startsWith("image/")) return { url, title: url, html: `<img src="${dataUrl(response)}">`, refresh: null }
+  if (type && type !== "text/html" && type !== "application/xhtml+xml" && response.body.includes(0)) return { url, title: url, html: `<p>This file is not text: ${response.body.length} bytes.</p>`, refresh: null }
   if (type && type !== "text/html" && type !== "application/xhtml+xml") return { url, title: url, html: `<pre>${escaped(textOf(response))}</pre>`, refresh: null }
   const dom = new DOMParser().parseFromString(textOf(response), "text/html")
   const refresh = refreshOf(dom, url)

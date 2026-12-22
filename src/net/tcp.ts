@@ -24,7 +24,9 @@ export function refuse(host: Sender, ip: Ip, t: Tcp) {
   host.send({ dst: ip.src, tcp: { from: t.to, to: t.from, seq: known ? t.ack : 0, ack: known ? 0 : end, flags: known ? RST : RST | ACK, window: 0, data: NOTHING } })
 }
 
-export class TcpConnection {
+export type Stream = { onOpen: () => void; onData: (data: Uint8Array) => void; onClose: (error: string | null) => void; onSent: () => void; patient: boolean; write(data: Uint8Array): void; close(): void }
+
+export class TcpConnection implements Stream {
   private readonly from: number
   private readonly to: number
   private readonly emit: (tcp: Tcp) => boolean
@@ -44,12 +46,16 @@ export class TcpConnection {
   onOpen: () => void = () => {}
   onData: (data: Uint8Array) => void = () => {}
   onEnd: () => void = () => {}
+  onSent: () => void = () => {}
   onClose: (error: string | null) => void = () => {}
 
   constructor(from: number, to: number, emit: (tcp: Tcp) => boolean) {
     this.from = from
     this.to = to
     this.emit = emit
+  }
+  get unsent() {
+    return this.outgoing.length
   }
   get ended() {
     return this.parted
@@ -86,7 +92,7 @@ export class TcpConnection {
     if (this.state === "open") this.push()
   }
   close() {
-    if (this.state === "open" && this.outgoing.length) {
+    if (this.state === "accepting" || (this.state !== "closed" && this.outgoing.length)) {
       this.closing = true
       return
     }
@@ -154,6 +160,10 @@ export class TcpConnection {
       this.tries = 0
       clearTimeout(this.timer)
       this.onOpen()
+      if (this.closing && !this.outgoing.length) {
+        this.closing = false
+        return this.close()
+      }
     }
     if (t.flags & ACK) {
       this.window = t.window
@@ -163,6 +173,7 @@ export class TcpConnection {
         if (ahead(this.next, this.acked) < 0) this.next = this.acked
         this.outgoing = this.outgoing.slice(fresh)
         this.tries = 0
+        this.onSent()
       }
       if (this.outgoing.length > ahead(this.next, this.acked)) this.push()
       else if (!this.outgoing.length) clearTimeout(this.timer)

@@ -1,10 +1,14 @@
 import {
   BROADCAST_IP, BROADCAST_MAC, decode, decodeDhcp, decodeDnsQuestion, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, DNS_PORT,
-  decodeDnsAnswer, encode, encodeDhcp, encodeDnsAnswer, encodeDnsQuestion, ICMP_ECHO, ICMP_ECHO_REPLY, ipBytes, isMulticast, macsOf, MDNS_IP, MDNS_PORT, multicastMac, NTP_PORT, parseIp, readIp, type Dhcp, type Ip, type Tcp, type Udp,
+  decodeDnsAnswer, encode, encodeDhcp, encodeDnsAnswer, encodeDnsQuestion, formatIp, ICMP_ECHO, ICMP_ECHO_REPLY, ipBytes, isMulticast, macsOf, MDNS_IP, MDNS_PORT, multicastMac, NTP_PORT, parseIp, readIp, type Dhcp, type Ip, type Tcp, type Udp,
 } from "./packet"
 import { isTimeServer, ntpAnswer } from "./ntp"
 import { isBrokerName, MQTT_PORT, MqttBroker } from "./mqtt"
 import { ACK, FIN, refuse, SYN, TcpConnection } from "./tcp"
+import { serveFtp, FTP_PORT } from "./ftp"
+import type { Shelf } from "./shelf"
+import { TlsStream } from "./tls/session"
+import { serveWeb } from "./web-server"
 
 const OPTION = { MASK: 1, ROUTER: 3, DNS: 6, HOST: 12, REQUESTED: 50, LEASE: 51, TYPE: 53, SERVER: 54 } as const
 const DHCP = { DISCOVER: 1, OFFER: 2, REQUEST: 3, ACK: 5, NAK: 6 } as const
@@ -73,7 +77,7 @@ export class Host {
   private readonly connections = new Map<string, TcpConnection>()
   private readonly parted = new Map<string, TcpConnection>()
   private lastPort = 49152 + Math.floor(Math.random() * 8000)
-  protected readonly listeners = new Map<number, (connection: TcpConnection, from: number) => void>()
+  readonly listeners = new Map<number, (connection: TcpConnection, from: number) => void>()
 
   constructor(lan: Lan, mac: string, address: Address | null = null) {
     this.mac = mac
@@ -261,6 +265,17 @@ export class Router extends Host {
 }
 
 export class Computer extends Host {
+  serve(shelf: Shelf | null, name: string, names: string[]) {
+    const own = () => [...names, ...(this.address ? [formatIp(this.address.ip)] : [])]
+    for (const port of [80, 443, FTP_PORT]) this.listeners.delete(port)
+    if (!shelf) return
+    this.listeners.set(80, (c) => serveWeb(c, shelf, "HTTP", name))
+    this.listeners.set(443, (c) => serveWeb(new TlsStream(c, { side: "server", names: (asked) => (asked && !own().includes(asked) ? [asked, ...own()] : own()) }), shelf, "HTTPS", name))
+    this.listeners.set(FTP_PORT, (c, from) => serveFtp(this, c, from, shelf))
+  }
+  connectSecurely(dst: number, port: number, host: string): TlsStream {
+    return new TlsStream(this.connect(dst, port), { side: "client", host })
+  }
   private xid = 0
   private sequence = 0
   readonly sockets = new Map<number, (ip: Ip, udp: Udp) => void>()

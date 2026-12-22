@@ -3,7 +3,8 @@ import { parseFirmware, type Firmware } from "../elf"
 import type { PadDrive } from "../periph/gpio"
 import { CAUSE, LxCpu, LxException, PS_EXCM, PS_INTLEVEL, SR, type LxBus, type LxSystem } from "./cpu"
 import { Gpio } from "./periph/gpio"
-import { parseFlashImage } from "./image"
+import { stagedUpdate } from "./boot"
+import { appImageOf, EM_XTENSA, FLASH_HEADER, parseFlashImage } from "./image"
 import { Mac } from "./periph/mac"
 import { Radio } from "./periph/radio"
 import { Rtc, sarWord } from "./periph/rtc"
@@ -15,19 +16,18 @@ import { ROM_ADDRESSES } from "./rom-addresses"
 import { AES_ROUNDS, AES_TABLE, createRom, ROM, ROM_TEXTS, type RomCall, type RomRoutine } from "./rom"
 import { APB_HZ, INT, type Soc } from "./soc"
 
-export const EM_XTENSA = 94
-
 const DRAM = 0x3ffe8000
 const STATION_NAME = 32
 const STATION_PASSWORD = 64
-const HOTSPOT_PASSWORD = 272
+const HOTSPOT_PASSWORD = 44
 const DRAM_SIZE = 0x18000
 const IRAM = 0x40100000
 const IRAM_SIZE = 0x10000
 const FLASH = 0x40200000
 const FLASH_SIZE = 0x400000
 const FLASH_ID = 0x1640ef
-const FLASH_HEADER = [0xe9, 0x01, 0x02, 0x40]
+const APP_OFFSET = 0x1000
+const BOOT_COMMAND = 0x200
 const STACK_TOP = 0x3ffffff0
 const TRAP = 0x4000ff00
 const WAIT = 0x4000ff04
@@ -45,6 +45,7 @@ export const RESET = { POWER_ON: 1, EXTERNAL: 2, WATCHDOG: 4, DEEP_SLEEP: 5 } as
 const ELF_MAGIC = 0x7f454c46
 const WDEV = 0x3ff20000
 const RANDOM_SEED = 0x2545f491
+const START_SPREAD = 0.25
 const NOISE_FLOOR = 0x60009b60
 const NOISE_FLOOR_BUSY = 2
 const DEFAULT_MAC = [0x5c, 0xcf, 0x7f, 0x12, 0x34, 0x56]
@@ -79,7 +80,9 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   readonly spi0 = new Spi(this)
   readonly spi1 = new Spi(this)
   readonly edges: PinEdge[] = []
+  private ownSeed = RANDOM_SEED
   private seed = RANDOM_SEED
+  private startLag = 0
   private efuse = efuseOf(DEFAULT_MAC)
   readonly unmodelled = new Map<number, { reads: number; writes: number }>()
   readonly radio = new Map<string, number>()
@@ -180,9 +183,11 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private hotspotPassword(ssid: Uint8Array): string {
     const bytes = this.dram
     const sizes = new Int32Array(bytes.buffer)
-    for (let at = 0; at + HOTSPOT_PASSWORD + STATION_PASSWORD <= bytes.length; at += 4) {
+    for (let at = 0; at + HOTSPOT_PASSWORD + 4 <= bytes.length; at += 4) {
       if (sizes[(at + STATION_NAME) >> 2] !== ssid.length || ssid.some((v, i) => bytes[at + i] !== v)) continue
-      const secret = this.secretAt(at + HOTSPOT_PASSWORD)
+      const pointer = sizes[(at + HOTSPOT_PASSWORD) >> 2] - DRAM
+      if (pointer < 0 || pointer + STATION_PASSWORD > bytes.length) continue
+      const secret = this.secretAt(pointer)
       if (secret) return secret
     }
     return ""
@@ -214,7 +219,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     for (const s of fw.symbols) this.symbols.set(s.name, s.value)
     this.flash.fill(0xff)
     this.flash.set(bin?.flash ?? FLASH_HEADER)
-    for (const { addr, data } of fw.segments) if (addr >= FLASH) this.flash.set(data, addr - FLASH)
+    if (!bin) this.flash.set(appImageOf(fw), APP_OFFSET)
     this.reset()
   }
   reset(reason: number = RESET.POWER_ON) {
@@ -233,11 +238,14 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.unmodelled.clear()
     this.radio.clear()
     if (reason === RESET.POWER_ON) this.rtcMemory.fill(0)
-    this.seed = RANDOM_SEED
+    this.seed = this.ownSeed
     this.start(reason)
   }
   setMac(mac: readonly number[]) {
     this.efuse = efuseOf(mac)
+    const own = mac.reduce((h, v) => Math.imul(h ^ v, 0x01000193), 0x811c9dc5)
+    this.seed = this.ownSeed = own ^ RANDOM_SEED || RANDOM_SEED
+    this.startLag = ((Math.imul(own, 0x9e3779b1) >>> 0) / 2 ** 32) * START_SPREAD
   }
   requestStop() {
     this.stop = true
@@ -293,7 +301,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.spi0.reset()
     this.spi1.reset()
     this.gpio.reset()
-    for (const { addr, data } of fw.segments) if (addr < FLASH) this.memory(addr)!.bytes.set(data, addr - this.memory(addr)!.base)
+    this.place(fw)
     this.installRom(fw)
     this.cpu.invalidate()
     this.cpu.a[1] = STACK_TOP
@@ -308,13 +316,32 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
       this.uarts[0].write(0x14, Math.round(APB_HZ / BOOT_BAUD))
       const banner = `\r\n ets Jan  8 2013,rst cause:${this.resetReason}, boot mode:(${this.bootMode},6)\r\n\r\n${this.bootMode === BOOT_FLASH ? "" : this.bootMode === BOOT_UART ? "" : "waiting for host\r\n"}`
       for (const c of banner) this.uarts[0].send(c.charCodeAt(0))
-      this.bootAt = this.bootMode === BOOT_FLASH ? this.apb + (banner.length * 10 * APB_HZ) / BOOT_BAUD : NEVER
+      this.bootAt = this.bootMode === BOOT_FLASH ? this.apb + ((banner.length * 10) / BOOT_BAUD + this.startLag) * APB_HZ : NEVER
+      return
+    }
+    const update = stagedUpdate(this.flash, this.rtcMemory.subarray(BOOT_COMMAND))
+    if (update) {
+      for (const c of update.log) this.uarts[0].send(c.charCodeAt(0))
+      if (update.firmware) this.adopt(update.firmware)
+      this.bootAt = this.apb + (update.seconds + (update.log.length * 10) / BOOT_BAUD) * APB_HZ
       return
     }
     this.bootAt = NEVER
     this.cpu.pc = this.firmware!.entry!
     this.held = false
     this.cpu.attention = true
+  }
+  private adopt(fw: Firmware) {
+    this.firmware = fw
+    this.symbols.clear()
+    this.dram.fill(0)
+    this.iram.fill(0)
+    this.place(fw)
+    this.installRom(fw)
+    this.cpu.invalidate()
+  }
+  private place(fw: Firmware) {
+    for (const { addr, data } of fw.segments) if (addr < FLASH) this.memory(addr)!.bytes.set(data, addr - this.memory(addr)!.base)
   }
   setPadAt(pin: number, level: boolean, time: number) {
     const at = time * APB_HZ
