@@ -12,6 +12,7 @@
  *   pnpm example-firmware-stm32 [--force] [example id…]    ARM, in the emul-stm32 image (Debian's GCC 12.2 and
  *                                                           the HAL for every chip, as the worker builds)
  *   pnpm example-firmware-avr                               AVR, in the emul-arduino image
+ *   pnpm example-firmware-esp8266                           ESP8266, in the worker image's ESP8266 stage
  *
  * ARM_GCC defaults to the 14.2 toolchain the firmware Makefiles use; AVR_GCC and ARDUINO_ROOT
  * to the worker's own (/opt/arduino).
@@ -35,7 +36,9 @@ process.env.ARM_GCC ??= join(homedir(), "tools", "arm-gnu-toolchain-14.2.rel1-x8
 const ST_ROOT = (process.env.ST_ROOT ??= "/opt/st")
 const HAL_ROOT = (process.env.HAL_ROOT ??= "/opt/hal")
 const ARDUINO_ROOT = (process.env.ARDUINO_ROOT ??= "/opt/arduino")
+const ESP8266_ROOT = (process.env.ESP8266_ROOT ??= "/opt/esp8266")
 const { build } = await import("../backend/worker/src/build.ts")
+const { buildEsp8266 } = await import("../backend/worker/src/esp8266.ts")
 
 const runs = (cmd: string) => {
   try {
@@ -52,7 +55,7 @@ function missing(target: Target): string | null {
     return existsSync(ARDUINO_ROOT) ? null : `no ArduinoCore-avr at ${ARDUINO_ROOT}`
   }
   if (target.startsWith("pic")) return "PIC images are not prebuilt yet"
-  if (target === "esp8266ex") return "ESP8266 images carry Espressif's SDK and are not kept in the repository"
+  if (target === "esp8266ex") return existsSync(join(ESP8266_ROOT, "built", "libraries.json")) ? null : `no ESP8266 core at ${ESP8266_ROOT}`
   if (!runs(`${process.env.ARM_GCC}gcc`)) return `no ${process.env.ARM_GCC}gcc`
   if (!existsSync(join(ST_ROOT, "core", "Include"))) return `no ST sources at ${ST_ROOT}`
   return existsSync(join(HAL_ROOT, target, "libhal.a")) ? null : `no ${join(HAL_ROOT, target, "libhal.a")}`
@@ -98,7 +101,7 @@ try {
         continue
       }
       const started = performance.now()
-      const out = await build(b.target, b.files, b.options)
+      const out = b.target === "esp8266ex" ? await buildEsp8266(b.files, b.options) : await build(b.target, b.files, b.options)
       if (!out.ok || !out.elf) {
         failed = true
         keep()

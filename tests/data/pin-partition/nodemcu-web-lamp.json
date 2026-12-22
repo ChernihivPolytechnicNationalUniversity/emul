@@ -1,0 +1,14 @@
+{
+  "source": "example nodemcu-web-lamp",
+  "objects": [
+    "ground@26,13 (ground)",
+    "LED1 (led)",
+    "R1 (resistor)",
+    "U1 (nodemcu-devkit)"
+  ],
+  "nets": [
+    ["ground@26,13.GND","LED1.2"],
+    ["LED1.1","R1.2"],
+    ["R1.1","U1.J2-8"]
+  ]
+}

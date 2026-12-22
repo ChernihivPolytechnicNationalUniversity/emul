@@ -16,6 +16,7 @@ const SECTIONS: { title: string; targets: readonly (Target | null)[] }[] = [
   { title: "STM32 · F405 boards", targets: ["stm32f405rg"] },
   { title: "STM32 · Black Pill (F411, F401)", targets: ["stm32f411ce", "stm32f401cc", "stm32f401ce"] },
   { title: "Arduino · Nano", targets: ["atmega328p"] },
+  { title: "ESP8266 · NodeMCU", targets: ["esp8266ex"] },
   { title: "Circuits", targets: [null] },
 ]
 

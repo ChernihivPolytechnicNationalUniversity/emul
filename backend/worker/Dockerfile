@@ -5,7 +5,7 @@
 # (.ino) with ArduinoCore-avr and the libraries stage-arduino.sh pins. PIC16 targets build C with
 # SDCC 4.4 (pic14 only, with its "non-free" device headers and libraries derived from Microchip's)
 # and assembly with Debian's gputils, the same as firmware/pic's test image.
-ARG ESP8266=0
+ARG ESP8266=1
 
 FROM debian:bookworm-slim AS sdcc
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bzip2 g++ make bison flex libboost-dev zlib1g-dev texinfo gputils && rm -rf /var/lib/apt/lists/*

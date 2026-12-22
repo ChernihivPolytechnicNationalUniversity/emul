@@ -182,6 +182,7 @@ export const EXAMPLE_BOARDS: Record<string, string> = {
   "blackpill-f401ce-blink": "weact-blackpill-f401ce",
   "nano-dimmer": "arduino-nano",
   "nano-ds18b20": "arduino-nano",
+  "nodemcu-web-lamp": "nodemcu-devkit",
   "lab1-open746i-c": "open746i-c",
   "lab1-running-light": "open746i-c",
   "open746-lcd": "open746i-c",

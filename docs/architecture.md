@@ -77,9 +77,8 @@ and a line in the Dockerfile.
 `worker/src/esp8266.ts` builds ESP8266 sketches (`esp8266ex`) with the ESP8266 Arduino core 3.1.2 and its own GCC 10.3, with the switches
 of the core's `platform.txt` for `nodemcuv2`. `toolchain/stage-esp8266.sh` fetches the pinned core, compiler and libraries;
 `scripts/prepare-esp8266.ts` compiles the core and every library once. A build finds its libraries by asking the preprocessor which
-header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's SDK, whose licence
-allows use on Espressif chips only, so the image has it only when built with `--build-arg ESP8266=1`; otherwise the build answers that
-it is not installed.
+header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's
+closed-source SDK; an image built with `--build-arg ESP8266=0` leaves the core out, and the build answers that it is not installed.
 
 ## HDL components
 

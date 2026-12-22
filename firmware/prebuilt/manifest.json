@@ -247,6 +247,21 @@
       "bytes": 1192096
     }
   },
+  "nodemcu-web-lamp": {
+    "U1": {
+      "target": "esp8266ex",
+      "options": {
+        "opt": "-Os"
+      },
+      "files": {
+        "WebLamp.ino": "f36377bc"
+      },
+      "sources": "59d1914c2a4080615553f4c1094fcd66fecdfae82288ba1dc40d26c4032b7dfd",
+      "toolchain": "da587483e15f4791a0e2c8ba0c835aa3c1bf37738d96c0d18ccb7db7992beb56",
+      "elf": "nodemcu-web-lamp.U1.elf",
+      "bytes": 808524
+    }
+  },
   "nucleo-74hc595": {
     "U1": {
       "target": "stm32f429zi",
