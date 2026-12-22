@@ -2,13 +2,17 @@ import { CpuHalt } from "../faults"
 import { CAUSE, LxException, PS_EXCM, PS_INTLEVEL, PS_UM, SR } from "./cpu"
 import type { Esp8266 } from "./mcu"
 import { ROM_ADDRESSES } from "./rom-addresses"
-import { hmacMd5, md5Block, MD5_START, rc4 } from "@/net/ciphers"
+import { aesSbox, hmacMd5, md5Block, MD5_START, rc4 } from "@/net/ciphers"
 import { aesDecrypt, aesDecryptSchedule, hmacSha1, joined, pbkdf2Sha1, sha1Prf } from "@/net/crypto"
 
 export type GuestCall = { fn: number; args: number[] }
 export type RomRoutine = Generator<GuestCall, number | void, number>
 export type RomCall = (a: Int32Array) => number | void | RomRoutine
 
+const twice = (v: number) => ((v << 1) ^ (v & 0x80 ? 0x11b : 0)) & 255
+export const AES_TABLE = Int32Array.from(aesSbox(), (v) => (twice(v) << 24) | (v << 16) | (v << 8) | (twice(v) ^ v))
+export const ROM_TEXTS = [[0x3fffd848, "0123456789abcdef"], [0x3fffd85c, "0123456789ABCDEF"], [0x3fffd870, "<NULL>"]] as const
+export const AES_ROUNDS = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36]
 export const ROM = {
   xtosSetExceptionHandler: 0x40000454,
   resetVector: 0x40000080,
@@ -23,6 +27,8 @@ export const ROM = {
   phyStubs: 0x4000e800,
   phyEntries: 96,
   flashchip: 0x3fffc714,
+  aesTable: 0x3fffccf0,
+  aesRounds: 0x3fffd0f0,
   flashchipData: 0x3fffc718,
 } as const
 
@@ -31,6 +37,11 @@ const SHA1_CYCLES = 2500
 const DESCRIPTOR = 12
 const RFPLL_STATUS = "98.1.7"
 const RFPLL_LOCKED = 0x80
+const RFPLL_STEP_MHZ = 19.5
+const RFPLL_OFFSET = 32
+const CHANNEL_0_MHZ = 2407
+const CHANNEL_STEP_MHZ = 5
+const CHANNEL_14_MHZ = 2484
 const REGISTER_SLOTS: [number, number][] = [[2, 20], [3, 24], [4, 28], [5, 32], [6, 36], [7, 40], [8, 44], [9, 48], [10, 52], [11, 56], [12, 60], [13, 64], [14, 68], [15, 72]]
 
 export function createRom(m: Esp8266): { byName: Record<string, RomCall>; byAddress: Map<number, RomCall> } {
@@ -213,6 +224,12 @@ export function createRom(m: Esp8266): { byName: Record<string, RomCall>; byAddr
   const analogRegister = (a: Int32Array) => `${a[2]}.${a[3]}.${a[4]}`
   const readAnalog = (key: string) => (key === RFPLL_STATUS ? RFPLL_LOCKED : (m.analogRegisters.get(key) ?? 0))
   const phy: Record<number, RomCall> = {
+    17: (a) => (a[2] === CHANNEL_14_MHZ ? 14 : Math.trunc((a[2] - CHANNEL_0_MHZ) / CHANNEL_STEP_MHZ)),
+    56: (a) => {
+      const at = u(a[2])
+      const mhz = (m.read(at, 1) + m.read(at + 1, 1) / 2 ** 8 + m.read(at + 2, 1) / 2 ** 16 + RFPLL_OFFSET) * RFPLL_STEP_MHZ
+      m.wifi.channel = mhz > CHANNEL_14_MHZ - 2 ? 14 : Math.round((mhz - CHANNEL_0_MHZ) / CHANNEL_STEP_MHZ)
+    },
     36: (a) => readAnalog(analogRegister(a)),
     37: (a) => (readAnalog(analogRegister(a)) & bits(a[5], a[6])) >> a[6],
     38: (a) => void m.analogRegisters.set(analogRegister(a), a[5] & 0xff),

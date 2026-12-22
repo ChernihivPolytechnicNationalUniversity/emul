@@ -10,7 +10,7 @@ import { partKey, type PlacedObject } from "@/schematic/types"
 import type { SimReadout } from "@/sim/use-simulation"
 import { Button } from "@/components/ui/button"
 import { fieldEntries, GROUP_LABEL, type FieldEntry, type FieldGroup, type FieldHit } from "./field-index"
-import { countBySeverity, type Problem, type Severity } from "./problems"
+import { countBySeverity, type Problem, type ProblemAction, type Severity } from "./problems"
 import { clampFieldWidth, clampShare, FIELD_FOLD_BELOW, FIELD_WIDTH, INSPECTOR_SHARE, saveFieldWidth, savedFieldWidth, savedShare, saveShare } from "./panel-size"
 
 /** Someone else in the live session and what they have selected. */
@@ -27,6 +27,7 @@ type FieldPanelProps = {
   /** The problem F8 last went to: its row is marked and opened. */
   activeProblem: string | null
   onProblem: (key: string) => void
+  onProblemAction?: (action: ProblemAction) => void
   selected: ReadonlySet<string>
   sim: SimReadout
   peers: readonly PeerSelection[]
@@ -142,7 +143,7 @@ export function FieldPanel(props: FieldPanelProps) {
   return <OpenPanel {...props} />
 }
 
-function OpenPanel({ onOpenChange, objects, problems, activeProblem, onProblem, selected, sim: liveSim, peers, query, onQueryChange, hits, hitIndex, onStep, onHit, onPick, onHover, onLeave, searchRef, inspector, sheet, className }: FieldPanelProps) {
+function OpenPanel({ onOpenChange, objects, problems, activeProblem, onProblem, onProblemAction, selected, sim: liveSim, peers, query, onQueryChange, hits, hitIndex, onStep, onHit, onPick, onHover, onLeave, searchRef, inspector, sheet, className }: FieldPanelProps) {
   const sim = useSampled(liveSim, 250)
   const entries = React.useMemo(() => fieldEntries(objects), [objects])
   const byId = React.useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects])
@@ -290,7 +291,7 @@ function OpenPanel({ onOpenChange, objects, problems, activeProblem, onProblem, 
                       <span className="font-medium text-muted-foreground/60 tabular-nums">{item.count}</span>
                     </div>
                   ) : item.kind === "problem" ? (
-                    <ProblemRow problem={item.problem} active={item.problem.key === activeProblem} byId={byId} onClick={() => onProblem(item.problem.key)} onHover={onHover} />
+                    <ProblemRow problem={item.problem} active={item.problem.key === activeProblem} byId={byId} onClick={() => onProblem(item.problem.key)} onAction={onProblemAction} onHover={onHover} />
                   ) : item.kind === "object" ? (
                     <ObjectRow entry={item.entry} object={byId.get(item.entry.id)} sim={sim} selected={selected.has(item.entry.id)} peers={peersOf.get(item.entry.id) ?? []} onPick={onPick} onHover={onHover} />
                   ) : (
@@ -350,11 +351,13 @@ function ObjectRow({ entry, object, sim, selected, peers, onPick, onHover }: { e
   )
 }
 
-function ProblemRow({ problem, active, byId, onClick, onHover }: { problem: Problem; active: boolean; byId: Map<string, PlacedObject>; onClick: () => void; onHover: FieldPanelProps["onHover"] }) {
+function ProblemRow({ problem, active, byId, onClick, onAction, onHover }: { onAction?: (action: ProblemAction) => void; problem: Problem; active: boolean; byId: Map<string, PlacedObject>; onClick: () => void; onHover: FieldPanelProps["onHover"] }) {
   const Icon = SEVERITY_ICON[problem.severity]
   const exists = !problem.object || byId.has(problem.object)
   if (!exists) return null
+  const { action } = problem
   return (
+    <div className={cn("rounded-md", active && "bg-sidebar-accent")}>
     <button
       type="button"
       role="option"
@@ -379,6 +382,12 @@ function ProblemRow({ problem, active, byId, onClick, onHover }: { problem: Prob
         </span>
       )}
     </button>
+    {action && onAction && (
+      <Button size="xs" variant="outline" className="mb-1.5 ml-8" onClick={() => onAction(action)}>
+        {action.label}
+      </Button>
+    )}
+    </div>
   )
 }
 

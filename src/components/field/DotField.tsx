@@ -85,7 +85,7 @@ import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
 import { espChipById } from "@/mcu/esp8266/chip"
 import { DEFAULT_NETWORK, provided } from "@/net/doc"
-import { wantedAction, wantedText } from "@/components/network/wanted"
+import { networkProblems, wifiKey } from "@/components/network/problems"
 import type { WirelessBoard } from "@/components/network/NetworkPanel"
 import { useNetwork } from "@/net/use-network"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
@@ -96,7 +96,6 @@ import { Button } from "@/components/ui/button"
 
 /** Monaco is a few megabytes; it loads the first time the code panel opens, not with the page. */
 const CodePanel = React.lazy(() => import("@/components/code/CodePanel").then((m) => ({ default: m.CodePanel })))
-const WANTED_TOAST = "wanted-network"
 const BrowserTab = React.lazy(() => import("@/components/network/BrowserTab"))
 const MqttTab = React.lazy(() => import("@/components/network/MqttTab"))
 const NetworkPanel = React.lazy(() => import("@/components/network/NetworkPanel"))
@@ -134,7 +133,7 @@ import { useSelection, type Rect } from "./use-selection"
 import { useViewport } from "./use-viewport"
 import { FieldPanel, FieldToggle, type FieldTarget, type PeerSelection } from "@/components/explorer/FieldPanel"
 import { fieldEntries, searchField, type FieldHit } from "@/components/explorer/field-index"
-import { checkProblems, runtimeProblems, sortProblems, staticProblems } from "@/components/explorer/problems"
+import { checkProblems, runtimeProblems, sortProblems, staticProblems, type ProblemAction } from "@/components/explorer/problems"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useSizeClass } from "@/hooks/use-size-class"
 import { useSampled } from "@/hooks/use-sampled"
@@ -559,7 +558,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     () =>
       docObjects.flatMap((o) => {
         const def = getDef(o.def)
-        return espChipById(def?.chip ?? "") ? [{ id: o.id, name: [o.props?.ref, def?.name].filter(Boolean).join(" · ") }] : []
+        return espChipById(def?.chip ?? "") ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · ") }] : []
       }),
     [docObjects],
   )
@@ -567,20 +566,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const wanted = network.wantedBy(board)
     if (wanted) sch.setNetwork((net) => provided(net, wanted, network.busyRouters(), crypto.randomUUID()))
   })
-  const seeking = wirelessBoards.flatMap((b) => {
-    const wanted = sim.live ? network.wantedBy(b.id) : null
-    return wanted ? [{ ...b, wanted }] : []
-  }).at(0)
-  const seekingKey = seeking && `${seeking.id} ${seeking.wanted.ssid} ${seeking.wanted.router ?? ""}`
-  const announceSeeking = useEvent(() => {
-    if (!seeking || isVisible(dock, "browser") || isVisible(dock, "network")) return
-    const { id, name, wanted } = seeking
-    toast(wantedText(name, wanted), { id: WANTED_TOAST, duration: 15000, action: { label: wantedAction(wanted), onClick: () => provideNetwork(id) } })
-  })
-  React.useEffect(() => {
-    if (seekingKey) announceSeeking()
-    else toast.dismiss(WANTED_TOAST)
-  }, [seekingKey, announceSeeking])
   // Sends waiting for their bus's probes: this runs after the hook has posted the new probes (its
   // effects come first), so the worker takes the transfer after them.
   React.useEffect(() => {
@@ -2072,7 +2057,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const checkFound = React.useMemo(() => checkProblems(findings), [findings])
   // The solver reports many times a second; the list follows a few times a second.
   const runtimeSim = useSampled(sim, 250)
-  const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...runtimeProblems(docObjects, runtimeSim)], docObjects), [staticFound, checkFound, docObjects, runtimeSim])
+  const netDoc = sch.doc.network ?? DEFAULT_NETWORK
+  const networkFound = React.useMemo(
+    () => (wirelessBoards.length || sch.doc.network ? networkProblems(netDoc, network, wirelessBoards, sim.live) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [netDoc, network, networkVersion, wirelessBoards, sim.live],
+  )
+  const problems = React.useMemo(() => sortProblems([...staticFound, ...checkFound, ...networkFound, ...runtimeProblems(docObjects, runtimeSim)], docObjects), [staticFound, checkFound, networkFound, docObjects, runtimeSim])
   const [activeProblem, setActiveProblem] = React.useState<string | null>(null)
   /** The pointer on an explorer row: the field rings the object, the camera stays. */
   const [hoverObject, setHoverObject] = React.useState<string | null>(null)
@@ -2118,8 +2109,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const p = problems.find((x) => x.key === key)
     if (!p) return
     setActiveProblem(key)
+    if (p.tab) showTab(p.tab)
     if (p.object) goTo({ object: p.object, pin: p.pin })
     else if (p.at) show({ x: p.at.x - 2 * grid, y: p.at.y - 2 * grid, w: 4 * grid, h: 4 * grid }, { minPx: 24 })
+  })
+  const onProblemAction = useEvent((action: ProblemAction) => provideNetwork(action.board))
+  const showWifiProblem = useEvent((board: string) => {
+    showField(true)
+    goToProblem(wifiKey(board))
   })
   /** F8 / Shift+F8: the next or previous problem, round the list. */
   const stepProblem = useEvent((delta: 1 | -1) => {
@@ -2573,7 +2570,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const busUnseen = busShown ? 0 : busSession.errorsTotal - busSeen
 
   const browserShown = isVisible(dock, "browser")
-  const onlineNames = wirelessBoards.filter((b) => network.boardOf(b.id)?.ip).map((b) => b.name).join("\n")
+  const onlineNames = wirelessBoards.filter((b) => network.boardOf(b.id)?.ip || network.hotspotOf(b.id)?.ip).map((b) => b.name).join("\n")
   const onlineBoards = React.useMemo(() => (onlineNames ? onlineNames.split("\n") : []), [onlineNames])
   const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
     const out: Partial<Record<DockTab, DockBadge>> = {}
@@ -2633,7 +2630,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       case "browser":
         return (
           <React.Suspense fallback={null}>
-            <BrowserTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProvide={provideNetwork} visited={visited} onVisit={setVisited} from={browseFrom} onFrom={setBrowseFrom} />
+            <BrowserTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} onVisit={setVisited} from={browseFrom} onFrom={setBrowseFrom} />
           </React.Suspense>
         )
       case "mqtt":
@@ -2645,7 +2642,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       case "network":
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} onProvide={provideNetwork} fullScreen={benchHidden} />
+            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} onProblem={showWifiProblem} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":
@@ -3214,6 +3211,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             problems={problems}
             activeProblem={activeProblem}
             onProblem={(key) => (goToProblem(key), onFieldPicked?.())}
+            onProblemAction={onProblemAction}
             selected={selectedObjects}
             sim={sim}
             peers={peerSelections}
@@ -3238,6 +3236,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           problems={problems}
           activeProblem={activeProblem}
           onProblem={goToProblem}
+          onProblemAction={onProblemAction}
           selected={selectedObjects}
           sim={sim}
           peers={peerSelections}

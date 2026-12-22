@@ -5,7 +5,7 @@ import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { openAir, type AirLine } from "@/net/air"
 import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
 import { changed, DEFAULT_NETWORK, provided, type NetDoc } from "@/net/doc"
-import { Network } from "@/net/network"
+import { Network, phoneId } from "@/net/network"
 import { Esp8266Core } from "@/sim/esp8266-core"
 
 const built = (name: string) => path.resolve(import.meta.dirname, `../../firmware/esp8266/build/${name}.ino.elf`)
@@ -15,24 +15,25 @@ const wep = built("WepLed")
 const closing: (() => void)[] = []
 afterEach(() => closing.splice(0).forEach((f) => f()))
 
-function bench(boards: string[], doc: NetDoc = DEFAULT_NETWORK, file = image) {
+function bench(boards: string[], doc: NetDoc = DEFAULT_NETWORK, file: string | string[] = image) {
   const name = `test-${Math.random()}`
   const line: AirLine = openAir(name)
   const network = new Network()
   network.send = (m) => line.post(m)
   line.listen((m) => network.take(m))
   network.apply(doc)
-  const cores = boards.map((id) => {
+  const cores = boards.map((id, i) => {
     const core = new Esp8266Core(ESP8266EX)
     core.configure({ [AIR_PROP]: name, [OBJECT_PROP]: id })
     core.mcu.gpio.wired = 1 << 15
     core.mcu.gpio.setExternal(15, false)
-    const b = readFileSync(file)
+    const b = readFileSync(typeof file === "string" ? file : file[i])
     core.load(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "WebLed.elf")
     core.mcu.gpio.setExternal(15, false)
     return core
   })
   closing.push(() => {
+    network.unplugBoards()
     for (const c of cores) c.dispose()
     line.close()
   })
@@ -209,5 +210,51 @@ describe.skipIf(!existsSync(built("Mqtt")))("a board on MQTT", () => {
     network.unplugBoards()
     expect(last("lamp/online")).toBe("no")
     expect(broker.online).toEqual([])
+  })
+})
+
+const listening = (cores: Esp8266Core[]) => {
+  const heard = cores.map(() => "")
+  cores.forEach((c, i) => (c.mcu.uarts[0].onByte = (b) => void (heard[i] += String.fromCharCode(b))))
+  return heard
+}
+
+describe.skipIf(!existsSync(built("HotSpot")))("a board as an access point", () => {
+  it.each([["HotSpot", "lamp-ap", true], ["HotOpen", "lamp-open", false]])("%s: a phone joins, gets an address and opens its page", async (sketch, ssid, secured) => {
+    const { network, cores, run, during } = bench(["board-a"], DEFAULT_NETWORK, built(sketch))
+    const serial = listening(cores)
+    expect(await run(() => !!network.hotspotOf("board-a")?.phone, 15)).toBe(true)
+    expect(network.hotspotOf("board-a")).toMatchObject({ ssid, secured, ip: "192.168.4.1" })
+    const page = await during(network.browse(phoneId("board-a"), { method: "GET", url: "http://192.168.4.1/" }))
+    expect(new TextDecoder().decode(page.body)).toContain("Lamp setup")
+    await during(network.browse(phoneId("board-a"), { method: "GET", url: "http://192.168.4.1/on" }))
+    expect(cores[0].mcu.gpio.drive[2]).toBe("low")
+    expect(serial[0]).toContain("stations 1")
+    expect(network.boardOf("board-a")).toBeNull()
+    network.unplugBoards()
+    expect(network.hotspotOf("board-a")).toBeNull()
+  })
+  it.skipIf(!existsSync(built("HotJoin")))("another board joins it and lights its LED", async () => {
+    const { network, cores, run } = bench(["board-a", "board-b"], DEFAULT_NETWORK, [built("HotSpot"), built("HotJoin")])
+    const serial = listening(cores)
+    expect(await run(() => serial[1].includes("answer 200 lit"), 25)).toBe(true)
+    expect(serial[1]).toMatch(/joined 192\.168\.4\.\d+/)
+    expect(cores[0].mcu.gpio.drive[2]).toBe("low")
+    expect(network.memberOf("board-b")).toBe("board-a")
+    expect(network.wantedBy("board-b")).toBeNull()
+  })
+})
+
+describe.skipIf(!existsSync(built("NowSend")))("ESP-NOW", () => {
+  it("boards talk without a router, and a message to nobody is reported as lost", async () => {
+    const { network, cores, run } = bench(["board-a", "board-b"], DEFAULT_NETWORK, [built("NowSend"), built("NowEcho")])
+    const serial = listening(cores)
+    expect(await run(() => /sent 03 1/.test(serial[0]) && /heard echo ping \d+[^]*heard echo ping/.test(serial[0]), 15)).toBe(true)
+    expect(serial[0]).not.toContain("sent 03 0")
+    expect(serial[1]).toContain("echo ping")
+    expect(network.talksNow("board-a") && network.talksNow("board-b")).toBe(true)
+    const rows = network.log.filter((r) => r.kind === "NOW")
+    expect(rows.some((r) => r.from === "board-a" && r.to === "*" && r.text.startsWith("ping"))).toBe(true)
+    expect(rows.some((r) => r.from === "board-b" && r.to === "board-a" && r.text.startsWith("echo"))).toBe(true)
   })
 })

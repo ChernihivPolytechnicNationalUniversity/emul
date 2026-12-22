@@ -1,4 +1,5 @@
-import { AccessPoint, type ApConfig } from "./access-point"
+import { AccessPoint, macOf, TYPE, type ApConfig } from "./access-point"
+import { Station } from "./station"
 
 export type ApOffer = ApConfig & { id: string }
 export type AirMessage =
@@ -9,6 +10,13 @@ export type AirMessage =
   | { t: "wants"; board: string; ssid: string; password: string }
   | { t: "up"; board: string; ap: string; frame: Uint8Array }
   | { t: "down"; board: string; ap: string; frame: Uint8Array }
+  | { t: "tuned"; board: string; channel: number; addresses: string[] }
+  | { t: "radio"; board: string; channel: number; frame: Uint8Array }
+  | { t: "member"; board: string; mac: string; joined: boolean }
+  | { t: "hotspot"; board: string; ssid: string | null; secured: boolean }
+  | { t: "guest"; board: string; mac: string; ssid: string | null }
+  | { t: "guest-up"; board: string; frame: Uint8Array }
+  | { t: "guest-down"; board: string; frame: Uint8Array }
 
 export interface AirLine {
   post(message: AirMessage): void
@@ -29,7 +37,12 @@ export interface StationRadio {
   receive(frame: Uint8Array, rssi: number, delayUs: number): void
   onTransmit: (frame: Uint8Array) => void
   onReset: () => void
+  onTune: () => void
+  acknowledged: (frame: Uint8Array) => boolean
   passwordOf(ssid: Uint8Array): string
+  ownPasswordOf(ssid: Uint8Array): string
+  readonly channel: number
+  readonly addresses: string[]
   every: { us: number; run: () => void } | null
   readonly listening: boolean
   readonly timeUs: number
@@ -38,6 +51,10 @@ export interface StationRadio {
 const RSSI = -45
 const TURNAROUND_US = 300
 const PROBE_REQUEST = 0x40
+const SSID_AT = 36
+const FROM_AP = 2
+const TO_AP = 1
+export const guestMac = (bssid: string) => ["02", "45", "50", ...bssid.split(":").slice(3)].join(":")
 
 export class BoardAir {
   private readonly points = new Map<string, AccessPoint>()
@@ -45,6 +62,10 @@ export class BoardAir {
   private readonly line: AirLine
   private readonly radio: StationRadio
   private wanted = ""
+  private readonly peers = new Map<string, { channel: number; addresses: string[] }>()
+  private tuned = ""
+  private hotspot = ""
+  private guest: Station | null = null
 
   constructor(board: string, line: AirLine, radio: StationRadio) {
     this.board = board
@@ -52,11 +73,15 @@ export class BoardAir {
     this.radio = radio
     radio.onTransmit = (frame) => {
       this.sought(frame)
-      for (const p of this.points.values()) p.heard(frame, radio.timeUs)
+      for (const p of this.points.values()) if (this.near(p)) p.heard(frame, radio.timeUs)
+      this.spread(frame)
     }
+    radio.onTune = () => this.tell()
+    radio.acknowledged = (frame) => this.reached(macOf(frame, 4))
     radio.onReset = () => this.forget()
     line.listen((m) => this.take(m))
     line.post({ t: "hello", board })
+    this.tell()
   }
   close() {
     this.forget()
@@ -64,6 +89,58 @@ export class BoardAir {
     this.radio.every = null
     this.radio.onTransmit = () => {}
     this.radio.onReset = () => {}
+    this.radio.onTune = () => {}
+    this.radio.acknowledged = () => true
+  }
+  private near(p: AccessPoint) {
+    return p.config.channel === this.radio.channel
+  }
+  private tell() {
+    const { channel, listening } = this.radio
+    const addresses = listening ? this.radio.addresses : []
+    const now = JSON.stringify([channel, addresses])
+    if (now === this.tuned) return
+    this.tuned = now
+    this.line.post({ t: "tuned", board: this.board, channel, addresses })
+  }
+  private reached(mac: string) {
+    if (this.guest?.mac === mac) return true
+    for (const p of this.points.values()) if (p.config.bssid === mac && this.near(p)) return true
+    for (const p of this.peers.values()) if (p.channel === this.radio.channel && p.addresses.includes(mac)) return true
+    return false
+  }
+  private spread(frame: Uint8Array) {
+    if (frame.length < 16) return
+    const { board, line, radio } = this
+    const to = macOf(frame, 4)
+    const type = frame[0]
+    const direction = frame[1] & 3
+    if (type === TYPE.BEACON) this.beaconed(frame)
+    if (type === TYPE.ASSOC_RESPONSE || type === TYPE.REASSOC_RESPONSE) {
+      if (!frame[26] && !frame[27]) line.post({ t: "member", board, mac: to, joined: true })
+    } else if ((type === TYPE.DEAUTH || type === TYPE.DISASSOC) && macOf(frame, 16) === macOf(frame, 10)) line.post({ t: "member", board, mac: to, joined: false })
+    const toRouter = direction === TO_AP && [...this.points.values()].some((p) => p.config.bssid === to)
+    if (!toRouter && ((frame[4] & 1) || this.peersHave(to))) line.post({ t: "radio", board, channel: radio.channel, frame })
+    if (this.guest && (direction === FROM_AP || !(type & 0x0c))) this.guest.heard(frame, radio.timeUs)
+  }
+  private peersHave(mac: string) {
+    return [...this.peers.values()].some((p) => p.addresses.includes(mac))
+  }
+  private beaconed(frame: Uint8Array) {
+    const ssid = new TextDecoder().decode(frame.subarray(SSID_AT + 2, SSID_AT + 2 + frame[SSID_AT + 1]))
+    const secured = (frame[SSID_AT - 2] & 0x10) !== 0
+    const now = JSON.stringify([ssid, secured])
+    if (now !== this.hotspot) {
+      this.hotspot = now
+      this.line.post({ t: "hotspot", board: this.board, ssid, secured })
+    }
+    if (this.guest) return
+    const guest = new Station(guestMac(macOf(frame, 10)))
+    guest.passwordOf = (name) => this.radio.ownPasswordOf(name)
+    guest.send = (f) => this.radio.receive(f, RSSI, TURNAROUND_US)
+    guest.onEthernet = (f) => this.line.post({ t: "guest-up", board: this.board, frame: f })
+    guest.onJoined = (joined) => this.line.post({ t: "guest", board: this.board, mac: guest.mac, ssid: joined })
+    this.guest = guest
   }
   private sought(frame: Uint8Array) {
     if (frame[0] !== PROBE_REQUEST || frame[24] !== 0 || !frame[25]) return
@@ -77,6 +154,11 @@ export class BoardAir {
   }
   private forget() {
     this.wanted = ""
+    this.guest?.leave()
+    this.guest = null
+    if (this.hotspot) this.line.post({ t: "hotspot", board: this.board, ssid: null, secured: false })
+    this.hotspot = ""
+    this.tell()
     for (const p of this.points.values()) {
       if (p.stations.size) this.line.post({ t: "left", board: this.board })
       p.drop()
@@ -84,6 +166,14 @@ export class BoardAir {
   }
   private take(m: AirMessage) {
     if (m.t === "offers") this.offered(m.offers)
+    else if (m.t === "hello" && m.board !== this.board) {
+      this.peers.delete(m.board)
+      this.tuned = ""
+      this.tell()
+    } else if (m.t === "tuned" && m.board !== this.board) this.peers.set(m.board, m)
+    else if (m.t === "radio" && m.board !== this.board) {
+      if (m.channel === this.radio.channel && this.radio.listening) this.radio.receive(m.frame, RSSI, TURNAROUND_US)
+    } else if (m.t === "guest-down" && m.board === this.board) this.guest?.deliver(m.frame)
     else if (m.t === "down" && m.board === this.board) this.points.get(m.ap)?.deliver(m.frame)
   }
   private offered(offers: ApOffer[]) {
@@ -99,14 +189,14 @@ export class BoardAir {
       ? {
           us: first.beaconUs,
           run: () => {
-            if (this.radio.listening) for (const p of this.points.values()) p.beacon(this.radio.timeUs)
+            if (this.radio.listening) for (const p of this.points.values()) if (this.near(p)) p.beacon(this.radio.timeUs)
           },
         }
       : null
   }
   private open(id: string, config: ApConfig) {
     const p = new AccessPoint(config)
-    p.send = (frame) => this.radio.receive(frame, RSSI, TURNAROUND_US)
+    p.send = (frame) => this.near(p) && this.radio.receive(frame, RSSI, TURNAROUND_US)
     p.onEthernet = (frame) => this.line.post({ t: "up", board: this.board, ap: id, frame })
     p.onStation = (mac, joined) => this.line.post(joined ? { t: "joined", board: this.board, ap: id, mac } : { t: "left", board: this.board })
     return p

@@ -3,19 +3,19 @@ import type { NetDoc } from "@/net/doc"
 import { ssidOf } from "@/net/doc"
 import type { Network } from "@/net/network"
 import { Browser } from "./Browser"
-import { browsingComputers } from "./browsing"
-import { wantedAction, wantedText } from "./wanted"
+import { viewers } from "./browsing"
+import { wifiProblem } from "./problems"
 import type { WirelessBoard } from "./NetworkPanel"
 
-type Props = { doc: NetDoc; network: Network; boards: WirelessBoard[]; running: boolean; onRun: () => void; onProvide: (board: string) => void; visited: string; onVisit: (url: string) => void; from: string | null; onFrom: (id: string) => void }
+type Props = { doc: NetDoc; network: Network; boards: WirelessBoard[]; running: boolean; onRun: () => void; onProblem: (board: string) => void; visited: string; onVisit: (url: string) => void; from: string | null; onFrom: (id: string) => void }
 
-export default function BrowserTab({ doc, network, boards, running, onRun, onProvide, visited, onVisit, from, onFrom }: Props) {
-  const computers = browsingComputers(doc, network)
+export default function BrowserTab({ doc, network, boards, running, onRun, onProblem, visited, onVisit, from, onFrom }: Props) {
+  const computers = viewers(doc, network, boards)
   const computer = computers.find((c) => c.id === from) ?? computers.at(0)
-  const online = boards.flatMap((b) => {
-    const ip = network.boardOf(b.id)?.ip
-    return ip ? [{ id: b.id, name: b.name, ip }] : []
-  })
+  const online = computer?.serves ?? []
+  const joining = boards.map((b) => network.hotspotOf(b.id)).find((s) => s && !s.ip)
+  const onPhone = !!computer && !doc.devices.some((d) => d.id === computer.id)
+  const known = !onPhone || online.some((b) => visited.startsWith(`http://${b.ip}/`))
   const seeking = boards.flatMap((b) => {
     const wanted = network.wantedBy(b.id)
     return wanted ? [{ ...b, wanted }] : []
@@ -28,7 +28,7 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
       embedded
       narrow={false}
       name={computer.name}
-      start={online.length ? visited : ""}
+      start={online.length && known ? visited : ""}
       auto={online.length === 1 ? online[0].ip : undefined}
       onVisit={onVisit}
       devices={online}
@@ -50,14 +50,16 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
       }
       load={(request) => network.browse(computer.id, request)}
       dial={(url, protocols, on) => network.openSocket(computer.id, url, protocols, on)}
-      action={!boards.length ? undefined : !running ? { label: "Run", run: onRun } : seeking && { label: wantedAction(seeking.wanted), run: () => onProvide(seeking.id) }}
+      action={!boards.length ? undefined : !running ? { label: "Run", run: onRun } : seeking && { label: "Show in Problems", run: () => onProblem(seeking.id) }}
       waiting={
         !boards.length
           ? "Pages served by your board open here. Put a Wi-Fi board on the bench, such as the NodeMCU, and load a web server sketch."
           : !running
             ? "Run the bench: the page opens here as soon as the board is on Wi-Fi."
+            : joining
+              ? `A phone is joining “${joining.ssid}”. The page opens here when it gets an address.`
             : seeking
-              ? wantedText(seeking.name, seeking.wanted)
+              ? `${wifiProblem(seeking, seeking.wanted).title}.`
             : router
               ? `Waiting for the board to join Wi-Fi. Its sketch has to call WiFi.begin("${ssidOf(router)}"${router.password ? ", password" : ""}).`
               : "No router has Wi-Fi on. Turn it on in the Network tab."

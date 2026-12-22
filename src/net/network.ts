@@ -10,12 +10,21 @@ const LOG_LIMIT = 200
 const DHCP_NAMES: Record<number, string> = { 1: "Discover", 2: "Offer", 3: "Request", 5: "Ack", 6: "Nak" }
 
 type Board = { ap: string; mac: string; ip: string | null; lan: Lan; port: Port }
+type Phone = { ssid: string; host: Computer; port: Port; timer: ReturnType<typeof setInterval> }
+type Hotspot = { ssid: string; secured: boolean }
 type Node = { key: string; lan: Lan; host: Router | Computer | null }
-export type PacketRow = { n: number; cable: string; from: string; to: string; kind: "ARP" | "DHCP" | "DNS" | "PING" | "TCP" | "HTTP" | "UDP" | "NTP" | "mDNS" | "MQTT" | "IP"; text: string }
+export type PacketRow = { n: number; cable: string; from: string; to: string; kind: "ARP" | "DHCP" | "DNS" | "PING" | "TCP" | "HTTP" | "UDP" | "NTP" | "mDNS" | "MQTT" | "NOW" | "IP"; text: string }
 export type LineRequest = { kind: "udp" | "tcp"; address: string; port: number }
 export type Line = { send(data: Uint8Array): void; close(): void }
 export type PingResult = { ok: boolean; text: string }
 
+export const EVERYONE = "*"
+export const phoneId = (board: string) => `phone:${board}`
+const phoneCable = (board: string) => `guest:${board}`
+const DHCP_RETRY_MS = 1000
+const NOW_BODY = 24
+const NOW_DATA = 39
+const NOW_MARK = [127, 0x18, 0xfe, 0x34]
 const PING_TIMEOUT_MS = 1500
 export const wirelessId = (board: string) => `wifi:${board}`
 const bssidOf = (mac: string) => mac.replace(/^02:45:4d:55/, "02:45:4d:57")
@@ -72,6 +81,9 @@ export class Network {
   private announced = ""
   log: PacketRow[] = []
   private readonly boards = new Map<string, Board>()
+  private readonly spots = new Map<string, Hotspot>()
+  private readonly phones = new Map<string, Phone>()
+  private readonly stations = new Map<string, { addresses: string[]; member: string | null; talks?: boolean }>()
   private readonly wants = new Map<string, WantedNetwork>()
   private readonly brokers = new Map<string, MqttBroker>()
   private readonly pings = new Map<string, () => void>()
@@ -82,6 +94,8 @@ export class Network {
     switch (m.t) {
       case "hello":
         this.leave(m.board)
+        this.dark(m.board)
+        this.stations.delete(m.board)
         this.wants.delete(m.board)
         this.send({ t: "offers", offers: this.offers() })
         break
@@ -106,10 +120,99 @@ export class Network {
         b.port.send(m.frame)
         break
       }
+      case "tuned": {
+        const kept = this.stations.get(m.board)
+        this.stations.set(m.board, { addresses: [...new Set([...m.addresses, ...(kept?.addresses ?? [])])], member: kept?.member ?? null, talks: kept?.talks })
+        return
+      }
+      case "member": {
+        const id = this.boardWith(m.mac)
+        const station = id && this.stations.get(id)
+        if (!station || (!m.joined && station.member !== m.board)) return
+        station.member = m.joined ? m.board : null
+        break
+      }
+      case "hotspot":
+        if (m.ssid === null) this.dark(m.board)
+        else this.spots.set(m.board, { ssid: m.ssid, secured: m.secured })
+        break
+      case "guest":
+        this.hangUp(m.board)
+        if (m.ssid !== null) this.phones.set(m.board, this.phoneOn(m.board, m.mac, m.ssid))
+        break
+      case "guest-up": {
+        const phone = this.phones.get(m.board)
+        if (!phone) return
+        this.note(phoneCable(m.board), m.board, phoneId(m.board), m.frame)
+        phone.port.send(m.frame)
+        break
+      }
+      case "radio":
+        if (!this.noteNow(m.board, m.frame)) return
+        break
       default:
         return
     }
     this.onChange()
+  }
+  private boardWith(mac: string): string | null {
+    for (const [id, s] of this.stations) if (s.addresses.includes(mac)) return id
+    return null
+  }
+  private noteNow(board: string, frame: Uint8Array) {
+    if (frame[0] !== 0xd0 || NOW_MARK.some((v, i) => frame[NOW_BODY + i] !== v)) return false
+    const to = frame[4] & 1 ? EVERYONE : this.boardWith(Array.from(frame.subarray(4, 10), (v) => v.toString(16).padStart(2, "0")).join(":"))
+    const station = this.stations.get(board)
+    if (station) station.talks = true
+    const data = frame.subarray(NOW_DATA)
+    const text = new TextDecoder().decode(data)
+    this.keep({ cable: `now:${board}`, from: board, to: to ?? EVERYONE, kind: "NOW", text: data.every((v) => v >= 32 && v < 127) && data.length ? text : `${data.length} bytes` })
+    return true
+  }
+  private phoneOn(board: string, mac: string, ssid: string): Phone {
+    const lan = new Lan()
+    const host = new Computer(lan, mac)
+    const port = lan.attach((frame) => {
+      this.note(phoneCable(board), phoneId(board), board, frame)
+      this.send({ t: "guest-down", board, frame })
+    })
+    host.requestAddress()
+    const timer = setInterval(() => {
+      if (host.address) return clearInterval(timer)
+      host.requestAddress()
+    }, DHCP_RETRY_MS)
+    ;(timer as { unref?: () => void }).unref?.()
+    host.onAddress = () => this.onChange()
+    return { ssid, host, port, timer }
+  }
+  private hangUp(board: string) {
+    const phone = this.phones.get(board)
+    if (!phone) return
+    clearInterval(phone.timer)
+    phone.host.detach()
+    phone.port.detach()
+    this.phones.delete(board)
+  }
+  private dark(board: string) {
+    this.hangUp(board)
+    this.spots.delete(board)
+    for (const s of this.stations.values()) if (s.member === board) s.member = null
+  }
+  hotspotOf(board: string): (Hotspot & { phone: string | null; ip: string | null }) | null {
+    const spot = this.spots.get(board)
+    if (!spot) return null
+    const a = this.phones.get(board)?.host.address
+    return { ...spot, phone: a ? formatIp(a.ip) : null, ip: a?.gateway ? formatIp(a.gateway) : null }
+  }
+  talksNow(board: string): boolean {
+    return !!this.stations.get(board)?.talks
+  }
+  memberOf(board: string): string | null {
+    return this.stations.get(board)?.member ?? null
+  }
+  private hostOf(id: string): Router | Computer | null {
+    for (const [board, { host }] of this.phones) if (phoneId(board) === id) return host
+    return this.nodes.get(id)?.host ?? null
   }
   private attached(board: string, ap: string, mac: string, lan: Lan): Board {
     const port = lan.attach((frame) => {
@@ -132,8 +235,10 @@ export class Network {
     if (ip !== null) for (const { host } of this.nodes.values()) host?.lost(ip)
   }
   unplugBoards() {
-    if (!this.boards.size && !this.wants.size) return
+    if (!this.boards.size && !this.wants.size && !this.spots.size && !this.stations.size) return
     this.wants.clear()
+    for (const id of [...this.spots.keys()]) this.dark(id)
+    this.stations.clear()
     for (const id of [...this.boards.keys()]) this.leave(id)
     this.onChange()
   }
@@ -150,7 +255,8 @@ export class Network {
     return null
   }
   wantedBy(id: string): Wanted | null {
-    const wanted = this.boards.has(id) ? undefined : this.wants.get(id)
+    const wanted = this.boards.has(id) || this.memberOf(id) ? undefined : this.wants.get(id)
+    if (wanted && [...this.spots].some(([board, s]) => board !== id && s.ssid === wanted.ssid)) return null
     return wanted ? mismatch(this.doc, wanted) : null
   }
   busyRouters(): Set<string> {
@@ -283,7 +389,10 @@ export class Network {
   private note(cable: string, from: string, to: string, frame: Uint8Array) {
     const p = decode(frame)
     if (!p) return
-    this.log.push({ n: ++this.count, cable, from, to, ...describe(p) })
+    this.keep({ cable, from, to, ...describe(p) })
+  }
+  private keep(row: Omit<PacketRow, "n">) {
+    this.log.push({ n: ++this.count, ...row })
     if (this.log.length > LOG_LIMIT) this.log.splice(0, this.log.length - LOG_LIMIT)
   }
   clearLog() {
@@ -291,35 +400,35 @@ export class Network {
   }
 
   addressOf(id: string): string | null {
-    const a = this.nodes.get(id)?.host?.address
+    const a = this.hostOf(id)?.address
     return a ? formatIp(a.ip) : null
   }
   maskOf(id: string): string | null {
-    const a = this.nodes.get(id)?.host?.address
+    const a = this.hostOf(id)?.address
     return a ? formatIp(a.mask) : null
   }
   gatewayOf(id: string): string | null {
-    const gateway = this.nodes.get(id)?.host?.address?.gateway
+    const gateway = this.hostOf(id)?.address?.gateway
     return gateway ? formatIp(gateway) : null
   }
   macOf(id: string): string | null {
-    return this.nodes.get(id)?.host?.mac ?? null
+    return this.hostOf(id)?.mac ?? null
   }
 
   browse(from: string, request: HttpRequest): Promise<HttpResponse> {
-    const host = this.nodes.get(from)?.host
+    const host = this.hostOf(from)
     if (!(host instanceof Computer)) return Promise.reject(new Error("Only a computer has a browser."))
     return fetchHttp(host, request)
   }
 
   openSocket(from: string, url: string, protocols: string[], on: SocketEvents): Promise<Socket> {
-    const host = this.nodes.get(from)?.host
+    const host = this.hostOf(from)
     if (!(host instanceof Computer)) return Promise.reject(new Error("Only a computer has a browser."))
     return openSocket(host, url, protocols, on)
   }
 
   async openLine(from: string, { kind, address, port }: LineRequest, on: { data(from: string, data: Uint8Array): void; end(reason: string | null): void }): Promise<Line> {
-    const host = this.nodes.get(from)?.host
+    const host = this.hostOf(from)
     if (!(host instanceof Computer) || !host.address) throw new Error("This computer has no address. Connect it to a router.")
     const everyone = kind === "udp" && address.trim() === ""
     const ip = everyone ? BROADCAST_IP : await host.resolve(address)
@@ -336,7 +445,7 @@ export class Network {
   }
 
   async ping(from: string, target: string): Promise<PingResult> {
-    const host = this.nodes.get(from)?.host
+    const host = this.hostOf(from)
     if (!(host instanceof Computer)) return { ok: false, text: "Only a computer can ping." }
     if (!host.address) return { ok: false, text: "This computer has no address. Connect it to a router with DHCP or set one by hand." }
     const ip = await host.resolve(target)

@@ -4,7 +4,7 @@ import {
 } from "./packet"
 import { isTimeServer, ntpAnswer } from "./ntp"
 import { isBrokerName, MQTT_PORT, MqttBroker } from "./mqtt"
-import { ACK, refuse, SYN, TcpConnection } from "./tcp"
+import { ACK, FIN, refuse, SYN, TcpConnection } from "./tcp"
 
 const OPTION = { MASK: 1, ROUTER: 3, DNS: 6, HOST: 12, REQUESTED: 50, LEASE: 51, TYPE: 53, SERVER: 54 } as const
 const DHCP = { DISCOVER: 1, OFFER: 2, REQUEST: 3, ACK: 5, NAK: 6 } as const
@@ -12,6 +12,7 @@ const LEASE_SECONDS = 86400
 const DNS_A = 1
 const DNS_TIMEOUT_MS = 1500
 const DNS_TRIES = 2
+const PARTED_KEPT = 64
 const NAMES_KEPT_MS = 10000
 const NO_MAC = "00:00:00:00:00:00"
 
@@ -70,6 +71,7 @@ export class Host {
   private readonly waiting = new Map<number, Ip[]>()
   private readonly port: Port
   private readonly connections = new Map<string, TcpConnection>()
+  private readonly parted = new Map<string, TcpConnection>()
   private lastPort = 49152 + Math.floor(Math.random() * 8000)
   protected readonly listeners = new Map<number, (connection: TcpConnection, from: number) => void>()
 
@@ -96,6 +98,9 @@ export class Host {
     const c = new TcpConnection(local, port, (tcp) => this.send({ dst: ip, tcp }))
     c.onEnd = () => {
       if (this.connections.get(key) === c) this.connections.delete(key)
+      if (!c.ended) return
+      this.parted.set(key, c)
+      for (const old of this.parted.keys()) if (this.parted.size > PARTED_KEPT) this.parted.delete(old)
     }
     this.connections.set(key, c)
     return c
@@ -156,6 +161,9 @@ export class Host {
     const known = this.connections.get(key)
     if (known && !(fresh && known.settled)) return known.take(tcp)
     known?.abort("The device started over.")
+    const gone = fresh ? undefined : this.parted.get(key)
+    if (gone && (tcp.flags & FIN || !tcp.data.length)) return gone.farewell(tcp)
+    this.parted.delete(key)
     const listener = fresh ? this.listeners.get(tcp.to) : undefined
     if (!listener) return refuse(this, ip, tcp)
     const c = this.held(ip.src, tcp.from, tcp.to)
@@ -259,6 +267,7 @@ export class Computer extends Host {
   private readonly resolved = new Map<string, { ip: number; until: number }>()
   private readonly asking = new Map<string, (ip: number | null) => void>()
   private query = 0
+  onAddress: () => void = () => {}
   onReply: (from: number, sequence: number) => void = () => {}
 
   override forget() {
@@ -339,5 +348,6 @@ export class Computer extends Host {
     if (type === DHCP.OFFER && server) this.ask(DHCP.REQUEST, [[OPTION.REQUESTED, ipBytes(d.offered)], [OPTION.SERVER, server]])
     if (type !== DHCP.ACK) return
     this.address = { ip: d.offered, mask: readIp(d.options.get(OPTION.MASK)) ?? 0xffffff00, gateway: readIp(d.options.get(OPTION.ROUTER)), dns: readIp(d.options.get(OPTION.DNS)) }
+    this.onAddress()
   }
 }

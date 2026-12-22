@@ -30,7 +30,8 @@ export function useNetwork(doc: NetDoc) {
     }
   }, [air, network])
   React.useLayoutEffect(() => {
-    if (network.apply(doc)) changed()
+    network.apply(doc)
+    changed()
   }, [network, doc])
 
   return { network, air, version }

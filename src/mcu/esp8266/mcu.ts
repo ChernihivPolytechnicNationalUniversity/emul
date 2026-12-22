@@ -12,7 +12,7 @@ import { Frc1, Frc2 } from "./periph/timers"
 import { Wdt } from "./periph/wdt"
 import { Uart } from "./periph/uart"
 import { ROM_ADDRESSES } from "./rom-addresses"
-import { createRom, ROM, type RomCall, type RomRoutine } from "./rom"
+import { AES_ROUNDS, AES_TABLE, createRom, ROM, ROM_TEXTS, type RomCall, type RomRoutine } from "./rom"
 import { APB_HZ, INT, type Soc } from "./soc"
 
 export const EM_XTENSA = 94
@@ -20,6 +20,7 @@ export const EM_XTENSA = 94
 const DRAM = 0x3ffe8000
 const STATION_NAME = 32
 const STATION_PASSWORD = 64
+const HOTSPOT_PASSWORD = 272
 const DRAM_SIZE = 0x18000
 const IRAM = 0x40100000
 const IRAM_SIZE = 0x10000
@@ -139,6 +140,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.wifi.raise = (bits) => this.mac.raise(bits)
     this.wifi.raised = () => this.mac.raised
     this.wifi.passwordOf = (ssid) => this.stationPassword(ssid)
+    this.wifi.ownPasswordOf = (ssid) => this.hotspotPassword(ssid)
     this.rtc.onDeepSleep = () => this.powerDown()
     this.rtc.onWake = () => {
       if (this.rtc.deepSleep) this.gpio.sleep("low")
@@ -170,12 +172,26 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     for (let word = 0; word * 4 + 4 + STATION_NAME + STATION_PASSWORD <= bytes.length; word++) {
       const at = word * 4 + 4
       if (sizes[word] !== ssid.length || ssid.some((v, i) => bytes[at + i] !== v)) continue
-      const secret = at + STATION_NAME
-      let n = 0
-      while (n < STATION_PASSWORD && bytes[secret + n] >= 32 && bytes[secret + n] < 127) n++
-      if (n >= 8 && n < STATION_PASSWORD && bytes[secret + n] === 0) return new TextDecoder().decode(bytes.subarray(secret, secret + n))
+      const secret = this.secretAt(at + STATION_NAME)
+      if (secret) return secret
     }
     return ""
+  }
+  private hotspotPassword(ssid: Uint8Array): string {
+    const bytes = this.dram
+    const sizes = new Int32Array(bytes.buffer)
+    for (let at = 0; at + HOTSPOT_PASSWORD + STATION_PASSWORD <= bytes.length; at += 4) {
+      if (sizes[(at + STATION_NAME) >> 2] !== ssid.length || ssid.some((v, i) => bytes[at + i] !== v)) continue
+      const secret = this.secretAt(at + HOTSPOT_PASSWORD)
+      if (secret) return secret
+    }
+    return ""
+  }
+  private secretAt(at: number): string {
+    const bytes = this.dram
+    let n = 0
+    while (n < STATION_PASSWORD && bytes[at + n] >= 32 && bytes[at + n] < 127) n++
+    return n >= 8 && n < STATION_PASSWORD && bytes[at + n] === 0 ? new TextDecoder().decode(bytes.subarray(at, at + n)) : ""
   }
   private cycleReaching(time: number) {
     const cycle = Math.ceil(this.cycleOf(time * APB_HZ))
@@ -326,6 +342,9 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.write(ROM.excTable + CAUSE.LEVEL1 * 4, ROM.l1int, 4)
     this.write(ROM.excTable + CAUSE.LOAD_STORE * 4, ROM.cause3, 4)
     for (let i = 0; i < ROM.phyEntries; i++) this.write(ROM.phyTable + i * 4, ROM.phyStubs + i * 4, 4)
+    for (const [at, text] of ROM_TEXTS) [...text].forEach((c, i) => this.write(at + i, c.charCodeAt(0), 1))
+    AES_TABLE.forEach((v, i) => this.write(ROM.aesTable + i * 4, v, 4))
+    AES_ROUNDS.forEach((v, i) => this.write(ROM.aesRounds + i, v, 1))
     this.write(ROM.flashchip, ROM.flashchipData, 4)
     ;[FLASH_ID, FLASH_SIZE, 0x10000, 0x1000, 0x100, 0xffff].forEach((v, i) => this.write(ROM.flashchipData + i * 4, v, 4))
   }

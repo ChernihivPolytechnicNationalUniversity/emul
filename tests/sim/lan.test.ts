@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { Computer, Host, Lan, Router } from "@/net/lan"
+import { MqttBroker } from "@/net/mqtt"
 import { checksum, decode, encode, formatIp, macsOf, parseIp } from "@/net/packet"
 
 const ip = (text: string) => parseIp(text)!
@@ -85,4 +86,15 @@ describe("a home network", () => {
     pcs[0].ping(pcs[1].address!.ip)
     expect(replies).toBe(1)
   })
+})
+
+it("a finished connection ends without a reset", async () => {
+  const { frames, router, pcs } = home(1)
+  router.serveMqtt(new MqttBroker())
+  const c = pcs[0].connect(router.address!.ip, 1883)
+  await Promise.resolve()
+  c.close()
+  const flags = frames.flatMap((f) => decode(f)?.ip?.tcp?.flags ?? [])
+  expect(flags.some((f) => f & 1)).toBe(true)
+  expect(flags.some((f) => f & 4)).toBe(false)
 })

@@ -20,7 +20,7 @@ socket.onmessage = (e) => {
 </script>)page";
 
 void heard(uint8_t client, WStype_t type, uint8_t* data, size_t length) {
-  if (type == WStype_CONNECTED) sockets.sendTXT(client, "led off");
+  if (type == WStype_CONNECTED) sockets.sendTXT(client, digitalRead(LED_BUILTIN) ? "led off" : "led on");
   if (type != WStype_TEXT) return;
   if (!strcmp((char*)data, "toggle")) {
     digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));

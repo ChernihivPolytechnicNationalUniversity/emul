@@ -32,7 +32,10 @@ export type Problem = {
   /** What to do about it. */
   fix?: string
   at?: { x: number; y: number }
+  tab?: "network"
+  action?: ProblemAction
 }
+export type ProblemAction = { kind: "provide-wifi"; label: string; board: string }
 
 /**
  * Parts whose supply and ground pins are inputs that must be wired. A power pin elsewhere can be an

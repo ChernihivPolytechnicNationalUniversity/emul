@@ -23,7 +23,6 @@ const KEY_SLOTS = 25
 const KEYS_END = KEYS + KEY_STRIDE * KEY_SLOTS
 const CIPHERS: (CipherName | null)[] = [null, "wep", "tkip", "ccmp"]
 const WEP_LONG = 1
-const SOFT_AP = 1 << 24
 const TX_QUEUES = 8
 const TX_GO = 0xc0000000
 const ENABLED = 1 << 31
@@ -39,6 +38,7 @@ const HELD = 32
 const PREAMBLE_US = 192
 const RATE_MBPS = [1, 2, 5.5, 11, 1, 2, 5.5, 11, 48, 24, 12, 6, 54, 36, 18, 9]
 const TICKS_PER_US = APB_HZ / 1e6
+const NO_ACK = 5
 export const RADIO_IRQ = { RECEIVED: 1 << 8, TX_STARTED: 1 << 18, TX_DONE: 1 << 19 } as const
 
 export interface RadioMemory extends Soc {
@@ -60,7 +60,11 @@ export class Radio {
   dropped = 0
   onTransmit: (frame: Uint8Array) => void = () => {}
   onReset: () => void = () => {}
+  onTune: () => void = () => {}
+  private tuned = 0
   passwordOf: (ssid: Uint8Array) => string = () => ""
+  ownPasswordOf: (ssid: Uint8Array) => string = () => ""
+  acknowledged: (frame: Uint8Array) => boolean = () => true
   private beat: { us: number; run: () => void } | null = null
   private beatAt = Infinity
   private readonly keys = new Map<number, Protection>()
@@ -91,6 +95,22 @@ export class Radio {
   }
   get every() {
     return this.beat
+  }
+  get addresses(): string[] {
+    return [0, 1].flatMap((slot) => {
+      if (!this.filters(ADDRESS_MASK, slot)) return []
+      const low = this.regs.get(ADDRESS + slot * 8) ?? 0
+      const high = this.regs.get(ADDRESS + slot * 8 + 4) ?? 0
+      return [[low, low >>> 8, low >>> 16, low >>> 24, high, high >>> 8].map((v) => (v & 255).toString(16).padStart(2, "0")).join(":")]
+    })
+  }
+  get channel() {
+    return this.tuned
+  }
+  set channel(channel: number) {
+    if (channel === this.tuned) return
+    this.tuned = channel
+    this.onTune()
   }
   get timeUs() {
     return Math.floor(this.soc.apb / TICKS_PER_US)
@@ -146,7 +166,7 @@ export class Radio {
     if (word & TX_GO) {
       this.regs.set(at, word & ~TX_GO)
       const frame = this.collect(DESCRIPTOR_BASE | (word & 0x3ffff))
-      this.status = queue << 12
+      this.status = (queue << 12) | (frame && frame.length > FCS && !(frame[4] & 1) && !this.acknowledged(frame) ? NO_ACK << 28 : 0)
       this.raise(RADIO_IRQ.TX_STARTED | RADIO_IRQ.TX_DONE)
       if (frame && frame.length > FCS) {
         const plain = frame.subarray(0, -FCS)
@@ -199,7 +219,7 @@ export class Radio {
       if (!found) {
         const size = cipher === "wep" ? (((high >> 16) & 3) === WEP_LONG ? 13 : 5) : 32
         const key = Uint8Array.from({ length: size }, (_, i) => (this.regs.get(at + 8 + (i & ~3)) ?? 0) >> ((i & 3) * 8))
-        if (cipher === "tkip" && !(high & SOFT_AP)) key.set([...key.subarray(24, 32), ...key.subarray(16, 24)], 16)
+        if (cipher === "tkip") key.set([...key.subarray(24, 32), ...key.subarray(16, 24)], 16)
         this.keys.set(slot, (found = { cipher, key }))
       }
       return found
@@ -213,8 +233,8 @@ export class Radio {
       return
     }
     const ours = [0, 1].map((slot) => this.matches(ADDRESS, ADDRESS_MASK, slot, frame, 4))
-    const fromDs = (frame[1] & 3) === 2
-    const network = [0, 1].map((slot) => (this.filters(BSSID_MASK, slot) ? this.matches(BSSID, BSSID_MASK, slot, frame, fromDs ? 10 : 16) : this.filters(ADDRESS_MASK, slot)))
+    const bssidAt = [16, 4, 10, 16][frame[1] & 3]
+    const network = [0, 1].map((slot) => (this.filters(BSSID_MASK, slot) ? this.matches(BSSID, BSSID_MASK, slot, frame, bssidAt) : this.filters(ADDRESS_MASK, slot)))
     if (!(frame[4] & 1) && !ours[0] && !ours[1]) return
     if (frame[1] & PROTECTED) {
       const keys = this.keyFor(frame, 10)
@@ -260,6 +280,7 @@ export class Radio {
     this.regs.set(offset, v)
     if (offset >= KEYS && offset < KEYS_END) this.keys.delete(Math.floor((offset - KEYS) / KEY_STRIDE))
     if (offset === RX_CONTROL && v & ENABLED) for (const { frame, rssi } of this.held.splice(0)) this.receive(frame, rssi, 0)
+    if (offset === RX_CONTROL || (offset >= ADDRESS && offset < ADDRESS_MASK + 16)) this.onTune()
     const queue = (TX_DESCRIPTOR - offset) / TX_STRIDE
     if (Number.isInteger(queue) && queue >= 0 && queue < TX_QUEUES && (v & TX_GO) >>> 0 === TX_GO) this.start(queue)
     return true

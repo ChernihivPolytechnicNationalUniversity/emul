@@ -5,26 +5,26 @@ import { MODES, wepKey, type Mode, type Security } from "./security"
 const BROADCAST = "ff:ff:ff:ff:ff:ff"
 const TU_US = 1024
 const BEACON_TU = 100
-const RATES_B = [0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24]
+export const RATES_B = [0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24]
 const RATES_G = [0x30, 0x48, 0x60, 0x6c]
-const SNAP = [0xaa, 0xaa, 0x03, 0, 0, 0]
+export const SNAP = [0xaa, 0xaa, 0x03, 0, 0, 0]
 const ASSOCIATED = 0xc001
 const CAPABILITY = 0x0421
-const MANAGEMENT = 24
-const TYPE = { ASSOC_REQUEST: 0x00, ASSOC_RESPONSE: 0x10, REASSOC_REQUEST: 0x20, REASSOC_RESPONSE: 0x30, PROBE_REQUEST: 0x40, PROBE_RESPONSE: 0x50, BEACON: 0x80, DISASSOC: 0xa0, AUTH: 0xb0, DEAUTH: 0xc0 } as const
+export const MANAGEMENT = 24
+export const TYPE = { ASSOC_REQUEST: 0x00, ASSOC_RESPONSE: 0x10, REASSOC_REQUEST: 0x20, REASSOC_RESPONSE: 0x30, PROBE_REQUEST: 0x40, PROBE_RESPONSE: 0x50, BEACON: 0x80, DISASSOC: 0xa0, AUTH: 0xb0, DEAUTH: 0xc0 } as const
 const REASON_NOT_ASSOCIATED = 7
 const REASON_LEAVING = 3
 const UNSUPPORTED_AUTH = 13
 
 const REASON_HANDSHAKE_TIMEOUT = 15
 const INVALID_ELEMENT = 40
-const PRIVACY = 0x0010
-const EAPOL = [0x88, 0x8e]
+export const PRIVACY = 0x0010
+export const EAPOL = [0x88, 0x8e]
 const GROUP_KEY = 1
 const TRIES = 4
 const RETRY_US = 1_000_000
-const KEY = { INFO: 5, REPLAY: 9, NONCE: 17, IV: 49, MIC: 81, DATA_LENGTH: 97, DATA: 99 } as const
-const INFO = { MD5: 1, SHA1: 2, PAIRWISE: 8, INSTALL: 0x40, ACK: 0x80, MIC: 0x100, SECURE: 0x200, SEALED: 0x1000 } as const
+export const KEY = { INFO: 5, REPLAY: 9, NONCE: 17, IV: 49, MIC: 81, DATA_LENGTH: 97, DATA: 99 } as const
+export const INFO = { MD5: 1, SHA1: 2, PAIRWISE: 8, INSTALL: 0x40, ACK: 0x80, MIC: 0x100, SECURE: 0x200, SEALED: 0x1000 } as const
 const DESCRIPTOR = { RSN: 2, WPA: 254 } as const
 const UNSUPPORTED_KEYS = 43
 const KEY_LENGTH: Record<CipherName, number> = { wep: 13, tkip: 32, ccmp: 16 }
@@ -32,12 +32,12 @@ const KEY_LENGTH: Record<CipherName, number> = { wep: 13, tkip: 32, ccmp: 16 }
 export type ApConfig = { ssid: string; channel: number; bssid: string; onlyB?: boolean; security?: Security; password?: string }
 type Stage = "hello" | "keys" | "group"
 type Handshake = { rsn: boolean; pair: "tkip" | "ccmp"; stage: Stage; nonce: Uint8Array; replay: number; tries: number; at: number; ptk: Uint8Array | null }
-type Session = Protection & { sent: number; heard: number }
-const session = (cipher: CipherName, key: Uint8Array): Session => ({ cipher, key, sent: 0, heard: -1 })
+export type Session = Protection & { sent: number; heard: number }
+export const session = (cipher: CipherName, key: Uint8Array): Session => ({ cipher, key, sent: 0, heard: -1 })
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n))
-const macOf = (b: Uint8Array, at: number) => Array.from(b.subarray(at, at + 6), (v) => v.toString(16).padStart(2, "0")).join(":")
-const bytesOf = (mac: string) => mac.split(":").map((v) => parseInt(v, 16))
+export const macOf = (b: Uint8Array, at: number) => Array.from(b.subarray(at, at + 6), (v) => v.toString(16).padStart(2, "0")).join(":")
+export const bytesOf = (mac: string) => mac.split(":").map((v) => parseInt(v, 16))
 
 export class AccessPoint {
   config: ApConfig
@@ -300,7 +300,7 @@ export class AccessPoint {
   }
 }
 
-function element(frame: Uint8Array, at: number, id: number, start: number[] = []): Uint8Array | null {
+export function element(frame: Uint8Array, at: number, id: number, start: number[] = []): Uint8Array | null {
   while (at + 2 <= frame.length) {
     const length = frame[at + 1]
     if (frame[at] === id && start.every((v, i) => frame[at + 2 + i] === v)) return frame.subarray(at + 2, at + 2 + length)

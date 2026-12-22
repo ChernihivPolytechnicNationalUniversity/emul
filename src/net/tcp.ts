@@ -1,6 +1,6 @@
 import type { Ip, Tcp } from "./packet"
 
-const FIN = 1
+export const FIN = 1
 export const SYN = 2
 const RST = 4
 const PSH = 8
@@ -39,6 +39,7 @@ export class TcpConnection {
   private timer: ReturnType<typeof setTimeout> | undefined
   private tries = 0
   private closing = false
+  private parted = false
   patient = false
   onOpen: () => void = () => {}
   onData: (data: Uint8Array) => void = () => {}
@@ -49,6 +50,14 @@ export class TcpConnection {
     this.from = from
     this.to = to
     this.emit = emit
+  }
+  get ended() {
+    return this.parted
+  }
+  farewell(t: Tcp) {
+    if (!(t.flags & FIN)) return
+    this.expected = add(t.seq, t.data.length + 1)
+    this.transmit(ACK, add(this.next, 1))
   }
   get settled() {
     return this.state === "open"
@@ -81,7 +90,10 @@ export class TcpConnection {
       this.closing = true
       return
     }
-    if (this.state === "open") this.transmit(FIN | ACK, this.next)
+    if (this.state === "open") {
+      this.parted = true
+      this.transmit(FIN | ACK, this.next)
+    }
     this.finish(null)
   }
   abort(reason: string) {
@@ -164,6 +176,7 @@ export class TcpConnection {
     if (skip < 0 || skip > t.data.length) return this.transmit(ACK, this.next)
     const data = t.data.slice(skip)
     this.expected = add(this.expected, data.length + (t.flags & FIN ? 1 : 0))
+    if (t.flags & FIN) this.parted = true
     this.transmit(ACK | (t.flags & FIN), this.next)
     if (data.length) this.onData(data)
     if (t.flags & FIN) this.finish(null)

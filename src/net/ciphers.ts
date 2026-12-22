@@ -93,7 +93,7 @@ const TKIP_S = Uint16Array.from(aesSbox(), (v) => {
   const two = ((v << 1) ^ (v & 0x80 ? 0x11b : 0)) & 255
   return (two << 8) | (two ^ v)
 })
-function aesSbox(): Uint8Array {
+export function aesSbox(): Uint8Array {
   const keys = new Uint8Array(256)
   for (let i = 0; i < 256; i += 1) keys[i] = aesKeySchedule(Uint8Array.from({ length: 16 }, (_, k) => (k === 13 ? i : 0)))[16] ^ 1
   return keys

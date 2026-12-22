@@ -4,6 +4,7 @@ import { join, split } from "@/collab/elements"
 import { cableRefusal, changed, checkedNetwork, DEFAULT_NETWORK, freePort, hostProblem, newDevice, parseMask, plugged, withCable, withDevice, without, type NetDoc, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, mismatch, provided, ssidOf } from "@/net/doc"
 import { hops, Network } from "@/net/network"
 import { formatIp } from "@/net/packet"
+import { networkProblems } from "@/components/network/problems"
 import { emptySchematic } from "@/schematic/types"
 
 const HOME: NetDoc = {
@@ -228,5 +229,29 @@ describe("the network a sketch asks for", () => {
   it("a router with that name only takes the password", () => {
     expect(mismatch(DEFAULT_NETWORK, { ssid: "emul", password: "12345678" })?.router).toBe("router")
     expect(provided(DEFAULT_NETWORK, { ssid: "emul", password: "12345678" }, new Set(["router"]), "new").devices[0].password).toBe("12345678")
+  })
+})
+
+describe("network problems in the field's list", () => {
+  const boards = [{ id: "b1", name: "U1 · NodeMCU", ref: "U1" }]
+  const found = (doc: NetDoc, live = true, say?: { ssid: string; password: string }) => {
+    const net = running(doc)
+    if (say) net.take({ t: "wants", board: "b1", ...say })
+    return networkProblems(doc, net, boards, live)
+  }
+  it("the ready network has none", () => expect(found(DEFAULT_NETWORK)).toEqual([]))
+  it("a board without its Wi-Fi is one, with the step that puts it right, while the bench runs", () => {
+    const want = { ssid: "MyHome", password: "12345678" }
+    expect(found(DEFAULT_NETWORK, true, want)).toMatchObject([{ key: "b1:wifi", object: "b1", severity: "warning", title: "U1: no Wi-Fi “MyHome”", action: { kind: "provide-wifi", label: "Create this network", board: "b1" } }])
+    expect(found(changed(DEFAULT_NETWORK, "router", { ssid: "MyHome" }), true, want)[0].title).toBe("U1: wrong password for “MyHome”")
+    expect(found(DEFAULT_NETWORK, false, want)).toEqual([])
+  })
+  it("says why a computer has no address", () => {
+    expect(found(without(DEFAULT_NETWORK, "cable-1"))).toMatchObject([{ key: "net:computer-1:no-address", tab: "network", detail: "No cable leads from it to a router." }])
+    expect(found(changed(DEFAULT_NETWORK, "router", { dhcp: false }))[0].detail).toBe("Router 1 does not give out addresses.")
+    expect(found(changed(HOME, "router", { poolSize: 1 })).map((p) => p.detail)).toEqual(["Router 1 has no free address left."])
+  })
+  it("sees one address on two devices", () => {
+    expect(found(changed(HOME, "computer-2", { ip: "192.168.1.1" })).map((p) => p.title)).toEqual(["Two devices have the address 192.168.1.1"])
   })
 })
