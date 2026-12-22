@@ -11,15 +11,16 @@ const probe = (ssid: string) => Uint8Array.from([0x40, 0, 0, 0, ...EVERYONE, ...
 
 function board() {
   const heard: Uint8Array[] = []
-  const radio = { receive: (f: Uint8Array) => void heard.push(f), onTransmit: () => {}, passwordOf: () => "", ownPasswordOf: () => "", channel: 1, addresses: [], every: null, listening: true, timeUs: 0 } as unknown as StationRadio & { channel: number }
+  const posted: AirMessage[] = []
+  const radio = { receive: (f: Uint8Array) => void heard.push(f), onTransmit: () => {}, passwordOf: () => "", ownPasswordOf: () => "", channel: 1, addresses: [], every: null, listening: true, timeUs: 0 } as unknown as StationRadio & { channel: number; timeUs: number }
   let receive: (m: AirMessage) => void = () => {}
-  new BoardAir("a", { post: () => {}, listen: (f) => void (receive = f), close: () => {} }, radio)
+  new BoardAir("a", { post: (m) => void posted.push(m), listen: (f) => void (receive = f), close: () => {} }, radio)
   const scan = (ssid = "") => {
     heard.length = 0
     radio.onTransmit(probe(ssid))
     return heard.filter((f) => f[0] === 0x50)
   }
-  return { radio, scan, receive: (m: AirMessage) => receive(m) }
+  return { radio, scan, posted, receive: (m: AirMessage) => receive(m) }
 }
 
 describe("a scan next to another board's access point", () => {
@@ -40,5 +41,24 @@ describe("a scan next to another board's access point", () => {
     radio.channel = 1
     receive({ t: "hotspot", board: "b", ssid: null, secured: false })
     expect(scan()).toEqual([])
+  })
+})
+
+describe("a board's own access point", () => {
+  it("is gone once the sketch stops it, with no router around", () => {
+    const { radio, posted } = board()
+    const spots = () => posted.flatMap((m) => (m.t === "hotspot" ? [m.ssid] : []))
+    radio.onTransmit(beacon("Setup"))
+    radio.timeUs = 2_000_000
+    radio.every!.run()
+    expect(spots()).toEqual(["Setup"])
+    radio.onTransmit(beacon("Setup"))
+    radio.timeUs = 4_000_000
+    radio.every!.run()
+    expect(spots()).toEqual(["Setup"])
+    radio.timeUs = 5_100_000
+    radio.every!.run()
+    expect(spots()).toEqual(["Setup", null])
+    expect(radio.every).toBeNull()
   })
 })

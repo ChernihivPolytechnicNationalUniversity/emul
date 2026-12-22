@@ -58,6 +58,8 @@ const TURNAROUND_US = 300
 const TRIES = 7
 const FORGET_US = 10_000_000
 const GUEST_WAIT_US = 1_000_000
+const SILENT_US = 3_000_000
+const WATCH_US = 102_400
 const PROBE_REQUEST = 0x40
 const SSID_AT = 36
 const TIM = 5
@@ -84,6 +86,7 @@ export class BoardAir {
   private tuned = ""
   private hotspot = ""
   private hotspotAt = 0
+  private beaconAt = 0
   private readonly spots = new Map<string, string>()
   private readonly beacons = new Map<string, { channel: number; frame: Uint8Array }>()
   private guest: Station | null = null
@@ -180,10 +183,13 @@ export class BoardAir {
     const ssid = new TextDecoder().decode(frame.subarray(SSID_AT + 2, SSID_AT + 2 + frame[SSID_AT + 1]))
     const secured = (frame[SSID_AT - 2] & 0x10) !== 0
     const now = JSON.stringify([ssid, secured])
+    this.beaconAt = this.radio.timeUs
     if (now !== this.hotspot) {
+      const first = !this.hotspot
       this.hotspot = now
       this.hotspotAt = this.radio.timeUs
       this.line.post({ t: "hotspot", board: this.board, ssid, secured })
+      if (first) this.pace()
     }
     if (!hostsPhone(this.board, ssid, this.spots)) {
       this.guest?.part()
@@ -220,15 +226,20 @@ export class BoardAir {
   private forget() {
     this.wanted = ""
     this.line.post({ t: "reset", board: this.board })
-    this.guest?.leave()
-    this.guest = null
-    if (this.hotspot) this.line.post({ t: "hotspot", board: this.board, ssid: null, secured: false })
-    this.hotspot = ""
+    this.fade()
     this.tell()
     for (const p of this.points.values()) {
       if (p.stations.size) this.line.post({ t: "left", board: this.board })
       p.drop()
     }
+  }
+  private fade() {
+    this.guest?.leave()
+    this.guest = null
+    if (!this.hotspot) return
+    this.line.post({ t: "hotspot", board: this.board, ssid: null, secured: false })
+    this.hotspot = ""
+    this.pace()
   }
   private take(m: AirMessage) {
     if (m.t === "offers") this.offered(m.offers)
@@ -271,12 +282,16 @@ export class BoardAir {
       this.reach.set(id, { distance, interference })
       if (!this.points.has(id)) this.points.set(id, this.open(id, config))
     }
+    this.pace()
+  }
+  private pace() {
     const first = this.points.values().next().value
-    this.radio.every = first
+    this.radio.every = first || this.hotspot
       ? {
-          us: first.beaconUs,
+          us: first?.beaconUs ?? WATCH_US,
           run: () => {
             this.forgetFar()
+            if (this.hotspot && this.radio.timeUs - this.beaconAt >= SILENT_US) this.fade()
             if (this.radio.listening) for (const p of this.points.values()) if (this.near(p)) p.beacon(this.radio.timeUs)
           },
         }

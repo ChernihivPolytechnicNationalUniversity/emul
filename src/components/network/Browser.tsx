@@ -5,7 +5,7 @@ import type { HttpRequest } from "@/net/http"
 import type { Socket, SocketEvents } from "@/net/websocket"
 import { addressOf, follow, openPage, type Load, type Page } from "./page"
 
-type Props = { name: string; start: string; source?: React.ReactNode; auto?: string; waiting?: string; action?: { label: string; run: () => void }; onVisit?: (url: string) => void; devices: { id: string; name: string; ip: string }[]; load: Load; dial: Dial }
+type Props = { name: string; start: string; kept?: Page | null; source?: React.ReactNode; auto?: string; waiting?: string; action?: { label: string; run: () => void }; onVisit?: (page: Page) => void; devices: { id: string; name: string; ip: string }[]; load: Load; dial: Dial }
 export type Dial = (url: string, protocols: string[], on: SocketEvents) => Promise<Socket>
 type FromPage =
   | { emulPage: true; kind: "open"; url: string }
@@ -20,10 +20,10 @@ const AUTO_MS = 1000
 const LOST = 1006
 const FORM = "application/x-www-form-urlencoded"
 
-export function Browser({ name, start, source, auto, waiting, action, onVisit, devices, load, dial }: Props) {
-  const [address, setAddress] = React.useState(start)
-  const [page, setPage] = React.useState<Page | null>(null)
-  const [history, setHistory] = React.useState<string[]>([])
+export function Browser({ name, start, kept = null, source, auto, waiting, action, onVisit, devices, load, dial }: Props) {
+  const [address, setAddress] = React.useState(kept?.url ?? start)
+  const [page, setPage] = React.useState<Page | null>(kept)
+  const [history, setHistory] = React.useState<string[]>(kept ? [kept.url] : [])
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
   const frame = React.useRef<HTMLIFrameElement>(null)
@@ -48,7 +48,7 @@ export function Browser({ name, start, source, auto, waiting, action, onVisit, d
       if (turn !== latest.current) return
       setPage(next)
       setAddress(next.url)
-      visit.current?.(next.url)
+      visit.current?.(next)
       if (keep) setHistory((h) => (h.at(-1) === next.url ? h : [...h, next.url]))
     } catch (e) {
       if (turn !== latest.current) return

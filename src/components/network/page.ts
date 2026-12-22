@@ -26,12 +26,19 @@ const BRIDGE = `((base) => {
     }
     send({ kind: "submit", method, url: action, data: data.toString() })
   }
+  const within = (hash) => {
+    if (location.hash !== hash) location.hash = hash
+    else document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView()
+    if (hash === "#") scrollTo(0, 0)
+  }
   addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]")
     if (!a || e.defaultPrevented) return
     const url = a.getAttribute("href")
-    if (url.startsWith("#") || url.startsWith("javascript:")) return
-    e.preventDefault(); send({ kind: "open", url })
+    if (url.startsWith("javascript:")) return
+    e.preventDefault()
+    if (url.startsWith("#")) return within(url)
+    send({ kind: "open", url })
   })
   addEventListener("submit", (e) => { if (!e.defaultPrevented) { e.preventDefault(); form(e.target, e.submitter) } })
   HTMLFormElement.prototype.submit = function () { form(this) }

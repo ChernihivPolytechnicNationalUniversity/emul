@@ -6,12 +6,13 @@ import { Browser } from "./Browser"
 import { viewers } from "./browsing"
 import { wifiProblem } from "./problems"
 import type { WirelessBoard } from "./NetworkPanel"
+import type { Page } from "./page"
 
-type Props = { doc: NetDoc; network: Network; boards: WirelessBoard[]; running: boolean; onRun: () => void; onProblem: (board: string) => void; visited: string; onVisit: (url: string) => void; from: string | null; onFrom: (id: string) => void }
+type Props = { doc: NetDoc; network: Network; boards: WirelessBoard[]; running: boolean; onRun: () => void; onProblem: (board: string) => void; visited: string; kept: Page | null; onVisit: (page: Page) => void; from: string | null; onFrom: (id: string) => void }
 
-export default function BrowserTab({ doc, network, boards, running, onRun, onProblem, visited, onVisit, from, onFrom }: Props) {
+export default function BrowserTab({ doc, network, boards, running, onRun, onProblem, visited, kept, onVisit, from, onFrom }: Props) {
   const computers = viewers(doc, network, boards)
-  const computer = computers.find((c) => c.id === from) ?? computers.at(0)
+  const computer = computers.find((c) => c.id === from) ?? computers.find((c) => c.serves.length) ?? computers.at(0)
   const online = computer?.serves ?? []
   const joining = boards.map((b) => network.hotspotOf(b.id)).find((s) => s?.expectsPhone && !s.ip)
   const onPhone = !!computer && !doc.devices.some((d) => d.id === computer.id)
@@ -20,6 +21,10 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
     const wanted = network.wantedBy(b.id)
     return wanted ? [{ ...b, wanted }] : []
   }).at(0)
+  const apart = boards.flatMap((b) => {
+    const ap = doc.devices.find((d) => d.id === network.boardOf(b.id)?.ap)
+    return ap && network.boardOf(b.id)?.ip ? [{ name: b.name, router: ap.name }] : []
+  }).at(0)
   const router = doc.devices.find((d) => d.kind === "router" && d.wifi !== false)
   if (!computer) return <p className="p-2.5 text-xs text-muted-foreground">The browser runs on a computer of the network, and none has an address. Add one in the Network tab and connect it to the router.</p>
   return (
@@ -27,6 +32,7 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
       key={computer.id}
       name={computer.name}
       start={online.length && known ? visited : ""}
+      kept={kept && online.some((b) => kept.url.startsWith(`http://${b.ip}/`)) ? kept : null}
       auto={online.length === 1 ? online[0].ip : undefined}
       onVisit={onVisit}
       devices={online}
@@ -54,6 +60,8 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
           ? "Pages served by your board open here. Put a Wi-Fi board on the bench, such as the NodeMCU, and load a web server sketch."
           : !running
             ? "Run the bench: the page opens here as soon as the board is on Wi-Fi."
+            : apart && computer
+              ? `${apart.name} is on ${apart.router}, and ${computer.name} is not connected to it. Connect them with a cable in the Network tab.`
             : joining
               ? `A phone is joining “${joining.ssid}”. The page opens here when it gets an address.`
             : seeking

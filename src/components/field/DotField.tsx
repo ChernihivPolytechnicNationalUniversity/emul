@@ -87,6 +87,7 @@ import { espChipById } from "@/mcu/esp8266/chip"
 import { DEFAULT_NETWORK, placedApart, provided } from "@/net/doc"
 import { networkProblems, wifiKey } from "@/components/network/problems"
 import type { WirelessBoard } from "@/components/network/NetworkPanel"
+import type { Page } from "@/components/network/page"
 import { useNetwork } from "@/net/use-network"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
@@ -328,6 +329,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [dock, setDock] = useDockLayout()
   const { network, air, version: networkVersion } = useNetwork(sch.doc.network ?? DEFAULT_NETWORK)
   const [visited, setVisited] = React.useState("")
+  const [keptPage, setKeptPage] = React.useState<Page | null>(null)
+  const visit = React.useCallback((page: Page) => {
+    setVisited(page.url)
+    setKeptPage(page)
+  }, [])
   const [browseFrom, setBrowseFrom] = React.useState<string | null>(null)
   const benchHidden = dock.maximized && isVisible(dock, "network")
   const toggleTab = React.useCallback((tab: DockTab) => setDock((l) => toggle(l, tab)), [setDock])
@@ -336,6 +342,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     (from: string, address: string) => {
       setBrowseFrom(from)
       setVisited(address && `http://${address}/`)
+      setKeptPage(null)
       showTab("browser")
     },
     [showTab],
@@ -947,6 +954,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           // Another bench: its buses come with it (B1), and the logs of this one mean nothing there.
           dropBenchLogs()
           setVisited("")
+          setKeptPage(null)
           setBrowseFrom(null)
           load(next)
           const rects = next.objects.map((o) => objectRect(o, grid))
@@ -2580,6 +2588,16 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const browserShown = isVisible(dock, "browser")
   const onlineNames = wirelessBoards.filter((b) => network.boardOf(b.id)?.ip || network.hotspotOf(b.id)?.ip).map((b) => b.name).join("\n")
   const onlineBoards = React.useMemo(() => (onlineNames ? onlineNames.split("\n") : []), [onlineNames])
+  const servedIps = wirelessBoards.flatMap((b) => [network.boardOf(b.id)?.ip, network.hotspotOf(b.id)?.ip]).filter(Boolean).join(" ")
+  const [servedBefore, setServedBefore] = React.useState(servedIps)
+  if (servedBefore !== servedIps) {
+    setServedBefore(servedIps)
+    const now = servedIps.split(" ")
+    if (servedBefore.split(" ").some((ip) => ip && !now.includes(ip) && visited.startsWith(`http://${ip}/`))) {
+      setVisited("")
+      setKeptPage(null)
+    }
+  }
   const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
     const out: Partial<Record<DockTab, DockBadge>> = {}
     if (busUnseen > 0) out.bus = { count: busUnseen, error: true, title: `${busUnseen} faulty transactions` }
@@ -2638,7 +2656,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       case "browser":
         return (
           <React.Suspense fallback={null}>
-            <BrowserTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} onVisit={setVisited} from={browseFrom} onFrom={setBrowseFrom} />
+            <BrowserTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} kept={keptPage} onVisit={visit} from={browseFrom} onFrom={setBrowseFrom} />
           </React.Suspense>
         )
       case "mqtt":
