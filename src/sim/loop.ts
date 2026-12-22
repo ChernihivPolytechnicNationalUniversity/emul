@@ -24,7 +24,7 @@ import { createDigitalPart, type DigitalPart } from "./digital"
 import type { PartBusEvent } from "./digital-part"
 import { PanelInstance } from "./display"
 import { isAdcPad } from "@/mcu/periph/adc"
-import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
+import { AIR_PROP, EXACT_PROP, OBJECT_PROP } from "@/net/air-props"
 import { makeCore, PAD_KEYS, RemoteCore, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
 import { NO_READBACK, PadRelease, releaseKind, Surroundings } from "./readback"
 import { ledLight } from "./led-light"
@@ -1041,7 +1041,7 @@ export class SimLoop {
         inst.base = this.engine?.time ?? 0
         this.mapInputs()
       }
-      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props, ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
+      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props, ...(this.observed && { [EXACT_PROP]: "1" }), ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
       inst.mcu.configure?.(inst.settings)
     }
     for (const id of [...this.mcus.keys()])
@@ -2869,6 +2869,7 @@ export class SimLoop {
   setLogic(on: boolean) {
     if (on === this.logicOn) return
     this.logicOn = on
+    this.watchClosely()
     this.logicCount = 0
     this.logicEvents = []
     this.logicDropped = false
@@ -2946,6 +2947,19 @@ export class SimLoop {
   setTraceBucket(bucket: number) {
     this.traceBucket = bucket
     this.engine?.setTrace(bucket)
+    this.watchClosely()
+  }
+
+  private get observed() {
+    return this.logicOn || this.traceBucket > 0
+  }
+  private watchClosely() {
+    for (const inst of this.mcus.values()) {
+      if (!inst.settings || inst.mcu.chip.family !== "esp8266" || EXACT_PROP in inst.settings === this.observed) continue
+      const { [EXACT_PROP]: _, ...settings } = inst.settings
+      inst.settings = this.observed ? { ...settings, [EXACT_PROP]: "1" } : settings
+      inst.mcu.configure?.(inst.settings)
+    }
   }
 
   setRunning(running: boolean) {

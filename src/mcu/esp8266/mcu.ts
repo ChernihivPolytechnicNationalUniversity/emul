@@ -67,6 +67,10 @@ export type PinEdge = { pin: number; drive: PadDrive; time: number }
 
 const NEVER = Infinity
 
+const ROM_ARITHMETIC = new Map<number, number>([
+  [ROM_ADDRESSES.__umulsidi3, 2],
+  [ROM_ADDRESSES.__muldi3, 4],
+])
 const PURE_ROM = new Map<number, number>([
   [TRAP, 1],
   [ROM_ADDRESSES.ets_post_rom, 3],
@@ -136,6 +140,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private resuming = false
   private epoch = 0
   readonly idle: IdleLoop
+  undisturbed = 0
   private bootAt = NEVER
   private readonly inputs: { pin: number; level: boolean; at: number }[] = []
 
@@ -153,6 +158,11 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
       epoch: () => this.epoch,
       romState: () => this.romState(),
       romArguments: (pc) => PURE_ROM.get(pc),
+      romArithmetic: (pc) => ROM_ARITHMETIC.get(pc),
+      millis: () => this.symbols.get("millis"),
+      systemTime: () => this.symbols.get("system_get_time"),
+      cycleAtMicros: (us) => Math.ceil(this.cycleOf((us * APB_HZ) / 1e6)),
+      micros: () => Math.floor(this.time * 1e6),
     })
     this.gpio.alternate = (pin, fn) => this.alternate(pin, fn)
     this.gpio.onDrive = (pin, drive) => this.edges.push({ pin, drive, time: this.time })
@@ -626,7 +636,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private callRom() {
     const c = this.cpu
     if (c.pc === WAIT) return this.wait()
-    if (c.pc === ROM_ADDRESSES.ets_post_rom && !this.target?.dbgActive && !c.stops?.size && !c.skipTo) this.idle.visit(this.nextEvent, this.until)
+    if (c.pc === ROM_ADDRESSES.ets_post_rom && !this.target?.dbgActive && !c.stops?.size && !c.skipTo) this.idle.visit(this.nextEvent, Math.max(this.until, this.undisturbed > this.time ? this.cycleReaching(this.undisturbed) : 0))
     if (this.idle.recording) this.idle.rom(c.pc)
     const hook = this.hooks[c.pc - ROM_BASE]
     if (!hook) throw new CpuHalt("unimplemented", `ROM function ${this.nameAt(c.pc)}`, c.pc)

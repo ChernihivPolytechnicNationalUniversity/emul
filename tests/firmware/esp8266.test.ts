@@ -274,4 +274,15 @@ describe.skipIf(!built)("fast-forward of an idle loop", () => {
     expect(plain.idle.skipped).toBe(0)
     if (idles) expect(fast.idle.skipped / fast.cpu.cycles).toBeGreaterThan(0.4)
   })
+  it.skipIf(!existsSync(image("Signal")))("a sketch that waits by millis() keeps every edge, and stays exact under a scope", () => {
+    const [plain, fast, exact] = [boot("Signal"), boot("Signal"), boot("Signal")]
+    plain.idle.enabled = false
+    exact.idle.exact = true
+    for (const m of [plain, fast, exact]) m.runUntil(1)
+    expect(fast.idle.skipped / fast.cpu.cycles).toBeGreaterThan(0.2)
+    expect(fast.serial).toBe(plain.serial)
+    expect(fast.edges.map((e) => e.pin)).toEqual(plain.edges.map((e) => e.pin))
+    expect(Math.max(0, ...fast.edges.map((e, i) => Math.abs(e.time - plain.edges[i].time)))).toBeLessThan(10e-6)
+    expect(state(exact)).toEqual(state(plain))
+  })
 })

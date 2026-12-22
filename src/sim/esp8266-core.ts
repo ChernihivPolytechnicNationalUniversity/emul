@@ -4,7 +4,7 @@ import { BOOT_FLASH, BOOT_UART, Esp8266 } from "@/mcu/esp8266/mcu"
 import { CpuHalt } from "@/mcu/faults"
 import { ANALOG_PORT, type PadRef } from "@/mcu/pads"
 import type { PadDrive } from "@/mcu/periph/gpio"
-import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
+import { AIR_PROP, EXACT_PROP, OBJECT_PROP } from "@/net/air-props"
 import type { CoreHost, CoreStatus, OutEdge, PanelWiring, UsartLine } from "./core-host"
 import { BoardAir, openAir } from "@/net/air"
 import { SupplyLoad } from "./supply-load"
@@ -79,6 +79,7 @@ export class Esp8266Core implements CoreHost {
   }
 
   configure(props: Record<string, string>) {
+    this.mcu.idle.exact = EXACT_PROP in props
     const key = `${props[AIR_PROP] ?? ""}/${props[OBJECT_PROP] ?? ""}`
     if (key === this.airKey) return
     this.airKey = key
@@ -150,6 +151,7 @@ export class Esp8266Core implements CoreHost {
   }
   runSteps(time: number, base: number, dt: number, n: number, version: number, idd: number, quiet: () => boolean, step: () => void) {
     if (!this.running || this.padVersion() !== version) return 0
+    this.mcu.undisturbed = time + n * dt - base
     let t = time
     for (let k = 1; ; k++) {
       const end = t + dt - base
@@ -157,6 +159,7 @@ export class Esp8266Core implements CoreHost {
       const load = this.supplyCurrent()
       if (k >= n || !this.running || this.time < end || this.edges.length !== 0 || this.padVersion() !== version || load !== idd || !quiet()) {
         this.stepIdd = load
+        this.mcu.undisturbed = 0
         return k
       }
       step()
