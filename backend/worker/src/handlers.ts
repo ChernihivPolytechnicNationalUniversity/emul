@@ -2,6 +2,7 @@ import type { Job } from "bullmq"
 import { jobKeys, type Artifact, type JobData, type JobKind, type Outcome } from "emul-shared/jobs"
 import type { SourceFile } from "emul-shared/source"
 import { build } from "./build.ts"
+import { buildEsp8266 } from "./esp8266.ts"
 import { synth } from "./synth.ts"
 import { download, upload } from "./store.ts"
 
@@ -36,7 +37,8 @@ export const handlers: Record<JobKind, Handler> = {
   /** Compile the project for its chip; a compile error is `ok: false` with the log. */
   async build(job) {
     if (!job.data.target) throw new Error("a build job needs a target")
-    const out = await build(job.data.target, await sources(job), job.data.options)
+    const files = await sources(job)
+    const out = job.data.target === "esp8266ex" ? await buildEsp8266(files, job.data.options) : await build(job.data.target, files, job.data.options)
     const artifacts = [await emit(job, "build.log", out.log, TEXT)]
     if (out.elf) artifacts.push(await emit(job, "firmware.elf", out.elf, "application/octet-stream"))
     if (out.map) artifacts.push(await emit(job, "firmware.map", out.map, TEXT))

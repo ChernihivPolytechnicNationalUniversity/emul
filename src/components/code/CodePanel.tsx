@@ -10,7 +10,7 @@ import { fetchArtifact, fetchText, submitBuild, waitForJob } from "@/project/api
 import { parseDiagnostic, parseDiagnostics, type Diagnostic } from "@/project/diagnostics"
 import { createFile, mainFile, removeFile, renameFile, renameFolder, writeFile } from "@/project/files"
 import { template } from "@/project/template"
-import { AVR_BUILD_OPT, DEFAULT_BUILD_OPT, buildOpt, buildOptions, buildTarget } from "@/project/board-build"
+import { ARDUINO_BUILD_OPT, DEFAULT_BUILD_OPT, buildOpt, buildOptions, buildTarget, isArduinoTarget } from "@/project/board-build"
 import { importNotes, readCubeProject, unsupportedChip, type CubeProject, type ProjectEntry } from "@/project/cubemx"
 import { filesEntries, pickFolder } from "@/project/entries"
 import { cubeIdeProject } from "@/project/cubeide"
@@ -68,9 +68,9 @@ const OPT_NOTES: Record<OptLevel, string> = {
   "-Os": "smallest",
 }
 /** The select's tooltip: what the field is, and for an Arduino sketch what it does not touch. */
-const optHelp = (avr: boolean, sketch: boolean) =>
+const optHelp = (arduino: boolean, avr: boolean, sketch: boolean) =>
   "GCC optimization level" +
-  (avr ? "; -Os by default, as the Arduino IDE builds" : "; -O0 by default, as a CubeIDE Debug build") +
+  (arduino ? "; -Os by default, as the Arduino IDE builds" : "; -O0 by default, as a CubeIDE Debug build") +
   (sketch ? ". Applies to your sketch; the Arduino core and libraries are always built -Os" : "") +
   (avr ? ". At -O0 avr-libc's _delay_ms/_delay_us are wrong (they need optimization)" : "")
 const DISASM = "@disasm"
@@ -142,12 +142,13 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   const def = board ? getDef(board.def) : undefined
   const chip = buildTarget(def)
   const avr = chip === "atmega328p"
+  const arduino = isArduinoTarget(chip)
   // A PIC builds with SDCC or gpasm: no GCC -O levels, no CubeIDE import or export.
   const pic = isPicTarget(chip)
-  const stm32 = avr || pic ? undefined : (chip as Stm32Target | undefined)
+  const stm32 = arduino || pic ? undefined : (chip as Stm32Target | undefined)
   const opt = buildOpt(board, chip)
   const files = board?.project
-  const sketch = avr && !!files?.some((f) => /\.(ino|pde)$/i.test(f.path))
+  const sketch = arduino && !!files?.some((f) => /\.(ino|pde)$/i.test(f.path))
   const bps = React.useMemo(() => board?.debug?.breakpoints ?? [], [board?.debug?.breakpoints])
   const added = React.useMemo(() => board?.debug?.sources ?? [], [board?.debug?.sources])
   const watches = board?.debug?.watches ?? []
@@ -592,9 +593,9 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
               onCreate={create}
               onRename={rename}
               onRemove={remove}
-              onImport={avr || pic ? undefined : () => void importFolder()}
-              onExport={avr || pic ? undefined : () => void exportCubeIde()}
-              onImportDrop={avr || pic ? undefined : (entries) => void importProject(entries)}
+              onImport={arduino || pic ? undefined : () => void importFolder()}
+              onExport={arduino || pic ? undefined : () => void exportCubeIde()}
+              onImportDrop={arduino || pic ? undefined : (entries) => void importProject(entries)}
             />
             {info && (programSources.length > 0 || !dboard?.project) && (
               <ProgramSources className="max-h-[45%]" sources={programSources} active={active} tabOf={tabOfRef} onOpen={(r) => openSource(r.image)} onAdd={(f) => void addSources(f)} />
@@ -613,7 +614,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
                 <span className="font-medium max-md:hidden">{boardName(board)}</span>
                 {!pic && (
                 <Select value={opt} items={OPT_LEVELS.map((o) => ({ value: o, label: o }))} onValueChange={(v) => v && onBuild(id, { ...board.build, opt: v })}>
-                  <SelectTrigger size="sm" className="h-6 gap-1 rounded-md bg-background px-1.5 font-mono text-xs" title={optHelp(avr, sketch)} aria-label="Optimization level">
+                  <SelectTrigger size="sm" className="h-6 gap-1 rounded-md bg-background px-1.5 font-mono text-xs" title={optHelp(arduino, avr, sketch)} aria-label="Optimization level">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="end" alignItemWithTrigger={false} className="w-auto">
@@ -622,7 +623,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
                         <span className="w-6 font-mono">{o}</span>
                         <span className="text-muted-foreground">
                           {OPT_NOTES[o]}
-                          {o === (avr ? AVR_BUILD_OPT : DEFAULT_BUILD_OPT) && " · default"}
+                          {o === (arduino ? ARDUINO_BUILD_OPT : DEFAULT_BUILD_OPT) && " · default"}
                         </span>
                       </SelectItem>
                     ))}

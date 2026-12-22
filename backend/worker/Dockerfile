@@ -5,6 +5,8 @@
 # (.ino) with ArduinoCore-avr and the libraries stage-arduino.sh pins. PIC16 targets build C with
 # SDCC 4.4 (pic14 only, with its "non-free" device headers and libraries derived from Microchip's)
 # and assembly with Debian's gputils, the same as firmware/pic's test image.
+ARG ESP8266=0
+
 FROM debian:bookworm-slim AS sdcc
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bzip2 g++ make bison flex libboost-dev zlib1g-dev texinfo gputils && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL https://sourceforge.net/projects/sdcc/files/sdcc/4.4.0/sdcc-src-4.4.0.tar.bz2/download | tar xj -C /tmp
@@ -39,6 +41,22 @@ RUN /toolchain/stage-st.sh /opt/st \
   && /toolchain/build-hal.sh stm32f401ce /targets /opt/st /opt/hal 2>/dev/null \
   && /toolchain/stage-arduino.sh /opt/arduino
 
+FROM node:22-bookworm-slim AS esp8266-0
+RUN mkdir /opt/esp8266
+
+FROM node:22-bookworm-slim AS esp8266-1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git unzip && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY backend/worker/toolchain/stage-esp8266.sh /toolchain/
+RUN sh /toolchain/stage-esp8266.sh /opt/esp8266
+COPY --from=deps /app/node_modules node_modules
+COPY --from=deps /app/backend/worker/node_modules backend/worker/node_modules
+COPY backend/shared/ backend/shared/
+COPY backend/worker/ backend/worker/
+RUN node --experimental-strip-types backend/worker/scripts/prepare-esp8266.ts
+
+FROM esp8266-${ESP8266} AS esp8266
+
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib gcc-avr binutils-avr avr-libc gputils \
   && rm -rf /var/lib/apt/lists/*
@@ -47,6 +65,7 @@ COPY --from=hal /opt/st /opt/st
 COPY --from=hal /opt/hal /opt/hal
 COPY --from=hal /opt/arduino /opt/arduino
 COPY --from=sdcc /opt/sdcc /opt/sdcc
+COPY --from=esp8266 /opt/esp8266 /opt/esp8266
 ENV PATH=/opt/sdcc/bin:$PATH
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/backend/worker/node_modules backend/worker/node_modules

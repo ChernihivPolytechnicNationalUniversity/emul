@@ -52,6 +52,7 @@ function missing(target: Target): string | null {
     return existsSync(ARDUINO_ROOT) ? null : `no ArduinoCore-avr at ${ARDUINO_ROOT}`
   }
   if (target.startsWith("pic")) return "PIC images are not prebuilt yet"
+  if (target === "esp8266ex") return "ESP8266 images carry Espressif's SDK and are not kept in the repository"
   if (!runs(`${process.env.ARM_GCC}gcc`)) return `no ${process.env.ARM_GCC}gcc`
   if (!existsSync(join(ST_ROOT, "core", "Include"))) return `no ST sources at ${ST_ROOT}`
   return existsSync(join(HAL_ROOT, target, "libhal.a")) ? null : `no ${join(HAL_ROOT, target, "libhal.a")}`

@@ -20,7 +20,7 @@ export const PIC_TARGETS = [
   "pic16lf628a",
   "pic16lf648a",
 ] as const
-export const TARGETS = [...STM32_TARGETS, "atmega328p", ...PIC_TARGETS] as const
+export const TARGETS = [...STM32_TARGETS, "atmega328p", "esp8266ex", ...PIC_TARGETS] as const
 export type PicTarget = (typeof PIC_TARGETS)[number]
 export const isPicTarget = (t: string | undefined): t is PicTarget => !!t && (PIC_TARGETS as readonly string[]).includes(t)
 export type Target = (typeof TARGETS)[number]

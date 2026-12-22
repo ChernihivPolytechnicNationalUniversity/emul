@@ -1,0 +1,115 @@
+import { existsSync } from "node:fs"
+import path from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+import { ESP8266EX } from "@/mcu/esp8266/chip"
+import { openAir } from "@/net/air"
+import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
+import { DEFAULT_NETWORK } from "@/net/doc"
+import { Network } from "@/net/network"
+import { buildOpt, buildOptions, buildTarget } from "@/project/board-build"
+import { mainFile } from "@/project/files"
+import { template } from "@/project/template"
+import { getDef } from "@/schematic/registry"
+import { Esp8266Core } from "@/sim/esp8266-core"
+import { buildEsp8266 } from "../../backend/worker/src/esp8266"
+
+const ready = existsSync(path.join(process.env.ESP8266_ROOT ?? "/opt/esp8266", "built", "libraries.json"))
+const closing: (() => void)[] = []
+afterEach(() => closing.splice(0).forEach((f) => f()))
+
+const sketch = (body: string) => [{ path: "Test.ino", content: body }]
+
+describe("ESP8266 projects", () => {
+  it.each(["nodemcu-devkit", "esp-12e"])("%s is compiled as an Arduino sketch at -Os", (id) => {
+    const def = getDef(id)!
+    const board = { id: "b", def: id, x: 0, y: 0, props: {} } as never
+    expect(buildTarget(def)).toBe("esp8266ex")
+    expect(buildOpt(board, "esp8266ex")).toBe("-Os")
+    expect(buildOptions(board, def, "esp8266ex")).toEqual({ opt: "-Os" })
+    expect(mainFile(template("esp8266ex"))).toBe("Blink.ino")
+  })
+  it.skipIf(ready)("a server without the toolchain says so", async () => {
+    expect(await buildEsp8266(template("esp8266ex"))).toMatchObject({ ok: false, error: expect.stringContaining("not installed") })
+  })
+})
+
+describe.skipIf(!ready)("ESP8266 build service", () => {
+  it("builds the starting sketch; it joins the Wi-Fi, blinks, and its page switches the LED", async () => {
+    const out = await buildEsp8266(template("esp8266ex"))
+    expect(out.error).toBeUndefined()
+    expect(out.log).toContain("# libraries: ESP8266WebServer, ESP8266WiFi;")
+    expect(out.log).not.toContain("warning:")
+
+    const name = `test-${Math.random()}`
+    const line = openAir(name)
+    const network = new Network()
+    network.send = (m) => line.post(m)
+    line.listen((m) => network.take(m))
+    network.apply(DEFAULT_NETWORK)
+    const core = new Esp8266Core(ESP8266EX)
+    closing.push(() => {
+      network.unplugBoards()
+      core.dispose()
+      line.close()
+    })
+    core.configure({ [AIR_PROP]: name, [OBJECT_PROP]: "board" })
+    core.mcu.gpio.wired = 1 << 15
+    const elf = out.elf!
+    core.load(elf.buffer.slice(elf.byteOffset, elf.byteOffset + elf.byteLength) as ArrayBuffer, "firmware.elf")
+    core.mcu.gpio.setExternal(15, false)
+    let serial = ""
+    core.mcu.uarts[0].onByte = (b) => void (serial += String.fromCharCode(b))
+    const run = async (until: () => boolean, seconds: number) => {
+      const end = core.time + seconds
+      while (!until() && core.time < end) {
+        if (!core.mcu.runUntil(core.time + 0.005)) throw new Error(core.mcu.cpu.halted?.message)
+        await new Promise((r) => setImmediate(r))
+      }
+      return until()
+    }
+    expect(await run(() => serial.includes("Open http://"), 10)).toBe(true)
+    const flips: number[] = []
+    let level = core.mcu.gpio.drive[2]
+    await run(() => {
+      if (core.mcu.gpio.drive[2] !== level) {
+        level = core.mcu.gpio.drive[2]
+        flips.push(core.time)
+      }
+      return flips.length === 3
+    }, 2)
+    expect(flips).toHaveLength(3)
+    expect(flips[2] - flips[1]).toBeCloseTo(0.5, 1)
+
+    let done = false
+    const page = network.browse("computer-1", { method: "GET", url: `http://${network.boardOf("board")!.ip}/on` }).finally(() => (done = true))
+    page.catch(() => {})
+    await run(() => done, 20)
+    expect(new TextDecoder().decode((await page).body)).toContain("The LED is on")
+    expect(core.mcu.gpio.drive[2]).toBe("low")
+  })
+
+  it("puts a compile error on the sketch's own line", async () => {
+    const out = await buildEsp8266(sketch("void setup() {\n  nothing();\n}\nvoid loop() {}\n"))
+    expect(out).toMatchObject({ ok: false, error: "xtensa-lx106-elf-g++ exited with 1" })
+    expect(out.log).toContain("Test.ino:2:3: error: 'nothing' was not declared")
+  })
+  it("names a library that is not installed", async () => {
+    const out = await buildEsp8266(sketch("#include <NoSuchThing.h>\nvoid setup() {}\nvoid loop() {}\n"))
+    expect(out.ok).toBe(false)
+    expect(out.log).toContain("Test.ino:1:10: fatal error: NoSuchThing.h: No such file")
+  })
+  it("takes the project's own sources and headers, and a library only one of them includes", async () => {
+    const out = await buildEsp8266([
+      ...sketch('#include "lib/lamp.h"\nvoid setup() { lamp(); }\nvoid loop() {}\n'),
+      { path: "lib/lamp.h", content: "void lamp();\n" },
+      { path: "lib/lamp.cpp", content: '#include "lamp.h"\n#include <Ticker.h>\nTicker t;\nvoid lamp() { t.attach(1, [] {}); }\n' },
+    ])
+    expect(out.error).toBeUndefined()
+    expect(out.log).toContain("# libraries: Ticker;")
+  })
+  it("a sketch too large for the chip fails with the linker's words", async () => {
+    const out = await buildEsp8266(sketch("char big[90000];\nvoid setup() { big[millis() % 90000] = 1; Serial.println(big[3]); }\nvoid loop() {}\n"))
+    expect(out.ok).toBe(false)
+    expect(out.log).toMatch(/dram0_0_seg|will not fit/)
+  })
+})
