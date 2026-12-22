@@ -10,12 +10,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Splitter } from "@/components/ui/splitter"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { cableAt, changed, CHANNELS, DEFAULT_CHANNEL, securityOf, checkedNetwork, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, hostProblem, maskOf, MAX_DEVICES, MAX_POOL, NET_LABELS, newDevice, parseMask, passwordProblem, plugged, poolOf, poolProblem, PORTS, ssidOf, ssidProblem, withDevice, without, type NetDevice, type NetDoc, type NetKind } from "@/net/doc"
+import { cableAt, changed, CHANNELS, DEFAULT_CHANNEL, distanceBetween, placedApart, securityOf, checkedNetwork, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, hostProblem, maskOf, MAX_DEVICES, MAX_POOL, NET_LABELS, newDevice, parseMask, passwordProblem, plugged, poolOf, poolProblem, PORTS, ssidOf, ssidProblem, withDevice, without, type NetDevice, type NetDoc, type NetKind } from "@/net/doc"
 import { EVERYONE, hops, phoneId, wirelessId, type Network, type PacketRow, type PingResult } from "@/net/network"
 import { formatIp } from "@/net/packet"
 import { BAND_LABELS, bandOf, DEFAULT_GENERATION, GENERATIONS, generationOf, has24, type Band, type Generation } from "@/net/generations"
 import type { Security } from "@/net/security"
-import { DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, quality, routerLevel } from "@/net/signal"
+import { boardLevel, DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, quality, routerLevel } from "@/net/signal"
 import { Browser } from "./Browser"
 import { browsingComputer, viewers } from "./browsing"
 import { PACKET_COLORS } from "./packet-colors"
@@ -461,7 +461,10 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
                   onPinged={(first) => (play(first), refresh())}
                 />
               ) : board ? (
-                <BoardInfo board={board} doc={doc} network={network} running={running} onUpdate={viewer ? (image, password, onProgress) => network.updateBoard(viewer.id, board.id, image, password, onProgress) : undefined} onProblem={() => onProblem(board.id)} onOpen={viewer ? (address) => setBrowsing({ id: viewer.id, address }) : undefined} onPhone={(address) => setBrowsing({ id: phoneId(board.id), address })} nameOf={nameOf} />
+                <>
+                  <BoardInfo board={board} doc={doc} network={network} running={running} onUpdate={viewer ? (image, password, onProgress) => network.updateBoard(viewer.id, board.id, image, password, onProgress) : undefined} onProblem={() => onProblem(board.id)} onOpen={viewer ? (address) => setBrowsing({ id: viewer.id, address }) : undefined} onPhone={(address) => setBrowsing({ id: phoneId(board.id), address })} nameOf={nameOf} />
+                  <BoardDistances board={board} boards={boards} doc={doc} onChange={onChange} />
+                </>
               ) : cable ? (
                 <ul className="flex flex-col gap-1">
                   {[{ id: cable.a, port: cable.aPort }, { id: cable.b, port: cable.bPort }].map((end) => (
@@ -570,7 +573,7 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
                   {has24(band) && <Choice label="Channel" value={String(device.channel ?? DEFAULT_CHANNEL)} items={CHANNEL_ITEMS} onChange={(n) => onPatch({ channel: Number(n) === DEFAULT_CHANNEL ? undefined : Number(n) })} />}
                   {has24(band) && (
                     <>
-                      <CheckedField label="Distance, m" value={String(device.distance ?? DEFAULT_DISTANCE)} hint={outOfReach(device.distance) ? "Too far: the boards cannot reach it." : `From the boards. ${formatDbm(routerLevel(device.distance))}, ${quality(routerLevel(device.distance))} signal.`} check={(text) => (/^\d+(\.\d+)?$/.test(text) && Number(text) >= 1 && Number(text) <= MAX_DISTANCE ? null : `1 to ${MAX_DISTANCE} metres.`)} onCommit={(text) => onPatch({ distance: Number(text) === DEFAULT_DISTANCE ? undefined : Number(text) })} />
+                      <CheckedField label="Distance, m" value={String(device.distance ?? DEFAULT_DISTANCE)} hint={outOfReach(device.distance) ? "Too far: the boards cannot reach it." : `From the boards. ${formatDbm(routerLevel(device.distance))}, ${quality(routerLevel(device.distance))} signal.`} check={distanceProblem} onCommit={(text) => onPatch({ distance: Number(text) === DEFAULT_DISTANCE ? undefined : Number(text) })} />
                       <Choice label="Interference" value={device.interference ?? "none"} items={INTERFERENCE} onChange={(value) => onPatch({ interference: value === "none" ? undefined : value })} />
                     </>
                   )}
@@ -745,7 +748,13 @@ function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, on
         )}
       </>
     )
-  if (host) return <p className="text-muted-foreground">On the Wi-Fi of {nameOf(host)}.</p>
+  if (host)
+    return (
+      <>
+        <p className="text-muted-foreground">On the Wi-Fi of {nameOf(host)}.</p>
+        {signal !== null && <Row label="Signal">{formatDbm(signal)}, {quality(signal)}</Row>}
+      </>
+    )
   const wanted = running ? network.wantedBy(board.id) : null
   if (wanted)
     return (
@@ -756,12 +765,30 @@ function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, on
         </Button>
       </>
     )
+  if (running && network.talksNow(board.id)) return <p className="text-muted-foreground">Talks to other boards over ESP-NOW, without a router.</p>
   if (!router) return <p className="text-muted-foreground">No router has Wi-Fi on.</p>
   return (
     <p className="text-muted-foreground">
       {running ? "Not on Wi-Fi. The sketch has to call " : "Not running. To join, its sketch calls "}
       <code className="font-mono text-foreground">WiFi.begin("{ssidOf(router)}"{router.password && ", password"})</code>.
     </p>
+  )
+}
+
+const distanceProblem = (text: string) => (/^\d+(\.\d+)?$/.test(text) && Number(text) >= 1 && Number(text) <= MAX_DISTANCE ? null : `1 to ${MAX_DISTANCE} metres.`)
+
+function BoardDistances({ board, boards, doc, onChange }: { board: WirelessBoard; boards: WirelessBoard[]; doc: NetDoc; onChange: (fn: (net: NetDoc) => NetDoc) => void }) {
+  const others = boards.filter((b) => b.id !== board.id)
+  if (!others.length) return null
+  return (
+    <div className="flex flex-col gap-1.5 border-t pt-2">
+      <p className="text-muted-foreground">Metres to the other boards</p>
+      {others.map((other) => {
+        const metres = distanceBetween(doc, board.id, other.id)
+        const level = boardLevel(metres)
+        return <CheckedField key={`${board.id}:${other.id}`} label={other.ref ?? other.name} value={String(metres)} hint={outOfReach(metres) ? "Too far: they do not hear each other." : `${formatDbm(level)}, ${quality(level)} signal.`} check={distanceProblem} onCommit={(text) => onChange((net) => placedApart(net, board.id, other.id, Number(text)))} />
+      })}
+    </div>
   )
 }
 

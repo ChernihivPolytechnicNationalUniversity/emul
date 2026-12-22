@@ -84,7 +84,7 @@ import { HidStore } from "@/components/computer/hid-store"
 import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
 import { espChipById } from "@/mcu/esp8266/chip"
-import { DEFAULT_NETWORK, provided } from "@/net/doc"
+import { DEFAULT_NETWORK, placedApart, provided } from "@/net/doc"
 import { networkProblems, wifiKey } from "@/components/network/problems"
 import type { WirelessBoard } from "@/components/network/NetworkPanel"
 import { useNetwork } from "@/net/use-network"
@@ -564,7 +564,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   const provideNetwork = useEvent((board: string) => {
     const wanted = network.wantedBy(board)
-    if (wanted) sch.setNetwork((net) => provided(net, wanted, network.busyRouters(), crypto.randomUUID()))
+    if (wanted) sch.setNetwork((net) => (wanted.board ? placedApart(net, board, wanted.board) : provided(net, wanted, network.busyRouters(), crypto.randomUUID())))
   })
   // Sends waiting for their bus's probes: this runs after the hook has posted the new probes (its
   // effects come first), so the worker takes the transfer after them.

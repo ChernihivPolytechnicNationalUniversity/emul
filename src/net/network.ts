@@ -8,8 +8,8 @@ import { updateOverAir } from "./ota"
 import { FTP_PORT } from "./ftp"
 import { hostsPhone, type AirMessage, type ApOffer } from "./air"
 import { BROADCAST_IP, decode, decodeDhcp, decodeDnsAnswer, decodeDnsQuestion, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, DNS_PORT, formatIp, ICMP_ECHO, MDNS_PORT, NTP_PORT, parseIp, type Packet } from "./packet"
-import { routerLevel } from "./signal"
-import { DEFAULT_CHANNEL, hostName, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
+import { boardLevel, outOfReach, routerLevel } from "./signal"
+import { DEFAULT_CHANNEL, distanceBetween, hostName, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
 
 const LOG_LIMIT = 200
 const TLS_PORT = 443
@@ -109,6 +109,7 @@ export class Network {
         this.stations.delete(m.board)
         this.wants.delete(m.board)
         this.send({ t: "offers", offers: this.offers() })
+        this.send({ t: "apart", apart: this.doc.apart ?? [] })
         break
       case "joined": {
         this.leave(m.board)
@@ -120,6 +121,12 @@ export class Network {
       case "wants":
         this.wants.set(m.board, { ssid: m.ssid, password: m.password })
         break
+      case "reset": {
+        const station = this.stations.get(m.board)
+        if (station) station.talks = false
+        this.wants.delete(m.board)
+        break
+      }
       case "left":
         this.leave(m.board)
         break
@@ -220,7 +227,8 @@ export class Network {
     return !!this.stations.get(board)?.talks
   }
   memberOf(board: string): string | null {
-    return this.stations.get(board)?.member ?? null
+    const host = this.stations.get(board)?.member
+    return host && !outOfReach(distanceBetween(this.doc, board, host)) ? host : null
   }
   private hostOf(id: string): Router | Computer | null {
     for (const [board, { host }] of this.phones) if (phoneId(board) === id) return host
@@ -260,7 +268,9 @@ export class Network {
   signalOf(board: string): number | null {
     const ap = this.boards.get(board)?.ap
     const router = this.doc.devices.find((d) => d.id === ap)
-    return router ? routerLevel(router.distance) : null
+    if (router) return routerLevel(router.distance)
+    const host = this.memberOf(board)
+    return host ? boardLevel(distanceBetween(this.doc, board, host)) : null
   }
   nameOf(board: string): string | null {
     const b = this.boards.get(board)
@@ -273,11 +283,17 @@ export class Network {
   }
   wantedBy(id: string): Wanted | null {
     const wanted = this.boards.has(id) || this.memberOf(id) ? undefined : this.wants.get(id)
-    if (wanted && [...this.spots.values()].some((s) => s.ssid === wanted.ssid)) return null
-    return wanted ? mismatch(this.doc, wanted) : null
+    if (!wanted || this.spots.get(id)?.ssid === wanted.ssid) return null
+    const found = mismatch(this.doc, wanted)
+    const hosts = [...this.spots].flatMap(([host, s]) => (s.ssid === wanted.ssid ? [host] : []))
+    if (!found || !hosts.length) return found
+    return hosts.every((host) => outOfReach(distanceBetween(this.doc, id, host))) ? { ...wanted, router: null, board: hosts[0], why: "far" } : null
   }
   busyRouters(): Set<string> {
     return new Set([...this.boards.values()].map((b) => b.ap))
+  }
+  get apart() {
+    return this.doc.apart ?? []
   }
   offers(): ApOffer[] {
     return this.doc.devices.flatMap((d) => {
@@ -290,6 +306,7 @@ export class Network {
   apply(doc: NetDoc) {
     const before = this.doc
     this.doc = doc
+    if (JSON.stringify(before.apart ?? []) !== JSON.stringify(doc.apart ?? [])) this.send({ t: "apart", apart: doc.apart ?? [] })
     const touched = new Set<string>()
     const devices = new Map(doc.devices.map((d) => [d.id, d]))
     const drop = (cable: NetCable) => {

@@ -1,7 +1,7 @@
 import { formatIp, parseIp } from "./packet"
 import { bandOf, GENERATIONS, generationOf, has24, type Band, type Generation } from "./generations"
 import { cleanName } from "./shelf"
-import { DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, type Interference } from "./signal"
+import { BOARD_DISTANCE, DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, type Interference } from "./signal"
 import { isSecurity, wepKey, type Security } from "./security"
 
 export type NetKind = "router" | "switch" | "computer"
@@ -9,11 +9,13 @@ export type NetDevice = { id: string; kind: NetKind; name: string; x: number; y:
 export type NetFile = { name: string; data: string }
 export type NetCable = { id: string; a: string; aPort: number; b: string; bPort: number }
 export type NewCable = Omit<NetCable, "aPort" | "bPort"> & { aPort?: number; bPort?: number }
-export type NetDoc = { devices: NetDevice[]; cables: NetCable[] }
+export type Apart = { a: string; b: string; distance: number }
+export type NetDoc = { devices: NetDevice[]; cables: NetCable[]; apart?: Apart[] }
 
 export const NET_LABELS: Record<NetKind, string> = { router: "Router", switch: "Switch", computer: "Computer" }
 export const MAX_DEVICES = 64
 export const MAX_FILES = 32
+const MAX_APART = 1000
 export const MAX_FILE_BYTES = 4 * 1024 * 1024
 export const PORTS: Record<NetKind, number> = { router: 4, switch: 8, computer: 1 }
 export const DEVICE_WIDTH = 144
@@ -93,9 +95,19 @@ export function plugged(net: NetDoc, id: string, a: string, aPort: number, b: st
 }
 export const changed = (net: NetDoc, id: string, patch: Partial<NetDevice>): NetDoc => ({ ...net, devices: net.devices.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
 export const without = (net: NetDoc, id: string): NetDoc => ({
+  ...net,
   devices: net.devices.filter((d) => d.id !== id),
   cables: net.cables.filter((c) => c.id !== id && c.a !== id && c.b !== id),
 })
+
+const isPair = (p: Apart, a: string, b: string) => (p.a === a && p.b === b) || (p.a === b && p.b === a)
+export const distanceBetween = (net: Pick<NetDoc, "apart">, a: string, b: string) => net.apart?.find((p) => isPair(p, a, b))?.distance ?? BOARD_DISTANCE
+export function placedApart(net: NetDoc, a: string, b: string, distance = BOARD_DISTANCE): NetDoc {
+  const { apart = [], ...rest } = net
+  const kept = apart.filter((p) => !isPair(p, a, b))
+  const next = distance === BOARD_DISTANCE ? kept : [...kept, { a, b, distance }]
+  return next.length ? { ...rest, apart: next } : rest
+}
 
 export function newDevice(net: NetDoc, kind: NetKind, id: string, x: number, y: number): NetDevice {
   const names = new Set(net.devices.map((d) => d.name))
@@ -169,7 +181,7 @@ export const on24 = (d: NetDevice) => d.kind === "router" && d.wifi !== false &&
 
 export type WantedNetwork = { ssid: string; password: string }
 export type Obstacle = "missing" | "password" | "band" | "wpa3" | "far"
-export type Wanted = WantedNetwork & { router: string | null; why: Obstacle }
+export type Wanted = WantedNetwork & { router: string | null; board?: string; why: Obstacle }
 export function mismatch(net: NetDoc, { ssid, password }: WantedNetwork): Wanted | null {
   const named = net.devices.filter((d) => d.kind === "router" && d.wifi !== false && ssidOf(d) === ssid)
   const obstacle = (r: NetDevice): Obstacle | null => (!on24(r) ? "band" : securityOf(r) === "wpa3" ? "wpa3" : (r.password ?? "") !== password ? "password" : outOfReach(r.distance) ? "far" : null)
@@ -226,9 +238,15 @@ function radioOf(d: Record<string, unknown>): Partial<NetDevice> {
     ...(GENERATIONS.some((g) => g.value === d.generation) && { generation: d.generation as Generation }),
     ...(GENERATIONS.some((g) => g.bands.includes(d.band as Band)) && { band: d.band as Band }),
     ...(CHANNELS.includes(d.channel as number) && d.channel !== DEFAULT_CHANNEL && { channel: d.channel as number }),
-    ...(typeof d.distance === "number" && d.distance >= 1 && d.distance <= MAX_DISTANCE && d.distance !== DEFAULT_DISTANCE && { distance: d.distance }),
+    ...(isDistance(d.distance) && d.distance !== DEFAULT_DISTANCE && { distance: d.distance }),
     ...(d.interference !== "none" && INTERFERENCE.some((i) => i.value === d.interference) && { interference: d.interference as Interference }),
   }
+}
+const isDistance = (v: unknown): v is number => typeof v === "number" && v >= 1 && v <= MAX_DISTANCE
+function apartOf(value: unknown): Apart[] {
+  let net: NetDoc = { devices: [], cables: [] }
+  for (const p of (Array.isArray(value) ? value : []).slice(0, MAX_APART)) if (isRecord(p) && typeof p.a === "string" && typeof p.b === "string" && p.a !== p.b && isDistance(p.distance)) net = placedApart(net, p.a, p.b, p.distance)
+  return net.apart ?? []
 }
 export function checkedNetwork(value: unknown): NetDoc | undefined {
   if (!isRecord(value) || !Array.isArray(value.devices)) return undefined
@@ -248,7 +266,8 @@ export function checkedNetwork(value: unknown): NetDoc | undefined {
     const files = d.kind === "computer" ? filesOf(d.files) : []
     devices.push({ ...(files.length && { files }), ...(d.kind === "computer" && d.server === false && { server: false }), id: d.id, kind: d.kind, name, x: place(d.x), y: place(d.y), ...(ip && { ip }), ...(mask && { mask }), ...(gateway && { gateway }), ...(poolStart && { poolStart }), ...(poolSize && { poolSize }), ...(d.kind === "router" && typeof d.ssid === "string" && !ssidProblem(d.ssid) && { ssid: d.ssid }), ...(d.kind === "router" && radioOf(d)), ...(d.kind === "router" && d.wifi === false && { wifi: false }), ...(d.kind === "router" && { dhcp: d.dhcp !== false }), ...(d.kind === "router" && d.mqtt === false && { mqtt: false }) })
   }
-  let net: NetDoc = { devices, cables: [] }
+  const apart = apartOf(value.apart)
+  let net: NetDoc = { devices, cables: [], ...(apart.length && { apart }) }
   const cables = new Set<string>()
   for (const c of Array.isArray(value.cables) ? value.cables : []) {
     if (!isRecord(c) || typeof c.id !== "string" || !c.id || cables.has(c.id) || typeof c.a !== "string" || typeof c.b !== "string") continue

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { openAir, type AirLine } from "@/net/air"
 import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
-import { changed, DEFAULT_NETWORK, provided, type NetDoc } from "@/net/doc"
+import { changed, DEFAULT_NETWORK, placedApart, provided, type NetDoc } from "@/net/doc"
 import { Network, phoneId } from "@/net/network"
 import { Esp8266Core } from "@/sim/esp8266-core"
 
@@ -323,5 +323,44 @@ describe.skipIf(!existsSync(built("Signal")))("a board far from the router or in
     network.apply(router({}))
     heard[0] = ""
     expect(await run(() => !!network.boardOf("board-a")?.ip && levels(heard[0]).length > 0, 30)).toBe(true)
+  })
+})
+
+describe.skipIf(!["NowSend", "HotSpot", "HotJoin", "Mesh"].every((n) => existsSync(built(n))))("boards at a distance from each other", () => {
+  const apart = (distance: number) => placedApart(DEFAULT_NETWORK, "board-a", "board-b", distance)
+  it("ESP-NOW reports a message as lost while the other board is out of reach, and delivers it again when it is back", async () => {
+    const { network, cores, run } = bench(["board-a", "board-b"], apart(50), [built("NowSend"), built("NowEcho")])
+    const serial = listening(cores)
+    expect(await run(() => serial[0].includes("heard echo"), 15)).toBe(true)
+    const friend = [...serial[0].matchAll(/sent (\w\w) 0/g)].map((m) => m[1]).find((v) => v !== "ff") ?? (await run(() => /sent (?!ff)\w\w 0/.test(serial[0]), 5), /sent (?!ff)(\w\w) 0/.exec(serial[0])![1])
+    network.apply(apart(900))
+    await run(() => false, 0.5)
+    serial.fill("")
+    expect(await run(() => serial[0].includes(`sent ${friend} 1`), 5)).toBe(true)
+    expect(serial[0]).not.toContain(`sent ${friend} 0`)
+    expect(serial[1]).toBe("")
+    network.apply(apart(1))
+    expect(await run(() => serial[0].includes(`sent ${friend} 0`) && serial[0].includes("heard echo"), 5)).toBe(true)
+  })
+  it("a board out of reach of another board's Wi-Fi says so, and joins once it is closer", async () => {
+    const { network, cores, run } = bench(["board-a", "board-b"], apart(900), [built("HotSpot"), built("HotJoin")])
+    const serial = listening(cores)
+    expect(await run(() => network.wantedBy("board-b")?.why === "far", 15)).toBe(true)
+    expect(network.wantedBy("board-b")).toMatchObject({ why: "far", board: "board-a" })
+    await run(() => false, 5)
+    expect(serial[1]).not.toContain("joined")
+    network.apply(apart(20))
+    expect(await run(() => serial[1].includes("answer 200 lit"), 25)).toBe(true)
+    expect(network.wantedBy("board-b")).toBeNull()
+    expect(network.signalOf("board-b")).toBe(-60)
+  })
+  it("a mesh carries messages between two boards that hear only the one in the middle", async () => {
+    const boards = ["board-a", "board-b", "board-c"]
+    const { network, cores, run } = bench(boards, placedApart(DEFAULT_NETWORK, "board-a", "board-c", 1000), built("Mesh"))
+    const serial = listening(cores)
+    const id = (n: number) => /me (\d+)/.exec(serial[n])?.[1] ?? "?"
+    expect(await run(() => serial[0].includes(`hello from ${id(2)}`) && serial[2].includes(`hello from ${id(0)}`), 60)).toBe(true)
+    expect(network.memberOf("board-a")).not.toBe("board-c")
+    expect(network.memberOf("board-c")).not.toBe("board-a")
   })
 })

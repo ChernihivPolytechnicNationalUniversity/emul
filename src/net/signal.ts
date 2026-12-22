@@ -8,6 +8,7 @@ const COLLISIONS: Record<Interference, number> = { some: 0.2, heavy: 0.6 }
 
 export const DEFAULT_DISTANCE = 8
 export const MAX_DISTANCE = 1000
+export const BOARD_DISTANCE = 1
 const MHZ = 2437
 const LOSS_EXPONENT = 28
 const ROUTER_DBM = 20

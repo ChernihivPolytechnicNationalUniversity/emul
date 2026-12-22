@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { DEFAULT_LAYOUT, show } from "@/components/dock/dock-layout"
 import { join, split } from "@/collab/elements"
-import { cableRefusal, changed, checkedNetwork, DEFAULT_NETWORK, freePort, hostProblem, newDevice, parseMask, plugged, withCable, withDevice, without, type NetDoc, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, mismatch, provided, ssidOf } from "@/net/doc"
+import { cableRefusal, changed, checkedNetwork, DEFAULT_NETWORK, DEVICE_HEIGHT, DEVICE_WIDTH, distanceBetween, freePort, freeSpot, hostProblem, mismatch, newDevice, parseMask, placedApart, plugged, provided, ssidOf, type NetDoc, withCable, withDevice, without } from "@/net/doc"
 import { hops, Network } from "@/net/network"
 import { formatIp } from "@/net/packet"
 import { networkProblems } from "@/components/network/problems"
@@ -210,6 +210,19 @@ describe("Wi-Fi settings", () => {
   })
 })
 
+describe("the distance between two boards", () => {
+  it("is the same both ways, survives the file and edits, and the usual one is not kept", () => {
+    const net = placedApart(DEFAULT_NETWORK, "a", "b", 40)
+    expect(distanceBetween(net, "b", "a")).toBe(40)
+    expect(distanceBetween(net, "a", "c")).toBe(1)
+    expect(placedApart(net, "b", "a", 70).apart).toEqual([{ a: "b", b: "a", distance: 70 }])
+    expect(placedApart(net, "b", "a")).toEqual(DEFAULT_NETWORK)
+    expect(without(net, "computer-1").apart).toEqual(net.apart)
+    expect(checkedNetwork(JSON.parse(JSON.stringify(net)))!.apart).toEqual(net.apart)
+    for (const bad of [[{ a: "a", b: "a", distance: 5 }], [{ a: "a", b: "b", distance: -5 }], "x", [null]]) expect(checkedNetwork({ ...DEFAULT_NETWORK, apart: bad })!.apart).toBeUndefined()
+  })
+})
+
 describe("the network a sketch asks for", () => {
   const wanted = { ssid: "MyHome", password: "12345678" }
   const nobody = new Set<string>()
@@ -247,6 +260,13 @@ describe("network problems in the field's list", () => {
     expect(found(DEFAULT_NETWORK, true, want)).toMatchObject([{ key: "b1:wifi", object: "b1", severity: "warning", title: "U1: no Wi-Fi “MyHome”", action: { kind: "provide-wifi", label: "Create this network", board: "b1" } }])
     expect(found(changed(DEFAULT_NETWORK, "router", { ssid: "MyHome" }), true, want)[0].title).toBe("U1: wrong password for “MyHome”")
     expect(found(DEFAULT_NETWORK, false, want)).toEqual([])
+  })
+  it("a board that starts over is not held to what its last sketch wanted", () => {
+    const net = running(DEFAULT_NETWORK)
+    net.take({ t: "wants", board: "b1", ssid: "MyHome", password: "12345678" })
+    expect(net.wantedBy("b1")).not.toBeNull()
+    net.take({ t: "reset", board: "b1" })
+    expect(net.wantedBy("b1")).toBeNull()
   })
   it("says why a computer has no address", () => {
     expect(found(without(DEFAULT_NETWORK, "cable-1"))).toMatchObject([{ key: "net:computer-1:no-address", tab: "network", detail: "No cable leads from it to a router." }])

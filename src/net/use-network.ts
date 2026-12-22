@@ -22,6 +22,7 @@ export function useNetwork(doc: NetDoc) {
     }
     line.listen((m) => network.take(m))
     line.post({ t: "offers", offers: network.offers() })
+    line.post({ t: "apart", apart: network.apart })
     return () => {
       window.clearTimeout(timer)
       network.send = () => {}
