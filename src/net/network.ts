@@ -8,6 +8,7 @@ import { updateOverAir } from "./ota"
 import { FTP_PORT } from "./ftp"
 import { hostsPhone, type AirMessage, type ApOffer } from "./air"
 import { BROADCAST_IP, decode, decodeDhcp, decodeDnsAnswer, decodeDnsQuestion, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, DNS_PORT, formatIp, ICMP_ECHO, MDNS_PORT, NTP_PORT, parseIp, type Packet } from "./packet"
+import { routerLevel } from "./signal"
 import { DEFAULT_CHANNEL, hostName, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
 
 const LOG_LIMIT = 200
@@ -256,6 +257,11 @@ export class Network {
   boardOf(id: string): { ap: string; ip: string | null; mac: string } | null {
     return this.boards.get(id) ?? null
   }
+  signalOf(board: string): number | null {
+    const ap = this.boards.get(board)?.ap
+    const router = this.doc.devices.find((d) => d.id === ap)
+    return router ? routerLevel(router.distance) : null
+  }
   nameOf(board: string): string | null {
     const b = this.boards.get(board)
     const near = b ? reachable(this.doc, b.ap) : new Set<string>()
@@ -277,7 +283,7 @@ export class Network {
     return this.doc.devices.flatMap((d) => {
       const mac = this.macs.get(d.id)
       const security = securityOf(d)
-      return on24(d) && mac ? [{ id: d.id, ssid: ssidOf(d), channel: d.channel ?? DEFAULT_CHANNEL, bssid: bssidOf(mac), ...(d.generation === "1" && { onlyB: true }), ...(security && { security, password: d.password }) }] : []
+      return on24(d) && mac ? [{ id: d.id, ssid: ssidOf(d), channel: d.channel ?? DEFAULT_CHANNEL, bssid: bssidOf(mac), ...(d.generation === "1" && { onlyB: true }), ...(security && { security, password: d.password }), ...(d.distance && { distance: d.distance }), ...(d.interference && { interference: d.interference }) }] : []
     })
   }
 

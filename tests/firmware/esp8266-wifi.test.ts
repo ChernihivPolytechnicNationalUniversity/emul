@@ -289,3 +289,39 @@ describe.skipIf(!existsSync(built("Both")))("a board that is a station and an ac
     for (const page of pages) expect(new TextDecoder().decode(page.body)).toContain("Both")
   })
 })
+
+describe.skipIf(!existsSync(built("Signal")))("a board far from the router or in a crowded air", () => {
+  const router = (patch: object) => changed(DEFAULT_NETWORK, "router", patch)
+  const levels = (text: string) => [...text.matchAll(/status 3 rssi (-?\d+)/g)].map((m) => Number(m[1]))
+  it.each([[undefined, -45], [1, -20], [30, -61], [100, -76], [200, -84]])("at %s m the sketch reads %i dBm", async (distance, dbm) => {
+    const { cores, run } = bench(["board-a"], router({ distance }), built("Signal"))
+    const heard = listening(cores)
+    expect(await run(() => levels(heard[0]).length > 3, 15)).toBe(true)
+    expect(levels(heard[0]).at(-1)).toBe(dbm)
+  })
+  it("a page still arrives whole when three frames in five are lost, only later", async () => {
+    const time = async (patch: object) => {
+      const { network, cores, run, during } = bench(["board-a"], router(patch), built("Signal"))
+      expect(await run(() => !!network.boardOf("board-a")?.ip, 30)).toBe(true)
+      await run(() => false, 0.5)
+      const from = cores[0].time
+      for (let i = 0; i < 5; i++) expect((await during(network.browse("computer-1", { method: "GET", url: `http://${network.boardOf("board-a")!.ip}/` }))).body).toHaveLength(4000)
+      return cores[0].time - from
+    }
+    const quiet = await time({})
+    expect(await time({ interference: "heavy" })).toBeGreaterThan(quiet * 1.3)
+  })
+  it("carried out of reach it drops off and says why; brought back it joins again by itself", async () => {
+    const { network, cores, run } = bench(["board-a"], router({}), built("Signal"))
+    const heard = listening(cores)
+    expect(await run(() => !!network.boardOf("board-a")?.ip, 10)).toBe(true)
+    network.apply(router({ distance: 600 }))
+    expect(await run(() => network.boardOf("board-a") === null, 20)).toBe(true)
+    heard[0] = ""
+    expect(await run(() => /status [^3]/.test(heard[0]), 20)).toBe(true)
+    expect(network.wantedBy("board-a")?.why).toBe("far")
+    network.apply(router({}))
+    heard[0] = ""
+    expect(await run(() => !!network.boardOf("board-a")?.ip && levels(heard[0]).length > 0, 30)).toBe(true)
+  })
+})

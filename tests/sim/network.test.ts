@@ -184,7 +184,7 @@ describe("Wi-Fi settings", () => {
   const wanted = { ssid: "emul", password: "12345678" }
   const router = (patch: Partial<NetDoc["devices"][number]>): NetDoc => ({ ...DEFAULT_NETWORK, devices: DEFAULT_NETWORK.devices.map((d) => (d.id === "router" ? { ...d, ...patch } : d)) })
   it("say why a board cannot join, and one step puts it right", () => {
-    for (const [patch, why] of [[{ password: "87654321" }, "password"], [{ password: "12345678", band: "5" }, "band"], [{ password: "12345678", generation: "2" }, "band"], [{ password: "12345678", generation: "7", band: "6", security: "wpa3" }, "band"], [{ password: "12345678", security: "wpa3" }, "wpa3"]] as const) {
+    for (const [patch, why] of [[{ password: "87654321" }, "password"], [{ password: "12345678", band: "5" }, "band"], [{ password: "12345678", generation: "2" }, "band"], [{ password: "12345678", generation: "7", band: "6", security: "wpa3" }, "band"], [{ password: "12345678", security: "wpa3" }, "wpa3"], [{ password: "12345678", distance: 600 }, "far"]] as const) {
       const net = router(patch)
       expect(mismatch(net, wanted)?.why).toBe(why)
       expect(mismatch(provided(net, wanted, new Set(["router"]), "new"), wanted)).toBeNull()
@@ -205,6 +205,8 @@ describe("Wi-Fi settings", () => {
     const back = (net: NetDoc) => checkedNetwork(JSON.parse(JSON.stringify(net)))!.devices[0]
     expect(back(router({ password: "12345", security: "wep", band: "both", channel: 1 }))).toMatchObject({ password: "12345", security: "wep", band: "both", channel: 1 })
     expect(back(router({ password: "12345", security: "wpa2" })).password).toBeUndefined()
+    expect(back(router({ distance: 40, interference: "heavy" }))).toMatchObject({ distance: 40, interference: "heavy" })
+    for (const bad of [{ distance: -1 }, { distance: 5000 }, { interference: "storm" }]) expect(Object.keys(back(router(bad as object)))).not.toContain(Object.keys(bad)[0])
   })
 })
 

@@ -15,6 +15,7 @@ import { EVERYONE, hops, phoneId, wirelessId, type Network, type PacketRow, type
 import { formatIp } from "@/net/packet"
 import { BAND_LABELS, bandOf, DEFAULT_GENERATION, GENERATIONS, generationOf, has24, type Band, type Generation } from "@/net/generations"
 import type { Security } from "@/net/security"
+import { DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, quality, routerLevel } from "@/net/signal"
 import { Browser } from "./Browser"
 import { browsingComputer, viewers } from "./browsing"
 import { PACKET_COLORS } from "./packet-colors"
@@ -521,7 +522,7 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
   }
   const security = securityOf(device)
   const band = bandOf(device)
-  const [more, setMore] = React.useState(!!(device.generation || device.band || device.channel))
+  const [more, setMore] = React.useState(!!(device.generation || device.band || device.channel || device.distance || device.interference))
   const tune = (patch: { generation?: Generation; band?: Band }) => {
     const next = { ...device, ...patch }
     onPatch({ ...patch, ...(bandOf(next) === "6" && security !== "wpa3" && { security: "wpa3", password: passwordProblem(device.password ?? "", "wpa3") ? FIRST_PASSWORD : device.password }) })
@@ -567,6 +568,12 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
                   <Choice label="Version" value={device.generation ?? DEFAULT_GENERATION} items={GENERATIONS} onChange={(generation) => tune({ generation: generation === DEFAULT_GENERATION ? undefined : generation, band: undefined })} />
                   <Choice label="Band" value={band} items={generationOf(device.generation).bands.map((b) => ({ value: b, label: BAND_LABELS[b], note: has24(b) ? undefined : b === "6" ? "WPA3 only. An ESP8266 cannot see it: its radio is 2.4 GHz." : "An ESP8266 cannot see it: its radio is 2.4 GHz." }))} onChange={(b) => tune({ band: b })} />
                   {has24(band) && <Choice label="Channel" value={String(device.channel ?? DEFAULT_CHANNEL)} items={CHANNEL_ITEMS} onChange={(n) => onPatch({ channel: Number(n) === DEFAULT_CHANNEL ? undefined : Number(n) })} />}
+                  {has24(band) && (
+                    <>
+                      <CheckedField label="Distance, m" value={String(device.distance ?? DEFAULT_DISTANCE)} hint={outOfReach(device.distance) ? "Too far: the boards cannot reach it." : `From the boards. ${formatDbm(routerLevel(device.distance))}, ${quality(routerLevel(device.distance))} signal.`} check={(text) => (/^\d+(\.\d+)?$/.test(text) && Number(text) >= 1 && Number(text) <= MAX_DISTANCE ? null : `1 to ${MAX_DISTANCE} metres.`)} onCommit={(text) => onPatch({ distance: Number(text) === DEFAULT_DISTANCE ? undefined : Number(text) })} />
+                      <Choice label="Interference" value={device.interference ?? "none"} items={INTERFERENCE} onChange={(value) => onPatch({ interference: value === "none" ? undefined : value })} />
+                    </>
+                  )}
                 </>
               )}
             </>
@@ -656,6 +663,8 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
   )
 }
 
+const formatDbm = (dbm: number) => `${String(dbm).replace("-", "−")} dBm`
+
 function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
   const Label = htmlFor ? "label" : "span"
   return (
@@ -702,11 +711,13 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, onProblem, nameOf }: { onUpdate?: Update; onPhone: (address: string) => void; nameOf: (id: string) => string; onProblem: () => void; board: WirelessBoard; doc: NetDoc; network: Network; running: boolean; onOpen?: (address: string) => void }) {
   const ip = network.boardOf(board.id)?.ip
   const joined = network.boardOf(board.id)
+  const signal = network.signalOf(board.id)
   const router = doc.devices.find((d) => d.kind === "router" && (joined ? d.id === joined.ap : d.wifi !== false))
   if (joined)
     return (
       <>
         <Row label="Wi-Fi">{router ? `${ssidOf(router)}, ${SECURITY.find((s) => s.value === (securityOf(router) ?? "open"))!.label}` : "—"}</Row>
+        {signal !== null && <Row label="Signal">{formatDbm(signal)}, {quality(signal)}</Row>}
         <Row label="Address">{joined.ip ?? "none yet"}</Row>
         {network.nameOf(board.id) && <Row label="Name">{network.nameOf(board.id)}</Row>}
         <Row label="MAC">{joined.mac}</Row>

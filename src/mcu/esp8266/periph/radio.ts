@@ -60,13 +60,13 @@ export class Radio {
   private status = 0
   expiry = Infinity
   dropped = 0
-  onTransmit: (frame: Uint8Array) => void = () => {}
+  onTransmit: (frame: Uint8Array, mbps?: number) => void = () => {}
   onReset: () => void = () => {}
   onTune: () => void = () => {}
   private tuned = 0
   passwordOf: (ssid: Uint8Array) => string = () => ""
   ownPasswordOf: (ssid: Uint8Array) => string = () => ""
-  acknowledged: (frame: Uint8Array) => boolean = () => true
+  acknowledged: (frame: Uint8Array, mbps?: number) => boolean = () => true
   private beat: { us: number; run: () => void } | null = null
   private beatAt = Infinity
   private readonly keys = new Map<number, Protection>()
@@ -151,13 +151,16 @@ export class Radio {
     this.plan()
   }
 
+  private rateOf(queue: number) {
+    return RATE_MBPS[((this.regs.get(TX_LENGTH - queue * TX_STRIDE) ?? 0) >> 12) & 15]
+  }
   private start(queue: number) {
     if (this.sending) {
       this.waiting.push({ queue })
       return
     }
     const length = (this.regs.get(TX_LENGTH - queue * TX_STRIDE) ?? 0) & 0xfff
-    const rate = RATE_MBPS[((this.regs.get(TX_LENGTH - queue * TX_STRIDE) ?? 0) >> 12) & 15]
+    const rate = this.rateOf(queue)
     this.sending = { queue, at: this.soc.apb + (PREAMBLE_US + (length * 8) / rate) * TICKS_PER_US }
     this.plan()
   }
@@ -168,12 +171,12 @@ export class Radio {
     if (word & TX_GO) {
       this.regs.set(at, word & ~TX_GO)
       const frame = this.collect(DESCRIPTOR_BASE | (word & 0x3ffff))
-      this.status = (queue << 12) | (frame && frame.length > FCS && !(frame[4] & 1) && !this.acknowledged(frame) ? NO_ACK << 28 : 0)
+      this.status = (queue << 12) | (frame && frame.length > FCS && !(frame[4] & 1) && !this.acknowledged(frame, this.rateOf(queue)) ? NO_ACK << 28 : 0)
       this.raise(RADIO_IRQ.TX_STARTED | RADIO_IRQ.TX_DONE)
       if (frame && frame.length > FCS) {
         const plain = frame.subarray(0, -FCS)
         const keys = plain[1] & PROTECTED ? this.keyFor(plain, 4) : null
-        this.onTransmit(keys ? seal(keys, plain) : plain)
+        this.onTransmit(keys ? seal(keys, plain) : plain, this.rateOf(queue))
       }
     }
     const queued = this.waiting.shift()
@@ -260,7 +263,7 @@ export class Radio {
       return
     }
     const flags = (Number(ours[0]) << 28) | (Number(ours[1]) << 29) | (Number(network[0]) << 30) | (Number(network[1]) << 31)
-    this.soc.write(into, ((rssi - NOISE_DBM) & 255) | (Number((frame[4] & 1) === 1) << 12) | (((frame.length + FCS) & 0xfff) << 16) | flags, 4)
+    this.soc.write(into, Math.min(255, Math.max(0, rssi - NOISE_DBM)) | (Number((frame[4] & 1) === 1) << 12) | (((frame.length + FCS) & 0xfff) << 16) | flags, 4)
     this.soc.write(into + 4, 0, 4)
     this.soc.write(into + 8, 0, 4)
     for (let i = 0; i < frame.length; i++) this.soc.write(into + RX_HEADER + i, frame[i], 1)

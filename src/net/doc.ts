@@ -1,10 +1,11 @@
 import { formatIp, parseIp } from "./packet"
 import { bandOf, GENERATIONS, generationOf, has24, type Band, type Generation } from "./generations"
 import { cleanName } from "./shelf"
+import { DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, type Interference } from "./signal"
 import { isSecurity, wepKey, type Security } from "./security"
 
 export type NetKind = "router" | "switch" | "computer"
-export type NetDevice = { id: string; kind: NetKind; name: string; x: number; y: number; ip?: string; mask?: string; gateway?: string; dhcp?: boolean; mqtt?: boolean; poolStart?: string; poolSize?: number; wifi?: boolean; ssid?: string; password?: string; security?: Security; band?: Band; generation?: Generation; channel?: number; server?: boolean; files?: NetFile[] }
+export type NetDevice = { id: string; kind: NetKind; name: string; x: number; y: number; ip?: string; mask?: string; gateway?: string; dhcp?: boolean; mqtt?: boolean; poolStart?: string; poolSize?: number; wifi?: boolean; ssid?: string; password?: string; security?: Security; band?: Band; generation?: Generation; channel?: number; distance?: number; interference?: Interference; server?: boolean; files?: NetFile[] }
 export type NetFile = { name: string; data: string }
 export type NetCable = { id: string; a: string; aPort: number; b: string; bPort: number }
 export type NewCable = Omit<NetCable, "aPort" | "bPort"> & { aPort?: number; bPort?: number }
@@ -167,11 +168,11 @@ export const CHANNELS = Array.from({ length: 13 }, (_, i) => i + 1)
 export const on24 = (d: NetDevice) => d.kind === "router" && d.wifi !== false && has24(bandOf(d))
 
 export type WantedNetwork = { ssid: string; password: string }
-export type Obstacle = "missing" | "password" | "band" | "wpa3"
+export type Obstacle = "missing" | "password" | "band" | "wpa3" | "far"
 export type Wanted = WantedNetwork & { router: string | null; why: Obstacle }
 export function mismatch(net: NetDoc, { ssid, password }: WantedNetwork): Wanted | null {
   const named = net.devices.filter((d) => d.kind === "router" && d.wifi !== false && ssidOf(d) === ssid)
-  const obstacle = (r: NetDevice): Obstacle | null => (!on24(r) ? "band" : securityOf(r) === "wpa3" ? "wpa3" : (r.password ?? "") !== password ? "password" : null)
+  const obstacle = (r: NetDevice): Obstacle | null => (!on24(r) ? "band" : securityOf(r) === "wpa3" ? "wpa3" : (r.password ?? "") !== password ? "password" : outOfReach(r.distance) ? "far" : null)
   const first = named.at(0)
   if (!first) return { ssid, password, router: null, why: "missing" }
   if (named.some((r) => !obstacle(r))) return null
@@ -185,7 +186,7 @@ const fitting = (password: string, now: Security | undefined): Security | undefi
 export function provided(net: NetDoc, { ssid, password }: WantedNetwork, busy: ReadonlySet<string>, id: string): NetDoc {
   const found = mismatch(net, { ssid, password })
   if (!found) return net
-  const wifiFor = (r?: NetDevice) => ({ ssid, password: password || undefined, security: fitting(password, r?.security), wifi: undefined, ...(r && !on24(r) && (generationOf(r.generation).bands.includes("both") ? { band: "both" as const } : { band: undefined, generation: undefined })) })
+  const wifiFor = (r?: NetDevice) => ({ ssid, password: password || undefined, security: fitting(password, r?.security), wifi: undefined, ...(r && outOfReach(r.distance) && { distance: undefined }), ...(r && !on24(r) && (generationOf(r.generation).bands.includes("both") ? { band: "both" as const } : { band: undefined, generation: undefined })) })
   if (found.router) return changed(net, found.router, wifiFor(net.devices.find((d) => d.id === found.router)))
   const routers = net.devices.filter((d) => d.kind === "router")
   const idle = routers.find((r) => !busy.has(r.id))
@@ -225,6 +226,8 @@ function radioOf(d: Record<string, unknown>): Partial<NetDevice> {
     ...(GENERATIONS.some((g) => g.value === d.generation) && { generation: d.generation as Generation }),
     ...(GENERATIONS.some((g) => g.bands.includes(d.band as Band)) && { band: d.band as Band }),
     ...(CHANNELS.includes(d.channel as number) && d.channel !== DEFAULT_CHANNEL && { channel: d.channel as number }),
+    ...(typeof d.distance === "number" && d.distance >= 1 && d.distance <= MAX_DISTANCE && d.distance !== DEFAULT_DISTANCE && { distance: d.distance }),
+    ...(d.interference !== "none" && INTERFERENCE.some((i) => i.value === d.interference) && { interference: d.interference as Interference }),
   }
 }
 export function checkedNetwork(value: unknown): NetDoc | undefined {

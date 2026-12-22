@@ -9,6 +9,7 @@ const WHY: Record<Obstacle, (ssid: string) => { title: string; detail: string; f
   missing: (ssid) => ({ title: `no Wi-Fi “${ssid}”`, detail: "Its sketch looks for this network, and there is no such network on the bench.", fix: "Create it with the name and password from the sketch.", action: "Create this network" }),
   password: (ssid) => ({ title: `wrong password for “${ssid}”`, detail: "The sketch and the router have different passwords.", fix: "Give the router the sketch’s password.", action: "Use the sketch’s password" }),
   band: (ssid) => ({ title: `“${ssid}” is not on 2.4 GHz`, detail: "Its radio knows no other band.", fix: "Turn on 2.4 GHz on the router.", action: "Turn on 2.4 GHz" }),
+  far: (ssid) => ({ title: `“${ssid}” is too far away`, detail: "The router does not hear the board at this distance.", fix: "Bring the router closer.", action: "Bring it closer" }),
   wpa3: (ssid) => ({ title: `“${ssid}” takes WPA3 only`, detail: "It knows no protection newer than WPA2.", fix: "Let WPA2 devices in too.", action: "Allow WPA2 too" }),
 }
 

@@ -1,7 +1,9 @@
 import { AccessPoint, macOf, TYPE, type ApConfig } from "./access-point"
+import { airtimeUs, bestRate, boardLevel, frameLoss, outOfReach, routerLevel, type Interference } from "./signal"
 import { Station } from "./station"
 
-export type ApOffer = ApConfig & { id: string }
+type Reach = { distance?: number; interference?: Interference }
+export type ApOffer = ApConfig & Reach & { id: string }
 export type AirMessage =
   | { t: "hello"; board: string }
   | { t: "offers"; offers: ApOffer[] }
@@ -35,10 +37,10 @@ export function openAir(name: string): AirLine {
 
 export interface StationRadio {
   receive(frame: Uint8Array, rssi: number, delayUs: number): void
-  onTransmit: (frame: Uint8Array) => void
+  onTransmit: (frame: Uint8Array, mbps?: number) => void
   onReset: () => void
   onTune: () => void
-  acknowledged: (frame: Uint8Array) => boolean
+  acknowledged: (frame: Uint8Array, mbps?: number) => boolean
   passwordOf(ssid: Uint8Array): string
   ownPasswordOf(ssid: Uint8Array): string
   readonly channel: number
@@ -50,6 +52,8 @@ export interface StationRadio {
 
 const RSSI = -45
 const TURNAROUND_US = 300
+const TRIES = 7
+const FORGET_US = 10_000_000
 const GUEST_WAIT_US = 1_000_000
 const PROBE_REQUEST = 0x40
 const SSID_AT = 36
@@ -80,19 +84,24 @@ export class BoardAir {
   private readonly spots = new Map<string, string>()
   private readonly beacons = new Map<string, { channel: number; frame: Uint8Array }>()
   private guest: Station | null = null
+  private readonly reach = new Map<string, Reach>()
+  private readonly lostAt = new Map<string, number>()
+  private arrived = true
+  private seed: number
 
   constructor(board: string, line: AirLine, radio: StationRadio) {
     this.board = board
     this.line = line
     this.radio = radio
-    radio.onTransmit = (frame) => {
+    this.seed = [...board].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 0x01000193), 0x811c9dc5) || 1
+    radio.onTransmit = (frame, mbps) => {
       this.sought(frame)
       this.answered(frame)
-      for (const p of this.points.values()) if (this.near(p)) p.heard(frame, radio.timeUs)
+      for (const [id, p] of this.points) if (this.near(p) && (p.config.bssid === macOf(frame, 4) ? this.arrived : this.carries(id, mbps))) p.heard(frame, radio.timeUs)
       this.spread(frame)
     }
     radio.onTune = () => this.tell()
-    radio.acknowledged = (frame) => this.reached(macOf(frame, 4))
+    radio.acknowledged = (frame, mbps) => this.reached(macOf(frame, 4), mbps)
     radio.onReset = () => this.forget()
     line.listen((m) => this.take(m))
     line.post({ t: "hello", board })
@@ -118,9 +127,21 @@ export class BoardAir {
     this.tuned = now
     this.line.post({ t: "tuned", board: this.board, channel, addresses })
   }
-  private reached(mac: string) {
+  private chance() {
+    let x = this.seed
+    x ^= x << 13
+    x ^= x >>> 17
+    x ^= x << 5
+    this.seed = x | 0
+    return (x >>> 0) / 2 ** 32
+  }
+  private carries(ap: string, mbps?: number) {
+    const { distance, interference } = this.reach.get(ap) ?? {}
+    return this.chance() >= frameLoss(boardLevel(distance, mbps), mbps ?? 1, interference)
+  }
+  private reached(mac: string, mbps?: number) {
     if (this.guest?.mac === mac) return true
-    for (const p of this.points.values()) if (p.config.bssid === mac && this.near(p)) return true
+    for (const [id, p] of this.points) if (p.config.bssid === mac && this.near(p)) return (this.arrived = this.carries(id, mbps))
     for (const p of this.peers.values()) if (p.channel === this.radio.channel && p.addresses.includes(mac)) return true
     return false
   }
@@ -229,20 +250,45 @@ export class BoardAir {
       p.dismiss()
       this.points.delete(id)
     }
-    for (const { id, ...config } of offers) if (!this.points.has(id)) this.points.set(id, this.open(id, config))
+    this.reach.clear()
+    for (const { id, distance, interference, ...config } of offers) {
+      this.reach.set(id, { distance, interference })
+      if (!this.points.has(id)) this.points.set(id, this.open(id, config))
+    }
     const first = this.points.values().next().value
     this.radio.every = first
       ? {
           us: first.beaconUs,
           run: () => {
+            this.forgetFar()
             if (this.radio.listening) for (const p of this.points.values()) if (this.near(p)) p.beacon(this.radio.timeUs)
           },
         }
       : null
   }
+  private forgetFar() {
+    const now = this.radio.timeUs
+    for (const [id, p] of this.points) {
+      if (!p.stations.size || !outOfReach(this.reach.get(id)?.distance)) this.lostAt.delete(id)
+      else if (now - (this.lostAt.get(id) ?? now) >= FORGET_US) {
+        p.drop()
+        this.line.post({ t: "left", board: this.board })
+      } else if (!this.lostAt.has(id)) this.lostAt.set(id, now)
+    }
+  }
+  private sendDown(id: string, p: AccessPoint, frame: Uint8Array) {
+    if (!this.near(p)) return
+    const { distance, interference } = this.reach.get(id) ?? {}
+    const level = routerLevel(distance)
+    const everyone = (frame[4] & 1) === 1
+    const mbps = everyone || !(frame[0] & 0x0c) ? 1 : bestRate(level, p.config.onlyB)
+    const tries = everyone ? 1 : TRIES
+    for (let n = 1; n <= tries; n++)
+      if (this.chance() >= frameLoss(level, mbps, interference)) return this.radio.receive(frame, level, TURNAROUND_US + Math.round(n * airtimeUs(frame.length, mbps)))
+  }
   private open(id: string, config: ApConfig) {
     const p = new AccessPoint(config)
-    p.send = (frame) => this.near(p) && this.radio.receive(frame, RSSI, TURNAROUND_US)
+    p.send = (frame) => this.sendDown(id, p, frame)
     p.onEthernet = (frame) => this.line.post({ t: "up", board: this.board, ap: id, frame })
     p.onStation = (mac, joined) => this.line.post(joined ? { t: "joined", board: this.board, ap: id, mac } : { t: "left", board: this.board })
     return p
