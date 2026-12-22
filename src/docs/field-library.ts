@@ -1,7 +1,7 @@
 export const sharedParts = {
   Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText", "Soon"],
   Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"],
-  Connectors: ["DcConnector", "UsbConnector"],
+  Connectors: ["DcConnector", "TemporaryRibbon", "UsbConnector"],
   Controls: ["Joystick", "PushButton", "SlideSwitch"],
   Indicators: ["BicolourLed", "SmdLed"],
   Packages: ["IcPackage"],
@@ -14,7 +14,7 @@ export const sharedParts = {
 
 type PartName = typeof sharedParts[keyof typeof sharedParts][number]
 type PartPolicy = {
-  status: "approved" | "candidate"
+  status: "approved" | "candidate" | "temporary"
   requires?: readonly PartName[]
 }
 
@@ -24,13 +24,14 @@ export const partPolicies: Record<PartName, PartPolicy> = {
   BoardLogo: { status: "candidate" },
   BoardText: { status: "candidate" },
   Soon: { status: "candidate" },
-  Jumper: { status: "candidate", requires: ["Pin"] },
+  Jumper: { status: "approved", requires: ["Pin"] },
   Pin: { status: "approved" },
   PinHeader: { status: "approved", requires: ["Pin"] },
   DcConnector: { status: "approved" },
+  TemporaryRibbon: { status: "temporary", requires: ["Pin"] },
   UsbConnector: { status: "approved" },
-  Joystick: { status: "candidate" },
-  PushButton: { status: "candidate" },
+  Joystick: { status: "approved" },
+  PushButton: { status: "approved" },
   SolderBridge: { status: "approved" },
   ZeroOhmLink: { status: "approved" },
   ZeroOhmSelector: { status: "approved" },
@@ -66,5 +67,5 @@ export type AssemblyName = typeof assemblyNames[number]
 export const fieldGroups = {
   ...sharedParts,
   Symbols: ["IcSymbol"],
-  Assemblies: [] as AssemblyName[],
+  Assemblies: ["BoardAssembly"] as AssemblyName[],
 } as const

@@ -19,6 +19,18 @@ const mounted = (dimensions = ["Width (mm)", "Height (mm)"]) => ({
 })
 
 export const guides: Record<string, Guide> = {
+  BoardAssembly: {
+    purpose: "Inspect a board, try its controls and zoom out to check which details remain visible.",
+    rules: {
+      Movement: "Click the board to select it. Drag to move it or use the arrow keys. Click the grid or press Escape to clear selection.",
+      Zoom: "Scroll over the board or press plus or minus. Press 0 to restore the starting view.",
+      Rotation: "Press R to turn clockwise or Shift+R to turn back. Fit keeps the current angle.",
+      Focus: "Select a pin to dim distant groups. Choose All parts to compare the same view without filtering.",
+      Controls: "Hold a button or move the joystick. Click a jumper, switch, cable or LED to change its preview state.",
+      Scope: "These layouts use estimated positions. Soon marks reserved areas. The preview runs without firmware and leaves saved circuits unchanged.",
+    },
+    controls: { View: ["Board","Rotation","Detail","Field zoom (%)","Horizontal offset (px)","Vertical offset (px)"] },
+  },
   ChipCapacitor: {
     purpose: "Place a chip capacitor with two metal ends.",
     rules: {
@@ -265,11 +277,13 @@ export const guides: Record<string, Guide> = {
     rules: {
       Interaction: "Use Tab to reach a pair and Space or Enter to toggle it.",
       Routing: "The power block accepts one cap. Each column of the dual selector has its own cap.",
+      Signals: "Choose Dual selector to name all six posts. Count across each row from the top left before mirroring or rotation.",
       Access: "Use Double for two independent caps. Assign a contact to a post to reveal its pin when uncovered. See Open746I-C POWER JMP.",
     },
     controls: {
       Posts: ["Post layout", "Pitch (mm)", "Angle (°)", "Mirror", "Start fitted", "Left cap", "Right cap", "Second cap"],
       Contacts: ["Post 1", "Post 2", "Post 3", "Post 4", "Pair post 1", "Pair post 2", "Rail label", "Left label", "Right label", "Post label size (mm)"],
+      Signals: ["Show post labels", "Post 1 label", "Post 2 label", "Post 3 label", "Post 4 label", "Post 5 label", "Post 6 label", "Selector label size (mm)"],
       Label: label,
       View: ["Field zoom (%)", "Detail"],
     },
@@ -285,11 +299,11 @@ export const guides: Record<string, Guide> = {
   PinHeader: {
     purpose: "Choose a pin bank, then select a contact to inspect its signal and number.",
     rules: {
-      Labels: "Give each bank a visible name on a board. Leave it blank to inspect the contacts by themselves.",
+      Labels: "Match the name on the board. Leave the group name blank to keep only the contact labels.",
       Placement: "Bracket positions count from one and include both endpoints. Rotation and mirroring preserve the pinout.",
     },
     controls: {
-      Labels: ["Pin bank", "Group name", "Name position", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Label side", "Table lines", "Shared positions"],
+      Labels: ["Pin bank", "Group name", "Name position", "Name offset (cells)", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Label side", "Table lines", "Cell depths (cells)", "Shared positions"],
       Rows: ["Row names", "Row name position", "Pin numbers", "Pin 1 mark", "Row spacing (cells)"],
       View: ["Rotation", "Mirror", "Field zoom (%)"],
     },
@@ -338,6 +352,14 @@ export const guides: Record<string, Guide> = {
       Model: ["Model", "Pin numbers", "Wires", "Rotation (°)", "Mirror", "Zoom", "Text scale"],
       Display: ["Sample frame", "First line", "Second line"],
     },
+  },
+  TemporaryRibbon: {
+    purpose: "Inspect the P15 ribbon connector for the 7-inch LCD and touch panel on Open746I-C.",
+    rules: {
+      Pinout: "This temporary drawing uses the two rows of 20 contacts from the simulator. The board fixes the signal order.",
+      Selection: "Select a contact to read its signal. Select it again to clear the readout. Enter and Space work on a focused contact.",
+    },
+    controls: { View: ["Rotation", "Field zoom (%)"] },
   },
   UsbConnector: {
     purpose: "Select the USB socket to plug or unplug the cable.",

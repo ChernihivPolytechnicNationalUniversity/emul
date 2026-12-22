@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
+import { byModel } from "../../src/docs/boards/layouts"
 import { entries, openPage, visit } from "./library"
 
 let browser: Browser
@@ -21,7 +22,16 @@ beforeAll(async () => {
 })
 afterAll(async () => browser?.close())
 
-const padded = new Set(["field-boards-pcb", "field-contacts-pin", "field-contacts-pinheader"])
+const populated: Record<string,string> = {
+  "field-boards-pcb--boards":"open746i-c",
+  "field-contacts-pinheader--open-board":"open746i-c",
+  "field-controls-pushbutton--arduino-uno":"arduino-uno",
+  "field-contacts-pin--arduino-uno":"arduino-uno",
+  "field-boards-boardline--arduino-uno":"arduino-uno",
+  "field-indicators-smdled--arduino-nano":"arduino-nano",
+}
+
+const padded = new Set(["field-assemblies-boardassembly", "field-boards-pcb", "field-contacts-pin", "field-contacts-pinheader"])
 const comparisons: Record<string, string> = {
   "field-contacts-pin": "figure svg",
   "field-contacts-pinheader": "svg[data-header]",
@@ -47,6 +57,19 @@ for (const { id } of entries.filter(e => e.type === "story" && !e.id.endsWith("-
       }
     })
     expect(state).toEqual({ actions: [], layout: [wide ? "sb-main-padded" : "sb-main-centered"], invalid: false, animations: 0, visible: true })
+    const oldBoards = await root.locator("[data-def]").evaluateAll(nodes => nodes.map(n => n.getAttribute("data-def")!))
+    expect(oldBoards.filter(name => byModel.has(name))).toEqual([])
+    const model = populated[id]
+    if (model) {
+      const layout = byModel.get(model)!
+      const assembly = root.locator(`[data-assembly="${model}"]`)
+      await assembly.locator("[data-pcb]").first().waitFor()
+      expect(await root.locator("[data-def],.parts").count()).toBe(0)
+      expect(await assembly.locator("[data-pcb]").count()).toBe(layout.daughter ? 2 : 1)
+      expect(await assembly.locator("[data-ref]").evaluateAll(nodes => nodes.map(n => n.getAttribute("data-ref")).sort()))
+        .toEqual(layout.parts.map(p => p.ref).sort())
+      expect(await assembly.locator("[data-reserved]").count()).toBe(layout.soon.length)
+    }
     expect(await root.getByText("Reset preview", { exact: true }).count()).toBe(0)
     if (name === "comparison") {
       const selector = comparisons[base]

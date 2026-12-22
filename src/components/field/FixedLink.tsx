@@ -1,6 +1,7 @@
 import type { LinkShape, LinkSize, LinkTier, ZeroMark } from "@/schematic/fixed-link"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
+import { caseInput } from "./case-input"
 
 const paint = {
   soft: "var(--secondary)", ink: "var(--foreground)", edge: "var(--border)",
@@ -50,27 +51,9 @@ export function FixedLink(props: Drawing) {
     <g data-zero-ohm-selector={props["data-zero-ohm-selector"]} data-zero-ohm-link={props["data-zero-ohm-link"]}
       data-solder-bridge={props["data-solder-bridge"]} data-solder={props["data-solder-bridge"] && pair !== "open" ? pair : undefined}
       data-tier={tier} data-pair={pair} transform={`rotate(${angle})`}
-      role={onChange ? "button" : "img"} tabIndex={onChange ? 0 : undefined}
+      role={onChange ? "button" : "img"}
       aria-pressed={onChange ? active : undefined} aria-label={onChange ? name : name + ". " + pair}
-      className={onChange ? "case-control cursor-pointer touch-manipulation select-none" : undefined}
-      onPointerDown={event => {
-        if (!onChange) return
-        event.stopPropagation()
-        event.currentTarget.dataset.pointerFocus = ""
-      }}
-      onBlur={event => { delete event.currentTarget.dataset.pointerFocus }}
-      onClick={event => {
-        if (!onChange) return
-        event.stopPropagation()
-        onChange(!active)
-      }}
-      onKeyDown={event => {
-        delete event.currentTarget.dataset.pointerFocus
-        if (!onChange || (event.key !== "Enter" && event.key !== " ")) return
-        event.preventDefault()
-        event.stopPropagation()
-        if (!event.repeat) onChange(!active)
-      }}>
+      {...onChange && caseInput(() => onChange(!active))}>
       <g transform={`scale(${mirror ? -1 : 1} 1)`}>
         {shapes.map((shape, i) => <Feature key={i} shape={shape} />)}
       </g>

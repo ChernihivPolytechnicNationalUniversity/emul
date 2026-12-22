@@ -1,8 +1,9 @@
 import { useArgs, useEffect, useRef } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
+import { headerPlacements } from "@/schematic/pin-header"
 import preview from "../../../.storybook/preview"
 import { OpenHeaderBoard } from "./OpenHeaderBoard"
-import { headerBanks, headerPreset } from "./pin-header-controls"
+import { examples as banks, headerBanks, headerPreset } from "./pin-header-controls"
 import { BoardHeaders, HeaderBanks, HeaderConnections, HeaderLabels, HeaderNumbering, HeaderProgramming, HeaderTables, ModuleHeaders, PinHeaderPreview } from "./PinHeaderPreview"
 
 const examples = { layout: "padded" as const, controls: { disable: true } }
@@ -12,20 +13,22 @@ const meta = preview.meta({
   component: PinHeaderPreview,
   args: {
     name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
-    labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "",
+    labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "", depths: "", captionOffset: 0,
     rowNames: "", rowNamesAt: "End", stagger: false,
     rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, zoom: 100,
   },
   argTypes: {
     example: { name: "Pin bank", description: "Load the pinout, label positions and row names for a bank.", options: headerBanks, control: "select" },
     name: { name: "Group name", control: "text", description: "Leave empty to hide the name and bracket." },
-    placement: { name: "Name position", options: ["Bracket", "Start", "End"], control: "inline-radio", description: "Choose a range of pins or label the whole connector." },
+    placement: { name: "Name position", options: headerPlacements, control: "inline-radio", description: "Place the name beside the pins, at either end or on a bracket." },
+    captionOffset: { name: "Name offset (cells)", if: { arg: "placement", eq: "Side" }, control: { type:"number",step:.05 }, description: "Shift the name from the centre along the strip." },
     bracketStart: { name: "Bracket start", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Count from the top at 0°. Each position includes all rows." },
     bracketEnd: { name: "Bracket end", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Include this position. The bracket follows the pins through rotation." },
     labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "Long names shrink to fit. A table keeps the signals on one side." },
     stagger: { name: "Stagger labels", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Move every other label farther from the pins." },
     labelSide: { name: "Label side", options: ["Left","Right"], control: "inline-radio", description: "Place a table or a single list at 0°. Separate rows face outwards." },
     tableFrame: { name: "Table lines", if: { arg: "labels", eq: "Table" }, options: ["Outline","Grid","Open"], control: "inline-radio", description: "An outline marks changes between shared and separate cells." },
+    depths: { name: "Cell depths (cells)", if: { arg:"labels",eq:"Table" }, control:"text", description: "For a single strip, enter one depth per pin, separated by commas. Clear to restore uniform cells." },
     sharedPositions: { name: "Shared positions", if: { arg: "labels", eq: "Table" }, control: "text", description: "Use 1, 2 or 1-2 to share across rows. On a single strip, 6-7 joins neighbours. Clear to split." },
     rowNames: { name: "Row names", control: "text", description: "One name per strip, separated by commas. Shared signals need distinct row names." },
     rowNamesAt: { name: "Row name position", options: ["Start","End","Both"], control: "select", description: "Follows the first or last position as the header turns." },
@@ -44,8 +47,10 @@ const bank = meta.story({
     const previous = useRef(args.example)
     useEffect(() => {
       if (previous.current === args.example) return
+      const bank = banks[args.example]
+      const changePrint = bank.caption !== undefined || banks[previous.current].caption !== undefined
       previous.current = args.example
-      updateArgs(headerPreset(args.example))
+      updateArgs({ ...headerPreset(args.example), ...changePrint && { name:bank.caption ?? "", placement:bank.caption ? "Side" : "Bracket" } })
     }, [args.example, updateArgs])
     return <Story />
   }],
@@ -82,8 +87,8 @@ export const PrintedLabels = meta.story({
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelectorAll('[data-table]')).toHaveLength(5)
     const label = (n: number) => canvasElement.querySelector<SVGTextElement>(`[data-cell="EXT2-${n}"] text`)!
-    await expect(label(23)).toHaveTextContent("+5V_USB")
-    await expect(Number(label(23).getAttribute("font-size"))).toBeLessThan(Number(label(24).getAttribute("font-size")))
+    await expect(Array.from(canvasElement.querySelectorAll('[data-cell="EXT2-23"] text'), n => n.textContent)).toEqual(["+5V","USB"])
+    await expect(canvasElement.querySelector('[data-pin="EXT2-23"]')).toHaveAccessibleName(/\+5V_USB/)
     await expect(label(23).getBoundingClientRect().height).toBeLessThan(label(23).closest("[data-cell]")!.getBoundingClientRect().height - 1)
     await expect(canvasElement.querySelectorAll('[data-header="ETH"] [data-cell]')).toHaveLength(12)
     await expect(canvasElement.querySelectorAll('[data-header="SAI1"] [data-cell]')).toHaveLength(10)
@@ -106,6 +111,7 @@ export const Programming = meta.story({
   parameters: examples,
   render: () => <HeaderProgramming />,
   play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-header="JTAG"] :is([data-bracket],[data-table])')).toBeNull()
     for (const title of ["ICSP", "JTAG", "SWD"]) {
       await expect(canvasElement.querySelector(`[data-header="${title}"] [data-header-name]`)).toHaveTextContent(title)
     }
@@ -140,11 +146,11 @@ export const OpenBoard = meta.story({
   render: () => <OpenHeaderBoard />,
   play: async ({ globals, canvasElement, canvas, userEvent }) => {
     if (!globals.exercise) return
-    await expect(canvasElement.querySelectorAll("[data-connector] [data-pin]")).toHaveLength(358)
-    await userEvent.click(canvas.getByRole("button", { name: "I2C (P4)" }))
-    await expect(canvasElement.querySelector("[data-header]")).toHaveAttribute("data-header", "I2C")
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-part=PinHeader] [data-pin]")).toHaveLength(358))
+    await userEvent.click(canvasElement.querySelector('[data-ref="base:P4"] [data-pin]')!)
+    await expect(canvasElement.querySelector("[data-header-detail] [data-header]")).toHaveAttribute("data-header", "I2C")
     await userEvent.selectOptions(canvas.getByRole("combobox"), "CN2")
-    await expect(canvasElement.querySelector("[data-header]")).toHaveAttribute("data-header", "POWER")
+    await expect(canvasElement.querySelector("[data-header-detail] [data-header]")).toHaveAttribute("data-header", "POWER")
   },
 })
 

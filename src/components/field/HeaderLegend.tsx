@@ -3,14 +3,14 @@ import type { headerTableLayout, rangeLayout } from "./header-legend"
 const line = { stroke: "var(--border)", strokeWidth: 1, vectorEffect: "non-scaling-stroke", fill: "none" }
 
 export function HeaderLegend({ layout, grid, selected }: {
-  layout: ReturnType<typeof headerTableLayout>
+  layout: ReturnType<typeof headerTableLayout> & { start?: number }
   grid: number
   selected?: string
 }) {
   const { x,w,count,lane,frame,borders,partitions,cells } = layout
-  return <g data-table={frame} transform={`translate(${x} 0)`}>
+  return <g data-table={frame} transform={`translate(${x} ${layout.start ?? 0})`}>
     {frame !== "Open" && <>
-      <rect width={w} height={count} rx={0.2} {...line} className="fill-background" />
+      <rect width={w} height={count} rx={0.2} {...line} fill="var(--header-surface, var(--background))" />
       {borders && <path d={borders} {...line} />}
       {partitions && <path data-partition="" d={partitions} {...line} />}
     </>}

@@ -41,12 +41,15 @@ describe("Silkscreen", () => {
     }
   })
 
-  it("places ink inside the substrate mask and outline clip, below the opening rims", () => {
+  it("clips ink to the Uno outline and all mounting holes below the opening rims", () => {
     const html = image(12)
     const ink = html.indexOf("data-silkscreen")
     expect.soft(ink).toBeGreaterThan(html.indexOf("data-perimeter"))
     expect.soft(ink).toBeLessThan(html.indexOf("data-opening"))
-    expect.soft(html.slice(0, ink)).toMatch(/<g mask="[^"]+" pointer-events="none">.*<g clip-path="[^"]+">/)
+    const cuts = html.match(/<clipPath id="([^"]+-cuts)"><path clip-rule="evenodd" d="([^"]+)"/)!
+    expect(cuts[2].split("M").length-1).toBe(boardProfiles["Arduino Uno"].openings.length+1)
+    expect.soft(html.slice(0, ink)).toContain('<g clip-path="url(#'+cuts[1]+')" pointer-events="none">')
+    expect.soft(html.slice(0, ink)).toMatch(/<g clip-path="url\(#[^"]+-edge\)">/)
     expect.soft(html).toContain('data-contacts="POWER-6 POWER-7"')
     expect.soft(html).not.toMatch(/tabindex|role="button"|data-pin=/i)
   })

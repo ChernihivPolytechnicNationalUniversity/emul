@@ -6,7 +6,7 @@ import { examples, type headerPreset } from "./pin-header-controls"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { weactBlackpillF411 } from "@/schematic/components/weact-blackpill"
 import { GRID } from "@/schematic/grid"
-import { contactNumber, orientHeader, validateHeader, validHeaderSpan, type Header, type HeaderPin, type HeaderRotation, type Numbering } from "@/schematic/pin-header"
+import { contactNumber, orientHeader, orientPlacement, validateHeader, validHeaderSpan, type Header, type HeaderPin, type HeaderPlacement, type HeaderRotation, type Numbering } from "@/schematic/pin-header"
 import { BoardHeaderDetail } from "./OpenHeaderBoard"
 import { PinHeader } from "./PinHeader"
 import { boardHeaders, cortexDebug, headerExample, moduleHeaders, oneWire, powerBanks, servoBank, xmega, type HeaderExample } from "./pin-header-catalogue"
@@ -17,7 +17,7 @@ const uno = headerExample(arduinoUno, "POWER")
 type Preset = ReturnType<typeof headerPreset>
 type Controls = { example: keyof typeof examples } & Preset & {
   name?: string
-  placement: "Bracket" | "Start" | "End"
+  placement: HeaderPlacement
   stagger: boolean
   rotation: HeaderRotation
   mirror: boolean
@@ -54,7 +54,7 @@ function HeaderDemo(props: Controls) {
   const invalid = span && !validHeaderSpan(span, count)
   const names = rowNames?.trim() ? rowNames.split(",").map(s => s.trim()) : undefined
   const base: Header = {
-    ...source, table: undefined, rowPitch, labelSide, span: invalid ? undefined : span,
+    ...source, table: undefined, rowPitch, labelSide, span: invalid ? undefined : span, captionOffset:props.captionOffset,
     rowNames: names, rowNamesAt, rowNamesAcross: source.rowNamesAcross && names?.every(n => n.length === 1),
     stagger: labels === "Inline" && props.stagger,
   }
@@ -66,7 +66,12 @@ function HeaderDemo(props: Controls) {
     warning = `Use ${source.rows.length} distinct row names, separated by commas.`
   }
   if (labels === "Table") {
-    base.table = { ...source.table, side: labelSide, frame: tableFrame, merge: [] }
+    const depths = props.depths?.trim() ? props.depths.split(",").map(Number) : undefined
+    base.table = { ...source.table, side: labelSide, frame: tableFrame, merge: [], depths:undefined }
+    if (depths) {
+      if (base.rows.length === 1 && depths.length === count && depths.every(d => d > 0 && d <= 10)) base.table.depths = depths
+      else warning = `Use a single strip with ${count} depths greater than zero and at most 10 cells.`
+    }
     try {
       const merge = sharedGroups(source,sharedPositions ?? "")
       validateHeader({ ...base, table: { ...base.table, merge } })
@@ -76,7 +81,7 @@ function HeaderDemo(props: Controls) {
     }
   }
   const header = orientHeader(base, rotation, mirror)
-  const position = placement === "Bracket" || rotation === 0 || rotation === 270 ? placement : placement === "Start" ? "End" : "Start"
+  const position = orientPlacement(placement,rotation)
   const pick = (p: HeaderPin) => select(pin?.id === p.id ? undefined : p)
   const details = pin && [...new Set([pin.id, pin.signal ?? pin.label, pin.mcu, pin.secondaryLabel].filter(Boolean))]
   return <div className="text-center text-sm">

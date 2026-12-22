@@ -1,17 +1,27 @@
 import type { PinDef } from "./types"
 
 export const HEADER_LANE_CELLS = 1.8
+export const HEADER_FONT_CELLS = .59
 
 export type HeaderPin = Pick<PinDef, "id" | "label" | "secondaryLabel" | "connectorPin" | "signal" | "mcu" | "fn"> & {
   kind: PinDef["kind"] | "key"
 }
 export type HeaderRotation = 0 | 90 | 180 | 270
+export const headerPlacements = ["Bracket","Side","Start","End"] as const
+export type HeaderPlacement = typeof headerPlacements[number]
+
+export function orientPlacement(placement: HeaderPlacement, rotation: HeaderRotation): HeaderPlacement {
+  if (rotation !== 90 && rotation !== 180) return placement
+  return placement === "Start" ? "End" : placement === "End" ? "Start" : placement
+}
+
 export type Numbering = "Interleaved" | "Row by row" | "Serpentine"
 export type HeaderSide = "Left" | "Right"
 export type HeaderTable = {
   side: HeaderSide
   frame?: "Outline" | "Grid" | "Open"
-  labels?: Readonly<Record<string, string>>
+  labels?: Readonly<Record<string, string | null>>
+  depths?: readonly number[]
   merge?: readonly (readonly string[])[]
   dividers?: readonly (readonly [string,string])[]
 }
@@ -25,6 +35,9 @@ export function contactNumber(order: Numbering, rows: number, length: number, ro
 }
 export type Header = {
   name: string
+  caption?: string
+  captionOffset?: number
+  placement?: HeaderPlacement
   rows: readonly (readonly HeaderPin[])[]
   rowNames?: readonly string[]
   rowNamesAt?: "Start" | "End" | "Both"
@@ -55,6 +68,9 @@ export function validHeaderSpan([start, end]: NonNullable<Header["span"]>, lengt
 }
 
 function printCells(rows: Header["rows"], table: HeaderTable) {
+  const { depths } = table
+  if (depths && (rows.length !== 1 || depths.length !== rows[0].length ||
+    !Array.from(depths).every(d => Number.isFinite(d) && d > 0))) throw new Error("Expected one positive depth per position on a single strip")
   const pins = rows.flatMap((row,i) => row.map((pin,j) => ({ pin, i, j })))
   const byId = new Map(pins.map(entry => [entry.pin.id,entry]))
   const lookup = (id: string) => {
@@ -64,7 +80,7 @@ function printCells(rows: Header["rows"], table: HeaderTable) {
   }
   for (const [id,text] of Object.entries(table.labels ?? {})) {
     lookup(id)
-    if (text.split("\n").some(line => !line.trim())) throw new Error("Empty table label")
+    if (text !== null && text.split("\n").some(line => !line.trim())) throw new Error("Empty table label")
   }
   const text = (pin: HeaderPin) => table.labels && Object.hasOwn(table.labels,pin.id) ? table.labels[pin.id] : pin.label
   const used = new Set<string>()
@@ -84,7 +100,8 @@ function printCells(rows: Header["rows"], table: HeaderTable) {
         throw new Error("Conflicting table labels")
       used.add(pin.id)
     }
-    return { i,j,w,h,ids,lines: text(first).split("\n"), secondary: first.secondaryLabel }
+    if (depths && ys.some(y => depths[y] !== depths[j])) throw new Error("A merged cell cannot cross a step")
+    return { i,j,w,h,ids,lines: (text(first) ?? "").split("\n"), secondary: first.secondaryLabel }
   }
   const cells = (table.merge ?? []).map(ids => {
     if (ids.length < 2) throw new Error("A merge needs at least two contacts")
@@ -100,7 +117,9 @@ function printCells(rows: Header["rows"], table: HeaderTable) {
   return { ...table, cells, dividers }
 }
 
-export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges }: Header) {
+export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement }: Header) {
+  if (captionOffset !== undefined && !Number.isFinite(captionOffset)) throw new Error("Invalid header caption offset")
+  if (placement !== undefined && !headerPlacements.includes(placement)) throw new Error("Invalid header placement")
   if (!name.trim()) throw new Error("A header needs a visible name")
   const length = rows[0]?.length
   if (!length || rows.some(row => row.length !== length)) throw new Error(name + " needs a rectangular pin grid")
@@ -143,6 +162,8 @@ export function orientHeader(h: Header, rotation: HeaderRotation, mirror = false
   const rowNamesAt = h.rowNamesAt ?? "End"
   return {
     ...h,
+    placement: h.placement && orientPlacement(h.placement,rotation),
+    captionOffset: reversePins && h.captionOffset ? -h.captionOffset : h.captionOffset,
     orientation: horizontal ? "Horizontal" : "Vertical",
     rows: (reverseRows ? h.rows.toReversed() : h.rows).map(row => reversePins ? row.toReversed() : row),
     rowNames: reverseRows ? h.rowNames?.toReversed() : h.rowNames,
@@ -152,7 +173,7 @@ export function orientHeader(h: Header, rotation: HeaderRotation, mirror = false
     span: h.span && span(h.span),
     rowNamesAt: !reversePins || rowNamesAt === "Both" ? rowNamesAt : rowNamesAt === "End" ? "Start" : "End",
     ranges: h.ranges?.map(r => ({ ...r, side: side(r.side), span: span(r.span) })),
-    table: h.table && { ...h.table, side: side(h.table.side) },
+    table: h.table && { ...h.table, side: side(h.table.side), depths: reversePins ? h.table.depths?.toReversed() : h.table.depths },
   }
 }
 

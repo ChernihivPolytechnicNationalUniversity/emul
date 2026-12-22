@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { layouts as boards } from "../../src/docs/boards/layouts"
 import { expect, it } from "vitest"
 import { assemblyNames, fieldGroups, sharedParts } from "../../src/docs/field-library"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
@@ -7,11 +9,27 @@ import { entries } from "./library"
 const docs = entries.filter(e => e.type === "docs" && e.title.startsWith("Field/"))
 const layouts: Record<string, Layout> = {}
 const reviewedParts = new Map<string, readonly string[]>()
+const partsOnly = entries.filter(e => !e.title.startsWith("Field/Assemblies/"))
+const slugs = {
+  "arduino-uno": "arduino-uno", "arduino-nano": "arduino-nano", "weact-blackpill": "weact-blackpill",
+  "stm32f4-discovery": "stm-32-f-4-discovery", "nucleo-f429zi": "nucleo-f-429-zi",
+  "olimex-stm32-h405": "olimex-stm-32-h-405", "netduino-plus-2": "netduino-plus-2", "open746i-c": "open-746-i-c",
+}
+for (const key of Object.keys(boards) as (keyof typeof boards)[]) {
+  const { models, parts } = boards[key]
+  const inventory: Record<string,string> = JSON.parse(readFileSync(new URL("../sim/boards/" + key + ".json",import.meta.url),"utf8"))
+  const id = "field-assemblies-boardassembly--" + slugs[key]
+  layouts[id] = { models, parts: ["PCB",...parts.map(p => p.kind)] }
+  for (const model of models) reviewedParts.set(model,["PCB",...Object.values(inventory)])
+  it("matches every top-side designator and library component on " + key, () => {
+    expect(Object.fromEntries(parts.map(p => [p.ref,p.kind]))).toEqual(inventory)
+  })
+}
 
 it("publishes each Field component once in its functional group and keeps assemblies separate", () => {
   expect(assemblyNames).toEqual(["ModuleAssembly", "BoardAssembly"])
   expect(sharedParts).toEqual({
-    Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText", "Soon"], Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"], Connectors: ["DcConnector", "UsbConnector"],
+    Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText", "Soon"], Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"], Connectors: ["DcConnector", "TemporaryRibbon", "UsbConnector"],
     Controls: ["Joystick", "PushButton", "SlideSwitch"], Indicators: ["BicolourLed", "SmdLed"], Packages: ["IcPackage"],
     Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
     Protection: ["EsdSuppressor", "Fuse", "Varistor"],
@@ -32,7 +50,7 @@ it("keeps the reviewed composite peripherals distinct from boards, retired model
   expect(active.map(model => model.id).sort()).toEqual([...moduleModels].sort())
 })
 
-it.each(["PinHeader", "Jumper"])("requires the shared Pin inside %s, with Docs, Playground and examples", part => {
+it.each(["PinHeader", "Jumper", "TemporaryRibbon"])("requires the shared Pin inside %s, with Docs, Playground and examples", part => {
   checkParts([part], entries)
   const pin = "Field/Contacts/Pin"
   for (const missing of ["docs", "playground", "examples"]) {
@@ -61,7 +79,7 @@ for (const [name, model, wrong] of [
   }))
   const example = id + "example"
   const layout = { models: [model], parts: ["PCB", "PinHeader", "SmdLed", "SmdLed"] }
-  const published = [...entries, ...page]
+  const published = [...partsOnly, ...page]
   const evidence = { [example]: layout }
   const fixture = new Map([[model, ["PinHeader", "SmdLed", "PCB", "SmdLed"]]])
 
@@ -85,10 +103,10 @@ for (const [name, model, wrong] of [
   it(`requires a reviewed layout for every ${name} example and rejects empty or misplaced pages`, () => {
     checkAssemblies(published, evidence, fixture)
     expect(() => checkAssemblies(published, {}, fixture)).toThrow(/layout/)
-    expect(() => checkAssemblies(entries, evidence, fixture)).toThrow(/layout/)
-    expect(() => checkAssemblies([...entries, ...page.slice(0, 2)], {}, fixture)).toThrow(/example/)
-    expect(() => checkAssemblies([...entries, ...page.map(e => ({ ...e, title: "Field/Boards/" + name }))], evidence, fixture)).toThrow(/path/)
-    expect(() => checkAssemblies([...entries, { ...page[0], title: "Field/Assemblies/PinHeader" }], {}, fixture)).toThrow(/path/)
+    expect(() => checkAssemblies(partsOnly, evidence, fixture)).toThrow(/layout/)
+    expect(() => checkAssemblies([...partsOnly, ...page.slice(0, 2)], {}, fixture)).toThrow(/example/)
+    expect(() => checkAssemblies([...partsOnly, ...page.map(e => ({ ...e, title: "Field/Boards/" + name }))], evidence, fixture)).toThrow(/path/)
+    expect(() => checkAssemblies([...partsOnly, { ...page[0], title: "Field/Assemblies/PinHeader" }], {}, fixture)).toThrow(/path/)
   })
 
   it(`blocks ${name} with mismatched models, duplicate coverage or unready dependencies`, () => {

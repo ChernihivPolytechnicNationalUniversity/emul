@@ -76,7 +76,11 @@ export function checkAssemblies(entries: readonly Entry[], layouts: Record<strin
         if (!allowed.has(model) || covered.has(model)) throw Error(`Unexpected or duplicate model: ${model}`)
         covered.add(model)
       }
-      checkParts(parts, entries, true)
+      if (models.length === 1 && models[0] === "open746i-c" && name === "BoardAssembly") {
+        if (parts.filter(p => p === "TemporaryRibbon").length !== 1) throw Error("Expected one Open746I-C P15")
+        checkParts(["TemporaryRibbon"],entries)
+        checkParts([...parts.filter(p => p !== "TemporaryRibbon"),"Pin"],entries,true)
+      } else checkParts(parts, entries, true)
       if (parts.length < 2) throw Error(`Missing assembly parts for ${id}`)
       checkInventory(layout, reviewedParts)
       if (name === "BoardAssembly" && !parts.includes("PCB")) throw Error(`Missing PCB for ${id}`)

@@ -16,6 +16,7 @@ export type PinProps = {
   labelSize?: number
   inverted?: boolean
   pinId?: string
+  selected?: boolean
   connected?: boolean
   touching?: boolean
   junction?: boolean
@@ -25,7 +26,7 @@ export type PinProps = {
 
 export function Pin({
   definition, kind, x, y, grid, connected = false, touching = false, junction, switchContact, color,
-  label = "", secondaryLabel, labelAt = "right", labelSize = PIN_LABEL_CELLS, inverted, pinId,
+  label = "", secondaryLabel, labelAt = "right", labelSize = PIN_LABEL_CELLS, inverted, pinId, selected,
 }: PinProps) {
   const marker = pinMarker(definition, kind, connected, touching, color)
   const wireNode = isWireNode(definition, kind)
@@ -47,10 +48,12 @@ export function Pin({
       textAnchor={placement.anchor} dominantBaseline="middle"
       transform={placement.angle ? `rotate(${placement.angle} ${x + origin.x * grid} ${y + origin.y * grid})` : undefined}
       className={cn("pointer-events-none stroke-none font-mono", kind === "nc" ? "fill-muted-foreground" : "fill-foreground")}>
-      {label}
+      {secondaryLabel ? label + " " : label}
       {secondaryLabel && <tspan data-secondary-label="" x={x + origin.x * grid} dy={grid * labelSize * LABEL_LINE_HEIGHT}
         fontSize={grid * labelSize * SECONDARY_LABEL_SCALE}>{secondaryLabel}</tspan>}
     </text>}
+    {selected !== undefined && <circle cx={x} cy={y} r={grid*.36} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke"
+      className={selected ? "stroke-foreground" : "stroke-transparent group-focus-visible/pin:stroke-foreground"} />}
     {bar && <line data-overbar={pinId ?? label} x1={x + grid * bar[0].x} y1={y + grid * bar[0].y}
       x2={x + grid * bar[1].x} y2={y + grid * bar[1].y} strokeWidth={grid * labelSize * OVERBAR_WEIGHT_EM}
       className="pointer-events-none stroke-foreground" />}

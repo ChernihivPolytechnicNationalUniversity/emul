@@ -1,6 +1,7 @@
 import { slideShapes, type SlideCase, type SlideTier } from "@/schematic/slide-switch"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
+import { caseInput } from "./case-input"
 
 type Props = SlideCase & {
   name: string
@@ -21,26 +22,7 @@ export function SlideSwitch({ name, active, tier, angle = 0, mirror, label, minH
     <g data-slide-switch="" data-position={active ? "B" : "A"} data-tier={tier}
       transform={`rotate(${angle}) scale(${mirror ? -1 : 1} 1)`}
       role={onChange ? "switch" : "img"} aria-label={name} aria-checked={onChange ? active : undefined}
-      className={onChange ? "case-control cursor-pointer select-none touch-manipulation" : undefined}
-      tabIndex={onChange ? 0 : undefined}
-      onPointerDown={event => {
-        if (!onChange) return
-        event.currentTarget.dataset.pointerFocus = ""
-        event.stopPropagation()
-      }}
-      onBlur={event => { delete event.currentTarget.dataset.pointerFocus }}
-      onClick={event => {
-        if (!onChange) return
-        event.stopPropagation()
-        onChange(!active)
-      }}
-      onKeyDown={event => {
-        delete event.currentTarget.dataset.pointerFocus
-        if (!onChange || (event.key !== " " && event.key !== "Enter")) return
-        event.preventDefault()
-        event.stopPropagation()
-        if (!event.repeat) onChange(!active)
-      }}>
+      {...onChange && caseInput(() => onChange(!active))}>
       {onChange && <rect x={-hitWidth/2} y={-hitHeight/2} width={hitWidth} height={hitHeight} fill="transparent" />}
       {slideShapes(part, active, tier).map(({ role, x, y, width, height, ...paint }, i) =>
         <rect key={i} data-feature={role} x={x - width/2} y={y - height/2} width={width} height={height}

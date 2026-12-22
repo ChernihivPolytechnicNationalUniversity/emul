@@ -1,5 +1,5 @@
 import { useArgs, useEffect, useRef } from "storybook/preview-api"
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { WIRE_COLORS } from "@/schematic/wire-colors"
 import preview from "../../../.storybook/preview"
@@ -113,7 +113,7 @@ export const ArduinoUno = meta.story({
   parameters: comparison,
   render: () => <PinArduinoUno />,
   play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('[data-pin="POWER-1"] [data-nc]')).toBeInTheDocument()
+    await waitFor(() => expect(canvasElement.querySelector('[data-pin="POWER-1"] [data-nc]')).toBeInTheDocument())
     await expect(canvasElement.querySelectorAll("[data-nc]")).toHaveLength(1)
     await expect(canvasElement.querySelectorAll("[data-pin]")).toHaveLength(arduinoUno.pins.length)
   },

@@ -5,6 +5,7 @@ import { keypad4x4 } from "@/schematic/components/keypad"
 import { lcd1602 } from "@/schematic/components/lcd1602"
 import { LOGIC_ANALYSER } from "@/schematic/components/logic-analyser"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
+import { SILK } from "@/schematic/components/netduino-plus-2-art"
 import { nucleoF429zi } from "@/schematic/components/nucleo-f429zi"
 import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
 import { open746ic } from "@/schematic/components/open746i-c"
@@ -14,7 +15,7 @@ import { headerGrid, type Header, type HeaderPin, type HeaderTable } from "@/sch
 import type { ComponentDef, PinDef } from "@/schematic/types"
 
 export type HeaderExample = Header & { board: string; source: string; ref: string }
-type Legend = Pick<Header, "name" | "rowNames" | "rowNamesAt" | "rowNamesAcross" | "layout" | "span" | "table">
+type Legend = Pick<Header, "name" | "rowNames" | "rowNamesAt" | "rowNamesAcross" | "layout" | "span" | "table" | "placement" | "labelSide">
 
 function pairedTable(ref: string, side: HeaderTable["side"], shared: readonly number[], labels: Record<number,string> = {}): HeaderTable {
   const id = (n: number) => ref + "-" + n
@@ -54,13 +55,23 @@ const netduinoRows = {
   J6: ["NC","IOREF","RESET","3V3","5V","GND2","GND3","VIN"],
 }
 
+function netduinoStrip(ref: keyof typeof netduinoRows, labels: readonly string[], depths: number[], caption: string, captionOffset = 0): HeaderExample {
+  const ids = netduinoRows[ref]
+  const pins = netduinoPlus2.pins.filter(p => ids.includes(p.id))
+  const side = ref === "J4" || ref === "J2" ? "Left" : "Right"
+  return {
+    ...example(netduinoPlus2,ref,ref,pins), caption, captionOffset, placement:"Side", labelSide:side,
+    table:{ side,frame:"Grid",depths,labels:Object.fromEntries(ids.map((id,i) => [id,labels[i] || null])) },
+  }
+}
+
 function example(def: ComponentDef, ref: string, legend: string | Legend, pins: PinDef[]): HeaderExample {
   const { rows, ...geometry } = headerGrid(pins)
   return {
     board: def.id, source: def.name, ref, ...geometry, pitchMm: def.board ? 2.54 : undefined,
     ...typeof legend === "string" ? { name: legend, layout: "individual" as const } : legend,
     rows: rows.map(row => row.map(pin => {
-      if (def === open746ic && (ref === "P4" || ref === "CN2") && pin.label === "3V3") return { ...pin, label: "3.3V" }
+      if (def === open746ic && (ref === "P4" || ref === "P6" || ref === "CN2") && pin.label === "3V3") return { ...pin, label: "3.3V" }
       if (pin.label) return pin
       if (pin.kind === "nc") return { ...pin, label: "NC" }
       const rail = def === open746ic && ["P22", "P23", "P24"].includes(ref) && row.find(p => p.label)
@@ -77,19 +88,22 @@ function headers(def: ComponentDef, groups: Record<string, string | Legend>) {
 export const boardHeaders = [
   ...headers(arduinoUno, {
     POWER: { name: "POWER", layout: "individual", table: { side: "Right", frame: "Open", merge: [["POWER-6","POWER-7"]] } },
-    AD: "ANALOG IN", IOH: "DIGITAL", IOL: "DIGITAL", ICSP: "ICSP",
+    AD: { name: "ANALOG IN", layout: "individual", table: { side: "Right", frame: "Open" } },
+    IOH: "DIGITAL", IOL: "DIGITAL", ICSP: "ICSP",
   }),
   ...headers(arduinoNano, { J1: "J1", J2: "J2", J4: "ICSP" }),
   ...headers(weactBlackpillF411, { P1: "P1", P2: "P2", P3: "SWD" }),
   ...headers(stm32f4Discovery, { P1: "P1", P2: "P2" }),
   ...headers(nucleoF429zi, { CN7: "CN7", CN8: "CN8", CN9: "CN9", CN10: "CN10" }),
   ...headers(olimexStm32H405, {
-    JTAG: "JTAG",
+    JTAG: { name:"JTAG", layout:"individual", labelSide:"Left", placement:"Side" },
     EXT1: { name: "EXT1", layout: "individual", table: { side: "Right" } },
-    EXT2: { name: "EXT2", layout: "individual", table: { side: "Left" } },
+    EXT2: { name: "EXT2", layout: "individual", table: { side: "Left", labels: { "EXT2-23": "+5V\nUSB" } } },
   }),
-  ...Object.entries(netduinoRows).map(([ref, ids]) =>
-    example(netduinoPlus2, ref, ref, netduinoPlus2.pins.filter(p => ids.includes(p.id)))),
+  netduinoStrip("J2",SILK.low,Array(8).fill(1.2),"Digital I/O",-4.15),
+  netduinoStrip("J4",SILK.high,[1.2,1.2,1.2,1.65,1.2,1.2,1.2,1.2,1.2,1.2],""),
+  netduinoStrip("J5",SILK.analog,Array(6).fill(1.1),"Analog In"),
+  netduinoStrip("J6",SILK.power,[2.75,2.75,2.75,1.65,1.65,1.65,1.65,1.65],"Power",1.5),
   ...headers(open746ic, openLegends),
 ]
 
@@ -102,11 +116,12 @@ export const moduleHeaders = [
 
 export const headerExample = (board: ComponentDef, ref: string) => boardHeaders.find(h => h.board === board.id && h.ref === ref)!
 
-const strips = ["P23", "P24", "P22"].map(ref => headerExample(open746ic, ref))
+const strips = ["P23", "P24", "P22"].map(ref => headerExample(open746ic, ref).rows[0]
+  .map(pin => pin.label === "3V3" ? { ...pin, label: "3.3V" } : pin))
 
 export const powerBanks: HeaderExample = {
   board: open746ic.id, source: open746ic.name, ref: "P22–P24", name: "POWER",
-  layout: "strips", orientation: "Horizontal", rowNames: strips.map(h => h.ref), rows: strips.map(h => h.rows[0]), pitchMm: 2.54,
+  layout: "strips", orientation: "Horizontal", rowNames: strips.map(row => row[0].label), rows: strips, pitchMm: 2.54,
 }
 
 const channels = Array.from({ length: 8 }, (_, i) => String(i))

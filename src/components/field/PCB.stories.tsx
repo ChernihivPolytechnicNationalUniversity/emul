@@ -100,7 +100,10 @@ export const Profiles = meta.story({
   play: async ({ canvasElement }) => {
     const boards = canvasElement.querySelectorAll("[data-pcb]")
     await expect(boards).toHaveLength(11)
-    await expect(new Set(Array.from(boards, b => b.querySelector("mask")?.id)).size).toBe(11)
+    const edges = Array.from(boards, b => b.querySelector('clipPath[id$="-edge"]')!.id)
+    await expect(new Set(edges).size).toBe(11)
+    const ids = Array.from(canvasElement.querySelectorAll("defs [id]"), item => item.id)
+    await expect(new Set(ids).size).toBe(ids.length)
     await expect(canvasElement.querySelectorAll('[data-opening="Castellation"]')).toHaveLength(16)
   },
 })
@@ -117,7 +120,10 @@ export const Openings = meta.story({
     for (const board of canvasElement.querySelectorAll("[data-pcb]")) {
       const kind = board.querySelector("[data-opening]")!.getAttribute("data-opening")
       const closed = kind === "Blind via" || kind === "Tented via"
-      await expect(board.querySelectorAll("mask path")).toHaveLength(closed ? 0 : board.querySelectorAll("[data-opening]").length)
+      const round = board.querySelectorAll('[data-opening="Mount"]').length
+      const holes = board.querySelector('clipPath[id$="-cuts"] path')?.getAttribute("d")
+      await expect(holes ? holes.split("M").length-2 : 0).toBe(round)
+      await expect(board.querySelectorAll("mask path")).toHaveLength(closed ? 0 : board.querySelectorAll("[data-opening]").length-round)
     }
   },
 })
@@ -167,11 +173,14 @@ export const Zoom = meta.story({
 export const Boards = meta.story({
   name: "Board layouts",
   parameters: examples,
-  render: () => <Example title="Board layouts" description="Compare eight reference layouts. Click the substrate to toggle selection. Only Open746I-C includes components. Its mounts and the fourth Nucleo slot are photo estimates.">
+  render: () => <Example title="Board layouts" description="Compare the eight assemblies. Turn off Show assembly to inspect the physical outline and openings.">
     <PCBPreview />
   </Example>,
   play: async ({ globals, canvas, canvasElement, userEvent }) => {
     if (!globals.exercise) return
+    const toggle = canvas.getByRole("checkbox", { name: "Show assembly" })
+    await waitFor(() => expect(canvasElement.querySelector("[data-daughter]")).toBeInTheDocument())
+    await userEvent.click(toggle)
     const board = await canvas.findByRole("button", { name: "Select board" })
     const profile = canvas.getByRole("combobox", { name: "PCB profile" })
     const openings = () => canvasElement.querySelectorAll("[data-opening]")
@@ -184,6 +193,7 @@ export const Boards = meta.story({
     await expect(board).toHaveAttribute("aria-pressed", "false")
     await userEvent.selectOptions(profile, "Open746I-C")
     await waitFor(() => expect(openings()).toHaveLength(8))
-    profile.blur()
+    await userEvent.click(toggle)
+    toggle.blur()
   },
 })

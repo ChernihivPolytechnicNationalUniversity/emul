@@ -68,7 +68,7 @@ export async function readControls(root: Locator) {
 }
 
 export async function revealMountedFields(root: Locator) {
-  if (!await root.locator(".ref-preview [data-mounted-part]").count()) return
+  if (await root.locator(".ref-preview [data-assembly]").count() || !await root.locator(".ref-preview [data-mounted-part]").count()) return
   for (const [toggle, key] of [["showLabel", "caption"], ["showPrint", "first"]]) {
     const control = root.locator(`.field-controls [name="${toggle}"]`)
     if (!await control.isChecked()) await control.press("Space")

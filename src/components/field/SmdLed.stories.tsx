@@ -1,20 +1,18 @@
+import { controlsFor } from "@/docs/component-guides"
+import { BoardPreview } from "@/docs/boards/BoardAssembly"
 import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef } from "react"
 import { expect, waitFor } from "storybook/test"
-import { smdLed, smdLedColors, isSmdLed, LED_WIDTH_RATIO, type SmdLedColor, type SmdLedSpec } from "@/schematic/smd-led"
-import { arduinoNano } from "@/schematic/components/arduino-nano"
-import { partKey, type PartState, type PlacedObject } from "@/schematic/types"
+import { smdLed, smdLedColors, LED_WIDTH_RATIO, type SmdLedColor, type SmdLedSpec } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { SimStore } from "@/sim/sim-store"
 import { GRID } from "@/schematic/grid"
 import { LED_RATED_AMPS, ledLight } from "@/sim/led-light"
 import preview from "../../../.storybook/preview"
-import { ComponentView, Part } from "./ComponentView"
+import { SmdLed } from "./SmdLed"
 import { fieldDetail } from "./detail"
 import { useThemeName } from "./field-palette"
-import { PinLayer } from "./PinLayer"
 import { smdLedTiers, type SmdLedTier } from "./smd-led-detail"
 
 const nanoLength = 41 * MM_PER_CELL / 75
@@ -50,8 +48,7 @@ function Sample({ led, size, scale, caption }: { led: Example; size: number; sca
   return (
     <svg width={width} height={height} className="overflow-visible" viewBox={[(left + right - width / scale) / 2, (top + bottom - height / scale) / 2, width / scale, height / scale].join(" ")} role="img"
       aria-label={`${led.label || "LED"}, ${led.color}, ${+led.brightness.toFixed(2)}%, ${led.tier}`}>
-      <Part part={part} g={(cells) => cells * MM_PER_CELL} level={brightness / 100} ledTier={tier}
-        state={{}} mirror={false} textScale={1} partText={() => undefined} />
+      <SmdLed part={part} g={(cells) => cells * MM_PER_CELL} level={brightness / 100} tier={tier} partText={() => undefined} />
       <PartLabel print={print} />
     </svg>
   )
@@ -87,6 +84,7 @@ function renderPreview(args: Controls, mcd?: number, compare = true) {
 const meta = preview.meta({
   title: "Field/Indicators/SmdLed",
   component: Preview,
+  parameters: { controls: { include: [...controlsFor("SmdLed").include!, "Brightness (%)"] } },
   args: {
     ...labelDefaults, current: 5, vf: 2.1, color: "green", lengthMm: nanoLength, angle: 0, label: "PWR",
     active: true, brightness: 100, zoom: 100, tier: "auto",
@@ -271,46 +269,24 @@ export const Detail = meta.story({
   },
 })
 
-const nano = {
-  ...arduinoNano,
-  parts: arduinoNano.parts.map((part) => {
-    if (part.type !== "led" || isSmdLed(part)) return part
-    const color = colors.find((key) => smdLedColors[key] === part.color)
-    if (!color) throw new Error(`Unknown Nano LED colour for ${part.id}`)
-    return smdLed({ ...part, color, lengthMm: nanoLength })
-  }),
-}
-const object: PlacedObject = { id: "nano", def: nano.id, x: 0, y: 0 }
-const idle = new SimStore()
-const noop = () => {}
-
-function Nano({ zoom }: { zoom: number }) {
-  const grid = GRID * zoom / 100
-  const detail = fieldDetail(grid, 1, 1)
-  const [parts, setParts] = useState<Record<string, PartState>>({ [partKey(object.id, "PWR")]: { on: true } })
-  return (
-    <div className="relative mx-auto" style={{ width: nano.width * grid, height: nano.height * grid }}>
-      <ComponentView definition={nano} object={object} grid={grid} detail={detail} sim={idle}
-        sheeted={false} selected={false} parts={parts} onBodyPointerDown={noop} onBodyPointerMove={noop}
-        onBodyPointerUp={noop} onBodyContextMenu={noop} onPartChange={(id, part, patch) => {
-          setParts((current) => ({ ...current, [partKey(id, part)]: patch }))
-        }} />
-      <PinLayer definition={nano} objects={[object]} grid={grid} detail={detail}
-        selected={new Set()} contacts={new Map()} connected={() => false}
-        onPinPointerDown={noop} onPinPointerMove={noop} onPinPointerUp={noop} />
-    </div>
-  )
-}
-
 export const ArduinoNano = meta.story({
-  args: { zoom: 125 },
+  args: { zoom: 0 },
+  argTypes: { zoom: { description: "Zero fits the entire assembly.", control: { type: "range", min: 0, max: 300, step: 5 } } },
   parameters: { controls: { include: ["Field zoom (%)"] } },
-  render: ({ zoom }) => <div className="p-8"><Nano zoom={zoom} /></div>,
+  render: ({ zoom }) => <BoardPreview model="arduino-nano" zoom={zoom} lit="PWR" />,
   play: async ({ globals, canvasElement, userEvent, args }) => {
     if (!globals.exercise) return
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-led]")).toHaveLength(4))
     const lamps = [...canvasElement.querySelectorAll<SVGElement>("[data-led]")]
     await expect(lamps.map((lamp) => lamp.dataset.led)).toEqual(["L", "PWR", "RXLED", "TXLED"])
-    const tier = fieldDetail(GRID, args.zoom / 100, 1).ledTier
+    const view = canvasElement.querySelector<SVGGElement>("[data-board-view]")!
+    const tier = fieldDetail(MM_PER_CELL, view.transform.baseVal.getItem(1).matrix.a, 1).ledTier
+    if (!args.zoom) {
+      const frame = view.ownerSVGElement!.getBoundingClientRect()
+      const board = view.getBoundingClientRect()
+      await expect(board.top).toBeGreaterThanOrEqual(frame.top)
+      await expect(board.bottom).toBeLessThanOrEqual(frame.bottom)
+    }
     for (const lamp of lamps) await expect(lamp.dataset.tier).toBe(tier)
     const power = lamps[1]
     const glow = () => Number(power.style.getPropertyValue("--led-glow"))

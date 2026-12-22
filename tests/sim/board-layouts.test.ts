@@ -1,0 +1,208 @@
+import { expect, it } from "vitest"
+import { CATALOGUE } from "../../src/schematic/catalogue.gen"
+import { smdLedColors } from "../../src/schematic/smd-led"
+import { assemblyHeader, readBoard, sourceFor } from "../../src/docs/boards/model"
+import { byModel, layouts } from "../../src/docs/boards/layouts"
+import { workingProfile } from "../../src/docs/boards/profile"
+
+const aliases: Record<string, Record<string,string>> = {
+  "arduino-uno": { RX: "RXLED", TX: "TXLED", X1: "DC", X2: "USB" },
+  "arduino-nano": { SW1: "RESET", J3: "USB", RX: "RXLED", TX: "TXLED" },
+  "weact-blackpill": { SW2: "BOOT0", SW3: "NRST", D2: "C13", D3: "PWR", J1: "USB" },
+  "stm32f4-discovery": { CN1: "USB" },
+  "nucleo-f429zi": { B2: "RESET", CN1: "USB" },
+  "netduino-plus-2": { SW1: "BTN", D2: "PWR", D3: "LED", D7: "ACT", J1: "DC", J3: "USB" },
+  "open746i-c": {
+    "base:P17": "BOOT0", "base:Power1": "DC", "core:USB.J1": "MUSB", "base:POW_LED1": "PWR",
+    "base:D2": "RXLED", "base:D1": "TXLED", "base:USERLED1": "LED1", "base:USERLED2": "LED2",
+    "base:USERLED3": "LED3", "base:USERLED4": "LED4", "core:POW_LED1": "MPWR", "core:VBUS_LED1": "MVBUS",
+    "core:S1": "BOOT", "base:K1": "WAKEUP", "core:RESET": "MRESET",
+  },
+}
+
+it("publishes every active board once across the eight reviewed top faces", () => {
+  const expected = CATALOGUE.filter(b => b.board && !b.retired).map(b => b.id).sort()
+  expect(Object.values(layouts).flatMap(l => l.models).sort()).toEqual(expected)
+  expect([...byModel.keys()].sort()).toEqual(expected)
+  expect(Object.keys(layouts)).toHaveLength(8)
+})
+
+for (const [key,layout] of Object.entries(layouts)) {
+  it(key + " survives JSON, preserves all reserved areas and accepts no custom geometry or actions", () => {
+    expect(readBoard(JSON.parse(JSON.stringify(layout)))).toEqual(layout)
+    for (const [i,part] of layout.parts.entries()) {
+      const parts = layout.parts.toSpliced(i,1,{ ...part, ...{ svg: "<path/>" } })
+      expect(() => readBoard({ ...layout,parts }),part.ref).toThrow()
+    }
+    for (const [i,region] of layout.soon.entries()) {
+      const patched = { ...region, bind: "RESET" }
+      expect(() => readBoard({ ...layout, soon: layout.soon.toSpliced(i,1) })).toThrow()
+      expect(() => readBoard({ ...layout, soon: layout.soon.toSpliced(i,1,patched) })).toThrow()
+    }
+    const profile = workingProfile(layout)
+    expect(profile.outline).not.toMatch(/NaN|Infinity/)
+    for (const hole of profile.openings) {
+      expect(hole.x).toBeGreaterThanOrEqual(0)
+      expect(hole.y).toBeGreaterThanOrEqual(0)
+      expect(hole.x).toBeLessThanOrEqual(layout.width)
+      expect(hole.y).toBeLessThanOrEqual(layout.height)
+    }
+  })
+
+  for (const id of layout.models) it(id + " preserves pin ordering, electrical roles, pitch, indicator colours and physical assignments", () => {
+    const source = sourceFor(id)
+    for (const p of layout.parts) {
+      if ("bind" in p) expect.soft(p.bind,p.ref).toBe(aliases[key]?.[p.ref] ?? p.ref.split(":").at(-1))
+      if (p.kind === "SmdLed") {
+        const led = source.parts.find(t => t.id === p.bind)
+        expect.soft(led?.type === "led" && led.color,p.ref).toBe(smdLedColors[p.color])
+      }
+      if (p.kind !== "PinHeader" && p.kind !== "TemporaryRibbon") continue
+      const h = assemblyHeader(source,p)
+      const horizontal = h.orientation === "Horizontal"
+      const offsets = new Set<string>()
+      h.rows.forEach((row,i) => row.forEach((pin,j) => {
+        const pad = source.pins.find(contact => contact.id === pin.id)!
+        const across = (i-(h.rows.length-1)/2)*(h.rowPitch ?? 1)
+        const along = j-(row.length-1)/2
+        const x = p.x/2.54 + (horizontal ? along : across)
+        const y = p.y/2.54 + (horizontal ? -across : along)
+        expect.soft(x,pin.id).toBeCloseTo(Math.round(x),8)
+        expect.soft(y,pin.id).toBeCloseTo(Math.round(y),8)
+        offsets.add([Math.round((x-pad.x)*1e6), Math.round((y-pad.y)*1e6)].join(","))
+        expect.soft([pin.connectorPin,pin.kind,pin.mcu,pin.signal,pin.fn],pin.id)
+          .toEqual([pad.connectorPin,pad.kind,pad.mcu,pad.signal,pad.fn])
+      }))
+      expect.soft(offsets.size,p.ref + " moves as a single bank").toBe(1)
+    }
+  })
+}
+
+it("Open746I-C and MB997 assign each removable cap to the shipped circuit", () => {
+  const bindings = Object.values(layouts).flatMap(l => l.parts.flatMap(p => p.kind === "Jumper" ? [[p.ref,p.links]] : []))
+  const strip = (bank: number, n: number) => Object.fromEntries(Array.from({ length: n },(_,i) =>
+    [`base:JMP${bank}.${2*i+1}-${2*i+2}`, [`JMP${bank}_${i+1}`]]))
+  expect(Object.fromEntries(bindings)).toEqual({
+    JP1: ["JP1"], ...strip(2,4), ...strip(3,4), ...strip(4,5),
+    "base:JMP5": ["JMP5_A5_PB8","JMP5_A5","JMP5_A4_PB9","JMP5_A4"], "base:JMP6.1-2": ["JMP6"],
+    "core:POWER JMP": ["VBATJ","VREFJ"], "core:USB.P1.1-2": ["OTG_PWR"],
+    "core:USB.P2.1-2": ["OTG_FLG"], "core:USB.P3.1-2": ["OTG_VBUS"],
+  })
+})
+
+it.each(["arduino-uno","arduino-nano","nucleo-f429zi"])("%s shows both VCP pins outside the USB socket", id => {
+  const board = byModel.get(id)!
+  const serial = board.parts.filter(p => p.kind === "Pin" && p.bind.startsWith("VCP-"))
+  expect(serial.map(p => p.ref).sort()).toEqual(["VCP-RX","VCP-TX"])
+  for (const p of serial) expect(() => readBoard({ ...board, parts: board.parts.filter(item => item !== p) })).toThrow(/VCP/)
+})
+
+it("Open746I-C bounds allow only the mounted P15 tab and the Core746I profile with its true BOOT0 pad", () => {
+  const open = layouts["open746i-c"]
+  const tab = open.parts.find(p => p.ref === "base:P15")!
+  expect(tab.kind).toBe("TemporaryRibbon")
+  for (const patch of [{ kind:"PinHeader" },{ kind:"PinHeader",adapter:"P15" },{ ref:"base:P16" },{ angle:0 },{ placement:"End" }]) {
+    expect(() => readBoard({ ...open,parts:open.parts.map(p => p === tab ? { ...p,...patch } : p) })).toThrow()
+  }
+  expect(tab.y).toBeGreaterThan(open.height)
+  expect(open.soon.map(s => s.ref)).toEqual(["core:P1","base:P14"])
+  expect(open.daughter).toEqual({ profile:"Core746I",x:33.4,y:15.15 })
+  const { daughter,...carrier } = open
+  expect(() => readBoard(carrier)).toThrow()
+  expect(() => readBoard({ ...layouts["arduino-uno"],daughter })).toThrow()
+  for (const patch of [{ profile:"PCB" },{ x:50 },{ y:90 },{ parts:[] }]) {
+    expect(() => readBoard({ ...open,daughter:{ ...daughter,...patch } })).toThrow()
+  }
+  for (const [ref,y] of [["base:P15",open.height+17],["base:P15",143.51],["base:P17",83.82],["base:K1",156.21]] as const) {
+    expect(() => readBoard({ ...open,parts:open.parts.map(p => p.ref === ref ? { ...p,y } : p) })).toThrow()
+  }
+})
+
+it("Open keeps the measured WAKEUP, joystick and six key jumpers relative to its lower right edge", () => {
+  const layout = layouts["open746i-c"]
+  const offsets = (ref: string) => {
+    const p = layout.parts.find(p => p.ref === ref)!
+    return [layout.width-p.x,layout.height-p.y].map(n => Math.round(n*100)/100)
+  }
+  expect(offsets("base:K1")).toEqual([51.8,4.4])
+  expect(offsets("base:S1")).toEqual([37.8,9.65])
+  for (let i=0; i<6; i++) {
+    const ref = i === 5 ? "base:JMP6.1-2" : `base:JMP4.${2*i+1}-${2*i+2}`
+    expect(offsets(ref)).toEqual([22.55,Number((15.2-2.54*i).toFixed(2))])
+  }
+})
+
+it("retains the measured centre or edge distances of the switches after expanding the connector grid", () => {
+  const part = (key:keyof typeof layouts, ref:string) => layouts[key].parts.find(p => p.ref === ref)!
+  const uno = part("arduino-uno","RESET")
+  expect([uno.x,uno.y]).toEqual([6.35,3.937])
+  expect(layouts["open746i-c"].height-part("open746i-c","base:RESET").y).toBeCloseTo(4.4,5)
+  expect(part("open746i-c","base:RESET").y).toBe(part("open746i-c","base:K1").y)
+  for (const [board,dx] of [["nucleo-f429zi",54.6354],["stm32f4-discovery",24]] as const) {
+    const a = part(board,"B1"), b = part(board,"B2")
+    expect(b.x-a.x).toBeCloseTo(dx,2)
+    expect(b.y).toBe(a.y)
+  }
+  const reset = part("olimex-stm32-h405","RESET"), user = part("olimex-stm32-h405","BUT")
+  expect(reset.x).toBe(user.x)
+  expect(user.y-reset.y).toBeCloseTo(8.75,2)
+  const nrst = part("weact-blackpill","SW3"), boot = part("weact-blackpill","SW2")
+  expect(nrst.x).toBe(boot.x)
+  expect(nrst.y).toBeLessThan(boot.y)
+  expect(part("arduino-nano","SW1").x).toBeCloseTo(layouts["arduino-nano"].width/2,1)
+  expect(part("netduino-plus-2","SW1").x).toBe(55.195)
+})
+
+it("WeAct BS31 keeps P1 and P2 six pitches apart and SWD alongside the last contacts", () => {
+  const layout = layouts["weact-blackpill"]
+  const part = (ref: string) => layout.parts.find(p => p.ref === ref)!
+  const [top,bottom,swd] = ["P1","P2","P3"].map(part)
+  const pitch = 2.54
+  expect.soft(bottom.y-top.y).toBeCloseTo(6*pitch,6)
+  expect.soft(top.y).toBeCloseTo(layout.height-bottom.y,6)
+  expect.soft(top.y).toBeLessThanOrEqual(2*pitch)
+  expect.soft(layout.width).toBeLessThanOrEqual(22*pitch)
+  expect.soft(Math.abs(swd.x-(top.x-9.5*pitch)-(45.88-1.4))).toBeLessThanOrEqual(pitch/2)
+  expect.soft(Math.abs(swd.y-(top.y+bottom.y)/2)).toBeLessThanOrEqual(pitch/2+.00001)
+  expect.soft(top).toMatchObject({ side:"Right" })
+  expect.soft(bottom).toMatchObject({ side:"Left" })
+  expect.soft(swd).toMatchObject({ side:"Right", caption:"SW" })
+  for (const [ref,x,y] of [["U1",26.3,10.4],["J1",2.975,10.4],["SW3",15.1,8],["SW2",15.1,12.7],
+    ["KEY",41.1,12.3],["D2",41.8,5.6],["D3",41.8,15.4]] as const) {
+    const p = part(ref)
+    expect.soft(p.x-top.x,ref).toBeCloseTo(x-25.53,2)
+    expect.soft(Math.abs(p.y-top.y-(y-2.77)),ref).toBeLessThan(.1)
+  }
+})
+
+it("preserves the mechanical corner radii on the working grid and reaches the outer edges of both Nucleo break slots", () => {
+  const corners = { "open746i-c":11.5, "arduino-nano":.8, "weact-blackpill":.43, "stm32f4-discovery":.6, "nucleo-f429zi":2, "olimex-stm32-h405":.4 }
+  for (const [id,r] of Object.entries(corners)) {
+    const board = workingProfile(layouts[id as keyof typeof layouts])
+    expect.soft(board.outline.split("a"+r+" "+r+" 0 0 1").length-1,id).toBe(4)
+  }
+  const nucleo = workingProfile(layouts["nucleo-f429zi"])
+  const [left,right] = nucleo.openings.filter(o => o.kind === "Edge slot")
+  expect.soft(left.x-left.length/2).toBeCloseTo(-1.02,5)
+  expect.soft(right.x+right.length/2).toBeCloseTo(nucleo.width+1.02,5)
+  const slots = nucleo.openings.filter(o => o.y === 25).sort((a,b) => a.x-b.x)
+  expect(slots).toHaveLength(4)
+  for (let i=1;i<slots.length;i++) expect(slots[i].x-slots[i-1].x).toBeGreaterThan((slots[i].length+slots[i-1].length)/2)
+})
+
+it("keeps the Uno and Netduino shield steps and notch at their physical depth as the rows spread", () => {
+  for (const key of ["arduino-uno","netduino-plus-2"] as const) {
+    const { width,outline } = workingProfile(layouts[key])
+    const shoulder = Number(outline.match(/L([\d.]+) /)![1])
+    expect.soft(width-shoulder,key).toBeCloseTo(2.54,5)
+    if (key === "netduino-plus-2") expect.soft(outline).toContain("9.619996")
+  }
+})
+
+it("bounds the unused rows and columns on Open, Nano and Nucleo without changing the pin pitch", () => {
+  const open = layouts["open746i-c"]
+  expect.soft(Math.abs(open.width/open.height/(185/135)-1)).toBeLessThan(.02)
+  expect.soft(open.height-135).toBeLessThan(2*2.54)
+  expect.soft(layouts["arduino-nano"].width).toBeLessThanOrEqual(25.4)
+  expect.soft(layouts["nucleo-f429zi"].width).toBeLessThanOrEqual(86.36)
+})

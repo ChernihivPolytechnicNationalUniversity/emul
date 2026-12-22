@@ -9,7 +9,15 @@ import { cut, pcb, roundedBox, type OpeningKind, type PcbOpening } from "@/schem
 
 const mounts = (points: [number, number][], size = 3.2) => points.map(([x, y]) => cut("Mount", x, y, size))
 const rounded = ({ w, h, corner = 0 }: { w: number; h: number; corner?: number }, holes: PcbOpening[] = []) =>
-  pcb(w, h, holes, roundedBox(w, h, corner))
+  ({ ...pcb(w, h, holes, roundedBox(w, h, corner)), corner })
+
+function shieldOutline(width: number, height: number, ethernet: boolean) {
+  const x = width - 2.54
+  const step = `H${x-1.524}L${x} 1.524V12.954L${width} 15.494V${height-5.08}L${x} ${height-2.54}`
+  if (!ethernet) return `M1 0${step}V${height-1}A1 1 0 0 1 ${x-1} ${height}H1A1 1 0 0 1 0 ${height-1}V1A1 1 0 0 1 1 0Z`
+  const dy = (height-netduino.h)/2
+  return `M0 0${step}V${height}H0V${16.992854+dy}H8.619998A1 1 0 0 0 9.619996 ${15.992856+dy}V${11.69289+dy}A1 1 0 0 0 8.619998 ${10.692892+dy}H0Z`
+}
 
 export const boardProfiles = {
   "Open746I-C": rounded(open, mounts([
@@ -17,7 +25,7 @@ export const boardProfiles = {
     [110.9, 8.35], [159.2, 8.35], [110.9, 97.2], [159.2, 97.2],
   ])),
   "Arduino Uno": pcb(uno.w, uno.h, HOLES.map(({ x, y }) => cut("Mount", x, y, 3.2)),
-    "M1 0H64.516L66.04 1.524V12.954L68.58 15.494V48.26L66.04 50.8V52.34A1 1 0 0 1 65.04 53.34H1A1 1 0 0 1 0 52.34V1A1 1 0 0 1 1 0Z"),
+    shieldOutline(uno.w,uno.h,false)),
   "Arduino Nano": rounded({ w: 17.78, h: 43.18, corner: .8 }, mounts([[1.27, 1.27], [16.51, 1.27], [1.27, 41.91], [16.51, 41.91]], 1.651)),
   "Nucleo-F429ZI": rounded(nucleo, [
     ...mounts([[11, 27.4], [59.1, 29], [11.9, 103.9], [57.9, 103.8]]),
@@ -27,10 +35,15 @@ export const boardProfiles = {
     cut("Slot", 46.17, 25, 1.02, { length: 8.5 }),
   ]),
   "Netduino Plus 2": pcb(netduino.w, netduino.h, mounts([[15.24, 2.54], [66.04, 17.78], [66.04, 45.72]]),
-    "M0 0H64.516L66.04 1.524V12.954L68.58 15.494V48.26L66.04 50.8V53.34H0V16.992854H8.619998A1 1 0 0 0 9.619996 15.992856V11.69289A1 1 0 0 0 8.619998 10.692892H0Z"),
+    shieldOutline(netduino.w,netduino.h,true)),
   "STM32F4 Discovery": rounded({ ...discovery, corner: .6 }),
   "Black Pill": rounded(pill),
   "STM32-H405": rounded({ ...h405, corner: .4 }),
+}
+
+export function boardOutline(name: keyof typeof boardProfiles, width: number, height: number) {
+  const profile = boardProfiles[name]
+  return "corner" in profile ? roundedBox(width,height,profile.corner) : shieldOutline(width,height,name === "Netduino Plus 2")
 }
 
 export const sampleShapes = ["Rectangle", "Rounded", "Chamfer", "Disc", "Ring", "Capsule", "L board", "Fork", "Shield", "Castellated", "Freeform"] as const

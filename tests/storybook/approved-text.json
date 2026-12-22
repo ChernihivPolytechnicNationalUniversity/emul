@@ -29,6 +29,7 @@
       "a ZeroOhmSelector → /docs/field-contacts-zeroohmselector--docs",
       "dt Connectors",
       "a DcConnector → /docs/field-connectors-dcconnector--docs",
+      "a TemporaryRibbon → /docs/field-connectors-temporaryribbon--docs",
       "a UsbConnector → /docs/field-connectors-usbconnector--docs",
       "dt Controls",
       "a Joystick → /docs/field-controls-joystick--docs",
@@ -62,6 +63,8 @@
       "a Crystal → /docs/field-timing-crystal--docs",
       "dt Symbols",
       "a IcSymbol → /docs/field-symbols-icsymbol--docs",
+      "dt Assemblies",
+      "a BoardAssembly → /docs/field-assemblies-boardassembly--docs",
       "h2 UI",
       "dt Actions",
       "a Button → /docs/ui-actions-button--docs",
@@ -249,7 +252,7 @@
       "sections": "The shaded material remains after drilling. Blind and tented vias keep the grid covered.",
       "selection": "Click the board or press Enter or Space to toggle selection. Click a hole or press Escape to clear it.",
       "zoom": "The lip simplifies below 7 screen pixels across the tool. Below 2 pixels only the silhouette remains.",
-      "boards": "Compare eight reference layouts. Click the substrate to toggle selection. Only Open746I-C includes components. Its mounts and the fourth Nucleo slot are photo estimates."
+      "boards": "Compare the eight assemblies. Turn off Show assembly to inspect the physical outline and openings."
     }
   },
   "field-boards-boardline": {
@@ -385,6 +388,8 @@
       "dd Use Tab to reach a pair and Space or Enter to toggle it.",
       "dt Routing",
       "dd The power block accepts one cap. Each column of the dual selector has its own cap.",
+      "dt Signals",
+      "dd Choose Dual selector to name all six posts. Count across each row from the top left before mirroring or rotation.",
       "dt Access",
       "dd Use Double for two independent caps. Assign a contact to a post to reveal its pin when uncovered. See Open746I-C POWER JMP.",
       "h2 Examples",
@@ -457,7 +462,7 @@
       "h2 Controls",
       "h2 Usage",
       "dt Labels",
-      "dd Give each bank a visible name on a board. Leave it blank to inspect the contacts by themselves.",
+      "dd Match the name on the board. Leave the group name blank to keep only the contact labels.",
       "dt Placement",
       "dd Bracket positions count from one and include both endpoints. Rotation and mirroring preserve the pinout.",
       "h2 Examples",
@@ -480,7 +485,7 @@
         "Pin labels": "Long names shrink to fit. A table keeps the signals on one side.",
         "Label side": "Place a table or a single list at 0°. Separate rows face outwards.",
         "Group name": "Leave empty to hide the name and bracket.",
-        "Name position": "Choose a range of pins or label the whole connector.",
+        "Name position": "Place the name beside the pins, at either end or on a bracket.",
         "Stagger labels": "Move every other label farther from the pins."
       },
       "Rows": {
@@ -502,9 +507,10 @@
         "Pin labels": "Long names shrink to fit. A table keeps the signals on one side.",
         "Label side": "Place a table or a single list at 0°. Separate rows face outwards.",
         "Table lines": "An outline marks changes between shared and separate cells.",
+        "Cell depths (cells)": "For a single strip, enter one depth per pin, separated by commas. Clear to restore uniform cells.",
         "Shared positions": "Use 1, 2 or 1-2 to share across rows. On a single strip, 6-7 joins neighbours. Clear to split.",
         "Group name": "Leave empty to hide the name and bracket.",
-        "Name position": "Choose a range of pins or label the whole connector."
+        "Name position": "Place the name beside the pins, at either end or on a bracket."
       }
     }
   },
@@ -650,6 +656,26 @@
         "Board edge": "Point the mouth outwards on the selected edge.",
         "Field zoom (%)": "Resize the socket and the cable together.",
         "Plugged in at start": "Change the starting state and reset the cable."
+      }
+    }
+  },
+  "field-connectors-temporaryribbon": {
+    "copy": [
+      "h1 TemporaryRibbon",
+      "p Inspect the P15 ribbon connector for the 7-inch LCD and touch panel on Open746I-C.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Pinout",
+      "dd This temporary drawing uses the two rows of 20 contacts from the simulator. The board fixes the signal order.",
+      "dt Selection",
+      "dd Select a contact to read its signal. Select it again to clear the readout. Enter and Space work on a focused contact.",
+      "h2 Examples",
+      "a P15 FFC on Open746I-C → /story/field-connectors-temporaryribbon--pinout"
+    ],
+    "controls": {
+      "Controls": {
+        "Rotation": "Turn the connector clockwise and keep the labels upright.",
+        "Field zoom (%)": "Zoom out to hide small labels while keeping the contacts selectable."
       }
     }
   },
@@ -1746,6 +1772,45 @@
       }
     }
   },
+  "field-assemblies-boardassembly": {
+    "copy": [
+      "h1 BoardAssembly",
+      "p Inspect a board, try its controls and zoom out to check which details remain visible.",
+      "h2 Controls",
+      "h2 Usage",
+      "dt Movement",
+      "dd Click the board to select it. Drag to move it or use the arrow keys. Click the grid or press Escape to clear selection.",
+      "dt Zoom",
+      "dd Scroll over the board or press plus or minus. Press 0 to restore the starting view.",
+      "dt Rotation",
+      "dd Press R to turn clockwise or Shift+R to turn back. Fit keeps the current angle.",
+      "dt Focus",
+      "dd Select a pin to dim distant groups. Choose All parts to compare the same view without filtering.",
+      "dt Controls",
+      "dd Hold a button or move the joystick. Click a jumper, switch, cable or LED to change its preview state.",
+      "dt Scope",
+      "dd These layouts use estimated positions. Soon marks reserved areas. The preview runs without firmware and leaves saved circuits unchanged.",
+      "h2 Examples",
+      "a Arduino Uno → /story/field-assemblies-boardassembly--arduino-uno",
+      "a Arduino Nano → /story/field-assemblies-boardassembly--arduino-nano",
+      "a WeAct Black Pill → /story/field-assemblies-boardassembly--weact-blackpill",
+      "a STM32F4 Discovery → /story/field-assemblies-boardassembly--stm-32-f-4-discovery",
+      "a Nucleo-F429ZI → /story/field-assemblies-boardassembly--nucleo-f-429-zi",
+      "a Olimex STM32-H405 → /story/field-assemblies-boardassembly--olimex-stm-32-h-405",
+      "a Netduino Plus 2 → /story/field-assemblies-boardassembly--netduino-plus-2",
+      "a Open746I-C → /story/field-assemblies-boardassembly--open-746-i-c"
+    ],
+    "controls": {
+      "Controls": {
+        "Board": "Choose a board and its processor.",
+        "Rotation": "Turn the board clockwise with its contacts and cables.",
+        "Detail": "Hide small background parts as you zoom out or keep every part visible.",
+        "Field zoom (%)": "Set the starting scale. Zero fits the board in the preview.",
+        "Horizontal offset (px)": "Move right with a positive value or left with a negative one.",
+        "Vertical offset (px)": "Move down with a positive value or up with a negative one."
+      }
+    }
+  },
   "ui-actions-button": {
     "copy": [
       "h1 Button",
@@ -1794,7 +1859,8 @@
       "dt Contacts",
       "dd Use Pin for a single contact and PinHeader for a group of pins.",
       "dt Assemblies",
-      "dd Use ModuleAssembly for complete modules and BoardAssembly for complete boards. Each page appears when its first layout passes review.",
+      "dd Choose a board in BoardAssembly. ModuleAssembly stays reserved for complete modules.",
+      "a Try the assembled boards → /docs/field-assemblies-boardassembly--docs",
       "h2 Place the openings",
       "p Set the rounded board to 80 × 50 mm. Select the slot and set X to zero. The slot now cuts into the left edge. Move it inward until both ends sit inside the outline.",
       "a Edit the outline and slots → /story/field-boards-pcb--editor",

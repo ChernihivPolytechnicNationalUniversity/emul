@@ -38,7 +38,7 @@ Use the [part standard](part-standard.md) before adding a component, variant or 
 | Field / Contacts, Connectors, Indicators and further functional groups | One component page per shared part, including examples of that part on real devices |
 | Field / Symbols / IcSymbol | A schematic symbol for a complete object. The physical case has its own IcPackage page. |
 | Field / Assemblies / ModuleAssembly | Complete peripheral modules |
-| Field / Assemblies / BoardAssembly | Complete boards |
+| Field / Assemblies / BoardAssembly | [Ten board models in eight interactive layouts](board-assembly.md) |
 | [Guides / Board and module assembly](http://localhost:6006/?path=/docs/guides-board-and-module-assembly--docs) | A task that spans several component pages |
 
 The [Field library](../src/docs/field-library.ts) reserves the two assembly names. The [sidebar order](../.storybook/main.ts) uses [nested title groups](https://storybook.js.org/docs/api/main-config/main-config-story-sorts). The directory lists only published components. Publish each assembly page with its first reviewed layout. A PinHeader shown on a keypad remains a PinHeader example. A complete keypad belongs under ModuleAssembly.
@@ -47,11 +47,11 @@ The [Field library](../src/docs/field-library.ts) reserves the two assembly name
 
 ### Before publishing a layout
 
-1. Use only parts with explicit design approval from the shared library. A candidate can have Docs while approval is pending. Implement and test a missing part there first. Include dependencies such as Pin inside PinHeader and Jumper. Each part needs its own Docs, Playground and examples.
+1. Use only parts with explicit design approval from the shared library. A candidate can have Docs while approval is pending. Implement and test a missing part there first. Include dependencies such as Pin inside PinHeader and Jumper. Track the temporary Open746I-C P15 separately under the [assembly component rules](board-assembly.md#component-boundary). Each part needs its own Docs, Playground and examples.
 2. Check the active schematic model, its pins, states and connections against its source definition. Validate the actual layout before rendering. Reject extra drawing code and unregistered parts. Verify the visible result with [interaction tests](https://storybook.js.org/docs/writing-tests/interaction-testing).
 3. In the [assembly tests](../tests/storybook/assemblies.test.ts), derive each example's model IDs and part names from its validated source. Supply an independently reviewed inventory for each model. Count repeated placements separately. The [checks](../tests/storybook/assemblies.ts) compare both directions and reject an unreviewed model, missing or extra parts, duplicate coverage and misplaced stories.
 
-These are εmul publication rules. Both lists start empty. Neither assembly page can ship on the strength of a sidebar entry alone. The catalogue checks cover the documented inventory. They cannot extract arbitrary artwork from a renderer or validate saved schematics. The first complete layout needs a source adapter and its own geometry and connection tests.
+[BoardAssembly](board-assembly.md) has a versioned reader, schematic adapters, independent inventories and browser checks. Set Rotation in Controls. Use Detail to compare Focus with All parts. The named examples also have view buttons. [Soon](soon.md) stays a preview overlay outside the installed parts. Its allowlist preserves every reservation in the corresponding schematic. ModuleAssembly remains reserved. These checks cover the published views. Existing saved schematics use their original definitions.
 
 ## What to show
 

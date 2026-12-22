@@ -1,4 +1,5 @@
-import { expect } from "storybook/test"
+import { BoardPreview } from "@/docs/boards/BoardAssembly"
+import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { BoardLine, CombinedPrint } from "./PrintPreview"
 import { printControls, printDefaults } from "./print-controls"
@@ -43,9 +44,9 @@ export const Zoom = meta.story({
 export const ArduinoUno = meta.story({
   name: "Arduino Uno",
   parameters: examples,
-  render: () => <PrintSample marks={marks} headers label="Arduino Uno silkscreen and header positions" />,
+  render: () => <BoardPreview model="arduino-uno" />,
   play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelectorAll("[data-bank]")).toHaveLength(4)
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-part=PinHeader]")).toHaveLength(5))
     await expect(canvasElement.querySelectorAll("[data-silk-role=logo]")).toHaveLength(2)
   },
 })

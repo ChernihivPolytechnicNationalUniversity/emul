@@ -88,6 +88,10 @@ export const catalogue = {
     "all-kinds": "Barrel sizes",
     "four-sides": "Board edges",
   } },
+  "field-connectors-temporaryribbon": { title: "Field/Connectors/TemporaryRibbon", examples: {
+    "playground": "Playground",
+    "pinout": "P15 FFC on Open746I-C",
+  } },
   "field-connectors-usbconnector": { title: "Field/Connectors/UsbConnector", examples: {
     "playground": "Playground",
     "unplugged": "Unplugged",
@@ -234,6 +238,17 @@ export const catalogue = {
     "oled": "OLED",
     "edge-header": "Edge header",
     "custom": "Custom artwork",
+  } },
+  "field-assemblies-boardassembly": { title: "Field/Assemblies/BoardAssembly", examples: {
+    "playground": "Playground",
+    "arduino-uno": "Arduino Uno",
+    "arduino-nano": "Arduino Nano",
+    "weact-blackpill": "WeAct Black Pill",
+    "stm-32-f-4-discovery": "STM32F4 Discovery",
+    "nucleo-f-429-zi": "Nucleo-F429ZI",
+    "olimex-stm-32-h-405": "Olimex STM32-H405",
+    "netduino-plus-2": "Netduino Plus 2",
+    "open-746-i-c": "Open746I-C",
   } },
   "ui-actions-button": { title: "UI/Actions/Button", examples: {
     "playground": "Playground",

@@ -16,7 +16,7 @@ The opening list is local to the preview. A link to Playground can share board d
 
 ## Inspect selection and reference boards
 
-[Selection](http://localhost:6006/?path=/story/field-boards-pcb--selection) responds to click, Enter and Space. Escape clears selection when the outline has focus. [Board layouts](http://localhost:6006/?path=/story/field-boards-pcb--boards) starts with Open746I-C. It reuses the field artwork with the original substrate removed. The card, cutouts and selection come from [PCB](../src/components/field/PCB.tsx). Select a different reference to check its mechanical layout.
+[Selection](http://localhost:6006/?path=/story/field-boards-pcb--selection) responds to click, Enter and Space. Escape clears selection when the outline has focus. [Board layouts](http://localhost:6006/?path=/story/field-boards-pcb--boards) starts with Open746I-C. All eight choices open the same [assembly](board-assembly.md) as their named example. Clear **Show assembly** to check the physical dimensions, opening count and selection on a bare profile. The [working grid](board-assembly.md#working-contours) may be wider or taller to make room for readable labels. Both views use the same corner radii, the 2.54 mm shield step and the Netduino Ethernet notch depth. The perimeter, selection plate and interactive outline follow the same path.
 
 ## Geometry
 
@@ -26,7 +26,7 @@ The screen scale is pixels per millimetre. Below 2 pixels across the tool diamet
 
 ## Appearance
 
-The field card has a 3 px outline. Selection follows the actual contour with a 3.6 px stroke and the neutral plate. The fill uses 4.5% of the selection colour in light mode and 17% in dark mode. A mask preserves transparency through the selected board. Rims use 77% opacity. The holes carry no independent selection mark.
+The field card has a 3 px outline. Selection follows the outer contour with a 3.6 px stroke and the neutral plate. The fill uses 4.5% of the selection colour in light mode and 17% in dark mode. Separate circular mounts are transparent through an even-odd clip. A mask preserves overlapping drills and routed cuts. An uncut profile needs neither. Rims use 77% opacity. All openings keep the same rim when the board is selected, including edge slots and castellations.
 
 ## Reference limits
 

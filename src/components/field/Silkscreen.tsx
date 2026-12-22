@@ -1,10 +1,10 @@
 import { printTier, printTransform, type SilkMark } from "@/schematic/silkscreen"
 
-type Props = { marks: readonly SilkMark[]; pxPerMm: number }
+type Props = { marks: readonly SilkMark[]; pxPerMm: number; contactLabels?: boolean }
 
-export function Silkscreen({ marks, pxPerMm }: Props) {
+export function Silkscreen({ marks, pxPerMm, contactLabels }: Props) {
   const visible = marks.map((mark, i) => {
-    const tier = printTier(mark, pxPerMm)
+    const tier = mark.role === "contact" && contactLabels !== undefined ? (contactLabels ? "full" : "hidden") : printTier(mark, pxPerMm)
     if (tier === "hidden") return null
     const path = mark.role === "logo" && tier === "simple" ? mark.simplified : mark.path
     return <g key={i} data-silk-role={mark.role} data-tier={tier} transform={printTransform(mark)}

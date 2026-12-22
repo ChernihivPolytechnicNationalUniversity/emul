@@ -10,6 +10,24 @@ export const jumperPatterns = {
 export type JumperPattern = keyof typeof jumperPatterns
 export type JumperTier = "full" | "simple" | "silhouette"
 export type JumperLegends = { rail: string; left: string; right: string; size: number }
+export type SelectorLabels = { posts: readonly [string,string,string,string,string,string]; size: number }
+
+export function selectorLegends(selector: SelectorLabels, pitch: number, mirror = false, angle = 0) {
+  if (!Number.isFinite(selector.size) || selector.size <= 0) throw new RangeError("Invalid selector label size")
+  const size = Math.min(selector.size, pitch / 1.2)
+  const flip = Math.cos(angle * Math.PI / 180) < -1e-8
+  const { posts } = jumperLayout("Dual selector", [], pitch)
+  return posts.flatMap(({ x,y }, i) => {
+    const text = selector.posts[i].trim()
+    const right = (x > 0) !== mirror
+    const anchor: "start" | "end" = right !== flip ? "start" : "end"
+    return text ? [{ post: i+1, text, x: (right ? 1 : -1) * pitch * 1.2, y, size, anchor, flip }] : []
+  })
+}
+
+export function selectorWidth(selector: SelectorLabels, pitch: number) {
+  return Math.max(pitch * 2, ...selectorLegends(selector,pitch).map(({ text, size, x }) => 2 * (Math.abs(x) + text.length * .65 * size)))
+}
 
 export function jumperLegends(legends: JumperLegends, pitch: number, mirror = false) {
   const size = Math.min(legends.size, pitch / 1.2)

@@ -47,8 +47,8 @@ export const profiles = {
     zoom: range(400, 5, 400, 5),
   },
   "contacts-pinheader": {
-    example: select("POWER", "POWER", "JTAG", "EXT2", "I2C", "ETH", "SAI1", "SWD", "1-Wire", "PWM", "UART"),
-    name: "", placement: radio("Bracket", "Bracket", "Start", "End"), bracketStart: number(4, 1, null, 1), bracketEnd: number(8, 1, null, 1),
+    example: select("POWER", "POWER", "JTAG", "EXT2", "I2C", "ETH", "SAI1", "SWD", "1-Wire", "PWM", "UART", "Netduino power", "Netduino analog"),
+    name: "", placement: radio("Bracket", "Bracket", "Side", "Start", "End"), bracketStart: number(4, 1, null, 1), bracketEnd: number(8, 1, null, 1),
     labels: radio("Inline", "Inline", "Table"), stagger: false, labelSide: radio("Right", "Left", "Right"),
     rowNames: "", rowNamesAt: select("End", "Start", "End", "Both"), numbers: false, markFirst: true, rowPitch: range(1, 1, 2, .25),
     rotation: radio("0°", "0°", "90°", "180°", "270°"), mirror: false, zoom: range(100, 75, 250, 5),
@@ -59,6 +59,7 @@ export const profiles = {
   "contacts-zeroohmlink": { ...size(2.4, 1.2), angle: range(90, -180, 180), initial: true, ...zero, caption: "SB7", ...links },
   "contacts-zeroohmselector": { ...size(3.5, 1.2), angle, mirror: false, initial: false, ...zero, caption: "H9", ...links },
   "connectors-dcconnector": { initial: false, connector: select("dc5521", "dc5521", "dc5525", "dc35135"), ...cable },
+  "connectors-temporaryribbon": { rotation: radio("0°", "0°", "90°", "180°", "270°"), zoom: range(150, 5, 600, 5) },
   "connectors-usbconnector": {
     initial: true, connector: select("usb-c", "usb-c", "usb-b", "mini-b", "micro-b", "micro-ab", "usb-a-plug"),
     serial: false, label: "USB-C", showLabel: true, ...cable,
@@ -128,6 +129,7 @@ export const subjects: Record<keyof typeof profiles, string> = {
   "contacts-pin": "figure svg",
   "contacts-pinheader": "[data-header]",
   "connectors-dcconnector": "[data-dc]",
+  "connectors-temporaryribbon": "[data-ribbon=P15]",
   "connectors-usbconnector": "[data-usb]",
   "controls-joystick": ".joystick",
   "controls-pushbutton": "[data-push-button]",

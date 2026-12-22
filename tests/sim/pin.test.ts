@@ -64,7 +64,7 @@ describe("field pin", () => {
     for (const labelAt of ["left", "right", "top", "bottom"] as const) {
       const svg = single({ ...node, labelAt, connected: true, junction: true })
       expect.soft(svg, labelAt).toContain("data-pin-junction")
-      expect.soft(svg, labelAt).toMatch(/>NC<.*data-secondary-label.*>10k→GND</)
+      expect.soft(svg, labelAt).toMatch(/>NC <.*data-secondary-label.*>10k→GND</)
       expect.soft(svg, labelAt).not.toContain("data-nc")
     }
     expect.soft(single({ ...node, touching: true })).not.toMatch(/<text|10k→GND/)

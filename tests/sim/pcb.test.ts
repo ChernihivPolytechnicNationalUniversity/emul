@@ -87,3 +87,31 @@ describe("PCB profiles in millimetres", () => {
     }
   })
 })
+
+it("uses vector clipping for separate round mounts and keeps a union mask for overlapping or routed cuts", async () => {
+  const { createElement } = await import("react")
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  const { PCB } = await import("@/components/field/PCB")
+  const render = (profile: ReturnType<typeof pcb>) => renderToStaticMarkup(createElement(PCB,{ profile,pxPerMm:10 }))
+  const open = render(boardProfiles["Open746I-C"])
+  expect(open).not.toContain("<mask")
+  expect(open).toContain('clip-rule="evenodd"')
+  expect(open.match(/data-opening="Mount"/g)).toHaveLength(8)
+  expect(render(pcb(30,20))).not.toContain("<mask")
+  for (const other of [cut("Mount",10.5,10,3), cut("Window",20,10,3), cut("Mount",20,10,3,{ path:"M0 0H2V2H0Z" })])
+    expect(render(pcb(30,20,[cut("Mount",10,10,3),other]))).toContain("<mask")
+})
+
+it("selection belongs to the perimeter and never adds a second stroke to any opening", async () => {
+  const { createElement } = await import("react")
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  const { PCB } = await import("@/components/field/PCB")
+  for (const kind of openingKinds) for (const pxPerMm of [.5,2,10]) {
+    const edge = kind === "Edge slot" || kind === "Castellation"
+    const profile = pcb(30,20,[cut(kind,edge ? 0 : 15,10,2)])
+    const render = (selected: boolean) => renderToStaticMarkup(createElement(PCB,{ profile,pxPerMm,selected }))
+    const selected = render(true)
+    expect.soft(selected,kind).toContain('data-perimeter="" fill="var(--card)" stroke="var(--selection)"')
+    expect.soft(selected.split("data-opening=")[1],kind).toEqual(render(false).split("data-opening=")[1])
+  }
+})

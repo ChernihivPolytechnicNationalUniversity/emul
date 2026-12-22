@@ -33,7 +33,7 @@ export default defineConfig({
     projects: [
       { extends: true, test: { name: 'sim', include: ['tests/sim/**/*.test.ts'] } },
       { extends: true, test: { name: 'firmware', include: ['tests/firmware/**/*.test.ts'] } },
-      { test: { name: 'storybook-docs', maxWorkers: 4, include: ['tests/storybook/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000 } },
+      { resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } }, test: { name: 'storybook-docs', maxWorkers: 4, include: ['tests/storybook/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000 } },
       { extends: './vite.ui.ts', ...storybookProject },
     ],
   },

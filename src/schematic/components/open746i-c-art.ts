@@ -6,7 +6,7 @@ export const FRAME: BoardFrame = { originX: 0.05, originY: 0, cellsPerMm: 1 / 2.
 export const BOARD_MM = { w: 185, h: 135, corner: 11.5 }
 const BOARD_BOX: MmBox = { x0: 0, y0: 0, x1: BOARD_MM.w, y1: BOARD_MM.h }
 export const MODULE_AT: Mm = { x: 33.4, y: 15.15 }
-const MODULE_MM = { w: 57.5, h: 83.0 }
+export const MODULE_MM = { w: 57.5, h: 83.0 }
 export const PITCH = 2.54
 
 export type Edge = "left" | "right" | "top" | "bottom"
@@ -203,7 +203,7 @@ const W_MARK: readonly Mm[] = [
 
 const W_MARK_CENTRE: Mm = { x: 135.75, y: 34.05 }
 
-function wMark(a: Artwork, centre: Mm, scale: number, quarterTurns: number) {
+export function wMark(a: Artwork, centre: Mm, scale: number, quarterTurns: number) {
   const turn = (p: Mm): Mm => {
     let x = (p.x - W_MARK_CENTRE.x) * scale
     let y = (p.y - W_MARK_CENTRE.y) * scale
@@ -244,7 +244,7 @@ const FFC_NAME_GAP_MM = 1.3
 
 const FFC_DROP_MM = PITCH
 
-function ffc(art: Artwork, names: FfcNames) {
+export function ffc(art: Artwork, names: FfcNames) {
   const pinX = (cell: number) => cell * PITCH - FRAME.originX
   const pinY = (cell: number) => cell * PITCH - FRAME.originY
   const zif = { left: 96.9, right: 126.6, top: 127.6 + FFC_DROP_MM, bottom: 133.6 + FFC_DROP_MM }

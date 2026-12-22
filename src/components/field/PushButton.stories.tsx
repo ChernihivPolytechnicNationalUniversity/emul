@@ -1,20 +1,15 @@
+import { BoardPreview } from "@/docs/boards/BoardAssembly"
 import { controlsFor } from "@/docs/component-guides"
 import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { useComparison } from "@/docs/comparison"
 import { useState } from "react"
 import { useArgs, useEffect } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
-import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { GRID } from "@/schematic/grid"
-import { partBox } from "@/schematic/printed-text"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { buttonPackages, buttonTier, buttonWidth, type ButtonPrint, type PushButtonPackage, type PushButtonTier } from "@/schematic/push-button"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { SimStore } from "@/sim/sim-store"
 import preview from "../../../.storybook/preview"
-import { ComponentView } from "./ComponentView"
-import { fieldDetail } from "./detail"
-import { PinLayer } from "./PinLayer"
 import { PushButton } from "./PushButton"
 
 type Controls = LabelControls & {
@@ -231,49 +226,13 @@ export const Zoom = meta.story({
   },
 })
 
-const reset = arduinoUno.parts.find(p => p.type === "button" && p.id === "RESET")!
-const board = { ...arduinoUno, parts: arduinoUno.parts.filter(p => p !== reset) }
-const cableSpace = -Math.min(0, ...board.parts.map(part => partBox(part)?.x ?? 0)) * GRID
-const object = { id: "uno", def: board.id, x: 0, y: 0 }
-const idle = new SimStore()
-const noop = () => {}
-
-function Uno() {
-  const [pressed, setPressed] = useState(false)
-  const detail = fieldDetail(GRID, 1, 1)
-  const scale = GRID / MM_PER_CELL
-  const part = buttonPackages.Uno
-  const clearanceMm = .45
-  const top = Math.max(reset.y * GRID, (part.height / 2 + clearanceMm) * scale)
-  return (
-    <div className="max-w-full overflow-auto p-5">
-      <div className="mx-auto w-fit" style={{ paddingLeft: cableSpace }}>
-        <div className="relative" style={{ width: board.width * GRID, height: board.height * GRID }}>
-          <div inert>
-            <ComponentView definition={board} object={object} grid={GRID} detail={detail} sim={idle}
-              sheeted={false} selected={false} parts={{}} onBodyPointerDown={noop} onBodyPointerMove={noop}
-              onBodyPointerUp={noop} onBodyContextMenu={noop} onPartChange={noop} />
-            <PinLayer definition={board} objects={[object]} grid={GRID} detail={detail}
-              selected={new Set()} contacts={new Map()} connected={() => false}
-              onPinPointerDown={noop} onPinPointerMove={noop} onPinPointerUp={noop} />
-          </div>
-          <svg className="absolute overflow-visible" style={{ left: reset.x * GRID - part.width * scale / 2, top: top - part.height * scale / 2 }}
-            width={part.width * scale} height={part.height * scale} viewBox={`${-part.width / 2} ${-part.height / 2} ${part.width} ${part.height}`}>
-            <PushButton name={reset.label} part={part} pressed={pressed} tier="full" onPressChange={setPressed} />
-          </svg>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export const ArduinoUno = meta.story({
   name: "Arduino Uno",
   parameters: { ...examples, layout: "padded" },
-  render: () => <Uno />,
+  render: () => <BoardPreview model="arduino-uno" />,
   play: async ({ globals, canvas, canvasElement, userEvent }) => {
     if (!globals.exercise) return
-    const button = canvas.getByRole("button", { name: "RESET" })
+    const button = await canvas.findByRole("button", { name: "RESET" })
     const board = canvasElement.querySelector('[data-slot="component"]')!
     await expect(button.getBoundingClientRect().top).toBeGreaterThan(board.getBoundingClientRect().top)
     button.focus()

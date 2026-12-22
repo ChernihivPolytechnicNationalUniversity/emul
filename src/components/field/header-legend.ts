@@ -18,7 +18,7 @@ export function headerTableLayout(table: Table, rows: number, count: number, wid
   function fit(cell: Table["cells"][number]) {
     const room = lane * cell.w - 2 * Math.min(inset, lane * 0.12)
     const lines = cell.lines.length + (cell.secondary ? 1 : 0)
-    const size = Math.min(font, 0.88 * cell.h / lines)
+    const size = Math.min(font, (cell.lines.length > 1 ? .76 : .88) * cell.h / lines)
     const primary = Math.min(...cell.lines.map(line => headerLabelSize(line,size,room)))
     const secondaryFont = headerLabelSize(cell.secondary ?? "",size * 0.85,room)
     return { ...cell, font: primary, secondaryFont, lineHeight: size * 1.05 }
@@ -40,6 +40,22 @@ export function headerTableLayout(table: Table, rows: number, count: number, wid
     cells: cells.map(fit),
     partitions: table.dividers.map(({ i,j }) => `M${i*lane} ${j}h${lane}`).join(""),
   }
+}
+
+export function headerTableSections(table: Table, rows: number, count: number, width: number, font: number) {
+  const { depths } = table
+  if (!depths) return [{ start:0, ...headerTableLayout(table,rows,count,width,font) }]
+  const sections = []
+  for (let start = 0; start < count;) {
+    const depth = depths[start]
+    let end = start+1
+    while (end < count && depths[end] === depth) end++
+    const cells = table.cells.filter(c => c.j >= start && c.j < end).map(c => ({ ...c,j:c.j-start }))
+    const dividers = table.dividers.filter(d => d.j > start && d.j < end).map(d => ({ ...d,j:d.j-start }))
+    sections.push({ start, ...headerTableLayout({ ...table,cells,dividers },rows,end-start,width,font,depth) })
+    start = end
+  }
+  return sections
 }
 
 export function rangeLayout(range: HeaderRange, font: number) {

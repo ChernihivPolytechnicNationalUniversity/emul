@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { Jumper } from "@/components/field/Jumper"
 import { open746ic } from "@/schematic/components/open746i-c"
-import { jumperLayout, jumperTier, toggleJumper, type JumperPattern } from "@/schematic/jumper"
+import { jumperLayout, jumperTier, selectorLegends, toggleJumper, type JumperPattern } from "@/schematic/jumper"
 
 describe("Removable shunts", () => {
   it("covers only selected neighbours without moving the posts", () => {
@@ -93,5 +93,62 @@ describe("Open746I-C POWER JMP", () => {
       expect.soft([...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(m => m[1])).toEqual(["3.3V","VBAT","VREF+"])
       expect.soft(svg.match(/data-marker=/g) ?? []).toHaveLength(pins.length)
     }
+  })
+})
+
+describe("Open746I-C JMP5", () => {
+  const selector = { posts: ["PB8","PB9","A5","A4","PF6","PF7"], size: 1.016 } as const
+
+  it("agrees with the two independent CN3 circuits on Waveshare sheet 4", () => {
+    for (const [position, id, cn3, port, fitted] of [
+      [1,"JMP5_A5_PB8","CN3-6","PB8",false], [2,"JMP5_A5","CN3-6","PF6",true],
+      [3,"JMP5_A4_PB9","CN3-5","PB9",false], [4,"JMP5_A4","CN3-5","PF7",true],
+    ] as const) {
+      const contact = open746ic.pins.find(pin => pin.id === cn3)!
+      const route = open746ic.parts.find(part => part.id === id)!
+      const signal = open746ic.pins.find(pin => pin.mcu === port)!
+      expect.soft(route.type === "switch" && !!route.initial?.on, id).toBe(fitted)
+      expect.soft(open746ic.model, id).toContainEqual({ kind: "SW", a: cn3, b: signal.id, part: id, closed: "on" })
+      const pair = jumperLayout("Dual selector", [position]).pairs[0]
+      expect.soft(pair.map(post => selector.posts[post-1]).sort(),id).toEqual([contact.label,port].sort())
+    }
+  })
+
+  it("keeps each name beside its own post and reverses sides without mirroring the letters", () => {
+    for (const pitch of [.4,2.54,5.08]) for (const mirror of [false,true]) {
+      const { posts } = jumperLayout("Dual selector", [], pitch)
+      const labels = selectorLegends(selector,pitch,mirror)
+      expect.soft(labels).toHaveLength(6)
+      for (const label of labels) {
+        const post = posts[label.post-1]
+        const side = Math.sign(post.x) * (mirror ? -1 : 1)
+        expect.soft(label.text).toEqual(selector.posts[label.post-1])
+        expect.soft(label.x * side).toBeGreaterThan(pitch)
+        expect.soft(label.y).toBeCloseTo(post.y)
+        expect.soft(label.size).toBeLessThanOrEqual(pitch / 1.2)
+      }
+    }
+  })
+
+  it("rejects malformed post sizes and compensates for board rotation separately from mirroring", () => {
+    for (const size of [NaN,Infinity,-1,0]) expect(() => selectorLegends({ ...selector,size },2.54)).toThrow()
+    for (const boardRotation of [0,90,180,270]) {
+      const image = renderToStaticMarkup(createElement(Jumper, {
+        pattern: "Dual selector", fitted: [2,4], tier: "full", selector, angle: 180, mirror: true, boardRotation,
+      }))
+      const correction = boardRotation === 0 ? 180 : 0
+      const angles = [...image.matchAll(/data-selector-post="\d"[^>]*rotate\((\d+)\)/g)].map(match => Number(match[1]))
+      expect.soft(angles).toEqual(Array(6).fill(correction))
+    }
+  })
+
+  it("retains six names through cap moves and only drops them at silhouette scale", () => {
+    for (const tier of ["full","simple","silhouette"] as const) for (const fitted of [[2,4], [1,4], [2,3], [1,3], []]) {
+      const image = renderToStaticMarkup(createElement(Jumper, { pattern: "Dual selector", fitted, tier, selector, angle: 180, mirror: true }))
+      expect.soft([...image.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(m => m[1])).toEqual(tier === "silhouette" ? [] : selector.posts)
+      expect.soft(image).not.toContain("data-pin=")
+    }
+    const blank = selectorLegends({ posts: ["A","B","","D"," ","F"], size: 1 },2.54)
+    expect.soft(blank.map(label => label.post)).toEqual([1,2,4,6])
   })
 })

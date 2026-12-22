@@ -49,6 +49,32 @@ it("resets a plugged cable even when Storybook has yet to announce the first com
   }
 })
 
+it("TemporaryRibbon keeps the selected P15 signal through rotation and zoom until reset", async () => {
+  await visit(page, "field-connectors-temporaryribbon--docs")
+  const ribbon = preview().locator("[data-ribbon=P15]")
+  const last = ribbon.locator('[data-pin="P15-40"]')
+  await last.tap()
+  await expect.poll(() => preview().locator("output").innerText()).toMatch(/P15-40.*TP_INT.*PD7/)
+  for (const degrees of [90, 180, 270, 0]) {
+    await page.getByRole("radio", { name: degrees + "°", exact: true }).check()
+    await expect.poll(() => last.evaluate((pin: SVGGElement) => {
+      const matrix = pin.getScreenCTM()!
+      return Math.round(Math.atan2(matrix.b, matrix.a) * 180 / Math.PI + 360) % 360
+    })).toBe(degrees)
+    expect(await last.getAttribute("aria-pressed")).toBe("true")
+  }
+  await field("zoom").fill("5")
+  await expect.poll(() => ribbon.locator("text").count()).toBe(0)
+  expect(await ribbon.getByRole("button").count()).toBe(40)
+  await last.press("Space")
+  await expect.poll(() => preview().locator("output").count()).toBe(0)
+  await last.press("Enter")
+  await expect.poll(() => last.getAttribute("aria-pressed")).toBe("true")
+  await reset()
+  await expect.poll(() => ribbon.locator("[data-pin] text").count()).toBe(40)
+  expect(await last.getAttribute("aria-pressed")).toBe("false")
+})
+
 for (const [kind, initial] of [["usb", true], ["dc", false]] as const) {
   it(`WCAG keyboard and pointer: ${kind} keeps the cable through kind, edge and zoom edits, then resets`, async () => {
     await visit(page, `field-connectors-${kind}connector--docs`)

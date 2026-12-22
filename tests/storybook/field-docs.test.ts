@@ -49,6 +49,16 @@ it('follows the assembly guide to the same PinHeader story for both module pinou
 describe('Field/Boards/PCB', () => {
   it('fits the Open746I-C connectors and toggles only the PCB selection', async () => {
     const layouts = await example('field-boards-pcb--boards')
+    const assembly = layouts.locator('[data-assembly="open746i-c"]')
+    await assembly.locator('[data-daughter=Core746I]').waitFor()
+    expect(await assembly.locator('[data-ribbon] [data-pin]').count()).toBe(40)
+    expect(await assembly.locator('[data-pcb]').count()).toBe(2)
+    expect(await layouts.locator('[data-def], .parts').count()).toBe(0)
+    const bounds = await layouts.getByRole('region', { name: 'PCB preview' }).boundingBox()
+    const tips = await assembly.locator('[data-usb],[data-dc]').evaluateAll(parts => parts.map(part => part.getBoundingClientRect().top))
+    expect(tips.length).toBeGreaterThan(0)
+    expect(Math.min(...tips)).toBeGreaterThanOrEqual(bounds!.y)
+    await layouts.getByRole('checkbox', { name: 'Show assembly' }).uncheck()
     const profile = layouts.getByRole('combobox', { name: 'PCB profile' })
     expect(await profile.inputValue()).toBe('Open746I-C')
     await profile.selectOption('Nucleo-F429ZI')
@@ -58,11 +68,6 @@ describe('Field/Boards/PCB', () => {
     const viewport = layouts.getByRole('region', { name: 'PCB preview' })
     const board = viewport.getByRole('button', { name: 'Select board' })
     await board.waitFor()
-    await viewport.locator('[data-slot=component] .parts > *').first().waitFor({ state: 'attached' })
-    const bounds = await viewport.boundingBox()
-    const tips = await viewport.locator('[data-slot=component] .parts > *').evaluateAll(parts => parts.map(part => part.getBoundingClientRect().top))
-    expect(tips.length).toBeGreaterThan(0)
-    expect(Math.min(...tips)).toBeGreaterThanOrEqual(bounds!.y)
     const line = viewport.locator('[data-perimeter]')
     expect(await line.getAttribute('stroke-width')).toBe('3')
     await board.click()
@@ -272,7 +277,7 @@ describe('Field/Contacts/PinHeader', () => {
     const colours: string[] = []
     for (const slug of Object.keys(catalogue['field-contacts-pinheader'].examples).slice(1)) {
       const root = await visit(page, 'field-contacts-pinheader--' + slug)
-      names.push(...await root.locator('svg[data-header]').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-header-name]')?.textContent?.trim() ?? '')))
+      names.push(...await root.locator('svg[data-header]:not([data-assembly] *)').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-header-name]')?.textContent?.trim() ?? '')))
       colours.push(...await root.locator('[data-header-body]').evaluateAll(items => items.map(e => getComputedStyle(e).fill)))
     }
     expect(names.length).toBeGreaterThanOrEqual(16)
@@ -367,17 +372,19 @@ describe('Field/Contacts/PinHeader', () => {
         const text = (n: number) => cell(n).querySelector('text')!
         const font = (n: number) => Number(text(n).getAttribute('font-size'))
         const box = cell(23).querySelector('rect')!.getBoundingClientRect()
-        const label = text(23).getBoundingClientRect()
+        const labels = Array.from(cell(23).querySelectorAll('text'))
+        const label = labels.map(t => t.getBoundingClientRect())
         return {
-          signal: text(23).textContent,
+          signal: labels.map(t => t.textContent),
+          accessible: header.querySelector('[data-pin="EXT2-23"]')!.getAttribute('aria-label')!.includes('+5V_USB'),
           count: header.querySelectorAll('[data-cell]').length,
-          smaller: font(23) > 0 && font(23) < font(24),
+          separate: label.length === 2 && label[0].bottom <= label[1].top + 1,
           normal: font(24) === font(1) && font(1) === font(26),
-          inside: label.left > box.left && label.right < box.right && label.top > box.top && label.bottom < box.bottom,
+          inside: label.every(line => line.left > box.left && line.right < box.right && line.top > box.top && line.bottom < box.bottom),
         }
       })))
     }
-    expect(results).toEqual(Array(2).fill({ signal: '+5V_USB', count: 26, smaller: true, normal: true, inside: true }))
+    expect(results).toEqual(Array(2).fill({ signal: ['+5V','USB'], accessible: true, count: 26, separate: true, normal: true, inside: true }))
     await pick('POWER')
     await expect.poll(() => examples.locator('[data-table]').count()).toBe(0)
   })
@@ -523,30 +530,57 @@ describe('Field/Contacts/PinHeader', () => {
     await expect.poll(() => sample.locator('[data-table]').count()).toBe(0)
   })
 
+  it('builds the Netduino power step with PinHeader controls alone and preserves NC', async () => {
+    await pick('Netduino power')
+    const sample = stage()
+    const field = content().locator('textarea[name="depths"]')
+    const sections = () => sample.locator('[data-table="Grid"]').count()
+    await expect.poll(sections).toBe(2)
+    expect(await sample.locator('[data-header-name]').allTextContents()).toEqual(['Power'])
+    expect(await sample.locator('[data-cell="NC"]').textContent()).toBe('')
+    expect(await sample.locator('[data-pin="NC"] [data-nc]').count()).toBe(1)
+    const before = await sample.locator('[data-header-name]').boundingBox()
+    await content().locator('input[name="captionOffset"]').fill('0')
+    await expect.poll(async () => (await sample.locator('[data-header-name]').boundingBox())!.y).toBeLessThan(before!.y)
+    await field.fill('1,2')
+    await expect.poll(() => sample.getByRole('alert').count()).toBe(1)
+    await field.fill('1,1,1,2,2,2,3,3')
+    await expect.poll(sections).toBe(3)
+    await field.fill('')
+    await expect.poll(sections).toBe(1)
+    await pick('Netduino analog')
+    await expect.poll(() => sample.locator('[data-header-name]').allTextContents()).toEqual(['Analog In'])
+    expect(await sample.locator('[data-pin]').count()).toBe(6)
+  })
+
   it('links the Open746I-C board to each of its 25 mapped headers', async () => {
     const board = await example('field-contacts-pinheader--open-board')
-    const targets = board.locator('[data-connector]')
-    expect(await targets.count()).toBe(25)
+    const targets = board.locator('[data-part=PinHeader]')
+    await targets.first().waitFor()
     expect(await targets.locator('[data-pin]').count()).toBe(358)
-    expect(await board.locator('[data-slot="component"][data-def="open746i-c"]').count()).toBe(1)
-    const detail = board.locator('[data-header]')
+    expect(await board.locator('[data-assembly="open746i-c"] [data-daughter]').count()).toBe(1)
+    const detail = board.locator('[data-header-detail] [data-header]')
     expect(await detail.getAttribute('data-header')).toBe('POWER')
-    await board.locator('[data-connector="P4"]').click()
+    await board.locator('[data-ref="base:P4"] [data-pin]').first().click()
     await expect.poll(() => detail.getAttribute('data-header')).toBe('I2C')
     expect(await detail.locator('[data-row-name]').allTextContents()).toEqual(['I2C1', 'I2C4'])
-    await board.locator('[data-connector="CN5"]').press('Enter')
+    await board.locator('[data-ref="base:CN5"] [data-pin]').first().press('Enter')
     await expect.poll(() => detail.getAttribute('data-header')).toBe('ICSP')
     expect(await detail.locator('[data-pin]').count()).toBe(6)
     const select = board.getByRole('combobox')
-    const refs = await targets.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-connector')!))
+    const refs = await select.locator('option').evaluateAll(nodes => nodes.map(n => n.getAttribute('value')!))
+    expect(new Set(refs).size).toBe(25)
     for (const ref of refs) {
       await select.selectOption(ref)
-      const current = board.locator(`[data-connector="${ref}"]`)
-      await expect.poll(() => current.getAttribute('aria-pressed')).toBe('true')
-      const ids = await current.locator('[data-pin]').evaluateAll(pins => pins.map(p => p.getAttribute('data-pin')))
+      const current = targets.locator(`[data-pin^="${ref}-"]`)
+      await expect.poll(() => current.locator('xpath=self::*[@aria-pressed="true"]').count()).toBe(1)
+      const ids = await current.evaluateAll(pins => pins.map(p => p.getAttribute('data-pin')))
+      expect(ids.length).toBeGreaterThan(0)
       expect(await detail.locator('[data-pin]').evaluateAll(pins => pins.map(p => p.getAttribute('data-pin'))), ref).toEqual(ids)
       expect.soft(await detail.locator('[data-bracket]').count(), ref).toBe(['CN2', 'CN3'].includes(ref) ? 1 : 0)
-      expect.soft(await detail.locator('[data-header-name]').count(), ref).toBe(1)
+      const untitled = ['P18','P19','P20','P21','CN1','CN4'].includes(ref)
+      expect.soft(await detail.locator('[data-header-name]').count(), ref).toBe(untitled ? 0 : 1)
+      if (untitled) expect.soft(await board.locator(`[data-ref="base:${ref}"] [data-header-name]`).count(),ref).toBe(0)
       expect(await detail.evaluate(svg => svg.getBoundingClientRect().width - svg.parentElement!.clientWidth), ref).toBeLessThan(1)
     }
   })
@@ -554,10 +588,10 @@ describe('Field/Contacts/PinHeader', () => {
   it('keeps SDMMC on the right and its nine printed signals below P6 in both board views', async () => {
     const board = await example('field-contacts-pinheader--open-board')
     const catalogue = await visit(second, 'field-contacts-pinheader--boards')
-    await board.locator('[data-connector="P6"]').click()
+    await board.locator('[data-ref="base:P6"] [data-marker]').first().click()
     await catalogue.getByRole('combobox', { name: 'Source' }).selectOption('Open746I-C')
     await catalogue.getByRole('combobox', { name: 'Connector' }).selectOption('P6')
-    for (const view of [board, catalogue]) {
+    for (const view of [board.locator('[data-header-detail]'), catalogue]) {
       const detail = view.locator('[data-header="SDMMC"]')
       await detail.waitFor()
       expect.soft(await detail.locator('[data-bracket]').count()).toBe(0)
@@ -662,7 +696,7 @@ describe('Field/Contacts/Pin', () => {
     const jtag = rows.nth(1)
     for (const [id, name] of [['JTAG-11', 'RTCK'], ['JTAG-17', 'NC']]) {
       const pin = jtag.locator(`[data-pin="${id}"]`)
-      expect(await pin.locator('text').textContent()).toBe(name + '10k→GND')
+      expect(await pin.locator('text').textContent()).toBe(name + ' 10k→GND')
       expect(await pin.locator('[data-nc], path, title, [role=tooltip]').count()).toBe(0)
       const ordinary = jtag.locator('[data-pin="JTAG-13"] [data-marker]')
       const fill = (e: Element) => getComputedStyle(e).fill
@@ -694,7 +728,7 @@ describe('Field/Contacts/Pin', () => {
     await secondInput.fill('4.7k→3V3')
     await expect.poll(() => secondary.allTextContents()).toEqual(['4.7k→3V3'])
     await input.fill('SENSE')
-    await expect.poll(() => stage.locator('figure text').allTextContents()).toEqual(['SENSE4.7k→3V3'])
+    await expect.poll(() => stage.locator('figure text').allTextContents()).toEqual(['SENSE 4.7k→3V3'])
     await select('Contact')
     await expect.poll(() => stage.locator('figure text').count()).toBe(0)
     await select('Free')

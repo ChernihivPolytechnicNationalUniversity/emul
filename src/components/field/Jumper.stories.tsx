@@ -2,10 +2,11 @@ import { controlsFor } from "@/docs/component-guides"
 import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { useComparison } from "@/docs/comparison"
 import { useState } from "react"
+import { useArgs, useEffect } from "storybook/preview-api"
 import { expect } from "storybook/test"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { GRID } from "@/schematic/grid"
-import { jumperLegends, jumperPatterns, jumperTier, type JumperPattern, type JumperTier } from "@/schematic/jumper"
+import { jumperLegends, jumperPatterns, jumperTier, selectorWidth, type JumperPattern, type JumperTier } from "@/schematic/jumper"
 import type { PinKind } from "@/schematic/types"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
@@ -35,6 +36,15 @@ type Controls = LabelControls & {
   leftName: string
   rightName: string
   postSize: number
+  showSelectorLabels: boolean
+  selectorFields: boolean
+  selector1: string
+  selector2: string
+  selector3: string
+  selector4: string
+  selector5: string
+  selector6: string
+  selectorSize: number
   caption: string
   zoom: number
   detail: JumperTier | "auto"
@@ -48,10 +58,12 @@ const initial: Controls = {
   leftCap: true, rightCap: true, inlineSecond: true,
   post1: "None", post2: "None", post3: "None", post4: "None", pairPost1: "None", pairPost2: "None",
   rail: "", leftName: "", rightName: "", postSize: 1.016,
+  showSelectorLabels: true, selectorFields: false, selectorSize: 1.016,
+  selector1: "1", selector2: "2", selector3: "3", selector4: "4", selector5: "5", selector6: "6",
   ...labelDefaults, caption: "JP1", labelSize: 1.3, gap: .55, zoom: 100, detail: "auto",
 }
 
-function Sample({ pattern, fitted, size, pitchPx, pitch = 1, angle = 0, mirror, contacts, legends, label, detail = "auto", onChange }: {
+function Sample({ pattern, fitted, size, pitchPx, pitch = 1, angle = 0, mirror, contacts, selected, onSelect, legends, selector, label, detail = "auto", onChange }: {
   pattern: JumperPattern
   fitted: number[]
   size: number
@@ -60,14 +72,18 @@ function Sample({ pattern, fitted, size, pitchPx, pitch = 1, angle = 0, mirror, 
   angle?: number
   mirror?: boolean
   contacts?: JumperProps["contacts"]
+  selected?: string
+  onSelect?: JumperProps["onSelect"]
   legends?: JumperProps["legends"]
+  selector?: JumperProps["selector"]
   label?: PartLabelSpec
   detail?: Controls["detail"]
   onChange?: (positions: number[]) => void
 }) {
   const tier = detail === "auto" ? jumperTier(pitchPx) : detail
   const { columns, rows } = jumperPatterns[pattern]
-  const layout = partLayout(columns * pitch, rows * pitch, angle, tier === "full" ? label : undefined)
+  const span = selector && tier !== "silhouette" ? selectorWidth(selector,pitch) : columns * pitch
+  const layout = partLayout(span, rows * pitch, angle, tier === "full" ? label : undefined)
   if (legends && tier === "full") {
     const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180)
     for (const { x, y, text, size } of jumperLegends(legends, pitch, mirror)) {
@@ -89,7 +105,7 @@ function Sample({ pattern, fitted, size, pitchPx, pitch = 1, angle = 0, mirror, 
   return <svg width={width} height={height} viewBox={[x,y,width / scale,height / scale].join(" ")} role={onChange ? "group" : "img"}
     aria-label={label?.text || pattern} className="block">
     <Jumper pattern={pattern} fitted={fitted} pitch={pitch} angle={angle} tier={tier} onChange={onChange}
-      label={label} mirror={mirror} contacts={contacts} legends={legends} />
+      label={label} mirror={mirror} contacts={contacts} selected={selected} onSelect={onSelect} legends={legends} selector={selector} />
   </svg>
 }
 
@@ -120,12 +136,17 @@ function Interactive(args: Controls & { battery?: boolean; comparison?: boolean 
   const { pattern, pitch, angle, mirror, caption, zoom, detail, battery } = args
   const compare = useComparison() || battery || args.comparison
   const [fitted, setFitted] = useState(() => initialPositions(args))
+  const [selected, onSelect] = useState<string>()
   const print = externalLabel(caption, args)
   const contacts = battery ? { 2: vbat } : assignedContacts(args)
   const legends = pattern === "Double" ? {
     rail: args.rail?.trim(), left: args.leftName?.trim(), right: args.rightName?.trim(), size: args.postSize,
   } : undefined
-  const common = { pattern, fitted, pitch, angle, mirror, contacts, legends, label: print, onChange: setFitted, size: 216 }
+  const selector: JumperProps["selector"] = pattern === "Dual selector" && args.showSelectorLabels && args.selectorFields ? {
+    posts: [args.selector1, args.selector2, args.selector3, args.selector4, args.selector5, args.selector6],
+    size: Math.min(5, Math.max(.25, args.selectorSize || initial.selectorSize)),
+  } : undefined
+  const common = { pattern, fitted, pitch, angle, mirror, contacts, selected, onSelect, legends, selector, label: print, onChange: setFitted, size: 216 }
   if (!compare) return <figure className="mx-auto w-fit"><Sample {...common} size={GRID} pitchPx={pitch * GRID * zoom / (100 * MM_PER_CELL)} detail={detail} /></figure>
   return <section className="mx-auto flex flex-wrap items-center justify-center gap-3 p-3 text-center text-xs text-foreground">
     <figure className="max-w-full overflow-auto">
@@ -146,6 +167,10 @@ function Preview(args: Controls) {
 
 const rotation = { type: "range", min: -180, max: 180, step: 1 } as const
 const double = { arg: "pattern", eq: "Double" }
+const selectorLabel = (post: number) => ({
+  name: "Post " + post + " label", if: { arg: "selectorFields" }, control: "text" as const,
+  description: "Name post " + post + " or leave it blank to hide its name.",
+})
 const post = (number: number, pair = false) => ({
   name: (pair ? "Pair post " : "Post ") + number,
   if: pair ? { arg: "pattern", eq: "Pair" } : double,
@@ -157,6 +182,14 @@ const meta = preview.meta({
   component: Preview,
   parameters: { controls: controlsFor("Jumper") },
   args: initial,
+  decorators: [(Story, { args }) => {
+    const [, update] = useArgs()
+    const selectorFields = args.pattern === "Dual selector" && args.showSelectorLabels
+    useEffect(() => {
+      if (args.selectorFields !== selectorFields) update({ selectorFields })
+    }, [args.selectorFields, selectorFields, update])
+    return <Story />
+  }],
   argTypes: {
     pattern: { name: "Post layout", description: "Choose the post arrangement and the pairs that a cap can join.", options: names, control: "select" },
     pitch: { name: "Pitch (mm)", description: "Set the distance between neighbouring post centres.", control: { type: "range", min: .4, max: 5.08, step: .01 } },
@@ -171,6 +204,13 @@ const meta = preview.meta({
     leftName: { name: "Left label", if: double, description: "Print the signal below post 3.", control: "text" },
     rightName: { name: "Right label", if: double, description: "Print the signal below post 4.", control: "text" },
     postSize: { name: "Post label size (mm)", if: double, description: "Size all three labels within the post spacing.", control: { type: "number", min: .25, max: 5, step: .001 } },
+    selectorFields: { table: { disable: true } },
+    showSelectorLabels: { name: "Show post labels", if: { arg: "pattern", eq: "Dual selector" }, control: "boolean",
+      description: "Hide the six names together and keep their settings." },
+    selector1: selectorLabel(1), selector2: selectorLabel(2), selector3: selectorLabel(3),
+    selector4: selectorLabel(4), selector5: selectorLabel(5), selector6: selectorLabel(6),
+    selectorSize: { name: "Selector label size (mm)", if: { arg: "selectorFields" },
+      description: "Size all six names within the row spacing.", control: { type: "number", min: .25, max: 5, step: .001 } },
     showLabel: labelToggle, caption: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", description: "Scale the posts and cap together.", control: { type: "range", min: 10, max: 200, step: 1 } },
     detail: { name: "Detail", description: "Follow the field zoom or keep one drawing.", options: ["auto","full","simple","silhouette"], control: "inline-radio" },

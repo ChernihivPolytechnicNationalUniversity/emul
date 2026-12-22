@@ -70,8 +70,8 @@ export function soonLayout(area: SoonArea) {
   const span = angle % 90 ? square : angle % 180 ? height : width
   const depth = angle % 90 ? square : angle % 180 ? width : height
   const label = area.label.trim()
-  const font = Math.max(11 / px, Math.min(1.32, 18 / px, span / 6, depth / 4))
-  const status = tier === "full" && span >= font * 5.8 && depth >= font * 2.5
+  const font = Math.min(1.32, span / 6, depth / 4)
+  const status = tier === "full" && font * px >= 11
   const room = Math.floor((span / font - 1.5) / .65)
   const letters = Array.from(label)
   const caption = !status || depth < font * 3.9 || room < 4 ? "" :

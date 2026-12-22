@@ -27,7 +27,7 @@ describe("PinHeader", () => {
       const original = getDef(h.board)!
       const origin = original.pins.find(p => p.id === h.rows[0][0].id)!
       const svg = draw(h)
-      expect.soft(svg, h.ref).toContain('data-header-name')
+      expect.soft(svg.includes('data-header-name'), h.ref).toBe(!(h.board === "netduino-plus-2" && h.ref === "J4"))
       expect.soft(svg, h.ref).toContain('fill="var(--secondary)"')
       expect.soft(svg.match(/data-marker=/g)?.length, h.ref).toBe(h.rows.flat().length)
       for (const [i,row] of h.rows.entries()) for (const [j,p] of row.entries()) {
@@ -211,7 +211,11 @@ describe("PinHeader", () => {
 
   it("distinguishes three neighbouring strips from three or more rows in one housing", () => {
     expect.soft(draw(powerBanks).match(/data-header-body/g)).toHaveLength(3)
-    expect.soft(powerBanks.rows.map(row => row[0].label)).toEqual(["3V3", "GND", "5V"])
+    expect.soft(powerBanks.rows.map(row => row[0].label)).toEqual(["3.3V", "GND", "5V"])
+    for (const turn of [0,90,180,270] as const) {
+      const rails = draw(orientHeader(powerBanks,turn))
+      for (const label of ["3.3V","GND","5V"]) expect.soft(rails.split(">"+label+"<")).toHaveLength(2)
+    }
     expect.soft(draw(servoBank).match(/data-header-body/g)).toHaveLength(8)
     expect.soft(servoBank.rows[0].map(p => p.label)).toEqual(["SIG","VCC","GND"])
     for (const h of [oneWire, uartBank]) {
@@ -270,4 +274,21 @@ describe("PinHeader", () => {
       expect.soft(() => validateHeader({ ...h, rows: [a, [{ ...b[0], ...patch }, ...b.slice(1)]] })).toThrow()
     }
   })
+})
+
+it("scales the full header as one drawing, including short labels, local fits, row captions and brackets", () => {
+  for (const header of [...boardHeaders,...moduleHeaders,oneWire,powerBanks,servoBank,uartBank,xmega,cortexDebug]) {
+    const sample = (grid: number) => {
+      const svg = renderToStaticMarkup(createElement(PinHeader,{ header,grid }))
+      const box = svg.match(/viewBox="([^"]+)"/)![1]
+      const sizes = [...svg.matchAll(/<(text|tspan) [^>]*font-size="([^"]+)"/g)].map(([,tag,value]) => {
+        const size = Number(value)
+        return +(tag === "text" && size > 1 ? size/grid : size).toFixed(6)
+      })
+      return { box,sizes }
+    }
+    const reference = sample(12)
+    expect(reference.sizes.length,header.name).toBeGreaterThan(0)
+    for (const grid of [18.7,24,27.5,33.36,42,144]) expect(sample(grid),header.name+" at "+grid).toEqual(reference)
+  }
 })

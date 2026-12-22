@@ -4,7 +4,7 @@ import { partPolicies, sharedParts } from "../../src/docs/field-library"
 import { checkAssemblies, checkParts, moduleModels } from "./assemblies"
 import { entries } from "./library"
 
-const approved = ["PCB", "Pin", "PinHeader", "UsbConnector", "DcConnector", "SmdLed", "BicolourLed", "ZeroOhmSelector", "ZeroOhmLink", "SolderBridge", "SlideSwitch", "IcPackage",
+const approved = ["Jumper", "PushButton", "Joystick", "PCB", "Pin", "PinHeader", "UsbConnector", "DcConnector", "SmdLed", "BicolourLed", "ZeroOhmSelector", "ZeroOhmLink", "SolderBridge", "SlideSwitch", "IcPackage",
   "ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "ResistorArray", "TantalumCapacitor", "Transformer", "EsdSuppressor", "Fuse", "ChipDiode", "Transistor", "Crystal", "PolarisedCapacitor", "Varistor", "Accelerometer"]
 
 it("owner decisions: a component page alone never admits a candidate to either assembly", () => {
@@ -21,7 +21,7 @@ it("owner decisions: a component page alone never admits a candidate to either a
       }))
       const parts = ["PCB", candidate]
       const layout = { [page[2].id]: { models: [model], parts } }
-      expect(() => checkAssemblies([...entries, ...page], layout, new Map([[model, parts]])), candidate).toThrow(/approval/)
+      expect(() => checkAssemblies([...entries.filter(e => !e.title.startsWith("Field/Assemblies/")), ...page], layout, new Map([[model, parts]])), candidate).toThrow(/approval/)
     }
   }
 })

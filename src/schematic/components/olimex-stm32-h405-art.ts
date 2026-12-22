@@ -176,7 +176,29 @@ function ring(art: Artwork, c: Mm, outer: number, width: number) {
   art.polygon("mark", solid(circle(outer))).polygon("mark", cutOut(circle(outer - width)))
 }
 
-function leadFreeRoundel(art: Artwork) {
+export function crossedBin(art: Artwork) {
+  const line = (points: [number,number][], width = .24) => penStroke(art,points.map(([x,y]) => ({ x,y })),width)
+  line([[-1.21,-1.76],[-.86,1.4],[.83,1.4],[1.21,-1.76]])
+  line([[-1.45,-1.76],[1.45,-1.76]])
+  line([[-1.25,-1.78],[-.88,-2.25],[-.36,-2.39],[-.34,-2.62],[.33,-2.62],[.35,-2.39],[.84,-2.25],[1.21,-1.78]])
+  line([[.05,-1.24],[.87,-1.24]],.31)
+  line([[-.86,1.4],[-.86,1.71]],.32)
+  ring(art,{ x:.8,y:1.5 },.39,.18)
+  line([[-1.95,-2.24],[1.93,1.83]],.26)
+  line([[1.95,-2.24],[-1.93,1.83]],.26)
+  art.rect("mark",-2.23,2.08,2.23,2.76)
+}
+
+export function esdOutline(art: Artwork) {
+  const line = (points: [number,number][]) => penStroke(art,points.map(([x,y]) => ({ x,y })),.22)
+  line([[0,-2.75],[3.18,2.75],[-3.18,2.75],[0,-2.75]])
+  line([[-1.12,-.81],[3.18,2.75]])
+  line([[1.61,.05],[.88,-.07],[.34,-.13],[-.21,-.1],[-.85,.07],[-1.25,.43],[-1.4,1.37],[-1.25,1.77],[-1.04,1.83],[-.94,1.7],[-.89,1.08],[-.78,.75],[-.5,.62]])
+  line([[1.92,.58],[1.49,1.02],[1.11,1.23],[.54,1.32],[.08,1.51],[-.27,1.83],[-.48,1.83],[-.58,1.57],[-.48,1.17],[-.21,.91],[.19,.73]])
+  line([[-1.17,.46],[-.72,.37],[-.35,.23]])
+}
+
+export function leadFreeRoundel(art: Artwork) {
   const { r, ring: band } = LEAD_FREE
   const at = (x: number, y: number): Mm => ({ x: LEAD_FREE.x + x, y: LEAD_FREE.y + y })
   const bowl = (stem: number, top: number, bottom: number, reach: number) => {

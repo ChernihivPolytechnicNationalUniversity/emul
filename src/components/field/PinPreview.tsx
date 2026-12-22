@@ -1,3 +1,4 @@
+import { BoardPreview } from "@/docs/boards/BoardAssembly"
 import { useComparison } from "@/docs/comparison"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
@@ -199,5 +200,5 @@ export function PinModulePlacement() {
 }
 
 export function PinArduinoUno() {
-  return <div className="mx-auto w-fit max-w-full overflow-x-auto"><IcSymbol definition={arduinoUno} zoom={0.85} /></div>
+  return <BoardPreview model={arduinoUno.id} />
 }

@@ -10,6 +10,19 @@ beforeAll(async () => {
 })
 afterAll(async () => browser?.close())
 
+it("finds TemporaryRibbon by the P15 board reference and opens the isolated connector", async () => {
+  await page.goto("http://storybook.test/index.html?path=/docs/introduction--docs")
+  const search = page.locator("#storybook-explorer-searchfield")
+  await search.click()
+  await search.pressSequentially("P15")
+  await page.getByText("P15 FFC on Open746I-C", { exact: true }).filter({ visible: true }).click()
+  const story = page.frameLocator("#storybook-preview-iframe").locator("#storybook-root")
+  await story.locator("[data-ribbon=P15]").waitFor()
+  expect(new URL(page.url()).searchParams.get("path")).toBe("/story/field-connectors-temporaryribbon--pinout")
+  expect(await story.locator("[data-pin]").count()).toBe(40)
+  expect(await story.locator("output").innerText()).toBe("P15-40 TP_INT PD7")
+})
+
 const fields = ".docblock-argstable tbody tr:not([title]) td:first-child"
 for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) {
   it(`Storybook Args: ${title} exposes the same properties in the manager and Docs and survives repeated resets`, async () => {
