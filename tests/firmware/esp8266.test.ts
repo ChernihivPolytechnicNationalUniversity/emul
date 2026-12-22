@@ -253,3 +253,25 @@ describe.skipIf(!built)("ESP8266 resets", () => {
     expect(m.serial.slice(m.serial.length >= text ? text : 0)).toMatch(/rst cause:5[^]*step 5 reason 5/)
   })
 })
+
+describe.skipIf(!built)("fast-forward of an idle loop", () => {
+  const state = (m: Esp8266) => ({ cycles: m.cpu.cycles, instructions: m.cpu.instructions, pc: m.cpu.pc, a: [...m.cpu.a], sr: [...m.cpu.sr], ps: m.cpu.ps, serial: m.serial, edges: m.edges, dram: Buffer.from(m.dram).toString("base64") })
+  it.each([
+    ["Buses", true],
+    ["Resets", false],
+    ["Blink", false],
+  ])("%s ends up in the same state to the byte and the cycle", (name, idles) => {
+    const plain = boot(name)
+    plain.idle.enabled = false
+    const fast = boot(name)
+    fast.debug({ op: "breakpoints", list: [] })
+    fast.debug({ op: "catch", faults: true })
+    for (let t = 0.05; t < 0.8; t += 0.0531) {
+      plain.runUntil(t)
+      fast.runUntil(t)
+      expect(state(fast)).toEqual(state(plain))
+    }
+    expect(plain.idle.skipped).toBe(0)
+    if (idles) expect(fast.idle.skipped / fast.cpu.cycles).toBeGreaterThan(0.4)
+  })
+})

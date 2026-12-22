@@ -18,6 +18,7 @@ import { Wdt } from "./periph/wdt"
 import { Uart } from "./periph/uart"
 import { ROM_ADDRESSES } from "./rom-addresses"
 import { AES_ROUNDS, AES_TABLE, createRom, ROM, ROM_TEXTS, type RomCall, type RomRoutine } from "./rom"
+import { IdleLoop } from "./idle"
 import { TRAP, WAIT } from "./rom-exits"
 import { APB_HZ, INT, type Soc } from "./soc"
 
@@ -65,6 +66,15 @@ type RomFrame = { routine: RomRoutine; ret: number }
 export type PinEdge = { pin: number; drive: PadDrive; time: number }
 
 const NEVER = Infinity
+
+const PURE_ROM = new Map<number, number>([
+  [TRAP, 1],
+  [ROM_ADDRESSES.ets_post_rom, 3],
+  [ROM_ADDRESSES.ets_update_cpu_frequency, 1],
+  [ROM_ADDRESSES.ets_get_cpu_frequency, 0],
+  [ROM_ADDRESSES.ets_intr_lock, 0],
+  [ROM_ADDRESSES.ets_intr_unlock, 0],
+])
 
 export class Esp8266 implements LxBus, LxSystem, Soc {
   readonly cpu = new LxCpu(this, this)
@@ -124,6 +134,8 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private baseApb = 0
   private idled = false
   private resuming = false
+  private epoch = 0
+  readonly idle: IdleLoop
   private bootAt = NEVER
   private readonly inputs: { pin: number; level: boolean; at: number }[] = []
 
@@ -137,6 +149,11 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
       iram: new Int32Array(this.iram.buffer),
       flash: new Int32Array(this.flash.buffer),
     }
+    this.idle = new IdleLoop(this.cpu, this.cpu.memory.dram, {
+      epoch: () => this.epoch,
+      romState: () => this.romState(),
+      romArguments: (pc) => PURE_ROM.get(pc),
+    })
     this.gpio.alternate = (pin, fn) => this.alternate(pin, fn)
     this.gpio.onDrive = (pin, drive) => this.edges.push({ pin, drive, time: this.time })
     this.gpio.onLevel = (pin, level) => {
@@ -266,6 +283,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.gpio.sleep("high")
   }
   requestRestart(reason: number) {
+    this.epoch++
     this.restartWith = reason
     this.cpu.waiting = true
   }
@@ -277,6 +295,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   }
   private start(reason: number) {
     const fw = this.firmware!
+    this.idle.reset()
     this.cpu.reset()
     this.dram.fill(0)
     this.iram.fill(0)
@@ -353,6 +372,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   }
   setPadAt(pin: number, level: boolean, time: number) {
     const at = time * APB_HZ
+    this.epoch++
     if (at <= this.apb) return this.gpio.setExternal(pin, level, undefined)
     let i = this.inputs.length
     while (i > 0 && this.inputs[i - 1].at > at) i--
@@ -384,7 +404,11 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     ;[FLASH_ID, FLASH_SIZE, 0x10000, 0x1000, 0x100, 0xffff].forEach((v, i) => this.write(ROM.flashchipData + i * 4, v, 4))
   }
 
+  private romState() {
+    return `${this.frames.length} ${this.idled} ${this.resuming} ${this.latched} ${this.cpuFrequency} ${[...this.tasks].map(([prio, t]) => `${prio}:${t.head}:${t.count}`).join(" ")}`
+  }
   reschedule() {
+    this.epoch++
     const apb = Math.min(this.bootAt, this.mac?.expiry ?? NEVER, this.wifi?.expiry ?? NEVER, this.wdt?.expiry ?? NEVER, this.inputs?.[0]?.at ?? NEVER, this.rtc?.expiry ?? NEVER, this.frc1?.expiry ?? NEVER, this.frc2?.expiry ?? NEVER, this.uarts?.[0].expiry ?? NEVER, this.uarts?.[1].expiry ?? NEVER, this.spi1?.expiry ?? NEVER, this.spi0?.expiry ?? NEVER)
     this.nextEvent = Math.min(apb === NEVER ? NEVER : Math.ceil(this.cycleOf(apb)), this.ccompareAt)
     this.cpu.limit = 0
@@ -428,6 +452,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
         }
         if (c.pc >>> 16 === ROM_BASE >>> 16) this.callRom()
         else if (this.target && (this.target.dbgActive || c.stops?.has(c.pc))) c.step()
+        else if (this.idle.recording) this.idle.run(Math.min(this.nextEvent, stop), ROM_BASE >>> 16)
         else c.runTo(Math.min(this.nextEvent, stop), ROM_BASE >>> 16)
       } catch (e) {
         if (c.dbg && e instanceof CpuHalt && e.reason === "bkpt") {
@@ -470,6 +495,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     return c.dbg
   }
   debug(cmd: CoreDebugCommand) {
+    this.epoch++
     const d = this.debugger
     if (cmd.op === "breakpoints") d.setBreakpoints(cmd.list)
     else if (cmd.op === "catch") d.catchFaults = cmd.faults
@@ -511,6 +537,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     return invalid.length ? { addr, bytes, invalid } : { addr, bytes }
   }
   private applyWrite(w: DebugWrite): string | null {
+    this.epoch++
     const c = this.cpu
     if (w.kind === "register") {
       const n = /^a(\d{1,2})$/.exec(w.reg)
@@ -571,11 +598,13 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.cpu.writeSr(SR.INTENABLE, (this.cpu.sr[SR.INTENABLE] | set) & ~clear)
   }
   private latch(n: number) {
+    this.epoch++
     this.latched |= 1 << n
     this.cpu.attention = true
     this.cpu.waiting = false
   }
   levelChanged() {
+    this.epoch++
     this.cpu.attention = true
     this.cpu.waiting = false
   }
@@ -597,6 +626,8 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private callRom() {
     const c = this.cpu
     if (c.pc === WAIT) return this.wait()
+    if (c.pc === ROM_ADDRESSES.ets_post_rom && !this.target?.dbgActive && !c.stops?.size && !c.skipTo) this.idle.visit(this.nextEvent, this.until)
+    if (this.idle.recording) this.idle.rom(c.pc)
     const hook = this.hooks[c.pc - ROM_BASE]
     if (!hook) throw new CpuHalt("unimplemented", `ROM function ${this.nameAt(c.pc)}`, c.pc)
     const at = c.pc
@@ -697,6 +728,10 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     const t = this.tasks.get(prio)
     if (!t || t.count >= t.length) return 1
     const at = t.queue + ((t.head + t.count++) % t.length) * 8
+    if (this.idle.recording) {
+      this.idle.wrote(at)
+      this.idle.wrote(at + 4)
+    }
     this.write(at, sig, 4)
     this.write(at + 4, par, 4)
     return 0
@@ -845,7 +880,10 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
         if (!this.gpio.writeRtc(offset, v)) this.rtc.write(offset, v)
         return
       case 0x3ff000:
-        if (offset === 0x14) this.setDouble((v & 1) !== 0)
+        if (offset === 0x14) {
+          if (this.regs.get(addr) === v) return
+          this.setDouble((v & 1) !== 0)
+        }
         if (offset === 0x00 || offset === 0x04 || offset === 0x14 || offset === 0x28) {
           this.regs.set(addr, v)
           if (offset === 0x28) this.gpio.refresh()

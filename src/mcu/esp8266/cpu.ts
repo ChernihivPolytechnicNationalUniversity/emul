@@ -64,6 +64,7 @@ export class LxCpu {
   private readonly system: LxSystem
   private readonly pages: (Page | null)[] = new Array<Page | null>((CODE_MASK + 1) >>> PAGE_BITS).fill(null)
   limit = 0
+  codeEpoch = 0
   compiled = true
   memory: LxMemory | null = null
   dbg: CoreDebugger | null = null
@@ -86,6 +87,7 @@ export class LxCpu {
     this.halted = null
   }
   invalidate(addr?: number) {
+    this.codeEpoch++
     if (addr === undefined) this.pages.fill(null)
     else {
       const page = (addr & CODE_MASK) >>> PAGE_BITS
