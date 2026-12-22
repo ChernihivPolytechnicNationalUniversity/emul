@@ -171,7 +171,13 @@ function database(): Promise<IDBDatabase> {
       }
     }
     req.onsuccess = () => {
-      req.result.onversionchange = () => req.result.close()
+      req.result.onversionchange = () => {
+        req.result.close()
+        db = null
+      }
+      req.result.onclose = () => {
+        db = null
+      }
       resolve(req.result)
     }
     req.onerror = () => reject(req.error)
@@ -216,11 +222,20 @@ export async function readProject(id: string): Promise<{ meta: ProjectMeta; text
   return meta && typeof text === "string" ? { meta, text } : null
 }
 
+let asked = false
+
+function keepStorage() {
+  if (asked) return
+  asked = true
+  void navigator.storage?.persist?.().catch(() => false)
+}
+
 export async function writeProject(meta: ProjectMeta, text?: string): Promise<void> {
   const tx = (await database()).transaction([META, DOCS], "readwrite")
   tx.objectStore(META).put(meta)
   if (text !== undefined) tx.objectStore(DOCS).put(text, meta.id)
   await done(tx)
+  keepStorage()
 }
 
 export async function deleteProject(id: string): Promise<void> {
