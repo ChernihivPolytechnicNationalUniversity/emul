@@ -26,6 +26,8 @@ import { labelsOnTheirWires, wiresAtPins } from "./pin-label"
 import { monoAdvanceEm } from "./printed-names"
 import { savedTextScale, saveTextScale } from "./text-scale"
 import { autoNetColor, semanticNetColor, wireColorVar, AUTO_COLOR_ORDER, DEFAULT_SIGNAL_COLOR, wireColorFor, type WireColorKey } from "@/schematic/wire-colors"
+import { damageText } from "@/schematic/damage"
+import type { Failure } from "@/sim/engine"
 import { MAX_BUSES, partKey, pinKey, type PinRef, type PlacedObject, type Schematic } from "@/schematic/types"
 import { afterDefs, defIds, defsQueue, ensureDefs, getDef, getMeta, notifyLibrary, partInitial, pinName, setLibrary } from "@/schematic/registry"
 import { newModuleId, TEMPLATES } from "@/schematic/hdl"
@@ -316,8 +318,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const measure = useMeasure()
   const [simRunning, setSimRunning] = React.useState(false)
   const onFailure = React.useCallback(
-    (f: { ref: string; damage: { reason: string } }) => toast.error(`${f.ref} burnt out`, { description: f.damage.reason }),
-    [],
+    (f: Failure) => toast.error(`${f.ref} burnt out`, { description: damageText(getDef(sch.doc.objects.find((o) => o.id === f.object)?.def ?? ""), f.damage) }),
+    [sch.doc.objects],
   )
   // Simulated seconds per real second; 1 is real time.
   const [speed, setSpeed] = React.useState(1)

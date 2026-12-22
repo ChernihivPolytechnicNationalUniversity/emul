@@ -29,6 +29,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { familyOf, variantChoices, type VariantChoice } from "@/schematic/families"
+import { damageText } from "@/schematic/damage"
 import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
 import type { FlipAxis, Turn } from "@/schematic/geometry"
@@ -201,7 +202,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
               <AlertDescription>
                 {[damage[object.id], ...(damage[object.id].also ?? [])].map((d, i) => (
                   <span key={i}>
-                    {d.reason}: now {d.fail === "short" ? "a short circuit" : "an open circuit"}.{" "}
+                    {damageText(def, d)}: now {d.fail === "short" ? "a short circuit" : "an open circuit"}.{" "}
                   </span>
                 ))}
                 {damage[object.id].fatal ? "The part is dead; fix the circuit and run again." : "The rest of the part still works; fix the circuit and run again."}

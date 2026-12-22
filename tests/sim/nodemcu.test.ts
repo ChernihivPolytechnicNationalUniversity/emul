@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
+import { runtimeProblems } from "@/components/explorer/problems"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey } from "@/schematic/types"
@@ -32,7 +33,7 @@ function bench(sketch: string | null, more?: (b: ReturnType<typeof builder>, boa
     b.doc.parts[partKey(board.id, id)] = state
     loop.setParts({ ...b.doc.parts })
   }
-  return { loop, run, port, part, text: () => loop.snapshot()!.ports[port]!.text, v: (pin: string) => loop.snapshot()!.pinVoltage[pinKey(board.id, pin)], mcu: () => loop.snapshot()!.mcus[board.id] }
+  return { doc: b.doc, loop, run, port, part, text: () => loop.snapshot()!.ports[port]!.text, v: (pin: string) => loop.snapshot()!.pinVoltage[pinKey(board.id, pin)], mcu: () => loop.snapshot()!.mcus[board.id] }
 }
 
 describe("NodeMCU DevKit 1.0 power and idle levels", () => {
@@ -45,6 +46,16 @@ describe("NodeMCU DevKit 1.0 power and idle levels", () => {
     expect(b.v("J1-13")).toBeGreaterThan(3)
     expect(b.v("J2-4")).toBeGreaterThan(3)
     expect(b.v("J2-11")).toBeLessThan(0.1)
+  })
+})
+
+describe("5 V on a NodeMCU pin", () => {
+  it("burns the board and names the pin", () => {
+    const b = bench(null, (f, board) => f.wire(board, "J1-15", board, "J2-9"))
+    b.run(0.1)
+    const [problem] = runtimeProblems(b.doc.objects, { live: true, converged: true, damage: b.loop.snapshot()!.damage, mcu: () => undefined })
+    expect(problem!.detail).toMatch(/^Pin D6: voltage \d\.\d+ V exceeds the .* rating$/)
+    expect(problem!.fix).toContain("D6 with a divider")
   })
 })
 

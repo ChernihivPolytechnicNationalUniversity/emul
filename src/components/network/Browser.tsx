@@ -159,7 +159,7 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
           <ArrowLeftIcon />
         </Button>
         <Button type="button" variant="ghost" size="icon-xs" aria-label="Reload" disabled={!addressOf(address)} onClick={() => type(address)}>
-          <RotateCwIcon />
+          <RotateCwIcon className={busy ? "animate-spin [animation-delay:300ms]" : undefined} />
         </Button>
         <input aria-label="Address" className="h-6 w-full min-w-0 rounded-md border bg-transparent px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-8 max-md:text-base" value={address} placeholder="192.168.1.101" onChange={(e) => setAddress(e.target.value)} />
         {devices.length > 1 && devices.map((d) => (
@@ -171,7 +171,7 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
           Go
         </Button>
       </form>
-      {busy && <p role="status" className="shrink-0 border-b px-2.5 py-1 text-muted-foreground">Loading…</p>}
+      <p role="status" className="sr-only">{busy ? "Loading…" : ""}</p>
       {page ? (
         <iframe ref={frame} title={page.title} sandbox="allow-scripts allow-forms" srcDoc={page.html} className="min-h-0 flex-1 bg-white" />
       ) : (
