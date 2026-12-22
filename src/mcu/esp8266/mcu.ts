@@ -1,0 +1,725 @@
+import { CpuHalt, emulatorError } from "../faults"
+import { parseFirmware, type Firmware } from "../elf"
+import type { PadDrive } from "../periph/gpio"
+import { CAUSE, LxCpu, LxException, PS_EXCM, PS_INTLEVEL, SR, type LxBus, type LxSystem } from "./cpu"
+import { Gpio } from "./periph/gpio"
+import { parseFlashImage } from "./image"
+import { Mac } from "./periph/mac"
+import { Radio } from "./periph/radio"
+import { Rtc, sarWord } from "./periph/rtc"
+import { Spi } from "./periph/spi"
+import { Frc1, Frc2 } from "./periph/timers"
+import { Wdt } from "./periph/wdt"
+import { Uart } from "./periph/uart"
+import { ROM_ADDRESSES } from "./rom-addresses"
+import { createRom, ROM, type RomCall, type RomRoutine } from "./rom"
+import { APB_HZ, INT, type Soc } from "./soc"
+
+export const EM_XTENSA = 94
+
+const DRAM = 0x3ffe8000
+const STATION_NAME = 32
+const STATION_PASSWORD = 64
+const DRAM_SIZE = 0x18000
+const IRAM = 0x40100000
+const IRAM_SIZE = 0x10000
+const FLASH = 0x40200000
+const FLASH_SIZE = 0x400000
+const FLASH_ID = 0x1640ef
+const FLASH_HEADER = [0xe9, 0x01, 0x02, 0x40]
+const STACK_TOP = 0x3ffffff0
+const TRAP = 0x4000ff00
+const WAIT = 0x4000ff04
+const ROM_BASE = 0x40000000
+const ROM_SIZE = 0x10000
+const RTC_MEM = 0x60001000
+const RTC_MEM_SIZE = 0x400
+const IRQ_LEVEL1 = 0x3fff
+const EDGE_INTERRUPTS = (1 << INT.CCOMPARE) | (1 << INT.SOFT) | (1 << INT.WDT) | (1 << INT.FRC1) | (1 << INT.FRC2)
+const STRAP_DELAY = 100e-6
+const BOOT_BAUD = 74880
+export const BOOT_FLASH = 3
+export const BOOT_UART = 1
+export const RESET = { POWER_ON: 1, EXTERNAL: 2, WATCHDOG: 4, DEEP_SLEEP: 5 } as const
+const ELF_MAGIC = 0x7f454c46
+const WDEV = 0x3ff20000
+const RANDOM_SEED = 0x2545f491
+const NOISE_FLOOR = 0x60009b60
+const NOISE_FLOOR_BUSY = 2
+const DEFAULT_MAC = [0x5c, 0xcf, 0x7f, 0x12, 0x34, 0x56]
+const efuseOf = (mac: readonly number[]): Record<number, number> => ({
+  0x50: (mac[5] << 24) | 1,
+  0x54: (mac[3] << 8) | mac[4],
+  0x58: (1 << 15) | (1 << 12),
+  0x5c: (mac[0] << 16) | (mac[1] << 8) | mac[2],
+})
+
+type Memory = { bytes: Uint8Array; view: DataView; base: number; byteAccess: boolean; readonly: boolean }
+type Task = { fn: number; queue: number; length: number; head: number; count: number }
+type RomFrame = { routine: RomRoutine; ret: number }
+export type PinEdge = { pin: number; drive: PadDrive; time: number }
+
+const NEVER = Infinity
+
+export class Esp8266 implements LxBus, LxSystem, Soc {
+  readonly cpu = new LxCpu(this, this)
+  readonly dram = new Uint8Array(DRAM_SIZE)
+  readonly iram = new Uint8Array(IRAM_SIZE)
+  readonly flash = new Uint8Array(FLASH_SIZE)
+  readonly rtcMemory = new Uint8Array(RTC_MEM_SIZE)
+  readonly gpio: Gpio = new Gpio(this)
+  readonly rtc = new Rtc(this)
+  readonly wdt = new Wdt(this)
+  readonly mac = new Mac(this)
+  readonly wifi: Radio = new Radio(this)
+  readonly frc1 = new Frc1(this)
+  readonly frc2 = new Frc2(this)
+  readonly uarts = [new Uart(this, 0), new Uart(this, 1)]
+  readonly spi0 = new Spi(this)
+  readonly spi1 = new Spi(this)
+  readonly edges: PinEdge[] = []
+  private seed = RANDOM_SEED
+  private efuse = efuseOf(DEFAULT_MAC)
+  readonly unmodelled = new Map<number, { reads: number; writes: number }>()
+  readonly radio = new Map<string, number>()
+  readonly analogRegisters = new Map<string, number>()
+  readonly handlers = new Map<number, { fn: number; arg: number }>()
+  firmware: Firmware | null = null
+  serial = ""
+  putc = 0
+  consoleUart = 0
+  cpuFrequency = 80
+  resetReason: number = RESET.POWER_ON
+  bootMode: number | null = null
+  resets = 0
+  private held = true
+  private restartWith: number | null = null
+  stop = false
+  idleCallback: { fn: number; arg: number } | null = null
+  analogVolts = 0
+  sleepCycles = 0
+
+  private readonly memories: Memory[]
+  private readonly regs = new Map<number, number>()
+  private readonly hooks: (RomCall | undefined)[] = new Array(ROM_SIZE)
+  private readonly symbols = new Map<string, number>()
+  private readonly tasks = new Map<number, Task>()
+  private readonly frames: RomFrame[] = []
+  private latched = 0
+  private nmiPending = false
+  private nextEvent = 0
+  private until = 0
+  private busyFor = 0
+  private ccompareAt = NEVER
+  private double = false
+  private baseCycles = 0
+  private baseApb = 0
+  private idled = false
+  private resuming = false
+  private bootAt = NEVER
+  private readonly inputs: { pin: number; level: boolean; at: number }[] = []
+
+  constructor() {
+    const memory = (bytes: Uint8Array, base: number, byteAccess: boolean, readonly = false): Memory => ({ bytes, view: new DataView(bytes.buffer), base, byteAccess, readonly })
+    this.memories = [memory(this.dram, DRAM, true), memory(this.flash, FLASH, false, true), memory(this.iram, IRAM, false), memory(this.rtcMemory, RTC_MEM, false)]
+    this.cpu.memory = {
+      dram: new Int32Array(this.dram.buffer),
+      dram16: new Uint16Array(this.dram.buffer),
+      dram8: this.dram,
+      iram: new Int32Array(this.iram.buffer),
+      flash: new Int32Array(this.flash.buffer),
+    }
+    this.gpio.alternate = (pin, fn) => this.alternate(pin, fn)
+    this.gpio.onDrive = (pin, drive) => this.edges.push({ pin, drive, time: this.time })
+    this.gpio.onLevel = (pin, level) => {
+      if (pin === (this.swapped ? 13 : 3)) this.uarts[0].setRx(level, this.apb)
+    }
+    this.wdt.onInterrupt = () => this.timerEnabled(0) && this.latch(INT.WDT)
+    this.mac.onInterrupt = () => this.levelChanged()
+    this.wifi.raise = (bits) => this.mac.raise(bits)
+    this.wifi.raised = () => this.mac.raised
+    this.wifi.passwordOf = (ssid) => this.stationPassword(ssid)
+    this.rtc.onDeepSleep = () => this.powerDown()
+    this.rtc.onWake = () => {
+      if (this.rtc.deepSleep) this.gpio.sleep("low")
+    }
+    this.wdt.onReset = () => this.requestRestart(RESET.WATCHDOG)
+    this.uarts[0].onByte = (b) => void (this.serial += String.fromCharCode(b))
+    this.spi0.flashId = FLASH_ID
+    this.spi1.sample = () => this.gpio.input(12)
+  }
+
+  get hz() {
+    return this.double ? 160e6 : 80e6
+  }
+  get apb() {
+    const cycles = this.cpu.cycles - this.baseCycles
+    return this.baseApb + (this.double ? cycles / 2 : cycles)
+  }
+  get time() {
+    return this.apb / APB_HZ
+  }
+  private cycleOf(apb: number) {
+    const d = apb - this.baseApb
+    return this.baseCycles + (this.double ? d * 2 : d)
+  }
+
+  private stationPassword(ssid: Uint8Array): string {
+    const bytes = this.dram
+    const sizes = new Int32Array(bytes.buffer)
+    for (let word = 0; word * 4 + 4 + STATION_NAME + STATION_PASSWORD <= bytes.length; word++) {
+      const at = word * 4 + 4
+      if (sizes[word] !== ssid.length || ssid.some((v, i) => bytes[at + i] !== v)) continue
+      const secret = at + STATION_NAME
+      let n = 0
+      while (n < STATION_PASSWORD && bytes[secret + n] >= 32 && bytes[secret + n] < 127) n++
+      if (n >= 8 && n < STATION_PASSWORD && bytes[secret + n] === 0) return new TextDecoder().decode(bytes.subarray(secret, secret + n))
+    }
+    return ""
+  }
+  private cycleReaching(time: number) {
+    const cycle = Math.ceil(this.cycleOf(time * APB_HZ))
+    const d = cycle - this.baseCycles
+    return (this.baseApb + (this.double ? d / 2 : d)) / APB_HZ < time ? cycle + 1 : cycle
+  }
+
+  load(image: ArrayBuffer, name = "firmware.elf") {
+    const elf = new DataView(image).byteLength >= 4 && new DataView(image).getUint32(0) === ELF_MAGIC
+    const bin = elf ? null : parseFlashImage(image)
+    const fw = bin ?? parseFirmware(image, name, [EM_XTENSA])
+    if (bin && bin.flash.length > this.flash.length) throw new Error("the image is larger than the 4 MB flash")
+    if (fw.entry === null) throw new Error("the image has no entry point")
+    for (const { addr, data } of fw.segments) {
+      const m = this.memory(addr)
+      if (!m || addr + data.length > m.base + m.bytes.length) throw new Error(`segment outside memory: 0x${addr.toString(16)}`)
+    }
+    this.firmware = fw
+    this.symbols.clear()
+    for (const s of fw.symbols) this.symbols.set(s.name, s.value)
+    this.flash.fill(0xff)
+    this.flash.set(bin?.flash ?? FLASH_HEADER)
+    for (const { addr, data } of fw.segments) if (addr >= FLASH) this.flash.set(data, addr - FLASH)
+    this.reset()
+  }
+  reset(reason: number = RESET.POWER_ON) {
+    if (!this.firmware) return
+    if (reason === RESET.EXTERNAL && this.rtc.deepSleep) reason = RESET.DEEP_SLEEP
+    this.cpu.cycles = 0
+    this.cpu.instructions = 0
+    this.baseCycles = 0
+    this.baseApb = 0
+    this.double = false
+    this.resets = 0
+    this.sleepCycles = 0
+    this.serial = ""
+    this.edges.length = 0
+    this.inputs.length = 0
+    this.unmodelled.clear()
+    this.radio.clear()
+    if (reason === RESET.POWER_ON) this.rtcMemory.fill(0)
+    this.seed = RANDOM_SEED
+    this.start(reason)
+  }
+  setMac(mac: readonly number[]) {
+    this.efuse = efuseOf(mac)
+  }
+  requestStop() {
+    this.stop = true
+    this.cpu.limit = 0
+  }
+  get radioOn() {
+    return false
+  }
+  private powerDown() {
+    this.held = true
+    this.ccompareAt = NEVER
+    for (const p of [this.mac, this.wifi, this.wdt, this.frc1, this.frc2]) p.reset()
+    this.gpio.sleep("high")
+  }
+  requestRestart(reason: number) {
+    this.restartWith = reason
+    this.cpu.waiting = true
+  }
+  restart(reason: number) {
+    this.restartWith = null
+    this.setDouble(false)
+    this.resets++
+    this.start(reason)
+  }
+  private start(reason: number) {
+    const fw = this.firmware!
+    this.cpu.reset()
+    this.dram.fill(0)
+    this.iram.fill(0)
+    this.regs.clear()
+    this.tasks.clear()
+    this.frames.length = 0
+    this.handlers.clear()
+    this.analogRegisters.clear()
+    this.putc = 0
+    this.consoleUart = 0
+    this.cpuFrequency = 80
+    this.resetReason = reason
+    this.idleCallback = null
+    this.latched = 0
+    this.nmiPending = false
+    this.ccompareAt = NEVER
+    this.idled = false
+    this.resuming = false
+    this.busyFor = 0
+    this.rtc.reset(reason === RESET.POWER_ON)
+    this.wdt.reset()
+    this.mac.reset()
+    this.wifi.reset()
+    this.frc1.reset()
+    this.frc2.reset()
+    for (const p of this.uarts) p.reset()
+    this.spi0.reset()
+    this.spi1.reset()
+    this.gpio.reset()
+    for (const { addr, data } of fw.segments) if (addr < FLASH) this.memory(addr)!.bytes.set(data, addr - this.memory(addr)!.base)
+    this.installRom(fw)
+    this.cpu.invalidate()
+    this.cpu.a[1] = STACK_TOP
+    this.bootMode = null
+    this.held = true
+    this.bootAt = this.apb + STRAP_DELAY * APB_HZ
+    this.reschedule()
+  }
+  private boot() {
+    if (this.bootMode === null) {
+      this.bootMode = (this.gpio.input(15) ? 4 : 0) | (this.gpio.input(0) ? 2 : 0) | (this.gpio.input(2) ? 1 : 0)
+      this.uarts[0].write(0x14, Math.round(APB_HZ / BOOT_BAUD))
+      const banner = `\r\n ets Jan  8 2013,rst cause:${this.resetReason}, boot mode:(${this.bootMode},6)\r\n\r\n${this.bootMode === BOOT_FLASH ? "" : this.bootMode === BOOT_UART ? "" : "waiting for host\r\n"}`
+      for (const c of banner) this.uarts[0].send(c.charCodeAt(0))
+      this.bootAt = this.bootMode === BOOT_FLASH ? this.apb + (banner.length * 10 * APB_HZ) / BOOT_BAUD : NEVER
+      return
+    }
+    this.bootAt = NEVER
+    this.cpu.pc = this.firmware!.entry!
+    this.held = false
+    this.cpu.attention = true
+  }
+  setPadAt(pin: number, level: boolean, time: number) {
+    const at = time * APB_HZ
+    if (at <= this.apb) return this.gpio.setExternal(pin, level, undefined)
+    let i = this.inputs.length
+    while (i > 0 && this.inputs[i - 1].at > at) i--
+    this.inputs.splice(i, 0, { pin, level, at })
+    this.reschedule()
+  }
+  private installRom(fw: Firmware) {
+    const { byName, byAddress } = createRom(this)
+    this.hooks.fill(undefined)
+    for (const [name, addr] of Object.entries(ROM_ADDRESSES)) this.hooks[addr - ROM_BASE] = byName[name]
+    for (const s of fw.symbols) {
+      const call = byName[s.name]
+      if (call && s.value >= ROM_BASE && s.value < ROM_BASE + ROM_SIZE) this.hooks[s.value - ROM_BASE] = call
+    }
+    for (const [addr, call] of byAddress) this.hooks[addr - ROM_BASE] = call
+    this.hooks[TRAP - ROM_BASE] = () => this.resume()
+    this.hooks[WAIT - ROM_BASE] = () => {}
+    for (let n = 0; n < 64; n++) {
+      this.write(ROM.excTable + n * 4, ROM.unhandled, 4)
+      this.write(ROM.cTable + n * 4, ROM.pNone, 4)
+    }
+    this.write(ROM.excTable + CAUSE.LEVEL1 * 4, ROM.l1int, 4)
+    this.write(ROM.excTable + CAUSE.LOAD_STORE * 4, ROM.cause3, 4)
+    for (let i = 0; i < ROM.phyEntries; i++) this.write(ROM.phyTable + i * 4, ROM.phyStubs + i * 4, 4)
+    this.write(ROM.flashchip, ROM.flashchipData, 4)
+    ;[FLASH_ID, FLASH_SIZE, 0x10000, 0x1000, 0x100, 0xffff].forEach((v, i) => this.write(ROM.flashchipData + i * 4, v, 4))
+  }
+
+  reschedule() {
+    const apb = Math.min(this.bootAt, this.mac?.expiry ?? NEVER, this.wifi?.expiry ?? NEVER, this.wdt?.expiry ?? NEVER, this.inputs?.[0]?.at ?? NEVER, this.rtc?.expiry ?? NEVER, this.frc1?.expiry ?? NEVER, this.frc2?.expiry ?? NEVER, this.uarts?.[0].expiry ?? NEVER, this.uarts?.[1].expiry ?? NEVER, this.spi1?.expiry ?? NEVER, this.spi0?.expiry ?? NEVER)
+    this.nextEvent = Math.min(apb === NEVER ? NEVER : Math.ceil(this.cycleOf(apb)), this.ccompareAt)
+    this.cpu.limit = 0
+  }
+  private runEvents() {
+    const now = this.apb
+    while (this.inputs.length && this.inputs[0].at <= now) {
+      const e = this.inputs.shift()!
+      this.gpio.setExternal(e.pin, e.level, undefined)
+    }
+    if (this.bootAt <= now) this.boot()
+    for (const p of [this.rtc, this.mac, this.wifi, this.wdt, this.frc1, this.frc2, ...this.uarts, this.spi0, this.spi1]) while (p.expiry <= now) p.expire()
+    if (this.cpu.cycles >= this.ccompareAt) {
+      this.ccompareAt += 2 ** 32
+      this.latch(INT.CCOMPARE)
+    }
+    this.reschedule()
+  }
+
+  runUntil(end: number) {
+    const c = this.cpu
+    this.stop = false
+    while (!c.halted && !this.stop) {
+      const stop = this.cycleReaching(end)
+      this.until = stop
+      if (c.cycles >= stop) break
+      try {
+        if (this.restartWith !== null) this.restart(this.restartWith)
+        if (c.cycles >= this.nextEvent) this.runEvents()
+        if (c.attention && !this.held) this.checkInterrupts()
+        if (this.restartWith !== null) continue
+        if (c.waiting || this.held) {
+          const to = Math.max(c.cycles, Math.min(this.nextEvent, stop))
+          if (this.rtc.sleeping) this.sleepCycles += to - c.cycles
+          c.cycles = to
+          continue
+        }
+        if (c.pc >>> 16 === ROM_BASE >>> 16) this.callRom()
+        else c.runTo(Math.min(this.nextEvent, stop), ROM_BASE >>> 16)
+      } catch (e) {
+        c.halted = e instanceof CpuHalt ? e : emulatorError(e, c.pc)
+      }
+    }
+    return !c.halted
+  }
+
+  private checkInterrupts() {
+    const c = this.cpu
+    c.attention = false
+    if (this.nmiPending && (c.ps & PS_INTLEVEL) < 3) {
+      this.nmiPending = false
+      c.attention = true
+      return c.nmi()
+    }
+    if (!(this.interrupts() & c.sr[SR.INTENABLE] & IRQ_LEVEL1)) return
+    if (c.intLevel === 0) c.raise(CAUSE.LEVEL1)
+  }
+  interrupts() {
+    let v = this.latched
+    if (this.mac.pending) v |= 1 << INT.MAC
+    if (this.gpio.pending) v |= 1 << INT.GPIO
+    if (this.uarts[0].pending || this.uarts[1].pending) v |= 1 << INT.UART
+    if (this.spi0.pending || this.spi1.pending) v |= 1 << INT.SPI
+    if (this.frc1.status && this.frc1.levelType && this.timerEnabled(1)) v |= 1 << INT.FRC1
+    return v
+  }
+  nextInterrupt() {
+    return 31 - Math.clz32(this.interrupts() & this.cpu.sr[SR.INTENABLE] & IRQ_LEVEL1)
+  }
+  clearInterrupts(mask: number) {
+    this.latched &= ~(mask & EDGE_INTERRUPTS)
+  }
+  setInterrupts(mask: number) {
+    if (mask & (1 << INT.SOFT)) this.latch(INT.SOFT)
+  }
+  ccompareWritten(value: number) {
+    this.latched &= ~(1 << INT.CCOMPARE)
+    const ahead = (value - (this.cpu.cycles | 0)) >>> 0 || 2 ** 32
+    this.ccompareAt = this.cpu.cycles + ahead
+    this.reschedule()
+  }
+  maskIsr(set: number, clear: number) {
+    this.cpu.writeSr(SR.INTENABLE, (this.cpu.sr[SR.INTENABLE] | set) & ~clear)
+  }
+  private latch(n: number) {
+    this.latched |= 1 << n
+    this.cpu.attention = true
+    this.cpu.waiting = false
+  }
+  levelChanged() {
+    this.cpu.attention = true
+    this.cpu.waiting = false
+  }
+  private timerEnabled(bit: number) {
+    return (((this.regs.get(0x3ff00004) ?? 0) >> bit) & 1) === 1
+  }
+  frc1Fired(level: boolean) {
+    if (!this.timerEnabled(1)) return
+    if (this.regs.get(0x3ff00000)! & 0xf) {
+      this.nmiPending = true
+      this.levelChanged()
+    } else if (level) this.levelChanged()
+    else this.latch(INT.FRC1)
+  }
+  frc2Fired() {
+    if (this.timerEnabled(2)) this.latch(INT.FRC2)
+  }
+
+  private callRom() {
+    const c = this.cpu
+    if (c.pc === WAIT) return this.wait()
+    const hook = this.hooks[c.pc - ROM_BASE]
+    if (!hook) throw new CpuHalt("unimplemented", `ROM function ${this.nameAt(c.pc)}`, c.pc)
+    const at = c.pc
+    const ret = c.a[0] >>> 0
+    c.cycles += 4
+    let v: number | void | RomRoutine
+    try {
+      v = hook(c.a)
+    } catch (e) {
+      if (!(e instanceof LxException)) throw e
+      c.pc = at
+      return c.raise(e.cause, e.vaddr)
+    }
+    if (at === TRAP || this.restartWith !== null) return
+    if (typeof v === "object") {
+      this.frames.push({ routine: v, ret })
+      return this.advance(0)
+    }
+    if (v !== undefined) c.a[2] = v
+    c.jump(ret)
+    const n = this.busyFor
+    if (!n) return
+    this.busyFor = 0
+    if (!c.attention && c.cycles + n < Math.min(this.nextEvent, this.until)) {
+      c.cycles += n
+      return
+    }
+    c.a[10] = n
+    c.a[11] = c.cycles
+    c.pc = WAIT
+  }
+  busy(cycles: number) {
+    this.busyFor = Math.min(Math.round(cycles), 0xffffffff)
+  }
+  private wait() {
+    const c = this.cpu
+    const left = (c.a[10] >>> 0) - ((c.cycles - c.a[11]) >>> 0)
+    if (left <= 0) c.pc = c.a[0] >>> 0
+    else c.cycles = Math.min(c.cycles + left, Math.max(c.cycles, Math.min(this.nextEvent, this.until)))
+  }
+  private advance(value: number) {
+    const c = this.cpu
+    const frame = this.frames.at(-1)!
+    const step = frame.routine.next(value)
+    if (!step.done) {
+      if (!step.value.fn) throw new CpuHalt("fault", `ROM call through a null pointer (${this.nameAt(this.cpu.pc)}, interrupt handlers ${[...this.handlers].map(([n, h]) => `${n}:${h.fn.toString(16)}`).join(" ")})`, c.pc)
+      step.value.args.forEach((v, i) => (c.a[2 + i] = v))
+      c.a[0] = TRAP
+      return c.jump(step.value.fn)
+    }
+    this.frames.splice(this.frames.indexOf(frame), 1)
+    if (this.resuming) {
+      this.resuming = false
+      return
+    }
+    if (step.value !== undefined) c.a[2] = step.value
+    c.jump(frame.ret)
+  }
+  private resume() {
+    this.advance(this.cpu.a[2])
+  }
+  resumed() {
+    this.resuming = true
+  }
+
+  *run(): RomRoutine {
+    const c = this.cpu
+    const sp = c.a[1]
+    for (;;) {
+      c.a[1] = sp
+      const task = this.nextTask()
+      if (task) {
+        this.idled = false
+        const event = task.queue + task.head * 8
+        task.head = (task.head + 1) % task.length
+        task.count--
+        yield { fn: task.fn, args: [event] }
+      } else if (this.idleCallback && !this.idled) {
+        this.idled = true
+        yield { fn: this.idleCallback.fn, args: [this.idleCallback.arg] }
+      } else {
+        this.idled = false
+        c.setPs(c.ps & ~(PS_INTLEVEL | PS_EXCM))
+        c.waiting = true
+        yield { fn: TRAP, args: [] }
+      }
+    }
+  }
+  private nextTask() {
+    let best = -1
+    for (const [prio, t] of this.tasks) if (t.count && prio > best) best = prio
+    return this.tasks.get(best)
+  }
+  createTask(fn: number, prio: number, queue: number, length: number) {
+    this.tasks.set(prio, { fn, queue, length, head: 0, count: 0 })
+  }
+  post(prio: number, sig: number, par: number): number {
+    const t = this.tasks.get(prio)
+    if (!t || t.count >= t.length) return 1
+    const at = t.queue + ((t.head + t.count++) % t.length) * 8
+    this.write(at, sig, 4)
+    this.write(at + 4, par, 4)
+    return 0
+  }
+  console(byte: number) {
+    this.uarts[this.consoleUart].send(byte)
+  }
+  consoleBusy() {
+    return this.uarts[this.consoleUart].busyFor() / APB_HZ
+  }
+
+  nameAt(addr: number) {
+    return this.firmware?.symbols.find((s) => s.value === addr)?.name ?? `0x${addr.toString(16)}`
+  }
+  symbol(name: string) {
+    return this.symbols.get(name)
+  }
+
+  get swapped() {
+    return (this.regs.get(0x3ff00028)! & 4) !== 0
+  }
+  private alternate(pin: number, fn: number): { drive: PadDrive } | null {
+    const level = (v: boolean) => ({ drive: (v ? "high" : "low") as PadDrive })
+    if (pin === 1 && fn === 0) return this.swapped ? null : level(this.uarts[0].txLevel)
+    if (pin === 15 && fn === 4) return this.swapped ? level(this.uarts[0].txLevel) : null
+    if (pin === 2 && fn === 2) return level(this.uarts[1].txLevel)
+    if (fn === 2) {
+      if (pin === 13) return level(this.spi1.mosi)
+      if (pin === 14) return level(this.spi1.clk)
+      if (pin === 15) return level(this.spi1.cs)
+    }
+    return null
+  }
+  padsChanged(mask: number) {
+    this.gpio.refresh(mask)
+  }
+
+  private memory(addr: number): Memory | null {
+    for (const m of this.memories) if (addr >= m.base && addr < m.base + m.bytes.length) return m
+    return null
+  }
+  fetch(addr: number): number {
+    const m = this.memory(addr)
+    if (!m || m.byteAccess) throw new LxException(CAUSE.FETCH, addr)
+    const o = addr - m.base
+    return m.bytes[o] | (m.bytes[o + 1] << 8) | (m.bytes[o + 2] << 16)
+  }
+  read(addr: number, size: 1 | 2 | 4): number {
+    const m = this.memory(addr)
+    if (!m) return this.readReg(addr)
+    this.check(addr, size, m)
+    const o = addr - m.base
+    return size === 4 ? m.view.getInt32(o, true) : size === 2 ? m.view.getUint16(o, true) : m.bytes[o]
+  }
+  write(addr: number, value: number, size: 1 | 2 | 4) {
+    const m = this.memory(addr)
+    if (!m) return this.writeReg(addr, value)
+    this.check(addr, size, m)
+    if (m.readonly) throw new LxException(CAUSE.STORE_PROHIBITED, addr)
+    const o = addr - m.base
+    if (size === 4) m.view.setInt32(o, value, true)
+    else if (size === 2) m.view.setUint16(o, value, true)
+    else m.bytes[o] = value
+    if (m.base === IRAM) this.cpu.invalidate(addr)
+  }
+  private check(addr: number, size: number, m: Memory) {
+    if (addr % size !== 0) throw new LxException(CAUSE.UNALIGNED, addr)
+    if (size !== 4 && !m.byteAccess) throw new LxException(CAUSE.LOAD_STORE, addr)
+  }
+  peek(addr: number): number | null {
+    const m = this.memory(addr)
+    return m ? m.bytes[addr - m.base] : null
+  }
+  readByte(addr: number) {
+    const m = this.memory(addr)
+    if (!m) throw new LxException(CAUSE.LOAD_PROHIBITED, addr)
+    return m.bytes[addr - m.base]
+  }
+  readFlash(offset: number) {
+    return new DataView(this.flash.buffer).getInt32(offset % FLASH_SIZE, true)
+  }
+  flashChanged() {
+    this.cpu.invalidate()
+  }
+
+  private readReg(addr: number): number {
+    if (addr < 0x20000000) throw new LxException(CAUSE.LOAD_PROHIBITED, addr)
+    if (addr >>> 13 === WDEV >>> 13) {
+      const v = this.mac.read(addr - WDEV) ?? this.wifi.read(addr - WDEV)
+      if (v !== null) return v
+    }
+    const block = addr >>> 8
+    const offset = addr & 0xff
+    switch (block) {
+      case 0x600000: return this.uarts[0].read(offset, true)
+      case 0x60000f: return this.uarts[1].read(offset, true)
+      case 0x600001: return this.spi1.read(offset)
+      case 0x600002: return this.spi0.read(offset)
+      case 0x600003: return offset === 0x6c || offset === 0x70 ? this.rtc.readCalibration(offset === 0x70) : this.gpio.read(offset)
+      case 0x60000d:
+        if (offset >= 0x80 && offset < 0xa0) return sarWord(this.analogVolts)
+        break
+      case 0x600006: return offset < 0x20 ? this.frc1.read(offset) : this.frc2.read(offset - 0x20)
+      case 0x600008: return offset === 0 ? (this.regs.get(addr) ?? 0) : this.gpio.readMux(offset)
+      case 0x600009: return this.wdt.read(offset)
+      case 0x600007: {
+        const v = this.gpio.readRtc(offset)
+        return v ?? this.rtc.read(offset)
+      }
+      case 0x3ff000: {
+        if (offset in this.efuse) return this.efuse[offset]
+        if (offset === 0x00 || offset === 0x04 || offset === 0x14 || offset === 0x28) return this.regs.get(addr) ?? 0
+        if (offset === 0x20) return (this.spi0.pending ? 1 << 4 : 0) | (this.spi1.pending ? 1 << 7 : 0)
+        break
+      }
+      case 0x3ff200:
+        if (offset === 0x20) return (this.uarts[0].pending ? 1 : 0) | (this.uarts[1].pending ? 4 : 0)
+        break
+      case 0x3ff20e:
+        if (offset === 0x44) return this.random()
+        break
+      case 0x3ff20c:
+        if (offset === 0) return Math.floor(this.time * 1e6) | 0
+        break
+    }
+    this.note(addr).reads++
+    return this.regs.get(addr) ?? 0
+  }
+  private writeReg(addr: number, v: number) {
+    if (addr < 0x20000000) throw new LxException(CAUSE.STORE_PROHIBITED, addr)
+    if (addr >>> 13 === WDEV >>> 13 && (this.mac.write(addr - WDEV, v) || this.wifi.write(addr - WDEV, v))) return
+    const block = addr >>> 8
+    const offset = addr & 0xff
+    switch (block) {
+      case 0x600000: return this.uarts[0].write(offset, v)
+      case 0x60000f: return this.uarts[1].write(offset, v)
+      case 0x600001: return this.spi1.write(offset, v)
+      case 0x600002: return this.spi0.write(offset, v)
+      case 0x600003: return offset === 0x6c ? this.rtc.writeCalibration(v) : this.gpio.write(offset, v)
+      case 0x600006: return offset < 0x20 ? this.frc1.write(offset, v) : this.frc2.write(offset - 0x20, v)
+      case 0x600008:
+        this.regs.set(addr, v)
+        return this.gpio.writeMux(offset, v)
+      case 0x600009: return this.wdt.write(offset, v)
+      case 0x600007:
+        if (!this.gpio.writeRtc(offset, v)) this.rtc.write(offset, v)
+        return
+      case 0x3ff000:
+        if (offset === 0x14) this.setDouble((v & 1) !== 0)
+        if (offset === 0x00 || offset === 0x04 || offset === 0x14 || offset === 0x28) {
+          this.regs.set(addr, v)
+          if (offset === 0x28) this.gpio.refresh()
+          this.levelChanged()
+          return
+        }
+        break
+    }
+    this.note(addr).writes++
+    this.regs.set(addr, addr === NOISE_FLOOR ? v & ~NOISE_FLOOR_BUSY : v)
+  }
+  private setDouble(on: boolean) {
+    if (on === this.double) return
+    this.baseApb = this.apb
+    this.baseCycles = this.cpu.cycles
+    this.double = on
+    this.reschedule()
+  }
+  private random() {
+    let x = this.seed ^ Math.imul(this.cpu.cycles | 0, 0x9e3779b1)
+    x ^= x << 13
+    x ^= x >>> 17
+    x ^= x << 5
+    this.seed = x | 0 || RANDOM_SEED
+    return this.seed
+  }
+  private note(addr: number) {
+    let n = this.unmodelled.get(addr)
+    if (!n) this.unmodelled.set(addr, (n = { reads: 0, writes: 0 }))
+    return n
+  }
+}

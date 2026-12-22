@@ -132,8 +132,8 @@ function explain(d: DiagnosisInput, object: string, ref: string, uarts: readonly
 }
 
 /** A pad's name as the board prints it, else the MCU's. */
-export const padLabel = (labelOf: (pad: string) => string | undefined) => (_object: string, pad: PadRef) => {
-  const name = padName(pad)
+export const padLabel = (labelOf: (pad: string) => string | undefined, family?: string) => (_object: string, pad: PadRef) => {
+  const name = padName(pad, family)
   const label = labelOf(name)
   return label && label !== name ? `${label} (${name})` : name
 }

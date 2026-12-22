@@ -131,6 +131,7 @@ function toReadout(s: Snapshot, displays: Map<string, DisplayFrame>): SimReadout
 export type SimOptions = {
   /** Simulated seconds per real second; 1 is real time. */
   speed?: number
+  air?: string
   /** Voltages to track across every solver step; the array identity drives the update. */
   probes?: Probe[]
   onFailure?: (f: Failure) => void
@@ -169,7 +170,7 @@ export function useSimulation(
   doc: Schematic,
   circuit: Circuit,
   running: boolean,
-  { speed = 1, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning }: SimOptions = {},
+  { speed = 1, air, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -216,6 +217,7 @@ export function useSimulation(
   React.useEffect(() => {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
     workerRef.current = worker
+    if (air) worker.postMessage({ t: "air", name: air } satisfies ToWorker)
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const msg = e.data
       if (msg.t === "snapshot") {
@@ -254,7 +256,7 @@ export function useSimulation(
       workerRef.current = null
       worker.terminate()
     }
-  }, [])
+  }, [air])
 
   const send = React.useCallback((msg: ToWorker) => workerRef.current?.postMessage(msg), [])
 

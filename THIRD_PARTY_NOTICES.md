@@ -164,6 +164,9 @@ BSD, MPL-2.0, 0BSD, BlueOak-1.0.0, OFL-1.1 (Geist font) or CC-BY-4.0 terms.
   1994 Adobe Systems Incorporated and 1988, 1994 Digital Equipment Corporation, distributed under
   their permission notice reproduced in u8g2's LICENSE.
 
+- **nodemcu/nodemcu-devkit-v1.0** (`public/boards/nodemcu-devkit.webp`, cropped and straightened from
+  `Documents/NodeMCU_DEVKIT_1.0.jpg`) — MIT License, Copyright (c) 2014 NODE MCU TEAM, Vowstar.
+
 The MIT License text is reproduced above (wokwi-elements). The two-clause BSD License:
 
     Redistribution and use in source and binary forms, with or without modification, are

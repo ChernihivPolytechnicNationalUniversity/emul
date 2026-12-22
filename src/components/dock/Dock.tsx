@@ -39,6 +39,7 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
   badges?: Partial<Record<DockTab, DockBadge>>
   /** What a tab shows; only the tabs on screen are rendered (a hidden instrument keeps collecting, it just does not draw). */
   render: (tab: DockTab) => React.ReactNode
+  cornerFree?: boolean
 }
 
 /**
@@ -46,7 +47,7 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  * dragged well below the minimum it folds into the strip of tabs, which stays on screen with the
  * tabs' badges. A double click on a strip's empty part maximises it.
  */
-export function Dock({ layout, onLayout, badges, render, className, style, ...props }: Props) {
+export function Dock({ layout, onLayout, badges, render, cornerFree = false, className, style, ...props }: Props) {
   const maxHeight = () => Math.max(MIN_HEIGHT, Math.min(900, window.innerHeight * 0.8))
   const [dragged, setDragged] = React.useState<number | null>(null)
   const height = Math.min(dragged ?? layout.height, maxHeight())
@@ -121,7 +122,7 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
         <Splitter orientation="horizontal" label="Resize dock" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...top} />
       )}
       {!layout.open ? (
-        <TabStrip layout={layout} pane="all" badges={badges} onLayout={set} onReset={reset} actions={actions} />
+        <TabStrip layout={layout} pane="all" badges={badges} onLayout={set} onReset={reset} actions={actions} cornerFree={cornerFree} />
       ) : (
         <div ref={body} className={cn("flex min-h-0 flex-1", across ? "flex-row" : "flex-col")}>
           {panes.map((p) => (
@@ -130,6 +131,7 @@ export function Dock({ layout, onLayout, badges, render, className, style, ...pr
               <PaneView
                 layout={layout}
                 pane={p}
+                cornerFree={cornerFree}
                 badges={badges}
                 onLayout={set}
                 onReset={reset}
@@ -185,7 +187,7 @@ function RatioSplitter({ layout, onLayout, container }: { layout: DockLayout; on
   )
 }
 
-function PaneView({ layout, pane, badges, onLayout, onReset, actions, style, children }: { layout: DockLayout; pane: Pane; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode; style?: React.CSSProperties; children: React.ReactNode }) {
+function PaneView({ layout, pane, badges, onLayout, onReset, actions, cornerFree, style, children }: { cornerFree: boolean; layout: DockLayout; pane: Pane; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode; style?: React.CSSProperties; children: React.ReactNode }) {
   const [drop, setDrop] = React.useState<"center" | SplitDirection | null>(null)
   const zone = (e: React.DragEvent<HTMLDivElement>): "center" | SplitDirection => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -200,7 +202,7 @@ function PaneView({ layout, pane, badges, onLayout, onReset, actions, style, chi
   }
   return (
     <div data-slot="dock-pane" className="flex min-h-0 min-w-0 flex-1 flex-col" style={style}>
-      <TabStrip layout={layout} pane={pane} badges={badges} onLayout={onLayout} onReset={onReset} actions={actions} />
+      <TabStrip layout={layout} pane={pane} badges={badges} onLayout={onLayout} onReset={onReset} actions={actions} cornerFree={cornerFree} />
       <div
         role="tabpanel"
         id={`dock-panel-${pane}`}
@@ -244,10 +246,13 @@ function layoutWithTabIn(l: DockLayout, tab: DockTab, pane: Pane): DockLayout {
   return (pane === 1) === inSecond ? l : moveToOther(l, tab)
 }
 
-function TabStrip({ layout, pane, badges, onLayout, onReset, actions }: { layout: DockLayout; pane: Pane | "all"; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode }) {
+function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree }: { cornerFree: boolean; layout: DockLayout; pane: Pane | "all"; badges?: Props["badges"]; onLayout: (l: DockLayout) => void; onReset: () => void; actions: React.ReactNode }) {
   const tabs = pane === "all" ? [...layout.panes[0], ...layout.panes[1]] : layout.panes[pane]
   const activeTab = pane === "all" ? null : layout.active[pane]
   const refs = React.useRef(new Map<DockTab, HTMLButtonElement>())
+  React.useEffect(() => {
+    if (activeTab) refs.current.get(activeTab)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [activeTab])
   const choose = (tab: DockTab) => onLayout(show(layout, tab))
   const onKeyDown = (e: React.KeyboardEvent, i: number) => {
     const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null
@@ -258,7 +263,7 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions }: { layout
     if (layout.open) choose(tab)
   }
   // Maximised, the dock reaches the top-left corner where the palette's toggle floats: keep clear of it.
-  const clear = layout.maximized && pane !== 1
+  const clear = layout.maximized && pane !== 1 && !cornerFree
   return (
     <div
       className={cn("flex h-8 shrink-0 items-center gap-0.5 border-b px-1", clear && "pl-12")}

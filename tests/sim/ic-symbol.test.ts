@@ -12,8 +12,8 @@ const packageOf = (id: string) => getDef(id)!
 
 describe("shared package layout", () => {
   it("puts every terminal centre on the corresponding edge and its name inside", () => {
-    expect(packages).toHaveLength(68)
-    expect(packages.flatMap(d => d.pins)).toHaveLength(1121)
+    expect(packages).toHaveLength(69)
+    expect(packages.flatMap(d => d.pins)).toHaveLength(1143)
     const broken: string[] = []
     for (const d of packages) {
       const f = d.ic!.frame
@@ -51,12 +51,12 @@ describe("shared package layout", () => {
     expect(ic.numbers).toEqual({ EN: "2" })
     expect(body.some(s => s.type === "circle")).toBe(false)
     expect(packageOf("dw03").ic!.numbers.VM).toBe("4,5")
-    expect(packages.filter(d => Object.keys(d.ic!.numbers).length)).toHaveLength(31)
+    expect(packages.filter(d => Object.keys(d.ic!.numbers).length)).toHaveLength(32)
   })
 
   it("uses one orientation dot in each MCU header and supports it in plain packages", () => {
     const chips = packages.filter(d => d.chip)
-    expect(chips).toHaveLength(21)
+    expect(chips).toHaveLength(22)
     for (const { body } of [...chips, icSymbol({ title: "Example", orientationDot: true })]) {
       expect(body.filter(s => s.type === "circle")).toEqual([
         expect.objectContaining({ cx: expect.any(Number), r: IC_STYLE.dot.radius, fill: "foreground" }),

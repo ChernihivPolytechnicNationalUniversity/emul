@@ -7,9 +7,9 @@
  * tool windows. Closed, the dock is a strip of tabs that still carries their badges.
  */
 
-export const DOCK_TABS = ["computer", "logic", "bus", "scope"] as const
+export const DOCK_TABS = ["computer", "logic", "bus", "scope", "browser", "mqtt", "network"] as const
 export type DockTab = (typeof DOCK_TABS)[number]
-export const TAB_LABELS: Record<DockTab, string> = { computer: "Computer", logic: "Logic", bus: "Bus", scope: "Scope" }
+export const TAB_LABELS: Record<DockTab, string> = { computer: "Computer", logic: "Logic", bus: "Bus", scope: "Scope", browser: "Browser", mqtt: "MQTT", network: "Network" }
 export type SplitDirection = "right" | "down"
 export type Pane = 0 | 1
 

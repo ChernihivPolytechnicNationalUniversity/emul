@@ -24,6 +24,7 @@ import { createDigitalPart, type DigitalPart } from "./digital"
 import type { PartBusEvent } from "./digital-part"
 import { PanelInstance } from "./display"
 import { isAdcPad } from "@/mcu/periph/adc"
+import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
 import { makeCore, PAD_KEYS, RemoteCore, type CoreHost, type CoreStatus, type CoreTransport, type PanelWiring } from "./core-host"
 import { NO_READBACK, PadRelease, releaseKind, Surroundings } from "./readback"
 import { ledLight } from "./led-light"
@@ -369,6 +370,7 @@ class McuInstance {
   /** Net of NRST (undefined: unsolved, treated as released). */
   resetNet: number | undefined = undefined
   /** Net of BOOT0 (undefined: unsolved or absent, treated as low: boot from flash). */
+  enableNet: number | undefined = undefined
   boot0Net: number | undefined = undefined
   /** Net of VBAT (undefined: unsolved or absent, treated as VDD: nothing survives an outage). */
   vbatNet: number | undefined = undefined
@@ -581,6 +583,7 @@ type HostPort = TerminalInstance & {
   sending: boolean
   /** The board's node the bridge's DTR# drives: a pin (a USB-UART adapter) or the capacitor into RESET (Uno, Nano). */
   dtrNode: string | undefined
+  rtsNode: string | undefined
   /** Asserting DTR resets the board through its own parts (an Uno, a Nano), not through whatever the user wires. */
   resets: boolean
   open: boolean
@@ -815,6 +818,7 @@ export class SimLoop {
   onFailure: ((f: Failure) => void) | null = null
   /** Called when cores stop for the debugger; the bench is paused by then. */
   onDebugStop: ((stops: { object: string; stop: DebugStop }[]) => void) | null = null
+  air: string | null = null
   /** Debug settings by board, for boards whose core does not exist yet (the document has not arrived). */
   private debugConfig = new Map<string, { breakpoints: BreakpointSpec[]; faults: boolean }>()
 
@@ -993,7 +997,7 @@ export class SimLoop {
       if (!this.ports.has(id))
         this.ports.set(
           id,
-          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
+          Object.assign(new TerminalInstance(id, uartFormat(out.hostBaud ?? 115200)), { board: obj.id, chip: out.hostChip ?? "USB-serial", usb: partKey(obj.id, "USB"), sending: false, dtrNode: out.hostDtr, rtsNode: out.hostRts, resets: out.hostDtr !== undefined && out.hostDtrResets !== false, open: false, dtr: false, rts: false, pulseUntil: 0, openedAt: 0 }),
         )
     }
     for (const id of [...this.ports.keys()]) if (!portIds.has(id)) this.ports.delete(id)
@@ -1037,7 +1041,7 @@ export class SimLoop {
         inst.base = this.engine?.time ?? 0
         this.mapInputs()
       }
-      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props }
+      inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props, ...(this.air && inst.mcu.chip.family === "esp8266" && { [AIR_PROP]: this.air, [OBJECT_PROP]: obj.id }) }
       inst.mcu.configure?.(inst.settings)
     }
     for (const id of [...this.mcus.keys()])
@@ -1122,6 +1126,7 @@ export class SimLoop {
       const netOf = (ref: string) => engine.net.pinNet.get(pinKey(inst.object, ref)) ?? engine.net.nodeNet.get(pinKey(inst.object, ref))
       inst.powerNet = def?.mcuPower ? netOf(def.mcuPower) : undefined
       inst.resetNet = def?.mcuReset ? netOf(def.mcuReset) : undefined
+      inst.enableNet = def?.mcuEnable ? netOf(def.mcuEnable) : undefined
       inst.boot0Net = def?.mcuBoot0 ? netOf(def.mcuBoot0) : undefined
       inst.vbatNet = def?.mcuVbat ? netOf(def.mcuVbat) : undefined
       inst.vddaNet = def?.mcuVdda ? netOf(def.mcuVdda) : undefined
@@ -1133,10 +1138,10 @@ export class SimLoop {
         // OSC1/OSC2 (RA7/RA6) and T1OSI/T1OSO (RB7/RB6) on a PIC.
         const family = inst.mcu.chip.family
         const [hseIn, hseOut] = family === "avr" ? ["PB6", "PB7"] : family === "pic" ? ["RA7", "RA6"] : ["PH0", "PH1"]
-        inst.hse = def.mcuClocks ? { source: def.mcuClocks.hse } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
+        inst.hse = def.mcuClocks ? { source: def.mcuClocks.hse } : family === "esp8266" ? { source: null } : this.oscillatorFeed(inst.object, def, hseIn, hseOut)
         inst.lse = def.mcuClocks
           ? { source: def.mcuClocks.lse }
-          : family === "avr"
+          : family === "avr" || family === "esp8266"
             ? { source: null }
             : family === "pic"
               ? this.oscillatorFeed(inst.object, def, "RB7", "RB6")
@@ -2121,7 +2126,10 @@ export class SimLoop {
     if (!port) return
     const was = { open: port.open, dtr: this.dtrAsserted(port), rts: port.rts && port.open }
     if (lines.open !== undefined) port.open = lines.open
-    if (port.open && !was.open) port.openedAt = this.engine?.time ?? 0
+    if (port.open && !was.open) {
+      port.openedAt = this.engine?.time ?? 0
+      if (port.rtsNode !== undefined && lines.dtr) port.rts = true
+    }
     if (lines.dtr !== undefined) port.dtr = lines.dtr
     if (lines.rts !== undefined) port.rts = lines.rts
     if (!port.open) {
@@ -2469,6 +2477,7 @@ export class SimLoop {
     // A bridge's DTR#: high (idle) unless the PC asserts DTR on an open port.
     for (const port of this.ports.values())
       if (port.board === object && port.dtrNode === node) return () => (this.dtrAsserted(port) ? "low" : "high")
+      else if (port.board === object && port.rtsNode === node) return () => (port.open && port.rts ? "low" : "high")
     // A bridge's TXD sends what the PC (the terminal behind it) types, and idles high.
     const bridge = getDef(this.doc.objects.find((o) => o.id === object)?.def ?? "")?.pins.find((p) => p.hostSerial === "out" && (p.hostDriver ?? p.id) === node)
     if (bridge) {
@@ -3273,11 +3282,12 @@ export class SimLoop {
       // Reset is held while VDD is below the POR threshold or NRST is pulled low; the core
       // starts from the vector table when both are released.
       const vdd = inst.powerNet === undefined ? Infinity : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
-      const nrst = inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet]
+      const enable = inst.enableNet === undefined ? Infinity : inst.enableNet === GROUND ? 0 : engine.v[inst.enableNet]
+      const nrst = Math.min(enable, inst.resetNet === undefined || inst.mcu.resetPin === false ? Infinity : inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet])
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
       const vbatUp = inst.vbatNet !== undefined && inst.vbatNet !== GROUND && engine.v[inst.vbatNet] > VBAT_MIN
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
-      const outage = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
+      const outage = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" || inst.mcu.chip.family === "esp8266" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
       inst.vddDown = outage
       const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
       if (outage || nrst < resetLow) {

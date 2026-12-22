@@ -83,6 +83,11 @@ import { SerialStore, type SourceLog } from "@/components/computer/serial-store"
 import { HidStore } from "@/components/computer/hid-store"
 import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
+import { espChipById } from "@/mcu/esp8266/chip"
+import { DEFAULT_NETWORK, provided } from "@/net/doc"
+import { wantedAction, wantedText } from "@/components/network/wanted"
+import type { WirelessBoard } from "@/components/network/NetworkPanel"
+import { useNetwork } from "@/net/use-network"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
@@ -91,6 +96,10 @@ import { Button } from "@/components/ui/button"
 
 /** Monaco is a few megabytes; it loads the first time the code panel opens, not with the page. */
 const CodePanel = React.lazy(() => import("@/components/code/CodePanel").then((m) => ({ default: m.CodePanel })))
+const WANTED_TOAST = "wanted-network"
+const BrowserTab = React.lazy(() => import("@/components/network/BrowserTab"))
+const MqttTab = React.lazy(() => import("@/components/network/MqttTab"))
+const NetworkPanel = React.lazy(() => import("@/components/network/NetworkPanel"))
 const HdlPanel = React.lazy(() => import("@/components/hdl/HdlPanel").then((m) => ({ default: m.HdlPanel })))
 import { ComponentView } from "./ComponentView"
 import type { LeadCut } from "./part-frame"
@@ -211,6 +220,7 @@ export type FieldState = {
   textScale: number
   showPinNumbers: boolean
   probing: boolean
+  benchHidden: boolean
   scope: boolean
   logic: boolean
   bus: boolean
@@ -317,6 +327,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   // --- the dock: Computer, Logic, Scope as tabs, one pane or two ---------------
   const [dock, setDock] = useDockLayout()
+  const { network, air, version: networkVersion } = useNetwork(sch.doc.network ?? DEFAULT_NETWORK)
+  const [visited, setVisited] = React.useState("")
+  const [browseFrom, setBrowseFrom] = React.useState<string | null>(null)
+  const benchHidden = dock.maximized && isVisible(dock, "network")
   const toggleTab = React.useCallback((tab: DockTab) => setDock((l) => toggle(l, tab)), [setDock])
   const showTab = React.useCallback((tab: DockTab) => setDock((l) => showDockTab(l, tab)), [setDock])
 
@@ -523,6 +537,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const simProbes = React.useMemo(() => (buses.length || analysers.length ? [...measure.probes, ...analysers.map((c) => c.probe), ...busProbes(buses)] : measure.probes), [measure.probes, buses, analysers])
   const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning, {
     speed,
+    air,
     probes: simProbes,
     onFailure,
     traceBucket,
@@ -537,6 +552,35 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onRunning: setSimRunning,
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
+  React.useEffect(() => {
+    if (!sim.live) network.unplugBoards()
+  }, [sim.live, network])
+  const wirelessBoards = React.useMemo<WirelessBoard[]>(
+    () =>
+      docObjects.flatMap((o) => {
+        const def = getDef(o.def)
+        return espChipById(def?.chip ?? "") ? [{ id: o.id, name: [o.props?.ref, def?.name].filter(Boolean).join(" · ") }] : []
+      }),
+    [docObjects],
+  )
+  const provideNetwork = useEvent((board: string) => {
+    const wanted = network.wantedBy(board)
+    if (wanted) sch.setNetwork((net) => provided(net, wanted, network.busyRouters(), crypto.randomUUID()))
+  })
+  const seeking = wirelessBoards.flatMap((b) => {
+    const wanted = sim.live ? network.wantedBy(b.id) : null
+    return wanted ? [{ ...b, wanted }] : []
+  }).at(0)
+  const seekingKey = seeking && `${seeking.id} ${seeking.wanted.ssid} ${seeking.wanted.router ?? ""}`
+  const announceSeeking = useEvent(() => {
+    if (!seeking || isVisible(dock, "browser") || isVisible(dock, "network")) return
+    const { id, name, wanted } = seeking
+    toast(wantedText(name, wanted), { id: WANTED_TOAST, duration: 15000, action: { label: wantedAction(wanted), onClick: () => provideNetwork(id) } })
+  })
+  React.useEffect(() => {
+    if (seekingKey) announceSeeking()
+    else toast.dismiss(WANTED_TOAST)
+  }, [seekingKey, announceSeeking])
   // Sends waiting for their bus's probes: this runs after the hook has posted the new probes (its
   // effects come first), so the worker takes the transfer after them.
   React.useEffect(() => {
@@ -788,13 +832,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         textScale,
         showPinNumbers,
         probing: measure.active,
+        benchHidden,
         scope: scopeOpen,
         logic: logicOpen,
         bus: isVisible(dock, "bus"),
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
-    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, scopeOpen, logicOpen, dock, codeOpen],
+    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, benchHidden, scopeOpen, logicOpen, dock, codeOpen],
   )
 
   /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
@@ -908,6 +953,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           logic.clear()
           // Another bench: its buses come with it (B1), and the logs of this one mean nothing there.
           dropBenchLogs()
+          setVisited("")
+          setBrowseFrom(null)
           load(next)
           const rects = next.objects.map((o) => objectRect(o, grid))
           if (rects.length === 0) return
@@ -1764,7 +1811,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const keyTarget = (e: KeyboardEvent): KeyTarget => {
     const t = e.target as HTMLElement | null
     if (t?.closest?.('[data-slot="code-panel"], .monaco-editor, [role="dialog"], [role="alertdialog"]')) return "code"
-    return ownsKeys(e.target) ? "text" : "field"
+    return ownsKeys(e.target) || benchHidden ? "text" : "field"
   }
   const joinUnderPointer = useEvent((client: ScreenPoint) => {
     const refusal = sch.junction(crossingUnder(client.x, client.y)?.at ?? snapPoint(toWorld(client.x, client.y)))
@@ -1922,19 +1969,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   // Cut/copy/paste ride the native events so the system clipboard sees them too.
   const onCopy = useEvent((e: ClipboardEvent) => {
-    if (ownsKeys(e.target) || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
+    if (ownsKeys(e.target) || benchHidden || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
     e.preventDefault()
     const text = copy()
     if (text) e.clipboardData?.setData("text/plain", text)
   })
   const onCut = useEvent((e: ClipboardEvent) => {
-    if (ownsKeys(e.target) || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
+    if (ownsKeys(e.target) || benchHidden || (!sch.selectedObjects.size && !sch.selectedWires.size)) return
     e.preventDefault()
     const text = cut()
     if (text) e.clipboardData?.setData("text/plain", text)
   })
   const onPaste = useEvent((e: ClipboardEvent) => {
-    if (ownsKeys(e.target)) return
+    if (ownsKeys(e.target) || benchHidden) return
     e.preventDefault()
     const text = e.clipboardData?.getData("text/plain")
     inOrder(clipboardDefIds(text), () => {
@@ -2139,7 +2186,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       mcu: (object) => sim.mcu(object),
       runsFirmware: (object) => !!getDef(byId.get(object)?.def ?? "")?.chip,
       ref: (object) => byId.get(object)?.props?.ref || getDef(byId.get(object)?.def ?? "")?.name || object,
-      pin: (object, pad) => padLabel((name) => getDef(byId.get(object)?.def ?? "")?.pins.find((p) => p.mcu === name)?.label)(object, pad),
+      pin: (object, pad) => {
+        const def = getDef(byId.get(object)?.def ?? "")
+        return padLabel((name) => def?.pins.find((p) => p.mcu === name)?.label, espChipById(def?.chip ?? "")?.family)(object, pad)
+      },
     })
   })
   const onSerialLine = useEvent((id: string, baud: number, frame: string) => {
@@ -2522,9 +2572,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   if (busShown && busSeen !== busSession.errorsTotal) setBusSeen(busSession.errorsTotal)
   const busUnseen = busShown ? 0 : busSession.errorsTotal - busSeen
 
+  const browserShown = isVisible(dock, "browser")
+  const onlineNames = wirelessBoards.filter((b) => network.boardOf(b.id)?.ip).map((b) => b.name).join("\n")
+  const onlineBoards = React.useMemo(() => (onlineNames ? onlineNames.split("\n") : []), [onlineNames])
   const dockBadges = React.useMemo<Partial<Record<DockTab, DockBadge>>>(() => {
     const out: Partial<Record<DockTab, DockBadge>> = {}
     if (busUnseen > 0) out.bus = { count: busUnseen, error: true, title: `${busUnseen} faulty transactions` }
+    if (onlineBoards.length && !visited && !browserShown) out.browser = { count: onlineBoards.length, title: `${onlineBoards.join(", ")} is on Wi-Fi: open its page` }
     if (computerShown) return out
     const u = serial.unread()
     const count = u.rows + u.faults
@@ -2532,7 +2586,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     return out
     // serialVersion: the store changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serial, serialVersion, computerShown, busUnseen])
+  }, [serial, serialVersion, computerShown, busUnseen, onlineBoards, visited, browserShown])
   const renderTab = (tab: DockTab) => {
     switch (tab) {
       case "computer":
@@ -2575,6 +2629,24 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onHold={measure.hold}
             onRelease={measure.release}
           />
+        )
+      case "browser":
+        return (
+          <React.Suspense fallback={null}>
+            <BrowserTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProvide={provideNetwork} visited={visited} onVisit={setVisited} from={browseFrom} onFrom={setBrowseFrom} />
+          </React.Suspense>
+        )
+      case "mqtt":
+        return (
+          <React.Suspense fallback={null}>
+            <MqttTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} onChange={sch.setNetwork} />
+          </React.Suspense>
+        )
+      case "network":
+        return (
+          <React.Suspense fallback={null}>
+            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} onProvide={provideNetwork} fullScreen={benchHidden} />
+          </React.Suspense>
         )
       case "bus":
         return (
@@ -3016,6 +3088,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           onLayout={setDock}
           badges={dockBadges}
           render={renderTab}
+          cornerFree={benchHidden}
           onPointerDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onKeyDown={keepKeys}

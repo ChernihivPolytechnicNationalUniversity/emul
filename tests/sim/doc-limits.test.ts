@@ -17,6 +17,7 @@ const DATASHEET_FIRST: readonly DocKind[] = ["datasheet", "catalogue"]
 const SIMPLE: Rule = { min: 1, max: 3, required: [["datasheet", "catalogue"]], first: DATASHEET_FIRST }
 
 function ruleOf(def: ComponentDef): Rule {
+  if (def.id.startsWith("esp-")) return { min: 3, max: 6, required: [["datasheet"], ["coreManual"], ["referenceManual"]], first: ["datasheet"] }
   if (def.category === "mcus") {
     // ST and Microchip's PIC16 publish a reference (family) manual; Microchip's AVR does not.
     const reference = def.id.startsWith("stm32") || def.id.startsWith("pic") ? [["referenceManual"] as const] : []
