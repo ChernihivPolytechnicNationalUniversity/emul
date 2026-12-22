@@ -299,7 +299,7 @@ describe.skipIf(!existsSync(built("Signal")))("a board far from the router or in
     expect(await run(() => levels(heard[0]).length > 3, 15)).toBe(true)
     expect(levels(heard[0]).at(-1)).toBe(dbm)
   })
-  it("a page still arrives whole when three frames in five are lost, only later", async () => {
+  it("a page still arrives whole on a crowded channel, only later", async () => {
     const time = async (patch: object) => {
       const { network, cores, run, during } = bench(["board-a"], router(patch), built("Signal"))
       expect(await run(() => !!network.boardOf("board-a")?.ip, 30)).toBe(true)
@@ -309,7 +309,7 @@ describe.skipIf(!existsSync(built("Signal")))("a board far from the router or in
       return cores[0].time - from
     }
     const quiet = await time({})
-    expect(await time({ interference: "heavy" })).toBeGreaterThan(quiet * 1.3)
+    expect(await time({ distance: 30, interference: "heavy" })).toBeGreaterThan(quiet * 1.3)
   })
   it("carried out of reach it drops off and says why; brought back it joins again by itself", async () => {
     const { network, cores, run } = bench(["board-a"], router({}), built("Signal"))

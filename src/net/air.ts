@@ -297,7 +297,7 @@ export class BoardAir {
     const { distance, interference } = this.reach.get(id) ?? {}
     const level = routerLevel(distance)
     const everyone = (frame[4] & 1) === 1
-    const mbps = everyone || !(frame[0] & 0x0c) ? 1 : bestRate(level, p.config.onlyB)
+    const mbps = everyone || !(frame[0] & 0x0c) ? 1 : bestRate(level, p.config.onlyB, interference)
     const tries = everyone ? 1 : TRIES
     for (let n = 1; n <= tries; n++)
       if (this.chance() >= frameLoss(level, mbps, interference)) return this.radio.receive(frame, level, TURNAROUND_US + Math.round(n * airtimeUs(frame.length, mbps)))

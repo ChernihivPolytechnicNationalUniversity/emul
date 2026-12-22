@@ -1,10 +1,11 @@
 export type Interference = "some" | "heavy"
 export const INTERFERENCE: { value: Interference | "none"; label: string; note?: string }[] = [
   { value: "none", label: "None" },
-  { value: "some", label: "Some", note: "A few neighbours on the channel. One frame in five is lost and sent again." },
-  { value: "heavy", label: "Heavy", note: "A crowded channel. Three frames in five are lost: expect delays and drops." },
+  { value: "some", label: "Some", note: "A few neighbours on the channel. Weak signals suffer, a strong one hardly notices." },
+  { value: "heavy", label: "Heavy", note: "A crowded channel. Even a strong signal gets slower, a weak one drops out." },
 ]
-const COLLISIONS: Record<Interference, number> = { some: 0.2, heavy: 0.6 }
+const NEIGHBOURS: Record<Interference, { dbm: number; busy: number }> = { some: { dbm: -75, busy: 0.3 }, heavy: { dbm: -60, busy: 0.6 } }
+const NOISE_DBM = -96
 
 export const DEFAULT_DISTANCE = 8
 export const MAX_DISTANCE = 1000
@@ -25,10 +26,16 @@ export const boardLevel = (metres = DEFAULT_DISTANCE, mbps = 1) => Math.round((D
 
 export function frameLoss(dbm: number, mbps: number, interference?: Interference): number {
   const needed = SENSITIVITY.find(([rate]) => rate === mbps)?.[1] ?? SENSITIVITY[0][1]
-  const faded = 1 / (1 + (1 / EDGE_LOSS - 1) * Math.exp(STEEPNESS * (dbm - needed)))
-  return 1 - (1 - faded) * (1 - (interference ? COLLISIONS[interference] : 0))
+  const faded = (level: number) => 1 / (1 + (1 / EDGE_LOSS - 1) * Math.exp(STEEPNESS * (level - needed)))
+  if (!interference) return faded(dbm)
+  const { dbm: other, busy } = NEIGHBOURS[interference]
+  const masked = dbm - 10 * Math.log10(1 + 10 ** ((other - NOISE_DBM) / 10))
+  return (1 - busy) * faded(dbm) + busy * faded(masked)
 }
-export const bestRate = (dbm: number, onlyB = false) => SENSITIVITY.find(([rate, needed]) => dbm >= needed && (!onlyB || DSSS.includes(rate)))?.[0] ?? 1
+export function bestRate(dbm: number, onlyB = false, interference?: Interference): number {
+  const speed = (rate: number) => rate * (1 - frameLoss(dbm, rate, interference))
+  return SENSITIVITY.map(([rate]) => rate).filter((rate) => !onlyB || DSSS.includes(rate)).reduce((best, rate) => (speed(rate) > speed(best) ? rate : best), 1)
+}
 export const outOfReach = (metres?: number) => frameLoss(boardLevel(metres), 1) > HOPELESS
 export const airtimeUs = (bytes: number, mbps: number) => (DSSS.includes(mbps) ? 192 : 20) + (bytes * 8) / mbps
 export const quality = (dbm: number) => (dbm >= -60 ? "strong" : dbm >= -75 ? "good" : dbm >= -85 ? "weak" : "barely there")

@@ -14,12 +14,14 @@ describe("Wi-Fi signal", () => {
       expect(frameLoss(dbm - 10, mbps)).toBeGreaterThan(0.999)
     }
   })
-  it("interference takes its share even next to the router", () => {
-    expect(frameLoss(-30, 54, "some")).toBeCloseTo(0.2, 5)
-    expect(frameLoss(-30, 54, "heavy")).toBeCloseTo(0.6, 5)
+  it("neighbours slow a strong signal down and drown a weak one", () => {
+    expect(frameLoss(-45, 1, "heavy")).toBeLessThan(0.001)
+    expect(frameLoss(-45, 54, "heavy")).toBeCloseTo(0.6, 2)
+    expect(frameLoss(-45, 54, "some")).toBeLessThan(0.05)
+    expect(frameLoss(-76, 1, "heavy")).toBeCloseTo(0.6, 2)
   })
   it("a weaker signal means a slower rate, and a Wi-Fi 1 router stays at 11 Mbit/s", () => {
-    expect([-45, -72, -80, -86.5, -90, -99].map((dbm) => bestRate(dbm))).toEqual([54, 36, 18, 5.5, 1, 1])
+    expect([-45, -72, -80, -86.5, -90, -99].map((dbm) => bestRate(dbm))).toEqual([54, 36, 18, 9, 6, 1])
     expect(bestRate(-45, true)).toBe(11)
   })
   it("a board next to the router is in reach, one at the end of the scale is not", () => {
