@@ -101,7 +101,7 @@ export const profiles = {
     printScale: range(100, 25, 100), printAngle: range(-90, -360, 360), caption: "U1", ...label, zoom: range(100, 10, 400), tier: detail,
   },
   "passives-chipcapacitor": mounted(1.6, .9, 0, 800, "C1", .4),
-  "passives-chipresistor": mounted(1.6, .9, 0, 800, "JMP1", .4, "0"),
+  "passives-chipresistor": mounted(1.6, .9, 0, 800, "R1", .4, "472"),
   "passives-electrolyticcan": mounted(6.3, undefined, 270, 200, "PC1", 1.5, "47", "25V"),
   "passives-ferritebead": mounted(1, .5, 180, 1300, "L2", .4),
   "passives-inductor": mounted(3.3, 3.3, 90, 400, "L1", 1.2),

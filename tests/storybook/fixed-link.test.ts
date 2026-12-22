@@ -96,6 +96,20 @@ for (const [name, pair, changed, caption, angle] of [
   }
 }
 
+it("SB7 exposes both pad ends beyond the fitted chip in Full and Simple", async () => {
+  const root = await visit(page, "field-contacts-zeroohmlink--zoom")
+  for (const tier of ["full", "simple"]) {
+    const part = root.locator(`[data-zero-ohm-link][data-tier="${tier}"]`)
+    const pads = part.locator("[data-feature=land]")
+    expect(await pads.count(), tier).toBe(1)
+    const land = await pads.boundingBox()
+    const chip = await part.locator("[data-feature=chip]").boundingBox()
+    expect.soft(land!.y, tier).toBeLessThan(chip!.y)
+    expect.soft(land!.y + land!.height, tier).toBeGreaterThan(chip!.y + chip!.height)
+    expect.soft(land!.width, tier).toBeGreaterThan(chip!.width)
+  }
+})
+
 it("three-pad G always joins one pair, two-pad G opens, and mirroring moves only the footprint", async () => {
   await visit(page, "field-contacts-solderbridge--docs")
   const part = preview().locator("[data-solder-bridge]")

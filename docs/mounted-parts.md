@@ -10,7 +10,7 @@ The [Netduino Plus 2 BOM](https://github.com/WildernessLabs/Netduino_Hardware/tr
 
 | Component | Starting example and envelope in mm | Evidence and comparison |
 |---|---|---|
-| [ChipResistor](http://localhost:6006/?path=/docs/field-passives-chipresistor--docs) | Open746I-C JMP1, 1.6 × 0.9 | The first reference shows a mounted zero. R1 carries 472 and R5 has a blank case. |
+| [ChipResistor](http://localhost:6006/?path=/docs/field-passives-chipresistor--docs) | Open746I-C R1, 1.6 × 0.9 | Playground opens with 472 (4.7 kΩ). Markings also shows the fixed 0 Ω resistor at JMP1 and the blank case at R5. |
 | [ChipCapacitor](http://localhost:6006/?path=/docs/field-passives-chipcapacitor--docs) | Open746I-C C1, 1.6 × 0.9 | Two unpolarised ends. Compare C1 on [Black Pill V3.1](https://github.com/WeActStudio/WeActStudio.MiniSTM32F4x1/blob/master/Hardware/MiniF4x1Cx_V31%20SchDoc.pdf) and Netduino. |
 | [PolarisedCapacitor](http://localhost:6006/?path=/docs/field-passives-polarisedcapacitor--docs) | Discovery C22, 4 × 1.9 | [ST UM1472 Rev 2, Fig. 13, p. 33](https://mail.joe-c.de/media/files/stm32f4discovery-board.pdf#page=33) shows plus signs beside C22 and C23, both 1 µF. In this illustration the stripe indicates the positive end. The schematic leaves the chemistry and production markings unspecified. [Nucleo MB1137, sheet 1](https://github.com/DutchEngineer/STM32F429_NUCLEO_LWIP_FREERTOS/blob/master/MB1137.pdf) supplies C17 and C18 for the comparison. |
 | [TantalumCapacitor](http://localhost:6006/?path=/docs/field-passives-tantalumcapacitor--docs) | Netduino C25, 7.2 × 3.4 | TR3C107K010C0100. The band identifies the positive terminal in [Vishay TR3, Marking, p. 4](https://www.vishay.com/docs/40080/tr3.pdf#page=4). |

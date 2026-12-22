@@ -48,6 +48,9 @@ describe("Open746I-C H6–H12, Nucleo SB7 and H405 BOOT", () => {
       const off = linkShapes(link, false, tier)
       expect.soft(on.some(s => s.role === "chip")).toBe(true)
       expect.soft(off.some(s => s.role === "land")).toBe(true)
+      if (tier !== "silhouette") {
+        expect.soft(on.find(s => s.role === "land"), `${tier} pads stay in place`).toEqual(off.find(s => s.role === "land"))
+      }
       expect.soft(off.some(s => s.role === "chip" || s.role === "termination")).toBe(false)
       for (const fitted of [false, true]) {
         const svg = renderToStaticMarkup(createElement(ZeroOhmLink, { ...link, tier, fitted, zero, angle: 90 }))

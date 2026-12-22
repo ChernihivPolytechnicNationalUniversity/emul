@@ -66,19 +66,22 @@ export function selectorShapes(footprint: LinkSize, right: boolean, tier: LinkTi
 export function linkShapes(footprint: LinkSize, fitted: boolean, tier: LinkTier): LinkShape[] {
   const { width, height } = dimensions(footprint)
   const step = width / 2, u = Math.min(step, height)
-  const lands = [-step / 2, step / 2]
-  const pads = lands.map(x => rounded(x, step * .7, height * .7, u * .08)).join("")
+  const lands = [-step * .55, step * .55]
+  const pads = lands.map(x => rounded(x, step * .78, height * .92, u * .1)).join("")
   if (tier === "silhouette") {
     return [fitted ? path("chip", rounded(0, step * 1.86, height * .94, .12 * u), "ink") : path("land", pads, "ink")]
   }
-  const parts: LinkShape[] = []
-  if (tier === "simple") parts.push(rect("frame", 0, width, height, u * .06, "soft"))
+  const full = tier === "full"
+  const parts = [path("land", pads, "metal", full ? "lead" : "none")]
   if (fitted) {
-    parts.push(rect("chip", 0, step * 1.86, height * .84, u * .07, "ink"))
-    if (tier === "full") for (const x of lands) parts.push(rect("termination", x * (1.86 - .245), .245 * step, height * .84, u * .04, "metal", "edge"))
-  } else {
-    parts.push(path("land", pads, "metal", tier === "full" ? "lead" : "none"))
-    if (tier === "full") for (const x of lands) parts.push(rect("glint", x, .44 * step, height * .4, u * .03, "glint"))
+    const chipWidth = width * .7, chipHeight = height * .66
+    const capWidth = width * .1
+    parts.push(rect("chip", 0, chipWidth, chipHeight, u * .04, "ink"))
+    if (full) for (const side of [-1, 1]) {
+      parts.push(rect("termination", side * (chipWidth - capWidth) / 2, capWidth, chipHeight, u * .03, "soft", "edge"))
+    }
+  } else if (full) {
+    for (const x of lands) parts.push(rect("glint", x, .44 * step, height * .4, u * .03, "glint"))
   }
   return parts
 }

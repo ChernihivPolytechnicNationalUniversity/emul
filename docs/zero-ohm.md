@@ -15,6 +15,8 @@ The board review approved Detail C for the selector and F for a fitted two-pad c
 
 Click, tap or press Space or Enter to change the fit. Release outside the footprint to cancel a mouse click. No physical pad is a wire socket. The preview illustrates assembly changes and leaves the electrical model and saved documents alone.
 
+In Full and Simple, both pads extend past the ends and sides of the fitted chip. They stay in place when the chip is removed. This distinguishes SB7 from a fixed [ChipResistor](mounted-parts.md), even when both carry a zero. Silhouette keeps a solid shape for a fitted link and a gap for an open one.
+
 Width and height cover the entire footprint. The default drawings measure 3.5 × 1.2 mm for H9 and 2.4 × 1.2 mm at 90° for SB7. Those sizes, the neutral fills and the selection of views come from the reviewed board drawings. The 0.3–60 mm editor bounds follow the studio. These are illustration settings, with no manufacturing tolerance implied.
 
 The zero moves with the chip. Show zero preserves the 25–100% print scale and angle when hidden. The font shrinks to keep the rotated zero inside the body. The [board caption](../src/schematic/part-label.ts) has its own text, edge, size, clearance, shift and angle. Changing Start fitted or Start on right restarts the preview. Other edits retain the current placement.
