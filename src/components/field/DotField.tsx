@@ -332,6 +332,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const benchHidden = dock.maximized && isVisible(dock, "network")
   const toggleTab = React.useCallback((tab: DockTab) => setDock((l) => toggle(l, tab)), [setDock])
   const showTab = React.useCallback((tab: DockTab) => setDock((l) => showDockTab(l, tab)), [setDock])
+  const browse = React.useCallback(
+    (from: string, address: string) => {
+      setBrowseFrom(from)
+      setVisited(address && `http://${address}/`)
+      showTab("browser")
+    },
+    [showTab],
+  )
 
   // --- oscilloscope -----------------------------------------------------------
   // Samples are collected only while the scope is on screen.
@@ -2642,7 +2650,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       case "network":
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} onProblem={showWifiProblem} fullScreen={benchHidden} />
+            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":

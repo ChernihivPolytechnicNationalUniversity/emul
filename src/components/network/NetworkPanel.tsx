@@ -16,8 +16,7 @@ import { formatIp } from "@/net/packet"
 import { BAND_LABELS, bandOf, DEFAULT_GENERATION, GENERATIONS, generationOf, has24, type Band, type Generation } from "@/net/generations"
 import type { Security } from "@/net/security"
 import { boardLevel, DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, quality, routerLevel } from "@/net/signal"
-import { Browser } from "./Browser"
-import { browsingComputer, viewers } from "./browsing"
+import { browsingComputer } from "./browsing"
 import { PACKET_COLORS } from "./packet-colors"
 import { PacketTable } from "./PacketTable"
 import { Terminal } from "./Terminal"
@@ -84,6 +83,7 @@ type Props = {
   onRun: (running: boolean) => void
   fullScreen: boolean
   onProblem: (board: string) => void
+  onBrowse: (from: string, address: string) => void
 }
 
 const toneClass = (tone: Tone) => (tone === "warning" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")
@@ -228,7 +228,7 @@ const EDGE_TYPES = { cable: Cable }
 
 const sound = (net: NetDoc) => checkedNetwork(net) ?? net
 
-export default function NetworkPanel({ doc: saved, network, version, boards, onChange: save, running, onRun, fullScreen, onProblem }: Props) {
+export default function NetworkPanel({ doc: saved, network, version, boards, onChange: save, running, onRun, fullScreen, onProblem, onBrowse }: Props) {
   const doc = React.useMemo(() => sound(saved), [saved])
   const onChange = (fn: (net: NetDoc) => NetDoc) => save((net) => fn(sound(net)))
   const [, refresh] = React.useReducer((n: number) => n + 1, 0)
@@ -248,7 +248,6 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
   const [packetsWanted, setPacketsWanted] = React.useState(PACKETS_PX)
   const packetsMax = Math.max(PACKETS_MIN, Math.round(size.height * 0.6))
   const packetsHeight = Math.min(packetsWanted, packetsMax)
-  const [browsing, setBrowsing] = React.useState<{ id: string; address: string } | null>(null)
   const [terminal, setTerminal] = React.useState<string | null>(null)
   const added = React.useRef<string | null>(null)
 
@@ -454,7 +453,7 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
                   doc={doc}
                   network={network}
                   onPatch={(patch) => onChange((net) => changed(net, device.id, patch))}
-                  onBrowse={() => setBrowsing({ id: device.id, address: "" })}
+                  onBrowse={() => onBrowse(device.id, "")}
                   onTerminal={() => setTerminal(device.id)}
                   boards={boards}
                   busy={flying.length > 0}
@@ -462,7 +461,7 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
                 />
               ) : board ? (
                 <>
-                  <BoardInfo board={board} doc={doc} network={network} running={running} onUpdate={viewer ? (image, password, onProgress) => network.updateBoard(viewer.id, board.id, image, password, onProgress) : undefined} onProblem={() => onProblem(board.id)} onOpen={viewer ? (address) => setBrowsing({ id: viewer.id, address }) : undefined} onPhone={(address) => setBrowsing({ id: phoneId(board.id), address })} nameOf={nameOf} />
+                  <BoardInfo board={board} doc={doc} network={network} running={running} onUpdate={viewer ? (image, password, onProgress) => network.updateBoard(viewer.id, board.id, image, password, onProgress) : undefined} onProblem={() => onProblem(board.id)} onOpen={viewer ? (address) => onBrowse(viewer.id, address) : undefined} onPhone={(address) => onBrowse(phoneId(board.id), address)} nameOf={nameOf} />
                   <BoardDistances board={board} boards={boards} doc={doc} onChange={onChange} />
                 </>
               ) : cable ? (
@@ -500,7 +499,6 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
         </div>
       )}
       {terminal && <Terminal key={terminal} name={nameOf(terminal)} narrow={narrow} devices={boards.flatMap((b) => { const ip = network.boardOf(b.id)?.ip; return ip ? [{ id: b.id, name: b.name, ip }] : [] })} open={(request, on) => network.openLine(terminal, request, on)} onClose={() => setTerminal(null)} />}
-      {browsing && <Browser key={`${browsing.id} ${browsing.address}`} name={nameOf(browsing.id)} start={browsing.address} narrow={narrow} devices={viewers(doc, network, boards).find((v) => v.id === browsing.id)?.serves ?? []} load={(request) => network.browse(browsing.id, request)} dial={(url, protocols, on) => network.openSocket(browsing.id, url, protocols, on)} onClose={() => setBrowsing(null)} />}
     </div>
   )
 }

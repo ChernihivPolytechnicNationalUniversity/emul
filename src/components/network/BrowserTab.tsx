@@ -25,8 +25,6 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
   return (
     <Browser
       key={computer.id}
-      embedded
-      narrow={false}
       name={computer.name}
       start={online.length && known ? visited : ""}
       auto={online.length === 1 ? online[0].ip : undefined}

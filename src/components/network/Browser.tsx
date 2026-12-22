@@ -2,11 +2,10 @@ import * as React from "react"
 import { ArrowLeftIcon, RotateCwIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { HttpRequest } from "@/net/http"
-import { FloatingWindow } from "./FloatingWindow"
 import type { Socket, SocketEvents } from "@/net/websocket"
 import { addressOf, follow, openPage, type Load, type Page } from "./page"
 
-type Props = { name: string; start: string; narrow: boolean; embedded?: boolean; source?: React.ReactNode; auto?: string; waiting?: string; action?: { label: string; run: () => void }; onVisit?: (url: string) => void; devices: { id: string; name: string; ip: string }[]; load: Load; dial: Dial; onClose?: () => void }
+type Props = { name: string; start: string; source?: React.ReactNode; auto?: string; waiting?: string; action?: { label: string; run: () => void }; onVisit?: (url: string) => void; devices: { id: string; name: string; ip: string }[]; load: Load; dial: Dial }
 export type Dial = (url: string, protocols: string[], on: SocketEvents) => Promise<Socket>
 type FromPage =
   | { emulPage: true; kind: "open"; url: string }
@@ -21,7 +20,7 @@ const AUTO_MS = 1000
 const LOST = 1006
 const FORM = "application/x-www-form-urlencoded"
 
-export function Browser({ name, start, narrow, embedded = false, source, auto, waiting, action, onVisit, devices, load, dial, onClose }: Props) {
+export function Browser({ name, start, source, auto, waiting, action, onVisit, devices, load, dial }: Props) {
   const [address, setAddress] = React.useState(start)
   const [page, setPage] = React.useState<Page | null>(null)
   const [history, setHistory] = React.useState<string[]>([])
@@ -146,8 +145,8 @@ export function Browser({ name, start, narrow, embedded = false, source, auto, w
     }
   }, [page, go])
 
-  const content = (
-    <>
+  return (
+    <section aria-label={`Browser on ${name}`} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-card text-[0.6875rem]">
       <form
         className="flex shrink-0 items-center gap-1 border-b p-1"
         onSubmit={(e) => {
@@ -162,8 +161,8 @@ export function Browser({ name, start, narrow, embedded = false, source, auto, w
         <Button type="button" variant="ghost" size="icon-xs" aria-label="Reload" disabled={!addressOf(address)} onClick={() => type(address)}>
           <RotateCwIcon />
         </Button>
-        <input aria-label="Address" className="h-6 w-full min-w-0 rounded-md border bg-transparent px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-8 max-md:text-base" value={address} placeholder="192.168.1.101" autoFocus={!embedded} onChange={(e) => setAddress(e.target.value)} />
-        {embedded && devices.length > 1 && devices.map((d) => (
+        <input aria-label="Address" className="h-6 w-full min-w-0 rounded-md border bg-transparent px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-8 max-md:text-base" value={address} placeholder="192.168.1.101" onChange={(e) => setAddress(e.target.value)} />
+        {devices.length > 1 && devices.map((d) => (
           <Button key={d.id} type="button" variant="outline" size="xs" className="text-[0.6875rem] font-normal max-md:hidden" onClick={() => type(d.ip)}>
             {d.name}
           </Button>
@@ -201,12 +200,6 @@ export function Browser({ name, start, narrow, embedded = false, source, auto, w
           )}
         </div>
       )}
-    </>
-  )
-  if (embedded) return <section aria-label={`Browser on ${name}`} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-card text-[0.6875rem]">{content}</section>
-  return (
-    <FloatingWindow label={`Browser on ${name}`} title="Browser" owner={name} narrow={narrow} onClose={() => onClose?.()}>
-      {content}
-    </FloatingWindow>
+    </section>
   )
 }
