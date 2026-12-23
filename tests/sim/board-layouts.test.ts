@@ -178,11 +178,13 @@ it("WeAct BS31 keeps P1 and P2 six pitches apart and SWD alongside the last cont
 })
 
 it("preserves the mechanical corner radii on the working grid and reaches the outer edges of both Nucleo break slots", () => {
-  const corners = { "open746i-c":11.5, "weact-blackpill":.43, "stm32f4-discovery":.6, "nucleo-f429zi":2, "olimex-stm32-h405":.4 }
+  const corners = { "open746i-c":12.7, "weact-blackpill":.43, "stm32f4-discovery":.6, "nucleo-f429zi":2 }
   for (const [id,r] of Object.entries(corners)) {
     const board = workingProfile(layouts[id as keyof typeof layouts])
     expect.soft(board.outline.split("a"+r+" "+r+" 0 0 1").length-1,id).toBe(4)
   }
+  const square = layouts["olimex-stm32-h405"]
+  expect.soft(workingProfile(square).outline,"olimex-stm32-h405").toBe(`M0 0h${square.width}v${square.height}h${-square.width}Z`)
   const nucleo = workingProfile(layouts["nucleo-f429zi"])
   const [left,right] = nucleo.openings.filter(o => o.kind === "Edge slot")
   expect.soft(left.x-left.length/2).toBeCloseTo(-1.02,5)

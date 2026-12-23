@@ -24,7 +24,7 @@ export const boardProfiles = {
     shieldOutline(uno.w,uno.h,false)),
   "Arduino Nano": rounded({ w: 17.78, h: 43.18, corner: 0 }, mounts([[1.27, 1.27], [16.51, 1.27], [1.27, 41.91], [16.51, 41.91]], 1.651)),
   "Nucleo-F429ZI": rounded({ w: 70, h: 133.32, corner: 2 }, [
-    ...mounts([[11, 27.4], [59.1, 29], [11.9, 103.9], [57.9, 103.8]]),
+    ...mounts([[11, 27.4], [59.1, 29], [44, 79.6], [11.9, 103.9], [57.9, 103.8]]),
     cut("Edge slot", 7.225, 25, 1.02, { length: 16.49 }),
     cut("Slot", 28.47, 25, 1.02, { length: 19 }),
     cut("Edge slot", 62.51, 25, 1.02, { length: 17.02 }),
