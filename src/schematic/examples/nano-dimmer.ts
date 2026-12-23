@@ -4,38 +4,32 @@
  * prints the reading and the duty cycle at 9600 baud. The board runs from its USB connector.
  */
 import { CpuIcon } from "lucide-react"
-import { builder } from "../builder"
+import { uart } from "../code/circuit"
+import { example } from "../example"
 import { arduinoSketch } from "../projects"
+import { ledWithResistor } from "./blocks"
 
-export const nanoDimmer = {
+export const nanoDimmer = example({
   id: "nano-dimmer",
   name: "Arduino Nano dimmer",
   description: "A pot on A0 sets an LED's brightness on D9 through analogWrite; the USB serial prints the reading and the duty cycle.",
   icon: CpuIcon,
   projects: [{ ref: "U1", load: arduinoSketch("dimmer") }],
-  build(grid: number) {
-    const { doc, place, wire } = builder(grid)
-    const u = place("arduino-nano", 0, 0)
-    // The two USB-serial pins end at (2,-1) and (6,-1); each goes up and across to the
-    // terminal, TX the higher so the two never cross.
-    const term = place("serial-terminal", 10, -8, { baud: "9600" })
-    wire(u, "VCP-TX", term, "RX", [[2, -7]])
-    wire(u, "VCP-RX", term, "TX", [[6, -5]])
-    // Left header: A0 (J2-12) ends at (0,5), 5V (J2-4) at (0,13), GND (J2-2) at (0,15).
-    const pot = place("potentiometer", -9, 7, { pos: "0.5" })
-    const gPot = place("ground", -6, 10)
-    const gBoard = place("ground", -3, 16)
-    wire(pot, "W", u, "J2-12", [[-7, 5]])
-    wire(pot, "1", u, "J2-4", [[-11, 8], [-11, 13]])
-    wire(pot, "2", gPot, "GND")
-    wire(u, "J2-2", gBoard, "GND", [[-2, 15]])
-    // Right header: D9 (J1-12) ends at (8,5).
-    const r = place("resistor", 12, 4, { value: "220 Ω", power: "0.25" })
-    const led = place("led", 18, 4, { value: "red", imax: "20 mA" })
-    const gLed = place("ground", 23, 8)
-    wire(u, "J1-12", r, "1")
-    wire(r, "2", led, "1")
-    wire(led, "2", gLed, "GND", [[24, 5]])
-    return doc
+  circuit(c) {
+    const u = c.part("arduino-nano", { at: [0, 0] })
+    // The two USB-serial pins stand either side of the plug: each wire goes straight up and across
+    // to the terminal, TX the higher so the two never cross.
+    const term = c.part("serial-terminal", { at: [12, -10], props: { baud: "9600" } })
+    c.join(uart(u.pin("TX"), u.pin("RX")), uart(term.pin("TX"), term.pin("RX")), { tx: [{ y: -9 }], rx: [{ y: -7 }] })
+    const pot = c.part("potentiometer", { at: [-9, 7], props: { pos: "0.5" } })
+    const potGround = c.ground(-5, 10)
+    const boardGround = c.ground(-2, 16)
+    c.wire(u.pin("A0"), pot.pin("W"), [{ x: -7 }])
+    c.wire(u.pin("5V"), pot.pin("1"), [{ x: -11 }, { y: 8 }])
+    c.wire(pot.pin("2"), potGround)
+    c.wire(u.pin("J2-2"), boardGround, [{ x: -2 }])
+    const led = c.use(ledWithResistor, { at: [14, 4] })
+    c.wire(u.pin("D9"), led.anode)
+    c.wire(led.cathode, c.ground(26, 8), [{ x: 26 }])
   },
-}
+})

@@ -25,6 +25,8 @@ export const i2c = (scl: End, sda: End): Bus<"i2c", "scl" | "sda"> => ({ bus: "i
 export const spi = (sck: End, mosi: End, miso: End, cs: End): Bus<"spi", "sck" | "mosi" | "miso" | "cs"> => ({ bus: "spi", lines: { sck, mosi, miso, cs } })
 export const rails = (power: End, ground: End): Bus<"rails", "power" | "ground"> => ({ bus: "rails", lines: { power, ground } })
 
+export type Bend = Cell | { readonly x: number } | { readonly y: number }
+
 type PortSpec = { readonly kind: PortKind; readonly optional?: boolean }
 export const port = {
   signal: { kind: "signal" },
@@ -117,12 +119,22 @@ export class Circuit {
     return this.outside([at.x, at.y])
   }
 
-  private link(kind: LinkKind, from: End, to: End, via?: readonly Cell[]) {
-    const link: DesignLink = { kind, from, to, ...(via?.length && { via: via.map(this.inside) }) }
+  private route(from: End, bends: readonly Bend[]): Cell[] {
+    let [x, y] = "x" in bends[0] || "y" in bends[0] ? this.cell(from) : [0, 0]
+    return bends.map((bend) => {
+      if ("x" in bend) x = bend.x
+      else if ("y" in bend) y = bend.y
+      else [x, y] = bend
+      return this.inside([x, y])
+    })
+  }
+
+  private link(kind: LinkKind, from: End, to: End, via?: readonly Bend[]) {
+    const link: DesignLink = { kind, from, to, ...(via?.length && { via: this.route(from, via) }) }
     this.draft.links.push(link)
   }
 
-  wire(from: End, to: End, via?: readonly Cell[]) {
+  wire(from: End, to: End, via?: readonly Bend[]) {
     this.link("wire", from, to, via)
   }
 
@@ -138,7 +150,7 @@ export class Circuit {
     ends.slice(1).forEach((end, i) => this.wire(ends[i], end))
   }
 
-  join<K extends string, L extends string>(from: Bus<K, L>, to: Bus<K, L>, routes: Partial<Record<L, readonly Cell[]>> = {}) {
+  join<K extends string, L extends string>(from: Bus<K, L>, to: Bus<K, L>, routes: Partial<Record<L, readonly Bend[]>> = {}) {
     for (const line of Object.keys(from.lines) as L[]) this.wire(from.lines[line], to.lines[(crossings[from.bus]?.[line] ?? line) as L], routes[line])
   }
 

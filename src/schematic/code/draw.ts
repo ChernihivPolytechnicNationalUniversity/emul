@@ -28,8 +28,8 @@ export function parity(design: Design, doc: Schematic, refOf: ReadonlyMap<string
   }
   const drawn = new Map(circuitOf(doc).nets.flatMap((pins, i) => pins.map((pin) => [named(pin), String(i)] as const)))
   const netIn = (nets: ReadonlyMap<string, string>, pin: string) => nets.get(pin) ?? `alone ${pin}`
-  const split = [...grouped(declared)].filter(([, pins]) => new Set(pins.map((pin) => netIn(drawn, pin))).size > 1).map(([, pins]): Mismatch => ({ kind: "split", pins }))
-  const merged = [...grouped(drawn)].filter(([, pins]) => new Set(pins.map((pin) => netIn(declared, pin))).size > 1).map(([, pins]): Mismatch => ({ kind: "merged", pins }))
+  const split = [...grouped(declared)].filter(([, pins]) => new Set(pins.map((pin) => netIn(drawn, pin))).size > 1).map(([, pins]): Mismatch => ({ kind: "split", pins: pins.toSorted() }))
+  const merged = [...grouped(drawn)].filter(([, pins]) => new Set(pins.map((pin) => netIn(declared, pin))).size > 1).map(([, pins]): Mismatch => ({ kind: "merged", pins: pins.toSorted() }))
   return [...split, ...merged]
 }
 

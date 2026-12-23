@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { circuitOf } from "@/schematic/circuit"
 import { circuit, module, port, uart, type Circuit } from "@/schematic/code/circuit"
 import type { CheckedDesign, Design, End } from "@/schematic/code/design"
-import { draw } from "@/schematic/code/draw"
+import { bench, draw, drawing } from "@/schematic/code/draw"
 import { DesignError, designFaults, designRules, readDesign, type DesignRule } from "@/schematic/code/rules"
 import { GRID } from "@/schematic/grid"
 import { hdlDef } from "@/schematic/hdl"
@@ -121,7 +121,7 @@ describe("pins by name", () => {
     expect(grounds.length).toBeGreaterThan(1)
     circuit("names", (c) => {
       const uno = c.part("arduino-uno", { at: [0, 0] })
-      expect(uno.pin(grounds[0])).toEqual({ part: uno.ref, pin: grounds[0] })
+      expect(uno.pin(grounds[0] as never)).toEqual({ part: uno.ref, pin: grounds[0] })
       expect(() => uno.pin("GND" as never)).toThrow(`name one of ${grounds.join(", ")}`)
       expect(() => uno.pin("D99" as never)).toThrow('has no pin "D99"')
     })
@@ -283,5 +283,89 @@ describe("the drawing is the circuit", () => {
       c.free(a.pin("1"), a.pin("2"), b.pin("1"), b.pin("2"))
     })
     expect(() => draw(meeting, GRID)).toThrow("merged R1:2, R2:1")
+  })
+})
+
+describe("writing a circuit", () => {
+  const linkOf = (write: (c: Circuit) => void) => circuit("route", write).links.at(-1)!
+
+  it("gives a run of numbered pins, each checked", () => {
+    circuit("row", (c) => {
+      const board = c.part("open746i-c", { at: [0, 0] })
+      expect(board.numbered("P15-", 3)).toEqual([1, 2, 3].map((n) => ({ part: "U1", pin: `P15-${n}` })))
+      expect(() => board.numbered("P15-", 41)).toThrow('U1 has no pin "P15-41"')
+    })
+  })
+
+  it("stands a ground and a supply by their pin, a negative rail upside down", () => {
+    const { parts } = bench("rails", (c) => {
+      const pins = { ground: c.ground(4, 7), high: c.supply(10, 3, 3.3), low: c.supply(20, 3, -9) }
+      expect([c.cell(pins.ground), c.cell(pins.high), c.cell(pins.low)]).toEqual([[4, 7], [10, 3], [20, 3]])
+      c.free(...Object.values(pins))
+      return pins
+    }, GRID)
+    expect([parts.high.props, parts.low.props].map((p) => [p!.value, p!.voltage])).toEqual([["+3V3", "3.3 V"], ["−9V", "-9 V"]])
+    expect([parts.ground.rotation, parts.high.rotation, parts.low.rotation]).toEqual([undefined, undefined, 180])
+  })
+
+  it("tells where a pin stands, turned, mirrored and inside a module", () => {
+    const cells: unknown[] = []
+    const inner = module({
+      name: "inner",
+      settings: {},
+      ports: { a: port.signal },
+      build(c) {
+        const r = c.part("resistor", { at: [2, 3], rotation: 90 })
+        cells.push(c.cell(r.pin("1")), c.cell(c.node(9, 9)))
+        c.free(r.pin("2"))
+        return { a: r.pin("1") }
+      },
+    })
+    const design = (at: readonly [number, number]) => () => circuit("cells", (c) => {
+      const { a } = c.use(inner, { at })
+      cells.push(c.cell(a))
+      c.wire(a, c.ground(40, 40))
+    })
+    expect(design([10, 20])).toThrow("loose-node")
+    const [inside, node, outside] = cells as [number, number][]
+    expect(node).toEqual([9, 9])
+    expect(outside).toEqual([inside[0] + 10, inside[1] + 20])
+  })
+
+  it("bends a wire relative to the pin it leaves", () => {
+    const route = (write: Parameters<Circuit["wire"]>[2]) => linkOf((c) => c.wire(c.ground(4, 7), c.ground(30, 9), write)).via
+    expect(route([{ x: 12 }, { y: 2 }, { x: 30 }])).toEqual([[12, 7], [12, 2], [30, 2]])
+    expect(route([[5, 5], { x: 8 }])).toEqual([[5, 5], [8, 5]])
+    expect(route([])).toBeUndefined()
+  })
+
+  const pair = module({
+    name: "pair",
+    settings: {},
+    ports: { end: port.signal },
+    build(c) {
+      const [a, b] = [c.part("resistor", { at: [0, 0] }), c.part("resistor", { at: [6, 0] })]
+      c.wire(a.pin("2"), b.pin("1"))
+      c.free(a.pin("1"))
+      return { end: b.pin("2") }
+    },
+  })
+  const pairs = circuit("pairs", (c) => {
+    const own = c.part("resistor", { ref: "R2", at: [0, 10] })
+    const fixed = c.part("resistor", { ref: "load", at: [0, 14], props: { ref: "R5" } })
+    c.wire(c.use(pair, { at: [0, 0] }).end, own.pin("1"))
+    c.wire(c.use(pair, { at: [0, 5] }).end, fixed.pin("1"))
+    c.free(own.pin("2"), fixed.pin("2"))
+  })
+
+  it("prints plain designators for the parts of a module, none of them twice", () => {
+    expect(pairs.parts.map((p) => p.ref)).toEqual(["R2", "load", "pair1.R1", "pair1.R2", "pair2.R1", "pair2.R2"])
+    expect(draw(pairs, GRID).objects.map((o) => o.props?.ref)).toEqual(["R2", "R5", "R1", "R3", "R4", "R6"])
+  })
+
+  it("finds the drawn part behind a name, a part or a pin", () => {
+    const { doc, objects } = drawing(pairs, GRID)
+    expect(objects({ first: "pair1.R1", more: [{ ref: "load" }, pin("R2", "1")] })).toEqual({ first: doc.objects[2], more: [doc.objects[1], doc.objects[0]] })
+    expect(() => objects("R9")).toThrow('pairs: nothing is named "R9"')
   })
 })

@@ -4,29 +4,25 @@
  * internal pull-ups — and prints each newly pressed key on the ST-LINK virtual COM port.
  */
 import { CpuIcon } from "lucide-react"
-import { builder } from "../builder"
+import { uart } from "../code/circuit"
+import { example } from "../example"
 import { nucleoApp } from "../projects"
 
-export const nucleoKeypad = {
+export const nucleoKeypad = example({
   id: "nucleo-keypad",
   name: "Nucleo 4×4 keypad",
   description: "Matrix keypad scanned every 5 ms (open-drain rows on D7–D4, pulled-up columns on D3–D0), debounced over two scans; each new key goes to the serial terminal. Hold 1, 2 and 4 to see the diode-less matrix ghost a 5.",
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("keypad") }],
-  build(grid: number) {
-    const { doc, place, wire } = builder(grid)
-    const u = place("nucleo-f429zi", 0, 0)
-    // The VCP pins stand above the board either side of CN1, ending at (18,-1) and (22,-1); the
-    // terminal sits up and to the right, clear of the USB cable (x 20, up to y -7), RX at row -8
-    // and TX at row -6, so the two wires nest.
-    const term = place("serial-terminal", 26, -9, { baud: "115200" })
-    wire(u, "VCP-TX", term, "RX", [[18, -8]])
-    wire(u, "VCP-RX", term, "TX", [[22, -6]])
-    // CN10's outer row, D7..D0 (CN10-2..16), ends at x 29, y 24..31. The keypad's header
-    // R1..R4 C1..C4 points down at x 33..40, y 19: nested L-shaped wires, none crossing.
-    const kp = place("keypad-4x4", 32, 8)
-    const header = ["R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"]
-    header.forEach((pin, k) => wire(u, `CN10-${2 + 2 * k}`, kp, pin, [[33 + k, 24 + k]]))
-    return doc
+  circuit(c) {
+    const u = c.part("nucleo-f429zi", { at: [0, 0] })
+    // The VCP pins stand either side of CN1; the terminal sits up and to the right, clear of
+    // the USB cable, so the two wires nest.
+    const term = c.part("serial-terminal", { at: [31, -9], props: { baud: "115200" } })
+    c.join(uart(u.pin("TX"), u.pin("RX")), uart(term.pin("TX"), term.pin("RX")), { tx: [{ y: -8 }], rx: [{ y: -6 }] })
+    // D7..D0 meet the keypad's header, which points down: nested L-shaped wires, none crossing.
+    const kp = c.part("keypad-4x4", { at: [37, 8] })
+    const matrix = [["D7", "R1"], ["D6", "R2"], ["D5", "R3"], ["D4", "R4"], ["D3", "C1"], ["D2", "C2"], ["D1", "C3"], ["D0", "C4"]] as const
+    matrix.forEach(([pin, line], k) => c.wire(u.pin(pin), kp.pin(line), [{ x: 38 + k }]))
   },
-}
+})
