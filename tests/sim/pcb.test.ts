@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import { HOLES } from "@/schematic/components/arduino-uno-art"
 import { boardProfiles, sampleBoard, sampleShapes, shapeBoard } from "@/schematic/boards/pcb-examples"
 import { cut, openingKinds, openingTier, pcb, roundedBox, through } from "@/schematic/pcb"
 
@@ -14,7 +13,9 @@ describe("PCB profiles in millimetres", () => {
   })
 
   it("preserves the Uno CAD pattern and the Nucleo break line", () => {
-    expect.soft(boardProfiles["Arduino Uno"].openings.map(({ x, y }) => ({ x, y }))).toEqual(HOLES)
+    expect.soft(boardProfiles["Arduino Uno"].openings.map(({ x, y }) => ({ x, y }))).toEqual([
+      { x: 66.04, y: 17.78 }, { x: 66.04, y: 45.72 }, { x: 15.24, y: 2.54 }, { x: 13.97, y: 50.8 },
+    ])
     const nucleo = boardProfiles["Nucleo-F429ZI"]
     const [left, right] = nucleo.openings.filter(h => h.kind === "Edge slot")
     expect.soft(left.x - left.length / 2).toBeLessThan(0)

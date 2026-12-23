@@ -79,6 +79,18 @@ Each placement calls its registered renderer. A missing capability belongs in th
 
 The [source tests](../tests/sim/board-components.test.ts) parse layouts, assembly code and stories. The [renderer tests](../tests/sim/board-renderers.test.ts) replace every component with a marker, compare the markers with the independent inventories and reject other drawing output. The [browser tests](../tests/storybook/board-assembly.test.ts) check the actual SVG in All parts. Together these are regression checks for the checked-in previews. Changes inside a library component still require its own review.
 
+## Modules
+
+A breakout module uses the same reader, the same `boardDef` and the same [placement standard](board-standard.md) as a board. Its layouts are in [modules](../src/schematic/boards/modules) and its substrate profiles in [module-profiles.ts](../src/schematic/boards/module-profiles.ts). Three additions serve modules, and boards can use them too.
+
+- `frame` is the box of the schematic definition in layout millimetres. The definition keeps its earlier size and pin coordinates while the drawn substrate can start before the box or end after it, so saved schematics need no migration. Its width and height are whole grid cells.
+- A three-post Jumper whose two `links` name the same control is a change-over cap. Fitted on, it joins posts 1 and 2. Off, it joins posts 2 and 3. A click moves it.
+- `posts` lists the pins that a jumper's posts carry, for a cap that sits directly on a header.
+
+A module's header pins are listed in its specification and carry no `connector`, so a module does not dock into another board's header. Pin names are printed inside the rows. CH340G and FT232RL are one grid cell longer than the real boards so that these names clear the parts beside them. The CH341A programmer still uses its earlier drawing.
+
+The [module tests](../tests/sim/module-assemblies.test.ts) compare every pin and size with [the positions before the change](../tests/data/module-contacts.json).
+
 ## Authoring contract
 
 1. Start a data-only version 1 layout in [boards](../src/schematic/boards). List active model IDs once. Use one top-left origin, millimetres, positive X right, positive Y down, clockwise degrees in [0, 360). Coordinates locate case centres, including socket bodies and pin strips. The [profile adapter](../src/schematic/boards/profile.ts) owns the contour and cut locations. The [socket adapter](../src/schematic/boards/ports.ts) accounts for the cable when it is unplugged.

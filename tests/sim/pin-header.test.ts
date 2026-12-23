@@ -6,9 +6,7 @@ import { PinHeader } from "@/components/field/PinHeader"
 import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/schematic/boards/pin-header-catalogue"
 import { contactNumber, orientHeader, validateHeader, type Header, type HeaderTable } from "@/schematic/pin-header"
 import { getDef } from "@/schematic/registry"
-import { openBoardArt } from "@/schematic/components/open746i-c"
-import { FRAME, SEATS } from "@/schematic/components/open746i-c-art"
-import { Artwork } from "@/schematic/pcb-art"
+import printedTables from "../data/before-the-layouts/open746i-c-tables.json"
 
 const draw = (header: Header) => renderToStaticMarkup(createElement(PinHeader, { header }))
 const find = (board: string, ref: string) => boardHeaders.find(h => h.board === board && h.ref === ref)!
@@ -138,14 +136,10 @@ describe("PinHeader", () => {
   })
 
   it("matches every table label to the original printed Open artwork, including the row names", () => {
-    const seats = { P5: SEATS.i2s, P9: SEATS.sai, P10: SEATS.ulpi, P11: SEATS.eth, P12: SEATS.fmc, P13: SEATS.dcmi }
-    const layers = new Map(Object.values(seats).map(seat => [seat,new Artwork(FRAME)]))
-    openBoardArt(layers)
-    for (const [ref,seat] of Object.entries(seats)) {
-      const printed = layers.get(seat)!.shapes().flatMap(s => s.type === "text" ? [s.text] : [])
+    for (const [ref,printed] of Object.entries(printedTables)) {
       const h = find("open746i-c",ref)
       const cells = validateHeader(h)!.cells
-      expect.soft([h.name,...(h.rowNames ?? []),...cells.flatMap(c => c.lines)].sort(),ref).toEqual(printed.sort())
+      expect.soft([h.name,...(h.rowNames ?? []),...cells.flatMap(c => c.lines)].sort(),ref).toEqual(printed)
     }
     const p4 = getDef("open746i-c")!.pins.filter(pin => pin.connector === "P4" && pin.signal?.startsWith("I2C4"))
     expect(p4).toHaveLength(3)

@@ -6,27 +6,39 @@ import { open746ic } from "@/schematic/components/open746i-c"
 import { GRID } from "@/schematic/grid"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { partLayout } from "@/schematic/part-label"
-import { slidePackages, type SlideCase } from "@/schematic/slide-switch"
+import { slideCases, slidePackages, slideStops, type SlideCase } from "@/schematic/slide-switch"
+import { positionCount, switchPosition } from "@/schematic/switch-position"
 import preview from "../../../.storybook/preview"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { SlideSwitch } from "./SlideSwitch"
 
+type Stop = typeof slideStops[number]
 type Controls = SlideCase & {
+  package: keyof typeof slideCases | "Custom"
+  position: Stop
   angle: number
   mirror: boolean
-  initial: boolean
   caption: string
 } & LabelControls & {
   zoom: number
   tier: Tier | "auto"
 }
-const defaults: Controls = { ...slidePackages.SW1, ...labelDefaults, caption: "SW1", angle: -90, mirror: false, initial: true, zoom: 100, tier: "auto" }
+const defaults: Controls = { ...slideCases.DP3T, ...labelDefaults, package: "DP3T", position: "C", caption: "SW1", angle: -90, mirror: false, zoom: 100, tier: "auto" }
+const custom = { arg: "package", eq: "Custom" } as const
 const dimension = { type: "number", min: .3, max: 60, step: .01 } as const
 
-function Sample({ args, active, change }: { args: Controls; active: boolean; change?: (value: boolean) => void }) {
-  const { angle, mirror, caption, tier: detail, zoom } = args
+function sizeOf(args: Controls): SlideCase {
+  if (args.package !== "Custom") return slideCases[args.package]
   const size = (value: number) => Math.min(dimension.max, Math.max(dimension.min, value))
-  const width = size(args.width), height = size(args.height)
+  return { width: size(args.width), height: size(args.height), positions: args.positions }
+}
+
+type SampleProps = { args: Controls; position: number; names?: readonly string[]; change?: (position: number) => void }
+
+function Sample({ args, position, names, change }: SampleProps) {
+  const { angle, mirror, caption, tier: detail, zoom } = args
+  const part = sizeOf(args)
+  const { width, height } = part
   const cell = GRID * zoom / 100, scale = cell / MM_PER_CELL
   const tier = detail === "auto" ? partTier("SlideSwitch", cell) : detail
   const label = tier === "full" ? externalLabel(caption, args) : undefined
@@ -38,20 +50,20 @@ function Sample({ args, active, change }: { args: Controls; active: boolean; cha
   const w = Math.max(box.right, target.right) - x + 4 / scale
   const h = Math.max(box.bottom, target.bottom) - y + 4 / scale
   return <svg width={w * scale} height={h * scale} viewBox={[x, y, w, h].join(" ")}>
-    <SlideSwitch width={width} height={height} pins={args.pins} name={label?.text ?? "Slide switch"}
-      angle={angle} mirror={mirror} tier={tier} label={label} value={active} onChange={change} minHitSize={min} />
+    <SlideSwitch {...part} name={label?.text ?? "Slide switch"} names={names}
+      angle={angle} mirror={mirror} tier={tier} label={label} value={Math.min(position, part.positions - 1)} onChange={change} minHitSize={min} />
   </svg>
 }
 
-function Interactive({ args, positions }: { args: Controls; positions?: string[] }) {
-  const [active, set] = useState(args.initial)
-  const sample = <Sample args={args} active={active} change={set} />
-  return positions ? <figure className="grid justify-items-center gap-2">{sample}
-    <figcaption>{args.caption} · {positions[Number(active)]}</figcaption></figure> : sample
+function Interactive({ args, names }: { args: Controls; names?: readonly string[] }) {
+  const [position, set] = useState(slideStops.indexOf(args.position))
+  const sample = <Sample args={args} position={position} names={names} change={set} />
+  return names ? <figure className="grid justify-items-center gap-2">{sample}
+    <figcaption>{args.caption} · {names[position]}</figcaption></figure> : sample
 }
 
 function Preview(args: Controls) {
-  return <Interactive key={String(args.initial)} args={args} />
+  return <Interactive key={args.position} args={args} />
 }
 
 const meta = preview.meta({
@@ -60,12 +72,13 @@ const meta = preview.meta({
   parameters: { controls: controlsFor("SlideSwitch") },
   args: defaults,
   argTypes: {
-    width: { name: "Width (mm)", control: dimension, description: "Set the length along the travel axis before rotation." },
-    height: { name: "Height (mm)", control: dimension, description: "Set the span across the terminal rows." },
-    pins: { name: "Pins", control: "inline-radio", options: [6, 8], description: "Distribute the terminals equally between the two rows." },
+    package: { name: "Package", options: [...Object.keys(slideCases), "Custom"], control: "select", description: "Load a real case with its positions and terminals, or enter your own." },
+    width: { name: "Width (mm)", if: custom, control: dimension, description: "Set the length along the travel axis before rotation." },
+    height: { name: "Height (mm)", if: custom, control: dimension, description: "Set the span across the terminal rows." },
+    positions: { name: "Positions", if: custom, control: "inline-radio", options: [2, 3], description: "Set the number of stops. Two rows of three or four terminals follow it." },
+    position: { name: "Start position", control: "inline-radio", options: [...slideStops], description: "Set the stop before the first click. A switch with two positions ends at B." },
     angle: { name: "Angle (°)", control: angleControl, description: "Turn the case and the travel axis clockwise." },
     mirror: { name: "Mirror", control: "boolean", description: "Reverse the travel axis before turning the case." },
-    initial: { name: "Start in B", control: "boolean", description: "Set the position before the first click." },
     showLabel: labelToggle, caption: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 10, max: 400, step: 1 }, description: "Resize the switch on the field grid." },
     tier: detailControl,
@@ -75,26 +88,30 @@ const meta = preview.meta({
 export const Playground = meta.story({
   play: async ({ globals, canvas, userEvent, args }) => {
     if (!globals.exercise) return
-    const control = canvas.getByRole("switch")
-    await userEvent.click(control)
-    await expect(control).toHaveAttribute("aria-checked", String(!args.initial))
-    await userEvent.keyboard("[Space]")
-    await expect(control).toHaveAttribute("aria-checked", String(args.initial))
+    const control = canvas.getByRole("slider")
+    const start = slideStops.indexOf(args.position) + 1
+    control.focus()
+    await userEvent.keyboard("{Home}")
+    await expect(control).toHaveAttribute("aria-valuenow", "1")
+    await userEvent.keyboard("[Space]".repeat(start - 1))
+    await expect(control).toHaveAttribute("aria-valuenow", String(start))
     control.blur()
   },
 })
 
-const positions = { S2: ["U5V", "5VDC"], BOOT: ["FLASH", "SYSTEM"], SW1: ["5Vin", "USB"] }
+const signals: Record<string, string[]> = { S2: ["U5V", "5VDC"], BOOT: ["FLASH", "SYSTEM"] }
 const examples = { controls: { disable: true } }
 
 export const Packages = meta.story({
   parameters: examples,
   render: () => <div className="flex flex-wrap items-center justify-center gap-6 text-xs">
-    {Object.entries(slidePackages).map(([key, part]) => {
+    {Object.keys(slidePackages).map(key => {
+      const { positions } = slidePackages[key as keyof typeof slidePackages]
       const model = open746ic.parts!.find(p => p.id === key)!
       if (model.type !== "switch") throw new Error(key)
-      const args = { ...defaults, ...part, angle: key === "BOOT" ? 0 : -90, initial: !!model.initial?.on, caption: key === "BOOT" ? "S1" : key, showLabel: false }
-      return <Interactive key={key} args={args} positions={positions[key as keyof typeof positions]} />
+      const position = slideStops[switchPosition(model.initial ?? {}, positionCount(model))]
+      const args: Controls = { ...defaults, package: positions === 3 ? "DP3T" : "DPDT", position, angle: key === "BOOT" ? 0 : -90, caption: key === "BOOT" ? "S1" : key, showLabel: false }
+      return <Interactive key={key} args={args} names={model.positions ?? signals[key]} />
     })}
   </div>,
 })
@@ -103,7 +120,7 @@ export const Zoom = meta.story({
   parameters: examples,
   render: () => <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
     {[10, 30, 50, 100, 160].map(zoom => <figure key={zoom} className="grid justify-items-center gap-2">
-      <Sample args={{ ...defaults, zoom }} active />
+      <Sample args={{ ...defaults, zoom }} position={2} />
       <figcaption>{zoom}%</figcaption>
     </figure>)}
   </div>,

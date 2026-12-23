@@ -22,6 +22,16 @@ const mounted = (dimensions: string[], ...direction: "Mirror"[]) => ({
 })
 
 export const guides: Record<string, Guide> = {
+  ModuleAssembly: {
+    purpose: "Inspect a breakout module and try its cable, jumper and indicators.",
+    rules: {
+      Movement: "Click the module to select it. Drag to move it or use the arrow keys. Click the grid or press Escape to clear selection.",
+      Zoom: "Scroll over the module or press plus or minus. Press 0 to restore the starting view.",
+      Rotation: "Press R to turn clockwise or Shift+R to turn back. Fit keeps the current angle.",
+      Controls: "Click a jumper, cable or LED to change its preview state. A cap on a three-post selector moves to the other pair.",
+      Scope: "These layouts use positions measured on photos. The preview runs without firmware and leaves saved circuits unchanged.",
+    },
+  },
   BoardAssembly: {
     purpose: "Inspect a board, try its controls and zoom out to check which details remain visible.",
     rules: {
@@ -212,14 +222,15 @@ export const guides: Record<string, Guide> = {
     },
   },
   SlideSwitch: {
-    purpose: "Click the grip or press Space or Enter to change the switch position.",
+    purpose: "Click a position to move the grip there. The grip stays in place after release.",
     rules: {
-      Travel: "Position B is on the right before mirroring and rotation. The grip stays in place after release.",
-      Leads: "Choose the visible terminal count to match the package. Both packages have two positions.",
+      Travel: "Positions run A, B, C from left to right before mirroring and rotation. Each step is 2 mm.",
+      Keyboard: "Arrow keys move the grip the way they point. Home and End reach the ends. Space and Enter step through the positions.",
+      Leads: "The package fixes the terminals: six for two positions, eight for three.",
       Placement: "Packages shows the three switches on Open746I-C and the signals selected in each position.",
     },
     controls: {
-      Package: ["Width (mm)", "Height (mm)", "Pins", "Angle (°)", "Mirror", "Start in B"],
+      Package: ["Package", "Width (mm)", "Height (mm)", "Positions", "Start position", "Angle (°)", "Mirror"],
       Label: label, View: view,
     },
   },

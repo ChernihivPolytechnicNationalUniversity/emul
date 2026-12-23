@@ -10,7 +10,7 @@ export type EncoderValue = { turns: number; pressed: boolean }
 
 export const encoderTravel = .92
 
-const [width, height] = caseSizes.PushEncoder.EC11E
+const { width, height } = caseSizes.PushEncoder.EC11E
 const lug = { across: 13.1, height: 2.6 }
 const terminal = { pitch: 2.5, width: 1, top: 7.2, bottom: 7.9 }
 const shaft = { radius: 3, flat: 1.5 }
@@ -56,9 +56,8 @@ export function encoderShapes(name: EncoderShaft, tier: Tier): { body: PartShape
   if (full && !knob) body.push(disc("bushing", 0, 0, 3.6, paint.metal, paint.edge))
 
   if (knob) {
-    const rotor = [disc("case", 0, 0, knobRadius, paint.ink)]
+    const rotor = [disc("case", 0, 0, knobRadius, paint.metal, paint.lead), disc("cap", 0, 0, 6.6, paint.ink)]
     if (detailed) rotor.push(box("pointer", 0, -5.2, .9, 3, .2, paint.paper))
-    if (full) rotor.push(disc("rim", 0, 0, 6.9, "none", paint.lead))
     return { body, rotor }
   }
   const rotor = [disc("cap", 0, 0, shaft.radius, paint.ink)]

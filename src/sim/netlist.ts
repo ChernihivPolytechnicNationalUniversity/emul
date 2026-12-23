@@ -1,6 +1,6 @@
 import { circuitIn, type Circuit } from "@/schematic/circuit"
 import { getDef } from "@/schematic/registry"
-import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type Value } from "@/schematic/types"
+import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type SwitchContact, type Value } from "@/schematic/types"
 import { chemistryById, defaultResistance, type Chemistry } from "./battery"
 import { JUNCTION_VT as VT, saturationCurrent } from "./junction"
 import { opampSpec, type OpampSpec } from "./opamp"
@@ -69,7 +69,7 @@ export type Resolved =
   | (Base & { kind: "Q"; polarity: 1 | -1; b: number; c: number; e: number; beta: number; cPin: number; keys: [string, string, string] })
   | (Base & { kind: "M"; polarity: 1 | -1; g: number; d: number; s: number; vth: number; k: number; lambda: number; keys: [string, string, string] })
   /** `ron` is the contact resistance; `strike` the voltage the open gap arcs over at (Infinity for an ideal switch). */
-  | (Base & { kind: "SW"; a: number; b: number; part: string; closed: "on" | "pressed" | "off"; ron: number; strike: number; keys: [string, string] })
+  | (Base & { kind: "SW"; a: number; b: number; part: string; closed: SwitchContact; ron: number; strike: number; keys: [string, string] })
   /** MCU pad; what it drives is read live from the pin reader on every step. `vddNet` is the rail it switches to, when it has one. */
   | (Base & { kind: "GPIO"; node: number; nodeKey: string; vdd: number; vddNet: number | undefined; gndNet: number | undefined; ohms: number; ohmsAt: number; pull: number; keys: string[] })
   /** `index` is the extra unknown (through current, in → out) like a source's. */

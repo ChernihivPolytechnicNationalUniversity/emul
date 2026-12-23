@@ -1,6 +1,7 @@
 import { SOURCE_LIMITS, STM32_TARGETS, sourcePath, type SourceFile, type Stm32Target } from "emul-shared/source"
 import { chipById } from "@/mcu/chip"
-import { builder } from "@/schematic/builder"
+import { circuit } from "@/schematic/code/circuit"
+import { drawing } from "@/schematic/code/draw"
 import { getMeta } from "@/schematic/registry"
 import type { PlacedObject, Schematic } from "@/schematic/types"
 import { normalizeFiles } from "./files"
@@ -185,8 +186,9 @@ function partFromFiles(files: SourceFile[]): string | null {
 }
 
 export function cubeBench(project: CubeProject & { target: Stm32Target }, grid: number): { doc: Schematic; board: PlacedObject } {
-  const { doc, place } = builder(grid)
-  const board = place(BOARD_FOR[project.target], 0, 0)
+  const def = BOARD_FOR[project.target]
+  const { doc, objects } = drawing(circuit(def, (c) => { c.part(def, { ref: "U1", at: [0, 0] }) }), grid)
+  const board = objects("U1")
   board.project = project.files
   return { doc, board }
 }

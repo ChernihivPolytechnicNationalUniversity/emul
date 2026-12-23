@@ -1,14 +1,15 @@
 import { type Tier } from "@/schematic/detail"
-import type { CrystalForm, MountedColor, MountedName } from "@/schematic/mounted-part"
+import { crystalForms, type CrystalForm, type MountedColor, type MountedName } from "@/schematic/mounted-part"
 import { printScale } from "@/schematic/part-label"
-import { caseSizes, nearestCase } from "@/schematic/part-standard"
+import { casesOf } from "@/schematic/part-standard"
+import { caseControl, caseName, caseNames, whenCustom } from "./case-controls"
 import { angleControl, detailControl, labelDefaults, labelPlacement, labelText, labelToggle, signedAngle, type LabelControls } from "./label-controls"
 
 export type MountedSettings = LabelControls & {
   package?: string
   width: number
   height?: number
-  pins?: 3 | 4 | 6 | 8
+  pins?: number
   form?: CrystalForm
   color: MountedColor
   angle: number
@@ -46,25 +47,21 @@ const limits = {
   zoom: { type: "range", min: 10, max: 1600, step: 1 },
 } as const
 
-const custom = "Custom"
+const offersCases = (name: MountedName) => caseNames(name).length > 1
 
-function casesOf(name: MountedName): Record<string, readonly [number, number]> {
-  return name in caseSizes ? caseSizes[name as keyof typeof caseSizes] : {}
-}
-
-function caseSize(name: MountedName, choice?: string) {
-  return choice ? casesOf(name)[choice] : undefined
-}
-
-export function defaultCase(name: MountedName, { width, height = width }: MountedSample) {
-  const size = nearestCase(name, width, height)
-  return size && Object.keys(casesOf(name)).length > 1 ? size.error < 1e-9 ? size.name : custom : undefined
+export function defaultCase(name: MountedName, { width, height = width, pins, form }: MountedSample) {
+  return offersCases(name) ? caseName(name, { width, height, pins, form }) : undefined
 }
 
 export function mountedSettings(name: MountedName, args: MountedSettings, defaults: MountedSettings) {
   const data = { ...defaults, ...args }
-  const size = caseSize(name, data.package)
-  if (size) [data.width, data.height] = [size[0], name === "ElectrolyticCan" ? undefined : size[1]]
+  const chosen = casesOf(name)[data.package ?? ""]
+  if (chosen) {
+    data.width = chosen.width
+    if (data.height !== undefined) data.height = chosen.height
+    if (data.pins !== undefined) data.pins = chosen.pins[0]
+    data.form = chosen.form
+  }
   for (const key of ["first", "second", "caption"] as const) data[key] = String(data[key] ?? "")
   for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
     const initial = defaults[key]
@@ -76,7 +73,9 @@ export function mountedSettings(name: MountedName, args: MountedSettings, defaul
   return data
 }
 
-const symmetric = new Set<MountedName>(["ChipResistor", "ChipCapacitor", "FerriteBead", "Inductor", "Fuse", "EsdSuppressor", "Varistor"])
+const symmetric = new Set<MountedName>([
+  "ChipResistor", "ChipCapacitor", "ResistorArray", "FerriteBead", "Inductor", "Fuse", "EsdSuppressor", "Varistor", "Transistor",
+])
 const printing = { arg: "showPrint" }
 const references = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + (i + 1))
 const captionCodes = [
@@ -89,21 +88,18 @@ const captions = Object.fromEntries(captionCodes.map(code => [code.replace(".", 
 export function mountedControls(name: MountedName) {
   const array = name === "ResistorArray"
   const can = name === "ElectrolyticCan"
-  const cases = Object.keys(casesOf(name))
-  const free = cases.length > 1 ? { if: { arg: "package", eq: custom } } : {}
+  const free = offersCases(name) ? whenCustom : {}
   return {
-    ...(cases.length > 1 && { package: {
-      name: "Package", options: [...cases, custom], control: "select" as const, description: "Load the dimensions of a standard case or enter your own.",
-    } }),
+    ...(offersCases(name) && { package: caseControl(name) }),
     width: can
       ? { ...free, name: "Diameter (mm)", control: dimension, description: "Size the round can and its square base together." }
       : { ...free, name: "Width (mm)", control: dimension, description: "Set the complete width before rotation." },
     ...(!can && { height: { ...free, name: "Height (mm)", control: dimension, description: "Set the complete height before rotation." } }),
     ...((array || name === "Transistor") && { pins: {
-      name: "Pins", options: array ? [4, 8] : [3, 6], control: "inline-radio" as const, description: "Choose the number of leads across both rows.",
+      ...free, name: "Pins", options: array ? [4, 8] : [3, 6], control: "inline-radio" as const, description: "Choose the number of leads across both rows.",
     } }),
     ...(name === "Crystal" && { form: {
-      name: "Housing", options: ["Metal", "Ceramic", "SMD metal", "Cylindrical"], control: "select" as const, description: "Match the seam and contacts to the package.",
+      ...free, name: "Housing", options: crystalForms, control: "select" as const, description: "Match the seam and contacts to the package.",
     } }),
     color: { name: "Case colour", options: ["Auto", "Ink", "Silver", "Ivory"], control: "select", description: "Use the original finish or choose a neutral surface." },
     angle: { name: "Angle (°)", control: angleControl, description: "Turn the case and its print together." },

@@ -70,11 +70,11 @@ describe.each(Object.entries(parts))("%s", (_, { size, draw }) => {
 })
 
 it("the catalogue holds the makers' sizes", () => {
-  expect.soft(caseSizes.Trimmer).toEqual({ TC33X: [3, 3.8], PVZ3A: [3.1, 3.6] })
-  expect.soft(caseSizes.PushEncoder).toEqual({ EC11E: [11.7, 12] })
-  expect.soft(caseSizes.Membrane).toEqual({ "27899": [69, 76], MP013547: [95, 100] })
-  expect.soft(caseSizes.InstrumentCase).toEqual({ "TOL-18627": [54.7, 27.4] })
-  expect.soft(caseSizes.SealedProbe).toEqual({ "JSN-SR04T": [25, 25] })
+  expect.soft(caseSizes.Trimmer).toEqual({ TC33X: { width: 3, height: 3.8, pins: [3] }, PVZ3A: { width: 3.1, height: 3.6, pins: [3] } })
+  expect.soft(caseSizes.PushEncoder).toEqual({ EC11E: { width: 11.7, height: 12, pins: [5] } })
+  expect.soft(caseSizes.Membrane).toEqual({ "27899": { width: 69, height: 76, pins: [8] }, MP013547: { width: 95, height: 100, pins: [8] } })
+  expect.soft(caseSizes.InstrumentCase).toEqual({ "TOL-18627": { width: 54.7, height: 27.4, pins: [] } })
+  expect.soft(caseSizes.SealedProbe).toEqual({ "JSN-SR04T": { width: 25, height: 25, pins: [] } })
 })
 
 describe("rotation", () => {
@@ -322,4 +322,11 @@ it("announces the trimmer's position and the encoder's count", () => {
 it("the trimmer's silhouette keeps a contrasting case, like the other small light parts", () => {
   const [body] = trimmerShapes("TC33X", "silhouette").body
   expect(body.fill).toBe("var(--muted-foreground)")
+})
+
+it.each(encoderShafts)("the %s encoder's focus outline never falls on a case of its own colour", shaft => {
+  for (const tier of tiers) {
+    const { body, rotor } = encoderShapes(shaft, tier)
+    expect.soft(only([...body, ...rotor], "case")[0].fill, tier).not.toBe("var(--foreground)")
+  }
 })

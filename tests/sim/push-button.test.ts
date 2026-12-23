@@ -10,16 +10,16 @@ describe("PushButton", () => {
   it("keeps body size, actuator size and lead count independent", () => {
     const actual = Object.values(buttonPackages).map(p => [p.width, p.height, p.capWidth, p.capHeight, p.leads, p.form])
     expect.soft(actual).toEqual([
-      [6.1, 6.1, 3.1, 3.1, 5, "round"],
-      [4, 2.54, 1.9, 1.9, 2, "round"],
-      [4.4, 3.2, 3.1, 2.25, 4, "round"],
+      [6, 6, 3.1, 3.1, 5, "round"],
+      [4, 2.5, 1.9, 1.9, 2, "round"],
+      [4.2, 3.2, 3.1, 2.25, 4, "round"],
       [6, 6, 4.35, 4.35, 4, "round"],
       [6, 6, 4.45, 4.45, 4, "round"],
       [6, 6, 3.5, 3.5, 4, "round"],
-      [6, 4.2, 3, 1.7, 2, "slotted"],
-      [4.6, 4.6, 3.1, 3.1, 4, "round"],
+      [6, 3.5, 3, 1.7, 2, "slotted"],
+      [4.5, 4.5, 3.1, 3.1, 4, "round"],
       [6, 6, 3.6, 3.6, 4, "round"],
-      [6.25, 3.65, 2.65, 1.5, 2, "rectangular"],
+      [6, 3.5, 2.65, 1.5, 2, "rectangular"],
     ])
   })
 

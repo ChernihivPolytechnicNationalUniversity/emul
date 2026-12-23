@@ -8,11 +8,13 @@ import { need } from "@/schematic/registry"
 import { GRID } from "@/schematic/grid"
 import type { ComponentDef, PlacedObject, Point, Schematic } from "@/schematic/types"
 import { MM_PER_CELL, usbFootprint } from "@/schematic/usb-connectors"
+import { namesOf } from "./drawn-names"
 
 type Area = { name: string; left: number; right: number; top: number; bottom: number; pins: ReadonlySet<string> }
 type Run = { a: Point; b: Point }
 
 const touching = 0.05
+const NAME_HALF_HEIGHT = 0.2
 const key = ({ x, y }: Point) => `${Math.round(x)},${Math.round(y)}`
 
 function around(name: string, points: readonly Point[], pins: Iterable<string> = []): Area {
@@ -35,7 +37,10 @@ export function keptClear(def: ComponentDef): Area[] {
     const own = def.pins.filter((pin) => assemblyHeader(def, p).rows.flat().some((contact) => contact.id === pin.id))
     return [around(`${p.ref} and its names`, corners, own.map((pin) => pin.id))]
   })
-  return [...ports, ...headers]
+  const single = new Set(layout.parts.flatMap((p) => (p.kind === "Pin" ? [p.bind as string] : p.kind === "Jumper" && p.postLabels ? def.pins.filter((pin) => pin.connector === /JMP\d+/.exec(p.ref)?.[0]).map((pin) => pin.id) : [])))
+  const names = def.pins.filter((pin) => single.has(pin.id)).flatMap((pin) =>
+    (namesOf(def.id).get(pin.id) ?? []).map(({ text, from, to }) => around(`the name ${text} of ${pin.id}`, [{ x: from, y: pin.y - NAME_HALF_HEIGHT }, { x: to, y: pin.y + NAME_HALF_HEIGHT }], [pin.id])))
+  return [...ports, ...headers, ...names]
 }
 
 function onField(o: PlacedObject, def: ComponentDef, area: Area): Area {

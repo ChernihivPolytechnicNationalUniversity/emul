@@ -4,7 +4,7 @@ import { controlsFor } from "@/docs/component-guides"
 import { GRID } from "@/schematic/grid"
 import { transformerLeads, type MountedName } from "@/schematic/mounted-part"
 import { partLayout } from "@/schematic/part-label"
-import { markingFault, nearestCase } from "@/schematic/part-standard"
+import { caseFault, markingFault } from "@/schematic/part-standard"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { externalLabel } from "./label-controls"
 import { defaultCase, mountedControls, mountedDefaults, mountedSettings, type MountedSample, type MountedSettings } from "./MountedControls"
@@ -83,10 +83,8 @@ export function mountedStories(name: MountedName, sample: MountedSample) {
     const { viewport, part } = resolve(args)
     return <svg {...viewport}>{part}</svg>
   }
-  function caseFault({ width, height = width, showPrint, first }: MountedSettings) {
-    const size = nearestCase(name, width, height)
-    if (size && !size.standard) return `${width} × ${height} mm is not a standard case`
-    return markingFault(name, width, height, showPrint ? { first } : undefined)
+  function sampleFault({ width, height = width, pins, form, showPrint, first }: MountedSettings) {
+    return caseFault(name, { width, height, pins, form })?.detail ?? markingFault(name, width, height, showPrint ? { first } : undefined)
   }
   function comparison(cases: Case[]) {
     const examples = cases.map(([title, changes]) => {
@@ -109,7 +107,7 @@ export function mountedStories(name: MountedName, sample: MountedSample) {
       play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
         await expect(canvasElement.querySelectorAll(`[data-mounted-part="${name}"]`)).toHaveLength(cases.length)
         for (const [index, { settings }] of examples.entries()) {
-          await expect(caseFault(settings)).toBeUndefined()
+          await expect(sampleFault(settings)).toBeUndefined()
           const part = canvasElement.querySelectorAll("[data-mounted-part]")[index]
           const { tier, showPrint, first, second } = settings
           await expect(part).toHaveAttribute("data-tier", tier === "auto" ? "full" : tier)

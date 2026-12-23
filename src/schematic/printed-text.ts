@@ -10,6 +10,8 @@ type Text = Extract<BodyShape, { type: "text" }>
 export type Block = { fill: Exclude<Fill, "none" | "grip">; points: Point[]; box: Box; area: number }
 
 export const PRINTED_ADVANCE_EM = 0.6
+export const PIN_NAME_CELLS = 0.4
+export const PIN_NAME_OFFSET_CELLS = 0.45
 const SANS_ADVANCE_EM = { narrow: 0.3, lower: 0.56, wide: 0.86, other: 0.68 }
 
 const sansAdvance = (char: string) =>

@@ -22,7 +22,7 @@ const names: Sheet[] = ["27899", "MP013547"]
 const defaults: Controls = { ...sampleDefaults, package: "27899", cableMm: keypadTail, caption: "KP1", labelSize: 4, zoom: 30 }
 
 function Preview(args: Controls) {
-  const [width, height] = sheets[args.package]
+  const { width, height } = sheets[args.package]
   const tail = args.cableMm
   return <PartSample kind="Membrane" title="Membrane keypad sheet" size={membraneSize(width, height, tail)} args={args}>
     {({ name, angle, tier, label }) => <Membrane {...{ name, angle, tier, label, width, height, tail }} />}
@@ -64,7 +64,7 @@ const legends = "123A456B789C*0#D"
 
 function Keypad({ zoom }: { zoom: number }) {
   const [held, hold] = useState<number>()
-  const [width, height] = sheets["27899"]
+  const { width, height } = sheets["27899"]
   const size = membraneSize(width, height, keypadTail)
   const contacts = membraneContacts(width, height, keypadTail)
   return <PartSample kind="Membrane" title="Membrane keypad" size={size} args={{ ...defaults, showLabel: false, zoom }}>

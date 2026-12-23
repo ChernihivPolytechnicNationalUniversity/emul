@@ -6,22 +6,25 @@ import { nucleoF429zi } from "@/schematic/components/nucleo-f429zi"
 import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
 import { open746ic } from "@/schematic/components/open746i-c"
+import { defs as usbUarts } from "@/schematic/components/usb-uart"
 import { validateHeader, type Header } from "@/schematic/pin-header"
 import type { ComponentDef } from "@/schematic/types"
 import { placeBoard } from "./board-def"
 import { assemblyHeader } from "./headers"
 import { readLayout, type BoardLayout, type HeaderPart } from "./layout"
 import { reservationArt } from "./reservations"
-import { boardSpecOf } from "./seal"
+import { boardLayoutOf, boardSpecOf } from "./seal"
 
 export * from "./layout"
 export { assemblyHeader }
 
 export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Discovery, nucleoF429zi, olimexStm32H405, netduinoPlus2, open746ic]
 
+export const moduleSources = usbUarts
+
 export function sourceFor(id: string) {
-  const source = boardSources.find(s => s.id === id)
-  if (!source?.board || source.retired) throw Error("Unknown or retired board " + id)
+  const source = [...boardSources,...moduleSources].find(s => s.id === id)
+  if (!source || !boardLayoutOf(source) || source.retired) throw Error("Unknown or retired board " + id)
   return source
 }
 

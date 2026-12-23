@@ -13,7 +13,7 @@ export function Assembly() {
       <dl>
         <div><dt>Boards</dt><dd>Use PCB for the outline, holes and cutouts.</dd></div>
         <div><dt>Contacts</dt><dd>Use Pin for a single contact and PinHeader for a group of pins.</dd></div>
-        <div><dt>Assemblies</dt><dd>Choose a board in BoardAssembly. ModuleAssembly stays reserved for complete modules.</dd></div>
+        <div><dt>Assemblies</dt><dd>Choose a board in BoardAssembly and a breakout module in ModuleAssembly.</dd></div>
       </dl>
       <nav><BookLink path="/docs/field-assemblies-boardassembly--docs">Try the assembled boards</BookLink></nav>
     </section>

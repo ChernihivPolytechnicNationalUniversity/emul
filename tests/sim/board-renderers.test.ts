@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it, vi } from "vitest"
 import { BoardFace } from "@/components/field/board/BoardFace"
 import { layouts } from "@/schematic/boards/layouts"
+import type { BoardLayout } from "@/schematic/boards/layout"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { sourceFor } from "@/schematic/boards/model"
 import { partPolicy } from "@/schematic/part-library"
 
@@ -42,8 +44,13 @@ function trace(markup: string) {
   return calls.sort()
 }
 
-for (const [key,layout] of Object.entries(layouts)) {
-  const inventory: Record<string,string> = JSON.parse(readFileSync(new URL("./boards/"+key+".json",import.meta.url),"utf8"))
+const faces: [folder: string,key: string,layout: BoardLayout][] = [
+  ...Object.entries(layouts).map(([key,layout]): [string,string,BoardLayout] => ["boards",key,layout]),
+  ...Object.entries(moduleLayouts).map(([key,layout]): [string,string,BoardLayout] => ["modules",key,layout]),
+]
+
+for (const [folder,key,layout] of faces) {
+  const inventory: Record<string,string> = JSON.parse(readFileSync(new URL("./"+folder+"/"+key+".json",import.meta.url),"utf8"))
   const parts = Object.entries(inventory).map(([ref,kind]) => ref+"["+kind+"]")
   const substrate = ["carrier[PCB]",...layout.soon.map(area => area.ref+"[Soon]")]
   if (key === "open746i-c") substrate.push("Core746I[PCB]","P16[PinHeader]","P17[PinHeader]")

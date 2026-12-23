@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 import { layouts } from "@/schematic/boards/layouts"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { readBoard, sourceFor } from "@/schematic/boards/model"
 import { fieldGroups, partPolicies, partPolicy } from "@/schematic/part-library"
 
@@ -21,7 +22,7 @@ function literal(node: ts.Node): boolean {
 function dataOnly(text: string) {
   const nodes = parse(text).statements
   const [from,decl] = nodes
-  return nodes.length === 2 && ts.isImportDeclaration(from) && from.moduleSpecifier.getText() === '"./layout"' &&
+  return nodes.length === 2 && ts.isImportDeclaration(from) && ['"./layout"','"../layout"'].includes(from.moduleSpecifier.getText()) &&
     ts.isExportAssignment(decl) && ts.isCallExpression(decl.expression) && decl.expression.expression.getText() === "readLayout" &&
     decl.expression.arguments.length === 1 && ts.isSatisfiesExpression(decl.expression.arguments[0]) &&
     literal(decl.expression.arguments[0].expression)
@@ -53,7 +54,7 @@ function foreignDrawing(text: string) {
   return found
 }
 
-describe.each(Object.keys(layouts))("%s", id => {
+describe.each([...Object.keys(layouts),...Object.keys(moduleLayouts).map(id => "modules/"+id)])("%s", id => {
   it("is nothing but placement data", () => {
     expect(dataOnly(readFileSync(new URL(id+".ts",boards),"utf8"))).toBe(true)
   })

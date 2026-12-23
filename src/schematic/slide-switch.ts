@@ -1,14 +1,65 @@
 import { type Tier } from "./detail.ts"
-export const slidePackages = {
-  S2: { width: 8.7, height: 3.9, pins: 6 },
-  BOOT: { width: 8.8, height: 3.6, pins: 6 },
-  SW1: { width: 13.3, height: 5, pins: 8 },
+
+export const slideCases = {
+  DPDT: { width: 9, height: 3.6, positions: 2 },
+  DP3T: { width: 13, height: 3.6, positions: 3 },
 } as const
 
-export type SlideCase = { width: number; height: number; pins: number }
-export function slideShapes({ width, height, pins }: SlideCase, active: boolean, tier: Tier) {
-  if (![width, height].every(n => Number.isFinite(n) && n > 0) || (pins !== 6 && pins !== 8)) {
-    throw new RangeError("A slide switch needs positive dimensions and six or eight terminals.")
+export const slidePackages = { S2: slideCases.DPDT, BOOT: slideCases.DPDT, SW1: slideCases.DP3T } as const
+
+export const slideStops = ["A", "B", "C"] as const
+
+export type SlideCase = { width: number; height: number; positions: 2 | 3 }
+
+const travelMm = 2
+const gripShare = .313
+const trackShare = .84
+const terminals = {
+  2: { length: slideCases.DPDT.width, at: [-2.5, 0, 2.5] },
+  3: { length: slideCases.DP3T.width, at: [-4, -2, 2, 4] },
+}
+
+export const slidePins = (positions: SlideCase["positions"]) => 2 * terminals[positions].at.length
+
+export function slideOffset({ width, positions }: SlideCase, value: number) {
+  const room = (trackShare - gripShare) * width / (positions - 1)
+  return (value - (positions - 1) / 2) * Math.min(travelMm, room)
+}
+
+export function slideTarget(part: SlideCase, value: number, x: number) {
+  if (part.positions === 2 && Math.abs(x - slideOffset(part, value)) <= gripShare * part.width / 2) return 1 - value
+  let nearest = 0
+  for (let i = 1; i < part.positions; i++)
+    if (Math.abs(x - slideOffset(part, i)) < Math.abs(x - slideOffset(part, nearest))) nearest = i
+  return nearest
+}
+
+const arrows: Record<string, { x: number; y: number; step: number }> = {
+  ArrowRight: { x: 1, y: 0, step: 1 }, ArrowLeft: { x: -1, y: 0, step: -1 },
+  ArrowUp: { x: 0, y: -1, step: 1 }, ArrowDown: { x: 0, y: 1, step: -1 },
+}
+const acrossTheAxis = Math.sin(Math.PI / 8)
+
+export function slideKey(key: string, value: number, positions: number, angle: number, mirror = false) {
+  const last = positions - 1
+  if (key === "Home") return 0
+  if (key === "End") return last
+  if (!Object.hasOwn(arrows, key)) return
+  const { x, y, step } = arrows[key]
+  const turn = angle * Math.PI / 180
+  const along = (x * Math.cos(turn) + y * Math.sin(turn)) * (mirror ? -1 : 1)
+  const next = value + (Math.abs(along) < acrossTheAxis ? step : Math.sign(along))
+  return Math.min(last, Math.max(0, next))
+}
+
+export const slideVertical = (angle: number) => {
+  const turn = angle * Math.PI / 180
+  return Math.abs(Math.sin(turn)) > Math.abs(Math.cos(turn)) + 1e-9
+}
+
+export function slideShapes({ width, height, positions }: SlideCase, tier: Tier) {
+  if (![width, height].every(n => Number.isFinite(n) && n > 0) || !Object.hasOwn(terminals, positions)) {
+    throw new RangeError("A slide switch needs positive dimensions and two or three positions.")
   }
   const full = tier === "full"
   const tiny = tier === "silhouette"
@@ -17,21 +68,18 @@ export function slideShapes({ width, height, pins }: SlideCase, active: boolean,
     role, x: x * width, y: y * height, width: w * width, height: h * height,
     rx: r * Math.min(width, height), fill, stroke,
   })
-  const shapes = []
+  const body = []
   if (full) {
-    const count = pins / 2
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < count; i++) {
-        const lead = shape("lead", (i - (count - 1) / 2) * .88 / count, side * .395, .32 / count, .21, .032, metal, "var(--border)")
-        shapes.push({ ...lead, height: height - 2 * Math.abs(lead.y) })
-      }
+    const { length, at } = terminals[positions]
+    for (const side of [-1, 1]) for (const mm of at) {
+      const lead = shape("lead", mm / length, side * .395, .32 / at.length, .21, .032, metal, "var(--border)")
+      body.push({ ...lead, height: height - 2 * Math.abs(lead.y) })
     }
   }
-  shapes.push(shape("case", 0, 0, 1, full ? .71 : .92, .09,
+  body.push(shape("case", 0, 0, 1, full ? .71 : .92, .09,
     "color-mix(in oklch, var(--foreground) 6%, var(--secondary))", tiny ? "var(--border)" : "var(--muted-foreground)"))
-  if (!tiny) shapes.push(shape("track", 0, 0, .84, .4, .065, metal, "var(--border)"))
-  const x = active ? .252 : -.252
-  shapes.push(shape("grip", x, 0, .313, .54, .044, "var(--foreground)"))
-  if (full) for (const offset of [-.075, 0, .075]) shapes.push(shape("rib", x + offset, 0, .014, .27, .009, "var(--secondary)"))
-  return shapes
+  if (!tiny) body.push(shape("track", 0, 0, trackShare, .4, .065, metal, "var(--border)"))
+  const grip = [shape("grip", 0, 0, gripShare, .54, .044, "var(--foreground)")]
+  if (full) for (const offset of [-.075, 0, .075]) grip.push(shape("rib", offset, 0, .014, .27, .009, "var(--secondary)"))
+  return { body, grip }
 }

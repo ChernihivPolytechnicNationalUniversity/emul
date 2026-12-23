@@ -85,6 +85,7 @@ export const legends: Record<string, Legends> = {
     J6: stepped("J6",[2.75,2.75,2.75,1.65,1.65,1.65,1.65,1.65],"Power",.85),
   },
   "open746i-c": open746,
+  "usb-uart-ch340g": { UART: "UART" }, "usb-uart-cp2102": { UART: "UART" }, "usb-uart-ft232rl": { UART: "UART" },
 }
 
 const printedNames: Record<string, Record<string, string>> = {
@@ -104,7 +105,7 @@ const printedNames: Record<string, Record<string, string>> = {
 export const powerRails = { ref: "P22–P24", rows: ["P23","P24","P22"] }
 
 export function headerPins(def: ComponentDef, ref: string) {
-  const ids: readonly string[] | undefined = def.id === "netduino-plus-2" ? netduinoRows[ref as keyof typeof netduinoRows] : undefined
+  const ids = def.assembly?.headers[ref] ?? (def.id === "netduino-plus-2" ? netduinoRows[ref as keyof typeof netduinoRows] : undefined)
   return def.pins.filter(p => ids ? ids.includes(p.id) : p.connector === ref)
 }
 
@@ -112,7 +113,7 @@ export function headerOf(def: ComponentDef, ref: string, legend: string | Legend
   const { rows, ...geometry } = headerGrid(headerPins(def,ref))
   const open = def.id === "open746i-c"
   return {
-    board: def.id, source: def.name, ref, ...geometry, pitchMm: def.board ? MM_PER_CELL : undefined,
+    board: def.id, source: def.name, ref, ...geometry, pitchMm: def.board || def.assembly ? MM_PER_CELL : undefined,
     ...typeof legend === "string" ? { name: legend, layout: "individual" as const } : legend,
     rows: rows.map(row => row.map(pin => {
       const printed = printedNames[def.id]?.[pin.id]

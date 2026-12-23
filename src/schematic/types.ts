@@ -153,6 +153,7 @@ export type PartDef =
       initial?: PartState
       vertical?: boolean
       throws?: { on: Point; off: Point }
+      positions?: readonly string[]
     }
   | {
       /** Logic level indicator/toggle: a box reading 1 or 0, clicked to flip `on`. */
@@ -394,11 +395,11 @@ export type Element =
    */
   | { kind: "M"; polarity: "nmos" | "pmos"; g: NodeRef; d: NodeRef; s: NodeRef; vth: Value; k: Value; lambda?: Value; limits?: Limits }
   /**
-   * Switch driven by a part: closed while the part is `on`, `pressed`, or (`off`) not on, through
+   * Switch driven by a part: closed while the part is `on`, `pressed`, (`off`) not on, or at one of its positions, through
    * `ron` of contact resistance. Open, the gap arcs over when the voltage across it reaches
    * `strike` volts (an inductive load let go), unless it is `ideal` (an instrument's switch).
    */
-  | { kind: "SW"; a: NodeRef; b: NodeRef; part: string; closed: "on" | "pressed" | "off"; ron?: Value; strike?: Value; ideal?: boolean; limits?: Limits }
+  | { kind: "SW"; a: NodeRef; b: NodeRef; part: string; closed: SwitchContact; ron?: Value; strike?: Value; ideal?: boolean; limits?: Limits }
   | { kind: "GND"; node: NodeRef }
   /**
    * MCU pad: driven by the emulated MCU's GPIO block; high-impedance without firmware.
@@ -613,7 +614,10 @@ export type ComponentDef = {
   datasheet?: Datasheet | NoDatasheet
   /** A ready-to-run board's palette tile; every part in the "boards" group has one. */
   board?: PlacedBoard
+  assembly?: PlacedAssembly
 }
+
+export type PlacedAssembly = { readonly headers: Readonly<Record<string, readonly string[]>> }
 
 /** What a board's palette tile says about it, so that a student knows which board it is. */
 declare const placed: unique symbol
@@ -743,7 +747,8 @@ export type PartStatus = {
   title: string
 }
 
-export type PartState = { on?: boolean; pressed?: boolean; x?: number; y?: number; turns?: number; value?: number }
+export type SwitchContact = "on" | "pressed" | "off" | { at: number; of: number }
+export type PartState = { on?: boolean; position?: number; pressed?: boolean; x?: number; y?: number; turns?: number; value?: number }
 
 /** A component destroyed by the simulation. Lives in the simulation, not the document. */
 /** One broken model element: what it became and why. */

@@ -150,7 +150,7 @@ describe("the examples review B judged worse are tidied in their builder code, n
   }
 
   it("open746-touch: TERM1's TX into RXD round the top and down the names column, one turn into the socket — not along the USART1 jumper's row, over the CP2102, past RXD and back (finding 2)", () => {
-    hasRun("open746-touch", "TERM1:TX", "U1:VCP-RX", [[34, -6], [33, -6], [33, -11], [48, -11], [48, 8], [45, 8]])
+    hasRun("open746-touch", "TERM1:TX", "U1:VCP-RX", [[34, -6], [33, -6], [33, -11], [47, -11], [47, 8], [45, 8]])
   })
 
   it("system-exam: C5 the right way up, the rectifier's + and ground wires straight onto it with no lap round the bridge; the current mirror's base link one hook, not an S (finding 3)", () => {
@@ -160,7 +160,7 @@ describe("the examples review B judged worse are tidied in their builder code, n
   })
 
   it("nucleo-i2c: one + rail on row 2 with T's to R1, R2 and the memory's VCC, no two wires of the net crossing beside the supply pin (finding 8)", () => {
-    hasRun("nucleo-i2c", "supply:V", "·", [[38, 1], [38, 2]])
+    hasRun("nucleo-i2c", "supply:V", "·", [[43, 1], [43, 2]])
     const { doc } = runsIn("nucleo-i2c")
     const rail = doc.wires.filter((s) => s.a.y === c(2) && s.b.y === c(2))
     const crossing = doc.wires.filter((v) => v.a.x === v.b.x && rail.some((h) => Math.min(h.a.x, h.b.x) < v.a.x && v.a.x < Math.max(h.a.x, h.b.x) && Math.min(v.a.y, v.b.y) < c(2) && c(2) < Math.max(v.a.y, v.b.y)))

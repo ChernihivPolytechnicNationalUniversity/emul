@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { PITCH } from "@/schematic/components/open746i-c-art"
+import { MM_PER_CELL as PITCH } from "@/schematic/usb-connectors"
 import { GRID } from "@/schematic/grid"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { ribbon, ribbonBounds } from "@/schematic/boards/temporary-ribbon"

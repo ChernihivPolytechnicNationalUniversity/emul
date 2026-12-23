@@ -380,7 +380,7 @@ describe('Field/Contacts/PinHeader', () => {
         const font = (n: number) => Number(text(n).getAttribute('font-size'))
         const box = cell(23).querySelector('rect')!.getBoundingClientRect()
         const labels = Array.from(cell(23).querySelectorAll('text'))
-        const label = labels.map(t => t.getBoundingClientRect())
+        const label = labels.map(t => window.inkBox(t))
         return {
           signal: labels.map(t => t.textContent),
           accessible: header.querySelector('[data-pin="EXT2-23"]')!.getAttribute('aria-label')!.includes('+5V_USB'),

@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { layouts } from "@/schematic/boards/layouts"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { boardFaults, type StandardRule } from "@/schematic/boards/standard"
 import { cut } from "@/schematic/pcb"
 import { workingProfile } from "@/schematic/boards/profile"
 import { inkInside, outsideBy, overhang, penetration } from "@/schematic/oriented-box"
 import { outlinePieces, outlinePoints } from "@/schematic/outline-points"
-import { icPackageExamples, icPackagePitch } from "@/schematic/ic-package"
-import { arrayFault, caseSizes, leadFault, markingFault, nearestCase, resistorCode } from "@/schematic/part-standard"
-import type { MountedName } from "@/schematic/mounted-part"
 
-describe.each(Object.entries(layouts))("%s", (_,layout) => {
+describe.each(Object.entries<BoardLayout>({ ...layouts,...moduleLayouts }))("%s", (_,layout) => {
   it.each(layout.models)("%s breaks no placement, marking or package rule", id => {
     expect(boardFaults(layout,sourceFor(id)).map(f => `${f.rule}: ${f.ref} ${f.detail}`)).toEqual([])
   })
@@ -37,7 +35,11 @@ const broken: [StandardRule,string,BoardLayout][] = [
   ["angle","an arbitrary rotation",change("C1",{ angle: 30 })],
   ["designator","a capacitor named as a resistor",change("C1",{ ref: "R77" })],
   ["case","a chip no manufacturer makes",change("C1",{ width: 2.6,height: 2 })],
+  ["case","a power inductor between two catalogue sizes",change("L2",{ width: 4.5,height: 4.5 })],
+  ["housing","a tabbed regulator drawn with two rows",change("U1",{ layout: "Two sides",pins: 6 })],
+  ["housing","a ceramic resonator in a metal can",change("Y2",{ form: "Metal" })],
   ["leads","seven leads in two rows",change("U5",{ pins: 7 })],
+  ["leads","forty-eight leads on a 7 mm leadless case turned into sixty-four",{ ...pill,parts: pill.parts.map(p => p.ref === "U1" ? { ...p,pins: 64 } as Placement : p) }],
   ["leads","four terminals on a quad array",change("RN1",{ pins: 4 })],
   ["marking","a value on a ceramic capacitor",change("C1",{ print: { first: "104" } })],
   ["marking","an impossible resistance code",change("RN1",{ print: { first: "10kΩ" } })],
@@ -62,7 +64,7 @@ it.each(broken)("%s catches %s", (rule,_,layout) => {
 })
 
 it("every rule has a failing example", () => {
-  const rules: Record<StandardRule,true> = { overlap: true,edge: true,hole: true,angle: true,designator: true,case: true,leads: true,
+  const rules: Record<StandardRule,true> = { overlap: true,edge: true,hole: true,angle: true,designator: true,case: true,housing: true,leads: true,
     marking: true,"text height": true,"covered text": true,"text edge": true,"covered print": true,"print edge": true,"print gap": true }
   expect(new Set(broken.map(([rule]) => rule))).toEqual(new Set(Object.keys(rules)))
 })
@@ -103,41 +105,4 @@ it("follows notches and rounded corners instead of the bounding rectangle", () =
   expect(() => outlinePoints("M0 0C1 1 2 2 3 3")).toThrow("Unsupported")
   for (const layout of Object.values(layouts)) expect(outlinePoints(workingProfile(layout).outline).length).toBeGreaterThan(3)
   expect(cut("Slot",0,0,1).length).toBe(3)
-})
-
-it("accepts IEC 60062 resistance codes and refuses written values", () => {
-  for (const code of ["103","1002","4R7","R047","10K","1M5","01C","0","000","1.0"]) expect.soft(resistorCode(code),code).toBe(true)
-  for (const code of ["10kΩ","10 k","1","12","12345","ABC","01Q",""]) expect.soft(resistorCode(code),code).toBe(false)
-})
-
-it("markings follow the case: none on ceramics or on 0402 resistors", () => {
-  expect(markingFault("ChipResistor",1.6,.8,{ first: "103" })).toBeUndefined()
-  expect(markingFault("ChipResistor",1,.5,{ first: "103" })).toMatch(/0402/)
-  expect(markingFault("ChipResistor",1,.5)).toBeUndefined()
-  for (const kind of ["ChipCapacitor","FerriteBead","Varistor"]) expect(markingFault(kind,1.6,.8,{ first: "103" })).toMatch(/without a marking/)
-})
-
-it("every catalogue case resolves to itself and tolerates no more than 0.3 mm", () => {
-  for (const [kind,sizes] of Object.entries(caseSizes)) for (const [name,[w,h]] of Object.entries(sizes)) {
-    expect.soft(nearestCase(kind as MountedName,w,h),kind+" "+name).toMatchObject({ name,error: 0,standard: true })
-    expect.soft(nearestCase(kind as MountedName,w*3+5,h),kind+" "+name).toMatchObject({ standard: false })
-  }
-  expect(nearestCase("ChipResistor",1.6,1.1)!.standard).toBe(true)
-  expect(nearestCase("ChipResistor",1.6,1.15)!.standard).toBe(false)
-  expect(nearestCase("Crystal",3,3)).toBeUndefined()
-})
-
-it("lead counts match what the packages are made with", () => {
-  for (const [name,part] of Object.entries(icPackageExamples)) expect.soft(leadFault(part),name).toBeUndefined()
-  const body = { width: 10,height: 10 }
-  expect(leadFault({ layout: "Four sides",...body,pins: 66 })).toBeDefined()
-  expect(leadFault({ layout: "Four sides",...body,pins: 176 })).toMatch(/0.4/)
-  expect(leadFault({ layout: "Two sides",width: 3,height: 12,pins: 20 })).toMatch(/0.4/)
-  expect(leadFault({ layout: "Leadless",width: 6,height: 6,pins: 40 })).toBeUndefined()
-  expect(leadFault({ layout: "Leadless",width: 4,height: 4,pins: 40 })).toMatch(/0.4/)
-  expect(icPackagePitch({ layout: "Leadless",width: 6,height: 6,pins: 40 })).toBeCloseTo(.5)
-  expect(leadFault({ layout: "Two sides",...body,pins: 9 })).toBeDefined()
-  expect(leadFault({ layout: "Two sides",...body,pins: 5 })).toBeUndefined()
-  expect(arrayFault(3.2,1.6,8)).toBeUndefined()
-  expect(arrayFault(1.6,1.6,8)).toBeDefined()
 })

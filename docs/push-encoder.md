@@ -8,7 +8,7 @@ The [Alps EC11E catalogue](https://d2sni0x5a02us0.cloudfront.net/assets/catalog/
 |---|---|---|
 | Flat | The flat faces up at the first detent | EC11E drawing |
 | Serrated | Eighteen teeth, an illustration count | EC11M in the same catalogue |
-| Knob | Ø 15 mm cap that covers the body | [Parallax KY-040](https://www.parallax.com/products/ky-040-rotary-encoder-module-15-16-5-mm-with-knob) |
+| Knob | Ø 15 mm cap that covers the body, with a light skirt that keeps the focus outline visible | [Parallax KY-040](https://www.parallax.com/products/ky-040-rotary-encoder-module-15-16-5-mm-with-knob) |
 
 Alps lists 18, 30 and 36 detents. KY-040 modules are sold with 20, so 20 is the starting choice. The pointer on the bare shafts is a drawing aid.
 

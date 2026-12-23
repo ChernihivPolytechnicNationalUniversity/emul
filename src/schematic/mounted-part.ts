@@ -1,14 +1,16 @@
 import { type Tier, type CellDetailed, tiers } from "./detail.ts"
+import { facingRows, type LeadRow } from "./lead-rows.ts"
 import { printLines, printScale, rotatedSize, type CasePrint, type PartLabelSpec } from "./part-label.ts"
+import { standardCase } from "./part-standard.ts"
 import { MM_PER_CELL } from "./usb-connectors.ts"
 
 export const mountedNames = ["ChipResistor", "ChipCapacitor", "PolarisedCapacitor", "TantalumCapacitor", "ElectrolyticCan", "ResistorArray",
   "FerriteBead", "Inductor", "Transformer", "Fuse", "EsdSuppressor", "Varistor", "Accelerometer", "ChipDiode", "Transistor", "Crystal"] as const satisfies readonly CellDetailed[]
 
-const forms = ["Metal", "Ceramic", "SMD metal", "Cylindrical"] as const
+export const crystalForms = ["Metal", "Metal on base", "Ceramic", "SMD metal", "Cylindrical"] as const
 const finishes = ["Auto", "Ink", "Silver", "Ivory"] as const
 
-export type CrystalForm = typeof forms[number]
+export type CrystalForm = typeof crystalForms[number]
 export type MountedColor = typeof finishes[number]
 export type MountedName = typeof mountedNames[number]
 export const isMounted = (kind: string): kind is MountedName => (mountedNames as readonly string[]).includes(kind)
@@ -24,9 +26,26 @@ export type MountedProps = {
   label?: PartLabelSpec
 }
 
+export function mountedRows(kind: MountedName, width: number, height: number, pins: number): LeadRow[] {
+  const standard = standardCase(kind, { width, height, pins })?.entry.pitch
+  if (kind !== "Accelerometer") return facingRows(pins, height, width - .14 * Math.min(width, height), standard)
+  const pitch = standard ?? height / 7
+  return [1, 6, 1, 6].map((count, side) => ({ count, angle: side * 90, pitch, grid: pitch, edge: (side % 2 ? width : height) / 2 }))
+}
+
+export function resonatorPitch(width: number, height: number) {
+  return standardCase("Crystal", { width, height, form: "Ceramic" })?.entry.pitch ?? .3 * width
+}
+
+export function canDiameter(base: number) {
+  return Math.max(.9 * base, base - (base > 12 ? 1 : .3))
+}
+
+const transformerPins = 16
+
 export function transformerLeads(width: number, height: number, cellPx: number) {
   const pxPerMm = cellPx / MM_PER_CELL
-  return height > 0 && pxPerMm >= 16 && pxPerMm * width * .7 / 8 >= 5
+  return pxPerMm >= 16 && pxPerMm * mountedRows("Transformer", width, height, transformerPins)[0].pitch >= 5
 }
 
 type DrawingInput = Omit<MountedProps, "height"> & {
@@ -44,11 +63,11 @@ export function mountedSize(kind: MountedName, input: DrawingInput) {
   const round = kind === "ElectrolyticCan"
   const height = round ? width : input.height
   const transformer = kind === "Transformer"
-  const fixedPins = transformer ? 16 : kind === "Accelerometer" ? 14 : undefined
+  const fixedPins = transformer ? transformerPins : kind === "Accelerometer" ? 14 : undefined
   const pins = input.pins === undefined ? fixedPins : input.pins
   const validPins = fixedPins ? pins === fixedPins : kind === "Transistor" ? pins === 3 || pins === 6 :
     kind === "ResistorArray" ? pins === 4 || pins === 8 : pins === undefined
-  const validForm = kind === "Crystal" ? form !== undefined && forms.includes(form) : form === undefined
+  const validForm = kind === "Crystal" ? form !== undefined && crystalForms.includes(form) : form === undefined
   if (!validForm || !validPins || (resolveLeads !== undefined && (!transformer || typeof resolveLeads !== "boolean")) ||
     (round && input.height !== undefined) || !inRange(width, .3, 60) || height === undefined || !inRange(height, .3, 60) ||
     !finishes.includes(color) || !tiers.includes(tier) || !validAngle(angle) || typeof mirror !== "boolean") {

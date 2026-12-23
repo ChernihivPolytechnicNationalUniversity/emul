@@ -1,7 +1,6 @@
 import { expect } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
 import { printScale } from "@/schematic/part-label"
-import { caseSizes } from "@/schematic/part-standard"
 import preview from "../../../.storybook/preview"
 import { InstrumentCase } from "./InstrumentCase"
 import { angleControl } from "./label-controls"
@@ -21,9 +20,8 @@ type Controls = SampleControls & {
   printAngle: number
 }
 
-const [width, height] = caseSizes.InstrumentCase["TOL-18627"]
 const defaults: Controls = {
-  ...sampleDefaults, width, height, showPrint: true, first: "Logic Analyzer", second: "24MHz 8CH",
+  ...sampleDefaults, width: 54.7, height: 27.4, showPrint: true, first: "Logic Analyzer", second: "24MHz 8CH",
   printX: 0, printY: 0, printScale, printAngle: 0, caption: "LA1", labelSize: 2, zoom: 60,
 }
 

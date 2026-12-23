@@ -3,24 +3,24 @@ import { outlinePoints } from "@/schematic/outline-points"
 import type { BodyShape, ComponentDef } from "@/schematic/types"
 import { MODULE_MM } from "./core-module"
 import { partBody } from "./focus"
-import { cells, type BoardLayout, type Placement, type Reservation } from "./layout"
+import { cells, frameOrigin, type BoardLayout, type Placement, type Reservation } from "./layout"
 import { cornerOf, workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 import { ribbonOutline } from "./ribbon-shape"
 
 const drawnByTheirPart = new Set<Placement["kind"]>(["Pin","SmdLed","UsbConnector","DcConnector"])
 
-const polygon = (points: readonly Point[]) => "M"+points.map(p => cells(p.x)+" "+cells(p.y)).join("L")+"Z"
+const polygon = (points: readonly Point[], from: Point) => "M"+points.map(p => cells(p.x-from.x)+" "+cells(p.y-from.y)).join("L")+"Z"
 
-const box = (x: number, y: number, w: number, h: number) => ({ type: "rect" as const, x: cells(x), y: cells(y), w: cells(w), h: cells(h) })
+const box = (x: number, y: number, w: number, h: number, from: Point) => ({ type: "rect" as const, x: cells(x-from.x), y: cells(y-from.y), w: cells(w), h: cells(h) })
 
-function plate(layout: BoardLayout): BodyShape {
+function plate(layout: BoardLayout, from: Point): BodyShape {
   const corner = cornerOf(layout)
-  if (corner !== undefined) return { ...box(0,0,layout.width,layout.height), rx: cells(corner), fill: "board" }
-  return { type: "art", d: polygon(outlinePoints(workingProfile(layout).outline)), fill: "board" }
+  if (corner !== undefined) return { ...box(0,0,layout.width,layout.height,from), rx: cells(corner), fill: "board" }
+  return { type: "art", d: polygon(outlinePoints(workingProfile(layout).outline),from), fill: "board" }
 }
 
-function reserved(model: string, area: Reservation): BodyShape {
+function reserved(model: string, area: Reservation, from: Point): BodyShape {
   const turn = (area.angle ?? 0)*Math.PI/180
   const [c,s] = [Math.cos(turn),Math.sin(turn)]
   const w = Math.abs(c)*area.width+Math.abs(s)*area.height, h = Math.abs(s)*area.width+Math.abs(c)*area.height
@@ -30,22 +30,23 @@ function reserved(model: string, area: Reservation): BodyShape {
       y: area.y+s*((x1+x2)/200-.5)*area.width+c*((y1+y2)/200-.5)*area.height,
       width: Math.abs(x2-x1)*area.width/100, height: Math.abs(y2-y1)*area.height/100, angle: area.angle ?? 0,
     }
-    return { type: "art", d: polygon(boxCorners(part)), fill: color === "Black" || color === "Dark grey" ? "chip" : "connector" }
+    return { type: "art", d: polygon(boxCorners(part),from), fill: color === "Black" || color === "Dark grey" ? "chip" : "connector" }
   })
-  return { ...box(area.x-w/2,area.y-h/2,w,h), type: "soon", label: area.name, body }
+  return { ...box(area.x-w/2,area.y-h/2,w,h,from), type: "soon", label: area.name, body }
 }
 
 export function boardSilhouette(layout: BoardLayout, source: ComponentDef): BodyShape[] {
   const { daughter } = layout
+  const from = frameOrigin(layout)
   const housings = { connector: "", chip: "" }
   for (const p of layout.parts) {
-    if (p.kind === "TemporaryRibbon") housings.connector += ribbonOutline(cells(p.x),cells(p.y)).d
-    else if (!drawnByTheirPart.has(p.kind)) housings[p.kind === "IcPackage" ? "chip" : "connector"] += polygon(boxCorners(partBody(p,source)))
+    if (p.kind === "TemporaryRibbon") housings.connector += ribbonOutline(cells(p.x-from.x),cells(p.y-from.y)).d
+    else if (!drawnByTheirPart.has(p.kind)) housings[p.kind === "IcPackage" ? "chip" : "connector"] += polygon(boxCorners(partBody(p,source)),from)
   }
   return [
-    plate(layout),
-    ...daughter ? [{ ...box(daughter.x,daughter.y,MODULE_MM.w,MODULE_MM.h), rx: cells(.6), fill: "zone" } satisfies BodyShape] : [],
+    plate(layout,from),
+    ...daughter ? [{ ...box(daughter.x,daughter.y,MODULE_MM.w,MODULE_MM.h,from), rx: cells(.6), fill: "zone" } satisfies BodyShape] : [],
     ...(["connector","chip"] as const).flatMap((fill): BodyShape[] => housings[fill] ? [{ type: "art", d: housings[fill], fill }] : []),
-    ...layout.soon.map(area => reserved(source.id,area)),
+    ...layout.soon.map(area => reserved(source.id,area,from)),
   ]
 }

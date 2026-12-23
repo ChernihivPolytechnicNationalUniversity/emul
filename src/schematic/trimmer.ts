@@ -5,7 +5,7 @@ import { caseSizes } from "./part-standard.ts"
 export type TrimmerPackage = keyof typeof caseSizes.Trimmer
 
 function open(name: TrimmerPackage, rotor: number, travel: number) {
-  const [width, height] = caseSizes.Trimmer[name]
+  const { width, height } = caseSizes.Trimmer[name]
   return { width, height, rotor, travel }
 }
 

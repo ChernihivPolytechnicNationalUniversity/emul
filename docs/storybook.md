@@ -41,7 +41,7 @@ Use the [part standard](part-standard.md) before adding a component, variant or 
 | Field / Packages / IcPackage | [IC housings and terminals](ic-package.md) |
 | Field / Contacts, Connectors, Indicators and further functional groups | One component page per shared part, including examples of that part on real devices |
 | Field / Symbols / IcSymbol | A schematic symbol for a complete object. The physical case has its own IcPackage page. |
-| Field / Assemblies / ModuleAssembly | Complete peripheral modules |
+| Field / Assemblies / ModuleAssembly | [Three USB to UART modules](board-assembly.md#modules) |
 | Field / Assemblies / BoardAssembly | [Ten board models in eight interactive layouts](board-assembly.md) |
 | [Guides / Board and module assembly](http://localhost:6006/?path=/docs/guides-board-and-module-assembly--docs) | A task that spans several component pages |
 
@@ -55,7 +55,7 @@ The [Field library](../src/schematic/part-library.ts) reserves the two assembly 
 2. Check the active schematic model, its pins, states and connections against its source definition. Validate the actual layout before rendering. Reject extra drawing code and unregistered parts. Verify the visible result with [interaction tests](https://storybook.js.org/docs/writing-tests/interaction-testing).
 3. In the [assembly tests](../tests/storybook/assemblies.test.ts), derive each example's model IDs and part names from its validated source. Supply an independently reviewed inventory for each model. Count repeated placements separately. The [checks](../tests/storybook/assemblies.ts) compare both directions and reject an unreviewed model, missing or extra parts, duplicate coverage and misplaced stories.
 
-[BoardAssembly](board-assembly.md) has a versioned reader, schematic adapters, independent inventories and browser checks. Set Rotation in Controls. Use Detail to compare Focus with All parts. The named examples also have view buttons. [Soon](soon.md) stays a preview overlay outside the installed parts. Its allowlist preserves every reservation in the corresponding schematic. ModuleAssembly remains reserved. These checks cover the published views. Existing saved schematics use their original definitions.
+[BoardAssembly](board-assembly.md) has a versioned reader, schematic adapters, independent inventories and browser checks. Set Rotation in Controls. Use Detail to compare Focus with All parts. The named examples also have view buttons. [Soon](soon.md) stays a preview overlay outside the installed parts. Its allowlist preserves every reservation in the corresponding schematic. ModuleAssembly shows the modules that already have a layout and grows with each converted family. These checks cover the published views. Existing saved schematics use their original definitions.
 
 ## What to show
 

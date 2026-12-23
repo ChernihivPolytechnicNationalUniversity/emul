@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { flushSync } from "react-dom"
 import { bodyCentre, orientationOf, type Rect } from "@/schematic/geometry"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { faceOffset } from "@/schematic/boards/mirror"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { getDef } from "@/schematic/registry"
 import type { PartState, PlacedObject } from "@/schematic/types"
@@ -107,6 +108,7 @@ export class StagedBoard {
     if (!def || !layout) return undefined
     const { rotation, mirror } = orientationOf(object)
     const centre = bodyCentre(def, { rotation, mirror })
+    const offset = faceOffset(layout, mirror)
     const stage = document.createElement("div")
     stage.setAttribute("aria-hidden", "true")
     stage.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;pointer-events:none"
@@ -114,7 +116,7 @@ export class StagedBoard {
     const root = createRoot(stage)
     flushSync(() => root.render(
       <svg xmlns="http://www.w3.org/2000/svg">
-        <g transform={`translate(${object.x + centre.x * grid} ${object.y + centre.y * grid}) rotate(${rotation}) translate(${(-def.width * grid) / 2} ${(-def.height * grid) / 2}) scale(${grid / MM_PER_CELL})`}>
+        <g transform={`translate(${object.x + centre.x * grid} ${object.y + centre.y * grid}) rotate(${rotation}) translate(${(-def.width * grid) / 2} ${(-def.height * grid) / 2}) scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
           <BoardFace focus layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={(grid * pixels) / MM_PER_CELL} states={partStatesOf(parts, object.id)} lamps={lampsOf(object.id)} />
         </g>
       </svg>,

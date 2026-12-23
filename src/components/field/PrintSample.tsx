@@ -1,17 +1,16 @@
 import { arduinoUno } from "@/schematic/components/arduino-uno"
-import { FRAME, IOH_SHIFT, PITCH } from "@/schematic/components/arduino-uno-art"
 import type { SilkMark } from "@/schematic/silkscreen"
 import { PCB } from "./PCB"
 import { PinHeader } from "./PinHeader"
 import { boardProfiles } from "@/schematic/boards/pcb-examples"
 import { headerExample } from "@/schematic/boards/pin-header-catalogue"
+import { MM_PER_CELL as PITCH } from "@/schematic/usb-connectors"
 
 const profile = boardProfiles["Arduino Uno"]
-const banks = ["IOH", "IOL", "POWER", "AD"].map(ref => {
+const firstPads = { IOH: [18.796, 2.54], IOL: [45.72, 2.54], POWER: [27.94, 50.8], AD: [50.8, 50.8] }
+const banks = Object.entries(firstPads).map(([ref, [x, y]]) => {
   const header = headerExample(arduinoUno, ref)
   const pins = arduinoUno.pins.filter(p => p.connector === ref).toSorted((a, b) => a.x - b.x)
-  const x = pins[0].x * PITCH - FRAME.originX - (ref === "IOH" ? IOH_SHIFT : 0)
-  const y = pins[0].y * PITCH
   return { header, x, y, pins }
 })
 

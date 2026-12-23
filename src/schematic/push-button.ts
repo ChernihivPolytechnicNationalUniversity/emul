@@ -20,16 +20,16 @@ function tactile(width: number, height: number, leads: PushButtonPackage["leads"
 }
 
 export const buttonPackages = {
-  Uno: tactile(6.1, 6.1, 5, 3.1),
-  Nano: tactile(4, 2.54, 2, 1.9),
-  "Black Pill": tactile(4.4, 3.2, 4, 3.1, 2.25),
+  Uno: tactile(6, 6, 5, 3.1),
+  Nano: tactile(4, 2.5, 2, 1.9),
+  "Black Pill": tactile(4.2, 3.2, 4, 3.1, 2.25),
   Discovery: tactile(6, 6, 4, 4.35),
   Nucleo: tactile(6, 6, 4, 4.45),
   "H405 user": tactile(6, 6, 4, 3.5),
-  "H405 reset": tactile(6, 4.2, 2, 3, 1.7, "slotted"),
-  Netduino: tactile(4.6, 4.6, 4, 3.1),
+  "H405 reset": tactile(6, 3.5, 2, 3, 1.7, "slotted"),
+  Netduino: tactile(4.5, 4.5, 4, 3.1),
   "Open746I-C": tactile(6, 6, 4, 3.6),
-  Core746I: tactile(6.25, 3.65, 2, 2.65, 1.5, "rectangular"),
+  Core746I: tactile(6, 3.5, 2, 2.65, 1.5, "rectangular"),
 }
 
 const padWidth = (part: PushButtonPackage) => Math.min(part.width, part.height) * .2

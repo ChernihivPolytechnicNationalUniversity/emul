@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest"
 import { entries, openPage, visit } from "./library"
 import { revealMountedFields } from "./review"
 import { signedAngle } from "@/components/field/label-controls"
+import { mountedNames } from "@/schematic/mounted-part"
 
 let browser: Browser
 let page: Page
@@ -13,7 +14,8 @@ beforeAll(async () => {
 })
 afterAll(async () => browser?.close())
 
-const parts = entries.filter(e => e.type === "docs" && /^Field\/(Passives|Protection|Semiconductors|Sensors|Timing)\//.test(e.title))
+const families = new Set<string>(mountedNames)
+const parts = entries.filter(e => e.type === "docs" && e.title.startsWith("Field/") && families.has(e.title.split("/").at(-1)!))
 const field = (key: string) => page.locator(`.field-controls [name="${key}"]`)
 
 function checkSnippet(source: string) {
@@ -27,6 +29,7 @@ function checkSnippet(source: string) {
 
 it("publishes each of the sixteen approved mounted families once", () => {
   expect(parts).toHaveLength(16)
+  expect(parts.map(part => part.title.split("/").at(-1)).sort()).toEqual([...families].sort())
 })
 
 it("updates the native Canvas source when the development server sends only storyArgsUpdated", async () => {

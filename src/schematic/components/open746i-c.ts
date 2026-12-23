@@ -1,31 +1,27 @@
 import { STM32F746IG } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import type { BodyShape, ComponentDef, Element, PartDef, PinDef, PinKind, Side } from "../types"
+import { boardDef, count, horizontal, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import { lcdPins } from "../boards/lcd-connector"
+import layout from "../boards/open746i-c"
+import type { ComponentDef, Element, PinKind, Side } from "../types"
 import { BOUNCE_FIELDS } from "./basic"
-import { dcJack } from "../dc-jack"
-import { boardArt, cellAt, DC_JACK_DEPTH_MM, FFC_PINS, FRAME, moduleArt, MODULE_PAD, onModule, PC13_LINK, PITCH, POWER_JMP, SEATS, SMD_MM } from "./open746i-c-art"
+import { dcSupply } from "../dc-jack"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
 /**
  * Waveshare Open746I-C: the mother board with the Core746I module (STM32F746IGT6, 8 MB SDRAM)
- * on it — the university's lab stand. Pin data from the board and module schematics; the
- * layout is traced from Waveshare's dimension drawing (185 × 135 mm), every header, LED and
- * button where it is on the board: the module on the left between the pin strips P18–P21,
+ * on it — the university's lab stand. Pin data from the board and module schematics.
+ * The module on the left between the pin strips P18–P21,
  * Arduino headers to its right, USART3/CAN/I2C/DCMI down the left edge,
  * SDMMC/QUADSPI/power/USART1/I2S along the top, ETH/SPI/SAI down the right edge,
  * FMC/ULPI/the 7" LCD's FFC along the bottom, the LEDs in a column top right, joystick and
  * WAKEUP bottom right, RESET bottom left.
- * Scale: 1 cell = 2.54 mm exactly, as photographed; each header rounded to the nearest cell as a
- * whole, the FFC's forty lines brought out below the bottom edge.
  */
 
 /** [header pin, label, MCU pin, signal, function, note] */
 type Row = [number, string, string?, string?, string?, string?]
-
-const WIDTH = 73
-const HEIGHT = 58
 
 const P18: Row[] = [
   [1, "PE2", "PE2", undefined, undefined, "OTG JMP PWR OUT (USB.P1) on the module, fitted: VBUSEN, 10 kΩ to 3.3 V and the MIC2025's enable input"],
@@ -238,51 +234,6 @@ const ULPI_EVEN: Row[] = [[2, "3V3"], [4, "GND"], [6, "STP", "PC0", "ULPI_STP"],
 const FMC_ODD: Row[] = [[1, "3V3"], [3, "GND"], [5, "D0", "PD14", "FMC_D0"], [7, "D1", "PD15", "FMC_D1"], [9, "D2", "PD0", "FMC_D2"], [11, "D3", "PD1", "FMC_D3"], [13, "D4", "PE7", "FMC_D4"], [15, "D5", "PE8", "FMC_D5"], [17, "D6", "PE9", "FMC_D6"], [19, "D7", "PE10", "FMC_D7"]]
 const FMC_EVEN: Row[] = [[2, "3V3"], [4, "GND"], [6, "NCE", "PG9", "FMC_NCE"], [8, "NOE", "PD4", "FMC_NOE", undefined, "Shared with joystick C (JMP4)"], [10, "NWE", "PD5", "FMC_NWE", undefined, "Shared with joystick D (JMP4)"], [12, "NWT", "PD6", "FMC_NWAIT"], [14, "ALE", "PD12", "FMC_A17"], [16, "CLE", "PD11", "FMC_A16"], [18, "NC"], [20, "NC"]]
 /** P15, the 40-pin FFC for the 7" LCD (schematic page 3); the LCD component mirrors it pin for pin. */
-const LCD7: Row[] = [
-  [1, "5V"],
-  [2, "5V"],
-  [3, "GND"],
-  [4, "3V3"],
-  [5, "R0", "PH2", "LTDC_R0"],
-  [6, "R1", "PH3", "LTDC_R1"],
-  [7, "R2", "PH8", "LTDC_R2"],
-  [8, "R3", "PH9", "LTDC_R3"],
-  [9, "R4", "PH10", "LTDC_R4"],
-  [10, "R5", "PC0", "LTDC_R5"],
-  [11, "R6", "PB1", "LTDC_R6"],
-  [12, "R7", "PG6", "LTDC_R7"],
-  [13, "G0", "PE5", "LTDC_G0"],
-  [14, "G1", "PE6", "LTDC_G1"],
-  [15, "G2", "PH13", "LTDC_G2"],
-  [16, "G3", "PG10", "LTDC_G3"],
-  [17, "G4", "PH15", "LTDC_G4"],
-  [18, "G5", "PI0", "LTDC_G5"],
-  [19, "G6", "PI1", "LTDC_G6"],
-  [20, "G7", "PI2", "LTDC_G7"],
-  [21, "B0", "PE4", "LTDC_B0"],
-  [22, "B1", "PG12", "LTDC_B1"],
-  [23, "B2", "PD6", "LTDC_B2"],
-  [24, "B3", "PG11", "LTDC_B3"],
-  [25, "B4", "PI4", "LTDC_B4"],
-  [26, "B5", "PI5", "LTDC_B5"],
-  [27, "B6", "PI6", "LTDC_B6"],
-  [28, "B7", "PI7", "LTDC_B7"],
-  [29, "GND"],
-  [30, "CLK", "PG7", "LTDC_CLK"],
-  [31, "3V3", undefined, "LCD_DISP", undefined, "DISP: the board ties it to 3.3 V, so the backlight is on whenever the board is"],
-  [32, "HS", "PI10", "LTDC_HSYNC"],
-  [33, "VS", "PI9", "LTDC_VSYNC"],
-  [34, "DE", "PF10", "LTDC_DE"],
-  [35, "BL", "PA3", "LCD_PWM", "TIM2_CH4", "Backlight PWM (the demos drive it as a GPIO)"],
-  [36, "GND"],
-  [37, "SDA", "PD13", "TP_SDA", "I2C4_SDA", "Touch controller; the demos bit-bang it"],
-  [38, "SCL", "PD12", "TP_SCL", "I2C4_SCL"],
-  [39, "RST", "PD11", "TP_RST", "I/O", "Touch controller reset"],
-  [40, "INT", "PD7", "TP_INT", "I/O", "Touch controller interrupt"],
-]
-
-// --- Arduino headers (schematic page 4) ---------------------------------------------------------
-
 const CN2: Row[] = [[1, "NC"], [2, "IOREF", undefined, "IOREF", "3.3 V"], [3, "NRST", "NRST", "RESET"], [4, "3V3"], [5, "5V"], [6, "GND"], [7, "GND"], [8, "VIN", undefined, "5Vin", undefined, "Not connected: the VIN JMP is the footprint of R9, a 0 Ω resistor to 5Vin (the board's S2 output ahead of the module's SW1) that the lab's boards do not fit, and no jumper goes there"]]
 const CN3: Row[] = [
   [1, "A0", "PA0", "ADC", "ADC123_IN0", "Also the WAKEUP button (JMP6)"],
@@ -327,16 +278,41 @@ function kindOf(label: string, mcu?: string): PinKind {
   return "digital"
 }
 
-type At = { x: number; y: number; side: Side; labelAt?: Side; printed?: boolean }
+const STRIP = vertical(count(36, 2, 2), count(35, 1, 2))
+const MIRRORED_STRIP = vertical(count(1, 35, 2), count(2, 36, 2))
+const headers = {
+  "P22–P24": horizontal(...["P23", "P24", "P22"].map((rail) => count(1, 4).map((pin) => `${rail}-${pin}`))),
+  P6: horizontal(count(1, 9)),
+  P3: horizontal(count(1, 8)),
+  P5: horizontal(count(1, 15, 2), count(2, 16, 2)),
+  P2: vertical(count(7, 1)),
+  P8: vertical(count(4, 1)),
+  P7: vertical(count(4, 1)),
+  P4: vertical(count(10, 2, 2), count(9, 1, 2)),
+  P13: vertical(count(24, 2, 2), count(23, 1, 2)),
+  P11: vertical(count(1, 13, 2), count(2, 14, 2)),
+  P1: vertical(count(1, 11, 2), count(2, 12, 2)),
+  P9: vertical(count(1, 15, 2), count(2, 16, 2)),
+  P12: horizontal(count(20, 2, 2), count(19, 1, 2)),
+  P10: horizontal(count(20, 2, 2), count(19, 1, 2)),
+  P15: { ...horizontal(count(21, 40), count(1, 20)), ribbon: true as const },
+  CN2: vertical(count(1, 8)),
+  CN3: vertical(count(1, 6)),
+  CN1: vertical(count(10, 1)),
+  CN4: vertical(count(8, 1)),
+  CN5: horizontal([6, 4, 2], [5, 3, 1]),
+  P18: STRIP,
+  P19: STRIP,
+  P20: MIRRORED_STRIP,
+  P21: MIRRORED_STRIP,
+}
 
-function pinOf(connector: string, [pin, label, mcu, signal, fn, note]: Row, at: At): PinDef {
+function pinOf(connector: string, [pin, label, mcu, signal, fn, note]: Row, side: Side, labelAt: Side): BoardPin {
   return {
     id: `${connector}-${pin}`,
     label,
-    x: at.x,
-    y: at.y,
-    side: at.side,
-    labelAt: at.labelAt ?? at.side,
+    side,
+    labelAt,
     kind: kindOf(label, mcu),
     mcu: mcu === "NRST" ? undefined : mcu,
     signal,
@@ -344,55 +320,18 @@ function pinOf(connector: string, [pin, label, mcu, signal, fn, note]: Row, at: 
     connector,
     connectorPin: pin,
     note,
-    printed: at.printed ?? true,
+    printed: true,
   }
 }
 
-const byPin = (...tables: Row[][]) => new Map(tables.flat().map((row) => [row[0], row]))
-
-function column(connector: string, tables: Row[][], pinsTopDown: readonly number[], at: Omit<At, "y"> & { y: number }): PinDef[] {
-  const rows = byPin(...tables)
-  return pinsTopDown.map((pin, i) => pinOf(connector, rows.get(pin)!, { ...at, y: at.y + i }))
+function header(connector: keyof typeof headers, rows: Row[], side: Side, labelAt: Side): BoardPin[] {
+  const { orientation, rows: pads } = headers[connector]
+  const fromTheTopLeft = (orientation === "Horizontal" ? [...pads].reverse() : pads).flat()
+  return fromTheTopLeft.map((pad) => pinOf(connector, rows.find(([pin]) => pin === pad)!, side, labelAt))
 }
 
-function line(connector: string, tables: Row[][], pinsLeftRight: readonly number[], at: At): PinDef[] {
-  const rows = byPin(...tables)
-  return pinsLeftRight.map((pin, i) => pinOf(connector, rows.get(pin)!, { ...at, x: at.x + i }))
-}
-
-const countdown = (from: number, step = 1, count = from) => Array.from({ length: Math.ceil(count / step) }, (_, i) => from - i * step).filter((p) => p >= 1)
-const countup = (from: number, to: number, step = 1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step)
-
-const STRIP_ROWS = 18
-const STRIP = { left: { odd: SEATS.leftStrip.x, even: SEATS.leftStrip.x + 1, top: SEATS.leftStrip.y }, right: { odd: SEATS.rightStrip.x + 1, even: SEATS.rightStrip.x, top: SEATS.rightStrip.y } }
-
-function pinStrip(connector: string, rows: Row[], half: 0 | 1, side: "left" | "right"): PinDef[] {
-  const at = STRIP[side]
-  const top = at.top + half * STRIP_ROWS
-  const pin1Top = side === "left"
-  return rows.map((row) => {
-    const pin = row[0]
-    const odd = pin % 2 === 1
-    const rank = Math.floor((pin - 1) / 2)
-    const y = top + (pin1Top ? rank : STRIP_ROWS - 1 - rank)
-    const inward: Side = side === "left" ? "right" : "left"
-    return pinOf(connector, row, { x: odd ? at.odd : at.even, y, side, labelAt: odd ? side : inward })
-  })
-}
-
-const stripNames = (tables: { rows: Row[]; half: 0 | 1 }[], side: "left" | "right") => {
-  const outer = Array<string>(36).fill("")
-  const inner = Array<string>(36).fill("")
-  for (const { rows, half } of tables)
-    for (const [pin, label] of rows) {
-      const rank = Math.floor((pin - 1) / 2)
-      const row = half * STRIP_ROWS + (side === "left" ? rank : STRIP_ROWS - 1 - rank)
-      ;(pin % 2 === 1 ? outer : inner)[row] = label === "3V3" ? "3.3V" : label
-    }
-  return { outer, inner }
-}
-
-const S = SEATS
+const strip = (connector: "P18" | "P19" | "P20" | "P21", rows: Row[], side: "left" | "right"): BoardPin[] =>
+  rows.map((row) => pinOf(connector, row, side, row[0] % 2 ? side : side === "left" ? "right" : "left"))
 
 const USART1_BRIDGE_SIDE: [id: string, label: string, mcu: string, signal: string, note: string][] = [
   ["VCP-TX", "TXD", "PA9", "USART1_TX", "The CP2102's RXD, an input with a weak pull-up: PA9 reaches it through JMP2 (fitted); connect a terminal's RX here"],
@@ -400,21 +339,23 @@ const USART1_BRIDGE_SIDE: [id: string, label: string, mcu: string, signal: strin
   ["VCP-CTS", "CTS", "PA11", "USART1_CTS", "The CP2102's CTS input, pulled up by 25 µA while the USART1 USB powers the bridge: PA11 reaches it through JMP2 (fitted). The board does not cross the flow-control pair, so CTS meets CTS"],
   ["VCP-RTS", "RTS", "PA12", "USART1_RTS", "The CP2102's RTS output, held high through 233 Ω while the USART1 USB powers the bridge: PA12 reaches it through JMP2 (fitted). The board does not cross the flow-control pair, so RTS meets RTS"],
 ]
-const LCD7_A = LCD7.slice(0, 20)
-const LCD7_B = LCD7.slice(20)
+const RAILS = [["P22", "5V"], ["P24", "GND"], ["P23", "3V3"]] as const
 
-const pins: PinDef[] = [
-  ...(["P22", "P24", "P23"] as const).flatMap((connector, row) =>
-    [1, 2, 3, 4].map((pin): PinDef => {
-      const label = ["5V", "GND", "3V3"][row]
-      return { id: `${connector}-${pin}`, label: pin === 4 ? label : "", x: S.rails.x + pin - 1, y: S.rails.y + row, side: "top", labelAt: "right", kind: row === 1 ? "gnd" : "power", connector, connectorPin: pin, note: `${label} rail`, printed: true }
-    }),
-  ),
-  ...USART1_BRIDGE_SIDE.map(([id, label, mcu, signal, note], row): PinDef => ({
+const pins: BoardPin[] = [
+  ...RAILS.flatMap(([connector, rail]) => count(1, 4).map((pin): BoardPin => ({
+    id: `${connector}-${pin}`,
+    label: pin === 4 ? rail : "",
+    side: "top",
+    labelAt: "right",
+    kind: rail === "GND" ? "gnd" : "power",
+    connector,
+    connectorPin: pin,
+    note: `${rail} rail`,
+    printed: true,
+  }))),
+  ...USART1_BRIDGE_SIDE.map(([id, label, mcu, signal, note], row): BoardPin => ({
     id,
     label,
-    x: S.usart1Jmp.x + 1,
-    y: S.usart1Jmp.y + row,
     side: "right",
     labelAt: "right",
     kind: "digital",
@@ -425,116 +366,82 @@ const pins: PinDef[] = [
     connectorPin: 2 * (row + 1),
     note,
     printed: true,
-    // A terminal on the CP2102's TXD/RXD is the PC on the USART1 USB: the bridge drives the line.
     ...(id === "VCP-RX" ? { hostSerial: "out" as const, hostDriver: "$cp2102txd", hostChip: "CP2102" } : id === "VCP-TX" ? { hostSerial: "in" as const } : {}),
   })),
-  ...line("P6", [SDMMC], countup(1, 9), { x: S.sdmmc.x, y: S.sdmmc.y, side: "top", labelAt: "bottom" }),
-  ...line("P3", [QSPI], countup(1, 8), { x: S.qspi.x, y: S.qspi.y, side: "top", labelAt: "bottom" }),
-  ...line("P5", [I2S2], countup(2, 16, 2), { x: S.i2s.x, y: S.i2s.y, side: "top", labelAt: "bottom" }),
-  ...line("P5", [I2S3], countup(1, 15, 2), { x: S.i2s.x, y: S.i2s.y + 1, side: "top", labelAt: "bottom" }),
-  ...column("P2", [USART3], countdown(7), { x: S.usart3.x, y: S.usart3.y, side: "left", labelAt: "right" }),
-  ...column("P8", [CAN2], countdown(4), { x: S.can2.x, y: S.can2.y, side: "left", labelAt: "right" }),
-  ...column("P7", [CAN1], countdown(4), { x: S.can1.x, y: S.can1.y, side: "left", labelAt: "right" }),
-  ...column("P4", [I2C_EVEN], countdown(10, 2), { x: S.i2c.x, y: S.i2c.y, side: "left", labelAt: "right" }),
-  ...column("P4", [I2C_ODD], countdown(9, 2), { x: S.i2c.x + 1, y: S.i2c.y, side: "left", labelAt: "right" }),
-  ...column("P13", [DCMI_EVEN], countdown(24, 2), { x: S.dcmi.x, y: S.dcmi.y, side: "left", labelAt: "right" }),
-  ...column("P13", [DCMI_ODD], countdown(23, 2), { x: S.dcmi.x + 1, y: S.dcmi.y, side: "left", labelAt: "right" }),
-  ...column("P11", [ETH_ODD], countup(1, 13, 2), { x: S.eth.x, y: S.eth.y, side: "right", labelAt: "left" }),
-  ...column("P11", [ETH_EVEN], countup(2, 14, 2), { x: S.eth.x + 1, y: S.eth.y, side: "right", labelAt: "left" }),
-  ...column("P1", [SPI2], countup(1, 11, 2), { x: S.spi.x, y: S.spi.y, side: "right", labelAt: "left" }),
-  ...column("P1", [SPI1], countup(2, 12, 2), { x: S.spi.x + 1, y: S.spi.y, side: "right", labelAt: "left" }),
-  ...column("P9", [SAI_A], countup(1, 15, 2), { x: S.sai.x, y: S.sai.y, side: "right", labelAt: "left" }),
-  ...column("P9", [SAI_B], countup(2, 16, 2), { x: S.sai.x + 1, y: S.sai.y, side: "right", labelAt: "left" }),
-  ...line("P12", [FMC_ODD], countdown(19, 2), { x: S.fmc.x, y: S.fmc.y, side: "bottom", labelAt: "top" }),
-  ...line("P12", [FMC_EVEN], countdown(20, 2), { x: S.fmc.x, y: S.fmc.y + 1, side: "bottom", labelAt: "top" }),
-  ...line("P10", [ULPI_ODD], countdown(19, 2), { x: S.ulpi.x, y: S.ulpi.y, side: "bottom", labelAt: "top" }),
-  ...line("P10", [ULPI_EVEN], countdown(20, 2), { x: S.ulpi.x, y: S.ulpi.y + 1, side: "bottom", labelAt: "top" }),
-  ...LCD7_A.map((row, i) => pinOf("P15", row, { x: FFC_PINS.x + i, y: FFC_PINS.rowA, side: "bottom", labelAt: "top" })),
-  ...LCD7_B.map((row, i) => pinOf("P15", row, { x: FFC_PINS.x + i, y: FFC_PINS.rowB, side: "bottom", labelAt: "bottom" })),
-  ...column("CN2", [CN2], countup(1, 8), { x: S.cn2.x, y: S.cn2.y, side: "left", labelAt: "right" }),
-  ...column("CN3", [CN3], countup(1, 6), { x: S.cn3.x, y: S.cn3.y, side: "left", labelAt: "right" }),
-  ...column("CN1", [CN1], countdown(10), { x: S.cn1.x, y: S.cn1.y, side: "right", labelAt: "left" }),
-  ...column("CN4", [CN4], countdown(8), { x: S.cn4.x, y: S.cn4.y, side: "right", labelAt: "left" }),
-  ...line("CN5", [ICSP_ODD], [5, 3, 1], { x: S.icsp.x, y: S.icsp.y, side: "top", labelAt: "top" }),
-  ...line("CN5", [ICSP_EVEN], [6, 4, 2], { x: S.icsp.x, y: S.icsp.y + 1, side: "bottom", labelAt: "bottom" }),
-  { id: "VBAT", label: "VBAT", ...cellAt(onModule(POWER_JMP.vbat.pin)), side: "bottom", labelAt: "bottom", kind: "power", signal: "VBAT", connector: "P16", connectorPin: 8, note: "Backup-domain supply (1.65–3.6 V): with the POWER JMP's VBAT cap off, a battery here keeps the RTC and backup registers through a power cut", printed: true },
-  { id: "VREF+", label: "VREF+", ...cellAt(onModule(POWER_JMP.vref.pin)), side: "bottom", labelAt: "bottom", kind: "power", signal: "VREF+", connector: "P16", connectorPin: 34, note: "The ADC and DAC reference: the POWER JMP's VREF+ cap ties it to the 3.3 V rail, fitted as shipped. With the cap off, a reference wired here sets the full scale of every conversion (1.7 V to VDDA, and within 1.2 V of it: DS10916 Table 63); left open, the converters have none", printed: true },
-  { id: "BOOT0", label: "BOOT0", ...cellAt(onModule(MODULE_PAD.boot0)), side: "left", labelAt: "left", kind: "digital", signal: "BOOT0", connector: "P17", connectorPin: 69, note: "The module's pad P17-69, printed BOOT0, the one place the pin is brought out; through 10 kΩ (MCU.R1) to the boot switch's common: FLASH grounds it, SYSTEM lifts it to 3.3 V (the ST bootloader is not modelled: the core idles in system memory)", printed: true },
-  ...pinStrip("P18", P18, 1, "right"),
-  ...pinStrip("P19", P19, 0, "right"),
-  ...pinStrip("P20", P20, 0, "left"),
-  ...pinStrip("P21", P21, 1, "left"),
+  ...header("P6", SDMMC, "top", "bottom"),
+  ...header("P3", QSPI, "top", "bottom"),
+  ...header("P5", [...I2S2, ...I2S3], "top", "bottom"),
+  ...header("P2", USART3, "left", "right"),
+  ...header("P8", CAN2, "left", "right"),
+  ...header("P7", CAN1, "left", "right"),
+  ...header("P4", [...I2C_EVEN, ...I2C_ODD], "left", "right"),
+  ...header("P13", [...DCMI_EVEN, ...DCMI_ODD], "left", "right"),
+  ...header("P11", [...ETH_ODD, ...ETH_EVEN], "right", "left"),
+  ...header("P1", [...SPI2, ...SPI1], "right", "left"),
+  ...header("P9", [...SAI_A, ...SAI_B], "right", "left"),
+  ...header("P12", [...FMC_ODD, ...FMC_EVEN], "bottom", "top"),
+  ...header("P10", [...ULPI_ODD, ...ULPI_EVEN], "bottom", "top"),
+  ...lcdPins,
+  ...header("CN2", CN2, "left", "right"),
+  ...header("CN3", CN3, "left", "right"),
+  ...header("CN1", CN1, "right", "left"),
+  ...header("CN4", CN4, "right", "left"),
+  ...[...ICSP_ODD].reverse().map((row) => pinOf("CN5", row, "top", "top")),
+  ...[...ICSP_EVEN].reverse().map((row) => pinOf("CN5", row, "bottom", "bottom")),
+  { id: "VBAT", label: "VBAT", side: "bottom", labelAt: "bottom", kind: "power", signal: "VBAT", connector: "P16", connectorPin: 8, note: "Backup-domain supply (1.65–3.6 V): with the POWER JMP's VBAT cap off, a battery here keeps the RTC and backup registers through a power cut", printed: true },
+  { id: "VREF+", label: "VREF+", side: "bottom", labelAt: "bottom", kind: "power", signal: "VREF+", connector: "P16", connectorPin: 34, note: "The ADC and DAC reference: the POWER JMP's VREF+ cap ties it to the 3.3 V rail, fitted as shipped. With the cap off, a reference wired here sets the full scale of every conversion (1.7 V to VDDA, and within 1.2 V of it: DS10916 Table 63); left open, the converters have none", printed: true },
+  { id: "BOOT0", label: "BOOT0", side: "left", labelAt: "left", kind: "digital", signal: "BOOT0", connector: "P17", connectorPin: 69, note: "The module's pad P17-69, printed BOOT0, the one place the pin is brought out; through 10 kΩ (MCU.R1) to the boot switch's common: FLASH grounds it, SYSTEM lifts it to 3.3 V (the ST bootloader is not modelled: the core idles in system memory)", printed: true },
+  ...strip("P18", P18, "right"),
+  ...strip("P19", P19, "right"),
+  ...strip("P20", P20, "left"),
+  ...strip("P21", P21, "left"),
 ]
-
-export function openBoardArt(layers?: Parameters<typeof boardArt>[2]) {
-  return boardArt({
-    left: stripNames([{ rows: P20, half: 0 }, { rows: P21, half: 1 }], "left"),
-    right: stripNames([{ rows: P19, half: 0 }, { rows: P18, half: 1 }], "right"),
-  }, { rowA: LCD7_A.map(([, label]) => label), rowB: LCD7_B.map(([, label]) => label) }, layers)
-}
-
-const body: BodyShape[] = [...openBoardArt(), ...moduleArt()]
-
-const at = (x: number, y: number) => cellAt({ x, y })
-const atModule = (x: number, y: number) => cellAt(onModule({ x, y }))
-const jumper = (id: string, label: string, from: { x: number; y: number }, to: { x: number; y: number }, on = true): PartDef => {
-  const vertical = Math.abs(to.x - from.x) < 1e-6
-  return { type: "switch", id, label, x: from.x, y: from.y, span: Math.round((vertical ? to.y - from.y : to.x - from.x) * 100) / 100, vertical, initial: on ? { on: true } : undefined }
-}
-const changeover = (id: string, label: string, common: { x: number; y: number }, on: { x: number; y: number }, off: { x: number; y: number }): Extract<PartDef, { type: "switch" }> => ({
-  type: "switch",
-  id,
-  label,
-  ...common,
-  span: Math.round(Math.hypot(on.x - common.x, on.y - common.y) * 100) / 100,
-  throws: { on, off },
-})
-const keyRow = (row: number) => at(161.2, 119.8 + row * PITCH)
-const keyCap = (row: number) => at(163.7, 119.8 + row * PITCH)
-const ledRow = (row: number) => at(176.6, 14.1 + row * 2.82)
 
 const gndPins = pins.filter((p) => p.kind === "gnd").map((p) => p.id)
 const GND = gndPins[0]
-const DC = dcJack({ ...at(33.0 + S.dcJack.shift.x, S.dcJack.shift.y), side: "top", connector: "dc35135", mouth: 0.2, socket: { w: 6.0, d: DC_JACK_DEPTH_MM + 0.2 }, centre: "$5vdc", sleeve: GND, volts: "5 V" })
+const DC = dcSupply({ side: "top", connector: "dc35135", mouth: 0.2, socket: { w: 6, d: 10.4 }, centre: "$5vdc", sleeve: GND, volts: "5 V" })
 
-const parts: PartDef[] = [
+const RED = "#ef4444"
+const post = (id: string, label: string, fitted = true): BoardPart => ({ type: "switch", id, label, initial: fitted ? { on: true } : undefined })
+
+const parts: BoardPart[] = [
   DC.part,
-  { type: "usb", id: "USB", label: "USART1 USB", ...at(123.4, 1.6), side: "top", connector: "micro-b", mouth: 1.6, initial: { on: true } },
-  changeover("S2", "S2: 5Vin from the 5VDC jack (on) or from the USART1 USB's U5V (off)", at(21.9, 4.35), at(23.9, 1.9), at(23.9, 6.8)),
-  { type: "usb", id: "MUSB", label: "USB OTG", ...atModule(29.5, 81.6), side: "bottom", connector: "micro-b", mouth: 1.52, initial: { on: true } },
-  { ...changeover("SW1", "SW1: the module's 5 V from its own USB (on) or from the board's 5Vin, S2 (off)", atModule(15.6, 74.4), atModule(13.0, 70.4), atModule(13.0, 78.4)), initial: { on: true } },
-  jumper("VBATJ", "POWER JMP, VBAT cap: on = VBAT from the 3.3 V rail (as shipped), off = a battery on the VBAT pin", atModule(POWER_JMP.vbat.rail.x, POWER_JMP.vbat.rail.y), atModule(POWER_JMP.vbat.pin.x, POWER_JMP.vbat.pin.y)),
-  jumper("VREFJ", "POWER JMP, VREF+ cap: on = VREF+ from the 3.3 V rail (as shipped), off = the ADC and DAC referred to whatever is wired to the VREF+ pin, or to nothing", atModule(POWER_JMP.vref.rail.x, POWER_JMP.vref.rail.y), atModule(POWER_JMP.vref.pin.x, POWER_JMP.vref.pin.y)),
-  { type: "link", id: "JMP1", label: "JMP1: SDMMC card detect ↔ PC13, a 0 Ω resistor soldered on the board, not a jumper. The schematic draws a 2-pin header (Header 2); the lab's board fits a 0 Ω link in its place, printed PC13", ...at(PC13_LINK.x, PC13_LINK.y), w: SMD_MM.long * FRAME.cellsPerMm, h: SMD_MM.short * FRAME.cellsPerMm },
-  ...(["PB6", "PB7", "PH4", "PI8"] as const).map((mcu, i) => jumper(`JMP3_${i + 1}`, `JMP3: LED${i + 1} ↔ ${mcu}`, at(161.45, 17.9 + i * PITCH), at(164.0, 17.9 + i * PITCH))),
-  ...(["A PG2", "B PG3", "C PD4", "D PD5", "centre PI11"] as const).map((what, i) => jumper(`JMP4_${i + 1}`, `JMP4: joystick ${what}`, keyRow(i), keyCap(i))),
-  jumper("JMP6", "JMP6: WAKEUP button ↔ PA0", keyRow(5), keyCap(5)),
-  ...(["PA9 → TX (the CP2102's RXD)", "PA10 ← RX (the CP2102's TXD)", "PA11 ↔ CTS (the CP2102's CTS input)", "PA12 ↔ RTS (the CP2102's RTS output)"] as const).map((what, i) =>
-    jumper(`JMP2_${i + 1}`, `JMP2 (USART1 JMP): ${what}`, { x: S.usart1Jmp.x, y: S.usart1Jmp.y + i }, { x: S.usart1Jmp.x + 1, y: S.usart1Jmp.y + i }),
-  ),
-  jumper("OTG_VBUS", "OTG JMP VBUS (USB.P3, empty as shipped): PA9 ↔ the module USB's 5 V", atModule(33.0, 63.6), atModule(33.0, 66.14), false),
-  jumper("OTG_PWR", "OTG JMP PWR OUT (USB.P1, fitted as shipped): PE2 ↔ the MIC2025's EN, 10 kΩ to 3.3 V", atModule(35.5, 63.6), atModule(35.5, 66.14)),
-  jumper("OTG_FLG", "OTG JMP FLG (USB.P2, fitted as shipped): PE3 ↔ the MIC2025's FLG, 10 kΩ to 3.3 V and 100 nF", atModule(38.0, 63.6), atModule(38.0, 66.14)),
-  jumper("JMP5_A5", "JMP5 3-5: Arduino A5 ↔ PF6 (fitted as shipped)", at(112.1, 87.35), at(112.1, 89.89)),
-  jumper("JMP5_A4", "JMP5 4-6: Arduino A4 ↔ PF7 (fitted as shipped)", at(114.7, 87.35), at(114.7, 89.89)),
-  jumper("JMP5_A5_PB8", "JMP5 1-3: Arduino A5 ↔ PB8 (empty as shipped)", at(112.1, 89.89), at(112.1, 92.43), false),
-  jumper("JMP5_A4_PB9", "JMP5 2-4: Arduino A4 ↔ PB9 (empty as shipped)", at(114.7, 89.89), at(114.7, 92.43), false),
-  { ...changeover("BOOT", "BOOT: SYSTEM (on: the ST bootloader, for flashing; the board starts here) or FLASH (off: user firmware from reset)", atModule(23.25, 65.7), atModule(26.1, 64.2), atModule(20.4, 64.2)), pin: "BOOT0", initial: { on: true } },
-  ...(["PWR", "RX", "TX", "LED1", "LED2", "LED3", "LED4"] as const).map((id, i): PartDef => {
-    const wired = { LED1: ["P3-6", "PB6"], LED2: ["CN4-7", "PB7"], LED3: ["CN4-3", "PH4"], LED4: ["CN1-1", "PI8"] } as Record<string, [string, string]>
-    const partId = id === "RX" ? "RXLED" : id === "TX" ? "TXLED" : id
-    return { type: "led", id: partId, label: id, ...ledRow(i), color: "#ef4444", printed: true, ...(wired[id] ? { pin: wired[id][0], mcu: wired[id][1] } : {}) }
-  }),
-  { type: "led", id: "MPWR", label: "PWR LED", ...atModule(22.6, 75.0), color: "#ef4444", printed: true },
-  { type: "led", id: "MVBUS", label: "VBUS LED", ...atModule(36.05, 75.3), color: "#ef4444", printed: true },
-  { type: "button", id: "JOY_A", label: "A", ...at(147.2, 121.8), size: 1.1, mcu: "PG2", pin: "P20-14", printed: true },
-  { type: "button", id: "JOY_B", label: "B", ...at(150.75, 125.35), size: 1.1, mcu: "PG3", pin: "P20-15", printed: true },
-  { type: "button", id: "JOY_C", label: "C", ...at(143.65, 125.35), size: 1.1, mcu: "PD4", pin: "P12-8", printed: true },
-  { type: "button", id: "JOY_D", label: "D", ...at(147.2, 128.9), size: 1.1, mcu: "PD5", pin: "P12-10", printed: true },
-  { type: "button", id: "JOY_CTR", label: "", ...at(147.2, 125.35), size: 1.1, mcu: "PI11", pin: "P18-13" },
-  { type: "button", id: "WAKEUP", label: "K1", ...at(133.2, 130.6), size: 2.36, mcu: "PA0", pin: "CN3-1", printed: true },
-  { type: "button", id: "RESET", label: "", ...at(20.4, 130.4), size: 2.36, mcu: "NRST", pin: "P13-17" },
-  { type: "button", id: "MRESET", label: "", ...atModule(41.9, 75.05), size: 1.3, mcu: "NRST", pin: "P13-17" },
+  { type: "usb", id: "USB", label: "USART1 USB", side: "top", connector: "micro-b", mouth: 1.6, initial: { on: true } },
+  { type: "switch", id: "S2", label: "S2: 5Vin from the 5VDC jack (on) or from the USART1 USB's U5V (off)" },
+  { type: "usb", id: "MUSB", label: "USB OTG", side: "bottom", connector: "micro-b", mouth: 1.52, initial: { on: true } },
+  { type: "switch", id: "SW1", label: "SW1: the module's 5 V from its own USB, from U5VIN (the middle position, connected to nothing else on the module) or from the board's 5Vin, S2", positions: ["5Vin", "U5VIN", "USB"], initial: { position: 2 } },
+  post("VBATJ", "POWER JMP, VBAT cap: on = VBAT from the 3.3 V rail (as shipped), off = a battery on the VBAT pin"),
+  post("VREFJ", "POWER JMP, VREF+ cap: on = VREF+ from the 3.3 V rail (as shipped), off = the ADC and DAC referred to whatever is wired to the VREF+ pin, or to nothing"),
+  { type: "link", id: "JMP1", label: "JMP1: SDMMC card detect ↔ PC13, a 0 Ω resistor soldered on the board, not a jumper. The schematic draws a 2-pin header (Header 2); the lab's board fits a 0 Ω link in its place, printed PC13" },
+  ...(["PB6", "PB7", "PH4", "PI8"] as const).map((mcu, i) => post(`JMP3_${i + 1}`, `JMP3: LED${i + 1} ↔ ${mcu}`)),
+  ...(["A PG2", "B PG3", "C PD4", "D PD5", "centre PI11"] as const).map((what, i) => post(`JMP4_${i + 1}`, `JMP4: joystick ${what}`)),
+  post("JMP6", "JMP6: WAKEUP button ↔ PA0"),
+  ...(["PA9 → TX (the CP2102's RXD)", "PA10 ← RX (the CP2102's TXD)", "PA11 ↔ CTS (the CP2102's CTS input)", "PA12 ↔ RTS (the CP2102's RTS output)"] as const).map((what, i) => post(`JMP2_${i + 1}`, `JMP2 (USART1 JMP): ${what}`)),
+  post("OTG_VBUS", "OTG JMP VBUS (USB.P3, empty as shipped): PA9 ↔ the module USB's 5 V", false),
+  post("OTG_PWR", "OTG JMP PWR OUT (USB.P1, fitted as shipped): PE2 ↔ the MIC2025's EN, 10 kΩ to 3.3 V"),
+  post("OTG_FLG", "OTG JMP FLG (USB.P2, fitted as shipped): PE3 ↔ the MIC2025's FLG, 10 kΩ to 3.3 V and 100 nF"),
+  post("JMP5_A5", "JMP5 3-5: Arduino A5 ↔ PF6 (fitted as shipped)"),
+  post("JMP5_A4", "JMP5 4-6: Arduino A4 ↔ PF7 (fitted as shipped)"),
+  post("JMP5_A5_PB8", "JMP5 1-3: Arduino A5 ↔ PB8 (empty as shipped)", false),
+  post("JMP5_A4_PB9", "JMP5 2-4: Arduino A4 ↔ PB9 (empty as shipped)", false),
+  { type: "switch", id: "BOOT", label: "BOOT: SYSTEM (on: the ST bootloader, for flashing; the board starts here) or FLASH (off: user firmware from reset)", pin: "BOOT0", initial: { on: true } },
+  { type: "led", id: "PWR", label: "PWR", color: RED, printed: true },
+  { type: "led", id: "RXLED", label: "RX", color: RED, printed: true },
+  { type: "led", id: "TXLED", label: "TX", color: RED, printed: true },
+  { type: "led", id: "LED1", label: "LED1", color: RED, printed: true, pin: "P3-6", mcu: "PB6" },
+  { type: "led", id: "LED2", label: "LED2", color: RED, printed: true, pin: "CN4-7", mcu: "PB7" },
+  { type: "led", id: "LED3", label: "LED3", color: RED, printed: true, pin: "CN4-3", mcu: "PH4" },
+  { type: "led", id: "LED4", label: "LED4", color: RED, printed: true, pin: "CN1-1", mcu: "PI8" },
+  { type: "led", id: "MPWR", label: "PWR LED", color: RED, printed: true },
+  { type: "led", id: "MVBUS", label: "VBUS LED", color: RED, printed: true },
+  { type: "button", id: "JOY_A", label: "A", mcu: "PG2", pin: "P20-14", printed: true },
+  { type: "button", id: "JOY_B", label: "B", mcu: "PG3", pin: "P20-15", printed: true },
+  { type: "button", id: "JOY_C", label: "C", mcu: "PD4", pin: "P12-8", printed: true },
+  { type: "button", id: "JOY_D", label: "D", mcu: "PD5", pin: "P12-10", printed: true },
+  { type: "button", id: "JOY_CTR", label: "", mcu: "PI11", pin: "P18-13" },
+  { type: "button", id: "WAKEUP", label: "K1", mcu: "PA0", pin: "CN3-1", printed: true },
+  { type: "button", id: "RESET", label: "", mcu: "NRST", pin: "P13-17" },
+  { type: "button", id: "MRESET", label: "", mcu: "NRST", pin: "P13-17" },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -644,8 +551,8 @@ const model: Element[] = [
   { kind: "SHORT", nodes: v33Pins },
   { kind: "SHORT", nodes: [NRST, "CN2-3", "CN5-5"] },
   // Power tree. On the board, S2 picks the USART1 micro-USB's VBUS (U5V) or the 5 V jack as
-  // 5Vin, which reaches the module over the pin ports. On the module, SW1 picks 5Vin or the
-  // module's own micro-USB (USB_5V) as its 5 V, and the AMS1117-3.3 makes 3.3 V from that. The
+  // 5Vin, which reaches the module over the pin ports. On the module, SW1 picks 5Vin, the
+  // loose U5VIN or the module's own micro-USB (USB_5V) as its 5 V, and the AMS1117-3.3 makes 3.3 V from that. The
   // CP2102 lives on U5V alone.
   { kind: "V", plus: "$usb", minus: GND, value: 5 },
   { kind: "SW", a: "$usb", b: "$u5v", part: "USB", closed: "on" },
@@ -657,8 +564,9 @@ const model: Element[] = [
   { kind: "SW", a: "$musb", b: "$usb5v", part: "MUSB", closed: "on" },
   { kind: "REG", in: "$usb5v", out: USB_5V, gnd: GND, value: 5, dropout: 0, imax: 0.5 },
   { kind: "R", a: "$usb5v", b: GND, value: 250 },
-  { kind: "SW", a: USB_5V, b: "$5v", part: "SW1", closed: "on" },
-  { kind: "SW", a: "$5vin", b: "$5v", part: "SW1", closed: "off" },
+  { kind: "SW", a: "$5vin", b: "$5v", part: "SW1", closed: { at: 0, of: 3 } },
+  { kind: "SW", a: "$u5vin", b: "$5v", part: "SW1", closed: { at: 1, of: 3 } },
+  { kind: "SW", a: USB_5V, b: "$5v", part: "SW1", closed: { at: 2, of: 3 } },
   { kind: "R", a: "$5v", b: V5, value: 0.02 },
   { kind: "REG", in: "$5v", out: "$3v3", gnd: GND, value: AMS1117_VOLTS, dropout: 1.1, imax: 1 },
   { kind: "R", a: "$5v", b: GND, value: AMS1117_QUIESCENT_OHMS },
@@ -699,7 +607,7 @@ const model: Element[] = [
   ...mcuModel(STM32F746IG, { vdd: "$3v3", gnd: GND, nrst: NRST, boot0: "BOOT0", pads: [...byMcu.values()].map((ids) => ids[0]) }),
 ]
 
-export const open746ic: ComponentDef = {
+export const open746ic: ComponentDef = boardDef(layout, {
   id: "open746i-c",
   name: "Open746I-C",
   board: { vendor: "Waveshare", mcu: "STM32F746IG", mhz: 216, volts: 3.3, tags: ["7\" LCD", "SDRAM"], photo: "open746i-c.webp", core: "Cortex-M7", memory: "1 MB / 320 KB", onBoard: ['7" LCD + touch', "8 MB SDRAM", "4 LEDs", "joystick", "USB serial"], alias: "Open7XXI-C" },
@@ -711,9 +619,8 @@ export const open746ic: ComponentDef = {
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
-  width: WIDTH,
-  height: HEIGHT,
-  body,
+  headers,
+  soon: ["JTAG/SWD", "P14 4.3inch LCD"],
   pins,
   parts,
   bounces: JOYSTICK,
@@ -819,7 +726,7 @@ export const open746ic: ComponentDef = {
     //   bridged side is not printed), the module's decoupling
     // Source: Waveshare Open746I-C and Core746I schematics
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [open746ic]

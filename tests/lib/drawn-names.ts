@@ -1,5 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { Jumper } from "@/components/field/Jumper"
+import { Pin } from "@/components/field/Pin"
 import { PinHeader } from "@/components/field/PinHeader"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { assemblyHeader } from "@/schematic/boards/headers"
@@ -23,12 +25,27 @@ function extent(tag: string, text: string, offset: number): DrawnName {
 
 const drawn = new Map<string, ReadonlyMap<string, readonly DrawnName[]>>()
 
-function namesOf(id: string): ReadonlyMap<string, readonly DrawnName[]> {
+export function namesOf(id: string): ReadonlyMap<string, readonly DrawnName[]> {
   const known = drawn.get(id)
   if (known) return known
   const def = getDef(id)!
   const names = new Map<string, DrawnName[]>()
   for (const p of boardLayoutOf(def)!.parts) {
+    if (p.kind === "Jumper" && p.postLabels) {
+      const markup = renderToStaticMarkup(createElement(Jumper, { pattern: p.pattern, value: [], tier: "full", postLabels: p.postLabels, postLabelSize: p.postLabelSize }))
+      for (const [, attributes, text] of markup.matchAll(/<text\b([^>]*data-post-label[^>]*)>([^<]*)<\/text>/g)) {
+        const at = (p.x + shift(attributes)) / MM_PER_CELL
+        const name = extent(`x="0" text-anchor="${attribute(attributes, "text-anchor")}" font-size="${Number(attribute(attributes, "font-size")) / MM_PER_CELL}"`, text, at)
+        const owner = def.pins.find((pin) => Math.abs(pin.y - p.y / MM_PER_CELL) < 0.01 && Math.abs((name.from + name.to) / 2 - pin.x) < 2 && pin.label === text)
+        if (owner) names.set(owner.id, [name])
+      }
+    }
+    if (p.kind === "Pin") {
+      const pin = def.pins.find((candidate) => candidate.id === p.bind)!
+      const markup = renderToStaticMarkup(createElement(Pin, { x: 0, y: 0, grid: 1, kind: pin.kind, label: pin.label || p.bind, labelAt: pin.labelAt, labelOnly: true }))
+      const [, attributes, text] = /<text\b([^>]*)>([^<]*)</.exec(markup)!
+      names.set(p.bind, [extent(attributes, text, p.x / MM_PER_CELL)])
+    }
     if (p.kind !== "PinHeader") continue
     const header = assemblyHeader(def, p)
     if (header.orientation !== "Vertical") continue

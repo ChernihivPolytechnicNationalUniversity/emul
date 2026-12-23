@@ -6,12 +6,13 @@ import { capsOf, isWired, joystickButtons, readControl, turnControl, type PartSt
 import { layouts } from "@/schematic/boards/layouts"
 import { sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { jumperPatterns, seatedCaps } from "@/schematic/jumper"
+import { slidePackages } from "@/schematic/slide-switch"
 
 const applied = (states: PartStates, patches: Patch[]) => patches.reduce<PartStates>((all,[id,state]) => ({ ...all,[id]: { ...all[id],...state } }),states)
 const draw = (layout: BoardLayout, states: PartStates, contacts = true) => renderToStaticMarkup(createElement(BoardFace,{
   layout,source: sourceFor(layout.models[0]),rotation: 0,px: 9.45,focus: false,selected: false,pick: () => {},select: () => {},states,contacts,change: () => {},
 }))
-const inputs = ["PushButton","SlideSwitch","SolderBridge","ZeroOhmLink","ZeroOhmSelector","SmdLed","UsbConnector","DcConnector"]
+const inputs = ["PushButton","SolderBridge","ZeroOhmLink","ZeroOhmSelector","SmdLed","UsbConnector","DcConnector"]
 
 describe.each(Object.entries(layouts))("%s", (_,layout) => {
   const source = sourceFor(layout.models[0])
@@ -23,6 +24,21 @@ describe.each(Object.entries(layouts))("%s", (_,layout) => {
       expect.soft(readControl(p,source,applied({},patches)),p.ref+" "+next).toBe(next)
       if (isWired(p)) for (const [id] of patches) expect.soft(ids.has(id),p.ref+" writes "+id).toBe(true)
       else expect.soft(ids.has(p.ref),p.ref+" has no electrical model").toBe(false)
+    }
+  })
+
+  it("reads back every position a slide switch is moved to and writes only its own part", () => {
+    for (const p of layout.parts) {
+      if (p.kind !== "SlideSwitch") continue
+      const { positions } = slidePackages[p.package]
+      for (const next of [...Array(positions).keys(),0]) {
+        const patches = turnControl(p,source,{},next)
+        expect.soft(patches.map(([id]) => id)).toEqual([p.bind])
+        expect.soft(ids.has(p.bind)).toBe(true)
+        expect.soft(readControl(p,source,applied({},patches)),p.ref+" "+next).toBe(next)
+      }
+      expect.soft(readControl(p,source,{ [p.bind]: { on: true } }),p.ref+" saved on").toBe(positions-1)
+      expect.soft(readControl(p,source,{ [p.bind]: { on: false } }),p.ref+" saved off").toBe(0)
     }
   })
 

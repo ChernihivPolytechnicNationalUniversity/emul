@@ -1,6 +1,7 @@
 import { CENTRED } from "./text-baseline"
+import { leadShare, leadStarts, rowSpan } from "@/schematic/lead-rows"
 import {
-  mountedPrint, mountedSize, type CrystalForm, type MountedName, type MountedProps,
+  canDiameter, mountedPrint, mountedRows, mountedSize, resonatorPitch, type CrystalForm, type MountedName, type MountedProps,
 } from "@/schematic/mounted-part"
 import { partLayout } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
@@ -37,43 +38,58 @@ function Housing({ kind, part, marked }: Shape) {
   const circle = (feature: string, radius: number, paint: string, stroke = "none") =>
     <circle data-feature={feature} cx={0} cy={0} r={radius*length} fill={paint} stroke={stroke}
       strokeWidth={1} vectorEffect="non-scaling-stroke" />
+  const canRadius = canDiameter(w) / (2 * w)
   if (tier === "silhouette") {
     const tint = coat === metal || coat === paper ? lead : coat ?? (dark ? ink : lead)
-    return can ? circle("case", .48, tint) : box("case", 0, 0, 1, 1, .07, tint)
+    return can ? circle("case", canRadius, tint) : box("case", 0, 0, 1, 1, .07, tint)
   }
   if (can) {
     return <>
       {full && box("base", 0, 0, 1, 1, .15, metal, edge)}
-      {full ? circle("case", .45, coat ?? soft, edge) : circle("case", .47, fill)}
+      {full ? circle("case", canRadius, coat ?? soft, edge) : circle("case", canRadius, fill)}
       {box("band", -.32, 0, .105, .47, .03, lead)}
     </>
   }
   if (pins) {
-    const corner = kind === "Accelerometer" ? -.29 : .29
-    const index = <circle data-feature="index" cx={corner*w} cy={-.29*h} r={.033*length} fill={indexColor} />
+    const bare = kind === "Accelerometer"
+    const rows = mountedRows(kind, w, h, pins)
+    const dotted = kind !== "ResistorArray" && pins > 3
+    const index = dotted && <circle data-feature="index" cx={(bare ? -.29 : .29)*w} cy={-.29*h} r={.033*length} fill={indexColor} />
     if (kind === "Transformer" && !part.resolveLeads) {
       const inset = .218 * length / h
       return <>
-        {pair.map(side => box("bank", 0, side*(.5-inset/4), .87, inset/2, .024, metal))}
+        {pair.map(side => box("bank", 0, side*(.5-inset/4), rowSpan(rows[0])/w, inset/2, .024, metal))}
         {box("case", 0, 0, 1, 1-inset, .06, fill)}
         {full && index}
       </>
     }
+    const rim = .08 * length
     if (!full) return <>
       {box("base", 0, 0, 1, 1, .05, metal)}
-      {box("case", 0, 0, .98, .8, .04, fill)}
+      {bare ? box("case", 0, 0, 1-rim/w, 1-rim/h, .04, fill) : box("case", 0, 0, .98, .8, .04, fill)}
     </>
     return <>
-      {[Math.ceil(pins/2), Math.floor(pins/2)].map((count, side) => {
-        const pitch = (w - .14*length) / count
-        return <g key={side} transform={`rotate(${side*180})`}>
-          {Array.from({ length: count }, (_, i) =>
-            <rect key={i} data-feature="lead" x={(i-(count-1)/2-.29)*pitch} y={-h/2} width={pitch*.58}
-              height={length*.122} rx={length*.012} fill={lead} />)}
-        </g>
-      })}
-      {box("case", 0, 0, 1, 1-.234*length/h, .055, fill, edge)}
+      {rows.map(row => <g key={row.angle} transform={`rotate(${row.angle})`}>
+        {leadStarts(row).map((x, i) =>
+          <rect key={i} data-feature="lead" x={x} y={-row.edge} width={leadShare*row.grid}
+            height={length*(bare ? .045 : .122)} rx={length*.012} fill={lead} />)}
+      </g>)}
+      {bare ? box("case", 0, 0, 1-rim/w, 1-rim/h, .055, fill, edge) : box("case", 0, 0, 1, 1-.234*length/h, .055, fill, edge)}
       {index}
+    </>
+  }
+  if (form === "Metal on base") return <>
+    {full && pair.map(side => box("terminal", side*.469, 0, .062, .149, .018, lead))}
+    {box("base", 0, 0, .877, 1, .06, ink)}
+    {box("case", 0, 0, .838, .99, .46, coat ?? metal, edge)}
+    {box("seam", 0, 0, .704, .713, .46, "none", lead)}
+  </>
+  if (form === "Ceramic") {
+    const pitch = resonatorPitch(w, h) / w
+    return <>
+      {box("base", 0, 0, 1, 1, .08, soft, edge)}
+      {full && pair.flatMap(side => [-1, 0, 1].map(place => box("terminal", place*pitch, side*.45, .32*pitch, .1, .018, lead)))}
+      {box("case", 0, 0, .92, .8, .11, coat ?? metal, lead)}
     </>
   }
   if (form === "Cylindrical") return <>
@@ -85,9 +101,8 @@ function Housing({ kind, part, marked }: Shape) {
     const radius = form === "Metal" ? .46 : .11
     return <>
       {box("case", 0, 0, 1, 1, radius, coat ?? metal, edge)}
-      {kind === "Inductor" ? circle("core", .31, lead) : form === "Ceramic" ?
-        box("electrode", 0, 0, .2, .91, .02, coat ? lead : metal) : box("seam", 0, 0, .84, .72, radius, "none", lead)}
-      {full && pair.map(side => box("terminal", side*.424, 0, .075, .32, .018, lead))}
+      {kind === "Inductor" ? circle("core", .31, lead) : box("seam", 0, 0, .84, .72, radius, "none", lead)}
+      {full && form !== "Metal" && pair.map(side => box("terminal", side*.424, 0, .075, .32, .018, lead))}
     </>
   }
   const banded = kind === "ChipDiode" || kind === "TantalumCapacitor" || kind === "PolarisedCapacitor"

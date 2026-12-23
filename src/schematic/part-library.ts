@@ -80,5 +80,5 @@ export type AssemblyName = typeof assemblyNames[number]
 export const fieldGroups = {
   ...sharedParts,
   Symbols: ["IcSymbol"],
-  Assemblies: ["BoardAssembly"] as AssemblyName[],
+  Assemblies: ["ModuleAssembly", "BoardAssembly"] as AssemblyName[],
 } as const

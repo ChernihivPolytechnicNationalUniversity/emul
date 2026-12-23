@@ -1,6 +1,7 @@
 import { CENTRED } from "./text-baseline"
 import { type Tier } from "@/schematic/detail"
-import { icBanks, icIndex, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
+import { icBanks, icBumps, icIndex, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
+import { leadShare, leadStarts, rowSpan } from "@/schematic/lead-rows"
 import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 
@@ -9,6 +10,10 @@ const rim = "var(--border)"
 const lead = "var(--muted-foreground)"
 const finishes = { Ink: "var(--foreground)", Silver: metal, Ivory: "var(--background)" }
 const edges = [-1, 1]
+const tabbedCases = {
+  "SOT-223": { tab: .46, lead: .108, top: -.25, bottom: .25 },
+  DPAK: { tab: .77, lead: .116, top: -.391, bottom: .224 },
+}
 
 type IcPackageProps = {
   part: IcPackageSpec
@@ -26,13 +31,14 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
   const size = Math.min(w, h)
   const fill = finishes[color]
   const dot = icIndex(part)
-  const index = <circle data-feature="index" cx={dot.x} cy={dot.y} r={dot.r} fill={lead} />
+  const index = dot && <circle data-feature="index" cx={dot.x} cy={dot.y} r={dot.r} fill={lead} />
   if (tier === "silhouette") return <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.05*size} fill={fill} />
   if (layout === "DIP socket") {
     const pitch = icPackagePitch(part)
     const pinWidth = Math.min(1, pitch * .4)
+    const socket = icPackageSize(part)
     return <>
-      <rect data-feature="socket" x={-w/2-.25} y={-h/2-1.35} width={w+.5} height={h+2.7} rx={.48} fill="var(--secondary)" stroke={rim} vectorEffect="non-scaling-stroke" />
+      <rect data-feature="socket" x={-socket.width/2} y={-socket.height/2} width={socket.width} height={socket.height} rx={.48} fill="var(--secondary)" stroke={rim} vectorEffect="non-scaling-stroke" />
       {full && edges.map(side => <g key={side} transform={`translate(0 ${side*(h/2+.63)})`}>
         {Array.from({ length: 14 }, (_, i) =>
           <rect key={i} data-feature="lead" x={(i-6.5)*pitch-pinWidth/2} y={-.44} width={pinWidth} height={.88} rx={.12} fill={metal} stroke={rim} vectorEffect="non-scaling-stroke" />)}
@@ -43,32 +49,39 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
   }
   if (layout === "DPAK" || layout === "SOT-223") {
     const dpak = layout === "DPAK"
+    const shape = tabbedCases[layout]
+    const pitch = icPackagePitch(part), width = shape.lead * w
+    const hidden = .01, from = shape.bottom - hidden
     return <>
-      <rect data-feature="tab" x={w*(dpak?-.41:-.26)} y={-h/2} width={w*(dpak?.82:.52)} height={h*(dpak?.19:.26)} rx={size*.02} fill={metal} stroke={lead} vectorEffect="non-scaling-stroke" />
-      {full ? [-1, 0, 1].map(side => {
-        const stub = dpak && side === 0
-        const length = stub ? .087 : dpak ? .25 : .26
-        const width = w*(dpak?.145:.14)
-        return <rect key={side} data-feature="lead" x={side*w*.35-width/2} y={h*(stub?.2465:.5-length)} width={width} height={h*length}
+      <rect data-feature="tab" x={-shape.tab*w/2} y={-h/2} width={shape.tab*w} height={h*(.5+shape.top+hidden)} rx={size*.02} fill={metal} stroke={lead} vectorEffect="non-scaling-stroke" />
+      {full ? [-1, 0, 1].map(side =>
+        <rect key={side} data-feature="lead" x={side*pitch-width/2} y={h*from} width={width} height={h*(dpak && !side ? .087 : .5-from)}
           rx={size*.018} fill={dpak?metal:lead} stroke={dpak?lead:rim} vectorEffect="non-scaling-stroke" />
-      }) : <rect data-feature="bank" x={-w*.43} y={h*.24} width={w*.86} height={h*.26} fill={metal} />}
-      <rect data-feature="case" x={-w/2} y={h*(dpak?-.3605:-.255)} width={w} height={h*(dpak?.625:.51)} rx={size*.05} fill={fill} stroke={rim} vectorEffect="non-scaling-stroke" />
+      ) : <rect data-feature="bank" x={-pitch-width/2} y={h*from} width={2*pitch+width} height={h*(.5-from)} fill={metal} />}
+      <rect data-feature="case" x={-w/2} y={h*shape.top} width={w} height={h*(shape.bottom-shape.top)} rx={size*.05} fill={fill} stroke={rim} vectorEffect="non-scaling-stroke" />
+    </>
+  }
+  if (layout === "Bumps") {
+    const { pitch, bumps } = icBumps(part)
+    return <>
+      <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.055*size} fill={fill} stroke={full ? rim : "none"} vectorEffect="non-scaling-stroke" />
+      {full && bumps.map(({ x, y }) => <circle key={x + "/" + y} data-feature="lead" cx={x} cy={y} r={leadShare*pitch/2} fill={lead} opacity={.35} />)}
       {index}
     </>
   }
-  const bare = layout === "Leadless"
-  const four = layout !== "Two sides"
+  const bare = layout === "Leadless" || layout === "Leadless two sides"
+  const four = layout === "Leadless" || layout === "Four sides"
   const reach = size * (bare ? .08 : full ? .234 : .218)
   const inset = layout === "Four sides" ? Math.min(2,reach) : reach
   const width = w - (four ? inset : 0), height = h - inset
   return <>
-    {icBanks(part).map(({ count, angle, pitch, edge }) => full ?
-      <g key={angle} transform={`rotate(${angle})`}>
-        {Array.from({ length: count }, (_, i) =>
-          <rect key={i} data-feature="lead" x={(i-(count-1)/2-.29)*pitch} y={-edge} width={pitch*.58} height={bare ? size*.045 : inset*.52} rx={.012*size} fill={lead} />
+    {icBanks(part).map(row => full ?
+      <g key={row.angle} transform={`rotate(${row.angle})`}>
+        {leadStarts(row).map((x, i) =>
+          <rect key={i} data-feature="lead" x={x} y={-row.edge} width={leadShare*row.grid} height={bare ? size*.045 : inset*.52} rx={.012*size} fill={lead} />
         )}
       </g> :
-      <rect key={angle} data-feature="bank" transform={`rotate(${angle})`} x={-count*pitch/2} y={-edge} width={count*pitch} height={inset/2} rx={.024*size} fill={metal} />
+      <rect key={row.angle} data-feature="bank" transform={`rotate(${row.angle})`} x={-rowSpan(row)/2} y={-row.edge} width={rowSpan(row)} height={inset/2} rx={.024*size} fill={metal} />
     )}
     <rect data-feature="case" x={-width/2} y={-height/2} width={width} height={height} rx={.055*size} fill={fill}
       stroke={full ? rim : "none"} vectorEffect="non-scaling-stroke" />

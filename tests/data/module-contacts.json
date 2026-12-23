@@ -1,0 +1,14 @@
+{
+  "usb-uart-ch340g": {
+    "size": [18, 7],
+    "pins": [["5V",18,1,"right"],["VCC",18,2,"right"],["3V3",18,3,"right"],["TXD",18,4,"right"],["RXD",18,5,"right"],["GND",18,6,"right"]]
+  },
+  "usb-uart-cp2102": {
+    "size": [17, 7],
+    "pins": [["DTR",17,1,"right"],["RXD",17,2,"right"],["TXD",17,3,"right"],["5V",17,4,"right"],["GND",17,5,"right"],["3V3",17,6,"right"]]
+  },
+  "usb-uart-ft232rl": {
+    "size": [14, 7],
+    "pins": [["DTR",0,1,"left"],["RXD",0,2,"left"],["TXD",0,3,"left"],["VCC",0,4,"left"],["CTS",0,5,"left"],["GND",0,6,"left"]]
+  }
+}

@@ -139,7 +139,7 @@ describe("the gate refuses", () => {
     ["a pad drawn twice",[header],{ ...threeOnJ1,headers: { J1: vertical([1,2,2]) } },/Duplicate pad J1-2/],
     ["a header the board does not describe",[header],{},/Unknown header J1/],
     ["a header the layout leaves out",[],threeOnJ1,/Missing connections J1/],
-    ["a ribbon tab in place of a header",[{ ref: "base:P15",kind: "TemporaryRibbon",...at(12,24) }],{ headers: { P15: horizontal([1],[2]) },pins: [1,2].map(n => pinOn("P15",n)) },/Unexpected connector base:P15/],
+    ["a ribbon tab in place of a header",[{ ref: "base:P15",kind: "TemporaryRibbon",...at(12,22) }],{ headers: { P15: horizontal([1],[2]) },pins: [1,2].map(n => pinOn("P15",n)) },/Unexpected connector base:P15/],
     ["rows of unequal length",[header],{ ...threeOnJ1,headers: { J1: vertical([1,2],[3]) } },/rectangular/],
     ["a contact off the grid",[{ ...header,x: 4.2*cell }],threeOnJ1,/Off-grid contact J1-3/],
     ["a contact off the board",[{ ...header,...at(4,1) }],threeOnJ1,/off-board contact J1-3/],

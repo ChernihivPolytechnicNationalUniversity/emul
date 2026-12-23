@@ -1,8 +1,8 @@
 import { boxCorners, inkInside, overhang, outsideBy, penetration, type OrientedBox, type Point } from "@/schematic/oriented-box"
 import { outlinePieces, outlinePoints } from "@/schematic/outline-points"
 import { partLayout } from "@/schematic/part-label"
-import { arrayFault, leadFault, markingFault, nearestCase } from "@/schematic/part-standard"
-import { isMounted } from "@/schematic/mounted-part"
+import { caseFault, markingFault, type DrawnCase } from "@/schematic/part-standard"
+import { buttonPackages } from "@/schematic/push-button"
 import type { ComponentDef } from "@/schematic/types"
 import { MODULE_MM } from "./core-module"
 import { partBody } from "./focus"
@@ -11,7 +11,7 @@ import { boardMarks, type BoardPrint } from "./printing"
 import { workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 
-export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap"
+export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap"
 export type StandardFault = { rule: StandardRule; ref: string; detail: string }
 
 const contact = .05
@@ -25,6 +25,14 @@ const designators: Partial<Record<Placement["kind"],RegExp>> = {
   ChipCapacitor: /^C[A-Z]?\d+$/, PolarisedCapacitor: /^P?C[A-Z]?\d+$/, TantalumCapacitor: /^P?C[A-Z]?\d+$/, ElectrolyticCan: /^P?C[A-Z]?\d+$/,
   FerriteBead: /^(?:FB|L)\d+$/, Inductor: /^L\d+$/, Transformer: /^(?:T|U)\d+$/, Fuse: /^F\d+$/, EsdSuppressor: /^(?:D|ESD|U)\d+$/,
   Varistor: /^(?:RV|Z)\d+$/, ChipDiode: /^(?:D|CR)\d+$/, Transistor: /^(?:Q|T)\d+$/, Crystal: /^(?:Y|X|Q)\d+$/, Accelerometer: /^U\d+$/,
+}
+
+function drawnCase(p: Placement): DrawnCase | undefined {
+  if (p.kind === "PushButton") {
+    const { width,height,leads } = buttonPackages[p.package]
+    return { width,height,pins: leads }
+  }
+  if ("width" in p) return { ...p,height: p.height || p.width }
 }
 
 function reservedBoxes(model: string, area: Reservation): OrientedBox[] {
@@ -99,19 +107,9 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef): Standard
     if ((p.angle ?? 0) % 45) fault("angle",p.ref,String(p.angle))
     const name = p.ref.split(/[:.]/).at(-1)!
     if (designators[p.kind]?.test(name) === false) fault("designator",p.ref,p.kind)
-    if (isMounted(p.kind) && "width" in p) {
-      const height = "height" in p && p.height || p.width
-      const size = nearestCase(p.kind,p.width,height)
-      if (size && !size.standard) fault("case",p.ref,`${p.kind} ${p.width} × ${height}, nearest ${size.name}`)
-    }
-    if (p.kind === "ResistorArray") {
-      const terminals = arrayFault(p.width,p.height!,p.pins!)
-      if (terminals) fault("leads",p.ref,terminals)
-    }
-    if (p.kind === "IcPackage") {
-      const leads = leadFault(p)
-      if (leads) fault("leads",p.ref,leads)
-    }
+    const drawn = drawnCase(p)
+    const odd = drawn && caseFault(p.kind,drawn)
+    if (odd) fault(odd.rule,p.ref,odd.detail)
     if ("print" in p && p.print && "first" in p.print && "width" in p) {
       const wrong = markingFault(p.kind,p.width,"height" in p && p.height || p.width,p.print)
       if (wrong) fault("marking",p.ref,wrong)

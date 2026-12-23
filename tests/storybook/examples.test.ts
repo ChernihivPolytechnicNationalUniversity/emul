@@ -31,7 +31,7 @@ const populated: Record<string,string> = {
   "field-indicators-smdled--arduino-nano":"arduino-nano",
 }
 
-const padded = new Set(["field-assemblies-boardassembly", "field-boards-pcb", "field-contacts-pin", "field-contacts-pinheader"])
+const padded = new Set(["field-assemblies-boardassembly", "field-assemblies-moduleassembly", "field-boards-pcb", "field-contacts-pin", "field-contacts-pinheader"])
 const comparisons: Record<string, string> = {
   "field-contacts-pin": "figure svg",
   "field-contacts-pinheader": "svg[data-header]",

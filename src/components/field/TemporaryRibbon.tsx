@@ -1,5 +1,5 @@
 import { X_CENTRED } from "./text-baseline"
-import { PITCH } from "@/schematic/components/open746i-c-art"
+import { MM_PER_CELL as PITCH } from "@/schematic/usb-connectors"
 import { placedText } from "@/schematic/geometry"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import type { PinDef } from "@/schematic/types"

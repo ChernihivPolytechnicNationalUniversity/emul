@@ -122,7 +122,7 @@ export default readLayout({
     { ref: "base:Power1", kind: "DcConnector", x: 32.13, y: 5.2, bind: "DC" },
     { ref: "base:USB", kind: "UsbConnector", x: 123.45, y: 1.6, bind: "USB" },
     { ref: "core:USB.J1", kind: "UsbConnector", x: 62.2, y: 96.65, bind: "MUSB" },
-    { ref: "base:U1", kind: "IcPackage", x: 123.75, y: 19.1, width: 5.7, height: 5.7, pins: 28, layout: "Leadless", angle: 180, print: { first: "CP2102" } },
+    { ref: "base:U1", kind: "IcPackage", x: 123.75, y: 19.1, width: 5, height: 5, pins: 28, layout: "Leadless", angle: 180, print: { first: "CP2102" } },
     { ref: "core:U1", kind: "IcPackage", x: 62.2, y: 48.8, width: 26, height: 26, pins: 176, layout: "Four sides", angle: 225, print: { first: "STM32F746IGT6" } },
     { ref: "base:C1", kind: "ChipCapacitor", x: 163.95, y: 33.1, width: 1.6, height: .9 },
     { ref: "base:C2", kind: "ChipCapacitor", x: 130.8, y: 17.05, width: 1.6, height: .9 },

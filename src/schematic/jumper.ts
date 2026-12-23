@@ -13,6 +13,7 @@ export type JumperPattern = keyof typeof jumperPatterns
 export type PostLabels = readonly string[]
 
 const lane = .7
+export const POST_NAME_MM = 1.1
 
 export function postLegends(pattern: JumperPattern, labels: PostLabels, pitch: number, size: number, mirror = false, angle = 0) {
   if (!Number.isFinite(size) || size <= 0) throw new RangeError("Invalid post label size")

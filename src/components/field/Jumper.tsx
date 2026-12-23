@@ -1,6 +1,6 @@
 import { CENTRED } from "./text-baseline"
 import { type Tier } from "@/schematic/detail"
-import { jumperExtent, jumperLayout, jumperPatterns, postLegends, toggleJumper, type JumperPattern, type PostLabels } from "@/schematic/jumper"
+import { POST_NAME_MM, jumperExtent, jumperLayout, jumperPatterns, postLegends, toggleJumper, type JumperPattern, type PostLabels } from "@/schematic/jumper"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import type { PinDef } from "@/schematic/types"
@@ -27,7 +27,7 @@ const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
 const body = "color-mix(in oklch, var(--foreground) 76%, var(--card))"
 const shell = "M-.775 -.43H-.28C-.12 -.43 -.12 -.33 0 -.33S.12 -.43 .28 -.43H.775Q.935 -.43 .935 -.27V.27Q.935 .43 .775 .43H.28C.12 .43 .12 .33 0 .33S-.12 .43 -.28 .43H-.775Q-.935 .43 -.935 .27V-.27Q-.935 -.43 -.775 -.43Z"
 
-export function Jumper({ pattern, value: fitted, tier, pitch = 2.54, angle = 0, contacts, selected, onSelect, onChange, mirror, label, postLabels, postLabelSize = 1.1, viewRotation = 0 }: JumperProps) {
+export function Jumper({ pattern, value: fitted, tier, pitch = 2.54, angle = 0, contacts, selected, onSelect, onChange, mirror, label, postLabels, postLabelSize = POST_NAME_MM, viewRotation = 0 }: JumperProps) {
   const { posts, pairs } = jumperLayout(pattern, fitted, pitch)
   const full = tier === "full"
   const tiny = tier === "silhouette"

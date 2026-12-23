@@ -1,5 +1,6 @@
 import { GRID, orientationOf, orientPin, pinPoint, type Point } from "./geometry"
 import { partsOnTheLattice, uprightOnTheLattice } from "./migrate-lattice"
+import { boardsAsLaidOut, underFormerBoards } from "./migrate-boards"
 import { BOARD_IN_1_28, RENUMBERED_SINCE_1_28 } from "./migrate-open746i-c"
 import { pinsAsTheyAreNow, retiredPinsInLegacy } from "./migrate-pins"
 import { wiresAsSegments } from "./migrate-wires"
@@ -34,7 +35,9 @@ const legacySteps: ((doc: LegacySchematic) => LegacyUpgrade)[] = [open746Headers
 
 export const SEGMENTS_VERSION = legacySteps.length + 2
 
-const segmentSteps: ((doc: Schematic) => Upgrade)[] = [pinsAsTheyAreNow]
+const segmentSteps: ((doc: Schematic) => Upgrade)[] = [(doc) => underFormerBoards(doc.objects, () => pinsAsTheyAreNow(doc)), boardsAsLaidOut]
+
+const stepsAfterFreezing = segmentSteps.slice(1)
 
 export const SCHEMATIC_VERSION = SEGMENTS_VERSION + segmentSteps.length
 
@@ -50,7 +53,7 @@ export const stamped = (doc: Schematic): VersionedSchematic => ({ ...doc, versio
 
 export function legacyUpgraded(doc: SavedSchematic | LegacySchematic): LegacyUpgrade {
   const from = versionOf(doc)
-  return withLibrary(doc.library, () => {
+  return withLibrary(doc.library, () => underFormerBoards(doc.objects, () => {
     const notes: string[] = []
     let now = doc as LegacySchematic
     for (const step of legacySteps.slice(from - 1)) {
@@ -59,7 +62,7 @@ export function legacyUpgraded(doc: SavedSchematic | LegacySchematic): LegacyUpg
       notes.push(...next.notes)
     }
     return { doc: now, notes }
-  })
+  }))
 }
 
 export function upgraded(doc: SavedSchematic | Schematic): Upgrade {
@@ -67,20 +70,23 @@ export function upgraded(doc: SavedSchematic | Schematic): Upgrade {
   if (from >= SCHEMATIC_VERSION) return { doc: withLibrary(doc.library, () => inNormalForm(doc as Schematic)), notes: [] }
   return withLibrary(doc.library, () => {
     const notes: string[] = []
-    let now: Schematic
+    let now = doc as Schematic
+    let steps = segmentSteps.slice(from - SEGMENTS_VERSION)
     if (from < SEGMENTS_VERSION) {
-      const legacy = legacyUpgraded(doc as SavedSchematic)
-      const unplugged = retiredPinsInLegacy(legacy.doc)
-      const frozen = wiresAsSegments(unplugged.doc)
-      notes.push(...legacy.notes, ...unplugged.notes, ...frozen.notes)
+      const frozen = underFormerBoards(doc.objects, () => {
+        const legacy = legacyUpgraded(doc as SavedSchematic)
+        const unplugged = retiredPinsInLegacy(legacy.doc)
+        notes.push(...legacy.notes, ...unplugged.notes)
+        return wiresAsSegments(unplugged.doc)
+      })
+      notes.push(...frozen.notes)
       now = frozen.doc
-    } else {
-      now = doc as Schematic
-      for (const step of segmentSteps.slice(from - SEGMENTS_VERSION)) {
-        const next = step(now)
-        now = next.doc
-        notes.push(...next.notes)
-      }
+      steps = stepsAfterFreezing
+    }
+    for (const step of steps) {
+      const next = step(now)
+      now = next.doc
+      notes.push(...next.notes)
     }
     return { doc: stamped(inNormalForm(now)), notes }
   })

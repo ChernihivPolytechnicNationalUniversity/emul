@@ -4,10 +4,11 @@ import { expect, it } from "vitest"
 import { TemporaryRibbon } from "@/components/field/TemporaryRibbon"
 import { ribbonBounds } from "@/schematic/boards/temporary-ribbon"
 import { open746ic } from "@/schematic/components/open746i-c"
-import { PITCH } from "@/schematic/components/open746i-c-art"
+import { MM_PER_CELL as PITCH } from "@/schematic/usb-connectors"
 import type { HeaderRotation } from "@/schematic/pin-header"
 
 const pins = open746ic.pins.filter(p => p.connector === "P15")
+const firstRow = Math.min(...pins.map(p => p.y))
 const render = (rotation: HeaderRotation, px: number) => renderToStaticMarkup(createElement(TemporaryRibbon, {
   pins: pins.toReversed(), px, rotation, selected: "P15-35", onSelect: () => {},
 }))
@@ -35,7 +36,7 @@ it.each([0,90,180,270] as const)("P15 at %i° keeps the LCD and touch assignment
     const x = Number(attributes.match(/\bx="([^"]+)"/)?.[1])
     const y = Number(attributes.match(/\by="([^"]+)"/)?.[1])
     expect.soft(x,id).toBeCloseTo(pin.x)
-    expect.soft(y,id).toBeCloseTo(pin.y + (pin.y === 55 ? -.51 : .51))
+    expect.soft(y,id).toBeCloseTo(pin.y + (pin.y === firstRow ? -.51 : .51))
     const angle = Number(attributes.match(/rotate\((-?\d+)/)?.[1] ?? 0)
     expect.soft((rotation+angle+360)%360,id).toBe(rotation%180 ? 270 : 0)
   }

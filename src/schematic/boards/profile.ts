@@ -1,6 +1,7 @@
 import { boardOutline, boardProfiles } from "./pcb-examples"
-import { cut, pcb } from "@/schematic/pcb"
+import { cut, pcb, roundedBox } from "@/schematic/pcb"
 import type { BoardLayout } from "./layout"
+import { moduleProfiles } from "./module-profiles"
 
 export const profiles: Record<string, keyof typeof boardProfiles> = {
   "arduino-uno": "Arduino Uno", "arduino-nano": "Arduino Nano", "weact-blackpill-f411": "Black Pill",
@@ -9,11 +10,16 @@ export const profiles: Record<string, keyof typeof boardProfiles> = {
 }
 
 export function cornerOf({ models }: BoardLayout) {
+  if (Object.hasOwn(moduleProfiles,models[0])) return moduleProfiles[models[0]].corner
   const profile = boardProfiles[profiles[models[0]]]
   return "corner" in profile ? profile.corner : undefined
 }
 
 export function workingProfile({ width, height, models, mounts }: BoardLayout) {
+  if (Object.hasOwn(moduleProfiles,models[0])) {
+    const { corner, openings } = moduleProfiles[models[0]]
+    return pcb(width,height,openings,roundedBox(width,height,corner))
+  }
   const key = profiles[models[0]]
   const source = boardProfiles[key]
   const extra = (width-source.width)/2

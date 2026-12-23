@@ -2,7 +2,7 @@ import type { Tier } from "./detail.ts"
 import { box, disc, measured, paint, type PartShape } from "./part-shape.ts"
 import { caseSizes } from "./part-standard.ts"
 
-const [flange] = caseSizes.SealedProbe["JSN-SR04T"]
+const { width: flange } = caseSizes.SealedProbe["JSN-SR04T"]
 const bodyRadius = 11
 const faceRadius = 9.2
 const cableWidth = 4

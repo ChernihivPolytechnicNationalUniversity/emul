@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { layouts as boards } from "../../src/schematic/boards/layouts"
+import { moduleLayouts } from "../../src/schematic/boards/module-layouts"
 import { expect, it } from "vitest"
 import { assemblyNames, fieldGroups, sharedParts } from "../../src/schematic/part-library"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
@@ -24,6 +25,16 @@ for (const key of Object.keys(boards) as (keyof typeof boards)[]) {
   it("matches every top-side designator and library component on " + key, () => {
     expect(Object.fromEntries(parts.map(p => [p.ref,p.kind]))).toEqual(inventory)
   })
+}
+
+const moduleSlugs: Record<keyof typeof moduleLayouts,string> = {
+  "usb-uart-ch340g": "ch-340-g", "usb-uart-cp2102": "cp-2102", "usb-uart-ft232rl": "ft-232-rl",
+}
+for (const key of Object.keys(moduleLayouts) as (keyof typeof moduleLayouts)[]) {
+  const { models, parts } = moduleLayouts[key]
+  const inventory: Record<string,string> = JSON.parse(readFileSync(new URL("../sim/modules/" + key + ".json",import.meta.url),"utf8"))
+  layouts["field-assemblies-moduleassembly--" + moduleSlugs[key]] = { models, parts: ["PCB",...parts.map(p => p.kind)] }
+  for (const model of models) reviewedParts.set(model,["PCB",...Object.values(inventory)])
 }
 
 it("publishes each Field component once in its functional group and keeps assemblies separate", () => {

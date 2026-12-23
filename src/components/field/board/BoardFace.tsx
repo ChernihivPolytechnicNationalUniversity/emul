@@ -78,8 +78,9 @@ type CapsProps = Selection & {
 
 function Caps({ source, part, tier, rotation, reading, marks, turn, pin, pick }: CapsProps) {
   const { pattern, links, angle, mirror, postLabels, postLabelSize } = part
-  const contacts = Object.fromEntries(!marks ? [] : links.flatMap((link,i) => {
-    const contact = source.pins.find(p => p.id === postPins.get(link))
+  const pinOf = (id: string | undefined) => source.pins.find(p => p.id === id)
+  const contacts = Object.fromEntries(!marks ? [] : part.posts ? part.posts.map((id,i) => [i+1,pinOf(id)!]) : links.flatMap((link,i) => {
+    const contact = pinOf(postPins.get(link))
     return contact ? [[pattern === "Double" ? i+3 : 2, contact]] : []
   }))
   return <Jumper {...{ pattern, angle, mirror, postLabels, postLabelSize, tier, contacts }} value={capsOf(reading)} viewRotation={rotation}

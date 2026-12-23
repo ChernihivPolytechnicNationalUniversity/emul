@@ -1,18 +1,18 @@
 import { drawsAsField } from "@/schematic/fields"
-import { partBox, printedBox } from "@/schematic/printed-text"
+import { PIN_NAME_CELLS, PIN_NAME_OFFSET_CELLS, partBox, printedBox } from "@/schematic/printed-text"
 import { DIR, intersects, objectPins, orientationOf, orientPin, orientOffset, placedText, UPRIGHT, unorientOffset, type Direction, type Orientation, type PlacedPin, type Point } from "@/schematic/geometry"
 import { boardLayoutOf } from "@/schematic/boards/seal"
 import { getDef } from "@/schematic/registry"
 import type { BodyShape, ComponentDef, Fill, PlacedObject } from "@/schematic/types"
 import { entersBox } from "@/schematic/wires/segment"
 
-export const PIN_LABEL_CELLS = 0.4
+export const PIN_LABEL_CELLS = PIN_NAME_CELLS
 export const MAX_PIN_LABEL_CELLS = 0.8
 
 export const MONO_ADVANCE_EM = 0.6
 export const KNOCKOUT_OPACITY = 0.8
 
-const LABEL_OFFSET_CELLS = 0.45
+const LABEL_OFFSET_CELLS = PIN_NAME_OFFSET_CELLS
 const MARKER_CLEARANCE_CELLS = 0.25
 const KNOCKOUT_PAD_EM = 0.15
 const KNOCKOUT_FADE_EM = 0.5

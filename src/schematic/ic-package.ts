@@ -1,7 +1,9 @@
 import { leadedTier, type Tier } from "./detail.ts"
+import { facingRows, type LeadRow } from "./lead-rows.ts"
 import { printLines, printScale, rotatedSize, type CasePrint } from "./part-label.ts"
+import { standardCase } from "./part-standard.ts"
 
-export const icLayouts = ["Two sides", "Four sides", "Leadless", "DIP socket", "SOT-223", "DPAK"] as const
+export const icLayouts = ["Two sides", "Four sides", "Leadless", "Leadless two sides", "Bumps", "DIP socket", "SOT-223", "DPAK"] as const
 export const icColors = ["Ink", "Silver", "Ivory"] as const
 
 export type IcPackageSpec = {
@@ -13,12 +15,14 @@ export type IcPackageSpec = {
 }
 
 export const icPackageExamples = {
-  "Black Pill U1": { layout: "Leadless", width: 7.6, height: 7.6, pins: 48 },
-  "Core746I U1": { layout: "Four sides", width: 26.6, height: 26.6, pins: 176 },
+  "Black Pill U1": { layout: "Leadless", width: 7, height: 7, pins: 48 },
+  "Core746I U1": { layout: "Four sides", width: 26, height: 26, pins: 176 },
   "Netduino U5": { layout: "Two sides", width: 10.2, height: 7.8, pins: 28 },
-  "Uno ZU4": { layout: "DIP socket", width: 35.5, height: 6.4, pins: 28 },
-  "Uno U1": { layout: "SOT-223", width: 6.5, height: 6.8, pins: 3 },
-  "Netduino U1": { layout: "DPAK", width: 6.6, height: 9.6, pins: 3 },
+  "Nucleo U6": { layout: "Leadless two sides", width: 3, height: 3, pins: 6 },
+  "Discovery U8": { layout: "Bumps", width: 1.44, height: 1.94, pins: 11 },
+  "Uno ZU4": { layout: "DIP socket", width: 34.67, height: 7.24, pins: 28 },
+  "Uno U1": { layout: "SOT-223", width: 6.5, height: 7, pins: 3 },
+  "Netduino U1": { layout: "DPAK", width: 6.54, height: 9.91, pins: 3 },
 } as const satisfies Record<string, IcPackageSpec>
 
 export function icPinCount(layout: IcPackageSpec["layout"], pins: number) {
@@ -33,35 +37,52 @@ export function icPackageSize({ layout, width, height, pins, color = "Ink" }: Ic
     !Number.isInteger(pins) || pins < 2 || pins > 208 || pins !== icPinCount(layout, pins)) {
     throw new RangeError("Invalid IC package, dimensions, finish or pin count")
   }
-  return layout === "DIP socket" ? { width: width + .5, height: (height * 10 + 27) / 10 } : { width, height }
+  return layout === "DIP socket" ? { width: width + .76, height: height + 2.92 } : { width, height }
 }
 
 const maxLeadsPerEdge = 16
-export const leadlessReach = .87
+const leadlessReach = .87
 
 export function icDrawnLeads({ layout, pins }: IcPackageSpec) {
   return layout === "Four sides" ? Math.min(pins, 4 * maxLeadsPerEdge) : pins
 }
 
-export function icBanks(part: IcPackageSpec) {
-  const { layout, width, height } = part
-  const leads = icDrawnLeads(part)
-  const sides = layout === "Two sides" ? 2 : 4
+const standardPitch = (part: IcPackageSpec) => standardCase("IcPackage", part)?.entry.pitch
+
+export function icBanks(part: IcPackageSpec): LeadRow[] {
+  const { layout, width, height, pins } = part
   const length = Math.min(width, height)
-  return Array.from({ length: Math.min(sides, leads) }, (_, index) => {
-    const count = Math.floor(leads / sides) + Number(index < leads % sides)
-    const lateral = sides === 4 && index % 2 === 1
+  const standard = standardPitch(part)
+  if (layout === "Two sides" || layout === "Leadless two sides") return facingRows(pins, height, width - .14 * length, standard)
+  const leads = icDrawnLeads(part)
+  return Array.from({ length: Math.min(4, leads) }, (_, index) => {
+    const count = Math.floor(leads / 4) + Number(index < leads % 4)
+    const lateral = index % 2 === 1
     const across = lateral ? height : width
-    const spread = across - (sides === 4 ? .38 : .14) * length
+    const spread = across - .38 * length
     const span = layout === "Leadless" ? Math.max(spread, Math.min(across * leadlessReach, count * .5)) : spread
-    return { count, angle: index * 360 / sides, pitch: span / count, edge: (lateral ? width : height) / 2 }
+    const pitch = standard ? standard * (pins / 4 - 1) / (leads / 4 - 1) : span / count
+    return { count, angle: index * 90, pitch, grid: pitch, edge: (lateral ? width : height) / 2 }
   })
 }
 
+export function icBumps(part: IcPackageSpec) {
+  const { width, height, pins } = part
+  const columns = Math.min(pins, Math.max(1, Math.round(Math.sqrt(pins * width / height))))
+  const rows = Math.ceil(pins / columns)
+  const pitch = standardPitch(part) ?? Math.min(width / columns, height / rows)
+  const at = (place: number) => ({ x: (place % columns - (columns - 1) / 2) * pitch, y: (Math.floor(place / columns) - (rows - 1) / 2) * pitch })
+  const places = Array.from({ length: columns * rows }, (_, place) => at(place))
+  return { pitch, first: places[0], bumps: places.slice(places.length - pins) }
+}
+
+export const tabbed = (layout: IcPackageSpec["layout"]) => layout === "DPAK" || layout === "SOT-223"
+
 export function icPackagePitch(part: IcPackageSpec) {
   if (part.layout === "DIP socket") return Math.min(2.54, part.width / 13.4)
-  if (part.layout === "DPAK" || part.layout === "SOT-223") return .35 * part.width
-  return Math.min(...icBanks(part).map(row => row.pitch))
+  if (tabbed(part.layout)) return .353 * part.width
+  if (part.layout === "Bumps") return icBumps(part).pitch
+  return Math.min(...icBanks(part).map(row => row.grid))
 }
 
 export function icPackageTier(part: IcPackageSpec, pxPerMm: number): Tier {
@@ -69,15 +90,18 @@ export function icPackageTier(part: IcPackageSpec, pxPerMm: number): Tier {
 }
 
 export function icIndex(part: IcPackageSpec) {
-  const { width, height, layout } = part
+  const { width, height, layout, pins } = part
   const size = Math.min(width, height)
   if (layout === "DIP socket") return { x: -width / 2 + Math.min(1.75, width * .15), y: 0, r: Math.min(.58, size * .1) }
-  if (layout === "DPAK" || layout === "SOT-223") return { x: -.29 * width, y: .14 * height, r: .033 * size }
-  return { x: (layout === "Two sides" ? .29 : -.29) * width, y: -.29 * height, r: .033 * size }
+  if (tabbed(layout) || layout === "Two sides" && pins === 3) return
+  if (layout === "Bumps") return { ...icBumps(part).first, r: .05 * size }
+  return { x: (layout === "Four sides" || layout === "Leadless" ? -.29 : .29) * width, y: -.29 * height, r: .033 * size }
 }
 
 function clearOfIndex(part: IcPackageSpec, mirror: boolean, text: { width: number; height: number; x: number; y: number; angle: number }) {
-  const { x, y, r } = icIndex(part)
+  const dot = icIndex(part)
+  if (!dot) return 1
+  const { x, y, r } = dot
   const turn = text.angle * Math.PI / 180
   const dx = (mirror ? -x : x) - text.x, dy = y - text.y
   const along = Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn)), across = Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn))
@@ -91,7 +115,7 @@ export function icPackagePrint(part: IcPackageSpec, mark: CasePrint, mirror = fa
   const { angle = 0, scale = printScale } = mark
   if (!lines.length) return null
   const dip = part.layout === "DIP socket"
-  const tab = part.layout === "SOT-223" || part.layout === "DPAK"
+  const tab = tabbed(part.layout)
   const span = part.width * (dip ? .57 : tab ? .65 : .62)
   const depth = part.height * (dip ? .64 : tab ? .4 : .6)
   const box = rotatedSize(Math.max(...lines.map(t => t.length * .64)), lines.length === 2 ? 2.14 : 1, angle)

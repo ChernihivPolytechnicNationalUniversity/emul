@@ -26,12 +26,12 @@ describe("Olimex STM32-H405 pins (UM §6.3)", () => {
     for (const [name, list] of [["EXT1", EXT1], ["EXT2", EXT2]] as const) list.split(" ").forEach((label, i) => expect(pin(`${name}-${i + 1}`).label, `${name}-${i + 1}`).toBe(label))
   })
 
-  it("lays the headers out as the dimension drawing does: 0.1\" pitch, EXT2 pin 1 above EXT1 pin 25; EXT1 seven cells lower than the drawing's 1000 mil, to make room for the two name tables between them", () => {
+  it("lays the headers out as the dimension drawing does: 0.1\" pitch, EXT2 pin 1 above EXT1 pin 25; EXT1 nine cells further from EXT2 than the drawing's 1000 mil (UM §6.3), the layout's room for the two name tables between them", () => {
     expect(pin("EXT2-3").x - pin("EXT2-1").x).toBe(-1)
     expect(pin("EXT1-3").x - pin("EXT1-1").x).toBe(1)
     expect(pin("EXT2-1").y - pin("EXT2-2").y).toBe(1)
     expect(pin("EXT1-2").y - pin("EXT1-1").y).toBe(1)
-    expect((pin("EXT1-1").y + pin("EXT1-2").y) / 2 - (pin("EXT2-1").y + pin("EXT2-2").y) / 2).toBe(17)
+    expect((pin("EXT1-1").y + pin("EXT1-2").y) / 2 - (pin("EXT2-1").y + pin("EXT2-2").y) / 2).toBe(10 + 9)
     expect(pin("EXT2-1").x).toBe(pin("EXT1-25").x)
   })
 

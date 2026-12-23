@@ -18,20 +18,20 @@ import { useObjectDamage, useObjectLive, useObjectReadings, useObjectSim, type S
 import type { FieldDetail } from "./detail"
 import { scaleStep, type Tier } from "@/schematic/detail"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { faceOffset } from "@/schematic/boards/mirror"
 import type { BoardLayout } from "@/schematic/boards/model"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { BoardFace } from "./board/BoardFace"
 import { lampsOf, usePartStates } from "./board/live-board"
 import { formatSI } from "@/sim/units"
-import { fixedText, soonBadgeText } from "./symbol-raster"
+import { fixedText } from "./symbol-raster"
 import { GLOW_OPACITY, glowOf, HALO_OPACITY, visible } from "./led-glow"
 import { selectionOutline } from "./selection-geometry"
 import { bodyBounds } from "@/schematic/body"
 import { toPartFrame, type LeadCut } from "./part-frame"
 import { bodyTextScale } from "./pin-label"
-import { LUCIDE_CLOCK, SOON_BADGE, soonBadge, soonImage, textBoost } from "./body-paint"
-import { readFieldPalette, useThemeName, type FieldPalette } from "./field-palette"
+import { textBoost } from "./body-paint"
 import { SWITCH_CONTACT_CELLS } from "./pin-marker"
 import { CASING_PX, WIRE_PX } from "./wire-style"
 
@@ -254,12 +254,13 @@ function BoardView({ def, layout, ...view }: ComponentViewProps & { def: Compone
   const states = usePartStates(parts, object.id)
   const change = React.useCallback((id: string, state: PartState) => onPartChange(object.id, id, state), [onPartChange, object.id])
   const { rotation, mirror } = orientationOf(object)
+  const offset = faceOffset(layout, mirror)
   return (
     <Frame {...view} def={def} damage={damage} unmirrored boost={detail.textBoost}>
       {(hit) => (
         <>
           {hit}
-          <g className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL})`}>
+          <g className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
             <BoardFace focus layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={scaleStep(detail.cellPx / MM_PER_CELL)} contacts={false} states={states} change={change} lamps={lamps} />
           </g>
         </>
@@ -379,7 +380,7 @@ function Shape({
         />
       )
     case "soon":
-      return <SoonShape shape={shape} g={g} labels={labels} boost={boost} sheeted={sheeted} orientation={orientation} />
+      return null
     case "path":
       return (
         <path
@@ -432,63 +433,6 @@ function Shape({
       )
     }
   }
-}
-
-const documentPalettes = new Map<string, FieldPalette>()
-
-function documentPalette(theme: string) {
-  const cached = documentPalettes.get(theme)
-  if (cached) return cached
-  const palette = readFieldPalette(document.documentElement, theme)
-  documentPalettes.set(theme, palette)
-  return palette
-}
-
-export function SoonShape({
-  shape,
-  g,
-  labels,
-  boost,
-  sheeted,
-  orientation,
-}: {
-  shape: Extract<BodyShape, { type: "soon" }>
-  g: (v: number) => number
-  labels: boolean
-  boost: number
-  sheeted: boolean
-  orientation: Orientation
-}) {
-  const theme = useThemeName()
-  const image = soonImage(shape, documentPalette(theme))
-  const badge = soonBadge(shape)
-  const text = soonBadgeText(shape)
-  const placed = placedText("middle", 0, orientation)
-  const unit = g(SOON_BADGE.icon) / LUCIDE_CLOCK.box
-  return (
-    <g>
-      <title>{`${shape.label}: drawn, not modelled yet`}</title>
-      {image?.url && <image href={image.url} x={g(shape.x)} y={g(shape.y)} width={g(shape.w)} height={g(shape.h)} preserveAspectRatio="none" />}
-      <rect x={g(badge.x)} y={g(badge.y)} width={g(badge.w)} height={g(badge.h)} rx={g(badge.h / 2)} vectorEffect="non-scaling-stroke" className="fill-background stroke-border" />
-      <g transform={`translate(${g(badge.iconX)} ${g(badge.iconY)}) scale(${unit})`} className="fill-none stroke-foreground" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-        <circle cx={LUCIDE_CLOCK.circle.cx} cy={LUCIDE_CLOCK.circle.cy} r={LUCIDE_CLOCK.circle.r} />
-        <path d={LUCIDE_CLOCK.hands} />
-      </g>
-      {labels && !sheeted && (
-        <text
-          x={g(text.x)}
-          y={g(text.y)}
-          fontSize={g((text.size ?? 0.4) * textBoost(text, boost))}
-          textAnchor={placed.anchor}
-          dominantBaseline="middle"
-          transform={uprightAt(g(text.x), g(text.y), placed.angle, orientation)}
-          className="fill-foreground stroke-none font-sans"
-        >
-          {text.text}
-        </text>
-      )}
-    </g>
-  )
 }
 
 /**

@@ -1,36 +1,145 @@
-import { partTier } from "@/schematic/detail"
-import { expect, it } from "vitest"
+import { partTier, tiers } from "@/schematic/detail"
+import { describe, expect, it } from "vitest"
 import { open746ic } from "@/schematic/components/open746i-c"
-import { slidePackages, slideShapes } from "@/schematic/slide-switch"
+import { layouts } from "@/schematic/boards/layouts"
+import { sourceFor } from "@/schematic/boards/model"
+import { slideCases, slideKey, slideOffset, slidePackages, slidePins, slideShapes, slideTarget, slideVertical, type SlideCase } from "@/schematic/slide-switch"
+import { switchClosed, positionCount, stateAt, switchPosition } from "@/schematic/switch-position"
+import type { ComponentDef, PartState } from "@/schematic/types"
 
-for (const [id, width, height, pins, angle, initial] of [
-  ["S2", 8.7, 3.9, 6, 270, false], ["BOOT", 8.8, 3.6, 6, 0, true], ["SW1", 13.3, 5, 8, 270, true],
+const stops = (part: SlideCase) => Array.from({ length: part.positions }, (_, i) => i)
+
+for (const [id, width, height, leads, gaps, angle, initial] of [
+  ["S2", 9, 3.6, 6, [2.5, 2.5], 270, 0], ["BOOT", 9, 3.6, 6, [2.5, 2.5], 0, 1], ["SW1", 13, 3.6, 8, [2, 4, 2], 270, 2],
 ] as const) {
-  it(`Open746I-C ${id} follows both throws and retains the ribbed grip at full detail`, () => {
+  it(`Open746I-C ${id} has the case, terminals and travel of its C&K JS equivalent and keeps the ribbed grip`, () => {
     const part = open746ic.parts!.find(p => p.id === id)!
     if (part.type !== "switch" || !part.throws) throw new Error(id)
-    expect.soft(part.initial?.on ?? false).toBe(initial)
     const spec = slidePackages[id]
-    expect.soft(spec).toEqual({ width, height, pins })
-    for (const tier of ["full", "simple", "silhouette"] as const) {
-      const a = slideShapes(spec, false, tier), b = slideShapes(spec, true, tier)
-      const grip = (shapes: typeof a) => shapes.find(s => s.role === "grip")!
-      expect.soft(grip(a).x).toBeLessThan(0)
-      expect.soft(grip(a).x).toBe(-grip(b).x)
-      expect.soft(angle === 270 ? part.throws.on.y < part.throws.off.y : part.throws.on.x > part.throws.off.x).toBe(true)
-      expect.soft(a.filter(s => s.role === "lead")).toHaveLength(tier === "full" ? pins : 0)
-      expect.soft(a.filter(s => s.role === "rib")).toHaveLength(tier === "full" ? 3 : 0)
-      expect.soft(a.filter(s => s.role !== "grip" && s.role !== "rib")).toEqual(b.filter(s => s.role !== "grip" && s.role !== "rib"))
-      for (const r of a) {
+    expect.soft(switchPosition(part.initial ?? {}, positionCount(part)), "starting position").toBe(initial)
+    expect.soft(spec).toEqual({ width, height, positions: gaps.length })
+    expect.soft(slidePins(spec.positions)).toBe(leads)
+    expect.soft(angle === 270 ? part.throws.on.y < part.throws.off.y : part.throws.on.x > part.throws.off.x).toBe(true)
+    const travel = stops(spec).map(at => slideOffset(spec, at))
+    for (let i = 1; i < travel.length; i++) expect.soft(travel[i] - travel[i - 1], "travel per position").toBeCloseTo(2, 9)
+    expect.soft(travel[0]).toBeCloseTo(-travel.at(-1)!, 9)
+    for (const tier of tiers) {
+      const { body, grip } = slideShapes(spec, tier)
+      const rows = body.filter(s => s.role === "lead")
+      expect.soft(rows).toHaveLength(tier === "full" ? leads : 0)
+      for (const side of [-1, 1]) {
+        const x = rows.filter(s => Math.sign(s.y) === side).map(s => s.x)
+        if (x.length) expect.soft(x.slice(1).map((at, i) => Math.round((at - x[i]) * 1e6) / 1e6), "terminal gaps").toEqual(gaps)
+      }
+      expect.soft(grip.filter(s => s.role === "rib")).toHaveLength(tier === "full" ? 3 : 0)
+      expect.soft(grip[0].role).toBe("grip")
+      const bounds = [...body, ...grip.flatMap(s => travel.map(dx => ({ ...s, x: s.x + dx })))]
+      for (const r of bounds) {
         expect.soft(Math.abs(r.x) + r.width / 2).toBeLessThanOrEqual(width / 2)
-        expect.soft(Math.abs(r.y) + r.height / 2).toBeLessThanOrEqual(height / 2)
+        expect.soft(Math.abs(r.y) + r.height / 2).toBeLessThanOrEqual(height / 2 + 1e-9)
       }
     }
   })
 }
+
+it("keeps the grip on its track in a custom case of any width", () => {
+  for (const width of [.3, 2, 5, 9, 13, 60]) for (const positions of [2, 3] as const) {
+    const part = { width, height: 3.6, positions }
+    const { body, grip } = slideShapes(part, "simple")
+    const track = body.find(s => s.role === "track")!
+    expect.soft(slideOffset(part, positions - 1) + grip[0].width / 2, width + " mm").toBeLessThanOrEqual(track.width / 2 + 1e-9)
+    expect.soft(slideOffset(part, positions - 1)).toBeGreaterThan(slideOffset(part, 0))
+  }
+})
+
 it("keeps the studio switch detail thresholds and rejects invented packages", () => {
   expect([4.9, 5, 9.99, 10].map(px => partTier("SlideSwitch",px))).toEqual(["silhouette", "simple", "simple", "full"])
-  for (const patch of [{ pins: 7 }, { width: NaN }, { height: 0 }, { pins: 4 }]) {
-    expect(() => slideShapes({ ...slidePackages.S2, ...patch }, false, "full")).toThrow()
+  for (const patch of [{ positions: 1 }, { positions: 4 }, { width: NaN }, { height: 0 }]) {
+    expect(() => slideShapes({ ...slidePackages.S2, ...patch } as SlideCase, "full")).toThrow()
   }
+})
+
+describe("a press on the case", () => {
+  it("moves to the position under the pointer from every other position", () => {
+    for (const part of Object.values(slideCases)) for (const from of stops(part)) for (const to of stops(part)) {
+      if (part.positions === 2 && from === to) continue
+      expect.soft(slideTarget(part, from, slideOffset(part, to)), `${part.positions}: ${from} to ${to}`).toBe(to)
+    }
+  })
+
+  it("toggles on the grip of a two-position switch and holds beside it", () => {
+    for (const from of [0, 1]) {
+      expect.soft(slideTarget(slideCases.DPDT, from, slideOffset(slideCases.DPDT, from))).toBe(1 - from)
+      expect.soft(slideTarget(slideCases.DPDT, from, from ? 4.4 : -4.4)).toBe(from)
+    }
+    expect.soft(slideTarget(slideCases.DP3T, 1, 0), "the grip of three positions stays").toBe(1)
+  })
+})
+
+describe("the keyboard", () => {
+  const directions = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] } as const
+
+  it("moves the grip where the arrow points in every rotation, mirrored or not", () => {
+    for (let angle = 0; angle < 360; angle += 45) for (const mirror of [false, true]) for (const [key, [x, y]] of Object.entries(directions)) {
+      const turn = angle * Math.PI / 180, side = mirror ? -1 : 1
+      const along = side * (x * Math.cos(turn) + y * Math.sin(turn))
+      if (Math.abs(along) < 1e-9) continue
+      expect.soft(slideKey(key, 1, 3, angle, mirror), `${key} at ${angle} ${mirror}`).toBe(1 + Math.sign(along))
+    }
+  })
+
+  it("follows the slider pattern across the axis, stops at the ends and leaves other keys alone", () => {
+    expect.soft([slideKey("ArrowUp", 1, 3, 0), slideKey("ArrowDown", 1, 3, 0)]).toEqual([2, 0])
+    expect.soft([slideKey("ArrowRight", 1, 3, 270), slideKey("ArrowLeft", 1, 3, 270)]).toEqual([2, 0])
+    expect.soft([slideKey("ArrowRight", 2, 3, 0), slideKey("ArrowLeft", 0, 3, 0)]).toEqual([2, 0])
+    expect.soft([slideKey("Home", 2, 3, 0), slideKey("End", 0, 3, 0), slideKey("End", 0, 2, 0)]).toEqual([0, 2, 1])
+    for (const key of ["a", "Tab", "Escape", "toString"]) expect.soft(slideKey(key, 1, 3, 0)).toBeUndefined()
+  })
+
+  it("names the axis as it lies on the screen", () => {
+    expect([0, 90, 180, 270, 360, -90].map(slideVertical)).toEqual([false, true, false, true, false, true])
+  })
+})
+
+describe("position and state", () => {
+  it("writes and reads every position, and a saved on or off keeps its end", () => {
+    for (const count of [2, 3]) {
+      for (let at = 0; at < count; at++) expect.soft(switchPosition(stateAt(at, count), count)).toBe(at)
+      expect.soft([{ on: true }, { on: false }, {}].map(state => switchPosition(state, count))).toEqual([count - 1, 0, 0])
+    }
+    expect.soft(switchPosition({ on: true, position: 1 }, 3), "a position outranks an older on").toBe(1)
+    for (const position of [-1, 3, .5, NaN]) expect.soft(switchPosition({ on: true, position }, 3), "damaged " + position).toBe(2)
+  })
+
+  const mismatched = (source: ComponentDef, id: string, positions: number) => {
+    const part = source.parts.find(p => p.id === id)
+    return part?.type !== "switch" || positionCount(part) !== positions
+  }
+  const closedAt = (source: ComponentDef, id: string, state: PartState) =>
+    source.model!.filter(e => e.kind === "SW" && e.part === id && switchClosed(e.closed, state)).length
+
+  it("gives every placed switch as many positions as its package, and closes exactly one path in each", () => {
+    let seen = 0
+    for (const layout of Object.values(layouts)) for (const model of layout.models) for (const p of layout.parts) {
+      if (p.kind !== "SlideSwitch") continue
+      seen++
+      const source = sourceFor(model)
+      const { positions } = slidePackages[p.package]
+      expect.soft(mismatched(source, p.bind, positions), p.ref).toBe(false)
+      for (let at = 0; at < positions; at++) expect.soft(closedAt(source, p.bind, stateAt(at, positions)), `${p.ref} at ${at}`).toBe(1)
+    }
+    expect(seen).toBe(3)
+  })
+
+  it("refuses a third position without a contact, and a package with another number of positions", () => {
+    const half: ComponentDef = { ...open746ic, model: open746ic.model!.filter(e => !(e.kind === "SW" && e.part === "SW1" && typeof e.closed === "object" && e.closed.at === 1)) }
+    expect(closedAt(half, "SW1", stateAt(1, 3))).toBe(0)
+    expect(mismatched(open746ic, "SW1", 2)).toBe(true)
+    expect(mismatched(open746ic, "S2", 3)).toBe(true)
+  })
+
+  it("leads U5VIN to nothing but SW1", () => {
+    const users = open746ic.model!.filter(e => JSON.stringify(e).includes('"$u5vin"'))
+    expect(users).toEqual([{ kind: "SW", a: "$u5vin", b: "$5v", part: "SW1", closed: { at: 1, of: 3 } }])
+  })
 })

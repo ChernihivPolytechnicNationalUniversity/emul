@@ -21,7 +21,7 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [BoardText, BoardLine, BoardLogo](silkscreen.md) | Independent position, angle, size, visibility and zoom. Text and plate, length and thickness, or SVG and height | The mask clips ink. No hit regions, pins or handlers. Pictures keep their aspect ratio. |
 | [Pin](pin.md) | Electrical role, socket or lead, two lines, side, connection, wire palette, zoom | Contact type and Connection are native Controls. Contact diameter and typography follow the field. |
 | [PinHeader](pin-header.md) | Bank geometry, group and row names, bracket, numbering, table, box side, orientation, pitch and zoom | Pin assignment follows the selected bank. Selecting a pin reveals its signal. Contacts use Pin. |
-| [SlideSwitch](slide-switch.md) | Dimensions, six or eight leads, orientation, mirror, initial position, label and view | Hold the selected position after release. Rotation and mirroring move the axis with the case. |
+| [SlideSwitch](slide-switch.md) | Package or custom dimensions with two or three positions, start position, orientation, mirror, label and view | The positions fix six or eight terminals. Hold the selected position after release. Rotation and mirroring move the axis with the case. |
 | [SolderBridge](solder-bridge.md) | Two or three pads, dimensions, angle, mirror, initial joint, label and view | Two pads open or close. Three pads share a centre. |
 | [ZeroOhmLink and ZeroOhmSelector](zero-ohm.md) | Dimensions, angle, initial chip, marking, label and view. Mirror the selector | Remove the two-pad chip or move the three-pad chip. Keep the zero on the chip. |
 | [ChipResistor, ChipCapacitor, FerriteBead, Inductor, Fuse, EsdSuppressor and Varistor](mounted-parts.md) | Package or custom dimensions, finish, orientation, print, label and detail | Both ends are alike, so there is no mirror. No mechanical action. ChipResistor with a zero stays fixed. |
@@ -87,3 +87,165 @@ The same rule applies to switches, links, sockets and interactive LED previews t
 ## Admission
 
 The [part policies](../src/schematic/part-library.ts) declare dependency names and owner status. Every component uses the same primary presentation. A candidate may have a page for review. Ordinary placements require explicit approval for the part and its dependencies. The separately tracked temporary P15 component is restricted to Open746I-C. The [component checks](board-assembly.md#component-boundary) verify every renderer against its placement. A missing part goes through this review first. A new part, parameter, model or example must fail the independent inventory until reviewed. A layout needs a separate inventory and source validation as described in [assembly publication](storybook.md#before-publishing-a-layout). Existing placed boards and modules retain their legacy definitions during this Storybook change. Approval of a page layout confers no approval of a physical design.
+
+## Case sources
+
+Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here, and every row has a case. A [test](../tests/sim/part-standard.test.ts) compares the two in both directions, sizes and leads included. Sizes are the case with its terminals, width first, as drawn at 0°. Add the maker's sheet before adding a case.
+
+| Parts | Case | Size, mm | Leads | Source |
+|---|---|---|---|---|
+| ChipResistor | 0201 | 0.6 × 0.3 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipResistor | 0402 | 1 × 0.5 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipResistor | 0603 | 1.6 × 0.8 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipResistor | 0805 | 2 × 1.25 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipResistor | 1206 | 3.1 × 1.6 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipResistor | 1210 | 3.1 × 2.6 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipResistor | 2010 | 5 × 2.5 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipResistor | 2512 | 6.35 × 3.1 | 2 | [Yageo RC](https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L) |
+| ChipCapacitor | 0402 | 1 × 0.5 | 2 | [KEMET X7R](https://content.kemet.com/datasheets/KEM_C1002_X7R_SMD.pdf) |
+| ChipCapacitor | 0603 | 1.6 × 0.8 | 2 | [KEMET X7R](https://content.kemet.com/datasheets/KEM_C1002_X7R_SMD.pdf) |
+| ChipCapacitor | 0805 | 2 × 1.25 | 2 | [KEMET X7R](https://content.kemet.com/datasheets/KEM_C1002_X7R_SMD.pdf) |
+| ChipCapacitor | 1206 | 3.2 × 1.6 | 2 | [KEMET X7R](https://content.kemet.com/datasheets/KEM_C1002_X7R_SMD.pdf) |
+| ChipCapacitor | 1210 | 3.2 × 2.5 | 2 | [KEMET X7R](https://content.kemet.com/datasheets/KEM_C1002_X7R_SMD.pdf) |
+| ChipCapacitor | 1812 | 4.5 × 3.2 | 2 | [KEMET X7R](https://content.kemet.com/datasheets/KEM_C1002_X7R_SMD.pdf) |
+| ChipCapacitor | 2220 | 5.7 × 5 | 2 | [KEMET X7R](https://content.kemet.com/datasheets/KEM_C1002_X7R_SMD.pdf) |
+| FerriteBead | 0201 | 0.6 × 0.3 | 2 | [Murata BLM](https://media.distrelec.com/Web/Downloads/_t/ds/blm-series_eng_tds.pdf) |
+| FerriteBead | 0402 | 1 × 0.5 | 2 | [Murata BLM](https://media.distrelec.com/Web/Downloads/_t/ds/blm-series_eng_tds.pdf) |
+| FerriteBead | 0603 | 1.6 × 0.8 | 2 | [Murata BLM](https://media.distrelec.com/Web/Downloads/_t/ds/blm-series_eng_tds.pdf) |
+| FerriteBead | 0805 | 2 × 1.25 | 2 | [Murata BLM](https://media.distrelec.com/Web/Downloads/_t/ds/blm-series_eng_tds.pdf) |
+| FerriteBead | 1206 | 3.2 × 1.6 | 2 | [Murata BLM](https://media.distrelec.com/Web/Downloads/_t/ds/blm-series_eng_tds.pdf) |
+| FerriteBead | 1806 | 4.5 × 1.6 | 2 | [Murata BLM](https://media.distrelec.com/Web/Downloads/_t/ds/blm-series_eng_tds.pdf) |
+| Varistor | 0402 | 1 × 0.5 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
+| Varistor | 0603 | 1.6 × 0.8 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
+| Varistor | 0805 | 2 × 1.25 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
+| Varistor | 1206 | 3.2 × 1.6 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
+| Varistor | 1210 | 3.2 × 2.5 | 2 | [Littelfuse MLA](https://www.littelfuse.com/assetdocs/littelfuse-varistor-mla-datasheet?assetguid=7092c93f-7453-48dd-8345-d10368b54a20) |
+| Fuse | 1206 | 3.2 × 1.6 | 2 | [Littelfuse 1206L](https://www.littelfuse.com/assetdocs/resettable-ptcs-1206l-datasheet?assetguid=2b6a1515-d4ee-4c83-8bd4-152b4901b8f5) |
+| Fuse | 1812 | 4.5 × 3.2 | 2 | [Littelfuse 1812L](https://www.littelfuse.com/assetdocs/resettable-ptcs-1812l-datasheet?assetguid=CA5C80CB-504E-4A8A-8E74-0107520A1717) |
+| EsdSuppressor | 0402 | 1.04 × 0.51 | 2 | [Littelfuse PGB1](https://www.littelfuse.com/assetdocs/pulseguard-esd-suppressors-pgb1-datasheet?assetguid=8a337998-d54d-466b-be4e-dc5bcd1f9321) |
+| EsdSuppressor | 0603 | 1.66 × 0.84 | 2 | [Littelfuse PGB1](https://www.littelfuse.com/assetdocs/pulseguard-esd-suppressors-pgb1-datasheet?assetguid=8a337998-d54d-466b-be4e-dc5bcd1f9321) |
+| PolarisedCapacitor, TantalumCapacitor | 3216 | 3.2 × 1.6 | 2 | [Vishay TR3](https://www.vishay.com/docs/40080/tr3.pdf) |
+| PolarisedCapacitor, TantalumCapacitor | 3528 | 3.5 × 2.8 | 2 | [Vishay TR3](https://www.vishay.com/docs/40080/tr3.pdf) |
+| PolarisedCapacitor, TantalumCapacitor | 6032 | 6 × 3.2 | 2 | [Vishay TR3](https://www.vishay.com/docs/40080/tr3.pdf) |
+| PolarisedCapacitor, TantalumCapacitor | 7343 | 7.3 × 4.3 | 2 | [Vishay TR3](https://www.vishay.com/docs/40080/tr3.pdf) |
+| PolarisedCapacitor, TantalumCapacitor | 7360 | 7.3 × 6 | 2 | [KEMET T491](https://content.kemet.com/datasheets/KEM_T2005_T491.pdf) |
+| ElectrolyticCan | Ø 4 | 4.3 × 4.3 | 2 | [Nichicon UWT](https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uwt.pdf) |
+| ElectrolyticCan | Ø 5 | 5.3 × 5.3 | 2 | [Nichicon UWT](https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uwt.pdf) |
+| ElectrolyticCan | Ø 6.3 | 6.6 × 6.6 | 2 | [Nichicon UWT](https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uwt.pdf) |
+| ElectrolyticCan | Ø 8 | 8.3 × 8.3 | 2 | [Nichicon UWT](https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uwt.pdf) |
+| ElectrolyticCan | Ø 10 | 10.3 × 10.3 | 2 | [Nichicon UWT](https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uwt.pdf) |
+| ElectrolyticCan | Ø 12.5 | 13.5 × 13.5 | 2 | [Panasonic surface mount cans](https://industrial.panasonic.com/cdbs/www-data/pdf/RDE0000/ABA0000C1242.pdf) |
+| ElectrolyticCan | Ø 16 | 17 × 17 | 2 | [Panasonic surface mount cans](https://industrial.panasonic.com/cdbs/www-data/pdf/RDE0000/ABA0000C1242.pdf) |
+| ElectrolyticCan | Ø 18 | 19 × 19 | 2 | [Panasonic surface mount cans](https://industrial.panasonic.com/cdbs/www-data/pdf/RDE0000/ABA0000C1242.pdf) |
+| ResistorArray | 2 × 0402 | 1 × 1 | 4 | [Panasonic EXB](https://industrial.panasonic.com/cdbs/www-data/pdf/AOC0000/AOC0000C14.pdf) |
+| ResistorArray | 4 × 0402 | 2 × 1 | 8 | [Panasonic EXB](https://industrial.panasonic.com/cdbs/www-data/pdf/AOC0000/AOC0000C14.pdf) |
+| ResistorArray | 2 × 0603 | 1.6 × 1.6 | 4 | [Panasonic EXB](https://industrial.panasonic.com/cdbs/www-data/pdf/AOC0000/AOC0000C14.pdf) |
+| ResistorArray | 4 × 0603 | 3.2 × 1.6 | 8 | [Panasonic EXB](https://industrial.panasonic.com/cdbs/www-data/pdf/AOC0000/AOC0000C14.pdf) |
+| Inductor | 0402 | 1 × 0.5 | 2 | [TDK MLF](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2265/MLF_Series_Rev_Feb2014.pdf) |
+| Inductor | 0603 | 1.6 × 0.8 | 2 | [TDK MLF](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2265/MLF_Series_Rev_Feb2014.pdf) |
+| Inductor | 0805 | 2 × 1.25 | 2 | [TDK MLF](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2265/MLF_Series_Rev_Feb2014.pdf) |
+| Inductor | 2016 | 2 × 1.6 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
+| Inductor | 2520 | 2.5 × 2 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
+| Inductor | 3 × 3 | 3 × 3 | 2 | [Murata LQH3NPN](https://media.onzuu.com/static/datasheets/murata-electronics-lqh3npn680mgrl.pdf) |
+| Inductor | 4 × 4 | 4 × 4 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
+| Inductor | 5 × 5 | 5 × 5 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
+| Inductor | 6 × 6 | 6 × 6 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
+| Inductor | 8 × 8 | 8 × 8 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
+| Inductor | 10 × 10 | 10 × 10 | 2 | [Coremaster NR](https://www.coremaster.com.tw/Templates/att/SHIELDED%20SMD%20POWER%20INDUCTORS%20%20NR%20TYPE.pdf?lng=en) |
+| Transformer | KMS-1102NL | 12.7 × 9.4 | 16 | [USAKRO KMS-1102NL](https://web-static.partgenie.ai/component/docs/1ceb46aef6e6755e88f0fab426c69c7a_2312221754_USAKRO-KMS-1102NL_C19725172.pdf) |
+| Transformer | HX1198NL | 12.7 × 9.65 | 16 | [Pulse HX1198NL](https://productfinder.pulseeng.com/doc_type/WEB301/doc_num/HX1198NL-01/doc_part/HX1198NL.pdf) |
+| ChipDiode | SOD-523 | 1.6 × 0.8 | 2 | [Vishay diode packages](https://www.vishay.com/docs/80128/package_information.pdf) |
+| ChipDiode | SOD-323 | 2.5 × 1.25 | 2 | [Nexperia SOD323](https://assets.nexperia.com/documents/package-information/SOD323.pdf) |
+| ChipDiode | 1206 | 3.2 × 1.5 | 2 | [Bourns CD1206](https://www.bourns.com/docs/technical-documents/obsolete-parts/cd1206_s01575_obsolete.pdf) |
+| ChipDiode | MiniMELF | 3.5 × 1.5 | 2 | [Vishay diode packages](https://www.vishay.com/docs/80128/package_information.pdf) |
+| ChipDiode | SOD-123F | 3.5 × 1.6 | 2 | [Nexperia SOD123F](https://assets.nexperia.com/documents/package-information/SOD123F.pdf) |
+| ChipDiode | SOD-123 | 3.7 × 1.6 | 2 | [Vishay diode packages](https://www.vishay.com/docs/80128/package_information.pdf) |
+| ChipDiode | MELF | 5 × 2.5 | 2 | [Vishay diode packages](https://www.vishay.com/docs/80128/package_information.pdf) |
+| ChipDiode | SMA | 5.1 × 2.6 | 2 | [Diodes SMA](https://www.diodes.com/assets/Package-Files/SMA.pdf) |
+| ChipDiode | SMB | 5.3 × 3.6 | 2 | [Diodes SMB](https://www.diodes.com/assets/Package-Files/SMB.pdf) |
+| ChipDiode | SMC | 7.9 × 5.9 | 2 | [Diodes SMC](https://www.diodes.com/assets/Package-Files/SMC.pdf) |
+| Transistor | SC-75 | 1.6 × 1.6 | 3 | [onsemi MMBT3906T](https://www.onsemi.com/pdf/datasheet/mmbt3906tt1-d.pdf) |
+| Transistor | SOT-323 | 2 × 2.1 | 3 | [Nexperia SOT323](https://assets.nexperia.com/documents/package-information/SOT323.pdf) |
+| Transistor | SC-88 | 2 × 2.1 | 6 | [onsemi NTJD4152P](https://www.onsemi.com/pdf/datasheet/ntjd4152p-d.pdf) |
+| Transistor | SOT-23 | 2.9 × 2.4 | 3 | [onsemi NTR4101P](https://www.onsemi.com/pdf/datasheet/ntr4101p-d.pdf) |
+| Transistor | SOT-23-6 | 2.9 × 2.8 | 6 | [ST USBLC6-2](https://www.st.com/resource/en/datasheet/usblc6-2.pdf) |
+| Accelerometer | LGA-14 | 3 × 5 | 14 | [ST LIS302DL](https://www.st.com/resource/en/datasheet/lis302dl.pdf) |
+| Crystal | 1610 | 1.6 × 1 | 2 | [NDK catalogue](https://www.ndk.com/en/products/upload/lineup/pdf/2026NDK_PRODUCTCATALOG_e.pdf) |
+| Crystal | 2012 | 2 × 1.2 | 2 | [NDK catalogue](https://www.ndk.com/en/products/upload/lineup/pdf/2026NDK_PRODUCTCATALOG_e.pdf) |
+| Crystal | 3213 | 3.2 × 1.3 | 3 | [Murata CSTNE](https://cdn.sparkfun.com/assets/1/a/1/2/f/SPEC-CSTNE16M0V530000R0_resonator_COM-27917.pdf) |
+| Crystal | 3215 | 3.2 × 1.5 | 2 | [NDK catalogue](https://www.ndk.com/en/products/upload/lineup/pdf/2026NDK_PRODUCTCATALOG_e.pdf) |
+| Crystal | 3225 | 3.2 × 2.5 | 2 | [NDK NX3225GD](https://www.ndk.com/cn/products/upload/lineup/pdf/NDKX03-00009_en.pdf) |
+| Crystal | 4520 | 4.5 × 2 | 3 | [Murata CERALOCK](https://datasheet.octopart.com/CSTCE16M0V53-R0-Murata-datasheet-13536434.pdf) |
+| Crystal | 2 × 6 | 6 × 2 | 2 | [KDS DT](https://ftp.kds.info/products/DT_en.pdf) |
+| Crystal | 5032 | 5 × 3.2 | 2 | [Abracon ABM3](https://abracon.com/Resonators/abm3.pdf) |
+| Crystal | 6035 | 6 × 3.5 | 2 | [Abracon ABM7](https://abracon.com/Resonators/abm7.pdf) |
+| Crystal | 3 × 8 | 8 × 3 | 2 | [KDS DT](https://ftp.kds.info/products/DT_en.pdf) |
+| Crystal | HC-49/US | 10.9 × 4.65 | 2 | [Binarytech HC-49](https://binarytech-dz.com/wp-content/uploads/2020/04/crystal-quartz-HC-49S-Datasheet.pdf) |
+| Crystal | HC-49/US-SMD | 13 × 4.7 | 2 | [Binarytech HC-49](https://binarytech-dz.com/wp-content/uploads/2020/04/crystal-quartz-HC-49S-Datasheet.pdf) |
+| IcPackage | Flip-Chip-11 | 1.44 × 1.94 | 11 | [ST EMIF02-USB03F2](https://www.st.com/resource/en/datasheet/emif02-usb03f2.pdf) |
+| IcPackage | SC-70-5 | 2 × 2.1 | 5 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
+| IcPackage | SC-88 | 2 × 2.1 | 6 | [onsemi NTJD4152P](https://www.onsemi.com/pdf/datasheet/ntjd4152p-d.pdf) |
+| IcPackage | SOT-23 | 2.9 × 2.4 | 3 | [onsemi NTR4101P](https://www.onsemi.com/pdf/datasheet/ntr4101p-d.pdf) |
+| IcPackage | SOT-23-5 | 2.9 × 2.8 | 5 | [TI LP2985](https://www.ti.com/lit/ds/symlink/lp2985.pdf) |
+| IcPackage | SOT-23-6 | 2.9 × 2.8 | 6 | [ST USBLC6-2](https://www.st.com/resource/en/datasheet/usblc6-2.pdf) |
+| IcPackage | DFN-6 | 3 × 3 | 6 | [ST LD39050](https://www.st.com/resource/en/datasheet/ld39050.pdf) |
+| IcPackage | VSSOP-8 | 3 × 4.9 | 8 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
+| IcPackage | QFN-24 | 4 × 4 | 24 | [Microchip LAN8742A](https://ww1.microchip.com/downloads/en/DeviceDoc/DS_LAN8742_00001989A.pdf) |
+| IcPackage | TSSOP-8 | 3 × 6.4 | 8 | [TI LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf) |
+| IcPackage | QFN-28 | 5 × 5 | 28 | [Silicon Labs CP2102](https://www.silabs.com/documents/public/data-sheets/CP2102-9.pdf) |
+| IcPackage | QFN-32 | 5 × 5 | 32 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
+| IcPackage | SOIC-8 | 4.9 × 6 | 8 | [TI LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf) |
+| IcPackage | TSSOP-14 | 5 × 6.4 | 14 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
+| IcPackage | TSSOP-16 | 5 × 6.4 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
+| IcPackage | QFN-40 | 6 × 6 | 40 | [Cirrus CS43L22](https://statics.cirrus.com/pubs/proDatasheet/CS43L22_F2.pdf) |
+| IcPackage | TSSOP-20 | 6.5 × 6.4 | 20 | [TI TXB0108](https://www.ti.com/lit/ds/symlink/txb0108.pdf) |
+| IcPackage | SOT-223 | 6.5 × 7 | 3 | [ST LD1117](https://www.st.com/resource/en/datasheet/ld1117.pdf) |
+| IcPackage | SSOP-16 | 6.2 × 7.8 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
+| IcPackage | UFQFPN-48 | 7 × 7 | 48 | [ST STM32F411CE](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf) |
+| IcPackage | SOIC-14 | 8.65 × 6 | 14 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
+| IcPackage | SOIC-16 | 9.9 × 6 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
+| IcPackage | DPAK | 6.54 × 9.91 | 3 | [onsemi MC33269](https://www.onsemi.com/pdf/datasheet/mc33269-d.pdf) |
+| IcPackage | SSOP-28 | 10.2 × 7.8 | 28 | [Microchip ENC28J60](https://ww1.microchip.com/downloads/en/DeviceDoc/39662e.pdf) |
+| IcPackage | TQFP-32 | 9 × 9 | 32 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
+| IcPackage | LQFP-48 | 9 × 9 | 48 | [ST STM32F103C8](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) |
+| IcPackage | SOIC-16W | 10.3 × 10.3 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
+| IcPackage | LQFP-64 | 12 × 12 | 64 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
+| IcPackage | DIP-28 | 34.67 × 7.24 | 28 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
+| IcPackage | LQFP-100 | 16 × 16 | 100 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
+| IcPackage | LQFP-144 | 22 × 22 | 144 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
+| IcPackage | LQFP-176 | 26 × 26 | 176 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
+| IcPackage | LQFP-208 | 30 × 30 | 208 | [ST STM32F429ZI](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf) |
+| PushButton | 4 × 2.5 | 4 × 2.5 | 2 | [Omron B3U](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf) |
+| PushButton | 4.2 × 2.8 | 4.2 × 2.8 | 4, 5 | [C&K KMR2](https://www.tti.com/content/dam/ttiinc/manufacturers/c-k-components/doc/ck-kmr2-microminiature-smt-tactile-switches-datasheet-specifications.pdf) |
+| PushButton | 4.2 × 3.2 | 4.2 × 3.2 | 4 | [C&K PTS810](https://www.littelfuse.com/assetdocs/littelfuse-ck-tactile-pts810-series-datasheet?assetguid=f1e4bc97-66e9-4beb-99c6-eaef0bd3bff4) |
+| PushButton | 4.5 × 4.5 | 4.5 × 4.5 | 4 | [Hua-Jie TSX-S](https://www.hua-jie.com/en/products/47) |
+| PushButton | 6 × 3.5 | 6 × 3.5 | 2 | [C&K PTS636](https://www.littelfuse.com/assetdocs/littelfuse-ck-tactile-pts636-series-datasheet?assetguid=8a16fd39-1f87-4545-ab06-9e057a0fe304) |
+| PushButton | 5.2 × 5.2 | 5.2 × 5.2 | 4 | [Alps SKQG](https://www.farnell.com/datasheets/78970.pdf) |
+| PushButton | 6 × 6 | 6 × 6 | 2, 4, 5 | [Omron B3F](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf) |
+| PushButton | 12 × 12 | 12 × 12 | 4, 5 | [Omron B3F](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf) |
+| SmdLed | 0402 | 0.5 × 1 | 2 | [Lite-On LTST-C281](https://optoelectronics.liteon.com/upload/download/DS22-2008-0170/LTST-C281KGKT.PDF) |
+| SmdLed | 0603 | 0.8 × 1.6 | 2 | [Lite-On LTST-C190](https://optoelectronics.liteon.com/upload/download/DS22-2000-207/LTST-C190KGKT.PDF) |
+| SmdLed | 0805 | 1.25 × 2 | 2 | [Everlight 17-21](https://everlightamericas.com/datasheets/17-21-GPC-AK0M1B-4T.pdf) |
+| SmdLed | 1206 | 1.6 × 3.2 | 2 | [Kingbright SMD LEDs](https://admin.egelectronics.com/wp-content/uploads/2025/02/Kingbright_SMD_LED_datasheet.pdf) |
+| SmdLed | PLCC-2 | 2.8 × 3.5 | 2 | [Kingbright AA3528](https://www.kingbrightusa.com/KCpack.asp?page=1&txtPack=AA3528) |
+| BicolourLed | 0603 | 0.8 × 1.6 | 4 | [Kingbright APHB1608](http://www.kingbrightusa.com/images/catalog/spec/aphb1608qbdcgkc.pdf) |
+| BicolourLed | 0606 | 1.5 × 1.6 | 4 | [Lite-On LTST-C195](https://optoelectronics.liteon.com/en-global/led/index/Detail/443) |
+| BicolourLed | PLCC-4 | 2.8 × 3.5 | 4 | [Broadcom HSMF-A2xx](https://docs.broadcom.com/doc/HSMF-A2xx-xxxxx-Bicolor-LED-PLCC-4-SMT-LED-DS) |
+| AddressableLed | 3535 | 3.46 × 3.46 | 4 | [Worldsemi WS2812B-Mini](https://www.peace-corp.co.jp/data/WS2812B-Mini-V3_V3.0_EN.pdf) |
+| AddressableLed | 5050 | 5 × 5 | 4 | [Worldsemi WS2812B](http://www.world-semi.com/web/userfiles/productfile/WS2812B_V5WDatasheet_V6.1_EN.pdf) |
+| DisplayPanel | 0.91" OLED | 30 × 11.5 | none | [Univision UG-2832HSWEG02](https://cdn-shop.adafruit.com/datasheets/UG-2832HSWEG02.pdf) |
+| DisplayPanel | 0.96" OLED | 26.7 × 19.26 | none | [Univision UG-2864HSWEG01](https://cdn-shop.adafruit.com/datasheets/UG-2864HSWEG01.pdf) |
+| DisplayPanel | 16 × 2 LCD | 71.2 × 25.2 | none | [Vishay LCD-016M002B](https://www.vishay.com/docs/37217/016m002b.pdf) |
+| DisplayPanel | 7" TFT | 164.9 × 100 | none | [Riverdi RVT70HSUNWN00](https://download.riverdi.com/RVT70HSUNWN00/DS_RVT70HSUNWN00_Rev.1.0.pdf) |
+| UltrasonicTransducer | Ø 10 | 9.7 × 9.7 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
+| UltrasonicTransducer | Ø 13 | 12.7 × 12.7 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
+| UltrasonicTransducer | Ø 16 | 16.2 × 16.2 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
+| UltrasonicTransducer | Ø 18 | 18.2 × 18.2 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
+| UltrasonicTransducer | Ø 24 | 24 × 24 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
+| Trimmer | PVZ3A | 3.1 × 3.6 | 3 | [Murata PVZ3](https://media.digikey.com/pdf/Data%20Sheets/Murata%20PDFs/PVZ3%20Trimpot.pdf) |
+| Trimmer | TC33X | 3 × 3.8 | 3 | [Bourns TC33](https://www.bourns.com/docs/product-datasheets/tc33.pdf) |
+| PushEncoder | EC11E | 11.7 × 12 | 5 | [Alps EC11E](https://d2sni0x5a02us0.cloudfront.net/assets/catalog/product-catalog-ec-all.en.pdf) |
+| Membrane | 27899 | 69 × 76 | 8 | [Parallax 27899](https://web.archive.org/web/20200716041601/https://www.parallax.com/sites/default/files/downloads/27899-4x4-Matrix-Membrane-Keypad-v1.2.pdf) |
+| Membrane | MP013547 | 95 × 100 | 8 | [Farnell MP013547](https://www.farnell.com/datasheets/4073535.pdf) |
+| InstrumentCase | TOL-18627 | 54.7 × 27.4 | none | [SparkFun TOL-18627](https://www.sparkfun.com/usb-logic-analyzer-24mhz-8-channel.html) |
+| SealedProbe | JSN-SR04T | 25 × 25 | none | [JSN-SR04T manual](https://make.net.za/wp-content/datasheets/JSN-SR04T-V3.3%20Datasheet%20-%20Translated.pdf) |

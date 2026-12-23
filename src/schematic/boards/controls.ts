@@ -1,7 +1,7 @@
 import { seatedCaps } from "@/schematic/jumper"
 import { positionCount, stateAt, switchPosition } from "@/schematic/switch-position"
 import type { ComponentDef, PartState } from "@/schematic/types"
-import type { Placement } from "./layout"
+import { changesOver, type Placement } from "./layout"
 
 export type PartStates = Readonly<Record<string, PartState>>
 
@@ -15,6 +15,8 @@ function initiallyOn(source: ComponentDef, id: string) {
   const device = source.parts.find(d => d.id === id)
   return !!device && "initial" in device && !!device.initial?.on
 }
+
+const closes = (links: readonly string[], position: number, on: boolean) => on === (links.indexOf(links[position]) === position)
 
 const isOn = (source: ComponentDef, states: PartStates, id: string) => states[id]?.on ?? initiallyOn(source,id)
 
@@ -38,7 +40,7 @@ export function readControl(p: Placement, source: ComponentDef, states: PartStat
   switch (p.kind) {
     case "Joystick": return contacts.findLast(c => states[joystickButtons[c]]?.pressed) ?? "neutral"
     case "Jumper": {
-      const wanted = p.links.flatMap((id,i) => isOn(source,states,id) ? [i+1] : [])
+      const wanted = p.links.flatMap((id,i) => closes(p.links,i,isOn(source,states,id)) ? [i+1] : [])
       return seatedCaps(p.pattern,wanted).reduce((mask,i) => mask | 1 << i-1,0)
     }
     case "PushButton": return !!states[p.bind]?.pressed
@@ -61,10 +63,16 @@ export function turnControl(p: Placement, source: ComponentDef, states: PartStat
       const pressed = c === next
       return pressed === !!states[id]?.pressed ? [] : [[id,{ pressed }]]
     })
-    case "Jumper": return p.links.flatMap((id,i): Patch[] => {
-      const on = !!(Number(next) & 1 << i)
-      return on === isOn(source,states,id) ? [] : [[id,{ on }]]
-    })
+    case "Jumper": {
+      if (changesOver(p)) {
+        const [id] = p.links, on = isOn(source,states,id), wanted = next ? Number(next) === 1 : !on
+        return wanted === on ? [] : [[id,{ on: wanted }]]
+      }
+      return p.links.flatMap((id,i): Patch[] => {
+        const on = !!(Number(next) & 1 << i)
+        return on === isOn(source,states,id) ? [] : [[id,{ on }]]
+      })
+    }
     case "PushButton": return [[p.bind,{ pressed: !!next }]]
     case "SlideSwitch": return [[p.bind,stateAt(Number(next),positionCount(switchOf(source,p.bind)))]]
   }

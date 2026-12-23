@@ -28,13 +28,13 @@ type Link = Size & Labelled & Mirrored
 export type Placement = Location & { angle?: number } & (
   | HeaderPart
   | { kind: "TemporaryRibbon" }
-  | { kind: "Pin"; bind: "BOOT0" | "VCP-TX" | "VCP-RX"; labelSide?: "Left" | "Right" }
+  | { kind: "Pin"; bind: string; labelSide?: "Left" | "Right" }
   | { kind: "IcPackage" } & IcPackageSpec & Printed & Labelled & Mirrored
   | Mounted & Printed & Labelled & Mirrored
   | { kind: "PushButton"; package: keyof typeof buttonPackages; capColor?: ButtonColor } & Bound & Printed & Labelled
   | { kind: "Joystick" }
   | { kind: "SlideSwitch"; package: keyof typeof slidePackages } & Bound & Labelled & Mirrored
-  | { kind: "Jumper"; pattern: JumperPattern; links: string[]; postLabels?: string[]; postLabelSize?: number } & Labelled & Mirrored
+  | { kind: "Jumper"; pattern: JumperPattern; links: string[]; posts?: string[]; postLabels?: string[]; postLabelSize?: number } & Labelled & Mirrored
   | { kind: "SolderBridge"; pads: 2 | 3 } & (Bound | { value: boolean }) & Link
   | { kind: "ZeroOhmLink"; } & ZeroPrinted & (Bound | { value: boolean }) & Omit<Link, "mirror">
   | { kind: "ZeroOhmSelector"; value: boolean } & ZeroPrinted & Link
@@ -45,6 +45,7 @@ export type Reservation = Location & Size & { name: string; label?: string; angl
 export type Daughter = { profile: "Core746I"; x: number; y: number; print: BoardPrint[] }
 export type BoardLayout = Size & {
   version: 1
+  frame?: Size & { x: number; y: number }
   models: string[]
   main: string
   mounts?: [x: number, y: number][]
@@ -87,7 +88,7 @@ const keys = {
   PinHeader: ["side","table","placement","showName","caption"], TemporaryRibbon: [], Pin: ["bind","labelSide"],
   IcPackage: [...dimensions,"pins","layout","color","print","label","mirror"], Joystick: [],
   PushButton: ["bind","package","capColor","print","label"], SlideSwitch: ["bind","package","label","mirror"],
-  Jumper: ["links","pattern","postLabels","postLabelSize","label","mirror"],
+  Jumper: ["links","pattern","posts","postLabels","postLabelSize","label","mirror"],
   SolderBridge: [...dimensions,"bind","pads","value","label","mirror"],
   ZeroOhmLink: [...dimensions,"bind","value","print","label"], ZeroOhmSelector: [...dimensions,"value","print","label","mirror"],
   SmdLed: ["bind","length","color","label"], UsbConnector: ["bind"], DcConnector: ["bind"],
@@ -105,6 +106,7 @@ const flag = (value: unknown) => value === undefined || typeof value === "boolea
 const sides = ["top","bottom","left","right"]
 const quarter = [0,90,270]
 const dimension = (n: number) => within(n,.3,60)
+const overhang = 60
 const name = (s: unknown) => typeof s === "string" && !!s.trim() && s === s.trim() && s.length <= 100
 
 function checkData(value: unknown, parents = new Set<object>()) {
@@ -149,6 +151,10 @@ function checkLabel(label: Partial<PartLabelSpec>) {
       !within(label.size ?? 1,.25,5) || !within(label.gap ?? 0,0,10) || !within(label.offset ?? 0,-30,30)) throw Error("Invalid part label")
 }
 
+export function changesOver({ pattern,links }: { pattern: JumperPattern; links: readonly string[] }) {
+  return pattern === "Three posts" && links.length === 2 && links[0] === links[1]
+}
+
 function checkState(part: object, fail: () => never) {
   if ("bind" in part === "value" in part || "value" in part && typeof part.value !== "boolean") fail()
 }
@@ -172,7 +178,7 @@ function checkPart(part: Placement) {
         part.caption !== undefined && (!name(part.caption) || part.showName === false)) fail()
       break
     case "Pin":
-      if (!["BOOT0","VCP-TX","VCP-RX"].includes(part.bind) || part.labelSide !== undefined && !["Left","Right"].includes(part.labelSide)) fail()
+      if (part.labelSide !== undefined && !["Left","Right"].includes(part.labelSide)) fail()
       break
     case "PushButton":
       if (!Object.hasOwn(buttonPackages,part.package) || !Object.hasOwn(buttonColors,part.capColor ?? "Ink")) fail()
@@ -197,6 +203,9 @@ function checkPart(part: Placement) {
     case "Jumper":
       if (!Object.hasOwn(jumperPatterns,part.pattern) || !Array.isArray(part.links) ||
           part.links.length !== jumperPatterns[part.pattern].choices.length || !part.links.every(name)) fail()
+      if (new Set(part.links).size !== part.links.length && !changesOver(part)) fail()
+      if (part.posts && (!Array.isArray(part.posts) || !part.posts.every(name) ||
+          part.posts.length !== jumperPatterns[part.pattern].columns*jumperPatterns[part.pattern].rows)) fail()
       if (part.postLabels) {
         if (!Array.isArray(part.postLabels) || !part.postLabels.every(name)) fail()
         postLegends(part.pattern,part.postLabels,pitch,part.postLabelSize ?? 1.1)
@@ -272,25 +281,45 @@ function checkDaughter(data: BoardLayout) {
     (!within(p.x,mount.x,mount.x+MODULE_MM.w) || !within(p.y,mount.y,mount.y+MODULE_MM.h))) throw Error("Outside Core746I " + p.ref)
 }
 
+function checkFrame(frame: BoardLayout["frame"]) {
+  if (frame === undefined) return
+  only(frame,["x","y",...dimensions])
+  if (!within(frame.x,-500,500) || !within(frame.y,-500,500) ||
+      ![frame.width,frame.height].every(side => within(side,pitch,500) && Number.isInteger(cells(side)))) throw Error("Invalid definition frame")
+}
+
+export const frameOrigin = ({ frame }: BoardLayout) => ({ x: frame?.x ?? 0,y: frame?.y ?? 0 })
+
+export function inFrame(layout: BoardLayout): Placement[] {
+  const { x,y } = frameOrigin(layout)
+  return layout.parts.map(p => ({ ...p,x: p.x-x,y: p.y-y }))
+}
+
 export function readLayout(input: unknown): BoardLayout {
   checkData(input)
   const data = input as BoardLayout
-  only(data, ["version","width","height","models","main","mounts","print","modelPrint","parts","soon","daughter"])
+  only(data, ["version","width","height","frame","models","main","mounts","print","modelPrint","parts","soon","daughter"])
   if (data.version !== 1 || !within(data.width,1,500) || !within(data.height,1,500) ||
       !Array.isArray(data.models) || !data.models.length || new Set(data.models).size !== data.models.length ||
       !Array.isArray(data.parts) || !data.parts.length || !Array.isArray(data.soon)) throw Error("Invalid board layout")
   const refs = new Set<string>()
   for (const p of [...data.parts,...data.soon]) {
     const tab = "kind" in p && p.kind === "TemporaryRibbon"
-    if (!name(p.ref) || refs.has(p.ref) || !(within(p.x,0,data.width) && within(p.y,0,tab ? data.height-ribbonBounds.top : data.height)) ||
-      p.x === 0 || p.y === 0 || p.x === data.width || p.y === data.height) throw Error("Invalid location " + p.ref)
+    const socket = "kind" in p && (p.kind === "UsbConnector" || p.kind === "DcConnector")
+    const inside = within(p.x,0,data.width) && within(p.y,0,tab ? data.height-ribbonBounds.top : data.height) &&
+      p.x !== 0 && p.y !== 0 && p.x !== data.width && p.y !== data.height
+    const beside = socket && within(p.x,-overhang,data.width+overhang) && within(p.y,-overhang,data.height+overhang)
+    if (!name(p.ref) || refs.has(p.ref) || !(inside || beside)) throw Error("Invalid location " + p.ref)
     refs.add(p.ref)
   }
   data.parts.forEach(checkPart)
   checkDaughter(data)
   checkPrints(data.print,data.width,data.height)
   checkModelPrint(data)
-  if (data.parts.find(p => p.ref === data.main)?.kind !== "IcPackage") throw Error("The main part must be an IC package")
+  checkFrame(data.frame)
+  const main = data.parts.find(p => p.ref === data.main)
+  if (!main) throw Error("The main part is not on the board")
+  if (main.kind !== "IcPackage" && data.parts.some(p => p.kind === "IcPackage")) throw Error("The main part must be an IC package")
   if (data.mounts && !(Array.isArray(data.mounts) && data.mounts.every(at => Array.isArray(at) && at.length === 2 &&
       within(at[0],0,data.width) && within(at[1],0,data.height)))) throw Error("Invalid mounting holes")
   for (const p of data.soon) {

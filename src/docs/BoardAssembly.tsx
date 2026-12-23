@@ -6,7 +6,7 @@ import { GRID } from "@/schematic/grid"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
 import { BoardFace } from "@/components/field/board/BoardFace"
-import { byModel } from "@/schematic/boards/layouts"
+import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { fitAssembly } from "@/schematic/boards/ports"
 import type { PartStates } from "@/schematic/boards/controls"
 import type { PartState } from "@/schematic/types"
@@ -25,7 +25,7 @@ const transform = (v: Camera) => `translate(${v.x} ${v.y}) scale(${v.scale})`
 
 function Workspace({ model, zoom, x, y, rotation, detail, onRotate, onDetail, lit, inspect }: Settings & Actions) {
   const example = !!onDetail
-  const layout = byModel.get(model)!
+  const layout = boardLayoutOf(sourceFor(model))!
   const source = sourceFor(model)
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<SVGSVGElement>(null)
@@ -261,7 +261,7 @@ export function Example({ model }: { model: string }) {
   const [id, choose] = useState(model)
   const [rotation, rotate] = useState<HeaderRotation>(0)
   const [detail, setDetail] = useState<Settings["detail"]>("Focus")
-  const layout = byModel.get(model)!
+  const layout = boardLayoutOf(sourceFor(model))!
   return <div>
     {layout.models.length > 1 && <select aria-label="Board model" value={id} onChange={event => choose(event.currentTarget.value)}
       className="mb-1 rounded-md border bg-background px-2 py-1 text-sm">

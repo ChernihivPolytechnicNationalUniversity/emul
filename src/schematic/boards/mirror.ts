@@ -26,11 +26,17 @@ export function mirrorLayout(layout: BoardLayout, daughterWidth: number): BoardL
   const { width, daughter } = layout
   return {
     ...layout,
+    frame: layout.frame && { ...layout.frame,x: width-layout.frame.x-layout.frame.width },
     mounts: layout.mounts?.map(([x,y]) => [width-x,y]),
     parts: layout.parts.map(p => mirrorPart(p,width)),
     soon: layout.soon.map(area => ({ ...area,x: width-area.x,angle: opposite(area.angle) })),
     daughter: daughter && { ...daughter,x: width-daughter.x-daughterWidth },
   }
+}
+
+export function faceOffset({ width,frame }: BoardLayout, mirror = false) {
+  if (!frame) return { x: 0,y: 0 }
+  return { x: mirror ? frame.x+frame.width-width : -frame.x,y: -frame.y }
 }
 
 export const mirrorShapes = (shapes: readonly SoonShape[] | undefined) => shapes?.map(shape => ({ ...shape,x1: 100-shape.x1,x2: 100-shape.x2 }))

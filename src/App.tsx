@@ -15,7 +15,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { exampleBySlug, showcase, type Example } from "@/schematic/examples"
 import { exampleBench, programExample } from "@/project/prebuilt"
-import type { Schematic } from "@/schematic/types"
+import { emptySchematic, type Schematic } from "@/schematic/types"
 import { HDL_ACCEPT, readHdlFiles } from "@/components/hdl/files"
 import { useEvent } from "@/hooks/use-event"
 import { MENU_H_TOUCH, useIsMobile } from "@/hooks/use-mobile"
@@ -438,7 +438,7 @@ export default function App() {
                 <span className="text-muted-foreground">
                   {live.room ? "Live session: your edits reach everyone. Keep your own copy too?" : "Opened from a link: changes are not kept until you save it."}
                 </span>
-                <Button size="xs" onClick={() => void projects.keep(field.current?.doc() ?? { objects: [], wires: [], parts: {} })}>
+                <Button size="xs" onClick={() => void projects.keep(field.current?.doc() ?? emptySchematic())}>
                   Save to my projects
                 </Button>
               </div>
