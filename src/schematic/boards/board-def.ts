@@ -2,7 +2,7 @@ import { jumperLayout, jumperPatterns, POST_NAME_MM, postLegends } from "@/schem
 import { headerNameReach } from "@/schematic/pin-header"
 import { PIN_NAME_CELLS, PIN_NAME_OFFSET_CELLS, PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
 import { buttonPackages } from "@/schematic/push-button"
-import { slidePackages } from "@/schematic/slide-switch"
+import { slideOffset, slidePackages } from "@/schematic/slide-switch"
 import { smdLedColors } from "@/schematic/smd-led"
 import type { BoardCard, BodyShape, ComponentDef, PartDef, PinDef, Point } from "@/schematic/types"
 import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
@@ -161,7 +161,7 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
         break
       case "PushButton": claim(p.bind,"button",{ ...at, size: cells(buttonPackages[p.package].capWidth) }); break
       case "SlideSwitch": {
-        const travel = .252*slidePackages[p.package].width
+        const slide = slidePackages[p.package], travel = slideOffset(slide,slide.positions-1)
         claim(p.bind,"switch",throwing(at,onBoard(p,travel,0),onBoard(p,-travel,0)))
         break
       }

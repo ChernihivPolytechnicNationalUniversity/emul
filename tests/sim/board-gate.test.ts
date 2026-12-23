@@ -77,7 +77,7 @@ describe("a board definition is placed from its layout", () => {
 
   it("throws a slide switch towards its grip, whichever way it is turned or mirrored", () => {
     const device: BoardPart = { type: "switch",id: "BOOT",label: "BOOT" }
-    const travel = .252*8.8/cell
+    const travel = 1/cell
     const slide = (more: object) => place({ ref: "S1",kind: "SlideSwitch",...at(6,6),bind: "BOOT",package: "BOOT",...more } as Placement,device)
     near(slide({}),{ x: 6,y: 6,span: travel,throws: { on: { x: 6+travel,y: 6 },off: { x: 6-travel,y: 6 } } })
     near(slide({ angle: 270 }),{ throws: { on: { x: 6,y: 6-travel },off: { x: 6,y: 6+travel } } })

@@ -231,8 +231,10 @@ export const guides: Record<string, Guide> = {
     },
   },
   SlideSwitch: {
-    purpose: "Click a position to move the grip there. The grip stays in place after release.",
+    purpose: "Drag the grip along its travel, or click where it should go. It stays in place after release.",
     rules: {
+      Dragging: "The contact changes as the grip passes from one position to the next. Escape returns the grip to where it started.",
+      Clicking: "Three positions share the case in equal zones. When a zone would be under 24 pixels, a click moves one position towards it. Two positions change over anywhere on the case.",
       Travel: "Positions run A, B, C from left to right before mirroring and rotation. Each step is 2 mm.",
       Keyboard: "Arrow keys move the grip the way they point. Home and End reach the ends. Space and Enter step through the positions.",
       Leads: "The package fixes the terminals: six for two positions, eight for three.",

@@ -10,15 +10,51 @@ beforeAll(async () => {
 })
 afterAll(async () => browser?.close())
 
-const story = (args: string) => visit(page, "field-controls-slideswitch--playground&args=zoom:300;" + args)
+const story = (args: string, zoom = 300) => visit(page, `field-controls-slideswitch--playground&args=zoom:${zoom};${args}`)
 const travelMs = 300
 
 const settled = (part: Locator) => part.evaluate(node => Promise.allSettled(node.getAnimations({ subtree: true }).map(a => a.finished)).then(() => undefined))
 
-const onScreen = (part: Locator, mm: number) => part.evaluate((node, x) => {
-  const { x: px, y: py } = new DOMPoint(x, 0).matrixTransform((node as SVGGElement).getScreenCTM()!)
+const onScreen = (part: Locator, mm: number, across = 0) => part.evaluate((node, [x, y]) => {
+  const { x: px, y: py } = new DOMPoint(x, y).matrixTransform((node as SVGGElement).getScreenCTM()!)
   return { x: px, y: py }
-}, mm)
+}, [mm, across])
+
+type Point = { x: number; y: number }
+type Hand = { down(p: Point): Promise<void>; move(p: Point): Promise<void>; up(): Promise<void> }
+const mouse: Hand = {
+  down: async p => { await page.mouse.move(p.x, p.y); await page.mouse.down() },
+  move: p => page.mouse.move(p.x, p.y),
+  up: () => page.mouse.up(),
+}
+async function finger(): Promise<Hand & { cancel(): Promise<void> }> {
+  const cdp = await page.context().newCDPSession(page)
+  const touch = async (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", at?: Point) => {
+    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] })
+  }
+  return { down: p => touch("touchStart", p), move: p => touch("touchMove", p), up: () => touch("touchEnd"), cancel: () => touch("touchCancel") }
+}
+
+async function drag(part: Locator, hand: Hand, from: number, to: number) {
+  const [start, near, aside] = [await onScreen(part, from), await onScreen(part, to), await onScreen(part, from, 1)]
+  const length = Math.hypot(aside.x - start.x, aside.y - start.y)
+  const reach = Math.max(1, 12 / (2 * length))
+  const end = { x: start.x + (near.x - start.x) * reach, y: start.y + (near.y - start.y) * reach }
+  const shift = { x: (aside.x - start.x) / length * 6, y: (aside.y - start.y) / length * 6 }
+  await hand.down(start)
+  for (let i = 0; i <= 8; i++) await hand.move({ x: start.x + shift.x + (end.x - start.x) * i / 8, y: start.y + shift.y + (end.y - start.y) * i / 8 })
+}
+
+const positionOf = (part: Locator) => part.getAttribute("data-position")
+const watch = (part: Locator) => part.evaluate(node => {
+  const seen: string[] = []
+  Object.assign(window, { slidePositions: seen })
+  new MutationObserver(() => {
+    const now = node.getAttribute("data-position")!
+    if (seen.at(-1) !== now) seen.push(now)
+  }).observe(node, { attributes: true, attributeFilter: ["data-position"] })
+})
+const watched = () => page.evaluate(() => (window as never as { slidePositions: string[] }).slidePositions)
 
 const gripAt = (part: Locator) => part.locator("[data-feature=grip]").evaluate(node => {
   const { x, y, width, height } = node.getBoundingClientRect()
@@ -46,7 +82,7 @@ for (const angle of [0, 90, 180, -90]) for (const mirror of [false, true]) {
         await arrived(0, "start")
         const order = [...offsets.keys()].slice(1).concat([...offsets.keys()].slice(0, -1).reverse(), offsets.length - 1, 0)
         for (const send of ["mouse", "touchscreen"] as const) for (const i of order) {
-          const { x, y } = await onScreen(part, offsets[i])
+          const { x, y } = await onScreen(part, (i - (offsets.length - 1) / 2) * 13 / 3)
           if (send === "mouse") await page.mouse.click(x, y)
           else await page.touchscreen.tap(x, y)
           await arrived(i, `${send} to ${i}`)
@@ -78,6 +114,199 @@ for (const angle of [0, 90, 180, -90]) for (const mirror of [false, true]) {
     }
   })
 }
+
+for (const angle of [0, 90, 180, -90]) for (const mirror of [false, true]) for (const zoom of [300, 10]) {
+  it(`drags and clicks from every position to every other at ${angle}°${mirror ? " mirrored" : ""}, zoom ${zoom}%`, async () => {
+    for (const [name, offsets] of [["DPDT", [-1, 1]], ["DP3T", [-2, 0, 2]]] as const) {
+      const part = (await story(`package:${name};position:A;angle:${angle};mirror:!${mirror}`, zoom)).locator("[data-slide-switch]")
+      const keys = async (i: number) => {
+        await part.press("Home")
+        for (let n = 0; n < i; n++) await part.press("Space")
+        await expect.poll(() => positionOf(part)).toBe("ABC"[i])
+        await settled(part)
+      }
+      for (const [kind, hand] of [["mouse", mouse], ["touch", await finger()]] as const)
+        for (const from of offsets.keys()) for (const to of offsets.keys()) {
+          if (from === to) continue
+          const way = `${name} ${kind} ${from} to ${to}`
+          await keys(from)
+          await drag(part, hand, offsets[from], offsets[to])
+          await expect.poll(() => positionOf(part), { message: way + " held" }).toBe("ABC"[to])
+          await hand.up()
+          await settled(part)
+          expect.soft(await positionOf(part), way + " released").toBe("ABC"[to])
+          await keys(from)
+          const steps = zoom === 10 ? Math.abs(to - from) : 1
+          for (let n = 0; n < steps; n++) {
+            const at = zoom === 10 ? Math.sign(to - from) * 9 : (to - (offsets.length - 1) / 2) * 13 / 3
+            await hand.down(await onScreen(part, at))
+            await hand.up()
+          }
+          await expect.poll(() => positionOf(part), { message: way + " clicked" }).toBe("ABC"[to])
+        }
+    }
+  }, 120_000)
+}
+
+it("hits each of the three equal zones from every point of it, the middle one included", async () => {
+  const part = (await story("package:DP3T;position:A;angle:0", 100)).locator("[data-slide-switch]")
+  for (const zone of [0, 1, 2]) {
+    let hits = 0
+    const columns = 10, rows = 4
+    for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
+      await part.press((i + j) % 2 && zone !== 2 || zone === 0 ? "End" : "Home")
+      const { x, y } = await onScreen(part, -6.5 + 13 / 3 * (zone + (i + .5) / columns), ((j + .5) / rows - .5) * 3.6)
+      await page.mouse.click(x, y)
+      if (await positionOf(part) === "ABC"[zone]) hits++
+    }
+    expect.soft(hits / (columns * rows), "zone " + "ABC"[zone]).toBeGreaterThanOrEqual(.95)
+  }
+})
+
+it("walks through the positions and back when the grip itself is clicked at the smallest zoom", async () => {
+  const part = (await story("package:DP3T;position:A;angle:0", 10)).locator("[data-slide-switch]")
+  const seen = []
+  for (const mm of [-2, 0, 2, 0, -2]) {
+    const { x, y } = await onScreen(part, mm)
+    await page.mouse.click(x, y)
+    seen.push(await positionOf(part))
+  }
+  expect(seen.join("")).toBe("BCBAB")
+})
+
+describe("a held grip", () => {
+  it("stays under the pointer without animation, changes contact once per crossing and stops at the ends", async () => {
+    const part = (await story("package:DP3T;position:A;angle:0")).locator("[data-slide-switch]")
+    await watch(part)
+    const grip = part.locator("[data-slide-grip]")
+    const cursor = () => grip.evaluate(node => getComputedStyle(node).cursor)
+    expect(await cursor()).toBe("grab")
+    const start = await onScreen(part, -2)
+    await mouse.down(start)
+    for (let mm = -1.8; mm < 2.05; mm += .1) {
+      await mouse.move(await onScreen(part, mm))
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      const [now, want] = [await gripAt(part), await onScreen(part, Math.min(2, mm))]
+      expect.soft(Math.hypot(now.x - want.x, now.y - want.y), mm.toFixed(1) + " mm").toBeLessThan(1)
+      expect.soft(await moves(part)).toEqual([])
+    }
+    expect(await cursor()).toBe("grabbing")
+    expect(await watched()).toEqual(["B", "C"])
+    await mouse.move(await onScreen(part, 40))
+    const [now, end] = [await gripAt(part), await onScreen(part, 2)]
+    expect(Math.hypot(now.x - end.x, now.y - end.y)).toBeLessThan(.6)
+    await mouse.up()
+    expect(await watched()).toEqual(["B", "C"])
+  })
+
+  it("does not chatter while the hand trembles on a boundary", async () => {
+    const part = (await story("package:DP3T;position:A;angle:0")).locator("[data-slide-switch]")
+    await watch(part)
+    await mouse.down(await onScreen(part, -2))
+    for (let i = 0; i < 30; i++) await mouse.move(await onScreen(part, -1 + (i % 2 ? .2 : -.2)))
+    await mouse.move(await onScreen(part, -.5))
+    for (let i = 0; i < 30; i++) await mouse.move(await onScreen(part, -1 + (i % 2 ? .2 : -.2)))
+    await expect.poll(watched).toEqual(["B"])
+    await mouse.up()
+  })
+
+  it("snaps from the release point with the usual animation", async () => {
+    const part = (await story("package:DP3T;position:A;angle:0")).locator("[data-slide-switch]")
+    await mouse.down(await onScreen(part, -2))
+    for (const mm of [-1.5, -1, -.4]) await mouse.move(await onScreen(part, mm))
+    await mouse.up()
+    await expect.poll(() => positionOf(part)).toBe("B")
+    const running = await moves(part)
+    expect(running).toHaveLength(1)
+    expect(running[0]).toMatchObject({ property: "transform", duration: travelMs })
+    await settled(part)
+    const [now, want] = [await gripAt(part), await onScreen(part, 0)]
+    expect(Math.hypot(now.x - want.x, now.y - want.y)).toBeLessThan(.6)
+  })
+
+  it("counts a press that moves less than four pixels as a click", async () => {
+    const part = (await story("package:DP3T;position:C;angle:0")).locator("[data-slide-switch]")
+    const at = await onScreen(part, 1)
+    await mouse.down(at)
+    await mouse.move({ x: at.x + 2, y: at.y + 2 })
+    expect(await part.locator("[data-held]").count()).toBe(0)
+    await mouse.up()
+    await expect.poll(() => positionOf(part), { message: "the middle zone was clicked" }).toBe("B")
+  })
+
+  it("returns to where it started on Escape and when the touch is taken away", async () => {
+    const part = (await story("package:DP3T;position:A;angle:0")).locator("[data-slide-switch]")
+    await drag(part, mouse, -2, 2)
+    await expect.poll(() => positionOf(part)).toBe("C")
+    await page.keyboard.press("Escape")
+    await expect.poll(() => positionOf(part)).toBe("A")
+    await mouse.move(await onScreen(part, 2))
+    await mouse.up()
+    await settled(part)
+    expect(await positionOf(part)).toBe("A")
+    const hand = await finger()
+    await drag(part, hand, -2, 0)
+    await expect.poll(() => positionOf(part)).toBe("B")
+    await hand.cancel()
+    await expect.poll(() => positionOf(part)).toBe("A")
+    expect(await part.locator("[data-held]").count()).toBe(0)
+  })
+
+  it("takes the keyboard after a tap, without a focus frame", async () => {
+    const part = (await story("package:DP3T;position:A;angle:0")).locator("[data-slide-switch]")
+    const { x, y } = await onScreen(part, 0)
+    await page.touchscreen.tap(x, y)
+    await expect.poll(() => positionOf(part)).toBe("B")
+    expect(await part.evaluate(node => [document.activeElement === node, node.hasAttribute("data-pointer-focus")])).toEqual([true, true])
+    await page.keyboard.press("ArrowRight")
+    await expect.poll(() => positionOf(part)).toBe("C")
+  })
+
+  it("stops in the middle of SW1 easily at the zoom the assembly opens with", async () => {
+    const root = await visit(page, "field-assemblies-boardassembly--open-746-i-c")
+    const part = root.locator('[data-ref="core:SW1"] [data-slide-switch]')
+    await part.waitFor()
+    for (const from of [-2, 2]) {
+      const home = from < 0 ? "Home" : "End"
+      for (let i = 0; i < 20; i++) {
+        await part.press(home)
+        await settled(part)
+        const { x, y } = await onScreen(part, -13 / 6 + 13 / 3 * (i + .5) / 20)
+        await page.mouse.click(x, y)
+        expect.soft(await positionOf(part), `a click ${i} of the middle zone from ${home}`).toBe("B")
+      }
+      for (const px of [7, 9, 12, 15, 17]) {
+        await part.press(home)
+        await settled(part)
+        const [start, ahead] = [await onScreen(part, from), await onScreen(part, 0)]
+        const length = Math.hypot(ahead.x - start.x, ahead.y - start.y)
+        const to = { x: start.x + (ahead.x - start.x) / length * px, y: start.y + (ahead.y - start.y) / length * px }
+        await mouse.down(start)
+        await mouse.move({ x: (start.x + to.x) / 2, y: (start.y + to.y) / 2 })
+        await mouse.move(to)
+        await mouse.up()
+        await expect.poll(() => positionOf(part), { message: `a drag of ${px} px from ${home}` }).toBe("B")
+      }
+    }
+  })
+
+  it("moves the switch and neither the board nor its selection", async () => {
+    const root = await visit(page, "field-assemblies-boardassembly--open-746-i-c")
+    const part = root.locator('[data-ref="core:SW1"] [data-slide-switch]')
+    await part.waitFor()
+    const board = async () => [await root.locator("[data-board-view]").getAttribute("transform"), await root.locator("[data-pcb]").first().getAttribute("data-selected")]
+    const before = await board()
+    for (const hand of [mouse, await finger()]) for (const [from, to] of [[2, 0], [0, -2], [-2, 2]]) {
+      await drag(part, hand, from, to)
+      await expect.poll(() => positionOf(part)).toBe("ABC"[to / 2 + 1])
+      expect(await board()).toEqual(before)
+      await hand.up()
+      await settled(part)
+      expect(await positionOf(part)).toBe("ABC"[to / 2 + 1])
+      expect(await board()).toEqual(before)
+    }
+  })
+})
 
 it("tells assistive technology the state: a switch for two positions, a slider for three", async () => {
   let part = (await story("package:DPDT;position:B")).locator("[data-slide-switch]")

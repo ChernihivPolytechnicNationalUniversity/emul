@@ -26,12 +26,46 @@ export function slideOffset({ width, positions }: SlideCase, value: number) {
   return (value - (positions - 1) / 2) * Math.min(travelMm, room)
 }
 
-export function slideTarget(part: SlideCase, value: number, x: number) {
-  if (part.positions === 2 && Math.abs(x - slideOffset(part, value)) <= gripShare * part.width / 2) return 1 - value
-  let nearest = 0
-  for (let i = 1; i < part.positions; i++)
-    if (Math.abs(x - slideOffset(part, i)) < Math.abs(x - slideOffset(part, nearest))) nearest = i
-  return nearest
+const lastOf = ({ positions }: SlideCase) => positions - 1
+const inRange = (part: SlideCase, position: number) => Math.min(lastOf(part), Math.max(0, position))
+
+const minStepPx = 12
+
+export function slideFollow(part: SlideCase, pxPerMm: number) {
+  const step = slideOffset(part, 1) - slideOffset(part, 0)
+  return Math.min(1, step * pxPerMm / minStepPx)
+}
+
+export const slideHeld = (part: SlideCase, x: number) =>
+  Math.min(slideOffset(part, lastOf(part)), Math.max(slideOffset(part, 0), x))
+
+export function slideNearest(part: SlideCase, x: number) {
+  const step = slideOffset(part, 1) - slideOffset(part, 0)
+  return inRange(part, Math.round((x - slideOffset(part, 0)) / step))
+}
+
+const contactOverlap = .125
+
+export function slideContact(part: SlideCase, contact: number, x: number) {
+  const step = slideOffset(part, 1) - slideOffset(part, 0)
+  const away = (x - slideOffset(part, contact)) / step
+  return Math.abs(away) > .5 + contactOverlap ? slideNearest(part, x) : contact
+}
+
+export const onGrip = (part: SlideCase, value: number, x: number, reach = 0) =>
+  Math.abs(x - slideOffset(part, value)) <= Math.max(gripShare * part.width / 2, reach)
+
+export const minTargetPx = 24
+
+export type SlideHeading = 1 | -1
+
+export function slidePress(part: SlideCase, value: number, x: number, { hitWidth, pxPerMm, heading }: { hitWidth: number; pxPerMm: number; heading: SlideHeading }) {
+  if (part.positions === 2) return 1 - value
+  const zone = hitWidth / part.positions
+  if (zone * pxPerMm >= minTargetPx) return inRange(part, Math.floor(x / zone + part.positions / 2))
+  if (!onGrip(part, value, x)) return inRange(part, value + Math.sign(x - slideOffset(part, value)))
+  const next = value + heading
+  return next < 0 || next > lastOf(part) ? value - heading : next
 }
 
 const arrows: Record<string, { x: number; y: number; step: number }> = {

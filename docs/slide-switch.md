@@ -1,6 +1,10 @@
 # SlideSwitch
 
-[Field / Controls / SlideSwitch](http://localhost:6006/?path=/docs/field-controls-slideswitch--docs) shows one latching control with two or three positions, named A, B and C along its travel. Click or tap a position to move the grip there. On a two-position switch, a click on the grip itself also changes over.
+[Field / Controls / SlideSwitch](http://localhost:6006/?path=/docs/field-controls-slideswitch--docs) shows one latching control with two or three positions, named A, B and C along its travel.
+
+Drag the grip with a mouse, pen or finger. It follows the pointer between its ends and falls to the nearest position on release. The state changes as the grip passes from one position to the next, once per crossing. An overlap of an eighth of a step keeps a trembling hand on the boundary from chattering. At a small zoom, where a step would be under 12 pixels on the screen, the grip moves slower than the pointer so that each step still takes 12 pixels and the middle is easy to stop in. Escape or a cancelled touch returns the grip to where it started. A press that moves less than 4 pixels is a click. A finger on the switch never scrolls the page: the component cancels `touchstart` itself, because Chromium ignores `touch-action: none` on an SVG group inside a scrollable page.
+
+A click on a three-position switch goes to one of three equal zones over the whole length of the case. No zone gets narrower than 24 CSS pixels, the minimum of [WCAG 2.2 Target Size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html). When three do not fit, a click beside the grip moves it one position that way, and a click on the grip steps through the positions and turns back at the ends. A two-position switch changes over anywhere on the case. Clicking and the keys also cover [WCAG 2.5.7 Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements).
 
 | Key | Effect |
 |---|---|
@@ -32,8 +36,8 @@ A two-position part keeps its state as `on`. SW1 keeps `position`, counted from 
 
 The approved Grip D design has three ribs. The case uses 6% foreground in the secondary fill for a slightly grey surface. The colour mix and the grip size are illustration choices. [Geometry](../src/schematic/slide-switch.ts) and [rendering](../src/components/field/SlideSwitch.tsx) share the field grid and colour tokens. Auto shows full detail at 10 pixels per cell, hides the leads and ribs below 10 and keeps only the case and grip below 5. These thresholds follow the studio switch profile.
 
-The grip and its ribs slide as one group with the same 300 ms ease-out transform as the USB and DC plugs. A new position redirects the grip from where it is. Mounting, zoom and a change of detail do not move it, and reduced motion places it at once.
+The grip and its ribs slide as one group with the same 300 ms ease-out transform as the USB and DC plugs. A new position redirects the grip from where it is. While held, it follows the pointer without animation. Mounting, zoom and a change of detail do not move it, and reduced motion places it at once.
 
 Package loads a real case. Custom opens the width along the travel axis, the height across the two terminal rows, and the number of positions, which sets six or eight terminals. In a custom case too short for 2 mm steps the travel shrinks to keep the grip on its track. The 0.3 to 60 mm editor range follows the studio package fields. Mirror swaps the two ends before rotation. The [label](../src/schematic/part-label.ts) has its own angle, offset, gap and size. Edits keep the current position except for Start position and Reset controls. The preview changes no placed circuit.
 
-[Geometry tests](../tests/sim/slide-switch.test.ts) check the sourced sizes, gaps and travel, every key and press, and one closed path per position. [SW1 tests](../tests/sim/open746-sw1.test.ts) solve the module supply in all three positions. [Browser tests](../tests/storybook/slide-switch.test.ts) reach every position by mouse, touch and keyboard in four rotations, mirrored too, and measure the motion.
+[Geometry tests](../tests/sim/slide-switch.test.ts) check the sourced sizes, gaps and travel, every key and press, and one closed path per position. [SW1 tests](../tests/sim/open746-sw1.test.ts) solve the module supply in all three positions. [Browser tests](../tests/storybook/slide-switch.test.ts) reach every position by drag, click, touch and keyboard in four rotations, mirrored too, at full size and at the smallest zoom, and measure the motion.

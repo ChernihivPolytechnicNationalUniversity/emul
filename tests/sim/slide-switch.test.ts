@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { layouts } from "@/schematic/boards/layouts"
 import { sourceFor } from "@/schematic/boards/model"
-import { slideCases, slideKey, slideOffset, slidePackages, slidePins, slideShapes, slideTarget, slideVertical, type SlideCase } from "@/schematic/slide-switch"
+import { slideCases, minTargetPx, slideContact, slideFollow, slideHeld, slideKey, slideNearest, slideOffset, slidePackages, slidePins, slidePress, slideShapes, slideVertical, type SlideCase } from "@/schematic/slide-switch"
 import { switchClosed, positionCount, stateAt, switchPosition } from "@/schematic/switch-position"
 import type { ComponentDef, PartState } from "@/schematic/types"
 
@@ -60,19 +60,62 @@ it("keeps the studio switch detail thresholds and rejects invented packages", ()
 })
 
 describe("a press on the case", () => {
-  it("moves to the position under the pointer from every other position", () => {
-    for (const part of Object.values(slideCases)) for (const from of stops(part)) for (const to of stops(part)) {
-      if (part.positions === 2 && from === to) continue
-      expect.soft(slideTarget(part, from, slideOffset(part, to)), `${part.positions}: ${from} to ${to}`).toBe(to)
+  const wide = { hitWidth: 13, pxPerMm: 10, heading: 1 } as const
+
+  it("offers three equal zones over the whole hit width, and the zone the grip is in holds it", () => {
+    for (const hitWidth of [13, 20]) for (const from of [0, 1, 2]) for (let i = 0; i < 300; i++) {
+      const x = ((i + .5) / 300 - .5) * hitWidth
+      expect.soft(slidePress(slideCases.DP3T, from, x, { ...wide, hitWidth }), `${x} of ${hitWidth}`).toBe(Math.floor(i / 100))
     }
   })
 
-  it("toggles on the grip of a two-position switch and holds beside it", () => {
-    for (const from of [0, 1]) {
-      expect.soft(slideTarget(slideCases.DPDT, from, slideOffset(slideCases.DPDT, from))).toBe(1 - from)
-      expect.soft(slideTarget(slideCases.DPDT, from, from ? 4.4 : -4.4)).toBe(from)
+  it("changes a two-position switch over anywhere", () => {
+    for (const pxPerMm of [1, 10]) for (const from of [0, 1]) for (let x = -4.5; x <= 4.5; x += .5)
+      expect.soft(slidePress(slideCases.DPDT, from, x, { hitWidth: 9, pxPerMm, heading: 1 })).toBe(1 - from)
+  })
+
+  it("steps towards the pressed side once a zone is under 24 pixels, and turns at the ends on the grip", () => {
+    const limit = minTargetPx * 3 / 13
+    expect.soft(slidePress(slideCases.DP3T, 0, 6, { ...wide, pxPerMm: limit + 1e-9 })).toBe(2)
+    const small = { hitWidth: 13, pxPerMm: limit - 1e-6 }
+    const at = (from: number, x: number, heading: 1 | -1 = 1) => slidePress(slideCases.DP3T, from, x, { ...small, heading })
+    expect.soft([at(0, 6), at(1, 6), at(2, 6)]).toEqual([1, 2, 2])
+    expect.soft([at(2, -6), at(1, -6), at(0, -6)]).toEqual([1, 0, 0])
+    expect.soft([at(0, -2, 1), at(1, 0, 1), at(2, 2, 1), at(1, 0, -1), at(0, -2, -1)]).toEqual([1, 2, 1, 0, 1])
+  })
+})
+
+describe("a held grip", () => {
+  it("stops at the ends and falls to the nearest position", () => {
+    for (const part of Object.values(slideCases)) {
+      const end = slideOffset(part, part.positions - 1)
+      expect.soft([slideHeld(part, 99), slideHeld(part, -99), slideHeld(part, .3)]).toEqual([end, -end, .3])
+      for (const at of stops(part)) for (const off of [-.9, 0, .9]) expect.soft(slideNearest(part, slideOffset(part, at) + off)).toBe(at)
     }
-    expect.soft(slideTarget(slideCases.DP3T, 1, 0), "the grip of three positions stays").toBe(1)
+  })
+
+  it("follows the pointer exactly until a step is under 12 pixels, then keeps 12 pixels per step", () => {
+    for (const part of Object.values(slideCases)) {
+      for (const px of [6, 10, 30]) expect.soft(slideFollow(part, px)).toBe(1)
+      for (const px of [1, 4.28, 5.9]) expect.soft(12 / px * slideFollow(part, px), px + " px/mm").toBeCloseTo(2, 9)
+    }
+  })
+
+  it("changes contact once per crossing however the hand trembles on the boundary", () => {
+    const run = (path: number[]) => {
+      let contact = 0
+      const seen: number[] = []
+      for (const x of path) {
+        const next = slideContact(slideCases.DP3T, contact, x)
+        if (next !== contact) seen.push(contact = next)
+      }
+      return seen
+    }
+    const sweep = Array.from({ length: 401 }, (_, i) => -2 + i / 100)
+    expect.soft(run(sweep)).toEqual([1, 2])
+    expect.soft(run([...sweep, ...sweep.toReversed()])).toEqual([1, 2, 1, 0])
+    expect.soft(run(Array.from({ length: 200 }, (_, i) => -1 + (i % 2 ? .2 : -.2))), "tremor").toEqual([])
+    expect.soft(run([-2, -.7, ...Array.from({ length: 200 }, (_, i) => -1 + (i % 2 ? .2 : -.2))]), "tremor after crossing").toEqual([1])
   })
 })
 
