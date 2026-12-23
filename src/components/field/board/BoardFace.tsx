@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react"
 import * as mounted from "@/components/field/MountedParts"
 import { DcConnector } from "@/components/field/DcConnector"
 import { IcPackage } from "@/components/field/IcPackage"
@@ -12,7 +12,7 @@ import { joystickAxes } from "@/components/field/joystick-input"
 import { pinLabelPlacement } from "@/components/field/pin-label"
 import { PushButton } from "@/components/field/PushButton"
 import { SlideSwitch } from "@/components/field/SlideSwitch"
-import { shine } from "@/components/field/smd-led-detail"
+import type { Lamps } from "@/components/field/smd-led-detail"
 import { SmdLed } from "@/components/field/SmdLed"
 import { SolderBridge } from "@/components/field/SolderBridge"
 import { Soon } from "@/components/field/Soon"
@@ -65,7 +65,6 @@ function linkSpacing(layout: BoardLayout) {
 type PinChoice = { ref: string; id: string }
 type Selection = { inspect?: string; pin?: PinChoice; pick?: (pin?: PinChoice) => void }
 type Turn = (next: Reading) => void
-export type Lamps = { subscribe: (id: string, shine: (level: number) => void) => () => void }
 
 type CapsProps = Selection & {
   source: ComponentDef
@@ -93,12 +92,6 @@ function Socket({ source, id, tier, value, rotation, turn }: { source: Component
   const port = centeredSocket(source,id)
   const props = { g: mm, tier, keyboard: true, value, name: port.label, onChange: turn && (() => turn(!value)) }
   return port.type === "usb" ? <UsbConnector {...props} part={port} textScale={1} partText={(x,y) => flip ? `rotate(${flip} ${x} ${y})` : undefined} /> : <DcConnector {...props} part={port} />
-}
-
-function Lamp({ id, lamps, children }: { id: string; lamps: Lamps; children: ReactNode }) {
-  const lamp = useRef<SVGGElement>(null)
-  useLayoutEffect(() => lamps.subscribe(id,level => shine(lamp.current!,level)),[id,lamps])
-  return <g ref={lamp} data-lamp={id}>{children}</g>
 }
 
 type BankProps = Selection & {
@@ -202,7 +195,7 @@ const Device = memo(function Device({ source, part: p, tier, rotation, hit, step
       const part = smdLed({ x:0, y:0, id:p.bind, printed:true, angle, color:p.color, lengthMm:reach })
       const print = labelled && label ? partLayout(reach*LED_WIDTH_RATIO,reach,angle,label).print : null
       const lamp = { part, g: mm, tier, name: p.label?.text ?? p.bind, label: print ?? undefined }
-      if (lamps) return <Lamp id={p.bind} lamps={lamps}><SmdLed {...lamp} /></Lamp>
+      if (lamps) return <SmdLed {...lamp} lamps={lamps} />
       return <SmdLed {...lamp} level={Number(value)} button onChange={turn && (() => turn(!value))} />
     }
     case "IcPackage":

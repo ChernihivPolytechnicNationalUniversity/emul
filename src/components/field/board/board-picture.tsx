@@ -6,7 +6,8 @@ import type { HeaderRotation } from "@/schematic/pin-header"
 import { getDef } from "@/schematic/registry"
 import type { PartState, PlacedObject } from "@/schematic/types"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { BoardFace, type Lamps } from "./BoardFace"
+import type { Lamps } from "@/components/field/smd-led-detail"
+import { BoardFace } from "./BoardFace"
 import { partStatesOf } from "./live-board"
 
 export type BoardPicture = { image: CanvasImageSource; at: Rect }

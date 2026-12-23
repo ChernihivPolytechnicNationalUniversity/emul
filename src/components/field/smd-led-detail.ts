@@ -22,6 +22,8 @@ export function lensStyle(color: string, brightness?: number) {
   }
 }
 
+export type Lamps = { subscribe: (id: string, shine: (level: number) => void) => () => void }
+
 export function shine(lamp: SVGElement, brightness: number) {
   const { level, glow } = ledAppearance(brightness)
   lamp.style.setProperty("--led-level", String(level))

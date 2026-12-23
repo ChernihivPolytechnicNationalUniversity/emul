@@ -2,7 +2,7 @@ import { useState } from "react"
 import type { PartStates } from "@/schematic/boards/controls"
 import { partKey, type PartState } from "@/schematic/types"
 import type { SimStore } from "@/sim/sim-store"
-import type { Lamps } from "./BoardFace"
+import type { Lamps } from "@/components/field/smd-led-detail"
 
 export function lampsOf(sim: SimStore, objectId: string): Lamps {
   return {

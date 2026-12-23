@@ -3,10 +3,10 @@ import { LedLens } from "./LedLens"
 import { caseInput } from "./case-input"
 import { PartLabel } from "./PartLabel"
 import type { PartLabelSpec } from "@/schematic/part-label"
-import type { MouseEvent, PointerEvent } from "react"
+import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { LED_WIDTH_RATIO, type SmdLedPart } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { lensStyle } from "./smd-led-detail"
+import { lensStyle, shine, type Lamps } from "./smd-led-detail"
 import "./SmdLed.css"
 
 export type SmdLedProps = {
@@ -18,12 +18,20 @@ export type SmdLedProps = {
   button?: boolean
   label?: PartLabelSpec & { x: number; y: number }
   partText?: (x: number, y: number) => string | undefined
+  lamps?: Lamps
   onChange?: () => void
+}
+
+function Lamp({ id, lamps, children }: { id: string; lamps: Lamps; children: ReactNode }) {
+  const lamp = useRef<SVGGElement>(null)
+  useLayoutEffect(() => lamps.subscribe(id, (level) => shine(lamp.current!, level)), [id, lamps])
+  return <g ref={lamp} data-lamp={id}>{children}</g>
 }
 
 export function SmdLed(props: SmdLedProps) {
   const lamp = emitter(props)
-  const drawing = props.label ? <><PartLabel print={props.label} />{lamp}</> : lamp
+  const lit = props.lamps ? <Lamp id={props.part.id} lamps={props.lamps}>{lamp}</Lamp> : lamp
+  const drawing = props.label ? <><PartLabel print={props.label} />{lit}</> : lit
   if (!props.button || !props.onChange) return drawing
   return <g role="button" aria-label={props.name} aria-pressed={props.level !== undefined && props.level > 0} {...caseInput(props.onChange)}>
     {drawing}

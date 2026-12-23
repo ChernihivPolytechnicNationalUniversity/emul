@@ -21,8 +21,8 @@ function literal(node: ts.Node): boolean {
 function dataOnly(text: string) {
   const nodes = parse(text).statements
   const [from,decl] = nodes
-  return nodes.length === 2 && ts.isImportDeclaration(from) && from.moduleSpecifier.getText() === '"./model"' &&
-    ts.isExportAssignment(decl) && ts.isCallExpression(decl.expression) && decl.expression.expression.getText() === "readBoard" &&
+  return nodes.length === 2 && ts.isImportDeclaration(from) && from.moduleSpecifier.getText() === '"./layout"' &&
+    ts.isExportAssignment(decl) && ts.isCallExpression(decl.expression) && decl.expression.expression.getText() === "readLayout" &&
     decl.expression.arguments.length === 1 && ts.isSatisfiesExpression(decl.expression.arguments[0]) &&
     literal(decl.expression.arguments[0].expression)
 }
@@ -32,7 +32,8 @@ function foreignDrawing(text: string) {
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText()
-      if (/^[a-z][\w-]*$/.test(tag) && tag !== "g") found.push("<"+tag+">")
+      const bareCanvas = tag === "svg" && node.attributes.properties.every(p => ts.isJsxAttribute(p) && p.name.getText() === "xmlns")
+      if (/^[a-z][\w-]*$/.test(tag) && tag !== "g" && !bareCanvas) found.push("<"+tag+">")
       if (node.attributes.properties.some(p => ts.isJsxAttribute(p) && ["dangerouslySetInnerHTML","ref"].includes(p.name.getText()) && tag === "g")) found.push(tag+" escape")
     }
     if (ts.isImportDeclaration(node)) {
@@ -59,7 +60,7 @@ describe.each(Object.keys(layouts))("%s", id => {
 })
 
 it("the check for placement data refuses code", () => {
-  const wrap = (value: string) => 'import { readBoard } from "./model"\nexport default readBoard('+value+' satisfies BoardLayout)'
+  const wrap = (value: string) => 'import { readLayout, type BoardLayout } from "./layout"\nexport default readLayout('+value+' satisfies BoardLayout)'
   expect(dataOnly(wrap("{ a: [1,-2,\"b\",true] }"))).toBe(true)
   for (const value of ["draw()","{...part}","{get x(){return 1}}","{paint: () => null}","{[key]: 1}","[...extra]"]) expect.soft(dataOnly(wrap(value)),value).toBe(false)
 })
@@ -69,7 +70,7 @@ it.each(renderers)("%s draws only through library components", file => {
 })
 
 it.each([
-  ["<path d='M0 0'/>","<path>"], ["<foreignObject/>","<foreignObject>"], ["import './board.css'","./board.css"],
+  ["<path d='M0 0'/>","<path>"], ["<svg><circle r='1'/></svg>","<circle>"], ["<svg viewBox='0 0 1 1'/>","<svg>"], ["<g ref={drawn}/>","g escape"], ["<foreignObject/>","<foreignObject>"], ["import './board.css'","./board.css"],
   ["import { createElement as h } from 'react'","h"], ["import { NetduinoHeader } from '@/components/field/NetduinoHeader'","NetduinoHeader"],
   ["<g dangerouslySetInnerHTML={{ __html: svg }}/>","g escape"],
 ])("the drawing check catches %s", (snippet,found) => {
