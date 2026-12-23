@@ -181,6 +181,7 @@ export class Esp8266Core implements CoreHost {
     return [...blocks].map(([block, hit]) => ({ block, ...hit })).sort((a, b) => b.reads + b.writes - (a.reads + a.writes))
   }
   private driven(pin: number, drive: PadDrive) {
+    this.mcu.undisturbed = 0
     const time = this.mcu.time
     const level = drive === "high" ? true : drive === "low" ? false : null
     if (level === null || pin === 16 || this.mcu.gpio.isGpio(pin)) this.duty.delete(pin)

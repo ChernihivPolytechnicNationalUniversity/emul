@@ -324,6 +324,7 @@ class McuInstance {
   }
   /** Shares a net with another core: runs in lockstep with it (see `runLockstep`). */
   coupled = false
+  held = false
   /** Pads (port·16 + pin) on nets with a digital part: traffic there needs answers at exact times. */
   readonly partPads = new Set<number>()
   /** Bring a remote core back into this thread (a peer to run in lockstep with turned up). */
@@ -448,6 +449,7 @@ const LINK_OHMS = 1
 const SERIES_OHMS = 1000
 /** Most steps a core runs ahead of the solver in one go (`quietSteps`). */
 const QUIET_STEPS = 500
+const AHEAD = 1e-6
 /** Time constant of the achieved-speed average, wall-clock seconds. */
 const RATE_TAU = 0.5
 
@@ -657,6 +659,27 @@ export type Snapshot = {
   displays: Record<string, { width: number; height: number; frame: ArrayBuffer | null; status: string }>
 }
 
+function unconnected(pinNet: ReadonlyMap<string, number>, boards: ReadonlySet<string>): boolean {
+  const byObject = new Map<string, number[]>()
+  const byNet = new Map<number, string[]>()
+  for (const [key, net] of pinNet) {
+    if (net === GROUND) continue
+    const object = key.slice(0, key.indexOf(":"))
+    byObject.set(object, [...(byObject.get(object) ?? []), net])
+    byNet.set(net, [...(byNet.get(net) ?? []), object])
+  }
+  for (const board of boards) {
+    const seen = new Set([board])
+    for (const object of seen)
+      for (const net of byObject.get(object) ?? [])
+        for (const next of byNet.get(net) ?? []) {
+          if (next !== board && boards.has(next)) return false
+          seen.add(next)
+        }
+  }
+  return true
+}
+
 /**
  * Owns the engine and advances it against a wall clock, independent of any display refresh.
  * No DOM and no React: this is what the worker runs, and what tests drive directly.
@@ -786,6 +809,8 @@ export class SimLoop {
   speed = 1
   /** Most steps a core runs ahead of the solver in one go; 1 steps everything in lockstep. */
   quietMax = QUIET_STEPS
+  private apartFor: Engine | null = null
+  private apart = false
   running = false
   /**
    * How the bench keeps time (`setTiming`): the fixed 20 µs step, or adaptive steps landing on
@@ -3241,8 +3266,9 @@ export class SimLoop {
           if (k > 0) this.deliverDigital(inst)
         }
       }
+      if (active.length > 1 && active.length === mcus.length && !coupled.length) i += this.runTogether(engine, active, steps - i, read)
       for (const inst of active) {
-        if (inst.coupled) continue
+        if (inst.coupled || inst.held) continue
         const target = engine.time + DT - inst.base
         // A core with digital parts on its nets yields at every edge it makes, and stops where
         // a part's deferred drive is due so that it reads the line as it is then.
@@ -3380,6 +3406,7 @@ export class SimLoop {
       const live = !inst.burnt && inst.powered
       if (live !== inst.padsLive) refresh = true
       inst.padsLive = live
+      if (inst.held) continue
       // A core held in reset still has pads (floating, or as the reset left them).
       const version = inst.mcu.padVersion()
       if (version !== inst.padVersion) refresh = true
@@ -3494,7 +3521,7 @@ export class SimLoop {
         const taken = this.solveWindow(engine, end, read, refresh)
         steps += Math.abs(taken)
         if (taken < 0) return steps
-        for (const inst of mcus) this.checkView(inst)
+        for (const inst of mcus) if (!inst.held) this.checkView(inst)
         if (mcus.length) this.sampleInputs(engine)
         if (this.debugStops(mcus)) return steps
         if (steps >= budget) break
@@ -3545,11 +3572,18 @@ export class SimLoop {
    * one core and nothing on its way to it (as `quietSteps` asks of the fixed step). 0 otherwise:
    * the window is then `precision.lead`. With no core at all, the whole tick.
    */
+  private standApart(engine: Engine, active: McuInstance[]): boolean {
+    if (this.apartFor !== engine) {
+      this.apartFor = engine
+      this.apart = active.every((i) => i.mcu.chip.family === "esp8266") && unconnected(engine.net.pinNet, new Set(active.map((i) => i.object)))
+    }
+    return this.apart
+  }
   private quietLead(engine: Engine, active: McuInstance[], mcus: McuInstance[], coupled: McuInstance[]): number {
     if (!mcus.length) return Infinity
-    if (active.length !== 1 || mcus.length !== 1 || coupled.length) return 0
-    const inst = active[0]
-    if (this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || !inst.padsLive || inst.sampled.size) return 0
+    if (!active.length || active.length !== mcus.length || coupled.length) return 0
+    if (active.length > 1 && !this.standApart(engine, active)) return 0
+    if (this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || active.some((i) => !i.padsLive || i.sampled.size)) return 0
     for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.txEdges.length) return 0
     let until = engine.settledUntil()
     if (until <= engine.time) return 0
@@ -3569,13 +3603,15 @@ export class SimLoop {
    */
   private runCores(engine: Engine, active: McuInstance[], coupled: McuInstance[], end: number, long: boolean): number {
     const lead = this.precision.lead
+    const together = active.length > 1 && (long || active.some((i) => i.held))
+    if (together) end = this.heldUntil(active, end)
     for (const inst of active) {
-      if (inst.coupled) continue
+      if (inst.coupled || inst.held) continue
       if (long) {
         const n = Math.max(1, Math.floor((end - engine.time) / lead))
         const k = inst.mcu.runSteps(engine.time, inst.base, lead, n, inst.padVersion, inst.idd, () => true, () => {})
         if (k > 0) {
-          this.deliverDigital(inst)
+          if (!together) this.deliverDigital(inst)
           end = Math.min(end, engine.time + k * lead)
           continue
         }
@@ -3591,7 +3627,38 @@ export class SimLoop {
       }
     }
     if (coupled.length) this.runLockstep(coupled, end)
+    if (together) this.settleHeld(active, end)
     return end
+  }
+  private runTogether(engine: Engine, active: McuInstance[], left: number, read: PartReader): number {
+    let n = left
+    if (active.some((i) => i.held)) n = Math.max(1, Math.round((this.heldUntil(active, Infinity) - engine.time) / DT))
+    else if (!this.standApart(engine, active)) return 0
+    for (const inst of active) n = Math.min(n, inst.sampled.size ? 1 : this.quietSteps(engine, inst, left))
+    if (n > 1)
+      for (const inst of active) {
+        if (inst.held) continue
+        const k = inst.mcu.runSteps(engine.time, inst.base, DT, n, inst.padVersion, inst.idd, () => this.quietDuty(inst), () => {})
+        n = Math.min(n, Math.max(1, k))
+      }
+    n = Math.max(1, n)
+    for (let k = 1; k < n; k++) this.quietStep(engine, read)
+    this.settleHeld(active, engine.time + DT)
+    return n - 1
+  }
+  private heldUntil(active: McuInstance[], end: number): number {
+    for (const inst of active) if (inst.held) end = Math.min(end, inst.mcu.time + inst.base)
+    return end
+  }
+  private settleHeld(active: McuInstance[], end: number) {
+    for (const inst of active) {
+      if (inst.coupled) continue
+      if (inst.mcu.time + inst.base > end + AHEAD) inst.held = true
+      else {
+        inst.held = false
+        this.deliverDigital(inst)
+      }
+    }
   }
 
   /**
