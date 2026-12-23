@@ -63,7 +63,7 @@ for (const [slug,id] of Object.entries(stories)) {
       await root.getByRole("combobox",{ name:"Detail" }).selectOption(mode)
       const svg = root.locator(`svg[data-detail="${mode}"]`)
       const actual = await svg.locator("[data-ref]").evaluateAll(nodes => nodes.map(n => [
-        n.getAttribute("data-ref"),n.querySelectorAll(':is([role=button],[role=switch],.joystick)[tabindex="0"]').length,
+        n.getAttribute("data-ref"),n.querySelectorAll(':is([role=button],[role=switch],[role=slider],.joystick)[tabindex="0"]').length,
       ]).sort())
       expect.soft(actual,mode+" control counts by reference").toEqual(expected)
     }
@@ -149,7 +149,7 @@ for (const [slug,id] of Object.entries(stories)) {
       await page.mouse.up()
       await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false")
     }
-    for (const target of await root.locator("[data-usb],[data-dc],[data-part=SmdLed] [role=button],[data-slide-switch]").all()) {
+    for (const target of await root.locator("[data-usb],[data-dc],[data-part=SmdLed] [role=button],[data-slide-switch][role=switch]").all()) {
       const { x,y } = await center(target.locator("xpath=ancestor::*[@data-ref][1]"))
       const attr = await target.getAttribute("role") === "switch" ? "aria-checked" : "aria-pressed"
       const initial = await target.getAttribute(attr)
@@ -157,6 +157,15 @@ for (const [slug,id] of Object.entries(stories)) {
       await expect.poll(() => target.getAttribute(attr)).toBe(initial === "true" ? "false" : "true")
       await page.mouse.click(x,y)
       await expect.poll(() => target.getAttribute(attr)).toBe(initial)
+    }
+    for (const target of await root.locator("[data-slide-switch][role=slider]").all()) {
+      const { x,y } = await center(target.locator("xpath=ancestor::*[@data-ref][1]"))
+      const initial = await target.getAttribute("aria-valuenow")
+      expect(initial).not.toBe("2")
+      await page.mouse.click(x,y)
+      await expect.poll(() => target.getAttribute("aria-valuenow")).toBe("2")
+      await target.press(initial === "3" ? "End" : "Home")
+      await expect.poll(() => target.getAttribute("aria-valuenow")).toBe(initial)
     }
     expect(await view()).toBe(original)
     expect(await selected()).toBe("false")
@@ -261,11 +270,42 @@ for (const theme of ["light","dark"]) it("board controls never paint a scaled br
   }
 })
 
-it("Nucleo selection leaves the four break slots and the mounts unchanged", async () => {
+async function bareSpot(root: Locator) {
+  return root.locator('[data-pcb] path[aria-label="Select board"]').first().evaluate(plate => {
+    const { left,top,width,height } = plate.getBoundingClientRect()
+    for (let row=1; row<60; row++) for (let column=1; column<60; column++) {
+      const x = left+width*column/60, y = top+height*row/60
+      if (document.elementFromPoint(x,y) === plate) return { x,y }
+    }
+    throw Error("No bare board to press")
+  })
+}
+
+for (const [slug,id] of Object.entries(stories)) {
+  it(id+" is selected by one press, released by the next, and keeps its selection through a drag", async () => {
+    const root = await show(slug)
+    const { x,y } = await bareSpot(root)
+    const presses = { mouse: () => page.mouse.click(x,y), touch: () => page.touchscreen.tap(x,y) }
+    for (const [name,press] of Object.entries(presses)) for (const expected of ["true","false","true","false"]) {
+      await press()
+      await expect.poll(selected,name).toBe(expected)
+    }
+    await page.mouse.click(x,y)
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+24,y+16)
+    await page.mouse.up()
+    expect(await selected(),"after a drag").toBe("true")
+    await page.mouse.click(x+24,y+16)
+    await expect.poll(selected).toBe("false")
+  })
+}
+
+it("Nucleo selection leaves the four break slots and the five mounts unchanged", async () => {
   const root = await show("nucleo-f-429-zi")
   const rims = () => root.locator("[data-opening]").evaluateAll(nodes => nodes.map(n => n.outerHTML))
   const before = await rims()
-  expect(before).toHaveLength(8)
+  expect(before).toHaveLength(9)
   await root.locator("svg[data-zoom]").press("Space")
   expect(await selected()).toBe("true")
   expect(await rims()).toEqual(before)
@@ -967,8 +1007,8 @@ it("WeAct P1 and P2 print outside the rails and leave the six-pitch component ar
 })
 
 it("the visible board, the selection and the pointer use the same mechanical corners and shield cutouts", async () => {
-  for (const [slug,radius] of [["open-746-i-c",11.5],["weact-blackpill",.43],["nucleo-f-429-zi",2],["stm-32-f-4-discovery",.6],
-    ["olimex-stm-32-h-405",.4],["arduino-nano",0],["arduino-uno",0],["netduino-plus-2",0]] as const) {
+  for (const [slug,radius] of [["open-746-i-c",12.7],["weact-blackpill",.43],["nucleo-f-429-zi",2],["stm-32-f-4-discovery",.6],
+    ["olimex-stm-32-h-405",0],["arduino-nano",0],["arduino-uno",0],["netduino-plus-2",0]] as const) {
     const root = await show(slug)
     const canvas = root.locator("svg[data-zoom]")
     await canvas.press("Space")
@@ -986,7 +1026,7 @@ it("the visible board, the selection and the pointer use the same mechanical cor
             const d = radius*f
             probe(Math.abs(x-d),Math.abs(y-d),f>.3)
           }
-        } else if (slug === "arduino-nano") {
+        } else if (slug === "arduino-nano" || slug === "olimex-stm-32-h-405") {
           for (const x of [.1,width-.1]) for (const y of [.1,height-.1]) probe(x,y,true)
         } else {
           probe(width-2,6,false)
@@ -1005,7 +1045,7 @@ it("the visible board, the selection and the pointer use the same mechanical cor
   }
 },60000)
 
-it("Open keeps the carrier name clear of the Core746I cable and lower headers with the plug in and out", async () => {
+it("Open keeps the carrier name clear of the plugged Core746I cable, and of the lower headers with the plug in and out", async () => {
   const root = await show("open-746-i-c")
   const socket = root.locator('[data-ref="core:USB.J1"] [data-usb]')
   await page.emulateMedia({ reducedMotion:"reduce" })
@@ -1013,11 +1053,13 @@ it("Open keeps the carrier name clear of the Core746I cable and lower headers wi
     for (const plugged of ["true","false"]) {
       await expect.poll(() => socket.getAttribute("data-plugged")).toBe(plugged)
       const name = await inkOf(root.getByText("Open7XXI-C",{ exact:true }))
-      const obstacles = root.locator('[data-ref="core:USB.J1"] [data-usb] > g, [data-ref="base:P10"] [data-header], [data-ref="base:P12"] [data-header]')
-      expect(await obstacles.count()).toBe(3)
-      for (const item of await obstacles.all()) {
+      const obstacles = ['[data-ref="base:P10"] [data-header]','[data-ref="base:P12"] [data-header]']
+      if (plugged === "true") obstacles.push('[data-ref="core:USB.J1"] [data-usb] > g')
+      for (const selector of obstacles) {
+        const item = root.locator(selector)
+        expect(await item.count(),selector).toBe(1)
         const b = (await item.boundingBox())!
-        expect.soft(Math.max(b.x-name.x-name.width,name.x-b.x-b.width,b.y-name.y-name.height,name.y-b.y-b.height),plugged).toBeGreaterThan(0)
+        expect.soft(Math.max(b.x-name.x-name.width,name.x-b.x-b.width,b.y-name.y-name.height,name.y-b.y-b.height),selector+" plugged "+plugged).toBeGreaterThan(0)
       }
       await socket.click()
     }

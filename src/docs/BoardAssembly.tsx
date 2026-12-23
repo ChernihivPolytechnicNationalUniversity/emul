@@ -16,7 +16,7 @@ export type Settings = { model: string; rotation: HeaderRotation; detail: "Focus
 type Preview = { model: string; zoom?: number; lit?: string; inspect?: { id: string; choose: (id: string) => void } }
 type Actions = Pick<Preview,"lit" | "inspect"> & { onRotate: (rotation: HeaderRotation) => void; onDetail?: (detail: Settings["detail"]) => void }
 type Camera = ReturnType<typeof fitAssembly>
-type Drag = { sx: number; sy: number; id: number; x: number; y: number; origin: Camera; frame: number; next: Camera; moved: boolean }
+type Drag = { sx: number; sy: number; id: number; x: number; y: number; origin: Camera; frame: number; next: Camera; moved: boolean; deselects: boolean }
 
 const directions = [
   ["left", -32, 0, ChevronLeft], ["up", 0, -32, ChevronUp], ["down", 0, 32, ChevronDown], ["right", 32, 0, ChevronRight],
@@ -155,17 +155,18 @@ function Workspace({ model, zoom, x, y, rotation, detail, onRotate, onDetail, li
     if (!event.isPrimary || event.button !== 0 || drag.current) return
     if (motion.current) change(shown.current)
     const target = event.target as Element
-    if (target.closest("[data-ref]") && target.closest('[role="button"],[role="switch"],.joystick')) return
+    if (target.closest("[data-ref]") && target.closest('[role="button"],[role="switch"],[role="slider"],.joystick')) return
     const svg = event.currentTarget
     const box = svg.getBoundingClientRect()
+    const onBoard = target !== svg && !target.closest("[data-pcb] g[clip-path]")
     drag.current = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, origin: shown.current, frame: 0, next: shown.current, moved: false,
+      id: event.pointerId, x: event.clientX, y: event.clientY, origin: shown.current, frame: 0, next: shown.current, moved: false, deselects: selected || !onBoard,
       sx: svg.clientWidth/box.width, sy: svg.clientHeight/box.height,
     }
     event.currentTarget.setPointerCapture(event.pointerId)
     event.currentTarget.focus({ preventScroll: true })
     pick(undefined)
-    select(target !== svg && !target.closest("[data-pcb] g[clip-path]"))
+    if (onBoard) select(true)
   }
 
   function move(event: PointerEvent<SVGSVGElement>, finish = false) {
@@ -178,6 +179,7 @@ function Workspace({ model, zoom, x, y, rotation, detail, onRotate, onDetail, li
       drag.current = null
       cancelAnimationFrame(state.frame)
       if (state.moved) change(state.next)
+      else if (state.deselects) select(false)
       return
     }
     if (!state.frame && state.moved) state.frame = requestAnimationFrame(() => {
@@ -213,6 +215,7 @@ function Workspace({ model, zoom, x, y, rotation, detail, onRotate, onDetail, li
       <svg ref={canvas} aria-label={source.name + " interactive preview"} role="group" tabIndex={0} data-rotation={rotation} data-detail={detail}
         width="100%" height="100%" data-zoom={percent} className="block cursor-grab touch-none select-none overflow-hidden rounded-md outline-none focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing"
         style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "20px 20px" }}
+        onClickCapture={event => { if (event.detail && (event.target as Element).closest("[data-pcb]")) event.stopPropagation() }}
         onPointerDown={start} onPointerMove={event => move(event)} onPointerUp={event => move(event,true)}
         onLostPointerCapture={event => { if (event.pointerId === drag.current?.id) cancel() }}
         onPointerCancel={event => { if (event.pointerId === drag.current?.id) cancel() }}
