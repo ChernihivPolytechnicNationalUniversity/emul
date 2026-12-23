@@ -21,6 +21,7 @@ afterAll(async () => browser?.close())
 
 const subjects: Record<string, string> = {
   "boards-pcb": "[data-pcb]",
+  "boards-boardbracket": "[data-silk-role=legend]",
   "boards-boardline": "[data-silk-role=line]",
   "boards-boardlogo": "[data-silk-role=logo]",
   "boards-boardtext": "[data-silk-role=legend]",
