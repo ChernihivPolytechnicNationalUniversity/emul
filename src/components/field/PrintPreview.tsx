@@ -1,7 +1,7 @@
 import type { Placement } from "./print-controls"
 import { useEffect, useState } from "react"
 import { EPSILON } from "@/components/menu/Logo"
-import { boardLine, boardLogo, boardText } from "@/schematic/board-print"
+import { boardBracket, boardLine, boardLogo, boardText } from "@/schematic/board-print"
 import { GRID } from "@/schematic/grid"
 import { cut, pcb, roundedBox } from "@/schematic/pcb"
 import type { SilkMark } from "@/schematic/silkscreen"
@@ -24,6 +24,14 @@ function Sheet({ zoom, marks }: { zoom: number; marks: SilkMark[] }) {
 export function BoardText(args: Placement & { showText: boolean; text: string; textSize: number; inverse: boolean }) {
   const text = args.showText ? args.text.trim() : ""
   return <Sheet zoom={args.zoom} marks={text ? [boardText(centre(args), text, args.textSize, args.inverse)] : []} />
+}
+
+type BracketSettings = Placement & { showBracket: boolean; text: string; textSize: number; length: number; stroke: number; arm: number; gap: number; flip: boolean }
+
+export function BoardBracket(args: BracketSettings) {
+  const { showBracket, textSize: size, length, stroke, arm, gap, flip } = args
+  const text = args.text.trim()
+  return <Sheet zoom={args.zoom} marks={showBracket && text ? [boardBracket(centre(args), { text, size, length, stroke, arm, gap, flip })] : []} />
 }
 
 type LineSettings = Placement & { showLine: boolean; length: number; stroke: number }

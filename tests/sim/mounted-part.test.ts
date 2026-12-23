@@ -12,15 +12,15 @@ const samples = {
   Accelerometer: { name: "U5", width: 3, height: 5 },
   Varistor: { name: "Z1", width: 1.6, height: .8 },
   TantalumCapacitor: { name: "C25", width: 3.2, height: 1.6 },
-  ElectrolyticCan: { name: "PC1", width: 6.3 },
+  ElectrolyticCan: { name: "PC1", width: 6.6 },
   ResistorArray: { name: "RN1", width: 3.2, height: 1.6, pins: 8 },
   FerriteBead: { name: "L1", width: 2, height: 1.25 },
   Inductor: { name: "L1", width: 3.2, height: 2.5 },
-  Transformer: { name: "T1", width: 12.7, height: 7, pins: 16 },
+  Transformer: { name: "T1", width: 12.7, height: 9.65, pins: 16 },
   Fuse: { name: "F1", width: 3.2, height: 1.6 },
   EsdSuppressor: { name: "D4", width: 1, height: .5 },
   ChipDiode: { name: "D1", width: 3.5, height: 1.6 },
-  Transistor: { name: "Q2", width: 2.9, height: 1.6, pins: 3 },
+  Transistor: { name: "Q2", width: 2.9, height: 2.4, pins: 3 },
   Crystal: { name: "X1", width: 3.2, height: 2.5, form: "Metal" },
 } as const satisfies Record<MountedName, object>
 
@@ -97,13 +97,15 @@ describe("mounted parts from the approved board inventory", () => {
       ChipDiode: [-.98, -.752, .315, 1.504, 0],
       PolarisedCapacitor: [-1.12, -.893, .36, 1.786, 0],
       TantalumCapacitor: [-.896, -.752, .288, 1.504, 0],
-      ElectrolyticCan: [-2.34675, -1.4805, .6615, 2.961, .189],
+      ElectrolyticCan: [-2.4585, -1.551, .693, 3.102, .198],
     }
     for (const name of names) for (const tier of ["full", "simple", "silhouette"]) {
       const band = bands[name as keyof typeof bands]
       expect.soft(features(draw(name, { tier }), "band").map(geometry), name).toEqual(band && tier !== "silhouette" ? [band] : [])
     }
-    expect.soft(geometry(features(draw("ElectrolyticCan"), "case")[0])).toEqual([0, 0, 2.835])
+    for (const [base, can] of [[4.3, 4], [6.6, 6.3], [10.3, 10], [17, 16]]) {
+      expect.soft(geometry(features(draw("ElectrolyticCan", { width: base }), "case")[0]), `${base} mm base`).toEqual([0, 0, can / 2])
+    }
   })
 
   it("matches Uno Z1 and Z2 variant B without a polarity band or text over the centre patch", () => {
@@ -118,16 +120,18 @@ describe("mounted parts from the approved board inventory", () => {
     expect.soft(features(draw("Varistor", { print: { ...stamp, first: " ", second: "" } }), "patch")).toHaveLength(1)
   })
 
-  it("retains the Discovery U5 LIS302DL drawing with two banks of seven and a single index", () => {
+  it("draws the Discovery U5 LIS302DL with six pads on each long side, one on each end and a single index", () => {
     const chip = draw("Accelerometer")
     expect.soft(chip).toContain('data-pins="14"')
-    expect.soft(features(chip, "case").map(geometry)).toEqual([[-1.5, -2.149, 3, 4.298, .165]])
+    expect.soft(features(chip, "case").map(geometry)).toEqual([[-1.38, -2.38, 2.76, 4.76, .165]])
     expect.soft(features(chip, "case")[0]).toContain('fill="var(--foreground)"')
     expect.soft(features(chip, "index").map(geometry)).toEqual([[-.87, -1.45, .099]])
     const leads = features(chip, "lead").map(geometry)
     expect.soft(leads).toHaveLength(14)
     expect.soft(leads.slice(0, 7)).toEqual(leads.slice(7))
-    expect.soft(leads[0]).toEqual([-1.2126, -2.5, .21377143, .366, .036])
+    expect.soft(leads[0], "the end pad is centred on the short edge").toEqual([-.232, -2.5, .464, .135, .036])
+    expect.soft(leads.slice(1, 7).map(([x, y, width]) => [+(x + width / 2).toFixed(3), y]), "the long side has a 0.8 mm pitch")
+      .toEqual([-2, -1.2, -.4, .4, 1.2, 2].map(along => [along, -1.5]))
     for (const tier of ["simple", "silhouette"]) {
       const reduced = draw("Accelerometer", { tier })
       expect.soft(reduced).toContain('data-pins="14"')
@@ -149,36 +153,55 @@ describe("mounted parts from the approved board inventory", () => {
     }
   })
 
-  it("draws two opposing rows, an index dot and D transformer banks up to the studio lead threshold", () => {
+  it("draws two opposing rows, a pin one dot from six leads up and D transformer banks up to the studio lead threshold", () => {
     for (const [name, count] of [["Transistor", 3], ["Transistor", 6], ["ResistorArray", 4], ["ResistorArray", 8], ["Transformer", 16]] as const) {
       const svg = draw(name, { pins: count, resolveLeads: name === "Transformer" ? true : undefined })
       expect.soft(svg).toContain('data-pins="' + count + '"')
       expect.soft(features(svg, "lead")).toHaveLength(count)
       expect.soft(svg).toContain('rotate(180)')
-      expect.soft(features(svg, "index")).toHaveLength(1)
+      expect.soft(features(svg, "index"), name + " " + count).toHaveLength(name === "ResistorArray" || count === 3 ? 0 : 1)
       expect.soft(features(draw(name, { tier: "simple" }), "lead")).toHaveLength(0)
     }
     expect.soft(features(draw("Transistor"), "lead").map(geometry)).toEqual([
-      [-1.05702, -.8, .77604, .1952, .0192], [.28098, -.8, .77604, .1952, .0192], [-.77604, -.8, 1.55208, .1952, .0192],
+      [-1.2255, -1.2, .551, .2928, .0288], [.6745, -1.2, .551, .2928, .0288], [-.2755, -1.2, .551, .2928, .0288],
     ])
     expect.soft(features(draw("Transformer", { pins: undefined }), "bank").map(geometry)).toEqual([
-      [-5.5245, -3.5, 11.049, .763, .168], [-5.5245, 2.737, 11.049, .763, .168],
+      [-4.8133, -4.825, 9.6266, 1.05185, .2316], [-4.8133, 3.77315, 9.6266, 1.05185, .2316],
     ])
-    expect.soft(transformerLeads(12.7, 7, 15.99 * 2.54)).toBe(false)
-    expect.soft(transformerLeads(12.7, 7, 16 * 2.54)).toBe(true)
-    expect.soft(transformerLeads(2, 7, 28 * 2.54)).toBe(false)
-    expect.soft(transformerLeads(2, 7, 29 * 2.54)).toBe(true)
+    for (const height of [9.65, 9.4]) {
+      expect.soft(transformerLeads(12.7, height, 15.99 * 2.54)).toBe(false)
+      expect.soft(transformerLeads(12.7, height, 16 * 2.54)).toBe(true)
+    }
+    expect.soft(transformerLeads(2, 7, 23 * 2.54)).toBe(false)
+    expect.soft(transformerLeads(2, 7, 24 * 2.54)).toBe(true)
   })
 
-  it("distinguishes the four crystal forms by their rim, centre electrode and end contacts", () => {
-    for (const [form, radius] of [["Metal", 1.15], ["SMD metal", .275], ["Ceramic", .275], ["Cylindrical", .45]]) {
-      const svg = draw("Crystal", { form })
-      expect.soft(features(svg, "case").map(geometry)).toEqual([[-1.6, -1.25, 3.2, 2.5, radius]])
-      expect.soft(features(svg, "terminal").map(geometry)).toEqual(form === "Cylindrical" ?
-        [[1.376, -.775, .224, .4, .1125], [1.376, .375, .224, .4, .1125]] :
-        [[-1.4768, -.4, .24, .8, .045], [1.2368, -.4, .24, .8, .045]])
-      expect.soft(features(svg, "seam")).toHaveLength(form === "Ceramic" ? 0 : 1)
-      expect.soft(features(svg, "electrode").map(geometry)).toEqual(form === "Ceramic" ? [[-.32, -1.1375, .64, 2.275, .05]] : [])
+  it("draws each crystal housing with the outline and terminals a viewer sees from above", () => {
+    const parts = {
+      Metal: { width: 10.9, height: 4.65, seams: 1, terminals: [] },
+      "Metal with leads": { width: 13, height: 4.7, seams: 1, terminals: [[-1, 0], [1, 0]] },
+      "SMD metal": { width: 6, height: 3.5, seams: 1, terminals: [[-1, 0], [1, 0]] },
+      Ceramic: { width: 3.2, height: 1.3, seams: 0, terminals: [[-1, -1], [0, -1], [1, -1], [-1, 1], [0, 1], [1, 1]] },
+      Cylindrical: { width: 6, height: 2, seams: 1, terminals: [[1, -1], [1, 1]] },
+    }
+    for (const [form, { width, height, seams, terminals }] of Object.entries(parts)) {
+      const svg = draw("Crystal", { form, width, height })
+      const boxes = (feature: string) => features(svg, feature).map(geometry)
+      const outline = boxes("base")[0] ?? boxes("case")[0]
+      const [x, y, w, h] = outline
+      expect.soft(boxes("case"), form).toHaveLength(1)
+      expect.soft(boxes("seam"), form).toHaveLength(seams)
+      expect.soft(boxes("base"), form).toHaveLength(form === "Ceramic" ? 1 : 0)
+      expect.soft([y, h], form).toEqual([-height / 2, height])
+      const marks = boxes("terminal").map(([left, top, wide, deep]) => [left + wide / 2, top + deep / 2])
+      expect.soft(marks.map(centre => centre.map(at => Math.sign(+at.toFixed(6)) + 0)), form).toEqual(terminals)
+      const reach = Math.max(x + w, ...boxes("terminal").map(([left, , wide]) => left + wide))
+      expect.soft(reach, form).toBeCloseTo(width / 2)
+    }
+    const pitch = (width: number, height: number) => geometry(features(draw("Crystal", { form: "Ceramic", width, height }), "terminal")[2])
+    for (const [width, height, expected] of [[3.2, 1.3, .95], [4.5, 2, 1.5]]) {
+      const [left, , wide] = pitch(width, height)
+      expect.soft(left + wide / 2, `${width} mm resonator`).toBeCloseTo(expected)
     }
   })
 
@@ -186,20 +209,20 @@ describe("mounted parts from the approved board inventory", () => {
     const checks = [
       ["Varistor", "patch"], ["PolarisedCapacitor", "band"], ["Accelerometer", "index"],
       ["ChipDiode", "band"], ["TantalumCapacitor", "band"], ["ElectrolyticCan", "band"],
-      ["Transistor", "index"], ["Transformer", "index"], ["ResistorArray", "index"],
+      ["Transistor", "index"], ["Transformer", "index"],
       ["Inductor", "core"], ["FerriteBead", "ridge"], ["Fuse", "trace"],
     ] as const
     for (const [name, feature] of checks) for (const color of ["Auto", "Silver", "Ink", "Ivory"]) {
       for (const tier of feature === "band" || feature === "core" ? ["full", "simple"] : ["full"]) {
-        const svg = draw(name, { color, tier })
+        const svg = draw(name, { color, tier, ...name === "Transistor" && { pins: 6 } })
         const fill = (key: string) => features(svg, key)[0].match(/ fill="([^"]+)"/)?.[1]
         expect.soft(fill(feature), name + " " + color + " " + tier).not.toEqual(fill("case"))
       }
     }
-    for (const color of ["Silver", "Ink", "Ivory"]) {
-      const svg = draw("Crystal", { form: "Ceramic", color })
-      expect.soft(features(svg, "electrode")[0]).toContain('fill="var(--muted-foreground)"')
-      expect.soft(features(svg, "case")[0]).not.toContain('fill="var(--muted-foreground)"')
+    for (const color of ["Auto", "Silver", "Ink", "Ivory"]) for (const [form, below] of [["Ceramic", ["base", "case"]], ["Metal with leads", ["case"]]] as const) {
+      const svg = draw("Crystal", { form, color })
+      const fill = (key: string) => features(svg, key)[0].match(/ fill="([^"]+)"/)?.[1]
+      for (const surface of below) expect.soft(fill("terminal"), `${form} ${color} over the ${surface}`).not.toEqual(fill(surface))
     }
   })
 

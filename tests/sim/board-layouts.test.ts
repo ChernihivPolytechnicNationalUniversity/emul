@@ -153,17 +153,17 @@ it("retains the measured centre or edge distances of the switches after expandin
   expect(part("netduino-plus-2","SW1").x).toBe(55.195)
 })
 
-it("WeAct BS31 keeps P1 and P2 six pitches apart and SWD alongside the last contacts", () => {
+it("WeAct BS31 keeps P1 and P2 seven pitches apart and SWD centred between their last contacts", () => {
   const layout = layouts["weact-blackpill"]
   const part = (ref: string) => layout.parts.find(p => p.ref === ref)!
   const [top,bottom,swd] = ["P1","P2","P3"].map(part)
   const pitch = 2.54
-  expect.soft(bottom.y-top.y).toBeCloseTo(6*pitch,6)
+  expect.soft(bottom.y-top.y).toBeCloseTo(7*pitch,6)
   expect.soft(top.y).toBeCloseTo(layout.height-bottom.y,6)
   expect.soft(top.y).toBeLessThanOrEqual(2*pitch)
   expect.soft(layout.width).toBeLessThanOrEqual(22*pitch)
   expect.soft(Math.abs(swd.x-(top.x-9.5*pitch)-(45.88-1.4))).toBeLessThanOrEqual(pitch/2)
-  expect.soft(Math.abs(swd.y-(top.y+bottom.y)/2)).toBeLessThanOrEqual(pitch/2+.00001)
+  expect.soft(swd.y).toBeCloseTo((top.y+bottom.y)/2,6)
   expect.soft(top).toMatchObject({ side:"Right" })
   expect.soft(bottom).toMatchObject({ side:"Left" })
   expect.soft(swd).toMatchObject({ side:"Right", showName:false })
@@ -173,7 +173,7 @@ it("WeAct BS31 keeps P1 and P2 six pitches apart and SWD alongside the last cont
     ["KEY",41.1,12.3],["D2",41.8,5.6],["D3",41.8,15.4]] as const) {
     const p = part(ref)
     expect.soft(p.x-top.x,ref).toBeCloseTo(x-25.53,2)
-    expect.soft(Math.abs(p.y-top.y-(y-2.77)),ref).toBeLessThan(.1)
+    expect.soft(Math.abs(p.y-top.y-pitch/2-(y-2.77)),ref).toBeLessThan(.1)
   }
 })
 

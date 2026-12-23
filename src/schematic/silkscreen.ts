@@ -26,7 +26,7 @@ export type SilkMark = Print & (
     | { path: string; image?: never }
     | { image: { href: string; width: number } }
   )
-  | { role: "legend"; texts: readonly SilkText[] }
+  | { role: "legend"; group?: boolean; texts: readonly SilkText[] }
   | { role: "contact"; pins: readonly string[]; texts: readonly SilkText[] }
 )
 

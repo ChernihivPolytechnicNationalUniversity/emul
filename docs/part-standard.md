@@ -18,7 +18,7 @@ For every row, specify what the author changes, what the hardware fixes and what
 | Family and evidence | Author settings | State, dependencies and fixed features |
 |---|---|---|
 | [PCB](pcb.md) | Outline, dimensions, corner radius, individual openings, coordinates, dimensions and angles | Board editor owns its list and guides. Selection is a separate example. |
-| [BoardText, BoardLine, BoardLogo](silkscreen.md) | Independent position, angle, size, visibility and zoom. Text and plate, length and thickness, or SVG and height | The mask clips ink. No hit regions, pins or handlers. Pictures keep their aspect ratio. |
+| [BoardText, BoardLine, BoardBracket, BoardLogo](silkscreen.md) | Independent position, angle, size, visibility and zoom. Text and plate, length and thickness, or SVG and height | The mask clips ink. No hit regions, pins or handlers. Pictures keep their aspect ratio. |
 | [Pin](pin.md) | Electrical role, socket or lead, two lines, side, connection, wire palette, zoom | Contact type and Connection are native Controls. Contact diameter and typography follow the field. |
 | [PinHeader](pin-header.md) | Bank geometry, group and row names, bracket, numbering, table, box side, orientation, pitch and zoom | Pin assignment follows the selected bank. Selecting a pin reveals its signal. Contacts use Pin. |
 | [SlideSwitch](slide-switch.md) | Package or custom dimensions with two or three positions, start position, orientation, mirror, label and view | The positions fix six or eight terminals. Hold the selected position after release. Rotation and mirroring move the axis with the case. |

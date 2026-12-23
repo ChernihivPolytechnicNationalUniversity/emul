@@ -46,7 +46,7 @@ describe("detail only grows between 5% and 600% zoom", () => {
 })
 
 it("every approved part has a detail rule or its own reason not to", () => {
-  const own = new Set(["IcPackage","PinHeader","Pin","PCB","TemporaryRibbon","BoardText","BoardLogo","BoardLine"])
+  const own = new Set(["IcPackage","PinHeader","Pin","PCB","TemporaryRibbon","BoardText","BoardLogo","BoardLine","BoardBracket"])
   for (const kind of Object.keys(partPolicies)) expect.soft(kind in cellRules || own.has(kind),kind).toBe(true)
   for (const kind of own) expect.soft(kind in cellRules,kind).toBe(false)
 })

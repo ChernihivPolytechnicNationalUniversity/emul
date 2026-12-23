@@ -55,7 +55,7 @@ export const caseSizes = {
   Accelerometer: cases({ "LGA-14": [3,5,14,.8] }),
   Crystal: {
     ...cases({ "HC-49/US": [10.9,4.65] },{ form: "Metal" }),
-    ...cases({ "HC-49/US-SMD": [13,4.7] },{ form: "Metal on base" }),
+    ...cases({ "HC-49/US-SMD": [13,4.7] },{ form: "Metal with leads" }),
     ...cases({ "1610": [1.6,1], "2012": [2,1.2], "3215": [3.2,1.5], "3225": [3.2,2.5], "5032": [5,3.2], "6035": [6,3.5] },{ form: "SMD metal" }),
     ...cases({ "3213": [3.2,1.3,3,.95], "4520": [4.5,2,3,1.5] },{ form: "Ceramic" }),
     ...cases({ "2 × 6": [6,2], "3 × 8": [8,3] },{ form: "Cylindrical" }),

@@ -78,10 +78,9 @@ function Housing({ kind, part, marked }: Shape) {
       {index}
     </>
   }
-  if (form === "Metal on base") return <>
-    {full && pair.map(side => box("terminal", side*.469, 0, .062, .149, .018, lead))}
-    {box("base", 0, 0, .877, 1, .06, ink)}
-    {box("case", 0, 0, .838, .99, .46, coat ?? metal, edge)}
+  if (form === "Metal with leads") return <>
+    {full && pair.map(side => box("terminal", side*.455, 0, .09, .149, .018, lead))}
+    {box("case", 0, 0, .838, 1, .46, coat ?? metal, edge)}
     {box("seam", 0, 0, .704, .713, .46, "none", lead)}
   </>
   if (form === "Ceramic") {

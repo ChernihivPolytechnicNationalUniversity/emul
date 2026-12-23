@@ -39,7 +39,7 @@ export default readLayout({
     { ref: "C12", kind: "ChipCapacitor", x: 51.44, y: 30.49, angle: 90, width: 1.6, height: 0.8 },
     { ref: "C13", kind: "ChipCapacitor", x: 51.44, y: 25.41, angle: 90, width: 1.6, height: 0.8 },
     { ref: "C22", kind: "ChipCapacitor", x: 53.85, y: 17.38, width: 1.6, height: 0.8 },
-    { ref: "Q1", kind: "Crystal", x: 47.61, y: 27.94, angle: 90, width: 13, height: 4.7, form: "Metal on base", print: { first: "8.000" } },
+    { ref: "Q1", kind: "Crystal", x: 47.61, y: 27.94, angle: 90, width: 13, height: 4.7, form: "Metal with leads", print: { first: "8.000" } },
     { ref: "R1", kind: "ChipResistor", x: 53.98, y: 4.58, width: 1.6, height: 0.8, print: { first: "153" } },
     { ref: "R9", kind: "ChipResistor", x: 15.31, y: 8.96, width: 1.6, height: 0.8, print: { first: "391" } },
     { ref: "R10", kind: "ChipResistor", x: 12.25, y: 7.96, angle: 90, width: 1.6, height: 0.8 },

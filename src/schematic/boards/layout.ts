@@ -243,6 +243,7 @@ function checkPrints(prints: BoardPrint[], width: number, height: number) {
   if (!Array.isArray(prints)) throw Error("Expected board prints")
   for (const item of prints) {
     const fields = item.kind === "BoardLine" ? ["length","stroke"] : item.kind === "BoardLogo" ? ["logo","scale"] :
+      item.kind === "BoardBracket" ? ["text","size","length","stroke","arm","gap","flip"] :
       "legend" in item ? ["legend"] : ["text","size","inverse","anchor"]
     if (!admitted(item.kind,"")) throw Error("Unknown board print " + item.kind)
     only(item,["kind","x","y","angle",...fields])
@@ -250,6 +251,8 @@ function checkPrints(prints: BoardPrint[], width: number, height: number) {
     if (item.kind === "BoardText" && "text" in item && (!name(item.text) || !within(item.size,.5,10) || !flag(item.inverse) ||
         item.anchor !== undefined && !["start","middle","end"].includes(item.anchor))) throw Error("Invalid board text " + item.text)
     if (item.kind === "BoardLogo" && !within(item.scale ?? 1,.01,10)) throw Error("Invalid board logo")
+    if (item.kind === "BoardBracket" && (!name(item.text) || !within(item.size,.5,10) || !within(item.length,1,500) || !flag(item.flip) ||
+        !within(item.stroke,.05,1) || !within(item.arm,2*item.stroke,5) || !within(item.gap,.1,5))) throw Error("Invalid board bracket " + item.text)
     if (item.kind === "BoardLine" && (!within(item.length,.1,500) || !within(item.stroke,.05,5))) throw Error("Invalid board line")
   }
   boardMarks(prints)

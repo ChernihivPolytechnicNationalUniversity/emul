@@ -1,4 +1,4 @@
-import { boardLine, boardText } from "@/schematic/board-print"
+import { boardBracket, boardLine, boardText, type BracketSpec } from "@/schematic/board-print"
 import { contactPrint, type SilkMark } from "@/schematic/silkscreen"
 import { boardLogos } from "./board-logos"
 import { unoPrint } from "./uno-print"
@@ -8,7 +8,8 @@ type Text = At & { kind: "BoardText"; text: string; size: number; inverse?: bool
 type Legend = At & { kind: "BoardText"; legend: string }
 type Logo = At & { kind: "BoardLogo"; logo: string; scale?: number }
 type Line = At & { kind: "BoardLine"; length: number; stroke: number }
-export type BoardPrint = Text | Legend | Logo | Line
+type Bracket = At & BracketSpec & { kind: "BoardBracket" }
+export type BoardPrint = Text | Legend | Logo | Line | Bracket
 
 const logos: Record<string, SilkMark> = {
   ...Object.fromEntries(Object.entries(boardLogos).map(([id,logo]) => [id,{ role:"logo",x:0,y:0,...logo }])),
@@ -26,6 +27,7 @@ function silkMark(print: BoardPrint): SilkMark {
   const { x,y,angle = 0 } = print
   switch (print.kind) {
     case "BoardLine": return boardLine({ x,y,angle,scale:1 },print.length,print.stroke)
+    case "BoardBracket": return boardBracket({ x,y,angle,scale:1 },print)
     case "BoardLogo": return { ...known(logos,print.logo),x,y,angle,scale:print.scale ?? 1 }
     case "BoardText": {
       if ("legend" in print) return { ...known(legends,print.legend),x,y }

@@ -7,7 +7,7 @@ import { MM_PER_CELL } from "./usb-connectors.ts"
 export const mountedNames = ["ChipResistor", "ChipCapacitor", "PolarisedCapacitor", "TantalumCapacitor", "ElectrolyticCan", "ResistorArray",
   "FerriteBead", "Inductor", "Transformer", "Fuse", "EsdSuppressor", "Varistor", "Accelerometer", "ChipDiode", "Transistor", "Crystal"] as const satisfies readonly CellDetailed[]
 
-export const crystalForms = ["Metal", "Metal on base", "Ceramic", "SMD metal", "Cylindrical"] as const
+export const crystalForms = ["Metal", "Metal with leads", "Ceramic", "SMD metal", "Cylindrical"] as const
 const finishes = ["Auto", "Ink", "Silver", "Ivory"] as const
 
 export type CrystalForm = typeof crystalForms[number]

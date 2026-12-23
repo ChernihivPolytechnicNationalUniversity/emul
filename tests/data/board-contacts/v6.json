@@ -1,6 +1,9 @@
 {
   "arduino-uno": {
-    "size": [32, 26],
+    "size": [
+      32,
+      26
+    ],
     "pins": {
       "VCP-TX": "1 6 left",
       "VCP-RX": "1 12 left",
@@ -45,7 +48,10 @@
     }
   },
   "arduino-nano": {
-    "size": [10, 21],
+    "size": [
+      10,
+      21
+    ],
     "pins": {
       "VCP-TX": "3 1 top",
       "VCP-RX": "7 1 top",
@@ -88,7 +94,10 @@
     }
   },
   "weact-blackpill-f411": {
-    "size": [22, 10],
+    "size": [
+      22,
+      11
+    ],
     "pins": {
       "P1-1": "1 2 top",
       "P1-2": "2 2 top",
@@ -110,34 +119,37 @@
       "P1-18": "18 2 top",
       "P1-19": "19 2 top",
       "P1-20": "20 2 top",
-      "P2-1": "1 8 bottom",
-      "P2-2": "2 8 bottom",
-      "P2-3": "3 8 bottom",
-      "P2-4": "4 8 bottom",
-      "P2-5": "5 8 bottom",
-      "P2-6": "6 8 bottom",
-      "P2-7": "7 8 bottom",
-      "P2-8": "8 8 bottom",
-      "P2-9": "9 8 bottom",
-      "P2-10": "10 8 bottom",
-      "P2-11": "11 8 bottom",
-      "P2-12": "12 8 bottom",
-      "P2-13": "13 8 bottom",
-      "P2-14": "14 8 bottom",
-      "P2-15": "15 8 bottom",
-      "P2-16": "16 8 bottom",
-      "P2-17": "17 8 bottom",
-      "P2-18": "18 8 bottom",
-      "P2-19": "19 8 bottom",
-      "P2-20": "20 8 bottom",
-      "P3-1": "19 6 right",
-      "P3-2": "19 5 right",
-      "P3-3": "19 4 right",
-      "P3-4": "19 3 right"
+      "P2-1": "1 9 bottom",
+      "P2-2": "2 9 bottom",
+      "P2-3": "3 9 bottom",
+      "P2-4": "4 9 bottom",
+      "P2-5": "5 9 bottom",
+      "P2-6": "6 9 bottom",
+      "P2-7": "7 9 bottom",
+      "P2-8": "8 9 bottom",
+      "P2-9": "9 9 bottom",
+      "P2-10": "10 9 bottom",
+      "P2-11": "11 9 bottom",
+      "P2-12": "12 9 bottom",
+      "P2-13": "13 9 bottom",
+      "P2-14": "14 9 bottom",
+      "P2-15": "15 9 bottom",
+      "P2-16": "16 9 bottom",
+      "P2-17": "17 9 bottom",
+      "P2-18": "18 9 bottom",
+      "P2-19": "19 9 bottom",
+      "P2-20": "20 9 bottom",
+      "P3-1": "19 7 right",
+      "P3-2": "19 6 right",
+      "P3-3": "19 5 right",
+      "P3-4": "19 4 right"
     }
   },
   "weact-blackpill-f401ce": {
-    "size": [22, 10],
+    "size": [
+      22,
+      11
+    ],
     "pins": {
       "P1-1": "1 2 top",
       "P1-2": "2 2 top",
@@ -159,34 +171,37 @@
       "P1-18": "18 2 top",
       "P1-19": "19 2 top",
       "P1-20": "20 2 top",
-      "P2-1": "1 8 bottom",
-      "P2-2": "2 8 bottom",
-      "P2-3": "3 8 bottom",
-      "P2-4": "4 8 bottom",
-      "P2-5": "5 8 bottom",
-      "P2-6": "6 8 bottom",
-      "P2-7": "7 8 bottom",
-      "P2-8": "8 8 bottom",
-      "P2-9": "9 8 bottom",
-      "P2-10": "10 8 bottom",
-      "P2-11": "11 8 bottom",
-      "P2-12": "12 8 bottom",
-      "P2-13": "13 8 bottom",
-      "P2-14": "14 8 bottom",
-      "P2-15": "15 8 bottom",
-      "P2-16": "16 8 bottom",
-      "P2-17": "17 8 bottom",
-      "P2-18": "18 8 bottom",
-      "P2-19": "19 8 bottom",
-      "P2-20": "20 8 bottom",
-      "P3-1": "19 6 right",
-      "P3-2": "19 5 right",
-      "P3-3": "19 4 right",
-      "P3-4": "19 3 right"
+      "P2-1": "1 9 bottom",
+      "P2-2": "2 9 bottom",
+      "P2-3": "3 9 bottom",
+      "P2-4": "4 9 bottom",
+      "P2-5": "5 9 bottom",
+      "P2-6": "6 9 bottom",
+      "P2-7": "7 9 bottom",
+      "P2-8": "8 9 bottom",
+      "P2-9": "9 9 bottom",
+      "P2-10": "10 9 bottom",
+      "P2-11": "11 9 bottom",
+      "P2-12": "12 9 bottom",
+      "P2-13": "13 9 bottom",
+      "P2-14": "14 9 bottom",
+      "P2-15": "15 9 bottom",
+      "P2-16": "16 9 bottom",
+      "P2-17": "17 9 bottom",
+      "P2-18": "18 9 bottom",
+      "P2-19": "19 9 bottom",
+      "P2-20": "20 9 bottom",
+      "P3-1": "19 7 right",
+      "P3-2": "19 6 right",
+      "P3-3": "19 5 right",
+      "P3-4": "19 4 right"
     }
   },
   "weact-blackpill-f401cc": {
-    "size": [22, 10],
+    "size": [
+      22,
+      11
+    ],
     "pins": {
       "P1-1": "1 2 top",
       "P1-2": "2 2 top",
@@ -208,34 +223,37 @@
       "P1-18": "18 2 top",
       "P1-19": "19 2 top",
       "P1-20": "20 2 top",
-      "P2-1": "1 8 bottom",
-      "P2-2": "2 8 bottom",
-      "P2-3": "3 8 bottom",
-      "P2-4": "4 8 bottom",
-      "P2-5": "5 8 bottom",
-      "P2-6": "6 8 bottom",
-      "P2-7": "7 8 bottom",
-      "P2-8": "8 8 bottom",
-      "P2-9": "9 8 bottom",
-      "P2-10": "10 8 bottom",
-      "P2-11": "11 8 bottom",
-      "P2-12": "12 8 bottom",
-      "P2-13": "13 8 bottom",
-      "P2-14": "14 8 bottom",
-      "P2-15": "15 8 bottom",
-      "P2-16": "16 8 bottom",
-      "P2-17": "17 8 bottom",
-      "P2-18": "18 8 bottom",
-      "P2-19": "19 8 bottom",
-      "P2-20": "20 8 bottom",
-      "P3-1": "19 6 right",
-      "P3-2": "19 5 right",
-      "P3-3": "19 4 right",
-      "P3-4": "19 3 right"
+      "P2-1": "1 9 bottom",
+      "P2-2": "2 9 bottom",
+      "P2-3": "3 9 bottom",
+      "P2-4": "4 9 bottom",
+      "P2-5": "5 9 bottom",
+      "P2-6": "6 9 bottom",
+      "P2-7": "7 9 bottom",
+      "P2-8": "8 9 bottom",
+      "P2-9": "9 9 bottom",
+      "P2-10": "10 9 bottom",
+      "P2-11": "11 9 bottom",
+      "P2-12": "12 9 bottom",
+      "P2-13": "13 9 bottom",
+      "P2-14": "14 9 bottom",
+      "P2-15": "15 9 bottom",
+      "P2-16": "16 9 bottom",
+      "P2-17": "17 9 bottom",
+      "P2-18": "18 9 bottom",
+      "P2-19": "19 9 bottom",
+      "P2-20": "20 9 bottom",
+      "P3-1": "19 7 right",
+      "P3-2": "19 6 right",
+      "P3-3": "19 5 right",
+      "P3-4": "19 4 right"
     }
   },
   "stm32f4-discovery": {
-    "size": [31, 41],
+    "size": [
+      31,
+      41
+    ],
     "pins": {
       "P1-1": "3 15 left",
       "P1-2": "4 15 left",
@@ -340,7 +358,10 @@
     }
   },
   "nucleo-f429zi": {
-    "size": [34, 54],
+    "size": [
+      34,
+      54
+    ],
     "pins": {
       "VCP-TX": "20 1 top",
       "VCP-RX": "25 1 top",
@@ -447,7 +468,10 @@
     }
   },
   "olimex-stm32-h405": {
-    "size": [30, 22],
+    "size": [
+      30,
+      22
+    ],
     "pins": {
       "EXT2-1": "20 2 top",
       "EXT2-2": "20 1 top",
@@ -524,7 +548,10 @@
     }
   },
   "netduino-plus-2": {
-    "size": [29, 25],
+    "size": [
+      29,
+      25
+    ],
     "pins": {
       "D0": "25 1 top",
       "D1": "24 1 top",
@@ -561,7 +588,10 @@
     }
   },
   "open746i-c": {
-    "size": [74, 59],
+    "size": [
+      74,
+      59
+    ],
     "pins": {
       "P22-1": "37 1 top",
       "P22-2": "38 1 top",

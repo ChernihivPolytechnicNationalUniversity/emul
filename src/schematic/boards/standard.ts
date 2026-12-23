@@ -4,6 +4,7 @@ import { partLayout } from "@/schematic/part-label"
 import { caseFault, markingFault, type DrawnCase } from "@/schematic/part-standard"
 import { buttonPackages } from "@/schematic/push-button"
 import type { ComponentDef } from "@/schematic/types"
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { MODULE_MM } from "./core-module"
 import { partBody } from "./focus"
 import { placementLabel, type BoardLayout, type Placement, type Reservation } from "./layout"
@@ -11,11 +12,12 @@ import { boardMarks, type BoardPrint } from "./printing"
 import { workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 
-export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap"
+export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap" | "print stub" | "bracket ends"
 export type StandardFault = { rule: StandardRule; ref: string; detail: string }
 
 const contact = .05
 const printGap = .15
+const shortestLine = 1
 const capHeight = .75
 const descent = .2
 const hanging = /[_gjpqy,;()[\]{}|@Q]/
@@ -68,6 +70,11 @@ function printBoxes(prints: readonly BoardPrint[], dx = 0, dy = 0) {
       x: dx+mark.x+x*Math.cos(angle)-y*Math.sin(angle),y: dy+mark.y+x*Math.sin(angle)+y*Math.cos(angle),
     },mark.angle) }
   }))
+}
+
+function bracketEnds({ x,y,angle = 0,length,stroke }: Extract<BoardPrint,{ kind: "BoardBracket" }>) {
+  const vertical = angle % 180 !== 0
+  return [-1,1].map(end => ({ vertical,at: (vertical ? y : x)+end*(length-stroke)/2 }))
 }
 
 type Ink = { ref: string; print: BoardPrint; pieces: Point[][] }
@@ -140,6 +147,12 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef): Standard
     ...inksOf(layout.print).map(ink => ({ ...ink,under: module,within: contour })),
     ...layout.daughter ? inksOf(layout.daughter.print,layout.daughter.x,layout.daughter.y).map(ink => ({ ...ink,under: undefined,within: boxCorners(module!) })) : [],
   ]
+  const rows = source.pins.map(pin => ({ x: pin.x*MM_PER_CELL,y: pin.y*MM_PER_CELL }))
+  for (const print of layout.print) {
+    if (print.kind === "BoardLine" && print.length < shortestLine) fault("print stub",`line at ${print.x}, ${print.y}`,print.length+" mm")
+    if (print.kind === "BoardBracket" && bracketEnds(print).some(end => !rows.some(pin => Math.abs(end.vertical ? pin.y-end.at : pin.x-end.at) < contact)))
+      fault("bracket ends",print.text,"does not end on a pin")
+  }
   const covers = [...all,...cuts.map(hole => ({ ref: hole.kind,box: hole.box })),...module ? [{ ref: "the module",box: module }] : []]
   for (const { ref,print,pieces,under,within } of inks) {
     if (pieces.flat().some(at => outsideBy(at,within) > contact)) fault("print edge",ref,"leaves the board")

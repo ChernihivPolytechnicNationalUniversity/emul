@@ -4,6 +4,9 @@ import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { boardFaults, type StandardRule } from "@/schematic/boards/standard"
 import { cut } from "@/schematic/pcb"
+import { boardMarks, type BoardPrint } from "@/schematic/boards/printing"
+import { namesOf } from "../lib/drawn-names"
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { workingProfile } from "@/schematic/boards/profile"
 import { inkInside, outsideBy, overhang, penetration } from "@/schematic/oriented-box"
 import { outlinePieces, outlinePoints } from "@/schematic/outline-points"
@@ -20,6 +23,7 @@ const change = (ref: string, patch: object): BoardLayout =>
 const open = layouts["open746i-c"]
 const nucleo = layouts["nucleo-f429zi"]
 const pill = layouts["weact-blackpill"]
+const bracket: BoardPrint = { kind: "BoardBracket",text: "I2S_B",x: 65.9,y: 46.99,length: 7.77,size: 1.35,stroke: .15,arm: .3,gap: .2,angle: 90 }
 const centreOf = ({ parts,main }: BoardLayout) => {
   const { x,y } = parts.find(p => p.ref === main)!
   return { x,y }
@@ -48,11 +52,14 @@ const broken: [StandardRule,string,BoardLayout][] = [
   ["covered text","carrier print hidden under the plugged module",{ ...open,print: [{ kind: "BoardText",text: "FLASH",x: 51.3,y: 79.8,size: 1.15 }] }],
   ["covered text","module print under its own processor",{ ...open,daughter: { ...open.daughter!,print: [{ kind: "BoardText",text: "CORE",x: 28.8,y: 33.65,size: 1.2 }] } }],
   ["text edge","module print running past the module",{ ...open,daughter: { ...open.daughter!,print: [{ kind: "BoardText",text: "CORE746I",x: .5,y: 50,size: 1.2 }] } }],
-  ["covered print","a line running under a connector",{ ...pill,print: [{ kind: "BoardLine",x: 26.75,y: 6.6,length: 50.5,stroke: .3 }] }],
+  ["covered print","a line running under a connector",{ ...pill,print: [{ kind: "BoardLine",x: 26.75,y: pill.height/2,length: 50.5,stroke: .3 }] }],
   ["print gap","a line struck through a word",{ ...uno,print: [{ kind: "BoardText",text: "ARDUINO",x: 43,y: 26,size: 1.2 },{ kind: "BoardLine",x: 43,y: 26,length: 12,stroke: .2 }] }],
   ["covered print","a logo under the processor",{ ...nucleo,print: [{ kind: "BoardLogo",logo: "nucleo",...centreOf(nucleo) }] }],
   ["covered print","carrier logo hidden under the plugged module",{ ...open,print: [{ kind: "BoardLogo",logo: "registered",x: 51.3,y: 79.8 }] }],
-  ["print gap","a bracket reaching the underscore of its neighbour",{ ...nucleo,print: [{ kind: "BoardText",text: "I2S_B",x: 65.2,y: 46.99,size: 1.5,angle: 90 },{ kind: "BoardLine",x: 63.85,y: 48.26,length: .9,stroke: .2 }] }],
+  ["print gap","a bracket reaching the underscore of its neighbour",{ ...nucleo,print: [bracket,{ ...bracket,text: "SPI_B",x: 64.2,y: 52.07 }] }],
+  ["print stub","a bracket put together from loose dashes",{ ...nucleo,print: [{ kind: "BoardLine",x: 65.65,y: 43.18,length: .9,stroke: .2 }] }],
+  ["bracket ends","a bracket that starts between two pins",{ ...nucleo,print: [{ ...bracket,y: 47.6 }] }],
+  ["bracket ends","a bracket one millimetre too long",{ ...nucleo,print: [{ ...bracket,length: 8.77 }] }],
   ["print gap","two words run together",{ ...uno,print: [{ kind: "BoardText",text: "TX",x: 43,y: 26,size: 1.2 },{ kind: "BoardText",text: "RX",x: 44.5,y: 26,size: 1.2 }] }],
   ["print edge","a line running off the board",{ ...uno,print: [{ kind: "BoardLine",x: uno.width-2,y: 40,length: 8,stroke: .2 }] }],
   ["print edge","a module logo past the module",{ ...open,daughter: { ...open.daughter!,print: [{ kind: "BoardLogo",logo: "stClosed",x: .5,y: 50 }] } }],
@@ -65,7 +72,7 @@ it.each(broken)("%s catches %s", (rule,_,layout) => {
 
 it("every rule has a failing example", () => {
   const rules: Record<StandardRule,true> = { overlap: true,edge: true,hole: true,angle: true,designator: true,case: true,housing: true,leads: true,
-    marking: true,"text height": true,"covered text": true,"text edge": true,"covered print": true,"print edge": true,"print gap": true }
+    marking: true,"text height": true,"covered text": true,"text edge": true,"covered print": true,"print edge": true,"print gap": true,"print stub": true,"bracket ends": true }
   expect(new Set(broken.map(([rule]) => rule))).toEqual(new Set(Object.keys(rules)))
 })
 
@@ -105,4 +112,55 @@ it("follows notches and rounded corners instead of the bounding rectangle", () =
   expect(() => outlinePoints("M0 0C1 1 2 2 3 3")).toThrow("Unsupported")
   for (const layout of Object.values(layouts)) expect(outlinePoints(workingProfile(layout).outline).length).toBeGreaterThan(3)
   expect(cut("Slot",0,0,1).length).toBe(3)
+})
+
+it("draws a bracket as one unbroken line whatever the length of its caption", () => {
+  for (const text of ["IO","ADC_IN","A GROUP NAME LONGER THAN ITS PINS"]) for (const flip of [false,true]) {
+    const [mark] = boardMarks([{ ...bracket,text,flip }])
+    expect(outlinePieces(mark.path!)).toHaveLength(1)
+    expect(mark.path).toBe(boardMarks([{ ...bracket,flip }])[0].path)
+    const [{ y }] = mark.texts!
+    expect(Math.sign(y)).toBe(flip ? -1 : 1)
+  }
+})
+
+it("keeps every Nucleo bracket identical in weight, arms and lettering, in one column per side", () => {
+  const all = nucleo.print.filter(print => print.kind === "BoardBracket")
+  expect(all).toHaveLength(15)
+  expect(new Set(all.map(b => [b.size,b.stroke,b.arm,b.angle].join()))).toEqual(new Set(["1.35,0.15,0.3,90"]))
+  const columns = Map.groupBy(all,b => b.x)
+  expect([...columns.keys()].sort((a,b) => a-b)).toEqual([7.64,20.5,63.8,65.9,78.75])
+  for (const column of columns.values()) expect(new Set(column.map(b => b.gap)).size).toBe(1)
+  expect(columns.get(63.8)!.map(b => b.text)).toEqual(["SPI_B"])
+})
+
+it("centres the Black Pill debug header between its two rows", () => {
+  const at = (ref: string) => pill.parts.find(p => p.ref === ref)!.y
+  expect(at("P3")).toBeCloseTo((at("P1")+at("P2"))/2)
+  expect(at("P1")).toBeCloseTo(pill.height-at("P2"))
+})
+
+function strikes(layout: BoardLayout, id: string) {
+  const marks = boardMarks(layout.print)
+  return [...namesOf(id)].flatMap(([pin,names]) => {
+    const at = sourceFor(id).pins.find(p => p.id === pin)!
+    return names.flatMap(({ text,from,to }) => {
+      const name = { x: (from+to)/2*MM_PER_CELL,y: at.y*MM_PER_CELL,width: (to-from)*MM_PER_CELL+.2,height: 1.3,angle: 0 }
+      return marks.flatMap((mark,i) => {
+        const turn = (mark.angle ?? 0)*Math.PI/180, scale = mark.scale ?? 1
+        const place = (x: number,y: number) => ({ x: mark.x+(x*Math.cos(turn)-y*Math.sin(turn))*scale,y: mark.y+(x*Math.sin(turn)+y*Math.cos(turn))*scale })
+        const ink = mark.path && mark.role !== "contact" ? inkInside(outlinePieces(mark.path).map(piece => piece.map(p => place(p.x,p.y))),name) : 0
+        const words = mark.role === "contact" ? [] : (mark.texts ?? []).map(t => penetration({ ...place(t.x,t.y),width: t.text.length*.6*t.size*scale,height: .75*t.size*scale,angle: mark.angle ?? 0 },name))
+        return Math.max(ink,...words) > 0 ? [`${text} under print ${i}`] : []
+      })
+    })
+  })
+}
+
+it.each(Object.values(layouts).flatMap(layout => layout.models.map(id => [id,layout] as const)))("%s prints nothing over the names of its pins", (id,layout) => {
+  expect(strikes(layout,id)).toEqual([])
+})
+
+it("notices a bracket drawn through pin names", () => {
+  expect(strikes({ ...nucleo,print: [{ ...bracket,text: "COMP",x: 8.7,y: 82.55,length: 2.69 }] },"nucleo-f429zi")).toEqual(["D72 under print 0","D71 under print 0"])
 })

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { PCB } from "@/components/field/PCB"
 import { boardProfiles } from "@/schematic/boards/pcb-examples"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
+import { boardBracket } from "@/schematic/board-print"
 import { contactPrint, printTier, printTransform } from "@/schematic/silkscreen"
 import { unoGrounds, unoPrint } from "@/schematic/boards/uno-print"
 
@@ -13,6 +14,15 @@ const image = (pxPerMm: number) => renderToStaticMarkup(createElement(PCB, {
 }))
 
 describe("Silkscreen", () => {
+  it("shows a group bracket exactly when the names of its pins are shown", () => {
+    const bracket = boardBracket({ x: 20,y: 20,angle: 90,scale: 1 },{ text: "ADC_IN",size: 1.35,length: 5.23,stroke: .15,arm: .3,gap: .2 })
+    const drawn = (pxPerMm: number, contactLabels?: boolean) => renderToStaticMarkup(createElement(PCB,{
+      profile: boardProfiles["Arduino Uno"],pxPerMm,contactLabels,printing: [bracket],
+    })).includes("ADC_IN")
+    for (const px of [2.4,4,5,8,20]) for (const shown of [true,false]) expect.soft(drawn(px,shown),px+" "+shown).toBe(shown)
+    expect.soft([5,5.2].map(px => drawn(px))).toEqual([false,true])
+  })
+
   it("keeps the Uno drawings and contact assignments in separate roles", () => {
     const layers = Object.values(unoPrint)
     expect.soft(layers.filter(p => p.role === "logo")).toHaveLength(2)

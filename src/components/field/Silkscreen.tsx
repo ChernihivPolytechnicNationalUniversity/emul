@@ -6,7 +6,7 @@ type Props = { marks: readonly SilkMark[]; pxPerMm: number; turn?: number; conta
 
 export function Silkscreen({ marks, pxPerMm, turn = 0, contactLabels }: Props) {
   const visible = marks.map((mark, i) => {
-    const tier = mark.role === "contact" && contactLabels !== undefined ? (contactLabels ? "full" : "hidden") : printTier(mark, pxPerMm)
+    const tier = (mark.role === "contact" || mark.role === "legend" && mark.group) && contactLabels !== undefined ? (contactLabels ? "full" : "hidden") : printTier(mark, pxPerMm)
     if (tier === "hidden") return null
     const path = mark.role === "logo" && tier === "simple" ? mark.simplified : mark.path
     const flip = mark.role === "contact" && readable(turn+(mark.angle ?? 0)) || undefined

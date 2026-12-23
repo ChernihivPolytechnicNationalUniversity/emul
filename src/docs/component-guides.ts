@@ -190,6 +190,15 @@ export const guides: Record<string, Guide> = {
     },
     controls: { Print: ["Show line", "Line length (mm)", "Line width (mm)"], Placement: placement },
   },
+  BoardBracket: {
+    purpose: "Group neighbouring contacts and name the group beside them.",
+    rules: {
+      Placement: printPlacement,
+      Shape: "The line runs unbroken from the first contact to the last. The caption sits outside, so its length never changes the bracket.",
+      Zoom: "On a board the bracket and its caption appear together with the pin names. Alone, they need seven pixels of text height.",
+    },
+    controls: { Print: ["Show bracket", "Text", "Text size (mm)", "Bracket length (mm)", "Line width (mm)", "Arm length (mm)", "Text gap (mm)", "Flip side"], Placement: placement },
+  },
   BoardLogo: {
     purpose: "Choose a local SVG and position it on the board.",
     rules: {

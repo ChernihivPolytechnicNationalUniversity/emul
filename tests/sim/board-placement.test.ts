@@ -30,7 +30,7 @@ const strides: Record<string,[from: string,to: string,step: number[]][]> = {
   "stm32f4-discovery": [["P1-1","P1-2",rightOf],["P1-1","P1-3",under],["P2-1","P2-2",rightOf],["P2-1","P2-49",[0,24]]],
   "nucleo-f429zi": [["CN8-1","CN8-2",rightOf],["CN8-1","CN8-3",under],["CN9-1","CN9-2",rightOf],["CN7-1","CN7-2",rightOf],["CN10-1","CN10-2",rightOf],["CN10-1","CN10-33",[0,16]]],
   "olimex-stm32-h405": [["EXT2-1","EXT2-2",above],["EXT2-1","EXT2-3",leftOf],["EXT1-1","EXT1-2",under],["EXT1-1","EXT1-3",rightOf],["JTAG-1","JTAG-2",rightOf],["JTAG-1","JTAG-19",[0,9]]],
-  "weact-blackpill-f411": [["P1-1","P1-2",rightOf],["P2-1","P2-2",rightOf],["P1-1","P2-1",[0,6]],["P3-1","P3-2",above]],
+  "weact-blackpill-f411": [["P1-1","P1-2",rightOf],["P2-1","P2-2",rightOf],["P1-1","P2-1",[0,7]],["P3-1","P3-2",above]],
   "open746i-c": [["P2-1","P2-7",[0,-6]],["P8-1","P8-4",[0,-3]],["P4-1","P4-2",leftOf],["P4-1","P4-9",[0,-4]],["P13-1","P13-2",leftOf],["P13-1","P13-23",[0,-11]],
     ["CN1-1","CN1-10",[0,-9]],["CN4-1","CN4-8",[0,-7]],["P5-1","P5-2",above],["P12-1","P12-19",[-9,0]]],
 }

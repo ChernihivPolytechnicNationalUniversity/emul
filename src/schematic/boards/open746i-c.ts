@@ -34,7 +34,7 @@ export default readLayout({
   print: [
     { kind: "BoardLogo", logo: "wave", x: 113.35, y: 37.1 },
     { kind: "BoardLogo", logo: "registered", x: 118.75, y: 33.65 },
-    { kind: "BoardText", text: "WaveShare", x: 135.2, y: 39.2, size: 6 },
+    { kind: "BoardText", text: "WaveShare", x: 135.1, y: 39.2, size: 5.95 },
     { kind: "BoardText", text: "Open7XXI-C", x: 61.8, y: 119.24, size: 7 },
     { kind: "BoardText", text: "Cortex-M7", x: 108.7, y: 121.5, size: 4.5 },
     { kind: "BoardText", text: "5VDC", x: 19.3, y: 3.1, size: 1.8 },

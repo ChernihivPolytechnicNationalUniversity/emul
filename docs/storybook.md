@@ -25,7 +25,7 @@ Use the [part standard](part-standard.md) before adding a component, variant or 
 | Path | What belongs here |
 |---|---|
 | Field / Boards / PCB | The substrate, its outline, holes and cutouts |
-| Field / Boards / BoardLine, BoardLogo and BoardText | [Background marks](silkscreen.md) including logos, group headings and contact plates |
+| Field / Boards / BoardBracket, BoardLine, BoardLogo and BoardText | [Background marks](silkscreen.md) including logos, group headings and contact plates |
 | Field / Contacts / Jumper | [Removable caps](jumper.md) and their posts |
 | Field / Contacts | [SolderBridge](solder-bridge.md), [ZeroOhmLink and ZeroOhmSelector](zero-ohm.md) |
 | Field / Controls | [PushButton](push-button.md), [Joystick](joystick.md), [SlideSwitch](slide-switch.md), [Trimmer](trimmer.md), [PushEncoder](push-encoder.md) and [MembraneKey](membrane-keypad.md) |

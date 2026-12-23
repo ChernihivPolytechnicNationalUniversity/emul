@@ -968,7 +968,7 @@ for (const theme of ["light","dark"]) it("Uno zoom keeps the same ground legends
   }
 })
 
-it("WeAct P1 and P2 print outside the rails and leave the six-pitch component area clear at every rotation", async () => {
+it("WeAct P1 and P2 print outside the rails and leave the seven-pitch component area clear at every rotation", async () => {
   const root = await show("weact-blackpill")
   const canvas = root.locator("svg[data-zoom]")
   for (const mode of ["Focus","All parts"]) {
@@ -986,7 +986,8 @@ it("WeAct P1 and P2 print outside the rails and leave the six-pitch component ar
         const body = (ref:string) => bounds(element.querySelector(`[data-ref="${ref}"] [data-header-body]`)!)
         const top = body("P1"), bottom = body("P2"), swd = body("P3")
         const failures: string[] = []
-        if (Math.abs(bottom.top-top.top-15.24)>.001) failures.push("row spacing")
+        if (Math.abs(bottom.top-top.top-17.78)>.001) failures.push("row spacing")
+        if (Math.abs((swd.top-top.bottom)-(bottom.top-swd.bottom))>.001) failures.push("debug header off centre")
         const pins = element.querySelectorAll("[data-header] [data-pin]")
         if (pins.length !== 44) failures.push("contact count")
         for (const pin of pins) {

@@ -501,13 +501,13 @@ const onHalfCells = <T>(run: () => T): T => {
 
 describe("pins off the whole-cell lattice: a half-cell step out of the pin onto whole cells, then whole cells (design.md §4.2: boards keep their half cells; the user's decision on phase 6's question 12)", () => {
   it("a Black Pill's SWD pin, on a half cell both ways, to a resistor: half a cell out, half a cell across onto the target's row, straight on to its pin", () => onHalfCells(() => {
-    const doc = docOf([board("weact-blackpill-f411"), resistor("T", 24, 6)])
+    const doc = docOf([board("weact-blackpill-f411"), resistor("T", 24, 7)])
     const route = routeBetween(doc, pin("U1", "P3-1"), pin("T", "1"))
-    expect.soft(cells(route), "(19.5, 6.5) → (20, 6.5) → (20, 7) → (24, 7)").toEqual([
-      [19.5, 6.5],
-      [20, 6.5],
-      [20, 7],
-      [24, 7],
+    expect.soft(cells(route), "(19.5, 7.5) → (20, 7.5) → (20, 8) → (24, 8)").toEqual([
+      [19.5, 7.5],
+      [20, 7.5],
+      [20, 8],
+      [24, 8],
     ])
     expect.soft(route && partition(laid(doc, route)), "one net").toEqual([["T:1", "U1:P3-1"]])
   }))
@@ -603,7 +603,11 @@ describe("a wire leaving a header turns onto its final row at the first whole co
     for (const def of allDefs().filter((d) => d.board && d.pinsAreSockets)) {
       const object = board(def.id)
       const pins = new Map(wirePins([object]).map((p) => [p.key, p]))
-      const sides = Map.groupBy(def.pins.filter((p) => p.connector && (p.side === "left" || p.side === "right") && p.labelAt === p.side), (p) => `${def.id} ${p.connector} ${p.side}`)
+      const sides = new Map<string, PinDef[]>()
+      for (const p of def.pins.filter((q) => q.connector && (q.side === "left" || q.side === "right") && q.labelAt === q.side)) {
+        const name = `${def.id} ${p.connector} ${p.side}`
+        sides.set(name, [...(sides.get(name) ?? []), p])
+      }
       for (const [name, outer] of sides) {
         const header = headerOfPin(object, outer[0].id, (o, id) => pins.get(`${o.id}:${id}`))
         if (!header || header.outerAt !== Math.max(...outer.map((p) => p.x * header.out.x))) continue
