@@ -1,3 +1,4 @@
+import { tierAt, logoRule, textReadable } from "./detail.ts"
 import type { PinDef } from "./types"
 
 export type SilkText = {
@@ -14,6 +15,7 @@ type Print = {
   y: number
   angle?: number
   scale?: number
+  mirror?: boolean
   path?: string
   texts?: readonly SilkText[]
 }
@@ -44,16 +46,26 @@ export function contactPrint(pins: readonly Pick<PinDef, "id" | "kind" | "label"
   }
 }
 
+const anchors = { start: "end", end: "start", middle: "middle" } as const
+
+export function mirrorMarks(marks: readonly SilkMark[], width: number): SilkMark[] {
+  return marks.map(mark => ({
+    ...mark,x: width-mark.x,angle: -(mark.angle ?? 0),mirror: mark.role !== "logo",
+    texts: mark.texts?.map(text => ({ ...text,x: -text.x,anchor: anchors[text.anchor ?? "middle"] })),
+  }) as SilkMark)
+}
+
 export function printTransform({ x, y, angle = 0, scale = 1 }: SilkMark) {
   if (![x, y, angle, scale].every(Number.isFinite) || scale <= 0) throw new RangeError("Invalid silkscreen placement")
   return `translate(${x} ${y}) rotate(${angle}) scale(${scale})`
 }
 
-export function printTier(mark: SilkMark, pxPerMm: number) {
+export function printTier(mark: SilkMark, pxPerMm: number): "hidden" | "simple" | "full" {
   const px = pxPerMm * (mark.scale ?? 1)
   if (mark.role === "logo") {
-    if (mark.height * px < 12) return "hidden"
-    if (mark.simplified && mark.height * px < 32) return "simple"
+    const tier = tierAt(logoRule, mark.height * px)
+    if (tier === "silhouette") return "hidden"
+    if (tier === "simple" && mark.simplified) return "simple"
   }
-  return mark.texts?.some(t => t.size * px < 7) ? "hidden" : "full"
+  return mark.texts?.every(t => textReadable(t.size * px)) === false ? "hidden" : "full"
 }

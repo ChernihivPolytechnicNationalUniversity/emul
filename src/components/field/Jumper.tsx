@@ -1,5 +1,6 @@
-import { jumperLayout, jumperLegends, jumperPatterns, selectorLegends, selectorWidth, toggleJumper,
-  type JumperLegends, type JumperPattern, type JumperTier, type SelectorLabels } from "@/schematic/jumper"
+import { CENTRED } from "./text-baseline"
+import { type Tier } from "@/schematic/detail"
+import { jumperExtent, jumperLayout, jumperPatterns, postLegends, toggleJumper, type JumperPattern, type PostLabels } from "@/schematic/jumper"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import type { PinDef } from "@/schematic/types"
@@ -7,17 +8,16 @@ import { Pin } from "./Pin"
 
 export type JumperProps = {
   pattern: JumperPattern
-  fitted: readonly number[]
-  tier: JumperTier
+  value: readonly number[]
+  tier: Tier
   onChange?: (positions: number[]) => void
   pitch?: number
   angle?: number
   mirror?: boolean
   label?: PartLabelSpec
-  legends?: JumperLegends
-  pairLabels?: { left: string; right: string; title?: string }
-  selector?: SelectorLabels
-  boardRotation?: number
+  postLabels?: PostLabels
+  postLabelSize?: number
+  viewRotation?: number
   contacts?: Readonly<Record<number, Pick<PinDef, "id" | "kind">>>
   selected?: string
   onSelect?: (id?: string) => void
@@ -27,21 +27,16 @@ const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
 const body = "color-mix(in oklch, var(--foreground) 76%, var(--card))"
 const shell = "M-.775 -.43H-.28C-.12 -.43 -.12 -.33 0 -.33S.12 -.43 .28 -.43H.775Q.935 -.43 .935 -.27V.27Q.935 .43 .775 .43H.28C.12 .43 .12 .33 0 .33S-.12 .43 -.28 .43H-.775Q-.935 .43 -.935 .27V-.27Q-.935 -.43 -.775 -.43Z"
 
-export function Jumper({ pattern, fitted, tier, pitch = 2.54, angle = 0, contacts, selected, onSelect, onChange, mirror, label, legends, pairLabels, selector, boardRotation = 0 }: JumperProps) {
+export function Jumper({ pattern, value: fitted, tier, pitch = 2.54, angle = 0, contacts, selected, onSelect, onChange, mirror, label, postLabels, postLabelSize = 1.1, viewRotation = 0 }: JumperProps) {
   const { posts, pairs } = jumperLayout(pattern, fitted, pitch)
   const full = tier === "full"
   const tiny = tier === "silhouette"
-  const { choices, columns, rows } = jumperPatterns[pattern]
-  const signals = pattern === "Dual selector" && !tiny ? selector : undefined
-  const width = signals ? selectorWidth(signals,pitch) : columns * pitch
-  const print = full && label ? partLayout(width, rows * pitch, angle, label).print : null
+  const { choices } = jumperPatterns[pattern]
+  const names = tiny || !postLabels ? [] : postLegends(pattern, postLabels, pitch, postLabelSize, mirror, angle + viewRotation)
+  const { width, height } = jumperExtent(pattern, pitch, label?.side === "left" || label?.side === "right" ? postLabels : undefined, postLabelSize)
+  const print = full && label ? partLayout(width, height, angle, label).print : null
   const covered = new Set<number>(pairs.flat())
   return <>
-    {pattern === "Pair" && pairLabels && !tiny && <g pointerEvents="none">
-      {[pairLabels.left,pairLabels.right,pairLabels.title].map((text,i) => text && <PartLabel key={i}
-        print={{ text, side:"bottom", offset:0, gap:0, size:1.1, angle:boardRotation === 180 || boardRotation === 90 ? 180 : 0,
-          x:i === 2 ? 0 : (i === 0 ? -1 : 1)*(pitch+.56+text.length*.34),y:i === 2 ? -pitch : 0 }} />)}
-    </g>}
     <g data-jumper={pattern} data-tier={tier} transform={`rotate(${angle}) scale(${mirror ? -pitch : pitch} ${pitch})`} fill="var(--foreground)">
       {pairs.map(([a, b]) => {
         const p = posts[a - 1], q = posts[b - 1]
@@ -101,6 +96,7 @@ export function Jumper({ pattern, fitted, tier, pitch = 2.54, angle = 0, contact
           <rect role="button" tabIndex={0} aria-pressed={on} aria-label={name}
             x={start - .5} y={-.5} width={length} height={1} rx={.09} fill="transparent"
             className="peer cursor-pointer touch-manipulation outline-none"
+            onPointerDown={event => event.stopPropagation()}
             onClick={event => {
               event.stopPropagation()
               toggle()
@@ -119,18 +115,10 @@ export function Jumper({ pattern, fitted, tier, pitch = 2.54, angle = 0, contact
         </g>
       })}
     </g>
-    {pattern === "Double" && full && legends && <g transform={`rotate(${angle})`} pointerEvents="none">
-      {jumperLegends(legends, pitch, mirror).map(({ text, x, y, anchor, size }, i) =>
-        <text key={i} data-post-label="" className="fill-foreground font-mono" textAnchor={anchor} dominantBaseline="central"
-          transform={`translate(${x} ${y}) rotate(90)`} fontSize={size}>{text}</text>
-      )}
-    </g>}
-    {signals && <g transform={`rotate(${angle})`} pointerEvents="none">
-      {selectorLegends(signals,pitch,mirror,angle+boardRotation).map(({ post, text, x, y, anchor, size, flip }) =>
-        <text key={post} data-post-label="" data-selector-post={post} className="fill-foreground font-mono"
-          textAnchor={anchor} dominantBaseline="central" fontSize={size}
-          transform={`translate(${x} ${y}) rotate(${flip ? 180 : 0})`}>{text}</text>
-      )}
+    {names.length > 0 && <g transform={`rotate(${angle})`} pointerEvents="none">
+      {names.map(({ post, text, x, y, anchor, size, angle: turn }) =>
+        <text key={post} data-post-label={post} className="fill-foreground font-mono" textAnchor={anchor} dy={CENTRED}
+          transform={`translate(${x} ${y}) rotate(${turn})`} fontSize={size}>{text}</text>)}
     </g>}
     <PartLabel print={print} />
   </>

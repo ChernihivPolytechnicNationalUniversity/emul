@@ -34,7 +34,15 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
     if (names.length) {
       await page.locator(fields).first().waitFor()
       const reset = page.getByRole("button", { name: "Reset controls", exact: true })
+      const field = page.locator(".docblock-argstable :is(input[type=range],input[type=number])").first()
+      const original = await field.count() ? await field.inputValue() : undefined
       for (const key of ["Enter", "Space"]) {
+        if (original !== undefined) {
+          const { min, max } = await field.evaluate((input: HTMLInputElement) => ({ min: input.min, max: input.max }))
+          const changed = [min, max].find(value => value && value !== original) ?? String(Number(original) + 1)
+          await field.fill(changed)
+          await expect.poll(() => field.inputValue()).toBe(changed)
+        }
         const old = await story.locator(":scope > *").first().elementHandle()
         await reset.focus()
         await expect.poll(() => reset.evaluate(node => document.activeElement === node)).toBe(true)
@@ -43,6 +51,7 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
         await expect.poll(() => story.locator(":scope > *").count(), { message: id + " after " + key }).toBe(1)
         await reset.waitFor()
         expect(await reset.isEnabled()).toBe(true)
+        if (original !== undefined) await expect.poll(() => field.inputValue(), { message: key }).toBe(original)
       }
     }
     expect(await page.locator(fields).allTextContents()).toEqual(names)

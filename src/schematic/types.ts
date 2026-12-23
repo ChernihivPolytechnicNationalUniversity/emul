@@ -519,7 +519,8 @@ export type NoDatasheet = {
 }
 
 /** A part as the generated catalogue lists it (catalogue.gen.ts): the icon by name, the file its definition loads from. */
-export type CatalogueEntry = Pick<ComponentDef, "id" | "name" | "description" | "category" | "keywords" | "width" | "height" | "prefix" | "chip" | "board" | "retired"> & {
+export type CatalogueEntry = Pick<ComponentDef, "id" | "name" | "description" | "category" | "keywords" | "width" | "height" | "prefix" | "chip" | "retired"> & {
+  board?: BoardCard
   icon: string
   file: string
 }
@@ -611,10 +612,13 @@ export type ComponentDef = {
   /** Where the part's numbers come from and what the model leaves out: the hover card and the Part tab read it (src/schematic/datasheets.ts). */
   datasheet?: Datasheet | NoDatasheet
   /** A ready-to-run board's palette tile; every part in the "boards" group has one. */
-  board?: BoardCard
+  board?: PlacedBoard
 }
 
 /** What a board's palette tile says about it, so that a student knows which board it is. */
+declare const placed: unique symbol
+export type PlacedBoard = BoardCard & { readonly [placed]: true }
+
 export type BoardCard = {
   /** Who makes it. */
   vendor: string

@@ -1,3 +1,4 @@
+import { partTier, type Tier } from "@/schematic/detail"
 import { expect } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
 import { GRID } from "@/schematic/grid"
@@ -7,8 +8,7 @@ import { smdLedColors, type SmdLedColor } from "@/schematic/smd-led"
 import { partLayout } from "@/schematic/part-label"
 import preview from "../../../.storybook/preview"
 import { BicolourLed } from "./BicolourLed"
-import { smdLedTier, smdLedTiers, type SmdLedTier } from "./smd-led-detail"
-import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
+import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { PartLabel } from "./PartLabel"
 import "./SmdLed.css"
 
@@ -16,7 +16,7 @@ type Controls = LabelControls & {
   onA: boolean; currentA: number; vfA: number; colorA: SmdLedColor
   onB: boolean; currentB: number; vfB: number; colorB: SmdLedColor
   brightnessA: number; brightnessB: number
-  width: number; height: number; angle: number; label: string; zoom: number; tier: "auto" | SmdLedTier
+  width: number; height: number; angle: number; label: string; zoom: number; tier: "auto" | Tier
 }
 
 const colors = Object.keys(smdLedColors) as SmdLedColor[]
@@ -26,7 +26,8 @@ const defaults: Controls = {
   brightnessA: 50, brightnessB: 50, width: 2.6, height: 3.5, angle: 0, label: "COM", ...labelDefaults, zoom: 300, tier: "auto",
 }
 
-function channels(args: Controls, manual = false) {
+function channels(rendered: Controls, manual = false) {
+  const args = { ...rendered, colorA: rendered.colorA ?? defaults.colorA, colorB: rendered.colorB ?? defaults.colorB }
   const a = channelLight({ color: args.colorA, on: args.onA, current: args.currentA, vf: args.vfA }, manual ? args.brightnessA : undefined)
   const b = channelLight({ color: args.colorB, on: args.onB, current: args.currentB, vf: args.vfB }, manual ? args.brightnessB : undefined)
   return { a, b }
@@ -40,14 +41,14 @@ function Sample({ args, manual = false }: { args: Controls; manual?: boolean }) 
   const height = Math.min(4, Math.max(.5, args.height))
   const cell = GRID * args.zoom / 100
   const scale = cell / MM_PER_CELL
-  const tier = args.tier === "auto" ? smdLedTier(cell) : args.tier
+  const tier = args.tier === "auto" ? partTier("SmdLed", cell) : args.tier
   const { a, b } = channels(args, manual)
   const caption = tier === "full" ? externalLabel(label, args) : undefined
   const { left, right, top, bottom, print } = partLayout(width, height, angle, caption)
   const halo = tier === "full" ? Math.min(width / 26, height / 41) * 24 : 0
   const w = Math.max(GRID, (right - left + 2 * Math.max(0, halo - Math.min(right, -left))) * scale + 8)
   const h = Math.max(GRID, (bottom - top + 2 * Math.max(0, halo - Math.min(bottom, -top))) * scale + 8)
-  const name = [caption?.text || "Bicolour LED", "A " + a.color + " " + percentage(a.level), "B " + b.color + " " + percentage(b.level), tier].join(", ")
+  const name = [caption?.text || "Bicolour LED", args.onA ? "A " + a.color + " " + percentage(a.level) : "A off", args.onB ? "B " + b.color + " " + percentage(b.level) : "B off", tier].join(", ")
   return <svg role="img" aria-label={name} className="overflow-visible" width={w} height={h}
     viewBox={[(left + right - w / scale) / 2, (top + bottom - h / scale) / 2, w / scale, h / scale].join(" ")}>
     <BicolourLed {...{ width, height, angle, tier, a, b }} />
@@ -70,20 +71,20 @@ const meta = preview.meta({
   args: defaults,
   argTypes: {
     onA: { name: "A on", control: "boolean", description: "Switch the first emitter without changing its settings." },
-    currentA: { name: "A current (mA)", control: current, description: "Set the current through the first emitter." },
-    vfA: { name: "A forward voltage (V)", control: voltage, description: "Choose the light response for the first emitter." },
-    colorA: { name: "A colour", options: colors, control: "select", description: "Set the first contribution to the lens colour." },
+    currentA: { if: { arg: "onA" }, name: "A current (mA)", control: current, description: "Set the current through the first emitter." },
+    vfA: { if: { arg: "onA" }, name: "A forward voltage (V)", control: voltage, description: "Choose the light response for the first emitter." },
+    colorA: { if: { arg: "onA" }, name: "A colour", options: colors, control: "select", description: "Set the first contribution to the lens colour." },
     onB: { name: "B on", control: "boolean", description: "Switch the second emitter without changing its settings." },
-    currentB: { name: "B current (mA)", control: current, description: "Set the current through the second emitter." },
-    vfB: { name: "B forward voltage (V)", control: voltage, description: "Choose the light response for the second emitter." },
-    colorB: { name: "B colour", options: colors, control: "select", description: "Set the second contribution to the lens colour." },
+    currentB: { if: { arg: "onB" }, name: "B current (mA)", control: current, description: "Set the current through the second emitter." },
+    vfB: { if: { arg: "onB" }, name: "B forward voltage (V)", control: voltage, description: "Choose the light response for the second emitter." },
+    colorB: { if: { arg: "onB" }, name: "B colour", options: colors, control: "select", description: "Set the second contribution to the lens colour." },
     brightnessA: hidden, brightnessB: hidden,
     width: { name: "Width (mm)", control: dimension, description: "Set the horizontal span before rotation." },
     height: { name: "Height (mm)", control: dimension, description: "Include both rows of contacts." },
-    angle: { name: "Package angle (°)", control: { type: "number", step: .01 }, description: "Turn the package in place." },
+    angle: { name: "Angle (°)", control: angleControl, description: "Turn the package in place." },
     showLabel: labelToggle, label: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", description: "Scale the LED body and its label together.", control: { type: "range", min: 10, max: 300, step: 1 } },
-    tier: { name: "Detail", description: "Auto follows the field zoom.", options: ["auto", ...smdLedTiers.map(t => t.name)], control: "inline-radio" },
+    tier: detailControl,
   },
 })
 
@@ -100,7 +101,7 @@ function Readings({ args, manual }: { args: Controls; manual?: boolean }) {
     <Sample args={args} manual={manual} />
     <figcaption className="grid gap-1">
       {[a, b].map((channel, i) => <div key={i} data-channel={i ? "B" : "A"}>
-        {i ? "B" : "A"} {channel.color}, {percentage(channel.level)}
+        {i ? "B" : "A"} {(i ? args.onB : args.onA) ? channel.color : "off"}, {percentage(channel.level)}
         {!manual && `, ${milliamps[i]} mA, ${channel.mcd?.toFixed(2)} mcd`}
       </div>)}
     </figcaption>

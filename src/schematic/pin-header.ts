@@ -53,6 +53,8 @@ export type Header = {
   rowPitch?: number
   span?: Span
   separate?: boolean
+  shroud?: HeaderSide
+  unnamed?: readonly string[]
   pitchMm?: number
 }
 
@@ -117,7 +119,15 @@ function printCells(rows: Header["rows"], table: HeaderTable) {
   return { ...table, cells, dividers }
 }
 
-export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement }: Header) {
+export const HEADER_SHROUD = { side: .77, end: 1.51, key: 1.77 } as const
+
+export function headerFootprint({ rows, rowPitch = 1, shroud }: Pick<Header, "rows" | "rowPitch" | "shroud">) {
+  const { side, end } = shroud ? HEADER_SHROUD : { side: 0, end: 0 }
+  return { across: 1 + (rows.length - 1) * rowPitch + 2 * side, along: rows[0].length + 2 * end }
+}
+
+export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud }: Header) {
+  if (shroud && rows.length !== 2) throw new Error("A box header has two rows")
   if (captionOffset !== undefined && !Number.isFinite(captionOffset)) throw new Error("Invalid header caption offset")
   if (placement !== undefined && !headerPlacements.includes(placement)) throw new Error("Invalid header placement")
   if (!name.trim()) throw new Error("A header needs a visible name")
@@ -168,6 +178,7 @@ export function orientHeader(h: Header, rotation: HeaderRotation, mirror = false
     rows: (reverseRows ? h.rows.toReversed() : h.rows).map(row => reversePins ? row.toReversed() : row),
     rowNames: reverseRows ? h.rowNames?.toReversed() : h.rowNames,
     labelSide: h.labelSide && side(h.labelSide),
+    shroud: h.shroud && side(h.shroud),
     staggerFirst: !!h.staggerFirst !== (reversePins && last % 2 === 1),
     positions: reversePins ? h.positions?.toReversed() : h.positions,
     span: h.span && span(h.span),

@@ -4,6 +4,7 @@ import { bodyCentre, objectPins, objectRect, orientationOf, orientOffset, placed
 import { getDef } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
 import type { WireColorKey } from "@/schematic/wire-colors"
+import { StagedBoard, type BoardPicture, type LiveBoards } from "./board/board-picture"
 import { cssColor, paintField } from "./field-paint"
 import type { WireMarks } from "./wire-marks"
 import { readFieldPalette } from "./field-palette"
@@ -29,6 +30,7 @@ type ExportImage = {
   textScale: number
   showPinNumbers?: boolean
   marks?: WireMarks
+  live: LiveBoards
 }
 
 const ALIGN = { start: "left", middle: "center", end: "right" } as const
@@ -79,8 +81,8 @@ function paintLabels(context: CanvasRenderingContext2D, host: Element, objects: 
   }
 }
 
-function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[], grid: number): Rect | null {
-  const boxes = [...objects.map((o) => objectRect(o, grid)), ...routes.map(routeBox)]
+function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[], boards: readonly StagedBoard[], grid: number): Rect | null {
+  const boxes = [...objects.map((o) => objectRect(o, grid)), ...routes.map(routeBox), ...boards.map((b) => b.at)]
   if (!boxes.length) return null
   const x = Math.min(...boxes.map((r) => r.x)) - MARGIN_CELLS * grid
   const y = Math.min(...boxes.map((r) => r.y)) - MARGIN_CELLS * grid
@@ -89,10 +91,24 @@ function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[],
   return { x, y, w, h }
 }
 
-export async function exportPng({ host, theme, objects, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage): Promise<Blob | null> {
-  const view = bounds(objects, routes, grid)
-  if (!view) return null
+export async function exportPng(picture: ExportImage): Promise<Blob | null> {
   await document.fonts?.ready
+  const { host, objects, grid, live } = picture
+  const boards = new Map<string, StagedBoard>()
+  try {
+    for (const object of objects) {
+      const board = StagedBoard.mount(host, object, grid, MAX_PIXELS, live)
+      if (board) boards.set(object.id, board)
+    }
+    return await paintPng(picture, boards)
+  } finally {
+    boards.forEach((board) => board.remove())
+  }
+}
+
+async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage, boards: ReadonlyMap<string, StagedBoard>): Promise<Blob | null> {
+  const view = bounds(objects, routes, [...boards.values()], grid)
+  if (!view) return null
   const largest = Math.max(...objects.map((o) => Math.max(objectRect(o, grid).w, objectRect(o, grid).h)), 1)
   const pixels = Math.min(MAX_PIXELS, MAX_SIDE_PX / view.w, MAX_SIDE_PX / view.h, MAX_SYMBOL_PX / largest)
   const canvas = document.createElement("canvas")
@@ -101,9 +117,12 @@ export async function exportPng({ host, theme, objects, routes, grid, colorOf, s
   const context = canvas.getContext("2d")
   if (!context) return null
 
+  const pictures = new Map<string, BoardPicture>()
+  for (const [id, board] of boards) pictures.set(id, await board.paint(pixels))
+
   context.fillStyle = cssColor(host, "var(--background)")
   context.fillRect(0, 0, canvas.width, canvas.height)
-  paintField(context, host, { objects, routes, view, grid, pixels, device: pixels, theme, colorOf, raster: symbols, marks })
+  paintField(context, host, { objects, routes, view, grid, pixels, device: pixels, theme, colorOf, raster: symbols, marks, pictures })
 
   const palette = readFieldPalette(host, theme)
   texts.setPalette(palette)

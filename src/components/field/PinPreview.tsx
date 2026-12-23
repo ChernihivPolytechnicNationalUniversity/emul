@@ -1,4 +1,4 @@
-import { BoardPreview } from "@/docs/boards/BoardAssembly"
+import { BoardPreview } from "@/docs/BoardAssembly"
 import { useComparison } from "@/docs/comparison"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
@@ -18,7 +18,7 @@ import { firstLabelLine, LABEL_LINE_HEIGHT, labelKnockout, labelOrigin, pinLabel
 import { PIN_MARK, PIN_MARK_CELLS } from "./pin-marker"
 import { dotRadius, WIRE_PX } from "./wire-style"
 
-const mounts = { Socket: arduinoUno, Package: ne555, Lead: resistor }
+const mounts = { Socket: arduinoUno, Lead: resistor }
 type State = typeof states[number]
 type Controls = {
   kind: PinKind

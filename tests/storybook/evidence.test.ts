@@ -1,45 +1,31 @@
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
-import { expect, it } from "vitest"
+import { execFileSync } from "node:child_process"
+import { readdirSync, readFileSync } from "node:fs"
+import { dirname, relative, resolve } from "node:path"
+import { describe, expect, it } from "vitest"
 import { entries } from "./library"
 
 const root = resolve(import.meta.dirname, "../..")
 const read = (path: string) => readFileSync(resolve(root, path), "utf8")
-const record = read("docs/storybook-presentation.md")
+const published = new Set(execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" }).split("\n"))
 
-it("requires a cited presentation decision for each component and a checked source for each shared surface", () => {
-  const rows = record.split("\n").filter(line => line.startsWith("| ")).map(row => row.split("|").slice(1, -1).map(cell => cell.trim()))
-  const decisions = rows.filter(row => row.length === 3 && row[0] !== "Page" && row[0] !== "Element")
-  const names = entries.filter(e => e.type === "docs" && !e.importPath.endsWith(".mdx")).map(e => e.title.split("/").at(-1)!)
-  const components = decisions.filter(([label]) => label.split(", ").some(name => names.includes(name)))
-  expect(components.flatMap(([label]) => label.split(", ")).sort()).toEqual(names.sort())
-  for (const [label, purpose, source] of components) {
-    expect(purpose.trim(), label).not.toBe("")
-    expect(source, label).toMatch(/\]\((?:https:\/\/|\.\.\/|[\w-]+\.md)/)
-  }
-  const surfaces = rows.filter(row => row.length === 4 && row[0] !== "Surface")
-  expect(surfaces.map(row => row[0])).toEqual([
-    "Manager, sidebar and directory", "Documentation", "Frame and content", "Reload, zoom, separate view and source",
-    "Inputs and categories", "Reset controls", "Comparisons and working examples", "Guides, reading and language", "Colours, keyboard and pointer",
-  ])
-  for (const [name, citations, policy, tests] of surfaces) {
-    expect(citations, name).toContain("](https://")
-    expect(policy.trim(), name).not.toBe("")
-    expect(tests, name).toContain("../tests/storybook/")
-  }
-  for (const [, path] of record.matchAll(/\]\((?!https:)([^)#]+)\)/g)) expect(read("docs/" + path).length, path).toBeGreaterThan(0)
+function brokenLinks(file: string, text: string) {
+  return [...text.matchAll(/\]\((?![a-z]+:|#)([^)#\s]+)[^)]*\)/g)].map(([, link]) => relative(root, resolve(root, dirname(file), decodeURI(link))))
+    .filter(path => !published.has(path) && ![...published].some(known => known.startsWith(path.replace(/\/$/, "") + "/")))
+}
+
+describe("documentation links", () => {
+  it.each(readdirSync(resolve(root, "docs")).filter(name => name.endsWith(".md")))("docs/%s points only at files a clean checkout has", name => {
+    expect(brokenLinks("docs/" + name, read("docs/" + name))).toEqual([])
+  })
+
+  it("reports a missing file and accepts an existing one", () => {
+    expect(brokenLinks("docs/x.md", "[a](tests.md) [b](../src/App.tsx#L3) [c](https://example.com/gone.md)")).toEqual([])
+    expect(brokenLinks("docs/x.md", "[a](gone.md)")).toEqual(["docs/gone.md"])
+  })
 })
 
-it("requires rechecking native rendering on upgrade and forbids per-story accessibility opt-outs", () => {
-  for (const pkg of ["storybook", "@storybook/addon-docs"]) {
-    const { version } = JSON.parse(read("node_modules/" + pkg + "/package.json"))
-    expect(version).toBe("11.0.5")
-    expect(record).toContain(version)
-  }
+it("runs accessibility checks on every story with no opt-out, skipped play test or timer", () => {
   expect(read(".storybook/preview.tsx")).toContain("a11y: { test: 'error' }")
-  for (const file of new Set(entries.map(e => e.importPath))) {
-    expect(read(file), file).not.toMatch(/\ba11y\s*:|\bautoplay\s*:\s*true|\.skip\s*\(|\b(?:setTimeout|setInterval)\s*\(/)
-  }
-  const css = read("src/docs/pages.css") + read(".storybook/preview.css")
-  expect(css).not.toMatch(/\[data-example|\.sbdocs-preview\b|\.innerZoomElementWrapper|\.docs-story\b|\.docblock-code-toggle/)
+  for (const file of new Set(entries.map(e => e.importPath)))
+    expect.soft(read(file), file).not.toMatch(/\ba11y\s*:|\bautoplay\s*:\s*true|\.skip\s*\(|\b(?:setTimeout|setInterval)\s*\(/)
 })

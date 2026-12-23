@@ -1,10 +1,12 @@
 import { useArgs, useEffect, useRef } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
 import { headerPlacements } from "@/schematic/pin-header"
+import { liveArgs } from "@/docs/live-args"
 import preview from "../../../.storybook/preview"
 import { OpenHeaderBoard } from "./OpenHeaderBoard"
 import { examples as banks, headerBanks, headerPreset } from "./pin-header-controls"
 import { BoardHeaders, HeaderBanks, HeaderConnections, HeaderLabels, HeaderNumbering, HeaderProgramming, HeaderTables, ModuleHeaders, PinHeaderPreview } from "./PinHeaderPreview"
+import { turnControl } from "./label-controls"
 
 const examples = { layout: "padded" as const, controls: { disable: true } }
 
@@ -15,13 +17,13 @@ const meta = preview.meta({
     name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
     labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "", depths: "", captionOffset: 0,
     rowNames: "", rowNamesAt: "End", stagger: false,
-    rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, zoom: 100,
+    rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, shroud: "None", zoom: 100,
   },
   argTypes: {
     example: { name: "Pin bank", description: "Load the pinout, label positions and row names for a bank.", options: headerBanks, control: "select" },
     name: { name: "Group name", control: "text", description: "Leave empty to hide the name and bracket." },
     placement: { name: "Name position", options: headerPlacements, control: "inline-radio", description: "Place the name beside the pins, at either end or on a bracket." },
-    captionOffset: { name: "Name offset (cells)", if: { arg: "placement", eq: "Side" }, control: { type:"number",step:.05 }, description: "Shift the name from the centre along the strip." },
+    captionOffset: { name: "Name offset (cells)", if: { arg: "placement", eq: "Side" }, control: { type: "number", min: -20, max: 20, step: .05 }, description: "Shift the name from the centre along the strip." },
     bracketStart: { name: "Bracket start", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Count from the top at 0°. Each position includes all rows." },
     bracketEnd: { name: "Bracket end", if: { arg: "placement", eq: "Bracket" }, control: { type: "number", min: 1, step: 1 }, description: "Include this position. The bracket follows the pins through rotation." },
     labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "Long names shrink to fit. A table keeps the signals on one side." },
@@ -31,18 +33,19 @@ const meta = preview.meta({
     depths: { name: "Cell depths (cells)", if: { arg:"labels",eq:"Table" }, control:"text", description: "For a single strip, enter one depth per pin, separated by commas. Clear to restore uniform cells." },
     sharedPositions: { name: "Shared positions", if: { arg: "labels", eq: "Table" }, control: "text", description: "Use 1, 2 or 1-2 to share across rows. On a single strip, 6-7 joins neighbours. Clear to split." },
     rowNames: { name: "Row names", control: "text", description: "One name per strip, separated by commas. Shared signals need distinct row names." },
-    rowNamesAt: { name: "Row name position", options: ["Start","End","Both"], control: "select", description: "Follows the first or last position as the header turns." },
-    rotation: { name: "Rotation", options: [0, 90, 180, 270], control: { type: "inline-radio", labels: { 0: "0°", 90: "90°", 180: "180°", 270: "270°" } }, description: "Names stay readable as the block turns." },
+    rowNamesAt: { name: "Row name position", if: { arg: "rowNames", truthy: true }, options: ["Start","End","Both"], control: "select", description: "Follows the first or last position as the header turns." },
+    rotation: { ...turnControl, description: "Names stay readable as the block turns." },
     mirror: { name: "Mirror", control: "boolean", description: "View the opposite side without renumbering pins." },
     numbers: { name: "Pin numbers", control: "boolean", description: "Uses the connector pinout. Select any contact for its signal." },
     markFirst: { name: "Pin 1 mark", control: "boolean", description: "The triangle marks the first pin on each connector." },
     rowPitch: { name: "Row spacing (cells)", control: { type: "range", min: 1, max: 2, step: 0.25 }, description: "Changes the distance between parallel rows." },
+    shroud: { name: "Box side", options: ["None","Left","Right"], control: "inline-radio", description: "Put a keyed box around a two-row header. The key faces the chosen side at 0°." },
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 75, max: 250, step: 5 }, description: "Scale the bank and contact spacing together." },
   },
 })
 
 const bank = meta.story({
-  decorators: [(Story, { args }) => {
+  decorators: [(Story, { args, id }) => {
     const [, updateArgs] = useArgs()
     const previous = useRef(args.example)
     useEffect(() => {
@@ -50,8 +53,9 @@ const bank = meta.story({
       const bank = banks[args.example]
       const changePrint = bank.caption !== undefined || banks[previous.current].caption !== undefined
       previous.current = args.example
+      if (liveArgs(id, args).example !== args.example) return
       updateArgs({ ...headerPreset(args.example), ...changePrint && { name:bank.caption ?? "", placement:bank.caption ? "Side" : "Bracket" } })
-    }, [args.example, updateArgs])
+    }, [id, args, updateArgs])
     return <Story />
   }],
 })

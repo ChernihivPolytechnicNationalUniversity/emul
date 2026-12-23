@@ -1,3 +1,4 @@
+import { partTier, type Tier } from "@/schematic/detail"
 import { controlsFor } from "@/docs/component-guides"
 import { useState, type ReactNode } from "react"
 import { expect } from "storybook/test"
@@ -5,8 +6,9 @@ import { GRID } from "@/schematic/grid"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import preview from "../../../.storybook/preview"
 import { Joystick, type JoystickProps } from "./Joystick"
-import { joystickAxes, joystickLegend, joystickTier, joystickTrace, joystickWidth, rotatedContact, type JoystickContact, type JoystickDirection, type JoystickRotation, type JoystickTier } from "./joystick-input"
+import { joystickAxes, joystickLegend, joystickTrace, joystickWidth, rotatedContact, type JoystickContact, type JoystickDirection, type JoystickRotation } from "./joystick-input"
 import { contactTrace, openContacts, openDefaults } from "./joystick-open746"
+import { detailControl, turnControl } from "./label-controls"
 
 type Controls = {
   direction: JoystickDirection
@@ -25,7 +27,7 @@ type Controls = {
   bounceMs: number
   cycle: number
   zoom: number
-  detail: JoystickTier | "auto"
+  tier: Tier | "auto"
 }
 
 const contacts: JoystickContact[] = ["up", "right", "left", "down", "center"]
@@ -35,7 +37,7 @@ const defaults: Controls = {
   direction: "neutral", capDiameterMm: 3.2, centerRadiusMm: 2,
   rotation: 0, arrows: true, showLabels: true, labelSizeMm: 2.32, labelGap: 0,
   upLabel: "A", rightLabel: "B", leftLabel: "C", downLabel: "D",
-  bounce: true, bounceMs: 6, cycle: 1, zoom: 100, detail: "auto",
+  bounce: true, bounceMs: 6, cycle: 1, zoom: 100, tier: "auto",
 }
 const labels = { neutral: "Neutral", up: "Up", right: "Right", left: "Left", down: "Down", center: "Centre" }
 const cell = (zoom: number) => GRID * zoom / 100
@@ -96,11 +98,11 @@ type Example = Controls & {
 
 function WorkingStick({
   direction, capDiameterMm, centerRadiusMm, rotation, arrows, showLabels, labelSizeMm, labelGap, upLabel, rightLabel, leftLabel, downLabel,
-  bounce, bounceMs, cycle, zoom, detail, trace, connection,
+  bounce, bounceMs, cycle, zoom, tier: detail, trace, connection,
 }: Example) {
   const [pose, setPose] = useState(direction)
   const [contact, select] = useState<JoystickContact>(direction === "neutral" ? "center" : direction)
-  const tier = detail === "auto" ? joystickTier(cell(zoom)) : detail
+  const tier = detail === "auto" ? partTier("Joystick", cell(zoom)) : detail
   const legends = { up: upLabel, right: rightLabel, left: leftLabel, down: downLabel }
   const caption = contact === "center" ? "CTR" : joystickLegend(contact, legends)
   const screen = (value: JoystickDirection) => value === "neutral" ? labels.neutral : labels[rotatedContact(value, rotation)]
@@ -108,8 +110,8 @@ function WorkingStick({
     setPose(next)
     if (next !== "neutral") select(next)
   }
-  const stick = <Sample direction={pose} tier={tier} size={fieldSize(zoom)} capDiameterMm={capDiameterMm} centerRadiusMm={centerRadiusMm}
-          rotation={rotation} arrows={arrows} showLabels={showLabels} labelSizeMm={labelSizeMm} labelGap={labelGap} labels={legends} onChange={act} />
+  const stick = <Sample value={pose} tier={tier} size={fieldSize(zoom)} capDiameter={capDiameterMm} centerRadius={centerRadiusMm}
+          angle={rotation} arrows={arrows} showLabels={showLabels} labelSize={labelSizeMm} labelGap={labelGap} labels={legends} onChange={act} />
   if (!trace && !connection) return stick
   return <div className="mx-auto flex w-[min(48rem,calc(100vw-2rem))] max-w-full flex-wrap items-center justify-center gap-x-8 gap-y-4 bg-card p-3 text-xs text-card-foreground">
     <figure className="grid min-w-64 max-w-full justify-items-center gap-2 text-center">
@@ -150,7 +152,7 @@ const meta = preview.meta({
     direction: { name: "Direction", description: "Start with a chosen contact held.", options: Object.keys(labels), control: { type: "select", labels } },
     capDiameterMm: { name: "Cap diameter (mm)", description: "Resize the handle without changing the press target.", control: { type: "number", min: 2, max: 4, step: .1 } },
     centerRadiusMm: { name: "Centre radius (mm)", description: "Set the minimum radius of the centre press target.", control: { type: "number", min: 1, max: 3, step: .1 } },
-    rotation: { name: "Rotation (°)", description: "Turn the switch and its markings while keeping text upright.", options: [0, 90, 180, 270], control: "inline-radio" },
+    rotation: { ...turnControl, description: "Turn the switch and its markings while keeping text upright." },
     arrows: { name: "Show arrows", description: "Show the direction markers at full detail.", control: "boolean" },
     showLabels: { name: "Show labels", description: "Show the four contact names at full detail.", control: "boolean" },
     labelGap: { name: "Label gap (mm)", if: { arg: "showLabels" }, description: "Move all four names away from the centre.", control: { type: "number", min: 0, max: 10, step: .05 } },
@@ -163,7 +165,7 @@ const meta = preview.meta({
     bounceMs: { table: { disable: true } },
     cycle: { table: { disable: true } },
     zoom: { name: "Field zoom (%)", description: "Resize the joystick on the field grid.", control: { type: "range", min: 10, max: 140, step: 1 } },
-    detail: { name: "Detail", description: "Follow the zoom level or keep one drawing.", options: ["auto", "full", "simple", "silhouette"], control: "inline-radio" },
+    tier: detailControl,
   },
 })
 
@@ -196,7 +198,7 @@ export const Contacts = meta.story({
   render: () => <div className="mx-auto flex max-w-4xl flex-wrap justify-center gap-2 bg-card p-3 text-center text-xs text-card-foreground">
     {contacts.map(contact => {
       return <figure key={contact} className="grid justify-items-center gap-2">
-        <Sample direction={contact} tier="full" size={144} />
+        <Sample value={contact} tier="full" size={144} />
         <figcaption className="grid gap-1">
           <span className="font-medium">{labels[contact]} ({marking(contact)})</span>
         </figcaption>
@@ -233,9 +235,9 @@ export const Zoom = meta.story({
   parameters: gallery,
   render: () => <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-3 bg-card p-4 text-xs text-card-foreground">
     {[100, 25, 10].map(zoom => {
-      const tier = joystickTier(cell(zoom))
+      const tier = partTier("Joystick", cell(zoom))
       return <figure key={zoom} className="grid justify-items-center gap-2">
-        <div className="grid size-48 place-items-center"><Sample direction="right" tier={tier} size={fieldSize(zoom)} /></div>
+        <div className="grid size-48 place-items-center"><Sample value="right" tier={tier} size={fieldSize(zoom)} /></div>
         <figcaption className="capitalize">{tier} ({zoom}%)</figcaption>
       </figure>
     })}

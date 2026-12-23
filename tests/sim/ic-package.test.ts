@@ -15,7 +15,7 @@ const reference = [
 
 const draw = (part: IcPackageSpec, tier: "full" | "simple" | "silhouette") => renderToStaticMarkup(createElement(IcPackage, {
   part, tier, name: "U1", angle: 135, mirror: true,
-  mark: { first: "A<", second: "B&", scale: 100, angle: -135 },
+  print: { first: "A<", second: "B&", scale: 100, angle: -135 },
   label: { text: "U1", side: "right", gap: .45, offset: 0, size: 1.1, angle: 0 },
 }))
 

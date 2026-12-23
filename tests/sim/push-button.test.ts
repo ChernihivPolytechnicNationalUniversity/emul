@@ -1,9 +1,10 @@
+import { partTier } from "@/schematic/detail"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { PushButton } from "@/components/field/PushButton"
 import { partLayout, rotatedSize } from "@/schematic/part-label"
-import { buttonPackages, buttonPrint, buttonShapes, buttonTier, buttonWidth } from "@/schematic/push-button"
+import { buttonPackages, buttonPrint, buttonShapes, buttonWidth } from "@/schematic/push-button"
 
 describe("PushButton", () => {
   it("keeps body size, actuator size and lead count independent", () => {
@@ -23,7 +24,7 @@ describe("PushButton", () => {
   })
 
   it("simplifies at the studio thresholds in both directions", () => {
-    expect.soft([0, 3.99, 4, 9.99, 10, 192, 9.99, 3.99].map(buttonTier))
+    expect.soft([0, 3.99, 4, 9.99, 10, 192, 9.99, 3.99].map(px => partTier("PushButton",px)))
       .toEqual(["silhouette", "silhouette", "simple", "simple", "full", "full", "simple", "silhouette"])
   })
 
@@ -43,7 +44,7 @@ describe("PushButton", () => {
         expect.soft(Math.abs(shape.x) * 2 + shape.width).toBeLessThanOrEqual(part.width)
         expect.soft(Math.abs(shape.y) * 2 + shape.height).toBeLessThanOrEqual(part.height)
       }
-      const svg = renderToStaticMarkup(createElement(PushButton, { part, name, tier, pressed: true, angle: 270 }))
+      const svg = renderToStaticMarkup(createElement(PushButton, { part, name, tier, value: true, angle: 270 }))
       expect.soft(svg).toContain('rotate(270)')
       expect.soft(svg).toContain('data-pressed="true"')
       expect.soft(svg).not.toMatch(/NaN|Infinity|undefined|tabindex/)

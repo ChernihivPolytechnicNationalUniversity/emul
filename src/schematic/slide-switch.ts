@@ -1,15 +1,12 @@
+import { type Tier } from "./detail.ts"
 export const slidePackages = {
-  S2: { width: 8.7, height: 3.9, pins: 6, angle: 270 },
-  BOOT: { width: 8.8, height: 3.6, pins: 6, angle: 0 },
-  SW1: { width: 13.3, height: 5, pins: 8, angle: 270 },
+  S2: { width: 8.7, height: 3.9, pins: 6 },
+  BOOT: { width: 8.8, height: 3.6, pins: 6 },
+  SW1: { width: 13.3, height: 5, pins: 8 },
 } as const
 
 export type SlideCase = { width: number; height: number; pins: number }
-export type SlideTier = "full" | "simple" | "silhouette"
-
-export const slideTier = (cellPx: number): SlideTier => cellPx >= 10 ? "full" : cellPx >= 5 ? "simple" : "silhouette"
-
-export function slideShapes({ width, height, pins }: SlideCase, active: boolean, tier: SlideTier) {
+export function slideShapes({ width, height, pins }: SlideCase, active: boolean, tier: Tier) {
   if (![width, height].every(n => Number.isFinite(n) && n > 0) || (pins !== 6 && pins !== 8)) {
     throw new RangeError("A slide switch needs positive dimensions and six or eight terminals.")
   }

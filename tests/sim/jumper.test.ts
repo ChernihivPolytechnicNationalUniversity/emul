@@ -1,9 +1,10 @@
+import { partTier } from "@/schematic/detail"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { Jumper } from "@/components/field/Jumper"
 import { open746ic } from "@/schematic/components/open746i-c"
-import { jumperLayout, jumperTier, selectorLegends, toggleJumper, type JumperPattern } from "@/schematic/jumper"
+import { jumperLayout, postLegends, toggleJumper, type JumperPattern } from "@/schematic/jumper"
 
 describe("Removable shunts", () => {
   it("covers only selected neighbours without moving the posts", () => {
@@ -44,8 +45,8 @@ describe("Removable shunts", () => {
 
   it("keeps a visible difference between fitted and removed in every zoom band", () => {
     for (const [px, tier] of [[2.4,"silhouette"],[4.99,"silhouette"],[5,"simple"],[12.99,"simple"],[13,"full"],[192,"full"]] as const) {
-      expect.soft(jumperTier(px)).toBe(tier)
-      const image = (fitted: number[]) => renderToStaticMarkup(createElement(Jumper, { pattern: "Pair", fitted, tier }))
+      expect.soft(partTier("Jumper", px)).toBe(tier)
+      const image = (fitted: number[]) => renderToStaticMarkup(createElement(Jumper, { pattern: "Pair", value: fitted, tier }))
       expect.soft(image([1])).toContain('data-shunt="1-2"')
       expect.soft(image([])).not.toContain("data-shunt")
       expect.soft(image([]).match(/data-post=/g)).toHaveLength(2)
@@ -58,7 +59,7 @@ describe("Removable shunts", () => {
     if (link.type !== "switch") throw Error("Missing VBAT jumper")
     expect.soft(pin.x).toBeCloseTo(link.x + (link.vertical ? 0 : link.span!), 2)
     expect.soft(pin.y).toBeCloseTo(link.y + (link.vertical ? link.span! : 0), 2)
-    const image = (fitted: number[]) => renderToStaticMarkup(createElement(Jumper, { pattern: "Pair", fitted, contacts: { 2: pin }, tier: "full" }))
+    const image = (fitted: number[]) => renderToStaticMarkup(createElement(Jumper, { pattern: "Pair", value: fitted, contacts: { 2: pin }, tier: "full" }))
     expect.soft(image([1])).not.toContain('data-pin=')
     expect.soft(image([])).toContain('data-pin="VBAT"')
     expect.soft(image([]).match(/data-marker=/g)).toHaveLength(1)
@@ -86,8 +87,8 @@ describe("Open746I-C POWER JMP", () => {
   it("leaves all three legends in place and exposes only uncovered contacts", () => {
     for (const [fitted, pins] of [[[1,2],[]], [[1],["VREF+"]], [[2],["VBAT"]], [[],["VBAT","VREF+"]]] as const) {
       const svg = renderToStaticMarkup(createElement(Jumper, {
-        pattern: "Double", fitted, contacts, tier: "full",
-        legends: { rail: "3.3V", left: "VBAT", right: "VREF+", size: 1.016 },
+        pattern: "Double", value: fitted, contacts, tier: "full",
+        postLabels: ["3.3V", "3.3V", "VBAT", "VREF+"], postLabelSize: 1.016,
       }))
       expect.soft([...svg.matchAll(/data-pin="([^"]+)"/g)].map(m => m[1])).toEqual(pins)
       expect.soft([...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(m => m[1])).toEqual(["3.3V","VBAT","VREF+"])
@@ -97,7 +98,8 @@ describe("Open746I-C POWER JMP", () => {
 })
 
 describe("Open746I-C JMP5", () => {
-  const selector = { posts: ["PB8","PB9","A5","A4","PF6","PF7"], size: 1.016 } as const
+  const names = ["PB8","PB9","A5","A4","PF6","PF7"]
+  const legends = (pitch: number, size = 1.016, mirror = false) => postLegends("Dual selector",names,pitch,size,mirror)
 
   it("agrees with the two independent CN3 circuits on Waveshare sheet 4", () => {
     for (const [position, id, cn3, port, fitted] of [
@@ -110,19 +112,19 @@ describe("Open746I-C JMP5", () => {
       expect.soft(route.type === "switch" && !!route.initial?.on, id).toBe(fitted)
       expect.soft(open746ic.model, id).toContainEqual({ kind: "SW", a: cn3, b: signal.id, part: id, closed: "on" })
       const pair = jumperLayout("Dual selector", [position]).pairs[0]
-      expect.soft(pair.map(post => selector.posts[post-1]).sort(),id).toEqual([contact.label,port].sort())
+      expect.soft(pair.map(post => names[post-1]).sort(),id).toEqual([contact.label,port].sort())
     }
   })
 
   it("keeps each name beside its own post and reverses sides without mirroring the letters", () => {
     for (const pitch of [.4,2.54,5.08]) for (const mirror of [false,true]) {
       const { posts } = jumperLayout("Dual selector", [], pitch)
-      const labels = selectorLegends(selector,pitch,mirror)
+      const labels = legends(pitch,1.016,mirror)
       expect.soft(labels).toHaveLength(6)
       for (const label of labels) {
         const post = posts[label.post-1]
         const side = Math.sign(post.x) * (mirror ? -1 : 1)
-        expect.soft(label.text).toEqual(selector.posts[label.post-1])
+        expect.soft(label.text).toEqual(names[label.post-1])
         expect.soft(label.x * side).toBeGreaterThan(pitch)
         expect.soft(label.y).toBeCloseTo(post.y)
         expect.soft(label.size).toBeLessThanOrEqual(pitch / 1.2)
@@ -131,24 +133,24 @@ describe("Open746I-C JMP5", () => {
   })
 
   it("rejects malformed post sizes and compensates for board rotation separately from mirroring", () => {
-    for (const size of [NaN,Infinity,-1,0]) expect(() => selectorLegends({ ...selector,size },2.54)).toThrow()
+    for (const size of [NaN,Infinity,-1,0]) expect(() => legends(2.54,size)).toThrow()
     for (const boardRotation of [0,90,180,270]) {
       const image = renderToStaticMarkup(createElement(Jumper, {
-        pattern: "Dual selector", fitted: [2,4], tier: "full", selector, angle: 180, mirror: true, boardRotation,
+        pattern: "Dual selector", value: [2,4], tier: "full", postLabels: names, postLabelSize: 1.016, angle: 180, mirror: true, viewRotation: boardRotation,
       }))
-      const correction = boardRotation === 0 ? 180 : 0
-      const angles = [...image.matchAll(/data-selector-post="\d"[^>]*rotate\((\d+)\)/g)].map(match => Number(match[1]))
+      const correction = [0,270].includes(boardRotation) ? 180 : 0
+      const angles = [...image.matchAll(/data-post-label="\d"[^>]*rotate\((\d+)\)/g)].map(match => Number(match[1]))
       expect.soft(angles).toEqual(Array(6).fill(correction))
     }
   })
 
   it("retains six names through cap moves and only drops them at silhouette scale", () => {
     for (const tier of ["full","simple","silhouette"] as const) for (const fitted of [[2,4], [1,4], [2,3], [1,3], []]) {
-      const image = renderToStaticMarkup(createElement(Jumper, { pattern: "Dual selector", fitted, tier, selector, angle: 180, mirror: true }))
-      expect.soft([...image.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(m => m[1])).toEqual(tier === "silhouette" ? [] : selector.posts)
+      const image = renderToStaticMarkup(createElement(Jumper, { pattern: "Dual selector", value: fitted, tier, postLabels: names, postLabelSize: 1.016, angle: 180, mirror: true }))
+      expect.soft([...image.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(m => m[1])).toEqual(tier === "silhouette" ? [] : names)
       expect.soft(image).not.toContain("data-pin=")
     }
-    const blank = selectorLegends({ posts: ["A","B","","D"," ","F"], size: 1 },2.54)
+    const blank = postLegends("Dual selector",["A","B","","D"," ","F"],2.54,1)
     expect.soft(blank.map(label => label.post)).toEqual([1,2,4,6])
   })
 })

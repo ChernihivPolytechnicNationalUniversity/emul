@@ -74,7 +74,8 @@ function Fields({ groups }: { groups: Record<string, string[]> }) {
           target.setAttribute("aria-labelledby", name.id)
           target.setAttribute("aria-describedby", description.id)
         }
-        cell.querySelectorAll("input:not([type=radio]):not([type=hidden]),select,textarea,[role=slider],fieldset,[role=radiogroup]").forEach(bind)
+        const choices = cell.querySelectorAll("input[type=checkbox]").length > 1 ? ":not([type=checkbox])" : ""
+        cell.querySelectorAll("input:not([type=radio]):not([type=hidden])" + choices + ",select,textarea,[role=slider],fieldset,[role=radiogroup]").forEach(bind)
         cell.querySelectorAll("label[aria-label]").forEach(label => {
           if (label.querySelector("input[aria-labelledby],textarea[aria-labelledby]")) label.removeAttribute("aria-label")
         })

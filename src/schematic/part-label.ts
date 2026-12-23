@@ -31,3 +31,23 @@ export function partLayout(width: number, height: number, angle: number, label?:
     print: { ...label, x, y },
   }
 }
+
+export type CasePrint = {
+  first: string
+  second?: string
+  angle?: number
+  scale?: number
+  x?: number
+  y?: number
+}
+
+export const printScale = 95
+
+export function printLines({ first, second }: CasePrint) {
+  return [first, second ?? ""].map(text => text.trim()).filter(Boolean)
+}
+
+export function readable(angle: number) {
+  const turn = ((angle % 360) + 360) % 360
+  return turn >= 90 - 1e-6 && turn < 270 - 1e-6 ? 180 : 0
+}

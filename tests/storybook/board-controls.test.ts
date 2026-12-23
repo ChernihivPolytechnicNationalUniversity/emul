@@ -15,18 +15,20 @@ it("Open746I-C POWER JMP shares the actual Double controls with Playground and e
   const subject = page.frameLocator("#storybook-preview-iframe").locator('#storybook-root [data-jumper="Double"]')
   await subject.waitFor({ timeout: 20000 })
   const control = (key: string) => page.locator("#control-" + key)
-  await control("rightCap").waitFor()
-  expect(await control("leftCap").isChecked()).toBe(true)
-  expect(await control("rightCap").isChecked()).toBe(true)
-  for (const [key, value] of Object.entries({ rail: "3.3V", leftName: "VBAT", rightName: "VREF+", post3: "Power", post4: "Power" })) {
-    expect(await control(key).inputValue(), key).toBe(value)
-  }
-  await control("rightCap").press("Space")
+  const vbatCap = control("fitted-0"), vrefCap = control("fitted-1")
+  await vrefCap.waitFor()
+  expect(await vbatCap.isChecked()).toBe(true)
+  expect(await vrefCap.isChecked()).toBe(true)
+  expect(await control("postLabels").inputValue()).toBe("3.3V, 3.3V, VBAT, VREF+")
+  await vrefCap.press("Space")
   await expect.poll(() => subject.locator('[data-pin="VREF+"] [data-marker]').count()).toBe(1)
   expect(await subject.locator('[data-shunt="1-3"]').count()).toBe(1)
   expect(await subject.locator('[data-pin="VBAT"]').count()).toBe(0)
-  await control("leftCap").press("Space")
+  await vbatCap.press("Space")
   await expect.poll(() => subject.locator("[data-pin]").count()).toBe(2)
+  for (const pin of ["VBAT", "VREF+"]) {
+    expect(await subject.locator(`[data-pin="${pin}"] [data-marker]`).getAttribute("class"), pin).toContain("fill-(--pin-power)")
+  }
   await page.getByRole("button", { name: "Reset controls" }).click()
   await expect.poll(() => subject.locator("[data-shunt]").count()).toBe(2)
 })

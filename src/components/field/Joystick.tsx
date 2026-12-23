@@ -1,8 +1,7 @@
+import { CENTRED } from "./text-baseline"
+import { type Tier } from "@/schematic/detail"
 import { useLayoutEffect, useRef } from "react"
-import {
-  bindJoystickInput, joystickAxes, joystickCapFill, joystickCapRadius, joystickCenterRadius, joystickLabelSize, joystickLegend, joystickTransform,
-  type JoystickAxis, type JoystickDirection, type JoystickMarkings, type JoystickTier,
-} from "./joystick-input"
+import { bindJoystickInput, joystickAxes, joystickCapFill, joystickCapRadius, joystickCenterRadius, joystickLabelSize, joystickLegend, joystickTransform, type JoystickAxis, type JoystickDirection, type JoystickMarkings } from "./joystick-input"
 
 const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
 const rim = "var(--border)"
@@ -10,7 +9,7 @@ const ink = "var(--foreground)"
 const pen = { vectorEffect: "non-scaling-stroke", strokeWidth: 1 } as const
 const housing = "M-2.33 -3.75H2.33L3.675 -2.405V2.405L2.33 3.75H-2.33L-3.675 2.405V-2.405Z"
 
-function Case({ tier }: { tier: JoystickTier }) {
+function Case({ tier }: { tier: Tier }) {
   if (tier === "silhouette") return <circle data-joystick-case="" r={4.3} fill={metal} />
   return <>
     <g transform="rotate(45)">
@@ -27,7 +26,7 @@ function Case({ tier }: { tier: JoystickTier }) {
   </>
 }
 
-function Directions({ direction, rotation = 0, arrows = true, showLabels = true, labelSizeMm = joystickLabelSize, labelGap = 0, labels }: JoystickMarkings & { direction: JoystickDirection }) {
+function Directions({ direction, angle: rotation = 0, arrows = true, showLabels = true, labelSize: labelSizeMm = joystickLabelSize, labelGap = 0, labels }: JoystickMarkings & { direction: JoystickDirection }) {
   if (!arrows && !showLabels) return null
   return (Object.keys(joystickAxes) as JoystickAxis[]).map(name => {
     const { x, y } = joystickAxes[name]
@@ -41,21 +40,21 @@ function Directions({ direction, rotation = 0, arrows = true, showLabels = true,
       {arrows && <path transform={`translate(${5.15 * x} ${5.15 * y}) rotate(${Math.atan2(x, -y) * 180 / Math.PI})`}
         d="M-1.575 0L0 -1.7L1.575 0Z" />}
       {showLabels && text && <text x={tx} y={ty} transform={rotation ? `rotate(${-rotation} ${tx} ${ty})` : undefined}
-        dominantBaseline="central" textAnchor="middle" fontFamily="var(--font-mono)"
+        dy={CENTRED} textAnchor="middle" fontFamily="var(--font-mono)"
         fontSize={labelSizeMm} fontWeight={700}>{text}</text>}
     </g>
   })
 }
 
 export type JoystickProps = JoystickMarkings & {
-  direction: JoystickDirection
-  tier: JoystickTier
-  capDiameterMm?: number
-  centerRadiusMm?: number
+  value: JoystickDirection
+  tier: Tier
+  capDiameter?: number
+  centerRadius?: number
   onChange?: (next: JoystickDirection) => void
 }
 
-export function Joystick({ direction, tier, capDiameterMm = 2 * joystickCapRadius, centerRadiusMm = joystickCenterRadius, rotation = 0, onChange, ...markings }: JoystickProps) {
+export function Joystick({ value: direction, tier, capDiameter: capDiameterMm = 2 * joystickCapRadius, centerRadius: centerRadiusMm = joystickCenterRadius, angle: rotation = 0, onChange, ...markings }: JoystickProps) {
   const group = useRef<SVGGElement>(null)
   const change = useRef(onChange)
   const live = !!onChange
@@ -69,7 +68,7 @@ export function Joystick({ direction, tier, capDiameterMm = 2 * joystickCapRadiu
       style={live ? { cursor: "pointer", touchAction: "none", userSelect: "none" } : undefined}
       role={live ? "group" : "img"} aria-label={live ? "Joystick. Use arrow keys to tilt or Space to press" : `Joystick ${direction}`}>
       <Case tier={tier} />
-      {tier === "full" && <Directions direction={direction} rotation={rotation} {...markings} />}
+      {tier === "full" && <Directions direction={direction} angle={rotation} {...markings} />}
       <g className={direction === "center" ? "stick down" : "stick"} fill={joystickCapFill(direction)} transform={joystickTransform(direction)}>
         <circle r={capDiameterMm / 2} stroke={ink} {...pen} strokeWidth={tier === "full" ? 1.6 : 1} />
       </g>

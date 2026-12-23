@@ -1,3 +1,4 @@
+import { partTier, type Tier } from "./detail.ts"
 import { GRID } from "./grid.ts"
 import { MM_PER_CELL } from "./usb-connectors.ts"
 
@@ -5,7 +6,8 @@ export const SOON_BLUR_CELLS = .22
 export const soonColors = ["Black", "Dark grey", "Grey", "Light grey"] as const
 export type SoonColor = typeof soonColors[number]
 export const soonKinds = ["Rectangle", "Ellipse", "Line"] as const
-export const SOON_SHAPE_LIMIT = 24
+export const SOON_SHAPE_LIMIT = 40
+export type SoonSockets = { columns: number; rows: number; inset: number; depth?: number }
 export type SoonShape = {
   kind: typeof soonKinds[number]
   x1: number
@@ -40,7 +42,6 @@ export function soonInset(blur: number, width: number, height: number) {
   return Math.min(blur * 1.5, width / 4, height / 4)
 }
 
-export type SoonTier = "full" | "simple" | "silhouette"
 export type SoonArea = {
   width: number
   height: number
@@ -49,11 +50,7 @@ export type SoonArea = {
   shapes?: readonly SoonShape[]
   label: string
   pxPerMm: number
-  tier?: SoonTier
-}
-
-export function soonTier(cellPx: number): SoonTier {
-  return cellPx >= 12 ? "full" : cellPx >= 5 ? "simple" : "silhouette"
+  tier?: Tier
 }
 
 function dimension(n: number) {
@@ -64,7 +61,7 @@ export function soonLayout(area: SoonArea) {
   const width = dimension(area.width), height = dimension(area.height)
   const angle = Number.isFinite(area.angle) ? (area.angle % 360 + 360) % 360 : 0
   const px = Number.isFinite(area.pxPerMm) && area.pxPerMm > 0 ? area.pxPerMm : GRID / MM_PER_CELL
-  const tier = area.tier ?? soonTier(px * MM_PER_CELL)
+  const tier = area.tier ?? partTier("Soon", px * MM_PER_CELL)
   const radians = angle * Math.PI / 180
   const square = Math.min(width, height) / (Math.abs(Math.sin(radians)) + Math.abs(Math.cos(radians)))
   const span = angle % 90 ? square : angle % 180 ? height : width

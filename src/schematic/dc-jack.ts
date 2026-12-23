@@ -65,11 +65,9 @@ export function dcSocketOutline(part: DcPart): Point[] {
   ].map((p) => dcToCells(part, p))
 }
 
-export type DcJackSpec = {
+export type DcSupplySpec = {
   id?: string
   label?: string
-  x: number
-  y: number
   side: Side
   connector: DcConnectorKind
   mouth?: number
@@ -80,13 +78,19 @@ export type DcJackSpec = {
   initial?: PartState
 }
 
-export type DcJack = { part: DcPart; model: ModelElement[]; defaults: Record<string, string>; fields: PropField[] }
+type Supply = { model: ModelElement[]; defaults: Record<string, string>; fields: PropField[] }
 
-export function dcJack({ id = "DC", label = "DC jack", centre, sleeve, volts, initial = { on: false }, ...at }: DcJackSpec): DcJack {
+export type DcSupply = Supply & { part: Omit<DcPart, "x" | "y"> }
+
+export type DcJackSpec = DcSupplySpec & Point
+
+export type DcJack = Supply & { part: DcPart }
+
+export function dcSupply({ id = "DC", label = "DC jack", centre, sleeve, volts, initial = { on: false }, ...socket }: DcSupplySpec): DcSupply {
   const key = `${id.toLowerCase()}Volts`
   const node = `$${id.toLowerCase()}adapter`
   return {
-    part: { type: "dc", id, label, initial, ...at },
+    part: { type: "dc", id, label, initial, ...socket },
     model: [
       { kind: "V", plus: node, minus: sleeve, value: `{${key}}`, label: `${label} adapter` },
       { kind: "SW", a: node, b: centre, part: id, closed: "on", label: `${label} plug` },
@@ -94,4 +98,9 @@ export function dcJack({ id = "DC", label = "DC jack", centre, sleeve, volts, in
     defaults: { [key]: volts },
     fields: [{ key, label: `${label} adapter`, type: "quantity", unit: "V" }],
   }
+}
+
+export function dcJack({ x, y, ...spec }: DcJackSpec): DcJack {
+  const { part, ...supply } = dcSupply(spec)
+  return { ...supply, part: { ...part, x, y } }
 }

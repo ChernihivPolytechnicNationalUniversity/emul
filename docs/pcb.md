@@ -30,6 +30,6 @@ The field card has a 3 px outline. Selection follows the outer contour with a 3.
 
 ## Reference limits
 
-The [eight examples](../src/components/field/pcb-examples.ts) show mechanical features. The Uno example reuses the mounting coordinates in its artwork. Nano uses the V3.3 drawing. The Netduino outline includes the notch below the Ethernet jack. The Open746I-C mounts and fourth Nucleo break slot are photo estimates. The remaining rectangular examples without documented openings show their outlines only. The custom shapes, plating and section diagrams are illustrative. The library does not check machining tolerances or infer electrical connections from holes.
+The [eight examples](../src/schematic/boards/pcb-examples.ts) show mechanical features. The Uno example reuses the mounting coordinates in its artwork. Nano uses the V3.3 drawing. The Netduino outline includes the notch below the Ethernet jack. The Open746I-C mounts and fourth Nucleo break slot are photo estimates. The remaining rectangular examples without documented openings show their outlines only. The custom shapes, plating and section diagrams are illustrative. The library does not check machining tolerances or infer electrical connections from holes.
 
 The component is available in Storybook. The live field, canvas export, routing and saved board definitions retain their current artwork and contacts.

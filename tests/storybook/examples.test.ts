@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { byModel } from "../../src/docs/boards/layouts"
+import { byModel } from "../../src/schematic/boards/layouts"
 import { entries, openPage, visit } from "./library"
 
 let browser: Browser

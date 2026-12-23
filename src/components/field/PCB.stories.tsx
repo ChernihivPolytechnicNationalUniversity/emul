@@ -6,11 +6,11 @@ import preview from "../../../.storybook/preview"
 import { BoardEditor, BoardSample } from "./BoardEditor"
 import { PCB } from "./PCB"
 import { DrillSections, OpeningSamples, PCBPreview, ProfileSamples, ZoomSamples } from "./PCBPreview"
-import { boardProfiles, initialBoard, isCircular, sampleShapes } from "./pcb-examples"
+import { boardProfiles, initialBoard, isCircular, sampleShapes } from "@/schematic/boards/pcb-examples"
 
 const examples = { layout: "padded" as const, controls: { disable: true } }
 const rectangular = { arg: "circular", truthy: false }
-const dimension = { type: "number", min: Number.MIN_VALUE, step: .1 } as const
+const dimension = { type: "number", min: .1, step: .1 } as const
 const meta = preview.meta({
   title: "Field/Boards/PCB",
   component: BoardSample,
@@ -36,7 +36,7 @@ function SelectionExample() {
   const [selected, change] = useState(false)
   return <Example title="Selection" description="Click the board or press Enter or Space to toggle selection. Click a hole or press Escape to clear it.">
     <div className="board-state">
-      <PCB profile={boardProfiles["Arduino Uno"]} pxPerMm={4} selected={selected} onSelectionChange={change} />
+      <PCB profile={boardProfiles["Arduino Uno"]} pxPerMm={4} selected={selected} onSelect={change} />
       <output aria-live="polite">{selected ? "Selected, 3.6 px outline" : "Unselected, 3 px outline"}</output>
     </div>
   </Example>

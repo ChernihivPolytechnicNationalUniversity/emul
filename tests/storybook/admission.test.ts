@@ -1,28 +1,35 @@
 import { expect, it } from "vitest"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
-import { partPolicies, sharedParts } from "../../src/docs/field-library"
+import { partPolicies, sharedParts } from "../../src/schematic/part-library"
 import { checkAssemblies, checkParts, moduleModels } from "./assemblies"
 import { entries } from "./library"
 
-const approved = ["Jumper", "PushButton", "Joystick", "PCB", "Pin", "PinHeader", "UsbConnector", "DcConnector", "SmdLed", "BicolourLed", "ZeroOhmSelector", "ZeroOhmLink", "SolderBridge", "SlideSwitch", "IcPackage",
-  "ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "ResistorArray", "TantalumCapacitor", "Transformer", "EsdSuppressor", "Fuse", "ChipDiode", "Transistor", "Crystal", "PolarisedCapacitor", "Varistor", "Accelerometer"]
+const names = Object.values(sharedParts).flat()
 
-it("owner decisions: a component page alone never admits a candidate to either assembly", () => {
-  expect(Object.keys(partPolicies).sort()).toEqual(Object.values(sharedParts).flat().sort())
-  expect(Object.entries(partPolicies).filter(([, policy]) => policy.status === "approved").map(([name]) => name).sort()).toEqual([...approved].sort())
-  expect(partPolicies.Soon.status).toBe("candidate")
-  checkParts(approved, entries, true)
-  for (const candidate of Object.values(sharedParts).flat().filter(part => !approved.includes(part))) {
-    checkParts([candidate], entries)
-    for (const [kind, model] of [["BoardAssembly", "arduino-uno"], ["ModuleAssembly", "hc-sr04"]]) {
-      const title = "Field/Assemblies/" + kind
-      const page = ["docs", "playground", "example"].map(key => ({
-        title, id: kind.toLowerCase() + "--" + key, type: key === "docs" ? key : "story",
-      }))
-      const parts = ["PCB", candidate]
-      const layout = { [page[2].id]: { models: [model], parts } }
-      expect(() => checkAssemblies([...entries.filter(e => !e.title.startsWith("Field/Assemblies/")), ...page], layout, new Map([[model, parts]])), candidate).toThrow(/approval/)
-    }
+const candidates = ["DisplayPanel", "AddressableLed", "UltrasonicTransducer", "FfcTail", "InstrumentCase", "Membrane", "MembraneKey", "PushEncoder", "SealedProbe", "Trimmer"] as const
+
+it("the owner approved every library part except the temporary P15 ribbon and the candidates under review", () => {
+  expect(Object.keys(partPolicies).sort()).toEqual(names.toSorted())
+  const waiting = names.filter(name => partPolicies[name].status !== "approved")
+  expect(waiting.toSorted()).toEqual(["TemporaryRibbon", ...candidates].sort())
+  for (const name of candidates) {
+    expect(partPolicies[name].status).toBe("candidate")
+    expect(() => checkParts([name], entries, true), name).toThrow(/approval/)
+  }
+  expect(partPolicies.TemporaryRibbon).toMatchObject({ status: "temporary", only: "base:P15" })
+  checkParts(names.filter(name => !waiting.includes(name)), entries, true)
+})
+
+it("a page alone never admits an unapproved part to an assembly", () => {
+  checkParts(["TemporaryRibbon"], entries)
+  for (const [kind, model] of [["BoardAssembly", "arduino-uno"], ["ModuleAssembly", "hc-sr04"]]) {
+    const title = "Field/Assemblies/" + kind
+    const page = ["docs", "playground", "example"].map(key => ({
+      title, id: kind.toLowerCase() + "--" + key, type: key === "docs" ? key : "story",
+    }))
+    const parts = ["PCB", "TemporaryRibbon"]
+    const layout = { [page[2].id]: { models: [model], parts } }
+    expect(() => checkAssemblies([...entries.filter(e => !e.title.startsWith("Field/Assemblies/")), ...page], layout, new Map([[model, parts]])), kind).toThrow(/approval/)
   }
 })
 

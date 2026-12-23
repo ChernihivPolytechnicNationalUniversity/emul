@@ -1,8 +1,10 @@
+import { CENTRED } from "./text-baseline"
 import { GRID } from "@/schematic/grid"
-import { HEADER_FONT_CELLS, validateHeader, type Header, type HeaderPin, type HeaderPlacement } from "@/schematic/pin-header"
+import { HEADER_FONT_CELLS, HEADER_SHROUD, validateHeader, type Header, type HeaderPin, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
 import { HeaderLegend, HeaderRangeLabel } from "./HeaderLegend"
 import { HEADER_TEXT_CELLS, headerLabelSize, headerTableSections, rangeLayout } from "./header-legend"
 import { Pin, type PinProps } from "./Pin"
+import { pinMarker } from "./pin-marker"
 import { MONO_ADVANCE_EM, SECONDARY_LABEL_SCALE } from "./pin-label"
 import { WIRE_PX } from "./wire-style"
 
@@ -21,16 +23,38 @@ type Props = {
   onSelect?: (pin: HeaderPin) => void
   markFirst?: boolean
   numbers?: boolean
+  contacts?: boolean
   connections?: ReadonlyMap<string, HeaderConnection>
 }
 
 const margin = 0.32
-const gap = 0.27
+const pinGap = 0.27
 
-export function PinHeader({ header, grid = GRID, centered, visualPads, caption = header.caption ?? header.name, placement = header.placement ?? "Bracket", selected, onSelect, markFirst, numbers, connections }: Props) {
+function Shroud({ width, count, side }: { width: number; count: number; side: HeaderSide }) {
+  const { side: wall, end, key } = HEADER_SHROUD
+  const left = side === "Left"
+  return <g data-shroud={side}>
+    <rect x={-wall} y={-end} width={width+2*wall} height={count+2*end} rx={.12} fill="var(--foreground)" />
+    <rect x={.4-wall} y={.4-end} width={width+2*wall-.8} height={count+2*end-.8} rx={.08} fill="var(--secondary)" />
+    <rect x={left ? -wall-.01 : width+wall-.41} y={(count-key)/2} width={.42} height={key} fill="var(--secondary)" />
+  </g>
+}
+
+function Pads({ pins, x }: { pins: readonly HeaderPin[]; x: number }) {
+  const contacts = pins.flatMap((pin,j) => pin.kind === "key" ? [] : [{ kind: pin.kind,y: j+.5 }])
+  const marker = contacts.length ? pinMarker(undefined,contacts[0].kind,false,false,undefined) : undefined
+  if (!marker) return null
+  const r = marker.radiusCells
+  return <path data-pads={contacts.length} d={contacts.map(({ y }) => `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`).join("")}
+    fill={marker.fill} stroke={marker.stroke} className={marker.className} strokeWidth={marker.strokeWidth} vectorEffect="non-scaling-stroke" />
+}
+
+export function PinHeader({ header, grid = GRID, centered, visualPads, caption = header.caption ?? header.name, placement = header.placement ?? "Bracket", selected, onSelect, markFirst, numbers, contacts = true, connections }: Props) {
   const cells = validateHeader(header)
   const { rows, rowNames, positions, layout, rowPitch = 1 } = header
   const printed = placement === "Printed"
+  const wall = header.shroud ? HEADER_SHROUD.side : 0
+  const gap = pinGap + wall
   const name = printed ? "" : caption.trim()
   const horizontal = header.orientation === "Horizontal"
   const individual = layout === "individual"
@@ -38,7 +62,7 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
   const count = rows[0].length
   const width = 1 + (rows.length - 1) * rowPitch
   const font = HEADER_FONT_CELLS
-  const tables = cells && !printed ? headerTableSections(cells, rows.length, count, width, font) : []
+  const tables = cells && !printed ? headerTableSections(cells, rows.length, count, width, font).map(t => ({ ...t, x: t.x + (t.x < 0 ? -wall : wall) })) : []
   const table = tables.length > 0
   const ranges = printed ? [] : (header.ranges ?? []).map(r => rangeLayout(r,font))
   const titleSize = font * (placement === "Side" ? 1.1 : 1.12)
@@ -51,7 +75,7 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
   const labelsLeft = !onBothSides && header.labelSide === "Left"
   const legend = (i: number, j: number) => {
     if (printed || table || strips || !individual && i !== (labelsLeft ? 0 : last)) return ""
-    return positions?.[j] ?? rows[i][j].label
+    return header.unnamed?.includes(rows[i][j].id) ? "" : positions?.[j] ?? rows[i][j].label
   }
   const laneWidth = (i: number) => {
     const labels = rows[i].flatMap((pin,j) => [legend(i,j), pin.secondaryLabel ?? ""])
@@ -82,10 +106,11 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
   const y0 = (beside ? Math.min(top, middle - headingLength / 2) : bottom ? top : top - headingSpace) - margin
   const y1 = (beside ? Math.max(end, middle + headingLength / 2) : bottom ? end + headingSpace : end) + margin
   const ends = connections ? [...connections.values()].flatMap(p => p.ends ?? []) : []
-  const xMin = printed ? 0 : Math.min(x0, ...ends.map(p => p.x - margin))
-  const xMax = printed ? width : Math.max(x1, ...ends.map(p => p.x + margin))
-  const yMin = printed ? 0 : Math.min(y0, ...ends.map(p => p.y - margin))
-  const yMax = printed ? count : Math.max(y1, ...ends.map(p => p.y + margin))
+  const overhang = header.shroud ? HEADER_SHROUD.end + .05 : 0
+  const xMin = printed ? -wall : Math.min(x0, ...ends.map(p => p.x - margin))
+  const xMax = printed ? width + wall : Math.max(x1, ...ends.map(p => p.x + margin))
+  const yMin = printed ? -overhang : Math.min(y0, -overhang, ...ends.map(p => p.y - margin))
+  const yMax = printed ? count + overhang : Math.max(y1, count + overhang, ...ends.map(p => p.y + margin))
   const box = horizontal ? [yMin,-xMax,yMax-yMin,xMax-xMin] : [xMin,yMin,xMax-xMin,yMax-yMin]
   const sections = placement === "Side" && header.table?.depths
     ? tables.filter(t => t.start < middle+headingLength/2 && t.start+t.count > middle-headingLength/2) : []
@@ -112,6 +137,7 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
       <g transform={horizontal ? "rotate(-90)" : undefined}>
         {tables.map(t => <HeaderLegend key={t.start} layout={t} grid={grid} selected={selected} />)}
         {ranges.map(r => <HeaderRangeLabel key={r.side + r.span[0]} range={r} grid={grid} edge={r.side === "Left" ? leftEdge : rightEdge} />)}
+        {header.shroud && <Shroud width={width} count={count} side={header.shroud} />}
         {separate ? rows.map((_,i) => stripe(i, 1)) : stripe(0, width)}
         {rows.map((row,i) => {
           const x = i * rowPitch + 0.5
@@ -125,12 +151,12 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
               const across = header.rowNamesAcross
               const distance = gap + (across ? font/2 : 0)
               return <text key={String(start)} data-row-name="" transform={`translate(${x} ${start ? -distance : count+distance}) rotate(${across ? 0 : endAngle})`}
-                textAnchor={across ? "middle" : horizontal !== start ? "start" : "end"} fontSize={font} dominantBaseline="central"
+                textAnchor={across ? "middle" : horizontal !== start ? "start" : "end"} fontSize={font} dy={CENTRED}
                 className="fill-foreground font-mono">{rowNames[i]}</text>
             })}
-            {!printed && railNames[i] && <text transform={`translate(${x} ${-gap}) rotate(${endAngle})`} dominantBaseline="central" fontSize={font}
+            {!printed && railNames[i] && <text transform={`translate(${x} ${-gap}) rotate(${endAngle})`} dy={CENTRED} fontSize={font}
               className="fill-foreground font-mono" textAnchor={horizontal ? "end" : "start"}>{railNames[i]}</text>}
-            {row.map((pin,j) => {
+            {visualPads ? <Pads pins={row} x={x} /> : row.map((pin,j) => {
               const y = j + 0.5
               const label = legend(i,j)
               const labelSize = headerLabelSize(label, pin.secondaryLabel
@@ -141,13 +167,14 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
               if (pin.kind === "key" && !label) return null
               if (pin.kind === "key") return <g key={pin.id} data-key={pin.connectorPin} data-stagger={stagger ? "" : undefined} aria-label={pin.label}>
                 <text x={x + dx} y={y} textAnchor={before ? "end" : "start"}
-                  className="fill-muted-foreground font-mono" dominantBaseline="central" fontSize={labelSize}>{label}</text>
+                  className="fill-muted-foreground font-mono" dy={CENTRED} fontSize={labelSize}>{label}</text>
               </g>
+              if (!contacts && !label) return null
               const active = selected === pin.id
               const { ends: leads, ...state } = connections?.get(pin.id) ?? {}
               const printedName = [pin.label,pin.secondaryLabel].filter(Boolean).join(" ")
               const describe = [rowNames?.[i], pin.id, printedName, pin.signal, pin.mcu].filter(Boolean).join(", ")
-              return <g key={pin.id} data-pad={visualPads ? pin.id : undefined} data-pin={visualPads ? undefined : pin.id} data-number={pin.connectorPin} data-stagger={stagger ? "" : undefined} aria-label={describe} role={onSelect ? "button" : "img"}
+              return <g key={pin.id} data-pin={pin.id} data-number={pin.connectorPin} data-stagger={stagger ? "" : undefined} aria-label={describe} role={onSelect ? "button" : "img"}
                 tabIndex={onSelect ? 0 : undefined} aria-pressed={onSelect ? active : undefined}
                 className={onSelect ? "group/pin cursor-pointer outline-none" : undefined}
                 onClick={onSelect && (() => onSelect(pin))}
@@ -159,14 +186,14 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
                 {onSelect && <rect x={x-0.48} y={y-0.48} width={0.96} height={0.96} fill="transparent" />}
                 {leads?.map((to,k) => <line key={k} data-wire="" x1={x} y1={y} x2={to.x} y2={to.y}
                   stroke={state.color} strokeWidth={WIRE_PX} vectorEffect="non-scaling-stroke" strokeLinecap="round" />)}
-                <Pin {...state} kind={pin.kind} x={x} y={y} grid={1} label={label} secondaryLabel={label ? pin.secondaryLabel : undefined}
+                <Pin {...state} labelOnly={!contacts} hitArea={contacts && !onSelect} kind={pin.kind} x={x} y={y} grid={1} label={label} secondaryLabel={label ? pin.secondaryLabel : undefined}
                   labelSize={labelSize} selected={onSelect ? active : undefined}
                   labelAt={{ offset: { x: dx, y: 0 }, anchor: before ? "end" : "start", angle: 0 }} />
                 {markFirst && pin.connectorPin === 1 && <path data-pin-one="" transform={`translate(${x} ${y})`}
                   className="fill-foreground" d="M-.39 -.39h.22l-.22 .22Z" />}
                 {numbers && pin.connectorPin != null && !state.touching &&
                   <text data-pin-number="" transform={`translate(${x} ${y - 0.345}) rotate(${horizontal ? 90 : 0})`} textAnchor="middle"
-                    className="fill-foreground font-mono" fontSize={0.255} dominantBaseline="central">{pin.connectorPin}</text>}
+                    className="fill-foreground font-mono" fontSize={0.255} dy={CENTRED}>{pin.connectorPin}</text>}
               </g>
             })}
           </g>
@@ -177,7 +204,7 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
           stroke="var(--border)" strokeWidth={1} fill="none" vectorEffect="non-scaling-stroke" />}
       </g>
       {name && <text data-header-name="" x={x} y={y} transform={`scale(${1/grid}) rotate(${angle} ${x} ${y})`}
-        fontSize={titleSize * grid} textAnchor="middle" dominantBaseline="central"
+        fontSize={titleSize * grid} textAnchor="middle" dy={CENTRED}
         className={placement === "Side" ? "fill-foreground font-mono" : "fill-muted-foreground"}>{name}</text>}
     </svg>
   )

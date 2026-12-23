@@ -1,4 +1,4 @@
-import { connectorTier, type ConnectorTier } from "./connector-detail"
+import { partTier, type Tier } from "@/schematic/detail"
 import { caseInput } from "./case-input"
 import type * as React from "react"
 import { DC_CABLE_MM, DC_SEAT_MM, DC_TURN, DC_UNPLUGGED_GAP_MM, type DcPart, dcGeometry } from "@/schematic/dc-jack"
@@ -13,7 +13,7 @@ const STAMP = "var(--secondary)"
 const pen = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const, strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
 const both = (fn: (s: 1 | -1) => React.ReactNode) => [fn(-1), fn(1)]
 
-function Socket({ w, d, mouth, od, tier }: { tier: ConnectorTier; w: number; d: number; mouth: number; od: number }) {
+function Socket({ w, d, mouth, od, tier }: { tier: Tier; w: number; d: number; mouth: number; od: number }) {
   const r = w / 2
   const bore = od / 2
   const lip = Math.min(r, bore + 0.71)
@@ -42,7 +42,7 @@ function Polarity() {
   )
 }
 
-function Boot({ tier }: { tier: ConnectorTier }) {
+function Boot({ tier }: { tier: Tier }) {
   return (
     <g>
       <rect x={-20.14 - DC_CABLE_MM} y={-1.55} width={DC_CABLE_MM + 0.1} height={3.1} fill={RUBBER} />
@@ -58,7 +58,7 @@ function Boot({ tier }: { tier: ConnectorTier }) {
   )
 }
 
-function Plug({ od, length, scale, tier }: { tier: ConnectorTier; od: number; length: number; scale: number }) {
+function Plug({ od, length, scale, tier }: { tier: Tier; od: number; length: number; scale: number }) {
   const r = od / 2
   return (
     <g>
@@ -75,8 +75,7 @@ function Plug({ od, length, scale, tier }: { tier: ConnectorTier; od: number; le
   )
 }
 
-export function DcConnector({ part, g, cellPx, plugged, title, keyboard, onToggle }: { part: DcPart; cellPx?: number; g: (cells: number) => number; plugged: boolean; title: string; keyboard?: boolean; onToggle?: () => void }) {
-  const tier = connectorTier(cellPx ?? g(1))
+export function DcConnector({ part, g, tier = partTier("DcConnector", g(1)), value: plugged, name: title, keyboard, onChange: onToggle }: { part: DcPart; tier?: Tier; g: (cells: number) => number; value: boolean; name: string; keyboard?: boolean; onChange?: () => void }) {
   const { kind, w, d, mouth } = dcGeometry(part)
   const px = g(1) / 2.54
   const travel = plugged ? kind.length - DC_SEAT_MM - mouth : -mouth - DC_UNPLUGGED_GAP_MM

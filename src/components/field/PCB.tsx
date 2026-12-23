@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react"
-import type { SilkMark } from "@/schematic/silkscreen"
+import { mirrorMarks, type SilkMark } from "@/schematic/silkscreen"
 import { Silkscreen } from "./Silkscreen"
 import { openingTier, roundedBox, through, type OpeningKind, type PcbOpening, type PcbProfile } from "@/schematic/pcb"
 
@@ -53,18 +53,21 @@ type PCBProps = {
   printing?: readonly SilkMark[]
   contactLabels?: boolean
   pxPerMm: number
+  mirror?: boolean
   selected?: boolean
-  label?: string
-  onSelectionChange?: (selected: boolean) => void
+  name?: string
+  onSelect?: (selected: boolean) => void
 }
 
-export function PCB({ profile, printing, contactLabels, pxPerMm, selected = false, label = "PCB", onSelectionChange }: PCBProps) {
+export function PCB({ profile, printing, contactLabels, pxPerMm, mirror, selected = false, name: label = "PCB", onSelect: onSelectionChange }: PCBProps) {
   const uid = useId()
   const { width, height, outline, openings } = profile
   const pad = 8 / pxPerMm
   const shell = { d: outline, vectorEffect: stroke }
   const drills = useMemo(() => openings.filter(through),[openings])
   const mounts = useMemo(() => mountCutouts(drills),[drills])
+  const marks = useMemo(() => printing && mirror ? mirrorMarks(printing,width) : printing,[printing,mirror,width])
+  const flip = mirror ? `matrix(-1 0 0 1 ${width} 0)` : undefined
   const cuts = `url(#${uid}-cuts)`
   return <svg data-pcb="" data-selected={selected} viewBox={`0 0 ${width} ${height}`} width={width * pxPerMm} height={height * pxPerMm}
     className="block overflow-visible" role={onSelectionChange ? "group" : "img"} aria-label={label} strokeLinejoin="round" strokeLinecap="round">
@@ -78,32 +81,34 @@ export function PCB({ profile, printing, contactLabels, pxPerMm, selected = fals
         {drills.map((hole, i) => <path key={i} d={hole.path} transform={placement(hole)} fill="black" />)}
       </mask>}
     </defs>
-    <g mask={mounts === null ? cuts : undefined} clipPath={mounts ? cuts : undefined} pointerEvents="none">
-      {selected && <g fill="none" opacity="var(--selection-plate-opacity)">
-        <path {...shell} stroke="var(--selection-feather)" strokeWidth={5 * plateScale} />
-        <path {...shell} stroke="var(--selection)" strokeWidth={3.5 * plateScale} />
-      </g>}
-      <path {...shell} data-perimeter="" fill="var(--card)" stroke={selected ? "var(--selection)" : "var(--border)"} strokeWidth={selected ? selectionWidth : 3} />
-      <g clipPath={`url(#${uid}-edge)`}>
-        {printing && <Silkscreen marks={printing} pxPerMm={pxPerMm} contactLabels={contactLabels} />}
-        {selected && <path data-plate-fill="" d={outline} fill="var(--selection)" opacity="var(--pcb-selection-opacity)" />}
-        {openings.map((hole, i) => <Lip key={i} hole={hole} px={pxPerMm} />)}
+    <g transform={flip}>
+      <g mask={mounts === null ? cuts : undefined} clipPath={mounts ? cuts : undefined} pointerEvents="none">
+        {selected && <g fill="none" opacity="var(--selection-plate-opacity)">
+          <path {...shell} stroke="var(--selection-feather)" strokeWidth={5 * plateScale} />
+          <path {...shell} stroke="var(--selection)" strokeWidth={3.5 * plateScale} />
+        </g>}
+        <path {...shell} data-perimeter="" fill="var(--card)" stroke={selected ? "var(--selection)" : "var(--border)"} strokeWidth={selected ? selectionWidth : 3} />
+        <g clipPath={`url(#${uid}-edge)`}>
+          {marks && <g transform={flip}><Silkscreen marks={marks} pxPerMm={pxPerMm} contactLabels={contactLabels} /></g>}
+          {selected && <path data-plate-fill="" d={outline} fill="var(--selection)" opacity="var(--pcb-selection-opacity)" />}
+          {openings.map((hole, i) => <Lip key={i} hole={hole} px={pxPerMm} />)}
+        </g>
       </g>
+      {onSelectionChange && <>
+        <path {...shell} role="button" tabIndex={0} aria-label="Select board" aria-pressed={selected} fill="transparent"
+          className="cursor-pointer outline-none focus-visible:stroke-selection" strokeDasharray="4 3" strokeWidth={2}
+          onClick={() => onSelectionChange(!selected)}
+          onKeyDown={event => {
+            if (event.key === "Escape") onSelectionChange(false)
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault()
+              if (!event.repeat) onSelectionChange(!selected)
+            }
+          }} />
+        <g clipPath={`url(#${uid}-edge)`} fill="transparent" onClick={() => onSelectionChange(false)}>
+          {drills.map((hole, i) => <path key={i} d={hole.path} transform={placement(hole)}><title>{hole.kind}</title></path>)}
+        </g>
+      </>}
     </g>
-    {onSelectionChange && <>
-      <path {...shell} role="button" tabIndex={0} aria-label="Select board" aria-pressed={selected} fill="transparent"
-        className="cursor-pointer outline-none focus-visible:stroke-selection" strokeDasharray="4 3" strokeWidth={2}
-        onClick={() => onSelectionChange(!selected)}
-        onKeyDown={event => {
-          if (event.key === "Escape") onSelectionChange(false)
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault()
-            if (!event.repeat) onSelectionChange(!selected)
-          }
-        }} />
-      <g clipPath={`url(#${uid}-edge)`} fill="transparent" onClick={() => onSelectionChange(false)}>
-        {drills.map((hole, i) => <path key={i} d={hole.path} transform={placement(hole)}><title>{hole.kind}</title></path>)}
-      </g>
-    </>}
   </svg>
 }

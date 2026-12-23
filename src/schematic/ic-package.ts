@@ -1,4 +1,5 @@
-import { rotatedSize } from "./part-label.ts"
+import { leadedTier, type Tier } from "./detail.ts"
+import { printLines, printScale, rotatedSize, type CasePrint } from "./part-label.ts"
 
 export const icLayouts = ["Two sides", "Four sides", "Leadless", "DIP socket", "SOT-223", "DPAK"] as const
 export const icColors = ["Ink", "Silver", "Ivory"] as const
@@ -9,17 +10,6 @@ export type IcPackageSpec = {
   height: number
   pins: number
   color?: typeof icColors[number]
-}
-
-export type IcPackageTier = "full" | "simple" | "silhouette"
-
-export type IcPrint = {
-  first: string
-  second: string
-  scale: number
-  angle: number
-  x?: number
-  y?: number
 }
 
 export const icPackageExamples = {
@@ -47,6 +37,7 @@ export function icPackageSize({ layout, width, height, pins, color = "Ink" }: Ic
 }
 
 const maxLeadsPerEdge = 16
+export const leadlessReach = .87
 
 export function icDrawnLeads({ layout, pins }: IcPackageSpec) {
   return layout === "Four sides" ? Math.min(pins, 4 * maxLeadsPerEdge) : pins
@@ -61,9 +52,8 @@ export function icBanks(part: IcPackageSpec) {
     const count = Math.floor(leads / sides) + Number(index < leads % sides)
     const lateral = sides === 4 && index % 2 === 1
     const across = lateral ? height : width
-    const span = layout === "Leadless" && part.pins === 48
-      ? Math.min(across * .87, count * .5)
-      : across - (sides === 4 ? .38 : .14) * length
+    const spread = across - (sides === 4 ? .38 : .14) * length
+    const span = layout === "Leadless" ? Math.max(spread, Math.min(across * leadlessReach, count * .5)) : spread
     return { count, angle: index * 360 / sides, pitch: span / count, edge: (lateral ? width : height) / 2 }
   })
 }
@@ -74,22 +64,22 @@ export function icPackagePitch(part: IcPackageSpec) {
   return Math.min(...icBanks(part).map(row => row.pitch))
 }
 
-export function icPackageTier(part: IcPackageSpec, pxPerMm: number): IcPackageTier {
-  if (pxPerMm >= 2 / icPackagePitch(part)) return "full"
-  return Math.min(part.width, part.height) * pxPerMm >= 5 ? "simple" : "silhouette"
+export function icPackageTier(part: IcPackageSpec, pxPerMm: number): Tier {
+  return leadedTier(Math.min(part.width, part.height) * pxPerMm, icPackagePitch(part) * pxPerMm)
 }
 
-export function icPackagePrint(part: IcPackageSpec, mark: IcPrint) {
-  const lines = [mark.first, mark.second].map(text => text.trim()).filter(Boolean)
+export function icPackagePrint(part: IcPackageSpec, mark: CasePrint) {
+  const lines = printLines(mark)
+  const { angle = 0, scale = printScale } = mark
   if (!lines.length) return null
   const dip = part.layout === "DIP socket"
   const tab = part.layout === "SOT-223" || part.layout === "DPAK"
   const span = part.width * (dip ? .57 : tab ? .65 : .62)
   const depth = part.height * (dip ? .64 : tab ? .4 : .6)
-  const box = rotatedSize(Math.max(...lines.map(t => t.length * .64)), lines.length === 2 ? 2.14 : 1, mark.angle)
-  const size = Math.min(dip ? 1.32 : part.height * .55, span / box.width, depth / box.height) * mark.scale / 100
+  const box = rotatedSize(Math.max(...lines.map(t => t.length * .64)), lines.length === 2 ? 2.14 : 1, angle)
+  const size = Math.min(dip ? 1.32 : part.height * .55, span / box.width, depth / box.height) * scale / 100
   const width = box.width * size, height = box.height * size
   const x = (span - width) * (mark.x ?? 0) / 200
   const y = (depth - height) * (mark.y ?? 0) / 200
-  return { lines, size, width, height, x, y, angle: mark.angle }
+  return { lines, size, width, height, x, y, angle }
 }

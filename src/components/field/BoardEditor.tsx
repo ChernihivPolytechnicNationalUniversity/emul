@@ -3,7 +3,7 @@ import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { useId, useRef, useState } from "react"
 import { Plus, Trash2 } from "lucide-react"
 import { PCB } from "./PCB"
-import { initialBoard, isCircular, shapeBoard, sampleShapes, type Outline } from "./pcb-examples"
+import { initialBoard, isCircular, shapeBoard, sampleShapes, type Outline } from "@/schematic/boards/pcb-examples"
 import "./board-editor.css"
 import { useElementSize } from "@/hooks/use-element-size"
 import { cut, openingKinds, type OpeningKind, type PcbOpening } from "@/schematic/pcb"
@@ -76,7 +76,7 @@ export function BoardSample(args: BoardEditorProps) {
     return <p role="alert">Use positive dimensions and a non-negative corner radius.</p>
   }
   const profile = shapeBoard({ shape: args.shape, width, height, radius }, pattern.map(machine))
-  return <PCB profile={profile} pxPerMm={Math.min(GRID / MM_PER_CELL, GRID * initialBoard.width / MM_PER_CELL / Math.max(width, height))} label="Board outline and openings" />
+  return <PCB profile={profile} pxPerMm={Math.min(GRID / MM_PER_CELL, GRID * initialBoard.width / MM_PER_CELL / Math.max(width, height))} name="Board outline and openings" />
 }
 
 export function BoardEditor({ onChange, ...args }: BoardEditorProps) {
@@ -141,7 +141,7 @@ export function BoardEditor({ onChange, ...args }: BoardEditorProps) {
       <div className="board-stage" ref={stage}>
         {!profile && <p role="alert">Enter positive board dimensions and a radius of zero or more.</p>}
         {profile && px > 0 && <div className="actual-board" style={{ width: width * px, height: height * px }}>
-          <PCB profile={profile} pxPerMm={px} label="Board outline and openings" />
+          <PCB profile={profile} pxPerMm={px} name="Board outline and openings" />
           {guides && hole && within && <>
             <div className="board-guide" style={{ width: hole.x * px, height: hole.y * px }}>
               <span>{round(hole.x)} mm</span><span>{round(hole.y)} mm</span>

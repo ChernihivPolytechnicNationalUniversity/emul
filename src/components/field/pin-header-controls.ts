@@ -1,7 +1,7 @@
 import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
 import { open746ic } from "@/schematic/components/open746i-c"
-import { cortexDebug, headerExample, oneWire, servoBank, uartBank } from "./pin-header-catalogue"
+import { cortexDebug, headerExample, oneWire, servoBank, uartBank } from "@/schematic/boards/pin-header-catalogue"
 
 const power = headerExample(open746ic, "CN2")
 const ext2 = headerExample(olimexStm32H405, "EXT2")
@@ -32,5 +32,6 @@ export function headerPreset(example: keyof typeof examples) {
       header.layout === "shared" || table?.merge?.some(group => group.includes(pin.id)) ? [j+1] : []).join(", "),
     rowNamesAt: header.rowNamesAt ?? "End",
     rowNames: header.rowNames?.join(", ") ?? "",
+    shroud: header.shroud ?? "None" as const,
   }
 }

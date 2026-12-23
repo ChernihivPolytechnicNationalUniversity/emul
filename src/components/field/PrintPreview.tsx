@@ -17,7 +17,7 @@ function centre({ dx, dy, angle, size }: Placement) {
 
 function Sheet({ zoom, marks }: { zoom: number; marks: SilkMark[] }) {
   return <div className="max-w-full overflow-auto p-3">
-    <div className="mx-auto w-fit"><PCB profile={sample} printing={marks} pxPerMm={GRID * zoom / (100 * MM_PER_CELL)} label="Printed sample" /></div>
+    <div className="mx-auto w-fit"><PCB profile={sample} printing={marks} pxPerMm={GRID * zoom / (100 * MM_PER_CELL)} name="Printed sample" /></div>
   </div>
 }
 

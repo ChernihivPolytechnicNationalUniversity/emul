@@ -1,17 +1,14 @@
 import { STM32F429ZI } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import type { BodyShape, ComponentDef, Element, ModelElement, PartDef, PinDef, PinKind, Side } from "../types"
+import { boardDef, count, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import layout from "../boards/nucleo-f429zi"
+import type { ComponentDef, Element, ModelElement, PinKind, Side } from "../types"
 import { LED_COLORS } from "./basic"
-import { BOARD_MM, boardArt, CN7_SHIFT, FRAME, OTG, PITCH, ZIO } from "./nucleo-f429zi-art"
 import { DOCS } from "../datasheets/docs"
-import { usbPort } from "../usb-connectors"
 import type { Datasheet } from "../types"
 
-/**
- * NUCLEO-F429ZI (Nucleo-144, MB1137). Pin data from ST UM1974, Table 16; the board drawn to
- * scale (70 × 133.32 mm) from the MB1137 rev B Gerbers, see nucleo-f429zi-art.ts.
- */
+/** NUCLEO-F429ZI (Nucleo-144, MB1137). Pin data from ST UM1974, Table 16. */
 
 /** [connector pin, label, MCU pin, signal, function, note] */
 type Row = [number, string, string?, string?, string?, string?]
@@ -141,72 +138,43 @@ function kindOf(label: string, mcu?: string): PinKind {
   return "digital"
 }
 
-/** 1 cell = 2.54 mm; the frame puts the header pins on whole cells (nucleo-f429zi-art.ts). */
-const cell = (mm: { x: number; y: number }) => ({ x: Math.round((mm.x + FRAME.originX) * FRAME.cellsPerMm * 100) / 100, y: Math.round((mm.y + FRAME.originY) * FRAME.cellsPerMm * 100) / 100 })
-const WIDTH = Math.ceil(cell({ x: BOARD_MM.w, y: 0 }).x)
-const HEIGHT = Math.ceil(cell({ x: 0, y: BOARD_MM.h + 3 }).y)
-
-function header(connector: string, side: Side, firstRow: number, outer: Row[], inner: Row[]): PinDef[] {
-  const left = side === "left"
-  const columns = left ? ZIO.left : ZIO.right
-  const col = (rows: Row[], xMm: number, labelAt: Side): PinDef[] =>
-    rows.map(([pin, label, mcu, signal, fn, note], i) => {
-      const at = cell({ x: xMm, y: firstRow + i * PITCH })
-      return {
-        id: `${connector}-${pin}`,
-        label,
-        x: Math.round(at.x),
-        y: Math.round(at.y),
-        side,
-        labelAt,
-        kind: kindOf(label, mcu),
-        mcu,
-        signal,
-        fn,
-        connector,
-        connectorPin: pin,
-        note,
-        printed: true,
-      }
-    })
-  return left
-    ? [...col(outer, columns.outer, "left"), ...col(inner, columns.inner, "right")]
-    : [...col(outer, columns.outer, "right"), ...col(inner, columns.inner, "left")]
+function header(connector: string, side: Side, outer: Row[], inner: Row[]): BoardPin[] {
+  const column = (rows: Row[], labelAt: Side): BoardPin[] => rows.map(([pin, label, mcu, signal, fn, note]) => ({
+    id: `${connector}-${pin}`,
+    label,
+    side,
+    labelAt,
+    kind: kindOf(label, mcu),
+    mcu,
+    signal,
+    fn,
+    connector,
+    connectorPin: pin,
+    note,
+    printed: true,
+  }))
+  return [...column(outer, side), ...column(inner, side === "left" ? "right" : "left")]
 }
 
-const PORT = usbPort({ type: "usb", id: "USB", label: "CN1 USB", ...cell({ x: 48.95, y: 0.5 }), side: "top", connector: "micro-b", mouth: 1.09, initial: { on: true }, serial: { edge: cell({ x: 0, y: 0 }).y, tx: { kind: "digital", mcu: "PD8", signal: "STLK_RX", fn: "USART3_TX", note: "Target → host: what the board sends to the PC over the ST-LINK's USB (it shows as a port in the Computer panel). A terminal's RX here is the PC listening", hostSerial: "in" }, rx: { kind: "digital", mcu: "PD9", signal: "STLK_TX", fn: "USART3_RX", note: "Host → target: the ST-LINK's TX, idling high while CN1's USB powers it — what the PC sends. A terminal's TX here is the PC typing over USB", hostSerial: "out", hostDriver: "$stlinktx", hostChip: "ST-LINK" } } })
-
-const pins: PinDef[] = [
-  // The ST-LINK's virtual COM port: USART3 of the target on PD8/PD9, reachable over the USB
-  // cable on a real board; here as two pins beside CN1 for a serial terminal.
-  ...PORT.pins,
-  ...header("CN8", "left", ZIO.cn8, CN8_OUTER, CN8_INNER),
-  ...header("CN9", "left", ZIO.cn9, CN9_OUTER, CN9_INNER),
-  ...header("CN7", "right", ZIO.cn7 + CN7_SHIFT, CN7_OUTER, CN7_INNER),
-  ...header("CN10", "right", ZIO.cn10, CN10_OUTER, CN10_INNER),
+const pins: BoardPin[] = [
+  { id: "VCP-TX", label: "TX", side: "top", labelAt: "left", kind: "digital", mcu: "PD8", signal: "STLK_RX", fn: "USART3_TX", note: "Target → host: what the board sends to the PC over the ST-LINK's USB (it shows as a port in the Computer panel). A terminal's RX here is the PC listening", hostSerial: "in", printed: true },
+  { id: "VCP-RX", label: "RX", side: "top", labelAt: "right", kind: "digital", mcu: "PD9", signal: "STLK_TX", fn: "USART3_RX", note: "Host → target: the ST-LINK's TX, idling high while CN1's USB powers it — what the PC sends. A terminal's TX here is the PC typing over USB", hostSerial: "out", hostDriver: "$stlinktx", hostChip: "ST-LINK", printed: true },
+  ...header("CN8", "left", CN8_OUTER, CN8_INNER),
+  ...header("CN9", "left", CN9_OUTER, CN9_INNER),
+  ...header("CN7", "right", CN7_OUTER, CN7_INNER),
+  ...header("CN10", "right", CN10_OUTER, CN10_INNER),
 ]
 
-const names = (outer: Row[], inner: Row[]) => ({ outer: outer.map((r) => r[1]), inner: inner.map((r) => r[1]) })
-const body: BodyShape[] = boardArt({
-  cn8: names(CN8_OUTER, CN8_INNER),
-  cn9: names(CN9_OUTER, CN9_INNER),
-  cn7: names(CN7_OUTER, CN7_INNER),
-  cn10: names(CN10_OUTER, CN10_INNER),
-}).concat(PORT.body)
-
-/** Positions from the MB1137 pick-and-place file (mm from the board's top-left corner). */
-const parts: PartDef[] = [
-  { type: "led", id: "LD1", label: "LD1", ...cell({ x: 36.35, y: 27.66 }), color: "#22c55e", pin: "CN10-31", mcu: "PB0", printed: true },
-  { type: "led", id: "LD2", label: "LD2", ...cell({ x: 33.17, y: 27.66 }), color: "#3b82f6", mcu: "PB7", printed: true },
-  { type: "led", id: "LD3", label: "LD3", ...cell({ x: 29.92, y: 27.66 }), color: "#ef4444", mcu: "PB14", printed: true },
-  { type: "button", id: "B1", label: "USER", ...cell({ x: 7.75, y: 127.05 }), size: 1.4, mcu: "PC13", printed: true },
-  { type: "button", id: "RESET", label: "RESET", ...cell({ x: 62.38, y: 127.05 }), size: 1.4, mcu: "NRST", printed: true },
-  PORT.part,
-  // USB OTG FS (UM1974 §7.10): the Micro-AB receptacle CN13 on the bottom edge, no cable in as
-  // shipped; LD7 (red) lights on U12's over-current FAULT, LD8 (green) while VBUS is up.
-  { type: "usb", id: "CN13", label: "CN13 OTG", ...cell(OTG.cn13), side: "bottom", connector: "micro-ab", mouth: 1.09, initial: { on: false } },
-  { type: "led", id: "LD7", label: "LD7", ...cell(OTG.ld7), color: "#ef4444", printed: true },
-  { type: "led", id: "LD8", label: "LD8", ...cell(OTG.ld8), color: "#22c55e", printed: true },
+const parts: BoardPart[] = [
+  { type: "led", id: "LD1", label: "LD1", color: "#22c55e", pin: "CN10-31", mcu: "PB0", printed: true },
+  { type: "led", id: "LD2", label: "LD2", color: "#3b82f6", mcu: "PB7", printed: true },
+  { type: "led", id: "LD3", label: "LD3", color: "#ef4444", mcu: "PB14", printed: true },
+  { type: "button", id: "B1", label: "USER", mcu: "PC13", printed: true },
+  { type: "button", id: "RESET", label: "RESET", mcu: "NRST", printed: true },
+  { type: "usb", id: "USB", label: "CN1 USB", side: "top", connector: "micro-b", mouth: 1.09, initial: { on: true } },
+  { type: "usb", id: "CN13", label: "CN13 OTG", side: "bottom", connector: "micro-ab", mouth: 1.09, initial: { on: false } },
+  { type: "led", id: "LD7", label: "LD7", color: "#ef4444", printed: true },
+  { type: "led", id: "LD8", label: "LD8", color: "#22c55e", printed: true },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -314,7 +282,7 @@ const model: ModelElement[] = [
   ...mcuModel(STM32F429ZI, { vdd: "$3v3", gnd: GND, nrst: NRST, pads: ["$PB7", "$PB14", "$PC13", "$PA9", "$PA10", "$PA11", "$PA12", "$PG6", "$PG7", ...[...byMcu.values()].map((ids) => ids[0])] }),
 ]
 
-export const nucleoF429zi: ComponentDef = {
+export const nucleoF429zi: ComponentDef = boardDef(layout, {
   id: "nucleo-f429zi",
   name: "Nucleo-F429ZI",
   board: { vendor: "STMicroelectronics", mcu: "STM32F429ZI", mhz: 180, volts: 3.3, tags: ["ST-LINK"], photo: "nucleo-f429zi.webp", core: "Cortex-M4F", memory: "2 MB / 256 KB", onBoard: ["ST-LINK", "Ethernet", "USB OTG"], alias: "Nucleo-144", printed: "MB1137" },
@@ -325,9 +293,16 @@ export const nucleoF429zi: ComponentDef = {
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
-  width: WIDTH,
-  height: HEIGHT,
-  body,
+  headers: {
+    CN8: vertical(count(1, 15, 2), count(2, 16, 2)),
+    CN9: vertical(count(1, 29, 2), count(2, 30, 2)),
+    CN7: vertical(count(1, 19, 2), count(2, 20, 2)),
+    CN10: vertical(count(1, 33, 2), count(2, 34, 2)),
+  },
+  soon: [
+    "ST-LINK/V2-1 · SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source · LD6", "JP5 IDD", "CN14 Ethernet",
+    "JP4 OTG", "JP6", "JP7",
+  ],
   pins,
   parts,
   model,
@@ -352,7 +327,7 @@ export const nucleoF429zi: ComponentDef = {
     "Ethernet RMII": "RMII, UM1974 Table 16",
     // Source: ST UM1974, Table 16
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [nucleoF429zi]

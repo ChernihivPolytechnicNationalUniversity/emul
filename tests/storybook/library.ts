@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from "node:fs"
 import { resolve, sep } from "node:path"
-import type { Browser, Page } from "playwright"
+import type { Browser, Locator, Page } from "playwright"
 import type { StoryIndex } from "storybook/internal/types"
+import type { Settings } from "./parameters"
+import { installInk } from "./ink"
 
-const root = resolve(import.meta.dirname, "../../storybook-static")
+const root = resolve(import.meta.dirname, "../..", process.env.STORYBOOK_STATIC ?? "storybook-static")
 const origin = "http://storybook.test"
 const index: StoryIndex = JSON.parse(readFileSync(resolve(root, "index.json"), "utf8"))
 export const entries = Object.values(index.entries)
@@ -11,6 +13,7 @@ export const entries = Object.values(index.entries)
 export async function openPage(browser: Browser, options?: Parameters<Browser["newPage"]>[0]) {
   const page = await browser.newPage(options)
   page.setDefaultTimeout(10000)
+  await page.addInitScript(installInk)
   await page.route("**/*", route => {
     const url = new URL(route.request().url())
     const path = resolve(root, "." + url.pathname)
@@ -19,6 +22,8 @@ export async function openPage(browser: Browser, options?: Parameters<Browser["n
   })
   return page
 }
+
+export const inkOf = (target: Locator) => target.evaluate(node => window.inkBox(node))
 
 export async function visit(page: Page, id: string, theme = "light") {
   const docs = id.endsWith("--docs")
@@ -32,3 +37,8 @@ export async function visit(page: Page, id: string, theme = "light") {
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   return root
 }
+
+export const readStory = (page: Page) => page.evaluate(() => {
+  const { story } = (window as never as { __STORYBOOK_PREVIEW__: { currentRender: { story: { argTypes: object; initialArgs: object } } } }).__STORYBOOK_PREVIEW__.currentRender
+  return JSON.parse(JSON.stringify({ types: story.argTypes, args: story.initialArgs })) as Settings
+})

@@ -1,14 +1,13 @@
 import { STM32F405RG } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import type { ComponentDef, Element, ModelElement, PartDef, PinDef, PinKind } from "../types"
+import { boardDef, count, horizontal, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import layout from "../boards/olimex-stm32-h405"
+import type { ComponentDef, Element, ModelElement, PinKind } from "../types"
 import { LED_COLORS } from "./basic"
 import { schottky1n5819 } from "./schottky-1n5819"
-import { AT, BOOT_BRIDGES, BRIDGE_PITCH, boardArt, extPad, FRAME, jtagPad, PLATE, USBP_E } from "./olimex-stm32-h405-art"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
-
-const at = (mm: { x: number; y: number }) => ({ x: Math.round((mm.x + FRAME.originX) * FRAME.cellsPerMm * 100) / 100, y: Math.round((mm.y + FRAME.originY) * FRAME.cellsPerMm * 100) / 100 })
 
 type Row = [pin: number, label: string, mcu?: string, note?: string, secondaryLabel?: string]
 
@@ -50,78 +49,50 @@ function kindOf(label: string, mcu?: string): PinKind {
   return mcu ? "digital" : "nc"
 }
 
-const WIDTH = Math.ceil(at({ x: PLATE.x1, y: 0 }).x + 0.75)
-const HEIGHT = Math.ceil(at({ x: 0, y: PLATE.y1 }).y + 0.75)
-
-function ext(connector: "EXT1" | "EXT2", rows: Row[]): PinDef[] {
-  return rows.map(([pin, label, mcu, note, secondaryLabel]) => {
-    const odd = pin % 2 === 1
-    const { x, y } = at(extPad(connector, pin))
-    const top = connector === "EXT2"
-    return {
-      id: `${connector}-${pin}`,
-      label,
-      secondaryLabel,
-      x,
-      y,
-      side: top ? "top" : "bottom",
-      labelAt: top ? (odd ? "bottom" : "top") : odd ? "top" : "bottom",
-      kind: kindOf(label, mcu),
-      mcu,
-      connector,
-      connectorPin: pin,
-      note,
-      printed: true,
-    } satisfies PinDef
-  })
+function ext(connector: "EXT1" | "EXT2", rows: Row[]): BoardPin[] {
+  const [outer, inner] = connector === "EXT2" ? ["top", "bottom"] as const : ["bottom", "top"] as const
+  return rows.map(([pin, label, mcu, note, secondaryLabel]) => ({
+    id: `${connector}-${pin}`,
+    label,
+    secondaryLabel,
+    side: outer,
+    labelAt: pin % 2 ? inner : outer,
+    kind: kindOf(label, mcu),
+    mcu,
+    connector,
+    connectorPin: pin,
+    note,
+    printed: true,
+  }))
 }
 
 const JTAG_PULLED_DOWN = [11, 17]
 
-function jtag(rows: Row[]): PinDef[] {
-  return rows.map(([pin, label, mcu, note, secondaryLabel]) => {
-    const odd = pin % 2 === 1
-    const { x, y } = at(jtagPad(pin))
-    return {
-      id: `JTAG-${pin}`,
-      label,
-      secondaryLabel,
-      x,
-      y,
-      side: "right",
-      labelAt: odd ? "left" : "right",
-      kind: JTAG_PULLED_DOWN.includes(pin) ? "node" : kindOf(label, mcu),
-      mcu,
-      connector: "JTAG",
-      connectorPin: pin,
-      note,
-      printed: true,
-    } satisfies PinDef
-  })
-}
-
-const pins: PinDef[] = [...ext("EXT2", EXT2), ...ext("EXT1", EXT1), ...jtag(JTAG_ROWS)]
-
-const changeover = (id: string, label: string, centre: { x: number; y: number }): PartDef => ({
-  type: "switch",
-  id,
+const jtag = (rows: Row[]): BoardPin[] => rows.map(([pin, label, mcu, note, secondaryLabel]) => ({
+  id: `JTAG-${pin}`,
   label,
-  ...at(centre),
-  span: Math.round(BRIDGE_PITCH * FRAME.cellsPerMm * 100) / 100,
-  throws: { on: at({ x: centre.x - BRIDGE_PITCH, y: centre.y }), off: at({ x: centre.x + BRIDGE_PITCH, y: centre.y }) },
-})
+  secondaryLabel,
+  side: "right",
+  labelAt: pin % 2 ? "left" : "right",
+  kind: JTAG_PULLED_DOWN.includes(pin) ? "node" : kindOf(label, mcu),
+  mcu,
+  connector: "JTAG",
+  connectorPin: pin,
+  note,
+  printed: true,
+}))
 
-const usbpE = at({ x: USBP_E.x0, y: USBP_E.y })
+const pins: BoardPin[] = [...ext("EXT2", EXT2), ...ext("EXT1", EXT1), ...jtag(JTAG_ROWS)]
 
-const parts: PartDef[] = [
-  { type: "led", id: "PWR", label: "PWR", ...at(AT.pwr), color: LED_COLORS.red.css, printed: true },
-  { type: "led", id: "STAT", label: "STAT", ...at(AT.stat), color: LED_COLORS.green.css, mcu: "PC12", pin: "EXT1-10", printed: true },
-  { type: "button", id: "BUT", label: "BUT", ...at(AT.but), size: 1.4, mcu: "PA0", pin: "EXT2-4", printed: true },
-  { type: "button", id: "RESET", label: "RESET", ...at(AT.reset), size: 1.1, mcu: "NRST", pin: "EXT1-25", printed: true },
-  { type: "usb", id: "USB", label: "USB", ...at(AT.usb), side: "left", connector: "usb-b", initial: { on: true } },
-  changeover("B1", "B1_H/B1_L: BOOT1 (PB2) through R28 33 kΩ to 3.3 V (on, B1_H) or GND (off, B1_L as shipped)", BOOT_BRIDGES.b1),
-  changeover("B0", "B0_H/B0_L: BOOT0 through R15 33 kΩ to 3.3 V (on, B0_H) or GND (off, B0_L as shipped: flash). B0_H boots system memory with B1_L (ST's bootloader is not modelled: the core sleeps there) and SRAM with B1_H; sampled at RESET", BOOT_BRIDGES.b0),
-  { type: "switch", id: "USBP_E", label: "USBP_E: PC4 ↔ the VBUS divider (closed as shipped)", ...usbpE, span: Math.round((USBP_E.x1 - USBP_E.x0) * FRAME.cellsPerMm * 100) / 100, initial: { on: true } },
+const parts: BoardPart[] = [
+  { type: "led", id: "PWR", label: "PWR", color: LED_COLORS.red.css, printed: true },
+  { type: "led", id: "STAT", label: "STAT", color: LED_COLORS.green.css, mcu: "PC12", pin: "EXT1-10", printed: true },
+  { type: "button", id: "BUT", label: "BUT", mcu: "PA0", pin: "EXT2-4", printed: true },
+  { type: "button", id: "RESET", label: "RESET", mcu: "NRST", pin: "EXT1-25", printed: true },
+  { type: "usb", id: "USB", label: "USB", side: "left", connector: "usb-b", initial: { on: true } },
+  { type: "switch", id: "B1", label: "B1_H/B1_L: BOOT1 (PB2) through R28 33 kΩ to 3.3 V (on, B1_H) or GND (off, B1_L as shipped)" },
+  { type: "switch", id: "B0", label: "B0_H/B0_L: BOOT0 through R15 33 kΩ to 3.3 V (on, B0_H) or GND (off, B0_L as shipped: flash). B0_H boots system memory with B1_L (ST's bootloader is not modelled: the core sleeps there) and SRAM with B1_H; sampled at RESET" },
+  { type: "switch", id: "USBP_E", label: "USBP_E: PC4 ↔ the VBUS divider (closed as shipped)", initial: { on: true } },
 ]
 
 const GND = "EXT1-6"
@@ -228,7 +199,7 @@ const model: ModelElement[] = [
 
 const solderBridge = (key: string, label: string) => ({ key, label, type: "select" as const, options: [{ value: "closed", label: "Closed" }, { value: "open", label: "Open (cut)" }] })
 
-export const olimexStm32H405: ComponentDef = {
+export const olimexStm32H405: ComponentDef = boardDef(layout, {
   id: "olimex-stm32-h405",
   name: "Olimex STM32-H405",
   board: { vendor: "Olimex", mcu: "STM32F405RG", mhz: 168, volts: 3.3, tags: [], photo: "olimex-stm32-h405.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["LED", "user button", "USB", "JTAG"] },
@@ -239,15 +210,17 @@ export const olimexStm32H405: ComponentDef = {
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
-  width: WIDTH,
-  height: HEIGHT,
   defaults: { vbat: "closed", lede: "closed", rt: "open" },
   fields: [
     solderBridge("vbat", "VBAT bridge (bottom): VBAT to 3.3 V"),
     solderBridge("lede", "LED_E bridge (bottom): STAT LED to PC12"),
     solderBridge("rt", "R-T bridge (bottom): JTAG RST to TRST"),
   ],
-  body: boardArt({ EXT1: EXT1.map((row) => row[1]), EXT2: EXT2.map((row) => row[1]), JTAG: JTAG_ROWS.map((row) => row[1]) }),
+  headers: {
+    EXT1: horizontal(count(2, 26, 2), count(1, 25, 2)),
+    EXT2: horizontal(count(25, 1, 2), count(26, 2, 2)),
+    JTAG: vertical(count(1, 19, 2), count(2, 20, 2)),
+  },
   pins,
   parts,
   model,
@@ -320,7 +293,7 @@ export const olimexStm32H405: ComponentDef = {
     //   on the board)
     // Source: Olimex STM32-H405 user manual rev B, Rev. C schematic and dimension drawing
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [olimexStm32H405]

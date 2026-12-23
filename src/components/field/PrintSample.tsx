@@ -3,8 +3,8 @@ import { FRAME, IOH_SHIFT, PITCH } from "@/schematic/components/arduino-uno-art"
 import type { SilkMark } from "@/schematic/silkscreen"
 import { PCB } from "./PCB"
 import { PinHeader } from "./PinHeader"
-import { boardProfiles } from "./pcb-examples"
-import { headerExample } from "./pin-header-catalogue"
+import { boardProfiles } from "@/schematic/boards/pcb-examples"
+import { headerExample } from "@/schematic/boards/pin-header-catalogue"
 
 const profile = boardProfiles["Arduino Uno"]
 const banks = ["IOH", "IOL", "POWER", "AD"].map(ref => {
@@ -26,7 +26,7 @@ export function PrintSample({ marks, px = 9, headers, names = true, window, labe
   const box = window ?? [-1, -1, profile.width + 2, profile.height + 2]
   return <svg role="img" aria-label={label} viewBox={box.join(" ")} width={box[2] * px} height={box[3] * px}
     className="mx-auto block h-auto max-w-full">
-    <g transform={`scale(${1 / px})`}><PCB profile={profile} printing={marks} pxPerMm={px} label={label} /></g>
+    <g transform={`scale(${1 / px})`}><PCB profile={profile} printing={marks} pxPerMm={px} name={label} /></g>
     {headers && banks.map(({ header, x, y, pins }) => <g key={header.ref} data-bank={header.ref}>
       <g transform={`translate(${x - PITCH / 2} ${y - PITCH / 2})`}>
         <PinHeader header={header} placement="Printed" grid={PITCH} />

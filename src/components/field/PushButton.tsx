@@ -1,21 +1,23 @@
+import { CENTRED } from "./text-baseline"
+import { type Tier } from "@/schematic/detail"
 import { useEffect, useRef } from "react"
-import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
-import { buttonWidth, buttonPrint, buttonShapes, type ButtonPrint, type PushButtonPackage, type PushButtonTier } from "@/schematic/push-button"
+import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
+import { buttonWidth, buttonPrint, buttonShapes, type PushButtonPackage } from "@/schematic/push-button"
 import { PartLabel } from "./PartLabel"
 
 type PushButtonProps = {
   name: string
   part: PushButtonPackage
-  pressed: boolean
+  value: boolean
   label?: PartLabelSpec
-  mark?: ButtonPrint
+  print?: CasePrint
   angle?: number
   minHitSize?: number
-  tier: PushButtonTier
-  onPressChange?: (pressed: boolean) => void
+  tier: Tier
+  onChange?: (pressed: boolean) => void
 }
 
-export function PushButton({ name, part, tier, pressed, label, mark, angle = 0, minHitSize = 0, onPressChange }: PushButtonProps) {
+export function PushButton({ name, part, tier, value: pressed, label, print: mark, angle = 0, minHitSize = 0, onChange: onPressChange }: PushButtonProps) {
   const source = useRef<number | string | null>(null)
   function press(input: number | string) {
     source.current = input
@@ -73,7 +75,7 @@ export function PushButton({ name, part, tier, pressed, label, mark, angle = 0, 
           vectorEffect="non-scaling-stroke" {...paint} />
       ))}
       {legend && legend.lines.map((line, index) =>
-        <text key={index} data-feature="print" textAnchor="middle" dominantBaseline="central" pointerEvents="none"
+        <text key={index} data-feature="print" textAnchor="middle" dy={CENTRED} pointerEvents="none"
           className="font-mono" fill={printColor} fontSize={legend.size} transform={`${legend.x || legend.y ? `translate(${legend.x} ${legend.y}) ` : ""}rotate(${legend.angle})`}
           y={(index - (legend.lines.length - 1) / 2) * legend.size * 1.2}>{line}</text>)}
     </g>

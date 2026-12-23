@@ -1,8 +1,9 @@
+import { partTier } from "@/schematic/detail"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { Joystick } from "@/components/field/Joystick"
-import { joystickAim, joystickTier, joystickTrace, joystickTransform, joystickWidth, rotatedContact, type JoystickDirection } from "@/components/field/joystick-input"
+import { joystickAim, joystickTrace, joystickTransform, joystickWidth, rotatedContact, type JoystickDirection } from "@/components/field/joystick-input"
 import { contactTrace, openContacts, openDefaults } from "@/components/field/joystick-open746"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { bounceFlips, bounceSeed } from "@/sim/bounce"
@@ -52,7 +53,7 @@ describe("Open746I-C S1", () => {
 
 describe("five-way joystick", () => {
   it("configures the visible cap independently of the centre target", () => {
-    const markup = renderToStaticMarkup(createElement(Joystick, { direction: "neutral", tier: "full", capDiameterMm: 3.8, centerRadiusMm: 1.2 }))
+    const markup = renderToStaticMarkup(createElement(Joystick, { value: "neutral", tier: "full", capDiameter: 3.8, centerRadius: 1.2 }))
     expect.soft(markup).toContain('data-center-radius="1.2"')
     expect.soft(markup).toContain('r="1.9" stroke="var(--foreground)"')
     expect.soft(joystickAim(1.5, 0, 20, true, 1.2)).toBe("right")
@@ -66,7 +67,7 @@ describe("five-way joystick", () => {
       expect.soft(rotatedContact("up", rotation)).toBe(up[rotation / 90])
       for (const [contact] of contacts) expect.soft(rotatedContact(rotatedContact(contact, rotation), -rotation)).toBe(contact)
       expect.soft(rotatedContact("center", rotation)).toBe("center")
-      const markup = renderToStaticMarkup(createElement(Joystick, { direction: "up", tier: "full", rotation }))
+      const markup = renderToStaticMarkup(createElement(Joystick, { value: "up", tier: "full", angle: rotation }))
       if (rotation) expect.soft(markup.match(new RegExp('<text [^>]*transform="rotate\\(-' + rotation, "g"))).toHaveLength(4)
     }
   })
@@ -77,7 +78,7 @@ describe("five-way joystick", () => {
     expect.soft(joystickWidth({ labels, showLabels: false })).toBe(19)
     for (const arrows of [false, true]) for (const showLabels of [false, true]) {
       const markup = renderToStaticMarkup(createElement(Joystick, {
-        tier: "full", direction: "right", arrows, showLabels, labels, labelSizeMm: 2.8,
+        tier: "full", value: "right", arrows, showLabels, labels, labelSize: 2.8,
       }))
       expect.soft(markup.match(/<path transform=/g)?.length ?? 0).toBe(arrows ? 4 : 0)
       expect.soft(markup.match(/font-size="2.8"/g)?.length ?? 0).toBe(showLabels ? 4 : 0)
@@ -114,7 +115,7 @@ describe("five-way joystick", () => {
     for (const direction of poses) {
       let budget = 42
       for (const tier of ["full", "simple", "silhouette"] as const) {
-        const markup = renderToStaticMarkup(createElement(Joystick, { direction, tier }))
+        const markup = renderToStaticMarkup(createElement(Joystick, { value: direction, tier }))
         expect.soft(markup).toContain('transform="' + joystickTransform(direction) + '"')
         expect.soft(markup).toContain('data-direction="' + direction + '"')
         expect.soft(markup).toMatch(/r="1\.6" stroke="var\(--foreground\)"/)
@@ -130,6 +131,6 @@ describe("five-way joystick", () => {
   })
 
   it("uses full, simple and silhouette at the declared boundaries", () => {
-    expect([2.4, 4.99, 5, 11.99, 12, 192].map(joystickTier)).toEqual(["silhouette", "silhouette", "simple", "simple", "full", "full"])
+    expect([2.4, 4.99, 5, 11.99, 12, 192].map(px => partTier("Joystick",px))).toEqual(["silhouette", "silhouette", "simple", "simple", "full", "full"])
   })
 })

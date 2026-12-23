@@ -1,3 +1,4 @@
+import { CENTRED } from "./text-baseline"
 import { printTier, printTransform, type SilkMark } from "@/schematic/silkscreen"
 
 type Props = { marks: readonly SilkMark[]; pxPerMm: number; contactLabels?: boolean }
@@ -11,9 +12,9 @@ export function Silkscreen({ marks, pxPerMm, contactLabels }: Props) {
       data-contacts={mark.role === "contact" ? mark.pins.join(" ") : undefined}>
       {mark.role === "logo" && mark.image && <image href={mark.image.href} width={mark.image.width} height={mark.height}
         x={-mark.image.width / 2} y={-mark.height / 2} />}
-      {path && <path d={path} transform={mark.role === "logo" && mark.origin ? "translate(" + mark.origin.join(" ") + ")" : undefined} />}
+      {path && <path d={path} transform={mark.role === "logo" && mark.origin ? "translate(" + mark.origin.join(" ") + ")" : mark.mirror ? "scale(-1 1)" : undefined} />}
       {tier === "full" && mark.texts?.map(({ text, x, y, size, inverse, anchor }, j) =>
-        <text key={j} x={x} y={y} fontSize={size} textAnchor={anchor ?? "middle"} dominantBaseline="central"
+        <text key={j} x={x} y={y} fontSize={size} textAnchor={anchor ?? "middle"} dy={CENTRED}
           fill={inverse ? "var(--card)" : "var(--foreground)"}>{text}</text>)}
     </g>
   })

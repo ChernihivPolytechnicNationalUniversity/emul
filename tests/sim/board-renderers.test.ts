@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it, vi } from "vitest"
-import { BoardFace } from "@/docs/boards/BoardFace"
-import { layouts } from "@/docs/boards/layouts"
-import { sourceFor } from "@/docs/boards/model"
-import { partPolicy } from "@/docs/field-library"
+import { BoardFace } from "@/components/field/board/BoardFace"
+import { layouts } from "@/schematic/boards/layouts"
+import { sourceFor } from "@/schematic/boards/model"
+import { partPolicy } from "@/schematic/part-library"
 
 vi.mock("@/components/field/PCB", () => ({ PCB: () => "[PCB]" }))
 vi.mock("@/components/field/Pin", () => ({ Pin: () => "[Pin]" }))
@@ -55,7 +55,7 @@ for (const [key,layout] of Object.entries(layouts)) {
     for (const rotation of [0,90,180,270] as const) for (const [focus,px] of [[false,10],[true,30],[true,.48]] as const) {
       const selected = focus
       const image = renderToStaticMarkup(createElement(BoardFace,{ layout,source:sourceFor(id),rotation,px,focus,selected,
-        pick:() => {}, select:() => {} }))
+        pick:() => {}, select:() => {}, states:{} }))
       const actual = trace(image)
       const expected = [...parts,...substrate].sort()
       if (px > 1) expect(actual).toEqual(expected)

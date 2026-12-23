@@ -1,5 +1,6 @@
+import { partTier, type CellDetailed, type Tier } from "@/schematic/detail"
 import { useState, type ReactNode } from "react"
-import { fixedLinkTier, type LinkKind, type LinkSize, type LinkTier } from "@/schematic/fixed-link"
+import type { LinkSize } from "@/schematic/fixed-link"
 import { GRID } from "@/schematic/grid"
 import { partLayout, rotatedSize } from "@/schematic/part-label"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
@@ -16,7 +17,7 @@ type Common = LinkSize & {
   initial: boolean
 } & LabelControls & {
   zoom: number
-  detail: "auto" | LinkTier
+  tier: "auto" | Tier
 }
 
 export type ResistorControls = Common & { showZero: boolean; printAngle: number; printScale: number }
@@ -24,17 +25,17 @@ export type SelectorControls = ResistorControls & { mirror: boolean }
 export type SolderControls = Common & { mirror: boolean; pads: 2 | 3 }
 
 type FootprintProps = {
-  kind: LinkKind
+  kind: Extract<CellDetailed, "ZeroOhmSelector" | "ZeroOhmLink" | "SolderBridge">
   settings: Common
   children: (part: FixedLinkProps, active: boolean) => ReactNode
 }
 
 function Footprint({ kind, settings, children }: FootprintProps) {
-  const { width, height, angle, caption, initial, detail, zoom } = settings
+  const { width, height, angle, caption, initial, tier: detail, zoom } = settings
   const [active, setActive] = useState(initial)
   const cellPx = GRID * zoom / 100
   const scale = cellPx / MM_PER_CELL
-  const tier = detail === "auto" ? fixedLinkTier(kind, cellPx) : detail
+  const tier = detail === "auto" ? partTier(kind, cellPx) : detail
   const label = externalLabel(caption, settings)
   const { left, top, right, bottom } = partLayout(width, height, angle, tier === "full" ? label : undefined)
   const minHitSize = 24 / scale
@@ -51,24 +52,24 @@ function Footprint({ kind, settings, children }: FootprintProps) {
 const zero = (args: ResistorControls) => args.showZero ? { angle: args.printAngle, scale: args.printScale } : undefined
 
 export function ZeroOhmSelectorPreview(args: SelectorControls) {
-  return <Footprint key={String(args.initial)} kind="selector" settings={args}>
-    {(part, right) => <ZeroOhmSelector {...part} right={right} mirror={args.mirror} zero={zero(args)} />}
+  return <Footprint key={String(args.initial)} kind="ZeroOhmSelector" settings={args}>
+    {(part, right) => <ZeroOhmSelector {...part} value={right} mirror={args.mirror} print={zero(args)} />}
   </Footprint>
 }
 
 export function ZeroOhmLinkPreview(args: ResistorControls) {
-  return <Footprint key={String(args.initial)} kind="link" settings={args}>
-    {(part, fitted) => <ZeroOhmLink {...part} fitted={fitted} zero={zero(args)} />}
+  return <Footprint key={String(args.initial)} kind="ZeroOhmLink" settings={args}>
+    {(part, fitted) => <ZeroOhmLink {...part} value={fitted} print={zero(args)} />}
   </Footprint>
 }
 
 export function SolderBridgePreview(args: SolderControls) {
-  return <Footprint key={args.pads + String(args.initial)} kind="solder" settings={args}>
-    {(part, active) => <SolderBridge {...part} pads={args.pads} active={active} mirror={args.pads === 3 && args.mirror} />}
+  return <Footprint key={args.pads + String(args.initial)} kind="SolderBridge" settings={args}>
+    {(part, active) => <SolderBridge {...part} pads={args.pads} value={active} mirror={args.pads === 3 && args.mirror} />}
   </Footprint>
 }
 
-export function DetailGallery({ children }: { children: (tier: LinkTier) => ReactNode }) {
+export function DetailGallery({ children }: { children: (tier: Tier) => ReactNode }) {
   return <div className={gallery}>
     {(["full", "simple", "silhouette"] as const).map(tier =>
       <figure key={tier} className="grid justify-items-center gap-2">

@@ -1,3 +1,5 @@
+import { readable } from "./part-label.ts"
+
 export const jumperPatterns = {
   Pair: { columns: 2, rows: 1, choices: [[1,2]], independent: false },
   "Three posts": { columns: 3, rows: 1, choices: [[1,2],[2,3]], independent: false },
@@ -8,40 +10,44 @@ export const jumperPatterns = {
 } as const
 
 export type JumperPattern = keyof typeof jumperPatterns
-export type JumperTier = "full" | "simple" | "silhouette"
-export type JumperLegends = { rail: string; left: string; right: string; size: number }
-export type SelectorLabels = { posts: readonly [string,string,string,string,string,string]; size: number }
+export type PostLabels = readonly string[]
 
-export function selectorLegends(selector: SelectorLabels, pitch: number, mirror = false, angle = 0) {
-  if (!Number.isFinite(selector.size) || selector.size <= 0) throw new RangeError("Invalid selector label size")
-  const size = Math.min(selector.size, pitch / 1.2)
-  const flip = Math.cos(angle * Math.PI / 180) < -1e-8
-  const { posts } = jumperLayout("Dual selector", [], pitch)
-  return posts.flatMap(({ x,y }, i) => {
-    const text = selector.posts[i].trim()
-    const right = (x > 0) !== mirror
-    const anchor: "start" | "end" = right !== flip ? "start" : "end"
-    return text ? [{ post: i+1, text, x: (right ? 1 : -1) * pitch * 1.2, y, size, anchor, flip }] : []
+const lane = .7
+
+export function postLegends(pattern: JumperPattern, labels: PostLabels, pitch: number, size: number, mirror = false, angle = 0) {
+  if (!Number.isFinite(size) || size <= 0) throw new RangeError("Invalid post label size")
+  const { columns, rows } = jumperPatterns[pattern]
+  if (labels.length > columns * rows) throw new RangeError("Too many post labels")
+  const beside = columns === 2 && pattern !== "Double"
+  const font = Math.min(size, pitch / 1.2)
+  const turn = beside ? 0 : 90
+  const flip = readable(angle)
+  return jumperLayout(pattern, [], pitch).posts.flatMap(({ x, y }, i) => {
+    const text = labels[i]?.trim()
+    if (!text) return []
+    const pair = !beside && i % columns === 0 && labels[i + 1]?.trim() === text
+    if (!beside && i % columns && labels[i - 1]?.trim() === text) return []
+    const side = mirror ? -1 : 1
+    const first = beside ? x * side < 0 : rows > 1 && y < 0
+    const reach = beside ? pitch * 1.2 : pitch * (rows / 2 - .5 + lane)
+    return [{
+      post: i + 1, text, size: font, angle: turn + flip,
+      x: beside ? (first ? -reach : reach) : side * (x + (pair ? pitch / 2 : 0)),
+      y: beside ? y : first ? -reach : reach,
+      anchor: first !== !!flip ? "end" as const : "start" as const,
+    }]
   })
 }
 
-export function selectorWidth(selector: SelectorLabels, pitch: number) {
-  return Math.max(pitch * 2, ...selectorLegends(selector,pitch).map(({ text, size, x }) => 2 * (Math.abs(x) + text.length * .65 * size)))
-}
-
-export function jumperLegends(legends: JumperLegends, pitch: number, mirror = false) {
-  const size = Math.min(legends.size, pitch / 1.2)
-  const dx = (mirror ? -1 : 1) * pitch / 2
-  const start = pitch * (1 / 2 + 1.8 / 2.54)
-  return [
-    { text: legends.rail, x: 0, y: -start, anchor: "end" as const },
-    { text: legends.left, x: -dx, y: start, anchor: "start" as const },
-    { text: legends.right, x: dx, y: start, anchor: "start" as const },
-  ].filter(item => item.text).map(item => ({ ...item, size }))
-}
-
-export function jumperTier(pitchPx: number): JumperTier {
-  return pitchPx < 5 ? "silhouette" : pitchPx < 13 ? "simple" : "full"
+export function jumperExtent(pattern: JumperPattern, pitch: number, labels: PostLabels = [], size = 1) {
+  const { columns, rows } = jumperPatterns[pattern]
+  let width = columns * pitch, height = rows * pitch
+  for (const { x, y, text, size: font, angle } of postLegends(pattern, labels, pitch, size)) {
+    const length = text.length * .65 * font
+    if (angle % 180) height = Math.max(height, 2 * (Math.abs(y) + length))
+    else width = Math.max(width, 2 * (Math.abs(x) + length))
+  }
+  return { width, height }
 }
 
 export function toggleJumper(pattern: JumperPattern, fitted: readonly number[], position: number) {
@@ -51,6 +57,17 @@ export function toggleJumper(pattern: JumperPattern, fitted: readonly number[], 
   if (!pair) throw new RangeError("Invalid jumper position")
   const free = independent ? fitted.filter(n => !choices[n - 1].some(post => post === pair[0] || post === pair[1])) : []
   return [...free, position].sort((a, b) => a - b)
+}
+
+export function seatedCaps(pattern: JumperPattern, wanted: readonly number[]) {
+  const { choices, independent } = jumperPatterns[pattern]
+  const taken = new Set<number>()
+  return wanted.filter(position => {
+    const posts = choices[position - 1]
+    if (!posts || (independent ? posts.some(post => taken.has(post)) : taken.size > 0)) return false
+    for (const post of posts) taken.add(post)
+    return true
+  })
 }
 
 export function jumperLayout(pattern: JumperPattern, fitted: readonly number[], pitch = 2.54) {

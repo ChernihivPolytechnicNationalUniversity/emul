@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { headerTableLayout } from "@/components/field/header-legend"
 import { PinHeader } from "@/components/field/PinHeader"
-import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/components/field/pin-header-catalogue"
+import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/schematic/boards/pin-header-catalogue"
 import { contactNumber, orientHeader, validateHeader, type Header, type HeaderTable } from "@/schematic/pin-header"
 import { getDef } from "@/schematic/registry"
 import { openBoardArt } from "@/schematic/components/open746i-c"
@@ -291,4 +291,34 @@ it("scales the full header as one drawing, including short labels, local fits, r
     expect(reference.sizes.length,header.name).toBeGreaterThan(0)
     for (const grid of [18.7,24,27.5,33.36,42,144]) expect(sample(grid),header.name+" at "+grid).toEqual(reference)
   }
+})
+
+describe("box header", () => {
+  const jtag = find("olimex-stm32-h405", "JTAG")
+
+  it("wraps every contact and turns its key with the pins", () => {
+    const wall = (header: Header) => {
+      const svg = draw(header)
+      const boxes = [...svg.matchAll(/<g data-shroud="\w+">(.*?)<\/g>/g)][0][1]
+      return [...boxes.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/g)].map(m => m.slice(1).map(Number))
+    }
+    const count = jtag.rows[0].length
+    const [outer, , key] = wall(jtag)
+    expect(jtag.shroud).toBe("Left")
+    expect(outer[0]).toBeLessThan(0)
+    expect(outer[1]).toBeLessThan(0)
+    expect(outer[2] + outer[0]).toBeGreaterThan(2)
+    expect(outer[3] + outer[1]).toBeGreaterThan(count)
+    expect(key[1] + key[3] / 2).toBeCloseTo(count / 2, 6)
+    expect(key[0]).toBeLessThan(0)
+    const mirrored = orientHeader(jtag, 0, true)
+    expect(mirrored.shroud).toBe("Right")
+    expect(wall(mirrored)[2][0]).toBeGreaterThan(1)
+    expect(orientHeader(jtag, 180, false).shroud).toBe("Right")
+    expect(orientHeader(orientHeader(jtag, 0, true), 0, true).shroud).toBe("Left")
+  })
+
+  it("exists only around two rows", () => {
+    expect(() => validateHeader({ ...jtag, rows: [jtag.rows[0]], rowNames: undefined })).toThrow(/two rows/)
+  })
 })

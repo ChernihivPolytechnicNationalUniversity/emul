@@ -1,3 +1,4 @@
+import { CENTRED } from "./text-baseline"
 import type { headerTableLayout, rangeLayout } from "./header-legend"
 
 const line = { stroke: "var(--border)", strokeWidth: 1, vectorEffect: "non-scaling-stroke", fill: "none" }
@@ -24,7 +25,7 @@ export function HeaderLegend({ layout, grid, selected }: {
           {labels.map((label,k) => {
             const secondary = k === cell.lines.length
             return <text key={k} x={cell.w*lane*grid/2} y={grid*(cell.h/2 + (k-(labels.length-1)/2)*cell.lineHeight)}
-              fontSize={grid*(secondary ? cell.secondaryFont : cell.font)} textAnchor="middle" dominantBaseline="central"
+              fontSize={grid*(secondary ? cell.secondaryFont : cell.font)} textAnchor="middle" dy={CENTRED}
               data-secondary-label={secondary ? "" : undefined}
               className={`font-mono ${secondary ? "fill-muted-foreground" : "fill-foreground"} ${active ? "font-bold" : ""}`}>{label}</text>
           })}
@@ -44,7 +45,7 @@ export function HeaderRangeLabel({ range, edge, grid }: {
   const x = edge + 0.12*sign
   return <g data-range={range.name}>
     <path d={`M${x} ${a-1}h${0.2*sign}V${b}h${-0.2*sign}`} {...line} />
-    {range.lines.map((text,i) => <text key={i} textAnchor="middle" dominantBaseline="central"
+    {range.lines.map((text,i) => <text key={i} textAnchor="middle" dy={CENTRED}
       transform={`translate(${edge+sign*(0.47+(i+0.5)*range.size*1.15)} ${(a-1+b)/2}) rotate(90) scale(${1/grid})`}
       fontSize={grid*range.size} className="fill-muted-foreground font-mono">{text}</text>)}
   </g>

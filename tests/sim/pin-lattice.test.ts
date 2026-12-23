@@ -443,7 +443,7 @@ describe("the canvas plate and the PNG export frame a diagonal part where the fi
   it.each(diagonalOrientations.map((o) => [`${o.rotation}${o.mirror ? "m" : ""}`, o] as const))("a voltmeter at %s: the PNG writes its designator where the field puts it", async (_, o) => {
     const meter = placedAs("voltmeter", o, 7, 5, "PV1")
     const raster = new SymbolRaster()
-    await exportPng({ host: {} as Element, theme: "png", objects: [meter], routes: [], grid: GRID, colorOf: () => "black", symbols: raster, texts: new TextRaster(), textScale: 1 })
+    await exportPng({ host: {} as Element, live: { parts: {}, lampsOf: () => undefined }, theme: "png", objects: [meter], routes: [], grid: GRID, colorOf: () => "black", symbols: raster, texts: new TextRaster(), textScale: 1 })
     const view = written.length ? written[0] : null
     expect.soft(view, "text written").not.toBeNull()
     const ref = written.find((w) => w.text === "PV1")

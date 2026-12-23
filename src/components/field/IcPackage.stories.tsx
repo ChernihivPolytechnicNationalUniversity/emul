@@ -1,15 +1,14 @@
+import { type Tier } from "@/schematic/detail"
 import { useArgs, useEffect } from "storybook/preview-api"
 import { expect } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
+import { pendingPatch } from "@/docs/live-args"
 import { GRID } from "@/schematic/grid"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { partLayout } from "@/schematic/part-label"
-import {
-  icLayouts, icColors, icPackageExamples, icPackageTier, icPackageSize, icPinCount, icDrawnLeads,
-  type IcPackageSpec, type IcPackageTier,
-} from "@/schematic/ic-package"
+import { icLayouts, icColors, icPackageExamples, icPackageTier, icPackageSize, icPinCount, icDrawnLeads, type IcPackageSpec } from "@/schematic/ic-package"
 import preview from "../../../.storybook/preview"
-import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
+import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { IcPackage } from "./IcPackage"
 
 type Controls = Required<IcPackageSpec> & LabelControls & {
@@ -24,7 +23,7 @@ type Controls = Required<IcPackageSpec> & LabelControls & {
   printAngle: number
   caption: string
   zoom: number
-  tier: "auto" | IcPackageTier
+  tier: "auto" | Tier
 }
 
 const initial: Controls = {
@@ -34,11 +33,10 @@ const initial: Controls = {
 }
 
 const dimension = { type: "number", min: .3, max: 60, step: .01 } as const
-const angle = { type: "range", min: -360, max: 360, step: 1 } as const
 const offset = { type: "range", min: -100, max: 100, step: 1 } as const
 const limits = {
-  width: dimension, height: dimension, angle, pins: { type: "number", min: 2, max: 208, step: 1 },
-  printX: offset, printY: offset, printScale: { type: "range", min: 25, max: 100, step: 1 }, printAngle: angle,
+  width: dimension, height: dimension, angle: angleControl, pins: { type: "number", min: 2, max: 208, step: 1 },
+  printX: offset, printY: offset, printScale: { type: "range", min: 25, max: 100, step: 1 }, printAngle: angleControl,
   labelSize: labelPlacement.labelSize.control, gap: labelPlacement.gap.control, offset: labelPlacement.offset.control,
   labelAngle: labelPlacement.labelAngle.control, zoom: { type: "range", min: 10, max: 400, step: 1 },
 } as const
@@ -68,7 +66,7 @@ function Preview(args: Controls) {
   return (
     <svg width={width} height={height} viewBox={`${left-6/scale} ${top-6/scale} ${width/scale} ${height/scale}`}>
       <IcPackage part={args} tier={tier} name={label?.text || mark?.first || "IC package"}
-        angle={args.angle} mirror={args.mirror} label={label} mark={mark} />
+        angle={args.angle} mirror={args.mirror} label={label} print={mark} />
     </svg>
   )
 }
@@ -84,7 +82,7 @@ const meta = preview.meta({
     width: { name: "Width (mm)", control: dimension, description: "Set the horizontal span before rotation. The socket extends beyond the case." },
     height: { name: "Height (mm)", control: dimension, description: "Set the vertical span before rotation." },
     pins: { name: "Pins", control: limits.pins, description: "Set the physical pin count. Four-sided packages show up to 16 leads per edge. The socket has 28 pins and the tabbed packages have three." },
-    angle: { name: "Angle (°)", control: angle, description: "Turn the case, terminals and print together." },
+    angle: { name: "Angle (°)", control: angleControl, description: "Turn the case, terminals and print together." },
     mirror: { name: "Mirror", control: "boolean", description: "Reflect the pin arrangement while keeping both inscriptions readable." },
     color: { name: "Case colour", options: [...icColors], control: "select", description: "Change the finish and match the print to its contrast." },
     showPrint: { name: "Show print", control: "boolean", description: "Hide both lines and keep their settings." },
@@ -93,21 +91,21 @@ const meta = preview.meta({
     printX: { name: "Print X (%)", if: print, control: offset, description: "Shift the print horizontally within the case." },
     printY: { name: "Print Y (%)", if: print, control: offset, description: "Shift the print vertically within the case." },
     printScale: { name: "Print scale (%)", if: print, control: limits.printScale, description: "Scale both lines inside the print area." },
-    printAngle: { name: "Print angle (°)", if: print, control: angle, description: "Turn the marking relative to the case." },
+    printAngle: { name: "Print angle (°)", if: print, control: angleControl, description: "Turn the marking relative to the case." },
     showLabel: labelToggle, caption: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", control: limits.zoom, description: "Scale the complete package and its caption." },
-    tier: { name: "Detail", control: "inline-radio", options: ["auto", "full", "simple", "silhouette"], description: "Auto follows the projected distance between leads." },
+    tier: detailControl,
   },
 })
 
 export const Playground = meta.story({
-  decorators: [(Story, { args }) => {
+  decorators: [(Story, { args, id }) => {
     const [, updateArgs] = useArgs()
     const data = settings(args)
     useEffect(() => {
-      const patch = Object.entries(data).filter(([key, value]) => args[key as keyof Controls] !== value)
-      if (patch.length) updateArgs(Object.fromEntries(patch))
-    }, [args, data, updateArgs])
+      const patch = pendingPatch(id, args, data)
+      if (Object.keys(patch).length) updateArgs(patch)
+    }, [id, args, data, updateArgs])
     return <Story args={data} />
   }],
   play: async ({ globals, canvasElement, args }) => {
@@ -149,7 +147,7 @@ export const Packages = meta.story({
 
 const zoomRows = [
   { name: "Black Pill U1", settings: initial, steps: [100, 43, 42, 25] },
-  { name: "Core746I U1", settings: { ...initial, ...icPackageExamples["Core746I U1"], angle: 315, first: "STM32F746IGT6", printAngle: 45, showLabel: false }, steps: [35, 25, 21, 20] },
+  { name: "Core746I U1", settings: { ...initial, ...icPackageExamples["Core746I U1"], angle: -45, first: "STM32F746IGT6", printAngle: 45, showLabel: false }, steps: [35, 25, 21, 20] },
 ]
 
 export const Zoom = meta.story({

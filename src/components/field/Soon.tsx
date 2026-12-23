@@ -1,7 +1,7 @@
-import { soonBounds, soonLayout, type SoonArea, type SoonColor, type SoonShape } from "../../schematic/soon"
+import { CENTRED } from "./text-baseline"
+import { soonBounds, soonLayout, type SoonArea, type SoonColor, type SoonShape, type SoonSockets } from "../../schematic/soon"
 
-export type SoonSockets = { columns: number; rows: number; inset: number; depth?: number }
-export type SoonProps = SoonArea & { sockets?: SoonSockets; assembly?: boolean; accessibleName?: string }
+export type SoonProps = SoonArea & { sockets?: SoonSockets; assembly?: boolean; name?: string }
 
 type Layout = ReturnType<typeof soonLayout>
 const ink = "var(--foreground)"
@@ -90,17 +90,17 @@ function Content({ layout }: { layout: Layout }) {
   const patterned = layout.shapes.length > 0
   const y = caption ? -font * .81 : 0
   const badgeWidth = 5.16 * font
-  return <g textAnchor="middle" dominantBaseline="central" fill={ink} fontSize={font}>
+  return <g textAnchor="middle" fill={ink} fontSize={font}>
     <rect data-badge="" x={-badgeWidth / 2} y={y - font} width={badgeWidth} height={2*font} rx={font} fill={paper} stroke="var(--border)" {...hairline} />
     <Clock x={-font * 1.4} y={y} size={font * 1.02} px={px} />
-    <text x={font * .68} y={y} fontFamily="var(--font-sans)" fontWeight={500}>soon</text>
-    {caption && <text data-caption="" y={font * 1.04} fill={patterned ? ink : shades[layout.color].text}
+    <text x={font * .68} y={y} dy={CENTRED} fontFamily="var(--font-sans)" fontWeight={500}>soon</text>
+    {caption && <text data-caption="" dy={CENTRED} y={font * 1.04} fill={patterned ? ink : shades[layout.color].text}
       stroke={patterned ? paper : shades[layout.color].fill} strokeWidth={font * (patterned ? .32 : .18)} paintOrder="stroke" fontFamily="var(--font-mono)" textLength={Array.from(caption).length * .61 * font}
       lengthAdjust="spacingAndGlyphs">{caption}</text>}
   </g>
 }
 
-export function Soon({ sockets, assembly, accessibleName, ...area }: SoonProps) {
+export function Soon({ sockets, assembly, name: accessibleName, ...area }: SoonProps) {
   const layout = soonLayout(area)
   if (assembly) {
     layout.blur = Math.min(layout.blur,sockets ? .19 : .32,Math.min(layout.width,layout.height)/14)

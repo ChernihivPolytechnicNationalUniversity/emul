@@ -1,6 +1,7 @@
+import type { Tier } from "@/schematic/detail"
 import { controlsFor } from "@/docs/component-guides"
-import { BoardPreview } from "@/docs/boards/BoardAssembly"
-import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
+import { BoardPreview } from "@/docs/BoardAssembly"
+import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import { useLayoutEffect, useRef } from "react"
@@ -13,14 +14,16 @@ import preview from "../../../.storybook/preview"
 import { SmdLed } from "./SmdLed"
 import { fieldDetail } from "./detail"
 import { useThemeName } from "./field-palette"
-import { smdLedTiers, type SmdLedTier } from "./smd-led-detail"
 
 const nanoLength = 41 * MM_PER_CELL / 75
 const colors = Object.keys(smdLedColors) as SmdLedColor[]
 const levels = [0, 1, 5, 10, 25, 50, 75, 90, 100]
+const ledBudgets: { name: Tier; budget: number }[] = [
+  { name: "full", budget: 20 }, { name: "simple", budget: 6 }, { name: "silhouette", budget: 2 },
+]
 const maxCurrent = LED_RATED_AMPS * 1000
 
-type Example = Pick<SmdLedSpec, "color" | "label" | "lengthMm" | "angle"> & { brightness: number; tier: SmdLedTier }
+type Example = Pick<SmdLedSpec, "color" | "label" | "lengthMm" | "angle"> & { brightness: number; tier: Tier }
 
 type Controls = {
   current: number
@@ -28,12 +31,12 @@ type Controls = {
   active: boolean
 } & Omit<Example, "tier"> & LabelControls & {
   zoom: number
-  tier: "auto" | SmdLedTier
+  tier: "auto" | Tier
 }
 
 function reading({ active, brightness, zoom, tier, color, angle, label, lengthMm }: Controls) {
   const cellPx = GRID * zoom / 100
-  const detail = tier === "auto" ? fieldDetail(cellPx, 1, 1).ledTier : tier
+  const detail = tier === "auto" ? fieldDetail(cellPx, 1, 1).tier("SmdLed") : tier
   const level = active ? Math.min(100, Math.max(0, brightness)) : 0
   return { cellPx, props: { color, angle, label, lengthMm, brightness: level, tier: detail } }
 }
@@ -58,7 +61,7 @@ function Preview(args: Controls) {
   const current = args.active ? Math.min(maxCurrent, Math.max(0, args.current)) : 0
   const light = ledLight(current / 1000, args.vf)
   const { cellPx, props } = reading({ ...args, current, brightness: light.level * 100 })
-  return <Sample led={props} caption={externalLabel(args.label, args)} size={GRID} scale={cellPx / MM_PER_CELL} />
+  return <Sample led={args.showLabel ? props : { ...props, label: "" }} caption={externalLabel(args.label, args)} size={GRID} scale={cellPx / MM_PER_CELL} />
 }
 
 function renderPreview(args: Controls, mcd?: number, compare = true) {
@@ -93,13 +96,13 @@ const meta = preview.meta({
     current: { name: "Current (mA)", description: "Sets the brightness while the LED is on.", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 } },
     vf: { name: "Forward voltage (V)", description: "Used with current to calculate light output.", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 } },
     color: { name: "Emission colour", description: "Change the lens tint and emitted light.", options: colors, control: "select" },
-    angle: { name: "Package angle (°)", description: "Turn the package in place.", control: { type: "number", step: 0.01 } },
+    angle: { name: "Angle (°)", description: "Turn the package in place.", control: angleControl },
     lengthMm: { name: "Body length (mm)", description: "Resize the package around its centre.", control: { type: "number", min: 0.5, max: 4, step: 0.01 } },
     showLabel: labelToggle, label: labelText, ...labelPlacement,
     active: { name: "On", description: "Switch off without losing the current setting.", control: "boolean" },
     brightness: { table: { disable: true } },
     zoom: { name: "Field zoom (%)", description: "Scale the LED body and its label together.", control: { type: "range", min: 10, max: 300, step: 1 } },
-    tier: { name: "Detail", description: "Auto follows the field zoom.", options: ["auto", ...smdLedTiers.map((tier) => tier.name)], control: "inline-radio" },
+    tier: detailControl,
   },
 })
 
@@ -204,7 +207,7 @@ export const Orientation = meta.story({
 
 function DetailRow({ zoom }: { zoom: number }) {
   const cellPx = GRID * zoom / 100
-  const tier = fieldDetail(cellPx, 1, 1).ledTier
+  const tier = fieldDetail(cellPx, 1, 1).tier("SmdLed")
   const led = { color: "green", label: "PWR", lengthMm: nanoLength, tier, brightness: 100 } as const
   const row = useRef<HTMLDivElement>(null)
   const theme = useThemeName()
@@ -253,7 +256,7 @@ export const Detail = meta.story({
   ),
   play: async ({ canvasElement }) => {
     let previous = Infinity
-    for (const { name, budget } of smdLedTiers) {
+    for (const { name, budget } of ledBudgets) {
       const row = canvasElement.querySelector(`[data-detail="${name}"]`)!
       const svg = row.querySelector("svg")!
       const cost = svg.querySelectorAll("*").length + svg.querySelectorAll("text").length
@@ -280,7 +283,7 @@ export const ArduinoNano = meta.story({
     const lamps = [...canvasElement.querySelectorAll<SVGElement>("[data-led]")]
     await expect(lamps.map((lamp) => lamp.dataset.led)).toEqual(["L", "PWR", "RXLED", "TXLED"])
     const view = canvasElement.querySelector<SVGGElement>("[data-board-view]")!
-    const tier = fieldDetail(MM_PER_CELL, view.transform.baseVal.getItem(1).matrix.a, 1).ledTier
+    const tier = fieldDetail(MM_PER_CELL, view.transform.baseVal.getItem(1).matrix.a, 1).tier("SmdLed")
     if (!args.zoom) {
       const frame = view.ownerSVGElement!.getBoundingClientRect()
       const board = view.getBoundingClientRect()

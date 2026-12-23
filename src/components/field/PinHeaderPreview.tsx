@@ -9,7 +9,7 @@ import { GRID } from "@/schematic/grid"
 import { contactNumber, orientHeader, orientPlacement, validateHeader, validHeaderSpan, type Header, type HeaderPin, type HeaderPlacement, type HeaderRotation, type Numbering } from "@/schematic/pin-header"
 import { BoardHeaderDetail } from "./OpenHeaderBoard"
 import { PinHeader } from "./PinHeader"
-import { boardHeaders, cortexDebug, headerExample, moduleHeaders, oneWire, powerBanks, servoBank, xmega, type HeaderExample } from "./pin-header-catalogue"
+import { boardHeaders, cortexDebug, headerExample, moduleHeaders, oneWire, powerBanks, servoBank, xmega, type HeaderExample } from "@/schematic/boards/pin-header-catalogue"
 
 const { POWER: power, EXT2: ext2, JTAG: jtag, I2C: i2c, ETH: eth, SAI1: sai } = examples
 const uno = headerExample(arduinoUno, "POWER")
@@ -56,7 +56,7 @@ function HeaderDemo(props: Controls) {
   const base: Header = {
     ...source, table: undefined, rowPitch, labelSide, span: invalid ? undefined : span, captionOffset:props.captionOffset,
     rowNames: names, rowNamesAt, rowNamesAcross: source.rowNamesAcross && names?.every(n => n.length === 1),
-    stagger: labels === "Inline" && props.stagger,
+    stagger: labels === "Inline" && props.stagger, shroud: undefined,
   }
   let warning
   try {
@@ -64,6 +64,10 @@ function HeaderDemo(props: Controls) {
   } catch {
     base.rowNames = source.rowNames
     warning = `Use ${source.rows.length} distinct row names, separated by commas.`
+  }
+  if (props.shroud && props.shroud !== "None") {
+    if (base.rows.length === 2) base.shroud = props.shroud
+    else warning = "Only two-row headers come with a box."
   }
   if (labels === "Table") {
     const depths = props.depths?.trim() ? props.depths.split(",").map(Number) : undefined

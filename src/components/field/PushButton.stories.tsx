@@ -1,13 +1,15 @@
-import { BoardPreview } from "@/docs/boards/BoardAssembly"
+import { partTier, type Tier } from "@/schematic/detail"
+import { BoardPreview } from "@/docs/BoardAssembly"
 import { controlsFor } from "@/docs/component-guides"
-import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
+import { pendingPatch } from "@/docs/live-args"
+import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { useComparison } from "@/docs/comparison"
 import { useState } from "react"
 import { useArgs, useEffect } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
 import { GRID } from "@/schematic/grid"
-import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
-import { buttonPackages, buttonTier, buttonWidth, type ButtonPrint, type PushButtonPackage, type PushButtonTier } from "@/schematic/push-button"
+import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
+import { buttonPackages, buttonWidth, type PushButtonPackage } from "@/schematic/push-button"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import preview from "../../../.storybook/preview"
 import { PushButton } from "./PushButton"
@@ -32,7 +34,7 @@ type Controls = LabelControls & {
   printAngle: number
   caption: string
   zoom: number
-  tier: PushButtonTier | "auto"
+  tier: Tier | "auto"
 }
 
 type SampleProps = {
@@ -40,14 +42,14 @@ type SampleProps = {
   zoom: number
   size: number
   label?: PartLabelSpec
-  mark?: ButtonPrint
+  mark?: CasePrint
   angle?: number
-  tier?: PushButtonTier
+  tier?: Tier
   pressed?: boolean
   onPressChange?: (pressed: boolean) => void
 }
 
-function Sample({ part, zoom, size, label, mark, angle = 0, tier = buttonTier(GRID * zoom / 100), pressed = false, onPressChange }: SampleProps) {
+function Sample({ part, zoom, size, label, mark, angle = 0, tier = partTier("PushButton", GRID * zoom / 100), pressed = false, onPressChange }: SampleProps) {
   const scale = GRID * zoom / 100 / MM_PER_CELL
   const { left, top, right, bottom } = partLayout(buttonWidth(part, tier), part.height, angle, tier === "full" ? label : undefined)
   const width = Math.max(size, (right - left) * scale + 12)
@@ -57,7 +59,7 @@ function Sample({ part, zoom, size, label, mark, angle = 0, tier = buttonTier(GR
   return (
     <svg width={width} height={height} viewBox={`${x} ${y} ${width / scale} ${height / scale}`}>
       <PushButton part={part} minHitSize={24 / scale} name={label?.text || mark?.first || "Push button"}
-        angle={angle} mark={mark} label={label} pressed={pressed} tier={tier} onPressChange={onPressChange} />
+        angle={angle} print={mark} label={label} value={pressed} tier={tier} onChange={onPressChange} />
     </svg>
   )
 }
@@ -73,14 +75,13 @@ const initial: Controls = {
 }
 
 const number = (min: number, max: number, step: number) => ({ type: "number", min, max, step } as const)
-const angleRange = { type: "range", min: -360, max: 360, step: 1 } as const
 const printOffset = { type: "range", min: -100, max: 100, step: 1 } as const
 const limits = {
   printX: printOffset, printY: printOffset,
-  width: number(.3, 12, .01), height: number(.3, 12, .01), angle: angleRange,
+  width: number(.3, 12, .01), height: number(.3, 12, .01), angle: angleControl,
   capWidth: number(.1, 12, .01), capHeight: number(.1, 12, .01),
-  printScale: { type: "range", min: 25, max: 100, step: 1 }, printAngle: angleRange,
-  labelSize: number(.25, 5, .05), gap: number(0, 10, .05), offset: number(-30, 30, .1), labelAngle: angleRange,
+  printScale: { type: "range", min: 25, max: 100, step: 1 }, printAngle: angleControl,
+  labelSize: number(.25, 5, .05), gap: number(0, 10, .05), offset: number(-30, 30, .1), labelAngle: angleControl,
   zoom: { type: "range", min: 10, max: 220, step: 1 },
 } as const
 
@@ -103,7 +104,7 @@ function Preview(args: Controls) {
   const part = { width, height, capWidth, capHeight, mount, leads, form, capColor: args.capColor }
   const label = externalLabel(args.caption, args)
   const mark = args.showPrint ? { first: args.first?.trim(), second: args.second?.trim(), scale: args.printScale, angle: args.printAngle, x: args.printX, y: args.printY } : undefined
-  const detail = tier === "auto" ? buttonTier(GRID * zoom / 100) : tier
+  const detail = tier === "auto" ? partTier("PushButton", GRID * zoom / 100) : tier
   const pressed = hold || down
   const common = { part, angle, pressed, label, mark, size: 214, onPressChange: setDown }
   if (!compare) return <figure data-sample="Field"><Sample {...common} size={GRID} zoom={zoom} tier={detail} /></figure>
@@ -127,8 +128,8 @@ const meta = preview.meta({
   parameters: { controls: controlsFor("PushButton") },
   args: initial,
   argTypes: {
-    width: { name: "Case width (mm)", description: "Resize the case horizontally before rotation.", control: limits.width },
-    height: { name: "Case height (mm)", description: "Resize the case vertically before rotation.", control: limits.height },
+    width: { name: "Width (mm)", description: "Resize the case horizontally before rotation.", control: limits.width },
+    height: { name: "Height (mm)", description: "Resize the case vertically before rotation.", control: limits.height },
     mount: { name: "Mount", description: "Show flat pads or drilled holes at full detail.", control: "inline-radio", options: ["SMD", "Through-hole"] },
     leads: { name: "Leads", description: "A fifth lead adds a separate ground pad on the left.", control: "inline-radio", options: [2, 4, 5] },
     angle: { name: "Angle (°)", description: "Turn the case and actuator together.", control: limits.angle },
@@ -145,20 +146,19 @@ const meta = preview.meta({
     printScale: { if: { arg: "showPrint" }, name: "Print scale (%)", description: "Scale both lines within the actuator.", control: limits.printScale },
     printAngle: { if: { arg: "showPrint" }, name: "Print angle (°)", description: "Turn the print relative to the actuator.", control: limits.printAngle },
     showLabel: labelToggle, caption: labelText, ...labelPlacement,
-    labelAngle: { ...labelPlacement.labelAngle, control: angleRange },
     zoom: { name: "Field zoom (%)", description: "Scale the case, actuator and label together.", control: limits.zoom },
-    tier: { name: "Detail", description: "Auto follows the field zoom.", control: "inline-radio", options: ["auto", "full", "simple", "silhouette"] },
+    tier: detailControl,
   },
 })
 
 export const Playground = meta.story({
-  decorators: [(Story, { args }) => {
+  decorators: [(Story, { args, id }) => {
     const [, updateArgs] = useArgs()
     const data = settings(args)
     useEffect(() => {
-      const patch = Object.entries(data).filter(([key, value]) => args[key as keyof Controls] !== value)
-      if (patch.length) updateArgs(Object.fromEntries(patch))
-    }, [args, data, updateArgs])
+      const patch = pendingPatch(id, args, data)
+      if (Object.keys(patch).length) updateArgs(patch)
+    }, [id, args, data, updateArgs])
     return <Story args={data} />
   }],
   play: async ({ globals, canvasElement, userEvent, args }) => {
@@ -217,7 +217,7 @@ export const Zoom = meta.story({
   render: () => <div className={layout}>
     {[10, 17, 42, 100, 200].map(zoom => <figure key={zoom} className="grid justify-items-center">
       <Sample part={buttonPackages.Uno} zoom={zoom} size={124} />
-      <figcaption>{zoom}%<div className="mt-1 text-muted-foreground">{buttonTier(GRID * zoom / 100)}</div></figcaption>
+      <figcaption>{zoom}%<div className="mt-1 text-muted-foreground">{partTier("PushButton", GRID * zoom / 100)}</div></figcaption>
     </figure>)}
   </div>,
   play: async ({ canvasElement }) => {

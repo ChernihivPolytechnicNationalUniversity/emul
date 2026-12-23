@@ -1,0 +1,158 @@
+import { headerGrid, type Header, type HeaderTable } from "@/schematic/pin-header"
+import type { ComponentDef } from "@/schematic/types"
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
+import type { HeaderPart, Location } from "./layout"
+
+export type HeaderExample = Header & { board: string; source: string; ref: string }
+type Legend = Pick<Header, "caption" | "captionOffset" | "shroud" | "name" | "rowNames" | "rowNamesAt" | "rowNamesAcross" | "layout" | "span" | "table" | "placement" | "labelSide">
+type Legends = Record<string, string | Legend>
+
+function pairedTable(ref: string, side: HeaderTable["side"], shared: readonly number[], labels: Record<number,string> = {}): HeaderTable {
+  const id = (n: number) => ref + "-" + n
+  const print: Record<number,string> = { 1: "3.3V", 2: "3.3V", ...labels }
+  const merge = shared.map(n => {
+    if (print[n]) print[n+1] = print[n]
+    return [id(n),id(n+1)]
+  })
+  return { side, merge, labels: Object.fromEntries(Object.entries(print).map(([n,text]) => [id(Number(n)),text])) }
+}
+
+const open746: Legends = {
+  P1: { name: "SPI", layout: "shared", rowNames: ["SPI2", "SPI1"] },
+  P2: "USART3", P3: "QUADSPI",
+  P4: { name: "I2C", layout: "shared", rowNames: ["I2C1", "I2C4"] },
+  P5: { name: "I2S", layout: "individual", rowNames: ["I2S3", "I2S2"], rowNamesAt: "Start",
+    table: pairedTable("P5","Left",[1,3,9,11,13,15],{ 9: "I2S_CLK", 11: "I2S_WS", 13: "I2S_SD", 15: "I2S_MCK" }) },
+  P6: "SDMMC", P7: "CAN1", P8: "CAN2",
+  P9: { name: "SAI1", layout: "individual", rowNames: ["SAI1_A","SAI1_B"],
+    table: pairedTable("P9","Left",[1,3,9,11,13,15],{ 9: "SAI1_SCK", 11: "SAI1_FS", 13: "SAI1_SD", 15: "SAI1_MCLK" }) },
+  P10: { name: "ULPI", layout: "individual",
+    table: { ...pairedTable("P10","Right",[1,3],{ 5: "DATA7", 7: "DATA6", 9: "DATA5", 11: "DATA4", 12: "CLK\nOUT",
+      13: "DATA3", 15: "DATA2", 17: "DATA1", 19: "DATA0" }), dividers: [["P10-18","P10-16"]] } },
+  P11: { name: "ETH", layout: "individual", rowNames: ["1","2"], rowNamesAt: "Start", rowNamesAcross: true,
+    table: pairedTable("P11","Left",[1,3],{ 7: "REF\nCLK", 8: "CRS" }) },
+  P12: { name: "8BIT FMC", layout: "individual",
+    table: pairedTable("P12","Right",[1,3],{ 6: "CE", 8: "RE", 10: "WE", 12: "R/B", 14: "A17", 16: "A16" }) },
+  P13: { name: "DCMI", layout: "individual", table: { side: "Right", labels: { "P13-1": "3.3V" } } },
+  P18: "P18", P19: "P19", P20: "P20", P21: "P21", P22: "P22", P23: "P23", P24: "P24",
+  CN1: { name: "DIGITAL", layout: "individual", table: { side: "Left", frame: "Open", depths: [2.87,2.87,1.8,1.45,2.87,3.22,4.63,3.93,2.51,1.1] } },
+  CN2: { name: "POWER", layout: "individual", span: [4,8] }, CN3: "AIN",
+  CN4: { name: "DIGITAL", layout: "individual", table: { side: "Left", frame: "Open", depths: [1.1,2.51,2.51,1.1,2.51,1.1,2.16,2.16] } },
+  CN5: "ICSP",
+}
+
+export const netduinoRows = {
+  J2: ["D7","D6","D5","D4","D3","D2","D1","D0"],
+  J4: ["SCL","SDA","AREF","GND1","D13","D12","D11","D10","D9","D8"],
+  J5: ["A0","A1","A2","A3","A4","A5"],
+  J6: ["NC","IOREF","RESET","3V3","5V","GND2","GND3","VIN"],
+}
+
+export const netduinoNames = {
+  J2: ["7", "6", "5", "4", "3", "2", "1", "0"],
+  J4: ["SC", "SD", "", "GND", "13", "12", "11", "10", "9", "8"],
+  J5: ["0", "1", "2", "3", "4", "5"],
+  J6: ["", "IOREF", "/RESET", "3V3", "5V", "GND", "GND", "VIN"],
+} satisfies Record<keyof typeof netduinoRows, string[]>
+
+function stepped(ref: keyof typeof netduinoRows, depths: number[], caption: string, captionOffset = 0): Legend {
+  const side = ref === "J4" || ref === "J2" ? "Left" : "Right"
+  const labels = Object.fromEntries(netduinoRows[ref].map((id,i) => [id,netduinoNames[ref][i] || null]))
+  return { name: ref, layout: "individual", caption, captionOffset, placement: "Side", labelSide: side, table: { side, frame: "Grid", depths, labels } }
+}
+
+const blackPill: Legends = { P1: "P1", P2: "P2", P3: "SWD" }
+
+export const legends: Record<string, Legends> = {
+  "arduino-uno": {
+    POWER: { name: "POWER", layout: "individual", table: { side: "Right", frame: "Open", merge: [["POWER-6","POWER-7"]] } },
+    AD: { name: "ANALOG IN", layout: "individual", table: { side: "Right", frame: "Open" } },
+    IOH: "DIGITAL", IOL: "DIGITAL", ICSP: "ICSP",
+  },
+  "arduino-nano": { J1: "J1", J2: "J2", J4: "ICSP" },
+  "weact-blackpill-f411": blackPill, "weact-blackpill-f401ce": blackPill, "weact-blackpill-f401cc": blackPill,
+  "stm32f4-discovery": { P1: "P1", P2: "P2" },
+  "nucleo-f429zi": { CN7: "CN7", CN8: "CN8", CN9: "CN9", CN10: "CN10" },
+  "olimex-stm32-h405": {
+    JTAG: { name: "JTAG", layout: "individual", labelSide: "Left", placement: "Side", shroud: "Left" },
+    EXT1: { name: "EXT1", layout: "individual", table: { side: "Right" } },
+    EXT2: { name: "EXT2", layout: "individual", table: { side: "Left", labels: { "EXT2-23": "+5V\nUSB" } } },
+  },
+  "netduino-plus-2": {
+    J2: stepped("J2",Array(8).fill(1.2),"Digital I/O",-3.69),
+    J4: stepped("J4",[1.2,1.2,1.2,1.65,1.2,1.2,1.2,1.2,1.2,1.2],""),
+    J5: stepped("J5",Array(6).fill(1.1),"Analog In"),
+    J6: stepped("J6",[2.75,2.75,2.75,1.65,1.65,1.65,1.65,1.65],"Power",.85),
+  },
+  "open746i-c": open746,
+}
+
+const printedNames: Record<string, Record<string, string>> = {
+  "arduino-nano": { "J1-1": "TX1→", "J1-2": "RX0←", "J2-14": "3.3V" },
+  "arduino-uno": { "POWER-8": "Vin" },
+  "nucleo-f429zi": { "CN8-5": "NRST", "CN8-7": "3V3", "CN8-9": "5V", "CN7-6": "AVDD" },
+  "open746i-c": {
+    "CN1-10": "SCL/D15", "CN1-9": "SDA/D14", "CN1-8": "AVDD", "CN1-7": "GND", "CN1-6": "SCK/D13", "CN1-5": "MISO/D12",
+    "CN1-4": "PWM/MOSI/D11", "CN1-3": "PWM/CS/D10", "CN1-2": "PWM/D9", "CN1-1": "D8",
+    "CN4-8": "D7", "CN4-7": "PWM/D6", "CN4-6": "PWM/D5", "CN4-5": "D4", "CN4-4": "PWM/D3", "CN4-3": "D2", "CN4-2": "TX/D1", "CN4-1": "RX/D0",
+    "P3-3": "D0", "P3-4": "D1", "P3-6": "CS", "P3-7": "D2", "P3-8": "D3",
+    "P7-3": "CANRX", "P7-4": "CANTX", "P8-3": "CANRX", "P8-4": "CANTX",
+    "CN5-2": "VCC", "CN5-3": "CLK", "CN5-5": "NRST",
+  },
+}
+
+export const powerRails = { ref: "P22–P24", rows: ["P23","P24","P22"] }
+
+export function headerPins(def: ComponentDef, ref: string) {
+  const ids: readonly string[] | undefined = def.id === "netduino-plus-2" ? netduinoRows[ref as keyof typeof netduinoRows] : undefined
+  return def.pins.filter(p => ids ? ids.includes(p.id) : p.connector === ref)
+}
+
+export function headerOf(def: ComponentDef, ref: string, legend: string | Legend): HeaderExample {
+  const { rows, ...geometry } = headerGrid(headerPins(def,ref))
+  const open = def.id === "open746i-c"
+  return {
+    board: def.id, source: def.name, ref, ...geometry, pitchMm: def.board ? MM_PER_CELL : undefined,
+    ...typeof legend === "string" ? { name: legend, layout: "individual" as const } : legend,
+    rows: rows.map(row => row.map(pin => {
+      const printed = printedNames[def.id]?.[pin.id]
+      if (printed) return { ...pin, label: printed }
+      if (open && pin.label === "3V3") return { ...pin, label: "3.3V" }
+      if (pin.label) return pin
+      if (pin.kind === "nc") return { ...pin, label: "NC" }
+      const rail = open && powerRails.rows.includes(ref) && row.find(p => p.label)
+      if (!rail) throw new Error(def.id + " missing legend for " + pin.id)
+      return { ...pin, label: rail.label }
+    })),
+  }
+}
+
+function railsOf(def: ComponentDef): HeaderExample {
+  const rows = powerRails.rows.map(ref => headerOf(def,ref,ref).rows[0].map(pin => pin.label === "3V3" ? { ...pin, label: "3.3V" } : pin))
+  return {
+    board: def.id, source: def.name, ref: powerRails.ref, name: "POWER",
+    layout: "strips", orientation: "Horizontal", rowNames: rows.map(row => row[0].label), rows, pitchMm: MM_PER_CELL,
+  }
+}
+
+const known = new WeakMap<ComponentDef, Map<string, HeaderExample>>()
+
+export function boardHeader(def: ComponentDef, ref: string): HeaderExample | undefined {
+  let headers = known.get(def)
+  if (!headers) known.set(def,headers = new Map())
+  const cached = headers.get(ref)
+  if (cached) return cached
+  const legend = legends[def.id]?.[ref]
+  const header = def.id === "open746i-c" && ref === powerRails.ref ? railsOf(def) : legend !== undefined ? headerOf(def,ref,legend) : undefined
+  if (header) headers.set(ref,header)
+  return header
+}
+
+export function assemblyHeader(source: ComponentDef, part: (HeaderPart | { kind:"TemporaryRibbon" }) & Location): Header {
+  const ref = part.ref.replace(/^base:/,"")
+  if (part.kind === "TemporaryRibbon") return { name:ref,layout:"individual",...headerGrid(headerPins(source,ref)) }
+  const header: Header | undefined = boardHeader(source,ref)
+  if (!header) throw Error("Unknown header "+part.ref)
+  const side = part.side ?? header.table?.side ?? header.labelSide ?? "Right"
+  return { ...header, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
+}

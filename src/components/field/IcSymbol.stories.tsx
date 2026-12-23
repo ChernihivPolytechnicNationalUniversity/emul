@@ -9,6 +9,7 @@ import preview from "../../../.storybook/preview"
 import { icCatalogue as catalogue } from "./ic-catalogue"
 import { DEFAULT_PIN_NUMBERS } from "./package-number"
 import { IcSymbol, type IcSymbolProps } from "./IcSymbol"
+import { turnControl } from "./label-controls"
 
 
 function example(custom: boolean, orientationDot: boolean): ComponentDef {
@@ -94,7 +95,7 @@ const meta = preview.meta({
     props: { table: { disable: true } },
     sim: { table: { disable: true } },
     wires: { name: "Wires", description: "Show how wires leave the package.", control: "inline-radio", options: ["none", "outward", "parallel", "mixed"] },
-    rotation: { name: "Rotation (°)", description: "Turn the body and its contacts together.", control: "inline-radio", options: [0, 90, 180, 270] },
+    rotation: { ...turnControl, description: "Turn the body and its contacts together." },
     zoom: { name: "Zoom", description: "Scale the complete symbol.", control: { type: "range", min: 0.5, max: 3, step: 0.25 } },
     textScale: { name: "Text scale", description: "Enlarge text up to the package limit.", control: { type: "range", min: 0.7, max: 2, step: 0.1 } },
     orientationDot: { table: { disable: true } },

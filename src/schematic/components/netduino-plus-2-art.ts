@@ -1,3 +1,4 @@
+import { netduinoNames } from "../boards/headers"
 import { Artwork, type BoardFrame, type Mm, type TextStyle } from "../pcb-art"
 import type { BodyShape } from "../types"
 
@@ -43,12 +44,7 @@ export const HEADER = { top: 2.54, bottom: 50.8, high: 18.796, low: 45.72, power
 export const HIGH_SHIFT = -0.4 * PITCH
 
 /** What the silkscreen prints in each header's boxes, left to right ("" for the empty AREF and NC boxes). */
-export const SILK = {
-  high: ["SC", "SD", "", "GND", "13", "12", "11", "10", "9", "8"],
-  low: ["7", "6", "5", "4", "3", "2", "1", "0"],
-  power: ["", "IOREF", "/RESET", "3V3", "5V", "GND", "GND", "VIN"],
-  analog: ["0", "1", "2", "3", "4", "5"],
-} as const
+export const SILK = { high: netduinoNames.J4, low: netduinoNames.J2, power: netduinoNames.J6, analog: netduinoNames.J5 } as const
 
 export const SOON = {
   rj45: { from: { x: -2.6, y: 6.1 }, to: { x: 15.2, y: 21.2 }, label: "RJ45 · network side" },

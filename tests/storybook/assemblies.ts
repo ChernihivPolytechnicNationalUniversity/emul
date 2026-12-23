@@ -1,4 +1,4 @@
-import { assemblyNames, partPolicy, sharedParts } from "../../src/docs/field-library"
+import { assemblyNames, partPolicy, sharedParts } from "../../src/schematic/part-library"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
 
 export const moduleModels = new Set([

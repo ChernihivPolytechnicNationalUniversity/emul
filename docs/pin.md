@@ -25,7 +25,7 @@ On the field, [PinLayer](../src/components/field/PinLayer.tsx) passes in the ori
 | Mount | Example | Behaviour |
 | --- | --- | --- |
 | Socket | Arduino Uno header | The board exposes a socket for routing and docking. Its rim stays visible when wired. |
-| Package | NE555 pin | The pin sits on the package edge. It keeps its rim without granting socket placement rules. |
+| Package | NE555 pin | The pin sits on the package edge. It keeps its rim without granting socket placement rules. The drawing is the same as a socket, so Playground offers Socket and Lead only. |
 | Lead | Resistor leg | The free end has a circle. A connected lead runs straight into the wire. |
 
 ## Connections

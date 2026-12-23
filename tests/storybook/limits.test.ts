@@ -1,8 +1,8 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { openPage, visit } from "./library"
+import { entries, openPage, readStory, visit } from "./library"
 import { revealMountedFields } from "./review"
-import { profiles } from "./part-profiles"
+import { visible } from "./parameters"
 
 let browser: Browser
 let page: Page
@@ -50,11 +50,15 @@ for (const [control, id, key, changed, original] of [
   })
 }
 
-for (const [id, profile] of Object.entries(profiles)) {
-  if (!Object.keys(profile).length) continue
+const parts = entries.filter(e => e.type === "docs" && /^Field\/(?!Symbols\/|Assemblies\/)/.test(e.title))
+for (const id of parts.map(e => e.id.slice("field-".length, -"--docs".length))) {
   it(`part standard: ${id} survives both numeric limits, an empty field, and a second edit`, async () => {
     errors.length = 0
+    await visit(page, "field-" + id + "--playground")
+    const { types, args } = await readStory(page)
     const docs = await visit(page, "field-" + id + "--docs")
+    const mounted = "printX" in types && "package" in types
+    const start = mounted ? { ...args, showLabel: true, showPrint: true, package: "Custom" } : args
     await revealMountedFields(docs)
     const preview = docs.locator(".sb-story")
     const boardSize = id === "boards-pcb" ? await page.evaluateHandle(() => {
@@ -70,8 +74,11 @@ for (const [id, profile] of Object.entries(profiles)) {
     }) : undefined
     const groups = await docs.locator(".ref-fields .ref-heading button").all()
     const seen = new Set<string>()
-    const numeric = new Map(Object.entries(profile).flatMap(([key, spec]) =>
-      typeof spec === "object" && "step" in spec ? [[key, spec] as const] : []))
+    const numeric = new Map(Object.entries(types).flatMap(([key, { control, table }]) => {
+      const { type, min, max, step = 1 } = control ?? {}
+      return (type === "number" || type === "range") && !table?.disable && visible(types, key, start) ?
+        [[key, { min, max, step, value: Number(start[key]) }] as const] : []
+    }))
     for (const group of groups.length ? groups : [null]) {
       await group?.click()
       const fields = docs.locator('.field-controls input:is([type="range"],[type="number"])')

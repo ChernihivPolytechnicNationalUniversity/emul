@@ -1,6 +1,7 @@
 import { drawsAsField } from "@/schematic/fields"
 import { partBox, printedBox } from "@/schematic/printed-text"
 import { DIR, intersects, objectPins, orientationOf, orientPin, orientOffset, placedText, UPRIGHT, unorientOffset, type Direction, type Orientation, type PlacedPin, type Point } from "@/schematic/geometry"
+import { boardLayoutOf } from "@/schematic/boards/seal"
 import { getDef } from "@/schematic/registry"
 import type { BodyShape, ComponentDef, Fill, PlacedObject } from "@/schematic/types"
 import { entersBox } from "@/schematic/wires/segment"
@@ -307,6 +308,7 @@ function groundUnder(def: ComponentDef, raw: { x: number; y: number }, pin: Plac
 }
 
 function layOut(def: ComponentDef, orientation: Orientation): readonly PinLabel[] {
+  if (boardLayoutOf(def)) return []
   const raws = def.pins.filter((pin) => pin.label && !pin.printed)
   const pins = raws.map((raw) => orientPin(raw, def, orientation))
   const level = pins.map((pin) => footprintOn(pin, pinLabelPlacement(pin.labelAt), MAX_PIN_LABEL_CELLS))

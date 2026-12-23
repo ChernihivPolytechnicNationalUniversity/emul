@@ -40,7 +40,7 @@ export const States = meta.story({
     {([2, 3] as const).flatMap(pads => [false, true].map(active =>
       <figure key={pads + String(active)}>
         <svg width={168} height={104} viewBox="-2.1 -1.3 4.2 2.6">
-          <SolderBridge {...(pads === 3 ? boot : { width: 3.15, height: 2.05 })} pads={pads} active={active} tier="full" />
+          <SolderBridge {...(pads === 3 ? boot : { width: 3.15, height: 2.05 })} pads={pads} value={active} tier="full" />
         </svg>
         <figcaption>{pads === 2 ? active ? "Closed" : "Open" : active ? "Pads 2–3" : "Pads 1–2"}</figcaption>
       </figure>))}
@@ -53,7 +53,7 @@ export const States = meta.story({
 
 export const Zoom = meta.story({
   parameters: example,
-  render: () => <DetailGallery>{detail => <SolderBridgePreview {...defaults} detail={detail} />}</DetailGallery>,
+  render: () => <DetailGallery>{tier => <SolderBridgePreview {...defaults} tier={tier} />}</DetailGallery>,
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelectorAll("[data-feature=joint]")).toHaveLength(3)
     await expect(canvasElement.querySelectorAll("[data-feature=contact]")).toHaveLength(3)

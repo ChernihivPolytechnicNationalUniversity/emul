@@ -2,7 +2,7 @@
 
 [Soon](../src/components/field/Soon.tsx) marks a reserved drawing area in a board review. Its full name is available to screen readers even when only a clock fits. The displayed marker has no terminals, action, background animation or simulation state. The status refers to the artwork. The simulator already models some of the underlying signals, including the [Discovery microphone](../tests/sim/discovery-audio.test.ts).
 
-The product owner selected B on 2026-12-22 for its footprint and upright device name. The [catalogue](../src/docs/field-library.ts) limits this marker to previews. A reservation cannot admit an unregistered part to a board or module. Placed circuits and the existing [SoonShape renderer](../src/components/field/ComponentView.tsx) are unchanged.
+The product owner selected B on 2026-12-22 for its footprint and upright device name. The [catalogue](../src/schematic/part-library.ts) limits this marker to previews. A reservation cannot admit an unregistered part to a board or module. Placed circuits and the existing [SoonShape renderer](../src/components/field/ComponentView.tsx) are unchanged.
 
 ## Presentation
 
@@ -28,7 +28,7 @@ The limit of 24 shapes is a local editor choice to keep a full preview below 40 
 
 ## Assembly drawings
 
-The [24 reserved areas](../src/docs/boards/reservations.ts) use the field palette. Rectangles and ellipses describe the housings, openings, latches, chips and shunts. A bounded socket array draws at most 80 hollow marks in a single path. They have no hit targets. The default assembly badge shows only the clock and status. A reservation has a separate optional caption. Its full service name is still available through the accessible image name.
+The [24 reserved areas](../src/schematic/boards/reservations.ts) use the field palette. Rectangles and ellipses describe the housings, openings, latches, chips and shunts. A bounded socket array draws at most 80 hollow marks in a single path. They have no hit targets. The default assembly badge shows only the clock and status. A reservation has a separate optional caption. Its full service name is still available through the accessible image name.
 
 The assembly limits blur to 0.32 drawing units, 0.19 for sockets, and one fourteenth of the short side for small details. Long strips are drawn at a reduced internal scale and enlarged as a group. The standalone editor keeps its original blur and four neutral colour choices. [Assembly tests](../tests/sim/board-reservations.test.ts) cover shape bounds, rotations, contact counts and the independent caption. In the Open assembly the [temporary P15](board-assembly.md) replaces the standalone review rectangle below.
 

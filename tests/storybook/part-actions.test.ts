@@ -56,7 +56,7 @@ it("TemporaryRibbon keeps the selected P15 signal through rotation and zoom unti
   await last.tap()
   await expect.poll(() => preview().locator("output").innerText()).toMatch(/P15-40.*TP_INT.*PD7/)
   for (const degrees of [90, 180, 270, 0]) {
-    await page.getByRole("radio", { name: degrees + "°", exact: true }).check()
+    await page.getByRole("radio", { name: String(degrees), exact: true }).check()
     await expect.poll(() => last.evaluate((pin: SVGGElement) => {
       const matrix = pin.getScreenCTM()!
       return Math.round(Math.atan2(matrix.b, matrix.a) * 180 / Math.PI + 360) % 360
@@ -252,6 +252,25 @@ it("Storybook manager: clear, reselect, operate and reset the same jumper repeat
   }
 })
 
+it("a layout chosen right after clearing the select survives the pending return to its default", async () => {
+  const story = await visit(page, "field-contacts-jumper--playground")
+  const jumper = story.locator("[data-jumper]")
+  for (const pattern of ["Dual selector", "Pair", "Power block"]) for (const delay of [0, 10, 40]) {
+    await page.evaluate(async ({ pattern, delay }) => {
+      type Channel = { emit: (event: string, update: object) => void; on: (event: string, seen: () => void) => void }
+      const channel = (window as unknown as { __STORYBOOK_ADDONS_CHANNEL__: Channel }).__STORYBOOK_ADDONS_CHANNEL__
+      let quietSince = performance.now()
+      for (const event of ["storyArgsUpdated", "resetStoryArgs", "storyRendered"]) channel.on(event, () => { quietSince = performance.now() })
+      const choose = (value?: string) => channel.emit("updateStoryArgs", { storyId: "field-contacts-jumper--playground", updatedArgs: { pattern: value } })
+      choose()
+      await new Promise(resolve => setTimeout(resolve, delay))
+      choose(pattern)
+      while (performance.now() - quietSince < 300) await new Promise(requestAnimationFrame)
+    }, { pattern, delay })
+    expect.soft(await jumper.getAttribute("data-jumper"), pattern + " after " + delay + " ms").toBe(pattern)
+  }
+})
+
 for (const [part, board, selector, attribute, held, idle] of [
   ["pushbutton", "arduino-uno", "[data-push-button]", "aria-pressed", "true", "false"],
   ["joystick", "open-board", ".joystick", "data-direction", "center", "neutral"],
@@ -384,7 +403,11 @@ it("Pin Controls: all connections affect the same terminal and repeated reset cl
     await reset()
     await expect.poll(() => terminal.locator("[data-nc]").count()).toBe(1)
     await expect.poll(() => field("label").inputValue()).toBe("")
-    expect(await field("secondaryLabel").inputValue()).toBe("")
+    await expect.poll(() => field("secondaryLabel").count()).toBe(0)
+    await field("label").fill("NRST")
+    await expect.poll(() => field("secondaryLabel").inputValue()).toBe("")
+    await reset()
+    await expect.poll(() => field("label").inputValue()).toBe("")
     expect(await state.inputValue()).toBe("Free")
     await expect.poll(() => kind.inputValue()).toBe("NC")
   }
@@ -412,14 +435,17 @@ it("BicolourLed keeps independent current, voltage and colour settings while one
   await field("onB").press("Space")
   await expect.poll(tint).toBe("#3b82f6")
   await expect.poll(levels).toEqual([0, Math.sqrt(.24 / 2.85)])
-  await field("angle").fill("37.5")
-  await expect.poll(() => led.getAttribute("transform")).toBe("rotate(37.5)")
+  await field("angle").fill("37")
+  await expect.poll(() => led.getAttribute("transform")).toBe("rotate(37)")
   await field("zoom").fill("25")
   await expect.poll(() => led.getAttribute("data-tier")).toBe("simple")
   expect(await preview().locator("[data-feature=label]").count()).toBe(0)
   await reset()
   await expect.poll(tint).toBe("#ef4444")
   await expect.poll(() => led.getAttribute("data-tier")).toBe("full")
+  await expect.poll(() => field("colorB").count()).toBe(0)
+  expect(await field("currentB").count()).toBe(0)
+  await field("onB").press("Space")
   await expect.poll(() => field("colorB").inputValue()).toBe("green")
   await expect.poll(() => field("currentB").inputValue()).toBe("5")
   expect(await led.locator("[data-pad]").count()).toBe(4)
@@ -518,7 +544,7 @@ it("Soon keeps one inert reservation across renaming, rotation and zoom without 
   await field("label").fill("Microphone")
   await expect.poll(() => area.getAttribute("aria-label")).toContain("Microphone")
   await preview().getByText("Microphone", { exact: true }).waitFor()
-  await page.locator('.field-controls input[value="90"]').check()
+  await field("angle").fill("90")
   await expect.poll(() => area.locator("g").first().getAttribute("transform")).toBe("rotate(90)")
   await field("zoom").fill("25")
   await expect.poll(() => area.getAttribute("data-tier")).toBe("simple")
@@ -559,13 +585,15 @@ it("Storybook 11 keeps a switch in sync with the rendered light before the contr
     const root = await visit(delayed, "field-indicators-bicolourled--docs")
     const toggle = root.locator('.field-controls input[name="onB"]')
     const light = root.locator(".ref-preview [data-bicolour]")
-    const voltage = root.locator('.field-controls input[name="vfB"]')
+    const width = root.locator('.field-controls input[name="width"]')
+    const body = light.locator('[data-feature="case"]')
     for (const enabled of [true, false, true, false]) {
       await toggle.press("Space")
       await expect.poll(async () => Number(await light.getAttribute("data-b")) > 0).toBe(enabled)
-      await voltage.fill(enabled ? "3.1" : "2.1")
-      await voltage.blur()
-      if (enabled) await expect.poll(async () => Number(await light.getAttribute("data-b"))).toBeCloseTo(Math.sqrt(1 / 2.85), 14)
+      await width.fill(enabled ? "3.1" : "2.1")
+      await width.blur()
+      await expect.poll(() => body.getAttribute("width")).toBe(enabled ? "3.1" : "2.1")
+      expect(Number(await light.getAttribute("data-b"))).toBeCloseTo(enabled ? Math.sqrt(.27) : 0, 14)
       expect(await toggle.isChecked()).toBe(enabled)
     }
     await expect.poll(() => delayed.evaluate(() => Reflect.get(window, "pendingControls")())).toBeGreaterThan(0)

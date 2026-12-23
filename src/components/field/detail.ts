@@ -1,9 +1,10 @@
+import { partTier, type CellDetailed, type Tier } from "@/schematic/detail"
 import { MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS } from "./pin-label"
 import { DEFAULT_TEXT_SCALE } from "./text-scale"
-import { smdLedTier, type SmdLedTier } from "./smd-led-detail"
 
 export type FieldDetail = {
-  ledTier: SmdLedTier
+  cellPx: number
+  tier: (kind: CellDetailed) => Tier
   labels: boolean
   pins: boolean
   pinMarks: boolean
@@ -28,7 +29,8 @@ export function fieldDetail(grid: number, scale: number, onScreen: number, textS
   const zoomBoost = Math.min(Math.max(1, MAX_TEXT_BOOST / textScale), Math.max(1, READABLE_LABEL_PX / chosenPx))
   const textBoost = textScale * zoomBoost
   return {
-    ledTier: smdLedTier(cellPx),
+    cellPx,
+    tier: kind => partTier(kind, cellPx),
     textScale,
     textBoost,
     pinLabelSize: Math.min(MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS * textBoost),

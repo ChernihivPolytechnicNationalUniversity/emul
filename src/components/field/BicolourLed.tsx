@@ -1,23 +1,23 @@
+import { type Tier } from "@/schematic/detail"
 import { bicolourLight, type ChannelLight } from "@/schematic/bicolour-led"
-import { lensStyle, ledAppearance, type SmdLedTier } from "./smd-led-detail"
+import { lensStyle } from "./smd-led-detail"
 import { LedLens } from "./LedLens"
 
 type BicolourLedProps = {
   width: number
   height: number
   angle: number
-  tier: SmdLedTier
+  tier: Tier
   a: ChannelLight
   b: ChannelLight
 }
 
 export function BicolourLed({ width, height, angle, tier, a, b }: BicolourLedProps) {
   const { color, level } = bicolourLight(a, b)
-  const light = ledAppearance(level)
   const span = Math.min(width / 26, height / 41)
   const radius = span * 4.8
   const placement = {
-    ...lensStyle(color, light.glow),
+    ...lensStyle(color, level),
     transform: `rotate(${angle})`,
     "data-bicolour": "",
     "data-a": a.level,
@@ -36,6 +36,6 @@ export function BicolourLed({ width, height, angle, tier, a, b }: BicolourLedPro
     ))}
     <rect data-feature="case" x={-width / 2} y={-height * .39} width={width} height={height * .78} rx={radius}
       fill="var(--secondary)" stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-    <g transform={`scale(${span})`}><LedLens light={light} /></g>
+    <g transform={`scale(${span})`}><LedLens /></g>
   </g>
 }

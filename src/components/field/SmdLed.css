@@ -22,3 +22,15 @@
   --led-rim: var(--led-color);
   --led-halo: var(--led-color);
 }
+
+.led-halo {
+  opacity: calc(0.1 * var(--led-glow) + 0.16 * var(--led-level));
+}
+
+.led-core {
+  opacity: calc(0.84 * var(--led-level));
+}
+
+[data-lit] .led-core {
+  filter: blur(2.25px);
+}

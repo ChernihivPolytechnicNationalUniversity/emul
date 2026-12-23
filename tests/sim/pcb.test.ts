@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { HOLES } from "@/schematic/components/arduino-uno-art"
-import { boardProfiles, sampleBoard, sampleShapes, shapeBoard } from "@/components/field/pcb-examples"
+import { boardProfiles, sampleBoard, sampleShapes, shapeBoard } from "@/schematic/boards/pcb-examples"
 import { cut, openingKinds, openingTier, pcb, roundedBox, through } from "@/schematic/pcb"
 
 describe("PCB profiles in millimetres", () => {

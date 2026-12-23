@@ -1,12 +1,13 @@
-import { slideShapes, type SlideCase, type SlideTier } from "@/schematic/slide-switch"
+import { type Tier } from "@/schematic/detail"
+import { slideShapes, type SlideCase } from "@/schematic/slide-switch"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import { caseInput } from "./case-input"
 
 type Props = SlideCase & {
   name: string
-  active: boolean
-  tier: SlideTier
+  value: boolean
+  tier: Tier
   angle?: number
   mirror?: boolean
   label?: PartLabelSpec
@@ -14,7 +15,7 @@ type Props = SlideCase & {
   onChange?: (active: boolean) => void
 }
 
-export function SlideSwitch({ name, active, tier, angle = 0, mirror, label, minHitSize = 0, onChange, ...part }: Props) {
+export function SlideSwitch({ name, value: active, tier, angle = 0, mirror, label, minHitSize = 0, onChange, ...part }: Props) {
   const { print } = partLayout(part.width, part.height, angle, tier === "full" ? label : undefined)
   const hitWidth = Math.max(part.width, minHitSize)
   const hitHeight = Math.max(part.height, minHitSize)

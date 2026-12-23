@@ -2,7 +2,7 @@ import preview from "../../../.storybook/preview"
 import { mountedStories } from "./MountedPreview"
 
 const stories = mountedStories("ChipCapacitor", {
-  width: 1.6, height: .9, caption: "C1", labelSize: .4, zoom: 800,
+  width: 1.6, height: .8, caption: "C1", labelSize: .4, zoom: 800,
 })
 
 const meta = preview.meta({

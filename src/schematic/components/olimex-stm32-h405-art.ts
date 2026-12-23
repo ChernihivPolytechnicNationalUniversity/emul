@@ -1,8 +1,10 @@
+import { arc, LEAD_FREE, leadFreeRoundel, ring } from "../boards/logo-shapes"
 import { Artwork, type BoardFrame, type Mm, type MmBox, type TextStyle } from "../pcb-art"
 import { PRINTED_ADVANCE_EM } from "../printed-text"
 import type { BodyShape } from "../types"
 
 export const PITCH = 2.54
+export { LEAD_FREE }
 export const MIL_MM = 0.0254
 export const BOARD_MM = { w: 60.96, h: 34.29 }
 
@@ -132,7 +134,6 @@ export const BOOT_BRIDGES = { b1: placed("bottom", BRIDGES_ON_THE_BOARD.b1), b0:
 export const USBP_E_NUDGE = 0.6
 export const USBP_E = { x0: 49.85 + USBP_E_NUDGE, x1: 50.95 + USBP_E_NUDGE, y: 5.55 }
 
-export const LEAD_FREE = { x: 20.83, y: 25.98, r: 1.9, ring: 0.24 }
 
 export const Q1 = {
   centre: { x: 45.7, y: 18.415 },
@@ -147,74 +148,6 @@ const LEGEND: TextStyle = { size: 0.55, muted: true }
 const SMALL: TextStyle = { size: 0.38, muted: true }
 const named = (style: TextStyle, extra: Partial<TextStyle>): TextStyle => ({ ...style, ...extra })
 const upward = (style: TextStyle): TextStyle => named(style, { rotate: -90 })
-
-const signedArea = (p: readonly Mm[]) => p.reduce((sum, q, i) => sum + q.x * p[(i + 1) % p.length].y - p[(i + 1) % p.length].x * q.y, 0) / 2
-const solid = (p: Mm[]) => (signedArea(p) >= 0 ? p : [...p].reverse())
-const cutOut = (p: Mm[]) => (signedArea(p) < 0 ? p : [...p].reverse())
-
-const arc = (c: Mm, r: number, from: number, to: number, steps: number): Mm[] =>
-  Array.from({ length: steps + 1 }, (_, i) => {
-    const t = from + ((to - from) * i) / steps
-    return { x: c.x + r * Math.cos(t), y: c.y + r * Math.sin(t) }
-  })
-
-const CAP_STEPS = 12
-
-function capsule(a: Mm, b: Mm, width: number): Mm[] {
-  const r = width / 2
-  const heading = Math.atan2(b.y - a.y, b.x - a.x)
-  return solid([...arc(b, r, heading - Math.PI / 2, heading + Math.PI / 2, CAP_STEPS), ...arc(a, r, heading + Math.PI / 2, heading + (3 * Math.PI) / 2, CAP_STEPS)])
-}
-
-function penStroke(art: Artwork, points: readonly Mm[], width: number) {
-  for (let i = 1; i < points.length; i++) art.polygon("mark", capsule(points[i - 1], points[i], width))
-}
-
-function ring(art: Artwork, c: Mm, outer: number, width: number) {
-  const steps = Math.max(48, Math.round(outer * 64))
-  const circle = (r: number) => arc(c, r, 0, 2 * Math.PI, steps).slice(0, -1)
-  art.polygon("mark", solid(circle(outer))).polygon("mark", cutOut(circle(outer - width)))
-}
-
-export function crossedBin(art: Artwork) {
-  const line = (points: [number,number][], width = .24) => penStroke(art,points.map(([x,y]) => ({ x,y })),width)
-  line([[-1.21,-1.76],[-.86,1.4],[.83,1.4],[1.21,-1.76]])
-  line([[-1.45,-1.76],[1.45,-1.76]])
-  line([[-1.25,-1.78],[-.88,-2.25],[-.36,-2.39],[-.34,-2.62],[.33,-2.62],[.35,-2.39],[.84,-2.25],[1.21,-1.78]])
-  line([[.05,-1.24],[.87,-1.24]],.31)
-  line([[-.86,1.4],[-.86,1.71]],.32)
-  ring(art,{ x:.8,y:1.5 },.39,.18)
-  line([[-1.95,-2.24],[1.93,1.83]],.26)
-  line([[1.95,-2.24],[-1.93,1.83]],.26)
-  art.rect("mark",-2.23,2.08,2.23,2.76)
-}
-
-export function esdOutline(art: Artwork) {
-  const line = (points: [number,number][]) => penStroke(art,points.map(([x,y]) => ({ x,y })),.22)
-  line([[0,-2.75],[3.18,2.75],[-3.18,2.75],[0,-2.75]])
-  line([[-1.12,-.81],[3.18,2.75]])
-  line([[1.61,.05],[.88,-.07],[.34,-.13],[-.21,-.1],[-.85,.07],[-1.25,.43],[-1.4,1.37],[-1.25,1.77],[-1.04,1.83],[-.94,1.7],[-.89,1.08],[-.78,.75],[-.5,.62]])
-  line([[1.92,.58],[1.49,1.02],[1.11,1.23],[.54,1.32],[.08,1.51],[-.27,1.83],[-.48,1.83],[-.58,1.57],[-.48,1.17],[-.21,.91],[.19,.73]])
-  line([[-1.17,.46],[-.72,.37],[-.35,.23]])
-}
-
-export function leadFreeRoundel(art: Artwork) {
-  const { r, ring: band } = LEAD_FREE
-  const at = (x: number, y: number): Mm => ({ x: LEAD_FREE.x + x, y: LEAD_FREE.y + y })
-  const bowl = (stem: number, top: number, bottom: number, reach: number) => {
-    const radius = (bottom - top) / 2
-    const turn = stem + reach - radius
-    return [at(stem, top), at(turn, top), ...arc(at(turn, top + radius), radius, -Math.PI / 2, Math.PI / 2, 16), at(stem, bottom)]
-  }
-  ring(art, LEAD_FREE, r, band)
-  const letter = 0.28
-  penStroke(art, [at(-0.93, -0.36), at(-0.93, 0.61)], letter)
-  penStroke(art, bowl(-0.93, -0.36, 0.16, 0.67), letter)
-  penStroke(art, [at(0.21, -0.51), at(0.21, 0.61)], letter)
-  penStroke(art, bowl(0.21, -0.01, 0.61, 0.68), letter)
-  const reach = r - band / 2
-  penStroke(art, [at(reach * Math.SQRT1_2, -reach * Math.SQRT1_2), at(-reach * Math.SQRT1_2, reach * Math.SQRT1_2)], band)
-}
 
 function leadBand(a: Artwork, x: number, y: number, tip: number, span: number) {
   const h = span / 2

@@ -1,6 +1,7 @@
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { TemporaryRibbonPreview } from "./TemporaryRibbonPreview"
+import { turnControl } from "./label-controls"
 
 const meta = preview.meta({
   title: "Field/Connectors/TemporaryRibbon",
@@ -8,8 +9,7 @@ const meta = preview.meta({
   args: { rotation: 0, zoom: 150 },
   argTypes: {
     initial: { table: { disable: true } },
-    rotation: { name: "Rotation", options: [0, 90, 180, 270], description: "Turn the connector clockwise and keep the labels upright.",
-      control: { type: "inline-radio", labels: { 0: "0°", 90: "90°", 180: "180°", 270: "270°" } } },
+    rotation: { ...turnControl, description: "Turn the connector clockwise and keep the labels upright." },
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 5, max: 600, step: 5 },
       description: "Zoom out to hide small labels while keeping the contacts selectable." },
   },

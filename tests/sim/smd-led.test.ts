@@ -1,5 +1,6 @@
+import { partTier } from "@/schematic/detail"
 import { describe, expect, it } from "vitest"
-import { smdLedTier, ledAppearance } from "@/components/field/smd-led-detail"
+import { ledAppearance } from "@/components/field/smd-led-detail"
 import { smdLed, smdLedColors, isSmdLed } from "@/schematic/smd-led"
 import { partBox } from "@/schematic/printed-text"
 import type { PartDef } from "@/schematic/types"
@@ -45,22 +46,14 @@ describe("SMD LED", () => {
   })
 
   it("uses the nominal detail thresholds on a direct zoom", () => {
-    expect.soft(smdLedTier(12)).toBe("full")
-    expect.soft(smdLedTier(11.99)).toBe("simple")
-    expect.soft(smdLedTier(5)).toBe("simple")
-    expect.soft(smdLedTier(4.99)).toBe("silhouette")
+    expect.soft(partTier("SmdLed", 12)).toBe("full")
+    expect.soft(partTier("SmdLed", 11.99)).toBe("simple")
+    expect.soft(partTier("SmdLed", 5)).toBe("simple")
+    expect.soft(partTier("SmdLed", 4.99)).toBe("silhouette")
   })
 
-  it("holds detail within the 10% dead band and handles jumps across both thresholds", () => {
-    expect.soft(smdLedTier(10.8, "full")).toBe("full")
-    expect.soft(smdLedTier(10.79, "full")).toBe("simple")
-    expect.soft(smdLedTier(4.5, "simple")).toBe("simple")
-    expect.soft(smdLedTier(4.49, "simple")).toBe("silhouette")
-    expect.soft(smdLedTier(5.49, "silhouette")).toBe("silhouette")
-    expect.soft(smdLedTier(5.5, "silhouette")).toBe("simple")
-    expect.soft(smdLedTier(13.19, "simple")).toBe("simple")
-    expect.soft(smdLedTier(13.2, "simple")).toBe("full")
-    expect.soft(smdLedTier(2.4, "full")).toBe("silhouette")
-    expect.soft(smdLedTier(24, "silhouette")).toBe("full")
+  it("has no memory: any zoom path to the same scale ends in the same drawing", () => {
+    for (const path of [[2.4, 5, 12], [192, 12], [11.99, 12], [4.99, 192, 12]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("full")
+    for (const path of [[192, 11.99], [4.99, 11.99]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("simple")
   })
 })

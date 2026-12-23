@@ -40,7 +40,7 @@ export const States = meta.story({
   render: () => <div className={gallery}>
     {[false, true].map(right => <figure key={String(right)}>
       <svg width={160} height={80} viewBox="-2 -1 4 2">
-        <ZeroOhmSelector {...footprint} right={right} zero={{ angle: 0, scale: 100 }} tier="full" />
+        <ZeroOhmSelector {...footprint} value={right} print={{ angle: 0, scale: 100 }} tier="full" />
       </svg>
       <figcaption>{right ? "Pads 2–3" : "Pads 1–2"}</figcaption>
     </figure>)}
@@ -53,7 +53,7 @@ export const States = meta.story({
 
 export const Zoom = meta.story({
   parameters: example,
-  render: () => <DetailGallery>{detail => <ZeroOhmSelectorPreview {...defaults} detail={detail} />}</DetailGallery>,
+  render: () => <DetailGallery>{tier => <ZeroOhmSelectorPreview {...defaults} tier={tier} />}</DetailGallery>,
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelectorAll("[data-feature=chip]")).toHaveLength(3)
     await expect(canvasElement.querySelectorAll("[data-feature=zero]")).toHaveLength(1)

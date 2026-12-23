@@ -44,7 +44,7 @@ it("configures a mounted button and keeps the actuator inside the case on both a
   expect(await page.locator(".ref-preview .sb-story").innerHTML()).not.toMatch(/NaN|Infinity/)
   await field("capHeight").fill("1.5")
   await expect.poll(() => feature("cap").getAttribute("height")).toBe("1.5")
-  await group("Case")
+  await group("Package")
   await field("width").fill("3")
   await expect.poll(() => feature("cap").getAttribute("width")).toBe("3")
   await group("Actuator")

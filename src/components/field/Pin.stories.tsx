@@ -2,6 +2,7 @@ import { useArgs, useEffect, useRef } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { WIRE_COLORS } from "@/schematic/wire-colors"
+import { liveArgs } from "@/docs/live-args"
 import preview from "../../../.storybook/preview"
 import { kinds, states, titles, nodeLabels } from "./pin-controls"
 import { PinPreview, PinConnections, PinElectricalRoles, PinLabels, PinDetail, PinModulePlacement, PinArduinoUno } from "./PinPreview"
@@ -16,27 +17,29 @@ const meta = preview.meta({
     kind: { name: "Contact type", description: "Choose the electrical role. Node fills empty labels with the H405 example.", options: kinds, control: { type: "select", labels: titles } },
     state: { name: "Connection", description: "Show wire ends or direct contact with a second terminal.", options: states, control: "select" },
     label: { name: "Label", description: "Clear to hide both lines.", control: "text" },
-    secondaryLabel: { name: "Secondary label", description: "Appears below the pin name. Clear to keep only the name.", control: "text" },
-    labelAt: { name: "Label side", description: "Wires leave room for the label.", options: ["left", "right", "top", "bottom"], control: "inline-radio" },
-    mount: { name: "Mount", description: "When wired, a discrete lead loses its circle. Other pins keep their rim.", options: ["Socket", "Package", "Lead"], control: "inline-radio" },
-    color: { name: "Wire colour", description: "Auto picks a colour based on the pin’s role.", options: ["Auto", ...WIRE_COLORS], control: "select" },
+    secondaryLabel: { name: "Secondary label", if: { arg: "label", truthy: true }, description: "Appears below the pin name. Clear to keep only the name.", control: "text" },
+    labelAt: { name: "Label side", if: { arg: "label", truthy: true }, description: "Wires leave room for the label.", options: ["left", "right", "top", "bottom"], control: "inline-radio" },
+    mount: { name: "Mount", description: "When wired, a discrete lead loses its circle. Other pins keep their rim.", options: ["Socket", "Lead"], control: "inline-radio" },
+    color: { name: "Wire colour", if: { arg: "state", neq: "Free" }, description: "Auto picks a colour based on the pin’s role.", options: ["Auto", ...WIRE_COLORS], control: "select" },
     zoom: { name: "Field zoom (%)", description: "Scale the terminal and its labels together.", control: { type: "range", min: 5, max: 400, step: 5 } },
   },
 })
 
 const contact = meta.story({
-  decorators: [(Story, { args }) => {
+  decorators: [(Story, { args, id }) => {
     const [, updateArgs] = useArgs()
     const previous = useRef(args.kind)
     useEffect(() => {
       const before = previous.current
       previous.current = args.kind
       if (args.kind === before) return
-      if (args.kind === "node" && !args.label && !args.secondaryLabel) updateArgs(nodeLabels)
-      if (before === "node" && args.label === nodeLabels.label && args.secondaryLabel === nodeLabels.secondaryLabel) {
+      const live = liveArgs(id, args)
+      if (live.kind !== args.kind) return
+      if (args.kind === "node" && !live.label && !live.secondaryLabel) updateArgs(nodeLabels)
+      if (before === "node" && live.label === nodeLabels.label && live.secondaryLabel === nodeLabels.secondaryLabel) {
         updateArgs({ label: "", secondaryLabel: "" })
       }
-    }, [args, updateArgs])
+    }, [id, args, updateArgs])
     return <Story />
   }],
 })

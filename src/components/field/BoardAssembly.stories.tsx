@@ -2,8 +2,9 @@ import { controlsFor } from "@/docs/component-guides"
 import { useArgs } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { BoardAssembly, Example, type Settings } from "@/docs/boards/BoardAssembly"
-import { boardSources } from "@/docs/boards/model"
+import { BoardAssembly, Example, type Settings } from "@/docs/BoardAssembly"
+import { boardSources } from "@/schematic/boards/model"
+import { turnControl } from "./label-controls"
 
 const offset = { type: "number", min: -2000, max: 2000, step: 1 } as const
 
@@ -21,8 +22,7 @@ const meta = preview.meta({
   argTypes: {
     model: { name: "Board", options: boardSources.map(b => b.id), description: "Choose a board and its processor.",
       control: { type: "select", labels: Object.fromEntries(boardSources.map(b => [b.id,b.name])) } },
-    rotation: { name: "Rotation", options: [0,90,180,270], description: "Turn the board clockwise with its contacts and cables.",
-      control: { type: "inline-radio", labels: { 0: "0°", 90: "90°", 180: "180°", 270: "270°" } } },
+    rotation: { ...turnControl, description: "Turn the board clockwise with its contacts and cables." },
     detail: { name: "Detail", options: ["Focus","All parts"], control: "inline-radio", description: "Hide small background parts as you zoom out or keep every part visible." },
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 0, max: 600, step: 5 }, description: "Set the starting scale. Zero fits the board in the preview." },
     x: { name: "Horizontal offset (px)", control: offset, description: "Move right with a positive value or left with a negative one." },

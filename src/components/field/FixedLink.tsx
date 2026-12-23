@@ -1,4 +1,6 @@
-import type { LinkShape, LinkSize, LinkTier, ZeroMark } from "@/schematic/fixed-link"
+import { CENTRED } from "./text-baseline"
+import { type Tier } from "@/schematic/detail"
+import type { LinkShape, LinkSize, ZeroMark } from "@/schematic/fixed-link"
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import { caseInput } from "./case-input"
@@ -12,14 +14,14 @@ const paint = {
 }
 
 export type FixedLinkProps = LinkSize & {
-  tier: LinkTier
+  tier: Tier
   angle?: number
   label?: PartLabelSpec
   minHitSize?: number
   onChange?: (value: boolean) => void
 }
 
-export type ChipProps = FixedLinkProps & { zero?: ZeroMark }
+export type ChipProps = FixedLinkProps & { print?: ZeroMark }
 
 type Drawing = FixedLinkProps & {
   "data-zero-ohm-selector"?: ""
@@ -57,7 +59,7 @@ export function FixedLink(props: Drawing) {
       <g transform={`scale(${mirror ? -1 : 1} 1)`}>
         {shapes.map((shape, i) => <Feature key={i} shape={shape} />)}
       </g>
-      {mark && <text data-feature="zero" className="font-mono inverse" textAnchor="middle" dominantBaseline="central"
+      {mark && <text data-feature="zero" className="font-mono inverse" textAnchor="middle" dy={CENTRED}
         transform={`translate(${mirror ? -mark.x : mark.x} 0) rotate(${mark.angle})`}
         fontSize={mark.size} fill={paint.paper}>0</text>}
       {onChange && <>

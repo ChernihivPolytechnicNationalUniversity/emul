@@ -1,43 +1,36 @@
 import { STM32F405RG } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import type { BodyShape, ComponentDef, Element, PartDef, PinDef, PinKind } from "../types"
+import { boardDef, horizontal, type BoardPart, type BoardPin } from "../boards/board-def"
+import { netduinoRows } from "../boards/headers"
+import layout from "../boards/netduino-plus-2"
+import type { ComponentDef, Element, PinKind } from "../types"
 import { LED_COLORS } from "./basic"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 import { NOT_MODELLED as ENC28J60 } from "@/sim/enc28j60"
-import { BOARD_MM, boardArt, FRAME, HEADER } from "./netduino-plus-2-art"
-import { dcJack } from "../dc-jack"
+import { dcSupply } from "../dc-jack"
 
 /**
  * Netduino Plus 2, Rev A (Secret Labs CW0034, STM32F405RGT6). Sources (docs/netduino-plus-2/
- * board-checklist.md): the Rev A schematic, the archived spec page, the Arduino Uno R3 board file
- * for the outline and header pads (Netduino publishes no drawing of its own), and a top
- * view of the board for everything else; the board drawn to scale in netduino-plus-2-art.ts.
- *
- * Scale: 1 cell = 2.54 mm. The board is 68.58 × 53.34 mm, headers along the top (digital) and
- * bottom (power, analog) as on an Uno; its left edge sits 2 cells in, for the RJ45 that stands
- * past it. The Uno's D8–SCL header is 0.06" off the 0.1" grid of the others (x = 41.656 mm for
- * D8), so its pins are rounded to the nearest cell and the header is drawn there.
+ * board-checklist.md): the Rev A schematic, the archived spec page and a top view of
+ * the board (Netduino publishes no drawing of its own).
  */
 
-/** Board millimetres (y down from the top edge) to cells. */
-const cell = (mm: { x: number; y: number }) => ({ x: Math.round((mm.x + FRAME.originX) * FRAME.cellsPerMm * 100) / 100, y: Math.round((mm.y + FRAME.originY) * FRAME.cellsPerMm * 100) / 100 })
-
-/** [pin id, label, MCU pin, x of the pad in mm (Uno R3), note] */
-type Row = [string, string, string | undefined, number, string?]
+/** [pin id, label, MCU pin, note] */
+type Row = [string, string, string?, string?]
 
 const TOP: Row[] = [
-  ["D0", "0", "PC7", 63.5, "USART6_RX"], ["D1", "1", "PC6", 60.96, "USART6_TX"], ["D2", "2", "PA3", 58.42, "USART2_RX"], ["D3", "3", "PA2", 55.88, "USART2_TX"],
-  ["D4", "4", "PB12", 53.34], ["D5", "5", "PB8", 50.8, "TIM4_CH3"], ["D6", "6", "PB9", 48.26, "TIM4_CH4"], ["D7", "7", "PA1", 45.72, "UART4_RX"],
-  ["D8", "8", "PA0", 41.656, "UART4_TX"], ["D9", "9", "PA6", 39.116], ["D10", "10", "PB10", 36.576], ["D11", "11", "PB15", 34.036, "SPI2_MOSI"],
-  ["D12", "12", "PB14", 31.496, "SPI2_MISO"], ["D13", "13", "PB13", 28.956, "SPI2_SCK"], ["GND1", "GND", undefined, 26.416], ["AREF", "AREF", undefined, 23.876, "Not connected (its box on the board is empty)"],
-  ["SDA", "SD", "PB7", 21.336, "I2C1_SDA, no pull-up on the board"], ["SCL", "SC", "PB6", 18.796, "I2C1_SCL, no pull-up on the board"],
+  ["D0", "0", "PC7", "USART6_RX"], ["D1", "1", "PC6", "USART6_TX"], ["D2", "2", "PA3", "USART2_RX"], ["D3", "3", "PA2", "USART2_TX"],
+  ["D4", "4", "PB12"], ["D5", "5", "PB8", "TIM4_CH3"], ["D6", "6", "PB9", "TIM4_CH4"], ["D7", "7", "PA1", "UART4_RX"],
+  ["D8", "8", "PA0", "UART4_TX"], ["D9", "9", "PA6"], ["D10", "10", "PB10"], ["D11", "11", "PB15", "SPI2_MOSI"],
+  ["D12", "12", "PB14", "SPI2_MISO"], ["D13", "13", "PB13", "SPI2_SCK"], ["GND1", "GND"], ["AREF", "AREF", undefined, "Not connected (its box on the board is empty)"],
+  ["SDA", "SD", "PB7", "I2C1_SDA, no pull-up on the board"], ["SCL", "SC", "PB6", "I2C1_SCL, no pull-up on the board"],
 ]
 const BOTTOM: Row[] = [
-  ["NC", "", undefined, 27.94], ["IOREF", "IOREF", undefined, 30.48, "Header 3.3 V, switched on by PB2"], ["RESET", "/RESET", undefined, 33.02, "Pulls NRST low through a transistor buffer; an MCU reset does not come back out"],
-  ["3V3", "3V3", undefined, 35.56, "Switched on by PB2 (high)"], ["5V", "5V", undefined, 38.1, "Switched on by PB2 (high)"], ["GND2", "GND", undefined, 40.64], ["GND3", "GND", undefined, 43.18], ["VIN", "VIN", undefined, 45.72, "7.5–9 V in, before D1"],
-  ["A0", "A0", "PC0", 50.8], ["A1", "A1", "PC1", 53.34], ["A2", "A2", "PC2", 55.88], ["A3", "A3", "PC3", 58.42], ["A4", "A4", "PC4", 60.96], ["A5", "A5", "PC5", 63.5],
+  ["NC", ""], ["IOREF", "IOREF", undefined, "Header 3.3 V, switched on by PB2"], ["RESET", "/RESET", undefined, "Pulls NRST low through a transistor buffer; an MCU reset does not come back out"],
+  ["3V3", "3V3", undefined, "Switched on by PB2 (high)"], ["5V", "5V", undefined, "Switched on by PB2 (high)"], ["GND2", "GND"], ["GND3", "GND"], ["VIN", "VIN", undefined, "7.5–9 V in, before D1"],
+  ["A0", "A0", "PC0"], ["A1", "A1", "PC1"], ["A2", "A2", "PC2"], ["A3", "A3", "PC3"], ["A4", "A4", "PC4"], ["A5", "A5", "PC5"],
 ]
 
 function kindOf(id: string, mcu?: string): PinKind {
@@ -47,33 +40,22 @@ function kindOf(id: string, mcu?: string): PinKind {
   return mcu || id === "RESET" ? "digital" : "nc"
 }
 
-const WIDTH = Math.ceil(cell({ x: BOARD_MM.w, y: 0 }).x)
-const HEIGHT = 22
-
 /** Every header name is printed on the board, in its box (A0–A5 as 0–5 under "Analog In"). */
-function header(rows: Row[], top: boolean): PinDef[] {
-  return rows.map(([id, label, mcu, xMm, note]) => {
-    const p = cell({ x: xMm, y: top ? HEADER.top : HEADER.bottom })
-    const y = Math.round(p.y)
-    return { id, label, x: Math.round(p.x), y, side: top ? "top" : "bottom", labelAt: top ? "bottom" : "top", kind: kindOf(id, mcu), mcu, note, printed: true } satisfies PinDef
-  })
-}
+const header = (rows: Row[], top: boolean): BoardPin[] => rows.map(([id, label, mcu, note]) =>
+  ({ id, label, side: top ? "top" : "bottom", labelAt: top ? "bottom" : "top", kind: kindOf(id, mcu), mcu, note, printed: true }))
 
-const pins: PinDef[] = [...header(TOP, true), ...header(BOTTOM, false)]
+const pins: BoardPin[] = [...header(TOP, true), ...header(BOTTOM, false)]
 
-const body: BodyShape[] = boardArt()
-
-/** Positions measured on the board (mm from its top-left corner); see netduino-plus-2-art.ts. */
 const GND = "GND1"
-const DC = dcJack({ ...cell({ x: 0, y: 45.1 }), side: "left", connector: "dc5521", mouth: 1.8, socket: { w: 6.9, d: 12.0 }, centre: "VIN", sleeve: GND, volts: "9 V" })
+const DC = dcSupply({ side: "left", connector: "dc5521", mouth: 1.8, socket: { w: 6.9, d: 12.0 }, centre: "VIN", sleeve: GND, volts: "9 V" })
 
-const parts: PartDef[] = [
+const parts: BoardPart[] = [
   DC.part,
-  { type: "led", id: "LED", label: "LED", ...cell({ x: 60.2, y: 10.45 }), color: LED_COLORS.blue.css, mcu: "PA10", printed: true },
-  { type: "led", id: "PWR", label: "PWR", ...cell({ x: 9.55, y: 33.0 }), color: LED_COLORS.white.css, mcu: "PC13", printed: true },
-  { type: "led", id: "ACT", label: "ACT", ...cell({ x: 2.7, y: 3.85 }), color: LED_COLORS.green.css, printed: true },
-  { type: "button", id: "BTN", label: "BTN", ...cell({ x: 55.45, y: 26.3 }), size: 1.3, mcu: "PB11", printed: true },
-  { type: "usb", id: "USB", label: "USB", ...cell({ x: 1.5, y: 30.7 }), side: "left", connector: "micro-b", mouth: 2.95, initial: { on: true } },
+  { type: "led", id: "LED", label: "LED", color: LED_COLORS.blue.css, mcu: "PA10", printed: true },
+  { type: "led", id: "PWR", label: "PWR", color: LED_COLORS.white.css, mcu: "PC13", printed: true },
+  { type: "led", id: "ACT", label: "ACT", color: LED_COLORS.green.css, printed: true },
+  { type: "button", id: "BTN", label: "BTN", mcu: "PB11", printed: true },
+  { type: "usb", id: "USB", label: "USB", side: "left", connector: "micro-b", mouth: 2.95, initial: { on: true } },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -177,7 +159,7 @@ const model: Element[] = [
   }),
 ]
 
-export const netduinoPlus2: ComponentDef = {
+export const netduinoPlus2: ComponentDef = boardDef(layout, {
   id: "netduino-plus-2",
   name: "Netduino Plus 2",
   board: { vendor: "Secret Labs", mcu: "STM32F405RG", mhz: 168, volts: 3.3, tags: ["Ethernet"], photo: "netduino-plus-2.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["Ethernet", "microSD", "LED", "button"] },
@@ -188,9 +170,8 @@ export const netduinoPlus2: ComponentDef = {
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
-  width: WIDTH,
-  height: HEIGHT,
-  body,
+  headers: Object.fromEntries(Object.entries(netduinoRows).map(([ref, ids]) => [ref, horizontal(ids)])),
+  soon: ["RJ45 · network side", "MicroSD card", "J7 Mini JTAG"],
   pins,
   parts,
   model,
@@ -223,7 +204,7 @@ export const netduinoPlus2: ComponentDef = {
     //   comparator (both sources feed +5V), the MiniJTAG header
     // Source: Secret Labs CW0034 Rev A schematic; Arduino Uno R3 board file for the outline
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [netduinoPlus2]

@@ -1,10 +1,11 @@
+import { partTier } from "@/schematic/detail"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { SolderBridge } from "@/components/field/SolderBridge"
 import { ZeroOhmLink } from "@/components/field/ZeroOhmLink"
 import { ZeroOhmSelector } from "@/components/field/ZeroOhmSelector"
-import { bridgeShapes, fixedLinkTier, linkShapes, selectorShapes, zeroPrint } from "@/schematic/fixed-link"
+import { bridgeShapes, linkShapes, selectorShapes, zeroPrint } from "@/schematic/fixed-link"
 import { rotatedSize } from "@/schematic/part-label"
 
 const tiers = ["full", "simple", "silhouette"] as const
@@ -16,11 +17,11 @@ const zero = { angle: 0, scale: 100 }
 describe("Open746I-C H6–H12, Nucleo SB7 and H405 BOOT", () => {
   it("keeps the studio's tier boundaries on both sides of each transition", () => {
     const zoom = [0, 4.99, 5, 5.99, 6, 9.99, 10, 13.99, 14, 100]
-    expect.soft(zoom.map(px => fixedLinkTier("selector", px))).toEqual([
+    expect.soft(zoom.map(px => partTier("ZeroOhmSelector", px))).toEqual([
       "silhouette", "silhouette", "silhouette", "silhouette", "simple", "simple", "simple", "simple", "full", "full",
     ])
-    for (const kind of ["link", "solder"] as const) {
-      expect.soft(zoom.map(px => fixedLinkTier(kind, px))).toEqual([
+    for (const kind of ["ZeroOhmLink", "SolderBridge"] as const) {
+      expect.soft(zoom.map(px => partTier(kind, px))).toEqual([
         "silhouette", "silhouette", "simple", "simple", "simple", "simple", "full", "full", "full", "full",
       ])
     }
@@ -53,7 +54,7 @@ describe("Open746I-C H6–H12, Nucleo SB7 and H405 BOOT", () => {
       }
       expect.soft(off.some(s => s.role === "chip" || s.role === "termination")).toBe(false)
       for (const fitted of [false, true]) {
-        const svg = renderToStaticMarkup(createElement(ZeroOhmLink, { ...link, tier, fitted, zero, angle: 90 }))
+        const svg = renderToStaticMarkup(createElement(ZeroOhmLink, { ...link, tier, value: fitted, print: zero, angle: 90 }))
         expect.soft(svg.includes(">0</text>")).toBe(fitted && tier === "full")
         expect.soft(svg).toContain('data-pair="' + (fitted ? "1-2" : "open") + '"')
         expect.soft(svg).toContain("rotate(90)")
@@ -73,7 +74,7 @@ describe("Open746I-C H6–H12, Nucleo SB7 and H405 BOOT", () => {
       expect.soft(open).not.toEqual(bridgeShapes(link, 2, true, tier))
       for (const pads of [2, 3] as const) for (const active of [false, true]) {
         const pair = pads === 3 ? active ? "2-3" : "1-2" : active ? "1-2" : "open"
-        const svg = renderToStaticMarkup(createElement(SolderBridge, { ...boot, pads, active, tier, mirror: true }))
+        const svg = renderToStaticMarkup(createElement(SolderBridge, { ...boot, pads, value: active, tier, mirror: true }))
         expect.soft(svg).toContain('data-pair="' + pair + '"')
         expect.soft(svg).not.toMatch(/data-shunt|data-pin|data-post|tabindex|>0<|NaN|Infinity/)
       }
@@ -91,7 +92,7 @@ describe("Open746I-C H6–H12, Nucleo SB7 and H405 BOOT", () => {
       }
     }
     for (const tier of tiers) for (const right of [false, true]) {
-      const svg = renderToStaticMarkup(createElement(ZeroOhmSelector, { ...selector, tier, right, mirror: true, zero }))
+      const svg = renderToStaticMarkup(createElement(ZeroOhmSelector, { ...selector, tier, value: right, mirror: true, print: zero }))
       expect.soft(svg).toContain('data-pair="' + (right ? "2-3" : "1-2") + '"')
       expect.soft(svg.includes(">0</text>")).toBe(tier === "full")
       expect.soft(svg).not.toMatch(/data-post|data-pin|tabindex|NaN|Infinity/)

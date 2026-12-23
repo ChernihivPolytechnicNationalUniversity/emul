@@ -1,5 +1,7 @@
-import { icBanks, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec, type IcPackageTier, type IcPrint } from "@/schematic/ic-package"
-import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
+import { CENTRED } from "./text-baseline"
+import { type Tier } from "@/schematic/detail"
+import { icBanks, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
+import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 
 const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
@@ -10,12 +12,12 @@ const edges = [-1, 1]
 
 type IcPackageProps = {
   part: IcPackageSpec
-  tier: IcPackageTier
+  tier: Tier
   name: string
   angle?: number
   mirror?: boolean
   label?: PartLabelSpec
-  mark?: IcPrint
+  print?: CasePrint
 }
 
 function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
@@ -23,7 +25,7 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
   const full = tier === "full"
   const size = Math.min(w, h)
   const fill = finishes[color]
-  const index = <circle data-feature="index" cx={-.29*w} cy={-.29*h} r={.033*size} fill={lead} />
+  const index = <circle data-feature="index" cx={(layout === "Two sides" ? .29 : -.29)*w} cy={-.29*h} r={.033*size} fill={lead} />
   if (tier === "silhouette") return <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.05*size} fill={fill} />
   if (layout === "DIP socket") {
     const pitch = icPackagePitch(part)
@@ -50,18 +52,19 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
           rx={size*.018} fill={dpak?metal:lead} stroke={dpak?lead:rim} vectorEffect="non-scaling-stroke" />
       }) : <rect data-feature="bank" x={-w*.43} y={h*.24} width={w*.86} height={h*.26} fill={metal} />}
       <rect data-feature="case" x={-w/2} y={h*(dpak?-.3605:-.255)} width={w} height={h*(dpak?.625:.51)} rx={size*.05} fill={fill} stroke={rim} vectorEffect="non-scaling-stroke" />
-      <circle data-feature="index" cx={-.29*w} cy={-.14*h} r={.033*size} fill={lead} />
+      <circle data-feature="index" cx={-.29*w} cy={.14*h} r={.033*size} fill={lead} />
     </>
   }
   const bare = layout === "Leadless"
   const four = layout !== "Two sides"
-  const inset = size * (bare ? .08 : full ? .234 : .218)
+  const reach = size * (bare ? .08 : full ? .234 : .218)
+  const inset = layout === "Four sides" ? Math.min(2,reach) : reach
   const width = w - (four ? inset : 0), height = h - inset
   return <>
     {icBanks(part).map(({ count, angle, pitch, edge }) => full ?
       <g key={angle} transform={`rotate(${angle})`}>
         {Array.from({ length: count }, (_, i) =>
-          <rect key={i} data-feature="lead" x={(i-(count-1)/2-.29)*pitch} y={-edge} width={pitch*.58} height={size*(bare?.045:.122)} rx={.012*size} fill={lead} />
+          <rect key={i} data-feature="lead" x={(i-(count-1)/2-.29)*pitch} y={-edge} width={pitch*.58} height={bare ? size*.045 : inset*.52} rx={.012*size} fill={lead} />
         )}
       </g> :
       <rect key={angle} data-feature="bank" transform={`rotate(${angle})`} x={-count*pitch/2} y={-edge} width={count*pitch} height={inset/2} rx={.024*size} fill={metal} />
@@ -72,7 +75,7 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
   </>
 }
 
-export function IcPackage({ name, part, tier, angle = 0, mirror = false, mark, label }: IcPackageProps) {
+export function IcPackage({ name, part, tier, angle = 0, mirror = false, print: mark, label }: IcPackageProps) {
   const { width, height } = icPackageSize(part)
   const { print } = partLayout(width, height, angle, tier === "full" ? label : undefined)
   const stamp = tier === "full" && mark ? icPackagePrint(part, mark) : null
@@ -82,7 +85,7 @@ export function IcPackage({ name, part, tier, angle = 0, mirror = false, mark, l
       <g transform={`scale(${mirror ? -1 : 1} 1)`}><Housing part={part} tier={tier} /></g>
       {stamp && <g transform={`translate(${stamp.x} ${stamp.y}) rotate(${stamp.angle})`}>
         {stamp.lines.map((line, i) => <text key={i} data-feature="print" y={(i-(stamp.lines.length-1)/2)*stamp.size*1.14}
-          className={inverse ? "font-mono mono inverse" : "font-mono mono"} fontSize={stamp.size} textAnchor="middle" dominantBaseline="central"
+          className={inverse ? "font-mono mono inverse" : "font-mono mono"} fontSize={stamp.size} textAnchor="middle" dy={CENTRED}
           fill={inverse ? "var(--background)" : "var(--foreground)"}>{line}</text>)}
       </g>}
     </g>

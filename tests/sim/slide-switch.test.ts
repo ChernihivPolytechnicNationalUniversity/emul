@@ -1,6 +1,7 @@
+import { partTier } from "@/schematic/detail"
 import { expect, it } from "vitest"
 import { open746ic } from "@/schematic/components/open746i-c"
-import { slidePackages, slideShapes, slideTier } from "@/schematic/slide-switch"
+import { slidePackages, slideShapes } from "@/schematic/slide-switch"
 
 for (const [id, width, height, pins, angle, initial] of [
   ["S2", 8.7, 3.9, 6, 270, false], ["BOOT", 8.8, 3.6, 6, 0, true], ["SW1", 13.3, 5, 8, 270, true],
@@ -10,7 +11,7 @@ for (const [id, width, height, pins, angle, initial] of [
     if (part.type !== "switch" || !part.throws) throw new Error(id)
     expect.soft(part.initial?.on ?? false).toBe(initial)
     const spec = slidePackages[id]
-    expect.soft(spec).toEqual({ width, height, pins, angle })
+    expect.soft(spec).toEqual({ width, height, pins })
     for (const tier of ["full", "simple", "silhouette"] as const) {
       const a = slideShapes(spec, false, tier), b = slideShapes(spec, true, tier)
       const grip = (shapes: typeof a) => shapes.find(s => s.role === "grip")!
@@ -28,7 +29,7 @@ for (const [id, width, height, pins, angle, initial] of [
   })
 }
 it("keeps the studio switch detail thresholds and rejects invented packages", () => {
-  expect([4.9, 5, 9.99, 10].map(slideTier)).toEqual(["silhouette", "simple", "simple", "full"])
+  expect([4.9, 5, 9.99, 10].map(px => partTier("SlideSwitch",px))).toEqual(["silhouette", "simple", "simple", "full"])
   for (const patch of [{ pins: 7 }, { width: NaN }, { height: 0 }, { pins: 4 }]) {
     expect(() => slideShapes({ ...slidePackages.S2, ...patch }, false, "full")).toThrow()
   }

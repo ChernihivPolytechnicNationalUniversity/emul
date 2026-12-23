@@ -1,3 +1,4 @@
+import { partTier } from "@/schematic/detail"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -5,7 +6,7 @@ import { Soon, type SoonProps } from "@/components/field/Soon"
 import { SOON_BLUR_CELLS } from "@/components/field/body-paint"
 import { shapeAt } from "@/components/field/soon-gesture"
 import { decodeSoonDrawing, encodeSoonDrawing } from "@/docs/soon-drawing"
-import { soonLayout, soonTier } from "@/schematic/soon"
+import { SOON_SHAPE_LIMIT, soonLayout } from "@/schematic/soon"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 
 const standard = { width: 16.3, height: 15.4, angle: 0, label: "Ethernet", pxPerMm: 24 / 2.54 } as const
@@ -99,7 +100,7 @@ describe("Soon reserves layout space independently of the simulated circuit", ()
     const input = { ...shape, color: "url(#foreign)", onClick: "bad()", href: "unsafe" }
     const markup = render({ shapes: [input] } as unknown as SoonProps)
     expect(markup).toBe(render({ shapes: [{ ...shape, x1: 0, x2: 100 }] }))
-    expect(render({ shapes: Array(1000).fill(shape) }).match(/data-figure=/g)).toHaveLength(24)
+    expect(render({ shapes: Array(1000).fill(shape) }).match(/data-figure=/g)).toHaveLength(SOON_SHAPE_LIMIT)
   })
 
   it("round trips every editable coordinate and colour through a Storybook-safe argument", () => {
@@ -115,7 +116,7 @@ describe("Soon reserves layout space independently of the simulated circuit", ()
   })
 
   it("keeps the existing field thresholds and drops small lettering before the status symbol", () => {
-    expect([0, 4.99, 5, 11.99, 12, 24].map(soonTier)).toEqual(["silhouette", "silhouette", "simple", "simple", "full", "full"])
+    expect([0, 4.99, 5, 11.99, 12, 24].map(px => partTier("Soon",px))).toEqual(["silhouette", "silhouette", "simple", "simple", "full", "full"])
     const full = render({ tier: "full" })
     const simple = render({ tier: "simple" })
     const tiny = render({ tier: "silhouette" })

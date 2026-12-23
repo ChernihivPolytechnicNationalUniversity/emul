@@ -1,9 +1,13 @@
-import { rotatedSize } from "./part-label.ts"
+import { type Tier } from "./detail.ts"
+import { printLines, printScale, rotatedSize, type CasePrint } from "./part-label.ts"
+
+export const buttonColors = { Ink: "var(--foreground)", Blue: "var(--button-cap-blue)", Ivory: "var(--button-cap-ivory)" } as const
+export type ButtonColor = keyof typeof buttonColors
 
 export type PushButtonPackage = {
   width: number
   height: number
-  capColor?: "Ink" | "Blue" | "Ivory"
+  capColor?: ButtonColor
   capWidth: number
   capHeight: number
   mount?: "SMD" | "Through-hole"
@@ -28,43 +32,29 @@ export const buttonPackages = {
   Core746I: tactile(6.25, 3.65, 2, 2.65, 1.5, "rectangular"),
 }
 
-export type PushButtonTier = "full" | "simple" | "silhouette"
-
-export function buttonTier(cellPx: number): PushButtonTier {
-  return cellPx >= 10 ? "full" : cellPx >= 4 ? "simple" : "silhouette"
-}
-
-export type ButtonPrint = {
-  first: string
-  second: string
-  x?: number
-  y?: number
-  scale: number
-  angle: number
-}
-
 const padWidth = (part: PushButtonPackage) => Math.min(part.width, part.height) * .2
 
-export function buttonWidth(part: PushButtonPackage, tier: PushButtonTier) {
+export function buttonWidth(part: PushButtonPackage, tier: Tier) {
   return part.width + (tier === "full" && part.mount ? 2 * padWidth(part) : 0)
 }
 
 const travel = .82
 
-export function buttonPrint(part: PushButtonPackage, mark: ButtonPrint, pressed: boolean) {
-  const lines = [mark.first, mark.second].filter(Boolean)
-  const text = rotatedSize(Math.max(1, ...lines.map(line => line.length * .65)), lines.length * 1.2, mark.angle)
+export function buttonPrint(part: PushButtonPackage, mark: CasePrint, pressed: boolean) {
+  const lines = printLines(mark)
+  const { angle = 0, scale: percent = printScale } = mark
+  const text = rotatedSize(Math.max(1, ...lines.map(line => line.length * .65)), lines.length * 1.2, angle)
   const fit = Math.min(part.capWidth / text.width, part.capHeight / text.height)
   const inset = part.form === "round" ? Math.SQRT1_2 : .88
   const scale = pressed ? travel : 1
-  const size = fit * inset * mark.scale / 100 * scale
+  const size = fit * inset * percent / 100 * scale
   const room = (length: number, extent: number) => Math.max(0, length * inset * scale - extent * size) / 2
   const x = room(part.capWidth, text.width) * (mark.x ?? 0) / 100
   const y = room(part.capHeight, text.height) * (mark.y ?? 0) / 100
-  return { lines, angle: mark.angle, size, x, y }
+  return { lines, angle, size, x, y }
 }
 
-export function buttonShapes(part: PushButtonPackage, tier: PushButtonTier, pressed: boolean) {
+export function buttonShapes(part: PushButtonPackage, tier: Tier, pressed: boolean) {
   const { width, height, capWidth, capHeight, form, leads } = part
   if (![width, height, capWidth, capHeight].every(n => Number.isFinite(n) && n > 0) ||
       capWidth > width || capHeight > height || ![2, 4, 5].includes(leads)) {
@@ -114,9 +104,8 @@ export function buttonShapes(part: PushButtonPackage, tier: PushButtonTier, pres
   }
   const scale = pressed ? travel : 1
   const radius = round ? Math.min(capWidth, capHeight) / 2 : Math.min(span * .055, Math.min(capWidth, capHeight) * .16)
-  const paint = { Ink: "var(--foreground)", Blue: "var(--button-cap-blue)", Ivory: "var(--button-cap-ivory)" }
   const color = part.capColor ?? "Ink"
-  if (!Object.hasOwn(paint, color)) throw new RangeError("Unknown actuator colour")
-  shapes.push(feature("cap", 0, 0, capWidth * scale, capHeight * scale, radius * scale, paint[color], color === "Ivory" ? "var(--muted-foreground)" : "none"))
+  if (!Object.hasOwn(buttonColors, color)) throw new RangeError("Unknown actuator colour")
+  shapes.push(feature("cap", 0, 0, capWidth * scale, capHeight * scale, radius * scale, buttonColors[color], color === "Ivory" ? "var(--muted-foreground)" : "none"))
   return shapes
 }

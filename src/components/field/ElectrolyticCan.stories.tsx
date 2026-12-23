@@ -2,7 +2,7 @@ import preview from "../../../.storybook/preview"
 import { mountedStories } from "./MountedPreview"
 
 const stories = mountedStories("ElectrolyticCan", {
-  width: 6.3, angle: 270, first: "47", second: "25V", caption: "PC1", labelSize: 1.5, zoom: 200,
+  width: 6.6, angle: 270, first: "47", second: "25V", caption: "PC1", labelSize: 1.5, zoom: 200,
 })
 
 const meta = preview.meta({

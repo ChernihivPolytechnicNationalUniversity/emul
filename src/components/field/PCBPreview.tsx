@@ -1,13 +1,13 @@
-import { BoardPreview } from "@/docs/boards/BoardAssembly"
+import { BoardPreview } from "@/docs/BoardAssembly"
 import { useRef, useState } from "react"
 import { useElementSize } from "@/hooks/use-element-size"
-import { profiles } from "@/docs/boards/profile"
+import { profiles } from "@/schematic/boards/profile"
 import { MM_PER_CELL as PITCH } from "@/schematic/usb-connectors"
 import { GRID } from "@/schematic/grid"
 import { cut, openingKinds, pcb, roundedBox, type OpeningKind, type PcbProfile } from "@/schematic/pcb"
 import { dotGridPosition, dotGridStyle } from "./dot-grid"
 import { PCB } from "./PCB"
-import { boardProfiles, sample, sampleBoard, sampleShapes } from "./pcb-examples"
+import { boardProfiles, sample, sampleBoard, sampleShapes } from "@/schematic/boards/pcb-examples"
 
 function Grid({ profile, px, selected, available = 0, onSelectionChange }: {
   profile: PcbProfile
@@ -23,7 +23,7 @@ function Grid({ profile, px, selected, available = 0, onSelectionChange }: {
   const top = 12
   return <div className="relative mx-auto grid shrink-0 justify-items-center bg-background"
     style={{ width, height, paddingTop: top, backgroundImage: dots.backgroundImage, backgroundSize: dots.backgroundSize, backgroundPosition: dotGridPosition(dots, left, top) }}>
-    <PCB profile={profile} pxPerMm={px} selected={selected} onSelectionChange={onSelectionChange} />
+    <PCB profile={profile} pxPerMm={px} selected={selected} onSelect={onSelectionChange} />
   </div>
 }
 

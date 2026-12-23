@@ -28,11 +28,15 @@ Use the [part standard](part-standard.md) before adding a component, variant or 
 | Field / Boards / BoardLine, BoardLogo and BoardText | [Background marks](silkscreen.md) including logos, group headings and contact plates |
 | Field / Contacts / Jumper | [Removable caps](jumper.md) and their posts |
 | Field / Contacts | [SolderBridge](solder-bridge.md), [ZeroOhmLink and ZeroOhmSelector](zero-ohm.md) |
-| Field / Controls | [PushButton](push-button.md), [Joystick](joystick.md) and [SlideSwitch](slide-switch.md) |
+| Field / Controls | [PushButton](push-button.md), [Joystick](joystick.md), [SlideSwitch](slide-switch.md), [Trimmer](trimmer.md), [PushEncoder](push-encoder.md) and [MembraneKey](membrane-keypad.md) |
 | Field / Passives | [ChipCapacitor, ChipResistor, ElectrolyticCan, FerriteBead, Inductor, PolarisedCapacitor, ResistorArray, TantalumCapacitor and Transformer](mounted-parts.md) |
 | Field / Protection | [EsdSuppressor, Fuse and Varistor](mounted-parts.md) |
 | Field / Semiconductors | [ChipDiode and Transistor](mounted-parts.md) |
-| Field / Sensors | [Accelerometer](mounted-parts.md) |
+| Field / Sensors | [Accelerometer](mounted-parts.md), [SealedProbe](sealed-probe.md) and [UltrasonicTransducer](ultrasonic-transducer.md) |
+| Field / Displays | [DisplayPanel](display-panel.md) |
+| Field / Mechanical | [InstrumentCase](instrument-case.md) and [Membrane](membrane-keypad.md) |
+| Field / Connectors / FfcTail | [Flat cable of a display](ffc-tail.md) |
+| Field / Indicators / AddressableLed | [Addressable LED packages](addressable-led.md) |
 | Field / Timing | [Crystal and resonator housings](mounted-parts.md) |
 | Field / Packages / IcPackage | [IC housings and terminals](ic-package.md) |
 | Field / Contacts, Connectors, Indicators and further functional groups | One component page per shared part, including examples of that part on real devices |
@@ -41,7 +45,7 @@ Use the [part standard](part-standard.md) before adding a component, variant or 
 | Field / Assemblies / BoardAssembly | [Ten board models in eight interactive layouts](board-assembly.md) |
 | [Guides / Board and module assembly](http://localhost:6006/?path=/docs/guides-board-and-module-assembly--docs) | A task that spans several component pages |
 
-The [Field library](../src/docs/field-library.ts) reserves the two assembly names. The [sidebar order](../.storybook/main.ts) uses [nested title groups](https://storybook.js.org/docs/api/main-config/main-config-story-sorts). The directory lists only published components. Publish each assembly page with its first reviewed layout. A PinHeader shown on a keypad remains a PinHeader example. A complete keypad belongs under ModuleAssembly.
+The [Field library](../src/schematic/part-library.ts) reserves the two assembly names. The [sidebar order](../.storybook/main.ts) uses [nested title groups](https://storybook.js.org/docs/api/main-config/main-config-story-sorts). The directory lists only published components. Publish each assembly page with its first reviewed layout. A PinHeader shown on a keypad remains a PinHeader example. A complete keypad belongs under ModuleAssembly.
 
 [Atlassian's composition guide](https://atlassian.design/get-started/develop/composition) describes reusing existing components. [Storybook's multi-component stories](https://storybook.js.org/docs/writing-stories/stories-for-multiple-components) support showing the result together. Controls apply to the parent args. Keep part-specific controls on the part page. Give the assembly one Playground for choosing a model and one example per distinct layout. Models sharing that layout can share the example. State limitations in Usage.
 
@@ -67,7 +71,7 @@ Keep printing on a moving actuator separate from a label beside the case. Give t
 
 The [manager addon](../.storybook/manager.ts) and Docs restore a cleared selection before Storybook handles the change. The [manager API](https://storybook.js.org/docs/addons/addons-api) supplies the current story. In Storybook 11.0.5 the empty option has no value attribute. Keep the browser checks when upgrading. The light and dark Vitest configurations enable the exercise global for scripted input. Public previews and visual tests use the resting state.
 
-Use [standalone MDX](https://storybook.js.org/docs/writing-docs/mdx) for the directory, foundations and task guides. Each has a single heading, an introduction and the sections listed in the [reviewed text](../tests/storybook/approved-text.json). Keep links specific to the task and preserve the active theme. This follows the separation of role, example and usage in [Atlassian typography](https://atlassian.design/foundations/typography), [Atlassian color](https://atlassian.design/foundations/color) and [Carbon themes](https://www.carbondesignsystem.com/building-blocks/foundations/themes/overview).
+Use [standalone MDX](https://storybook.js.org/docs/writing-docs/mdx) for the directory, foundations and task guides. Each has a single heading, an introduction and the sections checked by the [page test](../tests/storybook/pages.test.ts). Keep links specific to the task and preserve the active theme. This follows the separation of role, example and usage in [Atlassian typography](https://atlassian.design/foundations/typography), [Atlassian color](https://atlassian.design/foundations/color) and [Carbon themes](https://www.carbondesignsystem.com/building-blocks/foundations/themes/overview).
 
 ## Text and presentation
 

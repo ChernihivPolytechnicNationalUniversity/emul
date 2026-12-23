@@ -1,7 +1,8 @@
 import { ATMEGA328P } from "@/mcu/avr/chip"
 import { BoardIcon } from "../icons"
-import type { ComponentDef, Element, ModelElement, PartDef, PinDef, PinKind } from "../types"
-import { boardArt, FRAME, ICSP, ICSP_SHIFT, IOH_SHIFT, JACK, PARTS, PITCH, ROWS } from "./arduino-uno-art"
+import layout from "../boards/arduino-uno"
+import { boardDef, count, horizontal, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import type { ComponentDef, Element, ModelElement, PinKind } from "../types"
 import { avrFields, avrMcuModel, AVR_ALT } from "./avr-chip"
 import { LED_COLORS } from "./basic"
 import { RESONATOR_STARTUP } from "./clock"
@@ -9,8 +10,7 @@ import { MF_MSMF } from "./polyfuse"
 import { LP2985_33_GQ, lp2985Element, ncp1117Element } from "./power-ics"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
-import { usbPort } from "../usb-connectors"
-import { dcJack } from "../dc-jack"
+import { dcSupply } from "../dc-jack"
 
 /**
  * Arduino UNO Rev3 (A000066), from the Rev3e schematic and Eagle files (UNO-TH_Rev3e, 06/03/19),
@@ -84,8 +84,6 @@ const ICSP_ROWS: [number, string, string?][] = [
   [6, "GND"],
 ]
 
-const cell = (mm: { x: number; y: number }) => ({ x: Math.round((mm.x + FRAME.originX) * FRAME.cellsPerMm * 100) / 100, y: Math.round((mm.y + FRAME.originY) * FRAME.cellsPerMm * 100) / 100 })
-
 function kindOf(label: string, mcu?: string): PinKind {
   if (label === "NC") return "nc"
   if (label === "GND") return "gnd"
@@ -95,21 +93,14 @@ function kindOf(label: string, mcu?: string): PinKind {
 }
 
 type Strip = "IOH" | "IOL" | "POWER" | "AD"
-const STRIPS: Record<Strip, { rows: Row[]; at: { x: number; y: number; step: number }; shift: number; top: boolean }> = {
-  IOH: { rows: IOH, at: ROWS.ioh, shift: IOH_SHIFT, top: true },
-  IOL: { rows: IOL, at: ROWS.iol, shift: 0, top: true },
-  POWER: { rows: POWER, at: ROWS.power, shift: 0, top: false },
-  AD: { rows: AD, at: ROWS.ad, shift: 0, top: false },
-}
 
-const strip = (name: Strip): PinDef[] => {
-  const s = STRIPS[name]
-  return s.rows.map(([pin, label, mcu, note]) => ({
+const strip = (name: Strip, rows: Row[]): BoardPin[] => {
+  const top = name === "IOH" || name === "IOL"
+  return rows.map(([pin, label, mcu, note]) => ({
     id: `${name}-${pin}`,
     label,
-    ...cell({ x: s.at.x + (pin - 1) * s.at.step + s.shift, y: s.at.y }),
-    side: s.top ? "top" : "bottom",
-    labelAt: s.top ? "bottom" : "top",
+    side: top ? "top" : "bottom",
+    labelAt: top ? "bottom" : "top",
     kind: kindOf(label, mcu),
     mcu,
     fn: mcu ? AVR_ALT[mcu] : undefined,
@@ -120,12 +111,11 @@ const strip = (name: Strip): PinDef[] => {
   }))
 }
 
-const icsp: PinDef[] = ICSP_ROWS.map(([pin, label, mcu]) => {
+const icsp: BoardPin[] = ICSP_ROWS.map(([pin, label, mcu]) => {
   const outer = pin % 2 === 0
   return {
     id: `ICSP-${pin}`,
     label,
-    ...cell({ x: ICSP.x[outer ? 1 : 0] + ICSP_SHIFT, y: ICSP.y[Math.floor((pin - 1) / 2)] }),
     side: outer ? "right" : "left",
     labelAt: outer ? "left" : "right",
     kind: kindOf(label === "+5V" ? "5V" : label, mcu),
@@ -138,35 +128,29 @@ const icsp: PinDef[] = ICSP_ROWS.map(([pin, label, mcu]) => {
   }
 })
 
-const PORT = usbPort({ type: "usb", id: "USB", label: "USB-B", ...cell(PARTS.usb), side: "left", connector: "usb-b", mouth: 0.46, initial: { on: true }, serial: { edge: cell({ x: 0, y: 0 }).x, tx: { kind: "digital", signal: "ATmega16U2 RXD1", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", hostSerial: "in" }, rx: { kind: "digital", signal: "ATmega16U2 TXD1", note: "The 16U2's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB", hostSerial: "out", hostChip: "ATmega16U2", hostDtr: "$dtr", hostBaud: 9600 } } })
-const pins: PinDef[] = [
-  ...PORT.pins,
-  ...strip("IOH"),
-  ...strip("IOL"),
-  ...strip("POWER"),
-  ...strip("AD"),
+const pins: BoardPin[] = [
+  { id: "VCP-TX", label: "TX", side: "left", labelAt: "top", kind: "digital", signal: "ATmega16U2 RXD1", note: "D1/TX through 1 kΩ: what the board sends to the PC. A terminal's RX here is the PC listening over USB", hostSerial: "in", printed: true },
+  { id: "VCP-RX", label: "RX", side: "left", labelAt: "bottom", kind: "digital", signal: "ATmega16U2 TXD1", note: "The 16U2's TXD, to D0/RX through 1 kΩ: what the PC sends. A terminal's TX here is the PC typing over USB", hostSerial: "out", hostChip: "ATmega16U2", hostDtr: "$dtr", hostBaud: 9600, printed: true },
+  ...strip("IOH", IOH),
+  ...strip("IOL", IOL),
+  ...strip("POWER", POWER),
+  ...strip("AD", AD),
   ...icsp,
 ]
 
-/** What the board prints by each header: no NC, no SDA/SCL on top, one GND for the pair (the art draws it), Vin. */
-const printed = (rows: Row[]) => rows.map(([, label]) => (/^(NC|SDA|SCL|GND)$/.test(label) && rows !== IOH ? "" : /^(SDA|SCL)$/.test(label) ? "" : label === "VIN" ? "Vin" : label))
-const body = [...boardArt({ ioh: printed(IOH), iol: printed(IOL), power: printed(POWER), ad: printed(AD) }), ...PORT.body]
-const WIDTH = Math.ceil(cell({ x: 68.58, y: 0 }).x)
-const HEIGHT = Math.ceil(cell({ x: 0, y: 53.34 }).y)
-
 const GND = "POWER-6"
-const DC = dcJack({ ...cell({ x: 0, y: JACK.y }), side: "left", connector: "dc5521", mouth: -JACK.mouth, socket: { w: JACK.h, d: JACK.depth }, centre: "$jack", sleeve: GND, volts: "9 V" })
+const DC = dcSupply({ side: "left", connector: "dc5521", mouth: 2.54, socket: { w: 9, d: 14.2 }, centre: "$jack", sleeve: GND, volts: "9 V" })
 
-const parts: PartDef[] = [
-  PORT.part,
+const activity = LED_COLORS.yellow.css
+const parts: BoardPart[] = [
+  { type: "usb", id: "USB", label: "USB-B", side: "left", connector: "usb-b", mouth: 0.46, initial: { on: true } },
   DC.part,
-  { type: "button", id: "RESET", label: "RESET", ...cell(PARTS.reset), size: 1.1, printed: true },
-  { type: "switch", id: "RESET-EN", label: "RESET EN", ...cell({ x: PARTS.resetEn.x - PITCH / 2, y: PARTS.resetEn.y }), span: 1, initial: { on: true } },
-  ...(["L", "TXLED", "RXLED", "ON"] as const).map((id): PartDef => {
-    const at = PARTS.leds[id === "TXLED" ? "TX" : id === "RXLED" ? "RX" : id]
-    const color = id === "ON" ? LED_COLORS.green.css : LED_COLORS.yellow.css
-    return { type: "led", id, label: id === "TXLED" ? "TX" : id === "RXLED" ? "RX" : id, ...cell(at), color, printed: true, ...(id === "L" ? { pin: "IOH-6", mcu: "PB5" } : {}) }
-  }),
+  { type: "button", id: "RESET", label: "RESET", printed: true },
+  { type: "switch", id: "RESET-EN", label: "RESET EN", initial: { on: true } },
+  { type: "led", id: "L", label: "L", color: activity, printed: true, pin: "IOH-6", mcu: "PB5" },
+  { type: "led", id: "TXLED", label: "TX", color: activity, printed: true },
+  { type: "led", id: "RXLED", label: "RX", color: activity, printed: true },
+  { type: "led", id: "ON", label: "ON", color: LED_COLORS.green.css, printed: true },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -285,7 +269,7 @@ const model: ModelElement[] = [
 export const UNO_FUSES = { low: 0xff, high: 0xde, extended: 0xfd, lock: 0x0f }
 const hex = (v: number) => `0x${v.toString(16).toUpperCase().padStart(2, "0")}`
 
-export const arduinoUno: ComponentDef = {
+export const arduinoUno: ComponentDef = boardDef(layout, {
   id: "arduino-uno",
   name: "Arduino Uno R3",
   board: { vendor: "Arduino", mcu: "ATmega328P", mhz: 16, volts: 5, tags: [], photo: "arduino-uno.webp", core: "AVR", memory: "32 KB / 2 KB", onBoard: ["L LED", "USB serial", "ICSP"], alias: "UNO R3" },
@@ -294,9 +278,14 @@ export const arduinoUno: ComponentDef = {
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
-  width: WIDTH,
-  height: HEIGHT,
-  body,
+  headers: {
+    IOH: horizontal(count(10, 1)),
+    IOL: horizontal(count(8, 1)),
+    POWER: horizontal(count(1, 8)),
+    AD: horizontal(count(1, 6)),
+    ICSP: vertical([1, 3, 5], [2, 4, 6]),
+  },
+  soon: ["ICSP1", "ATmega16U2 · JP2"],
   pins,
   parts,
   model,
@@ -332,7 +321,7 @@ export const arduinoUno: ComponentDef = {
     //   USB ESD varistors and the ferrite; L2, AVCC's 10 µH filter (159 kHz with C10, beyond the solver's step)
     // Source: Arduino UNO Rev3e schematic and Eagle files (A000066), A000066 datasheet, Arduino AVR boards.txt
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [arduinoUno]

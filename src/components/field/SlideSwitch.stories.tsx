@@ -1,3 +1,4 @@
+import { partTier, type Tier } from "@/schematic/detail"
 import { useState } from "react"
 import { expect } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
@@ -5,9 +6,9 @@ import { open746ic } from "@/schematic/components/open746i-c"
 import { GRID } from "@/schematic/grid"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { partLayout } from "@/schematic/part-label"
-import { slidePackages, slideTier, type SlideCase, type SlideTier } from "@/schematic/slide-switch"
+import { slidePackages, type SlideCase } from "@/schematic/slide-switch"
 import preview from "../../../.storybook/preview"
-import { externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
+import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { SlideSwitch } from "./SlideSwitch"
 
 type Controls = SlideCase & {
@@ -17,17 +18,17 @@ type Controls = SlideCase & {
   caption: string
 } & LabelControls & {
   zoom: number
-  detail: SlideTier | "auto"
+  tier: Tier | "auto"
 }
-const defaults: Controls = { ...slidePackages.SW1, ...labelDefaults, caption: "SW1", mirror: false, initial: true, zoom: 100, detail: "auto" }
+const defaults: Controls = { ...slidePackages.SW1, ...labelDefaults, caption: "SW1", angle: -90, mirror: false, initial: true, zoom: 100, tier: "auto" }
 const dimension = { type: "number", min: .3, max: 60, step: .01 } as const
 
 function Sample({ args, active, change }: { args: Controls; active: boolean; change?: (value: boolean) => void }) {
-  const { angle, mirror, caption, detail, zoom } = args
+  const { angle, mirror, caption, tier: detail, zoom } = args
   const size = (value: number) => Math.min(dimension.max, Math.max(dimension.min, value))
   const width = size(args.width), height = size(args.height)
   const cell = GRID * zoom / 100, scale = cell / MM_PER_CELL
-  const tier = detail === "auto" ? slideTier(cell) : detail
+  const tier = detail === "auto" ? partTier("SlideSwitch", cell) : detail
   const label = tier === "full" ? externalLabel(caption, args) : undefined
   const min = change ? 24 / scale : 0
   const box = partLayout(width, height, angle, label)
@@ -38,7 +39,7 @@ function Sample({ args, active, change }: { args: Controls; active: boolean; cha
   const h = Math.max(box.bottom, target.bottom) - y + 4 / scale
   return <svg width={w * scale} height={h * scale} viewBox={[x, y, w, h].join(" ")}>
     <SlideSwitch width={width} height={height} pins={args.pins} name={label?.text ?? "Slide switch"}
-      angle={angle} mirror={mirror} tier={tier} label={label} active={active} onChange={change} minHitSize={min} />
+      angle={angle} mirror={mirror} tier={tier} label={label} value={active} onChange={change} minHitSize={min} />
   </svg>
 }
 
@@ -61,13 +62,13 @@ const meta = preview.meta({
   argTypes: {
     width: { name: "Width (mm)", control: dimension, description: "Set the length along the travel axis before rotation." },
     height: { name: "Height (mm)", control: dimension, description: "Set the span across the terminal rows." },
-    pins: { name: "Leads", control: "inline-radio", options: [6, 8], description: "Distribute the terminals equally between the two rows." },
-    angle: { name: "Angle (°)", control: { type: "range", min: -360, max: 360, step: 1 }, description: "Turn the case and the travel axis clockwise." },
+    pins: { name: "Pins", control: "inline-radio", options: [6, 8], description: "Distribute the terminals equally between the two rows." },
+    angle: { name: "Angle (°)", control: angleControl, description: "Turn the case and the travel axis clockwise." },
     mirror: { name: "Mirror", control: "boolean", description: "Reverse the travel axis before turning the case." },
     initial: { name: "Start in B", control: "boolean", description: "Set the position before the first click." },
     showLabel: labelToggle, caption: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 10, max: 400, step: 1 }, description: "Resize the switch on the field grid." },
-    detail: { name: "Detail", control: "inline-radio", options: ["auto", "full", "simple", "silhouette"], description: "Follow the field zoom or keep one level of detail." },
+    tier: detailControl,
   },
 })
 
@@ -92,7 +93,7 @@ export const Packages = meta.story({
     {Object.entries(slidePackages).map(([key, part]) => {
       const model = open746ic.parts!.find(p => p.id === key)!
       if (model.type !== "switch") throw new Error(key)
-      const args = { ...defaults, ...part, initial: !!model.initial?.on, caption: key === "BOOT" ? "S1" : key, showLabel: false }
+      const args = { ...defaults, ...part, angle: key === "BOOT" ? 0 : -90, initial: !!model.initial?.on, caption: key === "BOOT" ? "S1" : key, showLabel: false }
       return <Interactive key={key} args={args} positions={positions[key as keyof typeof positions]} />
     })}
   </div>,

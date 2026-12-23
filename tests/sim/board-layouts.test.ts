@@ -1,9 +1,9 @@
 import { expect, it } from "vitest"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
 import { smdLedColors } from "../../src/schematic/smd-led"
-import { assemblyHeader, readBoard, sourceFor } from "../../src/docs/boards/model"
-import { byModel, layouts } from "../../src/docs/boards/layouts"
-import { workingProfile } from "../../src/docs/boards/profile"
+import { assemblyHeader, readBoard, sourceFor } from "../../src/schematic/boards/model"
+import { byModel, layouts } from "../../src/schematic/boards/layouts"
+import { workingProfile } from "../../src/schematic/boards/profile"
 
 const aliases: Record<string, Record<string,string>> = {
   "arduino-uno": { RX: "RXLED", TX: "TXLED", X1: "DC", X2: "USB" },
@@ -106,7 +106,7 @@ it("Open746I-C bounds allow only the mounted P15 tab and the Core746I profile wi
   }
   expect(tab.y).toBeGreaterThan(open.height)
   expect(open.soon.map(s => s.ref)).toEqual(["core:P1","base:P14"])
-  expect(open.daughter).toEqual({ profile:"Core746I",x:33.4,y:15.15 })
+  expect(open.daughter).toMatchObject({ profile:"Core746I",x:33.4,y:15.15 })
   const { daughter,...carrier } = open
   expect(() => readBoard(carrier)).toThrow()
   expect(() => readBoard({ ...layouts["arduino-uno"],daughter })).toThrow()
@@ -138,7 +138,7 @@ it("retains the measured centre or edge distances of the switches after expandin
   expect([uno.x,uno.y]).toEqual([6.35,3.937])
   expect(layouts["open746i-c"].height-part("open746i-c","base:RESET").y).toBeCloseTo(4.4,5)
   expect(part("open746i-c","base:RESET").y).toBe(part("open746i-c","base:K1").y)
-  for (const [board,dx] of [["nucleo-f429zi",54.6354],["stm32f4-discovery",24]] as const) {
+  for (const [board,dx] of [["nucleo-f429zi",71.6],["stm32f4-discovery",24]] as const) {
     const a = part(board,"B1"), b = part(board,"B2")
     expect(b.x-a.x).toBeCloseTo(dx,2)
     expect(b.y).toBe(a.y)
@@ -166,8 +166,10 @@ it("WeAct BS31 keeps P1 and P2 six pitches apart and SWD alongside the last cont
   expect.soft(Math.abs(swd.y-(top.y+bottom.y)/2)).toBeLessThanOrEqual(pitch/2+.00001)
   expect.soft(top).toMatchObject({ side:"Right" })
   expect.soft(bottom).toMatchObject({ side:"Left" })
-  expect.soft(swd).toMatchObject({ side:"Right", caption:"SW" })
-  for (const [ref,x,y] of [["U1",26.3,10.4],["J1",2.975,10.4],["SW3",15.1,8],["SW2",15.1,12.7],
+  expect.soft(swd).toMatchObject({ side:"Right", showName:false })
+  expect.soft(part("J1").x,"USB-C keeps its distance to the edge").toBeCloseTo(2.875,3)
+  expect.soft(part("J1").y).toBe(part("U1").y)
+  for (const [ref,x,y] of [["U1",26.3,10.4],["SW3",15.1,8],["SW2",15.1,12.7],
     ["KEY",41.1,12.3],["D2",41.8,5.6],["D3",41.8,15.4]] as const) {
     const p = part(ref)
     expect.soft(p.x-top.x,ref).toBeCloseTo(x-25.53,2)
@@ -176,7 +178,7 @@ it("WeAct BS31 keeps P1 and P2 six pitches apart and SWD alongside the last cont
 })
 
 it("preserves the mechanical corner radii on the working grid and reaches the outer edges of both Nucleo break slots", () => {
-  const corners = { "open746i-c":11.5, "arduino-nano":.8, "weact-blackpill":.43, "stm32f4-discovery":.6, "nucleo-f429zi":2, "olimex-stm32-h405":.4 }
+  const corners = { "open746i-c":11.5, "weact-blackpill":.43, "stm32f4-discovery":.6, "nucleo-f429zi":2, "olimex-stm32-h405":.4 }
   for (const [id,r] of Object.entries(corners)) {
     const board = workingProfile(layouts[id as keyof typeof layouts])
     expect.soft(board.outline.split("a"+r+" "+r+" 0 0 1").length-1,id).toBe(4)

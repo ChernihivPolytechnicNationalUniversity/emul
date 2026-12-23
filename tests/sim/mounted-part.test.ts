@@ -1,8 +1,9 @@
+import { partTier } from "@/schematic/detail"
 import { createElement, type ComponentType } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import * as parts from "@/components/field/MountedParts"
-import { mountedPrint, mountedTier, transformerLeads, type MountedName } from "@/schematic/mounted-part"
+import { mountedPrint, transformerLeads, type MountedName } from "@/schematic/mounted-part"
 
 const samples = {
   ChipResistor: { name: "R1", width: 1.6, height: .8 },
@@ -48,11 +49,11 @@ describe("mounted parts from the approved board inventory", () => {
       const small = ["ChipResistor", "ChipCapacitor", "FerriteBead", "EsdSuppressor", "Varistor"].includes(name)
       const contacts = ["ResistorArray", "Transistor", "Transformer", "Accelerometer"].includes(name)
       const full = small ? 14 : 10, simple = small ? 6 : contacts ? 5 : 4
-      expect.soft([full, full - .01, simple, simple - .01].map(px => mountedTier(name, px)), name)
+      expect.soft([full, full - .01, simple, simple - .01].map(px => partTier(name, px)), name)
         .toEqual(["full", "simple", "simple", "silhouette"])
       let previous = Infinity
       for (const [tier, budget] of [["full", contacts ? 440 : 40], ["simple", 9], ["silhouette", 4]] as const) {
-        const svg = draw(name, { tier, label, mark: stamp, angle: 135, mirror: true })
+        const svg = draw(name, { tier, label, print: stamp, angle: 135, mirror: true })
         const cost = (svg.match(/<[a-z]+\b/gi) ?? []).length + (svg.match(/<text\b/g) ?? []).length
         expect.soft(cost, name + " " + tier).toBeLessThan(previous)
         expect.soft(cost, name + " " + tier).toBeLessThanOrEqual(budget)
@@ -86,8 +87,8 @@ describe("mounted parts from the approved board inventory", () => {
     expect.soft(features(draw("FerriteBead"), "ridge").map(geometry))
       .toEqual([[-.335, -.5875, .13, 1.175, .0125], [.205, -.5875, .13, 1.175, .0125]])
     expect.soft(features(draw("Fuse"), "trace").map(geometry)).toEqual([[-.896, -.136, 1.792, .272, .032]])
-    expect.soft(features(draw("Fuse", { mark: { ...stamp, first: "" } }), "trace")).toHaveLength(0)
-    expect.soft(features(draw("Fuse", { mark: { ...stamp, first: "", second: "" } }), "trace")).toHaveLength(1)
+    expect.soft(features(draw("Fuse", { print: { ...stamp, first: "" } }), "trace")).toHaveLength(0)
+    expect.soft(features(draw("Fuse", { print: { ...stamp, first: "", second: "" } }), "trace")).toHaveLength(1)
     expect.soft(features(draw("Inductor"), "core").map(geometry)).toEqual([[0, 0, .775]])
   })
 
@@ -111,10 +112,10 @@ describe("mounted parts from the approved board inventory", () => {
     expect.soft(features(chip, "patch").map(geometry)).toEqual([[-.28, -.176, .56, .352, .064]])
     expect.soft(features(chip, "patch")[0]).toContain('fill="var(--muted-foreground)"')
     expect.soft(features(chip, "case")[0]).toContain('fill="var(--secondary)"')
-    for (const patch of [{ mark: stamp }, { tier: "simple" }, { tier: "silhouette" }]) {
+    for (const patch of [{ print: stamp }, { tier: "simple" }, { tier: "silhouette" }]) {
       expect.soft(features(draw("Varistor", patch), "patch")).toHaveLength(0)
     }
-    expect.soft(features(draw("Varistor", { mark: { ...stamp, first: " ", second: "" } }), "patch")).toHaveLength(1)
+    expect.soft(features(draw("Varistor", { print: { ...stamp, first: " ", second: "" } }), "patch")).toHaveLength(1)
   })
 
   it("retains the Discovery U5 LIS302DL drawing with two banks of seven and a single index", () => {
@@ -205,7 +206,7 @@ describe("mounted parts from the approved board inventory", () => {
   it("switches Netduino F1 from the white F to a single trace when its print is hidden", () => {
     const mark = { first: "F", second: "", scale: 100, angle: 180 }
     for (const entry of [mark, undefined, { ...mark, first: "" }]) {
-      const svg = draw("Fuse", { color: "Ink", mark: entry })
+      const svg = draw("Fuse", { color: "Ink", print: entry })
       expect.soft(features(svg, "case")[0]).toContain('fill="var(--foreground)"')
       expect.soft(features(svg, "trace")).toHaveLength(entry?.first ? 0 : 1)
       expect.soft(features(svg, "print")).toHaveLength(entry?.first ? 1 : 0)
@@ -227,16 +228,15 @@ describe("mounted parts from the approved board inventory", () => {
     expect.soft(mirrored.y).toBe(normal.y)
     for (const kind of names) {
       for (const color of ["Ink", "Silver", "Ivory"]) {
-        const svg = draw(kind, { mark, color, mirror: true })
+        const svg = draw(kind, { print: mark, color, mirror: true })
         const fill = color === "Ink" ? "var(--background)" : "var(--foreground)"
         expect.soft(features(svg, "print")[0]).toContain('fill="' + fill + '"')
         expect.soft(svg).toMatch(/<\/g><g transform="translate\([^)]+\) rotate\(0\)"><text data-feature="print"/)
       }
-      expect.soft(draw(kind, { mark: { ...mark, first: "A".repeat(29) }, label: { ...label, text: "Q".repeat(33) } }))
-        .toContain(">" + "A".repeat(28) + "</text>")
-      expect.soft(draw(kind, { label: { ...label, text: "Q".repeat(33) } })).toContain(">" + "Q".repeat(32) + "</text>")
-      expect.soft(draw(kind, { mark: { ...mark, first: "", second: "" } })).not.toContain("<text")
-      expect.soft(draw(kind, { mark: { ...mark, second: "", angle: 90 } })).toContain('rotate(90)"><text')
+      const long = "Q".repeat(40)
+      expect.soft(draw(kind, { print: { ...mark, first: long }, label: { ...label, text: long } }).split(">"+long+"</text>")).toHaveLength(3)
+      expect.soft(draw(kind, { print: { ...mark, first: "", second: "" } })).not.toContain("<text")
+      expect.soft(draw(kind, { print: { ...mark, second: "", angle: 90 } })).toContain('rotate(90)"><text')
     }
   })
 
@@ -244,7 +244,7 @@ describe("mounted parts from the approved board inventory", () => {
     for (const patch of [
       { width: .29 }, { width: Infinity }, { height: -1 }, { height: 60.01 }, { height: NaN }, { height: undefined },
       { pins: 2 }, { resolveLeads: false }, { form: "Metal" }, { tier: "auto" }, { color: "red" }, { angle: 361 }, { mirror: 1 },
-      ...[{ angle: NaN }, { x: -101 }, { y: 101 }, { scale: 24 }, { scale: 101 }].map(change => ({ mark: { ...stamp, ...change } })),
+      ...[{ angle: NaN }, { x: -101 }, { y: 101 }, { scale: 24 }, { scale: 101 }].map(change => ({ print: { ...stamp, ...change } })),
       ...[{ side: "middle" }, { size: .2 }, { gap: 11 }, { offset: -31 }, { angle: Infinity }].map(change => ({ label: { ...label, ...change } })),
     ]) expect.soft(() => draw("ChipResistor", patch)).toThrow(RangeError)
     expect.soft(() => draw("ElectrolyticCan", { height: 6.3 })).toThrow(RangeError)

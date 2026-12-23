@@ -1,27 +1,29 @@
+import { partTier } from "@/schematic/detail"
 import { expect } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
 import { GRID } from "@/schematic/grid"
-import { mountedTier, transformerLeads, type MountedName } from "@/schematic/mounted-part"
+import { transformerLeads, type MountedName } from "@/schematic/mounted-part"
 import { partLayout } from "@/schematic/part-label"
+import { markingFault, nearestCase } from "@/schematic/part-standard"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { externalLabel } from "./label-controls"
-import { mountedControls, mountedDefaults, mountedSettings, type MountedSample, type MountedSettings } from "./MountedControls"
+import { defaultCase, mountedControls, mountedDefaults, mountedSettings, type MountedSample, type MountedSettings } from "./MountedControls"
 import * as parts from "./MountedParts"
 
 function mountedSample(name: MountedName, data: MountedSettings) {
   const { width, height = width, angle, mirror, color, caption, zoom } = data
   const cellPx = GRID * zoom / 100
   const scale = cellPx / MM_PER_CELL
-  const tier = data.tier === "auto" ? mountedTier(name, cellPx) : data.tier
-  const label = tier === "full" ? externalLabel(caption?.slice(0, 32), data) : undefined
-  const mark = data.showPrint ? {
+  const tier = data.tier === "auto" ? partTier(name, cellPx) : data.tier
+  const label = tier === "full" ? externalLabel(caption, data) : undefined
+  const print = data.showPrint ? {
     first: data.first ?? "", second: data.second ?? "", angle: data.printAngle,
     x: data.printX, y: data.printY, scale: data.printScale,
   } : undefined
   const { left, top, right, bottom } = partLayout(width, height, angle, label)
   const w = (right - left) * scale + 12
   const h = (bottom - top) * scale + 12
-  const body = { width, angle, mirror, color, label, mark, tier, name: label?.text || name }
+  const body = { width, angle, mirror, color, label, print, tier, name: label?.text || name }
   function drawing() {
     switch (name) {
       case "ElectrolyticCan": return <parts.ElectrolyticCan {...body} />
@@ -75,15 +77,22 @@ type Case = [string, Partial<MountedSample>]
 const gallery = "mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-6 text-center text-xs tabular-nums"
 
 export function mountedStories(name: MountedName, sample: MountedSample) {
-  const defaults = mountedDefaults(sample)
-  const resolve = (args: MountedSettings) => mountedSample(name, mountedSettings(args, defaults))
+  const defaults = { ...mountedDefaults(sample), package: defaultCase(name, sample) }
+  const resolve = (args: MountedSettings) => mountedSample(name, mountedSettings(name, args, defaults))
   function Preview(args: MountedSettings) {
     const { viewport, part } = resolve(args)
     return <svg {...viewport}>{part}</svg>
   }
+  function caseFault({ width, height = width, showPrint, first }: MountedSettings) {
+    const size = nearestCase(name, width, height)
+    if (size && !size.standard) return `${width} × ${height} mm is not a standard case`
+    return markingFault(name, width, height, showPrint ? { first } : undefined)
+  }
   function comparison(cases: Case[]) {
     const examples = cases.map(([title, changes]) => {
-      const settings = { ...mountedDefaults({ ...sample, ...changes }), ...changes }
+      const next = { ...sample, ...changes }
+      const defaults = mountedDefaults(next)
+      const settings = { ...defaults, ...changes, angle: defaults.angle, package: defaultCase(name, next) }
       return { title, settings }
     })
     const transform = () => sampleSource(name, examples.map(({ settings }) => resolve(settings)))
@@ -100,6 +109,7 @@ export function mountedStories(name: MountedName, sample: MountedSample) {
       play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
         await expect(canvasElement.querySelectorAll(`[data-mounted-part="${name}"]`)).toHaveLength(cases.length)
         for (const [index, { settings }] of examples.entries()) {
+          await expect(caseFault(settings)).toBeUndefined()
           const part = canvasElement.querySelectorAll("[data-mounted-part]")[index]
           const { tier, showPrint, first, second } = settings
           await expect(part).toHaveAttribute("data-tier", tier === "auto" ? "full" : tier)

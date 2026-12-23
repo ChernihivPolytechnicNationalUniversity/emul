@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
-import { headerExample } from "@/components/field/pin-header-catalogue"
+import { headerExample } from "@/schematic/boards/pin-header-catalogue"
 import { PinHeader } from "@/components/field/PinHeader"
 import { orientHeader, validateHeader } from "@/schematic/pin-header"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"

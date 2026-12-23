@@ -2,8 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
 import { Soon } from "@/components/field/Soon"
-import { layouts } from "@/docs/boards/layouts"
-import { reservationArt } from "@/docs/boards/reservations"
+import { layouts } from "@/schematic/boards/layouts"
+import { reservationArt } from "@/schematic/boards/reservations"
 import { soonShapes } from "@/schematic/soon"
 
 for (const [name,layout] of Object.entries(layouts)) for (const area of layout.soon) {
@@ -15,7 +15,7 @@ for (const [name,layout] of Object.entries(layouts)) for (const area of layout.s
     for (const rotation of [0,90,180,270]) {
       const scale = Math.max(1,area.width/60,area.height/60)
       const svg = renderToStaticMarkup(createElement(Soon,{
-        assembly:true,label: area.label,angle: ((area.angle ?? 0)+rotation)%360,pxPerMm: 16*scale,
+        assembly:true,name: area.name,label: area.label ?? "",angle: ((area.angle ?? 0)+rotation)%360,pxPerMm: 16*scale,
         width: area.width/scale,height: area.height/scale,...art,
       }))
       expect(svg).toContain('filter="blur(')
@@ -35,10 +35,10 @@ it("ST morpho, LCD, JTAG and ICSP keep the physical row and column counts under 
   expect(() => reservationArt("arduino-uno","unreviewed")).toThrow()
 })
 
-it("the Open LCD socket uses PinHeader surface and hollow field markers, including in dark mode", () => {
+it("the Open LCD socket is a black strip with hollow contacts in field colours", () => {
   const art = reservationArt("open746i-c","base:P14")
   const svg = renderToStaticMarkup(createElement(Soon,{ assembly:true,label:"LCD",width:52.12,height:14.71,angle:0,pxPerMm:10,...art }))
-  expect(svg).toContain('fill="var(--secondary)"')
+  expect(art.shapes.map(s => s.color)).toContain("Black")
   expect(svg).toContain('fill="var(--background)"')
   expect(svg).not.toContain("color-neutral")
 })

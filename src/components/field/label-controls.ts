@@ -9,6 +9,20 @@ export type LabelControls = {
   labelAngle: number
 }
 
+export const angleControl = { type: "range", min: -180, max: 180, step: 1 } as const
+export const turnControl = {
+  name: "Rotation (°)", options: [0, 90, 180, 270], control: "inline-radio",
+} as const
+export const detailControl = {
+  name: "Detail", options: ["auto", "full", "simple", "silhouette"], control: "inline-radio",
+  description: "Follow the field zoom or keep one drawing.",
+} as const
+
+export function signedAngle(degrees: number) {
+  const turn = (degrees % 360 + 360) % 360
+  return turn > 180 ? turn - 360 : turn
+}
+
 const number = (min: number, max: number, step: number) => ({ type: "number", min, max, step } as const)
 const visible = { arg: "showLabel" }
 
@@ -20,7 +34,7 @@ export const labelPlacement = {
   side: { name: "Label side", if: visible, control: "inline-radio", options: ["top", "right", "bottom", "left"], description: "Choose the edge nearest the caption." },
   gap: { name: "Gap (mm)", if: visible, control: number(0, 10, .05), description: "Leave space between the part and the caption." },
   offset: { name: "Along edge (mm)", if: visible, control: number(-30, 30, .1), description: "Slide the caption along the chosen edge." },
-  labelAngle: { name: "Label angle (°)", if: visible, control: { type: "range", min: -180, max: 180, step: 1 }, description: "Rotate the caption independently of the part." },
+  labelAngle: { name: "Label angle (°)", if: visible, control: angleControl, description: "Rotate the caption independently of the part." },
 } as const
 
 export function externalLabel(text: string | undefined, fields: LabelControls): PartLabelSpec | undefined {

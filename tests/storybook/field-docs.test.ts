@@ -1,9 +1,10 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import approved from './approved-text.json'
 import { review, inspectGroup } from './review'
 import { catalogue } from './catalogue'
 import { openPage, visit } from './library'
+import { openingKinds } from '@/schematic/pcb'
+import { sampleShapes } from '@/schematic/boards/pcb-examples'
 
 let browser: Browser
 let page: Page
@@ -184,7 +185,6 @@ describe('Field/Boards/PCB', () => {
 
   it('keeps every contour and cut available and describes the active machining operation', async () => {
     const docs = await visit(page, 'field-boards-pcb--editor')
-    const copy = approved['field-boards-pcb']
     const type = docs.getByRole('combobox', { name: 'Type', exact: true })
     const outline = docs.getByRole('combobox', { name: 'Outline' })
     const notes = docs.locator('.board-heading span, .board-inspector p, .board-footer span')
@@ -192,14 +192,14 @@ describe('Field/Boards/PCB', () => {
     async function collect() {
       for (const note of await notes.allInnerTexts()) messages.add(note)
     }
-    expect(await type.locator('option').allTextContents()).toEqual(copy.opening)
-    expect(await outline.locator('option').allTextContents()).toEqual(copy.outline)
-    for (const kind of copy.opening) {
+    expect(await type.locator('option').allTextContents()).toEqual([...openingKinds])
+    expect(await outline.locator('option').allTextContents()).toEqual([...sampleShapes])
+    for (const kind of openingKinds) {
       await type.selectOption(kind)
       await expect.poll(() => docs.locator('[data-opening]').last().getAttribute('data-opening')).toBe(kind)
       await collect()
     }
-    for (const shape of copy.outline) {
+    for (const shape of sampleShapes) {
       await outline.selectOption(shape)
       await expect.poll(() => docs.locator('[data-opening]').count()).toBe(shape === 'Castellated' ? 21 : shape === 'Ring' ? 6 : 5)
       await collect()
@@ -208,18 +208,25 @@ describe('Field/Boards/PCB', () => {
     await collect()
     for (let i = 0; i < 5; i++) await docs.getByRole('button', { name: 'Remove opening' }).click()
     await collect()
-    expect([...messages].sort()).toEqual([...copy.instruction].sort())
+    for (const hint of [/arrow keys/, /both rounded ends/, /1\.65 times/, /Only the centre bore/, /Stops inside the board/, /cover stays/, /left edge/,
+      /Plus 1 fixed/, /Plus 16 fixed/, /outside the board/, /Add an opening/]) expect.soft([...messages].filter(text => hint.test(text)).length, String(hint)).toBeGreaterThan(0)
     for (const message of messages) expect.soft(review(message), message).toEqual([])
   })
 
-  it('uses the reviewed introduction for every PCB example', async () => {
-    for (const [slug, text] of Object.entries(approved['field-boards-pcb'].scenario)) {
+  it('introduces every PCB example under its own title with counts that match the catalogue', async () => {
+    const { playground: _, ...examples } = catalogue['field-boards-pcb'].examples
+    const introductions = new Set<string>()
+    for (const [slug, title] of Object.entries(examples)) {
       const root = await example('field-boards-pcb--' + slug)
-      const title = catalogue['field-boards-pcb'].examples[slug as keyof typeof catalogue['field-boards-pcb']['examples']]
-      expect(await root.locator('h1').innerText()).toBe(title)
-      expect(await root.locator('.ref-intro').innerText()).toBe(text)
+      if (!await root.locator('.ref-intro').count()) continue
+      expect.soft(await root.locator('h1').innerText()).toBe(title)
+      const text = await root.locator('.ref-intro').innerText()
+      introductions.add(text)
       expect.soft(review(text), slug).toEqual([])
+      if (slug === 'profiles') expect(text).toContain(String(sampleShapes.length))
+      if (slug === 'openings') expect(text).toContain(String(openingKinds.length))
     }
+    expect(introductions.size).toBeGreaterThanOrEqual(6)
   })
 
   it('cuts through the laminate but stops at blind and covered vias', async () => {
@@ -316,7 +323,7 @@ describe('Field/Contacts/PinHeader', () => {
     await last.fill('5')
     await expect.poll(range).toEqual([[2,5]])
     await switchGroup('View')
-    await controls.getByRole('radio', { name: '90°', exact: true }).check()
+    await controls.getByRole('radio', { name: '90', exact: true }).check()
     await switchGroup('Labels')
     await expect.poll(range).toEqual([[4,7]])
     await last.fill('2')
@@ -338,7 +345,7 @@ describe('Field/Contacts/PinHeader', () => {
     await name.fill('')
     await expect.poll(range).toEqual([])
     await switchGroup('View')
-    await controls.getByRole('radio', { name: '0°', exact: true }).check()
+    await controls.getByRole('radio', { name: '0', exact: true }).check()
     await switchGroup('Labels')
     await pick('POWER')
     await expect.poll(() => last.inputValue()).toBe('8')
@@ -416,7 +423,7 @@ describe('Field/Contacts/PinHeader', () => {
     for (const mirrored of [false,true]) {
       if (mirrored) await toggle('mirror',true)
       for (const [i,angle] of [0,90,180,270].entries()) {
-        await radio(angle + '°')
+        await radio(String(angle))
         await expect.poll(side).toBe(['left','top','right','bottom'][(i + (mirrored ? 2 : 0)) % 4])
         for (const figure of await preview.locator('figure').all()) {
           const misses = await figure.evaluate((el, horizontal) => {
@@ -435,10 +442,10 @@ describe('Field/Contacts/PinHeader', () => {
         expect(await sample.locator('[data-pin="P11-8"]').getAttribute('aria-pressed')).toBe('true')
       }
     }
-    await radio('0°')
+    await radio('0')
     await toggle('mirror',false)
     await switchGroup('Labels')
-    await radio('Right')
+    await controls.locator('input[value="Right"][name$="-labelSide"]').check()
     await expect.poll(side).toBe('right')
     const shared = controls.locator('textarea[name="sharedPositions"]')
     expect(await shared.inputValue()).toBe('1, 2')
@@ -619,7 +626,7 @@ describe('Field/Contacts/PinHeader', () => {
     await expect.poll(() => preview.locator('output').innerText()).toContain('I2C4_SDA')
     await switchGroup('View')
     for (const angle of [90, 180, 270, 0]) {
-      const rotation = controls.getByRole('radio', { name: angle + '°', exact: true })
+      const rotation = controls.getByRole('radio', { name: String(angle), exact: true })
       await rotation.click()
       await expect.poll(() => rotation.isChecked()).toBe(true)
       const horizontal = angle === 90 || angle === 270
@@ -655,12 +662,15 @@ describe('Field/Contacts/Pin', () => {
 
   it('keeps separate Pin label controls together with the placement control', async () => {
     const controls = content().locator('.docblock-argstable')
-    const names = await controls.locator('tbody tr > td:first-child').allTextContents()
-    expect(names.map(name => name.replace(/\*$/, ''))).toEqual(['Contact type', 'Connection', 'Mount', 'Label', 'Secondary label', 'Label side', 'Wire colour', 'Field zoom (%)'])
+    const names = async () => (await controls.locator('tbody tr > td:first-child').allTextContents()).map(name => name.replace(/\*$/, ''))
+    expect(await names()).toEqual(['Contact type', 'Connection', 'Mount', 'Label', 'Field zoom (%)'])
+    await controls.locator('textarea[name="label"]').fill('PA14')
+    await controls.getByRole('combobox', { name: 'Connection' }).selectOption('1 wire')
+    await expect.poll(names).toEqual(['Contact type', 'Connection', 'Mount', 'Label', 'Secondary label', 'Label side', 'Wire colour', 'Field zoom (%)'])
     const description = (name: string) => controls.getByRole('row').filter({ hasText: name }).locator('td').nth(1)
     expect(await description('Mount').innerText()).toMatch(/wired/i)
     expect(await description('Wire colour').innerText()).toMatch(/auto/i)
-    expect(await controls.getByRole('radio').count()).toBe(7)
+    expect(await controls.getByRole('radio').count()).toBe(6)
     expect(await controls.locator('select option').count()).toBeGreaterThanOrEqual(13)
     expect(await controls.getByRole('slider').count()).toBe(1)
     expect(await controls.getByRole('textbox').count()).toBe(2)
@@ -674,7 +684,7 @@ describe('Field/Contacts/Pin', () => {
     await toggle.click()
     await code.waitFor()
     expect(await code.textContent()).toMatch(/import\s*\{[^}]*\bPinPreview\b[^}]*\}\s*from/)
-    for (const name of ['Package', 'Lead', 'Socket']) {
+    for (const name of ['Lead', 'Socket']) {
       const mount = controls.getByRole('radio', { name })
       await mount.click()
       await expect.poll(() => code.textContent()).toContain(`mount="${name}"`)
@@ -711,13 +721,17 @@ describe('Field/Contacts/Pin', () => {
     const secondInput = content().locator('textarea[name="secondaryLabel"]')
     const secondary = stage.locator('figure [data-secondary-label]')
     const select = (name: string) => content().getByRole('combobox', { name: ['Node', 'NC'].includes(name) ? 'Contact type' : 'Connection' }).selectOption({ label: name })
-    expect(await secondInput.count()).toBe(1)
+    expect(await secondInput.count()).toBe(0)
     await select('Node')
     await expect.poll(() => input.inputValue()).toBe('RTCK')
     await expect.poll(() => secondInput.inputValue()).toBe('10k→GND')
     await select('NC')
     await expect.poll(() => input.inputValue()).toBe('')
+    await expect.poll(() => secondInput.count()).toBe(0)
+    await input.fill('NRST')
     await expect.poll(() => secondInput.inputValue()).toBe('')
+    await input.fill('')
+    await expect.poll(() => secondInput.count()).toBe(0)
     await select('Node')
     await select('2 wires')
     await expect.poll(() => secondary.allTextContents()).toEqual(['10k→GND'])
@@ -791,7 +805,7 @@ describe('Field/Contacts/Jumper', () => {
     await expect.poll(caps).toEqual([])
     await pair('2–3').press('Enter')
     await expect.poll(caps).toEqual(['2-3'])
-    const layout = docs.locator('.field-controls select')
+    const layout = docs.getByRole('combobox', { name: 'Post layout' })
     await layout.selectOption('Power block')
     await expect.poll(caps).toEqual(['1-4'])
     await layout.selectOption({ index: 0 })
@@ -809,7 +823,9 @@ describe('Field/Contacts/Jumper', () => {
       const field = (key: string) => docs.locator(`.field-controls [name="${key}"]`)
       const preview = docs.locator('.ref-preview')
       const caps = () => preview.locator('[data-shunt]').evaluateAll(items => items.map(e => e.getAttribute('data-shunt')))
-      await docs.locator('.field-controls select').selectOption('Dual selector')
+      await docs.getByRole('combobox', { name: 'Post layout' }).selectOption('Dual selector')
+      await expect.poll(caps).toEqual(['1-3'])
+      await docs.getByRole('group', { name: 'Fitted caps' }).getByRole('checkbox', { name: '3', exact: true }).check()
       await expect.poll(caps).toEqual(['1-3','2-4'])
       await preview.getByRole('button', { name: 'Posts 3–5' }).first().tap()
       await expect.poll(caps).toEqual(['3-5','2-4'])

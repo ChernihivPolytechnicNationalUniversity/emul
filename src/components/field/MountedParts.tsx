@@ -1,3 +1,4 @@
+import { CENTRED } from "./text-baseline"
 import {
   mountedPrint, mountedSize, type CrystalForm, type MountedName, type MountedProps,
 } from "@/schematic/mounted-part"
@@ -48,7 +49,8 @@ function Housing({ kind, part, marked }: Shape) {
     </>
   }
   if (pins) {
-    const index = <circle data-feature="index" cx={-.29*w} cy={-.29*h} r={.033*length} fill={indexColor} />
+    const corner = kind === "Accelerometer" ? -.29 : .29
+    const index = <circle data-feature="index" cx={corner*w} cy={-.29*h} r={.033*length} fill={indexColor} />
     if (kind === "Transformer" && !part.resolveLeads) {
       const inset = .218 * length / h
       return <>
@@ -107,9 +109,9 @@ function Housing({ kind, part, marked }: Shape) {
 
 function mounted(kind: MountedName, input: Parameters<typeof mountedSize>[1]) {
   const { width, height, pins } = mountedSize(kind, input)
-  const { color, tier, name, angle, mirror, mark, label } = input
+  const { color, tier, name, angle, mirror, print: mark, label } = input
   const full = tier === "full"
-  const caption = full && label ? { ...label, text: label.text.slice(0, 32) } : undefined
+  const caption = full && label ? label : undefined
   const { print } = partLayout(width, height, angle, caption)
   const stamp = full && mark ? mountedPrint(kind, width, height, mirror, mark) : null
   const inverse = color === "Ink" || color === "Auto" && darkCases.has(kind)
@@ -122,7 +124,7 @@ function mounted(kind: MountedName, input: Parameters<typeof mountedSize>[1]) {
       {stamp && <g transform={`translate(${stamp.x} ${stamp.y}) rotate(${stamp.angle})`}>
         {stamp.lines.map((line, i) => <text key={i} data-feature="print" y={(i-(stamp.lines.length-1)/2)*stamp.size*1.14}
           className={inverse ? "font-mono mono inverse" : "font-mono mono"} fontSize={stamp.size}
-          textAnchor="middle" dominantBaseline="central" fill={inverse ? paper : ink}>{line}</text>)}
+          textAnchor="middle" dy={CENTRED} fill={inverse ? paper : ink}>{line}</text>)}
       </g>}
     </g>
     <PartLabel print={print} />

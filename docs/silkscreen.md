@@ -1,6 +1,6 @@
 # Silkscreen
 
-The [board viewer](board-assembly.md#component-boundary) places reviewed [vector assets](../src/components/field/board-logos.ts) through the PCB printing input. Uno reuses the Digital and Power and analog blocks and both GND plates. The contact IDs reserve those names for the print layer. The PCB input `contactLabels` synchronizes the two plates with the visibility of the header names. Standalone prints retain their default seven-pixel threshold. The H405 set includes the crossed bin, outline ESD hand and lead-free mark. The assembly checks reject embedded images and unregistered paths.
+The [board viewer](board-assembly.md#component-boundary) places reviewed [vector assets](../src/schematic/boards/board-logos.ts) through the PCB printing input. Uno reuses the Digital and Power and analog blocks and both GND plates. The contact IDs reserve those names for the print layer. The PCB input `contactLabels` synchronizes the two plates with the visibility of the header names. Standalone prints retain their default seven-pixel threshold. The H405 set includes the crossed bin, outline ESD hand and lead-free mark. The assembly checks reject embedded images and unregistered paths.
 
 [BoardText](http://localhost:6006/?path=/docs/field-boards-boardtext--docs), [BoardLine](http://localhost:6006/?path=/docs/field-boards-boardline--docs) and [BoardLogo](http://localhost:6006/?path=/docs/field-boards-boardlogo--docs) are separate items. Each has an origin, rotation, visibility and size. Hiding the item preserves its values. **Show plate** adds a backing to the text. Empty text leaves no plate. Move the line in [Combined print](http://localhost:6006/?path=/story/field-boards-boardline--combined) to check that the caption and logo keep their positions. The [mark constructors](../src/schematic/board-print.ts) centre each item independently.
 
@@ -10,7 +10,7 @@ The preview uses SVG [image mode](https://www.w3.org/TR/SVG/embedded.html) with 
 
 In [Ground markings](http://localhost:6006/?path=/story/field-boards-boardtext--grounds), use **Show plate** to compare plain and reversed GND labels. In the light theme the plate is dark and the letters are light. The colours swap in the dark theme. **Show text** hides both labels and leaves the contacts in place.
 
-The [Arduino Uno example](http://localhost:6006/?path=/story/field-boards-boardline--arduino-uno) uses the [original vector artwork](../src/schematic/arduino-logo.ts), [board profile](../src/components/field/pcb-examples.ts) and [pin assignments](../src/schematic/components/arduino-uno.ts). It shows four banks at the physical pitch. The legacy field shifts IOH by 0.4 pitch to reach its wiring grid.
+The [Arduino Uno example](http://localhost:6006/?path=/story/field-boards-boardline--arduino-uno) uses the [original vector artwork](../src/schematic/arduino-logo.ts), [board profile](../src/schematic/boards/pcb-examples.ts) and [pin assignments](../src/schematic/components/arduino-uno.ts). It shows four banks at the physical pitch. The legacy field shifts IOH by 0.4 pitch to reach its wiring grid.
 
 ## Authoring
 
@@ -23,7 +23,7 @@ The internal paint layer receives a list of [marks](../src/schematic/silkscreen.
 | Legend | A group heading with its lines and printed blocks | DIGITAL and its horizontal rule form one mark. POWER and ANALOG IN share another. |
 | Contact | A decorated name for one or more contacts | IOH pin 7 has a vertical legend. POWER pins 6 and 7 share a horizontal label. |
 
-[Contact print](../src/components/field/uno-print.ts) takes explicit pin IDs from the board and requires matching names and kinds. The author checks that the pins share a net. Supply a positive plate width for reversed lettering or omit the width for plain lettering. The two contacts retain independent hit targets. Choosing a ground pin by itself adds no plate. An author can keep the ordinary Pin or PinHeader label on other boards.
+[Contact print](../src/schematic/boards/uno-print.ts) takes explicit pin IDs from the board and requires matching names and kinds. The author checks that the pins share a net. Supply a positive plate width for reversed lettering or omit the width for plain lettering. The two contacts retain independent hit targets. Choosing a ground pin by itself adds no plate. An author can keep the ordinary Pin or PinHeader label on other boards.
 
 ## Rendering
 

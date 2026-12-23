@@ -11,6 +11,7 @@ import { themes as docsThemes } from 'storybook/theming'
 import { Comparison } from '../src/docs/comparison'
 import { guides } from '../src/docs/component-guides'
 import { ComponentDocs } from '../src/docs/ComponentDocs'
+import { liveArgs } from '../src/docs/live-args'
 import '../src/index.css'
 import './preview.css'
 import '../src/docs/pages.css'
@@ -106,12 +107,14 @@ export default definePreview({
         {primary ? <div className="story-subject"><Story /></div> : <Story />}
       </ResettableStory>
     },
-    (Story, { initialArgs, unmappedArgs }) => {
+    (Story, { id, initialArgs, unmappedArgs }) => {
       const [args, , resetArgs] = useArgs()
       const cleared = Object.keys(initialArgs).filter(key =>
         initialArgs[key] != null && (unmappedArgs ?? args)[key] === undefined)
       useEffect(() => {
-        if (cleared.length) resetArgs(cleared)
+        const live = liveArgs(id, unmappedArgs ?? args)
+        const stillCleared = cleared.filter(key => live[key] === undefined)
+        if (stillCleared.length) resetArgs(stillCleared)
       })
       if (!cleared.length) return <Story />
       const defaults = Object.fromEntries(cleared.map(key => [key, initialArgs[key]]))

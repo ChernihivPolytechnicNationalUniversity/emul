@@ -59,6 +59,8 @@ export async function readControls(root: Locator) {
     const fields = [...cell.querySelectorAll("input:not([type=hidden]),textarea,select,[role=slider]")]
     const labelled = fields.length > 0 && fields.every(field => field.matches("input[type=radio]") ?
       field.closest("label") || field.getAttribute("aria-label") :
+      field.matches("fieldset input[type=checkbox]") ?
+      field.closest("label")?.textContent.trim() && field.closest("fieldset")!.getAttribute("aria-labelledby") === name.id :
       name.id && field.getAttribute("aria-labelledby") === name.id && field.getAttribute("aria-describedby") === help.id)
     let group = row.previousElementSibling
     while (group && !group.hasAttribute("title")) group = group.previousElementSibling
@@ -74,23 +76,18 @@ export async function revealMountedFields(root: Locator) {
     if (!await control.isChecked()) await control.press("Space")
     await root.locator(`.field-controls [name="${key}"]`).waitFor()
   }
+  const size = root.getByRole("combobox", { name: "Package", exact: true })
+  if (await size.count()) {
+    await size.selectOption("Custom")
+    await root.locator('.field-controls [name="width"]').waitFor()
+  }
 }
 
 export async function controlGroups(root: Locator) {
-  await revealMountedFields(root)
   const groups: Record<string, Awaited<ReturnType<typeof readControls>>> = {}
   if (!await root.locator(".ref-fields").count()) return groups
+  await revealMountedFields(root)
   for (const row of await readControls(root)) (groups[row.category] ??= []).push(row)
-  if (groups.Labels) {
-    await root.getByRole("radio", { name: "Table", exact: true }).check()
-    await root.locator('textarea[name="sharedPositions"]').waitFor()
-    groups.Table = (await readControls(root)).filter(row => row.category === "Labels")
-  }
-  if (await root.locator('[name="shape"],select[id$="-shape"]').count() && await root.getByRole('combobox', { name: 'Outline', exact: true }).count()) {
-    await root.getByRole("combobox", { name: "Outline", exact: true }).selectOption("Ring")
-    await root.locator('[name="diameter"]').waitFor()
-    groups.Circle = await readControls(root)
-  }
   return groups
 }
 

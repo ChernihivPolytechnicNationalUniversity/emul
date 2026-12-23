@@ -3,6 +3,7 @@ import ts from "typescript"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { entries, openPage, visit } from "./library"
 import { revealMountedFields } from "./review"
+import { signedAngle } from "@/components/field/label-controls"
 
 let browser: Browser
 let page: Page
@@ -71,7 +72,7 @@ for (const { id, title } of parts) {
       const root = await visit(page, story.id)
       const lines = await root.locator("[data-feature=print]").evaluateAll(nodes => nodes.map(node => {
         const { a, b, c, d } = (node as SVGTextElement).getScreenCTM()!
-        return { text: node.textContent, upright: a > 0 && d > 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 }
+        return { text: node.textContent, upright: a > 0 && d > 0 && Math.abs(b / a) < 1e-5 && Math.abs(c / d) < 1e-5 }
       }))
       if (story.id === "field-protection-fuse--playground") expect(lines.map(line => line.text)).toEqual(["F"])
       expect.soft(lines.filter(line => !line.upright), story.id).toEqual([])
@@ -136,7 +137,7 @@ for (const { id, title } of parts) {
     })
     expect(await angle()).toBeCloseTo(0)
     const relative = Number(await field("printAngle").inputValue())
-    await field("printAngle").fill(String(relative + 37))
+    await field("printAngle").fill(String(signedAngle(relative + 37)))
     await expect.poll(angle).toBeCloseTo(37)
     await expect.poll(() => caption.allTextContents()).toEqual(["U2"])
     await field("showPrint").press("Space")
@@ -205,7 +206,7 @@ for (const [id, side] of [
       const drawing = node.closest("svg")!.getBoundingClientRect()
       const dx = mark.x + mark.width / 2 - (drawing.x + drawing.width / 2)
       const dy = mark.y + mark.height / 2 - (drawing.y + drawing.height / 2)
-      return [Math.sign(Math.round(dx)), Math.sign(Math.round(dy))]
+      return [dx, dy].map(offset => Math.sign(Math.round(offset)) + 0)
     })
     if (id === "passives-polarisedcapacitor") {
       await expect.poll(direction).toEqual([0, -1])

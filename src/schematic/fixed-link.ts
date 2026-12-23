@@ -1,8 +1,8 @@
+import { type Tier } from "./detail.ts"
 import { rotatedSize } from "./part-label.ts"
 
 export type LinkSize = { width: number; height: number }
 export type LinkKind = "selector" | "link" | "solder"
-export type LinkTier = "full" | "simple" | "silhouette"
 export type ZeroMark = { angle: number; scale: number }
 
 type Paint = "ink" | "soft" | "edge" | "metal" | "lead" | "glint" | "shunt-body" | "paper" | "none"
@@ -11,11 +11,6 @@ type Rect = { kind: "rect"; x: number; width: number; height: number; rx: number
 type Path = { kind: "path"; d: string }
 type Dot = { kind: "circle"; x: number; r: number }
 export type LinkShape = (Rect | Path | Dot) & { role: Feature; fill: Paint; stroke: Paint }
-
-export function fixedLinkTier(kind: LinkKind, cellPx: number): LinkTier {
-  const [full, simple] = kind === "selector" ? [14, 6] : [10, 5]
-  return cellPx >= full ? "full" : cellPx >= simple ? "simple" : "silhouette"
-}
 
 function dimensions({ width, height }: LinkSize) {
   if (![width, height].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid link footprint")
@@ -47,7 +42,7 @@ export function zeroPrint(footprint: LinkSize, right: boolean | undefined, mark:
   return { size, x: right === undefined ? 0 : chipCentre(right) * width, angle: mark.angle }
 }
 
-export function selectorShapes(footprint: LinkSize, right: boolean, tier: LinkTier): LinkShape[] {
+export function selectorShapes(footprint: LinkSize, right: boolean, tier: Tier): LinkShape[] {
   const { width: w, height: h } = dimensions(footprint)
   const u = Math.min(w, h)
   const offset = chipCentre(right)
@@ -63,7 +58,7 @@ export function selectorShapes(footprint: LinkSize, right: boolean, tier: LinkTi
   return parts
 }
 
-export function linkShapes(footprint: LinkSize, fitted: boolean, tier: LinkTier): LinkShape[] {
+export function linkShapes(footprint: LinkSize, fitted: boolean, tier: Tier): LinkShape[] {
   const { width, height } = dimensions(footprint)
   const step = width / 2, u = Math.min(step, height)
   const lands = [-step * .55, step * .55]
@@ -86,7 +81,7 @@ export function linkShapes(footprint: LinkSize, fitted: boolean, tier: LinkTier)
   return parts
 }
 
-export function bridgeShapes(footprint: LinkSize, pads: 2 | 3, active: boolean, tier: LinkTier): LinkShape[] {
+export function bridgeShapes(footprint: LinkSize, pads: 2 | 3, active: boolean, tier: Tier): LinkShape[] {
   const { width, height } = dimensions(footprint)
   if (pads !== 2 && pads !== 3) throw new RangeError("Solder bridges have two or three pads")
   const step = width / pads, u = Math.min(step, height)

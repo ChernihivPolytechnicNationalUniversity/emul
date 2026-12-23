@@ -1,8 +1,8 @@
 import { expect, it } from "vitest"
-import { boardView, moveView, readBoard, zoomView } from "../../src/docs/boards/model"
+import { boardView, moveView, readBoard, zoomView } from "../../src/schematic/boards/model"
 
 const fixture = () => ({
-  version: 1, models: ["arduino-nano"], width: 60, height: 80, soon: [],
+  version: 1, models: ["arduino-nano"], main: "IC3", width: 60, height: 80, print: [], soon: [],
   parts: [
     { ref: "J1", kind: "PinHeader", x: 5.08, y: 30.48 },
     { ref: "J2", kind: "PinHeader", x: 55.88, y: 30.48 },
@@ -10,7 +10,7 @@ const fixture = () => ({
     { ref: "IC3", kind: "IcPackage", x: 30, y: 35, width: 8, height: 8, pins: 32, layout: "Four sides", angle: 45 },
     { ref: "SW1", kind: "PushButton", x: 30, y: 52, bind: "RESET", package: "Nano" },
     { ref: "J3", kind: "UsbConnector", x: 30, y: 5, bind: "USB" },
-    ...["L", "PWR", "RXLED", "TXLED"].map((bind,i) => ({ ref: bind, kind: "SmdLed", x: 20 + 4*i, y: 24, bind, color: "red", width: 1.8 })),
+    ...["L", "PWR", "RXLED", "TXLED"].map((bind,i) => ({ ref: bind, kind: "SmdLed", x: 20 + 4*i, y: 24, bind, color: "red", length: 1.8 })),
     { ref: "VCP-RX", kind: "Pin", x: 35.56, y: 2.54, bind: "VCP-RX" },
     { ref: "VCP-TX", kind: "Pin", x: 25.4, y: 2.54, bind: "VCP-TX" },
   ],
@@ -48,7 +48,10 @@ it.each([
   { version: 2 }, { width: 0 }, { height: Infinity }, { zoom: 2 }, { outline: "<path/>" },
   { models: [] }, { models: ["hc-sr04"] }, { models: ["toString"] },
   { models: ["arduino-nano","arduino-nano"] }, { models: ["arduino-nano","arduino-uno"] },
-  { parts: [] }, { soon: [{ ref: "X", label: "Unknown", x: 10, y: 10, width: 5, height: 5 }] },
+  { main: "J1" }, { main: "U99" }, { mounts: [[70,5]] }, { mounts: [5,5] }, { modelPrint: { "arduino-uno": {} } },
+  { print: [{ kind: "BoardLogo", logo: "homemade", x: 5, y: 5 }] }, { print: [{ kind: "BoardText", text: "A", x: 5, y: 5, size: 1, path: "M0 0" }] },
+  { print: [{ kind: "BoardText", text: "A", x: 65, y: 5, size: 1 }] }, { print: [{ kind: "Path", x: 5, y: 5 }] },
+  { parts: [] }, { soon: [{ ref: "X", name: "Unknown", x: 10, y: 10, width: 5, height: 5 }] },
 ])("rejects unsupported schema, model or unverified reservation %j", patch => {
   expect(() => readBoard({ ...fixture(), ...patch })).toThrow()
 })
@@ -59,10 +62,11 @@ it.each([
   [0,{ placement: "Printed" }], [0,{ caption: " " }], [0,{ caption: "J1", showName: false }],
   [0,{ kind: "PCB" }], [0,{ kind: "Soon" }], [0,{ kind: "Custom" }], [0,{ kind: "toString" }],
   [1,{ x: 4 }], [1,{ x: 5.08 }], [1,{ x: 55.881 }], [3,{ pins: 1 }], [3,{ angle: 360 }], [3,{ angle: -1 }], [3,{ width: Infinity }],
-  [3,{ layout: "New" }], [3,{ mark: { text: "U1", render: "path" } }], [3,{ ref: " " }],
-  [4,{ labelSide: "outside" }], [4,{ labelAngle: -90 }], [4,{ legend: " " }], [6,{ legend: { svg: "label" } }],
+  [3,{ layout: "New" }], [3,{ print: { first: "U1", render: "path" } }], [3,{ ref: " " }],
+  [4,{ label: { text: "RESET", side: "outside" } }], [4,{ label: { text: "RESET", angle: 180 } }], [4,{ label: { text: " " } }],
+  [6,{ label: { text: "L", svg: "path" } }], [4,{ legend: "RESET" }], [3,{ print: { second: "U1" } }], [3,{ print: { first: "U1", scale: 101 } }],
   [4,{ package: "fake" }], [4,{ bind: "L" }], [4,{ x: 60 }], [5,{ bind: "unbound" }],
-  [6,{ color: "teal" }], [7,{ bind: "L" }], [8,{ width: 0 }],
+  [6,{ color: "teal" }], [7,{ bind: "L" }], [8,{ length: 0 }],
 ] as const)("checks placement %i against the fixed library and live model %j", (index, patch) => {
   const data = fixture()
   Object.assign(data.parts[index], patch)

@@ -1,5 +1,5 @@
 import { BookLink } from "./BookLink"
-import { fieldGroups } from "./field-library"
+import { fieldGroups } from "@/schematic/part-library"
 
 const sections = {
   Field: fieldGroups,

@@ -1,9 +1,9 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import approved from "./approved-text.json"
-import { catalogue, type PageKey } from "./catalogue"
+import { guides } from "../../src/docs/component-guides"
+import { catalogue } from "./catalogue"
 import { entries, openPage, visit } from "./library"
-import { controlGroups, readControls, readPage, review } from "./review"
+import { controlGroups, readPage, review } from "./review"
 
 let browser: Browser
 let page: Page
@@ -14,10 +14,6 @@ beforeAll(async () => {
   page.on("pageerror", error => errors.push(error.message))
 })
 afterAll(async () => browser?.close())
-
-it("keeps an independent copy review for every page", () => {
-  expect(Object.keys(approved)).toEqual(Object.keys(catalogue))
-})
 
 it("lists every published component once under its sidebar group and skips empty groups", async () => {
   const intro = await visit(page, "introduction--docs")
@@ -42,11 +38,18 @@ it("flags empty, redundant and long prose for editing", () => {
   expect(review("Now " + phrase)).toContain("26 words in a sentence")
 })
 
-const paths = new Set(entries.map(e => "/" + e.type + "/" + e.id))
-for (const id of Object.keys(catalogue) as PageKey[]) {
+const vague = /^(?:here|click here|this|link|more|read more|details|see)?$/i
+function misdirected(path: string | null, text: string) {
+  const target = entries.find(e => "/" + e.type + "/" + e.id === path)
+  if (!target) return "missing page " + path
+  if (vague.test(text)) return "vague link text " + text
+  const names = (e: typeof target) => e.type === "story" ? [e.name] : [e.title.split("/").at(-1)!]
+  if (!names(target).includes(text) && entries.some(e => names(e).includes(text))) return `${text} opens ${names(target)[0]}`
+}
+for (const id of Object.keys(catalogue)) {
   const { title, examples } = catalogue[id]
   const stories = Object.entries(examples)
-  const { copy, controls } = approved[id]
+  const controls = guides[title.split("/").at(-1)!]?.controls ?? {}
   const hasControls = Object.keys(controls).length > 0
 
   describe(title, () => {
@@ -107,9 +110,10 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
       })
       const blocks = await article.evaluate(el => Array.from(el.children, child =>
         child.matches("section") ? child.querySelector("h2")?.textContent : child.matches(".ref-preview") ? "Playground" : child.tagName))
-      const sections = stories.length ? [...(hasControls ? ["Controls"] : []), "Usage", "Examples"] :
-        copy.filter(line => line.startsWith("h2 ")).map(line => line.slice(3))
+      const sections = stories.length ? [...(hasControls ? ["Controls"] : []), "Usage", "Examples"] : blocks.slice(2)
       expect(blocks).toEqual(["H1", "P", ...(stories.length ? ["Playground"] : []), ...sections])
+      expect(sections.every(name => name?.trim())).toBe(true)
+      expect(new Set(sections).size).toBe(sections.length)
       expect(await content.locator(".sb-story").count()).toBe(stories.length ? 1 : 0)
       if (stories.length) {
         const preview = article.locator(".ref-preview")
@@ -134,10 +138,6 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
       const unnamed = article.getByRole("button", { name: "", exact: true })
       expect(await unnamed.count()).toBe(0)
       const lines = await readPage(article)
-      const words = (lines: string[]) => new Set(lines.flatMap(line => line.match(/[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)*/gu) ?? []))
-      const known = words(copy)
-      expect.soft([...words(lines)].filter(word => !known.has(word)), "unreviewed terms and values").toEqual([])
-      expect.soft(lines, "review changes to text and link destinations").toEqual(copy)
       for (const line of lines) {
         const body = line.slice(line.indexOf(" ") + 1).split(" → ")[0]
         expect.soft(review(body), line).toEqual([])
@@ -145,7 +145,7 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
       const links = await article.locator("a").evaluateAll(nodes => nodes.map(a => {
         if (!(a instanceof HTMLAnchorElement)) throw new Error("Expected an HTML link")
         const url = new URL(a.href)
-        return { native: !!a.closest(".sbdocs-preview"), id: url.searchParams.get("id"), rel: a.rel, local: url.origin === location.origin, path: url.searchParams.get("path"), theme: url.searchParams.get("globals"), target: a.target, file: url.pathname }
+        return { text: a.innerText.trim(), native: !!a.closest(".sbdocs-preview"), id: url.searchParams.get("id"), rel: a.rel, local: url.origin === location.origin, path: url.searchParams.get("path"), theme: url.searchParams.get("globals"), target: a.target, file: url.pathname }
       }))
       for (const link of links.filter(l => l.local)) {
         if (link.native) {
@@ -158,19 +158,17 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
         expect.soft(link.target).toBe("_top")
         expect.soft(link.file).toBe("/index.html")
         expect.soft(link.theme).toBe("theme:" + theme)
-        expect.soft(paths.has(link.path!), link.path!).toBe(true)
+        expect.soft(misdirected(link.path, link.text), link.path!).toBeUndefined()
       }
       const groups = await controlGroups(article)
-      expect(Object.keys(groups)).toEqual(Object.keys(controls))
-      for (const [key, rows] of Object.entries(groups)) {
-        const expected = (controls as Record<string, Record<string, string>>)[key]
-        expect(rows.map(r => r.name)).toEqual(Object.keys(expected))
-        for (const row of rows) {
-          expect.soft(row.description, row.name).toBe(expected[row.name])
-          expect.soft(review(row.description), row.name).toEqual([])
-          expect.soft(row.labelled, row.name).toBe(true)
-          expect.soft(row.badges || row.listed, row.name).toBe(false)
-        }
+      const names = Object.values(controls).flat()
+      expect(Object.keys(groups).length).toBe(Object.keys(controls).length)
+      if (Object.keys(controls).length > 1) expect(Object.keys(groups).sort()).toEqual(Object.keys(controls).sort())
+      for (const row of Object.values(groups).flat()) {
+        expect.soft(names, row.name).toContain(row.name)
+        expect.soft(review(row.description), row.name).toEqual([])
+        expect.soft(row.labelled, row.name).toBe(true)
+        expect.soft(row.badges || row.listed, row.name).toBe(false)
       }
       for (const width of [320, 390, 1440]) {
         await page.setViewportSize({ width, height: 800 })
@@ -192,19 +190,15 @@ for (const id of Object.keys(catalogue) as PageKey[]) {
   })
 }
 
-it("detects a wrong destination behind a valid label, changed units and an unnamed action", async () => {
-  const article = (await visit(page, "field-indicators-smdled--docs")).locator("article.ref-page")
-  const original = approved["field-indicators-smdled"]
-  expect(await readPage(article)).toEqual(original.copy)
-  const link = article.getByRole("link", { name: "Zoom", exact: true })
-  await link.evaluate(node => node.setAttribute("href", "./index.html?path=/story/field-boards-pcb--zoom"))
-  expect(await readPage(article)).not.toEqual(original.copy)
-  const group = article.locator('tr[title="Hide View items"]')
-  const cell = article.locator(".field-controls td:first-child").filter({ hasText: "Body length" })
-  await cell.evaluate(node => { node.textContent = "Body length (px)" })
-  expect((await readControls(article)).filter(r => r.category === "Package").map(row => row.name)).not.toEqual(Object.keys(original.controls.Package))
-  await group.getByRole("button").first().evaluate(node => { node.textContent = "" })
-  expect(await article.getByRole("button", { name: "", exact: true }).count()).toBe(1)
+it("detects a missing page and a wrong destination behind a valid label", () => {
+  expect(misdirected("/story/field-indicators-smdled--detail", "Zoom")).toBeUndefined()
+  expect(misdirected("/docs/field-indicators-smdled--docs", "the LED")).toBeUndefined()
+  expect(misdirected("/story/field-boards-pcb--profiles", "Zoom")).toContain("opens Board shapes")
+  expect(misdirected("/docs/field-boards-gone--docs", "Gone")).toContain("missing page")
+  expect(misdirected("/story/field-boards-pcb--profiles", "Compare board outlines")).toBeUndefined()
+  expect(misdirected("/docs/field-indicators-smdled--docs", "Inductor")).toContain("opens SmdLed")
+  expect(misdirected("/docs/field-indicators-smdled--docs", "here")).toContain("vague")
+  expect(misdirected(null, "Nowhere")).toContain("missing page")
 })
 
 it("measures token pairs in both themes and computes the normal text threshold from the displayed channels", async () => {

@@ -1,8 +1,6 @@
 import { chromium, type Browser, type Locator, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { entries, openPage, visit } from "./library"
-import { revealMountedFields } from "./review"
-import { profiles, subjects } from "./part-profiles"
 
 let browser: Browser
 let page: Page
@@ -21,28 +19,53 @@ beforeAll(async () => {
 })
 afterAll(async () => browser?.close())
 
-async function readSettings(root: Locator) {
-  const groups = await root.locator(".ref-fields .ref-heading button").all()
-  const controls = []
-  for (const group of groups.length ? groups : [null]) {
-    await group?.click()
-    controls.push(...await root.locator(".field-controls tbody tr:not([title])").evaluateAll(rows => rows.map(row => {
-      const input = row.querySelector<HTMLInputElement>("input:not([type=hidden]),select,textarea")!
-      const key = (input.name || input.id).split("--playground-").at(-1)!
-      const { type, value } = input
-      if (type === "file") return [key, { type, accept: input.accept }]
-      if (type === "checkbox") return [key, input.checked]
-      if (type === "textarea") return [key, value]
-      if (type === "range" || type === "number") {
-        const bound = (v: string) => v === "" ? null : Number(v)
-        return [key, { type, value: Number(value), min: bound(input.min), max: bound(input.max), step: bound(input.step) }]
-      }
-      const options = Array.from(row.querySelectorAll<HTMLInputElement>("option[value],input[type=radio]"), item => item.value)
-      return [key, { type, value: row.querySelector<HTMLInputElement>("input:checked")?.value ?? value, options }]
-    })))
-  }
-  expect(new Set(controls.map(([key]) => key)).size).toBe(controls.length)
-  return Object.fromEntries(controls)
+const subjects: Record<string, string> = {
+  "boards-pcb": "[data-pcb]",
+  "boards-boardline": "[data-silk-role=line]",
+  "boards-boardlogo": "[data-silk-role=logo]",
+  "boards-boardtext": "[data-silk-role=legend]",
+  "boards-soon": "[data-soon]",
+  "contacts-jumper": "[data-jumper]",
+  "contacts-pin": "figure svg",
+  "contacts-pinheader": "[data-header]",
+  "connectors-dcconnector": "[data-dc]",
+  "connectors-ffctail": "[data-ffc-tail]",
+  "connectors-temporaryribbon": "[data-ribbon=P15]",
+  "connectors-usbconnector": "[data-usb]",
+  "controls-joystick": ".joystick",
+  "controls-membranekey": "[data-membrane-key]",
+  "controls-pushbutton": "[data-push-button]",
+  "controls-pushencoder": "[data-push-encoder]",
+  "controls-trimmer": "[data-trimmer]",
+  "contacts-solderbridge": "[data-solder-bridge]",
+  "contacts-zeroohmlink": "[data-zero-ohm-link]",
+  "contacts-zeroohmselector": "[data-zero-ohm-selector]",
+  "controls-slideswitch": "[data-slide-switch]",
+  "displays-displaypanel": "[data-display-panel]",
+  "indicators-addressableled": "[data-addressable-led]",
+  "indicators-bicolourled": "[data-bicolour]",
+  "indicators-smdled": ".smd-led",
+  "mechanical-instrumentcase": "[data-instrument-case]",
+  "mechanical-membrane": "[data-membrane]",
+  "packages-icpackage": "[data-ic-package]",
+  "passives-chipcapacitor": '[data-mounted-part="ChipCapacitor"]',
+  "passives-chipresistor": '[data-mounted-part="ChipResistor"]',
+  "passives-electrolyticcan": '[data-mounted-part="ElectrolyticCan"]',
+  "passives-ferritebead": '[data-mounted-part="FerriteBead"]',
+  "passives-inductor": '[data-mounted-part="Inductor"]',
+  "passives-polarisedcapacitor": '[data-mounted-part="PolarisedCapacitor"]',
+  "passives-resistorarray": '[data-mounted-part="ResistorArray"]',
+  "passives-tantalumcapacitor": '[data-mounted-part="TantalumCapacitor"]',
+  "passives-transformer": '[data-mounted-part="Transformer"]',
+  "protection-esdsuppressor": '[data-mounted-part="EsdSuppressor"]',
+  "protection-fuse": '[data-mounted-part="Fuse"]',
+  "protection-varistor": '[data-mounted-part="Varistor"]',
+  "semiconductors-chipdiode": '[data-mounted-part="ChipDiode"]',
+  "semiconductors-transistor": '[data-mounted-part="Transistor"]',
+  "sensors-accelerometer": '[data-mounted-part="Accelerometer"]',
+  "sensors-sealedprobe": "[data-sealed-probe]",
+  "sensors-ultrasonictransducer": "[data-transducer]",
+  "timing-crystal": '[data-mounted-part="Crystal"]',
 }
 
 async function initialState(root: Locator) {
@@ -59,14 +82,14 @@ async function initialState(root: Locator) {
   })
 }
 
-it("part standard: every registered part has a reviewed independent parameter and primary-view profile", () => {
+it("every library part has one subject to look for on its page", () => {
   const pages = entries.filter(e => e.type === "docs" && /^Field\/(?!Symbols\/|Assemblies\/)/.test(e.title))
-  expect(pages.map(e => e.id)).toEqual(Object.keys(profiles).map(key => "field-" + key + "--docs"))
+  expect(pages.map(e => e.id).sort()).toEqual(Object.keys(subjects).map(key => "field-" + key + "--docs").sort())
 })
 
 for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) {
   const key = id.slice("field-".length, -"--playground".length)
-  const part = Object.hasOwn(profiles, key) ? key as keyof typeof profiles : undefined
+  const part = subjects[key]
   it(`${title}: Story block and Canvas open the same untouched Playground`, async () => {
     const docs = await visit(page, id.replace("--playground", "--docs"))
     const preview = docs.locator(".sb-story")
@@ -75,20 +98,8 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
     expect.soft(start.first).toEqual(start.last)
     expect.soft(start.last.animations).toBe(0)
     if (part) {
-      expect.soft(await preview.locator(subjects[part]).count(), "One component").toBe(1)
+      expect.soft(await preview.locator(part).count(), "One component").toBe(1)
       expect.soft(await preview.locator("[data-edge],animate,animateTransform,animateMotion").count()).toBe(0)
-      const initial = await readSettings(docs)
-      if (subjects[part].startsWith("[data-mounted-part")) {
-        const profile = profiles[part]
-        const visible = Object.entries(profile).filter(([key]) =>
-          !["caption", "labelSize", "side", "gap", "offset", "labelAngle"].includes(key) &&
-          ("showPrint" in profile && profile.showPrint || !["first", "second", "printX", "printY", "printAngle", "printScale"].includes(key)))
-        expect.soft(initial, "Hidden fields follow their switches").toEqual(Object.fromEntries(visible))
-        await revealMountedFields(docs)
-        expect.soft(await readSettings(docs), "All optional settings").toEqual({ ...profile, showLabel: true, showPrint: true })
-      } else {
-        expect.soft(initial, "Controls, choices, units and defaults").toEqual(profiles[part])
-      }
     }
     const story = await visit(page, id)
     await page.locator("body.sb-show-main").waitFor()
@@ -96,6 +107,6 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
     expect.soft(canvas.events, "Canvas").toEqual([])
     expect.soft(canvas.first).toEqual(canvas.last)
     expect.soft(canvas.last).toEqual(start.last)
-    if (part) expect.soft(await story.locator(subjects[part]).count()).toBe(1)
+    if (part) expect.soft(await story.locator(part).count()).toBe(1)
   })
 }

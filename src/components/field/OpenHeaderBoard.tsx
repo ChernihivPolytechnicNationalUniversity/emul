@@ -1,11 +1,11 @@
 import { useState } from "react"
-import { BoardPreview } from "@/docs/boards/BoardAssembly"
-import { layouts } from "@/docs/boards/layouts"
-import { assemblyHeader } from "@/docs/boards/model"
+import { BoardPreview } from "@/docs/BoardAssembly"
+import { layouts } from "@/schematic/boards/layouts"
+import { assemblyHeader } from "@/schematic/boards/model"
 import { open746ic } from "@/schematic/components/open746i-c"
 import type { HeaderPin } from "@/schematic/pin-header"
 import { PinHeader } from "./PinHeader"
-import { boardHeaders, headerExample, type HeaderExample } from "./pin-header-catalogue"
+import { boardHeaders, headerExample, type HeaderExample } from "@/schematic/boards/pin-header-catalogue"
 
 const headers = boardHeaders.filter(h => h.board === open746ic.id)
 const power = headerExample(open746ic, "CN2")

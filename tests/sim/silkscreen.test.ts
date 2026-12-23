@@ -2,10 +2,10 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { PCB } from "@/components/field/PCB"
-import { boardProfiles } from "@/components/field/pcb-examples"
+import { boardProfiles } from "@/schematic/boards/pcb-examples"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { contactPrint, printTier, printTransform } from "@/schematic/silkscreen"
-import { unoGrounds, unoPrint } from "@/components/field/uno-print"
+import { unoGrounds, unoPrint } from "@/schematic/boards/uno-print"
 
 const ground = arduinoUno.pins.filter(p => p.connector === "POWER" && p.kind === "gnd")
 const image = (pxPerMm: number) => renderToStaticMarkup(createElement(PCB, {

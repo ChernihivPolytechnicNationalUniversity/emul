@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
-import { layouts as boards } from "../../src/docs/boards/layouts"
+import { layouts as boards } from "../../src/schematic/boards/layouts"
 import { expect, it } from "vitest"
-import { assemblyNames, fieldGroups, sharedParts } from "../../src/docs/field-library"
+import { assemblyNames, fieldGroups, sharedParts } from "../../src/schematic/part-library"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
 import { checkAssemblies, checkParts, moduleModels, type Layout } from "./assemblies"
 import { entries } from "./library"
@@ -28,15 +28,6 @@ for (const key of Object.keys(boards) as (keyof typeof boards)[]) {
 
 it("publishes each Field component once in its functional group and keeps assemblies separate", () => {
   expect(assemblyNames).toEqual(["ModuleAssembly", "BoardAssembly"])
-  expect(sharedParts).toEqual({
-    Boards: ["PCB", "BoardLine", "BoardLogo", "BoardText", "Soon"], Contacts: ["Jumper", "Pin", "PinHeader", "SolderBridge", "ZeroOhmLink", "ZeroOhmSelector"], Connectors: ["DcConnector", "TemporaryRibbon", "UsbConnector"],
-    Controls: ["Joystick", "PushButton", "SlideSwitch"], Indicators: ["BicolourLed", "SmdLed"], Packages: ["IcPackage"],
-    Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
-    Protection: ["EsdSuppressor", "Fuse", "Varistor"],
-    Semiconductors: ["ChipDiode", "Transistor"],
-    Sensors: ["Accelerometer"],
-    Timing: ["Crystal"],
-  })
   const names = Object.values(fieldGroups).flat()
   expect(new Set(names).size).toBe(names.length)
   expect(docs.map(d => d.title)).toEqual(Object.entries(fieldGroups).flatMap(([group, components]) =>

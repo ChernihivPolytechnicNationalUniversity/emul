@@ -1,61 +1,26 @@
-import { rotatedSize, type PartLabelSpec } from "./part-label.ts"
+import { type Tier, type CellDetailed, tiers } from "./detail.ts"
+import { printLines, printScale, rotatedSize, type CasePrint, type PartLabelSpec } from "./part-label.ts"
 import { MM_PER_CELL } from "./usb-connectors.ts"
 
-const small = { full: 14, simple: 6 }
-const standard = { full: 10, simple: 4 }
-const contacts = { full: 10, simple: 5 }
-const profiles = {
-  ChipResistor: small,
-  ChipCapacitor: small,
-  PolarisedCapacitor: standard,
-  TantalumCapacitor: standard,
-  ElectrolyticCan: standard,
-  ResistorArray: contacts,
-  FerriteBead: small,
-  Inductor: standard,
-  Transformer: contacts,
-  Fuse: standard,
-  EsdSuppressor: small,
-  Varistor: small,
-  Accelerometer: contacts,
-  ChipDiode: standard,
-  Transistor: contacts,
-  Crystal: standard,
-}
+const mountedNames = ["ChipResistor", "ChipCapacitor", "PolarisedCapacitor", "TantalumCapacitor", "ElectrolyticCan", "ResistorArray",
+  "FerriteBead", "Inductor", "Transformer", "Fuse", "EsdSuppressor", "Varistor", "Accelerometer", "ChipDiode", "Transistor", "Crystal"] as const satisfies readonly CellDetailed[]
 
 const forms = ["Metal", "Ceramic", "SMD metal", "Cylindrical"] as const
 const finishes = ["Auto", "Ink", "Silver", "Ivory"] as const
-const tiers = ["full", "simple", "silhouette"] as const
 
 export type CrystalForm = typeof forms[number]
 export type MountedColor = typeof finishes[number]
-export type MountedTier = typeof tiers[number]
-export type MountedName = keyof typeof profiles
-export type MountedMark = {
-  first: string
-  second: string
-  scale: number
-  angle: number
-  x?: number
-  y?: number
-}
-
+export type MountedName = typeof mountedNames[number]
 export type MountedProps = {
   width: number
   height: number
   angle: number
   mirror: boolean
   color: MountedColor
-  tier: MountedTier
+  tier: Tier
   name: string
-  mark?: MountedMark
+  print?: CasePrint
   label?: PartLabelSpec
-}
-
-export function mountedTier(name: MountedName, cellPx: number): MountedTier {
-  const { full, simple } = profiles[name]
-  const px = cellPx + Number.EPSILON * cellPx
-  return px >= full ? "full" : px >= simple ? "simple" : "silhouette"
 }
 
 export function transformerLeads(width: number, height: number, cellPx: number) {
@@ -74,7 +39,7 @@ const inRange = (value: number, min: number, max: number) => Number.isFinite(val
 const validAngle = (angle: number) => inRange(angle, -360, 360)
 
 export function mountedSize(kind: MountedName, input: DrawingInput) {
-  const { width, color, tier, angle, mirror, label, mark, form, resolveLeads } = input
+  const { width, color, tier, angle, mirror, label, print: mark, form, resolveLeads } = input
   const round = kind === "ElectrolyticCan"
   const height = round ? width : input.height
   const transformer = kind === "Transformer"
@@ -88,7 +53,7 @@ export function mountedSize(kind: MountedName, input: DrawingInput) {
     !finishes.includes(color) || !tiers.includes(tier) || !validAngle(angle) || typeof mirror !== "boolean") {
     throw new RangeError("Invalid mounted package, dimensions, finish, orientation, detail or pin count")
   }
-  if (mark && (!validAngle(mark.angle) || !inRange(mark.scale, 25, 100) ||
+  if (mark && (!validAngle(mark.angle ?? 0) || !inRange(mark.scale ?? printScale, 25, 100) ||
     !inRange(mark.x ?? 0, -100, 100) || !inRange(mark.y ?? 0, -100, 100))) {
     throw new RangeError("Invalid case marking scale, angle or offset")
   }
@@ -111,14 +76,15 @@ function printArea(kind: MountedName) {
   }
 }
 
-export function mountedPrint(kind: MountedName, width: number, height: number, mirror: boolean, mark: MountedMark) {
-  const lines = [mark.first, mark.second].map(text => text?.slice(0, 28).trim()).filter(Boolean)
+export function mountedPrint(kind: MountedName, width: number, height: number, mirror: boolean, mark: CasePrint) {
+  const lines = printLines(mark)
+  const { angle = 0, scale = printScale } = mark
   if (!lines.length) return null
   const area = printArea(kind)
   const span = width * area.width, depth = height * area.height
-  const bounds = rotatedSize(Math.max(1, ...lines.map(text => text.length * .64)), lines.length > 1 ? 2.14 : 1, mark.angle)
-  const size = Math.min(height * .55, span / bounds.width, depth / bounds.height) * mark.scale / 100
+  const bounds = rotatedSize(Math.max(1, ...lines.map(text => text.length * .64)), lines.length > 1 ? 2.14 : 1, angle)
+  const size = Math.min(height * .55, span / bounds.width, depth / bounds.height) * scale / 100
   const x = width * area.offset + (span - bounds.width * size) * (mark.x ?? 0) / 200
   const y = (depth - bounds.height * size) * (mark.y ?? 0) / 200
-  return { x: mirror ? -x : x, y, lines, angle: mark.angle, size }
+  return { x: mirror ? -x : x, y, lines, angle, size }
 }

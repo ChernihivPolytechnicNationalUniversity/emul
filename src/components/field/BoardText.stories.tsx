@@ -3,7 +3,7 @@ import preview from "../../../.storybook/preview"
 import { BoardText } from "./PrintPreview"
 import { printControls, printDefaults } from "./print-controls"
 import { PrintSample } from "./PrintSample"
-import { marks, unoGrounds } from "./uno-print"
+import { marks, unoGrounds } from "@/schematic/boards/uno-print"
 
 const meta = preview.meta({
   title: "Field/Boards/BoardText",

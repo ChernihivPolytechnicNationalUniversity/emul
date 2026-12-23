@@ -2,7 +2,7 @@ import preview from "../../../.storybook/preview"
 import { mountedStories } from "./MountedPreview"
 
 const stories = mountedStories("PolarisedCapacitor", {
-  width: 4, height: 1.9, angle: 90, caption: "C22", labelSize: .7, zoom: 330,
+  width: 3.2, height: 1.6, angle: 90, caption: "C22", labelSize: .7, zoom: 330,
 })
 
 const meta = preview.meta({
@@ -14,7 +14,7 @@ export const Playground = meta.story(stories.playground)
 
 export const Polarity = meta.story(stories.comparison([
   ["Discovery C22", {}],
-  ["Nucleo C17", { width: 4.3, height: 2.8, angle: 180, zoom: 300 }],
+  ["Nucleo C17", { width: 3.5, height: 2.8, angle: 180, zoom: 300 }],
   ["Nucleo C18", { width: 3.2, height: 1.6, angle: 0, zoom: 400 }],
 ]))
 

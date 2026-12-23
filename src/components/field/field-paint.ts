@@ -4,6 +4,7 @@ import { getDef } from "@/schematic/registry"
 import type { ComponentDef, PlacedObject } from "@/schematic/types"
 import { wireColorVar, type WireColorKey } from "@/schematic/wire-colors"
 import { readFieldPalette } from "./field-palette"
+import type { BoardPicture } from "./board/board-picture"
 import { SELECTION_BANDS, selectionOutline } from "./selection-geometry"
 import { PIN_MARK_CELLS, type SymbolRaster } from "./symbol-raster"
 import { CASING_PX, casingTrim, casingWidth, dotRadius, OPEN_END_CELLS, SELECTED_WIRE_PX, WIRE_PX, wireCornerRadius } from "./wire-style"
@@ -144,6 +145,7 @@ export type FieldPaint = {
   /** A search is on: these objects are drawn at full strength, the rest of the field faint. */
   lit?: ReadonlySet<string> | null
   layer?: (width: number, height: number) => CanvasRenderingContext2D | null
+  pictures?: ReadonlyMap<string, BoardPicture>
 }
 
 function byNet(routes: readonly RoutedWire[], netOf: ((wireId: string) => string | undefined) | undefined): RoutedWire[][] {
@@ -326,7 +328,7 @@ function onLayer(context: CanvasRenderingContext2D, layer: Layer | null, size: {
   context.restore()
 }
 
-export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, layer }: FieldPaint) {
+export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, layer, pictures }: FieldPaint) {
   raster.setPalette(readFieldPalette(host, theme))
   const size = { width: Math.max(1, Math.round(view.w * pixels)), height: Math.max(1, Math.round(view.h * pixels)) }
   const scratchFor = layer ?? scratchLayer
@@ -354,6 +356,8 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
       target.lineJoin = "round"
       paintSelection(target, host, objects, plates, selection, grid, view, screenPx)
     })
+
+  pictures?.forEach(({ image, at }) => context.drawImage(image, (at.x - view.x) * pixels, (at.y - view.y) * pixels, at.w * pixels, at.h * pixels))
 
   if (routes.length) {
     const masks = casingMaskIndex(objects, grid)
@@ -385,11 +389,11 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
   onLayer(context, objects.length ? scratchFor(size.width, size.height) : null, size, 1, (target) => {
     for (const object of objects) {
       const def = getDef(object.def)
-      if (!def) continue
+      if (!def || pictures?.has(object.id)) continue
+      target.globalAlpha = lit && !lit.has(object.id) ? DIMMED : 1
       const symbol = raster.get(def, orientationOf(object), grid, pixels)
       if (!symbol) continue
       const rect = objectRect(object, grid)
-      target.globalAlpha = lit && !lit.has(object.id) ? DIMMED : 1
       target.drawImage(
         symbol.image,
         (rect.x - view.x) * pixels - symbol.originX,

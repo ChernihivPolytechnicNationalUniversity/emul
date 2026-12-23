@@ -1,10 +1,10 @@
-import { BoardPreview } from "@/docs/boards/BoardAssembly"
+import { BoardPreview } from "@/docs/BoardAssembly"
 import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { BoardLine, CombinedPrint } from "./PrintPreview"
 import { printControls, printDefaults } from "./print-controls"
 import { PrintSample } from "./PrintSample"
-import { marks } from "./uno-print"
+import { marks } from "@/schematic/boards/uno-print"
 
 const meta = preview.meta({
   title: "Field/Boards/BoardLine",

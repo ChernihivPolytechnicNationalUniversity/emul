@@ -47,7 +47,7 @@ export function UsbConnectorPreview({ parts, initial, serial = false, side, conn
           return <rect key={`${p.id}-board`} x={g(Math.min(a.x, b.x))} y={g(Math.min(a.y, b.y))} width={g(Math.abs(b.x - a.x))} height={g(Math.abs(b.y - a.y))} className="fill-card stroke-border" strokeWidth={1} />
         })}
       {parts.map((p) => (
-        <UsbConnector key={p.id} part={p} keyboard g={g} plugged={on[p.id]} title={p.label || p.connector} textScale={1} partText={() => undefined} onToggle={() => toggle(p.id)} />
+        <UsbConnector key={p.id} part={p} keyboard g={g} value={on[p.id]} name={p.label || p.connector} textScale={1} partText={() => undefined} onChange={() => toggle(p.id)} />
       ))}
       {serial &&
         parts.flatMap((p) => {
@@ -76,7 +76,7 @@ export function DcConnectorPreview({ parts, initial, side, connector, zoom }: Ca
   return (
     <svg {...frame} className={example ? "bg-background" : "mx-auto block bg-background"}>
       {parts.map((p) => (
-        <DcConnector key={p.id} part={p} keyboard g={g} plugged={on[p.id]} title={p.label || p.connector} onToggle={() => toggle(p.id)} />
+        <DcConnector key={p.id} part={p} keyboard g={g} value={on[p.id]} name={p.label || p.connector} onChange={() => toggle(p.id)} />
       ))}
     </svg>
   )

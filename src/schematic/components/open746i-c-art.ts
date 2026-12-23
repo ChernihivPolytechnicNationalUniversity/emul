@@ -1,13 +1,15 @@
+import { MODULE_COLUMNS, MODULE_MM } from "../boards/core-module"
+import { W_MARK_CENTRE, wMark } from "../boards/logo-shapes"
 import { Artwork, type BoardFrame, type Mm, type MmBox, type TextStyle } from "../pcb-art"
 import { CLEARANCE_CELLS, PRINTED_ADVANCE_EM, PRINTED_HALF_HEIGHT_EM } from "../printed-text"
 import type { BodyShape } from "../types"
 
 export const FRAME: BoardFrame = { originX: 0.05, originY: 0, cellsPerMm: 1 / 2.54 }
-export const BOARD_MM = { w: 185, h: 135, corner: 11.5 }
+export const BOARD_MM = { w: 185, h: 135, corner: 12.7 }
 const BOARD_BOX: MmBox = { x0: 0, y0: 0, x1: BOARD_MM.w, y1: BOARD_MM.h }
 export const MODULE_AT: Mm = { x: 33.4, y: 15.15 }
-export const MODULE_MM = { w: 57.5, h: 83.0 }
 export const PITCH = 2.54
+export { MODULE_COLUMNS, MODULE_MM }
 
 export type Edge = "left" | "right" | "top" | "bottom"
 
@@ -190,27 +192,6 @@ function jumperBlock(a: Artwork, xs: [number, number], ys: readonly number[], le
   left.forEach((name, i) => a.text(name, xs[0] - 1.85, ys[i], named(NAME, { anchor: "end" })))
   right.forEach((name, i) => a.text(name, xs[1] + 1.85, ys[i], named(NAME, { anchor: "start" })))
   if (title) a.text(title, (xs[0] + xs[1]) / 2, ys[0] - 2.9, CAPTION)
-}
-
-const W_MARK: readonly Mm[] = [
-  [130.45, 31.71], [130.64, 32.55], [131.99, 36.35], [132.61, 36.41], [132.94, 36.27], [133.61, 34.5], [133.78, 34.33], [134.7, 36.38], [135.24, 36.42], [135.45, 36.31],
-  [136.19, 34.88], [136.47, 35.25], [136.56, 35.77], [136.84, 36.36], [137.8, 36.41], [137.97, 36.3], [138.74, 34.61], [139.04, 34.19], [139.51, 35.08], [139.05, 36.29],
-  [138.57, 36.49], [138.6, 38.62], [138.82, 38.62], [140.25, 37.35], [140.16, 36.9], [141.06, 34.9], [139.51, 31.71], [139.25, 31.56], [138.69, 31.56], [138.47, 31.69],
-  [137.38, 34.01], [137.18, 33.86], [136.86, 33.19], [137.28, 32.1], [137.4, 31.99], [137.6, 32.0], [137.68, 31.85], [137.71, 30.39], [137.57, 29.48], [136.93, 29.96],
-  [135.85, 31.06], [135.78, 31.25], [135.96, 31.41], [135.94, 31.62], [135.38, 32.98], [135.12, 33.26], [134.94, 33.05], [134.44, 31.73], [134.21, 31.55], [133.62, 31.53],
-  [133.38, 31.62], [132.7, 33.12], [132.53, 32.95], [131.99, 31.6], [130.66, 31.55],
-].map(([x, y]) => ({ x, y }))
-
-const W_MARK_CENTRE: Mm = { x: 135.75, y: 34.05 }
-
-export function wMark(a: Artwork, centre: Mm, scale: number, quarterTurns: number) {
-  const turn = (p: Mm): Mm => {
-    let x = (p.x - W_MARK_CENTRE.x) * scale
-    let y = (p.y - W_MARK_CENTRE.y) * scale
-    for (let i = 0; i < quarterTurns; i++) [x, y] = [-y, x]
-    return { x: centre.x + x, y: centre.y + y }
-  }
-  a.polygon("mark", W_MARK.map(turn))
 }
 
 export type StripNames = { outer: readonly string[]; inner: readonly string[] }
@@ -499,12 +480,6 @@ export function boardArt(strips: { left: StripNames; right: StripNames }, ffcNam
   return [plate, ...art.shapes(), soonLcd]
 }
 
-export const MODULE_COLUMNS = {
-  leftOuter: "3.3V PH12 PB13 PB15 PD9 PD11 PD13 PD15 PG3 PG5 PG7 PC6 PC8 PA8 PA10 PA12 PH14 PI0 3.3V 3.3V PI2 PI3 PA15 PC11 PD0 PD2 PD4 PD6 PG9 PG11 PG13 PG15 PB4 PB6 BOOT0 PB9 PE1 PI4 PI6 GND",
-  leftInner: "GND PB12 PB14 PD8 PD10 PD12 PD14 PG2 PG4 PG6 PG8 PC7 PC9 PA9 PA11 PA13 PH13 PH15 PI1 GND GND PA14 PC10 PC12 PD1 PD3 PD5 PD7 PG10 PG12 PG14 PB3 PB5 PB7 PB8 PE0 PDR PI5 PI7 5VOUT",
-  rightInner: "PH11 PH9 PH7 PB11 PE15 PE13 PE11 PE9 PE7 PG0 PF14 PF12 PB2 PB0 PC4 PA6 PA4 PH5 GND GND PH3 PA2 PA0 VREF+ PC2 PC0 PH1 PF10 PF8 PF6 PF4 PF2 PF0 PI10 PC15 PC13 VBAT PE5 PE3 5Vin",
-  rightOuter: "3.3V PH10 PH8 PH6 PB10 PE14 PE12 PE10 PE8 PG1 PF15 PF13 PF11 PB1 PC5 PA7 PA5 PA3 PH4 3.3V 3.3V PH2 PA1 PC3 PC1 RST PH0 PF9 PF7 PF5 PF3 PF1 PI11 PI9 PC14 PI8 PE6 PE4 PE2 GND",
-}
 
 const PAD_ROWS = rows(2.5, 40, 2.0)
 const PAD_OUTLINE_MM = 0.85

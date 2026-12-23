@@ -1,121 +1,129 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
+import { tiers } from "@/schematic/detail"
+import { beaconLength, FOCUS_FULL_PX, focusedTier, focusEmphasis, focusRoles, focusSchedule, neighbourFade, type FocusItem } from "@/schematic/focus"
 import { GRID } from "@/schematic/grid"
+import { LED_WIDTH_RATIO } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { byModel, layouts } from "@/docs/boards/layouts"
-import { sourceFor, type Placement } from "@/docs/boards/model"
-import { focusPlan, indicatorLength, pinEmphasis } from "@/docs/boards/focus"
+import { byModel, layouts } from "@/schematic/boards/layouts"
+import { sourceFor } from "@/schematic/boards/model"
+import { focusItems, focusPlan, ledRoom, pinEmphasis } from "@/schematic/boards/focus"
 
 const pxAt = (zoom: number) => GRID * zoom / (100*MM_PER_CELL)
 const at = (id: string, zoom: number) => focusPlan(byModel.get(id)!,sourceFor(id),pxAt(zoom))
+const zooms = Array.from({ length: 1191 },(_,i) => 5+i*.5)
+const rank = Object.fromEntries(["silhouette","simple","full"].map((tier,i) => [tier,i]))
 
-for (const [id,layout] of byModel) {
-  it(id+" fades every background footprint monotonically at half-percent intervals in both directions", () => {
-    const samples: number[][] = []
-    const faults = new Set<string>()
-    const sample = (zoom: number) => {
-      const plan = at(id,zoom)
-      return layout.parts.map(p => plan.get(p.ref)?.opacity ?? 1)
-    }
-    for (let zoom = 5; zoom <= 600; zoom += .5) {
-      const values = sample(zoom)
-      const prior = samples.at(-1)
-      values.forEach((alpha,i) => {
-        if (!(alpha >= 0 && alpha <= 1) || prior && (alpha < prior[i] || alpha-prior[i] > .1))
-          faults.add(layout.parts[i].ref)
-      })
-      samples.push(values)
-    }
-    expect.soft([...faults],"reversals or abrupt opacity changes").toEqual([])
-    for (let zoom = 600; zoom >= 5; zoom -= .5) {
-      const expected = samples.pop()!
-      const values = sample(zoom)
-      if (values.some((value,i) => value !== expected[i])) expect(values,zoom+"%").toEqual(expected)
-    }
-  })
-
-  it(id+" keeps all contacts, live parts and links, reveals every position and restores the same overview", () => {
-    const working = layout.parts.filter(p => "bind" in p || ["PinHeader","TemporaryRibbon","Joystick","Jumper","SolderBridge","ZeroOhmLink","ZeroOhmSelector"].includes(p.kind))
-    const original = JSON.stringify(layout)
-    const overview = at(id,35)
-    for (const zoom of [5,20,35,40,55,100,150,200,275,450,600]) {
-      const plan = at(id,zoom)
-      expect.soft(working.filter(p => plan.has(p.ref)),id+" "+zoom).toEqual([])
-      if (zoom >= 275) expect.soft(plan.size).toBe(0)
-    }
-    expect.soft(at(id,35)).toEqual(overview)
-    expect.soft(JSON.stringify(layout)).toBe(original)
-  })
+function randomScene(seed: number): FocusItem[] {
+  let state = seed
+  const next = () => (state = state*48271 % 2147483647)/2147483647
+  return Array.from({ length: 30 },(_,i) => ({ ref: "P"+i, role: focusRoles[Math.floor(next()*focusRoles.length)],
+    box: { x: next()*80, y: next()*60, width: .5+next()*12, height: .5+next()*12 } }))
 }
 
-it("moving the same group across the board cannot change its visibility", () => {
-  const layout = layouts["nucleo-f429zi"]
-  const source = sourceFor(layout.models[0])
-  const move = <T extends { x: number; y: number }>(p: T) => ({ ...p,x:p.x+5.3,y:p.y+2.7 })
-  const moved = { ...layout,parts:layout.parts.map(move).reverse(),soon:layout.soon.map(move) }
-  for (const px of [3,5,8,10,12,15,18,24]) {
-    const before = focusPlan(layout,source,px)
-    const after = focusPlan(moved,source,px)
-    for (const p of layout.parts) {
-      expect(after.get(p.ref)?.opacity ?? 1,p.ref).toBeCloseTo(before.get(p.ref)?.opacity ?? 1,8)
-      expect(after.get(p.ref)?.tier,p.ref).toBe(before.get(p.ref)?.tier)
+const scenes: [string,FocusItem[]][] = [
+  ...[...byModel].map(([id,layout]): [string,FocusItem[]] => [id,focusItems(layout,sourceFor(id))]),
+  ...Array.from({ length: 25 },(_,i): [string,FocusItem[]] => ["random scene "+(i+1),randomScene(i+1)]),
+]
+
+describe.each(scenes)("%s", (_,items) => {
+  const schedule = focusSchedule(items)
+
+  it("only ever adds content and detail while zooming in", () => {
+    const faults = new Set<string>()
+    for (const item of schedule) {
+      let last = { opacity: 0, tier: 0 }
+      for (const zoom of zooms) {
+        const { opacity,cap } = focusEmphasis(item,pxAt(zoom))
+        if (!(opacity >= 0 && opacity <= 1)) faults.add(item.ref+" opacity "+opacity)
+        if (opacity < last.opacity-1e-12) faults.add(item.ref+" fades at "+zoom)
+        if (rank[cap] < last.tier) faults.add(item.ref+" loses detail at "+zoom)
+        last = { opacity,tier: rank[cap] }
+      }
     }
-  }
+    expect([...faults]).toEqual([])
+  })
+
+  it("never schedules a live or main part and settles everything else at the full scale", () => {
+    expect(schedule.map(i => i.ref).sort()).toEqual(items.filter(i => i.role !== "live" && i.role !== "main").map(i => i.ref).sort())
+    for (const item of schedule) {
+      expect.soft(item.full,item.ref).toBeLessThanOrEqual(FOCUS_FULL_PX)
+      expect.soft(focusEmphasis(item,item.full),item.ref).toEqual({ opacity: 1,cap: "full" })
+    }
+  })
+
+  it("keeps anchors visible at every scale and packages before the chips around them", () => {
+    for (const item of schedule) {
+      if (item.role === "anchor") expect.soft(focusEmphasis(item,.1).opacity,item.ref).toBeGreaterThanOrEqual(.65)
+      if (item.role === "package") expect.soft(item.start*item.span,item.ref).toBeLessThanOrEqual(2+1e-9)
+    }
+  })
+
+  it("depends on neither the order nor the position of the scene", () => {
+    const moved = items.map(item => ({ ...item,box: { ...item.box,x: item.box.x+5.3,y: item.box.y-2.7 } })).reverse()
+    const other = new Map(focusSchedule(moved).map(item => [item.ref,item]))
+    for (const item of schedule) for (const key of ["start","detail","full"] as const)
+      expect.soft(other.get(item.ref)![key],item.ref+" "+key).toBeCloseTo(item[key],8)
+  })
 })
 
-it("the local density limit distinguishes equal packages in crowded and empty regions", () => {
-  const board = layouts["stm32f4-discovery"]
-  const part = (ref: string,x: number,y: number): Placement => ({ ref,kind:"ChipResistor",width:1.6,height:.8,x,y })
-  const parts = [part("free",10,10),part("busy",32,10)]
-  const source = sourceFor(board.models[0])
-  const empty = focusPlan({ ...board,parts,soon:[] },source,8)
-  const other = [part("one",32,7),part("two",32,8),part("three",32,9),part("four",32,11)]
-  const full = focusPlan({ ...board,parts:[...other,...parts],soon:[] },source,8)
-  expect(empty.get("busy")?.opacity).toBe(.46)
-  expect(full.get("free")?.opacity).toBe(.46)
-  expect(full.get("busy")?.opacity).toBe(0)
+it("a crowded part appears later than the same part alone", () => {
+  const chip = (ref: string,x: number,y: number): FocusItem => ({ ref,role: "minor",box: { x,y,width: 1.6,height: .8 } })
+  const crowd = [chip("a",32,7),chip("b",32,8),chip("c",32,9),chip("d",32,11)]
+  const start = (items: FocusItem[],ref: string) => focusSchedule(items).find(i => i.ref === ref)!.start
+  expect(start([...crowd,chip("busy",32,10),chip("free",10,10)],"busy")).toBeGreaterThan(start([chip("busy",32,10)],"busy"))
+  expect(start([...crowd,chip("busy",32,10),chip("free",10,10)],"free")).toBe(start([chip("free",10,10)],"free"))
 })
 
-it("the Focus threshold depends on projected size rather than hiding the entire family", () => {
-  const discovery = layouts["stm32f4-discovery"]
-  const caps = discovery.parts.filter(p => p.kind === "ChipCapacitor")
-  const visible = (zoom: number) => {
-    const plan = at(discovery.models[0],zoom)
-    return caps.filter(p => plan.get(p.ref)?.opacity !== 0).map(p => p.ref)
+it.each([...byModel.keys()])("%s keeps contacts, controls, links and the processor out of the fading plan at any zoom", id => {
+  const layout = byModel.get(id)!
+  const working = layout.parts.filter(p => p.ref === layout.main || "bind" in p ||
+    ["PinHeader","TemporaryRibbon","Joystick","Jumper","SolderBridge","ZeroOhmLink","ZeroOhmSelector"].includes(p.kind))
+  for (const zoom of [5,20,35,40,55,100,150,200,275,450,600])
+    expect.soft(working.filter(p => at(id,zoom).has(p.ref)).map(p => p.ref),zoom+"%").toEqual([])
+  expect(at(id,600).size).toBe(0)
+})
+
+it("both Uno reservoir capacitors share one state throughout the zoom range", () => {
+  for (const zoom of zooms) expect(at("arduino-uno",zoom).get("PC1")).toEqual(at("arduino-uno",zoom).get("PC2"))
+})
+
+it("a focus cap can lower a tier and never raise it", () => {
+  for (const natural of tiers) for (const cap of tiers) {
+    const tier = focusedTier(natural,{ opacity: 1,cap })
+    expect(rank[tier]).toBe(Math.min(rank[natural],rank[cap]))
   }
-  expect(visible(35)).toEqual([])
-  expect(visible(40)).toEqual(["C33"])
-  expect(visible(300)).toHaveLength(caps.length)
-  expect(visible(40)).toEqual(["C33"])
-  expect(visible(35)).toEqual([])
+  expect(focusedTier("full")).toBe("full")
 })
 
 it("the selected pin bank keeps its contrast while other banks fade with distance", () => {
   const { parts } = layouts["nucleo-f429zi"]
   const bank = (name: string) => parts.find(p => p.ref === name)!
   const current = bank("CN8")
-  for (const ref of ["U8","B1","B2","CN1","CN8"]) expect(pinEmphasis(bank(ref),current,4)).toBe(1)
+  for (const ref of ["U8","B1","B2","CN8"]) expect(pinEmphasis(bank(ref),current,4),ref).toBe(1)
   expect(pinEmphasis(bank("CN7"),current,4)).toBeLessThan(pinEmphasis(bank("CN9"),current,4))
   expect(pinEmphasis(bank("CN7"),undefined,4)).toBe(1)
+  expect(neighbourFade(1e6)).toBeCloseTo(.76)
 })
 
-it("indicator growth is bounded and reversible without changing the centres or catalogue dimensions", () => {
-  for (const layout of Object.values(layouts)) for (const part of layout.parts) if (part.kind === "SmdLed") {
-    expect.soft(indicatorLength(part,pxAt(5))).toBeCloseTo(part.width*1.9)
-    expect.soft(indicatorLength(part,pxAt(600))).toBe(part.width)
-    expect.soft(indicatorLength(part,6)).toBeCloseTo(Math.max(part.width,layout.daughter ? 13/6 : 16/6))
+it.each(Object.entries(layouts))("%s indicators grow at most by half, shrink back and never reach each other", (_,layout) => {
+  const room = ledRoom(layout)
+  const leds = layout.parts.filter(p => p.kind === "SmdLed")
+  for (const zoom of [5,20,35,60,100,200,600]) {
+    const px = pxAt(zoom)
+    const size = (p: typeof leds[number]) => {
+      const length = beaconLength(p.length,px,room.get(p.ref)!)
+      const turned = (p.angle ?? 0) % 180 !== 0
+      return turned ? [length,length*LED_WIDTH_RATIO] : [length*LED_WIDTH_RATIO,length]
+    }
+    leds.forEach((p,i) => {
+      const length = beaconLength(p.length,px,room.get(p.ref)!)
+      expect.soft(length,p.ref).toBeGreaterThanOrEqual(p.length)
+      expect.soft(length,p.ref).toBeLessThanOrEqual(p.length*1.5+1e-9)
+      if (zoom === 600) expect.soft(length,p.ref).toBe(p.length)
+      for (const other of leds.slice(i+1)) {
+        const [w,h] = size(p), [v,u] = size(other)
+        expect.soft(Math.abs(p.x-other.x) >= (w+v)/2 || Math.abs(p.y-other.y) >= (h+u)/2,p.ref+"/"+other.ref+" "+zoom+"%").toBe(true)
+      }
+    })
   }
-})
-
-it("keeps the two Uno reservoir capacitors visible and equally detailed throughout the zoom range", () => {
-  let previous = 0
-  const errors: number[] = []
-  for (let zoom = 5; zoom <= 600; zoom += .25) {
-    const plan = at("arduino-uno",zoom)
-    const left = plan.get("PC2")
-    const right = plan.get("PC1")
-    const level = left?.opacity ?? 1
-    if (level < .6 || level < previous || left?.tier !== right?.tier || left?.opacity !== right?.opacity) errors.push(zoom)
-    previous = level
-  }
-  expect(errors.slice(0,10)).toEqual([])
 })

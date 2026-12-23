@@ -1,13 +1,15 @@
+import { type Tier } from "@/schematic/detail"
 import { useArgs } from "storybook/preview-api"
 import { expect } from "storybook/test"
 import { decodeSoonDrawing, encodeSoonDrawing } from "@/docs/soon-drawing"
 import { controlsFor } from "@/docs/component-guides"
 import { GRID } from "@/schematic/grid"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { soonColors, soonLayout, type SoonColor, type SoonShape, type SoonTier } from "@/schematic/soon"
+import { soonColors, soonLayout, type SoonColor, type SoonShape } from "@/schematic/soon"
 import preview from "../../../.storybook/preview"
 import { Soon } from "./Soon"
 import { SoonEditor } from "./SoonEditor"
+import { angleControl, detailControl } from "./label-controls"
 
 type Controls = {
   width: number
@@ -17,7 +19,7 @@ type Controls = {
   drawing: string
   label: string
   zoom: number
-  tier: "auto" | SoonTier
+  tier: "auto" | Tier
 }
 
 const defaults: Controls = { width: 16.3, height: 15.4, angle: 0, color: "Grey", drawing: "", label: "Ethernet", zoom: 100, tier: "auto" }
@@ -64,11 +66,11 @@ const meta = preview.meta({
     drawing: { table: { disable: true } },
     width: { name: "Width (mm)", description: "Set the horizontal span before rotation.", control: dimension },
     height: { name: "Height (mm)", description: "Set the vertical span before rotation.", control: dimension },
-    angle: { name: "Angle (°)", description: "Turn the area around its centre.", control: "inline-radio", options: [0, 90, 180, 270] },
+    angle: { name: "Angle (°)", description: "Turn the area around its centre.", control: angleControl },
     color: { name: "Blur colour", description: "Choose the shade behind the clock and label.", control: "select", options: soonColors },
     label: { name: "Label", description: "Name the reserved area. Clear the name to keep only the status.", control: "text" },
     zoom: { name: "Field zoom (%)", description: "Scale the area with the field.", control: { type: "range", min: 10, max: 300, step: 1 } },
-    tier: { name: "Detail", description: "Auto follows the field zoom.", control: "inline-radio", options: ["auto", "full", "simple", "silhouette"] },
+    tier: detailControl,
   },
 })
 

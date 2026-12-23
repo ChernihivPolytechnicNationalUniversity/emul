@@ -23,8 +23,6 @@
   "C11": "ChipCapacitor",
   "PC1": "ElectrolyticCan",
   "PC2": "ElectrolyticCan",
-  "R1": "ChipResistor",
-  "R2": "ChipResistor",
   "RN1": "ResistorArray",
   "RN2": "ResistorArray",
   "RN3": "ResistorArray",

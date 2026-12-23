@@ -1,3 +1,4 @@
+import { tierAt, openingRule } from "./detail.ts"
 export const openingKinds = [
   "Mount", "Unplated bore", "Plated bore", "Square land", "Via", "Slot", "Plated slot", "Window",
   "Keyhole", "D cutout", "Hex cutout", "Curved slot", "Tapered route", "Overlapping drills",
@@ -71,6 +72,5 @@ export function through(hole: PcbOpening) {
 }
 
 export function openingTier(hole: PcbOpening, pxPerMm: number) {
-  const pixels = hole.size * pxPerMm
-  return pixels < 2 ? "silhouette" : pixels < 7 ? "simple" : "full"
+  return tierAt(openingRule, hole.size * pxPerMm)
 }

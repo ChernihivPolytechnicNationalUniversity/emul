@@ -1,4 +1,5 @@
-import { connectorTier, type ConnectorTier } from "./connector-detail"
+import { CENTRED } from "./text-baseline"
+import { partTier, type Tier } from "@/schematic/detail"
 import { caseInput } from "./case-input"
 import { cn } from "cn"
 import type * as React from "react"
@@ -16,7 +17,7 @@ const RIB = "color-mix(in oklch, var(--foreground) 52%, var(--background))"
 const pen = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const }
 const both = (fn: (s: 1 | -1) => React.ReactNode) => [fn(-1), fn(1)]
 
-function Socket({ w, d, mouth, ticks, tier }: { tier: ConnectorTier; w: number; d: number; mouth: number; ticks: number }) {
+function Socket({ w, d, mouth, ticks, tier }: { tier: Tier; w: number; d: number; mouth: number; ticks: number }) {
   const x0 = -mouth
   const r = w / 2
   const small = w < 8
@@ -37,7 +38,7 @@ function Socket({ w, d, mouth, ticks, tier }: { tier: ConnectorTier; w: number; 
   )
 }
 
-function Blade({ w, d, tier }: { tier: ConnectorTier; w: number; d: number }) {
+function Blade({ w, d, tier }: { tier: Tier; w: number; d: number }) {
   return (
     <g>
       <rect data-feature="case" x={0} y={-w / 2} width={d} height={w} rx={0.23} className="fill-secondary stroke-border" {...pen} />
@@ -49,7 +50,7 @@ function Blade({ w, d, tier }: { tier: ConnectorTier; w: number; d: number }) {
   )
 }
 
-function Cable({ rear, grip, cord, tier }: { tier: ConnectorTier; rear: number; grip: { w: number; l: number }; cord: number }) {
+function Cable({ rear, grip, cord, tier }: { tier: Tier; rear: number; grip: { w: number; l: number }; cord: number }) {
   const end = rear - grip.l
   const neck = cord / 2 + 0.67
   return (
@@ -62,7 +63,7 @@ function Cable({ rear, grip, cord, tier }: { tier: ConnectorTier; rear: number; 
   )
 }
 
-function Plug({ plug, tier }: { tier: ConnectorTier; plug: CablePlug }) {
+function Plug({ plug, tier }: { tier: Tier; plug: CablePlug }) {
   const { blade, length } = plug
   return (
     <g>
@@ -73,7 +74,7 @@ function Plug({ plug, tier }: { tier: ConnectorTier; plug: CablePlug }) {
   )
 }
 
-function Sleeve({ sleeve, tier }: { tier: ConnectorTier; sleeve: CableSocket }) {
+function Sleeve({ sleeve, tier }: { tier: Tier; sleeve: CableSocket }) {
   const { collar } = sleeve
   return (
     <g>
@@ -86,25 +87,24 @@ function Sleeve({ sleeve, tier }: { tier: ConnectorTier; sleeve: CableSocket }) 
 export function UsbConnector({
   part,
   g,
-  plugged,
-  cellPx,
-  title,
+  value: plugged,
+  tier = partTier("UsbConnector", g(1)),
+  name: title,
   textScale,
   partText,
   keyboard,
-  onToggle,
+  onChange: onToggle,
 }: {
   part: UsbPart
   g: (cells: number) => number
-  plugged: boolean
-  cellPx?: number
-  title: string
+  value: boolean
+  tier?: Tier
+  name: string
   textScale: number
   partText: (x: number, y: number) => string | undefined
   keyboard?: boolean
-  onToggle?: () => void
+  onChange?: () => void
 }) {
-  const tier = connectorTier(cellPx ?? g(1))
   const geo = usbGeometry(part)
   const { kind, w, d, mouth, seated } = geo
   const px = g(1) / MM_PER_CELL
@@ -145,7 +145,7 @@ export function UsbConnector({
         y={g(label.y)}
         fontSize={g(size)}
         textAnchor="middle"
-        dominantBaseline="central"
+        dy={CENTRED}
         transform={partText(g(label.x), g(label.y))}
         className={cn("pointer-events-none stroke-none font-mono", plugged ? "fill-foreground" : "fill-muted-foreground")}
       >

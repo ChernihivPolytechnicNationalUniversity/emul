@@ -1,4 +1,3 @@
-import { DC_KINDS } from "@/schematic/dc-jack"
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { cableControls, dcExamples } from "./connector-examples"
@@ -10,7 +9,7 @@ const meta = preview.meta({
   render: args => <DcConnectorPreview key={String(args.initial)} {...args} />,
   args: { connector: "dc5521", side: "left", zoom: 100, initial: false },
   argTypes: {
-    connector: { name: "Connector", options: Object.keys(DC_KINDS), control: "select", description: "Use matching dimensions for the socket and plug." },
+    connector: { name: "Connector", options: ["dc5521", "dc35135"], control: "select", description: "Match a 5.5 or 3.5 mm barrel. The 2.1 and 2.5 mm bores look the same from above." },
     ...cableControls,
     parts: { table: { disable: true } },
     initial: { name: "Plugged in at start", control: "boolean", description: "Change the starting state and reset the cable." },

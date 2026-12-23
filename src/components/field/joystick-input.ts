@@ -11,28 +11,25 @@ export type JoystickAxis = keyof typeof joystickAxes
 export type JoystickRotation = 0 | 90 | 180 | 270
 export type JoystickContact = JoystickAxis | "center"
 export type JoystickDirection = JoystickContact | "neutral"
-export type JoystickTier = "full" | "simple" | "silhouette"
-
-export const joystickTier = (cellPx: number): JoystickTier => cellPx >= 12 ? "full" : cellPx >= 5 ? "simple" : "silhouette"
 export const joystickCapRadius = 1.6
 export const joystickLabelSize = 2.32
 export const joystickCenterRadius = 2
 export const joystickCapFill = (direction: JoystickDirection) => direction === "center" ? "var(--foreground)" : "var(--secondary)"
 
 export type JoystickMarkings = {
-  rotation?: JoystickRotation
+  angle?: JoystickRotation
   arrows?: boolean
   showLabels?: boolean
-  labelSizeMm?: number
+  labelSize?: number
   labelGap?: number
   labels?: Partial<Record<JoystickAxis, string>>
 }
 
 export function joystickLegend(contact: JoystickAxis, labels?: JoystickMarkings["labels"]) {
-  return (labels?.[contact] ?? joystickAxes[contact].label).trim().slice(0, 6)
+  return (labels?.[contact] ?? joystickAxes[contact].label).trim()
 }
 
-export function joystickWidth({ rotation = 0, arrows = true, showLabels = true, labelSizeMm = joystickLabelSize, labels }: JoystickMarkings) {
+export function joystickWidth({ angle: rotation = 0, arrows = true, showLabels = true, labelSize: labelSizeMm = joystickLabelSize, labels }: JoystickMarkings) {
   if (!showLabels || !labels) return 19
   const across: JoystickAxis[] = rotation % 180 ? ["up", "down"] : ["left", "right"]
   const length = Math.max(...across.map(name => joystickLegend(name, labels).length))
@@ -112,7 +109,9 @@ export function bindJoystickInput(target: SVGGElement, onChange: (direction: Joy
     move(active.findLast(c => c !== "center") ?? active.at(-1) ?? "neutral")
   }
   target.addEventListener("pointerdown", event => {
-    if (event.button || pointer !== undefined || held.size) return
+    if (event.button) return
+    event.stopPropagation()
+    if (pointer !== undefined || held.size) return
     target.dataset.pointerFocus = ""
     target.focus({ preventScroll: true })
     target.setPointerCapture(event.pointerId)
