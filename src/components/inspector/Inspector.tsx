@@ -710,7 +710,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
             {data ? "Replace" : "Load…"}
           </Button>
           {data && (
-            <Button variant="outline" size="icon-xs" aria-label="Remove firmware" onClick={() => onChange(object.id, { firmware: "", firmwareData: "", firmwareBuild: "" })}>
+            <Button variant="outline" size="icon-xs" aria-label="Remove firmware" onClick={() => onChange(object.id, { firmware: "", firmwareData: "", firmwareBuild: "", firmwareDebug: "" })}>
               <XIcon />
             </Button>
           )}

@@ -132,15 +132,21 @@ const LOADING_ICON_CELLS = 3
  * A part whose file is still loading: its palette icon (the same IEC symbol) under the pointer,
  * as faint as the ghost, until the part itself can be drawn. The catalogue has the icon from the start.
  */
-function LoadingGhost({ defId, at, grid, scale }: { defId: string; at: { x: number; y: number }; grid: number; scale: number }) {
+export function LoadingGhost({ defId, at, grid, scale, placed = false }: { defId: string; at: { x: number; y: number }; grid: number; scale: number; placed?: boolean }) {
   const meta = getMeta(defId)
   if (!meta) return null
   const size = Math.min(meta.width, meta.height, LOADING_ICON_CELLS) * grid
   const Icon = meta.icon
+  const w = meta.width * grid
+  const h = meta.height * grid
   return (
-    <div data-slot="placement-ghost" data-loading="" className="pointer-events-none absolute text-foreground opacity-60" style={{ left: at.x - size / 2, top: at.y - size / 2, width: size, height: size }}>
-      {/* The icon draws in a 24-unit box: its line stays about 1.5 screen px at any zoom. */}
-      <Icon width={size} height={size} strokeWidth={(1.5 * 24) / (size * scale)} />
-    </div>
+    <>
+      {placed && (
+        <div data-slot="placement-loading" role="status" aria-label={`Loading ${meta.name}`} className="pointer-events-none absolute rounded-md border border-dashed border-foreground/40 bg-foreground/5 motion-safe:animate-pulse" style={{ left: snap(at.x - w / 2, grid), top: snap(at.y - h / 2, grid), width: w, height: h, borderWidth: 1.5 / scale }} />
+      )}
+      <div data-slot="placement-ghost" data-loading="" className="pointer-events-none absolute text-foreground opacity-60" style={{ left: at.x - size / 2, top: at.y - size / 2, width: size, height: size }}>
+        <Icon width={size} height={size} strokeWidth={(1.5 * 24) / (size * scale)} />
+      </div>
+    </>
   )
 }

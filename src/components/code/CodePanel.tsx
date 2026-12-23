@@ -6,7 +6,9 @@ import { CpuIcon, FolderTreeIcon, HammerIcon, LoaderCircleIcon, TriangleAlertIco
 import { OPT_LEVELS, SOURCE_LIMITS, isPicTarget, type OptLevel, type SourceFile, type Stm32Target } from "emul-shared/source"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { fetchArtifact, fetchText, submitBuild, waitForJob } from "@/project/api"
+import { submitBuild } from "@/project/api"
+import type { BuildOutcome, BuildProgress } from "@/hooks/use-builds"
+import type { DebugImageState } from "@/hooks/use-debug-images"
 import { parseDiagnostic, parseDiagnostics, type Diagnostic } from "@/project/diagnostics"
 import { createFile, mainFile, removeFile, renameFile, renameFolder, writeFile } from "@/project/files"
 import { template } from "@/project/template"
@@ -84,11 +86,13 @@ type CodePanelProps = Omit<React.ComponentProps<"div">, "ref"> & {
   boards: PlacedObject[]
   onPick: (id: string) => void
   onFiles: (id: string, files: SourceFile[], expected?: SourceFile[]) => void
-  /** A build produced an image: load it on the board as the inspector's "Load…" would, with what it was built from; false when the board did not take it. */
-  onFirmware: (id: string, name: string, bytes: Uint8Array, build?: BuildRecord) => boolean
+  progress?: BuildProgress
+  onBuildJob: (id: string, job: string, record: BuildRecord) => Promise<BuildOutcome>
+  onBuildCancel: (id: string) => void
   onBuild: (id: string, build: NonNullable<PlacedObject["build"]>) => void
   onDebug: (id: string, fn: (d: BoardDebug) => BoardDebug) => void
   debug: DebugController
+  debugImage?: DebugImageState
   onClose: () => void
   projectName?: string
 }
@@ -116,7 +120,7 @@ const keyOfTab = (tab: string | null) => (!tab || tab === DISASM ? null : tab.st
  * under the pointer, the disassembly, and the views of the panel below. Keys and pointer
  * events stop here so the field behind it does not act on them.
  */
-export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onBuild, onDebug, debug, onClose, projectName, className, style, ...props }: CodePanelProps) {
+export function CodePanel({ ref, board, boards, onPick, onFiles, progress, onBuildJob, onBuildCancel, onBuild, onDebug, debug, debugImage, onClose, projectName, className, style, ...props }: CodePanelProps) {
   // Its left edge sets its width, kept in this browser.
   const { size: width, splitter } = usePanelSize({ key: "emul.code.width", initial: DEFAULT_WIDTH, min: MIN_WIDTH, max: () => window.innerWidth * MAX_WIDTH })
   // A phone has no room beside the field: the panel covers it, and the explorer slides over the editor on demand.
@@ -133,7 +137,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   }))
   const [tabs, setTabs] = React.useState<Record<string, TabState>>({})
   const [builds, setBuilds] = React.useState<Record<string, Build>>({})
-  const [panel, setPanel] = React.useState<{ open: boolean; tab: PanelTab }>({ open: false, tab: "output" })
+  const [panel, setPanel] = React.useState<{ open: boolean; tab: PanelTab }>({ open: !!progress, tab: "output" })
   const [memoryAt, setMemoryAt] = React.useState<{ addr: number; seq: number } | null>(null)
   /** ST library files fetched from the site, by the path the image names them by: text, null when the site has none, undefined while asked. */
   const [site, setSite] = React.useState<Record<string, string | null | undefined>>({})
@@ -214,7 +218,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
     if (object !== id) return
     const v = debug.view(id)
     const f = v.frames[v.frame]
-    setPanel((p) => (p.open && p.tab !== "output" ? p : { ...p, open: true, tab: p.tab === "output" ? "variables" : p.tab }))
+    if (!progress) setPanel((p) => (p.open && p.tab !== "output" ? p : { ...p, open: true, tab: p.tab === "output" ? "variables" : p.tab }))
     if (active === DISASM) return
     if (f?.file && f.line) openSource(f.file, f.line)
     else openFile(DISASM)
@@ -501,7 +505,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
     [id, files, onFiles],
   )
 
-  const build = id ? builds[id] : undefined
+  const build: Build | undefined = id ? (progress ? { phase: "running", startedAt: 0 } : builds[id]) : undefined
   const compile = async () => {
     if (!id || !chip || !files || !board || !def) return
     const startedAt = Date.now()
@@ -512,17 +516,14 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
     let done: Build
     let flashed = false
     try {
-      const job = await waitForJob(await submitBuild(chip, files, buildOptions(board, def, chip)))
-      const log = job.artifacts.find((a) => a.name === "build.log")
-      const elf = job.artifacts.find((a) => a.name === "firmware.elf")
-      const ok = !!job.result?.ok && !!elf
-      if (elf && ok) flashed = onFirmware(id, "firmware.elf", await fetchArtifact(elf), record)
-      const text = log ? await fetchText(log) : ""
+      const jobId = await submitBuild(chip, files, buildOptions(board, def, chip))
+      const { job, log: text, ok, flashed: took } = await onBuildJob(id, jobId, record)
+      flashed = took
       done = {
         phase: "done",
         ok,
         log: text,
-        error: job.result?.error ?? job.error ?? (job.result?.ok && !elf ? "the build left no firmware.elf" : null),
+        error: job.result?.error ?? job.error ?? (job.result?.ok && !ok ? "the build left no firmware.elf" : null),
         durationMs: job.result?.durationMs ?? Date.now() - startedAt,
         diagnostics: parseDiagnostics(text),
       }
@@ -558,7 +559,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   const where = frame?.file ? `${frame.file.split("/").pop()}:${frame.line}` : view.regs ? `0x${view.regs.pc.toString(16).padStart(view.regs.arch === "avr" ? 4 : 8, "0")}` : null
   const hasImage = !!board?.props?.firmwareData
 
-  const output = build ? <Output build={build} onGoTo={(d) => {
+  const output = build ? <Output build={build} progress={progress} onGoTo={(d) => {
     if (!d.path || !project.some((f) => f.path === d.path)) return
     openFile(d.path)
     editor.current?.goTo(d.path, d.line, d.col)
@@ -629,10 +630,15 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
                   </SelectContent>
                 </Select>
                 )}
-                <Button size="xs" onClick={() => void compile()} disabled={!chip || !files || build?.phase === "running"}>
-                  {build?.phase === "running" ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
+                <Button size="xs" onClick={() => void compile()} disabled={!chip || !files || build?.phase === "running" || !!progress}>
+                  {build?.phase === "running" || progress ? <LoaderCircleIcon className="animate-spin" /> : <HammerIcon />}
                   Compile
                 </Button>
+                {progress && (
+                  <Button variant="outline" size="xs" onClick={() => id && onBuildCancel(id)}>
+                    Cancel
+                  </Button>
+                )}
                 {build?.phase === "done" && !build.ok && (
                   <button type="button" className="rounded-sm bg-destructive/10 px-1.5 font-mono text-[0.6875rem] text-destructive" title="Errors in the last build" onClick={() => setPanel((p) => ({ ...p, open: true, tab: "output" }))}>
                     {build.diagnostics.filter((d) => d.severity === "error").length || "!"}
@@ -643,6 +649,25 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
                 </Button>
               </div>
             </div>
+            {debugImage && (
+              <div data-slot="debug-image" role="status" className="flex h-6 shrink-0 items-center gap-2 border-b px-2 text-xs text-muted-foreground">
+                {debugImage.loading ? (
+                  <>
+                    <LoaderCircleIcon className="size-3 shrink-0 animate-spin" />
+                    <span className="min-w-0 truncate tabular-nums">Downloading debug information… {debugImage.percent}%{debugImage.detail && ` · ${debugImage.detail}`}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{debugImage.gone ? "Debug information for this build is no longer available. Compile to debug it." : "Debug information did not download. The program runs without it."}</span>
+                    {!debugImage.gone && (
+                      <Button variant="outline" size="xs" className="h-5" onClick={debugImage.retry}>
+                        Retry
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             {hasImage && (
               <DebugToolbar
                 view={view}
@@ -749,7 +774,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
 }
 
 /** The build's log, as an IDE's output pane; a diagnostic's line opens the place. */
-function Output({ build, onGoTo }: { build: Build; onGoTo: (d: Diagnostic) => void }) {
+function Output({ build, progress, onGoTo }: { build: Build; progress?: BuildProgress; onGoTo: (d: Diagnostic) => void }) {
   const pre = React.useRef<HTMLPreElement>(null)
   React.useEffect(() => {
     // Errors are what the student came for: start at the first one, else at the end.
@@ -765,7 +790,7 @@ function Output({ build, onGoTo }: { build: Build; onGoTo: (d: Diagnostic) => vo
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-6 shrink-0 items-center gap-2 px-2 text-xs">
         {build.phase === "running" ? (
-          <span className="text-muted-foreground">building…</span>
+          <span className="text-muted-foreground">{progress?.percent === undefined ? "building…" : `downloading firmware… ${progress.percent}%${progress.detail ? ` · ${progress.detail}` : ""}`}</span>
         ) : (
           <span className={cn("font-mono", build.ok ? "text-emerald-600" : "text-destructive")}>
             {build.ok ? "ok" : "failed"} · {formatSI(build.durationMs / 1000, "s", 2)}
