@@ -272,19 +272,13 @@ const Plate = memo(function Plate({ rotation, layout, name, step, labelled, mirr
   </g>
 })
 
-export type BoardShare = "all" | "ground" | "controls" | "outline"
-
-const isControl = (p: Placement) => layer(p) === 3
-
 type FaceProps = Selection & {
-  share?: BoardShare
   rotation: HeaderRotation
   mirror?: boolean
   focus: boolean
   layout: BoardLayout
   source: ComponentDef
   px: number
-  arriving?: boolean
   early?: boolean
   namesDrawn?: boolean
   namesReachable?: boolean
@@ -297,7 +291,7 @@ type FaceProps = Selection & {
   lamps?: Lamps
 }
 
-export const BoardFace = memo(function BoardFace({ share = "all", layout: board, source: definition, mirror, px, arriving, early, namesDrawn, namesReachable, selected, select, rotation, focus, pin, pick, inspect, states, change, showcase, contacts = true, lamps }: FaceProps) {
+export const BoardFace = memo(function BoardFace({ layout: board, source: definition, mirror, px, early, namesDrawn, namesReachable, selected, select, rotation, focus, pin, pick, inspect, states, change, showcase, contacts = true, lamps }: FaceProps) {
   const now = useRef(states)
   useLayoutEffect(() => { now.current = states },[states])
   const turn = useCallback((p: Placement, next: Reading) => {
@@ -307,9 +301,7 @@ export const BoardFace = memo(function BoardFace({ share = "all", layout: board,
   const source = useMemo(() => mirror ? mirrorSource(definition) : definition,[definition,mirror])
   const spacing = useMemo(() => linkSpacing(layout),[layout])
   const room = useMemo(() => ledRoom(layout),[layout])
-  const parts = useMemo(() => layout.parts.filter(p => share === "all" || (share === "ground") !== isControl(p))
-    .toSorted((a,b) => layer(a)-layer(b)),[layout,share])
-  const grounded = share === "all" || share === "ground"
+  const parts = useMemo(() => layout.parts.toSorted((a,b) => layer(a)-layer(b)),[layout])
   const plan = useMemo(() => focus ? focusPlan(layout,source,px) : undefined,[layout,source,px,focus])
   const printed = useMemo(() => boardMarks(layout.print).flatMap(mark => mark.role === "contact" ? mark.pins : []),[layout])
   const cell = cellPixels(px)
@@ -355,13 +347,10 @@ export const BoardFace = memo(function BoardFace({ share = "all", layout: board,
   }
   const surface = selected ? "color-mix(in srgb, var(--selection) calc(100% * var(--pcb-selection-opacity)), var(--card))" : "var(--card)"
   return <g textRendering="geometricPrecision" className="[&_text]:pointer-events-none" style={{ "--header-surface": surface } as React.CSSProperties}>
-    <g data-ground="" className={arriving ? "board-arriving" : undefined}>
-    {share !== "controls" && <Plate rotation={rotation} mirror={mirror} layout={board} name={source.name} step={step} labelled={labels} selected={selected} select={select} />}
-    {grounded && layout.daughter && <DaughterBoard mirror={mirror} mount={layout.daughter} step={step} px={px} rotation={rotation} />}
+    <Plate rotation={rotation} mirror={mirror} layout={board} name={source.name} step={step} labelled={labels} selected={selected} select={select} />
+    {layout.daughter && <DaughterBoard mirror={mirror} mount={layout.daughter} step={step} px={px} rotation={rotation} />}
     {parts.filter(p => !layer(p)).map(device)}
-    {grounded && layout.soon.map(area => <Area key={area.ref} model={source.id} area={area} px={step} rotation={rotation} mirror={mirror} />)}
-    {parts.filter(p => layer(p) === 2).map(device)}
-    </g>
-    {parts.filter(isControl).map(device)}
+    {layout.soon.map(area => <Area key={area.ref} model={source.id} area={area} px={step} rotation={rotation} mirror={mirror} />)}
+    {parts.filter(layer).map(device)}
   </g>
 })

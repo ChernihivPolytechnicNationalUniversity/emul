@@ -8,10 +8,10 @@ import { getDef } from "@/schematic/registry"
 import type { PartState, PlacedObject } from "@/schematic/types"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import type { Lamps } from "@/components/field/smd-led-detail"
-import { BoardFace, type BoardShare } from "./BoardFace"
+import { BoardFace } from "./BoardFace"
 import { partStatesOf } from "./live-board"
 
-export type BoardPicture = { image: HTMLCanvasElement; at: Rect }
+export type BoardPicture = { image: CanvasImageSource; at: Rect }
 export type LiveBoards = { parts: Record<string, PartState>; lampsOf: (objectId: string) => Lamps | undefined }
 
 const painted = [
@@ -40,12 +40,11 @@ function visibility(node: Element, root: Element): number {
   return seen
 }
 
-function paintTexts(context: CanvasRenderingContext2D, svg: SVGSVGElement, device: number) {
+function paintTexts(context: CanvasRenderingContext2D, svg: SVGSVGElement) {
   context.textAlign = "left"
   context.textBaseline = "alphabetic"
-  context.textRendering = "geometricPrecision"
   const { left, top } = svg.getBoundingClientRect()
-  const onCanvas = new DOMMatrix().scale(device).translate(-left, -top)
+  const onCanvas = new DOMMatrix().translate(-left, -top)
   for (const text of svg.querySelectorAll("text")) {
     const matrix = text.getScreenCTM()
     const alpha = visibility(text, svg)
@@ -103,7 +102,7 @@ export class StagedBoard {
     this.at = { x, y, w: width, h: height }
   }
 
-  static mount(host: Element, object: PlacedObject, grid: number, pixels: number, { parts, lampsOf }: LiveBoards, share: BoardShare = "all"): StagedBoard | undefined {
+  static mount(host: Element, object: PlacedObject, grid: number, pixels: number, { parts, lampsOf }: LiveBoards): StagedBoard | undefined {
     const def = getDef(object.def)
     const layout = def && boardLayoutOf(def)
     if (!def || !layout) return undefined
@@ -118,19 +117,19 @@ export class StagedBoard {
     flushSync(() => root.render(
       <svg xmlns="http://www.w3.org/2000/svg">
         <g transform={`translate(${object.x + centre.x * grid} ${object.y + centre.y * grid}) rotate(${rotation}) translate(${(-def.width * grid) / 2} ${(-def.height * grid) / 2}) scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
-          <BoardFace focus share={share} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={(grid * pixels) / MM_PER_CELL} states={partStatesOf(parts, object.id)} lamps={lampsOf(object.id)} />
+          <BoardFace focus layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={(grid * pixels) / MM_PER_CELL} states={partStatesOf(parts, object.id)} lamps={lampsOf(object.id)} />
         </g>
       </svg>,
     ))
     return new StagedBoard(stage, root)
   }
 
-  async paint(pixels: number, device = 1): Promise<BoardPicture> {
+  async paint(pixels: number): Promise<BoardPicture> {
     const { x, y, w, h } = this.at
     const [width, height] = [Math.ceil(w * pixels), Math.ceil(h * pixels)]
     const at = { x, y, w: width / pixels, h: height / pixels }
-    this.svg.setAttribute("width", String(width / device))
-    this.svg.setAttribute("height", String(height / device))
+    this.svg.setAttribute("width", String(width))
+    this.svg.setAttribute("height", String(height))
     this.svg.setAttribute("viewBox", `${at.x} ${at.y} ${at.w} ${at.h}`)
     const canvas = document.createElement("canvas")
     canvas.width = width
@@ -138,7 +137,7 @@ export class StagedBoard {
     const context = canvas.getContext("2d")
     if (!context) throw new Error("The browser gave no canvas to draw the board on")
     context.drawImage(await shapesOf(this.svg), 0, 0, width, height)
-    paintTexts(context, this.svg, device)
+    paintTexts(context, this.svg)
     return { image: canvas, at }
   }
 

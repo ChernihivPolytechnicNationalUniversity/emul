@@ -10,8 +10,8 @@ import { beaconLength } from "@/schematic/focus"
 import type { ComponentDef } from "@/schematic/types"
 import type { LiveView } from "@/components/field/live-view"
 
-export type LiveScale = { now: () => number; subscribe: (listener: () => void) => () => void }
-export type BoardScale = number | LiveScale
+type LiveScale = { now: () => number; subscribe: (listener: () => void) => () => void }
+type BoardScale = number | LiveScale
 
 export const cellPixels = (px: number) => Math.round(px * MM_PER_CELL * 1e8) / 1e8
 

@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import { ComponentView } from "@/components/field/ComponentView"
-import { BoardFace, type BoardShare } from "@/components/field/board/BoardFace"
+import { BoardFace } from "@/components/field/board/BoardFace"
 import { fieldDetail } from "@/components/field/detail"
 import { PinLayer } from "@/components/field/PinLayer"
 import { byModel } from "@/schematic/boards/layouts"
@@ -135,32 +135,5 @@ describe.each([...byModel.keys()])("%s names prepared before they are shown", id
     expect(face(2,true,true).match(inert) ?? []).toHaveLength(banks)
     expect(face(30,true).match(inert) ?? []).toHaveLength(banks)
     expect(face(30,true,true).match(inert)).toBeNull()
-  })
-})
-
-describe.each([...byModel.keys()])("%s shared between a picture and its live controls", id => {
-  const face = (share: BoardShare,px = 30) =>
-    renderToStaticMarkup(createElement(BoardFace,{ share,focus: true,layout: byModel.get(id)!,source: getDef(id)!,rotation: 0,px,states: {},change: ignore,contacts: false }))
-  const refs = (share: BoardShare) => {
-    const markup = face(share)
-    return [...markup.matchAll(/data-(?:ref|reserved)="([^"]+)"/g)].map(match => match[1]).sort()
-  }
-
-  it("prints the same plate, brackets around pin groups included, below and above the scale of pin names", () => {
-    const plate = (share: BoardShare,px: number) => /<svg data-pcb.*?<\/svg>/s.exec(face(share,px))![0]
-    for (const px of [2,30]) for (const share of ["ground","outline"] as const) expect(plate(share,px)).toBe(plate("all",px))
-    expect(face("controls")).not.toContain("data-pcb")
-  })
-
-  it("draws every part exactly once", () => {
-    expect([...refs("ground"),...refs("controls")].sort()).toEqual(refs("all"))
-  })
-
-  it("keeps everything that answers a click or follows the simulation out of the picture", () => {
-    const live = byModel.get(id)!.parts.filter(p => p.kind !== "PinHeader" && p.kind !== "TemporaryRibbon" && p.kind !== "Pin" && ("bind" in p ||
-      ["Joystick","Jumper","SolderBridge","ZeroOhmLink","ZeroOhmSelector"].includes(p.kind))).map(p => p.ref)
-    expect(live.length).toBeGreaterThan(0)
-    expect(refs("controls")).toEqual(live.sort())
-    expect(refs("outline")).toEqual(live.sort())
   })
 })
