@@ -1,0 +1,287 @@
+import { readFileSync } from "node:fs"
+import { describe, expect, it } from "vitest"
+import { circuitOf } from "@/schematic/circuit"
+import { circuit, module, port, uart, type Circuit } from "@/schematic/code/circuit"
+import type { CheckedDesign, Design, End } from "@/schematic/code/design"
+import { draw } from "@/schematic/code/draw"
+import { DesignError, designFaults, designRules, readDesign, type DesignRule } from "@/schematic/code/rules"
+import { GRID } from "@/schematic/grid"
+import { hdlDef } from "@/schematic/hdl"
+import { need } from "@/schematic/registry"
+import type { HdlModule, Schematic } from "@/schematic/types"
+import type { HdlNetlist } from "emul-shared/hdl"
+import { PART_PINS_PATH, partPinsSource } from "../../scripts/lib/part-pins"
+import shreg from "./hdl/shreg.json"
+
+type Mutable<T> = T extends readonly (infer V)[] ? Mutable<V>[] : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T
+type Draft = Mutable<Design>
+
+function lamp(c: Circuit) {
+  const rail = c.part("supply", { ref: "VCC", at: [5, 0] })
+  const r = c.part("resistor", { at: [10, 5] })
+  const led = c.part("led", { at: [18, 5] })
+  const gnd = c.part("ground", { ref: "GND", at: [25, 10] })
+  c.chain(rail.pin("V"), r.pin("1"))
+  c.chain(r.pin("2"), led.pin("A"))
+  c.chain(led.pin("K"), gnd.pin("GND"))
+  c.net("anode", led.pin("A"))
+}
+
+const design = (): Draft => structuredClone(circuit("lamp", lamp)) as unknown as Draft
+const pin = (part: string, name: string) => ({ part, pin: name })
+const portOf = (kind: "signal" | "power" | "ground", end: End) => [{ ref: "M", module: "m", ports: { p: { kind, end } } }]
+
+const broken: Record<DesignRule, (d: Draft) => void> = {
+  "shape": (d) => Object.assign(d.parts[0], { colour: "pink" }),
+  "unknown-part": (d) => d.parts.push({ ref: "X1", def: "hand-drawn-chip", at: [40, 40] }),
+  "duplicate-name": (d) => {
+    d.nodes.push({ id: "R1", at: [30, 30] })
+    d.links.push({ kind: "wire", from: { node: "R1" }, to: pin("GND", "GND") }, { kind: "wire", from: { node: "R1" }, to: pin("LED1", "2") })
+  },
+  "off-grid": (d) => { d.parts[1].at = [10.5, 5] },
+  "unknown-setting": (d) => { d.parts[2].props = { value: "octarine" } },
+  "unknown-control": (d) => { d.parts[1].states = { SW: {} } },
+  "unknown-pin": (d) => { d.free.push(pin("R1", "3")) },
+  "self-link": (d) => { d.links.push({ kind: "wire", from: pin("R1", "1"), to: pin("R1", "1") }) },
+  "loose-node": (d) => {
+    d.nodes.push({ id: "N1", at: [30, 30] })
+    d.links.push({ kind: "wire", from: { node: "N1" }, to: pin("GND", "GND") })
+  },
+  "wired-nc": (d) => {
+    d.parts.push({ ref: "U1", def: "arduino-uno", at: [60, 60] })
+    const nc = need("arduino-uno").pins.find((p) => p.kind === "nc")!
+    d.links.push({ kind: "wire", from: pin("U1", nc.id), to: pin("GND", "GND") })
+  },
+  "free-in-use": (d) => { d.free.push(pin("R1", "1")) },
+  "open-pin": (d) => { d.parts.push({ ref: "R2", def: "resistor", at: [40, 40] }); d.free.push(pin("R2", "1")) },
+  "short": (d) => { d.links.push({ kind: "wire", from: pin("VCC", "V"), to: pin("GND", "GND") }) },
+  "net-name": (d) => { d.nets.push({ name: "mixed", ends: [pin("R1", "1"), pin("R1", "2")] }) },
+  "open-port": (d) => {
+    d.parts[1].ref = "M.R1"
+    d.parts[2].ref = "M.LED1"
+    for (const end of [...d.links.flatMap((l) => [l.from, l.to]), ...d.nets.flatMap((n) => n.ends)]) if ("part" in end && ["R1", "LED1"].includes(end.part)) end.part = `M.${end.part}`
+    d.modules = portOf("signal", pin("M.R1", "2")) as Draft["modules"]
+  },
+  "port-kind": (d) => {
+    d.parts.push({ ref: "U1", def: "arduino-uno", at: [60, 60] })
+    const ground = need("arduino-uno").pins.find((p) => p.kind === "gnd")!
+    d.links.push({ kind: "wire", from: pin("U1", ground.id), to: pin("GND", "GND") })
+    d.modules = portOf("power", pin("GND", "GND")) as Draft["modules"]
+  },
+}
+
+describe("the gate of a circuit written in code", () => {
+  it("lets a correct circuit through", () => {
+    expect(designFaults(design())).toEqual([])
+  })
+
+  it.each(designRules)("refuses a circuit that breaks only the rule %s", (rule) => {
+    const d = design()
+    broken[rule](d)
+    expect([...new Set(designFaults(d).map((f) => f.rule))]).toEqual([rule])
+    expect(() => readDesign(d)).toThrow(DesignError)
+  })
+
+  it.each([
+    ["nothing", undefined], ["a list", []], ["another version", { ...design(), version: 2 }], ["a function as a part", { ...design(), parts: [() => null] }],
+    ["a drawing beside the parts", { ...design(), body: [{ type: "path", d: "M0 0" }] }], ["a node declared free", { ...design(), free: [{ node: "N1" }] }],
+    ["an infinite position", { ...design(), nodes: [{ id: "N1", at: [Infinity, 0] }] }],
+  ])("refuses %s before looking at the circuit", (_, input) => {
+    expect(designFaults(input).map((f) => f.rule)).toContain("shape")
+  })
+
+  it("names the design, the place and the rule in its error", () => {
+    const d = design()
+    d.links.pop()
+    expect(() => readDesign(d)).toThrow(/^lamp: .*LED1:2: is neither connected nor declared free \[open-pin\]/)
+  })
+
+  it("hands out a frozen copy that later changes cannot reach", () => {
+    const d = design()
+    const checked = readDesign(d)
+    d.parts[0].ref = "changed"
+    expect(checked.parts[0].ref).toBe("VCC")
+    expect(() => { (checked.parts as unknown as unknown[]).push({}) }).toThrow(TypeError)
+    expect(() => { (checked.parts[0].at as unknown as number[])[0] = 9 }).toThrow(TypeError)
+  })
+
+  it("survives being saved as JSON", () => {
+    const checked = circuit("lamp", lamp)
+    expect(readDesign(JSON.parse(JSON.stringify(checked)))).toEqual(checked)
+  })
+})
+
+describe("pins by name", () => {
+  it("the generated names are current", async () => {
+    expect(readFileSync(PART_PINS_PATH, "utf8"), "run pnpm catalogue").toBe(await partPinsSource())
+  })
+
+  it("a printed name finds its pin, an ambiguous one lists the candidates", () => {
+    const grounds = need("arduino-uno").pins.filter((p) => p.label === "GND").map((p) => p.id)
+    expect(grounds.length).toBeGreaterThan(1)
+    circuit("names", (c) => {
+      const uno = c.part("arduino-uno", { at: [0, 0] })
+      expect(uno.pin(grounds[0])).toEqual({ part: uno.ref, pin: grounds[0] })
+      expect(() => uno.pin("GND" as never)).toThrow(`name one of ${grounds.join(", ")}`)
+      expect(() => uno.pin("D99" as never)).toThrow('has no pin "D99"')
+    })
+  })
+
+  it("a wrong name does not compile", () => {
+    circuit("types", (c) => {
+      const r = c.part("resistor", { at: [0, 0] })
+      c.free(r.pin("1"), r.pin("2"))
+      // @ts-expect-error a resistor has no third pin
+      expect(() => r.pin("3")).toThrow()
+    })
+  })
+})
+
+const divider = module({
+  name: "divider",
+  settings: { top: "10 kΩ", bottom: "10 kΩ" },
+  ports: { high: port.power, tap: port.signal, low: port.ground },
+  build(c, { top, bottom }) {
+    const a = c.part("resistor", { at: [0, 0], rotation: 90, props: { value: top } })
+    const b = c.part("resistor", { at: [0, 8], rotation: 90, props: { value: bottom } })
+    const tap = c.node(1, 7)
+    c.chain(a.pin("2"), tap, b.pin("1"))
+    return { high: a.pin("1"), tap, low: b.pin("2") }
+  },
+})
+
+const twoDividers = () => circuit("two dividers", (c) => {
+  const rail = c.part("supply", { ref: "VCC", at: [10, 0] })
+  const gnd = c.part("ground", { ref: "GND", at: [10, 40] })
+  const load = c.part("resistor", { at: [20, 17] })
+  const [left, right] = [c.use(divider, { ref: "left", at: [10, 10] }), c.use(divider, { at: [30, 10], settings: { top: "1 kΩ" } })]
+  for (const side of [left, right]) {
+    c.wire(rail.pin("V"), side.high)
+    c.wire(side.low, gnd.pin("GND"))
+  }
+  c.wire(left.tap, load.pin("1"))
+  c.wire(load.pin("2"), right.tap)
+})
+
+describe("a module is a function that returns its ports", () => {
+  it("gives every part a name with its path, so two copies never meet", () => {
+    const refs = twoDividers().parts.map((p) => p.ref)
+    expect(refs).toEqual(["VCC", "GND", "R1", "left.R1", "left.R2", "divider1.R1", "divider1.R2"])
+  })
+
+  it("moves with its place and takes its settings, the others staying at their defaults", () => {
+    const at = Object.fromEntries(twoDividers().parts.map((p) => [p.ref, p]))
+    expect(at["left.R2"].at).toEqual([10, 18])
+    expect(at["divider1.R2"].at).toEqual([30, 18])
+    expect(at["divider1.R1"].props).toEqual({ value: "1 kΩ" })
+    expect(at["divider1.R2"].props).toEqual({ value: "10 kΩ" })
+  })
+
+  it("is refused while a port it needs is left open, and accepted once that port is optional", () => {
+    const alone = (used: typeof divider) => () => circuit("alone", (c) => {
+      const rail = c.part("supply", { ref: "VCC", at: [0, -8] })
+      const gnd = c.part("ground", { ref: "GND", at: [0, 30] })
+      const { high, low } = c.use(used, { at: [0, 0] })
+      c.wire(rail.pin("V"), high)
+      c.wire(low, gnd.pin("GND"))
+    })
+    expect(alone(divider)).toThrow("divider1.tap: is not connected outside the module [open-port]")
+    expect(alone({ ...divider, ports: { ...divider.ports, tap: port.optional(port.signal) } })).not.toThrow()
+  })
+
+  it("crosses transmit and receive when two serial ports join", () => {
+    const joined: End[][] = []
+    circuit("serial", (c) => {
+      const nano = c.part("arduino-nano", { at: [0, 0] })
+      const term = c.part("serial-terminal", { at: [10, -8] })
+      c.join(uart(nano.pin("VCP-TX"), nano.pin("VCP-RX")), uart(term.pin("TX"), term.pin("RX")))
+    }).links.forEach(({ from, to }) => joined.push([from, to]))
+    expect(joined.map((ends) => ends.map((end) => ("pin" in end ? end.pin : "")))).toEqual([["VCP-TX", "RX"], ["VCP-RX", "TX"]])
+  })
+
+  it("carries its own HDL parts and draws with them", () => {
+    const hdl = { id: "hdl:shreg", name: "shreg", files: [], netlist: shreg as unknown as HdlNetlist } satisfies HdlModule
+    const checked = circuit("hdl", (c) => {
+      const chip = c.part(hdl.id, { ref: "U1", at: [0, 0] })
+      c.free(...hdlDef(hdl)!.pins.map((p) => chip.pin(p.id)))
+    }, [hdl])
+    expect(draw(checked, GRID).library).toEqual([hdl])
+  })
+})
+
+function expectedNets({ links }: Design): string[] {
+  const key = (end: End) => ("node" in end ? `node ${end.node}` : `${end.part}:${end.pin}`)
+  const near = new Map<string, Set<string>>()
+  for (const { from, to } of links) for (const [a, b] of [[from, to], [to, from]]) near.set(key(a), (near.get(key(a)) ?? new Set()).add(key(b)))
+  const seen = new Set<string>()
+  return [...near.keys()].flatMap((start) => {
+    if (seen.has(start)) return []
+    const net: string[] = [], queue = [start]
+    while (queue.length) {
+      const at = queue.pop()!
+      if (seen.has(at)) continue
+      seen.add(at)
+      if (!at.startsWith("node ")) net.push(at)
+      queue.push(...near.get(at)!)
+    }
+    return [net.sort().join(" ")]
+  }).sort()
+}
+
+function drawnNets(doc: Schematic): string[] {
+  const refs = new Map(doc.objects.map((o) => [o.id, o.props?.ref]))
+  return circuitOf(doc).nets.map((net) => net.map((p) => `${refs.get(p.slice(0, p.indexOf(":")))}${p.slice(p.indexOf(":"))}`).filter((p) => !p.startsWith("undefined")).sort().join(" ")).filter((net) => net.includes(" ")).sort()
+}
+
+function random(seed: number) {
+  let state = seed
+  return (below: number) => {
+    state = (Math.imul(state ^ (state >>> 15), 2246822519) + 0x9e3779b9) | 0
+    return ((state ^ (state >>> 13)) >>> 0) % below
+  }
+}
+
+function randomLadder(seed: number): CheckedDesign {
+  const pick = random(seed)
+  return circuit(`ladder ${seed}`, (c) => {
+    const parts = Array.from({ length: 2 + pick(5) }, (_, i) => c.part("resistor", { at: [i * 12, pick(4) * 3] }))
+    parts.slice(1).forEach((part, i) => {
+      if (pick(5)) c.wire(parts[i].pin("2"), part.pin("1"))
+      else c.free(parts[i].pin("2"), part.pin("1"))
+    })
+    c.free(parts[0].pin("1"), parts.at(-1)!.pin("2"))
+  })
+}
+
+describe("the drawing is the circuit", () => {
+  it("draws the nets that were declared, whatever the arrangement", () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const checked = randomLadder(seed)
+      expect.soft(drawnNets(draw(checked, GRID)), checked.name).toEqual(expectedNets(checked))
+    }
+  })
+
+  it("draws a module's nets through its ports", () => {
+    const checked = twoDividers()
+    expect(expectedNets(checked)).toContain("R1:1 left.R1:2 left.R2:1")
+    expect(() => draw(checked, GRID)).not.toThrow()
+  })
+
+  it("refuses to draw a touch between pins that stand apart", () => {
+    const apart = circuit("apart", (c) => {
+      const [a, b] = [c.part("resistor", { at: [0, 0] }), c.part("resistor", { at: [20, 0] })]
+      c.touch(a.pin("2"), b.pin("1"))
+      c.free(a.pin("1"), b.pin("2"))
+    })
+    expect(() => draw(apart, GRID)).toThrow("the drawing does not match the circuit: split R1:2, R2:1")
+  })
+
+  it("refuses to draw parts whose pins meet unannounced", () => {
+    const span = need("resistor").pins[1].x - need("resistor").pins[0].x
+    const meeting = circuit("meeting", (c) => {
+      const [a, b] = [c.part("resistor", { at: [0, 0] }), c.part("resistor", { at: [span, 0] })]
+      c.free(a.pin("1"), a.pin("2"), b.pin("1"), b.pin("2"))
+    })
+    expect(() => draw(meeting, GRID)).toThrow("merged R1:2, R2:1")
+  })
+})
