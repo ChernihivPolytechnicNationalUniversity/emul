@@ -286,6 +286,8 @@ type FaceProps = Selection & {
   px: number
   arriving?: boolean
   early?: boolean
+  namesDrawn?: boolean
+  namesReachable?: boolean
   selected?: boolean
   select?: (selected: boolean) => void
   states: PartStates
@@ -295,7 +297,7 @@ type FaceProps = Selection & {
   lamps?: Lamps
 }
 
-export const BoardFace = memo(function BoardFace({ share = "all", layout: board, source: definition, mirror, px, arriving, early, selected, select, rotation, focus, pin, pick, inspect, states, change, showcase, contacts = true, lamps }: FaceProps) {
+export const BoardFace = memo(function BoardFace({ share = "all", layout: board, source: definition, mirror, px, arriving, early, namesDrawn, namesReachable, selected, select, rotation, focus, pin, pick, inspect, states, change, showcase, contacts = true, lamps }: FaceProps) {
   const now = useRef(states)
   useLayoutEffect(() => { now.current = states },[states])
   const turn = useCallback((p: Placement, next: Reading) => {
@@ -328,6 +330,8 @@ export const BoardFace = memo(function BoardFace({ share = "all", layout: board,
     resolveLeads: p.kind === "Transformer" ? transformerLeads(p.width,p.height!,cellPixels(step)) : undefined,
   }])),[parts,step,spacing])
   const current = focus && pin ? layout.parts.find(p => p.ref === pin.ref) : undefined
+  const bank = (p: Extract<Placement,{ kind:"PinHeader" }>, named: boolean, selectedPin?: PinChoice) =>
+    <HeaderBank part={p} source={source} rotation={rotation} labels={named} mirror={mirror} contacts={contacts} printed={printed} pin={selectedPin} pick={pick} inspect={inspect} />
   const device = (p: Placement) => {
     const emphasis = plan?.get(p.ref)
     const opacity = emphasis?.opacity ?? pinEmphasis(p,current,px)
@@ -338,7 +342,10 @@ export const BoardFace = memo(function BoardFace({ share = "all", layout: board,
     const reading = readControl(p,source,states)
     return <g key={p.ref} data-ref={p.ref} data-part={p.kind} opacity={opacity} transform={`translate(${p.x} ${p.y})`}>
       {p.kind === "PinHeader" ?
-        <HeaderBank part={p} source={source} rotation={rotation} labels={labels} mirror={mirror} contacts={contacts} printed={printed} pin={selectedPin} pick={pick} inspect={inspect} /> :
+        early ? <>
+          {!labels && bank(p,false,selectedPin)}
+          {(labels || namesDrawn) && <g key="named" aria-hidden={!labels || undefined} opacity={labels ? undefined : 0} className={labels && namesReachable ? undefined : "[interactivity:inert]"}>{bank(p,true,selectedPin)}</g>}
+        </> : bank(p,labels,selectedPin) :
         (mounts?.get(p.ref)?.opacity ?? 1) > 0 && <Device part={p} source={source} rotation={rotation} {...marks} {...legible(p.ref,!!reading,tier)} tier={tier}
           labelled={led ? indicatorLabelShown(cell) : p.kind === "Pin" && labels}
           growth={p.kind === "SmdLed" && focus ? beaconLength(p.length,px,room.get(p.ref)!)/p.length : undefined}

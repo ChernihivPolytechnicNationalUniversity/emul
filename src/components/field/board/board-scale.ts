@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useSyncExternalStore, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type RefObject } from "react"
 import type { Rect } from "@/schematic/geometry"
-import { contactLabelsShown, indicatorLabelShown, scaleStep } from "@/schematic/detail"
+import { contactLabelsNear, contactLabelsShown, indicatorLabelShown, scaleStep } from "@/schematic/detail"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { ledRoom, focusOpacities } from "@/schematic/boards/focus"
 import type { BoardLayout } from "@/schematic/boards/layout"
@@ -45,6 +45,46 @@ function banded({ now }: LiveScale) {
 export function useBandedScale(scale: BoardScale): number {
   const read = useMemo(() => (typeof scale === "number" ? () => scale : banded(scale)), [scale])
   return useSyncExternalStore(typeof scale === "number" ? still : scale.subscribe, read, read)
+}
+
+const queue = new Set<() => void>()
+let frame = 0
+
+function takeTurn() {
+  const [work] = queue
+  queue.delete(work)
+  frame = queue.size ? requestAnimationFrame(takeTurn) : 0
+  work?.()
+}
+
+function inTurn(work: () => void) {
+  queue.add(work)
+  frame ||= requestAnimationFrame(takeTurn)
+  return () => void queue.delete(work)
+}
+
+function useInTurn(on: boolean, initially = false): boolean {
+  const [reached, setReached] = useState(initially)
+  useEffect(() => {
+    if (!on) return
+    const leave = inTurn(() => setReached(true))
+    return () => {
+      leave()
+      setReached(false)
+    }
+  }, [on])
+  return on && reached
+}
+
+type NamesReady = { drawn: boolean; reachable: boolean }
+
+export function useNamesReady(scale: BoardScale): NamesReady {
+  const passes = (limit: (cellPx: number) => boolean) => () => limit(cellPixels(typeof scale === "number" ? scale : scale.now()))
+  const subscribe = typeof scale === "number" ? still : scale.subscribe
+  const [isNear, isShown] = [passes(contactLabelsNear), passes(contactLabelsShown)]
+  const near = useSyncExternalStore(subscribe, isNear, isNear)
+  const shown = useSyncExternalStore(subscribe, isShown, isShown)
+  return { drawn: useInTurn(near), reachable: useInTurn(shown, shown) }
 }
 
 export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardScale, board: BoardLayout, definition: ComponentDef, mirror: boolean) {

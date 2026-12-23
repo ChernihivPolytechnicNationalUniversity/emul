@@ -24,7 +24,7 @@ import type { BoardLayout } from "@/schematic/boards/model"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { BoardFace } from "./board/BoardFace"
-import { useBandedScale, useLivePaint, useLiveScale } from "./board/board-scale"
+import { useBandedScale, useLivePaint, useLiveScale, useNamesReady } from "./board/board-scale"
 import { sheetFits, useBoardSheet, useCrossfade } from "./board/board-sheets"
 import { lampsOf, usePartStates } from "./board/live-board"
 import { formatSI } from "@/sim/units"
@@ -265,6 +265,7 @@ function BoardView({ def, layout, ...view }: ComponentViewProps & { def: Compone
   const sheet = useBoardSheet(crowded, def, orientation, grid, scale)
   const boardScale = useLiveScale(live, objectRect(object, grid), grid) ?? detail.cellPx / MM_PER_CELL
   const px = useBandedScale(boardScale)
+  const names = useNamesReady(boardScale)
   const face = React.useRef<SVGGElement>(null)
   useLivePaint(face, boardScale, layout, def, !!mirror)
   const { pictures, arriving, settle } = useCrossfade(sheet)
@@ -290,7 +291,7 @@ function BoardView({ def, layout, ...view }: ComponentViewProps & { def: Compone
         <>
           {hit}
           <g ref={face} className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`} onAnimationEnd={settle}>
-            <BoardFace focus early={!!live} share={share} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} arriving={arriving} px={px} contacts={false} states={states} change={change} lamps={lamps} />
+            <BoardFace focus early={!!live} namesDrawn={names.drawn} namesReachable={names.reachable} share={share} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} arriving={arriving} px={px} contacts={false} states={states} change={change} lamps={lamps} />
           </g>
         </>
       )}

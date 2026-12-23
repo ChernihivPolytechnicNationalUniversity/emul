@@ -116,6 +116,28 @@ describe.each([...byModel.keys()])("%s on the field", id => {
   })
 })
 
+describe.each([...byModel.keys()])("%s names prepared before they are shown", id => {
+  const face = (px: number,namesDrawn: boolean,namesReachable = false) =>
+    renderToStaticMarkup(createElement(BoardFace,{ early: true,namesDrawn,namesReachable,focus: true,layout: byModel.get(id)!,source: getDef(id)!,rotation: 0,px,states: {},change: ignore,contacts: false }))
+  const hidden = /<g aria-hidden="true" opacity="0" class="\[interactivity:inert\]">/g
+  const banks = byModel.get(id)!.parts.filter(p => p.kind === "PinHeader").length
+
+  it("keeps them hidden below the threshold and shows the same drawing above it", () => {
+    expect(face(2,false).match(hidden)).toBeNull()
+    expect(face(2,true).match(hidden) ?? []).toHaveLength(banks)
+    expect(face(30,true).match(hidden)).toBeNull()
+    expect(face(30,true)).toBe(face(30,false))
+  })
+
+  it("keeps them out of clicks and text search until their turn comes, and never once reachable", () => {
+    const inert = /\[interactivity:inert\]/g
+    expect(face(2,true).match(inert) ?? []).toHaveLength(banks)
+    expect(face(2,true,true).match(inert) ?? []).toHaveLength(banks)
+    expect(face(30,true).match(inert) ?? []).toHaveLength(banks)
+    expect(face(30,true,true).match(inert)).toBeNull()
+  })
+})
+
 describe.each([...byModel.keys()])("%s shared between a picture and its live controls", id => {
   const face = (share: BoardShare,px = 30) =>
     renderToStaticMarkup(createElement(BoardFace,{ share,focus: true,layout: byModel.get(id)!,source: getDef(id)!,rotation: 0,px,states: {},change: ignore,contacts: false }))

@@ -58,7 +58,7 @@ const record = (page: Page, { root, view }: Scene) => page.evaluate(({ root, vie
       scale: Number(/scale\(([^)]+)\)/.exec(transform)![1]),
       opacity: numbers(board.querySelectorAll("[data-ref][data-part]"), (node) => [node.getAttribute("data-ref")!, Number(node.getAttribute("opacity") ?? 1)]),
       lens: numbers(board.querySelectorAll("[data-ref] [data-grow]"), (node) => [node.closest("[data-ref]")!.getAttribute("data-ref")!, Number(/scale\(([^)]+)\)/.exec(node.getAttribute("transform")!)![1])]),
-      names: [...board.querySelectorAll("[data-part=PinHeader]")].flatMap((bank) => [...bank.querySelectorAll("text")]).filter((text) => !text.closest("[visibility=hidden]")).length,
+      names: [...board.querySelectorAll("[data-part=PinHeader]")].flatMap((bank) => [...bank.querySelectorAll("text")]).filter((text) => !text.closest("[data-part=PinHeader] > [aria-hidden]")).length,
       tiers: [...board.querySelectorAll("[data-ref] [data-tier]")].map((node) => node.getAttribute("data-tier")![1]).join(""),
     })
     host.recording = requestAnimationFrame(sample)

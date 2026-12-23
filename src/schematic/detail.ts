@@ -82,6 +82,7 @@ export function coarser(a: Tier, b: Tier | undefined): Tier {
 
 export const textReadable = (fontPx: number) => reaches(fontPx, READABLE_TEXT_PX)
 export const contactLabelsShown = (cellPx: number) => reaches(cellPx, CONTACT_LABEL_CELL_PX)
+export const contactLabelsNear = (cellPx: number) => reaches(cellPx, CONTACT_LABEL_CELL_PX / 2)
 export const indicatorLabelShown = (cellPx: number) => reaches(cellPx, INDICATOR_LABEL_CELL_PX)
 
 const STEPS_PER_OCTAVE = 4
