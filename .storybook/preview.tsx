@@ -13,7 +13,6 @@ import { guides } from '../src/docs/component-guides'
 import { ComponentDocs } from '../src/docs/ComponentDocs'
 import { liveArgs } from '../src/docs/live-args'
 import '../src/index.css'
-import './preview.css'
 import '../src/docs/pages.css'
 
 type Channel = DocsContainerProps['context']['channel']

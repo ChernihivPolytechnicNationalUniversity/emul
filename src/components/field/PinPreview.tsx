@@ -70,7 +70,7 @@ function Sample({ kind, mount, state, color, zoom, size, label, secondaryLabel, 
       {detail.pins ? <Pin definition={mounts[mount]} kind={kind} grid={grid} x={0} y={0}
         label={caption} secondaryLabel={second} labelAt={labelAt} labelSize={font}
         connected={nets.connected(terminal.key)} touching={touching} junction={junction} color={ink} /> :
-        detail.pinMarks && <rect x={-mark} y={-mark} width={mark * 2} height={mark * 2} className={PIN_MARK[kind === "node" ? "digital" : kind]} />}
+        detail.pinMarks && <rect x={-mark} y={-mark} width={mark * 2} height={mark * 2} className={PIN_MARK[kind]} />}
     </svg>
   )
 }

@@ -101,7 +101,6 @@
     --pin-power: var(--color-red-500);
     --pin-analog: var(--color-amber-500);
     --pin-ground: var(--color-neutral-700);
-    --pin-node: var(--color-sky-400);
     --pin-nc: var(--foreground);
 
     --wire-black: oklch(0.145 0 0);

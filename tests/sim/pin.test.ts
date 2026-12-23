@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { readdirSync, readFileSync } from "node:fs"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { fieldDetail } from "@/components/field/detail"
 import { Pin } from "@/components/field/Pin"
 import { PinLayer } from "@/components/field/PinLayer"
+import { PIN_MARK } from "@/components/field/pin-marker"
 import { GRID } from "@/schematic/grid"
 import { getDef } from "@/schematic/registry"
 import type { PinKind, Side } from "@/schematic/types"
@@ -98,15 +100,22 @@ describe("field pin", () => {
     }
   })
 
-  it("keeps the H405's passive terminal distinct from ground and from a wire junction", () => {
+  it("draws the H405's passive terminal like a digital pin, distinct from ground, NC and a wire junction", () => {
     for (const count of [0, 1, 2, 3]) {
       const svg = sample("node", count, "olimex-stm32-h405")
-      expect.soft(svg, String(count)).toContain("fill-(--pin-node)")
+      expect.soft(svg.match(/<circle data-marker[^>]*>/)?.[0], String(count)).toBe(sample("digital", count, "olimex-stm32-h405").match(/<circle data-marker[^>]*>/)?.[0])
+      expect.soft(svg, String(count)).not.toContain("data-nc")
       expect.soft(svg.includes("data-pin-junction"), String(count)).toBe(count >= 2)
     }
-    expect.soft(sample("node", 0, "olimex-stm32-h405", 0.1)).toContain("fill-(--pin-node)")
+    expect.soft(PIN_MARK.node).toBe(PIN_MARK.digital)
     expect.soft(sample("gnd", 0, "olimex-stm32-h405")).toContain("fill-(--pin-ground)")
     expect.soft(sample("node", 1, "junction")).toContain('fill="var(--wire-blue)"')
+  })
+
+  it("lets Storybook show only the colours the field has", () => {
+    const files = readdirSync(".storybook").filter(f => /\.(css|html|tsx?)$/.test(f))
+    expect.soft(files).toContain("preview.tsx")
+    for (const f of files) expect.soft(readFileSync(".storybook/" + f,"utf8").match(/--(?:pin|wire)-[\w-]+\s*:/g), f).toBeNull()
   })
 
   it("makes the junction visible above the socket or package fill only from the second wire", () => {

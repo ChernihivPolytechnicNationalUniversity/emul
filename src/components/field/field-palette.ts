@@ -25,7 +25,6 @@ const TOKENS = [
   "--pin-power",
   "--pin-analog",
   "--pin-ground",
-  "--pin-node",
   "--pin-nc",
 ] as const
 
@@ -62,7 +61,7 @@ export function readFieldPalette(host: Element, theme: string): FieldPalette {
       gnd: token("--pin-ground"),
       analog: token("--pin-analog"),
       digital: withAlpha(foreground, 0.7),
-      node: token("--pin-node"),
+      node: withAlpha(foreground, 0.7),
       nc: token("--pin-nc"),
     },
     symbolStroke: foreground,

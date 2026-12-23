@@ -21,11 +21,11 @@ const PIN_FILL: Record<PinKind, string> = {
   gnd: "fill-(--pin-ground)",
   analog: "fill-(--pin-analog)",
   digital: "fill-background",
-  node: "fill-(--pin-node)",
+  node: "fill-background",
   nc: "fill-background",
 }
 
-export const PIN_MARK = { ...PIN_FILL, digital: "fill-foreground/70", nc: "fill-(--pin-nc)" }
+export const PIN_MARK = { ...PIN_FILL, digital: "fill-foreground/70", node: "fill-foreground/70", nc: "fill-(--pin-nc)" }
 export const PIN_MARK_CELLS = 0.16
 export const NC_STROKE_PX = 1.5
 
