@@ -23,6 +23,7 @@ const change = (ref: string, patch: object): BoardLayout =>
 const open = layouts["open746i-c"]
 const nucleo = layouts["nucleo-f429zi"]
 const pill = layouts["weact-blackpill"]
+const olimex = layouts["olimex-stm32-h405"]
 const bracket: BoardPrint = { kind: "BoardBracket",text: "I2S_B",x: 65.9,y: 46.99,length: 7.77,size: 1.35,stroke: .15,arm: .3,gap: .2,angle: 90 }
 const centreOf = ({ parts,main }: BoardLayout) => {
   const { x,y } = parts.find(p => p.ref === main)!
@@ -60,6 +61,7 @@ const broken: [StandardRule,string,BoardLayout][] = [
   ["print stub","a bracket put together from loose dashes",{ ...nucleo,print: [{ kind: "BoardLine",x: 65.65,y: 43.18,length: .9,stroke: .2 }] }],
   ["bracket ends","a bracket that starts between two pins",{ ...nucleo,print: [{ ...bracket,y: 47.6 }] }],
   ["bracket ends","a bracket one millimetre too long",{ ...nucleo,print: [{ ...bracket,length: 8.77 }] }],
+  ["far caption","a USB caption that has drifted from its connector",{ ...olimex,print: olimex.print.map(p => p.kind === "BoardText" && p.text === "USB" ? { ...p,x: 13 } : p) }],
   ["print gap","two words run together",{ ...uno,print: [{ kind: "BoardText",text: "TX",x: 43,y: 26,size: 1.2 },{ kind: "BoardText",text: "RX",x: 44.5,y: 26,size: 1.2 }] }],
   ["print edge","a line running off the board",{ ...uno,print: [{ kind: "BoardLine",x: uno.width-2,y: 40,length: 8,stroke: .2 }] }],
   ["print edge","a module logo past the module",{ ...open,daughter: { ...open.daughter!,print: [{ kind: "BoardLogo",logo: "stClosed",x: .5,y: 50 }] } }],
@@ -72,7 +74,7 @@ it.each(broken)("%s catches %s", (rule,_,layout) => {
 
 it("every rule has a failing example", () => {
   const rules: Record<StandardRule,true> = { overlap: true,edge: true,hole: true,angle: true,designator: true,case: true,housing: true,leads: true,
-    marking: true,"text height": true,"covered text": true,"text edge": true,"covered print": true,"print edge": true,"print gap": true,"print stub": true,"bracket ends": true }
+    marking: true,"text height": true,"covered text": true,"text edge": true,"covered print": true,"print edge": true,"print gap": true,"print stub": true,"bracket ends": true,"far caption": true }
   expect(new Set(broken.map(([rule]) => rule))).toEqual(new Set(Object.keys(rules)))
 })
 

@@ -12,12 +12,14 @@ import { boardMarks, type BoardPrint } from "./printing"
 import { workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 
-export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap" | "print stub" | "bracket ends"
+export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap" | "print stub" | "bracket ends" | "far caption"
 export type StandardFault = { rule: StandardRule; ref: string; detail: string }
 
 const contact = .05
 const printGap = .15
 const shortestLine = 1
+const farthestCaption = 1.5
+const portCaptions: Record<string,Placement["kind"]> = { USB: "UsbConnector","USB PWR": "UsbConnector",DC: "DcConnector" }
 const capHeight = .75
 const descent = .2
 const hanging = /[_gjpqy,;()[\]{}|@Q]/
@@ -152,6 +154,11 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef): Standard
     if (print.kind === "BoardLine" && print.length < shortestLine) fault("print stub",`line at ${print.x}, ${print.y}`,print.length+" mm")
     if (print.kind === "BoardBracket" && bracketEnds(print).some(end => !rows.some(pin => Math.abs(end.vertical ? pin.y-end.at : pin.x-end.at) < contact)))
       fault("bracket ends",print.text,"does not end on a pin")
+  }
+  for (const { ref,print,box } of texts) {
+    const kind = print?.kind === "BoardText" ? portCaptions[ref] : undefined
+    const gaps = bodies.filter(p => p.kind === kind || kind && p.kind === "SlideSwitch").map(p => -penetration(box,p.box))
+    if (gaps.length && Math.min(...gaps) > farthestCaption) fault("far caption",ref,Math.min(...gaps).toFixed(2)+" mm from the nearest connector or switch")
   }
   const covers = [...all,...cuts.map(hole => ({ ref: hole.kind,box: hole.box })),...module ? [{ ref: "the module",box: module }] : []]
   for (const { ref,print,pieces,under,within } of inks) {
