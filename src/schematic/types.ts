@@ -116,7 +116,7 @@ export type PartDef =
        * seven-segment display's bar or point) in the colour as it lights; default draws an SMD package.
        */
       style?: "package" | "glow" | "segment"
-      smd?: { lengthMm: number; angle: number }
+      smd?: { lengthMm: number; widthMm: number; angle: number }
       /** The lit area's outline for `style: "segment"`, an SVG path in cells. */
       d?: string
       mix?: string[]

@@ -6,7 +6,7 @@ import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import { useLayoutEffect, useRef } from "react"
 import { expect, waitFor } from "storybook/test"
-import { smdLed, smdLedColors, LED_WIDTH_RATIO, type SmdLedColor, type SmdLedSpec } from "@/schematic/smd-led"
+import { smdLed, smdLedColors, ledBody, type SmdLedColor, type SmdLedSpec } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { GRID } from "@/schematic/grid"
 import { LED_RATED_AMPS, ledLight } from "@/sim/led-light"
@@ -43,7 +43,7 @@ function reading({ active, brightness, zoom, tier, color, angle, label, lengthMm
 
 function Sample({ led, size, scale, caption }: { led: Example; size: number; scale: number; caption?: PartLabelSpec }) {
   const length = led.lengthMm ?? 2
-  const { print, left, top, right, bottom } = partLayout(length * LED_WIDTH_RATIO, length, led.angle ?? 0, led.tier === "full" ? caption : undefined)
+  const { print, left, top, right, bottom } = partLayout(ledBody(length).width, length, led.angle ?? 0, led.tier === "full" ? caption : undefined)
   const width = Math.max(size, (right - left) * scale + 8)
   const height = Math.max(size, (bottom - top) * scale + 8)
   const { brightness, tier, ...spec } = led

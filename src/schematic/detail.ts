@@ -1,3 +1,6 @@
+import { GRID } from "./grid"
+import { MM_PER_CELL } from "./usb-connectors"
+
 export const tiers = ["silhouette", "simple", "full"] as const
 export type Tier = typeof tiers[number]
 export type DetailRule = { simple: number; full: number }
@@ -82,7 +85,10 @@ export const contactLabelsShown = (cellPx: number) => reaches(cellPx, CONTACT_LA
 export const indicatorLabelShown = (cellPx: number) => reaches(cellPx, INDICATOR_LABEL_CELL_PX)
 
 const STEPS_PER_OCTAVE = 4
+const ACTUAL_SIZE = GRID / MM_PER_CELL
+
+export const nextScaleStep = (step: number) => step * 2 ** (1 / STEPS_PER_OCTAVE)
 
 export function scaleStep(pxPerMm: number) {
-  return 2 ** (Math.floor(Math.log2(pxPerMm) * STEPS_PER_OCTAVE + 1e-9) / STEPS_PER_OCTAVE)
+  return ACTUAL_SIZE * 2 ** (Math.floor(Math.log2(pxPerMm / ACTUAL_SIZE) * STEPS_PER_OCTAVE + 1e-9) / STEPS_PER_OCTAVE)
 }

@@ -21,6 +21,8 @@ import { opensQuickInsert, type KeyTarget, type Rect as ScreenRect } from "@/com
 import { DIR, GRID as FIELD_GRID, objectPins, objectRect, resolvePin, snap, unionOf, type FlipAxis, type Point, type Turn } from "@/schematic/geometry"
 import type { PinCorner } from "@/schematic/wire-look"
 import type { FieldKey } from "@/schematic/fields"
+import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { CROWD_PICTURES } from "@/components/field/board/board-sheets"
 import { fieldDetail } from "./detail"
 import { labelsOnTheirWires, wiresAtPins } from "./pin-label"
 import { monoAdvanceEm } from "./printed-names"
@@ -219,6 +221,11 @@ export type FieldState = {
   code: boolean
 }
 
+const isBoard = (object: PlacedObject) => {
+  const def = getDef(object.def)
+  return !!def && !!boardLayoutOf(def)
+}
+
 type DotFieldProps = Omit<React.ComponentProps<typeof ContextMenuTrigger>, "ref" | "onChange"> & {
   ref?: React.Ref<DotFieldHandle>
   grid?: number
@@ -279,6 +286,8 @@ const CONTROLS_STRIP_PX = 88
 
 const PINS_WORTH_RASTERISING = 1200
 const PINS_WORTH_KEEPING_RASTERISED = 800
+const PINS_WORTH_PICTURES = 3000
+const PINS_WORTH_KEEPING_PICTURES = 2200
 
 function targetAt(clientX: number, clientY: number): HoverTarget | null {
   const el = document.elementFromPoint(clientX, clientY)
@@ -296,7 +305,7 @@ type Pending = { d: Drawing; mode: "drag" | "click"; target: DrawEnd | null; mov
 
 
 export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, belowBanner = false, toolSlot = null, children, ...props }: DotFieldProps) {
-  const { containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
+  const { live, containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
   const marquee = useSelection(toWorld, worldPerPixel)
   const { boxRef: marqueeRef } = marquee
   const sch = useSchematic(grid)
@@ -620,9 +629,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [symbolRaster] = React.useState(() => new SymbolRaster())
   const visiblePins = React.useMemo(() => visibleObjects.reduce((sum, o) => sum + (getDef(o.def)?.pins.length ?? 0), 0), [visibleObjects])
   const [rasterising, setRasterising] = React.useState(false)
-  const worthIt = detail.labels && visiblePins >= (rasterising ? PINS_WORTH_KEEPING_RASTERISED : PINS_WORTH_RASTERISING)
-  if (worthIt !== rasterising) setRasterising(worthIt)
-  const labelsOnCanvas = worthIt && labelCanvasFits(view, scale)
+  const crowded = visiblePins >= (rasterising ? PINS_WORTH_KEEPING_RASTERISED : PINS_WORTH_RASTERISING)
+  if (crowded !== rasterising) setRasterising(crowded)
+  const [picturing, setPicturing] = React.useState(false)
+  const boardsCrowded = CROWD_PICTURES && visiblePins >= (picturing ? PINS_WORTH_KEEPING_PICTURES : PINS_WORTH_PICTURES)
+  if (boardsCrowded !== picturing) setPicturing(boardsCrowded)
+  const labelsOnCanvas = detail.labels && crowded && labelCanvasFits(view, scale)
   const sheeted = React.useCallback(
     (object: PlacedObject) =>
       nets.contacts.size === 0 || !objectPins(object, grid).some((p) => nets.contacts.has(p.key)),
@@ -2648,7 +2660,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             object={o}
             grid={grid}
             detail={detail}
-            sheeted={labelsOnCanvas && sheeted(o)}
+            live={live}
+            sheeted={isBoard(o) ? boardsCrowded : labelsOnCanvas && sheeted(o)}
             selected={selectedObjects.has(o.id)}
             parts={schDoc.parts}
             sim={simStore}
@@ -2662,7 +2675,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           />
         </div>
       )),
-    [leadCuts, visibleObjects, grid, detail, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, onFieldPointerDown, lit],
+    [leadCuts, visibleObjects, grid, detail, live, boardsCrowded, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, onFieldPointerDown, lit],
   )
   const across = (a: ProbePoint, b: ProbePoint | null) => `${a.label} → ${b ? b.label : "ground"}`
   const scopeChannels = [

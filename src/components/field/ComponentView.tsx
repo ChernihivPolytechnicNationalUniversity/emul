@@ -1,7 +1,7 @@
 import * as React from "react"
 import { FlameIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { bodyCentre, drawnBody, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
+import { bodyCentre, drawnBody, objectRect, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
 import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/schematic/fields"
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
@@ -16,13 +16,16 @@ import type { DisplayFrame } from "@/sim/use-simulation"
 import { screenCanvas, type Screen } from "@/sim/screen"
 import { useObjectDamage, useObjectLive, useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
-import { scaleStep, type Tier } from "@/schematic/detail"
+import type { LiveView } from "./live-view"
+import type { Tier } from "@/schematic/detail"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { faceOffset } from "@/schematic/boards/mirror"
 import type { BoardLayout } from "@/schematic/boards/model"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { BoardFace } from "./board/BoardFace"
+import { useBandedScale, useLivePaint, useLiveScale } from "./board/board-scale"
+import { sheetFits, useBoardSheet, useCrossfade } from "./board/board-sheets"
 import { lampsOf, usePartStates } from "./board/live-board"
 import { formatSI } from "@/sim/units"
 import { fixedText } from "./symbol-raster"
@@ -74,6 +77,7 @@ export type BodyPointerHandler = (e: React.PointerEvent<SVGSVGElement>, objectId
 export type FieldPointerHandler = (e: React.PointerEvent<SVGTextElement>, objectId: string, key: FieldKey) => void
 
 type ComponentViewProps = {
+  live?: LiveView
   definition?: ComponentDef
   object: PlacedObject
   grid: number
@@ -247,25 +251,51 @@ export const ComponentView = React.memo(function ComponentView(view: ComponentVi
 })
 
 function BoardView({ def, layout, ...view }: ComponentViewProps & { def: ComponentDef; layout: BoardLayout }) {
-  const { object, grid, detail, parts, sim, onPartChange } = view
+  const { object, grid, detail, sheeted, live, parts, sim, onPartChange } = view
   const damage = useObjectDamage(sim, object.id)
   const running = useObjectLive(sim, object.id)
   const lamps = React.useMemo(() => (running ? lampsOf(sim, object.id) : undefined), [running, sim, object.id])
   const states = usePartStates(parts, object.id)
   const change = React.useCallback((id: string, state: PartState) => onPartChange(object.id, id, state), [onPartChange, object.id])
-  const { rotation, mirror } = orientationOf(object)
+  const orientation = orientationOf(object)
+  const { rotation, mirror } = orientation
   const offset = faceOffset(layout, mirror)
+  const scale = detail.cellPx / grid
+  const crowded = sheeted && sheetFits(def, orientation, grid, scale)
+  const sheet = useBoardSheet(crowded, def, orientation, grid, scale)
+  const boardScale = useLiveScale(live, objectRect(object, grid), grid) ?? detail.cellPx / MM_PER_CELL
+  const px = useBandedScale(boardScale)
+  const face = React.useRef<SVGGElement>(null)
+  useLivePaint(face, boardScale, layout, def, !!mirror)
+  const { pictures, arriving, settle } = useCrossfade(sheet)
+  const [arrivedCrowded] = React.useState(crowded)
+  const share = !crowded ? "all" : sheet ? "controls" : arrivedCrowded ? "outline" : "all"
   return (
+    <>
+    {pictures.map((sheet, i) => (
+      <img
+        key={sheet.url}
+        onAnimationEnd={settle}
+        src={sheet.url}
+        alt={def.name}
+        draggable={false}
+        decoding="sync"
+        data-slot="board-sheet"
+        className={cn("pointer-events-none absolute max-w-none select-none", i > 0 && "board-arriving", damage && burnt)}
+        style={{ left: object.x + sheet.at.x, top: object.y + sheet.at.y, width: sheet.at.w, height: sheet.at.h }}
+      />
+    ))}
     <Frame {...view} def={def} damage={damage} unmirrored boost={detail.textBoost}>
       {(hit) => (
         <>
           {hit}
-          <g className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
-            <BoardFace focus layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={scaleStep(detail.cellPx / MM_PER_CELL)} contacts={false} states={states} change={change} lamps={lamps} />
+          <g ref={face} className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`} onAnimationEnd={settle}>
+            <BoardFace focus early={!!live} share={share} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} arriving={arriving} px={px} contacts={false} states={states} change={change} lamps={lamps} />
           </g>
         </>
       )}
     </Frame>
+    </>
   )
 }
 

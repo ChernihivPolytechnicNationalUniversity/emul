@@ -310,6 +310,18 @@
   opacity: 0.22;
 }
 
+.board-arriving {
+  animation: board-arriving 180ms linear;
+}
+
+@keyframes board-arriving {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-arriving { animation-duration: 1ms; }
+}
+
 [data-slot="dot-field-content"][data-view-moving] g[mask="url(#field-body-mask)"],
 [data-slot="dot-field-content"][data-dragging] g[mask="url(#field-body-mask)"] {
   mask: none;

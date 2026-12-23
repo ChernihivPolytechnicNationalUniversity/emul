@@ -6,11 +6,11 @@ import { penetration, type OrientedBox } from "@/schematic/oriented-box"
 import { HEADER_LANE_CELLS, headerFootprint } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
 import { slidePackages } from "@/schematic/slide-switch"
-import { LED_WIDTH_RATIO } from "@/schematic/smd-led"
+import { ledBody } from "@/schematic/smd-led"
 import { focusEmphasis, focusSchedule, neighbourFade, type FocusBox, type FocusItem, type FocusRole } from "@/schematic/focus"
 import type { ComponentDef } from "@/schematic/types"
 import { MM_PER_CELL as pitch, USB_TURN, usbGeometry } from "@/schematic/usb-connectors"
-import type { BoardLayout, Placement } from "./layout"
+import { placementLabel, type BoardLayout, type Placement } from "./layout"
 import { assemblyHeader } from "./headers"
 import { centeredSocket } from "./ports"
 
@@ -42,7 +42,10 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
       return h.orientation === "Horizontal" ? box(along*pitch,across*pitch) : box(across*pitch,along*pitch)
     }
     case "Pin": return box(pitch,pitch)
-    case "SmdLed": return box(p.length*LED_WIDTH_RATIO,p.length)
+    case "SmdLed": {
+      const { width,height } = ledBody(p.length)
+      return box(width,height)
+    }
     case "PushButton": {
       const { width,height } = buttonPackages[p.package]
       return box(width,height)
@@ -89,12 +92,20 @@ export function focusItems(layout: BoardLayout, source: ComponentDef): FocusItem
 
 const schedules = new WeakMap<BoardLayout,Map<ComponentDef,ReturnType<typeof focusSchedule>>>()
 
-export function focusPlan(layout: BoardLayout, source: ComponentDef, px: number) {
+function revealsOf(layout: BoardLayout, source: ComponentDef) {
   let models = schedules.get(layout)
   if (!models) schedules.set(layout,models = new Map())
   let reveals = models.get(source)
-  if (!reveals) models.set(source,reveals = focusSchedule(focusItems(layout,source),layout.soon))
-  return new Map(reveals.filter(item => px < item.full).map(item => [item.ref,focusEmphasis(item,px)]))
+  if (!reveals) models.set(source,reveals = focusSchedule(focusItems(layout,source),layout.soon.map(({ x,y,width,height,angle }) => ({ x,y,...rotatedSize(width,height,angle ?? 0) }))))
+  return reveals
+}
+
+export function focusOpacities(layout: BoardLayout, source: ComponentDef, px: number) {
+  return revealsOf(layout,source).map(item => [item.ref,focusEmphasis(item,px).opacity] as const)
+}
+
+export function focusPlan(layout: BoardLayout, source: ComponentDef, px: number) {
+  return new Map(revealsOf(layout,source).filter(item => px < item.full).map(item => [item.ref,focusEmphasis(item,px)]))
 }
 
 const contacts = new Set<Placement["kind"]>(["PinHeader","TemporaryRibbon","Pin"])
@@ -105,14 +116,26 @@ export function pinEmphasis(p: Placement, selected: Placement | undefined, px: n
 }
 
 const ledGap = .2
+const captionGap = .1
 const longestLed = 60
+
+function clearsCaption(p: Extract<Placement,{ kind: "SmdLed" }>, length: number) {
+  const label = placementLabel(p)
+  if (!label?.text) return true
+  const across = label.side === "top" || label.side === "bottom" ? "height" : "width"
+  const reach = (drawn: number) => {
+    const { width,height } = ledBody(p.length,drawn)
+    return rotatedSize(width,height,p.angle ?? 0)[across]/2
+  }
+  return reach(length)-reach(p.length) <= label.gap-captionGap
+}
 
 export function ledRoom(layout: BoardLayout) {
   const leds = layout.parts.filter(p => p.kind === "SmdLed")
-  const lamp = (p: typeof leds[number], length: number) => ({ x: p.x,y: p.y,width: length*LED_WIDTH_RATIO,height: length,angle: p.angle ?? 0 })
+  const lamp = (p: typeof leds[number], length: number) => ({ x: p.x,y: p.y,...ledBody(p.length,length),angle: p.angle ?? 0 })
   return new Map(leds.map(p => {
     const others = leds.filter(o => o !== p)
-    const fits = (length: number) => others.every(o => penetration(lamp(p,length),lamp(o,Math.max(length,o.length))) <= -ledGap)
+    const fits = (length: number) => clearsCaption(p,length) && others.every(o => penetration(lamp(p,length),lamp(o,Math.max(length,o.length))) <= -ledGap)
     if (fits(longestLed)) return [p.ref,longestLed]
     let [clear,blocked] = [0,longestLed]
     while (blocked-clear > .001) {

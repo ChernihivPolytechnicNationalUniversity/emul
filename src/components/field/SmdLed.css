@@ -1,4 +1,6 @@
 .smd-led {
+  --led-level: 0;
+  --led-glow: 0;
   --led-rim: var(--led-color);
   --led-halo: var(--led-color);
   --led-peak: color-mix(in srgb, var(--led-color) 76%, var(--color-white));

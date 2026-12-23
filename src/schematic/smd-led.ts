@@ -1,4 +1,6 @@
 import { LED_COLORS } from "./led-colors.ts"
+import { rotatedSize } from "./part-label.ts"
+import { caseSizes } from "./part-standard.ts"
 import type { PartDef } from "./types"
 import { MM_PER_CELL } from "./usb-connectors.ts"
 
@@ -23,15 +25,23 @@ export type SmdLedSpec = Pick<LedPart, "id" | "x" | "y" | "printed" | "pin" | "m
   color: SmdLedColor
   label?: string
   lengthMm?: number
+  widthMm?: number
   angle?: number
 }
 
-export function smdLed({ color, label, lengthMm = 0.7 * MM_PER_CELL, angle = 0, ...part }: SmdLedSpec): SmdLedPart {
-  if (!Number.isFinite(lengthMm) || lengthMm <= 0) throw new RangeError("LED length must be positive and finite")
+const bodies = Object.values(caseSizes.SmdLed)
+
+export function ledBody(lengthMm: number, drawnMm = lengthMm) {
+  const { width, height } = bodies.reduce((near, body) => Math.abs(body.height - lengthMm) < Math.abs(near.height - lengthMm) ? body : near)
+  return { width: width * (drawnMm / height), height: drawnMm }
+}
+
+export function smdLed({ color, label, lengthMm = caseSizes.SmdLed["0805"].height, widthMm = ledBody(lengthMm).width, angle = 0, ...part }: SmdLedSpec): SmdLedPart {
+  if (![lengthMm, widthMm].every(size => Number.isFinite(size) && size > 0)) throw new RangeError("LED sizes must be positive and finite")
   const turn = Number.isFinite(angle) ? angle % 360 : 0
   return {
     ...part, type: "led", style: "package", label: label ?? part.id, color: smdLedColors[color],
-    smd: { lengthMm, angle: turn < 0 ? turn + 360 : turn },
+    smd: { lengthMm, widthMm, angle: turn < 0 ? turn + 360 : turn },
   }
 }
 
@@ -39,14 +49,7 @@ export function isSmdLed(part: PartDef): part is SmdLedPart {
   return part.type === "led" && part.style === "package" && part.smd !== undefined
 }
 
-export const LED_WIDTH_RATIO = 26 / 41
-
 export function smdLedBox({ x, y, smd }: SmdLedPart) {
-  const angle = smd.angle * Math.PI / 180
-  const length = smd.lengthMm / MM_PER_CELL
-  const along = Math.abs(Math.cos(angle)) * length
-  const across = Math.abs(Math.sin(angle)) * length
-  const w = along * LED_WIDTH_RATIO + across
-  const h = across * LED_WIDTH_RATIO + along
+  const { width: w, height: h } = rotatedSize(smd.widthMm / MM_PER_CELL, smd.lengthMm / MM_PER_CELL, smd.angle)
   return { x: x - w / 2, y: y - h / 2, w, h }
 }

@@ -288,7 +288,7 @@ for (const [slug,id] of Object.entries(stories)) {
     const presses = { mouse: () => page.mouse.click(x,y), touch: () => page.touchscreen.tap(x,y) }
     for (const [name,press] of Object.entries(presses)) for (const expected of ["true","false","true","false"]) {
       await press()
-      await expect.poll(selected,name).toBe(expected)
+      await expect.poll(selected,{ message: name }).toBe(expected)
     }
     await page.mouse.click(x,y)
     await page.mouse.move(x,y)
@@ -850,7 +850,7 @@ for (const [slug,id] of Object.entries(stories)) {
     try {
       for (const mode of ["Focus","All parts"]) {
         await root.getByRole("combobox",{ name:"Detail" }).selectOption(mode)
-        const result = await root.locator(`svg[data-detail="${mode}"]`).evaluate(async (element,beside) => {
+        const result = await root.locator(`svg[data-detail="${mode}"]`).evaluate(async element => {
           const svg = element as SVGSVGElement
           const view = svg.querySelector<SVGGElement>("[data-board-view]")!
           const box = svg.getBoundingClientRect()
@@ -881,16 +881,7 @@ for (const [slug,id] of Object.entries(stories)) {
               const transform = inverse.multiply(node.getScreenCTM()!)
               const size = parseFloat(getComputedStyle(node).fontSize)*Math.hypot(transform.a,transform.b)
               const angle = Math.atan2(transform.b,transform.a)
-              let { x,y } = new DOMPoint(node.x.baseVal[0]?.value,node.y.baseVal[0]?.value).matrixTransform(transform)
-              if (kind === "SmdLed") {
-                const lens = part!.querySelector('[data-feature="case"]')!.getBoundingClientRect()
-                const axis = (value:number,lower:number,upper:number) => value < lower ? value-lower : value > upper ? value-upper : value-(lower+upper)/2
-                const low = new DOMPoint(lens.left,lens.top).matrixTransform(inverse)
-                const high = new DOMPoint(lens.right,lens.bottom).matrixTransform(inverse)
-                const across = beside.includes(part!.dataset.ref!)
-                x = across ? axis(x,low.x,high.x) : x-(low.x+high.x)/2
-                y = across ? y-(low.y+high.y)/2 : axis(y,low.y,high.y)
-              }
+              const { x,y } = new DOMPoint(node.x.baseVal[0]?.value,node.y.baseVal[0]?.value).matrixTransform(transform)
               const before = seen.get(key)
               if (!before) {
                 if (!(size > 0)) throw Error("invisible "+key)
@@ -910,7 +901,7 @@ for (const [slug,id] of Object.entries(stories)) {
             }
           }
           return { errors:Object.fromEntries(errors), count:seen.size }
-        },byModel.get(id)!.parts.flatMap(p => p.kind === "SmdLed" && ["left","right"].includes(p.label?.side ?? "bottom") ? [p.ref] : []))
+        })
         expect.soft(result.count,mode).toBeGreaterThan(20)
         expect.soft(result.errors,mode).toEqual({})
       }

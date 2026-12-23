@@ -7,9 +7,10 @@ import { Part } from "@/components/field/ComponentView"
 import { PinHeader } from "@/components/field/PinHeader"
 import { layouts } from "@/schematic/boards/layouts"
 import { ledRoom } from "@/schematic/boards/focus"
+import { beaconLength } from "@/schematic/focus"
 import { assemblyHeader, placementLabel, readBoard, sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { GRID } from "@/schematic/grid"
-import { LED_WIDTH_RATIO } from "@/schematic/smd-led"
+import { ledBody } from "@/schematic/smd-led"
 import { penetration } from "@/schematic/oriented-box"
 import { headerFootprint } from "@/schematic/pin-header"
 
@@ -53,20 +54,19 @@ it.each([{},{ angle: 0 },{ scale: 5 },{ angle: 0,scale: 90 },{ scale: 90,first: 
   expect(() => readBoard({ ...nucleo,parts })).toThrow()
 })
 
-it("an enlarged indicator keeps its caption at the same distance from the lamp", () => {
+it("an indicator's caption stays where it is printed and the growing lamp stops 0.1 mm short of it", () => {
   const layout = layouts["arduino-nano"]
-  const gap = (px: number) => {
-    const group = draw(layout,px).match(/<g data-ref="PWR".*?<\/text>/s)![0]
-    const [x,y] = group.match(/<text[^>]*translate\(([-\d.]+) ([-\d.]+)\)/)!.slice(1).map(Number)
-    const lamp = layout.parts.find(p => p.ref === "PWR")!
-    if (lamp.kind !== "SmdLed") throw Error("PWR must be an indicator")
-    const length = Math.min(Math.max(lamp.length,Math.min(lamp.length*1.5,ledRoom(layout).get("PWR")!)),Math.max(lamp.length,16/px))
-    const vertical = Math.abs(y) > Math.abs(x)
-    const turned = (lamp.angle ?? 0)%180 !== 0
-    return Math.max(Math.abs(x),Math.abs(y))-length*(vertical === turned ? LED_WIDTH_RATIO : 1)/2
-  }
-  expect(ledRoom(layout).get("PWR")!).toBeGreaterThan(2)
-  expect(gap(4)).toBeCloseTo(gap(30),6)
+  const lamp = layout.parts.find(p => p.ref === "PWR")!
+  if (lamp.kind !== "SmdLed") throw Error("PWR must be an indicator")
+  const room = ledRoom(layout).get("PWR")!
+  const caption = (px: number) => draw(layout,px).match(/<g data-ref="PWR".*?<\/text>/s)![0].match(/<text[^>]*translate\(([-\d.]+) ([-\d.]+)\)/)!.slice(1).map(Number)
+  const drawn = (px: number) => ledBody(lamp.length,beaconLength(lamp.length,px,room))
+  expect(drawn(4).height).toBeGreaterThan(drawn(30).height)
+  for (const px of [4,5,6,8,12]) expect(caption(px),px+" px/mm").toEqual(caption(30))
+  expect(Math.abs(caption(30)[1])).toBeGreaterThan(Math.abs(caption(30)[0]))
+  const gap = placementLabel(lamp)!.gap-(drawn(4).height-drawn(30).height)/2
+  expect(gap).toBeGreaterThanOrEqual(.1-1e-6)
+  expect(gap).toBeLessThan(.11)
 })
 
 it("indicators at mixed angles leave each other room", () => {
@@ -74,7 +74,7 @@ it("indicators at mixed angles leave each other room", () => {
   for (const [a,b] of [[0,90],[45,45],[45,0],[45,135]]) {
     const parts = [lamp("A",10,10,a),lamp("B",11.9,11.9,b)]
     const room = ledRoom({ ...uno,parts })
-    const box = (p: Placement,length: number) => ({ x: p.x,y: p.y,width: length*LED_WIDTH_RATIO,height: length,angle: p.angle! })
+    const box = (p: Placement,length: number) => ({ x: p.x,y: p.y,...ledBody(1.6,length),angle: p.angle! })
     const reach = room.get("A")!
     expect(penetration(box(parts[0],reach),box(parts[1],Math.max(1.6,reach))),a+"/"+b).toBeLessThanOrEqual(-.2)
     expect(penetration(box(parts[0],reach+.01),box(parts[1],Math.max(1.6,reach+.01))),a+"/"+b).toBeGreaterThan(-.2)

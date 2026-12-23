@@ -664,7 +664,7 @@ const atMost = (what: string, got: number, limit: number) =>
 const wall0 = performance.now()
 const boards = process.argv.includes("boards")
 const requested = process.argv.slice(2).map(Number).filter(Number.isFinite)
-const every = boards ? boardDocuments() : stressDocuments()
+const every = boards ? boardDocuments(requested.length ? requested : undefined) : stressDocuments()
 const documents = every.filter((doc) => requested.length === 0 || requested.includes(doc.objects.length))
 
 if (!documents.length) {

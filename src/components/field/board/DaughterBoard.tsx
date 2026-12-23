@@ -2,6 +2,7 @@ import { memo, useMemo } from "react"
 import { boardMarks } from "@/schematic/boards/printing"
 import { PCB } from "@/components/field/PCB"
 import { PinHeader } from "@/components/field/PinHeader"
+import { contactPitch, padsOpacity } from "./board-scale"
 import { MODULE_COLUMNS, MODULE_MM } from "@/schematic/boards/core-module"
 import { pcb, roundedBox } from "@/schematic/pcb"
 import { orientHeader, type Header, type HeaderRotation } from "@/schematic/pin-header"
@@ -9,7 +10,6 @@ import { coreBoot, type Daughter } from "@/schematic/boards/model"
 
 const { w,h } = MODULE_MM
 const core = pcb(w,h,[],roundedBox(w,h,.6))
-const contactPitch = 2
 
 function strip(ref: string, names: string[]): Header {
   return {
@@ -39,6 +39,6 @@ export const DaughterBoard = memo(function DaughterBoard({ mount,px,step,rotatio
   </g>),[rotation,mirror])
   return <g data-daughter={mount.profile} pointerEvents="none" transform={`translate(${mount.x} ${mount.y})`}>
     {plate}
-    <g opacity={.32+.3*Math.max(0,Math.min(1,(px*contactPitch-4)/2))}>{pads}</g>
+    <g opacity={padsOpacity(px)} data-mating="">{pads}</g>
   </g>
 })

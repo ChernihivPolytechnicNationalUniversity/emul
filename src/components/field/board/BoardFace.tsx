@@ -12,7 +12,6 @@ import { joystickAxes } from "@/components/field/joystick-input"
 import { pinLabelPlacement } from "@/components/field/pin-label"
 import { PushButton } from "@/components/field/PushButton"
 import { SlideSwitch } from "@/components/field/SlideSwitch"
-import type { Lamps } from "@/components/field/smd-led-detail"
 import { SmdLed } from "@/components/field/SmdLed"
 import { SolderBridge } from "@/components/field/SolderBridge"
 import { Soon } from "@/components/field/Soon"
@@ -29,7 +28,7 @@ import { mirrorLayout, mirrorReading, mirrorShapes, mirrorSource } from "@/schem
 import { boardMarks } from "@/schematic/boards/printing"
 import { workingProfile } from "@/schematic/boards/profile"
 import { reservationArt } from "@/schematic/boards/reservations"
-import { contactLabelsShown, indicatorLabelShown, partTier, scaleStep, textReadable, type Tier } from "@/schematic/detail"
+import { contactLabelsShown, indicatorLabelShown, nextScaleStep, partTier, scaleStep, textReadable, type Tier } from "@/schematic/detail"
 import { beaconLength, focusedTier } from "@/schematic/focus"
 import { rotateSide } from "@/schematic/geometry"
 import { icPackageTier } from "@/schematic/ic-package"
@@ -40,13 +39,16 @@ import { partLayout, readable, signedTurn, type CasePrint } from "@/schematic/pa
 import { orientHeader, orientPlacement, type HeaderRotation } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
 import { slidePackages } from "@/schematic/slide-switch"
-import { LED_WIDTH_RATIO, smdLed } from "@/schematic/smd-led"
+import { zeroPrint, type ZeroMark } from "@/schematic/fixed-link"
+import { fieldDetail } from "@/components/field/detail"
+import { ledBody, smdLed } from "@/schematic/smd-led"
 import type { ComponentDef, PartState } from "@/schematic/types"
 import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
+import { cellPixels } from "./board-scale"
 import { DaughterBoard } from "./DaughterBoard"
+import type { Lamps } from "@/components/field/smd-led-detail"
 
 const mm = (cells: number) => cells * pitch
-const cellPixels = (px: number) => Math.round(px*pitch*1e8)/1e8
 function isFixedLink(p: Placement) {
   return p.kind === "ZeroOhmLink" || p.kind === "ZeroOhmSelector" || p.kind === "SolderBridge"
 }
@@ -121,15 +123,27 @@ const HeaderBank = memo(function HeaderBank({ source, part: p, rotation, labels,
   </g>
 })
 
+const grips = new Set<Placement["kind"]>(["PushButton","SlideSwitch","SolderBridge","ZeroOhmLink","ZeroOhmSelector"])
+
+function gripSize(p: Placement, px: number, spacing = 4) {
+  if (!grips.has(p.kind)) return
+  const { width,height } = p.kind === "PushButton" ? buttonPackages[p.package] : p.kind === "SlideSwitch" ? slidePackages[p.package] : p as { width: number; height: number }
+  const size = Math.min(spacing,24/px)
+  return size > Math.min(width,height) ? size : undefined
+}
+
+const ribbonScale = (px: number) => fieldDetail(pitch,px,1).labels ? Infinity : 0
+
 type DeviceProps = Selection & {
   source: ComponentDef
   part: Exclude<Placement,{ kind: "PinHeader" }>
   rotation: HeaderRotation
   tier: Tier
-  hit: number
-  step: number
+  hit?: number
+  ribbonPx?: number
+  zero?: ZeroMark
   labelled: boolean
-  length?: number
+  growth?: number
   resolveLeads?: boolean
   print?: CasePrint
   reading: Reading
@@ -139,7 +153,7 @@ type DeviceProps = Selection & {
   lamps?: Lamps
 }
 
-const Device = memo(function Device({ source, part: p, tier, rotation, hit, step, labelled, length, resolveLeads, print, pin, pick, reading, contacts, mirror, onTurn, lamps }: DeviceProps) {
+const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribbonPx = 0, zero, labelled, growth, resolveLeads, print, pin, pick, reading, contacts, mirror, onTurn, lamps }: DeviceProps) {
   const value = !!reading
   const turn = onTurn && ((next: Reading) => onTurn(p,next))
   const choose = (id: string) => pick?.(pin?.id === id ? undefined : { ref:p.ref,id })
@@ -149,7 +163,7 @@ const Device = memo(function Device({ source, part: p, tier, rotation, hit, step
   switch (p.kind) {
     case "TemporaryRibbon":
       return <TemporaryRibbon pins={source.pins.filter(v => v.connector === name)}
-        px={step} rotation={rotation} mirror={mirror} contacts={contacts} selected={pin?.id} onSelect={contacts ? choose : undefined} />
+        px={ribbonPx} rotation={rotation} mirror={mirror} contacts={contacts} selected={pin?.id} onSelect={contacts ? choose : undefined} />
     case "Pin": {
       const contact = source.pins.find(item => item.id === p.bind)!
       const side = p.labelSide?.toLowerCase() as "left" | "right" | undefined
@@ -186,16 +200,16 @@ const Device = memo(function Device({ source, part: p, tier, rotation, hit, step
       return <SolderBridge width={p.width} height={p.height} angle={angle} mirror={p.mirror} pads={p.pads} tier={tier}
         value={value} minHitSize={hit} label={label} onChange={turn} />
     case "ZeroOhmLink":
-      return <ZeroOhmLink width={p.width} height={p.height} angle={angle} value={value} print={p.print && { ...p.print,angle: signedTurn(-angle-rotation) }} tier={tier}
+      return <ZeroOhmLink width={p.width} height={p.height} angle={angle} value={value} print={zero} tier={tier}
         minHitSize={hit} label={label} onChange={turn} />
     case "ZeroOhmSelector":
-      return <ZeroOhmSelector width={p.width} height={p.height} angle={angle} mirror={p.mirror} value={value} print={p.print && { ...p.print,angle: signedTurn(-angle-rotation) }} tier={tier}
+      return <ZeroOhmSelector width={p.width} height={p.height} angle={angle} mirror={p.mirror} value={value} print={zero} tier={tier}
         minHitSize={hit} label={label} onChange={turn} />
     case "SmdLed": {
-      const reach = length ?? p.length
-      const part = smdLed({ x:0, y:0, id:p.bind, printed:true, angle, color:p.color, lengthMm:reach })
-      const print = labelled && label ? partLayout(reach*LED_WIDTH_RATIO,reach,angle,label).print : null
-      const lamp = { part, g: mm, tier, name: p.label?.text ?? p.bind, label: print ?? undefined }
+      const { width,height } = ledBody(p.length)
+      const part = smdLed({ x:0, y:0, id:p.bind, printed:true, angle, color:p.color, lengthMm:height, widthMm:width })
+      const print = labelled && label ? partLayout(width,height,angle,label).print : null
+      const lamp = { part, g: mm, tier, name: p.label?.text ?? p.bind, label: print ?? undefined, growth: growth ?? 1 }
       if (lamps) return <SmdLed {...lamp} lamps={lamps} />
       return <SmdLed {...lamp} level={Number(value)} button onChange={turn && (() => turn(!value))} />
     }
@@ -222,10 +236,15 @@ function naturalTier(p: Placement, px: number): Tier {
   return p.kind === "IcPackage" ? icPackageTier(p,px) : partTier(p.kind,cellPixels(px))
 }
 
-function legiblePrint(p: Placement, px: number, rotation: HeaderRotation, override?: BoardMark): CasePrint | undefined {
-  if (p.kind === "PushButton" || p.kind === "ZeroOhmLink" || p.kind === "ZeroOhmSelector" || !("print" in p) || !p.print) return
+function markOf(p: Placement, rotation: HeaderRotation, override?: BoardMark) {
+  if (p.kind === "PushButton" || !("print" in p) || !p.print) return
+  if (p.kind === "ZeroOhmLink" || p.kind === "ZeroOhmSelector") {
+    const zero = { ...p.print,angle: signedTurn(-(p.angle ?? 0)-rotation) }
+    const size = (right: boolean) => zeroPrint(p,p.kind === "ZeroOhmSelector" ? right : undefined,zero).size
+    return { size,zero }
+  }
   const { stamp,print } = uprightMark(p,rotation,override ?? p.print)
-  return stamp && textReadable(stamp.size*px) ? print : undefined
+  return stamp && { size: () => stamp.size,print }
 }
 
 const Area = memo(function Area({ model, area, px, rotation, mirror }: { model: string; area: Reservation; px: number; rotation: HeaderRotation; mirror?: boolean }) {
@@ -253,13 +272,20 @@ const Plate = memo(function Plate({ rotation, layout, name, step, labelled, mirr
   </g>
 })
 
+export type BoardShare = "all" | "ground" | "controls" | "outline"
+
+const isControl = (p: Placement) => layer(p) === 3
+
 type FaceProps = Selection & {
+  share?: BoardShare
   rotation: HeaderRotation
   mirror?: boolean
   focus: boolean
   layout: BoardLayout
   source: ComponentDef
   px: number
+  arriving?: boolean
+  early?: boolean
   selected?: boolean
   select?: (selected: boolean) => void
   states: PartStates
@@ -269,7 +295,7 @@ type FaceProps = Selection & {
   lamps?: Lamps
 }
 
-export const BoardFace = memo(function BoardFace({ layout: board, source: definition, mirror, px, selected, select, rotation, focus, pin, pick, inspect, states, change, showcase, contacts = true, lamps }: FaceProps) {
+export const BoardFace = memo(function BoardFace({ share = "all", layout: board, source: definition, mirror, px, arriving, early, selected, select, rotation, focus, pin, pick, inspect, states, change, showcase, contacts = true, lamps }: FaceProps) {
   const now = useRef(states)
   useLayoutEffect(() => { now.current = states },[states])
   const turn = useCallback((p: Placement, next: Reading) => {
@@ -279,36 +305,56 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
   const source = useMemo(() => mirror ? mirrorSource(definition) : definition,[definition,mirror])
   const spacing = useMemo(() => linkSpacing(layout),[layout])
   const room = useMemo(() => ledRoom(layout),[layout])
-  const parts = useMemo(() => layout.parts.toSorted((a,b) => layer(a)-layer(b)),[layout])
+  const parts = useMemo(() => layout.parts.filter(p => share === "all" || (share === "ground") !== isControl(p))
+    .toSorted((a,b) => layer(a)-layer(b)),[layout,share])
+  const grounded = share === "all" || share === "ground"
   const plan = useMemo(() => focus ? focusPlan(layout,source,px) : undefined,[layout,source,px,focus])
   const printed = useMemo(() => boardMarks(layout.print).flatMap(mark => mark.role === "contact" ? mark.pins : []),[layout])
   const cell = cellPixels(px)
   const step = scaleStep(px)
   const labels = contactLabelsShown(cell)
-  const current = focus && pin ? layout.parts.find(p => p.ref === pin.ref) : undefined
+  const caps = useMemo(() => focus ? focusPlan(layout,source,step) : undefined,[layout,source,step,focus])
+  const mounts = useMemo(() => focus && early ? focusPlan(layout,source,nextScaleStep(step)) : plan,[layout,source,step,focus,early,plan])
   const overrides = layout.modelPrint?.[source.id]
+  const marked = useMemo(() => new Map(parts.map(p => [p.ref,markOf(p,rotation,overrides?.[p.ref])])),[parts,rotation,overrides])
+  const legible = (ref: string, right: boolean, tier: Tier) => {
+    const mark = marked.get(ref)
+    return tier === "full" && mark && textReadable(mark.size(right)*step) ? { print: mark.print,zero: mark.zero } : undefined
+  }
+  const drawn = useMemo(() => new Map(parts.map(p => [p.ref,{
+    tier: naturalTier(p,step),
+    hit: gripSize(p,step,spacing.get(p)),
+    ribbonPx: p.kind === "TemporaryRibbon" ? ribbonScale(step) : undefined,
+    resolveLeads: p.kind === "Transformer" ? transformerLeads(p.width,p.height!,cellPixels(step)) : undefined,
+  }])),[parts,step,spacing])
+  const current = focus && pin ? layout.parts.find(p => p.ref === pin.ref) : undefined
   const device = (p: Placement) => {
     const emphasis = plan?.get(p.ref)
     const opacity = emphasis?.opacity ?? pinEmphasis(p,current,px)
     const selectedPin = p.ref === pin?.ref ? pin : undefined
     const led = p.kind === "SmdLed"
+    const { tier: natural,...marks } = drawn.get(p.ref)!
+    const tier = focusedTier(natural,caps?.get(p.ref))
+    const reading = readControl(p,source,states)
     return <g key={p.ref} data-ref={p.ref} data-part={p.kind} opacity={opacity} transform={`translate(${p.x} ${p.y})`}>
       {p.kind === "PinHeader" ?
         <HeaderBank part={p} source={source} rotation={rotation} labels={labels} mirror={mirror} contacts={contacts} printed={printed} pin={selectedPin} pick={pick} inspect={inspect} /> :
-        opacity > 0 && <Device part={p} source={source} rotation={rotation} tier={focusedTier(naturalTier(p,px),emphasis)}
-          hit={Math.min(spacing.get(p) ?? 4,24/step)} step={p.kind === "TemporaryRibbon" ? step : 1} labelled={led ? indicatorLabelShown(cell) : labels}
-          length={led && focus ? beaconLength(p.length,px,room.get(p.ref)!) : undefined}
-          resolveLeads={p.kind === "Transformer" ? transformerLeads(p.width,p.height!,cell) : undefined}
-          print={legiblePrint(p,px,rotation,overrides?.[p.ref])} pin={selectedPin} pick={pick}
-          reading={readControl(p,source,states)} contacts={contacts} mirror={mirror} onTurn={change && (showcase || isWired(p)) ? turn : undefined} lamps={led ? lamps : undefined} />}
+        (mounts?.get(p.ref)?.opacity ?? 1) > 0 && <Device part={p} source={source} rotation={rotation} {...marks} {...legible(p.ref,!!reading,tier)} tier={tier}
+          labelled={led ? indicatorLabelShown(cell) : p.kind === "Pin" && labels}
+          growth={p.kind === "SmdLed" && focus ? beaconLength(p.length,px,room.get(p.ref)!)/p.length : undefined}
+          pin={selectedPin} pick={pick}
+          reading={reading} contacts={contacts} mirror={mirror} onTurn={change && (showcase || isWired(p)) ? turn : undefined} lamps={led ? lamps : undefined} />}
     </g>
   }
   const surface = selected ? "color-mix(in srgb, var(--selection) calc(100% * var(--pcb-selection-opacity)), var(--card))" : "var(--card)"
   return <g textRendering="geometricPrecision" className="[&_text]:pointer-events-none" style={{ "--header-surface": surface } as React.CSSProperties}>
-    <Plate rotation={rotation} mirror={mirror} layout={board} name={source.name} step={step} labelled={labels} selected={selected} select={select} />
-    {layout.daughter && <DaughterBoard mirror={mirror} mount={layout.daughter} step={step} px={px} rotation={rotation} />}
+    <g data-ground="" className={arriving ? "board-arriving" : undefined}>
+    {share !== "controls" && <Plate rotation={rotation} mirror={mirror} layout={board} name={source.name} step={step} labelled={labels} selected={selected} select={select} />}
+    {grounded && layout.daughter && <DaughterBoard mirror={mirror} mount={layout.daughter} step={step} px={px} rotation={rotation} />}
     {parts.filter(p => !layer(p)).map(device)}
-    {layout.soon.map(area => <Area key={area.ref} model={source.id} area={area} px={px} rotation={rotation} mirror={mirror} />)}
-    {parts.filter(layer).map(device)}
+    {grounded && layout.soon.map(area => <Area key={area.ref} model={source.id} area={area} px={step} rotation={rotation} mirror={mirror} />)}
+    {parts.filter(p => layer(p) === 2).map(device)}
+    </g>
+    {parts.filter(isControl).map(device)}
   </g>
 })

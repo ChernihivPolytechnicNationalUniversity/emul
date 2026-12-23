@@ -1,7 +1,12 @@
-import { partTier } from "@/schematic/detail"
+import { readFileSync } from "node:fs"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { SmdLed } from "@/components/field/SmdLed"
 import { ledAppearance } from "@/components/field/smd-led-detail"
-import { smdLed, smdLedColors, isSmdLed } from "@/schematic/smd-led"
+import { partTier } from "@/schematic/detail"
+import { caseSizes } from "@/schematic/part-standard"
+import { ledBody, smdLed, smdLedColors, isSmdLed, type SmdLedSpec } from "@/schematic/smd-led"
 import { partBox } from "@/schematic/printed-text"
 import type { PartDef } from "@/schematic/types"
 
@@ -17,13 +22,40 @@ describe("SMD LED", () => {
     const part: PartDef = smdLed({ id: "L", x: 3, y: 5, color: "yellow", angle: 90, pin: "J2-15", mcu: "PB5" })
     expect.soft(part).toMatchObject({ type: "led", id: "L", label: "L", x: 3, y: 5, color: "#eab308", pin: "J2-15", mcu: "PB5" })
     expect.soft(isSmdLed(part)).toBe(true)
-    expect.soft(partBox(part)!.w).toBeCloseTo(0.7)
-    expect.soft(partBox(part)!.h).toBeCloseTo(0.7 * 26 / 41)
-    const upright = smdLed({ id: "PWR", x: 3, y: 5, color: "green", lengthMm: 2, angle: 0 })
-    expect.soft(partBox(upright)!.h).toBeCloseTo(2 / 2.54)
-    expect.soft(partBox(upright)!.w).toBeCloseTo(2 / 2.54 * 26 / 41)
+    expect.soft(partBox(part)!.w).toBeCloseTo(2 / 2.54)
+    expect.soft(partBox(part)!.h).toBeCloseTo(1.25 / 2.54)
+    const upright = smdLed({ id: "PWR", x: 3, y: 5, color: "green", lengthMm: 1.6, angle: 0 })
+    expect.soft(partBox(upright)!.h).toBeCloseTo(1.6 / 2.54)
+    expect.soft(partBox(upright)!.w).toBeCloseTo(0.8 / 2.54)
     expect.soft(isSmdLed({ type: "led", id: "L", label: "", color: "green", x: 0, y: 0 })).toBe(false)
     expect.soft(() => smdLed({ id: "L", x: 0, y: 0, color: "green", lengthMm: 0 })).toThrow(RangeError)
+    expect.soft(() => smdLed({ id: "L", x: 0, y: 0, color: "green", widthMm: NaN })).toThrow(RangeError)
+  })
+
+  it("takes the width of the standard case nearest in length and keeps its proportions when drawn larger", () => {
+    for (const [name, { width, height }] of Object.entries(caseSizes.SmdLed)) {
+      expect.soft(ledBody(height), name).toEqual({ width, height })
+      const beacon = ledBody(height, height * 1.5)
+      expect.soft(beacon.height, name).toBeCloseTo(height * 1.5)
+      expect.soft(beacon.width, name).toBeCloseTo(width * 1.5)
+    }
+  })
+
+  const draw = (spec: Partial<SmdLedSpec>, tier: "full" | "simple" | "silhouette" = "full") =>
+    renderToStaticMarkup(createElement(SmdLed, { part: smdLed({ id: "L", x: 0, y: 0, color: "green", printed: true, ...spec }), g: cells => cells * 2.54, level: 0, tier }))
+  const boxes = (svg: string, feature: string) => [...svg.matchAll(new RegExp(`data-feature="${feature}" x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"`, "g"))]
+    .map(([, ...sides]) => sides.map(Number))
+
+  it("draws the case at its real width in every detail", () => {
+    for (const { width, height } of Object.values(caseSizes.SmdLed)) for (const tier of ["full", "simple", "silhouette"] as const) {
+      const [[, , w, h]] = boxes(draw({ lengthMm: height }, tier), "case")
+      expect.soft(w / h, `${height} ${tier}`).toBeCloseTo(width / height)
+      if (tier !== "full") expect.soft([w, h], `${height} ${tier}`).toEqual([expect.closeTo(width), expect.closeTo(height)])
+    }
+  })
+
+  it.each(["full", "simple", "silhouette"] as const)("draws nothing but the case and the lens at %s", (tier) => {
+    expect(draw({ lengthMm: 2 }, tier)).not.toMatch(/cathode|muted-foreground/)
   })
 
   it("keeps fractional rotations and wraps a complete turn", () => {
@@ -55,5 +87,13 @@ describe("SMD LED", () => {
   it("has no memory: any zoom path to the same scale ends in the same drawing", () => {
     for (const path of [[2.4, 5, 12], [192, 12], [11.99, 12], [4.99, 192, 12]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("full")
     for (const path of [[192, 11.99], [4.99, 11.99]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("simple")
+  })
+
+  it("is dark until a brightness arrives", () => {
+    const css = readFileSync("src/components/field/SmdLed.css", "utf8")
+    const base = /^\.smd-led \{([^}]*)\}/m.exec(css)![1]
+    for (const name of new Set([...css.matchAll(/var\((--led-(?:level|glow))\)/g)].map((match) => match[1]))) {
+      expect.soft(base, name).toContain(name + ": 0;")
+    }
   })
 })

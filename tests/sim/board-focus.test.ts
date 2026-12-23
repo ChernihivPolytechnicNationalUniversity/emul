@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import { tiers } from "@/schematic/detail"
 import { beaconLength, FOCUS_FULL_PX, focusedTier, focusEmphasis, focusRoles, focusSchedule, neighbourFade, type FocusItem } from "@/schematic/focus"
 import { GRID } from "@/schematic/grid"
-import { LED_WIDTH_RATIO } from "@/schematic/smd-led"
+import { rotatedSize } from "@/schematic/part-label"
+import { ledBody } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { byModel, layouts } from "@/schematic/boards/layouts"
 import { sourceFor } from "@/schematic/boards/model"
@@ -19,6 +20,9 @@ function randomScene(seed: number): FocusItem[] {
   return Array.from({ length: 30 },(_,i) => ({ ref: "P"+i, role: focusRoles[Math.floor(next()*focusRoles.length)],
     box: { x: next()*80, y: next()*60, width: .5+next()*12, height: .5+next()*12 } }))
 }
+
+const notch = 1.2
+const mostChangePerNotch = .4
 
 const scenes: [string,FocusItem[]][] = [
   ...[...byModel].map(([id,layout]): [string,FocusItem[]] => [id,focusItems(layout,sourceFor(id))]),
@@ -39,6 +43,16 @@ describe.each(scenes)("%s", (_,items) => {
         if (rank[cap] < last.tier) faults.add(item.ref+" loses detail at "+zoom)
         last = { opacity,tier: rank[cap] }
       }
+    }
+    expect([...faults]).toEqual([])
+  })
+
+  it("fades every part over several wheel notches in both directions", () => {
+    const faults = new Set<string>()
+    for (const item of schedule) for (let px = pxAt(2); px < pxAt(700); px *= 1.004) {
+      const far = focusEmphasis(item,px).opacity, near = focusEmphasis(item,px*notch).opacity
+      if (Math.abs(near-far) > mostChangePerNotch) faults.add(item.ref+" changes by "+Math.abs(near-far).toFixed(2))
+      if (Math.min(near,far) < .02 && Math.max(near,far) >= .4) faults.add(item.ref+" pops in")
     }
     expect([...faults]).toEqual([])
   })
@@ -83,6 +97,28 @@ it.each([...byModel.keys()])("%s keeps contacts, controls, links and the process
   expect(at(id,600).size).toBe(0)
 })
 
+it.each([...byModel.keys()])("%s leaves the fading plan without a jump", id => {
+  const layout = byModel.get(id)!, source = sourceFor(id)
+  const shown = (px: number) => {
+    const plan = focusPlan(layout,source,px)
+    return new Map(layout.parts.map(p => [p.ref,plan.get(p.ref)?.opacity ?? 1]))
+  }
+  const faults = new Set<string>()
+  for (let px = pxAt(5); px < pxAt(600); px *= 1.05) {
+    const far = shown(px), near = shown(px*notch)
+    for (const [ref,opacity] of far) if (Math.abs(near.get(ref)!-opacity) > mostChangePerNotch) faults.add(ref)
+  }
+  expect([...faults]).toEqual([])
+})
+
+it("a turned Soon area claims the ground it covers after the turn", () => {
+  const layout = byModel.get("netduino-plus-2")!
+  const upright = { ...layout,soon: layout.soon.map(area => ({ ...area,...rotatedSize(area.width,area.height,area.angle ?? 0),angle: 0 })) }
+  expect(layout.soon.some(area => (area.angle ?? 0) % 180 && area.width !== area.height)).toBe(true)
+  const source = sourceFor("netduino-plus-2")
+  for (const zoom of zooms) expect(focusPlan(layout,source,pxAt(zoom))).toEqual(focusPlan(upright,source,pxAt(zoom)))
+})
+
 it("both Uno reservoir capacitors share one state throughout the zoom range", () => {
   for (const zoom of zooms) expect(at("arduino-uno",zoom).get("PC1")).toEqual(at("arduino-uno",zoom).get("PC2"))
 })
@@ -111,9 +147,8 @@ it.each(Object.entries(layouts))("%s indicators grow at most by half, shrink bac
   for (const zoom of [5,20,35,60,100,200,600]) {
     const px = pxAt(zoom)
     const size = (p: typeof leds[number]) => {
-      const length = beaconLength(p.length,px,room.get(p.ref)!)
-      const turned = (p.angle ?? 0) % 180 !== 0
-      return turned ? [length,length*LED_WIDTH_RATIO] : [length*LED_WIDTH_RATIO,length]
+      const { width,height } = ledBody(p.length,beaconLength(p.length,px,room.get(p.ref)!))
+      return (p.angle ?? 0) % 180 ? [height,width] : [width,height]
     }
     leds.forEach((p,i) => {
       const length = beaconLength(p.length,px,room.get(p.ref)!)

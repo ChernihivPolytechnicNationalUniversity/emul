@@ -11,6 +11,9 @@ type Reveal = { ref: string; role: FocusRole; span: number; start: number; detai
 const windowPx = 48
 const edgeBudget = .085
 export const FOCUS_FULL_PX = 25
+const fade = Math.SQRT2
+const latestDetail = FOCUS_FULL_PX/fade
+const latestStart = latestDetail/fade
 
 function density(center: FocusBox, boxes: readonly FocusBox[], px: number) {
   const radius = windowPx / (2 * px)
@@ -50,16 +53,15 @@ export function focusSchedule(items: readonly FocusItem[], occupied: readonly Fo
     const size = (role === "package" ? 2 : 6) / span
     const crowded = size * Math.max(1, Math.sqrt(density(box, boxes, size) / edgeBudget))
     const clear = Math.max(clearance(box, reserved), role === "landmark" ? Math.min(crowded, 12 / span) : crowded)
-    const start = role === "package" ? size : Math.min(clear, Math.max(12, 10 / span), FOCUS_FULL_PX - 4)
-    const detail = Math.max(start + 1, Math.min(10 / span, FOCUS_FULL_PX - 3))
-    const full = Math.min(FOCUS_FULL_PX, Math.max(detail + 2, 15 / span))
+    const start = role === "package" ? Math.min(size, latestStart) : Math.min(clear, latestStart)
+    const detail = Math.max(start * fade, Math.min(10 / span, latestDetail))
+    const full = Math.min(FOCUS_FULL_PX, Math.max(detail * fade, 15 / span))
     return { ref, role, span, start, detail, full }
   })
 }
 
 function ramp(value: number, start: number, end: number) {
-  const t = Math.max(0, Math.min(1, (value - start) / (end - start)))
-  return t * t * (3 - 2 * t)
+  return Math.max(0, Math.min(1, Math.log(value / start) / Math.log(end / start)))
 }
 
 export function focusEmphasis({ role, span, start, detail, full }: Reveal, px: number): Emphasis {
@@ -67,8 +69,8 @@ export function focusEmphasis({ role, span, start, detail, full }: Reveal, px: n
   if (role === "anchor") return { opacity: .65 + .35 * settled, cap: "full" }
   const size = span * px
   const landmark = role === "landmark" || role === "package"
-  const contrast = .46 + (landmark ? .19 * ramp(size, 10, 12) : 0)
-  const shown = ramp(px, start, start + (landmark ? 1 : .5))
+  const contrast = .46 + (landmark ? .19 * ramp(size, 10, 10 * fade) : 0)
+  const shown = ramp(px, start, start * fade)
   return {
     opacity: shown * (contrast + (1 - contrast) * settled),
     cap: size < 4 ? "silhouette" : px < full ? "simple" : "full",

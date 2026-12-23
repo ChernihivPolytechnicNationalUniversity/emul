@@ -4,7 +4,7 @@ import { caseInput } from "./case-input"
 import { PartLabel } from "./PartLabel"
 import type { PartLabelSpec } from "@/schematic/part-label"
 import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react"
-import { LED_WIDTH_RATIO, type SmdLedPart } from "@/schematic/smd-led"
+import type { SmdLedPart } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { lensStyle, shine, type Lamps } from "./smd-led-detail"
 import "./SmdLed.css"
@@ -19,6 +19,7 @@ export type SmdLedProps = {
   label?: PartLabelSpec & { x: number; y: number }
   partText?: (x: number, y: number) => string | undefined
   lamps?: Lamps
+  growth?: number
   onChange?: () => void
 }
 
@@ -30,7 +31,8 @@ function Lamp({ id, lamps, children }: { id: string; lamps: Lamps; children: Rea
 
 export function SmdLed(props: SmdLedProps) {
   const lamp = emitter(props)
-  const lit = props.lamps ? <Lamp id={props.part.id} lamps={props.lamps}>{lamp}</Lamp> : lamp
+  const glowing = props.lamps ? <Lamp id={props.part.id} lamps={props.lamps}>{lamp}</Lamp> : lamp
+  const lit = props.growth === undefined ? glowing : <g data-grow="" transform={`scale(${props.growth})`}>{glowing}</g>
   const drawing = props.label ? <><PartLabel print={props.label} />{lit}</> : lit
   if (!props.button || !props.onChange) return drawing
   return <g role="button" aria-label={props.name} aria-pressed={props.level !== undefined && props.level > 0} {...caseInput(props.onChange)}>
@@ -55,7 +57,7 @@ function emitter({ part, g, level, tier, name: title, partText, onChange: onTogg
       onToggle?.()
     },
   }
-  const width = length * LED_WIDTH_RATIO
+  const width = smd.widthMm * mm
   if (tier === "silhouette") {
     return <rect {...placement} data-feature="case" x={-width / 2} y={-length / 2} width={width} height={length} rx={0.14 * mm} fill="var(--led-reduced)" />
   }
@@ -69,18 +71,19 @@ function emitter({ part, g, level, tier, name: title, partText, onChange: onTogg
       </g>
     )
   }
+  const across = 41 * width / length
   return (
     <g {...placement}>
       {title && <title>{title}</title>}
       <g transform={`scale(${length / 41})`}>
-        <rect data-feature="case" x={-13} y={-20.5} width={26} height={41} rx={4.8} fill="var(--secondary)" stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <LedLens />
+        <rect data-feature="case" x={-across / 2} y={-20.5} width={across} height={41} rx={4.8} fill="var(--secondary)" stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <LedLens width={across} />
         {!part.printed && label && (
           <g transform={`rotate(${-smd.angle}) translate(0 36)`}>
             <text transform={partText?.(0, 0)} fontSize={13} fill="var(--foreground)" textAnchor="middle" dominantBaseline="central" fontFamily="var(--font-mono)" fontWeight={400} pointerEvents="none">{label}</text>
           </g>
         )}
-        <rect x={-16} y={-20.5} width={32} height={41} rx={3} fill="transparent" />
+        <rect x={-across / 2 - 3} y={-20.5} width={across + 6} height={41} rx={3} fill="transparent" />
       </g>
     </g>
   )
