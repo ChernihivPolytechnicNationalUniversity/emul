@@ -128,10 +128,11 @@ it("keeps every Nucleo bracket identical in weight, arms and lettering, in one c
   const all = nucleo.print.filter(print => print.kind === "BoardBracket")
   expect(all).toHaveLength(15)
   expect(new Set(all.map(b => [b.size,b.stroke,b.arm,b.angle].join()))).toEqual(new Set(["1.35,0.15,0.3,90"]))
-  const columns = Map.groupBy(all,b => b.x)
-  expect([...columns.keys()].sort((a,b) => a-b)).toEqual([7.64,20.5,63.8,65.9,78.75])
-  for (const column of columns.values()) expect(new Set(column.map(b => b.gap)).size).toBe(1)
-  expect(columns.get(63.8)!.map(b => b.text)).toEqual(["SPI_B"])
+  const column = (x: number) => all.filter(b => b.x === x)
+  const columns = [...new Set(all.map(b => b.x))]
+  expect(columns.sort((a,b) => a-b)).toEqual([7.64,20.5,63.8,65.9,78.75])
+  for (const x of columns) expect(new Set(column(x).map(b => b.gap)).size).toBe(1)
+  expect(column(63.8).map(b => b.text)).toEqual(["SPI_B"])
 })
 
 it("centres the Black Pill debug header between its two rows", () => {
