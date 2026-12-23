@@ -536,7 +536,7 @@ export class TurnRun {
     const staying = stayingRoutes(this.start, this.wiring().sheet, this.ids, this.wires)
     const nearest = landedInPlace(this.start, turned, this.ids, GRID, staying)
     const first = nearest && landedAt(nearest, newId)
-    const target = !first || !crossesABody(first) ? nearest : landedInPlace(this.start, turned, this.ids, GRID, staying, (shifted) => crossesABody(landedAt(shifted, probeIds())))
+    const target = !first || !crossesABody(first) ? nearest : landedInPlace(this.start, turned, this.ids, GRID, staying, withinTime((shifted) => crossesABody(landedAt(shifted, probeIds()))))
     if (!target) {
       this.steps = steps
       return { ...this.last, refused: [], crowded: true }
@@ -570,6 +570,15 @@ export function flippedWithWires(doc: Schematic, wiring: Wiring | undefined, ids
 
 const shiftedBy = (p: Point, d: Point): Point => ({ x: p.x + d.x, y: p.y + d.y })
 
+const TRIES_BEFORE_CLOCK = 48
+const SEARCH_MS = 1000
+
+export function withinTime(rejects: (shifted: InPlace) => boolean, now: () => number = () => performance.now()): (shifted: InPlace) => boolean {
+  const started = now()
+  let tries = 0
+  return (shifted) => (++tries > TRIES_BEFORE_CLOCK && now() - started > SEARCH_MS) || rejects(shifted)
+}
+
 function probeIds(): NewId {
   let n = 0
   return () => `\0probe:${n++}`
@@ -581,7 +590,7 @@ function aloneInPlace(doc: Schematic, after: Schematic, ids: ReadonlySet<string>
   const nearest = landedInPlace(doc, after, ids, GRID, staying)
   const first = nearest && landedAt(nearest, newId)
   if (first && !first.refused?.length) return first
-  const target = landedInPlace(doc, after, ids, GRID, staying, (shifted) => !!landedAt(shifted, probeIds()).refused?.length)
+  const target = landedInPlace(doc, after, ids, GRID, staying, withinTime((shifted) => !!landedAt(shifted, probeIds()).refused?.length))
   if (!target) return { doc, unlaid: [], at: ZERO, refused: [], crowded: true }
   return landedAt(target, newId)
 }
