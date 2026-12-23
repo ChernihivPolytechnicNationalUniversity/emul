@@ -68,7 +68,25 @@ export function icPackageTier(part: IcPackageSpec, pxPerMm: number): Tier {
   return leadedTier(Math.min(part.width, part.height) * pxPerMm, icPackagePitch(part) * pxPerMm)
 }
 
-export function icPackagePrint(part: IcPackageSpec, mark: CasePrint) {
+export function icIndex(part: IcPackageSpec) {
+  const { width, height, layout } = part
+  const size = Math.min(width, height)
+  if (layout === "DIP socket") return { x: -width / 2 + Math.min(1.75, width * .15), y: 0, r: Math.min(.58, size * .1) }
+  if (layout === "DPAK" || layout === "SOT-223") return { x: -.29 * width, y: .14 * height, r: .033 * size }
+  return { x: (layout === "Two sides" ? .29 : -.29) * width, y: -.29 * height, r: .033 * size }
+}
+
+function clearOfIndex(part: IcPackageSpec, mirror: boolean, text: { width: number; height: number; x: number; y: number; angle: number }) {
+  const { x, y, r } = icIndex(part)
+  const turn = text.angle * Math.PI / 180
+  const dx = (mirror ? -x : x) - text.x, dy = y - text.y
+  const along = Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn)), across = Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn))
+  const reach = r * 1.6
+  return Math.min(1, Math.max(0, along - reach, 0) / (text.width / 2) > Math.max(0, across - reach) / (text.height / 2)
+    ? (along - reach) / (text.width / 2) : (across - reach) / (text.height / 2))
+}
+
+export function icPackagePrint(part: IcPackageSpec, mark: CasePrint, mirror = false) {
   const lines = printLines(mark)
   const { angle = 0, scale = printScale } = mark
   if (!lines.length) return null
@@ -77,9 +95,12 @@ export function icPackagePrint(part: IcPackageSpec, mark: CasePrint) {
   const span = part.width * (dip ? .57 : tab ? .65 : .62)
   const depth = part.height * (dip ? .64 : tab ? .4 : .6)
   const box = rotatedSize(Math.max(...lines.map(t => t.length * .64)), lines.length === 2 ? 2.14 : 1, angle)
-  const size = Math.min(dip ? 1.32 : part.height * .55, span / box.width, depth / box.height) * scale / 100
+  const fitted = Math.min(dip ? 1.32 : part.height * .55, span / box.width, depth / box.height) * scale / 100
+  const place = (size: number) => ({
+    x: (span - box.width * size) * (mark.x ?? 0) / 200, y: (depth - box.height * size) * (mark.y ?? 0) / 200,
+  })
+  const ink = { width: Math.max(...lines.map(t => t.length * .6)) * fitted, height: (lines.length === 2 ? 1.89 : .75) * fitted }
+  const size = fitted * clearOfIndex(part, mirror, { ...ink, ...place(fitted), angle })
   const width = box.width * size, height = box.height * size
-  const x = (span - width) * (mark.x ?? 0) / 200
-  const y = (depth - height) * (mark.y ?? 0) / 200
-  return { lines, size, width, height, x, y, angle }
+  return { lines, size, width, height, ...place(size), angle }
 }

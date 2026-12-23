@@ -1,4 +1,5 @@
 import { seatedCaps } from "@/schematic/jumper"
+import { positionCount, stateAt, switchPosition } from "@/schematic/switch-position"
 import type { ComponentDef, PartState } from "@/schematic/types"
 import type { Placement } from "./layout"
 
@@ -17,6 +18,14 @@ function initiallyOn(source: ComponentDef, id: string) {
 
 const isOn = (source: ComponentDef, states: PartStates, id: string) => states[id]?.on ?? initiallyOn(source,id)
 
+function switchOf(source: ComponentDef, id: string) {
+  const device = source.parts.find(d => d.id === id)
+  if (device?.type !== "switch") throw Error("No switch " + id)
+  return device
+}
+
+export const switchStops = (source: ComponentDef, id: string) => switchOf(source,id).positions
+
 const restsBridged = (p: Placement) => p.kind === "SolderBridge" && p.pads === 3 && "bind" in p
 
 export const isWired = (p: Placement) => p.kind === "Joystick" || p.kind === "Jumper" || "bind" in p && !!p.bind
@@ -33,6 +42,10 @@ export function readControl(p: Placement, source: ComponentDef, states: PartStat
       return seatedCaps(p.pattern,wanted).reduce((mask,i) => mask | 1 << i-1,0)
     }
     case "PushButton": return !!states[p.bind]?.pressed
+    case "SlideSwitch": {
+      const device = switchOf(source,p.bind)
+      return switchPosition(states[p.bind] ?? device.initial ?? {},positionCount(device))
+    }
   }
   if ("value" in p) return states[p.ref]?.on ?? !!p.value
   if (!("bind" in p) || !p.bind) return false
@@ -53,6 +66,7 @@ export function turnControl(p: Placement, source: ComponentDef, states: PartStat
       return on === isOn(source,states,id) ? [] : [[id,{ on }]]
     })
     case "PushButton": return [[p.bind,{ pressed: !!next }]]
+    case "SlideSwitch": return [[p.bind,stateAt(Number(next),positionCount(switchOf(source,p.bind)))]]
   }
   return [[stateId(p),{ on: !!next !== restsBridged(p) }]]
 }

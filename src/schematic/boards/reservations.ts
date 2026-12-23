@@ -19,7 +19,7 @@ function header(columns: number,rows: number,shrouded = false): Drawing {
   const shapes = shrouded ? [
     rect(black,0,0,100,100), rect(metal,4,12,96,88), rect(dark,6,16,94,83), rect(light,44,0,56,13),
   ] : [rect(metal,0,0,100,100),rect(light,2,4,98,96)]
-  return { shapes,sockets:{ columns,rows,inset:shrouded ? .12 : .02 } }
+  return { shapes,sockets:{ columns,rows,...shrouded ? { inset:.11,depth:.82 } : { inset:.02 } } }
 }
 
 const ethernet = [
@@ -38,6 +38,11 @@ const plasticJack = [
 
 const shunt = [rect(black,0,4,100,96),rect(dark,10,20,90,80),rect(light,34,40,66,60)]
 
+function upright(shapes: SoonShape[],x1: number,y1: number,x2: number,y2: number): SoonShape[] {
+  const x = (percent: number) => x1+percent*(x2-x1)/100, y = (percent: number) => y1+percent*(y2-y1)/100
+  return shapes.map(s => ({ ...s,x1:x(s.y1),y1:y(s.x1),x2:x(s.y2),y2:y(s.x2) }))
+}
+
 function pins(count: number,x: number,y1: number,y2: number,rx: number,ry: number) {
   const step = (y2-y1)/count
   return Array.from({length:count},(_,i) => hole(light,x,y1+step*(i+.5),rx,ry))
@@ -54,9 +59,9 @@ const nucleoLink = [
   rect(light,1.8,2,7.8,28),...pins(2,4.8,2,28,1.8,3.7),
   hole(metal,4.6,81,2.4,4.8),hole(metal,4.6,93,2.4,4.8),
   rect(black,13,25,19,100),...pins(6,16,25,100,1.8,3.7),
-  rect(black,37.7,0,43.7,52),...pins(4,40.7,0,52,1.8,3.7),
+  ...upright(shunt,37.7,0,43.7,26),...upright(shunt,37.7,26,43.7,52),
   rect(black,37.7,73,43.7,99),...pins(2,40.7,73,99,1.8,3.7),
-  rect(metal,57,55.5,64.6,67.5),rect(dark,58,57,63.6,66),
+  rect(metal,57.85,53.8,63.75,69.2),rect(dark,58.85,55.3,62.75,67.7),
   rect(metal,68.8,46,90,80),rect(metal,71,41.5,87.8,84.5),rect(black,71.2,46.2,87.6,79.8),hole(light,73.6,51,1.1,2.2),
   rect(black,73.4,1,85.4,13),hole(light,76.4,7,1.8,3.7),hole(light,82.4,7,1.8,3.7),
   rect(metal,90,28.5,94,35),rect(black,90,26.5,94,37),

@@ -33,20 +33,21 @@ const uno = layouts["arduino-uno"]
 const patched = (kind: Placement["kind"], patch: object): BoardLayout =>
   ({ ...uno,parts: uno.parts.map(p => p.kind === kind ? { ...p,...patch } as Placement : p) })
 
-it("every label side and angle renders in every rotation within one turn", () => {
+it("every label keeps its given angle on the upright board and never reads upside down on a turned one", () => {
   for (const side of ["top","right","bottom","left"]) for (const angle of [0,90,270]) for (const rotation of rotations) {
     const layout = patched("ChipCapacitor",{ label: { text: "C1",side,angle } })
     expect(() => readBoard(layout)).not.toThrow()
     const label = placementLabel(layout.parts.find(p => p.kind === "ChipCapacitor")!,rotation)!
     expect(label.angle).toBeLessThan(360)
     const seen = (label.angle+rotation)%360
-    expect(seen >= 90 && seen < 270,side+angle+"/"+rotation).toBe(false)
+    if (rotation) expect(seen >= 90 && seen < 270,side+angle+"/"+rotation).toBe(false)
+    else expect(label.angle,side+angle).toBe(angle)
     expect(() => draw(layout,30,true,rotation)).not.toThrow()
   }
 })
 
 const nucleo = layouts["nucleo-f429zi"]
-it.each([{},{ angle: 0 },{ scale: 90 },{ angle: 0,scale: 5 },{ angle: 0,scale: 90,first: "0" }])("a zero marking %o the renderer cannot draw is refused with the layout", print => {
+it.each([{},{ angle: 0 },{ scale: 5 },{ angle: 0,scale: 90 },{ scale: 90,first: "0" }])("a zero marking %o the renderer cannot draw is refused with the layout", print => {
   const parts = nucleo.parts.map(p => p.kind === "ZeroOhmLink" ? { ...p,print } as Placement : p)
   expect(parts).not.toEqual(nucleo.parts)
   expect(() => readBoard({ ...nucleo,parts })).toThrow()
@@ -123,7 +124,7 @@ it("a header side or table that would change nothing is refused", () => {
 const other = <T,>(options: readonly T[], now: T) => options.find(option => option !== now)
 const nested: Record<string,Record<string,(now: never) => unknown>> = {
   label: { text: () => "Q7",side: now => other(["top","bottom"],now),angle: now => (now+90)%360,size: now => now*1.3,gap: now => now+.7,offset: now => now+.7 },
-  print: { first: now => other(["8","7"],now),second: now => other(["8","7"],now),angle: now => (now+90)%360,scale: now => now*.7,x: now => -now,y: now => -now },
+  print: { first: now => other(["8","7"],now),second: now => other(["8","7"],now),scale: now => now*.7,x: now => -now,y: now => -now },
 }
 const changed: Record<string,(now: never) => unknown> = {
   angle: now => (now+90)%360,mirror: now => !now,width: now => now*1.2,height: now => now*1.2,length: now => now*1.2,value: now => !now,

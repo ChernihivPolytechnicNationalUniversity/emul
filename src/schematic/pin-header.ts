@@ -2,6 +2,11 @@ import type { PinDef } from "./types"
 
 export const HEADER_LANE_CELLS = 1.8
 export const HEADER_FONT_CELLS = .59
+export const HEADER_PIN_GAP = .27
+export const HEADER_TABLE_GAP = .18
+const textInset = .19
+export const HEADER_TEXT_CELLS = HEADER_LANE_CELLS - 2 * textInset
+const monoAdvanceEm = .6
 
 export type HeaderPin = Pick<PinDef, "id" | "label" | "secondaryLabel" | "connectorPin" | "signal" | "mcu" | "fn"> & {
   kind: PinDef["kind"] | "key"
@@ -124,6 +129,50 @@ export const HEADER_SHROUD = { side: .77, end: 1.51, key: 1.77 } as const
 export function headerFootprint({ rows, rowPitch = 1, shroud }: Pick<Header, "rows" | "rowPitch" | "shroud">) {
   const { side, end } = shroud ? HEADER_SHROUD : { side: 0, end: 0 }
   return { across: 1 + (rows.length - 1) * rowPitch + 2 * side, along: rows[0].length + 2 * end }
+}
+
+type PrintedCell = ReturnType<typeof printCells>["cells"][number]
+
+export function headerLabelSize(label: string, font: number, room = HEADER_TEXT_CELLS) {
+  const width = label.length * monoAdvanceEm
+  if (width * font <= room) return font
+  const limit = room / width
+  return Math.floor(limit * 100) / 100 || limit
+}
+
+export function fitHeaderCell(cell: PrintedCell, font: number, lane: number) {
+  const room = lane * cell.w - 2 * Math.min(textInset, lane * 0.12)
+  const lines = cell.lines.length + (cell.secondary ? 1 : 0)
+  const size = Math.min(font, (cell.lines.length > 1 ? .76 : .88) * cell.h / lines)
+  const primary = Math.min(...cell.lines.map(line => headerLabelSize(line,size,room)))
+  const secondaryFont = headerLabelSize(cell.secondary ?? "",size * 0.85,room)
+  return { ...cell, font: primary, secondaryFont, lineHeight: size * 1.05 }
+}
+
+const printedLength = (text: string, font: number) => text.length * monoAdvanceEm * font
+
+function tableReach(table: ReturnType<typeof printCells>, rows: number) {
+  const before = table.side === "Left"
+  return Math.max(...table.cells.map(cell => {
+    const lane = table.depths?.[cell.j] ?? HEADER_LANE_CELLS
+    const fitted = fitHeaderCell(cell,HEADER_FONT_CELLS,lane)
+    const text = Math.max(printedLength(cell.secondary ?? "",fitted.secondaryFont),...cell.lines.map(line => printedLength(line,fitted.font)))
+    const centre = lane * (before ? rows - cell.i - cell.w/2 : cell.i + cell.w/2)
+    return HEADER_TABLE_GAP + (table.frame === "Open" ? centre + text/2 : lane*rows)
+  }))
+}
+
+export function headerNameReach(header: Header, side: HeaderSide): number | null {
+  const table = validateHeader(header)
+  const edge = .5 + (header.shroud ? HEADER_SHROUD.side : 0)
+  if (table) return table.side === side ? edge + tableReach(table,header.rows.length) : null
+  if (header.layout === "strips") return null
+  const last = header.rows.length - 1
+  const bothSides = header.layout === "individual" && last > 0
+  if (!bothSides && side !== (header.labelSide ?? "Right")) return null
+  const row = header.rows[side === "Left" ? 0 : last]
+  const names = row.flatMap((pin,j) => header.unnamed?.includes(pin.id) ? [] : header.positions?.[j] ?? pin.label)
+  return edge + HEADER_PIN_GAP + Math.max(...names.map(name => printedLength(name,headerLabelSize(name,HEADER_FONT_CELLS))))
 }
 
 export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud }: Header) {

@@ -2,7 +2,7 @@ import { type Tier, type CellDetailed, tiers } from "./detail.ts"
 import { printLines, printScale, rotatedSize, type CasePrint, type PartLabelSpec } from "./part-label.ts"
 import { MM_PER_CELL } from "./usb-connectors.ts"
 
-const mountedNames = ["ChipResistor", "ChipCapacitor", "PolarisedCapacitor", "TantalumCapacitor", "ElectrolyticCan", "ResistorArray",
+export const mountedNames = ["ChipResistor", "ChipCapacitor", "PolarisedCapacitor", "TantalumCapacitor", "ElectrolyticCan", "ResistorArray",
   "FerriteBead", "Inductor", "Transformer", "Fuse", "EsdSuppressor", "Varistor", "Accelerometer", "ChipDiode", "Transistor", "Crystal"] as const satisfies readonly CellDetailed[]
 
 const forms = ["Metal", "Ceramic", "SMD metal", "Cylindrical"] as const
@@ -11,6 +11,7 @@ const finishes = ["Auto", "Ink", "Silver", "Ivory"] as const
 export type CrystalForm = typeof forms[number]
 export type MountedColor = typeof finishes[number]
 export type MountedName = typeof mountedNames[number]
+export const isMounted = (kind: string): kind is MountedName => (mountedNames as readonly string[]).includes(kind)
 export type MountedProps = {
   width: number
   height: number

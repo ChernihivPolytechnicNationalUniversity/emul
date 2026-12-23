@@ -18,7 +18,6 @@ function mirrorLabel<T extends { side?: keyof typeof swapped; offset?: number; a
 function mirrorPart(p: Placement, width: number): Placement {
   const moved = { ...p,x: width-p.x,angle: opposite(p.angle) }
   if ("label" in moved && moved.label) moved.label = mirrorLabel(moved.label)
-  if ("print" in moved && moved.print) moved.print = { ...moved.print,angle: opposite(moved.print.angle) } as typeof moved.print
   if (moved.kind === "Pin" && moved.labelSide) moved.labelSide = moved.labelSide === "Left" ? "Right" : "Left"
   return symmetric.has(p.kind) ? moved : { ...moved,mirror: !("mirror" in p && p.mirror) } as Placement
 }

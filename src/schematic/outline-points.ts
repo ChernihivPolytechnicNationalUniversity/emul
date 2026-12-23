@@ -20,9 +20,12 @@ function arcPoints(from: Point, to: Point, radius: number, large: boolean, clock
   })
 }
 
-export function outlinePoints(path: string): Point[] {
-  const points: Point[] = []
+export const outlinePoints = (path: string): Point[] => outlinePieces(path).flat()
+
+export function outlinePieces(path: string): Point[][] {
+  const pieces: Point[][] = []
   let at = { x: 0, y: 0 }
+  let start = at
   for (const [, letter, rest] of path.matchAll(/([a-z])([^a-z]*)/gi)) {
     const command = letter.toUpperCase()
     const count = parameters[command]
@@ -30,6 +33,10 @@ export function outlinePoints(path: string): Point[] {
     const values = (rest.match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) ?? []).map(Number)
     if (count ? !values.length || values.length % count : values.length) throw new Error("Malformed outline near " + letter + rest)
     const relative = letter !== command
+    if (command === "M") pieces.push([])
+    if (command === "Z") at = start
+    const points = pieces.at(-1)
+    if (!points) throw new Error("An outline must start with M")
     for (let i = 0; i < values.length; i += count) {
       const args = values.slice(i, i + count)
       const to = command === "H" ? { x: args[0] + (relative ? at.x : 0), y: at.y }
@@ -40,7 +47,8 @@ export function outlinePoints(path: string): Point[] {
         points.push(...arcPoints(at, to, args[0], args[3] === 1, args[4] === 1))
       } else points.push(to)
       at = to
+      if (command === "M" && !i) start = to
     }
   }
-  return points
+  return pieces
 }

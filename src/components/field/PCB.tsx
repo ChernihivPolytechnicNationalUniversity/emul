@@ -53,13 +53,14 @@ type PCBProps = {
   printing?: readonly SilkMark[]
   contactLabels?: boolean
   pxPerMm: number
+  turn?: number
   mirror?: boolean
   selected?: boolean
   name?: string
   onSelect?: (selected: boolean) => void
 }
 
-export function PCB({ profile, printing, contactLabels, pxPerMm, mirror, selected = false, name: label = "PCB", onSelect: onSelectionChange }: PCBProps) {
+export function PCB({ profile, printing, contactLabels, pxPerMm, turn, mirror, selected = false, name: label = "PCB", onSelect: onSelectionChange }: PCBProps) {
   const uid = useId()
   const { width, height, outline, openings } = profile
   const pad = 8 / pxPerMm
@@ -89,7 +90,7 @@ export function PCB({ profile, printing, contactLabels, pxPerMm, mirror, selecte
         </g>}
         <path {...shell} data-perimeter="" fill="var(--card)" stroke={selected ? "var(--selection)" : "var(--border)"} strokeWidth={selected ? selectionWidth : 3} />
         <g clipPath={`url(#${uid}-edge)`}>
-          {marks && <g transform={flip}><Silkscreen marks={marks} pxPerMm={pxPerMm} contactLabels={contactLabels} /></g>}
+          {marks && <g transform={flip}><Silkscreen turn={turn} marks={marks} pxPerMm={pxPerMm} contactLabels={contactLabels} /></g>}
           {selected && <path data-plate-fill="" d={outline} fill="var(--selection)" opacity="var(--pcb-selection-opacity)" />}
           {openings.map((hole, i) => <Lip key={i} hole={hole} px={pxPerMm} />)}
         </g>

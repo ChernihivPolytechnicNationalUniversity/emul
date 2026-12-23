@@ -1,6 +1,6 @@
 import { Artwork } from "@/schematic/pcb-art"
 import { ST_LOGO_ASPECT, stLogo } from "@/schematic/st-logo"
-import { crossedBin, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, NUCLEO_LOGO, wMark } from "./logo-shapes"
+import { CENTRE_POSITIVE, crossedBin, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, NETDUINO, NUCLEO_LOGO, REGISTERED, ST_CLOSED, ST_ROUNDED, wMark } from "./logo-shapes"
 
 function vector(draw: (art: Artwork) => void) {
   const art = new Artwork({ originX: 0, originY: 0, cellsPerMm: 1 })
@@ -24,7 +24,12 @@ const leadFree = vector(art => leadFreeRoundel(art.shifted({ x: -LEAD_FREE.x, y:
 
 export const boardLogos = {
   st:{ path:st, height:100*ST_LOGO_ASPECT },
-  wave:{ path:wave, height:9.14 },
+  stRounded:{ path:ST_ROUNDED, height:6.13 },
+  stClosed:{ path:ST_CLOSED, height:5.57 },
+  wave:{ path:wave, height:9.32 },
+  registered:{ path:REGISTERED, height:2.37 },
+  netduino:{ path:NETDUINO, height:9.09 },
+  centrePositive:{ path:CENTRE_POSITIVE, height:1.58 },
   nucleo:{ path:nucleo, height:5.55 },
   esd:{ path:esd, height:86.6 },
   leadFree:{ path:leadFree, height:2*LEAD_FREE.r },

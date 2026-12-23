@@ -1,6 +1,6 @@
 import { CENTRED } from "./text-baseline"
 import { GRID } from "@/schematic/grid"
-import { HEADER_FONT_CELLS, HEADER_SHROUD, validateHeader, type Header, type HeaderPin, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
+import { HEADER_FONT_CELLS, HEADER_PIN_GAP, HEADER_SHROUD, validateHeader, type Header, type HeaderPin, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
 import { HeaderLegend, HeaderRangeLabel } from "./HeaderLegend"
 import { HEADER_TEXT_CELLS, headerLabelSize, headerTableSections, rangeLayout } from "./header-legend"
 import { Pin, type PinProps } from "./Pin"
@@ -28,13 +28,14 @@ type Props = {
 }
 
 const margin = 0.32
-const pinGap = 0.27
+
+const shroudWall = "color-mix(in oklch, var(--foreground) 22%, var(--secondary))"
 
 function Shroud({ width, count, side }: { width: number; count: number; side: HeaderSide }) {
   const { side: wall, end, key } = HEADER_SHROUD
   const left = side === "Left"
   return <g data-shroud={side}>
-    <rect x={-wall} y={-end} width={width+2*wall} height={count+2*end} rx={.12} fill="var(--foreground)" />
+    <rect x={-wall} y={-end} width={width+2*wall} height={count+2*end} rx={.12} fill={shroudWall} />
     <rect x={.4-wall} y={.4-end} width={width+2*wall-.8} height={count+2*end-.8} rx={.08} fill="var(--secondary)" />
     <rect x={left ? -wall-.01 : width+wall-.41} y={(count-key)/2} width={.42} height={key} fill="var(--secondary)" />
   </g>
@@ -54,7 +55,7 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
   const { rows, rowNames, positions, layout, rowPitch = 1 } = header
   const printed = placement === "Printed"
   const wall = header.shroud ? HEADER_SHROUD.side : 0
-  const gap = pinGap + wall
+  const gap = HEADER_PIN_GAP + wall
   const name = printed ? "" : caption.trim()
   const horizontal = header.orientation === "Horizontal"
   const individual = layout === "individual"

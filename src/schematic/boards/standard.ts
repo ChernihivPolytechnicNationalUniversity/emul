@@ -1,20 +1,24 @@
-import { boxCorners, overhang, outsideBy, penetration, type OrientedBox } from "@/schematic/oriented-box"
-import { outlinePoints } from "@/schematic/outline-points"
-import { rotatedSize, partLayout } from "@/schematic/part-label"
+import { boxCorners, inkInside, overhang, outsideBy, penetration, type OrientedBox, type Point } from "@/schematic/oriented-box"
+import { outlinePieces, outlinePoints } from "@/schematic/outline-points"
+import { partLayout } from "@/schematic/part-label"
 import { arrayFault, leadFault, markingFault, nearestCase } from "@/schematic/part-standard"
-import type { MountedName } from "@/schematic/mounted-part"
+import { isMounted } from "@/schematic/mounted-part"
 import type { ComponentDef } from "@/schematic/types"
 import { MODULE_MM } from "./core-module"
 import { partBody } from "./focus"
-import { mountedNames, placementLabel, type BoardLayout, type Placement, type Reservation } from "./layout"
+import { placementLabel, type BoardLayout, type Placement, type Reservation } from "./layout"
 import { boardMarks, type BoardPrint } from "./printing"
 import { workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 
-export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "leads" | "marking" | "text height" | "covered text" | "text edge"
+export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap"
 export type StandardFault = { rule: StandardRule; ref: string; detail: string }
 
 const contact = .05
+const printGap = .15
+const capHeight = .75
+const descent = .2
+const hanging = /[_gjpqy,;()[\]{}|@Q]/
 const edgeMounted = new Set(["UsbConnector","DcConnector","TemporaryRibbon","Soon"])
 const designators: Partial<Record<Placement["kind"],RegExp>> = {
   ChipResistor: /^(?:R|H|SB|JMP)\d+$/, ZeroOhmLink: /^(?:R|H|SB|D)\d+$/, ZeroOhmSelector: /^(?:R|H|SB|JP)\d+$/, ResistorArray: /^(?:RN|RP|R|RR)\d+[A-Z]?$/,
@@ -32,25 +36,45 @@ function reservedBoxes(model: string, area: Reservation): OrientedBox[] {
   })
 }
 
+function inkBox(text: string, size: number, centre: Point, angle = 0): OrientedBox {
+  const drop = hanging.test(text) ? descent*size : 0
+  const turn = angle*Math.PI/180
+  return { x: centre.x-drop/2*Math.sin(turn),y: centre.y+drop/2*Math.cos(turn),width: text.length*.6*size,height: capHeight*size+drop,angle }
+}
+
 export function captionBox(p: Placement): OrientedBox | undefined {
   if (!("label" in p) || !p.label) return
   const body = partBody(p)
   const { print } = partLayout(body.width,body.height,body.angle,placementLabel(p))
   if (!print) return
-  return { x: p.x+print.x, y: p.y+print.y, ...rotatedSize(print.text.length*.6*print.size,.75*print.size,print.angle), angle: 0 }
+  return inkBox(print.text,print.size,{ x: p.x+print.x,y: p.y+print.y },print.angle)
 }
 
 function printBoxes(prints: readonly BoardPrint[], dx = 0, dy = 0) {
-  return boardMarks(prints).flatMap(mark => (mark.texts ?? []).map(text => {
+  return boardMarks(prints).flatMap((mark,i) => (mark.texts ?? []).map(text => {
     const scale = mark.scale ?? 1, angle = (mark.angle ?? 0)*Math.PI/180
     const width = text.text.length*.6*text.size*scale
     const shift = text.anchor === "start" ? width/2 : text.anchor === "end" ? -width/2 : 0
     const x = text.x*scale+shift, y = text.y*scale
-    return { text: text.text, size: text.size*scale, box: {
-      x: dx+mark.x+x*Math.cos(angle)-y*Math.sin(angle), y: dy+mark.y+x*Math.sin(angle)+y*Math.cos(angle),
-      width, height: .75*text.size*scale, angle: mark.angle ?? 0,
-    } }
+    return { print: prints[i],text: text.text,size: text.size*scale,box: inkBox(text.text,text.size*scale,{
+      x: dx+mark.x+x*Math.cos(angle)-y*Math.sin(angle),y: dy+mark.y+x*Math.sin(angle)+y*Math.cos(angle),
+    },mark.angle) }
   }))
+}
+
+type Ink = { ref: string; print: BoardPrint; pieces: Point[][] }
+
+function inksOf(prints: readonly BoardPrint[], dx = 0, dy = 0): Ink[] {
+  return boardMarks(prints).flatMap((mark,i) => {
+    if (!mark.path) return []
+    const print = prints[i]
+    const scale = mark.scale ?? 1, angle = (mark.angle ?? 0)*Math.PI/180
+    const placed = ({ x,y }: Point) => ({
+      x: dx+mark.x+(x*Math.cos(angle)-y*Math.sin(angle))*scale,y: dy+mark.y+(x*Math.sin(angle)+y*Math.cos(angle))*scale,
+    })
+    const name = "logo" in print ? print.logo : "legend" in print ? print.legend : "text" in print ? print.text : "line"
+    return [{ ref: `${name} at ${print.x}, ${print.y}`,print,pieces: outlinePieces(mark.path).map(piece => piece.map(placed)) }]
+  })
 }
 
 export function boardFaults(layout: BoardLayout, source: ComponentDef): StandardFault[] {
@@ -75,9 +99,9 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef): Standard
     if ((p.angle ?? 0) % 45) fault("angle",p.ref,String(p.angle))
     const name = p.ref.split(/[:.]/).at(-1)!
     if (designators[p.kind]?.test(name) === false) fault("designator",p.ref,p.kind)
-    if (mountedNames.includes(p.kind) && "width" in p) {
+    if (isMounted(p.kind) && "width" in p) {
       const height = "height" in p && p.height || p.width
-      const size = nearestCase(p.kind as MountedName,p.width,height)
+      const size = nearestCase(p.kind,p.width,height)
       if (size && !size.standard) fault("case",p.ref,`${p.kind} ${p.width} × ${height}, nearest ${size.name}`)
     }
     if (p.kind === "ResistorArray") {
@@ -93,14 +117,17 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef): Standard
       if (wrong) fault("marking",p.ref,wrong)
     }
   }
-  const texts: { ref: string; size: number; box: OrientedBox; under?: OrientedBox; within?: OrientedBox }[] = [
-    ...printBoxes(layout.print).map(({ text,size,box }) => ({ ref: text,size,box,under: module })),
-    ...layout.daughter ? printBoxes(layout.daughter.print,layout.daughter.x,layout.daughter.y).map(({ text,size,box }) => ({ ref: text,size,box,within: module })) : [],
+  const texts: { print?: BoardPrint; ref: string; size: number; box: OrientedBox; under?: OrientedBox; within?: OrientedBox }[] = [
+    ...printBoxes(layout.print).map(({ print,text,size,box }) => ({ print,ref: text,size,box,under: module })),
+    ...layout.daughter ? printBoxes(layout.daughter.print,layout.daughter.x,layout.daughter.y).map(({ print,text,size,box }) => ({ print,ref: text,size,box,within: module })) : [],
     ...layout.parts.flatMap(p => {
       const box = captionBox(p)
       return box ? [{ ref: p.ref+" caption",size: "label" in p && p.label?.size || 1,box }] : []
     }),
   ]
+  texts.forEach((a,i) => texts.slice(i+1).forEach(b => {
+    if ((!a.print || a.print !== b.print) && penetration(a.box,b.box) > -printGap) fault("print gap",a.ref,b.ref)
+  }))
   for (const { ref,size,box,under,within } of texts) {
     if (size < 1) fault("text height",ref,size.toFixed(2)+" mm")
     if (boxCorners(box).some(at => outsideBy(at,within ? boxCorners(within) : contour) > 0)) fault("text edge",ref,"leaves the board")
@@ -109,6 +136,21 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef): Standard
     for (const p of all) {
       const depth = penetration(box,p.box)
       if (depth > .1) fault("covered text",ref,p.ref+" by "+depth.toFixed(2)+" mm")
+    }
+  }
+  const inks = [
+    ...inksOf(layout.print).map(ink => ({ ...ink,under: module,within: contour })),
+    ...layout.daughter ? inksOf(layout.daughter.print,layout.daughter.x,layout.daughter.y).map(ink => ({ ...ink,under: undefined,within: boxCorners(module!) })) : [],
+  ]
+  const covers = [...all,...cuts.map(hole => ({ ref: hole.kind,box: hole.box })),...module ? [{ ref: "the module",box: module }] : []]
+  for (const { ref,print,pieces,under,within } of inks) {
+    if (pieces.flat().some(at => outsideBy(at,within) > contact)) fault("print edge",ref,"leaves the board")
+    for (const { print: owner,ref: word,box } of texts) {
+      if (owner !== print && inkInside(pieces,{ ...box,width: box.width+2*printGap,height: box.height+2*printGap }) > 0) fault("print gap",ref,word)
+    }
+    for (const other of covers.filter(c => c.box !== module || under)) {
+      const depth = inkInside(pieces,other.box)
+      if (depth > contact) fault("covered print",ref,other.ref+" by "+depth.toFixed(2)+" mm")
     }
   }
   return faults

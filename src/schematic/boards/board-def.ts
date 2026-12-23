@@ -1,14 +1,16 @@
 import { jumperLayout, jumperPatterns } from "@/schematic/jumper"
+import { headerNameReach } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
 import { slidePackages } from "@/schematic/slide-switch"
 import { smdLedColors } from "@/schematic/smd-led"
 import type { BoardCard, ComponentDef, PartDef, PinDef, Point } from "@/schematic/types"
 import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
 import { joystickButtons } from "./controls"
+import { assemblyHeader } from "./headers"
 import { cells, joystickReach, postPins, type BoardLayout, type Placement } from "./layout"
 import { centeredSocket } from "./ports"
 import { ribbonBounds } from "./ribbon-shape"
-import { sealBoard } from "./seal"
+import { sealBoard, type NameReach } from "./seal"
 import { boardSilhouette } from "./silhouette"
 
 export { boardLayoutOf } from "./seal"
@@ -37,9 +39,11 @@ export const count = (from: number, to: number, step = 1) =>
 const near = (a: number, b: number) => Math.abs(a-b) < 1e-6
 
 function onlyOnce<T extends { id: string }>(items: readonly T[], what: string) {
-  const byId = new Map(items.map(item => [item.id,item]))
-  const again = items.find(item => byId.get(item.id) !== item)
-  if (again) throw Error(`Duplicate ${what} ${again.id}`)
+  const byId = new Map<string, T>()
+  for (const item of items) {
+    if (byId.has(item.id)) throw Error(`Duplicate ${what} ${item.id}`)
+    byId.set(item.id,item)
+  }
   return byId
 }
 
@@ -185,8 +189,19 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
   }
 }
 
+const nameReach = (layout: BoardLayout): NameReach => (def,pin,side) => {
+  const reaches = layout.parts.flatMap(p => {
+    if (p.kind !== "PinHeader") return []
+    const header = assemblyHeader(def,p)
+    if (!header.rows.some(row => row.some(contact => contact.id === pin))) return []
+    if ((header.orientation === "Horizontal") !== (side === "top" || side === "bottom")) return []
+    return headerNameReach(header,side === "left" || side === "bottom" ? "Left" : "Right") ?? []
+  })
+  return reaches.length ? Math.max(...reaches) : null
+}
+
 export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
   const { headers: _headers, soon: _soon, board, ...electrical } = spec
   const placed = { ...electrical, ...placeBoard(layout,spec), body: [] }
-  return sealBoard({ ...placed, body: boardSilhouette(layout,placed) },board,layout,spec)
+  return sealBoard({ ...placed, body: boardSilhouette(layout,placed) },board,layout,spec,nameReach(layout))
 }

@@ -2,13 +2,13 @@ import { GRID } from "@/schematic/grid"
 import type { ZeroMark } from "@/schematic/fixed-link"
 import { icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
 import { jumperPatterns, postLegends, type JumperPattern } from "@/schematic/jumper"
-import { mountedSize, type MountedName, type CrystalForm, type MountedColor } from "@/schematic/mounted-part"
+import { isMounted, mountedSize, type MountedName, type CrystalForm, type MountedColor } from "@/schematic/mounted-part"
 import { headerPlacements, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
 import { buttonColors, buttonPackages, type ButtonColor } from "@/schematic/push-button"
 import { slidePackages } from "@/schematic/slide-switch"
 import { smdLedColors, type SmdLedColor } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { partPolicy, sharedParts } from "@/schematic/part-library"
+import { partPolicy } from "@/schematic/part-library"
 import { readable, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { MODULE_MM } from "./core-module"
 import { boardMarks, type BoardPrint } from "./printing"
@@ -16,7 +16,9 @@ import { ribbonBounds } from "./ribbon-shape"
 
 export type Location = { ref: string; x: number; y: number }
 type Size = { width: number; height: number }
-type Printed = { print?: CasePrint }
+export type BoardMark = Omit<CasePrint,"angle">
+type Printed = { print?: BoardMark }
+type ZeroPrinted = { print?: Omit<ZeroMark,"angle"> }
 type Labelled = { label?: Partial<PartLabelSpec> & { text: string } }
 type Mirrored = { mirror?: boolean }
 type Bound = { bind: string }
@@ -34,8 +36,8 @@ export type Placement = Location & { angle?: number } & (
   | { kind: "SlideSwitch"; package: keyof typeof slidePackages } & Bound & Labelled & Mirrored
   | { kind: "Jumper"; pattern: JumperPattern; links: string[]; postLabels?: string[]; postLabelSize?: number } & Labelled & Mirrored
   | { kind: "SolderBridge"; pads: 2 | 3 } & (Bound | { value: boolean }) & Link
-  | { kind: "ZeroOhmLink"; print?: ZeroMark } & (Bound | { value: boolean }) & Omit<Link, "mirror">
-  | { kind: "ZeroOhmSelector"; value: boolean; print?: ZeroMark } & Link
+  | { kind: "ZeroOhmLink"; } & ZeroPrinted & (Bound | { value: boolean }) & Omit<Link, "mirror">
+  | { kind: "ZeroOhmSelector"; value: boolean } & ZeroPrinted & Link
   | { kind: "SmdLed"; color: SmdLedColor; length: number } & Bound & Labelled
   | { kind: "UsbConnector" | "DcConnector" } & Bound
 )
@@ -47,7 +49,7 @@ export type BoardLayout = Size & {
   main: string
   mounts?: [x: number, y: number][]
   print: BoardPrint[]
-  modelPrint?: Record<string, Record<string, CasePrint>>
+  modelPrint?: Record<string, Record<string, BoardMark>>
   parts: Placement[]
   soon: Reservation[]
   daughter?: Daughter
@@ -80,7 +82,6 @@ export function zoomView(view: View, factor: number, x: number, y: number): View
   return { x: x+(view.x-x)*ratio, y: y+(view.y-y)*ratio, scale }
 }
 
-export const mountedNames: readonly string[] = [...sharedParts.Passives, ...sharedParts.Protection, ...sharedParts.Semiconductors, ...sharedParts.Sensors, ...sharedParts.Timing]
 const dimensions = ["width","height"]
 const keys = {
   PinHeader: ["side","table","placement","showName","caption"], TemporaryRibbon: [], Pin: ["bind","labelSide"],
@@ -94,7 +95,7 @@ const keys = {
 const mountedKeys = [...dimensions,"pins","form","color","print","label","mirror"]
 export function placementFields(kind: string): readonly string[] | undefined {
   if (Object.hasOwn(keys,kind)) return keys[kind as keyof typeof keys]
-  if (mountedNames.includes(kind)) return kind === "ChipResistor" ? [...mountedKeys,"bind"] : mountedKeys
+  if (isMounted(kind)) return kind === "ChipResistor" ? [...mountedKeys,"bind"] : mountedKeys
 }
 const upright = new Set(["PinHeader","TemporaryRibbon","Pin","UsbConnector","DcConnector","Joystick"])
 const common = ["ref","x","y","angle"]
@@ -135,10 +136,10 @@ export function admitted(kind: string, ref: string) {
   return policy.status === "approved" && !policy.requires?.some(name => partPolicy(name)?.status !== "approved")
 }
 
-function checkPrint(print: Partial<CasePrint>, fields: string[]) {
+function checkPrint(print: Partial<BoardMark>, fields: string[]) {
   only(print,fields)
-  if (!fields.includes("first") && (print.angle === undefined || print.scale === undefined)) throw Error("A zero marking needs an angle and a scale")
-  if (fields.includes("first") && !name(print.first) || "second" in print && !name(print.second) || !angle(print.angle) ||
+  if (!fields.includes("first") && print.scale === undefined) throw Error("A zero marking needs a scale")
+  if (fields.includes("first") && !name(print.first) || "second" in print && !name(print.second) ||
       !within(print.scale ?? 95,25,100) || !within(print.x ?? 0,-100,100) || !within(print.y ?? 0,-100,100)) throw Error("Invalid case print")
 }
 
@@ -160,7 +161,7 @@ function checkPart(part: Placement) {
   if (!fields) throw Error("Unknown part " + kind)
   only(part, [...common, "kind", ...fields])
   if (!angle(part.angle) || "angle" in part && upright.has(kind)) fail()
-  if ("print" in part) checkPrint(part.print!,kind.startsWith("ZeroOhm") ? ["angle","scale"] : ["first","second","angle","scale","x","y"])
+  if ("print" in part) checkPrint(part.print!,kind.startsWith("ZeroOhm") ? ["scale"] : ["first","second","scale","x","y"])
   if ("label" in part) checkLabel(part.label!)
   if ("mirror" in part && !flag(part.mirror) || "bind" in part && !name(part.bind)) fail()
   switch (part.kind) {
@@ -251,7 +252,7 @@ function checkModelPrint(data: BoardLayout) {
   for (const prints of Object.values(data.modelPrint)) {
     const printed = data.parts.filter(p => "print" in p).map(p => p.ref)
     only(prints,printed)
-    for (const print of Object.values(prints)) checkPrint(print,["first","second","angle","scale","x","y"])
+    for (const print of Object.values(prints)) checkPrint(print,["first","second","scale","x","y"])
   }
 }
 

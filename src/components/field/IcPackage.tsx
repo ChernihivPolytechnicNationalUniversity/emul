@@ -1,6 +1,6 @@
 import { CENTRED } from "./text-baseline"
 import { type Tier } from "@/schematic/detail"
-import { icBanks, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
+import { icBanks, icIndex, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
 import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 
@@ -25,7 +25,8 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
   const full = tier === "full"
   const size = Math.min(w, h)
   const fill = finishes[color]
-  const index = <circle data-feature="index" cx={(layout === "Two sides" ? .29 : -.29)*w} cy={-.29*h} r={.033*size} fill={lead} />
+  const dot = icIndex(part)
+  const index = <circle data-feature="index" cx={dot.x} cy={dot.y} r={dot.r} fill={lead} />
   if (tier === "silhouette") return <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.05*size} fill={fill} />
   if (layout === "DIP socket") {
     const pitch = icPackagePitch(part)
@@ -37,7 +38,7 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
           <rect key={i} data-feature="lead" x={(i-6.5)*pitch-pinWidth/2} y={-.44} width={pinWidth} height={.88} rx={.12} fill={metal} stroke={rim} vectorEffect="non-scaling-stroke" />)}
       </g>)}
       <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.4} fill={fill} stroke={lead} vectorEffect="non-scaling-stroke" />
-      <circle data-feature="index" cx={-w/2+Math.min(1.75, w*.15)} r={Math.min(.58, size*.1)} fill={lead} />
+      {index}
     </>
   }
   if (layout === "DPAK" || layout === "SOT-223") {
@@ -52,7 +53,7 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
           rx={size*.018} fill={dpak?metal:lead} stroke={dpak?lead:rim} vectorEffect="non-scaling-stroke" />
       }) : <rect data-feature="bank" x={-w*.43} y={h*.24} width={w*.86} height={h*.26} fill={metal} />}
       <rect data-feature="case" x={-w/2} y={h*(dpak?-.3605:-.255)} width={w} height={h*(dpak?.625:.51)} rx={size*.05} fill={fill} stroke={rim} vectorEffect="non-scaling-stroke" />
-      <circle data-feature="index" cx={-.29*w} cy={.14*h} r={.033*size} fill={lead} />
+      {index}
     </>
   }
   const bare = layout === "Leadless"
@@ -78,7 +79,7 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
 export function IcPackage({ name, part, tier, angle = 0, mirror = false, print: mark, label }: IcPackageProps) {
   const { width, height } = icPackageSize(part)
   const { print } = partLayout(width, height, angle, tier === "full" ? label : undefined)
-  const stamp = tier === "full" && mark ? icPackagePrint(part, mark) : null
+  const stamp = tier === "full" && mark ? icPackagePrint(part, mark, mirror) : null
   const inverse = !part.color || part.color === "Ink"
   return <>
     <g data-ic-package={part.layout} data-tier={tier} data-pins={part.pins} role="img" aria-label={name} transform={`rotate(${angle})`}>

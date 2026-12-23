@@ -1,6 +1,6 @@
 import { bodyCentre, drawnBody, objectRect, objectSize, orientPin, placedText, type Orientation, type Point, type Rect } from "@/schematic/geometry"
 import type { BodyShape, ComponentDef, PlacedObject } from "@/schematic/types"
-import { paintShape, SOON_BADGE, soonBadge, textBoost, textColor, textFont } from "./body-paint"
+import { paintShape, textBoost, textColor, textFont } from "./body-paint"
 import type { FieldPalette } from "./field-palette"
 import { selectionOutline } from "./selection-geometry"
 import { bodyTextScale, pinTextSize, boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOrigin, OVERBAR_WEIGHT_EM, overbarSpan, pinLabels, type Box, type LabelGround, type LabelKnockout, type PinLabel } from "./pin-label"
@@ -159,15 +159,10 @@ type BodyText = Extract<BodyShape, { type: "text" }>
 
 const sheetTextCache = new WeakMap<ComponentDef, readonly BodyText[]>()
 
-export const soonBadgeText = (shape: Extract<BodyShape, { type: "soon" }>): BodyText => {
-  const badge = soonBadge(shape)
-  return { type: "text", x: badge.textX, y: badge.textY, text: SOON_BADGE.text, size: SOON_BADGE.textSize, printed: true }
-}
-
 export function sheetTexts(def: ComponentDef): readonly BodyText[] {
   const cached = sheetTextCache.get(def)
   if (cached) return cached
-  const texts = def.body.flatMap((shape): BodyText[] => (shape.type === "text" && fixedText(shape.text) ? [shape] : shape.type === "soon" ? [soonBadgeText(shape)] : []))
+  const texts = def.body.filter((shape): shape is BodyText => shape.type === "text" && fixedText(shape.text))
   sheetTextCache.set(def, texts)
   return texts
 }

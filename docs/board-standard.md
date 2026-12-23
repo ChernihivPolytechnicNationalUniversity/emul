@@ -42,6 +42,9 @@ The later IPC-7351 revisions and IEC 61188-7 were not available for checking, so
 | Text height | At least 1 mm for board print and captions | KLC F5.1 |
 | Covered text | No print or caption under a body | KLC F5.1 |
 | Text edge | Print stays on the board | House |
+| Covered print | No line, logo or frame runs under a body, a hole, a reserved area, the plugged module or a text that is not its own. The check follows the drawn shape, not the rectangle around it | KLC F5.1 |
+| Print gap | At least 0.15 mm between a text and any other text, line or logo. Letters that hang below the line, the underscore included, count | House, about the narrowest gap a silkscreen keeps |
+| Print edge | Lines and logos stay on the board, or on the module they belong to | House |
 | Contacts | Every pin lies on the 2.54 mm grid and matches the circuit model | House, enforced when a layout loads |
 
 ## Focus and detail

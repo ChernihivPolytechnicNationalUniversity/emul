@@ -2,12 +2,13 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
 import { PCB } from "@/components/field/PCB"
+import { boardLogos } from "@/schematic/boards/board-logos"
 import { unoPrint } from "@/schematic/boards/uno-print"
 import { layouts } from "@/schematic/boards/layouts"
 import { boardMarks } from "@/schematic/boards/printing"
 import type { BoardLayout } from "@/schematic/boards/model"
 import { workingProfile } from "@/schematic/boards/profile"
-import { MODULE_MM } from "@/schematic/components/open746i-c-art"
+import { MODULE_MM } from "@/schematic/boards/core-module"
 import { pcb } from "@/schematic/pcb"
 import { printTier, type SilkMark } from "@/schematic/silkscreen"
 
@@ -21,9 +22,9 @@ const faces = [
   ["stm32f4-discovery",2,["MB997A"]],
   ["nucleo-f429zi",3,["Nucleo","MB1137 Rev B","CN7","CN8","CN9","CN10"]],
   ["olimex-stm32-h405",3,["WWW.OLIMEX.COM","STM32-H405","Rev. C"]],
-  ["netduino-plus-2",0,["netduino","plus 2™"]],
-  ["open746i-c",1,["WaveShare","Open7XXI-C","Cortex-M7"]],
-  ["Core746I",2,["WaveShare","Core7XXI"]],
+  ["netduino-plus-2",2,["www.netduino.com","REV.A","MicroSD","7.5-9.0V"]],
+  ["open746i-c",2,["WaveShare","Open7XXI-C","Cortex-M7"]],
+  ["Core746I",3,["WaveShare","Core7XXI"]],
 ] as const
 
 for (const [name,count,labels] of faces) {
@@ -72,12 +73,34 @@ it("Olimex Rev. C keeps the crossed bin and outline ESD hand above the processor
   expect(logos.filter(m => m.y > 34)).toHaveLength(1)
 })
 
-it("Core746I carries the same ST vector as the two ST kits, oriented along the module", () => {
-  const st = (marks: SilkMark[]) => marks.find(m => m.role === "logo" && m.path?.match(/M/g)?.length === 3)!
-  const core = st(coreMarks)
-  expect(core.angle).toBe(90)
-  expect(core.path).toEqual(st(marksOf(layouts["stm32f4-discovery"])).path)
-  expect(core.path).toEqual(st(marksOf(layouts["nucleo-f429zi"])).path)
+it("Discovery, Nucleo and Core746I each carry the ST logo version and size of their own photograph", () => {
+  const versions: (string | undefined)[] = [boardLogos.st.path,boardLogos.stRounded.path,boardLogos.stClosed.path]
+  expect(new Set(versions).size).toBe(3)
+  const photographed: [string,SilkMark[],keyof typeof boardLogos,number,number][] = [
+    ["stm32f4-discovery",marksOf(layouts["stm32f4-discovery"]),"st",4.81,0],
+    ["nucleo-f429zi",marksOf(layouts["nucleo-f429zi"]),"stRounded",6.17,0],
+    ["Core746I",coreMarks,"stClosed",5.49,90],
+  ]
+  for (const [name,marks,version,height,angle] of photographed) {
+    const found = marks.filter(m => versions.includes(m.path))
+    expect(found,name).toHaveLength(1)
+    const [mark] = found
+    expect.soft(mark.path,name).toBe(boardLogos[version].path)
+    expect.soft(mark.angle,name).toBe(angle)
+    expect.soft(mark.role === "logo" && Math.abs(mark.height*(mark.scale ?? 1)-height),name+" height").toBeLessThan(.1)
+  }
+})
+
+it("both Waveshare marks carry the registered sign at the upper right, at the same place in their own scale", () => {
+  for (const [name,marks] of [["Open746I-C",marksOf(layouts["open746i-c"])],["Core746I",coreMarks]] as const) {
+    const mark = marks.find(m => m.path === boardLogos.wave.path)!
+    const sign = marks.find(m => m.path === boardLogos.registered.path)!
+    const turn = -(mark.angle ?? 0)*Math.PI/180, scale = mark.scale ?? 1
+    const x = (sign.x-mark.x)/scale, y = (sign.y-mark.y)/scale
+    expect.soft(sign.angle,name).toBe(mark.angle)
+    expect.soft(Math.abs(x*Math.cos(turn)-y*Math.sin(turn)-5.4),name+" to the right").toBeLessThan(.3)
+    expect.soft(Math.abs(x*Math.sin(turn)+y*Math.cos(turn)+3.7),name+" above").toBeLessThan(.3)
+  }
 })
 
 it("Uno uses the library artwork for both inverse rails and the two GND plates", () => {

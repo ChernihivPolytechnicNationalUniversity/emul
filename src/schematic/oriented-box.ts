@@ -37,6 +37,35 @@ export function outsideBy(p: Point, contour: readonly Point[]) {
 
 const sampleStep = .25
 
+function crossingDepth(a: Point, b: Point, width: number, height: number) {
+  let from = 0, to = 1
+  const lanes = [[a.x, b.x - a.x, width / 2], [a.y, b.y - a.y, height / 2]]
+  for (const [at, run, half] of lanes) {
+    if (!run && Math.abs(at) >= half) return 0
+    if (!run) continue
+    const ends = [(-half - at) / run, (half - at) / run]
+    from = Math.max(from, Math.min(...ends))
+    to = Math.min(to, Math.max(...ends))
+  }
+  if (from >= to) return 0
+  const inside = (t: number) => Math.min(...lanes.map(([at, run, half]) => half - Math.abs(at + run * t)))
+  const turns = lanes.flatMap(([at, run]) => run ? [-at / run] : [])
+  const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * (to - from) / contourStep))
+  const walk = Array.from({ length: steps + 1 }, (_, i) => from + (to - from) * i / steps)
+  return Math.max(...[...walk, ...turns.filter(t => t > from && t < to)].map(inside))
+}
+
+const contourStep = .05
+
+export function inkInside(pieces: readonly (readonly Point[])[], box: OrientedBox) {
+  const c = Math.cos(box.angle * Math.PI / 180), s = Math.sin(box.angle * Math.PI / 180)
+  const local = pieces.map(piece => piece.map(p => ({ x: (p.x - box.x) * c + (p.y - box.y) * s, y: (p.y - box.y) * c - (p.x - box.x) * s })))
+  const edges = local.flatMap(piece => piece.map((a, i) => [a, piece[(i + 1) % piece.length]] as const))
+  const crossed = Math.max(0, ...edges.map(([a, b]) => crossingDepth(a, b, box.width, box.height)))
+  const covered = edges.filter(([a, b]) => a.y > 0 !== b.y > 0 && 0 < (b.x - a.x) * -a.y / (b.y - a.y) + a.x).length % 2 === 1
+  return covered ? Math.max(crossed, Math.min(box.width, box.height) / 2) : crossed
+}
+
 export function overhang(box: OrientedBox, contour: readonly Point[]) {
   const corners = boxCorners(box)
   return Math.max(...corners.flatMap((a, i) => {
