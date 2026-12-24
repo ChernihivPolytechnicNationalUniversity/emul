@@ -2,7 +2,7 @@
 title: "WS2812B"
 description: "在 εmul 中用 Black Pill 驱动 WS2812B。读懂 GRB 字节，核对不同版本的输入电平，沿级联线路查找故障。"
 part: ws2812b
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ WS2812B 把 RGB [LED](part:led) 和控制器封装在一起。开发板只用一
 | Mini-V3 | 3.7 V | 3.15 V |
 | 2020 | 3.7 V | 3.25 V |
 
-V5 模型采用 [Worldsemi 2019 年的 V5 数据手册](https://www.rcscomponents.kiev.ua/datasheets/WS2812B-V5.pdf)给出的 2.7 V 门限。后来的 [V5/W 数据手册](https://media.ledyi.com/ws2812b-v5w-datasheet_01e61408de6271e685fe51d9b5c05fa85edd5ae53082284f8d9e2c57782c29b8.pdf#page=3)（V6.1，第 3 页）规定门限为 $0.63 V_{\mathrm{DD}}$，供电 5 V 时为 3.15 V。使用实物时请核对这批灯珠的具体版本。
+V5 模型采用 [Worldsemi 2019 年的 V5 数据手册](https://www.rcscomponents.kiev.ua/datasheets/WS2812B-V5.pdf)给出的 2.7 V 门限。后来的 [V5/W 数据手册](https://media.ledyi.com/ws2812b-v5w-datasheet_01e61408de6271e685fe51d9b5c05fa85edd5ae53082284f8d9e2c57782c29b8.pdf#page=3)（V6.1，第 3 页）规定门限为 $0.63 V_{\mathrm{DD}}$，供电 5 V 时为 3.15 V。页首文档列表中的 V5 链接现在打开的是 V6 数据手册，查 V5 请用这两份副本。2020 的门限为 $0.65 V_{\mathrm{DD}}$，见 [V1.5 数据手册第 3 页](https://datasheet.lcsc.com/datasheet/pdf/fa8a6e6f798ba5cc95814978f8bc7219.pdf?productCode=C965555#page=3)。使用实物时请核对这批灯珠的具体版本。
 
 在 *LEDs* 栏查看 *Input*，把输入高电平与门限进行比较，同时观察 *Frames* 的计数是否在增加。εmul 有时还没采到短脉冲的高电平电压，就已经解码了一帧数据。因此灯珠可能先点亮，随后即使出现 *Data below VIH* 警告，后续脉冲被忽略，它仍会保持原来的颜色。仅凭灯珠发亮，无法确认电压和时序是否符合数据手册的要求。
 

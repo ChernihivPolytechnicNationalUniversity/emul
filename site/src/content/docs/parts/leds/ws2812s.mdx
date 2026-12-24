@@ -2,7 +2,7 @@
 title: "WS2812S"
 description: "Drive a WS2812S from an Arduino Nano in εmul. Check the pulse widths for this six-pin pixel and measure the currents through VCC and VDD separately."
 part: ws2812s
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ The [original six-pin WS2812 (WS2812-6P)](part:ws2812-6pin) has the same pinout.
 
 Select the pixel and open *LEDs*. With the 625 ns low interval above, εmul still lights the pixel but reports *T1L long*. A lit pixel can also hide a wiring error. The voltage in *Supply* is VCC. Below 3.7 V the controller stops taking data. With VCC powered, εmul can show a colour even if VDD is disconnected. Check both power pins against VSS and keep each within 3.7–5.3 V.
 
-[Page 3 of the WS2812S V1.4 datasheet](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=3) gives a minimum input high of $0.7 V_{\mathrm{DD}}$. εmul uses $0.7 V_{\mathrm{CC}}$ for the threshold in *Input*. Both give 3.5 V when both pins are at 5 V.
+[Page 3 of the WS2812S V1.4 datasheet](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=3) gives a minimum input high of $0.7 V_{\mathrm{DD}}$. εmul uses $0.7 V_{\mathrm{CC}}$ for the threshold in *Input*. Both give 3.5 V when both pins are at 5 V. The WS2812S link in the document list above now opens the manufacturer's product list, so use this copy.
 
 The current in *Supply* is the model's estimate for VDD over a PWM cycle. It adds 16.5 mA per fully lit channel to 0.6 mA at idle. The datasheet gives 0.7 mA at idle. εmul models the VCC branch separately as a 10 kΩ load.
 
@@ -55,5 +55,5 @@ At 16 MHz each bit takes 20 clock cycles. A zero uses 5 high and 15 low. A one u
 <Example id="ws2812s-currents" title="Which pin carries the extra current for red?">
 This time D7 sends `00 ff ff`. The middle byte turns on red alongside blue, so LED1 lights up magenta. Predict which branch carries the extra 16.5 mA, then follow the wires from the two [ammeters](part:ammeter).
 
-PA1 feeds VDD and reads about 33.3 mA. PA2 feeds VCC through R1 and reads only about 456 µA. The *Supply* estimate rises from 17.1 to 33.6 mA. Why does PA1 read slightly less? εmul sets the load resistance using the voltage just before the channels turn on. The Nano's voltage then drops a little under load, reducing the current through that resistance.
+PA1 feeds VDD and reads about 33.3 mA. PA2 feeds VCC through R1 and reads only about 457 µA. The *Supply* estimate rises from 17.1 to 33.6 mA. Why does PA1 read slightly less? εmul sets the load resistance using the voltage just before the channels turn on. The Nano's voltage then drops a little under load, reducing the current through that resistance.
 </Example>

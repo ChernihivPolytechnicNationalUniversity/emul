@@ -2,7 +2,7 @@
 title: "WS2812D"
 description: "辨认 WS2812D 的四根引脚，在 εmul 中核对 DIN 的时序和电平，了解为什么同样的三个字节会让 F5 亮绿灯、F8 亮红灯。"
 part: ws2812d
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -67,5 +67,5 @@ F8 把 `ff 00 00` 读成 `R ff G 00 B 00`。看看 LED1 的颜色，再把检查
 
 沿着 A8 的导线看过去，信号经过 75 Ω [电阻](part:resistor)送到 DIN。100 nF [电容](part:capacitor)跨接在灯珠的供电引脚之间。F8 由独立的[直流电源](part:dc-source)供电，电源负极同时接到 VSS 和开发板的 G 引脚。
 
-为什么把 G1 设为 4.6 V？这样门限就降到 3.22 V，仅比仿真中的 3.30 V 高电平低 80 mV。试着在 εmul 中把电源改为 5 V，门限就会上升到 3.50 V。即使灯珠仍亮红灯，也要留意 *Data below VIH* 警告，看看帧计数是否停止增加。
+为什么把 G1 设为 4.6 V？这样门限就降到 3.22 V，比仿真中的 3.30 V 高电平低约 80 mV。试着在 εmul 中把电源改为 5 V，门限就会上升到 3.50 V。即使灯珠仍亮红灯，也要留意 *Data below VIH* 警告，看看帧计数是否停止增加。
 </Example>

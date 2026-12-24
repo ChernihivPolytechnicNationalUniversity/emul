@@ -2,7 +2,7 @@
 title: "WS2812C"
 description: "Drive a WS2812C from a Black Pill in εmul. Check the DIN threshold for each package and use the GRB bytes to predict the pixel's average current."
 part: ws2812c
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -60,7 +60,7 @@ Look at the blue pixel below the board. Select LED1 and check `G 00 R 00 B ff` u
 </Example>
 
 <Example id="ws2812c-shared" title="Two colours, the same average current">
-Connect LED1's DOUT to LED2's DIN and share the power wires. A8 now sends 48 bits per frame. LED1 keeps `00 00 ff` and stays blue. Its *Frames* line shows `24 passed on`. Select the pink pixel on the right to check that its three bytes match the second word in the program, `G 00 R aa B 55`.
+Connect LED1's DOUT to LED2's DIN and share the power wires. A8 now sends 48 bits per frame. LED1 keeps `00 00 ff` and stays blue. Its *Frames* line shows `24 passed on`. Select the crimson pixel on the right to check that its three bytes match the second word in the program, `G 00 R aa B 55`.
 
 Does LED2 draw twice as much because it uses two channels? The hexadecimal values `aa` and `55` are 170 and 85. Red is on for two thirds of each period and blue for one third. Their average currents add up to 5 mA. Check *Supply* on each pixel. Both read 5.5 mA, so the pair draws 11 mA on average.
 </Example>

@@ -2,7 +2,7 @@
 title: "WS2812B"
 description: "Drive WS2812B pixels from a Black Pill in εmul. Read the GRB bytes, check the input voltage for your revision and trace a fault along a chain."
 part: ws2812b
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ Select a pixel and choose its revision under *Properties → Part*. The default 
 | Mini-V3 | 3.7 V | 3.15 V |
 | 2020 | 3.7 V | 3.25 V |
 
-The V5 model follows [Worldsemi's 2019 V5 datasheet](https://www.rcscomponents.kiev.ua/datasheets/WS2812B-V5.pdf) for the 2.7 V threshold. The later [V5/W datasheet](https://media.ledyi.com/ws2812b-v5w-datasheet_01e61408de6271e685fe51d9b5c05fa85edd5ae53082284f8d9e2c57782c29b8.pdf#page=3) (V6.1, page 3) specifies $0.63 V_{\mathrm{DD}}$, or 3.15 V at 5 V. Check the exact revision on your reel.
+The V5 model follows [Worldsemi's 2019 V5 datasheet](https://www.rcscomponents.kiev.ua/datasheets/WS2812B-V5.pdf) for the 2.7 V threshold. The later [V5/W datasheet](https://media.ledyi.com/ws2812b-v5w-datasheet_01e61408de6271e685fe51d9b5c05fa85edd5ae53082284f8d9e2c57782c29b8.pdf#page=3) (V6.1, page 3) specifies $0.63 V_{\mathrm{DD}}$, or 3.15 V at 5 V. The V5 link in the document list above now opens the V6 sheet, so use these two copies. For the 2020, [page 3 of its V1.5 datasheet](https://datasheet.lcsc.com/datasheet/pdf/fa8a6e6f798ba5cc95814978f8bc7219.pdf?productCode=C965555#page=3) gives $0.65 V_{\mathrm{DD}}$. Check the exact revision on your reel.
 
 Under *LEDs*, compare *Input* with the threshold and watch *Frames* advance. εmul can decode a frame before it has sampled the voltage of a short high pulse. A pixel can therefore light up, then keep that colour even when *Data below VIH* appears and later pulses are ignored. A lit pixel alone does not prove that the voltage or timing meets the datasheet limits.
 
