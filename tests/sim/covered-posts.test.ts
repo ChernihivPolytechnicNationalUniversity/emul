@@ -3,7 +3,7 @@ import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { readControl } from "@/schematic/boards/controls"
 import { inFrame } from "@/schematic/boards/layout"
 import { coveredPins, isCovered, postedPins } from "@/schematic/covered-posts"
-import { GRID, objectPins, type Point } from "@/schematic/geometry"
+import { DIR, GRID, objectPins, type Point } from "@/schematic/geometry"
 import { jumperLayout } from "@/schematic/jumper"
 import { turnedBy } from "@/schematic/oriented-box"
 import { allDefs, getDef } from "@/schematic/registry"
@@ -136,6 +136,64 @@ describe.each([{}, { rotation: 90, mirror: true }] as Turn[])("new connections t
     expect.soft(pastedInto(bare, clip, 0, 0, newId, newId).wires).toHaveLength(1)
     expect.soft(laysClear(wiringFor(capped), clip.wires, capped)).toBe(false)
     expect.soft(laysClear(wiringFor(bare), clip.wires, bare)).toBe(true)
+  })
+})
+
+describe.each([
+  { cap: "on VCC and 3V3, as shipped", on: false, covered: ["3V3", "VCC"], free: "5V" },
+  { cap: "on 5V and VCC", on: true, covered: ["5V", "VCC"], free: "3V3" },
+])("the CH340G's own header with its cap $cap", ({ on, covered, free }) => {
+  const RESISTOR = "R:1"
+  const doc = docOf([placed("usb-uart-ch340g"), placed("resistor", "R", 50, 50)], [], { "B:VIO": { on } })
+  const post = (pin: string) => `B:${pin}`
+
+  const drawn = (from: string, to: string) => {
+    const wiring = wiringFor(doc)
+    const known = new Set(coveredPins(doc))
+    const started = startDrawing(wiring, drawEndAt(wiring, pinPoint(doc, from), known))
+    if (isRefusal(started)) return started
+    return drawnTo(doc, wiring, pointerAt(started, pinPoint(doc, to)), drawEndAt(wiring, pinPoint(doc, to), known), newId)
+  }
+
+  const resistorOn = (pin: string) => {
+    const at = pinPoint(doc, post(pin))
+    const own = objectPins(placed("resistor", "N", 0, 0), GRID)[0].point
+    return { ...placed("resistor", "N", 0, 0), x: at.x - own.x, y: at.y - own.y }
+  }
+
+  it("a wire neither starts nor ends under the cap, and does both on the free post", () => {
+    for (const pin of covered) {
+      expect.soft(drawn(post(pin), RESISTOR), `from ${pin}`).toMatchObject({ refused: "covered" })
+      expect.soft(drawn(RESISTOR, post(pin)), `to ${pin}`).toMatchObject({ refused: "covered" })
+    }
+    for (const [from, to] of [[post(free), RESISTOR], [RESISTOR, post(free)]]) {
+      const result = drawn(from, to)
+      expect.soft(!isRefusal(result) && joined(result, post(free), RESISTOR), `${from} to ${to}`).toBe(true)
+    }
+  })
+
+  it("a part's pin placed or dragged onto it is refused, and joins the free post", () => {
+    const lands = (pin: string) => {
+      const part = resistorOn(pin)
+      const placedThere = placedObject(doc, part, newId, { suppressSplice: true })
+      const away = { ...doc, objects: [...doc.objects, { ...part, y: part.y - 200 * GRID }] }
+      const dragged = new PartDrag(away, undefined, { objects: new Set(["N"]) }, { detach: true }).landed(0, 200 * GRID, newId)
+      return { placed: joined(placedThere, post(pin), "N:1"), dragged: joined(dragged.doc, post(pin), "N:1"), why: dragged.refused?.map(({ reason }) => reason) }
+    }
+    for (const pin of covered) expect.soft(lands(pin), pin).toEqual({ placed: false, dragged: false, why: ["covered"] })
+    expect.soft(lands(free), free).toEqual({ placed: true, dragged: true, why: undefined })
+  })
+
+  it("a pasted wire or part does not land on it, and lands on the free post", () => {
+    const pastedOn = (pin: string) => {
+      const at = pinPoint(doc, post(pin))
+      const { side } = getDef("usb-uart-ch340g")!.pins.find((p) => p.id === pin)!
+      const wire = { objects: [], wires: [{ id: "w", a: at, b: { x: at.x + DIR[side].x * GRID, y: at.y + DIR[side].y * GRID } }], parts: {} }
+      const part = { objects: [resistorOn(pin)], wires: [], parts: {} }
+      return [wire, part].map((clip) => pastedInto(doc, clip, 0, 0, newId, newId) !== doc)
+    }
+    for (const pin of covered) expect.soft(pastedOn(pin), pin).toEqual([false, false])
+    expect.soft(pastedOn(free), free).toEqual([true, true])
   })
 })
 
