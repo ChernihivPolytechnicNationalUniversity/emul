@@ -33,6 +33,7 @@ export type AddressableSnapshot = {
   header: WordField[]
   /** Per chip, for pixels: the colour it shows, 0xRRGGBB (0 dark). */
   colors: number[]
+  lowLedSupply: number | null
   /** Frames latched since power-on, and the bits the last one brought to this object. */
   frames: number
   lastBits: number
@@ -303,6 +304,7 @@ export abstract class AddressableChain implements DigitalPart {
       words: this.shown.map((w) => this.format.word.describe(w)),
       header: this.format.header && this.shownHeader ? this.format.header.describe(this.shownHeader) : [],
       colors: light instanceof PixelLight ? Array.from({ length: this.chips }, (_, i) => light.color(i)) : [],
+      lowLedSupply: light instanceof PixelLight && light.lacksLedSupply ? light.vdd : null,
       frames: this.frames,
       lastBits: this.lastBits,
       passed: this.passed,

@@ -37,6 +37,12 @@ export function onFraction(t0: number, t1: number, p: number, d: number): number
   return (upTo(t1) - upTo(t0)) / (t1 - t0)
 }
 
+const LED_FORWARD_VOLTS: Record<Channel, number> = { R: 1.8, G: 3, B: 3.2, W: 3.2, W2: 3.2 }
+
+const LOAD_PRESENT_VOLTS = 0.1
+
+const LOAD_VOLTS_DRIFT = 0.1
+
 export abstract class LightStage {
   readonly spec: ChipSpec
   readonly chips: number
@@ -59,6 +65,13 @@ export abstract class LightStage {
     this.period = 1 / spec.pwmHz
     this.drive = Array.from({ length: chips }, () => channels.map(() => ({ duty: 0, scale: 1 })))
     this.fraction = new Float64Array(chips * channels.length)
+    this.wasLit = channels.map(() => false)
+  }
+
+  private readonly wasLit: boolean[]
+
+  protected canLight(_channel: Channel): boolean {
+    return this.on
   }
 
   /** Power-on state: every output off. */
@@ -81,20 +94,22 @@ export abstract class LightStage {
     this.last = time
     let changed = false
     const n = this.channels.length
+    for (let c = 0; c < n; c++) this.wasLit[c] = this.canLight(this.channels[c])
     for (let chip = 0; chip < this.chips; chip++)
       for (let c = 0; c < n; c++) {
-        const f = this.on ? onFraction(t0, time, this.period, this.drive[chip][c].duty) : 0
+        const f = this.wasLit[c] ? onFraction(t0, time, this.period, this.drive[chip][c].duty) : 0
         const i = chip * n + c
         if (f !== this.fraction[i]) {
           this.fraction[i] = f
           changed = true
         }
       }
-    return changed
+    return changed || this.loadIsStale
   }
 
   /** Until when no output changes state (Infinity when every output is steady on or off). */
   quietUntil(now: number): number {
+    if (this.channels.some((channel, c) => this.wasLit[c] !== this.canLight(channel)) || this.loadIsStale) return now
     if (!this.on) return Infinity
     let next = Infinity
     const p = this.period
@@ -117,16 +132,19 @@ export abstract class LightStage {
   /** Model element values this stage owns: undefined for a key it does not. */
   private loadCurrent = -1
   private loadOhms = 1e9
+  private loadVolts = 0
+
+  private get loadIsStale(): boolean {
+    return this.loadCurrent > 0 && Math.max(this.vdd, this.loadVolts) > LOAD_PRESENT_VOLTS && Math.abs(this.vdd - this.loadVolts) > LOAD_VOLTS_DRIFT * this.loadVolts
+  }
 
   analog(key: string): number | undefined {
     if (key !== SUPPLY_KEY) return undefined
     const i = this.current()
-    // Ohms that draw `i` from the supply as it was last solved. Only a change of current moves
-    // them: following the supply's own ripple under the load would keep the solver from ever
-    // settling.
-    if (i !== this.loadCurrent) {
+    if (i !== this.loadCurrent || this.loadIsStale) {
       this.loadCurrent = i
-      this.loadOhms = !(i > 0) || this.vdd <= 0.1 ? 1e9 : this.vdd / i
+      this.loadVolts = this.vdd
+      this.loadOhms = !(i > 0) || this.vdd <= LOAD_PRESENT_VOLTS ? 1e9 : this.vdd / i
     }
     return this.loadOhms
   }
@@ -134,11 +152,23 @@ export abstract class LightStage {
 
 /** LEDs in the package: the supply carries their current, the field shows their colour. */
 export class PixelLight extends LightStage {
+  protected override canLight(channel: Channel): boolean {
+    return this.on && this.vdd >= LED_FORWARD_VOLTS[channel]
+  }
+
+  get lacksLedSupply(): boolean {
+    return this.on && this.channels.some((channel, c) => !this.canLight(channel) && this.drive.some((chip) => chip[c].duty > 0))
+  }
+
+  private get idleCurrent(): number {
+    return this.vdd > LOAD_PRESENT_VOLTS ? this.spec.quiescent * this.chips : 0
+  }
+
   current(): number {
     if (!this.on) return 0
     const spec = this.spec
     if (spec.light.kind !== "pixel") return spec.quiescent
-    let i = spec.quiescent * this.chips
+    let i = this.idleCurrent
     const n = this.channels.length
     for (let chip = 0; chip < this.chips; chip++)
       for (let c = 0; c < n; c++) i += (spec.light.current[this.channels[c]] ?? 0) * this.drive[chip][c].scale * this.fraction[chip * n + c]
@@ -148,8 +178,8 @@ export class PixelLight extends LightStage {
   averageCurrent(): number {
     if (!this.on || this.spec.light.kind !== "pixel") return this.on ? this.spec.quiescent * this.chips : 0
     const light = this.spec.light
-    let i = this.spec.quiescent * this.chips
-    for (const chip of this.drive) this.channels.forEach((ch, c) => (i += (light.current[ch] ?? 0) * chip[c].scale * chip[c].duty))
+    let i = this.idleCurrent
+    for (const chip of this.drive) this.channels.forEach((ch, c) => (i += !this.canLight(ch) ? 0 : (light.current[ch] ?? 0) * chip[c].scale * chip[c].duty))
     return i
   }
 
@@ -160,6 +190,7 @@ export class PixelLight extends LightStage {
     let g = 0
     let b = 0
     this.channels.forEach((ch, c) => {
+      if (!this.canLight(ch)) return
       const tint = TINT[ch]
       const d = this.drive[chip][c].duty * this.drive[chip][c].scale
       r += tint[0] * d
