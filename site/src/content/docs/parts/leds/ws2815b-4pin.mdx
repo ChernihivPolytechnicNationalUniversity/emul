@@ -30,7 +30,7 @@ An RGB pixel takes three bytes in **green, red, blue** order. An RGBW pixel take
 
 ## In the simulator
 
-**The four-pin model has no verified datasheet.** The [RGB sheet](https://www.world-semi.com/downloads/datasheets/en/ws2815b-v1-v1.pdf#page=2) and [RGBW sheet](https://www.world-semi.com/downloads/datasheets/en/ws2815b-rgbw-v1-1.0.pdf#page=3) both describe six-pin parts. For example, the RGBW sheet specifies a 3.0 V minimum high. εmul uses 2.7 V for both four-pin variants. Check the pinout and ratings of the exact part before wiring hardware.
+**Both variants have their own datasheet, in Chinese.** The [RGB sheet](https://datasheet.lcsc.com/datasheet/pdf/8390b96c041eade331a09e9d9587752c.pdf?productCode=C42417620#page=2) and the [RGBW sheet](https://atta.szlcsc.com/upload/public/pdf/source/20241220/915E9BA431BA510859E675F486779C42.pdf#page=2), both V1.0 of 2023-06-26, are hosted by the distributor LCSC. They give the four pins, the 9.5–13.5 V supply, the 5.7 V input limit and the 2.7 V minimum high that εmul uses. The *Part* tab still says that no sheet was found. The six-pin RGBW version differs: its sheet asks for a 3.0 V high.
 
 Select a pixel and choose *Properties → Part*. The two variants use the same pins and different word lengths.
 
