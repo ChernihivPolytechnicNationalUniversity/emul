@@ -536,7 +536,7 @@ describe("every old file still opens, and the same way in every tab (findings 3.
     expect.soft("doc" in opened && opened.doc.wires.map((s) => [s.a.x, s.b.x]), "one wire").toEqual([[0, 6 * GRID]])
   })
 
-  it("two parts saved under one id: a wire goes to the one that has its pin, whichever was saved first, and both keep the id", () => {
+  it("two parts saved under one id: a wire goes to the one that has its pin, whichever was saved first, and each part has an id of its own", () => {
     const part = (id: string, def: string, x: number, y: number): PlacedObject => ({ id, def, x: x * GRID, y: y * GRID, props: { ref: `${def} ${x}` } })
     const [transistor, led] = [part("P", "npn", 10, 10), part("P", "led", 40, 10)]
     for (const twins of [[transistor, led], [led, transistor]]) {
@@ -545,7 +545,7 @@ describe("every old file still opens, and the same way in every tab (findings 3.
       const base = pinPoint(transistor, "B", GRID)!
       const name = twins.map((o) => o.def).join(", ")
       expect.soft(doc.wires.some((w) => [w.a, w.b].some((p) => p.x === base.x && p.y === base.y)), `${name}: the wire reaches the base`).toBe(true)
-      expect.soft(doc.objects.map((o) => o.id), name).toEqual(["P", "P", "Q"])
+      expect.soft(doc.objects.map((o) => o.id), name).toEqual(["P~2", "P", "Q"])
       expect.soft(rewired, name).toEqual([])
     }
   })

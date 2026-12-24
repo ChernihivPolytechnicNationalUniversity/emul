@@ -18,6 +18,7 @@ const allowed: Record<SourceRule, Record<string, string>> = {
     "src/schematic/builder.ts": "what draw.ts builds with",
     "src/schematic/use-schematic.ts": "the editor's loader and clipboard",
     "src/schematic/wire-edits.ts": "the editor's clip of a selection",
+    "src/schematic/own-ids.ts": "gives repeated parts of a saved document an id each",
     "src/collab/cells.ts": "joins a shared document from its cells",
     "src/collab/older-elements.ts": "joins an older shared document from its elements",
   },

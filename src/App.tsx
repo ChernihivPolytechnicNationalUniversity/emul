@@ -156,10 +156,7 @@ export default function App() {
         await leaveRoom()
         await store.restore(original)
       },
-      remove: async (id: string) => {
-        if (id === store.current?.id) await leaveRoom()
-        await store.remove(id)
-      },
+      remove: (id: string) => store.remove(id, leaveRoom),
     }),
     [store, leaveRoom],
   )

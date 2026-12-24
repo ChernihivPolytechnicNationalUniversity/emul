@@ -231,6 +231,57 @@ it("Delete in a tab that is behind deletes what is on its screen, and the other 
   await vi.waitFor(async () => expect((await storage.listProjects()).map((p) => p.name).sort()).toEqual(["Lab", "Lab copy"]), 3000)
 })
 
+function nothingMoreIsStored() {
+  vi.spyOn(IDBTransaction.prototype, "commit").mockImplementation(function (this: IDBTransaction) {
+    this.abort()
+  })
+  vi.spyOn(IDBObjectStore.prototype, "add").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError")
+  })
+}
+
+it("Save to file in a tab that is behind saves what is on its screen though its copy cannot be stored", async () => {
+  const { page, id } = await behindAnotherTab()
+  nothingMoreIsStored()
+  const read = await page.projects.read(id)
+  expect(read!.doc.objects[0].props!.value).toBe("33k")
+  vi.restoreAllMocks()
+  await vi.waitFor(async () => expect((await storage.listProjects()).map((p) => p.name).sort()).toEqual(["Lab", "Lab copy"]), 8000)
+  expect(await storedText(id)).toBe(currentText("47k"))
+  expect(await storedText(page.projects.current!.id)).toContain("33k")
+})
+
+it("Delete in a tab that is behind, whose copy cannot be stored, gives up its own changes and leaves the other tab's work", async () => {
+  const { page, id } = await behindAnotherTab()
+  nothingMoreIsStored()
+  const removing = page.projects.remove(id)
+  await vi.waitFor(() => expect(question()).toBeDefined(), 5000)
+  vi.restoreAllMocks()
+  ;[...question()!.querySelectorAll("button")].find((b) => b.textContent === "Go on without them")!.click()
+  await removing
+  expect((await storage.listProjects()).map((p) => p.id)).toEqual([id])
+  expect(await storedText(id)).toBe(currentText("47k"))
+  await vi.waitFor(() => expect(page.projects.current!.id).toBe(id), 3000)
+})
+
+it("Delete is of the project that was on the screen when it was asked for, though leaving the session saves it as a copy first", async () => {
+  const { page, id } = await behindAnotherTab()
+  const leaveTheSession = vi.fn(() => vi.waitFor(() => expect(nameOf(page)).toBe("Lab copy"), 3000))
+  await page.projects.remove(id, leaveTheSession)
+  expect(leaveTheSession).toHaveBeenCalledOnce()
+  expect((await storage.listProjects()).map((p) => p.id)).toEqual([id])
+  expect(await storedText(id)).toBe(currentText("47k"))
+})
+
+it("Rename in a tab that is behind names what is on its screen, not the other tab's project", async () => {
+  const { page, id } = await behindAnotherTab()
+  await page.projects.rename(id, "Mine")
+  await vi.waitFor(async () => expect((await storage.listProjects()).map((p) => p.name).sort()).toEqual(["Lab", "Mine"]), 3000)
+  expect(nameOf(page)).toBe("Mine")
+  expect(await storedText(id)).toBe(currentText("47k"))
+  expect(await storedText(page.projects.current!.id)).toContain("33k")
+})
+
 it("a project with two parts under one id is not written by opening it, and keeps both parts and their switches when it is edited", async () => {
   const twins = { objects: [{ id: "S", def: "switch", x: 240, y: 240, props: { ref: "S1" } }, { id: "S", def: "switch", x: 480, y: 480, props: { ref: "S2" } }], wires: [], parts: { "S:SW": { on: true } } }
   const project = savedProject("Twins", JSON.stringify({ ...twins, version: JSON.parse(currentText()).version }))
@@ -241,8 +292,8 @@ it("a project with two parts under one id is not written by opening it, and keep
   page.edit("changed")
   await vi.waitFor(async () => expect(await storedText(idOf(project))).toContain("changed"), 3000)
   const stored = JSON.parse((await storedText(idOf(project)))!) as Schematic
-  expect(stored.objects.map((o) => [o.id, o.props!.ref])).toEqual([["S", "S1"], ["S~", "S2"]])
-  expect(stored.parts).toEqual({ "S:SW": { on: true }, "S~:SW": { on: true } })
+  expect(stored.objects.map((o) => [o.id, o.props!.ref])).toEqual([["S~2", "S1"], ["S", "S2"]])
+  expect(stored.parts).toEqual({ "S:SW": { on: true }, "S~2:SW": { on: true } })
 })
 
 it("a project deleted in another tab while this one goes on with it is back with the changes, and that is said once", async () => {

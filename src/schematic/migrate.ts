@@ -4,6 +4,7 @@ import { boardsAsLaidOut, underFormerParts } from "./migrate-boards"
 import { BOARD_IN_1_28, RENUMBERED_SINCE_1_28 } from "./migrate-open746i-c"
 import { contactsOfEarlierReleases, pinsAsTheyAreNow, retiredPinContactsAsWires, retiredPinsInLegacy } from "./migrate-pins"
 import { wiresAsSegments } from "./migrate-wires"
+import { eachPartWithItsOwnId } from "./own-ids"
 import { inNormalForm } from "./wire-edits"
 import { seededIds } from "./wires/segment"
 import { getDef, getPin, withLibrary } from "./registry"
@@ -85,33 +86,6 @@ const netsAsSaved = (doc: SavedSchematic | LegacySchematic, from: number): Saved
     ? netsOfSegments(doc as Schematic, from === SEGMENTS_VERSION)
     : underFormerParts(doc.objects, () => netsOfPinToPinWires(from === 1 ? open746HeadersAsOnTheBoard(doc as LegacySchematic).doc : (doc as LegacySchematic), from === SEGMENTS_VERSION - 1))
 
-function eachWithItsOwnId(objects: readonly PlacedObject[]): { objects: PlacedObject[]; savedAs: ReadonlyMap<string, string> } {
-  const taken = new Set(objects.map((o) => o.id))
-  const last = new Map(objects.map((o, i) => [o.id, i]))
-  const savedAs = new Map<string, string>()
-  const own = objects.map((o, i) => {
-    if (last.get(o.id) === i) return o
-    let id = `${o.id}~`
-    while (taken.has(id)) id += "~"
-    taken.add(id)
-    savedAs.set(id, o.id)
-    return { ...o, id }
-  })
-  return { objects: own, savedAs }
-}
-
-function endsOnThePartWithThePin(saved: SavedSchematic, savedAs: ReadonlyMap<string, string>): SavedSchematic {
-  if (!savedAs.size || versionOf(saved) >= SEGMENTS_VERSION) return saved
-  return withLibrary(saved.library, () => underFormerParts(saved.objects, () => {
-    const partWith = ({ object, pin }: PinRef) => (o: PlacedObject) => (savedAs.get(o.id) ?? o.id) === object && getDef(o.def)?.pins.some((p) => p.id === pin)
-    const end = (ref: PinRef): PinRef => {
-      const parts = saved.objects.filter(partWith(ref))
-      return !parts.length || parts.some((o) => o.id === ref.object) ? ref : { ...ref, object: parts[0].id }
-    }
-    return { ...saved, wires: (saved as unknown as LegacySchematic).wires.map((w) => ({ ...w, from: end(w.from), to: end(w.to) })) }
-  }))
-}
-
 const asNumber = (at: number) => (typeof at === "string" && Number.isFinite(Number(at)) ? Number(at) : at)
 
 const placedByNumbers = (o: PlacedObject): PlacedObject => (typeof o.x === "string" || typeof o.y === "string" ? { ...o, x: asNumber(o.x), y: asNumber(o.y) } : o)
@@ -119,11 +93,9 @@ const placedByNumbers = (o: PlacedObject): PlacedObject => (typeof o.x === "stri
 export function upgraded(saved: SavedSchematic | Schematic): Upgrade {
   const from = versionOf(saved)
   if (from > SCHEMATIC_VERSION) throw new NewerSchematicError(from)
-  if (from === SCHEMATIC_VERSION) return { doc: withLibrary(saved.library, () => inNormalForm(saved as Schematic)), notes: [], rewired: [], setOut: [] }
-  const { objects, savedAs } = eachWithItsOwnId(saved.objects.map(placedByNumbers))
-  const result = upgradedFromBefore(endsOnThePartWithThePin({ ...saved, version: from, objects, parts: saved.parts ?? {} } as SavedSchematic, savedAs), from)
-  if (!savedAs.size) return result
-  return { ...result, doc: { ...result.doc, objects: result.doc.objects.map((o) => (savedAs.has(o.id) ? { ...o, id: savedAs.get(o.id)! } : o)) } }
+  if (from === SCHEMATIC_VERSION) return { doc: withLibrary(saved.library, () => inNormalForm(eachPartWithItsOwnId(saved as Schematic))), notes: [], rewired: [], setOut: [] }
+  const placed = { ...saved, version: from, objects: saved.objects.map(placedByNumbers), parts: saved.parts ?? {} } as SavedSchematic
+  return upgradedFromBefore(withLibrary(saved.library, () => underFormerParts(placed.objects, () => eachPartWithItsOwnId(placed))), from)
 }
 
 function upgradedFromLegacy(saved: SavedSchematic, from: number): { doc: Schematic; notes: string[]; saved: SavedNets } {

@@ -7,7 +7,6 @@ import { normalizeFiles } from "@/project/files"
 import { normalizeDebug } from "@/debug/saved"
 import { GRID, objectPins, snap, type FlipAxis, type Point, type Rect, type Turn } from "./geometry"
 import { freeSpot, placementCheck, wireCheck, type PlacementScene } from "./placement"
-import { eachPartWithItsOwnId } from "./own-ids"
 import { settingOf } from "./part-settings"
 import { getDef } from "./registry"
 import { migrated, SCHEMATIC_VERSION, SEGMENTS_VERSION, upgradedFrom, type SavedSchematic, type Upgrade } from "./migrate"
@@ -26,7 +25,7 @@ import {
 } from "./types"
 import { isHdlDef } from "./hdl"
 import type { WireColorKey } from "./wire-colors"
-import { clipOf, moved, inNormalForm, placedObject, recoloured, removed, wiringOf, withModule, withSegments } from "./wire-edits"
+import { clipOf, moved, placedObject, recoloured, removed, wiringOf, withModule, withSegments } from "./wire-edits"
 import { flippedAlone, flippedWithWires, turnedAlone, TurnRun, variantSwapped, wiredPins, type Landed } from "./rubber-band"
 import { variantChoices } from "./families"
 import { drawnTo, isRefusal, type DrawEnd, type Drawing, type DrawRefusal, type Near } from "./wire-draw"
@@ -112,7 +111,7 @@ export function checkedDoc(next: Schematic): Schematic {
   const { library, buses, ...rest } = next
   const modules = checkedLibrary(library)
   const watched = checkedBuses(buses)
-  return eachPartWithItsOwnId({ ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }) })
+  return { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }) }
 }
 
 /** Next free designator with this prefix among `objects`. */
@@ -133,18 +132,16 @@ export type ClipIn = { clip: Clip } & Omit<Upgrade, "doc">
 type SavedClip = { objects: PlacedObject[]; wires?: unknown[]; segments?: WireSegment[]; parts?: Record<string, PartState> }
 
 export function clipOfThisVersion(saved: SavedClip, version: number | undefined): ClipIn | null {
-  const parts = saved.parts ?? {}
+  const isCurrent = version === SCHEMATIC_VERSION
   if (version !== undefined && version > SCHEMATIC_VERSION) return null
-  if (version === SCHEMATIC_VERSION) {
-    try {
-      return { clip: inNormalForm(eachPartWithItsOwnId({ objects: saved.objects, wires: saved.segments ?? [], parts })), notes: [], rewired: [], setOut: [] }
-    } catch {
-      return null
-    }
+  const wires = isCurrent ? (saved.segments ?? []) : saved.segments && version !== undefined && version >= SEGMENTS_VERSION ? saved.segments : (saved.wires ?? [])
+  try {
+    const { doc, ...changes } = upgradedFrom({ objects: saved.objects, wires, parts: saved.parts ?? {} } as SavedSchematic, version)
+    return { clip: { objects: doc.objects, wires: doc.wires, parts: doc.parts }, ...changes }
+  } catch (e) {
+    if (isCurrent) return null
+    throw e
   }
-  const wires = saved.segments && version !== undefined && version >= SEGMENTS_VERSION ? saved.segments : (saved.wires ?? [])
-  const { doc, ...changes } = upgradedFrom({ objects: saved.objects, wires, parts } as SavedSchematic, version)
-  return { clip: eachPartWithItsOwnId({ objects: doc.objects, wires: doc.wires, parts: doc.parts }), ...changes }
 }
 
 export const clipboardText = (clip: Clip) => JSON.stringify({ emul: { objects: clip.objects, wires: [], segments: clip.wires, parts: clip.parts }, version: SCHEMATIC_VERSION })

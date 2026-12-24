@@ -53,7 +53,7 @@ export type Projects = {
   open: (id: string) => Promise<void>
   rename: (id: string, name: string) => Promise<void>
   duplicate: (id: string) => Promise<void>
-  remove: (id: string) => Promise<void>
+  remove: (id: string, first?: () => Promise<void>) => Promise<void>
   restore: (original: Original) => Promise<void>
   saveOriginal: (original: Original) => Promise<void>
   read: (id: string) => Promise<{ meta: ProjectMeta; doc: Schematic } | null>
@@ -206,11 +206,20 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     document.title = `${m.name} – εmul`
   }
 
-  const keepBoth = async (m: ProjectMeta, doc: Schematic, text: string) => {
+  const listed = async () => (await listProjects().catch(() => null)) ?? list
+
+  const projectAskedFor = (id: string): { id: string } => (onScreen.current?.id === id ? onScreen.current : { id })
+
+  const partFromTheOtherTab = async (m: ProjectMeta, doc: Schematic, project: { id: string } | null): Promise<ProjectMeta> => {
     const now = Date.now()
     const { updatedFrom: _, ...own } = m
-    const mine: ProjectMeta = { ...own, id: newProjectId(), name: uniqueName(`${m.name} copy`, await listProjects()), created: now, at: now, thumb: thumbnail(doc) }
-    await addProject({ meta: mine, text, originals: [] })
+    const mine: ProjectMeta = { ...own, id: newProjectId(), name: uniqueName(`${m.name} copy`, await listed()), created: now, at: now, thumb: thumbnail(doc) }
+    if (project) project.id = mine.id
+    if (onScreen.current === project) {
+      saved.current = null
+      asLoaded.current = null
+      show(mine, false)
+    }
     toast.warning(`“${m.name}” was changed in another tab`, { description: `That version stays as it is. Yours goes on here as a project of its own, “${mine.name}”.`, duration: Infinity })
     return mine
   }
@@ -234,14 +243,13 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
       }
       const next: ProjectMeta = { ...m, at: Math.max(Date.now(), m.at + 1), thumb: thumbnail(doc) }
       const stored = await writeProject(next, text, { over: wasStored ? m.at : null, original }).catch(async (e: unknown) => {
-        if (e instanceof ChangedElsewhere) return { meta: await keepBoth(m, doc, text), wasDeleted: false }
-        throw e
+        if (!(e instanceof ChangedElsewhere)) throw e
+        return writeProject(await partFromTheOtherTab(m, doc, project), text, { over: null })
       })
       written = stored.meta
       if (stored.wasDeleted) toast.warning(`“${written.name}” was deleted in another tab`, { description: "You went on with it here, so it is in your projects again with your changes.", duration: Infinity })
-      if (project) project.id = written.id
       if (pending.current === doc) pending.current = null
-      if (meta.current?.id === m.id) {
+      if (onScreen.current === project) {
         saved.current = text
         asLoaded.current = null
         show(written, true)
@@ -388,8 +396,6 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     void refresh().catch(warn)
   })
 
-  const listed = async () => (await listProjects().catch(() => null)) ?? list
-
   const addWithOriginal = async (next: ProjectMeta, text: string, original: string | undefined): Promise<boolean> => {
     const originals = original === undefined ? [] : [{ meta: next, text: original }]
     try {
@@ -423,11 +429,13 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
 
   const rename = useEvent(async (id: string, name: string) => {
     const clean = name.trim()
-    const isCurrent = meta.current?.id === id
-    if (!clean || (isCurrent && meta.current?.name === clean)) return
+    const project = projectAskedFor(id)
+    if (!clean || (onScreen.current === project && meta.current?.name === clean)) return
+    if (onScreen.current === project) await flush()
+    const isCurrent = onScreen.current === project
     if (isCurrent) show({ ...meta.current!, name: clean }, stored.current)
     try {
-      if (!isCurrent || stored.current) await renameProject(id, clean)
+      if (!isCurrent || stored.current) await renameProject(project.id, clean)
       post({ list: true })
       await refresh()
     } catch (e) {
@@ -435,11 +443,9 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     }
   })
 
-  const projectAskedFor = (id: string): { id: string } => (onScreen.current?.id === id ? onScreen.current : { id })
-
   const duplicate = useEvent(async (id: string) => {
     const asked = projectAskedFor(id)
-    if (meta.current?.id === id && !(await flush())) return
+    if (onScreen.current === asked && !(await flush())) return
     try {
       const p = await readWithOriginals(asked.id)
       if (!p) return
@@ -472,16 +478,17 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     }
   }
 
-  const remove = useEvent(async (id: string) => {
-    const isCurrent = meta.current?.id === id
+  const remove = useEvent(async (id: string, first?: () => Promise<void>) => {
     const project = projectAskedFor(id)
+    const isCurrent = onScreen.current === project
     const asked = isCurrent ? ++lastAsked.current : lastAsked.current
+    if (isCurrent) await first?.()
     if (isCurrent && !(await savedOrLetGo())) return
     let gone: Awaited<ReturnType<typeof deleteProject>>
     let rest: ProjectMeta[]
     try {
       gone = await deleteProject(project.id)
-      if (isCurrent) pending.current = null
+      if (onScreen.current === project) pending.current = null
       rest = await listProjects()
     } catch (e) {
       return void toast.error("Could not delete the project", { description: (e as Error)?.message })
@@ -566,7 +573,8 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
 
   const read = useEvent(async (id: string) => {
     const asked = projectAskedFor(id)
-    if (meta.current?.id === id) await flush()
+    const mine = pending.current
+    if (onScreen.current === asked && !(await flush()) && mine) return { meta: meta.current!, doc: pending.current ?? mine }
     const got = await readUpgraded(asked.id)
     if (got) await isUp(got.opened.doc)
     if (got && isNotTheSame(got.opened)) announceUpgrade(got.opened, got.meta.name, () => void saveTextToFile(got.meta.name, got.text))

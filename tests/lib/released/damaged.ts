@@ -50,15 +50,31 @@ export function damaged(saved: Saved, damage: string, random: Random): string {
   return JSON.stringify(doc)
 }
 
-type Opened = { said: "opened"; ids: string[]; wires: number; parts: number } | { said: "refused" } | { said: "threw"; error: string }
+type Opened = { said: "opened"; objects: Saved["objects"]; wires: number; states: Record<string, unknown> } | { said: "refused" } | { said: "threw"; error: string }
 
 async function opening(code: SchematicCode, text: string): Promise<Opened> {
   try {
     const read = (await code.parseProject(text)) as { doc: Saved } | null
-    return read ? { said: "opened", ids: read.doc.objects.map((o) => o?.id), wires: read.doc.wires.length, parts: Object.keys(read.doc.parts ?? {}).length } : { said: "refused" }
+    return read ? { said: "opened", objects: read.doc.objects, wires: read.doc.wires.length, states: read.doc.parts ?? {} } : { said: "refused" }
   } catch (error) {
     return { said: "threw", error: String((error as Error).stack).split("\n").slice(0, 3).join(" | ") }
   }
+}
+
+const nameOf = ({ def, props }: Saved["objects"][number]) => JSON.stringify([def, props?.ref])
+
+function onTheWrongPart(released: SchematicCode, current: SchematicCode, was: Opened & { said: "opened" }, is: Opened & { said: "opened" }): string[] {
+  const has = (code: SchematicCode, def: string, control: string) => !!code.getDef(def)?.parts.some((p) => p.id === control)
+  const isRepeated = (id: string) => was.objects.filter((o) => o.id === id).length > 1
+  const missing = was.objects.flatMap((o, i) =>
+    isRepeated(o.id)
+      ? Object.keys(was.states).filter((key) => key.startsWith(`${o.id}:`)).map((key) => key.slice(o.id.length + 1)).filter((control) => has(released, o.def, control) && has(current, is.objects[i].def, control) && !(`${is.objects[i].id}:${control}` in is.states)).map((control) => `${o.def} ${i} has no ${control}`)
+      : [],
+  )
+  const last = new Map(was.objects.map((o, i) => [o.id, i]))
+  const keptElsewhere = was.objects.flatMap((o, i) => ((is.objects[i].id === o.id) === (last.get(o.id) === i) ? [] : [`${o.def} ${i} is ${is.objects[i].id}`]))
+  const renamed = was.objects.flatMap((o, i) => (nameOf(o) === nameOf(is.objects[i]) ? [] : [`${nameOf(o)} is ${nameOf(is.objects[i])}`]))
+  return [...missing, ...keptElsewhere, ...renamed]
 }
 
 export async function checkDamaged(released: SchematicCode, current: SchematicCode, text: string): Promise<Finding[]> {
@@ -66,8 +82,12 @@ export async function checkDamaged(released: SchematicCode, current: SchematicCo
   if (was.said !== "opened") return []
   if (is.said !== "opened") return [{ property: "damaged document no longer opens", detail: is.said === "threw" ? is.error : "refused" }]
   const found: Finding[] = []
-  if (was.ids.join() !== is.ids.join()) found.push({ property: "damaged document loses parts", detail: `${was.ids.length} -> ${is.ids.length}` })
+  if (was.objects.length !== is.objects.length) return [{ property: "damaged document loses parts", detail: `${was.objects.length} -> ${is.objects.length}` }]
+  const ids = is.objects.map((o) => o?.id)
+  if (new Set(ids).size !== ids.length) found.push({ property: "damaged document opens with two parts under one id", detail: ids.join(" ") })
+  for (const detail of onTheWrongPart(released, current, was, is)) found.push({ property: "damaged document gives a part what is another's", detail })
   if (was.wires && !is.wires) found.push({ property: "damaged document loses its wires", detail: `${was.wires} -> 0` })
-  if (is.parts < was.parts) found.push({ property: "damaged document loses states", detail: `${was.parts} -> ${is.parts}` })
+  const [before, after] = [was, is].map(({ states }) => Object.keys(states).length)
+  if (after < before) found.push({ property: "damaged document loses states", detail: `${before} -> ${after}` })
   return found
 }
