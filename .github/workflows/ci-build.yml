@@ -176,6 +176,8 @@ jobs:
         with:
           node-version: "24.x"
       - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm test:storage
+      - run: pnpm test:field
       - run: pnpm test:storybook
       - run: pnpm test:visual
         env:
