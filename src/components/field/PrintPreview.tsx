@@ -27,12 +27,12 @@ export function BoardText(args: { showText: boolean; text: string; textSize: num
   return <Sheet zoom={args.zoom} marks={text ? [boardText(centre(args), text, args.textSize, args.inverse, args.anchor)] : []} />
 }
 
-type BracketSettings = { showBracket: boolean; text: string; textSize: number; length: number; stroke: number; arm: number; textGap: number; flip: boolean } & Placement
+type BracketSettings = { showBracket: boolean; text: string; textSize: number; length: number; stroke: number; arm: number; textGap: number; textShift: number; flip: boolean } & Placement
 
 export function BoardBracket(args: BracketSettings) {
-  const { showBracket, textSize: size, length, stroke, arm, textGap: gap, flip } = args
+  const { showBracket, textSize: size, length, stroke, arm, textGap: gap, textShift: shift, flip } = args
   const text = showBracket ? args.text.trim() : ""
-  return <Sheet zoom={args.zoom} marks={text ? [boardBracket(centre(args), { text, size, length, stroke, arm, gap, flip })] : []} />
+  return <Sheet zoom={args.zoom} marks={text ? [boardBracket(centre(args), { text, size, length, stroke, arm, gap, flip, shift })] : []} />
 }
 
 type LineSettings = { showLine: boolean; length: number; stroke: number } & Placement

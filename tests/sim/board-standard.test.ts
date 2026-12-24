@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { Jumper } from "@/components/field/Jumper"
-import { placementLabel } from "@/schematic/boards/layout"
+import { placementLabel,readLayout } from "@/schematic/boards/layout"
 import { layouts } from "@/schematic/boards/layouts"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
@@ -265,9 +265,17 @@ it("keeps every Nucleo bracket identical in weight, arms and lettering, in one c
   expect(new Set(all.map(b => [b.size,b.stroke,b.arm,b.angle].join()))).toEqual(new Set(["1.35,0.15,0.3,90"]))
   const column = (x: number) => all.filter(b => b.x === x)
   const columns = [...new Set(all.map(b => b.x))]
-  expect(columns.sort((a,b) => a-b)).toEqual([7.64,20.5,63.5,65.9,78.75])
+  expect(columns.sort((a,b) => a-b)).toEqual([7.64,20.5,65.3,65.9,78.75])
   for (const x of columns) expect(new Set(column(x).map(b => b.gap)).size).toBe(1)
-  expect(column(63.5).map(b => b.text)).toEqual(["SPI_B"])
+  expect(column(65.3).map(b => b.text)).toEqual(["SPI_B"])
+})
+
+it("slides a caption along its bracket, and no farther than its ends", () => {
+  const words = (shift?: number) => boardMarks([{ ...bracket,shift }])[0].texts![0]
+  expect(words(-1.8)).toEqual({ ...words(),x: -1.8 })
+  const withShift = (shift: number) => () => readLayout({ ...structuredClone(nucleo),print: [{ ...bracket,shift }] })
+  expect(withShift(3.8)).not.toThrow()
+  expect(withShift(3.9)).toThrow("Invalid board bracket I2S_B")
 })
 
 it("centres the Black Pill debug header between its two rows", () => {

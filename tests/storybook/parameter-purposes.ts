@@ -137,7 +137,7 @@ const together = "depends on the other fields of the part"
 
 export const readerApart: Readonly<Record<string, string>> = {
   "BoardLogo.logo: a board refuses epsilon": "the sample logo of the page",
-  "BoardBracket.stroke: a board refuses 1": together,
+  "BoardBracket.stroke: a board refuses 1": together, "BoardBracket.shift: a board refuses -10": together, "BoardBracket.shift: a board refuses 10": together,
   "IcPackage.pins: a board refuses 2": together, "IcPackage.pins: a board refuses 208": together,
   "IcPackage.layout: a board refuses SOT-223": together, "IcPackage.layout: a board refuses DPAK": together,
   "Jumper.pattern: a board refuses Pair": together, "Jumper.pattern: a board refuses Three posts": together, "Jumper.pattern: a board refuses Inline": together,

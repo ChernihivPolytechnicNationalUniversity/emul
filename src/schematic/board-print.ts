@@ -21,15 +21,15 @@ export function boardLine(at: Placement, length: number, stroke: number): SilkMa
   return { ...at, role: "line", path: roundedBox(length, stroke, 0, -length / 2, -stroke / 2) }
 }
 
-export type BracketSpec = { text: string; size: number; length: number; stroke: number; arm: number; gap: number; flip?: boolean }
+export type BracketSpec = { text: string; size: number; length: number; stroke: number; arm: number; gap: number; flip?: boolean; shift?: number }
 
-export function boardBracket(at: Placement, { text, size, length, stroke, arm, gap, flip }: BracketSpec): SilkMark {
+export function boardBracket(at: Placement, { text, size, length, stroke, arm, gap, flip, shift = 0 }: BracketSpec): SilkMark {
   const side = flip ? -1 : 1
   const half = length / 2, inner = half - stroke, back = side * stroke / 2, tip = -side * arm
   return {
     ...at, role: "legend", group: true,
     path: `M${-half} ${back}H${half}V${tip}H${inner}V${-back}H${-inner}V${tip}H${-half}Z`,
-    texts: [{ text, x: 0, y: side * (stroke / 2 + gap + CAP_HEIGHT_EM * size / 2), size }],
+    texts: [{ text, x: shift, y: side * (stroke / 2 + gap + CAP_HEIGHT_EM * size / 2), size }],
   }
 }
 
