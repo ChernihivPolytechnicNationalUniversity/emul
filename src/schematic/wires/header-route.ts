@@ -13,6 +13,7 @@ const BEND = 40
 const CROSSING = 60
 const BEND_ON_NAMES = 30
 const AMONG_SOCKETS = 80
+const ALONG_A_BODY = 200
 const WINDOWS_CELLS = [8, 24]
 const MOST_STATES = 400_000
 const START = 4
@@ -37,10 +38,12 @@ class Track {
   readonly rows: number
   private readonly context: Context
   private readonly wiring: Wiring
+  private readonly ends: readonly HeaderEnd[]
   private readonly x: number
   private readonly y: number
 
-  constructor(context: Context, x: number, y: number, x1: number, y1: number) {
+  constructor(context: Context, ends: readonly HeaderEnd[], x: number, y: number, x1: number, y1: number) {
+    this.ends = ends
     this.context = context
     this.wiring = context.wiring
     this.x = x
@@ -95,7 +98,23 @@ class Track {
     const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     if (this.wiring.sheet.alongSegment({ a: from, b: to }).some((s) => !this.context.ignore.has(s.id) && !isDiagonal(s) && contains(s, middle))) return false
     if (this.context.extra.some((s) => contains(s, middle))) return false
-    return !this.bodies.some((body) => near(body, middle) && (runsThrough({ a: from, b: to }, body) || touchesALead(from, to, body) || alongOutline(body, from, to)))
+    return !this.bodies.some((body) => near(body, middle) && (runsThrough(this.fromItsPin(from, to), body) || touchesALead(from, to, body)))
+  }
+
+  private fromItsPin(from: Point, to: Point): { a: Point; b: Point } {
+    for (const { at, out } of this.ends) {
+      if (!out) continue
+      const ahead = (p: Point) => (p.x - at.x) * out.x + (p.y - at.y) * out.y
+      const aside = (p: Point) => (p.x - at.x) * out.y - (p.y - at.y) * out.x
+      if (aside(from) || aside(to) || ahead(from) < 0 || ahead(to) < 0) continue
+      const reach = Math.max(GRID, ahead(from), ahead(to))
+      return { a: at, b: { x: at.x + out.x * reach, y: at.y + out.y * reach } }
+    }
+    return { a: from, b: to }
+  }
+
+  hugs(from: Point, to: Point): boolean {
+    return this.bodies.some((body) => near(body, from) && alongOutline(body, from, to))
   }
 }
 
@@ -190,7 +209,7 @@ function searched(track: Track, from: HeaderEnd, to: HeaderEnd): Point[] | null 
       if (arrives && to.out && d.x * to.out.x + d.y * to.out.y > 0) continue
       const node = arrives ? null : track.node(nextCell, step)
       if (node?.blocked || !track.open(at, next)) continue
-      const total = cost + stepPrice(at, next, turned, from, to) + (node?.crossed ?? 0) * CROSSING
+      const total = cost + (track.hugs(at, next) ? ALONG_A_BODY : 0) + stepPrice(at, next, turned, from, to) + (node?.crossed ?? 0) * CROSSING
       const nextState = nextCell * 5 + step
       if (total >= costs[nextState]) continue
       costs[nextState] = total
@@ -204,13 +223,13 @@ function searched(track: Track, from: HeaderEnd, to: HeaderEnd): Point[] | null 
 const SMALLEST_OPEN_SPACE = 900
 const LOOK_AROUND_CELLS = 24
 
-export function boxedIn(context: Context, end: HeaderEnd, other: Point): boolean {
+export function boxedIn(context: Context, end: HeaderEnd, other: HeaderEnd): boolean {
   const reach = LOOK_AROUND_CELLS * GRID
   const corner = { x: Math.floor(end.at.x / GRID) * GRID, y: Math.floor(end.at.y / GRID) * GRID }
-  const track = new Track(context, corner.x - reach, corner.y - reach, corner.x + reach, corner.y + reach)
+  const track = new Track(context, [end, other], corner.x - reach, corner.y - reach, corner.x + reach, corner.y + reach)
   const start = track.cellOf(end.at)
   if (start < 0) return false
-  const goal = track.cellOf(other)
+  const goal = track.cellOf(other.at)
   const seen = new Set([start * 5 + START])
   const open = [start * 5 + START]
   while (open.length) {
@@ -272,7 +291,7 @@ export function routeOnHalfCells(context: Context, from: HeaderEnd, to: HeaderEn
   for (const cells of WINDOWS_CELLS) {
     const low = (a: number, b: number) => Math.floor(Math.min(a, b) / GRID) * GRID - cells * GRID
     const high = (a: number, b: number) => Math.ceil(Math.max(a, b) / GRID) * GRID + cells * GRID
-    const track = new Track(context, low(from.at.x, to.at.x), low(from.at.y, to.at.y), high(from.at.x, to.at.x), high(from.at.y, to.at.y))
+    const track = new Track(context, [from, to], low(from.at.x, to.at.x), low(from.at.y, to.at.y), high(from.at.x, to.at.x), high(from.at.y, to.at.y))
     const found = searched(track, from, to)
     if (found) return found
   }

@@ -1784,6 +1784,52 @@ async function diagonalSplice(page: Page) {
   expect("let go across it, R3 does not stay there and the diagonal stays whole", [JSON.stringify(await f.worldOf("R3")) !== JSON.stringify({ x: across.x, y: across.y - 12 * GRID }), await onTheSouthEastSide()], [true, [[14, 1, 22, 9]]])
 }
 
+async function heldWire(page: Page) {
+  console.log("\na wire in hand: a press on a part moves nothing, Undo takes back the wire alone")
+  const at = async (p: Point) => {
+    const to = (await fieldFrame(page)).toScreen(p)
+    await page.mouse.move(to.x, to.y, { steps: 4 })
+    return to
+  }
+  const click = async (p: Point) => {
+    await at(p)
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.waitForTimeout(500)
+  }
+  const chip: PlacedObject = { id: "U1", def: "ne555", x: 20 * GRID, y: 20 * GRID, props: { ref: "U1" } }
+  const lone = resistorAt("R1", 10, 20)
+  await openDoc(page, "held-over-a-chip", { objects: [lone, chip], wires: [], parts: {} })
+  await click(objectPins(lone, GRID)[1].point)
+  const before = await (await fieldFrame(page)).worldOf("U1")
+  const body = objectRect(chip, GRID)
+  const pressed = await at({ x: body.x + body.w / 2, y: body.y + body.h / 2 })
+  await page.mouse.down()
+  await page.mouse.move(pressed.x, pressed.y + 90, { steps: 8 })
+  await page.mouse.up()
+  await page.waitForTimeout(400)
+  expect("a press on a chip leaves it where it stands", await (await fieldFrame(page)).worldOf("U1"), before)
+
+  const [left, right] = [resistorAt("R1", 20, 20), resistorAt("R2", 30, 20)]
+  const [from, to] = [objectPins(left, GRID)[1].point, objectPins(right, GRID)[0].point]
+  await openDoc(page, "held-undo", { objects: [left, right], wires: [], parts: {} })
+  await click(from)
+  await click(to)
+  const drawn = () => page.evaluate("[...document.querySelectorAll('[data-slot=dot-field-content] path')].map((p) => p.getAttribute('d')).join('|')")
+  await at({ x: 24 * GRID, y: 27 * GRID })
+  await page.waitForTimeout(500)
+  const wired = await drawn()
+  await page.keyboard.press("w")
+  await click({ x: 27 * GRID, y: from.y })
+  await click({ x: 27 * GRID, y: 25 * GRID })
+  await page.keyboard.press("Control+z")
+  await page.keyboard.press("Control+z")
+  await page.keyboard.press("Escape")
+  await at({ x: 24 * GRID, y: 27 * GRID })
+  await page.waitForTimeout(500)
+  expect("two Undos take back its corner and then the wire in hand, the wire drawn before stays", await drawn(), wired)
+}
+
 try {
   await fetch(DEV_SERVER, { signal: AbortSignal.timeout(3000) })
 } catch {
@@ -1792,7 +1838,7 @@ try {
 }
 const browser = await chromium.launch({ executablePath: chromiumExecutable() })
 const errors: string[] = []
-const everySection = [noReadoutWhileDrawing, turnedBesideANeighbour, turnedClearOfWires, contactsFollowTheDrag, wiresFollowTheDrag, modifiersOnAWire, plateAfterDragBackAndForth, drawFromAWire, farDropAndWireCopy, morningChecks, doubleClickChecks, openEndCue, shorteningFromAnOpenEnd, phaseFiveChecks, diagonalSplice, bridgeBuiltByHand, multivibratorByHand, noPluggingIntoHeaders, freedSlotTakesTheDrop, noFadeLeftAfterADrop, addingLandsInView, typeBPlugTakesTheClick, cursorsOverARunningBench, phaseSixChecks]
+const everySection = [heldWire, noReadoutWhileDrawing, turnedBesideANeighbour, turnedClearOfWires, contactsFollowTheDrag, wiresFollowTheDrag, modifiersOnAWire, plateAfterDragBackAndForth, drawFromAWire, farDropAndWireCopy, morningChecks, doubleClickChecks, openEndCue, shorteningFromAnOpenEnd, phaseFiveChecks, diagonalSplice, bridgeBuiltByHand, multivibratorByHand, noPluggingIntoHeaders, freedSlotTakesTheDrop, noFadeLeftAfterADrop, addingLandsInView, typeBPlugTakesTheClick, cursorsOverARunningBench, phaseSixChecks]
 const chosen = (process.env.SECTIONS ?? process.env.ONLY)?.split(",")
 const sections = chosen ? everySection.filter((section) => chosen.includes(section.name)) : everySection
 try {

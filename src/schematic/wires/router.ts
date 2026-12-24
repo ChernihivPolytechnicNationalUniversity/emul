@@ -996,12 +996,12 @@ export function routeAround(wiring: Wiring, from: RouteEnd, to: RouteEnd, around
   if (!a || !b) return null
   if (samePoint(a.at, b.at)) return [a.at]
   if (a.socketPassed || b.socketPassed) return null
-  if (!around.halfCells || !(a.header || b.header)) return routeOnWholeCells(context, a, b, !!around.settle)
+  if (!around.halfCells) return routeOnWholeCells(context, a, b, !!around.settle)
   const start: HeaderEnd = { at: a.at, out: a.pin?.out, header: a.header }
   const goal: HeaderEnd = { at: b.at, out: b.pin?.out, header: b.header }
-  if (boxedIn(context, start, goal.at) || boxedIn(context, goal, start.at)) return null
+  if (boxedIn(context, start, goal) || boxedIn(context, goal, start)) return null
   const onWholeCells = routeOnWholeCells(context, a, b, !!around.settle)
-  if (onWholeCells && !isALongWayRound(onWholeCells)) return onWholeCells
+  if (onWholeCells && (!(a.header || b.header) || !isALongWayRound(onWholeCells))) return onWholeCells
   const onHalfCells = routeOnHalfCells(context, start, goal)
   if (!onWholeCells || !onHalfCells) return onHalfCells ?? onWholeCells
   return priceOf(context, onHalfCells, start, goal) < priceOf(context, onWholeCells, start, goal) ? onHalfCells : onWholeCells

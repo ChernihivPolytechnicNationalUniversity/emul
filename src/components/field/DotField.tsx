@@ -1191,7 +1191,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
 
   const onBodyPointerDown = useEvent((e: React.PointerEvent<SVGSVGElement>, id: string) => {
-    if (armed) return
+    if (armed || pending) return
     if (!primaryClick(e) || spaceHeld) return
     e.stopPropagation()
     beginMove(e, id, addsToSelection(e))
@@ -1224,7 +1224,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const onBodyContextMenu = useEvent((id: string) => sch.selectObject(id))
 
   const onFieldPointerDown = useEvent((e: React.PointerEvent<SVGTextElement>, id: string, key: FieldKey) => {
-    if (armed) return
+    if (armed || pending) return
     if (!primaryClick(e) || spaceHeld) return
     e.stopPropagation()
     const text = e.currentTarget
@@ -1924,8 +1924,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return
     }
     const commands = [
-      { keys: KEYMAP.undo, run: () => sch.undo() },
-      { keys: KEYMAP.redo, run: () => sch.redo() },
+      { keys: KEYMAP.undo, run: () => (pending ? setPending(pending.d.corners.length ? { ...pending, d: withoutCorner(pending.d) } : null) : sch.undo()) },
+      { keys: KEYMAP.redo, run: () => pending || sch.redo() },
       { keys: KEYMAP.selectAll, run: () => sch.selectAll() },
       { keys: KEYMAP.duplicate, run: duplicate },
       { keys: KEYMAP.code, run: () => setCodeOpen((o) => !o) },

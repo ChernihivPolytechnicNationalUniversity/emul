@@ -68,3 +68,36 @@ export function rejoined(before: Wiring, landed: Schematic, lost: readonly strin
   }
   return pins.size && keepsTheNets(before, wiringFor(landed), wiringFor(doc)) ? { doc, pins } : { doc: landed, pins: new Set() }
 }
+
+const lengthOf = (run: Run) => run.points.slice(1).reduce((sum, p, i) => sum + Math.abs(p.x - run.points[i].x) + Math.abs(p.y - run.points[i].y), 0)
+
+export function relaid(source: Schematic, before: Wiring, landed: Schematic, carried: ReadonlySet<string>, newId: NewId): Schematic | null {
+  const carriedPin = (p: Point) => before.sheet.pinsAt(p).find((pin) => carried.has(pin.key))?.key
+  const runs = before.runs.filter((run) => carriedPin(run.points[0]) ?? carriedPin(run.points[run.points.length - 1])).sort((a, b) => lengthOf(a) - lengthOf(b))
+  const cleared = withSegments({ ...source, objects: landed.objects }, [], runs.flatMap((run) => run.segments), [], newId)
+  const end = (p: Point): RouteEnd => {
+    const key = carriedPin(p) ?? before.sheet.pinsAt(p)[0]?.key
+    return key ? endAt(key) : { at: p }
+  }
+  for (const order of [runs, [...runs].reverse()]) {
+    const doc = laidInTurn(cleared, order, end, newId)
+    if (doc && sameNets(before, wiringFor(doc))) return doc
+  }
+  return null
+}
+
+function laidInTurn(cleared: Schematic, runs: readonly Run[], end: (p: Point) => RouteEnd, newId: NewId): Schematic | null {
+  let doc = cleared
+  for (const run of runs) {
+    const route = routeAround(wiringFor(doc), end(run.points[0]), end(run.points[run.points.length - 1]), { halfCells: true })
+    if (!route) return null
+    const color = run.segments[0].color
+    const laid = route.slice(1).map((b, i): WireSegment => ({ id: newId(), a: route[i], b, ...(color && { color }) }))
+    doc = withSegments(doc, laid, [], [route[0], route[route.length - 1]], newId)
+  }
+  return doc
+}
+
+const groupsOf = (wiring: Wiring) => pinPartition(wiring.view).filter((group) => group.length > 1).map((group) => [...group].sort().join(" ")).sort().join("\n")
+
+export const sameNets = (a: Wiring, b: Wiring): boolean => groupsOf(a) === groupsOf(b)
