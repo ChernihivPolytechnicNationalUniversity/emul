@@ -1,6 +1,6 @@
 import { propsOf } from "./object-props"
 import { bodyAndLeads } from "./body"
-import { DIR, framePoint, orientationOf, orientPin, standsOnItsDiagonal, unionOf, unorientOffset, type Direction, type Orientation, type Point, type Rect, type TextAnchor } from "./geometry"
+import { DIR, framePoint, objectRect, orientationOf, orientPin, standsOnItsDiagonal, unionOf, unorientOffset, type Direction, type Orientation, type Point, type Rect, type TextAnchor } from "./geometry"
 import { getDef } from "./registry"
 import type { BodyShape, ComponentDef, PlacedObject } from "./types"
 
@@ -16,6 +16,7 @@ const KEYS: readonly FieldKey[] = ["ref", "value"]
 const FIELD_TEXT = /\{(ref|value)\}/
 const DEFAULT_SIZE = 0.4
 const FIELD_GAP = 0.1
+const DRAWN_BEYOND_THE_BODY = 16
 const LINE_GAP = 0.05
 const WIDE = 3
 
@@ -273,6 +274,12 @@ export function placedFields(object: PlacedObject, grid: number, def: ComponentD
   })
   placedCache.set(object, { grid, def, fields })
   return fields
+}
+
+export function drawnReach(object: PlacedObject, grid: number, def?: ComponentDef): Rect {
+  const { x, y, w, h } = unionOf([objectRect(object, grid), ...placedFields(object, grid, def).map((field) => field.box)])
+  const beyond = DRAWN_BEYOND_THE_BODY * grid
+  return { x: x - beyond, y: y - beyond, w: w + 2 * beyond, h: h + 2 * beyond }
 }
 
 export function withFieldAt(object: PlacedObject, key: FieldKey, at: Point, grid: number, def: ComponentDef, anchor: TextAnchor = "middle"): PlacedObject {

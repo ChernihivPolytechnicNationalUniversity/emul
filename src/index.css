@@ -310,6 +310,10 @@
   opacity: 0.22;
 }
 
+[data-body][data-out-of-sight]:not([data-moved], :focus-within) {
+  content-visibility: hidden;
+}
+
 [data-slot="dot-field-content"][data-view-moving] g[mask="url(#field-body-mask)"],
 [data-slot="dot-field-content"][data-dragging] g[mask="url(#field-body-mask)"] {
   mask: none;
