@@ -3,7 +3,7 @@ title: "Op amp"
 description: "Ideal op amp in εmul: the textbook amplifier with gain, bandwidth, slew rate, offset, swing, current limit and supply rating set in the inspector."
 part: opamp-generic
 notParts: [diode]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -64,7 +64,7 @@ The ideal amplifier is the one the formulas describe. Its inputs take any voltag
 
 - **Gain and bandwidth.** Open-loop gain 120 dB (a million) and gain-bandwidth 10 MHz by default. A circuit with gain 10 stays flat to about 1 MHz, far above anything a 20 µs step can show, so by default bandwidth does not matter. Lower GBW to make it matter.
 - **Slew rate.** 10 V/µs by default. εmul steps time in 20 µs, so the limit is 200 V a step: it never matters unless you set a much lower slew rate.
-- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle. The response comes out a few percent low near the corner: about 2.5 % at 900 Hz in the third example below.
+- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle. The response comes out a few percent low near the corner: almost 3 % at 900 Hz in the third example below.
 - **Offset and bias.** 0 V of input offset by default. When set, it acts as if in series with +. The inputs draw no current, and there is no input resistance between them.
 - **Output swing.** With the swing at 0 V the unloaded output reaches V+ and V− exactly. The 10 Ω output resistance makes it sag under load. A swing of 1.5 V makes it stop 1.5 V short of each rail, on both.
 - **Current limit.** The output sources and sinks up to 40 mA by default, set with one figure for both directions. Beyond that it holds that current and its voltage gives way.
@@ -109,5 +109,5 @@ $$
 </Example>
 
 <Example id="opamp-generic-gain-bandwidth" title="One property changed: GBW of 10 kHz narrows the band">
-The circuit is the inverting amplifier of the first example, with G1 now an [AC source](part:ac-source) of 0.5 V RMS at 900 Hz. Only one thing differs from the default: the GBW of U1, set to 10 kHz in the inspector instead of 10 MHz. With the default, PV2 would read 5.00 V, the full gain of 10. Here the signal sees a noise gain of $1 + 100/10 = 11$, so the corner is $f_c = 10\ \text{kHz} / 11 \approx 909\ \text{Hz}$, and at 900 Hz PV2 reads about 3.46 V, 3 dB below 5 V. PV3 on the − input reads 311 mV instead of a few microvolts: with the gain this low the virtual ground is no longer so good. At 90 Hz the same circuit gives 4.97 V; at 9 kHz it gives 0.50 V, a gain of 1. Nothing else changed, so any such loss is the GBW.
+The circuit is the inverting amplifier of the first example, with G1 now an [AC source](part:ac-source) of 0.5 V RMS at 900 Hz. Only one thing differs from the default: the GBW of U1, set to 10 kHz in the inspector instead of 10 MHz. With the default, PV2 would read 5.00 V, the full gain of 10. Here the signal sees a noise gain of $1 + 100/10 = 11$, so the corner is $f_c = 10\ \text{kHz} / 11 \approx 909\ \text{Hz}$, and at 900 Hz PV2 reads about 3.46 V, 3 dB below 5 V. PV3 on the − input reads 311 mV instead of a few microvolts: with the gain this low the virtual ground is no longer so good. At 90 Hz the same circuit gives 4.98 V; at 9 kHz it gives 0.50 V, a gain of 1. Nothing else changed, so any such loss is the GBW.
 </Example>
