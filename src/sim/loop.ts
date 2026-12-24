@@ -105,7 +105,7 @@ type AnalogEdge = { time: number; inst: McuInstance; key: number; drive: GpioSta
 const presetTiming = () => (globalThis as { __emulTiming?: TimingSettings }).__emulTiming
 
 /** What can end an adaptive step, in the order `solveWindow` weighs them (`SimLoop.stepReasons`). */
-const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part"]
+const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part", "part's planned drive"]
 
 /** What a pad drives after an exact-time edge: the core's own word for it when it gave one, else read off the level and pull. */
 function edgeDrive(e: { level: boolean | null; pull?: boolean; drive?: GpioState }): GpioState {
@@ -3485,7 +3485,6 @@ export class SimLoop {
         if (this.digitalNets.size) this.refreshReleased(engine, engine.time)
         end = this.runCores(engine, active, coupled, end, quiet > this.precision.lead)
         const refresh = this.padRefresh(mcus, end - engine.time)
-        this.releaseDeferred(end)
         const taken = this.solveWindow(engine, end, read, refresh)
         steps += Math.abs(taken)
         if (taken < 0) return steps
@@ -3603,6 +3602,8 @@ export class SimLoop {
     let fresh = refresh
     while (end - engine.time > ADAPTIVE_MIN_STEP / 2) {
       const t = engine.time
+      this.digitalNow = t
+      this.releaseDeferred(t)
       if (this.applyAnalogEdges(t + p.gap)) fresh = true
       this.serviceTerminals(t)
       const h = engine.proposedStep
@@ -3620,6 +3621,7 @@ export class SimLoop {
       bounds[6] = t + ADAPTIVE_MAX_STEP
       bounds[7] = t + engine.sourceStep()
       bounds[8] = this.analogFed ? t + p.lead : Infinity
+      bounds[9] = this.nextDeferred()
       let stop = Infinity
       let reason = 0
       for (let k = 0; k < bounds.length; k++)
@@ -3628,6 +3630,7 @@ export class SimLoop {
           reason = k
         }
       if (stop < t + leastStep(t)) stop = t + leastStep(t)
+      this.digitalNow = stop
       // A part's clock for this step: just short of its end, where its next event would be (a
       // light works out each output's on-share of the step coming). Never back: after a step the
       // engine cut short the parts stay at the end they were read for, which no event of theirs
@@ -3656,7 +3659,7 @@ export class SimLoop {
       // Land on the instant itself, whatever the sum of the spans rounded to; a step the engine
       // cut short after a change ends where it says.
       const short = taken < stop - t - ADAPTIVE_MIN_STEP
-      if (short) stop = Math.max(t + taken, t + leastStep(t))
+      if (short) this.digitalNow = stop = Math.max(t + taken, t + leastStep(t))
       engine.time = stop
       steps++
       if (this.stepReasons) {

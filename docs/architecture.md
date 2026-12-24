@@ -601,7 +601,8 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
   short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
   parts the level at the instant the node crossed the threshold, read off the step it crossed in,
-  and while a part listens on one the steps are kept to `precision.lead`; a pulse source driving
+  and while a part listens on one the steps are kept to `precision.lead`; a drive a part has planned (an echo, a 1-Wire slave's hold)
+  ends a step and reaches the circuit at its own time, however long the window; a pulse source driving
   a part's net ends a window on each edge, since a part takes an edge as it comes where a core
   schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
   the instant it lets go) and is read against the circuit at a window's start, as the fixed step

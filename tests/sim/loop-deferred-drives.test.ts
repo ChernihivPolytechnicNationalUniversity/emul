@@ -71,45 +71,63 @@ class Slave extends TestPart {
   }
 }
 
-describe("deferred part drives", () => {
-  it("a slave's hold outlasts the master's release", () => {
-    const { doc, place, wire } = builder(GRID)
-    const a = place("eeprom-24c", 10, 10, { value: "24C02" })
-    const b = place("eeprom-24c", 30, 10, { value: "24C02" })
-    const rail = place("supply", 20, 0, { value: "+3V3", voltage: "3.3 V" })
-    const r = place("resistor", 20, 4, { value: "4.7 kΩ", power: "0.25" }, 90)
-    const gnd = place("ground", 20, 20)
-    wire(a, "SDA", b, "SDA")
-    wire(rail, "V", r, "1")
-    wire(r, "2", a, "SDA")
-    for (const x of [a, b]) {
-      wire(rail, "V", x, "VCC")
-      wire(x, "GND", gnd, "GND")
-    }
-    const master = new Master(a.id)
-    const slave = new Slave(b.id)
-    overrides.set(a.id, master)
-    overrides.set(b.id, slave)
+const TIMINGS = [{ mode: "fixed", precision: 1 }, { mode: "adaptive", precision: 1 }] as const
 
-    const loop = new SimLoop()
-    loop.setDoc(doc)
-    loop.setParts(doc.parts)
-    loop.setProbes([{ id: "sda", a: pinKey(a.id, "SDA"), b: null }])
-    loop.setLogic(true)
-    loop.setRunning(true)
-    const store = new LogicStore()
-    for (let clock = 0; clock <= 3; clock += 0.25) {
-      loop.advance(clock)
-      const s = loop.snapshot()!
-      if (s.logic) store.push(s.logic, s.traceProbes)
-    }
-    const e = store.edges("sda")!
-    const edges = Array.from({ length: e.count }, (_, i) => ({ t: e.times[i], level: e.levels[i] === 1 }))
+function sharedLine(timing: (typeof TIMINGS)[number], lineCapacitance?: string) {
+  const { doc, place, wire } = builder(GRID)
+  const a = place("eeprom-24c", 10, 10, { value: "24C02" })
+  const b = place("eeprom-24c", 30, 10, { value: "24C02" })
+  const rail = place("supply", 20, 0, { value: "+3V3", voltage: "3.3 V" })
+  const r = place("resistor", 20, 4, { value: "4.7 kΩ", power: "0.25" }, 90)
+  const gnd = place("ground", 20, 20)
+  wire(a, "SDA", b, "SDA")
+  wire(rail, "V", r, "1")
+  wire(r, "2", a, "SDA")
+  for (const x of [a, b]) {
+    wire(rail, "V", x, "VCC")
+    wire(x, "GND", gnd, "GND")
+  }
+  if (lineCapacitance) {
+    const c = place("capacitor", 40, 26, { value: lineCapacitance, vmax: "16 V" })
+    wire(c, "1", a, "SDA")
+    wire(c, "2", gnd, "GND")
+  }
+  const master = new Master(a.id)
+  const slave = new Slave(b.id)
+  overrides.set(a.id, master)
+  overrides.set(b.id, slave)
+
+  const loop = new SimLoop()
+  loop.setTiming(timing)
+  loop.setDoc(doc)
+  loop.setParts(doc.parts)
+  loop.setProbes([{ id: "sda", a: pinKey(a.id, "SDA"), b: null }])
+  loop.setLogic(true)
+  loop.setRunning(true)
+  const store = new LogicStore()
+  for (let clock = 0; clock <= 3; clock += 0.25) {
+    loop.advance(clock)
+    const s = loop.snapshot()!
+    if (s.logic) store.push(s.logic, s.traceProbes)
+  }
+  const e = store.edges("sda")!
+  const edges = Array.from({ length: e.count }, (_, i) => ({ t: e.times[i], level: e.levels[i] === 1 }))
+  return { master, edges }
+}
+
+describe.each(TIMINGS)("deferred part drives, $mode timing", (timing) => {
+  it("a slave's hold outlasts the master's release", () => {
+    const { master, edges } = sharedLine(timing)
     const fall = edges.find((x) => !x.level)
     const rise = edges.find((x) => x.level && fall && x.t > fall.t)
     expect(fall, "the line went low").toBeDefined()
     expect(master.releasedAt - master.pulledAt, "the master lets go a step later, well before 60 µs").toBeLessThan(40e-6)
     expect(rise, "the line came back").toBeDefined()
     expect((rise!.t - fall!.t) * 1e6, "high again when the slave lets go").toBeNear(60, 0.01)
+  })
+  it("a line let go into a capacitor rises once", () => {
+    const { edges } = sharedLine(timing, "22 nF")
+    const pulled = edges.findIndex((x) => !x.level && x.t > 0.5e-3)
+    expect(edges.slice(pulled).map((x) => x.level), "the pull and one rise after it").toEqual([false, true])
   })
 })

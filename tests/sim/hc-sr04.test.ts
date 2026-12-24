@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState } from "@/schematic/types"
 import { LogicStore } from "@/components/logic/logic-store"
+import { Engine } from "@/sim/engine"
 import { SimLoop } from "@/sim/loop"
-import { HCSR04, HCSR04_AIR, HCSR04_TARGET, HcSr04, SONARS, usPerCm, type HcSr04Snapshot } from "@/sim/hcsr04"
+import { HCSR04, HCSR04_AIR, HCSR04_TARGET, HcSr04, SONARS, hcSr04EchoWidth, usPerCm, type HcSr04Snapshot } from "@/sim/hcsr04"
 import { UartReceiver, encodeFrame, uartFormat } from "@/sim/uart-frame"
 
 function powered(vcc = 5) {
@@ -143,6 +144,43 @@ function bench(target: PartState, trig = "12 us") {
   }
   return { loop, sensor, doc, run, pulses }
 }
+
+describe.each(["fixed", "adaptive"] as const)("the ECHO pin's voltage in %s timing", (mode) => {
+  it.each([5, 20, 50])("rises and falls at the echo's own times, the bench called every %i ms", (callEveryMs) => {
+    const { doc, place, wire } = builder(GRID)
+    const vcc = place("dc-source", 0, 0, { value: "5 V", rint: "0.1 Ω", imax: "1 A" })
+    const sensor = place("hc-sr04", 14, 0)
+    const gnd = place("ground", 4, 20)
+    const pulse = place("pulse-source", 8, 12, { high: "5 V", low: "0 V", freq: "20 Hz", width: "20 us", rint: "25 Ω" })
+    const r = place("resistor", 60, 10, { value: "10 kΩ", power: "0.25" })
+    const c = place("capacitor", 70, 10, { value: "1 µF", vmax: "16 V" })
+    wire(vcc, "+", sensor, "VCC")
+    wire(vcc, "-", gnd, "GND")
+    wire(sensor, "GND", gnd, "GND")
+    wire(pulse, "+", sensor, "TRIG")
+    wire(pulse, "-", gnd, "GND")
+    wire(sensor, "ECHO", r, "1")
+    wire(r, "2", c, "1")
+    wire(c, "2", gnd, "GND")
+    const loop = new SimLoop()
+    loop.setTiming({ mode, precision: 1 })
+    loop.setDoc(doc)
+    loop.setParts(doc.parts)
+    loop.setRunning(true)
+    loop.advance(0)
+    let peak = 0
+    const step = Engine.prototype.step
+    const watched = vi.spyOn(Engine.prototype, "step").mockImplementation(function (this: Engine, ...args) {
+      const took = step.apply(this, args)
+      peak = Math.max(peak, this.v[this.net.pinNet.get(pinKey(c.id, "1"))!])
+      return took
+    })
+    for (let ms = callEveryMs; ms <= 200; ms += callEveryMs) loop.advance(ms)
+    watched.mockRestore()
+    const width = hcSr04EchoWidth({ cm: 100, present: true })
+    expect(peak, "what the echo charges 10 kΩ and 1 µF to").toBeNear(4.99 * (1 - Math.exp(-width / 10e-3)), 0.04)
+  })
+})
 
 describe("HC-SR04 on the bench", () => {
   it("answers each trigger with an ECHO as wide as the distance", () => {
