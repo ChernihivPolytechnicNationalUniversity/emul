@@ -345,7 +345,11 @@ export default function App() {
     const { target } = project
     track("project-import", { kind: "cube", chip: target ?? "unsupported" })
     if (!target) return void toast.error(unsupportedChip(project).title, { description: unsupportedChip(project).description })
-    const { doc, board } = cubeBench({ ...project, target }, GRID)
+    const bench = await cubeBench({ ...project, target }, GRID).catch((e: Error) => {
+      toast.error("Cannot open project", { description: e.message })
+    })
+    if (!bench) return
+    const { doc, board } = bench
     await projects.create(project.name, doc)
     field.current?.openCode(board.props!.ref!)
     toast.success(`Opened ${project.name}`, { description: [`${project.files.length} files.`, ...importNotes(project, target)].join(" ") })

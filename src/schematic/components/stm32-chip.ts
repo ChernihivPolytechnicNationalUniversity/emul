@@ -1,6 +1,6 @@
 import { STM32F401CC, STM32F401CE, STM32F405RG, STM32F407VG, STM32F411CE, STM32F429ZI, STM32F746IG, type ChipElectrical, type ChipProfile } from "@/mcu/chip"
 import { ChipIcon } from "../icons"
-import { mcuModel } from "../mcu-model"
+import { mcuModel, withPadClasses } from "../mcu-model"
 import { mcuSymbol } from "../ic-symbol"
 import type { ComponentDef, Element, PinKind } from "../types"
 import { DOCS } from "../datasheets/docs"
@@ -111,7 +111,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
   // "SRAM" as the datasheet counts it: system RAM plus CCM/DTCM, without the ITCM-RAM.
   const ram = chip.memory.filter((m) => m.kind === "ram" && m.name !== "ITCM").reduce((s, m) => s + m.size, 0)
   const kb = (bytes: number) => (bytes >= 1 << 20 ? `${bytes >> 20} MB` : `${bytes >> 10} KB`)
-  return {
+  return withPadClasses({
     id: chip.id,
     name: chip.name.replace(/[TU]6$/, ""),
     description,
@@ -133,7 +133,7 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
       ...absoluteMaximum(e),
       // Source (in the datasheet record): pkg.source
     },
-  }
+  })
 }
 
 // --- packages ------------------------------------------------------------------------------

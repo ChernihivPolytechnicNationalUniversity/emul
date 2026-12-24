@@ -1,7 +1,7 @@
 import { createRoot, type Root } from "react-dom/client"
 import { flushSync } from "react-dom"
 import { bodyCentre, orientationOf, type Rect } from "@/schematic/geometry"
-import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { boardLayoutOf } from "@/schematic/boards/seal"
 import { faceOffset } from "@/schematic/boards/mirror"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { withSettings } from "@/schematic/part-settings"

@@ -53,7 +53,7 @@ function classify(el: Pad, pad: string, classes: PadClasses): Pad {
   }
 }
 
-export function withPadClasses(def: ComponentDef): ComponentDef {
+export function withPadClasses<T extends Pick<ComponentDef, "chip" | "model" | "pins">>(def: T): T {
   const classes = def.chip ? chipById(def.chip)?.electrical.pads : undefined
   if (!classes || !def.model) return def
   const padOf = (node: NodeRef) => (node.startsWith("$") ? node.slice(1) : def.pins.find((p) => p.id === node)?.mcu)

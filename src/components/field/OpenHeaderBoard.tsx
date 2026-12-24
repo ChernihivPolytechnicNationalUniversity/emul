@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { BoardPreview } from "@/docs/BoardAssembly"
 import { layouts } from "@/schematic/boards/layouts"
-import { assemblyHeader } from "@/schematic/boards/model"
+import { assemblyHeader } from "@/schematic/boards/headers"
 import { open746ic } from "@/schematic/components/open746i-c"
 import type { HeaderPin } from "@/schematic/pin-header"
 import { PinHeader } from "./PinHeader"

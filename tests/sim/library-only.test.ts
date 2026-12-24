@@ -215,6 +215,17 @@ describe("a board or a module comes from a registered layout", () => {
     expect(() => admitDef({ ...make(),...extra })).toThrow(/boardDef/)
   })
 
+  it.each<[string,Record<string,unknown>]>([
+    ["a readout",{ meter: { x: 1,y: 1,read: "voltage",unit: "V" } }],
+    ["a chip symbol and its pin numbers",{ ic: getDef("atmega328p")!.ic }],
+    ["its own body",{ body: [{ type: "path",d: "M0 0h9" }] }],
+    ["a size",{ width: 9 }],
+    ["header pads of its own",{ assembly: { headers: {} } }],
+    ["a drawing nobody has thought of yet",{ hologram: true }],
+  ])("nor given %s in the specification it is built from",(_,extra) => {
+    expect(() => make(undefined,{ ...boardSpecOf(nano)!,...extra } as BoardSpec)).toThrow(new RegExp(`arduino-nano may not state its ${Object.keys(extra)[0]}`))
+  })
+
   it("while a datasheet may be attached later, and no other key", () => {
     const late = make()
     late.datasheet = { ...late.datasheet } as ComponentDef["datasheet"]

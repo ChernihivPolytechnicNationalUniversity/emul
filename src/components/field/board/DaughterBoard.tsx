@@ -6,7 +6,7 @@ import { contactPitch, padsOpacity } from "./board-scale"
 import { MODULE_COLUMNS, MODULE_MM } from "@/schematic/boards/core-module"
 import { pcb, roundedBox } from "@/schematic/pcb"
 import { orientHeader, type Header, type HeaderRotation } from "@/schematic/pin-header"
-import { coreBoot, type Daughter } from "@/schematic/boards/model"
+import { coreBoot, type Daughter } from "@/schematic/boards/layout"
 
 const { w,h } = MODULE_MM
 const core = pcb(w,h,[],roundedBox(w,h,.6))

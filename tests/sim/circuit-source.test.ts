@@ -103,17 +103,33 @@ describe("every example passes the gate and is drawn as declared", () => {
 })
 
 describe("the start of the page", () => {
-  it("loads the circuits' code without any part file or board drawing", () => {
+  const loadedFrom = (entry: string) => {
     const seen = new Set<string>()
     const visit = (path: string) => {
-      const file = [`${path}.ts`, `${path}.tsx`, `${path}/index.ts`, `${path}/index.tsx`].find((f) => existsSync(f))
+      const file = [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`, `${path}/index.tsx`].find((f) => /\.tsx?$/.test(f) && existsSync(f))
       if (!file || seen.has(file)) return
       seen.add(file)
       loadedAtOnce(file, readFileSync(file, "utf8")).forEach(visit)
     }
-    visit("src/schematic/examples")
+    visit(entry)
+    return seen
+  }
+
+  it("loads the circuits' code without any part file or board drawing", () => {
+    const seen = loadedFrom("src/schematic/examples")
     expect(seen).toContain("src/schematic/code/draw.ts")
     expect([...seen].filter((f) => /^src\/schematic\/(components|boards)\//.test(f)).sort(), "seal.ts is the registry's check of a loaded board, admission.ts its lists of part names; neither draws anything").toEqual(["src/schematic/boards/admission.ts", "src/schematic/boards/seal.ts"])
     expect(seen).not.toContain("src/schematic/code/part-pins.gen.ts")
+  })
+
+  it("draws the field without the definition or the layout of any board, module or part", () => {
+    const boardFiles = readdirSync("src/schematic/boards").filter((f) => f.endsWith(".ts")).map((f) => `src/schematic/boards/${f}`)
+    const definesParts = (f: string) => f.startsWith("src/schematic/components/")
+    const laysOut = (f: string) => f.startsWith("src/schematic/boards/modules/") || boardFiles.includes(f) && /\breadLayout\(/.test(readFileSync(f, "utf8")) && !["model.ts", "layout.ts"].some((name) => f.endsWith(`/${name}`))
+    expect(boardFiles.filter(laysOut).length, "the check knows a board's layout when it sees one").toBeGreaterThanOrEqual(8)
+    const seen = loadedFrom("src/main")
+    for (const file of ["src/App.tsx", "src/components/field/board/BoardFace.tsx", "src/schematic/registry.ts"]) expect(seen).toContain(file)
+    expect([...seen].filter((f) => definesParts(f) || laysOut(f)).sort()).toEqual([])
+    for (const catalogue of ["model", "layouts", "module-layouts", "pin-header-catalogue"]) expect.soft(seen, catalogue).not.toContain(`src/schematic/boards/${catalogue}.ts`)
   })
 })

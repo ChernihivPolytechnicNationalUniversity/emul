@@ -5,7 +5,7 @@ import type { HeaderRotation } from "@/schematic/pin-header"
 import type { PinDef } from "@/schematic/types"
 import { Pin } from "./Pin"
 import { fieldDetail } from "./detail"
-import { ribbon } from "@/schematic/boards/temporary-ribbon"
+import { ribbonOn } from "@/schematic/boards/temporary-ribbon"
 
 type Props = {
   pins: readonly PinDef[]
@@ -19,6 +19,7 @@ type Props = {
 
 export function TemporaryRibbon({ pins, selected, onSelect, contacts = true, px, rotation, mirror }: Props) {
   const { labels } = fieldDetail(PITCH,px,1)
+  const ribbon = ribbonOn(pins)
   const angle = placedText("middle",0,{ rotation, mirror: false }).angle - rotation
   const across = (x: number) => mirror ? 2*ribbon.x-x : x
   const ordered = pins.toSorted((a,b) => a.connectorPin! - b.connectorPin!)

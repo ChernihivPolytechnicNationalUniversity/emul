@@ -301,6 +301,14 @@ describe("only the gate makes a board", () => {
     expect(Object.isFrozen(given)).toBe(false)
   })
 
+  it.each(allDefs().map(def => [def.id,def] as const))("%s is in the registry exactly as it was admitted",(id,def) => {
+    expect(admitDef(def)).toBe(def)
+    if (!placedParts.includes(id)) return
+    expect(Object.isFrozen(def.model)).toBe(true)
+    expect(() => def.model!.push(def.model![0])).toThrow(TypeError)
+    for (const element of def.model!) expect.soft(Object.isFrozen(element),element.kind).toBe(true)
+  })
+
   it("covers every board in the registry", () => {
     const boards = allDefs().filter(d => d.category === "boards" || d.board)
     expect(boards).toHaveLength(10)
@@ -311,6 +319,6 @@ describe("only the gate makes a board", () => {
     const root = new URL("../../src/",import.meta.url)
     const using = readdirSync(root,{ recursive: true,encoding: "utf8" }).filter(f => /\.tsx?$/.test(f) && /\bsealBoard\b/.test(readFileSync(new URL(f,root),"utf8")))
     expect(using.map(f => f.replaceAll("\\","/")).sort()).toEqual(["schematic/boards/board-def.ts","schematic/boards/seal.ts"])
-    expect(readFileSync(new URL("schematic/registry.ts",root),"utf8")).toMatch(/withPadClasses\(admitDef\(def\)\)/)
+    expect(readFileSync(new URL("schematic/registry.ts",root),"utf8")).toMatch(/byId\.set\(def\.id, admitDef\(def\)\)/)
   })
 })

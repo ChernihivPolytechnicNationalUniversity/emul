@@ -1,4 +1,5 @@
 import { addressableLeds } from "@/schematic/addressable-led"
+import { withPadClasses } from "@/schematic/mcu-model"
 import { jumperLayout, jumperPatterns, POST_NAME_MM, postLegends } from "@/schematic/jumper"
 import { headerNameReach } from "@/schematic/pin-header"
 import { PIN_NAME_CELLS, PIN_NAME_OFFSET_CELLS, PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
@@ -31,13 +32,21 @@ export type BoardPart =
 
 export type Footprint = { orientation: "Horizontal" | "Vertical"; rows: readonly (readonly (number | string)[])[]; ribbon?: true }
 
-export type BoardSpec = Omit<ComponentDef, "width" | "height" | "body" | "pins" | "parts" | "board" | "assembly"> & {
+const electricalKeys = [
+  "id","name","retired","description","category","keywords","icon","prefix","defaults","noCopy","derive","fields","bounces","model","hideIdle",
+  "pinsAreSockets","chip","onboardBuses","analyser","nativeUsb","mcuPower","mcuReset","mcuBoot0","mcuProgramBoot","mcuVbat","mcuVref","mcuVdda",
+  "mcuClocks","mcuMemory","panel","info","datasheet",
+] as const satisfies readonly (keyof ComponentDef)[]
+
+export type BoardSpec = Pick<ComponentDef, typeof electricalKeys[number]> & {
   board?: BoardCard
   headers: Record<string, Footprint>
   pins: BoardPin[]
   parts: BoardPart[]
   soon?: string[]
 }
+
+const specKeys: ReadonlySet<string> = new Set<keyof BoardSpec>([...electricalKeys,"board","headers","pins","parts","soon"])
 
 export const vertical = (...rows: Footprint["rows"]): Footprint => ({ orientation: "Vertical", rows })
 export const horizontal = (...rows: Footprint["rows"]): Footprint => ({ orientation: "Horizontal", rows })
@@ -288,9 +297,11 @@ function printedNumbers(layout: BoardLayout, { pins }: BoardSpec) {
 
 export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
   if (!cameFromReader(layout)) throw Error("The layout of "+spec.id+" must come from readLayout, unchanged")
+  const stated = Object.keys(spec).find(key => !specKeys.has(key))
+  if (stated) throw Error(`${spec.id} may not state its ${stated}: what the field draws of a board comes from its layout`)
   const { headers, soon: _soon, board, ...electrical } = spec
   if (electrical.category === "boards" && !board) throw Error(spec.id+" needs its board card")
   const placed = { ...electrical, ...placeBoard(layout,spec), body: [], assembly: { headers: padsOf(spec,headers), ...printedNumbers(layout,spec) } }
   const reference: BodyShape[] = board ? [] : [{ type: "text", x: placed.width/2, y: Math.min(0,cells(-frameOrigin(layout).y))-.25, text: "{ref}", size: .3, muted: true }]
-  return sealBoard({ ...placed, body: [...boardSilhouette(layout,placed),...reference] },board,layout,spec,nameReach(layout))
+  return sealBoard(withPadClasses({ ...placed, body: [...boardSilhouette(layout,placed),...reference] }),board,layout,spec,nameReach(layout))
 }

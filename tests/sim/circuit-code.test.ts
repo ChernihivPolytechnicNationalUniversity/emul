@@ -181,6 +181,62 @@ const twoDividers = () => circuit("two dividers", (c) => {
   c.wire(load.pin("2"), right.tap)
 })
 
+describe("a part without a name takes the next free designator", () => {
+  const refs = (write: (c: Circuit) => void) => circuit("names", write).parts.map((p) => p.ref)
+  const loose = (c: Circuit, at: number, ref?: string) => {
+    const r = c.part("resistor", { at: [0, at * 4], ...(ref && { ref }) })
+    c.free(r.pin("1"), r.pin("2"))
+    return r
+  }
+
+  it("past a name given before it", () => {
+    expect(refs((c) => { loose(c, 0, "R1"); loose(c, 1); loose(c, 2, "R3"); loose(c, 3) })).toEqual(["R1", "R2", "R3", "R4"])
+  })
+
+  it("past a name given after it, with its wires and nets following", () => {
+    const design = circuit("names", (c) => {
+      const [a, b, named] = [c.part("resistor", { at: [0, 0] }), c.part("resistor", { at: [8, 0] }), c.part("led", { ref: "R1", at: [16, 0] })]
+      c.chain(a.pin("2"), b.pin("1"))
+      c.wire(b.pin("2"), named.pin("A"), [{ x: c.cell(named.pin("A"))[0] - 1 }])
+      c.net("middle", a.pin("2"))
+      c.free(a.pin("1"), named.pin("K"))
+    })
+    expect(design.parts.map((p) => `${p.ref} ${p.def}`)).toEqual(["R2 resistor", "R3 resistor", "R1 led"])
+    expect(design.links.map(({ from }) => from)).toEqual([pin("R2", "2"), pin("R3", "2")])
+    expect(design.nets).toEqual([{ name: "middle", ends: [pin("R2", "2")] }])
+    expect(draw(design, GRID).objects.map((o) => o.props?.ref)).toEqual(["R2", "R3", "R1"])
+  })
+
+  it("past the names of nodes, modules and parts inside a module alike", () => {
+    const pair = module({
+      name: "pair", settings: {}, ports: { end: port.optional(port.signal) },
+      build(c) {
+        loose(c, 0)
+        loose(c, 1, "R1")
+        const node = c.node(9, 9)
+        const [p, q] = [c.part("resistor", { at: [10, 0] }), c.part("resistor", { at: [10, 4] })]
+        c.wire(p.pin("1"), node)
+        c.wire(node, q.pin("1"))
+        c.free(p.pin("2"), q.pin("2"))
+        return { end: p.pin("1") }
+      },
+    })
+    const design = circuit("names", (c) => {
+      c.use(pair, { at: [0, 0] })
+      loose(c, 10, "pair1")
+      loose(c, 11, "pair2.N1")
+    })
+    expect(design.modules.map((m) => m.ref)).toEqual(["pair2"])
+    expect(design.nodes.map((n) => n.id)).toEqual(["pair2.N2"])
+    expect(design.parts.map((p) => p.ref)).toEqual(["pair2.R2", "pair2.R1", "pair2.R3", "pair2.R4", "pair1", "pair2.N1"])
+  })
+
+  it("while a name given twice, or copied from an automatic one, is still refused", () => {
+    expect(() => refs((c) => { loose(c, 0, "R1"); loose(c, 1, "R1") })).toThrow("R1: is used twice [duplicate-name]")
+    expect(() => refs((c) => { loose(c, 1, loose(c, 0).ref) })).toThrow("is used twice [duplicate-name]")
+  })
+})
+
 describe("a module is a function that returns its ports", () => {
   it("gives every part a name with its path, so two copies never meet", () => {
     const refs = twoDividers().parts.map((p) => p.ref)

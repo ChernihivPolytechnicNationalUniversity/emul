@@ -1,7 +1,6 @@
 import type { CatalogueEntry, ComponentDef, HdlModule, PartDef, PartState, PinDef, PinRef, PlacedObject } from "./types"
 import { admitDef } from "./boards/seal"
 import { hdlDef } from "./hdl"
-import { withPadClasses } from "./mcu-model"
 import * as ICONS from "./icons"
 import type { Icon } from "./icons"
 import { CATALOGUE } from "./catalogue.gen"
@@ -69,7 +68,7 @@ function loadFile(file: string): Promise<void> {
   if (!pending) {
     const load = PART_FILES[file]
     pending = load().then(({ defs }) => {
-      for (const def of defs) byId.set(def.id, withPadClasses(admitDef(def)))
+      for (const def of defs) byId.set(def.id, admitDef(def))
       loaded.push(file)
       defsVersion++
       for (const l of defListeners) l()

@@ -61,14 +61,52 @@ function railName(volts: number): string {
 
 type Draft = { -readonly [K in keyof Omit<Design, "version" | "name" | "library">]: Design[K][number][] }
 
+class NameGivenLater extends Error {}
+
+const MOST_RESTARTS = 100
+
+class Designators {
+  private readonly late = new Map<number, string>()
+  private readonly given = new Set<string>()
+  private readonly automatic = new Set<string>()
+  private givenSoFar = 0
+  private restarts = 0
+
+  startAgain() {
+    this.given.clear()
+    this.automatic.clear()
+    this.givenSoFar = 0
+    for (const name of this.late.values()) this.given.add(name)
+  }
+
+  give(name: string) {
+    const nth = this.givenSoFar++
+    if (this.automatic.has(name) && this.restarts < MOST_RESTARTS) {
+      this.restarts++
+      this.late.set(nth, name)
+      throw new NameGivenLater(name)
+    }
+    this.given.add(name)
+    return name
+  }
+
+  take(name: string) {
+    if (this.given.has(name)) return false
+    this.automatic.add(name)
+    return true
+  }
+}
+
 export class Circuit {
   private readonly draft: Draft
+  private readonly names: Designators
   private readonly path: string
   private readonly origin: Cell
   private readonly counts = new Map<string, number>()
 
-  constructor(draft: Draft, path = "", origin: Cell = [0, 0]) {
+  constructor(draft: Draft, names: Designators, path = "", origin: Cell = [0, 0]) {
     this.draft = draft
+    this.names = names
     this.path = path
     this.origin = origin
   }
@@ -78,13 +116,16 @@ export class Circuit {
   private outside = ([x, y]: Cell): Cell => [x - this.origin[0], y - this.origin[1]]
 
   private numbered(prefix: string) {
-    const next = (this.counts.get(prefix) ?? 0) + 1
+    let next = this.counts.get(prefix) ?? 0
+    let name
+    do name = `${this.path}${prefix}${++next}`
+    while (!this.names.take(name))
     this.counts.set(prefix, next)
-    return `${this.path}${prefix}${next}`
+    return name
   }
 
   part<D extends PartName | (string & {})>(def: D, { ref, at, labels, ...placement }: Placement): Part<D> {
-    const name = ref === undefined ? this.numbered(getMeta(def)?.prefix ?? def) : this.path + ref
+    const name = ref === undefined ? this.numbered(getMeta(def)?.prefix ?? def) : this.names.give(this.path + ref)
     const shifted = labels && Object.fromEntries(Object.entries(labels).map(([key, [x, y, anchor]]) => [key, anchor ? [...this.inside([x, y]), anchor] : this.inside([x, y])]))
     this.draft.parts.push({ ref: name, def, at: this.inside(at), ...placement, ...(shifted && { labels: shifted }) })
     const pin = (wanted: string): PinEnd => {
@@ -162,8 +203,8 @@ export class Circuit {
   }
 
   use<P extends string, S extends Readonly<Record<string, string | number | boolean>>>(used: Module<P, S>, { ref, at, settings }: { ref?: string; at: Cell; settings?: Partial<S> }): Ports<P> {
-    const name = ref === undefined ? this.numbered(used.name) : this.path + ref
-    const ends = used.build(new Circuit(this.draft, `${name}.`, this.inside(at)), { ...used.settings, ...settings })
+    const name = ref === undefined ? this.numbered(used.name) : this.names.give(this.path + ref)
+    const ends = used.build(new Circuit(this.draft, this.names, `${name}.`, this.inside(at)), { ...used.settings, ...settings })
     const ports = Object.fromEntries((Object.keys(used.ports) as P[]).map((key): [string, DesignPort] => [key, { ...used.ports[key], end: ends[key] }]))
     this.draft.modules.push({ ref: name, module: used.name, ports })
     return ends
@@ -171,8 +212,17 @@ export class Circuit {
 }
 
 export function circuit(name: string, build: (circuit: Circuit) => void, library?: readonly HdlModule[]): CheckedDesign {
-  const draft: Draft = { parts: [], nodes: [], links: [], nets: [], free: [], modules: [] }
-  withLibrary(library as Parameters<typeof withLibrary>[0], () => build(new Circuit(draft)))
-  return readDesign({ version: 1, name, ...draft, ...(library && { library }) })
+  const names = new Designators()
+  for (;;) {
+    const draft: Draft = { parts: [], nodes: [], links: [], nets: [], free: [], modules: [] }
+    names.startAgain()
+    try {
+      withLibrary(library as Parameters<typeof withLibrary>[0], () => build(new Circuit(draft, names)))
+    } catch (e) {
+      if (e instanceof NameGivenLater) continue
+      throw e
+    }
+    return readDesign({ version: 1, name, ...draft, ...(library && { library }) })
+  }
 }
 

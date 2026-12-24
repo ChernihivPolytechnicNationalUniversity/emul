@@ -2,7 +2,7 @@ import { SOURCE_LIMITS, STM32_TARGETS, sourcePath, type SourceFile, type Stm32Ta
 import { chipById } from "@/mcu/chip"
 import { circuit } from "@/schematic/code/circuit"
 import { drawing } from "@/schematic/code/draw"
-import { getMeta } from "@/schematic/registry"
+import { getMeta, withDefs } from "@/schematic/registry"
 import type { PlacedObject, Schematic } from "@/schematic/types"
 import { normalizeFiles } from "./files"
 
@@ -185,9 +185,9 @@ function partFromFiles(files: SourceFile[]): string | null {
   return null
 }
 
-export function cubeBench(project: CubeProject & { target: Stm32Target }, grid: number): { doc: Schematic; board: PlacedObject } {
+export async function cubeBench(project: CubeProject & { target: Stm32Target }, grid: number): Promise<{ doc: Schematic; board: PlacedObject }> {
   const def = BOARD_FOR[project.target]
-  const { doc, objects } = drawing(circuit(def, (c) => { c.part(def, { ref: "U1", at: [0, 0] }) }), grid)
+  const { doc, objects } = await withDefs(() => drawing(circuit(def, (c) => { c.part(def, { ref: "U1", at: [0, 0] }) }), grid))
   const board = objects("U1")
   board.project = project.files
   return { doc, board }

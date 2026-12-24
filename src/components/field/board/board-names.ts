@@ -4,7 +4,7 @@ import { assemblyHeader, headerNames, seenTurn } from "@/schematic/boards/header
 import { inFrame, type BoardLayout, type Placement } from "@/schematic/boards/layout"
 import { boardMarks } from "@/schematic/boards/printing"
 import { boardLayoutOf } from "@/schematic/boards/seal"
-import { ribbon } from "@/schematic/boards/temporary-ribbon"
+import { ribbonOn } from "@/schematic/boards/temporary-ribbon"
 import { framePoint, objectRect, orientationOf, orientSide, type Direction, type Orientation, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { channelPrint } from "@/schematic/instrument-case"
 import { POST_NAME_MM, postLegends } from "@/schematic/jumper"
@@ -114,7 +114,9 @@ function linesOf(def: ComponentDef, part: Placement, orientation: Orientation): 
 }
 
 function ribbonNames(def: ComponentDef): Line[] {
-  return def.pins.filter((pin) => pin.connector === "P15").toSorted((a, b) => a.connectorPin! - b.connectorPin!).map((pin, i) => {
+  const pins = def.pins.filter((pin) => pin.connector === "P15")
+  const ribbon = ribbonOn(pins)
+  return pins.toSorted((a, b) => a.connectorPin! - b.connectorPin!).map((pin, i) => {
     const { x, y, size = PIN_LABEL_CELLS } = ribbon.lines[i]
     return { text: pin.label, size, angle: 0, anchor: "middle", at: { x: x - ribbon.x, y: y - ribbon.y } }
   })
