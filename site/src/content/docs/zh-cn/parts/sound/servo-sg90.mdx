@@ -2,7 +2,7 @@
 title: "舵机 SG90"
 description: "在 εmul 中用 50 Hz 脉冲控制 SG90 舵机的舵臂角度，测量电源电流，判断舵机是在保持位置，还是已顶住限位而堵转。"
 part: servo-sg90
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -59,7 +59,7 @@ TowerPro 给出的是舵臂到达两端时的近似脉宽。εmul 把两端的�
 </Example>
 
 <Example id="servo-sg90-end-stop" title="用 2 ms 脉冲转到右端">
-保持 G2 的频率为 50 Hz，将 *Pulse width* 加长到 2 ms。多出的 0.5 ms 对应向右转 90°。从中间转过去需要 0.15 s，转动期间流过 PA1 的电流约为 90 mA。图中舵臂已经水平向右，电流也回落到约 4 mA，因为目标位置恰好就在限位处。试着把脉宽改为 1.75 ms，看看舵臂是否停在前后两个位置的正中间。
+保持 G2 的频率为 50 Hz，将 *Pulse width* 加长到 2 ms。多出的 0.5 ms 对应向右转 90°。从中间转过去需要 0.15 s，转动期间流过 PA1 的电流约为 90 mA。PA1 的读数经过时间平均，所以会逐渐上升，之后还要过一会儿才稳定下来。图中舵臂已经水平向右，电流也回落到约 4 mA，因为目标位置恰好就在限位处。试着把脉宽改为 1.75 ms，看看舵臂是否停在前后两个位置的正中间。
 </Example>
 
 <Example id="servo-sg90-stall" title="从电源电流判断堵转">

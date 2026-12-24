@@ -2,7 +2,7 @@
 title: "TMB12A05"
 description: "Power the TMB12A05 active magnetic buzzer from 5 V in εmul. Read its tone and sound level, then see why pulsing the supply changes the rhythm."
 part: buzzer-tmb12a05
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -28,7 +28,7 @@ The oscillator runs while power is present. Cutting the power and restoring it s
 
 ## In the simulator
 
-Select BZ1 and open *Properties → Sound*. The arcs over the symbol follow the sound level. *Tone* gives the frequency of the internal oscillator while it runs. *Level at 10 cm* uses A-weighting, which gives different weight to different frequencies. At 5 V it reads about 97.8 dB(A), corresponding to 96.6 dB before weighting.
+Select BZ1 and open *Properties → Sound*. The arcs beside the symbol follow the sound level. *Tone* gives the frequency of the internal oscillator while it runs. *Level at 10 cm* uses A-weighting, which gives different weight to different frequencies. At 5 V it reads about 97.8 dB(A), corresponding to 96.6 dB before weighting.
 
 ### Model and datasheet
 
@@ -49,5 +49,5 @@ Follow the red wire from the 5 V [DC source](part:dc-source) G1 to the plus sign
 </Example>
 
 <Example id="buzzer-tmb12a05-gated" title="Why 100 Hz still gives a 2.407 kHz tone">
-Replace G1 with a [pulse source](part:pulse-source) set to 0 V and 5 V, 100 Hz, 50 % duty cycle and 0.1 Ω internal resistance. Each 10 ms period gives BZ1 power for 5 ms, enough for about twelve cycles of its own tone. Look at *Tone* during that interval. It still reads 2.407 kHz. As the warning explains, the 100 Hz signal starts a hundred short bursts each second. The sound level rises and falls with the bursts, so the 91.0 dB(A) shown here is just one moment in the cycle.
+Replace G1 with a [pulse source](part:pulse-source) set to 0 V and 5 V, 100 Hz, 50 % duty cycle and 0.1 Ω internal resistance. Each 10 ms period gives BZ1 power for 5 ms, enough for about twelve cycles of its own tone. Look at *Tone* during that interval. It still reads 2.407 kHz. As the warning explains, the 100 Hz signal starts a hundred short bursts each second. The sound level swings between about 91 and 94 dB(A) with the bursts, so the picture shows just one moment in the cycle. Between two bursts *State* changes to *Off* and *Tone* to *no steady tone*.
 </Example>

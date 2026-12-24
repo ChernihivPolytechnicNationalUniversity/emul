@@ -2,7 +2,7 @@
 title: "AT-1224-TWT-5V-2-R"
 description: "在 εmul 中用 2400、1200 和 800 Hz 方波驱动 AT-1224-TWT-5V-2-R，看看为什么三次谐波会让蜂鸣器在 800 Hz 时比在 1200 Hz 时更响。"
 part: buzzer-at-1224-twt-5v-2
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -54,7 +54,7 @@ AT-1224-TWT-5V-2-R 是一款无源电磁蜂鸣器。用方波驱动它，把频�
 </Example>
 
 <Example id="buzzer-at-1224-twt-5v-2-half" title="把脉冲频率减半，降到 1200 Hz">
-只把 G1 的频率改为 1200 Hz。观察 BZ1 的 *Coil voltage* 和 *Level at 10 cm*。电压仍在 3.2 V 左右，声压级却降低了约 20 dB。对于 1200 Hz 的方波，2400 Hz 对应的是二次谐波。占空比为 50% 的理想方波没有二次谐波。这里的线圈电流虽然含有微弱的二次谐波，但只能在 2400 Hz 上激起很小的振动。
+只把 G1 的频率改为 1200 Hz。观察 BZ1 的 *Coil voltage* 和 *Level at 10 cm*。电压仍在 3.2 V 左右，声压级却降低了约 20 dB。对于 1200 Hz 的方波，2400 Hz 对应的是二次谐波。占空比为 50% 的理想方波没有二次谐波。这里的线圈电流也只含有微弱的二次谐波。三次谐波较强，但频率为 3600 Hz，偏离了主谐振频率。
 </Example>
 
 <Example id="buzzer-at-1224-twt-5v-2-third" title="用三次谐波激起 2400 Hz 的振动">

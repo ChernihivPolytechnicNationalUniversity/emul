@@ -2,7 +2,7 @@
 title: "SDC1610M5-01"
 description: "在 εmul 中比较 SDC1610M5-01 在 5 V 和 7 V 下的表现，观察声音变响时音调如何降低，再看看为什么接上 3 V 电源时蜂鸣器不响。"
 part: buzzer-sdc1610m5-01
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -28,7 +28,7 @@ SDC1610M5-01 是一款有源电磁蜂鸣器。接上 5 V 直流电源，它就�
 
 ## 在仿真器中
 
-运行仿真，选中 BZ1，打开 *Properties → Sound*。*Tone* 显示发声频率，*Supply* 显示两脚之间的电压。分别用 5 V 和 7 V 供电时，BZ1 上方的弧线看起来一样。要看出差别，可以比较 *Level at 10 cm* 一栏的读数。这里显示距蜂鸣器 10 cm 处的 A 计权声压级，单位为 dB(A)，与 TDK 手册使用的单位相同。
+运行仿真，选中 BZ1，打开 *Properties → Sound*。*Tone* 显示发声频率，*Supply* 显示两脚之间的电压。分别用 5 V 和 7 V 供电时，BZ1 旁边的弧线看起来一样。要看出差别，可以比较 *Level at 10 cm* 一栏的读数。这里显示距蜂鸣器 10 cm 处的 A 计权声压级，单位为 dB(A)，与 TDK 手册使用的单位相同。
 
 ### 模型与数据手册
 
