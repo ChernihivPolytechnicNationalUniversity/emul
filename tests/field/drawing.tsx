@@ -2,7 +2,7 @@ import { createRef } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, vi } from "vitest"
 import { page } from "vitest/browser"
-import { DotField, type DotFieldHandle } from "@/components/field/DotField"
+import { DotField, type DotFieldHandle, type FieldState } from "@/components/field/DotField"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { inFrame } from "@/schematic/boards/layout"
@@ -27,7 +27,8 @@ export async function openDrawing(doc: Schematic, drawnOnCanvas: boolean) {
     host.remove()
   }
   const field = createRef<DotFieldHandle>()
-  root.render(<TooltipProvider><DotField ref={field} className="flex min-w-0 flex-1 flex-col" /></TooltipProvider>)
+  let shown: FieldState | undefined
+  root.render(<TooltipProvider><DotField ref={field} onStateChange={(state) => { shown = state }} className="flex min-w-0 flex-1 flex-col" /></TooltipProvider>)
   await vi.waitFor(() => expect(field.current).toBeTruthy())
   field.current!.load(doc)
   await field.current!.settled()
@@ -76,5 +77,5 @@ export async function openDrawing(doc: Schematic, drawnOnCanvas: boolean) {
     const cell = framePoint(def, orientationOf(object), { x: (part.x + mm.x) / MM_PER_CELL, y: (part.y + mm.y) / MM_PER_CELL })
     return onScreen({ x: object.x + cell.x * GRID, y: object.y + cell.y * GRID })
   }
-  return { host, field: field.current!, cellPx: scaleNow() * GRID, scale: scaleNow, replace, zoomTo, centre, at, now, onScreen, state: (id: string) => now().parts[`B:${id}`] }
+  return { host, field: field.current!, menu: () => shown!, cellPx: scaleNow() * GRID, scale: scaleNow, replace, zoomTo, centre, at, now, onScreen, state: (id: string) => now().parts[`B:${id}`] }
 }
