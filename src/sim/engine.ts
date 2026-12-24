@@ -206,6 +206,9 @@ const TAIL_SHARE = 0.25
 /** How far a node's own conductance may have moved for an adaptive step to take a cached open-circuit factorization (`cachedTail`), and how many states are kept. */
 const TAIL_REUSE = 0.1
 const TAIL_CACHE = 8
+const EDGE_SHARE = 0.01
+const EDGE_SAFETY = 0.8
+const EDGES_KNOWN = 64
 const LIVE_BANDS = 1 / Math.log1p(TAIL_REUSE)
 /** How far a pad's change is taken to reach for the first step after it, in elements (`nearCaps`). */
 const NEAR_HOPS = 3
@@ -1547,6 +1550,31 @@ export class Engine {
     return p.first * tau
   }
 
+  private readonly edgeReach = new Map<number, number>()
+  private edgeSpan = 0
+  private edgeStretched = false
+
+  private onlyCapacitorsStore(): boolean {
+    return !this.breakGlobal && !this.sine && !this.inductors.length && !this.timers.length && !this.opamps.length
+  }
+
+  private reachAfterEdge(span: number): number {
+    const p = this.precision!
+    const tolerance = EDGE_SHARE * p.share * p.volts
+    let reach = Infinity
+    const caps = this.reactive
+    for (let k = 0; k < caps.length; k++) {
+      const i = caps[k]
+      const tau = this.tauOf[i]
+      if (tau < p.resolve) continue
+      const el = this.net.elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      const moved = Math.abs(this.vol(el.a, this.v) - this.vol(el.b, this.v) - this.vol(el.a, this.subV) + this.vol(el.b, this.subV))
+      const swing = moved * (1 + tau / span)
+      if (swing > 0) reach = Math.min(reach, tau * Math.sqrt((2 * tolerance) / swing))
+    }
+    return reach
+  }
+
   /**
    * The capacitors and inductors a change at `node` reaches within `NEAR_HOPS` elements, through any element
    * (a resistor, a transistor's terminals) but not through ground or a node a source holds (a
@@ -1762,7 +1790,7 @@ export class Engine {
       else if (!history && (dt * dt * Math.abs(d1)) / el.value > tol) unknown = true
       this.slope1[i] = d1
     }
-    if (this.breakStep) this.proposedDt = STEP_GROW * dt
+    if (this.breakStep) this.proposedDt = this.edgeStretched ? Math.min(STEP_GROW * dt, Math.max(dt, this.edgeSpan)) : STEP_GROW * dt
     else if (this.eventful) this.proposedDt = dt
     else if (best === Infinity) this.proposedDt = unknown ? STEP_GROW * dt : Infinity
     else this.proposedDt = Math.min(STEP_GROW * dt, Math.max(STEP_SHRINK * dt, STEP_SAFETY * best))
@@ -2401,8 +2429,12 @@ export class Engine {
       this.leafDirty.length = 0
     }
     // Adaptive steps: the first after a change is short enough for what the change can move.
+    this.edgeSpan = 0
+    this.edgeStretched = false
+    const edge = this.precision && disturbed && this.onlyCapacitorsStore() ? this.tailKey() : undefined
+    if (edge !== undefined) this.edgeSpan = EDGE_SAFETY * (this.edgeReach.get(edge) ?? 0)
     if (this.precision && disturbed) {
-      const first = this.firstStepAfter()
+      const first = Math.max(this.firstStepAfter(), this.edgeSpan)
       if (first < dt) {
         dt = first
         this.stepEnd = this.time + dt / 2
@@ -2478,7 +2510,14 @@ export class Engine {
         recut = true
         this.refreshTaus()
         const first = this.firstStepAfter()
-        if (RECUT_SHARE * first < span) {
+        const reach = edge === undefined ? 0 : this.reachAfterEdge(span)
+        if (edge !== undefined) {
+          if (this.edgeReach.size >= EDGES_KNOWN) this.edgeReach.clear()
+          this.edgeReach.set(edge, reach)
+        }
+        this.edgeSpan = reach
+        this.edgeStretched = first < span && reach >= span
+        if (RECUT_SHARE * first < span && reach < span) {
           dt = left = Math.max(first, MIN_RECUT * span)
           this.stepEnd = this.time + dt / 2
           this.stepDt = dt

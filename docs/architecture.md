@@ -581,7 +581,13 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   nodes see. The step after a change is backward Euler, cut to `precision.first` of the time
   constants near what changed (`firstStepAfter`); those are the circuit's before the change, so
   the step is read again on the matrix the change built and solved again shorter if the change
-  made something fast (a MOSFET closing a buzzer's coil onto its supply). Each step may leave
+  made something fast (a MOSFET closing a buzzer's coil onto its supply). That share assumes a
+  full swing; where only pads changed and nothing but capacitors stores, the step may be longer
+  (`Engine.reachAfterEdge`): backward Euler is off by ½·(h/τ)² of what the edge moves a capacitor
+  by, so the last edge into the same state says how far a step can reach with that under a
+  hundredth of a step's own share, and the solve is checked against it and cut back to the usual
+  first step if it moved more. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by microvolts:
+  one or two steps an edge, no further from Very fine than before (`tests/sim/engine-tail.test.ts`). Each step may leave
   `precision.share` of the precision's volts (or amps, for a coil); held so, an RC behind a 7 kHz
   square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and a buzzer's
   coil current and sound are the same at every preset. No integrator is exact on a curve, hence
