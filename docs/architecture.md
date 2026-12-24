@@ -647,13 +647,17 @@ resolved (−9.6 V at 20 µs), a buzzer's drive-level warnings read its peak and
 grid, where an edge off the grid lands differently, and an op amp's output checked against its
 input once per 10 ms lands on another phase of their 1 kHz.
 
-Measured (`pnpm bench "" 3 --speed=100 [--adaptive] [--precision=0]`, Node, in-process), adaptive at
-Normal ran nucleo-blink 22.1× against the fixed step's 13.7× (Draft 50×: a quiet board takes a
-thousand steps a second for the fixed step's fifty thousand), the lab 1 stand 8.9× against 5.7×
-(Draft 21×), nucleo-adc 6.9× against 4.2× (Draft 8.9×); a 20 kHz PWM into an LED (nucleo-pwm) 1.5×
-against 2.2× (Draft 2.2×), and a piezo's resonance resolved to the precision (nucleo-melody) 1.0×
-against 2.9× (Draft 2.0×): a resonator rings through every step, and an error held to a millivolt
-takes about forty of them a cycle. `EMUL_TIMING=adaptive` runs the test suite with every bench
+What adaptive costs is counted in solver steps, which no other load on the machine changes (Normal
+precision, per simulated second, against the fixed step's 50 000): nucleo-pwm, a 20 kHz PWM into
+an LED, takes 100 200 steps, 74 300 factorizations against 65 100; nucleo-melody, a piezo's
+resonance resolved to the precision, about 151 000 to 158 000 steps and 300 000 to 314 000
+factorizations: a resonator rings through every step, and an error held to a millivolt takes about
+forty of them a cycle. A Nano reading a DS18B20 takes 24 000 steps. A step's own cost grows with
+the circuit: the Nucleo's solder bridges took its model from 44 unknowns to 57, and each of its
+steps with them. In real time, `pnpm bench <id> 3 --speed=100 --adaptive` on 12th Gen Intel(R)
+Core(TM) i7-12650H under WSL2, Node 26.8.1, one bench at a time with a dev server idling beside
+it, December 2026: nucleo-blink 11.8×, lab1-f746 6.2×, nucleo-i2c 2.1×, nucleo-adc 1.5×,
+nucleo-pwm 0.35×, nucleo-melody 0.16×. `EMUL_TIMING=adaptive` runs the test suite with every bench
 adaptive (`scripts/lib/adaptive-preload.ts`).
 
 ## Threads
