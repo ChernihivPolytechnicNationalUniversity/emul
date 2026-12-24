@@ -19,7 +19,7 @@ function freezeDeep(value: unknown) {
 const attachedLater: ReadonlySet<PropertyKey> = new Set<keyof ComponentDef>(["datasheet"])
 
 const changedKey = (def: ComponentDef, sealed: ComponentDef) =>
-  [...new Set([...Reflect.ownKeys(sealed),...Reflect.ownKeys(def)])].find(key => !attachedLater.has(key) && def[key as keyof ComponentDef] !== sealed[key as keyof ComponentDef])
+  Object.getPrototypeOf(def) !== Object.prototype ? "prototype" : [...new Set([...Reflect.ownKeys(sealed),...Reflect.ownKeys(def)])].find(key => !attachedLater.has(key) && def[key as keyof ComponentDef] !== sealed[key as keyof ComponentDef])
 
 export function sealBoard(def: Omit<ComponentDef, "board"> & { assembly: PlacedAssembly }, card: BoardCard | undefined, layout: BoardLayout, spec: BoardSpec, reach: NameReach): ComponentDef {
   const placed: ComponentDef = card ? { ...def, board: { ...card } as PlacedBoard } : { ...def }

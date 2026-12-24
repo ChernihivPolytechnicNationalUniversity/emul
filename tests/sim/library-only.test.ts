@@ -234,6 +234,10 @@ describe("a board or a module comes from a registered layout", () => {
     expect(() => admitDef({ ...make(),[key]: 0,ic: getDef("atmega328p")!.ic } as ComponentDef)).toThrow(/boardDef/)
   })
 
+  it("nor given a field through what it inherits", () => {
+    expect(() => admitDef(Object.assign(Object.create({ ic: getDef("atmega328p")!.ic }) as object,make()) as ComponentDef)).toThrow(/boardDef/)
+  })
+
   it("while a datasheet may be attached later, and no other key", () => {
     const late = make()
     late.datasheet = { ...late.datasheet } as ComponentDef["datasheet"]

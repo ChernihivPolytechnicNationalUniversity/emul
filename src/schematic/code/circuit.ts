@@ -62,19 +62,21 @@ function railName(volts: number): string {
 
 type Draft = { -readonly [K in keyof Omit<Design, "version" | "name" | "library">]: Design[K][number][] }
 
-const standing = new WeakMap<End, { readonly at: Cell; readonly part?: DesignPart }>()
+type Standing = WeakMap<End, { readonly at: Cell; readonly part?: DesignPart }>
 
 const place = ([x, y]: Cell) => `at (${x}, ${y})`
 
 export class Circuit {
   private readonly draft: Draft
   private readonly names: Names
+  private readonly standing: Standing
   private readonly within?: Name
   private readonly origin: Cell
 
-  constructor(draft: Draft, names: Names, within?: Name, origin: Cell = [0, 0]) {
+  constructor(draft: Draft, names: Names, standing: Standing, within?: Name, origin: Cell = [0, 0]) {
     this.draft = draft
     this.names = names
+    this.standing = standing
     this.within = within
     this.origin = origin
   }
@@ -96,7 +98,7 @@ export class Circuit {
       const id = pinNames(need(def)).get(wanted)
       if (id !== undefined) {
         const end: PinEnd = { get part() { return name.text }, pin: id }
-        standing.set(end, { at: part.at, part })
+        this.standing.set(end, { at: part.at, part })
         return end
       }
       const several = sharedBy(need(def), wanted)
@@ -119,12 +121,12 @@ export class Circuit {
     const at = this.inside([x, y])
     this.draft.nodes.push({ get id() { return name.text }, at })
     const end: NodeEnd = { get node() { return name.text } }
-    standing.set(end, { at })
+    this.standing.set(end, { at })
     return end
   }
 
   cell(end: End): Cell {
-    const found = standing.get(end)
+    const found = this.standing.get(end)
     if (!found) throw new Error("c.cell takes a pin or a node that this circuit returned")
     if (isNode(end) || !found.part) return this.outside(found.at)
     const { def, at: [x, y], rotation, mirror } = found.part
@@ -178,7 +180,7 @@ export class Circuit {
 
   use<P extends string, S extends Readonly<Record<string, string | number | boolean>>>(used: Module<P, S>, { ref, at, settings }: { ref?: string; at: Cell; settings?: Partial<S> }): Ports<P> {
     const name = this.name(ref, used.name, `module ${used.name} ${place(at)}`)
-    const ends = used.build(new Circuit(this.draft, this.names, name, this.inside(at)), { ...used.settings, ...settings })
+    const ends = used.build(new Circuit(this.draft, this.names, this.standing, name, this.inside(at)), { ...used.settings, ...settings })
     const ports = Object.fromEntries((Object.keys(used.ports) as P[]).map((key): [string, DesignPort] => [key, { ...used.ports[key], end: ends[key] }]))
     this.draft.modules.push({ get ref() { return name.text }, module: used.name, ports })
     return ends
@@ -188,7 +190,7 @@ export class Circuit {
 export function circuit(name: string, build: (circuit: Circuit) => void, library?: readonly HdlModule[]): CheckedDesign {
   const draft: Draft = { parts: [], nodes: [], links: [], nets: [], free: [], modules: [] }
   const names = new Names()
-  withLibrary(library as Parameters<typeof withLibrary>[0], () => build(new Circuit(draft, names)))
+  withLibrary(library as Parameters<typeof withLibrary>[0], () => build(new Circuit(draft, names, new WeakMap())))
   names.finish()
   return readDesign({ version: 1, name, ...draft, ...(library && { library }) })
 }

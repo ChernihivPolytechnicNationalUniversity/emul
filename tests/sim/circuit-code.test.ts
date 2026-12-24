@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { circuitOf } from "@/schematic/circuit"
 import { circuit, module, port, uart, type Circuit } from "@/schematic/code/circuit"
-import type { CheckedDesign, Design, End } from "@/schematic/code/design"
+import type { CheckedDesign, Design, End, PinEnd } from "@/schematic/code/design"
 import { bench, draw, drawing } from "@/schematic/code/draw"
 import { DesignError, designFaults, designRules, readDesign, type DesignRule } from "@/schematic/code/rules"
 import { GRID } from "@/schematic/grid"
@@ -493,6 +493,19 @@ describe("writing a circuit", () => {
     const [inside, node, outside] = cells as [number, number][]
     expect(node).toEqual([9, 9])
     expect(outside).toEqual([inside[0] + 10, inside[1] + 20])
+  })
+
+  it("tells it only of its own pins, not of another circuit's", () => {
+    let kept: PinEnd | undefined
+    circuit("first", (c) => {
+      kept = c.part("resistor", { ref: "R1", at: [0, 0] }).pin("1")
+      c.free(kept, { part: "R1", pin: "2" })
+    })
+    circuit("second", (c) => {
+      const r = c.part("resistor", { ref: "R1", at: [120, 10] })
+      c.free(r.pin("1"), r.pin("2"))
+      expect(() => c.cell(kept!)).toThrow("that this circuit returned")
+    })
   })
 
   it("bends a wire relative to the pin it leaves", () => {
