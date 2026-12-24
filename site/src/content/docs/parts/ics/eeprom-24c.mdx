@@ -78,7 +78,7 @@ The supply is a 10 kΩ resistor between VCC and GND, so the chip draws 330 µA a
 
 Where they disagree:
 
-- **Address pins on the 24C02.** DS21709J says the 24XX02 does not use A0, A1 and A2: they may be left floating or tied to either rail. The model always uses them. A real 24LC02B answers at 0xA0 whatever the pins are, so a program written for εmul with A0 high would fail on that chip.
+- **Address pins on the 24C02.** DS21709J says the 24XX02 does not use A0, A1 and A2: they may be left floating or tied to either rail. The model always uses them. A real 24LC02B also ignores those three bits of the control byte (section 5.0) and answers every address from 0x50 to 0x57. Two of them on one bus would answer together, while in εmul different pin levels keep them apart.
 - **Bus speed.** The datasheet allows 400 kHz at 2.5 V and up, and 100 kHz from 1.7 to 2.5 V (24AA02). The model checks no bus timing, so the 750 kHz setting of the PC adapter writes a byte without any warning.
 - **Write cycle.** The datasheet gives 5 ms as the worst case. The model always spends the full 5 ms.
 - **Wear.** The datasheet gives 1 million write cycles at 25 °C. The model does not count them, so no cell ever wears out. Data retention is not modelled either.
