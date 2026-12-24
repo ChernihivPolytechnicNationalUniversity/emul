@@ -1,5 +1,5 @@
 import * as React from "react"
-import { coveredPins } from "@/schematic/covered-posts"
+import { coveredAsShipped } from "@/schematic/covered-posts"
 import { objectIndex, objectRect, snap } from "@/schematic/geometry"
 import { getDef, getDefsVersion, getMeta, subscribeDefs } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
@@ -75,7 +75,6 @@ const NO_CONTACTS = new Map<string, string>()
 const NO_PARTS = {}
 const ignore = () => {}
 const unconnected = () => false
-const coveredAsShipped = (object: PlacedObject) => new Set(coveredPins({ objects: [object], wires: [], parts: NO_PARTS }))
 
 /**
  * The part in hand, drawn as the field draws a placed one (its body and its pins, at the field's

@@ -574,8 +574,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setBusVersion(busSession.version)
     setSimRunning(true)
   })
-  const docParts = sch.doc.parts
-  const coveredKeys = React.useMemo(() => coveredPins({ objects: docObjects, wires: docWires, parts: docParts }).join("\n"), [docObjects, docWires, docParts])
+  const coveredKeys = React.useMemo(() => coveredPins(sch.doc).join("\n"), [sch.doc])
   const covered = React.useMemo<ReadonlySet<string>>(() => new Set(coveredKeys ? coveredKeys.split("\n") : []), [coveredKeys])
   const index = committedField.index
   const wireById = wiring.segmentsById

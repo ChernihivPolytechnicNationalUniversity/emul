@@ -1,16 +1,11 @@
 import type { BodyRefusal } from "./body-crossing"
-import { capsOf, readControl } from "./boards/controls"
-import { postPins, type Placement } from "./boards/layout"
-import { boardLayoutOf } from "./boards/seal"
-import { jumperLayout, jumperPatterns } from "./jumper"
+import { postedJumpersOf } from "./boards/seal"
 import { documentPins } from "./pin-index"
 import { getDef } from "./registry"
 import { partKey, pinKey, type ComponentDef, type PlacedObject, type Point, type Schematic } from "./types"
 import { segmentsEndingAt } from "./wire-edits"
 
 type Drawn = Pick<Schematic, "objects" | "wires" | "parts">
-type JumperPart = Extract<Placement, { kind: "Jumper" }>
-type PostedJumper = { readonly part: JumperPart; readonly pins: ReadonlyMap<number, string> }
 
 export type CoverRefusal = { readonly refused: "covered"; readonly at: Point; readonly nets: readonly [string, string] }
 
@@ -18,34 +13,15 @@ export type EditRefusal = BodyRefusal | CoverRefusal
 
 export const POST_COVERED = { title: "A jumper cap covers this post", why: "Nothing can be attached to a post while a cap is on it. Take the cap off first." }
 
-const jumpersOf = new WeakMap<ComponentDef, readonly PostedJumper[]>()
-
-export function postedJumpers(def: ComponentDef): readonly PostedJumper[] {
-  const known = jumpersOf.get(def)
-  if (known) return known
-  const own = new Set(def.pins.map((pin) => pin.id))
-  const found = (boardLayoutOf(def)?.parts ?? []).flatMap((part): PostedJumper[] => {
-    if (part.kind !== "Jumper") return []
-    const { choices } = jumperPatterns[part.pattern]
-    const named = part.posts ? part.posts.map((pin, i) => [i + 1, pin] as const) : part.links.map((link, i) => [choices[i][1], postPins.get(link)] as const)
-    const pins = new Map(named.filter((entry): entry is readonly [number, string] => entry[1] !== undefined && own.has(entry[1])))
-    return pins.size ? [{ part, pins }] : []
-  })
-  jumpersOf.set(def, found)
-  return found
-}
-
-export const postedPins = (def: ComponentDef): string[] => postedJumpers(def).flatMap(({ pins }) => [...pins.values()])
+export const postedPins = (def: ComponentDef): string[] => postedJumpersOf(def).flatMap(({ pins }) => pins)
 
 function underCaps(object: PlacedObject, parts: Schematic["parts"]): string[] {
   const def = getDef(object.def)
   if (!def) return []
-  return postedJumpers(def).flatMap(({ part, pins }) => {
-    const states = Object.fromEntries(part.links.map((link) => [link, parts[partKey(object.id, link)]]))
-    const fitted = capsOf(Number(readControl(part, def, states)))
-    return jumperLayout(part.pattern, fitted).pairs.flat().flatMap((post) => pins.get(post) ?? [])
-  })
+  return postedJumpersOf(def).flatMap(({ links, underCaps }) => underCaps(Object.fromEntries(links.map((link) => [link, parts[partKey(object.id, link)]]))))
 }
+
+export const coveredAsShipped = (object: PlacedObject): ReadonlySet<string> => new Set(underCaps(object, {}).map((pin) => pinKey(object.id, pin)))
 
 function attached({ objects, wires }: Pick<Drawn, "objects" | "wires">, key: string): boolean {
   const pins = documentPins(objects)
