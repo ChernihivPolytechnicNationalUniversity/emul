@@ -18,11 +18,14 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
+import { pinKey } from "@/schematic/types"
 import { Engine } from "@/sim/engine"
 import { buildNetlist, type GpioState } from "@/sim/netlist"
+import { DS18B20_VDD_KEY } from "@/sim/ds18b20"
 import { DT } from "@/sim/speeds"
+import { PRECISIONS } from "@/sim/timing"
 
-function bench(rail: "nano" | "electrolytic", slow: boolean) {
+function bench(rail: "nano" | "electrolytic", slow: boolean, thermometer = false) {
   const { doc, place, wire } = builder(GRID)
   const s = place("supply", 0, 0, { voltage: "5 V", imax: "3 A" })
   const g = place("ground", 0, 20)
@@ -63,7 +66,12 @@ function bench(rail: "nano" | "electrolytic", slow: boolean) {
     wire(rs, "2", cs, "1")
     wire(cs, "2", g, "GND")
   }
-  return { doc, u }
+  const sensor = thermometer ? place("ds18b20", 80, 0) : undefined
+  if (sensor) {
+    wire(d, "2", sensor, "VDD")
+    wire(sensor, "GND", g, "GND")
+  }
+  return { doc, u, sensor }
 }
 
 /**
@@ -124,5 +132,54 @@ describe("capacitors easing off a load step", () => {
   it("the 1 s RC alone after power-up: it charges on, step for step with the strict rule", () => {
     const r = race(bench("electrolytic", true), () => "low", 8000)
     expect(r.volts, "worst node voltage difference (V)").toBeLessThan(50e-6)
+  })
+})
+
+describe("adaptive steps at rest beside a part whose load follows its supply", () => {
+  type Tail = { factorizeOpen: (...args: unknown[]) => boolean; cachedTail: () => unknown; freshTail: () => unknown }
+
+  function sensorOnRail(ohms: (step: number, volts: number) => number, steps: number) {
+    const b = bench("nano", false, true)
+    const net = buildNetlist(b.doc)
+    const cached = new Engine(net)
+    const exact = new Engine(buildNetlist(b.doc))
+    let taken = 0
+    const inside = cached as unknown as Tail
+    const open = inside.factorizeOpen.bind(cached)
+    inside.factorizeOpen = (...args) => {
+      taken++
+      return open(...args)
+    }
+    const reference = exact as unknown as Tail
+    reference.cachedTail = () => reference.freshTail()
+    const rail = net.pinNet.get(pinKey(b.u.id, "VCC"))!
+    let volts = 0
+    let rests = 0
+    for (let step = 0; step < steps; step++)
+      for (const e of [cached, exact]) {
+        e.setPrecision(PRECISIONS[1])
+        const load = ohms(step, e.v[rail])
+        const until = (step + 1) * DT
+        while (until - e.time > 1e-12)
+          e.step(Math.min(until - e.time, Math.max(e.proposedStep, 1e-12)), () => ({}), (_, object, key) => (object === b.sensor!.id && key === DS18B20_VDD_KEY ? load : object === b.u.id && key === "PB1" ? pwm(5)(step) : null))
+        if (e === exact) {
+          for (let i = 0; i < cached.v.length; i++) volts = Math.max(volts, Math.abs(cached.v[i] - exact.v[i]))
+          if (cached.settled) rests++
+        }
+      }
+    return { taken, volts, rests }
+  }
+
+  it("a sensor's standby load moving by microvolts: the at-rest check factorized a few times, not at every edge", () => {
+    const r = sensorOnRail((_, volts) => Math.max(volts, 0.1) / 750e-9, 3000)
+    expect(r.rests, "steps ending at rest").toBeGreaterThan(1000)
+    expect(r.taken, "factorizations of the open circuit").toBeLessThan(100)
+    expect(r.volts, "worst node against a check factorized every time (V)").toBeLessThan(PRECISIONS[1].volts)
+  })
+
+  it("a load switching between standby and a conversion: each state's own check", () => {
+    const r = sensorOnRail((step, volts) => Math.max(volts, 0.1) / (step % 40 < 20 ? 750e-9 : 1e-3), 3000)
+    expect(r.taken, "factorizations of the open circuit").toBeLessThan(150)
+    expect(r.volts, "worst node against a check factorized every time (V)").toBeLessThan(PRECISIONS[1].volts)
   })
 })

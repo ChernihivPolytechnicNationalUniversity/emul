@@ -340,3 +340,88 @@ describe("adaptive timing and what the fixed step smoothed over", () => {
     expect(snap.damage[uno.id], "nothing on the board damaged").toBeUndefined()
   })
 })
+
+describe("adaptive timing with a digital part on nets no pad drives", () => {
+  const LEAD = PRECISIONS[ADAPTIVE.precision].lead
+  type Inside = { engine: { time: number; v: Float64Array; net: { pinNet: Map<string, number> } }; stepReasons: Record<string, number>; senseParts: (...args: unknown[]) => void }
+
+  function register(clocked: "source" | "switch" | "strapped") {
+    const { doc, place, wire } = builder(GRID)
+    const u = place("hc595", 20, 10)
+    const rail = place("dc-source", 0, 10, { value: "5 V", rint: "10 mΩ", imax: "5 A" })
+    const gnd = place("ground", 0, 40)
+    wire(rail, "+", u, "VCC")
+    wire(rail, "-", gnd, "GND")
+    wire(u, "GND", gnd, "GND")
+    wire(u, "SER", u, "VCC")
+    wire(u, "SRCLR", u, "VCC")
+    wire(u, "OE", gnd, "GND")
+    const load = place("resistor", 40, 2, { value: "1 kΩ", power: "0.25" })
+    wire(u, "QHS", load, "1")
+    wire(load, "2", gnd, "GND")
+    let sw: ReturnType<typeof place> | undefined
+    if (clocked === "source") {
+      const clock = place("pulse-source", 60, 5, { high: "5 V", low: "0 V", freq: "100 Hz", rint: "10 Ω" })
+      wire(clock, "-", gnd, "GND")
+      wire(clock, "+", u, "SRCLK")
+    } else if (clocked === "switch") {
+      sw = place("switch", 60, 5)
+      const pull = place("resistor", 60, 15, { value: "10 kΩ", power: "0.25" })
+      wire(sw, "1", u, "VCC")
+      wire(sw, "2", u, "SRCLK")
+      wire(pull, "1", u, "SRCLK")
+      wire(pull, "2", gnd, "GND")
+    } else wire(u, "SRCLK", gnd, "GND")
+    wire(u, "RCLK", gnd, "GND")
+    const b = benchLoop(doc, ADAPTIVE)
+    const inside = b.loop as unknown as Inside
+    inside.stepReasons = {}
+    const node = (pin: string) => inside.engine.net.pinNet.get(pinKey(u.id, pin))!
+    const seen: { from: number; to: number; clock: number; out: number }[] = []
+    let from = 0
+    const sense = inside.senseParts.bind(inside)
+    inside.senseParts = (...args) => {
+      seen.push({ from, to: inside.engine.time, clock: inside.engine.v[node("SRCLK")], out: inside.engine.v[node("QHS")] })
+      from = inside.engine.time
+      sense(...args)
+    }
+    return { ...b, inside, seen, sw, steps: () => Object.values(inside.stepReasons).reduce((a, n) => a + n, 0) }
+  }
+
+  it("crosses a still circuit in long steps, its inputs strapped to the rails", () => {
+    const b = register("strapped")
+    b.run(0.1)
+    b.loop.dispose()
+    expect(b.steps(), "steps in 100 ms (20 µs steps are 5000)").toBeLessThan(400)
+  })
+
+  it("steps no more than a few times an edge of a slow clock", () => {
+    const b = register("source")
+    b.run(0.2)
+    b.loop.dispose()
+    expect(b.steps(), "steps in 200 ms of 100 Hz, 40 edges").toBeLessThan(1000)
+  })
+
+  it.each(["source", "switch"] as const)("has the part's answer on the circuit within the lead of a %s's edge", (clocked) => {
+    const b = register(clocked)
+    b.run(0.0123)
+    if (b.sw)
+      for (let n = 0; n < 12; n++) {
+        b.set(partKey(b.sw.id, "SW"), { on: true })
+        b.run(0.0071)
+        b.set(partKey(b.sw.id, "SW"), { on: false })
+        b.run(0.0071)
+      }
+    else b.run(0.2)
+    b.loop.dispose()
+    const lags: number[] = []
+    for (let k = 1; k < b.seen.length; k++) {
+      if (b.seen[k].out > 2.5 === b.seen[k - 1].out > 2.5 || b.seen[k].from < 1e-3) continue
+      let r = k
+      while (r > 0 && !(b.seen[r].clock > 2.5 && b.seen[r - 1].clock < 2.5)) r--
+      lags.push(b.seen[k].from - b.seen[r].from)
+    }
+    expect(lags.length, "QH' moved").toBeGreaterThan(0)
+    expect(Math.max(...lags) * 1e6, "from the clock's rise to QH' (µs)").toBeLessThanOrEqual(LEAD * 1e6 + 0.1)
+  })
+})

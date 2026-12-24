@@ -591,7 +591,7 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   moves are left to the error estimate, as a cut after each would move them again.
 - **At rest** is judged against the precision, not the fixed step's microvolt: once what the
   capacitors still have to move any node by (`tailUnder`, its factorization kept per switch and
-  pad state) is under a quarter of it, the circuit is settled at once, the step that took the
+  pad state, a live load within a tenth of its value counting as the same state) is under a quarter of it, the circuit is settled at once, the step that took the
   change included. Settled steps cost no solve, so a PWM into an LED costs one solve an edge.
 - **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
   20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
@@ -606,7 +606,12 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
   short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
   parts the level at the instant the node crossed the threshold, read off the step it crossed in,
-  and while a part listens on one the steps are kept to `precision.lead`; a line every part has let
+  and while a part listens on one the steps are kept to `precision.lead` as long as that net can
+  move: with the circuit not at rest, after an event a step landed on, and after a change only the
+  engine sees (a switch, a fuse), whose step `Engine.step` cuts to the lead itself. At rest the
+  steps are as long as anywhere else, so a part's supply and strapped pins cost nothing. Reads
+  come at uneven times, so a part measures seconds, never reads (`hc595.ts`): it sees its pins
+  before the level that crossed in the same step is handed over; a line every part has let
   go of is such a net again (a PING)))'s SIG after its echo), in both timings, once the circuit has
   reached the level it was let go to. A drive a part has planned (an echo, a 1-Wire slave's hold)
   ends a step and reaches the circuit at its own time, however long the window; a pulse source driving

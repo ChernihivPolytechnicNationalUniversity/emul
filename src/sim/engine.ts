@@ -206,6 +206,7 @@ const TAIL_SHARE = 0.25
 /** How far a node's own conductance may have moved for an adaptive step to take a cached open-circuit factorization (`cachedTail`), and how many states are kept. */
 const TAIL_REUSE = 0.1
 const TAIL_CACHE = 8
+const LIVE_BANDS = 1 / Math.log1p(TAIL_REUSE)
 /** How far a pad's change is taken to reach for the first step after it, in elements (`nearCaps`). */
 const NEAR_HOPS = 3
 /**
@@ -1949,8 +1950,23 @@ export class Engine {
     return lu.factorize(G)
   }
 
+  private tailKey(): number {
+    let a = mixA(this.padMaskA, this.elemMask)
+    let b = mixB(this.padMaskB, this.elemMask)
+    const live = this.liveElements
+    const elements = this.net.elements
+    for (let k = 0; k < live.length; k++) {
+      if (elements[live[k]].kind !== "R") continue
+      const band = Math.floor(Math.log(this.ohms[live[k]]) * LIVE_BANDS)
+      a = mixA(a, band)
+      b = mixB(b, band)
+    }
+    return keyOf(a, b)
+  }
+
   /**
-   * Adaptive steps: the same, kept per switch and pad state and taken again while every node's own
+   * Adaptive steps: the same, kept per switch and pad state, with live loads within `TAIL_REUSE`
+   * of each other as one state, and taken again while every node's own
    * conductance (the diagonal, capacitors open) is within `TAIL_REUSE` of what it was when it was
    * factorized — a PWM's two states factorized once each, not at every edge. A diode switching
    * on or off moves its nodes' diagonal far past that, and the state is factorized afresh.
@@ -1969,7 +1985,8 @@ export class Engine {
       if (el.a !== GROUND) d[el.a] -= this.capG[i]
       if (el.b !== GROUND) d[el.b] -= this.capG[i]
     }
-    let entry = this.tailCache.get(this.stepMask)
+    const key = this.tailKey()
+    let entry = this.tailCache.get(key)
     if (entry) {
       let same = true
       for (let i = 0; i < size && same; i++) if (Math.abs(d[i] - entry.diag[i]) > TAIL_REUSE * Math.max(Math.abs(d[i]), Math.abs(entry.diag[i])) + 1e-15) same = false
@@ -1977,7 +1994,7 @@ export class Engine {
     } else {
       if (this.tailCache.size >= TAIL_CACHE) this.tailCache.clear()
       entry = { lu: new SparseLU(size), diag: new Float64Array(size), valid: false }
-      this.tailCache.set(this.stepMask, entry)
+      this.tailCache.set(key, entry)
     }
     entry.valid = this.factorizeOpen((this.tailA ??= new Float64Array(size * size)), entry.lu)
     entry.diag.set(d)
@@ -2292,9 +2309,10 @@ export class Engine {
 
   /**
    * One step of `dt`. `refreshPins` false promises the pads read exactly what they did last
-   * step (the caller tracks its MCUs' pad versions), so the reads are skipped.
+   * step (the caller tracks its MCUs' pad versions), so the reads are skipped. An adaptive step
+   * that begins with a change of any kind is no longer than `changedStep`.
    */
-  step(dt: number, parts: PartReader, pins: PinReader = NO_PINS, refreshPins = true): number {
+  step(dt: number, parts: PartReader, pins: PinReader = NO_PINS, refreshPins = true, changedStep = Infinity): number {
     const n = this.net.nodes
     const elements = this.net.elements
     // Fixed steps read a pulse source's level at their end; adaptive ones end on its edges and read it inside.
@@ -2364,6 +2382,11 @@ export class Engine {
     this.stepMask = mask
     this.stepRest = this.restMask
     this.stepElem = this.elemMask
+    if (this.precision && changedStep < dt && (disturbed || loadMoved || this.leafDirty.length)) {
+      dt = changedStep
+      this.stepEnd = this.time + dt / 2
+      this.stepDt = dt
+    }
     // Pads that toggled on leaves alone: taken in closed form if the circuit is settled and the rails can.
     const leafOnly = this.leafDirty.length > 0 && !disturbed
     if (this.leafDirty.length) {
