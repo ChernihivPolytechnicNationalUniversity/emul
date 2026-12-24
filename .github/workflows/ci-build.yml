@@ -212,7 +212,8 @@ jobs:
         with:
           node-version: "24.x"
       - run: corepack enable && pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run --project sim --project storybook-docs tests/sim/part-standard.test.ts tests/storybook/evidence.test.ts
+      - run: pnpm exec vitest run --project sim tests/sim/part-standard.test.ts
+      - run: pnpm exec vitest run --project storybook-docs tests/storybook/evidence.test.ts
 
   tests:
     name: Tests
