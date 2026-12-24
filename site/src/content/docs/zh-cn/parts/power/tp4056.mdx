@@ -2,7 +2,7 @@
 title: "TP4056"
 description: "在 εmul 中观察 TP4056 为单节锂离子电池充电。测量充电电流，观察电压接近 4.2 V 时电流如何减小，再用 CHRG 和 STDBY 判断充电何时结束。"
 part: tp4056
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -68,7 +68,7 @@ $$
 </Example>
 
 <Example id="tp4056-taper" title="观察电压接近 4.2 V 时的电流">
-将 R1 改回 2.4 kΩ，保留 BT1 的 2 Ah 容量，将 *Charge* 设为 99%。把[电压表](part:voltmeter) PV1 的正端接到 PA1 靠近充电芯片的一侧，即 BAT 端，负端接 GND。此时 U1 显示 *constant voltage*。PV1 的读数始终接近 **4.2 V**，图中为 4.198 V。PA1 在第 1 秒约为 **177 mA**，第 5 秒降至 **152 mA**，第 10 秒降至 **140 mA**。U1 的 *Set current* 仍显示 500 mA。随着电池逐渐充满，要维持相同的 BAT 电压，所需的电流越来越小。
+将 R1 改回 2.4 kΩ，保留 BT1 的 2 Ah 容量，将 *Charge* 设为 99%。把[电压表](part:voltmeter) PV1 的正端接到 PA1 靠近充电芯片的一侧，即 BAT 端，负端接 GND。此时 U1 显示 *constant voltage*。PV1 的读数始终接近 **4.2 V**，图中为 4.199 V。PA1 在第 1 秒约为 **177 mA**，第 5 秒降至 **152 mA**，第 10 秒降至 **140 mA**。U1 的 *Set current* 仍显示 500 mA。随着电池逐渐充满，要维持相同的 BAT 电压，所需的电流越来越小。
 </Example>
 
 <Example id="tp4056-status" title="从充电转入待机">
