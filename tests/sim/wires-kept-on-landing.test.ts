@@ -120,7 +120,7 @@ describe("a part dropped where its wires' old branch point is in the way", () =>
 describe("a wire's straight run dragged where its corners have no room", () => {
   it.each([
     ["the rest of the wire would cross the sensor", part("U", "hc-sr04-slow", 100, 100, 0, true), part("R0", "resistor", 114, 121, 90), ["U:GND", "R0:2"], [108, 125, 108, 108], -1],
-    ["the rest of the wire would cross the resistor", part("U", "opamp-mcp6002", 100, 100), part("R0", "resistor", 95, 103, 90), ["U:IN+", "R0:1"], [96, 103, 97, 103], 6],
+    ["the rest of the wire would cross the resistor", part("U", "rgb-led", 100, 100), part("R0", "resistor", 94, 102, 90), ["U:K", "R0:1"], [95, 102, 100, 102], 6],
   ] as const)("%s: it goes round, in the hand as after the release", (_what, carried, other, link, [ax, ay, bx, by], cells) => {
     const doc = wired([carried, other], [link])
     const run = doc.wires.find((w) => w.a.x === ax * GRID && w.a.y === ay * GRID && w.b.x === bx * GRID && w.b.y === by * GRID)!

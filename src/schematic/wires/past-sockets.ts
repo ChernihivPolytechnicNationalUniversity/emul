@@ -51,7 +51,7 @@ function longestClearRow(wiring: Wiring, start: Point, end: Point, own: Readonly
     if (!isClear(pointAt(d), pointAt(to))) from = to
     else if (!longest || to - from > longest.to - longest.from) longest = { from, to }
   }
-  if (!longest || longest.to - longest.from < Math.min(length, SHORTEST_ROW_CELLS * GRID)) return null
+  if (!longest || longest.to - longest.from < SHORTEST_ROW_CELLS * GRID) return null
   return { from: pointAt(longest.from), to: pointAt(longest.to), fromFree: longest.from === 0, toFree: longest.to === length }
 }
 
