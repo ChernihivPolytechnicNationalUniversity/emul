@@ -336,3 +336,8 @@ describe("a connected wire across a part is accepted in a crowd only, where ther
     expect(about(straightAcross, drawn([left, right, chip]))).toEqual([`${ACROSS_A_PART_OUTSIDE_A_CROWD}: Q1`])
   })
 })
+
+it("a wire laid for a contact goes round a free pin of a part stacked on the board, not over it", () => {
+  const saved = JSON.parse(readFileSync(join(RELEASED_DATA, "contacts-under-two-stacked-boards.json"), "utf8")) as Saved
+  expect(check(released, current, saved).findings).toEqual([])
+})
