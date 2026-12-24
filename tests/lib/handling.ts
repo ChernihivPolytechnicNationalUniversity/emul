@@ -59,6 +59,18 @@ const BOARD_WOULD_BURN_TOO: Record<string, Record<string, string>> = {
   "nucleo-f429zi": { "PA9": "CN13 in with CN1 out: the PC's 5 V on PA9 of an unpowered STM32, past VDD + 4 V, as UM1974 §7.10 warns" },
 }
 
+type LinkBurn = { ref: string; link: string; pads: readonly string[]; reason: RegExp; why: string }
+
+const LINK_WOULD_BURN_TOO: Record<string, LinkBurn> = {
+  "nucleo-lcd-i2c": {
+    ref: "U1",
+    link: "SB3",
+    pads: ["PB8", "PB9"],
+    reason: /^voltage [45]\.\d+ V exceeds the 4\.\d+ V rating$/,
+    why: "SB3 off leaves VDD at 0 V with +5V up, and the LCD backpack's 4.7 kΩ pull-ups hold the FT pads PB8 and PB9 at 5 V, past VDD + 4.0 V (DS9405 Rev 14 Table 14 and its note 2, page 93)",
+  },
+}
+
 function mulberry32(seed: number) {
   let s = seed >>> 0
   return () => {
@@ -202,6 +214,18 @@ function boardBurn(b: Burn): string | undefined {
   return reasons.PA9
 }
 
+function padOf(b: Burn): string | undefined {
+  const def = getDef(b.def)
+  const element = def?.model?.[b.element]
+  return element?.kind === "GPIO" ? def?.pins.find((pin) => pin.id === element.node)?.mcu : undefined
+}
+
+function linkBurn(example: string, b: Burn): string | undefined {
+  const known = LINK_WOULD_BURN_TOO[example]
+  const pad = padOf(b)
+  return known && pad && b.ref === known.ref && b.doing === `${known.ref}:${known.link}` && known.pads.includes(pad) && known.reason.test(b.reason) ? known.why : undefined
+}
+
 /** Every `of`-th example from the `part`-th on, so the examples split over several files that run side by side. */
 export function handlingSuite(part: number, of: number) {
   describe("a student at every example burns only what a real bench would", () => {
@@ -211,7 +235,7 @@ export function handlingSuite(part: number, of: number) {
       const { burns, actions, controls } = handleLikeAStudent(ex, doc, HANDLING_SECONDS)
       if (controls) expect.soft(actions, "the student did something").toBeGreaterThan(3)
       for (const b of burns)
-        expect.soft(BENCH_WOULD_BURN_TOO[ex.id]?.[b.ref] ?? boardBurn(b), `${b.ref} (element ${b.element}) burnt at ${b.at.toFixed(3)} s while ${b.doing}: ${b.reason}`).toBeDefined()
+        expect.soft(BENCH_WOULD_BURN_TOO[ex.id]?.[b.ref] ?? boardBurn(b) ?? linkBurn(ex.id, b), `${b.ref} (element ${b.element}) burnt at ${b.at.toFixed(3)} s while ${b.doing}: ${b.reason}`).toBeDefined()
     })
   })
 }
