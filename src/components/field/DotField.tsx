@@ -2846,7 +2846,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             floating panel (the inspector, the probe's readout) scrolled the whole stage up out of view. */}
         <div ref={stageRef} data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
           {signals?.picking && (
-            <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
+            <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 pointer-events-none flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
               <span className="truncate">
                 Click the wire or pin for <span className="font-mono font-semibold">{signals.picking.toUpperCase()}</span>
                 <span className="text-muted-foreground"> · Esc goes back</span>
@@ -2856,7 +2856,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           {armed && (
             <div
               data-slot="placement-hint"
-              className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm pointer-coarse:top-3 pointer-coarse:bottom-auto pointer-coarse:rounded-full pointer-coarse:border-foreground pointer-coarse:bg-foreground pointer-coarse:text-background"
+              className="absolute bottom-16 left-1/2 z-20 pointer-events-none flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm pointer-coarse:top-3 pointer-coarse:bottom-auto pointer-coarse:rounded-full pointer-coarse:border-foreground pointer-coarse:bg-foreground pointer-coarse:text-background"
             >
               <span className="truncate">
                 <span className="pointer-coarse:hidden">Click the field to place </span>
@@ -2865,7 +2865,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 <span className="text-muted-foreground pointer-coarse:hidden"> · Shift+click places more · Esc cancels</span>
                 <span className="hidden opacity-75 pointer-coarse:inline"> · tap the bench</span>
               </span>
-              <button type="button" onClick={() => onArmedChange?.(null)} className="shrink-0 rounded px-2 py-0.5 font-medium hover:bg-muted pointer-coarse:hover:bg-transparent">
+              <button type="button" onClick={() => onArmedChange?.(null)} className="pointer-events-auto shrink-0 rounded px-2 py-0.5 font-medium hover:bg-muted pointer-coarse:hover:bg-transparent">
                 Cancel
               </button>
             </div>
