@@ -24,7 +24,7 @@ const KINDS = Object.keys(CHANGE_TOGETHER) as Kind[]
 
 const ONE_BY_ONE: readonly string[] = ["props", "project", "files", "fieldAt"]
 
-const FIRMWARE: readonly string[] = ["firmware", "firmwareData", "firmwareBuild"]
+const FIRMWARE: readonly string[] = ["firmware", "firmwareData", "firmwareBuild", "firmwareDebug"]
 
 const cellOfField = (kind: Kind, field: string) => (Object.hasOwn(CHANGE_TOGETHER[kind], field) ? CHANGE_TOGETHER[kind][field] : field)
 
