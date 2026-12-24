@@ -9,6 +9,7 @@ const more: Feature[] = [
 ]
 
 const meta = preview.meta({
+  title: 'UI/Overlays/WhatsNew',
   component: WhatsNew,
   tags: ['overlay', '!autodocs'],
   args: { features: FEATURES, onClose: fn(), onAction: fn() },
