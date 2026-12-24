@@ -31,7 +31,6 @@ class Net {
   readonly owner: number
   wires: WireSegment[]
   changed = false
-  finished = false
 
   constructor(strand: Strand, owner: number) {
     this.strand = strand

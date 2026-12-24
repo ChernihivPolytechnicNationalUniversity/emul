@@ -87,6 +87,33 @@ describe("a document with two parts under one id", () => {
     expect(doc.buses![0].taps).toEqual({ sda: ["P~2:SDA"] })
   })
 
+  it("keeps wires, states and taps of ids with a colon in them", async () => {
+    const [first, second] = [part("A:1", "resistor", "R1", 240), part("B:2", "resistor", "R2", 480)]
+    const twins = [part("P", "resistor", "R3", 720), part("P", "resistor", "R4", 960)]
+    const wires = [{ id: "w1", from: { object: "A:1", pin: "2" }, to: { object: "B:2", pin: "1" } }]
+    expect((await openedText(JSON.stringify({ objects: [first, second, ...twins], wires, parts: {}, version: 3 }))).wires).not.toEqual([])
+    const doc = await opened({ objects: [part("S:1", "switch", "S1", 240), part("S:1", "resistor", "R1", 480)], wires: [], parts: { "S:1:SW": { on: true } }, buses: [bus("S:1:1")] })
+    expect(doc.parts).toEqual({ "S:1~2:SW": { on: true } })
+    expect(doc.buses![0].taps).toEqual({ sda: ["S:1:1"] })
+  })
+
+  it("leaves a state that names no part, and a tap that is no text, as they are", async () => {
+    const objects = [part("S", "switch", "S1", 240), part("S", "resistor", "R1", 480)]
+    for (const parts of [{ SW: { on: false }, "S:SW": { on: true } }, { "S:SW": { on: true }, SW: { on: false } }]) {
+      const taps = [...Array.from({ length: 16 }, () => null as unknown as string), "S:1"]
+      const doc = await opened({ objects, wires: [], parts, buses: [bus(...taps)] })
+      expect(doc.parts).toEqual({ "S~2:SW": { on: true }, SW: { on: false } })
+      expect(doc.buses![0].taps).toEqual({ sda: ["S:1"] })
+    }
+  })
+
+  it("keeps the supply on a jack that is gone, though another part of that id is saved after the board", async () => {
+    const objects = [part("U", "arduino-uno", "U1", 240), part("V", "dc-source", "V1", 1920), part("U", "resistor", "R1", 2400)]
+    const wires = [{ id: "w1", from: { object: "V", pin: "+" }, to: { object: "U", pin: "JACK" } }]
+    const doc = await openedText(JSON.stringify({ objects, wires, parts: {}, version: 3 }))
+    expect(doc.parts).toEqual({ "U~2:DC": { on: true } })
+  })
+
   it("keeps the ids short and the document its size with many parts under one id", async () => {
     const objects = Array.from({ length: 1200 }, (_, i) => part("R", "resistor", `R${i}`, 240 * i))
     const text = JSON.stringify(stamped({ objects, wires: [], parts: {} }))

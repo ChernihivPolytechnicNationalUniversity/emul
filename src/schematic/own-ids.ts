@@ -1,12 +1,12 @@
+import { RETIRED_PINS } from "./migrate-pins"
 import { getDef } from "./registry"
 import { partKey, pinKey, type ComponentDef, type LegacyWire, type PinRef, type PlacedObject, type SavedBus, type Schematic } from "./types"
-import { refOf } from "./upgrade-names"
 
 type Drawn = Pick<Schematic, "objects" | "parts" | "buses"> & { wires: readonly unknown[] }
 type Has = (def: ComponentDef, name: string) => boolean
 
 const hasControl: Has = (def, name) => def.parts.some((p) => p.id === name)
-const hasPin: Has = (def, name) => def.pins.some((p) => p.id === name)
+const hasPin: Has = (def, name) => def.pins.some((p) => p.id === name) || RETIRED_PINS.some((r) => r.def === def.id && r.pin === name)
 
 const isPinToPin = (wire: unknown): wire is LegacyWire => !!wire && typeof wire === "object" && "from" in wire && "to" in wire
 
@@ -31,25 +31,37 @@ export function eachPartWithItsOwnId<D extends Drawn>(doc: D): D {
   })
   const ownersWith = (has: Has) => {
     const known = new Map<string, readonly string[]>()
-    const find = (key: string) => {
-      const { object, pin: name } = refOf(key)
-      const owners = (sharers.get(object) ?? []).filter((o) => {
+    const find = (id: string, name: string) =>
+      (sharers.get(id) ?? []).flatMap((o) => {
         const def = getDef(o.def)
-        return !!def && has(def, name)
+        return def && has(def, name) ? [o.id] : []
       })
-      return owners.length ? owners.map((o) => partKey(o.id, name)) : [key]
+    return (id: string, name: string) => {
+      const key = pinKey(id, name)
+      return known.get(key) ?? known.set(key, find(id, name)).get(key)!
     }
-    return (key: string) => known.get(key) ?? known.set(key, find(key)).get(key)!
   }
   const controls = ownersWith(hasControl)
   const pins = ownersWith(hasPin)
-  const onItsPart = (key: string) => pins(key).at(-1)!
-  const end = (ref: PinRef): PinRef => refOf(onItsPart(pinKey(ref.object, ref.pin)))
-  const tapped = (bus: SavedBus): SavedBus => ({ ...bus, taps: Object.fromEntries(Object.entries(bus?.taps ?? {}).map(([role, keys]) => [role, Array.isArray(keys) ? keys.map((key) => onItsPart(String(key))) : keys])) })
+  const splitAtItsPart = (key: string): PinRef | null => {
+    for (let at = key.lastIndexOf(":"); at > 0; at = key.lastIndexOf(":", at - 1)) if (sharers.has(key.slice(0, at))) return { object: key.slice(0, at), pin: key.slice(at + 1) }
+    return null
+  }
+  const end = (ref: PinRef): PinRef => ({ ...ref, object: pins(ref.object, ref.pin).at(-1) ?? ref.object })
+  const tap = (key: string) => {
+    const ref = typeof key === "string" ? splitAtItsPart(key) : null
+    return ref ? pinKey(end(ref).object, ref.pin) : key
+  }
+  const ownKeys = (key: string) => {
+    const ref = splitAtItsPart(key)
+    const owners = ref ? controls(ref.object, ref.pin) : []
+    return ref && owners.length ? owners.map((id) => partKey(id, ref.pin)) : [key]
+  }
+  const tapped = (bus: SavedBus): SavedBus => ({ ...bus, taps: Object.fromEntries(Object.entries(bus?.taps ?? {}).map(([role, keys]) => [role, Array.isArray(keys) ? keys.map(tap) : keys])) })
   return {
     ...doc,
     objects,
-    parts: Object.fromEntries(Object.entries(doc.parts ?? {}).flatMap(([key, state]) => controls(key).map((own) => [own, state]))),
+    parts: Object.fromEntries(Object.entries(doc.parts ?? {}).flatMap(([key, state]) => ownKeys(key).map((own) => [own, state]))),
     wires: doc.wires.map((w) => (isPinToPin(w) ? { ...w, from: end(w.from), to: end(w.to) } : w)),
     ...(Array.isArray(doc.buses) && { buses: doc.buses.map(tapped) }),
   }
