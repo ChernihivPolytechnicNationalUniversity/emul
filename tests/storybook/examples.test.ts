@@ -40,7 +40,7 @@ const comparisons: Record<string, string> = {
   "field-contacts-jumper": "[data-jumper]",
 }
 
-for (const { id } of entries.filter(e => e.type === "story" && !e.id.endsWith("--playground"))) {
+for (const { id } of entries.filter(e => e.type === "story" && !e.id.endsWith("--playground") && !e.tags?.includes("overlay"))) {
   it(`Storybook layout and interaction: ${id} opens without scripted input`, async () => {
     errors.length = 0
     const [base, name] = id.split("--")

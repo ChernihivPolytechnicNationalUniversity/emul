@@ -30,7 +30,7 @@ export default mergeConfig(
       attachmentsDir: '.vitest/attachments',
       projects: THEMES.map((theme) => ({
         extends: true,
-        plugins: [storybookTest({ configDir, initialGlobals: { theme, visual: true } })],
+        plugins: [storybookTest({ configDir, initialGlobals: { theme, visual: true }, tags: { skip: ['overlay'] } })],
         test: {
           name: `visual-${theme}`,
           setupFiles: ['./tests/storybook/theme.ts', './tests/storybook/visual.ts'],

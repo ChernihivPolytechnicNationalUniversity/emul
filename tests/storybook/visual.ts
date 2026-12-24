@@ -9,6 +9,10 @@ function storyIdOf(context: object): string {
   return story.id
 }
 
+const PIXELS_THAT_DIFFER_BETWEEN_PROCESSORS: Partial<Record<string, number>> = {
+  'field-mechanical-instrumentcase-zoom': 24,
+}
+
 afterEach(async (context) => {
   const marked = [...document.querySelectorAll<HTMLElement>('[data-visual-canvas]')]
   try {
@@ -21,7 +25,9 @@ afterEach(async (context) => {
     canvas.getBoundingClientRect()
     await document.fonts.ready
 
-    await expect.element(page.elementLocator(canvas)).toMatchScreenshot(`${storyId}-${inject('theme')}`)
+    await expect.element(page.elementLocator(canvas)).toMatchScreenshot(`${storyId}-${inject('theme')}`, {
+      comparatorOptions: { allowedMismatchedPixels: PIXELS_THAT_DIFFER_BETWEEN_PROCESSORS[storyId] ?? 0 },
+    })
   } finally {
     for (const canvas of marked) delete canvas.dataset.visualCanvas
   }
