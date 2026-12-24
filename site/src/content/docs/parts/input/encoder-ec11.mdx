@@ -3,7 +3,7 @@ title: "Rotary encoder EC11E"
 description: "Rotary encoder EC11E in εmul: quadrature A and B contacts, detents and pulses, optional contact bounce and the push switch."
 part: encoder-ec11
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -66,17 +66,17 @@ The shaft does not jump. In εmul the contacts walk through the code one quarter
 | EC11E09244BS | 27.8 ms | 55.6 ms | 111 ms |
 | EC11E18244AU | 13.9 ms | 27.8 ms | 55.6 ms |
 
-In εmul, from rest, a clockwise detent closes A first and B a quarter-cycle later; a counter-clockwise one closes B first. Two detents in one direction bring both contacts back to open.
+In εmul, from rest, a clockwise detent closes A first and B a quarter-cycle later; an anticlockwise one closes B first. Two detents in one direction bring both contacts back to open.
 
 ### Contacts
 
-In εmul every closed contact has the resistance set by *Contact resistance* in the inspector, 2.14 kΩ by default. The push switch has 100 mΩ. With a 10 kΩ pull-up on 3.3 V, a closed A or B line sits at 0.57 V and an open one near the supply voltage (3.0 V in the first example, because the logic analyser's own input leads to ground through 100 kΩ). Each of the A and B contacts has a current rating of 10 mA and the push switch 100 mA; a contact that carries more shows a load above 100 %, and εmul does not burn it open.
+In εmul every closed contact has the resistance set by *Contact resistance (spec bound)* in the inspector, 2.14 kΩ by default. The push switch has 100 mΩ. With a 10 kΩ pull-up on 3.3 V, a closed A or B line sits at 0.57 V and an open one near the supply voltage (3.0 V in the first example, because the logic analyser's own input leads to ground through 100 kΩ). Each of the A and B contacts has a current rating of 10 mA and the push switch 100 mA; a contact that carries more shows a load above 100 %, and εmul does not burn it open.
 
 The inspector also lets you pick the *Part* from the table above.
 
 ### Contact bounce
 
-Contact bounce is off by default. Switched on in the inspector, with a *Bounce time* of 2 ms by default, every make and every break of A, B and the push switch comes as a burst. A burst holds 3 to 9 impacts where they fit in the bounce time, is different at every edge but the same every time you run the circuit, ends no later than the bounce time after the edge, and leaves the contact where the shaft put it.
+Contact bounce is off by default. With *Contact bounce* switched on in the inspector, and a *Bounce time* of 2 ms by default, every make and every break of A, B and the push switch comes as a burst. A burst holds 3 to 9 impacts where they fit in the bounce time, is different at every edge but the same every time you run the circuit, ends no later than the bounce time after the edge, and leaves the contact where the shaft put it.
 
 ### Model and datasheets
 
@@ -91,15 +91,15 @@ The model follows the ALPS EC11E catalogue (update 2510). Where the catalogue an
 | Life | 15,000 cycles | no wear |
 
 - **Minimum current.** The catalogue gives 1 mA as the minimum operating current for the contacts. A 10 kΩ pull-up on 3.3 V carries only about 0.27 mA through a closed contact, and εmul does not complain.
-- **Waveform.** The catalogue draws no waveform, so the phase order (A leads clockwise) and the alternating resting states are εmul's choice: check them against a real part.
-- **Contact resistance.** The catalogue gives no resistance for the rotary contacts. The 2.14 kΩ default is εmul's own choice, not a catalogue value.
+- **Waveform.** This catalogue draws no waveform; an older [ALPS catalogue](https://www.farnell.com/datasheets/1837001.pdf) (p. 167) does. A leads clockwise, and the version with 30 detents rests with both contacts open or both closed, as in εmul. For the versions with 18 and 36 detents ALPS does not specify B at the detent; εmul treats them like the first.
+- **Contact resistance.** The catalogue gives no resistance for the rotary contacts. The 2.14 kΩ default is the worst case that the older catalogue allows: at most 1.5 V on a closed contact with a 5 kΩ pull-up to 5 V.
 - **Chatter and noise.** Bounce is a plain burst of edges. Real sliding noise and chatter waveforms are not modelled, nor are detent torque and push force.
 - **Temperature.** The catalogue gives −40 °C to +85 °C and εmul ignores temperature.
 
 ## Examples
 
 <Example id="encoder-ec11-direction" title="Direction from the order of A and B">
-Two 10 kΩ [resistors](part:resistor) pull lines A and B up to 3.3 V, C goes to ground, and a [logic analyser](part:logic-analyser-8ch) watches both lines: in the Logic tab the brown trace of channel CH1 is line A and the purple trace of channel CH7 is line B. Click the clockwise arrow twice and pause: the upper pair of traces is the result. Both lines start high, A falls first and B follows a quarter-cycle (17 ms) later, then A rises and B rises after it. Turning the knob counter-clockwise twice gives the lower pair, where B leads A. A program reads the direction from exactly this: which line is already low when the other one falls.
+Two 10 kΩ [resistors](part:resistor) pull lines A and B up to 3.3 V, C goes to ground, and a [logic analyser](part:logic-analyser-8ch) watches both lines: in the Logic tab the brown trace of channel CH1 is line A and the green trace of channel CH5 is line B. The clockwise arrow was clicked twice, then, after a pause, the anticlockwise arrow twice. Both lines start high, A falls first and B follows a quarter-cycle (17 ms) later, then A rises and B rises after it. In the second half, turned anticlockwise, B leads A. A program reads the direction from exactly this: which line is already low when the other one falls.
 </Example>
 
 <Example id="encoder-ec11-push-switch" title="The push switch is a separate contact">
@@ -107,5 +107,5 @@ The push switch lives on pins D and E and has nothing to do with the rotation. H
 </Example>
 
 <Example id="encoder-ec11-contact-bounce" title="Contact bounce on A and B">
-The same circuit as the first lesson, but with *Contact bounce* switched on in the inspector, and the analyser zoomed to 50 ms. One clockwise detent from rest closes A and then B, 17 ms apart, as before. This time each edge is a burst of closely spaced pulses that lasts about 1 to 2 ms, the 2 ms bounce time at most, and then settles. A program that counts every edge would count several steps for one click. Either read the lines only at a slower rate than the bursts last, or ignore any new edge for a few milliseconds after the last one. The bursts are drawn from a fixed random sequence, so the same click gives the same picture every time.
+The same circuit as the first lesson, but with *Contact bounce* switched on in the inspector, and the analyser zoomed to 50 ms. One clockwise detent from rest closes A and then B, 17 ms apart, as before. This time each edge is a burst of closely spaced pulses that lasts 2 ms at most, the bounce time, and then settles. A program that counts every edge would count several steps for one click. Either read the lines only at a slower rate than the bursts last, or ignore any new edge for a few milliseconds after the last one. The bursts are drawn from a fixed random sequence, so the same click gives the same picture every time.
 </Example>

@@ -1,8 +1,1 @@
-{
- "parts": [
-  "ground",
-  "lcd-1602",
-  "potentiometer",
-  "weact-blackpill-f411"
- ]
-}
+{"parts":["lcd-1602","potentiometer","weact-blackpill-f411"]}
