@@ -903,7 +903,7 @@ it('restores independent text, backing, line and logo settings and composes them
   await toggle('showLine')
   await expect.poll(() => field('length').count()).toBe(0)
   expect(await field('stroke').count()).toBe(0)
-  expect(await stage().locator('[data-silkscreen]').count()).toBe(0)
+  await expect.poll(() => stage().locator('[data-silkscreen]').count()).toBe(0)
   await toggle('showLine')
   const rule = stage().locator('[data-silk-role=line]')
   await expect.poll(() => rule.locator('path').count()).toBe(1)

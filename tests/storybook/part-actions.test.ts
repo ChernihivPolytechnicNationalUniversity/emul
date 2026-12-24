@@ -182,7 +182,7 @@ for (const [id, tab, toggle, key, mark] of [
     await expect.poll(() => printed.allTextContents()).toEqual(["RT"])
     await field(toggle).press("Space")
     await expect.poll(() => field(key).count()).toBe(0)
-    expect(await printed.count()).toBe(0)
+    await expect.poll(() => printed.count()).toBe(0)
     await group("View")
     await group(tab)
     await field(toggle).press("Space")

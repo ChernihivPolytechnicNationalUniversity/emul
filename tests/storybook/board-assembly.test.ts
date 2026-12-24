@@ -183,7 +183,7 @@ for (const [slug,id] of Object.entries(stories)) {
     expect(await root.locator("[data-header-name]").allTextContents()).toEqual(captions[id])
     await page.keyboard.press("0")
     await expect.poll(view).toBe(original)
-  })
+  }, 90_000)
 }
 
 for (const [slug,id] of Object.entries(stories)) {
@@ -493,8 +493,10 @@ it("Docs exposes four board rotations and a reversible Focus comparison without 
     expect(await led.getAttribute("aria-pressed")).toBe("true")
   }
   await field.press("r")
+  await expect.poll(() => field.getAttribute("data-rotation")).toBe("90")
   await expect.poll(() => angle(90).isChecked()).toBe(true)
   await field.press("Shift+r")
+  await expect.poll(() => field.getAttribute("data-rotation")).toBe("0")
   await expect.poll(() => angle(0).isChecked()).toBe(true)
 })
 

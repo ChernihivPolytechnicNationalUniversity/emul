@@ -29,6 +29,7 @@ const changedArgs = (story: Locator, id: string) => story.evaluate((_, id) => {
   return Object.entries(storyStoreValue.args.get(id)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initialArgs[key])).map(([, value]) => value)
 }, id)
 
+const STORYBOOK_WAITS_FOR_ANIMATIONS_MS = 5000
 const fields = ".docblock-argstable tbody tr:not([title]) td:first-child"
 for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) {
   it(`Storybook Args: ${title} exposes the same properties in the manager and Docs and survives repeated resets`, async () => {
@@ -58,7 +59,7 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
         await expect.poll(() => story.locator(":scope > *").count(), { message: id + " after " + key }).toBe(1)
         await reset.waitFor()
         expect(await reset.isEnabled()).toBe(true)
-        if (original !== undefined) await expect.poll(() => field.inputValue(), { message: key }).toBe(original)
+        if (original !== undefined) await expect.poll(() => field.inputValue(), { message: key, timeout: 3 * STORYBOOK_WAITS_FOR_ANIMATIONS_MS }).toBe(original)
       }
     }
     expect(await page.locator(fields).allTextContents()).toEqual(names)

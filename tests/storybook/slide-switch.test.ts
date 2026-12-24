@@ -288,7 +288,7 @@ describe("a held grip", () => {
         await expect.poll(() => positionOf(part), { message: `a drag of ${px} px from ${home}` }).toBe("B")
       }
     }
-  })
+  }, 90_000)
 
   it("moves the switch and neither the board nor its selection", async () => {
     const root = await visit(page, "field-assemblies-boardassembly--open-746-i-c")

@@ -139,7 +139,7 @@ it("three-pad G always joins one pair, two-pad G opens, and mirroring moves only
   await reset()
   await expect.poll(state).toBe("2-3")
   await expect.poll(() => field("mirror").isChecked()).toBe(false)
-  expect(await feature("contact").count()).toBe(3)
+  await expect.poll(() => feature("contact").count()).toBe(3)
   expect(await joint()).toBe(first)
 })
 

@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { entries, openPage, readStory, visit } from "./library"
+import { entries, openPage, readStory, settled, visit } from "./library"
 import { revealPartFields } from "./review"
 import { visible } from "./parameters"
 
@@ -49,6 +49,51 @@ for (const [control, id, key, changed, original] of [
     expect(await changes.jsonValue()).toEqual([changed, original])
   })
 }
+
+it("a number keeps its new value after blur while an animation still runs on the page", async () => {
+  const docs = await visit(page, "field-contacts-solderbridge--docs")
+  const field = docs.locator('.field-controls input[name="height"]')
+  await page.evaluate(() => { document.body.animate([{ opacity: .99 }, { opacity: 1 }], 10_000) })
+  const shown = await field.evaluateHandle((input: HTMLInputElement) => {
+    const values: string[] = []
+    input.addEventListener("blur", () => {
+      const read = () => {
+        values.push(input.value)
+        requestAnimationFrame(read)
+      }
+      requestAnimationFrame(read)
+    }, { once: true })
+    return values
+  })
+  await field.fill("60")
+  await field.blur()
+  await expect.poll(async () => (await shown.jsonValue()).length).toBeGreaterThan(20)
+  expect([...new Set(await shown.jsonValue())]).toEqual(["60"])
+})
+
+it("a caption typed right after a reset survives the end of the page's animations", async () => {
+  const docs = await visit(page, "field-contacts-solderbridge--docs")
+  const field = docs.locator('.field-controls [name="caption"]')
+  const label = docs.locator('.sb-story [data-feature="label"]')
+  await field.fill("OLD")
+  await expect.poll(() => label.textContent()).toBe("OLD")
+  await settled(page)
+  const quiet = await page.evaluateHandle(() => {
+    const animation = document.body.animate([{ opacity: .99 }, { opacity: 1 }], 1500)
+    const state = { animated: false }
+    void animation.finished.then(() => { state.animated = true })
+    return state
+  })
+  await docs.getByRole("button", { name: "Reset controls" }).click()
+  await expect.poll(() => label.textContent()).toBe("BOOT0")
+  await field.fill("REF")
+  const typed = await field.elementHandle()
+  await expect.poll(async () => (await quiet.jsonValue()).animated).toBe(true)
+  await settled(page)
+  expect(await typed!.evaluate(node => node.isConnected)).toBe(true)
+  expect(await field.inputValue()).toBe("REF")
+  expect(await label.textContent()).toBe("REF")
+})
 
 const parts = entries.filter(e => e.type === "docs" && /^Field\/(?!Symbols\/|Assemblies\/)/.test(e.title))
 for (const id of parts.map(e => e.id.slice("field-".length, -"--docs".length))) {
