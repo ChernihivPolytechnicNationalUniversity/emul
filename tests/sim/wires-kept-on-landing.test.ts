@@ -5,7 +5,7 @@ import { flippedWithWires, PartDrag, SegmentDrag, TurnRun, type Landed } from "@
 import type { PlacedObject, Schematic } from "@/schematic/types"
 import { connectPins, inNormalForm, pinsOf, wiringOf } from "@/schematic/wire-edits"
 import { WireGraph } from "@/schematic/wires/graph"
-import { referencePartition } from "../lib/wire-reference"
+import { normalFormViolations, referencePartition } from "../lib/wire-reference"
 
 const part = (id: string, def: string, x: number, y: number, rotation = 0, mirror = false) =>
   ({ id, def, x: x * GRID, y: y * GRID, props: { ref: id }, ...(rotation && { rotation }), ...(mirror && { mirror }) }) as PlacedObject
@@ -92,6 +92,18 @@ describe("a turn or a mirror whose carried wires do not fit lays them anew inste
   ] as const)("turned: %s", (_what, carried, others, links) => {
     const doc = wired([carried, ...others], links)
     expectCleanlyLanded(doc, turned(doc))
+  })
+})
+
+describe("a pin dropped on a wire of its own net while its own wire is laid anew", () => {
+  it("splits that wire, so the drawing and its nets agree", () => {
+    const doc = wired(
+      [part("U", "buzzer-at-1224-twt-5v-2", 100, 100, 180), part("R0", "resistor", 96, 87), part("R1", "resistor", 107, 94), part("R2", "resistor", 108, 95), part("R3", "resistor", 104, 85, 90)],
+      [["U:2", "R0:1"], ["U:2", "R1:2"], ["U:2", "R2:2"], ["U:2", "R3:1"]],
+    )
+    const landed = dragged(doc, "R0", 1, 5)
+    expect(landed.refused).toBeUndefined()
+    expect(normalFormViolations(landed.doc.wires, pinsOf(landed.doc.objects))).toEqual([])
   })
 })
 
