@@ -89,7 +89,7 @@ The output driver in εmul has 25 Ω of series resistance. With the first LED dr
 
 ### Model and hardware
 
-εmul powers the core from VDD and joins VSSA to VSS. The symbol exposes VDDA and VBAT, but the model does not simulate them as independent supplies. εmul also omits the ST system bootloader and SDIO. The bare chip symbol has no USB connection to a computer.
+εmul powers the core from VDD and joins VSSA to VSS. VDDA feeds the reset circuit, the internal oscillators and the ADC, so the chip stays in reset while VDDA is open. The symbol exposes VBAT, but the model does not simulate it as an independent supply. εmul also omits the ST system bootloader and SDIO. The bare chip symbol has no USB connection to a computer.
 
 On a physical UFQFPN48 chip, connect all supply pins and fit the bypass [capacitors](part:capacitor) shown in [DS10314, Figure 17](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=60). Pin 22 (`VCAP_1`) needs its own 4.7 µF capacitor to ground to stabilise the internal regulator.
 

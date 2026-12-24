@@ -804,6 +804,15 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
           </AlertDescription>
         </Alert>
       ) : null}
+      {status?.analogSupply ? (
+        <Alert variant="destructive" data-slot="analog-supply-alert">
+          <TriangleAlertIcon />
+          <AlertTitle>No analog supply</AlertTitle>
+          <AlertDescription>
+            {status.analogSupply}. It feeds the reset circuit, the internal oscillators, the PLL and the ADC, so the chip stays in reset. Connect VDDA to VDD.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {status?.reference ? (
         <Alert data-slot="reference-alert">
           <TriangleAlertIcon />
