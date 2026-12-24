@@ -172,6 +172,15 @@ export async function follow(load: Load, request: HttpRequest): Promise<{ url: s
   throw new Error("The device keeps redirecting.")
 }
 
+export type Visits = { urls: string[]; at: number }
+export const HOME: Visits = { urls: [], at: -1 }
+export function visited(v: Visits, url: string): Visits {
+  if (v.urls[v.at] === url) return v
+  const urls = [...v.urls.slice(0, v.at + 1), url]
+  return { urls, at: urls.length - 1 }
+}
+export const stepped = (v: Visits, by: 1 | -1): Visits | null => (v.at + by >= 0 && v.at + by < v.urls.length ? { ...v, at: v.at + by } : null)
+
 export async function openPage(load: Load, request: HttpRequest): Promise<Page> {
   const { url, response } = await follow(load, request)
   const type = typeOf(response)

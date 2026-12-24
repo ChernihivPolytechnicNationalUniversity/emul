@@ -42,7 +42,7 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
             <span className="text-muted-foreground max-md:hidden">From</span>
             <SelectValue />
           </SelectTrigger>
-          <SelectContent align="start">
+          <SelectContent align="start" alignItemWithTrigger={false} className="border shadow-lg">
             {computers.map((c) => (
               <SelectItem key={c.id} value={c.id} className="text-xs">
                 {c.name}

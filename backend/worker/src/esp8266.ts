@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
-import type { BuildOptions, SourceFile } from "emul-shared/source"
+import type { BuildOptions, Esp8266Board, SourceFile } from "emul-shared/source"
 import { INO, sketchToCpp } from "./arduino.ts"
 import type { BuildOutput } from "./build.ts"
 
@@ -27,6 +27,27 @@ const built = path.join(ROOT, "built")
 const tool = (name: string) => path.join(ROOT, "toolchain", "bin", `xtensa-lx106-elf-${name}`)
 
 const MMU = ["-DMMU_IRAM_SIZE=0x8000", "-DMMU_ICACHE_SIZE=0x8000"]
+type Board = { name: string; define: string; id: string; variant: string; led: number; flashMode: "DIO" | "DOUT"; layout: string }
+const D1 = { led: 2, flashMode: "DIO", layout: "4m2m" } as const
+const GENERIC = { define: "ESP8266_GENERIC", id: "generic", variant: "generic", flashMode: "DOUT", layout: "1m64" } as const
+const BOARDS: Record<Esp8266Board, Board> = {
+  nodemcuv2: { ...D1, name: "NodeMCU 1.0", define: "ESP8266_NODEMCU_ESP12E", id: "nodemcuv2", variant: "nodemcu" },
+  d1_mini: { ...D1, name: "LOLIN(WEMOS) D1 R2 & mini", define: "ESP8266_WEMOS_D1MINI", id: "d1_mini", variant: "d1_mini" },
+  d1: { ...D1, name: "LOLIN(WeMos) D1 R1", define: "ESP8266_WEMOS_D1R1", id: "d1", variant: "d1" },
+  esp01: { ...GENERIC, name: "ESP-01, 1 MB", led: 1 },
+  esp01s: { ...GENERIC, name: "ESP-01S, 1 MB", led: 2 },
+}
+const LAYOUTS = [...new Set(Object.values(BOARDS).map((b) => b.layout))]
+const linkScript = (layout: string) => `eagle.flash.${layout}.local.ld`
+
+const boardFlags = (b: Board) => [
+  `-DARDUINO_${b.define}`,
+  `-DARDUINO_BOARD="${b.define}"`,
+  `-DARDUINO_BOARD_ID="${b.id}"`,
+  `-DLED_BUILTIN=${b.led}`,
+  `-DFLASHMODE_${b.flashMode}`,
+  `-I${path.join(core, "variants", b.variant)}`,
+]
 const PREPROCESSOR = [
   "-D__ets__",
   "-DICACHE_FLASH",
@@ -41,13 +62,8 @@ const PREPROCESSOR = [
   "-DLWIP_FEATURES=1",
   "-DLWIP_IPV6=0",
   "-DARDUINO=10819",
-  "-DARDUINO_ESP8266_NODEMCU_ESP12E",
   "-DARDUINO_ARCH_ESP8266",
-  '-DARDUINO_BOARD="ESP8266_NODEMCU_ESP12E"',
-  '-DARDUINO_BOARD_ID="nodemcuv2"',
-  "-DLED_BUILTIN=2",
-  "-DFLASHMODE_DIO",
-  ...[path.join(sdk, "include"), path.join(sdk, "lwip2", "include"), path.join(sdk, "libc", "xtensa-lx106-elf", "include"), path.join(core, "cores", "esp8266"), path.join(core, "variants", "nodemcu")].map((i) => `-I${i}`),
+  ...[path.join(sdk, "include"), path.join(sdk, "lwip2", "include"), path.join(sdk, "libc", "xtensa-lx106-elf", "include"), path.join(core, "cores", "esp8266")].map((i) => `-I${i}`),
 ]
 const CODE = ["-free", "-fipa-pta", "-Werror=return-type", "-mlongcalls", "-mtext-section-literals", "-falign-functions=4", "-ffunction-sections", "-fdata-sections", "-fno-exceptions", "-fdiagnostics-color=never", "-fmax-errors=50"]
 const LIBS = ["hal", "phy", "pp", "net80211", "lwip2-536-feat", "wpa", "crypto", "main", "wps", "bearssl", "espnow", "smartconfig", "airkiss", "wpa2", "stdc++", "m", "c", "gcc"].map((l) => `-l${l}`)
@@ -83,19 +99,20 @@ async function each<T>(list: T[], limit: number, work: (item: T, i: number) => P
   )
 }
 
-function compiler(file: string, level: string[]): { driver: string; args: string[] } {
-  if (ASM.test(file)) return { driver: tool("gcc"), args: [...PREPROCESSOR, "-x", "assembler-with-cpp", "-mlongcalls", `-I${path.join(ROOT, "toolchain", "include")}`] }
-  if (C.test(file)) return { driver: tool("gcc"), args: [...PREPROCESSOR, ...CODE, ...level, "-std=gnu17", "-Wpointer-arith", "-Wno-implicit-function-declaration", "-fno-inline-functions", "-nostdlib"] }
-  return { driver: tool("g++"), args: [...PREPROCESSOR, ...CODE, ...level, "-std=gnu++17", "-fno-rtti"] }
+function compiler(file: string, level: string[], board: Board): { driver: string; args: string[] } {
+  const flags = [...PREPROCESSOR, ...boardFlags(board)]
+  if (ASM.test(file)) return { driver: tool("gcc"), args: [...flags, "-x", "assembler-with-cpp", "-mlongcalls", `-I${path.join(ROOT, "toolchain", "include")}`] }
+  if (C.test(file)) return { driver: tool("gcc"), args: [...flags, ...CODE, ...level, "-std=gnu17", "-Wpointer-arith", "-Wno-implicit-function-declaration", "-fno-inline-functions", "-nostdlib"] }
+  return { driver: tool("g++"), args: [...flags, ...CODE, ...level, "-std=gnu++17", "-fno-rtti"] }
 }
 
-const compile = (file: string, out: string, includes: string[], level: string[], cwd: string) => {
-  const { driver, args } = compiler(file, level)
+const compile = (file: string, out: string, includes: string[], level: string[], cwd: string, board: Board = BOARDS.nodemcuv2) => {
+  const { driver, args } = compiler(file, level, board)
   return exec(driver, [...args, ...includes.map((i) => `-I${i}`), "-c", file, "-o", out], cwd)
 }
 
-async function usedBy(file: string, own: string[], all: Pick<Library, "name" | "includes" | "headers">[], used: Set<string>, cwd: string) {
-  const { driver, args } = compiler(file, ["-w"])
+async function usedBy(file: string, own: string[], all: Pick<Library, "name" | "includes" | "headers">[], used: Set<string>, cwd: string, board: Board = BOARDS.nodemcuv2) {
+  const { driver, args } = compiler(file, ["-w"], board)
   for (let i = 0; i < MAX_LIBRARIES; i++) {
     const includes = [...own, ...all.filter((l) => used.has(l.name)).flatMap((l) => l.includes)]
     const out = await exec(driver, [...args, ...includes.map((p) => `-I${p}`), "-E", file, "-o", "/dev/null"], cwd)
@@ -137,6 +154,16 @@ async function installed(): Promise<Found[]> {
   return out
 }
 
+export async function linkScripts() {
+  for (const [from, to] of [
+    ...LAYOUTS.map((l) => [`eagle.flash.${l}.ld`, linkScript(l)]),
+    ["eagle.app.v6.common.ld.h", "local.eagle.app.v6.common.ld"],
+  ]) {
+    const out = await exec(tool("gcc"), ["-CC", "-E", "-P", "-x", "c", "-DVTABLES_IN_FLASH", ...MMU, path.join(sdk, "ld", from), "-o", to], built)
+    if (out.error) throw new Error(out.output)
+  }
+}
+
 export async function prepare(parallel: number): Promise<{ libraries: Library[]; skipped: { name: string; log: string }[] }> {
   await rm(built, { recursive: true, force: true })
   await mkdir(path.join(built, "core"), { recursive: true })
@@ -150,13 +177,7 @@ export async function prepare(parallel: number): Promise<{ libraries: Library[];
   if (archive.error) throw new Error(archive.output)
   await rm(path.join(built, "core"), { recursive: true })
 
-  for (const [from, to] of [
-    ["eagle.flash.4m2m.ld", "local.eagle.flash.ld"],
-    ["eagle.app.v6.common.ld.h", "local.eagle.app.v6.common.ld"],
-  ]) {
-    const out = await exec(tool("gcc"), ["-CC", "-E", "-P", "-x", "c", "-DVTABLES_IN_FLASH", ...MMU, path.join(sdk, "ld", from), "-o", to], built)
-    if (out.error) throw new Error(out.output)
-  }
+  await linkScripts()
 
   await mkdir(path.join(built, "sdk"))
   await each(LIBS, parallel, async (flag) => {
@@ -205,6 +226,7 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
   if (!files.some((f) => INO.test(f.path))) return { ok: false, log: "", error: "no sketch to compile: add a .ino file" }
   const all = JSON.parse(await readFile(path.join(built, "libraries.json"), "utf8")) as Library[]
   const opt = options.opt ?? "-Os"
+  const board = BOARDS[options.esp8266 ?? "nodemcuv2"]
   const dir = await mkdtemp(path.join(tmpdir(), "emul-build-"))
   try {
     for (const f of files) {
@@ -220,12 +242,12 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
     const own = files.filter((f) => C.test(f.path) || CXX.test(f.path) || ASM.test(f.path)).map((f) => f.path)
     const folders = [...new Set([".", ...files.filter((f) => HEADER.test(f.path)).map((f) => path.dirname(f.path))])]
     const used = new Set<string>()
-    for (const file of [sketch, ...own]) await usedBy(file, folders, all, used, src)
+    for (const file of [sketch, ...own]) await usedBy(file, folders, all, used, src, board)
     for (const name of used) for (const next of all.find((l) => l.name === name)?.uses ?? []) used.add(next)
     const libraries = all.filter((l) => used.has(l.name))
 
     const lines = [
-      `# ESP8266EX (NodeMCU 1.0), ${opt}, F_CPU 80000000 Hz`,
+      `# ESP8266EX (${board.name}), ${opt}, F_CPU 80000000 Hz`,
       `# sketch: ${files.filter((f) => INO.test(f.path)).map((f) => f.path).join(" ")}${own.length ? ` + ${own.join(" ")}` : ""}`,
       `# libraries: ${libraries.map((l) => l.name).join(", ") || "none"}; core: ESP8266 Arduino 3.1.2`,
       "",
@@ -235,7 +257,7 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
     const objects = sources.map((f, i) => path.join("..", "obj", `${i}-${path.basename(f)}.o`))
     let failed: string | undefined
     await each(sources, PARALLEL, async (file, i) => {
-      const out = await compile(file, objects[i], includes, [opt, "-Wall", "-g"], src)
+      const out = await compile(file, objects[i], includes, [opt, "-Wall", "-g"], src, board)
       if (out.output.trim()) lines.push(out.output)
       failed ??= out.error
     })
@@ -259,7 +281,7 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
         "_scanf_float",
         "-Wl,-static",
         ...[path.join(built, "sdk"), path.join(sdk, "lib"), path.join(sdk, "lib", "NONOSDK22x_190703"), built, path.join(sdk, "libc", "xtensa-lx106-elf", "lib")].map((l) => `-L${l}`),
-        "-Tlocal.eagle.flash.ld",
+        `-T${linkScript(board.layout)}`,
         "-Wl,--gc-sections",
         "-Wl,-wrap,system_restart_local",
         "-Wl,-wrap,spi_flash_read",

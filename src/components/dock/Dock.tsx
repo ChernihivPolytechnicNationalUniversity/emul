@@ -1,7 +1,9 @@
 import * as React from "react"
-import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, Minimize2Icon } from "lucide-react"
+import { ChevronDownIcon, ChevronsRightIcon, ChevronUpIcon, Maximize2Icon, Minimize2Icon } from "lucide-react"
+import { CLEAR_OF_PANEL } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Splitter } from "@/components/ui/splitter"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -48,7 +50,7 @@ type Props = Omit<React.ComponentProps<"div">, "children"> & {
  * tabs' badges. A double click on a strip's empty part maximises it.
  */
 export function Dock({ layout, onLayout, badges, render, cornerFree = false, className, style, ...props }: Props) {
-  const maxHeight = () => Math.max(MIN_HEIGHT, Math.min(900, window.innerHeight * 0.8))
+  const maxHeight = () => Math.max(MIN_HEIGHT, Math.min(900, window.innerHeight * (window.innerHeight < 480 ? 0.5 : 0.8)))
   const [dragged, setDragged] = React.useState<number | null>(null)
   const height = Math.min(dragged ?? layout.height, maxHeight())
   const set = (l: DockLayout) => onLayout(l)
@@ -113,7 +115,7 @@ export function Dock({ layout, onLayout, badges, render, cornerFree = false, cla
       ref={root}
       data-slot="dock"
       {...props}
-      className={cn("relative flex flex-col border-t bg-card text-card-foreground", layout.maximized ? "min-h-0 flex-1" : "shrink-0", className)}
+      className={cn("relative flex flex-col border-t bg-card text-card-foreground", CLEAR_OF_PANEL, layout.maximized ? "min-h-0 flex-1" : "shrink-0", className)}
       style={{ ...style, height: layout.open && !layout.maximized ? height : undefined }}
       // The dock has menus of its own; the bench's menu stays on the bench.
       onContextMenu={(e) => e.stopPropagation()}
@@ -254,6 +256,21 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree
     if (activeTab) refs.current.get(activeTab)?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }, [activeTab])
   const choose = (tab: DockTab) => onLayout(show(layout, tab))
+  const strip = React.useRef<HTMLDivElement>(null)
+  const [cut, setCut] = React.useState(false)
+  const names = tabs.join()
+  React.useLayoutEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const measure = () => {
+      setCut(el.scrollWidth > el.clientWidth + 1)
+      el.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    }
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [names])
   const onKeyDown = (e: React.KeyboardEvent, i: number) => {
     const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null
     if (next === null) return
@@ -266,12 +283,12 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree
   const clear = layout.maximized && pane !== 1 && !cornerFree
   return (
     <div
-      className={cn("flex h-8 shrink-0 items-center gap-0.5 border-b px-1", clear && "pl-12")}
+      className={cn("flex h-8 shrink-0 items-center gap-0.5 border-b px-1", clear && "pl-9")}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget) onLayout(toggleMaximized(layout))
       }}
     >
-      <div role="tablist" aria-label={pane === 1 ? "Dock, second pane" : "Dock"} className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      <div ref={strip} role="tablist" aria-label={pane === 1 ? "Dock, second pane" : "Dock"} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((tab, i) => {
           const selected = tab === activeTab
           const badge = !selected ? badges?.[tab] : undefined
@@ -318,6 +335,22 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree
           )
         })}
       </div>
+      {cut && (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="shrink-0" aria-label="All tabs" title="All tabs" />}>
+            <ChevronsRightIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup value={activeTab ?? ""} onValueChange={(tab) => choose(tab as DockTab)}>
+              {tabs.map((tab) => (
+                <DropdownMenuRadioItem key={tab} value={tab}>
+                  {TAB_LABELS[tab]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <div className="min-w-2 flex-1 self-stretch" onDoubleClick={() => onLayout(toggleMaximized(layout))} />
       {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
     </div>

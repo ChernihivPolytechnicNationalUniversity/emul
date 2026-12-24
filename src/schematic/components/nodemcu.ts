@@ -259,7 +259,7 @@ const RECORDS: Record<string, Datasheet> = {
     specs: [],
     characteristics: [
       { kind: "clock", value: { typ: 80e6 }, cite: { doc: "espressif-esp8266ex", page: 12, at: "§3.1.1" } },
-      { kind: "flash", value: { typ: ESP8266EX.flashBytes }, cite: { doc: "nodemcu-devkit-sch", page: 2 } },
+      { kind: "flash", value: { typ: ESP8266EX.flash.bytes }, cite: { doc: "nodemcu-devkit-sch", page: 2 } },
       { kind: "ram", value: { typ: ESP_RAM_BYTES }, cite: { doc: "arduino-esp8266-ld", at: "dram0_0_seg" } },
       { kind: "ioLevel", value: { typ: 3.3 }, limit: { max: 3.6 }, cite: { doc: "espressif-esp8266ex", page: 24, at: "Table 5-1" }, limitCite: { doc: "espressif-esp8266ex", page: 24, at: "Table 5-1" } },
       { kind: "input", value: { typ: 5, max: 5 }, cite: { doc: "nodemcu-devkit-manual", page: 2, at: "Item 8" } },
@@ -274,7 +274,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "A0 through its divider", cite: { doc: "nodemcu-devkit-sch", page: 7 }, test: "tests/sim/nodemcu.test.ts" },
       { what: "D1, NCP1117 and both LEDs", cite: { doc: "nodemcu-devkit-sch", page: 4 }, test: "tests/sim/nodemcu.test.ts" },
     ],
-    notModelled: [{ what: "No access point, no ESP-NOW" }, { what: "No uploads over USB" }, { what: "No flash bus on GPIO6–GPIO11" }, { what: "Instruction timing is approximate" }],
+    notModelled: [{ what: "No uploads over USB" }, { what: "No flash bus on GPIO6–GPIO11" }, { what: "Instruction timing is approximate" }, { what: "No current peaks on transmit" }],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

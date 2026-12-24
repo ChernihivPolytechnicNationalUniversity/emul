@@ -10,13 +10,13 @@ export type ExampleGroup = { title: string; items: ExampleItem[] }
 
 /** The menu's sections, by the chip the example's firmware is for, in this order; circuits without code last. */
 const SECTIONS: { title: string; targets: readonly (Target | null)[] }[] = [
+  { title: "ESP8266 · NodeMCU, D1 mini, ESP-01", targets: ["esp8266ex"] },
   { title: "STM32 · Nucleo-F429ZI", targets: ["stm32f429zi"] },
   { title: "STM32 · F746 stand", targets: ["stm32f746ig"] },
   { title: "STM32 · F4-Discovery", targets: ["stm32f407vg"] },
   { title: "STM32 · F405 boards", targets: ["stm32f405rg"] },
   { title: "STM32 · Black Pill (F411, F401)", targets: ["stm32f411ce", "stm32f401cc", "stm32f401ce"] },
   { title: "Arduino · Nano", targets: ["atmega328p"] },
-  { title: "ESP8266 · NodeMCU", targets: ["esp8266ex"] },
   { title: "Circuits", targets: [null] },
 ]
 

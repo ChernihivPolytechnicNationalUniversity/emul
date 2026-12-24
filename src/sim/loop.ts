@@ -14,6 +14,7 @@ import { FlowSolver } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { SerialOutbox, type SerialDelta } from "./serial-log"
+import { nominalBaud, SAME_RATE } from "./usart-line"
 import { HidOutbox, hidId, type HidDelta, type HidLocks, type HidStatus } from "./hid-log"
 import { decodeReport, hidLedReport, LOCK_KEYS, PAGE } from "@/usb/hid-report"
 import type { LineCoding } from "@/usb/descriptors"
@@ -235,10 +236,14 @@ export type McuStatus = CoreStatus & {
   /** VDD is up; below the power-on threshold the core is held in reset. */
   powered: boolean
   reference: string | null
+  weakBootPins?: string[]
 }
 
 const VREF_UNDER_VDDA_MAX_VOLTS = 1.2
 const VREF_OVER_VDDA_TOLERANCE_VOLTS = 0.01
+
+const ESP_BOOT_PINS = [0, 2, 15]
+const ESP_BOOT_PINS_AFTER = 100e-6
 
 export type ReferenceWiring = { grounded: boolean; wired: boolean }
 export type ReferenceRules = { minVolts: number; minSource: string; vddaSource: string }
@@ -385,6 +390,8 @@ class McuInstance {
   /** Engine time VDD went down, while the backup domain is living on VBAT. */
   offAt: number | null = null
   heldByResetPin = false
+  bootPinsAt: number | null = null
+  weakBootPins: string[] = []
   /** The core has run since the bench started: a later outage is news, the first power-up is the run itself. */
   everPowered = false
   /** What the circuit puts on OSC_IN/OSC_OUT and OSC32_IN/OSC32_OUT (a board's own parts, or crystals wired to a bare chip). */
@@ -415,7 +422,7 @@ class McuInstance {
     const wiring = { grounded: this.vrefNet === GROUND, wired: this.vrefWired }
     const rules = "line" in this.mcu.chip && this.mcu.chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
-    return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference }
+    return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, ...(this.weakBootPins.length ? { weakBootPins: this.weakBootPins } : {}) }
   }
 
   setReference(volts: number) {
@@ -1641,6 +1648,15 @@ export class SimLoop {
     return out
   }
 
+  /** The rate the line's sender is at, when it is not the one this port reads at. */
+  private otherRate(t: TerminalInstance): string | undefined {
+    for (const { inst, pad } of this.digitalNet(t.rxNet)?.pads ?? []) {
+      const baud = inst.mcu.sendingBaud?.(pad)
+      if (baud && Math.abs(baud - t.format.baud) / t.format.baud > SAME_RATE) return String(nominalBaud(baud))
+    }
+    return undefined
+  }
+
   private portLine(p: TerminalInstance): PortLine {
     const pads = (node: number | undefined) => (this.digitalNet(node)?.pads ?? []).map((x) => ({ mcu: x.inst.object, pad: x.pad }))
     return { listen: pads(p.rxNet), drive: pads(p.txNet) }
@@ -2472,11 +2488,12 @@ export class SimLoop {
         // Characters only: a frame with a parity or framing error, or a break, is counted, not shown.
         const bytes = t.decoder.words.filter((w) => !w.break && !w.framingError && !w.parityError).map((w) => w.value & 0xff)
         // The stamped stream marks them where they happened instead.
+        const other = this.otherRate(t)
         for (const w of t.decoder.words) {
           if (w.break) t.outbox.push(w.start, "break")
-          else if (w.framingError) t.outbox.push(w.start, "framing")
-          else if (w.parityError) t.outbox.push(w.start, "parity")
-          else t.outbox.push(w.start, "rx", [w.value & 0xff])
+          else if (w.framingError) t.outbox.push(w.start, "framing", [], other)
+          else if (w.parityError) t.outbox.push(w.start, "parity", [], other)
+          else t.outbox.push(w.start, "rx", [w.value & 0xff], other)
         }
         t.decoder.words.length = 0
         t.text += t.textDecoder.decode(new Uint8Array(bytes), { stream: true })
@@ -2599,6 +2616,13 @@ export class SimLoop {
       const { rising, falling } = inst.mcu.chip.electrical.inputThresholdsOfVdd
       const supply = inst.powerNet === undefined ? inst.mcu.chip.electrical.vdd : inst.powerNet === GROUND ? 0 : engine.v[inst.powerNet]
       const own = inst.mcu.inputThresholds
+      if (inst.bootPinsAt !== null && engine.time >= inst.bootPinsAt) {
+        inst.bootPinsAt = null
+        inst.weakBootPins = inst.inputs.flatMap(({ pad, node }) => {
+          const v = node === GROUND ? 0 : engine.v[node]
+          return pad.port === 0 && ESP_BOOT_PINS.includes(pad.pin) && v > falling * supply && v < rising * supply ? [`GPIO${pad.pin} at ${v.toFixed(2)} V`] : []
+        })
+      }
       for (const { pad, node, digital, key } of inst.inputs) {
         const v = node === GROUND ? 0 : engine.v[node]
         const { high, low } = own ? own.call(inst.mcu, pad, supply) : { high: rising * supply, low: falling * supply }
@@ -3352,7 +3376,6 @@ export class SimLoop {
         continue
       }
       if (!inst.powered) {
-        const restart = inst.everPowered
         inst.powered = true
         // Back from an outage (not the first power-up, which is the run itself; nor a reset pin let go, marked as it went low).
         if (inst.everPowered && !inst.heldByResetPin) this.mark(inst.object, "power-on", `${this.refOf(inst.object)} powered up`)
@@ -3365,7 +3388,9 @@ export class SimLoop {
         inst.heldByResetPin = false
         inst.offAt = null
         inst.base = engine.time
-        if (restart) this.resyncResetPads(inst)
+        inst.bootPinsAt = inst.mcu.chip.family === "esp8266" ? engine.time + ESP_BOOT_PINS_AFTER : null
+        inst.weakBootPins = []
+        this.resyncResetPads(inst)
       }
       if (Number.isFinite(vdd)) {
         inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]

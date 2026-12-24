@@ -232,11 +232,11 @@ export function createRom(m: Esp8266): { byName: Record<string, RomCall>; byAddr
     },
     36: (a) => readAnalog(analogRegister(a)),
     37: (a) => (readAnalog(analogRegister(a)) & bits(a[5], a[6])) >> a[6],
-    38: (a) => void m.analogRegisters.set(analogRegister(a), a[5] & 0xff),
+    38: (a) => m.writeAnalog(analogRegister(a), a[5] & 0xff),
     39: (a) => {
       const key = analogRegister(a)
       const mask = bits(a[5], a[6])
-      m.analogRegisters.set(key, (readAnalog(key) & ~mask) | ((a[7] << a[6]) & mask))
+      m.writeAnalog(key, (readAnalog(key) & ~mask) | ((a[7] << a[6]) & mask))
     },
   }
 
@@ -267,6 +267,10 @@ export function createRom(m: Esp8266): { byName: Record<string, RomCall>; byAddr
   }
 
   const byName: Record<string, RomCall> = {
+    rom_i2c_readReg: phy[36],
+    rom_i2c_readReg_Mask: phy[37],
+    rom_i2c_writeReg: phy[38],
+    rom_i2c_writeReg_Mask: phy[39],
     ets_run: () => m.run(),
     ets_task: (a) => m.createTask(u(a[2]), a[3], u(a[4]), a[5]),
     ets_post_rom: (a) => m.post(a[2], a[3], a[4]),

@@ -5,18 +5,22 @@ import { dotGridPosition, dotGridStyle } from "@/components/field/dot-grid"
 import { useThemeName } from "@/components/field/field-palette"
 import { ZoomControls } from "@/components/field/ZoomControls"
 import { Button } from "@/components/ui/button"
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { OverflowRow } from "@/components/ui/overflow-row"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Splitter } from "@/components/ui/splitter"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { cableAt, changed, CHANNELS, DEFAULT_CHANNEL, distanceBetween, placedApart, securityOf, checkedNetwork, DEVICE_HEIGHT, DEVICE_WIDTH, freeSpot, hostProblem, maskOf, MAX_DEVICES, MAX_POOL, NET_LABELS, newDevice, parseMask, passwordProblem, plugged, poolOf, poolProblem, PORTS, ssidOf, ssidProblem, withDevice, without, type NetDevice, type NetDoc, type NetKind } from "@/net/doc"
-import { EVERYONE, hops, phoneId, wirelessId, type Network, type PacketRow, type PingResult } from "@/net/network"
+import { EVERYONE, hops, phoneId, wirelessId, type Network, type PacketRow } from "@/net/network"
 import { formatIp } from "@/net/packet"
 import { BAND_LABELS, bandOf, DEFAULT_GENERATION, GENERATIONS, generationOf, has24, type Band, type Generation } from "@/net/generations"
 import type { Security } from "@/net/security"
 import { boardLevel, DEFAULT_DISTANCE, INTERFERENCE, MAX_DISTANCE, outOfReach, quality, routerLevel } from "@/net/signal"
+import { useEvent } from "@/hooks/use-event"
+import { KEYMAP, labelFor } from "@/lib/keymap"
 import { browsingComputer } from "./browsing"
+import { networkKey, type NetworkCommand } from "./network-keys"
 import { PACKET_COLORS } from "./packet-colors"
 import { PacketTable } from "./PacketTable"
 import { Terminal } from "./Terminal"
@@ -78,7 +82,8 @@ type Props = {
   network: Network
   version: number
   boards: WirelessBoard[]
-  onChange: (fn: (net: NetDoc) => NetDoc) => void
+  onChange: (fn: (net: NetDoc) => NetDoc, merge?: string) => void
+  history: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean }
   running: boolean
   onRun: (running: boolean) => void
   fullScreen: boolean
@@ -228,9 +233,9 @@ const EDGE_TYPES = { cable: Cable }
 
 const sound = (net: NetDoc) => checkedNetwork(net) ?? net
 
-export default function NetworkPanel({ doc: saved, network, version, boards, onChange: save, running, onRun, fullScreen, onProblem, onBrowse }: Props) {
+export default function NetworkPanel({ doc: saved, network, version, boards, onChange: save, history, running, onRun, fullScreen, onProblem, onBrowse }: Props) {
   const doc = React.useMemo(() => sound(saved), [saved])
-  const onChange = (fn: (net: NetDoc) => NetDoc) => save((net) => fn(sound(net)))
+  const onChange = (fn: (net: NetDoc) => NetDoc, merge?: string) => save((net) => fn(sound(net)), merge)
   const [, refresh] = React.useReducer((n: number) => n + 1, 0)
   const [nodes, setNodes] = React.useState<AnyNode[]>([])
   const [edges, setEdges] = React.useState<CableEdge[]>([])
@@ -349,17 +354,56 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
     setEdges((now) => now.map((e) => (e.selected ? { ...e, selected: false } : e)))
   }
 
-  const add = (kind: NetKind) => {
+  const add = (kind: NetKind, at?: { x: number; y: number }) => {
     if (!flow || !canvas.current) return
     const box = canvas.current.getBoundingClientRect()
-    const middle = flow.screenToFlowPosition({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+    const middle = flow.screenToFlowPosition(at ?? { x: box.left + box.width / 2, y: box.top + box.height / 2 })
     const spot = freeSpot(nodes.map((n) => n.position), Math.round((middle.x - DEVICE_WIDTH / 2) / SNAP[0]) * SNAP[0], Math.round((middle.y - DEVICE_HEIGHT / 2) / SNAP[1]) * SNAP[1])
     const id = crypto.randomUUID()
     added.current = id
     onChange((net) => withDevice(net, newDevice(net, kind, id, spot.x, spot.y)))
     showNode(id)
   }
-  const remove = (ids: string[]) => onChange((net) => ids.reduce(without, net))
+  const holdFocus = () => root.current?.focus({ preventScroll: true })
+  const remove = (ids: string[]) => {
+    const kept = ids.filter((id) => doc.devices.some((d) => d.id === id) || doc.cables.some((c) => c.id === id))
+    if (!kept.length) return
+    onChange((net) => kept.reduce(without, net))
+    holdFocus()
+  }
+  const removable = [...pickedNodes, ...pickedEdges].map((x) => x.id).filter((id) => doc.devices.some((d) => d.id === id) || doc.cables.some((c) => c.id === id))
+  const command = (name: NetworkCommand) => {
+    if (name === "remove") remove(removable)
+    else if (name === "selectAll") {
+      setNodes((now) => now.map((n) => ({ ...n, selected: true })))
+      setEdges((now) => now.map((e) => ({ ...e, selected: e.selectable !== false })))
+    } else {
+      deselect()
+      holdFocus()
+    }
+  }
+  const onLooseKey = useEvent((e: KeyboardEvent) => {
+    if (e.target === document.body) networkKey(e, command)
+  })
+  React.useEffect(() => {
+    if (!fullScreen) return
+    window.addEventListener("keydown", onLooseKey)
+    return () => window.removeEventListener("keydown", onLooseKey)
+  }, [fullScreen, onLooseKey])
+  const keepPlaces = (nodes: AnyNode[], merge?: string) => {
+    const moved = nodes.filter((n) => doc.devices.some((d) => d.id === n.id && (d.x !== Math.round(n.position.x) || d.y !== Math.round(n.position.y))))
+    if (moved.length) onChange((net) => moved.reduce((n, m) => changed(n, m.id, { x: Math.round(m.position.x), y: Math.round(m.position.y) }), net), merge)
+  }
+  const [menuAt, setMenuAt] = React.useState({ x: 0, y: 0 })
+  const pickForMenu = (e: React.MouseEvent) => {
+    setMenuAt({ x: e.clientX, y: e.clientY })
+    const el = e.target as HTMLElement
+    const id = el.closest<HTMLElement>(".react-flow__node, .react-flow__edge")?.dataset.id
+    if (!id) return deselect()
+    if ([...pickedNodes, ...pickedEdges].some((x) => x.id === id)) return
+    setNodes((now) => now.map((n) => ({ ...n, selected: n.id === id })))
+    setEdges((now) => now.map((x) => ({ ...x, selected: x.id === id && x.selectable !== false })))
+  }
   const connect = (a: string, aPort: number, b: string, bPort?: number) => {
     const id = crypto.randomUUID()
     const { refusal } = plugged(doc, id, a, aPort, b, bPort)
@@ -381,9 +425,9 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
   const viewer = browsingComputer(doc, network)
   const title = device ? NET_LABELS[device.kind] : board ? "Board" : "Cable"
   return (
-    <div ref={root} data-slot="network-panel" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-card text-[0.6875rem] text-card-foreground outline-none" tabIndex={-1}>
+    <div ref={root} data-slot="network-panel" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-card text-[0.6875rem] text-card-foreground outline-none" tabIndex={-1} onKeyDown={(e) => networkKey(e.nativeEvent, command)} onKeyUp={(e) => e.key.startsWith("Arrow") && keepPlaces(pickedNodes, "nudge")}>
       <OverflowRow leadMin={narrow ? 236 : 340} label="More network controls">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="toolbar" aria-label="Network">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]" role="toolbar" aria-label="Network">
           {fullScreen && boards.length > 0 && (
             <Button size="xs" className={CONTROL} onClick={() => onRun(!running)}>
               {running ? <PauseIcon /> : <PlayIcon />} {running ? "Pause" : "Run"}
@@ -393,8 +437,8 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
           {KINDS.map((kind) => {
             const Icon = ICONS[kind]
             return (
-            <Button key={kind} variant="outline" size="xs" className={CONTROL} disabled={!flow || doc.devices.length >= MAX_DEVICES} onClick={() => add(kind)} aria-label={`Add ${NET_LABELS[kind].toLowerCase()}`}>
-              <Icon /> {NET_LABELS[kind]}
+            <Button key={kind} variant="outline" size="xs" className={CONTROL} disabled={!flow || doc.devices.length >= MAX_DEVICES} onClick={() => add(kind)} aria-label={`Add ${NET_LABELS[kind].toLowerCase()}`} title={`Add ${NET_LABELS[kind].toLowerCase()}`}>
+              <Icon /> {!narrow && NET_LABELS[kind]}
             </Button>
             )
           })}
@@ -405,6 +449,8 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
         </Button>
       </OverflowRow>
       <div ref={canvas} className="relative min-h-0 min-w-0 flex-1 bg-background">
+        <ContextMenu>
+        <ContextMenuTrigger className="absolute inset-0" onContextMenuCapture={pickForMenu}>
         <ReactFlow
           nodes={nodes}
           edges={flying.length ? edges.map((e) => ({ ...e, data: { ...e.data, flying: flying.find((r) => r.cable === e.id), ms } })) : edges}
@@ -414,13 +460,13 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
           onNodesChange={(changes) => setNodes((now) => changes.applyTo(now))}
           onEdgesChange={(changes) => setEdges((now) => changes.applyTo(now))}
           onNodeClick={(_, node) => showNode(node.id)}
-          onNodeDragStop={(_, __, moved) => onChange((net) => moved.filter((m) => m.type === "device").reduce((n, m) => changed(n, m.id, { x: Math.round(m.position.x), y: Math.round(m.position.y) }), net))}
-          onDelete={(gone) => remove([...gone.nodes, ...gone.edges].map((x) => x.id))}
+          onNodeDragStop={(_, __, moved) => keepPlaces(moved)}
           onConnect={(c) => connect(c.source, Number(c.sourceHandle), c.target, Number(c.targetHandle))}
           onConnectEnd={dropped}
           connectionMode={ConnectionMode.Loose}
           connectionRadius={DROP_RADIUS}
-          deleteKeyCode={["Delete", "Backspace"]}
+          deleteKeyCode={null}
+          panActivationKeyCode={null}
           elevateEdgesOnSelect={false}
           proOptions={{ hideAttribution: true }}
           forceColorMode={theme}
@@ -432,6 +478,59 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
           <Dots />
           {!(narrow && low) && <Zoom flow={flow} />}
         </ReactFlow>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-56" finalFocus={root}>
+          {device?.kind === "computer" && (
+            <>
+              <ContextMenuItem onClick={() => onBrowse(device.id, "")}>
+                <GlobeIcon /> Open browser
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => setTerminal(device.id)}>
+                <SquareTerminalIcon /> Open terminal
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
+          )}
+          {device && (
+            <ContextMenuItem disabled={!portsTaken(doc, device.id).length} onClick={() => remove(doc.cables.filter((c) => c.a === device.id || c.b === device.id).map((c) => c.id))}>
+              <CableIcon /> Unplug all cables
+            </ContextMenuItem>
+          )}
+          {!pickedNodes.length &&
+            !pickedEdges.length &&
+            KINDS.map((kind) => {
+              const Icon = ICONS[kind]
+              return (
+                <ContextMenuItem key={kind} disabled={doc.devices.length >= MAX_DEVICES} onClick={() => add(kind, menuAt)}>
+                  <Icon /> Add {NET_LABELS[kind].toLowerCase()} here
+                </ContextMenuItem>
+              )
+            })}
+          {(device || !(pickedNodes.length + pickedEdges.length)) && <ContextMenuSeparator />}
+          <ContextMenuItem disabled={!history.canUndo} onClick={history.undo}>
+            Undo
+            <ContextMenuShortcut>{labelFor(KEYMAP.undo)}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!history.canRedo} onClick={history.redo}>
+            Redo
+            <ContextMenuShortcut>{labelFor(KEYMAP.redo)}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => command("selectAll")}>
+            Select all
+            <ContextMenuShortcut>{labelFor(KEYMAP.selectAll)}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => void flow?.fitView(FIT)}>Fit to view</ContextMenuItem>
+          {removable.length > 0 && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onClick={() => command("remove")}>
+                <Trash2Icon /> Remove
+                <ContextMenuShortcut>{labelFor(KEYMAP.remove)}</ContextMenuShortcut>
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+        </ContextMenu>
         {(device || board || cable) && (
           <aside ref={card} aria-label={`${title} settings`} className={cn("absolute z-10 flex flex-col overflow-hidden border bg-card shadow-md", narrow ? (low ? "inset-0 border-0" : "inset-x-0 bottom-0 max-h-[65%] rounded-t-lg border-x-0 border-b-0") : "top-2 right-2 max-h-[calc(100%-1rem)] w-64 rounded-lg")}>
             <header className="flex h-8 shrink-0 items-center gap-1 border-b pr-1 pl-2.5">
@@ -452,7 +551,7 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
                   device={device}
                   doc={doc}
                   network={network}
-                  onPatch={(patch) => onChange((net) => changed(net, device.id, patch))}
+                  onPatch={(patch) => onChange((net) => changed(net, device.id, patch), "name" in patch ? `name:${device.id}` : undefined)}
                   onBrowse={() => onBrowse(device.id, "")}
                   onTerminal={() => setTerminal(device.id)}
                   boards={boards}
@@ -506,8 +605,8 @@ export default function NetworkPanel({ doc: saved, network, version, boards, onC
 type SettingsProps = { device: NetDevice; doc: NetDoc; network: Network; onPatch: (patch: Partial<NetDevice>) => void; onBrowse: () => void; onTerminal: () => void; boards: WirelessBoard[]; busy: boolean; onPinged: (first: boolean) => void }
 
 function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, boards, busy, onPinged }: SettingsProps) {
-  const [target, setTarget] = React.useState("")
-  const [result, setResult] = React.useState<PingResult | null>(null)
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0)
+  const { target, sending, result } = network.pingOf(device.id)
   const id = React.useId()
   const address = network.addressOf(device.id)
   const others = [...doc.devices, ...boards].flatMap((d) => {
@@ -515,10 +614,9 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
     return ip ? [{ id: d.id, name: d.name, ip }] : []
   })
   const ping = async (ip: string) => {
-    setTarget(ip)
-    const answer = network.ping(device.id, ip)
+    const answer = network.pingAgain(device.id, ip)
     onPinged(true)
-    setResult(await answer)
+    await answer
     onPinged(false)
   }
   const security = securityOf(device)
@@ -627,7 +725,7 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
           >
             <Row label="Ping" htmlFor={`${id}-ping`}>
               <span className="flex gap-1">
-                <input id={`${id}-ping`} className={FIELD} value={target} placeholder="address or name" onChange={(e) => setTarget(e.target.value)} />
+                <input id={`${id}-ping`} className={FIELD} value={target} placeholder="address or name" onChange={(e) => (network.aimPing(device.id, e.target.value), redraw())} />
                 <Button type="submit" variant="outline" size="xs" className={cn(CONTROL, "max-md:h-8")} disabled={!target.trim()}>
                   Send
                 </Button>
@@ -642,7 +740,7 @@ function DeviceSettings({ device, doc, network, onPatch, onBrowse, onTerminal, b
                 ))}
               </div>
             )}
-            {result && busy && <p role="status" className="text-muted-foreground">Sending…</p>}
+            {(sending || (result && busy)) && <p role="status" className="text-muted-foreground">Sending…</p>}
             {result && !busy && (
               <p role="status" className={result.ok ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}>
                 {result.text}

@@ -1,6 +1,7 @@
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
 import type { EspProfile } from "@/mcu/esp8266/chip"
 import { BOOT_FLASH, BOOT_UART, Esp8266 } from "@/mcu/esp8266/mcu"
+import { APB_HZ } from "@/mcu/esp8266/soc"
 import { CpuHalt } from "@/mcu/faults"
 import { ANALOG_PORT, type PadRef } from "@/mcu/pads"
 import type { PadDrive } from "@/mcu/periph/gpio"
@@ -16,6 +17,7 @@ function macFor(board: string) {
   for (const c of board) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193)
   return [...ESPRESSIF, (h >>> 16) & 255, (h >>> 8) & 255, h & 255]
 }
+const bootLevels = (mode: number) => `GPIO15 ${mode & 4 ? "high" : "low"}, GPIO0 ${mode & 2 ? "high" : "low"} and GPIO2 ${mode & 1 ? "high" : "low"}`
 const RESET_LABEL: Record<number, string> = { 1: "power-on", 2: "software or RST", 4: "watchdog", 5: "deep-sleep wake" }
 const keyOf = (p: PadRef) => p.port * 16 + p.pin
 const padOf = (key: number): PadRef => ({ port: key >> 4, pin: key & 15 })
@@ -36,7 +38,7 @@ const blockOf = (addr: number) => BLOCKS.find(([from, to]) => addr >= from && ad
 type Duty = { level: boolean; since: number; high: number }
 
 export class Esp8266Core implements CoreHost {
-  readonly mcu = new Esp8266()
+  readonly mcu: Esp8266
   readonly chip: EspProfile
   readonly sync = false
   readonly ready = true
@@ -45,6 +47,7 @@ export class Esp8266Core implements CoreHost {
   private edges: OutEdge[] = []
   private readonly watch = new Set<number>()
   private readonly duty = new Map<number, Duty>()
+  private readonly averaged = new Map<number, { high: number; time: number; share: number }>()
   private meter = { cycles: 0, idle: 0 }
   private statusMeter = { cycles: 0, idle: 0 }
   private stepIdd: number | null = null
@@ -54,6 +57,7 @@ export class Esp8266Core implements CoreHost {
 
   constructor(chip: EspProfile) {
     this.chip = chip
+    this.mcu = new Esp8266(chip.flash)
     this.supplyLoad = new SupplyLoad(chip.electrical.vdd)
     this.mcu.gpio.onDrive = (pin, drive) => this.driven(pin, drive)
     this.mcu.uarts[0].onByte = () => {}
@@ -107,6 +111,7 @@ export class Esp8266Core implements CoreHost {
   private cleared() {
     this.edges = []
     this.duty.clear()
+    this.averaged.clear()
     this.meter = { cycles: 0, idle: 0 }
     this.statusMeter = { cycles: 0, idle: 0 }
     this.supplyLoad.reset()
@@ -124,13 +129,21 @@ export class Esp8266Core implements CoreHost {
 
   setDigitalWatch(keys: Iterable<number>) {
     this.watch.clear()
-    for (const k of keys) this.watch.add(k)
+    let heard = 0
+    for (const k of keys) {
+      this.watch.add(k)
+      if (k < 16) heard |= 1 << k
+    }
+    this.mcu.gpio.edgesHeard = heard
   }
   setPads(keys: Iterable<number>) {
     let wired = 0
     for (const k of keys) if (k < PINS) wired |= 1 << k
+    const held = this.chip.heldLow ?? []
+    for (const p of held) wired |= 1 << p
     this.mcu.gpio.wired = wired
     this.mcu.gpio.refresh()
+    for (const p of held) this.mcu.gpio.setExternal(p, false)
   }
   setPad(pad: PadRef, level: boolean, sampledUnder?: PadDrive) {
     if (keyOf(pad) < PINS) this.mcu.gpio.setExternal(keyOf(pad), level, sampledUnder)
@@ -182,9 +195,9 @@ export class Esp8266Core implements CoreHost {
   }
   private driven(pin: number, drive: PadDrive) {
     this.mcu.undisturbed = 0
-    const time = this.mcu.time
+    const time = this.mcu.edgeTime
     const level = drive === "high" ? true : drive === "low" ? false : null
-    if (level === null || pin === 16 || this.mcu.gpio.isGpio(pin)) this.duty.delete(pin)
+    if (level === null || !this.mcu.gpio.toggles(pin)) this.duty.delete(pin)
     else {
       const d = this.duty.get(pin)
       if (!d) this.duty.set(pin, { level, since: time, high: 0 })
@@ -205,9 +218,18 @@ export class Esp8266Core implements CoreHost {
     return this.mcu.gpio.version
   }
   dutyPads() {
-    return [...this.duty.keys()]
+    const { averagedPins } = this.mcu.gpio
+    return averagedPins.length ? [...new Set([...this.duty.keys(), ...averagedPins])] : [...this.duty.keys()]
+  }
+  /** The share of its time the pin was high since it was last asked, the last answer while the core stands ahead of the circuit. */
+  private averageShare(pin: number): number {
+    const seen = this.averaged.get(pin) ?? { high: 0, time: 0, share: 0 }
+    const passed = this.time - seen.time
+    if (passed <= 0) return seen.share
+    return Math.min(1, Math.max(0, (this.mcu.gpio.highCycles(pin) - seen.high) / APB_HZ / passed))
   }
   peekDuty(pad: PadRef, interval: number) {
+    if (this.mcu.gpio.averages(keyOf(pad)) && interval > 0) return this.averageShare(keyOf(pad))
     const d = this.duty.get(keyOf(pad))
     if (!d) return null
     const high = d.high + (d.level ? this.time - d.since : 0)
@@ -215,6 +237,7 @@ export class Esp8266Core implements CoreHost {
   }
   takeDuty(pad: PadRef, interval: number) {
     const v = this.peekDuty(pad, interval)
+    if (this.mcu.gpio.averages(keyOf(pad))) this.averaged.set(keyOf(pad), { high: this.mcu.gpio.highCycles(keyOf(pad)), time: this.time, share: this.averageShare(keyOf(pad)) })
     const d = this.duty.get(keyOf(pad))
     if (d) {
       d.high = 0
@@ -250,6 +273,12 @@ export class Esp8266Core implements CoreHost {
     return this.supplyLoad.next(this.asleep(this.meter), this.time, this.chip.electrical.vdd, (share) => this.current(share))
   }
 
+  sendingBaud(pad: PadRef) {
+    const { gpio, uarts, swapped } = this.mcu
+    const pin = keyOf(pad)
+    if (pin === (swapped ? 15 : 1) && gpio.func(pin) === (swapped ? 4 : 0)) return uarts[0].baud || null
+    return pin === 2 && gpio.func(2) === 2 ? uarts[1].baud || null : null
+  }
   private uarts(): UsartLine[] {
     const { gpio, uarts, swapped } = this.mcu
     return uarts.map((u, i) => {
@@ -266,7 +295,7 @@ export class Esp8266Core implements CoreHost {
     const problem =
       m.bootMode === null || m.bootMode === BOOT_FLASH
         ? []
-        : [m.bootMode === BOOT_UART ? "GPIO0 was low at reset: the chip waits for an upload over UART0 instead of running the sketch" : "the boot pins at reset (GPIO15 low, GPIO0 and GPIO2 high) did not select flash"]
+        : [m.bootMode === BOOT_UART ? "GPIO0 was low at reset: the chip waits for an upload over UART0 instead of running the sketch" : `the boot pins read ${bootLevels(m.bootMode)} at reset; running the sketch needs GPIO15 low, GPIO0 and GPIO2 high`]
     return {
       running: this.running,
       halted: m.cpu.halted?.message ?? null,

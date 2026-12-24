@@ -1,3 +1,4 @@
+import { ESP8266EX, type EspFlash } from "./chip"
 import { EM_XTENSA, parseFirmware, type Firmware, type Segment } from "../elf"
 
 export { EM_XTENSA }
@@ -8,9 +9,9 @@ const EBOOT_ENTRY = 0x4010f000
 const APP_OFFSET = 0x1000
 const FLASH_WINDOW = 0x40200000
 const ELF_MAGIC = 0x7f454c46
-export const FLASH_HEADER = [MAGIC, 0x01, 0x02, 0x40]
+const DEFAULT_HEADER = ESP8266EX.flash.header
 
-export function appImageOf({ entry, segments }: Pick<Firmware, "entry" | "segments">): Uint8Array {
+export function appImageOf({ entry, segments }: Pick<Firmware, "entry" | "segments">, header: EspFlash["header"] = DEFAULT_HEADER): Uint8Array {
   const code = segments.filter((s) => s.addr >= FLASH_WINDOW).sort((a, b) => a.addr - b.addr)
   const base = FLASH_WINDOW + APP_OFFSET + 16
   const last = code.at(-1)
@@ -21,7 +22,7 @@ export function appImageOf({ entry, segments }: Pick<Firmware, "entry" | "segmen
   const end = all.reduce((n, s) => n + 8 + s.size, 8) | 15
   const out = new Uint8Array(end + 1)
   const view = new DataView(out.buffer)
-  out.set([MAGIC, all.length, FLASH_HEADER[2], FLASH_HEADER[3]])
+  out.set([MAGIC, all.length, header[2], header[3]])
   view.setUint32(4, entry!, true)
   let at = 8
   let sum = CHECKSUM_SEED
@@ -44,7 +45,7 @@ export function flashImageOf(file: Uint8Array): Uint8Array {
   const app = appImageOf(parseFirmware(own.buffer, "firmware.elf", [EM_XTENSA]))
   const out = new Uint8Array(APP_OFFSET + app.length).fill(0xff)
   const view = new DataView(out.buffer)
-  out.set([...FLASH_HEADER, 0, 0, 0, 0])
+  out.set([...DEFAULT_HEADER, 0, 0, 0, 0])
   view.setUint32(4, EBOOT_ENTRY, true)
   view.setUint32(8, EBOOT_ENTRY, true)
   view.setUint32(12, 4, true)

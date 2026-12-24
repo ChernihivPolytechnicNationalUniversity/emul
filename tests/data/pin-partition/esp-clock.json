@@ -1,0 +1,36 @@
+{
+  "source": "example esp-clock",
+  "objects": [
+    "C1 (capacitor-polarized)",
+    "C2 (capacitor)",
+    "DD1 (esp-01)",
+    "DS1 (oled-ssd1306-i2c)",
+    "G1 (dc-source)",
+    "ground@-5,6 (ground)",
+    "ground@-13,19 (ground)",
+    "ground@-16,10 (ground)",
+    "ground@-16,14 (ground)",
+    "ground@-31,6 (ground)",
+    "ground@-40,9 (ground)",
+    "ground@19,10 (ground)",
+    "R1 (resistor)",
+    "R2 (resistor)",
+    "SW1 (pushbutton)",
+    "U1 (ncp1117)"
+  ],
+  "nets": [
+    ["C1.1","C2.1","DD1.VCC","DS1.VCC","R1.1","R2.1","U1.OUT"],
+    ["C1.2","ground@-16,10.GND"],
+    ["C2.2","ground@-16,14.GND"],
+    ["DD1.EN","R1.2"],
+    ["DD1.GND","ground@-5,6.GND"],
+    ["DD1.IO0","DS1.SDA"],
+    ["DD1.IO2","DS1.SCL"],
+    ["DD1.RST","R2.2","SW1.2"],
+    ["DS1.GND","ground@19,10.GND"],
+    ["G1.-","ground@-40,9.GND"],
+    ["G1.+","U1.IN"],
+    ["ground@-13,19.GND","SW1.1"],
+    ["ground@-31,6.GND","U1.GND"]
+  ]
+}

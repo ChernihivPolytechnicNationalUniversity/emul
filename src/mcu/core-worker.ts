@@ -174,6 +174,7 @@ function publish(parity: number, running: boolean, idd: number) {
     if (d === null) dutyAcc[key] = -1
     else dutyAcc[key] = (dutyAcc[key] < 0 ? 0 : dutyAcc[key]) + d * DUTY_INTERVAL
     out[OUT.DUTY + key] = dutyAcc[key]
+    out[OUT.BAUD + key] = c.sendingBaud?.(pad) ?? 0
     if (c.inputThresholds) {
       const th = c.inputThresholds(pad, supply)
       out[OUT.VIH + key] = th.high

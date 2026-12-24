@@ -45,10 +45,13 @@ export const isOptLevel = (v: unknown): v is OptLevel => typeof v === "string" &
  * an AVR program is built for (F_CPU, which avr-libc's delays and baud macros count in): the
  * board's, as its crystal and fuses make it. `arduino` is the board a sketch is built for.
  */
-export type BuildOptions = { opt?: OptLevel; fcpu?: number; arduino?: ArduinoBoard }
+export type BuildOptions = { opt?: OptLevel; fcpu?: number; arduino?: ArduinoBoard; esp8266?: Esp8266Board }
 /** The Arduino boards a sketch can be built for: its ARDUINO_AVR_* define and pin variant (the Nano when a job names none). */
 export const ARDUINO_BOARDS = ["nano", "uno"] as const
 export type ArduinoBoard = (typeof ARDUINO_BOARDS)[number]
+/** The ESP8266 boards a sketch can be built for (NodeMCU 1.0 when a job names none): their define, pin variant, LED_BUILTIN and flash layout. */
+export const ESP8266_BOARDS = ["nodemcuv2", "d1_mini", "d1", "esp01", "esp01s"] as const
+export type Esp8266Board = (typeof ESP8266_BOARDS)[number]
 export const FCPU_RANGE = { min: 1_000, max: 32_000_000 } as const
 
 const SOURCE_EXTENSIONS = new Set([".ino", ".pde", ".c", ".h", ".cpp", ".hpp", ".cc", ".s", ".S", ".asm", ".inc", ".ld", ".ioc", ".txt", ".md", ".vhd", ".vhdl", ".v", ".sv"])

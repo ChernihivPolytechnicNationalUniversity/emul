@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { changed, checkedNetwork, DEFAULT_NETWORK } from "@/net/doc"
-import { describeMqtt, headerOf, isBrokerName, matches, MqttBroker, packetOf, validFilter, type Pipe } from "@/net/mqtt"
+import { bytesOfHex, describeMqtt, headerOf, isBrokerName, matches, MqttBroker, packetOf, validFilter, type Pipe } from "@/net/mqtt"
 import { Network } from "@/net/network"
 
 const utf8 = new TextEncoder()
@@ -78,6 +78,36 @@ describe("the MQTT broker", () => {
     const b = client(broker)
     b.send(hello("b"), subscribe("t"))
     expect(b.take()).toEqual(["2:0,0", "9:0,1,0"])
+  })
+  it("clearing the log keeps what is retained; deleting that is a step of its own", () => {
+    const broker = new MqttBroker()
+    broker.publish("qa/test", utf8.encode("retained hello"), true, "You")
+    broker.publish("qa/test", utf8.encode("device hello"), false, "a")
+    broker.publish("other", utf8.encode("x"), false, "a")
+    const topic = () => broker.topics.map((t) => [t.name, t.count, new TextDecoder().decode(t.last.payload), t.retained && new TextDecoder().decode(t.retained)])
+    expect(topic()).toEqual([["other", 1, "x", null], ["qa/test", 2, "device hello", "retained hello"]])
+    broker.clearLog()
+    expect(broker.messages).toEqual([])
+    expect(topic()).toEqual([["qa/test", 0, "device hello", "retained hello"]])
+    const a = client(broker)
+    a.send(hello("a"), subscribe("qa/#"))
+    expect(a.take().at(-1)).toBe("qa/test=retained hello q0 r")
+    broker.forget("qa/test")
+    expect(broker.topics).toEqual([])
+    const b = client(broker)
+    b.send(hello("b"), subscribe("qa/#"))
+    expect(b.take()).toEqual(["2:0,0", "9:0,1,0"])
+  })
+  it("sends from the panel at the QoS picked, bytes as they are", () => {
+    const broker = new MqttBroker()
+    const a = client(broker)
+    a.send(hello("a"), subscribe("x", 2))
+    a.take()
+    for (const qos of [0, 1, 2] as const) broker.publish("x", bytesOfHex("41 42")!, false, "You", qos)
+    expect(a.take()).toEqual(["x=AB q0", "x=AB q1", "x=AB q2"])
+  })
+  it.each([["01 FF 7a", [1, 255, 122]], ["0x01,0xff", [1, 255]], ["01ff7a", [1, 255, 122]], ["5", [5]], ["", []], ["123", null], ["zz", null], ["01 g", null]])("reads %j as bytes", (text, bytes) => {
+    expect(bytesOfHex(text) && [...bytesOfHex(text)!]).toEqual(bytes)
   })
   it("tells the last will after a lost connection, not after a goodbye", () => {
     const broker = new MqttBroker()

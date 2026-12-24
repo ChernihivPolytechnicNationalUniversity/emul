@@ -31,8 +31,6 @@ const TABS: { id: PanelTab; label: string }[] = [
 
 type Props = {
   debug: DebugController
-  /** Views this chip has nothing for. */
-  without?: readonly PanelTab[]
   boardId: string
   chip: string
   view: BoardView
@@ -61,9 +59,7 @@ type Props = {
  * what they had.
  */
 export function DebugPanel(p: Props) {
-  const { debug, boardId, view, info, onTab } = p
-  const tabs = TABS.filter((t) => !p.without?.includes(t.id))
-  const tab = p.without?.includes(p.tab) ? "output" : p.tab
+  const { debug, boardId, view, info, tab, onTab } = p
   // Its top edge sets its height, kept in this browser.
   const { size: height, splitter } = usePanelSize({ key: "emul.debug.height", initial: 200, min: 96, max: () => window.innerHeight * 0.7 })
   return (
@@ -71,13 +67,13 @@ export function DebugPanel(p: Props) {
       <Splitter orientation="horizontal" label="Resize debug panel" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
       <div className="flex h-7 shrink-0 items-center bg-sidebar pr-1 text-xs">
         <div className="flex min-w-0 flex-1 items-stretch self-stretch overflow-x-auto [scrollbar-width:none]" role="tablist">
-          {tabs.map((t) => (
+          {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               role="tab"
               aria-selected={tab === t.id}
-              className={cn("shrink-0 border-b-2 px-1.5 text-[0.6875rem] font-medium text-muted-foreground uppercase hover:text-foreground", tab === t.id ? "border-primary text-foreground" : "border-transparent")}
+              className={cn("shrink-0 border-b-2 px-1.5 text-[0.6875rem] whitespace-nowrap font-medium text-muted-foreground uppercase hover:text-foreground", tab === t.id ? "border-primary text-foreground" : "border-transparent")}
               onClick={() => onTab(t.id)}
             >
               {t.label}

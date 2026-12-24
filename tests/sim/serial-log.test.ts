@@ -218,3 +218,19 @@ describe("the stream from a real board's port", () => {
     expect(store.peek(port)!.text.some((r) => r.kind === "event" && r.event === "txbreak")).toBe(true)
   })
 })
+
+describe("a sender at another rate", () => {
+  const other = (t: number, kind: "rx" | "framing", data: number[] = []): SerialChunk => ({ t, kind, bytes: data, note: "74880" })
+  it("is one row that names both rates, and no fault of the line", () => {
+    const log = new SourceLog()
+    log.setFormat(115200, "8N1")
+    log.push(other(1, "framing"))
+    log.push(other(1.001, "rx", [0x6c, 0xff]))
+    log.push(other(1.002, "framing"))
+    log.push(rx(2, "setup\n"))
+    log.push({ t: 3, kind: "framing", bytes: [] })
+    expect(log.text.map((r) => r.text)).toEqual(["sent at 74880 baud, read at 115200: 2 bytes unreadable (l·)", "setup", "framing error"])
+    expect([log.unreadable, log.framing, log.faults, log.rxBytes]).toEqual([2, 1, 1, 8])
+    expect(log.hex[0].bytes).toEqual([0x6c, 0xff])
+  })
+})

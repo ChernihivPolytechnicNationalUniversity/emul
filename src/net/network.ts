@@ -27,6 +27,7 @@ export type PingResult = { ok: boolean; text: string }
 
 export const EVERYONE = "*"
 export const phoneId = (board: string) => `phone:${board}`
+export type LastPing = { target: string; sending: boolean; result: PingResult | null }
 const phoneCable = (board: string) => `guest:${board}`
 const DHCP_RETRY_MS = 1000
 const NOW_BODY = 24
@@ -97,6 +98,7 @@ export class Network {
   private readonly wants = new Map<string, WantedNetwork>()
   private readonly shelves = new Map<string, { shelf: Shelf; files: NetDevice["files"] }>()
   private readonly brokers = new Map<string, MqttBroker>()
+  private readonly lastPings = new Map<string, LastPing>()
   private readonly pings = new Map<string, () => void>()
   send: (message: AirMessage) => void = () => {}
   onChange: () => void = () => {}
@@ -408,6 +410,18 @@ export class Network {
     if (!(host instanceof Computer) || !host.address) throw new Error("No computer in this network has an address.")
     if (!ip) throw new Error("The board is not on Wi-Fi.")
     await updateOverAir(host, parseIp(ip)!, image, password, onProgress)
+  }
+  pingOf(from: string): LastPing {
+    return this.lastPings.get(from) ?? { target: "", sending: false, result: null }
+  }
+  aimPing(from: string, target: string) {
+    this.lastPings.set(from, { target, sending: false, result: null })
+  }
+  async pingAgain(from: string, target: string) {
+    const sent: LastPing = { target, sending: true, result: null }
+    this.lastPings.set(from, sent)
+    const result = await this.ping(from, target)
+    if (this.lastPings.get(from) === sent) this.lastPings.set(from, { target, sending: false, result })
   }
   brokerOf(router: string): MqttBroker | null {
     return this.brokers.get(router) ?? null

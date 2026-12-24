@@ -12,10 +12,10 @@ const MAX_TOPICS = 500
 const MAX_QUEUED = 100
 const MESSAGES_KEPT = 300
 
-type Qos = 0 | 1 | 2
+export type Qos = 0 | 1 | 2
 export type Message = { topic: string; payload: Uint8Array; qos: Qos; retain: boolean }
 export type HeardMessage = Message & { n: number; from: string; at: number }
-export type Topic = { name: string; last: HeardMessage; count: number; retained: boolean }
+export type Topic = { name: string; last: HeardMessage; count: number; retained: Uint8Array | null }
 export interface Pipe {
   write(data: Uint8Array): void
   close(): void
@@ -36,6 +36,11 @@ const text = (t: string) => {
 export const isBrokerName = (name: string) => /(^|\.)(mqtt|broker)\d*(\.|$)|(^|\.)mosquitto\./.test(name)
 export const topicProblem = (topic: string) => (!topic ? "Type a topic such as lamp/set." : /[+#\0]/.test(topic) ? "A topic to send to has no + or #." : utf8.encode(topic).length > 65535 ? "The topic is too long." : null)
 
+export function bytesOfHex(text: string): Uint8Array | null {
+  const parts = text.trim().split(/[\s,;:]+/).filter(Boolean).map((p) => p.replace(/^0x/i, ""))
+  if (parts.some((p) => !/^[0-9a-f]+$/i.test(p) || (p.length > 1 && p.length % 2))) return null
+  return Uint8Array.from(parts.flatMap((p) => (p.length === 1 ? [p] : p.match(/../g)!)), (p) => parseInt(p, 16))
+}
 export function validFilter(filter: string): boolean {
   const levels = filter.split("/")
   return !!filter && !filter.includes("\0") && levels.every((l, i) => (l === "#" ? i === levels.length - 1 : l === "+" || !/[+#]/.test(l)))
@@ -141,14 +146,23 @@ export class MqttBroker {
   get online(): { id: string; filters: string[] }[] {
     return [...this.clients].flatMap(({ session }) => (session ? [{ id: session.id, filters: [...session.filters.keys()] }] : []))
   }
-  clear() {
-    this.retained.clear()
-    this.known.clear()
+  clearLog() {
+    for (const [name, t] of this.known) {
+      if (t.retained) this.known.set(name, { ...t, count: 0 })
+      else this.known.delete(name)
+    }
     this.messages = []
     this.onChange()
   }
-  publish(topic: string, payload: Uint8Array, retain: boolean, from: string) {
-    this.route({ topic, payload, qos: 0, retain }, from)
+  forget(topic: string) {
+    this.retained.delete(topic)
+    const known = this.known.get(topic)
+    if (known?.count) this.known.set(topic, { ...known, retained: null })
+    else this.known.delete(topic)
+    this.onChange()
+  }
+  publish(topic: string, payload: Uint8Array, retain: boolean, from: string, qos: Qos = 0) {
+    this.route({ topic, payload, qos, retain }, from)
   }
   close() {
     for (const c of [...this.clients]) this.drop(c, false)
@@ -308,7 +322,7 @@ export class MqttBroker {
     this.messages.push(heard)
     if (this.messages.length > MESSAGES_KEPT) this.messages.splice(0, this.messages.length - MESSAGES_KEPT)
     const known = this.known.get(topic)
-    if (known || this.known.size < MAX_TOPICS) this.known.set(topic, { name: topic, last: heard, count: (known?.count ?? 0) + 1, retained: this.retained.has(topic) })
+    if (known || this.known.size < MAX_TOPICS) this.known.set(topic, { name: topic, last: heard, count: (known?.count ?? 0) + 1, retained: this.retained.get(topic)?.payload ?? null })
     for (const s of [...this.sessions.values()]) {
       let best = -1
       for (const [filter, qos] of s.filters) if (qos > best && matches(filter, topic)) best = qos

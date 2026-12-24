@@ -36,13 +36,14 @@ import { languageOf } from "emul-shared/hdl"
 import type { SourceFile } from "emul-shared/source"
 import { bytesToBase64 } from "@/lib/bytes"
 import { composing, dispatch, keepsPageInPlace, matches, matchesAny, matchesDigitPlace, ownsKeys, typesAhead } from "@/lib/keys"
-import { KEYMAP, labelFor, stopUnlessAppCommand } from "@/lib/keymap"
+import { KEYMAP, historyKey, labelFor, stopUnlessAppCommand } from "@/lib/keymap"
 import { addsToSelection, primaryClick } from "@/lib/pointer"
 import { useEvent } from "@/hooks/use-event"
 import { clipboardDefIds, clipboardText, clipFromClipboard, pasteLanding, useSchematic, type Clip } from "@/schematic/use-schematic"
 import { pressedOn, travellingWires } from "@/schematic/wire-edits"
 import { CONTACT_OPENED, DRAG_REFUSED, PartDrag, SegmentDrag, TURN_CROWDED, TURN_REFUSED, UNLAID, WIRE_MOVE_REFUSED, WIRES_REFUSED, type Landed } from "@/schematic/rubber-band"
 import { DEFAULT_LINE_MODE, DRAW_REFUSED, PASTE_REFUSED, backAlong, cutBack, laysClear, drawEndAt, flipPosture, isRefusal, lineModeTag, nextLineMode, pointerAt, previewOf, startDrawing, withCorner, withLineMode, withoutCorner, type CutBack, type DrawEnd, type Drawing, type DrawRefusal, type LineMode, type MovedRun } from "@/schematic/wire-draw"
+import type { Slice } from "@/schematic/history"
 import { crossingNear, JUNCTION_REFUSED, NOT_ON_THE_LATTICE } from "@/schematic/junction-tool"
 import { dragConflictMarks, refusedStretches } from "@/schematic/conflict-marks"
 import { segmentNearest } from "@/schematic/wire-select"
@@ -92,7 +93,6 @@ import type { WirelessBoard } from "@/components/network/NetworkPanel"
 import type { Page } from "@/components/network/page"
 import { useNetwork } from "@/net/use-network"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
-import type { EditorHandle } from "@/components/code/Editor"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
 
@@ -148,6 +148,9 @@ import { track } from "@/lib/analytics"
 
 type FieldTool = Exclude<ToolId, "part" | "probe">
 
+/** How long the bench waits for a tab opened for it to take its room, before it stops watching for it. */
+const OPEN_SETTLES_MS = 3000
+
 /** 1 cell = 2.54 mm (0.1"), the standard header pitch, so pins land on grid nodes. */
 const GRID = FIELD_GRID
 /** Everything the app menu drives on the field. */
@@ -183,6 +186,7 @@ export type DotFieldHandle = {
   toggleProbe: () => void
   toggleScope: () => void
   toggleLogic: () => void
+  openTab: (tab: DockTab) => void
   /** The Computer tab: the PC's serial ports. */
   toggleComputer: () => void
   /** The Bus tab: the watched buses' transactions. */
@@ -223,6 +227,7 @@ export type FieldState = {
   showPinNumbers: boolean
   probing: boolean
   benchHidden: boolean
+  dockMaximized: boolean
   scope: boolean
   logic: boolean
   bus: boolean
@@ -261,6 +266,7 @@ type DotFieldProps = Omit<React.ComponentProps<typeof ContextMenuTrigger>, "ref"
   onProblemCount?: (count: number) => void
   projectName?: string
   belowBanner?: boolean
+  paletteToggle?: boolean
   toolSlot?: HTMLElement | null
 }
 
@@ -306,7 +312,7 @@ const keyRef = (key: string): PinRef => ({ object: key.slice(0, key.indexOf(":")
 type Pending = { d: Drawing; mode: "drag" | "click"; target: DrawEnd | null; moved: boolean }
 
 
-export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, belowBanner = false, toolSlot = null, children, ...props }: DotFieldProps) {
+export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, belowBanner = false, paletteToggle = false, toolSlot = null, children, ...props }: DotFieldProps) {
   const { containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
   const marquee = useSelection(toWorld, worldPerPixel)
   const { boxRef: marqueeRef } = marquee
@@ -491,10 +497,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   // --- code panel -------------------------------------------------------------
   const [codeOpen, setCodeOpen] = React.useState(false)
-  const codeEditor = React.useRef<EditorHandle | null>(null)
-  // The menu's Undo/Redo follow the focus: the text's own history while the cursor is in the code.
-  const undo = React.useCallback(() => (codeEditor.current?.focused() ? codeEditor.current.undo() : sch.undo()), [sch])
-  const redo = React.useCallback(() => (codeEditor.current?.focused() ? codeEditor.current.redo() : sch.redo()), [sch])
   /** The board whose code the panel shows: the last one selected, kept while other things are picked. */
   const [codeBoardId, setCodeBoardId] = React.useState<string | null>(null)
   const boards = React.useMemo(() => sch.doc.objects.filter((o) => getDef(o.def)?.chip), [sch.doc.objects])
@@ -835,6 +837,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         showPinNumbers,
         probing: measure.active,
         benchHidden,
+        dockMaximized: dock.maximized,
         scope: scopeOpen,
         logic: logicOpen,
         bus: isVisible(dock, "bus"),
@@ -927,6 +930,34 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setHdlId(id)
   })
 
+  const unseen = (slice: Slice): string | null => {
+    if (slice === "network") return isVisible(dock, "network") || isVisible(dock, "mqtt") ? null : "the network"
+    if (slice === "buses") return isVisible(dock, "bus") ? null : "the watched buses"
+    if (slice === "project" || slice === "build" || slice === "debug") return codeOpen ? null : "the code"
+    if (slice === "library") return hdlOpen ? null : "the HDL modules"
+    return benchHidden ? "the bench" : null
+  }
+  const stepped = (way: "Undone" | "Redone", slice: Slice | null, step: () => void) => {
+    if (!slice) return
+    step()
+    const where = unseen(slice)
+    if (where) toast(`${way}: a change in ${where}`, { id: "history" })
+  }
+  const undo = useEvent(() => stepped("Undone", sch.undoes, sch.undo))
+  const redo = useEvent(() => stepped("Redone", sch.redoes, sch.redo))
+  const onHistoryKey = useEvent((e: KeyboardEvent) => {
+    const way = composing(e) ? null : historyKey(e)
+    if (!way) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (way === "undo") undo()
+    else redo()
+  })
+  React.useEffect(() => {
+    window.addEventListener("keydown", onHistoryKey, true)
+    return () => window.removeEventListener("keydown", onHistoryKey, true)
+  }, [onHistoryKey])
+
   /** The explorer's commands, made further down: the menu reaches them through here. */
   const explorerKeys = React.useRef<(Pick<DotFieldHandle, "fitAll" | "zoomToSelection" | "find" | "nextProblem"> & { previousProblem: () => void }) | null>(null)
   const { load } = sch
@@ -1004,6 +1035,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       toggleProbe,
       toggleScope: () => toggleTab("scope"),
       toggleLogic: () => toggleTab("logic"),
+      openTab: (tab) => {
+        const el = containerRef.current
+        showTab(tab)
+        if (!el) return
+        const before = el.clientHeight
+        const seen = new ResizeObserver(() => {
+          if (el.clientHeight === before) return
+          seen.disconnect()
+          requestAnimationFrame(() => explorerKeys.current?.fitAll())
+        })
+        seen.observe(el)
+        setTimeout(() => seen.disconnect(), OPEN_SETTLES_MS)
+      },
       toggleBus: () => toggleTab("bus"),
       toggleComputer: () => toggleTab("computer"),
       resetDock: () => setDock((l) => ({ ...DEFAULT_LAYOUT, open: l.open, active: [l.active[0], null] })),
@@ -1810,6 +1854,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const keepKeys = (e: React.KeyboardEvent) => {
     if (!opensQuickInsert(e.nativeEvent, "text")) stopUnlessAppCommand(e)
   }
+  const takeKeys = (e: React.PointerEvent) => {
+    const holder = document.activeElement
+    if (holder instanceof HTMLElement && ownsKeys(holder) && !holder.contains(e.target as Node)) holder.blur()
+  }
   /** Where a key was typed: the code editor and a dialog keep every key; a text field keeps its letters. */
   const keyTarget = (e: KeyboardEvent): KeyTarget => {
     const t = e.target as HTMLElement | null
@@ -1902,8 +1950,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return
     }
     const commands = [
-      { keys: KEYMAP.undo, run: () => sch.undo() },
-      { keys: KEYMAP.redo, run: () => sch.redo() },
       { keys: KEYMAP.selectAll, run: () => sch.selectAll() },
       { keys: KEYMAP.duplicate, run: duplicate },
       { keys: KEYMAP.code, run: () => setCodeOpen((o) => !o) },
@@ -2670,7 +2716,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       case "network":
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
+            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} history={{ undo, redo, canUndo: sch.canUndo, canRedo: sch.canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":
@@ -2813,7 +2859,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const inspector = (
   <Inspector
     onReach={fieldDocked ? undefined : setInspectorReach}
-    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : "absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-[4.75rem] max-md:[@media(max-height:460px)]:left-32 max-md:w-auto max-md:max-h-[45%]"}
+    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : "absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-[4.75rem] max-md:[@media(max-height:460px)]:left-[13.5rem] max-md:w-auto max-md:max-h-[45%]"}
     selected={selectedObjectList}
     damage={sim.damage}
     sim={sim}
@@ -2859,7 +2905,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       >
         {/* `overflow-clip`, not `hidden`: a hidden overflow is still a scroll box, and focusing something in a
             floating panel (the inspector, the probe's readout) scrolled the whole stage up out of view. */}
-        <div ref={stageRef} data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
+        <div ref={stageRef} data-slot="dot-field-stage" onPointerDownCapture={takeKeys} className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
           {signals?.picking && (
             <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
               <span className="truncate">
@@ -3052,7 +3098,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           </div>
 
           <ProbeReadout
-            className="absolute bottom-16 left-4 max-md:bottom-24 [@media(max-height:460px)]:left-32"
+            className="absolute bottom-16 left-4 max-md:bottom-24"
             tips={tips}
             reading={probeReading}
             sim={sim}
@@ -3113,7 +3159,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           onLayout={setDock}
           badges={dockBadges}
           render={renderTab}
-          cornerFree={benchHidden}
+          cornerFree={benchHidden || !paletteToggle}
           onPointerDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onKeyDown={keepKeys}
@@ -3132,11 +3178,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           <ContextMenuShortcut>{labelFor(KEYMAP.joinHere)}</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem disabled={!sch.canUndo} onClick={sch.undo}>
+        <ContextMenuItem disabled={!sch.canUndo} onClick={undo}>
           Undo
           <ContextMenuShortcut>{labelFor(KEYMAP.undo)}</ContextMenuShortcut>
         </ContextMenuItem>
-        <ContextMenuItem disabled={!sch.canRedo} onClick={sch.redo}>
+        <ContextMenuItem disabled={!sch.canRedo} onClick={redo}>
           Redo
           <ContextMenuShortcut>{labelFor(KEYMAP.redo)}</ContextMenuShortcut>
         </ContextMenuItem>
@@ -3302,7 +3348,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       {codeOpen && (
         <React.Suspense fallback={<PanelLoading className="w-160" />}>
           <CodePanel
-            ref={codeEditor}
             board={codeBoard}
             boards={boards}
             onPick={(id) => sch.selectObject(id)}

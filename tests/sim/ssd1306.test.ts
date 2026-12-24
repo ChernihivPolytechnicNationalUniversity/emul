@@ -224,3 +224,23 @@ describe("the modules' interfaces", () => {
     expect(i).toBeCloseTo(expected, 9)
   })
 })
+
+describe("the panel's current counts the pixels it shows", () => {
+  const SETUPS: Record<string, number[]> = {
+    upright: [0xa1, 0xc8],
+    shifted: [0xd3, 0x0b, 0x45],
+    "a half of the rows": [0xa8, 0x1f, 0xda, 0x02],
+    inverse: [0xa7, 0xc8, 0x51],
+    "all on": [0xa5, 0xa8, 0x2f],
+  }
+  it.each(Object.entries(SETUPS))("%s", (_name, setup) => {
+    for (const height of [64, 32] as const) {
+      const core = new Ssd1306Core({ width: 128, height }, "panel")
+      for (const byte of [0x8d, 0x14, 0xaf, 0x20, 0x00, ...setup]) core.command(byte, 0)
+      const shown = () => core.pixels(true).filter((level) => level > 0).length
+      expect(core.litCount()).toBe(shown())
+      for (let i = 0; i < 300; i++) core.data((i * 37) & 0xff)
+      expect(core.litCount()).toBe(shown())
+    }
+  })
+})

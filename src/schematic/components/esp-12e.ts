@@ -21,16 +21,16 @@ export function espMcuModel(chip: EspProfile, at: { vdd: string; gnd: string; ad
         vddNode: at.vdd,
         drive: { ohms: (e.outputLowOfVdd * e.vdd) / e.pinCurrentMax },
         pull: PAD_PULL_OHMS,
-        limits: { current: e.pinCurrentMax, aboveSupply: 0.3, fail: "short" },
+        limits: { current: e.pinCurrentMax, voltage: e.vddMax, fail: "short" },
       }),
     ),
     { kind: "GPIO", node: at.adc, vddNode: at.vdd },
   ]
 }
 
-export function moduleLed(vdd: string, gpio2: string, part: string): ModelElement[] {
+export function moduleLed(vdd: string, gpio2: string, part: string, ohms = MODULE_LED_OHMS): ModelElement[] {
   return [
-    { kind: "R", a: vdd, b: `$${part}`, value: MODULE_LED_OHMS, label: "Module LED resistor" },
+    { kind: "R", a: vdd, b: `$${part}`, value: ohms, label: "Module LED resistor" },
     { kind: "D", anode: `$${part}`, cathode: gpio2, vf: LED_COLORS.blue.vf, part, label: "Module LED" },
   ]
 }
@@ -133,7 +133,7 @@ const RECORD: Datasheet = {
   characteristics: [
     { kind: "supply", value: { min: 3, typ: 3.3, max: 3.6 }, limit: { max: 3.6 }, cite: { doc: "ai-thinker-esp-12e", page: 14, at: "Table 8" }, limitCite: { doc: "ai-thinker-esp-12e", page: 14, at: "Table 7" } },
     { kind: "clock", value: { typ: 80e6, max: 160e6 }, cite: { doc: "ai-thinker-esp-12e", page: 11, at: "§4.1" } },
-    { kind: "flash", value: { typ: ESP8266EX.flashBytes }, cite: { doc: "ai-thinker-esp-12e", page: 11, at: "§4.2.2" } },
+    { kind: "flash", value: { typ: ESP8266EX.flash.bytes }, cite: { doc: "ai-thinker-esp-12e", page: 11, at: "§4.2.2" } },
     { kind: "ram", value: { typ: ESP_RAM_BYTES }, cite: { doc: "arduino-esp8266-ld", at: "dram0_0_seg" } },
     { kind: "ioPins", value: { typ: 11 }, cite: { doc: "ai-thinker-esp-12e", page: 7, at: "Table 3" } },
     { kind: "pinCurrent", value: { max: e.pinCurrentMax }, per: "pin", cite: { doc: "espressif-esp8266ex", page: 24, at: "Table 5-1" } },
@@ -147,6 +147,6 @@ const RECORD: Datasheet = {
     { what: "Watchdog, restart and deep sleep", test: "tests/firmware/esp8266.test.ts" },
     { what: "LED on IO2", test: "tests/sim/esp-12e.test.ts" },
   ],
-  notModelled: [{ what: "No access point, no ESP-NOW" }, { what: "No serial bootloader" }, { what: "No external flash bus" }, { what: "Instruction timing is approximate" }, { what: "No I²S or debugger" }],
+  notModelled: [{ what: "No serial bootloader" }, { what: "No external flash bus" }, { what: "Instruction timing is approximate" }, { what: "No I²S slave mode" }],
 }
 esp12e.datasheet ??= RECORD

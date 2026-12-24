@@ -59,7 +59,7 @@ export function fieldEntry(o: PlacedObject): FieldEntry {
     name: meta?.name ?? o.def,
     defId: o.def,
     group: groupOf(o.def, meta?.category),
-    value: shown || props.value || undefined,
+    value: (def?.board && !main ? "" : shown) || props.value || undefined,
     numbers,
   }
 }

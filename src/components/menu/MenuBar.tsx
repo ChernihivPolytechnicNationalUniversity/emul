@@ -40,7 +40,7 @@ const DEVELOPERS = ["true_normis", "cerobreath", "andrys1"]
 
 // Below md the same menus are worked with a finger: taller rows, larger type.
 const ITEM = "gap-6 rounded-sm py-1 pr-2 pl-6 text-xs whitespace-nowrap max-md:py-2 max-md:text-sm"
-const CONTENT = "w-auto min-w-52 max-w-[calc(100vw-1rem)] rounded-md p-1 max-md:max-h-[calc(100dvh-4rem)] max-md:overflow-y-auto"
+const CONTENT = "w-auto min-w-52 max-w-[calc(100vw-1rem)] rounded-md p-1"
 
 const MenubarItem = ({ className, ...props }: React.ComponentProps<typeof UiItem>) => (
   <UiItem className={cn(ITEM, className)} {...props} />
@@ -191,7 +191,7 @@ export function MenuBar({
             <MenubarSub>
               <MenubarSubTrigger>Examples</MenubarSubTrigger>
               {/* Grouped by the board the firmware runs on; ▶ marks the ones that open programmed and running. */}
-              <MenubarSubContent className="max-h-[min(36rem,80svh)] min-w-44 overflow-y-auto">
+              <MenubarSubContent className="max-h-[min(36rem,var(--available-height))] min-w-44 overflow-y-auto">
                 {exampleGroups().map((group, k) => (
                   <MenubarGroup key={group.title}>
                     {k > 0 && <MenubarSeparator />}
@@ -447,7 +447,7 @@ export function MenuBar({
           size="xs"
           variant="outline"
           nativeButton={false}
-          className="h-5 gap-1"
+          className="h-5 gap-1 max-md:h-7 max-[399px]:hidden"
           render={<a href={DOCS_HOME} target="_blank" rel="noopener" title="Every part: pinout and examples" onClick={() => track("docs-click", { place: "menubar" })} />}
         >
           <BookOpen className="size-3" />

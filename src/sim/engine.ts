@@ -114,6 +114,7 @@ const TMR_TOLERANCE = 1e-6
 const TMR_MIN_STEP = 1e-12
 const TMR_RESTART = 0.02
 const TMR_KICK = 0.05
+const CUT_OFF_CURRENT = 1e-3
 const TMR_CONTROLLED_STEPS = 3
 const TMR_INPUT_MARGIN = 0.5
 const TMR_MARGINS = 4
@@ -499,6 +500,7 @@ export class Engine {
   private readonly rRegion: Uint8Array
   /** Regulators, and their regions as the step in progress began. */
   private readonly regulators: Int32Array
+  private readonly rectifiers: Int32Array
   private readonly regionAtStart: Uint8Array
   /** Pad state of every GPIO element for the step in progress, and the volts when it sources a voltage. */
   private readonly gpioState: Uint8Array
@@ -773,6 +775,7 @@ export class Engine {
     this.rIb = new Float64Array(m)
     this.rRegion = new Uint8Array(m)
     this.regulators = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "REG" ? [i] : [])))
+    this.rectifiers = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "D" && !el.zener ? [i] : [])))
     this.regionAtStart = new Uint8Array(m)
     this.gpioState = new Uint8Array(m)
     this.arc = new Uint8Array(m)
@@ -2440,7 +2443,7 @@ export class Engine {
       // charged through it would jump by i·dt/2C (a 100 nF output charging at 30 mA in 20 µs:
       // 3 V above the set point) and nothing would bring it back: the step is redone
       // backward Euler, which carries no current over.
-      if (this.theta !== 1 && this.converged && this.conductionChanged()) {
+      if (this.theta !== 1 && this.converged && (this.conductionChanged() || this.rectifierCutOff(span))) {
         this.theta = 1
         this.v.set(this.subV)
         this.solveFrom(span, parts)
@@ -2543,6 +2546,24 @@ export class Engine {
     for (let k = 0; k < this.regulators.length; k++) {
       const i = this.regulators[k]
       if ((this.regionAtStart[i] === REG_OPEN) !== (this.rRegion[i] === REG_OPEN)) return true
+    }
+    return false
+  }
+
+  private rectifierCutOff(dt: number) {
+    if (this.precision) return false
+    const elements = this.net.elements
+    let cut = false
+    for (let k = 0; k < this.rectifiers.length && !cut; k++) {
+      const i = this.rectifiers[k]
+      const el = elements[i] as Extract<Resolved, { kind: "D" }>
+      cut = this.diodeI[i] > CUT_OFF_CURRENT && this.vol(el.anode, this.v) < this.vol(el.cathode, this.v)
+    }
+    if (!cut) return false
+    for (let k = 0; k < this.capacitors.length; k++) {
+      const i = this.capacitors[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      if (((1 - THETA) / THETA) * Math.abs(this.capI[i]) * (dt / el.value) > TMR_KICK) return true
     }
     return false
   }

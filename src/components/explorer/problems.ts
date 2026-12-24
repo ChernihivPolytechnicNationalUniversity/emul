@@ -210,6 +210,8 @@ export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeRe
       out.push({ key: `${o.id}:halted`, severity: "error", object: o.id, title: `${who} stopped`, detail: status.halted, fix: "Open its code (⌘J) and debug from the fault." })
     else if (status.faults.length)
       out.push({ key: `${o.id}:fault`, severity: "error", object: o.id, title: `${who}: ${status.faults[0]}`, detail: status.faults.slice(1).join("; ") || "The core reported a fault.", fix: "Open its code (⌘J) and debug from the fault." })
+    else if (status.weakBootPins?.length)
+      out.push({ key: `${o.id}:boot-pins`, severity: "warning", object: o.id, title: `${who} may not start on a real board`, detail: `${status.weakBootPins.join(", ")} at reset: neither a sure low nor a sure high.`, fix: "Keep GPIO0 and GPIO2 above 75 % of the supply at reset, and GPIO15 below 25 %." })
   }
   if (sim.live && !sim.converged)
     out.push({ key: "solver", severity: "warning", title: "Simulation did not settle", detail: "The solver found no steady answer this step.", fix: "Look for a loop of sources, or a part with nothing to hold it." })

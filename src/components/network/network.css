@@ -24,3 +24,15 @@
     offset-distance: 100%;
   }
 }
+
+.browser-progress {
+  animation: browser-progress 1.2s 300ms ease-in-out infinite both;
+}
+@keyframes browser-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

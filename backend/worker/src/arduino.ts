@@ -25,6 +25,8 @@ export const variantDir = (root: string, board: ArduinoBoard) => path.join(root,
 
 const KEYWORDS = new Set(["if", "for", "while", "switch", "catch", "return", "sizeof", "do", "else", "defined"])
 
+const RAW_STRING = /(?:u8|[uUL])?R"([^()\\\s]{0,16})\(/y
+
 /** The text with comments, strings, character literals and preprocessor lines blanked (same length, newlines kept). */
 function blank(text: string): string {
   const out = text.split("")
@@ -54,7 +56,15 @@ function blank(text: string): string {
       continue
     }
     lineStart = false
-    if (c === "/" && text[i + 1] === "/") {
+    RAW_STRING.lastIndex = i
+    const raw = /\w/.test(text[i - 1] ?? "") ? null : RAW_STRING.exec(text)
+    if (raw) {
+      const close = `)${raw[1]}"`
+      const end = text.indexOf(close, i + raw[0].length)
+      const stop = end < 0 ? n : end + close.length
+      space(i, stop)
+      i = stop
+    } else if (c === "/" && text[i + 1] === "/") {
       const end = text.indexOf("\n", i)
       const stop = end < 0 ? n : end
       space(i, stop)

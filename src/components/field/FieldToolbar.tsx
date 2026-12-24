@@ -60,7 +60,7 @@ export function FieldToolbar({ active, onTool, wireMode, onWireMode, showAngles,
       className={cn(
         docked
           ? "group/tools flex flex-col items-center gap-0.5"
-          : "group/tools absolute top-13 left-[9px] z-20 flex flex-col items-center gap-0.5 rounded-lg border bg-background/95 p-0.5 shadow-sm backdrop-blur-sm [@media(max-height:460px)]:grid [@media(max-height:460px)]:grid-cols-2",
+          : "group/tools absolute top-13 left-[9px] z-20 flex flex-col items-center gap-0.5 rounded-lg border bg-background/95 p-0.5 shadow-sm backdrop-blur-sm [@media(max-height:460px)]:top-2.5 [@media(max-height:460px)]:left-13 [@media(max-height:460px)]:flex-row",
         className,
       )}
       {...stopField}
@@ -134,9 +134,9 @@ function WireButton({ tool, pressed, mode, showAngles, onPress, onMode }: { tool
           aria-label="Wire angle"
           aria-keyshortcuts={lineKey}
           data-slot="wire-angles"
-          className="absolute top-1/2 left-full z-20 ml-3 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm"
+          className="absolute top-1/2 left-full z-20 ml-3 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm [@media(max-height:460px)]:top-full [@media(max-height:460px)]:left-0 [@media(max-height:460px)]:mt-1 [@media(max-height:460px)]:ml-0 [@media(max-height:460px)]:translate-y-0"
         >
-          <span aria-hidden data-slot="wire-angles-tail" className="absolute top-1/2 -left-[5px] size-2.5 -translate-y-1/2 rotate-45 rounded-bl-[2px] border-b border-l bg-background" />
+          <span aria-hidden data-slot="wire-angles-tail" className="absolute top-1/2 -left-[5px] size-2.5 -translate-y-1/2 rotate-45 rounded-bl-[2px] border-b border-l bg-background [@media(max-height:460px)]:hidden" />
           {WIRE_MODE_CHOICES.map((choice) => (
             <Tooltip key={choice.mode}>
               <TooltipTrigger

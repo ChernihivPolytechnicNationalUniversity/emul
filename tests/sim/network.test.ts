@@ -29,6 +29,16 @@ describe("the network drawn on screen", () => {
     expect(net.addressOf("computer-1")).toBe("192.168.1.100")
     expect(await net.ping("computer-1", net.addressOf("computer-2")!)).toEqual({ ok: true, text: "Reply from 192.168.1.101" })
   })
+  it("keeps each computer's last ping, and drops the answer once another address is typed", async () => {
+    const net = running(HOME)
+    const sent = net.pingAgain("computer-2", "192.168.1.100")
+    expect(net.pingOf("computer-2")).toEqual({ target: "192.168.1.100", sending: true, result: null })
+    await sent
+    expect(net.pingOf("computer-1").target).toBe("")
+    expect(net.pingOf("computer-2").result?.text).toBe("Reply from 192.168.1.100")
+    net.aimPing("computer-2", "192.168.1.1")
+    expect(net.pingOf("computer-2")).toEqual({ target: "192.168.1.1", sending: false, result: null })
+  })
   it("reaches a computer through a router and a switch, and logs every cable passed", async () => {
     const net = running(office())
     net.clearLog()

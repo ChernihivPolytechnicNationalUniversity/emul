@@ -1,13 +1,18 @@
+import { RESET_PULLUPS } from "../chip"
 import type { PadDrive } from "../../periph/gpio"
 import type { Soc } from "../soc"
+import { SigmaDelta } from "./sigma-delta"
 
 export const PINS = 17
 const MUX: Record<number, number> = { 0x34: 0, 0x18: 1, 0x38: 2, 0x14: 3, 0x3c: 4, 0x40: 5, 0x1c: 6, 0x20: 7, 0x24: 8, 0x28: 9, 0x2c: 10, 0x30: 11, 0x04: 12, 0x08: 13, 0x0c: 14, 0x10: 15 }
 const GPIO_FUNCTION = [0, 3, 0, 3, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
 const SIGMA_DELTA = 0x68
-const RESET_PULLUPS = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15)
+const STREAM_FUNCTION = 1
+const STREAM_PINS = [3, 2, 15, 14, 13]
 
 export type PinFunction = (pin: number, fn: number) => { drive: PadDrive } | null
+
+export type PinStream = { hear: (signals: number) => void; streams: (signal: number) => boolean; highCycles: (signal: number) => number; readonly level: readonly boolean[] }
 
 export class Gpio {
   private readonly soc: Soc
@@ -16,7 +21,7 @@ export class Gpio {
   private status = 0
   private readonly pin = new Int32Array(16)
   private readonly mux = new Int32Array(16)
-  private sigma = 0
+  readonly sigma: SigmaDelta
   private readonly rtc = { out: 0, enable: 0, conf: 0, func: 0 }
   private readonly level = new Array<boolean>(PINS).fill(false)
   private readonly external = new Array<boolean>(PINS).fill(false)
@@ -25,12 +30,16 @@ export class Gpio {
   wired = 0
   asleep: "high" | "low" | null = null
   version = 0
+  edgeAt: number | null = null
+  private heard = 0xffff
   alternate: PinFunction = () => null
+  stream: PinStream | null = null
   onDrive: (pin: number, drive: PadDrive) => void = () => {}
   onLevel: (pin: number, level: boolean) => void = () => {}
 
   constructor(soc: Soc) {
     this.soc = soc
+    this.sigma = new SigmaDelta(soc, () => this.modulated())
     this.reset()
   }
   reset() {
@@ -38,7 +47,7 @@ export class Gpio {
     this.out = 0
     this.enable = 0
     this.status = 0
-    this.sigma = 0
+    this.sigma.reset()
     this.pin.fill(0)
     for (let p = 0; p < 16; p++) this.mux[p] = RESET_PULLUPS & (1 << p) ? 0x80 : 0
     Object.assign(this.rtc, { out: 0, enable: 0, conf: 0, func: 0 })
@@ -52,7 +61,67 @@ export class Gpio {
   isGpio(p: number) {
     return p === 16 || this.func(p) === GPIO_FUNCTION[p]
   }
+  private modulated() {
+    this.edgeAt = this.sigma.base
+    this.refresh(this.sigmaPins())
+    this.edgeAt = null
+  }
+  toggles(p: number) {
+    return p !== 16 && (!this.isGpio(p) || (this.pin[p] & 1) !== 0)
+  }
+  set edgesHeard(mask: number) {
+    this.heard = mask
+    this.routeSigma()
+  }
+  private routeSigma() {
+    const pins = this.sigmaPins()
+    let interrupts = 0
+    for (let p = 0; p < 16; p++) if ((this.pin[p] >> 7) & 7) interrupts |= 1 << p
+    this.sigma.lump((pins & (this.heard | interrupts)) === 0)
+    this.sigma.use(pins !== 0)
+    this.routeStream(this.heard | interrupts)
+  }
+  private streamOf(p: number) {
+    return p < 16 && this.func(p) === STREAM_FUNCTION ? STREAM_PINS.indexOf(p) : -1
+  }
+  private routeStream(listened: number) {
+    let signals = 0
+    STREAM_PINS.forEach((p, signal) => {
+      if (this.streamOf(p) >= 0 && (listened >> p) & 1) signals |= 1 << signal
+    })
+    this.stream?.hear(signals)
+  }
+  streamed(signals: number, at: number) {
+    let pins = 0
+    STREAM_PINS.forEach((p, signal) => {
+      if ((signals >> signal) & 1 && this.streamOf(p) >= 0) pins |= 1 << p
+    })
+    if (!pins) return
+    this.edgeAt = at
+    this.refresh(pins)
+    this.edgeAt = null
+  }
+  highCycles(p: number) {
+    const signal = this.streamOf(p)
+    return signal >= 0 ? this.stream!.highCycles(signal) : this.sigma.highCycles()
+  }
+  averages(p: number) {
+    const signal = this.streamOf(p)
+    if (signal >= 0) return !this.asleep && this.stream?.streams(signal) === true
+    return p < 16 && this.sigma.averaged && (this.pin[p] & 5) === 1 && this.isGpio(p) && ((this.enable >> p) & 1) !== 0 && !this.asleep
+  }
+  get averagedPins() {
+    const pins: number[] = []
+    for (let p = 0; p < 16; p++) if (this.averages(p)) pins.push(p)
+    return pins
+  }
+  private sigmaPins() {
+    let mask = 0
+    for (let p = 0; p < 16; p++) if (this.pin[p] & 1) mask |= 1 << p
+    return mask
+  }
   sleep(wake: "high" | "low") {
+    this.sigma.reset()
     this.asleep = wake
     this.refresh()
   }
@@ -60,17 +129,19 @@ export class Gpio {
     if (this.asleep) return p === 16 ? this.asleep : null
     if (p === 16) return this.rtc.enable & 1 ? (this.rtc.out & 1 ? "high" : "low") : this.rtc.func & 8 ? "pulldown" : null
     const pull: PadDrive = this.mux[p] & 0x80 ? "pullup" : null
+    const signal = this.streamOf(p)
+    if (signal >= 0 && this.stream) return this.stream.level[signal] ? "high" : "low"
     if (!this.isGpio(p)) {
       const alt = this.alternate(p, this.func(p))
       return alt ? (alt.drive ?? pull) : pull
     }
     if (!((this.enable >> p) & 1)) return pull
-    if ((this.out >> p) & 1) return this.pin[p] & 4 ? pull : "high"
+    if (this.pin[p] & 1 ? this.sigma.high : (this.out >> p) & 1) return this.pin[p] & 4 ? pull : "high"
     return "low"
   }
   refresh(mask = 0x1ffff) {
-    for (let p = 0; p < PINS; p++) {
-      if (!((mask >> p) & 1)) continue
+    for (let left = mask; left; left &= left - 1) {
+      const p = 31 - Math.clz32(left & -left)
       const d = this.decide(p)
       if (d !== this.drive[p]) {
         this.drive[p] = d
@@ -123,12 +194,13 @@ export class Gpio {
       case 0x00: return this.out
       case 0x0c: return this.enable
       case 0x18: {
+        this.sigma.settle()
         let v = 0
         for (let p = 0; p < 16; p++) if (this.level[p]) v |= 1 << p
         return v
       }
       case 0x1c: return this.status
-      case SIGMA_DELTA: return this.sigma
+      case SIGMA_DELTA: return this.sigma.read()
     }
     return 0
   }
@@ -136,6 +208,7 @@ export class Gpio {
     if (offset >= 0x28 && offset < 0x68) {
       const p = (offset - 0x28) >> 2
       this.pin[p] = v
+      this.routeSigma()
       this.refresh(1 << p)
       this.latchLevels()
       return
@@ -157,7 +230,7 @@ export class Gpio {
         this.status &= ~v
         return this.latchLevels()
       case SIGMA_DELTA:
-        this.sigma = v
+        this.sigma.write(v)
     }
   }
   private setOut(v: number) {
@@ -176,6 +249,7 @@ export class Gpio {
   writeMux(offset: number, v: number) {
     if (!(offset in MUX)) return
     this.mux[MUX[offset]] = v
+    this.routeSigma()
     this.refresh(1 << MUX[offset])
   }
   readRtc(offset: number): number | null {

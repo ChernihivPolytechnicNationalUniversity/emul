@@ -25,7 +25,7 @@ import type { BoardDebug, PlacedObject } from "@/schematic/types"
 import { formatSI } from "@/sim/units"
 import { cn } from "@/lib/utils"
 import { useEvent } from "@/hooks/use-event"
-import { MOBILE_PANEL, NARROW_PANEL, useIsMobile } from "@/hooks/use-mobile"
+import { MOBILE_PANEL, NARROW_PANEL, useIsMobile, useSidePanel } from "@/hooks/use-mobile"
 import type { BreakpointSpec } from "@/debug/protocol"
 import { provideAnalysis, type DebugController } from "@/debug/session"
 import { parseFirmware } from "@/mcu/elf"
@@ -58,6 +58,7 @@ const MIN_WIDTH = 420
 const MAX_WIDTH = 0.7
 const DEFAULT_WIDTH = 640
 const EXPLORER_WIDTH = 200
+const FILES_BESIDE = 560
 /** What each level is for, beside it in the list. */
 const OPT_NOTES: Record<OptLevel, string> = {
   "-O0": "none, best for stepping",
@@ -74,11 +75,9 @@ const optHelp = (arduino: boolean, avr: boolean, sketch: boolean) =>
   (sketch ? ". Applies to your sketch; the Arduino core and libraries are always built -Os" : "") +
   (avr ? ". At -O0 avr-libc's _delay_ms/_delay_us are wrong (they need optimization)" : "")
 const DISASM = "@disasm"
-const NO_PERIPHERALS: readonly PanelTab[] = ["peripherals"]
 
 type CodePanelProps = Omit<React.ComponentProps<"div">, "ref"> & {
   /** The menu's Undo/Redo go to the editor while the text has the focus. */
-  ref?: React.Ref<EditorHandle | null>
   /** The board or chip whose code is shown; null when there is none to show. */
   board: PlacedObject | null
   /** Every object on the schematic that can hold code, for the picker. */
@@ -88,7 +87,7 @@ type CodePanelProps = Omit<React.ComponentProps<"div">, "ref"> & {
   /** A build produced an image: load it on the board as the inspector's "Load…" would, with what it was built from; false when the board did not take it. */
   onFirmware: (id: string, name: string, bytes: Uint8Array, build?: BuildRecord) => boolean
   onBuild: (id: string, build: NonNullable<PlacedObject["build"]>) => void
-  onDebug: (id: string, fn: (d: BoardDebug) => BoardDebug) => void
+  onDebug: (id: string, fn: (d: BoardDebug) => BoardDebug, byItself?: boolean) => void
   debug: DebugController
   onClose: () => void
   projectName?: string
@@ -117,21 +116,15 @@ const keyOfTab = (tab: string | null) => (!tab || tab === DISASM ? null : tab.st
  * under the pointer, the disassembly, and the views of the panel below. Keys and pointer
  * events stop here so the field behind it does not act on them.
  */
-export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onBuild, onDebug, debug, onClose, projectName, className, style, ...props }: CodePanelProps) {
+export function CodePanel({ board, boards, onPick, onFiles, onFirmware, onBuild, onDebug, debug, onClose, projectName, className, style, ...props }: CodePanelProps) {
   // Its left edge sets its width, kept in this browser.
   const { size: width, splitter } = usePanelSize({ key: "emul.code.width", initial: DEFAULT_WIDTH, min: MIN_WIDTH, max: () => window.innerWidth * MAX_WIDTH })
   // A phone has no room beside the field: the panel covers it, and the explorer slides over the editor on demand.
   const mobile = useIsMobile()
+  useSidePanel(width, !mobile)
+  const filesOver = mobile || width < FILES_BESIDE
   const [filesShown, setFilesShown] = React.useState(false)
   const editor = React.useRef<EditorHandle | null>(null)
-  // The field's Undo/Redo reach the editor through this panel; the editor may not be mounted (no board).
-  React.useImperativeHandle(ref, () => ({
-    focused: () => !!editor.current?.focused(),
-    undo: () => editor.current?.undo(),
-    redo: () => editor.current?.redo(),
-    line: () => editor.current?.line(),
-    goTo: (path, line, col) => editor.current?.goTo(path, line, col),
-  }))
   const [tabs, setTabs] = React.useState<Record<string, TabState>>({})
   const [builds, setBuilds] = React.useState<Record<string, Build>>({})
   const [panel, setPanel] = React.useState<{ open: boolean; tab: PanelTab }>({ open: false, tab: "output" })
@@ -144,7 +137,6 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   const chip = buildTarget(def)
   const avr = chip === "atmega328p"
   const arduino = isArduinoTarget(chip)
-  const without = chip === "esp8266ex" ? NO_PERIPHERALS : undefined
   // A PIC builds with SDCC or gpasm: no GCC -O levels, no CubeIDE import or export.
   const pic = isPicTarget(chip)
   const stm32 = arduino || pic ? undefined : (chip as Stm32Target | undefined)
@@ -216,6 +208,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   const showStop = useEvent((object: string) => {
     if (object !== id) return
     const v = debug.view(id)
+    if (v.time === 0 && v.stop?.reason === "pause") return
     const f = v.frames[v.frame]
     setPanel((p) => (p.open && p.tab !== "output" ? p : { ...p, open: true, tab: p.tab === "output" ? "variables" : p.tab }))
     if (active === DISASM) return
@@ -255,7 +248,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
   const onBreakpointsMoved = (moves: [number, number][]) => {
     if (!key) return
     const to = new Map(moves)
-    setBreakpoints(bps.map((b) => (b.kind === "line" && b.path === key && to.has(b.line) ? { ...b, line: to.get(b.line)! } : b)))
+    if (id) onDebug(id, (d) => ({ ...d, breakpoints: bps.map((b) => (b.kind === "line" && b.path === key && to.has(b.line) ? { ...b, line: to.get(b.line)! } : b)) }), true)
   }
 
   // Addresses breakpoints are on, for the disassembly's gutter.
@@ -582,9 +575,9 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
       {!mobile && <Splitter orientation="vertical" label="Resize code panel" className="absolute inset-y-0 -left-1 z-10 w-2 after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2" {...splitter} />}
       {board && id ? (
         <>
-          {mobile && filesShown && <div className="absolute inset-0 z-20 bg-black/20" onClick={() => setFilesShown(false)} />}
+          {filesOver && filesShown && <div className="absolute inset-0 z-20 bg-black/20" onClick={() => setFilesShown(false)} />}
           <div
-            className={cn("flex min-h-0 shrink-0 flex-col border-r", mobile && "absolute inset-y-0 left-0 z-30 bg-background shadow-lg", mobile && !filesShown && "hidden")}
+            className={cn("flex min-h-0 shrink-0 flex-col border-r", filesOver && "absolute inset-y-0 left-0 z-30 bg-background shadow-lg", filesOver && !filesShown && "hidden")}
             style={{ width: EXPLORER_WIDTH }}
           >
             <Explorer
@@ -605,7 +598,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex h-8 shrink-0 items-stretch border-b">
-              {mobile && (
+              {filesOver && (
                 <Button variant="ghost" size="icon-sm" className="shrink-0 self-center" onClick={() => setFilesShown((v) => !v)} aria-label="Files">
                   <FolderTreeIcon />
                 </Button>
@@ -704,7 +697,6 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, onFirmware, onB
             {panel.open ? (
               <DebugPanel
                 debug={debug}
-                without={without}
                 boardId={id}
                 chip={chip ?? "stm32f429zi"}
                 view={view}

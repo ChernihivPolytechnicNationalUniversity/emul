@@ -37,7 +37,7 @@ export class SerialOutbox {
     const data = kind === "rx" || kind === "tx"
     const full = this.chunks.length >= OUTBOX_MAX
     // Bytes in a row of the same direction run on in one chunk: a burst is one record, stamped at its start.
-    if (last && data && last.kind === kind && (full || t - last.t < BURST_S)) {
+    if (last && data && last.kind === kind && last.note === note && (full || t - last.t < BURST_S)) {
       for (const b of bytes) last.bytes.push(b)
       this.bytes += bytes.length
     } else {

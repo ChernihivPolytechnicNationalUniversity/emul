@@ -21,7 +21,7 @@ export const FRAME: BoardFrame = { originX: 3 * PITCH, originY: 0, cellsPerMm: 1
 export const BOARD_MM = { w: 68.58, h: 53.34 }
 
 /** The outline (the .brd's dimension layer), y down: the right edge's 45° notch round the ICSP side. */
-const OUTLINE: Mm[] = [
+export const OUTLINE: Mm[] = [
   { x: 0, y: 0 },
   { x: 64.516, y: 0 },
   { x: 66.04, y: 1.524 },
@@ -38,8 +38,8 @@ export const HOLES: Mm[] = [
   { x: 15.24, y: 2.54 },
   { x: 13.97, y: 50.8 },
 ]
-const HOLE_R = 1.6
-const CORNER_R = 1.0
+export const HOLE_R = 1.6
+export const CORNER_R = 1.0
 
 /** Header rows: pin 1's centre and the direction the pins run. IOH sits 160 mil from IOL, off the 0.1" grid. */
 export const ROWS = {
@@ -76,7 +76,7 @@ const SMALL: TextStyle = { size: 0.36, mono: true }
 const TITLE: TextStyle = { size: 0.62, mono: true, muted: true }
 const named = (style: TextStyle, extra: Partial<TextStyle>): TextStyle => ({ ...style, ...extra })
 
-const rowXs = (row: { x: number; step: number; count: number }) => Array.from({ length: row.count }, (_, i) => row.x + i * row.step)
+export const rowXs = (row: { x: number; step: number; count: number }) => Array.from({ length: row.count }, (_, i) => row.x + i * row.step)
 
 /** 0603 passives, 0805 LEDs, the resistor arrays, the MiniMELF diode: their pads as one grey block. */
 const SMD = { c0603: [1.6, 0.8], array: [3.2, 1.6], melf: [3.5, 1.6] } as const
@@ -86,12 +86,12 @@ function smd(a: Artwork, x: number, y: number, size: readonly [number, number], 
 }
 
 /** A female header row: the grey strip; the pins are its sockets. */
-function socketRow(a: Artwork, xs: number[], y: number, trimLeft = 1.25) {
+export function socketRow(a: Artwork, xs: number[], y: number, trimLeft = 1.25) {
   a.rect("connector", Math.min(...xs) - trimLeft, y - 1.25, Math.max(...xs) + 1.25, y + 1.25, 0.3)
 }
 
 /** A male block of pins. */
-function maleBlock(a: Artwork, xs: readonly number[], ys: readonly number[]) {
+export function maleBlock(a: Artwork, xs: readonly number[], ys: readonly number[]) {
   a.rect("connector", Math.min(...xs) - 1.25, Math.min(...ys) - 1.25, Math.max(...xs) + 1.25, Math.max(...ys) + 1.25, 0.3)
 }
 

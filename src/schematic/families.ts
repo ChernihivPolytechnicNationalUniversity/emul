@@ -23,6 +23,14 @@ export type Family = {
 
 export const FAMILIES: readonly Family[] = [
   {
+    id: "esp-01-modules",
+    name: "ESP-01",
+    variants: [
+      ["esp-01s", "ESP-01S"],
+      ["esp-01", "ESP-01"],
+    ],
+  },
+  {
     id: "ultrasonic",
     name: "Ultrasonic sensor",
     variants: [

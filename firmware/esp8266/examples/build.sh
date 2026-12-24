@@ -7,7 +7,7 @@ if [ ! -f SecureLed/cert.h ]; then
 fi
 for sketch in ${SKETCHES:-*/}; do
   name=$(basename "$sketch")
-  arduino-cli compile -b esp8266:esp8266:nodemcuv2 --output-dir "/tmp/out/$name" "$name" >"/tmp/$name.log" 2>&1 &
+  arduino-cli compile -b "$(cat "$name/board.txt" 2>/dev/null || echo esp8266:esp8266:nodemcuv2)" --output-dir "/tmp/out/$name" "$name" >"/tmp/$name.log" 2>&1 &
 done
 wait
 for sketch in ${SKETCHES:-*/}; do

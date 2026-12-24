@@ -5,6 +5,7 @@ import { runtimeProblems } from "@/components/explorer/problems"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey } from "@/schematic/types"
+import type { AddressableSnapshot } from "@/sim/addressable/chain"
 import { SimLoop } from "@/sim/loop"
 
 const image = (name: string) => path.resolve(import.meta.dirname, `../../firmware/esp8266/build/${name}.ino.elf`)
@@ -166,4 +167,79 @@ describe.skipIf(!built)("NodeMCU DevKit 1.0 running Arduino sketches", () => {
     expect(sleep(false)).not.toContain("step 5")
     expect(sleep(true)).toContain("step 5 reason 5")
   }, 60000)
+})
+
+describe.skipIf(!existsSync(image("Sigma")))("sigma-delta on a NodeMCU pin", () => {
+  it("an RC filter turns a 25% output into a quarter of 3.3 V", () => {
+    const b = bench("Sigma", (f, board) => {
+      const r = f.place("resistor", 30, 0, { value: "1 kΩ" })
+      const c = f.place("capacitor", 36, 0, { value: "10 µF", vmax: "16 V" })
+      f.wire(board, "J2-3", r, "1")
+      f.wire(r, "2", c, "1")
+      f.wire(c, "2", board, "J2-7")
+      f.wire(r, "2", board, "J1-1")
+    })
+    b.loop.setPortFormat(b.port, 115200, "8N1")
+    b.loop.setPortLines(b.port, { open: true, dtr: true })
+    b.run(0.45)
+    expect(b.text()).toContain("fast")
+    b.run(0.06)
+    let sum = 0
+    for (let i = 0; i < 25; i++) {
+      b.run(0.02)
+      sum += b.v("J1-1")
+    }
+    expect(Math.abs(sum / 25 - 3.3 / 4)).toBeLessThan(0.04)
+  })
+
+  it("lights an LED at a quarter while the sketch sleeps in delay()", () => {
+    let led = ""
+    const b = bench("Sigma", (f, board) => {
+      const r = f.place("resistor", 30, 0, { value: "330 Ω" })
+      const d = f.place("led", 36, 0, { value: "red", imax: "20 mA" })
+      led = d.id
+      f.wire(board, "J2-3", r, "1")
+      f.wire(r, "2", d, "1")
+      f.wire(d, "2", board, "J2-7")
+    })
+    b.run(0.7)
+    let level = 0
+    for (let i = 0; i < 25; i++) {
+      b.run(0.02)
+      level += b.loop.snapshot()!.parts[partKey(led, "LED")]!.amps ?? 0
+    }
+    expect(level / 25).toBeGreaterThan(0.5e-3)
+    expect(level / 25).toBeLessThan(1.6e-3)
+  })
+})
+
+describe.skipIf(!existsSync(image("Pixels")))("WS2812 pixels fed by I²S on RX", () => {
+  it("light in the colours the sketch sent", () => {
+    let stick = ""
+    const b = bench("Pixels", (f, board) => {
+      const s = f.place("led-stick-8", 40, 0, { value: "WS2812B-V5" })
+      stick = s.id
+      f.wire(board, "J2-12", s, "DIN")
+      f.wire(board, "J1-15", s, "VDD")
+      f.wire(board, "J2-7", s, "GND")
+    })
+    b.run(0.6)
+    const pixels = b.loop.snapshot()!.digital[stick] as AddressableSnapshot
+    expect(pixels.faults).toEqual([])
+    expect(pixels.words.slice(0, 4).map((w) => w.slice(0, 3).map((c) => c.value))).toEqual([[0, 255, 0], [64, 0, 0], [2, 1, 200], [0, 0, 0]])
+  })
+})
+
+describe.skipIf(!built)("the ESP8266's boot log on a port at 115200", () => {
+  it("is marked as sent at 74880 baud, and the sketch after it as clean text", () => {
+    const b = bench("Blink")
+    b.loop.setPortFormat(b.port, 115200, "8N1")
+    b.loop.setPortLines(b.port, { open: true, dtr: true })
+    b.run(0.5)
+    const chunks = b.loop.snapshot()!.serial[b.port]
+    const marked = chunks.filter((c) => c.note === "74880")
+    expect(marked.some((c) => c.kind === "framing")).toBe(true)
+    expect(chunks.filter((c) => c.kind === "framing" && !c.note)).toEqual([])
+    expect(String.fromCharCode(...chunks.filter((c) => c.kind === "rx" && !c.note).flatMap((c) => c.bytes))).toContain("setup\r\n")
+  })
 })

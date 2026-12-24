@@ -248,9 +248,16 @@ describe.skipIf(!built)("ESP8266 resets", () => {
     expect(m.gpio.drive[16]).toBe("low")
     const text = m.serial.length
     m.reset(RESET.EXTERNAL)
+    m.reset(RESET.EXTERNAL)
     m.gpio.setExternal(15, false)
     m.runUntil(0.4)
     expect(m.serial.slice(m.serial.length >= text ? text : 0)).toMatch(/rst cause:5[^]*step 5 reason 5/)
+    m.runUntil(4)
+    m.reset(RESET.EXTERNAL)
+    expect(m.resetReason).toBe(RESET.EXTERNAL)
+    m.gpio.setExternal(15, false)
+    m.runUntil(0.4)
+    expect(m.serial).toMatch(/rst cause:2[^]*step 6 reason 6/)
   })
 })
 

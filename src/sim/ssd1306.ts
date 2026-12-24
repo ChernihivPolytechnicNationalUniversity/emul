@@ -49,6 +49,8 @@ const SCROLL_FRAMES = [5, 64, 128, 256, 3, 4, 25, 2]
 /** Bytes each multi-byte command takes after its first. */
 const ARGS: Record<number, number> = { 0x81: 1, 0x20: 1, 0x21: 2, 0x22: 2, 0xa8: 1, 0xd3: 1, 0xd5: 1, 0xd9: 1, 0xda: 1, 0xdb: 1, 0x8d: 1, 0x26: 6, 0x27: 6, 0x29: 5, 0x2a: 5, 0xa3: 2 }
 
+const ONES = Uint8Array.from({ length: 256 }, (_, byte) => byte.toString(2).replaceAll("0", "").length)
+
 /** The panel the module carries: rows and how its rows are wired to the COM pads. */
 export type Panel = { width: 128; height: 64 | 32 }
 
@@ -83,6 +85,8 @@ export class Ssd1306Core {
   private nextScroll = Infinity
   private pending: number[] = []
   version = 0
+  private lit = { version: -1, count: 0 }
+  private scanned: { key: number; rows: number; masks: { page: number; mask: number }[] } = { key: -1, rows: 0, masks: [] }
   unsupported = new Set<string>()
 
   constructor(panel: Panel, seed: string) {
@@ -331,17 +335,36 @@ export class Ssd1306Core {
     return out
   }
 
-  /** Lit pixels on scanned rows, for the panel current. */
-  litCount(): number {
-    if (!this.on || !this.pumpOn) return 0
-    let n = 0
+  /** The scanned rows as masks over their RAM pages; a row two panel rows show gets a mask of its own again. */
+  private scannedRows() {
+    const key = this.mux + 64 * (this.offset + 64 * (this.startLine + 64 * (this.comPins + (this.comRemap ? 256 : 0))))
+    if (key === this.scanned.key) return this.scanned
+    const masks: { page: number; mask: number }[] = []
+    let rows = 0
     for (let y = 0; y < this.panel.height; y++) {
       const r = this.ramRowOf(y)
       if (r < 0) continue
+      rows++
+      const page = r >> 3
       const bit = 1 << (r & 7)
-      for (let x = 0; x < 128; x++) if (this.entireOn || ((this.ram[(r >> 3) * 128 + x] & bit) !== 0) !== this.inverse) n++
+      const open = masks.find((m) => m.page === page && !(m.mask & bit))
+      if (open) open.mask |= bit
+      else masks.push({ page, mask: bit })
     }
-    return n
+    this.scanned = { key, rows, masks }
+    return this.scanned
+  }
+
+  /** Lit pixels on scanned rows, for the panel current. */
+  litCount(): number {
+    if (!this.on || !this.pumpOn) return 0
+    if (this.lit.version === this.version) return this.lit.count
+    const { rows, masks } = this.scannedRows()
+    let set = 0
+    if (!this.entireOn) for (const { page, mask } of masks) for (let at = page * 128; at < page * 128 + 128; at++) set += ONES[this.ram[at] & mask]
+    const count = this.entireOn ? rows * 128 : this.inverse ? rows * 128 - set : set
+    this.lit = { version: this.version, count }
+    return count
   }
 
   /**
@@ -377,6 +400,8 @@ export const OLED_COLOURS: Record<string, { ink: string; bands?: { from: number;
   "yellow-blue": { ink: "#6fd3ff", bands: [{ from: 0, ink: "#ffd84a" }, { from: 16, ink: "#6fd3ff" }] },
 }
 
+const LOAD_RIPPLE = 0.01
+
 /** Shared face of the I²C and SPI modules: power, the glass, warnings. */
 class OledFace {
   readonly core: Ssd1306Core
@@ -389,6 +414,7 @@ class OledFace {
   private version = 0
   private warnings = new Map<string, number>()
   private loadCurrent = -1
+  private loadAt = { version: -1, vdd: 0 }
   loadOhms = 1e9
 
   constructor(panel: Panel, seed: string) {
@@ -417,9 +443,12 @@ class OledFace {
     return reset
   }
 
-  /** The supply load as ohms from VCC; true when it changed. */
+  /** The supply load as ohms from VCC; true when it changed. The supply's own ripple does not move it: followed, it would keep the solver from settling. */
   load(): boolean {
-    const i = this.powered ? this.core.current(this.vdd()) : 0
+    const vdd = this.powered ? this.vdd() : 0
+    if (this.core.version === this.loadAt.version && Math.abs(vdd - this.loadAt.vdd) <= LOAD_RIPPLE * this.loadAt.vdd) return false
+    this.loadAt = { version: this.core.version, vdd }
+    const i = this.powered ? this.core.current(vdd) : 0
     if (i === this.loadCurrent) return false
     this.loadCurrent = i
     this.loadOhms = i > 0 && this.rail > 0.1 ? this.rail / i : 1e9

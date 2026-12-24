@@ -1,4 +1,4 @@
-import { alternatives, matchesAny, shortcutLabel, type KeyPress, type Keys, type Shortcut } from "./keys"
+import { alternatives, editsText, matchesAny, shortcutLabel, type KeyPress, type Keys, type Shortcut } from "./keys"
 import { currentPlatform, type Platform } from "./platform"
 
 type PerPlatform = { readonly default: Keys } & { readonly [P in Platform]?: Keys }
@@ -89,6 +89,13 @@ export const isAppCommand = (e: KeyPress) => APP_COMMANDS.some((keys) => matches
 
 export function stopUnlessAppCommand(e: { nativeEvent: KeyPress; stopPropagation: () => void }) {
   if (!isAppCommand(e.nativeEvent)) e.stopPropagation()
+}
+
+export function historyKey(e: KeyPress & Pick<KeyboardEvent, "target">): "undo" | "redo" | null {
+  const target = e.target as HTMLElement | null
+  if (target?.closest?.('[role="dialog"], [role="alertdialog"], .monaco-editor .find-widget, .monaco-editor .rename-box')) return null
+  if (editsText(target) && !target?.closest?.(".monaco-editor")) return null
+  return matchesAny(e, KEYMAP.undo) ? "undo" : matchesAny(e, KEYMAP.redo) ? "redo" : null
 }
 
 export const labelFor = (keys: Keys, platform: Platform = currentPlatform()) => shortcutLabel(alternatives(keys)[0], platform)

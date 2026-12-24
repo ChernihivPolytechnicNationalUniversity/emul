@@ -26,6 +26,7 @@ import { dropEntries, filesEntries, isProjectDrop, isZip, pickFolder } from "@/p
 import { downloadBlob } from "@/lib/download"
 import { dispatch } from "@/lib/keys"
 import { KEYMAP } from "@/lib/keymap"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ProjectsSheet } from "@/components/projects/ProjectsSheet"
 import { hostedRoom, roomFromPath, useLive } from "@/collab/use-live"
@@ -53,6 +54,7 @@ const emptyState: FieldState = {
   showPinNumbers: DEFAULT_PIN_NUMBERS,
   probing: false,
   benchHidden: false,
+  dockMaximized: false,
   scope: false,
   logic: false,
   bus: false,
@@ -60,11 +62,14 @@ const emptyState: FieldState = {
   code: false,
 }
 
+const ROOM_FOR_DOCK = "(min-width: 840px) and (min-height: 700px)"
+
 export default function App() {
   const field = React.useRef<DotFieldHandle>(null)
   const [state, setState] = React.useState<FieldState>(emptyState)
   const sizeClass = useSizeClass()
   const paletteMode = paletteModeOf(sizeClass)
+  const paletteToggle = paletteMode !== "bottom-sheet" && paletteMode !== "rail"
   /** Docked: unfolded rather than folded to its icon column; a sheet: shown. */
   const [dockOpen, setDockOpen] = React.useState(() => !savedFolded())
   const [sheetOpen, setSheetOpen] = React.useState(false)
@@ -97,11 +102,14 @@ export default function App() {
   const fileInput = React.useRef<HTMLInputElement>(null)
   /** Set while an example that came programmed is on its way to the field: it starts once loaded. */
   const autorun = React.useRef(false)
+  const opens = React.useRef<Example["opens"]>(undefined)
   const onLoad = React.useCallback((doc: Schematic) => {
     field.current?.load(doc)
     if (!autorun.current) return
     autorun.current = false
     field.current?.restart()
+    if (!opens.current || !matchMedia(ROOM_FOR_DOCK).matches) return
+    field.current?.openTab(opens.current)
   }, [])
   /**
    * An example as a project: its bench, its boards' sources, and the images prebuilt from them
@@ -113,6 +121,7 @@ export default function App() {
     for (const e of errors) toast.error("Could not load the example's code", { description: e })
     const programmed = await programExample(example.id, boards)
     autorun.current = programmed
+    opens.current = example.opens
     return { name: example.name, doc, programmed, code: example.projects?.[0]?.ref }
   }, [])
   /** What a visit opens when it brings no project of its own: the example a link names, else the showcase. */
@@ -450,13 +459,13 @@ export default function App() {
             />
           </div>
           <SidebarInset className="relative min-h-0 flex-1 overflow-hidden">
-            {!state.benchHidden && paletteMode !== "bottom-sheet" && paletteMode !== "rail" && (
-              <Button variant="ghost" size="icon-sm" className="absolute top-3 left-3 z-10" onClick={() => setPaletteOpen(!paletteOpen)} aria-label={paletteOpen ? "Hide the parts" : "Show the parts"} aria-expanded={paletteOpen}>
+            {paletteToggle && !state.benchHidden && (
+              <Button variant="ghost" size={state.dockMaximized ? "icon-xs" : "icon-sm"} className={cn("absolute z-10", state.dockMaximized ? "top-1 left-1.5" : "top-3 left-3")} onClick={() => setPaletteOpen(!paletteOpen)} aria-label={paletteOpen ? "Hide the parts" : "Show the parts"} aria-expanded={paletteOpen}>
                 <PanelLeftIcon />
               </Button>
             )}
             {projects.shared && (
-              <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs shadow-sm backdrop-blur-sm">
+              <div className={cn("absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs shadow-sm backdrop-blur-sm", state.dockMaximized ? "bottom-3" : "top-3")}>
                 <span className="text-muted-foreground">
                   {live.room ? "Live session: your edits reach everyone. Keep your own copy too?" : "Opened from a link: changes are not kept until you save it."}
                 </span>
@@ -480,6 +489,7 @@ export default function App() {
               onProblemCount={setProblemCount}
               projectName={projects.current?.name}
               belowBanner={!!projects.shared}
+              paletteToggle={paletteToggle}
               toolSlot={toolSlot}
             >
               <LiveCursors peers={live.peers} />

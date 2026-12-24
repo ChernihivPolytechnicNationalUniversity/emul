@@ -17,6 +17,7 @@ import { nucleoLcdI2c } from "./examples/lcd-i2c"
 import { nucleoOled } from "./examples/oled"
 import { nanoDimmer } from "./examples/nano-dimmer"
 import { nanoDs18b20 } from "./examples/nano-ds18b20"
+import { esp8266Examples, espRadar } from "./examples/esp8266"
 import { nodemcuWebLamp } from "./examples/nodemcu-web-lamp"
 import { opampExamples } from "./examples/opamp"
 import { blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, discoveryAudio, discoveryRunningLight, discoveryTilt, h405Blink, netduinoBlink } from "./examples/discovery"
@@ -29,6 +30,8 @@ export type Example = {
   icon: Icon
   /** Builds the document; positions are in grid cells and scaled by `grid`. */
   build: (grid: number) => Schematic
+  /** The dock tab a large screen opens with it. */
+  opens?: "browser"
   /**
    * Source projects for the boards with these designators; the student compiles them. `opt`
    * for a program that needs its speed: the editor's own default (-O0) is for stepping through.
@@ -692,10 +695,10 @@ export const nucleoAdc: Example = {
   },
 }
 
-export const examples: Example[] = [nucleoBlink, nucleoSquare, nucleoPwm, nucleoSerial, nucleoSpi, nucleoI2c, nucleoShiftRegister, nucleoWs2812, nucleoAdc, nucleoSevenSeg, nucleoKeypad, nucleoEncoder, nucleoServo, nucleoLcdI2c, nucleoOled, discoveryRunningLight, discoveryTilt, discoveryAudio, h405Blink, netduinoBlink, blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, nanoDimmer, nanoDs18b20, nodemcuWebLamp, lab1Board, lab1RunningLight, lcdDemo, touchDemo, cubeDemo, lab1Stand, powerSupply, batteryLife, chargeBoost, chargeBoostChips, ne555Flasher, ...opampExamples, metronome, ...buzzerExamples, systemExam, transistorLogic, lissajous, bridge]
+export const examples: Example[] = [nucleoBlink, nucleoSquare, nucleoPwm, nucleoSerial, nucleoSpi, nucleoI2c, nucleoShiftRegister, nucleoWs2812, nucleoAdc, nucleoSevenSeg, nucleoKeypad, nucleoEncoder, nucleoServo, nucleoLcdI2c, nucleoOled, discoveryRunningLight, discoveryTilt, discoveryAudio, h405Blink, netduinoBlink, blackpillBlink, blackpillTinyusb, blackpillF401ccBlink, blackpillF401ceBlink, nanoDimmer, nanoDs18b20, nodemcuWebLamp, ...esp8266Examples, lab1Board, lab1RunningLight, lcdDemo, touchDemo, cubeDemo, lab1Stand, powerSupply, batteryLife, chargeBoost, chargeBoostChips, ne555Flasher, ...opampExamples, metronome, ...buzzerExamples, systemExam, transistorLogic, lissajous, bridge]
 
-/** The example a first visit opens, programmed and running: the README's hero circuit. */
-export const showcase = nucleoShiftRegister
+/** The example a first visit opens, programmed and running; the Examples menu starts with it. */
+export const showcase = espRadar
 
 /** Short names for links (`/?example=running-light`); every example's own id works as well. */
 const SLUGS: Record<string, Example> = { "running-light": nucleoShiftRegister, blink: nucleoBlink }

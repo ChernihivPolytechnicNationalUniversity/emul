@@ -1,0 +1,25 @@
+{
+  "source": "example esp-relay",
+  "objects": [
+    "D1 (diode)",
+    "ground@12,17 (ground)",
+    "ground@24,10 (ground)",
+    "L1 (inductor)",
+    "LED1 (led)",
+    "Q1 (npn)",
+    "R1 (resistor)",
+    "R2 (resistor)",
+    "R3 (resistor)",
+    "U1 (d1-mini)"
+  ],
+  "nets": [
+    ["D1.1","L1.1","LED1.2","Q1.C"],
+    ["D1.2","R2.1","R3.1","U1.R-8"],
+    ["ground@12,17.GND","U1.R-7"],
+    ["ground@24,10.GND","Q1.E"],
+    ["L1.2","R2.2"],
+    ["LED1.1","R3.2"],
+    ["Q1.B","R1.2"],
+    ["R1.1","U1.R-3"]
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "source": "example esp-distance",
+  "objects": [
+    "ground@13,20 (ground)",
+    "ground@17,27 (ground)",
+    "ground@34,8 (ground)",
+    "R1 (resistor)",
+    "R2 (resistor)",
+    "U1 (nodemcu-devkit)",
+    "U2 (hc-sr04)"
+  ],
+  "nets": [
+    ["ground@13,20.GND","U1.J2-14"],
+    ["ground@17,27.GND","R2.2"],
+    ["ground@34,8.GND","U2.GND"],
+    ["R1.1","R2.1","U1.J2-8"],
+    ["R1.2","U2.ECHO"],
+    ["U1.J1-15","U2.VCC"],
+    ["U1.J2-9","U2.TRIG"]
+  ]
+}

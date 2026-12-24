@@ -1,3 +1,4 @@
+import { putText } from "./monaco-text"
 import * as React from "react"
 import type { SourceFile, Target } from "emul-shared/source"
 import { monaco, type Editor as CodeEditor } from "./monaco"
@@ -9,11 +10,7 @@ import { useEvent } from "@/hooks/use-event"
 import { cn } from "@/lib/utils"
 import { DEBUG_SHORTCUTS } from "./debug-shortcuts"
 
-/** What the menu's Undo/Redo need: whether the text has the focus, and the editor's own history. */
 export type EditorHandle = {
-  focused: () => boolean
-  undo: () => void
-  redo: () => void
   line: () => number | undefined
   /** Put the cursor on a place in a file the panel has just made active (or is about to). */
   goTo: (path: string, line: number, col: number) => void
@@ -104,9 +101,6 @@ export function Editor({ ref, objectId, files, docs, active, target, diagnostics
     ed.focus()
   }
   React.useImperativeHandle(ref, () => ({
-    focused: () => !!editor.current?.hasTextFocus(),
-    undo: () => editor.current?.trigger("menu", "undo", null),
-    redo: () => editor.current?.trigger("menu", "redo", null),
     line: () => editor.current?.getPosition()?.lineNumber,
     goTo: (path, line, col) => {
       const ed = editor.current
@@ -232,7 +226,7 @@ export function Editor({ ref, objectId, files, docs, active, target, diagnostics
       // An Arduino sketch (.ino, the old .pde) is C++ to the compiler: Monaco does not know the extension.
       if (!model) monaco.editor.createModel(content, /\.(ino|pde)$/i.test(id) ? "cpp" : undefined, uri).setEOL(monaco.editor.EndOfLineSequence.LF)
       else if (model.getValue() !== content) {
-        model.setValue(content)
+        putText(model, content)
         model.setEOL(monaco.editor.EndOfLineSequence.LF)
       }
     }

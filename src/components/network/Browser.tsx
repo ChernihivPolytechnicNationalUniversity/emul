@@ -1,9 +1,9 @@
 import * as React from "react"
-import { ArrowLeftIcon, RotateCwIcon } from "lucide-react"
+import { ArrowLeftIcon, ArrowRightIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { HttpRequest } from "@/net/http"
 import type { Socket, SocketEvents } from "@/net/websocket"
-import { addressOf, follow, openPage, type Load, type Page } from "./page"
+import { addressOf, follow, HOME, openPage, stepped, visited, type Load, type Page } from "./page"
 
 type Props = { name: string; start: string; kept?: Page | null; source?: React.ReactNode; auto?: string; waiting?: string; action?: { label: string; run: () => void }; onVisit?: (page: Page) => void; devices: { id: string; name: string; ip: string }[]; load: Load; dial: Dial }
 export type Dial = (url: string, protocols: string[], on: SocketEvents) => Promise<Socket>
@@ -23,7 +23,8 @@ const FORM = "application/x-www-form-urlencoded"
 export function Browser({ name, start, kept = null, source, auto, waiting, action, onVisit, devices, load, dial }: Props) {
   const [address, setAddress] = React.useState(kept?.url ?? start)
   const [page, setPage] = React.useState<Page | null>(kept)
-  const [history, setHistory] = React.useState<string[]>(kept ? [kept.url] : [])
+  const [history, setHistory] = React.useState(kept ? visited(HOME, kept.url) : HOME)
+  const [opening, setOpening] = React.useState<string | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
   const frame = React.useRef<HTMLIFrameElement>(null)
@@ -41,6 +42,7 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
   const go = React.useCallback(async (request: HttpRequest, keep = true) => {
     const turn = ++latest.current
     setBusy(true)
+    setOpening(request.url)
     setError(null)
     setAddress(request.url)
     try {
@@ -49,11 +51,12 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
       setPage(next)
       setAddress(next.url)
       visit.current?.(next)
-      if (keep) setHistory((h) => (h.at(-1) === next.url ? h : [...h, next.url]))
+      if (keep) setHistory((h) => visited(h, next.url))
     } catch (e) {
       if (turn !== latest.current) return
       setPage(null)
       setError((e as Error).message)
+      if (keep) setHistory((h) => (h === HOME ? h : visited(h, request.url)))
     } finally {
       if (turn === latest.current) setBusy(false)
     }
@@ -64,12 +67,13 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
     if (url) void go({ method: "GET", url })
     else setError("Type an address such as 192.168.1.101 or lamp.local.")
   }
-  const back = () => {
-    const before = history.at(-2)
-    if (!before) return
-    setHistory((h) => h.slice(0, -1))
-    void go({ method: "GET", url: before }, false)
+  const move = (by: 1 | -1) => {
+    const next = stepped(history, by)
+    if (!next) return
+    setHistory(next)
+    void go({ method: "GET", url: next.urls[next.at] }, false)
   }
+  const elsewhere = busy && opening !== null && (!page || new URL(opening).host !== new URL(page.url).host)
 
   React.useEffect(() => {
     const url = addressOf(start || auto || "")
@@ -155,8 +159,11 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
         }}
       >
         {source}
-        <Button type="button" variant="ghost" size="icon-xs" aria-label="Back" disabled={history.length < 2} onClick={back}>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label="Back" disabled={!stepped(history, -1)} onClick={() => move(-1)}>
           <ArrowLeftIcon />
+        </Button>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label="Forward" disabled={!stepped(history, 1)} onClick={() => move(1)}>
+          <ArrowRightIcon />
         </Button>
         <Button type="button" variant="ghost" size="icon-xs" aria-label="Reload" disabled={!addressOf(address)} onClick={() => type(address)}>
           <RotateCwIcon className={busy ? "animate-spin [animation-delay:300ms]" : undefined} />
@@ -172,7 +179,12 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
         </Button>
       </form>
       <p role="status" className="sr-only">{busy ? "Loading…" : ""}</p>
-      {page ? (
+      {busy && <div aria-hidden className="browser-progress h-0.5 shrink-0 bg-primary" />}
+      {elsewhere ? (
+        <p className="flex items-center gap-2 p-2.5 text-muted-foreground">
+          <LoaderCircleIcon className="size-3.5 animate-spin" /> Opening {new URL(opening).host}…
+        </p>
+      ) : page ? (
         <iframe ref={frame} title={page.title} sandbox="allow-scripts allow-forms" srcDoc={page.html} className="min-h-0 flex-1 bg-white" />
       ) : (
         <div className="flex flex-col gap-2 p-2.5">
