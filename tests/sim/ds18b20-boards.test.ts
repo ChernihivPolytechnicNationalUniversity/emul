@@ -174,6 +174,51 @@ describe("DS18B20 on the Nano example, the board reset mid-transfer", () => {
   }, 120_000)
 })
 
+describe("DS18B20 on the Nano example, started in a bench that is already running", () => {
+  const thermometer = () => {
+    const doc = nanoDs18b20.build(GRID)
+    const u = doc.objects.find((o) => o.def === "arduino-nano")!
+    u.props = { ...u.props, firmwareData: elf(join(FIRMWARE, "prebuilt", "nano-ds18b20.U1.elf"), "pnpm example-firmware-avr nano-ds18b20") }
+    return { doc, usb: partKey(u.id, "USB"), term: doc.objects.find((o) => o.def === "serial-terminal")!.id }
+  }
+  const earlier = () => {
+    const b = builder(GRID)
+    const rail = b.place("supply", 0, 0, { value: "+5V", voltage: "5 V" })
+    const r = b.place("resistor", 6, 0, { value: "1 kΩ", power: "0.25" })
+    const g = b.place("ground", 14, 6)
+    b.wire(rail, "V", r, "1")
+    b.wire(r, "2", g, "GND")
+    return b.doc
+  }
+  const finds = (text: string) => {
+    expect.soft(text, "the sketch prints the temperature").toContain("Temperature for the device 1 (index 0) is: 22.00")
+    expect.soft(text, "no failed reading").not.toContain("Could not read")
+  }
+
+  it.each([0, 60, 100, 300])("the sketch finds the sensor when the schematic is loaded %i ms into the run", (at) => {
+    const { doc, term } = thermometer()
+    const sim = run(at ? earlier() : doc)
+    sim.advance(at / 1000)
+    if (at) {
+      sim.loop.setDoc(doc)
+      sim.loop.setParts(doc.parts)
+    }
+    sim.advance(3)
+    finds(sim.loop.snapshot()!.terminals[term].text)
+  }, 120_000)
+
+  it("the sketch finds the sensor after the USB cable is out for 20 ms, 60 ms into the run", () => {
+    const { doc, usb, term } = thermometer()
+    const sim = run(doc)
+    sim.advance(0.06)
+    sim.loop.setParts({ ...doc.parts, [usb]: { on: false } })
+    sim.advance(0.02)
+    sim.loop.setParts({ ...doc.parts, [usb]: { on: true } })
+    sim.advance(3)
+    finds(sim.loop.snapshot()!.terminals[term].text)
+  }, 120_000)
+})
+
 /** Black Pill header: P1-2 G, P1-3 3V3; P2-6 A9 (PA9, USART1_TX). */
 function blackPill(opts: { parasite?: boolean; temperature: string }) {
   const b = builder(GRID)
