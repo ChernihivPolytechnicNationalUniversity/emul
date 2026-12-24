@@ -60,7 +60,7 @@ function pins(): BoardPin[] {
       out.push({
         id,
         label: base,
-        side: isOuter ? "right" : "left",
+        side: "right",
         labelAt: isOuter ? "right" : "left",
         kind,
         connector: "2×8 header",

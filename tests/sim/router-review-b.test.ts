@@ -110,8 +110,10 @@ describe("the row taken after the fact, when the passing wire cannot step aside 
       objects: [{ id: "U1", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1" } }, resistor("R4", -12, 18), resistor("R1", -6, 15)],
       wires: [
         { id: "d45", a: at(6, 19), b: at(-8, 19) },
-        { id: "below", a: at(4, 19.5), b: at(7, 19.5) },
-        { id: "above", a: at(4, 18.5), b: at(7, 18.5) },
+        { id: "below", a: at(4, 19.5), b: at(5.5, 19.5) },
+        { id: "above", a: at(4, 18.5), b: at(5.5, 18.5) },
+        { id: "belowInside", a: at(6, 19.5), b: at(8, 19.5) },
+        { id: "aboveInside", a: at(6, 18.5), b: at(8, 18.5) },
       ],
       parts: {},
     })

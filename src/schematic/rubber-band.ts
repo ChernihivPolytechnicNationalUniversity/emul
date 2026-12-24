@@ -5,7 +5,7 @@ import { flipLine, flipSelection, landedInPlace, type InPlace, selectionStep, tu
 import { designatorRects, footprint } from "./placement"
 import { getDef } from "./registry"
 import { BoxIndex, SpatialIndex } from "./spatial"
-import { bodiesOf, bodyRefusal, crossable, crossedBody, segmentBox, shiftedBody, spliceSpan, staysThrough, type Body, type Touched } from "./body-crossing"
+import { bodiesOf, bodyRefusal, crossable, crossedBody, leftUnderTheBody, segmentBox, shiftedBody, spliceSpan, staysThrough, type Body, type Touched } from "./body-crossing"
 import { coverRefusal } from "./covered-posts"
 import type { ComponentDef, PlacedObject, Point, Schematic } from "./types"
 import { keepSheet, detachedMove, moved, pinsOf, reoriented, travellingIn, travellingWires, wiringOf, withSegments, type NewId, type Wiring } from "./wire-edits"
@@ -13,6 +13,7 @@ import { normalOffset, planDrag, translate, type DragBox, type DragCommit, type 
 import { WireGraph, type WireNets } from "./wires/graph"
 import { entersBox, HALF_CELL, isDiagonal, samePoint, type WirePin, type WireSegment } from "./wires/segment"
 import { WireSheet } from "./wires/sheet"
+import { rejoined } from "./wires/rejoin"
 
 export type Carried = { readonly objects: ReadonlySet<string>; readonly wires?: ReadonlySet<string> }
 
@@ -49,6 +50,18 @@ const touchedBy = (edit: DragCommit["edit"], objects: ReadonlySet<string>, cover
 function auditedLanding(before: Schematic, result: Landed, touched?: Touched): Landed {
   const refusal = bodyRefusal(before, result.doc, touched) ?? coverRefusal(before, result.doc)
   return refusal ? { doc: before, unlaid: [], at: ZERO, refused: [{ at: refusal.at, reason: refusal.refused, piece: refusal.nets[0], nets: refusal.nets }] } : result
+}
+
+function rejoinedLanding(before: Schematic, wiring: () => Wiring, result: Landed, touched: Touched, newId: NewId): Landed {
+  const landed = auditedLanding(before, result, touched)
+  const lost = landed.unlaid.flatMap((u) => (u.pin ? [u.pin] : []))
+  if (landed.refused || !lost.length) return landed
+  const { doc, pins } = rejoined(wiring(), landed.doc, lost, newId)
+  if (!pins.size) return landed
+  const stillOpen = landed.unlaid.filter((u) => u.pin && !pins.has(u.pin))
+  const openNets = new Set(stillOpen.map((u) => u.net))
+  const again = auditedLanding(before, { ...landed, doc, unlaid: landed.unlaid.filter((u) => openNets.has(u.net)) })
+  return again.refused ? landed : again
 }
 
 const objectOf = (key: string) => key.slice(0, key.indexOf(":"))
@@ -211,7 +224,7 @@ class BodyGuard {
   private crossing(frame: DragFrame, move: Point): DragConflict | null {
     const moved = this.carried.map((b) => shiftedBody(b, move.x, move.y))
     for (const piece of frame.pieces) {
-      const body = crossedBody(piece, [...this.staticNear(segmentBox(piece)), ...moved])
+      const body = crossedBody(piece, [...this.staticNear(segmentBox(piece)), ...moved], leftUnderTheBody)
       if (body) return { at: middleOf(body.box), reason: "body", piece: piece.id, nets: [piece.net, body.object.id] }
     }
     if (!moved.length) return null
@@ -366,7 +379,7 @@ export class PartDrag {
     })
     const targets = new Map(commit.pins.map((p) => [`${p.at.x},${p.at.y}`, p.key] as const))
     const doc = splicedAt(committed(this.doc, objects, commit, newId), this.from.keys(), newId)
-    return auditedLanding(this.doc, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at }, touchedBy(commit.edit, new Set(this.from.keys()), !!clean))
+    return rejoinedLanding(this.doc, () => this.wiring, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at }, touchedBy(commit.edit, new Set(this.from.keys()), !!clean), newId)
   }
 }
 
@@ -476,7 +489,7 @@ function reshaped(base: Schematic, wiring: Base, ids: ReadonlySet<string>, targe
   if (!commit) return { doc: base, unlaid: [], at: ZERO, refused: plan.frame(move).conflicts }
   const targets = new Map(commit.pins.map((p) => [`${p.at.x},${p.at.y}`, p.key] as const))
   const doc = committed(base, target.objects, commit, newId)
-  return auditedLanding(base, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at: ZERO }, touchedBy(commit.edit, ids, false))
+  return rejoinedLanding(base, () => wiringOf(new WireGraph(), base), { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at: ZERO }, touchedBy(commit.edit, ids, false), newId)
 }
 
 export class TurnRun {

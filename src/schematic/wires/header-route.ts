@@ -1,0 +1,196 @@
+import { bodiesOf, crossable, runsThrough, type Body } from "../body-crossing"
+import { GRID } from "../grid"
+import type { Point } from "../types"
+import type { Wiring } from "../wire-edits"
+import type { HeaderSide } from "./headers"
+import { alongOut } from "./headers"
+import { alongOutline, wiresTouching, type Context } from "./router"
+import { contains, HALF_CELL, isDiagonal, passesAlongItsRow, samePoint, segmentsMeet } from "./segment"
+
+const STEP = 2
+const HALF_TRACK = 3
+const BEND = 40
+const CROSSING = 60
+const BEND_ON_NAMES = 30
+const WINDOWS_CELLS = [8, 24]
+const MOST_STATES = 400_000
+const START = 4
+
+const DIRS: readonly Point[] = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }]
+
+type Node = { readonly blocked: boolean; readonly straightOnly: boolean; readonly crossed: number }
+
+export type HeaderEnd = { readonly at: Point; readonly out?: Point; readonly header?: HeaderSide | null }
+
+const isWholeCell = (v: number) => Number.isInteger(v / GRID)
+
+const touchesALead = (a: Point, b: Point, body: Body) => body.leads.some(([pin, inner]) => !samePoint(pin, a) && !samePoint(pin, b) && segmentsMeet({ a, b }, { a: pin, b: inner }))
+
+class Track {
+  private readonly nodes = new Map<number, Node>()
+  private readonly bodies: readonly Body[]
+  readonly columns: number
+  readonly rows: number
+  private readonly context: Context
+  private readonly wiring: Wiring
+  private readonly x: number
+  private readonly y: number
+
+  constructor(context: Context, x: number, y: number, x1: number, y1: number) {
+    this.context = context
+    this.wiring = context.wiring
+    this.x = x
+    this.y = y
+    this.columns = Math.round((x1 - x) / HALF_CELL) + 1
+    this.rows = Math.round((y1 - y) / HALF_CELL) + 1
+    this.bodies = bodiesOf(this.wiring.index.spatial.query({ x, y, w: x1 - x, h: y1 - y })).filter(crossable)
+  }
+
+  cellOf(p: Point): number {
+    const i = (p.x - this.x) / HALF_CELL
+    const j = (p.y - this.y) / HALF_CELL
+    return Number.isInteger(i) && Number.isInteger(j) && i >= 0 && j >= 0 && i < this.columns && j < this.rows ? j * this.columns + i : -1
+  }
+
+  pointOf(cell: number): Point {
+    return { x: this.x + (cell % this.columns) * HALF_CELL, y: this.y + Math.floor(cell / this.columns) * HALF_CELL }
+  }
+
+  node(cell: number, step: number): Node {
+    const key = cell * 2 + (step % 2)
+    const known = this.nodes.get(key)
+    if (known) return known
+    const at = this.pointOf(cell)
+    const found = this.look(at, step)
+    this.nodes.set(key, found)
+    return found
+  }
+
+  private look(at: Point, step: number): Node {
+    const blocked = { blocked: true, straightOnly: true, crossed: 0 }
+    if (this.context.stops.some((p) => samePoint(p, at))) return blocked
+    const touching = wiresTouching(this.context, at)
+    if (touching.some((s) => samePoint(s.a, at) || samePoint(s.b, at))) return blocked
+    const pins = this.wiring.index.at(at)
+    const ahead = { a: at, b: { x: at.x + DIRS[step].x, y: at.y + DIRS[step].y } }
+    if (pins.some((pin) => this.context.taken.has(pin.key) || !passesAlongItsRow(pin, ahead))) return blocked
+    return { blocked: false, straightOnly: pins.length > 0 || touching.length > 0, crossed: touching.length }
+  }
+
+  open(from: Point, to: Point): boolean {
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
+    if (this.wiring.sheet.alongSegment({ a: from, b: to }).some((s) => !this.context.ignore.has(s.id) && !isDiagonal(s) && contains(s, middle))) return false
+    if (this.context.extra.some((s) => contains(s, middle))) return false
+    return !this.bodies.some((body) => runsThrough({ a: from, b: to }, body) || touchesALead(from, to, body) || alongOutline(body, from, to))
+  }
+}
+
+const turnsOnNames = (at: Point, { header }: HeaderEnd) => {
+  if (!header) return false
+  const ahead = alongOut(at, header.out)
+  return ahead > header.outerAt && ahead < header.clearAt
+}
+
+class Queue {
+  private readonly heap: { key: number; state: number; cost: number }[] = []
+
+  get size() {
+    return this.heap.length
+  }
+
+  push(key: number, state: number, cost: number) {
+    const heap = this.heap
+    let at = heap.length
+    const entry = { key, state, cost }
+    heap.push(entry)
+    while (at > 0) {
+      const parent = (at - 1) >> 1
+      if (heap[parent].key <= key) break
+      heap[at] = heap[parent]
+      at = parent
+    }
+    heap[at] = entry
+  }
+
+  pop() {
+    const heap = this.heap
+    const top = heap[0]
+    const last = heap.pop()!
+    if (!heap.length) return top
+    let at = 0
+    for (;;) {
+      let child = 2 * at + 1
+      if (child >= heap.length) break
+      if (child + 1 < heap.length && heap[child + 1].key < heap[child].key) child++
+      if (heap[child].key >= last.key) break
+      heap[at] = heap[child]
+      at = child
+    }
+    heap[at] = last
+    return top
+  }
+}
+
+function searched(track: Track, from: HeaderEnd, to: HeaderEnd): Point[] | null {
+  const start = track.cellOf(from.at)
+  const goal = track.cellOf(to.at)
+  if (start < 0 || goal < 0 || track.columns * track.rows * 5 > MOST_STATES) return null
+  const costs = new Float64Array(track.columns * track.rows * 5).fill(Infinity)
+  const parents = new Int32Array(costs.length).fill(-1)
+  const queue = new Queue()
+  const rest = (p: Point) => ((Math.abs(p.x - to.at.x) + Math.abs(p.y - to.at.y)) / HALF_CELL) * STEP
+  costs[start * 5 + START] = 0
+  queue.push(rest(from.at), start * 5 + START, 0)
+  while (queue.size) {
+    const { state, cost } = queue.pop()
+    if (cost > costs[state]) continue
+    const cell = Math.floor(state / 5)
+    const heading = state % 5
+    if (cell === goal) return bendsOf(track, parents, state)
+    const at = track.pointOf(cell)
+    for (let step = 0; step < 4; step++) {
+      const turned = heading !== START && step !== heading
+      if (heading !== START && step === (heading + 2) % 4) continue
+      if (turned && track.node(cell, heading).straightOnly) continue
+      const d = DIRS[step]
+      if (heading === START && from.out && d.x * from.out.x + d.y * from.out.y < 0) continue
+      const next = { x: at.x + d.x * HALF_CELL, y: at.y + d.y * HALF_CELL }
+      const nextCell = track.cellOf(next)
+      if (nextCell < 0 || nextCell === start) continue
+      const arrives = nextCell === goal
+      if (arrives && to.out && d.x * to.out.x + d.y * to.out.y > 0) continue
+      const node = arrives ? null : track.node(nextCell, step)
+      if (node?.blocked || !track.open(at, next)) continue
+      const onHalfTrack = !isWholeCell(d.x ? next.y : next.x)
+      const bend = turned ? BEND + (turnsOnNames(at, from) || turnsOnNames(at, to) ? BEND_ON_NAMES : 0) : 0
+      const total = cost + STEP + (onHalfTrack ? HALF_TRACK : 0) + bend + (node?.crossed ?? 0) * CROSSING
+      const nextState = nextCell * 5 + step
+      if (total >= costs[nextState]) continue
+      costs[nextState] = total
+      parents[nextState] = state
+      queue.push(total + rest(next), nextState, total)
+    }
+  }
+  return null
+}
+
+function bendsOf(track: Track, parents: Int32Array, last: number): Point[] {
+  const points: Point[] = []
+  let heading = -1
+  for (let state = last; state >= 0; state = parents[state]) {
+    if (state % 5 !== heading) points.push(track.pointOf(Math.floor(state / 5)))
+    heading = state % 5
+  }
+  return points.reverse()
+}
+
+export function routeOnHalfCells(context: Context, from: HeaderEnd, to: HeaderEnd): Point[] | null {
+  for (const cells of WINDOWS_CELLS) {
+    const low = (a: number, b: number) => Math.floor(Math.min(a, b) / GRID) * GRID - cells * GRID
+    const high = (a: number, b: number) => Math.ceil(Math.max(a, b) / GRID) * GRID + cells * GRID
+    const track = new Track(context, low(from.at.x, to.at.x), low(from.at.y, to.at.y), high(from.at.x, to.at.x), high(from.at.y, to.at.y))
+    const found = searched(track, from, to)
+    if (found) return found
+  }
+  return null
+}

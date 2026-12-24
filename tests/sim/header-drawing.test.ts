@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest"
+import { checked } from "@/schematic/checker"
+import { GRID, objectPins, objectRect, type Point } from "@/schematic/geometry"
+import { allDefs, getDef } from "@/schematic/registry"
+import type { PlacedObject, Schematic } from "@/schematic/types"
+import { drawEndAt, drawnTo, isRefusal, pointerAt, previewOf, startDrawing, withCorner, type Drawing } from "@/schematic/wire-draw"
+import { inNormalForm, wiringOf } from "@/schematic/wire-edits"
+import { pinPartition, WireGraph } from "@/schematic/wires/graph"
+
+const ORIGIN = 200
+
+function mulberry(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = Math.imul(s ^ (s >>> 15), s | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const c = (x: number, y: number): Point => ({ x: (ORIGIN + x) * GRID, y: (ORIGIN + y) * GRID })
+const placed = (id: string, def: string, x = 0, y = 0): PlacedObject => ({ id, def, ...c(x, y), props: { ref: id } })
+const wire = (name: string, ...corners: [number, number][]): Schematic["wires"][number][] => corners.slice(1).map((to, i) => ({ id: `${name}${i}`, a: c(...corners[i]), b: c(...to) }))
+const wiringFor = (doc: Schematic) => wiringOf(new WireGraph(), doc)
+const cells = (points: readonly Point[]) => points.map((p) => [p.x / GRID - ORIGIN, p.y / GRID - ORIGIN])
+let serial = 0
+const newId = () => `drawn-${serial++}`
+
+function begin(doc: Schematic, from: Point): Drawing {
+  const wiring = wiringFor(doc)
+  const started = startDrawing(wiring, drawEndAt(wiring, from))
+  if (isRefusal(started)) throw Error(started.refused)
+  return started
+}
+
+function aimed(doc: Schematic, drawing: Drawing, to: Point) {
+  const wiring = wiringFor(doc)
+  const target = drawEndAt(wiring, to)
+  const at = pointerAt(drawing, to)
+  return { preview: previewOf(doc, wiring, at, target), laid: () => drawnTo(doc, wiring, at, target, newId), cornered: () => withCorner(doc, wiring, at, to) }
+}
+
+const groupOf = (doc: Schematic, key: string) => pinPartition(wiringFor(doc).view).find((g) => g.includes(key)) ?? [key]
+
+describe("a wire leaves a header whose tracks are taken (the user's boards, 2026-12-24)", () => {
+  const board = placed("U1", "open746i-c")
+  const supplies = [
+    ...wire("five", [37, 1], [37, -4]),
+    ...wire("fiveB", [38, 1], [38, -2]),
+    ...wire("ground", [37, 2], [36, 2], [36, -3]),
+    ...wire("three", [37, 3], [37.5, 3], [37.5, 0], [38, 0]).slice(0, 2),
+    ...wire("threeB", [38, 3], [38.5, 3], [38.5, 0], [39, 0], [39, -3], [38, -3]),
+  ]
+
+  it.each([[38, -6], [46, -6], [30, -8], [41, -3]])("GND in the middle row, both half-cell tracks beside it taken: to free field at (%i, %i)", (x, y) => {
+    const doc = inNormalForm({ objects: [board], wires: supplies, parts: {} })
+    const { preview, laid } = aimed(doc, begin(doc, c(38, 2)), c(x, y))
+    expect.soft(preview.refused, "a way out is found").toBeNull()
+    const after = laid()
+    if (isRefusal(after)) throw Error(after.refused)
+    expect(groupOf(after, "U1:P24-2")).toEqual(["U1:P24-2"])
+  })
+
+  it("the same GND to the open end of the 3.3 V wire joins that wire and nothing else", () => {
+    const doc = inNormalForm({ objects: [board], wires: supplies, parts: {} })
+    const { preview, laid } = aimed(doc, begin(doc, c(38, 2)), c(38, -3))
+    expect.soft(preview.refused).toBeNull()
+    const after = laid()
+    if (isRefusal(after)) throw Error(after.refused)
+    expect([...groupOf(after, "U1:P24-2")].sort()).toEqual(["U1:P23-2", "U1:P24-2"])
+  })
+
+  it("a wire laid by hand over a socket with another wire in it is red, not a silent short", () => {
+    const doc = inNormalForm({ objects: [board], wires: [...wire("mosi", [54, 34], [54, 35], [90, 35]), ...wire("vcc", [55, 34], [55, 36], [77, 36])], parts: {} })
+    const around = aimed(doc, begin(doc, c(53, 34)), c(76, 34))
+    expect.soft(around.preview.refused, "from the socket itself the wire goes round").toBeNull()
+    const after = around.laid()
+    if (isRefusal(after)) throw Error(after.refused)
+    expect.soft(groupOf(after, "U1:CN5-6"), "GND joins neither MOSI nor VCC").toEqual(["U1:CN5-6"])
+    const { preview, laid } = aimed(doc, begin(doc, c(50, 34)), c(76, 34))
+    expect.soft(preview.refused?.refused, "straight across from the field").toBe("plugged")
+    expect.soft(isRefusal(laid())).toBe(true)
+  })
+})
+
+describe("corners put by hand are kept", () => {
+  const boards = allDefs().filter((d) => d.assembly).map((d) => d.id)
+  const CORNERS = [[12, 0], [12, -1], [8, -1], [8, -3]]
+  const CURSOR = [8, 4]
+
+  it.each(["nucleo-f429zi"])("%s: the last leg goes straight to the pointer, as it does from a resistor", (def) => {
+    const doc: Schematic = { objects: [placed("U1", def)], wires: [], parts: {} }
+    const from = objectPins(doc.objects[0], GRID).filter((p) => p.pin.label === "D42").sort((a, b) => b.point.x - a.point.x)[0].point
+    const at = ([x, y]: number[]): Point => ({ x: from.x + x * GRID, y: from.y + y * GRID })
+    const drawing = CORNERS.reduce((d, corner) => {
+      const next = aimed(doc, d, at(corner)).cornered()
+      if (isRefusal(next)) throw Error(next.refused)
+      return next
+    }, begin(doc, from))
+    expect(aimed(doc, drawing, at(CURSOR)).preview.points).toEqual([from, ...CORNERS.map(at), at(CURSOR)])
+  })
+
+  it.each(boards)("%s: a click lays the corners the preview drew, from any pin", (def) => {
+    const doc: Schematic = { objects: [placed("U1", def)], wires: [], parts: {} }
+    const pins = objectPins(doc.objects[0], GRID)
+    const wiring = wiringFor(doc)
+    const different: string[] = []
+    for (let i = 0; i < pins.length; i += Math.max(1, Math.floor(pins.length / 8)))
+      for (const dx of [-14, -3, 0, 2, 14]) for (const dy of [-14, -2, 0, 3, 14]) {
+        const to = { x: Math.round(pins[i].point.x / GRID + dx) * GRID, y: Math.round(pins[i].point.y / GRID + dy) * GRID }
+        if (drawEndAt(wiring, to).kind !== "field") continue
+        const start = startDrawing(wiring, drawEndAt(wiring, pins[i].point))
+        if (isRefusal(start)) continue
+        const { preview, cornered } = aimed(doc, start, to)
+        const clicked = cornered()
+        const drawn = isRefusal(clicked) ? "refused" : JSON.stringify([pins[i].point, ...clicked.corners])
+        if (drawn !== (preview.refused ? "refused" : JSON.stringify(preview.points))) different.push(`${pins[i].pin.id} ${dx},${dy}`)
+      }
+    expect(different).toEqual([])
+  })
+})
+
+describe("wiring a whole header by hand", () => {
+  const headed = ["open746i-c", "nucleo-f429zi", "stm32f4-discovery", "olimex-stm32-h405", "lcd7-f", "logic-analyser-8ch", "usb-i2c-spi-ch341a"]
+  it.each(headed)("%s: random pins to random places, every wire drawn joins only its own pin and crosses no body", (def) => {
+    const random = mulberry(def.length * 7919)
+    let doc: Schematic = { objects: [placed("U1", def)], wires: [], parts: {} }
+    const pins = objectPins(doc.objects[0], GRID)
+    const casing = objectRect(doc.objects[0], GRID)
+    const box = { x: Math.min(...pins.map((p) => p.point.x)) / GRID, y: Math.min(...pins.map((p) => p.point.y)) / GRID, w: 0, h: 0 }
+    box.w = Math.max(...pins.map((p) => p.point.x)) / GRID - box.x
+    box.h = Math.max(...pins.map((p) => p.point.y)) / GRID - box.y
+    const first = Math.floor(random() * (pins.length - 16))
+    const refused: string[] = []
+    const taken = pins.slice(Math.max(0, first), first + 16)
+    for (const { key, point } of taken) {
+      const to = { x: Math.round(box.x - 12 + random() * (box.w + 24)) * GRID, y: Math.round(box.y - 12 + random() * (box.h + 24)) * GRID }
+      const wiring = wiringFor(doc)
+      if (drawEndAt(wiring, to).kind !== "field") continue
+      const { preview, laid } = aimed(doc, begin(doc, point), to)
+      const after = laid()
+      expect.soft(isRefusal(after), `${key}: the click agrees with the preview`).toBe(!!preview.refused)
+      if (isRefusal(after)) {
+        const onTheCase = !getDef(def)!.pinsAreSockets && to.x > casing.x && to.x < casing.x + casing.w && to.y > casing.y && to.y < casing.y + casing.h
+        if (!onTheCase) refused.push(`${key} ${after.refused} ${JSON.stringify(cells([point, to]))}`)
+        continue
+      }
+      expect.soft(groupOf(after, key), key).toEqual([key])
+      doc = after
+    }
+    for (const { key } of taken) expect.soft(groupOf(doc, key), `${key} at the end`).toEqual([key])
+    expect.soft(checked(doc).filter((f) => f.kind === "wire-through-body")).toEqual([])
+    expect.soft(refused, "refused only where the pointer is on the case").toEqual([])
+  })
+})

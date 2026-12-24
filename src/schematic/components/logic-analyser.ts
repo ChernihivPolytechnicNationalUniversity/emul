@@ -39,7 +39,7 @@ const pins: BoardPin[] = NAMES.map((id, i) => {
   return {
     id,
     label: gnd ? "GND" : id,
-    side: outer ? "right" : "left",
+    side: "right",
     labelAt: outer ? "left" : "right",
     kind: gnd ? "gnd" : "digital",
     connector: "2×5 header",
