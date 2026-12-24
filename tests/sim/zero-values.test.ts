@@ -5,7 +5,7 @@ import { draw } from "@/schematic/code/draw"
 import { GRID } from "@/schematic/geometry"
 import { partKey, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
-import type { TimingMode } from "@/sim/timing-settings"
+import type { TimingMode } from "@/sim/timing"
 
 const LOAD_OHMS = 1000
 const SUPPLY_VOLTS = 5
