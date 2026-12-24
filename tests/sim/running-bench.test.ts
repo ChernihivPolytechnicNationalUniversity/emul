@@ -3,9 +3,11 @@ import { bench } from "@/schematic/code/draw"
 import { absorb, builder, copied } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type Schematic } from "@/schematic/types"
+import { STM32F746IG } from "@/mcu/chip"
+import { parsePad, Stm32 } from "@/mcu/stm32f429"
 import { SimLoop } from "@/sim/loop"
 import { spawnNodeCore } from "../../scripts/lib/core-threads"
-import { exampleBase64 } from "../lib/firmware"
+import { buffer, example, exampleBase64 } from "../lib/firmware"
 
 type Cores = {
   mcus: Map<string, { mcu: { time: number; mcu: { cpu: { ioRead: ((a: number) => number)[] }; gpio: { input: number }[]; portb: { external: boolean[] } } } }>
@@ -158,6 +160,23 @@ describe("a Nano on a running bench", () => {
 })
 
 describe("a core that starts over while the bench goes on", () => {
+  it("takes after a software reset the level that was already on its way to a pad", () => {
+    const mcu = new Stm32(STM32F746IG)
+    mcu.load(buffer(example("lab1-f746.elf")), "lab1-f746.elf")
+    const pad = parsePad("PA9")!
+    const reads = () => (mcu.gpio[pad.port].inputLevel(pad.pin) ? 1 : 0)
+    mcu.runUntil(1e-3)
+    mcu.setPadAt(pad, false, mcu.time)
+    mcu.setPadAt(pad, true, 3e-3)
+    mcu.cpu.resetRequested = true
+    mcu.cpu.stop = true
+    mcu.runUntil(2e-3)
+    expect(mcu.cpu.resetRequested, "the reset is done").toBe(false)
+    expect(reads(), "low before the rise").toBe(0)
+    while (mcu.time < 5e-3) mcu.runUntil(5e-3)
+    expect(reads(), "high after it").toBe(1)
+  })
+
   it("runs from the bench's present when a second board makes it leave its worker", async () => {
     const blink = { firmware: "nucleo-blink.elf", firmwareData: exampleBase64("nucleo-blink.elf") }
     const alone = builder(GRID)

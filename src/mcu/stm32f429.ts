@@ -1227,7 +1227,7 @@ export class Stm32 {
     for (const meter of [this.supplyMeter, this.statusMeter, this.loadMeter]) meter.cycles = meter.sleep = meter.flashCharge = meter.flashAmps = 0
     this.loadAsleep = this.loadSleepShare = this.flashCharge = this.stallPending = this.stallPendingCharge = 0
     this.supplyNow = null
-    this.padQueue.length = 0
+    if (cause === "por") this.padQueue.length = 0
     this.digitalOut.length = 0
     this.digitalLevel.clear()
     this.digitalPull.clear()
