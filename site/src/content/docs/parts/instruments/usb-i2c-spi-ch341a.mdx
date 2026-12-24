@@ -2,7 +2,7 @@
 title: "CH341A USB-I²C/SPI adapter"
 description: "Send bytes from the Bus tab in εmul. Try SPI loopback, shift data through a 74HC595 and read an I²C EEPROM with a repeated START."
 part: usb-i2c-spi-ch341a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ The PC sends a request over USB. The CH341A generates the clock, sends the bits 
 
 ## In the simulator
 
-Place the adapter from *Instruments*. With USB on the left, the small jumper near the lower left sets VCC to 3.3 V when down (the default) and 5 V when up. Leave it down for these examples. The blue PWR light shows USB power. Unplugging USB disables the *Send* button.
+Place the adapter from *Instruments*. With USB on the left, the black jumper cap in the lower left corner sets VCC. On the right-hand contacts, beside the print 3V3, it gives 3.3 V (the default). Click it to move it to the left for 5 V. Leave it on 3V3 for these examples. The blue [LED](part:led) shows USB power. Unplugging USB disables the *Send* button.
 
 Click *Run*, open *Bus* and choose *Send…*. Select the protocol, then use either the fields or the command line below them. Editing a valid command updates the fields. Click *Send* for each transfer. The line below the command shows the last result. The log above it shows the traffic decoded from the wires and keeps earlier transfers when you restart the simulation.
 
@@ -68,7 +68,7 @@ Join MOSI directly to MISO with the short wire shown. Select *SPI* and *CS2*. Le
 </Example>
 
 <Example id="usb-i2c-spi-ch341a-spi-register" title="Delay the SPI reply by eight clocks">
-Remove the loopback wire and add a [74HC595](part:hc595). Wire MOSI to SER, SCK to SRCLK and CS2 to RCLK. Bring the serial output QH′ (pin 9) back to MISO. Its wire crosses VCC without a dot, so they are separate. Connect VCC and SRCLR to the adapter’s VCC, and GND and OE to its GND.
+Remove the loopback wire and add a [74HC595](part:hc595). Wire MOSI to SER, SCK to SRCLK and CS2 to RCLK. Bring the serial output QH′ (pin 9) back to MISO. This wire crosses the MOSI and VCC wires without a dot, so it is separate from both. Connect VCC and SRCLR to the adapter’s VCC, and GND and OE to its GND.
 
 Send `[0xA6 0x3C r:1]` twice with the same SPI settings. The first byte received comes from the register’s previous contents. Each bit takes eight clocks to travel through the register, so `A6` comes back while `3C` goes in. The final `FF` pushes out `3C` and stays in the register. When CS2 rises, RCLK copies this last byte to the parallel outputs. The byte remains in the shift register, so the next transfer starts with `FF`. Look for `FF A6 3C` in the second of the two new rows. The green result should read `MISO FF A6 3C`.
 </Example>

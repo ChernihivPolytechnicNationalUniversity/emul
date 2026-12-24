@@ -2,7 +2,7 @@
 title: "Ammeter"
 description: "Wire an ammeter in series in εmul, measure the voltage drop across its shunt, check how current splits between branches and see when the fuse opens."
 part: ammeter
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -73,7 +73,7 @@ Pause the two-branch circuit. Select PA2, open *Properties* and change *Fuse* to
 <Example id="ammeter-pulse-duration" title="Same peak current, different pulse lengths">
 In a new circuit, build two copies of the first loop with pulse sources and a shared ground. Use 100 Ω for each resistor and set both meters' *Fuse* to 10 mA. On each source set *Low level* to 0 V, *High level* to 2 V, *Frequency* to 10 Hz and *First rising edge at* to 10 ms. Leave *Pulse width* blank. Set *Duty cycle* to 5 % on G1 and 15 % on G2.
 
-Leave both sources at their default *Internal resistance* of 1 Ω. Click *Run*. With 101.01 Ω in each loop, the first pulse starts at about **19.8 mA** on both sides. On the left, the pulse ends after 5 ms and the fuse has 95 ms to cool. PA1 keeps working and shows a changing RMS value, 4.696 mA in the picture. On the right, the first pulse would last 15 ms, but PA2 opens about 10.3 ms into it. Select PA2. The 3.64 mA in its warning is the RMS reading at failure. The 19.8 mA pulse heated the fuse.
+Leave both sources at their default *Internal resistance* of 1 Ω. Click *Run*. With 101.01 Ω in each loop, the first pulse starts at about **19.8 mA** on both sides. On the left, the pulse ends after 5 ms and the fuse has 95 ms to cool. PA1 keeps working. After a couple of seconds its RMS reading settles into a swing between about 4.1 mA and 4.8 mA. On the right, the first pulse would last 15 ms, but PA2 opens about 10.3 ms into it. Select PA2. The 3.64 mA in its warning is the RMS reading at failure. The 19.8 mA pulse heated the fuse.
 
 You can predict the result for a cold fuse. For a constant current $I$ above the rating $I_f$, the model gives the following time to reach the heat limit. Compare it with the two pulse lengths.
 

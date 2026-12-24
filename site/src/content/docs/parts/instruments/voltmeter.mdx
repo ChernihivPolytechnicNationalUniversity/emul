@@ -2,7 +2,7 @@
 title: "Voltmeter"
 description: "Connect a voltmeter in parallel in εmul, read the sign, predict how its 10 MΩ input changes a voltage divider and compare RMS voltage with pulse peaks."
 part: voltmeter
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -59,7 +59,7 @@ $$
 </Example>
 
 <Example id="voltmeter-pulse-rms" title="Why 4 V pulses give a 2 V RMS reading">
-Set pulse source G1 to alternate between 0 V and 4 V at 625 Hz with a 25 % duty cycle. Each 1.6 ms period gives R1 about 4 V for 0.4 ms and 0 V for the remaining 1.2 ms. The average voltage is about 1 V. At 4 V, R1 dissipates four times as much power as it would at a steady 2 V. A quarter of the time at four times the power gives the same average heating. PV1 hovers around **2 V** as it averages the squared voltage. At the instant shown it reads 2.008 V.
+Set pulse source G1 to alternate between 0 V and 4 V at 625 Hz with a 25 % duty cycle. Each 1.6 ms period gives R1 about 4 V for 0.4 ms and 0 V for the remaining 1.2 ms. The average voltage is about 1 V. At 4 V, R1 dissipates four times as much power as it would at a steady 2 V. A quarter of the time at four times the power gives the same average heating. PV1 hovers around **2 V** as it averages the squared voltage. It stays between about 1.99 V and 2.01 V.
 
 $$
 V_{\text{RMS}} \approx \sqrt{0.25\,(4\ \text{V})^2 + 0.75\,(0\ \text{V})^2} = 2\ \text{V}
@@ -67,5 +67,5 @@ $$
 </Example>
 
 <Example id="voltmeter-peak" title="Can a 2 V RMS signal exceed a 3 V limit?">
-Keep the same pulses and add PV2 in parallel with PV1. Leave PV1 at its default rating and set *Max voltage* on PV2 to 3 V. Both meters see the same waveform. PV1 still reads about 2 V (1.995 V here). The flame and dash on PV2 show that its input has failed. Each high pulse reaches about 4 V, enough to exceed the limit even though the RMS reading is below 3 V.
+Keep the same pulses and add PV2 in parallel with PV1. Leave PV1 at its default rating and set *Max voltage* on PV2 to 3 V. Both meters see the same waveform. PV1 still reads about 2 V. The flame and dash on PV2 show that its input has failed. Each high pulse reaches about 4 V, enough to exceed the limit even though the RMS reading is below 3 V.
 </Example>
