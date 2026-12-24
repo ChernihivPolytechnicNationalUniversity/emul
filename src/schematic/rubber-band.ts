@@ -13,7 +13,7 @@ import { normalOffset, planDrag, translate, type DragBox, type DragCommit, type 
 import { pinPartition, WireGraph, type WireNets } from "./wires/graph"
 import { entersBox, HALF_CELL, isDiagonal, samePoint, type WirePin, type WireSegment } from "./wires/segment"
 import { WireSheet } from "./wires/sheet"
-import { laidPastSockets, type PastSockets } from "./wires/past-sockets"
+import { laidPastSockets, laidRoundWhatIsThere, type PastSockets } from "./wires/past-sockets"
 import { rejoined, relaid } from "./wires/rejoin"
 
 export type Carried = { readonly objects: ReadonlySet<string>; readonly wires?: ReadonlySet<string> }
@@ -71,19 +71,24 @@ function splitsANet(before: Wiring, after: Schematic): boolean {
   return pinPartition(before.view).some((group) => group.length > 1 && group.some((pin) => nets.netOfPin(pin) === undefined || nets.netOfPin(pin) !== nets.netOfPin(group[0])))
 }
 
-type Settling = { readonly before: Schematic; readonly wiring: () => Wiring; readonly ids: ReadonlySet<string>; readonly commit: DragCommit; readonly mayJoin: boolean; readonly onItsOwnWire?: boolean }
+type Settling = { readonly before: Schematic; readonly wiring: () => Wiring; readonly ids: ReadonlySet<string>; readonly commit: DragCommit; readonly mayJoin: boolean; readonly onItsOwnWire?: boolean; readonly relay: () => Landed | null }
 
-function settledLanding({ before, wiring, ids, commit, mayJoin, onItsOwnWire }: Settling, result: Landed, touched: Touched, newId: NewId): Landed {
+function relaidLanding(before: Schematic, wiring: Wiring, ids: ReadonlySet<string>, placed: Schematic, at: Point, newId: NewId): Landed | null {
+  const fits = (doc: Schematic) => !auditedLanding(before, { doc, unlaid: [], at }).refused
+  const doc = relaid(before, wiring, placed, new Set(carriedPins(before, ids).map((p) => p.key)), fits, newId)
+  return doc && { doc, unlaid: [], at }
+}
+
+function settledLanding({ before, wiring, commit, mayJoin, onItsOwnWire, ids, relay }: Settling, result: Landed, touched: Touched, newId: NewId): Landed {
   const landed = rejoinedLanding(before, wiring, result, touched, newId)
-  if (landed.refused?.length || (!landed.unlaid.length && !commit.joins.length && !onItsOwnWire)) return landed
+  if (landed.refused) return relay() ?? landed
+  if (!landed.unlaid.length && !commit.joins.length && !onItsOwnWire) return landed
   const base = wiring()
   const lost = landed.unlaid.some((u) => u.pin) || (landed.unlaid.length > 0 && splitsANet(base, landed.doc))
   const joined = newJoins(base, viewOf(landed.doc), pinsOf(before.objects))
   const shorted = joined.some(([a, b]) => objectOf(a) === objectOf(b) && ids.has(objectOf(a)))
   if (!lost && !shorted && !onItsOwnWire && (mayJoin || !joined.length)) return landed
-  const doc = relaid(before, base, landed.doc, new Set(carriedPins(before, ids).map((p) => p.key)), newId)
-  const again = doc && auditedLanding(before, { doc, unlaid: [], at: landed.at })
-  return again && !again.refused ? again : landed
+  return relaidLanding(before, base, ids, landed.doc, landed.at, newId) ?? landed
 }
 
 function newJoins(before: Wiring, after: WireNets, pins: readonly WirePin[]): [string, string][] {
@@ -189,6 +194,11 @@ function pinsThatMove(doc: Schematic, pins: readonly WirePin[], after: ReadonlyM
 }
 
 const hangingRuns = (sheet: WireSheet, pins: readonly WirePin[]): Set<string> => new Set(hangingChains(sheet, pins).flatMap((h) => h.segments.map((s) => s.id)))
+
+function joinsNoOtherPin(sheet: WireSheet, pins: readonly WirePin[]): boolean {
+  const loose = hangingRuns(sheet, pins)
+  return [...attachedRuns(sheet, pins)].every((id) => loose.has(id))
+}
 
 function freeChain(sheet: WireSheet, first: WireSegment): WireSegment[] | null {
   const chain = [first]
@@ -323,7 +333,9 @@ function committed(doc: Schematic, objects: PlacedObject[], commit: DragCommit, 
   return withSegments({ ...doc, objects: editedObjects(doc.objects, objects, objects.flatMap((o, i) => o === doc.objects[i] ? [] : [o.id])) }, add, remove, points, newId)
 }
 
-function nearestWhere(offset: Point, clean: (at: Point) => boolean, reach = 4, axis?: "x" | "y"): Point | null {
+const DROP_REACH_CELLS = 4
+
+function nearestWhere(offset: Point, clean: (at: Point) => boolean, reach = DROP_REACH_CELLS, axis?: "x" | "y"): Point | null {
   const candidates: { at: Point; rank: number }[] = []
   for (let dx = -reach; dx <= reach; dx++)
     for (let dy = -reach; dy <= reach; dy++) {
@@ -343,6 +355,7 @@ export class PartDrag {
   private readonly relaying: () => DragPlan
   private readonly detach: boolean
   private readonly whole: boolean
+  private readonly mayRelay: boolean = false
   private readonly guard: BodyGuard
   private last: { key: string; frame: DragFrame } | null = null
 
@@ -362,6 +375,7 @@ export class PartDrag {
     }
     const sheet = this.wiring.sheet
     const pins = carriedPins(doc, carried.objects)
+    this.mayRelay = !carried.wires?.size && !joinsNoOtherPin(sheet, pins)
     const wires = new Set([...travellingWires(doc, carried.objects, this.wiring), ...(carried.wires ?? []), ...hangingRuns(sheet, pins)])
     const rects = new Map(doc.objects.filter((o) => carried.objects.has(o.id)).map((o) => [o.id, objectRect(o, GRID)] as const))
     const around = new Surroundings(doc, carried.objects, [], options.index)
@@ -415,15 +429,16 @@ export class PartDrag {
     const at = clean ?? asked
     if (!at.x && !at.y) return { doc: this.doc, unlaid: [], at }
     const commit = clean ? plan.commit(translate(at), newId, { keepUnlaid: true }) : this.relaying().commit(translate(at), newId, { keepUnlaid: true })
-    if (!commit) return { doc: this.doc, unlaid: [], at: ZERO, refused: this.frame(dx, dy).conflicts }
+    const ids = new Set(this.from.keys())
     const objects = this.doc.objects.map((o) => {
       const p = this.from.get(o.id)
       return p ? { ...o, x: p.x + at.x, y: p.y + at.y } : o
     })
+    const relay = () => (this.mayRelay ? relaidLanding(this.doc, this.wiring, ids, { ...this.doc, objects }, at, newId) : null)
+    if (!commit) return relay() ?? { doc: this.doc, unlaid: [], at: ZERO, refused: this.frame(dx, dy).conflicts }
     const targets = new Map(commit.pins.map((p) => [`${p.at.x},${p.at.y}`, p.key] as const))
     const settled = committed(this.doc, objects, commit, newId)
-    const ids = new Set(this.from.keys())
-    const land = (doc: Schematic, onItsOwnWire = false) => settledLanding({ before: this.doc, wiring: () => this.wiring, ids, commit, mayJoin: true, onItsOwnWire }, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at }, touchedBy(commit.edit, ids, !!clean), newId)
+    const land = (doc: Schematic, onItsOwnWire = false) => settledLanding({ before: this.doc, wiring: () => this.wiring, ids, commit, mayJoin: true, onItsOwnWire, relay }, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at }, touchedBy(commit.edit, ids, !!clean), newId)
     const onItsOwnWire = [...ids].filter((id) => this.liesOnItsOwnWire(settled, id))
     if (onItsOwnWire.length) {
       const beside = land(splicedAt(settled, [...ids].filter((id) => !onItsOwnWire.includes(id)), newId), true)
@@ -432,6 +447,8 @@ export class PartDrag {
     return land(splicedAt(settled, ids, newId))
   }
 }
+
+type LaidAround = PastSockets & { readonly at: Point }
 
 const joinsNothing = (frame: DragFrame) => !frame.blocked && !frame.joins.length
 
@@ -444,7 +461,7 @@ export class SegmentDrag {
   private last: { key: string; frame: DragFrame } | null = null
 
   private readonly detach: boolean
-  private lastPast: { frame: DragFrame; found: PastSockets | null } | null = null
+  private lastAround: { frame: DragFrame; found: LaidAround | null } | null = null
 
   private readonly wiring: Wiring
 
@@ -487,17 +504,32 @@ export class SegmentDrag {
   }
 
   shown(dx: number, dy: number): DragFrame {
-    return this.pastSockets(dx, dy)?.frame ?? this.frame(dx, dy)
+    return this.laidAround(dx, dy)?.frame ?? this.frame(dx, dy)
   }
 
-  private pastSockets(dx: number, dy: number): PastSockets | null {
+  private laidAround(dx: number, dy: number): LaidAround | null {
     const raw = this.frame(dx, dy)
-    if (!raw.blocked || !this.segment || this.free || this.detach || isDiagonal(this.segment)) return null
-    if (this.lastPast?.frame === raw) return this.lastPast.found
-    const past = laidPastSockets(this.doc, this.wiring, this.segment, this.offsetOf(dx, dy), raw, randomId)
-    const found = past && !bodyRefusal(this.doc, past.doc) ? past : null
-    this.lastPast = { frame: raw, found }
+    if (!raw.blocked || !this.plan || !this.segment || this.free || this.detach || isDiagonal(this.segment)) return null
+    if (this.lastAround?.frame !== raw) this.lastAround = { frame: raw, found: this.wayAround(this.plan, this.segment, this.offsetOf(dx, dy), raw) }
+    return this.lastAround.found
+  }
+
+  private wayAround(plan: DragPlan, segment: WireSegment, asked: Point, raw: DragFrame): LaidAround | null {
+    const clean = (past: PastSockets | null, at: Point) => (past && !bodyRefusal(this.doc, past.doc) ? { ...past, at } : null)
+    const past = clean(laidPastSockets(this.doc, this.wiring, segment, asked, raw, randomId), asked)
+    if (past || this.nearestClean(plan, segment, asked)) return past
+    let found: LaidAround | null = null
+    nearestWhere(asked, (at) => this.goesTheWayAsked(asked, at) && !!(found = clean(laidRoundWhatIsThere(this.doc, this.wiring, segment, at, raw, randomId), at)), DROP_REACH_CELLS, asked.x ? "x" : "y")
     return found
+  }
+
+  private goesTheWayAsked(asked: Point, p: Point): boolean {
+    return p.x * asked.x + p.y * asked.y > 0
+  }
+
+  private nearestClean(plan: DragPlan, segment: WireSegment, asked: Point): Point | null {
+    const axis = this.free || isDiagonal(segment) ? undefined : asked.x ? "x" : "y"
+    return nearestWhere(asked, (p) => this.goesTheWayAsked(asked, p) && joinsNothing(this.frameAt(plan, p)), DROP_REACH_CELLS, axis)
   }
 
   private frameAt(plan: DragPlan, at: Point): DragFrame {
@@ -509,11 +541,9 @@ export class SegmentDrag {
     const asked = this.offsetOf(dx, dy)
     if (!plan || !this.segment || (!asked.x && !asked.y)) return { doc: this.doc, unlaid: [], at: ZERO }
     if (this.stale) return { doc: this.doc, unlaid: [], at: ZERO, refused: [] }
-    const past = this.pastSockets(dx, dy)
-    if (past) return { doc: past.doc, unlaid: [], at: asked }
-    const axis = this.free || isDiagonal(this.segment) ? undefined : asked.x ? "x" : "y"
-    const goesTheWayAsked = (p: Point) => p.x * asked.x + p.y * asked.y > 0
-    const at = this.frame(dx, dy).blocked ? nearestWhere(asked, (p) => goesTheWayAsked(p) && joinsNothing(this.frameAt(plan, p)), 4, axis) : asked
+    const around = this.laidAround(dx, dy)
+    if (around) return { doc: around.doc, unlaid: [], at: around.at }
+    const at = this.frame(dx, dy).blocked ? this.nearestClean(plan, this.segment, asked) : asked
     if (!at) return { doc: this.doc, unlaid: [], at: ZERO, refused: this.frame(dx, dy).conflicts }
     const commit = plan.commit(at, newId, { keepUnlaid: true })
     if (!commit) return { doc: this.doc, unlaid: [], at: ZERO, refused: plan.frame(at).conflicts }
@@ -524,9 +554,19 @@ export class SegmentDrag {
 
 const onHalfCell = (p: Point): Point => ({ x: snap(p.x, HALF_CELL), y: snap(p.y, HALF_CELL) })
 
+const wholeWirings = new WeakMap<Schematic, Wiring>()
+
+function wholeWiring(doc: Schematic): Wiring {
+  const known = wholeWirings.get(doc)
+  if (known) return known
+  const wiring = wiringOf(new WireGraph(), doc)
+  wholeWirings.set(doc, wiring)
+  return wiring
+}
+
 type Base = { readonly view: WireNets; readonly sheet: WireSheet }
 
-type Shape = { readonly degrees?: number; readonly wires?: ReadonlySet<string> }
+type Shape = { readonly degrees?: number; readonly wires?: ReadonlySet<string>; readonly relays?: boolean }
 
 function reshaped(base: Schematic, wiring: Base, ids: ReadonlySet<string>, target: Schematic, point: (at: Point) => Point, newId: NewId, index?: SpatialIndex, shape: Shape = {}): Landed {
   const sheet = wiring.sheet
@@ -559,10 +599,50 @@ function reshaped(base: Schematic, wiring: Base, ids: ReadonlySet<string>, targe
   }
   const plan = planDrag(sheet, wiring.view, request)
   const commit = plan.commit(move, newId, { keepUnlaid: true }) ?? planDrag(sheet, wiring.view, { ...request, keepFarEnds: true }).commit(move, newId, { keepUnlaid: true })
-  if (!commit) return { doc: base, unlaid: [], at: ZERO, refused: plan.frame(move).conflicts }
+  const known = () => wholeWiring(base)
+  const relay = () => (shape.relays ? relaidLanding(base, known(), ids, target, ZERO, newId) : null)
+  if (!commit) return relay() ?? { doc: base, unlaid: [], at: ZERO, refused: plan.frame(move).conflicts }
   const targets = new Map(commit.pins.map((p) => [`${p.at.x},${p.at.y}`, p.key] as const))
   const doc = committed(base, target.objects, commit, newId)
-  return settledLanding({ before: base, wiring: () => wiringOf(new WireGraph(), base), ids, commit, mayJoin: false }, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at: ZERO }, touchedBy(commit.edit, ids, false), newId)
+  return settledLanding({ before: base, wiring: known, ids, commit, mayJoin: false, relay }, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at: ZERO }, touchedBy(commit.edit, ids, false), newId)
+}
+
+const keepsEveryWire = (landed: Landed) => !landed.refused && !landed.unlaid.length
+
+type Turning = {
+  readonly placed: (unclean?: (shifted: InPlace) => boolean) => InPlace | null
+  readonly landedAt: (target: InPlace, newId: NewId, relays: boolean) => Landed
+  readonly mayRelay: boolean
+  readonly carriesItsOwnWires: boolean
+}
+
+const RELAYS_IN_A_SEARCH = 4
+
+function settledTurn({ placed, landedAt, mayRelay, carriesItsOwnWires }: Turning, newId: NewId): Landed | null {
+  const nearest = placed()
+  if (!nearest) return null
+  const relaysAtOnce = mayRelay && !carriesItsOwnWires
+  const first = landedAt(nearest, newId, relaysAtOnce)
+  if (keepsEveryWire(first)) return first
+  let opensAContact: InPlace | null = null
+  let relays = relaysAtOnce ? RELAYS_IN_A_SEARCH : 0
+  const target = placed(withinTime((shifted) => {
+    const landed = landedAt(shifted, probeIds(), relays-- > 0)
+    if (!landed.refused) opensAContact ??= shifted
+    return !keepsEveryWire(landed)
+  }))
+  if (target) return landedAt(target, newId, relaysAtOnce)
+  if (mayRelay && !relaysAtOnce) {
+    const relaid = landedAt(nearest, newId, true)
+    if (keepsEveryWire(relaid)) return relaid
+  }
+  if (!first.refused) return first
+  if (opensAContact) return landedAt(opensAContact, newId, relaysAtOnce)
+  return first.refused.some((c) => c.reason === "body") ? null : first
+}
+
+function wiresOfTurn(doc: Schematic, base: Base, ids: ReadonlySet<string>, wires: ReadonlySet<string>): Pick<Turning, "mayRelay" | "carriesItsOwnWires"> {
+  return { mayRelay: !wires.size && !joinsNoOtherPin(base.sheet, carriedPins(doc, ids)), carriesItsOwnWires: travellingIn(doc, ids, base.view).size > 0 }
 }
 
 export class TurnRun {
@@ -612,18 +692,15 @@ export class TurnRun {
     if (!pivot) return this.last
     const step = selectionStep(this.start, this.ids, this.wires.size > 0)
     const degrees = steps * step
-    const landedAt = (target: InPlace, ids: NewId) => reshaped(this.start, this.wiring(), this.ids, target.doc, (at) => shiftedBy(turnedAbout(at, pivot, degrees), target.shift), ids, this.index, { degrees, wires: this.wires })
-    const crossesABody = (landed: Landed) => !!landed.refused?.some((c) => c.reason === "body")
+    const landedAt = (target: InPlace, fresh: NewId, relays: boolean) => reshaped(this.start, this.wiring(), this.ids, target.doc, (at) => shiftedBy(turnedAbout(at, pivot, degrees), target.shift), fresh, this.index, { degrees, wires: this.wires, relays })
     const turned = turnedSelection(this.start, this.ids, steps, GRID, { pivot, step })
     const staying = stayingRoutes(this.start, this.wiring().sheet, this.ids, this.wires)
-    const nearest = landedInPlace(this.start, turned, this.ids, GRID, staying)
-    const first = nearest && landedAt(nearest, newId)
-    const target = !first || !crossesABody(first) ? nearest : landedInPlace(this.start, turned, this.ids, GRID, staying, withinTime((shifted) => crossesABody(landedAt(shifted, probeIds()))))
-    if (!target) {
+    const placed = (unclean?: (shifted: InPlace) => boolean) => landedInPlace(this.start, turned, this.ids, GRID, staying, unclean)
+    const landed = settledTurn({ placed, landedAt, ...wiresOfTurn(this.start, this.wiring(), this.ids, this.wires) }, newId)
+    if (!landed) {
       this.steps = steps
       return { ...this.last, refused: [], crowded: true }
     }
-    const landed = target === nearest && first ? first : landedAt(target, newId)
     if (landed.refused) {
       this.steps = steps
       return { ...this.last, refused: landed.refused }
@@ -644,10 +721,17 @@ export function flippedWithWires(doc: Schematic, wiring: Wiring | undefined, ids
   const boxes = wireBoxes(doc, whole)
   const line = flipLine(doc, ids, axis, GRID, boxes)
   if (line === null) return { doc, unlaid: [], at: ZERO }
-  const target = landedInPlace(doc, flipSelection(doc, ids, axis, GRID, boxes.length ? line : undefined), ids, GRID, stayingRoutes(doc, base.sheet, ids, whole))
-  if (!target) return { doc, unlaid: [], at: ZERO, refused: [], crowded: true }
-  const mirrored = (at: Point): Point => shiftedBy(axis === "horizontal" ? { x: line - at.x, y: at.y } : { x: at.x, y: line - at.y }, target.shift)
-  return reshaped(doc, base, ids, target.doc, mirrored, newId, index, { wires: whole })
+  const flipped = flipSelection(doc, ids, axis, GRID, boxes.length ? line : undefined)
+  const staying = stayingRoutes(doc, base.sheet, ids, whole)
+  const placed = (unclean?: (shifted: InPlace) => boolean) => landedInPlace(doc, flipped, ids, GRID, staying, unclean)
+  const mirrored = (at: Point): Point => (axis === "horizontal" ? { x: line - at.x, y: at.y } : { x: at.x, y: line - at.y })
+  const landedAt = (target: InPlace, fresh: NewId, relays: boolean) => reshaped(doc, base, ids, target.doc, (at) => shiftedBy(mirrored(at), target.shift), fresh, index, { wires: whole, relays })
+  const turning = wiresOfTurn(doc, base, ids, whole)
+  if (!turning.mayRelay) {
+    const target = placed()
+    if (target) return landedAt(target, newId, false)
+  }
+  return settledTurn({ placed, landedAt, ...turning }, newId) ?? { doc, unlaid: [], at: ZERO, refused: [], crowded: true }
 }
 
 const shiftedBy = (p: Point, d: Point): Point => ({ x: p.x + d.x, y: p.y + d.y })

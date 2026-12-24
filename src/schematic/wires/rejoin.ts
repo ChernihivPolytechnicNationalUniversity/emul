@@ -1,16 +1,19 @@
 import type { Run } from "../circuit"
+import { boxesMeet, closedBodies, segmentBox } from "../body-crossing"
 import type { Point, Schematic } from "../types"
-import { wiringOf, withSegments, type NewId, type Wiring } from "../wire-edits"
+import { connectPins, wiringOf, withSegments, type NewId, type Wiring } from "../wire-edits"
 import { pinPartition, WireGraph } from "./graph"
 import { routeAround, type RouteEnd } from "./router"
 import { contains, samePoint, type WireSegment } from "./segment"
 
 export type Rejoined = { readonly doc: Schematic; readonly pins: ReadonlySet<string> }
 
-const endAt = (key: string): RouteEnd => {
+const pinRef = (key: string) => {
   const cut = key.indexOf(":")
-  return { pin: { object: key.slice(0, cut), pin: key.slice(cut + 1) } }
+  return { object: key.slice(0, cut), pin: key.slice(cut + 1) }
 }
+
+const endAt = (key: string): RouteEnd => ({ pin: pinRef(key) })
 
 const wiringFor = (doc: Schematic) => wiringOf(new WireGraph(), doc)
 
@@ -71,7 +74,7 @@ export function rejoined(before: Wiring, landed: Schematic, lost: readonly strin
 
 const lengthOf = (run: Run) => run.points.slice(1).reduce((sum, p, i) => sum + Math.abs(p.x - run.points[i].x) + Math.abs(p.y - run.points[i].y), 0)
 
-export function relaid(source: Schematic, before: Wiring, landed: Schematic, carried: ReadonlySet<string>, newId: NewId): Schematic | null {
+export function relaid(source: Schematic, before: Wiring, landed: Schematic, carried: ReadonlySet<string>, fits: (doc: Schematic) => boolean, newId: NewId): Schematic | null {
   const carriedPin = (p: Point) => before.sheet.pinsAt(p).find((pin) => carried.has(pin.key))?.key
   const runs = before.runs.filter((run) => carriedPin(run.points[0]) ?? carriedPin(run.points[run.points.length - 1])).sort((a, b) => lengthOf(a) - lengthOf(b))
   const cleared = withSegments({ ...source, objects: landed.objects }, [], runs.flatMap((run) => run.segments), [], newId)
@@ -81,9 +84,82 @@ export function relaid(source: Schematic, before: Wiring, landed: Schematic, car
   }
   for (const order of [runs, [...runs].reverse()]) {
     const doc = laidInTurn(cleared, order, end, newId)
-    if (doc && sameNets(before, wiringFor(doc))) return doc
+    if (doc && sameNets(before, wiringFor(doc)) && fits(doc)) return doc
+  }
+  return drawnAnew(source, before, landed, runs, fits, newId)
+}
+
+type Tree = { readonly pins: readonly string[]; readonly segments: readonly WireSegment[] }
+
+const cornerKey = (p: Point) => `${p.x},${p.y}`
+
+function treesOf(before: Wiring, touched: readonly Run[]): Tree[] | null {
+  const runsAt = new Map<string, Run[]>()
+  const endsOf = (run: Run) => [run.points[0], run.points[run.points.length - 1]]
+  for (const run of before.runs) for (const p of endsOf(run)) runsAt.set(cornerKey(p), [...(runsAt.get(cornerKey(p)) ?? []), run])
+  const seen = new Set<Run>()
+  const trees: Tree[] = []
+  for (const first of touched) {
+    if (seen.has(first)) continue
+    seen.add(first)
+    const tree = [first]
+    const pins = new Set<string>()
+    for (let i = 0; i < tree.length; i++)
+      for (const p of endsOf(tree[i])) {
+        const here = before.sheet.pinsAt(p)
+        const meeting = runsAt.get(cornerKey(p)) ?? []
+        if (!here.length && meeting.length < 2) return null
+        for (const pin of here) pins.add(pin.key)
+        for (const run of meeting) {
+          if (seen.has(run)) continue
+          seen.add(run)
+          tree.push(run)
+        }
+      }
+    trees.push({ pins: [...pins], segments: tree.flatMap((run) => run.segments) })
+  }
+  return trees
+}
+
+function drawnAnew(source: Schematic, before: Wiring, landed: Schematic, touched: readonly Run[], fits: (doc: Schematic) => boolean, newId: NewId): Schematic | null {
+  const trees = treesOf(before, touched)
+  if (!trees) return null
+  const cleared = withSegments({ ...source, objects: landed.objects }, [], trees.flatMap((tree) => tree.segments), [], newId)
+  for (const order of [trees, [...trees].reverse()]) {
+    let doc: Schematic | null = cleared
+    for (const tree of order) doc = doc && treeDrawn(doc, tree, newId)
+    if (doc && sameNets(before, wiringFor(doc)) && staysOffTheParts(cleared, doc) && fits(doc)) return doc
   }
   return null
+}
+
+function staysOffTheParts(cleared: Schematic, drawn: Schematic): boolean {
+  const kept = new Set(cleared.wires)
+  const bodies = closedBodies(drawn.objects)
+  return drawn.wires.every((s) => kept.has(s) || !bodies.some((body) => boxesMeet(body.box, segmentBox(s)) && body.blocks(s.a, s.b)))
+}
+
+function treeDrawn(cleared: Schematic, tree: Tree, newId: NewId): Schematic | null {
+  const { sheet } = wiringFor(cleared)
+  const places = tree.pins.flatMap((key) => {
+    const at = sheet.pin(key)?.at
+    return at ? [{ key, at }] : []
+  })
+  const joined = places.splice(0, 1)
+  const color = tree.segments[0].color
+  let doc = cleared
+  while (places.length) {
+    const links = places.flatMap((to) => joined.map((from) => ({ from, to, length: Math.abs(from.at.x - to.at.x) + Math.abs(from.at.y - to.at.y) }))).sort((a, b) => a.length - b.length)
+    const drawn = links.reduce<{ readonly doc: Schematic; readonly link: (typeof links)[number] } | null>((found, link) => {
+      if (found) return found
+      const next = connectPins(doc, pinRef(link.from.key), pinRef(link.to.key), [], color, newId)
+      return next === doc ? null : { doc: next, link }
+    }, null)
+    if (!drawn) return null
+    doc = drawn.doc
+    joined.push(...places.splice(places.indexOf(drawn.link.to), 1))
+  }
+  return doc
 }
 
 function laidInTurn(cleared: Schematic, runs: readonly Run[], end: (p: Point) => RouteEnd, newId: NewId): Schematic | null {
