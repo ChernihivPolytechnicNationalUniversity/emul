@@ -10,7 +10,7 @@ function storyIdOf(context: object): string {
 }
 
 const PIXELS_THAT_DIFFER_BETWEEN_PROCESSORS: Partial<Record<string, number>> = {
-  'field-mechanical-instrumentcase-zoom': 24,
+  'field-mechanical-instrumentcase--zoom': 24,
 }
 
 afterEach(async (context) => {
