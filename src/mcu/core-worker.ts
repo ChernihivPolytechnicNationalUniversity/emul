@@ -101,6 +101,9 @@ function handle(msg: ToCore) {
     case "load":
       core?.load(msg.data, msg.name)
       break
+    case "image":
+      core?.attachImage?.(msg.data, msg.name)
+      break
     case "configure":
       core?.configure?.(msg.props)
       break

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { BenchLoading } from "@/components/field/BenchLoading"
 import { toast } from "sonner"
 import { DotField, type DotFieldHandle, type FieldState } from "@/components/field/DotField"
 import { DEFAULT_PIN_NUMBERS } from "@/components/field/package-number"
@@ -129,6 +130,7 @@ export default function App() {
     [benchOf],
   )
   const store = useProjects(onLoad, landing)
+  const [opening, setOpening] = React.useState(false)
   const live = useLive(React.useCallback((doc: Schematic) => field.current?.merge(doc), []))
   const projects = React.useMemo(
     () => ({
@@ -292,7 +294,14 @@ export default function App() {
    * its code, for Compile.
    */
   const loadExample = async (example: Example) => {
-    const { name, doc, programmed, code } = await benchOf(example)
+    setOpening(true)
+    const opened = await benchOf(example).catch((e: unknown) => {
+      toast.error(`Cannot open ${example.name}`, { description: `${(e as Error).message}. Check the connection and try again.` })
+      return null
+    })
+    setOpening(false)
+    if (!opened) return
+    const { name, doc, programmed, code } = opened
     track("example-open", { example: example.id, via: "menu", programmed })
     await projects.create(name, doc)
     autorun.current = false
@@ -476,11 +485,14 @@ export default function App() {
               onFieldPicked={onFieldPicked}
               onProblemCount={setProblemCount}
               projectName={projects.current?.name}
+              projectId={projects.current?.id}
+              live={!!live.room}
               belowBanner={!!projects.shared}
               toolSlot={toolSlot}
             >
               <LiveCursors peers={live.peers} />
             </DotField>
+            {(!store.ready || opening) && <BenchLoading />}
           </SidebarInset>
         </SidebarProvider>
       </div>

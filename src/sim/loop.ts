@@ -1,3 +1,4 @@
+import { isWithoutDebug } from "emul-shared/elf"
 import { getDef, setLibrary } from "@/schematic/registry"
 import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic } from "@/schematic/types"
@@ -1021,21 +1022,27 @@ export class SimLoop {
         this.mcus.set(obj.id, inst)
       }
       if (inst.loadedFrom !== data) {
+        const had = inst.data
+        const image = decodeBase64(data)
         inst.loadedFrom = data
         inst.name = obj.props?.firmware ?? "firmware"
-        inst.data = decodeBase64(data)
-        inst.mcu.load(inst.data.slice(0), inst.name)
-        inst.resets++
-        // A new image on a live board is a debugger's flash-and-reset: the core starts over
-        // (the host's view of its clock too, or a remote core is never asked to run again),
-        // the backup domain keeps its time, the rest of the bench does not notice.
-        if (reflash) {
-          inst.mcu.boot0 = false
-          inst.reset({ backup: true, supplyKept: true })
-          this.mark(obj.id, "reflash", `${this.refOf(obj.id)} reflashed · ${inst.name}`)
-        } else inst.go = true
-        inst.base = this.engine?.time ?? 0
-        this.mapInputs()
+        inst.data = image
+        if (had && isWithoutDebug(new Uint8Array(had), new Uint8Array(image))) {
+          inst.mcu.attachImage?.(image.slice(0), inst.name)
+        } else {
+          inst.mcu.load(inst.data.slice(0), inst.name)
+          inst.resets++
+          // A new image on a live board is a debugger's flash-and-reset: the core starts over
+          // (the host's view of its clock too, or a remote core is never asked to run again),
+          // the backup domain keeps its time, the rest of the bench does not notice.
+          if (reflash) {
+            inst.mcu.boot0 = false
+            inst.reset({ backup: true, supplyKept: true })
+            this.mark(obj.id, "reflash", `${this.refOf(obj.id)} reflashed · ${inst.name}`)
+          } else inst.go = true
+          inst.base = this.engine?.time ?? 0
+          this.mapInputs()
+        }
       }
       inst.settings = { ...getDef(obj.def)?.defaults, ...obj.props }
       inst.mcu.configure?.(inst.settings)

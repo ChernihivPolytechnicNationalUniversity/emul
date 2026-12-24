@@ -10,8 +10,8 @@ export async function download(url: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer())
 }
 
-export async function upload(url: string, body: Buffer | string, contentType: string): Promise<void> {
-  const res = await fetch(url, { method: "PUT", body, headers: { "content-type": contentType } })
+export async function upload(url: string, body: Buffer | string, contentType: string, encoding?: "gzip"): Promise<void> {
+  const res = await fetch(url, { method: "PUT", body, headers: { "content-type": contentType, ...(encoding && { "content-encoding": encoding }) } })
   if (!res.ok) throw new Error(`upload failed: ${res.status} ${res.statusText}`)
 }
 

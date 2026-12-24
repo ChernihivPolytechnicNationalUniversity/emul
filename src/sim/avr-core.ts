@@ -79,6 +79,9 @@ export class AvrCore implements CoreHost {
     this.mcu.yieldOnOutput = v
   }
 
+  attachImage(data: ArrayBuffer, name: string) {
+    this.mcu.attachImage(data, name)
+  }
   load(data: ArrayBuffer, name: string) {
     try {
       this.mcu.load(data, name)

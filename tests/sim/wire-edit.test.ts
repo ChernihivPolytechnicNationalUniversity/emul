@@ -579,8 +579,8 @@ describe("splice: a two-pin part dropped with both pins on one wire goes into it
       let loaded = () => {}
       const click = sourceCallback<(e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean }, def: string) => void>("src/components/field/DotField.tsx", "placeArmed", {
         toWorld: (x: number, y: number) => ({ x, y }), onArmedChange: () => {},
-        afterDefs: (_ids: string[], fn: () => void) => { loaded = fn },
-        sch: { add, selectObject: () => {} }, placed: () => {}, cannotLoad: () => {}, lastPress: { current: null },
+        whenLoaded: (_def: string, _at: Point, fn: () => void) => { loaded = fn },
+        sch: { add, selectObject: () => {} }, placed: () => {}, lastPress: { current: null },
       })
       const event = { clientX: c(8), clientY: c(1), shiftKey: false, altKey }
       click(event, "resistor")

@@ -602,6 +602,12 @@ export class AvrMcu implements AvrBus, AvrSystem {
     this.irq.update()
   }
 
+  attachImage(data: ArrayBuffer, name = "") {
+    this.firmware = parseFirmware(data, name, [EM_AVR])
+    this.firmwareName = name
+    this.cpu.dbg?.onImage(this.firmware)
+  }
+
   /** Load firmware into flash (and the .eeprom/.fuse/.lock sections an avr-gcc ELF carries). */
   load(data: ArrayBuffer, name = "") {
     const fw = parseFirmware(data, name, [EM_AVR])

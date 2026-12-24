@@ -423,6 +423,22 @@ export function useSchematic(grid: number) {
     }))
   }, [setDoc])
 
+  const attachImage = React.useCallback((id: string, from: string, to: string) => {
+    setHistory((h) => {
+      const swapped = new Map<PlacedObject, PlacedObject>()
+      const swap = (o: PlacedObject) => {
+        if (o.id !== id || o.props?.firmwareData !== from) return o
+        const had = swapped.get(o)
+        if (had) return had
+        const next = { ...o, props: { ...o.props, firmwareData: to, firmwareDebug: "" } }
+        swapped.set(o, next)
+        return next
+      }
+      const within = (d: Schematic) => (d.objects.some((o) => swap(o) !== o) ? { ...d, objects: d.objects.map(swap) } : d)
+      return { ...h, past: h.past.map(within), present: within(h.present), future: h.future.map(within) }
+    })
+  }, [])
+
   const moveField = React.useCallback((id: string, key: FieldKey, dx: number, dy: number) => {
     setDoc((d) => {
       const index = documentPins(d.objects)
@@ -639,6 +655,7 @@ export function useSchematic(grid: number) {
     land,
     commitFrom,
     setProps,
+    attachImage,
     moveField,
     setVariant,
     wiredPinsOf,
