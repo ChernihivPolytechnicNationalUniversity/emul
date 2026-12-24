@@ -30,7 +30,7 @@ import { UltrasonicTransducer } from "@/components/field/UltrasonicTransducer"
 import { UsbConnector } from "@/components/field/UsbConnector"
 import { ZeroOhmLink } from "@/components/field/ZeroOhmLink"
 import { ZeroOhmSelector } from "@/components/field/ZeroOhmSelector"
-import { capsOf, readControl, switchStops, turnControl, type PartStates, type Reading } from "@/schematic/boards/controls"
+import { capsOf, readControl, switchStops, turnControl, type PartStates, type Patch, type Reading } from "@/schematic/boards/controls"
 import { focusPlan, ledRoom, pinEmphasis } from "@/schematic/boards/focus"
 import { placementLabel, postPins, type BoardLayout, type Placement, type Reservation } from "@/schematic/boards/layout"
 import { seenHeader } from "@/schematic/boards/headers"
@@ -334,17 +334,20 @@ type FaceProps = Selection & {
   select?: (selected: boolean) => void
   states: PartStates
   change?: (id: string, state: PartState) => void
+  mayTurn?: (patches: readonly Patch[]) => boolean
   contacts?: boolean
   lamps?: LiveFeed
   lampsByHand?: boolean
 }
 
-export const BoardFace = memo(function BoardFace({ layout: board, source: definition, mirror, px, early, namesDrawn, namesReachable, selected, select, rotation, focus, pin, pick, inspect, states, change, contacts = true, lamps, lampsByHand }: FaceProps) {
+export const BoardFace = memo(function BoardFace({ layout: board, source: definition, mirror, px, early, namesDrawn, namesReachable, selected, select, rotation, focus, pin, pick, inspect, states, change, mayTurn, contacts = true, lamps, lampsByHand }: FaceProps) {
   const now = useRef(states)
   useLayoutEffect(() => { now.current = states },[states])
   const turn = useCallback((p: Placement, next: Reading) => {
-    for (const [id,state] of turnControl(p,definition,now.current,next)) change?.(id,state)
-  },[definition,change])
+    const patches = turnControl(p,definition,now.current,next)
+    if (mayTurn && !mayTurn(patches)) return
+    for (const [id,state] of patches) change?.(id,state)
+  },[definition,change,mayTurn])
   const layout = useMemo(() => mirror ? mirrorLayout(board,MODULE_MM.w) : board,[board,mirror])
   const source = useMemo(() => mirror ? mirrorSource(definition) : definition,[definition,mirror])
   const spacing = useMemo(() => linkSpacing(layout),[layout])

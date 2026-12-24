@@ -13,7 +13,7 @@ import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { ComponentView } from "./ComponentView"
 
 type Box = { x: number; y: number; w: number; h: number }
-type Drawing = Pick<ComponentProps<typeof ComponentView>, "grid" | "detail" | "parts" | "sim" | "onPartChange">
+type Drawing = Pick<ComponentProps<typeof ComponentView>, "grid" | "detail" | "parts" | "sim" | "onPartChange" | "mayTurn">
 type Pressed = { by: "control" } | { by: "body"; object: string } | undefined
 
 const GRIP_CELLS = 2

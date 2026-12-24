@@ -2,7 +2,7 @@ import type { BodyRefusal } from "./body-crossing"
 import { postedJumpersOf } from "./boards/seal"
 import { documentPins } from "./pin-index"
 import { getDef } from "./registry"
-import { partKey, pinKey, type ComponentDef, type PlacedObject, type Point, type Schematic } from "./types"
+import { partKey, pinKey, type ComponentDef, type PartState, type PlacedObject, type Point, type Schematic } from "./types"
 import { segmentsEndingAt } from "./wire-edits"
 
 type Drawn = Pick<Schematic, "objects" | "wires" | "parts">
@@ -12,6 +12,8 @@ export type CoverRefusal = { readonly refused: "covered"; readonly at: Point; re
 export type EditRefusal = BodyRefusal | CoverRefusal
 
 export const POST_COVERED = { title: "A jumper cap covers this post", why: "Nothing can be attached to a post while a cap is on it. Take the cap off first." }
+
+export const POST_TAKEN = { title: "Something is attached to this post", why: "A jumper cap does not fit over a wire or a part. Take it off the post first." }
 
 export const postedPins = (def: ComponentDef): string[] => postedJumpersOf(def).flatMap(({ pins }) => pins)
 
@@ -45,6 +47,15 @@ export function coverRefusal(before: Drawn, after: Drawn, wasAttached = (key: st
       if (attached(after, key) && !wasAttached(key)) return { refused: "covered", at: documentPins(after.objects).pin(key)!.at, nets: ["", object.id] }
     }
   return null
+}
+
+export function capsFit(doc: Drawn, object: string, turned: Iterable<readonly [part: string, state: PartState]>): boolean {
+  const placed = documentPins(doc.objects).objects.get(object)
+  if (!placed) return true
+  const parts = { ...doc.parts }
+  for (const [part, state] of turned) parts[partKey(object, part)] = { ...parts[partKey(object, part)], ...state }
+  const before = new Set(underCaps(placed, doc.parts))
+  return underCaps(placed, parts).every((pin) => before.has(pin) || !attached(doc, pinKey(object, pin)))
 }
 
 export function pasteCoverRefusal(before: Drawn, after: Drawn, clip: Pick<Drawn, "objects" | "wires">, pastedAs: ReadonlyMap<string, string>): CoverRefusal | null {
