@@ -182,6 +182,7 @@ describe("a core that starts over while the bench goes on", () => {
     const alone = builder(GRID)
     const u = alone.place("nucleo-f429zi", 0, 0, blink)
     const { loop, load, run } = rig(alone.doc, () => spawnNodeCore())
+    loop.setTiming({ mode: "fixed", precision: 1 })
     while (loop.booting) await new Promise((done) => setTimeout(done, 10))
     run(400)
     expect(loop.snapshot()!.mcus[u.id].host).toBe("worker (pipelined)")
