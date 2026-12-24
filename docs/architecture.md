@@ -74,6 +74,12 @@ a project with its own `stm32fNxx_hal_conf.h` gets the HAL compiled from source 
 are the limits. `targets/<chip>/target.json` names the chip, CPU flags, defines and linker script; adding a chip is adding a folder
 and a line in the Dockerfile.
 
+`worker/src/esp8266.ts` builds ESP8266 sketches (`esp8266ex`) with the ESP8266 Arduino core 3.1.2 and its own GCC 10.3, with the switches
+of the core's `platform.txt` for `nodemcuv2`. `toolchain/stage-esp8266.sh` fetches the pinned core, compiler and libraries;
+`scripts/prepare-esp8266.ts` compiles the core and every library once. A build finds its libraries by asking the preprocessor which
+header is missing, compiles the project's files and links; debug sections are stripped. The core carries Espressif's
+closed-source SDK; an image built with `--build-arg ESP8266=0` leaves the core out, and the build answers that it is not installed.
+
 ## HDL components
 
 A component can be described in VHDL or Verilog: File › New VHDL/Verilog component, or Import VHDL / Verilog… for existing files.

@@ -31,6 +31,8 @@ const TABS: { id: PanelTab; label: string }[] = [
 
 type Props = {
   debug: DebugController
+  /** Views this chip has nothing for. */
+  without?: readonly PanelTab[]
   boardId: string
   chip: string
   view: BoardView
@@ -59,7 +61,9 @@ type Props = {
  * what they had.
  */
 export function DebugPanel(p: Props) {
-  const { debug, boardId, view, info, tab, onTab } = p
+  const { debug, boardId, view, info, onTab } = p
+  const tabs = TABS.filter((t) => !p.without?.includes(t.id))
+  const tab = p.without?.includes(p.tab) ? "output" : p.tab
   // Its top edge sets its height, kept in this browser.
   const { size: height, splitter } = usePanelSize({ key: "emul.debug.height", initial: 200, min: 96, max: () => window.innerHeight * 0.7 })
   return (
@@ -67,7 +71,7 @@ export function DebugPanel(p: Props) {
       <Splitter orientation="horizontal" label="Resize debug panel" className="absolute inset-x-0 -top-1 z-10 h-2 after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 max-md:h-3" {...splitter} />
       <div className="flex h-7 shrink-0 items-center bg-sidebar pr-1 text-xs">
         <div className="flex min-w-0 flex-1 items-stretch self-stretch overflow-x-auto [scrollbar-width:none]" role="tablist">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -347,7 +351,7 @@ function RegistersView({ debug, boardId, view }: { debug: DebugController; board
   const commit = async (name: string, text: string) => {
     if (!text.trim()) return setEditing(null)
     setEditing({ name, text, busy: true })
-    const error = await debug.setRegister(boardId, name, text, (all.arch === "avr" ? /^(r\d+|sp)$/i.test(name) : CORE.includes(name)) ? view.frame : 0)
+    const error = await debug.setRegister(boardId, name, text, (all.arch === "avr" ? /^(r\d+|sp)$/i.test(name) : all.arch === "xtensa" ? /^a\d+$/.test(name) : CORE.includes(name)) ? view.frame : 0)
     if (error) {
       toast.error(`Cannot set ${name}`, { description: error })
       setEditing({ name, text })
@@ -409,6 +413,20 @@ function RegistersView({ debug, boardId, view }: { debug: DebugController; board
         {cell("Y", pair(28), prevPair(28), "r29:r28", { settable: false, width: 4 })}
         {cell("Z", pair(30), prevPair(30), "r31:r30", { settable: false, width: 4 })}
         {r.slice(0, 32).map((v, i) => cell(`r${i}`, v ?? null, now ? prev?.r[i] : undefined, v === null || v === undefined ? undefined : String(v), { settable: !outer || frame.regs.rHome[i] !== null, width: 2 }))}
+        {cell("cycles", all.cycles, undefined, `${all.instructions.toLocaleString()} instructions${all.sleeping ? ", asleep" : ""}`, { settable: false })}
+      </div>
+    )
+  }
+  if (all.arch === "xtensa") {
+    const prev = view.prevRegs?.arch === "xtensa" ? view.prevRegs : null
+    const now = view.frame === 0
+    const role = ["return address", "stack"]
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] py-0.5 font-mono text-[11px]">
+        {cell("PC", outer ? frame.pc : all.pc, now ? prev?.pc : undefined, undefined, { settable: !outer })}
+        {r.slice(0, 16).map((v, i) => cell(`a${i}`, v ?? null, now ? prev?.r[i] : undefined, v === null || v === undefined ? undefined : (role[i] ?? String(v | 0)), { settable: !outer || frame.regs.rHome[i] !== null }))}
+        {cell("SAR", outer ? null : all.sar, now ? prev?.sar : undefined, undefined, { settable: !outer })}
+        {cell("PS", outer ? null : all.ps, now ? prev?.ps : undefined, outer ? undefined : `interrupts ${all.ps & 0x1f ? "off" : "on"}`, { settable: !outer })}
         {cell("cycles", all.cycles, undefined, `${all.instructions.toLocaleString()} instructions${all.sleeping ? ", asleep" : ""}`, { settable: false })}
       </div>
     )

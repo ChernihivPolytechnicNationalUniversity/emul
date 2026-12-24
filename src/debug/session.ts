@@ -10,7 +10,8 @@
  */
 import type { SourceFile } from "emul-shared/source"
 import { chipById, type ChipProfile } from "@/mcu/chip"
-import { EM_ARM, EM_AVR } from "@/mcu/elf"
+import { EM_ARM, EM_AVR, EM_XTENSA } from "@/mcu/elf"
+import { espChipById, ESP_DATA_RAM } from "@/mcu/esp8266/chip"
 import { AVR_DATA } from "./arch"
 
 /** The data space read at a stop: registers, I/O and SRAM of the parts modelled (the 328P ends at 0x8FF). */
@@ -177,7 +178,7 @@ export class DebugController {
     let fw: Firmware | null = null
     try {
       const bytes = base64ToBytes(b.image)
-      fw = analysis.parseFirmware(bytes.buffer as ArrayBuffer, b.imageName, [EM_ARM, EM_AVR])
+      fw = analysis.parseFirmware(bytes.buffer as ArrayBuffer, b.imageName, [EM_ARM, EM_AVR, EM_XTENSA])
     } catch {
       fw = null
     }
@@ -306,7 +307,7 @@ export class DebugController {
     const gen = b.gen
     // An AVR's registers, I/O and SRAM are its data space, at 0x800000 in the debugger's addresses.
     const avr = this.info(b.id)?.arch.id === "avr" || b.chip.startsWith("ATMEGA")
-    const ram = avr ? [{ addr: AVR_DATA, size: AVR_DATA_WINDOW }] : (b.chipProfile?.memory ?? []).filter((r) => r.kind === "ram" && !r.external).map((r) => ({ addr: r.base, size: r.size }))
+    const ram = avr ? [{ addr: AVR_DATA, size: AVR_DATA_WINDOW }] : espChipById(b.chip) ? [ESP_DATA_RAM] : (b.chipProfile?.memory ?? []).filter((r) => r.kind === "ram" && !r.external).map((r) => ({ addr: r.base, size: r.size }))
     const [reply, a] = await Promise.all([this.bridge.inspect(b.id, { regs: true, ranges: ram, write }), analysisReady])
     const refused = reply?.writeErrors ?? []
     if (gen !== b.gen) return refused

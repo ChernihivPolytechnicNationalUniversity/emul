@@ -509,6 +509,15 @@ function register(env: Env, name: string): Value {
     if (v === null || v === undefined) throw new Unreadable(`$${name} is not saved in this frame`)
     return n === 32 ? intValue(env.info.arch.dataAddress(v), pointerTo(VOID)) : intValue(v, BUILTIN["unsigned char"])
   }
+  if (env.info.arch.id === "xtensa") {
+    if (name === "pc" && env.frame) return intValue(env.frame.pc, pointerTo(VOID))
+    const m = /^a(\d{1,2})$/.exec(name === "sp" ? "a1" : name)
+    const n = m && Number(m[1]) < 16 ? Number(m[1]) : -1
+    if (n < 0) throw new Unreadable(`no register $${name}`)
+    const v = r[n]
+    if (v === null || v === undefined) throw new Unreadable(`$${name} is not saved in this frame`)
+    return intValue(v, n === 1 ? pointerTo(VOID) : UINT)
+  }
   const n = REGS.indexOf(name === "r13" ? "sp" : name === "r14" ? "lr" : name === "r15" ? "pc" : name)
   if (n >= 0) {
     const v = r[n]
@@ -542,6 +551,7 @@ function truth(env: Env, v: Value): boolean {
 
 function member(env: Env, value: Value, name: string): Value {
   const t = strip(value.type)
+  if (t.kind === "reference") return member(env, deref(env, value), name)
   if (t.kind !== "struct") throw new Unreadable(`${typeName(value.type)} has no members`)
   // A struct in registers or in pieces (optimized code): its bytes, then the member of them.
   const v: Value = value.loc.kind === "memory" || value.loc.kind === "bytes" ? value : { type: value.type, loc: { kind: "bytes", bytes: valueBytes(env, value) }, origin: { value, offset: 0 } }

@@ -3,6 +3,7 @@ import { FlameIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { bodyCentre, drawnBody, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
 import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/schematic/fields"
+import { damageText } from "@/schematic/damage"
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
@@ -156,7 +157,7 @@ export const ComponentView = React.memo(function ComponentView({
       onPointerCancel={(e) => onBodyPointerUp(e, object.id)}
       onContextMenu={() => onBodyContextMenu(object.id)}
     >
-      {damage && <title>{`${props.ref ?? def.name} burnt: ${damage.reason}`}</title>}
+      {damage && <title>{`${props.ref ?? def.name} burnt: ${damageText(def, damage)}`}</title>}
       {leadCuts?.length ? <LeadCutMask id={leadCutId(object.id)} cuts={leadCuts} toLocal={toPartFrame(object, def, grid)} w={w} h={h} /> : null}
       <g className={cn("body", damage && "opacity-50 saturate-0")} mask={leadCuts?.length ? `url(#${leadCutId(object.id)})` : undefined}>
         <HollowBackdrop def={def} grid={grid} />

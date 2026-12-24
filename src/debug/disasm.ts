@@ -7,6 +7,7 @@
 import { blockName } from "@/mcu/blocks"
 import { avrDisasm, avrTwoWord } from "@/mcu/avr/disasm"
 import { decode } from "@/mcu/decode"
+import { decode as xtensaDecode, format as xtensaText } from "@/mcu/esp8266/decode"
 import { symbolAt, type MappingSymbol, type Symbol } from "@/mcu/elf"
 import type { LineTable } from "./lines"
 
@@ -25,7 +26,7 @@ export type DisasmContext = {
   /** The text of a source line, when the file is at hand. */
   sourceLine?: (path: string, line: number) => string | null
   /** The core's instruction set; Thumb when absent. */
-  arch?: "arm" | "avr"
+  arch?: "arm" | "avr" | "xtensa"
 }
 
 const hex = (v: number, width = 8) => `0x${(v >>> 0).toString(16).padStart(width, "0")}`
@@ -51,13 +52,13 @@ function nextMapping(mapping: MappingSymbol[], addr: number): number {
 
 /** A `<symbol+offset>` for an address that a symbol covers (or a peripheral block's name), or "". */
 export function symbolize(symbols: Symbol[], addr: number): string {
-  if (addr >= 0x40000000 && addr < 0x60000000) {
+  const s = symbolAt(symbols, addr)
+  const covered = s && s.symbol.type !== "other" && !(s.symbol.size && s.offset >= s.symbol.size)
+  if (addr >= 0x40000000 && addr < 0x60000000 && !(covered && s.symbol.size)) {
     const block = blockName(addr)
     return block.startsWith("0x") ? "" : `<${block}>`
   }
-  const s = symbolAt(symbols, addr)
-  if (!s || s.symbol.type === "other") return ""
-  if (s.symbol.size && s.offset >= s.symbol.size) return ""
+  if (!covered) return ""
   return `<${s.symbol.name}${s.offset ? `+${s.offset}` : ""}>`
 }
 
@@ -104,6 +105,24 @@ export function disassemble(ctx: DisasmContext, start: number, end: number): Dis
       for (let i = size - 1; i >= 0; i--) v = v * 256 + b[i]
       out.push({ kind: "data", addr, size, bytes: [...b].map((x) => x.toString(16).padStart(2, "0")).join(" "), text: `${size === 4 ? ".word" : size === 2 ? ".short" : ".byte"} ${hex(v, size * 2)}`, comment: size === 4 ? symbolize(ctx.symbols, v & ~1) : "" })
       addr += size
+      continue
+    }
+    if (ctx.arch === "xtensa") {
+      const b = ctx.read(addr, 3) ?? ctx.read(addr, 2)
+      if (!b) {
+        out.push({ kind: "unreadable", addr })
+        addr += 2
+        continue
+      }
+      const i = xtensaDecode(b[0] | (b[1] << 8) | ((b[2] ?? 0) << 16), addr)
+      const [mnemonic, ...rest] = xtensaText(i).split(" ")
+      const jumps = i.op === "call0" || i.op === "j" || i.op[0] === "b"
+      const target = jumps && !i.op.startsWith("break") ? i.imm >>> 0 : null
+      const pool = i.op === "l32r" ? ctx.read(i.imm, 4) : null
+      const value = pool ? (pool[0] | (pool[1] << 8) | (pool[2] << 16) | (pool[3] << 24)) >>> 0 : 0
+      const named = target !== null ? symbolize(ctx.symbols, target) : pool ? symbolize(ctx.symbols, value) : ""
+      out.push({ kind: "insn", addr, size: i.len, bytes: [...b.subarray(0, i.len)].map((x) => x.toString(16).padStart(2, "0")).join(" "), mnemonic, operands: rest.join(" "), comment: pool ? `= ${hex(value)}${named ? ` ${named}` : ""}` : named, target })
+      addr += i.len
       continue
     }
     const hw1 = u16(addr)

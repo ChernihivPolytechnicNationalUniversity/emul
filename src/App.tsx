@@ -53,6 +53,7 @@ const emptyState: FieldState = {
   textScale: DEFAULT_TEXT_SCALE,
   showPinNumbers: DEFAULT_PIN_NUMBERS,
   probing: false,
+  benchHidden: false,
   scope: false,
   logic: false,
   bus: false,
@@ -85,7 +86,7 @@ export default function App() {
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (e.key !== "/" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !t || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable || t.closest('[data-slot="code-panel"]')) return
+      if (e.key !== "/" || state.benchHidden || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !t || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable || t.closest('[data-slot="code-panel"]')) return
       e.preventDefault()
       if (paletteMode === "rail") return void window.dispatchEvent(new Event(PALETTE_SEARCH_EVENT))
       setPaletteOpen(true)
@@ -93,7 +94,7 @@ export default function App() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [paletteMode, setPaletteOpen])
+  }, [paletteMode, setPaletteOpen, state.benchHidden])
   const fileInput = React.useRef<HTMLInputElement>(null)
   /** Set while an example that came programmed is on its way to the field: it starts once loaded. */
   const autorun = React.useRef(false)
@@ -412,7 +413,7 @@ export default function App() {
           state={state}
           sidebarOpen={paletteOpen}
           onSidebarToggle={() => setPaletteOpen(!paletteOpen)}
-          fieldInset={paletteMode === "dock" ? (paletteOpen ? `${clampWidth(paletteWidth, sizeClass.width)}px` : `${RAIL_PX}px`) : paletteMode === "rail" ? `${RAIL_PX}px` : "0px"}
+          fieldInset={state.benchHidden ? "0px" : paletteMode === "dock" ? (paletteOpen ? `${clampWidth(paletteWidth, sizeClass.width)}px` : `${RAIL_PX}px`) : paletteMode === "rail" ? `${RAIL_PX}px` : "0px"}
           project={projects.current?.name ?? null}
           recent={projects.list.filter((p) => p.id !== projects.current?.id).slice(0, 8)}
           onNew={newProject}
@@ -434,29 +435,31 @@ export default function App() {
           style={{ height: isMobile ? MENU_H_TOUCH : MENU_H }}
         />
         <SidebarProvider open style={{ minHeight: 0, flex: 1 } as React.CSSProperties}>
-          <PaletteHost
-            mode={paletteMode}
-            widthClass={sizeClass.width}
-            open={paletteOpen}
-            onOpenChange={setPaletteOpen}
-            width={paletteWidth}
-            onWidthChange={setPaletteWidth}
-            field={{ slot: setFieldSlot, count: problemCount, peek: fieldPeek }}
-            toolSlot={setToolSlot}
-            sidebar={{
-              onPick: (item) => {
-                setArmed(null)
-                field.current?.addAtCenter(item.id)
-              },
-              armed,
-              onArm: (item) => setArmed((a) => (a === item.id ? null : item.id)),
-              onHdlNew: (language) => field.current?.newHdl(language),
-              onHdlImport: () => importHdl(),
-              onHdlOpen: (id) => field.current?.openHdl(id),
-            }}
-          />
+          <div className={state.benchHidden ? "hidden" : "contents"}>
+            <PaletteHost
+              mode={paletteMode}
+              widthClass={sizeClass.width}
+              open={paletteOpen}
+              onOpenChange={setPaletteOpen}
+              width={paletteWidth}
+              onWidthChange={setPaletteWidth}
+              field={{ slot: setFieldSlot, count: problemCount, peek: fieldPeek }}
+              toolSlot={setToolSlot}
+              sidebar={{
+                onPick: (item) => {
+                  setArmed(null)
+                  field.current?.addAtCenter(item.id)
+                },
+                armed,
+                onArm: (item) => setArmed((a) => (a === item.id ? null : item.id)),
+                onHdlNew: (language) => field.current?.newHdl(language),
+                onHdlImport: () => importHdl(),
+                onHdlOpen: (id) => field.current?.openHdl(id),
+              }}
+            />
+          </div>
           <SidebarInset className="relative min-h-0 flex-1 overflow-hidden">
-            {paletteMode !== "bottom-sheet" && paletteMode !== "rail" && (
+            {!state.benchHidden && paletteMode !== "bottom-sheet" && paletteMode !== "rail" && (
               <Button variant="ghost" size="icon-sm" className="absolute top-3 left-3 z-10" onClick={() => setPaletteOpen(!paletteOpen)} aria-label={paletteOpen ? "Hide the parts" : "Show the parts"} aria-expanded={paletteOpen}>
                 <PanelLeftIcon />
               </Button>

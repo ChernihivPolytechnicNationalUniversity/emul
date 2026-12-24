@@ -33,6 +33,7 @@ import type { SpatialIndex } from "./spatial"
 import { WireGraph } from "./wires/graph"
 import { reroutedRuns, type RerouteRefusal } from "./wires/router"
 import type { WireSegment } from "./wires/segment"
+import { checkedNetwork, DEFAULT_NETWORK, type NetDoc } from "@/net/doc"
 import { documentPins, editedObjects } from "./pin-index"
 import { bodyRefusal, type BodyRefusal } from "./body-crossing"
 
@@ -105,10 +106,11 @@ export function checkedBuses(buses: unknown): SavedBus[] | undefined {
 
 /** A document as a file or a peer brings it: the boards, the HDL library and the watched buses re-checked. */
 function checkedDoc(next: Schematic): Schematic {
-  const { library, buses, ...rest } = next
+  const { library, buses, network, ...rest } = next
   const modules = checkedLibrary(library)
   const watched = checkedBuses(buses)
-  return { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }) }
+  const net = checkedNetwork(network)
+  return { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }), ...(net && { network: net }) }
 }
 
 /** Next free designator with this prefix among `objects`. */
@@ -132,6 +134,7 @@ function keepLive(target: Schematic, current: Schematic): Schematic {
     parts: current.parts,
     library: current.library,
     buses: current.buses,
+    network: current.network,
     objects: target.objects.map((o) => {
       const now = live.get(o.id)
       if (!now || (now.project === o.project && now.build === o.build && now.debug === o.debug)) return o
@@ -483,6 +486,20 @@ export function useSchematic(grid: number) {
   }, [setDoc])
 
   /** The watched buses (the Bus tab's setup): saved with the schematic, not an undo step (B1). */
+  const setNetwork = React.useCallback(
+    (fn: (network: NetDoc) => NetDoc) => {
+      setDoc(
+        (d) => {
+          const before = d.network ?? DEFAULT_NETWORK
+          const network = fn(before)
+          return network === before ? d : { ...d, network }
+        },
+        { silent: true },
+      )
+    },
+    [setDoc],
+  )
+
   const setBuses = React.useCallback((fn: (buses: SavedBus[]) => SavedBus[]) => {
     setDoc(
       (d) => {
@@ -663,6 +680,7 @@ export function useSchematic(grid: number) {
     setBuild,
     setDebug,
     setBuses,
+    setNetwork,
     setModule,
     removeModule,
     setWireColors,

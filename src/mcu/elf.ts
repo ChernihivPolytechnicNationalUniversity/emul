@@ -31,6 +31,7 @@ const STB_LOCAL = 0
 /** e_machine values: ARM (Cortex-M) and Atmel AVR. */
 export const EM_ARM = 40
 export const EM_AVR = 83
+export const EM_XTENSA = 94
 
 export function parseElf(buf: ArrayBuffer, machines: readonly number[] = [EM_ARM]): Firmware {
   const v = new DataView(buf)

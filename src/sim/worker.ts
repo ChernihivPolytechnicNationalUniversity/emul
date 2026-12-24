@@ -26,6 +26,7 @@ export type ToWorker =
   /** Fixed 20 µs steps or adaptive ones at a precision (src/sim/timing.ts). */
   | { t: "timing"; timing: TimingSettings }
   | { t: "restart" }
+  | { t: "air"; name: string }
   /** Text typed into a serial terminal. */
   | { t: "serial"; object: string; text: string }
   | { t: "serialBytes"; object: string; bytes: number[] }
@@ -139,6 +140,9 @@ function handle(msg: ToWorker) {
   switch (msg.t) {
     case "circuit":
       loop.setDoc(msg.circuit)
+      break
+    case "air":
+      loop.air = msg.name
       break
     case "flow":
       loop.setFlow(msg.flow)

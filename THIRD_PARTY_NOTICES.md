@@ -145,6 +145,61 @@ user's own firmware.
 The license texts: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html,
 https://www.gnu.org/licenses/lgpl-3.0.html, https://www.gnu.org/licenses/old-licenses/gpl-2.0.html.
 
+## ESP8266 Arduino core and libraries in the build worker image
+
+The worker image fetches these at the pinned versions
+(`backend/worker/toolchain/stage-esp8266.sh`) to compile ESP8266 sketches; they are not in this
+repository and are carried in the image with their license files. A sketch built by the service
+links the core, Espressif's SDK and the libraries it includes into the user's own firmware.
+
+- **esp8266/Arduino** 3.1.2 — GNU Lesser General Public License 2.1 or later, Copyright (c)
+  Ivan Grokhotkov and contributors. It carries Espressif's ESP8266 NONOS SDK, whose libraries
+  are closed source and under Espressif's own license (`tools/sdk/License` in the core).
+- **earlephilhower/esp-quick-toolchain** 3.1.0-gcc10.3 — GCC and binutils, GNU GPL 3 with the
+  GCC Runtime Library Exception for libgcc and libstdc++; newlib, BSD-style licenses.
+- **knolleary/pubsubclient** 2.8 — MIT License, Copyright (c) 2008-2020 Nicholas O'Leary.
+- **Links2004/arduinoWebSockets** 2.6.1 — GNU Lesser General Public License 2.1.
+- **painlessMesh** 1.5.7 — GNU General Public License 3.
+- **dvarrel/ESPAsyncTCP** 1.2.4 — GNU Lesser General Public License 3.
+- **xreef/SimpleFTPServer** 3.0.4 — MIT License, Copyright (c) 2017 Renzo Mischianti.
+- **bblanchon/ArduinoJson** 7.4.3 — MIT License, Copyright (c) 2014-2026 Benoit Blanchon.
+- **arkhipenko/TaskScheduler** 4.1.2 — BSD 3-Clause License, Copyright (c) 2015-2025 Anatoli
+  Arkhipenko.
+
+`firmware/prebuilt/nodemcu-web-lamp.U1.elf` is a build of
+`firmware/esp8266/examples/WebLamp` with this core and contains its SDK libraries.
+
+The SDK's license:
+
+> ESPRESSIF MIT License
+>
+> Copyright (c) 2015 <ESPRESSIF SYSTEMS (SHANGHAI) PTE LTD>
+>
+> Permission is hereby granted for use on ESPRESSIF SYSTEMS ESP8266 only, in which case, it is
+> free of charge, to any person obtaining a copy of this software and associated documentation
+> files (the “Software”), to deal in the Software without restriction, including without
+> limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+> sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+> subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or
+> substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+> BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+> NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## NodeMCU board photograph
+
+[Nodemcu amica bot 02.png](https://commons.wikimedia.org/wiki/File:Nodemcu_amica_bot_02.png)
+by Make Magazin DE, 17 November 2016. The photograph and the adapted
+`public/boards/nodemcu-devkit.webp` are licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The adaptation removes the background, rotates the photo 180 degrees and
+scales it to fit the 192 × 128 WebP thumbnail.
+
 ## npm dependencies
 
 Listed with their licenses by `pnpm licenses list`. All are under MIT, Apache-2.0, ISC,

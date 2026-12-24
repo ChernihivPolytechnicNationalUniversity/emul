@@ -26,6 +26,7 @@ const lab1RunningLightFiles = glob(() => import.meta.glob("../../firmware/lab1-r
 const lcd = glob(() => import.meta.glob("../../firmware/lcd/{display,touch,cube}/{Src,Inc,BSP,Fonts}/*.{c,cpp,h}", { query: "?raw", import: "default" }) as Raw)
 const cubeTexture = glob(() => import.meta.glob("../../firmware/lcd/cube/texture.c", { query: "?raw", import: "default" }) as Raw)
 const sketches = glob(() => import.meta.glob("../../firmware/arduino/examples/*/*.{ino,h,cpp}", { query: "?raw", import: "default" }) as Raw)
+const espSketches = glob(() => import.meta.glob("../../firmware/esp8266/examples/WebLamp/*.ino", { query: "?raw", import: "default" }) as Raw)
 const netduino = glob(() => import.meta.glob("../../firmware/netduino/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const discovery = glob(() => import.meta.glob("../../firmware/discovery/*/Core/{Inc,Src}/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
 const tinyusb = glob(() => import.meta.glob("../../firmware/stm32/tinyusb-cdc-hid/*.{c,h}", { query: "?raw", import: "default" }) as Raw)
@@ -90,3 +91,5 @@ export const lcdProject = (name: "display" | "touch" | "cube"): ProjectLoader =>
 
 /** One of the Arduino sketches (`firmware/arduino/examples/<name>`), its files as the sketch folder has them. */
 export const arduinoSketch = (name: string): ProjectLoader => () => under(sketches, `../../firmware/arduino/examples/${name}/`)
+
+export const esp8266Sketch = (name: string): ProjectLoader => () => under(espSketches, `../../firmware/esp8266/examples/${name}/`)

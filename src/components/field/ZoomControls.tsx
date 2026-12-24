@@ -11,6 +11,7 @@ type ZoomControlsProps = React.ComponentProps<"div"> & {
   onZoomIn: () => void
   onZoomOut: () => void
   onReset: () => void
+  shortcuts?: boolean
 }
 
 export function ZoomControls({
@@ -18,6 +19,7 @@ export function ZoomControls({
   onZoomIn,
   onZoomOut,
   onReset,
+  shortcuts = true,
   className,
   ...props
 }: ZoomControlsProps) {
@@ -36,23 +38,23 @@ export function ZoomControls({
       </Button>
       <ButtonGroup className="max-md:hidden">
         <Tooltip>
-          <TooltipTrigger render={<Button variant="outline" size="icon" onClick={onZoomOut} />}>
+          <TooltipTrigger render={<Button variant="outline" size="icon" onClick={onZoomOut} aria-label="Zoom out" />}>
             <MinusIcon />
           </TooltipTrigger>
-          <TooltipContent>Zoom out ({labelFor(KEYMAP.zoomOut)})</TooltipContent>
+          <TooltipContent>Zoom out{shortcuts && ` (${labelFor(KEYMAP.zoomOut)})`}</TooltipContent>
         </Tooltip>
         <Tooltip>
-          <TooltipTrigger render={<Button variant="outline" size="icon" onClick={onZoomIn} />}>
+          <TooltipTrigger render={<Button variant="outline" size="icon" onClick={onZoomIn} aria-label="Zoom in" />}>
             <PlusIcon />
           </TooltipTrigger>
-          <TooltipContent>Zoom in ({labelFor(KEYMAP.zoomIn)})</TooltipContent>
+          <TooltipContent>Zoom in{shortcuts && ` (${labelFor(KEYMAP.zoomIn)})`}</TooltipContent>
         </Tooltip>
         <ButtonGroupSeparator />
         <Tooltip>
           <TooltipTrigger render={<Button variant="outline" size="icon" onClick={onReset} />}>
             <MaximizeIcon />
           </TooltipTrigger>
-          <TooltipContent>Reset view ({labelFor(KEYMAP.zoomReset)})</TooltipContent>
+          <TooltipContent>Reset view{shortcuts && ` (${labelFor(KEYMAP.zoomReset)})`}</TooltipContent>
         </Tooltip>
       </ButtonGroup>
     </div>

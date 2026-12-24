@@ -3,6 +3,7 @@ import { ROOM_ELEMENTS } from "emul-shared/room"
 import { SCHEMATIC_VERSION, upgradedFrom, type SavedSchematic, type Upgrade } from "@/schematic/migrate"
 import type { HdlModule, PartState, PlacedObject, SavedBus, Schematic } from "@/schematic/types"
 import type { WireSegment } from "@/schematic/wires/segment"
+import type { NetCable, NetDevice } from "@/net/doc"
 import { defIds, withLibrary } from "@/schematic/registry"
 import { inNormalForm } from "@/schematic/wire-edits"
 
@@ -49,6 +50,8 @@ export function split(doc: Schematic): Map<string, string> {
   doc.library?.forEach((m, i) => out.set(`m:${m.id}`, JSON.stringify({ ...m, z: i })))
   // A bus per element: two peers editing two buses do not clash; one bus is last-writer-wins, as `d:` is.
   doc.buses?.forEach((b, i) => out.set(`b:${b.id}`, JSON.stringify({ ...b, z: i })))
+  doc.network?.devices.forEach((d, i) => out.set(`n:${d.id}`, JSON.stringify({ ...d, z: i })))
+  doc.network?.cables.forEach((c, i) => out.set(`l:${c.id}`, JSON.stringify({ ...c, z: i })))
   return out
 }
 
@@ -66,6 +69,8 @@ export function join(elements: ReadonlyMap<string, string>): Schematic {
   const wires: Ordered<WireSegment>[] = []
   const library: Ordered<HdlModule>[] = []
   const buses: Ordered<SavedBus>[] = []
+  const devices: Ordered<NetDevice>[] = []
+  const cables: Ordered<NetCable>[] = []
   const parts: Record<string, PartState> = {}
   const more = (id: string) => extra.get(id) ?? extra.set(id, {}).get(id)!
   for (const [key, raw] of elements) {
@@ -86,6 +91,8 @@ export function join(elements: ReadonlyMap<string, string>): Schematic {
     else if (kind === "s") parts[id] = value as PartState
     else if (kind === "m") library.push(value as Ordered<HdlModule>)
     else if (kind === "b") buses.push(value as Ordered<SavedBus>)
+    else if (kind === "n") devices.push(value as Ordered<NetDevice>)
+    else if (kind === "l") cables.push(value as Ordered<NetCable>)
   }
   const doc: Schematic = {
     objects: objects.sort(byZThenId).map((o) => {
@@ -98,6 +105,7 @@ export function join(elements: ReadonlyMap<string, string>): Schematic {
   }
   if (library.length) doc.library = library.sort(byZThenId).map(unz)
   if (buses.length) doc.buses = buses.sort(byZThenId).map(unz)
+  if (devices.length) doc.network = { devices: devices.sort(byZThenId).map(unz), cables: cables.sort(byZThenId).map(unz) }
   return doc
 }
 

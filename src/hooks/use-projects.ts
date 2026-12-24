@@ -147,6 +147,8 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing): 
       post({ id: next.id, at: next.at })
       void refresh()
     } catch (e) {
+      if (saved.current === text) saved.current = null
+      if (first) stored.current = false
       warn(e)
     }
   })

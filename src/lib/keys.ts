@@ -98,7 +98,7 @@ export function matchesDigitPlace(e: KeyPress, keys: Keys): Shortcut | undefined
 }
 
 const TEXT_INPUT_TYPES: ReadonlySet<string> = new Set(["text", "search", "url", "tel", "email", "password", "number", "date", "datetime-local", "month", "week", "time"])
-const KEY_OWNERS = '[data-slot="code-panel"], [role="dialog"], [role="alertdialog"]'
+const KEY_OWNERS = '[data-slot="code-panel"], [data-slot="network-panel"], [role="dialog"], [role="alertdialog"]'
 const TYPEAHEAD = '[role="menu"], [role="listbox"]'
 
 type MaybeElement = { tagName?: string; type?: string; readOnly?: boolean; isContentEditable?: boolean; closest?: (selector: string) => unknown }

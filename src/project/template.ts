@@ -13,6 +13,8 @@ export const template = (target: Target): SourceFile[] =>
     ? [{ path: "main.c", content: PIC_MAIN_C }]
     : target === "atmega328p"
     ? [{ path: "Blink.ino", content: NANO_SKETCH }]
+    : target === "esp8266ex"
+    ? [{ path: "Blink.ino", content: ESP8266_SKETCH }]
     : target === "stm32f746ig"
     ? [
         { path: "Core/Inc/main.h", content: F7_MAIN_H },
@@ -547,6 +549,63 @@ void Error_Handler(void)
   while (1)
   {
     __asm volatile("bkpt 0xEE");
+  }
+}
+`
+
+const ESP8266_SKETCH = `// NodeMCU: the blue LED blinks and a web page on the board switches it.
+//
+//   LED (D4)      blinks every 500 ms until the page takes over; it lights on LOW
+//   USB serial    115200 baud: the board's address once it has joined the Wi-Fi
+//   Browser tab   opens the page by itself
+
+#include <ESP8266WiFi.h>
+#include <ESP8266WebServer.h>
+
+const char *WIFI_NAME = "emul";
+const char *WIFI_PASSWORD = "";
+
+ESP8266WebServer server(80);
+bool blinking = true;
+bool on = false;
+unsigned long last;
+
+void showPage() {
+  String page = "<h1>NodeMCU</h1><p>The LED is ";
+  page += blinking ? "blinking" : on ? "on" : "off";
+  page += "</p><p><a href='/on'>On</a> <a href='/off'>Off</a> <a href='/blink'>Blink</a></p>";
+  server.send(200, "text/html", page);
+}
+
+void setLed(bool lit) {
+  on = lit;
+  digitalWrite(LED_BUILTIN, on ? LOW : HIGH);
+}
+
+void setup() {
+  pinMode(LED_BUILTIN, OUTPUT);
+  setLed(false);
+  Serial.begin(115200);
+  Serial.println();
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_NAME, WIFI_PASSWORD);
+  while (WiFi.status() != WL_CONNECTED) delay(100);
+  Serial.print("Open http://");
+  Serial.println(WiFi.localIP());
+
+  server.on("/", showPage);
+  server.on("/on", []() { blinking = false; setLed(true); showPage(); });
+  server.on("/off", []() { blinking = false; setLed(false); showPage(); });
+  server.on("/blink", []() { blinking = true; showPage(); });
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+  if (blinking && millis() - last >= 500) {
+    last = millis();
+    setLed(!on);
   }
 }
 `

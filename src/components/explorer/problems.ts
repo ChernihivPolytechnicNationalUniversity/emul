@@ -1,4 +1,5 @@
 import { getDef, getMeta } from "@/schematic/registry"
+import { burntPin, damageText } from "@/schematic/damage"
 import type { NetMap } from "@/schematic/nets"
 import { pinKey, type Damage, type PinDef, type PlacedObject } from "@/schematic/types"
 import type { McuStatus } from "@/sim/loop"
@@ -32,7 +33,10 @@ export type Problem = {
   /** What to do about it. */
   fix?: string
   at?: { x: number; y: number }
+  tab?: "network"
+  action?: ProblemAction
 }
+export type ProblemAction = { kind: "provide-wifi"; label: string; board: string }
 
 /**
  * Parts whose supply and ground pins are inputs that must be wired. A power pin elsewhere can be an
@@ -187,8 +191,11 @@ export function runtimeProblems(objects: readonly PlacedObject[], sim: RuntimeRe
   for (const o of objects) {
     const who = nameOf(o)
     const damage = sim.damage[o.id]
-    if (damage)
-      out.push({ key: `${o.id}:burnt`, severity: "error", object: o.id, title: damage.fatal ? `${who} burnt out` : `${who} is damaged`, detail: damage.reason, fix: "Fix what overloaded it, then restart the simulation." })
+    if (damage) {
+      const def = getDef(o.def)
+      const pin = damage.reason.startsWith("voltage") ? burntPin(def, damage) : undefined
+      out.push({ key: `${o.id}:burnt`, severity: "error", object: o.id, title: damage.fatal ? `${who} burnt out` : `${who} is damaged`, detail: damageText(def, damage), fix: pin ? `Lower the signal on ${pin} with a divider or a level shifter, then restart the simulation.` : "Fix what overloaded it, then restart the simulation." })
+    }
     if (!sim.live) continue
     if (o.def === "ds18b20") {
       const snap = sim.digital?.(o.id) as Pick<Ds18b20Snapshot, "starved" | "status"> | undefined

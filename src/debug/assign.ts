@@ -114,7 +114,7 @@ function writesFor(env: Env, target: Value, bytes: Uint8Array): DebugWrite[] {
     case "memory":
       return [{ kind: "memory", addr: loc.addr >>> 0, bytes }]
     case "register":
-      return env.info.arch.id === "avr" ? avrRegisterWrites(env.frame, loc.reg, bytes) : registerWrites(env.frame, loc.reg, bytes, fillOf(target))
+      return env.info.arch.id === "avr" ? avrRegisterWrites(env.frame, loc.reg, bytes) : env.info.arch.id === "xtensa" ? xtensaRegisterWrites(env, loc.reg, bytes, fillOf(target)) : registerWrites(env.frame, loc.reg, bytes, fillOf(target))
     case "pieces":
       return pieceWrites(env, loc.pieces, bytes)
     case "bytes":
@@ -180,6 +180,24 @@ function registerWrites(frame: StackFrame | null, reg: number, bytes: Uint8Array
   return out
 }
 
+/** An address register of a frame (a0–a15), set where the frame keeps it; a value wider than one goes on in the next. */
+function xtensaRegisterWrites(env: Env, reg: number, bytes: Uint8Array, fill: Fill): DebugWrite[] {
+  const words = Math.max(1, Math.ceil(bytes.length / 4))
+  if (reg + words > 16) throw new Unwritable(`a${reg} cannot hold ${bytes.length} bytes`)
+  return Array.from({ length: words }, (_, i) => {
+    const part = bytes.subarray(i * 4, i * 4 + 4)
+    const rest = fill === "keep" ? (env.frame?.regs.r[reg + i] ?? 0) : fill === "sign" && part.length && part[part.length - 1] & 0x80 ? -1 : 0
+    const word = leBytes(BigInt(rest >>> 0), 4)
+    word.set(part)
+    return xtensaHomeWrite(env.frame, reg + i, new DataView(word.buffer, word.byteOffset).getUint32(0, true))
+  })
+}
+function xtensaHomeWrite(frame: StackFrame | null, n: number, value: number): DebugWrite {
+  const home: RegHome | null = frame ? frame.regs.rHome[n] : { kind: "register", reg: n }
+  if (!home) throw new Unwritable(`a${n} is not kept in this frame (#${frame?.index ?? 0}): the code it called did not save it`)
+  return home.kind === "memory" ? { kind: "memory", addr: home.addr, bytes: leBytes(BigInt(value >>> 0), 4) } : { kind: "register", reg: `a${home.reg}`, value: value >>> 0 }
+}
+
 /** AVR registers are a byte each: a wider value goes on in the ones above (r24:r25 for an int). */
 function avrRegisterWrites(frame: StackFrame | null, reg: number, bytes: Uint8Array): DebugWrite[] {
   if (reg + bytes.length > 32) throw new Unwritable(`r${reg} cannot hold ${bytes.length} bytes`)
@@ -223,6 +241,12 @@ export function registerAssignment(env: Env, scope: EvalScope, name: string, tex
     if (reg === "sp") return avrHomeWrites(env.frame, AVR_DW_SP, u32(s))
     if ((reg === "pc" || reg === "sreg") && !env.frame?.index) return [{ kind: "register", reg, value: u32(s) }]
     throw new Unwritable(`${name} cannot be set${reg === "pc" || reg === "sreg" ? " in a caller's frame" : ""}`)
+  }
+  if (env.info.arch.id === "xtensa") {
+    const a = /^a(\d{1,2})$/.exec(reg)
+    if (a && Number(a[1]) < 16) return [xtensaHomeWrite(env.frame, Number(a[1]), u32(s))]
+    if (["pc", "sar", "ps"].includes(reg) && !env.frame?.index) return [{ kind: "register", reg, value: u32(s) }]
+    throw new Unwritable(`${name} cannot be set${env.frame?.index ? " in a caller's frame" : ""}`)
   }
   const fp = /^s(\d{1,2})$/.exec(reg)
   if (fp) return homeWrites(env.frame, Number(fp[1]), true, s.kind === "float" ? f32bits(s.value) : u32(s))

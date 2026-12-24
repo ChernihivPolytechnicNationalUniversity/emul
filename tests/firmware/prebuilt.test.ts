@@ -15,7 +15,7 @@ import { nucleoShiftRegister } from "@/schematic/timers"
 import { SimLoop } from "@/sim/loop"
 import { PREBUILT_DIR, sourcesHash, toolchainHash } from "../../scripts/lib/prebuilt"
 
-const REBUILD = "stale: run `pnpm example-firmware` (`pnpm example-firmware-avr` for an AVR board)"
+const REBUILD = "stale: run `pnpm example-firmware` (`pnpm example-firmware-avr` for an AVR board, `pnpm example-firmware-esp8266` for a NodeMCU)"
 
 describe("prebuilt example firmware", () => {
   const withCode = examples.filter((e) => e.projects?.length)

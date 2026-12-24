@@ -24,6 +24,8 @@ import { avrChipById } from "@/mcu/avr/chip"
 import { AvrCore } from "./avr-core"
 import { picChipById } from "@/mcu/pic/chip"
 import { PicCore } from "./pic-core"
+import { espChipById } from "@/mcu/esp8266/chip"
+import { Esp8266Core } from "./esp8266-core"
 import { CpuHalt } from "@/mcu/faults"
 import { backupDomainAmps } from "@/mcu/supply"
 import type { PadDrive } from "@/mcu/periph/gpio"
@@ -825,7 +827,7 @@ export class RemoteCore implements CoreHost {
   get porThreshold() {
     // Before the first run: the part's own power-on threshold, an STM32's option bytes at their default (BOR off: 1.7 V).
     if (this.outBank[OUT.POR]) return this.outBank[OUT.POR]
-    return this.chip.family === "avr" ? this.chip.electrical.por.falling : this.chip.family === "pic" ? this.chip.electrical.por : 1.7
+    return this.chip.family === "avr" ? this.chip.electrical.por.falling : this.chip.family === "pic" || this.chip.family === "esp8266" ? this.chip.electrical.por : 1.7
   }
   get sync() {
     return this.yieldOnOutput
@@ -1188,12 +1190,12 @@ export class RemoteCore implements CoreHost {
 }
 
 /** The in-process host of a chip's family. */
-function localHost(chip: McuProfile): typeof LocalCore | typeof AvrCore | typeof PicCore {
-  return chip.family === "avr" ? AvrCore : chip.family === "pic" ? PicCore : LocalCore
+function localHost(chip: McuProfile): typeof LocalCore | typeof AvrCore | typeof PicCore | typeof Esp8266Core {
+  return chip.family === "avr" ? AvrCore : chip.family === "pic" ? PicCore : chip.family === "esp8266" ? Esp8266Core : LocalCore
 }
 
 function chipOf(chipId: string | undefined): McuProfile {
-  return (chipId && (avrChipById(chipId) ?? picChipById(chipId) ?? chipById(chipId))) || STM32F429ZI
+  return (chipId && (avrChipById(chipId) ?? picChipById(chipId) ?? espChipById(chipId) ?? chipById(chipId))) || STM32F429ZI
 }
 
 /** A core for a board: remote when a spawner is at hand, else in this thread. */
@@ -1208,5 +1210,6 @@ export function makeCore(chipId: string | undefined, external: MemoryRegion[] | 
   }
   if (chip.family === "avr") return new AvrCore(chip)
   if (chip.family === "pic") return new PicCore(chip)
+  if (chip.family === "esp8266") return new Esp8266Core(chip)
   return new LocalCore(chip, external ?? [])
 }

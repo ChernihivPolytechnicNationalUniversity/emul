@@ -38,7 +38,7 @@ export const DBG_STEP_QUIET = 2
 type Phase =
   | { kind: "none" }
   | { kind: "instr"; over: boolean; started: boolean; pc0: number; sp0: number }
-  | { kind: "line"; into: boolean; key: number; sp: number; ipsr: number }
+  | { kind: "line"; into: boolean; key: number; sp: number; ipsr: number; fn: number | undefined }
   /** Running at full speed to `addr` (a temporary breakpoint), then carrying on with `then`. */
   | { kind: "return"; addr: number; sp: number; ipsr: number; then: Phase }
   | { kind: "until"; addr: number; sp: number | null }
@@ -197,7 +197,7 @@ export class CoreDebugger {
         const key = this.lines?.keyAt(cpu.pc) ?? -1
         // No line here (startup code, a library routine): a step is an instruction step.
         if (key <= 0) this.setPhase({ kind: "instr", over: req.kind === "over", started: false, pc0: cpu.pc, sp0: cpu.sp })
-        else this.setPhase({ kind: "line", into: req.kind === "into", key, sp: cpu.sp, ipsr: cpu.context })
+        else this.setPhase({ kind: "line", into: req.kind === "into", key, sp: cpu.sp, ipsr: cpu.context, fn: this.lines?.functionAt(cpu.pc)?.start })
         break
       }
       case "until":
@@ -330,7 +330,9 @@ export class CoreDebugger {
     if (key < 0) return this.finish("step")
     if (!lines.isStmtStart(pc)) {
       // Returned into the caller, in the middle of its line: that is where it goes on from.
-      if (cpu.sp > ph.sp) return this.finish("step")
+      // An epilogue that frees the stack before it jumps on (a tail call on the Xtensa) is still the same line.
+      const afterCall = cpu.callSizes.some((size) => cpu.callSize((pc - size) >>> 0) === size)
+      if (cpu.sp > ph.sp && (fn?.start !== ph.fn || afterCall)) return this.finish("step")
       ph.key = key
       return DBG_GO
     }

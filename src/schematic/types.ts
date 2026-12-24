@@ -8,6 +8,7 @@ import type { Category } from "./categories"
 import type { Icon } from "./icons"
 import type { WireColorKey } from "./wire-colors"
 import type { WireSegment } from "./wires/segment"
+import type { NetDoc } from "@/net/doc"
 
 /** Direction pointing outward from the component; wires leave the pin this way. */
 export type Side = "left" | "right" | "top" | "bottom"
@@ -58,6 +59,8 @@ export type PinDef = {
   hostDriver?: string
   /** On the "out" pin: the board's node the bridge's DTR# drives (a GPIO element the PC's DTR sets), when it is wired to anything. */
   hostDtr?: string
+  /** The same for RTS#. */
+  hostRts?: string
   /**
    * On the "out" pin: whether asserting DTR resets the board through its own parts (an Uno's or a
    * Nano's capacitor from DTR# to RESET). Default: yes when `hostDtr` is set. A USB-UART adapter
@@ -580,6 +583,8 @@ export type ComponentDef = {
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */
   mcuReset?: string
+  /** Pin that enables the MCU (an ESP8266's CHIP_EN): low holds it off as reset does. */
+  mcuEnable?: string
   /** Pin whose level at reset selects the boot memory (BOOT0); absent: always boots from flash. */
   mcuBoot0?: string
   mcuProgramBoot?: string
@@ -812,6 +817,7 @@ export type Schematic = {
   library?: HdlModule[]
   /** Watched buses (the Bus tab's setup). */
   buses?: SavedBus[]
+  network?: NetDoc
 }
 
 export const partKey = (object: string, part: string) => `${object}:${part}`
