@@ -107,7 +107,7 @@ const printedNames: Record<string, Record<string, string>> = {
     "CN1-10": "SCL/D15", "CN1-9": "SDA/D14", "CN1-8": "AVDD", "CN1-7": "GND", "CN1-6": "SCK/D13", "CN1-5": "MISO/D12",
     "CN1-4": "PWM/MOSI/D11", "CN1-3": "PWM/CS/D10", "CN1-2": "PWM/D9", "CN1-1": "D8",
     "CN4-8": "D7", "CN4-7": "PWM/D6", "CN4-6": "PWM/D5", "CN4-5": "D4", "CN4-4": "PWM/D3", "CN4-3": "D2", "CN4-2": "TX/D1", "CN4-1": "RX/D0",
-    "P3-3": "D0", "P3-4": "D1", "P3-6": "CS", "P3-7": "D2", "P3-8": "D3",
+    "P3-3": "D0", "P3-4": "D1", "P3-6": "CD", "P3-7": "D2", "P3-8": "D3",
     "P7-3": "CANRX", "P7-4": "CANTX", "P8-3": "CANRX", "P8-4": "CANTX",
     "CN5-2": "VCC", "CN5-3": "CLK", "CN5-5": "NRST",
   },

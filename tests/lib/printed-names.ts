@@ -84,7 +84,7 @@ export const printedNames: NamesOnBoards = {
   "open746i-c": {
     P1: { seen: wholeBase,rows: ["3.3V GND MISO MOSI SCK NSS","3.3V GND MISO MOSI SCK NSS"] },
     P2: { seen: wholeBase,rows: ["CK RTS CTS TX RX GND 3.3V"] },
-    P3: { seen: photo("open746i-c-base"),rows: ["3.3V GND D0 D1 CLK CS D2 D3"] },
+    P3: { seen: photo("open746i-c-base"),rows: ["3.3V GND D0 D1 CLK CD D2 D3"] },
     P4: { seen: wholeBase,rows: ["SMBA SCL SDA GND 3.3V","SMBA SCL SDA GND 3.3V"] },
     P5: { seen: wholeBase,why: "kept for wiring on 2026-12-24: ours are the short or functional names",rows: [
       "3.3V GND NC NC I2S_CLK=CK I2S_WS=WS I2S_SD=SD I2S_MCK=MCK",
