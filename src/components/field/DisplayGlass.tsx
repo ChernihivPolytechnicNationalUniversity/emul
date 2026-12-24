@@ -4,6 +4,7 @@ import type { Touch } from "@/schematic/boards/controls"
 import type { PartDef } from "@/schematic/types"
 import { glassColour, paintDisplay, paintScreen } from "./glass-painter"
 import type { LiveFeed, LiveObject } from "./live-feed"
+import { usePageStill } from "./turn-input"
 
 export type GlassPart = Extract<PartDef, { type: "display" | "screen" }>
 
@@ -40,6 +41,7 @@ export function TouchGlass({ part, area, onTouch }: TouchProps) {
     const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(event.currentTarget.getScreenCTM()!.inverse())
     return { x: (x - area.x) / area.width * part.width, y: (y - area.y) / area.height * part.height }
   }
+  const glass = usePageStill<SVGRectElement>(true)
   const finger = useRef<number>(undefined)
   const touch = useRef(onTouch)
   useLayoutEffect(() => { touch.current = onTouch }, [onTouch])
@@ -60,7 +62,7 @@ export function TouchGlass({ part, area, onTouch }: TouchProps) {
     finger.current = undefined
     onTouch({ pressed: false })
   }
-  return <rect data-touch={part.id} {...area} fill="transparent" className="cursor-precise touch-none"
+  return <rect ref={glass} data-touch={part.id} {...area} fill="transparent" className="cursor-precise touch-none"
     onPointerDown={event => {
       if (event.button !== 0 || !event.isPrimary) return
       event.stopPropagation()

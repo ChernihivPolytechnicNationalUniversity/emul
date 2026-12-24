@@ -1,4 +1,4 @@
-import type { Tier } from "@/schematic/detail"
+import { partTier, type Tier } from "@/schematic/detail"
 import { controlsFor } from "@/docs/component-guides"
 import { BoardPreview } from "@/docs/BoardAssembly"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
@@ -14,7 +14,6 @@ import { LED_RATED_AMPS, ledLight } from "@/sim/led-light"
 import preview from "../../../.storybook/preview"
 import { caseControl, whenCustom } from "./case-controls"
 import { SmdLed } from "./SmdLed"
-import { fieldDetail } from "./detail"
 import { useThemeName } from "./field-palette"
 
 const colors = Object.keys(smdLedColors) as SmdLedColor[]
@@ -39,7 +38,7 @@ type Controls = {
 
 function reading({ active, brightness, zoom, tier, color, angle, label, package: name, ...custom }: Controls) {
   const cellPx = GRID * zoom / 100
-  const detail = tier === "auto" ? fieldDetail(cellPx, 1, 1).tier("SmdLed") : tier
+  const detail = tier === "auto" ? partTier("SmdLed", cellPx) : tier
   const level = active ? Math.min(100, Math.max(0, brightness)) : 0
   const { width: widthMm, height: lengthMm } = casesOf("SmdLed")[name] ?? { width: custom.widthMm, height: custom.lengthMm }
   return { cellPx, props: { color, angle, label, lengthMm, widthMm, brightness: level, tier: detail } }
@@ -213,7 +212,7 @@ export const Orientation = meta.story({
 
 function DetailRow({ zoom }: { zoom: number }) {
   const cellPx = GRID * zoom / 100
-  const tier = fieldDetail(cellPx, 1, 1).tier("SmdLed")
+  const tier = partTier("SmdLed", cellPx)
   const led = { color: "green", label: "PWR", tier, brightness: 100 } as const
   const row = useRef<HTMLDivElement>(null)
   const theme = useThemeName()
@@ -290,7 +289,7 @@ export const ArduinoNano = meta.story({
     const lamps = [...canvasElement.querySelectorAll<SVGElement>("[data-led]")]
     await expect(lamps.map((lamp) => lamp.dataset.led)).toEqual(["L", "PWR", "RXLED", "TXLED"])
     const view = canvasElement.querySelector<SVGGElement>("[data-board-view]")!
-    const tier = fieldDetail(MM_PER_CELL, view.transform.baseVal.getItem(1).matrix.a, 1).tier("SmdLed")
+    const tier = partTier("SmdLed", MM_PER_CELL * view.transform.baseVal.getItem(1).matrix.a)
     if (!args.zoom) {
       const frame = view.ownerSVGElement!.getBoundingClientRect()
       const board = view.getBoundingClientRect()

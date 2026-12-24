@@ -5,7 +5,7 @@ import { encoderAim, encoderShapes, encoderSize, encoderTravel, shaftAngle, type
 import { takeSteps } from "@/schematic/rotary"
 import { PartLabel } from "./PartLabel"
 import { PartShapes } from "./PartShapes"
-import { pointerAt, usePress, useTurn } from "./turn-input"
+import { pointerAt, takePointer, usePageStill, usePress, useTurn } from "./turn-input"
 
 type Props = {
   name: string
@@ -22,6 +22,7 @@ type Props = {
 const keySteps: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }
 
 export function PushEncoder({ name, shaft, detents, value, tier, angle = 0, label, minHitSize = 0, onChange }: Props) {
+  const root = usePageStill<SVGGElement>(!!onChange)
   const requested = useRef(value)
   const spare = useRef(0)
   useEffect(() => {
@@ -44,16 +45,13 @@ export function PushEncoder({ name, shaft, detents, value, tier, angle = 0, labe
   const hitWidth = Math.max(width, minHitSize), hitHeight = Math.max(height, minHitSize)
   const travel = value.pressed ? ` scale(${encoderTravel})` : ""
   return <>
-    <g data-push-encoder={shaft} data-tier={tier} data-turns={value.turns} data-pressed={value.pressed} transform={`rotate(${angle})`} aria-label={name}
+    <g ref={root} data-push-encoder={shaft} data-tier={tier} data-turns={value.turns} data-pressed={value.pressed} transform={`rotate(${angle})`} aria-label={name}
       {...onChange ? {
         role: "spinbutton", tabIndex: 0, "aria-valuenow": value.turns,
         "aria-valuetext": `${value.turns}${value.pressed ? ", pressed" : ""}`,
         className: "momentary-control cursor-pointer touch-none select-none",
         onPointerDown(event) {
-          if (event.button !== 0 || !event.isPrimary) return
-          event.stopPropagation()
-          event.currentTarget.dataset.pointerFocus = ""
-          event.currentTarget.setPointerCapture(event.pointerId)
+          if (!takePointer(event)) return
           const at = pointerAt(event)
           if (!at) return
           spare.current = 0

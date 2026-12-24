@@ -1,9 +1,9 @@
 import { CENTRED } from "./text-baseline"
 import { type Tier } from "@/schematic/detail"
-import { useEffect, useRef } from "react"
 import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { buttonWidth, buttonPrint, buttonShapes, type PushButtonPackage } from "@/schematic/push-button"
 import { PartLabel } from "./PartLabel"
+import { takePointer, usePageStill, usePress } from "./turn-input"
 
 type PushButtonProps = {
   name: string
@@ -18,57 +18,36 @@ type PushButtonProps = {
 }
 
 export function PushButton({ name, part, tier, value: pressed, label, print: mark, angle = 0, minHitSize = 0, onChange: onPressChange }: PushButtonProps) {
-  const source = useRef<number | string | null>(null)
-  function press(input: number | string) {
-    source.current = input
-    onPressChange?.(true)
-  }
-  function release(input: number | string | null) {
-    if (input == null || input !== source.current) return
-    source.current = null
-    onPressChange?.(false)
-  }
-  useEffect(() => {
-    if (!pressed || !onPressChange) return
-    const cancel = () => {
-      if (source.current == null) return
-      source.current = null
-      onPressChange(false)
-    }
-    window.addEventListener("blur", cancel)
-    return () => window.removeEventListener("blur", cancel)
-  }, [pressed, onPressChange])
-  const interactive = !!onPressChange
+  const { press, release, letGo } = usePress(pressed, onPressChange)
+  const root = usePageStill<SVGGElement>(!!onPressChange)
   const { print } = partLayout(buttonWidth(part, tier), part.height, angle, tier === "full" ? label : undefined)
   const printColor = part.capColor === "Ivory" ? "var(--button-ink-dark)" : part.capColor === "Blue" ? "var(--button-ink-light)" : "var(--background)"
   const legend = tier === "full" && mark ? buttonPrint(part, mark, pressed) : null
   return <>
-    <g data-push-button="" data-tier={tier} data-pressed={pressed} transform={`rotate(${angle})`}
-      role={interactive ? "button" : "img"} aria-label={name} aria-pressed={interactive ? pressed : undefined}
-      className={interactive ? "momentary-control cursor-pointer touch-none select-none" : undefined}
-      tabIndex={interactive ? 0 : undefined}
-      onPointerDown={event => {
-        if (!interactive || source.current != null || event.button !== 0 || !event.isPrimary) return
-        event.stopPropagation()
-        event.currentTarget.dataset.pointerFocus = ""
-        event.currentTarget.setPointerCapture(event.pointerId)
-        press(event.pointerId)
-      }}
-      onPointerUp={event => release(event.pointerId)}
-      onPointerCancel={event => release(event.pointerId)}
-      onLostPointerCapture={event => release(event.pointerId)}
-      onBlur={event => {
-        delete event.currentTarget.dataset.pointerFocus
-        release(source.current)
-      }}
-      onKeyDown={event => {
-        delete event.currentTarget.dataset.pointerFocus
-        if (!interactive || (event.key !== " " && event.key !== "Enter")) return
-        event.preventDefault()
-        if (!event.repeat && source.current == null) press(event.key)
-      }}
-      onKeyUp={event => release(event.key)}>
-      {interactive && minHitSize > Math.min(part.width, part.height) &&
+    <g ref={root} data-push-button="" data-tier={tier} data-pressed={pressed} transform={`rotate(${angle})`} aria-label={name}
+      {...onPressChange ? {
+        role: "button", tabIndex: 0, "aria-pressed": pressed,
+        className: "momentary-control cursor-pointer touch-none select-none",
+        onPointerDown(event) {
+          if (takePointer(event)) press(event.pointerId)
+        },
+        onPointerUp: event => release(event.pointerId),
+        onPointerCancel: event => release(event.pointerId),
+        onLostPointerCapture: event => release(event.pointerId),
+        onBlur(event) {
+          delete event.currentTarget.dataset.pointerFocus
+          letGo()
+        },
+        onKeyDown(event) {
+          delete event.currentTarget.dataset.pointerFocus
+          if (event.key !== " " && event.key !== "Enter") return
+          event.preventDefault()
+          event.stopPropagation()
+          if (!event.repeat) press(event.key)
+        },
+        onKeyUp: event => release(event.key),
+      } : { role: "img" }}>
+      {onPressChange && minHitSize > Math.min(part.width, part.height) &&
         <rect width={minHitSize} height={minHitSize} x={-minHitSize / 2} y={-minHitSize / 2} fill="transparent" />}
       {buttonShapes(part, tier, pressed).map(({ x, y, width, height, role, ...paint }, index) => (
         <rect key={index} data-feature={role} x={x - width / 2} y={y - height / 2} width={width} height={height}

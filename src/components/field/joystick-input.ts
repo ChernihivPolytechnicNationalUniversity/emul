@@ -1,3 +1,4 @@
+import { keepPageStill } from "./turn-input"
 import { bounceFlips, bounceSeed } from "@/sim/bounce"
 
 export const joystickAxes = {
@@ -108,6 +109,7 @@ export function bindJoystickInput(target: SVGGElement, onChange: (direction: Joy
     const active = Array.from(held.values())
     move(active.findLast(c => c !== "center") ?? active.at(-1) ?? "neutral")
   }
+  keepPageStill(target, signal)
   target.addEventListener("pointerdown", event => {
     if (event.button) return
     event.stopPropagation()

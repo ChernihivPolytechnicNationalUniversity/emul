@@ -5,7 +5,7 @@ import { paint } from "@/schematic/part-shape"
 import { PartLabel } from "./PartLabel"
 import { PartShapes } from "./PartShapes"
 import { CENTRED } from "./text-baseline"
-import { usePress } from "./turn-input"
+import { takePointer, usePageStill, usePress } from "./turn-input"
 
 type Props = {
   name: string
@@ -22,22 +22,19 @@ type Props = {
 }
 
 export function MembraneKey({ name, width, height, legend, value: pressed, tier, angle = 0, viewRotation = 0, label, minHitSize = 0, onChange }: Props) {
+  const root = usePageStill<SVGGElement>(!!onChange)
   const { press, release, letGo } = usePress(pressed, onChange)
   const { print } = partLayout(width, height, angle, tier === "full" ? label : undefined)
   const text = legend.trim()
   const spoken = !onChange || name.toLowerCase().includes(text.toLowerCase()) ? name : `${name}, ${text}`
   const hitWidth = Math.max(width, minHitSize), hitHeight = Math.max(height, minHitSize)
   return <>
-    <g data-membrane-key="" data-tier={tier} data-pressed={pressed} transform={`rotate(${angle})`} aria-label={spoken}
+    <g ref={root} data-membrane-key="" data-tier={tier} data-pressed={pressed} transform={`rotate(${angle})`} aria-label={spoken}
       {...onChange ? {
         role: "button", tabIndex: 0, "aria-pressed": pressed,
         className: "momentary-control cursor-pointer touch-none select-none",
         onPointerDown(event) {
-          if (event.button !== 0 || !event.isPrimary) return
-          event.stopPropagation()
-          event.currentTarget.dataset.pointerFocus = ""
-          event.currentTarget.setPointerCapture(event.pointerId)
-          press(event.pointerId)
+          if (takePointer(event)) press(event.pointerId)
         },
         onPointerUp: event => release(event.pointerId),
         onPointerCancel: event => release(event.pointerId),

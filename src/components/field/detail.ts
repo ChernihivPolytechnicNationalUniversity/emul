@@ -1,10 +1,8 @@
-import { partTier, type CellDetailed, type Tier } from "@/schematic/detail"
 import { MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS } from "./pin-label"
 import { DEFAULT_TEXT_SCALE } from "./text-scale"
 
 export type FieldDetail = {
   cellPx: number
-  tier: (kind: CellDetailed) => Tier
   labels: boolean
   pins: boolean
   pinMarks: boolean
@@ -30,7 +28,6 @@ export function fieldDetail(grid: number, scale: number, onScreen: number, textS
   const textBoost = textScale * zoomBoost
   return {
     cellPx,
-    tier: kind => partTier(kind, cellPx),
     textScale,
     textBoost,
     pinLabelSize: Math.min(MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS * textBoost),
