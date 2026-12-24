@@ -6,6 +6,7 @@ import { designatorRects, footprint } from "./placement"
 import { getDef } from "./registry"
 import { BoxIndex, SpatialIndex } from "./spatial"
 import { bodiesOf, bodyRefusal, crossable, crossedBody, segmentBox, shiftedBody, spliceSpan, staysThrough, type Body, type Touched } from "./body-crossing"
+import { coverRefusal } from "./covered-posts"
 import type { ComponentDef, PlacedObject, Point, Schematic } from "./types"
 import { keepSheet, detachedMove, moved, pinsOf, reoriented, travellingIn, travellingWires, wiringOf, withSegments, type NewId, type Wiring } from "./wire-edits"
 import { normalOffset, planDrag, translate, type DragBox, type DragCommit, type DragConflict, type DragFrame, type DragMove, type DragPlan } from "./wires/drag"
@@ -46,8 +47,8 @@ const EMPTY_FRAME: DragFrame = { pieces: [], replaced: new Set(), pins: new Map(
 const touchedBy = (edit: DragCommit["edit"], objects: ReadonlySet<string>, coversChecked: boolean): Touched => ({ wires: edit.add ?? [], objects, coversChecked })
 
 function auditedLanding(before: Schematic, result: Landed, touched?: Touched): Landed {
-  const refusal = bodyRefusal(before, result.doc, touched)
-  return refusal ? { doc: before, unlaid: [], at: ZERO, refused: [{ at: refusal.at, reason: "body", piece: refusal.nets[0], nets: refusal.nets }] } : result
+  const refusal = bodyRefusal(before, result.doc, touched) ?? coverRefusal(before, result.doc)
+  return refusal ? { doc: before, unlaid: [], at: ZERO, refused: [{ at: refusal.at, reason: refusal.refused, piece: refusal.nets[0], nets: refusal.nets }] } : result
 }
 
 const objectOf = (key: string) => key.slice(0, key.indexOf(":"))

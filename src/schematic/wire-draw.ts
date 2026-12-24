@@ -7,6 +7,7 @@ import { withSegments, type NewId, type Wiring } from "./wire-edits"
 import { routeAround, runEnds, type RouteEnd } from "./wires/router"
 import { along, greatestDivisor, HALF_CELL, highOf, lineOf, lowOf, passesAlongItsRow, pointOnLine, samePoint, type WireSegment } from "./wires/segment"
 import { bodiesOf, bodyRefusal, crossedBody, segmentBox } from "./body-crossing"
+import { coverRefusal, isCovered, POST_COVERED } from "./covered-posts"
 
 export type DrawEnd =
   | { readonly kind: "pin"; readonly key: string; readonly at: Point }
@@ -40,13 +41,15 @@ export type Drawing = {
   readonly mode?: LineMode
 }
 
-export type DrawRefusal = { readonly refused: "along" | "corner" | "crossing" | "body" | "socket" | "nothing"; readonly at: Point; readonly nets: readonly string[]; readonly leg?: number }
+export type DrawRefusal = { readonly refused: "along" | "corner" | "crossing" | "body" | "socket" | "covered" | "nothing"; readonly at: Point; readonly nets: readonly string[]; readonly leg?: number }
 
 export type MovedRun = { readonly run: string; readonly points: readonly Point[] }
 
 export type DrawPreview = { readonly points: readonly Point[]; readonly refused: DrawRefusal | null; readonly routed: boolean; readonly moved: readonly MovedRun[] }
 
 export const isRefusal = (value: unknown): value is DrawRefusal => typeof value === "object" && value !== null && "refused" in value
+
+const NO_IDS: ReadonlySet<string> = new Set()
 
 const randomId: NewId = () => crypto.randomUUID()
 
@@ -58,6 +61,7 @@ export const DRAW_REFUSED: Record<DrawRefusal["refused"], { title: string; why: 
   crossing: { title: "Not on a crossing", why: "Two wires crossing are not connected. Use the junction tool (J) to join them there." },
   body: { title: "Not through a part", why: "A wire goes round a part's body, never across it. Lay a corner beside the part." },
   socket: { title: "Another net's wire passes this socket", why: "It has no clean way to step aside, and ending a wire here would join it. Move that wire first." },
+  covered: POST_COVERED,
   nothing: { title: "No wire to lay", why: "The wire would have no length." },
 }
 
@@ -77,10 +81,10 @@ const other = (axis: Axis): Axis => (axis === "x" ? "y" : "x")
 
 const isEndOf = (s: WireSegment, p: Point) => samePoint(s.a, p) || samePoint(s.b, p)
 
-export function drawEndAt(wiring: Wiring, at: Point): DrawEnd {
+export function drawEndAt(wiring: Wiring, at: Point, covered: ReadonlySet<string> = NO_IDS): DrawEnd {
   const sheet = wiring.sheet
   const pin = sheet.pinsAt(at)[0]
-  if (pin) return { kind: "pin", key: pin.key, at }
+  if (pin) return covered.has(pin.key) ? { kind: "field", at } : { kind: "pin", key: pin.key, at }
   const through = sheet.through(at)
   if (!through.length) return { kind: "field", at }
   const passing = through.filter((s) => !isEndOf(s, at))
@@ -103,6 +107,7 @@ function runFrom(wiring: Wiring, end: Point): { id: string; points: readonly Poi
 
 export function startDrawing(wiring: Wiring, from: DrawEnd, color?: WireColorKey): Drawing | DrawRefusal {
   if (from.kind === "crossing") return { refused: "crossing", at: from.at, nets: [] }
+  if (from.kind === "field" && wiring.sheet.pinsAt(from.at).length) return { refused: "covered", at: from.at, nets: [] }
   const out = from.kind === "pin" ? wiring.sheet.pin(from.key)?.out : undefined
   const run = from.kind === "end" ? runFrom(wiring, from.at) : null
   return { from, ...(axisAligned(out) && { heading: out }), corners: [], clicks: [], cursor: from.at, axis: null, flipped: false, ...(color && { color }), ...(run && { back: { path: run.points, at: from.at } }) }
@@ -244,9 +249,7 @@ function netOfEnd(wiring: Wiring, end: DrawEnd): string | undefined {
   return undefined
 }
 
-const NO_IDS: ReadonlySet<string> = new Set()
-
-function refusalOf(wiring: Wiring, from: DrawEnd, target: DrawEnd, points: readonly Point[], ignore: ReadonlySet<string> = NO_IDS): DrawRefusal | null {
+function refusalOf(doc: Schematic, wiring: Wiring, from: DrawEnd, target: DrawEnd, points: readonly Point[], ignore: ReadonlySet<string> = NO_IDS): DrawRefusal | null {
   if (target.kind === "crossing") return { refused: "crossing", at: target.at, nets: [] }
   const sheet = wiring.sheet
   const view = wiring.view
@@ -266,7 +269,7 @@ function refusalOf(wiring: Wiring, from: DrawEnd, target: DrawEnd, points: reado
   }
   const vertices = target.kind === "field" ? points.slice(1) : points.slice(1, -1)
   for (const v of vertices) {
-    for (const pin of sheet.pinsAt(v)) if (!own.has(pinNet(pin.key))) return refuse("corner", v, pinNet(pin.key))
+    for (const pin of sheet.pinsAt(v)) if (!own.has(pinNet(pin.key))) return refuse(isCovered(doc, pin.key) ? "covered" : "corner", v, pinNet(pin.key))
     for (const s of sheet.through(v)) if (!ignore.has(s.id) && !own.has(segmentNet(s))) return refuse("corner", v, segmentNet(s))
   }
   return null
@@ -355,7 +358,7 @@ function planOf(doc: Schematic, wiring: Wiring, d: Drawing, target?: DrawEnd, ne
   const end = atTheCut(wiring, d, target ?? { kind: "field", at: d.cursor })
   const passing = passingRuns(wiring, d.from, end)
   const ignore = passing.length ? new Set(passing.flatMap((run) => run.segments.map((s) => s.id))) : NO_IDS
-  const refusalFor = (points: readonly Point[]) => refusalOf(wiring, d.from, end, points, ignore) || throughABody(doc, points, near)
+  const refusalFor = (points: readonly Point[]) => refusalOf(doc, wiring, d.from, end, points, ignore) || throughABody(doc, points, near)
   let points: readonly Point[] = pointsTo(d, end.at)
   let refused = refusalFor(points)
   let routed = false
@@ -391,7 +394,7 @@ export function previewOf(doc: Schematic, wiring: Wiring, d: Drawing, target?: D
 
 export function withCorner(doc: Schematic, wiring: Wiring, d: Drawing, at: Point): Drawing | DrawRefusal {
   const plain = pointsTo(d, at)
-  const refusedPlain = refusalOf(wiring, d.from, { kind: "field", at }, plain) ?? throughABody(doc, plain)
+  const refusedPlain = refusalOf(doc, wiring, d.from, { kind: "field", at }, plain) ?? throughABody(doc, plain)
   const plan = refusedPlain ? planOf(doc, wiring, d, { kind: "field", at }) : null
   const routed = plan && plan.routed && !plan.refused && !plan.moved.length
   if (refusedPlain && !routed) return refusedPlain
@@ -426,7 +429,7 @@ export function drawnTo(doc: Schematic, wiring: Wiring, d: Drawing, target: Draw
     ends.push(route[0], route[route.length - 1])
   }
   const result = withSegments(doc, segments, removed, ends, newId)
-  return bodyRefusal(doc, result) ?? result
+  return bodyRefusal(doc, result) ?? coverRefusal(doc, result) ?? result
 }
 
 export function laysClear(wiring: Wiring, segments: readonly { readonly a: Point; readonly b: Point }[], doc?: Schematic): boolean {
@@ -434,6 +437,7 @@ export function laysClear(wiring: Wiring, segments: readonly { readonly a: Point
   for (const { a, b } of segments) {
     if (samePoint(a, b)) continue
     if (doc && throughABody(doc, [a, b])) return false
+    if (doc && [a, b].some((p) => sheet.pinsAt(p).some((pin) => isCovered(doc, pin.key)))) return false
     const leg = { a, b }
     const lo = lowOf(leg)
     const hi = highOf(leg)

@@ -86,6 +86,7 @@ type PinLayerProps = {
   connected: (pinKey: string) => boolean
   /** Pins that touch another pin; they are drawn as a junction dot, without a label. */
   contacts: ReadonlyMap<string, string>
+  covered?: ReadonlySet<string>
   selected: ReadonlySet<string>
   sheeted?: (object: PlacedObject) => boolean
   routes?: readonly RoutedWire[]
@@ -95,10 +96,13 @@ type PinLayerProps = {
   onPinPointerUp: PinPointerHandler
 }
 
-function PinMarks({ object, grid, definition }: { object: PlacedObject; grid: number; definition?: ComponentDef }) {
+const NONE_COVERED: ReadonlySet<string> = new Set()
+
+function PinMarks({ object, grid, definition, covered }: { object: PlacedObject; grid: number; definition?: ComponentDef; covered: ReadonlySet<string> }) {
   const r = grid * PIN_MARK_CELLS
   const byKind = new Map<PinKind, string[]>()
-  for (const { pin, point } of objectPins(object, grid, definition)) {
+  for (const { key, pin, point } of objectPins(object, grid, definition)) {
+    if (covered.has(key)) continue
     const marks = byKind.get(pin.kind)
     const mark = `M${point.x - r} ${point.y - r}h${r * 2}v${r * 2}h${-r * 2}z`
     if (marks) marks.push(mark)
@@ -129,6 +133,7 @@ export const PinLayer = React.memo(function PinLayer({
   detail,
   connected,
   contacts,
+  covered: capped = NONE_COVERED,
   selected,
   sheeted,
   routes,
@@ -145,7 +150,7 @@ export const PinLayer = React.memo(function PinLayer({
       <svg data-slot="pins" className="pointer-events-none absolute top-0 left-0 overflow-visible" width={1} height={1}>
         {objects.map((object) => (
           <g key={object.id} data-pins={object.id}>
-            <PinMarks object={object} grid={grid} definition={definition} />
+            <PinMarks object={object} grid={grid} definition={definition} covered={capped} />
           </g>
         ))}
       </svg>
@@ -160,7 +165,7 @@ export const PinLayer = React.memo(function PinLayer({
         const def = definition ?? getDef(object.def)
         const names = detail.labels && !sheeted?.(object)
         const pinSize = pinTextSize(def, detail.pinLabelSize)
-        const pins = objectPins(object, grid, def)
+        const pins = objectPins(object, grid, def).filter(({ key }) => !capped.has(key))
         const labels = names && def ? pinLabelById(pinLabels(def, orientationOf(object))) : undefined
         const numbers = showPinNumbers && detail.labels ? packageNumbers(def) : undefined
         const fields = numbers ? placedFields(object, grid, def) : []

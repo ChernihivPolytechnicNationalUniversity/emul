@@ -1,7 +1,8 @@
 import { bodyCentre, objectPins, objectRect, orientationOf, routeBox, stretchedLeads, toPath, trimRouteEnds, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { runPath } from "@/schematic/wire-look"
 import { getDef } from "@/schematic/registry"
-import type { ComponentDef, PlacedObject } from "@/schematic/types"
+import { postedPins } from "@/schematic/covered-posts"
+import { pinKey, type ComponentDef, type PlacedObject } from "@/schematic/types"
 import { wireColorVar, type WireColorKey } from "@/schematic/wire-colors"
 import { readFieldPalette } from "./field-palette"
 import type { BoardPicture } from "./board/board-picture"
@@ -145,6 +146,7 @@ export type FieldPaint = {
   marks?: WireMarks
   /** A search is on: these objects are drawn at full strength, the rest of the field faint. */
   lit?: ReadonlySet<string> | null
+  covered?: ReadonlySet<string>
   layer?: (width: number, height: number) => CanvasRenderingContext2D | null
   pictures?: ReadonlyMap<string, BoardPicture>
   veils?: NameVeils
@@ -389,7 +391,7 @@ function paintPictures(context: CanvasRenderingContext2D, objects: readonly Plac
   })
 }
 
-export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, layer, pictures, veils }: FieldPaint) {
+export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, covered, layer, pictures, veils }: FieldPaint) {
   raster.setPalette(readFieldPalette(host, theme))
   const size = { width: Math.max(1, Math.round(view.w * pixels)), height: Math.max(1, Math.round(view.h * pixels)) }
   const scratchFor = layer ?? scratchLayer
@@ -457,7 +459,7 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
       const def = getDef(object.def)
       if (!def || pictures?.has(object.id)) continue
       target.globalAlpha = lit && !lit.has(object.id) ? DIMMED : 1
-      const symbol = raster.get(def, orientationOf(object), grid, pixels)
+      const symbol = raster.get(def, orientationOf(object), grid, pixels, covered && postedPins(def).filter((pin) => covered.has(pinKey(object.id, pin))))
       if (!symbol) continue
       const rect = objectRect(object, grid)
       target.drawImage(

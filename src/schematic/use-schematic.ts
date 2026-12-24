@@ -37,7 +37,8 @@ import { WireGraph } from "./wires/graph"
 import { reroutedRuns, type RerouteRefusal } from "./wires/router"
 import type { WireSegment } from "./wires/segment"
 import { documentPins, editedObjects } from "./pin-index"
-import { bodyRefusal, type BodyRefusal } from "./body-crossing"
+import { bodyRefusal } from "./body-crossing"
+import { pasteCoverRefusal, type EditRefusal } from "./covered-posts"
 
 /** A board as a file brings it: its project, build options and debugger settings re-checked. */
 function checked(saved: PlacedObject): PlacedObject {
@@ -193,7 +194,7 @@ export function pasteLanding(scene: PlacementScene, saved: Clip, offset: Point, 
   return { clip, at, clear: false }
 }
 
-export function pastedInto(doc: Schematic, clip: Clip, dx: number, dy: number, idOf: (old: string) => string, newId: () => string, onRefused?: (refusal: BodyRefusal) => void): Schematic {
+export function pastedInto(doc: Schematic, clip: Clip, dx: number, dy: number, idOf: (old: string) => string, newId: () => string, onRefused?: (refusal: EditRefusal) => void): Schematic {
   const ids = new Map(clip.objects.map((o) => [o.id, idOf(o.id)]))
   const objects = [...doc.objects]
   const added: PlacedObject[] = []
@@ -214,7 +215,7 @@ export function pastedInto(doc: Schematic, clip: Clip, dx: number, dy: number, i
   }
   const points = added.flatMap((o) => objectPins(o, GRID).map((p) => p.point))
   const result = withSegments({ ...doc, objects, parts }, wires, [], points, newId)
-  const refused = bodyRefusal(doc, result)
+  const refused = bodyRefusal(doc, result) ?? pasteCoverRefusal(doc, result, clip, ids)
   if (!refused) return result
   onRefused?.(refused)
   return doc
@@ -286,7 +287,7 @@ export function useSchematic(grid: number) {
 
   /** Place a component centered at a world point, snapped to the grid. */
   const add = React.useCallback(
-    (defId: string, center: Point, options: { suppressSplice?: boolean; onRefused?: (refusal: BodyRefusal) => void } = {}) => {
+    (defId: string, center: Point, options: { suppressSplice?: boolean; onRefused?: (refusal: EditRefusal) => void } = {}) => {
       const def = getDef(defId)
       if (!def) return
       const x = snap(center.x - (def.width * grid) / 2, grid)
@@ -600,7 +601,7 @@ export function useSchematic(grid: number) {
    * select what was added. Pasting the same clip twice yields two independent copies.
    */
   const paste = React.useCallback(
-    (clip: Clip, dx: number, dy: number, onRefused?: (refusal: BodyRefusal) => void) => {
+    (clip: Clip, dx: number, dy: number, onRefused?: (refusal: EditRefusal) => void) => {
       const ids = new Map(clip.objects.map((o) => [o.id, crypto.randomUUID()]))
       const into = (d: Schematic) => pastedInto(d, clip, snap(dx, grid), snap(dy, grid), (old) => ids.get(old)!, () => crypto.randomUUID(), onRefused)
       const next = into(doc)
