@@ -5,7 +5,8 @@ import { getDef } from "./registry"
 import type { PinRef, PlacedObject, Point, Schematic } from "./types"
 import type { WireColorKey } from "./wire-colors"
 import { withSegments, type NewId, type Wiring } from "./wire-edits"
-import { routeAround, runEnds, type RouteEnd } from "./wires/router"
+import { isAFairDetour } from "./wires/header-route"
+import { passesContacts, routeAround, runEnds, type RouteEnd } from "./wires/router"
 import { along, greatestDivisor, HALF_CELL, highOf, isDiagonal, lineOf, lowOf, passesAlongItsRow, pointOnLine, samePoint, type WireSegment } from "./wires/segment"
 import { bodiesOf, bodyRefusal, crossedBody, segmentBox } from "./body-crossing"
 import { coverRefusal, isCovered, POST_COVERED } from "./covered-posts"
@@ -462,6 +463,13 @@ function planMoving(doc: Schematic, wiring: Wiring, d: Drawing, end: DrawEnd, mo
       refused = refusalFor(points)
       routed = true
     }
+  }
+  const mayClearContacts = modeOf(d) === "90" && start && !steeredByHand && !refused && passesContacts(wiring, points)
+  const aimedAt: RouteEnd | null = routeEnd ?? (d.from.kind === "pin" ? { at: end.at } : null)
+  const clear = mayClearContacts && aimedAt ? completion(doc, wiring, d, start, aimedAt, ignore, farEnds, true) : null
+  if (clear && isAFairDetour(wiring, clear, points) && !passesContacts(wiring, clear) && !refusalFor(clear)) {
+    points = clear
+    routed = true
   }
   if (refused || !moving.length) return { points, refused, routed, moved: [] }
   const aside = rerunAround(wiring, moving, ignore, piecesOf(points, "drawn"))

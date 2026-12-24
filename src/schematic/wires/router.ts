@@ -4,7 +4,7 @@ import { getDef } from "../registry"
 import type { PinRef, PlacedObject, Point, Schematic } from "../types"
 import { withSegments, wiringOf, type NewId, type Wiring } from "../wire-edits"
 import { WireGraph } from "./graph"
-import { boxedIn, isALongWayRound, priceOf, routeOnHalfCells, type HeaderEnd } from "./header-route"
+import { boxedIn, contactsPassed, isAFairDetour, isALongWayRound, priceOf, routeOnHalfCells, type HeaderEnd } from "./header-route"
 import { alongOut, headerOfPin, type HeaderSide } from "./headers"
 import { contains, HALF_CELL, onLattice, samePoint, type WirePin, type WireSegment } from "./segment"
 import { columnCode, rowCode } from "./sheet"
@@ -989,6 +989,14 @@ function wiringFor(doc: Schematic, known?: Wiring): Wiring {
   return knownFor(doc, known) ?? wiringOf(new WireGraph(), doc)
 }
 
+const headerEnd = (end: End): HeaderEnd => ({ at: end.at, out: end.pin?.out, header: end.header })
+
+export function passesContacts(wiring: Wiring, points: readonly Point[]): boolean {
+  const context = contextOf(wiring, {})
+  const [a, b] = [points[0], points[points.length - 1]].map((at) => endOf(context, { at }))
+  return !!a && !!b && contactsPassed(context, points, headerEnd(a), headerEnd(b)) > 0
+}
+
 export function routeAround(wiring: Wiring, from: RouteEnd, to: RouteEnd, around: RouteAround = {}): Point[] | null {
   const context = contextOf(wiring, around)
   const a = endOf(context, from)
@@ -997,11 +1005,18 @@ export function routeAround(wiring: Wiring, from: RouteEnd, to: RouteEnd, around
   if (samePoint(a.at, b.at)) return [a.at]
   if (a.socketPassed || b.socketPassed) return null
   if (!around.halfCells) return routeOnWholeCells(context, a, b, !!around.settle)
-  const start: HeaderEnd = { at: a.at, out: a.pin?.out, header: a.header }
-  const goal: HeaderEnd = { at: b.at, out: b.pin?.out, header: b.header }
+  const [start, goal] = [headerEnd(a), headerEnd(b)]
   if (boxedIn(context, start, goal) || boxedIn(context, goal, start)) return null
-  const onWholeCells = routeOnWholeCells(context, a, b, !!around.settle)
-  if (onWholeCells && !around.cheapest && (!(a.header || b.header) || !isALongWayRound(onWholeCells))) return onWholeCells
+  const direct = directRoute(context, a, b, start, goal, around)
+  const passed = direct ? contactsPassed(context, direct, start, goal) : 0
+  if (!direct || !passed) return direct
+  const clear = routeOnHalfCells(context, start, goal, true)
+  return clear && contactsPassed(context, clear, start, goal) < passed && isAFairDetour(wiring, clear, direct) ? clear : direct
+}
+
+function directRoute(context: Context, a: End, b: End, start: HeaderEnd, goal: HeaderEnd, { settle, cheapest }: RouteAround): Point[] | null {
+  const onWholeCells = routeOnWholeCells(context, a, b, !!settle)
+  if (onWholeCells && !cheapest && (!(a.header || b.header) || !isALongWayRound(onWholeCells))) return onWholeCells
   const onHalfCells = routeOnHalfCells(context, start, goal)
   if (!onWholeCells || !onHalfCells) return onHalfCells ?? onWholeCells
   return priceOf(context, onHalfCells, start, goal) < priceOf(context, onWholeCells, start, goal) ? onHalfCells : onWholeCells
