@@ -3,7 +3,7 @@ title: "NPN transistor"
 description: "NPN transistor in εmul: an Ebers-Moll model with fixed current gain, a collector resistance that sets V_CE(sat), and ratings that break it short."
 part: npn
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -24,7 +24,7 @@ In εmul the NPN transistor is a current amplifier: a small current into the bas
 
 ## How it works
 
-A bipolar transistor is two junctions back to back. The base–emitter junction behaves like a [diode](part:diode): it conducts only once $V_{BE}$ reaches about 0.6 to 0.7 V, and the current rises exponentially with it: in εmul 0.5 V gives a collector current of 2.5 µA and 0.6 V gives 117 µA, about 47 times more for 0.1 V, so the transistor is for practical purposes either off or on. Most of the charge that crosses this junction goes on into the collector, and only a small fraction leaves through the base. The ratio between the two currents is the current gain $\beta$ (also written $h_{FE}$):
+A bipolar transistor is two junctions back to back. The base–emitter junction behaves like a [diode](part:diode): it conducts only once $V_{BE}$ reaches about 0.6 to 0.7 V, and the current rises exponentially with it: in εmul 0.5 V gives a collector current of 2.5 µA and 0.6 V gives 120 µA, about 48 times more for 0.1 V, so the transistor is for practical purposes either off or on. Most of the charge that crosses this junction goes on into the collector, and only a small fraction leaves through the base. The ratio between the two currents is the current gain $\beta$ (also written $h_{FE}$):
 
 $$
 I_C = \beta \, I_B \qquad I_E = I_C + I_B
@@ -61,7 +61,7 @@ $$
 with $I_S = 10^{-14}\ \text{A}$ and $V_T = 25.852\ \text{mV}$. The forward base current is $I_F / \beta$ and the reverse current gain is a fixed 3. What it includes and what it leaves out:
 
 - **Gain.** $\beta$ is a constant you set with the inspector slider, from 20 to 600, default 200. It does not change with collector current, collector voltage or temperature.
-- **Collector resistance.** The *Collector resistance* field, 5 Ω by default, puts a resistor in series with the collector. It sets $V_{CE(sat)}$: the drop is the 5 Ω times the collector current plus the junction's own few tens of millivolts.
+- **Collector resistance.** The *Collector resistance (sets Vce sat)* field, 5 Ω by default, puts a resistor in series with the collector. It sets $V_{CE(sat)}$: the drop is the 5 Ω times the collector current plus the junction's own few tens of millivolts.
 - **Readings.** Select the transistor while the circuit runs to read $V_{BE}$, the base current and the region. The region reads *cut-off* below 0.5 V of $V_{BE}$, *saturation* when the junction's own $V_{CE}$ (without the collector resistance) is under 0.3 V, and *active* otherwise; *reverse* shows when the collector junction conducts without the transistor being saturated.
 - **Ratings.** *Max collector current* is 100 mA, *Max Vce* is 45 V and *Max dissipation* is 500 mW. Past the current or power rating the part heats with a 35 ms time constant and breaks once the heat passes its rating; at 20 times the rating it breaks at once. A $V_{CE}$ above the voltage rating breaks it at once. A broken transistor becomes a short of about 0.01 Ω between collector and emitter.
 - **Not modelled.** There is no Early effect (the collector current in the active region does not depend on $V_{CE}$), no junction capacitance (so no switching time and no frequency limit), no temperature dependence and no emitter–base breakdown.
@@ -89,7 +89,7 @@ Where they disagree:
 ## Examples
 
 <Example id="npn-low-side-switch" title="Switching an LED from a logic level">
-The 5 V [DC source](part:dc-source) G1 stands for a logic output. Its current goes through the 4.7 kΩ base resistor R2 into the transistor, and the transistor connects the red [LED](part:led) and its 330 Ω resistor to ground: a low-side switch. In the collector loop the LED takes 1.90 V and R1 takes 3.02 V, leaving 87 mV across the transistor, so the LED current is about 9.1 mA. Where does 4.7 kΩ come from? Aim for a base current of a tenth of the load current, 0.91 mA. That is deliberately far above $I_C / \beta$: the datasheets specify $V_{CE(sat)}$ with the collector current only 10 to 20 times the base current. With $V_{BE}$ about 0.72 V at this current, $R_B = (5 - 0.72) / 0.91\ \text{mA} \approx 4.7\ \text{kΩ}$. Set G1 to 0 V and no base current flows, so the LED goes dark.
+The 5 V [DC source](part:dc-source) G1 stands for a logic output. Its current goes through the 4.7 kΩ base resistor R2 into the transistor, and the transistor connects the red [LED](part:led) and its 330 Ω resistor to ground: a low-side switch. In the collector loop the LED takes 1.90 V and R1 takes 3.02 V, leaving 87 mV across the transistor, so the LED current is about 9.1 mA. The card of Q1 shows the same numbers and the region, *saturation*. Where does 4.7 kΩ come from? Aim for a base current of a tenth of the load current, 0.91 mA. That is deliberately far above $I_C / \beta$: the datasheets specify $V_{CE(sat)}$ with the collector current only 10 to 20 times the base current. With $V_{BE}$ about 0.72 V at this current, $R_B = (5 - 0.72) / 0.91\ \text{mA} \approx 4.7\ \text{kΩ}$. Set G1 to 0 V and no base current flows, so the LED goes dark.
 
 $$
 R_B = \frac{V_{in} - V_{BE}}{I_C / 10} = \frac{5\ \text{V} - 0.72\ \text{V}}{0.91\ \text{mA}} \approx 4.7\ \text{kΩ}
@@ -97,7 +97,7 @@ $$
 </Example>
 
 <Example id="npn-linear-gain" title="Collector current is gain times base current">
-Both transistors have a 430 kΩ resistor from the 5 V rail to the base, so each base takes the same 10 µA, and each has a 1 kΩ collector load. They differ in one thing, the gain set in the inspector: the cards under the circuit show 100 for Q1 and 300 for Q2. The transistors stay out of saturation, so the collector current follows $I_C = \beta I_B$: 1.01 mA for Q1 and 3.01 mA for Q2. The collector voltage is what is left of the 5 V after the 1 kΩ: the [voltmeters](part:voltmeter) show 3.99 V and 1.99 V. The same base current gives a collector current three times larger and a collector voltage 2 V lower, only because the gain is three times higher. That is why an amplifier cannot be biased from a single base resistor: the BC547 datasheets list gains from 110 to 800 for the three groups at 2 mA, so the stage would drift all the way between the two cases here. The model also holds $\beta$ steady at every current, which real transistors do not.
+Both transistors have a 430 kΩ resistor from the 5 V rail to the base, so each base takes the same 10 µA, and each has a 1 kΩ collector load. They differ in one thing, the gain set in the inspector, which the orange marks give: 100 for Q1 and 300 for Q2. The transistors stay out of saturation, so the collector current follows $I_C = \beta I_B$: 1.01 mA for Q1 and 3.01 mA for Q2. The collector voltage is what is left of the 5 V after the 1 kΩ: the [voltmeters](part:voltmeter) show 3.99 V and 1.99 V. The same base current gives a collector current three times larger and a collector voltage 2 V lower, only because the gain is three times higher. That is why an amplifier cannot be biased from a single base resistor: the BC547 datasheets list gains from 110 to 800 for the three groups at 2 mA, so the stage would drift all the way between the two cases here. The model also holds $\beta$ steady at every current, which real transistors do not.
 
 $$
 I_B = \frac{5\ \text{V} - 0.67\ \text{V}}{430\ \text{kΩ}} \approx 10\ \mu\text{A} \qquad I_C = 300 \cdot 10\ \mu\text{A} \approx 3\ \text{mA}

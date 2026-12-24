@@ -2,7 +2,7 @@
 title: "Ground"
 description: "Ground in εmul: the 0 V reference node, why every ground symbol is the same node, and what happens to a circuit with no path to it."
 part: ground
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,7 +55,7 @@ $$
 </Example>
 
 <Example id="ground-return-path" title="Current needs a way back to its source">
-Three rows, each a red LED behind 150 Ω. The top two hang from a +5V power rail. In the top row the cathode goes to ground and the LED carries 20.4 mA: the rail's source has its minus on ground, so the ground symbol at the end of the row is the rail's way back. In the middle row the cathode is left open, drawn as a hollow circle at pin K. There is no way back, the LED stays dark, and the problem count on the folded panel at the top right reports LED2's pin K as not connected. The bottom row uses a DC source and no ground at all: the wire from the LED's cathode back to the source's minus closes the loop, and the LED lights with the same 20.4 mA. Ground is not what makes current flow; a closed loop is.
+Three rows, each a red LED behind 150 Ω. The top two hang from a +5V power rail. In the top row the cathode goes to ground and the LED carries 20.4 mA: the rail's source has its minus on ground, so the ground symbol at the end of the row is the rail's way back. In the middle row the cathode is left open, drawn as a hollow circle at pin K. There is no way back, so the LED stays dark, and εmul lists LED2's pin K among its problems as not connected. The bottom row uses a DC source and no ground at all: the wire from the LED's cathode back to the source's minus closes the loop, and the LED lights with the same 20.4 mA. Ground is not what makes current flow; a closed loop is.
 </Example>
 
 <Example id="ground-reference-point" title="Where you put ground decides what reads 0 V">

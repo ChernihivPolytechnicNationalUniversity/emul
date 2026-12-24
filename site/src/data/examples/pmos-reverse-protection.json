@@ -1,9 +1,1 @@
-{
- "parts": [
-  "dc-source",
-  "ground",
-  "pmos",
-  "resistor",
-  "voltmeter"
- ]
-}
+{"parts":["dc-source","pmos","resistor","voltmeter"]}
