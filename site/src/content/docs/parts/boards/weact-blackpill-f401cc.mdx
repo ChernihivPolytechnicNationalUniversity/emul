@@ -2,7 +2,7 @@
 title: "WeAct Black Pill F401CC"
 description: "Explore digital logic on the WeAct Black Pill F401CC in εmul. Scope the onboard LED, combine two switches and count button presses on a seven-segment display."
 part: weact-blackpill-f401cc
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -73,14 +73,14 @@ The F401CC has 256 KB of flash and 64 KB of SRAM. The board's 25 MHz [crystal](p
 
 Leave USB-C connected. With the gallery blink circuit running, probe **5V** and then **3V3** separately relative to G. You should find about 4.78 V after the USB supply [diode](part:diode) and 3.30 V after the regulator. Disconnect USB-C and PWR goes dark. Reconnect it to restore power.
 
-Select U1 to check *SYSCLK*. Open *Code* to change a program. After editing, click *Compile* and run again. εmul simulates the board's buttons and startup clock. It leaves the optional SPI flash footprint empty and omits the SWD programming protocol and USB DFU bootloader.
+Select U1 to check *SYSCLK*. Open *Code…* to change a program. After editing, click *Compile* and run again. εmul simulates the board's buttons and startup clock. It leaves the optional SPI flash footprint empty and omits the SWD programming protocol and USB DFU bootloader.
 
 ## Examples
 
 <Example id="weact-blackpill-f401cc-blink" title="Time a full blink on C13" app="blackpill-f401cc-blink">
-Open the gallery example and leave KEY released. Press **O** for *Scope*, then **M** and click C13. Click the pin icon (*Hold as channel*), set **200 ms/div** and choose *Trig*. On the upper trace each low interval lasts about 500 ms. C13 measures about **7.6 mV** while the blue LED is on. Count five divisions between rising edges for a full blink of about one second.
+Open the gallery example and leave KEY released. Press **O** for *Scope*, then **M** and click C13. Click the pin icon (*Hold as channel*), set **200 ms/div** and choose *Trig*. Each low interval lasts about 500 ms. C13 measures about **7.6 mV** while the blue LED is on. Count five divisions between rising edges for a full blink of about one second.
 
-Press Escape to leave the probe tool, then hold KEY. The program reads A0 after each toggle, so it may finish the current delay before changing speed. Compare the lower trace. The signal changes level about every 100 ms. A full blink now takes **200 ms**, just one division.
+Press Escape to leave the probe tool, then hold KEY. The program reads A0 after each toggle, so it may finish the current delay before changing speed. The trace now changes level about every 100 ms. A full blink takes **200 ms**, just one division.
 </Example>
 
 <Example id="weact-blackpill-f401cc-xor" title="Control one light from two switches">

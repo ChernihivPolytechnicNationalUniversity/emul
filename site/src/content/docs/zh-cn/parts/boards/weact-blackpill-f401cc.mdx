@@ -2,7 +2,7 @@
 title: "WeAct Black Pill F401CC"
 description: "在 εmul 中用 WeAct Black Pill F401CC 学习数字逻辑。先观察板载 LED 的波形，再用两个开关控制一盏灯，最后用七段数码管显示按键次数。"
 part: weact-blackpill-f401cc
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -73,14 +73,14 @@ F401CC 有 256 KB 闪存和 64 KB SRAM。第一个实验用板上的 25 MHz [晶
 
 保持 USB-C 连接。运行示例库中的闪灯电路时，以 G 为参考，分别用探针测量 **5V** 和 **3V3**。前者是 USB 电源经过[二极管](part:diode)后的电压，约 4.78 V。后者是稳压后的电压，约 3.30 V。断开 USB-C，PWR 会熄灭。重新接上即可恢复供电。
 
-选中 U1 查看 *SYSCLK*。需要修改程序时，打开 *Code*。编辑后点击 *Compile* 并重新运行。εmul 模拟了板上的按键和启动时钟。可选的 SPI 闪存焊盘在模型中留空，模型也没有实现 SWD 编程协议和 USB DFU 引导程序。
+选中 U1 查看 *SYSCLK*。需要修改程序时，打开 *Code…*。编辑后点击 *Compile* 并重新运行。εmul 模拟了板上的按键和启动时钟。可选的 SPI 闪存焊盘在模型中留空，模型也没有实现 SWD 编程协议和 USB DFU 引导程序。
 
 ## 示例
 
 <Example id="weact-blackpill-f401cc-blink" title="测量 C13 闪烁一次的时间" app="blackpill-f401cc-blink">
-打开示例库中的电路，先松开 KEY。按 **O** 打开 *Scope*，再按 **M**，点击 C13。点击图钉按钮（*Hold as channel*），将时基设为 **200 ms/div**，再选 *Trig*。上图的波形中，每段低电平持续约 500 ms。蓝灯亮起时，C13 的电压约为 **7.6 mV**。相邻上升沿相隔五格，说明一次完整的亮灭周期约为一秒。
+打开示例库中的电路，先松开 KEY。按 **O** 打开 *Scope*，再按 **M**，点击 C13。点击图钉按钮（*Hold as channel*），将时基设为 **200 ms/div**，再选 *Trig*。波形中每段低电平持续约 500 ms。蓝灯亮起时，C13 的电压约为 **7.6 mV**。相邻上升沿相隔五格，说明一次完整的亮灭周期约为一秒。
 
-按 Escape 退出探针工具，按住 KEY。程序在每次翻转电平后读取 A0，因此可能需要等当前这次延时结束。对照下方的波形，可以看到电平约每 100 ms 翻转一次。此时完整的亮灭周期约为 **200 ms**，正好占一格。
+按 Escape 退出探针工具，按住 KEY。程序在每次翻转电平后读取 A0，因此可能需要等当前这次延时结束。此后波形约每 100 ms 翻转一次电平。完整的亮灭周期约为 **200 ms**，正好占一格。
 </Example>
 
 <Example id="weact-blackpill-f401cc-xor" title="用两个开关控制一盏灯">

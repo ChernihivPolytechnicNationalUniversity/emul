@@ -2,7 +2,7 @@
 title: "STM32F746IG"
 description: "Drive an LED from a GPIO pin, count TIM2 interrupts and measure pulse width on PA0 with the STM32F746IG in εmul."
 part: stm32f746ig
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -178,7 +178,7 @@ For **input capture**, an edge on a pin makes the timer save the current count i
 
 Connect a 3.3 V [DC source](part:dc-source) to VDD, VDDA, VDDUSB and VBAT. Join the negative terminal, VSS, VSSA and BOOT0 to [ground](part:ground). The internal pull-up keeps NRST high when left open. Each circuit runs its own firmware and keeps the internal 16 MHz clock selected at reset. The pictures show the top of DD1, where all the connections fit.
 
-εmul powers the core from VDD and joins VSSA to VSS internally. The symbol groups repeated supply pins and omits pins such as VCAP_1 and VCAP_2. For a physical board, use the full power supply diagram and pin list in ST's DS10916. The real chip also has USB OTG and a system bootloader, both outside this model.
+εmul powers the core from VDD and joins VSSA to VSS internally. The symbol groups repeated supply pins and omits pins such as VCAP_1 and VCAP_2. For a physical board, use the full power supply diagram and pin list in ST's DS10916. The model leaves out the system bootloader. The bare chip symbol has no USB connection to a computer.
 
 ## Examples
 
@@ -192,7 +192,7 @@ Probe PE2 and check LED1 in the inspector. The pin supplies about 3.23 V under l
 
 <Example id="stm32f746ig-interrupt" title="Why ten interrupts give five flashes">
 
-Probe PE2, open **Logic** and set the span to **1 s**. Count the five high intervals. The program sets `PSC` to 15999, so 16,000 clock pulses at 16 MHz give one timer tick every millisecond. With `ARR` set to 99, TIM2 counts 100 ticks per interrupt.
+Probe PE2, open *Logic* and set the span to **1 s**. Count the five high intervals. The program sets `PSC` to 15999, so 16,000 clock pulses at 16 MHz give one timer tick every millisecond. With `ARR` set to 99, TIM2 counts 100 ticks per interrupt.
 
 Each time `TIM2_IRQHandler` runs, it reverses the level on PE2. One interrupt turns LED1 on and the next turns it off. Two 100 ms intervals make a 200 ms cycle, which explains the **5 Hz** trace.
 
@@ -200,11 +200,11 @@ Each time `TIM2_IRQHandler` runs, it reverses the level on PE2. One interrupt tu
 
 <Example id="stm32f746ig-capture" title="Measure a pulse between two edges">
 
-Connect [pulse source](part:pulse-source) G2 to PA0. Set the levels to 0 V and 3.3 V, the frequency to 25 Hz and the first rising edge to 10 ms. Leave **Pulse width** blank. Probe PA0 and select **100 ms** in Logic. Each division is 10 ms.
+Connect [pulse source](part:pulse-source) G2 to PA0. Set the levels to 0 V and 3.3 V, the frequency to 25 Hz and the first rising edge to 10 ms. Leave *Pulse width* blank. Probe PA0 and select **100 ms** in *Logic*. Each division is 10 ms.
 
 The program selects alternate function 1 on PA0 and feeds the same signal to two TIM2 channels. With `PSC` at 15, each tick lasts 1 µs. A rising edge restarts the count. The falling edge saves the count in `CCR2`. The handler lights green for pulses at least 15 ms long and red for shorter ones.
 
-Change **Duty cycle** from 50% to 25%. The rising edges stay 40 ms apart. Watch the high interval shrink from two divisions to one.
+Change *Duty cycle* from 50% to 25%. The rising edges stay 40 ms apart. Watch the high interval shrink from two divisions to one.
 
 | Duty cycle | High time | CCR2 | Lit LED |
 | --- | --- | --- | --- |
