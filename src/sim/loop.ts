@@ -76,6 +76,7 @@ const PIPELINED_PULSE_LEAD_STEPS = 4
 const FOLLOWS_WITHIN = DT / 2
 /** Times this close count as the same instant on the digital path. */
 const EDGE_EPS = 1e-12
+const LET_GO_AT_REST_VOLTS = 1e-3
 const ADC_FOLLOWS_WITHIN = 10e-9
 const SOURCE_REFRESH = 1e-3
 
@@ -188,6 +189,29 @@ class DigitalNet {
   }
   driven() {
     for (const d of this.drivers.values()) if (d.level !== null) return true
+    return false
+  }
+  followsCircuit() {
+    if (this.terminal || (!this.parts.length && !this.logic.length)) return false
+    return this.drivers.size === 0 || ((this.lone || !this.pads.length) && !this.driven())
+  }
+  private lettingGo: { since: number; volts: number } | null = null
+  letGo(time: number) {
+    this.lettingGo = this.pads.length ? null : { since: time, volts: NaN }
+  }
+  keepLettingGoOf(old: DigitalNet) {
+    this.lettingGo = this.pads.length ? null : old.lettingGo
+  }
+  stillLettingGo(volts: number, circuitLevel: boolean, time: number) {
+    const was = this.lettingGo
+    if (!was) return false
+    if (circuitLevel !== this.level) {
+      if (time - was.since < DT - EDGE_EPS) return true
+      const moved = Math.abs(volts - was.volts)
+      this.lettingGo = { since: time, volts }
+      if (!(moved < LET_GO_AT_REST_VOLTS)) return true
+    }
+    this.lettingGo = null
     return false
   }
   resolve(): boolean {
@@ -1340,7 +1364,11 @@ export class SimLoop {
     if (relink && engine) {
       const pulseDrivers = new Set(this.pulses.map((p) => p.id))
       for (const old of this.digitalNets.values())
-        for (const [id, d] of old.drivers) if (!pulseDrivers.has(id)) nets.get(root(d.node))?.drivers.set(id, d)
+        for (const [id, d] of old.drivers) {
+          const net = pulseDrivers.has(id) ? undefined : nets.get(root(d.node))
+          net?.drivers.set(id, d)
+          net?.keepLettingGoOf(old)
+        }
     }
     this.digitalNets = nets
     if (this.freshParts.size && engine) {
@@ -1418,7 +1446,7 @@ export class SimLoop {
     }
     if (relink && engine)
       for (const n of nets.values()) {
-        if (!n.drivers.size || (n.lone && !n.driven())) continue
+        if (!n.drivers.size || n.followsCircuit()) continue
         const level = n.resolve()
         if (level === n.level) continue
         n.level = level
@@ -1690,8 +1718,8 @@ export class SimLoop {
 
   /**
    * Pull-ups on the digital nets, as the analog circuit currently has them; and for nets
-   * nobody drives digitally yet (an address pin strapped to ground, the bus before the first
-   * transfer) the level itself, from the analog solution.
+   * nobody drives digitally (an address pin strapped to ground, the bus before the first
+   * transfer, a line every part has let go of) the level itself, from the analog solution.
    */
   /**
    * Nets no pad drives take their level from the circuit, at `time` — or, with `cross`, at the
@@ -1708,9 +1736,9 @@ export class SimLoop {
       const released = this.releasedLevel(engine, n)
       const changed = released !== n.released
       n.released = released
-      if ((n.drivers.size === 0 || (n.lone && !n.driven())) && !n.terminal && (n.parts.length || n.logic.length)) {
-        const v = n.node === GROUND ? 0 : engine.v[n.node]
-        const level = v > LOGIC_HIGH ? true : v < LOGIC_LOW ? false : n.level
+      const v = n.node === GROUND ? 0 : engine.v[n.node]
+      const level = v > LOGIC_HIGH ? true : v < LOGIC_LOW ? false : n.level
+      if (n.followsCircuit() && !n.stillLettingGo(v, level, time)) {
         if (level !== n.level) {
           n.level = level
           this.deliverLevel(n, level, cross ? cross(n.node, level ? LOGIC_HIGH : LOGIC_LOW) : time, true)
@@ -1795,7 +1823,9 @@ export class SimLoop {
   }
 
   private setDriver(net: DigitalNet, driver: string, level: boolean | null, time: number, strong: boolean, node: number) {
+    const wasDriven = net.driven()
     net.drivers.set(driver, { level, strong, node })
+    if (wasDriven && !net.driven()) net.letGo(time)
     const resolved = net.resolve()
     if (resolved === net.level && !net.sampled) return
     net.level = resolved
@@ -3470,9 +3500,9 @@ export class SimLoop {
         this.analogFed = false
         this.analogRead = false
         for (const n of this.digitalNets.values())
-          if (!n.terminal && !n.pads.length && n.drivers.size === 0) {
+          if (!n.pads.length && n.followsCircuit()) {
             if (n.parts.length) this.analogFed = true
-            if (n.parts.length || n.logic.length) this.analogRead = true
+            this.analogRead = true
           }
         const coupled = active.filter((i) => i.coupled)
         const quiet = this.quietLead(engine, active, mcus, coupled)
