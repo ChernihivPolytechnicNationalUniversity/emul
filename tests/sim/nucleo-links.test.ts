@@ -40,8 +40,20 @@ const closed = { on: true }
 describe("the Nucleo-144's 0 Ω links and solder bridges (MB1137 sheets 1, 2, 5 and 6)", () => {
   it("every one on the board is a switch with a label that says what it joins", () => {
     const links = boardLayoutOf(nucleoF429zi)!.parts.filter((part) => part.kind === "ZeroOhmLink" || part.kind === "SolderBridge")
-    expect(links).toHaveLength(16)
+    expect(links.map(({ ref }) => ref).sort()).toEqual(["SB10", "SB11", "SB12", "SB14", "SB15", "SB2", "SB3", "SB5", "SB6"])
     for (const { bind } of links) expect.soft(nucleoF429zi.parts.find((part) => part.id === bind), bind).toMatchObject({ type: "switch", label: expect.stringMatching(/↔/) })
+  })
+
+  it("the seven that lead to nothing simulated are marked Soon and cannot be pressed", () => {
+    const soon = boardLayoutOf(nucleoF429zi)!.soon.map(({ ref }) => ref)
+    for (const id of ["SB4", "SB7", "SB8", "SB9", "SB13", "SB16", "SB17"]) {
+      expect.soft(soon, id).toContain(id)
+      expect.soft(nucleoF429zi.parts.some((part) => part.id === id), id).toBe(false)
+    }
+  })
+
+  it("SB11 joins PA1 to D72 only while it is closed", () => {
+    expect(nucleoF429zi.model).toContainEqual({ kind: "SW", a: "$PA1", b: "CN9-13", part: "SB11", closed: "on" })
   })
 
   it("SB3 off cuts the 3.3 V regulator from the rail and leaves 5 V up", () => {

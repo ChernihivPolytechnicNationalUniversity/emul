@@ -12,11 +12,11 @@ const onItsPosts = new Set(["core:POWER JMP"])
 
 const hundredths = (mm: number) => Math.round(mm * 100) / 100
 
-function misplaced({ parts }: BoardLayout, blocks: readonly Block[]) {
+function misplaced({ parts, soon }: BoardLayout, blocks: readonly Block[]) {
   return blocks.flatMap(({ shift, parts: real }) => Object.entries(real).flatMap(([ref, [x, y, angle = 0]]) => {
-    const part = parts.find(p => p.ref === ref)
+    const placed = parts.find(p => p.ref === ref), part = placed ?? soon.find(p => p.ref === ref)
     if (!part) return [`${ref} is not on the board`]
-    const right = hundredths(part.x - x - shift[0]), down = hundredths(part.y - y - shift[1]), turned = ((part.angle ?? 0) - angle + 360) % 360
+    const right = hundredths(part.x - x - shift[0]), down = hundredths(part.y - y - shift[1]), turned = placed ? ((placed.angle ?? 0) - angle + 360) % 360 : 0
     return [
       ...Math.max(Math.abs(right), Math.abs(down)) > farthest ? [`${ref} is ${right} mm right and ${down} mm below its place`] : [],
       ...turned ? [`${ref} is turned by ${turned}`] : [],

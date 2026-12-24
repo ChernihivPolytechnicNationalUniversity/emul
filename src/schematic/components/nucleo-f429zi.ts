@@ -179,20 +179,13 @@ const parts: BoardPart[] = [
   { type: "led", id: "LD8", label: "LD8", color: "#22c55e", printed: true },
   link("SB2", "+3V3 ↔ +3V3_PER, the supply of LD7 and LD8"),
   link("SB3", "the 3.3 V regulator's output ↔ +3V3"),
-  link("SB4", "PD9 ↔ CN11-69, a pad of the unfitted ST morpho connector"),
   link("SB5", "PD8 (USART3_TX) ↔ the ST-LINK's RX"),
   link("SB6", "PD9 (USART3_RX) ↔ the ST-LINK's TX"),
-  link("SB7", "PD8 ↔ CN12-10, a pad of the unfitted ST morpho connector"),
-  link("SB8", "PH0 ↔ the crystal X3, which is not fitted", false),
-  link("SB9", "PH1 ↔ the crystal X3, which is not fitted", false),
   link("SB10", "PF10 ↔ D28", false),
   link("SB11", "PA1 ↔ D72", false),
   link("SB12", "VDD ↔ AVDD and VREF+"),
-  link("SB13", "PA1 ↔ the Ethernet PHY's RMII_REF_CLK; Ethernet is not simulated"),
   link("SB14", "PF5 ↔ D29", false),
   link("SB15", "PF3 ↔ D30", false),
-  link("SB16", "the Ethernet connector's shield ↔ GND; Ethernet is not simulated", false),
-  link("SB17", "the Ethernet connector's shield ↔ GND; Ethernet is not simulated", false),
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -330,7 +323,7 @@ export const nucleoF429zi: ComponentDef = boardDef(layout, {
     CN10: vertical(count(1, 33, 2), count(2, 34, 2)),
   },
   soon: [
-    "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "CN14 Ethernet",
+    "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "CN14 Ethernet", "SB4 to CN11", "SB7 to CN12", "SB8 to X3", "SB9 to X3", "SB13 Ethernet", "SB16 Ethernet", "SB17 Ethernet",
     "JP4 OTG", "JP6", "JP7",
   ],
   pins,

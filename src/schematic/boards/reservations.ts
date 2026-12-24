@@ -67,6 +67,11 @@ const nucleoLink = [
   rect(metal,90,28.5,94,35),rect(black,90,26.5,94,37),
 ]
 
+const pads = [rect(light,0,2,40,98),rect(light,60,2,100,98)]
+const openBridge = [rect(metal,0,0,100,100),...pads]
+const fittedLink = [...pads,rect(dark,20,6,80,94)]
+const across = (shapes: SoonShape[]): Drawing => ({ shapes:upright(shapes,0,0,100,100) })
+
 const morpho = header(2,36)
 const drawings: Record<string,Record<string,Drawing>> = {
   "arduino-uno": {
@@ -117,6 +122,8 @@ const drawings: Record<string,Record<string,Drawing>> = {
     ] },
     JP4: { shapes:shunt }, JP5: { shapes:shunt }, JP6: { shapes:shunt }, JP7: { shapes:shunt },
     CN14: { shapes:ethernet },
+    SB4: across(fittedLink), SB7: across(fittedLink), SB13: { shapes:fittedLink },
+    SB8: across(openBridge), SB9: across(openBridge), SB16: across(openBridge), SB17: across(openBridge),
   },
   "usb-i2c-spi-ch341a": { MODE: header(3,1), V3: header(3,1) },
   "open746i-c": {
