@@ -3,6 +3,9 @@ import { switchContacts } from "@/schematic/printed-text"
 import type { ComponentDef, PinKind } from "@/schematic/types"
 
 export const SWITCH_CONTACT_CELLS = 0.12
+export const PIN_REACH_CELLS = 0.45
+export const SWITCH_CONTACT_REACH_CELLS = 0.3
+export const WIRE_NODE_REACH_CELLS = 0.22
 const SAME_POINT_CELLS = 1e-3
 
 const onSwitchContacts = new WeakMap<ComponentDef, ReadonlySet<string>>()

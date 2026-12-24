@@ -2,7 +2,7 @@ import { X_CENTRED } from "./text-baseline"
 import { cn } from "@/lib/utils"
 import type { ComponentDef, PinKind, Side } from "@/schematic/types"
 import { firstLabelLine, LABEL_LINE_HEIGHT, labelOrigin, overbar, OVERBAR_WEIGHT_EM, PIN_LABEL_CELLS, pinLabelPlacement, SECONDARY_LABEL_SCALE, type PinLabelPlacement } from "./pin-label"
-import { isWireNode, ncCross, NC_STROKE_PX, pinMarker, SWITCH_CONTACT_CELLS } from "./pin-marker"
+import { isWireNode, ncCross, NC_STROKE_PX, pinMarker, PIN_REACH_CELLS, SWITCH_CONTACT_CELLS, SWITCH_CONTACT_REACH_CELLS, WIRE_NODE_REACH_CELLS } from "./pin-marker"
 import { monoAdvanceEm } from "./printed-names"
 
 export type PinProps = {
@@ -33,12 +33,13 @@ export function Pin({
 }: PinProps) {
   const marker = labelOnly ? undefined : pinMarker(definition, kind, connected, touching, color)
   const wireNode = isWireNode(definition, kind)
+  const reach = wireNode ? WIRE_NODE_REACH_CELLS : switchContact ? SWITCH_CONTACT_REACH_CELLS : PIN_REACH_CELLS
   const anchor = label && !touching ? (typeof labelAt === "string" ? pinLabelPlacement(labelAt) : labelAt) : undefined
   const placement = anchor && secondaryLabel ? firstLabelLine(anchor, labelSize) : anchor
   const origin = placement && labelOrigin(placement, labelSize)
   const bar = placement && inverted ? overbar(placement, label, labelSize, monoAdvanceEm()) : undefined
   return <>
-    {hitArea && <circle cx={x} cy={y} r={grid * (wireNode ? 0.22 : 0.45)} className="fill-transparent stroke-none" />}
+    {hitArea && <circle cx={x} cy={y} r={grid * reach} className="fill-transparent stroke-none" />}
     {marker && <circle data-marker="" cx={x} cy={y} r={grid * marker.radiusCells} fill={marker.fill} stroke={marker.stroke}
       className={marker.className} strokeWidth={marker.strokeWidth} vectorEffect="non-scaling-stroke" />}
     {kind === "nc" && !labelOnly && <path data-nc="" d={ncCross(x, y, grid)} stroke="var(--pin-nc)" strokeWidth={NC_STROKE_PX}

@@ -23,7 +23,8 @@ type Kind = Placement["kind"]
 type Press = { name: string; at: Point; back: Point; held?: true; unseen?: true }
 type Presses<K extends Kind> = (part: Placement & { kind: K }, def: ComponentDef) => Press[]
 
-const CLEAR_OF_PINS = 0.4
+const PAST_THE_CAP = 0.46
+const BESIDE_THE_POST = 0.62
 const CENTRE: Point = { x: 0, y: 0 }
 const toggles = (): Press[] => [{ name: "toggles", at: CENTRE, back: CENTRE }]
 const springs = (): Press[] => [{ name: "presses and lets go", at: CENTRE, back: CENTRE, held: true }]
@@ -34,20 +35,19 @@ const operations: { [K in Kind]: Presses<K> | null } = {
   Jumper: (part, def) => {
     const { choices, independent } = jumperPatterns[part.pattern]
     const { posts } = jumperLayout(part.pattern, [])
-    const alone = (post: number) => choices.filter((pair) => (pair as readonly number[]).includes(post)).length === 1
-    const aim = (choice: number) => {
-      const [a, b] = choices[choice - 1]
-      const [from, to] = [posts[a - 1], posts[b - 1]]
-      const shared = alone(a) !== alone(b)
-      const along = !shared ? 0.5 : alone(a) ? CLEAR_OF_PINS : 1 - CLEAR_OF_PINS
-      const across = shared ? CLEAR_OF_PINS : 0
-      const [dx, dy] = [to.x - from.x, to.y - from.y]
-      return onPart(part, from.x + dx * along - dy * across, from.y + dy * along + dx * across)
+    const between = (from: number, to: number, along: number) => {
+      const [a, b] = [posts[from - 1], posts[to - 1]]
+      return onPart(part, a.x + (b.x - a.x) * along, a.y + (b.y - a.y) * along)
     }
+    const middle = (choice: number) => between(choices[choice - 1][0], choices[choice - 1][1], 0.5)
     const fitted = capsOf(Number(readControl(part, def, {})))
-    return choices.map((pair, i) => {
+    const capped = new Set<number>(fitted.flatMap((choice) => [...choices[choice - 1]]))
+    return choices.flatMap((pair, i) => {
       const displaced = fitted.includes(i + 1) ? undefined : fitted.find((other) => !independent || choices[other - 1].some((post) => (pair as readonly number[]).includes(post)))
-      return { name: `posts ${pair.join("–")}`, at: aim(i + 1), back: aim(displaced ?? i + 1) }
+      const press = { name: `posts ${pair.join("–")}`, at: middle(i + 1), back: middle(displaced ?? i + 1) }
+      const [near, free] = capped.has(pair[0]) ? pair : [pair[1], pair[0]]
+      if (fitted.includes(i + 1) || !capped.has(near) || capped.has(free)) return [press]
+      return [press, { ...press, name: `${press.name} right past the cap`, at: between(near, free, PAST_THE_CAP) }, { ...press, name: `${press.name} beside the free post`, at: between(near, free, BESIDE_THE_POST) }]
     })
   },
   SlideSwitch: (part, def) => {
@@ -139,7 +139,7 @@ async function docsPage(id: string) {
 const REACTS_WITHIN = { timeout: 500, interval: 10 }
 const boards = allDefs().filter((def) => boardLayoutOf(def)).map((def) => [def.id, def, boardLayoutOf(def)!.parts] as const)
 
-const alone = (def: string) => ({ objects: [{ id: "B", def, x: 20 * GRID, y: 20 * GRID, props: { ref: "B" } }], wires: [], parts: {} }) as unknown as Schematic
+const alone = (def: string, mirror = false) => ({ objects: [{ id: "B", def, x: 20 * GRID, y: 20 * GRID, props: { ref: "B" }, ...(mirror && { mirror }) }], wires: [], parts: {} }) as unknown as Schematic
 let drawing: Awaited<ReturnType<typeof openDrawing>>
 
 beforeAll(async () => {
@@ -147,12 +147,14 @@ beforeAll(async () => {
 })
 afterAll(() => closeDrawing())
 
-describe.each(boards)("%s on the field", (id, def, parts) => {
+const placings = boards.flatMap((board) => [[...board, "upright"], [...board, "mirrored"]] as const)
+
+describe.each(placings)("$0 on the field, $3", (id, def, parts, placing) => {
   const operable = parts.filter((part) => pressesOf(part, def).length)
   const presses = operable.flatMap((part) => pressesOf(part, def).map((press) => [`${part.kind} ${part.ref} ${press.name}`, { part, ref: part.ref, ...press }] as const))
 
   beforeAll(async () => {
-    await drawing.replace(alone(id))
+    await drawing.replace(alone(id, placing === "mirrored"))
     const wanted = operable.length ? zoomFor(operable, def) : 0
     if (wanted > drawing.scale() * GRID) await drawing.zoomTo(wanted)
   })
@@ -200,7 +202,7 @@ describe.each(boards)("%s on the field", (id, def, parts) => {
     await returned()
   })
 
-  it("only what reacts looks operable, and the documentation page operates nothing more", async () => {
+  it.runIf(placing === "upright")("only what reacts looks operable, and the documentation page operates nothing more", async () => {
     const looks = operableLooking(drawing.host.querySelector("[data-slot=dot-field-content]")!)
     const pressed = new Map(operable.map((part) => [part.ref, pressesOf(part, def).length]))
     expect.soft([...looks].filter(([ref, controls]) => (pressed.get(ref) ?? 0) < Math.max(1, controls)), "looks operable, but no press above covers it").toEqual([])
