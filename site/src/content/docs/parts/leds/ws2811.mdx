@@ -2,7 +2,7 @@
 title: "WS2811"
 description: "Drive two external LEDs from an Arduino Nano in εmul. Find out why the same three bytes light different colours on two WS2811 revisions."
 part: ws2811
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -45,7 +45,7 @@ Under *LEDs*, compare *Input* with the minimum high level $V_{\mathrm{IH}} = 0.7
 
 ### Model and datasheets
 
-The 2017 sheet gives RGB in its table and GRB in the note. The default model follows the note. [Worldsemi V1.52, pages 4–5](https://www.world-semi.com/downloads/datasheets/en/ws2811-2.5.pdf#page=4) specifies **RGB** and a low interval of **580–1000 ns** after a one. The default model expects **220–420 ns** there. Its 2 kHz PWM also differs from the 4 kHz on page 1. Check the revision before using the example timing on hardware.
+The [2017 sheet, page 4](https://prod-parts-data.s3.amazonaws.com/HC-F12V-WS2811-7515/datasheet/1_HC-F12V-WS2811-7515-Worldsemi-datasheet-151710616.pdf#page=4) gives RGB in its table and GRB in the note. The default model follows the note. [Worldsemi V1.52, pages 4–5](https://www.world-semi.com/downloads/datasheets/en/ws2811-2.5.pdf#page=4) specifies **RGB** and a low interval of **580–1000 ns** after a one. The default model expects **220–420 ns** there. Its 2 kHz PWM also differs from the 4 kHz on page 1. Check the revision before using the example timing on hardware.
 
 The default model starts at 3.5 V. V1.52 lists this under absolute maximum ratings and gives electrical characteristics at 4.5–5.5 V. The 2011 model needs at least 4.5 V and assumes the same 600 µA idle current as the default model.
 
@@ -60,7 +60,7 @@ Follow the wire from 5V round the bottom of the board to LED2. Current flows thr
 </Example>
 
 <Example id="ws2811-rgb" title="Why does the same first byte now light red?">
-Keep the wiring and the bytes `ff 00 00`. With **WS2811 (2011)** and SET open, U2 reads `R ff G 00 B 00`. The upper LED, LED1, now carries 18.5 mA. Check *Supply* on U2 for about 4.55 V under load.
+Keep the wiring and the bytes `ff 00 00`. With **WS2811 (2011)** and SET open, U2 reads `R ff G 00 B 00`. The upper LED, LED1, now carries 18.5 mA. Check *Supply* on U2 for about 4.56 V under load.
 
 The second program also changes the timing of a one to 625 ns high and 625 ns low. To see why, go back to the first circuit, change only U2 to the 2011 version and restart. LED1 still lights, but *LEDs* reports `T1H long` and `T1L short`. The first program leaves only 375 ns low after a one. The 2011 model with SET open needs at least 500 ns.
 </Example>
