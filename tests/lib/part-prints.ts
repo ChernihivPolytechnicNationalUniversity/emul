@@ -22,7 +22,7 @@ export const partPrints: PartPrints = {
     LD6: "LD6", LD7: "LD7", LD8: "LD8",
   },
   "nucleo-f429zi": {
-    B1: "USER", B2: "RESET", R37: "0", R38: "0", SB2: "0", SB3: "0", SB4: "0", SB5: "0", SB6: "0", SB7: "0", SB12: "0", SB13: "0", U8: "STM32F429ZIT6",
+    B1: "USER", B2: "RESET", R37: "0", R38: "0", SB2: "0", SB3: "0", SB5: "0", SB6: "0", SB12: "0", U8: "STM32F429ZIT6",
     U9: "LAN8742A", U11: "KMS-1102NL", LD1: "LD1", LD2: "LD2", LD3: "LD3", LD7: "LD7", LD8: "LD8",
   },
   "olimex-stm32-h405": {

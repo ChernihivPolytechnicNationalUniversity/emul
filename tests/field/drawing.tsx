@@ -36,15 +36,37 @@ export async function openDrawing(doc: Schematic, drawnOnCanvas: boolean) {
   let last = ""
   await vi.waitFor(() => {
     const now = content().style.transform
-    const still = now === last
+    const settled = now === last
     last = now
-    expect(still && field.current!.doc().objects.length === doc.objects.length).toBe(true)
+    expect(settled && field.current!.doc().objects.length === doc.objects.length).toBe(true)
     expect(host.querySelectorAll("[data-body]").length > 0).toBe(!drawnOnCanvas)
   }, { timeout: 15_000, interval: 300 })
-  const scale = Number(/scale\(([^)]+)\)/.exec(last)![1])
+  const scaleNow = () => Number(/scale\(([^)]+)\)/.exec(content().style.transform)![1])
   const onScreen = (p: Point) => {
     const { x, y } = content().getBoundingClientRect()
+    const scale = scaleNow()
     return { x: x + p.x * scale, y: y + p.y * scale }
+  }
+  const wheel = (init: WheelEventInit) => content().dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }))
+  const still = () => vi.waitFor(() => expect(content().hasAttribute("data-view-moving")).toBe(false), { timeout: 5000, interval: 20 })
+  const replace = async (next: Schematic) => {
+    field.current!.load(next)
+    await field.current!.settled()
+    await vi.waitFor(() => expect(host.querySelectorAll("[data-body]").length).toBe(next.objects.length), { interval: 20 })
+    await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)))
+    await still()
+  }
+  const zoomTo = async (cellPx: number) => {
+    const wanted = Math.log(cellPx / GRID / scaleNow())
+    const ticks = Math.ceil(Math.abs(wanted) / 0.4)
+    const { width, height } = host.getBoundingClientRect()
+    for (let i = 0; i < ticks; i++) wheel({ ctrlKey: true, deltaY: (-100 * wanted) / ticks, clientX: width / 2, clientY: height / 2 })
+    await vi.waitFor(() => expect(scaleNow() * GRID).toBeCloseTo(cellPx, 1), { timeout: 5000, interval: 20 })
+    await still()
+  }
+  const centre = (p: Point) => {
+    const { width, height } = host.getBoundingClientRect()
+    wheel({ deltaX: p.x - width / 2, deltaY: p.y - height / 2 })
   }
   const now = () => field.current!.doc()
   const at = (ref: string, mm: Point = { x: 0, y: 0 }) => {
@@ -54,5 +76,5 @@ export async function openDrawing(doc: Schematic, drawnOnCanvas: boolean) {
     const cell = framePoint(def, orientationOf(object), { x: (part.x + mm.x) / MM_PER_CELL, y: (part.y + mm.y) / MM_PER_CELL })
     return onScreen({ x: object.x + cell.x * GRID, y: object.y + cell.y * GRID })
   }
-  return { host, field: field.current!, cellPx: scale * GRID, at, now, onScreen, state: (id: string) => now().parts[`B:${id}`] }
+  return { host, field: field.current!, cellPx: scaleNow() * GRID, scale: scaleNow, replace, zoomTo, centre, at, now, onScreen, state: (id: string) => now().parts[`B:${id}`] }
 }

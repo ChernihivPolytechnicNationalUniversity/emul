@@ -17,7 +17,7 @@ const fieldsOf = ({ list, kind, stored }: Item) => {
 const wiring = "names the part of the circuit it reads or drives"
 const behaviour = {
   "ChipResistor.bind": wiring, "DcConnector.bind": wiring, "DisplayPanel.bind": wiring, "PushEncoder.bind": wiring, "PushEncoder.push": wiring,
-  "Trimmer.bind": wiring, "ZeroOhmLink.bind": wiring, "Jumper.posts": wiring,
+  "Trimmer.bind": wiring, "ZeroOhmLink.bind": wiring, "ZeroOhmSelector.bind": wiring, "Jumper.posts": wiring,
   "BoardText.block": "joins lines that fade together",
   "PinHeader.numbers": "the View menu prints them outside the board",
   "PushEncoder.detents": "sets how far one step turns the shaft",

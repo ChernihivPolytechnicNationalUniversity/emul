@@ -2,7 +2,7 @@ import * as React from "react"
 import { FlameIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { bodyCentre, drawnBody, objectRect, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
-import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/schematic/fields"
+import { drawnReach, drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/schematic/fields"
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
@@ -19,7 +19,7 @@ import type { BoardLayout } from "@/schematic/boards/model"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { BoardFace } from "./board/BoardFace"
-import { useBandedScale, useLivePaint, useLiveScale, useNamesReady } from "./board/board-scale"
+import { useBandedScale, useLivePaint, useLiveScale, useNamesReady, useOutOfSight } from "./board/board-scale"
 import { lampsOf, usePartStates } from "./board/live-board"
 import { formatSI } from "@/sim/units"
 import { fixedText } from "./symbol-raster"
@@ -245,6 +245,7 @@ function BoardView({ def, layout, ...view }: ComponentViewProps & { def: Compone
   const px = useBandedScale(boardScale)
   const names = useNamesReady(boardScale)
   const face = React.useRef<SVGGElement>(null)
+  useOutOfSight(face, live, drawnReach(object, grid, def))
   useLivePaint(face, boardScale, layout, def, !!mirror)
   return (
     <Frame {...view} def={def} damage={damage} unmirrored boost={detail.textBoost}>
@@ -670,7 +671,7 @@ function Part({
   }
 
   if (part.type === "led") {
-    const halo = GLOW_OPACITY * glowOf(level ?? (state.on ? 1 : 0))
+    const halo = GLOW_OPACITY * glowOf(level ?? 0)
     return visible(halo) ? <circle cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
   }
 

@@ -9,7 +9,7 @@ export const slideStops = ["A", "B", "C"] as const
 
 export type SlideCase = { width: number; height: number; positions: 2 | 3 }
 
-const travelMm = 2
+const endGapMm = .2
 const gripShare = .313
 const trackShare = .84
 const terminals = {
@@ -20,8 +20,8 @@ const terminals = {
 export const slidePins = (positions: SlideCase["positions"]) => 2 * terminals[positions].at.length
 
 export function slideOffset({ width, positions }: SlideCase, value: number) {
-  const room = (trackShare - gripShare) * width / (positions - 1)
-  return (value - (positions - 1) / 2) * Math.min(travelMm, room)
+  const travel = (trackShare - gripShare) * width - 2 * Math.min(endGapMm, .02 * width)
+  return (value / (positions - 1) - .5) * travel
 }
 
 const lastOf = ({ positions }: SlideCase) => positions - 1

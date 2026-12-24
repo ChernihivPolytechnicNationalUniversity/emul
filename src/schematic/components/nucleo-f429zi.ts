@@ -165,6 +165,8 @@ const pins: BoardPin[] = [
   ...header("CN10", "right", CN10_OUTER, CN10_INNER),
 ]
 
+const link = (id: string, joins: string, shipped = true): BoardPart => ({ type: "switch", id, label: `${id}: ${joins} (${shipped ? "closed" : "open"} as shipped)`, initial: shipped ? { on: true } : undefined })
+
 const parts: BoardPart[] = [
   { type: "led", id: "LD1", label: "LD1", color: "#22c55e", pin: "CN10-31", mcu: "PB0", printed: true },
   { type: "led", id: "LD2", label: "LD2", color: "#3b82f6", mcu: "PB7", printed: true },
@@ -175,19 +177,31 @@ const parts: BoardPart[] = [
   { type: "usb", id: "CN13", label: "CN13 OTG", side: "bottom", connector: "micro-ab", mouth: 1.09, initial: { on: false } },
   { type: "led", id: "LD7", label: "LD7", color: "#ef4444", printed: true },
   { type: "led", id: "LD8", label: "LD8", color: "#22c55e", printed: true },
+  link("SB2", "+3V3 ↔ +3V3_PER, the supply of LD7 and LD8"),
+  link("SB3", "the 3.3 V regulator's output ↔ +3V3"),
+  link("SB5", "PD8 (USART3_TX) ↔ the ST-LINK's RX"),
+  link("SB6", "PD9 (USART3_RX) ↔ the ST-LINK's TX"),
+  link("SB10", "PF10 ↔ D28", false),
+  link("SB11", "PA1 ↔ D72", false),
+  link("SB12", "VDD ↔ AVDD and VREF+"),
+  link("SB14", "PF5 ↔ D29", false),
+  link("SB15", "PF3 ↔ D30", false),
 ]
 
 // --- electrical model ---------------------------------------------------------
 
 /** Header pins per MCU pin. Two header pins on one MCU pin (D11/D71, D31/D56) share one driver. */
 const byMcu = new Map<string, string[]>()
-for (const p of pins) if (p.mcu && p.mcu !== "NRST") byMcu.set(p.mcu, [...(byMcu.get(p.mcu) ?? []), p.id])
+for (const p of pins) if (p.mcu && p.mcu !== "NRST" && !p.hostSerial) byMcu.set(p.mcu, [...(byMcu.get(p.mcu) ?? []), p.id])
 
 /** Every GND and AGND header pin is the same ground pour. */
 const gndPins = pins.filter((p) => p.kind === "gnd").map((p) => p.id)
 const GND = gndPins[0]
 const V5 = "CN8-9"
 const V3V3 = "CN8-7"
+const V3V3_PER = "$3v3per"
+const AVDD = "CN10-1"
+const nodeOf = (mcu: string) => byMcu.get(mcu)![0]
 const NRST = "CN8-5"
 /** CN13 pin 1, the USB_VBUS net of MB1137 sheet 4 (U12's OUT, C54, R35, R68). */
 const OTG_VBUS = "$otgvbus"
@@ -219,10 +233,19 @@ const model: ModelElement[] = [
   { kind: "REG", in: "$usbsw", out: "$5v", gnd: GND, value: 5, dropout: 0, imax: 0.5 },
   { kind: "REG", in: "CN8-15", out: "$5v", gnd: GND, value: 5, dropout: 1.1, imax: 0.8 },
   { kind: "R", a: "$5v", b: V5, value: 0.02 },
-  { kind: "REG", in: "$5v", out: "$3v3", gnd: GND, value: 3.3, dropout: 0.2, imax: 0.65 },
+  { kind: "REG", in: "$5v", out: "$u6out", gnd: GND, value: 3.3, dropout: 0.2, imax: 0.65 },
+  { kind: "SW", a: "$u6out", b: "$3v3", part: "SB3", closed: "on" },
   { kind: "R", a: "$3v3", b: V3V3, value: 0.02 },
-  // IOREF, AVDD and AREF all sit on the 3.3 V rail.
-  { kind: "SHORT", nodes: [V3V3, "CN8-3", "CN10-1", "CN7-6"] },
+  { kind: "SHORT", nodes: [V3V3, "CN8-3"] },
+  { kind: "SHORT", nodes: [AVDD, "CN7-6"] },
+  { kind: "SW", a: V3V3, b: AVDD, part: "SB12", closed: "on" },
+  { kind: "SW", a: V3V3, b: V3V3_PER, part: "SB2", closed: "on" },
+  { kind: "SW", a: "$PD8", b: "VCP-TX", part: "SB5", closed: "on" },
+  { kind: "SW", a: "$PD9", b: "VCP-RX", part: "SB6", closed: "on" },
+  { kind: "SW", a: nodeOf("PF10"), b: nodeOf("PD13"), part: "SB10", closed: "on" },
+  { kind: "SW", a: "$PA1", b: "CN9-13", part: "SB11", closed: "on" },
+  { kind: "SW", a: nodeOf("PF5"), b: nodeOf("PD12"), part: "SB14", closed: "on" },
+  { kind: "SW", a: nodeOf("PF3"), b: nodeOf("PD11"), part: "SB15", closed: "on" },
   // The ST-LINK/V2-1's virtual COM port (UM1974: USART3 on PD8/PD9 through closed solder
   // bridges): its TX drives PD9 from the 3.3 V the ST-LINK makes out of CN1's USB, so it is there
   // only with the cable in. The loop drives it with what the PC sends.
@@ -255,15 +278,15 @@ const model: ModelElement[] = [
   // U12's open-drain FAULT, held up by R71 47 kΩ, reaches PG7 through SB185 and JP4 (both fitted);
   // LD7 (red) and R61 620 Ω hang from +3V3_PER (+3V3 through SB2) onto it, lit only while FAULT
   // pulls low. FAULT asserts on over-current in host mode, which emul does not model: it stays high.
-  { kind: "R", a: V3V3, b: "$PG7", value: 47e3, label: "R71" },
-  { kind: "R", a: V3V3, b: "$ld7a", value: 620, label: "R61" },
+  { kind: "R", a: V3V3_PER, b: "$PG7", value: 47e3, label: "R71" },
+  { kind: "R", a: V3V3_PER, b: "$ld7a", value: 620, label: "R61" },
   { kind: "D", anode: "$ld7a", cathode: "$PG7", vf: LED_COLORS.red.vf, part: "LD7" },
   // LD8 (green): VBUS through R68 47 kΩ / R69 22 kΩ turns T2 on, which sinks LD8 and R64 330 Ω
   // from +3V3_PER — VBUS from a PC or from U12 alike.
   { kind: "R", a: OTG_VBUS, b: "$t2b", value: 47e3, label: "R68" },
   { kind: "R", a: "$t2b", b: GND, value: 22e3, label: "R69" },
   { kind: "Q", polarity: "npn", b: "$t2b", c: "$ld8k", e: GND, beta: T2_BETA },
-  { kind: "R", a: V3V3, b: "$ld8a", value: 330, label: "R64" },
+  { kind: "R", a: V3V3_PER, b: "$ld8a", value: 330, label: "R64" },
   { kind: "D", anode: "$ld8a", cathode: "$ld8k", vf: LED_COLORS.green.vf, part: "LD8" },
   // VBUS sensing: USB_VBUS through R35 10 kΩ and SB127 (fitted) to PA9, so PA9 sees VBUS itself
   // (the pad draws next to nothing). ID goes to PA10 through SB125; a Micro-B plug leaves it open.
@@ -279,7 +302,7 @@ const model: ModelElement[] = [
   ...[...byMcu.values()].filter((ids) => ids.length > 1).map((ids): Element => ({ kind: "SHORT", nodes: ids })),
   // The MCU itself: supply load, NRST pull-up, and a GPIO driver behind every header pin
   // and every internal pin (LEDs, button), with the datasheet ratings.
-  ...mcuModel(STM32F429ZI, { vdd: "$3v3", gnd: GND, nrst: NRST, pads: ["$PB7", "$PB14", "$PC13", "$PA9", "$PA10", "$PA11", "$PA12", "$PG6", "$PG7", ...[...byMcu.values()].map((ids) => ids[0])] }),
+  ...mcuModel(STM32F429ZI, { vdd: "$3v3", gnd: GND, nrst: NRST, pads: ["$PD8", "$PD9", "$PA1", "$PB7", "$PB14", "$PC13", "$PA9", "$PA10", "$PA11", "$PA12", "$PG6", "$PG7", ...[...byMcu.values()].map((ids) => ids[0])] }),
 ]
 
 export const nucleoF429zi: ComponentDef = boardDef(layout, {
@@ -300,7 +323,7 @@ export const nucleoF429zi: ComponentDef = boardDef(layout, {
     CN10: vertical(count(1, 33, 2), count(2, 34, 2)),
   },
   soon: [
-    "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "CN14 Ethernet",
+    "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "CN14 Ethernet", "SB4 to CN11", "SB7 to CN12", "SB8 to X3", "SB9 to X3", "SB13 Ethernet", "SB16 Ethernet", "SB17 Ethernet",
     "JP4 OTG", "JP6", "JP7",
   ],
   pins,
@@ -311,6 +334,8 @@ export const nucleoF429zi: ComponentDef = boardDef(layout, {
   chip: STM32F429ZI.id,
   mcuPower: V3V3,
   mcuReset: NRST,
+  mcuVref: AVDD,
+  mcuVdda: AVDD,
   // X3 (HSE crystal) is not fitted: the ST-LINK's MCO feeds 8 MHz into OSC_IN (SB149 closed),
   // so HSE works in bypass only. X2 is the 32.768 kHz LSE crystal (UM1974 §6.7).
   mcuClocks: { hse: { hz: 8e6, kind: "clock", startup: 0 }, lse: { hz: 32768, kind: "crystal", startup: 2 } },

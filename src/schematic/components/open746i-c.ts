@@ -234,7 +234,7 @@ const ULPI_EVEN: Row[] = [[2, "3V3"], [4, "GND"], [6, "STP", "PC0", "ULPI_STP"],
 const FMC_ODD: Row[] = [[1, "3V3"], [3, "GND"], [5, "D0", "PD14", "FMC_D0"], [7, "D1", "PD15", "FMC_D1"], [9, "D2", "PD0", "FMC_D2"], [11, "D3", "PD1", "FMC_D3"], [13, "D4", "PE7", "FMC_D4"], [15, "D5", "PE8", "FMC_D5"], [17, "D6", "PE9", "FMC_D6"], [19, "D7", "PE10", "FMC_D7"]]
 const FMC_EVEN: Row[] = [[2, "3V3"], [4, "GND"], [6, "NCE", "PG9", "FMC_NCE"], [8, "NOE", "PD4", "FMC_NOE", undefined, "Shared with joystick C (JMP4)"], [10, "NWE", "PD5", "FMC_NWE", undefined, "Shared with joystick D (JMP4)"], [12, "NWT", "PD6", "FMC_NWAIT"], [14, "ALE", "PD12", "FMC_A17"], [16, "CLE", "PD11", "FMC_A16"], [18, "NC"], [20, "NC"]]
 /** P15, the 40-pin FFC for the 7" LCD (schematic page 3); the LCD component mirrors it pin for pin. */
-const CN2: Row[] = [[1, "NC"], [2, "IOREF", undefined, "IOREF", "3.3 V"], [3, "NRST", "NRST", "RESET"], [4, "3V3"], [5, "5V"], [6, "GND"], [7, "GND"], [8, "VIN", undefined, "5Vin", undefined, "Not connected: the VIN JMP is the footprint of R9, a 0 Ω resistor to 5Vin (the board's S2 output ahead of the module's SW1) that the lab's boards do not fit, and no jumper goes there"]]
+const CN2: Row[] = [[1, "NC"], [2, "IOREF", undefined, "IOREF", "3.3 V"], [3, "NRST", "NRST", "RESET"], [4, "3V3"], [5, "5V"], [6, "GND"], [7, "GND"], [8, "VIN", undefined, "5Vin", undefined, "Not connected until R9 is soldered: the VIN JMP footprint to 5Vin ships empty"]]
 const CN3: Row[] = [
   [1, "A0", "PA0", "ADC", "ADC123_IN0", "Also the WAKEUP button (JMP6)"],
   [2, "A1", "PC13", "I/O", undefined, "Through the 0 Ω H6 (PF10 by moving it); no ADC on PC13; SDMMC card detect through JMP1"],
@@ -404,6 +404,18 @@ const DC = dcSupply({ side: "top", connector: "dc35135", mouth: 0.2, socket: { w
 const RED = "#ef4444"
 const post = (id: string, label: string, fitted = true): BoardPart => ({ type: "switch", id, label, initial: fitted ? { on: true } : undefined })
 
+const ARDUINO_SELECTORS = [
+  { id: "H6", name: "A1", pins: ["CN3-2"], shipped: "PC13", moved: "PF10" },
+  { id: "H7", name: "D2", pins: ["CN4-3"], shipped: "PH4", moved: "PG6" },
+  { id: "H8", name: "D4", pins: ["CN4-5"], shipped: "PB2", moved: "PG7" },
+  { id: "H9", name: "D6", pins: ["CN4-7"], shipped: "PB7", moved: "PH6" },
+  { id: "H10", name: "D8", pins: ["CN1-1"], shipped: "PI8", moved: "PI2" },
+  { id: "H11", name: "D10", pins: ["CN1-3"], shipped: "PB12", moved: "PI0" },
+  { id: "H12", name: "D13", pins: ["CN1-6", "CN5-3"], shipped: "PB13", moved: "PI1" },
+] as const
+const STRIPS = new Set(["P18", "P19", "P20", "P21"])
+const stripPin = (mcu: string) => pins.find((p) => p.mcu === mcu && STRIPS.has(p.connector!))!.id
+
 const parts: BoardPart[] = [
   DC.part,
   { type: "usb", id: "USB", label: "USART1 USB", side: "top", connector: "micro-b", mouth: 1.6, initial: { on: true } },
@@ -424,14 +436,16 @@ const parts: BoardPart[] = [
   post("JMP5_A4", "JMP5 4-6: Arduino A4 ↔ PF7 (fitted as shipped)"),
   post("JMP5_A5_PB8", "JMP5 1-3: Arduino A5 ↔ PB8 (empty as shipped)", false),
   post("JMP5_A4_PB9", "JMP5 2-4: Arduino A4 ↔ PB9 (empty as shipped)", false),
+  ...ARDUINO_SELECTORS.map(({ id, name, shipped, moved }) => post(id, `${id}: Arduino ${name} ↔ ${shipped} (on, as shipped) or ${moved} (off)`)),
+  post("R9", "R9: Arduino VIN ↔ 5Vin (empty as shipped)", false),
   { type: "switch", id: "BOOT", label: "BOOT: SYSTEM (on: the ST bootloader, for flashing; the board starts here) or FLASH (off: user firmware from reset)", pin: "BOOT0", initial: { on: true } },
   { type: "led", id: "PWR", label: "PWR", color: RED, printed: true },
   { type: "led", id: "RXLED", label: "RX", color: RED, printed: true },
   { type: "led", id: "TXLED", label: "TX", color: RED, printed: true },
   { type: "led", id: "LED1", label: "LED1", color: RED, printed: true, pin: "P3-6", mcu: "PB6" },
-  { type: "led", id: "LED2", label: "LED2", color: RED, printed: true, pin: "CN4-7", mcu: "PB7" },
-  { type: "led", id: "LED3", label: "LED3", color: RED, printed: true, pin: "CN4-3", mcu: "PH4" },
-  { type: "led", id: "LED4", label: "LED4", color: RED, printed: true, pin: "CN1-1", mcu: "PI8" },
+  { type: "led", id: "LED2", label: "LED2", color: RED, printed: true, pin: stripPin("PB7"), mcu: "PB7" },
+  { type: "led", id: "LED3", label: "LED3", color: RED, printed: true, pin: stripPin("PH4"), mcu: "PH4" },
+  { type: "led", id: "LED4", label: "LED4", color: RED, printed: true, pin: stripPin("PI8"), mcu: "PI8" },
   { type: "led", id: "MPWR", label: "PWR LED", color: RED, printed: true },
   { type: "led", id: "MVBUS", label: "VBUS LED", color: RED, printed: true },
   { type: "button", id: "JOY_A", label: "A", mcu: "PG2", pin: "P20-14", printed: true },
@@ -446,7 +460,7 @@ const parts: BoardPart[] = [
 
 // --- electrical model ---------------------------------------------------------
 
-const BEHIND_A_JUMPER = new Set([...USART1_BRIDGE_SIDE.map(([id]) => id), "CN3-5", "CN3-6"])
+const BEHIND_A_JUMPER = new Set([...USART1_BRIDGE_SIDE.map(([id]) => id), "CN3-5", "CN3-6", ...ARDUINO_SELECTORS.flatMap(({ pins }) => pins)])
 /** Header pins per MCU pin: one driver per pad however many headers reach it. */
 const byMcu = new Map<string, string[]>()
 for (const p of pins) if (p.mcu && !BEHIND_A_JUMPER.has(p.id)) byMcu.set(p.mcu, [...(byMcu.get(p.mcu) ?? []), p.id])
@@ -543,6 +557,12 @@ const arduinoJumpers: Element[] = [
   { kind: "SW", a: "CN3-6", b: nodeOf("PB8"), part: "JMP5_A5_PB8", closed: "on" },
 ]
 
+const arduinoSelectors: Element[] = ARDUINO_SELECTORS.flatMap(({ id, pins: [pin, ...same], shipped, moved }): Element[] => [
+  { kind: "SW", a: pin, b: nodeOf(shipped), part: id, closed: "on" },
+  { kind: "SW", a: pin, b: nodeOf(moved), part: id, closed: "off" },
+  ...(same.length ? [{ kind: "SHORT", nodes: [pin, ...same] } satisfies Element] : []),
+])
+
 const model: Element[] = [
   ...DC.model,
   { kind: "SHORT", nodes: gndPins },
@@ -601,6 +621,8 @@ const model: Element[] = [
   { kind: "R", a: "$k1", b: GND, value: 10e3 },
   { kind: "SW", a: "$k1", b: "$3v3", part: "WAKEUP", closed: "pressed" },
   ...arduinoJumpers,
+  ...arduinoSelectors,
+  { kind: "SW", a: "CN2-8", b: "$5vin", part: "R9", closed: "on" },
   { kind: "SW", a: "VBAT", b: "$3v3", part: "VBATJ", closed: "on" },
   { kind: "SW", a: "VREF+", b: "$3v3", part: "VREFJ", closed: "on" },
   ...[...byMcu.values()].filter((ids) => ids.length > 1).map((ids): Element => ({ kind: "SHORT", nodes: ids })),

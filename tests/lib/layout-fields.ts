@@ -30,11 +30,11 @@ export function itemsOf(layouts: Readonly<Record<string, BoardLayout>>): Item[] 
   })
 }
 
-export const drawOn = (layouts: Readonly<Record<string, BoardLayout>>, px: number): Draw => ({ board, list }, stored) => {
+export const drawOn = (layouts: Readonly<Record<string, BoardLayout>>, px: number): Draw => ({ board, list, kind }, stored) => {
   const { daughter, ...layout } = layouts[board]
   void daughter
   const alone = { ...layout, parts: [], print: [], soon: [], modelPrint: undefined, [list]: [stored] } as unknown as BoardLayout
-  return renderToStaticMarkup(createElement(BoardFace, { layout: alone, source: sourceFor(layout.models[0]), rotation: 0, px, focus: false, states: {} }))
+  return renderToStaticMarkup(createElement(BoardFace, { layout: alone, source: sourceFor(layout.models[0]), rotation: 0, px, focus: false, states: kind === "ZeroOhmLink" ? { [String(stored.bind)]: { on: true } } : {} }))
 }
 
 const isObject = (value: unknown): value is Stored => !!value && typeof value === "object" && !Array.isArray(value)

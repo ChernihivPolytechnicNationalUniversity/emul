@@ -146,10 +146,11 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
       measure()
       viewPublishedAt.current = null
       publishView(current.current, false)
+      live.show(current.current, size.current, raf.current !== 0)
     })
     observer.observe(container)
     return () => observer.disconnect()
-  }, [measure, publishView])
+  }, [measure, publishView, live])
 
   const follow = React.useCallback(() => {
     if (raf.current) return

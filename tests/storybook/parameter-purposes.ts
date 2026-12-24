@@ -5,7 +5,6 @@ export const covered: Record<string, readonly string[]> = {
   color: ["color", "capColor"],
   label: ["showLabel", "caption", "labelSize", "side", "gap", "offset", "labelAngle"],
   print: ["showPrint", "showZero", "first", "second", "printX", "printY", "printScale", "printAngle"],
-  value: ["initial"],
   links: ["fitted"],
   width: ["package"],
   length: ["package", "lengthMm", "widthMm"],
@@ -31,6 +30,7 @@ export const covered: Record<string, readonly string[]> = {
 const given = "the board or the field supplies it"
 const view = "changes the view of the page, not the part"
 const example = "chooses what the page demonstrates, a board takes it from its circuit"
+const circuit = "the circuit of the board keeps the state of the link"
 const toggle = "a layout leaves the print out instead"
 const catalogue = "a board takes the pinout and its print from the header catalogue"
 const shape = "the socket type of the circuit fixes it"
@@ -46,7 +46,7 @@ export const reasons: Reasons = {
     "BoardText.block": "joins the lines of one name, the page shows one line",
   },
   "field no board uses": {
-    angle: shared, color: shared, label: shared, mirror: shared, print: shared, bind: shared,
+    angle: shared, color: shared, label: shared, mirror: shared, print: shared,
     "PinHeader.caption": "library option for a header with a printed name of its own",
     "BoardText.inverse": "library option for print on a filled plate",
   },
@@ -54,6 +54,7 @@ export const reasons: Reasons = {
     zoom: view, tier: view, viewRotation: view, rotation: view, "PinHeader.mirror": view,
     hold: example, position: example, contact: example, contactPost: example, kind: example, state: example,
     active: example, current: example, vf: example, "Pin.color": example, "UsbConnector.initial": example, "DcConnector.initial": example,
+    "SolderBridge.initial": circuit, "ZeroOhmLink.initial": circuit, "ZeroOhmSelector.initial": circuit,
     "DisplayPanel.showScreen": example, "DisplayPanel.upper": example, "DisplayPanel.lower": example,
     "AddressableLed.showCorner": "boards always show the corner mark",
     "AddressableLed.red": example, "AddressableLed.green": example, "AddressableLed.blue": example,

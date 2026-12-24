@@ -28,6 +28,14 @@ export function useLiveScale(live: LiveView | undefined, area: Rect, grid: numbe
   }, [live, x, y, w, h, grid])
 }
 
+export function useOutOfSight(node: RefObject<Element | null>, live: LiveView | undefined, { x, y, w, h }: Rect) {
+  useLayoutEffect(() => {
+    const body = node.current?.closest("[data-body]")
+    if (!live || !body) return
+    return live.watch({ x, y, w, h }, (inSight) => body.toggleAttribute("data-out-of-sight", !inSight))
+  }, [node, live, x, y, w, h])
+}
+
 const band = (px: number) => `${scaleStep(px)}|${contactLabelsShown(cellPixels(px))}|${indicatorLabelShown(cellPixels(px))}`
 
 const still = () => () => {}

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { coveredAsShipped } from "@/schematic/covered-posts"
 import { objectIndex, objectRect, snap } from "@/schematic/geometry"
 import { getDef, getDefsVersion, getMeta, subscribeDefs } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
@@ -89,7 +90,7 @@ export function PlacementGhost({ defId, at, grid, scale, detail, sim, colorOf, r
     const view = { x: box.x - grid, y: box.y - grid, w: box.w + 2 * grid, h: box.h + 2 * grid }
     return (
       <div data-slot="placement-ghost" className="pointer-events-none absolute top-0 left-0 opacity-60">
-        <FieldCanvas objects={[object]} routes={NO_ROUTES} view={view} grid={grid} scale={scale} colorOf={colorOf} raster={raster} />
+        <FieldCanvas objects={[object]} routes={NO_ROUTES} view={view} grid={grid} scale={scale} colorOf={colorOf} raster={raster} covered={coveredAsShipped(object)} />
       </div>
     )
   }
@@ -120,7 +121,7 @@ export function PartDrawing({ object, grid, detail, sim, showPinNumbers }: { sho
           onPartChange={ignore}
         />
       </div>
-      <PinLayer showPinNumbers={showPinNumbers} objects={[object]} grid={grid} detail={detail} connected={unconnected} contacts={NO_CONTACTS} selected={NOTHING} onPinPointerDown={ignore} onPinPointerMove={ignore} onPinPointerUp={ignore} />
+      <PinLayer showPinNumbers={showPinNumbers} objects={[object]} grid={grid} detail={detail} connected={unconnected} contacts={NO_CONTACTS} covered={coveredAsShipped(object)} selected={NOTHING} onPinPointerDown={ignore} onPinPointerMove={ignore} onPinPointerUp={ignore} />
     </div>
   )
 }

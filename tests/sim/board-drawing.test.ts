@@ -152,8 +152,8 @@ const changed: Record<string,(now: never) => unknown> = {
 const structural = new Set(["ref","kind","x","y","bind","push","links","posts","numbers","pattern","package","layout","form"])
 
 function deadFields(layout: BoardLayout, placed: Placement) {
-  const part = placed.kind === "ZeroOhmLink" && placed.print ? { ...placed,value: true } as Placement : placed
-  const turned = placed.kind === "PushEncoder" ? { [placed.bind]: { turns: 1,pressed: false } } : {}
+  const part = placed
+  const turned = placed.kind === "PushEncoder" ? { [placed.bind]: { turns: 1,pressed: false } } : placed.kind === "ZeroOhmLink" ? { [placed.bind]: { on: true } } : {}
   const only = (p: Placement) => draw({ ...layout,parts: [p],soon: [],print: [],daughter: undefined },60,false,0,turned)
   const before = only(part)
   const dead: string[] = []

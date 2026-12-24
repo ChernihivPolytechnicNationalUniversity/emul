@@ -124,6 +124,7 @@ import { GhostLayer, LoadingGhost, PlacementGhost, type Ghost } from "./GhostLay
 import { MoveDrag, planMove } from "./move-drag"
 import { ContactPreview } from "./contact-preview"
 import { contactsAfterMove } from "@/schematic/contacts"
+import { coveredPins, POST_COVERED, type EditRefusal } from "@/schematic/covered-posts"
 import { WireFlow } from "./wire-flow"
 import { ZoomControls } from "./ZoomControls"
 import { useMeasure, MAX_HELD, PROBE_ID, type ProbePoint } from "./use-measure"
@@ -573,6 +574,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setBusVersion(busSession.version)
     setSimRunning(true)
   })
+  const coveredKeys = React.useMemo(() => coveredPins(sch.doc).join("\n"), [sch.doc])
+  const covered = React.useMemo<ReadonlySet<string>>(() => new Set(coveredKeys ? coveredKeys.split("\n") : []), [coveredKeys])
   const index = committedField.index
   const wireById = wiring.segmentsById
   const runById = wiring.runById
@@ -728,6 +731,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       await everythingShown()
     }
   }, [everythingShown])
+  const refuseEdit = ({ refused }: EditRefusal, otherwise: typeof POST_COVERED) => {
+    const text = refused === "covered" ? POST_COVERED : otherwise
+    toast.error(text.title, { description: text.why })
+  }
   const pasteFree = useEvent((saved: Clip, dx: number, dy: number) =>
     inOrder(defIds(saved), () => {
       const shifted = (clip: Clip, at: Point) => clip.wires.map((s) => ({ a: { x: s.a.x + at.x, y: s.a.y + at.y }, b: { x: s.b.x + at.x, y: s.b.y + at.y } }))
@@ -736,7 +743,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         toast.error(PASTE_REFUSED.title, { description: PASTE_REFUSED.why })
         return
       }
-      if (!pasteClip(c, at.x, at.y, () => toast.error(PASTE_REFUSED.title, { description: PASTE_REFUSED.why }))) return
+      if (!pasteClip(c, at.x, at.y, (refusal) => refuseEdit(refusal, PASTE_REFUSED))) return
       revealPlaced(c.objects, snap(at.x, grid), snap(at.y, grid))
     }),
   )
@@ -745,7 +752,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (!def) return sch.add(defId, center)
     const probe: PlacedObject = { id: "placing", def: defId, x: snap(center.x - (def.width * grid) / 2, grid), y: snap(center.y - (def.height * grid) / 2, grid) }
     const at = freeSpot(scene(), [probe])
-    const added = sch.add(defId, { x: center.x + at.x, y: center.y + at.y }, { onRefused: () => toast.error(DRAG_REFUSED.title, { description: DRAG_REFUSED.why }) })
+    const added = sch.add(defId, { x: center.x + at.x, y: center.y + at.y }, { onRefused: (refusal) => refuseEdit(refusal, DRAG_REFUSED) })
     if (added) revealPlaced([added], 0, 0)
     return added
   })
@@ -773,7 +780,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (!more) onArmedChange?.(null)
     lastPress.current = null
     whenLoaded(defId, at, () => {
-      const added = sch.add(defId, at, { suppressSplice, onRefused: () => toast.error(DRAG_REFUSED.title, { description: DRAG_REFUSED.why }) })
+      const added = sch.add(defId, at, { suppressSplice, onRefused: (refusal) => refuseEdit(refusal, DRAG_REFUSED) })
       if (!added) return
       sch.selectObject(added.id)
       placed(defId)
@@ -895,7 +902,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
   const reportLanding = useEvent((landed: Landed, gesture: "drop" | "turn" | "wire" = "drop") => {
     if (landed.refused) {
-      const text = landed.crowded ? TURN_CROWDED : landed.refused.length ? { drop: DRAG_REFUSED, turn: TURN_REFUSED, wire: WIRE_MOVE_REFUSED }[gesture] : WIRES_REFUSED
+      const text = landed.crowded ? TURN_CROWDED : landed.refused.some((c) => c.reason === "covered") ? POST_COVERED : landed.refused.length ? { drop: DRAG_REFUSED, turn: TURN_REFUSED, wire: WIRE_MOVE_REFUSED }[gesture] : WIRES_REFUSED
       toast.error(text.title, { description: text.why })
     }
     if (!landed.unlaid.length) return
@@ -1433,7 +1440,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       if (pin) return { kind: "pin", key, at: pin.at }
     }
     const on = under?.kind === "wire" ? pressOnWire(under.id, world) : null
-    return drawEndAt(wiring, on ?? snapPoint(world))
+    return drawEndAt(wiring, on ?? snapPoint(world), covered)
   }
 
   const reachOfEnd = (end: Point) => {
@@ -1487,7 +1494,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const backUnder = (clientX: number, clientY: number): Point | null => (pending ? backAlong(pending.d, toWorld(clientX, clientY), backReach(), grid) : null)
   const drawTargetUnder = (clientX: number, clientY: number): DrawEnd => {
     const back = backUnder(clientX, clientY)
-    return back ? drawEndAt(wiring, back) : endUnder(clientX, clientY)
+    return back ? drawEndAt(wiring, back, covered) : endUnder(clientX, clientY)
   }
 
   const refuse = (refusal: DrawRefusal) => {
@@ -2882,9 +2889,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 e.stopPropagation()
                 releaseDrawing(e.clientX, e.clientY)
               } else if (!pending && !armed && !measure.active && !spaceHeld && (wireArmed || tool === "wire")) {
+                const under = endUnder(e.clientX, e.clientY)
+                if (wiring.sheet.pinsAt(under.at).some((pin) => covered.has(pin.key))) return
                 e.stopPropagation()
                 setWireArmed(null)
-                startAt(endUnder(e.clientX, e.clientY), "click")
+                startAt(under, "click")
               }
             }}
             onPointerDown={onPointerDown}
@@ -2924,9 +2933,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               </svg>
               {detail.canvas ? (
                 <>
-                  <FieldCanvas objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
+                  <FieldCanvas objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
                   <div ref={dragLayerRef} data-slot="field-drag-layer" className="pointer-events-none absolute top-0 left-0">
-                    {lifted.size > 0 && <FieldCanvas objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
+                    {lifted.size > 0 && <FieldCanvas objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
                   </div>
                 </>
               ) : (
@@ -2981,6 +2990,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 detail={detail}
                 connected={nets.connected}
                 contacts={nets.contacts}
+                covered={covered}
                 selected={sch.selectedObjects}
                 sheeted={onSheet}
                 routes={visibleRoutes}

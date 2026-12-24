@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent } from "react"
 import { flushSync } from "react-dom"
 import { boardLayoutOf } from "@/schematic/boards/seal"
-import { isWired } from "@/schematic/boards/controls"
+import { isControl } from "@/schematic/boards/controls"
 import { partBoxes } from "@/schematic/boards/focus"
 import { inFrame } from "@/schematic/boards/layout"
 import { bodyBounds } from "@/schematic/body"
@@ -27,7 +27,7 @@ function controlBoxes(def: ComponentDef): readonly Box[] {
   if (known) return known
   const layout = boardLayoutOf(def)
   const boxes = layout
-    ? inFrame(layout).filter((part) => isWired(part)).flatMap((part) => partBoxes(part, def).map((box) => {
+    ? inFrame(layout).filter((part) => isControl(part)).flatMap((part) => partBoxes(part, def).map((box) => {
         const { width, height } = rotatedSize(box.width, box.height, box.angle)
         return { x: (box.x - width / 2) / MM_PER_CELL, y: (box.y - height / 2) / MM_PER_CELL, w: width / MM_PER_CELL, h: height / MM_PER_CELL }
       }))

@@ -87,8 +87,8 @@ describe("S2, SW1 and BOOT are changeovers (Open746I-C schematic page 1; Core746
     expect(s2.map((e) => [e.a, e.closed]).sort()).toEqual([["$5vdc", "on"], ["$u5vlim", "off"]])
   })
 
-  it("nothing else on the board is a changeover", () => {
-    expect(board.parts.filter((p) => p.type === "switch" && p.throws).map((p) => p.id).sort()).toEqual(["BOOT", "S2", "SW1"])
+  it("nothing else on the board is a changeover but the seven Arduino selectors H6 to H12", () => {
+    expect(board.parts.filter((p) => p.type === "switch" && p.throws).map((p) => p.id).sort()).toEqual(["BOOT", "H10", "H11", "H12", "H6", "H7", "H8", "H9", "S2", "SW1"])
   })
 })
 
@@ -98,10 +98,10 @@ describe("JMP1 is a 0 Ω resistor soldered on the board, not a jumper (the lab's
     for (const words of [/0 Ω/, /Header 2/, /not a jumper/]) expect(part("JMP1").label).toMatch(words)
   })
 
-  it("SDMMC's CD pin is PC13 itself, as Arduino A1 is through H6, with no switch between them in the model", () => {
+  it("SDMMC's CD pin is PC13 itself with no switch between them in the model", () => {
     expect(pin("P6-9")).toMatchObject({ mcu: "PC13", kind: "digital" })
     const shorts = model.filter((e): e is Extract<Element, { kind: "SHORT" }> => e.kind === "SHORT")
-    expect(shorts.some((e) => ["P6-9", "P18-6", "CN3-2"].every((id) => e.nodes.includes(id)))).toBe(true)
+    expect(shorts.some((e) => ["P6-9", "P18-6"].every((id) => e.nodes.includes(id)))).toBe(true)
     expect(model.some((e) => e.kind === "SW" && e.part === "JMP1")).toBe(false)
   })
 })

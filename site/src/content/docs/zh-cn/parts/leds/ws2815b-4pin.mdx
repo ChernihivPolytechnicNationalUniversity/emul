@@ -30,7 +30,7 @@ RGB 灯珠按**绿、红、蓝**的顺序取走三个字节。RGBW 灯珠还要�
 
 ## 在仿真器中
 
-**目前没有可供核实的 4 脚型号数据手册。** [RGB 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2815b-v1-v1.pdf#page=2)和 [RGBW 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2815b-rgbw-v1-1.0.pdf#page=3)介绍的都是 6 脚型号。例如，RGBW 手册规定输入高电平至少为 3.0 V，εmul 中两款 4 脚模型的门限都是 2.7 V。连接实物前，请核对手中型号的引脚排列和额定值。
+**两款型号都有各自的中文数据手册。** [RGB 数据手册](https://datasheet.lcsc.com/datasheet/pdf/8390b96c041eade331a09e9d9587752c.pdf?productCode=C42417620#page=2)和 [RGBW 数据手册](https://atta.szlcsc.com/upload/public/pdf/source/20241220/915E9BA431BA510859E675F486779C42.pdf#page=2)都是 2023-06-26 的 V1.0 版，由分销商立创商城（LCSC）提供。手册给出的四个引脚、9.5–13.5 V 供电、5.7 V 输入上限和 2.7 V 最低高电平与 εmul 所用的一致。*Part* 标签页目前仍写着没有找到手册。6 脚的 RGBW 型号不同，它的手册要求高电平至少为 3.0 V。
 
 选中灯珠，在 *Properties → Part* 中选择型号。两款灯珠的接线相同，每颗要接收的位数却不同。
 

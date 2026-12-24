@@ -31,9 +31,11 @@ function switchOf(source: ComponentDef, id: string) {
 
 export const switchStops = (source: ComponentDef, id: string) => switchOf(source,id).positions
 
-const restsBridged = (p: Placement) => p.kind === "SolderBridge" && p.pads === 3 && "bind" in p
+const restsBridged = (p: Placement) => p.kind === "SolderBridge" && p.pads === 3
 
-export const isWired = (p: Placement) => p.kind === "Joystick" || p.kind === "Jumper" || "bind" in p && !!p.bind
+const notTurnedByHand = new Set<Placement["kind"]>(["SmdLed","AddressableLed","Pin","ChipResistor"])
+
+export const isControl = (p: Placement) => p.kind === "Joystick" || p.kind === "Jumper" || "bind" in p && !!p.bind && !notTurnedByHand.has(p.kind)
 
 const stateId = (p: Placement) => "bind" in p && p.bind ? p.bind : p.ref
 
@@ -56,7 +58,6 @@ export function readControl(p: Placement, source: ComponentDef, states: PartStat
       return switchPosition(states[p.bind] ?? device.initial ?? {},positionCount(device))
     }
   }
-  if ("value" in p) return states[p.ref]?.on ?? !!p.value
   if (!("bind" in p) || !p.bind) return false
   return isOn(source,states,p.bind) !== restsBridged(p)
 }

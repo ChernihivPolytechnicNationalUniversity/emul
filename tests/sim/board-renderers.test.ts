@@ -44,7 +44,7 @@ const uses: [string,Partial<ComponentProps<typeof BoardFace>>][] = [
   ["still",{}],
   ["live",{ lamps,change: () => {},contacts: false }],
   ["mirrored",{ mirror: true,lamps,change: () => {} }],
-  ["prepared names",{ early: true,namesReachable: true,showcase: true,change: () => {} }],
+  ["prepared names",{ early: true,namesReachable: true,change: () => {} }],
 ]
 
 for (const [folder,key,layout] of faces) {

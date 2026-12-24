@@ -13,6 +13,7 @@ import type { BoardCard, BodyShape, ComponentDef, PartDef, PinDef, Point } from 
 import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
 import { joystickButtons } from "./controls"
 import { assemblyHeader } from "./headers"
+import { postedJumpers } from "./jumper-posts"
 import { cameFromReader, cells, changesOver, frameOrigin, inFrame, joystickReach, onCablePlate, postPins, type BoardLayout, type Placement } from "./layout"
 import { penetration, turnedBy } from "@/schematic/oriented-box"
 import { partBoxes } from "./focus"
@@ -202,7 +203,6 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
         break
       }
       case "SolderBridge": {
-        if (!("bind" in p)) break
         const pad = p.pads === 3 ? p.width/3 : p.width/4
         const [first,last] = [onBoard(p,-pad,0),onBoard(p,pad,0)]
         claim(p.bind,"switch",p.pads === 3 ? throwing(at,first,last) : span(first,last,p.bind))
@@ -231,9 +231,10 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
         if (color !== smdLedColors[p.color]) throw Error(`The colour of ${p.bind} differs from its LED`)
         break
       }
-      case "ChipResistor":
-      case "ZeroOhmLink": {
-        if (!("bind" in p) || p.bind === undefined) break
+      case "ZeroOhmLink": claim(p.bind,"switch",span(onBoard(p,-p.width/4,0),onBoard(p,p.width/4,0),p.bind)); break
+      case "ZeroOhmSelector": claim(p.bind,"switch",throwing(at,onBoard(p,p.width/3,0),onBoard(p,-p.width/3,0))); break
+      case "ChipResistor": {
+        if (p.bind === undefined) break
         const upright = (p.angle ?? 0)%180 !== 0
         const [w,h] = [cells(p.width),cells(p.height ?? p.width)]
         claim(p.bind,"link",{ ...at, w: upright ? h : w, h: upright ? w : h })
@@ -303,5 +304,5 @@ export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
   if (electrical.category === "boards" && !board) throw Error(spec.id+" needs its board card")
   const placed = { ...electrical, ...placeBoard(layout,spec), body: [], assembly: { headers: padsOf(spec,headers), ...printedNumbers(layout,spec) } }
   const reference: BodyShape[] = board ? [] : [{ type: "text", x: placed.width/2, y: Math.min(0,cells(-frameOrigin(layout).y))-.25, text: "{ref}", size: .3, muted: true }]
-  return sealBoard(withPadClasses({ ...placed, body: [...boardSilhouette(layout,placed),...reference] }),board,layout,spec,nameReach(layout))
+  return sealBoard(withPadClasses({ ...placed, body: [...boardSilhouette(layout,placed),...reference] }),board,layout,spec,nameReach(layout),(def) => postedJumpers(layout,def))
 }

@@ -44,9 +44,9 @@ export type Placement = Location & { angle?: number } & (
   | { kind: "Joystick" }
   | { kind: "SlideSwitch"; package: keyof typeof slideCases } & Bound & Labelled & Mirrored
   | { kind: "Jumper"; pattern: JumperPattern; links: string[]; posts?: string[]; postLabels?: string[]; postLabelSize?: number } & Labelled & Mirrored
-  | { kind: "SolderBridge"; pads: 2 | 3 } & (Bound | { value: boolean }) & Link
-  | { kind: "ZeroOhmLink"; } & ZeroPrinted & (Bound | { value: boolean }) & Omit<Link, "mirror">
-  | { kind: "ZeroOhmSelector"; value: boolean } & ZeroPrinted & Link
+  | { kind: "SolderBridge"; pads: 2 | 3 } & Bound & Link
+  | { kind: "ZeroOhmLink"; } & ZeroPrinted & Bound & Omit<Link, "mirror">
+  | { kind: "ZeroOhmSelector" } & Bound & ZeroPrinted & Link
   | { kind: "SmdLed"; color: SmdLedColor; length: number } & Bound & Labelled
   | { kind: "AddressableLed"; package: AddressableLedPackage } & Bound & Labelled & Mirrored
   | { kind: "UsbConnector" | "DcConnector" } & Bound
@@ -109,8 +109,8 @@ const keys = {
   IcPackage: [...dimensions,"pins","layout","color","print","label","mirror"], Joystick: [],
   PushButton: ["bind","package","capColor","print","label"], SlideSwitch: ["bind","package","label","mirror"],
   Jumper: ["links","pattern","posts","postLabels","postLabelSize","label","mirror"],
-  SolderBridge: [...dimensions,"bind","pads","value","label","mirror"],
-  ZeroOhmLink: [...dimensions,"bind","value","print","label"], ZeroOhmSelector: [...dimensions,"value","print","label","mirror"],
+  SolderBridge: [...dimensions,"bind","pads","label","mirror"],
+  ZeroOhmLink: [...dimensions,"bind","print","label"], ZeroOhmSelector: [...dimensions,"bind","print","label","mirror"],
   SmdLed: ["bind","length","color","label"], AddressableLed: ["bind","package","label","mirror"], UsbConnector: ["bind"], DcConnector: ["bind"],
   UltrasonicTransducer: ["package","label"], Trimmer: ["bind","package","label"], PushEncoder: ["bind","push","shaft","detents","label"], DisplayPanel: ["bind","package","label"], FfcTail: ["cable","label"],
   SealedProbe: ["cable","socket","label"], Membrane: ["package","cable","label"], MembraneKey: [...dimensions,"bind","legend","label"],
@@ -184,10 +184,6 @@ export function changesOver({ pattern,links }: { pattern: JumperPattern; links: 
   return pattern === "Three posts" && links.length === 2 && links[0] === links[1]
 }
 
-function checkState(part: object, fail: () => never) {
-  if ("bind" in part === "value" in part || "value" in part && typeof part.value !== "boolean") fail()
-}
-
 function checkPart(part: Placement, models: readonly string[]) {
   const fail = (): never => { throw Error("Invalid placement " + part.ref) }
   const kind = part.kind
@@ -255,15 +251,13 @@ function checkPart(part: Placement, models: readonly string[]) {
           part.channels.every(row => Array.isArray(row) && [1,2].includes(row.length) && row.every(name)))) fail()
       break
     case "SolderBridge":
-      checkState(part,fail)
       if (![2,3].includes(part.pads) || !dimension(part.width) || !dimension(part.height)) fail()
       break
     case "ZeroOhmLink":
-      checkState(part,fail)
       if (!dimension(part.width) || !dimension(part.height)) fail()
       break
     case "ZeroOhmSelector":
-      if (typeof part.value !== "boolean" || !dimension(part.width) || !dimension(part.height)) fail()
+      if (!dimension(part.width) || !dimension(part.height)) fail()
       break
     case "Jumper":
       if (!Object.hasOwn(jumperPatterns,part.pattern) || !Array.isArray(part.links) ||

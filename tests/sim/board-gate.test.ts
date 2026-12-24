@@ -7,6 +7,7 @@ import { layouts } from "@/schematic/boards/layouts"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { cornerOf, workingProfile } from "@/schematic/boards/profile"
 import { admitDef } from "@/schematic/boards/seal"
+import { slideCases, slideOffset } from "@/schematic/slide-switch"
 import { CATALOGUE } from "@/schematic/catalogue.gen"
 import { BoardIcon } from "@/schematic/icons"
 import { partPolicies } from "@/schematic/part-library"
@@ -83,7 +84,7 @@ describe("a board definition is placed from its layout", () => {
 
   it("throws a slide switch towards its grip, whichever way it is turned or mirrored", () => {
     const device: BoardPart = { type: "switch",id: "BOOT",label: "BOOT" }
-    const travel = 1/cell
+    const travel = slideOffset(slideCases.DPDT,1)/cell
     const slide = (more: object) => place({ ref: "S1",kind: "SlideSwitch",...at(6,6),bind: "BOOT",package: "DPDT",...more } as Placement,device)
     near(slide({}),{ x: 6,y: 6,span: travel,throws: { on: { x: 6+travel,y: 6 },off: { x: 6-travel,y: 6 } } })
     near(slide({ angle: 270 }),{ throws: { on: { x: 6,y: 6-travel },off: { x: 6,y: 6+travel } } })
@@ -208,8 +209,8 @@ describe("the reader refuses", () => {
 
   it.each<[string,Placement]>([
     ["a push button",{ ref: "SW1",kind: "PushButton",...at(6,6),package: "6 × 6, cap Ø 3.1",bind: "SW1",print: { first: "K1" } } as Placement],
-    ["a zero-ohm link",{ ref: "R1",kind: "ZeroOhmLink",...at(6,6),width: 1.6,height: .8,value: true,print: { scale: 90 } }],
-    ["a zero-ohm selector",{ ref: "R1",kind: "ZeroOhmSelector",...at(6,6),width: 2.4,height: .8,value: true,print: { scale: 90 } }],
+    ["a zero-ohm link",{ ref: "R1",kind: "ZeroOhmLink",...at(6,6),width: 1.6,height: .8,bind: "R1",print: { scale: 90 } }],
+    ["a zero-ohm selector",{ ref: "R1",kind: "ZeroOhmSelector",...at(6,6),width: 2.4,height: .8,bind: "R1",print: { scale: 90 } }],
   ])("another marking for one model on %s, which never draws it",(_,placed) => {
     const other = (ref: string) => layoutOf([placed],{ modelPrint: { "arduino-nano": { [ref]: { first: "X" } } } })
     expect(() => layoutOf([placed])).not.toThrow()

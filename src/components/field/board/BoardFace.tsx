@@ -30,7 +30,7 @@ import { UltrasonicTransducer } from "@/components/field/UltrasonicTransducer"
 import { UsbConnector } from "@/components/field/UsbConnector"
 import { ZeroOhmLink } from "@/components/field/ZeroOhmLink"
 import { ZeroOhmSelector } from "@/components/field/ZeroOhmSelector"
-import { capsOf, isWired, readControl, switchStops, turnControl, type PartStates, type Reading } from "@/schematic/boards/controls"
+import { capsOf, readControl, switchStops, turnControl, type PartStates, type Reading } from "@/schematic/boards/controls"
 import { focusPlan, ledRoom, pinEmphasis } from "@/schematic/boards/focus"
 import { placementLabel, postPins, type BoardLayout, type Placement, type Reservation } from "@/schematic/boards/layout"
 import { seenHeader } from "@/schematic/boards/headers"
@@ -62,6 +62,7 @@ import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
 import { cellPixels } from "./board-scale"
 import { DaughterBoard } from "./DaughterBoard"
 import type { LiveFeed } from "@/components/field/live-feed"
+import type { Lamps } from "@/components/field/smd-led-detail"
 
 const mm = (cells: number) => cells * pitch
 function isFixedLink(p: Placement) {
@@ -164,9 +165,17 @@ type DeviceProps = Selection & {
   mirror?: boolean
   onTurn?: (part: Placement, next: Reading) => void
   lamps?: LiveFeed
+  lampsByHand?: boolean
 }
 
-const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribbonPx = 0, zero, labelled, growth, resolveLeads, print, pin, pick, reading, contacts, mirror, onTurn, lamps }: DeviceProps) {
+const unpowered: Lamps = {
+  subscribe(_, shine) {
+    shine(0)
+    return () => {}
+  },
+}
+
+const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribbonPx = 0, zero, labelled, growth, resolveLeads, print, pin, pick, reading, contacts, mirror, onTurn, lamps, lampsByHand }: DeviceProps) {
   const value = !!reading
   const turn = onTurn && ((next: Reading) => onTurn(p,next))
   const choose = (id: string) => pick?.(pin?.id === id ? undefined : { ref:p.ref,id })
@@ -223,8 +232,8 @@ const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribb
       const part = smdLed({ x:0, y:0, id:p.bind, printed:true, angle, color:p.color, lengthMm:height, widthMm:width })
       const print = labelled && label ? partLayout(width,height,angle,label).print : null
       const lamp = { part, g: mm, tier, name: p.label?.text ?? p.bind, label: print ?? undefined, growth: growth ?? 1 }
-      if (lamps) return <SmdLed {...lamp} lamps={lamps} />
-      return <SmdLed {...lamp} level={Number(value)} button onChange={turn && (() => turn(!value))} />
+      if (lampsByHand) return <SmdLed {...lamp} level={Number(value)} button onChange={turn && (() => turn(!value))} />
+      return <SmdLed {...lamp} lamps={lamps ?? unpowered} />
     }
     case "AddressableLed": {
       const pixel = source.parts.find(d => d.id === p.bind) as Extract<PartDef,{ type: "pixel" }>
@@ -325,12 +334,12 @@ type FaceProps = Selection & {
   select?: (selected: boolean) => void
   states: PartStates
   change?: (id: string, state: PartState) => void
-  showcase?: boolean
   contacts?: boolean
   lamps?: LiveFeed
+  lampsByHand?: boolean
 }
 
-export const BoardFace = memo(function BoardFace({ layout: board, source: definition, mirror, px, early, namesDrawn, namesReachable, selected, select, rotation, focus, pin, pick, inspect, states, change, showcase, contacts = true, lamps }: FaceProps) {
+export const BoardFace = memo(function BoardFace({ layout: board, source: definition, mirror, px, early, namesDrawn, namesReachable, selected, select, rotation, focus, pin, pick, inspect, states, change, contacts = true, lamps, lampsByHand }: FaceProps) {
   const now = useRef(states)
   useLayoutEffect(() => { now.current = states },[states])
   const turn = useCallback((p: Placement, next: Reading) => {
@@ -382,7 +391,7 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
           labelled={led ? indicatorLabelShown(cell) : p.kind === "Pin" && labels}
           growth={p.kind === "SmdLed" && focus ? beaconLength(p.length,px,room.get(p.ref)!)/p.length : undefined}
           pin={selectedPin} pick={pick}
-          reading={reading} contacts={contacts} mirror={mirror} onTurn={change && (showcase || isWired(p)) ? turn : undefined} lamps={live ? lamps : undefined} />}
+          reading={reading} contacts={contacts} mirror={mirror} onTurn={change ? turn : undefined} lamps={live ? lamps : undefined} lampsByHand={led && lampsByHand} />}
     </g>
   }
   const surface = selected ? "color-mix(in srgb, var(--selection) calc(100% * var(--pcb-selection-opacity)), var(--card))" : "var(--card)"
