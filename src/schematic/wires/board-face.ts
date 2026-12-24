@@ -1,10 +1,8 @@
-import { focusItems } from "../boards/focus"
-import { boardLayoutOf } from "../boards/seal"
+import { coveredAreasOf } from "../boards/seal"
 import { framePoint, objectRect, orientationOf, type Rect } from "../geometry"
 import { GRID } from "../grid"
 import { getDef } from "../registry"
 import type { ComponentDef, PlacedObject, Point } from "../types"
-import { MM_PER_CELL } from "../usb-connectors"
 import type { Wiring } from "../wire-edits"
 
 type Face = { readonly def: ComponentDef; readonly board: Rect; readonly printed: readonly Rect[] }
@@ -22,10 +20,9 @@ function faceOf(object: PlacedObject): Face | null {
   if (!def?.pinsAreSockets) return null
   const known = faces.get(object)
   if (known?.def === def) return known
-  const layout = boardLayoutOf(def)
-  const printed = !layout ? [] : focusItems(layout, def).map(({ box }) =>
-    around([-0.5, 0.5].map((side) => {
-      const corner = framePoint(def, orientationOf(object), { x: (box.x + side * box.width) / MM_PER_CELL, y: (box.y + side * box.height) / MM_PER_CELL })
+  const printed = coveredAreasOf(def).map(({ x, y, w, h }) =>
+    around([{ x, y }, { x: x + w, y: y + h }].map((p) => {
+      const corner = framePoint(def, orientationOf(object), p)
       return { x: object.x + corner.x * GRID, y: object.y + corner.y * GRID }
     })))
   const face = { def, board: objectRect(object, GRID), printed }

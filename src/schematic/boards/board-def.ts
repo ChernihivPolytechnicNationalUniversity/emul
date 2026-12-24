@@ -16,7 +16,7 @@ import { assemblyHeader } from "./headers"
 import { postedJumpers } from "./jumper-posts"
 import { cameFromReader, cells, changesOver, frameOrigin, inFrame, joystickReach, onCablePlate, postPins, type BoardLayout, type Placement } from "./layout"
 import { penetration, turnedBy } from "@/schematic/oriented-box"
-import { partBoxes } from "./focus"
+import { focusItems, partBoxes } from "./focus"
 import { centeredSocket } from "./ports"
 import { ribbonBounds } from "./ribbon-shape"
 import { sealBoard, type NameReach } from "./seal"
@@ -296,6 +296,8 @@ function printedNumbers(layout: BoardLayout, { pins }: BoardSpec) {
   return { numbers: Object.fromEntries(pins.flatMap(pin => pin.connector && numbered.has(pin.connector) && pin.connectorPin !== undefined ? [[pin.id,String(pin.connectorPin)]] : [])) }
 }
 
+const coveredAreas = (layout: BoardLayout, def: ComponentDef) => focusItems(layout,def).map(({ box: { x,y,width,height } }) => ({ x: cells(x-width/2),y: cells(y-height/2),w: cells(width),h: cells(height) }))
+
 export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
   if (!cameFromReader(layout)) throw Error("The layout of "+spec.id+" must come from readLayout, unchanged")
   const stated = Reflect.ownKeys(spec).find(key => !specKeys.has(key))
@@ -304,5 +306,5 @@ export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
   if (electrical.category === "boards" && !board) throw Error(spec.id+" needs its board card")
   const placed = { ...electrical, ...placeBoard(layout,spec), body: [], assembly: { headers: padsOf(spec,headers), ...printedNumbers(layout,spec) } }
   const reference: BodyShape[] = board ? [] : [{ type: "text", x: placed.width/2, y: Math.min(0,cells(-frameOrigin(layout).y))-.25, text: "{ref}", size: .3, muted: true }]
-  return sealBoard(withPadClasses({ ...placed, body: [...boardSilhouette(layout,placed),...reference] }),board,layout,spec,nameReach(layout),(def) => postedJumpers(layout,def))
+  return sealBoard(withPadClasses({ ...placed, body: [...boardSilhouette(layout,placed),...reference] }),board,layout,spec,nameReach(layout),(def) => postedJumpers(layout,def),(def) => coveredAreas(layout,def))
 }

@@ -4,8 +4,9 @@ import type { BoardSpec } from "./board-def"
 import type { PostedJumper } from "./jumper-posts"
 import type { BoardLayout } from "./layout"
 
+export type CoveredArea = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 export type NameReach = (def: ComponentDef, pin: string, side: Side) => number | null
-type Sealed = { def: ComponentDef; layout: BoardLayout; spec: BoardSpec; reach: NameReach; jumpers: readonly PostedJumper[] }
+type Sealed = { def: ComponentDef; layout: BoardLayout; spec: BoardSpec; reach: NameReach; jumpers: readonly PostedJumper[]; areas: (def: ComponentDef) => readonly CoveredArea[] }
 
 const sealed = new WeakMap<PlacedAssembly, Sealed>()
 
@@ -22,11 +23,11 @@ const attachedLater: ReadonlySet<PropertyKey> = new Set<keyof ComponentDef>(["da
 const changedKey = (def: ComponentDef, sealed: ComponentDef) =>
   Object.getPrototypeOf(def) !== Object.prototype ? "prototype" : [...new Set([...Reflect.ownKeys(sealed),...Reflect.ownKeys(def)])].find(key => !attachedLater.has(key) && def[key as keyof ComponentDef] !== sealed[key as keyof ComponentDef])
 
-export function sealBoard(def: Omit<ComponentDef, "board"> & { assembly: PlacedAssembly }, card: BoardCard | undefined, layout: BoardLayout, spec: BoardSpec, reach: NameReach, jumpersOf: (def: ComponentDef) => readonly PostedJumper[]): ComponentDef {
+export function sealBoard(def: Omit<ComponentDef, "board"> & { assembly: PlacedAssembly }, card: BoardCard | undefined, layout: BoardLayout, spec: BoardSpec, reach: NameReach, jumpersOf: (def: ComponentDef) => readonly PostedJumper[], areas: (def: ComponentDef) => readonly CoveredArea[]): ComponentDef {
   const placed: ComponentDef = card ? { ...def, board: { ...card } as PlacedBoard } : { ...def }
   const { icon: _component, ...data } = placed
   Object.values(data).forEach(freezeDeep)
-  sealed.set(def.assembly,{ def: { ...placed }, layout, spec, reach, jumpers: jumpersOf(placed) })
+  sealed.set(def.assembly,{ def: { ...placed }, layout, spec, reach, jumpers: jumpersOf(placed), areas })
   return placed
 }
 
@@ -38,6 +39,8 @@ function sealOf(def: ComponentDef) {
 export const boardLayoutOf = (def: ComponentDef): BoardLayout | undefined => sealOf(def)?.layout
 export const boardSpecOf = (def: ComponentDef): BoardSpec | undefined => sealOf(def)?.spec
 export const postedJumpersOf = (def: ComponentDef): readonly PostedJumper[] => sealOf(def)?.jumpers ?? []
+
+export const coveredAreasOf = (def: ComponentDef): readonly CoveredArea[] => sealOf(def)?.areas(def) ?? []
 
 export const boardNameReach = (def: ComponentDef, pin: string, side: Side): number | null | undefined => sealOf(def)?.reach(def,pin,side)
 
