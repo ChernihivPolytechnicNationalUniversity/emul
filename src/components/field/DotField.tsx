@@ -124,7 +124,8 @@ import { GhostLayer, LoadingGhost, PlacementGhost, type Ghost } from "./GhostLay
 import { MoveDrag, planMove } from "./move-drag"
 import { ContactPreview } from "./contact-preview"
 import { contactsAfterMove } from "@/schematic/contacts"
-import { coveredPins, POST_COVERED, type EditRefusal } from "@/schematic/covered-posts"
+import type { Patch } from "@/schematic/boards/controls"
+import { capsFit, coveredPins, POST_COVERED, POST_TAKEN, type EditRefusal } from "@/schematic/covered-posts"
 import { WireFlow } from "./wire-flow"
 import { ZoomControls } from "./ZoomControls"
 import { useMeasure, MAX_HELD, PROBE_ID, type ProbePoint } from "./use-measure"
@@ -1687,7 +1688,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   /** Where a finger came down on bare field: lifted there without travelling, it was a tap. */
   const tap = React.useRef<Point | null>(null)
   // A second finger turns whatever the first one started into a pinch: nothing it began lands.
-  const canvasPress = useCanvasPress({ grid, detail, parts: sch.doc.parts, sim: simStore, onPartChange: sch.setPart })
+  const mayTurn = useEvent((object: string, patches: readonly Patch[]) => {
+    const fits = capsFit(sch.doc, object, patches)
+    if (!fits) toast.error(POST_TAKEN.title, { description: POST_TAKEN.why })
+    return fits
+  })
+  const canvasPress = useCanvasPress({ grid, detail, parts: sch.doc.parts, sim: simStore, onPartChange: sch.setPart, mayTurn })
   const cancelGesture = useEvent(() => {
     canvasPress.dropClick()
     toggledOffOnClick.current = null
@@ -2728,12 +2734,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onBodyPointerUp={onBodyPointerUp}
             onBodyContextMenu={onBodyContextMenu}
             onPartChange={setPart}
+            mayTurn={mayTurn}
             onFieldPointerDown={onFieldPointerDown}
             leadCuts={leadCuts.get(o.id)}
           />
         </div>
       )),
-    [leadCuts, visibleObjects, grid, detail, live, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, onFieldPointerDown, lit],
+    [leadCuts, visibleObjects, grid, detail, live, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, mayTurn, onFieldPointerDown, lit],
   )
   const across = (a: ProbePoint, b: ProbePoint | null) => `${a.label} → ${b ? b.label : "ground"}`
   const scopeChannels = [

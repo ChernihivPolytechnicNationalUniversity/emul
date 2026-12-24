@@ -12,6 +12,7 @@ import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import { useObjectDamage, useObjectLive, useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
 import type { LiveView } from "./live-view"
+import type { Patch } from "@/schematic/boards/controls"
 import { boardLayoutOf } from "@/schematic/boards/seal"
 import { withSettings } from "@/schematic/part-settings"
 import { faceOffset } from "@/schematic/boards/mirror"
@@ -85,6 +86,7 @@ type ComponentViewProps = {
   onBodyPointerUp: BodyPointerHandler
   onBodyContextMenu: (objectId: string) => void
   onPartChange: (objectId: string, partId: string, patch: PartState) => void
+  mayTurn?: (objectId: string, patches: readonly Patch[]) => boolean
   onFieldPointerDown?: FieldPointerHandler
   leadCuts?: readonly LeadCut[]
 }
@@ -232,13 +234,14 @@ export const ComponentView = React.memo(function ComponentView(view: ComponentVi
 })
 
 function BoardView({ def, layout, ...view }: ComponentViewProps & { def: ComponentDef; layout: BoardLayout }) {
-  const { object, grid, detail, live, parts, sim, onPartChange } = view
+  const { object, grid, detail, live, parts, sim, onPartChange, mayTurn } = view
   const damage = useObjectDamage(sim, object.id)
   const running = useObjectLive(sim, object.id)
   const lamps = React.useMemo(() => (running ? lampsOf(sim, object.id) : undefined), [running, sim, object.id])
   const placed = usePartStates(parts, object.id)
   const states = React.useMemo(() => withSettings(def, object.props, placed), [def, object.props, placed])
   const change = React.useCallback((id: string, state: PartState) => onPartChange(object.id, id, state), [onPartChange, object.id])
+  const allow = React.useCallback((patches: readonly Patch[]) => mayTurn?.(object.id, patches) ?? true, [mayTurn, object.id])
   const { rotation, mirror } = orientationOf(object)
   const offset = faceOffset(layout, mirror)
   const boardScale = useLiveScale(live, objectRect(object, grid), grid) ?? detail.cellPx / MM_PER_CELL
@@ -253,7 +256,7 @@ function BoardView({ def, layout, ...view }: ComponentViewProps & { def: Compone
         <>
           {hit}
           <g ref={face} className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
-            <BoardFace focus early={!!live} namesDrawn={names.drawn} namesReachable={names.reachable} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={px} contacts={false} states={states} change={change} lamps={lamps} />
+            <BoardFace focus early={!!live} namesDrawn={names.drawn} namesReachable={names.reachable} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={px} contacts={false} states={states} change={change} mayTurn={allow} lamps={lamps} />
           </g>
         </>
       )}
