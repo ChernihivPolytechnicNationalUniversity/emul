@@ -5,7 +5,7 @@ import type { Reading } from "./controls"
 
 const swapped = { left: "right", right: "left", top: "top", bottom: "bottom" } as const
 const opposite = (angle: number | undefined) => angle ? 360-angle : angle
-const symmetric = new Set<Placement["kind"]>(["PinHeader","TemporaryRibbon","Pin","Joystick","PushButton","SmdLed","ZeroOhmLink","UsbConnector","DcConnector"])
+const symmetric = new Set<Placement["kind"]>(["PinHeader","TemporaryRibbon","Pin","Joystick","PushButton","SmdLed","ZeroOhmLink","UsbConnector","DcConnector","UltrasonicTransducer","Trimmer","PushEncoder","DisplayPanel","FfcTail","SealedProbe","Membrane","MembraneKey"])
 
 function mirrorLabel<T extends { side?: keyof typeof swapped; offset?: number; angle?: number }>(label: T): T {
   const side = label.side ?? "bottom"

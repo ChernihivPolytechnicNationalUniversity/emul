@@ -12,9 +12,9 @@ const meta = preview.meta({
   args: { showLine: true, length: 12, stroke: .24, ...printDefaults },
   argTypes: {
     showLine: { name: "Show line", description: "Hide or restore the line without changing its length.", control: "boolean" },
-    length: { name: "Line length (mm)", if: { arg: "showLine" }, description: "Set the length of the printed line.", control: { type: "range", min: 0, max: 30, step: .1 } },
-    stroke: { name: "Line width (mm)", if: { arg: "showLine" }, description: "Set the thickness of the printed line.", control: { type: "range", min: .05, max: 1, step: .01 } },
-    ...printControls,
+    length: { name: "Line length (mm)", if: { arg: "showLine" }, description: "Set the length of the printed line.", control: { type: "range", min: .1, max: 60, step: .01 } },
+    stroke: { name: "Line width (mm)", if: { arg: "showLine" }, description: "Set the thickness of the printed line.", control: { type: "range", min: .05, max: 5, step: .01 } },
+    ...printControls("showLine"),
   },
 })
 

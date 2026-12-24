@@ -2,7 +2,7 @@ import preview from "../../../.storybook/preview"
 import { mountedStories } from "./MountedPreview"
 
 const stories = mountedStories("EsdSuppressor", {
-  width: 1, height: .5, angle: 270, caption: "D4", labelSize: .4, zoom: 1300,
+  width: 1.04, height: .51, angle: 270, caption: "D4", labelSize: .4, zoom: 1300,
 })
 
 const meta = preview.meta({

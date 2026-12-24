@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs"
 import { partTier } from "@/schematic/detail"
 import { createElement, type ComponentType } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import * as parts from "@/components/field/MountedParts"
+import type { BoardLayout } from "@/schematic/boards/layout"
+import { layouts } from "@/schematic/boards/layouts"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { mountedPrint, transformerLeads, type MountedName } from "@/schematic/mounted-part"
 
 const samples = {
@@ -90,6 +94,38 @@ describe("mounted parts from the approved board inventory", () => {
     expect.soft(features(draw("Fuse", { print: { ...stamp, first: "" } }), "trace")).toHaveLength(0)
     expect.soft(features(draw("Fuse", { print: { ...stamp, first: "", second: "" } }), "trace")).toHaveLength(1)
     expect.soft(features(draw("Inductor"), "core").map(geometry)).toEqual([[0, 0, .775]])
+  })
+
+  it("draws the round core unless the inductor is a plain moulded block", () => {
+    const block = { width: 6.86, height: 6.47, print: { first: "100" } }
+    const core = /<circle[^>]*data-feature="core"[^>]*><\/circle>/
+    for (const tier of ["full", "simple", "silhouette"]) for (const color of ["Auto", "Silver", "Ink", "Ivory"]) {
+      const plain = draw("Inductor", { ...block, tier, color, core: "None" })
+      const round = draw("Inductor", { ...block, tier, color })
+      expect.soft(features(plain, "core"), tier).toHaveLength(0)
+      expect.soft(features(round, "core"), tier).toHaveLength(tier === "silhouette" ? 0 : 1)
+      expect.soft(draw("Inductor", { ...block, tier, color, core: "Round" })).toBe(round)
+      expect.soft(round.replace(core, ""), "nothing but the core differs").toBe(plain)
+    }
+    expect(() => draw("Inductor", { core: "Square" })).toThrow(RangeError)
+    expect(() => draw("Crystal", { core: "None" })).toThrow(RangeError)
+  })
+
+  it("leaves the core out where the photographed coil has none", () => {
+    const plain = Object.entries({ ...layouts, ...moduleLayouts }).flatMap(([id, layout]: [string, BoardLayout]) =>
+      layout.parts.flatMap(part => part.kind === "Inductor" && part.core === "None" ? [`${id} ${part.ref}`] : []))
+    expect(plain).toEqual(["arduino-uno L2", "netduino-plus-2 L1", "lx-lcbst L1"])
+  })
+
+  it("keeps the marking of a plain block readable in both themes", () => {
+    const css = readFileSync(new URL("../../src/index.css", import.meta.url), "utf8")
+    const svg = draw("Inductor", { width: 6.86, height: 6.47, core: "None", print: { first: "100" } })
+    const token = (feature: string) => features(svg, feature)[0].match(/ fill="var\((--[a-z-]+)\)"/)![1]
+    for (const theme of [":root", ".dark"]) {
+      const block = css.slice(css.indexOf(theme + " {"))
+      const lightness = (name: string) => Number(block.match(new RegExp(name + ": oklch\\(([\\d.]+)"))![1])
+      expect.soft(Math.abs(lightness(token("print")) - lightness("--secondary")), theme).toBeGreaterThan(.6)
+    }
   })
 
   it("keeps positive, negative and cathode bands at their approved positions, never on bidirectional ESD", () => {
@@ -277,4 +313,10 @@ describe("mounted parts from the approved board inventory", () => {
       expect.soft(() => draw(name, { pins })).toThrow(RangeError)
     }
   })
+})
+
+it.each(names)("keeps the %s case outline in place between the simple and full drawings", (name) => {
+  const outline = (tier: "simple" | "full") => geometry(features(draw(name, { tier }), "case")[0]).slice(0, -1)
+  const simple = outline("simple")
+  outline("full").forEach((value, i) => expect.soft(simple[i], "value " + i).toBeNear(value, .001))
 })

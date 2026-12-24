@@ -105,6 +105,16 @@ export type BodyShape =
 /** Interactive element on a component. State lives in the schematic, not in the definition. */
 export type PartDef =
   | {
+      type: "trimmer"
+      id: string
+      label: string
+      x: number
+      y: number
+      property: string
+      position: (value: string) => number
+      setting: (position: number) => string
+    }
+  | {
       type: "led"
       id: string
       label: string
@@ -617,7 +627,7 @@ export type ComponentDef = {
   assembly?: PlacedAssembly
 }
 
-export type PlacedAssembly = { readonly headers: Readonly<Record<string, readonly string[]>> }
+export type PlacedAssembly = { readonly headers: Readonly<Record<string, readonly string[]>>; readonly numbers?: Readonly<Record<string, string>> }
 
 /** What a board's palette tile says about it, so that a student knows which board it is. */
 declare const placed: unique symbol
@@ -830,6 +840,9 @@ export const pinKey = (object: string, pin: string) => `${object}:${pin}`
 export type LegacySchematic = Omit<Schematic, "wires"> & { wires: LegacyWire[] }
 
 export const emptySchematic = (): Schematic => ({ objects: [], wires: [], parts: {} })
+
+export const holdsNothing = ({ objects, wires, parts, library, buses }: Omit<Schematic, "wires"> & { wires: readonly unknown[] }) =>
+  !objects.length && !wires.length && !Object.keys(parts ?? {}).length && !library?.length && !buses?.length
 
 export type UsbConnectorKind = "usb-c" | "usb-b" | "mini-b" | "micro-b" | "micro-ab" | "usb-a-plug"
 

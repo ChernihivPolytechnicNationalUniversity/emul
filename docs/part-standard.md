@@ -26,17 +26,17 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [ZeroOhmLink and ZeroOhmSelector](zero-ohm.md) | Dimensions, angle, initial chip, marking, label and view. Mirror the selector | Remove the two-pad chip or move the three-pad chip. Keep the zero on the chip. |
 | [ChipResistor, ChipCapacitor, FerriteBead, Inductor, Fuse, EsdSuppressor and Varistor](mounted-parts.md) | Package or custom dimensions, finish, orientation, print, label and detail | Both ends are alike, so there is no mirror. No mechanical action. ChipResistor with a zero stays fixed. |
 | [PolarisedCapacitor, TantalumCapacitor, ElectrolyticCan and ChipDiode](mounted-parts.md#references) | Same surface controls and mirror. One diameter for ElectrolyticCan. | The first two mark the positive end, the can marks the negative end and the diode marks the cathode. Keep the band independent of the print switch. |
-| [ResistorArray, Transistor and Transformer](mounted-parts.md#authoring) | Size, finish, orientation, mirror, inscriptions and view. Array and transistor also select pins. | Array 4 or 8, transistor 3 or 6, transformer fixed at 16. |
-| [Accelerometer](mounted-parts.md#references) | Size, finish, orientation, mirror, inscriptions and view | Discovery U5 has fourteen contacts. Keep the orientation dot visible at full detail. |
-| [Crystal](mounted-parts.md) | Housing, size, finish, orientation, mirror, print, label and detail | The housing fixes the seam and contact layout. |
-| [IcPackage](ic-package.md) | Package, pins, case size and colour, orientation, mirror, two-line print, label and view | Preserve the physical count. Draw up to 16 marks per edge in Four sides. Projected spacing controls detail. Keep IcSymbol in Symbols. |
+| [ResistorArray, Transistor and Transformer](mounted-parts.md#authoring) | Package or custom dimensions, finish, orientation, print, label and view. A custom array or transistor also selects its leads. Mirror the transformer | Array 4 or 8, transistor 3 or 6, transformer fixed at 16. The package fixes the pitch. Only a six-lead transistor and the transformer mark pin one. |
+| [Accelerometer](mounted-parts.md#references) | Size, finish, orientation, mirror, inscriptions and view | Discovery U5 has fourteen contacts, six on each long side and one on each end. Keep the orientation dot visible at full detail. |
+| [Crystal](mounted-parts.md) | Package, or custom dimensions and housing, finish, orientation, mirror, print, label and detail | The housing fixes the seam and contact layout. |
+| [IcPackage](ic-package.md) | Package, or custom layout, dimensions and pins, case colour, orientation, mirror, two-line print, label and view | Preserve the physical count and the pitch of the package. Draw up to 16 marks per edge in Four sides. Projected spacing controls detail. Keep IcSymbol in Symbols. |
 | [Jumper](jumper.md) | Pattern, pitch, orientation, mirror, fitted caps, one exposed contact, post labels, external caption and view | Toggle valid pairs. Exclusive choices displace a cap. Independent columns retain theirs. |
 | [USB](../src/schematic/usb-connectors.ts) and [DC](../src/schematic/dc-jack.ts) | Kind, edge, cable, zoom, USB marking and serial pins | Socket and plug dimensions follow the selected kind. The DC choice is the 5.5 or 3.5 mm barrel. The 2.1 and 2.5 mm bores look the same from above. Plug and unplug in place. |
 | [TemporaryRibbon](board-assembly.md#board-details) | Quarter turns and the board viewer’s 5–600% zoom | Only Open746I-C P15 uses this temporary component with 40 Pin contacts. The board fixes their order and signal assignments. Selection is local to the preview. |
 | [PushButton](push-button.md) | Case, mount, leads, orientation, cap geometry and colour, held override, movable print, fixed caption and view | The cap fits the case. A momentary press ends on release, cancellation or focus loss. |
 | [Joystick](joystick.md) | Starting contact, cap, hit radius, rotation, arrows, names, label size and placement, view | Four directions and centre. Screen directions follow rotation. Traces, bounce settings and board routing belong to examples. |
 | [Soon](soon.md) | Area, rotation, name, blur colour, view and optional shapes | The shape editor owns the list, endpoints and individual shades. Blur the drawing once within the footprint. Keep the badge and name sharp. The marker has no contacts or interaction. Preview only. |
-| [BicolourLed](bicolour-led.md) | Two emitter switches, currents, voltages and colours, package dimensions, angle, caption and view | The common lens combines both levels. Manual brightness and ST-LINK states have separate examples. |
+| [BicolourLed](bicolour-led.md) | Two emitter switches, currents, voltages and colours, package or custom dimensions, angle, caption and view | The common lens combines both levels. Manual brightness and ST-LINK states have separate examples. |
 | [AddressableLed](addressable-led.md) | Red, green and blue shares, package, angle, mirror, caption and view | The package fixes the body, lens and contacts. The live colour is a value, written without a render. |
 | [DisplayPanel](display-panel.md) | Panel, sample picture, angle, caption and view | The panel fixes the body, window and active area. No mirror, because a picture never reflects. |
 | [UltrasonicTransducer](ultrasonic-transducer.md) | Can diameter, angle, caption and view | The can is round, so there is no mirror. The angle turns the mesh. |
@@ -44,10 +44,10 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [PushEncoder](push-encoder.md) | Shaft, detents, starting detent, held override, angle, caption and view | The body is fixed. Turning is endless and works while the switch is held. The press ends on release, cancellation or focus loss. |
 | [MembraneKey](membrane-keypad.md) | Dimensions, legend, held override, angle, caption and view | A momentary press, as on PushButton. The legend turns with the key. |
 | [Membrane](membrane-keypad.md) | Package, cable length, angle, caption and view | The package fixes the sheet. The cable carries eight contacts on the field pitch. |
-| [SealedProbe](sealed-probe.md) | Visible cable, angle, caption and view | The flange and body are fixed. The probe is round, so there is no mirror. |
-| [InstrumentCase](instrument-case.md) | Dimensions, print, angle, caption and view | The label plate follows the case. The header is a separate PinHeader. |
+| [SealedProbe](sealed-probe.md) | Visible cable, socket, angle, caption and view | The flange and body are fixed. The probe is round, so there is no mirror. |
+| [InstrumentCase](instrument-case.md) | Dimensions, mirror, print, channel names, angle, caption and view | The label and header follow the case. The header is a separate PinHeader. |
 | [FfcTail](ffc-tail.md) | Cable length, angle, caption and view | Forty conductors and the contact plate are fixed. Contacts are a separate PinHeader. |
-| [SmdLed](../src/schematic/smd-led.ts) | Current, forward voltage, on/off, emission palette, length, angle, caption and view | Current drives the light. Manual brightness is a separate example. |
+| [SmdLed](../src/schematic/smd-led.ts) | Current, forward voltage, on/off, emission palette, package or custom length and width, angle, caption and view | Current drives the light. Manual brightness is a separate example. A layout gives the length, and the nearest package gives the width. The cathode is at the top at 0°. |
 
 Use [Args](https://storybook.js.org/docs/writing-stories/args) for serialisable settings. Give each one a default, type, effect, group, unit and bounds or closed choices where applicable. Express dependencies with [conditional controls](https://storybook.js.org/docs/essentials/controls). A visibility switch preserves hidden settings. Distinguish an initial condition from a live action. A control labelled as an initial value resets its own state when edited. Other edits preserve the current state. Reset restores both controls and local interaction state. Check the value on the drawing after editing, clearing, changing groups, resetting and editing again.
 
@@ -59,14 +59,23 @@ A parameter that means the same thing has the same name, input, range and step o
 
 | Parameter | Control |
 |---|---|
-| Angle, Print angle and Label angle | A slider from −180° to 180° in steps of 1°. Board data keeps 0° to 359°. |
+| Angle and Print angle | A slider from −180° to 180° in steps of 1°. Angle has steps of 0.5° or 0.25° on a part that a board places between whole degrees. Board data keeps 0° to 359°. Print stays readable as the part turns, on a board and alone. Print angle turns it away from that position. |
+| Label angle | −90°, 0° or 90°, the directions a board accepts for a caption |
 | Rotation | Quarter turns only, for connectors, boards and the joystick |
-| Package | A case from the [size catalogue](board-standard.md), or Custom to enter the width and height |
+| Package | A case from the [catalogue](#case-sources), or Custom to enter the dimensions and what else the case fixes |
 | Mirror | Only on a part whose two ends differ |
 | Detail | Auto, full, simple or silhouette |
-| Label size, Gap and Along edge | 0.25 to 5 mm, 0 to 10 mm and −30 to 30 mm |
+| Label size, Gap and Along edge | 0.25 to 5 mm, 0 to 10 mm and −30 to 30 mm, in steps of 0.05 mm |
 
-Every number names its unit and has limits and a step. A choice has at least two different options. A dependent control appears only when it has an effect. Its condition names a control that is always visible, because Docs and the manager resolve a chain of conditions differently. Every field a board layout may set has a control here. The page lists exactly the controls that exist. A [second test](../tests/storybook/controls.test.ts) changes every control and fails when the drawing stays the same or two options draw the same.
+Every number names its unit and has limits and a step. A choice has at least two different options. A dependent control appears only when it has an effect. Its condition names a control that is always visible, because Docs and the manager resolve a chain of conditions differently. Every field a board layout may set has a control here. The page lists exactly the controls that exist. A [second test](../tests/storybook/controls.test.ts) changes every control and fails when the drawing stays the same, disappears or two options draw the same. It repeats the check in every state a switch or a choice opens. The few controls that may stay quiet are listed there with a reason.
+
+A control stands above the ones it reveals and stays in place when they appear. Docs lists the story's arguments first and then the properties it reads from the component's own type, so the switch comes first in both.
+
+Storybook drops an argument whose condition is false, so a preview must draw without it. When a control depends on two others, the story keeps a hidden argument for the combined condition, as [Pin](../src/components/field/Pin.stories.tsx) and [PCB](../src/components/field/PCB.stories.tsx) do.
+
+The [parameter table](../tests/storybook/parameter-table.test.ts) is built from the component types, the layout fields, the board layouts and the published controls. It fails when a property or a field has no control, a control sets nothing a board can set, one parameter has two names, or a board uses a value outside the control or between its steps. It also tries the ends and the choices of every control on the [layout reader](../src/schematic/boards/layout.ts), so both keep the same limits, and it asks for a reason for every choice no board uses. The [register](../tests/storybook/parameter-purposes.ts) gives the reason for each exception. Set `PARAMETER_TABLE` to a path to write the table as TSV. A [sim test](../tests/sim/layout-fields.test.ts) changes every field a layout may store and fails when the board stays the same.
+
+Every control in an [assembly](../tests/storybook/control-names.test.ts) has its own accessible name, which includes the reference of the part.
 
 Defaults come from the existing field examples. New caption controls use the [shared label settings](../src/components/field/label-controls.ts) from the button and jumper. The joystick label gap uses the same clearance range. The connector preview keeps its existing 42 pixels per cell at 100% and uses the jumper preview’s 10–200% zoom range. The USB label follows [socket clearance](../src/schematic/usb-connectors.ts) automatically. Its position is fixed by the connector geometry. The three print pages inherit the [original sample’s placement ranges](../src/components/field/print-controls.ts). These are local editing conventions.
 
@@ -86,7 +95,7 @@ The same rule applies to switches, links, sockets and interactive LED previews t
 
 ## Admission
 
-The [part policies](../src/schematic/part-library.ts) declare dependency names and owner status. Every component uses the same primary presentation. A candidate may have a page for review. Ordinary placements require explicit approval for the part and its dependencies. The separately tracked temporary P15 component is restricted to Open746I-C. The [component checks](board-assembly.md#component-boundary) verify every renderer against its placement. A missing part goes through this review first. A new part, parameter, model or example must fail the independent inventory until reviewed. A layout needs a separate inventory and source validation as described in [assembly publication](storybook.md#before-publishing-a-layout). Existing placed boards and modules retain their legacy definitions during this Storybook change. Approval of a page layout confers no approval of a physical design.
+The [part policies](../src/schematic/part-library.ts) declare dependency names and owner status. Every component uses the same primary presentation. A candidate may have a page for review. Ordinary placements require explicit approval for the part and its dependencies. The separately tracked temporary P15 component is restricted to Open746I-C. The [component checks](board-assembly.md#component-boundary) verify every renderer against its placement. A missing part goes through this review first. A new part, parameter, model or example must fail the independent inventory until reviewed. A layout needs a separate inventory and source validation as described in [assembly publication](storybook.md#before-publishing-a-layout). Approval of a page layout confers no approval of a physical design.
 
 ## Case sources
 
@@ -150,6 +159,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | Inductor | 4 × 4 | 4 × 4 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
 | Inductor | 5 × 5 | 5 × 5 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
 | Inductor | 6 × 6 | 6 × 6 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
+| Inductor | 2525 | 6.86 × 6.47 | 2 | [Vishay IHLP-2525CZ-01](https://www.vishay.com/docs/34104/ihlp-2525cz-01.pdf) |
 | Inductor | 8 × 8 | 8 × 8 | 2 | [Taiyo Yuden NR](https://www.100y.com.tw/pdf_file/49-NR3015.pdf) |
 | Inductor | 10 × 10 | 10 × 10 | 2 | [Coremaster NR](https://www.coremaster.com.tw/Templates/att/SHIELDED%20SMD%20POWER%20INDUCTORS%20%20NR%20TYPE.pdf?lng=en) |
 | Transformer | KMS-1102NL | 12.7 × 9.4 | 16 | [USAKRO KMS-1102NL](https://web-static.partgenie.ai/component/docs/1ceb46aef6e6755e88f0fab426c69c7a_2312221754_USAKRO-KMS-1102NL_C19725172.pdf) |
@@ -209,6 +219,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | TQFP-32 | 9 × 9 | 32 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
 | IcPackage | LQFP-48 | 9 × 9 | 48 | [ST STM32F103C8](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) |
 | IcPackage | SOIC-16W | 10.3 × 10.3 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
+| IcPackage | SOIC-28W | 17.9 × 10.3 | 28 | [WCH common package dimensions V4.0, p. 22](https://www.wch-ic.com/download/file?id=34) |
 | IcPackage | LQFP-64 | 12 × 12 | 64 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
 | IcPackage | DIP-28 | 34.67 × 7.24 | 28 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
 | IcPackage | LQFP-100 | 16 × 16 | 100 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
@@ -223,6 +234,8 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | PushButton | 5.2 × 5.2 | 5.2 × 5.2 | 4 | [Alps SKQG](https://www.farnell.com/datasheets/78970.pdf) |
 | PushButton | 6 × 6 | 6 × 6 | 2, 4, 5 | [Omron B3F](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf) |
 | PushButton | 12 × 12 | 12 × 12 | 4, 5 | [Omron B3F](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf) |
+| SlideSwitch | DPDT | 9 × 3.6 | 6 | [C&K JS](https://media.distrelec.com/Web/Downloads/_t/ds/js_eng_tds.pdf) |
+| SlideSwitch | DP3T | 13 × 3.6 | 8 | [C&K JS](https://media.distrelec.com/Web/Downloads/_t/ds/js_eng_tds.pdf) |
 | SmdLed | 0402 | 0.5 × 1 | 2 | [Lite-On LTST-C281](https://optoelectronics.liteon.com/upload/download/DS22-2008-0170/LTST-C281KGKT.PDF) |
 | SmdLed | 0603 | 0.8 × 1.6 | 2 | [Lite-On LTST-C190](https://optoelectronics.liteon.com/upload/download/DS22-2000-207/LTST-C190KGKT.PDF) |
 | SmdLed | 0805 | 1.25 × 2 | 2 | [Everlight 17-21](https://everlightamericas.com/datasheets/17-21-GPC-AK0M1B-4T.pdf) |

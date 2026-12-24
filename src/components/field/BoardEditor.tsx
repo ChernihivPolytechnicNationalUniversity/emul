@@ -3,7 +3,7 @@ import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { useId, useRef, useState } from "react"
 import { Plus, Trash2 } from "lucide-react"
 import { PCB } from "./PCB"
-import { initialBoard, isCircular, shapeBoard, sampleShapes, type Outline } from "@/schematic/boards/pcb-examples"
+import { initialBoard, isCircular, shapeBoard, sampleShapes, shieldRoom, type Outline } from "@/schematic/boards/pcb-examples"
 import "./board-editor.css"
 import { useElementSize } from "@/hooks/use-element-size"
 import { cut, openingKinds, type OpeningKind, type PcbOpening } from "@/schematic/pcb"
@@ -75,7 +75,7 @@ export function BoardSample(args: BoardEditorProps) {
   if (![width, height].every(n => Number.isFinite(n) && n > 0) || !Number.isFinite(radius) || radius < 0) {
     return <p role="alert">Use positive dimensions and a non-negative corner radius.</p>
   }
-  const profile = shapeBoard({ shape: args.shape, width, height, radius }, pattern.map(machine))
+  const profile = shapeBoard({ shape: args.shape, width, height, radius, shieldStep: args.shieldStep }, pattern.map(machine))
   return <PCB profile={profile} pxPerMm={Math.min(GRID / MM_PER_CELL, GRID * initialBoard.width / MM_PER_CELL / Math.max(width, height))} name="Board outline and openings" />
 }
 
@@ -93,7 +93,7 @@ export function BoardEditor({ onChange, ...args }: BoardEditorProps) {
   const [guides, show] = useState(true)
   const stage = useRef<HTMLDivElement>(null)
   const bounds = useElementSize(stage)
-  const profile = valid ? shapeBoard({ shape: args.shape, width, height, radius }, holes.map(machine)) : undefined
+  const profile = valid ? shapeBoard({ shape: args.shape, width, height, radius, shieldStep: args.shieldStep }, holes.map(machine)) : undefined
   const fixed = profile ? profile.openings.length - holes.length : 0
   const px = Math.max(0, Math.min((bounds.width - 88) / width, (bounds.height - 84) / height))
   const hole = holes[active]
@@ -135,6 +135,8 @@ export function BoardEditor({ onChange, ...args }: BoardEditorProps) {
           <Numeric label="Board height (mm)" value={height} min={Number.MIN_VALUE} update={height => onChange({ height })} />
         </>}
         {args.shape === "Rounded" && <Numeric label="Corner radius (mm)" min={0} max={maxRadius} value={radius} update={radius => onChange({ radius })} />}
+        {args.shape === "Shield" && <Numeric label="Shield step (mm)" min={shieldRoom.top} max={Math.max(shieldRoom.top, height - shieldRoom.bottom)}
+          value={args.shieldStep ?? initialBoard.shieldStep} update={shieldStep => onChange({ shieldStep })} />}
       </div>
     </div>
     <div className="board-work">

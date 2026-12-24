@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { expect, fireEvent } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
 import { keySize } from "@/schematic/membrane"
 import preview from "../../../.storybook/preview"
@@ -45,10 +45,9 @@ export const Playground = meta.story({
     key.focus()
     await userEvent.keyboard("{Enter>}")
     await expect(key).toHaveAttribute("aria-pressed", "true")
-    await fireEvent.blur(key)
-    await expect(key).toHaveAttribute("aria-pressed", "false")
-    await userEvent.keyboard("{/Enter}")
     key.blur()
+    await waitFor(() => expect(key).toHaveAttribute("aria-pressed", "false"))
+    await userEvent.keyboard("{/Enter}")
   },
 })
 

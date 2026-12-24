@@ -3,8 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { headerTableLayout } from "@/components/field/header-legend"
 import { PinHeader } from "@/components/field/PinHeader"
+import { seenHeader } from "@/schematic/boards/headers"
+import type { Placement } from "@/schematic/boards/layout"
 import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/schematic/boards/pin-header-catalogue"
-import { contactNumber, orientHeader, validateHeader, type Header, type HeaderTable } from "@/schematic/pin-header"
+import { boardLayoutOf } from "@/schematic/boards/seal"
+import { branchedNames, contactNumber, headerLegSide, headerNameReach, orientHeader, validateHeader, type Header, type HeaderPin, type HeaderTable } from "@/schematic/pin-header"
 import { getDef } from "@/schematic/registry"
 import printedTables from "../data/before-the-layouts/open746i-c-tables.json"
 
@@ -235,6 +238,20 @@ describe("PinHeader", () => {
     }
   })
 
+  it.each([0,90,180,270] as const)("keeps an arrow beside a pad pointing to that pad, or away from it, at %i°, mirrored too", (turn) => {
+    const nano = getDef("arduino-nano")!
+    const pads = boardLayoutOf(nano)!.parts.find(part => part.ref === "J1") as Extract<Placement,{ kind: "PinHeader" }>
+    for (const mirror of [false,true]) {
+      const names = [...draw(seenHeader(nano,pads,turn,mirror).header).matchAll(/data-pin="([^"]+)"(?:(?!data-pin=).)*?<text[^>]*text-anchor="(start|end)"[^>]*>([^<]+)</gs)]
+      expect.soft(names).toHaveLength(15)
+      const arrows = names.flatMap(([,pin,anchor,name]) => {
+        const [arrow] = /[←→]/.exec(name) ?? [], padFollows = anchor === "end"
+        return arrow ? [[pin,(arrow === "→") === padFollows ? "to the pad" : "from the pad",(padFollows ? name.at(-1) : name[0]) === arrow ? "beside it" : "across the name"]] : []
+      })
+      expect.soft(arrows.sort(),`mirrored: ${mirror}`).toEqual([["J1-1","to the pad","beside it"],["J1-2","from the pad","beside it"]])
+    }
+  })
+
   it("leaves the Cortex key empty and keeps numbering past the missing seventh position", () => {
     const svg = draw(cortexDebug)
     expect.soft(svg.match(/data-marker=/g)).toHaveLength(9)
@@ -314,5 +331,61 @@ describe("box header", () => {
 
   it("exists only around two rows", () => {
     expect(() => validateHeader({ ...jtag, rows: [jtag.rows[0]], rowNames: undefined })).toThrow(/two rows/)
+  })
+})
+
+describe("two more names on a branch", () => {
+  const pin = (id: string, branches?: readonly [string, string]) => ({ id, label: id, kind: "digital" as const, branches })
+  const header: Header = { name: "J1", layout: "individual", orientation: "Horizontal", nameSize: .47, rows: [[pin("Vcc"), pin("Trig", ["SCL", "Rx"])]] }
+
+  it("prints both after a fork, first name on the side of the first pin", () => {
+    const svg = draw(header)
+    expect([...svg.matchAll(/data-branch="(\w+)"[^>]* y="([\d.]+)"/g)].map(([, name, y]) => [name, +y])).toEqual([["SCL", 1.23], ["Rx", 1.77]])
+    expect(svg.match(/data-fork=/g)).toHaveLength(1)
+    const [far, near, across, end] = [...svg.match(/data-fork="" d="([^"]+)"/)![1].matchAll(/[MLV]([-\d.]+)(?: ([-\d.]+))?/g)].map(m => m.slice(1).map(Number))
+    expect(far[0], "the arms leave the name").not.toBeCloseTo(near[0])
+    expect((end[1] - far[1]) / (across[0] - near[1]), "and slant outward").toBeGreaterThan(1.5)
+    expect(svg).toContain('aria-label="Trig, Trig SCL Rx"')
+  })
+
+  it("leaves room for the names in the drawing and in the reach of the header", () => {
+    const plain = { ...header, rows: [[pin("Vcc"), pin("Trig")]] }
+    expect(headerNameReach(header, "Right")! - headerNameReach(plain, "Right")!).toBeCloseTo(branchedNames(header, header.rows[0][1])!.reach - 4 * .6 * .47, 1)
+    const height = (h: Header) => +draw(h).match(/viewBox="[-\d.]+ [-\d.]+ [\d.]+ ([\d.]+)"/)![1]
+    expect(height(header)).toBeGreaterThan(height(plain) + .9)
+  })
+
+  it("refuses an empty name and a header that prints a table", () => {
+    expect(() => validateHeader({ ...header, rows: [[pin("A", ["SCL", " "])]] })).toThrow(/two names/)
+    expect(() => validateHeader({ ...header, nameSize: undefined, table: { side: "Right" } })).toThrow(/branch/)
+  })
+})
+
+describe("right-angle legs", () => {
+  const pin = (id: string): HeaderPin => ({ id, label: id, kind: "digital" })
+  const header: Header = { name: "J1", layout: "individual", orientation: "Horizontal", mounting: "Right angle", rows: [["A", "B", "C"].map(pin)] }
+  const draw = (h: Header, placement?: "Printed") => renderToStaticMarkup(createElement(PinHeader, { header: h, placement }))
+
+  it("leave away from the names and follow them through every turn", () => {
+    expect.soft(headerLegSide(header)).toBe("Left")
+    expect.soft(headerLegSide({ ...header, labelSide: "Left" })).toBe("Right")
+    expect.soft(headerLegSide({ ...header, mounting: "Straight" })).toBeUndefined()
+    for (const turn of [0, 90, 180, 270] as const) for (const mirror of [false, true]) {
+      const turned = orientHeader({ ...header, labelSide: "Right" }, turn, mirror)
+      expect.soft(headerLegSide(turned)).toBe(turned.labelSide === "Left" ? "Right" : "Left")
+    }
+  })
+
+  it("draw one leg per pin, none on a straight header or a printed one", () => {
+    const legs = (svg: string) => svg.split('fill="var(--muted-foreground)"').length - 1
+    expect.soft(draw(header)).toContain('data-legs="Left"')
+    expect.soft(legs(draw(header))).toBe(3)
+    expect.soft(draw({ ...header, mounting: undefined })).not.toContain("data-legs")
+    expect.soft(draw(header, "Printed")).not.toContain("data-legs")
+  })
+
+  it("need a single strip with separate names", () => {
+    expect.soft(() => validateHeader({ ...header, rows: [["A"].map(pin), ["B"].map(pin)] })).toThrow(/single strip/)
+    expect.soft(() => validateHeader({ ...header, table: { side: "Right" } })).toThrow(/single strip/)
   })
 })

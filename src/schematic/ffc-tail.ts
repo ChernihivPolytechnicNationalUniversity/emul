@@ -13,6 +13,14 @@ export function ffcSize(length: number) {
 
 const plateY = (length: number) => (plate.height - ffcSize(length).height) / 2
 
+export function ffcBoxes(length: number) {
+  const { height } = ffcSize(length)
+  return {
+    plate: { x: 0, y: plateY(length), width: plate.width, height: plate.height },
+    cable: { x: 0, y: (height - length) / 2, width: cable.width, height: length },
+  }
+}
+
 export function ffcContacts(length: number) {
   return Array.from({ length: conductors }, (_, i) => ({
     x: (i % perRow - (perRow - 1) / 2) * MM_PER_CELL,

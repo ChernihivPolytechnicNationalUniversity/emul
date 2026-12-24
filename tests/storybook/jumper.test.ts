@@ -69,7 +69,7 @@ for (const [board, ref] of [["Nucleo", "CN4"], ["Discovery", "CN3"]]) {
     for (const [id, remaining] of [[4,"1-2"], [1,"3-4"]] as const) {
       const { x, y } = await post(id)
       const hit = await page.evaluate(([x,y]) => document.elementFromPoint(x,y)?.getAttribute("aria-label"), [x,y])
-      expect(hit).toBe(id === 4 ? "Posts 3–4" : "Posts 1–2")
+      expect(hit).toBe(`Posts ${id === 4 ? "3–4" : "1–2"}, ${ref}`)
       await page.mouse.click(x, y)
       await expect.poll(caps).toEqual([remaining])
       await page.touchscreen.tap(x, y)

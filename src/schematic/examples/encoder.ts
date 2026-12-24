@@ -18,18 +18,12 @@ export const nucleoEncoder = example({
   projects: [{ ref: "U1", load: nucleoApp("encoder") }],
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
-    // The VCP pins stand either side of CN1; the terminal sits up and to the right, clear of
-    // the USB cable, so the two wires nest.
     const term = c.part("serial-terminal", { at: [31, -9], props: { baud: "115200" }, labels: { ref: [33.5, -9.45] } })
     c.join(uart(u.pin("TX"), u.pin("RX")), uart(term.pin("TX"), term.pin("RX")), { tx: [{ y: -8 }], rx: [{ y: -6 }] })
-    // The module, mirrored so its pins face CN10: SW on D42 (PE8), DT on D28 (PD13) and CLK on
-    // D29 (PD12) are three straight wires.
-    const ky = c.part("ky-040", { at: [39, 29], mirror: true })
+    const ky = c.part("ky-040", { at: [41, 28], rotation: 180 })
     c.wire(u.pin("D42"), ky.pin("SW"))
     c.wire(u.pin("D28"), ky.pin("DT"))
     c.wire(u.pin("D29"), ky.pin("CLK"))
-    // +3V3 and GND from the far side, over the top of the board above the terminal and the USB
-    // cable, nested so they do not cross.
     c.wire(u.pin("+3V3"), ky.pin("+"), [{ x: -2 }, { y: -10 }, { x: 37 }, { y: 31 }])
     c.wire(u.pin("CN8-11"), ky.pin("GND"), [{ x: -3 }, { y: -11 }, { x: 38 }, { y: 30 }])
   },

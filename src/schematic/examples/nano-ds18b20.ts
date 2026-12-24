@@ -17,11 +17,8 @@ export const nanoDs18b20 = example({
   projects: [{ ref: "U1", load: arduinoSketch("ds18b20") }],
   circuit(c) {
     const u = c.part("arduino-nano", { at: [0, 0] })
-    // The two USB-serial pins stand either side of the plug: each wire goes straight up and across
-    // to the terminal, TX the higher so the two never cross.
     const term = c.part("serial-terminal", { at: [12, -10], props: { baud: "9600" } })
     c.join(uart(u.pin("TX"), u.pin("RX")), uart(term.pin("TX"), term.pin("RX")), { tx: [{ y: -9 }], rx: [{ y: -7 }] })
-    // The pull-up stands between DQ and VDD.
     const ds = c.part("ds18b20", { at: [16, 6], props: { temperature: "22" } })
     const r = c.part("resistor", { at: [21, 4], rotation: 90, props: { value: "4.7 kΩ", power: "0.25" } })
     const gnd = c.ground(15, 10)

@@ -7,9 +7,10 @@ import { ZeroOhmLink } from "@/components/field/ZeroOhmLink"
 import { ZeroOhmSelector } from "@/components/field/ZeroOhmSelector"
 import { bridgeShapes, linkShapes, selectorShapes, zeroPrint } from "@/schematic/fixed-link"
 import { rotatedSize } from "@/schematic/part-label"
+import { caseFault } from "@/schematic/part-standard"
 
 const tiers = ["full", "simple", "silhouette"] as const
-const selector = { width: 3.5, height: 1.2 }
+const selector = { width: 4.15, height: 1.3 }
 const link = { width: 2.4, height: 1.2 }
 const boot = { width: 3.81, height: 1.52 }
 const zero = { angle: 0, scale: 100 }
@@ -33,13 +34,24 @@ describe("Open746I-C H6–H12, Nucleo SB7 and H405 BOOT", () => {
       const lands = parts.filter(p => p.role === "land")
       const body = parts.find(p => p.role === "chip")!
       const ends = parts.filter(p => p.role === "termination")
-      expect.soft(lands).toMatchObject([-.328 * selector.width, 0, .328 * selector.width].map(x => ({ kind: "rect", x })))
-      const centre = (right ? 1 : -1) * .164 * selector.width
-      expect.soft(body).toMatchObject({ x: centre, width: .59 * selector.width, height: .69 * selector.height })
-      expect.soft(ends).toMatchObject([-1, 1].map(sign => ({ kind: "rect", x: ((right ? .164 : -.164) + sign * .24) * selector.width })))
-      expect.soft(zeroPrint(selector, right, zero).x).toBe(centre)
+      expect.soft(lands).toMatchObject([-1.46, 0, 1.46].map(x => ({ kind: "rect", x: expect.closeTo(x) })))
+      const centre = right ? .66 : -.66
+      expect.soft(body).toMatchObject({ x: expect.closeTo(centre), width: expect.closeTo(1.6), height: expect.closeTo(.8) })
+      expect.soft(ends).toMatchObject([-1, 1].map(sign => ({ kind: "rect", x: expect.closeTo(centre + sign * .675), width: expect.closeTo(.25) })))
+      const joined = right ? lands.slice(1) : lands.slice(0, 2)
+      for (const land of joined) expect.soft("width" in land && "width" in body && Math.abs(land.x - centre) < (land.width + body.width) / 2).toBe(true)
+      expect.soft(zeroPrint(selector, right, zero).x).toBeCloseTo(centre)
       expect.soft(selectorShapes(selector, right, "simple").map(p => p.role)).toEqual(["frame", "chip"])
       expect.soft(selectorShapes(selector, right, "silhouette").map(p => p.role)).toEqual(["chip"])
+    }
+  })
+
+  it("fits a standard 0603 chip on both footprints", () => {
+    for (const parts of [selectorShapes(selector, true, "full"), linkShapes(link, true, "full")]) {
+      const chip = parts.find(p => p.role === "chip")!
+      if (chip.kind !== "rect") throw Error("The chip must be a rectangle")
+      expect.soft(caseFault("ChipResistor", chip)).toBeUndefined()
+      expect.soft(chip.width).toBeCloseTo(1.6, 0)
     }
   })
 
@@ -86,8 +98,8 @@ describe("Open746I-C H6–H12, Nucleo SB7 and H405 BOOT", () => {
       for (const right of [true, false, undefined]) {
         const { x, size } = zeroPrint(selector, right, { angle, scale })
         const printed = rotatedSize(size, size, angle)
-        expect.soft(printed.width).toBeLessThanOrEqual(selector.width * (right === undefined ? .46 : .33) + 1e-9)
-        expect.soft(printed.height).toBeLessThanOrEqual(selector.height * (right === undefined ? .53 : .54) + 1e-9)
+        expect.soft(printed.width).toBeLessThanOrEqual(selector.width * (right === undefined ? .46 : .23) + 1e-9)
+        expect.soft(printed.height).toBeLessThanOrEqual(selector.height * (right === undefined ? .53 : .49) + 1e-9)
         expect.soft(Math.abs(x) * 2 + printed.width).toBeLessThan(selector.width)
       }
     }

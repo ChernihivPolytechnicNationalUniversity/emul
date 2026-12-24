@@ -1,6 +1,6 @@
 # PushEncoder
 
-[Field / Controls / PushEncoder](../src/components/field/PushEncoder.stories.tsx) draws an EC11 rotary encoder with a push switch, as on KY-040. The [geometry](../src/schematic/push-encoder.ts) and [renderer](../src/components/field/PushEncoder.tsx) take a detent count and a pressed state. The count has no limits. Phases A and B belong to the circuit.
+[Field / Controls / PushEncoder](../src/components/field/PushEncoder.stories.tsx) draws an EC11 rotary encoder with a push switch, as on KY-040. The [geometry](../src/schematic/push-encoder.ts) and [renderer](../src/components/field/PushEncoder.tsx) take a detent count and a pressed state. The count has no limits. Phases A and B belong to the circuit. A layout binds the shaft with `bind` and the switch with `push`.
 
 The [Alps EC11E catalogue](https://d2sni0x5a02us0.cloudfront.net/assets/catalog/product-catalog-ec-all.en.pdf), pages D-7 and D-8, gives a body of 11.7 × 12 mm and a shaft of 6 mm cut 1.5 mm from its axis. Terminals A, C and B sit below at 2.5 mm pitch, D and E above. The base ring of 9 mm, the bushing of 7.2 mm, the lugs and the terminal reach are scaled from the front view.
 

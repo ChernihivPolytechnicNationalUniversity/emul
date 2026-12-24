@@ -55,17 +55,7 @@ export function dcFootprint(part: DcPart): Point[] {
   ].map((p) => dcToCells(part, p))
 }
 
-export function dcSocketOutline(part: DcPart): Point[] {
-  const { w, d, mouth } = dcGeometry(part)
-  return [
-    { x: -mouth, y: -w / 2 },
-    { x: -mouth + d, y: -w / 2 },
-    { x: -mouth + d, y: w / 2 },
-    { x: -mouth, y: w / 2 },
-  ].map((p) => dcToCells(part, p))
-}
-
-export type DcSupplySpec = {
+type DcSupplySpec = {
   id?: string
   label?: string
   side: Side
@@ -80,7 +70,7 @@ export type DcSupplySpec = {
 
 type Supply = { model: ModelElement[]; defaults: Record<string, string>; fields: PropField[] }
 
-export type DcSupply = Supply & { part: Omit<DcPart, "x" | "y"> }
+type DcSupply = Supply & { part: Omit<DcPart, "x" | "y"> }
 
 export type DcJackSpec = DcSupplySpec & Point
 

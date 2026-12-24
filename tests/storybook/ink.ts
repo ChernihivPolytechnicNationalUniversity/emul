@@ -1,5 +1,8 @@
 declare global {
-  interface Window { inkBox(node: Element): DOMRect }
+  interface Window {
+    inkBox(node: Element): DOMRect
+    inkLines(node: SVGTextElement): { text: string; size: number; left: number; right: number }[]
+  }
 }
 
 export function installInk() {
@@ -26,5 +29,17 @@ export function installInk() {
     const xs = corners.map(p => p.x), ys = corners.map(p => p.y)
     const left = Math.min(...xs), top = Math.min(...ys)
     return new DOMRect(left,top,Math.max(...xs)-left,Math.max(...ys)-top)
+  }
+  window.inkLines = node => {
+    let from = 0
+    return [...node.childNodes].flatMap(run => {
+      const whole = run.textContent!, text = whole.trim(), first = from+whole.indexOf(text)
+      from += whole.length
+      if (!text) return []
+      const css = getComputedStyle(run instanceof Element ? run : node), em = parseFloat(css.fontSize)
+      pen.font = `${css.fontWeight} ${size}px ${css.fontFamily}`
+      const glyphs = pen.measureText(text), { x } = node.getStartPositionOfChar(first)
+      return [{ text,size: em,left: x-glyphs.actualBoundingBoxLeft*em/size,right: x+glyphs.actualBoundingBoxRight*em/size }]
+    })
   }
 }

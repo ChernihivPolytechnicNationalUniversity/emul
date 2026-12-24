@@ -162,3 +162,10 @@ it.each(Object.entries(layouts))("%s indicators grow at most by half, shrink bac
     })
   }
 })
+
+it("measures the room beside a round can from its circle", () => {
+  const crystal: FocusItem = { ref: "Y1", role: "landmark", box: { x: 13, y: -7, width: 11, height: 4.6 } }
+  const can = (round?: true): FocusItem => ({ ref: "T", role: "live", box: { x: 0, y: 0, width: 16.2, height: 16.2, round } })
+  const full = (items: FocusItem[]) => focusSchedule(items).find(item => item.ref === "Y1")!.full
+  expect(full([crystal, can(true)])).toBeLessThan(full([crystal, can()]))
+})

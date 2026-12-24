@@ -5,7 +5,7 @@ import { dimensions, example, gallery, labelAndView, mirror, print, printControl
 import { DetailGallery, ZeroOhmSelectorPreview, type SelectorControls } from "./FixedLinkPreview"
 import { ZeroOhmSelector } from "./ZeroOhmSelector"
 
-const footprint = { width: 3.5, height: 1.2 }
+const footprint = { width: 4.15, height: 1.3 }
 const defaults: SelectorControls = { ...footprint, angle: 0, mirror: false, initial: false, ...print, caption: "H9", ...view }
 
 const meta = preview.meta({
@@ -39,7 +39,7 @@ export const States = meta.story({
   parameters: example,
   render: () => <div className={gallery}>
     {[false, true].map(right => <figure key={String(right)}>
-      <svg width={160} height={80} viewBox="-2 -1 4 2">
+      <svg width={160} height={80} viewBox="-2.4 -1.2 4.8 2.4">
         <ZeroOhmSelector {...footprint} value={right} print={{ angle: 0, scale: 100 }} tier="full" />
       </svg>
       <figcaption>{right ? "Pads 2–3" : "Pads 1–2"}</figcaption>

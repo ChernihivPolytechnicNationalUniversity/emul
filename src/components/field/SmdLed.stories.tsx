@@ -6,48 +6,52 @@ import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import { useLayoutEffect, useRef } from "react"
 import { expect, waitFor } from "storybook/test"
-import { smdLed, smdLedColors, ledBody, type SmdLedColor, type SmdLedSpec } from "@/schematic/smd-led"
+import { casesOf } from "@/schematic/part-standard"
+import { smdLed, smdLedColors, type SmdLedColor, type SmdLedSpec } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { GRID } from "@/schematic/grid"
 import { LED_RATED_AMPS, ledLight } from "@/sim/led-light"
 import preview from "../../../.storybook/preview"
+import { caseControl, whenCustom } from "./case-controls"
 import { SmdLed } from "./SmdLed"
 import { fieldDetail } from "./detail"
 import { useThemeName } from "./field-palette"
 
-const nanoLength = 41 * MM_PER_CELL / 75
 const colors = Object.keys(smdLedColors) as SmdLedColor[]
 const levels = [0, 1, 5, 10, 25, 50, 75, 90, 100]
 const ledBudgets: { name: Tier; budget: number }[] = [
   { name: "full", budget: 20 }, { name: "simple", budget: 6 }, { name: "silhouette", budget: 2 },
 ]
 const maxCurrent = LED_RATED_AMPS * 1000
+const lit = { arg: "active" }
 
-type Example = Pick<SmdLedSpec, "color" | "label" | "lengthMm" | "angle"> & { brightness: number; tier: Tier }
+type Example = Pick<SmdLedSpec, "color" | "label" | "lengthMm" | "widthMm" | "angle"> & { brightness: number; tier: Tier }
 
 type Controls = {
   current: number
   vf: number
   active: boolean
 } & Omit<Example, "tier"> & LabelControls & {
+  package: string
   zoom: number
   tier: "auto" | Tier
 }
 
-function reading({ active, brightness, zoom, tier, color, angle, label, lengthMm }: Controls) {
+function reading({ active, brightness, zoom, tier, color, angle, label, package: name, ...custom }: Controls) {
   const cellPx = GRID * zoom / 100
   const detail = tier === "auto" ? fieldDetail(cellPx, 1, 1).tier("SmdLed") : tier
   const level = active ? Math.min(100, Math.max(0, brightness)) : 0
-  return { cellPx, props: { color, angle, label, lengthMm, brightness: level, tier: detail } }
+  const { width: widthMm, height: lengthMm } = casesOf("SmdLed")[name] ?? { width: custom.widthMm, height: custom.lengthMm }
+  return { cellPx, props: { color, angle, label, lengthMm, widthMm, brightness: level, tier: detail } }
 }
 
 function Sample({ led, size, scale, caption }: { led: Example; size: number; scale: number; caption?: PartLabelSpec }) {
-  const length = led.lengthMm ?? 2
-  const { print, left, top, right, bottom } = partLayout(ledBody(length).width, length, led.angle ?? 0, led.tier === "full" ? caption : undefined)
-  const width = Math.max(size, (right - left) * scale + 8)
-  const height = Math.max(size, (bottom - top) * scale + 8)
   const { brightness, tier, ...spec } = led
   const part = smdLed({ ...spec, id: "LED", x: 0, y: 0, label: caption ? "" : spec.label ?? "" })
+  const { widthMm, lengthMm } = part.smd
+  const { print, left, top, right, bottom } = partLayout(widthMm, lengthMm, led.angle ?? 0, tier === "full" ? caption : undefined)
+  const width = Math.max(size, (right - left) * scale + 8)
+  const height = Math.max(size, (bottom - top) * scale + 8)
   return (
     <svg width={width} height={height} className="overflow-visible" viewBox={[(left + right - width / scale) / 2, (top + bottom - height / scale) / 2, width / scale, height / scale].join(" ")} role="img"
       aria-label={`${led.label || "LED"}, ${led.color}, ${+led.brightness.toFixed(2)}%, ${led.tier}`}>
@@ -89,17 +93,19 @@ const meta = preview.meta({
   component: Preview,
   parameters: { controls: { include: [...controlsFor("SmdLed").include!, "Brightness (%)"] } },
   args: {
-    ...labelDefaults, current: 5, vf: 2.1, color: "green", lengthMm: nanoLength, angle: 0, label: "PWR",
-    active: true, brightness: 100, zoom: 100, tier: "auto",
+    active: true, current: 5, vf: 2.1, color: "green", package: "0805", lengthMm: 2, widthMm: 1.25, angle: 0,
+    ...labelDefaults, label: "PWR", brightness: 100, zoom: 100, tier: "auto",
   },
   argTypes: {
-    current: { name: "Current (mA)", description: "Sets the brightness while the LED is on.", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 } },
-    vf: { name: "Forward voltage (V)", description: "Used with current to calculate light output.", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 } },
+    active: { name: "On", description: "Switch off without losing the current setting.", control: "boolean" },
+    current: { if: lit, name: "Current (mA)", description: "Sets the brightness of the lamp.", control: { type: "range", min: 0, max: maxCurrent, step: 0.01 } },
+    vf: { if: lit, name: "Forward voltage (V)", description: "Used with current to calculate light output.", control: { type: "number", min: 1.6, max: 3.6, step: 0.01 } },
     color: { name: "Emission colour", description: "Change the lens tint and emitted light.", options: colors, control: "select" },
     angle: { name: "Angle (°)", description: "Turn the package in place.", control: angleControl },
-    lengthMm: { name: "Body length (mm)", description: "Resize the package around its centre.", control: { type: "number", min: 0.5, max: 4, step: 0.01 } },
+    package: caseControl("SmdLed"),
+    lengthMm: { ...whenCustom, name: "Body length (mm)", description: "Measure from terminal to terminal.", control: { type: "number", min: 0.5, max: 4, step: 0.01 } },
+    widthMm: { ...whenCustom, name: "Body width (mm)", description: "Widen the case and its lens together.", control: { type: "number", min: 0.3, max: 4, step: 0.01 } },
     showLabel: labelToggle, label: labelText, ...labelPlacement,
-    active: { name: "On", description: "Switch off without losing the current setting.", control: "boolean" },
     brightness: { table: { disable: true } },
     zoom: { name: "Field zoom (%)", description: "Scale the LED body and its label together.", control: { type: "range", min: 10, max: 300, step: 1 } },
     tier: detailControl,
@@ -158,7 +164,7 @@ export const Brightness = meta.story({
   argTypes: {
     current: { table: { disable: true } },
     vf: { table: { disable: true } },
-    brightness: { name: "Brightness (%)", table: { disable: false }, control: { type: "range", min: 0, max: 100, step: 1 } },
+    brightness: { if: lit, name: "Brightness (%)", table: { disable: false }, control: { type: "range", min: 0, max: 100, step: 1 } },
   },
   render: (args) => (
     <>
@@ -173,7 +179,7 @@ export const Brightness = meta.story({
     await expect(halos).toHaveLength(levels.length)
     let previous = -1
     for (const halo of halos) {
-      const opacity = Number(getComputedStyle(halo.parentElement!).opacity)
+      const opacity = Number(getComputedStyle(halo).opacity)
       await expect(halo).toHaveAttribute("r", "24")
       await expect(opacity).toBeGreaterThan(previous)
       previous = opacity
@@ -193,7 +199,7 @@ export const Palette = meta.story({
 
 export const Orientation = meta.story({
   parameters: comparison,
-  render: () => <Strip samples={[0, 37.5, 90, 180, 270, 315].map((angle) => [`${angle}°`, { angle, label: "L", lengthMm: 1.55 }])} />,
+  render: () => <Strip samples={[0, 37.5, 90, 180, 270, 315].map((angle) => [`${angle}°`, { angle, label: "L", lengthMm: 1.6 }])} />,
   play: async ({ canvasElement }) => {
     const labels = canvasElement.querySelectorAll("text")
     await expect(labels).toHaveLength(6)
@@ -208,7 +214,7 @@ export const Orientation = meta.story({
 function DetailRow({ zoom }: { zoom: number }) {
   const cellPx = GRID * zoom / 100
   const tier = fieldDetail(cellPx, 1, 1).tier("SmdLed")
-  const led = { color: "green", label: "PWR", lengthMm: nanoLength, tier, brightness: 100 } as const
+  const led = { color: "green", label: "PWR", tier, brightness: 100 } as const
   const row = useRef<HTMLDivElement>(null)
   const theme = useThemeName()
   useLayoutEffect(() => {
@@ -220,6 +226,7 @@ function DetailRow({ zoom }: { zoom: number }) {
       const style = getComputedStyle(nodes[i])
       node.setAttribute("fill", style.fill)
       node.setAttribute("stroke", style.stroke)
+      node.setAttribute("opacity", style.opacity)
       if (node.localName === "text") node.setAttribute("font-family", style.fontFamily)
     })
     const image = new Image()
@@ -236,7 +243,7 @@ function DetailRow({ zoom }: { zoom: number }) {
   return (
     <div ref={row} data-detail={tier} className="grid grid-cols-4 items-center justify-items-center border-t">
       <span className="capitalize">{tier} ({zoom}%)</span>
-      <Sample led={led} size={112} scale={36} />
+      <Sample led={led} size={112} scale={25} />
       <canvas width={112} height={112} aria-label={`${tier} LED on canvas`} />
       <Sample led={led} size={112} scale={cellPx / MM_PER_CELL} />
     </div>

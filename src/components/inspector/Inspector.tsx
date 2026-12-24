@@ -52,6 +52,7 @@ import { Ds18b20Panel } from "./Ds18b20Panel"
 import { HcSr04Panel } from "./HcSr04Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
+import { AddressField } from "./AddressField"
 
 /** "PLL ← HSE 8 MHz clock", "HSI": the system clock source and what feeds the oscillator it hangs on. */
 function clockLabel(c: ClockStatus): string {
@@ -271,6 +272,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
                   onChange={(v) => onChange(object.id, { [f.key]: v })}
                 />
               ))}
+              <AddressField def={def} object={object} />
               <Field data-slot="orientation">
                 <FieldLabel>Orientation</FieldLabel>
                 <FieldDescription className="tabular-nums">{`Rotated ${object.rotation ?? 0}°${object.mirror ? " · mirrored" : ""}`}</FieldDescription>

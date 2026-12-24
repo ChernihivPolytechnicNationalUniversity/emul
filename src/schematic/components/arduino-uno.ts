@@ -285,7 +285,7 @@ export const arduinoUno: ComponentDef = boardDef(layout, {
     AD: horizontal(count(1, 6)),
     ICSP: vertical([1, 3, 5], [2, 4, 6]),
   },
-  soon: ["ICSP1", "ATmega16U2 · JP2"],
+  soon: ["ICSP1", "ATmega16U2 and JP2"],
   pins,
   parts,
   model,

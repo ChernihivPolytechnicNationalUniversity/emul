@@ -9,7 +9,7 @@ export type MetronomeBench = {
   parts: { u1: PlacedObject; u2: PlacedObject; u3: PlacedObject; u4: PlacedObject; vr1: PlacedObject; vr2: PlacedObject; vr3: PlacedObject; leds: PlacedObject[]; sw: PlacedObject; bat: PlacedObject; buzzer: PlacedObject }
 }
 
-export type MetronomeSettings = { tempo?: string; pitch?: string; volume?: string }
+type MetronomeSettings = { tempo?: string; pitch?: string; volume?: string }
 
 function metronomeCircuit(c: Circuit, opts: MetronomeSettings = {}) {
   const rail = (y: number, xs: number[]) => {

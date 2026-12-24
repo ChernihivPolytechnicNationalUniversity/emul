@@ -69,24 +69,30 @@ export async function readControls(root: Locator) {
   }))
 }
 
-export async function revealMountedFields(root: Locator) {
-  if (await root.locator(".ref-preview [data-assembly]").count() || !await root.locator(".ref-preview [data-mounted-part]").count()) return
-  for (const [toggle, key] of [["showLabel", "caption"], ["showPrint", "first"]]) {
-    const control = root.locator(`.field-controls [name="${toggle}"]`)
-    if (!await control.isChecked()) await control.press("Space")
-    await root.locator(`.field-controls [name="${key}"]`).waitFor()
+export async function revealPartFields(root: Locator) {
+  const changed: Record<string, unknown> = {}
+  if (await root.locator(".ref-preview [data-assembly]").count()) return changed
+  if (await root.locator(".ref-preview [data-mounted-part]").count()) {
+    for (const [toggle, key] of [["showLabel", "caption"], ["showPrint", "first"]]) {
+      const control = root.locator(`.field-controls [name="${toggle}"]`)
+      if (!await control.isChecked()) await control.press("Space")
+      await root.locator(`.field-controls [name="${key}"]`).waitFor()
+      changed[toggle] = true
+    }
   }
-  const size = root.getByRole("combobox", { name: "Package", exact: true })
-  if (await size.count()) {
-    await size.selectOption("Custom")
-    await root.locator('.field-controls [name="width"]').waitFor()
+  const packages = root.getByRole("combobox", { name: "Package", exact: true })
+  if (await packages.locator("option", { hasText: /^Custom$/ }).count()) {
+    await packages.selectOption("Custom")
+    await root.locator('.field-controls :is([name="width"],[name="widthMm"])').waitFor()
+    changed.package = "Custom"
   }
+  return changed
 }
 
 export async function controlGroups(root: Locator) {
   const groups: Record<string, Awaited<ReturnType<typeof readControls>>> = {}
   if (!await root.locator(".ref-fields").count()) return groups
-  await revealMountedFields(root)
+  await revealPartFields(root)
   for (const row of await readControls(root)) (groups[row.category] ??= []).push(row)
   return groups
 }

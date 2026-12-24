@@ -7,6 +7,7 @@ import { partLayout } from "@/schematic/part-label"
 import { LCD_GLASS } from "@/sim/hd44780"
 import { HD44780_A00 } from "@/sim/hd44780-a00"
 import { OLED_COLOURS } from "@/sim/ssd1306"
+import { caseNames } from "./case-controls"
 import preview from "../../../.storybook/preview"
 import { DisplayPanel } from "./DisplayPanel"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
@@ -14,11 +15,11 @@ import { PartStage, PartStrip } from "./part-stage"
 
 type Controls = LabelControls & {
   package: DisplayPanelName; showScreen: boolean; upper: string; lower: string
-  angle: number; label: string; zoom: number; tier: "auto" | Tier
+  angle: number; caption: string; zoom: number; tier: "auto" | Tier
 }
 type Picture = { columns: number; rows: number; dot: number; gap: number; glass?: string; ink: string }
 
-const panels = Object.keys(displayPanels) as DisplayPanelName[]
+const panels = caseNames("DisplayPanel") as DisplayPanelName[]
 const blue = LCD_GLASS.blue.lit
 const pictures: Record<DisplayPanelName, Picture> = {
   "16 × 2 LCD": { columns: 95, rows: 17, dot: 1, gap: 0, ...blue },
@@ -27,7 +28,7 @@ const pictures: Record<DisplayPanelName, Picture> = {
   '7" TFT': { columns: 256, rows: 143, dot: 3, gap: 4, ink: "var(--color-neutral-100)" },
 }
 const defaults: Controls = {
-  package: "16 × 2 LCD", showScreen: true, upper: "Distance", lower: "124 cm", angle: 0, label: "DS1", ...labelDefaults, labelSize: 2, zoom: 50, tier: "auto",
+  package: "16 × 2 LCD", showScreen: true, upper: "Distance", lower: "124 cm", angle: 0, ...labelDefaults, caption: "DS1", labelSize: 2, zoom: 50, tier: "auto",
 }
 
 function sampleDots({ columns, rows, dot, gap }: Picture, lines: string[]) {
@@ -48,12 +49,13 @@ function SamplePicture({ picture, lines }: { picture: Picture; lines: string[] }
 function Preview(args: Controls) {
   const { package: panel, angle, zoom, showScreen } = args
   const tier = args.tier === "auto" ? partTier("DisplayPanel", GRID * zoom / 100) : args.tier
-  const label = tier === "full" ? externalLabel(args.label, args) : undefined
+  const label = tier === "full" ? externalLabel(args.caption, args) : undefined
   const { width, height } = displayPanels[panel]
   const picture = pictures[panel]
   const lines = [args.upper, args.lower].map(line => String(line ?? ""))
-  return <PartStage name={[label?.text || "Display", panel, ...(showScreen ? lines.filter(Boolean) : ["off"]), tier].join(", ")} zoom={zoom} bounds={partLayout(width, height, angle, label)}>
-    <DisplayPanel {...{ panel, angle, tier, label }} glass={showScreen ? picture.glass : undefined}>
+  const name = [label?.text || "Display", panel, ...(showScreen ? lines.filter(Boolean) : ["off"])].join(", ")
+  return <PartStage zoom={zoom} bounds={partLayout(width, height, angle, label)}>
+    <DisplayPanel package={panel} {...{ name, angle, tier, label }} glass={showScreen ? picture.glass : undefined}>
       {showScreen && <SamplePicture picture={picture} lines={lines} />}
     </DisplayPanel>
   </PartStage>
@@ -71,7 +73,7 @@ const meta = preview.meta({
     upper: { name: "Upper line", if: lit, control: "text", description: "Write the first line of the sample picture." },
     lower: { name: "Lower line", if: lit, control: "text", description: "Write the second line of the sample picture." },
     angle: { name: "Angle (°)", control: angleControl, description: "Turn the panel and its picture together." },
-    showLabel: labelToggle, label: labelText, ...labelPlacement,
+    showLabel: labelToggle, caption: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", description: "Scale the panel and its label together.", control: { type: "range", min: 5, max: 300, step: 1 } },
     tier: detailControl,
   },

@@ -1,15 +1,24 @@
+import { addressableLeds } from "@/schematic/addressable-led"
 import { dcGeometry } from "@/schematic/dc-jack"
+import { displayPanels } from "@/schematic/display-panel"
+import { ffcBoxes, ffcSize } from "@/schematic/ffc-tail"
+import { instrumentBoxes } from "@/schematic/instrument-case"
+import { membraneBoxes, membraneSize, sheets } from "@/schematic/membrane"
+import { probeBoxes, probeSize } from "@/schematic/sealed-probe"
 import { icPackageSize } from "@/schematic/ic-package"
 import { jumperPatterns } from "@/schematic/jumper"
 import { rotatedSize } from "@/schematic/part-label"
 import { penetration, type OrientedBox } from "@/schematic/oriented-box"
-import { HEADER_LANE_CELLS, headerFootprint } from "@/schematic/pin-header"
+import { branchedNames, HEADER_LANE_CELLS, HEADER_LEG_REACH, headerFootprint, headerLegSide } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
-import { slidePackages } from "@/schematic/slide-switch"
+import { slideCases } from "@/schematic/slide-switch"
 import { ledBody } from "@/schematic/smd-led"
 import { focusEmphasis, focusSchedule, neighbourFade, type FocusBox, type FocusItem, type FocusRole } from "@/schematic/focus"
 import type { ComponentDef } from "@/schematic/types"
+import { transducerSizes } from "@/schematic/ultrasonic-transducer"
 import { MM_PER_CELL as pitch, USB_TURN, usbGeometry } from "@/schematic/usb-connectors"
+import { encoderSize } from "@/schematic/push-encoder"
+import { trimmerPackages } from "@/schematic/trimmer"
 import { placementLabel, type BoardLayout, type Placement } from "./layout"
 import { assemblyHeader } from "./headers"
 import { centeredSocket } from "./ports"
@@ -18,12 +27,13 @@ const roles = {
   IcPackage: "package", Transformer: "landmark", Crystal: "landmark", Accelerometer: "landmark", Inductor: "landmark",
   ElectrolyticCan: "anchor", PinHeader: "live", TemporaryRibbon: "live", Pin: "live", Joystick: "live", Jumper: "live",
   SolderBridge: "live", ZeroOhmSelector: "live", ZeroOhmLink: "live", PushButton: "live", SlideSwitch: "live",
-  SmdLed: "live", UsbConnector: "live", DcConnector: "live",
+  SmdLed: "live", AddressableLed: "live", UsbConnector: "live", DcConnector: "live", UltrasonicTransducer: "live", Trimmer: "live", PushEncoder: "live", DisplayPanel: "live", FfcTail: "live",
+  SealedProbe: "live", Membrane: "live", MembraneKey: "live", InstrumentCase: "live",
   ChipResistor: "minor", ChipCapacitor: "minor", PolarisedCapacitor: "minor", TantalumCapacitor: "minor", ResistorArray: "minor",
   FerriteBead: "minor", Fuse: "minor", EsdSuppressor: "minor", Varistor: "minor", ChipDiode: "minor", Transistor: "minor",
 } satisfies Record<Placement["kind"], FocusRole>
 
-export function focusRole(p: Placement, main: string): FocusRole {
+function focusRole(p: Placement, main: string): FocusRole {
   if (p.ref === main) return "main"
   return "bind" in p ? "live" : roles[p.kind]
 }
@@ -39,12 +49,18 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
     case "PinHeader": {
       const h = assemblyHeader(live(),p)
       const { across,along } = headerFootprint(h)
-      return h.orientation === "Horizontal" ? box(along*pitch,across*pitch) : box(across*pitch,along*pitch)
+      const legs = headerLegSide(h), reach = legs ? HEADER_LEG_REACH*pitch : 0
+      const shift = (legs === "Left" ? -1 : 1)*reach/2
+      return h.orientation === "Horizontal" ? { ...box(along*pitch,across*pitch+reach),y: p.y-shift } : { ...box(across*pitch+reach,along*pitch),x: p.x+shift }
     }
-    case "Pin": return box(pitch,pitch)
+    case "Pin": return { ...box(pitch,pitch),round: true }
     case "SmdLed": {
       const { width,height } = ledBody(p.length)
       return box(width,height)
+    }
+    case "AddressableLed": {
+      const { body,span } = addressableLeds[p.package]
+      return box(span,body)
     }
     case "PushButton": {
       const { width,height } = buttonPackages[p.package]
@@ -56,7 +72,7 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
     }
     case "Joystick": return box(17.3,17.3)
     case "SlideSwitch": {
-      const { width,height } = slidePackages[p.package]
+      const { width,height } = slideCases[p.package]
       return box(width,height)
     }
     case "UsbConnector":
@@ -64,6 +80,31 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
       const port = centeredSocket(live(),p.bind)
       const { w,d } = port.type === "dc" ? dcGeometry(port) : usbGeometry(port)
       return box(d,w,USB_TURN[port.side])
+    }
+    case "UltrasonicTransducer": return { ...box(transducerSizes[p.package],transducerSizes[p.package]),round: true }
+    case "Trimmer": {
+      const { width,height } = trimmerPackages[p.package]
+      return box(width,height)
+    }
+    case "PushEncoder": {
+      const { width,height } = encoderSize(p.shaft)
+      return box(width,height)
+    }
+    case "DisplayPanel": {
+      const { width,height } = displayPanels[p.package]
+      return box(width,height)
+    }
+    case "FfcTail": {
+      const { width,height } = ffcSize(p.cable)
+      return box(width,height)
+    }
+    case "SealedProbe": {
+      const { width,height } = probeSize(p.cable,p.socket)
+      return box(width,height)
+    }
+    case "Membrane": {
+      const { width,height } = membraneSize(sheets[p.package].width,sheets[p.package].height,p.cable)
+      return box(width,height)
     }
     case "IcPackage": {
       const { width,height } = icPackageSize(p)
@@ -73,12 +114,37 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
   }
 }
 
+type Piece = Omit<OrientedBox,"angle">
+
+function piecesOf(p: Placement): Piece[] | undefined {
+  switch (p.kind) {
+    case "FfcTail": return Object.values(ffcBoxes(p.cable))
+    case "Membrane": return Object.values(membraneBoxes(sheets[p.package].width,sheets[p.package].height,p.cable))
+    case "InstrumentCase": return Object.values(instrumentBoxes(p.width,p.height)).map(piece => p.mirror ? { ...piece,x: -piece.x } : piece)
+    case "SealedProbe": {
+      const { flange,...rest } = probeBoxes(p.cable,p.socket)
+      return [{ ...flange,round: true },...Object.values(rest)]
+    }
+  }
+}
+
+export function partBoxes(p: Placement, source?: ComponentDef): OrientedBox[] {
+  return piecesOf(p)?.map(piece => ({ ...piece,x: p.x+piece.x,y: p.y+piece.y,angle: 0 })) ?? [partBody(p,source)]
+}
+
+const carriers = new Set<Placement["kind"]>(["Membrane","InstrumentCase"])
+export const isCarrier = (p: { kind: string }) => carriers.has(p.kind as Placement["kind"])
+
+export function standsOn(carrier: Placement, { x,y }: Placement) {
+  return isCarrier(carrier) && partBoxes(carrier).some(box => Math.abs(x-box.x) <= box.width/2+1e-6 && Math.abs(y-box.y) <= box.height/2+1e-6)
+}
+
 function bounds(p: Placement, source: ComponentDef): FocusBox {
   const body = partBody(p,source)
-  if (p.kind === "Pin") return { ...body,width:pitch*2 }
-  if (p.kind !== "PinHeader" && p.kind !== "TemporaryRibbon") return { x: p.x,y: p.y,...rotatedSize(body.width,body.height,body.angle) }
+  if (p.kind === "Pin") return { x: p.x,y: p.y,width: pitch*2,height: pitch }
+  if (p.kind !== "PinHeader" && p.kind !== "TemporaryRibbon") return { x: p.x,y: p.y,...rotatedSize(body.width,body.height,body.angle),...body.round && { round: true } }
   const h = assemblyHeader(source,p)
-  const lane = pitch*(.25+(h.table?.depths ? Math.max(...h.table.depths) : HEADER_LANE_CELLS*(h.table ? h.rows.length : 1)))
+  const lane = pitch*(.25+Math.max(h.table?.depths ? Math.max(...h.table.depths) : HEADER_LANE_CELLS*(h.table ? h.rows.length : 1),...h.rows.flat().map(pin => branchedNames(h,pin)?.reach ?? 0)))
   const both = !h.table && h.rows.length > 1 && h.layout === "individual"
   const shift = both ? 0 : (h.labelSide === "Left" ? -1 : 1)*lane/2
   const reach = lane*(both ? 2 : 1)

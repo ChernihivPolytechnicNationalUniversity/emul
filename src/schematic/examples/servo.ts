@@ -16,9 +16,6 @@ export const nucleoServo = example({
   projects: [{ ref: "U1", load: nucleoApp("servo") }],
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
-    // D6 runs straight into the servo's SIG. +5V leaves the far side and comes over the top of
-    // the board, above the USB cable; GND goes round the servo's right and over its top so
-    // neither wire crosses the other.
     const m = c.part("servo-sg90", { at: [37, 21] })
     c.wire(u.pin("D6"), m.pin("SIG"))
     c.wire(u.pin("+5V"), m.pin("+"), [{ x: -2 }, { y: -8 }, { x: 35 }, { y: 24 }])

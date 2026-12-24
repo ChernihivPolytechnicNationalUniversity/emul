@@ -9,7 +9,7 @@ import { ledLight } from "@/sim/led-light"
 const red: LedChannel = { color: "red", on: true, current: 5, vf: 1.9 }
 const green: LedChannel = { color: "green", on: true, current: 5, vf: 2.1 }
 const render = (tier: "full" | "simple" | "silhouette", a = red, b = green) =>
-  renderToStaticMarkup(createElement(BicolourLed, { width: 2.6, height: 3.5, angle: 37.5, tier, a: channelLight(a), b: channelLight(b) }))
+  renderToStaticMarkup(createElement(BicolourLed, { width: 2.8, height: 3.5, angle: 37.5, tier, a: channelLight(a), b: channelLight(b) }))
 
 describe("MB997 LD1 and MB1137 LD4 share a four-terminal indicator", () => {
   it("reuses the SmdLed response independently for each current and semiconductor family", () => {
@@ -66,8 +66,17 @@ describe("MB997 LD1 and MB1137 LD4 share a four-terminal indicator", () => {
         expect.soft(svg).toContain("rotate(37.5)")
         expect.soft(svg).toContain("--led-color:" + bicolourLight(channelLight(a), channelLight(b)).color)
         expect.soft(svg).not.toMatch(/NaN|undefined|Infinity|<animate|tabindex/)
-        if (tier !== "full") expect.soft(svg).not.toMatch(/data-pad=|blur|circle|<text/)
+        if (tier !== "full") expect.soft(svg).not.toMatch(/data-pad=|data-feature="cathode"|blur|circle|<text/)
       }
     }
+  })
+  it("follows the PLCC-4 drawing: 0.7 mm leads on a 1.5 mm pitch", () => {
+    const svg = render("full")
+    const pads = [...svg.matchAll(/data-pad="" x="([^"]+)" y="([^"]+)" width="([^"]+)"/g)].map(([, ...sides]) => sides.map(Number))
+    for (const [x, , width] of pads) {
+      expect.soft(width).toBeCloseTo(.7)
+      expect.soft(Math.abs(x + width / 2)).toBeCloseTo(.75)
+    }
+    expect.soft(svg).not.toContain("cathode")
   })
 })

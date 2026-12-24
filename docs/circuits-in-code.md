@@ -44,7 +44,7 @@ Positions are whole cells. `at` is the part's top left corner, as in the saved d
 | `c.chain(a, b, …)` | Wires from each end to the next |
 | `c.straight(from, to)` | A diagonal wire |
 | `c.touch(a, b)` | Two pins that meet on the drawing without a wire |
-| `c.join(uart(…), uart(…))` | A bus, line by line. `uart` crosses TX and RX. `i2c`, `spi` and `rails` join like to like |
+| `c.join(uart(…), uart(…))` | A bus, line by line. `uart` crosses TX and RX. `i2c` and `spi` join like to like |
 | `c.net(name, …ends)` | States that these ends are one net, and names it |
 | `c.free(…pins)` | Pins left open on purpose |
 | `c.cell(end)` | Where a pin or a node stands |
@@ -96,7 +96,7 @@ Inside the circuit a module's parts are `indicator1.R1`, `indicator2.R1`. The dr
 | `wired-nc` | A wire on a pin marked NC |
 | `free-in-use` | A pin declared free that is connected |
 | `open-pin` | A pin neither connected nor declared free. Boards and bare chips are exempt |
-| `short` | A supply joined to a ground |
+| `short` | A supply or a power pin of any part joined to a ground. Only `V-` of an op-amp may stand there |
 | `net-name` | A name on pins that are not connected, two names on one net, or one name on two |
 | `open-port` | A module port left open |
 | `port-kind` | A power or ground port on the wrong kind of pin |
@@ -104,6 +104,24 @@ Inside the circuit a module's parts are `indicator1.R1`, `indicator2.R1`. The dr
 ## The drawing is the circuit
 
 A document has no list of connections. What is connected follows from where wires and pins lie. After drawing, `parity` reads the nets back from the document with the same [`circuitOf`](../src/schematic/circuit.ts) the simulator uses, and compares them with the declared ones. `split` means the drawing lost a connection. `merged` means it made one nobody declared, usually two pins on one cell: move a part, or say `touch`.
+
+## Why the shipped examples look as they do
+
+`projects` holds the source for the boards with those designators, and the student compiles it. Set `opt` only for a program that needs its speed, because the editor's default `-O0` is for stepping through.
+
+| Example | Reason for its layout |
+|---|---|
+| Encoder, keypad | The VCP pins stand either side of CN1. The terminal sits up and to the right, clear of the USB cable, so its two wires nest |
+| Encoder | The module is mirrored to face CN10, which makes SW, DT and CLK three straight wires |
+| LCD over I2C | SCL has to cross SDA, because the backpack has the opposite pin order |
+| OLED | The module sits above the right header with its pins on top. Its pin order is also opposite, so SDA crosses SCL once |
+| Encoder, LCD, OLED, servo | Power leaves from the far side and passes over the top of the board, above the USB cable |
+| Servo | GND goes round the servo's right and over its top, so neither supply wire crosses the other |
+| Nano dimmer, Nano DS18B20 | TX runs above RX, so the two wires to the terminal never cross |
+| Seven-segment displays | The top row takes the rightmost column, and the rightmost driver takes the highest header row, so the wires nest |
+| Nucleo with an SPI chip | NSS sits between SCK and MISO on CN9, so the chip select has to cross MISO and MOSI. Each wire takes its own column |
+| Logic gates | 5 V turns both transistor types fully on: the N-channel needs 2 V on its gate, the P-channel 3.7 V below its source. Input B passes between the two rail symbols of a NAND and under the two grounds of a NOR |
+| Open746I-C with the 7" module | The module docks onto P15 with its pins touching, without wires, and the OTG VBUS cap is off |
 
 ## What holds it in place
 

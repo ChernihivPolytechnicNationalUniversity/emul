@@ -1,9 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { boardDef, boardLayoutOf, count, horizontal, vertical, type BoardPart, type BoardPin, type BoardSpec } from "@/schematic/boards/board-def"
-import { readLayout, type BoardLayout, type Placement } from "@/schematic/boards/layout"
+import { drawnByHand, placedParts } from "@/schematic/boards/admission"
+import { admitted, readLayout, type BoardLayout, type Placement } from "@/schematic/boards/layout"
+import { layouts } from "@/schematic/boards/layouts"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
+import { cornerOf, workingProfile } from "@/schematic/boards/profile"
 import { admitDef } from "@/schematic/boards/seal"
+import { CATALOGUE } from "@/schematic/catalogue.gen"
 import { BoardIcon } from "@/schematic/icons"
+import { partPolicies } from "@/schematic/part-library"
 import { allDefs, getDef } from "@/schematic/registry"
 import type { ComponentDef } from "@/schematic/types"
 
@@ -62,7 +68,7 @@ describe("a board definition is placed from its layout", () => {
   })
 
   it("places a button with its cap, and the joystick's five contacts around its centre", () => {
-    near(place({ ref: "SW1",kind: "PushButton",...at(6,6),bind: "RESET",package: "Nano" },{ type: "button",id: "RESET",label: "RESET" }),{ x: 6,y: 6,size: 1.9/cell })
+    near(place({ ref: "SW1",kind: "PushButton",...at(6,6),bind: "RESET",package: "4 × 2.5, cap Ø 1.9" },{ type: "button",id: "RESET",label: "RESET" }),{ x: 6,y: 6,size: 1.9/cell })
     const ids = ["JOY_A","JOY_B","JOY_C","JOY_D","JOY_CTR"]
     const def = boardDef(layoutOf([{ ref: "S1",kind: "Joystick",...at(6,6) }]),specOf({ parts: ids.map(id => ({ type: "button",id,label: id })) }))
     const reach = 5.15/cell
@@ -72,13 +78,13 @@ describe("a board definition is placed from its layout", () => {
 
   it("places an LED with the package and turn of its placement", () => {
     near(place({ ref: "D1",kind: "SmdLed",...at(6,6),angle: 90,bind: "L",color: "red",length: 2 },{ type: "led",id: "L",label: "L",color: "#ef4444" }),
-      { x: 6,y: 6,style: "package",smd: { lengthMm: 2,angle: 90 } })
+      { x: 6,y: 6,style: "package",smd: { lengthMm: 2,widthMm: 1.25,angle: 90 } })
   })
 
   it("throws a slide switch towards its grip, whichever way it is turned or mirrored", () => {
     const device: BoardPart = { type: "switch",id: "BOOT",label: "BOOT" }
     const travel = 1/cell
-    const slide = (more: object) => place({ ref: "S1",kind: "SlideSwitch",...at(6,6),bind: "BOOT",package: "BOOT",...more } as Placement,device)
+    const slide = (more: object) => place({ ref: "S1",kind: "SlideSwitch",...at(6,6),bind: "BOOT",package: "DPDT",...more } as Placement,device)
     near(slide({}),{ x: 6,y: 6,span: travel,throws: { on: { x: 6+travel,y: 6 },off: { x: 6-travel,y: 6 } } })
     near(slide({ angle: 270 }),{ throws: { on: { x: 6,y: 6-travel },off: { x: 6,y: 6+travel } } })
     near(slide({ mirror: true }),{ throws: { on: { x: 6-travel,y: 6 },off: { x: 6+travel,y: 6 } } })
@@ -139,7 +145,7 @@ describe("the gate refuses", () => {
     ["a pad drawn twice",[header],{ ...threeOnJ1,headers: { J1: vertical([1,2,2]) } },/Duplicate pad J1-2/],
     ["a header the board does not describe",[header],{},/Unknown header J1/],
     ["a header the layout leaves out",[],threeOnJ1,/Missing connections J1/],
-    ["a ribbon tab in place of a header",[{ ref: "base:P15",kind: "TemporaryRibbon",...at(12,22) }],{ headers: { P15: horizontal([1],[2]) },pins: [1,2].map(n => pinOn("P15",n)) },/Unexpected connector base:P15/],
+    ["a header in place of a ribbon tab",[header],{ ...threeOnJ1,headers: { J1: { ...vertical(count(3,1)),ribbon: true } } },/Unexpected connector J1/],
     ["rows of unequal length",[header],{ ...threeOnJ1,headers: { J1: vertical([1,2],[3]) } },/rectangular/],
     ["a contact off the grid",[{ ...header,x: 4.2*cell }],threeOnJ1,/Off-grid contact J1-3/],
     ["a contact off the board",[{ ...header,...at(4,1) }],threeOnJ1,/off-board contact J1-3/],
@@ -154,8 +160,82 @@ describe("the gate refuses", () => {
     expect(() => boardDef(layoutOf(parts,more),specOf(spec))).toThrow(message)
   })
 
+  const slide = (name: "DPDT" | "DP3T"): Placement => ({ ref: "S1",kind: "SlideSwitch",...at(6,6),package: name,bind: "S" })
+  const three: BoardPart = { ...slider,positions: ["A","B","C"] } as BoardPart
+  const reaching = (of: number) => ({ parts: [of === 3 ? three : slider],model: [{ kind: "SW",a: "a",b: "b",part: "S",closed: { at: 0,of } }] }) as Partial<BoardSpec>
+  it("a slide switch whose case has another number of positions than its circuit", () => {
+    expect(() => boardDef(layoutOf([slide("DPDT")]),specOf(reaching(2)))).not.toThrow()
+    expect(() => boardDef(layoutOf([slide("DP3T")]),specOf(reaching(3)))).not.toThrow()
+    expect(() => boardDef(layoutOf([slide("DP3T")]),specOf({ parts: [slider] }))).toThrow(/S1 has 3 positions, its circuit 2/)
+    expect(() => boardDef(layoutOf([slide("DPDT")]),specOf(reaching(3)))).toThrow(/S1 has 2 positions, its circuit 3/)
+    expect(() => boardDef(layoutOf([slide("DP3T")]),specOf({ ...reaching(3),model: reaching(2).model }))).toThrow(/S1 has 3 positions, its circuit 2/)
+  })
+
+  it("a layout that did not come from the reader, or a copy of one that did", () => {
+    const read = layoutOf([header])
+    expect(Object.isFrozen(read)).toBe(true)
+    for (const copy of [structuredClone(read),{ ...read },Object.freeze({ ...read }) as BoardLayout])
+      expect.soft(() => boardDef(copy,specOf(threeOnJ1))).toThrow(/readLayout/)
+  })
+
   it("a layout drawn for another board", () => {
     expect(() => boardDef(layoutOf([]),specOf({ id: "arduino-uno" }))).toThrow(/arduino-uno/)
+  })
+})
+
+describe("the reader refuses", () => {
+  const board = layouts["open746i-c"]
+  it("the temporary tab anywhere but on its own board", () => {
+    const tab: Placement = { ref: "base:P15",kind: "TemporaryRibbon",...at(12,22) }
+    expect(() => layoutOf([tab])).toThrow(/Invalid placement base:P15/)
+    expect(() => readLayout(structuredClone(board))).not.toThrow()
+    expect(admitted("TemporaryRibbon","base:P14",["open746i-c"])).toBe(false)
+    expect(() => readLayout({ ...structuredClone(board),models: ["open746i-c","arduino-nano"] })).toThrow(/Invalid placement base:P15/)
+  })
+
+  it("the temporary tab while a part inside it is not approved", () => {
+    const policies = partPolicies as Record<string,{ status: string }>
+    const approved = policies.Pin
+    const tab = () => admitted("TemporaryRibbon","base:P15",["open746i-c"])
+    expect(tab()).toBe(true)
+    try {
+      policies.Pin = { status: "candidate" }
+      expect(tab()).toBe(false)
+    } finally {
+      policies.Pin = approved
+    }
+  })
+
+  it.each<[string,Placement]>([
+    ["a push button",{ ref: "SW1",kind: "PushButton",...at(6,6),package: "6 × 6, cap Ø 3.1",bind: "SW1",print: { first: "K1" } } as Placement],
+    ["a zero-ohm link",{ ref: "R1",kind: "ZeroOhmLink",...at(6,6),width: 1.6,height: .8,value: true,print: { scale: 90 } }],
+    ["a zero-ohm selector",{ ref: "R1",kind: "ZeroOhmSelector",...at(6,6),width: 2.4,height: .8,value: true,print: { scale: 90 } }],
+  ])("another marking for one model on %s, which never draws it",(_,placed) => {
+    const other = (ref: string) => layoutOf([placed],{ modelPrint: { "arduino-nano": { [ref]: { first: "X" } } } })
+    expect(() => layoutOf([placed])).not.toThrow()
+    expect(() => other(placed.ref)).toThrow(/Unexpected assembly fields/)
+  })
+
+  it("a shield edge that folds over itself", () => {
+    const uno = layouts["arduino-uno"]
+    const step = (shieldStep: number) => () => readLayout({ ...structuredClone(uno),shieldStep })
+    for (const fine of [6.35,25.4,uno.height-2.794]) expect.soft(step(fine),String(fine)).not.toThrow()
+    for (const folded of [0,6.34,uno.height-2.79,uno.height]) expect.soft(step(folded),String(folded)).toThrow(/shield step/)
+  })
+})
+
+describe("the outline of a board", () => {
+  it.each(Object.entries({ ...layouts,...moduleLayouts }))("%s does not depend on the order of its models",(_,layout) => {
+    const profile = workingProfile(layout), corner = cornerOf(layout)
+    const turned = { ...layout,models: layout.models.toReversed() }
+    expect(workingProfile(turned)).toEqual(profile)
+    expect(cornerOf(turned)).toEqual(corner)
+  })
+
+  it("is not guessed for models with two outlines or with none", () => {
+    const nano = layouts["arduino-nano"]
+    expect(() => workingProfile({ ...nano,models: ["arduino-nano","arduino-uno"] })).toThrow(/one outline/)
+    expect(() => workingProfile({ ...nano,models: ["gy-521"] })).toThrow(/one outline/)
   })
 })
 
@@ -174,10 +254,51 @@ describe("only the gate makes a board", () => {
     ["other pins",(def: ComponentDef) => ({ ...def,pins: def.pins.map(p => ({ ...p })) })],
     ["other parts",(def: ComponentDef) => ({ ...def,parts: [] })],
     ["another drawing",(def: ComponentDef) => ({ ...def,body: [] })],
+    ["its circuit left out",(def: ComponentDef) => Object.fromEntries(Object.entries(def).filter(([key]) => key !== "model"))],
     ["another size",(def: ComponentDef) => ({ ...def,width: def.width+1 })],
     ["another board's card",(def: ComponentDef) => ({ ...def,id: "arduino-uno" })],
   ])("refuses a board with %s",(_,change) => {
     expect(() => admitDef(change(made()) as ComponentDef)).toThrow(/boardDef/)
+  })
+
+  it.each(["hc-sr04","arduino-nano","lcd-1602"])("refuses %s drawn by hand, whatever it says of itself", id => {
+    const { assembly: _,board: __,...rest } = getDef(id)!
+    const byHand: ComponentDef = { ...rest,category: "ics",body: [{ type: "rect",x: 0,y: 0,w: 9,h: 9,fill: "board" }] }
+    expect(() => admitDef(byHand)).toThrow(new RegExp(id+".*boardDef"))
+  })
+
+  it("refuses a new part drawn by hand, and a hand-drawn part that calls itself a board", () => {
+    const resistor = getDef("resistor")!
+    expect(() => admitDef({ ...resistor,id: "gy-521" })).toThrow(/gy-521.*boardDef/)
+    expect(() => admitDef({ ...resistor,category: "boards" })).toThrow(/boardDef/)
+    expect(() => admitDef({ ...resistor,assembly: made().assembly })).toThrow(/boardDef/)
+  })
+
+  it("and knows the parts from its own lists, which match the layouts and the registry", () => {
+    const placed = [...Object.values(layouts),...Object.values(moduleLayouts)].flatMap(layout => layout.models)
+    expect([...placedParts].sort()).toEqual([...placed].sort())
+    expect([...placedParts,...drawnByHand].sort()).toEqual(CATALOGUE.map(entry => entry.id).sort())
+    for (const list of [placedParts,drawnByHand]) expect.soft(() => (list as string[]).push("x")).toThrow()
+  })
+
+  it("nothing inside a placed part can be changed afterwards, its circuit included", () => {
+    const model: NonNullable<ComponentDef["model"]> = [{ kind: "R",a: "J1-1",b: "J1-2",value: 1000 } as never]
+    const def = boardDef(layoutOf([header]),{ ...specOf(threeOnJ1),model: Object.freeze(model) as typeof model })
+    expect(() => Object.assign(def.model![0],{ value: 1 })).toThrow(TypeError)
+    const fixed = (value: unknown): boolean => !value || typeof value !== "object" || Object.isFrozen(value) && Object.values(value).every(fixed)
+    expect(Object.entries(def).filter(([key,value]) => key !== "icon" && !fixed(value))).toEqual([])
+  })
+
+  it("a copy with another card has no layout to show", () => {
+    const def = made()
+    expect(boardLayoutOf(def)).toBeDefined()
+    expect(boardLayoutOf({ ...def,board: { ...def.board! } })).toBeUndefined()
+  })
+
+  it("the reader works on a copy and leaves what it was given alone", () => {
+    const given = structuredClone(layouts["arduino-nano"])
+    expect(readLayout(given)).not.toBe(given)
+    expect(Object.isFrozen(given)).toBe(false)
   })
 
   it("covers every board in the registry", () => {

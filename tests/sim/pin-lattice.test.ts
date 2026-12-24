@@ -69,7 +69,7 @@ describe("every pin on the lattice, in every orientation a part allows (design.m
     expect.soft([pin("oscillator", "OUT").x, pin("oscillator", "OUT").y], "oscillator OUT").toEqual([4, 2])
     for (const chip of ["tp4056", "mt3608", "lp2985"]) expect.soft(pin(chip, "GND").x, `${chip} GND`).toBe(5)
     expect.soft([pin("dw03", "GND").y, pin("dw03", "VM").y], "dw03 GND and VM").toEqual([4, 4])
-    expect.soft(getDef("oled-ssd1306-i2c-32")!.height, "the 0.91-inch OLED's box, whole cells so a turned pin stays on one").toBe(6)
+    expect.soft(getDef("oled-ssd1306-i2c-32")!.height, "the 0.91-inch OLED's box, whole cells so a turned pin stays on one").toBe(5)
     const lead = getDef("oscillator")!.body.find((s) => s.type === "path" && s.d.includes("H4"))
     expect.soft(lead?.type === "path" && lead.d.includes("M3.5 2 H4"), "the oscillator's OUT lead drawn to the pin").toBe(true)
   })

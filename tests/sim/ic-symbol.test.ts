@@ -3,6 +3,7 @@ import { packageNumber } from "@/components/field/package-number"
 import { bodyTextScale, pinTextSize, wiresAtPins } from "@/components/field/pin-label"
 import { drawsAsField } from "@/schematic/fields"
 import { orientPin, type Point } from "@/schematic/geometry"
+import { pixelContent } from "@/schematic/ic-content"
 import { IC_STYLE, icSymbol } from "@/schematic/ic-symbol"
 import { allDefs, getDef } from "@/schematic/registry"
 import type { BodyShape } from "@/schematic/types"
@@ -12,8 +13,8 @@ const packageOf = (id: string) => getDef(id)!
 
 describe("shared package layout", () => {
   it("puts every terminal centre on the corresponding edge and its name inside", () => {
-    expect(packages).toHaveLength(68)
-    expect(packages.flatMap(d => d.pins)).toHaveLength(1121)
+    expect(packages).toHaveLength(58)
+    expect(packages.flatMap(d => d.pins)).toHaveLength(1066)
     const broken: string[] = []
     for (const d of packages) {
       const f = d.ic!.frame
@@ -51,7 +52,7 @@ describe("shared package layout", () => {
     expect(ic.numbers).toEqual({ EN: "2" })
     expect(body.some(s => s.type === "circle")).toBe(false)
     expect(packageOf("dw03").ic!.numbers.VM).toBe("4,5")
-    expect(packages.filter(d => Object.keys(d.ic!.numbers).length)).toHaveLength(31)
+    expect(packages.filter(d => Object.keys(d.ic!.numbers).length)).toHaveLength(30)
   })
 
   it("uses one orientation dot in each MCU header and supports it in plain packages", () => {
@@ -76,34 +77,18 @@ describe("shared package layout", () => {
   })
 
   it("expands a full header on both sides without per-pin offsets", () => {
-    const oled = packageOf("oled-ssd1306-spi")
-    const simple = icSymbol({ title: "OLED", top: oled.pins.map(p => p.id) })
-    for (const d of [oled, simple]) {
-      const { x, w } = d.ic!.frame
-      expect(d.pins.map(p => p.x)).toEqual([1, 3, 5, 7, 9, 11, 13])
-      expect(d.pins[0].x - x).toBeCloseTo(IC_STYLE.edgeGap)
-      expect(x + w - d.pins.at(-1)!.x).toBeCloseTo(IC_STYLE.edgeGap)
-    }
-    expect(oled.pins.filter(p => p.inverted).map(p => p.id)).toEqual(["RES", "CS"])
-    expect(packageOf("oled-ssd1306-i2c").pins.map(p => p.x)).toEqual([3, 5, 7, 9])
-  })
-
-  it("centres the frame, screen and 16-pin header without moving the electrical grid", () => {
-    const lcd = packageOf("lcd-1602")
-    const frame = lcd.ic!.frame
-    const glass = lcd.parts.find(p => p.type === "screen")!
-    expect(lcd.pins.map(p => p.x)).toEqual(Array.from({ length: 16 }, (_, i) => i + 2))
-    expect(frame.x + frame.w / 2).toBe(9.5)
-    expect(glass.x + glass.w / 2).toBe(9.5)
-    expect(glass).toMatchObject({ id: "GLASS", backlight: "BL" })
+    const { ic, pins } = icSymbol({ title: "OLED", top: ["GND", "VCC", "D0", "D1", "RES", "DC", "CS"] })
+    const { x, w } = ic.frame
+    expect(pins.map(p => p.x)).toEqual([1, 3, 5, 7, 9, 11, 13])
+    expect(pins[0].x - x).toBeCloseTo(IC_STYLE.edgeGap)
+    expect(x + w - pins.at(-1)!.x).toBeCloseTo(IC_STYLE.edgeGap)
   })
 
   it("keeps pixel identities, supports custom content and rejects ambiguous pins", () => {
     const pixels = packages.flatMap(d => d.parts.filter(p => p.type === "pixel"))
-    expect(pixels).toHaveLength(143)
+    expect(pixels).toHaveLength(19)
     for (const p of pixels) expect(p.id).toBe("P" + p.index)
-    const ring = icSymbol({ title: "Ring", content: { kind: "ring", count: 12 } })
-    expect(ring.parts).toHaveLength(12)
+    expect(icSymbol({ title: "LED", content: pixelContent }).parts).toHaveLength(1)
     const custom = icSymbol({ title: "Sample", content: {
       width: 2, height: 1,
       draw: ({ x, y, w, h }) => ({ body: [{ type: "rect", x, y, w, h, fill: "chip" }] }),
@@ -115,7 +100,6 @@ describe("shared package layout", () => {
 
   it("limits text growth on crowded packages and allows roomy columns to grow", () => {
     expect(pinTextSize(packageOf("tp4056"), 0.8)).toBeLessThan(0.8)
-    expect(pinTextSize(packageOf("lcd-1602-i2c"), 0.8)).toBeLessThan(0.5)
     expect(pinTextSize(packageOf("stm32f411ce"), 0.8)).toBe(0.8)
     expect(bodyTextScale(packageOf("ws2801"), 2)).toBeLessThan(2)
     expect(bodyTextScale(packageOf("resistor"), 2)).toBe(2)

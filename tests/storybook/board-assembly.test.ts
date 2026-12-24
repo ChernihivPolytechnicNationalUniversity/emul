@@ -411,6 +411,10 @@ it("Olimex JTAG prints signals beside each contact and keeps the two pull-down n
     return Number(n.getAttribute("data-number")) % 2 ? label.right < pin.left : label.left > pin.right
   }))
   expect(sides).toEqual(Array(20).fill(true))
+  const names = await jtag.locator('[data-pin] text[text-anchor="end"]').evaluateAll(nodes => nodes.map(n => window.inkLines(n as SVGTextElement)))
+  const edge = names.find(([line]) => line.text === "TCK")![0]
+  expect(names.flat().filter(line => Math.abs(line.right-edge.right) > .15*edge.size).map(line => line.text)).toEqual([])
+  expect(names.filter(lines => lines.length > 1).map(lines => lines.map(line => line.text))).toEqual([["RTCK","10k→GND"],["NC","10k→GND"]])
   expect(await root.locator('[data-ref="EXT2"] [data-cell="EXT2-23"] text').allTextContents()).toEqual(["+5V","USB"])
 })
 
@@ -665,7 +669,9 @@ it("Open shows Core746I with 159 printed mates and the single working BOOT0 at P
   expect(await root.locator('[data-ref="base:P5"] [data-header-name]').textContent()).toBe("I2S")
   const s2 = await root.locator('[data-ref="base:S2"] [data-slide-switch]').boundingBox()
   const board = await root.locator("[data-pcb]").first().boundingBox()
-  expect(s2!.y-board!.y).toBeGreaterThan(boot.px*.75)
+  const fromEdge = (s2!.y-board!.y)/boot.px
+  expect(fromEdge,"on the photographs S2 ends at the upper edge").toBeLessThan(.5)
+  expect(fromEdge,"S2 does not cross the line of the edge").toBeGreaterThan(0)
 })
 
 it("Open selection paints the I2S table in the board surface and retains six independent JMP5 legends", async () => {
@@ -868,7 +874,7 @@ for (const [slug,id] of Object.entries(stories)) {
             const repeats = new Map<string,number>()
             const visible = new Set<string>()
             for (const node of view.querySelectorAll<SVGTextPositioningElement>("text,tspan")) {
-              if (!node.textContent) continue
+              if (!node.textContent?.trim()) continue
               const part = node.closest<SVGGElement>("[data-ref],[data-reserved]")
               const kind = part?.dataset.part ?? (part ? "Soon" : "Print")
               const contact = node.closest<SVGGElement>("[data-pin],[data-cell],[data-contacts]")?.dataset

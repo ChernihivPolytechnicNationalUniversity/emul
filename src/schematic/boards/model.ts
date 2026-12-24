@@ -1,3 +1,5 @@
+import { chargeBoostModule } from "@/schematic/components/charge-boost"
+import { addressableModules } from "@/schematic/components/addressable"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { defs as blackPills } from "@/schematic/components/weact-blackpill"
@@ -6,6 +8,14 @@ import { nucleoF429zi } from "@/schematic/components/nucleo-f429zi"
 import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
 import { open746ic } from "@/schematic/components/open746i-c"
+import { defs as busAdapters } from "@/schematic/components/ch341a"
+import { ky040 } from "@/schematic/components/encoder"
+import { keypad4x4 } from "@/schematic/components/keypad"
+import { LOGIC_ANALYSER } from "@/schematic/components/logic-analyser"
+import { sonarModules } from "@/schematic/components/hc-sr04"
+import { lcdModules } from "@/schematic/components/lcd1602"
+import { oledModules } from "@/schematic/components/oled"
+import { lcd7f } from "@/schematic/components/lcd7-f"
 import { defs as usbUarts } from "@/schematic/components/usb-uart"
 import { validateHeader, type Header } from "@/schematic/pin-header"
 import type { ComponentDef } from "@/schematic/types"
@@ -20,7 +30,7 @@ export { assemblyHeader }
 
 export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Discovery, nucleoF429zi, olimexStm32H405, netduinoPlus2, open746ic]
 
-export const moduleSources = usbUarts
+export const moduleSources = [...usbUarts, ...busAdapters, ...sonarModules, ...lcdModules, ...oledModules, lcd7f, chargeBoostModule, ...addressableModules, ky040, LOGIC_ANALYSER, keypad4x4]
 
 export function sourceFor(id: string) {
   const source = [...boardSources,...moduleSources].find(s => s.id === id)

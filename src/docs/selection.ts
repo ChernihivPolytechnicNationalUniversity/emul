@@ -1,7 +1,7 @@
 type Defaults = {
   id: string
   initialArgs?: Record<string, unknown>
-  argTypes?: Record<string, { options?: readonly unknown[] }>
+  argTypes?: Record<string, { options?: readonly unknown[]; control?: unknown }>
 }
 
 export function restoreSelection(target: EventTarget | null, { id, initialArgs, argTypes }: Defaults) {
@@ -9,6 +9,11 @@ export function restoreSelection(target: EventTarget | null, { id, initialArgs, 
   if (!initialArgs || !argTypes) return
   const key = Object.keys(initialArgs).find(name => target.id === "control-" + name || target.id.endsWith("-" + id + "-" + name))
   if (!key) return
-  const index = argTypes[key]?.options?.indexOf(initialArgs[key])
-  if (index != null && index >= 0 && target.options[index + 1]) target.selectedIndex = index + 1
+  const { options, control } = argTypes[key] ?? {}
+  const initial = initialArgs[key]
+  if (!options?.includes(initial)) return
+  const { labels } = Object(control) as { labels?: Record<string, string> }
+  const shown = labels?.[String(initial)] ?? String(initial)
+  const index = Array.from(target.options).findIndex(option => option.hasAttribute("value") && option.value === shown)
+  if (index >= 0) target.selectedIndex = index
 }

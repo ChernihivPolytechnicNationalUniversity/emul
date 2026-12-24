@@ -2,9 +2,9 @@ import { coarser, type Tier } from "./detail.ts"
 
 export const focusRoles = ["live", "main", "anchor", "package", "landmark", "minor"] as const
 export type FocusRole = typeof focusRoles[number]
-export type FocusBox = { x: number; y: number; width: number; height: number }
+export type FocusBox = { x: number; y: number; width: number; height: number; round?: true }
 export type FocusItem = { ref: string; role: FocusRole; box: FocusBox }
-export type Emphasis = { opacity: number; cap: Tier }
+type Emphasis = { opacity: number; cap: Tier }
 
 type Reveal = { ref: string; role: FocusRole; span: number; start: number; detail: number; full: number }
 
@@ -33,7 +33,7 @@ function clearance(box: FocusBox, reserved: readonly FocusBox[]) {
   for (const other of reserved) {
     const x = Math.abs(other.x - box.x) - (box.width + other.width) / 2
     const y = Math.abs(other.y - box.y) - (box.height + other.height) / 2
-    gap = Math.min(gap, Math.max(x, y))
+    gap = Math.min(gap, other.round ? Math.hypot(Math.max(0, x + other.width / 2), Math.max(0, y + other.height / 2)) - other.width / 2 : Math.max(x, y))
   }
   return gap > 0 ? 3 / gap : Infinity
 }

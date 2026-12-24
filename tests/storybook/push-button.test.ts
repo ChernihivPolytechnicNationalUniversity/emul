@@ -24,6 +24,8 @@ const field = (key: string) => page.locator(`.ref-fields [name="${key}"]`)
 const feature = (key: string) => page.locator(`[data-sample="Field"] [data-feature="${key}"]`)
 
 it("configures a mounted button and keeps the actuator inside the case on both axes", async () => {
+  expect(await field("width").count()).toBe(0)
+  await page.getByRole("combobox", { name: "Package", exact: true }).selectOption("Custom")
   await field("width").fill("4.25")
   await field("height").fill("2.75")
   await choose("5")
@@ -65,7 +67,7 @@ it("prints two lines, independently places the label and accepts a press at mini
   await choose("right")
   await field("gap").fill("1.5")
   await field("offset").fill("2")
-  await field("labelAngle").fill("90")
+  await choose("90")
   await expect.poll(() => feature("label").textContent()).toBe("START")
   await expect.poll(() => feature("label").getAttribute("font-size")).toBe("2.5")
   await expect.poll(() => feature("label").getAttribute("transform")).toBe("translate(7.2 2) rotate(90)")

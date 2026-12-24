@@ -4,7 +4,7 @@ Open [Field / Boards / PCB](http://localhost:6006/?path=/docs/field-boards-pcb--
 
 ## Resize the board
 
-Use **Controls** in Docs or Playground. The opening editor also places **Board** above its drawing. Change Board width and Board height, or choose Disc or Ring and set Board diameter. Rounded also has a Corner radius up to half the shorter side. The [Playground](http://localhost:6006/?path=/story/field-boards-pcb--playground) exposes the same dimensions in Controls. Changing width moves the right edge. Changing height moves the bottom edge. The drawing scales to fit. The opening centres and tool sizes stay in millimetres.
+Use **Controls** in Docs or Playground. The opening editor also places **Board** above its drawing. Change Board width and Board height, or choose Disc or Ring and set Board diameter. Rounded also has a Corner radius up to half the shorter side. Shield has the stepped right edge of an Arduino Uno, and Shield step sets how far down it sits. **Board shapes** keeps its simplified shield. The [Playground](http://localhost:6006/?path=/story/field-boards-pcb--playground) exposes the same dimensions in Controls. Changing width moves the right edge. Changing height moves the bottom edge. The drawing scales to fit. The opening centres and tool sizes stay in millimetres.
 
 ## Place openings
 
@@ -32,4 +32,4 @@ The field card has a 3 px outline. Selection follows the outer contour with a 3.
 
 The [eight examples](../src/schematic/boards/pcb-examples.ts) show mechanical features. The Uno example reuses the mounting coordinates in its artwork. Nano uses the V3.3 drawing. The Netduino outline includes the notch below the Ethernet jack. The Open746I-C mounts, the Nucleo mount below the MCU and the fourth Nucleo break slot are photo estimates. The remaining rectangular examples without documented openings show their outlines only. The custom shapes, plating and section diagrams are illustrative. The library does not check machining tolerances or infer electrical connections from holes.
 
-The component is available in Storybook. The live field, canvas export, routing and saved board definitions retain their current artwork and contacts.
+The live field draws boards and modules with the same component.

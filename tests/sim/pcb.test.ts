@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { boardProfiles, sampleBoard, sampleShapes, shapeBoard } from "@/schematic/boards/pcb-examples"
-import { cut, openingKinds, openingTier, pcb, roundedBox, through } from "@/schematic/pcb"
+import { boardProfiles, sampleBoard, sampleShapes, shapeBoard, shieldRoom } from "@/schematic/boards/pcb-examples"
+import { outlinePoints } from "@/schematic/outline-points"
+import { workingProfile } from "@/schematic/boards/profile"
+import { layouts } from "@/schematic/boards/layouts"
+import { cut, openingKinds, openingTier, pcb, roundedBox, through, platedRing } from "@/schematic/pcb"
 
 describe("PCB profiles in millimetres", () => {
   it("keeps the Open746I-C envelope and all eight mounting positions", () => {
@@ -22,6 +25,16 @@ describe("PCB profiles in millimetres", () => {
     expect.soft(right.x + right.length / 2).toBeGreaterThan(nucleo.width)
     expect.soft(nucleo.openings.filter(h => h.y === 25)).toHaveLength(4)
     expect.soft(boardProfiles["Netduino Plus 2"].outline).toContain("9.619996")
+  })
+
+  it("gives a shield the edge of the Uno at the step a layout stores", () => {
+    const { width, height, shieldStep } = layouts["arduino-uno"]
+    const shield = (step?: number, size = { width, height }) => shapeBoard({ shape: "Shield", radius: 0, ...size, shieldStep: step }, []).outline
+    expect.soft(shield(shieldStep)).toBe(workingProfile(layouts["arduino-uno"]).outline)
+    expect.soft(shield(30)).not.toBe(shield(shieldStep))
+    expect.soft(shield(0)).toBe(shield(shieldRoom.top))
+    expect.soft(shield(height)).toBe(shield(height - shieldRoom.bottom))
+    expect.soft(shield(20, { width: 60, height: 9 })).toBe(shield(undefined, { width: 60, height: 9 }))
   })
 
   it("accepts independent closed contours, rotated cuts and intersections", () => {
@@ -115,4 +128,19 @@ it("selection belongs to the perimeter and never adds a second stroke to any ope
     expect.soft(selected,kind).toContain('data-perimeter="" fill="var(--card)" stroke="var(--selection)"')
     expect.soft(selected.split("data-opening=")[1],kind).toEqual(render(false).split("data-opening=")[1])
   }
+})
+
+it("gives every plated hole the same copper ring, narrower only in a hole too small for it", () => {
+  expect([1, 1.1, 3.28].map(platedRing)).toEqual([.3, .3, .3])
+  expect(platedRing(.4)).toBe(.2)
+})
+
+it("reads outline numbers written with an exponent", () => {
+  expect(outlinePoints("M1e1 0L2E+1 5e-1L-1.5e-7 2")).toEqual([{ x: 10, y: 0 }, { x: 20, y: .5 }, { x: -1.5e-7, y: 2 }])
+})
+
+it.each(["arduino-uno", "netduino-plus-2"] as const)("keeps the %s shield step in place when a hole near the edge moves", (id) => {
+  const layout = layouts[id]
+  const inland = { ...layout, mounts: layout.mounts!.map(([, y]): [number, number] => [layout.width / 2, y]) }
+  expect(workingProfile(inland).outline).toBe(workingProfile(layout).outline)
 })

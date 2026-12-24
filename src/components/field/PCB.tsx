@@ -1,7 +1,7 @@
 import { useId, useMemo } from "react"
-import { mirrorMarks, type SilkMark } from "@/schematic/silkscreen"
+import { mirrorMarks, uprightMarks, type SilkMark } from "@/schematic/silkscreen"
 import { Silkscreen } from "./Silkscreen"
-import { openingTier, roundedBox, through, type OpeningKind, type PcbOpening, type PcbProfile } from "@/schematic/pcb"
+import { openingTier, platedRing, roundedBox, through, type OpeningKind, type PcbOpening, type PcbProfile } from "@/schematic/pcb"
 
 const plated = new Set<OpeningKind>(["Plated bore", "Plated slot", "Via", "Square land", "Blind via", "Castellation"])
 const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
@@ -18,16 +18,17 @@ function Lip({ hole, px }: { hole: PcbOpening; px: number }) {
   const tier = openingTier(hole, px)
   const ring = plated.has(kind)
   const land = kind === "Square land"
-  const rim = ring ? Math.min(10, Math.max(1.2, size * px * .56)) : 5
+  const copper = platedRing(size)
+  const side = size + 2 * copper
   const ink = tier === "silhouette" ? "var(--border)" : ring ? "var(--foreground)" : "var(--muted-foreground)"
   return <g data-opening={kind} data-tier={tier} transform={placement(hole)} fill="none">
     <g opacity={.77}>
       {(kind === "Counterbore" || kind === "Countersink") && <circle r={size} vectorEffect={stroke}
         fill={kind === "Countersink" ? metal : "var(--secondary)"} stroke="var(--muted-foreground)" />}
       {!through(hole) && <path d={path} fill={kind === "Blind via" ? "var(--muted-foreground)" : "var(--card)"} />}
-      {land && <path d={roundedBox(size * 2, size * 2, .27, -size, -size)} fill={metal} stroke="var(--muted-foreground)" vectorEffect={stroke} />}
-      {!land && tier !== "silhouette" && <path d={path} vectorEffect={stroke} stroke={ring ? "var(--muted-foreground)" : metal}
-        strokeWidth={tier === "simple" ? Math.min(2, rim) : rim} />}
+      {land && <path d={roundedBox(side, side, .15, -side / 2, -side / 2)} fill={metal} stroke="var(--muted-foreground)" vectorEffect={stroke} />}
+      {!land && tier !== "silhouette" && (ring ? <path data-copper="" d={path} stroke="var(--muted-foreground)" strokeWidth={2 * copper / hole.scale} />
+        : <path d={path} vectorEffect={stroke} stroke={metal} strokeWidth={tier === "simple" ? 2 : 5} />)}
       <path d={path} vectorEffect={stroke} stroke={ink} strokeWidth={tier === "silhouette" ? .8 : 2} strokeOpacity={kind === "Tented via" ? .25 : 1} />
     </g>
   </g>
@@ -67,7 +68,10 @@ export function PCB({ profile, printing, contactLabels, pxPerMm, turn, mirror, s
   const shell = { d: outline, vectorEffect: stroke }
   const drills = useMemo(() => openings.filter(through),[openings])
   const mounts = useMemo(() => mountCutouts(drills),[drills])
-  const marks = useMemo(() => printing && mirror ? mirrorMarks(printing,width) : printing,[printing,mirror,width])
+  const marks = useMemo(() => {
+    const upright = printing && uprightMarks(printing,turn,mirror)
+    return upright && mirror ? mirrorMarks(upright,width) : upright
+  },[printing,turn,mirror,width])
   const flip = mirror ? `matrix(-1 0 0 1 ${width} 0)` : undefined
   const cuts = `url(#${uid}-cuts)`
   return <svg data-pcb="" data-selected={selected} viewBox={`0 0 ${width} ${height}`} width={width * pxPerMm} height={height * pxPerMm}
@@ -90,7 +94,7 @@ export function PCB({ profile, printing, contactLabels, pxPerMm, turn, mirror, s
         </g>}
         <path {...shell} data-perimeter="" fill="var(--card)" stroke={selected ? "var(--selection)" : "var(--border)"} strokeWidth={selected ? selectionWidth : 3} />
         <g clipPath={`url(#${uid}-edge)`}>
-          {marks && <g transform={flip}><Silkscreen turn={turn} marks={marks} pxPerMm={pxPerMm} contactLabels={contactLabels} /></g>}
+          {marks && <g transform={flip}><Silkscreen marks={marks} pxPerMm={pxPerMm} contactLabels={contactLabels} /></g>}
           {selected && <path data-plate-fill="" d={outline} fill="var(--selection)" opacity="var(--pcb-selection-opacity)" />}
           {openings.map((hole, i) => <Lip key={i} hole={hole} px={pxPerMm} />)}
         </g>

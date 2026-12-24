@@ -8,18 +8,18 @@ type Props = {
   name: string
   width: number
   height: number
-  tail: number
+  cable: number
   tier: Tier
   angle?: number
   label?: PartLabelSpec
 }
 
-export function Membrane({ name, width, height, tail, tier, angle = 0, label }: Props) {
-  const size = membraneSize(width, height, tail)
+export function Membrane({ name, width, height, cable, tier, angle = 0, label }: Props) {
+  const size = membraneSize(width, height, cable)
   const { print } = partLayout(size.width, size.height, angle, tier === "full" ? label : undefined)
   return <>
     <g data-membrane="" data-tier={tier} role="img" aria-label={name} transform={`rotate(${angle})`}>
-      <PartShapes shapes={membraneShapes(width, height, tail, tier)} />
+      <PartShapes shapes={membraneShapes(width, height, cable, tier)} />
     </g>
     <PartLabel print={print} />
   </>

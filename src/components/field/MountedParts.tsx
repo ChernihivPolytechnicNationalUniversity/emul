@@ -1,7 +1,7 @@
 import { CENTRED } from "./text-baseline"
 import { leadShare, leadStarts, rowSpan } from "@/schematic/lead-rows"
 import {
-  canDiameter, mountedPrint, mountedRows, mountedSize, resonatorPitch, type CrystalForm, type MountedName, type MountedProps,
+  canDiameter, mountedPrint, mountedRows, mountedSize, resonatorPitch, type CrystalForm, type InductorCore, type MountedName, type MountedProps,
 } from "@/schematic/mounted-part"
 import { partLayout } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
@@ -24,7 +24,7 @@ type Shape = {
 }
 
 function Housing({ kind, part, marked }: Shape) {
-  const { width: w, height: h, tier, color, form, pins } = part
+  const { width: w, height: h, tier, color, form, core, pins } = part
   const length = Math.min(w, h)
   const full = tier === "full"
   const coat = finishes[color]
@@ -64,9 +64,10 @@ function Housing({ kind, part, marked }: Shape) {
       </>
     }
     const rim = .08 * length
+    const body = bare ? { w: 1-rim/w, h: 1-rim/h } : { w: 1, h: 1-.234*length/h }
     if (!full) return <>
       {box("base", 0, 0, 1, 1, .05, metal)}
-      {bare ? box("case", 0, 0, 1-rim/w, 1-rim/h, .04, fill) : box("case", 0, 0, .98, .8, .04, fill)}
+      {box("case", 0, 0, body.w, body.h, .055, fill)}
     </>
     return <>
       {rows.map(row => <g key={row.angle} transform={`rotate(${row.angle})`}>
@@ -74,7 +75,7 @@ function Housing({ kind, part, marked }: Shape) {
           <rect key={i} data-feature="lead" x={x} y={-row.edge} width={leadShare*row.grid}
             height={length*(bare ? .045 : .122)} rx={length*.012} fill={lead} />)}
       </g>)}
-      {bare ? box("case", 0, 0, 1-rim/w, 1-rim/h, .055, fill, edge) : box("case", 0, 0, 1, 1-.234*length/h, .055, fill, edge)}
+      {box("case", 0, 0, body.w, body.h, .055, fill, edge)}
       {index}
     </>
   }
@@ -100,7 +101,7 @@ function Housing({ kind, part, marked }: Shape) {
     const radius = form === "Metal" ? .46 : .11
     return <>
       {box("case", 0, 0, 1, 1, radius, coat ?? metal, edge)}
-      {kind === "Inductor" ? circle("core", .31, lead) : box("seam", 0, 0, .84, .72, radius, "none", lead)}
+      {kind === "Inductor" ? core !== "None" && circle("core", .31, lead) : box("seam", 0, 0, .84, .72, radius, "none", lead)}
       {full && form !== "Metal" && pair.map(side => box("terminal", side*.424, 0, .075, .32, .018, lead))}
     </>
   }
@@ -108,7 +109,7 @@ function Housing({ kind, part, marked }: Shape) {
   const band = banded && box("band", -.235, 0, .09, .94, 0, indexColor)
   if (!full) return <>
     {box("base", 0, 0, 1, 1, .03, metal)}
-    {box("case", 0, 0, .63, 1, .02, fill)}
+    {box("case", 0, 0, .68, .98, .035, fill)}
     {band}
   </>
   return <>
@@ -173,7 +174,7 @@ export function FerriteBead(props: MountedProps) {
   return mounted("FerriteBead", props)
 }
 
-export function Inductor(props: MountedProps) {
+export function Inductor(props: MountedProps & { core?: InductorCore }) {
   return mounted("Inductor", props)
 }
 

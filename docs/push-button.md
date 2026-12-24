@@ -1,6 +1,6 @@
 # PushButton
 
-[Field / Controls / PushButton](http://localhost:6006/?path=/docs/field-controls-pushbutton--docs) previews a momentary board control. The [renderer](../src/components/field/PushButton.tsx) and [package catalogue](../src/schematic/push-button.ts) are independent of the solver. Existing boards keep their original part definitions and wiring.
+[Field / Controls / PushButton](http://localhost:6006/?path=/docs/field-controls-pushbutton--docs) previews a momentary board control. The [renderer](../src/components/field/PushButton.tsx) and [package catalogue](../src/schematic/push-button.ts) are independent of the solver. Boards on the field use the same component.
 
 ## Configuring a button
 
@@ -10,7 +10,7 @@
 |---|---|
 | Case | Width and height before rotation, flat surface pads or plated holes, lead count and clockwise angle |
 | Actuator | Round, rectangular or slotted outline, width, height, colour and held state |
-| Print | Two optional lines on the actuator, offsets, scale and rotation relative to the case |
+| Print | Two optional lines on the actuator, offsets, scale and a turn away from the readable position |
 | Label | Optional text, font size, side, clearance, shift along the edge and an independent angle |
 | View | Field zoom and detail level |
 
@@ -24,7 +24,7 @@ Print fits the outline at 100% and can shrink to 25%. Print X and Print Y use th
 
 Centre the group on the switch and scale millimetres by the grid pitch divided by 2.54. Rotate clockwise in degrees. When placing a board label separately, allow room for the rotated case. The [Uno example](../src/components/field/PushButton.stories.tsx) reads the current RESET definition, keeps the board print and allows at least 0.45 mm between this larger case and the upper edge. That clearance is specific to the example.
 
-The ten entries in the [Packages example](http://localhost:6006/?path=/story/field-controls-pushbutton--packages) cover fifteen physical switches across eight board layouts. Width, height and actuator dimensions are drawing estimates. Physical lead count controls the visible case details and says nothing about the number of independent signals. A round actuator with two different dimensions is oblong. The two narrow slots distinguish the H405 reset button. The rectangular Core746I reset actuator rotates with its case. Ink follows the original foreground token and remains the default. Blue and Ivory represent observed caps. See the [Nucleo-144 top view](https://www.st.com/resource/en/user_manual/dm00244518-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=13), [Discovery layout](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-for-stm32f407-mcus-stmicroelectronics.pdf#page=13), [Uno photograph](https://docs.arduino.cc/hardware/uno-rev3) and [Nano photograph](https://store.arduino.cc/products/arduino-nano). These are visual references. The [tokens](../src/index.css) are illustration choices. The photographs provide no calibrated colour values. The [browser test](../tests/storybook/part-actions.test.ts) checks the resolved cap and text fills against the [4.5∶1 normal text criterion](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) in both themes. This checks contrast only.
+The ten entries in the [Packages example](http://localhost:6006/?path=/story/field-controls-pushbutton--packages) cover fifteen physical switches across eight board layouts. A name gives the case and then the cap in millimetres, so two boards with the same switch share one entry. Each case is the size in the [catalogue](part-standard.md#case-sources) that fits the photograph. The makers of the switches on Nano, Black Pill and Netduino and of the H405 reset button are unknown. Actuator dimensions are drawing estimates. Physical lead count controls the visible case details and says nothing about the number of independent signals. A round actuator with two different dimensions is oblong. The two narrow slots distinguish the H405 reset button. The rectangular Core746I reset actuator rotates with its case. Ink follows the original foreground token and remains the default. Blue and Ivory represent observed caps. See the [Nucleo-144 top view](https://www.st.com/resource/en/user_manual/dm00244518-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=13), [Discovery layout](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-for-stm32f407-mcus-stmicroelectronics.pdf#page=13), [Uno photograph](https://docs.arduino.cc/hardware/uno-rev3) and [Nano photograph](https://store.arduino.cc/products/arduino-nano). These are visual references. The [tokens](../src/index.css) are illustration choices. The photographs provide no calibrated colour values. The [browser test](../tests/storybook/part-actions.test.ts) checks the resolved cap and text fills against the [4.5∶1 normal text criterion](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) in both themes. This checks contrast only.
 
 ## Interaction
 

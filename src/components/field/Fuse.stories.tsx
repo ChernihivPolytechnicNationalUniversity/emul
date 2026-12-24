@@ -14,7 +14,7 @@ export const Playground = meta.story(stories.playground)
 
 export const Markings = meta.story(stories.comparison([
   ["Netduino F1", {}],
-  ["Uno F1", { width: 4.5, height: 3.2, angle: 270, color: "Auto", showPrint: false, first: "", zoom: 300 }],
+  ["Uno F1", { width: 4.5, height: 3.2, angle: 270, first: "8", zoom: 300 }],
 ]))
 
 export const Zoom = meta.story(stories.zoom)

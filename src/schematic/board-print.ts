@@ -1,17 +1,19 @@
 import { roundedBox } from "./pcb"
-import type { SilkMark } from "./silkscreen"
-
-const CAP_HEIGHT_EM = .75
+import { CAP_HEIGHT_EM, type SilkMark } from "./silkscreen"
 
 type Placement = { x: number; y: number; angle: number; scale: number }
 
-export function boardText(at: Placement, text: string, size: number, inverse: boolean): SilkMark {
+export type TextAnchor = "start" | "middle" | "end"
+
+export function boardText(at: Placement, text: string, size: number, inverse: boolean, anchor?: TextAnchor): SilkMark {
   const width = (text.length * .65 + .9) * size
   const height = size * 1.45
+  const margin = .45 * size
+  const left = { start: -margin, middle: -width / 2, end: margin - width }[anchor ?? "middle"]
   return {
     ...at, role: "legend",
-    path: inverse ? roundedBox(width, height, 0, -width / 2, -height / 2) : undefined,
-    texts: [{ text, x: 0, y: 0, size, inverse }],
+    path: inverse ? roundedBox(width, height, 0, left, -height / 2) : undefined,
+    texts: [{ text, x: 0, y: 0, size, inverse, ...anchor && { anchor } }],
   }
 }
 

@@ -2,10 +2,19 @@ import { useState } from "react"
 import type { PartStates } from "@/schematic/boards/controls"
 import { partKey, type PartState } from "@/schematic/types"
 import type { SimStore } from "@/sim/sim-store"
-import type { Lamps } from "@/components/field/smd-led-detail"
+import type { LiveFeed } from "@/components/field/live-feed"
 
-export function lampsOf(sim: SimStore, objectId: string): Lamps {
+export function lampsOf(sim: SimStore, objectId: string): LiveFeed {
   return {
+    watch(show) {
+      const push = () => {
+        const { live, display, screen, pixels, parts } = sim.viewOf(objectId)
+        show({ live, display, screen, pixels, levelOf: (id) => parts[partKey(objectId, id)]?.level ?? 0 })
+      }
+      const stop = sim.subscribe(objectId, push)
+      push()
+      return stop
+    },
     subscribe(id, shine) {
       const key = partKey(objectId, id)
       const show = () => shine(sim.viewOf(objectId).parts[key]?.level ?? 0)

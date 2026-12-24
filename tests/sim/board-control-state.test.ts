@@ -6,7 +6,7 @@ import { capsOf, isWired, joystickButtons, readControl, turnControl, type PartSt
 import { layouts } from "@/schematic/boards/layouts"
 import { sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { jumperPatterns, seatedCaps } from "@/schematic/jumper"
-import { slidePackages } from "@/schematic/slide-switch"
+import { slideCases } from "@/schematic/slide-switch"
 
 const applied = (states: PartStates, patches: Patch[]) => patches.reduce<PartStates>((all,[id,state]) => ({ ...all,[id]: { ...all[id],...state } }),states)
 const draw = (layout: BoardLayout, states: PartStates, contacts = true) => renderToStaticMarkup(createElement(BoardFace,{
@@ -30,7 +30,7 @@ describe.each(Object.entries(layouts))("%s", (_,layout) => {
   it("reads back every position a slide switch is moved to and writes only its own part", () => {
     for (const p of layout.parts) {
       if (p.kind !== "SlideSwitch") continue
-      const { positions } = slidePackages[p.package]
+      const { positions } = slideCases[p.package]
       for (const next of [...Array(positions).keys(),0]) {
         const patches = turnControl(p,source,{},next)
         expect.soft(patches.map(([id]) => id)).toEqual([p.bind])

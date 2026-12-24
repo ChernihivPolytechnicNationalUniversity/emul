@@ -52,6 +52,12 @@ export function readable(angle: number) {
   return turn >= 90 - 1e-6 && turn < 270 - 1e-6 ? 180 : 0
 }
 
+export type BoardView = { turn?: number; mirror?: boolean }
+
+export function readingFlip(shown: number, { turn, mirror }: BoardView) {
+  return turn || mirror ? readable(shown) : 0
+}
+
 export const levelPrintShare = .6
 
 export const signedTurn = (angle: number) => ((angle + 180) % 360 + 360) % 360 - 180

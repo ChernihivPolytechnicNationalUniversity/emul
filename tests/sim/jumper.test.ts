@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { Jumper } from "@/components/field/Jumper"
 import { open746ic } from "@/schematic/components/open746i-c"
-import { jumperLayout, postLegends, toggleJumper, type JumperPattern } from "@/schematic/jumper"
+import { jumperLayout, jumperPatterns, postLegends, toggleJumper, type JumperPattern } from "@/schematic/jumper"
+import { signedTurn } from "@/schematic/part-label"
 
 describe("Removable shunts", () => {
   it("covers only selected neighbours without moving the posts", () => {
@@ -29,6 +30,23 @@ describe("Removable shunts", () => {
     for (const pattern of ["Three posts","Power block"] as JumperPattern[]) expect(() => jumperLayout(pattern, [1,2])).toThrow()
     for (const fitted of [[1,1],[0],[2],[1.5]]) expect(() => jumperLayout("Pair", fitted)).toThrow()
     for (const pitch of [NaN,0,Infinity,-1]) expect(() => jumperLayout("Pair", [], pitch)).toThrow()
+  })
+
+  it.each(["top", "bottom", "left", "right"] as const)("keeps a %s caption off its post labels", (side) => {
+    for (const [pattern, postLabels] of [["Three posts", ["U5V", "VCC", "E5V"]], ["Double", ["3.3V", "3.3V", "VBAT", "VREF"]], ["Pair", ["PA9", "TXD"]]] as const) {
+      const label = { text: "JP1", side, gap: .4, offset: 0, size: 1.15, angle: 0 }
+      const svg = renderToStaticMarkup(createElement(Jumper, { pattern, value: [], tier: "full", postLabels, label }))
+      const [, x, y] = /data-feature="label"[^>]*translate\((-?[\d.]+) (-?[\d.]+)\)/.exec(svg)!.map(Number)
+      const caption = { x, y, w: 3 * .6 * 1.15, h: 1.15 * .72 }
+      for (const name of postLegends(pattern, postLabels, 2.54, 1.1)) {
+        const [w, h] = [name.text.length * .6 * name.size, name.size * .72]
+        const out = (name.anchor === "end" ? -w : w) / 2
+        const upright = name.angle % 180 !== 0
+        const box = upright ? { x: name.x, y: name.y + out, w: h, h: w } : { x: name.x + out, y: name.y, w, h }
+        const clear = Math.max(Math.abs(box.x - caption.x) - (box.w + caption.w) / 2, Math.abs(box.y - caption.y) - (box.h + caption.h) / 2)
+        expect.soft(clear, `${pattern}: JP1 against ${name.text}`).toBeGreaterThan(0)
+      }
+    }
   })
 
   it("moves one cap at a time and removes a cap by selecting it again", () => {
@@ -142,6 +160,24 @@ describe("Open746I-C JMP5", () => {
       const angles = [...image.matchAll(/data-post-label="\d"[^>]*rotate\((\d+)\)/g)].map(match => Number(match[1]))
       expect.soft(angles).toEqual(Array(6).fill(correction))
     }
+  })
+
+  it("reads the names of every bank from the left or from below on a turned board, each still beside its post", () => {
+    for (const [pattern, { columns, rows }] of Object.entries(jumperPatterns)) for (const angle of [0,90,180,270]) for (const mirror of [false,true]) {
+      const texts = Array.from({ length: columns*rows },(_,i) => "POST" + i)
+      const seen = (view?: { turn?: number; mirror?: boolean }) => postLegends(pattern as JumperPattern,texts,2.54,1.1,mirror,angle,view)
+      const middles = (names: ReturnType<typeof seen>) => names.map(({ x,y,angle: turn,anchor,text,size }) => {
+        const reach = (anchor === "end" ? -1 : 1) * text.length * .3 * size, radians = turn * Math.PI / 180
+        return [text,(x + reach * Math.cos(radians)).toFixed(6),(y + reach * Math.sin(radians) + 0).toFixed(6)].map(value => value.replace("-0.000000","0.000000"))
+      })
+      for (const turn of [0,90,180,270]) for (const viewMirror of [false,true]) {
+        const names = seen({ turn,mirror: viewMirror }), says = [pattern,angle,mirror,turn,viewMirror].join(" ")
+        expect.soft(middles(names),says).toEqual(middles(seen()))
+        if (turn || viewMirror) expect.soft(new Set(names.map(name => signedTurn(turn + angle + name.angle))).size,says).toBe(1)
+        if (turn || viewMirror) for (const name of names) expect.soft([-90,0],says).toContain(signedTurn(turn + angle + name.angle))
+      }
+    }
+    expect(postLegends("Three posts",["3.3V","VBAT","VREF+"],2.54,1.1).map(name => name.angle),"at rest as on the real board").toEqual([90,90,90])
   })
 
   it("retains six names through cap moves and only drops them at silhouette scale", () => {

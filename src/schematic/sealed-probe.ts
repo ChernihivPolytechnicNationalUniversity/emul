@@ -5,21 +5,54 @@ import { caseSizes } from "./part-standard.ts"
 const { width: flange } = caseSizes.SealedProbe["JSN-SR04T"]
 const bodyRadius = 11
 const faceRadius = 9.2
-const cableWidth = 4
-export const probeCableLimit = 2500
+const grooveRadius = 6.55
+const cableWidth = 2.7
+const plug = { width: 4.4, height: 3.6 }
+const socket = { width: 8.1, height: 6.4, contact: .63, contactY: -.65, pitch: 2.54 }
+const notch = { width: 3.1, depth: .55 }
+const cavity = { width: 6.6, height: 4.35, y: .27 }
+const probeCableLimit = 2500
 
-export function probeSize(cable: number) {
-  return { width: flange, height: flange + measured("Visible cable", cable, 1, probeCableLimit) }
+export function probeSize(cable: number, socketed = false) {
+  return { width: flange, height: flange + measured("Visible cable", cable, 1, probeCableLimit) + (socketed ? socketPast(cable) : 0) }
 }
 
-export function probeShapes(cable: number, tier: Tier): PartShape[] {
-  const { height } = probeSize(cable)
-  const y = -cable / 2
+const plugLength = (cable: number) => Math.min(plug.height, cable)
+const socketPast = (cable: number) => (socket.height - plugLength(cable)) / 2
+
+export function probeBoxes(cable: number, socketed = false) {
+  const { height } = probeSize(cable, socketed)
+  const face = (flange - height) / 2, end = face + flange / 2 + cable
+  return {
+    flange: { x: 0, y: face, width: flange, height: flange },
+    cable: { x: 0, y: end - cable / 2, width: cableWidth, height: cable },
+    plug: { x: 0, y: end - plugLength(cable) / 2, width: plug.width, height: plugLength(cable) },
+    ...socketed && { socket: { x: 0, y: end - plugLength(cable) / 2, width: socket.width, height: socket.height } },
+  }
+}
+
+function socketShapes({ x, y, width, height }: { x: number; y: number; width: number; height: number }, tier: Tier): PartShape[] {
+  const side = (width - notch.width) / 2
+  const body = `M${x - width / 2} ${y - height / 2}h${side}v${notch.depth}h${notch.width}v${-notch.depth}h${side}v${height}h${-width}Z`
+  const shapes: PartShape[] = [{ tag: "path", role: "socket", d: body, fill: paint.soft, stroke: paint.lead }]
+  if (tier === "full") shapes.push(box("cavity", x, y + cavity.y, cavity.width, cavity.height, .2, paint.paper, paint.lead),
+    ...[-1, 1].map(end => box("contact", x + end * socket.pitch / 2, y + socket.contactY, socket.contact, socket.contact, 0, paint.lead)))
+  return shapes
+}
+
+export function probeShapes(cable: number, tier: Tier, socketed = false): PartShape[] {
+  const boxes = probeBoxes(cable, socketed)
+  const { y } = boxes.flange, end = boxes.cable.y + cable / 2
   const shapes = [
-    box("cable", 0, (y + height / 2) / 2, cableWidth, height / 2 - y, .3, paint.lead),
+    ...boxes.socket ? socketShapes(boxes.socket, tier) : [],
+    box("cable", 0, (y + end) / 2, cableWidth, end - y, .3, paint.lead),
     disc("case", 0, y, flange / 2, paint.ink),
   ]
   if (tier !== "silhouette") shapes.push(disc("body", 0, y, bodyRadius, paint.metal))
-  if (tier === "full") shapes.push(disc("face", 0, y, faceRadius, paint.soft, paint.lead))
+  if (tier !== "silhouette") shapes.push(box("plug", 0, boxes.plug.y, boxes.plug.width, boxes.plug.height, .5, paint.ink))
+  if (tier === "full") shapes.push(
+    disc("face", 0, y, faceRadius, paint.soft, paint.lead),
+    disc("groove", 0, y, grooveRadius, "none", paint.lead),
+  )
   return shapes
 }

@@ -23,7 +23,6 @@ const crossings: Record<string, Readonly<Record<string, string>>> = { uart: { tx
 export const uart = (tx: End, rx: End): Bus<"uart", "tx" | "rx"> => ({ bus: "uart", lines: { tx, rx } })
 export const i2c = (scl: End, sda: End): Bus<"i2c", "scl" | "sda"> => ({ bus: "i2c", lines: { scl, sda } })
 export const spi = (sck: End, mosi: End, miso: End, cs: End): Bus<"spi", "sck" | "mosi" | "miso" | "cs"> => ({ bus: "spi", lines: { sck, mosi, miso, cs } })
-export const rails = (power: End, ground: End): Bus<"rails", "power" | "ground"> => ({ bus: "rails", lines: { power, ground } })
 
 export type Bend = Cell | { readonly x: number } | { readonly y: number }
 

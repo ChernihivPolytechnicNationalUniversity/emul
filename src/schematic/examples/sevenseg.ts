@@ -3,7 +3,6 @@ import { module, port } from "../code/circuit"
 import { example } from "../example"
 import { nucleoApp } from "../projects"
 
-/** A BC547 pulling a common down: collector to the display below, emitter up to its own ground, 1 kΩ into the base. */
 const digitDriver = module({
   name: "digit",
   settings: {},
@@ -38,8 +37,6 @@ export const nucleoSevenSeg = example({
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
 
-    // Segments: each wire runs right to its own column, down through a vertical 220 Ω and on to
-    // the display's pin on rows 40..47; the top row takes the rightmost column so no two wires cross.
     const ds = c.part("seven-segment-4-cc", { at: [52, 39], props: { value: "CC56-12EWA" } })
     const segments = [["a", "D6"], ["b", "D5"], ["c", "D4"], ["d", "D3"], ["e", "D2"], ["f", "D1"], ["g", "D0"], ["DP", "D42"]] as const
     segments.forEach(([segment, pin], i) => {
@@ -49,8 +46,6 @@ export const nucleoSevenSeg = example({
       c.wire(r.pin("2"), ds.pin(segment), [{ y: 40 + i }])
     })
 
-    // The rightmost driver takes the highest header row, so the base wires nest; D1 runs
-    // straight up, D2..D4 fan right.
     const digits = [["D1", "D12"], ["D2", "D13"], ["D3", "D14"], ["D4", "D15"]] as const
     digits.forEach(([digit, pin], k) => {
       const x = 56 + 11 * k

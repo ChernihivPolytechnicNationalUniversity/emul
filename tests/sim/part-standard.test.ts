@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import { IcPackage } from "@/components/field/IcPackage"
 import * as mounted from "@/components/field/MountedParts"
 import { icDrawnLeads, icPackageExamples, icPackagePitch, type IcPackageSpec } from "@/schematic/ic-package"
+import type { MountedProps } from "@/schematic/mounted-part"
 import { caseFault, caseSizes, markingFault, nearestCase, resistorCode, standardCase, type PartCase } from "@/schematic/part-standard"
 
 const catalogue = Object.entries(caseSizes).flatMap(([kind, cases]) =>
@@ -87,7 +88,7 @@ describe("leads", () => {
     for (const [name, entry] of Object.entries<PartCase>(caseSizes.IcPackage)) for (const pins of entry.pins) {
       const part = { layout: entry.layout!, width: entry.width, height: entry.height, pins }
       const svg = ic(part)
-      const count = svg.match(/data-feature="lead"/g)!.length
+      const count = svg.match(/data-feature="lead"/g)?.length ?? 0
       expect.soft(count, name).toBe(icDrawnLeads(part))
       if (entry.layout !== "Four sides" && entry.layout !== "Leadless" && entry.layout !== "Two sides") continue
       const sides = entry.layout === "Two sides" ? 2 : 4
@@ -100,7 +101,7 @@ describe("leads", () => {
   it("keeps the true pitch on arrays, transistors, transformers and the accelerometer", () => {
     for (const kind of ["ResistorArray", "Transistor", "Transformer"] as const) {
       for (const [name, { width, height, pins: [pins], pitch }] of Object.entries<PartCase>(caseSizes[kind])) {
-        const Part = mounted[kind] as (props: object) => ReturnType<typeof mounted.Transistor>
+        const Part = mounted[kind] as (props: MountedProps & { pins?: number; resolveLeads?: boolean }) => ReturnType<typeof mounted.Transistor>
         const leads = leadsOf(renderToStaticMarkup(createElement(Part, { ...common, width, height, pins, ...kind === "Transformer" && { resolveLeads: true } })))
         const label = `${kind} ${name}`
         expect.soft(leads, label).toHaveLength(pins)

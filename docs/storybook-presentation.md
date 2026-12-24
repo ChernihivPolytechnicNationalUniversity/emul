@@ -46,7 +46,7 @@ Exact upstream values below come from the installed `@storybook/addon-docs@11.0.
 | PolarisedCapacitor, TantalumCapacitor, ElectrolyticCan, ChipDiode | Keep the polarity band visible without lettering. Show its orientation separately. | [Polarity references](mounted-parts.md#references) |
 | ResistorArray, Transistor, Transformer | Choose a supported lead count or keep the fixed winding banks. Compare board cases separately. | [Package references](mounted-parts.md#references) |
 | Accelerometer | Keep the LIS302DL contact count fixed. Compare rotation and reflection in Orientation. | [Discovery U5](mounted-parts.md#references) |
-| Crystal | Change the housing of one timing component. Compare all four forms under Packages. | [Timing examples](mounted-parts.md#references) |
+| Crystal | Change the housing of one timing component. Compare all five forms under Packages. | [Timing examples](mounted-parts.md#references) |
 | IcPackage | Show the physical case, its terminals and its marking. Put package comparisons and zoom in separate examples. | [IC package](ic-package.md) |
 | Jumper, PushButton, Joystick | Operate the drawing. Keep geometry in Controls and comparisons, packages, traces and wiring in examples. | [Jumper](jumper.md), [PushButton](push-button.md), [Joystick](joystick.md) |
 | UsbConnector, DcConnector | Plug and unplug on the drawing. Kinds, edge and starting state are inputs. | [USB](../src/schematic/usb-connectors.ts), [DC](../src/schematic/dc-jack.ts) |

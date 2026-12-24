@@ -2,11 +2,13 @@ import { partTier, type Tier } from "@/schematic/detail"
 import { BoardPreview } from "@/docs/BoardAssembly"
 import { controlsFor } from "@/docs/component-guides"
 import { pendingPatch } from "@/docs/live-args"
+import { customCase, whenCustom } from "./case-controls"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { useComparison } from "@/docs/comparison"
 import { useState } from "react"
 import { useArgs, useEffect } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
+import { turnedPrint, uprightCap } from "@/schematic/boards/marking"
 import { GRID } from "@/schematic/grid"
 import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { buttonPackages, buttonWidth, type PushButtonPackage } from "@/schematic/push-button"
@@ -15,9 +17,10 @@ import preview from "../../../.storybook/preview"
 import { PushButton } from "./PushButton"
 
 type Controls = LabelControls & {
+  package: keyof typeof buttonPackages | typeof customCase
   width: number
   height: number
-  mount: NonNullable<PushButtonPackage["mount"]>
+  mount: NonNullable<PushButtonPackage["mount"]> | "None"
   leads: PushButtonPackage["leads"]
   angle: number
   form: PushButtonPackage["form"]
@@ -67,7 +70,7 @@ function Sample({ part, zoom, size, label, mark, angle = 0, tier = partTier("Pus
 const layout = "mx-auto flex max-w-2xl flex-wrap justify-center gap-x-5 gap-y-3 bg-card p-3 text-center text-xs text-card-foreground tabular-nums"
 
 const initial: Controls = {
-  width: 6, height: 6, mount: "SMD", leads: 4, angle: 0,
+  package: "6 × 6, cap Ø 3.6", width: 6, height: 6, mount: "SMD", leads: 4, angle: 0,
   form: "round", capWidth: 3.6, capHeight: 3.6, hold: false,
   capColor: "Ink", showPrint: true, first: "A", second: "", printX: 0, printY: 0, printScale: 85, printAngle: 0,
   ...labelDefaults, caption: "SW1",
@@ -81,16 +84,17 @@ const limits = {
   width: number(.3, 12, .01), height: number(.3, 12, .01), angle: angleControl,
   capWidth: number(.1, 12, .01), capHeight: number(.1, 12, .01),
   printScale: { type: "range", min: 25, max: 100, step: 1 }, printAngle: angleControl,
-  labelSize: number(.25, 5, .05), gap: number(0, 10, .05), offset: number(-30, 30, .1), labelAngle: angleControl,
+  labelSize: number(.25, 5, .05), gap: number(0, 10, .05), offset: number(-30, 30, .1),
   zoom: { type: "range", min: 10, max: 220, step: 1 },
 } as const
 
 function settings(args: Controls) {
   const data = { ...args }
+  if (args.package !== customCase) Object.assign(data, buttonPackages[args.package])
   for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
-    if (args[key] === undefined) continue
+    if (data[key] === undefined) continue
     const { min, max } = limits[key]
-    data[key] = Math.min(max, Math.max(min, Number.isFinite(args[key]) ? args[key] : initial[key]))
+    data[key] = Math.min(max, Math.max(min, Number.isFinite(data[key]) ? data[key] : initial[key]))
   }
   data.capWidth = Math.min(data.width, data.capWidth)
   data.capHeight = Math.min(data.height, data.capHeight)
@@ -101,9 +105,10 @@ function Preview(args: Controls) {
   const compare = useComparison()
   const [down, setDown] = useState(false)
   const { width, height, capWidth, capHeight, mount, leads, form, angle, zoom, tier, hold } = args
-  const part = { width, height, capWidth, capHeight, mount, leads, form, capColor: args.capColor }
+  const part = { width, height, capWidth, capHeight, mount: mount === "None" ? undefined : mount, leads, form, capColor: args.capColor }
   const label = externalLabel(args.caption, args)
-  const mark = args.showPrint ? { first: args.first?.trim(), second: args.second?.trim(), scale: args.printScale, angle: args.printAngle, x: args.printX, y: args.printY } : undefined
+  const text = { first: args.first?.trim(), second: args.second?.trim(), scale: args.printScale, x: args.printX, y: args.printY }
+  const mark = args.showPrint ? turnedPrint(uprightCap(part, angle, text), args.printAngle) : undefined
   const detail = tier === "auto" ? partTier("PushButton", GRID * zoom / 100) : tier
   const pressed = hold || down
   const common = { part, angle, pressed, label, mark, size: 214, onPressChange: setDown }
@@ -128,14 +133,15 @@ const meta = preview.meta({
   parameters: { controls: controlsFor("PushButton") },
   args: initial,
   argTypes: {
-    width: { name: "Width (mm)", description: "Resize the case horizontally before rotation.", control: limits.width },
-    height: { name: "Height (mm)", description: "Resize the case vertically before rotation.", control: limits.height },
-    mount: { name: "Mount", description: "Show flat pads or drilled holes at full detail.", control: "inline-radio", options: ["SMD", "Through-hole"] },
-    leads: { name: "Leads", description: "A fifth lead adds a separate ground pad on the left.", control: "inline-radio", options: [2, 4, 5] },
-    angle: { name: "Angle (°)", description: "Turn the case and actuator together.", control: limits.angle },
-    form: { name: "Shape", description: "Choose the actuator outline and side slots.", control: "inline-radio", options: ["round", "rectangular", "slotted"] },
-    capWidth: { name: "Actuator width (mm)", description: "The actuator stops at the case width.", control: limits.capWidth },
-    capHeight: { name: "Actuator height (mm)", description: "The actuator stops at the case height.", control: limits.capHeight },
+    package: { name: "Package", options: [...Object.keys(buttonPackages), customCase], control: "select", description: "Load a case and cap in millimetres, or enter your own." },
+    width: { ...whenCustom, name: "Width (mm)", description: "Resize the case horizontally before rotation.", control: limits.width },
+    height: { ...whenCustom, name: "Height (mm)", description: "Resize the case vertically before rotation.", control: limits.height },
+    mount: { name: "Mount", description: "Show flat pads or drilled holes at full detail. Boards leave them out.", control: "inline-radio", options: ["None", "SMD", "Through-hole"] },
+    leads: { ...whenCustom, name: "Leads", description: "A fifth lead adds a separate ground pad on the left.", control: "inline-radio", options: [2, 4, 5] },
+    angle: { name: "Angle (°)", description: "Turn the case and actuator. The print stays readable, as on a board.", control: limits.angle },
+    form: { ...whenCustom, name: "Shape", description: "Choose the actuator outline and side slots.", control: "inline-radio", options: ["round", "rectangular", "slotted"] },
+    capWidth: { ...whenCustom, name: "Actuator width (mm)", description: "The actuator stops at the case width.", control: limits.capWidth },
+    capHeight: { ...whenCustom, name: "Actuator height (mm)", description: "The actuator stops at the case height.", control: limits.capHeight },
     capColor: { name: "Actuator colour", options: ["Ink", "Blue", "Ivory"], control: "select", description: "Change the cap and keep its print legible." },
     hold: { name: "Hold down", description: "Keep the actuator pressed after release.", control: "boolean" },
     showPrint: { name: "Show print", control: "boolean", description: "Hide both lines and keep their settings." },
@@ -144,7 +150,7 @@ const meta = preview.meta({
     printX: { if: { arg: "showPrint" }, name: "Print X (%)", description: "Move right within the room left on the actuator.", control: printOffset },
     printY: { if: { arg: "showPrint" }, name: "Print Y (%)", description: "Move down within the room left on the actuator.", control: printOffset },
     printScale: { if: { arg: "showPrint" }, name: "Print scale (%)", description: "Scale both lines within the actuator.", control: limits.printScale },
-    printAngle: { if: { arg: "showPrint" }, name: "Print angle (°)", description: "Turn the print relative to the actuator.", control: limits.printAngle },
+    printAngle: { if: { arg: "showPrint" }, name: "Print angle (°)", description: "Turn the marking away from its readable position.", control: limits.printAngle },
     showLabel: labelToggle, caption: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", description: "Scale the case, actuator and label together.", control: limits.zoom },
     tier: detailControl,
@@ -185,7 +191,7 @@ export const States = meta.story({
   parameters: examples,
   render: () => <div className={layout}>
     {[false, true].map(pressed => <figure key={String(pressed)}>
-      <Sample part={buttonPackages.Discovery} zoom={180} size={132} pressed={pressed} />
+      <Sample part={buttonPackages["6 × 6, cap Ø 4.35"]} zoom={180} size={132} pressed={pressed} />
       <figcaption>{pressed ? "Pressed" : "Released"}</figcaption>
     </figure>)}
   </div>,
@@ -203,7 +209,7 @@ export const Packages = meta.story({
   render: () => <div className={layout}>
     {Object.entries(buttonPackages).map(([name, part]) => <figure key={name}>
       <Sample part={part} zoom={146} size={108} />
-      <figcaption>{name}<div className="mt-1 text-muted-foreground">{part.width} × {part.height} mm</div></figcaption>
+      <figcaption>{name} mm</figcaption>
     </figure>)}
   </div>,
   play: async ({ canvasElement }) => {
@@ -216,7 +222,7 @@ export const Zoom = meta.story({
   parameters: examples,
   render: () => <div className={layout}>
     {[10, 17, 42, 100, 200].map(zoom => <figure key={zoom} className="grid justify-items-center">
-      <Sample part={buttonPackages.Uno} zoom={zoom} size={124} />
+      <Sample part={buttonPackages["6 × 6, cap Ø 3.1"]} zoom={zoom} size={124} />
       <figcaption>{zoom}%<div className="mt-1 text-muted-foreground">{partTier("PushButton", GRID * zoom / 100)}</div></figcaption>
     </figure>)}
   </div>,

@@ -271,22 +271,25 @@ describe('Field/Contacts/PinHeader', () => {
     expect.soft(await brackets.count()).toBe(0)
     await name.fill('POWER')
     await expect.poll(() => captions.allTextContents()).toEqual(['POWER'])
-    expect(await brackets.count()).toBe(1)
+    await expect.poll(() => brackets.count()).toBe(1)
     await name.fill('   ')
     await expect.poll(() => captions.count()).toBe(0)
-    expect(await brackets.count()).toBe(0)
+    await expect.poll(() => brackets.count()).toBe(0)
     await name.fill('')
     await expect.poll(() => name.inputValue()).toBe('')
   })
+
+  const unnamedOnTheRealModule = 'branched-names'
 
   it('keeps names on every reference example, a common body colour and the correct POWER range', async () => {
     const names: string[] = []
     const colours: string[] = []
     for (const slug of Object.keys(catalogue['field-contacts-pinheader'].examples).slice(1)) {
       const root = await visit(page, 'field-contacts-pinheader--' + slug)
-      names.push(...await root.locator('svg[data-header]:not([data-assembly] *)').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-header-name]')?.textContent?.trim() ?? '')))
+      if (slug !== unnamedOnTheRealModule) names.push(...await root.locator('svg[data-header]:not([data-assembly] *)').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-header-name]')?.textContent?.trim() ?? '')))
       colours.push(...await root.locator('[data-header-body]').evaluateAll(items => items.map(e => getComputedStyle(e).fill)))
     }
+    expect(Object.keys(catalogue['field-contacts-pinheader'].examples)).toContain(unnamedOnTheRealModule)
     expect(names.length).toBeGreaterThanOrEqual(16)
     expect(names.every(Boolean)).toBe(true)
     expect(names).toEqual(expect.arrayContaining(['POWER', 'JTAG', 'ICSP', 'I2C', 'SWD']))
@@ -315,9 +318,10 @@ describe('Field/Contacts/PinHeader', () => {
       const { y, height } = (node as SVGGraphicsElement).getBBox()
       return [y + 1, y + height]
     }))
-    expect(await first.inputValue()).toBe('4')
-    expect(await last.inputValue()).toBe('8')
+    expect(await first.count()).toBe(0)
     await name.fill('POWER')
+    await expect.poll(() => first.inputValue()).toBe('4')
+    await expect.poll(() => last.inputValue()).toBe('8')
     await expect.poll(range).toEqual([[4,8]])
     await first.fill('2')
     await last.fill('5')
@@ -348,7 +352,7 @@ describe('Field/Contacts/PinHeader', () => {
     await controls.getByRole('radio', { name: '0', exact: true }).check()
     await switchGroup('Labels')
     await pick('POWER')
-    await expect.poll(() => last.inputValue()).toBe('8')
+    await expect.poll(() => last.count()).toBe(0)
   })
 
   it('keeps every table beside its pins without detached legends', async () => {
@@ -502,7 +506,6 @@ describe('Field/Contacts/PinHeader', () => {
     }
     const shared = controls.locator('textarea[name="sharedPositions"]')
     const names = controls.locator('textarea[name="rowNames"]')
-    const last = controls.locator('input[name="bracketEnd"]')
     await pick('SAI1')
     await expect.poll(() => sample.locator('[data-cell]').count()).toBe(10)
     expect(await shared.inputValue()).toBe('1, 2, 5, 6, 7, 8')
@@ -519,14 +522,14 @@ describe('Field/Contacts/PinHeader', () => {
     await expect.poll(() => sample.locator('[data-row-name]').allTextContents()).toEqual(['A','A','B','B'])
     await switchGroup('Labels')
     await pick('JTAG')
-    await expect.poll(() => last.inputValue()).toBe('10')
+    await expect.poll(() => sample.locator('[data-pin^="JTAG-"]').count()).toBe(20)
     await expect.poll(() => shared.count()).toBe(0)
     await radio('Table')
     await shared.waitFor()
     await expect.poll(() => sample.locator('[data-cell]').count()).toBe(20)
     await expect.poll(() => sample.locator('[data-secondary-label]').allTextContents()).toEqual(['10k→GND','10k→GND'])
     await pick('POWER')
-    await expect.poll(() => last.inputValue()).toBe('8')
+    await expect.poll(() => sample.locator('[data-pin^="CN2-"]').count()).toBe(8)
     await expect.poll(() => shared.count()).toBe(0)
     await radio('Table')
     await expect.poll(() => sample.locator('[data-cell]').count()).toBe(8)
@@ -833,7 +836,7 @@ describe('Field/Contacts/Jumper', () => {
       await group('Label')
       await field('caption').fill('CFG')
       await field('labelSize').fill('2.5')
-      await field('labelAngle').fill('-90')
+      await docs.getByRole('radio', { name: '-90', exact: true }).check()
       const label = preview.locator('[data-feature=label]').first()
       await expect.poll(() => label.textContent()).toBe('CFG')
       await expect.poll(() => label.getAttribute('font-size')).toBe('2.5')
@@ -940,7 +943,7 @@ it('rotates and relabels the joystick independently of its cap, hit area and pre
   await docs.getByRole('radio', { name: '90', exact: true }).check()
   await switchGroup('Markings')
   await field('upLabel').fill('UP')
-  await field('labelSizeMm').fill('2')
+  await field('labelSize').fill('2')
   const up = stick.locator('[data-id=up] text')
   await expect.poll(() => up.textContent()).toBe('UP')
   await expect.poll(() => up.getAttribute('font-size')).toBe('2')

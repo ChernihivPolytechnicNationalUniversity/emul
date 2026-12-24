@@ -17,8 +17,6 @@ export const nanoDimmer = example({
   projects: [{ ref: "U1", load: arduinoSketch("dimmer") }],
   circuit(c) {
     const u = c.part("arduino-nano", { at: [0, 0] })
-    // The two USB-serial pins stand either side of the plug: each wire goes straight up and across
-    // to the terminal, TX the higher so the two never cross.
     const term = c.part("serial-terminal", { at: [12, -10], props: { baud: "9600" } })
     c.join(uart(u.pin("TX"), u.pin("RX")), uart(term.pin("TX"), term.pin("RX")), { tx: [{ y: -9 }], rx: [{ y: -7 }] })
     const pot = c.part("potentiometer", { at: [-9, 7], props: { pos: "0.5" } })

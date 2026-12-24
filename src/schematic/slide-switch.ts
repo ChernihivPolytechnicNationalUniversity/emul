@@ -5,8 +5,6 @@ export const slideCases = {
   DP3T: { width: 13, height: 3.6, positions: 3 },
 } as const
 
-export const slidePackages = { S2: slideCases.DPDT, BOOT: slideCases.DPDT, SW1: slideCases.DP3T } as const
-
 export const slideStops = ["A", "B", "C"] as const
 
 export type SlideCase = { width: number; height: number; positions: 2 | 3 }

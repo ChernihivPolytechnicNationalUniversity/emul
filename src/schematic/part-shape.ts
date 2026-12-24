@@ -9,6 +9,7 @@ export type PartShape = Paint & (
 export const paint = {
   ink: "var(--foreground)",
   glass: "color-mix(in oklch, var(--foreground) 81%, var(--background))",
+  rim: "color-mix(in oklch, var(--foreground) 62%, var(--background))",
   paper: "var(--background)",
   soft: "var(--secondary)",
   metal: "color-mix(in oklch, var(--foreground) 10%, var(--secondary))",

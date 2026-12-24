@@ -31,8 +31,8 @@ export function BicolourLed({ width, height, angle, tier, a, b }: BicolourLedPro
   </g>
   return <g {...placement}>
     {[-1, 1].flatMap(y => [-1, 1].map(x =>
-      <rect key={x + 2 * y} data-pad="" x={(x * .24 - .15) * width} y={(y * .4 - .1) * height}
-        width={.3 * width} height={.2 * height} rx={span * 2} fill="var(--muted-foreground)" />
+      <rect key={x + 2 * y} data-pad="" x={(x * .268 - .125) * width} y={(y * .4 - .1) * height}
+        width={.25 * width} height={.2 * height} rx={span * 2} fill="var(--muted-foreground)" />
     ))}
     <rect data-feature="case" x={-width / 2} y={-height * .39} width={width} height={height * .78} rx={radius}
       fill="var(--secondary)" stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />

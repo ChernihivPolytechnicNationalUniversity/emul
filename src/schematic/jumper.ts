@@ -1,4 +1,4 @@
-import { readable } from "./part-label.ts"
+import { readable, readingFlip, type BoardView } from "./part-label.ts"
 
 export const jumperPatterns = {
   Pair: { columns: 2, rows: 1, choices: [[1,2]], independent: false },
@@ -15,14 +15,15 @@ export type PostLabels = readonly string[]
 const lane = .7
 export const POST_NAME_MM = 1.1
 
-export function postLegends(pattern: JumperPattern, labels: PostLabels, pitch: number, size: number, mirror = false, angle = 0) {
+export function postLegends(pattern: JumperPattern, labels: PostLabels, pitch: number, size: number, mirror = false, angle = 0, view: BoardView = {}) {
   if (!Number.isFinite(size) || size <= 0) throw new RangeError("Invalid post label size")
   const { columns, rows } = jumperPatterns[pattern]
   if (labels.length > columns * rows) throw new RangeError("Too many post labels")
   const beside = columns === 2 && pattern !== "Double"
   const font = Math.min(size, pitch / 1.2)
   const turn = beside ? 0 : 90
-  const flip = readable(angle)
+  const printed = turn + readable(angle)
+  const flip = (readable(angle) + readingFlip((view.turn ?? 0) + angle + printed, view)) % 360
   return jumperLayout(pattern, [], pitch).posts.flatMap(({ x, y }, i) => {
     const text = labels[i]?.trim()
     if (!text) return []

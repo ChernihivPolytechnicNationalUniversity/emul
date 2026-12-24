@@ -28,7 +28,13 @@ for (const key of Object.keys(boards) as (keyof typeof boards)[]) {
 }
 
 const moduleSlugs: Record<keyof typeof moduleLayouts,string> = {
+  "hc-sr04": "hcsr-04", "hc-sr04p": "hcsr-04-p", "parallax-ping": "ping", "rcwl-1601": "rcwl-1601", "us-100": "us-100",
+  "usb-i2c-spi-ch341a": "ch-341-a", "lcd7-f": "lcd-7-f", "lx-lcbst": "lxlcbst", "ky-040": "ky-040",
+  "led-stick-8": "led-stick-8", "led-ring-12": "led-ring-12", "led-ring-16": "led-ring-16", "led-ring-24": "led-ring-24", "led-matrix-8x8": "led-matrix-8-x-8",
+  "lcd-1602": "lcd-1602", "lcd-1602-i2c": "lcd-1602-i-2-c",
+  "oled-ssd1306-i2c": "oledi-2-c", "oled-ssd1306-i2c-32": "oledi-2-c-32", "oled-ssd1306-spi": "oledspi",
   "usb-uart-ch340g": "ch-340-g", "usb-uart-cp2102": "cp-2102", "usb-uart-ft232rl": "ft-232-rl",
+  "logic-analyser-8ch": "logic-analyser", "keypad-4x4": "keypad-4-x-4", "jsn-sr04t": "jsnsr-04-t",
 }
 for (const key of Object.keys(moduleLayouts) as (keyof typeof moduleLayouts)[]) {
   const { models, parts } = moduleLayouts[key]

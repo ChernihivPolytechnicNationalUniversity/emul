@@ -1,8 +1,8 @@
 # Soon
 
-[Soon](../src/components/field/Soon.tsx) marks a reserved drawing area in a board review. Its full name is available to screen readers even when only a clock fits. The displayed marker has no terminals, action, background animation or simulation state. The status refers to the artwork. The simulator already models some of the underlying signals, including the [Discovery microphone](../tests/sim/discovery-audio.test.ts).
+[Soon](../src/components/field/Soon.tsx) marks a reserved drawing area on a board. Its full name is available to screen readers even when only a clock fits. The displayed marker has no terminals, action, background animation or simulation state. The status refers to the artwork. The simulator already models some of the underlying signals, including the [Discovery microphone](../tests/sim/discovery-audio.test.ts).
 
-The product owner selected B on 2026-12-22 for its footprint and upright device name. The [catalogue](../src/schematic/part-library.ts) limits this marker to previews. A reservation cannot admit an unregistered part to a board or module. Placed circuits and the existing [SoonShape renderer](../src/components/field/ComponentView.tsx) are unchanged.
+The product owner selected B on 2026-12-22 for its footprint and upright device name. A reservation cannot admit an unregistered part to a board or module. Placed boards and modules draw it through [BoardFace](../src/components/field/board/BoardFace.tsx).
 
 ## Presentation
 
@@ -24,7 +24,7 @@ An empty list uses one blurred fill. Otherwise each shape inherits the area colo
 
 The [field canvas](../src/components/field/body-paint.ts), used when a cell is smaller than 5 px, and the [SVG drawing](../src/components/field/Soon.tsx) share [the model](../src/schematic/soon.ts). The canvas paints the blurred picture without the badge. The [Gaussian blur](https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur) uses a standard deviation of 0.22 cells, or 0.5588 mm in the drawing. For very small areas the preview limits it to one sixth of the short side. The inset is 1.5 times that value, up to one quarter of the short side. The preview clips the group at the footprint. The badge, name and neighbouring artwork stay outside the filter.
 
-The limit of 24 shapes is a local editor choice to keep a full preview below 40 SVG elements including text overhead. The editor uses tenths of a percent for [drawing links](../src/docs/soon-drawing.ts) through [Storybook Args](https://storybook.js.org/docs/writing-stories/args#setting-args-through-the-url). The renderer accepts only bounded geometry, known colours and supported shape types. A drawing cannot add custom markup, connection points or actions.
+The limit of 40 shapes is a local editor choice. The editor uses tenths of a percent for [drawing links](../src/docs/soon-drawing.ts) through [Storybook Args](https://storybook.js.org/docs/writing-stories/args#setting-args-through-the-url). The renderer accepts only bounded geometry, known colours and supported shape types. A drawing cannot add custom markup, connection points or actions.
 
 ## Assembly drawings
 

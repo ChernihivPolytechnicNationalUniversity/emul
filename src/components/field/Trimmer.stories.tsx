@@ -2,6 +2,7 @@ import { useState } from "react"
 import { expect } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
 import { trimmerPackages, type TrimmerPackage } from "@/schematic/trimmer"
+import { caseNames } from "./case-controls"
 import preview from "../../../.storybook/preview"
 import { PartSample } from "./part-sample"
 import { PartStrip } from "./part-stage"
@@ -10,7 +11,7 @@ import { examples, sampleControls, sampleDefaults, type SampleControls } from ".
 
 type Controls = SampleControls & { package: TrimmerPackage; value: number }
 
-const packages = Object.keys(trimmerPackages) as TrimmerPackage[]
+const packages = caseNames("Trimmer") as TrimmerPackage[]
 const defaults: Controls = { ...sampleDefaults, package: "TC33X", value: 30, caption: "RP1", labelSize: .8, zoom: 300 }
 
 function Sample({ args, value, change }: { args: Controls; value: number; change?: (value: number) => void }) {

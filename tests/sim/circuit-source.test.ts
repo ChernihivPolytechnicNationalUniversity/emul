@@ -18,8 +18,8 @@ const allowed: Record<SourceRule, Record<string, string>> = {
     "src/schematic/builder.ts": "what draw.ts builds with",
     "src/schematic/use-schematic.ts": "the editor's loader and clipboard",
     "src/schematic/wire-edits.ts": "the editor's clip of a selection",
-    "src/schematic/migrate-boards.ts": "moves a saved document onto a redrawn board",
-    "src/collab/elements.ts": "joins a shared document from its elements",
+    "src/collab/cells.ts": "joins a shared document from its cells",
+    "src/collab/older-elements.ts": "joins an older shared document from its elements",
   },
   "literal-part": {
     "src/schematic/migrate.ts": "renames a part of a saved document",
@@ -113,7 +113,7 @@ describe("the start of the page", () => {
     }
     visit("src/schematic/examples")
     expect(seen).toContain("src/schematic/code/draw.ts")
-    expect([...seen].filter((f) => /^src\/schematic\/(components|boards)\//.test(f)), "seal.ts is the registry's check of a loaded board and draws nothing").toEqual(["src/schematic/boards/seal.ts"])
+    expect([...seen].filter((f) => /^src\/schematic\/(components|boards)\//.test(f)).sort(), "seal.ts is the registry's check of a loaded board, admission.ts its lists of part names; neither draws anything").toEqual(["src/schematic/boards/admission.ts", "src/schematic/boards/seal.ts"])
     expect(seen).not.toContain("src/schematic/code/part-pins.gen.ts")
   })
 })

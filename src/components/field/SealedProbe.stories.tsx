@@ -7,13 +7,13 @@ import { PartStrip } from "./part-stage"
 import { SealedProbe } from "./SealedProbe"
 import { examples, millimetres, sampleControls, sampleDefaults, type SampleControls } from "./sample-controls"
 
-type Controls = SampleControls & { cableMm: number }
+type Controls = SampleControls & { cableMm: number; socket: boolean }
 
-const defaults: Controls = { ...sampleDefaults, cableMm: 20, caption: "BZ1", labelSize: 2, zoom: 70 }
+const defaults: Controls = { ...sampleDefaults, cableMm: 20, socket: false, caption: "BZ1", labelSize: 2, zoom: 70 }
 
 function Preview(args: Controls) {
-  return <PartSample kind="SealedProbe" title="Sealed ultrasonic probe" size={probeSize(args.cableMm)} args={args}>
-    {({ name, angle, tier, label }) => <SealedProbe {...{ name, angle, tier, label }} cable={args.cableMm} />}
+  return <PartSample kind="SealedProbe" title="Sealed ultrasonic probe" size={probeSize(args.cableMm, args.socket)} args={args}>
+    {({ name, angle, tier, label }) => <SealedProbe {...{ name, angle, tier, label }} cable={args.cableMm} socket={args.socket} />}
   </PartSample>
 }
 
@@ -24,6 +24,7 @@ const meta = preview.meta({
   args: defaults,
   argTypes: {
     cableMm: { name: "Cable length (mm)", control: millimetres(1, 200), description: "Measure the visible cable from the edge of the flange." },
+    socket: { name: "Socket", control: "boolean", description: "Put the plug into the two-pin socket of the board." },
     ...sampleControls("Turn the probe with its cable.", { min: 5, max: 300 }),
   },
 })
@@ -39,7 +40,7 @@ const strip = (samples: [string, Partial<Controls>][]) =>
 
 export const Cable = meta.story({
   parameters: examples,
-  render: () => strip([["5 mm", { cableMm: 5 }], ["30 mm", { cableMm: 30 }], ["Turned 90°", { cableMm: 30, angle: 90 }]]),
+  render: () => strip([["5 mm", { cableMm: 5 }], ["30 mm", { cableMm: 30 }], ["Plugged in", { cableMm: 20, socket: true }], ["Turned 90°", { cableMm: 30, angle: 90 }]]),
 })
 
 export const Zoom = meta.story({

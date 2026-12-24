@@ -2,7 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { AddressableLed } from "@/components/field/AddressableLed"
-import { paintPixel } from "@/components/field/addressable-led-light"
+import { paintPixel, pixelStyle } from "@/components/field/addressable-led-light"
+import { lensStyle } from "@/components/field/smd-led-detail"
 import { addressableLeds, cornerMark, ledShapes, pixelLight, type AddressableLedPackage } from "@/schematic/addressable-led"
 import { tiers, type Tier } from "@/schematic/detail"
 import type { PartLabelSpec } from "@/schematic/part-label"
@@ -10,9 +11,9 @@ import { nearestCase } from "@/schematic/part-standard"
 
 const names = Object.keys(addressableLeds) as AddressableLedPackage[]
 const label: PartLabelSpec = { text: "D1", size: 1.1, side: "bottom", gap: .5, offset: 0, angle: 0 }
-type Options = { package?: AddressableLedPackage; rgb?: number; angle?: number; mirror?: boolean; caption?: PartLabelSpec }
+type Options = { package?: AddressableLedPackage; rgb?: number; angle?: number; mirror?: boolean; showCorner?: boolean; caption?: PartLabelSpec }
 const render = (tier: Tier, { caption, angle = 0, ...options }: Options = {}) =>
-  renderToStaticMarkup(createElement(AddressableLed, { package: "5050", tier, angle, label: caption, ...options }))
+  renderToStaticMarkup(createElement(AddressableLed, { name: "D1", package: "5050", tier, angle, label: caption, ...options }))
 const roles = (svg: string) => [...svg.matchAll(/data-feature="([\w-]+)"/g)].map(([, role]) => role)
 
 describe("addressable LED packages", () => {
@@ -41,53 +42,63 @@ describe("addressable LED packages", () => {
     expect(round).toBeLessThan(edge)
     expect((edge + cut) / Math.SQRT2).toBeGreaterThan(lens / 2)
     expect(render("full", { package: name })).toContain(cornerMark(name))
+    expect(roles(render("full", { package: name, showCorner: false }))).toEqual(roles(render("full", { package: name })).filter(role => role !== "corner"))
   })
   it("only adds features from silhouette to full", () => {
     expect(roles(render("silhouette"))).toEqual(["case"])
     expect(roles(render("simple"))).toEqual(["case", "lens"])
-    expect(roles(render("full"))).toEqual(["halo", "contact", "contact", "contact", "contact", "case", "corner", "lens", "well"])
+    expect(roles(render("full"))).toEqual(["contact", "contact", "contact", "contact", "case", "corner", "halo", "lens", "well"])
   })
 })
 
-describe("the live colour", () => {
+describe("the live light", () => {
   it("stays dark for black, no value and invalid input", () => {
-    for (const rgb of [undefined, 0, NaN, -1, 1.5, 0x1000000, Infinity]) expect.soft(pixelLight(rgb)).toBeUndefined()
+    for (const rgb of [undefined, 0, NaN, -1, 1.5, 0x1000000, Infinity]) expect.soft(pixelLight(rgb).level).toBe(0)
   })
-  it("brightens a dim colour without changing its hue and never clips", () => {
-    expect(pixelLight(0xff0000)).toEqual({ color: "rgb(255 0 0)", halo: .52 })
-    expect(pixelLight(0x000001)!.color).toBe("rgb(0 0 96)")
-    expect(pixelLight(0x201000)!.color).toBe("rgb(96 48 0)")
-    expect(pixelLight(0x8b5cf6)!.color).toBe("rgb(139 92 246)")
-    const halos = Array.from({ length: 255 }, (_, i) => pixelLight(i + 1)!.halo)
-    expect(halos).toEqual(halos.toSorted((a, b) => a - b))
-    expect(halos[0]).toBeGreaterThan(.12)
-    expect(halos.at(-1)).toBeLessThanOrEqual(1)
+  it("mixes the channels as light, keeps the hue at any brightness and never clips it", () => {
+    expect(pixelLight(0xff0000)).toEqual({ color: "#ff0000", level: 1, pale: false })
+    expect(pixelLight(0x000001).color).toBe("#0000ff")
+    expect(pixelLight(0x201000).color).toBe(pixelLight(0x804000).color)
+    expect(pixelLight(0xffffff)).toEqual({ color: "#ffffff", level: 1, pale: true })
+    expect(pixelLight(0xff8000).color).toBe("#ffbc00")
+  })
+  it("follows the brightness law of the other indicators: the square root of the light, never falling", () => {
+    expect(pixelLight(0x000040).level).toBeCloseTo(Math.sqrt(0x40 / 255))
+    expect(pixelLight(0x202000).level).toBeCloseTo(Math.sqrt(2 * 0x20 / 255))
+    const levels = Array.from({ length: 256 }, (_, i) => pixelLight(i).level)
+    expect(levels).toEqual(levels.toSorted((a, b) => a - b))
+    expect(new Set(levels).size).toBe(256)
+  })
+  it("wears the same light as SmdLed: lens, core and halo from the shared variables", () => {
+    const svg = render("full", { rgb: 0xff0000 })
+    const { className, style } = lensStyle("#ff0000", 1)
+    expect(svg).toContain(`class="${className}"`)
+    for (const [key, value] of Object.entries(style)) expect.soft(svg).toContain(`${key}:${value}`)
+    for (const part of ['class="led-halo"', 'class="led-core"', "var(--led-lens)", "var(--led-edge)", "var(--led-halo)"]) expect.soft(svg).toContain(part)
+    for (const tier of ["simple", "silhouette"] as const) expect.soft(render(tier, { rgb: 0xff0000 })).toContain("var(--led-reduced)")
   })
   it("reaches the drawing only through variables, at every tier", () => {
-    const strip = (svg: string) => svg.replace(/ style="[^"]*"/, "").replace(/ data-lit="[^"]*"/, "")
+    const strip = (svg: string) => svg.replace(/ style="[^"]*"/, "").replace(/ data-(?:lit|pale)="[^"]*"/g, "")
     for (const tier of tiers) {
       const lit = render(tier, { rgb: 0x00ff00 }), dark = render(tier, { rgb: 0 })
-      expect.soft(lit).toContain("--pixel-color:rgb(0 255 0)")
       expect.soft(lit).toContain('data-lit=""')
-      expect.soft(dark).not.toContain("--pixel-color:")
       expect.soft(dark).not.toContain("data-lit")
       expect.soft(strip(lit)).toBe(strip(dark))
-      expect.soft(lit).toContain("var(--pixel-color")
     }
   })
-  it("is written to a mounted drawing without a render and cleared again", () => {
+  it("is written to a mounted drawing exactly as it is rendered", () => {
     const vars = new Map<string, string>()
-    let lit = false
+    const flags = new Set<string>()
     const node = {
-      style: { setProperty: (key: string, value: string) => { vars.set(key, value) }, removeProperty: (key: string) => { vars.delete(key) } },
-      toggleAttribute: (_: string, on: boolean) => { lit = on },
+      style: { setProperty: (key: string, value: string) => { vars.set(key, value) } },
+      toggleAttribute: (name: string, on: boolean) => { if (on) flags.add(name); else flags.delete(name) },
     } as unknown as SVGElement
-    paintPixel(node, 0xff8000)
-    expect(Object.fromEntries(vars)).toEqual({ "--pixel-color": "rgb(255 128 0)", "--pixel-halo": "0.52" })
-    expect(lit).toBe(true)
-    paintPixel(node, 0)
-    expect(vars.size).toBe(0)
-    expect(lit).toBe(false)
+    for (const rgb of [0xff8000, 0xffffff, 0x000005, 0]) {
+      paintPixel(node, rgb)
+      const { style, "data-lit": lit, "data-pale": pale } = pixelStyle(rgb)
+      expect.soft(Object.fromEntries(vars), rgb.toString(16)).toEqual(Object.fromEntries(Object.entries(style).map(([key, value]) => [key, String(value)])))
+      expect.soft(flags, rgb.toString(16)).toEqual(new Set([...lit === "" ? ["data-lit"] : [], ...pale === "" ? ["data-pale"] : []]))
+    }
   })
 })
 
@@ -101,7 +112,7 @@ it("shows every parameter in the drawing", () => {
 
 it("uses tokens for the package, never prints a broken number and refuses an unknown one", () => {
   for (const name of names) for (const tier of tiers) {
-    expect.soft(render(tier, { package: name, angle: 12, caption: label })).not.toMatch(/NaN|undefined|Infinity|#[\da-f]{3}|rgb\(|oklch\(\d/i)
+    expect.soft(render(tier, { package: name, angle: 12, caption: label }).replace(/--led-color:#[\da-f]{6}/, "")).not.toMatch(/NaN|undefined|Infinity|#[\da-f]{3}|rgb\(|oklch\(\d/i)
   }
   for (const name of ["2020", "valueOf"]) expect.soft(() => ledShapes(name as AddressableLedPackage, "full")).toThrow(RangeError)
 })

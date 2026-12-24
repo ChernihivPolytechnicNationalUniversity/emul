@@ -7,7 +7,7 @@ export function ledAppearance(brightness: number) {
   return { level, glow: glowOf(level) }
 }
 
-export function lightStyle(brightness: number) {
+function lightStyle(brightness: number) {
   const { level, glow } = ledAppearance(brightness)
   return { "data-lit": level > 0 ? "" : undefined, style: { "--led-level": level, "--led-glow": glow } as CSSProperties }
 }

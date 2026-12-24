@@ -11,7 +11,7 @@ export const mirror = { name: "Mirror", description: "Reverse the pad order befo
 export const printControls = {
   showZero: { name: "Show zero", description: "Print 0 on the fitted chip at full detail.", control: "boolean" },
   printScale: { name: "Print scale (%)", description: "Scale the zero within the chip body.", if: { arg: "showZero" }, control: { type: "range", min: 25, max: 100, step: 1 } },
-  printAngle: { name: "Print angle (°)", description: "Rotate the zero relative to the chip.", if: { arg: "showZero" }, control: angleControl },
+  printAngle: { name: "Print angle (°)", description: "Turn the marking away from its readable position.", if: { arg: "showZero" }, control: angleControl },
 } as const
 
 export const labelAndView = {

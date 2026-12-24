@@ -29,7 +29,7 @@ function useConnectors(parts: (UsbPart | DcPart)[], initial: boolean, zoom: numb
 }
 
 export function UsbConnectorPreview({ parts, initial, serial = false, side, connector, zoom, label, showLabel }: Cable<UsbPart> & {
-  serial?: boolean; label: string; showLabel: boolean
+  serial?: boolean; showLabel: boolean; label: string
 }) {
   const example = !!parts
   parts ??= [{ ...usb(connector, side, showLabel ? label : ""), id: "socket" }]

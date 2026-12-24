@@ -1,16 +1,20 @@
+import { addressableLeds } from "@/schematic/addressable-led"
 import { jumperLayout, jumperPatterns, POST_NAME_MM, postLegends } from "@/schematic/jumper"
 import { headerNameReach } from "@/schematic/pin-header"
 import { PIN_NAME_CELLS, PIN_NAME_OFFSET_CELLS, PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
+import { displayPanels } from "@/schematic/display-panel"
 import { buttonPackages } from "@/schematic/push-button"
-import { slideOffset, slidePackages } from "@/schematic/slide-switch"
-import { smdLedColors } from "@/schematic/smd-led"
+import { encoderSize } from "@/schematic/push-encoder"
+import { slideOffset, slideCases } from "@/schematic/slide-switch"
+import { ledBody, smdLedColors } from "@/schematic/smd-led"
+import { positionCount } from "@/schematic/switch-position"
 import type { BoardCard, BodyShape, ComponentDef, PartDef, PinDef, Point } from "@/schematic/types"
 import { MM_PER_CELL as pitch } from "@/schematic/usb-connectors"
 import { joystickButtons } from "./controls"
 import { assemblyHeader } from "./headers"
-import { cells, changesOver, frameOrigin, inFrame, joystickReach, postPins, type BoardLayout, type Placement } from "./layout"
-import { penetration } from "@/schematic/oriented-box"
-import { partBody } from "./focus"
+import { cameFromReader, cells, changesOver, frameOrigin, inFrame, joystickReach, onCablePlate, postPins, type BoardLayout, type Placement } from "./layout"
+import { penetration, turnedBy } from "@/schematic/oriented-box"
+import { partBoxes } from "./focus"
 import { centeredSocket } from "./ports"
 import { ribbonBounds } from "./ribbon-shape"
 import { sealBoard, type NameReach } from "./seal"
@@ -23,6 +27,7 @@ type Device<T extends PartDef["type"], Placed extends string = never> = Omit<Ext
 export type BoardPart =
   | Device<"led", "style" | "smd" | "d" | "mix"> | Device<"button", "size" | "face"> | Device<"switch", "span" | "vertical" | "throws">
   | Device<"usb"> | Device<"dc"> | Device<"link", "w" | "h">
+  | Device<"display", "w" | "h"> | Device<"screen", "w" | "h"> | Device<"trimmer"> | Device<"knob", "r"> | Device<"pixel", "size">
 
 export type Footprint = { orientation: "Horizontal" | "Vertical"; rows: readonly (readonly (number | string)[])[]; ribbon?: true }
 
@@ -60,10 +65,8 @@ function span(from: Point, to: Point, id: string) {
 const throwing = (centre: Point, on: Point, off: Point) => ({ ...centre, span: cells(Math.hypot(on.x-centre.x,on.y-centre.y)*pitch), throws: { on, off } })
 
 function onBoard(p: Placement, x: number, y: number): Point {
-  const turn = (p.angle ?? 0)*Math.PI/180
-  const [c,s] = [Math.cos(turn),Math.sin(turn)]
-  const across = "mirror" in p && p.mirror ? -x : x
-  return { x: cells(p.x+c*across-s*y), y: cells(p.y+s*across+c*y) }
+  const at = turnedBy(p.angle ?? 0,p)({ x: "mirror" in p && p.mirror ? -x : x,y })
+  return { x: cells(at.x), y: cells(at.y) }
 }
 
 export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<ComponentDef, "width" | "height" | "pins" | "parts"> {
@@ -75,6 +78,7 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
   const pins = new Map<string, PinDef>()
   const occupied = new Set<string>()
   const from = frameOrigin(layout)
+  const placements = inFrame(layout)
   const throwsOver = new Set(spec.model?.flatMap(e => e.kind === "SW" && e.closed === "off" ? [e.part] : []))
 
   function claim<T extends BoardPart["type"]>(id: string, type: T, geometry: object) {
@@ -91,7 +95,8 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
     const pin = contacts.get(id)
     const key = at.x + "/" + at.y
     const [right,down] = [x+from.x,y+from.y].map(cells)
-    if (!pin || !contacts.delete(id) || occupied.has(key) || right < .5 || down < .5 || right > cells(layout.width)-.5 || down > cells(bottom)-.5)
+    const carried = right >= .5 && down >= .5 && right <= cells(layout.width)-.5 && down <= cells(bottom)-.5 || onCablePlate(placements,x,y)
+    if (!pin || !contacts.delete(id) || occupied.has(key) || !carried)
       throw Error("Invalid, duplicate or off-board contact " + id)
     occupied.add(key)
     pins.set(id,{ ...pin, ...at, labelAt: labelAt ?? pin.labelAt })
@@ -141,13 +146,33 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
     jumperLayout(p.pattern,fitted)
   }
 
+  function display(p: Extract<Placement, { kind: "DisplayPanel" }>) {
+    const { active } = displayPanels[p.package]
+    const type = devices.get(p.bind)?.type === "screen" ? "screen" : "display"
+    const { backlight } = claim(p.bind,type,{ x: cells(p.x+active.x), y: cells(p.y+active.y), w: cells(active.width), h: cells(active.height) })
+    if (!backlight) return
+    if (!devices.has(backlight)) {
+      if (!spec.model?.some(e => "part" in e && e.part === backlight)) throw Error(`No backlight ${backlight} behind ${p.bind}`)
+      return
+    }
+    claim(backlight,"led",{ x: cells(p.x+active.x+active.width/2), y: cells(p.y+active.y+active.height/2), style: "glow" })
+  }
+
+  function checkPositions(p: Extract<Placement, { kind: "SlideSwitch" }>, positions: number) {
+    const device = devices.get(p.bind)
+    const contacts = spec.model?.flatMap(e => e.kind === "SW" && e.part === p.bind ? [e.closed] : []) ?? []
+    const counts = [positionCount(device?.type === "switch" ? device : {}),...contacts.map(closed => typeof closed === "object" ? closed.of : 2)]
+    const other = counts.find(count => count !== positions)
+    if (other) throw Error(`${p.ref} has ${positions} positions, its circuit ${other}`)
+  }
+
   function onTheBoard(p: Placement) {
     const plate = { x: layout.width/2-from.x,y: layout.height/2-from.y,width: layout.width,height: layout.height,angle: 0 }
-    if (penetration(partBody(p,spec as unknown as ComponentDef),plate) < -.05)
+    if (partBoxes(p,spec as unknown as ComponentDef).every(box => penetration(box,plate) < -.05))
       throw Error(p.ref+" stands clear of the board")
   }
 
-  for (const p of inFrame(layout)) {
+  for (const p of placements) {
     const at = { x: cells(p.x), y: cells(p.y) }
     switch (p.kind) {
       case "TemporaryRibbon":
@@ -161,7 +186,9 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
         break
       case "PushButton": claim(p.bind,"button",{ ...at, size: cells(buttonPackages[p.package].capWidth) }); break
       case "SlideSwitch": {
-        const slide = slidePackages[p.package], travel = slideOffset(slide,slide.positions-1)
+        const slide = slideCases[p.package]
+        checkPositions(p,slide.positions)
+        const travel = slideOffset(slide,slide.positions-1)
         claim(p.bind,"switch",throwing(at,onBoard(p,travel,0),onBoard(p,-travel,0)))
         break
       }
@@ -180,8 +207,18 @@ export function placeBoard(layout: BoardLayout, spec: BoardSpec): Pick<Component
         claim(p.bind,p.kind === "UsbConnector" ? "usb" : "dc",{ x: cells(p.x+x*pitch), y: cells(p.y+y*pitch) })
         break
       }
+      case "AddressableLed": claim(p.bind,"pixel",{ ...at, size: cells(addressableLeds[p.package].body) }); break
+      case "Trimmer": claim(p.bind,"trimmer",at); break
+      case "PushEncoder":
+        claim(p.bind,"knob",{ ...at, r: cells(encoderSize(p.shaft).width/2) })
+        claim(p.push,"button",{ ...at, size: cells(encoderSize("Flat").width/2) })
+        break
+      case "DisplayPanel": display(p); break
+      case "MembraneKey": claim(p.bind,"button",{ ...at, size: cells(p.width) }); break
+      case "FfcTail":
+      case "SealedProbe": onTheBoard(p); break
       case "SmdLed": {
-        const { color } = claim(p.bind,"led",{ ...at, style: "package", smd: { lengthMm: p.length, angle: p.angle ?? 0 } })
+        const { color } = claim(p.bind,"led",{ ...at, style: "package", smd: { lengthMm: p.length, widthMm: ledBody(p.length).width, angle: p.angle ?? 0 } })
         if (color !== smdLedColors[p.color]) throw Error(`The colour of ${p.bind} differs from its LED`)
         break
       }
@@ -216,8 +253,8 @@ function postNameReach(p: Extract<Placement, { kind: "Jumper" }>, { x, y, side }
     const post = onBoard(p,posts[name.post-1].x,posts[name.post-1].y)
     if (!near(post.x,x) || !near(post.y,y)) return []
     const length = (name.anchor === "end" ? -1 : 1)*name.text.length*PRINTED_ADVANCE_EM*name.size
-    const turn = name.angle*Math.PI/180
-    const end = onBoard({ ...p, mirror: false },name.x+length*Math.cos(turn),name.y+length*Math.sin(turn))
+    const tip = turnedBy(name.angle,name)({ x: length,y: 0 })
+    const end = onBoard({ ...p, mirror: false },tip.x,tip.y)
     const reach = (end.x-x)*dx+(end.y-y)*dy
     return reach > 0 ? [reach] : []
   })
@@ -243,10 +280,17 @@ const nameReach = (layout: BoardLayout): NameReach => (def,pin,side) => {
 const padsOf = ({ pins }: BoardSpec, headers: BoardSpec["headers"]) => Object.fromEntries(Object.entries(headers).map(([ref,{ rows }]) =>
   [ref,rows.flat().map(pad => typeof pad === "string" ? pad : pins.find(p => p.connector === ref && p.connectorPin === pad)!.id)]))
 
+function printedNumbers(layout: BoardLayout, { pins }: BoardSpec) {
+  const numbered = new Set(layout.parts.flatMap(p => p.kind === "PinHeader" && p.numbers ? [p.ref] : []))
+  if (!numbered.size) return {}
+  return { numbers: Object.fromEntries(pins.flatMap(pin => pin.connector && numbered.has(pin.connector) && pin.connectorPin !== undefined ? [[pin.id,String(pin.connectorPin)]] : [])) }
+}
+
 export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
+  if (!cameFromReader(layout)) throw Error("The layout of "+spec.id+" must come from readLayout, unchanged")
   const { headers, soon: _soon, board, ...electrical } = spec
   if (electrical.category === "boards" && !board) throw Error(spec.id+" needs its board card")
-  const placed = { ...electrical, ...placeBoard(layout,spec), body: [], assembly: { headers: padsOf(spec,headers) } }
-  const reference: BodyShape[] = board ? [] : [{ type: "text", x: placed.width/2, y: -.25, text: "{ref}", size: .3, muted: true }]
+  const placed = { ...electrical, ...placeBoard(layout,spec), body: [], assembly: { headers: padsOf(spec,headers), ...printedNumbers(layout,spec) } }
+  const reference: BodyShape[] = board ? [] : [{ type: "text", x: placed.width/2, y: Math.min(0,cells(-frameOrigin(layout).y))-.25, text: "{ref}", size: .3, muted: true }]
   return sealBoard({ ...placed, body: [...boardSilhouette(layout,placed),...reference] },board,layout,spec,nameReach(layout))
 }

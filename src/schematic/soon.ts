@@ -34,7 +34,7 @@ export function soonShapes(value: unknown): SoonShape[] {
   return result
 }
 
-export function soonColor(value: unknown): SoonColor {
+function soonColor(value: unknown): SoonColor {
   return soonColors.find(color => color === value) ?? "Grey"
 }
 

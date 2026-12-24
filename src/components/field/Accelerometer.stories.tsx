@@ -2,7 +2,7 @@ import preview from "../../../.storybook/preview"
 import { mountedStories } from "./MountedPreview"
 
 const stories = mountedStories("Accelerometer", {
-  width: 3, height: 5, caption: "U5", labelSize: 1.1, zoom: 260,
+  width: 3, height: 5, first: "302D", caption: "U5", labelSize: 1.1, zoom: 260,
 })
 
 const meta = preview.meta({

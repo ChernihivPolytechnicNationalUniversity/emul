@@ -1,29 +1,23 @@
 import { HCSR04, HCSR04_SUPPLY_KEY, SONARS, type SonarProfile } from "@/sim/hcsr04"
+import { smdLedColors } from "../smd-led"
 import { UltrasonicIcon } from "../icons"
 import { DOCS } from "../datasheets/docs"
-import type { BodyShape, ComponentDef, ModelElement, PinDef } from "../types"
-import { SONAR_ART } from "./ultrasonic-art.gen"
+import { boardDef, horizontal, type BoardSpec } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
+import type { ComponentDef, ModelElement, PinDef } from "../types"
 
 type HeaderPin = { id: string; label: string; kind: PinDef["kind"]; note: string }
 
-function artOf(key: string) {
-  const art = SONAR_ART[key]!
-  return { art, w: Math.ceil(art.board.ox + art.board.w), h: Math.ceil(art.board.oy + art.board.h) }
-}
+const family = { category: "input", icon: UltrasonicIcon, prefix: "U", parts: [] } satisfies Partial<BoardSpec>
 
-function pinsOf(key: string, header: readonly HeaderPin[]): PinDef[] {
-  const { art } = artOf(key)
-  return header.map((p, i) => ({ id: p.id, label: p.label, x: art.pins[i]!.x, y: art.pins[i]!.y, side: "bottom", labelAt: "top", kind: p.kind, note: p.note, printed: true }))
-}
+type SonarSpec = Omit<BoardSpec, keyof typeof family | "pins" | "headers"> & Partial<Pick<BoardSpec, "parts">>
 
-function bodyOf(key: string): BodyShape[] {
-  const { art, w } = artOf(key)
-  return [...art.shapes, { type: "text", x: w - 0.3, y: 0.3, text: "{ref}", size: 0.32, muted: true, anchor: "end" }]
-}
-
-function frame(key: string) {
-  const { w, h } = artOf(key)
-  return { width: w, height: h }
+function sonar(layout: keyof typeof moduleLayouts, header: readonly HeaderPin[], spec: SonarSpec) {
+  return boardDef(moduleLayouts[layout], {
+    ...family, ...spec,
+    headers: { J1: horizontal(header.map(({ id }) => id)) },
+    pins: header.map(p => ({ ...p, side: "bottom", labelAt: "top" })),
+  })
 }
 
 const supplyNote = (p: SonarProfile) => `Supply, ${p.minVolts}–${p.maxVolts} V`
@@ -43,24 +37,14 @@ const SUPPLY = (p: SonarProfile, name: string): ModelElement => ({ kind: "R", a:
 const IO = (node: string, p: SonarProfile, name: string): ModelElement => ({ kind: "GPIO", node, vddNode: "VCC", gndNode: "GND", limits: { voltage: p.maxVolts + 1.5, fail: "open" }, label: `${name} ${node}` })
 
 const CLASSIC = SONARS["hc-sr04"]!
-const HEADER = fourPin(CLASSIC)
-const PINS = pinsOf("hc-sr04", HEADER)
-const BODY = bodyOf("hc-sr04")
 
 const TEST = "tests/sim/hc-sr04.test.ts"
 
-export const HC_SR04: ComponentDef = {
+export const HC_SR04 = sonar("hc-sr04", fourPin(CLASSIC), {
   id: "hc-sr04",
   name: "HC-SR04 ultrasonic sensor",
   description: "Ultrasonic distance sensor, 2–400 cm",
   keywords: ["HC-SR04", "SR04", "ultrasonic", "sonar", "distance", "range finder", "NewPing", "pulseIn"],
-  category: "input",
-  icon: UltrasonicIcon,
-  prefix: "U",
-  ...frame("hc-sr04"),
-  pins: PINS,
-  body: BODY,
-  parts: [],
   model: [SUPPLY(CLASSIC, "HC-SR04"), IO("TRIG", CLASSIC, "HC-SR04"), IO("ECHO", CLASSIC, "HC-SR04")],
   datasheet: {
     maker: "Elecfreaks / Cytron (module)",
@@ -92,25 +76,20 @@ export const HC_SR04: ComponentDef = {
       { what: "Long 200 ms no-echo revisions", cite: { doc: "kt-hc-sr04", page: 2 } },
     ],
   },
-}
+})
 
 const KEYWORDS = ["ultrasonic", "sonar", "distance", "range finder"]
 
-function familyMember(id: string, art: string, name: string, description: string, docs: NonNullable<ComponentDef["datasheet"]>, keywords: string[]): ComponentDef {
+function familyMember(id: string, layout: keyof typeof moduleLayouts, name: string, description: string, docs: NonNullable<ComponentDef["datasheet"]>, keywords: string[]): ComponentDef {
   const p = SONARS[id]!
-  const header = fourPin(p)
-  return {
-    ...HC_SR04,
+  return sonar(layout, fourPin(p), {
     id,
     name: `${p.name} ultrasonic sensor`,
     description,
     keywords: [name, ...keywords, ...KEYWORDS],
-    ...frame(art),
-    pins: pinsOf(art, header),
-    body: bodyOf(art),
     model: [SUPPLY(p, name), IO("TRIG", p, name), IO("ECHO", p, name)],
     datasheet: docs,
-  }
+  })
 }
 
 export const HC_SR04_SLOW = familyMember(
@@ -198,15 +177,12 @@ const PING_HEADER: HeaderPin[] = [
   { id: "SIG", label: "SIG", kind: "digital", note: "One wire both ways: a 2–5 µs high pulse in, then, after 750 µs, a high pulse out of 58 µs per cm (18.5 ms max)" },
 ]
 
-export const PARALLAX_PING: ComponentDef = {
-  ...HC_SR04,
+export const PARALLAX_PING = sonar("parallax-ping", PING_HEADER, {
   id: "parallax-ping",
   name: "PING))) ultrasonic sensor",
   description: "One-pin Parallax sonar",
   keywords: ["PING", "Parallax", "28015", "Ping)))", "single pin", ...KEYWORDS],
-  ...frame("parallax-ping"),
-  pins: pinsOf("parallax-ping", PING_HEADER),
-  body: bodyOf("parallax-ping"),
+  parts: [{ type: "led", id: "ACT", label: "ACT", color: smdLedColors.green }],
   model: [SUPPLY(PING, "PING)))"), IO("SIG", PING, "PING)))")],
   datasheet: {
     maker: "Parallax",
@@ -226,9 +202,9 @@ export const PARALLAX_PING: ComponentDef = {
       { what: "Releases SIG after 200 µs", cite: { page: 2, at: "Timing" }, test: TEST },
       { what: "Range 2–300 cm", cite: { page: 1 } },
     ],
-    notModelled: [{ what: "Activity LED" }, { what: "Rev E simplex UART" }, { what: "2005 revision's 350 µs delay" }],
+    notModelled: [{ what: "Activity LED stays dark" }, { what: "Rev E simplex UART" }, { what: "2005 revision's 350 µs delay" }],
   },
-}
+})
 
 const US100 = SONARS["us-100"]!
 const US100_HEADER: HeaderPin[] = [
@@ -239,8 +215,7 @@ const US100_HEADER: HeaderPin[] = [
   { id: "GND2", label: "GND", kind: "gnd", note: "Ground (second pin, tied to the first)" },
 ]
 
-export const US_100: ComponentDef = {
-  ...HC_SR04,
+export const US_100 = sonar("us-100", US100_HEADER, {
   id: "us-100",
   name: "US-100 ultrasonic sensor",
   description: "Temperature-compensated, GPIO or serial",
@@ -257,9 +232,6 @@ export const US_100: ComponentDef = {
       ],
     },
   ],
-  ...frame("us-100"),
-  pins: pinsOf("us-100", US100_HEADER),
-  body: bodyOf("us-100"),
   model: [SUPPLY(US100, "US-100"), { kind: "R", a: "GND2", b: "GND", value: 1e-3, label: "US-100 ground pins" }, IO("TRIG", US100, "US-100"), IO("ECHO", US100, "US-100")],
   datasheet: {
     maker: "e-Gizmo / Adafruit",
@@ -281,13 +253,10 @@ export const US_100: ComponentDef = {
     ],
     notModelled: [{ what: "58.82 or 60.35 µs/cm unsettled" }, { what: "66 ms no-echo guessed" }, { what: "UART reply timing" }],
   },
-}
+})
 
 const JSN = SONARS["jsn-sr04t"]!
-const JSN_HEADER = fourPin(JSN, ["5V", "Trig", "Echo", "GND"])
-
-export const JSN_SR04T: ComponentDef = {
-  ...HC_SR04,
+export const JSN_SR04T = sonar("jsn-sr04t", fourPin(JSN, ["5V", "Trig", "Echo", "GND"]), {
   id: "jsn-sr04t",
   name: "JSN-SR04T waterproof sonar",
   description: "Waterproof probe, 21–600 cm",
@@ -305,9 +274,6 @@ export const JSN_SR04T: ComponentDef = {
       ],
     },
   ],
-  ...frame("jsn-sr04t"),
-  pins: pinsOf("jsn-sr04t", JSN_HEADER),
-  body: bodyOf("jsn-sr04t"),
   model: [SUPPLY(JSN, "JSN-SR04T"), IO("TRIG", JSN, "JSN-SR04T"), IO("ECHO", JSN, "JSN-SR04T")],
   datasheet: {
     maker: "Manorshi",
@@ -329,6 +295,7 @@ export const JSN_SR04T: ComponentDef = {
     ],
     notModelled: [{ what: "Modes 3, 4 and 5" }, { what: "Unstable at 3.3 V" }, { what: "ECHO delay taken as HC-SR04" }, { what: "V2.0 boards" }],
   },
-}
+})
 
-export const defs: ComponentDef[] = [HC_SR04, HC_SR04_SLOW, HC_SR04P, RCWL_1601, PARALLAX_PING, US_100, JSN_SR04T]
+export const sonarModules: ComponentDef[] = [HC_SR04, HC_SR04_SLOW, HC_SR04P, RCWL_1601, PARALLAX_PING, US_100, JSN_SR04T]
+export const defs: ComponentDef[] = sonarModules

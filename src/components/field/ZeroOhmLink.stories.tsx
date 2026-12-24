@@ -6,7 +6,7 @@ import { DetailGallery, ZeroOhmLinkPreview, type ResistorControls } from "./Fixe
 import { ZeroOhmLink } from "./ZeroOhmLink"
 
 const footprint = { width: 2.4, height: 1.2 }
-const defaults: ResistorControls = { ...footprint, angle: 90, initial: true, ...print, caption: "SB7", ...view }
+const defaults: ResistorControls = { ...footprint, angle: 90, initial: true, ...print, printAngle: 90, caption: "SB7", ...view }
 
 const meta = preview.meta({
   title: "Field/Contacts/ZeroOhmLink",

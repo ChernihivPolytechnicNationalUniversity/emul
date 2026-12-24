@@ -1,23 +1,18 @@
 import { expect, it } from "vitest"
 import { CATALOGUE } from "../../src/schematic/catalogue.gen"
 import { partPolicies, sharedParts } from "../../src/schematic/part-library"
+import { approvalFaults, ownerApproved, withoutApproval } from "../lib/owner-approvals"
 import { checkAssemblies, checkParts, moduleModels } from "./assemblies"
 import { entries } from "./library"
 
 const names = Object.values(sharedParts).flat()
 
-const candidates = ["DisplayPanel", "AddressableLed", "UltrasonicTransducer", "FfcTail", "InstrumentCase", "Membrane", "MembraneKey", "PushEncoder", "SealedProbe", "Trimmer"] as const
-
-it("the owner approved every library part except the temporary P15 ribbon and the candidates under review", () => {
+it("every part the owner approved has a complete page, and no other part passes", () => {
   expect(Object.keys(partPolicies).sort()).toEqual(names.toSorted())
-  const waiting = names.filter(name => partPolicies[name].status !== "approved")
-  expect(waiting.toSorted()).toEqual(["TemporaryRibbon", ...candidates].sort())
-  for (const name of candidates) {
-    expect(partPolicies[name].status).toBe("candidate")
-    expect(() => checkParts([name], entries, true), name).toThrow(/approval/)
-  }
-  expect(partPolicies.TemporaryRibbon).toMatchObject({ status: "temporary", only: "base:P15" })
-  checkParts(names.filter(name => !waiting.includes(name)), entries, true)
+  expect(approvalFaults()).toEqual([])
+  for (const [name, status] of Object.entries(withoutApproval)) if (status === "candidate") expect(() => checkParts([name], entries, true), name).toThrow(/approval/)
+  expect(partPolicies.TemporaryRibbon).toMatchObject({ status: "temporary", only: { board: "open746i-c",ref: "base:P15" } })
+  checkParts(ownerApproved, entries, true)
 })
 
 it("a page alone never admits an unapproved part to an assembly", () => {

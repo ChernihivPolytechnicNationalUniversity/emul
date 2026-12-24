@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { DisplayPanel } from "@/components/field/DisplayPanel"
 import { tiers, type Tier } from "@/schematic/detail"
+import { lcd7f } from "@/schematic/components/lcd7-f"
 import { displayPanels, displayShapes, panelCells, type DisplayPanelName, type PanelArea } from "@/schematic/display-panel"
 import type { PartLabelSpec } from "@/schematic/part-label"
 import { nearestCase } from "@/schematic/part-standard"
@@ -11,7 +12,7 @@ const names = Object.keys(displayPanels) as DisplayPanelName[]
 const label: PartLabelSpec = { text: "DS1", size: 1.5, side: "bottom", gap: .5, offset: 0, angle: 0 }
 type Options = { panel?: DisplayPanelName; angle?: number; caption?: PartLabelSpec; glass?: string; screen?: ReactNode }
 const render = (tier: Tier, { panel = "16 × 2 LCD", angle = 0, caption, glass, screen }: Options = {}) =>
-  renderToStaticMarkup(createElement(DisplayPanel, { panel, angle, tier, label: caption, glass }, screen))
+  renderToStaticMarkup(createElement(DisplayPanel, { name: "DS1", package: panel, angle, tier, label: caption, glass }, screen))
 const roles = (svg: string) => [...svg.matchAll(/data-feature="([\w-]+)"/g)].map(([, role]) => role)
 const picture = createElement("canvas", { width: 10, height: 10 })
 const centre = ({ x, y, width, height }: PanelArea) => [x + width / 2, y + height / 2]
@@ -91,5 +92,22 @@ describe("DisplayPanel", () => {
       expect.soft(render(tier, { panel, angle: 12, caption: label })).not.toMatch(/NaN|undefined|Infinity|#[\da-f]{3}|rgb\(|oklch\(\d/i)
     }
     for (const name of ["5 inch", "constructor"]) expect.soft(() => displayShapes(name as DisplayPanelName, "full", false)).toThrow(RangeError)
+  })
+})
+
+describe("a running display", () => {
+  const lcd = lcd7f.parts.find(part => part.type === "display")!
+  const quiet = { watch: () => () => {}, subscribe: () => () => {} }
+  const draw = (props: object) => renderToStaticMarkup(createElement(DisplayPanel, { name: "DS1", package: '7" TFT', tier: "full", ...props }))
+  it("paints into the active area and takes touches only where they are wanted", () => {
+    const { x, y, width, height } = displayPanels['7" TFT'].active
+    const plain = draw({ picture: lcd, feed: quiet })
+    expect(plain).toContain(`data-glass="${lcd.id}"`)
+    expect(plain).toContain(`width="${lcd.width}" height="${lcd.height}"`)
+    expect(plain).not.toContain("data-touch")
+    expect(draw({ picture: lcd, feed: quiet, onTouch: () => {} })).toContain(`data-touch="${lcd.id}" x="${x}" y="${y}" width="${width}" height="${height}"`)
+  })
+  it("shows the empty panel without a feed", () => {
+    expect(draw({ picture: lcd })).toBe(draw({}))
   })
 })

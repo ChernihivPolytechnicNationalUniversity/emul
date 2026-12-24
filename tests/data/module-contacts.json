@@ -1,4 +1,8 @@
 {
+  "ky-040": {
+    "size": [8, 7],
+    "pins": [["CLK",8,1,"right"],["DT",8,2,"right"],["SW",8,3,"right"],["VCC",8,4,"right"],["GND",8,5,"right"]]
+  },
   "usb-uart-ch340g": {
     "size": [18, 7],
     "pins": [["5V",18,1,"right"],["VCC",18,2,"right"],["3V3",18,3,"right"],["TXD",18,4,"right"],["RXD",18,5,"right"],["GND",18,6,"right"]]
@@ -10,5 +14,93 @@
   "usb-uart-ft232rl": {
     "size": [14, 7],
     "pins": [["DTR",0,1,"left"],["RXD",0,2,"left"],["TXD",0,3,"left"],["VCC",0,4,"left"],["CTS",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "usb-i2c-spi-ch341a": {
+    "size": [26, 10],
+    "pins": [["VCC",23,1,"left"],["VCC2",24,1,"right"],["GND",23,2,"left"],["SDA",24,2,"right"],["CS0",23,3,"left"],["SCL",24,3,"right"],["CS1",23,4,"left"],["GND2",24,4,"right"],["CS2",23,5,"left"],["VCC3",24,5,"right"],["SCK",23,6,"left"],["TXD",24,6,"right"],["MOSI",23,7,"left"],["RXD",24,7,"right"],["MISO",23,8,"left"],["GND3",24,8,"right"]]
+  },
+  "lx-lcbst": {
+    "size": [12, 10],
+    "pins": [["VO+",2,0,"top"],["VO-",5,0,"top"],["B+",8,0,"top"],["B-",11,0,"top"],["IN-",8,10,"bottom"],["IN+",10,10,"bottom"]]
+  },
+  "hc-sr04": {
+    "size": [19, 9],
+    "pins": [["VCC",8,8,"bottom"],["TRIG",9,8,"bottom"],["ECHO",10,8,"bottom"],["GND",11,8,"bottom"]]
+  },
+  "hc-sr04-slow": {
+    "size": [19, 9],
+    "pins": [["VCC",8,8,"bottom"],["TRIG",9,8,"bottom"],["ECHO",10,8,"bottom"],["GND",11,8,"bottom"]]
+  },
+  "hc-sr04p": {
+    "size": [19, 9],
+    "pins": [["VCC",8,8,"bottom"],["TRIG",9,8,"bottom"],["ECHO",10,8,"bottom"],["GND",11,8,"bottom"]]
+  },
+  "rcwl-1601": {
+    "size": [18, 9],
+    "pins": [["VCC",8,8,"bottom"],["TRIG",9,8,"bottom"],["ECHO",10,8,"bottom"],["GND",11,8,"bottom"]]
+  },
+  "parallax-ping": {
+    "size": [20, 10],
+    "pins": [["GND",9,8,"bottom"],["VCC",10,8,"bottom"],["SIG",11,8,"bottom"]]
+  },
+  "us-100": {
+    "size": [18, 9],
+    "pins": [["VCC",7,8,"bottom"],["TRIG",8,8,"bottom"],["ECHO",9,8,"bottom"],["GND",10,8,"bottom"],["GND2",11,8,"bottom"]]
+  },
+  "lcd7-f": {
+    "size": [65, 40],
+    "pins": [["1",32,-4,"top"],["2",33,-4,"top"],["3",34,-4,"top"],["4",35,-4,"top"],["5",36,-4,"top"],["6",37,-4,"top"],["7",38,-4,"top"],["8",39,-4,"top"],["9",40,-4,"top"],["10",41,-4,"top"],["11",42,-4,"top"],["12",43,-4,"top"],["13",44,-4,"top"],["14",45,-4,"top"],["15",46,-4,"top"],["16",47,-4,"top"],["17",48,-4,"top"],["18",49,-4,"top"],["19",50,-4,"top"],["20",51,-4,"top"],["21",32,-3,"top"],["22",33,-3,"top"],["23",34,-3,"top"],["24",35,-3,"top"],["25",36,-3,"top"],["26",37,-3,"top"],["27",38,-3,"top"],["28",39,-3,"top"],["29",40,-3,"top"],["30",41,-3,"top"],["31",42,-3,"top"],["32",43,-3,"top"],["33",44,-3,"top"],["34",45,-3,"top"],["35",46,-3,"top"],["36",47,-3,"top"],["37",48,-3,"top"],["38",49,-3,"top"],["39",50,-3,"top"],["40",51,-3,"top"]]
+  },
+  "lcd-1602": {
+    "size": [29, 12],
+    "pins": [["VSS",2,0,"top"],["VDD",3,0,"top"],["V0",4,0,"top"],["RS",5,0,"top"],["RW",6,0,"top"],["E",7,0,"top"],["D0",8,0,"top"],["D1",9,0,"top"],["D2",10,0,"top"],["D3",11,0,"top"],["D4",12,0,"top"],["D5",13,0,"top"],["D6",14,0,"top"],["D7",15,0,"top"],["A",16,0,"top"],["K",17,0,"top"]]
+  },
+  "lcd-1602-i2c": {
+    "size": [32, 9],
+    "pins": [["GND",0,3,"left"],["VCC",0,4,"left"],["SDA",0,5,"left"],["SCL",0,6,"left"]]
+  },
+  "oled-ssd1306-i2c": {
+    "size": [11, 11],
+    "pins": [["GND",4,1,"top"],["VCC",5,1,"top"],["SCL",6,1,"top"],["SDA",7,1,"top"]]
+  },
+  "oled-ssd1306-i2c-32": {
+    "size": [15, 5],
+    "pins": [["GND",1,4,"left"],["VCC",1,3,"left"],["SCL",1,2,"left"],["SDA",1,1,"left"]]
+  },
+  "oled-ssd1306-spi": {
+    "size": [12, 11],
+    "pins": [["GND",3,1,"top"],["VCC",4,1,"top"],["D0",5,1,"top"],["D1",6,1,"top"],["RES",7,1,"top"],["DC",8,1,"top"],["CS",9,1,"top"]]
+  },
+  "led-ring-12": {
+    "size": [14, 14],
+    "pins": [["DIN",0,7,"left"],["DO",14,7,"right"],["VDD",7,0,"top"],["GND",7,14,"bottom"]]
+  },
+  "led-ring-16": {
+    "size": [16, 16],
+    "pins": [["DIN",0,8,"left"],["DO",16,8,"right"],["VDD",8,0,"top"],["GND",8,16,"bottom"]]
+  },
+  "led-ring-24": {
+    "size": [24, 24],
+    "pins": [["DIN",0,12,"left"],["DO",24,12,"right"],["VDD",12,0,"top"],["GND",12,24,"bottom"]]
+  },
+  "led-stick-8": {
+    "size": [24, 4],
+    "pins": [["DIN",0,2,"left"],["DO",24,2,"right"],["VDD",0,1,"left"],["GND",0,3,"left"]]
+  },
+  "led-matrix-8x8": {
+    "size": [26, 26],
+    "pins": [["DIN",0,13,"left"],["DO",26,13,"right"],["VDD",13,0,"top"],["GND",13,26,"bottom"]]
+  },
+  "logic-analyser-8ch": {
+    "size": [25, 11],
+    "pins": [["CH0",23,3,"left"],["CH1",24,3,"right"],["CH2",23,4,"left"],["CH3",24,4,"right"],["CH4",23,5,"left"],["CH5",24,5,"right"],["CH6",23,6,"left"],["CH7",24,6,"right"],["GND",23,7,"left"],["GND2",24,7,"right"]]
+  },
+  "keypad-4x4": {
+    "size": [27, 36],
+    "pins": [["R1",10,36,"bottom"],["R2",11,36,"bottom"],["R3",12,36,"bottom"],["R4",13,36,"bottom"],["C1",14,36,"bottom"],["C2",15,36,"bottom"],["C3",16,36,"bottom"],["C4",17,36,"bottom"]]
+  },
+  "jsn-sr04t": {
+    "size": [17, 23],
+    "pins": [["VCC",7,21,"bottom"],["TRIG",8,21,"bottom"],["ECHO",9,21,"bottom"],["GND",10,21,"bottom"]]
   }
 }

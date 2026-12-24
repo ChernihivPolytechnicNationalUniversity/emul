@@ -1,13 +1,13 @@
 import { readLayout, type BoardLayout } from "../layout"
 
 export default readLayout({
-  version: 1, models: ["usb-uart-cp2102"], main: "U1", width: 26, height: 15.5,
-  frame: { x: -18.45, y: -1.14, width: 43.18, height: 17.78 },
+  version: 1, models: ["usb-uart-cp2102"], main: "U1", width: 28.54, height: 15.5,
+  frame: { x: -15.91, y: -1.14, width: 43.18, height: 17.78 },
   print: [
-    { kind: "BoardLine", x: 23.2, y: 7.75, angle: 90, length: 15, stroke: 0.2 },
+    { kind: "BoardLine", x: 25.74, y: 7.75, angle: 90, length: 15, stroke: 0.2 },
   ],
   parts: [
-    { ref: "UART", kind: "PinHeader", x: 24.73, y: 7.75, side: "Left", showName: false },
+    { ref: "UART", kind: "PinHeader", x: 27.27, y: 7.75, side: "Left", showName: false },
     { ref: "USB", kind: "UsbConnector", x: -4, y: 7.75, bind: "USB" },
     { ref: "U1", kind: "IcPackage", x: 14.2, y: 7, width: 5, height: 5, pins: 28, layout: "Leadless", print: { first: "SILABS", second: "CP2102" } },
     { ref: "TXL", kind: "SmdLed", x: 18.7, y: 5.3, angle: 90, bind: "TXL", color: "green", length: 1.6, label: { text: "TXD", side: "top", size: 1.2 } },

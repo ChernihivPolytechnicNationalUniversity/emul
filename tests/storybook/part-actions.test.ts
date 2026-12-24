@@ -1,7 +1,8 @@
 import { inspectGroup } from "./review"
-import { chromium, type Browser, type Page } from "playwright"
+import { chromium, type Browser, type Frame, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { entries, openPage, visit } from "./library"
+import { storedLogos } from "../../src/schematic/boards/printing"
 
 let browser: Browser
 let page: Page
@@ -15,6 +16,19 @@ const field = (key: string) => page.locator(`.field-controls [name="${key}"], .f
 const group = (name: string) => inspectGroup(page.locator(".ref-fields"), name)
 const reset = () => page.getByRole("button", { name: "Reset controls" }).click()
 const preview = () => page.locator(".ref-preview .sb-story")
+
+type StoryPreview = {
+  currentRender?: { phase?: string; rerenderEnqueued?: boolean }
+  storyStoreValue: { args: { get: (storyId: string) => { pattern?: string } } }
+}
+
+const jumperSettled = (story: Page | Frame, chosen?: string) => story.waitForFunction(wanted => {
+  const { currentRender, storyStoreValue } = (window as unknown as { __STORYBOOK_PREVIEW__: StoryPreview }).__STORYBOOK_PREVIEW__
+  const { pattern } = storyStoreValue.args.get("field-contacts-jumper--playground")
+  const drawn = document.querySelector("[data-jumper]")?.getAttribute("data-jumper")
+  return currentRender?.phase === "finished" && !currentRender.rerenderEnqueued
+    && pattern !== undefined && drawn === pattern && (wanted === undefined || drawn === wanted)
+}, chosen)
 
 it("resets a plugged cable even when Storybook has yet to announce the first completed render", async () => {
   const cold = await openPage(browser)
@@ -207,6 +221,28 @@ it("W3C SVG image mode: only static logo files render, with independent size and
   expect(await preview().locator("[data-silk-role=logo] path").count()).toBe(1)
 })
 
+it("every logo a board may print can be chosen on its page and draws its own emblem at the same height", async () => {
+  await visit(page, "field-boards-boardlogo--docs")
+  await reset()
+  const choice = field("logo")
+  await choice.waitFor()
+  const options = await choice.locator("option[value]").evaluateAll(all => all.map(o => (o as HTMLOptionElement).label))
+  expect(options.length).toBe(Object.keys(storedLogos).length + 1)
+  const mark = preview().locator("[data-silk-role=logo]")
+  const seen = new Set<string>()
+  const heights: number[] = []
+  for (const label of options) {
+    await choice.selectOption({ label })
+    await expect.poll(async () => seen.has(await mark.innerHTML())).toBe(false)
+    seen.add(await mark.innerHTML())
+    heights.push((await mark.boundingBox())!.height)
+  }
+  expect(seen.size).toBe(options.length)
+  expect(Math.max(...heights) / Math.min(...heights)).toBeLessThan(1.1)
+  await reset()
+  await expect.poll(() => choice.evaluate(s => (s as HTMLSelectElement).selectedOptions[0].label)).toBe("εmul")
+})
+
 it("Storybook manager: a bounce comparison lives outside Playground and restores the selected limit and cycle", async () => {
   await page.goto("http://storybook.test/index.html?path=/story/field-controls-joystick--bounce")
   const story = page.frameLocator("#storybook-preview-iframe").locator("#storybook-root")
@@ -238,10 +274,13 @@ it("Storybook manager: clear, reselect, operate and reset the same jumper repeat
     story.locator("[data-jumper]").getAttribute("data-jumper"),
     layout.inputValue(),
   ])
+  const frame = page.frames().find(f => f.url().includes("iframe.html"))!
   for (const choice of ["Dual selector", "Pair", "Power block"]) {
     await layout.selectOption(choice)
+    await jumperSettled(frame, choice)
     await expect.poll(selection).toEqual([choice, choice])
     await layout.selectOption({ index: 0 })
+    await jumperSettled(frame, "Three posts")
     await expect.poll(selection).toEqual(["Three posts", "Three posts"])
     await story.getByRole("button", { name: "Posts 2–3" }).click()
     const fitted = () => story.locator("[data-shunt]").getAttribute("data-shunt")
@@ -257,16 +296,14 @@ it("a layout chosen right after clearing the select survives the pending return 
   const jumper = story.locator("[data-jumper]")
   for (const pattern of ["Dual selector", "Pair", "Power block"]) for (const delay of [0, 10, 40]) {
     await page.evaluate(async ({ pattern, delay }) => {
-      type Channel = { emit: (event: string, update: object) => void; on: (event: string, seen: () => void) => void }
+      type Channel = { emit: (event: string, update: object) => void }
       const channel = (window as unknown as { __STORYBOOK_ADDONS_CHANNEL__: Channel }).__STORYBOOK_ADDONS_CHANNEL__
-      let quietSince = performance.now()
-      for (const event of ["storyArgsUpdated", "resetStoryArgs", "storyRendered"]) channel.on(event, () => { quietSince = performance.now() })
       const choose = (value?: string) => channel.emit("updateStoryArgs", { storyId: "field-contacts-jumper--playground", updatedArgs: { pattern: value } })
       choose()
       await new Promise(resolve => setTimeout(resolve, delay))
       choose(pattern)
-      while (performance.now() - quietSince < 300) await new Promise(requestAnimationFrame)
     }, { pattern, delay })
+    await jumperSettled(page)
     expect.soft(await jumper.getAttribute("data-jumper"), pattern + " after " + delay + " ms").toBe(pattern)
   }
 })
@@ -411,6 +448,24 @@ it("Pin Controls: all connections affect the same terminal and repeated reset cl
     expect(await state.inputValue()).toBe("Free")
     await expect.poll(() => kind.inputValue()).toBe("NC")
   }
+})
+
+it.each<[string, (line: { left: number; right: number }) => number]>([
+  ["right", line => line.left],
+  ["left", line => line.right],
+  ["top", line => (line.left+line.right)/2],
+  ["bottom", line => (line.left+line.right)/2],
+])("both lines of a pin name on the %s are aligned by their visible letters", async (side, edge) => {
+  const docs = await visit(page, "field-contacts-pin--docs")
+  await docs.getByRole("combobox", { name: "Contact type" }).selectOption({ label: "Node" })
+  await expect.poll(() => field("secondaryLabel").inputValue()).toBe("10k→GND")
+  await docs.getByRole("radio", { name: side, exact: true }).check()
+  const name = preview().locator("text:has([data-secondary-label])").first()
+  await expect.poll(() => name.getAttribute("text-anchor")).toBe({ right: "start", left: "end" }[side] ?? "middle")
+  const [first, second] = await name.evaluate(node => window.inkLines(node as SVGTextElement))
+  expect([first.text, second.text]).toEqual(["RTCK", "10k→GND"])
+  expect(await name.textContent()).toBe("RTCK 10k→GND")
+  expect(Math.abs(edge(first)-edge(second))).toBeLessThan(.15*first.size)
 })
 
 it("BicolourLed keeps independent current, voltage and colour settings while one shared lens changes", async () => {
@@ -585,14 +640,14 @@ it("Storybook 11 keeps a switch in sync with the rendered light before the contr
     const root = await visit(delayed, "field-indicators-bicolourled--docs")
     const toggle = root.locator('.field-controls input[name="onB"]')
     const light = root.locator(".ref-preview [data-bicolour]")
-    const width = root.locator('.field-controls input[name="width"]')
-    const body = light.locator('[data-feature="case"]')
+    const angle = root.locator('.field-controls input[name="angle"]')
     for (const enabled of [true, false, true, false]) {
+      const turn = enabled ? "30" : "-45"
       await toggle.press("Space")
       await expect.poll(async () => Number(await light.getAttribute("data-b")) > 0).toBe(enabled)
-      await width.fill(enabled ? "3.1" : "2.1")
-      await width.blur()
-      await expect.poll(() => body.getAttribute("width")).toBe(enabled ? "3.1" : "2.1")
+      await angle.fill(turn)
+      await angle.blur()
+      await expect.poll(() => light.getAttribute("transform")).toBe(`rotate(${turn})`)
       expect(Number(await light.getAttribute("data-b"))).toBeCloseTo(enabled ? Math.sqrt(.27) : 0, 14)
       expect(await toggle.isChecked()).toBe(enabled)
     }

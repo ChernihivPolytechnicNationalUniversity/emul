@@ -143,7 +143,7 @@ it("three-pad G always joins one pair, two-pad G opens, and mirroring moves only
   expect(await joint()).toBe(first)
 })
 
-for (const name of ["zeroohmselector", "zeroohmlink"]) {
+for (const [name, standing] of [["zeroohmselector", 0], ["zeroohmlink", 90]] as const) {
   it(`${name} keeps print settings when hidden and binds the zero to the chip`, async () => {
     await visit(page, `field-contacts-${name}--docs`)
     const mark = feature("zero")
@@ -153,7 +153,7 @@ for (const name of ["zeroohmselector", "zeroohmlink"]) {
     await field("printScale").fill("50")
     await expect.poll(async () => Number(await mark.getAttribute("font-size"))).toBeCloseTo(initialSize / 2)
     await field("printAngle").fill("45")
-    await expect.poll(() => mark.getAttribute("transform")).toContain("rotate(45)")
+    await expect.poll(() => mark.getAttribute("transform")).toContain(`rotate(${45 - standing})`)
     const offset = await mark.getAttribute("transform")
     await field("showZero").press("Space")
     await expect.poll(() => mark.count()).toBe(0)

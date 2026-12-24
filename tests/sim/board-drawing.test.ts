@@ -6,21 +6,25 @@ import { fieldDetail } from "@/components/field/detail"
 import { Part } from "@/components/field/ComponentView"
 import { PinHeader } from "@/components/field/PinHeader"
 import { layouts } from "@/schematic/boards/layouts"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { ledRoom } from "@/schematic/boards/focus"
 import { beaconLength } from "@/schematic/focus"
 import { assemblyHeader, placementLabel, readBoard, sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { GRID } from "@/schematic/grid"
 import { ledBody } from "@/schematic/smd-led"
 import { penetration } from "@/schematic/oriented-box"
-import { headerFootprint } from "@/schematic/pin-header"
+import { headerFootprint, headerMountings } from "@/schematic/pin-header"
+import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
 
 const noop = () => {}
 const rotations = [0,90,180,270] as const
-function draw(layout: BoardLayout, px: number, focus = true, rotation: typeof rotations[number] = 0) {
-  return renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation,px,focus,selected: false,pick: noop,select: noop,states: {} }))
+function draw(layout: BoardLayout, px: number, focus = true, rotation: typeof rotations[number] = 0, states = {}) {
+  return renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation,px,focus,selected: false,pick: noop,select: noop,states }))
 }
 
-describe.each(Object.entries(layouts))("%s", (_,layout) => {
+const everything = Object.entries({ ...layouts,...moduleLayouts })
+
+describe.each(everything)("%s", (_,layout) => {
   it("draws real components in every rotation and at every tier without an invalid number", () => {
     for (const rotation of rotations) for (const px of [.6,2,4,9.45,30]) {
       const image = draw(layout,px,true,rotation)
@@ -131,13 +135,16 @@ const changed: Record<string,(now: never) => unknown> = {
   pins: now => ({ 3: 6,4: 8,5: 6,6: 3,8: 4 } as Record<number,number>)[now] ?? now+4,color: now => other(["Ivory","Silver"],now),
   capColor: now => other(["Ink","Ivory"],now),pads: now => now === 2 ? 3 : 2,side: now => other(["Left","Right"],now),labelSide: now => other(["Left","Right"],now),
   showName: now => !now,caption: () => "Q7",placement: now => other(["End","Bracket"],now),table: () => undefined,postLabels: now => (now as string[]).map(() => "Q7"),
-  postLabelSize: now => now*.7,
+  cable: now => now*1.2,socket: () => undefined,legend: () => "Q",channels: now => (now as string[][]).map(row => row.map(() => "Q7")),
+  shaft: now => other(encoderShafts,now),detents: now => other(encoderDetents,now),mounting: now => other(headerMountings,now),
+  core: now => other(["Round","None"],now),postLabelSize: now => now*.7,nameSize: now => now*.8,
 }
-const structural = new Set(["ref","kind","x","y","bind","links","pattern","package","layout","form"])
+const structural = new Set(["ref","kind","x","y","bind","push","links","posts","numbers","pattern","package","layout","form"])
 
 function deadFields(layout: BoardLayout, placed: Placement) {
   const part = placed.kind === "ZeroOhmLink" && placed.print ? { ...placed,value: true } as Placement : placed
-  const only = (p: Placement) => draw({ ...layout,parts: [p],soon: [],print: [],daughter: undefined },60,false)
+  const turned = placed.kind === "PushEncoder" ? { [placed.bind]: { turns: 1,pressed: false } } : {}
+  const only = (p: Placement) => draw({ ...layout,parts: [p],soon: [],print: [],daughter: undefined },60,false,0,turned)
   const before = only(part)
   const dead: string[] = []
   const attempt = (field: string,patch: object) => { if (only({ ...part,...patch } as Placement) === before) dead.push(part.ref+" "+field) }
@@ -149,8 +156,14 @@ function deadFields(layout: BoardLayout, placed: Placement) {
   return dead
 }
 
-describe.each(Object.entries(layouts))("%s", (_,layout) => {
+describe.each(everything)("%s", (_,layout) => {
   it("every field written for a part reaches its drawing", () => {
     expect(layout.parts.flatMap(part => deadFields(layout,part))).toEqual([])
   })
+})
+
+it.each(everything)("%s numbers exactly the pins of the headers that ask for it", (_,layout) => {
+  const { pins,assembly } = sourceFor(layout.models[0])
+  const asked = layout.parts.flatMap(p => p.kind === "PinHeader" && p.numbers ? [p.ref] : [])
+  expect(Object.keys(assembly?.numbers ?? {})).toEqual(pins.filter(pin => asked.includes(pin.connector!)).map(pin => pin.id))
 })

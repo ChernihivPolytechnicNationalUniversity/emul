@@ -6,7 +6,7 @@ export type Settings = { types: Record<string, ArgType>; args: Record<string, un
 export const vocabulary: Record<string, { name: string; type: string; limits?: [min: number, max: number, step: number] }> = {
   angle: { name: "Angle (°)", type: "range", limits: [-180, 180, 1] },
   printAngle: { name: "Print angle (°)", type: "range", limits: [-180, 180, 1] },
-  labelAngle: { name: "Label angle (°)", type: "range", limits: [-180, 180, 1] },
+  labelAngle: { name: "Label angle (°)", type: "inline-radio" },
   rotation: { name: "Rotation (°)", type: "inline-radio" },
   mirror: { name: "Mirror", type: "boolean" },
   tier: { name: "Detail", type: "inline-radio" },
@@ -16,7 +16,7 @@ export const vocabulary: Record<string, { name: string; type: string; limits?: [
   label: { name: "Label", type: "text" },
   labelSize: { name: "Label size (mm)", type: "number", limits: [.25, 5, .05] },
   gap: { name: "Gap (mm)", type: "number", limits: [0, 10, .05] },
-  offset: { name: "Along edge (mm)", type: "number", limits: [-30, 30, .1] },
+  offset: { name: "Along edge (mm)", type: "number", limits: [-30, 30, .05] },
   showPrint: { name: "Show print", type: "boolean" },
   first: { name: "First line", type: "text" },
   second: { name: "Second line", type: "text" },
@@ -26,7 +26,8 @@ export const vocabulary: Record<string, { name: string; type: string; limits?: [
   initial: { name: "", type: "boolean" },
 }
 
-const choices = { rotation: [0, 90, 180, 270], tier: ["auto", "full", "simple", "silhouette"] }
+export const angleSteps = [1, .5, .25]
+const choices = { rotation: [0, 90, 180, 270], labelAngle: [-90, 0, 90], tier: ["auto", "full", "simple", "silhouette"] }
 const units = ["mm", "°", "%", "mA", "V", "cells", "px"]
 const counts = ["pins", "turns", "bracketStart", "bracketEnd"]
 const openEnded = ["bracketStart", "bracketEnd", "width", "height", "diameter", "radius"]
@@ -51,7 +52,9 @@ export function parameterFaults({ types, args }: Settings) {
       const { name: label, type: input, limits } = vocabulary[key]
       if (label && name !== label) fail(`is named ${name}, expected ${label}`)
       if (control.type !== input) fail(`uses ${control.type}, expected ${input}`)
-      if (limits && [control.min, control.max, control.step].join() !== limits.join()) fail("has its own limits")
+      const [min, max, step] = limits ?? []
+      const steps = key === "angle" ? angleSteps : [step]
+      if (limits && (control.min !== min || control.max !== max || !steps.includes(control.step))) fail("has its own limits")
     }
     if (key in choices && JSON.stringify(options) !== JSON.stringify(choices[key as keyof typeof choices])) fail("has its own choices")
     if (control.type === "number" || control.type === "range") {
@@ -72,12 +75,12 @@ export function parameterFaults({ types, args }: Settings) {
   return faults
 }
 
-const circuit = ["bind"]
-const controlFor: Record<string, string[]> = {
+const circuit = ["bind", "push", "posts"]
+export const controlFor: Record<string, string[]> = {
   angle: ["angle", "rotation"], color: ["color", "capColor"], print: ["showPrint", "showZero"], label: ["showLabel"],
-  value: ["initial"], links: ["fitted", "initial"], package: ["package", "width"], length: ["lengthMm"], side: ["labelSide"],
-  table: ["labels"], showName: ["name"], caption: ["caption", "name"], labelSide: ["labelAt"],
-  postLabels: ["postLabels"], postLabelSize: ["postLabelSize"],
+  value: ["initial"], links: ["fitted", "initial"], package: ["package", "width"], length: ["lengthMm"], cable: ["cableMm"], side: ["labelSide"],
+  table: ["labels"], gap: ["gap", "textGap"], showName: ["name"], caption: ["caption", "name"], labelSide: ["labelAt"],
+  size: ["size", "package"], postLabels: ["postLabels"], postLabelSize: ["postLabelSize"],
 }
 
 export function missingControls(fields: readonly string[], types: Settings["types"]) {

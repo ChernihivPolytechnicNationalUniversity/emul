@@ -67,6 +67,10 @@ export function pcb(width: number, height: number, openings: readonly PcbOpening
   return { width, height, outline, openings }
 }
 
+const copperRing = .3
+
+export const platedRing = (size: number) => Math.min(copperRing, size / 2)
+
 export function through(hole: PcbOpening) {
   return hole.kind !== "Blind via" && hole.kind !== "Tented via"
 }

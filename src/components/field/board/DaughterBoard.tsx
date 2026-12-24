@@ -31,8 +31,8 @@ type Props = { mount: Daughter; px: number; step: number; rotation: HeaderRotati
 
 export const DaughterBoard = memo(function DaughterBoard({ mount,px,step,rotation,mirror }: Props) {
   const plate = useMemo(() => <g transform={`scale(${1/step})`}>
-    <PCB profile={core} printing={boardMarks(mount.print)} name={mount.profile} pxPerMm={step} mirror={mirror} />
-  </g>,[mount,step,mirror])
+    <PCB profile={core} printing={boardMarks(mount.print)} name={mount.profile} pxPerMm={step} turn={rotation} mirror={mirror} />
+  </g>,[mount,step,rotation,mirror])
   const pads = useMemo(() => mates.map(({ x,y,header }) => <g key={header.name} data-mate={header.name} aria-hidden="true"
     transform={`translate(${mirror ? w-x : x} ${y}) rotate(${-rotation})`}>
     <PinHeader centered visualPads caption="" grid={contactPitch} header={orientHeader(header,rotation,mirror)} placement="Printed" />

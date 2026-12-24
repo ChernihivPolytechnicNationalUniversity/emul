@@ -6,8 +6,10 @@ import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { channelLight, comChannels, maxChannelCurrent } from "@/schematic/bicolour-led"
 import { smdLedColors, type SmdLedColor } from "@/schematic/smd-led"
 import { partLayout } from "@/schematic/part-label"
+import { casesOf } from "@/schematic/part-standard"
 import preview from "../../../.storybook/preview"
 import { BicolourLed } from "./BicolourLed"
+import { caseControl, whenCustom } from "./case-controls"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { PartLabel } from "./PartLabel"
 import "./SmdLed.css"
@@ -16,14 +18,14 @@ type Controls = LabelControls & {
   onA: boolean; currentA: number; vfA: number; colorA: SmdLedColor
   onB: boolean; currentB: number; vfB: number; colorB: SmdLedColor
   brightnessA: number; brightnessB: number
-  width: number; height: number; angle: number; label: string; zoom: number; tier: "auto" | Tier
+  package: string; width: number; height: number; angle: number; label: string; zoom: number; tier: "auto" | Tier
 }
 
 const colors = Object.keys(smdLedColors) as SmdLedColor[]
 const defaults: Controls = {
   onA: comChannels.a.on, currentA: comChannels.a.current, vfA: comChannels.a.vf, colorA: comChannels.a.color,
   onB: comChannels.b.on, currentB: comChannels.b.current, vfB: comChannels.b.vf, colorB: comChannels.b.color,
-  brightnessA: 50, brightnessB: 50, width: 2.6, height: 3.5, angle: 0, label: "COM", ...labelDefaults, zoom: 300, tier: "auto",
+  brightnessA: 50, brightnessB: 50, package: "PLCC-4", width: 2.8, height: 3.5, angle: 0, ...labelDefaults, label: "COM", zoom: 300, tier: "auto",
 }
 
 function channels(rendered: Controls, manual = false) {
@@ -37,8 +39,8 @@ const percentage = (level: number) => +(level * 100).toFixed(2) + "%"
 
 function Sample({ args, manual = false }: { args: Controls; manual?: boolean }) {
   const { angle, label } = args
-  const width = Math.min(4, Math.max(.5, args.width))
-  const height = Math.min(4, Math.max(.5, args.height))
+  const within = (size: number) => Math.min(4, Math.max(.5, size))
+  const { width, height } = casesOf("BicolourLed")[args.package] ?? { width: within(args.width), height: within(args.height) }
   const cell = GRID * args.zoom / 100
   const scale = cell / MM_PER_CELL
   const tier = args.tier === "auto" ? partTier("SmdLed", cell) : args.tier
@@ -79,8 +81,9 @@ const meta = preview.meta({
     vfB: { if: { arg: "onB" }, name: "B forward voltage (V)", control: voltage, description: "Choose the light response for the second emitter." },
     colorB: { if: { arg: "onB" }, name: "B colour", options: colors, control: "select", description: "Set the second contribution to the lens colour." },
     brightnessA: hidden, brightnessB: hidden,
-    width: { name: "Width (mm)", control: dimension, description: "Set the horizontal span before rotation." },
-    height: { name: "Height (mm)", control: dimension, description: "Include both rows of contacts." },
+    package: caseControl("BicolourLed"),
+    width: { ...whenCustom, name: "Width (mm)", control: dimension, description: "Set the horizontal span before rotation." },
+    height: { ...whenCustom, name: "Height (mm)", control: dimension, description: "Include both rows of contacts." },
     angle: { name: "Angle (°)", control: angleControl, description: "Turn the package in place." },
     showLabel: labelToggle, label: labelText, ...labelPlacement,
     zoom: { name: "Field zoom (%)", description: "Scale the LED body and its label together.", control: { type: "range", min: 10, max: 300, step: 1 } },
@@ -120,8 +123,8 @@ export const Brightness = meta.story({
   args: { onB: true, brightnessB: 25 },
   argTypes: {
     currentA: hidden, currentB: hidden, vfA: hidden, vfB: hidden,
-    brightnessA: { ...manual, name: "A brightness (%)", description: "Set the first light level directly." },
-    brightnessB: { ...manual, name: "B brightness (%)", description: "Set the second light level directly." },
+    brightnessA: { ...manual, if: { arg: "onA" }, name: "A brightness (%)", description: "Set the first light level directly." },
+    brightnessB: { ...manual, if: { arg: "onB" }, name: "B brightness (%)", description: "Set the second light level directly." },
   },
   render: args => <Readings args={args} manual />,
 })
@@ -158,11 +161,7 @@ export const Discovery = meta.story({
 
 export const Nucleo = meta.story({
   name: "Nucleo LD4", parameters: comparison,
-  render: () => {
-    const ld4 = { width: 2.7, height: 3.8 }
-    return <Strip samples={[
-      ["Off", { ...ld4, onA: false }], ["USB ready", ld4],
-      ["Communication", { ...ld4, onA: false, onB: true }], ["Error", { ...ld4, onB: true }],
-    ]} />
-  },
+  render: () => <Strip samples={[
+    ["Off", { onA: false }], ["USB ready", {}], ["Communication", { onA: false, onB: true }], ["Error", { onB: true }],
+  ]} />,
 })

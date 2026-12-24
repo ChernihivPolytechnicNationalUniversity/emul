@@ -3,10 +3,22 @@ import type { Tier } from "./detail.ts"
 export const transducerSizes = { "Ø 10": 9.7, "Ø 13": 12.7, "Ø 16": 16.2, "Ø 18": 18.2, "Ø 24": 24 } as const
 export type TransducerSize = keyof typeof transducerSizes
 
-export const MESH_PITCH = .75
+export const MESH_PITCH = .705
+export const MESH_WIRE = .102
 
-const rimReach = 7.2 / 7.9
-const openingReach = 5.9 / 7.9
+const drawnRadius = 8
+export const MESH_REACH = 6.45 / drawnRadius
+
+const rings = [
+  { role: "case", reach: 8, fill: "var(--muted)", band: .1 },
+  { role: "rim", reach: 6.9, fill: "var(--card)", band: .12 },
+  { role: "opening", reach: 6.5, fill: "none", band: 0 },
+  { role: "cone", reach: 4.6, fill: "var(--muted)", band: .1 },
+  { role: "disc", reach: 3.3, fill: "var(--card)", band: .12 },
+  { role: "centre", reach: 2.8, fill: "none", band: 0 },
+] as const
+
+const shown = { silhouette: ["case"], simple: ["case", "rim", "cone", "disc"], full: rings.map(ring => ring.role) } satisfies Record<Tier, readonly string[]>
 
 export function meshLines(radius: number) {
   const count = Math.floor(radius / MESH_PITCH)
@@ -22,12 +34,6 @@ export function meshLines(radius: number) {
 export function transducerShapes(size: TransducerSize, tier: Tier) {
   if (!Object.hasOwn(transducerSizes, size)) throw new RangeError("Unknown transducer size " + size)
   const radius = transducerSizes[size] / 2
-  const metal = "color-mix(in oklch, var(--foreground) 14%, var(--secondary))"
-  const can = { role: "case", r: radius, fill: tier === "silhouette" ? metal : "var(--secondary)", stroke: "var(--muted-foreground)" }
-  if (tier === "silhouette") return [can]
-  return [
-    can,
-    { role: "rim", r: radius * rimReach, fill: metal, stroke: "var(--card)" },
-    { role: "opening", r: radius * openingReach, fill: "color-mix(in oklch, var(--foreground) 81%, var(--background))", stroke: "var(--muted-foreground)" },
-  ]
+  return rings.filter(({ role }) => (shown[tier] as readonly string[]).includes(role))
+    .map(({ role, reach, fill, band }) => ({ role, r: radius * reach / drawnRadius, fill, band }))
 }

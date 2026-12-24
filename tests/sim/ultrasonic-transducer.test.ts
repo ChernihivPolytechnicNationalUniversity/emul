@@ -5,12 +5,12 @@ import { UltrasonicTransducer } from "@/components/field/UltrasonicTransducer"
 import { tiers, type Tier } from "@/schematic/detail"
 import type { PartLabelSpec } from "@/schematic/part-label"
 import { nearestCase } from "@/schematic/part-standard"
-import { MESH_PITCH, meshLines, transducerShapes, transducerSizes, type TransducerSize } from "@/schematic/ultrasonic-transducer"
+import { MESH_PITCH, MESH_REACH, MESH_WIRE, meshLines, transducerShapes, transducerSizes, type TransducerSize } from "@/schematic/ultrasonic-transducer"
 
 const sizes = Object.keys(transducerSizes) as TransducerSize[]
 const label: PartLabelSpec = { text: "T", size: 1.5, side: "bottom", gap: .5, offset: 0, angle: 0 }
 const render = (tier: Tier, size: TransducerSize = "Ø 16", angle = 0, caption?: PartLabelSpec) =>
-  renderToStaticMarkup(createElement(UltrasonicTransducer, { size, angle, tier, label: caption }))
+  renderToStaticMarkup(createElement(UltrasonicTransducer, { name: "T", package: size, angle, tier, label: caption }))
 const roles = (svg: string) => [...svg.matchAll(/data-feature="([\w-]+)"/g)].map(([, role]) => role)
 
 describe("open 40 kHz transducer cans", () => {
@@ -28,7 +28,7 @@ describe("open 40 kHz transducer cans", () => {
     }
   })
   it("draws both mesh directions on an even pitch and ends every wire on the opening", () => {
-    for (const radius of [3, 5.9, 9]) {
+    for (const radius of [3, 6.45, 9]) {
       const lines = meshLines(radius)
       const falling = lines.filter(([x1, y1, x2, y2]) => (x2 - x1) * (y2 - y1) > 0)
       expect.soft(falling.length * 2).toBe(lines.length)
@@ -42,10 +42,23 @@ describe("open 40 kHz transducer cans", () => {
       expect.soft(radius - offsets.at(-1)!).toBeLessThanOrEqual(MESH_PITCH)
     }
   })
+  it("draws the released 16 mm can: radii, bands, mesh pitch and wire", () => {
+    const scale = 8 / (transducerSizes["Ø 16"] / 2)
+    expect(transducerShapes("Ø 16", "full").map(({ r, band }) => [+(r * scale).toFixed(3), band]))
+      .toEqual([[8, .1], [6.9, .12], [6.5, 0], [4.6, .1], [3.3, .12], [2.8, 0]])
+    expect([MESH_REACH * 8, MESH_PITCH, MESH_WIRE]).toEqual([6.45, .705, .102])
+    expect(meshLines(6.45)).toHaveLength(38)
+  })
+  it("lays a light mesh over the inner rings of a light can", () => {
+    const svg = render("full")
+    expect(roles(svg).at(-1)).toBe("mesh")
+    expect(new Set([...svg.matchAll(/fill="([^"]+)"/g)].map(([, fill]) => fill))).toEqual(new Set(["var(--muted)", "var(--card)", "none"]))
+    expect(svg).not.toContain("var(--foreground)")
+  })
   it("only adds features from silhouette to full", () => {
     expect(roles(render("silhouette"))).toEqual(["case"])
-    expect(roles(render("simple"))).toEqual(["case", "rim", "opening"])
-    expect(roles(render("full"))).toEqual(["case", "rim", "opening", "mesh"])
+    expect(roles(render("simple"))).toEqual(["case", "rim", "cone", "disc"])
+    expect(roles(render("full"))).toEqual(["case", "rim", "opening", "cone", "disc", "centre", "mesh"])
   })
   it("shows every parameter in the drawing", () => {
     for (const tier of tiers) expect.soft(new Set(sizes.map(size => render(tier, size))).size).toBe(sizes.length)

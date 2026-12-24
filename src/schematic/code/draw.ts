@@ -7,7 +7,7 @@ import { partKey, type HdlModule, type PlacedObject, type Schematic } from "../t
 import { endKey, isNode, type CheckedDesign, type Design, type End } from "./design"
 import { connectivity } from "./rules"
 
-export type Mismatch = { kind: "split" | "merged"; pins: readonly string[] }
+type Mismatch = { kind: "split" | "merged"; pins: readonly string[] }
 
 function declaredNets(design: Design): Map<string, string> {
   const nets = connectivity(design)
@@ -20,7 +20,7 @@ function grouped(entries: Iterable<readonly [string, string]>): Map<string, stri
   return groups
 }
 
-export function parity(design: Design, doc: Schematic, refOf: ReadonlyMap<string, string>): Mismatch[] {
+function parity(design: Design, doc: Schematic, refOf: ReadonlyMap<string, string>): Mismatch[] {
   const declared = declaredNets(design)
   const named = (key: string) => {
     const cut = key.indexOf(":")
@@ -51,7 +51,7 @@ function printedNames(design: Design): Map<string, string> {
   }))
 }
 
-export type Named = string | { readonly ref: string } | End
+type Named = string | { readonly ref: string } | End
 export type Drawn<T> = T extends Named ? PlacedObject : { [K in keyof T]: Drawn<T[K]> }
 export type Drawing = { readonly doc: Schematic; objects<T>(named: T): Drawn<T> }
 

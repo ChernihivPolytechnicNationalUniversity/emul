@@ -19,7 +19,7 @@ export const icPackageExamples = {
   "Core746I U1": { layout: "Four sides", width: 26, height: 26, pins: 176 },
   "Netduino U5": { layout: "Two sides", width: 10.2, height: 7.8, pins: 28 },
   "Nucleo U6": { layout: "Leadless two sides", width: 3, height: 3, pins: 6 },
-  "Discovery U8": { layout: "Bumps", width: 1.44, height: 1.94, pins: 11 },
+  "Discovery U8": { layout: "Bumps", width: 1.44, height: 1.94, pins: 11, color: "Silver" },
   "Uno ZU4": { layout: "DIP socket", width: 34.67, height: 7.24, pins: 28 },
   "Uno U1": { layout: "SOT-223", width: 6.5, height: 7, pins: 3 },
   "Netduino U1": { layout: "DPAK", width: 6.54, height: 9.91, pins: 3 },
@@ -44,6 +44,7 @@ const maxLeadsPerEdge = 16
 const leadlessReach = .87
 
 export function icDrawnLeads({ layout, pins }: IcPackageSpec) {
+  if (layout === "Bumps") return 0
   return layout === "Four sides" ? Math.min(pins, 4 * maxLeadsPerEdge) : pins
 }
 
@@ -73,10 +74,10 @@ export function icBumps(part: IcPackageSpec) {
   const pitch = standardPitch(part) ?? Math.min(width / columns, height / rows)
   const at = (place: number) => ({ x: (place % columns - (columns - 1) / 2) * pitch, y: (Math.floor(place / columns) - (rows - 1) / 2) * pitch })
   const places = Array.from({ length: columns * rows }, (_, place) => at(place))
-  return { pitch, first: places[0], bumps: places.slice(places.length - pins) }
+  return { pitch, bumps: places.slice(places.length - pins) }
 }
 
-export const tabbed = (layout: IcPackageSpec["layout"]) => layout === "DPAK" || layout === "SOT-223"
+const tabbed = (layout: IcPackageSpec["layout"]) => layout === "DPAK" || layout === "SOT-223"
 
 export function icPackagePitch(part: IcPackageSpec) {
   if (part.layout === "DIP socket") return Math.min(2.54, part.width / 13.4)
@@ -94,7 +95,7 @@ export function icIndex(part: IcPackageSpec) {
   const size = Math.min(width, height)
   if (layout === "DIP socket") return { x: -width / 2 + Math.min(1.75, width * .15), y: 0, r: Math.min(.58, size * .1) }
   if (tabbed(layout) || layout === "Two sides" && pins === 3) return
-  if (layout === "Bumps") return { ...icBumps(part).first, r: .05 * size }
+  if (layout === "Bumps") return { x: -width / 2 + size / 6, y: -height / 2 + size * .4 / 3, r: size * .11 / 1.44 }
   return { x: (layout === "Four sides" || layout === "Leadless" ? -.29 : .29) * width, y: -.29 * height, r: .033 * size }
 }
 

@@ -3,15 +3,22 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { BoardFace } from "@/components/field/board/BoardFace"
-import { boardDef, boardLayoutOf, vertical, type BoardPart, type BoardPin, type BoardSpec } from "@/schematic/boards/board-def"
+import { boardDef, boardLayoutOf, horizontal, vertical, type BoardPart, type BoardPin, type BoardSpec } from "@/schematic/boards/board-def"
 import { readControl, turnControl } from "@/schematic/boards/controls"
 import { readLayout, type BoardLayout, type Placement } from "@/schematic/boards/layout"
 import { faceOffset } from "@/schematic/boards/mirror"
+import { assemblyHeader } from "@/schematic/boards/headers"
+import { isCarrier, partBoxes } from "@/schematic/boards/focus"
+import { workingProfile } from "@/schematic/boards/profile"
 import { readBoard, sourceFor } from "@/schematic/boards/model"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { admitDef } from "@/schematic/boards/seal"
 import { bodyCentre } from "@/schematic/geometry"
+import { ffcBoxes, ffcSize } from "@/schematic/ffc-tail"
 import { BoardIcon } from "@/schematic/icons"
+import { boxCorners, overhang, penetration, type OrientedBox } from "@/schematic/oriented-box"
+import { outlinePoints } from "@/schematic/outline-points"
+import { PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
 import { getDef } from "@/schematic/registry"
 import type { ComponentDef } from "@/schematic/types"
 import contacts from "../data/module-contacts.json"
@@ -116,6 +123,77 @@ describe("the gate for a part that is no board", () => {
   })
 })
 
+const padRing = .4
+
+function headerNames(id: string, layout: BoardLayout) {
+  const source = sourceFor(id)
+  const markup = renderToStaticMarkup(createElement(BoardFace,{ layout,source,rotation: 0,px: 12,focus: false,contacts: true,states: {} }))
+  const printed = new Map(layout.parts.flatMap(p => p.kind === "PinHeader" ? assemblyHeader(source,p).rows.flat().map(contact => [contact.id,contact.label] as const) : []))
+  const names: { pin: string; box: OrientedBox }[] = []
+  let owner = ""
+  walk(markup,(tag,attributes,matrix) => {
+    if (attributes["data-part"]) owner = ""
+    if (attributes["data-pin"]) owner = attributes["data-pin"]
+    if (tag !== "text" || !owner) return
+    const size = +attributes["font-size"], length = (attributes["data-branch"] ?? printed.get(owner) ?? (source.pins.find(p => p.id === owner)!.label || owner)).length*PRINTED_ADVANCE_EM*size
+    const shift = attributes["text-anchor"] === "end" ? -.5 : attributes["text-anchor"] === "middle" ? 0 : .5
+    const [x,y] = [+(attributes.x ?? 0),+(attributes.y ?? 0)]
+    const scale = Math.hypot(matrix[0],matrix[1])
+    names.push({ pin: owner,box: { ...at(matrix,x+shift*length,y),width: length*scale,height: .7*size*scale,angle: Math.atan2(matrix[1],matrix[0])*180/Math.PI } })
+  })
+  return names
+}
+
+function coveredNames(id: string, layout: BoardLayout) {
+  const { outline,openings } = workingProfile(layout)
+  const contour = outlinePoints(outline)
+  const bodies = layout.parts.filter(p => p.kind !== "PinHeader" && !isCarrier(p)).flatMap(p => partBoxes(p,sourceFor(id)).map(box => ({ ref: p.ref,box })))
+    .concat(openings.map(hole => ({ ref: "the hole at "+hole.x,box: { x: hole.x,y: hole.y,width: hole.length+2*padRing,height: hole.size+2*padRing,angle: 0,round: true } })))
+  const cable = layout.parts.find(p => p.kind === "FfcTail")
+  if (cable) {
+    const { plate } = ffcBoxes(cable.cable)
+    const corners = boxCorners({ ...plate,x: cable.x+plate.x,y: cable.y+plate.y,angle: 0 })
+    return headerNames(id,layout).flatMap(({ pin: name,box }) => overhang(box,corners) > 0 ? [name+" past the cable"] : [])
+  }
+  return headerNames(id,layout).flatMap(({ pin: name,box }) => [
+    ...bodies.filter(body => body.ref !== name && penetration(box,body.box) > 0).map(body => name+" under "+body.ref),
+    ...overhang(box,contour) > 0 ? [name+" past the edge"] : [],
+  ])
+}
+
+it("notices a can that covers a header name", () => {
+  const layout = moduleLayouts["us-100"]
+  expect(headerNames("us-100",layout)).toHaveLength(5)
+  const real = { ...layout,parts: layout.parts.map(p => p.ref === "T" ? { ...p,x: p.x+1.5 } : p) }
+  expect(coveredNames("us-100",real)).toEqual(["VCC under T"])
+})
+
+describe("a flat cable carries a header off the board", () => {
+  const { height } = ffcSize(5.08)
+  const cable: Placement = { ref: "FFC1",kind: "FfcTail",x: 5.5*cell,y: -height/2,cable: 5.08 }
+  const row = { headers: { UART: horizontal(["A","B","C"]) },pins: ["A","B","C"].map(pin) }
+  const box = { x: 0,y: 0,width: 15*cell,height: 15*cell }
+  const wide = { width: 20*cell,height: 15*cell,frame: box }
+  const onCable: Placement = { ref: "UART",kind: "PinHeader",x: 5*cell,y: -5*cell }
+
+  it("with its contacts on the plate", () => {
+    expect(boardDef(layoutOf([cable,onCable],wide),specOf(row)).pins.map(p => [p.x,p.y])).toEqual([[4,-5],[5,-5],[6,-5]])
+  })
+
+  it("but not beside the plate, without a cable, or on a cable that hangs free", () => {
+    expect(() => layoutOf([cable,{ ...onCable,y: -2*cell }],wide)).toThrow(/Invalid location UART/)
+    expect(() => layoutOf([onCable],wide)).toThrow(/Invalid location UART/)
+    expect(() => boardDef(layoutOf([{ ...cable,y: cable.y-2 },onCable],wide),specOf(row))).toThrow(/stands clear/)
+    expect(() => boardDef(layoutOf([cable,{ ...onCable,x: -4*cell }],wide),specOf(row))).toThrow(/off-board contact/)
+  })
+})
+
+it("notices a plated hole that a header name runs into", () => {
+  const layout = moduleLayouts["usb-uart-cp2102"]
+  const real = { ...layout,parts: layout.parts.map(p => p.ref === "UART" ? { ...p,x: p.x-2.54 } : p) }
+  expect(coveredNames("usb-uart-cp2102",real)).toEqual(expect.arrayContaining([expect.stringMatching(/^DTR under the hole/),expect.stringMatching(/^3V3 under the hole/)]))
+})
+
 const modules = Object.entries<BoardLayout>(moduleLayouts).flatMap(([key,layout]) => layout.models.map(id => [id,key,layout] as const))
 
 describe.each(modules)("%s", (id,key,layout) => {
@@ -154,6 +232,10 @@ describe.each(modules)("%s", (id,key,layout) => {
       expect.soft((p.x+shift.x)/cell,pinId+" x").toBeCloseTo(mirror ? def.width-own.x : own.x,3)
       expect.soft((p.y+shift.y)/cell,pinId+" y").toBeCloseTo(own.y,3)
     }
+  })
+
+  it("prints every header name clear of the parts and the edge", () => {
+    expect(coveredNames(id,layout)).toEqual([])
   })
 
   it("turns about the same point as before", () => {

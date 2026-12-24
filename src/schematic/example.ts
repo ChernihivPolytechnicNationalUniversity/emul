@@ -11,16 +11,11 @@ type Description = {
   name: string
   description: string
   icon: Icon
-  /**
-   * Source projects for the boards with these designators; the student compiles them. `opt`
-   * for a program that needs its speed: the editor's own default (-O0) is for stepping through.
-   */
   projects?: { ref: string; load: ProjectLoader; opt?: OptLevel }[]
 }
 
 export type Example = Description & {
   design: () => CheckedDesign
-  /** Builds the document; positions are in grid cells and scaled by `grid`. */
   build: (grid: number) => Schematic
 }
 

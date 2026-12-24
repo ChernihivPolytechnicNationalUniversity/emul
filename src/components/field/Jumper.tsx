@@ -9,6 +9,7 @@ import { Pin } from "./Pin"
 export type JumperProps = {
   pattern: JumperPattern
   value: readonly number[]
+  name?: string
   tier: Tier
   onChange?: (positions: number[]) => void
   pitch?: number
@@ -18,6 +19,7 @@ export type JumperProps = {
   postLabels?: PostLabels
   postLabelSize?: number
   viewRotation?: number
+  viewMirror?: boolean
   contacts?: Readonly<Record<number, Pick<PinDef, "id" | "kind">>>
   selected?: string
   onSelect?: (id?: string) => void
@@ -27,13 +29,13 @@ const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
 const body = "color-mix(in oklch, var(--foreground) 76%, var(--card))"
 const shell = "M-.775 -.43H-.28C-.12 -.43 -.12 -.33 0 -.33S.12 -.43 .28 -.43H.775Q.935 -.43 .935 -.27V.27Q.935 .43 .775 .43H.28C.12 .43 .12 .33 0 .33S-.12 .43 -.28 .43H-.775Q-.935 .43 -.935 .27V-.27Q-.935 -.43 -.775 -.43Z"
 
-export function Jumper({ pattern, value: fitted, tier, pitch = 2.54, angle = 0, contacts, selected, onSelect, onChange, mirror, label, postLabels, postLabelSize = POST_NAME_MM, viewRotation = 0 }: JumperProps) {
+export function Jumper({ pattern, value: fitted, tier, name = "", pitch = 2.54, angle = 0, contacts, selected, onSelect, onChange, mirror, label, postLabels, postLabelSize = POST_NAME_MM, viewRotation = 0, viewMirror = false }: JumperProps) {
   const { posts, pairs } = jumperLayout(pattern, fitted, pitch)
   const full = tier === "full"
   const tiny = tier === "silhouette"
   const { choices } = jumperPatterns[pattern]
-  const names = tiny || !postLabels ? [] : postLegends(pattern, postLabels, pitch, postLabelSize, mirror, angle + viewRotation)
-  const { width, height } = jumperExtent(pattern, pitch, label?.side === "left" || label?.side === "right" ? postLabels : undefined, postLabelSize)
+  const names = tiny || !postLabels ? [] : postLegends(pattern, postLabels, pitch, postLabelSize, mirror, angle, { turn: viewRotation, mirror: viewMirror })
+  const { width, height } = jumperExtent(pattern, pitch, postLabels, postLabelSize)
   const print = full && label ? partLayout(width, height, angle, label).print : null
   const covered = new Set<number>(pairs.flat())
   return <>
@@ -91,9 +93,9 @@ export function Jumper({ pattern, value: fitted, tier, pitch = 2.54, angle = 0, 
           if (!on && selected && (contacts?.[a]?.id === selected || contacts?.[b]?.id === selected)) onSelect?.()
           onChange(toggleJumper(pattern, fitted, position))
         }
-        const name = "Posts " + a + "–" + b
+        const action = "Posts " + a + "–" + b
         return <g key={a + "-" + b} transform={`translate(${p.x / pitch} ${p.y / pitch}) rotate(${posts[b - 1].x === p.x ? 90 : 0})`}>
-          <rect role="button" tabIndex={0} aria-pressed={on} aria-label={name}
+          <rect role="button" tabIndex={0} aria-pressed={on} aria-label={[action, name || label?.text].filter(Boolean).join(", ")}
             x={start - .5} y={-.5} width={length} height={1} rx={.09} fill="transparent"
             className="peer cursor-pointer touch-manipulation outline-none"
             onPointerDown={event => event.stopPropagation()}

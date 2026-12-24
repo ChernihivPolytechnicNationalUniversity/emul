@@ -12,10 +12,11 @@ import { lcd7f } from "@/schematic/components/lcd7-f"
 import { keypad4x4 } from "@/schematic/components/keypad"
 import { partTier, tiers, type Tier } from "@/schematic/detail"
 import { ffcContacts, ffcShapes, ffcSize } from "@/schematic/ffc-tail"
-import { instrumentPrint, instrumentShapes, labelPlate } from "@/schematic/instrument-case"
-import { keyShapes, keypadKeys, membraneContacts, membraneShapes, membraneSize } from "@/schematic/membrane"
+import { channelPrint, instrumentPlates, instrumentPrint, instrumentPrintArea, instrumentShapes, type ChannelRow } from "@/schematic/instrument-case"
+import { keyShapes, keypadKeys, keypadTail, membraneContacts, membraneShapes, nameEnd, membraneSize } from "@/schematic/membrane"
+import { rotatedSize } from "@/schematic/part-label"
 import { caseSizes } from "@/schematic/part-standard"
-import type { PartShape } from "@/schematic/part-shape"
+import { paint, type PartShape } from "@/schematic/part-shape"
 import { encoderAim, encoderDetents, encoderShapes, encoderShafts, encoderSize, encoderTravel, shaftAngle } from "@/schematic/push-encoder"
 import { sweptAngle, takeSteps } from "@/schematic/rotary"
 import { probeShapes, probeSize } from "@/schematic/sealed-probe"
@@ -174,7 +175,7 @@ describe("Membrane keypad", () => {
   it("lays sixteen 12 mm keys inside the sheet without touching", () => {
     const keys = keypadKeys()
     expect(keys.map(k => `K${k.row}${k.column}`)).toEqual(keypad4x4.parts!.map(p => p.id))
-    const sheet = membraneSize(69, 76, 88)
+    const sheet = membraneSize(69, 76, keypadTail)
     const top = -sheet.height / 2
     for (const [i, a] of keys.entries()) {
       expect.soft(Math.abs(a.x) + 6).toBeLessThan(69 / 2 - 2.6)
@@ -184,16 +185,21 @@ describe("Membrane keypad", () => {
     }
   })
 
-  it("puts eight contacts on the field grid inside the socket at the end of the tail", () => {
+  it("puts eight contacts on the field grid at the end of the ribbon and leaves a clean end for their names", () => {
     const contacts = membraneContacts(69, 76, 88)
     expect(contacts).toHaveLength(keypad4x4.pins.length)
-    const socket = only(membraneShapes(69, 76, 88, "simple"), "socket")[0] as Extract<PartShape, { tag: "rect" }>
+    const shapes = membraneShapes(69, 76, 88, "full")
+    const ribbon = only(shapes, "tail")[0] as Extract<PartShape, { tag: "rect" }>
+    const traces = only(shapes, "trace") as Extract<PartShape, { tag: "rect" }>[]
     for (const [i, { x, y }] of contacts.entries()) {
       if (i) expect.soft(x - contacts[i - 1].x).toBeCloseTo(MM_PER_CELL)
-      expect.soft(Math.abs(x - socket.x)).toBeLessThan(socket.width / 2)
-      expect.soft(Math.abs(y - socket.y)).toBeLessThan(socket.height / 2)
+      expect.soft(Math.abs(x - ribbon.x)).toBeLessThan(ribbon.width / 2)
+      expect.soft(y).toBeCloseTo(ribbon.y + ribbon.height / 2)
+      expect.soft(traces[i].x).toBeCloseTo(x)
+      expect.soft(y - (traces[i].y + traces[i].height / 2)).toBeCloseTo(nameEnd)
     }
-    expect.soft(only(membraneShapes(69, 76, 88, "full"), "trace")).toHaveLength(8)
+    expect.soft(traces).toHaveLength(8)
+    expect.soft(shapes.filter((s) => s.fill === paint.ink)).toEqual([])
   })
 
   it("keeps the sheet's size when the tail changes", () => {
@@ -201,7 +207,7 @@ describe("Membrane keypad", () => {
       expect.soft(only(membraneShapes(95, 100, tail, "simple"), "case")[0]).toMatchObject({ width: 95, height: 100 })
       expect.soft(membraneSize(95, 100, tail).height).toBe(100 + tail)
     }
-    for (const bad of [[0, 76, 88], [69, NaN, 88], [18, 76, 88], [69, 76, 5]]) expect.soft(() => membraneShapes(bad[0], bad[1], bad[2], "full")).toThrow(RangeError)
+    for (const bad of [[0, 76, 88], [69, NaN, 88], [18, 76, 88], [69, 76, 4]]) expect.soft(() => membraneShapes(bad[0], bad[1], bad[2], "full")).toThrow(RangeError)
   })
 
   it("a key gains its legend, then its light border, and stays inside 12 × 12 mm", () => {
@@ -229,24 +235,65 @@ describe("SealedProbe", () => {
     expect.soft(shapes[0].role).toBe("cable")
     expect.soft(only(shapes, "case")[0]).toMatchObject({ r: 12.5, y: -15 })
     expect.soft(only(shapes, "body")[0]).toMatchObject({ r: 11 })
+    expect.soft(only(shapes, "groove")[0]).toMatchObject({ r: 6.55 })
+    expect.soft(only(probeShapes(1, "full"), "plug")[0]).toMatchObject({ height: 1 })
     expect.soft(probeSize(30)).toEqual({ width: 25, height: 55 })
     for (const cable of [0, NaN, 2501]) expect.soft(() => probeShapes(cable, "full")).toThrow(RangeError)
   })
 })
 
 describe("InstrumentCase", () => {
-  it("fits two turned lines inside the label plate", () => {
-    const plate = labelPlate(54.7, 27.4)
-    for (const angle of [0, 45, 90, 180]) for (const x of [-100, 0, 100]) {
-      const mark = { first: "Logic Analyzer", second: "24MHz 8CH", angle, scale: 100, x, y: x }
-      const print = instrumentPrint(54.7, 27.4, mark)!
-      const c = Math.abs(Math.cos(angle * Math.PI / 180)), s = Math.abs(Math.sin(angle * Math.PI / 180))
-      const w = 14 * .65 * print.size, h = (1.2 + .78 * 1.2) * print.size
-      expect.soft(Math.abs(print.x - plate.x) + (c * w + s * h) / 2).toBeLessThanOrEqual(plate.width / 2 + 1e-9)
-      expect.soft(Math.abs(print.y) + (s * w + c * h) / 2).toBeLessThanOrEqual(plate.height / 2 + 1e-9)
+  const rows: ChannelRow[] = [["CH0", "CH1"], ["CH2", "CH3"], ["CH4", "CH5"], ["CH6", "CH7"], ["GND", "GND"]]
+
+  it("keeps the turned print on the label and clear of the channel names", () => {
+    for (const channels of [[], rows]) for (const angle of [0, 45, 90, 180]) for (const x of [-100, 0, 100]) {
+      const area = instrumentPrintArea(54.7, 27.4, channels)
+      const print = instrumentPrint(54.7, 27.4, { first: "Logic Analyzer", second: "24MHz 8CH", angle, scale: 100, x, y: x }, channels)!
+      const box = rotatedSize(print.width, print.height, angle)
+      expect.soft(Math.abs(print.x - area.x) + box.width / 2).toBeLessThanOrEqual(area.width / 2 + 1e-9)
+      expect.soft(Math.abs(print.y - area.y) + box.height / 2).toBeLessThanOrEqual(area.height / 2 + 1e-9)
+      expect.soft(area.x + area.width / 2).toBeLessThanOrEqual(channelPrint(54.7, 27.4, channels).left)
     }
     expect.soft(instrumentPrint(54.7, 27.4, { first: " " })).toBeNull()
     expect.soft(() => instrumentShapes(54.7, 0, "full")).toThrow(RangeError)
+  })
+
+  it("sets a long name in two lines and a short one in one", () => {
+    const lines = (first: string) => instrumentPrint(54.7, 27.4, { first, second: "24MHz 8CH" }, rows)!.lines.map(line => line.text)
+    expect.soft(lines("Logic Analyzer")).toEqual(["Logic", "Analyzer", "24MHz 8CH"])
+    expect.soft(lines("Probe")).toEqual(["Probe", "24MHz 8CH"])
+  })
+
+  it("sets every channel name level with its contact and inside the label", () => {
+    const { names, size } = channelPrint(54.7, 27.4, rows)
+    const { label } = instrumentPlates(54.7, 27.4)
+    for (const [i, row] of rows.entries()) for (const [column, text] of row.entries()) {
+      const name = names[(1 - column) * rows.length + i]
+      expect.soft(name.text).toBe(text)
+      expect.soft(name.y).toBeCloseTo((i - 2) * 2.54)
+      expect.soft(name.x + 3 * .65 * size / 2).toBeLessThan(label.x + label.width / 2)
+    }
+    expect.soft(names[5].x).toBeLessThan(names[0].x)
+  })
+
+  it.each([[5, 5], [5, 200], [200, 5], [200, 200]])("keeps names and print on a %d × %d case", (width, height) => {
+    const many = Array.from({ length: 12 }, (_, i): ChannelRow => ["CHANNEL" + i, "GND"])
+    const { names, size, left } = channelPrint(width, height, many)
+    const { label } = instrumentPlates(width, height)
+    inside(instrumentShapes(width, height, "full"), { width, height })
+    expect.soft(size).toBeGreaterThan(0)
+    expect.soft(left).toBeGreaterThan(label.x - label.width / 2)
+    for (const { y } of names) expect.soft(Math.abs(y) + size / 2).toBeLessThanOrEqual(label.height / 2 + Math.abs(label.y))
+    expect.soft(instrumentPrint(width, height, { first: "Logic Analyzer" }, many)!.size).toBeGreaterThan(0)
+  })
+
+  it("draws the names it is given and none without them", () => {
+    const draw = (channels?: ChannelRow[], angle = 0) => renderToStaticMarkup(createElement(InstrumentCase, { name: "X1", width: 54.7, height: 27.4, tier: "full", angle, channels }))
+    const count = (svg: string) => svg.split('data-feature="channel"').length - 1
+    expect.soft(count(draw())).toBe(0)
+    expect.soft(count(draw([["D0"], ["D1", "CLK"]]))).toBe(3)
+    expect.soft(draw([["D1", "CLK"]])).toContain(">CLK</text>")
+    expect.soft(draw(rows, 180).split("rotate(180)").length - 1).toBe(11)
   })
 })
 
@@ -284,10 +331,10 @@ const passive: Record<string, ReactElement> = {
   Trimmer: createElement(Trimmer, { ...still, package: "TC33X", value: 20 }),
   PushEncoder: createElement(PushEncoder, { ...still, shaft: "Flat", detents: 20, value: { turns: 0, pressed: false } }),
   MembraneKey: createElement(MembraneKey, { ...still, width: 12, height: 12, legend: "7", value: false }),
-  Membrane: createElement(Membrane, { ...still, width: 69, height: 76, tail: 88 }),
+  Membrane: createElement(Membrane, { ...still, width: 69, height: 76, cable: 88 }),
   SealedProbe: createElement(SealedProbe, { ...still, cable: 20 }),
   InstrumentCase: createElement(InstrumentCase, { ...still, width: 54.7, height: 27.4, print: { first: "Logic" } }),
-  FfcTail: createElement(FfcTail, { ...still, length: 20 }),
+  FfcTail: createElement(FfcTail, { ...still, cable: 20 }),
 }
 const live: Record<string, [ReactElement, string]> = {
   Trimmer: [createElement(Trimmer, { ...still, package: "TC33X", value: 20, onChange: () => {} }), 'role="slider"'],

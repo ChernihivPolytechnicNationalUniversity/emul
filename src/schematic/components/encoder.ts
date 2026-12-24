@@ -15,6 +15,8 @@
  * and DT to +, and the SW pull-up's footprint left empty — SW floats until the MCU pulls it up.
  */
 import { EncoderIcon } from "../icons"
+import { boardDef, vertical } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
 import type { ComponentDef, PartDef, PinDef } from "../types"
 import { BOUNCE_FIELDS } from "./basic"
 import { DOCS } from "../datasheets/docs"
@@ -97,13 +99,11 @@ export const encoderEc11: ComponentDef = {
   // info Source (in the datasheet record): "ALPS EC11E catalogue (Update 2510); EC11B15242AE product page (output wave, sliding noise)"
 }
 
-const KY_W = 8
-const KY_H = 7
 
 /** As the forum descriptions have it: no maker documents the board. */
 const KY040_PULSES = 20
 
-export const ky040: ComponentDef = {
+export const ky040: ComponentDef = boardDef(moduleLayouts["ky-040"], {
   id: "ky-040",
   name: "Encoder module KY-040",
   description: "Rotary encoder breakout board",
@@ -111,26 +111,20 @@ export const ky040: ComponentDef = {
   keywords: ["encoder", "rotary", "KY-040", "KY040", "quadrature", "module"],
   icon: EncoderIcon,
   prefix: "SW",
-  width: KY_W,
-  height: KY_H,
   defaults: { rcontact: "2.14 kΩ", bounce: "off", tbounce: "2 ms" },
   derive: () => ({ detents: String(KY040_PULSES) }),
   fields: [{ key: "rcontact", label: "Contact resistance", type: "quantity", unit: "Ω" }, ...BOUNCE_FIELDS],
+  headers: { J1: vertical(["CLK", "DT", "SW", "VCC", "GND"]) },
   pins: [
-    { id: "GND", label: "GND", x: KY_W, y: 1, side: "right", labelAt: "left", kind: "gnd" },
-    { id: "VCC", label: "+", x: KY_W, y: 2, side: "right", labelAt: "left", kind: "power", note: "Feeds only the CLK and DT pull-ups" },
-    { id: "SW", label: "SW", x: KY_W, y: 3, side: "right", labelAt: "left", kind: "digital", note: "Push switch to GND; no pull-up on the board" },
-    { id: "DT", label: "DT", x: KY_W, y: 4, side: "right", labelAt: "left", kind: "digital", note: "Phase B, 10 kΩ to +" },
-    { id: "CLK", label: "CLK", x: KY_W, y: 5, side: "right", labelAt: "left", kind: "digital", note: "Phase A, 10 kΩ to +" },
-  ],
-  body: [
-    { type: "rect", x: 0.4, y: 0.3, w: KY_W - 1.2, h: KY_H - 0.6, rx: 0.3, fill: "board" },
-    { type: "text", x: 0.8, y: KY_H - 0.75, text: "KY-040", size: 0.3, muted: true, anchor: "start" },
-    { type: "text", x: KY_W - 0.9, y: 0.0, text: "{ref}", size: 0.32, muted: true, anchor: "end" },
+    { id: "CLK", label: "CLK", side: "right", labelAt: "left", kind: "digital", note: "Phase A, 10 kΩ to +" },
+    { id: "DT", label: "DT", side: "right", labelAt: "left", kind: "digital", note: "Phase B, 10 kΩ to +" },
+    { id: "SW", label: "SW", side: "right", labelAt: "left", kind: "digital", note: "Push switch to GND; no pull-up on the board" },
+    { id: "VCC", label: "+", side: "right", labelAt: "left", kind: "power", note: "Feeds only the CLK and DT pull-ups" },
+    { id: "GND", label: "GND", side: "right", labelAt: "left", kind: "gnd" },
   ],
   parts: [
-    knob(3.3, 2.5, 4, () => quarterAt360(KY040_PULSES)),
-    { type: "button", id: "PUSH", label: "Push", face: "⏎", x: 3.3, y: 4.7, size: 0.8, printed: true },
+    { type: "knob", id: "SHAFT", label: "Shaft", contacts: ["A", "B"], phases: 4, quarter: quarterAt360(KY040_PULSES) },
+    { type: "button", id: "PUSH", label: "Push" },
   ],
   bounces: ["PUSH"],
   model: [
@@ -162,7 +156,7 @@ export const ky040: ComponentDef = {
       { what: "Wear and contact life" },
     ],
   },
-}
+})
 
 export const encoderComponents: ComponentDef[] = [encoderEc11, ky040]
 

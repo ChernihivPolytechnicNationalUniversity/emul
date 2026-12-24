@@ -1,6 +1,6 @@
 import { Artwork } from "@/schematic/pcb-art"
 import { ST_LOGO_ASPECT, stLogo } from "@/schematic/st-logo"
-import { CENTRE_POSITIVE, crossedBin, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, NETDUINO, NUCLEO_LOGO, REGISTERED, ST_CLOSED, ST_ROUNDED, wMark } from "./logo-shapes"
+import { ADAFRUIT_MARK, CENTRE_POSITIVE, crossedBin, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, JSN_MARK, NETDUINO, NUCLEO_LOGO, PARALLAX_MARK, PING_MARK, RCWL_MARK, REGISTERED, ST_CLOSED, ST_ROUNDED, wMark } from "./logo-shapes"
 
 function vector(draw: (art: Artwork) => void) {
   const art = new Artwork({ originX: 0, originY: 0, cellsPerMm: 1 })
@@ -35,4 +35,9 @@ export const boardLogos = {
   leadFree:{ path:leadFree, height:2*LEAD_FREE.r },
   crossedBin:{ path:vector(crossedBin), height:5.52 },
   esdOutline:{ path:vector(esdOutline), height:5.72 },
+  rcwl:{ path:RCWL_MARK, height:6.04 },
+  parallax:{ path:PARALLAX_MARK, height:1.46 },
+  ping:{ path:PING_MARK, height:3.23 },
+  jsn:{ path:JSN_MARK, height:5.16 },
+  adafruit:{ path:ADAFRUIT_MARK, height:4.87 },
 } as const

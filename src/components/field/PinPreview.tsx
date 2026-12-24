@@ -29,6 +29,9 @@ type Controls = {
   labelAt?: Side
   color: WireColorKey | "Auto"
   zoom: number
+  named?: boolean
+  wired?: boolean
+  touching?: boolean
 }
 
 function Sample({ kind, mount, state, color, zoom, size, label, secondaryLabel, labelAt = "right" }: Controls & { size: number }) {

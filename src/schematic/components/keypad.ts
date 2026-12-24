@@ -7,7 +7,9 @@
  * maker's sheet) is the default when bounce is switched on.
  */
 import { KeypadIcon } from "../icons"
-import type { ComponentDef, Element, PartDef, PinDef } from "../types"
+import { boardDef, horizontal, type BoardPart, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
+import type { ComponentDef, Element } from "../types"
 import { BOUNCE_FIELDS } from "./basic"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
@@ -19,23 +21,14 @@ const LEGENDS = [
   ["*", "0", "#", "D"],
 ]
 
-const W = 10
-const H = 11
-const PITCH = 1.9
-const KEY = 1.5
-const LEFT = 2.15
-const TOP = 1.4
-
 const partId = (r: number, c: number) => `K${r + 1}${c + 1}`
 
 /** Header left to right seen from the front: rows 1–4, then columns 1–4; Parallax numbers it 8 down to 1. */
 const HEADER = ["R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"]
 
-const pins: PinDef[] = HEADER.map((id, k) => ({
+const pins: BoardPin[] = HEADER.map((id, k) => ({
   id,
   label: id,
-  x: 1 + k,
-  y: H,
   side: "bottom",
   labelAt: "top",
   kind: "digital",
@@ -44,9 +37,7 @@ const pins: PinDef[] = HEADER.map((id, k) => ({
   note: id.startsWith("R") ? `Row ${id[1]}: keys ${LEGENDS[Number(id[1]) - 1].join(" ")}` : `Column ${id[1]}: keys ${LEGENDS.map((row) => row[Number(id[1]) - 1]).join(" ")}`,
 }))
 
-const parts: PartDef[] = LEGENDS.flatMap((row, r) =>
-  row.map((face, c): PartDef => ({ type: "button", id: partId(r, c), label: `Key ${face}`, face, x: LEFT + c * PITCH, y: TOP + r * PITCH, size: KEY, printed: true })),
-)
+const parts: BoardPart[] = LEGENDS.flatMap((row, r) => row.map((legend, c): BoardPart => ({ type: "button", id: partId(r, c), label: `Key ${legend}` })))
 
 /**
  * The 30 mA is a switching rating, as every switch's here: a key carrying more reads over 100 %
@@ -59,7 +50,7 @@ const model: Element[] = LEGENDS.flatMap((row, r) =>
   row.map((_, c): Element => ({ kind: "SW", a: `R${r + 1}`, b: `C${c + 1}`, part: partId(r, c), closed: "pressed", ron: "{rcontact}", limits: KEY_LIMITS })),
 )
 
-export const keypad4x4: ComponentDef = {
+export const keypad4x4: ComponentDef = boardDef(moduleLayouts["keypad-4x4"], {
   id: "keypad-4x4",
   name: "Keypad 4×4",
   description: "16-key matrix membrane keypad",
@@ -67,20 +58,14 @@ export const keypad4x4: ComponentDef = {
   keywords: ["keypad", "keyboard", "matrix", "membrane", "4x4", "27899", "Parallax"],
   icon: KeypadIcon,
   prefix: "SW",
-  width: W,
-  height: H,
   defaults: { imax: "30 mA", rcontact: "100 Ω", bounce: "off", tbounce: "5 ms" },
   fields: [{ key: "imax", label: "Contact rating", type: "quantity", unit: "A" }, { key: "rcontact", label: "Contact resistance", type: "quantity", unit: "Ω" }, ...BOUNCE_FIELDS],
   pins,
-  body: [
-    { type: "rect", x: 0.6, y: 0.3, w: W - 1.2, h: H - 1.1, rx: 0.3, fill: "zone" },
-    { type: "path", d: `M1 ${H - 0.8} H${W - 2}`, muted: true },
-    { type: "text", x: W - 0.7, y: -0.25, text: "{ref}", size: 0.32, muted: true, anchor: "end" },
-  ],
+  headers: { "8-pin header": horizontal([8, 7, 6, 5, 4, 3, 2, 1]) },
   parts,
   model,
   // info Source (in the datasheet record): "Parallax #27899 4x4 Matrix Membrane Keypad, v1.2 (12/16/2011); Adafruit #3844 product page (contact resistance)"
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [keypad4x4]

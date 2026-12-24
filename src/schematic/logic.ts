@@ -4,17 +4,6 @@ import { bench } from "./code/draw"
 import { example } from "./example"
 import type { PlacedObject, Schematic } from "./types"
 
-/**
- * Digital logic out of discrete transistors: CMOS gates built from the N- and P-channel
- * MOSFETs, driven by toggle switches and read out on LEDs. A NOT, a NAND and a NOR on their
- * own, and a half adder that puts four of them together: Sum = (A NOR B) NOR (A AND B),
- * Carry = A AND B. `tests/sim/logic.test.ts` walks every input combination headlessly and checks
- * the truth tables; the same document opens from File › Examples.
- *
- * Every gate is a module with junctions for its inputs (`a`, `b`) and output (`out`), so the
- * blocks wire to each other port to port. A 5 V rail is enough to turn both types fully on:
- * the N-channel needs 2 V on the gate, the P-channel 3.7 V below its source.
- */
 export type LogicBench = {
   doc: Schematic
   parts: {
@@ -27,7 +16,6 @@ export type LogicBench = {
 
 const volts = 5
 
-/** P-channel over N-channel, gates tied. The ground symbol butts against the N-channel source. */
 const inverter = module({
   name: "inverter",
   settings: {},
@@ -48,10 +36,6 @@ const inverter = module({
   },
 })
 
-/**
- * Two P-channels in parallel from the rail, two N-channels in series to ground. Each P-channel
- * has its own rail symbol so input B can slip between them to the second gate.
- */
 const nand = module({
   name: "nand",
   settings: {},
@@ -81,10 +65,6 @@ const nand = module({
   },
 })
 
-/**
- * Two P-channels in series from the rail, two N-channels in parallel to ground. Input B reaches
- * the second N-channel underneath the two ground symbols.
- */
 const nor = module({
   name: "nor",
   settings: {},
@@ -113,7 +93,6 @@ const nor = module({
   },
 })
 
-/** A switch from the rail into a 10 kΩ pull-down, so the node reads 5 V with the switch on and 0 V with it off. */
 const input = module({
   name: "input",
   settings: { label: "IN" },
@@ -131,7 +110,6 @@ const input = module({
   },
 })
 
-/** An LED and 330 Ω to ground, standing under its anode. */
 const indicator = module({
   name: "indicator",
   settings: { label: "OUT" },

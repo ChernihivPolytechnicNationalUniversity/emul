@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { entries, openPage, readStory, visit } from "./library"
+import { settled, trackRenders } from "./settled"
 import { visible, type ArgType, type Settings } from "./parameters"
 
 type Args = Settings["args"]
@@ -10,38 +11,38 @@ let page: Page
 beforeAll(async () => {
   browser = await chromium.launch()
   page = await openPage(browser)
+  await trackRenders(page)
 })
 afterAll(async () => browser?.close())
 
 const parts = entries.filter(e => e.type === "docs" && /^Field\/(?!Symbols\/|Assemblies\/)/.test(e.title) && !e.importPath.endsWith(".mdx"))
 
-const draw = (storyId: string, args: Args) => page.evaluate(({ storyId, args }) => new Promise<string>(resolve => {
-  const channel = (window as never as { __STORYBOOK_ADDONS_CHANNEL__: { once(e: string, f: () => void): void; on(e: string, f: () => void): void; off(e: string, f: () => void): void; emit(e: string, v: object): void } }).__STORYBOOK_ADDONS_CHANNEL__
+const draw = (storyId: string, args: Args, target = page, quietMs = 90) => target.evaluate(({ storyId, args, quietMs }) => new Promise<string>(resolve => {
+  const channel = (window as never as { __STORYBOOK_ADDONS_CHANNEL__: { emit(e: string, v: object): void } }).__STORYBOOK_ADDONS_CHANNEL__
   const root = document.querySelector("#storybook-root")!
   const read = () => {
+    if (!root.querySelector("svg")) return ""
     const copy = root.cloneNode(true) as Element
     copy.querySelectorAll("title, desc").forEach(node => node.remove())
     for (const node of copy.querySelectorAll("*")) for (const { name } of [...node.attributes])
       if (/^(?:aria-|data-|id$|role$|tabindex$)/.test(name)) node.removeAttribute(name)
     return copy.innerHTML.replace(/:r\w+:|«\w+»|_r_\w+_/g, "id")
   }
-  channel.once("storyRendered", () => {
-    let last = "", since = performance.now()
-    const again = () => { since = performance.now() }
-    channel.on("storyRendered", again)
-    const settle = () => {
-      const now = read()
-      if (now !== last) [last, since] = [now, performance.now()]
-      if (performance.now() - since < 90) requestAnimationFrame(settle)
-      else {
-        channel.off("storyRendered", again)
-        resolve(now)
-      }
-    }
-    settle()
-  })
   channel.emit("updateStoryArgs", { storyId, updatedArgs: args })
-}), { storyId, args })
+  let last = "", since = performance.now()
+  const settle = () => {
+    const now = read()
+    if (now !== last || !window.rendersSettled()) [last, since] = [now, performance.now()]
+    if (performance.now() - since < quietMs) requestAnimationFrame(settle)
+    else resolve(now)
+  }
+  settle()
+}), { storyId, args, quietMs })
+
+const liveArgs = (target: Page) => target.evaluate(() => {
+  const { currentRender, storyStoreValue } = (window as never as { __STORYBOOK_PREVIEW__: { currentRender: { id: string }; storyStoreValue: { args: { get(id: string): Record<string, unknown> } } } }).__STORYBOOK_PREVIEW__
+  return JSON.parse(JSON.stringify(storyStoreValue.args.get(currentRender.id))) as Record<string, unknown>
+})
 
 function reveal(types: Record<string, ArgType>, name: string, args: Args): Args {
   if (visible(types, name, args)) return args
@@ -74,11 +75,34 @@ const dependent = new Map<string, Args>([
   ["field-packages-icpackage printX", { printScale: 50 }],
   ["field-packages-icpackage printY", { printScale: 50 }],
   ["field-contacts-pinheader numbers", { zoom: 200 }],
+  ["field-contacts-pinheader captionOffset", { placement: "Side", beside: true }],
   ["field-contacts-pinheader rowPitch", { example: "JTAG" }],
   ["field-contacts-pinheader shroud", { example: "JTAG" }],
   ["field-contacts-pinheader rowNamesAt", { example: "I2C", rowNames: "A, B" }],
   ["field-contacts-pinheader sharedPositions", { example: "I2C" }],
   ["field-contacts-pinheader rowNames", { example: "I2C" }],
+])
+
+const wired = { state: "2 wires", wired: true }
+dependent.set("field-contacts-pin color", wired)
+
+const samePicture = new Map([
+  ["field-contacts-pin kind", "Digital and Node"],
+  ["field-contacts-jumper contact", "Digital and Node"],
+])
+
+const sameByDesign = (key: string, a: unknown, b: unknown) =>
+  samePicture.get(key)?.toLowerCase() === [a, b].map(String).sort((x, y) => x.localeCompare(y)).join(" and ").toLowerCase()
+
+type Quiet = { when?: RegExp; because: string }
+const quiet = new Map<string, Quiet>([
+  ["field-controls-joystick centerRadiusMm", { because: "sets the press area, checked by holding the stick" }],
+  ["field-packages-icpackage printY", { because: "the starting text fills the case, a smaller print scale leaves room to move" }],
+  ["field-contacts-jumper contact", { because: "a cap covers the chosen post, a click takes it off" }],
+  ["field-contacts-jumper contactPost", { because: "a cap covers the chosen post, a click takes it off" }],
+  ["field-contacts-zeroohmlink showZero", { when: /^initial=/, because: "a click fits the chip" }],
+  ["field-contacts-zeroohmlink printScale", { when: /^initial=/, because: "a click fits the chip" }],
+  ["field-contacts-zeroohmlink printAngle", { when: /^initial=/, because: "a click fits the chip" }],
 ])
 
 const heldOffsets = new Map([["field-controls-joystick centerRadiusMm", 2.2]])
@@ -109,8 +133,9 @@ describe.each(parts.map(e => [e.title.split("/").at(-1)!, e.id.replace(/--docs$/
     expect(chained, "conditions on a control that can be hidden").toEqual([])
     const dead: string[] = []
     for (const name of names) {
-      const base = { ...reveal(types, name, open), ...dependent.get(id.replace("--playground", "") + " " + name) }
-      const offset = heldOffsets.get(id.replace("--playground", "") + " " + name)
+      const key = id.replace("--playground", "") + " " + name
+      const base = { ...reveal(types, name, open), ...dependent.get(key) }
+      const offset = heldOffsets.get(key)
       const show = (args: Args) => offset ? drawHeld(id, args, offset) : draw(id, args)
       const before = await show(base)
       const seen = new Map([[before, String(base[name])]])
@@ -118,13 +143,82 @@ describe.each(parts.map(e => [e.title.split("/").at(-1)!, e.id.replace(/--docs$/
       let changed = false
       for (const value of choices) {
         const after = await show({ ...base, [name]: value })
+        if (!after) dead.push(`${name}: ${String(value)} draws nothing`)
         changed ||= after !== before
-        if (types[name].options && value !== "Custom" && value !== "Auto" && value !== "auto" && base[name] !== "Auto" && base[name] !== "auto" && seen.has(after))
+        const twin = seen.get(after)
+        const drawnAgain = twin !== undefined && types[name].options && String(value) !== twin &&
+          await draw(id, { ...base, [name]: value }, page, 600) !== await draw(id, { ...base, [name]: types[name].options.find(option => String(option) === twin) }, page, 600)
+        if (types[name].options && !drawnAgain && value !== "Custom" && value !== "Auto" && value !== "auto" && base[name] !== "Auto" && base[name] !== "auto" && seen.has(after) && !sameByDesign(key, value, seen.get(after)))
           dead.push(`${name}: ${String(value)} looks like ${seen.get(after)}`)
         seen.set(after, String(value))
       }
       if (!changed) dead.push(name + " changes nothing")
     }
     expect(dead).toEqual([])
+  }, 120_000)
+})
+
+const isChoice = ({ options, control }: ArgType) => !!options || control?.type === "boolean"
+
+describe.concurrent.each(parts.map(e => [e.title.split("/").at(-1)!, e.id.replace(/--docs$/, "--playground")]))("%s", (_, id) => {
+  it("shows no control that has nothing to change", async () => {
+    const own = await openPage(browser)
+    await trackRenders(own)
+    await visit(own, id)
+    const { types, args } = await readStory(own)
+    const names = Object.keys(types).filter(name => types[name].control?.type && !types[name].table?.disable && types[name].control.type !== "file")
+    if (args.first === "") args.first = "A1"
+    const states: [string, Args][] = [["at start", args]]
+    for (const name of names) if (isChoice(types[name]) && !["tier", "package"].includes(name) && visible(types, name, args))
+      for (const value of alternatives(name, types[name], args[name])) states.push([`${name}=${String(value)}`, { ...args, [name]: value }])
+    const dead: string[] = []
+    for (const [state, base] of states) {
+      const before = await draw(id, base, own)
+      if (!before) dead.push(state + " draws nothing")
+      const settled = { ...base, ...await liveArgs(own) }
+      for (const name of names) {
+        if (["tier", "zoom"].includes(name) || state.startsWith(name + "=") || !visible(types, name, settled)) continue
+        const reason = quiet.get(id.replace("--playground", "") + " " + name)
+        if (reason && (!reason.when || reason.when.test(state))) continue
+        let changed = false
+        for (const value of alternatives(name, types[name], settled[name])) {
+          const after = { ...settled, [name]: value }
+          changed = await draw(id, after, own) !== before || await draw(id, after, own, 400) !== await draw(id, settled, own, 400)
+          if (changed) break
+        }
+        if (!changed) dead.push(`${name} changes nothing with ${state}`)
+      }
+    }
+    await own.close()
+    expect(dead).toEqual([])
+  }, 600_000)
+})
+
+const dormant = new Map([
+  ["field-contacts-pinheader--branched-names bracketStart", "belongs to the pin bank and waits for a group name"],
+  ["field-contacts-pinheader--branched-names bracketEnd", "belongs to the pin bank and waits for a group name"],
+])
+
+const written = (args: Args, key: string) => JSON.stringify(args[key])
+
+describe.each(parts.map(e => [e.title.split("/").at(-1)!, e.title]))("%s", (_, title) => {
+  it("every story starts from settings that its own conditions keep and its preview leaves alone", async () => {
+    const stories = entries.filter(e => e.type === "story" && e.title === title)
+    expect(stories.length).toBeGreaterThan(0)
+    await visit(page, stories.find(e => e.id.endsWith("--playground"))!.id)
+    const { args: usual } = await readStory(page)
+    const faults: string[] = []
+    for (const { id, name } of stories) {
+      await visit(page, id)
+      await settled(page)
+      const { types, args } = await readStory(page)
+      const live = await liveArgs(page)
+      for (const key of Object.keys({ ...args, ...live })) if (written(live, key) !== written(args, key))
+        faults.push(`${name}: ${key} starts as ${written(args, key)} and becomes ${written(live, key)}`)
+      const hidden = (key: string) => types[key] && written(args, key) !== written(usual, key) && !visible(types, key, args)
+      for (const key of Object.keys(args)) if (hidden(key) && !dormant.has(`${id} ${key}`))
+        faults.push(`${name}: ${key} is set to ${written(args, key)} but its condition drops it`)
+    }
+    expect(faults).toEqual([])
   }, 120_000)
 })

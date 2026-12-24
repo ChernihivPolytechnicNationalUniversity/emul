@@ -1,7 +1,7 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { entries, openPage, readStory, visit } from "./library"
-import { revealMountedFields } from "./review"
+import { revealPartFields } from "./review"
 import { visible } from "./parameters"
 
 let browser: Browser
@@ -57,9 +57,7 @@ for (const id of parts.map(e => e.id.slice("field-".length, -"--docs".length))) 
     await visit(page, "field-" + id + "--playground")
     const { types, args } = await readStory(page)
     const docs = await visit(page, "field-" + id + "--docs")
-    const mounted = "printX" in types && "package" in types
-    const start = mounted ? { ...args, showLabel: true, showPrint: true, package: "Custom" } : args
-    await revealMountedFields(docs)
+    const start = { ...args, ...await revealPartFields(docs) }
     const preview = docs.locator(".sb-story")
     const boardSize = id === "boards-pcb" ? await page.evaluateHandle(() => {
       type Update = { storyId: string; args: { width: number; height: number } }

@@ -19,11 +19,8 @@ export const nucleoLcdI2c = example({
   projects: [{ ref: "U1", load: nucleoApp("lcd-i2c") }],
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
-    // SCL (D15) has to cross SDA (D14): the backpack's pin order is the opposite one.
     const lcd = c.part("lcd-1602-i2c", { at: [41, 9] })
     c.join(i2c(u.pin("D15"), u.pin("D14")), i2c(lcd.pin("SCL"), lcd.pin("SDA")), { scl: [{ x: 36 }, { y: 15 }] })
-    // +5V and GND leave from the far side, over the top of the board above the USB cable,
-    // nested so they do not cross.
     c.wire(u.pin("+5V"), lcd.pin("VCC"), [{ x: -2 }, { y: -8 }, { x: 38 }, { y: 13 }])
     c.wire(u.pin("CN8-11"), lcd.pin("GND"), [{ x: -3 }, { y: -9 }, { x: 39 }, { y: 12 }])
   },

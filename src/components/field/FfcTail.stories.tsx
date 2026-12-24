@@ -17,7 +17,7 @@ const defaults: Controls = { ...sampleDefaults, cableMm: 20, caption: "FFC", lab
 
 function Preview(args: Controls) {
   return <PartSample kind="FfcTail" title="Flat cable" size={ffcSize(args.cableMm)} args={args}>
-    {({ name, angle, tier, label }) => <FfcTail {...{ name, angle, tier, label }} length={args.cableMm} />}
+    {({ name, angle, tier, label }) => <FfcTail {...{ name, angle, tier, label }} cable={args.cableMm} />}
   </PartSample>
 }
 
@@ -27,7 +27,7 @@ const meta = preview.meta({
   parameters: { controls: controlsFor("FfcTail") },
   args: defaults,
   argTypes: {
-    cableMm: { name: "Cable length (mm)", control: millimetres(1, 200), description: "Measure the cable between the module and the contact plate." },
+    cableMm: { name: "Cable length (mm)", control: { ...millimetres(1, 200), step: .001 }, description: "Measure the cable between the module and the contact plate." },
     ...sampleControls("Turn the cable with its contact plate.", { min: 10, max: 300 }),
   },
 })
@@ -63,7 +63,7 @@ export const Lcd = meta.story({
     const y = (contacts[0].y + contacts[39].y) / 2
     return <PartSample kind="FfcTail" title="LCD flat cable" size={ffcSize(lcdCable)} args={{ ...defaults, showLabel: false, zoom: 100 }}>
       {({ name, tier }) => <>
-        <FfcTail name={name} tier={tier} length={lcdCable} />
+        <FfcTail name={name} tier={tier} cable={lcdCable} />
         <g transform={`translate(0 ${y})`}><PinHeader header={lcdHeader} grid={MM_PER_CELL} centered caption="" /></g>
       </>}
     </PartSample>

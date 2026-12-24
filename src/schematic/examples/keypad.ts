@@ -16,13 +16,10 @@ export const nucleoKeypad = example({
   projects: [{ ref: "U1", load: nucleoApp("keypad") }],
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
-    // The VCP pins stand either side of CN1; the terminal sits up and to the right, clear of
-    // the USB cable, so the two wires nest.
     const term = c.part("serial-terminal", { at: [31, -9], props: { baud: "115200" } })
     c.join(uart(u.pin("TX"), u.pin("RX")), uart(term.pin("TX"), term.pin("RX")), { tx: [{ y: -8 }], rx: [{ y: -6 }] })
-    // D7..D0 meet the keypad's header, which points down: nested L-shaped wires, none crossing.
-    const kp = c.part("keypad-4x4", { at: [37, 8] })
+    const kp = c.part("keypad-4x4", { at: [38, -14] })
     const matrix = [["D7", "R1"], ["D6", "R2"], ["D5", "R3"], ["D4", "R4"], ["D3", "C1"], ["D2", "C2"], ["D1", "C3"], ["D0", "C4"]] as const
-    matrix.forEach(([pin, line], k) => c.wire(u.pin(pin), kp.pin(line), [{ x: 38 + k }]))
+    for (const [pin, line] of matrix) c.wire(u.pin(pin), kp.pin(line))
   },
 })

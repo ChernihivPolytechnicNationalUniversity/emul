@@ -1,8 +1,8 @@
 import { type Tier } from "./detail.ts"
 import { rotatedSize } from "./part-label.ts"
+import { caseSizes } from "./part-standard.ts"
 
 export type LinkSize = { width: number; height: number }
-export type LinkKind = "selector" | "link" | "solder"
 export type ZeroMark = { angle: number; scale: number }
 
 type Paint = "ink" | "soft" | "edge" | "metal" | "lead" | "glint" | "shunt-body" | "paper" | "none"
@@ -30,13 +30,16 @@ function rounded(x: number, width: number, height: number, radius: number) {
   return `M${x-a+r} ${-b}h${width-2*r}q${r} 0 ${r} ${r}v${height-2*r}q0 ${r} ${-r} ${r}h${2*r-width}q${-r} 0 ${-r} ${-r}v${2*r-height}q0 ${-r} ${r} ${-r}Z`
 }
 
-const chipCentre = (right: boolean) => right ? .164 : -.164
+const selectorFootprint = { width: 4.15, height: 1.3 }
+const landPitch = 1.46 / selectorFootprint.width
+const chipCentre = (right: boolean) => (right ? .66 : -.66) / selectorFootprint.width
+const { "0603": resistor } = caseSizes.ChipResistor
+const selectorChip = { width: resistor.width / selectorFootprint.width, height: resistor.height / selectorFootprint.height, cap: .25 / selectorFootprint.width }
 
 export function zeroPrint(footprint: LinkSize, right: boolean | undefined, mark: ZeroMark) {
   const { width, height } = dimensions(footprint)
   if (!Number.isFinite(mark.angle) || !(mark.scale >= 25 && mark.scale <= 100)) throw new RangeError("Invalid zero marking")
-  const span = right === undefined ? .46 : .33
-  const depth = right === undefined ? .53 : .54
+  const [span, depth] = right === undefined ? [.46, .53] : [.23, .49]
   const box = rotatedSize(1, 1, mark.angle)
   const size = Math.min(width * span / box.width, height * depth / box.height) * mark.scale / 100
   return { size, x: right === undefined ? 0 : chipCentre(right) * width, angle: mark.angle }
@@ -52,9 +55,12 @@ export function selectorShapes(footprint: LinkSize, right: boolean, tier: Tier):
   }
   const full = tier === "full"
   const parts = [rect("frame", 0, w, h, .08 * u, full ? "soft" : "metal", "edge")]
-  if (full) for (const x of [-.328, 0, .328]) parts.push(rect("land", x * w, .24 * w, .76 * h, .045 * u, "metal", "lead"))
-  parts.push(rect("chip", offset * w, .59 * w, .69 * h, .045 * u, "ink", "lead"))
-  if (full) for (const end of [-.24, .24]) parts.push(rect("termination", (offset + end) * w, .1 * w, .71 * h, .018 * u, "metal", "edge"))
+  if (full) for (const x of [-landPitch, 0, landPitch]) parts.push(rect("land", x * w, .24 * w, .76 * h, .045 * u, "metal", "lead"))
+  const { width, height, cap } = selectorChip
+  parts.push(rect("chip", offset * w, width * w, height * h, .045 * u, "ink", "lead"))
+  if (full) for (const side of [-1, 1]) {
+    parts.push(rect("termination", (offset + side * (width - cap) / 2) * w, cap * w, (height + .02) * h, .018 * u, "metal", "edge"))
+  }
   return parts
 }
 

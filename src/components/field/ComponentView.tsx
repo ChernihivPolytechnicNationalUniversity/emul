@@ -13,12 +13,13 @@ import { SmdLed } from "./SmdLed"
 import { UsbConnector } from "./UsbConnector"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import type { DisplayFrame } from "@/sim/use-simulation"
-import { screenCanvas, type Screen } from "@/sim/screen"
+import type { Screen } from "@/sim/screen"
 import { useObjectDamage, useObjectLive, useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
 import type { LiveView } from "./live-view"
 import type { Tier } from "@/schematic/detail"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { withSettings } from "@/schematic/part-settings"
 import { faceOffset } from "@/schematic/boards/mirror"
 import type { BoardLayout } from "@/schematic/boards/model"
 import type { HeaderRotation } from "@/schematic/pin-header"
@@ -28,6 +29,7 @@ import { useBandedScale, useLivePaint, useLiveScale, useNamesReady } from "./boa
 import { lampsOf, usePartStates } from "./board/live-board"
 import { formatSI } from "@/sim/units"
 import { fixedText } from "./symbol-raster"
+import { paintDisplay, paintScreen } from "./glass-painter"
 import { GLOW_OPACITY, glowOf, HALO_OPACITY, visible } from "./led-glow"
 import { selectionOutline } from "./selection-geometry"
 import { bodyBounds } from "@/schematic/body"
@@ -254,7 +256,8 @@ function BoardView({ def, layout, ...view }: ComponentViewProps & { def: Compone
   const damage = useObjectDamage(sim, object.id)
   const running = useObjectLive(sim, object.id)
   const lamps = React.useMemo(() => (running ? lampsOf(sim, object.id) : undefined), [running, sim, object.id])
-  const states = usePartStates(parts, object.id)
+  const placed = usePartStates(parts, object.id)
+  const states = React.useMemo(() => withSettings(def, object.props, placed), [def, object.props, placed])
   const change = React.useCallback((id: string, state: PartState) => onPartChange(object.id, id, state), [onPartChange, object.id])
   const { rotation, mirror } = orientationOf(object)
   const offset = faceOffset(layout, mirror)
@@ -444,10 +447,6 @@ function Shape({
 }
 
 /**
- * A display panel: the frame the simulation composed, drawn on a canvas inside the SVG,
- * scaled by the backlight; the pointer on it is a touch with panel coordinates.
- */
-/**
  * An addressable LED: a square package with a round lens that takes the latched colour,
  * scaled up so a dim pixel still reads, with a halo as bright as its brightest channel.
  */
@@ -474,20 +473,8 @@ function Pixel({ part, g, color }: { part: Extract<PartDef, { type: "pixel" }>; 
 
 function DisplayPanel({ part, g, level, display, mirror, onChange }: { part: Extract<PartDef, { type: "display" }>; g: (v: number) => number; level: number; display: DisplayFrame | undefined; mirror: boolean; onChange?: (patch: PartState) => void }) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
-  const drawn = React.useRef(-1)
   React.useEffect(() => {
-    const c = canvas.current
-    if (!c) return
-    const ctx = c.getContext("2d")
-    if (!ctx) return
-    if (!display || !display.frame) {
-      if (drawn.current !== -1) ctx.clearRect(0, 0, c.width, c.height)
-      drawn.current = -1
-      return
-    }
-    if (display.seq === drawn.current) return
-    drawn.current = display.seq
-    ctx.putImageData(new ImageData(display.frame as unknown as Uint8ClampedArray<ArrayBuffer>, display.width, display.height), 0, 0)
+    if (canvas.current) paintDisplay(canvas.current, display)
   }, [display])
   // Panel pixel under the pointer. Measured through the component's SVG: Chrome reports a
   // canvas inside a scaled foreignObject at its unscaled size, so its own rect is useless.
@@ -536,74 +523,16 @@ function DisplayPanel({ part, g, level, display, mirror, onChange }: { part: Ext
  */
 function ScreenGlass({ part, g, screen, backlight }: { part: Extract<PartDef, { type: "screen" }>; g: (v: number) => number; screen: Screen | undefined; backlight: number }) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
-  const width = screen ? screenCanvas(screen).width : 1
-  const height = screen ? screenCanvas(screen).height : 1
   React.useEffect(() => {
-    const c = canvas.current
-    const ctx = c?.getContext("2d")
-    if (!c || !ctx) return
-    if (!screen) {
-      ctx.clearRect(0, 0, c.width, c.height)
-      return
-    }
-    const img = ctx.createImageData(width, height)
-    // The backlight's level (as the eye sees it) moves the colours from unlit to lit.
-    const k = screen.unlit ? glowOf(backlight) : 1
-    const mix = (lit: string, unlit: string | undefined) => {
-      const a = parseColor(lit)
-      if (!unlit || k >= 1) return a
-      const b = parseColor(unlit)
-      return [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k] as [number, number, number]
-    }
-    const glass = mix(screen.glass, screen.unlit?.glass)
-    const ink = mix(screen.ink, screen.unlit?.ink)
-    const data = img.data
-    for (let i = 0; i < data.length; i += 4) {
-      data[i] = glass[0]
-      data[i + 1] = glass[1]
-      data[i + 2] = glass[2]
-      data[i + 3] = 255
-    }
-    const rowInk = Array.from({ length: screen.height }, (_, y) => {
-      const band = screen.bands?.filter((b) => b.from <= y).at(-1)
-      return band ? parseColor(band.ink) : ink
-    })
-    const cw = screen.cell?.w ?? screen.width
-    const ch = screen.cell?.h ?? screen.height
-    for (let y = 0; y < screen.height; y++) {
-      const py = y + Math.floor(y / ch) * (screen.cell ? 1 : 0)
-      for (let x = 0; x < screen.width; x++) {
-        const v = screen.dots[y * screen.width + x] / 255
-        if (!v) continue
-        const px = x + Math.floor(x / cw) * (screen.cell ? 1 : 0)
-        const o = (py * width + px) * 4
-        const c = rowInk[y]
-        data[o] = glass[0] + (c[0] - glass[0]) * v
-        data[o + 1] = glass[1] + (c[1] - glass[1]) * v
-        data[o + 2] = glass[2] + (c[2] - glass[2]) * v
-      }
-    }
-    ctx.putImageData(img, 0, 0)
-  }, [screen, width, height, backlight])
+    if (canvas.current) paintScreen(canvas.current, screen, backlight)
+  }, [screen, backlight])
   return (
     <foreignObject x={g(part.x)} y={g(part.y)} width={g(part.w)} height={g(part.h)} pointerEvents="none">
       <div className="h-full w-full bg-neutral-900">
-        <canvas ref={canvas} width={width} height={height} className="block h-full w-full" style={{ imageRendering: "pixelated" }} />
+        <canvas ref={canvas} className="block h-full w-full" style={{ imageRendering: "pixelated" }} />
       </div>
     </foreignObject>
   )
-}
-
-const colorCache = new Map<string, [number, number, number]>()
-
-/** "#rrggbb" → its channels (the screens' colours are always given this way). */
-function parseColor(css: string): [number, number, number] {
-  const known = colorCache.get(css)
-  if (known) return known
-  const n = Number.parseInt(css.slice(1), 16)
-  const rgb: [number, number, number] = [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]
-  colorCache.set(css, rgb)
-  return rgb
 }
 
 const STATUS_TONE: Record<PartStatus["tone"], { box: string; text: string; bar: string }> = {
@@ -819,6 +748,8 @@ export function Part({
   if (part.type === "sound") return level ? <SoundArcs cx={cx} cy={cy} g={g} level={level} /> : null
 
   if (part.type === "screen") return <ScreenGlass part={part} g={g} screen={screen} backlight={level ?? 0} />
+
+  if (part.type === "trimmer") return null
 
   if (part.type === "horn") return <Horn part={part} g={g} angle={angle} />
 

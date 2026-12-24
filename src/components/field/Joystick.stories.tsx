@@ -8,7 +8,7 @@ import preview from "../../../.storybook/preview"
 import { Joystick, type JoystickProps } from "./Joystick"
 import { joystickAxes, joystickLegend, joystickTrace, joystickWidth, rotatedContact, type JoystickContact, type JoystickDirection, type JoystickRotation } from "./joystick-input"
 import { contactTrace, openContacts, openDefaults } from "./joystick-open746"
-import { detailControl, turnControl } from "./label-controls"
+import { detailControl, labelPlacement, turnControl } from "./label-controls"
 
 type Controls = {
   direction: JoystickDirection
@@ -17,7 +17,7 @@ type Controls = {
   rotation: JoystickRotation
   arrows: boolean
   showLabels: boolean
-  labelSizeMm: number
+  labelSize: number
   labelGap: number
   upLabel: string
   rightLabel: string
@@ -35,7 +35,7 @@ const marking = (contact: JoystickContact) => contact === "center" ? "CTR" : joy
 const localContact = (direction: JoystickDirection, rotation: JoystickRotation) => direction === "neutral" ? direction : rotatedContact(direction, -rotation)
 const defaults: Controls = {
   direction: "neutral", capDiameterMm: 3.2, centerRadiusMm: 2,
-  rotation: 0, arrows: true, showLabels: true, labelSizeMm: 2.32, labelGap: 0,
+  rotation: 0, arrows: true, showLabels: true, labelSize: 2.32, labelGap: 0,
   upLabel: "A", rightLabel: "B", leftLabel: "C", downLabel: "D",
   bounce: true, bounceMs: 6, cycle: 1, zoom: 100, tier: "auto",
 }
@@ -97,7 +97,7 @@ type Example = Controls & {
 }
 
 function WorkingStick({
-  direction, capDiameterMm, centerRadiusMm, rotation, arrows, showLabels, labelSizeMm, labelGap, upLabel, rightLabel, leftLabel, downLabel,
+  direction, capDiameterMm, centerRadiusMm, rotation, arrows, showLabels, labelSize, labelGap, upLabel, rightLabel, leftLabel, downLabel,
   bounce, bounceMs, cycle, zoom, tier: detail, trace, connection,
 }: Example) {
   const [pose, setPose] = useState(direction)
@@ -111,7 +111,7 @@ function WorkingStick({
     if (next !== "neutral") select(next)
   }
   const stick = <Sample value={pose} tier={tier} size={fieldSize(zoom)} capDiameter={capDiameterMm} centerRadius={centerRadiusMm}
-          angle={rotation} arrows={arrows} showLabels={showLabels} labelSize={labelSizeMm} labelGap={labelGap} labels={legends} onChange={act} />
+          angle={rotation} arrows={arrows} showLabels={showLabels} labelSize={labelSize} labelGap={labelGap} labels={legends} onChange={act} />
   if (!trace && !connection) return stick
   return <div className="mx-auto flex w-[min(48rem,calc(100vw-2rem))] max-w-full flex-wrap items-center justify-center gap-x-8 gap-y-4 bg-card p-3 text-xs text-card-foreground">
     <figure className="grid min-w-64 max-w-full justify-items-center gap-2 text-center">
@@ -138,7 +138,7 @@ function WorkingStick({
 
 function Preview(args: Controls) {
   return <WorkingStick key={args.direction + args.rotation} {...args} direction={localContact(args.direction, args.rotation)}
-    labelSizeMm={args.showLabels ? Math.max(1.2, Math.min(3.2, args.labelSizeMm)) : defaults.labelSizeMm}
+    labelSize={args.showLabels ? Math.max(.25, Math.min(5, args.labelSize)) : defaults.labelSize}
     capDiameterMm={Math.max(2, Math.min(4, args.capDiameterMm))} centerRadiusMm={Math.max(1, Math.min(3, args.centerRadiusMm))}
     zoom={Math.max(10, Math.min(140, args.zoom))} />
 }
@@ -156,15 +156,15 @@ const meta = preview.meta({
     arrows: { name: "Show arrows", description: "Show the direction markers at full detail.", control: "boolean" },
     showLabels: { name: "Show labels", description: "Show the four contact names at full detail.", control: "boolean" },
     labelGap: { name: "Label gap (mm)", if: { arg: "showLabels" }, description: "Move all four names away from the centre.", control: { type: "number", min: 0, max: 10, step: .05 } },
-    labelSizeMm: { if: { arg: "showLabels" }, name: "Label size (mm)", description: "Set the font size of direction labels.", control: { type: "number", min: 1.2, max: 3.2, step: .01 } },
-    upLabel: { if: { arg: "showLabels" }, name: "Up label", description: "Name the top contact before rotation.", control: "text" },
-    rightLabel: { if: { arg: "showLabels" }, name: "Right label", description: "Name the right contact before rotation.", control: "text" },
-    leftLabel: { if: { arg: "showLabels" }, name: "Left label", description: "Name the left contact before rotation.", control: "text" },
-    downLabel: { if: { arg: "showLabels" }, name: "Down label", description: "Name the bottom contact before rotation.", control: "text" },
+    labelSize: { if: { arg: "showLabels" }, name: "Label size (mm)", description: "Set the height of the letters.", control: labelPlacement.labelSize.control },
+    upLabel: { type: "string", if: { arg: "showLabels" }, name: "Up label", description: "Name the top contact before rotation.", control: "text" },
+    rightLabel: { type: "string", if: { arg: "showLabels" }, name: "Right label", description: "Name the right contact before rotation.", control: "text" },
+    leftLabel: { type: "string", if: { arg: "showLabels" }, name: "Left label", description: "Name the left contact before rotation.", control: "text" },
+    downLabel: { type: "string", if: { arg: "showLabels" }, name: "Down label", description: "Name the bottom contact before rotation.", control: "text" },
     bounce: { table: { disable: true } },
     bounceMs: { table: { disable: true } },
     cycle: { table: { disable: true } },
-    zoom: { name: "Field zoom (%)", description: "Resize the joystick on the field grid.", control: { type: "range", min: 10, max: 140, step: 1 } },
+    zoom: { type: "number", name: "Field zoom (%)", description: "Resize the joystick on the field grid.", control: { type: "range", min: 10, max: 140, step: 1 } },
     tier: detailControl,
   },
 })

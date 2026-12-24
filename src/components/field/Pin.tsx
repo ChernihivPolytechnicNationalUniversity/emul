@@ -51,9 +51,12 @@ export function Pin({
       textAnchor={placement.anchor} dy={X_CENTRED}
       transform={placement.angle ? `rotate(${placement.angle} ${x + origin.x * grid} ${y + origin.y * grid})` : undefined}
       className={cn("pointer-events-none stroke-none font-mono", kind === "nc" ? "fill-muted-foreground" : "fill-foreground")}>
-      {secondaryLabel ? label + " " : label}
-      {secondaryLabel && <tspan data-secondary-label="" x={x + origin.x * grid} dy={grid * labelSize * LABEL_LINE_HEIGHT}
-        fontSize={grid * labelSize * SECONDARY_LABEL_SCALE}>{secondaryLabel}</tspan>}
+      {label}
+      {secondaryLabel && <>
+        <tspan fontSize={0}> </tspan>
+        <tspan data-secondary-label="" x={x + origin.x * grid} dy={grid * labelSize * LABEL_LINE_HEIGHT}
+          fontSize={grid * labelSize * SECONDARY_LABEL_SCALE}>{secondaryLabel}</tspan>
+      </>}
     </text>}
     {selected !== undefined && <circle cx={x} cy={y} r={grid*.36} fill="none" strokeWidth={1.5} vectorEffect="non-scaling-stroke"
       className={selected ? "stroke-foreground" : "stroke-transparent group-focus-visible/pin:stroke-foreground"} />}

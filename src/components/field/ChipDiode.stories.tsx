@@ -15,7 +15,7 @@ export const Playground = meta.story(stories.playground)
 export const Polarity = meta.story(stories.comparison([
   ["Netduino D1", {}],
   ["Cathode on left", { angle: 0 }],
-  ["Uno D1", { width: 5.3, height: 3.6, first: "M7", second: "" }],
+  ["Uno D1", { first: "M7", second: "" }],
 ]))
 
 export const Zoom = meta.story(stories.zoom)

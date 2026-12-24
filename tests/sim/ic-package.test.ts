@@ -2,16 +2,20 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { IcPackage } from "@/components/field/IcPackage"
-import { icBanks, icPackageExamples, icPackagePitch, icPackageTier, icPackageSize, icPackagePrint, type IcPackageSpec } from "@/schematic/ic-package"
+import { icBanks, icBumps, icIndex, icLayouts, icPackageExamples, icPackagePitch, icPackageTier, icPackageSize, icPackagePrint, type IcPackageSpec } from "@/schematic/ic-package"
+import { rowSpan } from "@/schematic/lead-rows"
 
 const reference = [
-  ["Black Pill U1", "Leadless", 48, 7.6, 7.6],
-  ["Core746I U1", "Four sides", 176, 26.6, 26.6],
+  ["Black Pill U1", "Leadless", 48, 7, 7],
+  ["Core746I U1", "Four sides", 176, 26, 26],
   ["Netduino U5", "Two sides", 28, 10.2, 7.8],
-  ["Uno ZU4", "DIP socket", 28, 35.5, 6.4],
-  ["Uno U1", "SOT-223", 3, 6.5, 6.8],
-  ["Netduino U1", "DPAK", 3, 6.6, 9.6],
+  ["Nucleo U6", "Leadless two sides", 6, 3, 3],
+  ["Discovery U8", "Bumps", 11, 1.44, 1.94],
+  ["Uno ZU4", "DIP socket", 28, 34.67, 7.24],
+  ["Uno U1", "SOT-223", 3, 6.5, 7],
+  ["Netduino U1", "DPAK", 3, 6.54, 9.91],
 ] as const
+const undotted = ["SOT-223", "DPAK"]
 
 const draw = (part: IcPackageSpec, tier: "full" | "simple" | "silhouette") => renderToStaticMarkup(createElement(IcPackage, {
   part, tier, name: "U1", angle: 135, mirror: true,
@@ -20,14 +24,19 @@ const draw = (part: IcPackageSpec, tier: "full" | "simple" | "silhouette") => re
 }))
 
 describe("physical packages in the eight-board inventory", () => {
+  it("has one example of every layout", () => {
+    expect(reference.map(([, layout]) => layout).toSorted()).toEqual([...icLayouts].toSorted())
+    expect(Object.keys(icPackageExamples).toSorted()).toEqual(reference.map(([id]) => id).toSorted())
+  })
+
   it.each(reference)("%s retains the terminal count, projected envelope and pin-one mark", (id, layout, pins, width, height) => {
     const part = icPackageExamples[id]
     expect.soft(part).toMatchObject({ layout, width, height, pins })
     const svg = draw(part, "full")
     expect.soft(svg).toContain(`data-pins="${pins}"`)
-    expect.soft(svg.match(/data-feature="lead"/g)).toHaveLength(id === "Core746I U1" ? 64 : pins)
+    expect.soft(svg.match(/data-feature="lead"/g) ?? []).toHaveLength(layout === "Bumps" ? 0 : id === "Core746I U1" ? 64 : pins)
     expect.soft(svg.match(/data-feature="case"/g)).toHaveLength(1)
-    expect.soft(svg.match(/data-feature="index"/g)).toHaveLength(1)
+    expect.soft(svg.match(/data-feature="index"/g) ?? []).toHaveLength(undotted.includes(layout) ? 0 : 1)
     expect.soft(svg.match(/data-feature="print"/g)).toHaveLength(2)
     expect.soft(svg.match(/data-feature="label"/g)).toHaveLength(1)
     expect.soft(svg).toContain("A&lt;")
@@ -44,14 +53,14 @@ describe("physical packages in the eight-board inventory", () => {
     }
   })
 
-  it("keeps all four rows centred over their original span with room for a pixel between Core746I strokes at 25%", () => {
+  it("spreads sixteen strokes over the 21.5 mm of 44 real leads, with room for a pixel between them on Core746I at 25%", () => {
     const part = icPackageExamples["Core746I U1"]
     const rows = icBanks(part)
     expect.soft(rows.map(row => row.angle)).toEqual([0, 90, 180, 270])
     for (const row of rows) {
       expect.soft(row.count).toBe(16)
-      expect.soft(row.pitch * row.count).toBeCloseTo(26.6 * .62)
-      expect.soft(row.edge).toBe(13.3)
+      expect.soft((row.count - 1) * row.pitch).toBeCloseTo(43 * .5)
+      expect.soft(row.edge).toBe(13)
     }
     const leads = [...draw(part, "full").matchAll(/data-feature="lead" x="([^"]+)" y="[^"]+" width="([^"]+)"/g)]
     const [first, second, last] = [leads[0], leads[1], leads[15]]
@@ -75,17 +84,38 @@ describe("physical packages in the eight-board inventory", () => {
     }
   })
 
-  it("resolves separate strokes on Black Pill down to 43% and Core746I down to 21%", () => {
-    for (const [name, zoom] of [["Black Pill U1", 43], ["Core746I U1", 21]] as const) {
+  it("resolves separate strokes on Black Pill down to 43% and Core746I down to 15%", () => {
+    for (const [name, zoom] of [["Black Pill U1", 43], ["Core746I U1", 15]] as const) {
       expect.soft(icPackageTier(icPackageExamples[name], zoom * .24 / 2.54)).toBe("full")
       expect.soft(icPackageTier(icPackageExamples[name], (zoom - 1) * .24 / 2.54)).toBe("simple")
     }
   })
 
-  it("fits the Uno socket and keeps the CAD 2.54 mm pitch", () => {
+  it("fits the Uno chip into the outline of a 3M 4800 socket and keeps the CAD 2.54 mm pitch", () => {
     const part = icPackageExamples["Uno ZU4"]
     expect.soft(icPackagePitch(part)).toBe(2.54)
-    expect.soft(icPackageSize(part)).toEqual({ width: 36, height: 9.1 })
+    expect.soft(icPackageSize(part)).toEqual({ width: expect.closeTo(35.43), height: expect.closeTo(10.16) })
+  })
+
+  it("puts the dot over the missing bump A1 of the Discovery flip chip and eleven bumps 0.5 mm apart in the other places", () => {
+    const part = icPackageExamples["Discovery U8"]
+    const { pitch, bumps } = icBumps(part)
+    const places = bumps.map(({ x, y }) => [x / pitch + 1, y / pitch + 1.5].map(at => +at.toFixed(6)))
+    expect.soft(pitch).toBe(.5)
+    expect.soft(places).toEqual([[1, 0], [2, 0], ...[1, 2, 3].flatMap(row => [0, 1, 2].map(column => [column, row]))])
+    const dot = icIndex(part)!
+    expect.soft([dot.x + part.width / 2, dot.y + part.height / 2, dot.r].map(at => +at.toFixed(3))).toEqual([.24, .192, .11])
+    expect.soft(Math.hypot(dot.x + pitch, dot.y + 1.5 * pitch)).toBeLessThan(dot.r)
+    for (const { x, y } of bumps) {
+      expect.soft(Math.abs(x) + .29 * pitch).toBeLessThan(part.width / 2)
+      expect.soft(Math.abs(y) + .29 * pitch).toBeLessThan(part.height / 2)
+    }
+  })
+
+  it("keeps the rows of the Nucleo DFN on two opposite edges, inside the case", () => {
+    const rows = icBanks(icPackageExamples["Nucleo U6"])
+    expect.soft(rows.map(({ angle, count, edge }) => [angle, count, edge])).toEqual([[0, 3, 1.5], [180, 3, 1.5]])
+    for (const row of rows) expect.soft(rowSpan(row)).toBeLessThan(3)
   })
 
   it("fits rotated and displaced print in its own inset", () => {

@@ -1,6 +1,6 @@
 # Trimmer
 
-[Field / Controls / Trimmer](../src/components/field/Trimmer.stories.tsx) draws a small open SMD trimmer with a cross slot. Drag the slot, click on either half, or use the keyboard. The [geometry](../src/schematic/trimmer.ts) and [renderer](../src/components/field/Trimmer.tsx) take the wiper position from 0 to 100% and report whole percent. The part has no resistance of its own.
+[Field / Controls / Trimmer](../src/components/field/Trimmer.stories.tsx) draws a small open SMD trimmer with a cross slot. Drag the slot, click on either half, or use the keyboard. The [geometry](../src/schematic/trimmer.ts) and [renderer](../src/components/field/Trimmer.tsx) take the wiper position from 0 to 100% and report whole percent. The part has no resistance of its own. On a board it stands for one property of the module: the definition says which position a value gives and which value a position gives.
 
 | Package | Body in mm | Travel | Source |
 |---|---|---|---|

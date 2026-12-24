@@ -2,7 +2,7 @@ import { partTier, type CellDetailed, type Tier } from "@/schematic/detail"
 import { useState, type ReactNode } from "react"
 import type { LinkSize } from "@/schematic/fixed-link"
 import { GRID } from "@/schematic/grid"
-import { partLayout, rotatedSize } from "@/schematic/part-label"
+import { partLayout, rotatedSize, signedTurn } from "@/schematic/part-label"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { externalLabel, type LabelControls } from "./label-controls"
 import type { FixedLinkProps } from "./FixedLink"
@@ -12,17 +12,17 @@ import { ZeroOhmLink } from "./ZeroOhmLink"
 import { ZeroOhmSelector } from "./ZeroOhmSelector"
 
 type Common = LinkSize & {
-  caption: string
   angle: number
   initial: boolean
 } & LabelControls & {
+  caption: string
   zoom: number
   tier: "auto" | Tier
 }
 
 export type ResistorControls = Common & { showZero: boolean; printAngle: number; printScale: number }
 export type SelectorControls = ResistorControls & { mirror: boolean }
-export type SolderControls = Common & { mirror: boolean; pads: 2 | 3 }
+export type SolderControls = Common & { pads: 2 | 3; mirror: boolean }
 
 type FootprintProps = {
   kind: Extract<CellDetailed, "ZeroOhmSelector" | "ZeroOhmLink" | "SolderBridge">
@@ -49,7 +49,7 @@ function Footprint({ kind, settings, children }: FootprintProps) {
   </svg>
 }
 
-const zero = (args: ResistorControls) => args.showZero ? { angle: args.printAngle, scale: args.printScale } : undefined
+const zero = (args: ResistorControls) => args.showZero ? { angle: signedTurn(args.printAngle - args.angle), scale: args.printScale } : undefined
 
 export function ZeroOhmSelectorPreview(args: SelectorControls) {
   return <Footprint key={String(args.initial)} kind="ZeroOhmSelector" settings={args}>

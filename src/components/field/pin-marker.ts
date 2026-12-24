@@ -34,19 +34,18 @@ export function ncCross(x: number, y: number, grid: number) {
   return `M${x-d} ${y-d}L${x+d} ${y+d}M${x-d} ${y+d}L${x+d} ${y-d}`
 }
 
-// Keep package terminals visible like board headers. Only real sockets affect routing and docking.
-const keepsMarker = (def: ComponentDef | undefined) => !!(def?.pinsAreSockets || def?.ic)
+const hasPhysicalContacts = (def: ComponentDef | undefined) => !!(def?.pinsAreSockets || def?.ic || def?.assembly)
 
 export const isWireNode = (def: ComponentDef | undefined, kind: PinKind) => kind === "node" && def?.id === "junction"
 
 export const hollowMarkerHidden = (def: ComponentDef | undefined, kind: PinKind, connected: boolean, contact: boolean) =>
-  (connected || contact) && kind !== "nc" && kind !== "node" && !keepsMarker(def)
+  (connected || contact) && kind !== "nc" && kind !== "node" && !hasPhysicalContacts(def)
 
 export type PinMarker = { radiusCells: number; fill?: string; stroke?: string; className: string; strokeWidth: number }
 
 export function pinMarker(def: ComponentDef | undefined, kind: PinKind, live: boolean, touching: boolean, color: string | undefined): PinMarker | null {
   if (hollowMarkerHidden(def, kind, live, touching)) return null
-  const contact = touching && !!keepsMarker(def)
+  const contact = touching && hasPhysicalContacts(def)
   const solid = (contact || isWireNode(def, kind)) && kind !== "nc"
   const filled = !!color && solid
   return {

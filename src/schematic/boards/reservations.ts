@@ -118,6 +118,7 @@ const drawings: Record<string,Record<string,Drawing>> = {
     JP4: { shapes:shunt }, JP5: { shapes:shunt }, JP6: { shapes:shunt }, JP7: { shapes:shunt },
     CN14: { shapes:ethernet },
   },
+  "usb-i2c-spi-ch341a": { MODE: header(3,1), V3: header(3,1) },
   "open746i-c": {
     "core:P1": header(10,2,true),
     "base:P14": { shapes:[rect(black,0,32,100,68),rect(dark,.8,35,99.2,65)],sockets:{ columns:20,rows:2,inset:.01,depth:.3 } },

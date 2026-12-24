@@ -4,20 +4,27 @@ import { bodyCentre, orientationOf, type Rect } from "@/schematic/geometry"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { faceOffset } from "@/schematic/boards/mirror"
 import type { HeaderRotation } from "@/schematic/pin-header"
+import { withSettings } from "@/schematic/part-settings"
 import { getDef } from "@/schematic/registry"
 import type { PartState, PlacedObject } from "@/schematic/types"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import type { Lamps } from "@/components/field/smd-led-detail"
 import { BoardFace } from "./BoardFace"
+import type { LiveFeed } from "@/components/field/live-feed"
 import { partStatesOf } from "./live-board"
 
 export type BoardPicture = { image: CanvasImageSource; at: Rect }
-export type LiveBoards = { parts: Record<string, PartState>; lampsOf: (objectId: string) => Lamps | undefined }
+export type LiveBoards = { parts: Record<string, PartState>; lampsOf: (objectId: string) => LiveFeed | undefined }
 
 const painted = [
   "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "vector-effect",
   "opacity", "color", "display", "visibility", "filter", "clip-path", "mix-blend-mode",
 ] as const
+
+function paintedStyle(node: SVGElement): string {
+  const style = getComputedStyle(node)
+  const names = node.style.transform ? [...painted, "transform"] : painted
+  return names.map((name) => `${name}:${style.getPropertyValue(name)}`).join(";")
+}
 
 async function embedded(href: string): Promise<string> {
   if (href.startsWith("data:")) return href
@@ -71,9 +78,18 @@ async function shapesOf(svg: SVGSVGElement): Promise<HTMLImageElement> {
   const nodes = svg.querySelectorAll<SVGElement>("*")
   const copies = copy.querySelectorAll<SVGElement>("*")
   nodes.forEach((node, i) => {
-    const style = getComputedStyle(node)
     copies[i].removeAttribute("class")
-    copies[i].setAttribute("style", painted.map((name) => `${name}:${style.getPropertyValue(name)}`).join(";"))
+    copies[i].setAttribute("style", paintedStyle(node))
+  })
+  const glasses = copy.querySelectorAll("canvas")
+  svg.querySelectorAll("canvas").forEach((canvas, i) => {
+    const slot = glasses[i].closest("foreignObject")!
+    const picture = document.createElementNS("http://www.w3.org/2000/svg", "image")
+    for (const side of ["x", "y", "width", "height"]) picture.setAttribute(side, slot.getAttribute(side)!)
+    picture.setAttribute("preserveAspectRatio", "none")
+    picture.setAttribute("opacity", getComputedStyle(canvas).opacity)
+    picture.setAttribute("href", canvas.toDataURL())
+    slot.replaceWith(picture)
   })
   copy.querySelectorAll("text").forEach((text) => text.remove())
   await Promise.all([...copy.querySelectorAll("image")].map(async (image) => image.setAttribute("href", await embedded(image.getAttribute("href") ?? ""))))
@@ -117,7 +133,7 @@ export class StagedBoard {
     flushSync(() => root.render(
       <svg xmlns="http://www.w3.org/2000/svg">
         <g transform={`translate(${object.x + centre.x * grid} ${object.y + centre.y * grid}) rotate(${rotation}) translate(${(-def.width * grid) / 2} ${(-def.height * grid) / 2}) scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
-          <BoardFace focus layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={(grid * pixels) / MM_PER_CELL} states={partStatesOf(parts, object.id)} lamps={lampsOf(object.id)} />
+          <BoardFace focus layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={(grid * pixels) / MM_PER_CELL} states={withSettings(def, object.props, partStatesOf(parts, object.id))} lamps={lampsOf(object.id)} />
         </g>
       </svg>,
     ))
@@ -125,6 +141,7 @@ export class StagedBoard {
   }
 
   async paint(pixels: number): Promise<BoardPicture> {
+    await document.fonts.ready
     const { x, y, w, h } = this.at
     const [width, height] = [Math.ceil(w * pixels), Math.ceil(h * pixels)]
     const at = { x, y, w: width / pixels, h: height / pixels }

@@ -6,18 +6,18 @@ import { PartShapes } from "./PartShapes"
 
 type Props = {
   name: string
-  length: number
+  cable: number
   tier: Tier
   angle?: number
   label?: PartLabelSpec
 }
 
-export function FfcTail({ name, length, tier, angle = 0, label }: Props) {
-  const size = ffcSize(length)
+export function FfcTail({ name, cable, tier, angle = 0, label }: Props) {
+  const size = ffcSize(cable)
   const { print } = partLayout(size.width, size.height, angle, tier === "full" ? label : undefined)
   return <>
     <g data-ffc-tail="" data-tier={tier} role="img" aria-label={name} transform={`rotate(${angle})`}>
-      <PartShapes shapes={ffcShapes(length, tier)} />
+      <PartShapes shapes={ffcShapes(cable, tier)} />
     </g>
     <PartLabel print={print} />
   </>

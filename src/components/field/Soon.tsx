@@ -1,3 +1,4 @@
+import { circlePath } from "./selection-geometry"
 import { CENTRED } from "./text-baseline"
 import { soonBounds, soonLayout, type SoonArea, type SoonColor, type SoonShape, type SoonSockets } from "../../schematic/soon"
 
@@ -54,7 +55,7 @@ function Sockets({ layout, sockets }: { layout: Layout; sockets: SoonSockets }) 
   const holes = Array.from({ length:columns*rows },(_,i) => {
     const x = (i%columns-(columns-1)/2)*dx
     const y = (Math.floor(i/columns)-(rows-1)/2)*dy
-    return `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`
+    return circlePath(x,y,r)
   }).join("")
   return <path data-sockets={columns*rows} d={holes} fill="var(--background)" stroke={ink} strokeOpacity={.6} strokeWidth={step*.095} />
 }

@@ -8,7 +8,7 @@ const fixture = () => ({
     { ref: "J2", kind: "PinHeader", x: 55.88, y: 30.48 },
     { ref: "J4", kind: "PinHeader", x: 30.48, y: 67.31 },
     { ref: "IC3", kind: "IcPackage", x: 30, y: 35, width: 8, height: 8, pins: 32, layout: "Four sides", angle: 45 },
-    { ref: "SW1", kind: "PushButton", x: 30, y: 52, bind: "RESET", package: "Nano" },
+    { ref: "SW1", kind: "PushButton", x: 30, y: 52, bind: "RESET", package: "4 × 2.5, cap Ø 1.9" },
     { ref: "J3", kind: "UsbConnector", x: 30, y: 5, bind: "USB" },
     ...[["L","yellow"], ["PWR","green"], ["RXLED","red"], ["TXLED","green"]].map(([bind,color],i) => ({ ref: bind, kind: "SmdLed", x: 20 + 4*i, y: 24, bind, color, length: 1.8 })),
     { ref: "VCP-RX", kind: "Pin", x: 35.56, y: 2.54, bind: "VCP-RX" },

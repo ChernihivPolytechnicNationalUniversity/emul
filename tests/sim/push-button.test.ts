@@ -4,7 +4,20 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { PushButton } from "@/components/field/PushButton"
 import { partLayout, rotatedSize } from "@/schematic/part-label"
-import { buttonPackages, buttonPrint, buttonShapes, buttonWidth } from "@/schematic/push-button"
+import { buttonPackages, buttonPrint, buttonShapes, buttonWidth, type PushButtonPackage } from "@/schematic/push-button"
+
+function nameFaults(packages: Record<string, PushButtonPackage>) {
+  const seen = new Set<string>()
+  return Object.entries(packages).flatMap(([name, part]) => {
+    const { width, height, capWidth, capHeight, form } = part
+    const cap = form === "round" && capWidth === capHeight ? `Ø ${capWidth}` : `${capWidth} × ${capHeight}`
+    const expected = `${width} × ${height}, cap ${cap}`
+    const drawing = JSON.stringify(part)
+    const repeated = seen.has(drawing)
+    seen.add(drawing)
+    return [...name === expected ? [] : [`${name} should be ${expected}`], ...repeated ? [`${name} repeats a switch`] : []]
+  })
+}
 
 describe("PushButton", () => {
   it("keeps body size, actuator size and lead count independent", () => {
@@ -20,6 +33,15 @@ describe("PushButton", () => {
       [4.5, 4.5, 3.1, 3.1, 4, "round"],
       [6, 6, 3.6, 3.6, 4, "round"],
       [6, 3.5, 2.65, 1.5, 2, "rectangular"],
+    ])
+  })
+
+  it("names each case by its body and cap, and lists no switch twice", () => {
+    expect(nameFaults(buttonPackages)).toEqual([])
+    const round = { width: 6, height: 6, capWidth: 3.5, capHeight: 3.5, leads: 4, form: "round" } as const
+    expect(nameFaults({ Uno: round })).toEqual(["Uno should be 6 × 6, cap Ø 3.5"])
+    expect(nameFaults({ "6 × 6, cap Ø 3.5": round, "6 × 6, cap Ø 3.5 ": round })).toEqual([
+      "6 × 6, cap Ø 3.5  should be 6 × 6, cap Ø 3.5", "6 × 6, cap Ø 3.5  repeats a switch",
     ])
   })
 
@@ -54,7 +76,7 @@ describe("PushButton", () => {
   it("separates the ground pad from the four switch leads and shows drills only on through-hole mounts", () => {
     for (const mount of ["SMD", "Through-hole"] as const) {
       for (const leads of [2, 4, 5] as const) {
-        const part = { ...buttonPackages.Uno, mount, leads, form: "slotted" as const }
+        const part = { ...buttonPackages["6 × 6, cap Ø 3.1"], mount, leads, form: "slotted" as const }
         const shapes = buttonShapes(part, "full", false)
         const features = (role: string) => shapes.filter(shape => shape.role === role)
         expect.soft(features("lead")).toHaveLength(Math.min(leads, 4))
@@ -71,7 +93,7 @@ describe("PushButton", () => {
   })
 
   it("fits two rotated lines on the actuator and scales them with the press", () => {
-    const part = buttonPackages.Core746I
+    const part = buttonPackages["6 × 3.5, cap 2.65 × 1.5"]
     for (const angle of [0, 45, 90, 180, 310]) {
       const mark = { first: "ENTER", second: "A", angle, scale: 100 }
       const { size } = buttonPrint(part, mark, false)
@@ -104,14 +126,14 @@ describe("PushButton", () => {
 
   it("rejects nonphysical cases, invalid terminal counts and oversized actuators", () => {
     for (const invalid of [{ width: 0 }, { height: NaN }, { capWidth: Infinity }, { capHeight: 0 }, { leads: 3 }, { capWidth: 7 }]) {
-      const part = { ...buttonPackages.Uno, ...invalid } as typeof buttonPackages.Uno
+      const part = { ...buttonPackages["6 × 6, cap Ø 3.1"], ...invalid } as typeof buttonPackages["6 × 6, cap Ø 3.1"]
       expect.soft(() => buttonShapes(part, "full", false)).toThrow(RangeError)
     }
   })
 })
 
 it("keeps the offset print inside the rotated actuator and rejects an unregistered cap colour", () => {
-  const part = buttonPackages.Discovery
+  const part = buttonPackages["6 × 6, cap Ø 4.35"]
   for (const angle of [0, 31, 90, 225]) {
     const mark = { first: "USER", second: "B1", angle, scale: 50, x: 100, y: -100 }
     const rest = buttonPrint(part, mark, false)

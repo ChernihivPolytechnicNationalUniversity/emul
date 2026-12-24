@@ -171,7 +171,7 @@ export const netduinoPlus2: ComponentDef = boardDef(layout, {
   icon: BoardIcon,
   prefix: "U",
   headers: Object.fromEntries(Object.entries(netduinoRows).map(([ref, ids]) => [ref, horizontal(ids)])),
-  soon: ["RJ45 · network side", "MicroSD card", "J7 Mini JTAG"],
+  soon: ["RJ45 network side", "MicroSD card", "J7 Mini JTAG"],
   pins,
   parts,
   model,

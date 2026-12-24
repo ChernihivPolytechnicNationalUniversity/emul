@@ -6,7 +6,7 @@ import { open746ic } from "@/schematic/components/open746i-c"
 import { GRID } from "@/schematic/grid"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { partLayout } from "@/schematic/part-label"
-import { slideCases, slidePackages, slideStops, type SlideCase } from "@/schematic/slide-switch"
+import { slideCases, slideStops, type SlideCase } from "@/schematic/slide-switch"
 import { positionCount, switchPosition } from "@/schematic/switch-position"
 import preview from "../../../.storybook/preview"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
@@ -23,7 +23,7 @@ type Controls = SlideCase & {
   zoom: number
   tier: Tier | "auto"
 }
-const defaults: Controls = { ...slideCases.DP3T, ...labelDefaults, package: "DP3T", position: "C", caption: "SW1", angle: -90, mirror: false, zoom: 100, tier: "auto" }
+const defaults: Controls = { package: "DP3T", ...slideCases.DP3T, ...labelDefaults, position: "C", caption: "SW1", angle: -90, mirror: false, zoom: 100, tier: "auto" }
 const custom = { arg: "package", eq: "Custom" } as const
 const dimension = { type: "number", min: .3, max: 60, step: .01 } as const
 
@@ -100,17 +100,17 @@ export const Playground = meta.story({
 })
 
 const signals: Record<string, string[]> = { S2: ["U5V", "5VDC"], BOOT: ["FLASH", "SYSTEM"] }
+const boardSwitches = { S2: "DPDT", BOOT: "DPDT", SW1: "DP3T" } as const
 const examples = { controls: { disable: true } }
 
 export const Packages = meta.story({
   parameters: examples,
   render: () => <div className="flex flex-wrap items-center justify-center gap-6 text-xs">
-    {Object.keys(slidePackages).map(key => {
-      const { positions } = slidePackages[key as keyof typeof slidePackages]
+    {Object.entries(boardSwitches).map(([key, name]) => {
       const model = open746ic.parts!.find(p => p.id === key)!
       if (model.type !== "switch") throw new Error(key)
       const position = slideStops[switchPosition(model.initial ?? {}, positionCount(model))]
-      const args: Controls = { ...defaults, package: positions === 3 ? "DP3T" : "DPDT", position, angle: key === "BOOT" ? 0 : -90, caption: key === "BOOT" ? "S1" : key, showLabel: false }
+      const args: Controls = { ...defaults, package: name, position, angle: key === "BOOT" ? 0 : -90, caption: key === "BOOT" ? "S1" : key, showLabel: false }
       return <Interactive key={key} args={args} names={model.positions ?? signals[key]} />
     })}
   </div>,

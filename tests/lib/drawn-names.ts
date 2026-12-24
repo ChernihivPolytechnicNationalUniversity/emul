@@ -52,7 +52,7 @@ export function namesOf(id: string): ReadonlyMap<string, readonly DrawnName[]> {
     const origin = p.x / MM_PER_CELL - (1 + (header.rows.length - 1) * (header.rowPitch ?? 1)) / 2
     let [table, cell, owners]: [number, number, string[]] = [0, 0, []]
     const markup = renderToStaticMarkup(createElement(PinHeader, { header, grid: 1, centered: true, placement: "Side" }))
-    for (const [, tag, , text] of markup.matchAll(/<(g|text)\b[^>]*>(([^<]*)<\/text>)?/g).map((m) => [m[0], m[0].slice(0, m[0].indexOf(">")), m[1], m[3]] as const)) {
+    for (const [, tag, , text] of [...markup.matchAll(/<(g|text)\b[^>]*>(([^<]*)<\/text>)?/g)].map((m) => [m[0], m[0].slice(0, m[0].indexOf(">")), m[1], m[3]] as const)) {
       if (attribute(tag, "data-table")) table = shift(tag)
       const [pin, cells] = [attribute(tag, "data-pin"), attribute(tag, "data-cell")]
       if (pin) [owners, table, cell] = [[pin], 0, 0]

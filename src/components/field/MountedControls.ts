@@ -1,9 +1,9 @@
 import { type Tier } from "@/schematic/detail"
-import { crystalForms, type CrystalForm, type MountedColor, type MountedName } from "@/schematic/mounted-part"
+import { crystalForms, hasDirection, inductorCores, type CrystalForm, type InductorCore, type MountedColor, type MountedName } from "@/schematic/mounted-part"
 import { printScale } from "@/schematic/part-label"
 import { casesOf } from "@/schematic/part-standard"
 import { caseControl, caseName, caseNames, whenCustom } from "./case-controls"
-import { angleControl, detailControl, labelDefaults, labelPlacement, labelText, labelToggle, signedAngle, type LabelControls } from "./label-controls"
+import { angleControl, detailControl, halfDegrees, labelDefaults, labelPlacement, labelText, labelToggle, signedAngle, type LabelControls } from "./label-controls"
 
 export type MountedSettings = LabelControls & {
   package?: string
@@ -11,6 +11,7 @@ export type MountedSettings = LabelControls & {
   height?: number
   pins?: number
   form?: CrystalForm
+  core?: InductorCore
   color: MountedColor
   angle: number
   mirror: boolean
@@ -29,10 +30,10 @@ export type MountedSettings = LabelControls & {
 export type MountedSample = Pick<MountedSettings, "width" | "caption" | "zoom" | "labelSize"> & Partial<Omit<MountedSettings, "printAngle">>
 
 export function mountedDefaults(sample: MountedSample): MountedSettings {
-  const { width, height, pins, form, color = "Auto", angle = 0, mirror = false, first = "", second = "" } = sample
+  const { width, height, pins, form, core, color = "Auto", angle = 0, mirror = false, first = "", second = "" } = sample
   return {
-    width, ...(height != null && { height }), ...(pins && { pins }), ...(form && { form }), color, angle: signedAngle(angle), mirror,
-    showPrint: !!(first || second), first, second, printX: 0, printY: 0, printScale, printAngle: signedAngle(-angle),
+    width, ...(height != null && { height }), ...(pins && { pins }), ...(form && { form }), ...(core && { core }), color, angle: signedAngle(angle), mirror,
+    showPrint: !!(first || second), first, second, printX: 0, printY: 0, printScale, printAngle: 0,
     ...labelDefaults, showLabel: false, labelSize: sample.labelSize, caption: sample.caption, zoom: sample.zoom, tier: "auto",
   }
 }
@@ -43,7 +44,7 @@ const limits = {
   width: dimension, height: dimension, angle: angleControl, printX: shift, printY: shift, printAngle: angleControl,
   printScale: { type: "range", min: 25, max: 100, step: 1 },
   labelSize: labelPlacement.labelSize.control, gap: labelPlacement.gap.control,
-  offset: labelPlacement.offset.control, labelAngle: labelPlacement.labelAngle.control,
+  offset: labelPlacement.offset.control,
   zoom: { type: "range", min: 10, max: 1600, step: 1 },
 } as const
 
@@ -73,9 +74,6 @@ export function mountedSettings(name: MountedName, args: MountedSettings, defaul
   return data
 }
 
-const symmetric = new Set<MountedName>([
-  "ChipResistor", "ChipCapacitor", "ResistorArray", "FerriteBead", "Inductor", "Fuse", "EsdSuppressor", "Varistor", "Transistor",
-])
 const printing = { arg: "showPrint" }
 const references = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => prefix + (i + 1))
 const captionCodes = [
@@ -101,16 +99,19 @@ export function mountedControls(name: MountedName) {
     ...(name === "Crystal" && { form: {
       ...free, name: "Housing", options: crystalForms, control: "select" as const, description: "Match the seam and contacts to the package.",
     } }),
+    ...(name === "Inductor" && { core: {
+      name: "Core", options: inductorCores, control: "inline-radio" as const, description: "Show the round core of a wound inductor or leave the block plain.",
+    } }),
     color: { name: "Case colour", options: ["Auto", "Ink", "Silver", "Ivory"], control: "select", description: "Use the original finish or choose a neutral surface." },
-    angle: { name: "Angle (°)", control: angleControl, description: "Turn the case and its print together." },
-    ...(!symmetric.has(name) && { mirror: { name: "Mirror", control: "boolean" as const, description: "Reflect the body before rotation. The letters stay readable." } }),
+    angle: { name: "Angle (°)", control: name === "ChipCapacitor" || name === "ChipResistor" ? halfDegrees : angleControl, description: "Turn the case. The print stays readable, as on a board." },
+    ...(hasDirection(name) && { mirror: { name: "Mirror", control: "boolean" as const, description: "Reflect the body before rotation. The letters stay readable." } }),
     showPrint: { name: "Show print", control: "boolean", description: "Hide both lines and keep their settings." },
-    first: { name: "First line", control: "text", if: printing, mapping: { "8 dot 000": "8.000", "1 dot 0": "1.0" }, description: "Print up to 28 characters on the case." },
-    second: { name: "Second line", control: "text", if: printing, description: "Fit another line of up to 28 characters below the first." },
+    first: { name: "First line", control: "text", if: printing, mapping: { "8 dot 000": "8.000", "1 dot 0": "1.0" }, description: "Print on the case. Long text shrinks to fit." },
+    second: { name: "Second line", control: "text", if: printing, description: "Add another line below the first." },
     printX: { name: "Print X (%)", control: shift, if: printing, description: "Shift the print horizontally within the case." },
     printY: { name: "Print Y (%)", control: shift, if: printing, description: "Shift the print vertically within the case." },
     printScale: { name: "Print scale (%)", control: limits.printScale, if: printing, description: "Scale both lines inside the print area." },
-    printAngle: { name: "Print angle (°)", control: angleControl, if: printing, description: "Turn the marking relative to the case." },
+    printAngle: { name: "Print angle (°)", control: angleControl, if: printing, description: "Turn the marking away from its readable position." },
     showLabel: labelToggle, ...labelPlacement, caption: { ...labelText, mapping: captions },
     zoom: { name: "Field zoom (%)", control: limits.zoom, description: "Scale the part and its board label together." },
     tier: detailControl,

@@ -250,7 +250,7 @@ export const stm32f4Discovery: ComponentDef = boardDef(layout, {
     P1: vertical(count(1, 49, 2), count(2, 50, 2)),
     P2: vertical(count(1, 49, 2), count(2, 50, 2)),
   },
-  soon: ["ST-LINK/V2 · SWD", "CN3 ST-LINK/DISCOVERY", "CN4 audio output", "U9 microphone", "SB1", "JP2 GND", "JP3 GND"],
+  soon: ["ST-LINK/V2 with SWD", "CN3 ST-LINK/DISCOVERY", "CN4 audio output", "U9 microphone", "SB1", "JP2 GND", "JP3 GND"],
   pins,
   parts,
   model,

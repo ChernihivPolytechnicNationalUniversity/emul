@@ -8,13 +8,14 @@ import { marks, unoGrounds } from "@/schematic/boards/uno-print"
 const meta = preview.meta({
   title: "Field/Boards/BoardText",
   component: BoardText,
-  args: { showText: true, text: "DIGITAL", textSize: 2, inverse: true, ...printDefaults },
+  args: { showText: true, text: "DIGITAL", textSize: 2, anchor: "middle", inverse: true, ...printDefaults },
   argTypes: {
     showText: { name: "Show text", description: "Hide or restore the lettering and its plate together.", control: "boolean" },
     text: { name: "Text", if: { arg: "showText" }, description: "Write a caption for the board.", control: "text" },
-    textSize: { name: "Text size (mm)", if: { arg: "showText" }, description: "Resize the text and its backing together.", control: { type: "range", min: .25, max: 5, step: .05 } },
+    textSize: { name: "Text size (mm)", if: { arg: "showText" }, description: "Resize the text and its backing together.", control: { type: "range", min: .5, max: 10, step: .01 } },
+    anchor: { name: "Align text", if: { arg: "showText" }, description: "Choose which end of the text stays at its position.", options: ["start", "middle", "end"], control: "inline-radio" },
     inverse: { name: "Show plate", if: { arg: "showText" }, description: "Put a solid background behind the letters, as on the Uno GND labels.", control: "boolean" },
-    ...printControls,
+    ...printControls("showText"),
   },
 })
 

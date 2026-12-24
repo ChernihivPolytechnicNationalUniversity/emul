@@ -1,7 +1,8 @@
 import type { Point } from "./oriented-box.ts"
 
-const parameters: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, A: 7, Z: 0 }
+const parameters: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, Q: 4, A: 7, Z: 0 }
 const arcSteps = 8
+const curveSteps = 8
 
 function arcPoints(from: Point, to: Point, radius: number, large: boolean, clockwise: boolean): Point[] {
   const dx = to.x - from.x, dy = to.y - from.y
@@ -20,13 +21,23 @@ function arcPoints(from: Point, to: Point, radius: number, large: boolean, clock
   })
 }
 
+function curvePoints(from: Point, control: Point, to: Point): Point[] {
+  return Array.from({ length: curveSteps }, (_, i) => {
+    const t = (i + 1) / curveSteps, left = 1 - t
+    return {
+      x: left * left * from.x + 2 * left * t * control.x + t * t * to.x,
+      y: left * left * from.y + 2 * left * t * control.y + t * t * to.y,
+    }
+  })
+}
+
 export const outlinePoints = (path: string): Point[] => outlinePieces(path).flat()
 
 export function outlinePieces(path: string): Point[][] {
   const pieces: Point[][] = []
   let at = { x: 0, y: 0 }
   let start = at
-  for (const [, letter, rest] of path.matchAll(/([a-z])([^a-z]*)/gi)) {
+  for (const [, letter, rest] of path.matchAll(/([a-df-z])((?:[^a-z]|e(?=[-+]?\d))*)/gi)) {
     const command = letter.toUpperCase()
     const count = parameters[command]
     if (count === undefined) throw new Error("Unsupported outline command " + letter)
@@ -45,6 +56,9 @@ export function outlinePieces(path: string): Point[][] {
       if (command === "A") {
         if (args[0] !== args[1]) throw new Error("Only circular arcs are supported")
         points.push(...arcPoints(at, to, args[0], args[3] === 1, args[4] === 1))
+      } else if (command === "Q") {
+        const control = { x: args[0] + (relative ? at.x : 0), y: args[1] + (relative ? at.y : 0) }
+        points.push(...curvePoints(at, control, to))
       } else points.push(to)
       at = to
       if (command === "M" && !i) start = to

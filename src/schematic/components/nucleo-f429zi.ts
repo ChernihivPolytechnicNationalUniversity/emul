@@ -300,7 +300,7 @@ export const nucleoF429zi: ComponentDef = boardDef(layout, {
     CN10: vertical(count(1, 33, 2), count(2, 34, 2)),
   },
   soon: [
-    "ST-LINK/V2-1 · SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source · LD6", "JP5 IDD", "CN14 Ethernet",
+    "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "CN14 Ethernet",
     "JP4 OTG", "JP6", "JP7",
   ],
   pins,

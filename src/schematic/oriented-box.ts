@@ -1,14 +1,37 @@
-export type OrientedBox = { x: number; y: number; width: number; height: number; angle: number }
+export type OrientedBox = { x: number; y: number; width: number; height: number; angle: number; round?: true }
 export type Point = { x: number; y: number }
 
-export function boxCorners({ x, y, width, height, angle }: OrientedBox): Point[] {
+export function turnedBy(angle: number, about: Point = { x: 0, y: 0 }) {
   const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180)
-  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({
-    x: x + (i * width * c - j * height * s) / 2, y: y + (i * width * s + j * height * c) / 2,
-  }))
+  return ({ x, y }: Point): Point => ({ x: about.x + (x * c - y * s), y: about.y + (x * s + y * c) })
 }
 
-export function penetration(a: OrientedBox, b: OrientedBox) {
+export function boxCorners({ x, y, width, height, angle }: OrientedBox): Point[] {
+  const at = turnedBy(angle, { x, y })
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => at({ x: i * width / 2, y: j * height / 2 }))
+}
+
+const circleSides = 48
+
+export function boxOutline(box: OrientedBox): Point[] {
+  if (!box.round) return boxCorners(box)
+  return Array.from({ length: circleSides }, (_, i) => {
+    const turn = 2 * Math.PI * i / circleSides
+    return { x: box.x + box.width / 2 * Math.cos(turn), y: box.y + box.width / 2 * Math.sin(turn) }
+  })
+}
+
+function outsideBox(p: Point, { x, y, width, height, angle }: OrientedBox) {
+  const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180)
+  const across = Math.abs((p.x - x) * c + (p.y - y) * s) - width / 2
+  const along = Math.abs((p.y - y) * c - (p.x - x) * s) - height / 2
+  return Math.hypot(Math.max(across, 0), Math.max(along, 0)) + Math.min(Math.max(across, along), 0)
+}
+
+export function penetration(a: OrientedBox, b: OrientedBox): number {
+  if (a.round && b.round) return (a.width + b.width) / 2 - Math.hypot(a.x - b.x, a.y - b.y)
+  if (a.round) return a.width / 2 - outsideBox(a, b)
+  if (b.round) return penetration(b, a)
   const first = boxCorners(a), second = boxCorners(b)
   return Math.min(...[a.angle, a.angle + 90, b.angle, b.angle + 90].map(angle => {
     const x = Math.cos(angle * Math.PI / 180), y = Math.sin(angle * Math.PI / 180)
@@ -57,7 +80,15 @@ function crossingDepth(a: Point, b: Point, width: number, height: number) {
 
 const contourStep = .05
 
+function inkInCircle(pieces: readonly (readonly Point[])[], circle: OrientedBox) {
+  const edges = pieces.flatMap(piece => piece.map((a, i) => [a, piece[(i + 1) % piece.length]] as const))
+  const covered = pieces.filter(piece => outsideBy(circle, piece) < 0).length % 2 === 1
+  if (covered) return circle.width / 2
+  return Math.max(0, circle.width / 2 - Math.min(...edges.map(([a, b]) => segmentDistance(circle, a, b))))
+}
+
 export function inkInside(pieces: readonly (readonly Point[])[], box: OrientedBox) {
+  if (box.round) return inkInCircle(pieces, box)
   const c = Math.cos(box.angle * Math.PI / 180), s = Math.sin(box.angle * Math.PI / 180)
   const local = pieces.map(piece => piece.map(p => ({ x: (p.x - box.x) * c + (p.y - box.y) * s, y: (p.y - box.y) * c - (p.x - box.x) * s })))
   const edges = local.flatMap(piece => piece.map((a, i) => [a, piece[(i + 1) % piece.length]] as const))
@@ -67,7 +98,7 @@ export function inkInside(pieces: readonly (readonly Point[])[], box: OrientedBo
 }
 
 export function overhang(box: OrientedBox, contour: readonly Point[]) {
-  const corners = boxCorners(box)
+  const corners = boxOutline(box)
   return Math.max(...corners.flatMap((a, i) => {
     const b = corners[(i + 1) % corners.length]
     const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / sampleStep))

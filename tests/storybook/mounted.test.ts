@@ -1,8 +1,9 @@
+import { layouts } from "../../src/schematic/boards/layouts"
 import { chromium, type Browser, type Page } from "playwright"
 import ts from "typescript"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { entries, openPage, visit } from "./library"
-import { revealMountedFields } from "./review"
+import { revealPartFields } from "./review"
 import { signedAngle } from "@/components/field/label-controls"
 import { mountedNames } from "@/schematic/mounted-part"
 
@@ -37,7 +38,7 @@ it("updates the native Canvas source when the development server sends only stor
   const preview = docs.locator(".ref-preview")
   await preview.locator(".docblock-code-toggle").click()
   const code = preview.locator("pre").first()
-  await expect.poll(() => code.innerText()).toContain("angle={90}")
+  await expect.poll(() => code.innerText()).toContain("angle={-90}")
   const original = await code.innerText()
   await page.evaluate(() => {
     type Channel = { emit: (event: string, ...args: unknown[]) => void }
@@ -68,14 +69,16 @@ it("keeps numeric body codes and dotted references intact in links from the boar
 })
 
 for (const { id, title } of parts) {
-  it(`${title} opens every printed example upright on screen`, async () => {
+  it(`${title} prints every example level or from bottom to top`, async () => {
     const stories = entries.filter(entry => entry.title === title && entry.type === "story")
-    expect(stories).toHaveLength(3)
+    expect(stories).toHaveLength(title.endsWith("/Inductor") ? 4 : 3)
     for (const story of stories) {
       const root = await visit(page, story.id)
       const lines = await root.locator("[data-feature=print]").evaluateAll(nodes => nodes.map(node => {
         const { a, b, c, d } = (node as SVGTextElement).getScreenCTM()!
-        return { text: node.textContent, upright: a > 0 && d > 0 && Math.abs(b / a) < 1e-5 && Math.abs(c / d) < 1e-5 }
+        const level = a > 0 && d > 0 && Math.abs(b / a) < 1e-5 && Math.abs(c / d) < 1e-5
+        const upwards = b < 0 && c > 0 && Math.abs(a / b) < 1e-5 && Math.abs(d / c) < 1e-5
+        return { text: node.textContent, upright: level || upwards }
       }))
       if (story.id === "field-protection-fuse--playground") expect(lines.map(line => line.text)).toEqual(["F"])
       expect.soft(lines.filter(line => !line.upright), story.id).toEqual([])
@@ -99,7 +102,7 @@ for (const { id, title } of parts) {
     if (name === "Accelerometer" || name === "Transformer") expect(initial).not.toContain("pins={")
     else if (pins) expect(initial).toContain(`pins={${pins}}`)
     if (name === "Crystal") expect(initial).toContain("SMD metal")
-    await revealMountedFields(root)
+    await revealPartFields(root)
     const marking = 'S1"<B&{C}'
     await field("first").fill(marking)
     await field("caption").fill("REF42")
@@ -129,7 +132,7 @@ for (const { id, title } of parts) {
     expect(await body.getAttribute("data-tier")).toBe("full")
     expect(await preview.locator("button,[tabindex],[data-pin]").and(preview.locator("svg *")).count()).toBe(0)
     expect(await caption.count()).toBe(0)
-    await revealMountedFields(root)
+    await revealPartFields(root)
     await field("first").fill("P1")
     await field("second").fill("47")
     await field("caption").fill("U2")
@@ -138,10 +141,11 @@ for (const { id, title } of parts) {
       const { a, b } = (node as SVGTextElement).getScreenCTM()!
       return Math.atan2(b, a) * 180 / Math.PI
     })
-    expect(await angle()).toBeCloseTo(0)
+    const upright = Math.round(await angle())
+    expect([0, -90].map(turn => turn + 0)).toContain(upright + 0)
     const relative = Number(await field("printAngle").inputValue())
     await field("printAngle").fill(String(signedAngle(relative + 37)))
-    await expect.poll(angle).toBeCloseTo(37)
+    await expect.poll(angle).toBeCloseTo(upright + 37)
     await expect.poll(() => caption.allTextContents()).toEqual(["U2"])
     await field("showPrint").press("Space")
     await expect.poll(() => stamp.count()).toBe(0)
@@ -168,18 +172,21 @@ it("Netduino R4, R14 and Uno RN1 keep the correct numbers of leads and body code
   expect(rows).toEqual([["Netduino R4", 8, undefined], ["Netduino R14", 4, undefined], ["Uno RN1", 8, "103"]])
 })
 
-for (const [id, counts] of [
-  ["passives-resistorarray", [8, 4, 8]],
-  ["semiconductors-transistor", [3, 6, 3]],
+for (const [id, counts, indexed] of [
+  ["passives-resistorarray", [8, 4, 8], []],
+  ["semiconductors-transistor", [3, 6, 3], [6]],
 ] as const) {
-  it(`${id} changes both the package count and the visible terminals`, async () => {
+  it(`${id} changes the lead count of a custom case and marks pin one only on a six-lead transistor`, async () => {
     const root = await visit(page, "field-" + id + "--docs")
     const part = root.locator("[data-mounted-part]")
+    await revealPartFields(root)
     for (const count of counts) {
-      await root.getByRole("radio", { name: String(count), exact: true }).check()
+      const choice = root.getByRole("radio", { name: String(count), exact: true })
+      await choice.click()
       await expect.poll(() => part.locator("[data-feature=lead]").count()).toBe(count)
+      await expect.poll(() => choice.isChecked()).toBe(true)
       expect(await part.getAttribute("data-pins")).toBe(String(count))
-      expect(await part.locator("[data-feature=index]").count()).toBe(1)
+      expect(await part.locator("[data-feature=index]").count()).toBe((indexed as readonly number[]).includes(count) ? 1 : 0)
     }
   })
 }
@@ -212,7 +219,7 @@ for (const [id, side] of [
       return [dx, dy].map(offset => Math.sign(Math.round(offset)) + 0)
     })
     if (id === "passives-polarisedcapacitor") {
-      await expect.poll(direction).toEqual([0, -1])
+      await expect.poll(direction).toEqual([0, 1])
       await field("showPrint").press("Space")
       await field("first").fill("1")
       await expect.poll(() => root.locator("[data-feature=print]").count()).toBe(1)
@@ -255,14 +262,34 @@ it("Discovery U5 retains fourteen contacts and one index through reflection and 
     expect(await subject.getAttribute("data-pins")).toBe("14")
     expect(await subject.locator("[data-feature=index]").count()).toBe(tier === "full" ? 1 : 0)
     expect(await subject.locator("g[transform^=rotate]").evaluateAll(banks =>
-      banks.map(bank => bank.querySelectorAll("[data-feature=lead]").length))).toEqual(tier === "full" ? [7, 7] : [])
+      banks.map(bank => bank.querySelectorAll("[data-feature=lead]").length))).toEqual(tier === "full" ? [1, 6, 1, 6] : [])
   }
 })
 
-it("the same crystal page retains Uno's oval can, Netduino's marked case and the ceramic resonator", async () => {
+it("the crystal samples match the parts on the boards", async () => {
+  const root = await visit(page, "field-timing-crystal--packages")
+  const boards = { Netduino: "netduino-plus-2", Uno: "arduino-uno", H405: "olimex-stm32-h405" } as const
+  const drawn = await root.locator("figure").evaluateAll(figures => figures.map(figure => ({
+    title: figure.querySelector("figcaption")!.textContent!,
+    form: figure.querySelector("[data-form]")!.getAttribute("data-form"),
+    print: [...figure.querySelectorAll("[data-feature=print]")].map(node => node.textContent),
+  })))
+  const underside = ["H405 Q2"]
+  for (const { title, form, print } of drawn) {
+    const [board, ref] = title.split(" ") as [keyof typeof boards, string]
+    const part = layouts[boards[board]].parts.find(part => part.ref === ref)
+    if (underside.includes(title)) {
+      expect.soft(part, title + " sits under the board").toBeUndefined()
+      continue
+    }
+    expect.soft({ title, form, print }).toEqual({ title, form: part?.kind === "Crystal" && part.form, print: part?.kind === "Crystal" && part.print ? [part.print.first] : [] })
+  }
+})
+
+it("the crystal page draws each board's own housing and print", async () => {
   const root = await visit(page, "field-timing-crystal--packages")
   const samples = root.locator("figure")
-  expect(await samples.locator("figcaption").allTextContents()).toEqual(["Netduino Y1", "Uno Y1", "Uno Y2", "H405 Q2"])
+  expect(await samples.locator("figcaption").allTextContents()).toEqual(["Netduino Y1", "Uno Y1", "H405 Q1", "Uno Y2", "H405 Q2"])
   expect(await samples.locator("[data-form]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-form"))))
     .toEqual(["SMD metal", "Metal", "Metal with leads", "Ceramic", "Cylindrical"])
   expect(await samples.locator("[data-feature=print]").allTextContents()).toEqual(["250", "8.000"])

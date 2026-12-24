@@ -18,7 +18,7 @@ type PartName = typeof sharedParts[keyof typeof sharedParts][number]
 type PartPolicy = {
   status: "approved" | "candidate" | "temporary"
   requires?: readonly PartName[]
-  only?: string
+  only?: { board: string; ref: string }
 }
 
 export const partPolicies: Record<PartName, PartPolicy> = {
@@ -32,7 +32,7 @@ export const partPolicies: Record<PartName, PartPolicy> = {
   Pin: { status: "approved" },
   PinHeader: { status: "approved", requires: ["Pin"] },
   DcConnector: { status: "approved" },
-  TemporaryRibbon: { status: "temporary", only: "base:P15", requires: ["Pin"] },
+  TemporaryRibbon: { status: "temporary", only: { board: "open746i-c",ref: "base:P15" }, requires: ["Pin"] },
   UsbConnector: { status: "approved" },
   Joystick: { status: "approved" },
   PushButton: { status: "approved" },
@@ -58,16 +58,16 @@ export const partPolicies: Record<PartName, PartPolicy> = {
   Accelerometer: { status: "approved" },
   Crystal: { status: "approved" },
   BicolourLed: { status: "approved" },
-  AddressableLed: { status: "candidate" },
-  DisplayPanel: { status: "candidate" },
-  UltrasonicTransducer: { status: "candidate" },
-  FfcTail: { status: "candidate" },
-  InstrumentCase: { status: "candidate" },
-  Membrane: { status: "candidate" },
-  MembraneKey: { status: "candidate" },
-  PushEncoder: { status: "candidate" },
-  SealedProbe: { status: "candidate" },
-  Trimmer: { status: "candidate" },
+  AddressableLed: { status: "approved" },
+  DisplayPanel: { status: "approved" },
+  UltrasonicTransducer: { status: "approved" },
+  FfcTail: { status: "approved" },
+  InstrumentCase: { status: "approved" },
+  Membrane: { status: "approved" },
+  MembraneKey: { status: "approved" },
+  PushEncoder: { status: "approved" },
+  SealedProbe: { status: "approved" },
+  Trimmer: { status: "approved" },
   SmdLed: { status: "approved" },
 }
 
@@ -76,7 +76,7 @@ export function partPolicy(name: string): PartPolicy | undefined {
 }
 
 export const assemblyNames = ["ModuleAssembly", "BoardAssembly"] as const
-export type AssemblyName = typeof assemblyNames[number]
+type AssemblyName = typeof assemblyNames[number]
 
 export const fieldGroups = {
   ...sharedParts,

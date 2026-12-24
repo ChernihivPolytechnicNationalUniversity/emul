@@ -1,0 +1,101 @@
+import type { BoardLayout } from "../../src/schematic/boards/model"
+import { sourceFor } from "../../src/schematic/boards/model"
+import { markingWords, printOf, wordsBesideTheMarking } from "./print-evidence"
+
+type PartPrints = Readonly<Record<string,Readonly<Record<string,string>>>>
+
+export const partPrints: PartPrints = {
+  "arduino-uno": {
+    ICSP: "ICSP", D1: "M7", F1: "8", PC1: "47 | 25V", PC2: "47 | 25V", RESET: "RESET", "RESET-EN": "RST EN", RN1: "103", RN2: "102", RN3: "220",
+    RN4: "102", ZU4: "ATMEGA328P U", L: "L", ON: "ON", RX: "RX", TX: "TX",
+  },
+  "arduino-nano": {
+    IC3: "M328P", SW1: "RESET", L: "L", PWR: "ON", RX: "RX", TX: "TX",
+  },
+  "weact-blackpill": {
+    D1: "KL3", KEY: "KEY", SW2: "BOOT0", SW3: "NRST", U1: "STM32F411CEU6", Y2: "25.000", D2: "C13", D3: "PWR",
+    "U1 of weact-blackpill-f401ce": "STM32F401CEU6", "U1 of weact-blackpill-f401cc": "STM32F401CCU6",
+  },
+  "stm32f4-discovery": {
+    P1: "P1", P2: "P2", B1: "User", B2: "Reset", R21: "0", R22: "0", R25: "0", R26: "0", R27: "0", R46: "0", R48: "0", R50: "0", R55: "0", R59: "0",
+    R65: "0", U4: "STM32F4", U5: "302D", U6: "2141", U7: "CIRRUS | 43L22CNZ", X2: "8.000N1L", LD2: "LD2", LD3: "LD3", LD4: "LD4", LD5: "LD5",
+    LD6: "LD6", LD7: "LD7", LD8: "LD8",
+  },
+  "nucleo-f429zi": {
+    B1: "USER", B2: "RESET", R37: "0", R38: "0", SB2: "0", SB3: "0", SB4: "0", SB5: "0", SB6: "0", SB7: "0", SB12: "0", SB13: "0", U8: "STM32F429ZIT6",
+    U9: "LAN8742A", U11: "KMS-1102NL", LD1: "LD1", LD2: "LD2", LD3: "LD3", LD7: "LD7", LD8: "LD8",
+  },
+  "olimex-stm32-h405": {
+    JTAG: "JTAG", BUT: "BUT", Q1: "8.000", R1: "153", R9: "391", R12: "105", R15: "333", R28: "333", R29: "223", RESET: "RESET", U1: "STM32F405RGT6",
+    USBP_E: "USBP_E", PWR: "PWR", STAT: "STAT",
+  },
+  "netduino-plus-2": {
+    J2: "Digital I/O", J5: "Analog In", J6: "Power", C25: "100R10", D1: "MCC | SS15", F1: "F", Q2: "MAY", Q3: "MAY", Q4: "TR42", Q5: "TK5", Q6: "TK5",
+    R3: "1.0", SW1: "BTN", T1: "Pulse | HX1198NL", U1: "269-5G", U2: "FS06", U3: "C25A", U4: "STM32F405 | RGT6", U5: "ENC28J60 | -I/SS", Y1: "250",
+    D2: "PWR", D3: "LED", D7: "ACT",
+  },
+  "open746i-c": {
+    "base:P1": "SPI | SPI2 | SPI1", "base:P2": "USART3", "base:P3": "QUADSPI", "base:P4": "I2C | I2C1 | I2C4", "base:P5": "I2S | I2S3 | I2S2",
+    "base:P6": "SDMMC", "base:P7": "CAN1", "base:P8": "CAN2", "base:P9": "SAI1 | SAI1_A | SAI1_B", "base:P10": "ULPI", "base:P11": "ETH | 1 | 2",
+    "base:P12": "8BIT FMC", "base:P13": "DCMI", "base:P22–P24": "3.3V | GND | 5V", "base:CN2": "POWER", "base:CN3": "AIN", "base:CN5": "ICSP",
+    "base:U1": "CP2102", "core:U1": "STM32F746IGT6", "base:JMP1": "0", "base:R1": "472", "base:R2": "103", "base:R3": "102", "base:R4": "102",
+    "base:R5": "103", "base:R6": "103", "base:PWRLED.R1": "102", "base:USERLED.R1": "102", "base:USERLED.R2": "102", "base:USERLED.R3": "102",
+    "base:USERLED.R4": "102", "core:MCU.R1": "103", "core:PWRLED.R1": "102", "core:VBUSLED.R1": "102", "base:R9": "0", "base:H6": "0", "base:H7": "0",
+    "base:H8": "0", "base:H9": "0", "base:H10": "0", "base:H11": "0", "base:H12": "0", "base:POW_LED1": "PWR", "base:D2": "RXD", "base:D1": "TXD",
+    "base:USERLED1": "LED1", "base:USERLED2": "LED2", "base:USERLED3": "LED3", "base:USERLED4": "LED4", "core:POW_LED1": "PWR LED",
+    "core:VBUS_LED1": "VBUS LED", "base:JMP2.1-2": "USART1 JMP | PA9 | TXD", "base:JMP2.3-4": "PA10 | RXD", "base:JMP2.5-6": "PA11 | CTS",
+    "base:JMP2.7-8": "PA12 | RTS", "base:JMP3.1-2": "LED JMP | PB6 | LED1", "base:JMP3.3-4": "PB7 | LED2", "base:JMP3.5-6": "PH4 | LED3",
+    "base:JMP3.7-8": "PI8 | LED4", "base:JMP4.1-2": "KEY JMP | A | PG2", "base:JMP4.3-4": "B | PG3", "base:JMP4.5-6": "C | PD4",
+    "base:JMP4.7-8": "D | PD5", "base:JMP4.9-10": "CTR | PI11", "base:JMP5": "PB8 | PB9 | A5 | A4 | PF6 | PF7", "base:JMP6.1-2": "WAKEUP | PA0",
+    "core:POWER JMP": "3.3V | 3.3V | VBAT | VREF+", "base:RESET": "RESET", "base:K1": "WAKEUP", "core:RESET": "RESET",
+  },
+  "keypad-4x4": {
+    K11: "1", K12: "2", K13: "3", K14: "A", K21: "4", K22: "5", K23: "6", K24: "B", K31: "7", K32: "8", K33: "9", K34: "C", K41: "*", K42: "0",
+    K43: "#", K44: "D",
+  },
+  "logic-analyser-8ch": {
+    CASE: "CH0 | CH1 | CH2 | CH3 | CH4 | CH5 | CH6 | CH7 | GND | GND | Logic Analyzer | 8CH 24MHz",
+  },
+  "lx-lcbst": {
+    L1: "100", D1: "SS34", U1: "MT3608", U2: "TP4056", U3: "DW03",
+  },
+  "rcwl-1601": {
+    J1: "SCL | Rx | Tx | SDA",
+  },
+  "us-100": {
+    Y1: "3.200",
+  },
+  "usb-i2c-spi-ch341a": {
+    U1: "WCH | CH341A", U3: "AMS1117 | 3.3", Y1: "12.000",
+  },
+  "usb-uart-ch340g": {
+    VIO: "5V | VCC | 3V3", U1: "CH340G", Y1: "12.000",
+  },
+  "usb-uart-cp2102": {
+    U1: "SILABS | CP2102", TXL: "TXD", RXL: "RXD", PWR: "POWER",
+  },
+  "usb-uart-ft232rl": {
+    U1: "FTDI | FT232RL", R4: "102",
+  },
+}
+
+export function wordsByPart(layout: BoardLayout): Record<string,string> {
+  const words: Record<string,string> = {}
+  for (const model of layout.models) {
+    const source = sourceFor(model)
+    for (const part of layout.parts) {
+      const text = [...markingWords(part,printOf(layout,part,source)),...wordsBesideTheMarking(part,source)].filter(Boolean).join(" | ")
+      const ref = model === layout.models[0] || text === words[part.ref] ? part.ref : part.ref+" of "+model
+      if (text) words[ref] = text
+    }
+  }
+  return words
+}
+
+export function partPrintFaults(layouts: Readonly<Record<string,BoardLayout>>, prints: PartPrints = partPrints): string[] {
+  return Object.entries(layouts).flatMap(([id,layout]) => {
+    const drawn = wordsByPart(layout), read = prints[id] ?? {}
+    return [...new Set([...Object.keys(drawn),...Object.keys(read)])].filter(ref => drawn[ref] !== read[ref])
+      .map(ref => `${id} ${ref} draws "${drawn[ref] ?? ""}", the photo of this part reads "${read[ref] ?? ""}"`)
+  })
+}

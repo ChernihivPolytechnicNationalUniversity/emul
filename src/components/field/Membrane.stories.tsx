@@ -4,7 +4,6 @@ import { controlsFor } from "@/docs/component-guides"
 import { partTier } from "@/schematic/detail"
 import { GRID } from "@/schematic/grid"
 import { keypadKeys, keypadTail, keySize, membraneContacts, membraneSize, sheets } from "@/schematic/membrane"
-import type { PinDef } from "@/schematic/types"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { keypad4x4 } from "@/schematic/components/keypad"
 import preview from "../../../.storybook/preview"
@@ -12,7 +11,7 @@ import { Membrane } from "./Membrane"
 import { MembraneKey } from "./MembraneKey"
 import { PartSample } from "./part-sample"
 import { PartStrip } from "./part-stage"
-import { Pin } from "./Pin"
+import { PinHeader } from "./PinHeader"
 import { examples, millimetres, sampleControls, sampleDefaults, type SampleControls } from "./sample-controls"
 
 type Sheet = keyof typeof sheets
@@ -23,9 +22,9 @@ const defaults: Controls = { ...sampleDefaults, package: "27899", cableMm: keypa
 
 function Preview(args: Controls) {
   const { width, height } = sheets[args.package]
-  const tail = args.cableMm
-  return <PartSample kind="Membrane" title="Membrane keypad sheet" size={membraneSize(width, height, tail)} args={args}>
-    {({ name, angle, tier, label }) => <Membrane {...{ name, angle, tier, label, width, height, tail }} />}
+  const cable = args.cableMm
+  return <PartSample kind="Membrane" title="Membrane keypad sheet" size={membraneSize(width, height, cable)} args={args}>
+    {({ name, angle, tier, label }) => <Membrane {...{ name, angle, tier, label, width, height, cable }} />}
   </PartSample>
 }
 
@@ -36,7 +35,7 @@ const meta = preview.meta({
   args: defaults,
   argTypes: {
     package: { name: "Package", options: names, control: "select", description: "Load the sheet size of a catalogue keypad." },
-    cableMm: { name: "Cable length (mm)", control: millimetres(15, 300), description: "Measure from the sheet to the end of the socket." },
+    cableMm: { name: "Cable length (mm)", control: millimetres(5, 300), description: "Measure from the sheet to the header." },
     ...sampleControls("Turn the sheet with its cable.", { min: 5, max: 150 }),
   },
 })
@@ -61,6 +60,7 @@ export const Zoom = meta.story({
 })
 
 const legends = "123A456B789C*0#D"
+const ribbonHeader = { name: "Keypad ribbon", rows: [keypad4x4.pins], layout: "individual", orientation: "Horizontal", labelSide: "Right", pitchMm: MM_PER_CELL } as const
 
 function Keypad({ zoom }: { zoom: number }) {
   const [held, hold] = useState<number>()
@@ -69,15 +69,14 @@ function Keypad({ zoom }: { zoom: number }) {
   const contacts = membraneContacts(width, height, keypadTail)
   return <PartSample kind="Membrane" title="Membrane keypad" size={size} args={{ ...defaults, showLabel: false, zoom }}>
     {({ name, tier }) => <>
-      <Membrane {...{ name, tier, width, height }} tail={keypadTail} />
+      <Membrane {...{ name, tier, width, height }} cable={keypadTail} />
       {keypadKeys().map(({ x, y }, i) => <g key={i} transform={`translate(${x} ${y})`}>
         <MembraneKey name={legends[i]} legend={legends[i]} width={keySize} height={keySize} tier={partTier("MembraneKey", GRID * zoom / 100)}
           value={held === i} onChange={pressed => hold(pressed ? i : undefined)} />
       </g>)}
-      {contacts.map(({ x, y }, i) => {
-        const pin: PinDef = keypad4x4.pins[i]
-        return <Pin key={pin.id} kind={pin.kind} x={x} y={y} grid={MM_PER_CELL} label="" />
-      })}
+      <g transform={`translate(0 ${contacts[0].y})`}>
+        <PinHeader centered header={ribbonHeader} grid={MM_PER_CELL} caption="" placement={tier === "silhouette" ? "Printed" : "Side"} />
+      </g>
     </>}
   </PartSample>
 }

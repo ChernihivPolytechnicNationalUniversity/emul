@@ -5,11 +5,12 @@ import { getDef } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
 import type { WireColorKey } from "@/schematic/wire-colors"
 import { StagedBoard, type BoardPicture, type LiveBoards } from "./board/board-picture"
+import { veilsOverNames } from "./board/board-names"
 import { cssColor, paintField } from "./field-paint"
 import type { WireMarks } from "./wire-marks"
 import { readFieldPalette } from "./field-palette"
 import { bodyTextScale, labelsOnTheirWires, MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS, wiresAtPins } from "./pin-label"
-import { DEFAULT_PIN_NUMBERS, packageNumber } from "./package-number"
+import { DEFAULT_PIN_NUMBERS, numberGap, packageNumber, packageNumbers } from "./package-number"
 import { monoAdvanceEm, namesUnderDocked } from "./printed-names"
 import { fixedText, type SymbolRaster, type TextRaster } from "./symbol-raster"
 
@@ -122,7 +123,7 @@ async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, 
 
   context.fillStyle = cssColor(host, "var(--background)")
   context.fillRect(0, 0, canvas.width, canvas.height)
-  paintField(context, host, { objects, routes, view, grid, pixels, device: pixels, theme, colorOf, raster: symbols, marks, pictures })
+  paintField(context, host, { objects, routes, view, grid, pixels, device: pixels, theme, colorOf, raster: symbols, marks, pictures, veils: veilsOverNames(objects, routes, grid) })
 
   const palette = readFieldPalette(host, theme)
   texts.setPalette(palette)
@@ -132,16 +133,17 @@ async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, 
   const wiresAt = wiresAtPins(routes)
   for (const object of objects) {
     const def = getDef(object.def)
-    if (showPinNumbers && def?.ic) {
+    const numbers = showPinNumbers ? packageNumbers(def) : undefined
+    if (def && numbers) {
       const fields = placedFields(object, grid, def)
       context.save()
       context.textAlign = "center"
       context.textBaseline = "middle"
       context.fillStyle = palette.text.muted
       for (const { key, pin, point } of objectPins(object, grid)) {
-        const value = def.ic.numbers[pin.id]
+        const value = numbers[pin.id]
         if (!value || contacts.has(key)) continue
-        const number = packageNumber(value, pin, point, grid, textScale, monoAdvanceEm(), wiresAt, fields)
+        const number = packageNumber(value, pin, point, grid, textScale, monoAdvanceEm(), wiresAt, fields, undefined, numberGap(def))
         if (!number) continue
         context.font = `${number.size * pixels}px ${palette.text.mono}`
         context.fillText(value, (number.x - view.x) * pixels, (number.y - view.y) * pixels)

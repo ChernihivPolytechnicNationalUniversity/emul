@@ -4,38 +4,55 @@ import { caseSizes } from "./part-standard.ts"
 import { MM_PER_CELL } from "./usb-connectors.ts"
 
 export const keySize = 12
-export const keypadTail = 88
+export const keypadTail = 15
 
 const keyPitch = { x: 14.7, y: 14.2 }
 const lines = 8
 const ribbonWidth = 20
-const socketLength = 15
+export const nameEnd = 3.4 + MM_PER_CELL / 2
 const frameInset = 2.5
+const sheetRadius = 2
+const headerEnd = { width: lines * MM_PER_CELL, height: MM_PER_CELL }
 
 export function membraneSize(width: number, height: number, tail: number) {
   measured("Sheet width", width, ribbonWidth, 200)
   measured("Sheet height", height, ribbonWidth, 200)
-  measured("Tail length", tail, socketLength, 300)
+  measured("Tail length", tail, nameEnd, 300)
   return { width, height: height + tail }
 }
 
 const lineX = (index: number) => (index - (lines - 1) / 2) * MM_PER_CELL
 
 export function membraneContacts(width: number, height: number, tail: number) {
-  const y = (membraneSize(width, height, tail).height - socketLength) / 2
+  const y = membraneSize(width, height, tail).height / 2
   return Array.from({ length: lines }, (_, i) => ({ x: lineX(i), y }))
 }
 
-export function membraneShapes(width: number, height: number, tail: number, tier: Tier): PartShape[] {
+export function membraneBoxes(width: number, height: number, tail: number) {
   const bottom = membraneSize(width, height, tail).height / 2
-  const sheetY = -tail / 2, tailY = bottom - tail / 2
-  const shapes = [box("tail", 0, tailY, ribbonWidth, tail, .4, paint.metal, paint.edge)]
-  const exposed = tail - socketLength
+  return {
+    sheet: { x: 0, y: -tail / 2, width, height },
+    tail: { x: 0, y: bottom - tail / 2, width: ribbonWidth, height: tail },
+  }
+}
+
+export function membraneOutline(width: number, height: number, tail: number) {
+  const { height: bottom } = membraneSize(width, height, tail)
+  const r = sheetRadius, arc = (dx: number, dy: number) => `a${r} ${r} 0 0 1 ${dx} ${dy}`
+  const [half, end] = [ribbonWidth / 2, headerEnd.width / 2], top = bottom - headerEnd.height / 2
+  const across = (x: number) => width / 2 + x
+  return `M${r} 0h${width - 2 * r}${arc(r, r)}v${height - 2 * r}${arc(-r, r)}H${across(half)}V${top}H${across(end)}v${headerEnd.height}H${across(-end)}V${top}H${across(-half)}V${height}H${r}${arc(-r, -r)}V${r}${arc(r, -r)}Z`
+}
+
+export function membraneShapes(width: number, height: number, tail: number, tier: Tier): PartShape[] {
+  const { sheet, tail: ribbon } = membraneBoxes(width, height, tail)
+  const bottom = ribbon.y + tail / 2, sheetY = sheet.y
+  const shapes = [box("tail", 0, ribbon.y, ribbonWidth, tail, .4, paint.metal, paint.edge)]
+  const exposed = tail - nameEnd
   if (tier === "full" && exposed > 0) shapes.push(...Array.from({ length: lines }, (_, i) =>
     box("trace", lineX(i), bottom - tail + exposed / 2, .9, exposed, 0, paint.lead)))
-  if (tier !== "silhouette") shapes.push(box("socket", 0, bottom - socketLength / 2, ribbonWidth, socketLength, .5, paint.ink))
-  shapes.push(box("case", 0, sheetY, width, height, 2, paint.soft, paint.edge))
-  if (tier === "full") shapes.push(box("frame", 0, sheetY, width - 2 * frameInset, height - 2 * frameInset, 1.2, "none", paint.lead))
+  shapes.push(box("case", 0, sheetY, width, height, sheetRadius, paint.soft, paint.edge))
+  if (tier !== "silhouette") shapes.push(box("frame", 0, sheetY, width - 2 * frameInset, height - 2 * frameInset, 1.2, "none", paint.lead))
   return shapes
 }
 
@@ -59,3 +76,4 @@ export function legendSize(width: number, height: number, legend: string) {
 }
 
 export const sheets = caseSizes.Membrane
+export type MembranePackage = keyof typeof sheets

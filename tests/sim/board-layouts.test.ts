@@ -3,6 +3,7 @@ import { CATALOGUE } from "../../src/schematic/catalogue.gen"
 import { smdLedColors } from "../../src/schematic/smd-led"
 import { assemblyHeader, readBoard, sourceFor } from "../../src/schematic/boards/model"
 import { byModel, layouts } from "../../src/schematic/boards/layouts"
+import { partBody } from "../../src/schematic/boards/focus"
 import { workingProfile } from "../../src/schematic/boards/profile"
 
 const aliases: Record<string, Record<string,string>> = {
@@ -116,6 +117,13 @@ it("Open746I-C bounds allow only the mounted P15 tab and the Core746I profile wi
   for (const [ref,y] of [["base:P15",open.height+17],["base:P15",143.51],["base:P17",83.82],["base:K1",156.21]] as const) {
     expect(() => readBoard({ ...open,parts:open.parts.map(p => p.ref === ref ? { ...p,y } : p) })).toThrow()
   }
+})
+
+it("Open's S2 ends at the upper edge of the board and does not cross it, as on the photographs", () => {
+  const { y,height,width,angle } = partBody(layouts["open746i-c"].parts.find(p => p.ref === "base:S2")!)
+  const end = y-(angle % 180 ? width : height)/2
+  expect(end).toBeGreaterThanOrEqual(0)
+  expect(end).toBeLessThanOrEqual(.2)
 })
 
 it("Open keeps the measured WAKEUP, joystick and six key jumpers relative to its lower right edge", () => {

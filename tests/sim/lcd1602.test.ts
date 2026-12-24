@@ -7,6 +7,13 @@
 import { describe, expect, it } from "vitest"
 import { dotRms, glassDarkness, HD44780, Hd44780Core, LcdBackpack, LcdParallel, type LcdSnapshot, VISHAY_016M002B_VOP } from "@/sim/hd44780"
 import { HD44780_A00 } from "@/sim/hd44780-a00"
+import { getDef } from "@/schematic/registry"
+
+it("prints VO and RW as the board does and keeps the pin ids that saved schematics use", () => {
+  const { pins } = getDef("lcd-1602")!
+  expect(pins.map(pin => pin.id)).toEqual(["VSS", "VDD", "V0", "RS", "RW", "E", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "A", "K"])
+  expect(pins.slice(2, 5).map(pin => pin.label)).toEqual(["VO", "RS", "RW"])
+})
 
 /** A 4-bit host on the parallel module: levels with times, as a firmware's GPIO writes would land. */
 function host(vdd = 5, v0 = 0.8) {

@@ -1,8 +1,14 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { fieldDetail } from "@/components/field/detail"
+import { PinLayer } from "@/components/field/PinLayer"
 import { hollowMarkerHidden, pinMarker } from "@/components/field/pin-marker"
 import { selectionOutline } from "@/components/field/selection-geometry"
-import { trimRouteEnds } from "@/schematic/geometry"
+import { GRID, trimRouteEnds } from "@/schematic/geometry"
 import { getDef, allDefs } from "@/schematic/registry"
+import type { ComponentDef, PlacedObject } from "@/schematic/types"
+import { moduleModels } from "../storybook/assemblies"
 
 const def = (id: string) => getDef(id)!
 const subpaths = (d: string) => d.split(/(?=M)/).filter((s) => s.trim())
@@ -72,6 +78,27 @@ describe("connected terminals on boards, packages and discrete parts", () => {
 
   it("a board's header pin stays a visible socket with a wire in it", () => {
     for (const id of ["open746i-c", "nucleo-f429zi", "lcd7-f", "lx-lcbst"]) expect(hollowMarkerHidden(def(id), "digital", true, false)).toBe(false)
+  })
+
+  it("a contact keeps its circle under a wire on every board, module and package, and only a loose part's lead gives it up", () => {
+    const real = (d: ComponentDef) => !!(d.board || d.ic || moduleModels.has(d.id))
+    const kinds = ["power", "gnd", "analog", "digital"] as const
+    for (const d of allDefs()) for (const kind of kinds) for (const [live, touching] of [[true, false], [false, true], [true, true]] as const)
+      expect.soft(pinMarker(d, kind, live, touching, undefined) !== null, `${d.id} ${kind} wired ${live} touching ${touching}`).toBe(real(d))
+  })
+
+  it("and the field draws that circle for every wired pin of every board and module, at every turn", () => {
+    const nothing = () => {}
+    const physical = allDefs().filter((d) => d.board || moduleModels.has(d.id))
+    expect(physical.length).toBeGreaterThan(moduleModels.size)
+    for (const d of physical) for (const rotation of [0, 90, 180, 270] as const) {
+      const object = { id: "u", def: d.id, x: 0, y: 0, rotation, props: d.defaults ?? {} } as PlacedObject
+      const drawn = renderToStaticMarkup(createElement(PinLayer, { objects: [object], grid: GRID, detail: fieldDetail(GRID, 1, 1), connected: () => true, contacts: new Map(), selected: new Set<string>(),
+        onPinPointerDown: nothing, onPinPointerMove: nothing, onPinPointerUp: nothing }))
+      const bare = drawn.split('data-pin="').slice(1).filter((pin) => !pin.includes("data-marker=")).map((pin) => pin.slice(0, pin.indexOf('"')))
+      expect.soft(drawn.split('data-pin="').length - 1, `${d.id} draws its pins`).toBe(d.pins.length)
+      expect.soft(bare, `${d.id} turned ${rotation}: contacts lost under their wires`).toEqual([])
+    }
   })
 
   it("every IC pin looks exactly like the corresponding board pin, free, wired or touching", () => {

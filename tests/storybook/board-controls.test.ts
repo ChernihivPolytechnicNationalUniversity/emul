@@ -88,15 +88,10 @@ it("Black Pill and Core746I retain the case and separate perimeter terminals to 
   }
   const terminals = () => part.locator('[data-feature="lead"]').count()
   const tier = () => part.getAttribute("data-tier")
-  for (const [size, pins, leads, threshold] of [[7.6, 48, 48, 43], [26.6, 176, 64, 21]]) {
-    if (pins === 176) {
-      await root.getByRole("combobox", { name: "Layout", exact: true }).selectOption("Four sides")
-      await expect.poll(() => part.getAttribute("data-ic-package")).toBe("Four sides")
-      await number("width", size)
-      await number("height", size)
-      await number("pins", pins)
-      await expect.poll(() => part.getAttribute("data-pins")).toBe("176")
-    }
+  for (const [name, layout, pins, leads, threshold] of [["UFQFPN-48", "Leadless", 48, 48, 43], ["LQFP-176", "Four sides", 176, 64, 15]] as const) {
+    await root.getByRole("combobox", { name: "Package", exact: true }).selectOption(name)
+    await expect.poll(() => part.getAttribute("data-ic-package")).toBe(layout)
+    await expect.poll(() => part.getAttribute("data-pins")).toBe(String(pins))
     for (const scale of [160, 100, 50, 25, threshold, threshold - 1, threshold, 100]) {
       await number("zoom", scale)
       await expect.poll(tier).toBe(scale >= threshold ? "full" : "simple")

@@ -10,6 +10,8 @@ export type LabelControls = {
 }
 
 export const angleControl = { type: "range", min: -180, max: 180, step: 1 } as const
+export const halfDegrees = { ...angleControl, step: .5 } as const
+export const quarterDegrees = { ...angleControl, step: .25 } as const
 export const turnControl = {
   name: "Rotation (°)", options: [0, 90, 180, 270], control: "inline-radio",
 } as const
@@ -33,8 +35,8 @@ export const labelPlacement = {
   labelSize: { name: "Label size (mm)", if: visible, control: number(.25, 5, .05), description: "Set the height of the letters." },
   side: { name: "Label side", if: visible, control: "inline-radio", options: ["top", "right", "bottom", "left"], description: "Choose the edge nearest the caption." },
   gap: { name: "Gap (mm)", if: visible, control: number(0, 10, .05), description: "Leave space between the part and the caption." },
-  offset: { name: "Along edge (mm)", if: visible, control: number(-30, 30, .1), description: "Slide the caption along the chosen edge." },
-  labelAngle: { name: "Label angle (°)", if: visible, control: angleControl, description: "Rotate the caption independently of the part." },
+  offset: { name: "Along edge (mm)", if: visible, control: number(-30, 30, .05), description: "Slide the caption along the chosen edge." },
+  labelAngle: { name: "Label angle (°)", if: visible, control: "inline-radio", options: [-90, 0, 90], description: "Rotate the caption independently of the part." },
 } as const
 
 export function externalLabel(text: string | undefined, fields: LabelControls): PartLabelSpec | undefined {

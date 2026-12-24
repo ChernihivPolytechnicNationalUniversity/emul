@@ -1,6 +1,6 @@
 import { CENTRED } from "./text-baseline"
 import { type Tier } from "@/schematic/detail"
-import { icBanks, icBumps, icIndex, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
+import { icBanks, icIndex, icPackagePitch, icPackagePrint, icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
 import { leadShare, leadStarts, rowSpan } from "@/schematic/lead-rows"
 import { partLayout, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
@@ -32,7 +32,8 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
   const fill = finishes[color]
   const dot = icIndex(part)
   const index = dot && <circle data-feature="index" cx={dot.x} cy={dot.y} r={dot.r} fill={lead} />
-  if (tier === "silhouette") return <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.05*size} fill={fill} />
+  const corner = layout === "Bumps" ? 0 : size
+  if (tier === "silhouette") return <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.05*corner} fill={fill} />
   if (layout === "DIP socket") {
     const pitch = icPackagePitch(part)
     const pinWidth = Math.min(1, pitch * .4)
@@ -62,10 +63,8 @@ function Housing({ part, tier }: Pick<IcPackageProps, "part" | "tier">) {
     </>
   }
   if (layout === "Bumps") {
-    const { pitch, bumps } = icBumps(part)
     return <>
-      <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} rx={.055*size} fill={fill} stroke={full ? rim : "none"} vectorEffect="non-scaling-stroke" />
-      {full && bumps.map(({ x, y }) => <circle key={x + "/" + y} data-feature="lead" cx={x} cy={y} r={leadShare*pitch/2} fill={lead} opacity={.35} />)}
+      <rect data-feature="case" x={-w/2} y={-h/2} width={w} height={h} fill={fill} stroke={full ? rim : "none"} vectorEffect="non-scaling-stroke" />
       {index}
     </>
   }

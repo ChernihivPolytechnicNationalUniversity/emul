@@ -1,13 +1,11 @@
 .smd-led {
-  --led-level: 0;
-  --led-glow: 0;
   --led-rim: var(--led-color);
   --led-halo: var(--led-color);
   --led-peak: color-mix(in srgb, var(--led-color) 76%, var(--color-white));
   --led-rest: color-mix(in srgb, var(--led-color) 15%, var(--color-neutral-800));
-  --led-edge: color-mix(in srgb, var(--led-rim) calc(25% + 75% * var(--led-glow)), var(--muted-foreground));
-  --led-lens: color-mix(in srgb, var(--led-rim) calc(100% * var(--led-glow)), var(--led-rest));
-  --led-reduced: color-mix(in srgb, var(--led-peak) calc(100% * var(--led-glow)), var(--led-rest));
+  --led-edge: color-mix(in srgb, var(--led-rim) calc(25% + 75% * var(--led-glow, 0)), var(--muted-foreground));
+  --led-lens: color-mix(in srgb, var(--led-rim) calc(100% * var(--led-glow, 0)), var(--led-rest));
+  --led-reduced: color-mix(in srgb, var(--led-peak) calc(100% * var(--led-glow, 0)), var(--led-rest));
 }
 
 .dark .smd-led {
@@ -26,11 +24,11 @@
 }
 
 .led-halo {
-  opacity: calc(0.1 * var(--led-glow) + 0.16 * var(--led-level));
+  opacity: calc(0.1 * var(--led-glow, 0) + 0.16 * var(--led-level, 0));
 }
 
 .led-core {
-  opacity: calc(0.84 * var(--led-level));
+  opacity: calc(0.84 * var(--led-level, 0));
 }
 
 [data-lit] .led-core {

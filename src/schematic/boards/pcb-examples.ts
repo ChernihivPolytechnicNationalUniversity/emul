@@ -49,9 +49,12 @@ export type Outline = {
   width: number
   height: number
   radius: number
+  shieldStep?: number
 }
 
-export const initialBoard: Outline & { diameter: number } = { shape: "Rounded", width: 64, height: 42, diameter: 42, radius: 3 }
+export const initialBoard: Required<Outline> & { diameter: number } = { shape: "Rounded", width: 64, height: 42, diameter: 42, radius: 3, shieldStep: 17.78 }
+
+export const shieldRoom = { top: 6.35, bottom: 2.794, side: 4.064 }
 
 type Sample = Outline & {
   kind: OpeningKind
@@ -69,7 +72,14 @@ export function isCircular(shape: Outline["shape"]) {
   return shape === "Disc" || shape === "Ring"
 }
 
-export function shapeBoard({ shape, width, height: h, radius }: Outline, openings: readonly PcbOpening[]) {
+function steppedShield({ width, height, shieldStep }: Outline) {
+  const lowest = height - shieldRoom.bottom
+  if (shieldStep === undefined || width <= shieldRoom.side || lowest < shieldRoom.top) return
+  return shieldOutline(width, height, false, Math.min(lowest, Math.max(shieldRoom.top, shieldStep)))
+}
+
+export function shapeBoard(outline: Outline, openings: readonly PcbOpening[]) {
+  const { shape, width, height: h, radius } = outline
   const round = isCircular(shape)
   const w = round ? h : width
   const c = Math.min(w, h) * .2
@@ -78,7 +88,7 @@ export function shapeBoard({ shape, width, height: h, radius }: Outline, opening
     Chamfer: `M0 ${c}L${c} 0H${w-c}L${w} ${c}V${h}H0Z`,
     "L board": `M0 0H${w*.56}V${h*.42}H${w}V${h}H0Z`,
     Fork: `M0 0H${w}V${h}H${w*.72}V${h*.65}a${w*.22} ${h*.15} 0 0 0 ${-w*.44} 0V${h}H0Z`,
-    Shield: `M0 0H${w-5*step}l${3*step} ${3*step}v${5*step}l${2*step} ${2*step}V${h-5*step}l${-2*step} ${2*step}v${3*step}H0Z`,
+    Shield: steppedShield(outline) ?? `M0 0H${w-5*step}l${3*step} ${3*step}v${5*step}l${2*step} ${2*step}V${h-5*step}l${-2*step} ${2*step}v${3*step}H0Z`,
     Freeform: `M0 ${h*.48}C0 ${-h*.09} ${w*.32} 0 ${w*.53} ${h*.13}S${w} ${-h*.11} ${w} ${h*.42}Q${w} ${h} ${w*.6} ${h}Q0 ${h} 0 ${h*.48}Z`,
   }
   const r = round || shape === "Capsule" ? Math.min(w, h) / 2 : shape === "Rounded" ? radius : 0

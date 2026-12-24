@@ -1,6 +1,7 @@
 import { partTier } from "@/schematic/detail"
 import { expect } from "storybook/test"
 import { controlsFor } from "@/docs/component-guides"
+import { turnedPrint, uprightMark } from "@/schematic/boards/marking"
 import { GRID } from "@/schematic/grid"
 import { transformerLeads, type MountedName } from "@/schematic/mounted-part"
 import { partLayout } from "@/schematic/part-label"
@@ -16,10 +17,8 @@ function mountedSample(name: MountedName, data: MountedSettings) {
   const scale = cellPx / MM_PER_CELL
   const tier = data.tier === "auto" ? partTier(name, cellPx) : data.tier
   const label = tier === "full" ? externalLabel(caption, data) : undefined
-  const print = data.showPrint ? {
-    first: data.first ?? "", second: data.second ?? "", angle: data.printAngle,
-    x: data.printX, y: data.printY, scale: data.printScale,
-  } : undefined
+  const mark = { first: data.first ?? "", second: data.second ?? "", x: data.printX, y: data.printY, scale: data.printScale }
+  const print = data.showPrint ? turnedPrint(uprightMark({ kind: name, width, height, angle, mirror }, 0, mark).print, data.printAngle) : undefined
   const { left, top, right, bottom } = partLayout(width, height, angle, label)
   const w = (right - left) * scale + 12
   const h = (bottom - top) * scale + 12
@@ -31,6 +30,7 @@ function mountedSample(name: MountedName, data: MountedSettings) {
       case "Transistor": return <parts.Transistor {...body} height={height} pins={data.pins === 6 ? 6 : 3} />
       case "Transformer": return <parts.Transformer {...body} height={height} resolveLeads={transformerLeads(width, height, cellPx)} />
       case "Crystal": return <parts.Crystal {...body} height={height} form={data.form ?? "SMD metal"} />
+      case "Inductor": return <parts.Inductor {...body} height={height} core={data.core} />
       default: {
         const Part = parts[name]
         return <Part {...body} height={height} />
@@ -77,7 +77,7 @@ type Case = [string, Partial<MountedSample>]
 const gallery = "mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-6 text-center text-xs tabular-nums"
 
 export function mountedStories(name: MountedName, sample: MountedSample) {
-  const defaults = { ...mountedDefaults(sample), package: defaultCase(name, sample) }
+  const defaults = { package: defaultCase(name, sample), ...mountedDefaults(sample) }
   const resolve = (args: MountedSettings) => mountedSample(name, mountedSettings(name, args, defaults))
   function Preview(args: MountedSettings) {
     const { viewport, part } = resolve(args)

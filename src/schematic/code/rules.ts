@@ -9,7 +9,7 @@ export const designRules = [
 ] as const
 
 export type DesignRule = (typeof designRules)[number]
-export type DesignFault = { rule: DesignRule; at: string; text: string }
+type DesignFault = { rule: DesignRule; at: string; text: string }
 
 export class DesignError extends Error {
   readonly design: string
@@ -102,7 +102,7 @@ function shapeFaults(input: unknown): DesignFault[] {
   return faults
 }
 
-export class Connectivity {
+class Connectivity {
   private readonly parent = new Map<string, string>()
   root(key: string): string {
     let at = key
@@ -126,6 +126,7 @@ export function connectivity(design: Design): Connectivity {
 
 const isOpenByNature = (def: ComponentDef) => def.category === "boards" || !!def.chip
 
+const NEGATIVE_SUPPLY = "V-"
 const opposite: Record<PortKind, PinDef["kind"] | undefined> = { signal: undefined, power: "gnd", ground: "power" }
 
 function circuitFaults(design: Design): DesignFault[] {
@@ -204,7 +205,7 @@ function circuitFaults(design: Design): DesignFault[] {
     members.set(net, [...(members.get(net) ?? []), { key: endKey(end), def: part.def, pin }])
   }
   for (const pins of members.values()) {
-    const source = pins.find(({ def }) => def === "supply")
+    const source = pins.find(({ def, pin }) => def === "supply" || (pin.kind === "power" && pin.id !== NEGATIVE_SUPPLY))
     const ground = pins.find(({ def, pin }) => def === "ground" || pin.kind === "gnd")
     if (source && ground) say("short", source.key, `is shorted to ${ground.key}`)
   }

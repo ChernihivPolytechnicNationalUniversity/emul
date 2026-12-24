@@ -1,3 +1,4 @@
+import { srgbEncode } from "../lib/srgb.ts"
 import type { Tier } from "./detail.ts"
 
 export const addressableLeds = {
@@ -9,6 +10,7 @@ export type AddressableLedPackage = keyof typeof addressableLeds
 const contactDepth = .47
 const rounding = .06
 const cornerCut = .2
+const paleFrom = .5
 
 export function cornerMark(name: AddressableLedPackage) {
   const { body } = addressableLeds[name]
@@ -25,16 +27,19 @@ export function ledShapes(name: AddressableLedPackage, tier: Tier) {
   })))
   return [...contacts, {
     role: "case", x: -body / 2, y: -body / 2, width: body, height: body, rx: body * rounding,
-    fill: tier === "silhouette" ? "var(--pixel-color, var(--secondary))" : "var(--secondary)", stroke: "var(--muted-foreground)",
+    fill: tier === "silhouette" ? "var(--led-reduced)" : "var(--secondary)", stroke: "var(--border)",
   }]
 }
 
-const readablePeak = 96
+const channelsOf = (rgb: number) => [rgb >> 16, rgb >> 8 & 0xff, rgb & 0xff].map(value => value / 255)
 
 export function pixelLight(rgb?: number) {
-  if (rgb === undefined || !Number.isInteger(rgb) || rgb <= 0 || rgb > 0xffffff) return
-  const channels = [rgb >> 16, rgb >> 8 & 0xff, rgb & 0xff]
-  const peak = Math.max(...channels)
-  const gain = Math.max(1, readablePeak / peak)
-  return { color: `rgb(${channels.map(channel => Math.round(channel * gain)).join(" ")})`, halo: .12 + .4 * peak / 255 }
+  if (rgb === undefined || !Number.isInteger(rgb) || rgb <= 0 || rgb > 0xffffff) return { color: "#ffffff", level: 0, pale: true }
+  const light = channelsOf(rgb)
+  const strongest = Math.max(...light)
+  return {
+    color: "#" + light.map(duty => Math.round(255 * srgbEncode(duty / strongest)).toString(16).padStart(2, "0")).join(""),
+    level: Math.min(1, Math.sqrt(light.reduce((sum, duty) => sum + duty, 0))),
+    pale: Math.min(...light) / strongest > paleFrom,
+  }
 }

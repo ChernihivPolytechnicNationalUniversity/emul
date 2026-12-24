@@ -1,15 +1,24 @@
+import { addressableLeds, type AddressableLedPackage } from "@/schematic/addressable-led"
+import { trimmerPackages, type TrimmerPackage } from "@/schematic/trimmer"
 import { GRID } from "@/schematic/grid"
 import type { ZeroMark } from "@/schematic/fixed-link"
+import { displayPanels, type DisplayPanelName } from "@/schematic/display-panel"
+import { ffcBoxes, ffcSize } from "@/schematic/ffc-tail"
+import type { ChannelRow } from "@/schematic/instrument-case"
 import { icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
 import { jumperPatterns, postLegends, type JumperPattern } from "@/schematic/jumper"
-import { isMounted, mountedSize, type MountedName, type CrystalForm, type MountedColor } from "@/schematic/mounted-part"
-import { headerPlacements, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
+import { hasDirection, isMounted, mountedSize, type MountedName, type CrystalForm, type InductorCore, type MountedColor } from "@/schematic/mounted-part"
+import { headerMountings, headerPlacements, type HeaderMounting, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
 import { buttonColors, buttonPackages, type ButtonColor } from "@/schematic/push-button"
-import { slidePackages } from "@/schematic/slide-switch"
+import { encoderDetents, encoderShafts, type EncoderDetents, type EncoderShaft } from "@/schematic/push-encoder"
+import { legendSize, membraneSize, sheets, type MembranePackage } from "@/schematic/membrane"
+import { probeSize } from "@/schematic/sealed-probe"
+import { slideCases } from "@/schematic/slide-switch"
 import { smdLedColors, type SmdLedColor } from "@/schematic/smd-led"
+import { transducerSizes, type TransducerSize } from "@/schematic/ultrasonic-transducer"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { partPolicy } from "@/schematic/part-library"
-import { readable, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
+import { readingFlip, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { MODULE_MM } from "./core-module"
 import { boardMarks, type BoardPrint } from "./printing"
 import { ribbonBounds } from "./ribbon-shape"
@@ -22,8 +31,8 @@ type ZeroPrinted = { print?: Omit<ZeroMark,"angle"> }
 type Labelled = { label?: Partial<PartLabelSpec> & { text: string } }
 type Mirrored = { mirror?: boolean }
 type Bound = { bind: string }
-export type HeaderPart = { kind: "PinHeader"; side?: HeaderSide; table?: true; placement?: HeaderPlacement; showName?: boolean; caption?: string }
-type Mounted = { kind: MountedName; bind?: string; width: number; height?: number; color?: MountedColor; pins?: number; form?: CrystalForm }
+export type HeaderPart = { kind: "PinHeader"; side?: HeaderSide; table?: true; placement?: HeaderPlacement; showName?: boolean; caption?: string; nameSize?: number; mounting?: HeaderMounting; numbers?: true }
+type Mounted = { kind: MountedName; bind?: string; width: number; height?: number; color?: MountedColor; pins?: number; form?: CrystalForm; core?: InductorCore }
 type Link = Size & Labelled & Mirrored
 export type Placement = Location & { angle?: number } & (
   | HeaderPart
@@ -33,13 +42,23 @@ export type Placement = Location & { angle?: number } & (
   | Mounted & Printed & Labelled & Mirrored
   | { kind: "PushButton"; package: keyof typeof buttonPackages; capColor?: ButtonColor } & Bound & Printed & Labelled
   | { kind: "Joystick" }
-  | { kind: "SlideSwitch"; package: keyof typeof slidePackages } & Bound & Labelled & Mirrored
+  | { kind: "SlideSwitch"; package: keyof typeof slideCases } & Bound & Labelled & Mirrored
   | { kind: "Jumper"; pattern: JumperPattern; links: string[]; posts?: string[]; postLabels?: string[]; postLabelSize?: number } & Labelled & Mirrored
   | { kind: "SolderBridge"; pads: 2 | 3 } & (Bound | { value: boolean }) & Link
   | { kind: "ZeroOhmLink"; } & ZeroPrinted & (Bound | { value: boolean }) & Omit<Link, "mirror">
   | { kind: "ZeroOhmSelector"; value: boolean } & ZeroPrinted & Link
   | { kind: "SmdLed"; color: SmdLedColor; length: number } & Bound & Labelled
+  | { kind: "AddressableLed"; package: AddressableLedPackage } & Bound & Labelled & Mirrored
   | { kind: "UsbConnector" | "DcConnector" } & Bound
+  | { kind: "UltrasonicTransducer"; package: TransducerSize } & Labelled
+  | { kind: "Trimmer"; package: TrimmerPackage } & Bound & Labelled
+  | { kind: "PushEncoder"; push: string; shaft: EncoderShaft; detents: EncoderDetents } & Bound & Labelled
+  | { kind: "DisplayPanel"; package: DisplayPanelName } & Bound & Labelled
+  | { kind: "FfcTail"; cable: number } & Labelled
+  | { kind: "SealedProbe"; cable: number; socket?: true } & Labelled
+  | { kind: "Membrane"; package: MembranePackage; cable: number } & Labelled
+  | { kind: "MembraneKey"; legend: string } & Bound & Size & Labelled
+  | { kind: "InstrumentCase"; channels?: ChannelRow[] } & Size & Printed & Labelled & Mirrored
 )
 export type Reservation = Location & Size & { name: string; label?: string; angle?: number }
 export type Daughter = { profile: "Core746I"; x: number; y: number; print: BoardPrint[] }
@@ -49,6 +68,7 @@ export type BoardLayout = Size & {
   models: string[]
   main: string
   mounts?: [x: number, y: number][]
+  shieldStep?: number
   print: BoardPrint[]
   modelPrint?: Record<string, Record<string, BoardMark>>
   parts: Placement[]
@@ -56,10 +76,10 @@ export type BoardLayout = Size & {
   daughter?: Daughter
 }
 const labelDefaults = { size:1.15, side:"bottom", gap:.4, offset:0, angle:0 } as const
-export function placementLabel(p: Placement, rotation = 0): PartLabelSpec | undefined {
+export function placementLabel(p: Placement, rotation = 0, mirror = false): PartLabelSpec | undefined {
   if (!("label" in p) || !p.label) return
   const label = { ...labelDefaults, ...p.kind === "SmdLed" && { size:1 }, ...p.label }
-  return { ...label,angle:rotation ? (label.angle+readable(label.angle+rotation))%360 : label.angle }
+  return { ...label,angle:(label.angle+readingFlip(label.angle+rotation,{ turn:rotation,mirror }))%360 }
 }
 
 type View = { x: number; y: number; scale: number }
@@ -85,20 +105,29 @@ export function zoomView(view: View, factor: number, x: number, y: number): View
 
 const dimensions = ["width","height"]
 const keys = {
-  PinHeader: ["side","table","placement","showName","caption"], TemporaryRibbon: [], Pin: ["bind","labelSide"],
+  PinHeader: ["side","table","placement","showName","caption","nameSize","mounting","numbers"], TemporaryRibbon: [], Pin: ["bind","labelSide"],
   IcPackage: [...dimensions,"pins","layout","color","print","label","mirror"], Joystick: [],
   PushButton: ["bind","package","capColor","print","label"], SlideSwitch: ["bind","package","label","mirror"],
   Jumper: ["links","pattern","posts","postLabels","postLabelSize","label","mirror"],
   SolderBridge: [...dimensions,"bind","pads","value","label","mirror"],
   ZeroOhmLink: [...dimensions,"bind","value","print","label"], ZeroOhmSelector: [...dimensions,"value","print","label","mirror"],
-  SmdLed: ["bind","length","color","label"], UsbConnector: ["bind"], DcConnector: ["bind"],
+  SmdLed: ["bind","length","color","label"], AddressableLed: ["bind","package","label","mirror"], UsbConnector: ["bind"], DcConnector: ["bind"],
+  UltrasonicTransducer: ["package","label"], Trimmer: ["bind","package","label"], PushEncoder: ["bind","push","shaft","detents","label"], DisplayPanel: ["bind","package","label"], FfcTail: ["cable","label"],
+  SealedProbe: ["cable","socket","label"], Membrane: ["package","cable","label"], MembraneKey: [...dimensions,"bind","legend","label"],
+  InstrumentCase: [...dimensions,"channels","print","label","mirror"],
 }
-const mountedKeys = [...dimensions,"pins","form","color","print","label","mirror"]
+function mountedFields(kind: MountedName) {
+  return [
+    "width",...kind === "ElectrolyticCan" ? [] : ["height"],
+    ...kind === "ResistorArray" || kind === "Transistor" ? ["pins"] : [],...kind === "Crystal" ? ["form"] : [],...kind === "Inductor" ? ["core"] : [],
+    "color","print","label",...hasDirection(kind) ? ["mirror"] : [],...kind === "ChipResistor" ? ["bind"] : [],
+  ]
+}
 export function placementFields(kind: string): readonly string[] | undefined {
   if (Object.hasOwn(keys,kind)) return keys[kind as keyof typeof keys]
-  if (isMounted(kind)) return kind === "ChipResistor" ? [...mountedKeys,"bind"] : mountedKeys
+  if (isMounted(kind)) return mountedFields(kind)
 }
-const upright = new Set(["PinHeader","TemporaryRibbon","Pin","UsbConnector","DcConnector","Joystick"])
+export const upright: ReadonlySet<string> = new Set(["PinHeader","TemporaryRibbon","Pin","UsbConnector","DcConnector","Joystick","DisplayPanel","FfcTail","SealedProbe","Membrane","MembraneKey","InstrumentCase"])
 const common = ["ref","x","y","angle"]
 const within = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max
 const angle = (n: number | undefined) => n === undefined || within(n,0,360) && n < 360
@@ -131,11 +160,11 @@ function only(value: object, allowed: string[]) {
   if (!value || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw Error("Unexpected assembly fields")
 }
 
-export function admitted(kind: string, ref: string) {
+export function admitted(kind: string, ref = "", models: readonly string[] = []) {
   const policy = partPolicy(kind)
-  if (!policy) return false
-  if (policy.status === "temporary") return policy.only === ref
-  return policy.status === "approved" && !policy.requires?.some(name => partPolicy(name)?.status !== "approved")
+  if (!policy || policy.requires?.some(name => partPolicy(name)?.status !== "approved")) return false
+  if (policy.status === "temporary") return policy.only?.ref === ref && models.length === 1 && models[0] === policy.only.board
+  return policy.status === "approved"
 }
 
 function checkPrint(print: Partial<BoardMark>, fields: string[]) {
@@ -159,10 +188,10 @@ function checkState(part: object, fail: () => never) {
   if ("bind" in part === "value" in part || "value" in part && typeof part.value !== "boolean") fail()
 }
 
-function checkPart(part: Placement) {
+function checkPart(part: Placement, models: readonly string[]) {
   const fail = (): never => { throw Error("Invalid placement " + part.ref) }
   const kind = part.kind
-  if (!admitted(kind,part.ref)) fail()
+  if (!admitted(kind,part.ref,models)) fail()
   const fields = placementFields(kind)
   if (!fields) throw Error("Unknown part " + kind)
   only(part, [...common, "kind", ...fields])
@@ -172,7 +201,9 @@ function checkPart(part: Placement) {
   if ("mirror" in part && !flag(part.mirror) || "bind" in part && !name(part.bind)) fail()
   switch (part.kind) {
     case "PinHeader":
-      if (!flag(part.showName) || part.table !== undefined && part.table !== true ||
+      if (part.nameSize !== undefined && !within(part.nameSize,1,1.5)) fail()
+      if (part.mounting !== undefined && !headerMountings.includes(part.mounting)) fail()
+      if (!flag(part.showName) || part.table !== undefined && part.table !== true || part.numbers !== undefined && part.numbers !== true ||
         part.side !== undefined && !["Left","Right"].includes(part.side) ||
         part.placement !== undefined && !headerPlacements.includes(part.placement) ||
         part.caption !== undefined && (!name(part.caption) || part.showName === false)) fail()
@@ -184,10 +215,44 @@ function checkPart(part: Placement) {
       if (!Object.hasOwn(buttonPackages,part.package) || !Object.hasOwn(buttonColors,part.capColor ?? "Ink")) fail()
       break
     case "SlideSwitch":
-      if (!Object.hasOwn(slidePackages,part.package)) fail()
+      if (!Object.hasOwn(slideCases,part.package)) fail()
       break
     case "SmdLed":
-      if (!Object.hasOwn(smdLedColors,part.color) || !dimension(part.length)) fail()
+      if (!Object.hasOwn(smdLedColors,part.color) || !within(part.length,.5,4)) fail()
+      break
+    case "AddressableLed":
+      if (!Object.hasOwn(addressableLeds,part.package)) fail()
+      break
+    case "UltrasonicTransducer":
+      if (!Object.hasOwn(transducerSizes,part.package)) fail()
+      break
+    case "Trimmer":
+      if (!Object.hasOwn(trimmerPackages,part.package)) fail()
+      break
+    case "PushEncoder":
+      if (!name(part.push) || part.push === part.bind || !encoderShafts.includes(part.shaft) || !encoderDetents.includes(part.detents)) fail()
+      break
+    case "DisplayPanel":
+      if (!Object.hasOwn(displayPanels,part.package)) fail()
+      break
+    case "FfcTail":
+      ffcSize(part.cable)
+      break
+    case "SealedProbe":
+      probeSize(part.cable)
+      if (part.socket !== undefined && part.socket !== true) fail()
+      break
+    case "Membrane":
+      if (!Object.hasOwn(sheets,part.package)) fail()
+      membraneSize(sheets[part.package].width,sheets[part.package].height,part.cable)
+      break
+    case "MembraneKey":
+      if (!name(part.legend) || !dimension(part.width) || !dimension(part.height) || !(legendSize(part.width,part.height,part.legend) >= 1)) fail()
+      break
+    case "InstrumentCase":
+      if (!within(part.width,5,200) || !within(part.height,5,200)) fail()
+      if (part.channels && !(Array.isArray(part.channels) && part.channels.length &&
+          part.channels.every(row => Array.isArray(row) && [1,2].includes(row.length) && row.every(name)))) fail()
       break
     case "SolderBridge":
       checkState(part,fail)
@@ -208,6 +273,7 @@ function checkPart(part: Placement) {
           part.posts.length !== jumperPatterns[part.pattern].columns*jumperPatterns[part.pattern].rows)) fail()
       if (part.postLabels) {
         if (!Array.isArray(part.postLabels) || !part.postLabels.every(name)) fail()
+        if (!within(part.postLabelSize ?? 1.1,.25,pitch/1.2)) fail()
         postLegends(part.pattern,part.postLabels,pitch,part.postLabelSize ?? 1.1)
       } else if (part.postLabelSize !== undefined) fail()
       break
@@ -220,7 +286,7 @@ function checkPart(part: Placement) {
     case "DcConnector":
       break
     default:
-      mountedSize(part.kind, { width: part.width, height: part.height, form: part.form, pins: part.pins,
+      mountedSize(part.kind, { width: part.width, height: part.height, form: part.form, core: part.core, pins: part.pins,
         angle: part.angle ?? 0, color: part.color ?? "Auto", mirror: false, name: part.ref, tier: "full" })
   }
 }
@@ -239,30 +305,50 @@ function freeze<T>(value: T): T {
 export const joystickReach = 5.15
 export const coreBoot = { x:4.7,y:71.21 }
 
+export function printFields(kind: string): string[] {
+  switch (kind) {
+    case "BoardLine": return ["length","stroke"]
+    case "BoardLogo": return ["logo","scale"]
+    case "BoardBracket": return ["text","size","length","stroke","arm","gap","flip"]
+    default: return ["text","size","inverse","anchor","block"]
+  }
+}
+
+export const printKinds: readonly string[] = ["BoardText","BoardLogo","BoardLine","BoardBracket"] satisfies BoardPrint["kind"][]
+
 function checkPrints(prints: BoardPrint[], width: number, height: number) {
   if (!Array.isArray(prints)) throw Error("Expected board prints")
   for (const item of prints) {
-    const fields = item.kind === "BoardLine" ? ["length","stroke"] : item.kind === "BoardLogo" ? ["logo","scale"] :
-      item.kind === "BoardBracket" ? ["text","size","length","stroke","arm","gap","flip"] :
-      "legend" in item ? ["legend"] : ["text","size","inverse","anchor"]
-    if (!admitted(item.kind,"")) throw Error("Unknown board print " + item.kind)
-    only(item,["kind","x","y","angle",...fields])
-    if (!within(item.x,0,width) || !within(item.y,0,height) || !angle(item.angle)) throw Error("Invalid board print")
+    const fields = "legend" in item ? ["legend"] : printFields(item.kind)
+    if (!printKinds.includes(item.kind) || !admitted(item.kind)) throw Error("Unknown board print " + item.kind)
+    only(item,["kind","x","y",..."legend" in item ? [] : ["angle"],...fields])
+    if (!within(item.x,0,width) || !within(item.y,0,height) || !angle("angle" in item ? item.angle : undefined)) throw Error("Invalid board print")
     if (item.kind === "BoardText" && "text" in item && (!name(item.text) || !within(item.size,.5,10) || !flag(item.inverse) ||
-        item.anchor !== undefined && !["start","middle","end"].includes(item.anchor))) throw Error("Invalid board text " + item.text)
+        item.anchor !== undefined && !["start","middle","end"].includes(item.anchor) || item.block !== undefined && !name(item.block))) throw Error("Invalid board text " + item.text)
     if (item.kind === "BoardLogo" && !within(item.scale ?? 1,.01,10)) throw Error("Invalid board logo")
-    if (item.kind === "BoardBracket" && (!name(item.text) || !within(item.size,.5,10) || !within(item.length,1,500) || !flag(item.flip) ||
-        !within(item.stroke,.05,1) || !within(item.arm,2*item.stroke,5) || !within(item.gap,.1,5))) throw Error("Invalid board bracket " + item.text)
-    if (item.kind === "BoardLine" && (!within(item.length,.1,500) || !within(item.stroke,.05,5))) throw Error("Invalid board line")
+    if (item.kind === "BoardBracket" && (!name(item.text) || !within(item.size,.5,10) || !within(item.length,1,40) || !flag(item.flip) ||
+        !within(item.stroke,.05,1) || !within(item.arm,2*item.stroke,5) || !within(item.gap,.1,3))) throw Error("Invalid board bracket " + item.text)
+    if (item.kind === "BoardLine" && (!within(item.length,.1,60) || !within(item.stroke,.05,5))) throw Error("Invalid board line")
   }
+  checkBlocks(prints)
   boardMarks(prints)
 }
+
+function checkBlocks(prints: BoardPrint[]) {
+  const lines = prints.flatMap(item => "block" in item && item.block ? [item] : [])
+  for (const { block,angle = 0 } of lines) {
+    const whole = lines.filter(line => line.block === block)
+    if (whole.length < 2 || whole.some(line => (line.angle ?? 0) !== angle)) throw Error(`Block ${block} needs two or more lines at one angle`)
+  }
+}
+
+const marksByModel = (p: Placement) => "print" in p && p.kind !== "PushButton" && p.kind !== "ZeroOhmLink" && p.kind !== "ZeroOhmSelector"
 
 function checkModelPrint(data: BoardLayout) {
   if (data.modelPrint === undefined) return
   only(data.modelPrint,data.models)
   for (const prints of Object.values(data.modelPrint)) {
-    const printed = data.parts.filter(p => "print" in p).map(p => p.ref)
+    const printed = data.parts.filter(marksByModel).map(p => p.ref)
     only(prints,printed)
     for (const print of Object.values(prints)) checkPrint(print,["first","second","scale","x","y"])
   }
@@ -298,10 +384,22 @@ export function inFrame(layout: BoardLayout): Placement[] {
   return layout.parts.map(p => ({ ...p,x: p.x-x,y: p.y-y }))
 }
 
+const tailMargin = pitch/2
+
+export function onCablePlate(parts: readonly Placement[], x: number, y: number, margin = tailMargin) {
+  return parts.some(p => {
+    if (p.kind !== "FfcTail") return false
+    const { plate } = ffcBoxes(p.cable)
+    return Math.abs(x-p.x-plate.x) <= plate.width/2-margin+1e-6 && Math.abs(y-p.y-plate.y) <= plate.height/2-margin+1e-6
+  })
+}
+
+export const standsOnCable = (parts: readonly Placement[], p: Placement) => p.kind === "PinHeader" && onCablePlate(parts,p.x,p.y)
+
 export function readLayout(input: unknown): BoardLayout {
   checkData(input)
   const data = input as BoardLayout
-  only(data, ["version","width","height","frame","models","main","mounts","print","modelPrint","parts","soon","daughter"])
+  only(data, ["version","width","height","frame","models","main","mounts","shieldStep","print","modelPrint","parts","soon","daughter"])
   if (data.version !== 1 || !within(data.width,1,500) || !within(data.height,1,500) ||
       !Array.isArray(data.models) || !data.models.length || new Set(data.models).size !== data.models.length ||
       !Array.isArray(data.parts) || !data.parts.length || !Array.isArray(data.soon)) throw Error("Invalid board layout")
@@ -311,11 +409,11 @@ export function readLayout(input: unknown): BoardLayout {
     const socket = "kind" in p && (p.kind === "UsbConnector" || p.kind === "DcConnector")
     const inside = within(p.x,0,data.width) && within(p.y,0,tab ? data.height-ribbonBounds.top : data.height) &&
       p.x !== 0 && p.y !== 0 && p.x !== data.width && p.y !== data.height
-    const beside = socket && within(p.x,-overhang,data.width+overhang) && within(p.y,-overhang,data.height+overhang)
+    const beside = (socket || "kind" in p && (p.kind === "FfcTail" || p.kind === "SealedProbe" || standsOnCable(data.parts,p))) && within(p.x,-overhang,data.width+overhang) && within(p.y,-overhang,data.height+overhang)
     if (!name(p.ref) || refs.has(p.ref) || !(inside || beside)) throw Error("Invalid location " + p.ref)
     refs.add(p.ref)
   }
-  data.parts.forEach(checkPart)
+  data.parts.forEach(part => checkPart(part,data.models))
   checkDaughter(data)
   checkPrints(data.print,data.width,data.height)
   checkModelPrint(data)
@@ -325,11 +423,18 @@ export function readLayout(input: unknown): BoardLayout {
   if (main.kind !== "IcPackage" && data.parts.some(p => p.kind === "IcPackage")) throw Error("The main part must be an IC package")
   if (data.mounts && !(Array.isArray(data.mounts) && data.mounts.every(at => Array.isArray(at) && at.length === 2 &&
       within(at[0],0,data.width) && within(at[1],0,data.height)))) throw Error("Invalid mounting holes")
+  if (data.shieldStep !== undefined && !within(data.shieldStep,6.35,data.height-2.794)) throw Error("Invalid shield step")
   for (const p of data.soon) {
-    if (!admitted("Soon",p.ref)) throw Error("Soon is not admitted")
+    if (!admitted("Soon")) throw Error("Soon is not admitted")
     only(p,[...common,"name","label",...dimensions])
     if (!name(p.name) || p.label !== undefined && !name(p.label) || !angle(p.angle) ||
-        !within(p.width,.3,120) || !within(p.height,.3,120)) throw Error("Invalid reservation " + p.ref)
+        !within(p.width,.3,100) || !within(p.height,.3,100)) throw Error("Invalid reservation " + p.ref)
   }
-  return freeze(structuredClone(data))
+  const layout = freeze(structuredClone(data))
+  read.add(layout)
+  return layout
 }
+
+const read = new WeakSet<BoardLayout>()
+
+export const cameFromReader = (layout: BoardLayout) => read.has(layout)

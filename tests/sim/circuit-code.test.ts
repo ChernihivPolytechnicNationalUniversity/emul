@@ -96,6 +96,24 @@ describe("the gate of a circuit written in code", () => {
     expect(() => readDesign(d)).toThrow(/^lamp: .*LED1:2: is neither connected nor declared free \[open-pin\]/)
   })
 
+  it.each(["nucleo-f429zi", "open746i-c", "arduino-uno", "arduino-nano", "stm32f4-discovery", "weact-blackpill-f411", "netduino-plus-2", "olimex-stm32-h405"])("%s: every power pin joined to a ground is a short", (id) => {
+    const powers = need(id).pins.filter((p) => p.kind === "power")
+    expect(powers.length).toBeGreaterThan(0)
+    for (const power of powers) {
+      const d = design()
+      d.parts.push({ ref: "U1", def: id, at: [60, 60] })
+      d.links.push({ kind: "wire", from: pin("U1", power.id), to: pin("GND", "GND") })
+      expect.soft(designFaults(d).map((f) => f.rule), power.id).toEqual(["short"])
+    }
+  })
+
+  it("an op-amp on a single supply has its negative supply pin on the ground", () => {
+    const d = design()
+    d.parts.push({ ref: "U1", def: "opamp-generic", at: [60, 60] })
+    d.links.push({ kind: "wire", from: pin("U1", "V-"), to: pin("GND", "GND") })
+    expect(designFaults(d).map((f) => f.rule)).not.toContain("short")
+  })
+
   it("hands out a frozen copy that later changes cannot reach", () => {
     const d = design()
     const checked = readDesign(d)

@@ -3,19 +3,19 @@ import { describe, expect, it } from "vitest"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { layouts } from "@/schematic/boards/layouts"
 import { sourceFor } from "@/schematic/boards/model"
-import { slideCases, minTargetPx, slideContact, slideFollow, slideHeld, slideKey, slideNearest, slideOffset, slidePackages, slidePins, slidePress, slideShapes, slideVertical, type SlideCase } from "@/schematic/slide-switch"
+import { slideCases, minTargetPx, slideContact, slideFollow, slideHeld, slideKey, slideNearest, slideOffset, slidePins, slidePress, slideShapes, slideVertical, type SlideCase } from "@/schematic/slide-switch"
 import { switchClosed, positionCount, stateAt, switchPosition } from "@/schematic/switch-position"
 import type { ComponentDef, PartState } from "@/schematic/types"
 
 const stops = (part: SlideCase) => Array.from({ length: part.positions }, (_, i) => i)
 
-for (const [id, width, height, leads, gaps, angle, initial] of [
-  ["S2", 9, 3.6, 6, [2.5, 2.5], 270, 0], ["BOOT", 9, 3.6, 6, [2.5, 2.5], 0, 1], ["SW1", 13, 3.6, 8, [2, 4, 2], 270, 2],
+for (const [id, name, width, height, leads, gaps, angle, initial] of [
+  ["S2", "DPDT", 9, 3.6, 6, [2.5, 2.5], 270, 0], ["BOOT", "DPDT", 9, 3.6, 6, [2.5, 2.5], 0, 1], ["SW1", "DP3T", 13, 3.6, 8, [2, 4, 2], 270, 2],
 ] as const) {
   it(`Open746I-C ${id} has the case, terminals and travel of its C&K JS equivalent and keeps the ribbed grip`, () => {
     const part = open746ic.parts!.find(p => p.id === id)!
     if (part.type !== "switch" || !part.throws) throw new Error(id)
-    const spec = slidePackages[id]
+    const spec = slideCases[name]
     expect.soft(switchPosition(part.initial ?? {}, positionCount(part)), "starting position").toBe(initial)
     expect.soft(spec).toEqual({ width, height, positions: gaps.length })
     expect.soft(slidePins(spec.positions)).toBe(leads)
@@ -55,7 +55,7 @@ it("keeps the grip on its track in a custom case of any width", () => {
 it("keeps the studio switch detail thresholds and rejects invented packages", () => {
   expect([4.9, 5, 9.99, 10].map(px => partTier("SlideSwitch",px))).toEqual(["silhouette", "simple", "simple", "full"])
   for (const patch of [{ positions: 1 }, { positions: 4 }, { width: NaN }, { height: 0 }]) {
-    expect(() => slideShapes({ ...slidePackages.S2, ...patch } as SlideCase, "full")).toThrow()
+    expect(() => slideShapes({ ...slideCases.DPDT, ...patch } as SlideCase, "full")).toThrow()
   }
 })
 
@@ -167,7 +167,7 @@ describe("position and state", () => {
       if (p.kind !== "SlideSwitch") continue
       seen++
       const source = sourceFor(model)
-      const { positions } = slidePackages[p.package]
+      const { positions } = slideCases[p.package]
       expect.soft(mismatched(source, p.bind, positions), p.ref).toBe(false)
       for (let at = 0; at < positions; at++) expect.soft(closedAt(source, p.bind, stateAt(at, positions)), `${p.ref} at ${at}`).toBe(1)
     }

@@ -9,7 +9,7 @@ import { GRID } from "@/schematic/grid"
 import { jumperExtent, jumperPatterns, toggleJumper, type JumperPattern } from "@/schematic/jumper"
 import type { HeaderRotation } from "@/schematic/pin-header"
 import type { PinKind } from "@/schematic/types"
-import { partLayout, readable } from "@/schematic/part-label"
+import { partLayout, readingFlip } from "@/schematic/part-label"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import preview from "../../../.storybook/preview"
 import { Jumper, type JumperProps } from "./Jumper"
@@ -39,7 +39,7 @@ const vref = open746ic.pins.find(pin => pin.id === "VREF+")!
 const names = Object.keys(jumperPatterns) as JumperPattern[]
 const initial: Controls = {
   pattern: "Three posts", pitch: 2.54, angle: 0, mirror: false, viewRotation: 0, fitted: [1],
-  contact: "None", contactPost: 2, postLabels: "", postLabelSize: 1.016,
+  contact: "None", contactPost: 3, postLabels: "", postLabelSize: 1.016,
   ...labelDefaults, caption: "JP1", labelSize: 1.3, gap: .55, zoom: 100, tier: "auto",
 }
 
@@ -60,7 +60,7 @@ function Sample({ size, pitchPx, detail = "auto", ...part }: SampleProps) {
   return <svg width={width} height={height} viewBox={[-width / scale / 2,-height / scale / 2,width / scale,height / scale].join(" ")} role={onChange ? "group" : "img"}
     aria-label={label?.text || pattern} className="block">
     <g transform={`rotate(${viewRotation}) translate(${-x} ${-y})`}>
-      <Jumper {...part} pitch={pitch} tier={tier} label={label && { ...label, angle: (label.angle ?? 0) + readable((label.angle ?? 0) + viewRotation) }} />
+      <Jumper {...part} pitch={pitch} tier={tier} label={label && { ...label, angle: (label.angle ?? 0) + readingFlip((label.angle ?? 0) + viewRotation, { turn: viewRotation }) }} />
     </g>
   </svg>
 }
@@ -139,7 +139,7 @@ export const Playground = meta.story({
   play: async ({ globals, canvas, canvasElement, userEvent, args }) => {
     if (!globals.exercise) return
     const [a,b] = jumperPatterns[args.pattern].choices[0]
-    const field = canvas.getByRole("button", { name: "Posts " + a + "–" + b })
+    const field = canvas.getByRole("button", { name: ["Posts " + a + "–" + b, externalLabel(args.caption, args)?.text].filter(Boolean).join(", ") })
     const caps = () => canvasElement.querySelectorAll("[data-shunt]")
     const start = initialPositions(args)
     const count = start.length
@@ -179,7 +179,7 @@ export const Power = meta.story({
   play: async ({ globals, canvas, canvasElement, userEvent }) => {
     if (!globals.exercise) return
     for (const pair of ["2–5","3–6","1–4"]) {
-      const button = canvas.getAllByRole("button", { name: "Posts " + pair })[0]
+      const button = canvas.getAllByRole("button", { name: RegExp("^Posts " + pair) })[0]
       await userEvent.click(button)
       await expect(canvasElement.querySelectorAll("[data-shunt]")).toHaveLength(2)
       await expect(canvasElement.querySelector("[data-shunt]")).toHaveAttribute("data-shunt", pair.replace("–", "-"))
@@ -196,7 +196,7 @@ export const Battery = meta.story({
     status={fitted => fitted.length ? "VBAT connected to 3.3 V" : "VBAT contact exposed"} />,
   play: async ({ globals, canvas, canvasElement, userEvent }) => {
     if (!globals.exercise) return
-    const button = canvas.getAllByRole("button", { name: "Posts 1–2" })[0]
+    const button = canvas.getAllByRole("button", { name: /^Posts 1–2/ })[0]
     await expect(canvasElement.querySelector("[data-pin]")).toBeNull()
     button.focus()
     await userEvent.keyboard("[Space]")
@@ -223,7 +223,7 @@ export const PowerJmp = meta.story({
   play: async ({ globals, canvas, canvasElement, userEvent }) => {
     if (!globals.exercise) return
     for (const [name, pin] of [["2–4", vref], ["1–3", vbat]] as const) {
-      const button = canvas.getByRole("button", { name: "Posts " + name })
+      const button = canvas.getByRole("button", { name: RegExp("^Posts " + name) })
       await userEvent.click(button)
       await expect(canvasElement.querySelectorAll("[data-pin]")).toHaveLength(1)
       await expect(canvasElement.querySelector("[data-pin]")).toHaveAttribute("data-pin", pin.id)

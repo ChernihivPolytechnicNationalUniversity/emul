@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 import { objectPins, objectSize, orientationOf, routeBox, touches, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import { placedFields } from "@/schematic/fields"
-import { DEFAULT_PIN_NUMBERS, packageNumber } from "./package-number"
+import { DEFAULT_PIN_NUMBERS, numberGap, packageNumber, packageNumbers } from "./package-number"
 import type { ComponentDef, PinKind, PlacedObject } from "@/schematic/types"
 import type { FieldDetail } from "./detail"
 import type { PinPointerHandler } from "./ComponentView"
@@ -162,7 +162,7 @@ export const PinLayer = React.memo(function PinLayer({
         const pinSize = pinTextSize(def, detail.pinLabelSize)
         const pins = objectPins(object, grid, def)
         const labels = names && def ? pinLabelById(pinLabels(def, orientationOf(object))) : undefined
-        const numbers = showPinNumbers && detail.labels ? def?.ic?.numbers : undefined
+        const numbers = showPinNumbers && detail.labels ? packageNumbers(def) : undefined
         const fields = numbers ? placedFields(object, grid, def) : []
         const numbered = detail.labels && def !== undefined && selected.has(object.id) && numbersItsPins(def)
         const underCaps = def ? pinsOnSwitchContacts(def) : undefined
@@ -222,7 +222,7 @@ export const PinLayer = React.memo(function PinLayer({
             const numberSize = pinSize * PIN_NUMBER_SCALE
             const numberAt = numbered && !contact ? labelOrigin(pinNumberPlacement(pin), numberSize) : undefined
             const value = numbers?.[pin.id]
-            const physical = value && !contact ? packageNumber(value, pin, point, grid, detail.textBoost, metrics.advanceEm, wiresAt, fields, wirePreview) : undefined
+            const physical = value && !contact ? packageNumber(value, pin, point, grid, detail.textBoost, metrics.advanceEm, wiresAt, fields, wirePreview, numberGap(def)) : undefined
             const junction = live && (wiresAt.get(`${point.x},${point.y}`)?.length ?? 0) >= 2
 
             return (

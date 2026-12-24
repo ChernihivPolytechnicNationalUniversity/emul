@@ -19,15 +19,12 @@ export const nucleoOled = example({
   projects: [{ ref: "U1", load: nucleoApp("oled") }],
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
-    // The module sits above the right header with its pins on top. SCL (D15) and SDA (D14)
-    // come round the module's right side; the two pin orders are opposite, so SDA crosses SCL once.
-    const oled = c.part("oled-ssd1306-i2c", { at: [38, 2] })
+    const oled = c.part("oled-ssd1306-i2c", { at: [39, 1] })
     c.join(i2c(u.pin("D15"), u.pin("D14")), i2c(oled.pin("SCL"), oled.pin("SDA")), {
       scl: [{ x: 52 }, { y: -1 }, { x: 45 }],
-      sda: [{ x: 53 }, { y: -2 }, { x: 47 }],
+      sda: [{ x: 53 }, { y: -2 }, { x: 46 }],
     })
-    // +3V3 from the far side, over the top of the board above the USB cable.
-    c.wire(u.pin("+3V3"), oled.pin("VCC"), [{ x: -2 }, { y: -9 }, { x: 43 }])
+    c.wire(u.pin("+3V3"), oled.pin("VCC"), [{ x: -2 }, { y: -9 }, { x: 44 }])
     c.wire(oled.pin("GND"), c.ground(36, 1), [{ y: 0 }, { x: 36 }])
   },
 })

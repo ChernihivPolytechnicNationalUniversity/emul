@@ -16,6 +16,7 @@ const paint = {
 export type FixedLinkProps = LinkSize & {
   tier: Tier
   angle?: number
+  name?: string
   label?: PartLabelSpec
   minHitSize?: number
   onChange?: (value: boolean) => void
@@ -45,10 +46,10 @@ function Feature({ shape }: { shape: LinkShape }) {
 }
 
 export function FixedLink(props: Drawing) {
-  const { width, height, angle = 0, mirror, tier, minHitSize = 0, active, action, pair, shapes, mark, label, onChange } = props
+  const { name: given, width, height, angle = 0, mirror, tier, minHitSize = 0, active, action, pair, shapes, mark, label, onChange } = props
   const print = tier === "full" && label ? partLayout(width, height, angle, label).print : null
   const w = Math.max(width, minHitSize), h = Math.max(height, minHitSize)
-  const name = label?.text ? label.text + ". " + action : action
+  const name = [given || label?.text, action].filter(Boolean).join(". ")
   return <>
     <g data-zero-ohm-selector={props["data-zero-ohm-selector"]} data-zero-ohm-link={props["data-zero-ohm-link"]}
       data-solder-bridge={props["data-solder-bridge"]} data-solder={props["data-solder-bridge"] && pair !== "open" ? pair : undefined}

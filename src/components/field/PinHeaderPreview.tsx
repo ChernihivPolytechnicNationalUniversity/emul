@@ -1,8 +1,9 @@
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { useComparison } from "@/docs/comparison"
 import { useRef, useState } from "react"
 import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
-import { examples, type headerPreset } from "./pin-header-controls"
+import { branchNames, examples, type headerPreset } from "./pin-header-controls"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { weactBlackpillF411 } from "@/schematic/components/weact-blackpill"
 import { GRID } from "@/schematic/grid"
@@ -15,17 +16,27 @@ const { POWER: power, EXT2: ext2, JTAG: jtag, I2C: i2c, ETH: eth, SAI1: sai } = 
 const uno = headerExample(arduinoUno, "POWER")
 
 type Preset = ReturnType<typeof headerPreset>
-type Controls = { example: keyof typeof examples } & Preset & {
+type Controls = {
+  example: keyof typeof examples
   name?: string
   placement: HeaderPlacement
+  named?: boolean
+  bracketed?: boolean
+  beside?: boolean
+  numbered?: boolean
+  sided?: boolean
+  labels: Preset["labels"]
   stagger: boolean
+  nameSize?: number
   rotation: HeaderRotation
   mirror: boolean
   numbers: boolean
   markFirst: boolean
+  rowNames: Preset["rowNames"]
+  rowNamesAt: Preset["rowNamesAt"]
   rowPitch: number
   zoom: number
-}
+} & Preset
 
 function sharedGroups(header: Header, requested: string) {
   if (!requested.trim()) return []
@@ -44,7 +55,7 @@ export function PinHeaderPreview(props: Controls) {
 }
 
 function HeaderDemo(props: Controls) {
-  const { example, name = "", placement, rotation, mirror, rowPitch, zoom, numbers, markFirst } = props
+  const { example, name = "", placement = "Side", rotation, mirror, rowPitch, zoom, numbers, markFirst } = props
   const compare = useComparison()
   const [pin, select] = useState<HeaderPin>()
   const source = examples[example]
@@ -53,10 +64,11 @@ function HeaderDemo(props: Controls) {
   const span = placement === "Bracket" ? [bracketStart, bracketEnd] as const : source.span
   const invalid = span && !validHeaderSpan(span, count)
   const names = rowNames?.trim() ? rowNames.split(",").map(s => s.trim()) : undefined
-  const base: Header = {
-    ...source, table: undefined, rowPitch, labelSide, span: invalid ? undefined : span, captionOffset:props.captionOffset,
+  let base: Header = {
+    ...branchNames(source,""), table: undefined, rowPitch, labelSide, span: invalid ? undefined : span, captionOffset:props.captionOffset,
     rowNames: names, rowNamesAt, rowNamesAcross: source.rowNamesAcross && names?.every(n => n.length === 1),
-    stagger: labels === "Inline" && props.stagger, shroud: undefined,
+    stagger: labels === "Inline" && props.stagger, shroud: undefined, mounting: undefined,
+    nameSize: labels === "Inline" && props.nameSize ? props.nameSize/MM_PER_CELL : undefined,
   }
   let warning
   try {
@@ -65,9 +77,20 @@ function HeaderDemo(props: Controls) {
     base.rowNames = source.rowNames
     warning = `Use ${source.rows.length} distinct row names, separated by commas.`
   }
+  if (labels === "Inline" && props.branches?.trim()) try {
+    base = branchNames(base,props.branches)
+    validateHeader(base)
+  } catch {
+    base = branchNames(base,"")
+    warning = `Write a position from 1 to ${count} and two names, such as 2: SCL/Rx. Only separate names can branch.`
+  }
   if (props.shroud && props.shroud !== "None") {
     if (base.rows.length === 2) base.shroud = props.shroud
     else warning = "Only two-row headers come with a box."
+  }
+  if (props.mounting === "Right angle") {
+    if (base.rows.length === 1 && labels === "Inline") base.mounting = props.mounting
+    else warning = "Right-angle legs need a single strip with names beside the pins."
   }
   if (labels === "Table") {
     const depths = props.depths?.trim() ? props.depths.split(",").map(Number) : undefined
@@ -93,7 +116,7 @@ function HeaderDemo(props: Controls) {
     {warning && <p role="alert" className="pb-3 text-center text-xs">{warning}</p>}
     <div className="flex flex-wrap items-center justify-center gap-4">
       {(compare ? [1.75, zoom / 100] : [zoom / 100]).map((scale,i) => <figure key={i} className="w-fit">
-        <PinHeader header={header} grid={GRID * scale} caption={invalid ? "" : name} placement={position}
+        <PinHeader header={header} grid={GRID * scale} caption={invalid ? "" : name} placement={position} viewRotation={rotation} viewMirror={mirror}
           selected={pin?.id} onSelect={pick} numbers={numbers} markFirst={markFirst} />
         {compare && <figcaption>{Math.round(scale * 100)}%</figcaption>}
       </figure>)}

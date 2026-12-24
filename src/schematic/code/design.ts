@@ -22,7 +22,7 @@ export type LinkKind = "wire" | "straight" | "touch"
 export type DesignLink = { readonly kind: LinkKind; readonly from: End; readonly to: End; readonly via?: readonly Cell[] }
 export type PortKind = "signal" | "power" | "ground"
 export type DesignPort = { readonly kind: PortKind; readonly optional?: boolean; readonly end: End }
-export type DesignModule = { readonly ref: string; readonly module: string; readonly ports: Readonly<Record<string, DesignPort>> }
+type DesignModule = { readonly ref: string; readonly module: string; readonly ports: Readonly<Record<string, DesignPort>> }
 
 export type Design = {
   readonly version: 1

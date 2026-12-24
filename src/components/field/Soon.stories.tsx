@@ -23,7 +23,7 @@ type Controls = {
 }
 
 const defaults: Controls = { width: 16.3, height: 15.4, angle: 0, color: "Grey", drawing: "", label: "Ethernet", zoom: 100, tier: "auto" }
-const dimension = { type: "number", min: .3, max: 60, step: .01 } as const
+const dimension = { type: "number", min: .3, max: 100, step: .01 } as const
 const examples = { controls: { disable: true } }
 const positions = [
   { name: "Nucleo CN14", label: "Ethernet", width: 16.3, height: 15.4, angle: 0 },

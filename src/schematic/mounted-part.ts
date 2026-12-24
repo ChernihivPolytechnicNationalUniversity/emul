@@ -8,11 +8,15 @@ export const mountedNames = ["ChipResistor", "ChipCapacitor", "PolarisedCapacito
   "FerriteBead", "Inductor", "Transformer", "Fuse", "EsdSuppressor", "Varistor", "Accelerometer", "ChipDiode", "Transistor", "Crystal"] as const satisfies readonly CellDetailed[]
 
 export const crystalForms = ["Metal", "Metal with leads", "Ceramic", "SMD metal", "Cylindrical"] as const
+export const inductorCores = ["Round", "None"] as const
 const finishes = ["Auto", "Ink", "Silver", "Ivory"] as const
 
 export type CrystalForm = typeof crystalForms[number]
+export type InductorCore = typeof inductorCores[number]
 export type MountedColor = typeof finishes[number]
 export type MountedName = typeof mountedNames[number]
+const alike: readonly MountedName[] = ["ChipResistor", "ChipCapacitor", "ResistorArray", "FerriteBead", "Inductor", "Fuse", "EsdSuppressor", "Varistor", "Transistor"]
+export const hasDirection = (kind: MountedName) => !alike.includes(kind)
 export const isMounted = (kind: string): kind is MountedName => (mountedNames as readonly string[]).includes(kind)
 export type MountedProps = {
   width: number
@@ -53,13 +57,14 @@ type DrawingInput = Omit<MountedProps, "height"> & {
   pins?: number
   resolveLeads?: boolean
   form?: CrystalForm
+  core?: InductorCore
 }
 
 const inRange = (value: number, min: number, max: number) => Number.isFinite(value) && value >= min && value <= max
 const validAngle = (angle: number) => inRange(angle, -360, 360)
 
 export function mountedSize(kind: MountedName, input: DrawingInput) {
-  const { width, color, tier, angle, mirror, label, print: mark, form, resolveLeads } = input
+  const { width, color, tier, angle, mirror, label, print: mark, form, core, resolveLeads } = input
   const round = kind === "ElectrolyticCan"
   const height = round ? width : input.height
   const transformer = kind === "Transformer"
@@ -68,10 +73,11 @@ export function mountedSize(kind: MountedName, input: DrawingInput) {
   const validPins = fixedPins ? pins === fixedPins : kind === "Transistor" ? pins === 3 || pins === 6 :
     kind === "ResistorArray" ? pins === 4 || pins === 8 : pins === undefined
   const validForm = kind === "Crystal" ? form !== undefined && crystalForms.includes(form) : form === undefined
-  if (!validForm || !validPins || (resolveLeads !== undefined && (!transformer || typeof resolveLeads !== "boolean")) ||
+  const validCore = core === undefined || kind === "Inductor" && inductorCores.includes(core)
+  if (!validForm || !validCore || !validPins || (resolveLeads !== undefined && (!transformer || typeof resolveLeads !== "boolean")) ||
     (round && input.height !== undefined) || !inRange(width, .3, 60) || height === undefined || !inRange(height, .3, 60) ||
     !finishes.includes(color) || !tiers.includes(tier) || !validAngle(angle) || typeof mirror !== "boolean") {
-    throw new RangeError("Invalid mounted package, dimensions, finish, orientation, detail or pin count")
+    throw new RangeError("Invalid mounted package, dimensions, finish, orientation, detail, core or pin count")
   }
   if (mark && (!validAngle(mark.angle ?? 0) || !inRange(mark.scale ?? printScale, 25, 100) ||
     !inRange(mark.x ?? 0, -100, 100) || !inRange(mark.y ?? 0, -100, 100))) {

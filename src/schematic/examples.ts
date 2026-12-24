@@ -335,7 +335,6 @@ export const touchDemo = example({
   projects: [{ ref: "U1", load: lcdProject("touch"), opt: "-O2" }],
   circuit(c) {
     const u = standWithScreen(c)
-    // The CP2102's side of USART1: TX and RX on the USART1 JMP's right column.
     const term = c.part("serial-terminal", { at: [34, -9], props: { baud: "115200" } })
     c.join(uart(u.pin("TXD"), u.pin("RXD")), uart(term.pin("TX"), term.pin("RX")), { rx: [{ x: 47 }, { y: -11 }, { x: 33 }, { y: -6 }] })
   },
@@ -456,7 +455,6 @@ export const nucleoPwm = example({
     c.wire(led.cathode, gnd, [[51, 25], [51, 29], [53, 29]])
     // Board ground is CN10 pin 5, right below D6.
     c.wire(u.pin("CN10-5"), gnd, [{ x: 36 }, { y: 29 }, { x: 53 }])
-    // TIM4 input capture on D26 (PB6) fed from LD1's PWM on D33 (PB0).
     c.wire(u.pin("D26"), u.pin("D33"), [{ x: 38 }, { y: c.cell(u.pin("D33"))[1] }])
   },
 })
@@ -500,8 +498,6 @@ export const nucleoSpi = example({
     const u2 = c.part("nucleo-f429zi", { at: [45, 0] })
     const master = spi(u1.pin("D13"), u1.pin("D11"), u1.pin("D12"), u1.pin("D10"))
     const slave = spi(u2.pin("D56"), u2.pin("D59"), u2.pin("D58"), u2.pin("D57"))
-    // Each wire takes its own column of the gap. The chip select has to cross MISO and MOSI:
-    // NSS sits between SCK and MISO on CN9.
     const through = (x: number, line: keyof typeof slave.lines) => [{ x }, { y: c.cell(slave.lines[line])[1] }]
     c.join(master, slave, { sck: through(39, "sck"), miso: through(38, "miso"), mosi: through(37, "mosi"), cs: through(36, "cs") })
   },
@@ -520,7 +516,6 @@ export const nucleoI2c = example({
   projects: [{ ref: "U1", load: nucleoApp("i2c") }],
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
-    // The EEPROM's bus pins face D15 (SCL) and D14 (SDA); the pull-ups hang off a rail above.
     const mem = c.part("eeprom-24c", { at: [45, 10], props: { value: "24C02" } })
     const rail = c.supply(43, 1, 3.3)
     const r1 = c.part("resistor", { at: [41, 3], rotation: 90, props: { value: "4.7 kΩ", power: "0.25" }, labels: { ref: [41.45, 4.75, "end"], value: [41.45, 5.25, "end"] } })
@@ -555,11 +550,10 @@ export const nucleoWs2812 = example({
   projects: [{ ref: "U1", load: nucleoApp("ws2812") }],
   circuit(c) {
     const u = c.part("nucleo-f429zi", { at: [0, 0] })
-    // The stick's DIN faces D6, its 5V is on top and its GND below; +5V comes from the board's far side.
     const stick = c.part("led-stick-8", { at: [37, 23], props: { value: "WS2812B-V5" } })
     c.wire(u.pin("D6"), stick.pin("DIN"))
-    c.wire(u.pin("+5V"), stick.pin("5V"), [{ x: -2 }, { y: -9 }, { x: 44 }])
-    c.wire(u.pin("CN10-22"), stick.pin("GND"), [{ x: 44 }])
+    c.wire(u.pin("+5V"), stick.pin("5V"), [{ x: -2 }, { y: -9 }, { x: 35 }])
+    c.wire(u.pin("CN10-22"), stick.pin("GND"), [{ x: 35 }])
     c.free(stick.pin("DOUT"))
   },
 })
@@ -582,7 +576,6 @@ export const nucleoAdc = example({
     c.wire(u.pin("A0"), pot.pin("W"), [{ x: -2 }, { y: 22 }, { x: -10 }])
     c.wire(u.pin("+3V3"), pot.pin("1"), [{ x: -14 }])
     c.wire(pot.pin("2"), c.ground(-7, 28), [[-7, 25]])
-    // D24 (DAC1) → 1 kΩ → red LED → ground.
     const led = c.use(ledWithResistor, { at: [38, 20], settings: { resistance: "1 kΩ" } })
     c.wire(u.pin("D24"), led.anode)
     c.wire(led.cathode, c.ground(51, 22), [[51, 21]])

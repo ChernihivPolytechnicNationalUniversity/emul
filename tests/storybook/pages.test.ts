@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { guides } from "../../src/docs/component-guides"
 import { catalogue } from "./catalogue"
 import { entries, openPage, visit } from "./library"
+import { visible, type Settings } from "./parameters"
 import { controlGroups, readPage, review } from "./review"
+import { settled, trackRenders } from "./settled"
 
 let browser: Browser
 let page: Page
@@ -11,6 +13,7 @@ const errors: string[] = []
 beforeAll(async () => {
   browser = await chromium.launch()
   page = await openPage(browser)
+  await trackRenders(page)
   page.on("pageerror", error => errors.push(error.message))
 })
 afterAll(async () => browser?.close())
@@ -38,6 +41,18 @@ it("flags empty, redundant and long prose for editing", () => {
   expect(review("Now " + phrase)).toContain("26 words in a sentence")
 })
 
+const liveSettings = (storyId: string) => page.evaluate(async storyId => {
+  const { storyStoreValue: store } = (window as never as { __STORYBOOK_PREVIEW__: { storyStoreValue: { args: { get(id: string): object }; loadStory(o: { storyId: string }): Promise<{ argTypes: object }> } } }).__STORYBOOK_PREVIEW__
+  const { argTypes } = await store.loadStory({ storyId })
+  return JSON.parse(JSON.stringify({ types: argTypes, args: store.args.get(storyId) })) as Settings
+}, storyId)
+
+async function selectsHiddenByTheirCondition(storyId: string) {
+  const { types, args } = await liveSettings(storyId)
+  const shown = await page.locator(".field-controls select").evaluateAll(all => all.map(select => select.id))
+  return Object.keys(types).filter(key => shown.some(id => id.endsWith(`-${storyId}-${key}`)) && !visible(types, key, args))
+}
+
 const vague = /^(?:here|click here|this|link|more|read more|details|see)?$/i
 function misdirected(path: string | null, text: string) {
   const target = entries.find(e => "/" + e.type + "/" + e.id === path)
@@ -62,6 +77,10 @@ for (const id of Object.keys(catalogue)) {
         expect(await preview.innerText()).not.toMatch(/(?:Type|Range|Reference)?Error:|NaN|Infinity/)
         expect(errors).toEqual([])
       }
+      const applied = async () => {
+        await settled(page)
+        await expect.poll(() => selectsHiddenByTheirCondition(id + "--playground")).toEqual([])
+      }
       const groups = await article.locator(".ref-fields .ref-heading button").all()
       for (const group of groups.length ? groups : [null]) {
         await group?.click()
@@ -78,9 +97,14 @@ for (const id of Object.keys(catalogue)) {
             await select.selectOption({ index: 0 })
             await check()
             await expect.poll(() => select.inputValue(), { timeout: 5000 }).toBe(initial)
+            await applied()
           }
           const another = values.find(value => value !== initial)
-          if (another) await select.selectOption(another)
+          if (another) {
+            await select.selectOption(another)
+            await applied()
+            expect(await select.inputValue()).toBe(another)
+          }
           await check()
         }
       }

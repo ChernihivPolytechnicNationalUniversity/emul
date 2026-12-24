@@ -1,6 +1,6 @@
 # AddressableLed
 
-[Field / Indicators / AddressableLed](../src/components/field/AddressableLed.stories.tsx) draws a WS2812B type package with the colour it currently shows. The [package catalogue](../src/schematic/addressable-led.ts) and the [renderer](../src/components/field/AddressableLed.tsx) are independent of the solver. The part is a candidate and waits for the owner's approval.
+[Field / Indicators / AddressableLed](../src/components/field/AddressableLed.stories.tsx) draws a WS2812B type package with the colour it currently shows. The [package catalogue](../src/schematic/addressable-led.ts) and the [renderer](../src/components/field/AddressableLed.tsx) are independent of the solver.
 
 ## Packages
 
@@ -13,11 +13,19 @@ The Mini sheet does not dimension its contacts. Their span, width and position a
 
 Seen from above with the cut corner at the lower right, both packages have VDD at the upper left, DOUT at the lower left, VSS at the cut corner and DIN at the upper right. The 2020 package has a rectangular window and another pin order, so it needs a drawing of its own.
 
-## Live colour
+## Live light
 
-`rgb` takes a colour word such as `0x8b5cf6`. Zero, no value and an invalid word leave the lens dark. The lens keeps the hue and lifts a weak colour to a readable level. The halo follows the strongest channel. This is the rule the [field](../src/components/field/ComponentView.tsx) already uses for its pixels.
+`rgb` takes a colour word such as `0x8b5cf6`. Zero, no value and an invalid word leave the lens dark. Each channel of a WS2812B runs at full current for its share of the time, so a share is an amount of light and the channels add as light. The result is encoded for the screen, which makes mixed colours paler than the same word read as a screen colour: `0xff8000` looks amber.
 
-The colour reaches the drawing only through `--pixel-color` and `--pixel-halo`. An animation loop can keep a `ref` to the group and call [paintPixel](../src/components/field/addressable-led-light.ts) without rendering the part again. The Playground builds the word from three shares.
+The lens, core and halo are those of [SmdLed](../src/components/field/SmdLed.css), and the level is the square root of the light, the rule of [led-light.ts](../src/sim/led-light.ts). One channel at its full share already gives the top level.
+
+The light reaches the drawing only through the variables of SmdLed. An animation loop can keep a `ref` to the group and call [paintPixel](../src/components/field/addressable-led-light.ts) without rendering the part again. The Playground builds the word from three shares.
+
+Show corner mark hides the triangle at pin three.
+
+## On a board
+
+The 8-LED stick, the three rings and the 8 × 8 matrix place this component through their [layouts](board-assembly.md#modules). There `index` is the place of the LED in the chain and `feed` brings the colours, so a new frame repaints the lens without rendering the board. A single LED on the field keeps its [IcSymbol](ic-symbol.md).
 
 ## Scale
 
@@ -27,4 +35,4 @@ The colour reaches the drawing only through `--pixel-color` and `--pixel-halo`. 
 | 5 to below 12 | Body and lens |
 | Below 5 | Body in the live colour |
 
-Angle and Mirror move the cut corner and the contacts together. The [tests](../tests/sim/addressable-led.test.ts) check the sizes, the colour rule, live writes and the three levels.
+Angle and Mirror move the cut corner and the contacts together. The [tests](../tests/sim/addressable-led.test.ts) check the sizes, the light, live writes and the three levels.

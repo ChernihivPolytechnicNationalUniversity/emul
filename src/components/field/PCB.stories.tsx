@@ -6,23 +6,24 @@ import preview from "../../../.storybook/preview"
 import { BoardEditor, BoardSample } from "./BoardEditor"
 import { PCB } from "./PCB"
 import { DrillSections, OpeningSamples, PCBPreview, ProfileSamples, ZoomSamples } from "./PCBPreview"
-import { boardProfiles, initialBoard, isCircular, sampleShapes } from "@/schematic/boards/pcb-examples"
+import { boardProfiles, initialBoard, isCircular, sampleShapes, shieldRoom } from "@/schematic/boards/pcb-examples"
 
 const examples = { layout: "padded" as const, controls: { disable: true } }
 const rectangular = { arg: "circular", truthy: false }
-const dimension = { type: "number", min: .1, step: .1 } as const
+const dimension = { type: "number", min: .1, step: .01 } as const
 const meta = preview.meta({
   title: "Field/Boards/PCB",
   component: BoardSample,
-  args: { ...initialBoard, circular: false, onChange: fn() },
+  args: { circular: false, ...initialBoard, onChange: fn() },
   argTypes: {
     onChange: { table: { disable: true } },
     circular: { table: { disable: true } },
     shape: { name: "Outline", options: sampleShapes, control: "select", description: "Change the board shape without moving the openings." },
     width: { name: "Board width (mm)", if: rectangular, control: dimension, description: "Move the right edge." },
     height: { name: "Board height (mm)", if: rectangular, control: dimension, description: "Move the bottom edge." },
-    diameter: { name: "Board diameter (mm)", if: { arg: "circular" }, control: dimension, description: "Resize the disc or ring along both axes." },
-    radius: { name: "Corner radius (mm)", if: { arg: "shape", eq: "Rounded" }, control: { type: "number", min: 0, step: .1 }, description: "Corners stop at half the shorter side." },
+    diameter: { name: "Board diameter (mm)", if: { arg: "circular" }, control: { ...dimension, step: .001 }, description: "Resize the disc or ring along both axes." },
+    radius: { name: "Corner radius (mm)", if: { arg: "shape", eq: "Rounded" }, control: { type: "number", min: 0, step: .01 }, description: "Corners stop at half the shorter side." },
+    shieldStep: { name: "Shield step (mm)", if: { arg: "shape", eq: "Shield" }, control: { type: "number", min: shieldRoom.top, max: 100, step: .01 }, description: "Set the hole height where the right edge steps out. It stops at the edge corners." },
   },
 })
 

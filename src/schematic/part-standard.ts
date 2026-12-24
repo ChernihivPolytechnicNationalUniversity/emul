@@ -2,6 +2,7 @@ import { addressableLeds } from "./addressable-led.ts"
 import { displayPanels } from "./display-panel.ts"
 import type { IcPackageSpec } from "./ic-package.ts"
 import type { CrystalForm } from "./mounted-part.ts"
+import { slideCases, slidePins } from "./slide-switch.ts"
 import { transducerSizes } from "./ultrasonic-transducer.ts"
 
 type Housing = { layout?: IcPackageSpec["layout"]; form?: CrystalForm }
@@ -42,7 +43,7 @@ export const caseSizes = {
   ResistorArray: cases({ "2 × 0402": [1,1,4,.65], "2 × 0603": [1.6,1.6,4,.8], "4 × 0402": [2,1,8,.5], "4 × 0603": [3.2,1.6,8,.8] }),
   Inductor: cases({
     "0402": [1,.5], "0603": [1.6,.8], "0805": [2,1.25], "2016": [2,1.6], "2520": [2.5,2],
-    "3 × 3": [3,3], "4 × 4": [4,4], "5 × 5": [5,5], "6 × 6": [6,6], "8 × 8": [8,8], "10 × 10": [10,10],
+    "3 × 3": [3,3], "4 × 4": [4,4], "5 × 5": [5,5], "6 × 6": [6,6], "2525": [6.86,6.47], "8 × 8": [8,8], "10 × 10": [10,10],
   }),
   Transformer: cases({ HX1198NL: [12.7,9.65,16,1.27], "KMS-1102NL": [12.7,9.4,16,1.27] }),
   ChipDiode: cases({
@@ -65,7 +66,7 @@ export const caseSizes = {
       "SOT-23": [2.9,2.4,3,.95], "SOT-23-5": [2.9,2.8,5,.95], "SOT-23-6": [2.9,2.8,6,.95], "SC-70-5": [2,2.1,5,.65], "SC-88": [2,2.1,6,.65],
       "VSSOP-8": [3,4.9,8,.65], "TSSOP-8": [3,6.4,8,.65], "SOIC-8": [4.9,6,8,1.27], "TSSOP-14": [5,6.4,14,.65], "SOIC-14": [8.65,6,14,1.27],
       "TSSOP-16": [5,6.4,16,.65], "SSOP-16": [6.2,7.8,16,.65], "SOIC-16": [9.9,6,16,1.27], "SOIC-16W": [10.3,10.3,16,1.27],
-      "TSSOP-20": [6.5,6.4,20,.65], "SSOP-28": [10.2,7.8,28,.65],
+      "TSSOP-20": [6.5,6.4,20,.65], "SSOP-28": [10.2,7.8,28,.65], "SOIC-28W": [17.9,10.3,28,1.27],
     },{ layout: "Two sides" }),
     ...cases({
       "TQFP-32": [9,9,32,.8], "LQFP-48": [9,9,48,.5], "LQFP-64": [12,12,64,.5], "LQFP-100": [16,16,100,.5],
@@ -84,6 +85,7 @@ export const caseSizes = {
     "12 × 12": [12,12,[4,5]], "6 × 6": [6,6,[2,4,5]], "6 × 3.5": [6,3.5], "5.2 × 5.2": [5.2,5.2,4], "4.5 × 4.5": [4.5,4.5,4],
     "4.2 × 3.2": [4.2,3.2,4], "4.2 × 2.8": [4.2,2.8,[4,5]], "4 × 2.5": [4,2.5],
   }),
+  SlideSwitch: sizesOf(slideCases,({ width,height,positions }) => [width,height,slidePins(positions)]),
   SmdLed: cases({ "0402": [.5,1], "0603": [.8,1.6], "0805": [1.25,2], "1206": [1.6,3.2], "PLCC-2": [2.8,3.5] }),
   BicolourLed: cases({ "0603": [.8,1.6,4], "0606": [1.5,1.6,4], "PLCC-4": [2.8,3.5,4] }),
   AddressableLed: sizesOf(addressableLeds,({ body }) => [body,body,4]),
@@ -96,7 +98,7 @@ export const caseSizes = {
   SealedProbe: cases({ "JSN-SR04T": [25,25,[]] }),
 }
 
-export type CasedName = keyof typeof caseSizes
+type CasedName = keyof typeof caseSizes
 type Size = { width: number; height: number }
 export type DrawnCase = Size & { pins?: number; layout?: string; form?: string }
 type Match = { name: string; entry: PartCase; error: number }

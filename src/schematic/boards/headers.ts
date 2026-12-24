@@ -1,10 +1,12 @@
-import { headerGrid, type Header, type HeaderTable } from "@/schematic/pin-header"
+import { branchedNames, fitHeaderCell, HEADER_FONT_CELLS, HEADER_LANE_CELLS, HEADER_PIN_GAP, HEADER_SHROUD, HEADER_TABLE_GAP, headerGrid, headerNameFont, orientHeader, orientPlacement, validateHeader, type Header, type HeaderPin, type HeaderRotation, type HeaderTable } from "@/schematic/pin-header"
+import type { OrientedBox } from "@/schematic/oriented-box"
+import { PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
 import type { ComponentDef } from "@/schematic/types"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import type { HeaderPart, Location } from "./layout"
 
 export type HeaderExample = Header & { board: string; source: string; ref: string }
-type Legend = Pick<Header, "caption" | "captionOffset" | "shroud" | "name" | "rowNames" | "rowNamesAt" | "rowNamesAcross" | "layout" | "span" | "table" | "placement" | "labelSide">
+type Legend = Pick<Header, "caption" | "captionOffset" | "shroud" | "name" | "rowNames" | "rowNamesAt" | "rowNamesAcross" | "layout" | "span" | "table" | "placement" | "labelSide" | "unnamed">
 type Legends = Record<string, string | Legend>
 
 function pairedTable(ref: string, side: HeaderTable["side"], shared: readonly number[], labels: Record<number,string> = {}): HeaderTable {
@@ -48,7 +50,7 @@ export const netduinoRows = {
   J6: ["NC","IOREF","RESET","3V3","5V","GND2","GND3","VIN"],
 }
 
-export const netduinoNames = {
+const netduinoNames = {
   J2: ["7", "6", "5", "4", "3", "2", "1", "0"],
   J4: ["SC", "SD", "", "GND", "13", "12", "11", "10", "9", "8"],
   J5: ["0", "1", "2", "3", "4", "5"],
@@ -85,12 +87,21 @@ export const legends: Record<string, Legends> = {
     J6: stepped("J6",[2.75,2.75,2.75,1.65,1.65,1.65,1.65,1.65],"Power",.85),
   },
   "open746i-c": open746,
+  "hc-sr04": { J1: "J1" }, "hc-sr04-slow": { J1: "J1" }, "hc-sr04p": { J1: "J1" }, "parallax-ping": { J1: "J1" }, "rcwl-1601": { J1: "J1" }, "us-100": { J1: "J1" },
+  "ky-040": { J1: "J1" },
+  "logic-analyser-8ch": { "2×5 header": { name: "INPUT", layout: "individual", unnamed: ["CH0","CH1","CH2","CH3","CH4","CH5","CH6","CH7","GND","GND2"] } },
+  "keypad-4x4": { "8-pin header": "8-pin header" }, "jsn-sr04t": { J1: "J1" },
+  "lcd7-f": { FFC: "FFC" },
+  "lcd-1602": { "16-pin header": "16-pin header" }, "lcd-1602-i2c": { J1: "J1" },
+  "oled-ssd1306-i2c": { J1: "J1" }, "oled-ssd1306-i2c-32": { J1: "J1" }, "oled-ssd1306-spi": { J1: "J1" },
+  "usb-i2c-spi-ch341a": { P1: "P1" },
   "usb-uart-ch340g": { UART: "UART" }, "usb-uart-cp2102": { UART: "UART" }, "usb-uart-ft232rl": { UART: "UART" },
 }
 
 const printedNames: Record<string, Record<string, string>> = {
   "arduino-nano": { "J1-1": "TX1→", "J1-2": "RX0←", "J2-14": "3.3V" },
   "arduino-uno": { "POWER-8": "Vin" },
+  "us-100": { VCC: "Vcc", TRIG: "Trig/Tx", ECHO: "Echo/Rx" },
   "nucleo-f429zi": { "CN8-5": "NRST", "CN8-7": "3V3", "CN8-9": "5V", "CN7-6": "AVDD" },
   "open746i-c": {
     "CN1-10": "SCL/D15", "CN1-9": "SDA/D14", "CN1-8": "AVDD", "CN1-7": "GND", "CN1-6": "SCK/D13", "CN1-5": "MISO/D12",
@@ -100,6 +111,10 @@ const printedNames: Record<string, Record<string, string>> = {
     "P7-3": "CANRX", "P7-4": "CANTX", "P8-3": "CANRX", "P8-4": "CANTX",
     "CN5-2": "VCC", "CN5-3": "CLK", "CN5-5": "NRST",
   },
+}
+
+const branches: Record<string, Record<string, readonly [string, string]>> = {
+  "rcwl-1601": { TRIG: ["SCL", "Rx"], ECHO: ["Tx", "SDA"] },
 }
 
 export const powerRails = { ref: "P22–P24", rows: ["P23","P24","P22"] }
@@ -115,7 +130,9 @@ export function headerOf(def: ComponentDef, ref: string, legend: string | Legend
   return {
     board: def.id, source: def.name, ref, ...geometry, pitchMm: def.board || def.assembly ? MM_PER_CELL : undefined,
     ...typeof legend === "string" ? { name: legend, layout: "individual" as const } : legend,
-    rows: rows.map(row => row.map(pin => {
+    rows: rows.map(row => row.map((contact): HeaderPin => {
+      const branch = branches[def.id]?.[contact.id]
+      const pin = branch ? { ...contact, branches: branch } : contact
       const printed = printedNames[def.id]?.[pin.id]
       if (printed) return { ...pin, label: printed }
       if (open && pin.label === "3V3") return { ...pin, label: "3.3V" }
@@ -155,5 +172,61 @@ export function assemblyHeader(source: ComponentDef, part: (HeaderPart | { kind:
   const header: Header | undefined = boardHeader(source,ref)
   if (!header) throw Error("Unknown header "+part.ref)
   const side = part.side ?? header.table?.side ?? header.labelSide ?? "Right"
-  return { ...header, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
+  return { ...header, ...part.nameSize && { nameSize: part.nameSize/MM_PER_CELL }, ...part.mounting && { mounting: part.mounting }, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
+}
+
+export const seenTurn = ({ orientation }: Header, rotation: HeaderRotation, mirror: boolean) =>
+  (rotation+(orientation === "Horizontal" ? mirror ? 90 : 270 : 0))%360 as HeaderRotation
+
+export function seenHeader(source: ComponentDef, part: HeaderPart & Location, rotation: HeaderRotation, mirror = false) {
+  const base = assemblyHeader(source,part)
+  const turn = seenTurn(base,rotation,mirror)
+  return { header: orientHeader(base,turn,mirror),placement: orientPlacement(part.placement ?? base.placement ?? "Side",turn) }
+}
+
+export type HeaderName = { header: string; pin: string; text: string; size: number; box: OrientedBox }
+
+export function headerNames(source: ComponentDef, part: HeaderPart & Location): HeaderName[] {
+  const header = assemblyHeader(source,part)
+  const { rows,layout,rowPitch = 1,shroud,labelSide,orientation,unnamed } = header
+  if (header.table || layout === "strips" || layout === "matrix") return []
+  const last = rows.length-1
+  const facing = layout === "individual" && last > 0 ? [[0,-1],[last,1]] : labelSide === "Left" ? [[0,-1]] : [[last,1]]
+  const start = .5+last*rowPitch/2+(shroud ? HEADER_SHROUD.side : 0)+HEADER_PIN_GAP
+  return facing.flatMap(([row,side]) => rows[row].flatMap((pin,j) => {
+    const text = header.positions?.[j] ?? pin.label
+    if (!text || unnamed?.includes(pin.id)) return []
+    const size = headerNameFont(header,text)*MM_PER_CELL
+    const centre = (j-(rows[row].length-1)/2)*MM_PER_CELL
+    const name = (text: string, size: number, from: number, across: number): HeaderName => {
+      const width = text.length*PRINTED_ADVANCE_EM*size
+      const out = side*((start+from)*MM_PER_CELL+width/2), along = centre+across*MM_PER_CELL
+      const at = orientation === "Horizontal" ? { x: part.x+along,y: part.y-out,angle: 270 } : { x: part.x+out,y: part.y+along,angle: 0 }
+      return { header: part.ref,pin: pin.id,text,size,box: { ...at,width,height: .75*size } }
+    }
+    const branch = branchedNames(header,pin)
+    return [name(text,size,0,0),...branch?.names.map(b => name(b.text,branch.font*MM_PER_CELL,b.start,b.across)) ?? []]
+  }))
+}
+
+export function tableNames(source: ComponentDef, part: HeaderPart & Location): HeaderName[] {
+  const header = assemblyHeader(source,part)
+  const table = validateHeader(header)
+  if (!table) return []
+  const { rows,rowPitch = 1,shroud,orientation } = header
+  const before = table.side === "Left", side = before ? -1 : 1
+  const edge = .5+(rows.length-1)*rowPitch/2+(shroud ? HEADER_SHROUD.side : 0)+HEADER_TABLE_GAP
+  return table.cells.flatMap(cell => {
+    const lane = table.depths?.[cell.j] ?? HEADER_LANE_CELLS
+    const fitted = fitHeaderCell(cell,HEADER_FONT_CELLS,lane)
+    const lines = [...cell.lines.map(text => ({ text,font: fitted.font })),...cell.secondary ? [{ text: cell.secondary,font: fitted.secondaryFont }] : []]
+    const out = side*(edge+lane*(before ? rows.length-cell.i-cell.w/2 : cell.i+cell.w/2))*MM_PER_CELL
+    return lines.flatMap(({ text,font },k) => {
+      if (!text) return []
+      const along = (cell.j+cell.h/2-rows[0].length/2+(k-(lines.length-1)/2)*fitted.lineHeight)*MM_PER_CELL
+      const size = font*MM_PER_CELL
+      const at = orientation === "Horizontal" ? { x: part.x+along,y: part.y-out,angle: 270 } : { x: part.x+out,y: part.y+along,angle: 0 }
+      return { header: part.ref,pin: cell.ids[0],text,size,box: { ...at,width: text.length*PRINTED_ADVANCE_EM*size,height: .75*size } }
+    })
+  })
 }

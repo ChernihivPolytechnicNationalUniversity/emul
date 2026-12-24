@@ -1,3 +1,4 @@
+import { readingFlip, type BoardView } from "./part-label.ts"
 import type { PinDef } from "./types"
 
 export const HEADER_LANE_CELLS = 1.8
@@ -9,6 +10,7 @@ export const HEADER_TEXT_CELLS = HEADER_LANE_CELLS - 2 * textInset
 const monoAdvanceEm = .6
 
 export type HeaderPin = Pick<PinDef, "id" | "label" | "secondaryLabel" | "connectorPin" | "signal" | "mcu" | "fn"> & {
+  branches?: readonly [string, string]
   kind: PinDef["kind"] | "key"
 }
 export type HeaderRotation = 0 | 90 | 180 | 270
@@ -20,8 +22,17 @@ export function orientPlacement(placement: HeaderPlacement, rotation: HeaderRota
   return placement === "Start" ? "End" : placement === "End" ? "Start" : placement
 }
 
+export function headerNameAngle(placement: HeaderPlacement | "Printed", orientation: Header["orientation"], view: BoardView = {}) {
+  const across = orientation === "Horizontal" ? 90 : 0
+  const beside = placement === "Bracket" || placement === "Side"
+  const printed = placement === "Side" && !across ? -90 : (beside ? 90 : 0) - across
+  return printed + readingFlip(printed, view)
+}
+
 export type Numbering = "Interleaved" | "Row by row" | "Serpentine"
 export type HeaderSide = "Left" | "Right"
+export const headerMountings = ["Straight","Right angle"] as const
+export type HeaderMounting = typeof headerMountings[number]
 export type HeaderTable = {
   side: HeaderSide
   frame?: "Outline" | "Grid" | "Open"
@@ -59,7 +70,9 @@ export type Header = {
   span?: Span
   separate?: boolean
   shroud?: HeaderSide
+  mounting?: HeaderMounting
   unnamed?: readonly string[]
+  nameSize?: number
   pitchMm?: number
 }
 
@@ -131,6 +144,13 @@ export function headerFootprint({ rows, rowPitch = 1, shroud }: Pick<Header, "ro
   return { across: 1 + (rows.length - 1) * rowPitch + 2 * side, along: rows[0].length + 2 * end }
 }
 
+export const HEADER_LEG = { gap: .012, depth: .374, plate: .906, plateRadius: .079, tip: .197, tipDepth: .354, tipRadius: .03 } as const
+export const HEADER_LEG_REACH = HEADER_LEG.gap + HEADER_LEG.depth
+
+export function headerLegSide({ mounting, labelSide }: Pick<Header, "mounting" | "labelSide">): HeaderSide | undefined {
+  if (mounting === "Right angle") return labelSide === "Left" ? "Right" : "Left"
+}
+
 type PrintedCell = ReturnType<typeof printCells>["cells"][number]
 
 export function headerLabelSize(label: string, font: number, room = HEADER_TEXT_CELLS) {
@@ -139,6 +159,8 @@ export function headerLabelSize(label: string, font: number, room = HEADER_TEXT_
   const limit = room / width
   return Math.floor(limit * 100) / 100 || limit
 }
+
+export const headerNameFont = ({ nameSize }: Pick<Header,"nameSize">, name: string) => nameSize ?? headerLabelSize(name,HEADER_FONT_CELLS)
 
 export function fitHeaderCell(cell: PrintedCell, font: number, lane: number) {
   const room = lane * cell.w - 2 * Math.min(textInset, lane * 0.12)
@@ -162,6 +184,17 @@ function tableReach(table: ReturnType<typeof printCells>, rows: number) {
   }))
 }
 
+const FORK = { gap: .08, arm: .14, root: .12, spread: .27, font: .413 }
+
+export function branchedNames(header: Header, pin: HeaderPin) {
+  if (!pin.branches) return
+  const from = printedLength(pin.label ?? "",headerNameFont(header,pin.label ?? "")) + FORK.gap
+  const start = from + FORK.arm + FORK.gap
+  const names = pin.branches.map((text,i) => ({ text, start, across: i ? FORK.spread : -FORK.spread }))
+  return { fork: { from, to: from + FORK.arm, root: FORK.root, spread: FORK.spread }, names, font: FORK.font,
+    reach: start + Math.max(...pin.branches.map(text => printedLength(text,FORK.font))) }
+}
+
 export function headerNameReach(header: Header, side: HeaderSide): number | null {
   const table = validateHeader(header)
   const edge = .5 + (header.shroud ? HEADER_SHROUD.side : 0)
@@ -172,10 +205,15 @@ export function headerNameReach(header: Header, side: HeaderSide): number | null
   if (!bothSides && side !== (header.labelSide ?? "Right")) return null
   const row = header.rows[side === "Left" ? 0 : last]
   const names = row.flatMap((pin,j) => header.unnamed?.includes(pin.id) ? [] : header.positions?.[j] ?? pin.label)
-  return edge + HEADER_PIN_GAP + Math.max(...names.map(name => printedLength(name,headerLabelSize(name,HEADER_FONT_CELLS))))
+  const branches = row.flatMap(pin => branchedNames(header,pin)?.reach ?? [])
+  if (!names.length && !branches.length) return null
+  return edge + HEADER_PIN_GAP + Math.max(...names.map(name => printedLength(name,headerNameFont(header,name))),...branches)
 }
 
-export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud }: Header) {
+export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud, nameSize, mounting }: Header) {
+  if (mounting !== undefined && !headerMountings.includes(mounting)) throw new Error("Invalid header mounting")
+  if (mounting === "Right angle" && (rows.length !== 1 || table || layout !== "individual" || rows[0].some(pin => pin.kind === "key"))) throw new Error("Right-angle legs need a single strip with separate names")
+  if (nameSize !== undefined && (!Number.isFinite(nameSize) || nameSize <= 0 || nameSize > .6 || table)) throw new Error("Invalid header name size")
   if (shroud && rows.length !== 2) throw new Error("A box header has two rows")
   if (captionOffset !== undefined && !Number.isFinite(captionOffset)) throw new Error("Invalid header caption offset")
   if (placement !== undefined && !headerPlacements.includes(placement)) throw new Error("Invalid header placement")
@@ -201,6 +239,9 @@ export function validateHeader({ name, rows, rowNames, layout, positions, rowPit
   }
   if ((layout !== "individual" || rowNames) && !namedAxis(rowNames, rows.length))
     throw new Error(name + " needs a distinct name for every row")
+  const branched = rows.flat().filter(pin => pin.branches)
+  if (branched.length && (table || layout !== "individual")) throw new Error(name + " needs separate names to branch from")
+  if (branched.some(pin => pin.branches!.length !== 2 || pin.branches!.some(text => !text.trim()))) throw new Error(name + " needs two names on every branch")
   if (!table && layout === "individual" && rows.length > 2) throw new Error(name + " needs labels for its inner rows")
   if (layout === "shared" && rows.some(row => row.some((pin,i) => !sameLegend(pin, rows[0][i]))))
     throw new Error(name + " has different signals at the same position")
@@ -211,20 +252,33 @@ export function validateHeader({ name, rows, rowNames, layout, positions, rowPit
   if (table) return printCells(rows, table)
 }
 
+const opposite: Record<string,string> = { "←": "→", "→": "←" }
+const namesCrossPads = (rotation: HeaderRotation, mirror: boolean) => (rotation === 90 || rotation === 180) !== mirror
+
+export function seenPinName(name: string, rotation: HeaderRotation, mirror: boolean) {
+  if (!namesCrossPads(rotation,mirror)) return name
+  const [,first,words,last] = /^([←→]?)(.*?)([←→]?)$/su.exec(name)!
+  return (opposite[last] ?? "")+words+(opposite[first] ?? "")
+}
+
 export function orientHeader(h: Header, rotation: HeaderRotation, mirror = false): Header {
   const horizontal = rotation === 90 || rotation === 270
-  const reverseRows = (rotation === 90 || rotation === 180) !== mirror
+  const reverseRows = namesCrossPads(rotation,mirror)
   const reversePins = rotation === 90 || rotation === 180
   const last = h.rows[0].length + 1
   const span = ([a,b]: Span): Span => reversePins ? [last-b,last-a] : [a,b]
   const side = (s: HeaderSide) => reverseRows ? s === "Left" ? "Right" : "Left" : s
+  const seen = (pin: HeaderPin) => {
+    const label = seenPinName(pin.label,rotation,mirror)
+    return label === pin.label ? pin : { ...pin, label }
+  }
   const rowNamesAt = h.rowNamesAt ?? "End"
   return {
     ...h,
     placement: h.placement && orientPlacement(h.placement,rotation),
     captionOffset: reversePins && h.captionOffset ? -h.captionOffset : h.captionOffset,
     orientation: horizontal ? "Horizontal" : "Vertical",
-    rows: (reverseRows ? h.rows.toReversed() : h.rows).map(row => reversePins ? row.toReversed() : row),
+    rows: (reverseRows ? h.rows.toReversed() : h.rows).map(row => (reversePins ? row.toReversed() : row).map(seen)),
     rowNames: reverseRows ? h.rowNames?.toReversed() : h.rowNames,
     labelSide: h.labelSide && side(h.labelSide),
     shroud: h.shroud && side(h.shroud),

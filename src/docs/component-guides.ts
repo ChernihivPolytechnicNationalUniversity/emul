@@ -4,7 +4,7 @@ type Guide = {
   controls?: Record<string, string[]>
 }
 
-const placement = ["X offset (mm)", "Y offset (mm)", "Angle (°)", "Size (%)", "Field zoom (%)"]
+const placement = ["X offset (mm)", "Y offset (mm)", "Angle (°)", "Field zoom (%)"]
 const label = ["Show label", "Label", "Label size (mm)", "Label side", "Gap (mm)", "Along edge (mm)", "Label angle (°)"]
 const printPlacement = "Move the mark from the board centre. The board edge and holes clip the ink. Parts can cover it."
 
@@ -31,6 +31,7 @@ export const guides: Record<string, Guide> = {
       Controls: "Click a jumper, cable or LED to change its preview state. A cap on a three-post selector moves to the other pair.",
       Scope: "These layouts use positions measured on photos. The preview runs without firmware and leaves saved circuits unchanged.",
     },
+    controls: { View: ["Module","Rotation (°)","Detail","Field zoom (%)","Horizontal offset (px)","Vertical offset (px)"] },
   },
   BoardAssembly: {
     purpose: "Inspect a board, try its controls and zoom out to check which details remain visible.",
@@ -77,12 +78,12 @@ export const guides: Record<string, Guide> = {
     controls: mounted(cased),
   },
   Inductor: {
-    purpose: "Place an inductor with a circular core and two end contacts.",
+    purpose: "Place a wound inductor with a round core or a plain moulded block.",
     rules: {
-      Core: "The core stays round when the housing changes shape. Rotating the case moves both contacts.",
+      Core: "Round suits a wound part and stays round in any housing. None suits a moulded block such as L1 on LX-LCBST.",
       Packages: "Compare Netduino L1 with the smaller Uno L2.",
     },
-    controls: mounted(size),
+    controls: mounted([...cased, "Core"]),
   },
   PolarisedCapacitor: {
     purpose: "Place a polarised chip capacitor and align its positive end.",
@@ -95,10 +96,10 @@ export const guides: Record<string, Guide> = {
   ResistorArray: {
     purpose: "Place a resistor network with two rows of terminals.",
     rules: {
-      Pins: "Choose four or eight terminals. The dot identifies the first pin and moves with the body.",
+      Pins: "Choose four or eight terminals. Each resistor joins two facing terminals, so the body needs no first-pin dot.",
       Packages: "Compare the short Netduino packages with the long marked array on Uno.",
     },
-    controls: mounted([...cased, "Pins"], "Mirror"),
+    controls: mounted([...cased, "Pins"]),
   },
   TantalumCapacitor: {
     purpose: "Place a tantalum capacitor with a positive terminal band.",
@@ -114,7 +115,7 @@ export const guides: Record<string, Guide> = {
       Leads: "The dot identifies pin one. At low magnification the two banks appear as strips. Zoom in to separate the leads.",
       Packages: "Compare the two lines on Netduino T1 with the single line on Nucleo U11.",
     },
-    controls: mounted(size, "Mirror"),
+    controls: mounted(cased, "Mirror"),
   },
   EsdSuppressor: {
     purpose: "Place a bidirectional ESD suppressor with two metal ends.",
@@ -127,7 +128,7 @@ export const guides: Record<string, Guide> = {
   Fuse: {
     purpose: "Place a fuse or resettable PTC in a two-terminal package.",
     rules: {
-      Markings: "Netduino F1 has a printed letter. The unmarked Uno package has a visible centre strip.",
+      Markings: "Netduino F1 carries a letter and Uno F1 a digit. Without print the case shows a centre strip.",
       Circuit: "Changing the print leaves the trip behaviour of the circuit unchanged.",
     },
     controls: mounted(cased),
@@ -152,41 +153,41 @@ export const guides: Record<string, Guide> = {
     purpose: "Place a transistor package with three or six leads.",
     rules: {
       Pins: "The three-lead body has two leads on one side and one opposite. The six-lead body has three on each side.",
-      Index: "The dot follows the first pin. The circuit assigns each lead its function.",
+      Index: "A six-lead body has a dot at its first pin. A three-lead body needs none, because the single lead shows which way it lies.",
     },
-    controls: mounted([...cased, "Pins"], "Mirror"),
+    controls: mounted([...cased, "Pins"]),
   },
   Accelerometer: {
     purpose: "Place the LIS302DL accelerometer used at U5 on Discovery.",
     rules: {
       Orientation: "The dot identifies pin one. Turn or mirror the case to align it with the board.",
-      Contacts: "Two rows of seven marks represent the fourteen contacts. The actual pads sit underneath the case.",
+      Contacts: "Six marks on each long side and one on each short side stand for the fourteen pads underneath the case.",
     },
     controls: mounted(size, "Mirror"),
   },
   Crystal: {
     purpose: "Place a crystal or resonator and set its housing and printed code.",
     rules: {
-      Housing: "Choose the rounded or rectangular metal case, a ceramic body or a cylinder. The seam and contact positions follow the housing.",
+      Housing: "Choose a metal can, a can with a contact at each end, a rectangular lid, a ceramic resonator or a cylinder. The seam and contacts follow the housing.",
       Marking: "The rectangular Netduino Y1 carries a code. The oval Uno Y1 has a plain lid.",
     },
-    controls: mounted([...size, "Housing"], "Mirror"),
+    controls: mounted([...cased, "Housing"], "Mirror"),
   },
   PCB: {
     purpose: "Set the board size and shape. Use the opening editor to place holes and cutouts.",
     rules: {
-      Board: "Set width and height in millimetres. Disc and Ring use a single diameter. Rounded also accepts a corner radius.",
+      Board: "Set width and height in millimetres. Disc and Ring use a single diameter. Rounded also accepts a corner radius, Shield the height of its step.",
       Openings: "Open the opening editor to add, move or remove cuts. Choose from 21 types. Board definitions also accept custom paths. Ring and Castellated include fixed cuts.",
       Placement: "X runs right and Y runs down from the top left. Angles turn clockwise. A cut across an edge makes a notch. Overlapping cuts join.",
       Limits: "Blind and tented vias leave material in place. A cut fully outside the board removes nothing. Changes stay in this preview. It skips clearance and wiring checks.",
     },
-    controls: { Board: ["Outline", "Board width (mm)", "Board height (mm)", "Board diameter (mm)", "Corner radius (mm)"] },
+    controls: { Board: ["Outline", "Board width (mm)", "Board height (mm)", "Board diameter (mm)", "Corner radius (mm)", "Shield step (mm)"] },
   },
   BoardLine: {
     purpose: "Place a straight line on the board surface.",
     rules: {
       Placement: printPlacement,
-      Dimensions: "Length and width are independent. A zero length hides the line.",
+      Dimensions: "Length and width are independent.",
     },
     controls: { Print: ["Show line", "Line length (mm)", "Line width (mm)"], Placement: placement },
   },
@@ -200,13 +201,13 @@ export const guides: Record<string, Guide> = {
     controls: { Print: ["Show bracket", "Text", "Text size (mm)", "Bracket length (mm)", "Line width (mm)", "Arm length (mm)", "Text gap (mm)", "Flip side"], Placement: placement },
   },
   BoardLogo: {
-    purpose: "Choose a local SVG and position it on the board.",
+    purpose: "Place a stored logo or a local SVG on the board.",
     rules: {
       Placement: printPlacement,
-      File: "Use a static SVG with local shapes and inline attributes. The image stays in this preview. Use Reset controls to restore the εmul mark.",
+      File: "Use a static SVG with local shapes and inline attributes. The image stays in this preview. Use Reset controls to return to the εmul mark.",
       Zoom: "The logo keeps its proportions and disappears below 12 pixels in height.",
     },
-    controls: { Print: ["Show logo", "SVG file", "Logo height (mm)"], Placement: placement },
+    controls: { Print: ["Show logo", "Logo", "SVG file", "Logo height (mm)"], Placement: placement },
   },
   BoardText: {
     purpose: "Place a caption with an optional plate on the board.",
@@ -215,17 +216,17 @@ export const guides: Record<string, Guide> = {
       Contacts: "Use Show plate in Ground markings to switch the GND background on or off. Two contacts can share one label and keep separate connections.",
       Zoom: "The caption and plate disappear together below seven pixels of text height.",
     },
-    controls: { Print: ["Show text", "Text", "Text size (mm)", "Show plate"], Placement: placement },
+    controls: { Print: ["Show text", "Text", "Text size (mm)", "Align text", "Show plate"], Placement: placement },
   },
   IcPackage: {
     purpose: "Place an IC body, its terminals and a readable marking on a board.",
     rules: {
       Package: "The pin count belongs to the package. The board defines the signals.",
       Zoom: "Dense four-sided packages use fewer marks to keep the gaps visible. Auto merges each row into a strip when the marks get too close.",
-      Marking: "The pin one mark follows the case. Set the orientation of the print separately.",
+      Marking: "The pin one dot follows the case. SOT-23, SOT-223 and DPAK have none. Set the orientation of the print separately.",
     },
     controls: {
-      Package: ["Layout", "Width (mm)", "Height (mm)", "Pins", "Angle (°)", "Mirror", "Case colour"],
+      Package: ["Package", "Layout", "Width (mm)", "Height (mm)", "Pins", "Angle (°)", "Mirror", "Case colour"],
       Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
       Label: label, View: view,
     },
@@ -251,7 +252,7 @@ export const guides: Record<string, Guide> = {
       Pads: "Two pads can be open or closed. On three pads the middle pad joins one neighbour at a time.",
       Interaction: "Click the bridge or use Space or Enter to change the joint. The pads have no wire sockets.",
     },
-    controls: { Footprint: [...footprint, "Mirror", "Pads", "Start closed or right"], Label: label, View: view },
+    controls: { Footprint: [...footprint, "Pads", "Mirror", "Start closed or right"], Label: label, View: view },
   },
   ZeroOhmLink: {
     purpose: "Fit or remove a zero-ohm resistor across two pads.",
@@ -290,7 +291,7 @@ export const guides: Record<string, Guide> = {
       Limits: "The preview shows motion only. The circuit determines polarity and contact bounce.",
     },
     controls: {
-      Package: ["Width (mm)", "Height (mm)", "Mount", "Leads", "Angle (°)"],
+      Package: [...cased, "Mount", "Leads", "Angle (°)"],
       Actuator: ["Shape", "Actuator colour", "Actuator width (mm)", "Actuator height (mm)", "Hold down"],
       Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
       Label: label,
@@ -325,11 +326,13 @@ export const guides: Record<string, Guide> = {
     purpose: "Choose a pin bank, then select a contact to inspect its signal and number.",
     rules: {
       Labels: "Match the name on the board. Leave the group name blank to keep only the contact labels.",
+      "Second names": "A pin with two more functions prints both names after a fork, as on the RCWL-1601. Draw the fork here, never with loose lines.",
+      Mounting: "Right-angle legs leave the strip away from the names, towards the board edge.",
       Placement: "Bracket positions count from one and include both endpoints. Rotation and mirroring preserve the pinout.",
     },
     controls: {
-      Labels: ["Pin bank", "Group name", "Name position", "Name offset (cells)", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Label side", "Table lines", "Cell depths (cells)", "Shared positions"],
-      Rows: ["Row names", "Row name position", "Pin numbers", "Pin 1 mark", "Row spacing (cells)", "Box side"],
+      Labels: ["Pin bank", "Group name", "Name position", "Name offset (cells)", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Label size (mm)", "Branched names", "Label side", "Table lines", "Cell depths (cells)", "Shared positions"],
+      Rows: ["Row names", "Row name position", "Pin numbers", "Pin 1 mark", "Row spacing (cells)", "Box side", "Mounting"],
       View: ["Rotation (°)", "Mirror", "Field zoom (%)"],
     },
   },
@@ -344,12 +347,12 @@ export const guides: Record<string, Guide> = {
   AddressableLed: {
     purpose: "Place an addressable LED and see the colour its last data word sets.",
     rules: {
-      Colour: "Three shares make the colour word. A weak word stays readable because the lens keeps the hue and dims the halo.",
-      Contacts: "The cut corner marks pin three. Turn or mirror the body to align it with the board.",
+      Colour: "Three shares make the colour word. Each channel is a share of time at full current, so the mixed light looks paler than the same numbers on a screen. The lens and halo follow the light of SmdLed.",
+      Contacts: "The cut corner is at pin three. Its mark can be hidden. Turn or mirror the body to align it with the board.",
     },
     controls: {
       Colour: ["Red (%)", "Green (%)", "Blue (%)"],
-      Package: ["Package", "Angle (°)", "Mirror"],
+      Package: ["Package", "Angle (°)", "Mirror", "Show corner mark"],
       Label: label, View: view,
     },
   },
@@ -384,20 +387,22 @@ export const guides: Record<string, Guide> = {
   InstrumentCase: {
     purpose: "Place the closed case of a USB instrument with its label.",
     rules: {
-      Ends: "The USB socket is on the left and the header on the right before rotation.",
-      Print: "Both lines stay on the label plate. The second line is smaller.",
+      Ends: "The USB end is on the left and the header sticks out on the right before rotation.",
+      Print: "The print stays on the label plate. The second line is smaller.",
+      Channels: "Each row of names stands level with its row of contacts.",
     },
     controls: {
-      Case: [...size, "Angle (°)"],
+      Case: [...size, "Angle (°)", "Mirror"],
       Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
+      Channels: ["Channel names"],
       Label: label, View: view,
     },
   },
   Membrane: {
-    purpose: "Place the sheet of a membrane keypad with its flat cable and socket.",
+    purpose: "Place the sheet of a membrane keypad with its flat cable.",
     rules: {
       Keys: "Place MembraneKey on the sheet for every key. See Keypad for the four by four layout.",
-      Tail: "The cable length includes the socket. Its eight contacts follow the field grid.",
+      Tail: "The traces stop before the end. Place a PinHeader there. It prints the names on the clean end and holds the eight contacts.",
     },
     controls: { Sheet: ["Package", "Cable length (mm)", "Angle (°)"], Label: label, View: view },
   },
@@ -405,7 +410,7 @@ export const guides: Record<string, Guide> = {
     purpose: "Hold a membrane key to close its contact.",
     rules: {
       Interaction: "Press with the pointer, Space or Enter. The key opens again on release.",
-      Legend: "The legend belongs to the key and turns with it. The label stays beside the key.",
+      Legend: "The legend turns with the key and stays upright when the whole keypad turns. The label stays beside the key.",
     },
     controls: { Key: [...size, "Legend", "Angle (°)", "Hold down"], Label: label, View: view },
   },
@@ -422,9 +427,9 @@ export const guides: Record<string, Guide> = {
     purpose: "Place a waterproof ultrasonic probe with the visible part of its cable.",
     rules: {
       Cable: "Draw only the length that leaves the flange. The real cable is 2.5 m long.",
-      Connector: "The plug at the far end is a separate part and is missing here.",
+      Connector: "Socket adds the two-pin socket under the plug. Its size comes from a photo of the board.",
     },
-    controls: { Probe: ["Cable length (mm)", "Angle (°)"], Label: label, View: view },
+    controls: { Probe: ["Cable length (mm)", "Socket", "Angle (°)"], Label: label, View: view },
   },
   Trimmer: {
     purpose: "Turn an open SMD trimmer to set its wiper position.",
@@ -440,11 +445,12 @@ export const guides: Record<string, Guide> = {
     rules: {
       Channels: "Switch either emitter off to isolate the other. Both keep their own current, voltage and colour settings.",
       Output: "The lens shows an approximate mix. Use Manual brightness to set each light level directly.",
+      Polarity: "Pin one, the cathode of emitter A, is at the lower left at 0°.",
     },
     controls: {
       "Channel A": ["A on", "A current (mA)", "A forward voltage (V)", "A colour"],
       "Channel B": ["B on", "B current (mA)", "B forward voltage (V)", "B colour"],
-      Package: ["Width (mm)", "Height (mm)", "Angle (°)"],
+      Package: ["Package", "Width (mm)", "Height (mm)", "Angle (°)"],
       Label: label, View: view,
     },
   },
@@ -453,10 +459,11 @@ export const guides: Record<string, Guide> = {
     rules: {
       Brightness: "Current drives the main preview. Use Manual brightness to compare the artwork at a fixed light level.",
       Scale: "Auto changes the package detail with field zoom. The off state keeps the body visible.",
+      Polarity: "The cathode is at the top at 0°.",
     },
     controls: {
-      Light: ["Current (mA)", "Forward voltage (V)", "Emission colour", "On"],
-      Package: ["Body length (mm)", "Angle (°)"],
+      Light: ["On", "Current (mA)", "Forward voltage (V)", "Emission colour"],
+      Package: ["Package", "Body length (mm)", "Body width (mm)", "Angle (°)"],
       Label: label,
       View: ["Field zoom (%)", "Detail"],
     },
@@ -465,11 +472,11 @@ export const guides: Record<string, Guide> = {
     purpose: "Choose a model to inspect its package, pin numbers and wire exits.",
     rules: {
       Orientation: "Rotate the symbol or mirror it without changing the signal assigned to a pin.",
-      Displays: "The screen and LED examples use a sample frame. Live firmware is outside this preview.",
+      Pixels: "The LED examples use a sample frame. Live firmware is outside this preview.",
     },
     controls: {
       Model: ["Model", "Pin numbers", "Wires", "Rotation (°)", "Mirror", "Zoom", "Text scale"],
-      Display: ["Sample frame", "First line", "Second line"],
+      Display: ["Sample frame"],
     },
   },
   TemporaryRibbon: {

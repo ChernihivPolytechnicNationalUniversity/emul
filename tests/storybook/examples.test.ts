@@ -32,6 +32,7 @@ const populated: Record<string,string> = {
 }
 
 const padded = new Set(["field-assemblies-boardassembly", "field-assemblies-moduleassembly", "field-boards-pcb", "field-contacts-pin", "field-contacts-pinheader"])
+const singleHeaders = new Set(["field-contacts-pinheader--branched-names", "field-contacts-pinheader--right-angle"])
 const comparisons: Record<string, string> = {
   "field-contacts-pin": "figure svg",
   "field-contacts-pinheader": "svg[data-header]",
@@ -44,7 +45,7 @@ for (const { id } of entries.filter(e => e.type === "story" && !e.id.endsWith("-
     errors.length = 0
     const [base, name] = id.split("--")
     const root = await visit(page, id)
-    const wide = (padded.has(base) && name !== "comparison") || id === "field-controls-pushbutton--arduino-uno" || id === "field-boards-soon--editor"
+    const wide = (padded.has(base) && name !== "comparison" && !singleHeaders.has(id)) || id === "field-controls-pushbutton--arduino-uno" || id === "field-boards-soon--editor"
     await page.locator("body.sb-show-main").waitFor()
     const state = await root.evaluate(async el => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
