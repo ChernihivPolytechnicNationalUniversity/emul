@@ -2,7 +2,7 @@
 title: "EEPROM 24Cxx"
 description: "The 24Cxx I²C serial EEPROM in εmul: device address from A0–A2, byte and page writes, the 5 ms write cycle, the WP pin and the 24C01 to 24C256 sizes."
 part: eeprom-24c
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -22,7 +22,7 @@ The 24Cxx is a small memory chip that keeps its bytes with the power off. It sit
   A0: "Address bit 0 of the device address (DIP pin 1). On 24C04 and up it is a memory block bit instead.",
   A1: "Address bit 1 of the device address (DIP pin 2). On 24C08 and up it is a memory block bit.",
   A2: "Address bit 2 of the device address (DIP pin 3). On 24C16 it is a memory block bit.",
-  VCC: "1.7–5.5 V supply. The model breaks the part above 6.5 V on VCC or on any pin.",
+  VCC: "Supply, 1.7–5.5 V (24AA02) or 2.5–5.5 V (24LC02B). The model breaks the part above 6.5 V on VCC or on any pin.",
   GND: "Ground. Join it to the ground of the master.",
 }} />
 
@@ -73,7 +73,7 @@ The supply is a 10 kΩ resistor between VCC and GND, so the chip draws 330 µA a
 | A0–A2 on a 24C02 | Set the address | Not used (24XX02) |
 | Bus clock | Not checked | 400 kHz max. |
 | Write cycle | Always 5 ms | 5 ms max. |
-| Supply current | 330 µA at 3.3 V | 0.1 mA typ., 3 mA max. |
+| Supply current | 330 µA at 3.3 V | write 0.1 mA typ., 3 mA max. |
 | Overvoltage | 6.5 V on VCC and pins | 6.5 V VCC, VCC + 1 V on pins |
 
 Where they disagree:
@@ -86,11 +86,11 @@ Where they disagree:
 ## Examples
 
 <Example id="eeprom-24c-byte-write" title="Write two bytes and read them back from the PC">
-A [USB I²C adapter](part:usb-i2c-spi-ch341a) is the I²C master, so the circuit needs no firmware. Its header has several VCC pins and several GND pins, each group one net. One VCC pin feeds [resistor](part:resistor) R1, the SDA pull-up, and the EEPROM; a second VCC pin feeds R2, the SCL pull-up; one GND pin is wired to the EEPROM GND, which also takes A0, A1, A2 and WP. All three address pins low give 0x50. The datasheet gives 10 kΩ typical at 100 kHz (DS21709J §2.1); 4.7 kΩ works as well. The SDA wire crosses the SCL wire once, without a dot: they are not connected. In the Bus tab, Send… ran `[0xA0 0x10 0x48 0x69]`: the address with the write bit, word address 0x10, then 48 69, "Hi". Later `[0xA0 0x10 [0xA1 r:2]` read them back. See both transfers in the log and "Hi" in the hex dump. "NACK last" is the master ending the read, not a fault.
+A [USB I²C adapter](part:usb-i2c-spi-ch341a) is the I²C master, so the circuit needs no firmware. Its header has several VCC pins and several GND pins, each group one net. One VCC pin feeds the EEPROM and two [resistors](part:resistor), R1 the SDA pull-up and R2 the SCL pull-up; one GND pin is wired to the EEPROM GND, which also takes A0, A1, A2 and WP. All three address pins low give 0x50. The datasheet gives 10 kΩ typical at 100 kHz (DS21709J §2.1); 4.7 kΩ works as well. Where wires cross without a dot they are not connected. In the *Bus* tab, *Send…* sent `[0xA0 0x10 0x48 0x69]`: the address with the write bit, word address 0x10, then 48 69, "Hi". Later `[0xA0 0x10 [0xA1 r:2]` read them back. See both transfers in the log and "Hi" in the hex dump. "NACK last" is the master ending the read, not a fault.
 </Example>
 
 <Example id="eeprom-24c-write-cycle" title="Busy for 5 ms: the chip refuses its address">
-The wiring is the same, and this lesson adds time. A one-byte write `[0xA0 0x10 0x55]` was followed at once by a read `[0xA0 0x10 [0xA1 r:1]`, both queued in the same instant. The log shows the second transfer as "busy: write cycle (ACK polling)": after the STOP the chip does not acknowledge its address for 5 ms, so the master gets a NACK and no data. The same read sent later returns 55, and the hex dump shows "U" at 0x10. A program does this on purpose: it repeats the control byte until the chip answers, and only then goes on. Sending by hand is slower than 5 ms, so you only meet the busy answer when transfers follow each other directly, as a microcontroller sends them.
+The wiring is the same, and this lesson adds time. A one-byte write `[0xA0 0x10 0x55]` was sent twice, the second time less than 5 ms after the first. The log shows the second transfer as "busy: write cycle (ACK polling)": after the STOP the chip does not acknowledge its address for 5 ms, so the master gets a NACK and no data. A read `[0xA0 0x10 [0xA1 r:1]` sent later returns 55, and the hex dump shows "U" at 0x10. A program does this on purpose: it repeats the control byte until the chip answers, and only then goes on. At real time a hand is slower than 5 ms. To see the busy answer yourself, open the speed menu and drag the slider to its left end, 0.01×: the 5 ms now last half a second, enough to press *Send* twice.
 </Example>
 
 <Example id="eeprom-24c-page-wrap" title="A page write wraps inside its 8-byte page">
@@ -98,5 +98,5 @@ Now four bytes 01 02 03 04 are written in one transfer starting at 0x06. A 24C02
 </Example>
 
 <Example id="eeprom-24c-write-protect" title="WP at VCC: the write is acknowledged and lost">
-Same circuit as the first lesson, but WP is wired to the VCC wire that feeds R2 instead of to ground. The wire does not cross anything. The Bus tab sends the same `[0xA0 0x10 0x48 0x69]`, and the log shows "ok": the chip acknowledges every byte, as the 24LC256 datasheet describes. But the hex dump shows only FF at 0x10, the Memory header counts 0 bytes written and the read returns FF FF. A master that does not read back sees no error at all, which is why firmware should verify what it writes. In εmul a write-protected write also starts no write cycle, so the chip answers the next transfer at once.
+Same circuit as the first lesson, but WP is wired to a second VCC pin of the adapter instead of to ground. The *Bus* tab sends the same `[0xA0 0x10 0x48 0x69]`, and the log shows "ok": the chip acknowledges every byte, as the 24LC256 datasheet describes. But the hex dump shows only FF at 0x10, the Memory header counts 0 bytes written and the read returns FF FF. A master that does not read back sees no error at all, which is why firmware should verify what it writes. In εmul a write-protected write also starts no write cycle, so the chip answers the next transfer at once.
 </Example>
