@@ -383,10 +383,10 @@ describe("motion", () => {
       back.finish()
       return { half, turned, end: place() }
     })
-    expect(seen.half).toBeGreaterThan(-2)
-    expect(seen.half).toBeLessThan(2)
+    expect(seen.half).toBeGreaterThan(-threeWay)
+    expect(seen.half).toBeLessThan(threeWay)
     expect(seen.turned).toBeCloseTo(seen.half, 1)
-    expect(seen.end).toBeCloseTo(-2, 5)
+    expect(seen.end).toBeCloseTo(-threeWay, 5)
   })
 
   it("stays still through every zoom and level of detail", async () => {
@@ -414,7 +414,7 @@ describe("motion", () => {
       await part.press("End")
       await expect.poll(() => part.getAttribute("data-position")).toBe("C")
       expect(await moves(part)).toEqual([])
-      const [grip, want] = [await gripAt(part), await onScreen(part, 2)]
+      const [grip, want] = [await gripAt(part), await onScreen(part, threeWay)]
       expect(Math.hypot(grip.x - want.x, grip.y - want.y)).toBeLessThan(.6)
     } finally {
       await page.emulateMedia({ reducedMotion: null })
