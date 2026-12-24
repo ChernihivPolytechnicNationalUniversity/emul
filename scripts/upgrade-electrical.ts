@@ -31,9 +31,23 @@ const current = (await import("../tests/lib/released/bench")) as Bench
 await released.loadAllDefs()
 await current.loadAllDefs()
 
+const whatBroke = (damage: object) =>
+  JSON.stringify(Object.entries(damage).map(([part, { element: _numberedByRelease, ...failure }]) => [part, failure]))
+
 type Frame = { ms: number; volts: Record<string, number>; lit: Record<string, unknown>; damage: string }
 
-function measured({ SimLoop }: Bench, doc: Schematic, seconds: number) {
+type Burnt = { element: number; also?: Burnt[] }
+
+function burntIn({ getDef }: Bench, doc: Schematic, damage: Record<string, Burnt>): string {
+  const elementOf = (id: string, { element, also, ...rest }: Burnt): object => {
+    const model: unknown = getDef(doc.objects.find((o) => o.id === id)?.def ?? "")?.model
+    return { ...rest, element: (Array.isArray(model) && model[element]) || element, also: also?.map((one) => elementOf(id, one)) }
+  }
+  return JSON.stringify(Object.entries(damage).map(([id, burnt]) => [id, elementOf(id, burnt)]))
+}
+
+function measured(bench: Bench, doc: Schematic, seconds: number) {
+  const { SimLoop } = bench
   const loop = new SimLoop()
   loop.setDoc(doc)
   loop.setParts(doc.parts)
@@ -48,7 +62,7 @@ function measured({ SimLoop }: Bench, doc: Schematic, seconds: number) {
     if (!s) continue
     serial += JSON.stringify(s.serial ?? {})
     terminals = JSON.stringify(s.terminals ?? {})
-    frames.push({ ms, volts: { ...s.pinVoltage }, lit: Object.fromEntries(Object.entries(s.parts).map(([key, p]) => [key, [p.on, Math.round((p.level ?? 0) * 1000)]])), damage: JSON.stringify(s.damage) })
+    frames.push({ ms, volts: { ...s.pinVoltage }, lit: Object.fromEntries(Object.entries(s.parts).map(([key, p]) => [key, [p.on, Math.round((p.level ?? 0) * 1000)]])), damage: burntIn(bench, doc, s.damage ?? {}) })
   }
   loop.dispose?.()
   return { frames, serial, terminals }
