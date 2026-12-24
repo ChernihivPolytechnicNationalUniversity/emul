@@ -1,4 +1,5 @@
 import type { DigitalEdge, DigitalPart } from "./digital"
+import { DT } from "./speeds"
 import { formatSI } from "./units"
 
 export const HC595_OUTPUTS = ["QA", "QB", "QC", "QD", "QE", "QF", "QG", "QH"] as const
@@ -82,7 +83,10 @@ export const shiftRegisterOfDef = (def: string): ShiftRegisterPart | undefined =
 const POWER_ON = 1.2
 const POWER_OFF = 0.8
 const WARNING_HOLD = 0.25
-const STUCK_STEPS = 50
+const SLOW_EDGE = DT
+const UNDEFINED_LEVEL = 49 * DT
+const HELD_AGAINST = DT
+const ROUNDING = 1e-9
 const STABLE = 40e-6
 
 export type ShiftRegisterSnapshot = {
@@ -96,7 +100,7 @@ export type ShiftRegisterSnapshot = {
 }
 
 type Input = (typeof HC595_INPUTS)[number]
-type Watch = { inBand: number; against: number }
+type Watch = { inBandSince: number; against: { level: boolean; since: number } | null }
 
 export class ShiftRegister595 implements DigitalPart {
   readonly object: string
@@ -180,20 +184,22 @@ export class ShiftRegister595 implements DigitalPart {
         this.warn(`open ${pin}`, `${this.label(pin)} is not connected: a CMOS input left open reads anything`, time)
         continue
       }
-      const w = this.watch.get(pin) ?? { inBand: 0, against: 0 }
-      w.inBand = v > vil && v < vih ? w.inBand + 1 : 0
+      const w = this.watch.get(pin) ?? { inBandSince: Infinity, against: null }
+      w.inBandSince = v > vil && v < vih ? Math.min(w.inBandSince, time) : Infinity
       const held = this.level[pin]
       const against = held ? v < falling : v > rising
-      w.against = against && time - this.changedAt[pin] >= STABLE ? w.against + 1 : 0
+      if (!against || time - this.changedAt[pin] < STABLE) w.against = null
+      else if (w.against?.level !== held) w.against = { level: held, since: time }
       this.watch.set(pin, w)
-      if (w.against >= 2) {
+      if (w.against && time - w.against.since >= HELD_AGAINST - ROUNDING) {
         this.warn(`against ${pin}`, `${this.label(pin)} is driven ${held ? "high" : "low"} but sits at ${formatSI(v, "V")}, which this chip reads as ${held ? "low" : "high"}`, time)
-        w.against = 0
+        w.against = null
         this.input(pin, !held, time)
       }
-      if (w.inBand >= STUCK_STEPS)
+      const inBand = time - w.inBandSince
+      if (inBand >= UNDEFINED_LEVEL - ROUNDING)
         this.warn(`band ${pin}`, `${this.label(pin)} at ${formatSI(v, "V")} sits between VIL ${formatSI(vil, "V")} and VIH ${formatSI(vih, "V")}: the level is undefined on a real part`, time)
-      else if (w.inBand >= 2)
+      else if (inBand >= SLOW_EDGE - ROUNDING)
         this.warn(
           `slow ${pin}`,
           `${this.label(pin)} spends more than one solver step between VIL and VIH; the datasheet allows ${formatSI(across(this.family.edge, vcc), "s")} per edge, and a slow clock edge can clock twice`,

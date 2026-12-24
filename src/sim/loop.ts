@@ -108,6 +108,8 @@ const presetTiming = () => (globalThis as { __emulTiming?: TimingSettings }).__e
 /** What can end an adaptive step, in the order `solveWindow` weighs them (`SimLoop.stepReasons`). */
 const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part", "part's planned drive"]
 
+const LANDINGS = new Set(["core edge", "pulse edge", "part event", "terminal bit", "part's planned drive"].map((why) => STEP_REASONS.indexOf(why)))
+
 /** What a pad drives after an exact-time edge: the core's own word for it when it gave one, else read off the level and pull. */
 function edgeDrive(e: { level: boolean | null; pull?: boolean; drive?: GpioState }): GpioState {
   if (e.drive !== undefined) return e.drive
@@ -3630,6 +3632,7 @@ export class SimLoop {
     const p = this.precision
     let steps = 0
     let fresh = refresh
+    let landed = true
     while (end - engine.time > ADAPTIVE_MIN_STEP / 2) {
       const t = engine.time
       this.digitalNow = t
@@ -3638,8 +3641,10 @@ export class SimLoop {
       this.serviceTerminals(t)
       const h = engine.proposedStep
       // A digital part reading a net no pad drives (a 74HC595 clocked by a pulse source) hears a
-      // level once the step it crossed in is solved, and acts on the circuit from the next: the
-      // steps are kept to the precision's lead, the lag a core's inputs are held to.
+      // level once the step it crossed in is solved, and acts on the circuit from the next: while
+      // such a net can move (the circuit not at rest, or an event where this step begins) the steps
+      // are kept to the precision's lead, the lag a core's inputs are held to; a change the loop
+      // cannot foresee (a switch, a fuse) is kept to it by the engine.
       // Each in the order of STEP_REASONS.
       const bounds = this.stepBounds
       bounds[0] = end
@@ -3650,7 +3655,7 @@ export class SimLoop {
       bounds[5] = t + Math.max(h, ADAPTIVE_MIN_STEP)
       bounds[6] = t + ADAPTIVE_MAX_STEP
       bounds[7] = t + engine.sourceStep()
-      bounds[8] = this.analogFed ? t + p.lead : Infinity
+      bounds[8] = this.analogFed && (landed || fresh || this.padsDirty || !engine.settled) ? t + p.lead : Infinity
       bounds[9] = this.nextDeferred()
       let stop = Infinity
       let reason = 0
@@ -3685,12 +3690,13 @@ export class SimLoop {
         if (this.stepFrom.length !== engine.v.length) this.stepFrom = new Float64Array(engine.v.length)
         this.stepFrom.set(engine.v)
       }
-      const taken = engine.step(stop - t, read, this.pinState, dirty)
+      const taken = engine.step(stop - t, read, this.pinState, dirty, this.analogFed ? p.lead : Infinity)
       // Land on the instant itself, whatever the sum of the spans rounded to; a step the engine
       // cut short after a change ends where it says.
       const short = taken < stop - t - ADAPTIVE_MIN_STEP
       if (short) this.digitalNow = stop = Math.max(t + taken, t + leastStep(t))
       engine.time = stop
+      landed = !short && LANDINGS.has(reason)
       steps++
       if (this.stepReasons) {
         const name = short ? "first step after a change" : STEP_REASONS[reason]
