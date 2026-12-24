@@ -26,6 +26,30 @@ export function usePress(pressed: boolean, onPress?: (pressed: boolean) => void)
   return { press, release, letGo: () => release(source.current) }
 }
 
+export function keepPageStill(target: SVGElement, signal: AbortSignal) {
+  target.addEventListener("touchstart", event => event.preventDefault(), { passive: false, signal })
+}
+
+export function usePageStill<T extends SVGElement>(live: boolean) {
+  const target = useRef<T>(null)
+  useEffect(() => {
+    if (!live || !target.current) return
+    const released = new AbortController()
+    keepPageStill(target.current, released.signal)
+    return () => released.abort()
+  }, [live])
+  return target
+}
+
+export function takePointer(event: PointerEvent<SVGGElement>) {
+  if (event.button !== 0 || !event.isPrimary) return false
+  event.stopPropagation()
+  event.currentTarget.dataset.pointerFocus = ""
+  event.currentTarget.setPointerCapture(event.pointerId)
+  if (event.pointerType === "touch") event.currentTarget.focus({ preventScroll: true })
+  return true
+}
+
 export function pointerAt(event: PointerEvent<SVGGElement>) {
   const matrix = event.currentTarget.getScreenCTM()
   if (!matrix) return

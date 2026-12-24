@@ -184,15 +184,25 @@ const fieldNodes = (page: Page): Promise<FieldNodes> =>
     text: document.querySelectorAll("[data-slot=dot-field-content] text").length,
   }))
 
-const componentOrigins = (page: Page) =>
-  page.evaluate(() => {
-    let sum = 0
-    for (const element of document.querySelectorAll("[data-slot=component]")) {
-      const box = element.getBoundingClientRect()
-      sum += box.x + box.y
-    }
-    return sum
-  })
+type Grip = { x: number; y: number }
+
+const bodyUnder = (page: Page, { x, y }: Grip) =>
+  page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-body]")?.dataset.body ?? null, [x, y] as const)
+
+const placeOf = (page: Page, body: string | null) =>
+  page.evaluate((id) => {
+    const style = id && document.querySelector<SVGElement>(`[data-body="${CSS.escape(id)}"] > [data-slot=component]`)?.style
+    return style ? `${style.left} ${style.top}` : null
+  }, body)
+
+async function drags(page: Page, grip: Grip, sweeping: () => Promise<void>) {
+  const body = await bodyUnder(page, grip)
+  const before = await placeOf(page, body)
+  await sweeping()
+  await page.waitForTimeout(300)
+  const after = await placeOf(page, body)
+  return before !== null && after !== null && before !== after
+}
 
 const componentsInView = (page: Page) =>
   page.evaluate((margin) => {
@@ -322,11 +332,7 @@ const LANDING_CANDIDATES = 5
 async function landingDrag(page: Page): Promise<{ target: { x: number; y: number }; heading: Heading } | null> {
   for (const target of (await componentsInView(page)).slice(0, LANDING_CANDIDATES))
     for (const heading of HEADINGS) {
-      const before = await componentOrigins(page)
-      await sweep(page, target, heading)
-      await page.waitForTimeout(300)
-      const landed = Math.abs((await componentOrigins(page)) - before) > 1
-      if (!landed) continue
+      if (!(await drags(page, target, () => sweep(page, target, heading)))) continue
       await page.keyboard.press("Control+z")
       await page.waitForTimeout(400)
       return { target, heading }
@@ -374,7 +380,7 @@ type FieldShape = Record<string, { x: number; y: number }[]>
 const fieldShape = (page: Page): Promise<FieldShape> =>
   page.evaluate(() => {
     const out: Record<string, { x: number; y: number }[]> = {}
-    for (const symbol of document.querySelectorAll<SVGElement>("[data-body] svg")) {
+    for (const symbol of document.querySelectorAll<SVGElement>("[data-body] > [data-slot=component]")) {
       const host = symbol.closest<HTMLElement>("[data-body]")!
       out[`object ${host.dataset.body}`] = [{ x: parseFloat(symbol.style.left), y: parseFloat(symbol.style.top) }]
     }
@@ -425,7 +431,8 @@ async function checkRepeatedDrag(page: Page) {
     ["the first drag of everything translates it", drifted(before, afterOne)],
     ["the second drag of everything translates it", drifted(afterOne, afterTwo)],
   ] as const) {
-    check(label, move.off.length === 0, move.off.length === 0 ? `by (${move.dx}, ${move.dy})` : `${move.off.length} of ${move.of} moved differently, e.g. ${move.off[0]}`)
+    const translated = move.off.length === 0 && Math.hypot(move.dx, move.dy) > 0
+    check(label, translated, move.off.length === 0 ? `by (${move.dx}, ${move.dy})` : `${move.off.length} of ${move.of} moved differently, e.g. ${move.off[0]}`)
   }
 
   await page.keyboard.press("Control+z")
@@ -597,9 +604,10 @@ async function measureDocument(browser: Browser, doc: Schematic, extra: ExtraChe
 
     const { target, heading } = (await landingDrag(page)) ?? { target: largest, heading: HEADINGS[0] }
     await instrument(page)
-    const settled = await componentOrigins(page)
-    const drag = await measure(page, () => sweep(page, target, heading))
-    const moved = Math.abs((await componentOrigins(page)) - settled) > 1
+    let drag!: Phase
+    const moved = await drags(page, target, async () => {
+      drag = await measure(page, () => sweep(page, target, heading))
+    })
     console.log(phaseLine("drag", drag))
     await page.keyboard.press("Escape")
     await page.waitForTimeout(300)
@@ -714,7 +722,7 @@ for (const result of results) {
   if (!limit) continue
   const zoom = `${Math.round(result.zoom * 100)}%`
   check(`${result.objects} objects: the view was normalised`, result.zoom >= WORKING_ZOOM, `zoomed to ${zoom}, wanted ${Math.round(WORKING_ZOOM * 100)}% or more`)
-  check(`${result.objects} objects: the drag moved a component`, result.moved, result.moved ? "moved" : "nothing was grabbed")
+  check(`${result.objects} objects: the drag moved a component`, result.moved, result.moved ? "moved" : "the grabbed part stayed where it was")
   atMost(`${result.objects} objects: drag p95`, result.drag.p95, limit.dragP95)
   if (result.wired) atMost(`${result.objects} objects: drag with wires p95`, result.wired.p95, limit.dragP95)
   else if (!boards) check(`${result.objects} objects: a wired part was dragged`, false, "no resistor or LED in view")
