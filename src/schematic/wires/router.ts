@@ -1011,7 +1011,7 @@ export function routeAround(wiring: Wiring, from: RouteEnd, to: RouteEnd, around
   const passed = direct ? contactsPassed(context, direct, start, goal) : 0
   if (!direct || !passed) return direct
   const clear = routeOnHalfCells(context, start, goal, true)
-  return clear && contactsPassed(context, clear, start, goal) < passed && isAFairDetour(clear, direct) ? clear : direct
+  return clear && contactsPassed(context, clear, start, goal) < passed && isAFairDetour(wiring, clear, direct) ? clear : direct
 }
 
 function directRoute(context: Context, a: End, b: End, start: HeaderEnd, goal: HeaderEnd, { settle, cheapest }: RouteAround): Point[] | null {

@@ -467,7 +467,7 @@ function planMoving(doc: Schematic, wiring: Wiring, d: Drawing, end: DrawEnd, mo
   const mayClearContacts = modeOf(d) === "90" && start && !steeredByHand && !refused && passesContacts(wiring, points)
   const aimedAt: RouteEnd | null = routeEnd ?? (d.from.kind === "pin" ? { at: end.at } : null)
   const clear = mayClearContacts && aimedAt ? completion(doc, wiring, d, start, aimedAt, ignore, farEnds, true) : null
-  if (clear && isAFairDetour(clear, points) && !passesContacts(wiring, clear) && !refusalFor(clear)) {
+  if (clear && isAFairDetour(wiring, clear, points) && !passesContacts(wiring, clear) && !refusalFor(clear)) {
     points = clear
     routed = true
   }

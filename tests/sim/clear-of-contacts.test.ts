@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { GRID, objectPins, type Point } from "@/schematic/geometry"
+import { GRID, objectPins, objectRect, type Point } from "@/schematic/geometry"
 import { allDefs } from "@/schematic/registry"
 import { SegmentDrag } from "@/schematic/rubber-band"
 import type { PlacedObject, Schematic } from "@/schematic/types"
@@ -149,16 +149,16 @@ describe("a module's case leaves an inner pin one way out, over its own outer ne
 
 describe("a plain line across free headers", () => {
   it.each([
-    ["nucleo-f429zi", "CN8-12"],
-    ["weact-blackpill-f411", "P2-9"],
-    ["arduino-uno", "AD-6"],
-  ])("%s %s: the line shown goes beside the contacts in its way, no longer than eight cells more", (def, id) => {
+    ["nucleo-f429zi", "CN8-12", [-14, -3, 14]],
+    ["weact-blackpill-f411", "P2-9", [-14, -3, 14]],
+    ["arduino-uno", "AD-6", [-14, 14]],
+  ] as const)("%s %s: the line shown goes beside the contacts in its way", (def, id, aside) => {
     const doc: Schematic = { objects: [board(def)], wires: [], parts: {} }
     const from = objectPins(doc.objects[0], GRID).find((p) => p.pin.id === id)!.point
     const own = wirePins(doc.objects).find((p) => p.key === `U1:${id}`)!
     const ownRow = (p: Point) => !!own.out && (own.out.x ? p.y === from.y : p.x === from.x)
     const strangers: string[] = []
-    for (const dx of [-14, -3, 14]) for (const dy of [-14, 14]) {
+    for (const dx of aside) for (const dy of [-14, 14]) {
       const to = { x: from.x + dx * GRID, y: from.y + dy * GRID }
       if (objectPins(doc.objects[0], GRID).some((p) => span(p.point, to) <= 2)) continue
       const { preview } = drawn(doc, from, to)
@@ -167,5 +167,46 @@ describe("a plain line across free headers", () => {
       if (over.length) strangers.push(`${dx},${dy}: ${JSON.stringify(cells(preview.points))} over ${over.map((p) => p.pin.id)}`)
     }
     expect(strangers).toEqual([])
+  })
+})
+
+describe("a wire is not led over the board to spare one free contact", () => {
+  const overBoard = (doc: Schematic, points: readonly Point[]) => {
+    const { x, y, w, h } = objectRect(doc.objects[0], GRID)
+    return points.slice(1).reduce((sum, b, i) => {
+      const a = points[i]
+      const [from, to, low, high, line, near, far] = a.y === b.y ? [a.x, b.x, x, x + w, a.y, y, y + h] : [a.y, b.y, y, y + h, a.x, x, x + w]
+      return line <= near || line >= far ? sum : sum + Math.max(0, Math.min(Math.max(from, to), high) - Math.max(Math.min(from, to), low)) / GRID
+    }, 0)
+  }
+
+  it.each([
+    { def: "arduino-uno", pin: "AD-6", by: [-14, -14], direct: 16 },
+    { def: "arduino-uno", pin: "IOL-4", by: [-14, 14], direct: 16 },
+    { def: "arduino-nano", pin: "J1-1", by: [-3, -14], direct: 5 },
+    { def: "weact-blackpill-f411", pin: "P1-2", by: [14, 3], direct: 7 },
+    { def: "weact-blackpill-f411", pin: "P2-18", by: [-14, -2], direct: 6 },
+    { def: "netduino-plus-2", pin: "D13", by: [14, 14], direct: 16 },
+    { def: "stm32f4-discovery", pin: "P2-22", by: [-14, 14], direct: 20 },
+    { def: "open746i-c", pin: "P20-5", by: [-14, 14], direct: 10 },
+  ])("$def $pin: at most two cells further over the board than the $direct cells of the direct way", ({ def, pin, by: [dx, dy], direct }) => {
+    const doc: Schematic = { objects: [board(def)], wires: [], parts: {} }
+    const from = objectPins(doc.objects[0], GRID).find((p) => p.pin.id === pin)!.point
+    const { preview } = drawn(doc, from, { x: from.x + dx * GRID, y: from.y + dy * GRID })
+    expect.soft(preview.refused).toBeNull()
+    expect.soft(overBoard(doc, preview.points), JSON.stringify(cells(preview.points))).toBeLessThanOrEqual(direct + 2)
+  })
+
+  it("weact-blackpill-f411 P1-2: a straight line across the board steps into the lane beside the contact, not into a loop outside", () => {
+    const doc: Schematic = { objects: [board("weact-blackpill-f411")], wires: [], parts: {} }
+    const { preview } = drawn(doc, c(2, 2), c(2, 16))
+    expect.soft(passedBy(doc, preview.points)).toEqual([])
+    expect.soft(preview.points.length - 2, JSON.stringify(cells(preview.points))).toBeLessThanOrEqual(2)
+  })
+
+  it("arduino-uno AD-6: where every lane beside the free contact covers one more part, the wire stays on its direct way over the contact", () => {
+    const doc: Schematic = { objects: [board("arduino-uno")], wires: [], parts: {} }
+    const { preview } = drawn(doc, c(25, 25), c(22, 11))
+    expect(cells(preview.points)).toEqual([[25, 25], [25, 26], [22, 26], [22, 11]])
   })
 })

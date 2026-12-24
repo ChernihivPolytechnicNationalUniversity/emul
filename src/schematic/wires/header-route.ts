@@ -1,7 +1,9 @@
 import { bodiesOf, crossable, runsThrough, type Body } from "../body-crossing"
+import type { Rect } from "../geometry"
 import { GRID } from "../grid"
 import type { Point } from "../types"
 import type { Wiring } from "../wire-edits"
+import { facesIn, overBoards } from "./board-face"
 import type { HeaderSide } from "./headers"
 import { alongOut } from "./headers"
 import { alongOutline, wiresTouching, type Context } from "./router"
@@ -13,10 +15,10 @@ const BEND_ON_NAMES = 30
 const AMONG_SOCKETS = 80
 const ALONG_A_BODY = 200
 
-type Pace = { readonly step: number; readonly halfTrack: number; readonly contact: number; readonly backPastItsRow: number }
+type Pace = { readonly step: number; readonly halfTrack: number; readonly contact: number; readonly backPastItsRow: number; readonly overABoard: number; readonly overAPart: number }
 
-const DIRECT: Pace = { step: 2, halfTrack: 3, contact: 0, backPastItsRow: AMONG_SOCKETS }
-const CLEAR_OF_CONTACTS: Pace = { step: 4, halfTrack: 0.5, contact: 240, backPastItsRow: 0 }
+const DIRECT: Pace = { step: 2, halfTrack: 3, contact: 0, backPastItsRow: AMONG_SOCKETS, overABoard: 0, overAPart: 0 }
+const CLEAR_OF_CONTACTS: Pace = { step: 4, halfTrack: 0.5, contact: 240, backPastItsRow: 0, overABoard: 3, overAPart: 2 }
 
 const WINDOWS_CELLS = [8, 24]
 const MOST_STATES = 400_000
@@ -89,8 +91,7 @@ class Track {
   }
 
   open(from: Point, to: Point): boolean {
-    const forward = to.x > from.x || to.y > from.y
-    const edge = this.cellOf(forward ? from : to) * 2 + (from.y === to.y ? 0 : 1)
+    const edge = this.edgeOf(from, to)
     const known = this.edges.get(edge)
     if (known !== undefined) return known
     const open = this.isClear(from, to)
@@ -115,6 +116,31 @@ class Track {
       return { a: at, b: { x: at.x + out.x * reach, y: at.y + out.y * reach } }
     }
     return { a: from, b: to }
+  }
+
+  priceOfFaces(pace: Pace): Uint8Array | null {
+    if (!pace.overABoard && !pace.overAPart) return null
+    const prices = new Uint8Array(this.columns * this.rows * 2)
+    const window = { x: this.x, y: this.y, w: (this.columns - 1) * HALF_CELL, h: (this.rows - 1) * HALF_CELL }
+    for (const { board, printed } of facesIn(this.wiring, window)) {
+      this.cover(prices, board, pace.overABoard)
+      for (const part of printed) this.cover(prices, part, pace.overABoard + pace.overAPart)
+    }
+    return prices
+  }
+
+  private cover(prices: Uint8Array, { x, y, w, h }: Rect, price: number) {
+    const [left, right, top, bottom] = [(x - this.x) / HALF_CELL, (x + w - this.x) / HALF_CELL, (y - this.y) / HALF_CELL, (y + h - this.y) / HALF_CELL]
+    for (let j = Math.max(0, Math.floor(top)); j < Math.min(this.rows, bottom); j++)
+      for (let i = Math.max(0, Math.floor(left)); i < Math.min(this.columns, right); i++) {
+        const edge = (j * this.columns + i) * 2
+        if (j > top && i + 1 > left) prices[edge] = price
+        if (i > left && j + 1 > top) prices[edge + 1] = price
+      }
+  }
+
+  edgeOf(from: Point, to: Point): number {
+    return this.cellOf(to.x > from.x || to.y > from.y ? from : to) * 2 + (from.y === to.y ? 0 : 1)
   }
 
   hugs(from: Point, to: Point): boolean {
@@ -213,6 +239,7 @@ function searched(track: Track, from: HeaderEnd, to: HeaderEnd, pace: Pace): Poi
   const parents = new Int32Array(costs.length).fill(-1)
   const queue = new Queue()
   const rest = (p: Point) => ((Math.abs(p.x - to.at.x) + Math.abs(p.y - to.at.y)) / HALF_CELL) * pace.step
+  const facePrices = track.priceOfFaces(pace)
   costs[start * 5 + START] = 0
   queue.push(rest(from.at), start * 5 + START, 0)
   while (queue.size) {
@@ -235,7 +262,7 @@ function searched(track: Track, from: HeaderEnd, to: HeaderEnd, pace: Pace): Poi
       if (arrives && to.out && d.x * to.out.x + d.y * to.out.y > 0) continue
       const node = arrives ? null : track.node(nextCell, step)
       if (node?.blocked || !track.open(at, next)) continue
-      const total = cost + (track.hugs(at, next) ? ALONG_A_BODY : 0) + stepPrice(at, next, turned, from, to, pace) + (node?.crossed ?? 0) * CROSSING + (arrives || !pace.contact ? 0 : contactsAt(track.context, next, from, to) * pace.contact)
+      const total = cost + (track.hugs(at, next) ? ALONG_A_BODY : 0) + stepPrice(at, next, turned, from, to, pace) + (node?.crossed ?? 0) * CROSSING + (arrives || !pace.contact ? 0 : contactsAt(track.context, next, from, to) * pace.contact) + (facePrices?.[track.edgeOf(at, next)] ?? 0)
       const nextState = nextCell * 5 + step
       if (total >= costs[nextState]) continue
       costs[nextState] = total
@@ -283,6 +310,7 @@ export function boxedIn(context: Context, end: HeaderEnd, other: HeaderEnd): boo
 
 const FAIR_DETOUR_CELLS = 8
 const FAIR_DETOUR_BENDS = 4
+const FURTHER_OVER_A_BOARD_CELLS = 2
 
 const bendsIn = (points: readonly Point[]) => points.length - 2
 
@@ -292,8 +320,11 @@ const lengthOf = (points: readonly Point[]) => points.slice(1).reduce((sum, p, i
 
 export const isALongWayRound = (points: readonly Point[]): boolean => lengthOf(points) > spanOf(points[0], points[points.length - 1]) + FAIR_DETOUR_CELLS * GRID
 
-export const isAFairDetour = (points: readonly Point[], direct: readonly Point[]): boolean =>
-  lengthOf(points) <= lengthOf(direct) + FAIR_DETOUR_CELLS * GRID && bendsIn(points) <= Math.max(bendsIn(direct), FAIR_DETOUR_BENDS)
+export function isAFairDetour(wiring: Wiring, points: readonly Point[], direct: readonly Point[]): boolean {
+  if (lengthOf(points) > lengthOf(direct) + FAIR_DETOUR_CELLS * GRID || bendsIn(points) > Math.max(bendsIn(direct), FAIR_DETOUR_BENDS)) return false
+  const [taken, spared] = [overBoards(wiring, points), overBoards(wiring, direct)]
+  return taken.length <= spared.length + FURTHER_OVER_A_BOARD_CELLS * GRID && taken.printed <= spared.printed
+}
 
 export function priceOf(context: Context, points: readonly Point[], from: HeaderEnd, to: HeaderEnd): number {
   let price = 0
