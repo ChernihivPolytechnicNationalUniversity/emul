@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { entries, openPage, visit } from "./library"
+import { choose, entries, openPage, visit } from "./library"
 
 let browser: Browser
 let page: Page
@@ -91,10 +91,10 @@ it("exposes one post at a time and names it from the post list", async () => {
   await expect.poll(() => preview().locator("[data-post-label]").allTextContents()).toEqual(["3.3V", "VBAT", "VREF+"])
   await expect.poll(caps).toEqual(["1-3"])
   await controls("contact").selectOption("Power")
-  await page.getByRole("radio", { name: "4", exact: true }).check()
+  await choose(page.getByRole("radio", { name: "4", exact: true }))
   await expect.poll(pins).toEqual(["VREF+"])
   expect(await exposed("VREF+").getAttribute("class")).toContain("--pin-power")
-  await page.getByRole("radio", { name: "3", exact: true }).check()
+  await choose(page.getByRole("radio", { name: "3", exact: true }))
   await expect.poll(pins).toEqual([])
   await pair("1–3").click()
   await expect.poll(pins).toEqual(["VBAT"])

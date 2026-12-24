@@ -176,7 +176,10 @@ jobs:
           - { name: field, run: "pnpm test:field" }
           - { name: stories light, run: "pnpm exec vitest run --project storybook" }
           - { name: stories dark, run: "pnpm exec vitest run -c vitest.dark.config.ts" }
-          - { name: story pages, run: "pnpm test:storybook:docs" }
+          - { name: story pages 1, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=1/4" }
+          - { name: story pages 2, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=2/4" }
+          - { name: story pages 3, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=3/4" }
+          - { name: story pages 4, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=4/4" }
           - { name: pictures, run: "pnpm test:visual" }
     permissions:
       contents: read

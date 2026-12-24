@@ -2,7 +2,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { byModel } from "../../src/schematic/boards/layouts"
 import { assemblyHeader, sourceFor } from "../../src/schematic/boards/model"
-import { inkOf, openPage, visit } from "./library"
+import { choose, inkOf, openPage, visit } from "./library"
 
 let browser: Browser
 let page: Page
@@ -477,17 +477,17 @@ it("Docs exposes four board rotations and a reversible Focus comparison without 
   expect(await preview.locator('[data-header] [data-pin]').count()).toBe(100)
   expect(await preview.locator('[data-part=SmdLed] [data-feature=label]').allTextContents()).toEqual(["LD2","LD3","LD4","LD5","LD6","LD7","LD8"])
   await led.press("Space")
-  await controls.getByRole("radio",{ name: "All parts" }).check()
+  await choose(controls.getByRole("radio",{ name: "All parts" }))
   const count = byModel.get("stm32f4-discovery")!.parts.filter(p => p.kind === "ChipCapacitor").length
   await expect.poll(() => cap.count()).toBe(count)
-  await controls.getByRole("radio",{ name: "Focus" }).check()
+  await choose(controls.getByRole("radio",{ name: "Focus" }))
   await expect.poll(() => cap.count()).toBe(0)
   await zoom.fill("300")
   await expect.poll(() => cap.count()).toBe(count)
   await zoom.fill("35")
   await expect.poll(() => cap.count()).toBe(0)
   for (const n of [90,180,270,0]) {
-    await angle(n).check()
+    await choose(angle(n))
     await expect.poll(() => field.getAttribute("data-rotation")).toBe(String(n))
     expect(await field.getAttribute("data-zoom")).toBe("35")
     expect(await led.getAttribute("aria-pressed")).toBe("true")
@@ -806,10 +806,10 @@ it("every PCB profile opens the same assembly as its named example and can retur
     expect(await board.locator("[data-ref]").evaluateAll(nodes => nodes.map(n => n.getAttribute("data-ref")).sort()))
       .toEqual(expected.parts.map(p => p.ref).sort())
     expect(await root.locator(".parts,[data-def]").count()).toBe(0)
-    await toggle.uncheck()
+    await choose(toggle, false)
     await expect.poll(() => root.locator("[data-assembly],[data-ref]").count()).toBe(0)
     expect(await root.locator("[data-pcb]").count()).toBe(1)
-    await toggle.check()
+    await choose(toggle)
   }
 })
 

@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Locator, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { openPage, visit } from "./library"
+import { choose, openPage, visit } from "./library"
 
 let browser: Browser
 let page: Page
@@ -74,7 +74,7 @@ for (const [name, pair, changed, caption, angle] of [
       await expect.poll(state).toBe(changed)
       await field("caption").fill("REF")
       await expect.poll(() => feature("label").textContent()).toBe("REF")
-      await page.getByRole("radio", { name: "top", exact: true }).check()
+      await choose(page.getByRole("radio", { name: "top", exact: true }))
       await field("angle").fill("45")
       await expect.poll(() => part.getAttribute("transform")).toBe("rotate(45)")
       await field("zoom").fill("10")
@@ -123,7 +123,7 @@ it("three-pad G always joins one pair, two-pad G opens, and mirroring moves only
   await expect.poll(() => part.locator("g").first().getAttribute("transform")).toBe("scale(-1 1)")
   expect(await state()).toBe("1-2")
   expect(await feature("label").getAttribute("transform")).toBe(label)
-  await page.getByRole("radio", { name: "2", exact: true }).check()
+  await choose(page.getByRole("radio", { name: "2", exact: true }))
   await expect.poll(() => feature("contact").count()).toBe(2)
   await expect.poll(() => field("mirror").count()).toBe(0)
   await expect.poll(state).toBe("1-2")
@@ -133,7 +133,7 @@ it("three-pad G always joins one pair, two-pad G opens, and mirroring moves only
   expect((await feature("land").getAttribute("d"))!.match(/M/g)).toHaveLength(2)
   await part.tap()
   await expect.poll(state).toBe("1-2")
-  await page.getByRole("radio", { name: "3", exact: true }).check()
+  await choose(page.getByRole("radio", { name: "3", exact: true }))
   await expect.poll(() => field("mirror").isChecked()).toBe(true)
   await expect.poll(() => part.locator("g").first().getAttribute("transform")).toBe("scale(-1 1)")
   await reset()

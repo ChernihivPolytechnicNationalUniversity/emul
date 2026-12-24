@@ -1,7 +1,7 @@
 import { inspectGroup } from "./review"
 import { chromium, type Browser, type Frame, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { entries, openPage, visit } from "./library"
+import { choose, entries, openPage, visit } from "./library"
 import { storedLogos } from "../../src/schematic/boards/printing"
 
 let browser: Browser
@@ -70,7 +70,7 @@ it("TemporaryRibbon keeps the selected P15 signal through rotation and zoom unti
   await last.tap()
   await expect.poll(() => preview().locator("output").innerText()).toMatch(/P15-40.*TP_INT.*PD7/)
   for (const degrees of [90, 180, 270, 0]) {
-    await page.getByRole("radio", { name: String(degrees), exact: true }).check()
+    await choose(page.getByRole("radio", { name: String(degrees), exact: true }))
     await expect.poll(() => last.evaluate((pin: SVGGElement) => {
       const matrix = pin.getScreenCTM()!
       return Math.round(Math.atan2(matrix.b, matrix.a) * 180 / Math.PI + 360) % 360
@@ -108,7 +108,7 @@ for (const [kind, initial] of [["usb", true], ["dc", false]] as const) {
     await expect.poll(() => jack.getAttribute("data-" + kind)).toBe(selected)
     const pose = () => jack.locator("g[transform]").first().getAttribute("transform")
     const first = await pose()
-    await page.getByRole("radio", { name: "top" }).check()
+    await choose(page.getByRole("radio", { name: "top" }))
     await expect.poll(pose).not.toBe(first)
     const oriented = await pose()
     await field("zoom").fill("80")
@@ -459,7 +459,7 @@ it.each<[string, (line: { left: number; right: number }) => number]>([
   const docs = await visit(page, "field-contacts-pin--docs")
   await docs.getByRole("combobox", { name: "Contact type" }).selectOption({ label: "Node" })
   await expect.poll(() => field("secondaryLabel").inputValue()).toBe("10k→GND")
-  await docs.getByRole("radio", { name: side, exact: true }).check()
+  await choose(docs.getByRole("radio", { name: side, exact: true }))
   const name = preview().locator("text:has([data-secondary-label])").first()
   await expect.poll(() => name.getAttribute("text-anchor")).toBe({ right: "start", left: "end" }[side] ?? "middle")
   const [first, second] = await name.evaluate(node => window.inkLines(node as SVGTextElement))

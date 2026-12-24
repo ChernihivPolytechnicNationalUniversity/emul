@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import type { Browser, Locator, Page } from "playwright"
 import type { StoryIndex } from "storybook/internal/types"
+import { expect } from "vitest"
 import type { Settings } from "./parameters"
 import { installInk } from "./ink"
 
@@ -24,6 +25,12 @@ export async function openPage(browser: Browser, options?: Parameters<Browser["n
 }
 
 export const inkOf = (target: Locator) => target.evaluate(node => window.inkBox(node))
+
+export async function choose(control: Locator, on = true) {
+  if (await control.isChecked() === on) return
+  await control.click()
+  await expect.poll(() => control.isChecked()).toBe(on)
+}
 
 export async function visit(page: Page, id: string, theme = "light") {
   const docs = id.endsWith("--docs")

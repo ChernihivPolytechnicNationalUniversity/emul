@@ -1,6 +1,6 @@
-import { chromium, type Browser, type Page } from "playwright"
+import { chromium, type Browser, type Locator, type Page } from "playwright"
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { entries, openPage, visit } from "./library"
+import { choose, entries, openPage, visit } from "./library"
 
 let browser: Browser
 let page: Page
@@ -23,6 +23,12 @@ it("finds TemporaryRibbon by the P15 board reference and opens the isolated conn
   expect(await story.locator("output").innerText()).toBe("P15-40 TP_INT PD7")
 })
 
+const changedArgs = (story: Locator, id: string) => story.evaluate((_, id) => {
+  const { storyStoreValue, currentRender } = (window as never as { __STORYBOOK_PREVIEW__: { storyStoreValue: { args: { get(id: string): Record<string, unknown> } }; currentRender: { story: { initialArgs: Record<string, unknown> } } } }).__STORYBOOK_PREVIEW__
+  const { initialArgs } = currentRender.story
+  return Object.entries(storyStoreValue.args.get(id)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initialArgs[key])).map(([, value]) => value)
+}, id)
+
 const fields = ".docblock-argstable tbody tr:not([title]) td:first-child"
 for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) {
   it(`Storybook Args: ${title} exposes the same properties in the manager and Docs and survives repeated resets`, async () => {
@@ -42,6 +48,7 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
           const changed = [min, max].find(value => value && value !== original) ?? String(Number(original) + 1)
           await field.fill(changed)
           await expect.poll(() => field.inputValue()).toBe(changed)
+          await expect.poll(() => changedArgs(story, id), { message: `${id} takes ${changed}`, timeout: 5000 }).toContain(Number(changed))
         }
         const old = await story.locator(":scope > *").first().elementHandle()
         await reset.focus()
@@ -98,7 +105,7 @@ it("PCB opening editor has one native reset for the outline, holes and guides", 
   await editor.getByRole("button", { name: "Add opening" }).click()
   await expect.poll(() => openings.count()).toBe(6)
   await expect.poll(() => board.getAttribute("viewBox")).toBe("0 0 88 42")
-  await editor.getByRole("checkbox").uncheck()
+  await choose(editor.getByRole("checkbox"), false)
   await page.getByRole("button", { name: "Reset controls" }).click()
   await expect.poll(() => board.getAttribute("viewBox")).toBe("0 0 64 42")
   await expect.poll(() => openings.count()).toBe(5)
@@ -118,7 +125,7 @@ it("Soon shape editor resets the whole area with the native manager action", asy
   await editor.getByLabel("Shape colour").selectOption("Dark grey")
   await expect.poll(() => shapes.last().getAttribute("data-blur")).toBe("Dark grey")
   const badge = editor.getByRole("checkbox", { name: "Show badge" })
-  await badge.uncheck()
+  await choose(badge, false)
   expect(await editor.locator("[data-badge]").count()).toBe(0)
   await editor.getByRole("button", { name: "Clear shapes" }).click()
   await expect.poll(() => shapes.count()).toBe(0)

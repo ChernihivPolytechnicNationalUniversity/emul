@@ -48,7 +48,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const twins = (def: string): PlacedObject[] => SIDES.map((id, i) => ({ id, def, x: i * FAR_APART * GRID, y: 0, props: { ref: id } }))
 const resistors = Array.from({ length: 640 }, (_, i): PlacedObject => ({ id: `R${i}`, def: "resistor", x: (i % 40) * 9 * GRID, y: (110 + Math.floor(i / 40) * 6) * GRID, props: { ref: `R${i}` } }))
 const drawingOf = (objects: PlacedObject[]) => ({ objects, wires: [], parts: {} }) as unknown as Schematic
@@ -69,9 +68,13 @@ function differing(a: Uint8ClampedArray, b: Uint8ClampedArray) {
   return count
 }
 
-async function run({ field }: Field) {
-  field.toggleRun()
-  await pause(300)
+async function litPicture(drawn: Field, idle: Uint8ClampedArray) {
+  drawn.field.toggleRun()
+  return vi.waitFor(async () => {
+    const now = await picture(drawn)
+    expect(differing(now, idle), "pixels lit by the simulation").toBeGreaterThan(20)
+    return now
+  }, { timeout: 15_000, interval: 100 })
 }
 
 async function lookBetweenTheBoards({ host, field }: Field) {
@@ -87,17 +90,13 @@ describe.each(boards)("the exported picture of a running %s", (def, report) => {
   it("shows what the board shows, whether it is on the screen or not", async () => {
     const drawn = await openDrawing(drawingOf(twins(def)), false)
     const idle = await picture(drawn)
-    await run(drawn)
-    const inView = await picture(drawn)
-    expect(differing(inView, idle), "pixels lit by the simulation").toBeGreaterThan(20)
+    const inView = await litPicture(drawn, idle)
     await lookBetweenTheBoards(drawn)
     expect(differing(await picture(drawn), inView), "pixels lost out of view").toBe(0)
   })
 
   it("shows it on a drawing so large that the field paints it on a canvas", async () => {
     const drawn = await openDrawing(drawingOf([...twins(def), ...resistors]), true)
-    const idle = await picture(drawn)
-    await run(drawn)
-    expect(differing(await picture(drawn), idle)).toBeGreaterThan(20)
+    await litPicture(drawn, await picture(drawn))
   })
 })

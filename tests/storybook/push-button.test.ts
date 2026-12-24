@@ -1,7 +1,7 @@
 import { inspectGroup } from "./review"
 import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest"
-import { openPage, visit } from "./library"
+import { choose, openPage, visit } from "./library"
 
 let browser: Browser
 let page: Page
@@ -19,7 +19,7 @@ beforeEach(async () => {
 })
 
 const group = (name: string) => inspectGroup(page.locator(".ref-fields"), name)
-const choose = (name: string) => page.getByRole("radio", { name, exact: true }).check()
+const chooseNamed = (name: string) => choose(page.getByRole("radio", { name, exact: true }))
 const field = (key: string) => page.locator(`.ref-fields [name="${key}"]`)
 const feature = (key: string) => page.locator(`[data-sample="Field"] [data-feature="${key}"]`)
 
@@ -28,12 +28,12 @@ it("configures a mounted button and keeps the actuator inside the case on both a
   await page.getByRole("combobox", { name: "Package", exact: true }).selectOption("Custom")
   await field("width").fill("4.25")
   await field("height").fill("2.75")
-  await choose("5")
-  await choose("Through-hole")
+  await chooseNamed("5")
+  await chooseNamed("Through-hole")
   await expect.poll(() => feature("ground").count()).toBe(1)
   await expect.poll(() => feature("hole").count()).toBe(5)
   await group("Actuator")
-  await choose("slotted")
+  await chooseNamed("slotted")
   await expect.poll(() => feature("slot").count()).toBe(2)
   await expect.poll(() => field("capHeight").inputValue()).toBe("2.75")
   await field("capWidth").fill("10")
@@ -64,10 +64,10 @@ it("prints two lines, independently places the label and accepts a press at mini
   await group("Label")
   await field("caption").fill("START")
   await field("labelSize").fill("2.5")
-  await choose("right")
+  await chooseNamed("right")
   await field("gap").fill("1.5")
   await field("offset").fill("2")
-  await choose("90")
+  await chooseNamed("90")
   await expect.poll(() => feature("label").textContent()).toBe("START")
   await expect.poll(() => feature("label").getAttribute("font-size")).toBe("2.5")
   await expect.poll(() => feature("label").getAttribute("transform")).toBe("translate(7.2 2) rotate(90)")
