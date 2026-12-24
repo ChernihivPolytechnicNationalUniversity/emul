@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BoardFace } from "@/components/field/board/BoardFace"
-import { capsOf, isWired, joystickButtons, readControl, turnControl, type PartStates, type Patch } from "@/schematic/boards/controls"
+import { capsOf, joystickButtons, readControl, turnControl, type PartStates, type Patch } from "@/schematic/boards/controls"
 import { layouts } from "@/schematic/boards/layouts"
 import { sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
 import { jumperPatterns, seatedCaps } from "@/schematic/jumper"
@@ -22,8 +22,7 @@ describe.each(Object.entries(layouts))("%s", (_,layout) => {
     for (const p of layout.parts.filter(p => inputs.includes(p.kind))) for (const next of [true,false,true]) {
       const patches = turnControl(p,source,{},next)
       expect.soft(readControl(p,source,applied({},patches)),p.ref+" "+next).toBe(next)
-      if (isWired(p)) for (const [id] of patches) expect.soft(ids.has(id),p.ref+" writes "+id).toBe(true)
-      else expect.soft(ids.has(p.ref),p.ref+" has no electrical model").toBe(false)
+      for (const [id] of patches) expect.soft(ids.has(id),p.ref+" writes "+id).toBe(true)
     }
   })
 

@@ -239,7 +239,7 @@ function Workspace({ model, zoom, x, y, rotation, detail, onRotate, onDetail, li
         {ready && <g ref={group} data-board-view="" transform={transform(view)}>
           <g transform={`rotate(${rotation} ${layout.width/2} ${layout.height/2})`}>
             <BoardFace layout={layout} source={source} px={view.scale} selected={selected} select={select}
-              rotation={rotation} focus={detail === "Focus"} pin={pin} states={states} change={changePart} showcase inspect={inspect?.id} pick={inspect ? choosePin : pick} />
+              rotation={rotation} focus={detail === "Focus"} pin={pin} states={states} change={changePart} lampsByHand inspect={inspect?.id} pick={inspect ? choosePin : pick} />
           </g>
         </g>}
       </svg>

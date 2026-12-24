@@ -670,7 +670,7 @@ function Part({
   }
 
   if (part.type === "led") {
-    const halo = GLOW_OPACITY * glowOf(level ?? (state.on ? 1 : 0))
+    const halo = GLOW_OPACITY * glowOf(level ?? 0)
     return visible(halo) ? <circle cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
   }
 

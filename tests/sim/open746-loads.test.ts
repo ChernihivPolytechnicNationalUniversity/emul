@@ -363,13 +363,45 @@ describe("JMP5: Arduino A4 and A5", () => {
   })
 })
 
-describe("VIN JMP: the empty footprint of R9, not a jumper", () => {
-  it("leaves Arduino VIN unconnected, with nothing on the board to close", () => {
+describe("R9: the footprint between Arduino VIN and 5Vin, empty as shipped (Open746I-C schematic page 4)", () => {
+  it("leaves Arduino VIN dead until the link is soldered, then puts the board's 5 V input on it", () => {
+    const bench = loadsBench({}, { pin: "CN2-8", ohms: "10 kΩ" })
+    const shipped = bench.run(0.01)
+    expect.soft(bench.volts(shipped, "CN2-5"), "the 5 V beside it is up").toBeNear(5, 0.05)
+    expect.soft(bench.volts(shipped, "CN2-8"), "VIN as shipped").toBeNear(0, 0.01)
+    bench.set({ R9: { on: true } })
+    expect.soft(bench.volts(bench.run(0.01), "CN2-8"), "VIN with R9 fitted").toBeNear(5, 0.1)
+    expect(bench.failures).toEqual([])
+  })
+})
+
+describe("H6 to H12: the 0 Ω selectors behind seven Arduino pins (Open746I-C schematic page 4)", () => {
+  it.each([
+    ["H6", "A1", ["CN3-2"], "PC13", "PF10"],
+    ["H7", "D2", ["CN4-3"], "PH4", "PG6"],
+    ["H8", "D4", ["CN4-5"], "PB2", "PG7"],
+    ["H9", "D6", ["CN4-7"], "PB7", "PH6"],
+    ["H10", "D8", ["CN1-1"], "PI8", "PI2"],
+    ["H11", "D10", ["CN1-3"], "PB12", "PI0"],
+    ["H12", "D13", ["CN1-6", "CN5-3"], "PB13", "PI1"],
+  ])("%s takes Arduino %s from its shipped pad to the other one and back", async (selector, name, pins, shipped, moved) => {
     const bench = loadsBench()
-    const snap = bench.run(0.01)
-    expect.soft(bench.volts(snap, "CN2-5"), "the 5 V beside it is up").toBeNear(5, 0.05)
-    expect.soft(Number.isFinite(snap.pinVoltage[pinKey(bench.u.id, "CN2-8")]), "VIN is on no net").toBe(false)
-    expect.soft(board.parts.some((p) => p.id.startsWith("VIN")), "no VIN jumper part").toBe(false)
+    const expectOn = (pad: string, volts: number, what: string) => {
+      const snap = bench.run(0.005)
+      for (const pin of pins) expect.soft(bench.volts(snap, pin), `${name} on ${pin}, ${what}`).toBeNear(volts, 0.1)
+      expect.soft(bench.volts(snap, stripPin(pad)), `${pad} itself, ${what}`).toBeNear(volts, 0.1)
+    }
+    await bench.order(Command.outputHigh, shipped)
+    await bench.order(Command.outputLow, moved)
+    expectOn(shipped, VDD, "as shipped")
+    bench.set({ [selector]: { on: false } })
+    expectOn(moved, 0, "moved")
+    await bench.order(Command.outputHigh, moved)
+    await bench.order(Command.outputLow, shipped)
+    expectOn(moved, VDD, "moved, levels swapped")
+    bench.set({ [selector]: { on: true } })
+    expectOn(shipped, 0, "back as shipped")
+    expect(bench.failures).toEqual([])
   })
 })
 

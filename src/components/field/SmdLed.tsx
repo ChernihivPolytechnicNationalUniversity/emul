@@ -3,7 +3,7 @@ import { LedLens } from "./LedLens"
 import { caseInput } from "./case-input"
 import { PartLabel } from "./PartLabel"
 import type { PartLabelSpec } from "@/schematic/part-label"
-import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
 import type { SmdLedPart } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { lensStyle, shine, type Lamps } from "./smd-led-detail"
@@ -40,7 +40,7 @@ export function SmdLed(props: SmdLedProps) {
   </g>
 }
 
-function emitter({ part, g, level, tier, name: title, partText, onChange: onToggle, button }: SmdLedProps) {
+function emitter({ part, g, level, tier, name: title, partText, onChange: onToggle }: SmdLedProps) {
   const { color, x, y, label, smd } = part
   const mm = g(1) / MM_PER_CELL
   const length = smd.lengthMm * mm
@@ -51,11 +51,6 @@ function emitter({ part, g, level, tier, name: title, partText, onChange: onTogg
     "data-led": part.id,
     "data-tier": tier,
     style: onToggle ? { ...lens.style, cursor: "pointer" } : lens.style,
-    onPointerDown: button && onToggle ? undefined : (e: PointerEvent) => e.stopPropagation(),
-    onClick: button && onToggle ? undefined : (e: MouseEvent) => {
-      e.stopPropagation()
-      onToggle?.()
-    },
   }
   const width = smd.widthMm * mm
   if (tier === "silhouette") {

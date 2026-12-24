@@ -15,7 +15,7 @@ const ID = "B"
 const cleanups: (() => void)[] = []
 export const unmountAll = () => cleanups.splice(0).forEach((unmount) => unmount())
 
-export function showBoard(def: string, cellPx: number, { live, onPart }: { live?: LiveView; onPart?: (part: string, state: PartState) => void } = {}) {
+export function showBoard(def: string, cellPx: number, { live, onPart, onBody }: { live?: LiveView; onPart?: (part: string, state: PartState) => void; onBody?: () => void } = {}) {
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
@@ -27,7 +27,7 @@ export function showBoard(def: string, cellPx: number, { live, onPart }: { live?
   const draw = () => flushSync(() => root.render(
     <div style={{ position: "absolute", left: 40, top: 40, transform: `scale(${scale})`, transformOrigin: "0 0" }}>
       <ComponentView object={{ id: ID, def, x: 0, y: 0, props }} grid={GRID} detail={fieldDetail(GRID, scale, 1)} live={live} sheeted={false} selected={false} parts={parts} sim={sim}
-        onBodyPointerDown={nothing} onBodyPointerMove={nothing} onBodyPointerUp={nothing} onBodyContextMenu={nothing} onPartChange={(_, part, state) => onPart?.(part, state)} />
+        onBodyPointerDown={onBody ?? nothing} onBodyPointerMove={nothing} onBodyPointerUp={nothing} onBodyContextMenu={nothing} onPartChange={(_, part, state) => onPart?.(part, state)} />
     </div>,
   ))
   const unmount = () => {

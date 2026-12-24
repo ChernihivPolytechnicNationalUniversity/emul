@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { GRID } from "@/schematic/geometry"
 import { nucleoSerial } from "@/schematic/examples"
-import { pinKey } from "@/schematic/types"
+import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 import { exampleBase64 } from "../lib/firmware"
 
@@ -88,6 +88,24 @@ describe("Nucleo serial console", () => {
       term.props = { ...term.props, charset: "utf-8" }
       loop.setDoc(doc)
     })
+  })
+
+  it("goes silent both ways while SB5 and SB6 are open, and comes back when they are closed", () => {
+    const links = (on: boolean) => loop.setParts({ ...doc.parts, [partKey(u.id, "SB5")]: { on }, [partKey(u.id, "SB6")]: { on } })
+    links(false)
+    run(0.2)
+    const [shown, received] = [text(), rxCount()]
+    loop.sendSerial(term.id, "hi")
+    run(0.4)
+    expect.soft(text(), "nothing reaches the terminal").toBe(shown)
+    expect.soft(rxCount(), "nothing reaches the firmware").toBe(received)
+    links(true)
+    run(0.2)
+    loop.sendSerial(term.id, "\n")
+    run(0.1)
+    loop.sendSerial(term.id, "ok")
+    run(0.1)
+    expect(echoed()).toMatch(/OK/)
   })
 
   it("reads a baud mismatch as garbage, not silence", () => {

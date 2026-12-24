@@ -12,7 +12,7 @@ const stops = (part: SlideCase) => Array.from({ length: part.positions }, (_, i)
 for (const [id, name, width, height, leads, gaps, angle, initial] of [
   ["S2", "DPDT", 9, 3.6, 6, [2.5, 2.5], 270, 0], ["BOOT", "DPDT", 9, 3.6, 6, [2.5, 2.5], 0, 1], ["SW1", "DP3T", 13, 3.6, 8, [2, 4, 2], 270, 2],
 ] as const) {
-  it(`Open746I-C ${id} has the case, terminals and travel of its C&K JS equivalent and keeps the ribbed grip`, () => {
+  it(`Open746I-C ${id} has the case and terminals of its C&K JS equivalent, and its ribbed grip reaches both ends of the track`, () => {
     const part = open746ic.parts!.find(p => p.id === id)!
     if (part.type !== "switch" || !part.throws) throw new Error(id)
     const spec = slideCases[name]
@@ -21,7 +21,13 @@ for (const [id, name, width, height, leads, gaps, angle, initial] of [
     expect.soft(slidePins(spec.positions)).toBe(leads)
     expect.soft(angle === 270 ? part.throws.on.y < part.throws.off.y : part.throws.on.x > part.throws.off.x).toBe(true)
     const travel = stops(spec).map(at => slideOffset(spec, at))
-    for (let i = 1; i < travel.length; i++) expect.soft(travel[i] - travel[i - 1], "travel per position").toBeCloseTo(2, 9)
+    for (let i = 2; i < travel.length; i++) expect.soft(travel[i] - travel[i - 1], "even steps").toBeCloseTo(travel[1] - travel[0], 9)
+    const { body: [, track], grip: [grip] } = slideShapes(spec, "simple")
+    for (const at of [travel[0], travel.at(-1)!]) {
+      const gap = track.width / 2 - Math.abs(at) - grip.width / 2
+      expect.soft(gap, "gap left at the end of the track").toBeGreaterThan(0)
+      expect.soft(gap, "gap left at the end of the track").toBeLessThanOrEqual(.2 + 1e-9)
+    }
     expect.soft(travel[0]).toBeCloseTo(-travel.at(-1)!, 9)
     for (const tier of tiers) {
       const { body, grip } = slideShapes(spec, tier)
@@ -96,17 +102,19 @@ describe("a held grip", () => {
 
   it("follows the pointer exactly until a step is under 12 pixels, then keeps 12 pixels per step", () => {
     for (const part of Object.values(slideCases)) {
-      for (const px of [6, 10, 30]) expect.soft(slideFollow(part, px)).toBe(1)
-      for (const px of [1, 4.28, 5.9]) expect.soft(12 / px * slideFollow(part, px), px + " px/mm").toBeCloseTo(2, 9)
+      const step = slideOffset(part, 1) - slideOffset(part, 0), limit = 12 / step
+      for (const times of [1.001, 2, 6]) expect.soft(slideFollow(part, limit * times)).toBe(1)
+      for (const times of [.1, .7, .99]) expect.soft(12 / (limit * times) * slideFollow(part, limit * times), times + " of the limit").toBeCloseTo(step, 9)
     }
   })
 
   it("changes contact once per crossing however the hand trembles on the boundary", () => {
+    const step = slideOffset(slideCases.DP3T, 2)
     const run = (path: number[]) => {
       let contact = 0
       const seen: number[] = []
       for (const x of path) {
-        const next = slideContact(slideCases.DP3T, contact, x)
+        const next = slideContact(slideCases.DP3T, contact, x * step / 2)
         if (next !== contact) seen.push(contact = next)
       }
       return seen
