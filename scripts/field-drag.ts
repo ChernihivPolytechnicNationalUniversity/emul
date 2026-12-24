@@ -11,6 +11,7 @@ import { rotateSelection } from "@/schematic/orient"
 import { bodyBounds, contourOf, placementCheck, wireCheck } from "@/schematic/placement"
 import { getDef } from "@/schematic/registry"
 import type { PlacedObject, Schematic } from "@/schematic/types"
+import { columnClearOfNames } from "../tests/lib/drawn-names"
 
 const DEV_SERVER = process.env.EMUL_URL ?? "http://localhost:5173/"
 const SHOTS = process.env.SHOTS
@@ -1448,7 +1449,7 @@ async function cursorsOverARunningBench(page: Page) {
   const cursors: Record<string, string | null> = {
     "the empty field": await cursorOnTheEmptyField(page),
     "a pin": await cursorOnTheFirstVisible(page, "[data-slot=pins] [data-pin] circle"),
-    "the touch panel": await cursorOnTheFirstVisible(page, "[data-slot=component] foreignObject"),
+    "the touch panel": await cursorOnTheFirstVisible(page, "[data-slot=component] [data-touch]"),
   }
   await page.keyboard.press("o")
   await page.waitForTimeout(800)
@@ -1617,16 +1618,18 @@ async function phaseSixChecks(page: Page) {
   expect("the click lays exactly the preview", await runCells(), [otherL])
 
   const nucleo: PlacedObject = { id: "U1", def: "nucleo-f429zi", x: 20 * GRID, y: 0, props: { ref: "U1" } }
+  const outerCN8 = getDef("nucleo-f429zi")!.pins.filter((p) => p.connector === "CN8" && p.labelAt === p.side)
+  const pastCN8 = nucleo.x / GRID + columnClearOfNames("nucleo-f429zi", outerCN8)
   const straightD45 = [
     [12, 20],
-    [23, 20],
-    [23, 19],
+    [pastCN8, 20],
+    [pastCN8, 19],
     [26, 19],
   ]
   const slippedD45 = [
     [12, 20],
-    [23, 20],
-    [23, 19.5],
+    [pastCN8, 20],
+    [pastCN8, 19.5],
     [26, 19.5],
     [26, 19],
   ]
@@ -1832,6 +1835,28 @@ async function heldWire(page: Page) {
   await at({ x: 24 * GRID, y: 27 * GRID })
   await page.waitForTimeout(500)
   expect("two Undos take back its corner and then the wire in hand, the wire drawn before stays", await drawn(), wired)
+
+  const held = () => countOf(page, "[data-slot=pending-wire-route]")
+  const laid = () => countOf(page, "[data-slot=wires] [data-wire][data-points]")
+  const fromTheMenu = async (name: "Undo" | "Redo") => {
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
+    const item = page.getByRole("menuitem", { name: new RegExp(`^${name}`) })
+    const offered = (await item.getAttribute("data-disabled")) === null
+    if (offered) await item.click()
+    else await page.keyboard.press("Escape")
+    await page.waitForTimeout(500)
+    return offered
+  }
+  const laidBefore = await laid()
+  await page.keyboard.press("w")
+  await click({ x: 27 * GRID, y: from.y })
+  await click({ x: 27 * GRID, y: 25 * GRID })
+  expect("guard: a second wire in hand, the first one laid", [await held(), await laid()], [1, laidBefore])
+  expect("Edit → Undo is offered and takes back the corner alone", [await fromTheMenu("Undo"), await held(), await laid()], [true, 1, laidBefore])
+  expect("Edit → Undo again puts the wire in hand down", [await fromTheMenu("Undo"), await held(), await laid()], [true, 0, laidBefore])
+  expect("Edit → Undo with empty hands takes back the wire laid before", [await fromTheMenu("Undo"), await laid()], [true, 0])
+  await click(from)
+  expect("Edit → Redo is not offered while a wire is in hand, and the wire stays in hand", [await fromTheMenu("Redo"), await held(), await laid()], [false, 1, 0])
 }
 
 try {
