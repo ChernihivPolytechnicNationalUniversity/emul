@@ -372,8 +372,7 @@ const stoodAs = new WeakMap<ComponentDef, ComponentDef>()
 
 const WITHIN_THE_SILHOUETTE = { w: 0, h: 0 }
 
-function seated(part: PartDef, seat: Seat | undefined): PartDef {
-  if (!seat) return part
+function seated(part: PartDef, seat: Seat): PartDef {
   const [x, y, span, vertical] = seat
   if (part.type === "switch") return { ...part, x, y, span: span!, vertical, throws: undefined }
   return "w" in part ? { ...part, x, y, ...WITHIN_THE_SILHOUETTE } : { ...part, x, y }
@@ -393,7 +392,7 @@ export function formerPart(def: ComponentDef): ComponentDef | null {
     width: stood.size[0],
     height: stood.size[1],
     pins: !stood.pads ? def.pins : def.pins.flatMap((pin) => (pads.has(pin.id) ? [{ ...pin, ...pads.get(pin.id)!, kind: stood.kinds?.[pin.id] ?? pin.kind }] : [])),
-    parts: def.parts.map((part) => seated(part, stood.parts?.[part.id])),
+    parts: !stood.parts ? def.parts : def.parts.flatMap((part) => (stood.parts![part.id] ? [seated(part, stood.parts![part.id])] : [])),
     body: bodyOf(stood.silhouette),
   }
   stoodAs.set(def, former)
