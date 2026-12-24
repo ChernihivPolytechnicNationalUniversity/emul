@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { readControl } from "@/schematic/boards/controls"
 import { inFrame } from "@/schematic/boards/layout"
-import { coveredPins, isCovered, postedPins } from "@/schematic/covered-posts"
+import { capsFit, coveredPins, isCovered, postedPins } from "@/schematic/covered-posts"
 import { GRID, objectPins, type Point } from "@/schematic/geometry"
 import { jumperLayout } from "@/schematic/jumper"
 import { turnedBy } from "@/schematic/oriented-box"
@@ -173,5 +173,50 @@ describe("a wire already on a capped post", () => {
     const n = docked.objects.find(({ id }) => id === "N")!
     const off = detachedMove(docked, new Map([["N", { x: n.x, y: n.y }]]), 0, -200 * GRID, newId)
     expect.soft(isCovered(off, POST)).toBe(true)
+  })
+})
+
+describe("fitting a cap over a post with something attached", () => {
+  const wiredTo = (def: string, pin: string, parts: Schematic["parts"] = {}) =>
+    connectPins(docOf([placed(def), placed("resistor", "R", 4, 10)], [], parts), { object: "B", pin }, { object: "R", pin: "1" }, [], undefined, newId)
+  const FITTED = { on: true }
+  const REMOVED = { on: false }
+
+  it("is refused over a wire, and allowed again once the wire is gone", () => {
+    const wired = wiredTo("open746i-c", "VBAT", { "B:VBATJ": REMOVED })
+    expect.soft(joined(wired, "B:VBAT", "R:1")).toBe(true)
+    expect.soft(capsFit(wired, "B", [["VBATJ", FITTED]])).toBe(false)
+    expect.soft(capsFit({ ...wired, wires: [] }, "B", [["VBATJ", FITTED]])).toBe(true)
+  })
+
+  it("is refused over a part docked on the post", () => {
+    const bare = docOf([placed("open746i-c")], [], { "B:VBATJ": REMOVED })
+    const at = pinPoint(bare, "B:VBAT")
+    const free = objectPins(placed("resistor", "N", 0, 0), GRID)[0].point
+    const docked = { ...bare, objects: [...bare.objects, { ...placed("resistor", "N", 0, 0), x: at.x - free.x, y: at.y - free.y }] }
+    expect.soft(capsFit(docked, "B", [["VBATJ", FITTED]])).toBe(false)
+  })
+
+  it("leaves the other caps and the other boards free to turn", () => {
+    const wired = wiredTo("open746i-c", "VBAT", { "B:VBATJ": REMOVED, "B:VREFJ": REMOVED, "C:VBATJ": REMOVED })
+    const two = { ...wired, objects: [...wired.objects, placed("open746i-c", "C", 200, 20)] }
+    expect.soft(capsFit(two, "B", [["VREFJ", FITTED]])).toBe(true)
+    expect.soft(capsFit(two, "B", [["VREFJ", REMOVED]])).toBe(true)
+    expect.soft(capsFit(two, "C", [["VBATJ", FITTED]])).toBe(true)
+    expect.soft(capsFit(two, "R", [["on", FITTED]])).toBe(true)
+  })
+
+  it("stops a cap that changes over onto the wired post, and only that way", () => {
+    const onBareRail = wiredTo("usb-uart-ch340g", "3V3", { "B:VIO": { on: true } })
+    expect.soft(capsFit(onBareRail, "B", [["VIO", { on: false }]])).toBe(false)
+    const elsewhere = wiredTo("usb-uart-ch340g", "GND", { "B:VIO": { on: true } })
+    expect.soft(capsFit(elsewhere, "B", [["VIO", { on: false }]])).toBe(true)
+  })
+
+  it("lets a saved cap over a wire be taken off, and not put back", () => {
+    const saved = wiredTo("open746i-c", "VBAT")
+    expect.soft(capsFit(saved, "B", [["VREFJ", REMOVED]]), "another cap still turns").toBe(true)
+    expect.soft(capsFit(saved, "B", [["VBATJ", REMOVED]])).toBe(true)
+    expect.soft(capsFit({ ...saved, parts: { "B:VBATJ": REMOVED } }, "B", [["VBATJ", FITTED]])).toBe(false)
   })
 })

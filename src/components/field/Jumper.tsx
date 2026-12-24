@@ -25,6 +25,8 @@ export type JumperProps = {
   onSelect?: (id?: string) => void
 }
 
+const CAP_OVERHANG = .435
+
 const metal = "color-mix(in oklch, var(--foreground) 10%, var(--secondary))"
 const body = "color-mix(in oklch, var(--foreground) 76%, var(--card))"
 const shell = "M-.775 -.43H-.28C-.12 -.43 -.12 -.33 0 -.33S.12 -.43 .28 -.43H.775Q.935 -.43 .935 -.27V.27Q.935 .43 .775 .43H.28C.12 .43 .12 .33 0 .33S-.12 .43 -.28 .43H-.775Q-.935 .43 -.935 .27V-.27Q-.935 -.43 -.775 -.43Z"
@@ -56,22 +58,11 @@ export function Jumper({ pattern, value: fitted, tier, name = "", pitch = 2.54, 
         const fitted = covered.has(number)
         if (fitted && tiny) return null
         const contact = !fitted && contacts?.[number]
-        const active = contact && contact.id === selected
-        const pick = contact && onSelect ? () => onSelect(active ? undefined : contact.id) : undefined
         const tip = fitted ? .275 : .32
         return <g key={number} data-post={number} transform={`translate(${x / pitch} ${y / pitch})`}>
           {!fitted && !tiny && <rect x={-.38} y={-.38} width={.76} height={.76} rx={.16}
             fill="var(--secondary)" stroke="var(--muted-foreground)" vectorEffect="non-scaling-stroke" />}
-          {contact ? <g data-pin={contact.id} role={pick ? "button" : undefined} aria-label={contact.id}
-            tabIndex={pick ? 0 : undefined} aria-pressed={pick ? active : undefined} onClick={pick}
-            className={pick ? "group/pin cursor-pointer outline-none" : undefined}
-            onKeyDown={pick && (event => {
-              if (event.key !== "Enter" && event.key !== " ") return
-              event.preventDefault()
-              if (!event.repeat) pick()
-            })}>
-            <Pin kind={contact.kind} x={0} y={0} grid={1} switchContact selected={pick ? active : undefined} />
-          </g> : <>
+          {!contact && <>
             {full && <rect x={-.24} y={-.24} width={.48} height={.48} rx={.08} fill={fitted ? "var(--foreground)" : metal} />}
             <rect x={-tip / 2} y={-tip / 2} width={tip} height={tip} rx={.055} fill={fitted ? metal : "var(--foreground)"} />
           </>}
@@ -81,9 +72,8 @@ export function Jumper({ pattern, value: fitted, tier, name = "", pitch = 2.54, 
         const position = i + 1
         const on = fitted.includes(position)
         const trim = (post: number) => {
-          if (on) return 0
-          if (covered.has(post)) return 1
-          if (contacts?.[post]) return .8
+          if (on) return .5 - CAP_OVERHANG
+          if (covered.has(post)) return .5 + CAP_OVERHANG
           return choices.some(([p, q], j) => j !== i && (p === post || q === post)) ? .5 : 0
         }
         const start = trim(a)
@@ -114,6 +104,24 @@ export function Jumper({ pattern, value: fitted, tier, name = "", pitch = 2.54, 
           <path data-cap-outline="" d={shell} transform="translate(.5 0)" fill="none" stroke="var(--foreground)"
             strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none"
             className="opacity-0 peer-hover:opacity-100 peer-focus-visible:opacity-100" />
+        </g>
+      })}
+      {posts.map(({ x, y }, i) => {
+        const contact = !covered.has(i + 1) && contacts?.[i + 1]
+        if (!contact) return null
+        const active = contact.id === selected
+        const pick = onSelect && (() => onSelect(active ? undefined : contact.id))
+        return <g key={i} transform={`translate(${x / pitch} ${y / pitch})`}>
+          <g data-pin={contact.id} role={pick ? "button" : undefined} aria-label={contact.id}
+            tabIndex={pick ? 0 : undefined} aria-pressed={pick ? active : undefined} onClick={pick}
+            className={pick ? "group/pin cursor-pointer outline-none" : undefined}
+            onKeyDown={pick && (event => {
+              if (event.key !== "Enter" && event.key !== " ") return
+              event.preventDefault()
+              if (!event.repeat) pick()
+            })}>
+            <Pin kind={contact.kind} x={0} y={0} grid={1} switchContact selected={pick ? active : undefined} />
+          </g>
         </g>
       })}
     </g>

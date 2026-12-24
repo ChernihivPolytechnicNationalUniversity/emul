@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { commands, userEvent } from "vitest/browser"
+import { toast } from "sonner"
+import { POST_TAKEN } from "@/schematic/covered-posts"
 import { objectPins, type Point } from "@/schematic/geometry"
 import { GRID } from "@/schematic/grid"
 import type { PlacedObject, Schematic } from "@/schematic/types"
@@ -98,6 +100,27 @@ it("the wire tool leaves a covered post to its cap", async () => {
   await click(pinAt(field, POST))
   await vi.waitFor(() => expect(field.state("VBATJ")?.on).toBe(false))
   expect(field.now().wires).toEqual([])
+})
+
+describe.each([["in components", 0], ["on the canvas", 640]] as const)("fitting a cap over a wire, %s", (_, crowd) => {
+  it.each(turns)("is refused at %o", async (turn) => {
+    const refused = vi.spyOn(toast, "error")
+    const bare = { ...bench(turn, crowd), parts: { "B:JMP2_1": { on: false }, "B:JMP2_2": { on: false } } } as Schematic
+    const wired = connectPins(bare, ref(WHOLE_CELL_POST), ref(FREE))
+    expect(joined(wired, WHOLE_CELL_POST, FREE)).toBe(true)
+    const field = await openDrawing(wired, crowd > 0)
+
+    await click(field.at("base:JMP2.1-2"))
+    await vi.waitFor(() => expect(refused).toHaveBeenCalledWith(POST_TAKEN.title, { description: POST_TAKEN.why }))
+    await settle()
+    expect(field.state("JMP2_1")?.on, "the cap stays off").toBe(false)
+    expect(joined(field.now(), WHOLE_CELL_POST, FREE), "the wire stays").toBe(true)
+
+    await click(field.at("base:JMP2.3-4"))
+    await vi.waitFor(() => expect(field.state("JMP2_2")?.on, "the next cap fits").toBe(true))
+    expect(refused).toHaveBeenCalledTimes(1)
+    refused.mockRestore()
+  })
 })
 
 const inked = (field: Field, { x, y }: Point) => {
