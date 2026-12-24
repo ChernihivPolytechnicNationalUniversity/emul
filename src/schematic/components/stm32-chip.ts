@@ -29,6 +29,8 @@ type Package = { name: string; pins: [number, string][]; source: string; leftPor
 /** Body width in cells: room for two pin-name columns and the title block. */
 const WIDTH = 12
 
+const OPEN_SUPPLY_BLEED_OHMS = 1e6
+
 const PIN_NOTES: Record<string, string> = {
   PH0: "OSC_IN",
   PH1: "OSC_OUT",
@@ -103,7 +105,8 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
   const model: Element[] = [
     { kind: "SHORT", nodes: ["VSS", "VSSA"].filter(has) },
     { kind: "GND", node: "VSS" },
-    ...mcuModel(chip, { vdd: "VDD", gnd: "VSS", nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined, pads: pins.filter((p) => p.mcu).map((p) => p.id) }),
+    ...mcuModel(chip, { vdd: "VDD", vddusb: has("VDDUSB") ? "VDDUSB" : undefined, gnd: "VSS", nrst: has("NRST") ? "NRST" : undefined, boot0: has("BOOT0") ? "BOOT0" : undefined, pads: pins.filter((p) => p.mcu).map((p) => p.id) }),
+    ...["VDDA", "VDDUSB"].filter(has).map((rail): Element => ({ kind: "R", a: rail, b: "VSS", value: OPEN_SUPPLY_BLEED_OHMS, hidden: true })),
   ]
 
   const e = chip.electrical
@@ -124,6 +127,8 @@ export function stm32Chip(chip: ChipProfile, pkg: Package, description: string):
     hideIdle: true,
     chip: chip.id,
     mcuPower: "VDD",
+    mcuVdda: "VDDA",
+    mcuVref: pkg.pins.some(([, name]) => name === "VREF+") ? undefined : "VDDA",
     mcuReset: "NRST",
     mcuBoot0: has("BOOT0") ? "BOOT0" : undefined,
     info: {

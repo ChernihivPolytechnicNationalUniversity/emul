@@ -259,6 +259,7 @@ export type McuStatus = CoreStatus & {
   /** VDD is up; below the power-on threshold the core is held in reset. */
   powered: boolean
   reference: string | null
+  analogSupply: string | null
 }
 
 const VREF_UNDER_VDDA_MAX_VOLTS = 1.2
@@ -401,6 +402,7 @@ class McuInstance {
   vddaNet: number | undefined = undefined
   vbatOhms: number | null = null
   vddDown = true
+  vddaDown = false
   vrefNet: number | undefined = undefined
   vrefWired = false
   vref: number | undefined = undefined
@@ -438,7 +440,8 @@ class McuInstance {
     const wiring = { grounded: this.vrefNet === GROUND, wired: this.vrefWired }
     const rules = "line" in this.mcu.chip && this.mcu.chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE
     const reference = this.vref === undefined || this.vrefNet === undefined ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
-    return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference }
+    const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
+    return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply }
   }
 
   setReference(volts: number) {
@@ -3331,8 +3334,12 @@ export class SimLoop {
       // The backup domain lives on VBAT: with it up through an outage the RTC keeps counting.
       const vbatUp = inst.vbatNet !== undefined && inst.vbatNet !== GROUND && engine.v[inst.vbatNet] > VBAT_MIN
       // An AVR has its own power-on threshold (VPOT) and brown-out detector, handled in its model.
-      const outage = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
-      inst.vddDown = outage
+      const vddDown = vdd < (inst.mcu.chip.family === "avr" || inst.mcu.chip.family === "pic" ? inst.mcu.porThreshold : Math.max(VDD_POR, inst.mcu.porThreshold))
+      inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
+      inst.vddDown = vddDown
+      inst.vddaDown = inst.vdda < VDD_POR && inst.vddaNet !== undefined
+      const outage = vddDown || inst.vddaDown
+      const backupKept = vbatUp || !vddDown
       const resetLow = inst.mcu.chip.family === "avr" ? AVR_RESET_FRACTION * (Number.isFinite(vdd) ? vdd : 5) : NRST_LOW
       if (outage || nrst < resetLow) {
         if (inst.powered) {
@@ -3340,15 +3347,15 @@ export class SimLoop {
           if (outage) this.mark(inst.object, "power-off", `${this.refOf(inst.object)} lost power`)
           else this.mark(inst.object, "reset", `${this.refOf(inst.object)} reset · ${this.resetCause(inst)}`)
           inst.heldByResetPin = !outage
-          inst.reset(engine.time, outage ? { backup: vbatUp } : { backup: true, supplyKept: true })
-          inst.offAt = outage && vbatUp ? engine.time : null
+          inst.reset(engine.time, outage ? { backup: backupKept } : { backup: true, supplyKept: true })
+          inst.offAt = outage && backupKept ? engine.time : null
           inst.digitalPads.clear()
           this.releaseResetPads(inst, engine.time)
         } else if (outage && inst.heldByResetPin) {
           inst.heldByResetPin = false
-          inst.reset(engine.time, { backup: vbatUp })
-          inst.offAt = vbatUp ? engine.time : null
-        } else if (inst.offAt !== null && !vbatUp) {
+          inst.reset(engine.time, { backup: backupKept })
+          inst.offAt = backupKept ? engine.time : null
+        } else if (inst.offAt !== null && !backupKept) {
           // The battery went too while VDD was down: the backup domain is gone.
           inst.reset(engine.time)
           inst.offAt = null
@@ -3370,10 +3377,7 @@ export class SimLoop {
         inst.offAt = null
         this.resyncResetPads(inst, restart)
       }
-      if (Number.isFinite(vdd)) {
-        inst.vdda = inst.vddaNet === undefined ? vdd : inst.vddaNet === GROUND ? 0 : engine.v[inst.vddaNet]
-        inst.mcu.setSupply(vdd)
-      }
+      if (Number.isFinite(vdd)) inst.mcu.setSupply(vdd)
       // A part that reads its reset pin itself (a PIC's MCLR/VPP) gets the voltage on it.
       if (inst.mcu.setResetVoltage && inst.resetNet !== undefined) inst.mcu.setResetVoltage(inst.resetNet === GROUND ? 0 : engine.v[inst.resetNet])
       if (inst.vbatNet !== undefined) inst.mcu.setBattery(inst.vbatNet === GROUND ? 0 : engine.v[inst.vbatNet])

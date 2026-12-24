@@ -79,7 +79,7 @@ $$
 
 ### Model and datasheet
 
-The simulated ADC uses VDD as its reference. On the real UFQFPN48 chip, VDDA and VSSA are the reference pins, as shown in [DS10086, Table 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39). Keep both supplies connected even though the simulation can still produce readings with VDDA open. The symbol groups the repeated supply pins and omits `VCAP_1` at pin 22. Use the datasheet's power supply circuit for hardware.
+The ADC uses VDDA as its reference. On the UFQFPN48 package VDDA and VSSA are also the reference pins, as shown in [DS10086, Table 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39). Connect both supplies: with VDDA open the chip stays in reset. The symbol groups the repeated supply pins and omits `VCAP_1` at pin 22. Use the datasheet's power supply circuit for hardware.
 
 ## Examples
 

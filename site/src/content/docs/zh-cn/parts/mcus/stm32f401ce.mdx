@@ -79,7 +79,7 @@ $$
 
 ### 模型与数据手册
 
-仿真中的 ADC 以 VDD 为参考。根据 [DS10086 表 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39)，UFQFPN48 封装的实物芯片使用 VDDA 和 VSSA 作为参考端。即使仿真中 VDDA 悬空仍能读到转换结果，也应把两个电源端都接好。仿真符号合并了同名电源脚和地脚，还省略了第 22 脚 `VCAP_1`。设计实物电路时请参照数据手册中的供电电路图。
+ADC 以 VDDA 为参考。根据 [DS10086 表 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39)，UFQFPN48 封装的 VDDA 和 VSSA 同时也是参考端。两个电源端都要接好：VDDA 悬空时，芯片会一直处于复位状态。仿真符号合并了同名电源脚和地脚，还省略了第 22 脚 `VCAP_1`。设计实物电路时请参照数据手册中的供电电路图。
 
 ## 示例
 

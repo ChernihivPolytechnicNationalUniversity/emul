@@ -161,7 +161,7 @@ Connect VDD, VDDA and VBAT to a 3.3 V [power rail](part:supply). Connect VSS, VS
 
 The pin table lists selected functions from DS9405, Table 12. εmul models only some of them. Where a row says that εmul also accepts another function, DS9405 does not list it for that pin, so do not rely on it for a real board.
 
-εmul groups the VDD pins and the VSS pins, joins VSSA to VSS and uses VDD to power the chip. It does not model separate VDDA and VBAT supplies or ST’s system bootloader. The real LQFP144 package also has VREF+, PDR_ON and two VCAP pins missing from this symbol. The regulator needs external [capacitors](part:capacitor) on the VCAP pins (DS9405, Figure 13 and §3.18.1).
+εmul groups the VDD pins and the VSS pins, joins VSSA to VSS and uses VDD to power the chip. VDDA feeds the reset circuit, the internal oscillators and the ADC, so the chip stays in reset while VDDA is open. εmul does not model a separate VBAT supply or ST’s system bootloader. The real LQFP144 package also has VREF+, PDR_ON and two VCAP pins missing from this symbol. The regulator needs external [capacitors](part:capacitor) on the VCAP pins (DS9405, Figure 13 and §3.18.1).
 
 A real USART can take three samples near the middle of each bit and use the majority value (RM0090, §30.3.3). εmul samples once at the centre. A short glitch there can change the received bit in εmul even when the other two samples would have outvoted it.
 

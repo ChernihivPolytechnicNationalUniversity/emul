@@ -38,7 +38,7 @@ The [original six-pin WS2812 (WS2812-6P)](part:ws2812-6pin) has the same pinout.
 
 ## In the simulator
 
-Select the pixel and open *LEDs*. With the 625 ns low interval above, εmul still lights the pixel but reports *T1L long*. A lit pixel can also hide a wiring error. The voltage in *Supply* is VCC. Below 3.7 V the controller stops taking data. With VCC powered, εmul can show a colour even if VDD is disconnected. Check both power pins against VSS and keep each within 3.7–5.3 V.
+Select the pixel and open *LEDs*. With the 625 ns low interval above, εmul still lights the pixel but reports *T1L long*. The voltage in *Supply* is VCC. Below 3.7 V the controller stops taking data. With VCC powered and VDD disconnected, the controller still takes frames, but the LEDs stay dark and the panel says *No LED supply*. Check both power pins against VSS and keep each within 3.7–5.3 V.
 
 [Page 3 of the WS2812S V1.4 datasheet](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=3) gives a minimum input high of $0.7 V_{\mathrm{DD}}$. εmul uses $0.7 V_{\mathrm{CC}}$ for the threshold in *Input*. Both give 3.5 V when both pins are at 5 V. The WS2812S link in the document list above now opens the manufacturer's product list, so use this copy.
 
