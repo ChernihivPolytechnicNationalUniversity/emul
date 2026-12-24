@@ -525,7 +525,7 @@ for (const theme of ["light", "dark"]) it(`Soon feathers only the footprint and 
   await visit(page, "field-boards-soon--docs", theme)
   const area = preview().locator("[data-soon]")
   const paint = area.locator("[data-blur]")
-  expect(await paint.count()).toBe(1)
+  await expect.poll(() => paint.count()).toBe(1)
   const shades = []
   for (const color of ["Black", "Dark grey", "Grey", "Light grey"]) {
     await field("color").selectOption(color)
