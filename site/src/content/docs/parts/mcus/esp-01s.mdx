@@ -1,0 +1,127 @@
+---
+title: "ESP-01S"
+description: "Run an ESP-01S in εmul from two wires, blink its blue LED, use the serial port and IO0, sleep at 20 µA and build a Wi-Fi thermometer."
+part: esp-01s
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="esp-01s" />
+
+The ESP-01S is a small Wi-Fi module with an ESP8266EX microcontroller, a 1 MB flash chip and an antenna. It is a revised [ESP-01](part:esp-01) with the same eight pins. The resistors that the older module needs from you are already on the board, so 3.3 V and [ground](part:ground) are enough to run a program. The lessons start with those two wires and end with a thermometer that you read in a browser.
+
+## Pinout
+
+<Pinout id="esp-01s" notes={{
+  GND: "Common return for the supply and every signal.",
+  IO2: "GPIO2. The blue LED is on this pin and lights when it is low. Must be high at reset.",
+  IO0: "GPIO0, pulled up on the module. Low at reset makes the chip wait for an upload.",
+  RXD: "GPIO3, serial input. Accepts 3.6 V at most.",
+  TXD: "GPIO1, serial output. No LED on this pin.",
+  EN: "Chip enable, pulled up on the module. It can stay open.",
+  RST: "Reset, active low, pulled up on the module. It can stay open.",
+  VCC: "Supply, 3.0 to 3.6 V. It goes straight to the chip.",
+}} />
+
+## How it works
+
+The processor runs your program from the flash chip on the module. In the Arduino IDE, choose *Generic ESP8266 Module*. The GPIO numbers from the pinout are the pin numbers in the code. With this board setting `LED_BUILTIN` is `2` by default, which is the blue LED of the ESP-01S.
+
+### What the module already wires for you
+
+The chip starts only if EN, RST, GPIO0 and GPIO2 are high and GPIO15 is low. The module takes care of all five.
+
+| Pin | On the module | Left open |
+| --- | --- | --- |
+| EN | 12 kΩ to VCC | chip is on |
+| RST | 12 kΩ to VCC, 1 µF to GND | chip runs |
+| IO0 | 12 kΩ to VCC | program starts |
+| IO2 | blue LED and 1 kΩ to VCC | high at reset |
+
+GPIO15 has no contact on the header. A 12 kΩ resistor holds it low.
+
+The chip reads IO0 and IO2 once at reset. If IO0 is low at that moment, it waits for an upload over the serial port. After the start both pins are ordinary inputs or outputs.
+
+### The blue LED shares IO2 with your circuit
+
+The LED sits between VCC and IO2, so a low level lights it. On the ESP-01 it is on TXD instead. That is why the ESP-01S can blink and use the serial port at the same time.
+
+The price is that everything you do with IO2 also shows on the blue LED. If you add an [LED](part:led) of your own, connect it from 3.3 V through a 330 Ω [resistor](part:resistor) to IO2. Both then light on a low level. The pin takes about 4.3 mA, and its limit is 12 mA.
+
+Never connect that LED from IO2 to ground. It would hold the pin at about 1.65 V during reset. The datasheet promises a high level only from 2.48 V at this supply. εmul still starts and warns about it in *Problems*. A real module may not start.
+
+## In the simulator
+
+εmul runs the compiled program and models the pull-ups, the blue LED, the levels at reset and deep sleep. The Wi-Fi network is called `emul` and has no password. A program larger than the 1 MB flash is refused.
+
+**Never connect 5 V.** The limit is 3.6 V. Set G1 in the first lesson to 5 V and run it. The *Problems* list reports that DD1 burnt out. The damaged module shorts the supply, so G1 follows.
+
+### Model and datasheet
+
+- **Supply current.** εmul draws 15 mA while the program runs and 56 mA with Wi-Fi on. Ai-Thinker's specification gives 120 to 170 mA for continuous transmission and asks for a supply of more than 500 mA. εmul leaves out the transmission pulses, so a weak supply that works here can fail on the bench.
+- **Resistors.** The values come from Ai-Thinker's circuit diagram of 2016. The diagram in the current specification shows the same parts without values, so your module may differ.
+- **Temperature.** The current specification allows −20 to 70 °C, and εmul uses that range. The older document of 2016 gives −40 to 125 °C. Follow the narrower range.
+- **Uploading.** εmul loads the program directly. It does not model the upload over the serial port or the factory AT firmware.
+
+## Examples
+
+<Example id="esp-01s-blink" title="Two wires and it runs">
+Only VCC and GND are connected. EN, RST and IO0 stay open, because the module pulls them up itself. The [DC source](part:dc-source) G1 gives 3.3 V, and the [ammeter](part:ammeter) PA1 in the red wire measures what the module takes. Do not push the module straight into a breadboard. Its two rows of pins would be shorted together in pairs. Use jumper wires or an adapter.
+
+Click *Run*. The blue LED is lit for 1 s and dark for 2 s. In the code the shorter delay follows `LOW`, so a low level lights the LED.
+
+| Blue LED | PA1 |
+| --- | --- |
+| Dark | 15.0 mA |
+| Lit | 15.4 mA |
+
+The difference of about **0.4 mA** flows through the LED and its 1 kΩ resistor into IO2. The other 15 mA feed the chip. The module has no red power LED, so a dark module tells you nothing about its supply. Measure VCC if a program seems dead.
+</Example>
+
+<Example id="esp-01s-serial" title="Blink and print at the same time">
+The [serial terminal](part:serial-terminal) TERM1 stands for the computer. TXD of the module goes to RX of the terminal, and TX of the terminal goes to RXD. On a real bench, use a USB adapter with 3.3 V signals and join its ground to the module's GND.
+
+Click *Run* and open the *Computer* tab. Both sides work at **115200** baud. Each time the blue LED lights, a new line such as `Blink 3 at 2345 ms` appears. The start time can differ a little on your screen, but the times always grow by about 1000 ms, which is the sum of the two delays.
+
+The LED is on GPIO2 and the messages leave through GPIO1, so neither disturbs the other. On an ESP-01 the LED and TXD are one pin, and this program would need a separate LED.
+
+Scroll the log up. The grey line at the top reports unreadable bytes. They come from the chip's start-up code, which sends at 74880 baud before your program begins.
+</Example>
+
+<Example id="esp-01s-button" title="A button on IO0 without a resistor">
+The [pushbutton](part:pushbutton) SW1 connects IO0 to ground. No other part is needed. The 12 kΩ resistor on the module keeps IO0 at 3.3 V while the button is released.
+
+Click *Run*. The blue LED is lit. Press SW1 and it goes out. Press again and it lights. While you hold the button, IO0 is at 0 V and about **0.27 mA** flows through SW1, which is 3.3 V divided by 12 kΩ.
+
+The program must act once per press, although `loop()` runs many times while your finger is down. It remembers the last state in `wasPressed` and changes the LED only when the button was up before and is down now. The pause of 20 ms skips the short bouncing of a real contact.
+
+Now draw a wire from the IO0 wire straight down to the black ground wire at the bottom, which does the same as a button held down, and click the round arrow beside *Run*. The program does not start, and *Problems* says that GPIO0 was low at reset. Delete the wire and start over once more.
+</Example>
+
+<Example id="esp-01s-sleep" title="Sleep at 20 µA until a button wakes it">
+The program lights the blue LED for 3 s and then calls `ESP.deepSleep(0)`. The zero means that no timer will wake the chip. It sleeps until RST goes low, and SW1 does exactly that. The pull-up for RST is on the module.
+
+Click *Run* and watch PA1.
+
+| State | Blue LED | PA1 |
+| --- | --- | --- |
+| Awake | Lit | 15.4 mA |
+| Asleep | Dark | 20 µA |
+
+Press SW1 and release it. The module starts again from `setup()`, stays awake for 3 s and falls asleep. Waking is a reset, so ordinary variables lose their values.
+
+To wake by a timer, the chip needs a wire from GPIO16 to RST. The ESP-01S does not bring GPIO16 to the header. Use an [ESP-12E](part:esp-12e) when a project has to wake up on its own.
+</Example>
+
+<Example id="esp-01s-thermometer" title="Read the room temperature in a browser">
+The [DS18B20](part:ds18b20) sensor sends its reading over one wire. Its data pin DQ goes to IO0, and R1 is the 4.7 kΩ pull-up that the sensor needs. The line rests high, and the sensor pulls it low only when the program asks. IO0 is therefore high at reset. The blue LED stays free as a warning light. The IO0 wire crosses the sensor's ground wire without a dot, so they are not connected.
+
+Click *Run*, wait a few seconds and open the *Browser* tab. The module usually gets the address `192.168.1.101`. The page shows **29.5 °C** and *Too warm*, and the blue LED is lit, because the limit `WARM` is 28 °C. Select U1 and set its temperature to 22 °C. In a few seconds the page says *Comfortable* and the LED goes out.
+
+The sketch drives the wire itself. `transferBit()` pulls the line low for 3 µs to send a 1 and for about 60 µs to send a 0. `noInterrupts()` keeps Wi-Fi work from stretching these pulses. The last byte from the sensor is a checksum. If it does not match, or no sensor answers, the page says *No sensor*.
+
+A measurement takes up to 750 ms. The program starts one, answers page requests in the meantime and reads the result after 1 s.
+</Example>

@@ -1,0 +1,161 @@
+---
+title: "ESP-12E"
+description: "Start a bare ESP-12E Wi-Fi module in εmul: wire its boot pins, read the boot log, use the serial port, dim an LED and measure deep sleep."
+part: esp-12e
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="esp-12e" />
+
+The ESP-12E is a small Wi-Fi module with an ESP8266EX microcontroller. You can program it as an Arduino sketch. It has no USB port, voltage regulator or buttons, so you add the supply and a few [resistors](part:resistor) yourself. The lessons begin with the smallest circuit that starts reliably.
+
+## Pinout
+
+<Pinout id="esp-12e" notes={{
+  VCC: "Supply, 3.0 to 3.6 V. Never connect it to 5 V.",
+  GND: "Common return for the supply and every signal.",
+  EN: "Chip enable. Pull it up to 3.3 V. It must not float.",
+  RST: "Reset, active low. Pulled up inside the chip.",
+  ADC: "Analog input. The range is only 0 to 1 V.",
+  CS0: "Used by the flash memory. Leave it open.",
+  MISO: "Used by the flash memory. Leave it open.",
+  MOSI: "Used by the flash memory. Leave it open.",
+  SCLK: "Used by the flash memory. Leave it open.",
+  IO9: "Shared with the flash memory. Leave it open.",
+  IO10: "Shared with the flash memory. Leave it open.",
+  TXD: "UART0 output, also GPIO1. Prints the boot log.",
+  RXD: "UART0 input, also GPIO3. Accepts 3.6 V at most.",
+  IO0: "Boot pin. High at reset runs the sketch, low waits for an upload.",
+  IO2: "Boot pin, high at reset. Also UART1 output and the module's LED, lit when low.",
+  IO15: "Boot pin. Must be low at reset, so pull it down.",
+  IO4: "Digital I/O. SDA in Arduino's Wire library.",
+  IO5: "Digital I/O. SCL in Arduino's Wire library.",
+  IO12: "Digital I/O or HSPI data (MISO).",
+  IO13: "Digital I/O or HSPI data (MOSI).",
+  IO14: "Digital I/O or HSPI clock.",
+  IO16: "Digital I/O without interrupts. Wire it to RST to wake from deep sleep.",
+}} />
+
+## How it works
+
+The module measures 16 by 24 mm. Four parts on it do the main work:
+
+- the **ESP8266EX** chip holds a 32-bit processor, RAM and the Wi-Fi radio. The processor runs at 80 MHz and can switch to 160 MHz;
+- a separate **4 MB flash** chip stores your program, because the ESP8266EX has no program memory of its own;
+- a **[crystal](part:crystal)** sets the clock for the processor and the radio;
+- an **antenna** is drawn as a copper track on the board.
+
+The chip reads the flash through GPIO6 to GPIO11. These pins appear on the module's edge, but your circuit should not use them.
+
+### Boot pins
+
+At reset the chip samples three pins and decides where to take its program from.
+
+| IO15 | IO0 | IO2 | Result |
+| --- | --- | --- | --- |
+| Low | High | High | Runs the sketch |
+| Low | Low | High | Waits for an upload |
+
+After that moment the same pins work as ordinary inputs and outputs. Whatever you connect to them must still allow the right level at the next reset.
+
+### Wi-Fi and supply current
+
+The radio works in the 2.4 GHz band with 802.11 b, g and n. The module can join a network, create its own, or do both at once. The radio also sets the size of the power supply. These are typical datasheet values.
+
+| State | Current |
+| --- | --- |
+| Transmitting | 120 to 170 mA |
+| Receiving | 50 to 56 mA |
+| Processor on, radio off | 15 mA |
+| Light sleep | 0.9 mA |
+
+Espressif recommends a supply that can deliver 500 mA. A [capacitor](part:capacitor-polarized) near the module helps with the short transmit peaks. A GPIO pin can handle 12 mA at most.
+
+## In the simulator
+
+Select DD1 to see the state of the core, its clock and its power mode in the inspector. If the boot pins are wrong at reset, εmul names the pin and does not run the sketch. The blue IO2 mark on the symbol is the module's LED.
+
+εmul models the GPIO pins with interrupts and PWM, the ADC, both UARTs, SPI, I²C in software, sigma-delta output, I²S, the watchdog, light sleep and deep sleep. Wi-Fi works too. A sketch can join εmul's own network, called `emul`, with an empty password.
+
+These things are missing or simplified:
+
+- there is no serial bootloader, so *Compile* loads the sketch directly;
+- the flash pins carry no signals;
+- the I²S port has no slave mode;
+- the time taken by each instruction is approximate.
+
+### Model and datasheets
+
+An awake module draws 56 mA in εmul while its Wi-Fi receiver is on and 15 mA while the radio is off. The **transmit peaks are not modelled**. The datasheet gives 120 to 170 mA for them, so choose a real power supply by those values and not by the simulated reading. In deep sleep εmul uses 20 µA from Espressif's documents. The Ai-Thinker module datasheet gives 10 µA.
+
+Sigma-delta output works for dimming too. At its highest frequency, 312,500 Hz, the simulation runs much slower than real time. For an LED, set 1220 Hz in `sigmaDeltaSetup`.
+
+## Examples
+
+<Example id="esp-12e-minimum" title="Which parts does a bare module need?">
+Click *Run*. The sketch switches IO5 every 500 ms, and the red [LED](part:led) D1 blinks once per second. When D1 is on, IO5 is at 3.19 V and the LED current is 4.0 mA.
+
+| Part | What it does |
+| --- | --- |
+| R1 | Pulls EN high, chip on |
+| R2 | Keeps RST high |
+| R3, R4 | Keep IO0 and IO2 high |
+| R5 | Pulls IO15 low |
+| R6 | Limits the LED current |
+| C1 | Supports the 3.3 V supply |
+
+Delete R1 and run again. EN falls to almost 0 V and the module stays off. Put R1 back and delete R5. Now IO15 is high at reset, and εmul reports that the boot pins are wrong.
+
+Without R2, R3 or R4 the sketch still starts here, because the chip has weak pull-ups on these pins. An external 10 kΩ resistor holds the level more firmly. All [ground](part:ground) symbols are one node. The module's pads are 2 mm apart and do not fit a breadboard, so solder it to an adapter board first. Then join all grounds with wires to the module's GND.
+</Example>
+
+<Example id="esp-12e-boot-log" title="Why does the sketch not start?">
+[Switch](part:switch) SW1 connects IO0 to ground. [Button](part:pushbutton) SB1 pulls RST low. The [serial terminal](part:serial-terminal) listens at **74880 baud**, the speed of the chip's boot messages. Click *Run* with SW1 closed, as shown, and open the *Computer* tab.
+
+The log ends with `boot mode:(1,6)`. The first number is made of three bits: IO15 counts as 4, IO0 as 2 and IO2 as 1. Here only IO2 is high, so the result is 1. The chip waits for an upload, D1 stays dark and εmul reports that GPIO0 was low at reset.
+
+Open SW1. Nothing changes, because the pins are read only at reset. Now press SB1 and release it. The log shows `rst cause:2, boot mode:(3,6)`, then `Sketch is running`, and D1 blinks. Cause 1 means power-on and cause 2 means the RST pin. Closing SW1 while the sketch runs does no harm until the next reset.
+</Example>
+
+<Example id="esp-12e-echo" title="Talk to the module over the serial port">
+The two data wires cross over: TXD goes to RX of the [serial terminal](part:serial-terminal), and RXD goes to its TX. Both sides must use the same speed, here 115200 baud. On a real bench, use a USB adapter with 3.3 V signals and join its ground to the module's GND. A 5 V signal on RXD can destroy the module.
+
+Click *Run* and open the *Computer* tab. Type `hello` in the bottom line and press Enter. The module answers `You typed "hello", 5 characters`. The sketch collects characters until it receives the end of the line. The terminal sends two characters there, CR and LF. The sketch skips CR and answers after LF.
+
+Look at the first grey line. It says that 62 bytes were sent at 74880 baud and could not be read at 115200. That is the boot log from the previous lesson. In an ordinary terminal program the same bytes appear as a few unreadable characters before your own text.
+</Example>
+
+<Example id="esp-12e-pwm" title="Dim an LED and measure the average voltage">
+IO5 can only be high or low. The sketch switches it 1000 times per second and keeps it high for 64 parts out of 256, a **duty cycle** of 25%. Your eye sees a dimmer LED. R7 and C2 smooth the pulses, and [voltmeter](part:voltmeter) PV1 shows the average.
+
+$$
+V_{\mathrm{PV1}} = \frac{64}{256} \times 3.19\ \mathrm{V} \approx 0.80\ \mathrm{V}
+$$
+
+Each pulse lasts only 0.25 ms, while R7 and C2 need about 100 ms to react. That is why the reading is steady. Wait half a second after the start before you read it. Then change `DUTY` in *Code*, click *Compile* and run again.
+
+| `DUTY` | Duty cycle | PV1 |
+| --- | --- | --- |
+| 64 | 25% | 0.80 V |
+| 128 | 50% | 1.59 V |
+| 192 | 75% | 2.39 V |
+
+The ADC pin accepts 1 V at most. Of these three voltages, only the first would be in its range.
+</Example>
+
+<Example id="esp-12e-deep-sleep" title="Sleep for four seconds at 20 µA">
+Deep sleep turns off almost the whole chip, and only a small timer keeps running. When the time is up, the timer pulls IO16 low. The wire from IO16 to RST turns this pulse into a reset, so the sketch starts again from `setup()`.
+
+Click *Run* and watch the [ammeter](part:ammeter) PA1. It measures the current into VCC.
+
+| State | D1 | PA1 |
+| --- | --- | --- |
+| Awake for 2 s | On | 19 mA |
+| Asleep for 4 s | Off | 20 µA |
+
+The awake value is 15 mA for the chip and 4 mA for the LED. Just after each start PA1 jumps to 56 mA for a moment, because the chip turns its radio on briefly even though this sketch does not use Wi-Fi. Select DD1 to see *deep sleep* in the *Power* row. Now delete the wire at IO16 and run again. The module falls asleep once and never wakes up. The average for a full cycle is close to one third of 19 mA, so a [battery](part:battery) project should stay awake as briefly as possible.
+</Example>

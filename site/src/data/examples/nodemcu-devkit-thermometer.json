@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ds18b20",
+  "ground",
+  "nodemcu-devkit",
+  "resistor"
+ ]
+}

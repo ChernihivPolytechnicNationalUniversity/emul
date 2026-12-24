@@ -1,0 +1,191 @@
+---
+title: "WeMos D1 R2"
+description: "Learn the WeMos D1 R2 in εmul: an Uno-shaped ESP8266 board with 3.3 V logic, its D-numbers, the DC jack, saved settings and a clock set over Wi-Fi."
+part: d1-r2
+notParts: [switch]
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="d1-r2" />
+
+The WeMos D1 R2 has the outline and the sockets of an [Arduino Uno](part:arduino-uno), but a different computer inside. Its Wi-Fi module carries an ESP8266EX processor and 4 MB of flash memory. You program it in the Arduino language, and it can join a wireless network without extra parts. Two things differ from an Uno and matter before you plug anything in: the pins work at **3.3 V**, and most of them have other numbers.
+
+## Pinout
+
+<Pinout id="d1-r2" notes={{
+  "TX": "GPIO1, serial output. The contact beside Micro-USB is the bridge's end of the same line.",
+  "RX": "GPIO3, serial input. The USB bridge drives it through 470 Ω.",
+  "A0": "The only analog input, 0 to 3.2 V. A 220 kΩ and 100 kΩ divider leads to the chip.",
+  "NC": "Empty socket. No electrical connection.",
+  "IOREF": "Tells a shield the logic voltage: 3.3 V here. Tied to 3V3.",
+  "RST": "Reset, held high by 10 kΩ. A low level restarts the chip.",
+  "3V3": "Output of the 3.3 V regulator. All its contacts are connected.",
+  "5V": "Main supply rail, from USB or from the jack's converter.",
+  "GND": "Common return. All its contacts are connected.",
+  "VIN": "The jack's voltage after a diode, or an input for 9 to 24 V.",
+  "D0": "Free for any use, without interrupts. Wakes the chip from deep sleep through RST.",
+  "SCL/D1": "Free for any use. The usual I²C clock.",
+  "SCL": "The same line as D1.",
+  "SDA/D2": "Free for any use. The usual I²C data line.",
+  "SDA": "The same line as D2.",
+  "D3": "Boot pin, held high by 10 kΩ.",
+  "D4": "Boot pin, held high by 10 kΩ. Lights the module's blue LED when low.",
+  "D5": "SPI clock. Lights the SCK LED when high.",
+  "SCK/D5": "The same line as D5.",
+  "D6": "Free for any use. SPI data in (MISO).",
+  "MISO/D6": "The same line as D6.",
+  "D7": "Free for any use. SPI data out (MOSI).",
+  "MOSI/D7": "The same line as D7.",
+  "SS/D8": "Boot pin, held low by 10 kΩ. SPI select.",
+}} />
+
+## How it works
+
+### Three sets of pin names
+
+The board prints **D** numbers. The chip counts **GPIO** numbers, and Arduino functions use those. In a sketch `D1` is a constant equal to 5, while a bare `1` means GPIO1, the TX line.
+
+| Board | GPIO | At reset | Also used for |
+| --- | --- | --- | --- |
+| D0 | 16 | Any level | Wake-up |
+| D1 | 5 | Any level | I²C clock |
+| D2 | 4 | Any level | I²C data |
+| D3 | 0 | **High** | Upload mode |
+| D4 | 2 | **High** | Module's LED |
+| D5 | 14 | Any level | SPI clock, SCK LED |
+| D6 | 12 | Any level | SPI data in |
+| D7 | 13 | Any level | SPI data out |
+| D8 | 15 | **Low** | SPI select |
+
+A shield made for an Uno follows a third set, the Uno's own numbers. This is what it finds in the same sockets:
+
+| Uno pin | D1 R2 | Uno pin | D1 R2 |
+| --- | --- | --- | --- |
+| 2 | D0 | 9 | D7 |
+| 3 | D1 | 10 | D8 |
+| 4 | D2 | 11 | D7 |
+| 5 | D3 | 12 | D6 |
+| 6 | D4 | 13 | D5 |
+| 7 | D5 | A4 | D2 |
+| 8 | D6 | A5 | D1 |
+
+Several lines appear twice. The sockets of Uno pins 7 and 13 are one wire here, so a shield cannot use them for two jobs. The sockets of A1, A2 and A3 are empty: this board has one analog input.
+
+### An Uno shape with 3.3 V pins
+
+The chip's datasheet allows at most **3.6 V** on a pin and **12 mA** through it. An Uno works at 5 V, and a shield made for it may send 5 V signals back to the board. Such a signal can damage this chip. The **IOREF** socket tells a shield the logic level, but only a shield that uses it can adapt. Check the shield before you plug it in, and lower every 5 V signal first.
+
+### Two ways to power the board
+
+Micro-USB brings 5 V to the **5V** rail through a [transistor](part:pmos). The barrel jack takes 9 to 24 V. Its current passes a [diode](part:diode) to **VIN**, and a step-down converter makes 5 V from it. In both cases an RT9013 regulator then turns 5 V into 3.3 V for the module.
+
+You may connect both. A comparator watches half of VIN. When VIN is above about 6.6 V, it switches the USB transistor off and the jack feeds the board. The USB cable still carries data.
+
+### R1 or R2
+
+The older [D1 R1](part:d1-r1) looks almost the same, but the same names lead to other pins.
+
+| Name | GPIO on R2 | GPIO on R1 |
+| --- | --- | --- |
+| D0 | 16 | 3 |
+| D1 | 5 | 1 |
+| D2 | 4 | 16 |
+| D3 | 0 | 5 |
+| D4 | 2 | 4 |
+| D5, D6, D7 | 14, 12, 13 | 14, 12, 13 |
+| D8 | 15 | 0 |
+
+In the Arduino IDE choose **LOLIN(WEMOS) D1 R2 & mini** for this board. The [D1 mini](part:d1-mini) shares that entry because its D-numbers are the same. With the R1 entry the sketch would compile and then drive the wrong pins.
+
+### Boot pins
+
+When reset ends, the chip reads D3, D4 and D8 once. D3 and D4 must be high and D8 low, and three 10 kΩ [resistors](part:resistor) take care of that. With D3 low the chip waits for an upload instead of running the sketch. A circuit on these pins must keep the levels during every reset.
+
+## In the simulator
+
+Click *Run*. The Micro-USB cable is plugged in and the jack is not. Click the plug beside the jack to connect it. Its voltage is the property *DC jack adapter*. Open the *Computer* tab for the serial port, which starts at 115200 baud. *Compile* uses the D-numbers of the board on the field, so there is nothing to choose. For Wi-Fi, use the network `emul` with an empty password.
+
+εmul runs the compiled sketch together with Espressif's own Wi-Fi code. It models:
+
+- the boot pins, the **RESET** button and the automatic reset over USB;
+- the A0 divider, the three LEDs and the amplifier that lights SCK;
+- the jack, the converter and the switch between the jack and USB;
+- the flash memory. Data that a sketch saves there survives a reset and a loss of power.
+
+It leaves out:
+
+- uploading over USB. *Compile* loads a fresh flash memory, so it also erases saved data;
+- the converter's efficiency: it draws as much current as it delivers;
+- the 0.5 A fuse on USB;
+- the real colours of the ON and SCK LEDs, which may differ from the red shown here;
+- the short current peaks while the radio transmits, and exact instruction timing.
+
+## Examples
+
+<Example id="d1-r2-names" title="Two LEDs, one level, opposite answers">
+The sketch needs only the board. It sends the same level to D4 and D5 and changes it every second. Yet the two LEDs never light together. The blue [LED](part:led) on the module sits between 3.3 V and D4, so it lights on **LOW**. The red SCK LED lights when D5 is **HIGH**. It has the job of the L light on an Uno, which hangs on pin 13 in the same socket.
+
+Open *Computer* and press **RESET** on the board. The sketch prints its table once at each start: `D0 is GPIO16`, `D1 is GPIO5` and so on to `D8 is GPIO15`. These numbers are not typed in the sketch. They come from the constants `D0` to `D8` of the board you compile for.
+
+Above the table *Computer* notes some unreadable bytes. That is the chip's own start-up report, sent at 74880 baud.
+</Example>
+
+<Example id="d1-r2-shield" title="Bring a 5 V signal down to a safe level">
+The [pushbutton](part:pushbutton) SW1 plays a shield that answers with 5 V. R1, 10 kΩ, and R2, 20 kΩ, form a divider in front of D1.
+
+$$
+V_{\text{D1}} = 5\ \text{V} \cdot \frac{20}{10 + 20} = 3.33\ \text{V}
+$$
+
+Click *Run* first, then hold SW1 down. The [voltmeter](part:voltmeter) PV1 shows **3.33 V**. This is under the 3.6 V limit and above the 2.48 V that the pin needs for a high level. *Computer* prints `D1 is HIGH, presses: 1`. Release the button and R2 pulls D1 back to 0 V, so no other resistor is needed.
+
+Now see why the divider is there. Release the button, remove R2 and replace R1 with a wire. Press again. About 5 V reaches D1, and *Problems* reports that U1 burnt out because the voltage exceeds the 3.60 V rating.
+
+The wire enters the socket marked SCL at the far end of the A0 strip. It is the same line as D1.
+</Example>
+
+<Example id="d1-r2-supply" title="Power it from the jack and measure VIN with A0">
+Both supplies are connected here. PV1 reads VIN, **8.57 V**: the 9 V adapter minus the drop of the diode. PV3 shows **5.00 V** on the 5V socket and PV2 shows **3.30 V** on 3V3.
+
+A0 ends at 3.2 V, too little for VIN. One resistor widens the range. R1, 1 MΩ, joins the board's own 220 kΩ and 100 kΩ in a row:
+
+$$
+V_{\text{max}} = 1\ \text{V} \cdot \frac{1000 + 220 + 100}{100} = 13.2\ \text{V}
+$$
+
+*Computer* shows code **665** and `VIN 8.57 V, power from the jack`. Click the jack's plug to pull it out. VIN falls slowly while a [capacitor](part:capacitor-polarized) empties, and the text changes to `power from USB`. The seconds keep counting: the board did not restart, because USB took over.
+
+Set the adapter to 12 V and plug it in. The sketch reads about 11.56 V. At 14 V it stays at 13.20 V, the end of the scale.
+</Example>
+
+<Example id="d1-r2-melody" title="Play a tune on a piezo disc">
+A passive [piezo sounder](part:buzzer-pkm17epp-2002-b0) has no tone of its own. It moves only when the voltage changes, so the sketch must supply every vibration. `tone(BUZZER, 2637, 270)` makes D2 switch between 0 and 3.3 V 2637 times a second for 270 ms.
+
+Turn the sound on beside *Pause* and run. You hear the start of *Ode to Joy*. *Computer* names each note: `E7 2637 Hz, 300 ms`. The tone lasts nine tenths of each note. The short silence separates two equal notes in a row.
+
+To the pin, the disc is a [capacitor](part:capacitor) of 34 nF, which would take a sharp burst of current at every edge. R1, 330 Ω, keeps it to 10 mA at most, below the pin's 12 mA.
+
+Change `note.hertz` in the call to `note.hertz / 8` and click *Compile*. The tune drops by three octaves and gets quieter. This disc resonates near 2.0 and 2.7 kHz, and the original notes lie around those frequencies.
+</Example>
+
+<Example id="d1-r2-restarts" title="Remember a number without power">
+Variables disappear at every reset. The flash memory keeps its contents, and the `EEPROM` library gives a sketch a small part of it. This sketch reads a counter, adds one and saves it.
+
+Open *Computer* and press **RESET** a few times. Each start prints a larger number: `Start number 2, saved`, then 3 and 4. Then click the USB plug to pull it out and click it again. The board had no power at all, yet the count goes on.
+
+`EEPROM.put` changes only a copy in RAM. **`EEPROM.commit()`** writes the copy to flash. Delete that call, write `bool stored = false;` and the count stays at 1.
+
+Empty flash reads as `FFFFFFFF`, not as zero. The sketch therefore stores a known mark beside the counter and starts from 0 if the mark is missing. A commit erases and rewrites a whole 4 KB sector of flash. Save when a setting changes, not in every `loop()`.
+</Example>
+
+<Example id="d1-r2-clock" title="Set a clock from the network">
+The board has no clock that runs without power. It can ask for the time over Wi-Fi instead. The sketch joins `emul` and calls `configTime`, which sends a question to `pool.ntp.org` by the NTP protocol. In εmul the router answers with your computer's time. After that the chip counts the seconds itself.
+
+A few seconds after *Run*, the [OLED](part:oled-ssd1306-i2c) shows the hours, minutes and seconds. *Computer* adds the date. The time is in **UTC**, so it can differ from the clock on your wall. Replace `TZ_Etc_UTC` with `TZ_Asia_Shanghai` and click *Compile*: the display moves 8 hours ahead. The rules for summer time are part of such names too.
+
+The display takes 3.3 V from **3V3**. Its data lines go to SDA and SCL, which are D2 and D1. Do not feed an I²C module from 5V before you check its pull-up resistors: they may lead to its supply and would then put 5 V on both pins. Wires that cross without a dot are not connected.
+</Example>

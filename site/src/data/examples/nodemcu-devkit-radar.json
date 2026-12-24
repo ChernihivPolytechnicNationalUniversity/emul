@@ -1,0 +1,12 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "hc-sr04",
+  "led-ring-12",
+  "nodemcu-devkit",
+  "oled-ssd1306-i2c",
+  "resistor",
+  "servo-sg90"
+ ]
+}

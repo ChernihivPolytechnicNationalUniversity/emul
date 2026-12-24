@@ -1,0 +1,11 @@
+---
+title: "ESP-01"
+description: "ESP-01 in εmul: ESP-01S, ESP-01. Compare the variants' pinouts and pick the one you need."
+family: esp-01-modules
+---
+
+import Family from "~/components/Family.astro"
+
+ESP-01 modules put an ESP8266EX Wi-Fi microcontroller on a small board with eight pins and only two free GPIOs. Both variants share the pinout and run on 3.3 V. The ESP-01S already has pull-up resistors on EN and IO0, and its blue LED is on IO2. The ESP-01 needs an external pull-up on EN, and its blue LED shares the serial output TXD. Choose the one you have on your bench, because the same blink sketch uses a different pin on each.
+
+<Family id="esp-01-modules" />

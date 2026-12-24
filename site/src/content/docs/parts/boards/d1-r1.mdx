@@ -1,0 +1,185 @@
+---
+title: "WeMos D1 R1"
+description: "Learn the WeMos D1 R1 in εmul: its own D-number table, the pins printed twice, the DC jack, a pedestrian crossing and two boards that talk over Wi-Fi."
+part: d1-r1
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="d1-r1" />
+
+The WeMos D1 R1 has the outline and the headers of an [Arduino Uno](part:arduino-uno), but an ESP8266 with Wi-Fi does the work. Two things surprise people who come from an Uno. The pins work at 3.3 V, and several of them are printed in two places. The maker has retired this board. Its newer version is the [D1 R2](part:d1-r2), which looks almost the same and numbers its pins differently.
+
+## Pinout
+
+<Pinout id="d1-r1" notes={{
+  "TX": "The USB bridge's end of the GPIO1 line.",
+  "RX": "The USB bridge's end of the GPIO3 line.",
+  "D15/SCL": "The same wire as D15/D3. The usual I²C clock.",
+  "D14/SDA": "The same wire as D14/D4. The usual I²C data line.",
+  "D13/SCK": "The same wire as D13/D5. Also lights the red SCK LED when high.",
+  "D12/MISO": "The same wire as D12/D6. SPI data in.",
+  "D11/MOSI": "The same wire as D11/D7. SPI data out.",
+  "D10/SS": "Boot pin, held low by 10 kΩ. SPI select.",
+  "TX1/D9": "Boot pin, held high by 10 kΩ. Lights the module's blue LED when low.",
+  "D8": "Boot pin, held high by 10 kΩ. Low at reset makes the chip wait for an upload.",
+  "D11/D7": "Free for any use. The second contact is D11/MOSI.",
+  "D12/D6": "Free for any use. The second contact is D12/MISO.",
+  "D13/D5": "Free for any use, with the SCK LED watching. The second contact is D13/SCK.",
+  "D14/D4": "Free for any use. The second contact is D14/SDA.",
+  "D15/D3": "Free for any use. The second contact is D15/SCL.",
+  "D2": "GPIO16. No interrupts. Wakes the chip from deep sleep through RESET.",
+  "TX→D1": "Serial output. The USB bridge listens here.",
+  "RX←D0": "Serial input. The USB bridge drives it through 470 Ω.",
+  "NC": "Empty socket. No electrical connection.",
+  "GND": "Common return. All three contacts are connected.",
+  "5V": "Main 5 V rail. Both contacts are connected, also the one where an Uno has IOREF.",
+  "RESET": "Held high by 10 kΩ. A low level restarts the chip.",
+  "3.3V": "Output of the 3.3 V regulator.",
+  "VIN": "The jack voltage after its diode, or an input for 9 to 24 V.",
+  "A0": "The only analog input, 0 to 3.2 V. A 220 kΩ and 100 kΩ divider leads to the chip.",
+}} />
+
+## How it works
+
+### Its own D-number table
+
+A name such as `D4` is a constant in the Arduino core, and each board has its own set. The number behind it is the chip's **GPIO** number. Only D5, D6 and D7 mean the same pin on both D1 boards.
+
+| Name | GPIO on R1 | GPIO on R2 |
+| --- | --- | --- |
+| D0 | 3 | 16 |
+| D1 | 1 | 5 |
+| D2 | 16 | 4 |
+| D3 | 5 | 0 |
+| D4 | 4 | 2 |
+| D5 | 14 | 14 |
+| D6 | 12 | 12 |
+| D7 | 13 | 13 |
+| D8 | 0 | 15 |
+| D9 | 2 | none |
+| D10 | 15 | none |
+
+The [D1 mini](part:d1-mini) uses the R2 column. On the R1, D0 and D1 are the serial line to the computer, as on an Uno. Leave them free while you use the terminal.
+
+### Which board do you have?
+
+Read the print at the two ends of the upper headers.
+
+| Look at | D1 R1 | D1 R2 |
+| --- | --- | --- |
+| First upper contact | D15/SCL | SCL/D1 |
+| Last two upper contacts | TX→D1, RX←D0 | TX, RX |
+| Second power contact | 5V | IOREF, 3.3 V |
+| Block of 8 pins in the middle | None | Yes |
+
+In the Arduino IDE choose **LOLIN(WeMos) D1 R1** for this board. The entry for the other one is *LOLIN(WEMOS) D1 R2 & mini*. A wrong choice gives no error if the sketch uses only D0 to D8. It compiles, runs and drives the wrong pins. The names D9 to D15 exist only for the R1, so with the wrong board they stop the compilation.
+
+### Five pins printed twice
+
+The board has 16 numbered contacts but only 11 GPIO pins. Five pins lead to two contacts each.
+
+| GPIO | Upper left header | Upper right header |
+| --- | --- | --- |
+| 5 | D15/SCL | D15/D3 |
+| 4 | D14/SDA | D14/D4 |
+| 14 | D13/SCK | D13/D5 |
+| 12 | D12/MISO | D12/D6 |
+| 13 | D11/MOSI | D11/D7 |
+
+Two contacts of one row are a single wire. An I²C display on SCL and a button on D3 would disturb each other.
+
+### Boot pins
+
+When reset ends, the chip looks at three pins. **D8** and **D9** must be high and **D10** low. Three 10 kΩ [resistors](part:resistor) on the board take care of that. If D8 is low, the chip waits for an upload and your sketch does not start. Circuits on these pins must not change the levels during a reset.
+
+### Power
+
+The board takes power from USB or from the round jack, 9 to 24 V. A [diode](part:diode) leads from the jack to **VIN**, and a step-down converter makes 5 V from it. A linear regulator then makes 3.3 V for the module. When VIN rises above about 6.6 V, a [transistor](part:pmos) disconnects the USB supply, so both cables may stay plugged in.
+
+With a 9 V plug, VIN carries **8.55 V**. The 5V contact stays at **5.00 V** and the 3.3V contact at **3.30 V**.
+
+The 5V contacts are supply contacts only. A signal pin accepts at most **3.6 V** and carries at most **12 mA**. An Uno shield that sends 5 V signals back to the board can destroy it. A shield that needs A1 to A5 does not work either, because those sockets are empty.
+
+## In the simulator
+
+Click *Run*. The Micro-USB cable is plugged in and the jack is not. Click the plug to connect it. The *Compile* button in *Code* builds for the board that lies on the field, so a sketch for the R1 always gets the R1 table.
+
+For Wi-Fi, use the network name `emul` with an empty password. The router gives the first board an address, usually `192.168.1.101`. The module draws 15 mA with the radio off and 56 mA with the receiver on. The rest of the board adds about 10 mA.
+
+εmul models:
+
+- the boot pins, RESET and the circuit that lets an upload tool reset the board;
+- the jack, the diode, both regulators and the changeover between USB and VIN;
+- the A0 divider. It reads 256 at 0.8 V, 768 at 2.4 V and **1024** from 3.2 V up;
+- the ON, SCK and module LEDs.
+
+It leaves out or simplifies:
+
+- uploading over USB;
+- the 0.5 A fuse in the USB supply;
+- the efficiency of the step-down converter. It draws as much input current as a linear regulator would;
+- the short current peaks while the radio transmits;
+- exact instruction timing, which is only approximate.
+
+The colours of the LEDs and the exact types of the two regulators are assumptions, since the maker's schematic does not name them.
+
+## Examples
+
+<Example id="d1-r1-blink" title="One level, two LEDs">
+The sketch writes the same level to two pins, and yet the [LEDs](part:led) take turns. `LED_BUILTIN` is GPIO2 on this board, printed **TX1/D9**. Its blue LED sits on the module and lights when the pin is **low**. The red SCK LED watches D13 through a small amplifier and lights when the pin is **high**.
+
+The [voltmeter](part:voltmeter) PV1 measures D9 against [GND](part:ground). While it reads **3.30 V**, SCK is lit and the blue LED is dark. The picture shows this moment. One second later PV1 falls to **0.03 V** and they change places.
+
+Many Uno sketches write a bare `13` for the LED. Replace every `D13` with `13` and click *Compile*. SCK stays dark, because 13 now means GPIO13, which is printed D7.
+</Example>
+
+<Example id="d1-r1-names" title="The same D4, another GPIO">
+The sketch prints the numbers behind four names and blinks an LED on D4. *Computer* shows `D2=16 D3=5 D4=4 D8=0, lamp on GPIO4`. When LED1 is lit, **5.8 mA** flows through it, about half of the limit for a pin.
+
+Now see what the wrong board choice does. In the R2 table D4 is GPIO2. Change `LAMP = D4` to `LAMP = 2` and click *Compile*. LED1 stays dark. The blue LED on the module blinks instead, although not a single wire has moved.
+
+You can also place a D1 R2 on the field and compile the original sketch there. The line changes to `D2=4 D3=0 D4=2 D8=15, lamp on GPIO2`. The text of the program is the same. The table behind it is not.
+</Example>
+
+<Example id="d1-r1-shared" title="Press D3 and read it on D15">
+The [pushbutton](part:pushbutton) SW1 connects **D3** to GND. The voltmeter hangs on **D15**, at the other end of the board. No wire joins the two contacts, but PV1 follows the button. It shows **3.28 V** when SW1 is open and practically zero when you press it, as in the picture.
+
+*Computer* explains why: `D3=5 reads 0, D15=5 reads 0`. Both names are the number 5. The sketch turns the pull-up on only for D15 and both contacts get it.
+
+This matters when two circuits share a pin by accident. Suppose the sketch made D15 an output and set it high. Pressing SW1 would then short the pin to ground. In εmul that gives about **120 mA**, ten times the limit, and *Problems* reports that U1 burnt out.
+</Example>
+
+<Example id="d1-r1-crossing" title="A pedestrian crossing without delay()">
+LED1 to LED3 are the lights for cars and LED4 is the green light for people. Press SW1 to ask for a crossing. *Computer* prints each step with its time.
+
+| Step | Lit | Time |
+| --- | --- | --- |
+| cars go | LED3 | 5 s or longer |
+| cars slow | LED2 | 2 s |
+| people walk | LED1 and LED4 | 5 s |
+| cars get ready | LED1 and LED2 | 1 s |
+
+The four steps are a table in the code, and the variable `step` remembers the current row. This is a **state machine**. `loop()` never waits. It compares `millis()` with the moment the step began and moves on when the time is up. That is why a short press during the first five seconds is noticed. The variable `asked` keeps it until the cars have had their time.
+
+The red SCK LED on the board lights together with LED3. The green light uses D5, which is also D13.
+</Example>
+
+<Example id="d1-r1-remote" title="Mix a colour from the browser">
+Open *Browser* a few seconds after *Run*. The page has three sliders for an [RGB LED](part:rgb-led). Pull **Red** to the right and **Blue** to the middle, and LED1 turns magenta. The line below repeats what the board has set, in the picture `Red 255, green 0, blue 120`.
+
+The page does not reload. A script in it calls `/set?r=255&g=0&b=120` when you release a slider. The function `setColour()` reads the three numbers and passes them to `analogWrite`. The pin then goes high and low 1000 times a second. The number, 0 to 255, sets how long it stays high in each cycle.
+
+At full brightness red draws **5.8 mA**, blue 2.6 mA and green 2.2 mA through equal resistors. The blue and green parts need a higher voltage, so less is left for the resistor.
+</Example>
+
+<Example id="d1-r1-pair" title="Two boards, one button each, no wire between them">
+Both boards run the same sketch. A button on D3 of one board lights the LED on D4 of the **other** one. In the picture SW1 on the left board (U1) is pressed and LED2 on the right board (U2) is lit. No wire connects the boards, not even a common ground.
+
+Each board sends one character in a **UDP** packet to the broadcast address, which means everyone in the network. `1` stands for pressed and `0` for released. A board ignores packets that carry its own address, so its own button does not light its own LED.
+
+UDP does not check whether a packet arrives. The sketch therefore sends the state again every half second. A lost packet leaves the LED wrong only until the next one. Now press SW2 instead. LED1 lights, because the same sketch works in both directions.
+</Example>

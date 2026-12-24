@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ammeter",
+  "capacitor-polarized",
+  "esp-12e",
+  "ground",
+  "led",
+  "resistor",
+  "supply"
+ ]
+}

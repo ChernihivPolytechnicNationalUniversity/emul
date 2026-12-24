@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "led",
+  "nodemcu-devkit",
+  "pushbutton",
+  "resistor"
+ ]
+}

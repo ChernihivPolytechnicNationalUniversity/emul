@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "buzzer-tmb12a05",
+  "nodemcu-v3",
+  "npn",
+  "resistor",
+  "voltmeter"
+ ]
+}

@@ -1,0 +1,199 @@
+---
+title: "NodeMCU"
+description: "Learn the NodeMCU DevKit 1.0 in εmul: the active-low LED, D-numbers and GPIO numbers, boot pins, the A0 divider, a 5 V sensor and web pages over Wi-Fi."
+part: nodemcu-devkit
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nodemcu-devkit" />
+
+The NodeMCU DevKit 1.0 puts a Wi-Fi microcontroller on a breadboard. Its module, the [ESP-12E](part:esp-12e), holds the ESP8266EX processor and 4 MB of flash memory. The rest of the board gives the module what it needs: a USB serial bridge, a 3.3 V regulator, two buttons and the resistors that let it start. You program it in the Arduino language, and the finished sketch can serve its own web page.
+
+## Pinout
+
+<Pinout id="nodemcu-devkit" notes={{
+  "TX": "GPIO1, serial output. The contact beside Micro-USB is the bridge's end of the same line.",
+  "RX": "GPIO3, serial input. The USB bridge drives it through 470 Ω.",
+  "A0": "Analog input, 0 to 3.2 V. A 220 kΩ and 100 kΩ divider leads to the chip.",
+  "RSV": "Reserved. The contact next to A0 is the chip's own ADC pin, 0 to 1 V. The other one is empty.",
+  "SD3": "GPIO10, shared with the flash memory. Leave it alone.",
+  "SD2": "GPIO9, shared with the flash memory. Leave it alone.",
+  "SD1": "GPIO8, flash memory data. Leave it alone.",
+  "CMD": "GPIO11, flash memory select. Leave it alone.",
+  "SD0": "GPIO7, flash memory data. Leave it alone.",
+  "CLK": "GPIO6, flash memory clock. Leave it alone.",
+  "GND": "Common return. All four contacts are connected.",
+  "3V3": "Output of the 3.3 V regulator. All three contacts are connected.",
+  "EN": "Chip enable, held high by 12 kΩ. A low level turns the chip off.",
+  "RST": "Reset, held high by 12 kΩ. A low level restarts the chip.",
+  "Vin": "Regulator input, 5 V at most. On USB power it gives about 4.7 V.",
+  "D0": "Lights the blue LED near the USB bridge when low. Wakes the chip from deep sleep through RST.",
+  "D1": "Free for any use. The usual I²C clock (SCL).",
+  "D2": "Free for any use. The usual I²C data line (SDA).",
+  "D3": "Boot pin, held high by 12 kΩ. The FLASH button pulls it low.",
+  "D4": "Boot pin, held high by 12 kΩ. Lights the module's blue LED when low.",
+  "D5": "Free for any use. SPI clock.",
+  "D6": "Free for any use. SPI data in (MISO).",
+  "D7": "Free for any use. SPI data out (MOSI).",
+  "D8": "Boot pin, held low by 12 kΩ. SPI select.",
+}} />
+
+## How it works
+
+### Two sets of pin names
+
+The board prints **D** numbers. The chip counts its pins as **GPIO** numbers. They do not match, and Arduino functions use the GPIO number. `D1` in a sketch is a constant equal to 5. A bare `1` means GPIO1, which is the TX line.
+
+| Board | GPIO | At reset | Also used for |
+| --- | --- | --- | --- |
+| D0 | 16 | Any level | Blue LED, wake-up |
+| D1 | 5 | Any level | I²C clock |
+| D2 | 4 | Any level | I²C data |
+| D3 | 0 | **High** | FLASH button |
+| D4 | 2 | **High** | Module's LED |
+| D5 | 14 | Any level | SPI clock |
+| D6 | 12 | Any level | SPI data in |
+| D7 | 13 | Any level | SPI data out |
+| D8 | 15 | **Low** | SPI select |
+| RX | 3 | Any level | USB serial in |
+| TX | 1 | Sends the boot text | USB serial out |
+
+D1, D2, D5, D6 and D7 have no second job on the board. Use them first. D0 does not support interrupts.
+
+### Power
+
+USB brings 5 V. A Schottky [diode](part:diode) passes it on to **Vin** and stops current from flowing back into the computer. The [NCP1117](part:ncp1117) regulator then makes 3.3 V for the module, the USB bridge and the 3V3 contacts.
+
+The pins work at 3.3 V as well. The chip's datasheet allows at most **3.6 V** on an input and **12 mA** through a pin. The board's manual forbids connecting a pin to a 5 V device directly.
+
+### Boot pins
+
+When reset ends, the chip reads D3, D4 and D8 once to decide where to start from. Three 12 kΩ [resistors](part:resistor) set the normal answer: D3 and D4 high, D8 low. The chip then runs the sketch in its flash memory. If D3 is low instead, it waits for a new program over the serial line. With D4 low or D8 high, the sketch does not start either.
+
+After that moment they are ordinary pins. A circuit you connect to them must still keep these levels during every reset.
+
+### Buttons and automatic reset
+
+**RST** pulls the reset line low and restarts the sketch. **FLASH** pulls D3 low. Pressed alone, FLASH does not restart anything. Hold FLASH, press and release RST, then release FLASH: the chip now waits for an upload. Press RST again to return to your sketch.
+
+An upload tool does this without your fingers. The CP2102 bridge has two control outputs, DTR and RTS, that drive two [transistors](part:npn).
+
+| DTR pin | RTS pin | RST | D3 (GPIO0) |
+| --- | --- | --- | --- |
+| High | High | High | High |
+| Low | Low | High | High |
+| High | Low | **Low** | High |
+| Low | High | High | **Low** |
+
+When both outputs have the same level, neither transistor conducts. This is why a terminal that changes DTR and RTS together leaves the sketch running.
+
+### The strange text after a reset
+
+The chip's built-in start-up code prints a short report at **74880 baud**. Your sketch usually prints at 115200, so the report looks like garbage in the same terminal. Set the terminal to 74880 and press RST to read it:
+
+`ets Jan  8 2013,rst cause:2, boot mode:(3,6)`
+
+The first number of the boot mode shows the choice described above. **3** means the sketch runs. **1** means the chip waits for an upload.
+
+## In the simulator
+
+Click *Run*. The Micro-USB cable is plugged in. Open the *Computer* tab to read the serial port, which starts at 115200 baud, and the *Browser* tab to see a page that the board serves. In *Code*, the *Compile* button builds the sketch and loads it into the board, so you do not need the FLASH button to upload.
+
+For Wi-Fi, use the network name `emul` with an empty password. The router gives the board an address, usually `192.168.1.101`.
+
+εmul runs the compiled sketch together with Espressif's own Wi-Fi code. It models:
+
+- the boot pins, EN, both buttons and the DTR and RTS circuit;
+- the A0 divider, the diode, the regulator and both blue LEDs;
+- the watchdog, restart and deep sleep. Waking up needs a wire from D0 to RST.
+
+It leaves out:
+
+- uploading over USB;
+- the flash memory signals on GPIO6 to GPIO11, so these contacts stay quiet;
+- the short current peaks while the radio transmits. The board draws a steady current for the radio instead;
+- exact instruction timing, which is only approximate.
+
+A voltage above the limit damages the simulated board at once, and *Problems* names the pin. *Problems* also warns when D3, D4 or D8 is neither clearly high nor clearly low at reset.
+
+## Examples
+
+<Example id="nodemcu-devkit-blink" title="Blink the LED that lights on LOW">
+`LED_BUILTIN` is a name for the board's own LED. For this board it equals 2, so the sketch drives GPIO2, printed as D4. The blue [LED](part:led) sits on the module and its other end goes to 3.3 V through a resistor. Current flows only when the pin is low.
+
+Watch the [voltmeter](part:voltmeter) PV1 between D4 and [GND](part:ground). It reads **0.03 V** for one second while the LED is lit, then **3.30 V** for one second while the LED is dark. A pin that turns its load on with a low level is called **active low**.
+
+Now replace every `LED_BUILTIN` with `D0` and click *Compile*. The second blue LED, near the CP2102, blinks instead. It is active low too. PV1 is still on D4, so it stays at 3.30 V.
+</Example>
+
+<Example id="nodemcu-devkit-names" title="D1 is GPIO5: a button and a lamp">
+The [pushbutton](part:pushbutton) SW1 connects D1 to GND. `INPUT_PULLUP` turns on a resistor inside the chip that holds D1 high while the button is open. Pressing it gives a low level, and the sketch answers by raising D5. In the picture SW1 is pressed and the red LED is lit with **5.8 mA**, about half of the 12 mA limit.
+
+Open *Computer* at 115200 baud. The sketch prints the numbers behind the names: `button GPIO5 reads 0, lamp GPIO14`. Release the button and the 0 becomes 1.
+
+Then make the classic mistake. Change `BUTTON = D1` to `BUTTON = 1` and click *Compile*. The terminal goes silent and the button does nothing. The sketch has just turned GPIO1, the TX line, into an input. Write the `D` and both work again.
+</Example>
+
+<Example id="nodemcu-devkit-divider" title="What A0 really measures">
+The [potentiometer](part:potentiometer) RV1 feeds A0 with a voltage between 0 and 3.3 V. The chip's own analog input accepts only 0 to 1 V, so the board divides the voltage first, with 220 kΩ and 100 kΩ. The result is a code from 0 to **1024**.
+
+$$
+\text{code} = 1024 \cdot \frac{V_{\text{A0}}}{1\ \text{V}} \cdot \frac{100}{220 + 100}
+$$
+
+Compare PV1 with the code in *Computer* while you change *Wiper position*.
+
+| Wiper | PV1 | Code |
+| --- | --- | --- |
+| 0.25 | 0.82 V | 262 |
+| 0.50 | 1.64 V | 523 |
+| 0.75 | 2.46 V | 787 |
+| 0.97 | 3.20 V | 1024 |
+| 1.00 | 3.30 V | 1024 |
+
+The last two rows give the same code. The scale ends at 3.2 V, and the sketch cannot see anything above it. At the middle PV1 shows 1.64 V and not 1.65 V because the divider itself draws a little current from RV1.
+</Example>
+
+<Example id="nodemcu-devkit-distance" title="Connect a 5 V sensor without burning D5" app="esp-distance">
+The [HC-SR04](part:hc-sr04) measures distance with sound. It takes 5 V power from Vin, and its ECHO output rises to the same voltage, about **4.7 V** here. That is too much for a pin rated at 3.6 V. R1 and R2 form a divider that leaves two thirds of it, **3.13 V** at D5. D5 needs at least 2.48 V to read a high level, so the signal still gets through. TRIG needs no divider, because there the board drives the sensor.
+
+*Computer* shows `Distance: 99.8 cm` for an obstacle at 100 cm. Select U2, open *Sensor* and set *Distance* to 50 cm. The next lines show 49.9 cm.
+
+Now stop the circuit, remove R2 and replace R1 with a wire. Run it again. The first echo puts about 4.7 V on D5 and *Problems* reports that U1 burnt out, with the pin's name. Wires that cross without a dot are not connected. On a breadboard, join all the ground symbols to the board's GND.
+</Example>
+
+<Example id="nodemcu-devkit-thermometer" title="Put a thermometer on a web page" app="esp-thermometer">
+The [DS18B20](part:ds18b20) sends its reading as a number over one wire, DQ, connected to D2. Both sides only pull this wire low. R1, 4.7 kΩ, returns it to 3.3 V. The sensor is powered from 3V3, so no divider is needed.
+
+The sketch joins the network `emul` and starts a web server. A few seconds after *Run*, open *Browser*. The page shows **22.0 °C** and reloads every two seconds. Select U2, open *Sensor* and set *Temperature* to 30 °C. The page follows after the next reading.
+
+Look at `loop()` in the code. A conversion takes 750 ms, but the sketch never waits for it with `delay`. It calls `server.handleClient()` on every pass and checks the clock, so the page answers at any moment.
+</Example>
+
+<Example id="nodemcu-devkit-lamp" title="Switch a lamp from the browser" app="nodemcu-web-lamp">
+In the last lesson the page only showed a value. Here it also takes a command. Open *Browser* and wait for the page. Click **Turn on**. The heading changes to *The lamp is on* and LED1 on D5 lights up.
+
+Follow one click through the code. The button sends a POST request to `/toggle`. The function `toggle()` flips the variable `lit`, writes the new level to D5 and sends the browser back to `/`. Then `showPage()` builds the page again from the same variable. The picture shows the result after one click.
+
+*Computer* prints `Lamp on` or `Lamp off` for each request. The LED lights on a high level here, because it is wired from D5 to ground. Compare this with the first lesson.
+</Example>
+
+<Example id="nodemcu-devkit-knob" title="Turn a servo with a knob" app="esp-knob">
+This circuit joins an analog input to a motor. RV1 sets the voltage on A0, and the sketch turns the code into the length of a control pulse for the [servo SG90](part:servo-sg90). At the middle *Computer* shows `Knob 523, pulse 1511 us`. Move *Wiper position* to 0 and the pulse shrinks to 1000 µs. At 1 it grows to 2000 µs. The arm turns with it.
+
+The servo takes its power from the 5 V [DC source](part:dc-source) G1, so the motor current does not pass through the board. The grounds of G1 and the board must still be joined. Without a common ground the servo has nothing to compare the signal on D2 with.
+</Example>
+
+<Example id="nodemcu-devkit-radar" title="Build a radar with its own web page" app="esp-radar">
+Every part here has a job you already know. The servo on D4 turns the heading by 5° at a time. The HC-SR04 measures at each step, with TRIG on D5 and ECHO on D6 through the same divider. An [I²C OLED](part:oled-ssd1306-i2c) on D1 and D2 draws the picture, and one data wire from D7 colours the [LED ring](part:led-ring-12). G1 powers the servo, the sensor and the ring, with all grounds joined.
+
+Open *Browser*. The page asks the board for `/scan` about four times a second and draws the numbers it gets back. The board sends only the numbers. The browser does the drawing.
+
+Select U2, open *Sensor* and move *Distance* from 100 cm to 35 cm. As the beam passes, the echoes move towards the centre on both screens. The ring changes from **8 green** LEDs to **12 red** ones. Now click **Stop** on the page. The servo stops, but the measuring goes on.
+
+The servo sits on a boot pin. That works in εmul because its signal input does not pull D4 low during a reset. If your real board does not start, unplug the signal wire and try again.
+</Example>

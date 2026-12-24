@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ammeter",
+  "dc-source",
+  "esp-01s",
+  "pushbutton"
+ ]
+}

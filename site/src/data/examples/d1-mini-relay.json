@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "d1-mini",
+  "diode",
+  "ground",
+  "inductor",
+  "led",
+  "npn",
+  "resistor"
+ ]
+}

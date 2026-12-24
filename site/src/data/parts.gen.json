@@ -1,6 +1,20 @@
 {
  "families": [
   {
+   "id": "esp-01-modules",
+   "name": "ESP-01",
+   "variants": [
+    {
+     "id": "esp-01s",
+     "label": "ESP-01S"
+    },
+    {
+     "id": "esp-01",
+     "label": "ESP-01"
+    }
+   ]
+  },
+  {
    "id": "ultrasonic",
    "name": "Ultrasonic sensor",
    "variants": [
@@ -8496,6 +8510,1993 @@
      "id": "MF-MSMF",
      "title": "MF-MSMF series PTC resettable fuses data sheet",
      "url": "https://www.bourns.com/docs/product-datasheets/mf-msmf.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "nodemcu-devkit",
+   "pins": [
+    {
+     "id": "VCP-TX",
+     "label": "TX",
+     "kind": "digital",
+     "signal": "CP2102 RXD"
+    },
+    {
+     "id": "VCP-RX",
+     "label": "RX",
+     "kind": "digital",
+     "signal": "CP2102 TXD"
+    },
+    {
+     "id": "J1-1",
+     "label": "A0",
+     "kind": "analog",
+     "connector": "J1",
+     "connectorPin": 1
+    },
+    {
+     "id": "J1-2",
+     "label": "RSV",
+     "kind": "analog",
+     "mcu": "ADC0",
+     "connector": "J1",
+     "connectorPin": 2
+    },
+    {
+     "id": "J1-3",
+     "label": "RSV",
+     "kind": "digital",
+     "connector": "J1",
+     "connectorPin": 3
+    },
+    {
+     "id": "J1-4",
+     "label": "SD3",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "SPIWP",
+     "connector": "J1",
+     "connectorPin": 4
+    },
+    {
+     "id": "J1-5",
+     "label": "SD2",
+     "kind": "digital",
+     "mcu": "GPIO9",
+     "fn": "SPIHD",
+     "connector": "J1",
+     "connectorPin": 5
+    },
+    {
+     "id": "J1-6",
+     "label": "SD1",
+     "kind": "digital",
+     "mcu": "GPIO8",
+     "fn": "SPIMOSI",
+     "connector": "J1",
+     "connectorPin": 6
+    },
+    {
+     "id": "J1-7",
+     "label": "CMD",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "SPICS0",
+     "connector": "J1",
+     "connectorPin": 7
+    },
+    {
+     "id": "J1-8",
+     "label": "SD0",
+     "kind": "digital",
+     "mcu": "GPIO7",
+     "fn": "SPIMISO",
+     "connector": "J1",
+     "connectorPin": 8
+    },
+    {
+     "id": "J1-9",
+     "label": "CLK",
+     "kind": "digital",
+     "mcu": "GPIO6",
+     "fn": "SPICLK",
+     "connector": "J1",
+     "connectorPin": 9
+    },
+    {
+     "id": "J1-10",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J1",
+     "connectorPin": 10
+    },
+    {
+     "id": "J1-11",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "J1",
+     "connectorPin": 11
+    },
+    {
+     "id": "J1-12",
+     "label": "EN",
+     "kind": "digital",
+     "connector": "J1",
+     "connectorPin": 12
+    },
+    {
+     "id": "J1-13",
+     "label": "RST",
+     "kind": "digital",
+     "connector": "J1",
+     "connectorPin": 13
+    },
+    {
+     "id": "J1-14",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J1",
+     "connectorPin": 14
+    },
+    {
+     "id": "J1-15",
+     "label": "Vin",
+     "kind": "power",
+     "connector": "J1",
+     "connectorPin": 15
+    },
+    {
+     "id": "J2-1",
+     "label": "D0",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "WAKE",
+     "connector": "J2",
+     "connectorPin": 1
+    },
+    {
+     "id": "J2-2",
+     "label": "D1",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "J2",
+     "connectorPin": 2
+    },
+    {
+     "id": "J2-3",
+     "label": "D2",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "J2",
+     "connectorPin": 3
+    },
+    {
+     "id": "J2-4",
+     "label": "D3",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "J2",
+     "connectorPin": 4
+    },
+    {
+     "id": "J2-5",
+     "label": "D4",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "U1TXD",
+     "connector": "J2",
+     "connectorPin": 5
+    },
+    {
+     "id": "J2-6",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "J2",
+     "connectorPin": 6
+    },
+    {
+     "id": "J2-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J2",
+     "connectorPin": 7
+    },
+    {
+     "id": "J2-8",
+     "label": "D5",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "HSPICLK",
+     "connector": "J2",
+     "connectorPin": 8
+    },
+    {
+     "id": "J2-9",
+     "label": "D6",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "HSPIMISO",
+     "connector": "J2",
+     "connectorPin": 9
+    },
+    {
+     "id": "J2-10",
+     "label": "D7",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "HSPIMOSI / U0CTS",
+     "connector": "J2",
+     "connectorPin": 10
+    },
+    {
+     "id": "J2-11",
+     "label": "D8",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "HSPICS / U0RTS",
+     "connector": "J2",
+     "connectorPin": 11
+    },
+    {
+     "id": "J2-12",
+     "label": "RX",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "U0RXD",
+     "connector": "J2",
+     "connectorPin": 12
+    },
+    {
+     "id": "J2-13",
+     "label": "TX",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "U0TXD",
+     "connector": "J2",
+     "connectorPin": 13
+    },
+    {
+     "id": "J2-14",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "J2",
+     "connectorPin": 14
+    },
+    {
+     "id": "J2-15",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "J2",
+     "connectorPin": 15
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "NodeMCU",
+     "id": "DevKit 1.0",
+     "title": "NodeMCU DevKit V1.0 instructions",
+     "rev": "V1.0",
+     "url": "https://raw.githubusercontent.com/nodemcu/nodemcu-devkit-v1.0/master/Documents/NODEMCU-DEVKIT-V1.0-INSTRUCTION-EN.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "NodeMCU",
+     "id": "DevKit 1.0",
+     "title": "NodeMCU DevKit V1.0 schematic",
+     "rev": "V1.0",
+     "url": "https://raw.githubusercontent.com/nodemcu/nodemcu-devkit-v1.0/master/NODEMCU_DEVKIT_V1.0.PDF"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Silicon Labs",
+     "id": "CP2102",
+     "title": "CP2102/9 single-chip USB-to-UART bridge data sheet",
+     "rev": "1.8",
+     "url": "https://www.silabs.com/documents/public/data-sheets/CP2102-9.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "nodemcu-v3",
+   "pins": [
+    {
+     "id": "VCP-TX",
+     "label": "TX",
+     "kind": "digital",
+     "signal": "CH340G RXD"
+    },
+    {
+     "id": "VCP-RX",
+     "label": "RX",
+     "kind": "digital",
+     "signal": "CH340G TXD"
+    },
+    {
+     "id": "L-1",
+     "label": "A0",
+     "kind": "analog",
+     "connector": "Left",
+     "connectorPin": 1
+    },
+    {
+     "id": "L-2",
+     "label": "G",
+     "kind": "gnd",
+     "connector": "Left",
+     "connectorPin": 2
+    },
+    {
+     "id": "L-3",
+     "label": "VU",
+     "kind": "power",
+     "connector": "Left",
+     "connectorPin": 3
+    },
+    {
+     "id": "L-4",
+     "label": "S3",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "fn": "SPIWP",
+     "connector": "Left",
+     "connectorPin": 4
+    },
+    {
+     "id": "L-5",
+     "label": "S2",
+     "kind": "digital",
+     "mcu": "GPIO9",
+     "fn": "SPIHD",
+     "connector": "Left",
+     "connectorPin": 5
+    },
+    {
+     "id": "L-6",
+     "label": "S1",
+     "kind": "digital",
+     "mcu": "GPIO8",
+     "fn": "SPIMOSI",
+     "connector": "Left",
+     "connectorPin": 6
+    },
+    {
+     "id": "L-7",
+     "label": "SC",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "fn": "SPICS0",
+     "connector": "Left",
+     "connectorPin": 7
+    },
+    {
+     "id": "L-8",
+     "label": "S0",
+     "kind": "digital",
+     "mcu": "GPIO7",
+     "fn": "SPIMISO",
+     "connector": "Left",
+     "connectorPin": 8
+    },
+    {
+     "id": "L-9",
+     "label": "SK",
+     "kind": "digital",
+     "mcu": "GPIO6",
+     "fn": "SPICLK",
+     "connector": "Left",
+     "connectorPin": 9
+    },
+    {
+     "id": "L-10",
+     "label": "G",
+     "kind": "gnd",
+     "connector": "Left",
+     "connectorPin": 10
+    },
+    {
+     "id": "L-11",
+     "label": "3V",
+     "kind": "power",
+     "connector": "Left",
+     "connectorPin": 11
+    },
+    {
+     "id": "L-12",
+     "label": "EN",
+     "kind": "digital",
+     "connector": "Left",
+     "connectorPin": 12
+    },
+    {
+     "id": "L-13",
+     "label": "RST",
+     "kind": "digital",
+     "connector": "Left",
+     "connectorPin": 13
+    },
+    {
+     "id": "L-14",
+     "label": "G",
+     "kind": "gnd",
+     "connector": "Left",
+     "connectorPin": 14
+    },
+    {
+     "id": "L-15",
+     "label": "VIN",
+     "kind": "power",
+     "connector": "Left",
+     "connectorPin": 15
+    },
+    {
+     "id": "R-1",
+     "label": "D0",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "WAKE",
+     "connector": "Right",
+     "connectorPin": 1
+    },
+    {
+     "id": "R-2",
+     "label": "D1",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "Right",
+     "connectorPin": 2
+    },
+    {
+     "id": "R-3",
+     "label": "D2",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "Right",
+     "connectorPin": 3
+    },
+    {
+     "id": "R-4",
+     "label": "D3",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "Right",
+     "connectorPin": 4
+    },
+    {
+     "id": "R-5",
+     "label": "D4",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "U1TXD",
+     "connector": "Right",
+     "connectorPin": 5
+    },
+    {
+     "id": "R-6",
+     "label": "3V",
+     "kind": "power",
+     "connector": "Right",
+     "connectorPin": 6
+    },
+    {
+     "id": "R-7",
+     "label": "G",
+     "kind": "gnd",
+     "connector": "Right",
+     "connectorPin": 7
+    },
+    {
+     "id": "R-8",
+     "label": "D5",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "HSPICLK",
+     "connector": "Right",
+     "connectorPin": 8
+    },
+    {
+     "id": "R-9",
+     "label": "D6",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "HSPIMISO",
+     "connector": "Right",
+     "connectorPin": 9
+    },
+    {
+     "id": "R-10",
+     "label": "D7",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "HSPIMOSI / U0CTS",
+     "connector": "Right",
+     "connectorPin": 10
+    },
+    {
+     "id": "R-11",
+     "label": "D8",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "HSPICS / U0RTS",
+     "connector": "Right",
+     "connectorPin": 11
+    },
+    {
+     "id": "R-12",
+     "label": "RX",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "U0RXD",
+     "connector": "Right",
+     "connectorPin": 12
+    },
+    {
+     "id": "R-13",
+     "label": "TX",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "U0TXD",
+     "connector": "Right",
+     "connectorPin": 13
+    },
+    {
+     "id": "R-14",
+     "label": "G",
+     "kind": "gnd",
+     "connector": "Right",
+     "connectorPin": 14
+    },
+    {
+     "id": "R-15",
+     "label": "3V",
+     "kind": "power",
+     "connector": "Right",
+     "connectorPin": 15
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "LoLin",
+     "id": "NodeMCU V3",
+     "title": "LoLin NodeMCU V3 pin notes",
+     "rev": "2015-10-18",
+     "url": "https://web.archive.org/web/20151018142959/http://www.wemos.cc/wiki/Hardware/Pin"
+    },
+    {
+     "kind": "schematic",
+     "maker": "LMA",
+     "id": "NodeMCU V3",
+     "title": "NodeMCU V3.0 schematic, drawn by LMA",
+     "rev": "20-Apr-2017",
+     "url": "https://web.archive.org/web/20191019010819id_/https://www.esp8266.com/wiki/lib/exe/fetch.php?media=modules:nodemcu_v3_schematic_color.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "WCH",
+     "id": "CH340DS1",
+     "title": "USB to serial port chip CH340 datasheet",
+     "rev": "Version 3D (3.4, 2025-03-12)",
+     "url": "https://www.wch-ic.com/download/file?id=79"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Advanced Monolithic Systems",
+     "id": "AMS1117",
+     "title": "AMS1117 1 A regulator",
+     "rev": "undated",
+     "url": "https://web.archive.org/web/20261210172855/http://www.advanced-monolithic.com/pdf/ds1117.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "d1-mini",
+   "pins": [
+    {
+     "id": "VCP-TX",
+     "label": "TX",
+     "kind": "digital",
+     "signal": "CH340C RXD"
+    },
+    {
+     "id": "VCP-RX",
+     "label": "RX",
+     "kind": "digital",
+     "signal": "CH340C TXD"
+    },
+    {
+     "id": "L-1",
+     "label": "RST",
+     "kind": "digital",
+     "connector": "P1",
+     "connectorPin": 1
+    },
+    {
+     "id": "L-2",
+     "label": "A0",
+     "kind": "analog",
+     "connector": "P1",
+     "connectorPin": 2
+    },
+    {
+     "id": "L-3",
+     "label": "D0",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "WAKE",
+     "connector": "P1",
+     "connectorPin": 3
+    },
+    {
+     "id": "L-4",
+     "label": "D5",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "HSPICLK",
+     "connector": "P1",
+     "connectorPin": 4
+    },
+    {
+     "id": "L-5",
+     "label": "D6",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "HSPIMISO",
+     "connector": "P1",
+     "connectorPin": 5
+    },
+    {
+     "id": "L-6",
+     "label": "D7",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "HSPIMOSI / U0CTS",
+     "connector": "P1",
+     "connectorPin": 6
+    },
+    {
+     "id": "L-7",
+     "label": "D8",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "HSPICS / U0RTS",
+     "connector": "P1",
+     "connectorPin": 7
+    },
+    {
+     "id": "L-8",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "P1",
+     "connectorPin": 8
+    },
+    {
+     "id": "R-1",
+     "label": "TX",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "U0TXD",
+     "connector": "P1",
+     "connectorPin": 16
+    },
+    {
+     "id": "R-2",
+     "label": "RX",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "U0RXD",
+     "connector": "P1",
+     "connectorPin": 15
+    },
+    {
+     "id": "R-3",
+     "label": "D1",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "P1",
+     "connectorPin": 14
+    },
+    {
+     "id": "R-4",
+     "label": "D2",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "P1",
+     "connectorPin": 13
+    },
+    {
+     "id": "R-5",
+     "label": "D3",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "P1",
+     "connectorPin": 12
+    },
+    {
+     "id": "R-6",
+     "label": "D4",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "U1TXD",
+     "connector": "P1",
+     "connectorPin": 11
+    },
+    {
+     "id": "R-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "P1",
+     "connectorPin": 10
+    },
+    {
+     "id": "R-8",
+     "label": "5V",
+     "kind": "power",
+     "connector": "P1",
+     "connectorPin": 9
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "LOLIN",
+     "id": "D1 mini",
+     "title": "LOLIN D1 mini V3.1.0",
+     "rev": "V3.1.0",
+     "url": "https://www.wemos.cc/en/latest/d1/d1_mini_3.1.0.html"
+    },
+    {
+     "kind": "schematic",
+     "maker": "LOLIN",
+     "id": "D1 mini",
+     "title": "D1 mini V3.0.0 schematic",
+     "rev": "V3.0.0",
+     "url": "https://www.wemos.cc/en/latest/_static/files/sch_d1_mini_v3.0.0.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "WCH",
+     "id": "CH340DS1",
+     "title": "USB to serial port chip CH340 datasheet",
+     "rev": "Version 3D (3.4, 2025-03-12)",
+     "url": "https://www.wch-ic.com/download/file?id=79"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "MicrOne",
+     "id": "ME6211",
+     "title": "ME6211 500 mA LDO",
+     "rev": "V30",
+     "url": "https://atta.szlcsc.com/upload/public/pdf/source/20250530/60CE153C45E33CC3B9EA78DF6714D2EA.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "d1-r2",
+   "pins": [
+    {
+     "id": "VCP-TX",
+     "label": "TX",
+     "kind": "digital",
+     "signal": "CH340 RXD"
+    },
+    {
+     "id": "VCP-RX",
+     "label": "RX",
+     "kind": "digital",
+     "signal": "CH340 TXD"
+    },
+    {
+     "id": "IOH-1",
+     "label": "D6",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "HSPIMISO",
+     "connector": "IOH",
+     "connectorPin": 1
+    },
+    {
+     "id": "IOH-2",
+     "label": "D7",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "HSPIMOSI / U0CTS",
+     "connector": "IOH",
+     "connectorPin": 2
+    },
+    {
+     "id": "IOH-3",
+     "label": "SS/D8",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "HSPICS / U0RTS",
+     "connector": "IOH",
+     "connectorPin": 3
+    },
+    {
+     "id": "IOH-4",
+     "label": "MOSI/D7",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "HSPIMOSI / U0CTS",
+     "connector": "IOH",
+     "connectorPin": 4
+    },
+    {
+     "id": "IOH-5",
+     "label": "MISO/D6",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "HSPIMISO",
+     "connector": "IOH",
+     "connectorPin": 5
+    },
+    {
+     "id": "IOH-6",
+     "label": "SCK/D5",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "HSPICLK",
+     "connector": "IOH",
+     "connectorPin": 6
+    },
+    {
+     "id": "IOH-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "IOH",
+     "connectorPin": 7
+    },
+    {
+     "id": "IOH-8",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "IOH",
+     "connectorPin": 8
+    },
+    {
+     "id": "IOH-9",
+     "label": "SDA/D2",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "IOH",
+     "connectorPin": 9
+    },
+    {
+     "id": "IOH-10",
+     "label": "SCL/D1",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "IOH",
+     "connectorPin": 10
+    },
+    {
+     "id": "IOL-1",
+     "label": "RX",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "U0RXD",
+     "connector": "IOL",
+     "connectorPin": 1
+    },
+    {
+     "id": "IOL-2",
+     "label": "TX",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "U0TXD",
+     "connector": "IOL",
+     "connectorPin": 2
+    },
+    {
+     "id": "IOL-3",
+     "label": "D0",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "WAKE",
+     "connector": "IOL",
+     "connectorPin": 3
+    },
+    {
+     "id": "IOL-4",
+     "label": "SCL/D1",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "IOL",
+     "connectorPin": 4
+    },
+    {
+     "id": "IOL-5",
+     "label": "SDA/D2",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "IOL",
+     "connectorPin": 5
+    },
+    {
+     "id": "IOL-6",
+     "label": "D3",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "IOL",
+     "connectorPin": 6
+    },
+    {
+     "id": "IOL-7",
+     "label": "D4",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "U1TXD",
+     "connector": "IOL",
+     "connectorPin": 7
+    },
+    {
+     "id": "IOL-8",
+     "label": "D5",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "HSPICLK",
+     "connector": "IOL",
+     "connectorPin": 8
+    },
+    {
+     "id": "POWER-1",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "POWER",
+     "connectorPin": 1
+    },
+    {
+     "id": "POWER-2",
+     "label": "IOREF",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 2
+    },
+    {
+     "id": "POWER-3",
+     "label": "RST",
+     "kind": "digital",
+     "connector": "POWER",
+     "connectorPin": 3
+    },
+    {
+     "id": "POWER-4",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 4
+    },
+    {
+     "id": "POWER-5",
+     "label": "5V",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 5
+    },
+    {
+     "id": "POWER-6",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "POWER",
+     "connectorPin": 6
+    },
+    {
+     "id": "POWER-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "POWER",
+     "connectorPin": 7
+    },
+    {
+     "id": "POWER-8",
+     "label": "VIN",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 8
+    },
+    {
+     "id": "AD-1",
+     "label": "A0",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 1
+    },
+    {
+     "id": "AD-2",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 2
+    },
+    {
+     "id": "AD-3",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 3
+    },
+    {
+     "id": "AD-4",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 4
+    },
+    {
+     "id": "AD-5",
+     "label": "SDA",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "AD",
+     "connectorPin": 5
+    },
+    {
+     "id": "AD-6",
+     "label": "SCL",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "AD",
+     "connectorPin": 6
+    },
+    {
+     "id": "JP2-1",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "JP2",
+     "connectorPin": 1
+    },
+    {
+     "id": "JP2-2",
+     "label": "RX",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "U0RXD",
+     "connector": "JP2",
+     "connectorPin": 2
+    },
+    {
+     "id": "JP2-3",
+     "label": "TX",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "U0TXD",
+     "connector": "JP2",
+     "connectorPin": 3
+    },
+    {
+     "id": "JP2-4",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JP2",
+     "connectorPin": 4
+    },
+    {
+     "id": "JP1-1",
+     "label": "3V3",
+     "kind": "power",
+     "connector": "JP1",
+     "connectorPin": 1
+    },
+    {
+     "id": "JP1-2",
+     "label": "SCL",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "JP1",
+     "connectorPin": 2
+    },
+    {
+     "id": "JP1-3",
+     "label": "SDA",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "JP1",
+     "connectorPin": 3
+    },
+    {
+     "id": "JP1-4",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "JP1",
+     "connectorPin": 4
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "WeMos",
+     "id": "D1 R2",
+     "title": "WeMos D1 R2",
+     "rev": "2016-03-09",
+     "url": "https://web.archive.org/web/20160309220723/http://www.wemos.cc:80/Products/d1_r2.html"
+    },
+    {
+     "kind": "schematic",
+     "maker": "WeMos",
+     "id": "D1 R2",
+     "title": "WeMos D1 R2 schematic",
+     "rev": "V2.0.0",
+     "url": "https://web.archive.org/web/20190218234323id_/https://wiki.wemos.cc/_media/products:d1:d1_v2.0.0.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "WCH",
+     "id": "CH340DS1",
+     "title": "USB to serial port chip CH340 datasheet",
+     "rev": "Version 3D (3.4, 2025-03-12)",
+     "url": "https://www.wch-ic.com/download/file?id=79"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Richtek",
+     "id": "RT9013",
+     "title": "RT9013 500 mA LDO",
+     "rev": "undated",
+     "url": "https://hestore.hu/prod_getfile.php?id=9521"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "d1-r1",
+   "pins": [
+    {
+     "id": "VCP-TX",
+     "label": "TX",
+     "kind": "digital",
+     "signal": "CH340 RXD"
+    },
+    {
+     "id": "VCP-RX",
+     "label": "RX",
+     "kind": "digital",
+     "signal": "CH340 TXD"
+    },
+    {
+     "id": "IOH-1",
+     "label": "D8",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "IOH",
+     "connectorPin": 1
+    },
+    {
+     "id": "IOH-2",
+     "label": "TX1/D9",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "fn": "U1TXD",
+     "connector": "IOH",
+     "connectorPin": 2
+    },
+    {
+     "id": "IOH-3",
+     "label": "D10/SS",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "fn": "HSPICS / U0RTS",
+     "connector": "IOH",
+     "connectorPin": 3
+    },
+    {
+     "id": "IOH-4",
+     "label": "D11/MOSI",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "HSPIMOSI / U0CTS",
+     "connector": "IOH",
+     "connectorPin": 4
+    },
+    {
+     "id": "IOH-5",
+     "label": "D12/MISO",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "HSPIMISO",
+     "connector": "IOH",
+     "connectorPin": 5
+    },
+    {
+     "id": "IOH-6",
+     "label": "D13/SCK",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "HSPICLK",
+     "connector": "IOH",
+     "connectorPin": 6
+    },
+    {
+     "id": "IOH-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "IOH",
+     "connectorPin": 7
+    },
+    {
+     "id": "IOH-8",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "IOH",
+     "connectorPin": 8
+    },
+    {
+     "id": "IOH-9",
+     "label": "D14/SDA",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "IOH",
+     "connectorPin": 9
+    },
+    {
+     "id": "IOH-10",
+     "label": "D15/SCL",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "IOH",
+     "connectorPin": 10
+    },
+    {
+     "id": "IOL-1",
+     "label": "RX←D0",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "fn": "U0RXD",
+     "connector": "IOL",
+     "connectorPin": 1
+    },
+    {
+     "id": "IOL-2",
+     "label": "TX→D1",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "fn": "U0TXD",
+     "connector": "IOL",
+     "connectorPin": 2
+    },
+    {
+     "id": "IOL-3",
+     "label": "D2",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "fn": "WAKE",
+     "connector": "IOL",
+     "connectorPin": 3
+    },
+    {
+     "id": "IOL-4",
+     "label": "D15/D3",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "fn": "SCL",
+     "connector": "IOL",
+     "connectorPin": 4
+    },
+    {
+     "id": "IOL-5",
+     "label": "D14/D4",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "fn": "SDA",
+     "connector": "IOL",
+     "connectorPin": 5
+    },
+    {
+     "id": "IOL-6",
+     "label": "D13/D5",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "fn": "HSPICLK",
+     "connector": "IOL",
+     "connectorPin": 6
+    },
+    {
+     "id": "IOL-7",
+     "label": "D12/D6",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "fn": "HSPIMISO",
+     "connector": "IOL",
+     "connectorPin": 7
+    },
+    {
+     "id": "IOL-8",
+     "label": "D11/D7",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "fn": "HSPIMOSI / U0CTS",
+     "connector": "IOL",
+     "connectorPin": 8
+    },
+    {
+     "id": "POWER-1",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "POWER",
+     "connectorPin": 1
+    },
+    {
+     "id": "POWER-2",
+     "label": "5V",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 2
+    },
+    {
+     "id": "POWER-3",
+     "label": "RESET",
+     "kind": "digital",
+     "connector": "POWER",
+     "connectorPin": 3
+    },
+    {
+     "id": "POWER-4",
+     "label": "3.3V",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 4
+    },
+    {
+     "id": "POWER-5",
+     "label": "5V",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 5
+    },
+    {
+     "id": "POWER-6",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "POWER",
+     "connectorPin": 6
+    },
+    {
+     "id": "POWER-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "POWER",
+     "connectorPin": 7
+    },
+    {
+     "id": "POWER-8",
+     "label": "VIN",
+     "kind": "power",
+     "connector": "POWER",
+     "connectorPin": 8
+    },
+    {
+     "id": "AD-1",
+     "label": "A0",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 1
+    },
+    {
+     "id": "AD-2",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 2
+    },
+    {
+     "id": "AD-3",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 3
+    },
+    {
+     "id": "AD-4",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 4
+    },
+    {
+     "id": "AD-5",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 5
+    },
+    {
+     "id": "AD-6",
+     "label": "NC",
+     "kind": "analog",
+     "connector": "AD",
+     "connectorPin": 6
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "WeMos",
+     "id": "D1",
+     "title": "WeMos D1",
+     "rev": "2016-03-16",
+     "url": "https://web.archive.org/web/20160316150937/http://www.wemos.cc:80/Products/d1.html"
+    },
+    {
+     "kind": "schematic",
+     "maker": "WeMos",
+     "id": "D1",
+     "title": "WeMos D1 schematic",
+     "rev": "2015-12-03",
+     "url": "https://web.archive.org/web/20160803221453id_/http://www.wemos.cc:80/Products/images/d1.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "WCH",
+     "id": "CH340DS1",
+     "title": "USB to serial port chip CH340 datasheet",
+     "rev": "Version 3D (3.4, 2025-03-12)",
+     "url": "https://www.wch-ic.com/download/file?id=79"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Advanced Monolithic Systems",
+     "id": "AMS1117",
+     "title": "AMS1117 1 A regulator",
+     "rev": "undated",
+     "url": "https://web.archive.org/web/20261210172855/http://www.advanced-monolithic.com/pdf/ds1117.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "esp-12e",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "ESP-12E",
+     "connectorPin": 8
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "ESP-12E",
+     "connectorPin": 15
+    },
+    {
+     "id": "EN",
+     "label": "EN",
+     "kind": "digital",
+     "connector": "ESP-12E",
+     "connectorPin": 3
+    },
+    {
+     "id": "RST",
+     "label": "RST",
+     "kind": "digital",
+     "connector": "ESP-12E",
+     "connectorPin": 1
+    },
+    {
+     "id": "ADC",
+     "label": "ADC",
+     "kind": "analog",
+     "mcu": "ADC0",
+     "connector": "ESP-12E",
+     "connectorPin": 2
+    },
+    {
+     "id": "CS0",
+     "label": "CS0",
+     "kind": "digital",
+     "mcu": "GPIO11",
+     "connector": "ESP-12E",
+     "connectorPin": 9
+    },
+    {
+     "id": "MISO",
+     "label": "MISO",
+     "kind": "digital",
+     "mcu": "GPIO7",
+     "connector": "ESP-12E",
+     "connectorPin": 10
+    },
+    {
+     "id": "MOSI",
+     "label": "MOSI",
+     "kind": "digital",
+     "mcu": "GPIO8",
+     "connector": "ESP-12E",
+     "connectorPin": 13
+    },
+    {
+     "id": "SCLK",
+     "label": "SCLK",
+     "kind": "digital",
+     "mcu": "GPIO6",
+     "connector": "ESP-12E",
+     "connectorPin": 14
+    },
+    {
+     "id": "IO9",
+     "label": "IO9",
+     "kind": "digital",
+     "mcu": "GPIO9",
+     "connector": "ESP-12E",
+     "connectorPin": 11
+    },
+    {
+     "id": "IO10",
+     "label": "IO10",
+     "kind": "digital",
+     "mcu": "GPIO10",
+     "connector": "ESP-12E",
+     "connectorPin": 12
+    },
+    {
+     "id": "TXD",
+     "label": "TXD",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "connector": "ESP-12E",
+     "connectorPin": 22
+    },
+    {
+     "id": "RXD",
+     "label": "RXD",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "connector": "ESP-12E",
+     "connectorPin": 21
+    },
+    {
+     "id": "IO0",
+     "label": "IO0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "ESP-12E",
+     "connectorPin": 18
+    },
+    {
+     "id": "IO2",
+     "label": "IO2",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "connector": "ESP-12E",
+     "connectorPin": 17
+    },
+    {
+     "id": "IO15",
+     "label": "IO15",
+     "kind": "digital",
+     "mcu": "GPIO15",
+     "connector": "ESP-12E",
+     "connectorPin": 16
+    },
+    {
+     "id": "IO4",
+     "label": "IO4",
+     "kind": "digital",
+     "mcu": "GPIO4",
+     "connector": "ESP-12E",
+     "connectorPin": 19
+    },
+    {
+     "id": "IO5",
+     "label": "IO5",
+     "kind": "digital",
+     "mcu": "GPIO5",
+     "connector": "ESP-12E",
+     "connectorPin": 20
+    },
+    {
+     "id": "IO12",
+     "label": "IO12",
+     "kind": "digital",
+     "mcu": "GPIO12",
+     "connector": "ESP-12E",
+     "connectorPin": 6
+    },
+    {
+     "id": "IO13",
+     "label": "IO13",
+     "kind": "digital",
+     "mcu": "GPIO13",
+     "connector": "ESP-12E",
+     "connectorPin": 7
+    },
+    {
+     "id": "IO14",
+     "label": "IO14",
+     "kind": "digital",
+     "mcu": "GPIO14",
+     "connector": "ESP-12E",
+     "connectorPin": 5
+    },
+    {
+     "id": "IO16",
+     "label": "IO16",
+     "kind": "digital",
+     "mcu": "GPIO16",
+     "connector": "ESP-12E",
+     "connectorPin": 4
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Ai-Thinker",
+     "id": "ESP-12E",
+     "title": "ESP-12E Wi-Fi module",
+     "rev": "V1.0",
+     "url": "https://iottalk.vip/static/iottalk/01/ESP-12E-AI-Thinker.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "Espressif",
+     "id": "ESP8266 TRM",
+     "title": "ESP8266 technical reference",
+     "rev": "1.7",
+     "url": "https://documentation.espressif.com/esp8266-technical_reference_en.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Espressif",
+     "id": "ESP8266 HDG",
+     "title": "ESP8266 hardware design guidelines",
+     "rev": "2.8",
+     "url": "https://documentation.espressif.com/esp8266_hardware_design_guidelines_en.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "Cadence",
+     "id": "Xtensa ISA",
+     "title": "Xtensa instruction set architecture summary",
+     "url": "https://github.com/espressif/xtensa-isa-doc"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "esp-01s",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "Header",
+     "connectorPin": 8
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "Header",
+     "connectorPin": 1
+    },
+    {
+     "id": "EN",
+     "label": "EN",
+     "kind": "digital",
+     "connector": "Header",
+     "connectorPin": 6
+    },
+    {
+     "id": "RST",
+     "label": "RST",
+     "kind": "digital",
+     "connector": "Header",
+     "connectorPin": 7
+    },
+    {
+     "id": "TXD",
+     "label": "TXD",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "connector": "Header",
+     "connectorPin": 5
+    },
+    {
+     "id": "RXD",
+     "label": "RXD",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "connector": "Header",
+     "connectorPin": 4
+    },
+    {
+     "id": "IO0",
+     "label": "IO0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "Header",
+     "connectorPin": 3
+    },
+    {
+     "id": "IO2",
+     "label": "IO2",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "connector": "Header",
+     "connectorPin": 2
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Ai-Thinker",
+     "id": "ESP-01S",
+     "title": "ESP-01S Wi-Fi module (Chinese)",
+     "rev": "V1.0, 2016",
+     "url": "https://www.laskakit.cz/user/related_files/1912111436_ai-thinker-esp-01s_c82893.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Ai-Thinker",
+     "id": "ESP-01S",
+     "title": "ESP-01S Specification",
+     "rev": "V1.1, 2025",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/esp8266/Specification/ESP-01S%20Specification-20250802.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "Espressif",
+     "id": "ESP8266 TRM",
+     "title": "ESP8266 technical reference",
+     "rev": "1.7",
+     "url": "https://documentation.espressif.com/esp8266-technical_reference_en.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "Cadence",
+     "id": "Xtensa ISA",
+     "title": "Xtensa instruction set architecture summary",
+     "url": "https://github.com/espressif/xtensa-isa-doc"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "esp-01",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "Header",
+     "connectorPin": 8
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "Header",
+     "connectorPin": 1
+    },
+    {
+     "id": "EN",
+     "label": "EN",
+     "kind": "digital",
+     "connector": "Header",
+     "connectorPin": 6
+    },
+    {
+     "id": "RST",
+     "label": "RST",
+     "kind": "digital",
+     "connector": "Header",
+     "connectorPin": 7
+    },
+    {
+     "id": "TXD",
+     "label": "TXD",
+     "kind": "digital",
+     "mcu": "GPIO1",
+     "connector": "Header",
+     "connectorPin": 5
+    },
+    {
+     "id": "RXD",
+     "label": "RXD",
+     "kind": "digital",
+     "mcu": "GPIO3",
+     "connector": "Header",
+     "connectorPin": 4
+    },
+    {
+     "id": "IO0",
+     "label": "IO0",
+     "kind": "digital",
+     "mcu": "GPIO0",
+     "connector": "Header",
+     "connectorPin": 3
+    },
+    {
+     "id": "IO2",
+     "label": "IO2",
+     "kind": "digital",
+     "mcu": "GPIO2",
+     "connector": "Header",
+     "connectorPin": 2
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Ai-Thinker",
+     "id": "ESP-01",
+     "title": "ESP-01 Wi-Fi module",
+     "rev": "V1.2",
+     "url": "https://aithinker-static.oss-cn-shenzhen.aliyuncs.com/docs/Public%20Document%20Center/WiFi/esp8266/Specification/ESP-01%20Specification-20220807.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "Stefan Frings",
+     "id": "ESP-01",
+     "title": "ESP8266 modules: ESP-01 reset circuits",
+     "rev": "2026-12-24",
+     "url": "https://www.stefanfrings.de/esp8266/index.html"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Espressif",
+     "id": "ESP8266EX",
+     "title": "ESP8266EX datasheet",
+     "rev": "2025.11",
+     "url": "https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "Espressif",
+     "id": "ESP8266 TRM",
+     "title": "ESP8266 technical reference",
+     "rev": "1.7",
+     "url": "https://documentation.espressif.com/esp8266-technical_reference_en.pdf"
+    },
+    {
+     "kind": "coreManual",
+     "maker": "Cadence",
+     "id": "Xtensa ISA",
+     "title": "Xtensa instruction set architecture summary",
+     "url": "https://github.com/espressif/xtensa-isa-doc"
+    },
+    {
+     "kind": "productPage",
+     "maker": "ESP8266 Community",
+     "id": "Arduino core 3.1.2",
+     "title": "Arduino core for ESP8266, 4M2M linker script",
+     "rev": "3.1.2",
+     "url": "https://github.com/esp8266/Arduino/blob/3.1.2/tools/sdk/ld/eagle.flash.4m2m.ld"
     }
    ],
    "noDatasheet": null

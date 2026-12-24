@@ -1,0 +1,150 @@
+---
+title: "NodeMCU V3"
+description: "Learn the LoLin NodeMCU V3 in εmul: the VU pin with 5 V from USB, a blink without delay, an I²C scanner, a press counter with interrupts and MQTT."
+part: nodemcu-v3
+verified: 2026-12-24
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nodemcu-v3" />
+
+The NodeMCU V3 is LoLin's wider version of the [NodeMCU DevKit](part:nodemcu-devkit). It carries the same kind of module, the [ESP-12E](part:esp-12e) with its Wi-Fi processor and 4 MB of flash memory, and D0 to D8 keep the same GPIO numbers. The parts around the module differ: another USB bridge, another regulator, and a pin that gives you 5 V straight from USB.
+
+## Pinout
+
+<Pinout id="nodemcu-v3" notes={{
+  "TX": "GPIO1, serial output. The contact beside Micro-USB is the bridge's end of the same line.",
+  "RX": "GPIO3, serial input. The CH340G drives it through 470 Ω.",
+  "A0": "Analog input, 0 to 3.2 V. A 220 kΩ and 100 kΩ divider leads to the chip.",
+  "G": "Ground. All five contacts are connected. The one below A0 is ground too.",
+  "VU": "5 V straight from USB. An output for 5 V parts. Never connect it to a D pin.",
+  "S3": "GPIO10, shared with the flash memory. Leave it alone.",
+  "S2": "GPIO9, shared with the flash memory. Leave it alone.",
+  "S1": "GPIO8, flash memory data. Leave it alone.",
+  "SC": "GPIO11, flash memory select. Leave it alone.",
+  "S0": "GPIO7, flash memory data. Leave it alone.",
+  "SK": "GPIO6, flash memory clock. Leave it alone.",
+  "3V": "Output of the 3.3 V regulator. All three contacts are connected.",
+  "EN": "Chip enable, held high by 10 kΩ. A low level turns the chip off.",
+  "RST": "Reset, held high by 10 kΩ. A low level restarts the chip.",
+  "VIN": "Power input, 5 V at most. USB does not feed this pin.",
+  "D0": "Wakes the chip from deep sleep through RST. No interrupts. No LED here on this board.",
+  "D1": "Free for any use. The usual I²C clock (SCL).",
+  "D2": "Free for any use. The usual I²C data line (SDA).",
+  "D3": "Boot pin, held high by 10 kΩ. The FLASH button pulls it low.",
+  "D4": "Boot pin, held high by 10 kΩ. Lights the module's blue LED when low.",
+  "D5": "Free for any use. SPI clock.",
+  "D6": "Free for any use. SPI data in (MISO).",
+  "D7": "Free for any use. SPI data out (MOSI).",
+  "D8": "Boot pin, held low by 10 kΩ. SPI select.",
+}} />
+
+## How it works
+
+### What differs from the DevKit 1.0
+
+| | DevKit 1.0 | V3 |
+| --- | --- | --- |
+| USB bridge | CP2102 | CH340G |
+| Regulator | [NCP1117](part:ncp1117) | AMS1117-3.3 |
+| Two pins below A0 | Reserved | **G** and **VU** |
+| Vin on USB power | About 4.7 V | Not fed |
+| Blue LEDs | D0 and D4 | D4 only |
+| Boot resistors | 12 kΩ | 10 kΩ |
+| Between pin rows | 22.86 mm | 27.94 mm |
+
+The labels are shorter as well: `G` for GND, `3V` for 3V3, `SK` for CLK, `SC` for CMD. In the Arduino IDE both boards use the entry *NodeMCU 1.0 (ESP-12E Module)*.
+
+### The power pins
+
+USB brings 5 V to **VU** with nothing in between. From there a Schottky [diode](part:diode) leads to the regulator. **VIN** reaches the regulator through a second diode of its own.
+
+Each diode conducts in one direction only. USB can feed the regulator but not VIN, and a supply on VIN cannot push current into the computer. Therefore take 5 V from VU, and bring 5 V in through VIN. LoLin's notes allow at most 5 V there.
+
+The D pins work at 3.3 V. The chip's datasheet allows at most **3.6 V** on them and **12 mA** through each.
+
+### The wide body
+
+The pin rows are 11 breadboard steps apart. On a common breadboard they land in the two outermost columns, and the board covers all the holes in between. Put the V3 across two breadboards side by side, or use wires with sockets.
+
+### Pins to leave alone
+
+S0, S1, S2, S3, SC and SK belong to the flash memory that holds your sketch. D3 and D4 must be high and D8 low while the board starts. For a first circuit choose D1, D2, D5, D6 or D7.
+
+### Boards that differ
+
+We found no circuit diagram from LoLin. Photos of the V3 show different modules and part markings on boards with the same pins. Sizes from 30 × 57 mm to 31 × 58 mm are reported. Check the printed labels on your own board, and measure VU before you rely on it.
+
+## In the simulator
+
+Click *Run*. The USB cable is plugged in. Open *Computer* to read and send serial text at 115200 baud. In *Code*, *Compile* builds the sketch and loads it. For Wi-Fi use the network name `emul` with an empty password.
+
+εmul models the CH340G serial lines, both diodes, the regulator, the boot pins, both buttons, the LED on D4 and the A0 divider. On A0, 0.8 V reads 256, 2.4 V reads 768, and everything from 3.2 V up reads 1024.
+
+It leaves out uploads over USB, the flash memory signals on S0 to SK, and the short current peaks while the radio transmits. Instruction timing is approximate. The connections follow a diagram drawn by a user, because we have none from the maker.
+
+A voltage above the limit damages the simulated board at once, and *Problems* reports it.
+
+## Examples
+
+<Example id="nodemcu-v3-blink" title="Blink and listen at the same time">
+The board needs no other parts here. Its blue [LED](part:led) on D4 lights when the pin is low. The sketch blinks it without `delay()`. On every pass `loop()` compares `millis()`, the time since the start, with the moment of the last change. If 500 ms have gone by, it flips the LED. Otherwise it goes on at once and looks at the serial port.
+
+Open *Computer*, type `100` and click *Send*. The answer `Now 100 ms` comes back and the LED blinks five times faster. Then type `5`. The sketch refuses it: `"5" is not 50 to 5000`.
+
+With `delay(5000)` in the loop, the sketch would leave your text waiting for up to five seconds. This pattern lets one loop look after several jobs.
+</Example>
+
+<Example id="nodemcu-v3-vu" title="Power a 5 V buzzer from VU">
+The [buzzer](part:buzzer-tmb12a05) BZ1 needs 5 V and draws about 40 mA at its peaks. A D pin can give neither. BZ1 therefore takes its power from VU, and the [transistor](part:npn) Q1 switches its other end to [ground](part:ground). D5 only supplies **2.5 mA** to the base through the 1 kΩ [resistor](part:resistor) R1. The sketch plays two short beeps and a long one. On a real board, also put a [diode](part:diode) across the buzzer, cathode to its plus lead. The buzzer has a coil inside, and the diode protects Q1 when it switches off. εmul does not model this coil, so the circuit here works without the diode.
+
+Compare the three [voltmeters](part:voltmeter):
+
+| Meter | Pin | Reads |
+| --- | --- | --- |
+| PV1 | VU | 5.00 V |
+| PV2 | 3V | 3.30 V |
+| PV3 | VIN with 10 kΩ | 0.42 V |
+
+VIN is an input, so a load on it gets almost nothing. Now remove R2. PV3 climbs to **4.76 V**, although VIN still cannot power anything. The meter shows only the tiny current that leaks back through the diode. A voltage without a load proves little.
+
+Last, stop the circuit, connect VU to D7 and run it again. The board burns out, because 5 V is above the 3.6 V limit.
+</Example>
+
+<Example id="nodemcu-v3-scanner" title="Find out who is on the I²C bus">
+I²C joins many chips with two wires, and each chip has its own address. The sketch calls every address from 0x08 to 0x77 and notes which ones answer. *Computer* prints `0x3C answers: OLED display`, `0x50 answers: 24C EEPROM` and `2 found`. The [OLED](part:oled-ssd1306-i2c) stays dark because nobody sends it a picture. Wires that cross without a dot are not connected.
+
+Right-click the wire at D1 and choose *Watch bus: I²C*. The *Bus* tab then lists 112 calls per scan. Nearly all end with **NACK**, which means silence. Search for `0x3C` to find a call that was answered: its result is **ok**.
+
+Stop the circuit and move A0 of the [EEPROM](part:eeprom-24c) from ground to 3V. The next run finds it at **0x51**.
+
+Both lines need resistors to 3.3 V. The OLED module has them, 10 kΩ each. An [LCD 1602 with a backpack](part:lcd-1602-i2c) has its own to its supply. Powered from VU, it would pull D1 and D2 to 5 V and burn the board.
+</Example>
+
+<Example id="nodemcu-v3-presses" title="Count every press, and count it once">
+The [pushbutton](part:pushbutton) SW1 pulls D5 low. `INPUT_PULLUP` holds the pin high the rest of the time. Set *Contact bounce* of SW1 to *On*. Now the metal contacts bounce for up to 5 ms before they settle, as real ones do.
+
+The loop is busy: it sleeps for two seconds after each line. Reading the pin there would miss quick presses. An **interrupt** does the work instead. At every change on D5 the chip stops the loop, runs `onEdge()` and returns.
+
+Press SW1 five times and read *Computer*. In the picture the contact closed **60 times**, but the button was pressed **5 times**. The sketch counts a press only if D5 was quiet for 20 ms before it went low. The bounces on release fail the same test.
+
+Set *Contact bounce* to *Off* and press five times again. Both numbers are 5. D0 cannot do this job, because it has no interrupts.
+</Example>
+
+<Example id="nodemcu-v3-mqtt" title="Switch a lamp through an MQTT broker">
+In MQTT the devices never talk to each other directly. Each one sends messages to a **broker** under a name, the topic. The broker passes them to everyone who subscribed to it. εmul's router runs a broker at `192.168.1.1`, port 1883.
+
+| Topic | Who sends | Message |
+| --- | --- | --- |
+| `v3/count` | Board | 1, 2, 3… |
+| `v3/lamp/set` | You | `on` or `off` |
+| `v3/lamp/state` | Board | `on` or `off` |
+
+Open *MQTT* and wait for `v3/count` to grow, by one every two seconds of simulated time. Type the topic `v3/lamp/set` and the message `on`, then click *Send*. LED1 lights up, and the board confirms with `v3/lamp/state = on`.
+
+Press RST on the board. The lamp goes out and stays out, because the message is gone. Send `on` again with *Retain* switched on and press RST once more. After the board reconnects, the lamp lights by itself: the broker kept the message and delivered it to the new subscription.
+</Example>

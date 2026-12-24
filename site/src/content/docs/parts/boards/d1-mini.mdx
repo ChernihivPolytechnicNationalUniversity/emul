@@ -1,0 +1,172 @@
+---
+title: "D1 mini"
+description: "Learn the LOLIN D1 mini in εmul: its 16 pins, power limits and board versions, a breathing LED, an LED bar, a shift register, deep sleep, a relay and its own Wi-Fi network."
+part: d1-mini
+verified: 2026-12-24
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="d1-mini" />
+
+The D1 mini is a small Wi-Fi board made by LOLIN (WEMOS). It measures 34.2 by 25.6 mm and has only 16 pins, yet it runs the same sketches as the larger [NodeMCU](part:nodemcu-devkit). The ESP8266EX chip and its 4 MB flash memory sit directly on the board, without a separate module. A USB bridge, a 3.3 V regulator and a RESET button complete it.
+
+## Pinout
+
+<Pinout id="d1-mini" notes={{
+  "TX": "GPIO1, serial output. The contact beside Micro-USB is the bridge's end of the same line, after 470 Ω.",
+  "RX": "GPIO3, serial input. The USB bridge drives it directly, without a resistor.",
+  "RST": "Reset, held high by 12 kΩ. A low level restarts the chip.",
+  "A0": "Analog input, 0 to 3.2 V. A 220 kΩ and 100 kΩ divider leads to the chip.",
+  "D0": "No interrupts. Wire it to RST to wake the chip from deep sleep.",
+  "D1": "Free for any use. The usual I²C clock (SCL).",
+  "D2": "Free for any use. The usual I²C data line (SDA).",
+  "D3": "Boot pin, held high by 12 kΩ. Low at reset makes the chip wait for an upload.",
+  "D4": "Boot pin, held high by 12 kΩ. Lights the blue LED when low.",
+  "D5": "Free for any use. SPI clock.",
+  "D6": "Free for any use. SPI data in (MISO).",
+  "D7": "Free for any use. SPI data out (MOSI).",
+  "D8": "Boot pin, held low by 12 kΩ. SPI select.",
+  "3V3": "Output of the 3.3 V regulator.",
+  "GND": "Common return. The board has only this one.",
+  "5V": "On USB power it gives about 4.8 V. Without USB, feed 5 V in here.",
+}} />
+
+## How it works
+
+### Sixteen pins
+
+The board prints **D** numbers, but the chip counts **GPIO** numbers. `D1` in a sketch is a constant equal to 5. A bare `1` means GPIO1, the TX line.
+
+| Board | GPIO | At reset | Also used for |
+| --- | --- | --- | --- |
+| D0 | 16 | Any level | Wake-up |
+| D1 | 5 | Any level | I²C clock |
+| D2 | 4 | Any level | I²C data |
+| D3 | 0 | **High** | Upload mode |
+| D4 | 2 | **High** | Blue LED |
+| D5 | 14 | Any level | SPI clock |
+| D6 | 12 | Any level | SPI data in |
+| D7 | 13 | Any level | SPI data out |
+| D8 | 15 | **Low** | SPI select |
+
+Start with D1, D2, D5, D6 and D7. The board has no other job for them. The flash memory lines and the chip's EN pin do not reach the edge, so you cannot disturb them by accident.
+
+There is one GND and one 3V3 contact. On a breadboard, take each to a long rail and connect all your parts there.
+
+### Power
+
+USB brings 5 V. A Schottky diode and a 0.5 A resettable fuse pass it to the **5V** pin. From there the ME6211 regulator makes 3.3 V for the chip, the USB bridge and the **3V3** pin.
+
+| Where | Limit |
+| --- | --- |
+| 5V pin, from USB | 0.5 A, set by the fuse |
+| 5V pin, as an input | 6 V at the regulator |
+| 3V3 pin, with the board | 500 mA |
+| One GPIO, current | 12 mA |
+| One GPIO, voltage | 3.6 V |
+
+The board itself is part of these budgets. Do not connect a 9 V or 12 V supply to the 5V pin, because nothing between it and the regulator lowers the voltage.
+
+### One button
+
+**RESET** pulls RST low and restarts the sketch. There is no FLASH button. Normally you do not miss it: the CH340C bridge switches RST and D3 with its DTR and RTS outputs, so an upload tool can start the upload mode by itself. To do it by hand, connect D3 to GND, press and release RESET, then remove the wire.
+
+### Board versions
+
+LOLIN has changed the board several times. εmul shows version 3.
+
+| | V2.2.0 | V3.0.0, V3.1.0 | V4.0.0 |
+| --- | --- | --- | --- |
+| USB socket | Micro | Micro | Type-C |
+| USB bridge | CH340G | CH340C | CH340C |
+| 5 V from USB | Diode, fuse | Diode, fuse | Direct |
+| D0 to RST jumper | None | SJ1 | JP1, 470 Ω |
+
+Check the back of your own board as well. On V3.1.0 the GPIO numbers are printed there, while D0 to D8 are on the front. V4.0.0 has no pin names on the front.
+
+## In the simulator
+
+Click *Run*. The Micro-USB cable is plugged in. *Computer* shows the serial port at 115200 baud, and *Browser* opens a page that the board serves. In *Code*, *Compile* builds the sketch and loads it into the board.
+
+εmul runs the compiled sketch together with Espressif's own Wi-Fi code. It models:
+
+- the boot pins, RESET and the DTR and RTS circuit;
+- the A0 divider, the diode, the fuse, the regulator and the blue LED;
+- the watchdog, restart and deep sleep.
+
+It leaves out:
+
+- uploading over USB;
+- the SJ1 sleep jumper. Draw a wire from D0 to RST instead;
+- the short current peaks while the radio transmits;
+- exact instruction timing, which is only approximate.
+
+## Examples
+
+<Example id="d1-mini-breathe" title="Make the blue LED breathe">
+The board needs no wiring here. `analogWrite` switches D4 on and off 1000 times per second. The share of time spent high is set by a number from 0 to **255**. Your eye sees the average, so the blue [LED](part:led) seems to glow brighter or dimmer. One breath, up and down, takes about 2 seconds.
+
+The LED sits between 3.3 V and D4, so it lights while the pin is **low**. That is why the sketch writes `LONGEST - level`. To check it, replace everything inside `loop` with one line, for example `analogWrite(LED_BUILTIN, 64);`, and click *Compile*. Then choose *Simulate → Probe two points*, click D4 and GND, and read *Average*.
+
+| Value | D4 average | LED |
+| --- | --- | --- |
+| 255 | 3.30 V | Dark |
+| 192 | 2.49 V | Dim |
+| 128 | 1.66 V | Medium |
+| 64 | 0.84 V | Bright |
+| 0 | 0.02 V | Brightest |
+
+Older ESP8266 sketches use numbers up to 1023. This version of the Arduino core treats anything above 255 as 255, so such a sketch keeps the pin high most of the time.
+</Example>
+
+<Example id="d1-mini-bar" title="Show a knob's position on an LED bar">
+The [potentiometer](part:potentiometer) RV1 sets the voltage on A0. The sketch turns it into a number of lit pixels on an [LED stick](part:led-stick-8). One wire from D1 carries the colours of all eight. Each pixel keeps the first three bytes, in the order green, red, blue, and passes the rest on.
+
+| Wiper | Code | Pixels | Stick current |
+| --- | --- | --- | --- |
+| 0 | 0 | 0 | 5 mA |
+| 0.25 | 262 | 2 | 29 mA |
+| 0.50 | 523 | 4 | 53 mA |
+| 0.75 | 787 | 6 | 101 mA |
+| 1.00 | 1024 | 8 | 125 mA |
+
+The picture shows 0.75: four green pixels and two yellow ones. Yellow is green plus red, so it takes twice the current. The code reaches 1024 at the top, so `code * 8 / 1024` gives a full bar of eight.
+
+The stick is powered from 5V, not from a GPIO. Its [WS2812B-V5](part:ws2812b) pixels accept 2.7 V as a high level, so 3.3 V from D1 is enough. Older WS2812B pixels need 70 % of their supply, about 3.4 V here, so they may not work reliably from D1. The ground wire of RV1 crosses the red wire without a dot, so they are not connected.
+</Example>
+
+<Example id="d1-mini-counter" title="Drive eight LEDs with three pins" app="esp-counter">
+Eight LEDs would use up nearly all the free pins. The [74HC595](part:hc595) needs only three. The sketch puts one bit on D7 and gives a pulse on D6, eight times in a row. The bits move along inside the chip while the LEDs keep their old state. Then D5 goes high and all eight outputs change at once. `shiftOut` does the eight steps for you.
+
+LED1 is the lowest bit and LED8 the highest. Add the values of the lit ones, 1, 2, 4, 8 and so on up to 128, and compare the sum with the last line in *Computer*. In the picture 1 + 2 + 8 + 16 gives 27. The number grows four times per second and returns to 0 after 255.
+
+Each lit LED takes **5.4 mA** through its 220 Ω [resistor](part:resistor). All eight need about 43 mA from 3V3, which the regulator can supply. The register runs from 3V3 for another reason: with a 4.5 V supply it is only guaranteed to see a high level above 3.15 V, which leaves almost nothing to spare for a 3.3 V signal. Wires that cross without a dot are not connected. On a breadboard, join every [ground](part:ground) symbol to the board's GND.
+</Example>
+
+<Example id="d1-mini-sleep" title="Sleep, wake up and remember">
+`ESP.deepSleep` turns off almost the whole chip. Only a small clock keeps running. After 2 seconds it pulls D0 low for a moment. The wire takes this pulse to RST, and the chip starts again from `setup`. Remove the wire, and the board prints `Start 1` once and never wakes up.
+
+Ordinary variables are lost on every start. The sketch keeps its counter in a small memory beside the clock, which stays powered. `MARK` tells it whether the sketch has already written its data there. Read *Computer*: the first line says `Start 1: Power On`, the next ones `Start 2: Deep-Sleep Wake`, `Start 3` and so on, about every 3 seconds. The tab shows text only from the moment you open it, so you may join later. In the picture it is start 5.
+
+The board takes about **20 mA** from USB while awake with its LED lit and **4 mA** asleep. The chip itself needs only 0.02 mA then. The rest feeds the CH340C bridge, which never sleeps. A [battery](part:battery) project should take this into account.
+</Example>
+
+<Example id="d1-mini-relay" title="Switch a relay coil over Wi-Fi" app="esp-relay">
+R2 and L1 stand for a relay coil of 70 Ω and 100 mH. It needs **66 mA**, and a GPIO may give only 12 mA. So pin D1 sends 2.5 mA into the base of the [transistor](part:npn) Q1, and Q1 switches the coil. Open *Browser*, wait for the page and click **Turn on**. LED1 lights up. Select [inductor](part:inductor) L1 to read its current. The collector of Q1 is now at 0.10 V. Wires that cross without a dot are not connected. On a breadboard, join both ground symbols to the board's GND.
+
+A coil tries to keep its current flowing. When Q1 turns off, the collector voltage rises until the current finds another way. The [diode](part:diode) D1 gives it one, and the collector stops at **5.6 V**. The current then fades inside the loop of coil and diode.
+
+Now stop the circuit, delete the diode, run it again and click **Turn on**, then **Turn off**. The collector shoots up to **hundreds of volts**. Q1 is rated for 40 V, and *Problems* reports that it has burnt out, together with LED1. Always put a diode across a relay coil, with its cathode towards the supply.
+</Example>
+
+<Example id="d1-mini-hotspot" title="Give the board its own Wi-Fi network">
+In the last lesson the board joined a router. Here it needs none. `WiFi.softAP` starts a network called `d1-mini` with the password `sunflower`. A password must have at least 8 characters. `softAP` refuses a shorter one.
+
+Open *Network*. εmul adds a phone that joins the board directly, shown in the strip under the board, while Router 1 stays aside. The phone gets the address 192.168.4.2, and the board itself is always **192.168.4.1** here. Then open *Browser*. The page is loaded from *Phone on d1-mini*. Click **Dim**: the heading changes to *Brightness 20%*, and the blue LED glows weakly. **Full** makes it as bright as it can be.
+
+Each link opens an address such as `/set?percent=20`. The function `setBrightness` takes the number, limits it to 0 to 100 and turns it into a value for `analogWrite`, just as in the first lesson. The phone needs neither a router nor the internet for this.
+</Example>

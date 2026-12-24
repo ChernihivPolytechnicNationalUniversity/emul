@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "eeprom-24c",
+  "nodemcu-v3",
+  "oled-ssd1306-i2c"
+ ]
+}

@@ -144,5 +144,13 @@
  "lcd-1602-i2c": ["LCD 1602（I²C 转接板）", "16×2 字符液晶，I²C"],
  "oled-ssd1306-i2c": ["OLED 0.96\" I²C (SSD1306)", "128×64 I²C OLED 显示屏"],
  "oled-ssd1306-i2c-32": ["OLED 0.91\" I²C (SSD1306)", "128×32 I²C OLED 显示屏"],
- "oled-ssd1306-spi": ["OLED 0.96\" SPI (SSD1306)", "128×64 SPI OLED 显示屏"]
+ "oled-ssd1306-spi": ["OLED 0.96\" SPI (SSD1306)", "128×64 SPI OLED 显示屏"],
+ "nodemcu-devkit": ["NodeMCU 开发板", "NodeMCU DevKit 1.0 开发板，ESP8266"],
+ "nodemcu-v3": ["NodeMCU V3 开发板", "LoLin NodeMCU V3 开发板，ESP8266"],
+ "d1-mini": ["D1 mini 开发板", "LOLIN D1 mini 开发板，ESP8266"],
+ "d1-r1": ["WeMos D1 R1 开发板", "Uno 外形的 ESP8266 开发板，R1 版"],
+ "d1-r2": ["WeMos D1 R2 开发板", "Uno 外形的 ESP8266 开发板，R2 版"],
+ "esp-12e": ["ESP-12E 模块", "Wi-Fi 模块，ESP8266EX，4 MB 闪存"],
+ "esp-01": ["ESP-01 模块", "ESP8266EX Wi-Fi 模块，两个 LED"],
+ "esp-01s": ["ESP-01S 模块", "Wi-Fi 模块，ESP8266EX，1 MB 闪存"]
 }

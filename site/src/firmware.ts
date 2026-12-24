@@ -1,6 +1,6 @@
 import { template } from "../../src/project/template"
 import {
-  arduinoSketch, discoveryProject, lab1RunningLightProject, lcdProject, netduinoProject, nucleoApp,
+  arduinoSketch, discoveryProject, esp8266Sketch, lab1RunningLightProject, lcdProject, netduinoProject, nucleoApp,
   type ProjectLoader,
 } from "../../src/schematic/projects"
 
@@ -24,6 +24,14 @@ const gallery: Record<string, ProjectLoader> = {
   "open746-lcd": lcdProject("display"),
   "nano-dimmer": arduinoSketch("dimmer"),
   "nano-ds18b20": arduinoSketch("ds18b20"),
+  "nodemcu-web-lamp": esp8266Sketch("WebLamp"),
+  "esp-radar": esp8266Sketch("Radar"),
+  "esp-distance": esp8266Sketch("Distance"),
+  "esp-thermometer": esp8266Sketch("Thermometer"),
+  "esp-counter": esp8266Sketch("Counter"),
+  "esp-relay": esp8266Sketch("Relay"),
+  "esp-clock": esp8266Sketch("Clock"),
+  "esp-knob": esp8266Sketch("Knob"),
 }
 
 export async function lessonProgram(id: string, app?: string) {

@@ -1,0 +1,122 @@
+---
+title: "ESP-01"
+description: "Power a bare ESP-01 in εmul, blink its blue LED, read its serial port, use IO0 and IO2 safely and switch an LED from a web page."
+part: esp-01
+notParts: [switch]
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="esp-01" />
+
+The ESP-01 is a small Wi-Fi module. It carries an ESP8266EX microcontroller, a flash memory chip and an antenna, and brings out eight pins. It has no USB port and no voltage regulator, so you supply 3.3 V yourself. The lessons start with the module alone and end with a web page that switches an [LED](part:led).
+
+## Pinout
+
+<Pinout id="esp-01" notes={{
+  GND: "Common return for the supply and every signal.",
+  IO2: "GPIO2, free after start. Must be high at reset.",
+  IO0: "GPIO0, free after start. Low at reset makes the chip wait for an upload.",
+  RXD: "GPIO3, serial input. Accepts 3.6 V at most.",
+  TXD: "GPIO1, serial output. The blue LED is on this pin and lights when it is low.",
+  EN: "Chip enable. Pull it up to VCC with a resistor, for example 10 kΩ.",
+  RST: "Reset, active low. The module pulls it up, so it can stay open.",
+  VCC: "Supply, 3.0 to 3.6 V. It goes straight to the chip.",
+}} />
+
+## How it works
+
+The processor runs your program from a separate flash chip on the module. In the Arduino IDE, choose *Generic ESP8266 Module* and write the GPIO number from the pinout. IO2 is `2` and TXD is `1`.
+
+### Three pins decide how it starts
+
+At reset the chip reads GPIO0, GPIO2 and GPIO15 once. GPIO15 has no contact on the header, and the module holds it low. The other two are yours to get right.
+
+| IO0 at reset | IO2 at reset | Result |
+| --- | --- | --- |
+| high | high | The program runs |
+| low | high | Waits for an upload |
+
+After that moment both pins are ordinary inputs or outputs. Connect only parts that leave them high while the module starts.
+
+### ESP-01 or ESP-01S?
+
+The [ESP-01S](part:esp-01s) has the same eight contacts in the same places. The parts around the chip differ.
+
+| | ESP-01 | ESP-01S |
+| --- | --- | --- |
+| EN | needs your resistor | 12 kΩ to VCC on the module |
+| IO0 | no resistor on the module | 12 kΩ to VCC on the module |
+| RST | 12 kΩ and 1 µF | 12 kΩ and 1 µF |
+| Blue LED | TXD (GPIO1) | IO2 (GPIO2) |
+| Red power LED | yes | no |
+| Flash | 1 MB | 1 MB |
+
+Batches of the ESP-01 vary. Some modules have 512 KB of flash, and on some the RST pin has no resistor or capacitor. A program for one module blinks the wrong pin on the other, so check the LED number first.
+
+## In the simulator
+
+εmul runs the compiled program and models the pull-ups, both LEDs and the levels read at reset. The Wi-Fi network is called `emul` and has no password. A program larger than the 1 MB flash is refused.
+
+**Never connect 5 V.** The limit is 3.6 V. Set the source in the first lesson to 5 V and run it. The *Problems* list says *DD1 burnt out*. The damaged module shorts the supply, so *G1 burnt out* follows. 5 V on RXD has the same result.
+
+### Model and datasheet
+
+- **Supply current.** εmul draws about 15 mA while the program runs and 56 mA with Wi-Fi on. The module's specification lists peaks of 300 mA during transmission and asks for a supply that gives more than 300 mA. Espressif recommends 500 mA for the chip, which is the safer choice. εmul leaves those peaks out, so a weak supply that works here can fail on the bench.
+- **Resistors.** Ai-Thinker's specification for this module has no circuit diagram. The RST parts follow Stefan Frings' drawing of the black board. εmul uses 2.2 kΩ for the blue LED and 4.7 kΩ for the red one. Real values vary by batch.
+- **Uploading.** εmul loads the program directly. It does not model the upload over the serial port or the factory AT firmware.
+
+## Examples
+
+<Example id="esp-01-blink" title="What does a bare ESP-01 need to run?">
+Three connections are enough: 3.3 V to VCC, [ground](part:ground) to GND and a 10 kΩ [resistor](part:resistor) R1 from EN to 3.3 V. The [DC source](part:dc-source) G1 supplies the power. The red LED shows that the module has power. The blue one shows that the program runs. Do not push the module straight into a breadboard. Its two rows of pins would be shorted together in pairs. Use jumper wires or an adapter.
+
+Click *Run*. The blue LED is lit for 1 s and dark for 0.5 s. Now find `digitalWrite(BLUE_LED, LOW)` in the code. The longer delay follows `LOW`, so a low level lights the LED. Its other end goes to 3.3 V through a resistor on the module.
+
+Delete R1 and run again. The red LED still glows, but the blue one stays dark and the supply current falls from about 15 mA to 0.33 mA. EN is no longer high, so the chip is off.
+
+The blue LED sits on GPIO1, which is also the serial output TXD. In this sketch the pin works as a plain output, so the serial port cannot send.
+</Example>
+
+<Example id="esp-01-serial" title="Read messages from the serial port">
+The [serial terminal](part:serial-terminal) TERM1 stands for the computer. The wires cross over. TXD of the module goes to RX of the terminal, and TX of the terminal goes to RXD. On a real bench, use a USB adapter with 3.3 V signals and join its ground to the module's GND.
+
+Click *Run* and open the *Computer* tab. The program calls `Serial.begin(115200)`, and the terminal is set to **115200** too. It prints `Flash, bytes: 1048576`, which is 1 MB, and then counts seconds.
+
+Scroll the log up. The grey line at the top reports unreadable bytes. They come from the chip's built-in start-up code, which sends at 74880 baud before your program begins.
+
+Each message also passes through the pin of the blue LED. A line such as `Seconds: 1` has 12 characters with its line ending and takes about 1 ms, too short to see as a clear flash. Use the blue LED or the serial port in a program, not both.
+</Example>
+
+<Example id="esp-01-button" title="Use IO0 for a button and IO2 for an LED">
+TXD and RXD belong to the serial port, so only IO0 and IO2 are free. Here both do a job and both stay high at reset. R3 pulls IO0 up, and the [pushbutton](part:pushbutton) SW1 connects it to ground. LED1 goes from 3.3 V through R2 to IO2, so it lights when IO2 is low. The black ground wire crosses the red one at the left without a dot. They are not connected there.
+
+Click *Run*, then hold SW1 as in the picture. IO0 drops to 0 V, the program sets IO2 low and about **4 mA** flows through LED1. Release the button and the LED goes out.
+
+Now draw a wire from the IO0 wire straight down to the black ground wire at the bottom. It does the same as a button held down. Click the round arrow beside *Run* to start over. The program does not start, and *Problems* reports *GPIO0 was low at reset: the chip waits for an upload over UART0 instead of running the sketch*. Deleting the wire does not help at once, because the pins are read only at reset. Start over once more without the wire.
+
+Why not wire LED1 from IO2 to ground? At reset the LED would hold IO2 at about 1.65 V. The datasheet promises a high level only from 2.48 V at this supply. εmul still starts and warns about it in *Problems*. A real module may not start.
+</Example>
+
+<Example id="esp-01-clock" app="esp-clock" title="An OLED clock on the two free pins">
+The [OLED display](part:oled-ssd1306-i2c) needs two signals, and the module has exactly two free pins. IO0 carries the data (SDA) and IO2 the clock (SCL). The display board has a 10 kΩ pull-up on each line. They keep the bus high when idle, and they also keep both pins high at reset.
+
+The usual I²C pins of the Arduino core, GPIO4 and GPIO5, are not on the header. The program therefore names its own with `Wire.begin(SDA_PIN, SCL_PIN)`.
+
+G1 gives 5 V here. The [NCP1117](part:ncp1117) regulator U1 turns it into 3.3 V for the module and the display. The [electrolytic capacitor](part:capacitor-polarized) C1 and the ceramic [capacitor](part:capacitor) C2 steady that voltage. The display shows minutes and seconds since the start. Press SW1 to pull RST low, and the count begins again at `00:00`.
+
+The red display wire crosses the two signal wires without dots, so they are not connected. The ground symbols all mean the same net. On a breadboard, run a wire from each of them to one ground rail.
+</Example>
+
+<Example id="esp-01-web" title="Switch the LED from a web page">
+The circuit is the button lesson without the button. IO0 stays open because the chip has its own weak pull-up there at reset. The new part is Wi-Fi. The program joins the network `emul`, then answers requests for its page.
+
+Click *Run*, wait a few seconds and open the *Browser* tab. The module usually gets the address `192.168.1.101`. Click *Turn on*. The page changes to *The LED is on* and LED1 lights. The browser sent a request to `/toggle`, and the program set IO2 low.
+
+The text comes from the variable `lit`, and the pin gets the opposite level: `lit ? LOW : HIGH`. This keeps the page correct although the LED lights on a low level.
+
+With Wi-Fi on, the chip draws about 56 mA instead of 15 mA. On a real bench use a supply that can give 500 mA, since each transmission takes a short, much larger pulse.
+</Example>
