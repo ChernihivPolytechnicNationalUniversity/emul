@@ -7,13 +7,17 @@ import { alongOut } from "./headers"
 import { alongOutline, wiresTouching, type Context } from "./router"
 import { contains, HALF_CELL, isDiagonal, passesAlongItsRow, samePoint, segmentsMeet } from "./segment"
 
-const STEP = 2
-const HALF_TRACK = 3
 const BEND = 40
 const CROSSING = 60
 const BEND_ON_NAMES = 30
 const AMONG_SOCKETS = 80
 const ALONG_A_BODY = 200
+
+type Pace = { readonly step: number; readonly halfTrack: number; readonly contact: number; readonly backPastItsRow: number }
+
+const DIRECT: Pace = { step: 2, halfTrack: 3, contact: 0, backPastItsRow: AMONG_SOCKETS }
+const CLEAR_OF_CONTACTS: Pace = { step: 4, halfTrack: 0.5, contact: 240, backPastItsRow: 0 }
+
 const WINDOWS_CELLS = [8, 24]
 const MOST_STATES = 400_000
 const START = 4
@@ -36,7 +40,7 @@ class Track {
   private readonly bodies: readonly Body[]
   readonly columns: number
   readonly rows: number
-  private readonly context: Context
+  readonly context: Context
   private readonly wiring: Wiring
   private readonly ends: readonly HeaderEnd[]
   private readonly x: number
@@ -124,20 +128,42 @@ const turnsOnNames = (at: Point, { header }: HeaderEnd) => {
   return ahead > header.outerAt && ahead < header.clearAt
 }
 
-const stepsAmongSockets = (from: Point, to: Point, { header }: HeaderEnd) => {
-  if (!header) return false
+const amongSocketsPrice = (from: Point, to: Point, { header }: HeaderEnd, pace: Pace): number => {
+  if (!header) return 0
   const [before, after] = [alongOut(from, header.out), alongOut(to, header.out)]
   const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
   const across = (middle.x * header.across.x + middle.y * header.across.y) / GRID
-  if (before > header.outerAt || across <= header.from - 1 || across >= header.to + 1) return false
-  return after < before || (after === before && !Number.isInteger(before))
+  if (before > header.outerAt || across <= header.from - 1 || across >= header.to + 1) return 0
+  if (after < before) return pace.backPastItsRow
+  return after === before && !Number.isInteger(before) ? AMONG_SOCKETS : 0
 }
 
-const stepPrice = (at: Point, next: Point, turned: boolean, from: HeaderEnd, to: HeaderEnd) =>
-  STEP +
-  (isWholeCell(at.y === next.y ? next.y : next.x) ? 0 : HALF_TRACK) +
+const leavesOver = (at: Point, end: HeaderEnd): boolean => {
+  if (!end.header) return false
+  const { out, across, outerAt } = end.header
+  const aside = (at.x - end.at.x) * across.x + (at.y - end.at.y) * across.y
+  const ahead = alongOut(at, out)
+  return aside === 0 && ahead > alongOut(end.at, out) && ahead <= outerAt
+}
+
+const contactsAt = (context: Context, at: Point, from: HeaderEnd, to: HeaderEnd): number =>
+  leavesOver(at, from) || leavesOver(at, to) ? 0 : context.wiring.index.at(at).filter((pin) => pin.socket && !context.passable(pin)).length
+
+export function contactsPassed(context: Context, points: readonly Point[], from: HeaderEnd, to: HeaderEnd): number {
+  let passed = 0
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]]
+    const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / HALF_CELL
+    for (let k = i === 1 ? 1 : 0; k < steps; k++) passed += contactsAt(context, { x: a.x + ((b.x - a.x) / steps) * k, y: a.y + ((b.y - a.y) / steps) * k }, from, to)
+  }
+  return passed
+}
+
+const stepPrice = (at: Point, next: Point, turned: boolean, from: HeaderEnd, to: HeaderEnd, pace: Pace) =>
+  pace.step +
+  (isWholeCell(at.y === next.y ? next.y : next.x) ? 0 : pace.halfTrack) +
   (turned ? BEND + (turnsOnNames(at, from) || turnsOnNames(at, to) ? BEND_ON_NAMES : 0) : 0) +
-  (stepsAmongSockets(at, next, from) || stepsAmongSockets(at, next, to) ? AMONG_SOCKETS : 0)
+  Math.max(amongSocketsPrice(at, next, from, pace), amongSocketsPrice(at, next, to, pace))
 
 class Queue {
   private readonly heap: { key: number; state: number; cost: number }[] = []
@@ -179,14 +205,14 @@ class Queue {
   }
 }
 
-function searched(track: Track, from: HeaderEnd, to: HeaderEnd): Point[] | null {
+function searched(track: Track, from: HeaderEnd, to: HeaderEnd, pace: Pace): Point[] | null {
   const start = track.cellOf(from.at)
   const goal = track.cellOf(to.at)
   if (start < 0 || goal < 0 || track.columns * track.rows * 5 > MOST_STATES) return null
   const costs = new Float64Array(track.columns * track.rows * 5).fill(Infinity)
   const parents = new Int32Array(costs.length).fill(-1)
   const queue = new Queue()
-  const rest = (p: Point) => ((Math.abs(p.x - to.at.x) + Math.abs(p.y - to.at.y)) / HALF_CELL) * STEP
+  const rest = (p: Point) => ((Math.abs(p.x - to.at.x) + Math.abs(p.y - to.at.y)) / HALF_CELL) * pace.step
   costs[start * 5 + START] = 0
   queue.push(rest(from.at), start * 5 + START, 0)
   while (queue.size) {
@@ -209,7 +235,7 @@ function searched(track: Track, from: HeaderEnd, to: HeaderEnd): Point[] | null 
       if (arrives && to.out && d.x * to.out.x + d.y * to.out.y > 0) continue
       const node = arrives ? null : track.node(nextCell, step)
       if (node?.blocked || !track.open(at, next)) continue
-      const total = cost + (track.hugs(at, next) ? ALONG_A_BODY : 0) + stepPrice(at, next, turned, from, to) + (node?.crossed ?? 0) * CROSSING
+      const total = cost + (track.hugs(at, next) ? ALONG_A_BODY : 0) + stepPrice(at, next, turned, from, to, pace) + (node?.crossed ?? 0) * CROSSING + (arrives || !pace.contact ? 0 : contactsAt(track.context, next, from, to) * pace.contact)
       const nextState = nextCell * 5 + step
       if (total >= costs[nextState]) continue
       costs[nextState] = total
@@ -256,11 +282,18 @@ export function boxedIn(context: Context, end: HeaderEnd, other: HeaderEnd): boo
 }
 
 const FAIR_DETOUR_CELLS = 8
+const FAIR_DETOUR_BENDS = 4
+
+const bendsIn = (points: readonly Point[]) => points.length - 2
 
 const spanOf = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 
-export const isALongWayRound = (points: readonly Point[]): boolean =>
-  points.slice(1).reduce((sum, p, i) => sum + spanOf(p, points[i]), 0) > spanOf(points[0], points[points.length - 1]) + FAIR_DETOUR_CELLS * GRID
+const lengthOf = (points: readonly Point[]) => points.slice(1).reduce((sum, p, i) => sum + spanOf(p, points[i]), 0)
+
+export const isALongWayRound = (points: readonly Point[]): boolean => lengthOf(points) > spanOf(points[0], points[points.length - 1]) + FAIR_DETOUR_CELLS * GRID
+
+export const isAFairDetour = (points: readonly Point[], direct: readonly Point[]): boolean =>
+  lengthOf(points) <= lengthOf(direct) + FAIR_DETOUR_CELLS * GRID && bendsIn(points) <= Math.max(bendsIn(direct), FAIR_DETOUR_BENDS)
 
 export function priceOf(context: Context, points: readonly Point[], from: HeaderEnd, to: HeaderEnd): number {
   let price = 0
@@ -270,7 +303,7 @@ export function priceOf(context: Context, points: readonly Point[], from: Header
     const d = { x: (b.x - a.x) / steps, y: (b.y - a.y) / steps }
     for (let k = 0; k < steps; k++) {
       const at = { x: a.x + d.x * k, y: a.y + d.y * k }
-      price += stepPrice(at, { x: at.x + d.x, y: at.y + d.y }, k === 0 && i > 1, from, to)
+      price += stepPrice(at, { x: at.x + d.x, y: at.y + d.y }, k === 0 && i > 1, from, to, DIRECT)
       if (k > 0) price += wiresTouching(context, at).length * CROSSING
     }
   }
@@ -287,12 +320,12 @@ function bendsOf(track: Track, parents: Int32Array, last: number): Point[] {
   return points.reverse()
 }
 
-export function routeOnHalfCells(context: Context, from: HeaderEnd, to: HeaderEnd): Point[] | null {
+export function routeOnHalfCells(context: Context, from: HeaderEnd, to: HeaderEnd, clearOfContacts = false): Point[] | null {
   for (const cells of WINDOWS_CELLS) {
     const low = (a: number, b: number) => Math.floor(Math.min(a, b) / GRID) * GRID - cells * GRID
     const high = (a: number, b: number) => Math.ceil(Math.max(a, b) / GRID) * GRID + cells * GRID
     const track = new Track(context, [from, to], low(from.at.x, to.at.x), low(from.at.y, to.at.y), high(from.at.x, to.at.x), high(from.at.y, to.at.y))
-    const found = searched(track, from, to)
+    const found = searched(track, from, to, clearOfContacts ? CLEAR_OF_CONTACTS : DIRECT)
     if (found) return found
   }
   return null
