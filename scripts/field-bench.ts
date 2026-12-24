@@ -544,17 +544,23 @@ async function checkCanvasBand(page: Page, doc: Schematic) {
 }
 
 async function checkThemeSwap(page: Page) {
-  const shot = () => page.evaluate(() => (document.querySelector("[data-slot=field-text]") as HTMLCanvasElement | null)?.toDataURL().length ?? 0)
-  const drawn = await shot()
-  check("the pin names are on a canvas", drawn > 0, `${drawn} bytes`)
+  const names = () => page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("[data-slot=field-text]")
+    const pixels = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data
+    if (canvas && pixels?.some((value) => value !== 0)) return { where: "canvas", look: canvas.toDataURL() }
+    const inks = [...document.querySelectorAll("[data-slot=component] text")].map((text) => getComputedStyle(text).fill)
+    return { where: inks.length ? "boards" : "nowhere", look: [...new Set(inks)].sort().join(" ") }
+  })
+  const drawn = await names()
+  check("the pin names are drawn", drawn.where !== "nowhere", drawn.where)
   await page.evaluate(() => document.documentElement.classList.add("dark"))
   await page.waitForTimeout(900)
-  const dark = await shot()
-  check("switching to dark redraws them", dark !== drawn, `${drawn} → ${dark} bytes`)
+  const dark = await names()
+  check("switching to dark recolours them", dark.where === drawn.where && dark.look !== drawn.look, dark.where)
   await page.evaluate(() => document.documentElement.classList.remove("dark"))
   await page.waitForTimeout(900)
-  const back = await shot()
-  check("and switching back redraws them again", back !== dark, `${dark} → ${back} bytes`)
+  const back = await names()
+  check("and switching back restores them", back.look === drawn.look, back.where)
 }
 
 type ExtraChecks = { repeatedDrag?: boolean; canvasBand?: boolean; themeSwap?: boolean }
