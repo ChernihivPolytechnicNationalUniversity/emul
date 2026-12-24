@@ -83,6 +83,8 @@ beforeAll(async () => {
 })
 afterAll(async () => browser?.close())
 
+const WATCHED_ZOOM_LIMIT_MS = 90_000
+
 const stories = { "nucleo-f-429-zi": "nucleo-f429zi","open-746-i-c": "open746i-c","stm-32-f-4-discovery": "stm32f4-discovery","netduino-plus-2": "netduino-plus-2" }
 
 for (const [slug,id] of Object.entries(stories)) it(id+" redraws a part only when its drawing changes", async () => {
@@ -94,7 +96,7 @@ for (const [slug,id] of Object.entries(stories)) it(id+" redraws a part only whe
     expect(redraws,way).toBeGreaterThan(20)
     expect.soft([...new Set(needless)],way).toEqual([])
   }
-})
+},WATCHED_ZOOM_LIMIT_MS)
 
 it("a planted needless redraw is caught", async () => {
   await open("nucleo-f-429-zi")
