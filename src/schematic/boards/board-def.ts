@@ -46,7 +46,7 @@ export type BoardSpec = Pick<ComponentDef, typeof electricalKeys[number]> & {
   soon?: string[]
 }
 
-const specKeys: ReadonlySet<string> = new Set<keyof BoardSpec>([...electricalKeys,"board","headers","pins","parts","soon"])
+const specKeys: ReadonlySet<PropertyKey> = new Set<keyof BoardSpec>([...electricalKeys,"board","headers","pins","parts","soon"])
 
 export const vertical = (...rows: Footprint["rows"]): Footprint => ({ orientation: "Vertical", rows })
 export const horizontal = (...rows: Footprint["rows"]): Footprint => ({ orientation: "Horizontal", rows })
@@ -297,8 +297,8 @@ function printedNumbers(layout: BoardLayout, { pins }: BoardSpec) {
 
 export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
   if (!cameFromReader(layout)) throw Error("The layout of "+spec.id+" must come from readLayout, unchanged")
-  const stated = Object.keys(spec).find(key => !specKeys.has(key))
-  if (stated) throw Error(`${spec.id} may not state its ${stated}: what the field draws of a board comes from its layout`)
+  const stated = Reflect.ownKeys(spec).find(key => !specKeys.has(key))
+  if (stated !== undefined) throw Error(`${spec.id} may not state its ${String(stated) || '""'}: what the field draws of a board comes from its layout`)
   const { headers, soon: _soon, board, ...electrical } = spec
   if (electrical.category === "boards" && !board) throw Error(spec.id+" needs its board card")
   const placed = { ...electrical, ...placeBoard(layout,spec), body: [], assembly: { headers: padsOf(spec,headers), ...printedNumbers(layout,spec) } }

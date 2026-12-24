@@ -130,6 +130,6 @@ describe("the start of the page", () => {
     const seen = loadedFrom("src/main")
     for (const file of ["src/App.tsx", "src/components/field/board/BoardFace.tsx", "src/schematic/registry.ts"]) expect(seen).toContain(file)
     expect([...seen].filter((f) => definesParts(f) || laysOut(f)).sort()).toEqual([])
-    for (const catalogue of ["model", "layouts", "module-layouts", "pin-header-catalogue"]) expect.soft(seen, catalogue).not.toContain(`src/schematic/boards/${catalogue}.ts`)
+    for (const catalogue of ["model", "board-def", "layouts", "module-layouts", "pin-header-catalogue"]) expect.soft(seen, catalogue).not.toContain(`src/schematic/boards/${catalogue}.ts`)
   })
 })

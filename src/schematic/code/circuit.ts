@@ -2,6 +2,7 @@ import { getMeta, need, withLibrary } from "../registry"
 import type { HdlModule } from "../types"
 import { pinPoint } from "../geometry"
 import { type Cell, type CheckedDesign, type Design, type DesignLink, type DesignPart, type DesignPort, type End, type LinkKind, type NodeEnd, type PinEnd, type PortKind, isNode } from "./design"
+import { type Name, Names } from "./names"
 import type { PartPins } from "./part-pins.gen"
 import { pinNames, sharedBy } from "./pin-names"
 import { readDesign } from "./rules"
@@ -61,53 +62,20 @@ function railName(volts: number): string {
 
 type Draft = { -readonly [K in keyof Omit<Design, "version" | "name" | "library">]: Design[K][number][] }
 
-class NameGivenLater extends Error {}
+const standing = new WeakMap<End, { readonly at: Cell; readonly part?: DesignPart }>()
 
-const MOST_RESTARTS = 100
-
-class Designators {
-  private readonly late = new Map<number, string>()
-  private readonly given = new Set<string>()
-  private readonly automatic = new Set<string>()
-  private givenSoFar = 0
-  private restarts = 0
-
-  startAgain() {
-    this.given.clear()
-    this.automatic.clear()
-    this.givenSoFar = 0
-    for (const name of this.late.values()) this.given.add(name)
-  }
-
-  give(name: string) {
-    const nth = this.givenSoFar++
-    if (this.automatic.has(name) && this.restarts < MOST_RESTARTS) {
-      this.restarts++
-      this.late.set(nth, name)
-      throw new NameGivenLater(name)
-    }
-    this.given.add(name)
-    return name
-  }
-
-  take(name: string) {
-    if (this.given.has(name)) return false
-    this.automatic.add(name)
-    return true
-  }
-}
+const place = ([x, y]: Cell) => `at (${x}, ${y})`
 
 export class Circuit {
   private readonly draft: Draft
-  private readonly names: Designators
-  private readonly path: string
+  private readonly names: Names
+  private readonly within?: Name
   private readonly origin: Cell
-  private readonly counts = new Map<string, number>()
 
-  constructor(draft: Draft, names: Designators, path = "", origin: Cell = [0, 0]) {
+  constructor(draft: Draft, names: Names, within?: Name, origin: Cell = [0, 0]) {
     this.draft = draft
     this.names = names
-    this.path = path
+    this.within = within
     this.origin = origin
   }
 
@@ -115,26 +83,26 @@ export class Circuit {
 
   private outside = ([x, y]: Cell): Cell => [x - this.origin[0], y - this.origin[1]]
 
-  private numbered(prefix: string) {
-    let next = this.counts.get(prefix) ?? 0
-    let name
-    do name = `${this.path}${prefix}${++next}`
-    while (!this.names.take(name))
-    this.counts.set(prefix, next)
-    return name
+  private name(given: string | undefined, prefix: string, what: string): Name {
+    return this.names.name({ within: this.within, given, prefix, what, hint: "give it a ref to use the name before that" })
   }
 
   part<D extends PartName | (string & {})>(def: D, { ref, at, labels, ...placement }: Placement): Part<D> {
-    const name = ref === undefined ? this.numbered(getMeta(def)?.prefix ?? def) : this.names.give(this.path + ref)
+    const name = this.name(ref, getMeta(def)?.prefix ?? def, `${def} ${place(at)}`)
     const shifted = labels && Object.fromEntries(Object.entries(labels).map(([key, [x, y, anchor]]) => [key, anchor ? [...this.inside([x, y]), anchor] : this.inside([x, y])]))
-    this.draft.parts.push({ ref: name, def, at: this.inside(at), ...placement, ...(shifted && { labels: shifted }) })
+    const part: DesignPart = { get ref() { return name.text }, def, at: this.inside(at), ...placement, ...(shifted && { labels: shifted }) }
+    this.draft.parts.push(part)
     const pin = (wanted: string): PinEnd => {
       const id = pinNames(need(def)).get(wanted)
-      if (id !== undefined) return { part: name, pin: id }
+      if (id !== undefined) {
+        const end: PinEnd = { get part() { return name.text }, pin: id }
+        standing.set(end, { at: part.at, part })
+        return end
+      }
       const several = sharedBy(need(def), wanted)
-      throw new Error(several.length ? `${name}: "${wanted}" is printed on ${several.length} pins, name one of ${several.join(", ")}` : `${name} has no pin "${wanted}"`)
+      throw new Error(several.length ? `${name.label}: "${wanted}" is printed on ${several.length} pins, name one of ${several.join(", ")}` : `${name.label} has no pin "${wanted}"`)
     }
-    return { ref: name, def, pin, numbered: (prefix, count) => Array.from({ length: count }, (_, i) => pin(`${prefix}${i + 1}`)) }
+    return { get ref() { return name.text }, def, pin, numbered: (prefix, count) => Array.from({ length: count }, (_, i) => pin(`${prefix}${i + 1}`)) }
   }
 
   ground(x: number, y: number): PinEnd {
@@ -147,15 +115,20 @@ export class Circuit {
   }
 
   node(x: number, y: number): NodeEnd {
-    const id = this.numbered("N")
-    this.draft.nodes.push({ id, at: this.inside([x, y]) })
-    return { node: id }
+    const name = this.names.name({ within: this.within, prefix: "N", what: `node ${place([x, y])}` })
+    const at = this.inside([x, y])
+    this.draft.nodes.push({ get id() { return name.text }, at })
+    const end: NodeEnd = { get node() { return name.text } }
+    standing.set(end, { at })
+    return end
   }
 
   cell(end: End): Cell {
-    if (isNode(end)) return this.outside(this.draft.nodes.find(({ id }) => id === end.node)!.at)
-    const { def, at: [x, y], rotation, mirror } = this.draft.parts.find(({ ref }) => ref === end.part)!
-    const at = pinPoint({ id: end.part, def, x, y, rotation, mirror }, end.pin, 1)!
+    const found = standing.get(end)
+    if (!found) throw new Error("c.cell takes a pin or a node that this circuit returned")
+    if (isNode(end) || !found.part) return this.outside(found.at)
+    const { def, at: [x, y], rotation, mirror } = found.part
+    const at = pinPoint({ id: "", def, x, y, rotation, mirror }, end.pin, 1)!
     return this.outside([at.x, at.y])
   }
 
@@ -195,7 +168,8 @@ export class Circuit {
   }
 
   net(name: string, ...ends: End[]) {
-    this.draft.nets.push({ name: this.path + name, ends })
+    const { within } = this
+    this.draft.nets.push({ get name() { return within ? `${within.text}.${name}` : name }, ends })
   }
 
   free(...pins: PinEnd[]) {
@@ -203,26 +177,18 @@ export class Circuit {
   }
 
   use<P extends string, S extends Readonly<Record<string, string | number | boolean>>>(used: Module<P, S>, { ref, at, settings }: { ref?: string; at: Cell; settings?: Partial<S> }): Ports<P> {
-    const name = ref === undefined ? this.numbered(used.name) : this.names.give(this.path + ref)
-    const ends = used.build(new Circuit(this.draft, this.names, `${name}.`, this.inside(at)), { ...used.settings, ...settings })
+    const name = this.name(ref, used.name, `module ${used.name} ${place(at)}`)
+    const ends = used.build(new Circuit(this.draft, this.names, name, this.inside(at)), { ...used.settings, ...settings })
     const ports = Object.fromEntries((Object.keys(used.ports) as P[]).map((key): [string, DesignPort] => [key, { ...used.ports[key], end: ends[key] }]))
-    this.draft.modules.push({ ref: name, module: used.name, ports })
+    this.draft.modules.push({ get ref() { return name.text }, module: used.name, ports })
     return ends
   }
 }
 
 export function circuit(name: string, build: (circuit: Circuit) => void, library?: readonly HdlModule[]): CheckedDesign {
-  const names = new Designators()
-  for (;;) {
-    const draft: Draft = { parts: [], nodes: [], links: [], nets: [], free: [], modules: [] }
-    names.startAgain()
-    try {
-      withLibrary(library as Parameters<typeof withLibrary>[0], () => build(new Circuit(draft, names)))
-    } catch (e) {
-      if (e instanceof NameGivenLater) continue
-      throw e
-    }
-    return readDesign({ version: 1, name, ...draft, ...(library && { library }) })
-  }
+  const draft: Draft = { parts: [], nodes: [], links: [], nets: [], free: [], modules: [] }
+  const names = new Names()
+  withLibrary(library as Parameters<typeof withLibrary>[0], () => build(new Circuit(draft, names)))
+  names.finish()
+  return readDesign({ version: 1, name, ...draft, ...(library && { library }) })
 }
-

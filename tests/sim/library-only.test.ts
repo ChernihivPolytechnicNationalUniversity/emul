@@ -222,8 +222,16 @@ describe("a board or a module comes from a registered layout", () => {
     ["a size",{ width: 9 }],
     ["header pads of its own",{ assembly: { headers: {} } }],
     ["a drawing nobody has thought of yet",{ hologram: true }],
+    ["a field without a name",{ "": 0 }],
+    ["a field under a symbol",{ [Symbol("art")]: 0 }],
   ])("nor given %s in the specification it is built from",(_,extra) => {
-    expect(() => make(undefined,{ ...boardSpecOf(nano)!,...extra } as BoardSpec)).toThrow(new RegExp(`arduino-nano may not state its ${Object.keys(extra)[0]}`))
+    const [key] = Reflect.ownKeys(extra)
+    expect(() => make(undefined,{ ...boardSpecOf(nano)!,...extra } as BoardSpec)).toThrow(`arduino-nano may not state its ${key === "" ? '""' : String(key)}:`)
+    expect(() => make(undefined,{ ...boardSpecOf(nano)!,...extra,ic: getDef("atmega328p")!.ic } as BoardSpec)).toThrow("arduino-nano may not state its")
+  })
+
+  it.each<[string,PropertyKey]>([["without a name",""],["under a symbol",Symbol("art")]])("nor given a field %s once it is built",(_,key) => {
+    expect(() => admitDef({ ...make(),[key]: 0,ic: getDef("atmega328p")!.ic } as ComponentDef)).toThrow(/boardDef/)
   })
 
   it("while a datasheet may be attached later, and no other key", () => {

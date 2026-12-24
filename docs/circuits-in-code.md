@@ -35,7 +35,8 @@ Positions are whole cells. `at` is the part's top left corner, as in the saved d
 
 | Call | Use |
 |---|---|
-| `c.part(id, { at, … })` | Places a part. `ref` names it, otherwise it takes the next free designator, passing over every name given in the circuit, before it or after. To find those names `circuit()` may run its function more than once, so the function only describes the circuit. `rotation`, `mirror`, `props`, `states` and `labels` are those of the document |
+| `c.part(id, { at, … })` | Places a part. `ref` names it, otherwise it takes the next free designator, passing over every name given in the circuit, before it or after. `rotation`, `mirror`, `props`, `states` and `labels` are those of the document |
+| `part.ref` | The name of the part. Readable during the build only if it was given, for a part in a module only if the module's was given too |
 | `part.pin(name)` | A pin by its id, its printed name or its MCU pin. A name printed on several pins is refused, with the ids to choose from |
 | `part.numbered(prefix, count)` | The pins `prefix1` to `prefixN` |
 | `c.ground(x, y)`, `c.supply(x, y, volts)` | The symbol whose pin stands at the cell |
@@ -51,7 +52,9 @@ Positions are whole cells. `at` is the part's top left corner, as in the saved d
 
 Leave a board pin with `{ x }` or `{ y }` rather than a cell. The wire then starts in line with its pin, wherever the board's layout puts it. Dock a part onto a connector through `c.cell`, as `standWithScreen` does.
 
-Parts load on demand, so `circuit()` runs inside a function, never while a module loads. `example()` does this.
+`circuit()` runs its function once and hands out the automatic names afterwards, in the order the parts, nodes and modules were placed. No automatic name repeats another name in the circuit, one given inside a module included. Until then an automatic name is not known, and reading it is an error that says which part to name. A pin or a node goes to `c.wire`, `c.net`, `c.free` and `c.cell` as it was returned, never as a copy. `c.cell` takes only what the circuit returned.
+
+Parts load on demand, so `circuit()` runs inside a function, never while a module loads. `example()` does this. `withDefs` starts that function over when a part it needs has still to load, so take no input from outside that can be read only once.
 
 ## Write a module
 

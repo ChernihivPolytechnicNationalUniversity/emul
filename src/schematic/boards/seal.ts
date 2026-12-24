@@ -16,10 +16,10 @@ function freezeDeep(value: unknown) {
   Object.values(value).forEach(freezeDeep)
 }
 
-const attachedLater: ReadonlySet<string> = new Set<keyof ComponentDef>(["datasheet"])
+const attachedLater: ReadonlySet<PropertyKey> = new Set<keyof ComponentDef>(["datasheet"])
 
 const changedKey = (def: ComponentDef, sealed: ComponentDef) =>
-  [...new Set([...Object.keys(sealed),...Object.keys(def)])].find(key => !attachedLater.has(key) && def[key as keyof ComponentDef] !== sealed[key as keyof ComponentDef])
+  [...new Set([...Reflect.ownKeys(sealed),...Reflect.ownKeys(def)])].find(key => !attachedLater.has(key) && def[key as keyof ComponentDef] !== sealed[key as keyof ComponentDef])
 
 export function sealBoard(def: Omit<ComponentDef, "board"> & { assembly: PlacedAssembly }, card: BoardCard | undefined, layout: BoardLayout, spec: BoardSpec, reach: NameReach): ComponentDef {
   const placed: ComponentDef = card ? { ...def, board: { ...card } as PlacedBoard } : { ...def }
@@ -47,6 +47,6 @@ export function admitDef(def: ComponentDef): ComponentDef {
   }
   const seal = sealOf(def)
   const changed = seal ? changedKey(def,seal.def) : "board"
-  if (changed) throw Error(`${def.id} must come from boardDef: its ${changed} did not`)
+  if (changed !== undefined) throw Error(`${def.id} must come from boardDef: its ${String(changed) || '""'} did not`)
   return def
 }

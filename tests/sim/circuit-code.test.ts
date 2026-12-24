@@ -138,7 +138,7 @@ describe("pins by name", () => {
     const grounds = need("arduino-uno").pins.filter((p) => p.label === "GND").map((p) => p.id)
     expect(grounds.length).toBeGreaterThan(1)
     circuit("names", (c) => {
-      const uno = c.part("arduino-uno", { at: [0, 0] })
+      const uno = c.part("arduino-uno", { ref: "U1", at: [0, 0] })
       expect(uno.pin(grounds[0] as never)).toEqual({ part: uno.ref, pin: grounds[0] })
       expect(() => uno.pin("GND" as never)).toThrow(`name one of ${grounds.join(", ")}`)
       expect(() => uno.pin("D99" as never)).toThrow('has no pin "D99"')
@@ -231,9 +231,98 @@ describe("a part without a name takes the next free designator", () => {
     expect(design.parts.map((p) => p.ref)).toEqual(["pair2.R2", "pair2.R1", "pair2.R3", "pair2.R4", "pair1", "pair2.N1"])
   })
 
-  it("while a name given twice, or copied from an automatic one, is still refused", () => {
+  it("while a name given twice is still refused", () => {
     expect(() => refs((c) => { loose(c, 0, "R1"); loose(c, 1, "R1") })).toThrow("R1: is used twice [duplicate-name]")
-    expect(() => refs((c) => { loose(c, 1, loose(c, 0).ref) })).toThrow("is used twice [duplicate-name]")
+  })
+
+  const holding = (name: string, inside: (c: Circuit) => void) => module({
+    name, settings: {}, ports: { end: port.optional(port.signal) },
+    build(c) {
+      inside(c)
+      const r = c.part("resistor", { ref: "own", at: [20, 0] })
+      c.free(r.pin("2"))
+      return { end: r.pin("1") }
+    },
+  })
+  const linked = (c: Circuit, used: ReturnType<typeof holding>, at: number, ref?: string) => {
+    const { end } = c.use(used, { at: [40, at * 8], ...(ref && { ref }) })
+    const r = c.part("resistor", { ref: `to ${at}`, at: [70, at * 8] })
+    c.wire(end, r.pin("1"))
+    c.free(r.pin("2"))
+  }
+  const names = ({ parts, modules }: Design) => [...modules, ...parts].map((p) => p.ref)
+
+  it("past a module whose own name reads the same", () => {
+    const design = circuit("names", (c) => {
+      linked(c, holding("R1", () => {}), 0)
+      for (let i = 0; i < 12; i++) loose(c, i)
+    })
+    expect(design.modules.map((m) => m.ref)).toEqual(["R11"])
+    expect(design.parts.filter((p) => /^R\d+$/.test(p.ref)).map((p) => p.ref)).toEqual(["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R12", "R13"])
+  })
+
+  it("running the function that describes the circuit once, so a list it uses up is used once", () => {
+    const wanted = [undefined, "R1", "R9"].values()
+    let runs = 0
+    expect(refs((c) => {
+      runs++
+      let at = 0
+      for (const ref of wanted) loose(c, at++, ref)
+    })).toEqual(["R2", "R1", "R9"])
+    expect(runs).toBe(1)
+  })
+
+  it("in as many modules as there are, building each once", () => {
+    let built = 0
+    const pair = holding("pair", (c) => {
+      built++
+      loose(c, 0)
+      loose(c, 1, "R1")
+    })
+    const design = circuit("names", (c) => { for (let i = 0; i < 300; i++) linked(c, pair, i) })
+    expect(built).toBe(300)
+    expect(names(design)).toEqual(expect.arrayContaining(["pair300", "pair300.R1", "pair300.R2"]))
+  })
+
+  it("without passing over a name that nothing in the finished circuit has", () => {
+    const design = circuit("names", (c) => {
+      linked(c, holding("X1.R", () => {}), 0)
+      linked(c, holding("X", (c) => { loose(c, 0, "R1") }), 1)
+      loose(c, 30, "X1")
+    })
+    expect(design.modules.map((m) => m.ref)).toEqual(["X1.R1", "X2"])
+    expect(names(design)).toContain("X2.R1")
+  })
+
+  it("for a module, so that no name given inside it is taken already", () => {
+    const design = circuit("names", (c) => {
+      linked(c, holding("X1.R", () => {}), 0)
+      linked(c, holding("X", (c) => { loose(c, 0, "R1") }), 1)
+    })
+    expect(design.modules.map((m) => m.ref)).toEqual(["X1.R1", "X2"])
+  })
+
+  it("which is known once the circuit is finished, and never before", () => {
+    const later = (what: string) => `the ${what} gets its name when the circuit is finished: give it a ref to use the name before that`
+    let kept!: { ref: string }
+    circuit("names", (c) => {
+      kept = loose(c, 0)
+      expect(() => kept.ref).toThrow(later("resistor at (0, 0)"))
+      expect(loose(c, 1, "R1").ref).toBe("R1")
+      const [a, b] = [c.part("resistor", { at: [10, 0] }), c.part("resistor", { at: [10, 4] })]
+      const node = c.node(8, 3)
+      expect(() => node.node).toThrow("the node at (8, 3) gets its name when the circuit is finished")
+      expect(() => a.pin("1").part).toThrow(later("resistor at (10, 0)"))
+      expect(() => a.pin("3" as never)).toThrow('the resistor at (10, 0) has no pin "3"')
+      c.chain(a.pin("1"), node, b.pin("1"))
+      c.free(a.pin("2"), b.pin("2"))
+      linked(c, holding("block", (c) => {
+        const inside = loose(c, 0, "R7")
+        expect(() => inside.ref).toThrow(later("module block at (40, 16)"))
+      }), 2)
+      linked(c, holding("block", (c) => { expect(loose(c, 0, "R7").ref).toBe("known.R7") }), 3, "known")
+    })
+    expect(kept.ref).toBe("R2")
   })
 })
 
@@ -365,7 +454,7 @@ describe("writing a circuit", () => {
 
   it("gives a run of numbered pins, each checked", () => {
     circuit("row", (c) => {
-      const board = c.part("open746i-c", { at: [0, 0] })
+      const board = c.part("open746i-c", { ref: "U1", at: [0, 0] })
       expect(board.numbered("P15-", 3)).toEqual([1, 2, 3].map((n) => ({ part: "U1", pin: `P15-${n}` })))
       expect(() => board.numbered("P15-", 41)).toThrow('U1 has no pin "P15-41"')
     })

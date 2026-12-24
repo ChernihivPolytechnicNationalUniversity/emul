@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent } from "react"
 import { flushSync } from "react-dom"
-import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { boardLayoutOf } from "@/schematic/boards/seal"
 import { isWired } from "@/schematic/boards/controls"
 import { partBoxes } from "@/schematic/boards/focus"
 import { inFrame } from "@/schematic/boards/layout"
