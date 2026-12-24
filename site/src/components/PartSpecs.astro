@@ -58,7 +58,7 @@ const rows: [string, string | undefined][] = [
     <a class="zoom light:sl-hidden" href={dark!.src} data-pswp-width={dark!.width} data-pswp-height={dark!.height} data-track="docs-image-zoom" data-track-image={`part:${part.id}`}><Image src={dark!} alt={alt} widths={[720, 1440]} sizes="(min-width: 50rem) 44rem, 100vw" quality={95} loading="lazy" /></a>
     {board?.photo && (
       <figcaption class="real-photo">
-        <img src={appUrl(`/boards/${board.photo}`)} alt={t.altPhoto(title)} width="192" height="128" loading="lazy" />
+        <img src={`/boards/${board.photo}`} alt={t.altPhoto(title)} width="192" height="128" loading="lazy" />
         <span>{t.realBoard}</span>
       </figcaption>
     )}
