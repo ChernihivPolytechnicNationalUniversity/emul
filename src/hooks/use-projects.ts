@@ -151,6 +151,8 @@ async function saveTextToFile(name: string, text: string): Promise<boolean> {
   }
 }
 
+const NOT_WRITTEN_YET = ""
+
 const settledAtOnce = () => Promise.resolve()
 
 export function useProjects(load: (doc: Schematic) => void, landing?: Landing, fieldSettled: () => Promise<void> = settledAtOnce, fieldIsShared: () => boolean = () => false): Projects {
@@ -165,6 +167,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
   const saved = React.useRef<string | null>(null)
   const asLoaded = React.useRef<string | null>(null)
   const lastAsked = React.useRef(0)
+  const beingDeleted = React.useRef<{ id: string } | null>(null)
   const visitedOriginal = React.useRef<string | undefined>(undefined)
   const pending = React.useRef<Schematic | null>(null)
   const saving = React.useRef<Promise<unknown>>(Promise.resolve())
@@ -216,7 +219,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     const mine: ProjectMeta = { ...own, id: newProjectId(), name: uniqueName(`${m.name} copy`, await listed()), created: now, at: now, thumb: thumbnail(doc) }
     if (project) project.id = mine.id
     if (onScreen.current === project) {
-      saved.current = null
+      saved.current = NOT_WRITTEN_YET
       asLoaded.current = null
       show(mine, false)
     }
@@ -237,7 +240,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     let written: ProjectMeta
     try {
       const text = schematicText(doc)
-      if (text === saved.current || text === asLoaded.current || (!wasStored && holdsNothing(doc))) {
+      if (text === saved.current || text === asLoaded.current || (!wasStored && saved.current !== NOT_WRITTEN_YET && holdsNothing(doc))) {
         pending.current = null
         return true
       }
@@ -389,6 +392,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
   }
 
   const open = useEvent(async (id: string) => {
+    if (beingDeleted.current?.id === id && onScreen.current === beingDeleted.current) return
     const asked = ++lastAsked.current
     if (meta.current?.id === id) return
     if (!(await savedOrLetGo())) return
@@ -480,6 +484,15 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
 
   const remove = useEvent(async (id: string, first?: () => Promise<void>) => {
     const project = projectAskedFor(id)
+    beingDeleted.current = project
+    try {
+      await removed(project, first)
+    } finally {
+      if (beingDeleted.current === project) beingDeleted.current = null
+    }
+  })
+
+  const removed = async (project: { id: string }, first?: () => Promise<void>) => {
     const isCurrent = onScreen.current === project
     const asked = isCurrent ? ++lastAsked.current : lastAsked.current
     if (isCurrent) await first?.()
@@ -502,7 +515,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
       description: deleted.originals.length ? "The version from before the update went with it." : undefined,
       action: { label: "Undo", onClick: () => void putBack(deleted) },
     })
-  })
+  }
 
   const restore = useEvent(async (original: Original) => {
     try {

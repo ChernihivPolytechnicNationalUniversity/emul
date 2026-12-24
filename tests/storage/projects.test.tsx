@@ -273,6 +273,32 @@ it("Delete is of the project that was on the screen when it was asked for, thoug
   expect(await storedText(id)).toBe(currentText("47k"))
 })
 
+it("a project that is being deleted, asked for again meanwhile, does not stay on the screen", async () => {
+  const [a, b] = [savedProject("A", currentText()), savedProject("B", currentText("47k"))]
+  await releasedStorage([a, b], idOf(a))
+  const page = await visitPage()
+  await page.projects.remove(idOf(a), () => page.projects.open(idOf(a)))
+  await vi.waitFor(() => expect(nameOf(page)).toBe("B"), 3000)
+  page.edit("33k")
+  await vi.waitFor(async () => expect(await storedText(idOf(b))).toContain("33k"), 3000)
+  expect((await storage.listProjects()).map((p) => p.name)).toEqual(["B"])
+})
+
+it("a drawing cleared in a tab that is behind is stored as its own project once there is room", async () => {
+  const project = savedProject("Lab", currentText())
+  await releasedStorage([project], idOf(project))
+  const page = await visitPage()
+  await storage.writeProject({ ...project.meta, at: 5000 }, currentText("47k"), { over: 1000 })
+  nothingMoreIsStored()
+  page.projects.onChange({ ...page.doc!, objects: [], wires: [], parts: {} })
+  await vi.waitFor(() => expect(nameOf(page)).toBe("Lab copy"), 3000)
+  await pause(AUTOSAVE_MS)
+  vi.restoreAllMocks()
+  expect((await page.projects.read(page.projects.current!.id))!.doc.objects).toEqual([])
+  expect((await storage.listProjects()).map((p) => p.name).sort()).toEqual(["Lab", "Lab copy"])
+  expect(await storedText(idOf(project))).toBe(currentText("47k"))
+})
+
 it("Rename in a tab that is behind names what is on its screen, not the other tab's project", async () => {
   const { page, id } = await behindAnotherTab()
   await page.projects.rename(id, "Mine")
