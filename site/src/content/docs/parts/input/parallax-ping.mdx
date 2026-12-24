@@ -2,7 +2,7 @@
 title: "PING))) ultrasonic sensor"
 description: "The Parallax PING))) ultrasonic range finder in εmul: one signal pin that carries both the trigger and the echo, the 750 µs hold-off, the 18.5 ms no-echo pulse, and where the model and the product guide differ."
 part: parallax-ping
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [ground, switch]
 ---
 
@@ -47,7 +47,7 @@ What is special here is the single wire. A measurement is a short conversation o
 
 The program does exactly this: output, pulse, input, time the next high pulse. The guide's BASIC Stamp example is `PULSOUT` followed by `PULSIN` on one pin, and its Propeller example sets the pin as output, pulses it, switches it to input and waits for it to go high and low again. If a pin is still an output when the echo arrives, host and sensor drive the wire against each other. The Propeller example puts a 1 kΩ [resistor](part:resistor) between the pin and SIG, and its revision note says the value was changed from 10 kΩ to 1 kΩ. A resistor limits what such a clash can draw: 5 V across 1 kΩ is 5 mA; across 25 Ω, the resistance of a pin in εmul, it would be 200 mA.
 
-The signal is a 5 V TTL pulse, and the guide says the same pin can talk to 5 V TTL or 3.3 V CMOS microcontrollers, so unlike the HC-SR04 no divider is needed on the answer.
+The signal is a 5 V TTL pulse. The guide says the same pin can talk to 5 V TTL or 3.3 V CMOS microcontrollers and asks for no divider. The echo is a 5 V pulse all the same, so check that a 3.3 V pin is 5 V tolerant.
 
 ## In the simulator
 
@@ -62,11 +62,11 @@ The module is a supply with its current draw and one digital pin with a timing m
 The inspector also shows the sound speed, the echo width for the current setting, the supply voltage, the number of measurements and the length of the last trigger.
 
 - **Trigger.** SIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when SIG falls after a high pulse of at least 2 µs. A shorter pulse is ignored and counted as *Short TRIG*; a source wired straight to SIG showed 1.5 µs ignored and 2 µs accepted.
-- **One wire.** The echo rises 750 µs after the trigger falls. The sensor takes the line low 200 µs before that and lets go of it 200 µs after the echo falls. A trigger edge that arrives while the sensor holds the line, or in those last 200 µs, is ignored without any counter. Between measurements SIG is an input.
+- **One wire.** The echo rises 750 µs after the trigger falls. The sensor takes the line low 200 µs before that and lets go of it 200 µs after the echo falls. From the end of the trigger until that moment the sensor ignores every other edge on SIG, and no counter shows it. Between measurements SIG is an input.
 - **Echo.** The echo stays high for $2d/c$. At 20 °C that is 58.22 µs per cm: 116 µs at 2 cm, 5822 µs at 100 cm, 17.47 ms at 300 cm. The width follows the air temperature: for 100 cm it is 6033 µs at 0 °C and 5626 µs at 40 °C.
-- **Nothing in range.** With *Obstacle in range* off, SIG rises after the same 750 µs but stays high for 18.5 ms, whatever the distance. The farthest echo, at 300 cm, is 17.47 ms, so a pulse longer than that means "nothing found". The distance is clamped to 2–300 cm and there is no blind zone, so "nothing" is always the obstacle switch.
+- **Nothing in range.** With *Obstacle in range* off, SIG rises after the same 750 µs but stays high for 18.5 ms, whatever the distance was; the *Distance* field is hidden while the obstacle is off. The farthest echo, at 300 cm, is 17.47 ms, so a pulse longer than that means "nothing found". The distance is clamped to 2–300 cm and there is no blind zone, so "nothing" is always the obstacle switch.
 - **Supply.** The module needs 4.5 V or more; below it does nothing and the inspector shows it off. It draws 2 mA idle and 30 mA from the trigger until the echo ends. A supply above 7 V, or a voltage above 7 V on SIG, breaks the part: the supply shorts, the pin opens.
-- **The source that never lets go.** A [pulse source](part:pulse-source) has no high-impedance state. Wired straight to SIG it wins: the line follows the source and the echo never appears, although the inspector counts the measurement. Through 1 kΩ the sensor wins and the line reaches about 4.9 V during the echo. The engine solves a network with a resistor in 20 µs steps, so a trigger shorter than 20 µs arrives stretched to 20 µs; to test the 2 µs minimum, wire the source straight to SIG.
+- **The source that never lets go.** A [pulse source](part:pulse-source) has no high-impedance state. Wired straight to SIG it wins: the line follows the source and the echo never appears, although the inspector counts the measurement. εmul shows no extra current for this clash; a real circuit would draw it. Through 1 kΩ the sensor wins and the line reaches about 4.9 V during the echo. The engine solves a network with a resistor in 20 µs steps, so a trigger shorter than 20 µs arrives stretched to 20 µs; to test the 2 µs minimum, wire the source straight to SIG.
 
 ### Model and datasheets
 
@@ -109,5 +109,5 @@ $$
 </Example>
 
 <Example id="parallax-ping-shared-line" title="Without the resistor the host drowns the echo">
-The first circuit again, but with R1 removed and G2 wired straight to SIG. The Logic tab, 20 ms across, shows a flat low line with only the trigger tick: the echo is gone. Select U1 and look at the inspector: *Measurements* counts up and the echo is 11 645 µs, so the sensor answered, but G2 keeps the wire at 0 V and the answer never appears. A real microcontroller pin would be turned into an input before the echo; a pulse source cannot, and in a real circuit two outputs at 5 V and 0 V would also fight. This is why the first lesson has the 1 kΩ: it is weak enough for the sensor to win, and the line reads about 4.9 V during the echo.
+The first circuit again, but with R1 removed and G2 wired straight to SIG. The Logic tab, 20 ms across, shows a flat low line with only the trigger tick: the echo is gone. Select U1 and look at the inspector: *Measurements* counts up and the echo is 11 645 µs, so the sensor answered, but G2 keeps the wire at 0 V and the answer never appears. A real microcontroller pin would be turned into an input before the echo; a pulse source cannot, and in a real circuit two outputs at 5 V and 0 V would also fight and draw a large current, which εmul does not show. This is why the first lesson has the 1 kΩ: it is weak enough for the sensor to win, and the line reads about 4.9 V during the echo.
 </Example>

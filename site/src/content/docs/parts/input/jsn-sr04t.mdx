@@ -2,7 +2,7 @@
 title: "JSN-SR04T waterproof sonar"
 description: "The JSN-SR04T waterproof ultrasonic range finder in εmul: the blind zone below 21 cm, the 600 cm range, the three modes it models, and where the model and the datasheets differ."
 part: jsn-sr04t
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [switch]
 ---
 
@@ -69,7 +69,7 @@ The inspector also shows the sound speed, the echo width, the supply voltage, th
 
 - **Trigger (mode 0).** Trig is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when it falls after a pulse of at least 10 µs. A shorter pulse is ignored and counted as *Short TRIG*; a trigger while Echo is still high is ignored and counted as *While busy*.
 - **Echo (mode 0).** Echo rises 450 µs after Trig falls and stays high for $2d/c$: 58.22 µs per cm at 20 °C, 5822 µs at 100 cm, 34.93 ms at 600 cm. It swings between [ground](part:ground) and the supply voltage and is low between measurements.
-- **Blind zone.** An obstacle nearer than 21 cm is treated as no obstacle at all. The inspector shows *Closer than the 21 cm blind zone*, and Echo does what it does when nothing is there. At exactly 21 cm the sensor still measures: 1.22 ms.
+- **Blind zone.** An obstacle nearer than 21 cm is treated as no obstacle at all. The *Echo* row of the inspector reads *39.6 ms · no echo*, its tooltip says *Closer than the 21 cm blind zone*, and Echo does what it does when nothing is there. At exactly 21 cm the sensor still measures: 1.22 ms.
 - **Nothing in range.** With *Obstacle in range* off, or in the blind zone, Echo rises after the same 450 µs and falls 40 ms after Trig fell, so the pulse is 39.55 ms long. The longest real echo, 600 cm, is 34.93 ms.
 - **Serial modes.** Frames are 9600 baud, 8 data bits, no parity, one stop bit. Echo idles high. At 100 cm the frame is FF 03 E8 EA; 0x03E8 is 1000 mm. Nearer than 21 cm, or with no obstacle, εmul sends a distance of 0: FF 00 00 FF.
 - **Temperature.** In mode 0 the width follows $c$: at 100 cm it is 6033 µs at 0 °C, 5822 µs at 20 °C and 5626 µs at 40 °C. In the serial modes the module converts time to millimetres with the 20 °C sound speed, so the same 100 cm reads 1036 mm at 0 °C and 966 mm at 40 °C.
@@ -110,7 +110,7 @@ $$
 </Example>
 
 <Example id="jsn-sr04t-blind-zone" title="Blind zone: an obstacle at 15 cm gives no echo">
-The same circuit, with the obstacle set to 15 cm and the Logic tab set to 100 ms across the screen, a line every 10 ms. A real obstacle is there, but nearer than 21 cm, so Echo stays high for 40 ms, four divisions: the pulse of "nothing found". Select U1: the inspector says *Closer than the 21 cm blind zone*. Set 25 cm and the pulse drops to 1.46 ms; set 21 cm and it is 1.22 ms. A program cannot tell "too close" from "nothing there", so a pulse over 34.9 ms, the longest echo of the range, should be read as no result, not as a distance.
+The same circuit, with the obstacle set to 15 cm and the Logic tab set to 100 ms across the screen, a line every 10 ms. A real obstacle is there, but nearer than 21 cm, so Echo stays high for 40 ms, four divisions: the pulse of "nothing found". Select U1: the *Echo* row of the inspector reads *39.6 ms · no echo*, and its tooltip says *Closer than the 21 cm blind zone*. Set 25 cm and the pulse drops to 1.46 ms; set 21 cm and it is 1.22 ms. A program cannot tell "too close" from "nothing there", so a pulse over 34.9 ms, the longest echo of the range, should be read as no result, not as a distance.
 
 $$
 t_{\text{max}} = \frac{2 \cdot 6\ \text{m}}{343.5\ \text{m/s}} \approx 34.9\ \text{ms} < 40\ \text{ms}
