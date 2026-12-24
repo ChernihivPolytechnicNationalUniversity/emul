@@ -2,7 +2,7 @@
 title: "WS2812E"
 description: "在 εmul 中比较 WS2812E 和 WS2812E-V5 的输入电平与时序。先点亮蓝色通道，再把红光和蓝光混成紫光，看看为什么平均电流相同。"
 part: ws2812e
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -39,7 +39,7 @@ WS2812E 把红、绿、蓝三个 [LED](part:led) 通道和控制器集成在一�
 | 静态电流 | 0.7 mA | 0.6 mA |
 | 单通道全亮电流 | 16 mA | 12.5 mA |
 
-**使用实物时要核对这批灯珠的数据手册。** V5 模型采用 2020 年版本的参数。[Worldsemi V1.5 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2812e-2.1.pdf#page=3)封面写的是 WS2812E-V5，第 3 页的页眉却是 [WS2812B](part:ws2812b)-V6。该页表格列出的静态电流为 0.3 mA，输入高电平最低为 $0.7 V_{\mathrm{DD}}$。按这个门限算，5 V 供电时需要 3.5 V，开发板的 3.3 V 输出达不到。直接连接前请先确认门限。
+**使用实物时要核对这批灯珠的数据手册。** V5 模型的电压、时序和电流取自 [2020 年 V1.0 数据手册](https://datasheet.lcsc.com/datasheet/pdf/95221045da86451e076c0bc0d6e62dd0.pdf?productCode=C2920042#page=2)第 2–3 页，其中静态电流标为低于 0.6 mA。[Worldsemi V1.5 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2812e-2.1.pdf#page=3)封面写的是 WS2812E-V5，第 3 页的页眉却是 [WS2812B](part:ws2812b)-V6。该页表格列出的静态电流为 0.3 mA，输入高电平最低为 $0.7 V_{\mathrm{DD}}$。按这个门限算，5 V 供电时需要 3.5 V，开发板的 3.3 V 输出达不到。直接连接前请先确认门限。
 
 在 *LEDs* 面板中，*Supply* 显示一个脉宽调制（PWM）周期内的平均电流，PWM 频率为 2 kHz。通道设为 255 时，整个周期都导通。设为 128 时，导通时间略多于半个周期。对于 V5 灯珠，把三个通道的设定值（0 到 255）代入下式，就能算出这个读数。
 

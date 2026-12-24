@@ -1,0 +1,8 @@
+{
+  "P5": ["3.3V","GND","I2S","I2S2","I2S3","I2S_CLK","I2S_MCK","I2S_SD","I2S_WS","NC","NC","SCL","SDA"],
+  "P9": ["3.3V","GND","NC","NC","SAI1","SAI1_A","SAI1_B","SAI1_FS","SAI1_MCLK","SAI1_SCK","SAI1_SD","SCL","SDA"],
+  "P10": ["3.3V","5V","5V","CLK","DATA0","DATA1","DATA2","DATA3","DATA4","DATA5","DATA6","DATA7","DIR","GND","NC","NC","NXT","OUT","STP","ULPI"],
+  "P11": ["1","2","3.3V","CLK","CRS","ETH","GND","MDC","MDIO","NC","REF","RXD0","RXD1","TXD0","TXD1","TXEN"],
+  "P12": ["3.3V","8BIT FMC","A16","A17","CE","D0","D1","D2","D3","D4","D5","D6","D7","GND","NC","NC","R/B","RE","WE"],
+  "P13": ["3.3V","D0","D1","D10","D11","D12","D13","D2","D3","D4","D5","D6","D7","D8","D9","DCMI","GND","HSYNC","PIXCLK","PWDN","RESET","SIOC","SIOD","VSYNC","XCLK"]
+}

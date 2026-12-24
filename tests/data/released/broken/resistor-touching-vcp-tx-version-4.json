@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"arduino-nano","x":0,"y":0,"props":{"ref":"U1"}},{"id":"R1","def":"resistor","x":24,"y":-96,"props":{"ref":"R1"},"rotation":90}],"wires":[],"parts":{},"version":4}

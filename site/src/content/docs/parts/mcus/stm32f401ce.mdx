@@ -2,7 +2,7 @@
 title: "STM32F401CE"
 description: "Read a voltage on PA0 with the STM32F401CE's 12-bit ADC. Try a single LED threshold, then use two thresholds to keep the light steady."
 part: stm32f401ce
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -88,20 +88,20 @@ The 10 kΩ [potentiometer](part:potentiometer) RV1 has pin 1 at 3.3 V and pin 2 
 
 | Position | PV1 | ADC code | LED1 |
 | --- | --- | --- | --- |
-| 0.30 | 2.309 V | 2866 | On |
+| 0.30 | 2.310 V | 2866 | On |
 | 0.70 | 0.990 V | 1228 | Off |
 
-The program lights LED1 for codes of 2048 or more. Return the slider to 0.30, select DD1 and open *Code…*. Change `THRESHOLD` from `2048u` to `3072u`, choose *Compile* and run again. PV1 still reads 2.309 V. The new threshold exceeds 2866, so LED1 stays dark.
+The program lights LED1 for codes of 2048 or more. Return the slider to 0.30, select DD1 and open *Code…*. Change `THRESHOLD` from `2048u` to `3072u`, choose *Compile* and run again. PV1 still reads 2.310 V. The new threshold exceeds 2866, so LED1 stays dark.
 </Example>
 
 <Example id="stm32f401ce-hysteresis" title="Two thresholds give the output a memory">
 Four equal 10 kΩ resistors divide the supply in half at PA0. PV1 draws a small current, bringing the midpoint down to 1.648 V. The program starts with LED1 on. Press one [pushbutton](part:pushbutton) at a time. SW2 bypasses R3 to lower the voltage, and SW1 bypasses R2 to raise it.
 
-| Action | PV1 | ADC code | LED1 |
+| Action | PV1 | ADC code, about | LED1 |
 | --- | --- | --- | --- |
 | Hold SW2 | 1.099 V | 1364 | Off |
 | Release SW2 | 1.648 V | 2045 | Off |
-| Hold SW1 | 2.198 V | 2728 | On |
+| Hold SW1 | 2.199 V | 2728 | On |
 | Release SW1 | 1.648 V | 2045 | On |
 
 Compare the two release readings. The program clears `lit` at 1638 or below and sets it at 2457 or above. Between those limits it keeps the previous value. This is *hysteresis*. Small changes around 1.65 V can no longer make the LED flicker.

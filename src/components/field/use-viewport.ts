@@ -4,6 +4,7 @@ import { dispatch, ownsKeys, typesAhead } from "@/lib/keys"
 import { KEYMAP } from "@/lib/keymap"
 import { wheelZooms } from "@/lib/pointer"
 import { dotGridPosition, dotGridStyle, type DotGrid } from "./dot-grid"
+import { LiveView } from "./live-view"
 import { easeFactor, frameClock } from "./easing"
 
 export type Viewport = { x: number; y: number; scale: number }
@@ -75,6 +76,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
    */
   const target = React.useRef<Viewport>(initial)
   const current = React.useRef<Viewport>(initial)
+  const [live] = React.useState(() => new LiveView(initial))
   const raf = React.useRef(0)
   const paintedScale = React.useRef(NaN)
   const paintedDots = React.useRef<DotGrid>(dotGridStyle(grid, NaN))
@@ -123,6 +125,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
       const container = containerRef.current
       if (!container) return
       publishView(v, animating)
+      live.show(v, size.current, animating)
       if (v.scale !== paintedScale.current) {
         paintedScale.current = v.scale
         paintedDots.current = dotGridStyle(grid, v.scale)
@@ -131,7 +134,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
       }
       container.style.backgroundPosition = dotGridPosition(paintedDots.current, v.x, v.y)
     },
-    [grid, publishView],
+    [grid, publishView, live],
   )
 
   React.useEffect(() => paint(current.current), [paint])
@@ -459,7 +462,7 @@ export function useViewport(grid: number, initial: Viewport = { x: 0, y: 0, scal
   }, [zoomIn, zoomOut, reset])
 
   return {
-    containerRef,
+    live, containerRef,
     contentRef,
     overlayRef,
     scale: publishedScale,

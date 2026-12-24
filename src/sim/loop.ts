@@ -1,7 +1,7 @@
 import { isWithoutDebug } from "emul-shared/elf"
 import { getDef, setLibrary } from "@/schematic/registry"
 import { LOGIC_UNKNOWN } from "./logic-codes"
-import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic } from "@/schematic/types"
+import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
 import { parsePad, type PadRef } from "@/mcu/stm32f429"
 import { rcFrequency } from "@/mcu/pic/chip"
@@ -744,7 +744,7 @@ export class SimLoop {
   private digitalNets = new Map<number, DigitalNet>()
   private pulses: { id: string; net: DigitalNet; node: number; timing: PulseTiming; next: PulseEdge | null }[] = []
   private joined = new Map<number, number>()
-  private links: { a: number; b: number; key: string; closed: "on" | "pressed" | "off" }[] = []
+  private links: { a: number; b: number; key: string; closed: SwitchContact }[] = []
   private linkState = ""
   /**
    * Wire currents are linear in the element terminal currents, so the distribution over the

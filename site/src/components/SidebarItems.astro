@@ -50,7 +50,7 @@ const hasCurrent = (item: Props["entries"][number]): boolean =>
   a { display: block; padding: 0.3em 0.5rem; color: var(--sl-color-gray-2); text-decoration: none; font-size: var(--sl-text-sm); }
   a:hover, a:focus { color: var(--sl-color-white); }
   summary, .top-level > li > a, .family-link { color: var(--sl-color-white); font-size: var(--sl-text-base); font-weight: 600; }
-  a[aria-current] { color: var(--sl-color-text-invert); background: var(--sl-color-text-accent); font-weight: 600; }
+  a[aria-current], .top-level > li > a[aria-current] { color: var(--sl-color-text-invert); background: var(--sl-color-text-accent); font-weight: 600; }
   summary {
     display: flex;
     align-items: center;

@@ -2,7 +2,7 @@
 title: "STM32F411CE"
 description: "Measure TIM3 pulses on PA6 and PA7, vary the brightness of two LEDs and turn an ADC reading into a filtered PWM voltage in εmul."
 part: stm32f411ce
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -89,7 +89,7 @@ The output driver in εmul has 25 Ω of series resistance. With the first LED dr
 
 ### Model and hardware
 
-εmul powers the core from VDD and joins VSSA to VSS. The symbol exposes VDDA and VBAT, but the model does not simulate them as independent supplies. εmul also omits the ST system bootloader, USB OTG FS and SDIO.
+εmul powers the core from VDD and joins VSSA to VSS. The symbol exposes VDDA and VBAT, but the model does not simulate them as independent supplies. εmul also omits the ST system bootloader and SDIO. The bare chip symbol has no USB connection to a computer.
 
 On a physical UFQFPN48 chip, connect all supply pins and fit the bypass [capacitors](part:capacitor) shown in [DS10314, Figure 17](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=60). Pin 22 (`VCAP_1`) needs its own 4.7 µF capacitor to ground to stabilise the internal regulator.
 
@@ -100,7 +100,7 @@ Wire PA6 through a 330 Ω [resistor](part:resistor) to the anode of D1. Connect 
 
 With `PSC = 1599`, each tick takes 100 µs. The counter goes from 0 to 399, and `CCR1 = 200` sets the high time to 200 ticks. Check the prediction on the trace.
 
-Each division covers 10 ms. The trace rises near −90 ms, falls near −70 ms and rises again near −50 ms. That gives **20 ms high in a 40 ms period**, or 25 Hz at 50% duty.
+Each division covers 10 ms. The trace stays high for two divisions, then low for two. That gives **20 ms high in a 40 ms period**, or 25 Hz at 50% duty.
 
 Press Esc to leave the probe tool. Select U1 and open *Code…*. Change `PSC` from `1599` to `799`, click *Compile* and run again. Resume the trace if it is still on hold. Each tick now takes half as long. The period falls to 20 ms and the frequency doubles to 50 Hz. The duty cycle stays at 50%.
 </Example>
@@ -121,7 +121,7 @@ D2 carries current for three times as long in each period. Swap the two compare 
 <Example id="stm32f411ce-knob" title="Turn an ADC reading into a steady voltage">
 Can the chip reproduce an input voltage without a digital-to-analogue converter? Connect the 10 kΩ [potentiometer](part:potentiometer) RV1 between 3.3 V and ground, with its wiper on PA0. The program copies each 12-bit ADC reading into `CCR1`. One PWM period now lasts 4096 ticks, so a reading near 3072 keeps PA6 high for about 75% of each period.
 
-Select RV1. At *Wiper position* 0.25, one quarter of the track lies between 3.3 V and the wiper. PA0 therefore sees about 2.47 V. PA6 still sends pulses. Each period lasts 256 µs. R1 and C1 have a much longer time constant of 47 ms, so C1 charges or discharges very little in one pulse. The [voltmeter](part:voltmeter) PV1 reads **2.472 V** across C1 in this capture.
+Select RV1. At *Wiper position* 0.25, one quarter of the track lies between 3.3 V and the wiper. PA0 therefore sees about 2.47 V. PA6 still sends pulses. Each period lasts 256 µs. R1 and C1 have a much longer time constant of 47 ms, so C1 charges or discharges very little in one pulse. The [voltmeter](part:voltmeter) PV1 reads about **2.47 V** across C1. The last digits keep moving with the small ripple that remains.
 
 Move the slider to 0.5. The input falls to half the supply voltage. Give C1 about 0.4 seconds of simulation time to settle, then check that PV1 reads close to 1.65 V.
 </Example>

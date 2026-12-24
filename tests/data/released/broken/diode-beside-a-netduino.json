@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"netduino-plus-2","x":912,"y":744,"rotation":90,"props":{"ref":"U1"}},{"id":"P2","def":"diode","x":1416,"y":1416,"rotation":90,"props":{"ref":"D2"}},{"id":"P3","def":"led","x":1344,"y":1392,"mirror":true,"props":{"ref":"LED1"}}],"wires":[],"parts":{},"version":5}

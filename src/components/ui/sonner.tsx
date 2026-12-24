@@ -36,7 +36,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast has-data-cancel:flex-wrap",
+          content: "[&:has(~[data-cancel])]:basis-[calc(100%-1.75rem)]!",
+          actionButton: "[[data-cancel]+&]:ml-0!",
         },
       }}
       {...props}

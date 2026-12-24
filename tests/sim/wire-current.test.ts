@@ -276,7 +276,8 @@ describe("the 7\" LCD docked on the Open746I-C's P15: its 3.3 V and its return c
   const b = builder(GRID)
   const board = b.place("open746i-c", 0, 0)
   unplugged(b.doc, board)
-  const lcd = b.place("lcd7-f", 3, 59)
+  const [socket, tail] = [getDef("open746i-c")!.pins.find((p) => p.id === "P15-1")!, getDef("lcd7-f")!.pins.find((p) => p.id === "1")!]
+  const lcd = b.place("lcd7-f", socket.x - tail.x, socket.y - tail.y)
   const source = b.place("dc-source", -12, 0, { value: "3.3 V", rint: "0.05 Ω", imax: "10 A" })
   const plus = b.wire(source, "+", board, "P23-1")
   const minus = b.wire(source, "-", board, "P24-1")

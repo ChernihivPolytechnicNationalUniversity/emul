@@ -3,7 +3,7 @@ title: "Encoder module KY-040"
 description: "Encoder module KY-040 in εmul: CLK and DT with pull-ups on the board, a full cycle per detent, a push switch without a pull-up, optional bounce."
 part: ky-040
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -46,9 +46,9 @@ SW and GND are the two ends of a normally open switch under the shaft; it shares
 
 ### Turning the shaft
 
-The knob is drawn on the part, with a curved arrow on either side. Click the right arrow to turn one detent clockwise and the left arrow to turn one detent anticlockwise; the pointer on the knob moves by one detent's angle, 18°, and hovering the knob shows how many detents it has been turned. It works while the circuit runs. Clicks that come faster than the shaft can follow are queued and played one after the other. The small ⏎ button on the shaft is the push switch: it closes SW to GND while it is pressed.
+Click the right half of the knob to turn it one detent clockwise and the left half to turn it one detent anticlockwise, or drag it round. With the knob in focus the arrow keys do the same: right and up turn clockwise, left and down anticlockwise. Each detent moves the shaft by 18°. It works while the circuit runs. Turns that come faster than the shaft can follow are queued and played one after the other. The centre of the knob is the push switch: hold it, or hold Space or Enter, to close SW to GND.
 
-The shaft does not jump. εmul walks the contacts through the code one quarter-cycle at a time, at the speed of 360° per second. With 20 pulses per turn a quarter-cycle takes 12.5 ms, so a click, which is a full cycle, takes 50 ms. From rest, a clockwise click makes CLK fall first and DT a quarter-cycle later; a counter-clockwise click makes DT fall first.
+The shaft does not jump. εmul walks the contacts through the code one quarter-cycle at a time, at the speed of 360° per second. With 20 pulses per turn a quarter-cycle takes 12.5 ms, so a click, which is a full cycle, takes 50 ms. From rest, a clockwise click makes CLK fall first and DT a quarter-cycle later; an anticlockwise click makes DT fall first.
 
 ### Contacts
 
@@ -56,11 +56,11 @@ Every closed rotation contact has the resistance set by *Contact resistance* in 
 
 ### Contact bounce
 
-Contact bounce is off by default. Switched on in the inspector, with a *Bounce time* of 2 ms by default, every make and every break of the two rotation contacts and of the push switch comes as a burst. A burst holds 3 to 9 impacts where they fit in the bounce time, is different at every edge but the same every time you run the circuit, ends no later than the bounce time after the edge, and leaves the contact where the shaft put it.
+Contact bounce is off by default. With *Contact bounce* switched on in the inspector, and a *Bounce time* of 2 ms by default, every make and every break of the two rotation contacts and of the push switch comes as a burst. A burst holds 3 to 9 impacts where they fit in the bounce time, is different at every edge but the same every time you run the circuit, ends no later than the bounce time after the edge, and leaves the contact where the shaft put it.
 
 ### Model and datasheets
 
-No maker documents the KY-040, so there is no datasheet to follow. εmul takes the encoder and the pull-ups from community descriptions of the board (Wokwi's KY-040 documentation and the DroneBot Workshop forum), and takes over two figures from its EC11E model:
+No maker documents the KY-040, so there is no datasheet to follow. εmul takes the encoder and the pull-ups from community descriptions of the board (Wokwi's KY-040 documentation and the DroneBot Workshop forum), and takes over the last two figures from its EC11E model:
 
 | Item | Source | εmul |
 | --- | --- | --- |
@@ -68,19 +68,19 @@ No maker documents the KY-040, so there is no datasheet to follow. εmul takes t
 | Rest position | community descriptions | both contacts open |
 | CLK and DT pull-ups | community descriptions | 10 kΩ to + |
 | SW pull-up | community descriptions | none, SW floats |
-| Contact resistance | εmul's own choice | 2.14 kΩ, push 100 mΩ |
+| Contact resistance | EC11E model | 2.14 kΩ, push 100 mΩ |
 | Turning speed | EC11E model | 360° per second |
 
 - **Maker and part.** The maker and the part number of the encoder on the board are unknown. Nothing guarantees that a board you hold has the same pulses per turn, the same pull-up values or an empty SW footprint.
-- **Contact resistance.** The 2.14 kΩ default is εmul's own choice, taken over from the EC11E model; it is not measured on a KY-040.
+- **Contact resistance.** The 2.14 kΩ default is taken over from the EC11E model, where it is a worst case; it is not measured on a KY-040.
 - **Chatter and noise.** Bounce is a plain burst of edges. Real sliding noise and chatter waveforms are not modelled, nor are detent torque, push force and wear.
 
 ## Examples
 
 <Example id="ky-040-detent" title="No resistors, and one full cycle per click">
-The module's + goes to a 3.3 V supply, GND to ground, and CLK and DT straight to channels CH7 and CH5 of a [logic analyser](part:logic-analyser-8ch); there is not one resistor in the circuit, because the board has the pull-ups, and both lines rest high. The clockwise arrow was clicked three times at once, so the clicks are queued and the shaft plays three detents, 50 ms each, and the pointer ends 54° round. Each click is a whole cycle: CLK (purple) falls, DT (green) falls 12.5 ms later, CLK rises, DT rises, and both lines are high again between the clicks. CLK shows three falling edges for three clicks. On the [EC11E](part:encoder-ec11) the same three clicks give one and a half cycles.
+The module's + goes to a 3.3 V supply, GND to ground, and CLK and DT straight to channels CH7 and CH5 of a [logic analyser](part:logic-analyser-8ch); there is not one resistor in the circuit, because the board has the pull-ups, and both lines rest high. The right arrow key was pressed three times: the shaft made three detents, 50 ms each, and ended 54° round. Each click is a whole cycle: CLK (purple) falls, DT (green) falls 12.5 ms later, CLK rises, DT rises, and both lines are high again between the clicks. CLK shows three falling edges for three clicks. On the [EC11E](part:encoder-ec11) the same three clicks give one and a half cycles.
 </Example>
 
 <Example id="ky-040-sw-pull-up" title="SW has no pull-up: the press cannot be read">
-SW goes to channel CH1 of a [logic analyser](part:logic-analyser-8ch), and a 10 kΩ [resistor](part:resistor) R1 from 3.3 V to SW is the pull-up the board lacks. The ⏎ button was held for about half a second. The upper trace comes from the same circuit without R1: it is flat at 0 V whether the button is pressed or not, because SW floats and the analyser's own 100 kΩ to ground holds it low, so the press leaves no mark. The lower trace has R1: SW rests at 3.0 V, drops to 0 V while the button is held and goes back up when it is released. A microcontroller input with its own pull-up does the same job as R1.
+SW goes to channel CH1 of a [logic analyser](part:logic-analyser-8ch), and a 10 kΩ [resistor](part:resistor) R1 from 3.3 V to SW is the pull-up the board lacks. The shaft was held down for about half a second. SW rests at 3.0 V, drops to 0 V while the shaft is held and goes back up when it is released. Remove R1 and repeat: the trace stays flat at 0 V whether the shaft is pressed or not, because SW floats and the analyser's own 100 kΩ to ground holds it low, so the press leaves no mark. A microcontroller input with its own pull-up does the same job as R1.
 </Example>

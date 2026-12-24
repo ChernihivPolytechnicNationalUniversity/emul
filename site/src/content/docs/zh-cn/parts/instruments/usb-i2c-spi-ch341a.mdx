@@ -3,7 +3,7 @@ title: "CH341A USB 转 I²C/SPI 模块"
 description: "在 εmul 的 Bus 面板发送字节，做 SPI 回环实验，让数据通过 74HC595 移位寄存器，再用重复起始条件读出 I²C EEPROM 中的数据。"
 part: usb-i2c-spi-ch341a
 notParts: [pushbutton]
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -41,7 +41,7 @@ import Example from "~/components/Example.astro"
 
 ## 在仿真器中
 
-从 *Instruments* 中放置模块。USB 插头朝左时，左下角的小跳线向下为 3.3 V（默认），向上为 5 V。以下实验都让跳线朝下。蓝色 PWR 指示灯亮起表示 USB 已供电。拔掉 USB 后，*Send* 按钮会变灰。
+从 *Instruments* 中放置模块。USB 插头朝左时，左下角的黑色跳线帽决定 VCC 的电压。跳线帽靠右、紧挨 3V3 字样时为 3.3 V（默认）。点击跳线帽，把它移到左侧，VCC 就变为 5 V。以下实验都让它留在 3V3 一侧。蓝色[指示灯](part:led)亮起表示 USB 已供电。拔掉 USB 后，*Send* 按钮会变灰。
 
 点击 *Run*，打开 *Bus* 面板，选择 *Send…*。选好协议后，可以填写各个字段，也可以在下方的命令行输入指令。指令格式正确时，相应字段会自动更新。每次传输都要点一次 *Send*。命令行下方显示最近一次传输的结果，上方日志显示从信号线上解码出的数据。重新启动仿真后，之前的传输记录仍然保留。
 
@@ -69,7 +69,7 @@ WCH CH341DS1 第 3C 版第 2.5 节提到双线接口有四档速率，没有列�
 </Example>
 
 <Example id="usb-i2c-spi-ch341a-spi-register" title="让 SPI 数据晚八个时钟周期返回">
-拆掉回环线，加入 [74HC595](part:hc595)。将 MOSI 接 SER，SCK 接 SRCLK，CS2 接 RCLK。把串行输出 QH′（第 9 脚）接回 MISO。这根线与 VCC 线交叉，交叉处没有圆点，两线互不相连。芯片的 VCC 和 SRCLR 接模块的 VCC，GND 和 OE 接模块的 GND。
+拆掉回环线，加入 [74HC595](part:hc595)。将 MOSI 接 SER，SCK 接 SRCLK，CS2 接 RCLK。把串行输出 QH′（第 9 脚）接回 MISO。这根线与 MOSI 线和 VCC 线交叉，交叉处没有圆点，所以与它们互不相连。芯片的 VCC 和 SRCLR 接模块的 VCC，GND 和 OE 接模块的 GND。
 
 保持上一个实验的 SPI 设置，连续两次发送 `[0xA6 0x3C r:1]`。收到的第一个字节取决于寄存器原有的内容。每一位都要经过八个时钟周期才能移出寄存器，因此送入 `3C` 时才收到 `A6`。最后送入的 `FF` 把 `3C` 移出，自己留在寄存器里。CS2 变高时，RCLK 的上升沿把最后一个字节锁存到并行输出端。这个字节仍留在移位寄存器中，所以下一次传输最先读到的就是 `FF`。查看日志新增的两行，第二行的接收数据应为 `FF A6 3C`，绿色结果行应显示 `MISO FF A6 3C`。
 </Example>

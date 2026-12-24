@@ -3,7 +3,7 @@ title: "Ceramic resonator"
 description: "Ceramic resonator in εmul: the Murata CSTCE16M0V53 gives a bare MCU a 16 MHz clock with built-in load capacitors and a settable frequency deviation."
 part: resonator
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -28,11 +28,11 @@ Like a quartz crystal, the resonator is a slice of piezoelectric material: a vol
 
 ### Three pins, nothing to fit
 
-A crystal needs two load [capacitors](part:capacitor), one from each end to ground, chosen to match its load capacitance. The CSTCE16M0V53 has them inside the package. Its part number says so: the letter T in CS**T**CE means built-in capacitance, and the digit 3 in V5**3** is the load code for 15 pF (Murata catalogue P16E, p. 5, "Part numbering"). The two capacitors meet at the middle pin, so you wire three pins and fit no capacitors. The Murata test circuit (P16E, p. 26) shows pin 2 on ground, which is how you use it.
+A crystal needs two load [capacitors](part:capacitor), one from each end to ground, chosen to match its load capacitance. The CSTCE16M0V53 has them inside the package. Its part number says so: the letter T in CS**T**CE means built-in capacitance, and the digit 3 in V5**3** is the load code for 15 pF (Murata catalogue P16E, page 5 of the PDF, "Part Numbering"). The two capacitors meet at the middle pin, so you wire three pins and fit no capacitors. Murata's measuring circuit (page 26 of the PDF) shows pin 2 on ground, which is how you use it.
 
 ### Frequency tolerance
 
-The frequency of a resonator is not exactly the marked one. Murata gives for this part ±0.5 % at the start, ±0.3 % over −20 to 80 °C and ±0.2 % of ageing (P16E, p. 26; Murata product page for CSTCE16M0V53-R0). In the worst case they add up:
+The frequency of a resonator is not exactly the marked one. Murata gives for this part ±0.5 % at the start, ±0.3 % over −20 to 80 °C and ±0.2 % of ageing (P16E, page 26 of the PDF, for the first two; the product page of the CSTCE16M0V53-R0 for all three). In the worst case they add up:
 
 $$
 \pm(0.5 + 0.3 + 0.2)\ \% = \pm 1\ \%
@@ -52,11 +52,11 @@ In the analog circuit the resonator is an open circuit, like the crystal; εmul 
 
 - **Where it counts.** A bare chip takes the resonator as its clock when its outer pins 1 and 3 sit on the chip's two oscillator pins, in either order: PB6 and PB7 on an [ATmega328P](part:atmega328p), PH0 and PH1 on an STM32. If an outer pin goes to ground, the chip sees no clock. εmul reads only the outer pins: the middle pin is not checked, so a missing ground on pin 2 is not reported. Wire it anyway, as on a real board.
 - **Deviation.** The chip runs at the shifted frequency, and so do its timers and baud-rate generator. The model has the field but never changes it: it does not drift with temperature or age, you set it by hand.
-- **Start-up.** After the firmware switches the oscillator on, the clock is ready after 0.5 ms. This number is an assumption in the model: Murata gives no start-up figure, so treat it as a guess rather than a datasheet value. A [crystal](part:crystal) in the same model takes 2 ms.
-- **Not modelled.** The built-in capacitors, the resonant impedance (40 Ω max. on the product page) and the oscillation waveform.
+- **Start-up.** On an STM32 the clock is ready 0.5 ms after the firmware switches the oscillator on. On an AVR the fuses set the delay. This number is an assumption in the model: Murata gives no start-up figure, so treat it as a guess rather than a datasheet value. A [crystal](part:crystal) in the same model takes 2 ms.
+- **Not modelled.** The built-in capacitors, the resonant impedance (40 Ω on the product page) and the oscillation waveform.
 - **Boards.** An Arduino Uno board in εmul carries this resonator on the board. The resonator part is for a bare chip.
 
-For the sources, εmul uses Murata catalogue P16E and the product page of the CSTCE16M0V53-R0. The tolerance figures above match both.
+Murata no longer makes the CSTCE16M0V53-R0: production ended in March 2020, and the product page names the CSTNE16M0V530000R0 as the replacement.
 
 ## Examples
 
@@ -65,9 +65,9 @@ A bare [ATmega328P](part:atmega328p) in a 28-pin package runs the blink program:
 </Example>
 
 <Example id="resonator-tolerance-1pct" title="Deviation of 1 %: still talks at 9600 baud">
-The same circuit with a [serial terminal](part:serial-terminal) on PD0 and PD1 (the wire from PD0 crosses the one from PD1 on the way to the terminal; where there is no dot, they are not joined), and Y1 set to a deviation of 1 %, the worst case from the datasheet. The inspector shows SYSCLK 16.1600 MHz: the chip runs 1 % fast. The program sends "tick N" every second at 9600 baud, with its divider set for 16 MHz, so the real rate is about 1.2 % off the 9600 that the terminal expects (the divider alone is 0.2 % off). The terminal card shows clean lines and no framing errors. A UART tolerates a few per cent, so the resonator's worst case is fine for serial. Try −1 % for the same result.
+The same circuit with a [serial terminal](part:serial-terminal) on PD0 and PD1 (PD1, the chip's TXD, goes to RX of the terminal), and Y1 set to a deviation of 1 %, the worst case from the datasheet. The inspector shows SYSCLK 16.1600 MHz: the chip runs 1 % fast. The program sends "tick N" every second at 9600 baud, with its divider set for 16 MHz, so the real rate is about 1.2 % off the 9600 that the terminal expects (the divider alone is 0.2 % off). The *Computer* tab below the circuit shows clean lines and no framing errors. A UART tolerates a few per cent, so the resonator's worst case is fine for serial. Try −1 % for the same result.
 </Example>
 
 <Example id="resonator-off-frequency" title="Deviation of 8 %: the serial line turns to garbage">
-Now Y1 is set to 8 %, far beyond what the datasheet allows; the field accepts any number, which is how you ask "what if". The chip runs at 17.2800 MHz and the baud rate comes out about 8 % fast. The terminal card shows a red count of framing errors and unreadable characters instead of "tick N". The inspector of the chip shows nothing wrong, because the chip itself runs perfectly well: only the receiver sees the damage. The receiver samples each bit in its middle, and by the last of the ten bits of a byte the error has added up to 9.5 bit times times 8 %, more than half a bit. In a sweep of the deviation I ran in εmul at 9600 baud, 5 % was still clean and 5.5 % already gave errors; this matches the arithmetic but is not an automated test. The PD0 and PD1 wires cross on the way to the terminal, as in the previous example; they are not joined. The lesson: the clock error that a circuit can take is set by the circuit, so check it against the resonator's ±1 %.
+Now Y1 is set to 8 %, far beyond what the datasheet allows; the field accepts any number, which is how you ask "what if". The chip runs at 17.2800 MHz and the baud rate comes out about 8 % fast. The *Computer* tab shows a red count of framing errors and unreadable characters instead of "tick N". The inspector of the chip shows nothing wrong, because the chip itself runs perfectly well: only the receiver sees the damage. The receiver samples each bit in its middle, and by the last of the ten bits of a byte the error has added up to 9.5 bit times times 8 %, more than half a bit. Try other values: 5 % is still clean, and 5.5 % already gives errors, which matches the arithmetic. The lesson: the clock error that a circuit can take is set by the circuit, so check it against the resonator's ±1 %.
 </Example>

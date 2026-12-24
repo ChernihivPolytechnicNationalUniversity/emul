@@ -141,10 +141,11 @@ describe("waiting for a build", () => {
   })
 })
 
-describe("a live room with a tab from before this version", () => {
-  it("keeps the new prop where the old version writes it, so the two do not rewrite each other", () => {
-    const parts = split({ objects: [{ id: "b", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1", firmware: "f.elf", firmwareData: "AA==", firmwareBuild: "", firmwareDebug: "job:J" } }], wires: [], parts: {} })
-    expect(JSON.parse(parts.get("o:b")!).props).toEqual({ ref: "U1", firmwareDebug: "job:J" })
-    expect(Object.keys(JSON.parse(parts.get("f:b")!))).toEqual(["firmware", "firmwareData", "firmwareBuild"])
+describe("a board's firmware in a live room", () => {
+  it("travels with the address of its debug information, so two peers cannot pair one's image with the other's", () => {
+    const firmware = { firmware: "f.elf", firmwareData: "AA==", firmwareBuild: "", firmwareDebug: "job:J" }
+    const cells = split({ objects: [{ id: "b", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1", ...firmware } }], wires: [], parts: {} })
+    expect(JSON.parse(cells.get("o.firmware:b")!)).toEqual({ props: firmware })
+    expect(JSON.parse(cells.get("o.props.ref:b")!)).toEqual({ props: { ref: "U1" } })
   })
 })

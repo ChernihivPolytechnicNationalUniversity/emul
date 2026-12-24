@@ -2,7 +2,7 @@
 title: "PIC16F628"
 description: "Build a two-threshold voltage indicator with a PIC16F628. Read CMCON, light two LEDs and test the comparator inputs in εmul."
 part: pic16f628
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -51,7 +51,7 @@ Connect VDD to a 5 V [supply](part:supply) and VSS to [ground](part:ground). Com
 ## Examples
 
 <Example id="pic16f628-compare" title="Test one threshold on RA0">
-Set [DC source](part:dc-source) G1 to 1 V and G2 to 2 V. G1 feeds RA0 and RA1 together. The program checks only C1OUT. With RA2 above RA0, RB1 drives LED1 through a 1 kΩ [resistor](part:resistor). A probe from RB1 to VSS reads **4.79 V**. Lower G2 to 0.5 V and run again. RB1 falls to zero and the lamp goes dark.
+Set [DC source](part:dc-source) G1 to 1 V and G2 to 2 V. G1 feeds RA0 and RA1 together. The program checks only C1OUT. With RA2 above RA0, RB1 drives LED1 through a 1 kΩ [resistor](part:resistor). A probe from RB1 to VSS reads **4.79 V**. Lower G2 to 0.5 V and run again. The positive input is now below the negative one, so the result changes from 1 to 0. RB1 falls to zero and the lamp goes dark.
 </Example>
 
 <Example id="pic16f628-window" title="Distinguish three voltage ranges">

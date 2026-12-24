@@ -1,0 +1,6 @@
+{
+  "CASE": "InstrumentCase",
+  "2×5 header": "PinHeader",
+  "USB": "UsbConnector",
+  "PWR": "SmdLed"
+}

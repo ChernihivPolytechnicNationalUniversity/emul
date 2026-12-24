@@ -2,7 +2,7 @@
 title: "WS2814"
 description: "在 εmul 中用 Arduino Nano 驱动外接 LED。读懂 WS2814A 的 WRGB 字节，测量点亮白灯后增加的电流，核对 WS2814F 的时序。"
 part: ws2814
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -36,7 +36,7 @@ WS2814 只用一根数据线就能控制四颗外接 [LED](part:led)。每个输
 
 ## 在仿真器中
 
-在 *Properties → Part* 中选择型号。两个示例都采用默认的 WS2814A。打开 *LEDs → Input*，把 DIN 的实测高电平与门限 $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$ 进行比较。VDD 为 5 V 时门限为 3.5 V。第一个电路的 *Supply* 显示 4.56 V，因此门限为 3.19 V。D7 的高电平约为 4.6 V，高于门限。
+在 *Properties → Part* 中选择型号。两个示例都采用默认的 WS2814A。打开 *LEDs → Input*，把 DIN 的实测高电平与门限 $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$ 进行比较。VDD 为 5 V 时门限为 3.5 V。第一个电路的 *Supply* 显示 4.57 V，因此门限为 3.20 V。D7 的高电平约为 4.6 V，高于门限。
 
 *Supply* 显示驱动器自身消耗的 600 µA。要查看 LED 的电流，请选中相应的 LED。通道全亮时，εmul 采用两份数据手册给出的典型值 15.5 mA。亮度字节为十六进制的 `80` 时，十进制值为 128，约为满量程 255 的一半，占空比也约为一半。如果一帧只发三个字节，驱动器就会保留原来的数据。
 
@@ -52,7 +52,7 @@ WS2814 只用一根数据线就能控制四颗外接 [LED](part:led)。每个输
 <Example id="ws2814-red" title="哪个字节点亮了红灯？">
 把 [Arduino Nano](part:arduino-nano) 的 D7 经 R2 接到 DIN，再把两端的 GND 相连。D7 连发四帧 `00 ff 00 00`，随后保持低电平。每位占 1.25 µs，零的高电平持续 312.5 ns，一的高电平持续 625 ns。选中 U2，*Frames* 显示 `4 · last 32 bits`。即使脉冲已经停止，第二个字节仍让红灯保持全亮。
 
-沿着 5V 导线找到 R1 上方的接点。一路电流经 R1 流向 VDD，另一路经[电流表](part:ammeter) PA1 和 LED1 流入 OUTR。PA1 显示 15.500 mA，这些电流全部流过红灯。驱动器的 *Supply* 显示约 4.56 V 和 600 µA。
+沿着 5V 导线绕过开发板，找到 PA1 右侧的接点。一路电流向上经 R1 流向 VDD，另一路经[电流表](part:ammeter) PA1 和 LED1 流入 OUTR。PA1 显示 15.500 mA，这些电流全部流过红灯。驱动器的 *Supply* 显示约 4.57 V 和 600 µA。
 </Example>
 
 <Example id="ws2814-white" title="白灯点亮后增加了多少电流？">

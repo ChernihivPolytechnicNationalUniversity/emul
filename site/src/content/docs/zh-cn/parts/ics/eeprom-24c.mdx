@@ -2,7 +2,7 @@
 title: "EEPROM 24Cxx"
 description: "εmul 中的 24Cxx I²C 串行 EEPROM：由 A0–A2 决定的器件地址、字节写与页写、5 ms 写周期、WP 引脚以及 24C01 到 24C256 的容量。"
 part: eeprom-24c
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -22,7 +22,7 @@ import Example from "~/components/Example.astro"
   A0: "器件地址的第 0 位（DIP 第 1 脚）。24C04 及以上它改为存储块选择位。",
   A1: "器件地址的第 1 位（DIP 第 2 脚）。24C08 及以上它改为存储块选择位。",
   A2: "器件地址的第 2 位（DIP 第 3 脚）。24C16 上它改为存储块选择位。",
-  VCC: "1.7–5.5 V 电源。VCC 或任一引脚超过 6.5 V 时，模型会损坏该芯片。",
+  VCC: "电源，1.7–5.5 V（24AA02）或 2.5–5.5 V（24LC02B）。VCC 或任一引脚超过 6.5 V 时，模型会损坏该芯片。",
   GND: "地。接到主机的地。",
 }} />
 
@@ -73,7 +73,7 @@ import Example from "~/components/Example.astro"
 | 24C02 上的 A0–A2 | 决定地址 | 不使用（24XX02） |
 | 总线时钟 | 不检查 | 最高 400 kHz |
 | 写周期 | 固定 5 ms | 最长 5 ms |
-| 电源电流 | 3.3 V 时 330 µA | 典型 0.1 mA，最大 3 mA |
+| 电源电流 | 3.3 V 时 330 µA | 写入时典型 0.1 mA，最大 3 mA |
 | 过压 | VCC 与引脚 6.5 V | VCC 6.5 V，引脚 VCC + 1 V |
 
 不一致之处：
@@ -86,11 +86,11 @@ import Example from "~/components/Example.astro"
 ## 示例
 
 <Example id="eeprom-24c-byte-write" title="写入两个字节再从电脑读回">
-[USB I²C 适配器](part:usb-i2c-spi-ch341a)充当 I²C 主机，所以这个电路不需要固件。它的排针上有多个 VCC 脚和多个 GND 脚，每组是同一个网络。一个 VCC 脚给 R1（SDA 上拉[电阻](part:resistor)）和 EEPROM 供电，另一个 VCC 脚给 R2（SCL 上拉），一个 GND 脚接到 EEPROM 的 GND，后者同时连着 A0、A1、A2 和 WP。三个地址脚都为低，地址就是 0x50。数据手册给出 100 kHz 下典型 10 kΩ（DS21709J §2.1），4.7 kΩ 同样可用。SDA 线与 SCL 线交叉一次，交叉处没有圆点：两者并未连接。在 Bus 标签页里，Send… 发送了 `[0xA0 0x10 0x48 0x69]`：带写位的地址、字地址 0x10，然后是 48 69，即 "Hi"。之后 `[0xA0 0x10 [0xA1 r:2]` 把它们读回。请看日志里的两次传输和十六进制转储里的 "Hi"。"NACK last" 是主机结束读取，不是故障。
+[USB I²C 适配器](part:usb-i2c-spi-ch341a)充当 I²C 主机，所以这个电路不需要固件。它的排针上有多个 VCC 脚和多个 GND 脚，每组是同一个网络。一个 VCC 脚给 EEPROM 和两个上拉[电阻](part:resistor)供电，R1 接 SDA，R2 接 SCL；一个 GND 脚接到 EEPROM 的 GND，后者同时连着 A0、A1、A2 和 WP。三个地址脚都为低，地址就是 0x50。数据手册给出 100 kHz 下典型 10 kΩ（DS21709J §2.1），4.7 kΩ 同样可用。没有圆点的交叉处并未连接。在 *Bus* 标签页里，*Send…* 发送了 `[0xA0 0x10 0x48 0x69]`：带写位的地址、字地址 0x10，然后是 48 69，即 "Hi"。之后 `[0xA0 0x10 [0xA1 r:2]` 把它们读回。请看日志里的两次传输和十六进制转储里的 "Hi"。"NACK last" 是主机结束读取，不是故障。
 </Example>
 
 <Example id="eeprom-24c-write-cycle" title="忙 5 ms：芯片拒绝应答自己的地址">
-接线相同，这一课加入了时间。一次单字节写 `[0xA0 0x10 0x55]` 之后立刻跟了一次读 `[0xA0 0x10 [0xA1 r:1]`，两次传输在同一时刻排队。日志把第二次传输显示为 "busy: write cycle (ACK polling)"：停止条件之后 5 ms 内芯片不应答自己的地址，所以主机得到 NACK，没有数据。稍后再发同样的读就返回 55，十六进制转储里 0x10 处显示 "U"。程序会故意这样做：反复发送控制字节，直到芯片应答，再继续下一步。手动发送比 5 ms 慢得多，所以只有传输一个接一个连续发出时才会遇到忙的应答，微控制器就是这样发送的。
+接线相同，这个示例加入了时间。单字节写 `[0xA0 0x10 0x55]` 发送了两次，第二次距第一次不到 5 ms。日志把第二次传输显示为 "busy: write cycle (ACK polling)"：停止条件之后 5 ms 内芯片不应答自己的地址，所以主机得到 NACK，没有数据。稍后发送的读 `[0xA0 0x10 [0xA1 r:1]` 返回 55，十六进制转储里 0x10 处显示 "U"。程序会故意这样做：反复发送控制字节，直到芯片应答，再继续下一步。实时速度下，手动操作赶不上 5 ms。想亲自看到忙的应答，请打开速度菜单，把滑块拖到最左端 0.01×：这时 5 ms 会持续半秒，足够按两次 *Send*。
 </Example>
 
 <Example id="eeprom-24c-page-wrap" title="页写在 8 字节页内回绕">
@@ -98,5 +98,5 @@ import Example from "~/components/Example.astro"
 </Example>
 
 <Example id="eeprom-24c-write-protect" title="WP 接 VCC：写入被应答却丢失">
-电路与第一课相同，只是 WP 接到给 R2 供电的 VCC 线上，而不是接地。这根线不与任何线交叉。Bus 标签页发送同样的 `[0xA0 0x10 0x48 0x69]`，日志显示 "ok"：芯片应答了每个字节，与 24LC256 数据手册描述的一致。但十六进制转储里 0x10 处仍全是 FF，Memory 标题统计已写入 0 字节，读回的是 FF FF。不回读的主机根本看不到任何错误，所以固件应该校验自己写入的内容。在 εmul 中，被写保护的写入也不启动写周期，因此芯片会立刻应答下一次传输。
+电路与第一个示例相同，只是 WP 接到适配器的另一个 VCC 脚，而不是接地。*Bus* 标签页发送同样的 `[0xA0 0x10 0x48 0x69]`，日志显示 "ok"：芯片应答了每个字节，与 24LC256 数据手册描述的一致。但十六进制转储里 0x10 处仍全是 FF，Memory 标题统计已写入 0 字节，读回的是 FF FF。不回读的主机根本看不到任何错误，所以固件应该校验自己写入的内容。在 εmul 中，被写保护的写入也不启动写周期，因此芯片会立刻应答下一次传输。
 </Example>

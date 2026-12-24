@@ -2,7 +2,7 @@
 title: "Electrolytic capacitor"
 description: "Electrolytic capacitor in εmul: a capacitance with its ESR from the Nichicon UVR table, a voltage rating and a reverse-voltage limit that short it the moment they are passed."
 part: capacitor-polarized
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -38,10 +38,10 @@ $$
 
 The part is two elements in series: the ESR from pin + to an internal node, and an ideal capacitance from that node to pin −. Its fields in the inspector:
 
-- **Capacitance**, 10 µF unless you change it. The value is exact, with no tolerance.
-- **Voltage rating**, 16 V unless you change it.
-- **Max reverse voltage**, 1.5 V unless you change it.
-- **ESR**, empty unless you type one. Left empty, εmul computes it from the maximum $\tan\delta$ of the Nichicon UVR series at 120 Hz, using the row for the voltage rating:
+- *Capacitance*, 10 µF unless you change it. The value is exact, with no tolerance.
+- *Voltage rating*, 16 V unless you change it.
+- *Max reverse voltage*, 1.5 V unless you change it.
+- *ESR*, empty unless you type one. Left empty, εmul computes it from the maximum $\tan\delta$ of the Nichicon UVR series at 120 Hz, using the row for the voltage rating:
 
 | Rating | $\tan\delta$ | Rating | $\tan\delta$ |
 | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ $$
 </Example>
 
 <Example id="capacitor-polarized-reverse-diode" title="A diode guards against a reversed supply">
-Here the supply itself is the mistake: G1 is connected upside down, with its + to ground and its − to the rail, so both capacitors get their + pulled to −5 V through 220 Ω. C1 is alone and breaks like C2 before. C2 has a 1N4148 across it, cathode to +, anode to −. As soon as the reverse voltage reaches the [diode](part:diode)'s forward voltage the diode conducts and takes the current, 19.3 mA. Read PV1: the capacitor sees only −0.73 V, 49 % of its 1.5 V reverse limit, and survives. TDK recommends a diode for this and allows its drop of about 0.8 V. In εmul the part can stay there for ever; a real one should not, so the diode only guards against a fault, it does not make reverse operation normal.
+Here the supply itself is the mistake: G1 is connected upside down. Its + is on the common line at the bottom and its − on the rail at the top, so the + of each capacitor is pulled through 220 Ω to 5 V below its −. C1 is alone and breaks like C2 in the previous example. C2 has a 1N4148 across it, cathode to +, anode to −. As soon as the reverse voltage reaches the [diode](part:diode)'s forward voltage the diode conducts and takes the current, 19.3 mA. Read PV1: the capacitor sees only −0.73 V, 49 % of its 1.5 V reverse limit, and survives. TDK recommends a diode for this and allows its drop of about 0.8 V. In εmul the part can stay there for ever; a real one should not, so the diode only guards against a fault, it does not make reverse operation normal.
 
 $$
 I_{\text{D1}} = \frac{4.25\ \text{V}}{220\ \Omega} \approx 19.3\ \text{mA}

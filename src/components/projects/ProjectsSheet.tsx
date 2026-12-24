@@ -1,7 +1,7 @@
 import * as React from "react"
-import { CopyIcon, DownloadIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CopyIcon, DownloadIcon, EllipsisIcon, FilePlusIcon, HistoryIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import type { Projects } from "@/hooks/use-projects"
@@ -68,6 +68,7 @@ function Row({
 }) {
   const [editing, setEditing] = React.useState(false)
   const [name, setName] = React.useState(project.name)
+  const originals = projects.originals.filter((o) => o.project === project.id)
 
   const commit = () => {
     setEditing(false)
@@ -136,6 +137,36 @@ function Row({
             <DownloadIcon />
             Save to file
           </DropdownMenuItem>
+          {originals.length > 0 && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <HistoryIcon />
+                Before the update
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-auto">
+                {originals.map((original) => (
+                  <DropdownMenuGroup key={`${original.version} ${original.at}`}>
+                    <DropdownMenuLabel>Saved {ago(original.at)}</DropdownMenuLabel>
+                    {original.replaced && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          void projects.restore(original)
+                          onPicked()
+                        }}
+                      >
+                        <FilePlusIcon />
+                        Open as a new project
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => void projects.saveOriginal(original)}>
+                      <DownloadIcon />
+                      Save to file
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => void projects.remove(project.id)}>
             <Trash2Icon />

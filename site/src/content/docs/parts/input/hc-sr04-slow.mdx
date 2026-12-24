@@ -2,7 +2,7 @@
 title: "HC-SR04 (slow revision) ultrasonic sensor"
 description: "The slow HC-SR04 revision in εmul: ECHO rises 2.25 ms after the trigger instead of 450 µs, and what that does to timeouts and measurement rate."
 part: hc-sr04-slow
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [switch]
 ---
 
@@ -27,7 +27,7 @@ This is an [HC-SR04](part:hc-sr04) clone that answers late. The pins, the 10 µs
 
 The sensing is the same as in the [HC-SR04](part:hc-sr04): the module sends a burst of 40 kHz sound, listens, and holds ECHO high for the round trip, $t = 2d/c$. The page of the classic module has the details, the temperature formula and the 5 V warning for 3.3 V inputs. What differs is the wait between the end of the trigger and the start of the echo pulse.
 
-The delay is the one thing εmul takes from a forum thread instead of a datasheet. In a Synthiam forum discussion of HC-SR04 boards, one user compared several and reported "bad" boards with a trigger-to-echo separation of 2.25 ms and "good" boards with 500 µs. The slow ones carried an RCWL-9300 microcontroller, an RCWL-9206 and an LM324 quad op-amp, some fast ones an SGM324. The same thread says that the slow clones made the author's controller code time out. No datasheet of the module gives a delay at all, and one thread is not a survey, so the model keeps the number and does not claim which chip causes it.
+The delay is the one thing εmul takes from a forum thread instead of a datasheet. In a Synthiam forum discussion of HC-SR04 boards, one user compared several and reported "bad" boards with a trigger-to-echo separation of 2.25 ms and "good" boards with 500 µs. The slow ones carried an RCWL-9300 microcontroller, an RCWL-9206 and an LM324 quad op-amp, some fast ones an SGM324. The same thread says that the slow clones made the author's controller code time out. Among the datasheets of the classic module only KT's gives a delay, 450 µs. One thread is not a survey, so the model keeps the 2.25 ms and does not claim which chip causes it.
 
 A program has to cover this gap. The echo pulse is only valid from 2.25 ms after TRIG falls until $2.25\ \text{ms} + 2d/c$. For a full 4 m range the echo ends
 
@@ -64,7 +64,7 @@ Where they disagree:
 ## Examples
 
 <Example id="hc-sr04-slow-delay" title="ECHO starts 2.25 ms after the trigger">
-A 5 V [DC source](part:dc-source) powers U1, and a [pulse source](part:pulse-source), G2, stands in for the microcontroller: a 12 µs pulse on TRIG fifty times a second. The obstacle is at 20 cm. TRIG is on channel CH3 and ECHO on CH1 of a [logic analyser](part:logic-analyser-8ch), and the Logic tab spans 10 ms with a line every millisecond. The thin orange pulse is the trigger. ECHO stays low for two divisions and a quarter, 2.25 ms, and then rises for 1.16 ms, which is $2 \cdot 0.2\ \text{m}$ divided by 343.5 m/s. On the classic module the same picture would show the rise at 0.45 ms, hardly a division after the trigger. Measure the gap from the end of the trigger to the rising edge: that is the delay.
+A 5 V [DC source](part:dc-source) powers U1, and a [pulse source](part:pulse-source), G2, stands in for the microcontroller: a 12 µs pulse on TRIG fifty times a second. The obstacle is at 20 cm. TRIG is on channel CH3 and ECHO on CH1 of a [logic analyser](part:logic-analyser-8ch), and the Logic tab spans 10 ms with a line every millisecond. The thin orange pulse is the trigger. ECHO stays low for two divisions and a quarter, 2.25 ms, and then rises for 1.16 ms, which is $2 \cdot 0.2\ \text{m}$ divided by 343.5 m/s. On the classic module the same picture would show the rise at 0.45 ms, less than half a division after the trigger. Measure the gap from the end of the trigger to the rising edge: that is the delay.
 </Example>
 
 <Example id="hc-sr04-slow-far-echo" title="The whole cycle takes 25.5 ms at 4 m">

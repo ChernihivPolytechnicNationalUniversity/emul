@@ -2,7 +2,7 @@
 title: "STM32F407VG"
 description: "Drive an LED from PD12, write a digit to seven Port D pins at once and use the PD0 input to count button presses in εmul."
 part: stm32f407vg
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -23,62 +23,62 @@ The STM32F407VG is a Cortex-M4F microcontroller with 1 MB of flash and 192 KB of
   VBAT: "Backup supply. Tie to VDD when using a single supply.",
   BOOT0: "Low selects main flash at reset.",
   NRST: "Active-low reset with an internal pull-up.",
-  PA0: "AF2 · TIM5_CH1 / AF8 · UART4_TX",
-  PA1: "AF2 · TIM5_CH2 / AF8 · UART4_RX",
-  PA2: "AF7 · USART2_TX",
-  PA3: "AF7 · USART2_RX",
-  PA4: "AF5 · SPI1_NSS / DAC_OUT1 in analog mode.",
-  PA5: "AF5 · SPI1_SCK / DAC_OUT2 in analog mode.",
-  PA6: "AF5 · SPI1_MISO / AF2 · TIM3_CH1",
-  PA7: "AF5 · SPI1_MOSI / AF2 · TIM3_CH2",
-  PA8: "AF4 · I2C3_SCL / AF1 · TIM1_CH1",
-  PA9: "AF7 · USART1_TX",
-  PA10: "AF7 · USART1_RX",
-  PA11: "AF10 · OTG_FS_DM",
-  PA12: "AF10 · OTG_FS_DP",
-  PA13: "AF0 · SWDIO debug data.",
-  PA14: "AF0 · SWCLK debug clock.",
-  PA15: "AF5 · SPI1_NSS",
-  PB0: "AF2 · TIM3_CH3",
-  PB1: "AF2 · TIM3_CH4",
+  PA0: "TIM5_CH1 (AF2) or UART4_TX (AF8).",
+  PA1: "TIM5_CH2 (AF2) or UART4_RX (AF8).",
+  PA2: "USART2_TX (AF7).",
+  PA3: "USART2_RX (AF7).",
+  PA4: "SPI1_NSS (AF5) or DAC_OUT1 in analog mode.",
+  PA5: "SPI1_SCK (AF5) or DAC_OUT2 in analog mode.",
+  PA6: "SPI1_MISO (AF5) or TIM3_CH1 (AF2).",
+  PA7: "SPI1_MOSI (AF5) or TIM3_CH2 (AF2).",
+  PA8: "I2C3_SCL (AF4) or TIM1_CH1 (AF1).",
+  PA9: "USART1_TX (AF7).",
+  PA10: "USART1_RX (AF7).",
+  PA11: "OTG_FS_DM (AF10).",
+  PA12: "OTG_FS_DP (AF10).",
+  PA13: "SWDIO (AF0), debug data.",
+  PA14: "SWCLK (AF0), debug clock.",
+  PA15: "SPI1_NSS (AF5).",
+  PB0: "TIM3_CH3 (AF2).",
+  PB1: "TIM3_CH4 (AF2).",
   PB2: "BOOT1 at reset.",
-  PB3: "AF5 · SPI1_SCK",
-  PB4: "AF5 · SPI1_MISO",
-  PB5: "AF5 · SPI1_MOSI",
-  PB6: "AF4 · I2C1_SCL / AF7 · USART1_TX",
-  PB7: "AF4 · I2C1_SDA / AF7 · USART1_RX",
-  PB8: "AF4 · I2C1_SCL / AF2 · TIM4_CH3",
-  PB9: "AF4 · I2C1_SDA / AF2 · TIM4_CH4",
-  PB10: "AF4 · I2C2_SCL / AF7 · USART3_TX",
-  PB11: "AF4 · I2C2_SDA / AF7 · USART3_RX",
-  PB12: "AF5 · SPI2_NSS",
-  PB13: "AF5 · SPI2_SCK",
-  PB14: "AF5 · SPI2_MISO",
-  PB15: "AF5 · SPI2_MOSI",
+  PB3: "SPI1_SCK (AF5).",
+  PB4: "SPI1_MISO (AF5).",
+  PB5: "SPI1_MOSI (AF5).",
+  PB6: "I2C1_SCL (AF4) or USART1_TX (AF7).",
+  PB7: "I2C1_SDA (AF4) or USART1_RX (AF7).",
+  PB8: "I2C1_SCL (AF4) or TIM4_CH3 (AF2).",
+  PB9: "I2C1_SDA (AF4) or TIM4_CH4 (AF2).",
+  PB10: "I2C2_SCL (AF4) or USART3_TX (AF7).",
+  PB11: "I2C2_SDA (AF4) or USART3_RX (AF7).",
+  PB12: "SPI2_NSS (AF5).",
+  PB13: "SPI2_SCK (AF5).",
+  PB14: "SPI2_MISO (AF5).",
+  PB15: "SPI2_MOSI (AF5).",
   PC0: "Analog input 10 for ADC1, ADC2 or ADC3.",
   PC1: "Analog input 11 for ADC1, ADC2 or ADC3.",
   PC2: "Analog input 12 for ADC1, ADC2 or ADC3.",
   PC3: "Analog input 13 for ADC1, ADC2 or ADC3.",
   PC4: "Analog input 14 for ADC1 or ADC2.",
   PC5: "Analog input 15 for ADC1 or ADC2.",
-  PC6: "AF8 · USART6_TX / AF2 · TIM3_CH1",
-  PC7: "AF8 · USART6_RX / AF2 · TIM3_CH2",
-  PC8: "AF2 · TIM3_CH3 / AF12 · SDIO_D0",
-  PC9: "AF2 · TIM3_CH4 / AF12 · SDIO_D1",
-  PC10: "AF6 · SPI3_SCK / AF7 · USART3_TX",
-  PC11: "AF6 · SPI3_MISO / AF7 · USART3_RX",
-  PC12: "AF6 · SPI3_MOSI / AF8 · UART5_TX",
+  PC6: "USART6_TX (AF8) or TIM3_CH1 (AF2).",
+  PC7: "USART6_RX (AF8) or TIM3_CH2 (AF2).",
+  PC8: "TIM3_CH3 (AF2) or SDIO_D0 (AF12).",
+  PC9: "TIM3_CH4 (AF2) or SDIO_D1 (AF12).",
+  PC10: "SPI3_SCK (AF6) or USART3_TX (AF7).",
+  PC11: "SPI3_MISO (AF6) or USART3_RX (AF7).",
+  PC12: "SPI3_MOSI (AF6) or UART5_TX (AF8).",
   PC13: "RTC_OUT output or RTC_TS timestamp input.",
   PC14: "OSC32_IN, low-speed oscillator input.",
   PC15: "OSC32_OUT, low-speed oscillator output.",
   PD0: "Button input. Reads low while pressed.",
-  PD1: "AF9 · CAN1_TX",
-  PD2: "AF8 · UART5_RX / AF12 · SDIO_CMD",
-  PD3: "AF7 · USART2_CTS",
-  PD4: "AF7 · USART2_RTS",
-  PD5: "AF7 · USART2_TX",
-  PD6: "AF7 · USART2_RX",
-  PD7: "AF7 · USART2_CK",
+  PD1: "CAN1_TX (AF9).",
+  PD2: "UART5_RX (AF8) or SDIO_CMD (AF12).",
+  PD3: "USART2_CTS (AF7).",
+  PD4: "USART2_RTS (AF7).",
+  PD5: "USART2_TX (AF7).",
+  PD6: "USART2_RX (AF7).",
+  PD7: "USART2_CK (AF7).",
   PD8: "Segment a, top.",
   PD9: "Segment b, upper right.",
   PD10: "Segment c, lower right.",
@@ -86,23 +86,23 @@ The STM32F407VG is a Cortex-M4F microcontroller with 1 MB of flash and 192 KB of
   PD12: "Drives the red LED, then segment e, lower left.",
   PD13: "Segment f, upper left.",
   PD14: "Segment g, middle.",
-  PD15: "AF2 · TIM4_CH4",
-  PE0: "AF2 · TIM4_ETR",
-  PE1: "AF12 · FSMC_NBL1",
-  PE2: "AF0 · TRACECLK",
-  PE3: "AF0 · TRACED0",
-  PE4: "AF0 · TRACED1",
-  PE5: "AF3 · TIM9_CH1",
-  PE6: "AF3 · TIM9_CH2",
-  PE7: "AF1 · TIM1_ETR",
-  PE8: "AF1 · TIM1_CH1N",
-  PE9: "AF1 · TIM1_CH1",
-  PE10: "AF1 · TIM1_CH2N",
-  PE11: "AF1 · TIM1_CH2",
-  PE12: "AF1 · TIM1_CH3N",
-  PE13: "AF1 · TIM1_CH3",
-  PE14: "AF1 · TIM1_CH4",
-  PE15: "AF1 · TIM1_BKIN",
+  PD15: "TIM4_CH4 (AF2).",
+  PE0: "TIM4_ETR (AF2).",
+  PE1: "FSMC_NBL1 (AF12).",
+  PE2: "TRACECLK (AF0).",
+  PE3: "TRACED0 (AF0).",
+  PE4: "TRACED1 (AF0).",
+  PE5: "TIM9_CH1 (AF3).",
+  PE6: "TIM9_CH2 (AF3).",
+  PE7: "TIM1_ETR (AF1).",
+  PE8: "TIM1_CH1N (AF1).",
+  PE9: "TIM1_CH1 (AF1).",
+  PE10: "TIM1_CH2N (AF1).",
+  PE11: "TIM1_CH2 (AF1).",
+  PE12: "TIM1_CH3N (AF1).",
+  PE13: "TIM1_CH3 (AF1).",
+  PE14: "TIM1_CH4 (AF1).",
+  PE15: "TIM1_BKIN (AF1).",
   PH0: "OSC_IN, high-speed oscillator input.",
   PH1: "OSC_OUT, high-speed oscillator output."
 }} />
@@ -128,13 +128,13 @@ All three programs run from the internal 16 MHz oscillator. The chip can run at 
 
 The symbol groups the VDD and VSS pins and omits VREF+, VCAP_1 and VCAP_2. εmul powers the core from VDD and joins VSS to VSSA internally. For a physical board, use the [LQFP100 pinout](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=44) and [power connections in figure 21](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=79) of DS8626, including the [capacitors](part:capacitor).
 
-εmul models a driven pin with 25 Ω of series resistance and an internal pull-up with 40 kΩ. On hardware the output voltage depends on load current. DS8626 table 49 gives the guaranteed limits. For the GPIO registers see [RM0090 section 8.4](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=283). The catalogue lists revision 22 and ST's link opens revision 23.
+εmul models a driven pin with 25 Ω of series resistance and an internal pull-up with 40 kΩ. On hardware the output voltage depends on load current. DS8626 table 49 gives the guaranteed limits. For the GPIO registers see [RM0090 section 8.4](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=283).
 
 ## Examples
 
 <Example id="stm32f407vg-drive" title="How high is a high output?">
 
-The left view shows the full circuit. The right view enlarges Port D and its load. PD12 drives the red LED through a 330 Ω [resistor](part:resistor). Follow the **A** symbol to the [ammeter](part:ammeter) labelled PA1. It reads **4.061 mA**. The [voltmeter](part:voltmeter) measures **3.198 V** from PD12 to ground.
+PD12 drives the red LED through a 330 Ω [resistor](part:resistor). Follow the **A** symbol to the [ammeter](part:ammeter) labelled PA1. It reads **4.061 mA**. The [voltmeter](part:voltmeter) measures **3.198 V** from PD12 to ground.
 
 Change R1 to **1 kΩ** and run again. The current falls to **1.453 mA** and the pin voltage rises to **3.264 V**. Less current through the output's internal resistance means a smaller voltage drop, even though the program writes the same high bit.
 
@@ -146,7 +146,7 @@ Trace PD8 through PD14 to segments **a** through **g** of the [common-cathode di
 
 The lowest bit of `pattern` selects **a**. Shifting the pattern left by eight places aligns that bit with PD8. The value `0x6D` lights **a, c, d, f, g** to draw **5**.
 
-In **Code**, change `pattern` to `0x4F`, choose **Compile** and run again. The upper left segment **f** goes dark and the upper right segment **b** lights up. The digit changes to **3**. Both digits use five segments, so the meter still reads **21.326 mA**.
+Open *Code…*, change `pattern` to `0x4F`, choose *Compile* and run again. The upper left segment **f** goes dark and the upper right segment **b** lights up. The digit changes to **3**. Both digits use five segments, so the meter still reads **21.326 mA**.
 
 </Example>
 

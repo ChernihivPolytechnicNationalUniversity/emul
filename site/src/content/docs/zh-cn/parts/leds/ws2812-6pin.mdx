@@ -2,7 +2,7 @@
 title: "WS2812（6 脚）"
 description: "在 εmul 中用 Arduino Nano 驱动六脚 WS2812。分清 VCC 和 VDD 两条供电支路，读懂 GRB 数据，测量控制器电源滤波电路上的压降。"
 part: ws2812-6pin
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ DIN 收到的前 24 位决定灯珠的颜色。按**绿、红、蓝**（GRB）�
 
 选中灯珠，打开 *LEDs*。*Supply* 显示的是 VCC 相对 VSS 的电压。低于 4.5 V 时，控制器停止接收数据。请再用探针单独测量 VDD。εmul 显示锁存的颜色时只检查 VCC，所以即使 VDD 断开，画面上的灯珠也可能亮着。
 
-[数据手册第 3 页的电气特性表](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=3)给出的 VDD 范围为 4.5–5.5 V，输入高电平至少为 $0.7 V_{\mathrm{DD}}$。仿真器在 *Input* 栏按 $0.7 V_{\mathrm{CC}}$ 计算门限。两个引脚都是 5 V 时，两种算法都得到 3.5 V。在第二个示例中，检查器显示的门限是 3.16 V，按数据手册计算则是 3.21 V。
+[数据手册第 3 页的电气特性表](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=3)给出的 VDD 范围为 4.5–5.5 V，输入高电平至少为 $0.7 V_{\mathrm{DD}}$。仿真器在 *Input* 栏按 $0.7 V_{\mathrm{CC}}$ 计算门限。两个引脚都是 5 V 时，两种算法都得到 3.5 V。在第二个示例中，检查器显示的门限是 3.17 V，按数据手册计算则是 3.21 V。
 
 同一页把两个电源脚的绝对最大额定电压都写作“+6.0~+7.0 V”。εmul 采用其中较低的 6 V，也把输入电压上限固定为 6 V。使用实物时，按数据手册的要求，DIN 电压应在 −0.5 V 到 VDD 加 0.5 V 之间。
 
@@ -57,5 +57,5 @@ DIN 收到的前 24 位决定灯珠的颜色。按**绿、红、蓝**（GRB）�
 <Example id="ws2812-6pin-filter" title="VCC 支路上的滤波电路会产生多大压降？">
 对照 [Worldsemi 的典型应用电路](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=5)，看两条供电支路的走向。VDD 仍直接接 5V。VCC 经 150 Ω [电阻](part:resistor)供电，并通过 100 nF [电容](part:capacitor)接到[公共地](part:ground)。D7 每帧发送 `00 ff ff`，红光和蓝光混合成品红色，*Supply* 的电流读数升到 37.6 mA。
 
-这些电流都经过 R1 吗？等 C1 充好电，选中 R1。流过 R1、供给控制器 10 kΩ 负载的电流只有约 452 µA。发光通道的电流直接从 VDD 流入。R1 上的压降约为 68 mV，所以测得 VDD 为 4.59 V 时，VCC 只有约 4.52 V。试着把 R1 改成 390 Ω，重新运行仿真。VCC 只能升到 4.48 V，控制器四帧都收不到，LED1 也就不会亮。
+这些电流都经过 R1 吗？等 C1 充好电，选中 R1。流过 R1、供给控制器 10 kΩ 负载的电流只有约 452 µA。发光通道的电流直接从 VDD 流入。R1 上的压降约为 68 mV，所以测得 VDD 为 4.59 V 时，VCC 只有约 4.52 V。试着把 R1 改成 390 Ω，重新运行仿真。VCC 只能升到 4.49 V，控制器四帧都收不到，LED1 也就不会亮。
 </Example>

@@ -3,7 +3,7 @@ title: "N-channel MOSFET"
 description: "N-channel MOSFET in εmul: a voltage-controlled switch with a gate threshold, an Rds(on) set in the inspector, a body diode and the limits that break it."
 part: nmos
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -57,7 +57,7 @@ With the defaults $k$ is about 2.84 A/V². At 3.3 V on the gate the channel then
 - **Either way round.** If $V_{DS}$ goes negative, εmul swaps the roles of drain and source, so the channel conducts in reverse as well when the gate is above the threshold.
 - **Gate.** The gate takes no current and has no capacitance. An unconnected gate, or one behind an open [push button](part:pushbutton), sits at 0 V and the part is off. Gate charge and switching times are not modelled, and nor is the rise of $R_{DS(on)}$ with temperature.
 - **Body diode.** A [diode](part:diode) from source to drain with a 0.8 V forward setting sits across the channel. It carries current whenever the drain goes below the source and the gate is off. It breaks down at 1.2 times *Max Vds*; that avalanche, and what it does to a coil driver, is the subject of the [flyback lesson on the inductor page](part:inductor).
-- **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *EAS* empty it gets *Max dissipation* for 1 ms.
+- **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *Avalanche energy, single pulse (EAS)* empty it gets *Max dissipation* for 1 ms.
 - **Not checked.** The gate-source voltage is not limited: a 30 V gate on a part rated for ±20 V did not damage it in the model.
 
 ### Model and datasheets
@@ -80,7 +80,7 @@ Where they disagree:
 ## Examples
 
 <Example id="nmos-low-side-switch" title="Switching a 12 V load from a 3.3 V logic signal">
-A 12 V rail feeds a 560 Ω resistor and a red [LED](part:led) in series, and the transistor sits below them as a low-side switch. The box at the left is a [logic state](part:logic-state) set to 3.3 V and switched to 1: the gate is 3.3 V above the source, 1.3 V above the 2 V threshold, so the channel is open and the LED lights at 18 mA. Click the box to make it 0 and the LED goes out. The signal never carries the load current, only sets the gate, so a 3.3 V signal controls a 12 V circuit. Select Q1 while it runs: it drops only 2.4 mV, which is the current times a channel of about 0.136 Ω, and it wastes 44 µW.
+A 12 V rail feeds a 560 Ω resistor and a red [LED](part:led) in series, and the transistor sits below them as a low-side switch. The box at the left is a [logic state](part:logic-state) set to 3.3 V and switched to 1: the gate is 3.3 V above the source, 1.3 V above the 2 V threshold, so the channel is open and the LED lights at 18 mA. Click the box to make it 0 and the LED goes out. The signal never carries the load current, only sets the gate, so a 3.3 V signal controls a 12 V circuit. The card of Q1 shows how little it wastes: it drops only 2.4 mV, which is the current times a channel of about 0.136 Ω, and takes 44 µW.
 
 $$
 R_{DS(on)} \approx \frac{1}{2 \cdot 2.84\ \text{A/V}^2 \cdot (3.3\ \text{V} - 2\ \text{V})} \approx 0.136\ \Omega
@@ -88,13 +88,13 @@ $$
 </Example>
 
 <Example id="nmos-weak-gate" title="Gate voltage too low: the part carries less">
-Two identical branches switch the same 12 Ω resistor from 12 V. The gate of the left one is held at 5 V by a [DC source](part:dc-source), the gate of the right one at 2.5 V; each [voltmeter](part:voltmeter) reads the voltage across its transistor. On the left the channel is a resistor of 59 mΩ, the voltmeter shows 58.8 mV and the part wastes 58 mW, so the load gets almost the whole 12 V and 994 mA. On the right the gate is only 0.5 V above the threshold. The channel cannot pass what the load asks for: it acts as a current source of 733 mA, the voltmeter reads 3.19 V and the part dissipates 2.3 W, about 40 times as much. The load is under-fed and the transistor takes the heat.
+Two identical branches switch the same 33 Ω, 5 W resistor from 12 V. The gate of the left one is held at 5 V by a [DC source](part:dc-source), the gate of the right one at 2.3 V; each [voltmeter](part:voltmeter) reads the voltage across its transistor. On the left the channel is a resistor of 59 mΩ: the voltmeter shows 21.4 mV, the part wastes 7.7 mW, and the load gets almost the whole 12 V and 363 mA. On the right the gate is only 0.3 V above the threshold. The channel cannot pass what the load asks for: it acts as a current source of 264 mA, the voltmeter reads 3.28 V and the part dissipates 0.87 W, more than 100 times as much. The load is under-fed and the transistor takes the heat.
 
 $$
-I_D = k\,V_{ov}^2\,(1 + \lambda V_{DS}) = 2.84 \cdot 0.5^2 \cdot (1 + 0.01 \cdot 3.19) \approx 0.733\ \text{A}
+I_D = k\,V_{ov}^2\,(1 + \lambda V_{DS}) = 2.84 \cdot 0.3^2 \cdot (1 + 0.01 \cdot 3.28) \approx 0.264\ \text{A}
 $$
 </Example>
 
 <Example id="nmos-body-diode" title="Reverse current: the body diode and the channel">
-Here the load hangs from a $-12$ V rail, so the current has to flow from the source up to the drain, against the direction a switch is made for. The left gate is at 0 V and the voltmeter reads the drain voltage below ground. The channel is off and the current goes through the body diode: the drain sits 0.975 V below the source, 918 mA flow and the part dissipates 0.9 W. On the right the gate is 5 V above the source. The channel opens, swaps its drain and source roles, and the voltage drops to 57.7 mV at 994 mA: 57 mW instead of 0.9 W. This is why a switch that may see current in reverse conducts even when it is off, and why a gate drive can lower the loss.
+Here the 33 Ω load hangs from a $-12$ V rail, so the current has to flow from the source up to the drain, against the direction a switch is made for. The left gate is at 0 V and the voltmeter reads the drain voltage below ground. The channel is off and the current goes through the body diode: the drain sits 0.936 V below the source, 335 mA flow and the part dissipates 0.31 W. On the right the gate is 5 V above the source. The channel opens, swaps its drain and source roles, and the voltage drops to 21.2 mV at 363 mA: 7.7 mW instead of 0.31 W. So a MOSFET that sees current in reverse conducts even when it is off, and driving its gate lowers the loss.
 </Example>

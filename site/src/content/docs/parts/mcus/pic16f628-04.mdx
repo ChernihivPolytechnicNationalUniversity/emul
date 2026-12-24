@@ -2,7 +2,7 @@
 title: "PIC16F628-04"
 description: "Generate PWM on RB3 of the PIC16F628-04 in εmul. Measure the duty cycle on the scope, then smooth the pulses into a voltage you can adjust."
 part: pic16f628-04
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,11 +55,11 @@ Use a 5 V [supply rail](part:supply) and connect MCLR to VDD through a 10 kΩ [r
 <Example id="pic16f628-04-duty" title="Measure the fraction of time the LED is on">
 Use two red LEDs, each with 1 kΩ in series. RB0 keeps LED1 on. RB3 drives LED2 with `CCPR1L` set to 50. Both can look lit because the pulses repeat so quickly. The dot before a number in `movlw .50` marks it as decimal.
 
-Press **O** to open *Scope*, then **M** and click RB3. Choose *Hold as channel*, **200 µs/div** and *Trig*. The pulse is high for one division out of four, giving **25 %** duty. Change `movlw .50` to `movlw .150`, compile and run again. The high interval grows to three divisions while the rising edges stay four divisions apart.
+Press **O** to open *Scope*, then **M** and click RB3. Click the pin icon (*Hold as channel*), then choose **200 µs/div** and *Trig*. The pulse is high for one division out of four, giving **25 %** duty. Change `movlw .50` to `movlw .150`, compile and run again. The high interval grows to three divisions while the rising edges stay four divisions apart.
 </Example>
 
 <Example id="pic16f628-04-filter" title="Turn pulse width into a voltage">
 Run the second circuit at **75 %** duty. Connect RB3 through R2 to the top of a 1 µF [capacitor](part:capacitor). Put the [voltmeter](part:voltmeter) across C1. The 10 kΩ resistor and C1 give a 10 ms time constant, much longer than one PWM period. C1 gains or loses only a little charge on each pulse.
 
-After about 0.1 s, PV1 fluctuates around **3.75 V**, three quarters of the 5 V supply. It reads 3.756 V in this capture. Change the value for `CCPR1L` back to 50 and run the recompiled program. PV1 now settles near **1.25 V**.
+After about 0.1 s, PV1 fluctuates around **3.75 V**, three quarters of the 5 V supply. The ripple moves the reading between about 3.7 V and 3.8 V. Change the value for `CCPR1L` back to 50 and run the recompiled program. PV1 now settles near **1.25 V**.
 </Example>

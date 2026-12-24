@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"ky-040","x":480,"y":840,"rotation":270,"mirror":true,"props":{"ref":"SW1"}},{"id":"P2","def":"resistor","x":576,"y":936,"rotation":90,"props":{"ref":"R2"}},{"id":"P3","def":"resistor","x":240,"y":816,"rotation":90,"props":{"ref":"R3"}}],"wires":[{"id":"w1","a":{"x":576,"y":1032},"b":{"x":576,"y":1080}}],"parts":{},"version":5}

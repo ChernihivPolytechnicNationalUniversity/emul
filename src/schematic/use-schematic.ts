@@ -1,3 +1,5 @@
+export type { FollowedDoc, SinceThen } from "./history"
+import { edited, followed, redone, startingWith, undone, type FollowedDoc, type History, throughout } from "./history"
 import * as React from "react"
 import { isOptLevel, type SourceFile } from "emul-shared/source"
 import { isNetlist } from "emul-shared/hdl"
@@ -5,8 +7,9 @@ import { normalizeFiles } from "@/project/files"
 import { normalizeDebug } from "@/debug/saved"
 import { GRID, objectPins, snap, type FlipAxis, type Point, type Rect, type Turn } from "./geometry"
 import { freeSpot, placementCheck, wireCheck, type PlacementScene } from "./placement"
-import { getDef, withLibrary } from "./registry"
-import { migrated, SCHEMATIC_VERSION, SEGMENTS_VERSION, upgradedFrom, type SavedSchematic } from "./migrate"
+import { settingOf } from "./part-settings"
+import { getDef } from "./registry"
+import { migrated, SCHEMATIC_VERSION, SEGMENTS_VERSION, upgradedFrom, type SavedSchematic, type Upgrade } from "./migrate"
 import {
   emptySchematic,
   MAX_BUSES,
@@ -22,7 +25,7 @@ import {
 } from "./types"
 import { isHdlDef } from "./hdl"
 import type { WireColorKey } from "./wire-colors"
-import { clipOf, moved, inNormalForm, placedObject, recoloured, removed, wiringOf, withModule, withSegments } from "./wire-edits"
+import { clipOf, moved, placedObject, recoloured, removed, wiringOf, withModule, withSegments } from "./wire-edits"
 import { flippedAlone, flippedWithWires, turnedAlone, TurnRun, variantSwapped, wiredPins, type Landed } from "./rubber-band"
 import { variantChoices } from "./families"
 import { drawnTo, isRefusal, type DrawEnd, type Drawing, type DrawRefusal, type Near } from "./wire-draw"
@@ -46,7 +49,7 @@ function checked(saved: PlacedObject): PlacedObject {
   return { ...rest, ...(project && { project: normalizeFiles(project) }), ...(isOptLevel(opt) && { build: { opt } }), ...(repaired && { debug: repaired }) }
 }
 
-function checkedLibrary(library: unknown): HdlModule[] | undefined {
+export function checkedLibrary(library: unknown): HdlModule[] | undefined {
   if (!Array.isArray(library)) return undefined
   const modules = library.filter(
     (m): m is HdlModule => !!m && typeof m.id === "string" && isHdlDef(m.id) && typeof m.name === "string" && Array.isArray(m.files),
@@ -104,7 +107,7 @@ export function checkedBuses(buses: unknown): SavedBus[] | undefined {
 }
 
 /** A document as a file or a peer brings it: the boards, the HDL library and the watched buses re-checked. */
-function checkedDoc(next: Schematic): Schematic {
+export function checkedDoc(next: Schematic): Schematic {
   const { library, buses, ...rest } = next
   const modules = checkedLibrary(library)
   const watched = checkedBuses(buses)
@@ -119,49 +122,26 @@ function nextRef(objects: readonly PlacedObject[], prefix: string): string {
   return `${prefix}${n}`
 }
 
-/** Undo depth; enough for a long session without keeping every drag frame forever. */
-const HISTORY_LIMIT = 100
-
-type History = { past: Schematic[]; present: Schematic; future: Schematic[]; edits: number }
-
-/** A history entry made present again, carrying over what is live now (parts, projects, build and debugger settings). */
-function keepLive(target: Schematic, current: Schematic): Schematic {
-  const live = new Map(current.objects.map((o) => [o.id, o]))
-  return {
-    ...target,
-    parts: current.parts,
-    library: current.library,
-    buses: current.buses,
-    objects: target.objects.map((o) => {
-      const now = live.get(o.id)
-      if (!now || (now.project === o.project && now.build === o.build && now.debug === o.debug)) return o
-      return { ...o, project: now.project, build: now.build, debug: now.debug }
-    }),
-  }
-}
-
 /** What copy puts on the clipboard: the picked objects, the wires among them, their part state. */
 export type Clip = Pick<Schematic, "objects" | "wires" | "parts">
 
 export const clipOnTheLattice = (clip: Clip): Clip => ({ ...clip, objects: clip.objects.map(migrated) })
 
-export type ClipIn = { clip: Clip; notes: string[] }
+export type ClipIn = { clip: Clip } & Omit<Upgrade, "doc">
 
 type SavedClip = { objects: PlacedObject[]; wires?: unknown[]; segments?: WireSegment[]; parts?: Record<string, PartState> }
 
 export function clipOfThisVersion(saved: SavedClip, version: number | undefined): ClipIn | null {
-  const parts = saved.parts ?? {}
+  const isCurrent = version === SCHEMATIC_VERSION
   if (version !== undefined && version > SCHEMATIC_VERSION) return null
-  if (version === SCHEMATIC_VERSION) {
-    try {
-      return { clip: inNormalForm({ objects: saved.objects, wires: saved.segments ?? [], parts }), notes: [] }
-    } catch {
-      return null
-    }
+  const wires = isCurrent ? (saved.segments ?? []) : saved.segments && version !== undefined && version >= SEGMENTS_VERSION ? saved.segments : (saved.wires ?? [])
+  try {
+    const { doc, ...changes } = upgradedFrom({ objects: saved.objects, wires, parts: saved.parts ?? {} } as SavedSchematic, version)
+    return { clip: { objects: doc.objects, wires: doc.wires, parts: doc.parts }, ...changes }
+  } catch (e) {
+    if (isCurrent) return null
+    throw e
   }
-  const wires = saved.segments && version !== undefined && version >= SEGMENTS_VERSION ? saved.segments : (saved.wires ?? [])
-  const { doc, notes } = upgradedFrom({ objects: saved.objects, wires, parts } as SavedSchematic, version)
-  return { clip: { objects: doc.objects, wires: doc.wires, parts: doc.parts }, notes }
 }
 
 export const clipboardText = (clip: Clip) => JSON.stringify({ emul: { objects: clip.objects, wires: [], segments: clip.wires, parts: clip.parts }, version: SCHEMATIC_VERSION })
@@ -176,6 +156,8 @@ function savedClipOf(text: string | undefined): { emul: SavedClip; version: numb
   if (!parsed?.emul || !Array.isArray(parsed.emul.objects)) return null
   return { emul: parsed.emul, version: typeof parsed.version === "number" ? parsed.version : undefined }
 }
+
+export const clipboardIsNewer = (text: string | undefined): boolean => (savedClipOf(text)?.version ?? 0) > SCHEMATIC_VERSION
 
 export const clipboardDefIds = (text: string | undefined): string[] => savedClipOf(text)?.emul.objects.map((o) => o.def) ?? []
 
@@ -240,7 +222,7 @@ export function pastedInto(doc: Schematic, clip: Clip, dx: number, dy: number, i
 
 /** Schematic document plus selection and undo history. All coordinates are world px. */
 export function useSchematic(grid: number) {
-  const [history, setHistory] = React.useState<History>(() => ({ past: [], present: emptySchematic(), future: [], edits: 0 }))
+  const [history, setHistory] = React.useState<History>(() => startingWith(emptySchematic()))
   const doc = history.present
   const [graph] = React.useState(() => new WireGraph())
   const { objects: docObjects, wires: docWires, library: docLibrary } = doc
@@ -267,7 +249,7 @@ export function useSchematic(grid: number) {
         const present = fn(h.present)
         if (present === h.present) return h
         if (opts.silent) return { ...h, present }
-        return { past: [...h.past.slice(1 - HISTORY_LIMIT), h.present], present, future: [], edits: h.edits + 1 }
+        return edited(h, present)
       })
     },
     [],
@@ -285,21 +267,17 @@ export function useSchematic(grid: number) {
   // stepping through history keeps whatever the switches are set to and the code as typed.
   const undo = React.useCallback(() => {
     setHistory((h) => {
-      const prev = h.past.at(-1)
-      if (!prev) return h
-      const present = keepLive(prev, h.present)
-      pruneSelection(present)
-      return { past: h.past.slice(0, -1), present, future: [h.present, ...h.future], edits: h.edits + 1 }
+      const next = undone(h)
+      if (next !== h) pruneSelection(next.present)
+      return next
     })
   }, [pruneSelection])
 
   const redo = React.useCallback(() => {
     setHistory((h) => {
-      const next = h.future[0]
-      if (!next) return h
-      const present = keepLive(next, h.present)
-      pruneSelection(present)
-      return { past: [...h.past, h.present], present, future: h.future.slice(1), edits: h.edits + 1 }
+      const next = redone(h)
+      if (next !== h) pruneSelection(next.present)
+      return next
     })
   }, [pruneSelection])
 
@@ -345,18 +323,19 @@ export function useSchematic(grid: number) {
     setSelectedWires(new Set())
   }, [setDoc])
 
-  const replace = React.useCallback(
-    (next: Schematic) => {
-      setDoc(() => withLibrary(next.library, () => inNormalForm(checkedDoc(next))), { silent: true })
-      const objects = new Set(next.objects.map((o) => o.id))
+  const follow = React.useCallback((take: (now: FollowedDoc) => FollowedDoc) => {
+    setHistory((h) => {
+      const next = followed(h, take)
+      if (next === h) return h
+      const objects = new Set(next.present.objects.map((o) => o.id))
       setSelectedObjects((s) => ([...s].every((id) => objects.has(id)) ? s : new Set([...s].filter((id) => objects.has(id)))))
-    },
-    [setDoc],
-  )
+      return next
+    })
+  }, [])
 
   /** Replace the whole document (loading an example or a file; the boards' projects, build options and debugger settings are re-checked). */
   const load = React.useCallback((next: Schematic) => {
-    setHistory((h) => ({ past: [], present: checkedDoc(next), future: [], edits: h.edits }))
+    setHistory((h) => startingWith(checkedDoc(next), h.edits))
     setSelectedObjects(new Set())
     setSelectedWires(new Set())
   }, [])
@@ -434,8 +413,7 @@ export function useSchematic(grid: number) {
         swapped.set(o, next)
         return next
       }
-      const within = (d: Schematic) => (d.objects.some((o) => swap(o) !== o) ? { ...d, objects: d.objects.map(swap) } : d)
-      return { ...h, past: h.past.map(within), present: within(h.present), future: h.future.map(within) }
+      return throughout(h, (d) => (d.objects.some((o) => swap(o) !== o) ? { ...d, objects: d.objects.map(swap) } : d))
     })
   }, [])
 
@@ -601,7 +579,13 @@ export function useSchematic(grid: number) {
   const setPart = React.useCallback(
     (object: string, part: string, patch: PartState) => {
       const key = partKey(object, part)
-      setDoc((d) => ({ ...d, parts: { ...d.parts, [key]: { ...d.parts[key], ...patch } } }), { silent: true })
+      setDoc((d) => {
+        const placed = d.objects.find((o) => o.id === object)
+        if (!placed) return d
+        const setting = settingOf(getDef(placed.def), part, patch)
+        if (setting) return { ...d, objects: d.objects.map((o) => (o.id === object ? { ...o, props: { ...o.props, ...setting } } : o)) }
+        return { ...d, parts: { ...d.parts, [key]: { ...d.parts[key], ...patch } } }
+      }, { silent: true })
     },
     [setDoc],
   )
@@ -631,6 +615,7 @@ export function useSchematic(grid: number) {
 
   return {
     doc,
+    origin: history.origin,
     wiring,
     edits,
     selectedObjects,
@@ -668,7 +653,7 @@ export function useSchematic(grid: number) {
     setWireColors,
     reroute,
     setPart,
-    replace,
+    follow,
     undo,
     redo,
     canUndo,

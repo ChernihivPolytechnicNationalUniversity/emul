@@ -2,7 +2,7 @@
 title: "PIC16F628A"
 description: "让 PIC16F628A 进入休眠，用 εmul 的电流表和复位状态观察输出锁存器如何让 LED 保持点亮。"
 part: pic16f628a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,5 +55,5 @@ VDD 接 5 V [电源](part:supply)，VSS [接地](part:ground)。用一只 10 kΩ
 </Example>
 
 <Example id="pic16f628a-reset" title="先拉低 MCLR，再释放复位">
-增加一只连接 MCLR 与地的[开关](part:switch)。如图闭合 SW1 后启动仿真。VDD 仍为 5 V，DD1 显示 *in reset*，PA1 读数为 **0 A**。此时输出引脚已恢复为输入，无法继续给灯供电。流过 R1 的电流经 SW1 回到地。断开 SW1 后，R1 把 MCLR 拉高。DD1 从复位向量开始执行程序，重新设置 RB3 并进入休眠，PA1 又显示 **2.949 mA**。
+增加一只连接 MCLR 与地的[开关](part:switch)。如图闭合 SW1 后启动仿真。VDD 仍为 5 V，DD1 显示 *in reset*，PA1 读数为 **0 A**。此时输出引脚已恢复为输入，无法继续给灯供电。流过 R1 的电流经 SW1 回到地。断开 SW1 后，R1 把 MCLR 拉高。DD1 从复位向量开始执行程序，重新设置 RB3 并进入休眠，PA1 又显示 **2.949 mA**。在实际电路板上，应给开关串联一只 50–100 Ω 的电阻（DS40044G 第 135 页）。
 </Example>

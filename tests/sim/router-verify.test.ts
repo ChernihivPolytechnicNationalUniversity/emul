@@ -3,6 +3,7 @@ import { bodiesOf } from "@/schematic/body-crossing"
 import { checked } from "@/schematic/checker"
 import { examples } from "@/schematic/examples"
 import { GRID, type Point } from "@/schematic/geometry"
+import { getDef } from "@/schematic/registry"
 import { wirePins, wiresAsSegments } from "@/schematic/migrate-wires"
 import { placementCheck } from "@/schematic/placement"
 import { SegmentDrag } from "@/schematic/rubber-band"
@@ -13,6 +14,7 @@ import { inNormalForm, wiringOf, type Wiring } from "@/schematic/wire-edits"
 import { junctionsOf, pinPartition, WireGraph, wireNets } from "@/schematic/wires/graph"
 import { isRerouteRefusal, rerouted, reroutedRuns, routeBetween, type RouteEnd } from "@/schematic/wires/router"
 import type { WireSegment } from "@/schematic/wires/segment"
+import { columnClearOfNames } from "../lib/drawn-names"
 import { bestShape, shapeOf } from "../lib/route-reference"
 import { random } from "../lib/wire-reference"
 
@@ -91,9 +93,10 @@ const laidOrThrow = (r: ReturnType<typeof draw>) => {
 const throughBodies = (doc: Schematic) => checked(doc).filter((f) => f.kind === "wire-through-body").length
 
 describe("A1, new scene: CN8-7/CN8-8 with the names column and the next column both carrying other nets", () => {
+  const past = () => columnClearOfNames("nucleo-f429zi", getDef("nucleo-f429zi")!.pins.filter((p) => p.connector === "CN8" && p.labelAt === p.side))
   const rails = () => [
-    { id: "x3", a: at(3, 15), b: at(3, 27) },
-    { id: "x2", a: at(2, 15), b: at(2, 27) },
+    { id: "past", a: at(past(), 15), b: at(past(), 27) },
+    { id: "next", a: at(past() - 1, 15), b: at(past() - 1, 27) },
   ]
   const scene = () => docOf([board("nucleo-f429zi"), resistor("Ra", -6, 19), resistor("Rb", -12, 20)], rails())
   const nets = [
@@ -114,7 +117,7 @@ describe("A1, new scene: CN8-7/CN8-8 with the names column and the next column b
     expect.soft(partition(outerFirst), "outer first: two nets").toEqual(nets)
     expect.soft(picture(innerFirst), "one picture whichever was drawn first").toEqual(picture(outerFirst))
     const halfRow = outerFirst.wires.filter((s) => s.a.y === s.b.y && Math.abs(s.a.y / GRID - 20) === 0.5)
-    expect.soft(halfRow.map(segKey), "the half-row leg runs from the inner socket out past x = 2").toEqual(expect.arrayContaining([expect.stringMatching(/^1,20\.5-6,20\.5$|^1,19\.5-6,19\.5$/)]))
+    expect.soft(halfRow.map(segKey), `the half-row leg runs from the inner socket out past x = ${past() - 1}`).toEqual([expect.toBeOneOf([19.5, 20.5].map((y) => `${past() - 2},${y}-6,${y}`))])
   })
 })
 

@@ -168,6 +168,7 @@
 .documents ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.25rem; }
 .documents li { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
 .documents li span { color: var(--sl-color-gray-3); font-size: var(--sl-text-xs); }
+.documents li .documents-archive { color: var(--sl-color-gray-3); font-size: var(--sl-text-xs); }
 
 a.zoom { cursor: zoom-in; }
 .part-card .part-figure > a.zoom { justify-self: center; max-width: 100%; line-height: 0; }

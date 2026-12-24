@@ -950,20 +950,27 @@ async function phaseFiveChecks(page: Page) {
 
 async function zoomAcrossPinDetail(page: Page) {
   const pinsDrawn = () => page.evaluate(() => document.querySelectorAll("[data-slot=pins] [data-pin]").length > 0)
+  const content = page.locator("[data-slot=dot-field-content]")
+  const scale = () => content.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
+  const initial = await scale()
+  const notch = async (delta: number) => {
+    const before = await scale()
+    await page.mouse.wheel(0, delta)
+    await page.waitForFunction(previous => {
+      const field = document.querySelector("[data-slot=dot-field-content]")!
+      return !field.hasAttribute("data-view-moving") && new DOMMatrix(getComputedStyle(field).transform).a !== previous
+    }, before, { timeout: 5000 })
+  }
   await page.keyboard.down("Control")
   let notches = 0
   while ((await pinsDrawn()) && notches < 12) {
-    await page.mouse.wheel(0, 100)
-    await page.waitForTimeout(400)
+    await notch(100)
     notches++
   }
   const hidden = !(await pinsDrawn())
-  for (let i = 0; i < notches; i++) {
-    await page.mouse.wheel(0, -100)
-    await page.waitForTimeout(250)
-  }
+  for (let i = 0; i < notches; i++) await notch(-100)
   await page.keyboard.up("Control")
-  await page.waitForTimeout(900)
+  expect("the round trip restores the original cell size before dragging further", await scale(), initial)
   expect(`mid-drag, ${notches} wheel notches out hid the pins and as many back drew them again`, hidden && (await pinsDrawn()), true)
 }
 

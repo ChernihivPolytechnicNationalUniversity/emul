@@ -1,3 +1,4 @@
+import { propsOf } from "./object-props"
 import { bodyAndLeads } from "./body"
 import { DIR, framePoint, orientationOf, orientPin, standsOnItsDiagonal, unionOf, unorientOffset, type Direction, type Orientation, type Point, type Rect, type TextAnchor } from "./geometry"
 import { getDef } from "./registry"
@@ -160,11 +161,6 @@ function advanceOf(char: string): number {
 
 export const widthOf = (text: string, size: number) => [...text].reduce((sum, char) => sum + advanceOf(char), 0) * size
 
-function propsOf(def: ComponentDef, object: PlacedObject): Record<string, string> {
-  const props = { ...def.defaults, ...object.props }
-  return def.derive ? { ...props, ...def.derive(props) } : props
-}
-
 type Sized = { template: FieldTemplate; text: string; w: number; h: number }
 
 const boxAt = (at: Point, anchor: TextAnchor, w: number, h: number): Rect => ({ x: anchor === "start" ? at.x : anchor === "end" ? at.x - w : at.x - w / 2, y: at.y - h / 2, w, h })
@@ -251,7 +247,7 @@ function layoutOf(object: PlacedObject, def: ComponentDef): readonly FieldLayout
   const known = layouts.get(owner)
   const same = known?.find((l) => l.def === def && l.rotation === object.rotation && l.mirror === object.mirror && l.fieldAt === object.fieldAt)
   if (same) return same.layout
-  const props = propsOf(def, object)
+  const props = propsOf(def, object.props)
   const sized = fieldTemplates(def).flatMap((template): Sized[] => {
     const text = template.text.replace(/\{(\w+)\}/g, (_, key: string) => props[key] ?? "")
     return text.trim() ? [{ template, text, w: widthOf(text, template.size), h: template.size }] : []

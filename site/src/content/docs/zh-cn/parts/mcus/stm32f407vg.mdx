@@ -2,7 +2,7 @@
 title: "STM32F407VG"
 description: "在 εmul 中用 PD12 点亮 LED，一次写入 D 口的七个输出位来显示数字，再用 PD0 读取按钮状态，记录按下次数。"
 part: stm32f407vg
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -23,62 +23,62 @@ STM32F407VG 是一款采用 Cortex-M4F 内核的单片机，内置 1 MB 闪存�
   VBAT: "备用电源，使用单电源时接 VDD。",
   BOOT0: "复位时拉低，芯片从主闪存启动。",
   NRST: "低电平复位，内部有上拉。",
-  PA0: "AF2 · TIM5_CH1 / AF8 · UART4_TX",
-  PA1: "AF2 · TIM5_CH2 / AF8 · UART4_RX",
-  PA2: "AF7 · USART2_TX",
-  PA3: "AF7 · USART2_RX",
-  PA4: "AF5 · SPI1_NSS，模拟模式下可用作 DAC_OUT1。",
-  PA5: "AF5 · SPI1_SCK，模拟模式下可用作 DAC_OUT2。",
-  PA6: "AF5 · SPI1_MISO / AF2 · TIM3_CH1",
-  PA7: "AF5 · SPI1_MOSI / AF2 · TIM3_CH2",
-  PA8: "AF4 · I2C3_SCL / AF1 · TIM1_CH1",
-  PA9: "AF7 · USART1_TX",
-  PA10: "AF7 · USART1_RX",
-  PA11: "AF10 · OTG_FS_DM",
-  PA12: "AF10 · OTG_FS_DP",
-  PA13: "AF0 · SWDIO 调试数据。",
-  PA14: "AF0 · SWCLK 调试时钟。",
-  PA15: "AF5 · SPI1_NSS",
-  PB0: "AF2 · TIM3_CH3",
-  PB1: "AF2 · TIM3_CH4",
+  PA0: "TIM5_CH1（AF2）或 UART4_TX（AF8）。",
+  PA1: "TIM5_CH2（AF2）或 UART4_RX（AF8）。",
+  PA2: "USART2_TX（AF7）。",
+  PA3: "USART2_RX（AF7）。",
+  PA4: "SPI1_NSS（AF5），模拟模式下可用作 DAC_OUT1。",
+  PA5: "SPI1_SCK（AF5），模拟模式下可用作 DAC_OUT2。",
+  PA6: "SPI1_MISO（AF5）或 TIM3_CH1（AF2）。",
+  PA7: "SPI1_MOSI（AF5）或 TIM3_CH2（AF2）。",
+  PA8: "I2C3_SCL（AF4）或 TIM1_CH1（AF1）。",
+  PA9: "USART1_TX（AF7）。",
+  PA10: "USART1_RX（AF7）。",
+  PA11: "OTG_FS_DM（AF10）。",
+  PA12: "OTG_FS_DP（AF10）。",
+  PA13: "SWDIO（AF0），调试数据。",
+  PA14: "SWCLK（AF0），调试时钟。",
+  PA15: "SPI1_NSS（AF5）。",
+  PB0: "TIM3_CH3（AF2）。",
+  PB1: "TIM3_CH4（AF2）。",
   PB2: "复位时用作 BOOT1。",
-  PB3: "AF5 · SPI1_SCK",
-  PB4: "AF5 · SPI1_MISO",
-  PB5: "AF5 · SPI1_MOSI",
-  PB6: "AF4 · I2C1_SCL / AF7 · USART1_TX",
-  PB7: "AF4 · I2C1_SDA / AF7 · USART1_RX",
-  PB8: "AF4 · I2C1_SCL / AF2 · TIM4_CH3",
-  PB9: "AF4 · I2C1_SDA / AF2 · TIM4_CH4",
-  PB10: "AF4 · I2C2_SCL / AF7 · USART3_TX",
-  PB11: "AF4 · I2C2_SDA / AF7 · USART3_RX",
-  PB12: "AF5 · SPI2_NSS",
-  PB13: "AF5 · SPI2_SCK",
-  PB14: "AF5 · SPI2_MISO",
-  PB15: "AF5 · SPI2_MOSI",
+  PB3: "SPI1_SCK（AF5）。",
+  PB4: "SPI1_MISO（AF5）。",
+  PB5: "SPI1_MOSI（AF5）。",
+  PB6: "I2C1_SCL（AF4）或 USART1_TX（AF7）。",
+  PB7: "I2C1_SDA（AF4）或 USART1_RX（AF7）。",
+  PB8: "I2C1_SCL（AF4）或 TIM4_CH3（AF2）。",
+  PB9: "I2C1_SDA（AF4）或 TIM4_CH4（AF2）。",
+  PB10: "I2C2_SCL（AF4）或 USART3_TX（AF7）。",
+  PB11: "I2C2_SDA（AF4）或 USART3_RX（AF7）。",
+  PB12: "SPI2_NSS（AF5）。",
+  PB13: "SPI2_SCK（AF5）。",
+  PB14: "SPI2_MISO（AF5）。",
+  PB15: "SPI2_MOSI（AF5）。",
   PC0: "ADC1、ADC2 或 ADC3 的模拟输入通道 10。",
   PC1: "ADC1、ADC2 或 ADC3 的模拟输入通道 11。",
   PC2: "ADC1、ADC2 或 ADC3 的模拟输入通道 12。",
   PC3: "ADC1、ADC2 或 ADC3 的模拟输入通道 13。",
   PC4: "ADC1 或 ADC2 的模拟输入通道 14。",
   PC5: "ADC1 或 ADC2 的模拟输入通道 15。",
-  PC6: "AF8 · USART6_TX / AF2 · TIM3_CH1",
-  PC7: "AF8 · USART6_RX / AF2 · TIM3_CH2",
-  PC8: "AF2 · TIM3_CH3 / AF12 · SDIO_D0",
-  PC9: "AF2 · TIM3_CH4 / AF12 · SDIO_D1",
-  PC10: "AF6 · SPI3_SCK / AF7 · USART3_TX",
-  PC11: "AF6 · SPI3_MISO / AF7 · USART3_RX",
-  PC12: "AF6 · SPI3_MOSI / AF8 · UART5_TX",
+  PC6: "USART6_TX（AF8）或 TIM3_CH1（AF2）。",
+  PC7: "USART6_RX（AF8）或 TIM3_CH2（AF2）。",
+  PC8: "TIM3_CH3（AF2）或 SDIO_D0（AF12）。",
+  PC9: "TIM3_CH4（AF2）或 SDIO_D1（AF12）。",
+  PC10: "SPI3_SCK（AF6）或 USART3_TX（AF7）。",
+  PC11: "SPI3_MISO（AF6）或 USART3_RX（AF7）。",
+  PC12: "SPI3_MOSI（AF6）或 UART5_TX（AF8）。",
   PC13: "RTC_OUT 输出或 RTC_TS 时间戳输入。",
   PC14: "OSC32_IN，低速振荡器输入。",
   PC15: "OSC32_OUT，低速振荡器输出。",
   PD0: "按钮输入，按下时读到低电平。",
-  PD1: "AF9 · CAN1_TX",
-  PD2: "AF8 · UART5_RX / AF12 · SDIO_CMD",
-  PD3: "AF7 · USART2_CTS",
-  PD4: "AF7 · USART2_RTS",
-  PD5: "AF7 · USART2_TX",
-  PD6: "AF7 · USART2_RX",
-  PD7: "AF7 · USART2_CK",
+  PD1: "CAN1_TX（AF9）。",
+  PD2: "UART5_RX（AF8）或 SDIO_CMD（AF12）。",
+  PD3: "USART2_CTS（AF7）。",
+  PD4: "USART2_RTS（AF7）。",
+  PD5: "USART2_TX（AF7）。",
+  PD6: "USART2_RX（AF7）。",
+  PD7: "USART2_CK（AF7）。",
   PD8: "接 a 段，位于顶部。",
   PD9: "接 b 段，位于右上方。",
   PD10: "接 c 段，位于右下方。",
@@ -86,23 +86,23 @@ STM32F407VG 是一款采用 Cortex-M4F 内核的单片机，内置 1 MB 闪存�
   PD12: "先驱动红色 LED，后接左下方的 e 段。",
   PD13: "接 f 段，位于左上方。",
   PD14: "接 g 段，位于中间。",
-  PD15: "AF2 · TIM4_CH4",
-  PE0: "AF2 · TIM4_ETR",
-  PE1: "AF12 · FSMC_NBL1",
-  PE2: "AF0 · TRACECLK",
-  PE3: "AF0 · TRACED0",
-  PE4: "AF0 · TRACED1",
-  PE5: "AF3 · TIM9_CH1",
-  PE6: "AF3 · TIM9_CH2",
-  PE7: "AF1 · TIM1_ETR",
-  PE8: "AF1 · TIM1_CH1N",
-  PE9: "AF1 · TIM1_CH1",
-  PE10: "AF1 · TIM1_CH2N",
-  PE11: "AF1 · TIM1_CH2",
-  PE12: "AF1 · TIM1_CH3N",
-  PE13: "AF1 · TIM1_CH3",
-  PE14: "AF1 · TIM1_CH4",
-  PE15: "AF1 · TIM1_BKIN",
+  PD15: "TIM4_CH4（AF2）。",
+  PE0: "TIM4_ETR（AF2）。",
+  PE1: "FSMC_NBL1（AF12）。",
+  PE2: "TRACECLK（AF0）。",
+  PE3: "TRACED0（AF0）。",
+  PE4: "TRACED1（AF0）。",
+  PE5: "TIM9_CH1（AF3）。",
+  PE6: "TIM9_CH2（AF3）。",
+  PE7: "TIM1_ETR（AF1）。",
+  PE8: "TIM1_CH1N（AF1）。",
+  PE9: "TIM1_CH1（AF1）。",
+  PE10: "TIM1_CH2N（AF1）。",
+  PE11: "TIM1_CH2（AF1）。",
+  PE12: "TIM1_CH3N（AF1）。",
+  PE13: "TIM1_CH3（AF1）。",
+  PE14: "TIM1_CH4（AF1）。",
+  PE15: "TIM1_BKIN（AF1）。",
   PH0: "OSC_IN，高速振荡器输入。",
   PH1: "OSC_OUT，高速振荡器输出。"
 }} />
@@ -128,13 +128,13 @@ PD12 表示 D 口的第 12 位，在这款封装上对应第 59 脚。复位后�
 
 原理图符号分别合并了各个 VDD 和 VSS 引脚，省略了 VREF+、VCAP_1 和 VCAP_2。εmul 通过 VDD 给内核供电，并在芯片内部将 VSS 和 VSSA 相连。制作实物电路板时，请根据 DS8626 的 [LQFP100 引脚图](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=44)和[图 21 的供电方案](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=79)接线，并按图接好[电容](part:capacitor)。
 
-εmul 用 25 Ω 的串联电阻模拟输出级，用 40 kΩ 的电阻模拟内部上拉。实际芯片的输出电压随负载电流变化，DS8626 表 49 列出了相应的保证值。GPIO 寄存器的详细说明见 [RM0090 第 8.4 节](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=283)。资料目录标注的是第 22 版，ST 的链接目前指向第 23 版。
+εmul 用 25 Ω 的串联电阻模拟输出级，用 40 kΩ 的电阻模拟内部上拉。实际芯片的输出电压随负载电流变化，DS8626 表 49 列出了相应的保证值。GPIO 寄存器的详细说明见 [RM0090 第 8.4 节](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=283)。
 
 ## 示例
 
 <Example id="stm32f407vg-drive" title="输出高电平时，引脚电压有多高？">
 
-左图是完整电路，右图放大了 D 口和负载。PD12 通过一个 330 Ω 的[电阻](part:resistor)点亮红色 LED。找到标有 **A** 的[电流表](part:ammeter) PA1，读数为 **4.061 mA**。[电压表](part:voltmeter)测出 PD12 对地电压为 **3.198 V**。
+PD12 通过一个 330 Ω 的[电阻](part:resistor)点亮红色 LED。找到标有 **A** 的[电流表](part:ammeter) PA1，读数为 **4.061 mA**。[电压表](part:voltmeter)测出 PD12 对地电压为 **3.198 V**。
 
 把 R1 改成 **1 kΩ**，再运行一次。电流降到 **1.453 mA**，引脚电压却升到 **3.264 V**。程序仍然输出高电平。流过输出级内阻的电流减小，内阻上的压降也随之减小，所以引脚电压更接近电源电压。
 
@@ -146,7 +146,7 @@ PD12 表示 D 口的第 12 位，在这款封装上对应第 59 脚。复位后�
 
 `pattern` 的最低位控制 **a** 段。将整个数值左移八位，这一位就对准了 PD8。取值为 `0x6D` 时，**a、c、d、f、g** 五段点亮，显示数字 **5**。
 
-打开 **Code**，把 `pattern` 改成 `0x4F`，点击 **Compile** 编译后再运行。左上方的 **f** 段熄灭，右上方的 **b** 段点亮，数字变成 **3**。两个数字都点亮了五段，所以电流表仍显示 **21.326 mA**。
+打开 *Code…*，把 `pattern` 改成 `0x4F`，点击 *Compile* 编译后再运行。左上方的 **f** 段熄灭，右上方的 **b** 段点亮，数字变成 **3**。两个数字都点亮了五段，所以电流表仍显示 **21.326 mA**。
 
 </Example>
 

@@ -3,7 +3,7 @@ title: "USB logic analyser 8CH"
 description: "Measure pulse width and period in εmul’s Logic tab. Compare two channels and use a voltage probe to find out why one trace goes flat."
 part: logic-analyser-8ch
 notParts: [logic-state]
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -36,7 +36,7 @@ The SparkFun TOL-18627 takes power over USB-C. Its **24 MHz** marking refers to 
 
 ## In the simulator
 
-Leave the USB-C plug connected. When you click *Run*, the red PWR indicator lights. Open *Logic* below the circuit. Each wired input gets a row automatically. Unused inputs stay hidden. Clicking the plug disconnects the analyser and removes its channels.
+Leave the USB-C plug connected. When you click *Run*, the small red [LED](part:led) on the case, below the pin names, lights. Open *Logic* below the circuit. Each wired input gets a row automatically. Unused inputs stay hidden. Clicking the plug disconnects the analyser and removes its channels.
 
 The time selector sets the **span** across all ten divisions. The negative labels count back from the right edge of the window. Click the pause icon beside the span to hold the view while the simulation continues. Drag the trace sideways to line up an edge with a grid line. Before changing the circuit, click the play icon beside the span to follow the live signal again.
 
@@ -58,7 +58,7 @@ Click *Run*, open *Logic*, leave *No decoder* selected and set the span to 100 m
 <Example id="logic-analyser-8ch-divider" title="Compare two pulses with different voltages">
 Keep CH1 wired to G1. Connect one end of a 100 kΩ resistor R1 to the same + terminal and the other end to CH5. Run the circuit and capture another 100 ms in *Logic*. The brown and green traces rise and fall together. Do both inputs reach 5 V?
 
-The picture pairs the capture with a separate voltage reading. While the circuit runs, select *Probe* on the toolbar and click CH5, then GND on LA1. This adds a row to *Logic*. If you see *edges dropped*, the recording has a gap. Use the capture from before you added the probe for timing.
+The picture shows the capture and a voltage reading together. While the circuit runs, select *Probe* on the toolbar and click CH5, then GND on LA1. This adds a row to *Logic*. If you see *edges dropped*, the recording has a gap. Use the capture from before you added the probe for timing.
 
 Read *Peak-peak* in the probe panel. It shows 2.50 V. R1 and the 100 kΩ inside CH5 form a voltage divider. They split the 5 V pulse equally, and 2.50 V still clears the 2.31 V threshold. Both channels therefore record a 1. Click × on the probe panel to clear it and press Esc to leave the tool.
 </Example>

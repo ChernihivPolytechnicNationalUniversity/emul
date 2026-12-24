@@ -2,7 +2,7 @@
 title: "LED matrix 8×8"
 description: "Find where one row ends and the next begins on an 8×8 LED matrix in εmul. Turn coordinates into pixel numbers and draw a smile with ten lights."
 part: led-matrix-8x8
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -30,7 +30,7 @@ The controller sends a colour for every position, including three zero bytes for
 
 ## In the simulator
 
-In εmul, start at the top left with column $x = 0$ and row $y = 0$. Count to the right in **every** row. To find a pixel’s index, count eight pixels for each row above it, then add the column number.
+In εmul, start at the top left with column $x = 0$ and row $y = 0$. Count to the right in **every** row. [Adafruit’s board files](https://github.com/adafruit/Adafruit-NeoPixel-8x8-Matrix) for panel #1487 number the pixels the same way. To find a pixel’s index, count eight pixels for each row above it, then add the column number.
 
 $$
 i = 8y + x
@@ -38,11 +38,11 @@ $$
 
 Moving down one square adds eight to the index. Check the layout of a physical panel before using the same formula.
 
-Under *Properties → Part*, choose **WS2812B-V5** for both examples. The board sends 3.3 V pulses. In the *LEDs* section, *Input* shows that the V5 model accepts a high from 2.7 V. The default 2013 chip needs $0.7 V_{DD}$, or 3.5 V at a 5 V supply.
+Under *Properties → Part*, choose **WS2812B-V5** for both examples. The board sends 3.3 V pulses. In the *LEDs* section, *Input* shows that the V5 model accepts a high from 2.7 V. Newer sheets for the real V5 ask for more than 2.7 V. The WS2812B page compares them. The default 2013 chip needs $0.7 V_{DD}$, or 3.5 V at a 5 V supply. The board’s 5V pin gives about 4.75 V here, so *Input* shows 3.33 V. That is still above the 3.3 V pulses, and the panel stays dark.
 
-Adafruit lists both WS2812B and [SK6812](part:sk6812) pixels for its #1487 panel. The SK6812 datasheet gives a typical input threshold of 3.4 V at 5 V. εmul uses a fixed 3.4 V threshold. Check which chip you have before choosing the signal level.
+Adafruit says its #1487 panel changed from WS2812B to [SK6812](part:sk6812) in May 2023. The SK6812 datasheet gives a typical input threshold of 3.4 V at 5 V. εmul uses a fixed 3.4 V threshold. Check which chip you have before choosing the signal level.
 
-**Power matters.** The V5 model draws 0.6 mA per controller and 12 mA per fully lit colour channel. All 64 pixels at full white would need about 2.34 A, well above the simulated board’s 500 mA USB limit. The two patterns below light only a few pixels.
+**Power matters.** The V5 model draws 0.6 mA per controller and 12 mA per fully lit colour channel. All 64 pixels at full white would need about 2.34 A, well above the simulated board’s 500 mA USB limit. In εmul such a frame pulls the 5V pin down to about 1 V and the pixels go dark. The two patterns below light only a few pixels.
 
 [Adafruit’s power guide](https://learn.adafruit.com/adafruit-neopixel-uberguide/powering-neopixels) recommends budgeting 60 mA per pixel for full white. For that pattern on hardware, use a separate 5 V supply rated for your panel’s maximum current. With power off, disconnect the wire between the board’s 5V pin and the matrix’s 5V pin. Connect the matrix’s 5V pin only to the external supply’s positive terminal. Join the supply’s negative terminal, matrix GND and board G together.
 

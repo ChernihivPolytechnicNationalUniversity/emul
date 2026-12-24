@@ -2,7 +2,7 @@
 title: "PIC16F627"
 description: "Set the PIC16F627 clock with a resistor on RA7, predict the LED blink period from Timer0 and test a configuration override in εmul."
 part: pic16f627
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -59,5 +59,5 @@ Follow R3 from RA7 to ground. With **47 kΩ**, DD1 reports **3 MHz** and the clo
 </Example>
 
 <Example id="pic16f627-slow" title="Change the clock without editing the program">
-Raise R3 to **220 kΩ**. The inspector now shows **800 kHz**. The LED stays in each state for about 1.31 s, giving a **2.62 s** period. Stop the simulation and enter `3F38` in DD1's *Configuration word*. Run again. With the same resistor attached, the internal 4 MHz clock now gives a period of about 0.52 s. Clear the field to restore the ER setting from the program.
+Raise R3 to **220 kΩ**. The inspector now shows **800 kHz**. The LED stays in each state for about 1.31 s, giving a **2.62 s** period. Stop the simulation and enter `3F38` in DD1's *Configuration word*. Run again. With the same resistor attached, the internal 4 MHz clock now gives a period of about 0.52 s. Select DD1 again and check that *SYSCLK* names the internal oscillator. Clear the field to restore the ER setting from the program.
 </Example>

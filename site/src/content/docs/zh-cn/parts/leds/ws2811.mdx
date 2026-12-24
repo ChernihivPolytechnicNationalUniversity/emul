@@ -2,7 +2,7 @@
 title: "WS2811"
 description: "在 εmul 中用 Arduino Nano 和 WS2811 驱动两颗外接 LED。比较两个版本，看看为什么相同的三个字节会点亮不同颜色的灯。"
 part: ws2811
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -45,7 +45,7 @@ WS2811 用一根数据线控制三颗外接 [LED](part:led)，每路输出分别
 
 ### 模型与数据手册
 
-2017 年版手册的表格写的是 RGB，注释写的是 GRB。默认模型采用注释中的顺序。[Worldsemi V1.52 第 4–5 页](https://www.world-semi.com/downloads/datasheets/en/ws2811-2.5.pdf#page=4)规定按 **RGB** 顺序发送，发送一时低电平持续 **580–1000 ns**。默认模型要求这段低电平持续 **220–420 ns**。默认模型的 PWM 频率为 2 kHz，V1.52 第 1 页给出的是 4 kHz。在实物上使用示例中的时序前，请先核对芯片版本。
+[2017 年版手册第 4 页](https://prod-parts-data.s3.amazonaws.com/HC-F12V-WS2811-7515/datasheet/1_HC-F12V-WS2811-7515-Worldsemi-datasheet-151710616.pdf#page=4)的表格写的是 RGB，注释写的是 GRB。默认模型采用注释中的顺序。[Worldsemi V1.52 第 4–5 页](https://www.world-semi.com/downloads/datasheets/en/ws2811-2.5.pdf#page=4)规定按 **RGB** 顺序发送，发送一时低电平持续 **580–1000 ns**。默认模型要求这段低电平持续 **220–420 ns**。默认模型的 PWM 频率为 2 kHz，V1.52 第 1 页给出的是 4 kHz。在实物上使用示例中的时序前，请先核对芯片版本。
 
 默认模型在 3.5 V 即可启动。V1.52 把这个数值列在绝对最大额定值表中，电气参数的测试条件为 4.5–5.5 V。2011 年版模型至少需要 4.5 V，静态电流沿用默认模型的 600 µA。
 
@@ -60,7 +60,7 @@ V1.52 的 5 V 应用电路经 150 Ω [电阻](part:resistor)向 VDD 供电。下
 </Example>
 
 <Example id="ws2811-rgb" title="为什么同一个字节这次点亮了红灯？">
-接线和发送的三个字节 `ff 00 00` 都保持不变。选用 **WS2811 (2011)** 并让 SET 悬空，U2 读到的是 `R ff G 00 B 00`。现在上方的红灯 LED1 通过 18.5 mA 电流。选中 U2，在 *Supply* 栏可以看到带载时 VDD 约为 4.55 V。
+接线和发送的三个字节 `ff 00 00` 都保持不变。选用 **WS2811 (2011)** 并让 SET 悬空，U2 读到的是 `R ff G 00 B 00`。现在上方的红灯 LED1 通过 18.5 mA 电流。选中 U2，在 *Supply* 栏可以看到带载时 VDD 约为 4.56 V。
 
 第二个程序还把发送一的时序改为高电平和低电平各 625 ns。要看出这样做的原因，回到第一个电路，只将 U2 换成 2011 年版，然后重新运行。LED1 仍会亮起，但 *LEDs* 栏会提示 `T1H long` 和 `T1L short`。第一个程序发送一时只留了 375 ns 低电平，而 SET 悬空的 2011 年版模型要求至少 500 ns。
 </Example>

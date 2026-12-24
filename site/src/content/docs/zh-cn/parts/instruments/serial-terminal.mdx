@@ -2,7 +2,7 @@
 title: "串口终端"
 description: "在 εmul 中连接两个 UART 串口终端，收发消息，找出并纠正奇偶校验错误，再用十六进制查看 UTF-8 字符占用的字节。"
 part: serial-terminal
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -68,11 +68,11 @@ import Example from "~/components/Example.astro"
 <Example id="serial-terminal-parity" title="找出并纠正奇偶校验错误">
 保持接线、波特率和 *No line ending* 不变。选择 TERM1，点击橡皮擦图标（*Clear*），清空日志并将计数器归零。在波特率旁的帧格式菜单中选择 **8E1**。选择 TERM2，清空日志，再选择 **8O1**（中间是字母 O）。
 
-从 TERM1 只发送一个大写字母 `A`。在 TERM2 用 *Text* 查看日志。图中上方的面板显示红色的 `parity error`，计数器仍为 **RX 0 B**。接收器为什么丢弃了这个字节？
+从 TERM1 只发送一个大写字母 `A`。在 TERM2 用 *Text* 查看日志。日志中出现红色的 `parity error`，计数器仍为 **RX 0 B**。接收器为什么丢弃了这个字节？
 
 字母 `A` 对应的字节用十六进制写作 `41`。回到前面的帧格式表，数一数数据位中的 1，正好有两个。TERM1 发出的校验位为 0，使 1 的总数保持为偶数。TERM2 要求总数为奇数，因此它期待的校验位是 1。
 
-将 TERM2 改为 **8E1**，再从 TERM1 发送一次 `A`。图中下方的面板显示了修改后的 TERM2。先前的错误记录还在，下面新出现的 `A` 和 **RX 1 B** 表明第二帧通过了校验。
+将 TERM2 改为 **8E1**，再从 TERM1 发送一次 `A`。图中是第二次发送后的 TERM2。先前的错误记录还在，下面新出现的 `A` 和 **RX 1 B** 表明第二帧通过了校验。
 </Example>
 
 <Example id="serial-terminal-utf8" title="两个字符为什么占三个字节？">

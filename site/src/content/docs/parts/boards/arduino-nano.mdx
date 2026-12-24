@@ -2,7 +2,7 @@
 title: "Arduino Nano"
 description: "Measure the Arduino Nano’s USB and VIN rails, compare A6 and A7, test SPI and follow two gallery sketches from a dimmer to a digital thermometer in εmul."
 part: arduino-nano
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -54,7 +54,7 @@ The Arduino Nano fits a 16 MHz ATmega328P, a USB serial bridge and a regulator a
 
 ## How it works
 
-The **5V** label names the board's main supply. Its voltage depends on how you power the Nano. USB power passes through a [resettable fuse](part:polyfuse) and a [Schottky diode](part:diode). Both drop some voltage. Power entering VIN goes through the LM1117 regulator instead. The FT232RL USB serial chip takes power from the main rail and provides a separate **3V3** output.
+The **5V** label names the board's main supply. Its voltage depends on how you power the Nano. USB power passes through a [resettable fuse](part:polyfuse) and a [Schottky diode](part:diode). Both drop some voltage. Power entering VIN goes through the LM1117 regulator instead. The FT232RL USB serial chip takes power from the main rail and provides a separate **3V3** output, printed 3.3V on the board.
 
 Several pins serve more than one purpose. D13 carries the SPI clock and drives the yellow **L** [LED](part:led). D0 and D1, marked RX0 and TX1, connect to the FT232RL through 1 kΩ [resistors](part:resistor). A device driving RX0 shares that line with the USB serial chip.
 
@@ -62,7 +62,7 @@ The analog-to-digital converter (ADC) samples one of eight inputs at a time. Its
 
 ## In the simulator
 
-The Nano starts with Mini-USB plugged in. Click *Run* and select U1. Check *SYSCLK* for the 16 MHz clock. Open *Code* to read the program. The green **PWR** indicator tells you the rail has power. Press the board's **RESET** [button](part:pushbutton) to restart the program.
+The Nano starts with Mini-USB plugged in. Click *Run* and select U1. Check *SYSCLK* for the 16 MHz clock. Open *Code…* to read the program. The green **ON** indicator tells you the rail has power. Press the board's **RESET** [button](part:pushbutton) to restart the program.
 
 The TX and RX contacts beside Mini-USB let you connect a virtual computer. On a physical Nano the cable carries USB signals. In the two gallery circuits, click the port badge above the [serial terminal](part:serial-terminal) TERM1 to see the program's output in *Computer*. Both use 9600 baud. Opening U1's own port with DTR enabled can reset the processor.
 
@@ -75,14 +75,14 @@ The TX and RX contacts beside Mini-USB let you connect a virtual computer. On a 
 ## Examples
 
 <Example id="arduino-nano-rails" title="What voltage does the 5V pin supply?">
-Start with [switch](part:switch) SW1 open. USB supplies the board. Check [voltmeter](part:voltmeter) PV1 on 5V and PV2 on 3V3. Close SW1 to connect the 9 V [DC source](part:dc-source) G1 to VIN. The regulator now supplies the main rail. Watch the yellow L indicator beside PWR.
+Start with [switch](part:switch) SW1 open. USB supplies the board. Check [voltmeter](part:voltmeter) PV1 on 5V and PV2 on 3V3. Close SW1 to connect the 9 V [DC source](part:dc-source) G1 to VIN. The regulator now supplies the main rail. Watch the yellow L indicator beside ON.
 
 | SW1 | PV1 | PV2 | L |
 | --- | --- | --- | --- |
 | Open | 4.635 V | 3.300 V | On |
 | Closed | 5.000 V | 3.300 V | Off |
 
-How does the program tell the difference? It measures the chip's internal 1.1 V signal against the main rail. As the rail rises, the signal occupies a smaller fraction of the ADC range. The code falls from 243 to 225. The program lights L for codes of 232 or more. That threshold relies on the simulator's fixed 1.1 V value. Real chips vary (datasheet Table 29-15).
+How does the program tell the difference? It measures the chip's internal 1.1 V signal against the main rail. As the rail rises, the signal occupies a smaller fraction of the ADC range. The code falls from 243 to 225. The program lights L for codes of 232 or more. That threshold relies on the simulator's fixed 1.1 V value. On real chips it can be anywhere from 1.0 to 1.2 V (DS40002061B, Table 29-11).
 </Example>
 
 <Example id="arduino-nano-dimmer" title="Read the dimmer's duty cycle" app="nano-dimmer">

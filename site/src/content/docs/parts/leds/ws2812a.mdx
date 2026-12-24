@@ -2,7 +2,7 @@
 title: "WS2812A"
 description: "Drive a WS2812A from an Arduino Nano in εmul. Compare full red with dim white to see why the same average current can hide a much higher peak."
 part: ws2812a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -43,11 +43,11 @@ To draw that current from the board, εmul sets a load resistance using the prev
 <Example id="ws2812a-red" title="How much current does full red draw?">
 Connect the [Arduino Nano](part:arduino-nano) pins 5V, GND and D7 to VDD, VSS and DIN respectively. The 100 nF [capacitor](part:capacitor) C1 goes across the pixel's supply. D7 sends `00 ff 00` four times with about 0.5 ms low between frames. The processor then sleeps with D7 low.
 
-Select the red pixel. *Frames* stops at four, but LED1 stays lit. The middle byte `ff` keeps red on for the entire PWM cycle. Add the controller's 0.6 mA to the red channel's 34 mA and compare the result with *Supply*. It shows 34.6 mA at about 4.59 V.
+Select the red pixel. *Frames* stops at four, but LED1 stays lit. The middle byte `ff` keeps red on for the entire PWM cycle. Add the controller's 0.6 mA to the red channel's 34 mA and compare the result with *Supply*. It shows 34.6 mA at about 4.60 V.
 </Example>
 
 <Example id="ws2812a-pwm" title="Why does dim white also draw 34.6 mA on average?">
 Keep the wiring and send `55 55 55` in each frame. LED1 looks grey on the screen. Check the three bytes beside the colour swatch. Hexadecimal `55` is 85, exactly one third of 255. Three channels on for one third of a cycle each give the same average current as one channel on continuously.
 
-In εmul all three start together. For the first 167 µs or so, the nominal peak is $0.6 + 3 \times 34 = 102.6$ mA. The voltage across VDD and VSS dips from about 4.66 to 4.52 V, so the simulated load draws about 100 mA during the pulse. For the rest of the cycle only the controller draws current. *Supply* still shows a calculated average of 34.6 mA.
+In εmul all three start together. For the first 167 µs or so, the nominal peak is $0.6 + 3 \times 34 = 102.6$ mA. The voltage across VDD and VSS dips from about 4.67 to 4.52 V, so the simulated load draws about 100 mA during the pulse. For the rest of the cycle only the controller draws current. *Supply* still shows a calculated average of 34.6 mA.
 </Example>

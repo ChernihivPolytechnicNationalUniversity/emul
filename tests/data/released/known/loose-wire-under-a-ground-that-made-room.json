@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"led-ring-12","x":1080,"y":504,"rotation":270,"props":{"ref":"LED1"}},{"id":"P2","def":"ground","x":1296,"y":456,"rotation":270,"mirror":true},{"id":"P3","def":"npn","x":1200,"y":432,"mirror":true,"props":{"ref":"Q1"}}],"wires":[{"id":"w1","a":{"x":948,"y":420},"b":{"x":1500,"y":420}}],"parts":{},"version":5}

@@ -2,7 +2,7 @@
 title: "Netduino Plus 2"
 description: "Find out why the 3V3 and 5V pins can read zero while the board runs. Drive two LEDs from A0, send readings from A2 and identify the Ethernet chip in εmul."
 part: netduino-plus-2
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -75,7 +75,7 @@ The physical board uses a comparator to select between VIN and USB. In εmul bot
 
 On the real board PA8 supplies a 25 MHz clock to the Ethernet controller. εmul assumes that clock is present when the chip has power. You can read its registers over SPI, but there is no network host at the other end of the cable. The model also omits the microSD card, MiniJTAG and the USB bootloader.
 
-The last example runs the processor at 16 MHz and SPI1 at 2 MHz. Keep that divider when trying the register reads. At 8 MHz on SPI1, the same program missed the clock-ready bit in εmul.
+The last example runs the processor at 16 MHz and SPI1 at 2 MHz. Keep that divider when trying the register reads. In εmul the same program fails at 8 MHz and all three LEDs stay dark. The data sheet of the physical chip allows up to 20 MHz ([DS39662E](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/39662e.pdf)).
 
 ## Examples
 
@@ -92,7 +92,7 @@ Hold **BTN**. Both readings fall to zero while **PWR** stays lit. The processor 
 </Example>
 
 <Example id="netduino-plus-2-indicator" title="Light two colours with one output">
-Use A0 as a digital output. Trace the lower branch from 3V3 through the 470 Ω [resistor](part:resistor) R1 and the red LED D1 to A0. The upper branch runs from A0 through green D2 and R2 to GND. The LEDs face opposite ways.
+Use A0 as a digital output. Trace the left branch from 3V3 through the 470 Ω [resistor](part:resistor) R1 and the red LED D1 to A0. The right branch runs from A0 through green D2 and R2 to GND. The LEDs face opposite ways.
 
 Run the program. A0 is low, so current flows **into** the pin through D1. Hold **BTN**. A0 goes high and current flows **out of** the pin through D2. Each resistor limits the current in its branch.
 

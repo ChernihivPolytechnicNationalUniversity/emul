@@ -2,7 +2,7 @@
 title: "PKM13EPYH4000-A0"
 description: "Drive Murata’s passive piezo sounder in εmul. Compare 2 kHz and 4 kHz at 3 V peak to peak, then shorten the pulses and see why the voltage reading changes."
 part: buzzer-pkm13epyh4000-a0
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -28,7 +28,7 @@ The diaphragm vibrates most readily at certain frequencies. Near **resonance**, 
 
 ## In the simulator
 
-Select BZ1 while the circuit runs and open **Sound** under **Properties**. *Tone* estimates how often the voltage across BZ1 repeats. *Level at 10 cm* gives the sound pressure level in free air with A-weighting, which gives different weights to different frequencies. The pictures below show G1’s settings above BZ1’s sound readings. Select each part in turn to see them.
+Select BZ1 while the circuit runs and open **Sound** under **Properties**. *Tone* estimates how often the voltage across BZ1 repeats. *Level at 10 cm* gives the sound pressure level in free air with A-weighting, which gives different weights to different frequencies. To change the drive, select G1 instead.
 
 εmul models the disc as a [capacitor](part:capacitor) in parallel with a branch that represents its vibration. That branch contains a [resistor](part:resistor), an [inductor](part:inductor) and a second capacitor in series.
 
@@ -57,7 +57,7 @@ Change only G1’s *Frequency* to 4 kHz. Before checking the level, compare the 
 </Example>
 
 <Example id="buzzer-pkm13epyh4000-a0-duty" title="Shorten the pulses without changing the pitch">
-Keep 4 kHz and set *Duty cycle* to 25%. G1 now spends just 62.5 µs of each 250 µs cycle at +1.5 V. The 4 kHz component of the drive gets weaker. *Tone* stays at 4 kHz and the level falls to about 76–77 dB(A).
+Keep 4 kHz and set *Duty cycle* to 25%. G1 now spends just 62.5 µs of each 250 µs cycle at +1.5 V. The 4 kHz component of the drive gets weaker. *Tone* stays at 4 kHz and the level falls to about 76 dB(A).
 
-Why does *Drive, peak to peak* show only about 2.4 V here? εmul tracks the average voltage and measures how far each reading lies above or below it. It smooths those distances over time and doubles the result. This estimate works well at 50% duty but reads low at 25%. G1’s two levels are still 3 V apart. G1 spends three times as long at −1.5 V as at +1.5 V, giving the source waveform a DC component of −0.75 V. Return to 50% to remove that bias and watch the estimate climb back to nearly 3 V.
+Why does *Drive, peak to peak* show only 2.2 to 2.4 V here? εmul tracks the average voltage and measures how far each reading lies above or below it. It smooths those distances over time and doubles the result. This estimate works well at 50% duty but reads low at 25%. G1’s two levels are still 3 V apart. G1 spends three times as long at −1.5 V as at +1.5 V, giving the source waveform a DC component of −0.75 V. Return to 50% to remove that bias and watch the estimate climb back to nearly 3 V.
 </Example>

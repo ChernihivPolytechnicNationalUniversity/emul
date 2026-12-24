@@ -2,7 +2,7 @@
 title: "DC source"
 description: "Measure the voltage lost inside a DC source, add a second load and use two supplies to make positive and negative voltages in εmul."
 part: dc-source
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -41,11 +41,11 @@ Both terminals are available on the drawing. You choose the [ground](part:ground
 ## Examples
 
 <Example id="dc-source-sag" title="Where did the missing 0.238 V go?">
-Set G1 to 5 V with 5 Ω internal resistance and a 75 mA rating. Connect the [ammeter](part:ammeter) PA1 in series with the 100 Ω load. Wire PV1 directly across G1 so it measures everything available outside the source. PA1 reads **47.614 mA**. Multiply by 5 Ω to find the internal drop of about 0.238 V. Subtract that from 5 V and you get the **4.762 V** on PV1. Try changing only the internal resistance back to 0.5 Ω. Which way should each reading move?
+Set G1 to 5 V with 5 Ω internal resistance and a 75 mA rating. Connect the [ammeter](part:ammeter) PA1 in series with the 100 Ω load R1, rated at 0.5 W. Wire PV1 directly across G1 so it measures everything available outside the source. PA1 reads **47.614 mA**. Multiply by 5 Ω to find the internal drop of about 0.238 V. Subtract that from 5 V and you get the **4.762 V** on PV1. Try changing only the internal resistance back to 0.5 Ω. Which way should each reading move?
 </Example>
 
 <Example id="dc-source-overload" title="Why does a second load turn both loads off?">
-Set the internal resistance back to 5 Ω and add another 100 Ω resistor in parallel with R1. The two branches together present 50 Ω. The current initially rises to about **90.9 mA**, including the effect of the 5 Ω inside G1 and 0.01 Ω inside PA1. The 75 mA rating allows only a brief overload. About 40 ms after startup G1 fails. The flame on G1 explains why both instruments now read zero. To keep both branches powered in this simulation, start again with the rating set to 150 mA.
+Set the internal resistance back to 5 Ω and add another 100 Ω, 0.5 W resistor in parallel with R1. The two branches together present 50 Ω. The current initially rises to about **90.9 mA**, including the effect of the 5 Ω inside G1 and 0.01 Ω inside PA1. The 75 mA rating allows only a brief overload. About 40 ms after startup G1 fails. The flame on G1 explains why both instruments now read zero. To keep both branches powered in this simulation, start again with the rating set to 150 mA.
 </Example>
 
 <Example id="dc-source-midpoint" title="Make a negative voltage with two positive settings">

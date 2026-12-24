@@ -2,7 +2,7 @@
 title: "WS2812E"
 description: "Compare the WS2812E and WS2812E-V5 input levels and timing in εmul. Send a blue word, then mix red and blue at the same average current."
 part: ws2812e
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -39,7 +39,7 @@ Select a pixel and open *Properties → Part*. The [2018 WS2812E](https://datash
 | Idle current | 0.7 mA | 0.6 mA |
 | Per channel at full power | 16 mA | 12.5 mA |
 
-**Check the datasheet for your actual pixel.** The V5 model uses values from the 2020 revision. The cover of [Worldsemi's V1.5 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2812e-2.1.pdf#page=3) says WS2812E-V5, but page 3 is headed [WS2812B](part:ws2812b)-V6. Its table lists 0.3 mA at idle and a minimum high of $0.7 V_{\mathrm{DD}}$. At 5 V that would require 3.5 V, beyond a 3.3 V output. Confirm the threshold before connecting a board directly.
+**Check the datasheet for your actual pixel.** The V5 model uses the voltages, timing and currents on pages 2 and 3 of the [2020 V1.0 datasheet](https://datasheet.lcsc.com/datasheet/pdf/95221045da86451e076c0bc0d6e62dd0.pdf?productCode=C2920042#page=2), in Chinese. That sheet gives the idle current as below 0.6 mA. The cover of [Worldsemi's V1.5 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2812e-2.1.pdf#page=3) says WS2812E-V5, but page 3 is headed [WS2812B](part:ws2812b)-V6. Its table lists 0.3 mA at idle and a minimum high of $0.7 V_{\mathrm{DD}}$. At 5 V that would require 3.5 V, beyond a 3.3 V output. Confirm the threshold before connecting a board directly.
 
 In the *LEDs* panel, *Supply* shows the average current over one cycle of the pixel's 2 kHz pulse-width modulation (PWM). A channel set to 255 stays on for the whole cycle. At 128 it is on for just over half the cycle. For a V5 pixel, use the three channel values from 0 to 255 to predict the reading.
 

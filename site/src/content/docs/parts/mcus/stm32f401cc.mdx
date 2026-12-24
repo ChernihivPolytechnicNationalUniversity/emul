@@ -2,7 +2,7 @@
 title: "STM32F401CC"
 description: "Use the STM32F401CC to sink current through an LED and read a pushbutton. Measure the voltage at a GPIO pin with its internal pull-up enabled."
 part: stm32f401cc
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -65,7 +65,7 @@ The STM32F401CC is a Cortex-M4F microcontroller with 256 KB of flash and 64 KB o
 
 A push-pull output can carry current in either direction. Drive the pin high and it can supply current to a load connected to [ground](part:ground). Drive it low and it can sink current from a load connected to the positive [supply rail](part:supply). The second arrangement is *active low*.
 
-To use PA5 as an output, enable the port A clock in `RCC->AHB1ENR`. The program can then choose the initial level before it enables the driver. The output latch holds that level even while the CPU sleeps. [RM0368, section 8.4](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=160) describes the GPIO registers.
+To use PA5 as an output, enable the port A clock in `RCC->AHB1ENR`. The program can then choose the initial level before it enables the driver. The output latch holds that level even while the CPU sleeps. [RM0368, section 8.4](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=158) describes the GPIO registers.
 
 | Register | Action on port A |
 | --- | --- |
@@ -81,7 +81,7 @@ In input mode the output driver disconnects. A pull-up gives the input a known h
 
 Connect VDD, VDDA and VBAT to 3.3 V, and VSS, VSSA and BOOT0 to ground. Leave NRST open. Both programs run on the 16 MHz internal clock (HSI). The chip supports up to 84 MHz with a different clock configuration.
 
-εmul models a push-pull driver with 25 Ω of resistance. With current flowing into PA5, a probe will therefore read a small positive voltage even when the output is low. The model runs GPIO firmware but leaves out the ST system bootloader, USB OTG and SDIO.
+εmul models a push-pull driver with 25 Ω of resistance. With current flowing into PA5, a probe will therefore read a small positive voltage even when the output is low. The model leaves out the ST system bootloader and SDIO. The bare chip symbol has no USB connection to a computer.
 
 ### Model and datasheet
 

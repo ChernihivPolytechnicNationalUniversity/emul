@@ -2,7 +2,7 @@
 title: "晶振"
 description: "εmul 中的晶振：一个标记元件，让裸单片机在启动延时后按标注频率得到 HSE 或 LSE 时钟；负载电容不影响结果。"
 part: crystal
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -53,7 +53,7 @@ $C_L$ 在晶振数据手册中给出。$C_s$ 取决于芯片和电路板布局�
 晶振有两个引脚和一个设置项 *Frequency*（频率，默认 8 MHz）。在模拟电路中它相当于开路：没有电流流过，也不画波形。模拟求解器的步长是 20 µs，而 8 MHz 晶振的周期是 125 ns，所以 εmul 不去跟踪它。仿真循环只读取网络连接，晶振只对芯片起作用。
 
 - **何时生效。** “单片机”分组里的裸芯片，当晶振的两个引脚接在芯片的两个振荡引脚上（顺序不限）时，就把它当作时钟：STM32 上是 PH0 和 PH1（HSE）或 PC14 和 PC15（LSE），AVR（例如 [ATmega328P](part:atmega328p)）上是 PB6 和 PB7，PIC 上是 RA7 和 RA6 或 RB7 和 RB6。如果晶振的某个引脚接了地，芯片就看不到这个晶振。
-- **起振。** 固件打开振荡器后，要等一段延时才就绪：1 MHz 及以上的晶振为 2 ms，更慢的（例如 32.768 kHz）为 2 s。这些数字是 STM32F429 数据手册中的典型起振时间，对所有芯片都使用。
+- **起振。** 固件打开振荡器后，要等一段延时才就绪：1 MHz 及以上的晶振为 2 ms，更慢的（例如 32.768 kHz）为 2 s。这些数字是 STM32F429 数据手册中的典型起振时间，用于所有 STM32。AVR 和 PIC 按各自的规则启动：AVR 的延时由熔丝决定，PIC 则等待晶振的 1024 个周期。
 - **频率。** 时钟树按晶振上标注的频率精确运行，CPU 的实际频率再由固件自己的设置（例如 PLL 分频）决定。模型里晶振没有误差：它正好等于你输入的值。
 - **仅晶体模式。** 只有固件关闭旁路时，晶振才驱动 HSE。旁路打开时，STM32 会报告引脚上接的是晶振，时钟永远不会就绪。旁路是给[有源晶振](part:oscillator)用的。
 - **晶振缺失。** 如果固件打开了振荡器而没有接任何东西，就绪标志永远不会出现，芯片的检查器会报告 *No clock*。
@@ -64,7 +64,7 @@ $C_L$ 在晶振数据手册中给出。$C_s$ 取决于芯片和电路板布局�
 ## 示例
 
 <Example id="crystal-hse-25mhz" title="25 MHz 晶振为裸 STM32F411CE 提供时钟">
-一个裸 [STM32F411CE](part:stm32f411ce)（Black Pill 的芯片）运行 Black Pill 的初始程序：通过 1 kΩ [电阻](part:resistor)让一个 [LED](part:led) 在 PC13 上闪烁。25 MHz 晶振 Y1 接在 PH0 和 PH1 之间，两端各有一个 15 pF 电容接[地](part:ground)，芯片由 3.3 V [电源轨](part:supply)供电。选中 U1，看检查器：SYSCLK 是 100 MHz，来自由 25 MHz 晶振供给的 PLL。程序把 25 MHz 除以 25、乘以 200、再除以 2，这就是 100 MHz 的来源，LED 每秒亮一次。把 C1 和 C2 拿掉，什么都不会变，因为 εmul 不模拟负载电容；真实电路板上它们必不可少。
+一个裸 [STM32F411CE](part:stm32f411ce)（Black Pill 的芯片）按 Black Pill 初始程序的方式设置时钟，并通过 1 kΩ [电阻](part:resistor)让一个 [LED](part:led) 在 PC13 上闪烁。25 MHz 晶振 Y1 接在 PH0 和 PH1 之间，两端各有一个 15 pF 电容接[地](part:ground)，芯片由 3.3 V [电源轨](part:supply)供电。选中 U1，看检查器：SYSCLK 是 100 MHz，来自由 25 MHz 晶振供给的 PLL。程序把 25 MHz 除以 25、乘以 200、再除以 2，这就是 100 MHz 的来源，LED 每秒亮一次。把 C1 和 C2 拿掉，什么都不会变，因为 εmul 不模拟负载电容；真实电路板上它们必不可少。
 
 $$
 f_{\text{SYSCLK}} = 25\ \text{MHz} \cdot \frac{200}{25 \cdot 2} = 100\ \text{MHz}
@@ -72,7 +72,7 @@ $$
 </Example>
 
 <Example id="crystal-missing" title="晶振没接对，就没有时钟">
-同一个芯片、同一个程序，但晶振只接了 PH0 和地，PH1 悬空，所以芯片看不到晶振。程序要求打开 HSE 振荡器并等它就绪，而它永远不会就绪。大约 0.1 s 的模型时间后，程序放弃，停在错误处理函数里：检查器显示 Core 为 stopped，SYSCLK 是内部 HSI 振荡器的 16 MHz，并有一条 *No clock* 警告，内容是“HSE on: no crystal on OSC_IN/OSC_OUT”。LED 始终不闪。自己的板子上程序一开机就卡住时，先查这一点：晶振没焊、没接对，往往就是振荡器起不来的原因。
+同一个芯片、同一个程序，但晶振只接了 PH0 和地，PH1 悬空，所以芯片看不到晶振。程序要求打开 HSE 振荡器并等它就绪，而它永远不会就绪。大约 0.1 s 的模型时间后，程序放弃，停在错误处理函数里：检查器显示 Core 为 stopped，SYSCLK 是内部 HSI 振荡器的 16 MHz，并有一条 *No clock* 警告，内容是“HSE on: no crystal on OSC_IN/OSC_OUT”。LED 始终不闪。程序停下时，εmul 还会暂停仿真并打开代码面板。自己的板子上程序一开机就卡住时，先查这一点：晶振没焊、没接对，往往就是振荡器起不来的原因。
 </Example>
 
 <Example id="crystal-wrong-8mhz" title="固件按 25 MHz 编写，却接了 8 MHz 晶振">

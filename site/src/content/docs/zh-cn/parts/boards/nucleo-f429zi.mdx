@@ -2,7 +2,7 @@
 title: "Nucleo-F429ZI"
 description: "在 εmul 中找到 Nucleo-F429ZI 板上共用的引脚，用四盏灯显示按键次数，收发串口消息，并观察 PWM 占空比和 DAC 波形。"
 part: nucleo-f429zi
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -134,7 +134,7 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
 
 下方的 CN13 是单片机自己的 USB 接口，不能给板子供电。使用实物时，要先给板子供电，再接入 CN13 的 USB 线（[UM1974 第 7.10 节](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)）。
 
-引脚表列出了四组 Zio 排针，还有仿真器为 ST-LINK 虚拟串口引出的 TX 和 RX 两个接点。**AF** 编号用于选择芯片引脚的复用功能。完整列表见 [DS9405 表 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75)，其中一些功能仅能在实物上使用。εmul 模拟虚拟串口和 USB 设备模式，未模拟 ST-LINK 调试接口和存储盘、以太网或 USB 主机模式。
+引脚表列出了四组 Zio 排针，还有仿真器为 ST-LINK 虚拟串口引出的 TX 和 RX 两个接点。表中有四个名称与板上印字不同：+3V3 印作 3V3，+5V 印作 5V，CN8 的 RESET 印作 NRST，CN7 的 AREF 印作 AVDD。**AF** 编号用于选择芯片引脚的复用功能。完整列表见 [DS9405 表 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75)，其中一些功能仅能在实物上使用。εmul 模拟虚拟串口和 USB 设备模式，未模拟 ST-LINK 调试接口和存储盘、以太网或 USB 主机模式。
 
 模型中的焊桥和跳线采用固定配置。LD1 接 PB0，USER 接 PC13，D11 与 D71 共用 PA7。实物板上，D71 是否与 PA7 相连取决于 JP6。各排针的接线和其他配置见 [UM1974 第 11 版表 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53)。
 
@@ -172,7 +172,7 @@ Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、
 </Example>
 
 <Example id="nucleo-f429zi-serial" title="通过 ST-LINK 收发串口消息" app="nucleo-serial">
-运行 *Nucleo serial console*。左侧的[串口终端](part:serial-terminal)接在 CN1 旁边的 TX 和 RX 上。这两个接点通往 USART3 的 PD8 和 PD9。板上的 D0 和 D1 则属于 USART6。
+运行 *Nucleo serial console*。右上角的[串口终端](part:serial-terminal)接在 CN1 旁边的 TX 和 RX 上。这两个接点通往 USART3 的 PD8 和 PD9。板上的 D0 和 D1 则属于 USART6。
 
 点击 **TERM1** 上方的 **COM** 标签。在 *Computer* 中选择 **115200 8N1**，使用 *Text* 文本模式，将行结束符设为 *CR LF*。输入 `hi5`，按 **Enter**，在带编号的消息中找到绿色的发送内容和芯片的回复 `HI5`。程序把小写 ASCII 字母转为大写，数字保持不变。
 

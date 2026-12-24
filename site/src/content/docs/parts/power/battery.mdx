@@ -2,7 +2,7 @@
 title: "Battery"
 description: "Choose among nine battery chemistries in εmul. Measure voltage under load, compare cold and worn cells, find the weakest cell in a pack and follow a charging estimate."
 part: battery
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -83,11 +83,11 @@ Each Li-ion cell supplies only a 10 MΩ [voltmeter](part:voltmeter), so both rea
 </Example>
 
 <Example id="battery-three-volts" title="Which 3 V battery holds up under load?">
-BT1 contains two alkaline cells in series. BT2 is a single lithium coin cell. Both start full at 220 mAh. Compare *Open-circuit* in their inspectors. The coin cell leads by 0.05 V, with 3.25 V against 3.20 V. Now look at the meters across the two 150 Ω [resistors](part:resistor). About five seconds into the run, the order has reversed. PV1 reads **3.106 V** and PV2 reads **2.838 V**. Check *Internal R*. The coin cell has 15 Ω against 3.18 Ω for the pair, so it loses more voltage inside the cell even though it delivers slightly less current.
+BT1 contains two alkaline cells in series. BT2 is a single lithium coin cell. Both start full at 220 mAh. Compare *Open-circuit* in their inspectors. The coin cell leads by 0.05 V, with 3.25 V against 3.20 V. Now look at the meters across the two 150 Ω [resistors](part:resistor). About five seconds into the run, the order has reversed. PV1 reads about **3.1 V** and PV2 about **2.8 V**. Check *Internal R*. The coin cell has 15 Ω against 3.18 Ω for the pair, so it loses more voltage inside the cell even though it delivers slightly less current.
 </Example>
 
 <Example id="battery-voltage-recovery" title="Why does the voltage rise when the load turns off?">
-The [switch](part:switch) starts closed. A full 1 Ah alkaline cell supplies a 10 Ω resistor rated at 0.5 W. Early in the run the [ammeter](part:ammeter) reads about 153 mA and PV1 shows 1.531 V. Wait for 20 s on the simulation clock. At about 150 mA, PV1 has fallen to 1.50 V. Open SW1. PA1 drops to zero and PV1 jumps to 1.55 V as the drop across the cell's 0.35 Ω internal resistance almost disappears. Watch *Polarization* fall from about 45 mV to 9 mV over the next 20 s. PV1 climbs to 1.59 V without any charging current. The battery now supplies only the meter. As *Load (avg)* falls from 150 mA to about 160 nA, the estimate jumps from about 4 hours to years.
+The [switch](part:switch) starts closed. A full 1 Ah alkaline cell supplies a 10 Ω resistor rated at 0.5 W. Early in the run the [ammeter](part:ammeter) reads about 154 mA and PV1 shows about 1.54 V. Wait for 20 s on the simulation clock. At about 150 mA, PV1 has fallen to 1.50 V. Open SW1. PA1 drops to zero and PV1 jumps to 1.55 V as the drop across the cell's 0.35 Ω internal resistance almost disappears. Watch *Polarization* fall from about 45 mV to 9 mV over the next 20 s. PV1 climbs to 1.59 V without any charging current. The battery now supplies only the meter. As *Load (avg)* falls from 150 mA to about 160 nA, the estimate jumps from about 4 hours to years.
 </Example>
 
 <Example id="battery-cold-and-age" title="How much charge fits in a full cell?">
@@ -109,7 +109,7 @@ Watch *Cells* in BT1's readings. It shows the lowest and highest SOC rounded to 
 </Example>
 
 <Example id="battery-charging" title="Why does the time to full get longer?">
-Start a single 1 Ah Li-ion cell at 95 % charge. In this simulation a 5 V [DC source](part:dc-source) powers a [TP4056](part:tp4056) with 2.4 kΩ on PROG. Select BT1 and compare its readings about 4 s into the run (left) and at 30 s (right). Both readings round to 4.20 V. Select U1 to watch the charger switch from constant current to constant voltage. The charging current then tapers off.
+Start a single 1 Ah Li-ion cell at 95 % charge. In this simulation a 5 V [DC source](part:dc-source) powers a [TP4056](part:tp4056) with 2.4 kΩ on PROG. Select BT1 and open *Readings*. About 4 s into the run, *Charging (avg)* is about 472 mA and *Time left* says **full in 6 min**. *Voltage* already rounds to 4.20 V. Select U1 to watch the charger switch from constant current to constant voltage. The charging current then tapers off.
 
-On the right, *Current* has fallen to 361.36 mA, below the recent average of 369.66 mA. Follow *Charging (avg)* across the two cards. As it falls from about 472 mA to 370 mA, *Time left* grows from **6 min to 8 min**. The estimate assumes the recent rate continues. The charger can end the cycle before the model reaches 100 %.
+The picture shows BT1 at 30 s. *Current* has fallen to about 361 mA, below the recent average of about 370 mA. *Time left* has grown to **full in 8 min**. The estimate assumes the recent rate continues. The charger can end the cycle before the model reaches 100 %.
 </Example>

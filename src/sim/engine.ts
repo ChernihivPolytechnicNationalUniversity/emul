@@ -1,3 +1,4 @@
+import { switchClosed } from "@/schematic/switch-position"
 import { partKey, type Damage, type PartState } from "@/schematic/types"
 import {
   capacityAfterAge,
@@ -311,10 +312,7 @@ const MOS_REGIONS = ["off", "ohmic", "reverse", "saturation"] as const
 
 export type PartReader = (key: string) => PartState
 
-/** Whether a switch element conducts given its part's state. */
-export function switchClosed(closed: "on" | "pressed" | "off", st: PartState): boolean {
-  return closed === "on" ? !!st.on : closed === "off" ? !st.on : !!st.pressed
-}
+export { switchClosed }
 /** What an MCU pad (object, model node) drives right now. */
 /** `index` is the element's position in the netlist, for the reader to cache its lookup by. */
 export type PinReader = (index: number, object: string, node: string) => GpioState

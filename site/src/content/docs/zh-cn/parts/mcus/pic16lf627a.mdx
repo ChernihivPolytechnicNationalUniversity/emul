@@ -2,7 +2,7 @@
 title: "PIC16LF627A"
 description: "在 2.5 V 下测量 PIC16LF627A 的输出电压，观察负载的影响，再找出修改 PORTB 时另一位被清零的原因。"
 part: pic16lf627a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -44,7 +44,7 @@ PORTB 的每个引脚都有一个锁存器，用来保存一位数据。写入 `
 
 ## 在仿真器中
 
-VDD 接 2.5 V [电源轨](part:supply)，VSS 接[地](part:ground)。10 kΩ 的上拉[电阻](part:resistor) R1 使 MCLR 保持高电平。将配置字（**Configuration word**）留空，仿真器会使用 HEX 中的 `0x3F38`，选择内部 4 MHz 时钟并关闭欠压复位。
+VDD 接 2.5 V [电源轨](part:supply)，VSS 接[地](part:ground)。10 kΩ 的上拉[电阻](part:resistor) R1 使 MCLR 保持高电平。将 *Configuration word* 留空，仿真器会使用 HEX 中的 `0x3F38`，选择内部 4 MHz 时钟并关闭欠压复位。
 
 εmul 将 PORTB 输出级在两个方向的内阻都设为约 71 Ω。这个估算取自低电平的指标，即灌入 8.5 mA 时电压最高为 0.6 V。高电平另有指标，拉出 3 mA 时电压至少为 VDD 减去 0.7 V。DS40044G 的 D080 和 D090 给出的测试条件是 4.5 V、−40 至 85 °C。下面的读数反映了模型在 2.5 V 下的表现。
 
@@ -64,5 +64,5 @@ RB6 输出级上的压降为 165 mV。RB0 接的电阻更大，电流更小，�
 <Example id="pic16lf627a-readback" title="为什么将 RB6 置一会清零 RB1">
 `main.asm` 一开始就向 `PORTB` 写入 `0x02`，为什么测量 RB1 的 PV1 却显示 **0 V**？当时 RB1 还是输入，R2 将它拉低。下一条指令 `bsf PORTB,6` 读到了这个低电平，把它和刚置一的第 6 位一起写回。等到程序把 `TRISB` 设为 `0xBD`，只有 RB6 输出高电平，PV2 显示 **2.500 V**。
 
-将 `bsf PORTB,6` 换成依次执行的 `movlw 0x42` 和 `movwf PORTB`。重新汇编并载入新的 HEX。这样可以直接写入两位的值，保留原来的 4.7 kΩ 负载后，PV1 的读数升至 **2.463 V**。
+将 `bsf PORTB,6` 换成依次执行的 `movlw 0x42` 和 `movwf PORTB`。点击 *Compile*，再次运行。这样可以直接写入两位的值，保留原来的 4.7 kΩ 负载后，PV1 的读数升至 **2.463 V**。
 </Example>

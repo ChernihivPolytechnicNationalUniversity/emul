@@ -1,9 +1,10 @@
 import { STM32F401CC, STM32F401CE, STM32F411CE, type ChipProfile } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import type { ComponentDef, Element, PartDef, PinDef, PinKind } from "../types"
+import { boardDef, count, horizontal, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import layout from "../boards/weact-blackpill"
+import type { ComponentDef, Element, PinKind } from "../types"
 import { LED_COLORS } from "./basic"
-import { boardArt } from "./weact-blackpill-art"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
@@ -12,17 +13,7 @@ import type { Datasheet } from "../types"
  * ("STM32F4X1CXU6" on every schematic from V2.0 to V3.1, docs/blackpill-f401/f401-vs-f411.md §0). Sources
  * (docs/blackpill-f411/SUMMARY.md): the V3.1 schematic (MiniF4x1Cx_V31 SchDoc, 2021-04-17) and the V3.1 board-shape
  * drawing (BS31).
- *
- * Scale: 1 cell = 2.54 mm. The board is 52.81 × 20.78 mm, USB-C on the left as BS31 draws it. It sits
- * at ORIGIN so that the two 20-pin rows (pin 1 at x 1.40 mm, rows at y 2.77 and 17.97 mm) fall on
- * whole cells. The headers are male pins under the board; seen from the top.
  */
-
-const ORIGIN = { x: 1 - 1.4 / 2.54 + 1, y: 2 - 2.77 / 2.54 }
-const at = (xMm: number, yMm: number) => ({
-  x: ORIGIN.x + xMm / 2.54,
-  y: ORIGIN.y + yMm / 2.54,
-})
 
 /** [silk label, MCU pin, note] in header order, pin 1 (square pad) on the USB end. S31 P1/P2, BS31 silk. */
 type Row = [string, string?, string?]
@@ -78,38 +69,24 @@ function kindOf(label: string, mcu?: string): PinKind {
   return mcu ? "digital" : "nc"
 }
 
-const WIDTH = 24
-const HEIGHT = 10
-
-/** Pad centres (BS31 p1): x = 1.40 + 2.54 (n − 1) mm; P1 at y 2.77 mm, P2 at y 17.97 mm. */
-function header(connector: "P1" | "P2", rows: Row[]): PinDef[] {
-  return rows.map(([label, mcu, note], i) => {
-    const p = at(1.4 + 2.54 * i, connector === "P1" ? 2.77 : 17.97)
-    const x = Math.round(p.x)
-    const y = Math.round(p.y)
-    const top = connector === "P1"
-    return {
-      id: `${connector}-${i + 1}`,
-      label,
-      x,
-      y,
-      side: top ? "top" : "bottom",
-      labelAt: top ? "top" : "bottom",
-      kind: kindOf(label, mcu),
-      mcu,
-      connector,
-      connectorPin: i + 1,
-      note,
-      printed: true,
-    } satisfies PinDef
-  })
+function header(connector: "P1" | "P2", rows: Row[]): BoardPin[] {
+  const side = connector === "P1" ? "top" : "bottom"
+  return rows.map(([label, mcu, note], i) => ({
+    id: `${connector}-${i + 1}`,
+    label,
+    side,
+    labelAt: side,
+    kind: kindOf(label, mcu),
+    mcu,
+    connector,
+    connectorPin: i + 1,
+    note,
+    printed: true,
+  }))
 }
 
-/**
- * P3, the SWD header (S31): 1 3V3, 2 SWDIO = PA13, 3 SWCLK = PA14, 4 GND, silk "3V3 DIO SCK GND". The pads sit
- * at x 45.88 mm, y 14.14 / 11.60 / 9.06 / 6.52 mm (BS31): 19.5 cells across, 6.5 … 3.5 down, to 0.06 mm.
- */
-const P3: PinDef[] = (
+/** P3, the SWD header (S31): 1 3V3, 2 SWDIO = PA13, 3 SWCLK = PA14, 4 GND, silk "3V3 DIO SCK GND". */
+const P3: BoardPin[] = (
   [
     [1, "3V3", undefined, "3.3 V rail"],
     [2, "DIO", "PA13", "SWDIO (JTMS), AF0 with the pull-up after reset (RM0383 §8.3.2, GPIOA_PUPDR 0x6400 0000)"],
@@ -119,8 +96,6 @@ const P3: PinDef[] = (
 ).map(([pin, label, mcu, note]) => ({
   id: `P3-${pin}`,
   label,
-  x: 19.5,
-  y: 7.5 - pin,
   side: "right",
   labelAt: "left",
   kind: label === "GND" ? "gnd" : label === "3V3" ? "power" : "digital",
@@ -131,63 +106,13 @@ const P3: PinDef[] = (
   printed: true,
 }))
 
-// Part centres from BS31 p1 and the official top render (mm from the outline's top-left).
-const parts: PartDef[] = [
-  {
-    type: "button",
-    id: "NRST",
-    label: "NRST",
-    ...at(15.1, 8.0),
-    size: 0.9,
-    mcu: "NRST",
-    pin: "P1-16",
-    printed: true,
-  },
-  {
-    type: "button",
-    id: "BOOT0",
-    label: "BOOT0",
-    ...at(15.1, 12.7),
-    size: 0.9,
-    printed: true,
-  },
-  {
-    type: "button",
-    id: "KEY",
-    label: "KEY",
-    ...at(41.1, 12.3),
-    size: 0.9,
-    mcu: "PA0",
-    pin: "P1-15",
-    printed: true,
-  },
-  {
-    type: "led",
-    id: "C13",
-    label: "C13",
-    ...at(41.8, 5.6),
-    color: LED_COLORS.blue.css,
-    mcu: "PC13",
-    pin: "P1-19",
-    printed: true,
-  },
-  {
-    type: "led",
-    id: "PWR",
-    label: "PWR",
-    ...at(41.8, 15.4),
-    color: LED_COLORS.red.css,
-    printed: true,
-  },
-  {
-    type: "usb",
-    id: "USB",
-    label: "USB-C",
-    ...at(-0.7, 10.4),
-    side: "left",
-    connector: "usb-c",
-    initial: { on: true },
-  },
+const parts: BoardPart[] = [
+  { type: "button", id: "NRST", label: "NRST", mcu: "NRST", pin: "P1-16", printed: true },
+  { type: "button", id: "BOOT0", label: "BOOT0", printed: true },
+  { type: "button", id: "KEY", label: "KEY", mcu: "PA0", pin: "P1-15", printed: true },
+  { type: "led", id: "C13", label: "C13", color: LED_COLORS.blue.css, mcu: "PC13", pin: "P1-19", printed: true },
+  { type: "led", id: "PWR", label: "PWR", color: LED_COLORS.red.css, printed: true },
+  { type: "usb", id: "USB", label: "USB-C", side: "left", connector: "usb-c", initial: { on: true } },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -208,7 +133,7 @@ const D4_VF = 0.18
 const ME6231 = { vout: 3.3, dropout: 0.125, imax: 0.5 }
 const BAT54_VF = 0.24
 
-const model = (chip: ChipProfile, pins: PinDef[]): Element[] => [
+const model = (chip: ChipProfile, pins: BoardPin[]): Element[] => [
   { kind: "SHORT", nodes: [GND, "P2-19", "P3-4"] },
   { kind: "GND", node: GND },
   { kind: "SHORT", nodes: [V33, "P2-20", "P3-1"] },
@@ -286,8 +211,8 @@ function rows(chip: ChipProfile): { p1: Row[]; p2: Row[] } {
 
 function blackPill(chip: ChipProfile, id: string): ComponentDef {
   const { p1, p2 } = rows(chip)
-  const pins: PinDef[] = [...header("P1", p1), ...header("P2", p2), ...P3]
-  return {
+  const pins: BoardPin[] = [...header("P1", p1), ...header("P2", p2), ...P3]
+  return boardDef(layout, {
     id,
     name: `WeAct Black Pill ${chip.name.slice(5, 9)}${chip.line === "f401" ? chip.name.slice(9, 11) : ""}`,
     description: chip.name.slice(0, 11),
@@ -298,9 +223,7 @@ function blackPill(chip: ChipProfile, id: string): ComponentDef {
     category: "boards",
     icon: BoardIcon,
     prefix: "U",
-    width: WIDTH,
-    height: HEIGHT,
-    body: boardArt({ p1: P1.map((r) => r[0]), p2: P2.map((r) => r[0]) }, chip.name),
+    headers: { P1: horizontal(count(1, 20)), P2: horizontal(count(1, 20)), P3: vertical(count(4, 1)) },
     pins,
     parts,
     model: model(chip, pins),
@@ -330,7 +253,7 @@ function blackPill(chip: ChipProfile, id: string): ComponentDef {
       //   bridge across D4
       // Source: WeAct MiniF4x1Cx V3.1 schematic and board-shape drawing
     },
-  }
+  })
 }
 
 /** Flash / RAM of each Black Pill's MCU. */

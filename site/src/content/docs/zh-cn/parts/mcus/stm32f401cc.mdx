@@ -2,7 +2,7 @@
 title: "STM32F401CC"
 description: "用 STM32F401CC 的 GPIO 灌电流点亮 LED，启用内部上拉后读取按钮状态，测量按下和松开时的引脚电压。"
 part: stm32f401cc
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -65,7 +65,7 @@ STM32F401CC 是一款采用 Cortex-M4F 内核的单片机，片上有 256 KB 闪
 
 推挽输出引脚上的电流可以向两个方向流动。负载一端接[地](part:ground)时，引脚输出高电平，电流从引脚流向负载。负载一端接正[电源轨](part:supply)时，引脚输出低电平，电流就经过负载流入引脚，这叫灌电流。后一种接法是**低电平有效**。
 
-要让 PA5 输出电平，先在 `RCC->AHB1ENR` 中使能 A 端口的时钟。程序可以先写入初始电平，再启用输出驱动器。即使内核进入睡眠，输出锁存器也会保持这个电平。GPIO 寄存器的定义见 [RM0368 第 8.4 节](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=160)。
+要让 PA5 输出电平，先在 `RCC->AHB1ENR` 中使能 A 端口的时钟。程序可以先写入初始电平，再启用输出驱动器。即使内核进入睡眠，输出锁存器也会保持这个电平。GPIO 寄存器的定义见 [RM0368 第 8.4 节](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=158)。
 
 | 寄存器 | 对 A 端口的操作 |
 | --- | --- |
@@ -81,7 +81,7 @@ STM32F401CC 是一款采用 Cortex-M4F 内核的单片机，片上有 256 KB 闪
 
 将 VDD、VDDA、VBAT 接到 3.3 V，VSS、VSSA、BOOT0 接地，NRST 悬空。两个程序都使用 16 MHz 内部时钟（HSI）。改变时钟配置后，芯片的主频最高可达 84 MHz。
 
-εmul 将推挽输出驱动器的等效电阻设为 25 Ω。电流流入 PA5 时，即使输出为低电平，探针测得的电压也会略高于 0 V。模型可以运行 GPIO 程序，尚未模拟 ST 系统引导程序、USB OTG 和 SDIO。
+εmul 将推挽输出驱动器的等效电阻设为 25 Ω。电流流入 PA5 时，即使输出为低电平，探针测得的电压也会略高于 0 V。模型尚未模拟 ST 系统引导程序和 SDIO。裸芯片符号也没有连接电脑的 USB 通路。
 
 ### 模型与数据手册
 

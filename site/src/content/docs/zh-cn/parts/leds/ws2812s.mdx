@@ -2,7 +2,7 @@
 title: "WS2812S"
 description: "在 εmul 中用 Arduino Nano 驱动六脚 WS2812S，核对数据脉冲的宽度，分别测量流入 VCC 和 VDD 的电流。"
 part: ws2812s
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ WS2812S 把 RGB [LED](part:led) 和控制器装在同一个六脚封装里。其
 
 选中灯珠，打开 *LEDs* 栏。若采用上面提到的 625 ns 低电平，εmul 里的灯珠虽然会亮，却会出现 *T1L long* 警告。灯珠亮起也可能掩盖接线错误。*Supply* 显示的电压是 VCC 相对 VSS 的电压。低于 3.7 V 时，控制器停止接收数据。只要 VCC 有足够的电压，即使 VDD 悬空，εmul 也可能显示灯珠亮起。请分别检查两个电源引脚相对 VSS 的电压，两者都要在 3.7–5.3 V 范围内。
 
-[WS2812S V1.4 数据手册第 3 页](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=3)规定输入高电平至少为 $0.7 V_{\mathrm{DD}}$。在 εmul 的 *Input* 一栏，门限按 $0.7 V_{\mathrm{CC}}$ 计算。两个引脚都接 5 V 时，两种算法得到的门限都是 3.5 V。
+[WS2812S V1.4 数据手册第 3 页](https://download.kamami.pl/p558015-WS2812S_V1.4_EN_18112017082582.pdf#page=3)规定输入高电平至少为 $0.7 V_{\mathrm{DD}}$。在 εmul 的 *Input* 一栏，门限按 $0.7 V_{\mathrm{CC}}$ 计算。两个引脚都接 5 V 时，两种算法得到的门限都是 3.5 V。页首文档列表中的 WS2812S 链接现在打开的是厂家的产品列表，请使用这份副本。
 
 *Supply* 显示的电流是模型估算的 VDD 支路在一个 PWM 周期内的平均电流。模型采用 0.6 mA 的静态电流，每个全亮通道再加 16.5 mA。数据手册给出的静态电流参考值为 0.7 mA。εmul 另用一个 10 kΩ 的负载来模拟 VCC 支路。
 
@@ -55,5 +55,5 @@ WS2812S 把 RGB [LED](part:led) 和控制器装在同一个六脚封装里。其
 <Example id="ws2812s-currents" title="点亮红色通道，多出的电流从哪个引脚流入？">
 这次 D7 发送 `00 ff ff`。中间的字节让红色通道也全亮，红光和蓝光混合后，LED1 就发出品红色的光。先猜猜多出的 16.5 mA 流经哪条支路，再沿两只[电流表](part:ammeter)的连线看一看。
 
-PA1 接在 VDD 支路上，读数约为 33.3 mA。PA2 经 R1 接到 VCC，读数只有约 456 µA。*Supply* 的估算值从 17.1 mA 增至 33.6 mA。为什么 PA1 的读数略低？εmul 根据两个通道亮起前的电压确定负载阻值。点亮后，Nano 的输出电压随负载增加而略有下降，流过该负载的电流也就稍小一些。
+PA1 接在 VDD 支路上，读数约为 33.3 mA。PA2 经 R1 接到 VCC，读数只有约 457 µA。*Supply* 的估算值从 17.1 mA 增至 33.6 mA。为什么 PA1 的读数略低？εmul 根据两个通道亮起前的电压确定负载阻值。点亮后，Nano 的输出电压随负载增加而略有下降，流过该负载的电流也就稍小一些。
 </Example>

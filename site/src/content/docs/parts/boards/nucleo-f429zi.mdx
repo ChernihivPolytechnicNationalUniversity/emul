@@ -2,7 +2,7 @@
 title: "Nucleo-F429ZI"
 description: "Trace the Nucleo-F429ZI headers, count button presses in binary, exchange serial messages and compare PWM with a DAC waveform in εmul."
 part: nucleo-f429zi
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -134,7 +134,7 @@ Leave the upper USB cable at CN1 connected for these lessons. εmul supplies the
 
 The lower USB connector, CN13, belongs to the target chip. It cannot power the board. On real hardware, power the board before plugging in CN13 ([UM1974, §7.10](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)).
 
-The table covers the four Zio headers and two simulator contacts, TX and RX, for the ST-LINK virtual serial port. An **AF** number selects a peripheral function on a chip pin. See [DS9405, Table 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75) for the full list. Some functions are available only on hardware. εmul models the virtual serial port and USB device operation. It omits the ST-LINK debug link and storage drive, Ethernet and USB host operation.
+The table covers the four Zio headers and two simulator contacts, TX and RX, for the ST-LINK virtual serial port. The board prints four names differently: 3V3 for +3V3, 5V for +5V, NRST for RESET on CN8, and AVDD for AREF on CN7. An **AF** number selects a peripheral function on a chip pin. See [DS9405, Table 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75) for the full list. Some functions are available only on hardware. εmul models the virtual serial port and USB device operation. It omits the ST-LINK debug link and storage drive, Ethernet and USB host operation.
 
 The model fixes the solder bridges and jumpers in one configuration. LD1 uses PB0, USER uses PC13, and D11 shares PA7 with D71. On a physical board JP6 controls the D71 connection. For the header map and the alternatives, see [UM1974 Rev 11, Table 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53).
 
@@ -172,7 +172,7 @@ After seven presses, the three onboard LEDs are lit. Predict the eighth press. O
 </Example>
 
 <Example id="nucleo-f429zi-serial" title="Send a message through ST-LINK" app="nucleo-serial">
-Run *Nucleo serial console*. The [serial terminal](part:serial-terminal) at the left connects to the TX and RX contacts beside CN1. These carry USART3 on PD8 and PD9. D0 and D1 on this board belong to USART6.
+Run *Nucleo serial console*. The [serial terminal](part:serial-terminal) at the top right connects to the TX and RX contacts beside CN1. These carry USART3 on PD8 and PD9. D0 and D1 on this board belong to USART6.
 
 Click the **COM** label above **TERM1**. In *Computer*, select **115200 8N1**, *Text* and the *CR LF* line ending. Type `hi5` and press **Enter**. Find your green line and the reply `HI5` among the numbered messages. The program converts lowercase ASCII letters to uppercase and leaves the digit unchanged.
 

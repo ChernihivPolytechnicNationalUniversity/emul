@@ -2,7 +2,7 @@
 title: "Switch"
 description: "Switch in εmul: a latching on/off contact that stays where you leave it, how series and parallel switches combine, and why it can carry amperes where a pushbutton cannot."
 part: switch
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -43,7 +43,7 @@ The switch is a switch element between pins 1 and 2. On, it is a [resistor](part
 - **Contact rating.** Select the switch while the circuit runs to read its current, voltage and state, and the current as a percentage of *Contact rating*. Exceeding the rating does not break the switch: εmul only reports it.
 - **Welding.** As in the pushbutton, the contacts weld when the voltage across the closed contact reaches 0.37 V, with a 1 ms time constant. With 10 mΩ that takes ten times the pushbutton's current. A welded switch fails short and stays closed when you flip it off.
 - **Bounce.** With *Contact bounce* on, every flip, on or off, starts a burst of 3 to 9 impacts lasting between 15 % and 100 % of *Bounce time*. The 50 ms hold that keeps a quick click on a pushbutton does not apply: a switch flips at once.
-- **Arcing.** An open gap that sees 300 V, as when an inductive load is switched off, arcs: it drops 15 V across 20 Ω until the current falls below 20 mA.
+- **Arcing.** An open gap that sees 300 V, as when an inductive load is switched off, arcs: it conducts as 15 V in series with 20 Ω until the current falls below 20 mA.
 
 With the default contact resistance a steady current welds the switch once it passes
 
@@ -89,9 +89,9 @@ $$
 </Example>
 
 <Example id="switch-power" title="A toggle switch carries a load current">
-SW1, on as the mark shows, feeds a 4.7 Ω load from a 12 V source. The [ammeter](part:ammeter) PA1 reads 2.299 A and the [voltmeter](part:voltmeter) PV1 across the closed switch reads 22.989 mV: the contact's 10 mΩ turns 52.8 mW into heat. Select SW1 while it runs: the current is 77 % of its 3 A rating, so this is within what εmul's switch and a silver Series E toggle are rated for. The same current would be 46 times the 50 mA rating of the pushbutton. The source's own 0.5 Ω drops 1.15 V here, more than the switch does. Use a switch like this to turn a load on and off, and keep in mind that the catalogue states 3 A at 125 V AC, not a DC rating.
+SW1, on as the mark shows, feeds a 4.7 Ω, 5 W load from a 5 V source. The [ammeter](part:ammeter) PA1 reads 957.9 mA and the [voltmeter](part:voltmeter) PV1 across the closed switch reads 9.579 mV: the contact's 10 mΩ turns 9.2 mW into heat. Select SW1 while it runs: the current is 32 % of its 3 A rating, well within what εmul's switch and a silver Series E toggle are rated for. The same current would be 19 times the 50 mA rating of the pushbutton. The source's own 0.5 Ω drops 0.48 V here, fifty times more than the switch does. Use a switch like this to turn a load on and off, and keep in mind that the catalogue states 3 A at 125 V AC, not a DC rating.
 
 $$
-I = \frac{12\ \text{V}}{0.5\ \Omega + 0.01\ \Omega + 0.01\ \Omega + 4.7\ \Omega} \approx 2.30\ \text{A}
+I = \frac{5\ \text{V}}{0.5\ \Omega + 0.01\ \Omega + 0.01\ \Omega + 4.7\ \Omega} \approx 0.958\ \text{A}
 $$
 </Example>

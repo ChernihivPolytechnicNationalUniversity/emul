@@ -3,7 +3,7 @@ title: "74HCT595"
 description: "74HCT595 8-bit shift register in εmul: shift clock, storage latch, 3-state outputs, QH' for chaining, TTL input levels and limits."
 part: hct595
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -56,7 +56,7 @@ An output gives about 6 mA at 5 V, enough for an [LED](part:led) behind a series
 - If RCLK and SRCLK rise at the same instant, the storage register takes the value from before the shift, as on a real chip with tied clocks.
 - The chip counts as powered from VCC = 1.2 V and as off again below 0.8 V; those two numbers are εmul's own. Unpowered, every output is high impedance.
 - The datasheets do not say what the registers hold at power-up. εmul fills both with pseudo-random bits that differ from chip to chip, so latch a value before you rely on the outputs.
-- Outputs change a typical delay after the clock edge: 25 ns for RCLK to QA–QH and SRCLK to QH', 23 ns for SRCLR to QH', 30 ns for OE enabling or disabling the outputs. These delays do not change with the supply voltage.
+- Outputs change a typical delay after the clock edge: 25 ns for RCLK to QA–QH and SRCLK to QH', 23 ns for SRCLR to QH', 30 ns for OE enabling or disabling the outputs. These delays do not change with the supply voltage. Nexperia gives 24 ns typical for RCLK to the outputs, 21 ns for enabling and 18 ns for disabling, so εmul is a little slower.
 
 ### Outputs and limits
 
@@ -109,7 +109,7 @@ Where they disagree or the model leaves something out:
 ## Examples
 
 <Example id="hct595-3v3-drive" title="Driving a 5 V chip from 3.3 V logic">
-The 74HCT595 runs on 5 V (the +5 V rail, and VCC 5.00 V on the card of U1), but everything that drives it works at 3.3 V, like a 3.3 V microcontroller would. The card of the [pulse source](part:pulse-source) G2 on the right shows its high level, 3.3 V; G1 and G3 are set the same, and the two [logic states](part:logic-state) holding SRCLR and OE are 3.3 V too. G2 clocks SRCLK at 8 Hz, G1 holds SER high for three of every eight pulses, and G3 raises RCLK once a second, so QA, QB and QC light, as in the 74HC595 lesson. Look at what is missing: the card of U1 shows the Shift and Latch registers and no warning. The input needs 2.0 V for a high, so 3.3 V is far above it, and εmul switches at 1.6 V. Swap the part for a 74HC595 on the same 5 V supply and its card warns that 3.3 V lies between VIL and VIH, because that chip wants at least 3.15 V and εmul interpolates 3.5 V. This is why the HCT chip is the usual choice next to a 3.3 V microcontroller.
+The 74HCT595 runs on 5 V (the +5 V rail, and VCC 5.00 V on the card of U1), but everything that drives it works at 3.3 V, like a 3.3 V microcontroller would. The [pulse sources](part:pulse-source) G1, G2 and G3 have a high level of 3.3 V, and the two [logic states](part:logic-state) holding SRCLR and OE are 3.3 V too. G2 clocks SRCLK at 8 Hz, G1 holds SER high for three of every eight pulses, and G3 raises RCLK once a second, so QA, QB and QC light, as in the 74HC595 lesson. Look at what is missing: the card of U1 shows the Shift and Latch registers and no warning. The input needs 2.0 V for a high, so 3.3 V is far above it, and εmul switches at 1.6 V. Swap the part for a 74HC595 on the same 5 V supply and its card warns that 3.3 V lies between VIL and VIH, because that chip wants at least 3.15 V and εmul interpolates 3.5 V. This is why the HCT chip is the usual choice next to a 3.3 V microcontroller.
 </Example>
 
 <Example id="hct595-3v3-supply" title="A 74HCT595 on a 3.3 V supply">

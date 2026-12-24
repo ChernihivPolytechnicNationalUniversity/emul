@@ -2,7 +2,7 @@
 title: "STM32F405RG"
 description: "在 εmul 中运行 STM32F405RG，设置 PA4 的输出电压，测量负载引起的压降，再用按键触发 DAC 更新。"
 part: stm32f405rg
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -24,54 +24,54 @@ STM32F405RG 是一款采用 Cortex-M4F 内核的单片机，内置两路 12 位�
   NRST: "低电平复位，内部上拉使其平时保持高电平。",
   BOOT0: "复位时接低电平，从主闪存启动。",
   PA0: "触发示例中连接 SW1 的输入脚，启用内部上拉。",
-  PA1: "AF1 · TIM2_CH2",
-  PA2: "AF7 · USART2_TX",
-  PA3: "AF7 · USART2_RX",
+  PA1: "TIM2_CH2（AF1）。",
+  PA2: "USART2_TX（AF7）。",
+  PA3: "USART2_RX（AF7）。",
   PA4: "模拟模式下用作 DAC_OUT1，接电压表 PV1。",
   PA5: "模拟模式下用作 DAC_OUT2，接电压表 PV2。",
-  PA6: "AF5 · SPI1_MISO",
-  PA7: "AF5 · SPI1_MOSI",
-  PA8: "AF1 · TIM1_CH1",
-  PA9: "AF7 · USART1_TX",
-  PA10: "AF7 · USART1_RX",
-  PA11: "AF1 · TIM1_CH4",
-  PA12: "AF1 · TIM1_ETR",
-  PA13: "AF0 · SWDIO",
-  PA14: "AF0 · SWCLK",
-  PA15: "AF5 · SPI1_NSS",
-  PB0: "AF2 · TIM3_CH3",
-  PB1: "AF2 · TIM3_CH4",
+  PA6: "SPI1_MISO（AF5）。",
+  PA7: "SPI1_MOSI（AF5）。",
+  PA8: "TIM1_CH1（AF1）。",
+  PA9: "USART1_TX（AF7）。",
+  PA10: "USART1_RX（AF7）。",
+  PA11: "TIM1_CH4（AF1）。",
+  PA12: "TIM1_ETR（AF1）。",
+  PA13: "SWDIO（AF0）。",
+  PA14: "SWCLK（AF0）。",
+  PA15: "SPI1_NSS（AF5）。",
+  PB0: "TIM3_CH3（AF2）。",
+  PB1: "TIM3_CH4（AF2）。",
   PB2: "复位时用作 BOOT1。若 BOOT0 为低，启动方式与此脚电平无关。",
-  PB3: "AF5 · SPI1_SCK",
-  PB4: "AF5 · SPI1_MISO",
-  PB5: "AF5 · SPI1_MOSI",
-  PB6: "AF4 · I2C1_SCL",
-  PB7: "AF4 · I2C1_SDA",
-  PB8: "AF2 · TIM4_CH3",
-  PB9: "AF2 · TIM4_CH4",
-  PB10: "AF7 · USART3_TX",
-  PB11: "AF7 · USART3_RX",
-  PB12: "AF5 · SPI2_NSS",
-  PB13: "AF5 · SPI2_SCK",
-  PB14: "AF5 · SPI2_MISO",
-  PB15: "AF5 · SPI2_MOSI",
+  PB3: "SPI1_SCK（AF5）。",
+  PB4: "SPI1_MISO（AF5）。",
+  PB5: "SPI1_MOSI（AF5）。",
+  PB6: "I2C1_SCL（AF4）。",
+  PB7: "I2C1_SDA（AF4）。",
+  PB8: "TIM4_CH3（AF2）。",
+  PB9: "TIM4_CH4（AF2）。",
+  PB10: "USART3_TX（AF7）。",
+  PB11: "USART3_RX（AF7）。",
+  PB12: "SPI2_NSS（AF5）。",
+  PB13: "SPI2_SCK（AF5）。",
+  PB14: "SPI2_MISO（AF5）。",
+  PB15: "SPI2_MOSI（AF5）。",
   PC0: "ADC1 输入通道 10。",
   PC1: "ADC1 输入通道 11。",
   PC2: "ADC1 输入通道 12。",
   PC3: "ADC1 输入通道 13。",
   PC4: "ADC1 输入通道 14。",
   PC5: "ADC1 输入通道 15。",
-  PC6: "AF8 · USART6_TX",
-  PC7: "AF8 · USART6_RX",
-  PC8: "AF2 · TIM3_CH3",
-  PC9: "AF2 · TIM3_CH4",
-  PC10: "AF6 · SPI3_SCK",
-  PC11: "AF6 · SPI3_MISO",
-  PC12: "AF6 · SPI3_MOSI",
+  PC6: "USART6_TX（AF8）。",
+  PC7: "USART6_RX（AF8）。",
+  PC8: "TIM3_CH3（AF2）。",
+  PC9: "TIM3_CH4（AF2）。",
+  PC10: "SPI3_SCK（AF6）。",
+  PC11: "SPI3_MISO（AF6）。",
+  PC12: "SPI3_MOSI（AF6）。",
   PC13: "后备域的通用输入输出引脚。",
   PC14: "低速外部时钟输入 OSC32_IN。",
   PC15: "低速外部时钟输出 OSC32_OUT。",
-  PD2: "AF8 · UART5_RX",
+  PD2: "UART5_RX（AF8）。",
   PH0: "高速外部时钟输入 OSC_IN。",
   PH1: "高速外部时钟输出 OSC_OUT。",
 }} />
@@ -88,7 +88,7 @@ DAC 通道 1 使用 PA4，通道 2 使用 PA5。程序先开启 GPIOA 和 DAC �
 
 示例使用裸芯片 DD1。将 VDD、VDDA 和 VBAT 接到 3.3 V [直流电源](part:dc-source) G1 的正极。将 VSS、VSSA、BOOT0 和 G1 的负极接到同一个[地](part:ground)节点。NRST 由内部上拉保持高电平。
 
-图中展示了接线所用的引脚。仿真符号将多个 VDD 引脚合并为一个端子，VSS 也同样合并，并省略了 VCAP_1 和 VCAP_2。实际封装见 DS8626 图 12。模型还省略了 ST 系统引导程序、USB OTG、bxCAN 和 SDIO。
+图中展示了接线所用的引脚。仿真符号将多个 VDD 引脚合并为一个端子，VSS 也同样合并，并省略了 VCAP_1 和 VCAP_2。实际封装见 DS8626 图 12。模型还省略了 ST 系统引导程序和 SDIO，CAN 控制器也不能收发报文。裸芯片符号没有连接电脑的 USB 通路。
 
 ### DAC 码值与负载
 
@@ -104,7 +104,7 @@ $$
 V_{\rm model}=V_{\rm DD}\frac{N}{4095}
 $$
 
-在 3.3 V 供电下，将码值设为 4095，仿真中的电压表会显示 3.300 V。根据 DS8626 表 74，在相同供电条件下，实际芯片启用缓冲器时的输出范围为 **0.2 V 至 3.1 V**，阻性负载至少为 5 kΩ，容性负载至多为 50 pF。
+G1 设为 3.3 V 时，将码值设为 4095，仿真中的电压表会显示 3.299 V。芯片的供电电流在 G1 的内阻上产生约 1 mV 压降，所以读数略低于 3.3 V。根据 DS8626 表 74，在相同供电条件下，实际芯片启用缓冲器时的输出范围为 **0.2 V 至 3.1 V**，阻性负载至少为 5 kΩ，容性负载至多为 50 pF。
 
 仿真中每路输出都串联了 **100 Ω** 的电阻。即使程序通过 `BOFF` 位关闭缓冲器，模型中的输出电阻也保持不变。实际芯片关闭缓冲器后，输出阻抗可达 15 kΩ。
 
@@ -114,15 +114,15 @@ $$
 
 运行程序，观察接在 PA4 和地之间的[电压表](part:voltmeter) PV1。程序向 `DHR12R1` 写入 `1365U`，正好是最大码值的三分之一，因此 PV1 显示 **1.100 V**。即使处理器进入睡眠状态，DAC 也能保持这个电压。
 
-选中 DD1，打开 **Code**，在 `main.c` 中找到 `DAC_CODE`。把 `1365U` 改为 `2730U`，点击 **Compile** 后再次运行。码值翻倍，读数也翻倍，变为 **2.200 V**。
+选中 DD1，打开 *Code…*，在 `main.c` 中找到 `DAC_CODE`。把 `1365U` 改为 `2730U`，点击 *Compile* 后再次运行。码值翻倍，读数也翻倍，变为 **2.199 V**。
 
 </Example>
 
 <Example id="stm32f405rg-dac-load" title="测量接入负载后的压降">
 
-程序只写一次 `DHR12RD`，就把两个通道的码值都设为 2730。PV2 测得 PA5 的电压为 **2.200 V**，为什么 PV1 测得 PA4 只有 **2.158 V**？
+程序只写一次 `DHR12RD`，就把两个通道的码值都设为 2730。PV2 测得 PA5 的电压为 **2.199 V**，为什么 PV1 测得 PA4 只有 **2.156 V**？
 
-PA4 通过 5.1 kΩ 的[电阻](part:resistor) R1 向地输出约 423 µA 电流，在模型的 100 Ω 输出电阻上产生约 42 mV 压降。PA5 只接了输入电阻为 10 MΩ 的电压表，电流仅为 220 nA。将 R1 改为 10 kΩ，电流减小，PV1 的读数升至 **2.178 V**，PV2 仍显示 2.200 V。
+PA4 通过 5.1 kΩ 的[电阻](part:resistor) R1 向地输出约 423 µA 电流，在模型的 100 Ω 输出电阻上产生约 42 mV 压降。PA5 只接了输入电阻为 10 MΩ 的电压表，电流仅为 220 nA。将 R1 改为 10 kΩ，电流减小，PV1 的读数升至 **2.177 V**，PV2 仍显示 2.199 V。
 
 </Example>
 
@@ -132,9 +132,9 @@ PA4 通过 5.1 kΩ 的[电阻](part:resistor) R1 向地输出约 423 µA 电流�
 
 | SW1 | PV1 测 PA4 | PV2 测 PA5 |
 | --- | --- | --- |
-| 启动时 | 1.100 V | 2.200 V |
-| 按下 | 2.200 V | 2.200 V |
-| 松开后 | 2.200 V | 2.200 V |
+| 启动时 | 1.099 V | 2.199 V |
+| 按下 | 2.199 V | 2.199 V |
+| 松开后 | 2.199 V | 2.199 V |
 
 用探针观察 PA0。内部上拉使它保持在 3.3 V 左右，按下 SW1 后电压降至接近零。程序检测到低电平后，向 `SWTRIGR` 写入一次触发信号。松开 SW1 后，PA0 恢复高电平，通道 1 的输出寄存器仍保留新码值。
 

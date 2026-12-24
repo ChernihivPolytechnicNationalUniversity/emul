@@ -3,7 +3,7 @@ title: "PNP transistor"
 description: "PNP transistor in εmul: an Ebers-Moll model with fixed current gain, a collector resistance that sets V_CE(sat), and ratings that break it short."
 part: pnp
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -52,7 +52,7 @@ $$
 for an NPN. A PNP uses the same equations with every voltage and current reversed, so $V_{BE}$ and $V_{BC}$ are negative when it conducts. The constants are $I_S = 10^{-14}\ \text{A}$ and $V_T = 25.852\ \text{mV}$. The forward base current is $I_F / \beta$ and the reverse current gain is a fixed 3. What it includes and what it leaves out:
 
 - **Gain.** $\beta$ is a constant you set with the inspector slider, from 20 to 600, default 200. It does not change with collector current, collector voltage or temperature.
-- **Collector resistance.** The *Collector resistance* field, 5 Ω by default, puts a resistor in series with the collector. It sets $V_{CE(sat)}$: the drop is the 5 Ω times the collector current plus the junction's own few tens of millivolts.
+- **Collector resistance.** The *Collector resistance (sets Vce sat)* field, 5 Ω by default, puts a resistor in series with the collector. It sets $V_{CE(sat)}$: the drop is the 5 Ω times the collector current plus the junction's own few tens of millivolts.
 - **Readings.** Select the transistor while the circuit runs to read $V_{BE}$, the base current and the region. For a PNP the $V_{BE}$ reading is negative, about −0.7 V when it conducts, and the base current is shown as a magnitude. The region reads *cut-off* below 0.5 V of $V_{EB}$, *saturation* when the junction's own $V_{CE}$ (without the collector resistance) is under 0.3 V, and *active* otherwise; *reverse* shows when the collector junction conducts without the transistor being saturated.
 - **Ratings.** *Max collector current* is 100 mA, *Max Vce* is 45 V and *Max dissipation* is 500 mW. Past the current or power rating the part heats with a 35 ms time constant and breaks once the heat passes its rating; at 20 times the rating it breaks at once. A $V_{CE}$ above the voltage rating breaks it at once. A broken transistor becomes a short of about 0.01 Ω between collector and emitter.
 - **Not modelled.** There is no Early effect (the collector current in the active region does not depend on $V_{CE}$), no junction capacitance (so no switching time and no frequency limit), no temperature dependence and no emitter–base breakdown.
@@ -80,7 +80,7 @@ Where they disagree:
 ## Examples
 
 <Example id="pnp-high-side-switch" title="Switching an LED from the supply side">
-The symbol is drawn flipped, with the emitter on top, so that it faces the supply. The 0 V [DC source](part:dc-source) G1 stands for a logic output that is low. It pulls the base 0.72 V below the emitter, 0.91 mA flows out of the base through R2, and the transistor passes the current from the 5 V rail to the red [LED](part:led) and its 330 Ω resistor R1: a high-side switch, with the load between the collector and ground. The LED current is about 9.1 mA. The logic is inverted compared with the NPN: low is on. Set G1 to 5 V and the LED goes dark, because the base is level with the emitter and nothing flows. Select Q1 while it runs: $V_{BE}$ reads −0.72 V, negative for a PNP.
+The symbol is drawn flipped, with the emitter on top, so that it faces the supply. The 0 V [DC source](part:dc-source) G1 stands for a logic output that is low. It pulls the base 0.72 V below the emitter, 0.91 mA flows out of the base through R2, and the transistor passes the current from the 5 V rail to the red [LED](part:led) and its 330 Ω resistor R1: a high-side switch, with the load between the collector and ground. The LED current is about 9.1 mA. The logic is inverted compared with the NPN: low is on. Set G1 to 5 V and the LED goes dark, because the base is level with the emitter and nothing flows. On the card of Q1 $V_{BE}$ reads −0.72 V, negative for a PNP.
 
 $$
 R_B = \frac{V_E - V_{EB} - V_{low}}{I_C / 10} = \frac{5\ \text{V} - 0.72\ \text{V} - 0\ \text{V}}{0.91\ \text{mA}} \approx 4.7\ \text{kΩ}
@@ -96,7 +96,7 @@ $$
 </Example>
 
 <Example id="pnp-npn-driver" title="Driving a PNP on 12 V from 5 V logic">
-An [NPN transistor](part:npn) Q2 solves the problem of the last lesson. G1 is a 5 V logic high: R4 gives Q2 a base current of 432 µA, and Q2 saturates (17 mV across it) and pulls the 22 kΩ resistor R3 to ground. R3 takes 512 µA out of the base node of the PNP Q1; the 10 kΩ resistor R1 supplies 72 µA of it from the rail, and 440 µA comes out of Q1's base, so Q1 saturates too and the LED gets 10 mA from the 12 V rail through its 1 kΩ resistor R2. Set G1 to 0 V and Q2 turns off, nothing pulls R3 down, and R1 holds the base of Q1 at 12 V, level with its emitter: Q1 is off and the LED is dark. The two inversions cancel, so a high turns the LED on again, and the pull-up R1 is what defines the base while Q2 is off.
+An [NPN transistor](part:npn) Q2 solves the problem of the previous example. G1 is a 5 V logic high: R4 gives Q2 a base current of 432 µA, and Q2 saturates (17 mV across it) and pulls the 22 kΩ resistor R3 to ground. R3 takes 512 µA out of the base node of the PNP Q1; the 10 kΩ resistor R1 supplies 72 µA of it from the rail, and 440 µA comes out of Q1's base, so Q1 saturates too and the LED gets 10 mA from the 12 V rail through its 1 kΩ resistor R2. Set G1 to 0 V and Q2 turns off, nothing pulls R3 down, and R1 holds the base of Q1 at 12 V, level with its emitter: Q1 is off and the LED is dark. The two inversions cancel, so a high turns the LED on again, and the pull-up R1 is what defines the base while Q2 is off.
 
 $$
 I_{B(Q1)} = \frac{12\ \text{V} - 0.72\ \text{V} - 0.02\ \text{V}}{22\ \text{kΩ}} - \frac{0.72\ \text{V}}{10\ \text{kΩ}} \approx 440\ \mu\text{A}

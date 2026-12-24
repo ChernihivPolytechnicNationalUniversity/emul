@@ -2,51 +2,35 @@ import { BatteryIcon } from "../icons"
 import { dw03, mt3608, tp4056 } from "../power-model"
 import { parseValue } from "@/sim/units"
 import { LED_COLORS } from "./basic"
-import type { BodyShape, ComponentDef, Element, PartDef, PinDef } from "../types"
+import { boardDef, type BoardPart, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
+import type { ComponentDef, Element } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
 
 
-const W = 12
-const H = 10
 const R_FB = 2.2e3
 const R_TRIM = 100e3
 const VREF = 0.6
 
-const pins: PinDef[] = [
-  { id: "VO+", label: "VO+", x: 2, y: 0, side: "top", labelAt: "bottom", kind: "power", note: "Boosted output, set by the trimmer" },
-  { id: "VO-", label: "VO−", x: 5, y: 0, side: "top", labelAt: "bottom", kind: "gnd", note: "Output ground; the same net as IN−" },
-  { id: "B+", label: "B+", x: 8, y: 0, side: "top", labelAt: "bottom", kind: "power", note: "Cell plus" },
-  { id: "B-", label: "B−", x: 11, y: 0, side: "top", labelAt: "bottom", kind: "gnd", note: "Cell minus, behind the DW03's MOSFETs" },
-  { id: "IN-", label: "IN−", x: 8, y: H, side: "bottom", labelAt: "top", kind: "gnd", note: "Input ground" },
-  { id: "IN+", label: "IN+", x: 10, y: H, side: "bottom", labelAt: "top", kind: "power", note: "4.5–6.5 V in (8 V absolute), the USB-C's VBUS" },
+const pins: BoardPin[] = [
+  { id: "VO+", label: "VO+", side: "top", labelAt: "bottom", kind: "power", note: "Boosted output, set by the trimmer" },
+  { id: "VO-", label: "VO−", side: "top", labelAt: "bottom", kind: "gnd", note: "Output ground; the same net as IN−" },
+  { id: "B+", label: "B+", side: "top", labelAt: "bottom", kind: "power", note: "Cell plus" },
+  { id: "B-", label: "B−", side: "top", labelAt: "bottom", kind: "gnd", note: "Cell minus, behind the DW03's MOSFETs" },
+  { id: "IN-", label: "IN−", side: "bottom", labelAt: "top", kind: "gnd", note: "Input ground" },
+  { id: "IN+", label: "IN+", side: "bottom", labelAt: "top", kind: "power", note: "4.5–6.5 V in (8 V absolute), the USB-C's VBUS" },
 ]
 
-const parts: PartDef[] = [
-  { type: "usb", id: "USB", label: "USB-C", x: 4.5, y: H - 0.6, side: "bottom", connector: "usb-c", mouth: 1.52 },
-  { type: "led", id: "CHRG", label: "CHRG", x: 1.4, y: 8.4, color: LED_COLORS.red.css },
-  { type: "led", id: "STDBY", label: "STDBY", x: 2.4, y: 8.4, color: LED_COLORS.blue.css },
+const parts: BoardPart[] = [
+  { type: "usb", id: "USB", label: "USB-C", side: "bottom", connector: "usb-c", mouth: 1.52 },
+  { type: "led", id: "CHRG", label: "CHRG", color: LED_COLORS.red.css },
+  { type: "led", id: "STDBY", label: "STDBY", color: LED_COLORS.blue.css },
+  { type: "trimmer", id: "RV1", label: "Output voltage", property: "vout", position: (vout) => trackFor(vout) / R_TRIM * 100, setting: (position) => `${(VREF * (1 + position / 100 * R_TRIM / R_FB)).toFixed(1)} V` },
 ]
 
-const body: BodyShape[] = [
-  { type: "rect", x: 0, y: 0, w: W, h: H, rx: 0.3, fill: "board" },
-  { type: "rect", x: 0.8, y: 1.6, w: 3.2, h: 3.2, rx: 0.3, fill: "chip" },
-  { type: "text", x: 2.4, y: 3.35, text: "10 µH", size: 0.4, inverse: true },
-  { type: "rect", x: 0.8, y: 5.4, w: 2.2, h: 1, rx: 0.1, fill: "chip" },
-  { type: "text", x: 1.9, y: 6, text: "SS34", size: 0.3, inverse: true },
-  { type: "rect", x: 4.6, y: 2, w: 1.8, h: 1.2, rx: 0.1, fill: "chip" },
-  { type: "text", x: 5.5, y: 2.7, text: "MT3608", size: 0.26, inverse: true },
-  { type: "circle", cx: 5.5, cy: 5, r: 0.7, fill: "connector" },
-  { type: "text", x: 5.5, y: 6.35, text: "{vout}", size: 0.32, muted: true },
-  { type: "rect", x: 7.2, y: 3.6, w: 2.8, h: 2.2, rx: 0.1, fill: "chip" },
-  { type: "text", x: 8.6, y: 4.8, text: "TP4056", size: 0.34, inverse: true },
-  { type: "rect", x: 9.8, y: 1.6, w: 1.6, h: 1.2, rx: 0.1, fill: "chip" },
-  { type: "text", x: 10.6, y: 2.3, text: "DW03", size: 0.28, inverse: true },
-  { type: "text", x: 9, y: 7.4, text: "{ref}", size: 0.45 },
-]
-
-const trimFor = (p: Record<string, string>) => {
-  const v = parseValue(p.vout)
+const trackFor = (vout: string) => {
+  const v = parseValue(vout)
   const top = R_FB * ((Number.isFinite(v) ? v : 5) / VREF - 1)
   return Math.min(R_TRIM, Math.max(1, top))
 }
@@ -64,11 +48,11 @@ const model: Element[] = [
   ...dw03({ vdd: "B+", gnd: "B-", vm: "IN-" }),
   ...mt3608({ power: "B+", out: "VO+", gnd: "IN-", fb: "$fb" }),
   { kind: "D", anode: "B+", cathode: "VO+", vf: 0.3, limits: { current: 3, fail: "short", fatal: false } },
-  { kind: "R", a: "VO+", b: "$fb", value: trimFor },
+  { kind: "R", a: "VO+", b: "$fb", value: (p) => trackFor(p.vout) },
   { kind: "R", a: "$fb", b: "IN-", value: R_FB },
 ]
 
-export const chargeBoostModule: ComponentDef = {
+export const chargeBoostModule: ComponentDef = boardDef(moduleLayouts["lx-lcbst"], {
   id: "lx-lcbst",
   name: "LX-LCBST charger + boost",
   keywords: ["Li-ion", "lithium", "TP4056", "DW03", "MT3608", "module", "USB-C"],
@@ -78,9 +62,7 @@ export const chargeBoostModule: ComponentDef = {
   prefix: "A",
   defaults: { vout: "5 V" },
   fields: [{ key: "vout", label: "Output voltage", type: "quantity", unit: "V", placeholder: "4.2–28 V, trimmer" }],
-  width: W,
-  height: H,
-  body,
+  headers: {},
   pins,
   parts,
   model,
@@ -101,7 +83,7 @@ export const chargeBoostModule: ComponentDef = {
     Size: "23.5 × 19 mm",
     // Source (in the datasheet record): "Datasheets: TP4056 (NanJing Top Power), DW03 (PJSEMI), MT3608 (Aerosemi)"
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [chargeBoostModule]

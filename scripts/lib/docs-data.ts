@@ -2,7 +2,7 @@ import { CATALOGUE } from "@/schematic/catalogue.gen"
 import { getDef, loadAllDefs } from "@/schematic/registry"
 import type { ComponentDef, DocRecord } from "@/schematic/types"
 
-const docOf = ({ kind, maker, id, title, rev, url }: DocRecord) => ({ kind, maker, id, title, rev, url })
+const docOf = ({ kind, maker, id, title, rev, url, archive }: DocRecord) => ({ kind, maker, id, title, rev, url, archive })
 
 /** The documents εmul itself shows for a part: its datasheet's, or the real parts a generic one was drawn from; a board adds its MCU's datasheet. */
 export function partDocuments(def: ComponentDef) {

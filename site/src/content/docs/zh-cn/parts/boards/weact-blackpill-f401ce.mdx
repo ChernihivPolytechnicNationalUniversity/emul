@@ -2,7 +2,7 @@
 title: "WeAct Black Pill F401CE"
 description: "测量 Black Pill 板载 KEY 按钮的电压，比较两路模拟输入，给 PWM 信号滤波，再用电位器控制舵机角度。"
 part: weact-blackpill-f401ce
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -79,7 +79,7 @@ USB 默认已接通。红色 PWR 灯指示 3.3 V 电源状态，程序将 C13 �
 ## 示例
 
 <Example id="weact-blackpill-f401ce-blink" title="用 KEY 改变蓝灯的闪烁速度" app="blackpill-f401ce-blink">
-打开示例库中的电路，观察 KEY 旁标有 C13 的蓝灯。程序每 500 ms 改变一次蓝灯的状态。一亮一灭需要改变两次，因此每秒大约闪一次。按住 KEY，亮和灭各持续 100 ms，蓝灯就改成每秒大约闪五次。
+打开示例库中的电路，观察 KEY 上方标有 C13 的蓝灯。程序每 500 ms 改变一次蓝灯的状态。一亮一灭需要改变两次，因此每秒大约闪一次。按住 KEY，亮和灭各持续 100 ms，蓝灯就改成每秒大约闪五次。
 
 程序给 A0 启用了内部上拉。按住 KEY 会把这个输入拉低，松开后蓝灯恢复慢闪。整个过程中红色 PWR 灯一直亮着。选中开发板，在检查器中找到 *SYSCLK*，可以确认这个程序运行在 84 MHz。
 </Example>
@@ -95,7 +95,7 @@ $$
 </Example>
 
 <Example id="weact-blackpill-f401ce-compare" title="比较两个滑动端的电压">
-RV1 给 B1 提供输入电压，RV2 给 A1 提供参考电压。PV1 测量 B1 相对于 A1 的电压。注意 RV2 上方两根导线交叉处没有连接点，地线与 3V3 线在这里互不相连。
+RV1 给 B1 提供输入电压，RV2 给 A1 提供参考电压。PV1 测量 B1 相对于 A1 的电压。两个电位器在中间共用地线，外侧两端都接 3V3。
 
 保持 RV1 的位置为 0.25，在检查器中调整 RV2 的 *Wiper position*。两个电位器的位置都从正电源端开始算，因此数值越小，参考电压越高。
 
@@ -109,7 +109,7 @@ RV1 给 B1 提供输入电压，RV2 给 A1 提供参考电压。PV1 测量 B1 �
 </Example>
 
 <Example id="weact-blackpill-f401ce-filter" title="测量脉冲序列的平均电压">
-定时器 TIM3 让 A6 每毫秒输出 250 µs 高电平。10 kΩ 电阻和 10 µF [电容](part:capacitor)将脉冲平滑成较稳定的电压。PV1 和接在 A1 上的 ADC 都测量电容两端的电压。图中电容还在充电，PV1 显示约 808 mV。稍等片刻，读数就会稳定在 0.82 V 附近，约为 3.3 V 的四分之一。
+定时器 TIM3 让 A6 每毫秒输出 250 µs 高电平。10 kΩ 电阻和 10 µF [电容](part:capacitor)将脉冲平滑成较稳定的电压。PV1 和接在 A1 上的 ADC 都测量电容两端的电压。等仿真时间走过约半秒，电容充电完成，PV1 的读数稳定在 0.82 V 附近，约为 3.3 V 的四分之一。
 
 按住 KEY，高电平时间增加到 750 µs，PV1 的读数逐渐升到 2.47 V 左右。测得的电压超过满量程的一半时，程序点亮 C13。松开 KEY，观察电压再次下降。占空比可以一步改变，但电容充放电需要时间，所以电压是逐渐变化的。
 </Example>

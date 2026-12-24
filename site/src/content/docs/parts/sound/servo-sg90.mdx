@@ -2,7 +2,7 @@
 title: "Servo SG90"
 description: "Set the SG90 horn angle with 50 Hz pulses in εmul. Measure the supply current to tell when the servo is holding position or pushing against its end stop."
 part: servo-sg90
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -59,7 +59,7 @@ Connect the 4.8 V [DC source](part:dc-source) G1 through [ammeter](part:ammeter)
 </Example>
 
 <Example id="servo-sg90-end-stop" title="Reach the right stop with a 2 ms pulse">
-Keep G2 at 50 Hz and increase *Pulse width* to 2 ms. The extra 0.5 ms commands a 90° turn to the right. From the centre that takes 0.15 s, with about 90 mA flowing through PA1 during the move. By the time shown here the horn is horizontal and the current has fallen back to about 4 mA. The target is exactly at the stop. Try 1.75 ms to put the horn halfway between the two positions.
+Keep G2 at 50 Hz and increase *Pulse width* to 2 ms. The extra 0.5 ms commands a 90° turn to the right. From the centre that takes 0.15 s, with about 90 mA flowing through PA1 during the move. The reading of PA1 is averaged over time, so it climbs gradually and takes a moment to settle. By the time shown here the horn is horizontal and the current has fallen back to about 4 mA. The target is exactly at the stop. Try 1.75 ms to put the horn halfway between the two positions.
 </Example>
 
 <Example id="servo-sg90-stall" title="Spot a stall from the supply current">

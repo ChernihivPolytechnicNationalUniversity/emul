@@ -1,3 +1,4 @@
+import { boardNameReach } from "../boards/seal"
 import { GRID } from "../grid"
 import { isPrintedName, printedBox, printedGrowth } from "../printed-text"
 import { getDef } from "../registry"
@@ -24,6 +25,11 @@ function farthestEdge(name: Printed, growth: number, d: Point): number {
 }
 
 function nameReach(def: ComponentDef, outer: readonly PinDef[], d: Point): number | null {
+  const fromLayout = outer.map((p) => boardNameReach(def, p.id, p.side))
+  if (fromLayout.every((reach) => reach !== undefined)) {
+    const reaches = fromLayout.filter((reach) => reach !== null)
+    return reaches.length ? Math.max(...reaches) : null
+  }
   const growth = printedGrowth(def)
   const names = def.body.filter((s): s is Printed => isPrintedName(s))
   const a = acrossOf(d)

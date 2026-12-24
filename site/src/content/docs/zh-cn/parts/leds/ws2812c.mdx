@@ -2,7 +2,7 @@
 title: "WS2812C"
 description: "在 εmul 中用 Black Pill 驱动 WS2812C，核对两种封装的 DIN 输入门限，根据 GRB 三个字节算出灯珠的平均电流。"
 part: ws2812c
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -60,7 +60,7 @@ $$
 </Example>
 
 <Example id="ws2812c-shared" title="颜色不同，平均电流却相同">
-把 LED1 的 DOUT 接到 LED2 的 DIN，两颗灯珠共用电源线和地线。现在 A8 每帧发送 48 位。LED1 留下 `00 00 ff`，仍然亮蓝灯。它的 *Frames* 栏显示 `24 passed on`。选中右侧亮粉红色的灯珠，核对收到的三个字节是否与程序中的第二组颜色数据 `G 00 R aa B 55` 一致。
+把 LED1 的 DOUT 接到 LED2 的 DIN，两颗灯珠共用电源线和地线。现在 A8 每帧发送 48 位。LED1 留下 `00 00 ff`，仍然亮蓝灯。它的 *Frames* 栏显示 `24 passed on`。选中右侧亮深红色的灯珠，核对收到的三个字节是否与程序中的第二组颜色数据 `G 00 R aa B 55` 一致。
 
 LED2 用了两个通道，平均电流会翻倍吗？十六进制的 `aa` 和 `55` 分别是十进制的 170 和 85。红色通道导通的时间占每个周期的三分之二，蓝色通道占三分之一，两个通道的平均电流加起来正好是 5 mA。分别查看两颗灯珠的 *Supply*，读数都是 5.5 mA，合计平均电流为 11 mA。
 </Example>

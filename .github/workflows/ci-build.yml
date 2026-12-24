@@ -18,8 +18,8 @@ env:
   SHARDS: 8
 
 jobs:
-  # Docs-only changes (Markdown, docs/, README assets) skip the build: the required "Tests"
-  # check still reports, because it treats skipped jobs as passed.
+  # Docs-only changes (Markdown, docs/, README assets) run only the "Docs" job: the required
+  # "Tests" check still reports, because it treats skipped jobs as passed.
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -161,12 +161,54 @@ jobs:
           key: firmware-${{ hashFiles('firmware/**', 'backend/worker/**', 'backend/shared/**', '.github/workflows/ci-build.yml') }}
           fail-on-cache-miss: true
       - run: corepack enable && pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run --shard=${{ matrix.shard }}/$SHARDS --exclude tests/firmware/cubemx.test.ts --exclude tests/firmware/cubeide.test.ts --exclude tests/firmware/pic-build.test.ts
+      - run: pnpm exec vitest run --project sim --project firmware --shard=${{ matrix.shard }}/$SHARDS --exclude tests/firmware/cubemx.test.ts --exclude tests/firmware/cubeide.test.ts --exclude tests/firmware/pic-build.test.ts
 
   storybook:
-    name: Storybook
+    name: Browser (${{ matrix.part.name }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --user 1001
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: storage, run: "pnpm test:storage" }
+          - { name: field, run: "pnpm test:field" }
+          - { name: stories light, run: "pnpm exec vitest run --project storybook" }
+          - { name: stories dark, run: "pnpm exec vitest run -c vitest.dark.config.ts" }
+          - { name: story pages 1, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=1/4" }
+          - { name: story pages 2, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=2/4" }
+          - { name: story pages 3, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=3/4" }
+          - { name: story pages 4, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=4/4" }
+          - { name: pictures, run: "pnpm test:visual" }
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: ${{ matrix.part.run }}
+        env:
+          EMUL_VISUAL_IN_CONTAINER: "1"
+      - if: failure() && matrix.part.name == 'pictures'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-diffs
+          path: |
+            tests/visual
+            .vitest/visual
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  evidence:
+    name: Component evidence
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -176,9 +218,8 @@ jobs:
         with:
           node-version: "24.x"
       - run: corepack enable && pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:storybook
-      - run: pnpm build-storybook
+      - run: pnpm exec vitest run --project sim tests/sim/part-standard.test.ts
+      - run: pnpm exec vitest run --project storybook-docs tests/storybook/evidence.test.ts
 
   docs:
     name: Docs site
@@ -212,7 +253,7 @@ jobs:
 
   tests:
     name: Tests
-    needs: [changes, firmware, toolchains, shard, storybook, docs]
+    needs: [changes, evidence, firmware, toolchains, shard, storybook, docs]
     if: always()
     runs-on: ubuntu-latest
     steps:

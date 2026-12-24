@@ -2,7 +2,7 @@
 title: "US-100 ultrasonic sensor"
 description: "The US-100 ultrasonic range finder in εmul: a temperature-compensated ECHO pulse, the 5 µs trigger, the UART mode behind the jumper, and where the model and the datasheets differ."
 part: us-100
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [ground, switch]
 ---
 
@@ -60,9 +60,9 @@ The inspector also shows the sound speed, the compensated width per centimetre, 
 
 - **Trigger.** TRIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when TRIG falls after a pulse of at least 5 µs. A shorter pulse is ignored and counted as *Short TRIG*. A trigger that arrives while ECHO is still high is ignored too and counted as *While busy*.
 - **Echo.** ECHO rises 450 µs after TRIG falls and stays high for 58.82 µs per cm: 118 µs at 2 cm, 5882 µs at 100 cm, 26.47 ms at 450 cm. The air temperature does not change it. ECHO is low between measurements.
-- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 66 ms, whatever the distance.
-- **UART mode.** TRIG becomes the module's receiver and ECHO its transmitter, 9600 baud, 8 data bits, no parity, one stop bit; ECHO idles high. The byte 0x55 is answered with the distance in millimetres, high byte first: 100 cm gives `03 e8`. The byte 0x50 is answered with one byte, the air temperature plus 45: 20 °C gives `41`. The reply starts after the time a pulse measurement would have taken.
-- **Supply.** The module needs 2.4 V or more; below that it does nothing and the inspector shows it as off. It draws 2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens.
+- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 66 ms, whatever the distance was; the *Distance* field is hidden while the obstacle is off.
+- **UART mode.** TRIG becomes the module's receiver and ECHO its transmitter, 9600 baud, 8 data bits, no parity, one stop bit; ECHO idles high. The byte 0x55 is answered with the distance in millimetres, high byte first: 100 cm gives `03 e8`. The byte 0x50 is answered with one byte, the air temperature plus 45: 20 °C gives `41`. The reply to 0x55 starts after the time a pulse measurement would have taken, the reply to 0x50 at once.
+- **Supply.** The module needs 2.4 V or more; below that it does nothing and the inspector shows it as off. A source set to exactly 2.4 V leaves it off as well, because the voltage at the pin is a hair lower; 2.5 V is enough. It draws 2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens.
 
 ### Model and datasheets
 
@@ -79,7 +79,7 @@ The inspector also shows the sound speed, the compensated width per centimetre, 
 
 Where they disagree or say nothing:
 
-- **The width per centimetre.** The e-Gizmo formula, 165.7 m per second of pulse, is 60.35 µs per cm, and its scope pictures agree: 5.68 ms for an object a little under a metre away. εmul uses 58.82 µs per cm, which is $2 / 340\ \text{m/s}$. A program written against the datasheet constant reads 97.5 cm for an obstacle set to 100 cm. Which constant the real module uses is not settled by the documents.
+- **The width per centimetre.** The e-Gizmo formula, 165.7 m per second of pulse, is 60.35 µs per cm, and its scope picture shows 5.68 ms for an object about a metre away, which the datasheet turns into 0.94 m with that same formula. εmul uses 58.82 µs per cm, which is $2 / 340\ \text{m/s}$. A program written against the datasheet constant reads 97.5 cm for an obstacle set to 100 cm. Which constant the real module uses is not settled by the documents.
 - **No echo.** The datasheet only says that a pulse over 60 ms means out of range. The 66 ms is the model's own choice.
 - **Delay.** No US-100 document gives the time from TRIG to ECHO. The 450 µs is the HC-SR04's.
 - **Range.** e-Gizmo lists 2–350 cm in its features and "up to 4.5 meters" in its text; Adafruit says 2–450 cm. εmul clamps at 450 cm.
@@ -87,7 +87,7 @@ Where they disagree or say nothing:
 - **Serial mode.** Adafruit gives the jumper, 9600 baud, the bytes 0x55 and 0x50, and says the temperature comes back "in degrees C". None of the listed documents gives the offset of 45, the 8N1 frame, the byte order or the reply time; these are the model's choices.
 - **Trigger spacing.** No US-100 document gives a minimum period. εmul only refuses a trigger while ECHO is high.
 - **Supply limit.** No document gives an absolute maximum. The 7 V limit is a choice of the model, 1.5 V above the 5.5 V upper supply limit.
-- **Not modelled.** The beam that spreads at more than 15° and sees neighbouring objects, the shape of the target, humidity: the obstacle is a point at the set distance. The log of a serial terminal may also show one stray `ff` at power-up, before the first command.
+- **Not modelled.** The beam that spreads at more than 15° and sees neighbouring objects, the shape of the target, humidity: the obstacle is a point at the set distance.
 
 ## Examples
 
@@ -100,7 +100,7 @@ $$
 </Example>
 
 <Example id="us-100-temperature" title="Cold air stretches the HC-SR04 echo, not the US-100's">
-One pulse source and one DC source drive two sensors: the US-100 (U1, on the right) and an HC-SR04 (U2, on the left). Both obstacles are at 100 cm and the air is set to −20 °C on both. The Logic tab spans 10 ms with a line every millisecond: CH1 shows the ECHO of U2, CH5 the ECHO of U1. The two pulses start together, but U1's falls after 5.88 ms and U2's after 6.26 ms. Cold air slows the sound, and only the HC-SR04 lets that show in its pulse. A program that divides the width by 58.82 reads 100 cm from U1 and 106 cm from U2. Move the Air temperature slider of each module: U1's pulse never changes, U2's shrinks to 5.63 ms at 40 °C.
+One pulse source and one DC source drive two sensors: the US-100 (U1, on the right) and an HC-SR04 (U2, on the left, drawn mirrored). Both obstacles are at 100 cm and the air is set to −20 °C on both. The Logic tab spans 10 ms with a line every millisecond: CH1 shows the ECHO of U2, CH5 the ECHO of U1. The two pulses start together, but U1's falls after 5.88 ms and U2's after 6.26 ms. Cold air slows the sound, and only the HC-SR04 lets that show in its pulse. A program that divides the width by 58.82 reads 100 cm from U1 and 106 cm from U2. Move the Air temperature slider of each module: U1's pulse never changes, U2's shrinks to 5.63 ms at 40 °C.
 
 $$
 t_{\text{HC-SR04}} = \frac{2 \cdot 1\ \text{m}}{331.5 - 12\ \text{m/s}} \approx 6.26\ \text{ms}
@@ -112,5 +112,5 @@ The circuit of the first example with *Obstacle in range* switched off in the in
 </Example>
 
 <Example id="us-100-uart-distance" title="UART mode: the distance comes back as bytes">
-The jumper is on: the *Mode jumper* field of U1 reads On · UART 9600, and the obstacle is at 100 cm. A [serial terminal](part:serial-terminal) at 9600 baud stands in for the host: its TX goes to Trig/TX, its RX to Echo/RX, and the module is powered from the 5 V DC source. In the Computer tab the send bar is set to Hex and to no line ending. Sending 55 is answered about 7 ms later by `03 e8`, which is 1000 mm; sending 50 is answered by `41`, which is 65, the air temperature of 20 °C plus 45. Change the distance or the air temperature in the inspector and send again: 200 cm gives `07 d0`. The first log line of a run may be a stray `ff`; clear the log before you send.
+The jumper is on: the *Mode jumper* field of U1 reads On · UART 9600, and the obstacle is at 100 cm. A [serial terminal](part:serial-terminal) at 9600 baud stands in for the host: its TX goes to Trig/TX, its RX to Echo/RX, and the module is powered from the 5 V DC source. In the Computer tab the send bar is set to Hex and to no line ending. Sending 55 is answered about 7 ms later by `03 e8`, which is 1000 mm; sending 50 is answered by `41`, which is 65, the air temperature of 20 °C plus 45. Change the distance or the air temperature in the inspector and send again: 200 cm gives `07 d0`.
 </Example>

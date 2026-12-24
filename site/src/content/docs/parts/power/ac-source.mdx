@@ -2,7 +2,7 @@
 title: "AC source"
 description: "Use the εmul scope and probe to compare a sine wave’s peak, RMS and average. Add a DC offset and measure two sources in opposite phase."
 part: ac-source
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -52,5 +52,5 @@ $$
 </Example>
 
 <Example id="ac-source-phase" title="Two 2 V sources give 4 V between their outputs">
-Set both sources to 2 V RMS at 200 Hz with no offset. Connect their lower terminals to [ground](part:ground). Set G1 to 0° and G2 to 180°. PV1 and PV2 each see about **2 V**. PV3 measures the difference between the two upper terminals. At the crest of G1, G2 is at its trough. The difference has twice the amplitude, so PV3 reads about **4 V**. Change G2 to 0° and let the meters settle. The two outputs now move together, so the difference falls to zero.
+Set both sources to 2 V RMS at 200 Hz with no offset. Connect their lower terminals to [ground](part:ground). Set G1 to 0° and G2 to 180°. PV1 and PV2 each see about **2 V**. PV3 measures the difference between the two upper terminals. At the crest of G1, G2 is at its trough. The difference has twice the amplitude, so PV3 reads about **4 V**. Change G2 to 0° and let the meters settle. The two outputs now move together, so the difference falls close to zero.
 </Example>

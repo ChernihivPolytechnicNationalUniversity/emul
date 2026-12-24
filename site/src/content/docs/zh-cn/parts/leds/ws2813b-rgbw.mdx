@@ -2,7 +2,7 @@
 title: "WS2813B-RGBW"
 description: "在 εmul 中用 Arduino Nano 驱动 WS2813B-RGBW。看看同一个字节怎样给一颗灯珠加白光，或让下一颗灯珠亮绿灯，再试试备用输入。"
 part: ws2813b-rgbw
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,9 +40,11 @@ WS2813B-RGBW 是一款带独立白光通道的可寻址 [LED](part:led)。即使
 
 ### 模型与数据手册
 
-εmul 模拟的是 2021 年的型号。手册链接现在指向 2026 年 8 月的 **WS2813B-RGBW-V1**。第 2–3 页列出的 V1 引脚从 1 到 6 依次为 **GND、BIN、DIN、VDD、NC、DO**。V1 的 5 脚要留空，DIN 的高电平门限为 $0.7 V_{\mathrm{DD}}$。εmul 把输入过压损坏的门限固定在 6 V，使用 V1 实物时应把输入电压控制在 $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$ 以下。第 1 页和第 3 页分别给出 4 kHz 的刷新频率和 0.6 mA 的典型静态电流。εmul 的 PWM 频率为 2 kHz。
+εmul 模拟的是 2021 年的型号，依据是 [V1.4 数据手册存档](https://web.archive.org/web/20260610122041id_/http://www.world-semi.com/web/userfiles/productfile/WS2813B_RGBWDatasheet_V1.4_EN.pdf#page=2)。第 2 页中 1 脚为 VCC，直接或经[电阻](part:resistor)接 VDD，BIN 在手册中叫 `DIN2`。第 3 页给出每通道 15 mA，静态电流低于 0.6 mA。模型采用 0.7 mA。
 
-第 6 页介绍了备用线路，但没有规定切换所需的时间。在 εmul 中，如果 BIN 已收到 64 位而 DIN 仍没有信号，灯珠就会错过这一帧，改用 BIN，直到重新上电。此后每帧它都跳过前 32 位，再读取自己的颜色。
+页首文档列表中的 V1.4 链接现在打开的是 2026 年 8 月的 [**WS2813B-RGBW-V1** 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=3)。该手册第 2–3 页列出的 V1 引脚从 1 到 6 依次为 **GND、BIN、DIN、VDD、NC、DO**。V1 的 5 脚要留空，DIN 的高电平门限为 $0.7 V_{\mathrm{DD}}$。εmul 把输入过压损坏的门限固定在 6 V，使用 V1 实物时应把输入电压控制在 $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$ 以下。第 1 页和第 3 页分别给出 4 kHz 的刷新频率和 0.6 mA 的典型静态电流。εmul 的 PWM 频率为 2 kHz，与 V1.4 一致。
+
+[V1 手册第 6 页](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=6)介绍了备用线路，但没有规定切换所需的时间。在 εmul 中，如果 BIN 已收到 64 位而 DIN 仍没有信号，灯珠就会错过这一帧，改用 BIN，直到重新上电。此后每帧它都跳过前 32 位，再读取自己的颜色。
 
 ## 示例
 

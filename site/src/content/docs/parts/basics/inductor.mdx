@@ -2,7 +2,7 @@
 title: "Inductor"
 description: "Inductor in εmul: an ideal coil whose current cannot jump, the L/R time constant, the spike when its current is cut, and the rating that burns it."
 part: inductor
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -52,7 +52,7 @@ The inductor is a single ideal element of inductance $L$ between pins 1 and 2. I
 - **No losses.** There is no winding resistance, no core loss and no self-resonance. A coil in εmul at steady DC drops 0 V, and only the rest of the circuit sets its current.
 - **No saturation.** The inductance stays the same at any current, and does not change with temperature or tolerance.
 - **Rated current.** The part heats with the square of the ratio of its current to *Rated current*, through a 35 ms time constant, and fails open once that heat passes the rating. There is no instant failure: a short burst far over the rating survives if it ends soon enough. The reading shows the current as a share of *Rated current*.
-- **Cutting the current.** What happens depends on what opens the circuit. A transistor that turns off sees the voltage rise until something conducts: its own breakdown, or a flyback diode. The open gap of a [switch](part:switch) or [pushbutton](part:pushbutton) in εmul arcs over at 300 V and then drops 15 V across 20 Ω until the current falls below 20 mA.
+- **Cutting the current.** What happens depends on what opens the circuit. A transistor that turns off sees the voltage rise until something conducts: its own breakdown, or a flyback diode. The open gap of a [switch](part:switch) or [pushbutton](part:pushbutton) in εmul arcs over at 300 V and then conducts as 15 V in series with 20 Ω until the current falls below 20 mA.
 
 ### Model and datasheet
 
@@ -84,7 +84,7 @@ $$
 </Example>
 
 <Example id="inductor-time-constant" title="The current needs L/R to build up">
-A [pulse source](part:pulse-source) switches between 5 V and 0 V at 100 Hz, so each level lasts 5 ms. It feeds L1, 100 mH, in series with R1, 100 Ω, and the source's own 1 Ω. The screenshot shows only the circuit, so the numbers come from a run sampled every 20 µs. At the rising edge the current is 0 and the coil takes the whole 4.95 V. The current then climbs: 31.3 mA after 1 ms, 63 % of the final 49.5 mA, then 47.1 mA after 3 ms and 49.2 mA after 5 ms. At the falling edge the coil's voltage flips to −4.92 V, and the current, still flowing the same way, decays to 17.7 mA after 1 ms. A coil delays a change in current; the voltage across it is what jumps.
+A [pulse source](part:pulse-source) switches between 5 V and 0 V at 100 Hz, so each level lasts 5 ms. It feeds L1, 100 mH, in series with R1, 100 Ω, and the source's own 1 Ω. The scope shows two traces, in the colours of the marks on the circuit: orange is the source, blue is the voltage on R1, which follows the current at 1 V for every 10 mA. The numbers come from a run sampled every 20 µs. At the rising edge the current is 0 and the coil takes the whole 4.95 V. The current then climbs: 31.3 mA after 1 ms, 63 % of the final 49.5 mA, then 47.1 mA after 3 ms and 49.2 mA after 5 ms. At the falling edge the coil's voltage flips to about −4.9 V, and the current, still flowing the same way, decays to 17.7 mA after 1 ms. A coil delays a change in current; the voltage across it is what jumps.
 
 $$
 \tau = \frac{L}{R} = \frac{100\ \text{mH}}{100\ \Omega + 1\ \Omega} \approx 0.99\ \text{ms}
@@ -92,9 +92,9 @@ $$
 </Example>
 
 <Example id="inductor-flyback-diode" title="Switching a coil off needs a flyback diode">
-Two identical coil drivers share one gate signal: 12 V, a 200 mH coil with 120 Ω in series, and a 2N7000 MOSFET that switches 10 times a second. Each carries 95.7 mA while on. The right one has a 1N4148 across the coil and resistor; the left one has none. When the gate falls, Q1 has nowhere to send the coil's current: its drain jumps to 72.1 V, the 1.2 × 60 V at which εmul's MOSFET breaks down, and Q1 burns out within 0.1 ms. The screenshot shows it marked and failed short, so L1 now conducts all the time. Q2's drain rises only to 12.8 V: the current goes round through D1 and dies away within about 5 ms. The energy is under 1 mJ, yet a 2N7000 without an avalanche rating gets only 0.4 mJ in εmul, its 400 mW for 1 ms.
+Two identical coil drivers share one gate signal: 12 V, a 200 mH coil with 120 Ω in series, and a 2N7000 MOSFET that switches 10 times a second. Each carries 94 mA while on. The right one has a 1N4148 across the coil and resistor; the left one has none. When the gate falls, Q1 has nowhere to send the coil's current: its drain jumps to 72.1 V, the 1.2 × 60 V at which εmul's MOSFET breaks down, and Q1 burns out within 0.1 ms. The screenshot shows it marked and failed short, so L1 now conducts all the time. R1 then takes 1.2 W for good, so both resistors are 2 W parts. Q2's drain rises only to 12.8 V: the current goes round through D1 and dies away within about 5 ms. The energy is under 1 mJ, yet a 2N7000 without an avalanche rating gets only 0.4 mJ in εmul, its 400 mW for 1 ms.
 
 $$
-E = \frac{1}{2} L I^2 = \frac{1}{2} \cdot 0.2\ \text{H} \cdot (95.7\ \text{mA})^2 \approx 0.92\ \text{mJ}
+E = \frac{1}{2} L I^2 = \frac{1}{2} \cdot 0.2\ \text{H} \cdot (94.2\ \text{mA})^2 \approx 0.89\ \text{mJ}
 $$
 </Example>

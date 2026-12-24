@@ -1,8 +1,9 @@
 import { STM32F407VG } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
-import { boardArt } from "./stm32f4-discovery-art"
-import type { BodyShape, ComponentDef, Element, ModelElement, PartDef, PinDef, PinKind } from "../types"
+import { boardDef, count, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import layout from "../boards/stm32f4-discovery"
+import type { ComponentDef, Element, ModelElement, PinKind } from "../types"
 import { LED_COLORS } from "./basic"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
@@ -15,13 +16,7 @@ import { NOT_MODELLED as MP45DT02 } from "@/sim/mp45dt02"
  * UM1472 Rev 9, the MB997 schematics B.2–G-01, the BOMs, and ST's rev-E Altium board file for
  * every position. The user's board is PCB rev A, which no ST document covers; its layout and
  * silkscreen match rev B–E, so those are used.
- *
- * Scale: 1 cell = 2.54 mm. The board is 66 × 97 mm; it sits at (0.508, 0.685) cells so that the
- * 2.54 mm headers P1 and P2 (P1 pin 1 at 6.33, 33.82 mm) fall on whole cells.
  */
-
-const ORIGIN = { x: 0.508, y: 0.685 }
-const at = (xMm: number, yMm: number) => ({ x: ORIGIN.x + xMm / 2.54, y: ORIGIN.y + yMm / 2.54 })
 
 /** [header pin, label, MCU pin, note] */
 type Row = [number, string, string?, string?]
@@ -73,43 +68,23 @@ function kindOf(label: string, mcu?: string): PinKind {
   return "digital"
 }
 
-const WIDTH = 27
-const HEIGHT = 40
-/** Header columns in cells: P1 at 6.33/8.87 mm, P2 at 57.13/59.67 mm; pin 1 row at 33.82 mm. */
-const COL = { p1Odd: 3, p1Even: 4, p2Odd: 23, p2Even: 24 }
-const TOP = 14
-
-function header(connector: "P1" | "P2", rows: Row[]): PinDef[] {
-  return rows.map(([pin, label, mcu, note]) => {
-    const odd = pin % 2 === 1
-    const x = connector === "P1" ? (odd ? COL.p1Odd : COL.p1Even) : odd ? COL.p2Odd : COL.p2Even
-    const outer = connector === "P1" ? odd : !odd
-    const side = connector === "P1" ? "left" : "right"
-    return {
-      id: `${connector}-${pin}`,
-      label,
-      x,
-      y: TOP + Math.floor((pin - 1) / 2),
-      side,
-      labelAt: outer ? side : side === "left" ? "right" : "left",
-      kind: kindOf(label, mcu),
-      mcu: mcu === "BOOT0" ? undefined : mcu,
-      connector,
-      connectorPin: pin,
-      note,
-      printed: true,
-    } satisfies PinDef
-  })
+function header(connector: "P1" | "P2", rows: Row[]): BoardPin[] {
+  const side = connector === "P1" ? "left" : "right"
+  return rows.map(([pin, label, mcu, note]) => ({
+    id: `${connector}-${pin}`,
+    label,
+    side,
+    labelAt: pin % 2 ? "left" : "right",
+    kind: kindOf(label, mcu),
+    mcu: mcu === "BOOT0" ? undefined : mcu,
+    connector,
+    connectorPin: pin,
+    note,
+    printed: true,
+  }))
 }
 
-const pins: PinDef[] = [...header("P1", P1), ...header("P2", P2)]
-
-const jp1 = at(17.61, 42.54)
-
-const body: BodyShape[] = boardArt({
-  p1: Array.from({ length: 25 }, (_, row) => [P1[row * 2][1], P1[row * 2 + 1][1]]),
-  p2: Array.from({ length: 25 }, (_, row) => [P2[row * 2][1], P2[row * 2 + 1][1]]),
-})
+const pins: BoardPin[] = [...header("P1", P1), ...header("P2", P2)]
 
 /**
  * The MB997's Everlight 0603 LEDs (part numbers from the B02/G01 BOMs; datasheets in
@@ -122,23 +97,22 @@ const body: BodyShape[] = boardArt({
  * brightness by the "relative luminous intensity" curve: LD6 is the dim one on a real board too.
  */
 const VF = { red: 2.05, orange: 1.95, green: 2.0, blue: 2.8 }
-const orange = { css: "#f97316" }
-const ld = (id: string, xMm: number, yMm: number, color: string, mcuPin?: string, pin?: string): PartDef => ({ type: "led", id, label: id, ...at(xMm, yMm), color, mcu: mcuPin, pin, printed: true })
+const orange = "#f97316"
+const ld = (id: string, color: string, mcu?: string, pin?: string): BoardPart => ({ type: "led", id, label: id, color, mcu, pin, printed: true })
 
-const parts: PartDef[] = [
-  ld("LD2", 41.56, 12.34, LED_COLORS.red.css),
-  ld("LD3", 33.51, 61.72, orange.css, "PD13", "P1-45"),
-  ld("LD4", 29.34, 65.91, LED_COLORS.green.css, "PD12", "P1-44"),
-  ld("LD5", 37.65, 65.91, LED_COLORS.red.css, "PD14", "P1-46"),
-  ld("LD6", 33.51, 70.1, LED_COLORS.blue.css, "PD15", "P1-47"),
-  ld("LD7", 29.19, 94.7, LED_COLORS.green.css),
-  ld("LD8", 44.4, 94.7, LED_COLORS.red.css, "PD5", "P2-29"),
-  { type: "button", id: "B1", label: "User", ...at(20.96, 65.23), size: 1.4, mcu: "PA0", pin: "P1-12", printed: true },
-  { type: "button", id: "B2", label: "Reset", ...at(45.04, 65.23), size: 1.4, mcu: "NRST", pin: "P1-6", printed: true },
-  { type: "switch", id: "JP1", label: "JP1 Idd: the MCU's VDD from the 3V rail; take it off to put an ammeter across", x: jp1.x, y: jp1.y - 0.5, span: 1, vertical: true, initial: { on: true } },
-  { type: "usb", id: "USB", label: "CN1 USB", ...at(33.36, 0.5), side: "top", connector: "mini-b", mouth: 2.19, initial: { on: true } },
-  // CN5, the micro-AB receptacle of the MCU's own OTG FS on the bottom edge: no cable in as shipped (CN1 powers the board).
-  { type: "usb", id: "CN5", label: "CN5 OTG", ...at(36.8, 96.0), side: "bottom", connector: "micro-ab", mouth: 1.6, initial: { on: false } },
+const parts: BoardPart[] = [
+  ld("LD2", LED_COLORS.red.css),
+  ld("LD3", orange, "PD13", "P1-45"),
+  ld("LD4", LED_COLORS.green.css, "PD12", "P1-44"),
+  ld("LD5", LED_COLORS.red.css, "PD14", "P1-46"),
+  ld("LD6", LED_COLORS.blue.css, "PD15", "P1-47"),
+  ld("LD7", LED_COLORS.green.css),
+  ld("LD8", LED_COLORS.red.css, "PD5", "P2-29"),
+  { type: "button", id: "B1", label: "User", mcu: "PA0", pin: "P1-12", printed: true },
+  { type: "button", id: "B2", label: "Reset", mcu: "NRST", pin: "P1-6", printed: true },
+  { type: "switch", id: "JP1", label: "JP1 Idd: the MCU's VDD from the 3V rail; take it off to put an ammeter across", initial: { on: true } },
+  { type: "usb", id: "USB", label: "CN1 USB", side: "top", connector: "mini-b", mouth: 2.19, initial: { on: true } },
+  { type: "usb", id: "CN5", label: "CN5 OTG", side: "bottom", connector: "micro-ab", mouth: 1.6, initial: { on: false } },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -255,7 +229,7 @@ const model: ModelElement[] = [
   ...mcuModel(STM32F407VG, { vdd: VDD, gnd: GND, nrst: NRST, boot0: BOOT0, pads: pins.filter((p) => p.mcu && p.mcu !== "NRST").map((p) => p.id) }),
 ]
 
-export const stm32f4Discovery: ComponentDef = {
+export const stm32f4Discovery: ComponentDef = boardDef(layout, {
   id: "stm32f4-discovery",
   name: "STM32F4 Discovery",
   // U5 and U7 sit on these header pins: ONBOARD shorts their lines to them, as the board traces do.
@@ -272,9 +246,11 @@ export const stm32f4Discovery: ComponentDef = {
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
-  width: WIDTH,
-  height: HEIGHT,
-  body,
+  headers: {
+    P1: vertical(count(1, 49, 2), count(2, 50, 2)),
+    P2: vertical(count(1, 49, 2), count(2, 50, 2)),
+  },
+  soon: ["ST-LINK/V2 with SWD", "CN3 ST-LINK/DISCOVERY", "CN4 audio output", "U9 microphone", "SB1", "JP2 GND", "JP3 GND"],
   pins,
   parts,
   model,
@@ -328,7 +304,7 @@ export const stm32f4Discovery: ComponentDef = {
     //   driven)
     // Source: ST UM1472 Rev 9, MB997 schematics B.2–G-01, rev-E board file
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [stm32f4Discovery]

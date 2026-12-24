@@ -2,7 +2,7 @@
 title: "WS2812 (6-pin)"
 description: "Power the six-pin WS2812 from an Arduino Nano in εmul. Trace VCC and VDD, decode a GRB word and measure the voltage drop across the controller's supply filter."
 part: ws2812-6pin
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ After the last bit, hold DIN low for more than 50 µs. The pixels latch their co
 
 Select the pixel and open *LEDs*. The voltage under *Supply* is VCC relative to VSS. Below 4.5 V the controller stops accepting data. Check VDD separately with a probe. εmul can still draw a lit pixel with VDD disconnected because it checks only VCC before displaying the stored colour.
 
-The [electrical characteristics on page 3](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=3) specify a VDD of 4.5–5.5 V and a minimum input high of $0.7 V_{\mathrm{DD}}$. The simulator uses $0.7 V_{\mathrm{CC}}$ for *Input*. At 5 V on both pins the threshold is 3.5 V either way. In the second example the inspector shows 3.16 V, while the datasheet calculation gives 3.21 V.
+The [electrical characteristics on page 3](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=3) specify a VDD of 4.5–5.5 V and a minimum input high of $0.7 V_{\mathrm{DD}}$. The simulator uses $0.7 V_{\mathrm{CC}}$ for *Input*. At 5 V on both pins the threshold is 3.5 V either way. In the second example the inspector shows 3.17 V, while the datasheet calculation gives 3.21 V.
 
 The same page prints “+6.0~+7.0 V” as the absolute maximum for both power pins. εmul uses the lower value, 6 V. It also uses a fixed 6 V input limit. For the actual DIN pin, keep the voltage between −0.5 V and VDD plus 0.5 V as the datasheet specifies.
 
@@ -57,5 +57,5 @@ Why does LED1 stay red? Check *Frames* for `last 24 bits`. The pixel remembers `
 <Example id="ws2812-6pin-filter" title="How much voltage does the VCC filter drop?">
 Follow the two branches in [Worldsemi's application circuit](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=5). Here VDD still connects directly to 5V. A 150 Ω [resistor](part:resistor) feeds VCC, and a 100 nF [capacitor](part:capacitor) connects VCC to the common [ground](part:ground). D7 now sends `00 ff ff` in each frame. Red and blue together make magenta, and *Supply* now shows 37.6 mA.
 
-Does all that current flow through R1? Select it after C1 charges. Only about 452 µA flows through R1 to the controller's 10 kΩ load. The LED current takes the direct path to VDD. The drop of 68 mV across R1 leaves VCC at about 4.52 V while VDD measures 4.59 V. Try 390 Ω and restart. VCC reaches only 4.48 V, so the controller misses all four frames and LED1 stays dark.
+Does all that current flow through R1? Select it after C1 charges. Only about 452 µA flows through R1 to the controller's 10 kΩ load. The LED current takes the direct path to VDD. The drop of 68 mV across R1 leaves VCC at about 4.52 V while VDD measures 4.59 V. Try 390 Ω and restart. VCC reaches only 4.49 V, so the controller misses all four frames and LED1 stays dark.
 </Example>
