@@ -29,7 +29,7 @@ const open = layouts["open746i-c"]
 const nucleo = layouts["nucleo-f429zi"]
 const pill = layouts["weact-blackpill"]
 const olimex = layouts["olimex-stm32-h405"]
-const bracket: BoardPrint = { kind: "BoardBracket",text: "I2S_B",x: 65.9,y: 46.99,length: 7.77,size: 1.35,stroke: .15,arm: .3,gap: .2,angle: 90 }
+const bracket = { kind: "BoardBracket",text: "I2S_B",x: 65.9,y: 46.99,length: 7.77,size: 1.35,stroke: .15,arm: .3,gap: .2,angle: 90 } satisfies BoardPrint
 const adapter = moduleLayouts["usb-i2c-spi-ch341a"]
 const sonar = moduleLayouts["hc-sr04"]
 const crystalAt = (x: number, y: number): BoardLayout => ({ ...sonar,parts: sonar.parts.map(p => p.ref === "Y1" ? { ...p,x,y,width: 3.2,height: 1.5,form: "SMD metal" } as Placement : p) })
@@ -268,6 +268,20 @@ it("keeps every Nucleo bracket identical in weight, arms and lettering, in one c
   expect(columns.sort((a,b) => a-b)).toEqual([7.64,20.5,65.3,65.9,78.75])
   for (const x of columns) expect(new Set(column(x).map(b => b.gap)).size).toBe(1)
   expect(column(65.3).map(b => b.text)).toEqual(["SPI_B"])
+})
+
+it("stands the captions beside one row of pins in one column, though their brackets overlap", () => {
+  const left = nucleo.print.filter(print => print.kind === "BoardBracket" && print.x > 60 && print.x < 70)
+  const words = boardMarks(left).map(mark => mark.x-mark.texts![0].y)
+  expect(words).toHaveLength(6)
+  for (const x of words) expect(x).toBeCloseTo(words[0])
+})
+
+it("lets the last arm reach past a neighbouring bracket", () => {
+  const tips = (lastArm?: number) => outlinePieces(boardMarks([{ ...bracket,lastArm }])[0].path!).flat().map(p => p.y)
+  expect(Math.min(...tips())).toBeCloseTo(-bracket.arm)
+  expect(Math.min(...tips(.9))).toBeCloseTo(-.9)
+  expect(() => readLayout({ ...structuredClone(nucleo),print: [{ ...bracket,lastArm: 6 }] })).toThrow("Invalid board bracket I2S_B")
 })
 
 it("slides a caption along its bracket, and no farther than its ends", () => {

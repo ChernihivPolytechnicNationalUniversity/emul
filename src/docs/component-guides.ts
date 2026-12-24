@@ -198,7 +198,7 @@ export const guides: Record<string, Guide> = {
       Shape: "The line runs unbroken from the first contact to the last. The caption sits outside, so its length never changes the bracket.",
       Zoom: "On a board the bracket and its caption appear together with the pin names. Alone, they need seven pixels of text height.",
     },
-    controls: { Print: ["Show bracket", "Text", "Text size (mm)", "Bracket length (mm)", "Line width (mm)", "Arm length (mm)", "Text gap (mm)", "Text shift (mm)", "Flip side"], Placement: placement },
+    controls: { Print: ["Show bracket", "Text", "Text size (mm)", "Bracket length (mm)", "Line width (mm)", "Arm length (mm)", "Last arm length (mm)", "Text gap (mm)", "Text shift (mm)", "Flip side"], Placement: placement },
   },
   BoardLogo: {
     purpose: "Place a stored logo or a local SVG on the board.",

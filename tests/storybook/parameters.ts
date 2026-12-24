@@ -79,7 +79,7 @@ const circuit = ["bind", "push", "posts"]
 export const controlFor: Record<string, string[]> = {
   angle: ["angle", "rotation"], color: ["color", "capColor"], print: ["showPrint", "showZero"], label: ["showLabel"],
   value: ["initial"], links: ["fitted", "initial"], package: ["package", "width"], length: ["lengthMm"], cable: ["cableMm"], side: ["labelSide"],
-  table: ["labels"], gap: ["gap", "textGap"], showName: ["name"], caption: ["caption", "name"], labelSide: ["labelAt"],
+  table: ["labels"], gap: ["gap", "textGap"], shift: ["textShift"], showName: ["name"], caption: ["caption", "name"], labelSide: ["labelAt"],
   size: ["size", "package"], postLabels: ["postLabels"], postLabelSize: ["postLabelSize"],
 }
 

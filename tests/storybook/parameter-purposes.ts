@@ -19,6 +19,7 @@ export const covered: Record<string, readonly string[]> = {
   showName: ["name"],
   caption: ["name"],
   gap: ["textGap"],
+  shift: ["textShift"],
   corner: ["radius"],
   a: ["onA", "currentA", "vfA", "colorA"],
   b: ["onB", "currentB", "vfB", "colorB"],

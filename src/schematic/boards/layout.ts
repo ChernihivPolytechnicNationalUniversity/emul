@@ -309,7 +309,7 @@ export function printFields(kind: string): string[] {
   switch (kind) {
     case "BoardLine": return ["length","stroke"]
     case "BoardLogo": return ["logo","scale"]
-    case "BoardBracket": return ["text","size","length","stroke","arm","gap","flip","shift"]
+    case "BoardBracket": return ["text","size","length","stroke","arm","gap","flip","shift","lastArm"]
     default: return ["text","size","inverse","anchor","block"]
   }
 }
@@ -327,7 +327,7 @@ function checkPrints(prints: BoardPrint[], width: number, height: number) {
         item.anchor !== undefined && !["start","middle","end"].includes(item.anchor) || item.block !== undefined && !name(item.block))) throw Error("Invalid board text " + item.text)
     if (item.kind === "BoardLogo" && !within(item.scale ?? 1,.01,10)) throw Error("Invalid board logo")
     if (item.kind === "BoardBracket" && (!name(item.text) || !within(item.size,.5,10) || !within(item.length,1,40) || !flag(item.flip) || !within(item.shift ?? 0,-item.length/2,item.length/2) ||
-        !within(item.stroke,.05,1) || !within(item.arm,2*item.stroke,5) || !within(item.gap,.1,3))) throw Error("Invalid board bracket " + item.text)
+        !within(item.stroke,.05,1) || !within(item.arm,2*item.stroke,5) || !within(item.lastArm ?? item.arm,2*item.stroke,5) || !within(item.gap,.1,3))) throw Error("Invalid board bracket " + item.text)
     if (item.kind === "BoardLine" && (!within(item.length,.1,60) || !within(item.stroke,.05,5))) throw Error("Invalid board line")
   }
   checkBlocks(prints)
