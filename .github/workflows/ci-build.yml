@@ -18,8 +18,8 @@ env:
   SHARDS: 8
 
 jobs:
-  # Docs-only changes (Markdown, docs/, README assets) skip the build: the required "Tests"
-  # check still reports, because it treats skipped jobs as passed.
+  # Docs-only changes (Markdown, docs/, README assets) run only the "Docs" job: the required
+  # "Tests" check still reports, because it treats skipped jobs as passed.
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -199,9 +199,24 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
+  docs:
+    name: Docs
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --project sim --project storybook-docs tests/sim/part-standard.test.ts tests/storybook/evidence.test.ts
+
   tests:
     name: Tests
-    needs: [changes, firmware, toolchains, shard, storybook]
+    needs: [changes, docs, firmware, toolchains, shard, storybook]
     if: always()
     runs-on: ubuntu-latest
     steps:
