@@ -99,7 +99,7 @@ const pageTitle = (page: Page) => page.evaluate(() => document.title)
 async function landingSettled(page: Page) {
   const deadline = Date.now() + LANDING_TIMEOUT_MS
   while (Date.now() < deadline) {
-    if (!(await pageTitle(page)).startsWith("εmul")) return
+    if ((await drawnSignature(page)).startsWith("dom:")) return
     await page.waitForTimeout(100)
   }
   throw new Error(`the landing example never arrived in ${LANDING_TIMEOUT_MS / 1000} s: the upload could still be replaced by it`)

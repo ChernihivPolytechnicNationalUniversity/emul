@@ -30,6 +30,7 @@
     "catalogue": "tsx --tsconfig tsconfig.app.json scripts/catalogue.ts",
     "bench": "tsx --tsconfig tsconfig.app.json scripts/bench.ts",
     "field-bench": "tsx --tsconfig tsconfig.app.json scripts/field-bench.ts",
+    "assembly-bench": "tsx --tsconfig tsconfig.app.json scripts/assembly-bench.ts",
     "field-drag": "tsx --tsconfig tsconfig.app.json scripts/field-drag.ts",
     "field-fade": "tsx --tsconfig tsconfig.app.json scripts/field-fade.ts",
     "toolbar": "tsx --tsconfig tsconfig.app.json scripts/toolbar.ts",

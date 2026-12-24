@@ -4,6 +4,7 @@ import { openPage, visit } from "../tests/storybook/library.ts"
 const browser = await chromium.launch()
 try {
   const page = await openPage(browser,{ viewport:{ width:1320,height:900 } })
+  await page.addInitScript("globalThis.__name = (f) => f")
   for (const slug of ["open-746-i-c","nucleo-f-429-zi","stm-32-f-4-discovery","arduino-uno"]) {
     const root = await visit(page,"field-assemblies-boardassembly--"+slug)
     await root.locator("[data-board-view]").waitFor()
