@@ -602,6 +602,11 @@ export class AvrMcu implements AvrBus, AvrSystem {
     this.irq.update()
   }
 
+  restartClock() {
+    this.time = 0
+    this.padQueue.length = 0
+  }
+
   attachImage(data: ArrayBuffer, name = "") {
     this.firmware = parseFirmware(data, name, [EM_AVR])
     this.firmwareName = name

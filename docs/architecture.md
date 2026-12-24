@@ -598,11 +598,18 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
   the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
   a step of any length.
+- **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core
+  with a digital part on its nets stops at the edge itself, so it is run on to the window's end:
+  behind the solver, its next edge would reach a part late, and a DS18B20's 30 µs answer would be
+  over before the core read the line (`tests/sim/ds18b20-boards.test.ts`).
 - **Digital parts.** A part's clock is read a hair before each step's end, as the fixed step reads
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
   short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
   parts the level at the instant the node crossed the threshold, read off the step it crossed in,
-  and while a part listens on one the steps are kept to `precision.lead`; a pulse source driving
+  and while a part listens on one the steps are kept to `precision.lead`; a line every part has let
+  go of is such a net again (a PING)))'s SIG after its echo), in both timings, once the circuit has
+  reached the level it was let go to. A drive a part has planned (an echo, a 1-Wire slave's hold)
+  ends a step and reaches the circuit at its own time, however long the window; a pulse source driving
   a part's net ends a window on each edge, since a part takes an edge as it comes where a core
   schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
   the instant it lets go) and is read against the circuit at a window's start, as the fixed step

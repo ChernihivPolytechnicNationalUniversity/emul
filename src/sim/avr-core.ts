@@ -140,7 +140,7 @@ export class AvrCore implements CoreHost {
   }
   /** The loop releases reset: a power-on (supply came up) or the RESET pin going high (supply kept). */
   reset(opts: { backup?: boolean; supplyKept?: boolean } = {}) {
-    this.mcu.time = 0
+    this.mcu.restartClock()
     this.mcu.reset(opts.supplyKept ? "external" : "power-on")
     this.meter = { cycles: 0, sleep: 0 }
     this.statusMeter = { cycles: 0, sleep: 0 }
