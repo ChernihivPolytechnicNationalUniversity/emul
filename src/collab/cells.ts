@@ -1,6 +1,6 @@
 import type { SourceFile } from "emul-shared/source"
 import { byPath } from "@/project/files"
-import type { HdlModule, PartState, PlacedObject, SavedBus, Schematic } from "@/schematic/types"
+import { MAX_BUSES, type HdlModule, type PartState, type PlacedObject, type SavedBus, type Schematic } from "@/schematic/types"
 import { checkedBuses, checkedLibrary } from "@/schematic/use-schematic"
 import type { WireSegment } from "@/schematic/wires/segment"
 import type { Entries } from "./entries"
@@ -124,6 +124,8 @@ function withoutZ(item: Item): Omit<Item, "z"> {
 
 const inOrder = <T>(items: Item[]): T[] => items.sort(byPlace).map((item) => withoutZ(item) as T)
 
+const MOST_SHOWN: Partial<Record<Kind, number>> = { b: MAX_BUSES }
+
 export type Drawing = { doc: Schematic; shown: Entries; unreadable: readonly string[] }
 
 export function read(cells: Entries): Drawing {
@@ -150,15 +152,22 @@ export function read(cells: Entries): Drawing {
       it.cells.push([key, raw])
     }
   }
-  const lists: Record<Kind, Item[]> = { o: [], w: [], m: [], b: [] }
+  const whole: Record<Kind, { item: Item; cells: Found["cells"] }[]> = { o: [], w: [], m: [], b: [] }
   for (const [owner, { kind, item, cells, exists, broken }] of found) {
     if (!exists) continue
     const drawing = drawnFrom[kind](item)
-    const whole = isWhole[kind](drawing)
-    if (broken || !whole) unreadable.push(owner)
-    if (!whole) continue
-    lists[kind].push(drawing)
-    for (const [key, raw] of cells) shown.set(key, raw)
+    const isDrawable = isWhole[kind](drawing)
+    if (broken || !isDrawable) unreadable.push(owner)
+    if (isDrawable) whole[kind].push({ item: drawing, cells })
+  }
+  const lists: Record<Kind, Item[]> = { o: [], w: [], m: [], b: [] }
+  for (const kind of KINDS) {
+    const most = MOST_SHOWN[kind]
+    const inView = most === undefined || whole[kind].length <= most ? whole[kind] : whole[kind].sort((a, b) => byPlace(a.item, b.item)).slice(0, most)
+    for (const { item, cells } of inView) {
+      lists[kind].push(item)
+      for (const [key, raw] of cells) shown.set(key, raw)
+    }
   }
   const doc: Schematic = { objects: inOrder<PlacedObject>(lists.o), wires: inOrder<WireSegment>(lists.w), parts }
   if (lists.m.length) doc.library = inOrder<HdlModule>(lists.m)

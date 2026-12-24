@@ -7,6 +7,7 @@ import { normalizeFiles } from "@/project/files"
 import { normalizeDebug } from "@/debug/saved"
 import { GRID, objectPins, snap, type FlipAxis, type Point, type Rect, type Turn } from "./geometry"
 import { freeSpot, placementCheck, wireCheck, type PlacementScene } from "./placement"
+import { eachPartWithItsOwnId } from "./own-ids"
 import { settingOf } from "./part-settings"
 import { getDef } from "./registry"
 import { migrated, SCHEMATIC_VERSION, SEGMENTS_VERSION, upgradedFrom, type SavedSchematic, type Upgrade } from "./migrate"
@@ -111,7 +112,7 @@ export function checkedDoc(next: Schematic): Schematic {
   const { library, buses, ...rest } = next
   const modules = checkedLibrary(library)
   const watched = checkedBuses(buses)
-  return { ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }) }
+  return eachPartWithItsOwnId({ ...rest, objects: next.objects.map(checked), ...(modules && { library: modules }), ...(watched && { buses: watched }) })
 }
 
 /** Next free designator with this prefix among `objects`. */
@@ -136,14 +137,14 @@ export function clipOfThisVersion(saved: SavedClip, version: number | undefined)
   if (version !== undefined && version > SCHEMATIC_VERSION) return null
   if (version === SCHEMATIC_VERSION) {
     try {
-      return { clip: inNormalForm({ objects: saved.objects, wires: saved.segments ?? [], parts }), notes: [], rewired: [], setOut: [] }
+      return { clip: inNormalForm(eachPartWithItsOwnId({ objects: saved.objects, wires: saved.segments ?? [], parts })), notes: [], rewired: [], setOut: [] }
     } catch {
       return null
     }
   }
   const wires = saved.segments && version !== undefined && version >= SEGMENTS_VERSION ? saved.segments : (saved.wires ?? [])
   const { doc, ...changes } = upgradedFrom({ objects: saved.objects, wires, parts } as SavedSchematic, version)
-  return { clip: { objects: doc.objects, wires: doc.wires, parts: doc.parts }, ...changes }
+  return { clip: eachPartWithItsOwnId({ objects: doc.objects, wires: doc.wires, parts: doc.parts }), ...changes }
 }
 
 export const clipboardText = (clip: Clip) => JSON.stringify({ emul: { objects: clip.objects, wires: [], segments: clip.wires, parts: clip.parts }, version: SCHEMATIC_VERSION })

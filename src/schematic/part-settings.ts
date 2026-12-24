@@ -5,6 +5,8 @@ type Trimmer = Extract<PartDef, { type: "trimmer" }>
 
 const trimmersOf = (def: ComponentDef) => def.parts.filter((part): part is Trimmer => part.type === "trimmer")
 
+export const settingsOf = (def: ComponentDef | undefined): readonly string[] => (def ? trimmersOf(def).map((part) => part.property) : [])
+
 const positionOf = (def: ComponentDef, part: Trimmer, props: Values | undefined) => Math.round(part.position(props?.[part.property] ?? def.defaults?.[part.property] ?? ""))
 
 export function withSettings(def: ComponentDef, props: Values | undefined, states: Readonly<Record<string, PartState>>): Readonly<Record<string, PartState>> {

@@ -24,7 +24,10 @@ async function painted() {
   await nextFrame()
 }
 
+const isDownloadByThePage = (e: Event) => !e.isTrusted && e.target instanceof HTMLAnchorElement && e.target.hasAttribute("download")
+
 const swallow = (e: Event) => {
+  if (isDownloadByThePage(e)) return
   e.preventDefault()
   e.stopImmediatePropagation()
 }

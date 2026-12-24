@@ -160,6 +160,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
   const [shared, setShared] = React.useState(false)
   const viewing = React.useRef(false)
   const meta = React.useRef<ProjectMeta | null>(null)
+  const onScreen = React.useRef<{ id: string } | null>(null)
   const stored = React.useRef(false)
   const saved = React.useRef<string | null>(null)
   const asLoaded = React.useRef<string | null>(null)
@@ -198,6 +199,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
 
   const show = (m: ProjectMeta, isStored: boolean) => {
     meta.current = m
+    if (onScreen.current?.id !== m.id) onScreen.current = { id: m.id }
     stored.current = isStored
     setCurrent(m)
     setTabProject(m.id)
@@ -222,6 +224,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
       return true
     }
     const wasStored = stored.current
+    const project = onScreen.current
     let written: ProjectMeta
     try {
       const text = schematicText(doc)
@@ -236,6 +239,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
       })
       written = stored.meta
       if (stored.wasDeleted) toast.warning(`“${written.name}” was deleted in another tab`, { description: "You went on with it here, so it is in your projects again with your changes.", duration: Infinity })
+      if (project) project.id = written.id
       if (pending.current === doc) pending.current = null
       if (meta.current?.id === m.id) {
         saved.current = text
@@ -431,10 +435,13 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     }
   })
 
+  const projectAskedFor = (id: string): { id: string } => (onScreen.current?.id === id ? onScreen.current : { id })
+
   const duplicate = useEvent(async (id: string) => {
+    const asked = projectAskedFor(id)
     if (meta.current?.id === id && !(await flush())) return
     try {
-      const p = await readWithOriginals(id)
+      const p = await readWithOriginals(asked.id)
       if (!p) return
       const now = Date.now()
       const { updatedFrom: _, ...own } = p.meta
@@ -467,12 +474,13 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
 
   const remove = useEvent(async (id: string) => {
     const isCurrent = meta.current?.id === id
+    const project = projectAskedFor(id)
     const asked = isCurrent ? ++lastAsked.current : lastAsked.current
     if (isCurrent && !(await savedOrLetGo())) return
     let gone: Awaited<ReturnType<typeof deleteProject>>
     let rest: ProjectMeta[]
     try {
-      gone = await deleteProject(id)
+      gone = await deleteProject(project.id)
       if (isCurrent) pending.current = null
       rest = await listProjects()
     } catch (e) {
@@ -557,8 +565,10 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
   })
 
   const read = useEvent(async (id: string) => {
+    const asked = projectAskedFor(id)
     if (meta.current?.id === id) await flush()
-    const got = await readUpgraded(id)
+    const got = await readUpgraded(asked.id)
+    if (got) await isUp(got.opened.doc)
     if (got && isNotTheSame(got.opened)) announceUpgrade(got.opened, got.meta.name, () => void saveTextToFile(got.meta.name, got.text))
     return got && { meta: got.meta, doc: got.opened.doc }
   })

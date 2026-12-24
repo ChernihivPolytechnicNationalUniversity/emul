@@ -47,6 +47,8 @@ class TheirChanges implements SinceThen {
 
 type Shown = { holds: string; agreed: Entries; untouched: Entries | null; room: Entries }
 
+const makesRoomForABus = (changes: Changes) => [...changes].some(([cell, raw]) => cell.startsWith("b:") && raw === null)
+
 class Origin {
   readonly session: RoomSession
   readonly holds: string
@@ -72,8 +74,10 @@ class Origin {
     this.agreed = withChanges(this.agreed, changes)
     this.untouched = this.agreed
     const back = new Set([...changes].filter(([cell, raw]) => cell.startsWith("o:") && raw !== null).map(([cell]) => cell.slice(2)))
+    const makesRoom = makesRoomForABus(changes)
+    const comesIntoView = (cell: string) => back.has(cell.slice(cell.indexOf(":") + 1)) || (makesRoom && cell.startsWith("b"))
     const room = withChanges(this.room, changes)
-    if (back.size) for (const cell of [...room.keys()]) if (!this.agreed.has(cell) && back.has(cell.slice(cell.indexOf(":") + 1))) room.delete(cell)
+    if (back.size || makesRoom) for (const cell of [...room.keys()]) if (!this.agreed.has(cell) && comesIntoView(cell)) room.delete(cell)
     this.room = room
   }
 }
@@ -143,7 +147,7 @@ export class RoomSession {
     this.rememberWhatWasThere(changes, origin.room)
     origin.agreeOn(changes)
     write(this.room, origin.holds, changes)
-    if ([...changes].some(([cell, raw]) => cell.startsWith("o:") && raw !== null)) this.mergeSoon()
+    if (makesRoomForABus(changes) || [...changes].some(([cell, raw]) => cell.startsWith("o:") && raw !== null)) this.mergeSoon()
   }
 
   tidy() {

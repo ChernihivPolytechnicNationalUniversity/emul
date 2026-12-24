@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { toast, Toaster } from "sonner"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { useProjects, type Projects } from "@/hooks/use-projects"
+import { downloadBlob } from "@/lib/download"
 import { isUp, whileUpdating } from "@/lib/while-updating"
 import { parseProject } from "@/project/project-store"
 import * as storage from "@/project/storage"
@@ -192,6 +193,56 @@ it("an edit in a tab that is behind goes on as a project of its own, and the new
   page.edit("68k")
   await vi.waitFor(async () => expect(await storedText(page.projects.current!.id)).toContain("68k"), 3000)
   expect(page.projects.list.length).toBe(2)
+})
+
+async function behindAnotherTab() {
+  const project = savedProject("Lab", currentText())
+  await releasedStorage([project], idOf(project))
+  const page = await visitPage()
+  await storage.writeProject({ ...project.meta, at: 5000 }, currentText("47k"), { over: 1000 })
+  page.edit("33k")
+  return { page, id: idOf(project) }
+}
+
+it("Save to file in a tab that is behind saves what is on its screen", async () => {
+  const { page, id } = await behindAnotherTab()
+  const read = await page.projects.read(id)
+  expect(read!.meta.name).toBe("Lab copy")
+  expect(read!.doc.objects[0].props!.value).toBe("33k")
+  expect((await page.projects.read(id))!.doc.objects[0].props!.value, "asked for by its own id, the other tab's work is what it reads").toBe("47k")
+})
+
+it("Duplicate in a tab that is behind copies what is on its screen", async () => {
+  const { page, id } = await behindAnotherTab()
+  await page.projects.duplicate(id)
+  const texts = await Promise.all((await storage.listProjects()).map((p) => storedText(p.id)))
+  expect(texts.filter((text) => text!.includes("33k"))).toHaveLength(2)
+  expect(texts.filter((text) => text!.includes("47k"))).toHaveLength(1)
+})
+
+it("Delete in a tab that is behind deletes what is on its screen, and the other tab's work stays", async () => {
+  const { page, id } = await behindAnotherTab()
+  await page.projects.remove(id)
+  await vi.waitFor(() => expect(saidNow()).toContain("Deleted “Lab copy”"), 3000)
+  expect((await storage.listProjects()).map((p) => p.id)).toEqual([id])
+  expect(await storedText(id)).toBe(currentText("47k"))
+  await vi.waitFor(() => expect(page.projects.current!.id).toBe(id), 3000)
+  press("Deleted “Lab copy”")
+  await vi.waitFor(async () => expect((await storage.listProjects()).map((p) => p.name).sort()).toEqual(["Lab", "Lab copy"]), 3000)
+})
+
+it("a project with two parts under one id is not written by opening it, and keeps both parts and their switches when it is edited", async () => {
+  const twins = { objects: [{ id: "S", def: "switch", x: 240, y: 240, props: { ref: "S1" } }, { id: "S", def: "switch", x: 480, y: 480, props: { ref: "S2" } }], wires: [], parts: { "S:SW": { on: true } } }
+  const project = savedProject("Twins", JSON.stringify({ ...twins, version: JSON.parse(currentText()).version }))
+  await releasedStorage([project], idOf(project))
+  const page = await visitPage()
+  await pause(AUTOSAVE_MS)
+  expect(await storedText(idOf(project))).toBe(project.text)
+  page.edit("changed")
+  await vi.waitFor(async () => expect(await storedText(idOf(project))).toContain("changed"), 3000)
+  const stored = JSON.parse((await storedText(idOf(project)))!) as Schematic
+  expect(stored.objects.map((o) => [o.id, o.props!.ref])).toEqual([["S", "S1"], ["S~", "S2"]])
+  expect(stored.parts).toEqual({ "S:SW": { on: true }, "S~:SW": { on: true } })
 })
 
 it("a project deleted in another tab while this one goes on with it is back with the changes, and that is said once", async () => {
@@ -580,6 +631,43 @@ const keyReaches = () => {
   window.removeEventListener("keydown", reached)
   return reached.mock.calls.length > 0
 }
+
+function downloadsReaching() {
+  const names: string[] = []
+  const note = (e: Event) => {
+    if (!(e.target instanceof HTMLAnchorElement)) return
+    names.push(e.target.download)
+    e.preventDefault()
+  }
+  window.addEventListener("click", note)
+  return { names, stop: () => window.removeEventListener("click", note) }
+}
+
+it("an older project saved to a file from the list is not drawn, so the page is given back and the file comes at once", async () => {
+  const one = savedProject("One", currentText(), 3000)
+  const old = savedProject("Old", releasedText(), 2000)
+  await releasedStorage([one, old], idOf(one))
+  const page = await visitPage()
+  const downloads = downloadsReaching()
+  const read = await page.projects.read(idOf(old))
+  expect(read!.meta.name).toBe("Old")
+  expect(keyReaches()).toBe(true)
+  downloadBlob(new Blob(["old"]), "Old.emul")
+  expect(downloads.names).toEqual(["Old.emul"])
+  downloads.stop()
+})
+
+it("a file the page makes while another project is being updated reaches the browser, and what the user does still does not", async () => {
+  await visitPage()
+  const doc = {}
+  await whileUpdating(() => ({ doc }))
+  const downloads = downloadsReaching()
+  downloadBlob(new Blob(["mine"]), "Mine.emul")
+  expect(downloads.names).toEqual(["Mine.emul"])
+  expect(keyReaches()).toBe(false)
+  await isUp(doc)
+  downloads.stop()
+})
 
 it("the drawing of an earlier update coming up does not give the page back before the drawing of a later one", async () => {
   await visitPage()

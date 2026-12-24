@@ -14,13 +14,16 @@ const netsOf = (doc: Schematic): Nets =>
     return { groups, netOf: new Map([...alone, ...groups.flatMap((keys, net) => keys.map((key) => [key, net] as const))]) }
   })
 
-const together = ({ netOf }: Nets, a: string, b: string) => netOf.has(a) && netOf.get(a) === netOf.get(b)
-
-function joinedByEither(one: Nets, other: Nets): (a: string, b: string) => boolean {
+function joinedByEither(one: Nets, other: Nets): (pin: string) => string {
   const parent = new Map<string, string>()
   const rootOf = (pin: string): string => {
     let root = pin
     for (let up = parent.get(root); up !== undefined; up = parent.get(root)) root = up
+    for (let at = pin; at !== root; ) {
+      const up = parent.get(at)!
+      parent.set(at, root)
+      at = up
+    }
     return root
   }
   for (const { groups } of [one, other])
@@ -29,23 +32,52 @@ function joinedByEither(one: Nets, other: Nets): (a: string, b: string) => boole
         const [a, b] = [rootOf(first), rootOf(pin)]
         if (a !== b) parent.set(a, b)
       }
-  return (a, b) => rootOf(a) === rootOf(b)
+  return rootOf
+}
+
+type SideOf = (pin: string) => string | number
+
+function grouped(pins: readonly string[], sideOf: SideOf): Map<string | number, string[]> {
+  const groups = new Map<string | number, string[]>()
+  for (const pin of pins) {
+    const side = sideOf(pin)
+    const group = groups.get(side)
+    if (group) group.push(pin)
+    else groups.set(side, [pin])
+  }
+  return groups
+}
+
+function awayFromTheMost(pins: readonly string[], sideOf: SideOf): string[] {
+  const [most, ...others] = [...grouped(pins, sideOf).values()].sort((a, b) => b.length - a.length)
+  return others.length ? [most[0], ...others.flat()] : []
+}
+
+function partedByNobody(pins: readonly string[], now: SideOf, before: SideOf, cutter: SideOf): string[] {
+  const nowAndBefore: SideOf = (pin) => `${now(pin)} ${before(pin)}`
+  const [here, there, both] = [now, before, nowAndBefore].map((sideOf) => grouped(pins, sideOf))
+  const newlyConnected = (pin: string) => pins.length > here.get(now(pin))!.length + there.get(before(pin))!.length - both.get(nowAndBefore(pin))!.length
+  const leftConnected = new Set([...grouped(pins, cutter).values()].filter((together) => grouped(together, now).size > 1).flat())
+  return pins.filter((pin) => leftConnected.has(pin) || newlyConnected(pin))
 }
 
 export type Crossing = { base: Schematic; mine: Schematic; theirs: Schematic; both: Schematic; theirsIsWhole: boolean }
 
 export function partsWiredByNobody(drawings: Crossing): string[] {
   const [base, mine, theirs, both] = [drawings.base, drawings.mine, drawings.theirs, drawings.both].map(netsOf)
+  const netIn = ({ netOf }: Nets): SideOf => (pin) => netOf.get(pin) ?? pin
   const pins = new Set<string>()
-  const note = (nets: Nets, wrong: (a: string, b: string) => boolean) => {
-    for (const [first, ...rest] of nets.groups) for (const pin of rest) if (wrong(first, pin)) pins.add(first).add(pin)
+  const noteApart = ({ groups }: Nets, cutter: Nets | null) => {
+    for (const group of groups) {
+      const present = group.filter((pin) => both.netOf.has(pin))
+      const parted = cutter ? partedByNobody(present, netIn(both), netIn(base), netIn(cutter)) : present
+      for (const pin of awayFromTheMost(parted, netIn(both))) pins.add(pin)
+    }
   }
-  const cameApart = (a: string, b: string) => both.netOf.has(a) && both.netOf.has(b) && !together(both, a, b)
-  const wasCutBy = (nets: Nets, a: string, b: string) => together(base, a, b) && !together(nets, a, b)
-  note(mine, (a, b) => cameApart(a, b) && !(drawings.theirsIsWhole && wasCutBy(theirs, a, b)))
-  note(theirs, (a, b) => cameApart(a, b) && !wasCutBy(mine, a, b))
+  noteApart(mine, drawings.theirsIsWhole ? theirs : null)
+  noteApart(theirs, mine)
   const joined = joinedByEither(mine, theirs)
-  note(both, (a, b) => !joined(a, b))
+  for (const group of both.groups) for (const pin of awayFromTheMost(group, joined)) pins.add(pin)
   const byId = new Map(drawings.both.objects.map((o) => [o.id, o]))
   return [...new Set([...pins].map((pin) => nameOf(byId.get(refOf(pin).object)!)))].sort()
 }

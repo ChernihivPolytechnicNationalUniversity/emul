@@ -7,7 +7,7 @@ import { NewerSchematicError, SCHEMATIC_VERSION, upgradedFrom, type SavedSchemat
 import { PartDrag } from "@/schematic/rubber-band"
 import { netsIn } from "@/schematic/topology"
 import type * as Registry from "@/schematic/registry"
-import type { PlacedObject, Schematic } from "@/schematic/types"
+import { MAX_BUSES, type PlacedObject, type SavedBus, type Schematic } from "@/schematic/types"
 import { pinsOf } from "@/schematic/wire-edits"
 import { contentOf, formatIn, Network, NewTab, nothing, ReleasedTab, settle, shuffle } from "../lib/live-room"
 import { releasedCode, type SchematicCode } from "../lib/released/code"
@@ -1010,6 +1010,57 @@ describe("tabs of this version edit together", () => {
     b.edit(on("X", (o) => ({ ...o, x: 60 * GRID, y: left.y })))
     settle(network, [a, b])
     expect([...a.said, ...b.said]).toEqual(["crossed L X"])
+  })
+
+  const corner = (id: string, x: number, y: number) => part(id, "resistor", x, y)
+  const square: Schematic = (() => {
+    const objects = [corner("A", 0, 0), corner("C", 20, 0), corner("B", 20, 20), corner("D", 0, 20)]
+    const [a, c, b, d] = [pinsAt(objects[0])[1], pinsAt(objects[1])[0], pinsAt(objects[2])[0], pinsAt(objects[3])[1]]
+    return { objects, wires: [{ id: "ac", a, b: c }, { id: "cb", a: c, b }, { id: "bd", a: b, b: d }, { id: "da", a: d, b: a }], parts: {} }
+  })()
+  const cut = (...gone: string[]) => (doc: Schematic): Schematic => ({ ...doc, wires: doc.wires.filter((w) => !gone.includes(w.id)) })
+
+  it("somebody is told when each of two people cut a different way round, and what both still had connected came apart", async () => {
+    const { network, a, b } = await pair(square)
+    a.edit(cut("cb", "bd"))
+    b.edit(cut("ac", "da"))
+    settle(network, [a, b])
+    converged([a, b])
+    expect(a.shelf.wires).toEqual([])
+    expect([...a.said, ...b.said]).toEqual(["crossed C D"])
+  })
+
+  it("nobody is told when each of two people cut a different part off", async () => {
+    const { network, a, b } = await pair(cut("da")(square))
+    a.edit(cut("ac"))
+    b.edit(cut("bd"))
+    settle(network, [a, b])
+    converged([a, b])
+    expect(a.shelf.wires.map((w) => w.id)).toEqual(["cb"])
+    expect([...a.said, ...b.said]).toEqual([])
+  })
+
+  const watched = (id: string): SavedBus => ({ id, name: id, protocol: "i2c", taps: {}, stack: "auto", options: { cpol: 0, cpha: 0, spiBits: 8, lsbFirst: false, csActiveHigh: false }, color: "#00f" })
+  const watching = (id: string) => (doc: Schematic): Schematic => ({ ...doc, buses: [...(doc.buses ?? []), watched(id)] })
+  const busesIn = (tab: NewTab) => [...cellsIn(tab.room).keys()].filter((cell) => cell.startsWith("b:")).length
+
+  it("a bus over the most a tab shows stays in the room through others' edits, and is shown once there is room for it", async () => {
+    const buses = Array.from({ length: MAX_BUSES - 1 }, (_, i) => watched(`B${i}`))
+    const { network, a, b } = await pair({ ...resistors("R1"), buses })
+    a.edit(watching("FROM-A"))
+    b.edit(watching("FROM-B"))
+    settle(network, [a, b])
+    expect(busesIn(a)).toBe(MAX_BUSES + 1)
+    a.edit(valued("R1", "47k"))
+    b.edit(moved("R1", 30))
+    settle(network, [a, b])
+    expect(busesIn(a)).toBe(MAX_BUSES + 1)
+    for (const tab of [a, b]) expect(tab.field.doc.buses).toHaveLength(MAX_BUSES)
+    a.edit((doc) => ({ ...doc, buses: doc.buses!.filter((bus) => bus.id !== "B3") }))
+    settle(network, [a, b])
+    converged([a, b])
+    expect(a.field.doc.buses!.map((bus) => bus.id).sort()).toEqual([...buses.map((bus) => bus.id).filter((id) => id !== "B3"), "FROM-A", "FROM-B"].sort())
+    expect([...a.said, ...b.said]).toEqual([])
   })
 
   it("what others attached to a deleted part goes when the room is opened by one person, and nothing else does (second review, 13)", async () => {
