@@ -13,6 +13,7 @@ import { normalOffset, planDrag, translate, type DragBox, type DragCommit, type 
 import { WireGraph, type WireNets } from "./wires/graph"
 import { entersBox, HALF_CELL, isDiagonal, samePoint, type WirePin, type WireSegment } from "./wires/segment"
 import { WireSheet } from "./wires/sheet"
+import { laidPastSockets, type PastSockets } from "./wires/past-sockets"
 import { rejoined, relaid } from "./wires/rejoin"
 
 export type Carried = { readonly objects: ReadonlySet<string>; readonly wires?: ReadonlySet<string> }
@@ -436,6 +437,9 @@ export class SegmentDrag {
   private readonly guard: BodyGuard
   private last: { key: string; frame: DragFrame } | null = null
 
+  private readonly detach: boolean
+  private lastPast: { frame: DragFrame; found: PastSockets | null } | null = null
+
   private readonly wiring: Wiring
 
   get stale(): boolean {
@@ -454,6 +458,7 @@ export class SegmentDrag {
     const sheet = current.sheet
     this.segment = sheet.segment(segment)
     const detach = !!options.detach
+    this.detach = detach
     const group = this.segment && options.selection?.has(segment) ? selectedSegments(sheet, options.selection) : null
     const chain = !this.segment ? null : group ?? (detach ? [this.segment] : freeChain(sheet, this.segment))
     this.free = chain !== null
@@ -475,6 +480,20 @@ export class SegmentDrag {
     return this.last.frame
   }
 
+  shown(dx: number, dy: number): DragFrame {
+    return this.pastSockets(dx, dy)?.frame ?? this.frame(dx, dy)
+  }
+
+  private pastSockets(dx: number, dy: number): PastSockets | null {
+    const raw = this.frame(dx, dy)
+    if (!raw.blocked || !this.segment || this.free || this.detach || isDiagonal(this.segment)) return null
+    if (this.lastPast?.frame === raw) return this.lastPast.found
+    const past = laidPastSockets(this.doc, this.wiring, this.segment, this.offsetOf(dx, dy), raw, randomId)
+    const found = past && !bodyRefusal(this.doc, past.doc) ? past : null
+    this.lastPast = { frame: raw, found }
+    return found
+  }
+
   private frameAt(plan: DragPlan, at: Point): DragFrame {
     return this.guard.judged(plan.frame(at), at)
   }
@@ -484,8 +503,11 @@ export class SegmentDrag {
     const asked = this.offsetOf(dx, dy)
     if (!plan || !this.segment || (!asked.x && !asked.y)) return { doc: this.doc, unlaid: [], at: ZERO }
     if (this.stale) return { doc: this.doc, unlaid: [], at: ZERO, refused: [] }
+    const past = this.pastSockets(dx, dy)
+    if (past) return { doc: past.doc, unlaid: [], at: asked }
     const axis = this.free || isDiagonal(this.segment) ? undefined : asked.x ? "x" : "y"
-    const at = this.frame(dx, dy).blocked ? nearestWhere(asked, (p) => joinsNothing(this.frameAt(plan, p)) && (p.x !== 0 || p.y !== 0), 4, axis) : asked
+    const goesTheWayAsked = (p: Point) => p.x * asked.x + p.y * asked.y > 0
+    const at = this.frame(dx, dy).blocked ? nearestWhere(asked, (p) => goesTheWayAsked(p) && joinsNothing(this.frameAt(plan, p)), 4, axis) : asked
     if (!at) return { doc: this.doc, unlaid: [], at: ZERO, refused: this.frame(dx, dy).conflicts }
     const commit = plan.commit(at, newId, { keepUnlaid: true })
     if (!commit) return { doc: this.doc, unlaid: [], at: ZERO, refused: plan.frame(at).conflicts }

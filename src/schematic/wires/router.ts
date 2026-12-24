@@ -20,7 +20,7 @@ export const REROUTE_REFUSED: Record<RerouteRefusal["refused"], { title: string;
 
 export const isRerouteRefusal = (value: unknown): value is RerouteRefusal => typeof value === "object" && value !== null && "refused" in value
 
-export type RouteAround = { readonly settle?: boolean; readonly ignore?: ReadonlySet<string>; readonly extra?: readonly WireSegment[]; readonly taken?: ReadonlySet<string>; readonly stops?: readonly Point[]; readonly passable?: (pin: WirePin) => boolean; readonly own?: readonly WireSegment[]; readonly halfCells?: boolean }
+export type RouteAround = { readonly settle?: boolean; readonly ignore?: ReadonlySet<string>; readonly extra?: readonly WireSegment[]; readonly taken?: ReadonlySet<string>; readonly stops?: readonly Point[]; readonly passable?: (pin: WirePin) => boolean; readonly own?: readonly WireSegment[]; readonly halfCells?: boolean; readonly cheapest?: boolean }
 
 type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
@@ -1001,7 +1001,7 @@ export function routeAround(wiring: Wiring, from: RouteEnd, to: RouteEnd, around
   const goal: HeaderEnd = { at: b.at, out: b.pin?.out, header: b.header }
   if (boxedIn(context, start, goal) || boxedIn(context, goal, start)) return null
   const onWholeCells = routeOnWholeCells(context, a, b, !!around.settle)
-  if (onWholeCells && (!(a.header || b.header) || !isALongWayRound(onWholeCells))) return onWholeCells
+  if (onWholeCells && !around.cheapest && (!(a.header || b.header) || !isALongWayRound(onWholeCells))) return onWholeCells
   const onHalfCells = routeOnHalfCells(context, start, goal)
   if (!onWholeCells || !onHalfCells) return onHalfCells ?? onWholeCells
   return priceOf(context, onHalfCells, start, goal) < priceOf(context, onWholeCells, start, goal) ? onHalfCells : onWholeCells

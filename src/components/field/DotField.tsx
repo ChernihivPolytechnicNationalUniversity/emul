@@ -1134,7 +1134,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (band.size) setBanded(band)
     drag.begin({
       ...planMove(content, docObjects, EMPTY_IDS, EMPTY_IDS, toWorld(press.x, press.y), grid),
-      rubber: rubberFor(content, (dx, dy) => segmentDrag.frame(dx, dy), band),
+      rubber: rubberFor(content, (dx, dy) => segmentDrag.shown(dx, dy), band),
     })
   })
 
