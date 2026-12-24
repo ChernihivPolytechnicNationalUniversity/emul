@@ -21,6 +21,8 @@
     "build-storybook": "storybook build",
     "test:storybook": "vitest run --project storybook && vitest run -c vitest.dark.config.ts && pnpm test:storybook:docs",
     "test:storybook:docs": "pnpm build-storybook && vitest run --project storybook-docs",
+    "test:storage": "vitest run --project storage",
+    "test:field": "vitest run --project field",
     "test:visual": "node scripts/visual.ts",
     "test:visual:update": "node scripts/visual.ts --update",
     "catalogue": "tsx --tsconfig tsconfig.app.json scripts/catalogue.ts",

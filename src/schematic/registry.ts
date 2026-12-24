@@ -97,16 +97,6 @@ export function ensureDefs(ids: Iterable<string>): Promise<void> | null {
 }
 
 /**
- * Run now if these parts are here, else once their files have loaded: for a click that places a
- * part, which must not wait when nothing is missing. A failed load goes to onError.
- */
-export function afterDefs(ids: Iterable<string>, run: () => void, onError: (e: unknown) => void = console.error): void {
-  const pending = ensureDefs(ids)
-  if (pending) pending.then(run, onError)
-  else run()
-}
-
-/**
  * Documents that arrive one after another (projects opened, a collaborator's changes, pastes)
  * each go in once their parts are here, and never ahead of one that came earlier: a second
  * change whose parts are loaded already waits behind a first that is still loading.

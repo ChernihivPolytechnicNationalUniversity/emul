@@ -42,3 +42,6 @@ public/peripherals
 # Storybook static build
 storybook-static
 .vitest
+
+.vitest-attachments
+tests/field/__screenshots__
