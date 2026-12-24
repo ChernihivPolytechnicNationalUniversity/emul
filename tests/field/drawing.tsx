@@ -54,5 +54,5 @@ export async function openDrawing(doc: Schematic, drawnOnCanvas: boolean) {
     const cell = framePoint(def, orientationOf(object), { x: (part.x + mm.x) / MM_PER_CELL, y: (part.y + mm.y) / MM_PER_CELL })
     return onScreen({ x: object.x + cell.x * GRID, y: object.y + cell.y * GRID })
   }
-  return { host, cellPx: scale * GRID, at, now, onScreen, state: (id: string) => now().parts[`B:${id}`] }
+  return { host, field: field.current!, cellPx: scale * GRID, at, now, onScreen, state: (id: string) => now().parts[`B:${id}`] }
 }

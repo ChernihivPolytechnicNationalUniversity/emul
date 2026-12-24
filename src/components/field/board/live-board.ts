@@ -1,16 +1,17 @@
 import { useState } from "react"
 import type { PartStates } from "@/schematic/boards/controls"
 import { partKey, type PartState } from "@/schematic/types"
-import type { SimStore } from "@/sim/sim-store"
-import type { LiveFeed } from "@/components/field/live-feed"
+import type { ObjectSim, SimStore } from "@/sim/sim-store"
+import type { LiveFeed, LiveObject } from "@/components/field/live-feed"
+
+function liveObject({ live, display, screen, pixels, parts }: ObjectSim, objectId: string): LiveObject {
+  return { live, display, screen, pixels, levelOf: (id) => parts[partKey(objectId, id)]?.level ?? 0 }
+}
 
 export function lampsOf(sim: SimStore, objectId: string): LiveFeed {
   return {
     watch(show) {
-      const push = () => {
-        const { live, display, screen, pixels, parts } = sim.viewOf(objectId)
-        show({ live, display, screen, pixels, levelOf: (id) => parts[partKey(objectId, id)]?.level ?? 0 })
-      }
+      const push = () => show(liveObject(sim.viewOf(objectId), objectId))
       const stop = sim.subscribe(objectId, push)
       push()
       return stop
@@ -21,6 +22,23 @@ export function lampsOf(sim: SimStore, objectId: string): LiveFeed {
       const stop = sim.subscribe(objectId, show)
       show()
       return stop
+    },
+  }
+}
+
+const nothingToStop = () => {}
+
+export function lampsNow(sim: SimStore, objectId: string): LiveFeed | undefined {
+  const now = liveObject(sim.latestOf(objectId), objectId)
+  if (!now.live) return undefined
+  return {
+    watch(show) {
+      show(now)
+      return nothingToStop
+    },
+    subscribe(id, shine) {
+      shine(now.levelOf(id))
+      return nothingToStop
     },
   }
 }

@@ -35,7 +35,7 @@ Positions are whole cells. `at` is the part's top left corner, as in the saved d
 
 | Call | Use |
 |---|---|
-| `c.part(id, { at, … })` | Places a part. `ref` names it, otherwise it takes the next free designator. `rotation`, `mirror`, `props`, `states` and `labels` are those of the document |
+| `c.part(id, { at, … })` | Places a part. `ref` names it, otherwise it takes the next free designator, passing over every name given in the circuit, before it or after. To find those names `circuit()` may run its function more than once, so the function only describes the circuit. `rotation`, `mirror`, `props`, `states` and `labels` are those of the document |
 | `part.pin(name)` | A pin by its id, its printed name or its MCU pin. A name printed on several pins is refused, with the ids to choose from |
 | `part.numbered(prefix, count)` | The pins `prefix1` to `prefixN` |
 | `c.ground(x, y)`, `c.supply(x, y, volts)` | The symbol whose pin stands at the cell |
@@ -126,7 +126,7 @@ A document has no list of connections. What is connected follows from where wire
 ## What holds it in place
 
 - [`circuit-code.test.ts`](../tests/sim/circuit-code.test.ts) breaks each rule once and covers the calls above.
-- [`circuit-source.test.ts`](../tests/sim/circuit-source.test.ts) reads the source of `src/`. Only `draw.ts` may import `builder`. A document, a placed part or an example written as a literal is refused outside a short list of files, each with its reason. It also passes every example through the rules, and checks that the examples load no part file at the start of the page.
+- [`circuit-source.test.ts`](../tests/sim/circuit-source.test.ts) reads the source of `src/`. Only `draw.ts` may import `builder`. A document, a placed part or an example written as a literal is refused outside a short list of files, each with its reason. It also passes every example through the rules, and checks that neither the examples nor the page as a whole load a part file, a board or a layout at the start.
 - [`example-drawings.test.ts`](../tests/sim/example-drawings.test.ts) keeps the wires of every example off the board's connectors, their plugs and the printed pin names. A wire may cross its own header only straight out of its pin.
 
 Tests may still use `builder` for a bench of their own.

@@ -1,20 +1,24 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { BoardFace } from "@/components/field/board/BoardFace"
-import { fieldDetail } from "@/components/field/detail"
-import { Part } from "@/components/field/ComponentView"
+import { LiveView } from "@/components/field/live-view"
 import { PinHeader } from "@/components/field/PinHeader"
+import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { layouts } from "@/schematic/boards/layouts"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { ledRoom } from "@/schematic/boards/focus"
 import { beaconLength } from "@/schematic/focus"
 import { assemblyHeader, placementLabel, readBoard, sourceFor, type BoardLayout, type Placement } from "@/schematic/boards/model"
-import { GRID } from "@/schematic/grid"
+import { isSymbolPart } from "@/schematic/symbol-parts"
 import { ledBody } from "@/schematic/smd-led"
 import { penetration } from "@/schematic/oriented-box"
 import { headerFootprint, headerMountings } from "@/schematic/pin-header"
 import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
+import { allDefs } from "@/schematic/registry"
+import { partOnField } from "../lib/on-field"
+
+vi.mock("@/sim/sim-store", async original => ({ ...await original<typeof import("@/sim/sim-store")>(),useObjectDamage: () => undefined,useObjectLive: () => false }))
 
 const noop = () => {}
 const rotations = [0,90,180,270] as const
@@ -106,12 +110,18 @@ it("the collision body of a box header covers its drawn shroud", () => {
   expect(headerFootprint({ ...header,shroud: undefined })).toEqual({ across: 2,along: 10 })
 })
 
-it.each([["usb","UsbConnector"],["dc","DcConnector"]] as const)("the %s port of a board on the field follows its zoom", (type,kind) => {
-  const part = sourceFor("arduino-uno").parts.find(p => p.type === type)!
-  const tier = (scale: number) => renderToStaticMarkup(createElement(Part,{ part,g: (n: number) => n*GRID,state: {},textScale: 1,mirror: false,
-    partText: () => undefined,tier: fieldDetail(GRID,scale,1).tier(kind) })).match(/data-tier="(\w+)"/)![1]
-  expect(tier(1)).toBe("full")
-  expect(tier(.25)).not.toBe("full")
+const ports = allDefs().flatMap(def => def.parts.flatMap(p => p.type === "usb" || p.type === "dc" ? [[def.id,p.id] as const] : []))
+it.each(ports)("%s on the field draws its %s port coarser as it is zoomed out", (id,port) => {
+  const tier = (scale: number,live?: LiveView) => partOnField(port,{ object: { id: "U1",def: id,x: 0,y: 0 },scale,live }).match(/data-tier="(\w+)"/)![1]
+  for (const at of [(scale: number) => tier(scale),(scale: number) => tier(scale,new LiveView({ x: 0,y: 0,scale }))]) {
+    expect(at(1)).toBe("full")
+    expect(at(.25)).toBe("simple")
+    expect(at(.1)).toBe("silhouette")
+  }
+})
+
+it("nothing drawn as a symbol holds a part that only a board can draw", () => {
+  expect(allDefs().filter(def => !boardLayoutOf(def)).flatMap(def => def.parts.filter(p => !isSymbolPart(p)).map(p => def.id+" "+p.id))).toEqual([])
 })
 
 it("a header side or table that would change nothing is refused", () => {

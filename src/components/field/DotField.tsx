@@ -112,7 +112,7 @@ import { FieldCanvas } from "./FieldCanvas"
 import { marksBesideTheBand, wireMarks } from "./wire-marks"
 import { dotRadius, OPEN_END_CELLS, openEndReach, WIRE_HIT_PX, WIRE_PX, wireCornerRadius } from "./wire-style"
 import { exportPng } from "./export-image"
-import { lampsOf } from "./board/live-board"
+import { lampsNow } from "./board/live-board"
 import { useThemeName } from "./field-palette"
 import { TextCanvas } from "./TextCanvas"
 import { labelArea, labelCanvasFits, SymbolRaster, TextRaster } from "./symbol-raster"
@@ -702,23 +702,23 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const cannotLoad = useEvent((e: unknown) => toast.error("Cannot load the part", { description: `${(e as Error)?.message ?? e}. Check the connection and try again.` }))
   /** Documents, merges and pastes go in in the order they came, each once its parts have loaded. */
   const queued = React.useRef(0)
-  const inOrder = React.useMemo(() => {
-    const inTurn = defsQueue((e) => cannotLoad(e))
-    return (ids: Iterable<string>, run: () => void) => {
+  const inTurn = React.useMemo(() => defsQueue((e) => cannotLoad(e)), [cannotLoad])
+  const inOrder = React.useCallback(
+    (ids: Iterable<string>, run: () => void) => {
       queued.current++
       inTurn(ids, run)
-    }
-  }, [cannotLoad])
+    },
+    [inTurn],
+  )
   const [onceShown, setOnceShown] = React.useState<(() => void)[]>([])
   const everythingShown = React.useCallback(
-    () => new Promise<void>((resolve) => inOrder([], () => setOnceShown((waiting) => [...waiting, resolve]))),
-    [inOrder],
+    () => new Promise<void>((resolve) => inTurn([], () => setOnceShown((waiting) => [...waiting, resolve]))),
+    [inTurn],
   )
   const settled = React.useCallback(async () => {
     for (let last = -1; last !== queued.current; ) {
-      const shown = everythingShown()
       last = queued.current
-      await shown
+      await everythingShown()
     }
   }, [everythingShown])
   const pasteFree = useEvent((saved: Clip, dx: number, dy: number) =>
@@ -874,7 +874,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const exportImage = useEvent(async () => {
     const host = containerRef.current
     if (!host) return null
-    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => (simStore.viewOf(id).live ? lampsOf(simStore, id) : undefined) } })
+    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => lampsNow(simStore, id) } })
   })
 
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
@@ -954,7 +954,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             h: Math.max(...rects.map((r) => r.y + r.h)) + grid - y,
           })
         }),
-      follow: (take) => inOrder([], () => sch.follow(take)),
+      follow: (take) => inTurn([], () => sch.follow(take)),
       settled,
       doc: () => sch.doc,
       exportPng: exportImage,
@@ -1013,7 +1013,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, settled, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, toggleProbe, exportImage, newHdl, dropBenchLogs, toggleTab, setDock, turn, mirror],
+    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, toggleProbe, exportImage, newHdl, dropBenchLogs, toggleTab, setDock, turn, mirror],
   )
 
   // --- moving objects -------------------------------------------------------

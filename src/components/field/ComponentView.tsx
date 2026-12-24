@@ -6,18 +6,12 @@ import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/sch
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
-import { isSmdLed } from "@/schematic/smd-led"
 import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
-import { DcConnector } from "./DcConnector"
-import { SmdLed } from "./SmdLed"
-import { UsbConnector } from "./UsbConnector"
+import { isSymbolPart, type SymbolPart } from "@/schematic/symbol-parts"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
-import type { DisplayFrame } from "@/sim/use-simulation"
-import type { Screen } from "@/sim/screen"
 import { useObjectDamage, useObjectLive, useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
 import type { LiveView } from "./live-view"
-import type { Tier } from "@/schematic/detail"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { withSettings } from "@/schematic/part-settings"
 import { faceOffset } from "@/schematic/boards/mirror"
@@ -29,8 +23,7 @@ import { useBandedScale, useLivePaint, useLiveScale, useNamesReady } from "./boa
 import { lampsOf, usePartStates } from "./board/live-board"
 import { formatSI } from "@/sim/units"
 import { fixedText } from "./symbol-raster"
-import { paintDisplay, paintScreen } from "./glass-painter"
-import { GLOW_OPACITY, glowOf, HALO_OPACITY, visible } from "./led-glow"
+import { GLOW_OPACITY, glowOf, visible } from "./led-glow"
 import { selectionOutline } from "./selection-geometry"
 import { bodyBounds } from "@/schematic/body"
 import { toPartFrame, type LeadCut } from "./part-frame"
@@ -185,7 +178,6 @@ function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) 
   const growth = printedGrowth(def)
   const boost = bodyTextScale(def, detail.textBoost)
   const orientation = orientationOf(object)
-  const { mirror } = orientation
   const levelText = placedText("middle", 0, orientation).angle
   const partText = (x: number, y: number) => uprightAt(x, y, levelText, orientation)
   const damage: Damage | undefined = live.damage
@@ -203,7 +195,7 @@ function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) 
           </g>
           {hit}
           <g className="parts" pointerEvents="visiblePainted">
-            {(detail.pins ? def.parts : def.parts.filter(isSmdLed)).map((p) => {
+            {(detail.pins ? def.parts.filter(isSymbolPart) : []).map((p) => {
               const key = partKey(object.id, p.id)
               const mixed = p.type === "led" && p.mix ? rgbLedGlow(p.mix.map((id) => live.parts[partKey(object.id, id)]), ambientOf(props)) : undefined
               const simulated = mixed ? { on: true, level: mixed.level } : live.parts[key]
@@ -213,23 +205,11 @@ function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) 
                   part={p.type === "led" ? { ...p, color: mixed?.color ?? resolveColor(template(p.color, props)) } : p}
                   g={g}
                   state={simulated ?? parts[key] ?? partInitial(def, p.id)}
-                  tier={p.type === "led" ? detail.tier("SmdLed") : p.type === "usb" ? detail.tier("UsbConnector") : p.type === "dc" ? detail.tier("DcConnector") : undefined}
-                  level={
-                    p.type === "display" || p.type === "screen"
-                      ? live.live
-                        ? p.backlight
-                          ? (live.parts[partKey(object.id, p.backlight)]?.level ?? 0)
-                          : 1
-                        : 0
-                      : simulated?.level
-                  }
-                  display={p.type === "display" ? live.display : undefined}
-                  screen={p.type === "screen" ? live.screen : undefined}
+                  level={simulated?.level}
                   angle={p.type === "horn" ? live.angle : p.type === "knob" ? ((parts[key]?.turns ?? 0) * 360) / (Number(props.detents) || 20) : undefined}
                   pixel={p.type === "pixel" ? (live.pixels?.[p.index] ?? (live.live ? 0 : undefined)) : undefined}
                   status={p.type === "status" ? (live.live ? live.status : p.idle ? { text: p.idle(props, parts[key] ?? {}), tone: "idle", title: `${p.label} · set` } : undefined) : undefined}
                   statusLive={live.live}
-                  mirror={mirror}
                   textScale={detail.textScale}
                   partText={partText}
                   onChange={simulated ? undefined : (patch) => onPartChange(object.id, p.id, patch)}
@@ -471,70 +451,6 @@ function Pixel({ part, g, color }: { part: Extract<PartDef, { type: "pixel" }>; 
   )
 }
 
-function DisplayPanel({ part, g, level, display, mirror, onChange }: { part: Extract<PartDef, { type: "display" }>; g: (v: number) => number; level: number; display: DisplayFrame | undefined; mirror: boolean; onChange?: (patch: PartState) => void }) {
-  const canvas = React.useRef<HTMLCanvasElement>(null)
-  React.useEffect(() => {
-    if (canvas.current) paintDisplay(canvas.current, display)
-  }, [display])
-  // Panel pixel under the pointer. Measured through the component's SVG: Chrome reports a
-  // canvas inside a scaled foreignObject at its unscaled size, so its own rect is useless.
-  const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const svg = e.currentTarget.closest("svg")
-    const r = (svg ?? e.currentTarget).getBoundingClientRect()
-    const vw = svg?.viewBox.baseVal.width || r.width
-    const vh = svg?.viewBox.baseVal.height || r.height
-    const wx = ((e.clientX - r.left) / r.width) * vw
-    const wy = ((e.clientY - r.top) / r.height) * vh
-    const left = mirror ? vw - g(part.x) - g(part.w) : g(part.x)
-    return { x: ((wx - left) / g(part.w)) * part.width, y: ((wy - g(part.y)) / g(part.h)) * part.height }
-  }
-  return (
-    <foreignObject x={g(part.x)} y={g(part.y)} width={g(part.w)} height={g(part.h)}>
-      <div className={cn("relative h-full w-full bg-black", onChange && "cursor-precise")} style={{ transform: mirror ? "scaleX(-1)" : undefined }}>
-        <canvas
-          ref={canvas}
-          width={part.width}
-          height={part.height}
-          className="block h-full w-full"
-          style={{ opacity: level, imageRendering: "auto" }}
-          onPointerDown={(e) => {
-            e.stopPropagation()
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId)
-            } catch {
-              // A synthetic pointer cannot be captured; the press still counts.
-            }
-            onChange?.({ pressed: true, ...at(e) })
-          }}
-          onPointerMove={(e) => {
-            if (e.buttons & 1) onChange?.({ pressed: true, ...at(e) })
-          }}
-          onPointerUp={(e) => onChange?.({ pressed: false, ...at(e) })}
-          onPointerCancel={() => onChange?.({ pressed: false })}
-        />
-      </div>
-    </foreignObject>
-  )
-}
-
-/**
- * A passive LCD or OLED: the dots its model reports, each coloured between the glass and the
- * ink by how strongly it is driven, character cells set apart by a dot-wide gap.
- */
-function ScreenGlass({ part, g, screen, backlight }: { part: Extract<PartDef, { type: "screen" }>; g: (v: number) => number; screen: Screen | undefined; backlight: number }) {
-  const canvas = React.useRef<HTMLCanvasElement>(null)
-  React.useEffect(() => {
-    if (canvas.current) paintScreen(canvas.current, screen, backlight)
-  }, [screen, backlight])
-  return (
-    <foreignObject x={g(part.x)} y={g(part.y)} width={g(part.w)} height={g(part.h)} pointerEvents="none">
-      <div className="h-full w-full bg-neutral-900">
-        <canvas ref={canvas} className="block h-full w-full" style={{ imageRendering: "pixelated" }} />
-      </div>
-    </foreignObject>
-  )
-}
-
 const STATUS_TONE: Record<PartStatus["tone"], { box: string; text: string; bar: string }> = {
   idle: { box: "fill-background stroke-foreground/40", text: "fill-foreground", bar: "fill-sky-500" },
   busy: { box: "fill-sky-50 stroke-sky-500 dark:fill-sky-950", text: "fill-sky-900 dark:fill-sky-100", bar: "fill-sky-500" },
@@ -696,41 +612,31 @@ function SoundArcs({ cx, cy, g, level }: { cx: number; cy: number; g: (v: number
   )
 }
 
-export function Part({
+function Part({
   part,
   g,
   state,
   level,
-  tier,
-  display,
   pixel,
-  screen,
   angle,
   status,
   statusLive,
-  mirror,
   textScale,
   partText,
   onChange,
 }: {
-  part: PartDef
+  part: SymbolPart
   g: (v: number) => number
   state: PartState
   /** 0..1 brightness from the simulation; undefined when not simulated. */
   level?: number
-  tier?: Tier
-  /** The frame a display shows. */
-  display?: DisplayFrame
   /** The colour an addressable pixel shows (0xRRGGBB, 0 dark); undefined when not simulated. */
   pixel?: number
-  /** The glass a screen part shows. */
-  screen?: Screen
   /** A horn's or knob's angle in degrees, clockwise from straight up. */
   angle?: number
   /** A status tag's content: the model's while it runs, the set value before. */
   status?: PartStatus
   statusLive?: boolean
-  mirror: boolean
   textScale: number
   partText: (x: number, y: number) => string | undefined
   /** Undefined while the simulation owns this part. */
@@ -743,31 +649,13 @@ export function Part({
 
   if (part.type === "pixel") return <Pixel part={part} g={g} color={pixel} />
 
-  if (part.type === "display") return <DisplayPanel part={part} g={g} level={level ?? 0} display={display} mirror={mirror} onChange={onChange} />
-
   if (part.type === "sound") return level ? <SoundArcs cx={cx} cy={cy} g={g} level={level} /> : null
-
-  if (part.type === "screen") return <ScreenGlass part={part} g={g} screen={screen} backlight={level ?? 0} />
-
-  if (part.type === "trimmer") return null
 
   if (part.type === "horn") return <Horn part={part} g={g} angle={angle} />
 
   if (part.type === "status") return status ? <StatusTag part={part} g={g} status={status} live={!!statusLive} textScale={textScale} partText={partText} /> : null
 
   if (part.type === "knob") return <Knob part={part} g={g} angle={angle ?? 0} turns={state.turns ?? 0} title={title} onChange={onChange} />
-
-  if (part.type === "link")
-    return (
-      <g data-link={part.id} onPointerDown={stop}>
-        <title>{title}</title>
-        <rect x={cx - g(part.w / 2)} y={cy - g(part.h / 2)} width={g(part.w)} height={g(part.h)} className="fill-transparent stroke-none" />
-      </g>
-    )
-
-  if (isSmdLed(part)) {
-    return <SmdLed part={part} g={g} level={level ?? (state.on ? 1 : 0)} tier={tier ?? "full"} name={title} partText={partText} onChange={onChange && (() => onChange({ on: !state.on }))} />
-  }
 
   if (part.type === "led" && part.style === "segment") {
     const glow = glowOf(level ?? 0)
@@ -782,41 +670,8 @@ export function Part({
   }
 
   if (part.type === "led") {
-    const glow = glowOf(level ?? (state.on ? 1 : 0))
-    const halo = (part.style === "glow" ? GLOW_OPACITY : HALO_OPACITY) * glow
-    if (part.style === "glow") {
-      return visible(halo) ? <circle cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
-    }
-    return (
-      <g
-        className={cn(onChange && "cursor-pointer")}
-        onPointerDown={stop}
-        onClick={(e) => {
-          stop(e)
-          onChange?.({ on: !state.on })
-        }}
-      >
-        <title>{title}</title>
-        {visible(halo) && <circle cx={cx} cy={cy} r={g(0.7)} fill={part.color} opacity={halo} stroke="none" />}
-        <rect
-          x={cx - g(0.35)}
-          y={cy - g(0.25)}
-          width={g(0.7)}
-          height={g(0.5)}
-          rx={g(0.08)}
-          fill={part.color}
-          opacity={0.35 + 0.65 * glow}
-          className="stroke-foreground/50"
-          strokeWidth={1}
-          vectorEffect="non-scaling-stroke"
-        />
-        {!part.printed && (
-          <text x={cx} y={cy + g(0.65)} fontSize={g(0.28 * textScale)} textAnchor="middle" transform={partText(cx, cy + g(0.65))} className="fill-muted-foreground stroke-none font-mono">
-            {part.label}
-          </text>
-        )}
-      </g>
-    )
+    const halo = GLOW_OPACITY * glowOf(level ?? (state.on ? 1 : 0))
+    return visible(halo) ? <circle cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
   }
 
   if (part.type === "switch" && part.throws) return <Changeover part={part} throws={part.throws} g={g} on={!!state.on} title={title} onChange={onChange} />
@@ -852,10 +707,6 @@ export function Part({
       </g>
     )
   }
-
-  if (part.type === "usb") return <UsbConnector part={part} g={g} tier={tier} value={!!state.on} name={title} textScale={textScale} partText={partText} onChange={onChange && (() => onChange({ on: !state.on }))} />
-
-  if (part.type === "dc") return <DcConnector part={part} g={g} tier={tier} value={!!state.on} name={title} onChange={onChange && (() => onChange({ on: !state.on }))} />
 
   if (part.type === "logic") {
     // A logic-level box: reads 1 or 0, click flips it.

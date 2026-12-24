@@ -157,7 +157,7 @@ export class SimStore {
   private refresh(objectId: string) {
     let changed = false
     if (this.viewListeners.has(objectId)) {
-      const next = this.buildView(objectId)
+      const next = this.latestOf(objectId)
       if (!sameView(this.viewOf(objectId), next)) {
         this.views.set(objectId, next)
         changed = true
@@ -179,7 +179,7 @@ export class SimStore {
     }
   }
 
-  private buildView(objectId: string): ObjectSim {
+  latestOf(objectId: string): ObjectSim {
     const readout = this.readout
     if (!readout?.live) return IDLE
     const digital = readout.digital(objectId)
