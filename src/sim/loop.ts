@@ -3598,12 +3598,8 @@ export class SimLoop {
       if (long) {
         const n = Math.max(1, Math.floor((end - engine.time) / lead))
         const k = inst.mcu.runSteps(engine.time, inst.base, lead, n, inst.padVersion, inst.idd, () => true, () => {})
-        if (k > 0) {
-          this.deliverDigital(inst)
-          end = Math.min(end, engine.time + k * lead)
-          continue
-        }
-        end = Math.min(end, engine.time + lead)
+        if (k > 0) this.deliverDigital(inst)
+        end = Math.min(end, engine.time + Math.max(k, 1) * lead)
       }
       const target = end - inst.base
       // A core with digital parts on its nets yields at every edge it makes, and stops where

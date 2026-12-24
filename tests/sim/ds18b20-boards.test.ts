@@ -207,6 +207,14 @@ describe("DS18B20 on the Nano example, started in a bench that is already runnin
     finds(sim.loop.snapshot()!.terminals[term].text)
   }, 120_000)
 
+  it.each(["fixed", "adaptive"] as const)("the sketch reads the sensor in %s timing", (mode) => {
+    const { doc, term } = thermometer()
+    const sim = run(doc)
+    sim.loop.setTiming({ mode, precision: 1 })
+    sim.advance(3)
+    finds(sim.loop.snapshot()!.terminals[term].text)
+  }, 120_000)
+
   it("the sketch finds the sensor after the USB cable is out for 20 ms, 60 ms into the run", () => {
     const { doc, usb, term } = thermometer()
     const sim = run(doc)
