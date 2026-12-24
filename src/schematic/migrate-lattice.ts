@@ -94,6 +94,8 @@ function circuitBefore(doc: Schematic): { netOf: (key: string) => string; touchi
   return { netOf: (key) => nets.find(key), touching: [...groups.values()].filter((group) => group.size > 1).map((group) => [...group]) }
 }
 
+export const netsBeforeTheLattice = (doc: Schematic): ((key: string) => string) => circuitBefore(doc).netOf
+
 function circuitNow(doc: Schematic): (key: string) => string {
   const nets = legacyNets(doc.objects, doc.wires, GRID)
   return (key) => nets.netOfPin(key) ?? key

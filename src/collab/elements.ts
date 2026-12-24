@@ -16,7 +16,7 @@ export const shelfName = (format: number) => (format < FIRST_SHELVED ? ROOM_ELEM
 
 export function onThisVersion(stored: SavedSchematic | Schematic, stamp: string | undefined): Upgrade & { upgraded: boolean } {
   const version = Number(stamp) || undefined
-  if (version !== undefined && version >= SCHEMATIC_VERSION) return { doc: stored as Schematic, notes: [], upgraded: false }
+  if (version !== undefined && version >= SCHEMATIC_VERSION) return { doc: stored as Schematic, notes: [], rewired: [], setOut: [], upgraded: false }
   return { ...upgradedFrom(stored, version), upgraded: true }
 }
 
@@ -135,10 +135,10 @@ export function roomDefIds(room: Room): string[] {
 export function readRoom(room: Room): Upgrade {
   if (shelvedHere(room)) {
     const doc = join(new Map(room.elements.entries()))
-    return { doc: withLibrary(doc.library, () => inNormalForm(doc)), notes: [] }
+    return { doc: withLibrary(doc.library, () => inNormalForm(doc)), notes: [], rewired: [], setOut: [] }
   }
   const older = olderShelf(room)
-  if (!older) return { doc: join(new Map()), notes: [] }
+  if (!older) return { doc: join(new Map()), notes: [], rewired: [], setOut: [] }
   const { upgraded: _upgraded, ...read } = onThisVersion(join(new Map(older.elements.entries())) as unknown as SavedSchematic, older.stamp)
   pushTo(room, read.doc)
   return read

@@ -1,12 +1,13 @@
 import { GRID, orientationOf, orientPin, pinPoint, type Point } from "./geometry"
 import { partsOnTheLattice, uprightOnTheLattice } from "./migrate-lattice"
-import { boardsAsLaidOut, underFormerBoards } from "./migrate-boards"
+import { boardsAsLaidOut, underFormerParts } from "./migrate-boards"
 import { BOARD_IN_1_28, RENUMBERED_SINCE_1_28 } from "./migrate-open746i-c"
-import { pinsAsTheyAreNow, retiredPinsInLegacy } from "./migrate-pins"
+import { contactsOfEarlierReleases, pinsAsTheyAreNow, retiredPinContactsAsWires, retiredPinsInLegacy } from "./migrate-pins"
 import { wiresAsSegments } from "./migrate-wires"
 import { inNormalForm } from "./wire-edits"
 import { seededIds } from "./wires/segment"
 import { getDef, getPin, withLibrary } from "./registry"
+import { netsOfPinToPinWires, netsOfSegments, rewiredParts, type SavedNets } from "./rewired"
 import { partKey, type ComponentDef, type LegacySchematic, type LegacyWire, type PinRef, type PlacedObject, type Schematic } from "./types"
 
 const savedAsHctSelect = (o: PlacedObject) => o.def === "hc595" && o.props?.value === "74HCT595"
@@ -25,9 +26,21 @@ export type VersionedSchematic = Schematic & { version?: number }
 
 export type SavedSchematic = Omit<Schematic, "wires"> & { wires: unknown[]; version?: number }
 
-export type Upgrade = { doc: Schematic; notes: string[] }
+export type Upgrade = { doc: Schematic; notes: string[]; rewired: string[]; setOut: string[] }
+
+export class NewerSchematicError extends Error {
+  readonly name = "NewerSchematicError"
+  readonly version: number
+
+  constructor(version: number) {
+    super(`it was saved by a newer version of εmul (format ${version}, this one reads up to ${SCHEMATIC_VERSION})`)
+    this.version = version
+  }
+}
 
 type LegacyUpgrade = { doc: LegacySchematic; notes: string[] }
+
+const FIRST_WITH_THE_RETIRED_PINS = 2
 
 const wireIdsOf = (doc: LegacySchematic) => doc.wires.map((w) => w.id)
 
@@ -35,7 +48,9 @@ const legacySteps: ((doc: LegacySchematic) => LegacyUpgrade)[] = [open746Headers
 
 export const SEGMENTS_VERSION = legacySteps.length + 2
 
-const segmentSteps: ((doc: Schematic) => Upgrade)[] = [(doc) => underFormerBoards(doc.objects, () => pinsAsTheyAreNow(doc)), boardsAsLaidOut]
+type Step = (doc: Schematic) => { doc: Schematic; notes: string[]; setOut?: string[] }
+
+const segmentSteps: Step[] = [(doc) => underFormerParts(doc.objects, () => pinsAsTheyAreNow(doc)), boardsAsLaidOut]
 
 const stepsAfterFreezing = segmentSteps.slice(1)
 
@@ -53,7 +68,7 @@ export const stamped = (doc: Schematic): VersionedSchematic => ({ ...doc, versio
 
 export function legacyUpgraded(doc: SavedSchematic | LegacySchematic): LegacyUpgrade {
   const from = versionOf(doc)
-  return withLibrary(doc.library, () => underFormerBoards(doc.objects, () => {
+  return withLibrary(doc.library, () => underFormerParts(doc.objects, () => {
     const notes: string[] = []
     let now = doc as LegacySchematic
     for (const step of legacySteps.slice(from - 1)) {
@@ -65,30 +80,76 @@ export function legacyUpgraded(doc: SavedSchematic | LegacySchematic): LegacyUpg
   }))
 }
 
-export function upgraded(doc: SavedSchematic | Schematic): Upgrade {
-  const from = versionOf(doc)
-  if (from >= SCHEMATIC_VERSION) return { doc: withLibrary(doc.library, () => inNormalForm(doc as Schematic)), notes: [] }
-  return withLibrary(doc.library, () => {
-    const notes: string[] = []
-    let now = doc as Schematic
-    let steps = segmentSteps.slice(from - SEGMENTS_VERSION)
-    if (from < SEGMENTS_VERSION) {
-      const frozen = underFormerBoards(doc.objects, () => {
-        const legacy = legacyUpgraded(doc as SavedSchematic)
-        const unplugged = retiredPinsInLegacy(legacy.doc)
-        notes.push(...legacy.notes, ...unplugged.notes)
-        return wiresAsSegments(unplugged.doc)
-      })
-      notes.push(...frozen.notes)
-      now = frozen.doc
-      steps = stepsAfterFreezing
+const netsAsSaved = (doc: SavedSchematic | LegacySchematic, from: number): SavedNets =>
+  from >= SEGMENTS_VERSION
+    ? netsOfSegments(doc as Schematic, from === SEGMENTS_VERSION)
+    : underFormerParts(doc.objects, () => netsOfPinToPinWires(from === 1 ? open746HeadersAsOnTheBoard(doc as LegacySchematic).doc : (doc as LegacySchematic), from === SEGMENTS_VERSION - 1))
+
+function eachWithItsOwnId(objects: readonly PlacedObject[]): { objects: PlacedObject[]; savedAs: ReadonlyMap<string, string> } {
+  const taken = new Set(objects.map((o) => o.id))
+  const last = new Map(objects.map((o, i) => [o.id, i]))
+  const savedAs = new Map<string, string>()
+  const own = objects.map((o, i) => {
+    if (last.get(o.id) === i) return o
+    let id = `${o.id}~`
+    while (taken.has(id)) id += "~"
+    taken.add(id)
+    savedAs.set(id, o.id)
+    return { ...o, id }
+  })
+  return { objects: own, savedAs }
+}
+
+function endsOnThePartWithThePin(saved: SavedSchematic, savedAs: ReadonlyMap<string, string>): SavedSchematic {
+  if (!savedAs.size || versionOf(saved) >= SEGMENTS_VERSION) return saved
+  return withLibrary(saved.library, () => underFormerParts(saved.objects, () => {
+    const partWith = ({ object, pin }: PinRef) => (o: PlacedObject) => (savedAs.get(o.id) ?? o.id) === object && getDef(o.def)?.pins.some((p) => p.id === pin)
+    const end = (ref: PinRef): PinRef => {
+      const parts = saved.objects.filter(partWith(ref))
+      return !parts.length || parts.some((o) => o.id === ref.object) ? ref : { ...ref, object: parts[0].id }
     }
-    for (const step of steps) {
+    return { ...saved, wires: (saved as unknown as LegacySchematic).wires.map((w) => ({ ...w, from: end(w.from), to: end(w.to) })) }
+  }))
+}
+
+const asNumber = (at: number) => (typeof at === "string" && Number.isFinite(Number(at)) ? Number(at) : at)
+
+const placedByNumbers = (o: PlacedObject): PlacedObject => (typeof o.x === "string" || typeof o.y === "string" ? { ...o, x: asNumber(o.x), y: asNumber(o.y) } : o)
+
+export function upgraded(saved: SavedSchematic | Schematic): Upgrade {
+  const from = versionOf(saved)
+  if (from > SCHEMATIC_VERSION) throw new NewerSchematicError(from)
+  if (from === SCHEMATIC_VERSION) return { doc: withLibrary(saved.library, () => inNormalForm(saved as Schematic)), notes: [], rewired: [], setOut: [] }
+  const { objects, savedAs } = eachWithItsOwnId(saved.objects.map(placedByNumbers))
+  const result = upgradedFromBefore(endsOnThePartWithThePin({ ...saved, version: from, objects, parts: saved.parts ?? {} } as SavedSchematic, savedAs), from)
+  if (!savedAs.size) return result
+  return { ...result, doc: { ...result.doc, objects: result.doc.objects.map((o) => (savedAs.has(o.id) ? { ...o, id: savedAs.get(o.id)! } : o)) } }
+}
+
+function upgradedFromLegacy(saved: SavedSchematic, from: number): { doc: Schematic; notes: string[]; saved: SavedNets } {
+  return underFormerParts(saved.objects, () => {
+    const doc = from >= FIRST_WITH_THE_RETIRED_PINS ? retiredPinContactsAsWires(saved as LegacySchematic) : (saved as LegacySchematic)
+    const legacy = legacyUpgraded(doc)
+    const unplugged = retiredPinsInLegacy(legacy.doc)
+    const frozen = wiresAsSegments(unplugged.doc)
+    return { doc: frozen.doc, notes: [...contactsOfEarlierReleases(doc.objects), ...legacy.notes, ...unplugged.notes, ...frozen.notes], saved: netsAsSaved(doc, from) }
+  })
+}
+
+function upgradedFromBefore(doc: SavedSchematic, from: number): Upgrade {
+  return withLibrary(doc.library, () => {
+    const isLegacy = from < SEGMENTS_VERSION
+    const { doc: drawn, notes, saved } = isLegacy ? upgradedFromLegacy(doc, from) : { doc: doc as Schematic, notes: [], saved: netsAsSaved(doc, from) }
+    const setOut: string[] = []
+    let now = drawn
+    for (const step of isLegacy ? stepsAfterFreezing : segmentSteps.slice(from - SEGMENTS_VERSION)) {
       const next = step(now)
       now = next.doc
       notes.push(...next.notes)
+      setOut.push(...(next.setOut ?? []))
     }
-    return { doc: stamped(inNormalForm(now)), notes }
+    const current = stamped(inNormalForm(now))
+    return { doc: current, notes, rewired: rewiredParts(saved, current, doc.objects), setOut }
   })
 }
 

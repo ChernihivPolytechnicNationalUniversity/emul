@@ -1,0 +1,140 @@
+{
+ "modules-v1.45.1-1040": {
+  "before": 127,
+  "after": 133,
+  "newly": 63,
+  "newlyWired": 36
+ },
+ "modules-v1.48.0-208": {
+  "before": 9,
+  "after": 15,
+  "newly": 12,
+  "newlyWired": 3
+ },
+ "modules-v1.49.0-208": {
+  "before": 9,
+  "after": 15,
+  "newly": 12,
+  "newlyWired": 3
+ },
+ "random-v1.28.0-from-5000": {
+  "before": 16,
+  "after": 16,
+  "newly": 11,
+  "newlyWired": 4
+ },
+ "random-v1.36.0-from-5000": {
+  "before": 21,
+  "after": 24,
+  "newly": 19,
+  "newlyWired": 14
+ },
+ "random-v1.41.0-from-5000": {
+  "before": 27,
+  "after": 21,
+  "newly": 10,
+  "newlyWired": 2
+ },
+ "random-v1.42.0-from-5000": {
+  "before": 25,
+  "after": 22,
+  "newly": 11,
+  "newlyWired": 3
+ },
+ "random-v1.45.0-from-5000": {
+  "before": 25,
+  "after": 22,
+  "newly": 11,
+  "newlyWired": 3
+ },
+ "random-v1.45.1-from-5000": {
+  "before": 25,
+  "after": 22,
+  "newly": 11,
+  "newlyWired": 3
+ },
+ "random-v1.48.0-from-5000": {
+  "before": 35,
+  "after": 34,
+  "newly": 21,
+  "newlyWired": 12
+ },
+ "random-v1.49.0-from-5000": {
+  "before": 35,
+  "after": 34,
+  "newly": 21,
+  "newlyWired": 12
+ },
+ "random-v1.28.0-from-1000": {
+  "before": 32,
+  "after": 32,
+  "newly": 18,
+  "newlyWired": 10
+ },
+ "random-v1.45.1-from-1000": {
+  "before": 50,
+  "after": 57,
+  "newly": 36,
+  "newlyWired": 16
+ },
+ "random-v1.49.0-from-1000": {
+  "before": 41,
+  "after": 42,
+  "newly": 26,
+  "newlyWired": 14
+ },
+ "black-pill-v1.45.1": {
+  "before": 12,
+  "after": 10,
+  "newly": 2,
+  "newlyWired": 2
+ },
+ "black-pill-v1.49.0": {
+  "before": 11,
+  "after": 11,
+  "newly": 6,
+  "newlyWired": 2
+ },
+ "black-pill-v1.54.1": {
+  "before": 12,
+  "after": 11,
+  "newly": 3,
+  "newlyWired": 0
+ },
+ "modules-v1.45.1": {
+  "before": 15,
+  "after": 13,
+  "newly": 5,
+  "newlyWired": 3
+ },
+ "modules-v1.49.0": {
+  "before": 11,
+  "after": 13,
+  "newly": 8,
+  "newlyWired": 4
+ },
+ "random-v1.28.0": {
+  "before": 3,
+  "after": 2,
+  "newly": 2,
+  "newlyWired": 0
+ },
+ "random-v1.45.1": {
+  "before": 8,
+  "after": 8,
+  "newly": 4,
+  "newlyWired": 2
+ },
+ "random-v1.48.0": {
+  "before": 11,
+  "after": 12,
+  "newly": 6,
+  "newlyWired": 3
+ },
+ "random-v1.49.0": {
+  "before": 9,
+  "after": 7,
+  "newly": 4,
+  "newlyWired": 2
+ }
+}

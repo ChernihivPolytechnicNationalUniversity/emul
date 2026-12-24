@@ -439,14 +439,14 @@ const onHalfCell = (p: Point): Point => ({ x: snap(p.x, HALF_CELL), y: snap(p.y,
 
 type Base = { readonly view: WireNets; readonly sheet: WireSheet }
 
-type Shape = { readonly deforms?: true; readonly degrees?: number; readonly wires?: ReadonlySet<string> }
+type Shape = { readonly degrees?: number; readonly wires?: ReadonlySet<string> }
 
 function reshaped(base: Schematic, wiring: Base, ids: ReadonlySet<string>, target: Schematic, point: (at: Point) => Point, newId: NewId, index?: SpatialIndex, shape: Shape = {}): Landed {
   const sheet = wiring.sheet
   const after = new Map(pinsOf(target.objects.filter((o) => ids.has(o.id))).map((p) => [p.key, p] as const))
   const carried = carriedPins(base, ids)
-  const pins = shape.deforms ? carried.filter((p) => !samePoint(after.get(p.key)?.at ?? p.at, p.at)) : shape.degrees === undefined ? carried : pinsThatMove(base, carried, after)
-  const square = !shape.deforms && (shape.degrees === undefined || shape.degrees % 90 === 0)
+  const pins = shape.degrees === undefined ? carried : pinsThatMove(base, carried, after)
+  const square = shape.degrees === undefined || shape.degrees % 90 === 0
   const hanging = hangingChains(sheet, pins)
   const tail = new Map<string, Point>()
   for (const { pin, segments } of hanging) {
@@ -476,11 +476,6 @@ function reshaped(base: Schematic, wiring: Base, ids: ReadonlySet<string>, targe
   const targets = new Map(commit.pins.map((p) => [`${p.at.x},${p.at.y}`, p.key] as const))
   const doc = committed(base, target.objects, commit, newId)
   return auditedLanding(base, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at: ZERO }, touchedBy(commit.edit, ids, false))
-}
-
-export function redrawnWithWires(base: Schematic, target: Schematic, ids: ReadonlySet<string>, newId: NewId): Landed {
-  const pins = pinsOf(base.objects)
-  return reshaped(base, { view: new WireGraph().of(base.wires, pins), sheet: WireSheet.of(base.wires, pins) }, ids, target, (at) => at, newId, undefined, { deforms: true })
 }
 
 export class TurnRun {
