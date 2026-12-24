@@ -2,7 +2,7 @@
 title: "PIC16LF628A"
 description: "Select a voltage reference on the PIC16LF628A, measure it at RA2 and see how the supply and load alter the result."
 part: pic16lf628a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,7 +55,7 @@ Set `VREN` to power the chain and `VROE` to connect it to RA2. Keep bit 2 of `TR
 
 ## In the simulator
 
-Connect VDD to the 3.3 V [power rail](part:supply) and VSS to [ground](part:ground). The 10 kΩ resistor R1 holds MCLR high. Leave **Configuration word** blank to use the internal 4 MHz clock selected by `0x3F38` in the HEX image.
+Connect VDD to the 3.3 V [power rail](part:supply) and VSS to [ground](part:ground). The 10 kΩ resistor R1 holds MCLR high. Leave *Configuration word* blank to use the internal 4 MHz clock selected by `0x3F38` in the HEX image.
 
 εmul calculates the selected fraction of VDD but drives the external circuit through just 100 Ω. At tap 8 in the high range, the physical ladder has about 32 kΩ on either side of the tap. The two paths in parallel give about 16 kΩ of source resistance (DS40044G, Figure 11-1 and D312). A load can therefore pull the real voltage down much further. Microchip calls for a buffer when using VREF externally (§11.5). The supply current model also omits the reference module's own consumption.
 
@@ -64,7 +64,7 @@ Connect VDD to the 3.3 V [power rail](part:supply) and VSS to [ground](part:grou
 <Example id="pic16lf628a-reference" title="Follow the reference as VDD changes">
 Measure RA2 relative to VSS with the 10 MΩ [voltmeter](part:voltmeter) PV1. In `main.asm` the program disables the comparators with `CMCON = 0x07` and selects low-range tap 8 with `VRCON = 0xE8`. The meter reads **1.100 V**.
 
-Change the rail's **Voltage** to 3.0 V and run the circuit again. PV1 now reads about **1.00 V**. The reference tracks the supply because the tap still selects one third of VDD. The rail's **Label** only changes the text on the drawing.
+Change the rail's *Voltage* to 3.0 V and run the circuit again. PV1 now reads about **1.00 V**. The reference tracks the supply because the tap still selects one third of VDD. The rail's *Label* only changes the text on the drawing.
 </Example>
 
 <Example id="pic16lf628a-reference-load" title="How far does a 10 kΩ load pull RA2 down?">

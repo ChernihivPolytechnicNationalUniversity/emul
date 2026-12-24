@@ -2,7 +2,7 @@
 title: "ATmega328P"
 description: "Read a switch with a pull-up, time an LED with Timer1 and measure how Idle mode changes the current drawn by a bare ATmega328P in εmul."
 part: atmega328p
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -78,7 +78,7 @@ Click *Run*. With SW1 closed as shown, press **M** and probe PC0 against GND. Th
 <Example id="atmega328p-timer1" title="Set the blink rate with Timer1">
 This time the LED branch starts at PB1 (pin 15). In *Code*, look for `OCR1A = 31249`. Timer1 divides the CPU clock by eight and counts from 0 through 31,249. On each match the timer toggles its OC1A output and starts the count over. That takes 250 ms at the factory clock speed. Two toggles make one complete cycle.
 
-Probe PB1 in the *Oscilloscope* and measure between rising edges. PA1 reads zero in the low half shown here and about 8.29 mA in the high half. Pause, select DD1, enter `E2` under *Low fuse* and restart. This removes the initial clock division. Timer1 still divides by eight.
+Probe PB1, open *Scope* and measure between rising edges. PA1 reads about 8.29 mA in the high half of the period and zero in the low half. Pause, select DD1, enter `E2` under *Low fuse* and restart. This removes the initial clock division. Timer1 still divides by eight.
 
 | Low fuse | CPU | Period | Blink rate |
 | --- | --- | --- | --- |

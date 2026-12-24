@@ -2,7 +2,7 @@
 title: "PIC16F648A"
 description: "Compare the two program pages and 256 bytes of data EEPROM on a PIC16F648A. Use two voltmeters to read the bit pattern returned to PORTB."
 part: pic16f648a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -51,7 +51,7 @@ The program sets only RB1 and RB6 as outputs. Each meter has a 10 MΩ input, so 
 ## Examples
 
 <Example id="pic16f648a-page-two" title="Call the first word of the second page">
-Go to `org 0x0800` in the listing. The instruction there, `retlw 0x40`, returns with bit 6 set in the working register W. The caller copies W to PORTB. Run the circuit and read **0 V** on PV1 and **5.000 V** on PV2. Replace the returned constant with `0x02` and compile again. The meters exchange readings because the call now returns with bit 1 set.
+Go to `org 0x0800` in the listing. The instruction there, `retlw 0x40`, returns with bit 6 set in the working register W. The caller copies W to PORTB. Run the circuit and read **0 V** on PV1 at RB1 and **5.000 V** on PV2 at RB6. Replace the returned constant with `0x02` and compile again. The meters exchange readings because the call now returns with bit 1 set.
 </Example>
 
 <Example id="pic16f648a-eeprom" title="Read the last byte of data EEPROM">

@@ -2,7 +2,7 @@
 title: "PIC16LF627A"
 description: "Measure how load current changes the PIC16LF627A output voltage at 2.5 V and trace a lost bit through a PORTB read and write."
 part: pic16lf627a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -44,7 +44,7 @@ Reading `PORTB` samples the pins. An instruction such as `bsf PORTB,6` reads the
 
 ## In the simulator
 
-Connect the 2.5 V [power rail](part:supply) to VDD and VSS to [ground](part:ground). R1, a 10 kΩ [resistor](part:resistor), holds MCLR high. Leave **Configuration word** blank to use `0x3F38` from the HEX image. This selects the internal 4 MHz clock and disables brown-out reset.
+Connect the 2.5 V [power rail](part:supply) to VDD and VSS to [ground](part:ground). R1, a 10 kΩ [resistor](part:resistor), holds MCLR high. Leave *Configuration word* blank to use `0x3F38` from the HEX image. This selects the internal 4 MHz clock and disables brown-out reset.
 
 εmul uses about 71 Ω for a PORTB driver in either direction. That estimate comes from the low-output limit of 0.6 V at 8.5 mA. For a high output, DS40044G specifies a separate limit of 0.7 V below VDD at 3 mA. Both limits apply at 4.5 V from −40 to 85 °C (D080 and D090). The readings below illustrate the model at 2.5 V.
 
@@ -64,5 +64,5 @@ RB6 loses 165 mV inside its driver. RB0 loses only 18 mV because the larger resi
 <Example id="pic16lf627a-readback" title="Why setting RB6 clears RB1">
 PV1 reads **0 V** on RB1 even though `main.asm` starts by writing `0x02` to `PORTB`. At that point RB1 is still an input, so R2 holds it low. The next instruction, `bsf PORTB,6`, reads that low level and writes it back along with the new one on bit 6. When `TRISB` becomes `0xBD`, only RB6 goes high. PV2 reads **2.500 V**.
 
-Replace `bsf PORTB,6` with `movlw 0x42` followed by `movwf PORTB`. Assemble the program again and load the new HEX image. Writing both bits directly brings PV1 up to **2.463 V** with the same 4.7 kΩ load.
+Replace `bsf PORTB,6` with `movlw 0x42` followed by `movwf PORTB`. Click *Compile* and run again. Writing both bits directly brings PV1 up to **2.463 V** with the same 4.7 kΩ load.
 </Example>
