@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { GRID, objectPins, type Point } from "@/schematic/geometry"
 import { allDefs } from "@/schematic/registry"
+import { SegmentDrag } from "@/schematic/rubber-band"
 import type { PlacedObject, Schematic } from "@/schematic/types"
 import { wirePins } from "@/schematic/migrate-wires"
 import { drawEndAt, drawnTo, isRefusal, pointerAt, previewOf, startDrawing } from "@/schematic/wire-draw"
 import { wiringOf } from "@/schematic/wire-edits"
 import { WireGraph } from "@/schematic/wires/graph"
-import { contains, type WirePin, type WireSegment } from "@/schematic/wires/segment"
+import { contains, segmentsMeet, type WirePin, type WireSegment } from "@/schematic/wires/segment"
 
 const ORIGIN = 200
 const board = (def: string, more: Partial<PlacedObject> = {}): PlacedObject => ({ id: "U1", def, x: ORIGIN * GRID, y: ORIGIN * GRID, props: { ref: "U1" }, ...more })
@@ -33,6 +34,11 @@ const passedBy = (doc: Schematic, points: readonly Point[]) =>
     .filter(({ point }) => !same(point, points[0]) && !same(point, points[points.length - 1]) && points.slice(1).some((b, i) => contains({ a: points[i], b }, point)))
     .map(({ pin }) => pin.id)
 
+function crossesItself(points: readonly Point[]): boolean {
+  const legs = points.slice(1).map((b, i) => ({ a: points[i], b }))
+  return legs.some((s, i) => legs.slice(i + 2).some((t) => segmentsMeet(s, t)))
+}
+
 const FEWEST_BENDS_ROUND = 3
 const FAIR_DETOUR_CELLS = 4
 
@@ -54,6 +60,23 @@ describe("a wire made to go round taken sockets passes over no free contact besi
     expect.soft(lengthOf(preview.points), "no loop").toBeLessThanOrEqual(span(c(38, 2), c(x, y)) + FAIR_DETOUR_CELLS)
     if (isRefusal(laid)) throw Error(laid.refused)
     expect.soft(laid.wires.filter((w) => w.id.startsWith("drawn")).every((w) => preview.points.some((p) => same(p, w.a)) && preview.points.some((p) => same(p, w.b))), "laid as shown").toBe(true)
+  })
+
+  it.each([
+    { name: "above the header", corners: [[38, 2], [38, 1.5], [39.5, 1.5], [39.5, -6], [46, -6]] },
+    { name: "back over the taken sockets", corners: [[38, 2], [38, 1.5], [39.5, 1.5], [39.5, -6], [30, -6]] },
+    { name: "below the header", corners: [[38, 2], [38, 2.5], [39.5, 2.5], [39.5, 5], [46, 5]] },
+  ])("GND's long run $name dragged to any row nine cells up or down: over no contact, never across itself", ({ corners }) => {
+    const wired: Schematic = { ...doc, wires: [...supplies, ...wire("gnd", ...corners.map(([x, y]) => c(x, y)))] }
+    const faults: string[] = []
+    for (let rows = -9; rows <= 9; rows++) {
+      const { doc: landed } = new SegmentDrag(wired, wiringFor(wired), "gnd3").landed(0, rows * GRID)
+      const run = wiringFor(landed).runs.find(({ points }) => [points[0], points[points.length - 1]].some((p) => same(p, c(38, 2))))
+      const shape = `${rows}: ${JSON.stringify(run && cells(run.points))}`
+      if (!run || passedBy(landed, run.points).length) faults.push(`${shape} over ${run && passedBy(landed, run.points)}`)
+      if (run && crossesItself(run.points)) faults.push(`${shape} across itself`)
+    }
+    expect(faults).toEqual([])
   })
 
   it("with a wire in every 5V socket and across the lanes the way out is still offered", () => {
