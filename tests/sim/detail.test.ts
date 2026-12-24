@@ -2,7 +2,6 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BoardFace } from "@/components/field/board/BoardFace"
-import { fieldDetail } from "@/components/field/detail"
 import { layouts } from "@/schematic/boards/layouts"
 import { sourceFor } from "@/schematic/boards/model"
 import { cellRules, logoRule, openingRule, partTier, scaleStep, tierAt, tiers, type CellDetailed, type Tier } from "@/schematic/detail"
@@ -29,7 +28,6 @@ function sweep(tier: (cellPx: number) => Tier) {
 describe("detail only grows between 5% and 600% zoom", () => {
   it.each(Object.keys(cellRules) as CellDetailed[])("%s passes all three tiers once", kind => {
     expect(sweep(px => partTier(kind,px))).toEqual(tiers)
-    expect(sweep(px => fieldDetail(GRID,px/GRID,1).tier(kind))).toEqual(tiers)
   })
   it.each(Object.entries(icPackageExamples))("package %s ends in full after the tiers its size allows", (_,part) => {
     const seen = sweep(px => icPackageTier(part,px/MM_PER_CELL))

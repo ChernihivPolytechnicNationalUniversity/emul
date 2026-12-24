@@ -5,6 +5,7 @@ import { minTargetPx, onGrip, slideContact, slideFollow, slideHeld, slideKey, sl
 import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { PartLabel } from "./PartLabel"
 import { caseInput } from "./case-input"
+import { usePageStill } from "./turn-input"
 
 type Props = SlideCase & {
   name: string
@@ -51,19 +52,13 @@ export function SlideSwitch({ name, value, names = slideStops, tier, angle = 0, 
   const hitHeight = Math.max(part.height, minHitSize)
   const turn = angle + viewRotation
   const last = part.positions - 1
-  const root = useRef<SVGGElement>(null)
   const knob = useRef<SVGGElement>(null)
   const press = useRef<Press | null>(null)
   const [heading, head] = useState<SlideHeading>(1)
   const [held, hold] = useState<number | null>(null)
   const live = !!onChange
+  const root = usePageStill<SVGGElement>(live)
   useEffect(() => () => press.current?.release.abort(), [])
-  useEffect(() => {
-    if (!live) return
-    const keepPageStill = new AbortController()
-    root.current?.addEventListener("touchstart", event => event.preventDefault(), { passive: false, signal: keepPageStill.signal })
-    return () => keepPageStill.abort()
-  }, [live])
 
   function move(next: number, from = value) {
     if (next === from) return

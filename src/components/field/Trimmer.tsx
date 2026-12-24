@@ -4,7 +4,7 @@ import { partLayout, type PartLabelSpec } from "@/schematic/part-label"
 import { trimmerAngle, trimmerPackages, trimmerShapes, trimmerValue, type TrimmerPackage } from "@/schematic/trimmer"
 import { PartLabel } from "./PartLabel"
 import { PartShapes } from "./PartShapes"
-import { useTurn } from "./turn-input"
+import { takePointer, usePageStill, useTurn } from "./turn-input"
 
 type Props = {
   name: string
@@ -23,6 +23,7 @@ const keySteps: Record<string, number> = {
 }
 
 export function Trimmer({ name, package: form, value, tier, angle = 0, label, minHitSize = 0, onChange }: Props) {
+  const root = usePageStill<SVGGElement>(!!onChange)
   const requested = useRef(value)
   useEffect(() => {
     if (Math.round(requested.current) !== value) requested.current = value
@@ -39,16 +40,12 @@ export function Trimmer({ name, package: form, value, tier, angle = 0, label, mi
   const { print } = partLayout(width, height, angle, tier === "full" ? label : undefined)
   const hitWidth = Math.max(width, minHitSize), hitHeight = Math.max(height, minHitSize)
   return <>
-    <g data-trimmer={form} data-tier={tier} data-value={value} transform={`rotate(${angle})`} aria-label={name}
+    <g ref={root} data-trimmer={form} data-tier={tier} data-value={value} transform={`rotate(${angle})`} aria-label={name}
       {...onChange ? {
         role: "slider", tabIndex: 0, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": value, "aria-valuetext": `${value}%`,
         className: "momentary-control cursor-pointer touch-none select-none",
         onPointerDown(event) {
-          if (event.button !== 0 || !event.isPrimary) return
-          event.stopPropagation()
-          event.currentTarget.dataset.pointerFocus = ""
-          event.currentTarget.setPointerCapture(event.pointerId)
-          turn.begin(event)
+          if (takePointer(event)) turn.begin(event)
         },
         onPointerMove: turn.move, onPointerUp: turn.end, onPointerCancel: turn.end, onLostPointerCapture: turn.end,
         onBlur(event) {
