@@ -23,6 +23,7 @@ type Kind = Placement["kind"]
 type Press = { name: string; at: Point; back: Point; held?: true; unseen?: true }
 type Presses<K extends Kind> = (part: Placement & { kind: K }, def: ComponentDef) => Press[]
 
+const CLEAR_OF_PINS = 0.4
 const CENTRE: Point = { x: 0, y: 0 }
 const toggles = (): Press[] => [{ name: "toggles", at: CENTRE, back: CENTRE }]
 const springs = (): Press[] => [{ name: "presses and lets go", at: CENTRE, back: CENTRE, held: true }]
@@ -33,14 +34,20 @@ const operations: { [K in Kind]: Presses<K> | null } = {
   Jumper: (part, def) => {
     const { choices, independent } = jumperPatterns[part.pattern]
     const { posts } = jumperLayout(part.pattern, [])
-    const middle = (choice: number) => {
-      const [a, b] = choices[choice - 1].map((post) => posts[post - 1])
-      return onPart(part, (a.x + b.x) / 2, (a.y + b.y) / 2)
+    const alone = (post: number) => choices.filter((pair) => (pair as readonly number[]).includes(post)).length === 1
+    const aim = (choice: number) => {
+      const [a, b] = choices[choice - 1]
+      const [from, to] = [posts[a - 1], posts[b - 1]]
+      const shared = alone(a) !== alone(b)
+      const along = !shared ? 0.5 : alone(a) ? CLEAR_OF_PINS : 1 - CLEAR_OF_PINS
+      const across = shared ? CLEAR_OF_PINS : 0
+      const [dx, dy] = [to.x - from.x, to.y - from.y]
+      return onPart(part, from.x + dx * along - dy * across, from.y + dy * along + dx * across)
     }
     const fitted = capsOf(Number(readControl(part, def, {})))
     return choices.map((pair, i) => {
       const displaced = fitted.includes(i + 1) ? undefined : fitted.find((other) => !independent || choices[other - 1].some((post) => (pair as readonly number[]).includes(post)))
-      return { name: `posts ${pair.join("–")}`, at: middle(i + 1), back: middle(displaced ?? i + 1) }
+      return { name: `posts ${pair.join("–")}`, at: aim(i + 1), back: aim(displaced ?? i + 1) }
     })
   },
   SlideSwitch: (part, def) => {
