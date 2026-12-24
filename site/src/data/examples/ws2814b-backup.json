@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "led",
+  "resistor",
+  "weact-blackpill-f411",
+  "ws2814b"
+ ]
+}

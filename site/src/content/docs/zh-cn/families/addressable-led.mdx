@@ -1,0 +1,15 @@
+---
+title: "可寻址 LED"
+description: "按供电电压、引脚和颜色数据格式选择灯珠。在 εmul 中追踪从 DIN 到 DOUT 的数据，比较 RGB 和 RGBW 的帧格式。"
+family: addressable-led
+---
+
+import Family from "~/components/Family.astro"
+
+第一次尝试级联时，可以用两颗 [WS2812B](part:ws2812b)。把第一颗的 DOUT 接到第二颗的 DIN，发送六个字节。第一颗取走前三个字节，分别设置绿、红、蓝三色的亮度，再把后三个字节传给第二颗。
+
+**要模拟手头的灯带？** 先核对电源和封装。[四脚 WS2812](part:ws2812) 和[六脚 WS2812](part:ws2812-6pin) 的电源接法不同。[WS2815B](part:ws2815b) 采用 12 V 供电，还有第二个数据输入端。
+
+**需要独立的白光通道？** 在 εmul 中，[SK6812RGBW](part:sk6812rgbw) 每颗接收四个字节，顺序为绿、红、蓝、白。如果仍按每颗三个字节发送，原本发给第二颗的第一个字节就会变成第一颗的白光亮度。
+
+<Family id="addressable-led" />

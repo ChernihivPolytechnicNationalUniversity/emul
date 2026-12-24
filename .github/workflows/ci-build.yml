@@ -147,6 +147,9 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          # The docs test reads the last commit for each component.
+          fetch-depth: 0
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24.x"
@@ -202,8 +205,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
-  docs:
-    name: Docs
+  evidence:
+    name: Component evidence
     needs: changes
     if: needs.changes.outputs.code == 'false'
     runs-on: ubuntu-latest
@@ -218,9 +221,39 @@ jobs:
       - run: pnpm exec vitest run --project sim tests/sim/part-standard.test.ts
       - run: pnpm exec vitest run --project storybook-docs tests/storybook/evidence.test.ts
 
+  docs:
+    name: Docs site
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: sh scripts/model-dates.sh
+      - run: pnpm --filter emul-site build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:docs-links
+      - run: pnpm test:docs-tables
+      - run: |
+          html="$RUNNER_TEMP/html"
+          mkdir -p "$html" && cp -r site/dist "$html/docs" && cp public/robots.txt public/llms.txt "$html/"
+          echo app > "$html/index.html" && echo missing > "$html/404.html"
+          docker run -d --name web -p 8080:8080 -v "$PWD/nginx.conf:/etc/nginx/nginx.conf:ro" -v "$PWD/security-headers.conf:/etc/nginx/security-headers.conf:ro" -v "$html:/usr/share/nginx/html:ro" alpine:3.21 sh -c "apk add --no-cache nginx nginx-mod-http-brotli >/dev/null && nginx -g 'daemon off;'"
+          for i in $(seq 60); do curl -sf -o /dev/null http://localhost:8080/ && break; sleep 1; done
+      - run: sh scripts/docs-smoke.sh http://localhost:8080
+      - if: failure()
+        run: docker logs web
+
   tests:
     name: Tests
-    needs: [changes, docs, firmware, toolchains, shard, storybook]
+    needs: [changes, evidence, firmware, toolchains, shard, storybook, docs]
     if: always()
     runs-on: ubuntu-latest
     steps:

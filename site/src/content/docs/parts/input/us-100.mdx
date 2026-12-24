@@ -1,0 +1,116 @@
+---
+title: "US-100 ultrasonic sensor"
+description: "The US-100 ultrasonic range finder in εmul: a temperature-compensated ECHO pulse, the 5 µs trigger, the UART mode behind the jumper, and where the model and the datasheets differ."
+part: us-100
+verified: 2026-12-19
+notParts: [ground, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="us-100" />
+
+The US-100 is an ultrasonic range finder like the [HC-SR04](part:hc-sr04), with three differences that matter on a bench. It runs from 2.4 V, so it fits both 3.3 V and 5 V boards; it corrects for the temperature of the air by itself, so its ECHO pulse does not drift with the weather; and a jumper turns it from a trigger-and-echo sensor into a serial one that answers in bytes. In εmul you place an obstacle at a distance in the inspector, set the air temperature, and choose the mode.
+
+## Pinout
+
+<Pinout id="us-100" notes={{
+  VCC: "Supply, 2.4–5.5 V. Below 2.4 V the module does nothing. About 2 mA idle, 15 mA while measuring.",
+  "Trig/TX": "Pulse mode: trigger, a high pulse of 5 µs or more. UART mode: the sensor's RX, 9600 baud.",
+  "Echo/RX": "Pulse mode: high for 58.82 µs per cm, 450 µs after TRIG falls. UART mode: the sensor's TX.",
+  GND: "Ground. The two GND pins are tied together on the module: use either one.",
+}} />
+
+## How it works
+
+Two ultrasonic transducers sit on the front of the board: one sends a burst of 40 kHz sound, one listens for the echo. The sound goes out and comes back, so the time $t$ it takes is twice the distance $d$ divided by the speed of sound $c$:
+
+$$
+d = \frac{c \cdot t}{2}
+$$
+
+The speed of sound depends on the air temperature. The e-Gizmo datasheet gives, for dry air,
+
+$$
+c = 331.4 + 0.6\,T\ \text{m/s}
+$$
+
+with $T$ in degrees Celsius. A plain module such as the HC-SR04 reports only the time, and the program has to guess $c$; in cold air the sound is slower, so the echo is longer and the program reads a distance that is too far. The US-100 measures the temperature itself and corrects for it, and the datasheet then reduces the formula to a constant: the distance in metres is the pulse width in seconds times 165.7, which is $331.4 / 2$, the speed of sound at 0 °C halved. That is about 60 µs of ECHO per centimetre, whatever the air.
+
+In pulse mode a measurement is a short exchange. The program raises TRIG for at least 5 µs and lowers it; the module sends its burst and raises ECHO, which stays high for the round-trip time. The program times the pulse with a timer in capture mode or a function like `pulseIn`. When nothing is heard, ECHO stays high for a long time, and the datasheet says that a pulse longer than 60 ms means "out of range". That fixes how fast you may trigger: the next TRIG must come after ECHO has fallen, so with nothing in front of the sensor the period has to be longer than about 66.5 ms in εmul. The e-Gizmo demo sketch simply waits 50 ms after each reading.
+
+The supply also sets the logic level. e-Gizmo advises powering the module from the same supply as the host controller, so a 3.3 V board such as the [WeAct Black Pill](part:weact-blackpill-f411) powers it from 3.3 V and gets 3.3 V on ECHO; in εmul ECHO swings between ground and the module's own VCC.
+
+With the jumper on, TRIG and ECHO become a serial port. At 9600 baud the host sends one byte: 0x55 asks for the distance and the module answers with two bytes, the distance in millimetres; 0x50 asks for the temperature and the module answers with one byte. The mode suits a computer with a USB-serial adapter, or any host that cannot time the short pulses of pulse mode.
+
+## In the simulator
+
+The module is a supply with its current draw, two digital pins and a timing machine. Select it in the schematic to set what it "sees":
+
+| Control | Default | What it does |
+| --- | --- | --- |
+| Obstacle in range | on | Off: the sensor hears no echo |
+| Distance | 100 cm | 2–450 cm, also while running |
+| Air temperature | 20 °C | −20 to 40 °C |
+| Mode jumper | Off · GPIO | On · UART 9600: serial mode |
+
+The inspector also shows the sound speed, the compensated width per centimetre, the ECHO width for the current setting, the supply voltage, the number of measurements and, in pulse mode, the length of the last TRIG and counts of ignored triggers. In UART mode it shows the number of commands received.
+
+- **Trigger.** TRIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when TRIG falls after a pulse of at least 5 µs. A shorter pulse is ignored and counted as *Short TRIG*. A trigger that arrives while ECHO is still high is ignored too and counted as *While busy*.
+- **Echo.** ECHO rises 450 µs after TRIG falls and stays high for 58.82 µs per cm: 118 µs at 2 cm, 5882 µs at 100 cm, 26.47 ms at 450 cm. The air temperature does not change it. ECHO is low between measurements.
+- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 66 ms, whatever the distance.
+- **UART mode.** TRIG becomes the module's receiver and ECHO its transmitter, 9600 baud, 8 data bits, no parity, one stop bit; ECHO idles high. The byte 0x55 is answered with the distance in millimetres, high byte first: 100 cm gives `03 e8`. The byte 0x50 is answered with one byte, the air temperature plus 45: 20 °C gives `41`. The reply starts after the time a pulse measurement would have taken.
+- **Supply.** The module needs 2.4 V or more; below that it does nothing and the inspector shows it as off. It draws 2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens.
+
+### Model and datasheets
+
+| Property | εmul | e-Gizmo | Adafruit |
+| --- | --- | --- | --- |
+| Supply | 2.4–5.5 V | 3–5 V | 2.4–5.5 V |
+| Trigger pulse | 5 µs or more | 5 µs or more | not given |
+| ECHO width | 58.82 µs/cm | 60.35 µs/cm | not given |
+| No echo | 66 ms | over 60 ms | not given |
+| Range | 2–450 cm | 2–350 cm | 2–450 cm |
+| Current | 2 mA idle | 3.5 mA typical | 2 mA |
+| Delay to ECHO | 450 µs | not given | not given |
+| Serial mode | 9600 baud | not given | 9600 baud |
+
+Where they disagree or say nothing:
+
+- **The width per centimetre.** The e-Gizmo formula, 165.7 m per second of pulse, is 60.35 µs per cm, and its scope pictures agree: 5.68 ms for an object a little under a metre away. εmul uses 58.82 µs per cm, which is $2 / 340\ \text{m/s}$. A program written against the datasheet constant reads 97.5 cm for an obstacle set to 100 cm. Which constant the real module uses is not settled by the documents.
+- **No echo.** The datasheet only says that a pulse over 60 ms means out of range. The 66 ms is the model's own choice.
+- **Delay.** No US-100 document gives the time from TRIG to ECHO. The 450 µs is the HC-SR04's.
+- **Range.** e-Gizmo lists 2–350 cm in its features and "up to 4.5 meters" in its text; Adafruit says 2–450 cm. εmul clamps at 450 cm.
+- **Supply and current.** e-Gizmo gives 3–5 V and 3.5 mA, Adafruit 2.4–5.5 V and 2 mA. εmul follows Adafruit. The 15 mA while measuring comes from the HC-SR04; no US-100 document gives a working current.
+- **Serial mode.** Adafruit gives the jumper, 9600 baud, the bytes 0x55 and 0x50, and says the temperature comes back "in degrees C". None of the listed documents gives the offset of 45, the 8N1 frame, the byte order or the reply time; these are the model's choices.
+- **Trigger spacing.** No US-100 document gives a minimum period. εmul only refuses a trigger while ECHO is high.
+- **Supply limit.** No document gives an absolute maximum. The 7 V limit is a choice of the model, 1.5 V above the 5.5 V upper supply limit.
+- **Not modelled.** The beam that spreads at more than 15° and sees neighbouring objects, the shape of the target, humidity: the obstacle is a point at the set distance. The log of a serial terminal may also show one stray `ff` at power-up, before the first command.
+
+## Examples
+
+<Example id="us-100-echo-width" title="A 6 µs trigger and a 200 cm echo">
+A 5 V [DC source](part:dc-source) powers U1. A [pulse source](part:pulse-source), G2, stands in for the microcontroller: 5 V for 6 µs on TRIG, ten times a second. The obstacle is set to 200 cm in the inspector. ECHO goes to channel CH1 of a [logic analyser](part:logic-analyser-8ch), and the Logic tab under the field draws it: the screen spans 50 ms, with a vertical line every 5 ms. The ECHO pulse is a little under two and a half divisions wide, 11.76 ms, which is 200 cm times 58.82 µs per cm; it starts 450 µs after TRIG falls, too little to see at this scale. A 6 µs trigger would be ignored by an HC-SR04, which needs 10 µs, but the US-100 starts from 5 µs. Set G2 to 4 µs and the line stays flat while *Short TRIG* counts in the inspector.
+
+$$
+t = 200\ \text{cm} \cdot 58.82\ \mu\text{s/cm} \approx 11.76\ \text{ms}
+$$
+</Example>
+
+<Example id="us-100-temperature" title="Cold air stretches the HC-SR04 echo, not the US-100's">
+One pulse source and one DC source drive two sensors: the US-100 (U1, on the right) and an HC-SR04 (U2, on the left). Both obstacles are at 100 cm and the air is set to −20 °C on both. The Logic tab spans 10 ms with a line every millisecond: CH1 shows the ECHO of U2, CH5 the ECHO of U1. The two pulses start together, but U1's falls after 5.88 ms and U2's after 6.26 ms. Cold air slows the sound, and only the HC-SR04 lets that show in its pulse. A program that divides the width by 58.82 reads 100 cm from U1 and 106 cm from U2. Move the Air temperature slider of each module: U1's pulse never changes, U2's shrinks to 5.63 ms at 40 °C.
+
+$$
+t_{\text{HC-SR04}} = \frac{2 \cdot 1\ \text{m}}{331.5 - 12\ \text{m/s}} \approx 6.26\ \text{ms}
+$$
+</Example>
+
+<Example id="us-100-no-echo" title="Nothing in range: 66 ms, and a period to match">
+The circuit of the first example with *Obstacle in range* switched off in the inspector, and the Logic tab set to 100 ms across the screen, a line every 10 ms. The sensor hears nothing, so after the usual 450 µs it raises ECHO for 66 ms, about six and a half divisions, whatever the distance is set to. Even the farthest obstacle, 450 cm, gives only 26.5 ms, so a pulse over 60 ms can be taken as "nothing found", as the datasheet says. The trigger period matters here: at 10 Hz ECHO has fallen long before the next trigger. Set G2 to 20 Hz, a period of 50 ms, and every second trigger arrives while ECHO is high: the module ignores it, the inspector counts *While busy*, and ECHO pulses come only every 100 ms.
+</Example>
+
+<Example id="us-100-uart-distance" title="UART mode: the distance comes back as bytes">
+The jumper is on: the *Mode jumper* field of U1 reads On · UART 9600, and the obstacle is at 100 cm. A [serial terminal](part:serial-terminal) at 9600 baud stands in for the host: its TX goes to Trig/TX, its RX to Echo/RX, and the module is powered from the 5 V DC source. In the Computer tab the send bar is set to Hex and to no line ending. Sending 55 is answered about 7 ms later by `03 e8`, which is 1000 mm; sending 50 is answered by `41`, which is 65, the air temperature of 20 °C plus 45. Change the distance or the air temperature in the inspector and send again: 200 cm gives `07 d0`. The first log line of a run may be a stray `ff`; clear the log before you send.
+</Example>

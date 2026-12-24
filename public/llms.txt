@@ -1,0 +1,9 @@
+# εmul
+
+> εmul runs real firmware on real circuits in the browser: STM32, Arduino and PIC firmware with live circuits, an open-source (Apache-2.0) alternative to Proteus.
+
+- [Simulator](https://emul.digituni.org/): runs in the browser, no install.
+- [Documentation](https://emul.digituni.org/docs/): how to use εmul and every simulated part with pinout, behaviour, model limits and example circuits.
+- [Docs index for LLMs](https://emul.digituni.org/docs/llms.txt)
+- [All docs as one Markdown file](https://emul.digituni.org/docs/llms-full.txt)
+- [Source code](https://github.com/ChernihivPolytechnicNationalUniversity/emul)

@@ -1,0 +1,68 @@
+---
+title: "WS2815B"
+description: "Drive a 12 V WS2815B with 3.3 V data in εmul. Compare the RGB and RGBW versions and trace the backup signal past a failed pixel."
+part: ws2815b
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2815b" />
+
+The WS2815B is a 12 V addressable [LED](part:led) with two data inputs. If one pixel stops sending data, the next can still pick up its own colour through a second wire. The RGBW version adds a separate white channel.
+
+## Pinout
+
+<Pinout id="ws2815b" notes={{
+  DIN: "Main input from the board or the preceding DOUT. RGB pin 4 (DIN1), RGBW pin 3 (DI).",
+  BIN: "Backup input. Tie the first BIN to GND in εmul. RGB pin 6 (DIN2), RGBW pin 2 (BI).",
+  DOUT: "Data output (DO) to the next DIN. Leave open on the last pixel. RGB pin 3, RGBW pin 6.",
+  VDD: "12 V supply in εmul. RGB pin 2, RGBW pin 4. Leave the NC pad open (RGB pin 1, RGBW pin 5).",
+  GND: "Common return for the board and the 12 V source. RGB pin 5, RGBW pin 1.",
+}} />
+
+## How it works
+
+Send one colour word for each pixel, starting with the one nearest the board. Each pixel keeps the first word it receives on DIN, reshapes the remaining pulses and sends them through DOUT. The bytes set **green, red and blue** in that order. On the RGBW version, send a fourth byte for white even when white is off. Each byte travels most significant bit first.
+
+The duration of the high pulse distinguishes a zero from a one. Allow at least 1.25 µs for the whole bit, including the low interval. After the last bit, hold the line low for more than 280 µs to display the frame.
+
+| Bit | High | Low |
+| --- | --- | --- |
+| 0 | 220–380 ns | 900–5000 ns |
+| 1 | 580–840 ns | 600–5000 ns |
+
+## In the simulator
+
+Choose the version under *Properties → Part*. Both models need 9.5–13.5 V on VDD. **Never pull DIN or BIN up to 12 V.** The maximum data input voltage in εmul is 5.7 V. Each byte controls the duty cycle of one channel by pulse-width modulation (PWM), from `00` (off) to `ff` (fully on).
+
+| Part | Word | Minimum high | PWM in εmul |
+| --- | --- | --- | --- |
+| WS2815B-V1 | 24 bits, GRB | 2.7 V | 4 kHz |
+| WS2815B-RGBW-V1 | 32 bits, GRBW | 3.0 V | 2 kHz |
+
+Connect each subsequent BIN to the preceding pixel’s **DIN**. This branch carries one extra word. If DIN stays silent while BIN receives two words, εmul selects BIN until power is removed. The pixel misses that frame. On the next frame it skips the failed pixel’s word and keeps its own.
+
+### Model and datasheets
+
+The [RGB datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2815b-v1-v1.pdf#page=2) names DIN2 but leaves its wiring and switchover unspecified. Its first page mentions both 2 and 4 kHz. The [RGBW datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2815b-rgbw-v1-1.0.pdf#page=3) gives 4 kHz on page 1. Its pin table says 5 V, yet the ratings below give 9.5–13.5 V. εmul follows the 12 V circuit on page 5, which also shows the backup wiring. Check the exact part before powering hardware.
+
+**Timing.** εmul checks high and low times separately. A zero with 250 ns high and 937.5 ns low passes both checks, even though the total of 1.1875 µs is too short. Both examples use 312.5 ns high for zero, bringing the total to 1.25 µs.
+
+**Current.** Under *LEDs → Supply*, εmul adds 12 mA per fully lit channel to 2 mA at idle. The RGB sheet specifies less than 2 mA at idle. At full RGB white the model gives 38 mA, about 0.46 W at 12 V. That exceeds the RGB sheet’s 0.18 W upper limit on page 2. Use the simulated current to compare patterns and check the physical device’s power rating separately.
+
+## Examples
+
+<Example id="ws2815b-blue" title="How can a 3.3 V pin drive a 12 V pixel?">
+Trace the red wire from the 12 V [DC source](part:dc-source) to VDD. Join the source’s negative terminal to GND and BIN on the pixel and to G on the [WeAct Black Pill F411](part:weact-blackpill-f411). This common [ground](part:ground) gives the board and pixel the same reference for the pulses from A8 to DIN.
+
+Run the circuit and select the blue pixel. Under *LEDs*, *Input* shows a 3.30 V high, above the 2.70 V threshold. The last byte of `G 00 R 00 B ff` turns blue fully on. *Supply* reads 14 mA for the controller and one active channel.
+</Example>
+
+<Example id="ws2815b-backup" title="How does white reach LED2 past a dead LED1?">
+Use two RGBW pixels. Connect LED1’s DOUT to LED2’s DIN and set *Chip* on LED1 to *Dead (no output)*. A8 repeatedly sends `00 00 ff 00` for blue followed by `00 00 00 ff` for white. Follow the lower branch from A8 to BIN on LED2. Where it crosses the return wire without a dot, the wires are separate.
+
+White is hard to see on the light background. Compare the two *Frames* readings. LED1 has accepted no frames, yet LED2 shows *BIN* and `last 32 bits`. It skipped the blue word. The `W ff` byte and 14 mA reading confirm that only the white channel is on. Set LED1 back to *Working* and restart. LED1 now lights blue and LED2 receives the same white word on DIN.
+</Example>

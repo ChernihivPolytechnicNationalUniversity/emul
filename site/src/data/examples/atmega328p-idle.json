@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ammeter",
+  "atmega328p",
+  "ground",
+  "supply",
+  "voltmeter"
+ ]
+}

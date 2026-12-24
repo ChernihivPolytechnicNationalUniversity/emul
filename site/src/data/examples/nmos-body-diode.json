@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "nmos",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

@@ -179,8 +179,11 @@ export const BASIC_RECORDS: Record<string, NoDatasheet> = {
   "serial-terminal": {
     basis: "tool",
     none: "A tool of the simulator, the PC end of a USB-serial cable: not a part one buys.",
-    modelled: [{ what: "UART 8N1 at chosen baud" }, { what: "Both directions" }],
-    notModelled: [{ what: "Framing other than 8N1" }, { what: "Hardware flow control (RTS/CTS)" }],
+    modelled: [
+      { what: "Selectable UART baud and framing", test: "tests/sim/uart-frame.test.ts" },
+      { what: "Two-way communication and loopback", test: "tests/sim/uart-links.test.ts" },
+    ],
+    notModelled: [{ what: "Hardware flow control (RTS/CTS)" }],
   },
   voltmeter: {
     basis: "tool",

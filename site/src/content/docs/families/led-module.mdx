@@ -1,0 +1,17 @@
+---
+title: "LED strip / ring / matrix"
+description: "Find pixel 0 on an eight-pixel stick, a ring or an 8×8 matrix. Compare the layouts and choose a module for your first pattern in εmul."
+family: led-module
+---
+
+import Family from "~/components/Family.astro"
+
+A single stream of colour values can draw a level bar, a clock face or a smile. The difference is where the module puts the next pixel. In εmul, count from **0** in the *LEDs* section of the inspector.
+
+- The [eight-pixel stick](part:led-stick-8) starts at the left. Fill it from the DIN end to show a level.
+- On the rings, start at the top and count clockwise. Choose [12 pixels](part:led-ring-12) for a clock, [16](part:led-ring-16) for a pattern that repeats every four pixels or [24](part:led-ring-24) for steps of 15 degrees.
+- On the [8×8 matrix](part:led-matrix-8x8), pixel 7 ends the top row. Pixel 8 starts the next row on the left.
+
+These positions describe the symbols as placed in εmul. For the examples, choose **WS2812B-V5** under *Part*. The [WS2812B](part:ws2812b) page explains why the revision matters when the board sends 3.3 V data.
+
+<Family id="led-module" />

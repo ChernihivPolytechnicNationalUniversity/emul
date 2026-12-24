@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ac-source",
+  "ammeter",
+  "ground",
+  "resistor",
+  "transformer",
+  "voltmeter"
+ ]
+}

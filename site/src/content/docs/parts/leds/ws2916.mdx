@@ -1,0 +1,66 @@
+---
+title: "WS2916"
+description: "Mix red and blue on a WS2916A in εmul. Read the 16-bit GRB levels, change the current gain and check the colour and supply current in the inspector."
+part: ws2916
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2916" />
+
+The WS2916 combines an RGB [LED](part:led) and a controller in one package. Each colour has two controls. The **level** sets how long the channel stays on during each cycle. The **gain** sets how much current flows while it is on.
+
+## Pinout
+
+<Pinout id="ws2916" notes={{
+  DI: "Pin 4. Main data input from the board or the previous pixel's DO. The inspector calls it DIN.",
+  BI: "Pin 6. Backup input from the previous BO. Connect the first pixel's BI to GND.",
+  DO: "Pin 3. Main data output to the next pixel's DI.",
+  BO: "Pin 1. Backup output to the next pixel's BI. It repeats the incoming data.",
+  VDD: "Pin 2. Power for the controller and all three colours. Both datasheets label this pin VCC.",
+  GND: "Pin 5. Common return for power and data. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+Each pixel takes one 48-bit colour word and passes the remaining words down the chain. Send **green, red, blue** (GRB), 16 bits each, most significant bit first. A longer high pulse represents a one. On the WS2916A, a zero stays high for 200–380 ns and a one for 540–1000 ns. Allow at least 1.25 µs per bit. After the last bit, hold DI low for more than 280 µs to display the frame.
+
+The controller uses pulse-width modulation (PWM). Read each level as four hexadecimal digits. A level of `0000` keeps a channel off, `8000` turns it on for about half of each cycle and `ffff` keeps it on throughout. The separate gain word holds three 5-bit codes in GRB order, then a check bit that can be zero or one. Gain zero cuts the current even at level `ffff`.
+
+## In the simulator
+
+Choose the revision under *Properties → Part*. Both use an input high threshold of $0.55 V_{\mathrm{DD}}$, or 2.75 V at 5 V. Compare the measured high with *VIH* under *LEDs → Input*.
+
+| Model | VDD | PWM | Full current per channel |
+| --- | --- | --- | --- |
+| WS2916A (default) | 3.7–5.3 V | 10 kHz | 16.5 mA |
+| WS2916B | 3.3–5.5 V | 4 kHz | 9 mA |
+
+*Supply* shows the average current. For each channel, εmul multiplies the full current by the fraction of the cycle it is on and the gain as a fraction of 31. It adds the three results and the idle current, 0.6 mA for A or 1 µA for B.
+
+### Model and datasheets
+
+On page 5, the [WS2916A](https://www.world-semi.com/downloads/datasheets/en/ws2916a-2.1.pdf#page=5) and [WS2916B](https://www.world-semi.com/downloads/datasheets/en/ws2916b-v1.pdf#page=5) sheets show both words but leave the gain word out of the frame diagram. **εmul puts one 16-bit gain word at the start of the frame.** Every pixel reads it and passes it on through DO.
+
+Page 3 gives typical currents of 16 mA for A and 9 mA for B with the three outputs added together. εmul applies the full gain values on page 6 to each channel separately. For B, the model uses the maximum idle current of 1 µA, treats the uneven gain steps as linear and omits the internal gamma correction. It uses the 4 kHz figure from the feature list on page 1, where the introduction also mentions 10 kHz.
+
+In a chain, the simulated DO sends the header immediately, then stays low while the pixel takes its own 48 bits. At 1.25 µs per bit that adds 60 µs of silence. With a zero check bit, the second pixel can flag *T0L long* even when the first sees correct timing. Setting *Chip* to *Dead (no output)* stops both DO and BO, so the next pixel loses the backup signal too.
+
+## Examples
+
+<Example id="ws2916-levels" title="Mix half red with full blue">
+Connect 5V on the [WeAct Black Pill F411](part:weact-blackpill-f411) to VDD, G to both GND and BI, and A8 to DI. For each 1.25 µs bit, A8 stays high for 312.5 ns for a zero or 625 ns for a one.
+
+The program sends `ff fe 00 00 80 00 ff ff`. The first two bytes set all three gains to 31. Select LED1 and look under *Frames*. Of the 64 bits received, the 16 passed on are the gain header.
+
+Read the remaining bytes as `G 0000 R 8000 B ffff`. Green stays off. Red contributes about 8.25 mA on average and blue adds 16.5 mA. Their light mixes to violet. With the controller's 0.6 mA included, *Supply* reads 25.350 mA.
+</Example>
+
+<Example id="ws2916-gain" title="Why does blue disappear with B still at ffff?">
+Keep the wiring and the last six bytes unchanged. Only the second byte changes from `fe` to `c0`. Group the header bits by colour and check bit. The first frame starts with `11111 11111 11111 0` and the new one with `11111 11111 00000 0`.
+
+Look at blue on the *gain* line. Its code has fallen from 31 to zero, so no blue current flows even though the colour word still requests full duty. LED1 now glows red. Subtract the new *Supply* reading of 8.850 mA from 25.350 mA. The missing 16.5 mA is exactly one full channel.
+</Example>

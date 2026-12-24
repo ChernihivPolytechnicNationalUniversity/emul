@@ -1,0 +1,112 @@
+---
+title: "Arduino Nano"
+description: "Measure the Arduino Nano’s USB and VIN rails, compare A6 and A7, test SPI and follow two gallery sketches from a dimmer to a digital thermometer in εmul."
+part: arduino-nano
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="arduino-nano" />
+
+The Arduino Nano fits a 16 MHz ATmega328P, a USB serial bridge and a regulator across a breadboard. Its 32-pin VQFN chip has the same two extra analog inputs as the [TQFP-32 version](part:atmega328p-au). The [28-pin version](part:atmega328p) lacks A6 and A7. On the Nano you can use those two inputs for measurements and keep the other six analog pins free for digital signals.
+
+## Pinout
+
+<Pinout id="arduino-nano" notes={{
+  "TX": "Simulated USB serial output to a terminal's RX input.",
+  "RX": "Simulated USB serial input from a terminal's TX output.",
+  "TX1": "D1. USART transmit output, also connected to the FT232RL through 1 kΩ.",
+  "RX0": "D0. USART receive input. The FT232RL drives this line through 1 kΩ.",
+  "D2": "Digital I/O or external interrupt INT0. Carries the thermometer data here.",
+  "D3": "PWM output OC2B or external interrupt INT1.",
+  "D4": "Digital I/O, USART clock or Timer0 clock input.",
+  "D5": "PWM output OC0B or Timer1 clock input.",
+  "D6": "PWM output OC0A or analog comparator input AIN0.",
+  "D7": "Digital I/O or analog comparator input AIN1.",
+  "D8": "Timer1 input capture (ICP1) for recording the time of an edge.",
+  "D9": "Timer1 PWM output OC1A. Controls brightness in the dimmer.",
+  "D10": "SPI select (SS) or PWM output OC1B.",
+  "D11": "SPI data out (MOSI) in controller mode or PWM output OC2A.",
+  "D12": "SPI data in (MISO) in controller mode.",
+  "D13": "SPI clock (SCK). A high level lights the onboard L indicator through 1 kΩ.",
+  "A0": "Analog input ADC0 or digital I/O.",
+  "A1": "Analog input ADC1 or digital I/O.",
+  "A2": "Analog input ADC2 or digital I/O.",
+  "A3": "Analog input ADC3 or digital I/O.",
+  "A4": "ADC4, digital I/O or I²C data (SDA).",
+  "A5": "ADC5, digital I/O or I²C clock (SCL).",
+  "A6": "Analog input only. Select ADC channel 6.",
+  "A7": "Analog input only. Select ADC channel 7.",
+  "3V3": "3.3 V output from the FT232RL. Maximum 50 mA.",
+  "REF": "ADC reference pin AREF. The board connects 100 nF from here to GND.",
+  "5V": "Main supply rail. Fed by USB, the VIN regulator or an external regulated 5 V supply.",
+  "VIN": "Input to the onboard 5 V regulator. The Nano pinout specifies 7–12 V.",
+  "RST": "Shared reset line. Pulling it low has the same effect as pressing RESET.",
+  "GND": "Common return for the supply and signals on all three headers.",
+  "MISO": "ICSP data line shared with D12.",
+  "MOSI": "ICSP data line shared with D11.",
+  "SCK": "ICSP clock shared with D13 and the L indicator.",
+  "+5V": "The main 5V rail on the ICSP header.",
+}} />
+
+## How it works
+
+The **5V** label names the board's main supply. Its voltage depends on how you power the Nano. USB power passes through a [resettable fuse](part:polyfuse) and a [Schottky diode](part:diode). Both drop some voltage. Power entering VIN goes through the LM1117 regulator instead. The FT232RL USB serial chip takes power from the main rail and provides a separate **3V3** output.
+
+Several pins serve more than one purpose. D13 carries the SPI clock and drives the yellow **L** [LED](part:led). D0 and D1, marked RX0 and TX1, connect to the FT232RL through 1 kΩ [resistors](part:resistor). A device driving RX0 shares that line with the USB serial chip.
+
+The analog-to-digital converter (ADC) samples one of eight inputs at a time. Its 10-bit result runs from 0 to 1023. With the main supply as the reference, you measure the fraction of that supply present at the input.
+
+## In the simulator
+
+The Nano starts with Mini-USB plugged in. Click *Run* and select U1. Check *SYSCLK* for the 16 MHz clock. Open *Code* to read the program. The green **PWR** indicator tells you the rail has power. Press the board's **RESET** [button](part:pushbutton) to restart the program.
+
+The TX and RX contacts beside Mini-USB let you connect a virtual computer. On a physical Nano the cable carries USB signals. In the two gallery circuits, click the port badge above the [serial terminal](part:serial-terminal) TERM1 to see the program's output in *Computer*. Both use 9600 baud. Opening U1's own port with DTR enabled can reset the processor.
+
+### Board and model
+
+- Arduino's A000005 manual lists 7–15 V for VIN on page 2. The full pinout gives **7–12 V**, the range shown by εmul. The pinout also specifies a maximum of 20 mA per I/O pin and 50 mA from 3V3.
+- Section 5.1 of the manual lists GPIO for A6 and A7 and describes 3V3 as USB 5 V. Follow the Nano V3.3 schematic and Microchip DS40002061B, section 1.1.9. **A6 and A7 are analog inputs only**, and the 3V3 pin supplies 3.3 V.
+- εmul models the USB fuse as a resistance and a current limit. It omits the bootloader, programming through ICSP and the USB chip's extension of short RX and TX light pulses. The ICSP header still carries the same SPI signals as D11 through D13.
+
+## Examples
+
+<Example id="arduino-nano-rails" title="What voltage does the 5V pin supply?">
+Start with [switch](part:switch) SW1 open. USB supplies the board. Check [voltmeter](part:voltmeter) PV1 on 5V and PV2 on 3V3. Close SW1 to connect the 9 V [DC source](part:dc-source) G1 to VIN. The regulator now supplies the main rail. Watch the yellow L indicator beside PWR.
+
+| SW1 | PV1 | PV2 | L |
+| --- | --- | --- | --- |
+| Open | 4.635 V | 3.300 V | On |
+| Closed | 5.000 V | 3.300 V | Off |
+
+How does the program tell the difference? It measures the chip's internal 1.1 V signal against the main rail. As the rail rises, the signal occupies a smaller fraction of the ADC range. The code falls from 243 to 225. The program lights L for codes of 232 or more. That threshold relies on the simulator's fixed 1.1 V value. Real chips vary (datasheet Table 29-15).
+</Example>
+
+<Example id="arduino-nano-dimmer" title="Read the dimmer's duty cycle" app="nano-dimmer">
+In the gallery dimmer, the 10 kΩ [potentiometer](part:potentiometer) RV1 feeds A0. The sketch divides the reading by four and sends the integer result to `analogWrite` on D9. This sets the duty cycle, the fraction of each pulse period during which LED1 receives current through R1. The [ground](part:ground) symbols all share the same return.
+
+Run the circuit and open TERM1. At the midpoint the terminal shows `A0 = 511` and `duty = 49 %`. The sketch divides 511 by four, discards the remainder and sends 127 to D9. It rounds down again when printing the percentage. Move *Wiper position* to 0.25. The wiper moves toward 5V, so the reading rises to 767 and the display to 74 %. At 0.75, expect 255 and 24 %.
+</Example>
+
+<Example id="arduino-nano-compare" title="Which input is higher, A6 or A7?">
+A6 connects to 3V3. A7 reads a 10 kΩ potentiometer with terminal 1 grounded. The program samples the two channels in turn and lights L when the A7 code exceeds the A6 code.
+
+PV1 measures the difference directly, with its positive lead on A7 and its negative lead on A6. Set *Wiper position* to 0.80. A7 is about 3.71 V, so PV1 shows **+407 mV** and L lights. Move the slider to 0.60. A7 falls to about 2.78 V, PV1 reads **−516 mV** and L goes dark. The change of sign tells you which voltage is higher without measuring either one against ground.
+</Example>
+
+<Example id="arduino-nano-loopback" title="Send one byte out of D11 and back into D12">
+Close SW1 to connect the SPI output MOSI (D11) to the input MISO (D12). This is a **loopback** test. The program sends `0xA5`, a byte containing both ones and zeros, and checks what comes back during the same eight clock pulses. A match drives D6 high, lighting LED1. [Ammeter](part:ammeter) PA1 reads about **7.31 mA**.
+
+Open SW1. The internal pull-up now holds D12 high. The processor receives eight ones, `0xFF`, so the test fails and PA1 drops to zero. Close SW1 again. The program repeats the test every 20 ms or so and the light returns.
+</Example>
+
+<Example id="arduino-nano-ds18b20" title="Read a digital thermometer on D2" app="nano-ds18b20">
+The [DS18B20](part:ds18b20) in this gallery circuit sends a digital reading over one data wire. The 4.7 kΩ resistor pulls DQ up to the Nano's 5V rail whenever both devices release the line. D2 carries the commands and replies. Where the wires cross without a dot, they remain separate.
+
+Open TERM1 and wait for the first complete reading, **22.00**. Select U2, open *Sensor* and set *Temperature* to 30 °C. Wait for the next conversion and report. The sketch requests a conversion and includes a 1.5 s delay before reading the sensor, so **30.00** appears after a pause.
+
+The inspector can warn that AREF is floating. The Arduino startup code enables the ADC, but this sketch uses digital data on D2. Leave REF open for this experiment.
+</Example>

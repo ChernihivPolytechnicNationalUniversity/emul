@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ground",
+  "hct595",
+  "led",
+  "logic-state",
+  "pulse-source",
+  "resistor",
+  "supply"
+ ]
+}

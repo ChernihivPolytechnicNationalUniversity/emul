@@ -1,0 +1,62 @@
+---
+title: "WS2814"
+description: "在 εmul 中用 Arduino Nano 驱动外接 LED。读懂 WS2814A 的 WRGB 字节，测量点亮白灯后增加的电流，核对 WS2814F 的时序。"
+part: ws2814
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2814" />
+
+WS2814 只用一根数据线就能控制四颗外接 [LED](part:led)。每个输出端都能独立调节流过相应 LED 的电流。白光有专用通道，因此可以单独增加白光，同时保持红、绿、蓝三个通道的亮度设置不变。
+
+## 引脚
+
+<Pinout id="ws2814" notes={{
+  DIN: "6 脚。数据输入端，接开发板或上一级驱动器的 DOUT。",
+  OUTR: "1 脚。接红色 LED 的阴极，亮度由第二个字节控制。",
+  OUTG: "2 脚。接绿色 LED 的阴极，亮度由第三个字节控制。",
+  OUTB: "3 脚。接蓝色 LED 的阴极，亮度由第四个字节控制。",
+  OUTW: "8 脚。接白色 LED 的阴极，亮度由第一个字节控制。",
+  DOUT: "5 脚。把剩余数据送到下一级的 DIN，最后一级留空。",
+  VDD: "7 脚。逻辑电源。用 5 V 供电时，WS2814A 串联 100 Ω，WS2814F 串联 150 Ω。",
+  GND: "4 脚。芯片与四颗 LED 共用的电流回路，接开发板的 GND。",
+}} />
+
+## 工作原理
+
+电流从电源正极流出，经过各颗 LED 流入对应的输出引脚，再经 GND 返回。这种驱动方式叫作**灌电流**。驱动器用脉宽调制（PWM）控制各通道在每个周期内的导通时间。导通时间越长，LED 就越亮。
+
+每个驱动器占 32 位，按**白、红、绿、蓝**（WRGB）的顺序发送，每种颜色占八位，最高位先发。每一级取走 DIN 收到的前 32 位，把剩余脉冲整形后从 DOUT 送出。帧末的一段长低电平让各级输出同时更新。
+
+每位至少占 1.25 µs。发送零时，先保持高电平 220–380 ns，发送一时则保持高电平 580–1000 ns。两者随后都要保持低电平 580–1000 ns。[WS2814A 时序表](https://www.world-semi.com/downloads/datasheets/en/ws2814a-2.1.pdf#page=3)要求复位低电平持续**超过 350 µs**，尽管第 4 页的示意图标的是 280 µs。[WS2814F 时序表](https://www.world-semi.com/downloads/datasheets/en/ws2814f-2.1.pdf#page=3)则要求超过 280 µs。两个示例的帧间隔都约为 500 µs。
+
+## 在仿真器中
+
+在 *Properties → Part* 中选择型号。两个示例都采用默认的 WS2814A。打开 *LEDs → Input*，把 DIN 的实测高电平与门限 $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$ 进行比较。VDD 为 5 V 时门限为 3.5 V。第一个电路的 *Supply* 显示 4.56 V，因此门限为 3.19 V。D7 的高电平约为 4.6 V，高于门限。
+
+*Supply* 显示驱动器自身消耗的 600 µA。要查看 LED 的电流，请选中相应的 LED。通道全亮时，εmul 采用两份数据手册给出的典型值 15.5 mA。亮度字节为十六进制的 `80` 时，十进制值为 128，约为满量程 255 的一半，占空比也约为一半。如果一帧只发三个字节，驱动器就会保留原来的数据。
+
+### 模型与数据手册
+
+- **时序。** εmul 分别检查高、低电平的持续时间，还需自行核对每位的总时长。两份 V2.1 数据手册的第 1 页都给出 4 kHz 的 PWM 频率，周期为 250 µs。εmul 采用 2 kHz，周期为 500 µs。
+- **数据电压。** εmul 将 DIN 和 DOUT 的损坏门限设为 9 V。两份手册的第 1 页都提到耐压 24 V，第 2 页给出的输入电压上限则是 $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$。表中所列的下限又与第 3 页的低电平要求矛盾。请把数据信号电压控制在 GND 与 VDD 之间。
+- **5 V 接法。** VDD 引脚提示中的 100 Ω [电阻](part:resistor)适用于 [WS2814A 电路](https://www.world-semi.com/downloads/datasheets/en/ws2814a-2.1.pdf#page=5)。示例还在 DIN 串联了 100 Ω，省略了 VDD 与 GND 之间的 100 nF [电容](part:capacitor)。[WS2814F 电路](https://www.world-semi.com/downloads/datasheets/en/ws2814f-2.1.pdf#page=5)在 VDD 串联 150 Ω，在 DIN 串联 33 Ω，在电源两端并联 1 µF。F 型的引脚表把 7 脚称为备用输入，但电路图和 εmul 都把它用作电源引脚。
+- **封装。** 型号列表把 WS2814F 的封装标为 FSOP8。选择电路板焊盘布局前，请核对[第 6 页的 SOT23-8 封装图](https://www.world-semi.com/downloads/datasheets/en/ws2814f-2.1.pdf#page=6)。
+
+## 示例
+
+<Example id="ws2814-red" title="哪个字节点亮了红灯？">
+把 [Arduino Nano](part:arduino-nano) 的 D7 经 R2 接到 DIN，再把两端的 GND 相连。D7 连发四帧 `00 ff 00 00`，随后保持低电平。每位占 1.25 µs，零的高电平持续 312.5 ns，一的高电平持续 625 ns。选中 U2，*Frames* 显示 `4 · last 32 bits`。即使脉冲已经停止，第二个字节仍让红灯保持全亮。
+
+沿着 5V 导线找到 R1 上方的接点。一路电流经 R1 流向 VDD，另一路经[电流表](part:ammeter) PA1 和 LED1 流入 OUTR。PA1 显示 15.500 mA，这些电流全部流过红灯。驱动器的 *Supply* 显示约 4.56 V 和 600 µA。
+</Example>
+
+<Example id="ws2814-white" title="白灯点亮后增加了多少电流？">
+这次把 LED2 接到 OUTW，D7 连发四帧 `ff ff 00 00`。只有第一个字节发生了变化。运行前先预测一下 PA1 的读数。浅色背景下白光不太显眼，可以先确认 U2 显示 `W ff R ff G 00 B 00`，再依次选中两颗 LED 查看电流。
+
+LED1 仍通过 15.5 mA，LED2 又增加了 15.5 mA。找到 LED1 右侧的接点。PA1 位于分流点之前，因此读数是两路电流之和，即 31.000 mA。负载电流增大后，VDD 略降至约 4.53 V。
+</Example>

@@ -1,0 +1,84 @@
+---
+title: "变压器"
+description: "在 εmul 中测量变压器的电压比，找出接入负载后电压下降的原因，再观察频率对初级空载电流的影响。"
+part: transformer
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="transformer" />
+
+第一个电路里，变压器上标着初级 12 V、次级 6 V，为什么输出只有 3 V？这两个数决定了电压比。实际测到的输出电压还取决于初级两端的电压和次级向负载提供的电流。
+
+## 引脚
+
+<Pinout id="transformer" notes={{
+  P1: "左上，初级绕组的一端，接仿真交流电源的一端。",
+  P2: "左下，接交流电源的另一端。在 P1 和 P2 之间测量输入电压。",
+  S1: "右上，次级绕组的一端。",
+  S2: "右下，次级绕组的另一端。把负载接在 S1 和 S2 之间，在这两端测量输出电压。",
+}} />
+
+## 工作原理
+
+初级和次级绕组共用一个铁芯。初级流过交流电时，铁芯中的磁通量随之变化，在次级的每一匝线圈中都会产生感应电压。即使两个回路之间没有导线相连，次级两端也有电压。
+
+在理想变压器中，穿过每一匝线圈的磁通量变化相同。设初级有 $N_p$ 匝，次级有 $N_s$ 匝，两侧的电压比就等于[匝数比](https://info.triadmagnetics.com/hubfs/PDF_Offers/Impedance_Matching_Transformers_FINAL.pdf#page=10)。
+
+$$
+\frac{V_s}{V_p} = \frac{N_s}{N_p}
+$$
+
+如果次级匝数是初级的一半，次级电压也就只有初级的一半。次级接上[电阻](part:resistor)负载时，初级电流也会增大。实际绕组的导线有电阻，初级和次级各自产生压降，负载两端的电压就会降低。
+
+## 在仿真器中
+
+εmul 用 *Secondary voltage* 除以 *Primary voltage*，得到内部理想变压器的次级与初级电压之比。模型给每个绕组串联一个电阻，还在理想变压器的初级两端并联了一个[电感](part:inductor)。即使次级开路，这个电感中也有**励磁电流**。
+
+| T1 参数 | 默认值 | 本页仿真值 |
+| --- | --- | --- |
+| 初级电压 | 230 V | 12 V |
+| 次级电压 | 12 V | 6 V |
+| 初级绕组电阻 | 200 Ω | 3.5 Ω |
+| 次级绕组电阻 | 1 Ω | 4 Ω |
+| 励磁电感 | 50 H | 5 H |
+| 额定容量 | 10 VA | 10 VA |
+
+下面三个实验都在 εmul 中进行。把[交流电源](part:ac-source) G1 的电压有效值设为 **6 V**，频率设为 50 Hz，相位设为 90°。电源内阻保持 0.5 Ω，直流偏置保持为零。[电压表](part:voltmeter)和[电流表](part:ammeter)显示随时间更新的有效值（RMS），读数的末几位会随波形变化。
+
+运行时选中 T1，打开 *Readings*。*Ratio* 一栏显示 `1 : 500.00 m`。前缀 m 表示千分之一，500 m 就是 0.5。*Transformer 1* 显示次级内部电压，其中还没扣除次级绕组电阻上的压降。这个压降可以在 *Resistor 2* 中看到。
+
+*Pin voltages (RMS)* 列出的是各引脚相对[地](part:ground)的电压有效值。本页电路的次级没有接地。要测次级两端的电压，选择 *Simulate → Probe two points*，依次点 S1 和 S2。*RMS* 是有效值，*ΔV* 是瞬时值，*Peak-peak* 是峰峰值。
+
+### 模型与数据手册
+
+[Triad VPP24-420 数据手册](https://catalog.triadmagnetics.com/Asset/VPP24-420.pdf#page=1)的引脚图中，初级和次级各有两个绕组，共八个引脚。两个次级绕组并联时额定输出为 12 V、0.84 A，串联时为 24 V、0.42 A，并带中心抽头。从满载到空载，电压调整率的典型值是 25 %。本页引脚表列出的是 εmul 通用模型的四个引脚。模型没有中心抽头，负载变化时输出电压的变化幅度与设定的绕组电阻有关。
+
+持续过载会使模型发热，严重时绕组会烧断。εmul 未考虑铁芯饱和和磁滞。
+
+*Transformer 1* 先取内部次级瞬时功率的绝对值 $|v_s i_s|$，再对它求滑动平均，用来计算负载百分比。接入无功负载时，这个百分比可能偏低。要计算负载的[视在功率](https://download.tek.com/document/55W_29828_1_Power%20Measurements%20on%20AC-DC.pdf#page=14)，把负载两端的电压有效值乘以流过负载的电流有效值，单位是伏安（VA）。
+
+## 示例
+
+<Example id="transformer-ratio" title="测量初级和次级的电压比">
+PV1 测初级两端的电压，PV2 测次级两端的电压。截图中 PV1 显示 **5.946 V**，PV2 显示 **2.973 V**。用第二个读数除以第一个，结果约为 0.5。次级只接了一只输入电阻为 10 MΩ 的电压表，绕组上的压降很小。用两点探针测 S1 和 S2 之间的电压，有效值约为 3 V，峰峰值约为 8.49 V。把 G1 调到 4 V 后重新运行，PV2 读数约为 2 V，仍然是输入电压的一半。
+</Example>
+
+<Example id="transformer-load" title="接上负载后，少了的 0.6 V 去了哪里？">
+把 G1 调回 6 V。将 PA1 和 20 Ω、1 W 的电阻 R1 串联，接在 S1 和 S2 之间。图中 PA1 读数为 **119.732 mA**，PV1 测得 R1 两端的电压为 **2.395 V**。选中 T1，打开 *Readings*，看看之前的 3 V 是怎么降下来的。电源内阻和初级绕组电阻使次级内部电压降到约 2.88 V。电流约为 120 mA 时，剩下的压降几乎全部落在 4 Ω 的次级绕组电阻上，电流表本身的压降只有 1 mV 多一点。
+
+$$
+V_{\text{winding}} \approx 0.120\ \text{A} \times 4\ \Omega = 0.48\ \text{V}
+$$
+</Example>
+
+<Example id="transformer-magnetising" title="移走负载后，初级为什么还有电流？">
+次级两端只接 PV1，把 PA1 移到初级回路中，与 G1 串联。PV1 的输入电阻为 10 MΩ，图中读数为 2.982 V，流过它的电流只有约 0.3 µA。此时 PA1 的读数却是 **3.834 mA**。初级电流几乎全部流过 5 H 的励磁电感。把 G1 的频率加倍到 100 Hz 后重新运行，次级电压仍然约为 3 V，初级电流则降到约 **1.9 mA**。这是因为频率加倍时，[感抗](https://openstax.org/books/college-physics-2e/pages/23-11-reactance-inductive-and-capacitive)也加倍了。同样的电压下，励磁电流就减为原来的一半。
+
+$$
+I_m \approx \frac{6\ \text{V}}{2\pi \times 50\ \text{Hz} \times 5\ \text{H}} \approx 3.82\ \text{mA}
+$$
+</Example>

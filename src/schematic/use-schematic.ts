@@ -1,5 +1,5 @@
 export type { FollowedDoc, SinceThen } from "./history"
-import { edited, followed, redone, startingWith, undone, type FollowedDoc, type History } from "./history"
+import { edited, followed, redone, startingWith, undone, type FollowedDoc, type History, throughout } from "./history"
 import * as React from "react"
 import { isOptLevel, type SourceFile } from "emul-shared/source"
 import { isNetlist } from "emul-shared/hdl"
@@ -402,6 +402,21 @@ export function useSchematic(grid: number) {
     }))
   }, [setDoc])
 
+  const attachImage = React.useCallback((id: string, from: string, to: string) => {
+    setHistory((h) => {
+      const swapped = new Map<PlacedObject, PlacedObject>()
+      const swap = (o: PlacedObject) => {
+        if (o.id !== id || o.props?.firmwareData !== from) return o
+        const had = swapped.get(o)
+        if (had) return had
+        const next = { ...o, props: { ...o.props, firmwareData: to, firmwareDebug: "" } }
+        swapped.set(o, next)
+        return next
+      }
+      return throughout(h, (d) => (d.objects.some((o) => swap(o) !== o) ? { ...d, objects: d.objects.map(swap) } : d))
+    })
+  }, [])
+
   const moveField = React.useCallback((id: string, key: FieldKey, dx: number, dy: number) => {
     setDoc((d) => {
       const index = documentPins(d.objects)
@@ -625,6 +640,7 @@ export function useSchematic(grid: number) {
     land,
     commitFrom,
     setProps,
+    attachImage,
     moveField,
     setVariant,
     wiredPinsOf,

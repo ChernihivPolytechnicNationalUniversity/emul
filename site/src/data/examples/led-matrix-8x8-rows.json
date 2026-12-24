@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "led-matrix-8x8",
+  "weact-blackpill-f411"
+ ]
+}

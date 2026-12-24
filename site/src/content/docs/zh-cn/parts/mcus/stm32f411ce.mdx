@@ -1,0 +1,127 @@
+---
+title: "STM32F411CE"
+description: "在 εmul 中测量 TIM3 在 PA6 和 PA7 上输出的脉冲，分别调节两颗 LED 的亮度，再用 ADC 读数控制 PWM 滤波后的电压。"
+part: stm32f411ce
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f411ce" />
+
+一个定时器怎样让两颗 [LED](part:led) 亮度不同？在 STM32F411CE 上，可以把定时器 TIM3 的两个通道分别接到相邻的 PA6 和 PA7 引脚。先在 *Logic* 中比较两路脉冲，再用模拟输入电压控制脉宽。
+
+这款 Cortex-M4F 单片机有 512 KB 的 Flash 和 128 KB 的 SRAM。48 引脚封装引出了 36 个通用输入输出引脚（GPIO）。εmul 把同名的电源引脚合并，并省略了稳压器引脚 `VCAP_1`，所以下表列出 **43 个连接点**。
+
+## 引脚
+
+<Pinout id="stm32f411ce" notes={{
+  VBAT: "实时时钟和备份寄存器的后备电源。示例中接 VDD。",
+  PC13: "备份域 GPIO。不能用来向外提供电流。",
+  PC14: "低速时钟输入 OSC32_IN。不能用来向外提供电流。",
+  PC15: "低速时钟输出 OSC32_OUT。不能用来向外提供电流。",
+  PH0: "外部高速时钟输入 OSC_IN。",
+  PH1: "外部高速晶振的输出端 OSC_OUT。",
+  NRST: "拉低复位。悬空时，内部上拉电阻使其保持高电平。",
+  VSSA: "模拟地，也是 ADC 的负参考端。",
+  VDDA: "模拟电源，也是 ADC 的正参考端。",
+  PA0: "ADC1 输入通道 0。在最后一个示例中读取滑动端电压。",
+  PA1: "ADC1 输入通道 1 或 TIM2 通道 2。",
+  PA2: "ADC1 输入通道 2 或 USART2 发送端。",
+  PA3: "ADC1 输入通道 3 或 USART2 接收端。",
+  PA4: "ADC1 输入通道 4 或 SPI1 片选。",
+  PA5: "ADC1 输入通道 5 或 SPI1 时钟。",
+  PA6: "选择 AF2 可接通 TIM3 通道 1。还可用作 ADC1 输入通道 6 或 SPI1 的 MISO。",
+  PA7: "选择 AF2 可接通 TIM3 通道 2。还可用作 ADC1 输入通道 7 或 SPI1 的 MOSI。",
+  PB0: "ADC1 输入通道 8 或 TIM3 通道 3。",
+  PB1: "ADC1 输入通道 9 或 TIM3 通道 4。",
+  PB2: "复位时用作 BOOT1。若 BOOT0 为低电平，PB2 不影响启动方式。",
+  PB10: "I²C2 时钟或 TIM2 通道 3。",
+  VSS: "数字地。对应封装的第 23、35 和 47 脚。",
+  VDD: "数字电源。对应封装的第 24、36 和 48 脚。",
+  PB12: "SPI2 片选。",
+  PB13: "SPI2 时钟。",
+  PB14: "SPI2 的 MISO。",
+  PB15: "SPI2 的 MOSI。",
+  PA8: "TIM1 通道 1 或时钟输出 MCO1。",
+  PA9: "USART1 发送端或 TIM1 通道 2。",
+  PA10: "USART1 接收端或 TIM1 通道 3。",
+  PA11: "USART6 发送端或 TIM1 通道 4。",
+  PA12: "USART6 接收端。",
+  PA13: "串行线调试数据线 SWDIO。",
+  PA14: "串行线调试时钟线 SWCLK。",
+  PA15: "TIM2 通道 1 或 SPI1 片选。",
+  PB3: "SPI1 时钟或 TIM2 通道 2。",
+  PB4: "TIM3 通道 1 也可以从这里输出。",
+  PB5: "TIM3 通道 2 也可以从这里输出。",
+  PB6: "I²C1 时钟或 TIM4 通道 1。",
+  PB7: "I²C1 数据或 TIM4 通道 2。",
+  BOOT0: "拉低后从 Flash 启动。",
+  PB8: "I²C1 时钟或 TIM4 通道 3。",
+  PB9: "I²C1 数据或 TIM4 通道 4。",
+}} />
+
+## 工作原理
+
+程序先使能 GPIOA 和 TIM3 的时钟，再把 PA6 设为**复用功能 2**（AF2）。此时定时器就能直接控制引脚。TIM3 启动后，即使处理器进入睡眠状态，也能继续输出脉冲。
+
+以下电路中的 TIM3 从零向上计数。采用高电平有效的脉宽调制（PWM）模式 1 时，三个寄存器决定了输出波形。
+
+| 寄存器 | 作用 |
+| --- | --- |
+| `PSC` | 每次计数需 PSC + 1 个时钟周期 |
+| `ARR` | 每周期计数 ARR + 1 次 |
+| `CCR1` | 通道 1 的高电平计数值 |
+
+计数值小于 `CCR1` 时，通道 1 输出高电平，达到该值时转为低电平。周期结束时，计数器归零。通道 2 共用这个计数器，但有自己的比较值 `CCR2`。高电平持续时间占整个周期的比例称为**占空比**。
+
+$$
+f_{\mathrm{PWM}} = \frac{f_{\mathrm{TIM3}}}{(\mathrm{PSC}+1)(\mathrm{ARR}+1)}
+$$
+
+## 在仿真器中
+
+把 VDD、VDDA 和 VBAT 接到 3.3 V [电源线](part:supply)，把 VSS、VSSA 和 BOOT0 接到[地](part:ground)。NRST 悬空。点击 *Run*，选中 U1，在 *Firmware* 区域查看 *SYSCLK*。芯片的最高主频为 100 MHz，下面三个程序都沿用复位时选中的 16 MHz 内部时钟（HSI）。在这些电路里，TIM3 的输入时钟也是 16 MHz。
+
+εmul 中的输出驱动级有 25 Ω 的串联电阻。第一个电路中的 LED 导通时，电流约为 4 mA，PA6 的高电平约为 3.20 V。用 *Probe* 测电压，再用 *Logic* 测时间。
+
+### 模型与实物
+
+εmul 用 VDD 为内核供电，并将 VSSA 与 VSS 相连。原理图上能看到 VDDA 和 VBAT，但仿真器没有把它们作为独立电源来模拟。εmul 也没有模拟 ST 的系统引导程序、USB OTG FS 和 SDIO。
+
+使用实际的 UFQFPN48 芯片时，要接好所有电源引脚，并按 [DS10314 图 17](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=60) 安装去耦[电容](part:capacitor)。还要在第 22 脚（`VCAP_1`）与地之间单独接一只 4.7 µF 的电容，使内部稳压器保持稳定。
+
+## 示例
+
+<Example id="stm32f411ce-period" title="测量 PA6 的输出周期">
+从 PA6 串联一只 330 Ω 的[电阻](part:resistor)，接到 D1 的阳极，阴极接地。点击 *Run*，选择 *Probe*，依次点击 PA6 和 VSS。打开 *Logic*，把时间跨度设为 100 ms，点击旁边的暂停图标定格波形。
+
+当 `PSC = 1599` 时，每次计数需要 100 µs。计数器从 0 数到 399，`CCR1 = 200` 让高电平持续 200 次计数。用波形核对一下。
+
+每格代表 10 ms。图中波形在约 −90 ms 处上升，在约 −70 ms 处下降，到约 −50 ms 再次上升。因此**周期为 40 ms，高电平持续 20 ms**，频率为 25 Hz，占空比为 50%。
+
+按 Esc 退出探针工具。选中 U1，打开 *Code…*，把 `PSC` 从 `1599` 改成 `799`。点击 *Compile*，再运行程序。如果波形仍然定格，点击播放图标恢复显示。现在每次计数只需原来一半的时间，周期缩短到 20 ms，频率升至 50 Hz，占空比仍为 50%。
+</Example>
+
+<Example id="stm32f411ce-duty" title="频率相同，为什么 D2 更亮？">
+在 PA6 和 PA7 上分别接一组相同的 LED 电路。先用探针测 PA6 相对 VSS 的电压，打开 *Logic*，点击通道名旁边的图钉图标（*Hold as channel*）保留这一路。再测 PA7 相对 VSS 的电压。将时间跨度设为 5 ms，定格波形。
+
+两路信号每隔四格同时上升一次，周期都是 2 ms。每格代表 0.5 ms。请比较两个下降沿的位置。
+
+| 引脚 | 比较值 | 高电平时间 | 占空比 |
+| --- | --- | --- | --- |
+| PA6 | `CCR1 = 500` | 0.5 ms | 25% |
+| PA7 | `CCR2 = 1500` | 1.5 ms | 75% |
+
+每个周期内，D2 的导通时间是 D1 的三倍。在 *Code…* 中交换这两个比较值，重新编译并运行。现在 D1 更亮，两路信号的频率仍然都是 500 Hz。
+</Example>
+
+<Example id="stm32f411ce-knob" title="把 ADC 读数转换为平稳的电压">
+没有数模转换器，能复现输入电压吗？把 10 kΩ [电位器](part:potentiometer) RV1 的两端分别接到 3.3 V 和地，滑动端接到 PA0。程序把每次得到的 12 位 ADC 读数写入 `CCR1`。现在每个 PWM 周期计数 4096 次，所以当读数接近 3072 时，PA6 约有 75% 的时间处于高电平。
+
+选中 RV1。当 *Wiper position* 为 0.25 时，3.3 V 端与滑动端之间的电阻占总阻值的四分之一，所以 PA0 上的电压约为 2.47 V。PA6 仍然输出周期为 256 µs 的脉冲。R1 和 C1 组成的滤波器的时间常数为 47 ms，远大于脉冲周期，所以在一个周期内 C1 两端的电压变化很小。图中的[电压表](part:voltmeter) PV1 测得 C1 两端的电压为 **2.472 V**。
+
+将滑块移到 0.5，输入电压就降到电源电压的一半。等仿真时间走过约 0.4 秒，让 C1 两端电压趋于稳定，再看 PV1 的读数是否接近 1.65 V。
+</Example>

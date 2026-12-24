@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ac-source",
+  "diode",
+  "ground",
+  "resistor"
+ ]
+}

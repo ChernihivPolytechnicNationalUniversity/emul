@@ -72,3 +72,8 @@ export function followed(h: History, take: (now: FollowedDoc) => FollowedDoc): H
   if (next.startsOver) return { ...startingWith(present, h.edits), origin }
   return { ...h, past: lastLater(h.past, since), future: firstLater(h.future, since), present, origin }
 }
+
+export function throughout(h: History, change: (doc: Schematic) => Schematic): History {
+  const inStep = (step: Step): Step => ({ ...step, doc: change(step.doc), edit: { before: change(step.edit.before), after: change(step.edit.after) } })
+  return { ...h, past: h.past.map(inStep), present: change(h.present), future: h.future.map(inStep) }
+}

@@ -1,0 +1,66 @@
+---
+title: "WS2814B"
+description: "Read WS2814B data in WRGB order, compare red and white LED currents and trace the backup signal through BIN in εmul."
+part: ws2814b
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2814b" />
+
+The WS2814B drives four external [LEDs](part:led). White has its own channel, so you can light it while red, green and blue stay off. A backup input lets the next driver in a chain receive data if this one fails.
+
+## Pinout
+
+<Pinout id="ws2814b" notes={{
+  DIN: "Pin 8. Main data input from the board or the previous driver's DOUT.",
+  BIN: "Pin 9. Backup input. Connect to GND on the first driver and to the previous driver's DIN on the rest.",
+  OUTR: "Pin 1. Constant-current sink for the red LED's cathode.",
+  OUTG: "Pin 2. Constant-current sink for the green LED's cathode.",
+  OUTB: "Pin 3. Constant-current sink for the blue LED's cathode.",
+  OUTW: "Pin 4. Constant-current sink for the white LED's cathode. The first byte controls this output.",
+  DOUT: "Pin 6. Sends the remaining data to the next driver's DIN. Leave open on the last driver.",
+  VDD: "Pin 10. Logic supply. Feed it from 5 V through 100 Ω.",
+  GND: "Pins 5 and 7 share one symbol pin in εmul. Connect both to the board's ground on hardware.",
+}} />
+
+## How it works
+
+The output pins run from red to white, but the data starts with **white**. Send four bytes per driver in **white, red, green, blue** order (WRGB), most significant bit first. Each driver takes the first 32 bits on DIN, reshapes the remaining pulses and forwards them through DOUT.
+
+Each bit lasts at least 1.25 µs. Start with 220–380 ns high for a zero or 580–1000 ns high for a one. Finish either bit with 580–1000 ns low. After the last bit, hold the line low for more than 280 µs to update all four outputs together.
+
+Current flows from the positive rail through each LED into its output pin and returns through GND. Each output regulates its own current while conducting. Pulse-width modulation (PWM) sets the fraction of each 4 kHz cycle that the output conducts, giving 256 brightness levels per channel.
+
+## In the simulator
+
+Select a driver and open *LEDs*. Compare the high voltage under *Input* with the threshold $V_{\mathrm{IH}} = 0.55 V_{\mathrm{DD}}$. In the first circuit VDD is 4.71 V, so A8's 3.30 V high clears the 2.59 V threshold.
+
+*Supply* shows the driver's own 400 µA. Select an LED to check its current separately. εmul uses 15.5 mA per fully lit channel, the typical value in [Worldsemi's electrical table](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=3). The table gives a range of 13.5–17.5 mA.
+
+BIN taps the previous driver's input, so the stream still includes that driver's word. If DIN stays silent while BIN receives 64 bits, the simulated chip misses that frame. From the next frame it skips the first 32 bits on BIN and takes the next 32. It keeps listening to BIN until the next power-up. [Worldsemi describes the backup connection](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=6) without specifying this delay.
+
+### Model and datasheet
+
+εmul checks the high and low times separately. A one with 600 ns high and 600 ns low passes both checks but falls short of the [1.25 µs minimum bit period](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=4). The examples use 1.25 µs per bit, with 312.5 ns high for zero and 625 ns for one.
+
+εmul uses the 9 V withstand figure on page 1 as the data input damage limit. Page 3 gives a lower absolute maximum of $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$. Its printed lower limit of $V_{\mathrm{DD}} - 0.7\ \mathrm{V}$ conflicts with the low input specification of at most $0.3 V_{\mathrm{DD}}$. Confirm the input limits with the manufacturer before building hardware.
+
+The examples keep the 100 Ω [resistor](part:resistor) feeding each VDD. The [5 V application circuit](https://www.world-semi.com/downloads/datasheets/en/ws2814b-1.3.pdf#page=5) also shows a 1 µF [capacitor](part:capacitor) from each VDD to GND and 33 Ω in series with the incoming data line. The examples omit these two components.
+
+## Examples
+
+<Example id="ws2814b-two-channels" title="Do red and white draw the same current?">
+Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN and G to both GND and BIN. A8 sends `ff ff 00 00`. The first byte turns on the lower LED, white, and the second turns on the upper one, red. Both channels run at full brightness.
+
+White is hard to see on the light background. Select LED2 and compare its reading with LED1. The white LED drops 3.02 V and the red one 1.92 V, yet each carries 15.5 mA. A probe on OUTW reads 1.73 V and one on OUTR reads 2.83 V. Add each LED's voltage to its output voltage. Both sums give the same 4.75 V at the anodes. The two outputs take up the difference while regulating the current.
+</Example>
+
+<Example id="ws2814b-backup" title="How does the blue LED get the second word?">
+A8 now repeats `ff ff 00 00` for U2 followed by `00 00 00 ff` for U3. U2's *Chip* is set to *Dead (no output)*. Both LEDs on the left stay dark and U2 sends nothing to U3's DIN. Follow the bottom wire from A8 to U3's BIN. It crosses the return wire without a dot, so the wires are separate.
+
+Select U3. *Input* reads `BIN` and the word reads `W 00 R 00 G 00 B ff`. U3 skips U2's word and draws 15.5 mA through blue LED3. Stop, set U2 to *Working* and run again. All three LEDs light. U2 now reports `32 passed on`, and U3 gets the same blue word through DIN.
+</Example>

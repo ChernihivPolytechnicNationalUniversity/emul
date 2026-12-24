@@ -1,0 +1,97 @@
+---
+title: "Switch"
+description: "Switch in εmul: a latching on/off contact that stays where you leave it, how series and parallel switches combine, and why it can carry amperes where a pushbutton cannot."
+part: switch
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="switch" />
+
+The switch in εmul is a single-pole, single-throw (SPST) on/off contact that latches: a click flips it, and it stays in that position until the next click. Closed, it is a resistance of 10 mΩ; open, it connects nothing. Its default rating is 3 A, sixty times the [pushbutton](part:pushbutton)'s, so it is the part to put in a power line.
+
+## Pinout
+
+<Pinout id="switch" notes={{
+  "1": "One side of the contact. Pins 1 and 2 are interchangeable: the switch conducts the same both ways.",
+  "2": "The other side of the contact. Joined to pin 1 while the switch is on, whether or not anyone touches it.",
+}} />
+
+## How it works
+
+A pushbutton closes only while it is held. A toggle switch keeps its position: the lever stays where you leave it, and so does the contact. That makes it the part for a state that should last, such as power on or off, or a setting chosen once.
+
+The datasheet εmul lists for this switch is the NKK Series E catalogue of miniature toggles. Its SPST model, E2011, is ON-NONE-OFF: with the lever down terminals 2 and 3 are joined, with the lever up they are open, and the lever throws through 25°. The same series also comes as SPDT, where a common terminal moves between two others, and with a centre-off position. In its circuit table, positions in brackets are momentary and spring back; the others stay put.
+
+A switch's rating depends on its contacts. Series E with silver contacts is rated 3 A at 125 V AC into a resistive load, with at most 10 mΩ contact resistance. The gold-contact version is a logic-level switch: 0.4 VA at most and 28 V at most, applicable from 0.1 mA to 0.1 A at 20 mV to 28 V. The catalogue rates the silver version for 100 000 mechanical and 20 000 electrical operations.
+
+## In the simulator
+
+The switch is a switch element between pins 1 and 2. On, it is a [resistor](part:resistor) of *Contact resistance*; off, there is no element between the pins at all. A new switch is off. Click its lever to flip it: an off switch is drawn with the lever tilted up, an on switch as a straight line between the two contacts. The position is stored in the circuit, so a saved circuit opens with each switch where you left it.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Type | SPST | Label only |
+| Contact rating | 3 A | Sets the 100 % of the reading |
+| Contact resistance | 10 mΩ | Resistance when on |
+| Contact bounce | Off | Bursts on every flip |
+| Bounce time | 10 ms | Longest bounce burst |
+
+- **Contact rating.** Select the switch while the circuit runs to read its current, voltage and state, and the current as a percentage of *Contact rating*. Exceeding the rating does not break the switch: εmul only reports it.
+- **Welding.** As in the pushbutton, the contacts weld when the voltage across the closed contact reaches 0.37 V, with a 1 ms time constant. With 10 mΩ that takes ten times the pushbutton's current. A welded switch fails short and stays closed when you flip it off.
+- **Bounce.** With *Contact bounce* on, every flip, on or off, starts a burst of 3 to 9 impacts lasting between 15 % and 100 % of *Bounce time*. The 50 ms hold that keeps a quick click on a pushbutton does not apply: a switch flips at once.
+- **Arcing.** An open gap that sees 300 V, as when an inductive load is switched off, arcs: it drops 15 V across 20 Ω until the current falls below 20 mA.
+
+With the default contact resistance a steady current welds the switch once it passes
+
+$$
+I_{\text{weld}} = \frac{0.37\ \text{V}}{R_{\text{contact}}} = \frac{0.37\ \text{V}}{0.01\ \Omega} = 37\ \text{A}
+$$
+
+### Model and datasheet
+
+| Property | εmul | NKK Series E |
+| --- | --- | --- |
+| Poles and throws | SPST only | SPST, SPDT, DPST, DPDT |
+| Contact resistance | 10 mΩ | 10 mΩ max., silver |
+| Rating | 3 A, only shown | 3 A at 125 V AC, silver |
+| Bounce time | 10 ms, off by default | Not given |
+| Open contacts | No connection | 1 000 MΩ min. at 500 V DC |
+| Life | Not modelled | 20 000 electrical ops |
+
+Where they disagree:
+
+- **Throws.** εmul has only the SPST switch. A real SPDT toggle with a common terminal, or one with a centre-off position, has no counterpart here.
+- **Rating.** The catalogue rates the silver contacts at 3 A and 125 V AC for a resistive load and gives no DC power rating. εmul compares only the current with *Contact rating*, ignores the voltage and the kind of load, and welds only around 37 A.
+- **Bounce.** The catalogue gives no bounce time. The 10 ms default does not come from it.
+- **Minimum load.** The gold-contact version is specified down to 0.1 mA at 20 mV; εmul has no lower limit for either version.
+- **Wear.** The catalogue rates 100 000 mechanical and 20 000 electrical operations for silver; εmul does not model wear or arcing damage.
+
+## Examples
+
+<Example id="switch-series-parallel" title="Series is AND, parallel is OR">
+Two rows hang from the same 5 V source, each with a 150 Ω resistor and a red [LED](part:led). In the top row SW1 and SW2 are in series; in the bottom row SW3 and SW4 are in parallel. SW2 and SW4 are off: εmul draws an open switch with its lever tilted up. SW1 and SW3 are on: a closed switch is drawn as a straight line that looks like a plain wire, so the orange marks point them out. Look at the LEDs: LED1 stays dark, because current must pass both switches and SW2 is open, so SW2 has 4.99 V across it and no current. LED2 lights with 20.4 mA, because either switch is enough and SW3 is on. Series switches light the LED only if both are on, which is logical AND; parallel switches light it if either is on, which is OR. Because a switch stays where you put it, you can set every combination and watch the result.
+
+$$
+I = \frac{5\ \text{V} - 1.93\ \text{V}}{150\ \Omega + 0.5\ \Omega + 0.01\ \Omega} \approx 20.4\ \text{mA}
+$$
+</Example>
+
+<Example id="switch-bypass" title="A closed switch shorts what it bridges">
+Now the switch sits across a part instead of in line with it. Each row is a red LED behind two 150 Ω resistors, and a switch bridges the second one. SW1 is on, as the mark shows; SW2 is off, with its lever up. In the top row the animated current runs through SW1 and leaves R2 out: 10 mΩ against 150 Ω, so R2 carries only about 1.4 µA while 20.3 mA goes through the switch, and LED1 sees only R1. In the bottom row the open SW2 changes nothing and LED2 gets half the current, 10.3 mA, through 300 Ω. Bridging a part removes it from the circuit. That is a way to switch a setting, and a way to lose a protection: with two 75 Ω resistors, closing SW1 would push 40 mA through LED1, past its 30 mA rating, and εmul would mark it broken.
+
+$$
+\frac{I_{R2}}{I_{SW1}} = \frac{R_{\text{contact}}}{R_2} = \frac{0.01\ \Omega}{150\ \Omega} \approx 6.7 \cdot 10^{-5}
+$$
+</Example>
+
+<Example id="switch-power" title="A toggle switch carries a load current">
+SW1, on as the mark shows, feeds a 4.7 Ω load from a 12 V source. The [ammeter](part:ammeter) PA1 reads 2.299 A and the [voltmeter](part:voltmeter) PV1 across the closed switch reads 22.989 mV: the contact's 10 mΩ turns 52.8 mW into heat. Select SW1 while it runs: the current is 77 % of its 3 A rating, so this is within what εmul's switch and a silver Series E toggle are rated for. The same current would be 46 times the 50 mA rating of the pushbutton. The source's own 0.5 Ω drops 1.15 V here, more than the switch does. Use a switch like this to turn a load on and off, and keep in mind that the catalogue states 3 A at 125 V AC, not a DC rating.
+
+$$
+I = \frac{12\ \text{V}}{0.5\ \Omega + 0.01\ \Omega + 0.01\ \Omega + 4.7\ \Omega} \approx 2.30\ \text{A}
+$$
+</Example>

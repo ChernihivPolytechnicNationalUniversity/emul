@@ -1,0 +1,68 @@
+---
+title: "FT232RL USB-UART adapter"
+description: "Measure how the FT232RL jumper changes VCC and idle TX in εmul, then send Ping to a serial terminal and wire up the reply."
+part: usb-uart-ft232rl
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="usb-uart-ft232rl" />
+
+How can a computer’s 5 V USB port talk to a 3.3 V UART? On this FT232RL adapter, one jumper sets both the voltage on the **VCC** pin and the voltage that **TX** reaches between bytes. You can check the setting before you connect a receiver.
+
+## Pinout
+
+<Pinout id="usb-uart-ft232rl" notes={{
+  DTR: "Data Terminal Ready output. Goes low when the computer asserts DTR.",
+  RX: "Data input to the computer. Connect to the other device’s TX. A 200 kΩ pull-up holds it high when idle.",
+  TX: "Data output from the computer. Connect to the other device’s RX. Idles high.",
+  VCC: "Power output. The jumper selects 5 V from USB or 3.3 V from the chip’s regulator.",
+  CTS: "Clear To Send input with a 200 kΩ pull-up. The simulated port sends regardless of CTS.",
+  GND: "Common voltage reference. Connect to GND on the other device.",
+}} />
+
+## How it works
+
+The FT232RL has two supply pins. USB supplies 5 V to the chip’s **VCC** pin to run the core. The second pin, **VCCIO**, powers the UART interface. The jumper connects VCCIO either to USB or to **3V3OUT**, the chip’s 3.3 V regulator output (FTDI, Figure 6.4).
+
+On the adapter’s six-pin header, **VCC** labels the jumper output. Moving the jumper changes the voltage there and on VCCIO. The chip’s own VCC stays at 5 V.
+
+When you send text, the chip takes bytes from USB and transmits each one a bit at a time on TX. The receiver at the other end uses the agreed baud rate to time its samples. A reply travels on the second wire, into RX. Match the signal voltages before connecting the devices, then set the same baud rate and frame format at both ends.
+
+## In the simulator
+
+Leave the USB cable plugged in and click **Run**. Press **P** to open *Computer* and select the FT232RL. The port opens automatically by default at 115200 baud, 8N1. If it is closed, click **Open**. The COM number can vary, so look for the part name in the list.
+
+The green line marked `›` shows what you sent. To check delivery, read the **RX** byte count on the receiving device. When the adapter talks to a terminal, *No MCU pin is on the line this port listens on* can appear during a pause. The message refers to microcontroller pins. A terminal can still send a reply.
+
+### Model and datasheet
+
+- **Regulator.** εmul uses 3.3 V with a 50 mA limit. FTDI allows up to 50 mA for external logic and specifies 3.0 to 3.6 V at 3V3OUT (Tables 3.2 and 5.2).
+- **Output voltage under load.** εmul uses 450 Ω for TX and DTR in both states. When DTR is low and sinks 2 mA, the model gives 0.90 V at either jumper setting. At standard drive, FTDI specifies a maximum of 0.60 V at 5 V and 0.50 V at 3.3 V (Tables 5.3 and 5.4).
+- **Indicators.** The simulated TX and RX [LEDs](part:led) draw current when the corresponding data line goes low. FTDI’s example uses separate CBUS pins that stretch the pulses to make brief transfers visible (§7.5).
+- **Port.** εmul omits USB enumeration, drivers and hardware flow control. It passes bit transitions directly between wired UARTs. A readable message alone cannot confirm that the voltage levels match.
+
+## Examples
+
+<Example id="usb-uart-ft232rl-jumper" title="Which voltages change with the jumper?">
+Place two [voltmeters](part:voltmeter) to the left of the adapter. To put **+** on the right as shown, select each meter in turn and press **X**. Connect PV1’s **+** to TX, PV2’s **+** to VCC and both **−** terminals to GND.
+
+Click **Run** and leave TX idle. The two pictures show the same circuit before and after one click. In the top picture the black jumper joins the upper two dots beside the chip. Both meters read **4.999 V**. Click the jumper to join the lower two dots. Both readings fall to **3.300 V** because the regulator now supplies both the header’s VCC pin and the TX driver. The red PWR light stays on because USB still supplies 5 V.
+</Example>
+
+<Example id="usb-uart-ft232rl-send" title="Follow Ping from TX to RX">
+Remove the meters and place a [Serial terminal](part:serial-terminal) on the left. Leave the jumper down to match the terminal’s 3.3 V signals. Select the terminal and press **R** twice to turn its pins towards the adapter. Connect **TX on U1** to **RX on TERM1**. This virtual terminal shares the simulator’s voltage reference and has only two signal pins. On real hardware, also join the two GND pins.
+
+Run the circuit. In *Computer*, check that both ports show **115200 8N1**. Select **U1**, choose *Text* and *No line ending* beside the input, type `Ping` and click **Send**. U1 shows **TX 4 B**. Now select **TERM1** as in the picture. Look for `Ping` in the log and **RX 4 B** at the bottom. The four bytes went from right to left. There is no wire yet for the reply.
+</Example>
+
+<Example id="usb-uart-ft232rl-reply" title="Add a return wire for Pong!">
+Keep the first wire and connect **TX on TERM1** to **RX on U1**. This is the upper wire in the picture. Run the circuit with the same settings. Select each port in turn and click the eraser (*Clear*) to start both counts at zero.
+
+Send `Ping` from U1 again. Select TERM1, type `Pong!` and click **Send**. You supply the reply yourself. TERM1 now shows **RX 4 B** and **TX 5 B**.
+
+Select U1. Find the green `Ping` and the incoming `Pong!` below it. Here **TX 4 B** counts the four bytes U1 sent on the lower wire. **RX 5 B** counts the five it received on the upper wire.
+</Example>

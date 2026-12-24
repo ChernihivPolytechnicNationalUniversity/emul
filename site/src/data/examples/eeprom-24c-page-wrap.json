@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "eeprom-24c",
+  "resistor",
+  "usb-i2c-spi-ch341a"
+ ]
+}

@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "serial-terminal",
+  "usb-uart-ft232rl"
+ ]
+}

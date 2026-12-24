@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "arduino-nano",
+  "ground",
+  "led",
+  "potentiometer",
+  "resistor",
+  "serial-terminal"
+ ]
+}

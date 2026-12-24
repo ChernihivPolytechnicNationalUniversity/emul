@@ -1,0 +1,15 @@
+---
+title: "LED driver"
+description: "Choose an εmul driver for external LEDs by the number of colour channels, the data connection and how the circuit sets the current."
+family: led-driver
+---
+
+import Family from "~/components/Family.astro"
+
+These chips control external [LEDs](part:led). Trace the current from the positive supply through the LED to the driver output connected to its cathode.
+
+**How many colours do you want to adjust?** For red, green and blue, start with the [WS2811](part:ws2811). The [WS2814](part:ws2814) adds an output for white. Both the [WS2914](part:ws2914) and the [WS2805](part:ws2805) have two white outputs. The WS2914 sets their brightness together. The WS2805 lets you adjust each one separately.
+
+**Check the data connection.** The WS2811 reads the width of each pulse on DIN. If your controller sends a separate clock, look at the [WS2801](part:ws2801). It reads SDI on each rising edge of CKI and uses a [resistor](part:resistor) on each feedback pin to set the channel current.
+
+<Family id="led-driver" />

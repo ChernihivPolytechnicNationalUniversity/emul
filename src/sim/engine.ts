@@ -2118,7 +2118,7 @@ export class Engine {
   }
 
   /** The leaf's voltage with its pads as they are and its other ends where the circuit has them; NaN if its RC is slow for the step. */
-  private leafSolve(node: number, dt: number): number {
+  private leafSolve(node: number, dt: number, override = -1, drive = 0): number {
     const elements = this.net.elements
     const v = this.v
     let g = GMIN
@@ -2132,7 +2132,7 @@ export class Engine {
         g += gi
         j += gi * this.vol(el.a === node ? el.b : el.a, v)
       } else if (el.kind === "GPIO") {
-        this.padLink(i, el, this.gpioState[i], this.gpioVolts[i])
+        this.padLink(i, el, i === override ? drive : this.gpioState[i], this.gpioVolts[i])
         g += this.linkG
         j += this.linkG * (this.linkNode === GROUND ? this.linkV : v[this.linkNode])
       }
@@ -4587,6 +4587,36 @@ export class Engine {
 
   get orderingCount(): number {
     return this.lu.orderings + (this.tailLu?.orderings ?? 0)
+  }
+
+  /**
+   * Estimate the two levels a push-pull output can produce at another node. At
+   * the current operating point, with the rails held steady, toggling the pad
+   * changes its Norton current by VDD / Rout. Reuse the circuit factors so that
+   * series resistors and other loads between the pads count too.
+   */
+  padLevels(index: number, at: number): { low: number; high: number } | null {
+    const pad = this.net.elements[index]
+    if (pad?.kind !== "GPIO" || pad.node === GROUND || at === GROUND || !this.luValid) return null
+    const state = this.gpioState[index]
+    if (state !== GPIO_CODE.high && state !== GPIO_CODE.low) return null
+    // A virtual terminal with a fixed supply starts disconnected. Its leaf
+    // can switch on without updating the factors. For board-powered drivers
+    // keep the full circuit response, including the activity LED branches.
+    if (pad.vddNet === undefined && this.leafOf[index] === at) {
+      const low = this.leafSolve(at, this.luDt, index, GPIO_CODE.low)
+      const high = this.leafSolve(at, this.luDt, index, GPIO_CODE.high)
+      if (Number.isFinite(low) && Number.isFinite(high)) return { low, high }
+    }
+    const vdd = pad.vddNet === undefined ? pad.vdd : this.vol(pad.vddNet, this.v)
+    const gnd = pad.gndNet === undefined ? 0 : this.vol(pad.gndNet, this.v)
+    const rhs = (this.unitRhs ??= new Float64Array(this.size))
+    const out = (this.unitOut ??= new Float64Array(this.size))
+    rhs.fill(0)
+    rhs[pad.node] = (vdd - gnd) / this.ohms[index]
+    if (!this.lu.solve(rhs, out)) return null
+    const low = this.v[at] - (state === GPIO_CODE.high ? out[at] : 0)
+    return { low, high: low + out[at] }
   }
 
   sourceAt(node: number): { ohms: number; farads: number } | null {

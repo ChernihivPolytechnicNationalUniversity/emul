@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "serial-terminal",
+  "us-100"
+ ]
+}

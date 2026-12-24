@@ -1,0 +1,100 @@
+---
+title: "N-channel MOSFET"
+description: "N-channel MOSFET in εmul: a voltage-controlled switch with a gate threshold, an Rds(on) set in the inspector, a body diode and the limits that break it."
+part: nmos
+notParts: [switch]
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nmos" />
+
+In εmul the N-channel MOSFET is a voltage-controlled [switch](part:switch): the gate voltage above the source decides whether current can flow from drain to source, the gate itself takes no current, and a body [diode](part:diode) sits across the channel. You set the threshold, the on-resistance and the ratings in the inspector.
+
+## Pinout
+
+<Pinout id="nmos" notes={{
+  G: "Gate. Its voltage above S switches the channel; it draws no current and has no capacitance.",
+  D: "Drain, drawn at the top. In normal use it is the more positive end and carries the load current in.",
+  S: "Source, drawn at the bottom: the reference for the gate voltage. The body diode points from S to D.",
+}} />
+
+## How it works
+
+A MOSFET has a channel between drain and source that the gate controls through an electric field, not through a current. Below the threshold voltage $V_{GS(th)}$ the channel is closed and the part is off. Above it the channel opens, and how much current it carries depends on the overdrive $V_{ov} = V_{GS} - V_{GS(th)}$ and on the drain-source voltage $V_{DS}$. With a small $V_{DS}$ the channel behaves like a [resistor](part:resistor) whose value falls as $V_{ov}$ grows. With a larger $V_{DS}$ the current stops following the voltage and is set by the gate alone: the part acts as a current source. A switch wants the first region, with the gate driven far above the threshold, so that the voltage lost across the part is small and little power is wasted.
+
+In the triode region and in saturation, the square-law model gives (ignoring $\lambda$, which comes below):
+
+$$
+I_D = k\left(2 V_{ov} V_{DS} - V_{DS}^2\right) \quad (V_{DS} < V_{ov}), \qquad I_D = k V_{ov}^2 \quad (V_{DS} \ge V_{ov})
+$$
+
+For small $V_{DS}$ this reduces to a resistance:
+
+$$
+R_{DS(on)} \approx \frac{1}{2k\,(V_{GS} - V_{GS(th)})}
+$$
+
+### N-channel: polarities and the low-side switch
+
+An N-channel part turns on when the gate is positive relative to the source, and its load current flows from drain to source. The usual use is the low-side switch: the load hangs from the positive supply, the drain connects to the load, the source goes to [ground](part:ground), and the gate is driven from a logic signal that swings above the threshold. The [P-channel MOSFET](part:pmos) is the mirror image, for switching on the positive side, and the [NPN transistor](part:npn) does a similar job controlled by current instead of voltage.
+
+## In the simulator
+
+The part is generic: no single product sets its numbers, they come from the inspector. The defaults are labelled IRLZ44N and are a threshold of 2 V, 22 mΩ at $V_{GS}$ = 10 V, 47 A, 55 V, 110 W and an avalanche energy of 210 mJ. This page does not check them against an IRLZ44N datasheet: it is not among the documents listed for the part.
+
+- **Channel.** A level-1 square-law model with channel-length modulation $\lambda = 0.01\ \text{V}^{-1}$, which makes the current in saturation rise slightly with $V_{DS}$. It has no subthreshold current: at or below the threshold the current is exactly zero.
+- **Transconductance.** εmul computes $k$ from the inspector's values so that the on-resistance at $V_{GS}$ = 10 V comes out as the one you typed:
+
+$$
+k = \frac{1}{2\,R_{DS(on)}\,(10\ \text{V} - V_{GS(th)})}
+$$
+
+With the defaults $k$ is about 2.84 A/V². At 3.3 V on the gate the channel then measures 0.136 Ω, at 5 V it measures 59 mΩ.
+- **Either way round.** If $V_{DS}$ goes negative, εmul swaps the roles of drain and source, so the channel conducts in reverse as well when the gate is above the threshold.
+- **Gate.** The gate takes no current and has no capacitance. An unconnected gate, or one behind an open [push button](part:pushbutton), sits at 0 V and the part is off. Gate charge and switching times are not modelled, and nor is the rise of $R_{DS(on)}$ with temperature.
+- **Body diode.** A [diode](part:diode) from source to drain with a 0.8 V forward setting sits across the channel. It carries current whenever the drain goes below the source and the gate is off. It breaks down at 1.2 times *Max Vds*; that avalanche, and what it does to a coil driver, is the subject of the [flyback lesson on the inductor page](part:inductor).
+- **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *EAS* empty it gets *Max dissipation* for 1 ms.
+- **Not checked.** The gate-source voltage is not limited: a 30 V gate on a part rated for ±20 V did not damage it in the model.
+
+### Model and datasheets
+
+The datasheet listed for the part is the Vishay 2N7000, a small TO-92 part with a threshold of 0.8 to 3 V and a typical $R_{DS(on)}$ of 2.4 Ω. The table sets it against εmul with the inspector filled in from that datasheet: threshold 2.1 V, $R_{DS(on)}$ 2.4 Ω, 200 mA, 60 V, 400 mW.
+
+| Quantity | 2N7000 typical | εmul |
+| --- | --- | --- |
+| $R_{DS(on)}$, $V_{GS}$ = 10 V | 2.4 Ω (max 5 Ω) | 2.4 Ω |
+| $R_{DS(on)}$, $V_{GS}$ = 4.5 V | 4.5 Ω (max 5.3 Ω) | 9.2 Ω |
+| Threshold | 2.1 V (0.8–3 V) | one value |
+| Gate leakage, capacitance | ±10 nA max, 22 pF | none |
+
+Where they disagree:
+
+- **On-resistance below 10 V.** The model fixes $R_{DS(on)}$ at 10 V and scales it with $1/(V_{GS} - V_{GS(th)})$. For these 2N7000 numbers it gives 9.2 Ω at 4.5 V and 75 mA, about twice the datasheet's typical 4.5 Ω and well above its 5.3 Ω maximum. A simulated 2N7000 on a 5 V gate is therefore weaker than a real one. Raise the on-resistance you type in the inspector, or check the number in your own circuit.
+- **Threshold spread.** A real part has a threshold anywhere in a range (0.8 to 3 V for the 2N7000), and the model has the single value you type.
+- **Gate rating.** The datasheet limits $V_{GS}$ to ±20 V continuous. εmul does not.
+
+## Examples
+
+<Example id="nmos-low-side-switch" title="Switching a 12 V load from a 3.3 V logic signal">
+A 12 V rail feeds a 560 Ω resistor and a red [LED](part:led) in series, and the transistor sits below them as a low-side switch. The box at the left is a [logic state](part:logic-state) set to 3.3 V and switched to 1: the gate is 3.3 V above the source, 1.3 V above the 2 V threshold, so the channel is open and the LED lights at 18 mA. Click the box to make it 0 and the LED goes out. The signal never carries the load current, only sets the gate, so a 3.3 V signal controls a 12 V circuit. Select Q1 while it runs: it drops only 2.4 mV, which is the current times a channel of about 0.136 Ω, and it wastes 44 µW.
+
+$$
+R_{DS(on)} \approx \frac{1}{2 \cdot 2.84\ \text{A/V}^2 \cdot (3.3\ \text{V} - 2\ \text{V})} \approx 0.136\ \Omega
+$$
+</Example>
+
+<Example id="nmos-weak-gate" title="Gate voltage too low: the part carries less">
+Two identical branches switch the same 12 Ω resistor from 12 V. The gate of the left one is held at 5 V by a [DC source](part:dc-source), the gate of the right one at 2.5 V; each [voltmeter](part:voltmeter) reads the voltage across its transistor. On the left the channel is a resistor of 59 mΩ, the voltmeter shows 58.8 mV and the part wastes 58 mW, so the load gets almost the whole 12 V and 994 mA. On the right the gate is only 0.5 V above the threshold. The channel cannot pass what the load asks for: it acts as a current source of 733 mA, the voltmeter reads 3.19 V and the part dissipates 2.3 W, about 40 times as much. The load is under-fed and the transistor takes the heat.
+
+$$
+I_D = k\,V_{ov}^2\,(1 + \lambda V_{DS}) = 2.84 \cdot 0.5^2 \cdot (1 + 0.01 \cdot 3.19) \approx 0.733\ \text{A}
+$$
+</Example>
+
+<Example id="nmos-body-diode" title="Reverse current: the body diode and the channel">
+Here the load hangs from a $-12$ V rail, so the current has to flow from the source up to the drain, against the direction a switch is made for. The left gate is at 0 V and the voltmeter reads the drain voltage below ground. The channel is off and the current goes through the body diode: the drain sits 0.975 V below the source, 918 mA flow and the part dissipates 0.9 W. On the right the gate is 5 V above the source. The channel opens, swaps its drain and source roles, and the voltage drops to 57.7 mV at 994 mA: 57 mW instead of 0.9 W. This is why a switch that may see current in reverse conducts even when it is off, and why a gate drive can lower the loss.
+</Example>

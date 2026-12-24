@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "buzzer-cem-1203-42",
+  "dc-source",
+  "ground",
+  "resistor"
+ ]
+}

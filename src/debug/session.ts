@@ -17,6 +17,7 @@ import { AVR_DATA } from "./arch"
 const AVR_DATA_WINDOW = 0x900
 import type { Firmware } from "@/mcu/elf"
 import { base64ToBytes } from "@/lib/bytes"
+import { isWithoutDebug } from "emul-shared/elf"
 import type { BlockInfo, BreakpointSpec, CoreDebugCommand, CoreRegisters, DebugStop, DebugWrite, InspectReply, InspectRequest, StepRequest } from "./protocol"
 import type { DebugInfo } from "./info"
 import type { MemorySnapshot } from "./memory"
@@ -218,9 +219,15 @@ export class DebugController {
         this.boards.set(d.id, b)
         any = true
       }
-      const imageChanged = b.image !== d.image
+      const before = b.image
+      const imageChanged = before !== d.image
+      const attached = imageChanged && !!before && !!d.image && isWithoutDebug(base64ToBytes(before), base64ToBytes(d.image))
       Object.assign(b, d)
-      if (imageChanged) {
+      if (attached) {
+        b.view = { ...b.view, version: b.view.version + 1 }
+        if (!this.running && b.view.regs) void this.refresh(b, b.view.stop)
+        any = true
+      } else if (imageChanged) {
         b.gen++
         b.view = { ...EMPTY, status: d.image ? (this.running ? "running" : "paused") : "no-image", version: b.view.version + 1 }
         any = true

@@ -1,0 +1,71 @@
+---
+title: "WS2812D"
+description: "Identify the four leads of a WS2812D and see why the same three bytes light the F5 green and the F8 red. Check DIN timing and voltage in εmul."
+part: ws2812d
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812d" />
+
+The WS2812D has a round lens and four leads. Under the lens, a controller sets the colour of an RGB [LED](part:led) from a single data input. The 5 mm F5 and 8 mm F8 share a pinout, but the first byte controls a different colour on each.
+
+## Pinout
+
+<Pinout id="ws2812d" notes={{
+  DIN: "Pin 4, the shortest lead before trimming. Connect to the board or the previous pixel’s DOUT.",
+  DOUT: "Pin 1, next to the flat on the rim. Connect to the next DIN or leave open on the last pixel.",
+  VDD: "Pin 2, the longest lead before trimming. Powers the controller and all three colours.",
+  VSS: "Pin 3, marked GND in both datasheets. Common return for power and data.",
+}} />
+
+## How it works
+
+Each pixel keeps the first 24 bits that arrive at DIN, reshapes the remaining pulses and sends them through DOUT. Each colour takes one byte, most significant bit first. The value sets one of 256 brightness levels, from `00` (off) to `ff` (full).
+
+The **F5** reads green, red, blue (GRB). The **F8** reads red, green, blue (RGB). A test pattern that uses only blue would hide the difference because blue comes last on both.
+
+The length of the high pulse encodes a zero or a one. Check both halves of the bit when changing parts.
+
+| Part | Bit | High | Low |
+| --- | --- | --- | --- |
+| F5 | 0 | 220–380 ns | 580–1000 ns |
+| F5 | 1 | 580–1000 ns | 580–1000 ns |
+| F8 | 0 | 250–550 ns | 700–1000 ns |
+| F8 | 1 | 700–1000 ns | 250–550 ns |
+
+The F8 also specifies a total of $1.25 \pm 0.15$ µs per bit. To end the frame, hold DIN low for **more than 280 µs** on the F5 or **at least 50 µs** on the F8. The controller keeps displaying the colour between frames.
+
+## In the simulator
+
+Choose *Properties → Part* to change the default F5 to an F8. The symbol stays the same size. Under *LEDs*, compare the high voltage in *Input* with the minimum $V_{\mathrm{IH}}$ and check that *Frames* keeps increasing. εmul can latch a frame before it samples a short high pulse, so a pixel can stay lit even when later pulses fall below the threshold and get ignored.
+
+| Part | VDD in εmul | Minimum DIN high |
+| --- | --- | --- |
+| F5 | 3.7–5.3 V | 2.70 V |
+| F8 | 3.5–5.3 V | $0.7 V_{\mathrm{DD}}$ |
+
+The maximum DIN voltage also matters. εmul checks against fixed limits of 6.0 V for the F5 and 5.8 V for the F8. On hardware the limits follow VDD. The [F5 datasheet](https://datasheet.lcsc.com/datasheet/pdf/2031645990b17d9bb066f728a5cd43ac.pdf?productCode=C190565#page=2) gives an absolute maximum of 0.7 V above VDD and the [F8 datasheet](https://datasheet.lcsc.com/datasheet/pdf/2a784b9b99f69781502e473598706390.pdf?productCode=C139126#page=2) gives 0.5 V above it.
+
+εmul checks the high and low times separately. On the F8, check their sum yourself. On the F5, εmul can recognise a reset at exactly 280 µs, so leave a longer gap to meet the datasheet.
+
+*Supply* shows the average current over a pulse-width modulation (PWM) cycle. εmul uses 0.6 mA at idle plus 12 mA per fully lit channel for both parts. The 20 mA on page 3 of each datasheet is the test current for the LED measurements. εmul uses 2 kHz PWM for both parts. Worldsemi specifies 2 kHz for the F5 and gives only a lower limit of 400 Hz for the F8.
+
+## Examples
+
+<Example id="ws2812d-f5-green" title="Which colour does the first byte control?">
+Connect 5V and G on the [WeAct Black Pill F411](part:weact-blackpill-f411) to VDD and VSS on the F5. A8 sends `ff 00 00` to DIN. Each bit lasts 1.25 µs, with 312.5 ns high for a zero and 625 ns high for a one.
+
+Select the green pixel below the board. *Input* shows 3.30 V against a 2.70 V threshold. Read the bytes in order under *LEDs*. In `G ff R 00 B 00`, only green is at full brightness, so *Supply* reads 12.6 mA for one channel plus the controller.
+</Example>
+
+<Example id="ws2812d-f8-red" title="Why do the same bytes turn the F8 red?">
+The F8 reads `ff 00 00` as `R ff G 00 B 00`. Look at LED1 and compare the first letter in the inspector with the previous example. The F5 program’s 625 ns pulse is too short for a one on the F8. Here each bit still lasts 1.25 µs, with 375 ns high for a zero and 812.5 ns high for a one.
+
+Follow the wire from A8 through the 75 Ω [resistor](part:resistor) to DIN. The 100 nF [capacitor](part:capacitor) connects across the pixel’s supply. A separate [DC source](part:dc-source) powers the F8, with its negative terminal connected to VSS and the board’s G pin.
+
+Why set G1 to 4.6 V? The threshold drops to 3.22 V, just 80 mV below the simulated 3.30 V high. Try 5 V in εmul. The threshold rises to 3.50 V. Even if the pixel stays red, watch for *Data below VIH* and a frame count that stops advancing.
+</Example>

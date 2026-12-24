@@ -1,0 +1,63 @@
+---
+title: "PIC16LF628"
+description: "Compare the PIC16LF628’s open-drain RA4 and push-pull RB3 in εmul. Measure the voltage after releasing RA4 and the current when it pulls low."
+part: pic16lf628
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16lf628" />
+
+Write a 1 to two outputs of a PIC16LF628 and you can measure 0 V on one and 2.5 V on the other. The difference comes from the transistors that connect each pin to the supply rails.
+
+## Pinout
+
+<Pinout id="pic16lf628" notes={{
+  "RA2": "AN2 comparator input or VREF output.",
+  "RA3": "AN3 comparator input or CMP1 output.",
+  "RA4": "Open-drain output. A 0 pulls the pin low and a 1 releases it. Also T0CKI or CMP2.",
+  "RA5/MCLR": "Active-low reset in these programs. Input only, also accepts VPP during programming.",
+  "VSS": "Ground and reference for all pin voltages.",
+  "RB0": "Digital I/O or external interrupt input INT.",
+  "RB1/RX": "Reads LS1 in the second circuit. Also USART receive or synchronous data.",
+  "RB2/TX": "USART transmit or synchronous clock.",
+  "RB3/CCP1": "Push-pull output for comparison with RA4. Also capture, compare or PWM.",
+  "RB4": "Digital I/O when low-voltage programming is off. Otherwise PGM.",
+  "RB5": "Digital I/O with interrupt on input change.",
+  "RB6": "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  "RB7": "Timer1 oscillator input or programming data.",
+  "VDD": "Supply, 2.0–5.5 V. The examples use 2.5 V.",
+  "RA6/OSC2": "Digital I/O with the clock setting used here. Also OSC2 or CLKOUT.",
+  "RA7/OSC1": "Digital I/O here. Other clock modes use it for OSC1, CLKIN or an external timing resistor.",
+  "RA0": "AN0 comparator input or digital I/O.",
+  "RA1": "AN1 comparator input or digital I/O.",
+}} />
+
+## How it works
+
+The PIC16LF628 is a low-voltage 8-bit microcontroller with 2,048 words of program memory. It runs from 2.0 to 5.5 V at clock speeds up to 4 MHz. A program writes a bit to a **latch**, a circuit that remembers the last value written. A separate direction bit enables the output driver.
+
+A **push-pull** driver such as RB3 can connect its pin to either VDD or VSS. RA4 has only the transistor to VSS. Writing 0 turns that transistor on so current can flow into the pin. Writing 1 turns it off, leaving the external circuit to set the voltage. This is an **open-drain** output. A pull-up [resistor](part:resistor) supplies the high level and limits current when RA4 pulls low.
+
+## In the simulator
+
+Set the [supply rail](part:supply) to 2.5 V. Connect VSS to [ground](part:ground) and hold MCLR high through R1. Select DD1, open *Code* and put the program for the circuit in `main.asm`. Click *Compile*, then *Run*. Keep *Configuration word* blank. Under *Fuses* look for `3F38`. This configuration selects the internal oscillator and keeps brown-out reset disabled for operation at 2.5 V.
+
+Both programs turn off the comparators by writing 7 to `CMCON`. They clear bit 4 of `TRISA` to let RA4 drive the pin. εmul models the conducting transistor with about 70.6 Ω of resistance. It uses the same resistance for both directions on RB3. On hardware the high and low output levels have different test currents ([DS40300C, D080 and D090](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=134)). Use the simulated voltage drops to understand the effect of loading.
+
+## Examples
+
+<Example id="pic16lf628-release" title="Two outputs written high">
+Connect a [voltmeter](part:voltmeter) from RA4 to ground and another from RB3 to ground. The program writes 1 to both latches before enabling the outputs. PV2 on RB3 reads **2.500 V**. PV1 on RA4 reads **0 V**. Trace the path from RA4 to ground through PV1's 10 MΩ input. With the output transistor off, the meter itself pulls RA4 down. A zero reading alone cannot tell you whether the transistor is on.
+</Example>
+
+<Example id="pic16lf628-sink" title="Give RA4 a path to the positive supply">
+Keep PV1 on RA4 and add a **10 kΩ** pull-up to VDD. Connect [Logic state](part:logic-state) LS1 to RB1 and set *High level* to 2.5 V. The new program copies the bit on RB1 to the RA4 latch.
+
+At 0, PV1 reads **17.523 mV**. Select R2 to see about 248 µA flowing into RA4. Click the digit to select 1. RA4 releases the line and PV1 rises to about **2.497 V**. Only the meter now draws current through R2.
+
+Return LS1 to 0. Change R2 to 1 kΩ and run again. The current rises to 2.34 mA and the low level rises to about 165 mV. More current through the same output transistor produces a larger voltage drop.
+</Example>

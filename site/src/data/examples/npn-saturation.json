@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ground",
+  "npn",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

@@ -1,0 +1,63 @@
+---
+title: "PIC16LF648A"
+description: "Measure PIC16LF648A sleep current at 3 V, enable the watchdog and wake the processor when the last EEPROM byte finishes writing."
+part: pic16lf648a
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16lf648a" />
+
+The PIC16LF648A is a low-voltage 8-bit microcontroller with 4,096 words of program memory and 256 bytes of data EEPROM. It can start saving a byte, stop executing instructions to conserve power and wake when the write finishes.
+
+## Pinout
+
+<Pinout id="pic16lf648a" notes={{
+  VDD: "Positive supply, 2.0–5.5 V at 4 MHz.",
+  VSS: "Supply return and reference for pin voltages.",
+  RA0: "Digital I/O or comparator input AN0.",
+  RA1: "Digital I/O or comparator input AN1.",
+  RA2: "Comparator input AN2 or reference output VREF. Set TRISA bit 2 for VREF.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "Input only. Pull low to reset when MCLRE is set.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Oscillator input or digital I/O, depending on the clock mode.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "USART receive input or synchronous data line.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Capture input, compare output or PWM output.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+The `sleep` instruction stops the processor clock. The pins keep their previous states, so an output can still supply current to a load. The watchdog, if enabled, keeps counting. A timeout wakes the processor.
+
+The EEPROM has its own timer. To save a byte, the program loads the address into `EEADR` and the data into `EEDATA`. It enables writing with `WREN`, writes `0x55` then `0xAA` to `EECON2` and immediately sets `WR`. On completion the hardware clears `WR` and sets the interrupt flag `EEIF`. Enabling this interrupt lets the processor sleep instead of repeatedly checking the flag.
+
+## In the simulator
+
+Put [ammeter](part:ammeter) PA1 between the 3 V [power rail](part:supply) and VDD. Connect VSS to [ground](part:ground). The MCLR pull-up [resistor](part:resistor) R1 connects before PA1, so its current bypasses the meter.
+
+At 3 V, εmul uses the typical values in DS40044G §17.2. Actual sleep current varies. For example, D020 lists 10 nA typical and 850 nA maximum with the watchdog and other peripherals off. The model accounts for the watchdog and brown-out reset during sleep but adds no separate current for EEPROM programming. It uses a fixed 4 ms write time, the typical value in D122.
+
+## Examples
+
+<Example id="pic16lf648a-sleep" title="Measure the cost of keeping the watchdog on">
+Leave **Configuration word** blank. The HEX image supplies `0x3F38`, selecting the internal 4 MHz clock and disabling the watchdog and brown-out reset. The program turns off the comparators, drives unused outputs low and sleeps. Let PA1 settle at **10.300 nA**. The extra 0.3 nA comes from a tiny path to ground that the circuit solver adds at VDD.
+
+Enter `3F3C` in **Configuration word** and restart. Only the watchdog enable bit changes. PA1 now reads about **2.01 µA** between wake-ups. After each timeout the program runs a few instructions and sleeps again. Clear the field to restore the original setting.
+</Example>
+
+<Example id="pic16lf648a-eeprom-wake" title="Wake after writing the last EEPROM byte">
+The program writes `0x5A` to address `0xFF` and sleeps with `EEIE` and `PEIE` set. After about 4 ms the EEPROM wakes the processor. Because `GIE` is clear, execution resumes just after `sleep`. The program reads the byte back and raises RB6 only if it matches. The [voltmeter](part:voltmeter) PV1 shows **3.000 V**. The processor stays awake in the final loop, so PA1 settles near **565 µA**.
+
+To test the wake-up, change `bsf PIE1,EEIE` to `bcf PIE1,EEIE` in `main.asm`. Assemble it again and load the new HEX image. The write still finishes, but the processor stays asleep. PV1 stays at **0 V** and PA1 returns to **10.3 nA**.
+</Example>

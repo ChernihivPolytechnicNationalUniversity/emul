@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ground",
+  "pic16lf627",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

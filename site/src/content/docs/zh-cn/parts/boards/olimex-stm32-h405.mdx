@@ -1,0 +1,155 @@
+---
+title: "Olimex STM32-H405"
+description: "在 εmul 中认识 Olimex STM32-H405 的扩展接口，验证 USB 电源检测，比较两路模拟电压，控制舵机，并在 OLED 上显示按键次数。"
+part: olimex-stm32-h405
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="olimex-stm32-h405" />
+
+Olimex STM32-H405 通过两个 26 针扩展接口引出 [STM32F405RG](part:stm32f405rg) 的信号。部分引脚还连接着板载元件。程序运行时，可以在 EXT2 第 4 脚测量蓝色[按钮](part:pushbutton)的信号，在 EXT1 第 10 脚观察绿色 [LED](part:led) 的控制电平。
+
+## 引脚
+
+<Pinout id="olimex-stm32-h405" notes={{
+  "VDDA": "模拟电源和参考电压，经 L1 接到 3.3 V。",
+  "PC2": "ADC1 输入通道 12。",
+  "AGND": "模拟地，经 R16 与 GND 相连。",
+  "PA0": "BUT 按键输入，按下时为低电平。",
+  "3.3V": "EXT1、EXT2 和 JTAG 共用的稳压电源。",
+  "GND": "电源和信号共用的地线。",
+  "PA2": "AF7 · USART2_TX",
+  "PA1": "ADC1 输入通道 1，读取 RV1 滑动端的电压。",
+  "PC3": "ADC1 输入通道 13。",
+  "PA3": "AF7 · USART2_RX",
+  "PA4": "模拟模式下用作 DAC 通道 1 的输出。",
+  "PC4": "ADC1 输入通道 14，经 USBP_E 检测 USB 电源。",
+  "PC5": "ADC1 输入通道 15。",
+  "PB10": "AF4 · I2C2_SCL",
+  "PB11": "AF4 · I2C2_SDA",
+  "PB13": "AF5 · SPI2_SCK",
+  "PB12": "AF5 · SPI2_NSS",
+  "PB14": "AF5 · SPI2_MISO",
+  "PB15": "AF5 · SPI2_MOSI",
+  "PC6": "AF8 · USART6_TX",
+  "PC7": "AF8 · USART6_RX",
+  "PC8": "AF2 · TIM3 通道 3，输出舵机控制信号。",
+  "+5V_USB": "D1 前端的 USB 总线电源，用于给舵机供电。",
+  "PC9": "AF2 · TIM3_CH4",
+  "VIN": "D1 和 D2 后端的稳压器输入，位于 EXT2 第 26 脚。",
+  "PA11": "经 22 Ω 的 R22 接 USB D−。",
+  "PA8": "AF1 · TIM1_CH1",
+  "PA12": "经 22 Ω 的 R21 接 USB D+，上拉由 DISC 控制。",
+  "PA9": "AF7 · USART1_TX",
+  "PA10": "AF7 · USART1_RX",
+  "PC10": "AF7 · USART3_TX",
+  "PC11": "DISC 信号。有 USB 供电时，低电平启用 D+ 上拉。",
+  "PC12": "LED_E 闭合时，低电平点亮 STAT。",
+  "PD2": "AF8 · UART5_RX",
+  "PB5": "AF5 · SPI1_MOSI",
+  "PB6": "AF4 · I2C1 时钟，接 OLED 的 SCL。",
+  "PA6": "AF5 · SPI1_MISO",
+  "PB7": "AF4 · I2C1 数据，接 OLED 的 SDA。",
+  "PB8": "AF4 · I2C1_SCL",
+  "PB9": "AF4 · I2C1_SDA",
+  "PA5": "模拟模式下用作 DAC 通道 2 的输出。",
+  "PC0": "ADC1 输入通道 10。",
+  "PC1": "ADC1 输入通道 11。",
+  "PB0": "AF2 · TIM3_CH3",
+  "PA7": "AF5 · SPI1_MOSI",
+  "VBAT": "备用电源，默认经 VBAT 焊桥接到 3.3 V。",
+  "PC13": "后备域的通用输入输出引脚。",
+  "RST": "EXT1、JTAG 和 RESET 共用的低电平复位信号。",
+  "PB1": "AF2 · TIM3_CH4",
+  "TRST": "JTAG 复位，通往 RST 的 R-T 焊桥默认断开。",
+  "TDI": "JTAG 数据输入，10 kΩ 上拉。",
+  "TMS": "JTAG 模式选择，也用作 SWDIO。",
+  "TCK": "JTAG 时钟，也用作 SWCLK。",
+  "RTCK": "R24 提供 10 kΩ 下拉。",
+  "TDO": "JTAG 数据输出，也用作 SWO。",
+  "NC": "未接单片机，R2 提供 10 kΩ 下拉。",
+  "5V": "调试器供电输入，经 D2 接 VIN。",
+}} />
+
+## 工作原理
+
+在 εmul 中把 USB 接口放在左侧，**EXT2** 就在上方，**EXT1** 在下方。找一找标记第 1 脚的小数字 1，EXT2 的标记在右端，EXT1 的在左端。两个接口靠近板中心的一排都是奇数脚。表中的 AF 编号用于在程序里选择引脚的复用功能。
+
+USB 在 `+5V_USB` 上提供约 5 V 电压。电流通过[二极管](part:diode) D1 到达 VIN，再由 LM1117 稳压器输出 3.3 V。红色 PWR 灯指示这一路电源的状态。另一路从 USB 电源引出，经过两个[电阻](part:resistor)分压后送到 PC4，供单片机检测。
+
+**BUT 和 STAT 都是低电平有效**。平时，10 kΩ 上拉电阻使按钮信号保持高电平。按下 BUT 后，信号接[地](part:ground)。PA0 通过 560 Ω 电阻读取这个信号。要点亮 STAT，程序就把 PC12 拉低，让电流从 3.3 V 电源依次经过 LED、2 kΩ 电阻和 `LED_E` 焊桥流入 PC12。
+
+## 在仿真器中
+
+USB 默认已连接。运行这些示例时，将 B0 和 B1 都保持在 L 位置。单片机在复位时读取启动配置，B0 为低电平时从闪存启动。闪灯程序用板载 8 MHz [晶振](part:crystal)将系统时钟倍频到 168 MHz。其余四个程序使用内部 16 MHz 时钟。
+
+在这块开发板上，模数转换器（ADC）和数模转换器（DAC）都用 VDDA 作为参考电压。仿真中的 DAC 将 0 到 4095 的码值映射到从零到参考电压的整个范围。因此，参考电压的一半落在码值 2047 和 2048 对应的两个电压之间。
+
+为方便查看引脚名称，仿真图拉大了两个扩展接口的间距。根据 Olimex 手册第 6.3 节，实物上的间距为 1 英寸。εmul 模拟了 JTAG 接口的电路，未实现调试协议和 ST 系统引导程序。
+
+### 如何核对接线
+
+模型采用 B 版手册指定的 STM32F405RG。单独发布的 C 版原理图将芯片标成了 STM32F405RET6。对于下列 B 版手册与 C 版原理图不一致的接线，εmul 采用 **C 版原理图**的画法。
+
+- **EXT2 电源引脚**。手册第 5.3 节把两个引脚都写成了 26。第 6.3.2 节的引脚表与原理图一致，**第 25 脚是 GND，第 26 脚是 VIN**。
+- **JTAG**。手册第 6.2 节把第 11、17、19 脚都列为地线。第 11 和 17 脚各有一个 10 kΩ 下拉电阻。第 19 脚是 **5 V 电源输入**，经 D2 接到 VIN。
+- **USB 电源检测**。手册第 6.4.5 节称断开 `USBP_E` 会切断 USB 供电。根据原理图和仿真电路，这个焊桥只断开检测信号。第二个示例可以同时测量两处的电压。
+
+## 示例
+
+<Example id="olimex-stm32-h405-blink" title="按住 BUT 改变闪烁频率" app="h405-blink">
+
+运行 **STM32-H405 blink**。红色 PWR 常亮，绿色 STAT 约每隔 500 ms 改变一次亮灭状态，完整闪烁一次约需一秒。按住 BUT，亮灭切换的间隔会缩短到 100 ms。程序每次切换时才读取一次 PA0，所以要先等当前的延时结束。
+
+在开发板属性中断开 `LED_E` 焊桥，再次运行。此时 STAT 一直熄灭。用探针测量 EXT1 第 10 脚的 PC12，仍能看到电压在接近 0 V 和 3.3 V 之间交替变化。重新闭合焊桥即可恢复闪烁。
+
+</Example>
+
+<Example id="olimex-stm32-h405-sense" title="区分 USB 供电和电源检测">
+
+[电压表](part:voltmeter) PV1 测量 EXT2 第 23 脚上的 USB 电源电压。PV2 测量第 12 脚 PC4 的电压，这个信号已经过 15 kΩ 和 22 kΩ 电阻分压。程序用 ADC 采样 PC4，读数达到满量程的一半时点亮 STAT。
+
+点击上方扩展接口旁的 `USBP_E`。焊桥断开后，电压表的输入电阻给 PC4 提供了一条高阻接地通路。PV2 的读数下降，STAT 熄灭。PV1 的读数和常亮的 PWR 都表明开发板仍有电。
+
+| `USBP_E` | PV1 | PV2 | STAT |
+| --- | --- | --- | --- |
+| 闭合 | 4.99 V | 2.96 V | 亮 |
+| 断开 | 4.99 V | 0 V | 灭 |
+
+</Example>
+
+<Example id="olimex-stm32-h405-balance" title="找出两路电压相等的位置">
+
+10 kΩ [电位器](part:potentiometer) RV1 的两端接到 3.3 V 和地，滑动端接 EXT2 第 8 脚 PA1。程序用 4095 减去 12 位 ADC 的读数，再把结果交给 DAC，从第 11 脚 PA4 输出。一路电压升高时，另一路就会降低。
+
+PV1 显示的是 **PA1 电压减去 PA4 电压**。把滑动端从 75% 调到 25%，观察读数的正负变化。滑动端位于中点时，用探针分别测量两个引脚的对地电压。两者都接近 1.65 V，电压表的读数却接近零。
+
+| 滑动端 | PA1 | PA4 | PV1 |
+| --- | --- | --- | --- |
+| 75% | 2.48 V | 0.83 V | +1.65 V |
+| 50% | 1.65 V | 1.65 V | 接近 0 V |
+| 25% | 0.83 V | 2.48 V | −1.65 V |
+
+</Example>
+
+<Example id="olimex-stm32-h405-servo" title="用一个定时器设置舵机的两个位置">
+
+沿着三根导线查看 [SG90 舵机](part:servo-sg90)的接线。EXT2 第 25 脚接地，第 23 脚提供 USB 电源，第 22 脚传送 PC8 输出的控制信号。定时器 TIM3 的通道 3 每隔 20 ms 输出一个脉冲。
+
+按住 BUT，等舵臂停稳后再松开。用探针测量 PC8，比较按下前后的高电平持续时间。按住时，脉宽从 1.25 ms 增至 1.75 ms，仿真中的舵臂从约 −45° 转到 +45°。脉冲周期始终不变。
+
+</Example>
+
+<Example id="olimex-stm32-h405-counter" title="在 I²C 显示屏上统计按键次数">
+
+[SSD1306 OLED 显示屏](part:oled-ssd1306-i2c)的电源和地分别接到 EXT1 第 5 脚的 3.3 V 和第 6 脚的 GND。第 13 脚 PB6 提供 I²C 时钟，第 15 脚 PB7 传送数据。显示模块自带上拉电阻。
+
+计数从 **00** 开始。按住 BUT，观察数字只增加一次。程序要等按键松开后才会接受下一次按键。
+
+将显示屏地址从 `0x3C` 改成 `0x3D` 后重新启动，测试故障指示功能。程序仍然向 `0x3C` 发送数据。收不到应答时，STAT 亮起，屏幕保持空白。将地址恢复为 `0x3C` 后重新启动，计数器就会从零开始工作。
+
+</Example>

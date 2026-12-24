@@ -1,0 +1,114 @@
+---
+title: "WeAct Black Pill F401CC"
+description: "Explore digital logic on the WeAct Black Pill F401CC in εmul. Scope the onboard LED, combine two switches and count button presses on a seven-segment display."
+part: weact-blackpill-f401cc
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="weact-blackpill-f401cc" />
+
+The blue [LED](part:led) on the WeAct Black Pill F401CC lights when its pin goes low. Pressing *KEY* also pulls a pin low. These two signals give you a way to test an input and an output on the [STM32F401CC](part:stm32f401cc) before adding any wires.
+
+## Pinout
+
+<Pinout id="weact-blackpill-f401cc" notes={{
+  "5V": "USB power after D4. Both 5V pins share the same rail.",
+  "G": "Ground return. Both G pins connect to GND on the debug header.",
+  "3V3": "Regulated 3.3 V. All three pins share this rail. Feeds COM in the counter.",
+  "B10": "I²C2 clock or TIM2 channel 3.",
+  "B2": "BOOT1. A 10 kΩ pull-down on the board holds it low at reset.",
+  "B1": "ADC1 input 9 or TIM3 channel 4.",
+  "B0": "ADC1 input 8 or TIM3 channel 3.",
+  "A7": "SPI1 data out to the optional flash footprint. Also ADC1 input 7.",
+  "A6": "SW1 input in two experiments. Also SPI1 data in from the flash footprint.",
+  "A5": "SPI1 clock for the optional flash. Also ADC1 input 5.",
+  "A4": "Active-low select for the optional SPI flash.",
+  "A3": "USART2 receive or ADC1 input 3.",
+  "A2": "SW2 input for the XOR light. Also USART2 transmit.",
+  "A1": "ADC1 input 1 or TIM2 channel 2.",
+  "A0": "KEY connects this pin to ground through 330 Ω. Enable the internal pull-up.",
+  "R": "Reset input. The NRST button pulls it low.",
+  "C15": "Output to the 32.768 kHz crystal.",
+  "C14": "Input from the 32.768 kHz crystal.",
+  "C13": "Blue light on the board. Drive low to turn it on.",
+  "VB": "Backup supply input. D1 also feeds the backup domain from 3V3.",
+  "B12": "XOR lamp, red traffic light, green RGB channel or segment g.",
+  "B13": "SPI2 clock.",
+  "B14": "Segment f in the counter. Also SPI2 MISO.",
+  "B15": "Yellow traffic light, blue RGB channel or segment e.",
+  "A8": "Clock output MCO1 or TIM1 channel 1.",
+  "A9": "USART1 transmit or TIM1 channel 2.",
+  "A10": "USART1 receive or TIM1 channel 3.",
+  "A11": "USB D− at the USB-C connector.",
+  "A12": "USB D+ at the USB-C connector.",
+  "A15": "TIM2 channel 1 or SPI1 chip select.",
+  "B3": "Segment d. The counter changes this debug pin to a GPIO output.",
+  "B4": "TIM3 channel 1 or SPI1 MISO.",
+  "B5": "Segment c in the counter. Also SPI1 MOSI.",
+  "B6": "Green traffic light or red RGB channel. Also I²C1 clock.",
+  "B7": "Segment b in the counter. Also I²C1 data.",
+  "B8": "I²C1 clock or TIM4 channel 3.",
+  "B9": "Segment a in the counter. Also I²C1 data.",
+  "DIO": "SWD data on the debug header.",
+  "SCK": "SWD clock on the debug header.",
+  "GND": "Ground on the debug header, connected to both G pins.",
+}} />
+
+## How it works
+
+The board supplies the microcontroller with 3.3 V and brings its pins out to two long rows of contacts. With USB-C on the left, the upper row is P1 and the lower row is P2. Both start at pin 1 on the USB end. The board shortens the pin names, so **A0** means PA0 in a program and **B12** means PB12.
+
+Follow the two paths on the [WeAct V3.1 schematic](https://raw.githubusercontent.com/WeActStudio/WeActStudio.MiniSTM32F4x1/master/Hardware/MiniF4x1Cx_V31%20SchDoc.pdf).
+
+- **Input.** A software-controlled pull-up inside the chip holds A0 high. Pressing KEY connects A0 to [ground](part:ground) through 330 Ω. The program reads zero.
+- **Output.** Current flows from 3V3 through a 1.5 kΩ [resistor](part:resistor) and the blue LED into C13 when the chip drives it low. Driving C13 high turns the LED off. The red PWR light has its own connection to 3V3.
+
+The F401CC has 256 KB of flash and 64 KB of SRAM. The board's 25 MHz [crystal](part:crystal) can feed a phase-locked loop (PLL) that generates the 84 MHz system clock in the first example. The other four programs use the internal 16 MHz clock and set SysTick to wake the processor every millisecond.
+
+## In the simulator
+
+Leave USB-C connected. With the gallery blink circuit running, probe **5V** and then **3V3** separately relative to G. You should find about 4.78 V after the USB supply [diode](part:diode) and 3.30 V after the regulator. Disconnect USB-C and PWR goes dark. Reconnect it to restore power.
+
+Select U1 to check *SYSCLK*. Open *Code* to change a program. After editing, click *Compile* and run again. εmul simulates the board's buttons and startup clock. It leaves the optional SPI flash footprint empty and omits the SWD programming protocol and USB DFU bootloader.
+
+## Examples
+
+<Example id="weact-blackpill-f401cc-blink" title="Time a full blink on C13" app="blackpill-f401cc-blink">
+Open the gallery example and leave KEY released. Press **O** for *Scope*, then **M** and click C13. Click the pin icon (*Hold as channel*), set **200 ms/div** and choose *Trig*. On the upper trace each low interval lasts about 500 ms. C13 measures about **7.6 mV** while the blue LED is on. Count five divisions between rising edges for a full blink of about one second.
+
+Press Escape to leave the probe tool, then hold KEY. The program reads A0 after each toggle, so it may finish the current delay before changing speed. Compare the lower trace. The signal changes level about every 100 ms. A full blink now takes **200 ms**, just one division.
+</Example>
+
+<Example id="weact-blackpill-f401cc-xor" title="Control one light from two switches">
+Connect two [switches](part:switch) from A6 and A2 to G. The program enables both pull-ups and treats a closed contact as 1. The exclusive OR operation `sw1 ^ sw2` lights LED1 when exactly one contact is closed.
+
+In the picture SW1 is closed, drawn as a straight line, and SW2 is open. Probe A6, A2 and B12. Expect about **0 V, 3.30 V and 3.20 V** respectively. Flip either switch and the light goes out. Replace `sw1 ^ sw2` with `sw1 & sw2` and recompile. Now both switches must close to light LED1.
+</Example>
+
+<Example id="weact-blackpill-f401cc-traffic" title="Time three traffic lights">
+Connect each LED through its own 330 Ω resistor and return all three cathodes to G. Watch the simulation clock as the program runs through the following sequence. A single write to `GPIOB->BSRR` raises one output and clears the other two together.
+
+| Light | Pin | Duration | Current when lit |
+| --- | --- | --- | --- |
+| Red | B12 | 1.5 s | 4.06 mA |
+| Green | B6 | 2.0 s | 3.52 mA |
+| Yellow | B15 | 0.5 s | 3.79 mA |
+
+Select a resistor to check its current. The three colours have different forward voltages. Change `show(RED, 1500)` to `show(RED, 500)`. The time between successive red lights drops from **4 s to 3 s**.
+</Example>
+
+<Example id="weact-blackpill-f401cc-colours" title="Advance one colour per press">
+Connect the common cathode K of the [RGB LED](part:rgb-led) to G. The lamp starts red. Probe A0. It should read about 3.30 V at rest and 27 mV with KEY pressed. Hold KEY for half a second. The lamp changes to green and stays there. The expression `down && !was_down` detects the first sample of a press. Later samples while held leave the colour index alone.
+
+Release and press again for blue. Check the current through R2, about **2.60 mA**. In this symbol the coloured disc sits over the middle branch for every colour. Follow the current to see which channel is active. Swap GREEN and BLUE in `colours[]` and recompile to get blue on the first press.
+</Example>
+
+<Example id="weact-blackpill-f401cc-digit" title="Count from eight through zero">
+Connect COM on the [common-anode display](part:seven-segment-ca) to 3V3. Each segment from a to g has its own 470 Ω resistor. The program starts at **8** so you can check all seven bars. Each lit segment draws about **3.13 mA** into a low output.
+
+Press the external [pushbutton](part:pushbutton) on A6 and hold it. The count advances to **9** and stops. Release and press again for **0**. Only the middle bar goes dark at zero. The program accepts a press or release after 20 consecutive samples agree, about 20 ms. This filters out brief changes as a contact settles. Change `unsigned count = 8` to `unsigned count = 0` to start at zero.
+</Example>

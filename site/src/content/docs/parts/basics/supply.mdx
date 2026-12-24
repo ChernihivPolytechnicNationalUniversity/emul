@@ -1,0 +1,78 @@
+---
+title: "Power rail"
+description: "Power rail in εmul: a voltage source to ground behind one pin, set by its Voltage field, with a small output resistance and a current limit that trips it."
+part: supply
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="supply" />
+
+The power rail is the short bar with a label such as +5V or +3V3. In εmul it is not just a name for a wire: every rail is a complete small supply of its own, a voltage source between its single pin and [ground](part:ground), with a little output resistance and a current limit. It is an ideal element of the schematic, not a product, so there is no datasheet to look up.
+
+## Pinout
+
+<Pinout id="supply" notes={{
+  V: "The rail's output. It sits at *Voltage* above ground; the return path is ground, with no wire to draw.",
+}} />
+
+## How it works
+
+Current flows only around a closed loop: out of a source, through the load and back into the source. A schematic with many parts would be crowded with wires if every part had to be wired to the source's two terminals, so the two terminals are drawn as symbols instead. The ground symbol stands for the return side, and the rail symbol for the other side, held at a fixed voltage above ground.
+
+εmul builds exactly that. Behind the rail's pin the model places an ideal voltage source whose minus side is tied to the same node as every ground symbol on the sheet. So a load wired from a rail to a ground symbol has a complete loop, even though no wire joins the rail to the ground.
+
+The model treats the source behind the rail as a regulator, not a perfect source. It has an output resistance in series, 15 mΩ by default, which the model takes from the LM7805 regulator, so the rail sags a little as the current grows. And it has a protection that trips on heat: a short overload such as the inrush into [capacitors](part:capacitor) is ridden out, a lasting overload is not.
+
+## In the simulator
+
+The rail is a voltage source of *Voltage* between an internal node and ground, followed by a hidden [resistor](part:resistor) of *Output resistance* to the pin V.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Label | +3V3 | Text drawn on the symbol only |
+| Voltage | 3.3 V | Rail voltage, may be negative |
+| Max current | 1 A | Trips the rail past it |
+| Output resistance | 15 mΩ | In series with the pin |
+
+- **The label is only text.** The voltage comes from *Voltage*, not from *Label*: a rail labelled +5V and set to 3.3 V gives 3.3 V.
+- **Rails are not joined by name.** εmul forms nets from wires and touching pins only. Two rails with the same label are two separate sources, each with its own limit. Wire two rails together only if they have the same voltage: a 5 V rail wired to a 3.3 V rail pushes 56.7 A through their two 15 mΩ and both trip at once.
+- **Output resistance.** The pin voltage is *Voltage* minus the current times *Output resistance*. A value of 0, or one that is not a number, falls back to 15 mΩ; anything smaller than 1 mΩ is raised to 1 mΩ.
+- **Max current.** The current heats the rail's protection as $(I/I_{\text{max}})^2$ with a time constant of 35 ms. When that heat reaches 1 the rail trips: the whole rail fails open, its pin is left with no source behind it, and εmul reports the rail as burnt out. It never trips at once, only through this heating, so a brief inrush survives. A rail with *Max current* left empty has no limit at all. Restarting the run brings the rail back.
+
+A current $I$ above the limit trips the rail after
+
+$$
+t_{\text{trip}} = -\tau \ln\left(1 - \frac{I_{\text{max}}^2}{I^2}\right), \qquad \tau = 35\ \text{ms}
+$$
+
+At or below *Max current* the heat never reaches 1 and the rail runs for ever. A dead short across a 5 V rail leaves only its 15 mΩ to limit the current, over 300 A, and the heat passes 1 almost at once.
+
+### Model and real supplies
+
+εmul has no datasheet for the rail: it is an ideal element. The default 15 mΩ is the output resistance the model takes from the LM7805; nothing else about a regulator is modelled. There is no dropout, no ripple, no warm-up and no recovery after a trip until the run restarts. Treat the rail as a well-behaved supply that is either fine or off.
+
+## Examples
+
+<Example id="supply-led" title="A rail and a ground close the loop">
+A +5V rail feeds a 150 Ω resistor and a red [LED](part:led), and the LED goes to a ground symbol. There is no wire from the ground back to the rail, and none is needed: the rail symbol hides a 5 V source whose other side is already ground. The LED lights and the animated current runs from the rail, through R1 and the LED, into ground. The numbers are those of a plain 5 V source: R1 drops 3.07 V, the LED 1.93 V, and 20.4 mA flows. That is 2 % of the rail's 1 A limit, and the rail's 15 mΩ drops only 0.3 mV of it.
+
+$$
+I = \frac{5\ \text{V} - 1.93\ \text{V}}{150\ \Omega + 15\ \text{m}\Omega} \approx 20.4\ \text{mA}
+$$
+</Example>
+
+<Example id="supply-same-label" title="The label is text, the voltage is a field">
+Two rails, both labelled +5V, each drive a [voltmeter](part:voltmeter) to ground. They look identical, yet PV1 reads 5.000 V and PV2 reads 3.300 V. The drawing does not show why: the left rail's *Voltage* field is 5 V, the right one's is 3.3 V. The label is only text, and two rails with the same label are not joined, because εmul connects only what wires and touching pins connect. Each rail here is its own source and carries only its voltmeter's 10 MΩ load: 500 nA and 330 nA. When you place a rail, set *Voltage* first and make the label match it.
+</Example>
+
+<Example id="supply-max-current" title="A rail trips past its max current">
+Two 5 V rails each feed an [ammeter](part:ammeter) and a 3.3 Ω load. The only difference, which the drawing does not show, is *Max current*: 2 A on the left rail, 1 A on the right one. The left rail carries 1.504 A, 75 % of its limit, and keeps running; its 15 mΩ and the ammeter's 10 mΩ leave 4.96 V across R1. The right rail is asked for the same 1.5 A against a 1 A limit. Its protection heats up and trips after about 20 ms: the rail is drawn burnt out, εmul reports the overcurrent, and PA2 reads 0 A because nothing drives the circuit any more. A real supply behaves like this when it is overloaded, so give each rail the limit of the supply it stands for.
+
+$$
+t_{\text{trip}} = -35\ \text{ms} \cdot \ln\left(1 - \frac{(1\ \text{A})^2}{(1.504\ \text{A})^2}\right) \approx 20\ \text{ms}
+$$
+</Example>

@@ -1,0 +1,73 @@
+---
+title: "WS2914"
+description: "在 εmul 中解读 WS2914 的数据帧，设定外接 LED 的电流，看看一个白色通道如何同时控制两个输出引脚。"
+part: ws2914
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2914" />
+
+WS2914 只用一根数据线就能控制外接的 [LED](part:led)。数一数输出引脚，你会发现四种颜色共有五个输出端。红、绿、蓝三个通道各占一个输出端，白色通道则同时控制 OUTW1 和 OUTW2。
+
+## 引脚
+
+<Pinout id="ws2914" notes={{
+  DIN: "9 脚。串行数据输入端，接开发板或前一片芯片的 DOUT。",
+  BIN: "8 脚，也叫 FDIN。第一片的 BIN 接 GND，后续各片的 BIN 接前一片的 DIN。",
+  OUTR: "1 脚。红色通道的恒流输出端，接红色 LED 的阴极。",
+  OUTG: "2 脚。绿色通道的恒流输出端，接绿色 LED 的阴极。",
+  OUTB: "3 脚。蓝色通道的恒流输出端，接蓝色 LED 的阴极。",
+  OUTW1: "4 脚。白色通道的第一个恒流输出端，接 LED 的阴极。",
+  OUTW2: "5 脚。白色通道的第二个恒流输出端，在 εmul 中与 OUTW1 共用增益和 PWM 灰度值。",
+  DOUT: "7 脚。串行数据输出端，接下一片的 DIN，最后一片的 DOUT 留空。",
+  VDD: "10 脚。逻辑电源，经 150 Ω 电阻接到 5 V 电源。",
+  GND: "6 脚。逻辑电路和 LED 共用的回流端，接开发板的 G 引脚。",
+}} />
+
+## 工作原理
+
+输出导通时，电流流过 LED，从输出引脚流入芯片，再经 GND 返回电源。**增益**决定导通时的电流大小，**灰度值**决定导通时间占整个周期的比例。这种调光方式称为脉宽调制（PWM）。
+
+每帧开头的 32 位是整串芯片共用的帧头。先按**红、绿、蓝、白**的顺序发送四个 5 位增益码，再发送 12 个值为零的校验位。帧头之后，每片芯片占 64 位，包含四个 16 位灰度值，颜色顺序与增益码相同。各字段都先发最高位。每片芯片取走一组灰度值，把帧头和剩下的各组数据从 DOUT 转发出去。
+
+每位数据的传输时间至少为 1.25 µs。发送零时，高电平持续 220–380 ns，发送一时则持续 580–1000 ns，随后都保持低电平 580–1000 ns。发完一帧后，让 DIN 保持低电平超过 280 µs，各通道就会更新输出。
+
+## 在仿真器中
+
+选中驱动芯片，展开 *LEDs*。*gain* 一行以十进制显示 0 到 31 的增益码，下一行以十六进制显示灰度值。PWM 频率为 2 kHz 时，灰度值 `8000` 让输出在每个 500 µs 的周期内导通约 250 µs。`ffff` 表示持续导通，`0000` 表示关断。*Supply* 显示芯片自身的电流，为 300 µA。要查看某颗 LED 的电流，请选中这颗 LED。
+
+### 模型与数据手册
+
+εmul 中的芯片在 VDD 达到 3.5 V 时启动。Worldsemi 把 3.5–5.7 V 列在绝对最大额定值表中，电气特性表的测试条件为 4.5–5.5 V。
+
+[Worldsemi 的电流表](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=3)给出的典型值为红、绿、蓝每路 30 mA，W1 为 60 mA，W1 与 W2 并联时为 120 mA。εmul 将白色通道建模为两个由同一 W 字段控制的恒流输出端，每路最大电流为 60 mA。模型让电流随增益码线性变化，手册没有列出各中间档位对应的电流。白色通道的增益调到最大时，每路的导通电流都会超过 LED 默认的 30 mA 额定值。
+
+[数据格式表](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=5)将校验位标为零。εmul 为这些位留出位置，但不检查它们的值。模型还省略了各输出端错开导通的延时。BIN 在模型中用作备用数据输入端。[应用电路图](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=6)给出了 BIN 的接法，手册没有说明何时切换到这个输入端。
+
+[手册中的时序图](https://www.world-semi.com/downloads/datasheets/en/ws2914-v1.0.pdf#page=4)显示每片芯片都会先延迟一段时间再转发帧头。εmul 中的芯片边接收边转发帧头，随后在取走自己那 64 位数据时让 DOUT 保持低电平。按每位 1.25 µs 计算，这会多出 80 µs 的低电平。因此，即使第一片芯片的 DIN 时序正确，仿真中的下一片也可能提示 *T0L long*。
+
+## 示例
+
+<Example id="ws2914-red" title="读懂点亮一颗红色 LED 的 96 位数据">
+将 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 A8 接到 DIN，把 BIN 和 GND 一起接到开发板的 G 引脚。两个示例都采用手册推荐的 150 Ω [电阻](part:resistor)，串接在 5V 与 VDD 之间，省略了 VDD 与 GND 之间的 0.1 µF [电容](part:capacitor)。选中 U2，观察输入电平。VDD 为 4.74 V 时，高电平门限 $0.60 V_{\mathrm{DD}}$ 约为 2.84 V，A8 的高电平达到 3.30 V。
+
+A8 发送 `80 00 00 00 ff ff 00 00 00 00 00 00`。*Frames* 中显示转发的 32 位就是帧头。前五位 `10000` 将红色通道的增益码设为 16，帧头其余各位都是零。灰度值一行显示 `R ffff G 0000 B 0000 W 0000`。
+
+沿着导线看，电流从 5V 流过 LED1，进入 OUTR，绕过了 R1。选中 LED1，核对持续导通时的电流。
+
+$$
+I_{\mathrm{LED1}} = 30\ \mathrm{mA} \times \frac{16}{31} \approx 15.48\ \mathrm{mA}
+$$
+</Example>
+
+<Example id="ws2914-shared-w" title="G 为零，为什么两颗绿色 LED 都亮了？">
+沿着 LED2 和 LED3 的导线看，它们分别接到了 OUTW1 和 OUTW2。发光颜色由 LED 本身决定，两颗灯的增益和灰度值都由 W 字段控制。开发板现在发送 `80 00 80 00 ff ff 00 00 00 00 ff ff`。从第 1 位开始数，帧头的第 16 到 20 位是 `01000`，把 W 通道的增益码设为 8，最后两个字节让它持续导通。
+
+先算一算每颗绿色 LED 的电流。每个 W 输出端的满量程电流都是 OUTR 的两倍，增益码却只有它的一半。依次选中三颗 LED，读数都是 15.48 mA。
+
+在 *Code* 中，只把 `frame` 数组的最后两个字节改成 `0x00, 0x00`。点击 *Compile*，再运行一次。两颗绿色 LED 一起熄灭，LED1 仍然亮着红光。
+</Example>

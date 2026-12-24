@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "opamp-mcp6002",
+  "supply",
+  "voltmeter"
+ ]
+}

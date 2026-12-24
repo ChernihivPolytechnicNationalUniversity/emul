@@ -38,6 +38,8 @@ import { bytesToBase64 } from "@/lib/bytes"
 import { composing, dispatch, keepsPageInPlace, matches, matchesAny, matchesDigitPlace, ownsKeys, typesAhead } from "@/lib/keys"
 import { KEYMAP, labelFor, stopUnlessAppCommand } from "@/lib/keymap"
 import { addsToSelection, primaryClick } from "@/lib/pointer"
+import { useBuilds } from "@/hooks/use-builds"
+import { useDebugImages } from "@/hooks/use-debug-images"
 import { useEvent } from "@/hooks/use-event"
 import { clipboardDefIds, clipboardText, clipFromClipboard, clipboardIsNewer, pasteLanding, useSchematic, type Clip, type FollowedDoc } from "@/schematic/use-schematic"
 import { pressedOn, travellingWires } from "@/schematic/wire-edits"
@@ -118,7 +120,7 @@ import { TextCanvas } from "./TextCanvas"
 import { labelArea, labelCanvasFits, SymbolRaster, TextRaster } from "./symbol-raster"
 import { OpenEndCue, PendingWireLayer, PinTurnLayer, WireLayer, type ContinueCue, type PendingLook } from "./WireLayer"
 import { RubberBandLayer, type RubberLook } from "./rubber-band-layer"
-import { GhostLayer, PlacementGhost, type Ghost } from "./GhostLayer"
+import { GhostLayer, LoadingGhost, PlacementGhost, type Ghost } from "./GhostLayer"
 import { MoveDrag, planMove } from "./move-drag"
 import { ContactPreview } from "./contact-preview"
 import { contactsAfterMove } from "@/schematic/contacts"
@@ -252,6 +254,8 @@ type DotFieldProps = Omit<React.ComponentProps<typeof ContextMenuTrigger>, "ref"
   onFieldPicked?: () => void
   /** How many problems the field has, for the sheet's tab. */
   onProblemCount?: (count: number) => void
+  projectId?: string
+  live?: boolean
   projectName?: string
   belowBanner?: boolean
   toolSlot?: HTMLElement | null
@@ -300,7 +304,7 @@ const keyRef = (key: string): PinRef => ({ object: key.slice(0, key.indexOf(":")
 type Pending = { d: Drawing; mode: "drag" | "click"; target: DrawEnd | null; moved: boolean }
 
 
-export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, belowBanner = false, toolSlot = null, children, ...props }: DotFieldProps) {
+export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, projectId, live: isLiveRoom = false, belowBanner = false, toolSlot = null, children, ...props }: DotFieldProps) {
   const { live, containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
   const marquee = useSelection(toWorld, worldPerPixel)
   const { boxRef: marqueeRef } = marquee
@@ -480,7 +484,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const codeBoard = boards.find((o) => o.id === codeBoardId) ?? (boards.length === 1 ? boards[0]! : null)
   // An image goes onto the board with what it was built from, which the debugger reads (nothing
   // for one from elsewhere, whose sources the debugger then asks for).
-  const onFirmware = useEvent((id: string, name: string, bytes: Uint8Array, build?: BuildRecord) => {
+  const onFirmware = useEvent((id: string, name: string, bytes: Uint8Array, build?: BuildRecord, debugFrom: string = "") => {
     const obj = sch.doc.objects.find((o) => o.id === id)
     const def = obj && getDef(obj.def)
     const boot = def?.mcuProgramBoot
@@ -490,10 +494,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       })
       return false
     }
-    sch.setProps(id, { firmware: name, firmwareData: bytesToBase64(bytes), firmwareBuild: build ? JSON.stringify(build) : "" })
+    sch.setProps(id, { firmware: name, firmwareData: bytesToBase64(bytes), firmwareBuild: build ? JSON.stringify(build) : "", firmwareDebug: debugFrom })
     if (!build) track("firmware-load", { ext: name.split(".").pop()?.toLowerCase() ?? "", chip: def?.chip ?? "" })
     return true
   })
+
+  const builds = useBuilds(projectId, isLiveRoom, boards, onFirmware)
+  const debugImages = useDebugImages(boards, codeOpen, builds.ours, sch.attachImage)
 
   // --- the debugger ----------------------------------------------------------------
   // One controller for the bench: it reaches the cores through the simulation worker (set
@@ -742,9 +749,17 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (added) revealPlaced([added], 0, 0)
     return added
   })
+  const [arriving, setArriving] = React.useState<readonly { key: string; defId: string; at: Point }[]>([])
+  const whenLoaded = useEvent((defId: string, at: Point, run: () => void) => {
+    if (getDef(defId)) return inOrder([defId], run)
+    const key = crypto.randomUUID()
+    setArriving((list) => [...list, { key, defId, at }])
+    inOrder([defId], run)
+    inTurn([], () => setArriving((list) => list.filter((a) => a.key !== key)))
+  })
   /** Place a part in the first free spot near a point, once its file has loaded. */
   const addFreeLoaded = useEvent((defId: string, center: Point, then?: () => void) =>
-    inOrder([defId], () => {
+    whenLoaded(defId, center, () => {
       if (addFree(defId, center)) then?.()
     }),
   )
@@ -757,7 +772,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const suppressSplice = e.altKey
     if (!more) onArmedChange?.(null)
     lastPress.current = null
-    inOrder([defId], () => {
+    whenLoaded(defId, at, () => {
       const added = sch.add(defId, at, { suppressSplice, onRefused: () => toast.error(DRAG_REFUSED.title, { description: DRAG_REFUSED.why }) })
       if (!added) return
       sch.selectObject(added.id)
@@ -856,7 +871,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   /** A part from Quick Insert: centred on its point (or the nearest free spot), selected, so R and X act on it next. */
   const insertAt = useEvent((defId: string, at: Point) =>
-    inOrder([defId], () => {
+    whenLoaded(defId, at, () => {
       const added = addFree(defId, at)
       if (!added) return
       sch.selectObject(added.id)
@@ -2775,7 +2790,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onPart={sch.setPart}
     onVariant={sch.setVariant}
     wiredPinsOf={sch.wiredPinsOf}
-    onFirmware={onFirmware}
+    onFirmware={(id, name, bytes) => {
+      builds.cancel(id)
+      return onFirmware(id, name, bytes)
+    }}
     serialOf={serialOf}
     onOpenSerial={openSerial}
     onCode={(id) => {
@@ -2983,6 +3001,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 </div>
               )}
               <PortBadges sources={serialList} objects={docObjects} grid={grid} scale={scale} unread={serialUnread} onOpen={openSerial} />
+              {arriving.map((a) => <LoadingGhost key={a.key} defId={a.defId} at={a.at} grid={grid} scale={scale} placed />)}
               {armed && armedAt && <PlacementGhost showPinNumbers={showPinNumbers} defId={armed} at={armedAt} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
               {quick && quickPreview && <PlacementGhost showPinNumbers={showPinNumbers} defId={quickPreview} at={quick.world} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
               {markRect && (
@@ -3260,10 +3279,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             boards={boards}
             onPick={(id) => sch.selectObject(id)}
             onFiles={sch.setProject}
-            onFirmware={onFirmware}
+            progress={codeBoard ? builds.progress.get(codeBoard.id) : undefined}
+            onBuildJob={builds.run}
+            onBuildCancel={builds.cancel}
             onBuild={sch.setBuild}
             onDebug={sch.setDebug}
             debug={debug}
+            debugImage={codeBoard ? debugImages.get(codeBoard.id) : undefined}
             onClose={() => setCodeOpen(false)}
             projectName={projectName}
           />

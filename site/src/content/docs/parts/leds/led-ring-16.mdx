@@ -1,0 +1,51 @@
+---
+title: "LED ring ×16"
+description: "Use a Black Pill to drive a 16-pixel ring in εmul. Mark four quarter turns, repeat a colour pattern and predict the colour at any position."
+part: led-ring-16
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="led-ring-16" />
+
+The sixteen [LEDs](part:led) form a circle, but the data travels in a line. The last pixel sits next to the first, yet they receive their colours at opposite ends of the frame.
+
+## Pinout
+
+<Pinout id="led-ring-16" notes={{
+  DIN: "Data input to the first pixel. Connect the board’s data output here.",
+  DOUT: "Data output from the last pixel. Leave open or connect to DIN on another ring.",
+  "5V": "Shared supply for all sixteen pixels. Connect to the board’s 5V pin.",
+  GND: "Return path for the supply and reference for DIN. Connect to the board’s G pin.",
+}} />
+
+## How it works
+
+Each [WS2812B](part:ws2812b) takes the first 24 bits it receives and passes the remaining bits to the next pixel. The length of each high pulse distinguishes a zero from a one. Three bytes set the brightness of the green, red and blue channels, in that order. Holding DIN low for long enough ends the frame and the pixels display their new colours.
+
+A full update takes $16 \times 24 = 384$ bits. Even a dark pixel needs a place in the sequence. Send three zero bytes for it. Otherwise the next colour moves one position closer to the start.
+
+## In the simulator
+
+Select the ring. The *Part* setting applies to all sixteen pixels. The default **WS2812B (2013)** needs a high input of at least $0.7 V_{DD}$, or 3.5 V at a 5 V supply. Both examples use **WS2812B-V5**, whose 2.7 V threshold lets the board’s 3.3 V pulses register. Check both levels under *LEDs* → *Input*.
+
+In the orientation shown, row 0 in the inspector corresponds to the top pixel. The numbers increase clockwise. Each step covers $22.5^\circ$, so four steps make a quarter turn. On a physical ring locate the first pixel by lighting it alone before choosing which edge faces up.
+
+Adafruit lists a 4–7 V supply range for ring #1463. The WS2812B datasheet gives **5.3 V** as the absolute maximum. Above that voltage εmul models a short circuit for both the 2013 and V5 versions. Use the 5V pin shown in the examples.
+
+## Examples
+
+<Example id="led-ring-16-quarters" title="Mark four quarter turns">
+Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN, 5V to 5V and G to GND. Start at the cyan pixel at the top. Count three dark pixels before you reach the next cyan one on the right. The same spacing puts the other two marks at the bottom and on the left.
+
+In the ring’s inspector, find rows **0, 4, 8 and 12**. Each reads `G ff R 00 B ff`. Green and blue are fully on, and together they make cyan. Check *Frames* for `last 384 bits`, even though only four pixels light.
+</Example>
+
+<Example id="led-ring-16-pattern" title="Predict the colour at position 13">
+Keep the four cyan marks. Starting at the top and moving clockwise, read the first four positions as **cyan, red, dark, yellow**. The program sends that group four times. A quarter turn brings each colour onto another pixel of the same colour.
+
+To predict the colour at any index, divide the index by four and use the remainder to look up a row from 0 to 3. For index 13 the remainder is 1. Compare rows 13 and 1 in the inspector. Both read `G 00 R ff B 00`, so the pixel one step clockwise from the leftmost mark is red.
+</Example>

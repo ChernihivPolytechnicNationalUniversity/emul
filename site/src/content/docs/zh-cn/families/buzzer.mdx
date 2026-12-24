@@ -1,0 +1,13 @@
+---
+title: "蜂鸣器"
+description: "在 εmul 中选择电磁式或压电式蜂鸣器。比较接通直流电就能发声的有源蜂鸣器和可用外部信号控制音高的无源发声器。"
+family: buzzer
+---
+
+import Family from "~/components/Family.astro"
+
+**要持续鸣响**，可以选有源蜂鸣器。按正确的极性接通直流电后，内部振荡器就会启动。可以给电磁式 [TMB12A05](part:buzzer-tmb12a05) 接上 5 V，也可以给压电式 [PKB24SPCH3601-B0](part:buzzer-pkb24spch3601-b0) 接上 12 V。
+
+**要演奏不同的音符**，可以用[脉冲源](part:pulse-source)驱动无源发声器。试着给压电式 [PKM13EPYH4000-A0](part:buzzer-pkm13epyh4000-a0) 加上在 −1.5 V 和 +1.5 V 之间切换的方波，把频率从 2 kHz 调到 4 kHz，观察 *Tone*（音调）和 *Level at 10 cm*（距发声器 10 cm 处的声压级）。两个频率都能发声，后者更接近谐振频率，声音也更响。
+
+<Family id="buzzer" />

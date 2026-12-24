@@ -1,0 +1,141 @@
+---
+title: "STM32F405RG"
+description: "Run the STM32F405RG in εmul. Set a voltage on PA4, measure how a load changes it and use a button to trigger a DAC update."
+part: stm32f405rg
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f405rg" />
+
+The STM32F405RG is a Cortex-M4F microcontroller with two 12-bit digital-to-analog converter (DAC) channels. Give both channels the same number and you can use one output as a reference while you change the load or the timing on the other.
+
+## Pinout
+
+<Pinout id="stm32f405rg" notes={{
+  VDD: "Digital supply. Pins 19, 32, 48 and 64 share this terminal.",
+  VDDA: "Analog supply and DAC reference on the LQFP64 package.",
+  VBAT: "Backup supply. Tied to VDD here.",
+  VSS: "Digital return. Pins 18 and 63 share this terminal.",
+  VSSA: "Analog return, joined to VSS in εmul.",
+  NRST: "Low resets the chip. An internal pull-up holds it high.",
+  BOOT0: "Low at reset selects main flash.",
+  PA0: "SW1 input with a pull-up in the trigger example.",
+  PA1: "AF1 · TIM2_CH2",
+  PA2: "AF7 · USART2_TX",
+  PA3: "AF7 · USART2_RX",
+  PA4: "DAC_OUT1 in analog mode. PV1 measures this pin.",
+  PA5: "DAC_OUT2 in analog mode. PV2 measures this pin.",
+  PA6: "AF5 · SPI1_MISO",
+  PA7: "AF5 · SPI1_MOSI",
+  PA8: "AF1 · TIM1_CH1",
+  PA9: "AF7 · USART1_TX",
+  PA10: "AF7 · USART1_RX",
+  PA11: "AF1 · TIM1_CH4",
+  PA12: "AF1 · TIM1_ETR",
+  PA13: "AF0 · SWDIO",
+  PA14: "AF0 · SWCLK",
+  PA15: "AF5 · SPI1_NSS",
+  PB0: "AF2 · TIM3_CH3",
+  PB1: "AF2 · TIM3_CH4",
+  PB2: "BOOT1 at reset. BOOT0 low makes its level irrelevant.",
+  PB3: "AF5 · SPI1_SCK",
+  PB4: "AF5 · SPI1_MISO",
+  PB5: "AF5 · SPI1_MOSI",
+  PB6: "AF4 · I2C1_SCL",
+  PB7: "AF4 · I2C1_SDA",
+  PB8: "AF2 · TIM4_CH3",
+  PB9: "AF2 · TIM4_CH4",
+  PB10: "AF7 · USART3_TX",
+  PB11: "AF7 · USART3_RX",
+  PB12: "AF5 · SPI2_NSS",
+  PB13: "AF5 · SPI2_SCK",
+  PB14: "AF5 · SPI2_MISO",
+  PB15: "AF5 · SPI2_MOSI",
+  PC0: "ADC1 input 10.",
+  PC1: "ADC1 input 11.",
+  PC2: "ADC1 input 12.",
+  PC3: "ADC1 input 13.",
+  PC4: "ADC1 input 14.",
+  PC5: "ADC1 input 15.",
+  PC6: "AF8 · USART6_TX",
+  PC7: "AF8 · USART6_RX",
+  PC8: "AF2 · TIM3_CH3",
+  PC9: "AF2 · TIM3_CH4",
+  PC10: "AF6 · SPI3_SCK",
+  PC11: "AF6 · SPI3_MISO",
+  PC12: "AF6 · SPI3_MOSI",
+  PC13: "GPIO in the backup domain.",
+  PC14: "OSC32_IN for the low-speed external clock.",
+  PC15: "OSC32_OUT for the low-speed external clock.",
+  PD2: "AF8 · UART5_RX",
+  PH0: "OSC_IN for the high-speed external clock.",
+  PH1: "OSC_OUT for the high-speed external clock.",
+}} />
+
+## How it works
+
+With BOOT0 low at reset, the processor starts the program in its 1 MB of flash using the internal 16 MHz clock. The LQFP64 package has 51 general-purpose I/O pins. The AF numbers in the table identify selected alternate functions from DS8626, Table 9. For example, AF7 connects PA2 to the USART2 transmitter.
+
+The DAC uses **analog mode** on PA4 (channel 1) and PA5 (channel 2). The program enables the GPIOA and DAC clocks, configures the pins and enables the required channels. A 12-bit code can take 4096 values, from 0 through 4095.
+
+Each channel has two registers. The **holding register** stores the next code. The **output register** sets the voltage. With triggering disabled, the DAC copies the code automatically. With triggering enabled, the output holds its previous value until the selected event arrives. The output buffer lets the pin supply current to a load.
+
+## In the simulator
+
+The examples use the bare chip DD1. Connect VDD, VDDA and VBAT to the positive terminal of the 3.3 V [DC source](part:dc-source) G1. Connect VSS, VSSA, BOOT0 and G1's negative terminal to a common [ground](part:ground). The internal pull-up keeps NRST high.
+
+The pictures show the connected pins. The symbol groups the repeated VDD and VSS pins and omits VCAP_1 and VCAP_2. For the physical package see DS8626, Figure 12. The model also omits the ST system bootloader, USB OTG, bxCAN and SDIO.
+
+### DAC scale and load
+
+On this package the chip uses VDDA as its reference. RM0090 §14.3.5 gives the ideal voltage for output code $N$ as
+
+$$
+V_{\rm ideal}=V_{\rm DDA}\frac{N}{4096}
+$$
+
+The εmul model takes its reference from VDD and uses a different divisor. Before loading, its voltage is
+
+$$
+V_{\rm model}=V_{\rm DD}\frac{N}{4095}
+$$
+
+At 3.3 V, code 4095 gives a meter reading of 3.300 V in εmul. For the real chip, DS8626 Table 74 specifies a buffered output range of **0.2 V to 3.1 V** at this supply, with a load of at least 5 kΩ and at most 50 pF.
+
+Each simulated output has **100 Ω** in series. This stays the same even if the program disables the buffer with the `BOFF` bit. On the chip, disabling the buffer can raise the output impedance to 15 kΩ.
+
+## Examples
+
+<Example id="stm32f405rg-dac-code" title="Set a voltage on PA4">
+
+Run the program and read [voltmeter](part:voltmeter) PV1 between PA4 and ground. The program writes `1365U` to `DHR12R1`. That code is one third of the largest code, so PV1 reads **1.100 V**. The processor can sleep while the DAC holds this voltage.
+
+Select DD1, open **Code** and find `DAC_CODE` in `main.c`. Change `1365U` to `2730U`, choose **Compile** and run again. Doubling the code doubles the reading to **2.200 V**.
+
+</Example>
+
+<Example id="stm32f405rg-dac-load" title="Measure the voltage lost under load">
+
+A single write to `DHR12RD` gives both channels code 2730. PV2 measures **2.200 V** on PA5. Why does PV1 read only **2.158 V** on PA4?
+
+The 5.1 kΩ [resistor](part:resistor) R1 draws about 423 µA from PA4. That current drops about 42 mV across the model's 100 Ω output resistance. The 10 MΩ meter on PA5 draws only 220 nA. Change R1 to 10 kΩ. The smaller current brings PV1 up to **2.178 V** while PV2 stays at 2.200 V.
+
+</Example>
+
+<Example id="stm32f405rg-dac-trigger" title="Hold a new code until a button press">
+
+Start with [pushbutton](part:pushbutton) SW1 released. The program first triggers channel 1 at code 1365. It then writes 2730 to both holding registers. Only channel 2 updates automatically. Compare the meters as you press and release SW1.
+
+| SW1 | PV1 on PA4 | PV2 on PA5 |
+| --- | --- | --- |
+| At start | 1.100 V | 2.200 V |
+| Pressed | 2.200 V | 2.200 V |
+| Released | 2.200 V | 2.200 V |
+
+Probe PA0. Its pull-up holds it near 3.3 V until SW1 pulls it to ground. The program detects the low level and writes to `SWTRIGR` once. Releasing SW1 brings PA0 high again, but the new code stays in the output register.
+
+</Example>

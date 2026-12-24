@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "capacitor",
+  "dc-source",
+  "ground",
+  "logic-state",
+  "lp2985",
+  "resistor",
+  "voltmeter"
+ ]
+}

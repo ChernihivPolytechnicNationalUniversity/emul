@@ -1,0 +1,66 @@
+---
+title: "WS2812C"
+description: "在 εmul 中用 Black Pill 驱动 WS2812C，核对两种封装的 DIN 输入门限，根据 GRB 三个字节算出灯珠的平均电流。"
+part: ws2812c
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812c" />
+
+WS2812C 是一款可寻址的 RGB [LED](part:led)。每个颜色通道导通时的电流都是 5 mA。灯珠内的控制器分别调节三个通道的导通时间，所以两颗灯珠即使发出不同颜色的光，平均电流也可以相同。
+
+## 引脚
+
+<Pinout id="ws2812c" notes={{
+  DIN: "数据输入，接开发板或上一颗灯珠的输出。5050 封装为 4 脚，2020 封装为 3 脚（DI）。",
+  DOUT: "数据输出，接下一颗的 DIN，最后一颗留空。5050 封装为 2 脚，2020 封装为 1 脚（DO）。",
+  VDD: "给控制器和三个发光通道供电。5050 封装为 1 脚，2020 封装为 4 脚。",
+  VSS: "电源和数据共用的地，接开发板的 G 引脚。5050 封装为 3 脚，2020 封装为 2 脚（GND）。",
+}} />
+
+## 工作原理
+
+开发板先发送第一颗灯珠的颜色数据，再按级联顺序发送其余灯珠的数据。每颗灯珠占 24 位，按**绿、红、蓝**（GRB）的顺序各发一个字节，每个字节高位先发。每颗灯珠取走自己收到的前 24 位，把剩下的脉冲整形后从 DOUT 送到下一颗。
+
+传输速率为 800 kbit/s 时，每位占 1.25 µs。发送零时，高电平持续 220–380 ns，发送一时持续 580–1000 ns，随后都要保持低电平 580–1000 ns。一帧发完后，让 DIN 保持低电平超过 280 µs，灯珠就会显示新的颜色。
+
+控制器采用频率为 2 kHz 的脉宽调制（PWM）。字节值为 `00` 时，该通道一直关闭，为 `ff` 时一直导通。中间的数值决定通道的导通时间占每个周期的比例。即使三个通道全部关闭，控制器本身也会消耗电流。
+
+## 在仿真器中
+
+选中灯珠，打开 *Properties → Part*。两种模型的供电电压范围都是 3.7–5.3 V。DIN 输入高电平的最低电压 $V_{\mathrm{IH}}$ 和静态电流 $I_{\mathrm{idle}}$ 随型号而变。
+
+| 型号 | 5 V 供电时的 $V_{\mathrm{IH}}$ | εmul 中的 $I_{\mathrm{idle}}$ |
+| --- | --- | --- |
+| WS2812C · 5050（默认） | 3.50 V | 0.6 mA |
+| WS2812C-2020-V1 | 2.70 V | 0.5 mA |
+
+示例选用 **WS2812C-2020-V1**，这样就能用 3.3 V 引脚直接驱动 DIN。5050 模型采用 [WS2812C V1.5 数据手册](https://web.archive.org/web/20260610130825/http://www.world-semi.com/web/userfiles/productfile/WS2812C_V1.5_EN.pdf#page=3)中的 $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$。打开厂家的 PDF 时，请先核对页眉中的型号。同一网址现在提供的是新版 [WS2812C-V6 的数据手册](https://www.world-semi.com/web/userfiles/productfile/WS2812C_V1.5_EN.pdf#page=3)，其门限为 $0.55 V_{\mathrm{DD}}$。
+
+在 *LEDs* 栏查看 *Input*，把输入高电平和门限进行比较，再看 *Frames* 的计数是否持续增加。如果把第一个电路中的 LED1 改为默认的 5050，门限就会升到约 3.38 V，高于 A8 输出的 3.30 V。εmul 可能在采到高电平电压之前就已解码一帧。因此，即使 *Data below VIH* 提示后续脉冲被忽略，灯珠也可能一直亮着。
+
+*Supply* 显示一颗灯珠在一个 PWM 周期内的平均电流。三个字节的值 $G$、$R$、$B$ 都在 0 到 255 之间，εmul 按下式计算电流。
+
+$$
+I_{\mathrm{avg}} = I_{\mathrm{idle}} + 5\,\mathrm{mA}\,\frac{G + R + B}{255}
+$$
+
+[WS2812C-2020-V1 数据手册](https://datasheet.lcsc.com/datasheet/pdf/09f4c697250f44092a00c11d7628f2c6.pdf?productCode=C2976072#page=3)规定静态电流**小于** 0.5 mA，εmul 则固定取 0.5 mA。手册规定 DIN 电压上限为 $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$，供电 5 V 时上限为 5.7 V。模型把损坏门限固定在 6 V。
+
+## 示例
+
+<Example id="ws2812c-blue" title="只亮蓝光，为什么灯珠要消耗 5.5 mA？">
+把 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 5V 和 G 分别接到 VDD 和 VSS。100 nF 的[电容](part:capacitor) C1 给电源滤波。A8 向 DIN 发送 `00 00 ff`，每帧之间停顿 20 ms。
+
+看开发板下方亮蓝光的灯珠。选中 LED1，在 *LEDs* 栏确认收到的是 `G 00 R 00 B ff`。最后一个字节把蓝色设为 255，蓝色通道在整个 PWM 周期内都导通，电流为 5 mA。再加上控制器的 0.5 mA，就得到 *Supply* 显示的 5.5 mA。
+</Example>
+
+<Example id="ws2812c-shared" title="颜色不同，平均电流却相同">
+把 LED1 的 DOUT 接到 LED2 的 DIN，两颗灯珠共用电源线和地线。现在 A8 每帧发送 48 位。LED1 留下 `00 00 ff`，仍然亮蓝灯。它的 *Frames* 栏显示 `24 passed on`。选中右侧亮粉红色的灯珠，核对收到的三个字节是否与程序中的第二组颜色数据 `G 00 R aa B 55` 一致。
+
+LED2 用了两个通道，平均电流会翻倍吗？十六进制的 `aa` 和 `55` 分别是十进制的 170 和 85。红色通道导通的时间占每个周期的三分之二，蓝色通道占三分之一，两个通道的平均电流加起来正好是 5 mA。分别查看两颗灯珠的 *Supply*，读数都是 5.5 mA，合计平均电流为 11 mA。
+</Example>

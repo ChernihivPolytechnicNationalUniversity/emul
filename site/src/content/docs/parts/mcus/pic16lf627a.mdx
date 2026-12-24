@@ -1,0 +1,68 @@
+---
+title: "PIC16LF627A"
+description: "Measure how load current changes the PIC16LF627A output voltage at 2.5 V and trace a lost bit through a PORTB read and write."
+part: pic16lf627a
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16lf627a" />
+
+The PIC16LF627A is a low-voltage 8-bit microcontroller with 1,024 words of program memory. At 2.5 V, two pins set high can give different readings. A pin can even lose its high setting before the program enables its output.
+
+## Pinout
+
+<Pinout id="pic16lf627a" notes={{
+  VDD: "Positive supply, 2.0–5.5 V at 4 MHz.",
+  VSS: "Supply return and reference for pin voltages.",
+  RA0: "Digital I/O or comparator input AN0.",
+  RA1: "Digital I/O or comparator input AN1.",
+  RA2: "Comparator input AN2 or reference output VREF. Set TRISA bit 2 for VREF.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "Input only. Pull low to reset when MCLRE is set.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Oscillator input or digital I/O, depending on the clock mode.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "USART receive input or synchronous data line.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Capture input, compare output or PWM output.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+Each PORTB pin has a latch that stores one bit. Writing `PORTB` updates the latches. A one in `TRISB` leaves the corresponding pin as an input. Clearing that bit lets the pin drive the stored level. The output driver has some resistance, so a high pin loses voltage as it supplies more current.
+
+Reading `PORTB` samples the pins. An instruction such as `bsf PORTB,6` reads the whole port, sets bit 6 and writes the whole byte back. Any other pin held low at the instant of the read contributes a zero, even if its latch held a one. Microchip describes this sequence in DS40044G §5.3.1.
+
+## In the simulator
+
+Connect the 2.5 V [power rail](part:supply) to VDD and VSS to [ground](part:ground). R1, a 10 kΩ [resistor](part:resistor), holds MCLR high. Leave **Configuration word** blank to use `0x3F38` from the HEX image. This selects the internal 4 MHz clock and disables brown-out reset.
+
+εmul uses about 71 Ω for a PORTB driver in either direction. That estimate comes from the low-output limit of 0.6 V at 8.5 mA. For a high output, DS40044G specifies a separate limit of 0.7 V below VDD at 3 mA. Both limits apply at 4.5 V from −40 to 85 °C (D080 and D090). The readings below illustrate the model at 2.5 V.
+
+## Examples
+
+<Example id="pic16lf627a-output-drop" title="Two high outputs with different loads">
+The program writes `0x41` to `PORTB` and `0xBE` to `TRISB`. RB0 and RB6 keep driving high while the processor sleeps. Read each [voltmeter](part:voltmeter) across its load, then divide the reading by the resistance to find the load current.
+
+| Pin | Load | Voltage | Current |
+| --- | --- | --- | --- |
+| RB0 | R2, 10 kΩ | 2.482 V | 248 µA |
+| RB6 | R3, 1 kΩ | 2.335 V | 2.34 mA |
+
+RB6 loses 165 mV inside its driver. RB0 loses only 18 mV because the larger resistance draws less current.
+</Example>
+
+<Example id="pic16lf627a-readback" title="Why setting RB6 clears RB1">
+PV1 reads **0 V** on RB1 even though `main.asm` starts by writing `0x02` to `PORTB`. At that point RB1 is still an input, so R2 holds it low. The next instruction, `bsf PORTB,6`, reads that low level and writes it back along with the new one on bit 6. When `TRISB` becomes `0xBD`, only RB6 goes high. PV2 reads **2.500 V**.
+
+Replace `bsf PORTB,6` with `movlw 0x42` followed by `movwf PORTB`. Assemble the program again and load the new HEX image. Writing both bits directly brings PV1 up to **2.463 V** with the same 4.7 kΩ load.
+</Example>

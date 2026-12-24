@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { edited, redone, startingWith, undone, type History } from "@/schematic/history"
+import { edited, redone, startingWith, throughout, undone, type History } from "@/schematic/history"
 import { settingOf } from "@/schematic/part-settings"
 import { getDef } from "@/schematic/registry"
 import type { PlacedObject, Schematic } from "@/schematic/types"
@@ -63,5 +63,19 @@ describe("a trimmer turned between edits", () => {
     const h = edited(turned(moved(startingWith(bench), 240), 42), { ...bench, objects: [bench.objects[1]] })
     expect.soft(vout(undone(h))).toBe(twelve)
     expect.soft(vout(undone(undone(h)))).toBe(twelve)
+  })
+})
+
+describe("a value replaced throughout the history", () => {
+  const swapped = (h: History) => throughout(h, (doc) => ({ ...doc, objects: doc.objects.map((o) => (o.id === "M1" ? { ...o, props: { ...o.props, firmwareData: "with debug" } } : o)) }))
+  const image = (h: History) => chargerIn(h).props!.firmwareData
+
+  it("is there after every undo and redo, is not an edit, and leaves the other changes", () => {
+    let h = swapped(undone(moved(moved(startingWith(bench), 240), 480)))
+    expect.soft([h.past.length, h.future.length]).toEqual([1, 1])
+    expect.soft([chargerIn(h).x, image(h)]).toEqual([240, "with debug"])
+    expect.soft([chargerIn(undone(h)).x, image(undone(h))]).toEqual([0, "with debug"])
+    h = redone(h)
+    expect.soft([chargerIn(h).x, image(h)]).toEqual([480, "with debug"])
   })
 })

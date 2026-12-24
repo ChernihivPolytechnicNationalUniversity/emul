@@ -1,0 +1,206 @@
+---
+title: "STM32F4 Discovery"
+description: "Use the STM32F4 Discovery LEDs, measure current through JP1, detect the second USB cable and test the accelerometer, audio output and microphone in εmul."
+part: stm32f4-discovery
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f4-discovery" />
+
+The STM32F4 Discovery board connects an [STM32F407VG](part:stm32f407vg) to four user [LEDs](part:led), two [pushbuttons](part:pushbutton), a motion sensor and audio hardware. The four lights around the accelerometer make a handy display. The programs below use them to show direction, voltage range and sound level.
+
+## Pinout
+
+<Pinout id="stm32f4-discovery" notes={{
+  GND: "Common return for both headers.",
+  VDD: "MCU supply after JP1. All three contacts share this rail.",
+  NRST: "B2 Reset pulls this line low.",
+  PC1: "ADC1 input 11. Connect the wiper of RV1 here.",
+  PC0: "Active-low USB power switch enable on hardware. Pulled high.",
+  PC3: "PDM data from the digital microphone.",
+  PC2: "Analog input 12 for ADC1, ADC2 or ADC3.",
+  PA1: "AF2 · TIM5_CH2 / AF8 · UART4_RX",
+  PA0: "B1 User. High while pressed, with a 220 kΩ pull-down.",
+  PA3: "AF7 · USART2_RX",
+  PA2: "AF7 · USART2_TX",
+  PA5: "SPI1_SCK clock for the accelerometer.",
+  PA4: "I2S3_WS selects the audio channel on the codec.",
+  PA7: "SPI1_MOSI data to the accelerometer.",
+  PA6: "SPI1_MISO data from the accelerometer.",
+  PC5: "Analog input 15 for ADC1 or ADC2.",
+  PC4: "Analog input 14 for ADC1 or ADC2.",
+  PB1: "AF2 · TIM3_CH4",
+  PB0: "AF2 · TIM3_CH3",
+  PB2: "BOOT1 at reset. Pulled high through 10 kΩ.",
+  PE7: "AF1 · TIM1_ETR",
+  PE8: "AF1 · TIM1_CH1N",
+  PE9: "AF1 · TIM1_CH1",
+  PE10: "AF1 · TIM1_CH2N",
+  PE11: "AF1 · TIM1_CH2",
+  PE12: "AF1 · TIM1_CH3N",
+  PE13: "AF1 · TIM1_CH3",
+  PE14: "AF1 · TIM1_CH4",
+  PE15: "AF1 · TIM1_BKIN",
+  PB10: "Clock for the MP45DT02 digital microphone.",
+  PB11: "AF4 · I2C2_SDA / AF7 · USART3_RX",
+  PB12: "AF5 · SPI2_NSS",
+  PB13: "AF5 · SPI2_SCK",
+  PB14: "AF5 · SPI2_MISO",
+  PB15: "AF5 · SPI2_MOSI",
+  PD8: "AF7 · USART3_TX",
+  PD9: "AF7 · USART3_RX",
+  PD10: "AF7 · USART3_CK",
+  PD11: "AF7 · USART3_CTS",
+  PD12: "LD4 green, active high through 510 Ω.",
+  PD13: "LD3 orange, active high through 680 Ω.",
+  PD14: "LD5 red, active high through 680 Ω.",
+  PD15: "LD6 blue, active high through 680 Ω.",
+  NC: "No connection.",
+  "5V": "Board supply after the USB protection diode. Also accepts external 5 V.",
+  "3V": "Regulated rail before JP1. Feeds the board peripherals.",
+  PH0: "OSC_IN. Solder bridge SB13 is open, isolating this header pin.",
+  PH1: "OSC_OUT. Solder bridge SB14 is open, isolating this header pin.",
+  PC14: "OSC32_IN via SB16. Crystal X3 is absent.",
+  PC15: "OSC32_OUT via SB15. Crystal X3 is absent.",
+  PE6: "AF3 · TIM9_CH2",
+  PC13: "RTC_OUT output or RTC_TS timestamp input.",
+  PE4: "AF0 · TRACED1",
+  PE5: "AF3 · TIM9_CH1",
+  PE2: "AF0 · TRACECLK",
+  PE3: "SPI1 chip select for the accelerometer.",
+  PE0: "INT1 from the accelerometer.",
+  PE1: "INT2 from the accelerometer.",
+  PB8: "AF4 · I2C1_SCL / AF2 · TIM4_CH3",
+  PB9: "I2C1_SDA audio control data, 4.7 kΩ pull-up.",
+  BOOT0: "Pulled low for startup from flash.",
+  PB6: "I2C1_SCL audio control clock, 4.7 kΩ pull-up.",
+  PB7: "AF4 · I2C1_SDA / AF7 · USART1_RX",
+  PB4: "AF5 · SPI1_MISO",
+  PB5: "AF5 · SPI1_MOSI",
+  PD7: "AF7 · USART2_CK",
+  PB3: "SWO trace to the ST-LINK on hardware.",
+  PD5: "LD8 lights when low. USB overcurrent signal on hardware.",
+  PD6: "AF7 · USART2_RX",
+  PD3: "AF7 · USART2_CTS",
+  PD4: "Active-low CS43L22 reset. A 10 kΩ pull-down holds it low at startup.",
+  PD1: "AF9 · CAN1_TX",
+  PD2: "AF8 · UART5_RX / AF12 · SDIO_CMD",
+  PC12: "I2S3_SD digital audio to the CS43L22.",
+  PD0: "AF9 · CAN1_RX",
+  PC10: "I2S3_CK bit clock for the CS43L22.",
+  PC11: "AF6 · SPI3_MISO / AF7 · USART3_RX",
+  PA14: "SWCLK debug clock on the physical board.",
+  PA15: "AF5 · SPI1_NSS",
+  PA10: "USB ID on CN5. Floating with a Micro-B plug.",
+  PA13: "SWDIO debug data on the physical board.",
+  PA8: "AF4 · I2C3_SCL / AF1 · TIM1_CH1",
+  PA9: "VBUS from CN5. Keep this pin as an input when sensing the cable.",
+  PC8: "AF2 · TIM3_CH3 / AF12 · SDIO_D0",
+  PC9: "AF2 · TIM3_CH4 / AF12 · SDIO_D1",
+  PC6: "AF8 · USART6_TX / AF2 · TIM3_CH1",
+  PC7: "I2S3_MCK master clock for the CS43L22.",
+}} />
+
+## How it works
+
+With the Mini-B connector **CN1** at the top, header P1 is on the left and P2 on the right. On both headers, odd numbers run down the left column and even numbers down the right. A header contact can share a signal with a part already on the board. For example, driving PD12 high at P1 pin 44 also lights LD4.
+
+| Pin | User LED | Position |
+| --- | --- | --- |
+| PD12 | LD4 green | Left |
+| PD13 | LD3 orange | Top |
+| PD14 | LD5 red | Right |
+| PD15 | LD6 blue | Bottom |
+
+CN1 supplies the board through a protection [diode](part:diode). A regulator and a second diode feed the [3V power rail](part:supply). The **JP1** jumper connects that rail to the microcontroller supply **VDD**. The red power light LD2 sits on the 3V side, so it can stay on even with the processor unpowered.
+
+The lower USB connector **CN5** belongs to the microcontroller. Its VBUS line reaches PA9 and controls green LD7. The board's 5V rail and CN5 VBUS are separate. On hardware, [UM1472 section 7.4](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf#page=21) specifies a load below 100 mA when supplying another board from the 5V or 3V pins.
+
+## In the simulator
+
+εmul starts with CN1 plugged in, JP1 closed and CN5 unplugged. Keep CN1 connected during these experiments. Click **User** to drive PA0 high or **Reset** to pull NRST low. Select the board to see its clock and change the sensor inputs in **Properties**.
+
+The pin table includes hardware alternate functions (AF) from DS8626 table 9. εmul implements a subset of them. It models USB device operation on CN5 and omits USB host mode and the ST-LINK debugger.
+
+Check the board revision before using the sensor and audio programs on hardware. εmul lets you select either the LIS302DL or the LIS3DSH accelerometer and uses the MP45DT02 microphone and CS43L22 audio chip. [UM1472 table 9](https://www.st.com/resource/en/user_manual/um1472-discovery-kit-with-stm32f407vg-mcu-stmicroelectronics.pdf#page=35) records a microphone change on E-01 and a change to the IIS2DLPC and WM8904 on G-01.
+
+## Examples
+
+<Example id="stm32f4-discovery-running-light" title="Reverse the running light" app="discovery-running-light">
+
+Follow the four close-ups from top to bottom. The light moves from green to orange, red and blue. The program waits **150 ms** at each step, so a lap takes about **0.6 seconds** of simulated time.
+
+Press **User** once. The rising edge on PA0 reverses the direction. After green you now see blue. Hold the button down and the light keeps moving in that direction until the next press.
+
+In the inspector, find **SYSCLK**. The program uses the phase-locked loop (PLL) to turn the board's **8 MHz** oscillator signal into a **168 MHz** system clock.
+
+</Example>
+
+<Example id="stm32f4-discovery-idd" title="Measure the extra current for four lights">
+
+Here JP1, marked **Idd**, is open. The [ammeter](part:ammeter) completes the circuit from 3V on P2 pin 6 to VDD on P2 pin 22. The [voltmeter](part:voltmeter) reads VDD relative to GND. Leave the jumper open so all the current into VDD passes through the meter.
+
+This program keeps the processor running at **16 MHz**. Hold **User** to turn off the four LEDs, then release it to light them again.
+
+| User button | Current | VDD |
+| --- | --- | --- |
+| Released | 13.014 mA | 3.004 V |
+| Held | 7.463 mA | 3.027 V |
+
+The difference is about **5.55 mA**. The output pins supply the LED current, so it passes through the meter too. LD2 stays lit on the other side of JP1.
+
+</Example>
+
+<Example id="stm32f4-discovery-vbus" title="Detect a second USB cable on PA9">
+
+Start with only CN1 connected. PV1 reads **4.719 V** on the 5V rail after the diode. PV2 reads nearly **0 V** on PA9. The program reads a low input and lights red LD5.
+
+Click **CN5** at the bottom of the board to plug in a second cable. PV2 rises to **5.000 V**. Firmware lights green LD4, and the separate VBUS indicator LD7 lights near the connector.
+
+Click CN5 again and watch PV2 fall. The **4.7 µF** [capacitor](part:capacitor) on VBUS discharges gradually. In this circuit PA9 still measures about **2.87 V** after 150 ms. By one second the voltage has fallen to about **0.68 V** and LD5 has returned.
+
+</Example>
+
+<Example id="stm32f4-discovery-level" title="Show four voltage ranges with one knob">
+
+RV1 is a 10 kΩ [potentiometer](part:potentiometer) between VDD and GND. Its wiper feeds PC1 on P1 pin 7. Select RV1 and change **Wiper position**. The position measures distance from the VDD end, so increasing it lowers the voltage.
+
+| Position | PV1 | ADC count | LED |
+| --- | --- | --- | --- |
+| 0.90 | 0.301 V | 409 | LD4 |
+| 0.60 | 1.204 V | 1638 | LD3 |
+| 0.40 | 1.806 V | 2456 | LD5 |
+| 0.10 | 2.713 V | 3685 | LD6 |
+
+ADC1 samples channel 11. The expression `sample >> 10` keeps the top two bits of the 12-bit result. Each light covers 1024 counts. At the pictured setting, **2456** falls in the third range, so the red light comes on.
+
+</Example>
+
+<Example id="stm32f4-discovery-tilt" title="Find the tilt that lights an LED" app="discovery-tilt">
+
+The gallery starts with **Roll (about X)** at **20°** and **Pitch (about Y)** at **0°**. The program reads the accelerometer over SPI1 and lights orange LD3. Set Roll to **0°** and all four user LEDs go dark.
+
+Try **10°**, then **15°**. The program requires more than **200 mg** on one horizontal axis, where 1000 mg is one g of acceleration. The default LIS302DL gives **180 mg** and **252 mg** on Y at those two settings. Only the second lights LD3.
+
+| Roll | Pitch | Lit LED |
+| --- | --- | --- |
+| 30° | 0° | LD3 orange |
+| −30° | 0° | LD6 blue |
+| 0° | 30° | LD4 green |
+| 0° | −30° | LD5 red |
+
+</Example>
+
+<Example id="stm32f4-discovery-audio" title="Separate the output tone from the microphone" app="discovery-audio">
+
+Green LD4 signals that playback has started. Let the simulation run for at least 0.2 seconds before comparing the lights. The program sets up the CS43L22 over I²C and sends it a repeating 40-frame waveform over I²S. At about **16,000 frames per second**, that produces a **400 Hz** tone.
+
+Leave **Tone** at **1000 Hz**. In the board inspector, raise **Sound at the microphone** from **0** to **110 dB SPL**. Red LD5 lights alongside LD4. Return the slider to zero and only LD4 stays on.
+
+These controls set the simulated microphone input. The program averages the microphone signal's squared samples over 16 ms and lights LD5 when `mic_power` exceeds 40. The output waveform keeps repeating independently.
+
+</Example>

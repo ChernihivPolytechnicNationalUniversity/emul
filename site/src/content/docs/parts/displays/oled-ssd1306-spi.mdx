@@ -1,0 +1,92 @@
+---
+title: "OLED 0.96\" SPI (SSD1306)"
+description: "The seven-pin 128×64 SSD1306 OLED on 4-wire SPI in εmul: chip select, data/command and reset lines, a write-only bus up to 10 MHz, and what the model checks."
+part: oled-ssd1306-spi
+notParts: [switch]
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="oled-ssd1306-spi" />
+
+This is the seven-pin board of the 0.96-inch 128 × 64 OLED. It carries the same SSD1306 controller as the four-pin [I²C OLED](part:oled-ssd1306-i2c), but talks 4-wire SPI. Instead of two shared wires and an address, it takes a clock, a data line and three control lines of its own: chip select, data/command and a reset that the board has to pulse. In return the clock may run at 10 MHz instead of 400 kHz.
+
+## Pinout
+
+<Pinout id="oled-ssd1306-spi" notes={{
+  GND: "Ground of the module and of the bus. Join it to the board's GND.",
+  VCC: "3.3–5 V into the module's own 3.3 V regulator, which supplies the SSD1306.",
+  D0: "SCLK, the clock from the board's SCK. A bit is taken on each rising edge, 10 MHz at most.",
+  D1: "SDIN, the data from the board's MOSI, highest bit first. There is no MISO: the bus is write only.",
+  RES: "Reset, active low. Pulse it low for at least 3 µs after power-up; while it is low, bytes are ignored.",
+  DC: "Data/command: low makes a byte a command, high makes it pixels. Read on the eighth clock of the byte.",
+  CS: "Chip select, active low. The module listens to D0 and D1 only while CS is low.",
+}} />
+
+## How it works
+
+Every pixel of the panel is a tiny organic [LED](part:led). The SSD1306 drives the 128 columns (segments) and lights the 64 rows (commons) one after another, so each pixel is on for only its row's share of a frame. What the panel shows comes from the controller's display RAM, 1 KB split into 8 pages of 128 bytes. A byte is one column of 8 pixels inside a page: bit 0 is the top pixel, bit 7 the bottom one (SSD1306 datasheet, §8.7). A screen of text in a 5 × 7 font therefore lives in 8 lines of 8 pixels, one line per page.
+
+The 4-wire SPI interface (§8.1.3) uses D0 as the clock and D1 as the data. While CS is low, the controller shifts in one bit of D1 on every rising edge of D0, highest bit first. On the eighth edge it looks at DC: low sends the byte to the command register, high writes it into the display RAM, and the column pointer moves on by one. There is no way to read anything back over SPI: the datasheet allows only writes in serial mode. The I²C board, by contrast, can read a status byte, and needs an address in every transfer.
+
+The power-on sequence (§8.9) asks for a low pulse of at least 3 µs on RES after the supply is stable. The reset puts the registers back to their defaults, and the display starts switched off. The module has no panel supply of its own, so the firmware must turn on the controller's charge pump with the command pair 8Dh 14h before AFh switches the display on.
+
+The SPI clock comes from the microcontroller's bus clock divided by a power of two, from 2 to 256. The firmware picks the divider so that the clock stays at 10 MHz or below: Table 13-4 of the datasheet asks for a clock period of at least 100 ns.
+
+## In the simulator
+
+εmul models the SSD1306 controller itself: the whole command table, the three addressing modes, display offset, start line, remaps, contrast, inverse display and the continuous scrolls. The SPI side follows the datasheet: mode 0, highest bit first, DC taken on the eighth clock, no MISO. The board is modelled as a 3.3 V regulator that supplies the controller, and the five signal pins switch at 20 % and 80 % of that 3.3 V.
+
+What the model does at the edges of the interface:
+
+- **Reset.** While RES is low, every byte is thrown away. When RES rises after at least 3 µs low, all registers go back to their reset values; after a shorter pulse they stay as they were. If RES is not connected at all, the controller ignores every byte and the screen stays dark.
+- **Display RAM.** At power-up εmul fills the RAM with a pseudo-random pattern, and a reset leaves the RAM as it is. Only writing all 1024 bytes clears the screen.
+- **Clock.** The model compares every clock period with the 100 ns of Table 13-4. A faster clock is noted, and the byte is still taken.
+- **Notes stay hidden.** The model keeps a note about a short reset pulse, a loose RES pin or a fast clock, but this version of εmul does not show these notes: neither the inspector nor the problems list has them. A clock above 10 MHz therefore works on screen without a word.
+- **Dark screen.** Until the firmware sends 8Dh 14h and AFh, the panel shows nothing.
+- **Colour.** The inspector offers a white, a blue and a two-colour panel; on the two-colour one the top 16 rows are yellow.
+
+The model also draws the supply current. With the display on and the charge pump running, it is the controller's own current plus the panel's: $N$ lit pixels, each getting a segment current set by the contrast $C$ for one row in 64, raised by the charge pump from 3.3 V to 7.5 V:
+
+$$
+I = 50\ \mu\text{A} + 430\ \mu\text{A} + \frac{C}{256} \cdot 100\ \mu\text{A} \cdot \frac{N}{64} \cdot \frac{7.5\ \text{V}}{3.3\ \text{V}}
+$$
+
+With the display off the controller draws 20 µA.
+
+### Model and datasheet
+
+| Topic | Datasheet | εmul |
+| --- | --- | --- |
+| RES tied high | pulse it after power-up | works without a pulse |
+| Display on (AFh) | panel on after 100 ms | at once |
+| SPI timing | set-up, hold, CS times | clock period only |
+| Interfaces | parallel, 3- or 4-wire SPI, I²C | 4-wire SPI only |
+
+- **Reset.** εmul accepts commands from a controller whose RES pin is wired straight to the supply, because the registers start at their reset values. A real SSD1306 needs the reset pulse of §8.9, so always drive RES from a pin.
+- **Board.** No maker publishes a schematic of these modules. The regulator and the 3.3–5 V range follow vendor manuals and forum reports.
+
+## Examples
+
+<Example id="oled-ssd1306-spi-hello" title="Text over four wires and a reset">
+A [WeAct Black Pill F411](part:weact-blackpill-f411) drives the module from SPI1. The upper header gives the signals: A5 (PA5, the SPI1 clock) to D0, A7 (PA7, SPI1 data out) to D1, B0 to RES, B1 to DC and B10 to CS. The lower header gives the power: its G pin to GND and its 3V3 pin to VCC, two short wires, just as on a breadboard. A6 between the two SPI pins stays free: it is the SPI1 data input, and the display never answers. The firmware holds RES low for a millisecond, sends 26 command bytes with DC low (charge pump on, display on), then the 1024 bytes of the picture with DC high. Look at the screen: four lines of text on pages 0, 2, 4 and 7, each one page of 8 pixels tall. A character is 5 pixels wide plus a 1-pixel gap, so 21 fit in a row, and the bottom line fills it exactly. The display knows nothing about letters: the font is a table in the firmware, and the ε of εmul is a glyph drawn by hand into that table.
+
+$$
+\left\lfloor \frac{128}{6} \right\rfloor = 21 \text{ characters}, \qquad \frac{64}{8} = 8 \text{ lines}
+$$
+</Example>
+
+<Example id="oled-ssd1306-spi-no-clear" title="Skip the clear and the RAM shows through">
+Same wiring and the same start-up, with one change in the firmware: the write window covers pages 0 and 1 only, and just 256 bytes are sent. The two lines of text appear at the top, and the six pages below show whatever the RAM held at power-up. The datasheet promises no content there, and εmul fills it with a pseudo-random pattern, so you see confetti instead of a black screen. The reset pulse does not help either: it restores the registers, not the RAM. A program should therefore clear all 1024 bytes right after the init. The noise also costs power: the model draws current for each lit pixel, and this run takes 10.3 mA against 2.58 mA for the first example.
+</Example>
+
+<Example id="oled-ssd1306-spi-speed" title="A whole frame in 1.4 ms">
+The same circuit now sends the full frame over and over, counts the frames in each 100 ms and prints the result. The firmware's clock setup runs the core at 100 MHz from the board's 25 MHz [crystal](part:crystal) and leaves the APB2 bus, where SPI1 sits, undivided; SPI1 divides it by 16. A frame is 6 command bytes for the window plus 1024 bytes of pixels: 1030 bytes, or 8240 bits. The clock alone needs 1.32 ms for them. The screen reads 702 frames a second, about 1.42 ms each, shown as 1.4 ms: the remaining 0.1 ms is the time between bytes and the switching of CS and DC. The I²C board runs at 400 kHz at most, so the 8192 pixel bits alone take 20.5 ms there, which leaves fewer than 49 frames a second. A divider of 8 would give 12.5 MHz, an 80 ns period, below the 100 ns of the datasheet. In εmul that firmware still draws a clean picture, now 1400 frames a second, and nothing warns you.
+
+$$
+f_{\text{SCK}} = \frac{100\ \text{MHz}}{16} = 6.25\ \text{MHz}, \qquad t = \frac{1030 \cdot 8\ \text{bit}}{6.25\ \text{MHz}} \approx 1.32\ \text{ms}
+$$
+</Example>

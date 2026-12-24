@@ -1,0 +1,118 @@
+---
+title: "7inch LCD (F)"
+description: "7inch LCD (F) in εmul: a 1024×600 RGB panel that shows the LTDC framebuffer of an STM32, with a GT911 touch controller on I²C. Pins, timing, limits and lessons."
+part: lcd7-f
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="lcd7-f" />
+
+The 7inch LCD (F) is Waveshare's 7-inch colour TFT module: 1024 × 600 pixels on a 24-bit parallel RGB bus, a GT911 capacitive touch controller on I²C, and a 40-pin flat cable that docks straight onto the [Open746I-C](part:open746i-c) board. It has no picture memory of its own: a microcontroller has to send it every pixel of every frame, so it needs one with an LCD controller (LTDC) and a framebuffer in RAM.
+
+## Pinout
+
+<Pinout id="lcd7-f" notes={{
+  "5V": "Not used as shipped: the backlight boost runs from 3.3 V. In εmul pins 1 and 2 are joined and draw nothing.",
+  "GND": "Ground. Pins 3, 29 and 36 are joined inside the module.",
+  "3V3": "The one supply in use: panel logic, the GT911 and the backlight, about 0.34 A in εmul.",
+  "R0": "Red, bit 0 (least significant).",
+  "R1": "Red, bit 1.",
+  "R2": "Red, bit 2.",
+  "R3": "Red, bit 3.",
+  "R4": "Red, bit 4.",
+  "R5": "Red, bit 5.",
+  "R6": "Red, bit 6.",
+  "R7": "Red, bit 7 (most significant).",
+  "G0": "Green, bit 0 (least significant).",
+  "G1": "Green, bit 1.",
+  "G2": "Green, bit 2.",
+  "G3": "Green, bit 3.",
+  "G4": "Green, bit 4.",
+  "G5": "Green, bit 5.",
+  "G6": "Green, bit 6.",
+  "G7": "Green, bit 7 (most significant).",
+  "B0": "Blue, bit 0 (least significant).",
+  "B1": "Blue, bit 1.",
+  "B2": "Blue, bit 2.",
+  "B3": "Blue, bit 3.",
+  "B4": "Blue, bit 4.",
+  "B5": "Blue, bit 5.",
+  "B6": "Blue, bit 6.",
+  "B7": "Blue, bit 7 (most significant).",
+  "CLK": "Pixel clock from the LTDC: one pixel per clock. Datasheet: 45–57 MHz; εmul shows a picture from 25 to 75 MHz.",
+  "DISP": "Backlight enable, 100 kΩ pull-down on the module. High lights the screen; the Open746I-C ties it to 3.3 V.",
+  "HS": "Horizontal sync: one pulse per line. εmul only checks that it comes from the LTDC, not its polarity.",
+  "VS": "Vertical sync: one pulse per frame. εmul only checks that it comes from the LTDC, not its polarity.",
+  "DE": "Data enable: marks the 1024 visible pixels of each line. εmul checks its source, not its polarity.",
+  "BL": "Backlight PWM, 10 kΩ pull-down. On the real module it trims brightness; εmul keeps full brightness.",
+  "SDA": "GT911 I²C data, open drain, 10 kΩ pull-up to 3.3 V on the module.",
+  "SCL": "GT911 I²C clock, 10 kΩ pull-up to 3.3 V on the module.",
+  "RST": "GT911 reset, active low. The address is chosen when RST goes high.",
+  "INT": "GT911 interrupt, pulled low while a touch report waits. Low at the end of reset selects address 0x5D.",
+}} />
+
+## How it works
+
+A TFT panel is a grid of pixels, each made of a red, a green and a blue subpixel that let more or less of the backlight through. This panel has no framebuffer and no command set. It shows whatever arrives on its 24 colour lines, R0–R7, G0–G7 and B0–B7, one pixel per rising edge of CLK. HS marks the start of a line, VS the start of a frame, and DE says which clocks carry visible pixels. Between the visible part of each line and each frame come blank periods, the porches, in which the panel's drivers get ready for the next one.
+
+The panel datasheet (FY07024DI26A67, §7.4.1) asks for a dot clock of 45 to 57 MHz, typically 51.2 MHz, 1344 clocks per line (1024 visible, 320 blank) and 635 lines per frame (600 visible, 35 blank). That gives the frame rate:
+
+$$
+f_{\text{frame}} = \frac{f_{\text{CLK}}}{1344 \times 635} = \frac{51.2\ \text{MHz}}{853\,440} \approx 60\ \text{Hz}
+$$
+
+Because the panel forgets each frame as soon as it is drawn, the microcontroller keeps the picture in memory and its LTDC reads that memory out again and again, about 60 times a second. At 16 bits a pixel (RGB565) a full screen takes $1024 \times 600 \times 2 = 1\,228\,800$ bytes. The STM32F746 has only 320 KB of RAM inside, so on the Open746I-C the framebuffer lives in the board's external SDRAM, at address 0xD0000000. The firmware draws by writing pixels into that memory; the LTDC does the sending on its own.
+
+The light comes from a white [LED](part:led) string behind the glass, driven by a PT4103 boost converter from the 3.3 V pin. DISP turns it on; the module pulls DISP down with 100 kΩ, so the screen stays dark until something drives it high.
+
+The touch layer is a grid of electrodes in the glass. The GT911 measures how a finger changes their capacitance and turns that into pixel coordinates. Its datasheet describes up to five touch points, 16-bit register addresses, a status register at 0x814E (bit 7: new data ready, low bits: number of points) followed by the points from 0x814F, and a report period of 5 + N ms set by its configuration. When new data is ready it pulls INT low; the host reads the points and writes 0 to 0x814E to say it has taken them. The I²C address depends on INT at the moment RST is released: low gives 0x5D (0xBA to write), high gives 0x14 (0x28 to write).
+
+## In the simulator
+
+εmul does not simulate the RGB bus edge by edge. The panel finds the microcontroller that drives its CLK pin, asks that chip's LTDC for the frame it has composed, and shows it through the colour lines as they are really wired: a swapped or missing colour wire shows up in the picture. Only STM32 chips with an LTDC can drive it: the [STM32F746IG](part:stm32f746ig) and the [STM32F429ZI](part:stm32f429zi). The F405, F407, F401 and F411 have no LTDC.
+
+- **What the glass shows.** Without 3.3 V the panel is black. Powered but without a picture (no firmware, LTDC off, or CLK not on an LTDC pin) it shows grey static, as a real panel shows noise. The same static appears when HS, VS or DE is not driven by the LTDC, or when the pixel clock is outside 25–75 MHz.
+- **Backlight.** The picture is as bright as the backlight. DISP turns the LED current on and off, so with DISP low the picture fades to black even though the LTDC keeps running. The BL pin is only a 10 kΩ load; the brightness stays full.
+- **Supply.** The panel logic is a 33 Ω load on 3V3, about 100 mA, and the backlight takes about 240 mA more. A short run in εmul gives 99 mA and 239 mA.
+- **Touch.** While the simulation runs, pressing the panel with the mouse is one finger, in panel pixels from (0, 0) at the top left to (1023, 599). The GT911 answers at 0x5D or 0x14 as chosen at reset, reports the finger every 10 ms while it stays down and once more when it lifts, and identifies itself as "911" with a 1024 × 600 resolution. The configuration you write is stored and read back, but changes nothing.
+
+### Model and datasheets
+
+| Property | εmul | Datasheets |
+| --- | --- | --- |
+| Pixel clock | picture from 25 to 75 MHz | 45 to 57 MHz |
+| Backlight PWM (BL) | ignored, always full | trims the LED current |
+| Touch points | one, the mouse pointer | up to five |
+| Touch report period | 10 ms, fixed | 5 + N ms, configured |
+
+Where they disagree:
+
+- **Pixel clock.** Waveshare's own demo for this panel, the program behind the examples below, runs the LTDC at 32 MHz, below the datasheet's 45 MHz minimum. εmul shows it without complaint because its window is wider than the datasheet's. The datasheet does not promise that a real panel shows a stable picture at 32 MHz.
+- **Touch.** A real GT911 can track five fingers and lets its configuration change the report rate and resolution. εmul's has one finger and fixed behaviour.
+- **Brightness.** On the real module a PWM signal on BL dims the backlight. εmul ignores it.
+
+## Examples
+
+<Example id="lcd7-f-text" title="Text on the panel from a framebuffer">
+The Open746I-C runs Waveshare's LCD demo with our own strings: it starts the SDRAM, sets up the LTDC for 1024 × 600 at 32 MHz, fills the framebuffer with dark blue and writes white text with the 17 × 24 pixel Font24. The panel docks onto the board's P15 connector, so there are no wires: the flat-cable pins touch. The screenshot shows only the module. Look at the rows. A 24-pixel font fits 25 rows into 600 pixels, numbered 0 to 24, and the program writes to rows 1, 3, 4, 6 and 24, so the last line sits on the very bottom edge. Each row holds 60 characters, because 60 × 17 = 1020 pixels. The panel itself knows nothing about letters: the firmware drew them into memory pixel by pixel, and the LTDC keeps sending that memory to the glass. The font has only the 95 printable ASCII characters, from the space to the tilde, so the screen spells "emul": the two UTF-8 bytes of a Greek ε would index past the end of the font table and draw garbage.
+
+$$
+\text{columns} = \left\lfloor \frac{1024}{17} \right\rfloor = 60, \qquad \text{rows} = \frac{600}{24} = 25
+$$
+</Example>
+
+<Example id="lcd7-f-fonts" title="Five fonts: size against characters per row">
+The same program now writes one line in each of the five fonts that come with the demo, each in its own colour, and every line starts with its font's name. The new idea is the trade-off between size and space. Font24 is 17 × 24 pixels and fits 60 characters on a row. Font20 (14 × 20) fits 73, Font16 (11 × 16) fits 93, Font12 (7 × 12) fits 146 and Font8 (5 × 8) fits 204. The screenshot is cut down to the top left corner of the panel and enlarged so that the magenta Font8 line at the bottom can be read; at the size of the whole panel it is a thin dotted stripe. A 5 × 8 pixel cell leaves room for few details. On the real glass the active area is 154.21 mm wide, so a pixel is about 0.15 mm and a Font8 letter is under a millimetre wide. A colour is just a 16-bit RGB565 number written with each pixel (yellow 0xFFE0, green 0x07E0, cyan 0x07FF, magenta 0xFC1F), and the panel shows it on its 24 colour lines. Choose the font from the distance the screen is read at, not from how much text you want to fit.
+
+$$
+\text{characters per row} = \left\lfloor \frac{1024\ \text{px}}{\text{font width}} \right\rfloor
+$$
+</Example>
+
+<Example id="lcd7-f-touch" title="Touch: the GT911 reports where you press" app="open746-touch">
+Now the panel talks back. This is Waveshare's GT911 test with a few lines of our own. During reset the firmware holds INT low while it releases RST, so the GT911 takes address 0x5D. It then talks to it over I²C bit-banged on PD12 (SCL) and PD13 (SDA). When a finger is down, the GT911 pulls INT low, an interrupt on PD7 tells the firmware, and it reads the status register 0x814E and the point registers after it, then writes 0 to clear the report. The screenshot was taken while the mouse held the panel at (700, 400). The firmware drew a blue dot with a crosshair through it and printed what the controller said: x = 700, y = 400. Touch coordinates and screen pixels share the same 1024 × 600 grid, so a program can draw exactly under the finger without any conversion. Open the gallery version behind the link, press the panel and drag: the crosshair follows the pointer.
+</Example>

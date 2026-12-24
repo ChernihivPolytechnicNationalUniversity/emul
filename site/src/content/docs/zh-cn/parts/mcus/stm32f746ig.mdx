@@ -1,0 +1,214 @@
+---
+title: "STM32F746IG"
+description: "在 εmul 中用 STM32F746IG 的 GPIO 驱动发光二极管，通过 TIM2 中断控制闪烁，再用 PA0 测量脉冲宽度。"
+part: stm32f746ig
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f746ig" />
+
+STM32F746IG 采用 176 引脚封装，内有 Arm Cortex-M7 内核、1 MiB 闪存和 140 个通用输入输出引脚（GPIO）。同一个定时器 TIM2 既能让程序按固定间隔执行一段代码，也能测出外部信号的高电平持续了多久。
+
+## 引脚
+
+<Pinout id="stm32f746ig" notes={{
+  VDD: "主电源，接 3.3 V。",
+  VDDA: "模拟电源，接 VDD。",
+  VDDUSB: "USB 电源，接 3.3 V。",
+  VBAT: "备用电源，这里接 VDD。",
+  VSS: "电源地。",
+  VSSA: "模拟地，接 VSS。",
+  NRST: "拉低复位，内部上拉。",
+  BOOT0: "默认配置下，拉低从闪存启动。",
+  PA0: "复用功能 1 接 TIM2 通道 1。",
+  PA1: "TIM2 通道 2（AF1）。",
+  PA2: "USART2 发送（AF7）。",
+  PA3: "USART2 接收（AF7）。",
+  PA4: "DAC 输出 1。",
+  PA5: "DAC 输出 2。",
+  PA6: "SPI1 MISO 数据（AF5）。",
+  PA7: "SPI1 MOSI 数据（AF5）。",
+  PA8: "TIM1 通道 1（AF1）。",
+  PA9: "USART1 发送（AF7）。",
+  PA10: "USART1 接收（AF7）。",
+  PA11: "TIM1 通道 4（AF1）。",
+  PA12: "TIM1 外部触发（AF1）。",
+  PA13: "SWD 数据（AF0）。",
+  PA14: "SWD 时钟（AF0）。",
+  PA15: "SPI1 片选（AF5）。",
+  PB0: "TIM3 通道 3（AF2）。",
+  PB1: "TIM3 通道 4（AF2）。",
+  PB2: "SPI3 MOSI 数据（AF7）。",
+  PB3: "SPI1 时钟（AF5）。",
+  PB4: "SPI1 MISO 数据（AF5）。",
+  PB5: "SPI1 MOSI 数据（AF5）。",
+  PB6: "I2C1 时钟（AF4）。",
+  PB7: "I2C1 数据（AF4）。",
+  PB8: "TIM4 通道 3（AF2）。",
+  PB9: "TIM4 通道 4（AF2）。",
+  PB10: "I2C2 时钟（AF4）。",
+  PB11: "I2C2 数据（AF4）。",
+  PB12: "SPI2 片选（AF5）。",
+  PB13: "SPI2 时钟（AF5）。",
+  PB14: "SPI2 MISO 数据（AF5）。",
+  PB15: "SPI2 MOSI 数据（AF5）。",
+  PC0: "ADC1 输入通道 10。",
+  PC1: "ADC1 输入通道 11。",
+  PC2: "ADC1 输入通道 12。",
+  PC3: "ADC1 输入通道 13。",
+  PC4: "ADC1 输入通道 14。",
+  PC5: "ADC1 输入通道 15。",
+  PC6: "USART6 发送（AF8）。",
+  PC7: "USART6 接收（AF8）。",
+  PC8: "TIM3 通道 3（AF2）。",
+  PC9: "TIM3 通道 4（AF2）。",
+  PC10: "SPI3 时钟（AF6）。",
+  PC11: "SPI3 MISO 数据（AF6）。",
+  PC12: "SPI3 MOSI 数据（AF6）。",
+  PC13: "唤醒输入 4。",
+  PC14: "低速外部时钟输入。",
+  PC15: "低速外部振荡器输出。",
+  PD0: "FMC 数据线 D2（AF12）。",
+  PD1: "FMC 数据线 D3（AF12）。",
+  PD2: "UART5 接收（AF8）。",
+  PD3: "SPI2 时钟（AF5）。",
+  PD4: "FMC 输出使能（AF12）。",
+  PD5: "USART2 发送（AF7）。",
+  PD6: "USART2 接收（AF7）。",
+  PD7: "FMC 片选 1（AF12）。",
+  PD8: "USART3 发送（AF7）。",
+  PD9: "USART3 接收（AF7）。",
+  PD10: "FMC 数据线 D15（AF12）。",
+  PD11: "FMC 地址线 A16（AF12）。",
+  PD12: "TIM4 通道 1（AF2）。",
+  PD13: "TIM4 通道 2（AF2）。",
+  PD14: "TIM4 通道 3（AF2）。",
+  PD15: "TIM4 通道 4（AF2）。",
+  PE0: "UART8 接收（AF8）。",
+  PE1: "UART8 发送（AF8）。",
+  PE2: "绿灯输出。",
+  PE3: "FMC 地址线 A19（AF12）。",
+  PE4: "SPI4 片选（AF5）。",
+  PE5: "SPI4 MISO 数据（AF5）。",
+  PE6: "SPI4 MOSI 数据（AF5）。",
+  PE7: "UART7 接收（AF8）。",
+  PE8: "UART7 发送（AF8）。",
+  PE9: "TIM1 通道 1（AF1）。",
+  PE10: "红灯输出。",
+  PE11: "TIM1 通道 2（AF1）。",
+  PE12: "SPI4 时钟（AF5）。",
+  PE13: "TIM1 通道 3（AF1）。",
+  PE14: "TIM1 通道 4（AF1）。",
+  PE15: "TIM1 刹车输入（AF1）。",
+  PF0: "I2C2 数据（AF4）。",
+  PF1: "I2C2 时钟（AF4）。",
+  PF2: "FMC 地址线 A2（AF12）。",
+  PF3: "ADC3 输入通道 9。",
+  PF4: "ADC3 输入通道 14。",
+  PF5: "ADC3 输入通道 15。",
+  PF6: "SPI5 片选（AF5）。",
+  PF7: "SPI5 时钟（AF5）。",
+  PF8: "SPI5 MISO 数据（AF5）。",
+  PF9: "SPI5 MOSI 数据（AF5）。",
+  PF10: "ADC3 输入通道 8。",
+  PF11: "SPI5 MOSI 数据（AF5）。",
+  PF12: "FMC 地址线 A6（AF12）。",
+  PF13: "FMC 地址线 A7（AF12）。",
+  PF14: "I2C4 时钟（AF4）。",
+  PF15: "I2C4 数据（AF4）。",
+  PG0: "FMC 地址线 A10（AF12）。",
+  PG1: "FMC 地址线 A11（AF12）。",
+  PG2: "FMC 地址线 A12（AF12）。",
+  PG3: "FMC 地址线 A13（AF12）。",
+  PG4: "FMC 地址线 A14（AF12）。",
+  PG5: "FMC 地址线 A15（AF12）。",
+  PG6: "LCD 红色第 7 位（AF14）。",
+  PG7: "LCD 像素时钟（AF14）。",
+  PG8: "SPI6 片选（AF5）。",
+  PG9: "USART6 接收（AF8）。",
+  PG10: "LCD 蓝色第 2 位（AF14）。",
+  PG11: "LCD 蓝色第 3 位（AF14）。",
+  PG12: "SPI6 MISO 数据（AF5）。",
+  PG13: "SPI6 时钟（AF5）。",
+  PG14: "SPI6 MOSI 数据（AF5）。",
+  PG15: "SDRAM 列地址选通（AF12）。",
+  PH0: "高速外部时钟输入。",
+  PH1: "高速外部振荡器输出。",
+  PH2: "LCD 红色第 0 位（AF14）。",
+  PH3: "LCD 红色第 1 位（AF14）。",
+  PH4: "I2C2 时钟（AF4）。",
+  PH5: "I2C2 数据（AF4）。",
+  PH6: "SPI5 时钟（AF5）。",
+  PH7: "I2C3 时钟（AF4）。",
+  PH8: "I2C3 数据（AF4）。",
+  PH9: "TIM12 通道 2（AF9）。",
+  PH10: "TIM5 通道 1（AF2）。",
+  PH11: "TIM5 通道 2（AF2）。",
+  PH12: "TIM5 通道 3（AF2）。",
+  PH13: "TIM8 通道 1 互补输出（AF3）。",
+  PH14: "TIM8 通道 2 互补输出（AF3）。",
+  PH15: "TIM8 通道 3 互补输出（AF3）。",
+  PI0: "TIM5 通道 4（AF2）。",
+  PI1: "SPI2 时钟（AF5）。",
+  PI2: "SPI2 MISO 数据（AF5）。",
+  PI3: "SPI2 MOSI 数据（AF5）。",
+  PI4: "TIM8 刹车输入（AF3）。",
+  PI5: "TIM8 通道 1（AF3）。",
+  PI6: "TIM8 通道 2（AF3）。",
+  PI7: "TIM8 通道 3（AF3）。",
+  PI8: "唤醒输入 5。",
+  PI9: "LCD 垂直同步（AF14）。",
+  PI10: "LCD 水平同步（AF14）。",
+  PI11: "唤醒输入 6。"
+}} />
+
+## 工作原理
+
+PE2 表示 E 端口的第 2 位。程序先开启端口时钟，再将模式寄存器 `MODER` 中对应的两位设为 `01`，把 PE2 配置为输出。向 `BSRR` 的第 2 位写入 1，PE2 输出高电平。向第 18 位写入 1，PE2 输出低电平。这两种写法都不会改变同一端口的其他引脚。
+
+TIM2 有一个 32 位计数器。预分频器的分频比等于寄存器 `PSC` 的值加一。向上计数时，计数器从零开始，数到 `ARR` 指定的值，再回到零。每次重新开始计数时，定时器都可以请求中断。内核执行完中断处理函数后，回到原来的程序继续运行。
+
+在**输入捕获**模式下，信号边沿一到，定时器就把当时的计数值存入寄存器。即使内核稍后才进入中断处理函数，读到的仍是边沿到来那一刻的计数值。
+
+## 在仿真器中
+
+把 3.3 V [直流电源](part:dc-source)的正极接到 VDD、VDDA、VDDUSB 和 VBAT。将电源负极、VSS、VSSA 和 BOOT0 一起[接地](part:ground)。NRST 悬空时，内部上拉会保持高电平。三个实验各用一段不同的程序，都沿用复位时选中的 16 MHz 内部时钟。图中只显示 DD1 的顶部，所有接线都在这里。
+
+εmul 用 VDD 给内核供电，在内部将 VSSA 与 VSS 相连。原理图符号把同名电源引脚合并显示，还省略了 VCAP_1、VCAP_2 等引脚。设计实际电路板时，请查阅 ST 数据手册 DS10916 中的完整供电图和引脚表。实物芯片还带有 USB OTG 和系统引导程序，εmul 暂未模拟这两项功能。
+
+## 示例
+
+<Example id="stm32f746ig-gpio" title="测量 PE2 输出的电流">
+
+程序把 PE2 置为高电平后就开始等待中断。此时电流仍然流过[电阻](part:resistor) R1、绿色[发光二极管](part:led)和[电流表](part:ammeter)。表上的读数约为 **3.56 mA**。
+
+用探针测量 PE2 的电压，再选中 LED1 查看其压降。接上负载后，PE2 的电压约为 3.23 V，LED1 两端约为 2.05 V，剩下的电压才加在 R1 上。把 R1 从 330 Ω 改成 680 Ω，重新运行。尽管 PE2 仍输出高电平，电流却降到了约 **1.82 mA**。
+
+</Example>
+
+<Example id="stm32f746ig-interrupt" title="为什么中断十次，灯只闪五次">
+
+将探针放在 PE2 上，打开逻辑分析仪（**Logic**），将时间跨度设为 **1 s**。数一数，波形中有五段高电平。程序把 `PSC` 设为 15999，16 MHz 时钟每经过 16000 个周期，计数器就加一，正好是每毫秒一次。把 `ARR` 设为 99 后，每计满 100 次就会触发一次中断。
+
+每次执行 `TIM2_IRQHandler`，PE2 的电平都会翻转。一次中断点亮 LED1，下一次中断将它熄灭。亮和灭各持续 100 ms，一个周期共 200 ms，所以测得的频率为 **5 Hz**。
+
+</Example>
+
+<Example id="stm32f746ig-capture" title="用两个边沿测量脉冲宽度">
+
+把[脉冲源](part:pulse-source) G2 接到 PA0，低、高电平分别设为 0 V 和 3.3 V，频率设为 25 Hz，首次上升沿设在 10 ms。将脉冲宽度（**Pulse width**）留空。用探针测量 PA0，在逻辑分析仪中选择 **100 ms**，此时每格代表 10 ms。
+
+程序为 PA0 选择复用功能 1，将同一个信号送到 TIM2 的两个通道。`PSC` 设为 15，计数器每 1 µs 加一。上升沿让计数器从零开始计数，下降沿把计数值存入 `CCR2`。中断处理函数根据这个值选择亮哪盏灯。高电平持续至少 15 ms 时亮绿灯，短于 15 ms 时亮红灯。
+
+把占空比（**Duty cycle**）从 50% 调到 25%。观察高电平从两格缩短到一格，相邻上升沿之间的间隔仍是 40 ms。
+
+| 占空比 | 高电平时长 | CCR2 | 亮灯 |
+| --- | --- | --- | --- |
+| 50% | 20 ms | 20000 | LED1 绿灯 |
+| 25% | 10 ms | 10000 | LED2 红灯 |
+
+</Example>

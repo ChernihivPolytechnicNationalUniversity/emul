@@ -1,0 +1,86 @@
+---
+title: "LCD 1602 with I²C backpack"
+description: "LCD 1602 on a PCF8574 I²C backpack in εmul: the expander's port, the 0x27 address and its pads, the backlight bit and what changes from the parallel module."
+part: lcd-1602-i2c
+notParts: [switch]
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="lcd-1602-i2c" />
+
+This is the same 16 × 2 character module as the [LCD 1602](part:lcd-1602), with a small blue board soldered to its back. The board, the backpack, carries a PCF8574 I/O expander that drives the module's control and data lines from two I²C wires. How the controller itself works is on the LCD 1602 page; this page covers what the backpack adds.
+
+## Pinout
+
+<Pinout id="lcd-1602-i2c" notes={{
+  GND: "Ground for the module, the expander and the backlight.",
+  VCC: "+5 V. The glass needs about 4.2 V of drive, so on 3.3 V the screen stays blank.",
+  SDA: "I²C data. The backpack pulls it up to VCC with 4.7 kΩ; the expander only ever pulls it low.",
+  SCL: "I²C clock, 100 kHz at most. Also pulled up to VCC with 4.7 kΩ on the backpack.",
+}} />
+
+## How it works
+
+The PCF8574 is an 8-bit port that a microcontroller writes over I²C. Every byte it receives appears on its pins P0–P7 right after the acknowledge. A pin written 0 sinks current hard; a pin written 1 is only a weak pull-up, so something outside can still pull it low. The backpack wires the port to the module like this:
+
+| Port pin | Module line |
+| --- | --- |
+| P0 | RS |
+| P1 | R/W |
+| P2 | E |
+| P3 | backlight transistor |
+| P4–P7 | D4–D7 |
+
+D0–D3 are not connected, so the controller has to run in 4-bit mode: each byte goes as two nibbles, high first. E must rise and fall around each nibble, and the port changes only once per I²C byte, so one nibble costs three port bytes: the data with E low, the same with E high, then E low again. With the address byte that is four bytes of nine clocks each, and a character is two nibbles. At 100 kHz:
+
+$$
+t_{\text{char}} = 2 \cdot 4 \cdot \frac{9}{100\ \text{kHz}} = 720\ \mu\text{s}
+$$
+
+That is about twenty times the controller's own 37 µs per character, so a program rarely has to wait for the busy flag; only clear display, at 1.52 ms, needs a delay.
+
+The 7-bit address is 0100 A2 A1 A0 for the PCF8574T and 0111 A2 A1 A0 for the PCF8574AT. On the backpack the three address pins have pull-ups and open solder pads, so out of the box all three read 1 and the address is 0x27 (0x3F on an AT board). Bridging a pad ties that bit to [ground](part:ground). Two boards of one chip type can share a bus only if their pads differ; eight addresses per type give at most sixteen displays on one bus.
+
+The rest of the board is a contrast [potentiometer](part:potentiometer) between VCC and ground with its wiper on V0, and the backlight: VCC through a jumper, the module's 100 Ω [resistor](part:resistor) and the backlight [LED](part:led), switched on the ground side by an 8050 [NPN transistor](part:npn) whose base follows P3.
+
+## In the simulator
+
+The backpack is one part with four pins. Everything the parallel module exposes as pins is set in the inspector instead:
+
+- **Expander.** PCF8574T (0x20–0x27) or PCF8574AT (0x38–0x3F). The address the pads give is printed under the display.
+- **A0, A1, A2 pads.** Open reads 1, bridged reads 0. All open is the default.
+- **Contrast pot.** Wiper position from ground, 16 % by default. On 5 V that puts V0 at 0.8 V and $V_{\text{LCD}} = V_{\text{CC}} - V_0$ at 4.2 V, the typical value in the Vishay sheet.
+- **Backlight jumper.** Fitted by default. Removed, the backlight stays dark whatever P3 says.
+- **Glass and ambient temperature**, as on the parallel module.
+
+The expander is modelled from the NXP PCF8574/74A sheet (Rev. 5) and TI SCPS068K. It answers only its own address; an I²C read returns the pins, so a program that sets P1 (R/W) and the data bits to 1 can read the busy flag back through D4–D7. At power-on every port pin is high, E included, as the NXP sheet describes, so the first byte a program writes already drops E and latches a nibble; the usual 4-bit initialisation starts with 0x3 nibbles anyway, and the extra one does no harm. A nibble sent while the controller is busy is lost, and the display shows a warning. SDA and SCL switch at 0.3 and 0.7 of VCC. The backlight draws about 8.3 mA from 5 V: 0.83 V across the 100 Ω resistor and 4.16 V across the LED.
+
+Where the model and the sheets disagree, or the model leaves something out:
+
+- **Clock speed.** Both sheets specify the bus to 100 kHz. εmul warns when SCL runs faster but does not refuse the bytes, so a program that is too fast for a real backpack can still show its text in the simulator.
+- **Supply.** The PCF8574 works from 2.5 V, but εmul answers on the bus only once the module's controller runs, from 2.7 V. On 3.3 V the bus works and the glass stays blank.
+- **Contrast pot value.** The backpack schematic εmul follows prints no value for the pot, so the model assumes 10 kΩ.
+- **Backlight current.** The Vishay module is specified at 20 mA (40 mA maximum) for its backlight; the 100 Ω resistor on these boards lets through less than half of that from 5 V.
+- **Not modelled:** the INT output, I²C timing other than the clock rate, the port's output delay, the expander's stronger pull-up during acknowledge, and its own power-on reset threshold.
+
+## Examples
+
+<Example id="lcd-1602-i2c-hello" title="Two signal wires drive the whole module">
+A [WeAct Black Pill](part:weact-blackpill-f411) drives the display over I2C1 at 100 kHz: SCL from B8 (PB8), SDA from B9 (PB9). Two more wires bring power: the board's 5V pin to VCC and its G pin to GND, so the board and the module share one ground. The 5V pin is USB's 5 V after the board's Schottky [diode](part:diode), about 4.8 V in the model, inside the module's 4.7–5.3 V. Four wires in all, against seven signal wires for the parallel module in 4-bit mode (RS, R/W, E and D4–D7, or six with R/W tied to ground), plus its contrast and backlight. The backpack's 4.7 kΩ pull-ups take SDA and SCL up to 4.8 V, above the board's 3.3 V; B8 and B9 are 5 V tolerant, so the board needs no resistors of its own. Both rows are exactly 16 characters long and fill the glass from edge to edge. The program writes to 0x27, the address on the label under the display, because all three pads are open; on the wire it goes out shifted left with the write bit, as 0x4E.
+</Example>
+
+<Example id="lcd-1602-i2c-two-addresses" title="Two displays, one bus, two addresses">
+Now a second backpack shares SDA and SCL: the dots on the B8 and B9 wires are where the bus splits. Its A0 pad is bridged in the inspector, so its address is 0x26 instead of 0x27, as the label under it says. The program runs the whole initialisation and text once at 0x27 and once at 0x26. Each expander acknowledges only bytes sent to its own address, so each display shows only its own text, though both hear every byte. With both pads open the two would answer the same address and show the same text. The second display takes 5 V and ground from the 5V and G pins on the board's upper header, which the board connects to the lower ones. Where two wires cross without a dot, they are not connected. Each board brings its own 4.7 kΩ pull-ups, so with two of them each line sees 2.35 kΩ; with many boards on one bus, the pull-ups add up.
+
+$$
+R_{\text{pull-up}} = \frac{4.7\ \text{k}\Omega}{2} = 2.35\ \text{k}\Omega
+$$
+</Example>
+
+<Example id="lcd-1602-i2c-backlight-off" title="The backlight is bit 3 of the port">
+Same wiring as the first lesson, but the program writes every port byte with P3 = 0, and the glass is set to yellow-green in the inspector. P3 drives the base of the backlight transistor, so the backlight current falls from 6.2 mA (from the board's 4.8 V) to about 1.5 nA, and the glass on the screenshot is olive rather than lit yellow. The text is still readable, because a yellow-green glass is positive: dark characters on a reflective background. The default blue glass is negative and lets the backlight shine through it, so with P3 = 0 it would go almost black. On the parallel module the backlight is two pins to wire; here it is one bit that every byte the program sends must repeat.
+</Example>

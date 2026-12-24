@@ -9,6 +9,8 @@ import { Actions, clickEndsDrag, type PaletteActions } from "./palette-actions"
 import { hideCard } from "./part-card"
 import { opensQuickInsert, panelPosition, pickableRows, quickKey, quickSections, QUICK_START, typed, type QuickState, type Rect } from "./quick-insert"
 import { useQuickLists } from "./recents"
+import { searchLog } from "./search-log"
+import { useEvent } from "@/hooks/use-event"
 
 type QuickInsertProps = {
   /** The screen point the part goes to. */
@@ -52,6 +54,14 @@ export function QuickInsert({ at, bounds, onPlace, onTake, onPreview, onClose, o
   const rows = React.useMemo(() => (searching ? search.pickable : sections.flatMap((s) => s.entries)), [searching, search, sections])
   const selected = rows.length ? Math.min(state.selected, rows.length - 1) : -1
   const current = selected >= 0 ? rows[selected]!.def.id : null
+  React.useEffect(() => searchLog.typed("quick", query, search), [query, search])
+  React.useEffect(() => () => searchLog.ended("quick", "closed"), [])
+  const picked = useEvent((def: PartMeta, rank?: number) => {
+    const now = live.current.query
+    if (!now.trim()) return
+    if (now !== query) searchLog.typed("quick", now, searchRows(now))
+    searchLog.picked("quick", def.id, rank ?? rows.findIndex((r) => r.def.id === def.id))
+  })
 
   const panel = React.useRef<HTMLDivElement>(null)
   const input = React.useRef<HTMLInputElement>(null)
@@ -109,18 +119,22 @@ export function QuickInsert({ at, bounds, onPlace, onTake, onPreview, onClose, o
     () => ({
       activate: (def, e) => {
         if (clickEndsDrag()) return
+        picked(def)
         onPlace(def, e.shiftKey)
         // Shift+click places more: the keyboard stays in the box for the next query.
         if (e.shiftKey) input.current?.focus()
       },
       take: (def) => {
-        if (def) hideCard()
+        if (def) {
+          hideCard()
+          picked(def)
+        }
         onTake(def)
       },
       armed: null,
       favourites: new Set(quick.favourites),
     }),
-    [onPlace, onTake, quick.favourites],
+    [onPlace, onTake, quick.favourites, picked],
   )
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -139,7 +153,10 @@ export function QuickInsert({ at, bounds, onPlace, onTake, onPreview, onClose, o
     e.stopPropagation()
     if (out.kind === "close") return dismiss()
     update(out.state)
-    if (out.kind === "place") onPlace(out.entry.def, out.keepOpen)
+    if (out.kind === "place") {
+      picked(out.entry.def, out.state.selected)
+      onPlace(out.entry.def, out.keepOpen)
+    }
   }
   // An HDL module is started from the panel, then written in its own: the panel's part is done.
   const hdlNew = onHdlNew && ((language: HdlLanguage) => (onClose(), onHdlNew(language)))
@@ -173,7 +190,7 @@ export function QuickInsert({ at, bounds, onPlace, onTake, onPreview, onClose, o
         </div>
         <SidebarContent className="min-h-0 py-1">
           {searching ? (
-            <SearchResults query={query} search={search} selected={selected} onHdlNew={hdlNew} onHdlImport={hdlImport} />
+            <SearchResults query={query} search={search} selected={selected} via="quick" onHdlNew={hdlNew} onHdlImport={hdlImport} />
           ) : sections.length ? (
             sections.map((section) => (
               <SidebarGroup key={section.label} className="py-0.5">

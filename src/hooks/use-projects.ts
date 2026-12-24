@@ -44,6 +44,7 @@ export type Projects = {
   current: ProjectMeta | null
   list: ProjectMeta[]
   originals: readonly Original[]
+  returning: boolean
   shared: boolean
   keep: (doc: Schematic) => Promise<void>
   visit: (name: string, doc: Schematic, original?: string) => Promise<boolean>
@@ -159,6 +160,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
   const [current, setCurrent] = React.useState<ProjectMeta | null>(null)
   const [list, setList] = React.useState<ProjectMeta[]>([])
   const [originals, setOriginals] = React.useState<Original[]>([])
+  const [returning, setReturning] = React.useState(false)
   const [shared, setShared] = React.useState(false)
   const viewing = React.useRef(false)
   const meta = React.useRef<ProjectMeta | null>(null)
@@ -186,6 +188,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     toast.warning(title, { id: STORAGE_TOAST, description, duration: Infinity, action })
   })
 
+  const firstVisit = React.useRef(false)
   const savingAgain = () => {
     if (warned.current === null) return
     warned.current = null
@@ -206,7 +209,8 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     stored.current = isStored
     setCurrent(m)
     setTabProject(m.id)
-    document.title = `${m.name} – εmul`
+    document.title = firstVisit.current ? "εmul – Circuit Simulator" : `${m.name} – εmul`
+    firstVisit.current = false
   }
 
   const listed = async () => (await listProjects().catch(() => null)) ?? list
@@ -608,6 +612,7 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
       return null
     })
     setList(all ?? [])
+    setReturning(!!all?.length)
     if (all) post({ list: true })
     track("visit", { entry: entryKind(), returning: !!all?.length })
     const shareId = sharedId()
@@ -641,7 +646,9 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
         toast(`“${m.name}” is back`, { description: "Projects are kept in this browser only. File → Save to file keeps a copy on disk." })
       return
     }
-    if (asked === null && all && !all.length && (await fresh(null))) return
+    firstVisit.current = asked === null && all !== null && !all.length
+    if (firstVisit.current && (await fresh(null))) return
+    firstVisit.current = false
     if (!meta.current) enterUntitled(all ?? [])
   })
 
@@ -701,5 +708,5 @@ export function useProjects(load: (doc: Schematic) => void, landing?: Landing, f
     [flush],
   )
 
-  return { current, list, originals, shared, keep, visit, ready: current !== null, onChange, create, open, rename, duplicate, remove, restore, saveOriginal, read }
+  return { current, list, originals, returning, shared, keep, visit, ready: current !== null, onChange, create, open, rename, duplicate, remove, restore, saveOriginal, read }
 }

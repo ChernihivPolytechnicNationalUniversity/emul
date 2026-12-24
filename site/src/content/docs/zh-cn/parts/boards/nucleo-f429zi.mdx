@@ -1,0 +1,195 @@
+---
+title: "Nucleo-F429ZI"
+description: "在 εmul 中找到 Nucleo-F429ZI 板上共用的引脚，用四盏灯显示按键次数，收发串口消息，并观察 PWM 占空比和 DAC 波形。"
+part: nucleo-f429zi
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nucleo-f429zi" />
+
+Nucleo-F429ZI 开发板上有一颗 [STM32F429ZI](part:stm32f429zi) 单片机、USB 接口、三个用户 [LED](part:led) 和一个蓝色[按钮](part:pushbutton)。从程序中找到控制某个引脚的语句，再找到板上对应的插孔，就能测出这条语句怎样改变了电压。
+
+## 引脚
+
+<Pinout id="nucleo-f429zi" notes={{
+  TX: "USART3 经 ST-LINK 发往电脑。",
+  RX: "电脑经 ST-LINK 发往 USART3。",
+  NC: "未连接。",
+  IOREF: "3.3 V 逻辑参考电压。",
+  RESET: "拉低使处理器复位。",
+  "+3V3": "稳压后的 3.3 V 电源。",
+  "+5V": "CN1 供电时的 5 V 电源。",
+  GND: "各组排针的公共地。",
+  VIN: "外部供电输入，7 至 12 V。",
+  AREF: "模拟参考电压，模型中接 3.3 V。",
+  AVDD: "模拟电源，仿真中为 3.3 V。",
+  AGND: "模拟地，与 GND 相连。",
+  A0: "ADC1 通道 3，接实验中的滑动端。",
+  A1: "ADC1 通道 10。",
+  A2: "ADC1 通道 13。",
+  A3: "ADC3 通道 9。",
+  A4: "ADC3 通道 15。I2C1 数据线用 D14。",
+  A5: "ADC3 通道 8。I2C1 时钟线用 D15。",
+  A6: "ADC1 通道 9。",
+  A7: "ADC1 通道 12。",
+  A8: "ADC3 通道 14。",
+  D0: "USART6 接收，AF8。",
+  D1: "USART6 发送，AF8。",
+  D2: "数字输入输出，实物可接 FMC 地址线 A9。",
+  D3: "TIM1 通道 3，AF1。",
+  D4: "数字输入输出，实物可接 FMC 地址线 A8。",
+  D5: "TIM1 通道 2，AF1。",
+  D6: "TIM1 通道 1，AF1。计数实验接黄灯。",
+  D7: "数字输入输出，实物可接 FMC 地址线 A7。",
+  D8: "数字输入输出，实物可接 FMC 地址线 A6。",
+  D9: "TIM4 通道 4，AF2。",
+  D10: "可用 GPIO 作 SPI 片选，或选 AF2 接 TIM4 通道 3。",
+  D11: "SPI1 主机数据输出，AF5。仿真中与 D71 共用。",
+  D12: "SPI1 主机数据输入，AF5。",
+  D13: "SPI1 时钟，AF5。闪烁实验用它驱动外接 LED。",
+  D14: "I2C1 数据线 SDA，AF4。",
+  D15: "I2C1 时钟线 SCL，AF4。",
+  D16: "USART6 发送或 I2S2 主时钟。",
+  D17: "SPI2 主机数据输出或 I2S2 数据，AF5。",
+  D18: "SPI2 时钟，AF5。实物上的 JP7 可将它接到以太网。",
+  D19: "SPI2 片选或 I2S2 字选择，AF5。",
+  D20: "SPI3 片选或 I2S3 字选择，AF6。",
+  D21: "USART6 接收或 I2S3 主时钟。",
+  D22: "SPI3 主机数据输出，AF6。",
+  D23: "SPI3 时钟，AF6。",
+  D24: "DAC 输出 1。选 AF6 作 SPI3 片选。",
+  D25: "SPI3 主机数据输入，AF6。",
+  D26: "TIM4 通道 1，AF2。",
+  D27: "数字输入输出，也是芯片的 BOOT1。",
+  D28: "TIM4 通道 2，AF2。",
+  D29: "TIM4 通道 1，AF2。D26 也可选此通道。",
+  D30: "数字输入输出，实物可用作 USART3 流控输入 CTS。",
+  D31: "与另一侧的 D56 共用同一信号。",
+  D32: "TIM2 通道 1，AF1。",
+  D33: "连接绿色 LD1。选 AF2 可用 TIM3 通道 3 调光。",
+  D34: "TIM4 外部触发，AF2。",
+  D35: "TIM2 通道 4，AF1。",
+  D36: "TIM2 通道 3，AF1。",
+  D37: "TIM1 刹车输入，AF1。",
+  D38: "TIM1 通道 4，AF1。",
+  D39: "TIM1 通道 3 互补输出，AF1。",
+  D40: "TIM1 通道 2 互补输出，AF1。",
+  D41: "TIM1 外部触发，AF1。",
+  D42: "TIM1 通道 1 互补输出，AF1。",
+  D43: "TIM3 通道 3，AF2。",
+  D44: "TIM3 通道 4，AF2。",
+  D45: "SPI3 时钟用 AF6，USART3 发送用 AF7。",
+  D46: "SPI3 主机数据输入用 AF6，USART3 接收用 AF7。",
+  D47: "SPI3 主机数据输出用 AF6，UART5 发送用 AF8。",
+  D48: "UART5 接收，AF8。",
+  D49: "数字输入输出，实物可接 FMC 地址线 A12。",
+  D50: "数字输入输出，实物可接 FMC 地址线 A13。",
+  D51: "实物的 USART2 同步时钟。",
+  D52: "USART2 接收，AF7。",
+  D53: "USART2 发送，AF7。",
+  D54: "实物的 USART2 流控输出 RTS。",
+  D55: "SPI2 时钟，AF5。实物也可用作 USART2 流控输入 CTS。",
+  D56: "与 D31 共用。可选 AF5 作 SPI4 时钟。",
+  D57: "SPI4 片选，AF5。",
+  D58: "SPI4 主机数据输入，AF5。",
+  D59: "SPI4 主机数据输出，AF5。",
+  D60: "数字输入输出，实物可接 SAI1 的 B 组数据线。",
+  D61: "SPI5 主机数据输入，AF5。",
+  D62: "SPI5 时钟，AF5。",
+  D63: "SPI5 主机数据输出，AF5。",
+  D64: "数字输入输出，实物可接 FMC 地址线 A11。",
+  D65: "数字输入输出，实物可接 FMC 地址线 A10。",
+  D66: "实物的 CAN1 发送端。",
+  D67: "实物的 CAN1 接收端。",
+  D68: "I2C2 数据线 SDA，AF4。",
+  D69: "I2C2 时钟线 SCL，AF4。",
+  D70: "实物的 I2C2 SMBus 报警线。",
+  D71: "仿真中与 D11 共用，实物由 JP6 接通。",
+  D72: "此板上未连接。",
+}} />
+
+## 工作原理
+
+程序向 PB0 写入高电平，板上哪里能测到？展开引脚表，在 **板脚 / MCU** 一栏查找 PB0，就能找到 D33，它是 CN10 的第 31 脚。这条信号线还连着绿色 LED。把探针接到 D33，就能观察肉眼来不及分辨的短脉冲。
+
+| 板上器件 | MCU 引脚 | 有效电平 |
+| --- | --- | --- |
+| LD1 绿色 | PB0 | 高 |
+| LD2 蓝色 | PB7 | 高 |
+| LD3 红色 | PB14 | 高 |
+| USER | PC13 | 高 |
+| RESET | NRST | 低 |
+
+松开 USER 时，下拉[电阻](part:resistor)使 PC13 保持低电平。按下 USER，PC13 就接到 3.3 V。怎样响应这个变化由程序决定。黑色的 RESET 按钮直接控制处理器复位，松开后程序从头运行。
+
+板子上方的 ST-LINK 提供 8 MHz 时钟，还在计算机和 USART3 之间传递串口数据。来自示例库的三个程序用片内锁相环把主频提高到 180 MHz。电压表和计数器实验中的两个程序沿用复位时选中的 16 MHz 内部时钟。
+
+## 在仿真器中
+
+做下面的实验时，保持板子上方的 CN1 与 USB 线相连。εmul 通过 CN1 给板子供电，CN8 上有 5 V 和 3.3 V 两路电压。仿真中 USB 供电的限流值为 500 mA。实物采用标准 USB 供电配置时，ST 规定 USB 枚举完成后，**开发板和扩展板的总电流不得超过 300 mA**（[UM1974 第 7.4.1 节](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=22)）。
+
+下方的 CN13 是单片机自己的 USB 接口，不能给板子供电。使用实物时，要先给板子供电，再接入 CN13 的 USB 线（[UM1974 第 7.10 节](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=28)）。
+
+引脚表列出了四组 Zio 排针，还有仿真器为 ST-LINK 虚拟串口引出的 TX 和 RX 两个接点。**AF** 编号用于选择芯片引脚的复用功能。完整列表见 [DS9405 表 12](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf#page=75)，其中一些功能仅能在实物上使用。εmul 模拟虚拟串口和 USB 设备模式，未模拟 ST-LINK 调试接口和存储盘、以太网或 USB 主机模式。
+
+模型中的焊桥和跳线采用固定配置。LD1 接 PB0，USER 接 PC13，D11 与 D71 共用 PA7。实物板上，D71 是否与 PA7 相连取决于 JP6。各排针的接线和其他配置见 [UM1974 第 11 版表 17](https://www.st.com/resource/en/user_manual/um1974-stm32-nucleo144-boards-mb1137-stmicroelectronics.pdf#page=53)。
+
+## 示例
+
+<Example id="nucleo-f429zi-blink" title="外接 LED 为什么跟着 LD1 一起闪？" app="nucleo-blink">
+运行 *Nucleo blink*。右侧的红色 LED 通过 220 Ω 电阻接到 D13。观察它和绿色的 LD1，两盏灯大约每半秒一起改变一次亮灭状态。难道它们接到了同一个输出端？
+
+在主循环中找到两次调用 `HAL_GPIO_TogglePin` 的地方。第一句翻转 PB0，控制 LD1。下一句翻转 PA5，控制 D13。两个输出端靠程序保持同步。
+
+试着按住 USER。**板上的红灯 LD3** 只在按下时改变一次状态，下次按下才会再变。蓝灯 LD2 仍然每隔 100 ms 改变一次状态，因为系统定时器单独负责控制它。
+</Example>
+
+<Example id="nucleo-f429zi-shared" title="在两组排针上找到同一个信号">
+把一块[电压表](part:voltmeter)的正端接到 CN9 的 D56，另一块的正端接到 CN10 的 D31。两块表的负端各自接到附近的 GND。两根信号线都接在内排。虽然它们分别经过 D72 和 D39，但与这两个插孔都不相连。
+
+运行程序，两块表都显示约 **3.30 V**。按住 USER，两个读数一起降到接近零。松开后，两个读数又都回到 3.30 V。
+
+这次程序只控制了一个输出端 PE2。两个插孔都连到这个引脚，因此可以在两处测量同一个信号，但无法分别控制这两个插孔。
+</Example>
+
+<Example id="nucleo-f429zi-count" title="用四盏灯从零数到十五">
+把 D6 通过 330 Ω 电阻接到黄色 LED 的阳极，阴极接到 CN10 的 GND。运行计数程序，四盏灯起初都不亮。缓慢按下再松开 USER。程序每毫秒采样一次，连续十次读到相同的新状态才确认变化。一直按住也只计一次。
+
+每盏灯代表一个数。把亮着的灯所代表的数相加，就得到了当前的计数值。
+
+| 灯 | 数值 |
+| --- | --- |
+| LD1 绿灯 | 1 |
+| LD2 蓝灯 | 2 |
+| LD3 红灯 | 4 |
+| D6 黄灯 | 8 |
+
+按七次后，板上三盏用户灯全亮。猜猜第八次会怎样？计数向第四位进位，只剩黄灯亮。图中黄灯、红灯和绿灯亮着，表示十三。第十六次按下时计数归零。随时按 RESET 也可以从头开始。
+</Example>
+
+<Example id="nucleo-f429zi-serial" title="通过 ST-LINK 收发串口消息" app="nucleo-serial">
+运行 *Nucleo serial console*。左侧的[串口终端](part:serial-terminal)接在 CN1 旁边的 TX 和 RX 上。这两个接点通往 USART3 的 PD8 和 PD9。板上的 D0 和 D1 则属于 USART6。
+
+点击 **TERM1** 上方的 **COM** 标签。在 *Computer* 中选择 **115200 8N1**，使用 *Text* 文本模式，将行结束符设为 *CR LF*。输入 `hi5`，按 **Enter**，在带编号的消息中找到绿色的发送内容和芯片的回复 `HI5`。程序把小写 ASCII 字母转为大写，数字保持不变。
+
+再找一条编号以 9 结尾的消息。每十条消息中，最后一条以乌克兰语的 `Крок` 开头，其余的以 `tick` 开头。使用 UTF-8 编码就能读出这些字母。
+</Example>
+
+<Example id="nucleo-f429zi-adc" title="比较 PWM 占空比与 DAC 输出波形" app="nucleo-adc">
+运行 *Nucleo ADC and DAC*。10 kΩ [电位器](part:potentiometer) RV1 接在 +3V3 与[地](part:ground)之间。D24 通过 1 kΩ 电阻驱动红色 LED。εmul 中两个接地符号与板上的 GND 相通。实物接线时，电位器和 LED 回路都要接回板上的 GND。
+
+选中 RV1，把 *Wiper position* 从 0.70 调到 0.20，滑动端就向 3.3 V 这一端移动。模数转换器读取 A0 的电压，程序根据读数决定每毫秒内 LD1 亮多长时间。这种调光方法称为脉宽调制（PWM）。
+
+| 滑动端位置 | A0 | LD1 点亮时间占比 |
+| --- | --- | --- |
+| 0.70 | 0.99 V | 约 30% |
+| 0.20 | 2.64 V | 约 80% |
+
+选择 **Probe**，依次点击 D24 和 GND。打开 *Scope*，选择 **5 ms/div**，再点击 *Hold*。数模转换器输出正弦波，每个周期有 32 级台阶。相邻波峰相隔四格，正好是 20 ms。
+
+点击示波器上的 *Run*，把 RV1 调回 0.70，再次点击 *Hold*。绿色 LED 变暗了，50 Hz 波形的周期保持不变。
+</Example>

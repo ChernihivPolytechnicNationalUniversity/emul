@@ -1,0 +1,82 @@
+---
+title: "CH341A USB-I²C/SPI adapter"
+description: "Send bytes from the Bus tab in εmul. Try SPI loopback, shift data through a 74HC595 and read an I²C EEPROM with a repeated START."
+part: usb-i2c-spi-ch341a
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="usb-i2c-spi-ch341a" />
+
+The CH341A lets a PC drive an I²C or SPI bus. In εmul you can send a few bytes from the *Bus* tab and see what comes back, without programming a microcontroller. Try sending the same two bytes through a wire, a shift register and a memory chip.
+
+## Pinout
+
+<Pinout id="usb-i2c-spi-ch341a" notes={{
+  VCC: "Power for the target and the signal lines. The jumper sets all three VCC pins to 3.3 V or 5 V.",
+  GND: "All three GND pins are connected. Wire one to the target’s GND.",
+  SDA: "I²C data in both directions. Open drain with a weak pull-up.",
+  SCL: "I²C clock from the adapter. Open drain with a weak pull-up.",
+  CS0: "SPI chip select 0. Goes low during a transfer to CS0.",
+  CS1: "SPI chip select 1. Goes low during a transfer to CS1.",
+  CS2: "SPI chip select 2. Goes low during a transfer to CS2.",
+  SCK: "SPI clock from the adapter. Idle low in mode 0.",
+  MOSI: "SPI data out. Connect to the target’s serial input.",
+  MISO: "SPI data in. Connect to the target’s serial output. The adapter has a weak pull-up here.",
+  TXD: "UART transmit on the physical module. Inactive in εmul.",
+  RXD: "UART receive on the physical module. Inactive in εmul.",
+}} />
+
+## How it works
+
+The PC sends a request over USB. The CH341A generates the clock, sends the bits in time with it and samples the return signal. The two buses differ in how they select a device and how it replies.
+
+**SPI** uses a separate chip select (CS) for each device. The adapter pulls one CS line low and clocks out a bit on MOSI while reading a bit on MISO. Eight clocks transfer a byte in each direction. Even a device that sends no reply leaves the adapter sampling MISO. There is no acknowledgement bit to tell you whether anyone was listening.
+
+**I²C** devices share both wires. Each can pull SDA low or release it so a pull-up [resistor](part:resistor) brings it high. After START the adapter sends seven address bits and a direction bit. On the ninth clock the addressed device pulls SDA low to acknowledge (ACK). If SDA stays high, the adapter sees a NACK. During a read, the adapter sends an ACK after every byte except the last. After the last byte it releases SDA so the line goes high on the ninth clock. This NACK ends the read.
+
+## In the simulator
+
+Place the adapter from *Instruments*. With USB on the left, the small jumper near the lower left sets VCC to 3.3 V when down (the default) and 5 V when up. Leave it down for these examples. The blue PWR light shows USB power. Unplugging USB disables the *Send* button.
+
+Click *Run*, open *Bus* and choose *Send…*. Select the protocol, then use either the fields or the command line below them. Editing a valid command updates the fields. Click *Send* for each transfer. The line below the command shows the last result. The log above it shows the traffic decoded from the wires and keeps earlier transfers when you restart the simulation.
+
+- **SPI** runs in mode 0 at 1.4 MHz. Data is sampled on rising clock edges, most significant bit first unless you tick *LSB first*. Choose CS0, CS1 or CS2. *Hold CS* keeps that pin low after the transfer. Each byte requested in *Read* adds eight clocks with `FF` on MOSI after the *Out* bytes.
+- **I²C** offers 20, 100, 400 and 750 kHz. *Addr 0x* takes a seven-bit address in hex. The command line takes the full address byte, including the direction bit. For address `50`, use `0xA0` to write and `0xA1` to read. A second `[` in the same line generates a repeated START. The closing `]` sends STOP. The adapter waits for a device stretching the clock and gives up after 25 ms with SCL held low.
+
+### Reading the results
+
+- With SPI *Read* set to zero, the result line displays the received sequence twice. Check the *Data* column for the actual byte count and values.
+- Keep I²C *STOP* ticked. Clearing it can leave SCL low and block the next *Send*. For a write followed by a read, fill in *Write* and *Read* together.
+- The automatic *Device* description can label a missing EEPROM at `0x51` as busy or interpret a 24C256 memory address as one byte. Check *Data* and the result under *Send*. A NACK alone cannot tell you why a device failed to respond.
+
+### Model and datasheets
+
+The LC Technology module in H. Paluch’s guide has two voltage jumpers and a separate UART mode selector. εmul uses one voltage jumper and models only the two synchronous buses. It simplifies USB packet timing.
+
+WCH CH341DS1 v3C §2.5 lists four two-wire speeds without giving their values. The frequencies above are the simulator settings. At 5 V, §6.2 gives an SDA and SCL pull-up current of 100–500 µA, typically 200 µA. εmul uses a fixed 25 kΩ on each line, equivalent to that typical current with the line held low.
+
+The model’s 150 Ω output resistance drops 0.6 V at 4 mA. With a 5 V rail and a 1.1 kΩ resistor from CS2 to GND, CS2 measures 4.4 V. WCH §6.2 specifies a high output voltage of at least 4.5 V when the pin sources 4 mA at VCC = 5 V and 25 °C. Also, the model sets a fixed 5.5 V limit on the driven bus pins. WCH §6.1 limits a pin to 0.5 V above VCC, just 3.8 V when running at 3.3 V.
+
+## Examples
+
+<Example id="usb-i2c-spi-ch341a-spi-loopback" title="SPI loopback with one wire">
+Join MOSI directly to MISO with the short wire shown. Select *SPI* and *CS2*. Leave *Hold CS* and *LSB first* clear. Enter `A6 3C` in *Out* and `1` in *Read*. The command line becomes `[0xA6 0x3C r:1]`. Click *Send* and look for `MISO A6 3C FF`. Why three bytes? The wire returns the two outgoing bytes immediately. The extra read clocks out a third byte, `FF`, and the wire returns that too. This checks both data pins without a peripheral.
+</Example>
+
+<Example id="usb-i2c-spi-ch341a-spi-register" title="Delay the SPI reply by eight clocks">
+Remove the loopback wire and add a [74HC595](part:hc595). Wire MOSI to SER, SCK to SRCLK and CS2 to RCLK. Bring the serial output QH′ (pin 9) back to MISO. Its wire crosses VCC without a dot, so they are separate. Connect VCC and SRCLR to the adapter’s VCC, and GND and OE to its GND.
+
+Send `[0xA6 0x3C r:1]` twice with the same SPI settings. The first byte received comes from the register’s previous contents. Each bit takes eight clocks to travel through the register, so `A6` comes back while `3C` goes in. The final `FF` pushes out `3C` and stays in the register. When CS2 rises, RCLK copies this last byte to the parallel outputs. The byte remains in the shift register, so the next transfer starts with `FF`. Look for `FF A6 3C` in the second of the two new rows. The green result should read `MISO FF A6 3C`.
+</Example>
+
+<Example id="usb-i2c-spi-ch341a-i2c-memory" title="I²C address, write and readback">
+Connect a [24C02 EEPROM](part:eeprom-24c) to the adapter’s VCC, GND, SDA and SCL. Tie A0, A1, A2 and WP to GND. The simulated 24C02 uses A0–A2 to choose its address, though the Microchip 24LC02B ignores these pins. Fit one 4.7 kΩ pull-up to VCC on each bus line. SDA and SCL cross without a dot and stay separate. Choose *I²C*, 100 kHz and *STOP*.
+
+1. Send `[0x62]`. The first new row shows *NACK addr*. The address byte asks for a write to `0x31`, and the only chip here answers at `0x50`.
+2. Send `[0xA0 0x20 0xA6 0x3C]`. The EEPROM acknowledges. Here `20` is the memory location and `A6 3C` are the data. Let the simulation run for at least 5 ms after STOP for the write to finish.
+3. Set *Addr 0x* to `50`, *Write* to `20` and *Read* to `2`. Send the resulting `[0xA0 0x20 [0xA1 r:2]`. The adapter sets the memory pointer, issues a repeated START and reads back `A6 3C`. Compare *NACK last* with *NACK addr*. This time the adapter itself ends a successful read.
+</Example>

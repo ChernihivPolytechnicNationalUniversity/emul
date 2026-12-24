@@ -1,0 +1,70 @@
+---
+title: "WS2801"
+description: "在 εmul 中用 WS2801 驱动外接 LED。用反馈电阻设定导通电流，按时钟节拍发送三个字节，比较两种 PWM 占空比下的亮度。"
+part: ws2801
+verified: 2026-12-20
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2801" />
+
+WS2801 只用一根时钟线和一根数据线就能控制三颗外接 [LED](part:led)。每个通道可以分别设置两个量。一只[电阻](part:resistor)决定 LED 导通时的电流，开发板发来的一个字节决定 LED 在每个周期内导通多长时间。
+
+## 引脚
+
+<Pinout id="ws2801" notes={{
+  CKI: "1 脚，时钟输入。在每个上升沿采样 SDI，时钟频率最高为 25 MHz。",
+  SDI: "2 脚，串行数据输入。每一位数据都要在 CKI 上升沿到来之前准备好。",
+  POL: "3 脚，输出极性。在 εmul 中，悬空或接 VCC 时极性正常，接 GND 时反相。",
+  RFB: "4 脚，通过电阻接 GND，设定 ROUT 的导通电流。",
+  GFB: "5 脚，通过电阻接 GND，设定 GOUT 的导通电流。",
+  BFB: "6 脚，通过电阻接 GND，设定 BOUT 的导通电流。",
+  ROUT: "10 脚，第一通道的电流流入此脚。这里接第一个字节控制的 LED 的阴极。",
+  GOUT: "9 脚，接第二个字节控制的 LED 的阴极。",
+  BOUT: "8 脚，接第三个字节控制的 LED 的阴极。",
+  CKO: "13 脚，时钟输出，接下一个驱动器的 CKI。",
+  SDO: "12 脚，数据输出，接下一个驱动器的 SDI。",
+  VCC: "14 脚，驱动器电源输入，工作电压为 3.3–5.5 V。",
+  GND: "7 脚，开发板和 LED 的公共地。11 脚为空脚，符号中省略。",
+}} />
+
+## 工作原理
+
+按**红、绿、蓝**的顺序发送数据，每个通道占八位，高位先发。WS2801 在 CKI 的每个上升沿读取 SDI。收到 24 个上升沿后，它会把后续的时钟和数据信号分别从 CKO 和 SDO 转发给下一个驱动器。发送完毕后，让 CKI 保持低电平**超过 500 µs**，所有驱动器就会同时采用新数据。
+
+电流从 LED 的阳极流到阴极，再流入驱动器的输出端。对应的反馈引脚（RFB、GFB 或 BFB）与 GND 之间的电阻决定导通电流。驱动器再用频率为 2.5 kHz 的脉宽调制（PWM）调节平均电流。极性正常时，把一个周期等分成 256 段，字节的数值 $N$ 就是其中导通的段数。即使取最大值 255，仍有一段时间关断。
+
+$$
+I_{\text{on}} = \frac{0.6\ \text{V}}{R_{\text{FB}}}
+\qquad
+I_{\text{avg}} = I_{\text{on}} \cdot \frac{N}{256}
+$$
+
+## 在仿真器中
+
+选中 WS2801，展开 *LEDs*。*Supply* 显示的 1 mA 只计入驱动器自身的耗电。选中外接 LED 可以查看流过它的电流，读数会随 PWM 的通断而变化。*Input* 显示在 CKI 上采到的高电平和门限 $0.8 V_{\text{CC}}$。εmul 把 SDI 作为数字信号读取，数据线的电压要单独检查。
+
+如果看到 3.30 V 旁边出现 *Supply too low*，说明实际电压略低，显示时四舍五入到了 3.30 V。电压低于 3.3 V 时，模型就会停止工作。下面的示例用开发板的 5V 引脚给 VCC 供电，使电压高于这个下限。
+
+### 模型与数据手册
+
+- **电流范围。** εmul 只模拟恒流驱动模式。[电气特性表](https://www.world-semi.com/downloads/datasheets/en/ws2801-v2.0.pdf#page=3)给出的每通道电流范围是 5–30 mA。模型把电流上限设在绝对最大额定值 50 mA。
+- **反馈。** 反馈电压的典型值是 0.6 V。εmul 的基准电压源串有 100 Ω 内阻，因此当 RFB 通过 30 Ω 电阻接到 GND 时，探针在 RFB 上只能读到 138 mV。模型计算输出电流时已经考虑了内阻，上面的公式仍用 0.6 V。
+- **极性。** [WS2801S 数据手册第 6 页](https://www.world-semi.com/downloads/datasheets/en/ws2801-v2.0.pdf#page=6)对 POL 接高电平时的作用给出了相互矛盾的说明。εmul 采用 [2008 年版 WS2801 数据手册第 5 页](https://cdn-shop.adafruit.com/datasheets/WS2801.pdf#page=5)的定义。POL 悬空时，内部的 30 kΩ 上拉电阻使它保持高电平。拉低 POL 会使各通道的占空比反相。
+
+## 示例
+
+<Example id="ws2801-current" title="设定一颗红色 LED 的导通电流">
+把 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 5V 接到 VCC，G 接到 GND。供电为 5 V 时，WS2801 的高电平门限是 4 V，高于开发板推挽输出的 3.3 V 高电平。程序把 A8 和 A9 配置为开漏输出，分别接 SDI 和 CKI。引脚释放线路时，两个 4.7 kΩ 的上拉电阻 R1 和 R2 分别把这两根线拉到 5V 引脚的电压。这两个引脚在这种模式下都能耐受 5 V（见 [STM32F411 数据手册表 8](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=44)）。
+
+沿图中的导线看，电流从 3V3 出发，经过 LED1 流入 ROUT，再通过 GND 返回开发板。RFB 和 GND 之间的 R3 为 30 Ω，把导通电流设为 20 mA。程序在两帧之间让 CKI 保持约 21 ms 的低电平。选中 U2，在 *Input* 栏可以读到时钟高电平约为 4.78 V，高于此时的门限 3.82 V。观察 *Frames*，计数不断增加，每帧都显示 `last 24 bits`。收到的三个字节为 `R ff G 00 B 00`，ROUT 每 256 段导通 255 段，因此红灯的平均电流约为 19.9 mA。
+</Example>
+
+<Example id="ws2801-duty" title="为什么第二颗红灯更暗？">
+在 3V3 和 GOUT 之间接上另一颗红色 LED，在 GFB 和 GND 之间接上 R4。两只反馈电阻都是 30 Ω，因此两个通道导通时的电流都是 20 mA。先比较右侧两颗红灯的亮度，再选中 U2。检查器显示 `R ff G 10 B 00`。字母 G 表示第二个字节控制 GOUT，发什么颜色的光则取决于这个引脚接了哪种 LED。
+
+十六进制的 `10` 等于十进制的 16。下方的 LED 在每个周期的 256 段中只导通 16 段，平均电流为 1.25 mA。试着预测一下，如果把前两个字节对调，哪颗灯会更亮？
+</Example>

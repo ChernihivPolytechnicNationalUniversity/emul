@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "buzzer-cem-1203-42",
+  "diode",
+  "ground",
+  "npn",
+  "pulse-source",
+  "resistor",
+  "supply"
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ammeter",
+  "ground",
+  "pulse-source",
+  "resistor"
+ ]
+}

@@ -1,0 +1,57 @@
+---
+title: "CMI-9650C-030"
+description: "Wire the CMI-9650C-030 active magnetic buzzer to 3 V in εmul. Use the sign of the supply reading to distinguish reversed leads from low voltage."
+part: buzzer-cmi-9650c-030
+verified: 2026-12-19
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="buzzer-cmi-9650c-030" />
+
+The CMI-9650C-030 is an active magnetic buzzer with two wire leads. Connect red to positive and black to negative on a 3 V [DC source](part:dc-source) to get a continuous tone. If the buzzer stays silent, check the voltage at its leads, including the sign.
+
+## Pinout
+
+<Pinout id="buzzer-cmi-9650c-030" notes={{
+  "1": "Red lead (+). The plus sign on the symbol marks this pin even when the symbol is mirrored.",
+  "2": "Black lead (−). Connect to the negative terminal of the source.",
+}} />
+
+## How it works
+
+The red and black leads supply DC power to a built-in driver. Its oscillator sends pulses of current through a coil. The changing magnetic field makes a diaphragm vibrate, and sound comes out through the hole in the centre of the case. The oscillator sets the pitch, so a steady 3 V is enough to produce a tone.
+
+## In the simulator
+
+Run the circuit, select BZ1 and open *Properties → Sound*. The *Supply* reading is the voltage at pin 1 minus the voltage at pin 2. A negative reading means the pin marked + is at the lower voltage. Start by tracing that pin back to the source.
+
+### Model and datasheet
+
+| At 3 V DC | εmul | Same Sky, page 1 |
+| --- | --- | --- |
+| Tone | 2850 Hz | 2700–3000 Hz |
+| Current draw | 18.3 mA mean | 15 mA maximum |
+| Level at 10 cm | About 85.2 dB(A) | 78 dB(A) minimum |
+
+**Current.** On page 2, the current curve at 25 °C already reaches 15 mA near 2 V. At 3 V it gives about 18.3 mA, above the maximum on page 1. εmul follows the curve. The simulated current alternates between about 36.6 mA and 30 µA for equal parts of each cycle. The **mean** is about 18.3 mA. The RMS current is higher, about 25.9 mA. Check with the manufacturer before relying on a 15 mA limit.
+
+**Sound level.** Page 1 specifies A-weighting. The graph on page 2 labels its axis simply in dB. εmul treats the curve as A-weighted, using 85.25 dB(A) at 3 V. The panel reads about 85.2 dB(A).
+
+**Voltage.** Same Sky specifies **2–5 V DC**. In εmul the oscillator starts at 1.6 V and stops below 1.44 V. These thresholds belong to the model. The drawing on page 2 identifies the red and black leads. Same Sky gives no reverse voltage rating.
+
+## Examples
+
+<Example id="buzzer-cmi-9650c-030-dc" title="Follow the plus signs from G1 to BZ1">
+Set G1 to 3 V with 0.01 Ω internal resistance. Follow the red wire from the positive terminal of G1 to the plus sign on the left of BZ1. The black wire returns to the negative terminal, which is also connected to [ground](part:ground). Look for the arcs above BZ1 and the state *Sounding*. The panel shows 3.000 V across the buzzer and a steady 2.850 kHz tone from its internal oscillator.
+</Example>
+
+<Example id="buzzer-cmi-9650c-030-reversed" title="Why a 3 V source gives a negative reading">
+Try this wiring **only in the simulator**. The wires still follow the same paths, but BZ1 is mirrored. Find the plus sign on the right. The black wire now holds that pin at 0 V while the red wire takes pin 2 to 3 V. Subtracting those voltages gives the −3.000 V shown under *Supply*. The oscillator cannot start. To clear the reversal warning, reconnect pin 1 to positive and pin 2 to negative, leaving G1 at 3 V.
+</Example>
+
+<Example id="buzzer-cmi-9650c-030-low" title="Is the buzzer silent because the voltage is low?">
+Restore the first circuit and start a fresh run with G1 set to 1.5 V. BZ1 is silent again. Compare the two *Supply* readings. In the previous circuit the minus sign in −3.000 V identified reversed leads. Here the positive reading of 1.500 V tells you pin 1 is at the higher voltage, so the polarity is correct. The warning shows that 1.500 V falls short of the 1.6 V needed to start the oscillator. Leave the wires in place, raise G1 to 3 V and check that *State* changes to *Sounding*.
+</Example>

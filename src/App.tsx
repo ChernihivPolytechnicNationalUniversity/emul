@@ -1,4 +1,5 @@
 import * as React from "react"
+import { BenchLoading } from "@/components/field/BenchLoading"
 import { toast } from "sonner"
 import { DotField, type DotFieldHandle, type FieldState } from "@/components/field/DotField"
 import { DEFAULT_PIN_NUMBERS } from "@/components/field/package-number"
@@ -13,7 +14,7 @@ import { notePlaced } from "@/components/palette/recents"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { exampleBySlug, showcase, type Example } from "@/schematic/examples"
+import { exampleBySlug, examples, showcase, type Example } from "@/schematic/examples"
 import { exampleBench, programExample } from "@/project/prebuilt"
 import { NewerSchematicError } from "@/schematic/migrate"
 import { emptySchematic, type Schematic } from "@/schematic/types"
@@ -34,7 +35,10 @@ import { UnreadableRoomError } from "@/collab/room"
 import { forgetHostedRoom, hostedProject, hostedRoom, rememberHostedProject, roomFromPath, roomLink, useLive } from "@/collab/use-live"
 import { LiveCursors } from "@/components/share/LiveCursors"
 import { ShareDialog } from "@/components/share/ShareDialog"
+import { WhatsNew } from "@/components/whats-new/WhatsNew"
+import { useWhatsNew } from "@/components/whats-new/use-whats-new"
 import { track } from "@/lib/analytics"
+import { PART_PARAM, partFromSearch } from "@/lib/part-link"
 
 /** Height of the menu bar; the sidebar is fixed, so it has to be told to start below it. */
 const MENU_H = 28
@@ -79,7 +83,7 @@ export default function App() {
   const [paletteWidth, setPaletteWidth] = React.useState(savedWidth)
   const isMobile = useIsMobile()
   /** A part taken from the palette, waiting for a click on the field. */
-  const [armed, setArmed] = React.useState<string | null>(null)
+  const [armed, setArmed] = React.useState<string | null>(() => partFromSearch(location.search)?.id ?? null)
   // "/" goes to the palette's search from anywhere outside a text field, as on most sites.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -128,6 +132,7 @@ export default function App() {
     },
     [benchOf],
   )
+  const [opening, setOpening] = React.useState(false)
   const fieldSettled = React.useCallback(() => field.current?.settled() ?? Promise.resolve(), [])
   const [cameWithProject] = React.useState(tabProject)
   const live = useLive(React.useCallback(() => field.current, []))
@@ -176,6 +181,7 @@ export default function App() {
   const onFieldPicked = React.useCallback(() => setFieldPeek((n) => n + 1), [])
   const [projectsOpen, setProjectsOpen] = React.useState(false)
   const [shareOpen, setShareOpen] = React.useState(false)
+  const whatsNew = useWhatsNew({ ready: projects.ready, returning: projects.returning, quiet: projects.shared || !!live.room || location.pathname.startsWith("/r/") })
 
   const startLive = async () => {
     const doc = field.current?.doc()
@@ -245,6 +251,19 @@ export default function App() {
       else toast.error("Your live session could not be opened again", { description: `${(e as Error).message}. Your project is here as it was.` })
     })
   })
+  const partLinked = React.useRef(false)
+  React.useEffect(() => {
+    if (!store.ready || partLinked.current) return
+    partLinked.current = true
+    if (!new URLSearchParams(location.search).has(PART_PARAM)) return
+    const part = partFromSearch(location.search)
+    const url = new URL(location.href)
+    url.searchParams.delete(PART_PARAM)
+    history.replaceState(history.state, "", url)
+    track("part-link", { part: part?.id ?? "unknown" })
+    if (!part) return void toast.error("That part is not in εmul", { description: "The link names a part the library does not have." })
+    toast(`${part.name} is in your hand`, { description: "Click the bench to place it." })
+  }, [store.ready])
   React.useEffect(() => {
     if (!store.ready || autoJoined.current) return
     autoJoined.current = true
@@ -316,7 +335,14 @@ export default function App() {
    * its code, for Compile.
    */
   const loadExample = async (example: Example) => {
-    const { name, doc, programmed, code } = await benchOf(example)
+    setOpening(true)
+    const opened = await benchOf(example).catch((e: unknown) => {
+      toast.error(`Cannot open ${example.name}`, { description: `${(e as Error).message}. Check the connection and try again.` })
+      return null
+    })
+    setOpening(false)
+    if (!opened) return
+    const { name, doc, programmed, code } = opened
     track("example-open", { example: example.id, via: "menu", programmed })
     await projects.create(name, doc)
     autorun.current = false
@@ -448,6 +474,8 @@ export default function App() {
           onExportPng={() => void exportImage()}
           onImportHdl={importHdl}
           onExample={(example) => void loadExample(example)}
+          onWhatsNew={whatsNew.show}
+          whatsNewUnread={whatsNew.unread}
           style={{ height: isMobile ? MENU_H_TOUCH : MENU_H }}
         />
         <SidebarProvider open style={{ minHeight: 0, flex: 1 } as React.CSSProperties}>
@@ -502,11 +530,14 @@ export default function App() {
               onFieldPicked={onFieldPicked}
               onProblemCount={setProblemCount}
               projectName={projects.current?.name}
+              projectId={projects.current?.id}
+              live={!!live.room}
               belowBanner={!!projects.shared}
               toolSlot={toolSlot}
             >
               <LiveCursors peers={live.peers} />
             </DotField>
+            {(!store.ready || opening) && <BenchLoading />}
           </SidebarInset>
         </SidebarProvider>
       </div>
@@ -518,6 +549,15 @@ export default function App() {
         onStart={() => void startLive()}
         onCopyLink={() => void share()}
         onExportPng={() => void exportImage()}
+      />
+      <WhatsNew
+        features={whatsNew.shown}
+        onClose={whatsNew.close}
+        onAction={(feature, action) => {
+          track("whats-new-action", { id: feature.id })
+          const example = "example" in action ? examples.find((e) => e.id === action.example) : undefined
+          if (example) void loadExample(example)
+        }}
       />
       <ProjectsSheet open={projectsOpen} onOpenChange={setProjectsOpen} projects={projects} onNew={newProject} onDownload={(id) => void downloadProject(id)} />
       <input ref={fileInput} type="file" accept=".emul,.zip" className="hidden" onChange={onFile} />
