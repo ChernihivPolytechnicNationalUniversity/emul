@@ -154,3 +154,27 @@ describe("wiring a whole header by hand", () => {
     expect.soft(refused, "refused only where the pointer is on the case").toEqual([])
   })
 })
+
+describe("every channel of the logic analyser drawn to its own resistor (the user's analyser, 2026-12-24)", () => {
+  const CHANNELS = ["CH0", "CH1", "CH2", "CH3", "CH4", "CH5", "CH6", "CH7", "GND", "GND2"]
+  const FARTHEST_ROUND_CELLS = 8
+
+  it("no wire is refused, joined to another or sent the long way round", () => {
+    const module = placed("U1", "logic-analyser-8ch")
+    let doc: Schematic = { objects: [module, ...CHANNELS.map((_, i) => placed(`R${i}`, "resistor", 36, -10 + i * 3))], wires: [], parts: {} }
+    const near = getDef("resistor")!.pins[0].id
+    CHANNELS.forEach((id, i) => {
+      const from = objectPins(module, GRID).find((p) => p.pin.id === id)!.point
+      const to = objectPins(doc.objects[i + 1], GRID).find((p) => p.pin.id === near)!.point
+      const { preview, laid } = aimed(doc, begin(doc, from), to)
+      expect.soft(preview.refused, id).toBeNull()
+      const after = laid()
+      if (isRefusal(after)) throw Error(`${id}: ${after.refused}`)
+      doc = after
+    })
+    CHANNELS.forEach((id, i) => expect.soft([...groupOf(doc, `U1:${id}`)].sort(), id).toEqual([`R${i}:${near}`, `U1:${id}`]))
+    const span = (a: Point, b: Point) => (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) / GRID
+    const long = wiringFor(doc).runs.filter(({ points }) => points.slice(1).reduce((sum, p, i) => sum + span(p, points[i]), 0) > span(points[0], points[points.length - 1]) + FARTHEST_ROUND_CELLS)
+    expect.soft(long.map((run) => cells(run.points))).toEqual([])
+  })
+})

@@ -12,6 +12,7 @@ const HALF_TRACK = 3
 const BEND = 40
 const CROSSING = 60
 const BEND_ON_NAMES = 30
+const AMONG_SOCKETS = 80
 const WINDOWS_CELLS = [8, 24]
 const MOST_STATES = 400_000
 const START = 4
@@ -26,8 +27,11 @@ const isWholeCell = (v: number) => Number.isInteger(v / GRID)
 
 const touchesALead = (a: Point, b: Point, body: Body) => body.leads.some(([pin, inner]) => !samePoint(pin, a) && !samePoint(pin, b) && segmentsMeet({ a, b }, { a: pin, b: inner }))
 
+const near = ({ box }: Body, p: Point) => p.x > box.x - GRID && p.x < box.x + box.w + GRID && p.y > box.y - GRID && p.y < box.y + box.h + GRID
+
 class Track {
   private readonly nodes = new Map<number, Node>()
+  private readonly edges = new Map<number, boolean>()
   private readonly bodies: readonly Body[]
   readonly columns: number
   readonly rows: number
@@ -78,10 +82,20 @@ class Track {
   }
 
   open(from: Point, to: Point): boolean {
+    const forward = to.x > from.x || to.y > from.y
+    const edge = this.cellOf(forward ? from : to) * 2 + (from.y === to.y ? 0 : 1)
+    const known = this.edges.get(edge)
+    if (known !== undefined) return known
+    const open = this.isClear(from, to)
+    this.edges.set(edge, open)
+    return open
+  }
+
+  private isClear(from: Point, to: Point): boolean {
     const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     if (this.wiring.sheet.alongSegment({ a: from, b: to }).some((s) => !this.context.ignore.has(s.id) && !isDiagonal(s) && contains(s, middle))) return false
     if (this.context.extra.some((s) => contains(s, middle))) return false
-    return !this.bodies.some((body) => runsThrough({ a: from, b: to }, body) || touchesALead(from, to, body) || alongOutline(body, from, to))
+    return !this.bodies.some((body) => near(body, middle) && (runsThrough({ a: from, b: to }, body) || touchesALead(from, to, body) || alongOutline(body, from, to)))
   }
 }
 
@@ -90,6 +104,21 @@ const turnsOnNames = (at: Point, { header }: HeaderEnd) => {
   const ahead = alongOut(at, header.out)
   return ahead > header.outerAt && ahead < header.clearAt
 }
+
+const stepsAmongSockets = (from: Point, to: Point, { header }: HeaderEnd) => {
+  if (!header) return false
+  const [before, after] = [alongOut(from, header.out), alongOut(to, header.out)]
+  const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
+  const across = (middle.x * header.across.x + middle.y * header.across.y) / GRID
+  if (before > header.outerAt || across <= header.from - 1 || across >= header.to + 1) return false
+  return after < before || (after === before && !Number.isInteger(before))
+}
+
+const stepPrice = (at: Point, next: Point, turned: boolean, from: HeaderEnd, to: HeaderEnd) =>
+  STEP +
+  (isWholeCell(at.y === next.y ? next.y : next.x) ? 0 : HALF_TRACK) +
+  (turned ? BEND + (turnsOnNames(at, from) || turnsOnNames(at, to) ? BEND_ON_NAMES : 0) : 0) +
+  (stepsAmongSockets(at, next, from) || stepsAmongSockets(at, next, to) ? AMONG_SOCKETS : 0)
 
 class Queue {
   private readonly heap: { key: number; state: number; cost: number }[] = []
@@ -161,9 +190,7 @@ function searched(track: Track, from: HeaderEnd, to: HeaderEnd): Point[] | null 
       if (arrives && to.out && d.x * to.out.x + d.y * to.out.y > 0) continue
       const node = arrives ? null : track.node(nextCell, step)
       if (node?.blocked || !track.open(at, next)) continue
-      const onHalfTrack = !isWholeCell(d.x ? next.y : next.x)
-      const bend = turned ? BEND + (turnsOnNames(at, from) || turnsOnNames(at, to) ? BEND_ON_NAMES : 0) : 0
-      const total = cost + STEP + (onHalfTrack ? HALF_TRACK : 0) + bend + (node?.crossed ?? 0) * CROSSING
+      const total = cost + stepPrice(at, next, turned, from, to) + (node?.crossed ?? 0) * CROSSING
       const nextState = nextCell * 5 + step
       if (total >= costs[nextState]) continue
       costs[nextState] = total
@@ -172,6 +199,63 @@ function searched(track: Track, from: HeaderEnd, to: HeaderEnd): Point[] | null 
     }
   }
   return null
+}
+
+const SMALLEST_OPEN_SPACE = 900
+const LOOK_AROUND_CELLS = 24
+
+export function boxedIn(context: Context, end: HeaderEnd, other: Point): boolean {
+  const reach = LOOK_AROUND_CELLS * GRID
+  const corner = { x: Math.floor(end.at.x / GRID) * GRID, y: Math.floor(end.at.y / GRID) * GRID }
+  const track = new Track(context, corner.x - reach, corner.y - reach, corner.x + reach, corner.y + reach)
+  const start = track.cellOf(end.at)
+  if (start < 0) return false
+  const goal = track.cellOf(other)
+  const seen = new Set([start * 5 + START])
+  const open = [start * 5 + START]
+  while (open.length) {
+    if (seen.size > SMALLEST_OPEN_SPACE) return false
+    const state = open.pop()!
+    const cell = Math.floor(state / 5)
+    const heading = state % 5
+    const at = track.pointOf(cell)
+    for (let step = 0; step < 4; step++) {
+      if (heading !== START && (step === (heading + 2) % 4 || (step !== heading && track.node(cell, heading).straightOnly))) continue
+      const d = DIRS[step]
+      if (heading === START && end.out && d.x * end.out.x + d.y * end.out.y < 0) continue
+      const next = { x: at.x + d.x * HALF_CELL, y: at.y + d.y * HALF_CELL }
+      const nextCell = track.cellOf(next)
+      if (nextCell < 0) return false
+      if (seen.has(nextCell * 5 + step) || !track.open(at, next)) continue
+      if (nextCell === goal) return false
+      if (track.node(nextCell, step).blocked) continue
+      seen.add(nextCell * 5 + step)
+      open.push(nextCell * 5 + step)
+    }
+  }
+  return true
+}
+
+const FAIR_DETOUR_CELLS = 8
+
+const spanOf = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+
+export const isALongWayRound = (points: readonly Point[]): boolean =>
+  points.slice(1).reduce((sum, p, i) => sum + spanOf(p, points[i]), 0) > spanOf(points[0], points[points.length - 1]) + FAIR_DETOUR_CELLS * GRID
+
+export function priceOf(context: Context, points: readonly Point[], from: HeaderEnd, to: HeaderEnd): number {
+  let price = 0
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]]
+    const steps = (Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / HALF_CELL
+    const d = { x: (b.x - a.x) / steps, y: (b.y - a.y) / steps }
+    for (let k = 0; k < steps; k++) {
+      const at = { x: a.x + d.x * k, y: a.y + d.y * k }
+      price += stepPrice(at, { x: at.x + d.x, y: at.y + d.y }, k === 0 && i > 1, from, to)
+      if (k > 0) price += wiresTouching(context, at).length * CROSSING
+    }
+  }
+  return price
 }
 
 function bendsOf(track: Track, parents: Int32Array, last: number): Point[] {

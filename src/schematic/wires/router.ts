@@ -4,7 +4,7 @@ import { getDef } from "../registry"
 import type { PinRef, PlacedObject, Point, Schematic } from "../types"
 import { withSegments, wiringOf, type NewId, type Wiring } from "../wire-edits"
 import { WireGraph } from "./graph"
-import { routeOnHalfCells } from "./header-route"
+import { boxedIn, isALongWayRound, priceOf, routeOnHalfCells, type HeaderEnd } from "./header-route"
 import { alongOut, headerOfPin, type HeaderSide } from "./headers"
 import { contains, HALF_CELL, onLattice, samePoint, type WirePin, type WireSegment } from "./segment"
 import { columnCode, rowCode } from "./sheet"
@@ -996,9 +996,15 @@ export function routeAround(wiring: Wiring, from: RouteEnd, to: RouteEnd, around
   if (!a || !b) return null
   if (samePoint(a.at, b.at)) return [a.at]
   if (a.socketPassed || b.socketPassed) return null
+  if (!around.halfCells || !(a.header || b.header)) return routeOnWholeCells(context, a, b, !!around.settle)
+  const start: HeaderEnd = { at: a.at, out: a.pin?.out, header: a.header }
+  const goal: HeaderEnd = { at: b.at, out: b.pin?.out, header: b.header }
+  if (boxedIn(context, start, goal.at) || boxedIn(context, goal, start.at)) return null
   const onWholeCells = routeOnWholeCells(context, a, b, !!around.settle)
-  if (onWholeCells || !around.halfCells || !(a.header || b.header)) return onWholeCells
-  return routeOnHalfCells(context, { at: a.at, out: a.pin?.out, header: a.header }, { at: b.at, out: b.pin?.out, header: b.header })
+  if (onWholeCells && !isALongWayRound(onWholeCells)) return onWholeCells
+  const onHalfCells = routeOnHalfCells(context, start, goal)
+  if (!onWholeCells || !onHalfCells) return onHalfCells ?? onWholeCells
+  return priceOf(context, onHalfCells, start, goal) < priceOf(context, onWholeCells, start, goal) ? onHalfCells : onWholeCells
 }
 
 function routeOnWholeCells(context: Context, a: End, b: End, settle: boolean): Point[] | null {
