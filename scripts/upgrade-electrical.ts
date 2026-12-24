@@ -31,9 +31,6 @@ const current = (await import("../tests/lib/released/bench")) as Bench
 await released.loadAllDefs()
 await current.loadAllDefs()
 
-const whatBroke = (damage: object) =>
-  JSON.stringify(Object.entries(damage).map(([part, { element: _numberedByRelease, ...failure }]) => [part, failure]))
-
 type Frame = { ms: number; volts: Record<string, number>; lit: Record<string, unknown>; damage: string }
 
 type Burnt = { element: number; also?: Burnt[] }

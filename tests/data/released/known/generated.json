@@ -44,22 +44,28 @@
  {
   "kind": "every kind",
   "from": 100000,
-  "documents": 2999,
+  "documents": 11995,
   "looks": {
-   "moved far out of a crowd, reported · LCDs and the charger module": 3,
-   "loose wire left under a new outline · other modules": 1,
-   "connected wire across a part of a crowd · parts drawn as before": 1,
+   "connected wire across a part of a crowd despite a cheaper way round · parts drawn as before": 1,
+   "connected wire across a part of a crowd · LCDs and the charger module": 1,
+   "connected wire across a part of a crowd · OLEDs": 1,
+   "connected wire across a part of a crowd · parts drawn as before": 5,
    "connected wire across a part outside a crowd · other modules": 1,
-   "loose wire left under a module with new pin places · LED boards": 1,
+   "connected wire across a part outside a crowd · parts drawn as before": 3,
    "connected wire across an LCD despite a cheaper way round · LCDs and the charger module": 1,
-   "loose wire under or across a module drawn anew · LED boards": 1
+   "loose wire left under a module with new pin places · LED boards": 7,
+   "loose wire left under a new outline · LCDs and the charger module": 1,
+   "loose wire left under a new outline · other modules": 1,
+   "loose wire under or across a module drawn anew · LED boards": 5,
+   "moved far out of a crowd, reported · LCDs and the charger module": 3,
+   "moved far out of a crowd, reported · parts drawn as before": 1
   },
   "furthest": 79,
   "plugs": {
-   "before": 579,
-   "after": 592,
-   "newly": 375,
-   "newlyWired": 143
+   "before": 2365,
+   "after": 2442,
+   "newly": 1570,
+   "newlyWired": 592
   }
  },
  {
