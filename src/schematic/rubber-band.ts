@@ -10,7 +10,7 @@ import { coverRefusal } from "./covered-posts"
 import type { ComponentDef, PlacedObject, Point, Schematic } from "./types"
 import { keepSheet, detachedMove, moved, pinsOf, reoriented, travellingIn, travellingWires, viewOf, wiringOf, withSegments, type NewId, type Wiring } from "./wire-edits"
 import { normalOffset, planDrag, translate, type DragBox, type DragCommit, type DragConflict, type DragFrame, type DragMove, type DragPlan } from "./wires/drag"
-import { WireGraph, type WireNets } from "./wires/graph"
+import { pinPartition, WireGraph, type WireNets } from "./wires/graph"
 import { entersBox, HALF_CELL, isDiagonal, samePoint, type WirePin, type WireSegment } from "./wires/segment"
 import { WireSheet } from "./wires/sheet"
 import { laidPastSockets, type PastSockets } from "./wires/past-sockets"
@@ -59,22 +59,28 @@ function rejoinedLanding(before: Schematic, wiring: () => Wiring, result: Landed
   if (landed.refused || !lost.length) return landed
   const { doc, pins } = rejoined(wiring(), landed.doc, lost, newId)
   if (!pins.size) return landed
-  const stillOpen = landed.unlaid.filter((u) => u.pin && !pins.has(u.pin))
-  const openNets = new Set(stillOpen.map((u) => u.net))
-  const again = auditedLanding(before, { ...landed, doc, unlaid: landed.unlaid.filter((u) => openNets.has(u.net)) })
+  const netsWithPins = new Set(landed.unlaid.flatMap((u) => (u.pin ? [u.net] : [])))
+  const openNets = new Set(landed.unlaid.flatMap((u) => (u.pin && !pins.has(u.pin) ? [u.net] : [])))
+  const stillOpen = landed.unlaid.filter((u) => openNets.has(u.net) || !netsWithPins.has(u.net))
+  const again = auditedLanding(before, { ...landed, doc, unlaid: splitsANet(wiring(), doc) ? stillOpen : [] })
   return again.refused ? landed : again
 }
 
-type Settling = { readonly before: Schematic; readonly wiring: () => Wiring; readonly ids: ReadonlySet<string>; readonly commit: DragCommit; readonly mayJoin: boolean }
+function splitsANet(before: Wiring, after: Schematic): boolean {
+  const nets = viewOf(after)
+  return pinPartition(before.view).some((group) => group.length > 1 && group.some((pin) => nets.netOfPin(pin) === undefined || nets.netOfPin(pin) !== nets.netOfPin(group[0])))
+}
 
-function settledLanding({ before, wiring, ids, commit, mayJoin }: Settling, result: Landed, touched: Touched, newId: NewId): Landed {
+type Settling = { readonly before: Schematic; readonly wiring: () => Wiring; readonly ids: ReadonlySet<string>; readonly commit: DragCommit; readonly mayJoin: boolean; readonly onItsOwnWire?: boolean }
+
+function settledLanding({ before, wiring, ids, commit, mayJoin, onItsOwnWire }: Settling, result: Landed, touched: Touched, newId: NewId): Landed {
   const landed = rejoinedLanding(before, wiring, result, touched, newId)
-  const lost = landed.unlaid.some((u) => u.pin)
-  if (landed.refused?.length || (!lost && !commit.joins.length)) return landed
+  if (landed.refused?.length || (!landed.unlaid.length && !commit.joins.length && !onItsOwnWire)) return landed
   const base = wiring()
+  const lost = landed.unlaid.some((u) => u.pin) || (landed.unlaid.length > 0 && splitsANet(base, landed.doc))
   const joined = newJoins(base, viewOf(landed.doc), pinsOf(before.objects))
   const shorted = joined.some(([a, b]) => objectOf(a) === objectOf(b) && ids.has(objectOf(a)))
-  if (!lost && !shorted && (mayJoin || !joined.length)) return landed
+  if (!lost && !shorted && !onItsOwnWire && (mayJoin || !joined.length)) return landed
   const doc = relaid(before, base, landed.doc, new Set(carriedPins(before, ids).map((p) => p.key)), newId)
   const again = doc && auditedLanding(before, { doc, unlaid: [], at: landed.at })
   return again && !again.refused ? again : landed
@@ -417,10 +423,10 @@ export class PartDrag {
     const targets = new Map(commit.pins.map((p) => [`${p.at.x},${p.at.y}`, p.key] as const))
     const settled = committed(this.doc, objects, commit, newId)
     const ids = new Set(this.from.keys())
-    const land = (doc: Schematic) => settledLanding({ before: this.doc, wiring: () => this.wiring, ids, commit, mayJoin: true }, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at }, touchedBy(commit.edit, ids, !!clean), newId)
+    const land = (doc: Schematic, onItsOwnWire = false) => settledLanding({ before: this.doc, wiring: () => this.wiring, ids, commit, mayJoin: true, onItsOwnWire }, { doc, unlaid: unlaidOf(commit, (p) => targets.get(`${p.x},${p.y}`)), at }, touchedBy(commit.edit, ids, !!clean), newId)
     const onItsOwnWire = [...ids].filter((id) => this.liesOnItsOwnWire(settled, id))
     if (onItsOwnWire.length) {
-      const beside = land(splicedAt(settled, [...ids].filter((id) => !onItsOwnWire.includes(id)), newId))
+      const beside = land(splicedAt(settled, [...ids].filter((id) => !onItsOwnWire.includes(id)), newId), true)
       if (!beside.refused && !onItsOwnWire.some((id) => this.liesOnItsOwnWire(beside.doc, id))) return beside
     }
     return land(splicedAt(settled, ids, newId))
