@@ -76,19 +76,19 @@ function nanoBench(opts: { pullUp: boolean; temperature: string; parasite?: bool
 describe("DS18B20 on an Arduino Nano: DallasTemperature Simple.ino", () => {
   it("prints the temperature set on the part, and the new one after a change", () => {
     const t = nanoBench({ pullUp: true, temperature: "23.5" })
-    t.advance(4, () => /device 1 \(index 0\) is: /.test(t.text()))
+    t.advance(4, () => /device 1 \(index 0\) is: -?\d+\.\d\d\r\n/.test(t.text()))
     expect.soft(t.text()).toContain("Temperature for the device 1 (index 0) is: 23.50")
     expect.soft(t.sensor().power, "powered from 5 V").toBe("external")
     t.setProps(t.ds, { temperature: "-10.125" })
     const before = t.text().length
-    t.advance(6, () => /is: -10\.\d\d/.test(t.text().slice(before)))
+    t.advance(6, () => /is: -10\.\d\d\r\n/.test(t.text().slice(before)))
     // 12 bits: −10.125 exactly; Serial.println(float) prints two decimals.
     expect.soft(t.text().slice(before)).toContain("is: -10.13")
   }, 120_000)
 
   it("on parasite power (VDD to GND) the library finds it out with READ POWER SUPPLY and holds DQ high itself through the conversion", () => {
     const t = nanoBench({ pullUp: true, temperature: "36.6", parasite: true })
-    t.advance(5, () => /device 1 \(index 0\) is: /.test(t.text()))
+    t.advance(5, () => /device 1 \(index 0\) is: -?\d+\.\d\d\r\n/.test(t.text()))
     expect.soft(t.sensor().power).toBe("parasite")
     expect.soft(t.sensor().starved, "OneWire's write(0x44, power=1): a strong pull-up").toBe(false)
     expect.soft(t.text()).toContain("is: 36.63")
