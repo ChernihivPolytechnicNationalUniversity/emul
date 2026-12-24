@@ -2,7 +2,7 @@
 title: "STM32F4 Discovery"
 description: "在 εmul 中用 STM32F4 Discovery 的四盏灯显示方向和电压，测量流过 JP1 的电流，检测第二根 USB 线，再试用加速度计、音频输出和麦克风。"
 part: stm32f4-discovery
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -23,38 +23,38 @@ STM32F4 Discovery 开发板把 [STM32F407VG](part:stm32f407vg) 单片机与四�
   PC0: "实物板的 USB 电源开关使能，低电平有效，默认上拉。",
   PC3: "数字麦克风的 PDM 数据输出。",
   PC2: "ADC1、ADC2 或 ADC3 的模拟输入通道 12。",
-  PA1: "AF2 · TIM5_CH2 / AF8 · UART4_RX",
+  PA1: "TIM5_CH2（AF2）、UART4_RX（AF8）。",
   PA0: "用户键 B1，按下为高电平，板上有 220 kΩ 下拉电阻。",
-  PA3: "AF7 · USART2_RX",
-  PA2: "AF7 · USART2_TX",
+  PA3: "USART2_RX（AF7）。",
+  PA2: "USART2_TX（AF7）。",
   PA5: "SPI1_SCK，加速度计的时钟。",
   PA4: "I2S3_WS，音频编解码器的声道选择信号。",
   PA7: "SPI1_MOSI，向加速度计写入数据。",
   PA6: "SPI1_MISO，读取加速度计的数据。",
   PC5: "ADC1 或 ADC2 的模拟输入通道 15。",
   PC4: "ADC1 或 ADC2 的模拟输入通道 14。",
-  PB1: "AF2 · TIM3_CH4",
-  PB0: "AF2 · TIM3_CH3",
+  PB1: "TIM3_CH4（AF2）。",
+  PB0: "TIM3_CH3（AF2）。",
   PB2: "复位时用作 BOOT1，经 10 kΩ 电阻上拉。",
-  PE7: "AF1 · TIM1_ETR",
-  PE8: "AF1 · TIM1_CH1N",
-  PE9: "AF1 · TIM1_CH1",
-  PE10: "AF1 · TIM1_CH2N",
-  PE11: "AF1 · TIM1_CH2",
-  PE12: "AF1 · TIM1_CH3N",
-  PE13: "AF1 · TIM1_CH3",
-  PE14: "AF1 · TIM1_CH4",
-  PE15: "AF1 · TIM1_BKIN",
+  PE7: "TIM1_ETR（AF1）。",
+  PE8: "TIM1_CH1N（AF1）。",
+  PE9: "TIM1_CH1（AF1）。",
+  PE10: "TIM1_CH2N（AF1）。",
+  PE11: "TIM1_CH2（AF1）。",
+  PE12: "TIM1_CH3N（AF1）。",
+  PE13: "TIM1_CH3（AF1）。",
+  PE14: "TIM1_CH4（AF1）。",
+  PE15: "TIM1_BKIN（AF1）。",
   PB10: "MP45DT02 数字麦克风的时钟。",
-  PB11: "AF4 · I2C2_SDA / AF7 · USART3_RX",
-  PB12: "AF5 · SPI2_NSS",
-  PB13: "AF5 · SPI2_SCK",
-  PB14: "AF5 · SPI2_MISO",
-  PB15: "AF5 · SPI2_MOSI",
-  PD8: "AF7 · USART3_TX",
-  PD9: "AF7 · USART3_RX",
-  PD10: "AF7 · USART3_CK",
-  PD11: "AF7 · USART3_CTS",
+  PB11: "I2C2_SDA（AF4）、USART3_RX（AF7）。",
+  PB12: "SPI2_NSS（AF5）。",
+  PB13: "SPI2_SCK（AF5）。",
+  PB14: "SPI2_MISO（AF5）。",
+  PB15: "SPI2_MOSI（AF5）。",
+  PD8: "USART3_TX（AF7）。",
+  PD9: "USART3_RX（AF7）。",
+  PD10: "USART3_CK（AF7）。",
+  PD11: "USART3_CTS（AF7）。",
   PD12: "绿色 LD4，高电平点亮，串联 510 Ω 电阻。",
   PD13: "橙色 LD3，高电平点亮，串联 680 Ω 电阻。",
   PD14: "红色 LD5，高电平点亮，串联 680 Ω 电阻。",
@@ -66,42 +66,42 @@ STM32F4 Discovery 开发板把 [STM32F407VG](part:stm32f407vg) 单片机与四�
   PH1: "OSC_OUT，焊桥 SB14 默认断开，排针与芯片隔离。",
   PC14: "OSC32_IN，经 SB16 引出，未安装晶体 X3。",
   PC15: "OSC32_OUT，经 SB15 引出，未安装晶体 X3。",
-  PE6: "AF3 · TIM9_CH2",
+  PE6: "TIM9_CH2（AF3）。",
   PC13: "RTC_OUT 输出或 RTC_TS 时间戳输入。",
-  PE4: "AF0 · TRACED1",
-  PE5: "AF3 · TIM9_CH1",
-  PE2: "AF0 · TRACECLK",
+  PE4: "TRACED1（AF0）。",
+  PE5: "TIM9_CH1（AF3）。",
+  PE2: "TRACECLK（AF0）。",
   PE3: "加速度计的 SPI1 片选信号。",
   PE0: "加速度计的 INT1 中断信号。",
   PE1: "加速度计的 INT2 中断信号。",
-  PB8: "AF4 · I2C1_SCL / AF2 · TIM4_CH3",
+  PB8: "I2C1_SCL（AF4）、TIM4_CH3（AF2）。",
   PB9: "I2C1_SDA，音频控制数据，4.7 kΩ 上拉。",
   BOOT0: "默认下拉，从闪存启动。",
   PB6: "I2C1_SCL，音频控制时钟，4.7 kΩ 上拉。",
-  PB7: "AF4 · I2C1_SDA / AF7 · USART1_RX",
-  PB4: "AF5 · SPI1_MISO",
-  PB5: "AF5 · SPI1_MOSI",
-  PD7: "AF7 · USART2_CK",
+  PB7: "I2C1_SDA（AF4）、USART1_RX（AF7）。",
+  PB4: "SPI1_MISO（AF5）。",
+  PB5: "SPI1_MOSI（AF5）。",
+  PD7: "USART2_CK（AF7）。",
   PB3: "实物板上通往 ST-LINK 的 SWO 跟踪信号。",
   PD5: "低电平点亮 LD8，实物板用作 USB 过流信号。",
-  PD6: "AF7 · USART2_RX",
-  PD3: "AF7 · USART2_CTS",
+  PD6: "USART2_RX（AF7）。",
+  PD3: "USART2_CTS（AF7）。",
   PD4: "CS43L22 低电平复位，启动时由 10 kΩ 电阻下拉。",
-  PD1: "AF9 · CAN1_TX",
-  PD2: "AF8 · UART5_RX / AF12 · SDIO_CMD",
+  PD1: "CAN1_TX（AF9）。",
+  PD2: "UART5_RX（AF8）、SDIO_CMD（AF12）。",
   PC12: "I2S3_SD，发往 CS43L22 的数字音频。",
-  PD0: "AF9 · CAN1_RX",
+  PD0: "CAN1_RX（AF9）。",
   PC10: "I2S3_CK，CS43L22 的位时钟。",
-  PC11: "AF6 · SPI3_MISO / AF7 · USART3_RX",
+  PC11: "SPI3_MISO（AF6）、USART3_RX（AF7）。",
   PA14: "实物板上的 SWCLK 调试时钟。",
-  PA15: "AF5 · SPI1_NSS",
+  PA15: "SPI1_NSS（AF5）。",
   PA10: "CN5 的 USB ID 信号，接入 Micro-B 插头时悬空。",
   PA13: "实物板上的 SWDIO 调试数据。",
-  PA8: "AF4 · I2C3_SCL / AF1 · TIM1_CH1",
+  PA8: "I2C3_SCL（AF4）、TIM1_CH1（AF1）。",
   PA9: "连接 CN5 的 VBUS。检测线缆时保持输入模式。",
-  PC8: "AF2 · TIM3_CH3 / AF12 · SDIO_D0",
-  PC9: "AF2 · TIM3_CH4 / AF12 · SDIO_D1",
-  PC6: "AF8 · USART6_TX / AF2 · TIM3_CH1",
+  PC8: "TIM3_CH3（AF2）、SDIO_D0（AF12）。",
+  PC9: "TIM3_CH4（AF2）、SDIO_D1（AF12）。",
+  PC6: "USART6_TX（AF8）、TIM3_CH1（AF2）。",
   PC7: "I2S3_MCK，CS43L22 的主时钟。",
 }} />
 
@@ -132,7 +132,7 @@ CN1 经保护[二极管](part:diode)给开发板供电。电流再经过稳压�
 
 <Example id="stm32f4-discovery-running-light" title="让流水灯反向转动" app="discovery-running-light">
 
-从上往下看右侧的四张局部图。绿灯、橙灯、红灯和蓝灯依次点亮。程序每走一步等待 **150 ms**，所以转一圈大约需要 **0.6 秒**的仿真时间。
+四盏用户指示灯围在加速度计周围。从左侧的绿灯开始，橙灯、红灯和蓝灯按顺时针方向依次点亮。程序每走一步等待 **150 ms**，所以转一圈大约需要 **0.6 秒**的仿真时间。
 
 按一下 **User**。PA0 上的上升沿让流水灯反向转动，绿灯之后亮起的是蓝灯。按住按钮时，灯会沿着新的方向继续转动，直到下次按下。
 
@@ -171,10 +171,10 @@ RV1 是一个接在 VDD 和 GND 之间的 10 kΩ [电位器](part:potentiometer)
 
 | 位置 | PV1 | ADC 读数 | 亮灯 |
 | --- | --- | --- | --- |
-| 0.90 | 0.301 V | 409 | LD4 |
-| 0.60 | 1.204 V | 1638 | LD3 |
-| 0.40 | 1.806 V | 2456 | LD5 |
-| 0.10 | 2.713 V | 3685 | LD6 |
+| 0.90 | 0.30 V | 409 | LD4 |
+| 0.60 | 1.20 V | 1638 | LD3 |
+| 0.40 | 1.81 V | 2456 | LD5 |
+| 0.10 | 2.71 V | 3685 | LD6 |
 
 ADC1 对通道 11 采样。表达式 `sample >> 10` 只保留 12 位转换结果中最高的两位，四盏灯各对应 1024 个读数。图中的读数 **2456** 落在第三个区间，所以红灯点亮。
 

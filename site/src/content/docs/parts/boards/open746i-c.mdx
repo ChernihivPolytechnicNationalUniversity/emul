@@ -2,7 +2,7 @@
 title: "Open746I-C"
 description: "Follow a key press to the serial port, control four LEDs, read an analog level and drive two displays from the Waveshare Open746I-C in εmul."
 part: open746i-c
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -54,7 +54,7 @@ Why can the program report that it has switched on a light while the light stays
   G7: "LCD green bit 7.",
   GND: "Common return for the board and external circuits.",
   HS: "LCD horizontal sync.",
-  HSYNC: "Camera horizontal sync. Also ADC1 input 4 in the level meter.",
+  HSYNC: "Camera horizontal sync on PA4.",
   INT: "GT911 touch interrupt.",
   IO0: "Quad-SPI data line 0 on bank 1.",
   IO1: "Quad-SPI data line 1 on bank 1.",
@@ -86,7 +86,7 @@ Why can the program report that it has switched on a light while the light stays
   PA1: "TIM2 channel 2 (AF1).",
   PA2: "USART2 transmit (AF7).",
   PA3: "LCD backlight PWM, P15 pin 35.",
-  PA4: "ADC1 input 4 on P13 pin 6.",
+  PA4: "ADC1 input 4. Also NSS on the SPI connector and camera HSYNC.",
   PA5: "DAC output 2.",
   PA6: "SPI1 MISO data (AF5).",
   PA7: "SPI1 MOSI data (AF5).",
@@ -234,6 +234,7 @@ Why can the program report that it has switched on a light while the light stays
   R7: "LCD red bit 7.",
   REFCLK: "Ethernet reference clock.",
   RESET: "Board reset line, active low.",
+  RST: "Reset: the MCU's NRST on ICSP, the LCD touch reset (PD11) on P15.",
   RXD: "USART1 RX through JMP2 from the CP2102 transmit output.",
   RXD0: "Ethernet receive bit 0.",
   RXD1: "Ethernet receive bit 1.",
@@ -258,7 +259,7 @@ Why can the program report that it has switched on a light while the light stays
 
 ## How it works
 
-The Core746I module carries the microcontroller and 8 MiB of external SDRAM. The larger board brings the 140 GPIO pins to strips P18–P21. Many signals also reach a second connector. For example, P19 pin 4 and the camera connector's HSYNC pin both reach PA4. Select analog mode on PA4 and you can measure a voltage at either point.
+The Core746I module carries the microcontroller and 8 MiB of external SDRAM. The larger board brings the 140 GPIO pins to strips P18–P21. Many signals also reach a second connector. For example, P19 pin 4, NSS in the SPI1 column and the camera connector's HSYNC pin all reach PA4. Select analog mode on PA4 and you can measure a voltage at any of them.
 
 Each user LED connects to its output through a jumper in JMP3 and a 1 kΩ series [resistor](part:resistor). Driving the pin high lights it. The joystick works the other way round. Its contacts connect to [ground](part:ground) through JMP4, so the program enables pull-ups and looks for a low level. The separate WAKEUP key K1 drives PA0 **high** through JMP6.
 
@@ -271,7 +272,7 @@ Each user LED connects to its output through a jumper in JMP3 and a 1 kΩ series
 
 ## In the simulator
 
-The top USB socket powers a [CP2102](part:usb-uart-cp2102) serial bridge. JMP2 connects USART1 to that bridge. The USB socket on the Core746I module serves a separate USB controller. Leave the module's **OTG VBUS** jumper open for serial output. Fitting it with the module USB plugged in puts 5 V on PA9, the USART1 transmit pin.
+The top USB socket powers a [CP2102](part:usb-uart-cp2102) serial bridge. JMP2 connects USART1 to that bridge. The USB socket on the Core746I module serves a separate USB controller. Leave the module's **OTG VBUS** jumper open for serial output. Fitting it with the module USB plugged in puts 5 V on PA9, the USART1 transmit pin. If a program drives PA9 high at that moment, current flows back into the 3.3 V supply and εmul burns out the microcontroller.
 
 The module's **SW1** selects its own USB supply or the board's 5Vin. The board's **S2** selects the USART1 USB supply or the DC jack for 5Vin. To restart a loaded program with RESET, set **BOOT** to **FLASH** first. The real chip can boot into ST's loader at SYSTEM. In εmul the core idles there.
 
@@ -281,9 +282,11 @@ Two markings deserve attention when wiring external devices. The board schematic
 
 <Example id="open746i-c-key" title="Trace a key press through a jumper">
 
-Open the Open746I-C's CP2102 port in **Computer** at 115200 baud, 8N1. Hold the blue **WAKEUP** key next to the joystick, then release it. The program samples PA0 every 20 ms. It reports `K1 down` when PA0 goes high and `K1 up` when it returns low. Watch LED1 follow the key.
+Open the Open746I-C's CP2102 port in the **Computer** tab at 115200 baud, 8N1. Hold **WAKEUP**, the black key just left of the joystick, then release it. The program samples PA0 every 20 ms. It reports `K1 down` when PA0 goes high and `K1 up` when it returns low. Watch LED1 follow the key.
 
-Open the **PB6** link in LED JMP and press again. The terminal still reports `PB6=1` and a probe on P21 pin 27 reads about 3.29 V, yet LED1 stays dark. The jumper breaks the current path. Close it again to restore the light.
+The log may also mention an unknown USB device. JMP2 ties the bridge's RTS output to PA12, which is the D+ line of the module's USB socket, so the PC sees a device that never answers. The message does no harm here. Pulling the jumper between **PA12** and **RTS** stops it.
+
+Pull the jumper between **PB6** and **LED1** in the LED JMP block and press again. The terminal still reports `PB6=1` and a probe on P21 pin 27 reads about 3.29 V, yet LED1 stays dark. The jumper breaks the current path. Fit it again to restore the light.
 
 </Example>
 
@@ -295,9 +298,9 @@ Try **A** once to lengthen each step to two seconds. **D** shortens it again. Th
 
 </Example>
 
-<Example id="open746i-c-level" title="Read a voltage on the camera connector">
+<Example id="open746i-c-level" title="Read a voltage on the SPI connector">
 
-Connect terminal 1 of a 10 kΩ [potentiometer](part:potentiometer) to 3V3 on P4 pin 2, terminal 2 to GND on P13 pin 2 and the wiper to HSYNC on P13 pin 6. Place a [voltmeter](part:voltmeter) between the wiper and the same ground. The program reads PA4 as ADC1 channel 4.
+Connect terminal 1 of a 10 kΩ [potentiometer](part:potentiometer) to 3.3V on the SPI connector (P1 pin 2), terminal 2 to GND on the SAI1 connector (P9 pin 4) and the wiper to NSS in the SPI1 column (P1 pin 12). Place a [voltmeter](part:voltmeter) between the wiper and the same ground. The program reads PA4 as ADC1 channel 4.
 
 The four LEDs turn on in order at 20%, 40%, 60% and 80% of the reference voltage. Keep the VREF+ jumper fitted. Increasing **Wiper position** adds resistance between terminal 1 and the wiper, so the voltage falls.
 
@@ -310,9 +313,9 @@ The four LEDs turn on in order at 20%, 40%, 60% and 80% of the reference voltage
 
 <Example id="open746i-c-oled" title="Check whether the OLED answers on I²C">
 
-Power the [128 × 64 OLED](part:oled-ssd1306-i2c) from 3V3 and GND on P7 pins 1 and 2. Connect SCL to P4 pin 8 and SDA to P4 pin 6. These are PB8 and PB9, the I2C1 pair. The display module supplies the pull-ups.
+Power the [128 × 64 OLED](part:oled-ssd1306-i2c) from 3.3V and GND on the QUADSPI connector (P3 pins 1 and 2). Connect SCL and SDA to the I2S2 row of the I2S connector (P5 pins 8 and 6). These are PB8 and PB9, the I2C1 pair. The display module supplies the pull-ups.
 
-At address `0x3C` the program sends eight pages of data, each eight pixels tall. Look for eight bars and LED1. Change the module's **Address** to `0x3D` and restart the program. It still sends to `0x3C`. With no acknowledgement, it lights LED2 instead. Restore `0x3C` and restart to redraw the bars.
+At address `0x3C` the program sends eight pages of data, each eight pixels tall. Look for eight bars and LED1. Change the module's **Address** to `0x3D` and start the simulation over from 0 s. The program still sends to `0x3C`. With no acknowledgement, it lights LED2 instead. Restore `0x3C` and start over to redraw the bars.
 
 </Example>
 
