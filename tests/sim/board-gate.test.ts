@@ -312,7 +312,7 @@ describe("only the gate makes a board", () => {
 
   it("covers every board in the registry", () => {
     const boards = allDefs().filter(d => d.category === "boards" || d.board)
-    expect(boards).toHaveLength(10)
+    expect(boards).toHaveLength(11)
     for (const def of boards) expect.soft(boardLayoutOf(def)?.models,def.id).toContain(def.id)
   })
 

@@ -332,7 +332,7 @@ export const nucleoL476rg: ComponentDef = boardDef(layout, {
     "Virtual COM port": "USART2 on PA2/PA3",
     "User LED": "LD2 on PA5, active high",
     "User button": "B1 on PC13, active low",
-    "Solder bridges": "SB1, SB2 on top, others below",
+    "Solder bridges": "SB1 and SB2 on top",
   },
 })
 
@@ -358,7 +358,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "Header pins and solder bridges", test },
       { what: "Green LED LD2 on PA5", test },
       { what: "USER and RESET buttons", test },
-      { what: "USB, VIN and E5V supply, JP5, JP6", test },
+      { what: "Power jumpers JP5 and JP6", test },
       { what: "ST-LINK virtual COM port", test },
       { what: "ADC1 scanning and TIM2 PWM", test },
       { what: "I²C1 EEPROM and SPI1 loopback", test },
@@ -369,7 +369,7 @@ const RECORDS: Record<string, Datasheet> = {
     ],
     notModelled: [
       { what: "ST-LINK debug and SWD protocol" }, { what: "ST-LINK lamp LD1" },
-      { what: "JP1 and the USB current request" }, { what: "Target USB and SDMMC" },
+      { what: "USB current request and JP1" }, { what: "Target USB and SDMMC" },
       { what: "ADC differential and interleaved modes" }, { what: "Analog comparator and op-amp blocks" },
       { what: "Flash option programming and ECC" }, { what: "Regulator thermal shutdown" },
     ],
