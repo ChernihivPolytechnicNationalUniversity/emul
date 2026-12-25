@@ -678,8 +678,9 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   core's edge inside it (a PWM through a 74LS04), on a net with no pad and with anything but
   digital parts on it; a pulse source driving a part's net ends a window on each edge, since a part
   takes an edge as it comes where a core schedules it. A pad's own net keeps its level from the
-  core's edges (a released I²C line is high the instant it lets go) and is read against the circuit
-  at a window's start, as the fixed step reads it at a step's.
+  core's edges (a released I²C line is high the instant it lets go) until the release has settled in
+  the circuit; from then until somebody drives it, the pad samples the voltage at a window's end and the
+  parts at its start, each by its own thresholds, as the fixed step does at a step's.
 - **What an adaptive window still blurs.** A crossing of the circuit's own is found once the step
   it falls in is solved, so what a part answers to it is right in the logic and up to
   `precision.lead` late in the circuit: a 50 ns pulse from a source into a 74LS04 leaves it 49 ns

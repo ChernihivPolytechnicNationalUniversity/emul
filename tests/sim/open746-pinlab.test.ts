@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { parseElf } from "@/mcu/elf"
-import { builder, connect, connections } from "@/schematic/builder"
+import { absorb, builder } from "@/schematic/builder"
 import { lab1Board } from "@/schematic/examples"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
-import { partKey } from "@/schematic/types"
+import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { buffer, example } from "../lib/firmware"
 
@@ -23,6 +23,11 @@ const PINLAB_ELF = example("open746-pinlab.elf")
 const LAB = parseElf(buffer(PINLAB_ELF)).symbols.find((s) => s.name === "lab")!.value
 const AS_ON_THE_BENCH = { USB: { on: true }, S2: { on: false }, SW1: { on: false }, MUSB: { on: false }, BOOT: { on: false }, OTG_VBUS: { on: false } }
 const DAC_PIN = "PA4"
+const DAC_STEP = 20e-6
+const SWEEPS = 5
+const TTL_OUTPUT_MIDDLE = 1.5
+const LS_THRESHOLD_AT_25C = 1.0
+const LS_HYSTERESIS_ALLOWED = 0.11
 
 const mid = (s: Spread) => (s.min + s.max) / 2
 const LSB_MV = 3300 / 4095
@@ -54,32 +59,61 @@ const differenceOf = (target: string, field: Measured) => EXPECTED_DIFFERENCES[t
 
 const board = getDef("open746i-c")!
 const stripPin = (pad: string) => board.pins.find((p) => /^P(18|19|20|21)-/.test(p.id) && p.mcu === pad)!.id
+const groundPin = board.pins.find((p) => /^P(18|19|20|21)-/.test(p.id) && p.label === "GND")!.id
 const padIndex = (pad: string) => (pad.charCodeAt(1) - 65) * 16 + Number(pad.slice(2))
 
-async function pinLab(target: string) {
+const TIMINGS = [{ mode: "fixed", precision: 1 }, { mode: "adaptive", precision: 1 }] as const
+
+async function pinLab(target: string, inverterOnTheLead = false, timing: (typeof TIMINGS)[number] = TIMINGS[0]) {
   const doc = lab1Board.build(GRID)
   const u = doc.objects.find((o) => o.def === "open746i-c")!
   u.props = { ...u.props, firmware: "open746-pinlab.elf", firmwareData: PINLAB_ELF.toString("base64") }
   const lead = builder(GRID)
   lead.wire(u, stripPin(DAC_PIN), u, stripPin(target))
-  connect(doc, ...connections(lead.doc))
   const loop = new SimLoop()
+  loop.setTiming(timing)
+  if (inverterOnTheLead) {
+    const [vcc, gnd, chip] = [lead.place("supply", 200, 0, { value: "+5V", voltage: "5 V" }), lead.place("ground", 200, 60), lead.place("74ls04", 200, 20)]
+    lead.wire(vcc, "V", chip, "VCC")
+    lead.wire(chip, "GND", gnd, "GND")
+    lead.wire(u, groundPin, gnd, "GND")
+    lead.wire(u, stripPin(target), chip, "1A")
+    loop.setTraceBucket(DAC_STEP)
+    loop.setProbes(["1A", "1Y"].map((pin) => ({ id: pin, a: pinKey(chip.id, pin), b: null })))
+  }
+  absorb(doc, lead.doc)
   loop.setDoc(doc)
   loop.setParts({ ...doc.parts, ...Object.fromEntries(Object.entries(AS_ON_THE_BENCH).map(([part, state]) => [partKey(u.id, part), state])) })
   loop.setRunning(true)
   let clock = 0
   let lab = Object.fromEntries(FIELDS.map((f) => [f, 0])) as Record<Field, number>
+  const inverterFlipsOnTheSweepAt: number[] = []
+  let [lineWas, outputWas] = [NaN, NaN]
   for (let i = 0; i < 400 && lab.passes < 1; i++) {
     clock += 30
     loop.advance(clock)
+    const { samples, count } = loop.snapshot()!.trace
+    for (let k = 0; inverterOnTheLead && k < count; k++) {
+      const [line, output] = [samples[2 * k], samples[2 * k + 1]]
+      const creeping = Math.abs(line - lineWas) * 1000 < 4 * LSB_MV
+      if (creeping && outputWas > TTL_OUTPUT_MIDDLE !== output > TTL_OUTPUT_MIDDLE) inverterFlipsOnTheSweepAt.push(line)
+      ;[lineWas, outputWas] = [line, output]
+    }
     const reply = await loop.inspect(u.id, { ranges: [{ addr: LAB, size: FIELDS.length * 4 }] })
     const view = new DataView(reply!.memory[0].bytes.buffer, reply!.memory[0].bytes.byteOffset)
     lab = Object.fromEntries(FIELDS.map((f, k) => [f, view.getUint32(k * 4, true)])) as Record<Field, number>
   }
-  return { lab, halted: loop.snapshot()?.mcus[u.id]?.halted ?? null }
+  return { lab, inverterFlipsOnTheSweepAt, halted: loop.snapshot()?.mcus[u.id]?.halted ?? null }
 }
 
 const outside = (value: number, bench: Spread, margin: number) => Math.max(bench.min - value, value - bench.max) - margin
+
+function expectTheBenchsThresholds(lab: Record<Field, number>, bench: Record<Measured, Spread>) {
+  for (const field of THRESHOLDS) {
+    const gap = outside(lab[field], bench[field], THRESHOLD_MARGIN_MV)
+    expect.soft(gap, `${field} ${lab[field]} mV against ${bench[field].min}–${bench[field].max} ± ${THRESHOLD_MARGIN_MV.toFixed(1)}`).toBeLessThanOrEqual(0)
+  }
+}
 
 describe("the pin lab of 2026-10-12 (firmware/ports/pinlab.c), run on the simulated Open746I-C as on the bench", () => {
   it("states its margins: the bench ADC's own error plus a step for levels, the pads' scatter plus two DAC steps for thresholds", () => {
@@ -94,10 +128,7 @@ describe("the pin lab of 2026-10-12 (firmware/ports/pinlab.c), run on the simula
     expect(lab.passes, "a pass completed").toBeGreaterThan(0)
     expect(lab.target, "the pad wired to PA4").toBe(padIndex(target))
     expect.soft(outside(lab.vdda_mv, BENCH.vdda_mv, LSB_MV), `VDDA ${lab.vdda_mv} mV against ${BENCH.vdda_mv.min}–${BENCH.vdda_mv.max}`).toBeLessThanOrEqual(0)
-    for (const field of THRESHOLDS) {
-      const gap = outside(lab[field], bench[field], THRESHOLD_MARGIN_MV)
-      expect.soft(gap, `${field} ${lab[field]} mV against ${bench[field].min}–${bench[field].max} ± ${THRESHOLD_MARGIN_MV.toFixed(1)}`).toBeLessThanOrEqual(0)
-    }
+    expectTheBenchsThresholds(lab, bench)
     for (const field of LEVELS) {
       const gap = outside(lab[field], bench[field], LEVEL_MARGIN_MV)
       const why = differenceOf(target, field)
@@ -105,5 +136,13 @@ describe("the pin lab of 2026-10-12 (firmware/ports/pinlab.c), run on the simula
       if (why) expect.soft(gap, `expected to differ (${why}): ${said}`).toBeGreaterThan(0)
       else expect.soft(gap, said).toBeLessThanOrEqual(0)
     }
+  })
+
+  it.each(TIMINGS)("PE3 with a 74LS04's input on the same lead: the pad flips at its own thresholds, the inverter at its family's 1.0 V (Motorola DL121, table 2.1, 25 °C), $mode timing", async (timing) => {
+    const { lab, inverterFlipsOnTheSweepAt } = await pinLab("PE3", true, timing)
+    expect(lab.target, "the pad wired to PA4").toBe(padIndex("PE3"))
+    expectTheBenchsThresholds(lab, BENCH.targets.PE3)
+    expect(inverterFlipsOnTheSweepAt, "one flip a sweep").toHaveLength(SWEEPS)
+    for (const volts of inverterFlipsOnTheSweepAt) expect.soft(volts).toBeNear(LS_THRESHOLD_AT_25C, LS_HYSTERESIS_ALLOWED)
   })
 })
