@@ -55,6 +55,7 @@ export const GravityGasRed = meta.story({ name: "Gravity gas sensor MQ-7B", para
 export const GravityGasMQ9B = meta.story({ name: "Gravity gas sensor MQ-9B", parameters: example, render: () => <Example model="gravity-mq-9b" /> })
 export const GroveGas = meta.story({ name: "Grove gas sensor", parameters: example, render: () => <Example model="grove-mq-2" /> })
 export const GroveGasRed = meta.story({ name: "Grove gas sensor MQ-3", parameters: example, render: () => <Example model="grove-mq-3" /> })
+export const KS0040 = meta.story({ name: "Keyestudio KS0040", parameters: example, render: () => <Example model="ks0040" /> })
 export const PING = meta.story({ name: "PING)))", parameters: example, render: () => <Example model="parallax-ping" /> })
 export const LCD7F = meta.story({ name: "7inch LCD (F)", parameters: example, render: () => <Example model="lcd7-f" /> })
 export const LCD1602 = meta.story({ name: "LCD 1602", parameters: example, render: () => <Example model="lcd-1602" /> })

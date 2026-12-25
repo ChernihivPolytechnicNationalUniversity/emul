@@ -176,3 +176,33 @@ describe("Gravity and Grove", () => {
     }
   })
 })
+
+describe("KS0040", () => {
+  const sensor = GAS_SENSORS["mq-2"], curve = sensor.curves.Propane
+  const smoke = { gas: "Propane", concentration: String(curve[1][0]) }
+
+  it("heats through 5.1 Ω and reads the chart over 1.5 kΩ", () => {
+    const now = bench("ks0040", smoke)
+    expect(now.snap.state).toBe("ready")
+    expect(now.snap.heater).toBeCloseTo(5 * sensor.heater.ohms / (sensor.heater.ohms + 5.1), 1)
+    expect(now.ao).toBeCloseTo(5 * 1.5e3 / (1.5e3 + sensor.air * gasRatio(curve, curve[1][0])), 1)
+  })
+
+  it("lights led2 while DO is low, and led1 always", () => {
+    const quiet = bench("ks0040"), alarm = bench("ks0040", { gas: "Propane", concentration: "5000" })
+    expect(quiet.do).toBeGreaterThan(4.5)
+    expect(alarm.do).toBeLessThan(.5)
+    expect([quiet, alarm].map(({ lit }) => [lit("LED1"), lit("LED2")])).toEqual([[true, false], [true, true]])
+  })
+
+  it("filters AO, not DO", () => {
+    const capacitors = getDef("ks0040")!.model.filter(({ kind }) => kind === "C")
+    expect(capacitors).toMatchObject([{ a: "VCC", b: "GND" }, { a: "AO", b: "GND" }])
+  })
+
+  it("follows the board rules in every turn", () => {
+    const def = getDef("ks0040")!, layout = boardLayoutOf(def)!
+    expect(def.pins.map(({ id }) => id)).toEqual(["VCC", "GND", "DO", "AO"])
+    for (const turn of [0, 90, 180, 270]) for (const mirror of [false, true]) expect.soft(boardFaults(layout, def, { turn, mirror }), `${turn} ${mirror}`).toEqual([])
+  })
+})

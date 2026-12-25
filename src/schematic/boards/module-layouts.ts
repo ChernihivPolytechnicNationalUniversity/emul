@@ -1,3 +1,4 @@
+import ks0040 from "./modules/ks0040"
 import lcd1602 from "./modules/lcd-1602"
 import lcd1602I2c from "./modules/lcd-1602-i2c"
 import oledI2c from "./modules/oled-ssd1306-i2c"
@@ -43,6 +44,7 @@ export const moduleLayouts = {
   "gravity-gas-red": gravityGasRed,
   "grove-gas": groveGas,
   "grove-gas-red": groveGasRed,
+  "ks0040": ks0040,
   "hc-sr04": hcSr04,
   "hc-sr04p": hcSr04p,
   "lcd-1602": lcd1602,

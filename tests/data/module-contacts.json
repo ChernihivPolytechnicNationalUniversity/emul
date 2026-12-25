@@ -186,5 +186,9 @@
   "grove-mq-9b": {
     "size": [14, 9],
     "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "ks0040": {
+    "size": [17, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
   }
 }

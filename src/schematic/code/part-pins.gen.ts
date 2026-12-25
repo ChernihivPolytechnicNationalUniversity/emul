@@ -162,6 +162,7 @@ export type PartPins = {
   "grove-mq-3": "SIG" | "NC" | "VCC" | "GND"
   "grove-mq-5": "SIG" | "NC" | "VCC" | "GND"
   "grove-mq-9b": "SIG" | "NC" | "VCC" | "GND"
+  "ks0040": "VCC" | "GND" | "DO" | "AO"
   "resistor": "1" | "2"
   "potentiometer": "1" | "2" | "W"
   "capacitor": "1" | "2"

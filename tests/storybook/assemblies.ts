@@ -9,7 +9,7 @@ export const moduleModels = new Set([
   "fc22-mq-2", "fc22-mq-3", "fc22-mq-9", "fc22-mq135",
   "waveshare-mq-2", "waveshare-mq-3", "waveshare-mq-5", "waveshare-mq-7", "waveshare-mq135",
   "gravity-mq-2", "gravity-mq-3b", "gravity-mq-4", "gravity-mq-5", "gravity-mq-6", "gravity-mq-7b", "gravity-mq-8", "gravity-mq-9b",
-  "grove-mq-2", "grove-mq-3", "grove-mq-5", "grove-mq-9b",
+  "grove-mq-2", "grove-mq-3", "grove-mq-5", "grove-mq-9b", "ks0040",
 ])
 
 const boards = new Set(CATALOGUE.filter(model => !model.retired && model.board).map(model => model.id))

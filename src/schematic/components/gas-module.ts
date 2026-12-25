@@ -10,8 +10,11 @@
  *
  * DFRobot Gravity V2: heater straight on 5 V, a trimmer for a load, no comparator. The sensors are read off the stickers on DFRobot's
  * photos: MQ-3B and MQ-7B where the shop says MQ3 and MQ7; MQ9 shows a plastic case without a readable sticker and is taken for an MQ-9B.
+ *
+ * Keyestudio KS0040: everything but R4 and R5 is on the front. Its wiring is not published and is taken from the MQ-2 module
+ * of the maker's KS4027 kit. The pin names follow the board's photo; the drawing in the wiki swaps VCC and GND.
  */
-import { DEFAULT_THRESHOLD, GAS_LOAD, GAS_MODULES, gasLoad, HEATER_LOW, LM393, type GasModuleProfile } from "@/sim/gas-module"
+import { DEFAULT_THRESHOLD, GAS_LOAD, GAS_MODULES, gasLoad, gasThreshold, HEATER_LOW, LM393, type GasModuleProfile } from "@/sim/gas-module"
 import { GAS_SENSOR_KEY, HEATER_OVERLOAD } from "@/sim/gas-sensor"
 import { boardDef, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
 import type { BoardLayout } from "../boards/layout"
@@ -28,6 +31,8 @@ const TEST = "tests/sim/gas-modules.test.ts"
 
 type Side = "left" | "right"
 type Board = {
+  /** For a board sold with one sensor only: it has no family, so its own name must fit the palette row. */
+  name?: string
   side: Side
   pins: [id: string, kind: BoardPin["kind"], note: string][]
   keywords: string[]
@@ -58,6 +63,7 @@ const FC22: Board = {
     { kind: "D", anode: "$pwr", cathode: "GND", vf: LED_COLORS.red.vf, label: "PWR-LED" },
     { kind: "R", a: "VCC", b: "$do", value: 1e3, label: "DO-LED resistor" },
     { kind: "D", anode: "$do", cathode: "DO", vf: LED_COLORS.green.vf, label: "DO-LED" },
+    { kind: "C", a: "DO", b: "GND", value: 100e-9, label: "FC-22 DO capacitor" },
   ],
   record: {
     maker: "Unknown (FC-22 board)",
@@ -96,6 +102,7 @@ const WAVESHARE: Board = {
     { kind: "D", anode: "$pwr", cathode: "GND", vf: LED_COLORS.red.vf, part: "PWR", label: "PWR LED" },
     { kind: "R", a: "$rail", b: "$dat", value: 1e3, label: "DAT LED resistor" },
     { kind: "D", anode: "$dat", cathode: "DOUT", vf: LED_COLORS.green.vf, part: "DAT", label: "DAT LED" },
+    { kind: "C", a: "DOUT", b: "GND", value: 100e-9, label: "Waveshare DOUT capacitor" },
   ],
   record: {
     maker: "Waveshare",
@@ -165,7 +172,46 @@ const GROVE: Board = {
   },
 }
 
-const boards: Record<string, Board> = { "FC-22": FC22, Waveshare: WAVESHARE, Gravity: GRAVITY, Grove: GROVE }
+const KS0040: Board = {
+  name: "KS0040 gas sensor board",
+  side: "left",
+  pins: [
+    ["VCC", "power", "Supply, 5 V: feeds the heater, the sensor and the comparator"],
+    ["GND", "gnd", "Ground"],
+    ["DO", "digital", "Low while AO is over the trimmer's voltage, otherwise pulled up to VCC"],
+    ["AO", "analog", "Sensor over its 1.5 kΩ load: rises with the gas"],
+  ],
+  keywords: ["Keyestudio", "BA10393F"],
+  trimmer: thresholdField("DO threshold of VCC"),
+  parts: [
+    { type: "trimmer", id: "VR1", label: "DO threshold", property: "threshold", position: threshold => gasThreshold({ threshold }), setting: position => String(Math.round(position)) },
+    { type: "led", id: "LED1", label: "Power LED", color: smdLedColors.red },
+    { type: "led", id: "LED2", label: "DO LED", color: smdLedColors.red },
+  ],
+  model: [
+    { kind: "R", a: "VCC", b: "DO", value: 10e3, label: "R1, DO pull-up" },
+    { kind: "R", a: "VCC", b: "$led1", value: 1e3, label: "R4, led1 resistor" },
+    { kind: "D", anode: "$led1", cathode: "GND", vf: LED_COLORS.red.vf, part: "LED1", label: "led1" },
+    { kind: "R", a: "VCC", b: "$led2", value: 470, label: "R5, led2 resistor" },
+    { kind: "D", anode: "$led2", cathode: "DO", vf: LED_COLORS.red.vf, part: "LED2", label: "led2" },
+    { kind: "C", a: "VCC", b: "GND", value: 100e-9, label: "C1" },
+    { kind: "C", a: "AO", b: "GND", value: 100e-9, label: "C2" },
+  ],
+  record: {
+    maker: "Keyestudio",
+    package: "49.7 × 20 mm module",
+    docs: [DOCS["keyestudio-ks4027-sch"], DOCS["keyestudio-ks0040"]],
+    schematic: { doc: "keyestudio-ks4027-sch" },
+    supply: { kind: "supply", value: { typ: 5 }, cite: { doc: "keyestudio-ks0040" } },
+    modelled: [
+      { what: "AO over 1.5 kΩ load", cite: { doc: "keyestudio-ks4027-sch" }, test: TEST },
+      { what: "led2 lights with DO low", cite: { doc: "keyestudio-ks4027-sch" }, test: TEST },
+    ],
+    notModelled: [{ what: "Wiring assumed from KS4027 module" }, { what: "LED colours assumed" }, { what: "BA10393F taken as an LM393" }],
+  },
+}
+
+const boards: Record<string, Board> = { KS0040, "FC-22": FC22, Waveshare: WAVESHARE, Gravity: GRAVITY, Grove: GROVE }
 
 function modelOf({ board, sensor, heaterSeries, load, rail, analog, digital }: GasModuleProfile): ModelElement[] {
   const { heater, name, loopVolts } = sensor
@@ -173,7 +219,6 @@ function modelOf({ board, sensor, heaterSeries, load, rail, analog, digital }: G
     { kind: "R", a: rail, b: "GND", value: 10e3, label: `${board} trimmer` },
     { kind: "R", a: rail, b: "GND", value: 5 / LM393.supply, label: "LM393 supply", limits: { voltage: LM393.maxVolts, fail: "open" } },
     { kind: "GPIO", node: out, vddNode: rail, gndNode: "GND", drive: { ohms: LM393.sinkOhms }, limits: { voltage: LM393.maxVolts, fail: "open" }, label: "LM393 output" },
-    { kind: "C", a: out, b: "GND", value: 100e-9, label: `${board} ${out} capacitor` },
   ]
   return [
     { kind: "R", a: rail, b: heaterSeries === undefined ? "GND" : HEATER_LOW, value: heater.ohms, label: `${name} heater`, limits: { power: HEATER_OVERLOAD * heater.watts, fail: "open" } },
@@ -219,12 +264,12 @@ function recordOf({ board, sensor, digital, heaterSeries }: GasModuleProfile): D
 
 function gasModule(p: GasModuleProfile): ComponentDef {
   const { board, sensor } = p
-  const { side, pins, keywords, trimmer, parts } = boards[board]
+  const { side, pins, keywords, trimmer, parts, name = `${board} ${sensor.name} gas sensor board` } = boards[board]
   const { about, words = [] } = sheets[sensor.id]
   const layout = Object.values<BoardLayout>(moduleLayouts).find(({ models }) => models.includes(p.id))!
   return boardDef(layout, {
     id: p.id,
-    name: `${board} ${sensor.name} gas sensor board`,
+    name,
     description: `${about.replace(/ sensor$/, "")} board`,
     category: "input",
     keywords: [board, ...keywords, ...p.id === "fc22-mq-2" ? ["Flying-Fish"] : [], sensor.name, sensor.name.replace("-", ""), "gas", "module", "LM393", ...words],

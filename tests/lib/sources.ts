@@ -49,6 +49,8 @@ const photographs = {
   "waveshare-mq-2": { photo: "Waveshare Gas Sensor with an MQ-2, sensor side", url: "https://www.waveshare.com/media/catalog/product/m/q/mq-2-gas-sensor-3_5.jpg" },
   "gravity-sen0132": { photo: "DFRobot Gas Sensor V2 with an MQ-7B (SEN0132), sensor side", url: "https://dfimg.dfrobot.com/enshop/image/data/SEN0132/SEN0132_TOP_03.jpg" },
   "grove-mq9": { photo: "Seeed Grove Gas Sensor MQ9, sensor side", url: "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ9/" },
+  "ks0040": { photo: "Keyestudio KS0040, sensor side", url: "https://www.keyestudio.com/u_file/1811/products/15/adb4fe3fec.jpg" },
+  "ks0040-pins": { photo: "Keyestudio KS0040, sensor side at an angle, with the pin names in view", url: "https://fluxworkshop.com/products/bdaa100033-mq-2-smoke-sensor-keyestudio-black" },
   "fc22-back": { photo: "FC-22 with an MQ-2, back", url: "https://einstronic.com/wp-content/uploads/2020/11/MQ-2-Smoke-Gas-Sensor-Module-5.jpg" },
   "rcwl-1601": { photo: "RCWL-1601 sold as Adafruit #4007", url: "https://cdn-shop.adafruit.com/970x728/4007-05.jpg" },
   "usb-i2c-spi-ch341a": { photo: "LC Technology CH341A module", url: "https://raw.githubusercontent.com/wiki/hpaluch/hpaluch.github.io/files/ch341-5v-i2c-spi.jpg" },

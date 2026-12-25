@@ -91,6 +91,7 @@ export const printEvidence: Evidence = {
   "gravity-gas": { ...gravityGasPrint,...readFrom(photo("gravity-sen0132"),"logo dfrobotHead") },
   "gravity-gas-red": { ...gravityGasPrint,...readFrom(photo("gravity-sen0132"),"logo dfrobotHead") },
   "gravity-gas-mq-9b": gravityGasPrint,
+  "ks0040": readFrom(photo("ks0040"),"Keyestudio","10393","led1","led2","R1","R2","R3","C1","C2","103","152","5R1"),
   "waveshare-gas": waveshareGasPrint,
   "waveshare-gas-mq-3": waveshareGasPrint,
   "hc-sr04p": {

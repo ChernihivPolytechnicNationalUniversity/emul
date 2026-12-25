@@ -33,11 +33,15 @@ const waveshare = (sensor: string): GasModuleProfile => ({ id: `waveshare-${sens
 const gravity = (sensor: string): GasModuleProfile => ({ id: `gravity-${sensor}`, board: "Gravity", sensor: GAS_SENSORS[sensor], rail: "5V", analog: "OUT" })
 const grove = (sensor: string): GasModuleProfile => ({ id: `grove-${sensor}`, board: "Grove", sensor: GAS_SENSORS[sensor], rail: "$rail", analog: "SIG" })
 
+/** Keyestudio publishes no schematic of the KS0040; this is the one of its KS4027 kit's module, whose R1 to R3 have the same values. */
+const ks0040: GasModuleProfile = { id: "ks0040", board: "KS0040", sensor: GAS_SENSORS["mq-2"], heaterSeries: 5.1, load: 1.5e3, rail: "VCC", analog: "AO", digital: "DO" }
+
 export const GAS_MODULES: Readonly<Record<string, GasModuleProfile>> = Object.fromEntries([
   ...["mq-2", "mq-3", "mq-9", "mq135"].map(fc22),
   ...["mq-2", "mq-3", "mq-5", "mq-7", "mq135"].map(waveshare),
   ...["mq-2", "mq-3b", "mq-4", "mq-5", "mq-6", "mq-7b", "mq-8", "mq-9b"].map(gravity),
   ...["mq-2", "mq-3", "mq-5", "mq-9b"].map(grove),
+  ks0040,
 ].map(m => [m.id, m]))
 export const gasModuleOf = (def: string): GasModuleProfile | undefined => Object.hasOwn(GAS_MODULES, def) ? GAS_MODULES[def] : undefined
 

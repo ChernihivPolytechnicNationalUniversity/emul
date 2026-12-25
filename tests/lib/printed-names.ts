@@ -155,6 +155,7 @@ export const printedNames: NamesOnBoards = {
   "gravity-gas-mq-9b": { J1: gravityGasNames },
   "grove-gas": { J2: groveGasNames },
   "grove-gas-red": { J2: groveGasNames },
+  "ks0040": { J1: { seen: photo("ks0040-pins"),rows: ["VCC GND DO AO"] } },
   "waveshare-gas": { J1: waveshareGasNames },
   "waveshare-gas-mq-3": { J1: waveshareGasNames },
   "hc-sr04": { J1: { seen: photo("hc-sr04"),rows: ["Vcc Trig Echo Gnd"] } },

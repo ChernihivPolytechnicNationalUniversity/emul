@@ -54,6 +54,7 @@ export const moduleProfiles: Record<string, ModuleProfile> = {
   "jsn-sr04t": { corner: .5, openings: [...corners(42,29,2.55,2.6),...[15.75,26.25].map(x => cut("Plated bore",x,14.3,1.47))] },
   "keypad-4x4": { outline: membraneOutline(sheets["27899"].width,sheets["27899"].height,keypadTail), openings: [] },
   "logic-analyser-8ch": { outline: instrumentOutline(54.7,27.4), openings: [] },
+  "ks0040": { outline: "M0 2.5L33.086 2.5A10 10 0 1 1 33.086 17.5L0 17.5Z", openings: [cut("Unplated bore",11.1,10,3)] },
   "ky-040": { corner: 0, openings: [4.35,21.1].map(x => cut("Plated bore",x,16.55,3.2)) },
   "lcd-1602": { corner: 0, openings: around(80,37.6,2.5,2.5) },
   "lcd-1602-i2c": { corner: 0, openings: around(86,36,2.5,2.5) },
