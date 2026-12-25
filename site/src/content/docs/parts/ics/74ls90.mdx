@@ -12,7 +12,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="74ls90" />
 
-The 74LS90 is a decade counter: it counts clock pulses from 0 to 9 and starts again. Inside are two separate counters, a divide-by-two and a divide-by-five, and one wire outside the chip joins them to a divide-by-ten. In εmul it is a model of TI's SN74LS90: its count tables, typical delays, timing checks, and the voltages and currents at its pins.
+The 74LS90 counts clock pulses from 0 to 9 and starts again. Inside are two separate counters, one that divides by two and one that divides by five. You join them with a wire, and the way you do it decides whether the chip counts digits or makes a clean square wave.
 
 ## Pinout
 
@@ -33,12 +33,11 @@ The 74LS90 is a decade counter: it counts clock pulses from 0 to 9 and starts ag
 
 ## How it works
 
-The first counter has the clock CKA and the output QA and divides by two. The second one has the clock CKB and the outputs QB, QC and QD and divides by five. Both count on the **falling edge** of their clock, when it goes from high to low. The chip does not join the two, so you choose the order:
+CKA clocks the first counter, whose output is QA. CKB clocks the second, with the outputs QB, QC and QD. Both move on the **falling edge**, when their clock goes from high to low.
 
-- **Counting from 0 to 9.** Wire QA to CKB and feed the pulses to CKA. QD, QC, QB and QA are then one decimal digit in BCD, with the values 8, 4, 2 and 1, which is what a decoder such as the [74LS47](part:74ls47) expects.
-- **A square wave at a tenth of the frequency.** Wire QD to CKA and feed the pulses to CKB. QA is then low for five pulses and high for the next five. This order is called bi-quinary.
+To count from 0 to 9, wire QA to CKB and feed the pulses to CKA. QD, QC, QB and QA then have the values 8, 4, 2 and 1, one decimal digit in BCD, which is what a decoder such as the [74LS47](part:74ls47) expects. To divide a frequency by ten, wire QD to CKA and feed the pulses to CKB. QA is then low for five pulses and high for the next five:
 
-| Pulses | 0 to 9: QD QC QB QA | Bi-quinary: QA QD QC QB |
+| Pulses | 0 to 9: QD QC QB QA | By ten: QA QD QC QB |
 | --- | --- | --- |
 | 0 | 0000 | 0000 |
 | 1 | 0001 | 0001 |
@@ -51,45 +50,23 @@ The first counter has the clock CKA and the output QA and divides by two. The se
 | 8 | 1000 | 1011 |
 | 9 | 1001 | 1100 |
 
-**Reset and set.** Two pairs of inputs override the clocks. While both R0 inputs are high, all outputs are 0. While both R9 inputs are high, the outputs show 9, whatever R0 does. The chip counts only if at least one R0 input and at least one R9 input are low. An open TTL input reads high, so a chip with its R0 and R9 pins left open stays at 9.
+Two pairs of inputs override the clocks. With both R0 inputs high the count is 0, with both R9 inputs high it is 9. Each pair needs at least one low input before the chip counts, and since an open TTL input reads high, a chip with these pins left open stays at 9. Tie them to [ground](part:ground).
 
-**Shorter counts.** The R0 inputs can also cut the count short. Wire two outputs to them, and the counter returns to 0 as soon as both are high. QB and QC are both 1 for the first time at 6, so with these two the chip counts from 0 to 5 and divides by six. The 6 lasts only as long as the reset needs, typically 26 ns. That is the weak point of the circuit: the reset removes its own cause, so its pulse is as short as that, while TI asks for at least 30 ns. By its sheet the reset is therefore not guaranteed.
-
-**Ripple.** The stages switch one after the other, so after a clock edge the outputs can show wrong numbers for some nanoseconds. The eye does not see them on a display, but a gate that decodes the outputs can give a short false pulse. Do not use such a signal as a clock.
-
-LS-TTL outputs are strong only towards [ground](part:ground): a low output may sink 8 mA, a high one is rated to source 0.4 mA. An [LED](part:led) therefore goes from +5 V through a [resistor](part:resistor) into the output, and lights while the output is low. The current of CKB does not count towards the 8 mA of QA: TI tests QA with 8 mA and that current together. Pins 4 and 13 of the package are not connected.
+R0 can also shorten the count. Wire QB and QC to it and the counter jumps back as soon as both are 1, which happens at 6, so it counts from 0 to 5. The trick has a weak point: the reset ends as soon as it has worked, after about 26 ns, while the datasheet asks for a pulse of 30 ns. On a real chip it is not guaranteed.
 
 ## In the simulator
 
-εmul models the count tables, the typical delays, the timing checks and the electrical limits. Select the chip while the circuit runs: the panel shows the count, for example "1001 = 9", the level at every input and output, the supply voltage and current, and any warning.
+Select the chip while the circuit runs. The panel shows the count, for example "1001 = 9", every pin, the supply and any warning. The levels and the supply limits of its LS-TTL pins are explained on the [74LS00](part:74ls00) page.
 
-### Logic and clocks
-
-- Only the falling edges of CKA and CKB count. The number in the panel always gives QD, QC, QB and QA the values 8, 4, 2 and 1, so in the bi-quinary order it reads 0, 2, 4, 6, 8, 1, 3, 5, 7, 9.
-- While the R0 or the R9 pair holds the count, the panel says "held at 0" or "held at 9", and the clocks have no effect. If both pairs are high, R9 wins.
-- The datasheet does not say where the count starts after power-up. εmul picks a pseudo-random state that can differ each time the supply comes back and can be above 9. Reset the chip before you rely on the count.
-- The chip counts as powered from VCC = 3.5 V, where TI says TTL becomes stable, and as off again below 3.2 V, which is εmul's own number.
-
-### Outputs and limits
-
-- The panel warns when an output sources or sinks more than its rating, with a margin of 5 %. For QA the rating is 11.2 mA, 8 mA plus the 3.2 mA of CKB. The output still works, but its level moves: an LED with 470 Ω from a high output to ground takes 2.8 mA and pulls the output down to 3.1 V.
-- An output forced to carry more than 100 mA burns and fails open. A low output wired straight to +5 V takes 113 mA.
-
-### Supply and input levels
-
-VCC must be 4.75–5.25 V; outside it the panel warns. More than 7 V on VCC or on an R input destroys the chip, and so does more than 5.5 V on CKA or CKB. The datasheet guarantees a high at or above VIH = 2.0 V and a low at or below VIL = 0.8 V. A level that stays between 0.8 V and 2.0 V gives a warning, because the datasheet does not say how a chip reads it. A 3.3 V signal is safely above 2.0 V.
-
-An open input reads high, but it picks up noise. The panel warns about it when any output is connected.
-
-An input held low sends current out of its pin, and whatever holds it low has to carry that current to ground. The clocks of this chip send more than most: at 0.4 V, TI's sheet gives up to 2.4 mA from CKA and 3.2 mA from CKB, but only 0.4 mA from an R input. A pull-down resistor may drop at most 0.8 V at that current, which for CKB means
-
-$$R \le \frac{V_{IL}}{I_{IL}} = \frac{0.8\ \mathrm{V}}{3.2\ \mathrm{mA}} = 250\ \mathrm{\Omega}$$
-
-and 333 Ω for CKA or 2 kΩ for one R input. The 10 kΩ pull-down that works with CMOS chips is too large: in εmul it leaves CKB between 0.8 V and 2.0 V.
+- **Count.** The panel always reads QD, QC, QB and QA as 8, 4, 2 and 1, whichever way the counters are joined. While a pair of R inputs holds the chip, it says "held at 0" or "held at 9".
+- **Power-up.** The count starts at a random state, which can be above 9. Reset the chip before you rely on it.
+- **Clock inputs.** They are heavier than other LS inputs. A [resistor](part:resistor) that pulls CKB low may have 250 Ω at most, one at CKA 333 Ω, one at an R input 2 kΩ. The clocks also stand only 5.5 V, where the R inputs take 7 V.
+- **QA.** It can drive CKB on top of its full 8 mA.
+- **Fast clocks.** With *Fixed step*, the default timing, a [pulse source](part:pulse-source) above 25 kHz loses pulses. Choose *Adaptive* under *Timing* in the speed menu.
 
 ### Timing checks
 
-εmul checks the datasheet's minimum times and warns when the circuit breaks one; the chip keeps working. TI gives one pulse duration for each clock input, and εmul applies it to the high and to the low part of the pulse.
+εmul warns when a pulse is shorter than the datasheet allows. The chip keeps counting.
 
 | Check | Minimum |
 | --- | --- |
@@ -100,9 +77,7 @@ and 333 Ω for CKA or 2 kΩ for one R input. The 10 kΩ pull-down that works wit
 | CKA, from one fall to the next | 31.25 ns (32 MHz) |
 | CKB, from one fall to the next | 62.5 ns (16 MHz) |
 
-With *Fixed step*, the default timing, a [pulse source](part:pulse-source) changes only every 20 µs, so a square wave of more than 25 kHz loses pulses. For faster clocks, open the speed menu and choose *Adaptive* under *Timing*.
-
-### Model and datasheets
+### Model and datasheet
 
 | Quantity | εmul | TI SN74LS90 |
 | --- | --- | --- |
@@ -111,27 +86,24 @@ With *Fixed step*, the default timing, a [pulse source](part:pulse-source) chang
 | CKA to QD going high | 33 ns | typ 32 ns, max 48 ns |
 | CKA to QD going low | 35 ns | typ 34 ns, max 50 ns |
 | R0 to an output | 26 ns | typ 26 ns, max 40 ns |
-| High output at 0.4 mA | 3.47 V | typ 3.4 V, min 2.7 V |
-| Low output at 4 mA | 0.18 V | typ 0.25 V, max 0.4 V |
-| Low output at 8 mA | 0.35 V | typ 0.35 V, max 0.5 V |
 | Supply current | 9.0 mA | typ 9 mA, max 15 mA |
 
-Where they disagree or the model leaves something out:
+Where they disagree:
 
-- **Typical values only.** εmul uses the typical delays and levels. A real chip may need the maximum, so leave room for it: 50 ns from CKA to QD, not 35 ns.
-- **From CKA to QD.** εmul adds the delays of the two counters and ends up 1 ns above TI's typical value for the whole way.
-- **Short resets.** TI does not guarantee a reset of less than 30 ns. In εmul a shorter one always clears the whole counter, and the panel warns.
-- **Low level.** εmul's low output behaves like a 44 Ω resistor to ground. That gives TI's typical 0.35 V at 8 mA, but only 0.18 V at 4 mA, where TI has 0.25 V.
-- **Slow edges.** TI asks for input edges of 15 ns/V or faster. A slow clock edge with noise on it can cross the threshold several times and clock a real chip more than once. εmul always counts once. With *Fixed step* the panel warns only about edges that take tens of microseconds.
-- **No supply.** Outputs without power drive nothing in εmul. TI's application report *Designing With Logic* says that the outputs of most TTL chips then have a low resistance and pull their line low.
-- **Not modelled:** rise and fall times, the effect of the load on the delay, and the influence of temperature.
+- **Short resets.** In εmul a reset of less than 30 ns always clears the whole counter, and the panel warns.
+- **Slow clock edges.** With noise on it, a slow edge can make a real chip count twice. εmul counts once.
+- **Not modelled.** The spread between chips, rise and fall times, the effect of the load on the delay, and temperature.
 
 ## Examples
 
-<Example id="74ls90-decade" app="ttl-counter" title="A decade counter with a display">
-Pulse source G1 clocks CKA at 2 Hz and QA is wired to CKB, so the chip counts from 0 to 9, two steps a second. QA to QD go to the inputs A to D of a 74LS47, which lights the right segments of the [common-anode display](part:seven-segment-ca). The picture shows one moment of the count. Click the [logic state](part:logic-state) RESET to 1: both R0 inputs go high, and the display shows 0 and stays there until RESET is 0 again. R9(1) and R9(2) are tied to ground, because the chip counts only with at least one of them low. On the 74LS47, LT and RBI are tied high, so the lamp test is off and a 0 is shown instead of being blanked. Each segment has its own 470 Ω resistor and takes 6.5 mA.
+<Example id="74ls90-decade" app="ttl-counter" title="Count from 0 to 9 on a display">
+G1 sends two pulses a second to CKA, and QA is wired to CKB. The four outputs go to a 74LS47, which turns the number into the segments of a [common-anode display](part:seven-segment-ca). Click *Run* and watch it count.
+
+Then click the [logic state](part:logic-state) RESET to 1. Both R0 inputs go high, and the display jumps to 0 and stays there, although the clock keeps running. It counts on when RESET is back at 0. The two R9 inputs are tied to ground. Without those wires they would read high, and the display would never leave 9.
 </Example>
 
-<Example id="74ls90-divide-by-ten" title="A square wave with a tenth of the frequency">
-Here the counters are joined the other way round: the 10 Hz of pulse source G1 go to CKB, and QD clocks CKA. In the *Logic* tab QD is high for one clock period out of five. It already has a fifth of the frequency, 2 Hz, but it is not a square wave. Each falling edge of QD turns QA over, so QA is low for five clock periods and high for the next five: 1 Hz, high for half of the time. With QA wired to CKB instead, the output at a tenth of the frequency is QD, and it is high only at 8 and 9, for a fifth of the time. That is why this order is the one to use when the shape of the output matters and the number does not. All R0 and R9 inputs are tied to ground, because open ones read high and would hold the chip at 9. To record a row like these, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
+<Example id="74ls90-divide-by-ten" title="Which output gives a clean square wave?">
+Here the 10 Hz of G1 go to CKB, and QD clocks CKA. Look at the rows of the *Logic* tab. QD already has a fifth of the frequency, 2 Hz, but it is high for only one clock period out of five. Each time it falls it turns QA over, so QA is low for five periods and high for five: 1 Hz, high for exactly half of the time.
+
+In the counting order the slowest output is QD, and it is high only at 8 and 9, a fifth of the time. Use this order when the shape matters and the number does not. To record rows like these yourself, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
 </Example>
