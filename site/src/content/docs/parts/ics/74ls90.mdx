@@ -121,7 +121,7 @@ Where they disagree or the model leaves something out:
 - **From CKA to QD.** εmul adds the delays of the two counters and ends up 1 ns above TI's typical value for the whole way.
 - **Short resets.** TI does not guarantee a reset of less than 30 ns. In εmul a shorter one always clears the whole counter, and the panel warns.
 - **Low level.** εmul's low output behaves like a 44 Ω resistor to ground. That gives TI's typical 0.35 V at 8 mA, but only 0.18 V at 4 mA, where TI has 0.25 V.
-- **Slow edges.** TI asks for input edges of 15 ns/V or faster. A slow clock edge with noise on it can cross the threshold several times and clock a real chip more than once. εmul always counts once, and warns only about edges far slower than that.
+- **Slow edges.** TI asks for input edges of 15 ns/V or faster. A slow clock edge with noise on it can cross the threshold several times and clock a real chip more than once. εmul always counts once. With *Fixed step* the panel warns only about edges that take tens of microseconds.
 - **No supply.** Outputs without power drive nothing in εmul. TI's application report *Designing With Logic* says that the outputs of most TTL chips then have a low resistance and pull their line low.
 - **Not modelled:** rise and fall times, the effect of the load on the delay, and the influence of temperature.
 

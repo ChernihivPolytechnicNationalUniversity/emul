@@ -99,7 +99,7 @@ Where they disagree or the model leaves something out:
 - **Typical values only.** εmul uses the typical delays and levels. A real chip may need the maximum, so leave room for it: 40 ns after the clock edge, not 25 ns.
 - **Low level.** εmul's low output behaves like a 44 Ω resistor to ground. That gives TI's typical 0.35 V at 8 mA, but only 0.18 V at 4 mA, where TI has 0.25 V.
 - **Metastability.** If D changes too close to the clock edge, the output of a real flip-flop can hang between low and high for a while and then fall to either side. εmul always stores a definite level, the one just before the edge, and warns.
-- **Slow edges.** TI asks for input edges of 15 ns/V or faster. A slow clock edge with noise on it can cross the threshold several times and clock a real chip more than once. εmul always clocks once, and warns only about edges far slower than that.
+- **Slow edges.** TI asks for input edges of 15 ns/V or faster. A slow clock edge with noise on it can cross the threshold several times and clock a real chip more than once. εmul always clocks once. With *Fixed step* the panel warns only about edges that take tens of microseconds.
 - **No supply.** Outputs without power drive nothing in εmul. TI's application report *Designing With Logic* says that the outputs of most TTL chips then have a low resistance and pull their line low.
 - **Not modelled:** rise and fall times, the effect of the load on the delay, and the influence of temperature.
 
