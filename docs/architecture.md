@@ -246,11 +246,15 @@ The 74LS TTL parts (`src/sim/ttl.ts`, `src/schematic/components/ttl.ts`: the 740
 the 7474 and 7476 flip-flops, the 7490 and 7493 counters, the 7447 decoder) are such parts, built after TI's sheets
 and its "Designing With Logic" (SDYA009C) for what the family shares. An input is the sheets' equivalent circuit in
 elements: a pull-up of the sheet's Req into a node two base-emitter drops above ground (a diode of emission 2),
-a Schottky diode to the pin and a clamp from ground, so an open input floats near 1.2 V, a grounded one sources
-IIL, and a resistor must be small to pull it low; the part reads against 1.0/1.1 V, the family's threshold.
+a Schottky diode to the pin and a clamp from ground, so an open input floats at 1.15 to 1.3 V, a grounded one sources
+IIL, and a resistor must be small to pull it low: 4.7 kΩ on a 20 kΩ input is still a low, 10 kΩ is not. The part
+reads against 1.0/1.05 V, the family's threshold (1.0 V in Motorola's DL121, table 2-1).
 A totem-pole output is a GPIO whose high side is an internal node behind 56 Ω and a Darlington's two drops (about
 3.5 V behind 100 Ω and 33 mA into a short, SDYA009C Table 2), its low side 44 Ω to ground; the 7447's segment
 outputs only sink. A live resistor (`icc`) draws what the pin models do not, so ICC comes to each sheet's typical.
+The gates of one chip differ by up to 0.05 ns: a gate whose rise is late has its fall early. With equal gates a pulse
+caught in a loop of an even number of them would run round it for ever, one gate shortening it by the nanosecond the
+next one gives back; with these it dies out, and the loop comes to rest in one of its two states.
 Each output changes a typical propagation delay after its cause, and a change that the cause undoes before the
 delay is up is withdrawn: the part re-drives the pin's old level at once, and the loop drops what it had planned
 for that pin from then on — the planned edges still deferred, and those already released into the queue of the
@@ -265,7 +269,7 @@ At power-up each gate comes alive at its own moment within a nanosecond, drawn f
 what its inputs ask for then, those the loop senses at that instant included. Two gates cross-coupled into an SR
 latch then fall into one state, which can differ from one power-up to the next as on a bench. If the gates woke
 together, both outputs would leave power-up in step and toggle together every 19 ns for ever. A net a part reads by
-its own thresholds can float where the part and the net disagree: an open TTL input's 1.2 V is high to the chip but
+its own thresholds can float where the part and the net disagree: an open TTL input's 1.17 V is high to the chip but
 below the loop's generic high, so the net keeps its old low. Such a net is marked `sampled`, as a microcontroller
 pad's floating net is, so the first drive on it reaches the part even when the net's level stays the same.
 Otherwise the latch's first low drive went unheard, and fixed timing held both outputs low
