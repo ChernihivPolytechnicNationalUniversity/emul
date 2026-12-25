@@ -38,6 +38,8 @@ import { ShareDialog } from "@/components/share/ShareDialog"
 import { WhatsNew } from "@/components/whats-new/WhatsNew"
 import { useWhatsNew } from "@/components/whats-new/use-whats-new"
 import { track } from "@/lib/analytics"
+import { reportError, stage, timed } from "@/lib/telemetry/report"
+import { reportFiles } from "@/lib/telemetry/visit"
 import { PART_PARAM, partFromSearch } from "@/lib/part-link"
 
 /** Height of the menu bar; the sidebar is fixed, so it has to be told to start below it. */
@@ -100,11 +102,15 @@ export default function App() {
   const fileInput = React.useRef<HTMLInputElement>(null)
   /** Set while an example that came programmed is on its way to the field: it starts once loaded. */
   const autorun = React.useRef(false)
+  /** The example on its way to the field; anything else is a saved, shared or new project (a demo kept from an earlier visit too). */
+  const comingExample = React.useRef<string | null>(null)
   const onLoad = React.useCallback((doc: Schematic) => {
+    field.current?.cameFrom(comingExample.current ?? "project")
+    comingExample.current = null
     field.current?.load(doc)
     if (!autorun.current) return
     autorun.current = false
-    field.current?.restart()
+    field.current?.restart({ auto: true })
   }, [])
   /**
    * An example as a project: its bench, its boards' sources, and the images prebuilt from them
@@ -113,9 +119,13 @@ export default function App() {
    */
   const benchOf = React.useCallback(async (example: Example) => {
     const { doc, boards, errors } = await exampleBench(example, GRID)
-    for (const e of errors) toast.error("Could not load the example's code", { description: e })
-    const programmed = await programExample(example.id, boards)
+    for (const e of errors) {
+      reportError("example-code", e)
+      toast.error("Could not load the example's code", { description: e })
+    }
+    const programmed = await timed("firmware", example.id, () => programExample(example.id, boards))
     autorun.current = programmed
+    comingExample.current = example.id
     return { name: example.name, doc, programmed, code: example.projects?.[0]?.ref }
   }, [])
   /** What a visit opens when it brings no project of its own: the example a link names, else the showcase. */
@@ -138,6 +148,12 @@ export default function App() {
   const live = useLive(React.useCallback(() => field.current, []))
   const fieldIsShared = useEvent(() => live.room !== null)
   const store = useProjects(onLoad, landing, fieldSettled, fieldIsShared)
+  React.useEffect(() => {
+    if (!store.ready) return
+    stage("bench-ready")
+    const settled = setTimeout(reportFiles, 3000)
+    return () => clearTimeout(settled)
+  }, [store.ready])
   const hosting = live.host ? store.current?.id : undefined
   React.useEffect(() => {
     if (hosting) rememberHostedProject(hosting)
@@ -191,6 +207,7 @@ export default function App() {
       started = await live.start(projects.current?.name ?? "Live bench", doc)
     } catch (e) {
       track("live-start", { ok: false })
+      reportError("live-start", e)
       toast.error("Could not start a live session", { description: (e as Error).message })
       return live.leave()
     }
@@ -337,6 +354,7 @@ export default function App() {
   const loadExample = async (example: Example) => {
     setOpening(true)
     const opened = await benchOf(example).catch((e: unknown) => {
+      reportError("example-open", e)
       toast.error(`Cannot open ${example.name}`, { description: `${(e as Error).message}. Check the connection and try again.` })
       return null
     })
@@ -346,6 +364,7 @@ export default function App() {
     track("example-open", { example: example.id, via: "menu", programmed })
     await projects.create(name, doc)
     autorun.current = false
+    comingExample.current = null
     if (!code) return
     if (!programmed) return field.current?.openCode(code)
     toast(`${example.name} is running`, {

@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/telemetry/report"
 import * as React from "react"
 import { toast } from "sonner"
 import { fileName, originalFile, parseProject, readShare, schematicText, sharedId, thumbnail, type ReadProject } from "@/project/project-store"
@@ -127,6 +128,7 @@ export function announceUpgrade(upgrade: Upgraded, name?: string, saveOriginal?:
 
 export function refuseDocument(name: string, e: unknown, saveOriginal?: () => void) {
   if (e instanceof NewerSchematicError) return void toast.error(`“${name}” was saved by a newer εmul`, { description: "Reload the page to get that version. Nothing in it has been changed.", duration: Infinity })
+  reportError("project-upgrade", e)
   toast.error(`“${name}” could not be brought up to this version of εmul`, {
     description: `${(e as Error)?.message ?? e}. It is left as it was saved.`,
     duration: Infinity,

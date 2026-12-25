@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/telemetry/report"
 import { FieldState as FieldCommit } from "@/schematic/field-state"
 import * as React from "react"
 import { createPortal, flushSync } from "react-dom"
@@ -142,6 +143,7 @@ import { FieldToolbar, ToolHint } from "./FieldToolbar"
 import { TOOLBAR_CLEARANCE } from "./use-viewport"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 import { track } from "@/lib/analytics"
+import { useBenchTelemetry } from "@/lib/telemetry/use-bench-telemetry"
 
 type FieldTool = Exclude<ToolId, "part" | "probe">
 
@@ -174,7 +176,10 @@ export type DotFieldHandle = {
   zoomOut: () => void
   resetView: () => void
   toggleRun: () => void
-  restart: () => void
+  /** `auto` when no one pressed anything: an example that starts by itself. */
+  restart: (how?: { auto: boolean }) => void
+  /** Where the bench came from, for telemetry: an example's id, or "project". */
+  cameFrom: (from: string) => void
   setSpeed: (speed: number) => void
   setTextScale: (scale: number) => void
   togglePinNumbers: () => void
@@ -530,11 +535,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   React.useEffect(() => debug.sync(boards.map((o) => boardFromObject(o, getDef(o.def)?.chip ?? ""))), [debug, boards])
   React.useEffect(() => debug.onRunning(simRunning), [debug, simRunning])
+  const startedByItself = React.useRef(false)
+  const benchFrom = React.useRef("project")
   const wasRunning = React.useRef(false)
   React.useEffect(() => {
     if (simRunning && !wasRunning.current) {
       const chips = [...new Set(boards.map((o) => getDef(o.def)?.chip).filter(Boolean))].sort().join(",")
-      track("sim-start", { chips: chips || "none" })
+      track("sim-start", { chips: chips || "none", auto: startedByItself.current })
     }
     wasRunning.current = simRunning
   }, [simRunning, boards])
@@ -547,6 +554,25 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   // The scope's probes, each watched bus's on its lines and each analyser channel (read against ground, recorded exactly).
   const simProbes = React.useMemo(() => (buses.length || analysers.length ? [...measure.probes, ...analysers.map((c) => c.probe), ...busProbes(buses)] : measure.probes), [measure.probes, buses, analysers])
+  const onSecond = useBenchTelemetry(
+    simRunning,
+    {
+      from: () => benchFrom.current,
+      chips: [...new Set(boards.map((o) => getDef(o.def)?.chip).filter(Boolean))].sort().join(","),
+      parts: docObjects.length,
+      wires: sch.doc.wires.length,
+      speed,
+      scope: scopeOpen,
+      logic: logicOpen,
+      code: codeOpen,
+      defOf: (object) => docObjects.find((o) => o.id === object)?.def,
+    },
+    () => {
+      const auto = startedByItself.current
+      startedByItself.current = false
+      return auto
+    },
+  )
   const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning, {
     speed,
     probes: simProbes,
@@ -561,6 +587,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onUsbLog,
     onDebugStop: (stops) => debug.onStop(stops),
     onRunning: setSimRunning,
+    onSecond,
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
   // Sends waiting for their bus's probes: this runs after the hook has posted the new probes (its
@@ -721,7 +748,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (landed.length) reveal(unionOf(landed.flatMap((o) => [objectRect(o, grid), ...designatorRects(o, grid)])), CLEAR_OF_CONTROLS_PX)
   }
   /** A part's file failed to load (the network dropped): say so, nothing is placed. */
-  const cannotLoad = useEvent((e: unknown) => toast.error("Cannot load the part", { description: `${(e as Error)?.message ?? e}. Check the connection and try again.` }))
+  const cannotLoad = useEvent((e: unknown) => {
+    reportError("part-load", e)
+    toast.error("Cannot load the part", { description: `${(e as Error)?.message ?? e}. Check the connection and try again.` })
+  })
   /** Documents, merges and pastes go in in the order they came, each once its parts have loaded. */
   const queued = React.useRef(0)
   const inTurn = React.useMemo(() => defsQueue((e) => cannotLoad(e)), [cannotLoad])
@@ -1015,7 +1045,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       zoomOut,
       resetView: reset,
       toggleRun: () => setSimRunning((r) => !r),
-      restart: restartBench,
+      restart: (how) => {
+        startedByItself.current = how?.auto === true && !wasRunning.current
+        restartBench()
+      },
+      cameFrom: (from) => (benchFrom.current = from),
       setSpeed,
       setTextScale,
       togglePinNumbers: () => setShowPinNumbers(on => !on),

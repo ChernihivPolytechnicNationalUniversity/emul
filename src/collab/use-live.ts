@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/telemetry/report"
 import * as React from "react"
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import * as Y from "yjs"
@@ -270,7 +271,10 @@ export function useLive(field: () => LiveField | null): Live {
         },
       })),
     unreadable: (count) => toast.warning(`${count} ${count === 1 ? "element" : "elements"} of this session cannot be read`, { description: "What cannot be read is not shown. It stays in the session as it is.", duration: Infinity }),
-    failed: (e) => toast.error("The session's last change could not be shown", { id: "live-failed", description: `${(e as Error)?.message ?? e}. It is kept in the session.` }),
+    failed: (e) => {
+      reportError("live-change", e)
+      toast.error("The session's last change could not be shown", { id: "live-failed", description: `${(e as Error)?.message ?? e}. It is kept in the session.` })
+    },
   })
 
   const connect = (id: string) =>
