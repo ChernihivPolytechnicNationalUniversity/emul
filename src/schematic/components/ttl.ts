@@ -201,7 +201,7 @@ function flipFlop(part: "74ls74" | "74ls76"): ComponentDef {
     return [
       { id: `${n}PRE`, label: `${n}PRE`, y, side: "left", inverted: true, connectorPin: at(`${n}PRE`), note: `Preset, active low and asynchronous: Q goes high; ${sources(iil.pre)}` },
       ...data,
-      { id: `${n}CLK`, y: y + 2, side: "left", inverted: !d, connectorPin: at(`${n}CLK`), note: `Clock, ${edge} edge; at most ${t.fmax / 1e6} MHz; ${sources(iil.clk)}` },
+      { id: `${n}CLK`, y: y + 2, side: "left", connectorPin: at(`${n}CLK`), note: `Clock, ${edge} edge; at most ${t.fmax / 1e6} MHz; ${sources(iil.clk)}` },
       { id: `${n}CLR`, label: `${n}CLR`, y: y + 4, side: "left", inverted: true, connectorPin: at(`${n}CLR`), note: `Clear, active low and asynchronous: Q goes low; ${sources(iil.pre)}` },
       { id: `${n}Q`, y: y + 1, side: "right", connectorPin: at(`${n}Q`), note: OUT_NOTE },
       { id: `${n}QN`, label: `${n}Q`, y: y + 3, side: "right", inverted: true, connectorPin: at(`${n}QN`), note: `Inverted output. ${OUT_NOTE}` },
@@ -240,8 +240,8 @@ function counter(part: "74ls90" | "74ls93"): ComponentDef {
   const t = COUNTER_TIMING[name]
   const height = decade ? 16 : 14
   const list: Pin[] = [
-    { id: "CKA", y: 2, side: "left", inverted: true, connectorPin: 14, note: `Count input of the divide-by-two (QA), falling edge, up to ${t.fmax.a / 1e6} MHz; ${sources(2.4)}; 5.5 V absolute maximum` },
-    { id: "CKB", y: 4, side: "left", inverted: true, connectorPin: 1, note: `Count input of the divide-by-${decade ? "five" : "eight"} (QB–QD), falling edge, up to ${t.fmax.b / 1e6} MHz; wire QA here to count ${decade ? "0–9" : "0–15"}; ${sources(t.ckbLoad * 1e3)}; 5.5 V absolute maximum` },
+    { id: "CKA", y: 2, side: "left", connectorPin: 14, note: `Count input of the divide-by-two (QA), falling edge, up to ${t.fmax.a / 1e6} MHz; ${sources(2.4)}; 5.5 V absolute maximum` },
+    { id: "CKB", y: 4, side: "left", connectorPin: 1, note: `Count input of the divide-by-${decade ? "five" : "eight"} (QB–QD), falling edge, up to ${t.fmax.b / 1e6} MHz; wire QA here to count ${decade ? "0–9" : "0–15"}; ${sources(t.ckbLoad * 1e3)}; 5.5 V absolute maximum` },
     { id: "R01", label: "R0(1)", y: 8, side: "left", connectorPin: 2, note: `Reset to 0 while both R0 inputs are high; an open input reads high; ${sources(0.4)}` },
     { id: "R02", label: "R0(2)", y: 9, side: "left", connectorPin: 3, note: `Reset to 0 while both R0 inputs are high; an open input reads high; ${sources(0.4)}` },
     ...(decade
@@ -292,7 +292,7 @@ export const ls47: ComponentDef = (() => {
     { id: "LT", y: 10, side: "left", inverted: true, connectorPin: 3, note: `Lamp test: low lights every segment while BI/RBO is high; ${sources(0.4)}` },
     { id: "RBI", y: 12, side: "left", inverted: true, connectorPin: 5, note: `Ripple-blanking input: low blanks a 0 and pulls RBO low; ${sources(0.4)}` },
     { id: "BIRBO", label: "BI/RBO", y: 14, side: "left", inverted: true, connectorPin: 4, note: `Wired-AND: pulled low it blanks the display (BI); the chip pulls it low when it blanks a 0 (RBO), 3.2 mA rated; ${sources(1.2)}` },
-    ...Object.entries(SEGMENT_PINS).map(([id, n], k): Pin => ({ id, y: 2 + 2 * k, side: "right", inverted: true, connectorPin: n, note: `Segment ${id}: open collector, low while lit; sinks up to 24 mA, 15 V off` })),
+    ...Object.entries(SEGMENT_PINS).map(([id, n], k): Pin => ({ id, y: 2 + 2 * k, side: "right", connectorPin: n, note: `Segment ${id}: open collector, low while lit; sinks up to 24 mA, 15 V off` })),
   ]
   const symbol = icSymbol({ width: W, height: DECODER_H, title: "74LS47", subtitle: "BCD to 7-segment", pins: pins("74LS47", "PDIP-16", DECODER_H, list, 16, 8) })
   const model: ModelElement[] = [

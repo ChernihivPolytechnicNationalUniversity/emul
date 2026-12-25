@@ -7,7 +7,7 @@ import { getDef } from "@/schematic/registry"
 import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { LsCounter, LsGates, SEGMENTS, type TtlSnapshot } from "@/sim/ttl"
-import { MOTOROLA_BARS, TTL_SHEETS } from "../data/ttl-sheets"
+import { TTL_SHEETS } from "../data/ttl-sheets"
 import { each, GND, inputsOf, NS, outputsOf, ttlBench, US, VCC, type End, type Pulse } from "../lib/ttl-bench"
 import { DELAY_PATHS, delayRigs, FIRST_EDGE, GATES, HIGH, ICC_ENDS, LIGHT, LOW, words } from "../lib/ttl-rigs"
 
@@ -24,9 +24,8 @@ describe("74LS packages and datasheet cards", () => {
     const sheet = TTL_SHEETS[def]
     const { pins, info, datasheet } = getDef(def)!
     const printed = words(sheet.pinout.pins).map((name, k) => ({ number: k + 1, name: name.replace(/^\//, ""), bar: name.startsWith("/") }))
-    const motorola = words(MOTOROLA_BARS[def] ?? "")
     const drawn = pins.map((p) => ({ number: p.connectorPin!, name: p.label || p.id, bar: !!p.inverted })).sort((a, b) => a.number - b.number)
-    expect(drawn, `${sheet.sheet} p${sheet.pinout.page}`).toEqual(printed.filter((p) => p.name !== "NC").map((p) => ({ ...p, bar: p.bar || motorola.includes(p.name) })))
+    expect(drawn, `${sheet.sheet} p${sheet.pinout.page}`).toEqual(printed.filter((p) => p.name !== "NC"))
     const [body, unconnected = ""] = String(info!.Package).split(" (")
     expect.soft(body).toBe(`PDIP-${printed.length}`)
     expect.soft([...unconnected.matchAll(/\d+/g)].map(Number), "NC pins named with the package").toEqual(printed.filter((p) => p.name === "NC").map((p) => p.number))

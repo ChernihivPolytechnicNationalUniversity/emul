@@ -203,5 +203,3 @@ export const TTL_SHEETS: Record<string, TtlSheet> = {
     delays: { page: 11, paths: [{ from: "A", to: "a b c d e f g", plh: [null, 100], phl: [null, 100] }, { from: "RBI", to: "a b c d e f", plh: [null, 100], phl: [null, 100] }] },
   },
 }
-
-export const MOTOROLA_BARS: Record<string, string> = { "74ls76": "1CLK 2CLK", "74ls90": "CKA CKB", "74ls93": "CKA CKB", "74ls47": "a b c d e f g" }
