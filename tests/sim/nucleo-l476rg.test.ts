@@ -16,6 +16,7 @@ import { FIRMWARE } from "../lib/firmware"
 import { registerScript, type RegisterWrite } from "../lib/register-script"
 
 type Board = Part<"nucleo-l476rg">
+type BoardPin = Parameters<Board["pin"]>[0]
 type States = Record<string, PartState>
 
 const off = { on: false }
@@ -80,14 +81,14 @@ function outputs(isHigh: (pin: string) => boolean, inputs: readonly string[]): B
   ])])
 }
 
-const wirable = nucleoL476rg.pins.filter(({ kind }) => kind !== "nc")
+const wirable = nucleoL476rg.pins.filter(({ kind }) => kind !== "nc").map(({ id }) => id as BoardPin)
 
 function pinsReachedBy(props: Record<string, string> = {}, inputs: readonly string[] = ["PA3"]): Map<string, string> {
   const codes = new Map<string, number>()
   for (let bit = 0; bit < 6; bit++) {
     const { volts, failures } = onBench({ props, firmware: outputs((pin) => !!((IO_PINS.indexOf(pin) + 1) >> bit & 1), inputs) }, (c, board) => {
       const ground = c.ground(60, 90)
-      wirable.forEach(({ id }, i) => {
+      wirable.forEach((id, i) => {
         const probe = c.part("resistor", { ref: `R${i + 1}`, at: [60 + 6 * (i % 10), 4 * Math.floor(i / 10)], props: { value: "1M" } })
         c.wire(board.pin(id), probe.pin("1"))
         c.wire(probe.pin("2"), ground)
@@ -95,7 +96,7 @@ function pinsReachedBy(props: Record<string, string> = {}, inputs: readonly stri
       return {}
     })
     expect(failures, `bit ${bit}`).toEqual([])
-    for (const { id } of wirable) codes.set(id, (codes.get(id) ?? 0) | (volts(id) > 1.65 ? 1 << bit : 0))
+    for (const id of wirable) codes.set(id, (codes.get(id) ?? 0) | (volts(id) > 1.65 ? 1 << bit : 0))
   }
   return new Map([...codes].flatMap(([id, code]) => (IO_PINS[code - 1] ? [[id, IO_PINS[code - 1]]] : [])))
 }
@@ -135,7 +136,7 @@ const D4_DROP = 0.24
 const LD1117_DROPOUT = 1
 
 type Rails = Partial<Record<"U5V" | "E5V" | "+5V" | "+3.3V" | "VDD" | "VBAT" | "AVDD", number>>
-type PowerCase = { name: string; props?: Record<string, string>; states?: States; feed?: [pin: string, volts: number]; rails: Rails; LD3: boolean }
+type PowerCase = { name: string; props?: Record<string, string>; states?: States; feed?: [pin: BoardPin, volts: number]; rails: Rails; LD3: boolean }
 const onUsb: Rails = { U5V: 5, E5V: 0, "+5V": 5, "+3.3V": 3.3, VDD: 3.3, VBAT: 3.3, AVDD: 3.3 }
 const fromOutside = { USB: off, JP5: off }
 const powerCases: PowerCase[] = [
@@ -158,7 +159,7 @@ const toleranceOf = (volts: number) => (volts === 0 ? 0.5 : 0.1)
 describe("the power tree of the Nucleo-L476RG (UM1724 Rev 17 §7.5–7.8, MB1136 C-05 schematic)", () => {
   it.each(powerCases)("$name", ({ props, states, feed, rails, LD3 }) => {
     const { volts, lit, failures } = onBench({ props, states, ms: SETTLED_MS }, (c, board) => {
-      if (feed) c.wire(c.supply(-4, 10, feed[1]), board.pin(feed[0]), [{ y: board.pin(feed[0]) ? c.cell(board.pin(feed[0]))[1] : 0 }])
+      if (feed) c.wire(c.supply(-4, 10, feed[1]), board.pin(feed[0]), [{ y: c.cell(board.pin(feed[0]))[1] }])
       return {}
     })
     for (const [rail, want] of Object.entries(rails)) for (const pin of railPins(rail)) expect.soft(volts(pin), `${rail} on ${pin}`).toBeNear(want, toleranceOf(want))
