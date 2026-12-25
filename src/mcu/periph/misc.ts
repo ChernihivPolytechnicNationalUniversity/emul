@@ -113,6 +113,9 @@ export class Pwr extends RegBlock {
   backupRegulatorOn(): boolean {
     return (this.regs[1] & CSR_BRE) !== 0
   }
+  resetBackupRegulator() {
+    if (this.map !== "l4") this.regs[1] &= ~(CSR_BRE | CSR_BRR)
+  }
 
   setVdd(volts: number) {
     this.vdd = volts

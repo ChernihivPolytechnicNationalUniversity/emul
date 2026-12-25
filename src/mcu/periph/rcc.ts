@@ -34,6 +34,7 @@ const CR_HSEBYP = 1 << 18
 const BDCR_LSEON = 1 << 0
 const BDCR_LSERDY = 1 << 1
 const BDCR_LSEBYP = 1 << 2
+const BDCR_BDRST = 1 << 16
 const CR_PLLON = 1 << 24
 const CR_PLLRDY = 1 << 25
 const CR_PLLI2SON = 1 << 26
@@ -167,6 +168,9 @@ export class Rcc extends RegBlock {
 
   /** Set before a reset: a power-on clears the backup domain (BDCR), a system reset keeps it. */
   powerOn = true
+  resetKind: "power" | "standby" | "system" = "power"
+  backupDomainWritable: () => boolean = () => true
+  onBackupDomainReset: () => void = () => {}
 
   /** The oscillator pins as the circuit populates them (null: nothing there). */
   hse: ClockSource | null = BENCH_HSE
@@ -175,7 +179,7 @@ export class Rcc extends RegBlock {
   now: () => number = () => 0
   /** When HSEON / LSEON were last set, for the start-up delay. */
   protected hseOnAt = 0
-  private lseOnAt = 0
+  protected lseOnAt = 0
 
   reset() {
     const bdcr = this.regs ? this.regs[this.bdcrIndex] : 0
@@ -207,7 +211,7 @@ export class Rcc extends RegBlock {
     return this.refreshLse() & BDCR_LSERDY ? this.lse!.hz : 0
   }
   /** Bring HSERDY up to date with the source and the start-up delay; returns CR. */
-  private refreshHse(): number {
+  protected refreshHse(): number {
     const cr = this.regs[0]
     const src = this.hseSource(cr)
     const ready = (cr & CR_HSEON) !== 0 && src !== null && this.now() >= this.hseOnAt + src.startup
@@ -218,7 +222,7 @@ export class Rcc extends RegBlock {
     }
     return this.regs[0]
   }
-  private refreshLse(): number {
+  protected refreshLse(): number {
     const i = this.bdcrIndex
     const bdcr = this.regs[i]
     const src = this.lseSource(bdcr)
@@ -229,6 +233,20 @@ export class Rcc extends RegBlock {
       this.bump()
     }
     return this.regs[i]
+  }
+  secondsUntilOscillatorReady(): number {
+    const cr = this.regs[0]
+    const bdcr = this.regs[this.bdcrIndex]
+    const hse = cr & CR_HSEON && !(cr & CR_HSERDY) ? this.hseSource(cr) : null
+    const lse = bdcr & BDCR_LSEON && !(bdcr & BDCR_LSERDY) ? this.lseSource(bdcr) : null
+    const readyAt = Math.min(hse ? this.hseOnAt + hse.startup : Infinity, lse ? this.lseOnAt + lse.startup : Infinity)
+    return Math.max(0, readyAt - this.now())
+  }
+  clockProblems(): string[] {
+    return [this.hseProblem(), this.lseProblem()].filter((problem) => problem !== null)
+  }
+  flagReset(flags: number) {
+    this.set("CSR", (this.get("CSR") & 0x00ffffff) | flags)
   }
   /** Why HSE is not ready while firmware has it on: for the inspector. Null when it is fine. */
   hseProblem(): string | null {
@@ -298,7 +316,7 @@ export class Rcc extends RegBlock {
     return value
   }
 
-  protected onWrite(d: RegDef, next: number, old: number): number | void {
+  protected onWrite(d: RegDef, next: number, old: number, _written: number): number | void {
     switch (d.name) {
       case "CR": {
         // Internal ready flags track the enable bits; the PLL locks at once (its source must
@@ -362,9 +380,13 @@ export class Rcc extends RegBlock {
         // LSE starts its crystal when switched on (`refreshLse` brings LSERDY); BDRST clears
         // the domain (and reads back until cleared).
         let v = next & ~BDCR_LSERDY
+        if (!this.backupDomainWritable()) v &= ~BDCR_BDRST
         if (v & BDCR_LSEON && !(old & BDCR_LSEON)) this.lseOnAt = this.now()
         if (v & BDCR_LSEON) v |= old & BDCR_LSERDY
-        if (v & (1 << 16)) v &= 1 << 16
+        if (v & BDCR_BDRST) {
+          v = BDCR_BDRST
+          if (!(old & BDCR_BDRST)) this.onBackupDomainReset()
+        }
         if (v !== old) this.bump()
         this.regs[this.bdcrIndex] = v >>> 0
         return this.refreshLse()

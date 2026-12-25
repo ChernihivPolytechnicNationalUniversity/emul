@@ -17,6 +17,26 @@ const hex = (v: number) => `0x${(v >>> 0).toString(16).padStart(8, "0")}`
 type Register = { name: string; at: number; reset: number; keeps?: number; page: number }
 
 const REGISTERS: Record<string, Register[]> = {
+  RCC: [
+    { name: "CR", at: RCC, reset: 0x00000063, page: 224 },
+    { name: "ICSCR", at: RCC + 0x04, reset: 0x10000000, keeps: 0x1f00ff00, page: 227 },
+    { name: "CFGR", at: RCC + 0x08, reset: 0, page: 228 },
+    { name: "PLLCFGR", at: RCC + 0x0c, reset: 0x1000, keeps: 0x07737f73, page: 230 },
+    { name: "PLLSAI1CFGR", at: RCC + 0x10, reset: 0x1000, keeps: 0x07737f00, page: 233 },
+    { name: "PLLSAI2CFGR", at: RCC + 0x14, reset: 0x1000, keeps: 0x07037f00, page: 236 },
+    { name: "CIER", at: RCC + 0x18, reset: 0, keeps: 0x2ff, page: 238 },
+    { name: "CIFR", at: RCC + 0x1c, reset: 0, keeps: 0, page: 239 },
+    { name: "CICR", at: RCC + 0x20, reset: 0, keeps: 0, page: 240 },
+    { name: "AHB1SMENR", at: RCC + 0x68, reset: 0x00011303, keeps: 0x00011303, page: 260 },
+    { name: "AHB2SMENR", at: RCC + 0x6c, reset: 0x000532ff, page: 261 },
+    { name: "AHB3SMENR", at: RCC + 0x70, reset: 0x00000101, keeps: 0x00000101, page: 263 },
+    { name: "APB1SMENR1", at: RCC + 0x78, reset: 0xf2feca3f, keeps: 0xf2feca3f, page: 264 },
+    { name: "APB1SMENR2", at: RCC + 0x7c, reset: 0x00000025, keeps: 0x00000025, page: 267 },
+    { name: "APB2SMENR", at: RCC + 0x80, reset: 0x01677c01, keeps: 0x01677c01, page: 269 },
+    { name: "CCIPR", at: RCC + 0x88, reset: 0, keeps: ALL, page: 270 },
+    { name: "BDCR", at: RCC + 0x90, reset: 0, page: 273 },
+    { name: "CSR", at: RCC + 0x94, reset: 0x0c000600, page: 275 },
+  ],
   GPIO: [
     { name: "GPIOA_MODER", at: GPIO, reset: 0xabffffff, keeps: ALL, page: 306 },
     { name: "GPIOB_MODER", at: GPIO + 0x400, reset: 0xfffffebf, keeps: ALL, page: 306 },
@@ -82,6 +102,30 @@ describe("STM32L476RG registers, RM0351 Rev 11", () => {
         expect.soft(hex(written.read(at)), `${block} ${name} after writing all ones, p. ${page}`).toBe(hex(keeps))
       }
     })
+  }
+})
+
+it("RCC bus reset and enable registers: reset values and implemented bits, RM0351 Rev 11 pp. 242-260", () => {
+  const BUSES: Register[] = [
+    { name: "AHB1RSTR", at: RCC + 0x28, reset: 0, keeps: 0x00011103, page: 242 },
+    { name: "AHB2RSTR", at: RCC + 0x2c, reset: 0, keeps: 0x000430ff, page: 243 },
+    { name: "AHB3RSTR", at: RCC + 0x30, reset: 0, keeps: 0x00000101, page: 245 },
+    { name: "APB1RSTR1", at: RCC + 0x38, reset: 0, keeps: 0xf2fec23f, page: 246 },
+    { name: "APB1RSTR2", at: RCC + 0x3c, reset: 0, keeps: 0x00000025, page: 248 },
+    { name: "APB2RSTR", at: RCC + 0x40, reset: 0, keeps: 0x01677c01, page: 249 },
+    { name: "AHB1ENR", at: RCC + 0x48, reset: 0x100, keeps: 0x00011103, page: 250 },
+    { name: "AHB2ENR", at: RCC + 0x4c, reset: 0, keeps: 0x000430ff, page: 252 },
+    { name: "AHB3ENR", at: RCC + 0x50, reset: 0, keeps: 0x00000101, page: 253 },
+    { name: "APB1ENR1", at: RCC + 0x58, reset: 0, keeps: 0xf2feca3f, page: 254 },
+    { name: "APB1ENR2", at: RCC + 0x5c, reset: 0, keeps: 0x00000025, page: 257 },
+    { name: "APB2ENR", at: RCC + 0x60, reset: 0, keeps: 0x01677c81, page: 259 },
+  ]
+  const chip = l476()
+  for (const { name, at, reset, keeps, page } of BUSES) {
+    expect.soft(hex(chip.read(at)), `${name} after reset, p. ${page}`).toBe(hex(reset))
+    chip.write(at, ALL)
+    expect.soft(hex(chip.read(at)), `${name} after writing all ones, p. ${page}`).toBe(hex(keeps!))
+    chip.write(at, 0)
   }
 })
 

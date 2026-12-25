@@ -173,6 +173,7 @@ export class Stm32 {
   readonly usbHost: UsbHost
   /** Keeps the core and the host on the schedule: the host's next transaction, the core's suspend and SOF timers. */
   private readonly usbLink: Clocked
+  private oscillators: Clocked | null = null
   /** Why the core last reset, for RCC's CSR flags. */
   private resetCause: ResetCause = "por"
   /** Resets since the firmware was loaded, other than power-on, and the last one's cause. */
@@ -334,6 +335,8 @@ export class Stm32 {
     bus.attach(this.pwr)
     this.pwr.onUnsupported = (what) => this.unmodelled.feature(what)
     this.rcc.onUnsupported = (what) => this.unmodelled.feature(what)
+    this.rcc.backupDomainWritable = () => this.pwr.backupDomainWritable()
+    this.rcc.onBackupDomainReset = () => this.resetBackupDomain()
     this.pwr.onPvdOutput = (vddBelow) => this.exti.edge(PVD_EXTI_LINE, vddBelow)
     this.bkpsram = chip.backupSram ? new BackupSram(chip.backupSram.base, chip.backupSram.size) : null
     if (this.bkpsram) {
@@ -629,7 +632,10 @@ export class Stm32 {
     this.rtc.onExti = (source) => this.exti.event(rtcExti[source])
     this.rtc.clockHz = () => this.rcc.rtcHz()
     bus.attach(this.rtc)
-    if (this.rcc instanceof L4Rcc) this.connectL4Gates(this.rcc)
+    if (this.rcc instanceof L4Rcc) {
+      this.connectL4Clocks(this.rcc)
+      this.connectL4Gates(this.rcc)
+    }
     this.cpu.onEvent = () => {
       for (const c of this.synced.keys()) this.sync(c)
       if (this.padQueue.length) this.drainPadQueue()
@@ -936,6 +942,26 @@ export class Stm32 {
   }
 
   /** RM0351 RCC enable/reset pairs. APB timers already track their gates via onApbChange. */
+  private resetBackupDomain() {
+    const { powerOn } = this.rtc
+    this.rtc.powerOn = true
+    this.rtc.reset()
+    this.rtc.powerOn = powerOn
+    this.pwr.resetBackupRegulator()
+  }
+
+  private connectL4Clocks(rcc: L4Rcc) {
+    rcc.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+    rcc.watchdogNeedsLsi = () => this.iwdg.running
+    this.oscillators = {
+      tick: () => rcc.settle(),
+      cyclesUntilEvent: () => {
+        const seconds = rcc.secondsUntilOscillatorReady()
+        return seconds === Infinity ? Infinity : Math.max(1, Math.ceil(seconds * rcc.clocks().hclk))
+      },
+    }
+  }
+
   private connectL4Gates(rcc: L4Rcc) {
     // Keep the internal state of a paused shifter. The AHB/APB reset bits,
     // unlike the enable bits, discard a transfer in progress.
@@ -968,6 +994,7 @@ export class Stm32 {
     add(this.wwdg, 0x58, 11)
     add(this.crc, 0x48, 12)
     add(this.syscfg, 0x60, 0)
+    add(this.pwr, 0x58, 28)
     const adc = this.adcBlock
     if (!(adc instanceof L4AdcBlock)) return
     adc.clocked = () => rcc.gate(0x4c, 13)
@@ -1030,7 +1057,7 @@ export class Stm32 {
     this.refreshLptimClock()
     for (const c of [...this.synced.keys()]) {
       this.sync(c)
-      if (c === this.rtc || c === this.iwdg || (c instanceof Lptim && !standby)) continue
+      if (c === this.rtc || c === this.iwdg || c === this.oscillators || (c instanceof Lptim && !standby)) continue
       this.frozen.add(c)
       this.synced.delete(c)
     }
@@ -1084,7 +1111,7 @@ export class Stm32 {
   /** The system clock source and its rate, plus what is wrong with HSE/LSE if firmware waits on one. */
   clockStatus(): ClockStatus {
     const c = this.clocks
-    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems: [this.rcc.hseProblem(), this.rcc.lseProblem()].filter((p): p is string => p !== null) }
+    return { source: c.source, pllSource: this.rcc.pllSource(), sysclk: c.sysclk, hse: this.rcc.hse, lse: this.rcc.lse, problems: this.rcc.clockProblems() }
   }
 
   get porThreshold() {
@@ -1279,6 +1306,7 @@ export class Stm32 {
     // VDD back with VBAT still up: everything restarts but the backup domain stays as it was.
     this.rcc.powerOn = this.rtc.powerOn = cause === "por" && !opts.backup
     const vddCameUp = cause === "por" && !opts.supplyKept
+    this.rcc.resetKind = cause === "standby" ? "standby" : vddCameUp ? "power" : "system"
     this.pwr.powerOn = vddCameUp
     this.pwr.backupDomainReset = cause === "por" && !opts.backup
     if (cause === "por") {
@@ -1299,7 +1327,7 @@ export class Stm32 {
     if (cause === "standby") this.pwr.flagStandbyExit(this.standbyWakePin)
     else {
       const flag = vddCameUp ? (1 << 27) | (1 << 25) : cause === "por" ? 0 : cause === "iwdg" ? 1 << 29 : cause === "wwdg" ? 1 << 30 : 1 << 28
-      this.rcc.set("CSR", ((this.rcc.get("CSR") & 0x00ffffff) | (1 << 26) | flag) >>> 0)
+      this.rcc.flagReset((1 << 26) | flag)
     }
     this.synced.clear()
     this.frozen.clear()
@@ -1334,6 +1362,7 @@ export class Stm32 {
     this.cpu.dbg?.onReset()
     // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.
     this.synced.set(this.usbLink, this.cpu.cycles)
+    if (this.oscillators) this.synced.set(this.oscillators, this.cpu.cycles)
     // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
     // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
     // power cycle. The host looks at the line itself, whatever the core last told it.
@@ -1387,6 +1416,7 @@ export class Stm32 {
       this.rtc.refreshClock()
       this.refreshLptimClock(c.hclk)
       this.ltdc.setClock(c.hclk)
+      if (this.oscillators) this.schedule()
     }
     return this.clocksCache
   }

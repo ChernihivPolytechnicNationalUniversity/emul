@@ -251,13 +251,14 @@ describe("STM32L476 clocks, buses and flash", () => {
 
   it("starts LPTIM1 and the RTC from LSI and reads the standby wakeup flags", () => {
     const { m, write, read } = chip()
+    const pwr = 0x40007000
+    write(APB1, (1 << 31) | (1 << 28))
+    write(pwr, 1 << 8)
     write(RCC + 0x94, 1)
     write(RCC + 0x90, (1 << 15) | (2 << 8))
     write(RCC + 0x88, 1 << 18)
-    write(APB1, 1 << 31)
     expect(m.rcc.lptimClock(true).hz).toBe(32000)
     expect(m.rcc.rtcHz()).toBe(32000)
-    const pwr = 0x40007000
     write(pwr, 3)
     write(pwr + 8, 2)
     write(pwr + 12, 2)
