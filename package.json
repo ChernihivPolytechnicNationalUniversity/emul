@@ -25,6 +25,7 @@
     "test:storybook:docs": "pnpm build-storybook && vitest run --project storybook-docs",
     "test:storage": "vitest run --project storage",
     "test:field": "vitest run --project field",
+    "test:app": "vite build && vitest run --project app",
     "test:visual": "node scripts/visual.ts",
     "test:visual:update": "node scripts/visual.ts --update",
     "catalogue": "tsx --tsconfig tsconfig.app.json scripts/catalogue.ts",
