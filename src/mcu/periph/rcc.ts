@@ -7,7 +7,7 @@
  * crystal. The clock tree is evaluated from the registers so SysTick, timers and the UARTs
  * see the right rates.
  */
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef } from "./regblock"
 import type { LptimProfile } from "../chip"
 
 export const RCC_BASE = 0x40023800
@@ -34,6 +34,7 @@ const CR_HSEBYP = 1 << 18
 const BDCR_LSEON = 1 << 0
 const BDCR_LSERDY = 1 << 1
 const BDCR_LSEBYP = 1 << 2
+const BDCR_RTCSEL = 3 << 8
 const BDCR_BDRST = 1 << 16
 const CR_PLLON = 1 << 24
 const CR_PLLRDY = 1 << 25
@@ -379,8 +380,9 @@ export class Rcc extends RegBlock {
       case "BDCR": {
         // LSE starts its crystal when switched on (`refreshLse` brings LSERDY); BDRST clears
         // the domain (and reads back until cleared).
+        if (!this.backupDomainWritable()) return old
         let v = next & ~BDCR_LSERDY
-        if (!this.backupDomainWritable()) v &= ~BDCR_BDRST
+        if (old & BDCR_RTCSEL) v = keepBits(v, old, BDCR_RTCSEL)
         if (v & BDCR_LSEON && !(old & BDCR_LSEON)) this.lseOnAt = this.now()
         if (v & BDCR_LSEON) v |= old & BDCR_LSERDY
         if (v & BDCR_BDRST) {

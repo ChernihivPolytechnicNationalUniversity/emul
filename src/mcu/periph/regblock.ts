@@ -14,6 +14,8 @@ export type RegDef = {
   w1c?: number
 }
 
+export const keepBits = (next: number, old: number, bits: number) => (next & ~bits) | (old & bits)
+
 export type AccessLog = { offset: number; name: string; value: number; write: boolean; cycles: number }
 
 export abstract class RegBlock extends WordPeripheral {

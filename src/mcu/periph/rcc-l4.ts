@@ -1,6 +1,6 @@
 import type { LptimProfile } from "../chip"
 import { HSI_HZ, LSI_HZ, Rcc, type ClockTree } from "./rcc"
-import type { RegDef } from "./regblock"
+import { keepBits, type RegDef } from "./regblock"
 
 const smenr = (name: string, offset: number, implemented: number, reset = implemented): RegDef => ({ name, offset, reset, rw: implemented })
 
@@ -103,7 +103,6 @@ const MSI_LSE_MULTIPLES = [3, 6, 12, 24, 31, 61, 122, 244, 488, 732, 977, 1465]
 const MSISRANGE_MIN = 4
 const MSISRANGE_MAX = 7
 
-const keep = (next: number, old: number, bits: number) => (next & ~bits) | (old & bits)
 
 export class L4Rcc extends Rcc {
   onGate: (bank: number, changed: number, asserted: number) => void = () => {}
@@ -126,8 +125,8 @@ export class L4Rcc extends Rcc {
     super.reset()
     if (this.resetKind !== undefined && this.resetKind !== "power") {
       this.regs[CR] |= cr & CR_HSEBYP
-      if (this.resetKind === "standby") this.regs[CSR] = keep(this.regs[CSR], csr, CSR_MSISRANGE)
-      else this.regs[CSR] = keep(this.regs[CSR], csr, CSR_RESET_FLAGS)
+      if (this.resetKind === "standby") this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_MSISRANGE)
+      else this.regs[CSR] = keepBits(this.regs[CSR], csr, CSR_RESET_FLAGS)
     }
     this.wasReady = this.readyInterruptBits()
   }
@@ -348,9 +347,9 @@ export class L4Rcc extends Rcc {
 
   private acceptCr(next: number, old: number) {
     let cr = next | (old & (CR_MSIRGSEL | CR_CSSON)) | this.drivingSystemClock()
-    if (old & CLOCKS.HSE.on) cr = keep(cr, old, CR_HSEBYP)
-    if ((cr & CR_MSIRANGE) >>> 4 >= MSI_RANGES_HZ.length) cr = keep(cr, old, CR_MSIRANGE)
-    if (!(this.refreshLse() & BDCR_LSERDY)) cr = keep(cr, old, CR_MSIPLLEN)
+    if (old & CLOCKS.HSE.on) cr = keepBits(cr, old, CR_HSEBYP)
+    if ((cr & CR_MSIRANGE) >>> 4 >= MSI_RANGES_HZ.length) cr = keepBits(cr, old, CR_MSIRANGE)
+    if (!(this.refreshLse() & BDCR_LSERDY)) cr = keepBits(cr, old, CR_MSIPLLEN)
     if (cr & ~old & CLOCKS.HSE.on) this.hseOnAt = this.now()
     if (cr & ~old & CR_CSSON) this.onUnsupported("clock security system on the HSE (RCC_CR.CSSON)")
     if (cr & ~old & CR_HSIKERON) this.onUnsupported("HSI16 kept on in Stop (RCC_CR.HSIKERON)")
@@ -368,17 +367,17 @@ export class L4Rcc extends Rcc {
     const cr = this.regs[CR]
     const drivesSystemClock = pll.name === "PLL" && ((this.regs[CFGR] >>> 2) & 3) === SYSTEM_CLOCKS.indexOf("PLL")
     let config = next
-    if (cr & ANY_PLL_ON) config = keep(config, old, PLL_INPUT_BITS)
-    if (cr & pll.on) config = keep(config, old, PLL_DIVIDER_BITS)
-    if (drivesSystemClock) config = keep(config, old, PLLREN)
+    if (cr & ANY_PLL_ON) config = keepBits(config, old, PLL_INPUT_BITS)
+    if (cr & pll.on) config = keepBits(config, old, PLL_DIVIDER_BITS)
+    if (drivesSystemClock) config = keepBits(config, old, PLLREN)
     return config
   }
 
   private acceptBdcr(next: number, old: number) {
     if (!this.backupDomainWritable()) return old
     let bdcr = next | (old & BDCR_LSECSSON)
-    if (old & BDCR_RTCSEL) bdcr = keep(bdcr, old, BDCR_RTCSEL)
-    if (old & BDCR_LSEON && (bdcr & BDCR_LSEDRV) > (old & BDCR_LSEDRV)) bdcr = keep(bdcr, old, BDCR_LSEDRV)
+    if (old & BDCR_RTCSEL) bdcr = keepBits(bdcr, old, BDCR_RTCSEL)
+    if (old & BDCR_LSEON && (bdcr & BDCR_LSEDRV) > (old & BDCR_LSEDRV)) bdcr = keepBits(bdcr, old, BDCR_LSEDRV)
     if (bdcr & BDCR_BDRST) bdcr &= BDCR_BDRST | BDCR_LSCOSEL | BDCR_LSCOEN
     const turnedOn = bdcr & ~old
     if (turnedOn & BDCR_BDRST) this.onBackupDomainReset()
@@ -392,7 +391,7 @@ export class L4Rcc extends Rcc {
   private acceptCsr(next: number, old: number) {
     const range = (next & CSR_MSISRANGE) >>> 8
     const rangeAllowed = (this.regs[CR] & CR_MSIRGSEL) !== 0 && range >= MSISRANGE_MIN && range <= MSISRANGE_MAX
-    const csr = rangeAllowed ? next : keep(next, old, CSR_MSISRANGE)
+    const csr = rangeAllowed ? next : keepBits(next, old, CSR_MSISRANGE)
     return next & CSR_RMVF ? csr & ~CSR_RESET_FLAGS : csr
   }
 

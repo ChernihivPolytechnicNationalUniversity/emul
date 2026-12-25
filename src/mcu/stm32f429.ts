@@ -279,7 +279,7 @@ export class Stm32 {
     this.syscfg = l4 ? new L4Syscfg() : new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
     this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7")
-    this.rtc = new Rtc(chip.rtcBackupRegisters)
+    this.rtc = new Rtc(chip.rtcBackupRegisters, l4 ? "l4" : chip.line === "f7" ? "f7" : "f4")
     this.lptim = chip.lptim ? new Lptim(chip.lptim) : null
     this.lowPowerTimers = this.lptim ? [this.lptim] : []
     if (chip.lptim2) this.lowPowerTimers.push(new Lptim(chip.lptim2, "LPTIM2"))
@@ -327,7 +327,7 @@ export class Stm32 {
     this.installFactoryBytes()
     this.rcc.now = () => this.now
     this.rcc.onChange = () => {
-      for (const timer of this.lowPowerTimers) this.sync(timer)
+      for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
       this.clockDirty = true
       this.cpu.stop = true
     }
@@ -629,8 +629,10 @@ export class Stm32 {
     this.rtc.reschedule = () => this.schedule()
     this.rtc.onActive = (on) => this.setActive(this.rtc, on)
     this.rtc.onUnsupported = (what) => this.unmodelled.feature(what)
-    this.rtc.onExti = (source) => this.exti.event(rtcExti[source])
+    this.rtc.onLine = (line, level) => this.exti.edge(rtcExti[line], level)
     this.rtc.clockHz = () => this.rcc.rtcHz()
+    this.rtc.backupDomainWritable = () => this.pwr.backupDomainWritable()
+    this.rtc.shadowRegistersClocked = () => this.lowPower === null
     bus.attach(this.rtc)
     if (this.rcc instanceof L4Rcc) {
       this.connectL4Clocks(this.rcc)
@@ -941,12 +943,8 @@ export class Stm32 {
     view.setUint16(0x42, 0xe7fd, true) // b.n back to the wfi
   }
 
-  /** RM0351 RCC enable/reset pairs. APB timers already track their gates via onApbChange. */
   private resetBackupDomain() {
-    const { powerOn } = this.rtc
-    this.rtc.powerOn = true
-    this.rtc.reset()
-    this.rtc.powerOn = powerOn
+    this.rtc.resetBackupDomain()
     this.pwr.resetBackupRegulator()
   }
 
@@ -962,6 +960,7 @@ export class Stm32 {
     }
   }
 
+  /** RM0351 RCC enable/reset pairs. APB timers already track their gates via onApbChange. */
   private connectL4Gates(rcc: L4Rcc) {
     // Keep the internal state of a paused shifter. The AHB/APB reset bits,
     // unlike the enable bits, discard a transfer in progress.
@@ -1052,7 +1051,7 @@ export class Stm32 {
       this.requestReset("system")
       return
     }
-    for (const timer of this.lowPowerTimers) this.sync(timer)
+    for (const c of [...this.lowPowerTimers, this.rtc]) this.sync(c)
     this.lowPower = standby ? "standby" : "stop"
     this.refreshLptimClock()
     for (const c of [...this.synced.keys()]) {
@@ -1073,6 +1072,7 @@ export class Stm32 {
   /** A wake-up event ended a Stop: the regulator and HSI take their time, then the clocks resume. */
   private leaveDeepSleep() {
     if (!this.lowPower) return
+    this.sync(this.rtc)
     const kind = this.lowPower === "standby" ? "standby" : this.pwr.stopKind()
     this.cpu.cycles += Math.round((this.chip.electrical.wakeup[kind] ?? this.chip.electrical.wakeup.stopLp) * this.sliceHz)
     for (const c of this.frozen) this.synced.set(c, this.cpu.cycles)
@@ -1302,6 +1302,7 @@ export class Stm32 {
   }
 
   reset(cause: ResetCause = "por", opts: { backup?: boolean; supplyKept?: boolean } = {}) {
+    this.sync(this.rtc)
     const backupSramKept = this.backupSramSurvives(cause, opts)
     // VDD back with VBAT still up: everything restarts but the backup domain stays as it was.
     this.rcc.powerOn = this.rtc.powerOn = cause === "por" && !opts.backup
@@ -1362,6 +1363,7 @@ export class Stm32 {
     this.cpu.dbg?.onReset()
     // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.
     this.synced.set(this.usbLink, this.cpu.cycles)
+    if (this.rtc.running) this.synced.set(this.rtc, this.cpu.cycles)
     if (this.oscillators) this.synced.set(this.oscillators, this.cpu.cycles)
     // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
     // only when it changes, and a board's RTS or DISC pull-up can hold D+ at the same level through the
