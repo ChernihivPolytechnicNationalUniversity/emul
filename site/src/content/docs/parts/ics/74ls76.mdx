@@ -1,0 +1,123 @@
+---
+title: "74LS76"
+description: "74LS76 dual J-K flip-flop in εmul: hold, set, reset and toggle on the falling edge, a ripple counter, LS-TTL levels and limits."
+part: 74ls76
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls76" />
+
+The 74LS76 holds two independent J-K flip-flops. Each one stores a single bit, and the levels at J and K decide what the next falling edge of the clock does with it: keep it, set it to 1, set it to 0, or turn it into its opposite. Counters and frequency dividers are built from it. In εmul it is a model of TI's SN74LS76A: its function table, typical delays, timing checks, and the voltages and currents at its pins.
+
+## Pinout
+
+<Pinout id="74ls76" notes={{
+  "1CLK": "Clock. Only the falling edge counts; a steady level or a rising edge stores nothing.",
+  "1PRE": "Preset, active low. A low here sets 1Q to 1 without a clock. Tie it high when unused.",
+  "1CLR": "Clear, active low. With 1PRE high, a low here sets 1Q to 0 without a clock. Tie it high when unused.",
+  "1J": "With 1K low, a high here sets 1Q to 1 on the falling edge of 1CLK.",
+  "1K": "With 1J low, a high here sets 1Q to 0 on the falling edge of 1CLK. With both high 1Q toggles.",
+  "1Q": "Pin 15 is 1Q, the stored bit. Pin 14 is 1Q̄, its inverse, except while 1PRE and 1CLR are both low.",
+  "2CLK": "Clock of the second flip-flop, falling edge.",
+  "2PRE": "Preset of the second flip-flop, active low. Tie it high when unused.",
+  "2CLR": "Clear of the second flip-flop, active low. Tie it high when unused.",
+  "2J": "J of the second flip-flop.",
+  "2K": "K of the second flip-flop.",
+  "2Q": "Pin 11 is 2Q, the stored bit. Pin 10 is 2Q̄, its inverse, except while 2PRE and 2CLR are both low.",
+  VCC: "Supply, on pin 5 and not in a corner. Keep it at 4.75–5.25 V; above 7 V εmul destroys the chip.",
+  GND: "Ground, on pin 13.",
+}} />
+
+## How it works
+
+The J-K flip-flops of the 74LS76 act at one instant only, the **falling edge** of CLK, when the clock goes from high to low. J and K tell it what to do then:
+
+| J | K | Q after the falling edge |
+| --- | --- | --- |
+| 0 | 0 | unchanged |
+| 1 | 0 | 1 |
+| 0 | 1 | 0 |
+| 1 | 1 | the opposite of before |
+
+Between the edges J and K may change as they like. They only have to be steady for the last 20 ns before the edge. The standard 7476, without LS in its name, is different: it takes J and K in while the clock is high and passes the result on when the clock falls, so there J and K must not change during that whole time.
+
+Two more inputs work without a clock. A low at PRE (preset) sets Q to 1 and a low at CLR (clear) sets it to 0, whatever CLK, J and K do, and until they are high again the clock has no effect. With both low, both outputs are high, which is not a stored state. The input that goes high last then decides the state, and if both go high together the result is unpredictable.
+
+With J and K both high the flip-flop toggles: Q changes on every falling edge and has half the clock frequency. Wire this Q to the CLK of the second flip-flop and let that one toggle too, and the two bits count in binary, because the higher bit has to change exactly when the lower one goes from 1 back to 0. This is a ripple counter: each stage waits for the one before it, so a change runs through the chain instead of reaching all bits at once.
+
+LS-TTL outputs are strong only towards [ground](part:ground): a low output may sink 8 mA, a high one is rated to source 0.4 mA. An [LED](part:led) therefore goes from +5 V through a [resistor](part:resistor) into the output, and lights while the output is low. TI asks for every unused input to be tied high or low, so tie an unused PRE or CLR to +5 V and give the inputs of an unused flip-flop any fixed level.
+
+## In the simulator
+
+εmul models the function table, the typical delays, the timing checks and the electrical limits. Select the chip while the circuit runs: the panel shows the bits 1Q and 2Q, the level at every input and output, the supply voltage and current, and any warning.
+
+### Logic and clocks
+
+- Only the falling edge of CLK counts. The hold time of J and K is 0 ns: if one of them changes at the very instant of the edge, εmul takes the level from before it.
+- PRE and CLR act without a clock. With both low both outputs are high and the panel reads "both forced high". If both go high at the same instant, εmul settles on one of the two states and warns that the state is not defined.
+- The datasheet does not say which bits the chip holds after power-up. εmul picks them pseudo-randomly, and they can differ each time the supply comes back, so use PRE or CLR to start from a known state.
+- The chip counts as powered from VCC = 3.5 V, where TI says TTL becomes stable, and as off again below 3.2 V, which is εmul's own number.
+
+### Outputs and limits
+
+- The panel warns when an output sources or sinks more than its rating, with a margin of 5 %. The output still works, but its level moves: an LED with 470 Ω from a high output to ground takes 2.8 mA and pulls the output down to 3.1 V.
+- An output forced to carry more than 100 mA burns and fails open. A low output wired straight to +5 V takes 113 mA.
+
+### Supply and input levels
+
+TI's sheet allows 4.75–5.75 V at VCC, and outside that range the panel warns. Motorola's sheet for the same chip stops at 5.25 V, as TI's sheets for the other 74LS chips in εmul do, so stay below that. More than 7 V on VCC or on an input destroys the chip. The datasheet guarantees a high at or above VIH = 2.0 V and a low at or below VIL = 0.8 V. A level that stays between 0.8 V and 2.0 V gives a warning, because the datasheet does not say how a chip reads it. A 3.3 V signal is safely above 2.0 V.
+
+An open input reads high, so a flip-flop with J and K left open toggles. But an open input picks up noise, and the panel warns about it when an output of that flip-flop is connected.
+
+An input held low sends current out of its pin, and whatever holds it low has to carry that current to ground. At 0.4 V, TI's sheet puts this current at no more than 0.4 mA from J and K and 0.8 mA from CLK, PRE and CLR. A pull-down resistor may drop at most 0.8 V at that current, which for CLK, PRE and CLR means
+
+$$R \le \frac{V_{IL}}{I_{IL}} = \frac{0.8\ \mathrm{V}}{0.8\ \mathrm{mA}} = 1\ \mathrm{k\Omega}$$
+
+and 2 kΩ for J and K. The 10 kΩ pull-down that works with CMOS chips is too large: in εmul it leaves CLK between 0.8 V and 2.0 V.
+
+### Timing checks
+
+εmul checks the datasheet's minimum times and warns when the circuit breaks one; the chip keeps working.
+
+| Check | Minimum |
+| --- | --- |
+| CLK high | 20 ns |
+| PRE or CLR low | 25 ns |
+| J and K steady before CLK falls | 20 ns |
+| PRE high before CLK falls | 25 ns |
+| CLR high before CLK falls | 20 ns |
+| One falling edge to the next | 33.3 ns (30 MHz) |
+
+With *Fixed step*, the default timing, a [pulse source](part:pulse-source) changes only every 20 µs, so a square wave of more than 25 kHz loses pulses. For faster clocks, open the speed menu and choose *Adaptive* under *Timing*.
+
+### Model and datasheets
+
+| Quantity | εmul | TI SN74LS76A |
+| --- | --- | --- |
+| Clock to output, high or low | 15 ns | typ 15 ns, max 20 ns |
+| High output at 0.4 mA | 3.47 V | typ 3.4 V, min 2.7 V |
+| Low output at 4 mA | 0.18 V | typ 0.25 V, max 0.4 V |
+| Low output at 8 mA | 0.35 V | typ 0.35 V, max 0.5 V |
+| Supply current | 4.1 mA | typ 4 mA, max 6 mA |
+
+Where they disagree or the model leaves something out:
+
+- **Typical values only.** εmul uses the typical delays and levels. A real chip may need the maximum, so leave room for it: two stages in a row can take 40 ns, not 30 ns.
+- **Low level.** εmul's low output behaves like a 44 Ω resistor to ground. That gives TI's typical 0.35 V at 8 mA, but only 0.18 V at 4 mA, where TI has 0.25 V.
+- **Metastability.** If J or K changes too close to the clock edge, the output of a real flip-flop can hang between low and high for a while and then fall to either side. εmul always settles on a definite level, the one that J and K ask for just before the edge, and warns.
+- **Slow edges.** TI asks for input edges of 15 ns/V or faster. A slow clock edge with noise on it can cross the threshold several times and clock a real chip more than once. εmul always clocks once, and warns only about edges far slower than that.
+- **No supply.** Outputs without power drive nothing in εmul. TI's application report *Designing With Logic* says that the outputs of most TTL chips then have a low resistance and pull their line low.
+- **Not modelled:** rise and fall times, the effect of the load on the delay, and the influence of temperature.
+
+## Examples
+
+<Example id="74ls76-jk-table" title="Set, hold, reset and toggle">
+Pulse source G1 clocks the first flip-flop at 8 Hz. G2 drives 1J and G3 drives 1K, both at 1 Hz but a quarter of a second apart, so once a second all four rows of the table come by, each for two falling edges of 1CLK. Read the *Logic* tab from left to right and look at 1Q only where 1CLK falls. First J is 1 and K is 0: 1Q is 1. Then both are 0 and two edges change nothing. With J at 0 and K at 1 the first edge brings 1Q to 0 and the second leaves it there. With both at 1 each edge turns 1Q over, up and down again. Then J is 1 and K is 0 once more, and 1Q goes back to 1. J and K change where 1CLK rises, half a clock period before the edge that counts, and 1Q takes no notice until that edge comes. LED D1 on 1Q̄ is lit while 1Q is 1. To record a row like these, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
+</Example>
+
+<Example id="74ls76-ripple-counter" title="Two flip-flops count from 0 to 3">
+All J and K inputs are tied high, so both flip-flops toggle. Pulse source G1 clocks the first one at 8 Hz, and 1Q clocks the second. 1Q changes on every falling edge of 1CLK and runs at 4 Hz; 2Q changes on every falling edge of 1Q and runs at 2 Hz. Read 2Q and 1Q as a two-bit number in the *Logic* tab: it goes 00, 01, 10, 11 and starts again. The LEDs hang on 1Q̄ and 2Q̄, so a lit LED means a 1: D1 has the value 1, D2 the value 2, and in the picture both are lit, which makes 3. The two bits never change together. 1Q moves 15 ns after the clock edge and 2Q another 15 ns later, so on the way from 1 to 2 the counter reads 0 for 15 ns. The [74LS93](part:74ls93) holds four such stages in one package.
+</Example>

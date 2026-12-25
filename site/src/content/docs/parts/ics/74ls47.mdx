@@ -1,0 +1,124 @@
+---
+title: "74LS47"
+description: "74LS47 BCD to 7-segment decoder in εmul: driving a common-anode display, codes 0 to 15, lamp test, zero blanking, segment resistors and limits."
+part: 74ls47
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls47" />
+
+The 74LS47 shows a four-bit number as a digit. It reads the code at the inputs A to D and pulls those of its seven outputs low whose segments must light on a common-anode display. In εmul it is a model of TI's SN74LS47: the patterns of all 16 codes, the lamp test and the blanking of zeros, the open-collector outputs, and the voltages and currents at its pins.
+
+## Pinout
+
+<Pinout id="74ls47" notes={{
+  B: "Bit 1 of the code, value 2.",
+  C: "Bit 2 of the code, value 4.",
+  LT: "Lamp test, active low. A low lights all seven segments unless BI/RBO is low. Tie it high when unused.",
+  "BI/RBO": "Input and output in one. Pulled low, it turns all segments off. The chip pulls it low when it blanks a 0.",
+  RBI: "Ripple-blanking input, active low. A low keeps the display dark for the code 0. High or open: 0 is shown.",
+  D: "Bit 3 of the code, value 8.",
+  A: "Bit 0 of the code, value 1.",
+  GND: "Ground.",
+  e: "Segment e, open collector: low while the segment is lit, off otherwise.",
+  d: "Segment d, open collector: low while the segment is lit, off otherwise.",
+  c: "Segment c, open collector: low while the segment is lit, off otherwise.",
+  b: "Segment b, open collector: low while the segment is lit, off otherwise.",
+  a: "Segment a, open collector: low while the segment is lit, off otherwise.",
+  g: "Segment g, open collector: low while the segment is lit, off otherwise.",
+  f: "Segment f, open collector: low while the segment is lit, off otherwise.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+}} />
+
+## How it works
+
+A seven-segment digit is made of seven bar-shaped [LEDs](part:led), named a to g. The 74LS47 has one output for each of them. A has the value 1, B 2, C 4 and D 8, so the levels 0101, read from D to A, are the code 5. This way of writing one decimal digit in four bits is called BCD, and it is what a decade counter such as the [74LS90](part:74ls90) gives out.
+
+The outputs are **open collectors**: each is a transistor that connects the pin to [ground](part:ground) or leaves it alone. It never pulls the pin high. The display therefore has to be a [common-anode](part:seven-segment-ca) one with its common pin at +5 V. Current then flows from there through a segment and a [resistor](part:resistor) into the output, and the segment is lit while the output is low. A [common-cathode](part:seven-segment-cc) display stays dark with this chip, because its segments need current out of the pin; TI has the 74LS48 for those.
+
+The codes 0 to 9 give the usual digits, only the 6 has no top bar (segment a) and the 9 no bottom bar (segment d). TI's 74LS247 is the version that draws these bars. The codes 10 to 15 are no digits, and TI gives them patterns of their own, so that a wrong code can be told from a right one:
+
+| Code | D C B A | Segments lit |
+| --- | --- | --- |
+| 10 | 1 0 1 0 | d e g |
+| 11 | 1 0 1 1 | c d g |
+| 12 | 1 1 0 0 | b f g |
+| 13 | 1 1 0 1 | a d f g |
+| 14 | 1 1 1 0 | d e f g |
+| 15 | 1 1 1 1 | none |
+
+Three more pins, all active low, change what the display shows:
+
+| LT | RBI | BI/RBO | Display |
+| --- | --- | --- | --- |
+| 1 | 1 | not pulled low | the pattern of the code |
+| 1 | 0 | not pulled low | the pattern, but 0 is dark |
+| 0 | any | not pulled low | all seven segments |
+| any | any | pulled low | dark |
+
+BI/RBO is an output too, so never tie it straight to +5 V. When LT is high, RBI is low and the code is 0, the chip keeps the display dark and pulls this pin low itself. Wire it to RBI of the next lower digit, and the zeros in front of a number stay dark while those inside it are shown. Pulses at BI/RBO also dim the display: it is dark for part of the time, and the eye sees the average.
+
+Every segment needs its own resistor. One resistor at the common pin would share its current among all lit segments, and a 1 with two of them would shine brighter than an 8 with seven.
+
+## In the simulator
+
+εmul models TI's function table, a typical output stage and the electrical limits. Select the chip while the circuit runs: the panel shows the code and what the display shows, the level at every pin, with Z for an output that is off, the supply voltage and current, and any warning.
+
+### Logic
+
+- The chip has no clock and no memory. The outputs follow the inputs after 100 ns, whichever input has changed.
+- The lamp test wins over RBI, and a low at BI/RBO wins over the lamp test.
+- An open input reads high. With A to D open the code is 15, so the display stays dark. The panel warns about open A to D and LT inputs. RBI and BI/RBO may stay open, as TI allows it.
+- The chip counts as powered from VCC = 3.5 V, where TI says TTL becomes stable, and as off again below 3.2 V, which is εmul's own number.
+
+### Outputs and limits
+
+- Each output is rated for 24 mA, and above that the panel warns. A segment wired without a resistor takes far too much: with the common-anode display it is 130 mA in εmul, and the segments of the display burn out.
+- An output that is off may stand at up to 15 V; above that the panel warns. So the display can run from a higher supply than the chip.
+- As an output BI/RBO is rated to sink 3.2 mA, and the panel warns when it sinks more, with a margin of 5 %. RBI of the next decoder needs at most 0.4 mA.
+
+### Supply and input levels
+
+VCC must be 4.75–5.25 V; outside it the panel warns. More than 7 V on VCC or on an input destroys the chip. The datasheet guarantees a high at or above VIH = 2.0 V and a low at or below VIL = 0.8 V. A level that stays between 0.8 V and 2.0 V gives a warning, because the datasheet does not say how a chip reads it. A 3.3 V signal is safely above 2.0 V.
+
+An input held low sends current out of its pin, and whatever holds it low has to carry that current to ground. At 0.4 V, TI's sheet puts this current at no more than 0.4 mA from A to D, LT and RBI and 1.2 mA from BI/RBO. A pull-down resistor may drop at most 0.8 V at that current, which for A to D, LT and RBI means
+
+$$R \le \frac{V_{IL}}{I_{IL}} = \frac{0.8\ \mathrm{V}}{0.4\ \mathrm{mA}} = 2\ \mathrm{k\Omega}$$
+
+and 667 Ω for BI/RBO. The 10 kΩ pull-down that works with CMOS chips is too large: in εmul it leaves A between 0.8 V and 2.0 V.
+
+### Timing
+
+The datasheet has no minimum times for this chip, so εmul has no timing checks here. It gives only one delay, 100 ns at most from A or RBI to the segments, and no typical value. εmul uses these 100 ns for every input and output.
+
+### Model and datasheets
+
+| Quantity | εmul | TI SN74LS47 |
+| --- | --- | --- |
+| Segment output at 12 mA | 0.18 V | typ 0.25 V, max 0.4 V |
+| Segment output at 24 mA | 0.36 V | typ 0.35 V, max 0.5 V |
+| Input to segment | 100 ns | max 100 ns |
+| Supply current | 7.1 mA | typ 7 mA, max 13 mA |
+
+Where they disagree or the model leaves something out:
+
+- **Delay.** 100 ns is TI's limit, not its typical value, so a real chip is usually faster.
+- **Low level.** An output that is on behaves like 15 Ω to ground. That is within 0.01 V of TI's typical value at 24 mA, but at 12 mA it gives 0.18 V, where TI has 0.25 V.
+- **Not modelled:** rise and fall times, the effect of the load on the delay, and the influence of temperature.
+
+## Examples
+
+<Example id="74ls47-codes" title="All codes, lamp test and a blanked zero">
+Six [logic states](part:logic-state) drive the inputs, and each output goes through its own resistor to a common-anode display. The picture shows the code 0101, so the display reads 5: the outputs a, c, d, f and g are low. Click A to D to try the other codes; from 10 on you get the patterns of the table above. Click LT to 0 and all seven segments light, whatever the code. Back at LT = 1, set the code 0000 and click RBI to 0: the display goes dark, but every other code is still shown. The resistor is chosen for about 6 mA, with the typical values of the datasheets, 1.9 V for a segment and 0.25 V for the output:
+
+$$R = \frac{V_{CC} - V_F - V_{OL}}{I} = \frac{5\ \mathrm{V} - 1.9\ \mathrm{V} - 0.25\ \mathrm{V}}{6\ \mathrm{mA}} = 475\ \mathrm{\Omega}$$
+
+The nearest standard value is 470 Ω. In εmul 6.5 mA flow, because at this small current a segment drops only 1.83 V and the output 0.10 V.
+</Example>
+
+<Example id="74ls47-leading-zero" title="No zero in front of the number">
+Two decoders show a two-digit number, U1 the tens and U2 the units. The number in the picture is 07, but only the 7 is lit. RBI of U1 is tied to ground, so U1 blanks its digit when its code is 0 and pulls its BI/RBO low. That pin is wired to RBI of U2, which would now blank a 0 as well, but its code is 7. Click A1 to 1 and the tens digit shows 1. BI/RBO of U1 is then high, so now click A0, B0 and C0 to 0: the display reads 10, with its zero. Click A1 back to 0 and both digits go dark, because the number is 00. If a single 0 should stay visible, wire RBI of U2 to +5 V instead of to U1. BI/RBO of U2 stays open, which the datasheet allows.
+</Example>
