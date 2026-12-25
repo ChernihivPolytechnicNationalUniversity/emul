@@ -56,7 +56,7 @@ The Nucleo-L476RG carries an STM32L476RG, a microcontroller made for low power. 
 
 ## How it works
 
-Most pins of the chip come out on the long outer connectors, CN7 and CN10. The Arduino sockets between them repeat some of these pins. Expand the table and look for PB10. It is on CN9 under the name D6 and on CN10 as contact 25. Both contacts are one wire, so you can connect a part to either.
+Most pins of the chip come out on the long outer connectors, CN7 and CN10, and the Arduino sockets between them repeat some of these pins. PB10, for example, is on CN9 under the name D6 and on CN10 as contact 25. Both contacts are one wire, so you can connect a part to either.
 
 | On the board | MCU pin | Active level |
 | --- | --- | --- |
@@ -64,9 +64,9 @@ Most pins of the chip come out on the long outer connectors, CN7 and CN10. The A
 | B1 USER | PC13 | Low |
 | B2 RESET | NRST | Low |
 
-LD2 shares PA5 with D13. The red LD3 has no pin: it shows that the board has 5 V. A pull-up [resistor](part:resistor) holds PC13 at 3.3 V, and pressing USER connects the pin to ground.
+LD2 shares PA5 with D13. The red LD3 is not on any pin and lights whenever the board has 5 V. A pull-up [resistor](part:resistor) holds PC13 at 3.3 V, and pressing USER connects the pin to ground.
 
-Power reaches the chip in steps. Jumper JP5 chooses the 5 V source, USB or an external supply. A regulator makes 3.3 V from it. Jumper JP6, printed **IDD**, passes the 3.3 V on to the chip, so an ammeter in its place shows what the chip takes ([UM1724, §7.8](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)).
+Jumper JP5 chooses the 5 V source, USB or an external supply, and a regulator makes 3.3 V from it. The chip gets this voltage through jumper JP6, printed **IDD**, so an ammeter in place of the jumper shows what the chip takes ([UM1724, §7.8](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)).
 
 After a reset the chip runs at 4 MHz from its internal MSI oscillator. The board brings it no fast external clock, so a program that waits for the HSE oscillator waits forever ([UM1724, §7.9.1](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=26)). Programs that need speed reach 80 MHz through the chip’s clock multiplier.
 
@@ -81,7 +81,7 @@ The TX and RX contacts beside the USB connector stand for the ST-LINK virtual se
 ## Examples
 
 <Example id="nucleo-l476rg-blink" title="Change the blinking with a button" app="nucleo-l476rg-blink">
-Run *Nucleo-L476RG blink*. The green LD2 changes every half second, and the red LD3 stays lit. LD2 follows the program. LD3 only shows that the board has power.
+Run *Nucleo-L476RG blink*. The green LD2 changes every half second, while the red LD3 stays lit, because it only shows that the board has power.
 
 Hold the blue USER button. LD2 now changes every tenth of a second. Release it and the slow rhythm returns.
 
@@ -91,7 +91,7 @@ Find `HAL_GPIO_ReadPin` in the main loop. The program compares the result with `
 <Example id="nucleo-l476rg-count" title="Count from zero to seven with three lights">
 The yellow LED is on D6 and the green one on D12. Each has its own 330 Ω resistor. The wires start on CN10, at contacts 25 and 13, which repeat these two pins.
 
-Run the counter. All three lights start dark. Press and release USER slowly. The program accepts a press after ten matching samples, one millisecond apart, so a long press counts once.
+Run the counter. All three lights start dark, and each press of USER adds one. The program accepts a press after ten matching samples, one millisecond apart, so a long press counts once.
 
 | Light | Value |
 | --- | --- |
@@ -105,7 +105,7 @@ The picture shows five: LD2 and the LED on D12 are lit. Which lights come on aft
 <Example id="nucleo-l476rg-current" title="How much current does the chip take?">
 JP6 is open here, and an [ammeter](part:ammeter) takes its place. It connects +3V3 on CN7 to VDD, so the whole current of the microcontroller flows through the meter.
 
-Run the program. It switches LD2 every two seconds and keeps counting in between. While LD2 is dark the meter shows about **0.60 mA**. With LD2 lit it shows about **2.97 mA**. The difference, 2.37 mA, is the current of LD2, which flows out of pin PA5.
+The program switches LD2 every two seconds and keeps counting in between. While LD2 is dark the meter shows about **0.60 mA**. With LD2 lit it shows about **2.97 mA**. The difference, 2.37 mA, is the current of LD2, which flows out of pin PA5.
 
 ST gives 0.55 mA as the typical value for a running STM32L476 at 4 MHz ([DS10198, Table 27](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf#page=120)). The figure in εmul is an estimate. On a real board it depends on the program and the temperature.
 
@@ -119,7 +119,7 @@ The [serial terminal](part:serial-terminal) TERM1 connects to TX and RX beside t
 
 Run the program and click the **COM** label above TERM1. Choose **9600 8N1** in *Computer*. Press RESET on the board and the program greets you with `Type 1 or 0`.
 
-Type `1` and press **Enter**. LD2 lights and the answer `LD2 on` appears. Type `0` to turn it off. The program ignores any other character, the end of the line included.
+Type `1` and press **Enter**: LD2 lights and the answer `LD2 on` appears. A `0` turns it off, and the program ignores any other character, the end of the line included.
 
 The divider 417 in the program sets the speed: 4 MHz divided by 417 is 9592 baud. That is 0.08% below 9600, close enough for both sides to understand each other.
 </Example>
