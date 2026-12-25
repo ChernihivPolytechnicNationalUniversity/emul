@@ -203,11 +203,14 @@ its logic exact throughout.
 with a part, a terminal or a second pad on it is resolved as a wired-AND of its drivers
 (open-drain pulls low or releases, push-pull wins, otherwise the pull-ups decide — read off the
 analog circuit, so a bus without pull-ups stays low and the firmware times out, as on the bench, and
-so does one that a closed switch, a 0 V rail or a transistor holds low; a diode holding it, which
-carries nothing until the line has risen on it, is heard up to three steps after a part lets go).
-A net that joins only MCU pads goes back to the analog sampler whenever none of them drives it, so
-a DAC sweeping a lead into another pad crosses that pad's own thresholds; the pull classification
-alone would take an LED on the net (1 kΩ to an anode near 0 V) for a pull-down and pin the level low.
+so does one that a closed switch, a 0 V rail or a transistor holds low as its last driver lets go; a
+diode holding it, which carries nothing until the line has risen on it, is heard up to three steps later).
+A net nobody drives goes back to the analog circuit, one that joins only MCU pads at once, one with a
+part on it when the line has settled after the last driver let go (within 1 mV a step, or at the level it
+was let go to), and each pad and each part with thresholds of its own reads the voltage by them: a DAC
+sweeping a lead into another pad and a 74LS04 flips the pad at the pad's levels and the inverter at its 1 V
+(`tests/sim/open746-pinlab.test.ts`). The pull classification alone would take an LED on the net (1 kΩ to an
+anode near 0 V) for a pull-down and pin the level low.
 A core with parts on its nets hands over every edge as it makes it, so an EEPROM ACKs at the
 clock edge's own time; a part that only listens on a net (a pixel's DIN) takes the edges in order
 after the core's run instead, so a WS2812 stream does not stop the core 1.6 million times a second.

@@ -200,20 +200,24 @@ class DigitalNet {
   }
   followsCircuit() {
     if (this.terminal || (!this.parts.length && !this.logic.length)) return false
-    return this.drivers.size === 0 || ((this.lone || !this.pads.length) && !this.driven())
+    return this.drivers.size === 0 || ((this.lone || this.parts.length > 0 || !this.pads.length) && !this.driven())
+  }
+  padsReadCircuit() {
+    return !this.driven() && (this.padsOnly() || (this.followsCircuit() && !this.lettingGo))
   }
   private lettingGo: { since: number; volts: number } | null = null
   letGo(time: number) {
-    this.lettingGo = this.pads.length ? null : { since: time, volts: NaN }
+    this.lettingGo = this.padsOnly() ? null : { since: time, volts: NaN }
   }
   keepLettingGoOf(old: DigitalNet) {
-    this.lettingGo = this.pads.length ? null : old.lettingGo
+    this.lettingGo = this.padsOnly() ? null : old.lettingGo
   }
   stillLettingGo(volts: number, circuitLevel: boolean, time: number) {
     const was = this.lettingGo
     if (!was) return false
     if (time < was.since - EDGE_EPS) return true
-    if (circuitLevel !== this.level) {
+    const arrived = this.pads.length ? (this.level ? volts > LOGIC_HIGH : volts < LOGIC_LOW) : circuitLevel === this.level
+    if (!arrived) {
       if (time - was.since < DT - EDGE_EPS) return true
       const moved = Math.abs(volts - was.volts)
       this.lettingGo = { since: time, volts }
@@ -1830,7 +1834,7 @@ export class SimLoop {
       if (n.followsCircuit() && !n.stillLettingGo(v, level, time)) {
         if (level !== n.level) {
           n.level = level
-          this.deliverLevel(n, level, cross ? cross(n.node, level ? LOGIC_HIGH : LOGIC_LOW) : time, true)
+          this.deliverLevel(n, level, cross ? cross(n.node, level ? LOGIC_HIGH : LOGIC_LOW) : time, "generic")
         }
         for (const { part, pin } of n.parts)
           if (part.thresholds) {
@@ -1860,7 +1864,6 @@ export class SimLoop {
     }
     let up = false
     let down = false
-    let padPullUps = 0
     for (const other of n.pulls) {
       const v = other === GROUND ? 0 : engine.v[other]
       if (v > LOGIC_HIGH) up = true
@@ -1868,17 +1871,17 @@ export class SimLoop {
     }
     for (const { inst, pad } of n.pads) {
       const pull = inst.pullOf(pad)
-      if (pull === "pullup") padPullUps++
+      if (pull === "pullup") up = true
       else if (pull === "pulldown") down = true
     }
-    if (n.parts.length && (up || padPullUps || n.level) && this.heldLow(engine, n, padPullUps * PAD_PULL_UP_AMPS)) return false
-    return up || padPullUps ? true : down ? false : null
+    return up ? true : down ? false : null
   }
 
-  private heldLow(engine: Engine, n: DigitalNet, padAmps: number): boolean {
+  private heldLow(n: DigitalNet): boolean {
+    const engine = this.engine!
     const v = engine.v[n.node]
     if (!(v < LOGIC_LOW)) return false
-    let fed = padAmps
+    let fed = n.pads.filter(({ inst, pad }) => inst.pullOf(pad) === "pullup").length * PAD_PULL_UP_AMPS
     let sunk = 0
     for (const { element, end } of n.loads) {
       const amps = engine.drawnFrom(element, end)
@@ -1938,27 +1941,26 @@ export class SimLoop {
     net.drivers.set(driver, { level, strong, node })
     if (wasDriven && !net.driven()) net.letGo(time)
     if (!wasDriven && !net.pads.length && net.followsCircuit()) return
-    const resolved = net.resolve()
-    if (resolved === net.level && !net.sampled) return
+    const resolved = net.resolve() && (net.driven() || !this.heldLow(net))
+    const changed = resolved !== net.level
+    if (!changed && !net.sampled) return
     net.level = resolved
     net.sampled = false
-    this.deliverLevel(net, resolved, time)
+    this.deliverLevel(net, resolved, time, changed ? "all" : "own")
   }
 
-  /** A net's resolved level at `time` goes to every pad, part and terminal on it. */
-  private deliverLevel(net: DigitalNet, level: boolean, time: number, analog = false) {
+  /** A net's level at `time` goes to its readers: those with thresholds of their own, those that take the net's level, or all. */
+  private deliverLevel(net: DigitalNet, level: boolean, time: number, readers: "all" | "own" | "generic" = "all") {
     this.dispatching++
-    for (const probe of net.logic) this.logEdge(probe, level, time)
-    if (!net.lone)
+    if (readers !== "own") for (const probe of net.logic) this.logEdge(probe, level, time)
+    if (readers !== "generic" && !net.lone)
       for (const p of net.pads) {
         p.inst.drive(p.pad, level, time - p.inst.base)
       }
-    for (const t of net.rx) t.decoder.edge({ time, level })
+    if (readers !== "own") for (const t of net.rx) t.decoder.edge({ time, level })
     for (const { part, pin } of net.parts) {
-      if (part.thresholds) {
-        if (analog) continue
-        this.partLevels.set(`${part.object}/${pin}`, level)
-      }
+      if (readers === (part.thresholds ? "generic" : "own")) continue
+      if (part.thresholds) this.partLevels.set(`${part.object}/${pin}`, level)
       part.input(pin, level, time)
       this.drainPart(part)
     }
@@ -2806,7 +2808,7 @@ export class SimLoop {
         if (isAdcPad(pad.port, pad.pin)) this.refreshSource(inst, engine, pad, node)
         if (digital && inst.digitalPads.has(padKey)) {
           const net = this.digitalNet(node)
-          if (!net || !net.padsOnly() || net.driven()) continue
+          if (!net?.padsReadCircuit()) continue
           net.sampled = true
         }
         const release = inst.release[padKey]
