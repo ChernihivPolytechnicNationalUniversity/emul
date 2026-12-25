@@ -67,3 +67,14 @@ export function sourcePath(path: string): string | null {
   if (!SOURCE_EXTENSIONS.has(ext)) return null
   return parts.join("/")
 }
+
+const HEADER = /\.(h|hpp)$/i
+const INCLUDE_WITH_FOLDER = /^\s*#\s*include\s*[<"]([^<>"]+\/[^<>"]+)[>"]/gm
+
+export function includeFolders(files: readonly SourceFile[]): string[] {
+  const headers = files.filter((f) => HEADER.test(f.path)).map((f) => `/${f.path}`)
+  const withFolder = new Set(files.flatMap((f) => [...f.content.matchAll(INCLUDE_WITH_FOLDER)].map((m) => `/${m[1]}`)))
+  const holding = headers.map((h) => h.slice(0, h.lastIndexOf("/")))
+  const above = [...withFolder].flatMap((name) => headers.filter((h) => h.endsWith(name)).map((h) => h.slice(0, -name.length)))
+  return [...new Set([...holding, ...above])].map((folder) => folder.slice(1))
+}

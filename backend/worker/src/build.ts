@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
-import { DEFAULT_OPT, type BuildOptions, type SourceFile, type Target } from "emul-shared/source"
+import { DEFAULT_OPT, includeFolders, type BuildOptions, type SourceFile, type Target } from "emul-shared/source"
 import { arduinoDefines, BOARDS, coreFor, INO, librariesFor, sketchToCpp } from "./arduino.ts"
 
 /**
@@ -111,7 +111,7 @@ export async function build(target: Target, files: SourceFile[], options: BuildO
 
     const own = new Set(files.map((f) => path.basename(f.path)))
     const sources = files.filter((f) => C.test(f.path) || CXX.test(f.path) || ASM.test(f.path)).map((f) => f.path)
-    const includes = [...new Set(files.filter((f) => HEADER.test(f.path)).map((f) => path.dirname(f.path)))]
+    const includes = includeFolders(files).map((folder) => folder || ".")
     const linkers = files.filter((f) => LINKER.test(f.path))
     const linker = (linkers.find((f) => FLASH_LINKER.test(f.path)) ?? linkers[0])?.path ?? path.join(targetDir, spec.linker)
     const ownStartup = files.some((f) => STARTUP.test(path.basename(f.path)))
@@ -185,6 +185,7 @@ export async function build(target: Target, files: SourceFile[], options: BuildO
       "-o",
       "firmware.elf",
       `-T${linker}`,
+      "-specs=nosys.specs",
       "-specs=nano.specs",
       "-Wl,--gc-sections",
       "-Wl,-Map=firmware.map",
@@ -221,7 +222,7 @@ async function buildAvr(spec: AvrSpec, files: SourceFile[], options: BuildOption
     if (files.some((f) => INO.test(f.path))) return await buildSketch(spec, files, options, src)
     const sources = files.filter((f) => C.test(f.path) || CXX.test(f.path) || ASM.test(f.path)).map((f) => f.path)
     if (!sources.length) return { ok: false, log: "", error: "no source files to compile" }
-    const includes = [...new Set(files.filter((f) => HEADER.test(f.path)).map((f) => path.dirname(f.path)))]
+    const includes = includeFolders(files).map((folder) => folder || ".")
     const fcpu = options.fcpu ?? DEFAULT_FCPU
     const opt = options.opt ?? DEFAULT_OPT
     const common = [

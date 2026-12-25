@@ -20,6 +20,8 @@ export type CubeProject = {
   files: SourceFile[]
   vendorFiles: number
   refused: Refusal[]
+  floatFormats: { functions: string[]; script: string } | null
+  undefinedSymbols: string[]
 }
 
 export const BOARD_FOR: Record<Stm32Target, string> = { stm32f429zi: "nucleo-f429zi", stm32l476rg: "nucleo-l476rg", stm32f746ig: "open746i-c", stm32f407vg: "stm32f4-discovery", stm32f405rg: "olimex-stm32-h405", stm32f411ce: "weact-blackpill-f411", stm32f401cc: "weact-blackpill-f401cc", stm32f401ce: "weact-blackpill-f401ce" }
@@ -29,6 +31,8 @@ const JUNK = /(^|\/)(\.|__MACOSX\/)/
 const BUILD_OUTPUT = /^(Debug|Release|build|cmake-build-[^/]*)\//i
 const OTHER_TOOLCHAIN = /^(EWARM|MDK-ARM)\//i
 const VENDOR = /^Drivers\/(CMSIS|STM32[^/]*_HAL_Driver)\//i
+const LINKER = /\.ld$/i
+const FLASH_LINKER = /_FLASH\.ld$/i
 const RAM_LINKER = /_RAM\.ld$/i
 const IOC = /\.ioc$/i
 const NOT_A_SOURCE_NAME = "name must be letters, digits, . _ - with a source extension"
@@ -120,6 +124,23 @@ export function cubeIdeBuilds(cproject: string): ((path: string) => boolean) | n
     })
 }
 
+const OPTION = /<option\b[^>]*>/g
+const DEFINED_SYMBOLS = /<option\b[^>]*\bvalueType="definedSymbols"[^>]*>([\s\S]*?)<\/option>/g
+const LISTED_VALUE = /<listOptionValue\b[^>]*>/g
+const DEFINED_BY_THE_SERVICE = /^(USE_HAL_DRIVER|STM32[A-Z]\w+)$/
+
+function cubeIdeSettings(cproject: string): { floatFunctions: string[]; symbols: string[] } {
+  const configuration = cproject.split("</configuration>", 1)[0]!
+  const tags = [...configuration.matchAll(OPTION)].map((m) => m[0])
+  const isOn = (option: string) => tags.some((tag) => attribute(tag, "superClass")?.endsWith(`.managedbuild.option.${option}`) && attribute(tag, "value") === "true")
+  const values = [...configuration.matchAll(DEFINED_SYMBOLS)].flatMap((m) => [...m[1]!.matchAll(LISTED_VALUE)].map((v) => attribute(v[0], "value") ?? ""))
+  const symbols = values.flatMap((value) => /\w+/.exec(value.replace(/&\w+;/g, "")) ?? []).filter((symbol) => !DEFINED_BY_THE_SERVICE.test(symbol))
+  return { floatFunctions: ["printf", "scanf"].filter((f) => isOn(`nano${f}float`)), symbols: [...new Set(symbols)] }
+}
+
+const linkerScript = (files: SourceFile[]) => files.find((f) => FLASH_LINKER.test(f.path)) ?? files.find((f) => LINKER.test(f.path))
+const linkFloat = (functions: string[]) => `EXTERN(${functions.map((f) => `_${f}_float`).join(" ")})`
+
 async function readSmall(entry: ProjectEntry, path: string): Promise<string> {
   if (entry.size > SOURCE_LIMITS.fileBytes) throw new Error(`${path} is over ${SOURCE_LIMITS.fileBytes / 1024 / 1024} MB.`)
   return decodeSource(await entry.read())
@@ -134,7 +155,9 @@ export async function readCubeProject(entries: ProjectEntry[]): Promise<CubeProj
   const iocText = ownIoc ? await readSmall(ownIoc, ioc!) : null
   const settings = iocText !== null ? parseIoc(iocText) : new Map<string, string>()
   const cprojectEntry = normalized.find((e) => e.path === (root ? `${root}/.cproject` : ".cproject"))
-  const builds = cprojectEntry ? cubeIdeBuilds(await readSmall(cprojectEntry, ".cproject")) : null
+  const cproject = cprojectEntry ? await readSmall(cprojectEntry, ".cproject") : null
+  const builds = cproject !== null ? cubeIdeBuilds(cproject) : null
+  const { floatFunctions, symbols } = cubeIdeSettings(cproject ?? "")
   const notBuilt: string[] = []
 
   const kept: ProjectEntry[] = []
@@ -171,10 +194,25 @@ export async function readCubeProject(entries: ProjectEntry[]): Promise<CubeProj
   const sources = await Promise.all(kept.map(async (e) => ({ path: e.path, content: decodeSource(await e.read()) })))
   const iocFile = ownIoc && iocText !== null ? [{ path: sourcePath(relative(ownIoc.path, root)) ?? "project.ioc", content: iocText }] : []
   const files = normalizeFiles([...sources, ...iocFile])
+  const script = floatFunctions.length ? linkerScript(files) : undefined
+  if (script) script.content = `${linkFloat(floatFunctions)}\n${script.content}`
+  const used = (symbol: string) => files.some((f) => !IOC.test(f.path) && new RegExp(`\\b${symbol}\\b`).test(f.content))
   const mcu = settings.get("Mcu.UserName") || settings.get("Mcu.CPN") || settings.get("Mcu.Name") || partFromFiles(files)
   refused.sort((a, b) => a.path.localeCompare(b.path, "en"))
   notBuilt.sort((a, b) => a.localeCompare(b, "en"))
-  return { name, notBuilt, root, ioc, mcu, target: mcu ? targetOf(mcu) : null, files, vendorFiles, refused }
+  return {
+    name,
+    notBuilt,
+    root,
+    ioc,
+    mcu,
+    target: mcu ? targetOf(mcu) : null,
+    files,
+    vendorFiles,
+    refused,
+    floatFormats: script ? { functions: floatFunctions, script: script.path } : null,
+    undefinedSymbols: symbols.filter(used),
+  }
 }
 
 function partFromFiles(files: SourceFile[]): string | null {
@@ -202,6 +240,11 @@ export function importNotes(project: CubeProject, target: Stm32Target): string[]
     const shown = project.notBuilt.slice(0, 3)
     notes.push(`Skipped, not built by the CubeIDE project: ${shown.join(", ")}${project.notBuilt.length > shown.length ? ` and ${project.notBuilt.length - shown.length} more` : ""}.`)
   }
+  if (project.floatFormats) {
+    const { functions, script } = project.floatFormats
+    notes.push(`Float ${functions.join(" and ")} on, as in the CubeIDE project: ${linkFloat(functions)} added to ${script}.`)
+  }
+  if (project.undefinedSymbols.length) notes.push(`The CubeIDE project defines ${project.undefinedSymbols.join(", ")}; the build here does not. Add a #define where ${project.undefinedSymbols.length > 1 ? "they are" : "it is"} used.`)
   if (project.vendorFiles) notes.push(`Skipped ST HAL and CMSIS (${project.vendorFiles} files); the build service has its own.`)
   if (project.refused.length) {
     const shown = project.refused.slice(0, 3).map((r) => `${r.path} (${r.why})`)

@@ -165,8 +165,8 @@ Roll forward if at all possible. After a release that raised the schematic versi
 
 ## The build
 
-`worker/src/build.ts` compiles a project the way STM32CubeIDE would, with GNU Arm Embedded (Debian's `gcc-arm-none-eabi`, newlib nano):
-the project's `.c`/`.cpp`/`.s` files, every folder holding a header on the include path, ST's HAL and CMSIS, `-g3 -Wall
+`worker/src/build.ts` compiles a project the way STM32CubeIDE would, with GNU Arm Embedded (Debian's `gcc-arm-none-eabi`, newlib nano, libnosys for the system calls a project leaves out):
+the project's `.c`/`.cpp`/`.s` files, every folder holding a header on the include path and the one above it when a file includes `"folder/name.h"`, ST's HAL and CMSIS, `-g3 -Wall
 -ffunction-sections -fdata-sections` at the optimization level the job names (`options.opt`: `-O0`, `-Og`, `-O1`, `-O2`, `-O3` or `-Os`;
 `-O2` when it names none, while the editor asks for `-O0` unless the board says otherwise), `--gc-sections`, one `firmware.elf` plus
 `firmware.map`. `-g3` at every level keeps the macros for the debugger's expressions. What a CubeMX project has and a
@@ -175,9 +175,9 @@ bare one does not — the "batteries" — comes from `worker/targets/<chip>/`: t
 file with the same name replaces the battery, so a CubeIDE export drops in as is (`firmware/lab1` is one); a project's own `startup_*.s` replaces the
 battery's whatever it is called (CubeIDE names it after the part, `Core/Startup/startup_stm32f746igtx.s`), and of several linker scripts the `_FLASH` one links. The HAL is compiled once
 per chip into `libhal.a` when the image is built (`worker/toolchain/`: ST's repos at pinned tags; `-O2` whatever the project asks), so a build takes about a second;
-a project with its own `stm32fNxx_hal_conf.h` gets the HAL compiled from source against it instead (~10 s). 120 s and 4 MB of log
-are the limits. `targets/<chip>/target.json` names the chip, CPU flags, defines and linker script; adding a chip is adding a folder
-and a line in the Dockerfile.
+a project with its own `stm32f7xx_hal_conf.h` (or `f4`, `l4`) gets the HAL compiled from source against it instead (~10 s). 120 s and 4 MB of log
+are the limits. `targets/<chip>/target.json` names the chip, CPU flags, defines and linker script; adding a chip of a family that is there is
+adding a folder, and a new family is also its two repositories in `toolchain/stage-st.sh`, each pinned to a tag and the commit it names.
 
 ## HDL components
 
