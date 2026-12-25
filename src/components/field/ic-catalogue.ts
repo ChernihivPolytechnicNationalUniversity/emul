@@ -8,8 +8,9 @@ import { defs as oledModules } from "@/schematic/components/oled"
 import { defs as picChips } from "@/schematic/components/pic-chip"
 import { defs as powerIcs } from "@/schematic/components/power-ics"
 import { defs as stm32Chips } from "@/schematic/components/stm32-chip"
+import { defs as ttlChips } from "@/schematic/components/ttl"
 
 export const icCatalogue = [
-  ...stm32Chips, ...avrChips, ...picChips, ...eeproms, ...shiftRegisters, ...timers,
+  ...stm32Chips, ...avrChips, ...picChips, ...eeproms, ...shiftRegisters, ...ttlChips, ...timers,
   ...addressable, ...powerIcs, ...lcdModules, ...oledModules,
 ].filter(d => d.ic && !d.retired)
