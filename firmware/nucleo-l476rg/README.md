@@ -11,7 +11,7 @@ Six programs for ST's NUCLEO-L476RG board, written in Rust with [stm32l4xx-hal 0
 | Project | Program | What it does |
 | --- | --- | --- |
 | [blink.emul](blink.emul?raw=true) | [blink.rs](src/bin/blink.rs) | Green LD2 is on for 500 ms and off for 500 ms. |
-| [button.emul](button.emul?raw=true) | [button.rs](src/bin/button.rs) | LD2 is lit while you hold the blue button B1. |
+| [button.emul](button.emul?raw=true) | [button.rs](src/bin/button.rs) | LD2 is lit while you hold the blue button B1 (USER). |
 | [d6.emul](d6.emul?raw=true) | [d6.rs](src/bin/d6.rs) | A red LED on D6 is on for 500 ms and off for 500 ms. LD2 stays off. |
 | [serial.emul](serial.emul?raw=true) | [serial.rs](src/bin/serial.rs) | The board answers your text in capitals. |
 | [analog.emul](analog.emul?raw=true) | [analog.rs](src/bin/analog.rs) | A potentiometer on A0 sets the LED brightness on D6 and the voltage on A2. |
@@ -71,7 +71,7 @@ The wires in the projects start at the long outer connectors, CN7 and CN10. Ever
 
 LD2 is on PA5, together with D13 (CN5-6) and CN10-11. The MCU runs at 4 MHz from its own MSI oscillator, so SysTick counts 2,000,000 ticks in 500 ms.
 
-Click jumper **JP6** while the lab runs to open it. It feeds only the MCU, so LD2 stops, and the red LD3 stays on because the board still has 5 V. Close JP6 and the program starts again. Leave **JP5** on U5V: the board is powered from USB. The black button B2 holds the MCU in reset.
+Click jumper **JP6** while the lab runs to open it. It feeds only the MCU, so LD2 stops, and the red LD3 stays on because the board still has 5 V. Close JP6 and the program starts again. Leave **JP5** on U5V: the board is powered from USB. The black button B2 (RESET) stops the MCU while you hold it.
 
 ### Button
 
