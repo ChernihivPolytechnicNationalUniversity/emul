@@ -1,6 +1,7 @@
 {
  "open746i-c": ["Open746I-C", "STM32F746IG · Waveshare"],
  "nucleo-f429zi": ["Nucleo-F429ZI", "STM32F429ZI"],
+ "nucleo-l476rg": ["Nucleo-L476RG", "STM32L476RG"],
  "stm32f4-discovery": ["STM32F4 Discovery", "STM32F407VG"],
  "olimex-stm32-h405": ["Olimex STM32-H405", "STM32F405RG"],
  "netduino-plus-2": ["Netduino Plus 2", "STM32F405RG"],

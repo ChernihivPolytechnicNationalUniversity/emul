@@ -1,0 +1,141 @@
+---
+title: "Nucleo-L476RG"
+description: "Find a chip pin on two Nucleo-L476RG connectors, measure what the microcontroller draws at JP6, count, talk over USB and dim an LED in εmul."
+part: nucleo-l476rg
+verified: 2026-12-25
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nucleo-l476rg" />
+
+The Nucleo-L476RG carries an STM32L476RG, a microcontroller made for low power. The board adds a USB connection to the computer, a green user [LED](part:led), a blue [pushbutton](part:pushbutton) and a jumper for measuring the current of the chip alone.
+
+## Pinout
+
+<Pinout id="nucleo-l476rg" notes={{
+  TX: "USART2 to the computer through ST-LINK, on PA2.",
+  RX: "Computer to USART2 through ST-LINK, on PA3.",
+  NC: "No electrical connection.",
+  IOREF: "3.3 V logic reference.",
+  RESET: "Pull low to reset the processor.",
+  "+3V3": "Regulated 3.3 V rail, before JP6.",
+  "+5V": "5 V rail.",
+  U5V: "5 V straight from the USB connector.",
+  E5V: "External 5 V input. Needs JP5 on E5V.",
+  VIN: "External supply input, 7 to 12 V. Needs JP5 on E5V.",
+  VDD: "Supply of the chip, after JP6.",
+  VBAT: "Backup supply of the chip, tied to VDD here.",
+  AVDD: "Analog supply of the chip, tied to VDD here.",
+  AREF: "Analog reference, joined to AVDD, 3.3 V here.",
+  GND: "Common return for all headers.",
+  AGND: "Analog return, common with GND.",
+  BOOT0: "Low on its own. A jumper to VDD makes it high.",
+  A0: "ADC input 5. Wiper in the dimmer lesson.",
+  A1: "ADC input 6.",
+  A2: "ADC input 9.",
+  A3: "ADC input 15.",
+  A4: "ADC input 2.",
+  A5: "ADC input 1.",
+  D0: "Not connected as shipped. SB63 joins it to PA3.",
+  D1: "Not connected as shipped. SB62 joins it to PA2.",
+  D3: "TIM2 channel 2.",
+  D5: "TIM3 channel 1.",
+  D6: "TIM2 channel 3. The LED in the dimmer lesson.",
+  D9: "TIM3 channel 2.",
+  D10: "TIM4 channel 1 or SPI chip select.",
+  D11: "SPI1 MOSI or TIM17 channel 1.",
+  D12: "SPI1 MISO.",
+  D13: "SPI1 clock. Also drives LD2.",
+  D14: "I2C1 data (SDA).",
+  D15: "I2C1 clock (SCL).",
+}} />
+
+## How it works
+
+Most pins of the chip come out on the long outer connectors, CN7 and CN10. The Arduino sockets between them repeat some of these pins. Expand the table and look for PB10. It is on CN9 under the name D6 and on CN10 as contact 25. Both contacts are one wire, so you can connect a part to either.
+
+| On the board | MCU pin | Active level |
+| --- | --- | --- |
+| LD2 green | PA5 | High |
+| B1 USER | PC13 | Low |
+| B2 RESET | NRST | Low |
+
+LD2 shares PA5 with D13. The red LD3 has no pin: it shows that the board has 5 V. A pull-up [resistor](part:resistor) holds PC13 at 3.3 V, and pressing USER connects the pin to ground.
+
+Power reaches the chip in steps. Jumper JP5 chooses the 5 V source, USB or an external supply. A regulator makes 3.3 V from it. Jumper JP6, printed **IDD**, passes the 3.3 V on to the chip, so an ammeter in its place shows what the chip takes ([UM1724, §7.8](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)).
+
+After a reset the chip runs at 4 MHz from its internal MSI oscillator. The board brings it no fast external clock, so a program that waits for the HSE oscillator waits forever ([UM1724, §7.9.1](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=26)). Programs that need speed reach 80 MHz through the chip’s clock multiplier.
+
+## In the simulator
+
+The board is drawn as build C-05 of MB1136. Its headers are spread a little wider than on the real board to leave room for the pin names. Click JP5, JP6, SB1 or SB2 on the board to open or close it. The inspector has fields for the solder bridges on the bottom that change a pin: USART2 on D0 and D1, I2C1 on A4 and A5, and the connections of LD2, USER, VBAT and AVDD.
+
+Keep the USB cable connected and JP5 on U5V for these lessons. To supply the board through VIN, move JP5 to E5V. ST allows 7 to 12 V there. εmul does not check the current limits that ST sets for each input voltage ([UM1724, Table 7](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=22)).
+
+The TX and RX contacts beside the USB connector stand for the ST-LINK virtual serial port. εmul leaves out the rest of the ST-LINK: its status light LD1, the debug link and the storage drive.
+
+## Examples
+
+<Example id="nucleo-l476rg-blink" title="Change the blinking with a button" app="nucleo-l476rg-blink">
+Run *Nucleo-L476RG blink*. The green LD2 changes every half second, and the red LD3 stays lit. LD2 follows the program. LD3 only shows that the board has power.
+
+Hold the blue USER button. LD2 now changes every tenth of a second. Release it and the slow rhythm returns.
+
+Find `HAL_GPIO_ReadPin` in the main loop. The program compares the result with `GPIO_PIN_RESET`, the low level, because USER pulls PC13 to ground. Then hold the black RESET button. LD2 goes dark, since the processor does not run until you let go.
+</Example>
+
+<Example id="nucleo-l476rg-count" title="Count from zero to seven with three lights">
+The yellow LED is on D6 and the green one on D12. Each has its own 330 Ω resistor. The wires start on CN10, at contacts 25 and 13, which repeat these two pins.
+
+Run the counter. All three lights start dark. Press and release USER slowly. The program accepts a press after ten matching samples, one millisecond apart, so a long press counts once.
+
+| Light | Value |
+| --- | --- |
+| LD2 on the board | 1 |
+| D6 yellow | 2 |
+| D12 green | 4 |
+
+The picture shows five: LD2 and the LED on D12 are lit. Which lights come on after two more presses? The eighth press turns all of them off, because three bits cannot hold an eight.
+</Example>
+
+<Example id="nucleo-l476rg-current" title="How much current does the chip take?">
+JP6 is open here, and an [ammeter](part:ammeter) takes its place. It connects +3V3 on CN7 to VDD, so the whole current of the microcontroller flows through the meter.
+
+Run the program. It switches LD2 every two seconds and keeps counting in between. While LD2 is dark the meter shows about **0.60 mA**. With LD2 lit it shows about **2.97 mA**. The difference, 2.37 mA, is the current of LD2, which flows out of pin PA5.
+
+ST gives 0.55 mA as the typical value for a running STM32L476 at 4 MHz ([DS10198, Table 27](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf#page=120)). The figure in εmul is an estimate. On a real board it depends on the program and the temperature.
+
+Hold USER and the meter gains 0.7 mA. The button’s pull-up resistor takes its current after JP6 too.
+
+Now delete one wire of the meter. LD2 goes dark while LD3 stays lit: the board has power, the chip has none.
+</Example>
+
+<Example id="nucleo-l476rg-serial" title="Switch LD2 from the keyboard">
+The [serial terminal](part:serial-terminal) TERM1 connects to TX and RX beside the USB connector. On the board these lines go through the ST-LINK to USART2 on PA2 and PA3. D0 and D1 are not connected to them as shipped.
+
+Run the program and click the **COM** label above TERM1. Choose **9600 8N1** in *Computer*. Press RESET on the board and the program greets you with `Type 1 or 0`.
+
+Type `1` and press **Enter**. LD2 lights and the answer `LD2 on` appears. Type `0` to turn it off. The program ignores any other character, the end of the line included.
+
+The divider 417 in the program sets the speed: 4 MHz divided by 417 is 9592 baud. That is 0.08% below 9600, close enough for both sides to understand each other.
+</Example>
+
+<Example id="nucleo-l476rg-dimmer" title="Turn a knob to dim an LED">
+The 10 kΩ [potentiometer](part:potentiometer) RV1 connects between 3.3 V and [ground](part:ground). Its wiper goes to A0. On a physical board, return its lower end to GND. The red LED is on D6 through 330 Ω.
+
+Select RV1 and move *Wiper position*. At a higher number the wiper is closer to ground.
+
+| Position | A0 | D6 is high |
+| --- | --- | --- |
+| 0.20 | 2.64 V | 80% of the time |
+| 0.50 | 1.65 V | 50% of the time |
+| 0.90 | 0.33 V | 10% of the time |
+
+The converter turns the voltage into a number from 0 to 4095. Timer 2 uses it to set how much of each millisecond D6 stays high. This is pulse-width modulation (PWM). Choose **Probe**, click D6 and then GND, and open *Scope* to watch the pulses change width while their rhythm stays the same.
+
+Note the line with `ASCR` in the program. On this chip a separate switch connects each pin to the converter, and it is open after a reset.
+</Example>

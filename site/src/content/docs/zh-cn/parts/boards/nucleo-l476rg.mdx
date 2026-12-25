@@ -1,0 +1,141 @@
+---
+title: "Nucleo-L476RG"
+description: "在 εmul 中查找 Nucleo-L476RG 两组排针上的同一个引脚，在 JP6 处测量单片机的电流，并完成计数、串口通信和 LED 调光实验。"
+part: nucleo-l476rg
+verified: 2026-12-25
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="nucleo-l476rg" />
+
+Nucleo-L476RG 开发板搭载低功耗单片机 STM32L476RG。板上有连接计算机的 USB 接口、一个绿色用户 [LED](part:led)、一个蓝色[按钮](part:pushbutton)，还有一个跳线，可以单独测量单片机的电流。
+
+## 引脚
+
+<Pinout id="nucleo-l476rg" notes={{
+  TX: "USART2 经 ST-LINK 发往计算机，对应 PA2。",
+  RX: "计算机经 ST-LINK 发往 USART2，对应 PA3。",
+  NC: "没有电气连接。",
+  IOREF: "3.3 V 逻辑电平参考。",
+  RESET: "拉低时处理器复位。",
+  "+3V3": "稳压后的 3.3 V，位于 JP6 之前。",
+  "+5V": "5 V 电源。",
+  U5V: "直接来自 USB 接口的 5 V。",
+  E5V: "外部 5 V 输入，JP5 须置于 E5V。",
+  VIN: "外部电源输入，7 至 12 V，JP5 须置于 E5V。",
+  VDD: "单片机的电源，位于 JP6 之后。",
+  VBAT: "单片机的备用电源，此处接 VDD。",
+  AVDD: "单片机的模拟电源，此处接 VDD。",
+  AREF: "模拟参考，与 AVDD 相连，此处为 3.3 V。",
+  GND: "各排针的公共地。",
+  AGND: "模拟地，与 GND 相连。",
+  BOOT0: "平时为低电平，用跳线帽接到 VDD 时为高电平。",
+  A0: "ADC 输入 5，调光实验中接滑动端。",
+  A1: "ADC 输入 6。",
+  A2: "ADC 输入 9。",
+  A3: "ADC 输入 15。",
+  A4: "ADC 输入 2。",
+  A5: "ADC 输入 1。",
+  D0: "出厂时未连接，SB63 可将其接到 PA3。",
+  D1: "出厂时未连接，SB62 可将其接到 PA2。",
+  D3: "TIM2 通道 2。",
+  D5: "TIM3 通道 1。",
+  D6: "TIM2 通道 3，调光实验中接 LED。",
+  D9: "TIM3 通道 2。",
+  D10: "TIM4 通道 1，或 SPI 片选。",
+  D11: "SPI1 MOSI，或 TIM17 通道 1。",
+  D12: "SPI1 MISO。",
+  D13: "SPI1 时钟，同时驱动 LD2。",
+  D14: "I2C1 数据线 SDA。",
+  D15: "I2C1 时钟线 SCL。",
+}} />
+
+## 工作原理
+
+单片机的大多数引脚都引到了外侧的两组长排针 CN7 和 CN10 上。它们之间的 Arduino 插座重复引出其中一部分引脚。展开引脚表，查找 PB10：它在 CN9 上名为 D6，在 CN10 上是第 25 脚。这两个接点是同一根线，元件接到哪一个都可以。
+
+| 板上器件 | MCU 引脚 | 有效电平 |
+| --- | --- | --- |
+| LD2 绿色 | PA5 | 高 |
+| B1 USER | PC13 | 低 |
+| B2 RESET | NRST | 低 |
+
+LD2 与 D13 共用 PA5。红色的 LD3 不受任何引脚控制，它表示板上有 5 V 电压。上拉[电阻](part:resistor)使 PC13 保持在 3.3 V，按下 USER 就把这个引脚接到地。
+
+电源分几步送到单片机。跳线 JP5 选择 5 V 的来源：USB 或外部电源。稳压器再把它变成 3.3 V。印有 **IDD** 的跳线 JP6 把 3.3 V 送给单片机，因此用电流表代替这个跳线帽，就能看到单片机消耗的电流（[UM1724 第 7.8 节](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=24)）。
+
+复位后，单片机使用内部 MSI 振荡器，以 4 MHz 运行。板上没有为它提供外部高速时钟，所以等待 HSE 振荡器的程序会一直等下去（[UM1724 第 7.9.1 节](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=26)）。需要更快速度的程序可以用片内锁相环把主频提高到 80 MHz。
+
+## 在仿真器中
+
+εmul 中的开发板按 MB1136 的 C-05 版绘制。为了写下引脚名称，排针之间的距离比实物略宽。点击板上的 JP5、JP6、SB1 或 SB2，可以将其断开或接通。板底会改变引脚连接的焊桥在检查器中设置：D0 和 D1 上的 USART2，A4 和 A5 上的 I2C1，以及 LD2、USER、VBAT 和 AVDD 的连接。
+
+做下面的实验时，保持 USB 线相连，JP5 置于 U5V。若要从 VIN 供电，把 JP5 移到 E5V。ST 规定 VIN 的电压为 7 至 12 V。εmul 不检查 ST 针对各输入电压规定的电流上限（[UM1724 表 7](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf#page=22)）。
+
+USB 接口旁的 TX 和 RX 两个接点代表 ST-LINK 虚拟串口。εmul 未模拟 ST-LINK 的其他部分：状态灯 LD1、调试接口和存储盘。
+
+## 示例
+
+<Example id="nucleo-l476rg-blink" title="用按钮改变闪烁速度" app="nucleo-l476rg-blink">
+运行 *Nucleo-L476RG blink*。绿色的 LD2 每半秒改变一次亮灭状态，红色的 LD3 一直亮着。LD2 由程序控制，LD3 只表示板子已通电。
+
+按住蓝色的 USER 按钮，LD2 改为每十分之一秒变化一次。松开后，又恢复原来的慢速。
+
+在主循环中找到 `HAL_GPIO_ReadPin`。程序把读到的结果与 `GPIO_PIN_RESET`，也就是低电平比较，因为 USER 会把 PC13 接到地。再按住黑色的 RESET 按钮，LD2 熄灭：松手之前，处理器不会运行。
+</Example>
+
+<Example id="nucleo-l476rg-count" title="用三盏灯从零数到七">
+黄色 LED 接在 D6，绿色 LED 接在 D12，各串联一个 330 Ω 电阻。导线从 CN10 的第 25 脚和第 13 脚引出，它们与这两个引脚相同。
+
+运行计数程序，三盏灯起初都不亮。缓慢按下再松开 USER。程序每毫秒采样一次，连续十次读到相同的新状态才确认按下，因此一直按住也只计一次。
+
+| 灯 | 数值 |
+| --- | --- |
+| 板上的 LD2 | 1 |
+| D6 黄灯 | 2 |
+| D12 绿灯 | 4 |
+
+图中显示的是五：LD2 和 D12 上的灯亮着。再按两次，哪些灯会亮？第八次按下后，三盏灯全部熄灭，因为三位二进制数表示不了八。
+</Example>
+
+<Example id="nucleo-l476rg-current" title="单片机消耗多大电流？">
+这里 JP6 已断开，由[电流表](part:ammeter)代替。它接在 CN7 的 +3V3 与 VDD 之间，单片机的全部电流都流过这块表。
+
+运行程序。它每两秒切换一次 LD2，其余时间一直在计数。LD2 熄灭时，电流表显示约 **0.60 mA**。LD2 点亮时，显示约 **2.97 mA**。两者相差 2.37 mA，这就是从 PA5 流出、点亮 LD2 的电流。
+
+对于以 4 MHz 运行的 STM32L476，ST 给出的典型值是 0.55 mA（[DS10198 表 27](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf#page=120)）。εmul 中的数值是估算值，实物的电流还与程序和温度有关。
+
+按住 USER，读数会增加 0.7 mA。按钮的上拉电阻同样从 JP6 之后取电。
+
+现在删除电流表的一根导线。LD2 熄灭，LD3 仍然亮着：板子有电，单片机没有电。
+</Example>
+
+<Example id="nucleo-l476rg-serial" title="用键盘开关 LD2">
+[串口终端](part:serial-terminal) TERM1 接在 USB 接口旁的 TX 和 RX 上。在板上，这两条线经 ST-LINK 通往 USART2 的 PA2 和 PA3。出厂时，D0 和 D1 与它们不相连。
+
+运行程序，点击 TERM1 上方的 **COM** 标签，在 *Computer* 中选择 **9600 8N1**。按一下板上的 RESET，程序就会发来 `Type 1 or 0`。
+
+输入 `1`，按 **Enter**。LD2 点亮，并出现回复 `LD2 on`。输入 `0` 可以把它熄灭。程序忽略其他字符，行结束符也不例外。
+
+程序中的分频值 417 决定通信速率：4 MHz 除以 417 得到 9592 波特，比 9600 低 0.08%。误差很小，双方仍能正确通信。
+</Example>
+
+<Example id="nucleo-l476rg-dimmer" title="转动旋钮调节 LED 亮度">
+10 kΩ [电位器](part:potentiometer) RV1 接在 3.3 V 与[地](part:ground)之间，滑动端接到 A0。实物接线时，把它的下端接回板上的 GND。红色 LED 通过 330 Ω 电阻接在 D6 上。
+
+选中 RV1，调节 *Wiper position*。数值越大，滑动端越靠近地。
+
+| 滑动端位置 | A0 | D6 高电平时间占比 |
+| --- | --- | --- |
+| 0.20 | 2.64 V | 80% |
+| 0.50 | 1.65 V | 50% |
+| 0.90 | 0.33 V | 10% |
+
+模数转换器把电压变成 0 到 4095 之间的数，定时器 2 据此决定每毫秒内 D6 有多长时间为高电平。这就是脉宽调制（PWM）。选择 **Probe**，依次点击 D6 和 GND，再打开 *Scope*，可以看到脉冲宽度改变，而节奏保持不变。
+
+注意程序中带有 `ASCR` 的那一行。这款单片机的每个引脚与转换器之间还有一个单独的开关，复位后处于断开状态。
+</Example>
