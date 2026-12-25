@@ -2,6 +2,18 @@
 
 `tests/lib/source-callback.ts` executes named production callbacks with explicit dependencies, so palette and store regressions cover the real handlers without a browser.
 
+## How a test earns its place
+
+1. **The expected value comes from outside εmul.** A datasheet table, a reference manual, an independent simulator, a bench measurement or a relation that must hold. The test names the document, revision and page. This is the [test oracle problem](https://discovery.ucl.ac.uk/id/eprint/1471263/1/06963470.pdf) (Barr et al., 2015). A value copied from our own output only records [what the code does](https://michaelfeathers.silvrback.com/characterization-testing); call such a test a characterization and never cite it as proof.
+2. **The cases are derived from the specification.** A function table becomes a decision table, one row per line of the sheet. A limit is tried at its boundary and on either side. A sequential part is walked through its states, forbidden inputs included. These are the techniques of the [ISTQB syllabus v4.0.1](https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf), section 4.2. When settings combine, cover [pairs](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-142.pdf) rather than every product, unless the whole table is tiny.
+3. **An analog value has a tolerance, and the tolerance has a reason:** the sheet's min and max, the solver's step or the resolution of the reference.
+4. **The test sits at the lowest level that can see the fault.** Firmware and browser tests prove that the pieces work together and are few ([practical test pyramid](https://martinfowler.com/articles/practical-test-pyramid.html)). A browser test uses what a person sees and [never waits for a fixed time](https://playwright.dev/docs/api/class-page#page-wait-for-timeout).
+5. **It has failed once.** Break the model on purpose and see the test go red. [Mutation testing](https://arxiv.org/pdf/2102.11378) is the same idea at scale.
+6. **A count of the catalogue proves nothing.** Name the parts that must be there and check a property of all of them.
+7. **Tests are removed on evidence.** Delete one when another catches the same deliberate faults. Coverage alone [is not enough](https://onlinelibrary.wiley.com/doi/10.1002/stvr.256).
+
+## What runs
+
 `pnpm test` runs every test under vitest, a file per worker: `tests/sim` needs only the repository, `tests/firmware` needs the images `pnpm firmware` builds (GNU Arm 14.2 and ST's HAL under `~/tools`, as CI stages them with `backend/worker/toolchain/stage-st.sh`). `pnpm test:sim` runs the first alone, `pnpm vitest run tests/sim/wires.test.ts` one file, `pnpm test:watch` watches. `pnpm test:storybook` runs every Storybook story in headless Chromium, once in the light theme (`--project storybook` in `vitest.config.ts`, the project the sidebar's Run tests button uses) and once in the dark (`vitest.dark.config.ts`); `pnpm test` leaves them out. `pnpm test:visual` compares a screenshot of every story in both themes with its committed baseline in the pinned Playwright container, and `pnpm test:visual:update` rewrites the baselines.
 
 | Command | What it checks |
