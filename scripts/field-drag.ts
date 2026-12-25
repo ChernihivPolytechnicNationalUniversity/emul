@@ -656,14 +656,13 @@ async function morningChecks(page: Page) {
   expect("Alt+R turns the part alone: the wire stays where it was", await page.evaluate(() => [...document.querySelectorAll("[data-slot=wires] [data-wire] path[data-base]")].map((e) => e.getAttribute("d"))), [`M${4 * GRID} ${GRID} L${10 * GRID} ${GRID}`])
   await open(page, "nucleo-74hc595")
   const n = await fieldFrame(page)
-  const onRow = n.toScreen(cellPoint(32, 17))
-  const rowBelow = n.toScreen(cellPoint(32, 18))
-  await page.mouse.move(onRow.x, onRow.y)
-  await page.mouse.down()
-  await page.mouse.move(rowBelow.x, rowBelow.y, { steps: 6 })
-  await page.mouse.up()
-  await page.waitForTimeout(500)
-  const toasts = await page.evaluate(() => [...document.querySelectorAll("[data-sonner-toast]")].map((e) => e.textContent ?? ""))
+  const dragOneRowDown = async (x: number, y: number) => {
+    await dragBy(page, n.toScreen(cellPoint(x, y)), n.toScreen(cellPoint(x, y + 1)))
+    return page.evaluate(() => [...document.querySelectorAll("[data-sonner-toast]")].map((e) => e.textContent ?? ""))
+  }
+  const wireRunsAlongRow = (y: number, from: number, to: number) => page.evaluate(({ y, from, to }) => [...document.querySelectorAll<SVGPathElement>("[data-slot=wires] [data-wire] path[data-base]")].some((e) => e.isPointInStroke(new DOMPoint(from, y)) && e.isPointInStroke(new DOMPoint(to, y))), { y: y * GRID, from: from * GRID, to: to * GRID })
+  expect("a wire dragged a row down past the wires beside its ends is laid round them, with no refusal", [(await dragOneRowDown(32, 17)).filter((t) => t.startsWith("Wire not moved")), await wireRunsAlongRow(18, 32, 40)], [[], true])
+  const toasts = await dragOneRowDown(53, 18)
   expect("a wire dragged where it would lie along another net's wire is refused in the words of a wire, not of a dropped part", toasts.some((t) => t.startsWith("Wire not moved")) && !toasts.some((t) => t.includes("Nowhere clean to put it")), true)
 }
 
