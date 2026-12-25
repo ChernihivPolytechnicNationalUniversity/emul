@@ -5,6 +5,14 @@ const RCC = 0x40021000
 const GPIO = 0x48000000
 const SYSCFG = 0x40010000
 const EXTI = 0x40010400
+const DMA1 = 0x40020000
+const ADC1 = 0x50040000
+const ADC_COMMON = ADC1 + 0x300
+const USART2 = 0x40004400
+const TIM2 = 0x40000000
+const TIM3 = 0x40000400
+const I2C1 = 0x40005400
+const SPI1 = 0x40013000
 const AHB1ENR = RCC + 0x48
 const AHB2ENR = RCC + 0x4c
 const APB1ENR1 = RCC + 0x58
@@ -78,6 +86,77 @@ const REGISTERS: Record<string, Register[]> = {
     { name: "SWIER2", at: EXTI + 0x30, reset: 0, keeps: 0x78, page: 409 },
     { name: "PR2", at: EXTI + 0x34, reset: 0, page: 410 },
   ],
+  DMA: [
+    { name: "ISR", at: DMA1, reset: 0, keeps: 0, page: 351 },
+    { name: "IFCR", at: DMA1 + 0x04, reset: 0, keeps: 0, page: 353 },
+    { name: "CNDTR1", at: DMA1 + 0x0c, reset: 0, keeps: 0xffff, page: 357 },
+    { name: "CPAR1", at: DMA1 + 0x10, reset: 0, keeps: ALL, page: 358 },
+    { name: "CMAR1", at: DMA1 + 0x14, reset: 0, keeps: ALL, page: 359 },
+    { name: "CSELR", at: DMA1 + 0xa8, reset: 0, keeps: 0x0fffffff, page: 359 },
+    { name: "CCR7", at: DMA1 + 0x80, reset: 0, keeps: 0x7fff, page: 355 },
+  ],
+  ADC: [
+    { name: "ISR", at: ADC1, reset: 0, keeps: 0, page: 582 },
+    { name: "IER", at: ADC1 + 0x04, reset: 0, keeps: 0x7ff, page: 584 },
+    { name: "CR", at: ADC1 + 0x08, reset: 0x20000000, page: 586 },
+    { name: "CFGR", at: ADC1 + 0x0c, reset: 0x80000000, keeps: 0xffff7ffb, page: 589 },
+    { name: "CFGR2", at: ADC1 + 0x10, reset: 0, keeps: 0x7ff, page: 593 },
+    { name: "SMPR1", at: ADC1 + 0x14, reset: 0, keeps: 0x3fffffff, page: 595 },
+    { name: "SMPR2", at: ADC1 + 0x18, reset: 0, keeps: 0x07ffffff, page: 596 },
+    { name: "TR1", at: ADC1 + 0x20, reset: 0x0fff0000, keeps: 0x0fff0fff, page: 597 },
+    { name: "TR2", at: ADC1 + 0x24, reset: 0x00ff0000, keeps: 0x00ff00ff, page: 598 },
+    { name: "TR3", at: ADC1 + 0x28, reset: 0x00ff0000, keeps: 0x00ff00ff, page: 598 },
+    { name: "SQR1", at: ADC1 + 0x30, reset: 0, keeps: 0x1f7df7cf, page: 599 },
+    { name: "SQR2", at: ADC1 + 0x34, reset: 0, keeps: 0x1f7df7df, page: 600 },
+    { name: "SQR3", at: ADC1 + 0x38, reset: 0, keeps: 0x1f7df7df, page: 601 },
+    { name: "SQR4", at: ADC1 + 0x3c, reset: 0, keeps: 0x7df, page: 602 },
+    { name: "DR", at: ADC1 + 0x40, reset: 0, keeps: 0, page: 603 },
+    { name: "JSQR", at: ADC1 + 0x4c, reset: 0, keeps: 0x7df7dfff, page: 603 },
+    { name: "OFR1", at: ADC1 + 0x60, reset: 0, keeps: 0xfc000fff, page: 605 },
+    { name: "AWD2CR", at: ADC1 + 0xa0, reset: 0, keeps: 0x7ffff, page: 606 },
+    { name: "AWD3CR", at: ADC1 + 0xa4, reset: 0, keeps: 0x7ffff, page: 607 },
+    { name: "DIFSEL", at: ADC1 + 0xb0, reset: 0, page: 607 },
+    { name: "CALFACT", at: ADC1 + 0xb4, reset: 0, page: 608 },
+    { name: "CCR", at: ADC_COMMON + 0x08, reset: 0, keeps: 0x01ffef1f, page: 610 },
+  ],
+  USART2: [
+    { name: "CR2", at: USART2 + 0x04, reset: 0, page: 1370 },
+    { name: "CR3", at: USART2 + 0x08, reset: 0, page: 1374 },
+    { name: "BRR", at: USART2 + 0x0c, reset: 0, keeps: 0xffff, page: 1378 },
+    { name: "GTPR", at: USART2 + 0x10, reset: 0, keeps: 0xffff, page: 1378 },
+    { name: "RTOR", at: USART2 + 0x14, reset: 0, keeps: ALL, page: 1380 },
+    { name: "ISR", at: USART2 + 0x1c, reset: 0xc0, keeps: 0xc0, page: 1382 },
+    { name: "CR1", at: USART2, reset: 0, keeps: 0x1fffffff, page: 1367 },
+  ],
+  TIM: [
+    { name: "TIM2_CR1", at: TIM2, reset: 0, page: 1049 },
+    { name: "TIM2_CR2", at: TIM2 + 0x04, reset: 0, page: 1050 },
+    { name: "TIM2_SMCR", at: TIM2 + 0x08, reset: 0, page: 1052 },
+    { name: "TIM2_DIER", at: TIM2 + 0x0c, reset: 0, page: 1055 },
+    { name: "TIM2_SR", at: TIM2 + 0x10, reset: 0, keeps: 0, page: 1056 },
+    { name: "TIM2_CCMR1", at: TIM2 + 0x18, reset: 0, page: 1058 },
+    { name: "TIM2_CCER", at: TIM2 + 0x20, reset: 0, page: 1064 },
+    { name: "TIM2_PSC", at: TIM2 + 0x28, reset: 0, keeps: 0xffff, page: 1066 },
+    { name: "TIM2_ARR", at: TIM2 + 0x2c, reset: ALL, keeps: ALL, page: 1067 },
+    { name: "TIM3_ARR", at: TIM3 + 0x2c, reset: 0xffff, keeps: 0xffff, page: 1067 },
+    { name: "TIM2_CCR1", at: TIM2 + 0x34, reset: 0, keeps: ALL, page: 1067 },
+    { name: "TIM3_CCR1", at: TIM3 + 0x34, reset: 0, keeps: 0xffff, page: 1067 },
+  ],
+  I2C1: [
+    { name: "OAR1", at: I2C1 + 0x08, reset: 0, keeps: 0x87ff, page: 1312 },
+    { name: "OAR2", at: I2C1 + 0x0c, reset: 0, keeps: 0x87fe, page: 1313 },
+    { name: "TIMINGR", at: I2C1 + 0x10, reset: 0, keeps: 0xf0ffffff, page: 1314 },
+    { name: "TIMEOUTR", at: I2C1 + 0x14, reset: 0, keeps: 0x8fff9fff, page: 1315 },
+    { name: "ISR", at: I2C1 + 0x18, reset: 1, page: 1316 },
+    { name: "CR1", at: I2C1, reset: 0, page: 1308 },
+    { name: "CR2", at: I2C1 + 0x04, reset: 0, page: 1310 },
+  ],
+  SPI1: [
+    { name: "CR2", at: SPI1 + 0x04, reset: 0x700, keeps: 0x7fff, page: 1461 },
+    { name: "SR", at: SPI1 + 0x08, reset: 2, page: 1463 },
+    { name: "CRCPR", at: SPI1 + 0x10, reset: 7, keeps: 0xffff, page: 1465 },
+    { name: "CR1", at: SPI1, reset: 0, page: 1459 },
+  ],
 }
 
 function clocked() {
@@ -92,7 +171,8 @@ function clocked() {
 
 describe("STM32L476RG registers, RM0351 Rev 11", () => {
   for (const [block, registers] of Object.entries(REGISTERS)) {
-    it(`${block}: reset values and implemented bits, pp. ${registers[0].page}-${registers.at(-1)!.page}`, () => {
+    const pages = registers.map((r) => r.page)
+    it(`${block}: reset values and implemented bits, pp. ${Math.min(...pages)}-${Math.max(...pages)}`, () => {
       const after = clocked()
       const written = clocked()
       for (const { name, at, reset, keeps, page } of registers) {

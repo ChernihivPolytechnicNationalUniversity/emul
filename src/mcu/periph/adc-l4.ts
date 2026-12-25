@@ -20,23 +20,28 @@ const DMAEN = 1, DMACFG = 2, ALIGN = 32, OVRMOD = 1 << 12, CONT = 1 << 13, WAIT 
 const SAMPLE = [2.5, 6.5, 12.5, 24.5, 47.5, 92.5, 247.5, 640.5]
 const PRESCALER = [1, 2, 4, 6, 8, 10, 12, 16, 32, 64, 128, 256]
 const HOLD = { switchOhms: 1000, farads: 5e-12 }
+const LEFT_SHIFT = { 12: 4, 10: 6, 8: 8, 6: 2 } as Record<number, number>
+const LEFT_SHIFT_SIGNED = { 12: 3, 10: 5, 8: 7, 6: 1 } as Record<number, number>
+const JDISCEN = 1 << 20
+const JQDIS = 1 << 31
+const DAC_CHANNELS = [[], [17, 18], [14, 15]]
 const REGS: RegDef[] = [
   { name: "ISR", offset: 0, rw: 0, w1c: 0x7ff },
   { name: "IER", offset: 4, rw: 0x7ff },
   { name: "CR", offset: 8, reset: POWER_DOWN, rw: 0xf000003f },
-  { name: "CFGR", offset: 0xc, reset: 0x80000000 },
-  { name: "CFGR2", offset: 0x10 },
-  { name: "SMPR1", offset: 0x14 }, { name: "SMPR2", offset: 0x18 },
-  { name: "TR1", offset: 0x20, reset: 0x0fff0000 },
-  { name: "TR2", offset: 0x24, reset: 0xff0000 }, { name: "TR3", offset: 0x28, reset: 0xff0000 },
-  { name: "SQR1", offset: 0x30 }, { name: "SQR2", offset: 0x34 },
-  { name: "SQR3", offset: 0x38 }, { name: "SQR4", offset: 0x3c },
+  { name: "CFGR", offset: 0xc, reset: 0x80000000, rw: 0xffff7ffb },
+  { name: "CFGR2", offset: 0x10, rw: 0x7ff },
+  { name: "SMPR1", offset: 0x14, rw: 0x3fffffff }, { name: "SMPR2", offset: 0x18, rw: 0x07ffffff },
+  { name: "TR1", offset: 0x20, reset: 0x0fff0000, rw: 0x0fff0fff },
+  { name: "TR2", offset: 0x24, reset: 0xff0000, rw: 0xff00ff }, { name: "TR3", offset: 0x28, reset: 0xff0000, rw: 0xff00ff },
+  { name: "SQR1", offset: 0x30, rw: 0x1f7df7cf }, { name: "SQR2", offset: 0x34, rw: 0x1f7df7df },
+  { name: "SQR3", offset: 0x38, rw: 0x1f7df7df }, { name: "SQR4", offset: 0x3c, rw: 0x7df },
   { name: "DR", offset: 0x40, rw: 0 },
-  { name: "JSQR", offset: 0x4c },
-  ...Array.from({ length: 4 }, (_, i) => ({ name: "OFR" + (i + 1), offset: 0x60 + i * 4 })),
+  { name: "JSQR", offset: 0x4c, rw: 0x7df7dfff },
+  ...Array.from({ length: 4 }, (_, i) => ({ name: "OFR" + (i + 1), offset: 0x60 + i * 4, rw: 0xfc000fff })),
   ...Array.from({ length: 4 }, (_, i) => ({ name: "JDR" + (i + 1), offset: 0x80 + i * 4, rw: 0 })),
-  { name: "AWD2CR", offset: 0xa0 }, { name: "AWD3CR", offset: 0xa4 },
-  { name: "DIFSEL", offset: 0xb0 }, { name: "CALFACT", offset: 0xb4 },
+  { name: "AWD2CR", offset: 0xa0, rw: 0x7ffff }, { name: "AWD3CR", offset: 0xa4, rw: 0x7ffff },
+  { name: "DIFSEL", offset: 0xb0, rw: 0x7ffff }, { name: "CALFACT", offset: 0xb4, rw: 0x7f007f },
 ]
 
 export class L4Adc extends RegBlock implements Clocked {
@@ -125,6 +130,7 @@ export class L4Adc extends RegBlock implements Clocked {
         this.begin("regular")
       }
     }
+    if (d.name.startsWith("JDR")) this.regs[0] &= ~JEOC
     return value
   }
   protected onWrite(d: RegDef, next: number, old: number, written: number) {
@@ -135,6 +141,8 @@ export class L4Adc extends RegBlock implements Clocked {
     if (d.name === "CFGR" && !(next & DMAEN)) this.dmaDone = false
     if (d.name === "CFGR2" && (next & (1 << 9))) this.onUnsupported(this.name + " triggered oversampling")
     if (d.name === "CFGR" && (next & (1 << 25))) this.onUnsupported(this.name + " automatic injection")
+    if (d.name === "CFGR" && (next & JDISCEN)) this.onUnsupported(this.name + " injected discontinuous mode")
+    if (d.name === "CFGR" && !(next & JQDIS)) this.onUnsupported(this.name + " injected context queue")
     if (d.name === "DIFSEL" && next) this.onUnsupported(this.name + " differential inputs")
     if (d.name !== "CR") return next
 
@@ -238,6 +246,7 @@ export class L4Adc extends RegBlock implements Clocked {
 
   private voltage(ch: number) {
     const ccr = this.block.common.ccr
+    if (DAC_CHANNELS[this.index - 1].includes(ch)) this.onUnsupported(this.name + " DAC output channel")
     if (ch === 0) return this.index === 1 && (ccr & (1 << 22)) ? this.internal.vrefint : 0
     if (ch === 17) return this.index !== 2 && (ccr & (1 << 23)) ? this.internal.temperature : 0
     if (ch === 18) return this.index !== 2 && (ccr & (1 << 24)) ? this.vbat / 3 : 0
@@ -247,29 +256,35 @@ export class L4Adc extends RegBlock implements Clocked {
     return this.sample
   }
 
+  private oversample(code: number) {
+    const shift = (this.regs[4] >>> 5) & 15
+    return (code * this.repetitions + ((1 << shift) >>> 1)) >>> shift
+  }
+
+  private align(code: number, ch: number) {
+    const left = (this.regs[3] & ALIGN) !== 0
+    for (let i = 0x60 / 4; i < 0x70 / 4; i++) {
+      const offset = this.regs[i]
+      if (!(offset >>> 31) || ((offset >>> 26) & 31) !== ch) continue
+      return (code - ((offset & 4095) >>> (12 - this.bits))) << (left ? LEFT_SHIFT_SIGNED[this.bits] : 0)
+    }
+    return code << (left ? LEFT_SHIFT[this.bits] : 0)
+  }
+
   private complete() {
     const cfgr = this.regs[3], ch = this.channel(), max = (1 << this.bits) - 1
     const code = Math.min(max, Math.max(0, Math.round(max * this.voltage(ch) / (this.vref || 3.3))))
-    let result = code
-    if (this.repetitions > 1) result = (code * this.repetitions) >>> ((this.regs[4] >>> 5) & 15)
-    else {
-      for (let i = 0x60 / 4; i < 0x70 / 4; i++) {
-        const offset = this.regs[i]
-        if ((offset >>> 31) && ((offset >>> 26) & 31) === ch) {
-          result = Math.max(0, code - ((offset & 4095) >>> (12 - this.bits)))
-          break
-        }
-      }
-    }
-    const data = (result << (cfgr & ALIGN ? 16 - this.bits : 0)) & 0xffff
+    const oversampled = this.repetitions > 1
+    const data = (oversampled ? this.oversample(code) : this.align(code, ch)) & 0xffff
+    const compared = oversampled ? data >>> 4 : code << (12 - this.bits)
     const injected = this.group === "injected"
     const tr = this.regs[8]
     if ((cfgr & (1 << (injected ? 24 : 23))) && (!(cfgr & (1 << 22)) || ch === (cfgr >>> 26 & 31))
-      && (code < (tr & 4095) || code > (tr >>> 16))) this.regs[0] |= 1 << 7
+      && (compared < (tr & 4095) || compared > (tr >>> 16))) this.regs[0] |= 1 << 7
     for (let i = 0; i < 2; i++) {
       if (!(this.regs[40 + i] & (1 << ch))) continue
       const range = this.regs[9 + i]
-      const highByte = (code << (12 - this.bits)) >>> 4
+      const highByte = compared >>> 4
       if (highByte < (range & 255) || highByte > (range >>> 16)) this.regs[0] |= 1 << (8 + i)
     }
     if (injected) {
@@ -290,7 +305,7 @@ export class L4Adc extends RegBlock implements Clocked {
       this.converted.regular++
       const last = this.regular === (this.regs[12] & 15)
       if (this.regs[0] & EOC) this.regs[0] |= OVR
-      if (!(this.regs[0] & EOC) || (cfgr & OVRMOD)) this.regs[16] = data
+      if (!(this.regs[0] & OVR) || (cfgr & OVRMOD)) this.regs[16] = data
       this.regs[0] |= EOC | EOSMP | (last ? EOS : 0)
       if (this.index <= 2 && this.block.simultaneous("regular")) this.block.collect(this.index)
       else if ((cfgr & DMAEN) && !this.dmaDone && !(this.regs[0] & OVR)) {
@@ -311,6 +326,8 @@ export class L4Adc extends RegBlock implements Clocked {
     this.irq()
   }
 }
+
+const CCR_BITS = 0x01ffef1f
 
 export class L4AdcBlock extends WordPeripheral {
   readonly adcs: L4Adc[]
@@ -375,7 +392,7 @@ export class L4AdcBlock extends WordPeripheral {
       a.reschedule()
     } else if (offset === 0x308) {
       for (const adc of this.adcs) adc.sync()
-      this.common.ccr = value
+      this.common.ccr = value & CCR_BITS
       this.dmaDone = false
       this.pair = 0
       if (![0, 1, 5, 6].includes(value & 31)) this.common.onUnsupported("L4 ADC interleaved or alternate trigger mode")

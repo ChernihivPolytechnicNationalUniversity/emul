@@ -3,7 +3,7 @@
 import { BusFault } from "../bus"
 import type { Clocked } from "./clocked"
 import type { DmaSpec } from "./dma"
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef } from "./regblock"
 
 const ROUTES = [
   [
@@ -34,6 +34,7 @@ export const L4_DMA_SPECS: DmaSpec[] = [
 ]
 
 const EN = 1, TC = 2, HT = 4, TE = 8
+const WRITABLE_WHILE_ENABLED = 0x2f
 const DIR = 16, CIRC = 32, PINC = 64, MINC = 128, MEM2MEM = 1 << 14
 const CSELR = 0xa8 / 4
 const BEAT = 4 // Approximate HCLK cycles per transfer, as on the stream model.
@@ -117,8 +118,10 @@ export class L4Dma extends RegBlock implements Clocked {
     if (d.offset < 8) return old
     const i = Math.floor((d.offset - 8) / 20)
     const b = base(i)
-    if (d.offset !== b * 4) return this.regs[b] & EN ? old : next
-    if (old & EN) next = (old & ~15) | (next & 15)
+    if (d.offset === b * 4 + 4) return this.regs[b] & EN ? old : next
+    if (d.offset !== b * 4) return next
+    if (old & EN) next = keepBits(next, old, ~WRITABLE_WHILE_ENABLED)
+    else if (this.regs[0] & (TE << (4 * i))) next &= ~EN
     if ((next ^ old) & EN) {
       this.pending[i] = 0
       if (next & EN) this.counts[i] = this.regs[b + 1]

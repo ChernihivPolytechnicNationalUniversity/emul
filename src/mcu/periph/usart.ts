@@ -35,6 +35,7 @@ export type UsartSpec = {
   base: number
   apb: 1 | 2
   irq: number
+  wakesFromStop?: boolean
 }
 
 const V1_REGS: RegDef[] = [
@@ -59,6 +60,16 @@ const V2_REGS: RegDef[] = [
   { name: "RDR", offset: 0x24, rw: 0 },
   { name: "TDR", offset: 0x28, rw: 0x1ff },
 ]
+const WAKE_FROM_STOP_BITS: Record<string, number> = { CR1: 0x1fffffff, CR3: 0x00feffff }
+const LPUART_BRR_BITS = 0xfffff
+
+function registersOf(spec: UsartSpec, flavour: UsartFlavour): RegDef[] {
+  if (flavour === "v1") return V1_REGS
+  return V2_REGS.map((r) => {
+    if (spec.name === "LPUART1" && r.name === "BRR") return { ...r, rw: LPUART_BRR_BITS }
+    return spec.wakesFromStop && r.name in WAKE_FROM_STOP_BITS ? { ...r, rw: WAKE_FROM_STOP_BITS[r.name] } : r
+  })
+}
 
 // Status bits, same positions in SR (v1) and ISR (v2).
 const PE = 1 << 0
@@ -106,7 +117,7 @@ const UNMODELLED_MODES: Record<UsartFlavour, UnmodelledModes> = {
     CR3: SHARED_CR3_MODES,
   },
   v2: {
-    CR1: [[1 << 13, "mute mode (MME)"]],
+    CR1: [[1 << 1, "wake-up from Stop (UESM)"], [1 << 13, "mute mode (MME)"]],
     CR2: [...SHARED_CR2_MODES, [1 << 15, "TX/RX pin swap (SWAP)"], [1 << 20, "auto baud rate detection (ABREN)"], [1 << 23, "receiver timeout (RTOEN)"]],
     CR3: [...SHARED_CR3_MODES, [1 << 14, "RS-485 driver enable (DEM)"]],
     RQR: [[1 << 1, "break character (SBKRQ)"]],
@@ -153,7 +164,7 @@ export class Usart extends RegBlock implements Clocked {
   private txLevel: boolean | null = null
 
   constructor(spec: UsartSpec, flavour: UsartFlavour) {
-    super(spec.name, spec.base, 0x400, flavour === "v1" ? V1_REGS : spec.name === "LPUART1" ? V2_REGS.map((r) => r.name === "BRR" ? { ...r, rw: 0xfffff } : r) : V2_REGS)
+    super(spec.name, spec.base, 0x400, registersOf(spec, flavour))
     this.spec = spec
     this.flavour = flavour
   }
@@ -566,9 +577,9 @@ export const USART_SPECS: UsartSpec[] = [
 ]
 
 export const L4_USART_SPECS: UsartSpec[] = [
-  { name: "USART1", base: 0x40013800, apb: 2, irq: 37 },
-  ...USART_SPECS.slice(1, 5),
-  { name: "LPUART1", base: 0x40008000, apb: 1, irq: 70 },
+  { ...USART_SPECS[0], base: 0x40013800, wakesFromStop: true },
+  ...USART_SPECS.slice(1, 5).map((spec) => ({ ...spec, wakesFromStop: true })),
+  { name: "LPUART1", base: 0x40008000, apb: 1, irq: 70, wakesFromStop: true },
 ]
 
 export type UsartPad = { port: number; pin: number; af: number; dir: "tx" | "rx" }
