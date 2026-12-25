@@ -54,17 +54,24 @@ You need [Rust](https://rustup.rs) and [Git](https://git-scm.com/downloads). Car
 
 5. Open `blink.emul` in εmul and select the board. Under **Firmware**, click **Replace**, pick `my-blink.elf` and click **Run**. LD2 now changes every 100 ms.
 
-For a program of your own, add `src/bin/my_lab.rs` and build again. Cargo turns every file in that folder into a program. Place a **Nucleo-L476RG** on an empty field and load your ELF with **Firmware → Load…**.
+For a program of your own, add `src/bin/my_lab.rs` and build again. Cargo turns every file in that folder into a program. Place a **Nucleo-L476RG** on an empty field and load your ELF with **Firmware → Load…**. Take the clock from MSI, HSI16 or the PLL. The board has no HSE clock, so a program that calls `.hse(…)` waits for it forever.
 
 The editor in εmul builds C and C++, not Rust. For the same board in C, open the [Nucleo-L476RG blink](https://emul.digituni.org/?example=nucleo-l476rg-blink) example.
 
 ## What to look at
 
+The wires in the projects start at the long outer connectors, CN7 and CN10. Every Arduino pin these labs use has a twin there on the same net, so on a real board take either.
+
+| Arduino pin | A0 | A2 | D6 | D11 | D12 | D14 | D15 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Chip pin | PA0 | PA4 | PB10 | PA7 | PA6 | PB9 | PB8 |
+| Twin | CN7-28 | CN7-32 | CN10-25 | CN10-15 | CN10-13 | CN10-5 | CN10-3 |
+
 ### Blink
 
 LD2 is on PA5, together with D13 (CN5-6) and CN10-11. The MCU runs at 4 MHz from its own MSI oscillator, so SysTick counts 2,000,000 ticks in 500 ms.
 
-Open jumper **JP6** while the lab runs. It feeds only the MCU, so LD2 stops, and the red LD3 stays on because the board still has 5 V. Close JP6 and the program starts again. Leave **JP5** on U5V: the board is powered from USB. The black button B2 holds the MCU in reset.
+Click jumper **JP6** while the lab runs to open it. It feeds only the MCU, so LD2 stops, and the red LD3 stays on because the board still has 5 V. Close JP6 and the program starts again. Leave **JP5** on U5V: the board is powered from USB. The black button B2 holds the MCU in reset.
 
 ### Button
 
@@ -76,7 +83,7 @@ The project already has the circuit. On a real board, connect **D6** (PB10, CN9-
 
 ### Serial port
 
-USART2 on PA2 and PA3 goes to the ST-LINK. A real board shows up in the PC as a COM port, with no extra wires. DMA1 channel 6 writes what you type into a ring of 64 bytes, and the program empties it every millisecond.
+USART2 on PA2 and PA3 goes to the ST-LINK. A real board shows up in the PC as a COM port, with no extra wires. D0 and D1 are not connected to anything: their solder bridges SB62 and SB63 are open. DMA1 channel 6 writes what you type into a ring of 64 bytes, and the program empties it every millisecond.
 
 ### Analog
 
@@ -107,9 +114,9 @@ The stack starts at the top of the first bank. The chip has 128 KB of RAM in tot
 
 εmul has no debug probe, so `cargo run`, probe-rs, RTT and semihosting have nothing to connect to. `hprintln!` stops the core at `bkpt #171`. Print over USART2, as [serial.rs](src/bin/serial.rs) does.
 
-[What is modelled](../../docs/coverage.md) lists what εmul does and does not simulate. The inspector names any block a program uses that is missing. Measure power consumption and exact timing on a real board.
+[What is modelled](../../docs/coverage.md) lists what εmul does and does not simulate. The inspector names any block a program uses that is missing. JP5, JP6, SB1 and SB2 open and close with a click on the board, and the solder bridges that change a pin are fields in the inspector. Measure power consumption and exact timing on a real board.
 
-Connections follow [UM1724](https://www.st.com/resource/en/user_manual/dm00105823.pdf) and the [MB1136 schematic](https://www.st.com/resource/en/schematic_pack/mb1136-default-c04_schematic.pdf). MCU details come from [DS10198](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf) and [RM0351](https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).
+The board is build C-05 of MB1136. Connections follow [UM1724 Rev 17](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf), tables 23 and 32, and the [C-05 schematic](https://www.st.com/resource/en/schematic_pack/mb1136-default-c05_schematic.pdf). MCU details come from [DS10198](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf) and [RM0351](https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).
 
 ## Rebuild the projects
 
