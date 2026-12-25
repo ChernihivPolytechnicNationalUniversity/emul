@@ -20,6 +20,8 @@ type Sheet = {
   about: string
   words?: string[]
   leftOut?: Claim[]
+  /** Heater consumption as printed, W, where it is the mean over the heating cycle and not the draw at the rated voltage. */
+  cycleWatts?: number
 }
 
 const sheets: Record<string, Sheet> = {
@@ -33,7 +35,7 @@ const sheets: Record<string, Sheet> = {
   "mq-8": { doc: "winsen-mq-8", pages: [3, 4], about: "Hydrogen sensor", words: ["H2"] },
   "mq-7": { doc: "winsen-mq-7", pages: [3, 4], about: "Carbon monoxide sensor", words: ["CO"] },
   "mq-7b": { doc: "winsen-mq-7b", pages: [3, 4], about: "Carbon monoxide sensor", words: ["CO"] },
-  "mq-9": { doc: "hanwei-mq-9", maker: "Hanwei", pages: [1, 2], about: "Carbon monoxide and methane sensor", words: ["CO", "LPG"] },
+  "mq-9": { doc: "hanwei-mq-9", maker: "Hanwei", pages: [1, 2], about: "Carbon monoxide and methane sensor", words: ["CO", "LPG"], cycleWatts: .35 },
   "mq-9b": { doc: "winsen-mq-9b", pages: [3, 4], about: "Carbon monoxide and methane sensor", words: ["CO", "CH4"] },
   "mq-3": { doc: "winsen-mq-3", pages: [3, 4], about: "Alcohol vapour sensor", words: ["ethanol", "breathalyser"] },
   "mq-3b": { doc: "winsen-mq-3b", pages: [3, 4], about: "Alcohol vapour sensor", words: ["ethanol", "breathalyser"] },
@@ -47,7 +49,7 @@ const sheets: Record<string, Sheet> = {
   "mq131-h": { doc: "winsen-mq131-h", pages: [1, 2], about: "High-concentration ozone sensor", words: ["MQ-131", "O3"] },
 }
 
-function record(p: GasSensorProfile, { doc, maker = "Winsen", pages: [table, chart], leftOut = [] }: Sheet): Datasheet {
+function record(p: GasSensorProfile, { doc, maker = "Winsen", pages: [table, chart], leftOut = [], cycleWatts }: Sheet): Datasheet {
   const { heater } = p
   return {
     maker,
@@ -57,6 +59,7 @@ function record(p: GasSensorProfile, { doc, maker = "Winsen", pages: [table, cha
       { kind: "input", value: { typ: heater.volts }, cite: { page: table, at: "Heater voltage" } },
       { kind: "supply", limit: { max: p.loopVolts }, cite: { page: table, at: "Loop voltage" } },
       { kind: "coil", value: { typ: heater.cold ?? heater.ohms }, cite: { page: table, at: "Heater resistance" } },
+      { kind: "dissipation", value: { max: cycleWatts ?? heater.watts }, cite: { page: table, at: "Heater consumption" } },
     ],
     modelled: [
       { what: "Resistance follows the sensitivity chart", cite: { page: chart, at: "Typical sensitivity curve" }, test: TEST },

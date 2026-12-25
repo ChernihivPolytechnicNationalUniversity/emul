@@ -5,6 +5,7 @@ import { fieldDetail } from "@/components/field/detail"
 import { PinLayer } from "@/components/field/PinLayer"
 import { hollowMarkerHidden, pinMarker } from "@/components/field/pin-marker"
 import { selectionOutline } from "@/components/field/selection-geometry"
+import { bareLayouts } from "@/schematic/boards/bare-layouts"
 import { GRID, trimRouteEnds } from "@/schematic/geometry"
 import { getDef, allDefs } from "@/schematic/registry"
 import type { ComponentDef, PlacedObject } from "@/schematic/types"
@@ -80,8 +81,9 @@ describe("connected terminals on boards, packages and discrete parts", () => {
     for (const id of ["open746i-c", "nucleo-f429zi", "lcd7-f", "lx-lcbst"]) expect(hollowMarkerHidden(def(id), "digital", true, false)).toBe(false)
   })
 
-  it("a contact keeps its circle under a wire on every board, module and package, and only a loose part's lead gives it up", () => {
-    const real = (d: ComponentDef) => !!(d.board || d.ic || moduleModels.has(d.id))
+  it("a contact keeps its circle under a wire on every board, module, package and case with contacts beside it, and only a loose part's lead gives it up", () => {
+    const bare = new Set(Object.values(bareLayouts).flatMap(({ models }) => models))
+    const real = (d: ComponentDef) => !!(d.board || d.ic || moduleModels.has(d.id) || bare.has(d.id))
     const kinds = ["power", "gnd", "analog", "digital"] as const
     for (const d of allDefs()) for (const kind of kinds) for (const [live, touching] of [[true, false], [false, true], [true, true]] as const)
       expect.soft(pinMarker(d, kind, live, touching, undefined) !== null, `${d.id} ${kind} wired ${live} touching ${touching}`).toBe(real(d))
