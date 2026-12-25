@@ -305,6 +305,8 @@ const keyRef = (key: string): PinRef => ({ object: key.slice(0, key.indexOf(":")
 
 type Pending = { d: Drawing; mode: "drag" | "click"; target: DrawEnd | null; moved: boolean }
 
+const steppedBack = (held: Pending): Pending | null => (held.d.corners.length ? { ...held, d: withoutCorner(held.d) } : null)
+
 
 export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, projectId, live: isLiveRoom = false, belowBanner = false, toolSlot = null, children, ...props }: DotFieldProps) {
   const { live, containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
@@ -474,9 +476,18 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   // --- code panel -------------------------------------------------------------
   const [codeOpen, setCodeOpen] = React.useState(false)
   const codeEditor = React.useRef<EditorHandle | null>(null)
-  // The menu's Undo/Redo follow the focus: the text's own history while the cursor is in the code.
-  const undo = React.useCallback(() => (codeEditor.current?.focused() ? codeEditor.current.undo() : sch.undo()), [sch])
-  const redo = React.useCallback(() => (codeEditor.current?.focused() ? codeEditor.current.redo() : sch.redo()), [sch])
+  const [pending, setPending] = React.useState<Pending | null>(null)
+  const undo = useEvent(() => {
+    if (codeEditor.current?.focused()) codeEditor.current.undo()
+    else if (pending) setPending(steppedBack(pending))
+    else sch.undo()
+  })
+  const redo = useEvent(() => {
+    if (codeEditor.current?.focused()) codeEditor.current.redo()
+    else if (!pending) sch.redo()
+  })
+  const canUndo = pending !== null || sch.canUndo
+  const canRedo = pending === null && sch.canRedo
   /** The board whose code the panel shows: the last one selected, kept while other things are picked. */
   const [codeBoardId, setCodeBoardId] = React.useState<string | null>(null)
   const boards = React.useMemo(() => sch.doc.objects.filter((o) => getDef(o.def)?.chip), [sch.doc.objects])
@@ -835,8 +846,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         hasSelection,
         hasObjects,
         isEmpty,
-        canUndo: sch.canUndo,
-        canRedo: sch.canRedo,
+        canUndo,
+        canRedo,
         canPaste: clip !== null,
         running: simRunning,
         started,
@@ -850,7 +861,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
-    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, scopeOpen, logicOpen, dock, codeOpen],
+    [onStateChange, hasSelection, hasObjects, isEmpty, canUndo, canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, scopeOpen, logicOpen, dock, codeOpen],
   )
 
   /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
@@ -1134,7 +1145,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (band.size) setBanded(band)
     drag.begin({
       ...planMove(content, docObjects, EMPTY_IDS, EMPTY_IDS, toWorld(press.x, press.y), grid),
-      rubber: rubberFor(content, (dx, dy) => segmentDrag.frame(dx, dy), band),
+      rubber: rubberFor(content, (dx, dy) => segmentDrag.shown(dx, dy), band),
     })
   })
 
@@ -1191,7 +1202,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
 
   const onBodyPointerDown = useEvent((e: React.PointerEvent<SVGSVGElement>, id: string) => {
-    if (armed) return
+    if (armed || pending) return
     if (!primaryClick(e) || spaceHeld) return
     e.stopPropagation()
     beginMove(e, id, addsToSelection(e))
@@ -1224,7 +1235,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const onBodyContextMenu = useEvent((id: string) => sch.selectObject(id))
 
   const onFieldPointerDown = useEvent((e: React.PointerEvent<SVGTextElement>, id: string, key: FieldKey) => {
-    if (armed) return
+    if (armed || pending) return
     if (!primaryClick(e) || spaceHeld) return
     e.stopPropagation()
     const text = e.currentTarget
@@ -1341,7 +1352,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   }))
 
   // --- wiring: drag from pin to pin, or click bend by bend ------------------
-  const [pending, setPending] = React.useState<Pending | null>(null)
   const [wireArmed, setWireArmed] = React.useState<Point | null>(null)
   const [lineMode, setLineMode] = React.useState<LineMode>(DEFAULT_LINE_MODE)
   const preview = React.useMemo(() => (pending ? previewOf(sch.doc, wiring, pending.d, pending.target ?? undefined, (area) => index.query(area)) : null), [pending, sch.doc, wiring, index])
@@ -1924,8 +1934,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return
     }
     const commands = [
-      { keys: KEYMAP.undo, run: () => sch.undo() },
-      { keys: KEYMAP.redo, run: () => sch.redo() },
+      { keys: KEYMAP.undo, run: undo },
+      { keys: KEYMAP.redo, run: redo },
       { keys: KEYMAP.selectAll, run: () => sch.selectAll() },
       { keys: KEYMAP.duplicate, run: duplicate },
       { keys: KEYMAP.code, run: () => setCodeOpen((o) => !o) },
@@ -2846,7 +2856,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             floating panel (the inspector, the probe's readout) scrolled the whole stage up out of view. */}
         <div ref={stageRef} data-slot="dot-field-stage" className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
           {signals?.picking && (
-            <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
+            <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 pointer-events-none flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
               <span className="truncate">
                 Click the wire or pin for <span className="font-mono font-semibold">{signals.picking.toUpperCase()}</span>
                 <span className="text-muted-foreground"> · Esc goes back</span>
@@ -2856,7 +2866,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           {armed && (
             <div
               data-slot="placement-hint"
-              className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm pointer-coarse:top-3 pointer-coarse:bottom-auto pointer-coarse:rounded-full pointer-coarse:border-foreground pointer-coarse:bg-foreground pointer-coarse:text-background"
+              className="absolute bottom-16 left-1/2 z-20 pointer-events-none flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm pointer-coarse:top-3 pointer-coarse:bottom-auto pointer-coarse:rounded-full pointer-coarse:border-foreground pointer-coarse:bg-foreground pointer-coarse:text-background"
             >
               <span className="truncate">
                 <span className="pointer-coarse:hidden">Click the field to place </span>
@@ -2865,7 +2875,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 <span className="text-muted-foreground pointer-coarse:hidden"> · Shift+click places more · Esc cancels</span>
                 <span className="hidden opacity-75 pointer-coarse:inline"> · tap the bench</span>
               </span>
-              <button type="button" onClick={() => onArmedChange?.(null)} className="shrink-0 rounded px-2 py-0.5 font-medium hover:bg-muted pointer-coarse:hover:bg-transparent">
+              <button type="button" onClick={() => onArmedChange?.(null)} className="pointer-events-auto shrink-0 rounded px-2 py-0.5 font-medium hover:bg-muted pointer-coarse:hover:bg-transparent">
                 Cancel
               </button>
             </div>
@@ -3123,11 +3133,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           <ContextMenuShortcut>{labelFor(KEYMAP.joinHere)}</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem disabled={!sch.canUndo} onClick={sch.undo}>
+        <ContextMenuItem disabled={!canUndo} onClick={undo}>
           Undo
           <ContextMenuShortcut>{labelFor(KEYMAP.undo)}</ContextMenuShortcut>
         </ContextMenuItem>
-        <ContextMenuItem disabled={!sch.canRedo} onClick={sch.redo}>
+        <ContextMenuItem disabled={!canRedo} onClick={redo}>
           Redo
           <ContextMenuShortcut>{labelFor(KEYMAP.redo)}</ContextMenuShortcut>
         </ContextMenuItem>

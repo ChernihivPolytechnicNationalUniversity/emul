@@ -2,14 +2,13 @@ import { boardNameReach } from "../boards/seal"
 import { GRID } from "../grid"
 import { isPrintedName, printedBox, printedGrowth } from "../printed-text"
 import { getDef } from "../registry"
-import type { BodyShape, ComponentDef, PinDef, PlacedObject, Point, Side } from "../types"
+import { OUTWARD, pinAhead, socketsOf } from "../sockets"
+import type { BodyShape, ComponentDef, PinDef, PlacedObject, Point } from "../types"
 import type { WirePin } from "./segment"
 
 type Printed = Extract<BodyShape, { type: "text" }>
 
 type DefHeader = { readonly outer: readonly string[]; readonly reach: number | null }
-
-const OUTWARD: Record<Side, Point> = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 } }
 
 const NAME_ROW_CELLS = 0.5
 const NAME_REACH_CELLS = 2
@@ -51,17 +50,16 @@ const byDef = new WeakMap<ComponentDef, ReadonlyMap<string, DefHeader>>()
 function headersOf(def: ComponentDef): ReadonlyMap<string, DefHeader> {
   const known = byDef.get(def)
   if (known) return known
-  const at = new Map(def.pins.map((p) => [`${p.x},${p.y}`, p]))
-  const ahead = (p: PinDef) => at.get(`${p.x + OUTWARD[p.side].x},${p.y + OUTWARD[p.side].y}`)
+  const ahead = pinAhead(def)
+  const sockets = socketsOf(def)
   const groups = new Map<string, PinDef[]>()
-  if (def.pinsAreSockets)
-    for (const p of def.pins) {
-      if (!(p.side in OUTWARD) || ahead(p)) continue
-      const key = `${p.connector ?? ""}|${p.side}`
-      const group = groups.get(key)
-      if (group) group.push(p)
-      else groups.set(key, [p])
-    }
+  for (const p of def.pins) {
+    if (!sockets.has(p.id) || !(p.side in OUTWARD) || ahead(p)) continue
+    const key = `${p.connector ?? ""}|${p.side}`
+    const group = groups.get(key)
+    if (group) group.push(p)
+    else groups.set(key, [p])
+  }
   const outerOf = new Map<string, DefHeader>()
   for (const outer of groups.values()) {
     const header = { outer: outer.map((p) => p.id), reach: nameReach(def, outer, OUTWARD[outer[0].side]) }

@@ -11,6 +11,7 @@ import { rotateSelection } from "@/schematic/orient"
 import { bodyBounds, contourOf, placementCheck, wireCheck } from "@/schematic/placement"
 import { getDef } from "@/schematic/registry"
 import type { PlacedObject, Schematic } from "@/schematic/types"
+import { columnClearOfNames } from "../tests/lib/drawn-names"
 
 const DEV_SERVER = process.env.EMUL_URL ?? "http://localhost:5173/"
 const SHOTS = process.env.SHOTS
@@ -655,14 +656,13 @@ async function morningChecks(page: Page) {
   expect("Alt+R turns the part alone: the wire stays where it was", await page.evaluate(() => [...document.querySelectorAll("[data-slot=wires] [data-wire] path[data-base]")].map((e) => e.getAttribute("d"))), [`M${4 * GRID} ${GRID} L${10 * GRID} ${GRID}`])
   await open(page, "nucleo-74hc595")
   const n = await fieldFrame(page)
-  const onRow = n.toScreen(cellPoint(32, 17))
-  const rowBelow = n.toScreen(cellPoint(32, 18))
-  await page.mouse.move(onRow.x, onRow.y)
-  await page.mouse.down()
-  await page.mouse.move(rowBelow.x, rowBelow.y, { steps: 6 })
-  await page.mouse.up()
-  await page.waitForTimeout(500)
-  const toasts = await page.evaluate(() => [...document.querySelectorAll("[data-sonner-toast]")].map((e) => e.textContent ?? ""))
+  const dragOneRowDown = async (x: number, y: number) => {
+    await dragBy(page, n.toScreen(cellPoint(x, y)), n.toScreen(cellPoint(x, y + 1)))
+    return page.evaluate(() => [...document.querySelectorAll("[data-sonner-toast]")].map((e) => e.textContent ?? ""))
+  }
+  const wireRunsAlongRow = (y: number, from: number, to: number) => page.evaluate(({ y, from, to }) => [...document.querySelectorAll<SVGPathElement>("[data-slot=wires] [data-wire] path[data-base]")].some((e) => e.isPointInStroke(new DOMPoint(from, y)) && e.isPointInStroke(new DOMPoint(to, y))), { y: y * GRID, from: from * GRID, to: to * GRID })
+  expect("a wire dragged a row down past the wires beside its ends is laid round them, with no refusal", [(await dragOneRowDown(32, 17)).filter((t) => t.startsWith("Wire not moved")), await wireRunsAlongRow(18, 32, 40)], [[], true])
+  const toasts = await dragOneRowDown(53, 18)
   expect("a wire dragged where it would lie along another net's wire is refused in the words of a wire, not of a dropped part", toasts.some((t) => t.startsWith("Wire not moved")) && !toasts.some((t) => t.includes("Nowhere clean to put it")), true)
 }
 
@@ -871,9 +871,7 @@ async function phaseFiveChecks(page: Page) {
   await page.keyboard.down("Alt")
   await dragBy(page, f.toScreen(cellPoint(18, 17)), f.toScreen(cellPoint(18, 11)))
   await page.keyboard.up("Alt")
-  const onTheRow = (await runs()).filter((r) => r.every((v, k) => k % 2 === 0 || v === 11 * GRID)).map((r) => [Math.min(...r.filter((_, k) => k % 2 === 0)), Math.max(...r.filter((_, k) => k % 2 === 0))]).sort((a, b) => a[0] - b[0])
-  const covers = onTheRow.reduce((reach, [lo, hi]) => (lo <= reach ? Math.max(reach, hi) : reach), 14 * GRID) >= 26 * GRID && onTheRow[0]?.[0] === 14 * GRID
-  expect("with Alt held R3 is not cut into the wire, and since the wire would then run on under its body it stays where it was; the wire runs on from R1 to R2 (the user, 2026-11-11: no wire through a part)", [await f.worldOf("R3"), covers], [{ x: 16 * GRID, y: 16 * GRID }, true])
+  expect("with Alt held R3 is cut into the wire it lands on, as without it (the user, 2026-11-17)", [await f.worldOf("R3"), await runs(), await countOf(page, "[data-dangling]")], [{ x: 16 * GRID, y: 10 * GRID }, [along(11, 14, 16), along(11, 20, 26)], 0])
 
   await openDoc(page, "fields", { objects: [{ ...resistorAt("R1", 10, 10), props: { ref: "R1", value: "1 kΩ" } }], wires: [], parts: {} })
   f = await fieldFrame(page)
@@ -1450,7 +1448,7 @@ async function cursorsOverARunningBench(page: Page) {
   const cursors: Record<string, string | null> = {
     "the empty field": await cursorOnTheEmptyField(page),
     "a pin": await cursorOnTheFirstVisible(page, "[data-slot=pins] [data-pin] circle"),
-    "the touch panel": await cursorOnTheFirstVisible(page, "[data-slot=component] foreignObject"),
+    "the touch panel": await cursorOnTheFirstVisible(page, "[data-slot=component] [data-touch]"),
   }
   await page.keyboard.press("o")
   await page.waitForTimeout(800)
@@ -1484,9 +1482,9 @@ async function typeBPlugTakesTheClick(page: Page) {
     }
     const onThePlug = (p: Point) => page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("g.cursor-pointer title, g.cursor-pointer")?.querySelector("title")?.textContent?.startsWith("USB"), p)
     expect("plugged in at first", await state(), "unplug")
-    const overmold = await centre("rect.fill-foreground")
-    const cable = await centre("line.stroke-foreground", 0.2)
-    const face = await centre("rect.fill-secondary")
+    const overmold = await centre("rect[rx=\"1\"]")
+    const cable = await centre("rect:not([rx]):not([class])", 0.2)
+    const face = await centre("rect[data-feature=case]")
     expect("the overmold and the cable are in the field, not under a panel", [await onThePlug(overmold), await onThePlug(cable)], [true, true])
     await page.mouse.click(overmold.x, overmold.y)
     expect("a click on the overmold unplugs it", await state(), "plug in")
@@ -1506,22 +1504,28 @@ const cellsOfPath = (d: string | null) => {
 
 async function noReadoutWhileDrawing(page: Page) {
   console.log("\na pin's readout shows on hover, not while a wire is drawn over the pin (the user, 2026-11-14)")
-  await openDoc(page, "readout-while-drawing", { objects: [{ id: "U1", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1" } }], wires: [], parts: {} })
+  const nucleo: PlacedObject = { id: "U1", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1" } }
+  await openDoc(page, "readout-while-drawing", { objects: [nucleo], wires: [], parts: {} })
   await zoomTo(page, 0)
   const f = await fieldFrame(page)
-  const pin = f.toScreen(cellPoint(23, 38))
+  const board = objectRect(nucleo, GRID)
+  const onStage = await page.locator("[data-slot=dot-field-stage]").boundingBox()
+  const contact = objectPins(nucleo, GRID)
+    .map((p) => p.point)
+    .find((p) => Math.abs(f.toScreen(p).y - (onStage!.y + onStage!.height / 2)) < GRID && f.toScreen(p).x > onStage!.x + onStage!.width / 4)!
+  const pin = f.toScreen(contact)
   const readouts = () => countOf(page, "[data-slot=field-readout]")
   await page.mouse.move(pin.x, pin.y, { steps: 4 })
   await page.waitForTimeout(500)
   expect("hovered with nothing in hand, the pin shows its readout", await readouts(), 1)
   await page.mouse.down()
-  const away = f.toScreen(cellPoint(23, 34))
+  const away = f.toScreen({ x: contact.x, y: contact.y - 4 * GRID })
   await page.mouse.move(away.x, away.y, { steps: 8 })
   await page.waitForTimeout(500)
   expect("pressed on that pin and drawn away from it: no readout card left behind", [await countOf(page, "[data-slot^=pending-wire]") > 0, await readouts()], [true, 0])
   await page.mouse.up()
   await page.keyboard.press("Escape")
-  const start = f.toScreen(cellPoint(30, 36))
+  const start = f.toScreen({ x: board.x + board.w + 3 * GRID, y: contact.y })
   await page.mouse.move(start.x, start.y, { steps: 4 })
   await page.mouse.dblclick(start.x, start.y)
   await page.waitForTimeout(300)
@@ -1613,16 +1617,18 @@ async function phaseSixChecks(page: Page) {
   expect("the click lays exactly the preview", await runCells(), [otherL])
 
   const nucleo: PlacedObject = { id: "U1", def: "nucleo-f429zi", x: 20 * GRID, y: 0, props: { ref: "U1" } }
+  const outerCN8 = getDef("nucleo-f429zi")!.pins.filter((p) => p.connector === "CN8" && p.labelAt === p.side)
+  const pastCN8 = nucleo.x / GRID + columnClearOfNames("nucleo-f429zi", outerCN8)
   const straightD45 = [
     [12, 20],
-    [23, 20],
-    [23, 19],
+    [pastCN8, 20],
+    [pastCN8, 19],
     [26, 19],
   ]
   const slippedD45 = [
     [12, 20],
-    [23, 20],
-    [23, 19.5],
+    [pastCN8, 20],
+    [pastCN8, 19.5],
     [26, 19.5],
     [26, 19],
   ]
@@ -1784,6 +1790,74 @@ async function diagonalSplice(page: Page) {
   expect("let go across it, R3 does not stay there and the diagonal stays whole", [JSON.stringify(await f.worldOf("R3")) !== JSON.stringify({ x: across.x, y: across.y - 12 * GRID }), await onTheSouthEastSide()], [true, [[14, 1, 22, 9]]])
 }
 
+async function heldWire(page: Page) {
+  console.log("\na wire in hand: a press on a part moves nothing, Undo takes back the wire alone")
+  const at = async (p: Point) => {
+    const to = (await fieldFrame(page)).toScreen(p)
+    await page.mouse.move(to.x, to.y, { steps: 4 })
+    return to
+  }
+  const click = async (p: Point) => {
+    await at(p)
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.waitForTimeout(500)
+  }
+  const chip: PlacedObject = { id: "U1", def: "ne555", x: 20 * GRID, y: 20 * GRID, props: { ref: "U1" } }
+  const lone = resistorAt("R1", 10, 20)
+  await openDoc(page, "held-over-a-chip", { objects: [lone, chip], wires: [], parts: {} })
+  await click(objectPins(lone, GRID)[1].point)
+  const before = await (await fieldFrame(page)).worldOf("U1")
+  const body = objectRect(chip, GRID)
+  const pressed = await at({ x: body.x + body.w / 2, y: body.y + body.h / 2 })
+  await page.mouse.down()
+  await page.mouse.move(pressed.x, pressed.y + 90, { steps: 8 })
+  await page.mouse.up()
+  await page.waitForTimeout(400)
+  expect("a press on a chip leaves it where it stands", await (await fieldFrame(page)).worldOf("U1"), before)
+
+  const [left, right] = [resistorAt("R1", 20, 20), resistorAt("R2", 30, 20)]
+  const [from, to] = [objectPins(left, GRID)[1].point, objectPins(right, GRID)[0].point]
+  await openDoc(page, "held-undo", { objects: [left, right], wires: [], parts: {} })
+  await click(from)
+  await click(to)
+  const drawn = () => page.evaluate("[...document.querySelectorAll('[data-slot=dot-field-content] path')].map((p) => p.getAttribute('d')).join('|')")
+  await at({ x: 24 * GRID, y: 27 * GRID })
+  await page.waitForTimeout(500)
+  const wired = await drawn()
+  await page.keyboard.press("w")
+  await click({ x: 27 * GRID, y: from.y })
+  await click({ x: 27 * GRID, y: 25 * GRID })
+  await page.keyboard.press("Control+z")
+  await page.keyboard.press("Control+z")
+  await page.keyboard.press("Escape")
+  await at({ x: 24 * GRID, y: 27 * GRID })
+  await page.waitForTimeout(500)
+  expect("two Undos take back its corner and then the wire in hand, the wire drawn before stays", await drawn(), wired)
+
+  const held = () => countOf(page, "[data-slot=pending-wire-route]")
+  const laid = () => countOf(page, "[data-slot=wires] [data-wire][data-points]")
+  const fromTheMenu = async (name: "Undo" | "Redo") => {
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
+    const item = page.getByRole("menuitem", { name: new RegExp(`^${name}`) })
+    const offered = (await item.getAttribute("data-disabled")) === null
+    if (offered) await item.click()
+    else await page.keyboard.press("Escape")
+    await page.waitForTimeout(500)
+    return offered
+  }
+  const laidBefore = await laid()
+  await page.keyboard.press("w")
+  await click({ x: 27 * GRID, y: from.y })
+  await click({ x: 27 * GRID, y: 25 * GRID })
+  expect("guard: a second wire in hand, the first one laid", [await held(), await laid()], [1, laidBefore])
+  expect("Edit → Undo is offered and takes back the corner alone", [await fromTheMenu("Undo"), await held(), await laid()], [true, 1, laidBefore])
+  expect("Edit → Undo again puts the wire in hand down", [await fromTheMenu("Undo"), await held(), await laid()], [true, 0, laidBefore])
+  expect("Edit → Undo with empty hands takes back the wire laid before", [await fromTheMenu("Undo"), await laid()], [true, 0])
+  await click(from)
+  expect("Edit → Redo is not offered while a wire is in hand, and the wire stays in hand", [await fromTheMenu("Redo"), await held(), await laid()], [false, 1, 0])
+}
+
 try {
   await fetch(DEV_SERVER, { signal: AbortSignal.timeout(3000) })
 } catch {
@@ -1792,7 +1866,7 @@ try {
 }
 const browser = await chromium.launch({ executablePath: chromiumExecutable() })
 const errors: string[] = []
-const everySection = [noReadoutWhileDrawing, turnedBesideANeighbour, turnedClearOfWires, contactsFollowTheDrag, wiresFollowTheDrag, modifiersOnAWire, plateAfterDragBackAndForth, drawFromAWire, farDropAndWireCopy, morningChecks, doubleClickChecks, openEndCue, shorteningFromAnOpenEnd, phaseFiveChecks, diagonalSplice, bridgeBuiltByHand, multivibratorByHand, noPluggingIntoHeaders, freedSlotTakesTheDrop, noFadeLeftAfterADrop, addingLandsInView, typeBPlugTakesTheClick, cursorsOverARunningBench, phaseSixChecks]
+const everySection = [heldWire, noReadoutWhileDrawing, turnedBesideANeighbour, turnedClearOfWires, contactsFollowTheDrag, wiresFollowTheDrag, modifiersOnAWire, plateAfterDragBackAndForth, drawFromAWire, farDropAndWireCopy, morningChecks, doubleClickChecks, openEndCue, shorteningFromAnOpenEnd, phaseFiveChecks, diagonalSplice, bridgeBuiltByHand, multivibratorByHand, noPluggingIntoHeaders, freedSlotTakesTheDrop, noFadeLeftAfterADrop, addingLandsInView, typeBPlugTakesTheClick, cursorsOverARunningBench, phaseSixChecks]
 const chosen = (process.env.SECTIONS ?? process.env.ONLY)?.split(",")
 const sections = chosen ? everySection.filter((section) => chosen.includes(section.name)) : everySection
 try {

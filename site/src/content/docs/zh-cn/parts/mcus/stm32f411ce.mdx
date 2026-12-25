@@ -89,7 +89,7 @@ $$
 
 ### 模型与实物
 
-εmul 用 VDD 为内核供电，并将 VSSA 与 VSS 相连。原理图上能看到 VDDA 和 VBAT，但仿真器没有把它们作为独立电源来模拟。εmul 也没有模拟 ST 的系统引导程序和 SDIO。裸芯片符号没有连接电脑的 USB 通路。
+εmul 用 VDD 为内核供电，并将 VSSA 与 VSS 相连。VDDA 为复位电路、内部振荡器和 ADC 供电，悬空时芯片会一直处于复位状态。原理图上能看到 VBAT，但仿真器没有把它作为独立电源来模拟。εmul 也没有模拟 ST 的系统引导程序和 SDIO。裸芯片符号没有连接电脑的 USB 通路。
 
 使用实际的 UFQFPN48 芯片时，要接好所有电源引脚，并按 [DS10314 图 17](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=60) 安装去耦[电容](part:capacitor)。还要在第 22 脚（`VCAP_1`）与地之间单独接一只 4.7 µF 的电容，使内部稳压器保持稳定。
 

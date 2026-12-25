@@ -39,6 +39,15 @@ export function AddressablePanel({ objectId, sim }: { objectId: string; sim: Sim
           </AlertDescription>
         </Alert>
       )}
+      {snap.lowLedSupply !== null && (
+        <Alert variant="destructive">
+          <TriangleAlertIcon />
+          <AlertTitle>No LED supply</AlertTitle>
+          <AlertDescription>
+            VDD is at {formatSI(snap.lowLedSupply, "V", 3)}, below the forward voltage of the LEDs. The {snap.part} takes data on its own supply, but the colours it is sent stay dark. Connect VDD.
+          </AlertDescription>
+        </Alert>
+      )}
       {low && (
         <Alert variant="destructive">
           <TriangleAlertIcon />

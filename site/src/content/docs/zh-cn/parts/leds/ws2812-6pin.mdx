@@ -38,7 +38,7 @@ DIN 收到的前 24 位决定灯珠的颜色。按**绿、红、蓝**（GRB）�
 
 ## 在仿真器中
 
-选中灯珠，打开 *LEDs*。*Supply* 显示的是 VCC 相对 VSS 的电压。低于 4.5 V 时，控制器停止接收数据。请再用探针单独测量 VDD。εmul 显示锁存的颜色时只检查 VCC，所以即使 VDD 断开，画面上的灯珠也可能亮着。
+选中灯珠，打开 *LEDs*。*Supply* 显示的是 VCC 相对 VSS 的电压。低于 4.5 V 时，控制器停止接收数据。VDD 有单独的警告。只接 VCC 时，控制器照常接收数据帧，但灯珠不亮，面板会显示 *No LED supply*。VDD 达到[数据手册第 4 页](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=4)给出的最低正向电压后，对应的颜色才会亮起：红色 1.8 V，绿色 3.0 V，蓝色 3.2 V。
 
 [数据手册第 3 页的电气特性表](https://cdn-shop.adafruit.com/datasheets/WS2812.pdf#page=3)给出的 VDD 范围为 4.5–5.5 V，输入高电平至少为 $0.7 V_{\mathrm{DD}}$。仿真器在 *Input* 栏按 $0.7 V_{\mathrm{CC}}$ 计算门限。两个引脚都是 5 V 时，两种算法都得到 3.5 V。在第二个示例中，检查器显示的门限是 3.17 V，按数据手册计算则是 3.21 V。
 

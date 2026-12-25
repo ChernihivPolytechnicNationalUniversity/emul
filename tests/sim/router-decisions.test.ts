@@ -194,7 +194,7 @@ describe("the completion is offered from any start and after corners, the corner
     if (isRefusal(started)) throw new Error(started.refused)
     expect.soft(started.from.kind, "guard: the drawing starts on the wire, a branch").toBe("wire")
     const after = offered(doc, started, at(10, 1), [at(4, 3)])
-    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "the completion also connects the passed R3 pin").toEqual([["R1:2", "R2:1", "R3:2"]])
+    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "R1 and R2 joined, R3 and R5 on nothing").toEqual([["R1:2", "R2:1"]])
   })
 
   it("from R1's pin after a corner placed below it: the route continues from the corner, the leg drawn kept, never back up it", () => {
@@ -206,7 +206,7 @@ describe("the completion is offered from any start and after corners, the corner
     if (isRefusal(cornered)) throw new Error(cornered.refused)
     expect.soft(cellsOf(cornered.corners), "guard: one corner, at (4, 4)").toEqual([[4, 4]])
     const after = offered(doc, cornered, at(10, 1), [at(4, 1), at(4, 4)])
-    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "the completion also connects the passed R3 pin").toEqual([["R1:2", "R2:1", "R3:2"]])
+    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "R1 and R2 joined, R3 and R5 on nothing").toEqual([["R1:2", "R2:1"]])
   })
 })
 

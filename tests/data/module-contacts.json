@@ -17,7 +17,7 @@
   },
   "usb-i2c-spi-ch341a": {
     "size": [26, 10],
-    "pins": [["VCC",23,1,"left"],["VCC2",24,1,"right"],["GND",23,2,"left"],["SDA",24,2,"right"],["CS0",23,3,"left"],["SCL",24,3,"right"],["CS1",23,4,"left"],["GND2",24,4,"right"],["CS2",23,5,"left"],["VCC3",24,5,"right"],["SCK",23,6,"left"],["TXD",24,6,"right"],["MOSI",23,7,"left"],["RXD",24,7,"right"],["MISO",23,8,"left"],["GND3",24,8,"right"]]
+    "pins": [["VCC",23,1,"right"],["VCC2",24,1,"right"],["GND",23,2,"right"],["SDA",24,2,"right"],["CS0",23,3,"right"],["SCL",24,3,"right"],["CS1",23,4,"right"],["GND2",24,4,"right"],["CS2",23,5,"right"],["VCC3",24,5,"right"],["SCK",23,6,"right"],["TXD",24,6,"right"],["MOSI",23,7,"right"],["RXD",24,7,"right"],["MISO",23,8,"right"],["GND3",24,8,"right"]]
   },
   "lx-lcbst": {
     "size": [12, 10],
@@ -93,7 +93,7 @@
   },
   "logic-analyser-8ch": {
     "size": [25, 11],
-    "pins": [["CH0",23,3,"left"],["CH1",24,3,"right"],["CH2",23,4,"left"],["CH3",24,4,"right"],["CH4",23,5,"left"],["CH5",24,5,"right"],["CH6",23,6,"left"],["CH7",24,6,"right"],["GND",23,7,"left"],["GND2",24,7,"right"]]
+    "pins": [["CH0",23,3,"right"],["CH1",24,3,"right"],["CH2",23,4,"right"],["CH3",24,4,"right"],["CH4",23,5,"right"],["CH5",24,5,"right"],["CH6",23,6,"right"],["CH7",24,6,"right"],["GND",23,7,"right"],["GND2",24,7,"right"]]
   },
   "keypad-4x4": {
     "size": [27, 36],

@@ -852,8 +852,12 @@ export class RemoteCore implements CoreHost {
     this.version++
     this.keepDeafHalted()
   }
+  private dropQueuedLevels() {
+    Atomics.store(this.ctl, CTL.IN_HEAD, Atomics.load(this.ctl, CTL.IN_TAIL))
+  }
   reset(opts: { backup?: boolean; supplyKept?: boolean } = {}) {
     this.finish()
+    this.dropQueuedLevels()
     this.resetPending = true
     this.resetBackup = !!opts.backup
     if (!opts.backup) this.backupLost = true

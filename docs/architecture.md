@@ -7,6 +7,7 @@
 - `src/schematic/` — component definitions (`components/*`, each file loaded the first time one of its parts is wanted: listed in `parts.ts`, named in the generated `catalogue.gen.ts` that the palette and search run on; `pnpm catalogue` after changing a part or an example, a test fails while it is stale), examples, `mcu-model.ts`, and the schematic model:
   - `wires/` — wiring stored as segments on the half-cell lattice: `segment.ts` (the segment, exact integer geometry at any angle), `normal-form.ts` (the normal form after every edit, and `commitEdit`'s delta), `graph.ts` (nets, junction dots, dangling ends and the pin partition, updated from each delta), `sheet.ts` (the index of segments and pins by row, column and slope), `drag.ts` (the rubber band: a plan at pointer-down, a frame per offset, the release audit), `router.ts` (A* over whole cells and headings: the completion while drawing, re-route, the upgrade) with `headers.ts` (a board header's sides and printed names), `lattice-route.ts` (a dragged wire's private run laid again), `clear-path.ts` and `conductors.ts` (the half-cell search that lays a wire clear of other nets), `relay.ts` and `pressed-route.ts` (the board step's wires: each net keeps the segments that still fit and is joined up again by a search from both ends at once over 32 × 32 tiles made only where it passes, and in the last resort, `set-out.ts`, from one end; nets that want the same place push one another aside at a rising price), `overlay-map.ts` (immutable layered maps for the kept indexes)
   - `code/` — [circuits in code](circuits-in-code.md): every example and the schematic of an imported CubeMX project is written through `circuit()`, checked by the rules in `rules.ts`, drawn by `draw.ts` and compared with its drawing
+  - Wires at a header. `sockets.ts` says which pins are sockets: every pin of a board with `pinsAreSockets`, and on any other part the pins of one connector that stand one behind another. `wires/router.ts` routes on whole cells with a half-cell slip. When that finds nothing, or a way more than 8 cells longer than the direct one, `wires/header-route.ts` searches the half-cell lattice near the header, and `boxedIn` tells at once when an end has no way out. A route that passes over a contact of another socket (`contactsPassed`) is compared with one searched clear of contacts, in the lanes between them or round the header; that one is laid when it is at most 8 cells longer and has no more than 4 bends, or no more than the direct one, runs at most 2 cells further over a board and covers no more of its parts and printed names (`isAFairDetour`, `board-face.ts`). The contacts straight ahead of an end in its own row do not count: an inner socket still leaves over its outer neighbour. If a socket is still shut in, `wire-draw.ts` (`boxingRuns`, `planMoving`) lays the wires in its way anew, first one at a time, then together; `previewOf` shows them moving and the click lays the same. After a drop, `wires/rejoin.ts` lays again every wire that came off, and keeps the result only if every net is the same. When a turn or a mirror still loses a wire or joins two nets, or a drop shorts a part by its own wire, `relaid` lays all the wires of the moved parts from nothing under the same condition.
   - `circuit.ts` — runs (chains of segments), the flow graph and the `Circuit` the solver takes: the pin partition, the wired pins, the flow graph
   - `wire-edits.ts` (connect, tap, delete, move, turn, copy, `withSegments`, and `wiringOf`: the runs, routes, net map, dots and circuit a commit derives, net by net), `wire-draw.ts` (drawing as a pure state: ends, posture, line modes 90°/45°/any, completion, refusals, shortening), `rubber-band.ts` (`PartDrag`, `SegmentDrag`, `TurnRun`, flips: the rubber band on documents), `wire-select.ts` (what a click and the marquee select, and the selection carried through edits), `junction-tool.ts` (`J` on a crossing), `splice.ts` (a two-pin part dropped into a wire), `body-crossing.ts` (no wire through a part's body), `conflict-marks.ts`, `wire-look.ts` (turns at pins, rounded run paths), `wire-colors.ts` (palette, shortcuts, the automatic rule)
   - `geometry.ts` (orientation, the 3 × 3 diagonal, pin placement, boxes and paths), `pin-index.ts` (placed pins kept per object), `placement.ts` and `body.ts` (a part occupies its drawn body and leads; where it may land), `fields.ts` (designator and value as fields, KiCad's autoplacer), `checker.ts` (the light ERC behind the explorer's Problems), `contacts.ts` (pins on pins), `spatial.ts` (bucket indexes), `field-state.ts` (the commit pipeline the store and the benches share), `use-schematic.ts` (the document, selection and undo)
@@ -580,7 +581,13 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   nodes see. The step after a change is backward Euler, cut to `precision.first` of the time
   constants near what changed (`firstStepAfter`); those are the circuit's before the change, so
   the step is read again on the matrix the change built and solved again shorter if the change
-  made something fast (a MOSFET closing a buzzer's coil onto its supply). Each step may leave
+  made something fast (a MOSFET closing a buzzer's coil onto its supply). That share assumes a
+  full swing; where only pads changed and nothing but capacitors stores, the step may be longer
+  (`Engine.reachAfterEdge`): backward Euler is off by ½·(h/τ)² of what the edge moves a capacitor
+  by, so the last edge into the same state says how far a step can reach with that under a
+  hundredth of a step's own share, and the solve is checked against it and cut back to the usual
+  first step if it moved more. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by microvolts:
+  one or two steps an edge, no further from Very fine than before (`tests/sim/engine-tail.test.ts`). Each step may leave
   `precision.share` of the precision's volts (or amps, for a coil); held so, an RC behind a 7 kHz
   square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and a buzzer's
   coil current and sound are the same at every preset. No integrator is exact on a curve, hence
@@ -590,18 +597,30 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   moves are left to the error estimate, as a cut after each would move them again.
 - **At rest** is judged against the precision, not the fixed step's microvolt: once what the
   capacitors still have to move any node by (`tailUnder`, its factorization kept per switch and
-  pad state) is under a quarter of it, the circuit is settled at once, the step that took the
+  pad state, a live load within a tenth of its value counting as the same state) is under a quarter of it, the circuit is settled at once, the step that took the
   change included. Settled steps cost no solve, so a PWM into an LED costs one solve an edge.
 - **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
   20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
   oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
   the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
   a step of any length.
+- **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core
+  with a digital part on its nets stops at the edge itself, so it is run on to the window's end:
+  behind the solver, its next edge would reach a part late, and a DS18B20's 30 µs answer would be
+  over before the core read the line (`tests/sim/ds18b20-boards.test.ts`).
 - **Digital parts.** A part's clock is read a hair before each step's end, as the fixed step reads
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
   short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
   parts the level at the instant the node crossed the threshold, read off the step it crossed in,
-  and while a part listens on one the steps are kept to `precision.lead`; a pulse source driving
+  and while a part listens on one the steps are kept to `precision.lead` as long as that net can
+  move: with the circuit not at rest, after an event a step landed on, and after a change only the
+  engine sees (a switch, a fuse), whose step `Engine.step` cuts to the lead itself. At rest the
+  steps are as long as anywhere else, so a part's supply and strapped pins cost nothing. Reads
+  come at uneven times, so a part measures seconds, never reads (`hc595.ts`): it sees its pins
+  before the level that crossed in the same step is handed over; a line every part has let
+  go of is such a net again (a PING)))'s SIG after its echo), in both timings, once the circuit has
+  reached the level it was let go to. A drive a part has planned (an echo, a 1-Wire slave's hold)
+  ends a step and reaches the circuit at its own time, however long the window; a pulse source driving
   a part's net ends a window on each edge, since a part takes an edge as it comes where a core
   schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
   the instant it lets go) and is read against the circuit at a window's start, as the fixed step
@@ -628,13 +647,17 @@ resolved (−9.6 V at 20 µs), a buzzer's drive-level warnings read its peak and
 grid, where an edge off the grid lands differently, and an op amp's output checked against its
 input once per 10 ms lands on another phase of their 1 kHz.
 
-Measured (`pnpm bench "" 3 --speed=100 [--adaptive] [--precision=0]`, Node, in-process), adaptive at
-Normal ran nucleo-blink 22.1× against the fixed step's 13.7× (Draft 50×: a quiet board takes a
-thousand steps a second for the fixed step's fifty thousand), the lab 1 stand 8.9× against 5.7×
-(Draft 21×), nucleo-adc 6.9× against 4.2× (Draft 8.9×); a 20 kHz PWM into an LED (nucleo-pwm) 1.5×
-against 2.2× (Draft 2.2×), and a piezo's resonance resolved to the precision (nucleo-melody) 1.0×
-against 2.9× (Draft 2.0×): a resonator rings through every step, and an error held to a millivolt
-takes about forty of them a cycle. `EMUL_TIMING=adaptive` runs the test suite with every bench
+What adaptive costs is counted in solver steps, which no other load on the machine changes (Normal
+precision, per simulated second, against the fixed step's 50 000): nucleo-pwm, a 20 kHz PWM into
+an LED, takes 100 200 steps, 74 300 factorizations against 65 100; nucleo-melody, a piezo's
+resonance resolved to the precision, about 151 000 to 158 000 steps and 300 000 to 314 000
+factorizations: a resonator rings through every step, and an error held to a millivolt takes about
+forty of them a cycle. A Nano reading a DS18B20 takes 24 000 steps. A step's own cost grows with
+the circuit: the Nucleo's solder bridges took its model from 44 unknowns to 57, and each of its
+steps with them. In real time, `pnpm bench <id> 3 --speed=100 --adaptive` on 12th Gen Intel(R)
+Core(TM) i7-12650H under WSL2, Node 26.8.1, one bench at a time with a dev server idling beside
+it, December 2026: nucleo-blink 11.8×, lab1-f746 6.2×, nucleo-i2c 2.1×, nucleo-adc 1.5×,
+nucleo-pwm 0.35×, nucleo-melody 0.16×. `EMUL_TIMING=adaptive` runs the test suite with every bench
 adaptive (`scripts/lib/adaptive-preload.ts`).
 
 ## Threads

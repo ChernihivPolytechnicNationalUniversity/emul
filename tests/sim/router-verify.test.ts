@@ -373,15 +373,28 @@ describe("B1, new scenes: no route between pins of leadless chips runs along the
 })
 
 describe("B5, new scene: CN8-7 with both slip landings taken", () => {
+  const passedSocket = (tracks: Schematic["wires"]) =>
+    docOf([board("nucleo-f429zi"), resistor("Rb", -12, 19), resistor("Ra", -6, 16)], [{ id: "pass", a: at(6, 20), b: at(-8, 20) }, ...tracks])
+
+  it("drawing to the outer socket while another net passes it and wires lie on both half-cell tracks: they make way, every net kept", () => {
+    const doc = passedSocket([
+      { id: "up", a: at(1, 19.5), b: at(4, 19.5) },
+      { id: "down", a: at(1, 20.5), b: at(4, 20.5) },
+    ])
+    const r = draw(doc, at(-2, 17), at(5, 20))
+    expect.soft(r.preview.refused, "preview").toBeNull()
+    if (isRefusal(r.laid)) throw new Error(r.laid.refused)
+    const before = partition(doc)
+    expect.soft(partition(r.laid), "one net more, the others as they were").toEqual([...before, ["Ra:2", "U1:CN8-7"]].sort())
+  })
+
   it("drawing to the outer socket while another net passes it and cannot step aside: refused as «socket», in its own words", () => {
-    const doc = docOf(
-      [board("nucleo-f429zi"), resistor("Rb", -12, 19), resistor("Ra", -6, 16)],
-      [
-        { id: "pass", a: at(6, 20), b: at(-8, 20) },
-        { id: "up", a: at(1, 19.5), b: at(4, 19.5) },
-        { id: "down", a: at(1, 20.5), b: at(4, 20.5) },
-      ],
-    )
+    const doc = passedSocket([
+      { id: "up", a: at(4, 19.5), b: at(5.5, 19.5) },
+      { id: "down", a: at(4, 20.5), b: at(5.5, 20.5) },
+      { id: "upInside", a: at(6, 19.5), b: at(8, 19.5) },
+      { id: "downInside", a: at(6, 20.5), b: at(8, 20.5) },
+    ])
     const r = draw(doc, at(-2, 17), at(5, 20))
     expect.soft(r.preview.refused?.refused, "preview").toBe("socket")
     expect.soft(isRefusal(r.laid) && r.laid.refused, "click").toBe("socket")
