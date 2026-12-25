@@ -2447,7 +2447,7 @@ export class Engine {
       if (!leafOnly) this.leafSettled = false
       this.restartStiffCapacitors(dt)
     } else if (loadMoved) this.settledRun = 0
-    this.lastBreak = disturbed
+    this.lastBreak = disturbed || leafOnly
     if (this.precision) this.planAdaptive(dt, disturbed)
 
     if (this.settledRun >= SETTLED_STEPS) {
@@ -3769,7 +3769,7 @@ export class Engine {
     }
     // A step that begins with a change starts where it ends: a node with nothing to hold it jumps
     // with the change (a capacitor's node moves, but such a step is short for it, `firstStepAfter`).
-    const jumped = this.breakStep
+    const jumped = this.lastBreak
     for (let p = 0; p < probes; p++) {
       const d1 = this.vol(nodes[p * 2], this.v) - this.vol(nodes[p * 2 + 1], this.v)
       const d0 = jumped || Number.isNaN(end[p]) ? d1 : end[p]
