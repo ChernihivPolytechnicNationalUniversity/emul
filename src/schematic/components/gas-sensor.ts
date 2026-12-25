@@ -2,7 +2,7 @@
  * MQ gas sensors: a heater between two pins and a resistance that follows the gas (`src/sim/gas-sensor.ts`).
  * Six-pin cases bring each electrode out twice. Their pin numbers run round the base from pin 1.
  */
-import { GAS_SENSOR_KEY, GAS_SENSORS, HEATER_OVERLOAD, type GasSensorProfile } from "@/sim/gas-sensor"
+import { GAS_SENSOR_KEY, GAS_SENSORS, heaterLimit, type GasSensorProfile } from "@/sim/gas-sensor"
 import { boardDef, horizontal, vertical, type BoardPin, type BoardSpec } from "../boards/board-def"
 import { bareLayouts } from "../boards/bare-layouts"
 import type { BoardLayout } from "../boards/layout"
@@ -39,8 +39,8 @@ export const sheets: Record<string, Sheet> = {
   "mq-9b": { doc: "winsen-mq-9b", pages: [3, 4], about: "Carbon monoxide and methane sensor", words: ["CO", "CH4"] },
   "mq-3": { doc: "winsen-mq-3", pages: [3, 4], about: "Alcohol vapour sensor", words: ["ethanol", "breathalyser"] },
   "mq-3b": { doc: "winsen-mq-3b", pages: [3, 4], about: "Alcohol vapour sensor", words: ["ethanol", "breathalyser"] },
-  "mq303b": { doc: "winsen-mq303b", pages: [3, 4], about: "Small alcohol sensor, 0.9 V", words: ["ethanol", "MQ-303B", "breathalyser"], leftOut: [{ what: "No 2 V start boost" }] },
-  "mq316": { doc: "winsen-mq316", pages: [3, 4], about: "Breath odour sensor, 0.9 V", words: ["ethanol", "MQ-316", "H2S", "breath"], leftOut: [{ what: "No 2 V start boost" }] },
+  "mq303b": { doc: "winsen-mq303b", pages: [3, 4], about: "Small alcohol sensor, 0.9 V", words: ["ethanol", "MQ-303B", "breathalyser"], leftOut: [{ what: "Long boost does no harm" }] },
+  "mq316": { doc: "winsen-mq316", pages: [3, 4], about: "Breath odour sensor, 0.9 V", words: ["ethanol", "MQ-316", "H2S", "breath"], leftOut: [{ what: "Loop limit assumed 6 V" }, { what: "Long boost does no harm" }] },
   "mq135": { doc: "hanwei-mq-135", maker: "Hanwei", pages: [1, 2], about: "Air quality sensor", words: ["MQ-135", "NH3", "CO2", "ammonia"] },
   "mq136": { doc: "winsen-mq136", pages: [3, 4], about: "Hydrogen sulfide sensor", words: ["MQ-136", "H2S"] },
   "mq137": { doc: "winsen-mq137", pages: [3, 4], about: "Ammonia sensor", words: ["MQ-137", "NH3"] },
@@ -57,7 +57,7 @@ function record(p: GasSensorProfile, { doc, maker = "Winsen", pages: [table, cha
     specs: [],
     characteristics: [
       { kind: "input", value: { typ: heater.volts }, cite: { page: table, at: "Heater voltage" } },
-      { kind: "supply", limit: { max: p.loopVolts }, cite: { page: table, at: "Loop voltage" } },
+      { kind: "supply", ...p.loop ? { value: p.loop } : { limit: { max: p.loopVolts } }, cite: { page: table, at: "Loop voltage" } },
       { kind: "coil", value: { typ: heater.cold ?? heater.ohms }, cite: { page: table, at: "Heater resistance" } },
       { kind: "dissipation", value: { max: cycleWatts ?? heater.watts }, cite: { page: table, at: "Heater consumption" } },
     ],
@@ -101,7 +101,7 @@ function modelOf({ heater, loopVolts, name }: GasSensorProfile, small: boolean):
   const [a, b] = small ? ["S", "H1"] : ["A1", "B1"]
   return [
     ...small ? [] : [{ kind: "SHORT", nodes: ["A1", "A2"] }, { kind: "SHORT", nodes: ["B1", "B2"] }] satisfies ModelElement[],
-    { kind: "R", a: "H1", b: "H2", value: heater.ohms, label: `${name} heater`, limits: { power: HEATER_OVERLOAD * heater.watts, fail: "open" } },
+    { kind: "R", a: "H1", b: "H2", value: heater.ohms, label: `${name} heater`, limits: { power: heaterLimit(heater), fail: "open" } },
     { kind: "R", a, b, value: 1e9, live: GAS_SENSOR_KEY, label: `${name} sensing element`, limits: { voltage: loopVolts, fail: "open" } },
   ]
 }

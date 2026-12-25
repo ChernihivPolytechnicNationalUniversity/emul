@@ -4,7 +4,8 @@ import type { GasSensorSnapshot, GasSensorState } from "@/sim/gas-sensor"
 import { formatSI } from "@/sim/units"
 import type { SimReadout } from "@/sim/use-simulation"
 
-const states: Record<GasSensorState, string> = { cold: "Cold", warming: "Warming up", ready: "Ready", overheated: "Too hot" }
+const fine = (volts: number) => volts.toFixed(volts < 1 ? 3 : 2)
+const states: Record<GasSensorState, string> = { cold: "Cold", warming: "Warming up", ready: "Ready", boost: "Start boost", overheated: "Too hot" }
 
 export function GasSensorPanel({ object, sim }: { object: PlacedObject; sim: SimReadout }) {
   const snap = sim.live ? sim.digital(object.id) as GasSensorSnapshot & Partial<GasModuleSnapshot> | undefined : undefined
@@ -22,9 +23,9 @@ export function GasSensorPanel({ object, sim }: { object: PlacedObject; sim: Sim
         {snap.alarm && (
           <>
             <dt className="text-muted-foreground">Analog out</dt>
-            <dd>{snap.alarm.ao.toFixed(2)} V</dd>
+            <dd>{fine(snap.alarm.ao)} V</dd>
             <dt className="text-muted-foreground">Threshold</dt>
-            <dd>{snap.alarm.threshold.toFixed(2)} V</dd>
+            <dd>{fine(snap.alarm.threshold)} V</dd>
             <dt className="text-muted-foreground">Digital out</dt>
             <dd>{snap.alarm.low ? "Low, gas over the threshold" : "High"}</dd>
           </>

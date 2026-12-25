@@ -19,8 +19,10 @@ export type GasSensorProfile = {
   id: string
   name: string
   /** Heater: resistance, rated voltage, the largest consumption the sheet allows. Where the resistance at room temperature (`cold`) would exceed that consumption, `ohms` is what meets it. */
-  heater: { ohms: number; cold?: number; volts: number; watts: number; /** The phase CO is measured in, on sensors heated in a cycle. */ low?: number }
+  heater: { ohms: number; cold?: number; volts: number; watts: number; /** The phase CO is measured in, on sensors heated in a cycle. */ low?: number; /** The most the sheet puts on a cold heater for the first seconds. */ boost?: number }
   loopVolts: number
+  /** The loop the sheet asks for where it gives no largest one; `loopVolts` is then an assumption. */
+  loop?: { min: number; typ: number; max: number }
   /** Sensing resistance in clean air. */
   air: number
   unit: "ppm" | "ppb"
@@ -96,8 +98,8 @@ const LIST: readonly GasSensorProfile[] = [
   profile("mq-9b", "MQ-9B", { ...slow, heater: CYCLED, loopVolts: 10, air: 29.9e3, max: 10000, curves: MONOXIDE }),
   profile("mq-3", "MQ-3", { heater: STEADY, air: 34.2e3, max: 500, curves: ALCOHOL }),
   profile("mq-3b", "MQ-3B", { heater: STEADY, air: 34.2e3, max: 500, curves: ALCOHOL }),
-  profile("mq303b", "MQ303B", { heater: { ohms: 5.8, cold: 4, volts: .9, watts: .14 }, loopVolts: 6, air: 33.2e3, max: 500, curves: ALCOHOL, warmUp: 1 }),
-  profile("mq316", "MQ316", { heater: { ohms: 5.4, cold: 4, volts: .9, watts: .15 }, loopVolts: 6, air: 16e3, max: 200, warmUp: 1, curves: {
+  profile("mq303b", "MQ303B", { heater: { ohms: 5.8, cold: 4, volts: .9, watts: .14, boost: 2.2 }, loopVolts: 6, air: 33.2e3, max: 500, curves: ALCOHOL, warmUp: 1 }),
+  profile("mq316", "MQ316", { heater: { ohms: 5.4, cold: 4, volts: .9, watts: .15, boost: 2.2 }, loopVolts: 6, loop: { min: 2.9, typ: 3, max: 3.1 }, air: 16e3, max: 200, warmUp: 1, curves: {
     Alcohol: [[1, .72], [3, .488], [10, .313], [30, .223], [100, .131], [300, .089], [1000, .0565]],
     Methanethiol: [[1, .654], [3, .42], [10, .253], [30, .164], [100, .1], [300, .0626], [1000, .036]],
     "Hydrogen sulfide": [[10, .39], [30, .272], [100, .171], [300, .119], [1000, .085]],
@@ -162,6 +164,8 @@ const WARM_SHARE = .6
 const COLD_DECADES = 2
 /** The heater burns out at this many times the largest consumption the sheet allows. */
 export const HEATER_OVERLOAD = 1.5
+/** The power that burns the heater. It outlasts the start boost, however long that is left on. */
+export const heaterLimit = ({ ohms, watts, boost = 0 }: GasSensorProfile["heater"]) => Math.max(HEATER_OVERLOAD * watts, 1.05 * boost ** 2 / ohms)
 /** Seconds between updates while anything still moves. */
 const UPDATE = 20e-3
 const SETTLED = 1e-3
@@ -170,7 +174,7 @@ const VISIBLE = 2e-3
 /** The least heating, as a share of the rated power, at which the element answers in full. */
 export const warmShare = ({ heater }: GasSensorProfile) => WARM_SHARE * (heater.low === undefined ? 1 : (heater.low / heater.volts) ** 2)
 
-export type GasSensorState = "cold" | "warming" | "ready" | "overheated"
+export type GasSensorState = "cold" | "warming" | "ready" | "boost" | "overheated"
 export type GasSensorSnapshot = {
   part: string
   air: GasAir
@@ -303,12 +307,14 @@ export class GasSensor implements DigitalPart {
     const { heater, unit, name } = this.profile
     const volts = Math.sqrt(this.square)
     const enough = warmShare(this.profile)
-    const state: GasSensorState = this.square > (heater.volts * 1.1) ** 2 ? "overheated" : this.heat >= enough ? "ready" : this.target >= enough ? "warming" : "cold"
+    const over = this.square > (Math.max(heater.volts * 1.1, heater.volts + .1) + 1e-3) ** 2
+    const state: GasSensorState = over ? volts <= (heater.boost ?? 0) + .02 ? "boost" : "overheated" : this.heat >= enough ? "ready" : this.target >= enough ? "warming" : "cold"
     const wrongPhase = heater.low !== undefined && this.air.gas === "Carbon monoxide" && this.square > (2 * heater.low) ** 2
     const text = `${this.air.concentration} ${unit}`
     const status: PartStatus = {
       cold: { text, tone: "off", title: `Heater cold: ${volts.toFixed(2)} V, rated ${heater.volts} V` } as const,
       warming: { text, tone: "busy", progress: Math.min(1, this.heat / enough), title: "Warming up" } as const,
+      boost: { text, tone: "busy", title: `Start boost, ${volts.toFixed(2)} V: 5 to 10 s, then ${heater.volts} V` } as const,
       overheated: { text, tone: "warn", title: `Heater over its rated ${heater.volts} V: ${volts.toFixed(2)} V` } as const,
       ready: { text, tone: "idle", title: `${name} · ${this.air.gas} · ${formatSI(this.shown, "Ω")}` } as const,
     }[state]

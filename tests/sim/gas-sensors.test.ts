@@ -175,6 +175,14 @@ describe("on the bench", () => {
     const wrong = bench("mq303b", { heater: "5 V" })
     expect(wrong.to(3_000).damage[wrong.sensor.id]?.reason).toBeTruthy()
   }, 120_000)
+  it.each(["mq303b", "mq316"])("%s takes the 2 V its sheet asks for before a measurement, and says so", (def) => {
+    const boosted = bench(def, { heater: "2 V" })
+    const shot = boosted.to(10_000), snap = shot.digital[boosted.sensor.id] as GasSensorSnapshot
+    expect(shot.damage).toEqual({})
+    expect(snap.state).toBe("boost")
+    const hot = bench(def, { heater: "2.6 V" })
+    expect(hot.to(3_000).damage[hot.sensor.id]?.reason).toBeTruthy()
+  }, 120_000)
   it("opens past the loop voltage", () => {
     const { sensor, to } = bench("mq-7", { supply: "15 V" })
     expect(to(1_000).damage[sensor.id]?.reason).toBeTruthy()
