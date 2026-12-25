@@ -786,6 +786,7 @@ export class SimLoop {
   private audioFill = 0
   private audioFull: Float32Array[] = []
   private freshParts = new Set<DigitalPart>()
+  private readonly partDefs = new Map<string, string>()
   private sensed: { part: DigitalPart; read: (pin: string) => number; supply: () => number; ground: () => number }[] = []
   private sensedBy = new Map<DigitalPart, { ground: () => number }>()
   private partLevels = new Map<string, boolean>()
@@ -953,16 +954,20 @@ export class SimLoop {
     for (const obj of this.doc.objects) {
       const props = obj.props ?? {}
       let part = this.digitalParts.get(obj.id)
-      if (!part || part.outdated?.(props)) {
+      if (!part || this.partDefs.get(obj.id) !== obj.def || part.outdated?.(props)) {
         const made = createDigitalPart(obj.def, obj.id, props)
         if (!made) continue
         part = made
+        this.partDefs.set(obj.id, obj.def)
         this.digitalParts.set(obj.id, part)
         this.freshParts.add(part)
       } else part.configure(props)
       seen.add(obj.id)
     }
-    for (const id of [...this.digitalParts.keys()]) if (!seen.has(id)) this.digitalParts.delete(id)
+    for (const id of [...this.digitalParts.keys()]) if (!seen.has(id)) {
+      this.digitalParts.delete(id)
+      this.partDefs.delete(id)
+    }
     this.soundParts = [...this.digitalParts.values()].filter((part) => part.pressure)
     this.gridParts = [...this.digitalParts.values()].filter((part) => part.sense && part.senseRate !== undefined)
   }
