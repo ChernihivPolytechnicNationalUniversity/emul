@@ -14,6 +14,7 @@ import { SimLoop, type Probe } from "@/sim/loop"
 import { PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { lowSide, sound } from "../lib/buzzer-bench"
 import { exampleBase64 } from "../lib/firmware"
+import { runLoop } from "../../scripts/lib/compare"
 import { crossings, type Crossing } from "../../scripts/lib/curves"
 
 const ADAPTIVE: TimingSettings = { mode: "adaptive", precision: 1 }
@@ -446,6 +447,7 @@ describe("a logic chip on a core's pins: D6's PWM is 2700 of 9000 counts at 180 
     if (chip === "74ls04") {
       wire(n, "CN10-4", u, "1A")
       wire(u, "1Y", load, "1")
+      wire(u, "1Y", u, "2A")
     } else {
       const clock = place("pulse-source", 60, 60, { high: "5 V", low: "0 V", freq: "1 kHz", rint: "25 Ω" })
       wire(clock, "-", gnd, "GND")
@@ -456,7 +458,7 @@ describe("a logic chip on a core's pins: D6's PWM is 2700 of 9000 counts at 180 
       wire(n, "CN10-4", u, "OE")
       wire(u, "QA", load, "1")
     }
-    return { doc, out: pinKey(u.id, chip === "74ls04" ? "1Y" : "QA") }
+    return { doc, out: pinKey(u.id, chip === "74ls04" ? "1Y" : "QA"), inverse: pinKey(u.id, "2Y") }
   }
 
   function recorded(doc: Schematic, pin: string, timing: TimingSettings, bucket: number, from: number, to: number) {
@@ -491,6 +493,15 @@ describe("a logic chip on a core's pins: D6's PWM is 2700 of 9000 counts at 180 
       expect.soft(Math.min(...lengths), `shortest ${high ? "high" : "low"} (µs)`).toBeNear(expected, 1.01)
       expect.soft(Math.max(...lengths), `longest ${high ? "high" : "low"} (µs)`).toBeNear(expected, 1.01)
     }
+  })
+
+  it.each(["74ls04", "hc595"] as const)("shows a %s's output on for its share of the time in 20 µs steps, each output of a pair the other's inverse", async (chip) => {
+    const { doc, out, inverse } = chipBehindD6(chip)
+    const { x, ys } = await runLoop(doc, chip === "74ls04" ? [out, inverse] : [out], 0.03, FIXED)
+    const steps = Array.from(x.keys()).filter((k) => x[k] > 0.01)
+    const high = (p: number, k: number) => ys[p][k] > 1.5
+    expect.soft(steps.filter((k) => high(0, k)).length / steps.length, "share of the steps the output is high").toBeNear(D6_LOW_US / 50, 0.01)
+    if (chip === "74ls04") expect.soft(steps.filter((k) => high(0, k) === high(1, k)).length, "steps with 1Y and 2Y alike").toBe(0)
   })
 
   it("logs a three-state output's every edge once in the analyser, enabled by the PWM", () => {

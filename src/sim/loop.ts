@@ -240,6 +240,43 @@ class DigitalNet {
   }
 }
 
+const FOLLOWED_STEPS = 25
+const TIED_SHARES = 0.01
+
+class PulsedOutput {
+  private readonly owed = new Map<boolean | null, number>()
+  private readonly changes: { time: number; from: boolean | null }[] = []
+  private last = -Infinity
+  private beforeLast = -Infinity
+
+  change(from: boolean | null, time: number, step: number) {
+    if (time - this.beforeLast > FOLLOWED_STEPS * step) this.owed.clear()
+    this.beforeLast = this.last
+    this.last = time
+    this.changes.push({ time, from })
+  }
+
+  shownFor(start: number, end: number, latest: boolean | null): boolean | null {
+    const span = end - start
+    let at = 0
+    for (const { time, from } of this.changes) {
+      const next = Math.min(span, Math.max(at, time - start))
+      this.owe(from, next - at)
+      at = next
+    }
+    this.changes.length = 0
+    this.owe(latest, span - at)
+    let shown = latest
+    if (this.owed.get(latest)! < -TIED_SHARES * span) for (const [state, time] of this.owed) if (time > this.owed.get(shown)!) shown = state
+    this.owe(shown, -span)
+    return shown
+  }
+
+  private owe(state: boolean | null, seconds: number) {
+    this.owed.set(state, (this.owed.get(state) ?? 0) + seconds)
+  }
+}
+
 /** Received text a terminal keeps; older output scrolls off. */
 const TERMINAL_MAX = 8000
 
@@ -769,6 +806,9 @@ export class SimLoop {
   private readonly driveBeforeFirstEdge = new Map<string, boolean | null>()
   private readonly landedDrivers = new Set<string>()
   private partEdges: PartEdge[] = []
+  private readonly pulsedOutputs = new Map<string, PulsedOutput>()
+  private readonly changedAhead = new Set<string>()
+  private readonly latestDrive = new Map<string, boolean | null>()
   /** The present of the digital path: the time of the core whose edges are being delivered, or the solver's. */
   private digitalNow = 0
   private dispatching = 0
@@ -1935,16 +1975,49 @@ export class SimLoop {
   }
 
   private showDrive(driver: string, level: boolean | null, time: number) {
-    if (this.landedDrivers.has(driver) && time > this.engine!.time + this.precision.gap) {
+    const ahead = time > this.engine!.time + this.precision.gap
+    if (ahead && this.landedDrivers.has(driver)) {
       this.keepShowing(driver)
       let k = this.partEdges.length
       while (k > 0 && this.partEdges[k - 1].time > time) k--
       this.partEdges.splice(k, 0, { time, driver, level })
       return
     }
-    if (this.appliedDrive.get(driver) === level) return
+    const from = this.appliedDrive.get(driver)
+    this.latestDrive.delete(driver)
+    if (from === level) return
+    if (ahead) {
+      let output = this.pulsedOutputs.get(driver)
+      if (!output) this.pulsedOutputs.set(driver, (output = new PulsedOutput()))
+      output.change(from ?? null, time, this.timingMode === "adaptive" ? this.precision.lead : DT)
+      this.changedAhead.add(driver)
+    }
     this.appliedDrive.set(driver, level)
     this.padsDirty = true
+  }
+
+  private showShares(start: number, end: number) {
+    for (const driver of this.changedAhead) {
+      const latest = this.appliedDrive.get(driver) ?? null
+      const shown = this.pulsedOutputs.get(driver)!.shownFor(start, end, latest)
+      if (shown === latest) continue
+      this.appliedDrive.set(driver, shown)
+      this.latestDrive.set(driver, latest)
+    }
+    this.changedAhead.clear()
+  }
+
+  private showLatest() {
+    for (const [driver, level] of this.latestDrive) this.appliedDrive.set(driver, level)
+    this.latestDrive.clear()
+    this.padsDirty = true
+  }
+
+  private forgetShown() {
+    this.partEdges.length = 0
+    this.pulsedOutputs.clear()
+    this.changedAhead.clear()
+    this.latestDrive.clear()
   }
 
   private showPartEdges(limit: number) {
@@ -3184,7 +3257,7 @@ export class SimLoop {
     this.deferred.length = 0
     this.appliedDrive.clear()
     this.driveBeforeFirstEdge.clear()
-    this.partEdges.length = 0
+    this.forgetShown()
     this.digitalNow = 0
     this.dropAnalog()
     this.gridNext = 0
@@ -3207,9 +3280,10 @@ export class SimLoop {
     this.padsDirty = true
     this.pendingEdges.length = 0
     this.deferred.length = 0
+    if (this.latestDrive.size) this.showLatest()
     for (const [driver, level] of this.appliedDrive) this.driveBeforeFirstEdge.set(driver, level)
     this.appliedDrive.clear()
-    this.partEdges.length = 0
+    this.forgetShown()
     this.digitalNow = 0
     this.pinReaders = []
     const prev = this.engine
@@ -3372,7 +3446,9 @@ export class SimLoop {
           if (part.tick(engine.time + DT)) this.padsDirty = true
           if (part.out.length) this.drainPart(part)
         }
+      if (this.changedAhead.size) this.showShares(engine.time, engine.time + DT)
       engine.step(DT, read, this.pinState, refresh || this.padsDirty)
+      if (this.latestDrive.size) this.showLatest()
       this.accumulateFlow(engine, DT)
       if (mcus.length) this.sampleInputs(engine)
       this.senseParts(engine)
@@ -3595,8 +3671,11 @@ export class SimLoop {
         const long = quiet > this.precision.lead
         const quietStart = long && !this.padsDirty
         end = this.runCores(engine, active, coupled, end, long)
+        const unchangedUntil = quietStart ? end - this.precision.lead : engine.time
+        if (this.changedAhead.size) this.showShares(unchangedUntil, end)
         const refresh = this.padRefresh(mcus, end - engine.time)
-        const taken = this.solveWindow(engine, end, read, refresh, quietStart ? end - this.precision.lead : engine.time)
+        const taken = this.solveWindow(engine, end, read, refresh, unchangedUntil)
+        if (this.latestDrive.size) this.showLatest()
         steps += Math.abs(taken)
         if (taken < 0) return steps
         for (const inst of mcus) this.checkView(inst)
