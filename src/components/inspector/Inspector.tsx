@@ -7,6 +7,7 @@ import { PartTab } from "@/components/parts/PartTab"
 import { flipFavourite, useQuickLists } from "@/components/palette/recents"
 import type { HdlSnapshot } from "@/sim/hdl"
 import { HC595_LINKS, HC595_OUTPUTS, shiftRegisterOfDef, type ShiftRegisterSnapshot } from "@/sim/hc595"
+import { TTL_LINKS, ttlOfDef, type TtlSnapshot } from "@/sim/ttl"
 import { BUZZER_KINDS, buzzerOfDef, type BuzzerSnapshot } from "@/sim/buzzer"
 import { productById } from "@/sim/addressable/products"
 import type { ClockStatus, PowerStatus } from "@/mcu/stm32f429"
@@ -245,6 +246,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
           {shiftRegisterOfDef(def.id) && (
             <Section id="outputs" label="Outputs" sections={sections}>
               <ShiftRegisterPanel object={object} sim={sim} />
+            </Section>
+          )}
+          {ttlOfDef(def.id) && (
+            <Section id="logic" label="Logic" sections={sections}>
+              <TtlPanel object={object} sim={sim} />
             </Section>
           )}
           {buzzerOfDef(def.id) && (
@@ -597,6 +603,64 @@ function ShiftRegisterPanel({ object, sim }: { object: PlacedObject; sim: SimRea
           <AlertDescription>{`${formatSI(supply, "A")} through VCC or GND; the datasheet allows ${formatSI(VCC_GND_RATING, "A")} for all outputs together.`}</AlertDescription>
         </Alert>
       )}
+      {snap.warnings.map((w) => (
+        <Alert key={w}>
+          <TriangleAlertIcon />
+          <AlertDescription>{w}</AlertDescription>
+        </Alert>
+      ))}
+    </div>
+  )
+}
+
+/** A pin's level as the chip has it: 1, 0, or Z for an output that drives nothing (an open collector off, no supply). */
+function TtlLevel({ label, level, open }: { label: string; level: boolean | null; open?: boolean }) {
+  return (
+    <div className="contents">
+      <span className="truncate font-mono text-muted-foreground">{label}</span>
+      <span
+        title={open ? "Not connected: reads high" : undefined}
+        className={cn("rounded-sm text-center font-mono tabular-nums", level ? "bg-foreground text-background" : "bg-muted", level === null && "text-muted-foreground", open && "opacity-50")}
+      >
+        {level === null ? "Z" : level ? "1" : "0"}
+      </span>
+    </div>
+  )
+}
+
+/** A 74LS chip: what it holds, its pins as it reads and drives them, its supply current and its warnings. */
+function TtlPanel({ object, sim }: { object: PlacedObject; sim: SimReadout }) {
+  const snap = sim.digital(object.id) as TtlSnapshot | undefined
+  if (!sim.live || !snap) return <div className="text-xs text-muted-foreground">Run the simulation to see the pins.</div>
+  const icc = Math.abs(sim.readings(object.id).find((r) => r.kind === "R" && r.element === TTL_LINKS.vcc)?.current ?? 0)
+  const outputs = snap.outputs.filter((o) => !snap.inputs.some((i) => i.pin === o.pin))
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="text-xs text-muted-foreground">
+        {snap.part} · VCC {formatSI(snap.vcc, "V")} · {snap.powered ? `ICC ${formatSI(icc, "A")}` : "unpowered"}
+      </div>
+      {snap.state.length > 0 && (
+        <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+          {snap.state.map((r) => (
+            <React.Fragment key={r.label}>
+              <span className="text-muted-foreground">{r.label}</span>
+              <span className="font-mono tabular-nums">{r.value}</span>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-x-4 text-[10.5px]">
+        <div className="grid grid-cols-[minmax(0,1fr)_1.5rem] content-start gap-x-1 gap-y-0.5">
+          {snap.inputs.map((p) => (
+            <TtlLevel key={p.pin} label={p.label} level={p.level} open={p.open} />
+          ))}
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_1.5rem] content-start gap-x-1 gap-y-0.5">
+          {outputs.map((p) => (
+            <TtlLevel key={p.pin} label={p.label} level={snap.powered ? p.level : null} />
+          ))}
+        </div>
+      </div>
       {snap.warnings.map((w) => (
         <Alert key={w}>
           <TriangleAlertIcon />

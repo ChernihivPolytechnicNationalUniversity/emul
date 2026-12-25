@@ -84,6 +84,17 @@ export const FAMILIES: readonly Family[] = [
     hint: "HC · HCT",
   },
   {
+    id: "74ls-quad-gate",
+    name: "74LS quad gate",
+    variants: [
+      ["74ls00", "74LS00 NAND"],
+      ["74ls08", "74LS08 AND"],
+      ["74ls32", "74LS32 OR"],
+      ["74ls86", "74LS86 XOR"],
+    ],
+    hint: "NAND · AND · OR · XOR",
+  },
+  {
     id: "opamp",
     name: "Op amp",
     variants: [

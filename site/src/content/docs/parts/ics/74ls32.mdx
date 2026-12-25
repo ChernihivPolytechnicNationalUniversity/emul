@@ -1,0 +1,120 @@
+---
+title: "74LS32"
+description: "74LS32 quad 2-input OR gate in εmul: truth table, wider ORs from several gates, active-low signals, TTL levels, delays, limits and two worked examples."
+part: 74ls32
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls32" />
+
+The 74LS32 holds four independent OR gates with two inputs each. The output of an OR gate is low only while both of its inputs are low. LS stands for low-power Schottky, a family of TTL logic that runs from 5 V. The chip in εmul follows TI's SN74LS32: the logic, the currents at the pins, the typical delays and the electrical limits.
+
+## Pinout
+
+<Pinout id="74ls32" notes={{
+  "1A": "Input A of gate 1.",
+  "1B": "Input B of gate 1.",
+  "1Y": "Output of gate 1: low only while 1A and 1B are both low.",
+  "2A": "Input A of gate 2.",
+  "2B": "Input B of gate 2.",
+  "2Y": "Output of gate 2: low only while 2A and 2B are both low.",
+  "3A": "Input A of gate 3.",
+  "3B": "Input B of gate 3.",
+  "3Y": "Output of gate 3: low only while 3A and 3B are both low.",
+  "4A": "Input A of gate 4.",
+  "4B": "Input B of gate 4.",
+  "4Y": "Output of gate 4: low only while 4A and 4B are both low.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+Every gate follows the same table, where 1 is a high level and 0 a low one:
+
+| A | B | Y |
+| --- | --- | --- |
+| 0 | 0 | 0 |
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 1 | 1 | 1 |
+
+$$
+Y = A + B = \overline{\overline{A} \cdot \overline{B}}
+$$
+
+The plus means OR here, not addition, so 1 + 1 gives 1. The dot means AND and a bar means NOT. One high input is enough to make Y high. The second form of the equation says the same from the other side: Y is low only when A and B are both low. For signals that are active when low, an OR gate therefore works as an AND. For more inputs, put gates in a row: three of them make an OR with four inputs. The delays of the gates along the way add up.
+
+**Inputs.** Current flows out of a low input, up to 0.4 mA, and whatever holds the input low has to carry it to ground. A high input takes far less, no more than 20 µA at 2.7 V. TI asks for every unused input to be tied high or low. On a gate in use, wire a spare input to [ground](part:ground). Left open it reads high, and one high input holds the output of an OR gate at 1. The inputs of a gate you do not use can go to ground too.
+
+**Outputs.** An output pulls down harder than it pulls up: it is rated to sink 8 mA, but to source only 0.4 mA. An [LED](part:led) therefore goes from +5 V through a [resistor](part:resistor) into the output, and it lights while the output is low. One output can drive 20 inputs of this kind, 20 times 0.4 mA when low and 20 times 20 µA when high. Never join two outputs. When one is high and the other low, a large current flows from one into the other.
+
+**Supply.** VCC is 4.75 V to 5.25 V. A real board also needs a 0.1 µF [capacitor](part:capacitor) between VCC and GND, as close to the chip as possible. The examples leave it out, because εmul does not simulate the short current pulses that gates draw when they change state.
+
+## In the simulator
+
+Select the chip while the circuit runs. The *Logic* section of the inspector shows the supply voltage and current, every input and output as 1 or 0, and any warning. *Variant* turns the chip into a [74LS00](part:74ls00), [74LS08](part:74ls08) or [74LS86](part:74ls86) and keeps the wires, so you can try another gate in the same circuit.
+
+### Levels and currents
+
+- TI guarantees that a level up to 0.8 V reads as low and a level from 2 V reads as high. In εmul an input becomes high at 1.05 V on the way up and low at 1.0 V on the way down. An input that stays between 0.8 V and 2 V brings a warning, because a real chip may read it either way.
+- An open input reads high and stands at 1.17 V. The panel warns about it when the output of its gate is connected.
+- An input held at 0.4 V gives out 0.2 mA, about half of what TI allows.
+- A high output stands at 3.7 V with no load and at 3.5 V with 0.4 mA. A low output stands at 0.18 V with 4 mA and at 0.35 V with 8 mA.
+- An output that carries a few percent more than its rating brings a warning. The gate keeps working, but its high level sags or its low level rises.
+
+### Supply and limits
+
+- The chip starts to work when VCC reaches 3.5 V and stops below 3.2 V. The panel warns while VCC is under 4.75 V or over 5.25 V.
+- More than 7 V on VCC or on an input destroys the chip.
+- An input pulled below −0.5 V brings a warning, because its clamp [diode](part:diode) then conducts. In εmul more than 30 mA through that diode destroys the chip.
+- A high output wired to ground gives 33 mA. The panel warns and the chip survives. TI allows this for one output at a time and for one second at most.
+- A low output wired straight to +5 V takes 114 mA, and the chip burns out after about 1.5 s. The limit in εmul is 100 mA for one output.
+
+### Timing
+
+- An output changes 14 ns after its input, in both directions. An input pulse shorter than that does not reach the output.
+- With *Fixed step*, the default timing, a [pulse source](part:pulse-source) changes only every 20 µs. A shorter pulse gets lost or comes out 20 µs long. To work with short pulses, open the speed menu and choose *Adaptive* under *Timing*.
+
+### Model and datasheet
+
+| Quantity | εmul | TI typical | TI limit |
+| --- | --- | --- | --- |
+| Open input | 1.17 V | about 1.1 V | not given |
+| Input current at 0.4 V | 0.2 mA | not given | 0.4 mA max |
+| Input current at 2.7 V | 8.8 µA | not given | 20 µA max |
+| Low output at 4 mA | 0.18 V | 0.25 V | 0.4 V max |
+| Low output at 8 mA | 0.35 V | 0.35 V | 0.5 V max |
+| High output at 0.4 mA | 3.5 V | 3.4 V | 2.7 V min |
+| Delay, both directions | 14 ns | 14 ns | 22 ns max |
+| Supply current, outputs low | 4.9 mA | 4.9 mA | 9.8 mA max |
+| Supply current, outputs high | 3.1 mA | 3.1 mA | 6.2 mA max |
+
+Where they disagree:
+
+- **Levels between 0.8 V and 2 V.** TI promises nothing there, while εmul always picks a side. A circuit can work in εmul and fail on the bench, so take the warning seriously.
+- **Low output.** In εmul a low output behaves like 44 Ω to ground, so at 4 mA it stands lower than TI's typical value.
+- **Typical values only.** Every gate in εmul has TI's typical delays to within 0.05 ns. A real gate may take 22 ns even under TI's test conditions, and a real input may give out up to 0.4 mA. Design with the limits.
+- **Slow edges.** TI asks for input edges of 15 ns per volt or faster. In εmul even a slow edge changes the output exactly once, which a real chip does not promise. With *Fixed step* the panel warns only about edges that take tens of microseconds.
+- **No supply.** Without power the outputs drive nothing in εmul. TI's application report says that an output of an unpowered LS chip has a low impedance, so on a real board it can pull down a line that another chip still drives.
+- **Not modelled.** Rise and fall times, the effect of the load on the delay, temperature, and noise on an open input.
+
+## Examples
+
+<Example id="74ls32-zero-detector" title="Is the number zero?">
+The four bits D3 to D0 make a number from 0 to 15. Gates 1 and 2 each combine two of the bits, and gate 3 combines their outputs:
+
+$$
+3Y = D0 + D1 + D2 + D3
+$$
+
+A 1 anywhere makes 3Y high, so 3Y is low only when all four bits are 0. LED1 hangs from +5 V and lights on a low output, so it tells you that the number is zero. Click any of the [logic states](part:logic-state) to 1, and it goes out. The zero flag of a processor answers the same question about the last result. Every bit passes two gates on its way to 3Y, so the answer comes after 28 ns, twice the delay of one gate. Gate 4 is not used, and both of its inputs are on ground.
+</Example>
+
+<Example id="74ls32-both-low" title="Only when both switches are closed">
+Each [switch](part:switch) pulls its input to ground when it is closed, and a 10 kΩ resistor pulls the input up when it is open. A closed switch is therefore a 0. The output of an OR gate is low only when both inputs are low, so the green LED lights only while SW1 and SW2 are both closed, as in the picture. Open either one, and it goes out. A lamp like this can show that two covers are both shut. The chip is an OR, yet the lamp works as an AND, because the inputs and the output are all active when low. Set *Variant* to *74LS08 AND*, and the same circuit lights the LED when either switch is closed. A pull-up of 10 kΩ is strong enough, because a high input takes so little current.
+</Example>

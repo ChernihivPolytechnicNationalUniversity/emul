@@ -93,6 +93,7 @@
 .sl-markdown-content th { color: var(--sl-color-gray-3); font-weight: 500; }
 .example figcaption table { margin-block: 1rem; }
 .pinout td code { font-size: var(--sl-text-xs); }
+.pinout td code.inverted { text-decoration: overline; }
 .pinout[data-chip] :is(th, td:not(:last-child)) { white-space: nowrap; }
 .pinout[data-board] td code { white-space: nowrap; }
 .pinout .pad { display: block; color: var(--sl-color-gray-3); }

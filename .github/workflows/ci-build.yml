@@ -176,7 +176,7 @@ jobs:
       matrix:
         part:
           - { name: storage, run: "pnpm test:storage" }
-          - { name: field, run: "pnpm test:field" }
+          - { name: field, run: "pnpm test:field && pnpm test:app" }
           - { name: stories light, run: "pnpm exec vitest run --project storybook" }
           - { name: stories dark, run: "pnpm exec vitest run -c vitest.dark.config.ts" }
           - { name: story pages 1, run: "pnpm build-storybook && pnpm exec vitest run --project storybook-docs --shard=1/4" }

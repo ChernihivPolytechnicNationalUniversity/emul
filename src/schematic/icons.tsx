@@ -269,6 +269,50 @@ export const ShiftRegisterIcon = make(
   </>,
 )
 
+/** A two-input NAND, the 74xx quad gates' row. */
+export const LogicGateIcon = make(
+  "LogicGateIcon",
+  <>
+    <path d="M2 9h5M2 15h5M7 5.5h5.5a6.5 6.5 0 0 1 0 13H7zM21 12h1.5" />
+    <circle cx={20} cy={12} r={1.2} />
+  </>,
+)
+
+export const InverterIcon = make(
+  "InverterIcon",
+  <>
+    <path d="M2 12h4M6 5.5l11 6.5-11 6.5zM20.4 12h1.6" />
+    <circle cx={18.6} cy={12} r={1.2} />
+  </>,
+)
+
+/** A flip-flop's box: data and the clock's triangle in, Q and Q̄ out. */
+export const FlipFlopIcon = make(
+  "FlipFlopIcon",
+  <>
+    <rect x={6} y={3} width={12} height={18} rx={1} />
+    <path d="M2 8h4M2 16h4M18 8h4M18 16h4M6 14l2.5 2L6 18M14 6.5h2" />
+  </>,
+)
+
+/** A ripple counter: a clock in, four outputs counting. */
+export const CounterIcon = make(
+  "CounterIcon",
+  <>
+    <rect x={6} y={3} width={12} height={18} rx={1} />
+    <path d="M2 7h4M18 6h4M18 10h4M18 14h4M18 18h4M6 5l2.5 2L6 9M9.5 13v6M12 15v4M14.5 17v2" />
+  </>,
+)
+
+/** A BCD decoder driving a digit. */
+export const DecoderIcon = make(
+  "DecoderIcon",
+  <>
+    <rect x={3} y={4} width={9} height={16} rx={1} />
+    <path d="M1 8h2M1 11h2M1 14h2M1 17h2M12 12h3M16 6h5M15.5 7l-.4 4M21.5 7l-.4 4M15.6 12h5M15 13l-.4 4M21 13l-.4 4M15 18h5" />
+  </>,
+)
+
 export const PixelIcon = make(
   "PixelIcon",
   <>

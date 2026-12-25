@@ -139,6 +139,28 @@
    ]
   },
   {
+   "id": "74ls-quad-gate",
+   "name": "74LS quad gate",
+   "variants": [
+    {
+     "id": "74ls00",
+     "label": "74LS00 NAND"
+    },
+    {
+     "id": "74ls08",
+     "label": "74LS08 AND"
+    },
+    {
+     "id": "74ls32",
+     "label": "74LS32 OR"
+    },
+    {
+     "id": "74ls86",
+     "label": "74LS86 XOR"
+    }
+   ]
+  },
+  {
    "id": "opamp",
    "name": "Op amp",
    "variants": [
@@ -17268,6 +17290,7 @@
     {
      "id": "SRCLR",
      "label": "SRCLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 10
@@ -17282,6 +17305,7 @@
     {
      "id": "OE",
      "label": "OE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 13
@@ -17406,6 +17430,7 @@
     {
      "id": "SRCLR",
      "label": "SRCLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 10
@@ -17420,6 +17445,7 @@
     {
      "id": "OE",
      "label": "OE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 13
@@ -17516,11 +17542,1233 @@
    "noDatasheet": null
   },
   {
+   "id": "74ls00",
+   "pins": [
+    {
+     "id": "1A",
+     "label": "1A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "1B",
+     "label": "1B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "1Y",
+     "label": "1Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "2A",
+     "label": "2A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 4
+    },
+    {
+     "id": "2B",
+     "label": "2B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "2Y",
+     "label": "2Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 6
+    },
+    {
+     "id": "3A",
+     "label": "3A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    },
+    {
+     "id": "3B",
+     "label": "3B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "3Y",
+     "label": "3Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "4A",
+     "label": "4A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 13
+    },
+    {
+     "id": "4B",
+     "label": "4B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "4Y",
+     "label": "4Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 7
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS025D",
+     "title": "SNx400, SNx4LS00, and SNx4S00 quadruple 2-input positive-NAND gates",
+     "rev": "D (May 2017)",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls00.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls08",
+   "pins": [
+    {
+     "id": "1A",
+     "label": "1A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "1B",
+     "label": "1B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "1Y",
+     "label": "1Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "2A",
+     "label": "2A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 4
+    },
+    {
+     "id": "2B",
+     "label": "2B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "2Y",
+     "label": "2Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 6
+    },
+    {
+     "id": "3A",
+     "label": "3A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "3B",
+     "label": "3B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    },
+    {
+     "id": "3Y",
+     "label": "3Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "4A",
+     "label": "4A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "4B",
+     "label": "4B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 13
+    },
+    {
+     "id": "4Y",
+     "label": "4Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 7
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS033",
+     "title": "SN5408, SN54LS08, SN54S08, SN7408, SN74LS08, SN74S08 quadruple 2-input positive-AND gates",
+     "rev": "revised March 1988",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls08.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls32",
+   "pins": [
+    {
+     "id": "1A",
+     "label": "1A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "1B",
+     "label": "1B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "1Y",
+     "label": "1Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "2A",
+     "label": "2A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 4
+    },
+    {
+     "id": "2B",
+     "label": "2B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "2Y",
+     "label": "2Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 6
+    },
+    {
+     "id": "3A",
+     "label": "3A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "3B",
+     "label": "3B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    },
+    {
+     "id": "3Y",
+     "label": "3Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "4A",
+     "label": "4A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "4B",
+     "label": "4B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 13
+    },
+    {
+     "id": "4Y",
+     "label": "4Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 7
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS100",
+     "title": "SN5432, SN54LS32, SN54S32, SN7432, SN74LS32, SN74S32 quadruple 2-input positive-OR gates",
+     "rev": "revised March 1988",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls32.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls86",
+   "pins": [
+    {
+     "id": "1A",
+     "label": "1A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "1B",
+     "label": "1B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "1Y",
+     "label": "1Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "2A",
+     "label": "2A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 4
+    },
+    {
+     "id": "2B",
+     "label": "2B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "2Y",
+     "label": "2Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 6
+    },
+    {
+     "id": "3A",
+     "label": "3A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "3B",
+     "label": "3B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    },
+    {
+     "id": "3Y",
+     "label": "3Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "4A",
+     "label": "4A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "4B",
+     "label": "4B",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 13
+    },
+    {
+     "id": "4Y",
+     "label": "4Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 7
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS124",
+     "title": "SN5486, SN54LS86A, SN54S86, SN7486, SN74LS86A, SN74S86 quadruple 2-input exclusive-OR gates",
+     "rev": "revised March 1988",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls86a.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls04",
+   "pins": [
+    {
+     "id": "1A",
+     "label": "1A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "1Y",
+     "label": "1Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "2A",
+     "label": "2A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "2Y",
+     "label": "2Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 4
+    },
+    {
+     "id": "3A",
+     "label": "3A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "3Y",
+     "label": "3Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 6
+    },
+    {
+     "id": "4A",
+     "label": "4A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "4Y",
+     "label": "4Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "5A",
+     "label": "5A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "5Y",
+     "label": "5Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    },
+    {
+     "id": "6A",
+     "label": "6A",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 13
+    },
+    {
+     "id": "6Y",
+     "label": "6Y",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 7
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS029C",
+     "title": "SN5404, SN54LS04, SN54S04, SN7404, SN74LS04, SN74S04 hex inverters",
+     "rev": "C (January 2004)",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls04.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls74",
+   "pins": [
+    {
+     "id": "1PRE",
+     "label": "1PRE",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 4
+    },
+    {
+     "id": "1D",
+     "label": "1D",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "1CLK",
+     "label": "1CLK",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "1CLR",
+     "label": "1CLR",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "1Q",
+     "label": "1Q",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "1QN",
+     "label": "1Q",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 6
+    },
+    {
+     "id": "2PRE",
+     "label": "2PRE",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    },
+    {
+     "id": "2D",
+     "label": "2D",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "2CLK",
+     "label": "2CLK",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "2CLR",
+     "label": "2CLR",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 13
+    },
+    {
+     "id": "2Q",
+     "label": "2Q",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "2QN",
+     "label": "2Q",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 7
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS119",
+     "title": "SN5474, SN54LS74A, SN54S74, SN7474, SN74LS74A, SN74S74 dual D-type positive-edge-triggered flip-flops with preset and clear",
+     "rev": "revised March 1988",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls74a.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls76",
+   "pins": [
+    {
+     "id": "1PRE",
+     "label": "1PRE",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 2
+    },
+    {
+     "id": "1J",
+     "label": "1J",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 4
+    },
+    {
+     "id": "1K",
+     "label": "1K",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 16
+    },
+    {
+     "id": "1CLK",
+     "label": "1CLK",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 1
+    },
+    {
+     "id": "1CLR",
+     "label": "1CLR",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 3
+    },
+    {
+     "id": "1Q",
+     "label": "1Q",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 15
+    },
+    {
+     "id": "1QN",
+     "label": "1Q",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 14
+    },
+    {
+     "id": "2PRE",
+     "label": "2PRE",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 7
+    },
+    {
+     "id": "2J",
+     "label": "2J",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 9
+    },
+    {
+     "id": "2K",
+     "label": "2K",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 12
+    },
+    {
+     "id": "2CLK",
+     "label": "2CLK",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 6
+    },
+    {
+     "id": "2CLR",
+     "label": "2CLR",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 8
+    },
+    {
+     "id": "2Q",
+     "label": "2Q",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 11
+    },
+    {
+     "id": "2QN",
+     "label": "2Q",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 10
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-16",
+     "connectorPin": 5
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-16",
+     "connectorPin": 13
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS121",
+     "title": "SN5476, SN54LS76A, SN7476, SN74LS76A dual J-K flip-flops with preset and clear",
+     "rev": "revised March 1988",
+     "url": "https://www.ti.com/lit/ds/symlink/sn54ls76a.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls90",
+   "pins": [
+    {
+     "id": "CKA",
+     "label": "CKA",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "CKB",
+     "label": "CKB",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "R01",
+     "label": "R0(1)",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "R02",
+     "label": "R0(2)",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "R91",
+     "label": "R9(1)",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 6
+    },
+    {
+     "id": "R92",
+     "label": "R9(2)",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 7
+    },
+    {
+     "id": "QA",
+     "label": "QA",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "QB",
+     "label": "QB",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "QC",
+     "label": "QC",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "QD",
+     "label": "QD",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS940A",
+     "title": "SN5490A, SN5492A, SN5493A, SN54LS90, SN54LS92, SN54LS93, SN7490A, SN7492A, SN7493A, SN74LS90, SN74LS92, SN74LS93 decade, divide-by-twelve and binary counters",
+     "rev": "A (March 1988)",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls90.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls93",
+   "pins": [
+    {
+     "id": "CKA",
+     "label": "CKA",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 14
+    },
+    {
+     "id": "CKB",
+     "label": "CKB",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 1
+    },
+    {
+     "id": "R01",
+     "label": "R0(1)",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 2
+    },
+    {
+     "id": "R02",
+     "label": "R0(2)",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 3
+    },
+    {
+     "id": "QA",
+     "label": "QA",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 12
+    },
+    {
+     "id": "QB",
+     "label": "QB",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 9
+    },
+    {
+     "id": "QC",
+     "label": "QC",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 8
+    },
+    {
+     "id": "QD",
+     "label": "QD",
+     "kind": "digital",
+     "connector": "PDIP-14",
+     "connectorPin": 11
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-14",
+     "connectorPin": 5
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-14",
+     "connectorPin": 10
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS940A",
+     "title": "SN5490A, SN5492A, SN5493A, SN54LS90, SN54LS92, SN54LS93, SN7490A, SN7492A, SN7493A, SN74LS90, SN74LS92, SN74LS93 decade, divide-by-twelve and binary counters",
+     "rev": "A (March 1988)",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls90.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "74ls47",
+   "pins": [
+    {
+     "id": "A",
+     "label": "A",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 7
+    },
+    {
+     "id": "B",
+     "label": "B",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 1
+    },
+    {
+     "id": "C",
+     "label": "C",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 2
+    },
+    {
+     "id": "D",
+     "label": "D",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 6
+    },
+    {
+     "id": "LT",
+     "label": "LT",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 3
+    },
+    {
+     "id": "RBI",
+     "label": "RBI",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 5
+    },
+    {
+     "id": "BIRBO",
+     "label": "BI/RBO",
+     "inverted": true,
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 4
+    },
+    {
+     "id": "a",
+     "label": "a",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 13
+    },
+    {
+     "id": "b",
+     "label": "b",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 12
+    },
+    {
+     "id": "c",
+     "label": "c",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 11
+    },
+    {
+     "id": "d",
+     "label": "d",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 10
+    },
+    {
+     "id": "e",
+     "label": "e",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 9
+    },
+    {
+     "id": "f",
+     "label": "f",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 15
+    },
+    {
+     "id": "g",
+     "label": "g",
+     "kind": "digital",
+     "connector": "PDIP-16",
+     "connectorPin": 14
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power",
+     "connector": "PDIP-16",
+     "connectorPin": 16
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "PDIP-16",
+     "connectorPin": 8
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SDLS111",
+     "title": "SN5446A, '47A, '48, SN54LS47, 'LS48, 'LS49, SN7446A, '47A, '48, SN74LS47, 'LS48, 'LS49 BCD-to-seven-segment decoders/drivers",
+     "rev": "revised March 1988",
+     "url": "https://www.ti.com/lit/ds/symlink/sn74ls47.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Texas Instruments",
+     "id": "SDYA009C",
+     "title": "Designing With Logic",
+     "rev": "C (June 1997)",
+     "url": "https://www.ti.com/lit/an/sdya009c/sdya009c.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
    "id": "ne555",
    "pins": [
     {
      "id": "RESET",
      "label": "RESET",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-8",
      "connectorPin": 4
@@ -23052,6 +24300,7 @@
     {
      "id": "RES",
      "label": "RES",
+     "inverted": true,
      "kind": "digital"
     },
     {
@@ -23062,6 +24311,7 @@
     {
      "id": "CS",
      "label": "CS",
+     "inverted": true,
      "kind": "digital"
     }
    ],

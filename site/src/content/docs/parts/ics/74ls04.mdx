@@ -1,0 +1,120 @@
+---
+title: "74LS04"
+description: "74LS04 hex inverter in εmul: six NOT gates, sizing a pull-down for a TTL input, sinking an LED, delays, limits and two worked examples."
+part: 74ls04
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls04" />
+
+The 74LS04 holds six independent inverters. Each has one input and one output, and the output is always the opposite of the input. LS stands for low-power Schottky, a family of TTL logic that runs from 5 V. The chip in εmul follows TI's SN74LS04: the logic, the currents at the pins, the typical delays and the electrical limits.
+
+## Pinout
+
+<Pinout id="74ls04" notes={{
+  "1A": "Input of inverter 1.",
+  "1Y": "Output of inverter 1: the opposite of 1A.",
+  "2A": "Input of inverter 2.",
+  "2Y": "Output of inverter 2: the opposite of 2A.",
+  "3A": "Input of inverter 3.",
+  "3Y": "Output of inverter 3: the opposite of 3A.",
+  "4A": "Input of inverter 4.",
+  "4Y": "Output of inverter 4: the opposite of 4A.",
+  "5A": "Input of inverter 5.",
+  "5Y": "Output of inverter 5: the opposite of 5A.",
+  "6A": "Input of inverter 6.",
+  "6Y": "Output of inverter 6: the opposite of 6A.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+Every inverter follows the same table, where 1 is a high level and 0 a low one:
+
+| A | Y |
+| --- | --- |
+| 0 | 1 |
+| 1 | 0 |
+
+$$
+Y = \overline{A}
+$$
+
+The bar means NOT. An inverter turns a signal that is active when high into one that is active when low, and the other way round. That is often needed in front of an [LED](part:led), because a TTL output lights an LED with its low level.
+
+**Inputs.** Current flows out of a low input, up to 0.4 mA, and whatever holds the input low has to carry it to ground. If that is a [resistor](part:resistor), the current must not lift the input above 0.8 V, the highest voltage that still counts as low:
+
+$$
+R \le \frac{0.8\ \text{V}}{0.4\ \text{mA}} = 2\ \text{k}\Omega
+$$
+
+A resistor of 1 kΩ is a good choice, since it drops 0.4 V at most. A pull-up has an easier task. A high input takes no more than 20 µA at 2.7 V, and at that level 10 kΩ from +5 V still supplies 230 µA. An input left open reads high, but it can pick up noise, so TI asks for every unused input to be tied high or low. The inputs of inverters you do not use can go to [ground](part:ground).
+
+**Outputs.** An output pulls down harder than it pulls up: it is rated to sink 8 mA, but to source only 0.4 mA. An LED therefore goes from +5 V through a resistor into the output, and it lights while the output is low. One output can drive 20 inputs of this kind, 20 times 0.4 mA when low and 20 times 20 µA when high. Never join two outputs. When one is high and the other low, a large current flows from one into the other.
+
+**Supply.** VCC is 4.75 V to 5.25 V. A real board also needs a 0.1 µF [capacitor](part:capacitor) between VCC and GND, as close to the chip as possible. The examples leave it out, because εmul does not simulate the short current pulses that gates draw when they change state.
+
+## In the simulator
+
+Select the chip while the circuit runs. The *Logic* section of the inspector shows the supply voltage and current, every input and output as 1 or 0, and any warning.
+
+### Levels and currents
+
+- TI guarantees that a level up to 0.8 V reads as low and a level from 2 V reads as high. In εmul an input becomes high at 1.05 V on the way up and low at 1.0 V on the way down. An input that stays between 0.8 V and 2 V brings a warning, because a real chip may read it either way.
+- An open input reads high and stands at 1.17 V. The panel warns about it when the output of its inverter is connected.
+- An input held at 0.4 V gives out 0.2 mA, about half of what TI allows.
+- A high output stands at 3.7 V with no load and at 3.5 V with 0.4 mA. A low output stands at 0.18 V with 4 mA and at 0.35 V with 8 mA.
+- An output that carries a few percent more than its rating brings a warning. The inverter keeps working, but its high level sags or its low level rises.
+
+### Supply and limits
+
+- The chip starts to work when VCC reaches 3.5 V and stops below 3.2 V. The panel warns while VCC is under 4.75 V or over 5.25 V.
+- More than 7 V on VCC or on an input destroys the chip.
+- An input pulled below −0.5 V brings a warning, because its clamp [diode](part:diode) then conducts. In εmul more than 30 mA through that diode destroys the chip.
+- A high output wired to ground gives 33 mA. The panel warns and the chip survives. TI allows this for one output at a time and for one second at most.
+- A low output wired straight to +5 V takes 114 mA, and the chip burns out after about 1.5 s. The limit in εmul is 100 mA for one output.
+
+### Timing
+
+- An output changes a short time after its input: 9 ns when it goes high, 10 ns when it goes low. Two inverters in a row give the original signal back 19 ns later.
+- An input pulse shorter than the delay does not reach the output.
+- With *Fixed step*, the default timing, a [pulse source](part:pulse-source) changes only every 20 µs. A shorter pulse gets lost or comes out 20 µs long. To work with short pulses, open the speed menu and choose *Adaptive* under *Timing*.
+
+### Model and datasheet
+
+| Quantity | εmul | TI typical | TI limit |
+| --- | --- | --- | --- |
+| Open input | 1.17 V | about 1.1 V | not given |
+| Input current at 0.4 V | 0.2 mA | not given | 0.4 mA max |
+| Input current at 2.7 V | 8.8 µA | not given | 20 µA max |
+| Low output at 4 mA | 0.18 V | not given | 0.4 V max |
+| Low output at 8 mA | 0.35 V | 0.25 V | 0.5 V max |
+| High output at 0.4 mA | 3.5 V | 3.4 V | 2.7 V min |
+| Delay, output going high | 9 ns | 9 ns | 15 ns max |
+| Delay, output going low | 10 ns | 10 ns | 15 ns max |
+| Supply current, outputs low | 3.6 mA | 3.6 mA | 6.6 mA max |
+| Supply current, outputs high | 1.5 mA | 1.2 mA | 2.4 mA max |
+
+Where they disagree:
+
+- **Levels between 0.8 V and 2 V.** TI promises nothing there, while εmul always picks a side. A circuit can work in εmul and fail on the bench, so take the warning seriously.
+- **Low output.** In εmul a low output behaves like 44 Ω to ground on every 74LS gate, which gives 0.35 V at 8 mA. TI's sheets for the other gates have the same typical value. Only the one for the 74LS04 says 0.25 V, while Motorola's sheet for that chip says 0.35 V too.
+- **Typical values only.** Every inverter in εmul has TI's typical delays to within 0.05 ns. A real one may take 15 ns even under TI's test conditions, and a real input may give out up to 0.4 mA. Design with the limits.
+- **Slow edges.** TI asks for input edges of 15 ns per volt or faster. In εmul even a slow edge changes the output exactly once, which a real chip does not promise. With *Fixed step* the panel warns only about edges that take tens of microseconds.
+- **No supply.** Without power the outputs drive nothing in εmul. TI's application report says that an output of an unpowered LS chip has a low impedance, so on a real board it can pull down a line that another chip still drives.
+- **Not modelled.** Rise and fall times, the effect of the load on the delay, temperature, and noise on an open input.
+
+## Examples
+
+<Example id="74ls04-pull-down" title="Why a 10 kΩ pull-down fails">
+All three inputs are meant to be low. 1A is open, 2A has 10 kΩ to ground, 3A has 1 kΩ, and a [voltmeter](part:voltmeter) sits on each. PV1 reads 1.171 V. The open input counts as high, so 1Y is low and LED1 lights. PV2 reads 1.056 V, which is above the highest low of 0.8 V and below the lowest high of 2 V. εmul takes it as high, so LED2 lights too, and the panel warns that the level is undefined on a real part. PV3 reads 214 mV, a clear low, and LED3 stays dark. TI lets an input give out as much as 0.4 mA. That makes 0.4 V across 1 kΩ. Across 10 kΩ it would make 4 V. The pin never climbs that far, because an input gives out less and less as its voltage rises, but it does end up above 0.8 V. Set R1 to 1 kΩ: LED2 goes dark and the warning about 2A disappears. With 4.7 kΩ LED2 is dark as well, but the warning stays: εmul reads 846 mV as low, while TI promises that only up to 0.8 V.
+</Example>
+
+<Example id="74ls04-sink-source" title="Sinking an LED and sourcing one">
+Here are two red LEDs, each with 470 Ω, connected in opposite ways. LED1 sits between +5 V and 1Y, which is low because 1A is wired to a 5 V [power rail](part:supply). [Ammeter](part:ammeter) PA1 shows 6.075 mA, and 1Y stands at 0.27 V, still a good low. LED2 sits between 2Y and ground, and 2Y is high because 2A is on ground. PA2 shows only 2.763 mA. Even that is almost seven times the 0.4 mA an output is rated to source, and it has pulled 2Y down from 3.67 V to 3.14 V. The card beside the circuit shows the warning. LED2 does light, but TI guarantees no level for such a load. So connect an LED between +5 V and the output, and if it has to light on a 1, put an inverter in front of it. The four spare inverters have their inputs on ground.
+</Example>

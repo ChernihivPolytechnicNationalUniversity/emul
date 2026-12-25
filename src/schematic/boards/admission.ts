@@ -8,7 +8,8 @@ export const placedParts: readonly string[] = Object.freeze([
 export const drawnByHand: readonly string[] = Object.freeze([
   "stm32f746ig","stm32f429zi","stm32f407vg","stm32f405rg","stm32f411ce","stm32f401ce","stm32f401cc","atmega328p","atmega328p-au","pic16f627",
   "pic16f627-04","pic16f628","pic16f628-04","pic16lf627","pic16lf628","pic16f627a","pic16f628a","pic16f648a","pic16lf627a","pic16lf628a",
-  "pic16lf648a","crystal","resonator","oscillator","eeprom-24c","hc595","hct595","ne555","opamp-generic","opamp-lm358","opamp-lm741","opamp-tl072",
+  "pic16lf648a","crystal","resonator","oscillator","eeprom-24c","hc595","hct595",
+  "74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93","ne555","opamp-generic","opamp-lm358","opamp-lm741","opamp-tl072",
   "opamp-mcp6002","opamp-lmv358","buzzer-cem-1203-42","buzzer-at-1224-twt-5v-2","buzzer-cmt-0904-83t","buzzer-tmb12a05","buzzer-sdc1610m5-01",
   "buzzer-cmi-9650c-030","buzzer-pkm13epyh4000-a0","buzzer-pkm17epp-2002-b0","buzzer-pkb24spch3601-b0","ws2812b","ws2812","ws2812-6pin","ws2812s",
   "ws2812a","ws2812c","ws2812d","ws2812e","sk6812","sk6812rgbw","ws2813","ws2813b","ws2813b-rgbw","ws2815","ws2815b","ws2815b-4pin","ws2816","ws2916",
