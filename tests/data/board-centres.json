@@ -508,7 +508,13 @@
         "SB2": [40.08, 39.37, 90],
         "U3": [29.28, 36.83, 90],
         "U4": [45.79, 39.37, 90],
-        "U5": [32.46, 58.42, 270],
+        "U5": [32.46, 58.42, 270]
+      }
+    },
+    {
+      "why": "a millimetre to the right of its place, clear of the name AIN, which the wider names of CN8 push towards it",
+      "shift": [7.91, 1.27],
+      "parts": {
         "X2": [20.39, 73.66]
       }
     },

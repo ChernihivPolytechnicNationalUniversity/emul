@@ -173,12 +173,14 @@ export class I2c extends RegBlock implements Clocked {
   onActive: (on: boolean) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
   private active = false
+  private readonly analogFilterSeconds: readonly [min: number, max: number]
 
   /** `noiseFilter` false: no I2C_FLTR, as on F405/F407 (RM0090 §27.6.10: "F42xxx and F43xxx only"). */
-  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, private readonly analogFilterSeconds: readonly [min: number, max: number] = [0, 0]) {
+  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, analogFilterSeconds: readonly [min: number, max: number] = [0, 0]) {
     super(spec.name, spec.base, 0x400, flavour === "v2" ? V2_REGS : noiseFilter ? V1_REGS : V1_REGS.filter((d) => d.name !== "FLTR"))
     this.spec = spec
     this.flavour = flavour
+    this.analogFilterSeconds = analogFilterSeconds
   }
 
   setClock(pclkHz: number, hclkHz: number) {
