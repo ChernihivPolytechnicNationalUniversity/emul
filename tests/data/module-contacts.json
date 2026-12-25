@@ -170,5 +170,21 @@
   "gravity-mq-9b": {
     "size": [12, 10],
     "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "grove-mq-2": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "grove-mq-3": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "grove-mq-5": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "grove-mq-9b": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
   }
 }

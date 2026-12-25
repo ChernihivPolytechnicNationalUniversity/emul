@@ -12,7 +12,7 @@ import { SimLoop } from "@/sim/loop"
 
 const every = Object.values(GAS_MODULES)
 const all = every.filter(({ board }) => board === "FC-22")
-const gravity = every.filter(({ board }) => board === "Gravity")
+const gravity = every.filter(({ board }) => board === "Gravity" || board === "Grove")
 const waveshare = every.filter(({ board }) => board === "Waveshare")
 
 function bench(def: string, props: Record<string, string> = {}, supply = "5 V", pull?: string) {
@@ -153,7 +153,7 @@ describe("Waveshare", () => {
   })
 })
 
-describe("Gravity", () => {
+describe("Gravity and Grove", () => {
   it.each(gravity)("$id heats straight from 5 V and divides against its trimmer", ({ id, sensor }) => {
     const [gas, curve] = Object.entries(sensor.curves)[0]
     const concentration = curve[1][0], ohms = sensor.air * gasRatio(curve, concentration)

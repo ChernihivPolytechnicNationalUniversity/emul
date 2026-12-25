@@ -31,11 +31,13 @@ const fc22 = (sensor: string): GasModuleProfile => ({ id: `fc22-${sensor}`, boar
 /** Its own converter makes the 5 V rail, so the sensor heats the same on a 3.3 V supply. */
 const waveshare = (sensor: string): GasModuleProfile => ({ id: `waveshare-${sensor}`, board: "Waveshare", sensor: GAS_SENSORS[sensor], heaterSeries: 5.1, load: 4.7e3, rail: "$rail", analog: "AOUT", digital: "DOUT" })
 const gravity = (sensor: string): GasModuleProfile => ({ id: `gravity-${sensor}`, board: "Gravity", sensor: GAS_SENSORS[sensor], rail: "5V", analog: "OUT" })
+const grove = (sensor: string): GasModuleProfile => ({ id: `grove-${sensor}`, board: "Grove", sensor: GAS_SENSORS[sensor], rail: "$rail", analog: "SIG" })
 
 export const GAS_MODULES: Readonly<Record<string, GasModuleProfile>> = Object.fromEntries([
   ...["mq-2", "mq-3", "mq-9", "mq135"].map(fc22),
   ...["mq-2", "mq-3", "mq-5", "mq-7", "mq135"].map(waveshare),
   ...["mq-2", "mq-3b", "mq-4", "mq-5", "mq-6", "mq-7b", "mq-8", "mq-9b"].map(gravity),
+  ...["mq-2", "mq-3", "mq-5", "mq-9b"].map(grove),
 ].map(m => [m.id, m]))
 export const gasModuleOf = (def: string): GasModuleProfile | undefined => Object.hasOwn(GAS_MODULES, def) ? GAS_MODULES[def] : undefined
 
@@ -46,7 +48,7 @@ export function gasThreshold(props: Record<string, string>): number {
   return Number.isFinite(typed) ? Math.max(0, Math.min(100, typed)) : DEFAULT_THRESHOLD
 }
 
-/** The Gravity trimmer: a 10 kΩ track, never quite down to zero. */
+/** The trimmer of Gravity and Grove: a 10 kΩ track, never quite down to zero. */
 export const GAS_LOAD = { track: 10e3, least: 10, normal: 5 } as const
 
 /** Load resistance from the `load` property, which is in kΩ. */

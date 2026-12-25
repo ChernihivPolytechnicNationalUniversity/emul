@@ -9,6 +9,8 @@ import fc22Mq9 from "./modules/fc22-mq-9"
 import gravityGas from "./modules/gravity-gas"
 import gravityGasMq9b from "./modules/gravity-gas-mq-9b"
 import gravityGasRed from "./modules/gravity-gas-red"
+import groveGas from "./modules/grove-gas"
+import groveGasRed from "./modules/grove-gas-red"
 import hcSr04 from "./modules/hc-sr04"
 import hcSr04p from "./modules/hc-sr04p"
 import jsnSr04t from "./modules/jsn-sr04t"
@@ -39,6 +41,8 @@ export const moduleLayouts = {
   "gravity-gas": gravityGas,
   "gravity-gas-mq-9b": gravityGasMq9b,
   "gravity-gas-red": gravityGasRed,
+  "grove-gas": groveGas,
+  "grove-gas-red": groveGasRed,
   "hc-sr04": hcSr04,
   "hc-sr04p": hcSr04p,
   "lcd-1602": lcd1602,

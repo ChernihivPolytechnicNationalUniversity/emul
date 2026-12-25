@@ -27,6 +27,7 @@ const netduino = photo("netduino-plus-2")
 
 const fc22Names: PrintedNames = { seen: noted(photo("fc22-back"),"printed on the back, beside the same holes"),rows: ["VCC GND DO AO"] }
 const gravityGasNames: PrintedNames = { document: textIn("dfrobot-mq-v2-sch","connector J1",undefined,1),why: "the board prints no names",rows: ["(GND) (5V) (OUT)"] }
+const groveGasNames: PrintedNames = { seen: photo("grove-mq9"),document: textIn("seeed-grove-gas-sch","connector J2",undefined,1),rows: ["[SIG] [NC] [VCC] [GND]"],why: "the socket hides the first letters; the schematic calls SIG OUT" }
 const waveshareGasNames: PrintedNames = { seen: photo("waveshare-mq-2"),rows: ["DOUT AOUT GND VCC"] }
 
 export const printedNames: NamesOnBoards = {
@@ -152,6 +153,8 @@ export const printedNames: NamesOnBoards = {
   "gravity-gas": { J1: gravityGasNames },
   "gravity-gas-red": { J1: gravityGasNames },
   "gravity-gas-mq-9b": { J1: gravityGasNames },
+  "grove-gas": { J2: groveGasNames },
+  "grove-gas-red": { J2: groveGasNames },
   "waveshare-gas": { J1: waveshareGasNames },
   "waveshare-gas-mq-3": { J1: waveshareGasNames },
   "hc-sr04": { J1: { seen: photo("hc-sr04"),rows: ["Vcc Trig Echo Gnd"] } },

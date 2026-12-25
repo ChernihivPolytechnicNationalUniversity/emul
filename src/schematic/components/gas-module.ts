@@ -112,6 +112,9 @@ const WAVESHARE: Board = {
   },
 }
 
+const loadField = { key: "load", label: "Load trimmer", type: "range", min: 0, max: GAS_LOAD.track / 1e3, step: .1, unit: "kΩ", entry: true } as const
+const loadTrimmer = (id: string): BoardPart => ({ type: "trimmer", id, label: "Load", property: "load", position: load => gasLoad({ load }) / GAS_LOAD.track * 100, setting: position => String(Math.round(position * GAS_LOAD.track / 1e4) / 10) })
+
 /** The MQ-9 board on DFRobot's photo carries an older maker's mark instead of the robot's head; it is left out there. */
 const GRAVITY: Board = {
   side: "right",
@@ -121,8 +124,8 @@ const GRAVITY: Board = {
     ["OUT", "analog", "Sensor over the trimmer's resistance: rises with the gas"],
   ],
   keywords: ["DFRobot", "SEN0127", "SEN0128", "SEN0129", "SEN0130", "SEN0131", "SEN0132", "SEN0133", "SEN0134"],
-  trimmer: { key: "load", label: "Load trimmer", type: "range", min: 0, max: GAS_LOAD.track / 1e3, step: .1, unit: "kΩ", entry: true },
-  parts: [{ type: "trimmer", id: "RP", label: "Load", property: "load", position: load => gasLoad({ load }) / GAS_LOAD.track * 100, setting: position => String(Math.round(position * GAS_LOAD.track / 1e4) / 10) }],
+  trimmer: loadField,
+  parts: [loadTrimmer("RP")],
   model: [{ kind: "C", a: "5V", b: "GND", value: 100e-9, label: "C1" }],
   record: {
     maker: "DFRobot",
@@ -135,7 +138,34 @@ const GRAVITY: Board = {
   },
 }
 
-const boards: Record<string, Board> = { "FC-22": FC22, Waveshare: WAVESHARE, Gravity: GRAVITY }
+/** Seeed's board file turns the outline and the socket the other way round; all three photos agree with each other, so they are followed. */
+const GROVE: Board = {
+  side: "left",
+  pins: [
+    ["SIG", "analog", "Sensor over the trimmer's resistance: rises with the gas"],
+    ["NC", "nc", "Not connected"],
+    ["VCC", "power", "Supply, 4.9–5.1 V: a converter makes the sensor's 5 V from it"],
+    ["GND", "gnd", "Ground"],
+  ],
+  keywords: ["Seeed", "Seeed Studio", "ETA1036"],
+  trimmer: loadField,
+  parts: [loadTrimmer("R1")],
+  model: [{ kind: "BOOST", in: "VCC", out: "$rail", gnd: "GND", fb: "$rail", vref: 5, eff: .9, ilim: 1.5, uvlo: .85, label: "ETA1036 boost" }],
+  record: {
+    maker: "Seeed Studio",
+    package: "40 × 20 mm module",
+    docs: [DOCS["seeed-grove-gas-sch"], DOCS["seeed-grove-gas"]],
+    schematic: { doc: "seeed-grove-gas-sch", page: 1 },
+    supply: { kind: "supply", value: { min: 4.9, typ: 5, max: 5.1 }, cite: { doc: "seeed-grove-gas" } },
+    modelled: [
+      { what: "Trimmer sets the load", cite: { doc: "seeed-grove-gas-sch", page: 1 }, test: TEST },
+      { what: "ETA1036 makes 5 V", cite: { doc: "seeed-grove-gas-sch", page: 1 }, test: TEST },
+    ],
+    notModelled: [{ what: "Four-pin cable socket" }, { what: "Boost limit and efficiency assumed" }],
+  },
+}
+
+const boards: Record<string, Board> = { "FC-22": FC22, Waveshare: WAVESHARE, Gravity: GRAVITY, Grove: GROVE }
 
 function modelOf({ board, sensor, heaterSeries, load, rail, analog, digital }: GasModuleProfile): ModelElement[] {
   const { heater, name, loopVolts } = sensor
@@ -203,7 +233,7 @@ function gasModule(p: GasModuleProfile): ComponentDef {
     defaults: { gas: Object.keys(sensor.curves)[0], concentration: "0", [trimmer.key]: String(trimmer.key === "load" ? GAS_LOAD.normal : DEFAULT_THRESHOLD) },
     derive: ({ ref }) => ({ ref: ref ? `${ref} ${sensor.name}` : sensor.name }),
     fields: [...gasFields(sensor), trimmer],
-    headers: { J1: vertical(pins.map(([id]) => id)) },
+    headers: { [board === "Grove" ? "J2" : "J1"]: vertical(pins.map(([id]) => id)) },
     pins: pins.map(([id, kind, note]) => ({ id, label: id, side, labelAt: side === "left" ? "right" : "left", kind, note })),
     parts,
     model: modelOf(p),

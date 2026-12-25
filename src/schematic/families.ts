@@ -101,6 +101,16 @@ export const FAMILIES: readonly Family[] = [
     ],
   },
   {
+    id: "grove-gas",
+    name: "Grove gas sensor board",
+    variants: [
+      ["grove-mq-2", "MQ-2"],
+      ["grove-mq-3", "MQ-3"],
+      ["grove-mq-5", "MQ-5"],
+      ["grove-mq-9b", "MQ-9B"],
+    ],
+  },
+  {
     id: "weact-blackpill",
     name: "WeAct Black Pill",
     variants: [
