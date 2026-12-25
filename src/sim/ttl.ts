@@ -472,6 +472,13 @@ export type GatePart = keyof typeof GATE_SPECS
 const WAKE_SPREAD = 1e-9
 /** The golden ratio's fractional part: gate k wakes k of these around the spread from a random start, so no two coincide. */
 const WAKE_STRIDE = 0.6180339887498949
+/** No two gates are quite alike: a gate's two delays differ from the sheet's by up to this (s), so a pulse caught in a loop of gates dies out. */
+const MISMATCH = 0.05e-9
+const scattered = (seed: number, k: number) => {
+  let h = Math.imul(seed ^ k ^ (seed >>> 16), 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 31 - 1
+}
 
 export class LsGates extends TtlChip {
   private readonly spec: GateSpec
@@ -481,6 +488,8 @@ export class LsGates extends TtlChip {
   constructor(object: string, part: GatePart) {
     const spec: GateSpec = GATE_SPECS[part]
     super(
+  /** What each gate's delay to a high is over the sheet's, and to a low under it (s). */
+  private skew: number[] = []
       object,
       part,
       spec.gates.flatMap((g) => g.inputs.map((id) => ({ id }))),
@@ -498,7 +507,7 @@ export class LsGates extends TtlChip {
    * from the chip's other gates, and drives what its inputs ask for then, those found at the
    * power-up instant included. The first one awake decides, and the latch falls into a state.
    * The moments follow the power-up's seed, so the state can differ from one power-up to the
-   * next, as on a bench. After power-up the propagation delays are the sheet's typical ones.
+   * next, as on a bench.
    */
   protected clear(seed: number) {
     const start = seed / 2 ** 32
@@ -507,6 +516,7 @@ export class LsGates extends TtlChip {
 
   protected edge() {}
 
+    this.skew = this.spec.gates.map((_, k) => scattered(seed, k) * MISMATCH)
   protected settle(time: number, cause?: string) {
     const waking = cause === undefined || time <= this.poweredAt + SAME
     for (const [k, g] of this.spec.gates.entries()) {
@@ -515,7 +525,7 @@ export class LsGates extends TtlChip {
       let { rise, fall } = this.spec.delays
       const other = cause !== undefined && this.spec.delays.otherHigh ? g.inputs.find((p) => p !== cause) : undefined
       if (other !== undefined && this.high(other)) ({ rise, fall } = this.spec.delays.otherHigh!)
-      this.plan(g.output, y, time, waking ? this.wake[k] : y ? rise : fall)
+      this.plan(g.output, y, time, waking ? this.wake[k] : y ? rise + this.skew[k] : fall - this.skew[k])
     }
   }
 
