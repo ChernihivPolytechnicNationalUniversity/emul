@@ -73,8 +73,7 @@ class Slave extends TestPart {
   }
 }
 
-/** Sinks SDA from `delay` after its first tick past 1 ms, a drive planned at that tick, and never lets go. */
-class Sink extends TestPart {
+class SinkPlannedAtOneMillisecond extends TestPart {
   private readonly delay: number
   private planned = false
   constructor(object: string, delay: number) {
@@ -157,8 +156,8 @@ describe.each(TIMINGS)("deferred part drives, $mode timing", (timing) => {
   })
   it("a part's first drive, planned 50 µs ahead onto a line already low, sinks its share from then on and not before", async () => {
     const { doc, a, b } = pulledUpLine()
-    overrides.set(a.id, new Sink(a.id, 0))
-    overrides.set(b.id, new Sink(b.id, 50e-6))
+    overrides.set(a.id, new SinkPlannedAtOneMillisecond(a.id, 0))
+    overrides.set(b.id, new SinkPlannedAtOneMillisecond(b.id, 50e-6))
     const { x, ys } = await runLoop(doc, [pinKey(a.id, "SDA")], 1.2e-3, timing, timing.mode === "fixed" ? 20e-6 : 1e-6)
     const at = (t: number) => ys[0][x.findIndex((v) => v > t)]
     const one = at(1.021e-3)
