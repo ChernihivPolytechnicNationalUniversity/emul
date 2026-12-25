@@ -1006,8 +1006,8 @@
       33
     ],
     "pins": {
-      "VCP-TX": "18 1 top",
-      "VCP-RX": "24 1 top",
+      "VCP-TX": "19 1 top",
+      "VCP-RX": "23 1 top",
       "CN7-1": "1 13 left",
       "CN7-3": "1 14 left",
       "CN7-5": "1 15 left",

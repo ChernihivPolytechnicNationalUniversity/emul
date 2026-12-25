@@ -308,7 +308,7 @@ function strikes(layout: BoardLayout, id: string) {
         const turn = (mark.angle ?? 0)*Math.PI/180, scale = mark.scale ?? 1
         const place = (x: number,y: number) => ({ x: mark.x+(x*Math.cos(turn)-y*Math.sin(turn))*scale,y: mark.y+(x*Math.sin(turn)+y*Math.cos(turn))*scale })
         const ink = mark.path && mark.role !== "contact" ? inkInside(outlinePieces(mark.path).map(piece => piece.map(p => place(p.x,p.y))),name) : 0
-        const words = mark.role === "contact" ? [] : (mark.texts ?? []).map(t => penetration({ ...place(t.x,t.y),width: t.text.length*.6*t.size*scale,height: .75*t.size*scale,angle: mark.angle ?? 0 },name))
+        const words = mark.role === "contact" ? [] : (mark.texts ?? []).map(t => penetration({ ...place(t.x+({ start: .5,middle: 0,end: -.5 }[t.anchor ?? "middle"])*t.text.length*.6*t.size,t.y),width: t.text.length*.6*t.size*scale,height: .75*t.size*scale,angle: mark.angle ?? 0 },name))
         return Math.max(ink,...words) > 0 ? [`${text} under print ${i}`] : []
       })
     })
