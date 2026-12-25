@@ -4693,6 +4693,12 @@ export class Engine {
     return { low, high: low + out[at] }
   }
 
+  drawnFrom(index: number, end: number): number {
+    const el = this.net.elements[index]
+    const amps = el.kind === "Q" ? el.polarity * (this.rCurrent[index] + end * this.rIb[index]) : this.rCurrent[index]
+    return end ? -amps : amps
+  }
+
   sourceAt(node: number): { ohms: number; farads: number } | null {
     if (node === GROUND || !this.luValid || !(this.luDt > 0)) return null
     const unit = (this.unitRhs ??= new Float64Array(this.size))
@@ -4725,6 +4731,24 @@ export class Engine {
 }
 
 export type { Resolved }
+
+export function currentEnds(el: Resolved): [number, number] | null {
+  switch (el.kind) {
+    case "R":
+    case "SW":
+      return [el.a, el.b]
+    case "V":
+      return [el.plus, el.minus]
+    case "D":
+      return [el.anode, el.cathode]
+    case "Q":
+      return [el.c, el.e]
+    case "M":
+      return [el.d, el.s]
+    default:
+      return null
+  }
+}
 
 /** The nodes an element's terminals are on. */
 function nodesOf(el: Resolved): (number | undefined)[] {

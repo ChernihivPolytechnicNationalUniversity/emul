@@ -1,12 +1,7 @@
-/**
- * What the loop makes of the wires on a digital part's pins: a pin fed by its own package is
- * connected, one nothing drives is not, and a pin on ground stays low whatever else is put there —
- * a shorted output, a serial terminal's TX — while the short's current flows.
- */
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { pinKey, type PlacedObject, type Schematic } from "@/schematic/types"
+import { partKey, pinKey, type PlacedObject, type Schematic } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
 
 const TIMINGS = [{ mode: "fixed", precision: 1 }, { mode: "adaptive", precision: 1 }] as const
@@ -22,7 +17,6 @@ function start(doc: Schematic, timing: Timing, probed?: string) {
   loop.setRunning(true)
   let clock = 0
   loop.advance(0)
-  /** On for `ms`; the snapshot then, and the lowest voltage the probe saw on the way. */
   const run = (ms: number) => {
     const end = clock + ms
     let lowest = Infinity
@@ -58,8 +52,7 @@ function powered(def: string) {
   return { ...b, vcc, u, gnd, load, pulse }
 }
 
-/** A 74LS04 whose second gate is watched, its input wired as `feed` says. */
-function inverter(feed: "its own 1Y" | "3A, open too" | "nothing") {
+function secondInverter(feed: "its own 1Y" | "3A, open too" | "nothing") {
   const b = powered("74ls04")
   b.wire(b.vcc, "+", b.u, "1A")
   if (feed === "its own 1Y") b.wire(b.u, "1Y", b.u, "2A")
@@ -68,7 +61,40 @@ function inverter(feed: "its own 1Y" | "3A, open too" | "nothing") {
   return b
 }
 
-/** A 74HC595 clocked at 1 kHz with every input wired but SER, which is wired as `feed` says. */
+type Hold = "is open" | "is wired to a 0 V supply" | "is on ground through a closed switch" | "is held low by a saturated transistor" | "has 100 Ω to ground" | "rises on 10 µF"
+
+function decoderPullingItsBlankingLineLowAtEachZero(hold: Hold) {
+  const b = powered("74ls47")
+  const codes = hold === "rises on 10 µF" ? "1 and 2, a moment of 0 between them" : "0 and 1"
+  b.wire(b.pulse(4, 70, { freq: "2 kHz" }), "+", b.u, "A")
+  if (codes !== "0 and 1") b.wire(b.pulse(12, 70, { freq: "2 kHz", delay: "250 us" }), "+", b.u, "B")
+  else b.wire(b.u, "B", b.gnd, "GND")
+  for (const pin of ["C", "D", "RBI"]) b.wire(b.u, pin, b.gnd, "GND")
+  b.wire(b.u, "LT", b.vcc, "+")
+  const pullUp = b.place("resistor", 90, 10, { value: "1 kΩ", power: "0.25" })
+  b.wire(b.vcc, "+", pullUp, "1")
+  b.wire(pullUp, "2", b.u, "b")
+  const toGround = (part: PlacedObject, near: string, far: string) => {
+    b.wire(part, near, b.u, "BIRBO")
+    b.wire(part, far, b.gnd, "GND")
+  }
+  if (hold === "is wired to a 0 V supply") toGround(b.place("dc-source", 50, 60, { value: "0 V", rint: "10 mΩ", imax: "1 A" }), "+", "-")
+  if (hold === "has 100 Ω to ground") toGround(b.place("resistor", 50, 60, { value: "100 Ω", power: "0.25" }), "1", "2")
+  if (hold === "rises on 10 µF") toGround(b.place("capacitor", 50, 60, { value: "10 µF", vmax: "16 V" }), "1", "2")
+  if (hold === "is on ground through a closed switch") {
+    const contact = b.place("switch", 50, 60)
+    toGround(contact, "1", "2")
+    b.doc.parts = { ...b.doc.parts, [partKey(contact.id, "SW")]: { on: true } }
+  }
+  if (hold === "is held low by a saturated transistor") {
+    const [q, base] = [b.place("npn", 50, 60), b.place("resistor", 40, 60, { value: "4.7 kΩ", power: "0.25" })]
+    toGround(q, "C", "E")
+    b.wire(b.vcc, "+", base, "1")
+    b.wire(base, "2", q, "B")
+  }
+  return b
+}
+
 function register(feed: "its own QH'" | "RCLK, open too" | "nothing" | "its own QA, off" | "VCC") {
   const b = powered("hc595")
   const clock = b.pulse(8, 40, { freq: "1 kHz" })
@@ -89,9 +115,9 @@ const notConnected = (s: Snapshot, u: PlacedObject) =>
 
 describe.each(TIMINGS)("a digital part's own wiring, $mode timing", (timing) => {
   it.each([
-    ["74LS04 2A", "its own 1Y", inverter, []],
-    ["74LS04 2A", "3A, open too", inverter, ["2A"]],
-    ["74LS04 2A", "nothing", inverter, ["2A"]],
+    ["74LS04 2A", "its own 1Y", secondInverter, []],
+    ["74LS04 2A", "3A, open too", secondInverter, ["2A"]],
+    ["74LS04 2A", "nothing", secondInverter, ["2A"]],
     ["74HC595 SER", "its own QH'", register, []],
     ["74HC595 SER", "RCLK, open too", register, ["SER", "RCLK"]],
     ["74HC595 SER", "nothing", register, ["SER"]],
@@ -128,5 +154,29 @@ describe.each(TIMINGS)("a digital part's own wiring, $mode timing", (timing) => 
     bench.run(10)
     bench.loop.sendSerial(term.id, "U")
     expect(bench.run(5).lowest, "QA's lowest, /OE low throughout").toBeGreaterThan(4.5)
+  })
+})
+
+describe.each(TIMINGS)("a line something else holds low when the chip on it lets go, $mode timing", (timing) => {
+  const LIT = 0.5
+  const DARK = 4.5
+  it.each(["is wired to a 0 V supply", "is on ground through a closed switch", "is held low by a saturated transistor", "has 100 Ω to ground"] as Hold[])(
+    "a 74LS47 whose BI/RBO %s never turns a segment on: all are off regardless of any other input (SDLS111, p. 3, note 2)",
+    (hold) => {
+      const b = decoderPullingItsBlankingLineLowAtEachZero(hold)
+      expect(start(b.doc, timing, pinKey(b.u.id, "b")).run(5).lowest, "segment b's lowest over ten rounds of the codes (V)").toBeGreaterThan(DARK)
+    },
+  )
+
+  it("a 74LS47 whose BI/RBO is open lights it", () => {
+    const b = decoderPullingItsBlankingLineLowAtEachZero("is open")
+    expect(start(b.doc, timing, pinKey(b.u.id, "b")).run(5).lowest).toBeLessThan(LIT)
+  })
+
+  it("a 74LS47 whose BI/RBO rises on a capacitor lights it once it has risen, not at the first change of its code", () => {
+    const b = decoderPullingItsBlankingLineLowAtEachZero("rises on 10 µF")
+    const bench = start(b.doc, timing, pinKey(b.u.id, "b"))
+    expect(bench.run(2).lowest, "in the first 2 ms, eight codes").toBeGreaterThan(DARK)
+    expect(bench.run(60).lowest, "in the next 60 ms").toBeLessThan(LIT)
   })
 })

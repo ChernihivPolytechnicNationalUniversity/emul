@@ -10,7 +10,7 @@ import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
 import { parseValue } from "./units"
 import { DT } from "./speeds"
 import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
-import { Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
+import { currentEnds, Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { FlowSolver } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
@@ -72,6 +72,8 @@ const FLOW_SPEED_REUSE = 1e-3
 
 const LOGIC_HIGH = 0.7 * 3.3
 const LOGIC_LOW = 0.3 * 3.3
+const PAD_PULL_UP_AMPS = (3.3 - LOGIC_LOW) / R_PULL
+const LEAKAGE_AMPS = 1e-6
 const PIPELINED_PULSE_LEAD_STEPS = 4
 const FOLLOWS_WITHIN = DT / 2
 /** Times this close count as the same instant on the digital path. */
@@ -178,6 +180,7 @@ class DigitalNet {
   rx: TerminalInstance[] = []
   /** Other ends of resistors on the net: a resistor to a high node is a pull-up. */
   pulls: number[] = []
+  loads: { element: number; end: number }[] = []
   /** Logic-analyser probes (indices into the probe list) watching this net. */
   logic: number[] = []
   lone = false
@@ -1408,15 +1411,18 @@ export class SimLoop {
       }
     }
     this.senseWiring(engine)
+    engine?.net.elements.forEach((el, element) => {
+      const ends = currentEnds(el)
+      if (!ends || root(ends[0]) === root(ends[1])) return
+      ends.forEach((node, end) => {
+        const n = node === GROUND ? undefined : nets.get(root(node))
+        n?.loads.push({ element, end })
+        if (el.kind === "R") n?.pulls.push(ends[1 - end])
+      })
+    })
     for (const [node, n] of nets) {
       n.pads = padsByNet.get(node) ?? []
       n.lone = n.pads.length === 1 && n.padsOnly()
-      if (engine)
-        for (const el of engine.net.elements) {
-          if (el.kind !== "R" || root(el.a) === root(el.b)) continue
-          if (root(el.a) === node) n.pulls.push(el.b)
-          else if (root(el.b) === node) n.pulls.push(el.a)
-        }
       // A net already on the digital path has a level, a terminal's TX idles high; any other
       // net gets its level from the first thing seen on it.
       if (this.digitalNets.has(node) || n.terminal) for (const probe of n.logic) this.logicLevel[probe] = probe * 2 + (n.terminal || n.level ? 1 : 0)
@@ -1853,6 +1859,7 @@ export class SimLoop {
     }
     let up = false
     let down = false
+    let padPullUps = 0
     for (const other of n.pulls) {
       const v = other === GROUND ? 0 : engine.v[other]
       if (v > LOGIC_HIGH) up = true
@@ -1860,10 +1867,24 @@ export class SimLoop {
     }
     for (const { inst, pad } of n.pads) {
       const pull = inst.pullOf(pad)
-      if (pull === "pullup") up = true
+      if (pull === "pullup") padPullUps++
       else if (pull === "pulldown") down = true
     }
-    return up ? true : down ? false : null
+    if ((up || padPullUps || n.level) && this.heldLow(engine, n, padPullUps * PAD_PULL_UP_AMPS)) return false
+    return up || padPullUps ? true : down ? false : null
+  }
+
+  private heldLow(engine: Engine, n: DigitalNet, padAmps: number): boolean {
+    const v = engine.v[n.node]
+    if (!(v < LOGIC_LOW)) return false
+    let fed = padAmps
+    let sunk = 0
+    for (const { element, end } of n.loads) {
+      const amps = engine.drawnFrom(element, end)
+      if (amps > 0) sunk += amps
+      else fed -= amps
+    }
+    return sunk > LEAKAGE_AMPS && sunk * LOGIC_LOW >= v * fed
   }
 
   /** One driver on a net changed: re-resolve, and tell everyone if the level moved. */
@@ -1915,6 +1936,7 @@ export class SimLoop {
     const wasDriven = net.driven()
     net.drivers.set(driver, { level, strong, node })
     if (wasDriven && !net.driven()) net.letGo(time)
+    if (!wasDriven && !net.pads.length && net.followsCircuit()) return
     const resolved = net.resolve()
     if (resolved === net.level && !net.sampled) return
     net.level = resolved
