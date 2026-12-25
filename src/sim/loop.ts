@@ -763,6 +763,7 @@ export class SimLoop {
    * not the part's own `drive`, which already answers with drives deferred to later.
    */
   private readonly appliedDrive = new Map<string, boolean | null>()
+  private readonly driveBeforeFirstEdge = new Map<string, boolean | null>()
   /** The present of the digital path: the time of the core whose edges are being delivered, or the solver's. */
   private digitalNow = 0
   private dispatching = 0
@@ -1883,6 +1884,7 @@ export class SimLoop {
       // The net is looked up when the drive lands, not when it is planned: a contact changing in
       // between (a RESET button) rebuilds the digital nets, and a drive on the old object is lost.
       const apply = () => {
+        if (this.appliedDrive.get(driver) !== edge.level) this.padsDirty = true
         this.appliedDrive.set(driver, edge.level)
         const now = this.digitalNet(node) ?? net
         this.setDriver(now, driver, edge.level, edge.time, false, node!)
@@ -1892,8 +1894,10 @@ export class SimLoop {
       // output's delay is up: the pulse never reaches the pin).
       if (this.deferred.length) this.deferred = this.deferred.filter((d) => d.driver !== driver || d.time < edge.time)
       if (this.pendingEdges.length) this.pendingEdges = this.pendingEdges.filter((d) => d.driver !== driver || d.time < edge.time)
-      if (edge.time > this.digitalNow + EDGE_EPS) this.defer(edge.time, driver, apply)
-      else this.queueEdge(edge.time, apply, driver)
+      if (edge.time > this.digitalNow + EDGE_EPS) {
+        if (!this.appliedDrive.has(driver)) this.appliedDrive.set(driver, this.driveBeforeFirstEdge.get(driver) ?? null)
+        this.defer(edge.time, driver, apply)
+      } else this.queueEdge(edge.time, apply, driver)
     }
     if (!this.dispatching) this.flushPartEdges()
   }
@@ -2607,7 +2611,8 @@ export class SimLoop {
       if (part.analog?.(node) !== undefined) return () => part.analog!(node) ?? null
       const key = `${object}/${node}`
       return () => {
-        const d = this.appliedDrive.has(key) ? this.appliedDrive.get(key)! : part.drive(node)
+        let d = this.appliedDrive.get(key)
+        if (d === undefined) this.driveBeforeFirstEdge.set(key, (d = part.drive(node)))
         return d === null ? null : d ? "high" : "low"
       }
     }
@@ -3127,6 +3132,7 @@ export class SimLoop {
     this.pendingEdges.length = 0
     this.deferred.length = 0
     this.appliedDrive.clear()
+    this.driveBeforeFirstEdge.clear()
     this.digitalNow = 0
     this.dropAnalog()
     this.gridNext = 0
@@ -3149,6 +3155,7 @@ export class SimLoop {
     this.padsDirty = true
     this.pendingEdges.length = 0
     this.deferred.length = 0
+    for (const [driver, level] of this.appliedDrive) this.driveBeforeFirstEdge.set(driver, level)
     this.appliedDrive.clear()
     this.digitalNow = 0
     this.pinReaders = []
