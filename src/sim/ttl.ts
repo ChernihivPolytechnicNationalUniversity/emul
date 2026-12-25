@@ -399,11 +399,15 @@ export abstract class TtlChip implements DigitalPart {
     if (from > -Infinity && time - from < min - SAME) this.warn(`width ${pin}`, `${what} for ${si(time - from, "s")}; the datasheet asks for ${si(min, "s")}`, time)
   }
 
-  /** `pin` held still for `setup` before the clock edge at `time`. */
-  protected checkSetup(pin: string, time: number, setup: number, clock: string) {
-    const from = this.changedAt.get(pin)!
-    if (from >= time - SAME) this.warn(`hold ${pin}`, `${this.label(pin)} changed on the ${clock} edge itself: the old level is taken`, time)
-    else if (time - from < setup - SAME) this.warn(`setup ${pin}`, `${this.label(pin)} changed ${si(time - from, "s")} before ${clock}; it needs ${si(setup, "s")}`, time)
+  /** `pin` held still for `setup` before the clock edge at `time`; one that changes with the edge itself keeps its old level, which a hold time forbids. */
+  protected checkSetup(pin: string, time: number, { setup, hold }: { setup: number; hold: number }, clock: string) {
+    const withTheEdge = this.changedAt.get(pin)! >= time - SAME
+    if (withTheEdge && hold > 0) {
+      this.warn(`hold ${pin}`, `${this.label(pin)} changed on the ${clock} edge itself: the old level is taken`, time)
+      return
+    }
+    const still = time - (withTheEdge ? this.heldSince : this.changedAt).get(pin)!
+    if (still < setup - SAME) this.warn(`setup ${pin}`, `${this.label(pin)} changed ${si(still, "s")} before ${clock}; it needs ${si(setup, "s")}`, time)
   }
 
   private powerUp(time: number) {
@@ -609,9 +613,8 @@ export class LsFlipFlops extends TtlChip {
       return
     }
     if (u.data.includes(pin)) {
-      // After the edge, the data must hold still; a change at the edge's own instant comes too late as well.
       const since = time - this.clockedAt[k]
-      if (since >= -SAME && (since <= SAME || since < t.hold - SAME))
+      if (since >= -SAME && since < t.hold - SAME)
         this.warn(`hold ${pin}`, `${this.label(pin)} changed ${si(Math.max(0, since), "s")} after the clock edge; it must hold ${si(t.hold, "s")}`, time)
       return
     }
@@ -628,7 +631,7 @@ export class LsFlipFlops extends TtlChip {
         [u.clr, t.recovery.clr],
       ] as const)
         if (time - this.changedAt.get(p)! < need - SAME) this.warn(`recovery ${p}`, `${this.label(p)} went high ${si(time - this.changedAt.get(p)!, "s")} before the clock edge; it needs ${si(need, "s")}`, time)
-    for (const p of u.data) this.checkSetup(p, time, t.setup, this.label(pin))
+    for (const p of u.data) this.checkSetup(p, time, t, this.label(pin))
     if (this.kind === "D") this.q[k] = this.levelAt(u.data[0], time)
     else {
       const j = this.levelAt(u.data[0], time)
