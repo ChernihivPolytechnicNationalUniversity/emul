@@ -9,9 +9,10 @@
  *
  *   pnpm peripherals <st root> <out dir>      e.g. pnpm peripherals /tmp/st public/peripherals
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { PeripheralMap, PeripheralRegister } from "@/debug/peripherals"
+import { stTargets } from "./lib/st-targets"
 
 const st = process.argv[2]
 const out = process.argv[3]
@@ -19,7 +20,6 @@ if (!st || !out) {
   console.error("usage: pnpm peripherals <st root> <out dir>")
   process.exit(1)
 }
-const targetsDir = join(import.meta.dirname, "..", "backend", "worker", "targets")
 
 const SIZES: Record<string, number> = { uint32_t: 4, int32_t: 4, uint16_t: 2, int16_t: 2, uint8_t: 1, int8_t: 1 }
 
@@ -205,13 +205,4 @@ function build(chip: string, family: string, device: string, core: string) {
   console.log(`${chip}: ${map.peripherals.length} peripherals, ${Object.keys(map.types).length} types, ${fields} fields, ${(json.length / 1024).toFixed(0)} KB from ${map.source}`)
 }
 
-for (const target of readdirSync(targetsDir)) {
-  const spec = join(targetsDir, target, "target.json")
-  if (!existsSync(spec)) continue
-  const t = JSON.parse(readFileSync(spec, "utf8")) as { family?: string; cpu: string[]; defines: string[] }
-  // An AVR target has no ST device header to read registers from.
-  if (!t.family) continue
-  const device = t.defines.map((d) => /^-D(STM32[FL]\w+xx)$/.exec(d)?.[1]).find(Boolean)
-  const core = t.cpu.map((c) => /^-mcpu=cortex-(m\d+)/.exec(c)?.[1]).find(Boolean) ?? "m4"
-  if (device) build(target, t.family, `${device.toLowerCase()}.h`, `core_c${core}.h`)
-}
+for (const t of stTargets()) build(t.target, t.family, t.deviceHeader, t.coreHeader)

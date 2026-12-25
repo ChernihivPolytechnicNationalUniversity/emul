@@ -7,8 +7,9 @@
  *
  *   pnpm symbols <st root> <out dir>      e.g. pnpm symbols /tmp/st public/symbols
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { stTargets, TARGETS_DIR, type StTarget } from "./lib/st-targets"
 
 type Param = { type: string; name: string; doc?: string }
 export type Sym =
@@ -24,8 +25,6 @@ if (!st || !out) {
   console.error("usage: pnpm symbols <st root> <out dir>")
   process.exit(1)
 }
-
-const targetsDir = join(import.meta.dirname, "..", "backend", "worker", "targets")
 
 /** The text of a doxygen block, one line per tag: "@brief …", "@param x …". */
 function docOf(block: string | undefined): { doc?: string; params: Record<string, string>; retval?: string } {
@@ -155,37 +154,34 @@ function scan(text: string, file: string, syms: Sym[]) {
   }
 }
 
-function build(target: string) {
-  const spec = JSON.parse(readFileSync(join(targetsDir, target, "target.json"), "utf8")) as { family: string; cpu: string[]; defines: string[] }
-  const family = join(st, spec.family)
-  const device = spec.defines.find((d) => /^-DSTM32[FL]\d/.test(d))!.slice(2).toLowerCase()
-  const core = /cortex-m7/.test(spec.cpu.join(" ")) ? "core_cm7.h" : "core_cm4.h"
+function build({ target, family, deviceHeader, coreHeader }: StTarget) {
+  const sources = join(st, family)
   const syms: Sym[] = []
   const headers: string[] = []
   const file = (path: string, name: string) => scan(readFileSync(path, "utf8"), name, syms)
 
-  file(join(st, "core", "Include", core), core)
+  file(join(st, "core", "Include", coreHeader), coreHeader)
   file(join(st, "core", "Include", "cmsis_gcc.h"), "cmsis_gcc.h")
-  file(join(family, "cmsis", "Include", `${device}.h`), `${device}.h`)
-  const halInc = join(family, "hal", "Inc")
+  file(join(sources, "cmsis", "Include", deviceHeader), deviceHeader)
+  const halInc = join(sources, "hal", "Inc")
   for (const name of readdirSync(halInc).sort()) {
     if (!name.endsWith(".h") || name.includes("template")) continue
     headers.push(name)
     file(join(halInc, name), name)
   }
-  const halSrc = join(family, "hal", "Src")
+  const halSrc = join(sources, "hal", "Src")
   for (const name of readdirSync(halSrc).sort()) {
     if (!name.endsWith(".c") || name.includes("template")) continue
     file(join(halSrc, name), name)
   }
   // The target's own batteries: the interrupt handler names a program may define.
-  for (const name of readdirSync(join(targetsDir, target))) {
+  for (const name of readdirSync(join(TARGETS_DIR, target))) {
     if (name.endsWith(".h")) {
       headers.push(name)
-      file(join(targetsDir, target, name), name)
+      file(join(TARGETS_DIR, target, name), name)
     }
   }
-  for (const name of [`stm32${spec.family}xx.h`, `${device}.h`, core, "cmsis_gcc.h"]) if (!headers.includes(name)) headers.push(name)
+  for (const name of [`stm32${family}xx.h`, deviceHeader, coreHeader, "cmsis_gcc.h"]) if (!headers.includes(name)) headers.push(name)
 
   // A prototype in a header and a definition in a .c: keep the one with the doc.
   const best = new Map<string, Sym>()
@@ -217,9 +213,4 @@ function build(target: string) {
   console.log(`${target}: ${index.symbols.length} symbols (${by("function")} functions, ${by("macro")} macros, ${by("type")} types, ${by("enumerator")} enumerators), ${(json.length / 1024).toFixed(0)} KB`)
 }
 
-// An AVR target names no ST family: its index would be avr-libc's, which is not built here.
-const stTarget = (target: string) => {
-  const spec = join(targetsDir, target, "target.json")
-  return existsSync(spec) && "family" in JSON.parse(readFileSync(spec, "utf8"))
-}
-for (const target of readdirSync(targetsDir)) if (stTarget(target)) build(target)
+for (const target of stTargets()) build(target)

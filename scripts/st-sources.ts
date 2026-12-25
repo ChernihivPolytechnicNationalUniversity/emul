@@ -9,8 +9,9 @@
  *
  *   pnpm st-sources <st root> <out dir>      e.g. pnpm st-sources /tmp/st public/st
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, relative, sep } from "node:path"
+import { stTargets, TARGETS_DIR } from "./lib/st-targets"
 
 const st = process.argv[2]
 const out = process.argv[3]
@@ -19,7 +20,6 @@ if (!st || !out) {
   process.exit(1)
 }
 
-const targetsDir = join(import.meta.dirname, "..", "backend", "worker", "targets")
 const SOURCE = /\.(c|h|s|S|inc)$/
 const files: string[] = []
 let bytes = 0
@@ -41,33 +41,24 @@ function tree(from: string, to: string, keep: (name: string) => boolean = (n) =>
   }
 }
 
+const licence = (dir: string) => copy(join(st!, dir, "LICENSE.md"), join(out!, dir, "LICENSE.md"))
+
 // The CMSIS core headers every chip includes.
 tree(join(st, "core", "Include"), join(out, "core", "Include"))
-const families = new Set<string>()
-const devices = new Set<string>()
-for (const target of readdirSync(targetsDir)) {
-  const spec = join(targetsDir, target, "target.json")
-  if (!existsSync(spec)) continue
-  const t = JSON.parse(readFileSync(spec, "utf8")) as { family?: string; defines?: string[] }
-  // An AVR target names no ST family: nothing of ST's to ship for it.
-  if (!t.family || !t.defines) continue
-  families.add(t.family)
-  // -DSTM32F746xx names the device header stm32f746xx.h.
-  for (const d of t.defines) {
-    const m = /^-D(STM32[FL]\w+xx)$/.exec(d)
-    if (m) devices.add(`${t.family}:${m[1].toLowerCase()}.h`)
-  }
-}
+licence("core")
+const targets = stTargets()
+const families = new Set(targets.map((t) => t.family))
+const devices = new Set(targets.map((t) => t.deviceHeader))
 for (const family of families) {
   tree(join(st, family, "hal", "Src"), join(out, family, "hal", "Src"), (n) => SOURCE.test(n) && !n.includes("template"))
   tree(join(st, family, "hal", "Inc"), join(out, family, "hal", "Inc"))
-  const include = join(st, family, "cmsis", "Include")
   // The family header and the system header; of the device headers, only the targets'.
-  const keep = (n: string) => /^stm32[fl]\dxx\.h$/.test(n) || /^system_stm32[fl]\dxx\.h$/.test(n) || devices.has(`${family}:${n}`)
-  tree(include, join(out, family, "cmsis", "Include"), keep)
+  tree(join(st, family, "cmsis", "Include"), join(out, family, "cmsis", "Include"), (n) => n === `stm32${family}xx.h` || n === `system_stm32${family}xx.h` || devices.has(n))
+  licence(join(family, "hal"))
+  licence(join(family, "cmsis"))
 }
-tree(targetsDir, join(out, "targets"), (n) => SOURCE.test(n) || n.endsWith(".ld") || n === "target.json")
+tree(TARGETS_DIR, join(out, "targets"), (n) => SOURCE.test(n) || n.endsWith(".ld") || n === "target.json")
 
-const index = { files: files.sort(), bytes, families: [...families], devices: [...devices].map((d) => d.split(":")[1]) }
+const index = { files: files.sort(), bytes, families: [...families], devices: [...devices] }
 writeFileSync(join(out, "index.json"), JSON.stringify(index, null, 2))
 console.log(`${files.length} files, ${(bytes / 1e6).toFixed(1)} MB into ${relative(process.cwd(), out) || out}`)
