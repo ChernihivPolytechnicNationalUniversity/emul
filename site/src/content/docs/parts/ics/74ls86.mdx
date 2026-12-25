@@ -1,0 +1,135 @@
+---
+title: "74LS86"
+description: "74LS86 quad 2-input XOR gate in εmul: truth table, inverting on demand, parity, adding bits, TTL levels, delays, limits and three worked examples."
+part: 74ls86
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls86" />
+
+The 74LS86 holds four independent exclusive-OR gates, XOR for short, with two inputs each. The output of an XOR gate is high while its two inputs differ. LS stands for low-power Schottky, a family of TTL logic that runs from 5 V. The chip in εmul follows TI's SN74LS86A: the logic, the currents at the pins, the typical delays and the electrical limits.
+
+## Pinout
+
+<Pinout id="74ls86" notes={{
+  "1A": "Input A of gate 1.",
+  "1B": "Input B of gate 1.",
+  "1Y": "Output of gate 1: high while 1A and 1B differ.",
+  "2A": "Input A of gate 2.",
+  "2B": "Input B of gate 2.",
+  "2Y": "Output of gate 2: high while 2A and 2B differ.",
+  "3A": "Input A of gate 3.",
+  "3B": "Input B of gate 3.",
+  "3Y": "Output of gate 3: high while 3A and 3B differ.",
+  "4A": "Input A of gate 4.",
+  "4B": "Input B of gate 4.",
+  "4Y": "Output of gate 4: high while 4A and 4B differ.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+Every gate follows the same table, where 1 is a high level and 0 a low one:
+
+| A | B | Y |
+| --- | --- | --- |
+| 0 | 0 | 0 |
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 1 | 1 | 0 |
+
+$$
+Y = A \oplus B = \overline{A} \cdot B + A \cdot \overline{B}
+$$
+
+The circled plus means XOR, the dot AND, the plus OR and a bar NOT. The table can be read in several ways:
+
+- **Inverting on demand.** While B is 0, Y equals A. While B is 1, Y is the opposite of A.
+- **Comparing.** Y is 0 when A and B are equal and 1 when they differ.
+- **Adding.** Y is the last digit of A + B in binary. The carry needs an AND gate, such as one from the [74LS08](part:74ls08).
+- **Odd or even.** Several XOR gates in a row give 1 when the number of ones among all the bits is odd.
+
+**Inputs.** An input of this chip loads its driver twice as much as one of the 74LS00, 74LS08 or 74LS32. Up to 0.8 mA flows out of a low input, and whatever holds it low has to carry that current to ground. A pull-down [resistor](part:resistor) may therefore have 1 kΩ at most, because 0.8 mA across 1 kΩ makes 0.8 V, the highest voltage that still counts as low. A high input takes far less, no more than 40 µA at 2.7 V. An input left open reads high, but it can pick up noise, so TI asks for every unused input to be tied high or low. On a gate in use that choice matters: a B input on [ground](part:ground) passes A on, a B input on VCC inverts it.
+
+**Outputs.** An output pulls down harder than it pulls up: it is rated to sink 8 mA, but to source only 0.4 mA. An [LED](part:led) therefore goes from +5 V through a resistor into the output, and it lights while the output is low. One output can drive ten inputs of this kind, ten times 0.8 mA when low and ten times 40 µA when high. Never join two outputs. When one is high and the other low, a large current flows from one into the other.
+
+**Supply.** VCC is 4.75 V to 5.25 V. A real board also needs a 0.1 µF [capacitor](part:capacitor) between VCC and GND, as close to the chip as possible. The examples leave it out, because εmul does not simulate the short current pulses that gates draw when they change state.
+
+## In the simulator
+
+Select the chip while the circuit runs. The *Logic* section of the inspector shows the supply voltage and current, every input and output as 1 or 0, and any warning. *Variant* turns the chip into a [74LS00](part:74ls00), 74LS08 or [74LS32](part:74ls32) and keeps the wires, so you can try another gate in the same circuit.
+
+### Levels and currents
+
+- TI guarantees that a level up to 0.8 V reads as low and a level from 2 V reads as high. In εmul an input becomes high at 1.1 V on the way up and low at 1.0 V on the way down. An input that stays between 0.8 V and 2 V brings a warning, because a real chip may read it either way.
+- An open input reads high and stands at 1.27 V. The panel warns about it when the output of its gate is connected.
+- An input held at 0.4 V gives out 0.34 mA, less than half of what TI allows.
+- A high output stands at 3.7 V with no load and at 3.5 V with 0.4 mA. A low output stands at 0.18 V with 4 mA and at 0.35 V with 8 mA.
+- An output that carries a few percent more than its rating brings a warning. The gate keeps working, but its high level sags or its low level rises.
+
+### Supply and limits
+
+- The chip starts to work when VCC reaches 3.5 V and stops below 3.2 V. The panel warns while VCC is under 4.75 V or over 5.25 V.
+- More than 7 V on VCC or on an input destroys the chip.
+- A high output wired to ground gives 33 mA. The panel warns and the chip survives. TI allows this for one output at a time.
+- A low output wired straight to +5 V takes 114 mA, and the chip burns out after about 1.5 s. The limit in εmul is 100 mA for one output.
+
+### Timing
+
+- The delay from one input depends on the level of the other. While the other input is low, the output goes high after 12 ns and low after 10 ns. While it is high, the output takes 20 ns and 13 ns. An input pulse shorter than the delay does not reach the output.
+- With *Fixed step*, the default timing, a [pulse source](part:pulse-source) changes only every 20 µs. A shorter pulse gets lost or comes out 20 µs long. To work with short pulses, open the speed menu and choose *Adaptive* under *Timing*.
+
+### Model and datasheet
+
+| Quantity | εmul | TI typical | TI limit |
+| --- | --- | --- | --- |
+| Open input | 1.27 V | about 1.1 V | not given |
+| Input current at 0.4 V | 0.34 mA | not given | 0.8 mA max |
+| Input current at 2.7 V | 0.6 µA | not given | 40 µA max |
+| Low output at 4 mA | 0.18 V | 0.25 V | 0.4 V max |
+| Low output at 8 mA | 0.35 V | 0.35 V | 0.5 V max |
+| High output at 0.4 mA | 3.5 V | 3.4 V | 2.7 V min |
+| Going high, other input low | 12 ns | 12 ns | 23 ns max |
+| Going low, other input low | 10 ns | 10 ns | 17 ns max |
+| Going high, other input high | 20 ns | 20 ns | 30 ns max |
+| Going low, other input high | 13 ns | 13 ns | 22 ns max |
+| Supply current, inputs low | 6.1 mA | 6.1 mA | 10 mA max |
+
+Where they disagree:
+
+- **Levels between 0.8 V and 2 V.** TI promises nothing there, while εmul always picks a side. A circuit can work in εmul and fail on the bench, so take the warning seriously.
+- **Low output.** In εmul a low output behaves like 44 Ω to ground, so at 4 mA it stands lower than TI's typical value.
+- **Typical values only.** Every gate in εmul has TI's typical delays. A real gate may take 30 ns even under TI's test conditions, and a real input may give out up to 0.8 mA. Design with the limits.
+- **Slow edges.** TI asks for input edges of 15 ns per volt or faster. In εmul even a slow edge changes the output exactly once, which a real chip does not promise. The panel warns only about edges that take tens of microseconds.
+- **No supply.** Without power the outputs drive nothing in εmul. TI's application report says that an output of an unpowered LS chip has a low impedance, so on a real board it can pull down a line that another chip still drives.
+- **Not modelled.** Rise and fall times, the effect of the load on the delay, temperature, and noise on an open input.
+
+## Examples
+
+<Example id="74ls86-true-complement" title="Inverting four bits with one signal">
+The bits D0 to D3 go to the A inputs, and INV goes to all four B inputs. While INV is 0, every output repeats its bit. While INV is 1, every output is the opposite of its bit. An LED here lights when its output is low. In the picture INV is 1, so a lit LED marks a bit that is 1: LED0, LED2 and LED3 are on, and LED1 is dark because D1 is 0. Click the [logic state](part:logic-state) INV to 0. The four bits have not changed, yet now only LED1 is on. Digital circuits subtract in this way: an adder gets the second number inverted, plus a carry of 1, and one signal chooses between adding and subtracting. INV drives four inputs at once. When it is low, up to 3.2 mA can flow out of them, which an output of the same family can still sink.
+</Example>
+
+<Example id="74ls86-parity" title="Catching a wrong bit with parity">
+Three data bits D0, D1 and D2 are sent together with a fourth bit P, and the sender chooses P so that the number of ones is even. The three gates check it on arrival:
+
+$$
+3Y = D0 \oplus D1 \oplus D2 \oplus P
+$$
+
+An even number of ones gives 0, and the low output lights the green LED. In the picture D0 and D1 are 1, D2 and P are 0. That is two ones, so the LED is on. Click any one of the four, and the number of ones is odd: the LED goes out and the error is caught. Now click a second one. Two bits are wrong, but the number of ones is even again and the LED is back on. A parity bit catches one wrong bit, not two, and it does not tell which bit is wrong. The spare gate 4 has both inputs on ground.
+</Example>
+
+<Example id="ttl-full-adder" title="A one-bit full adder" app="ttl-full-adder">
+This circuit adds three bits: A, B and the carry CIN from the digit before.
+
+$$
+S = A \oplus B \oplus C_{\text{IN}} \qquad C_{\text{OUT}} = A \cdot B + C_{\text{IN}} \cdot (A \oplus B)
+$$
+
+Two XOR gates of the 74LS86 make the sum bit S. Two AND gates of the 74LS08 and one OR gate of the 74LS32 make the carry COUT for the next digit: there is a carry when A and B are both 1, or when exactly one of them is 1 and CIN is 1 too. Two inverters of the [74LS04](part:74ls04) sink the current of the LEDs, so a lit LED means 1. In the picture A and B are 1. Their sum is 10 in binary, so COUT is lit and S is dark. Click CIN to 1 as well, and both LEDs light, because 1 + 1 + 1 is 11 in binary. Four such circuits in a row, each COUT wired to the next CIN, add two numbers of four bits.
+</Example>

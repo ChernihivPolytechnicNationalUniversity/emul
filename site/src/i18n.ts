@@ -15,6 +15,7 @@ export const CATEGORY_ZH: Record<string, string> = {
 export const FAMILY_ZH: Record<string, string> = {
   ultrasonic: "超声波传感器",
   opamp: "运算放大器",
+  "74ls-quad-gate": "74LS 四路门电路",
   buzzer: "蜂鸣器",
   bjt: "晶体管 (BJT)",
   "seven-segment": "七段数码管",

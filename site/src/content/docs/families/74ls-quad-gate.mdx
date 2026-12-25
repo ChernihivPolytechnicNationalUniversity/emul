@@ -1,0 +1,18 @@
+---
+title: "74LS quad gate"
+description: "Four 2-input gates in one 14-pin TTL chip: NAND (74LS00), AND (74LS08), OR (74LS32) or XOR (74LS86). Compare the functions and pick the gate you need."
+family: 74ls-quad-gate
+---
+
+import Family from "~/components/Family.astro"
+
+Each of these four chips holds four independent logic gates with two inputs. The 14-pin package is the same, and so are the pins: VCC on 14, GND on 7, the outputs on 3, 6, 8 and 11. Only the function differs:
+
+- [74LS00](part:74ls00), **NAND**: the output is low only while both inputs are high.
+- [74LS08](part:74ls08), **AND**: the output is high only while both inputs are high.
+- [74LS32](part:74ls32), **OR**: the output is low only while both inputs are low.
+- [74LS86](part:74ls86), **XOR**: the output is high while the two inputs differ.
+
+All four run from 4.75 V to 5.25 V. An output sinks up to 8 mA but sources only 0.4 mA, so an [LED](part:led) with its [resistor](part:resistor) goes between +5 V and the output and lights on a low level. An open input reads high. A low input gives out up to 0.4 mA, on the 74LS86 up to 0.8 mA. In εmul *Variant* swaps one chip for another and keeps the wires. If all you need is an inverter, the [74LS04](part:74ls04) holds six of them.
+
+<Family id="74ls-quad-gate" />
