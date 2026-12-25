@@ -1,930 +1,624 @@
 import { describe, expect, it } from "vitest"
+import { LogicStore } from "@/components/logic/logic-store"
 import { builder } from "@/schematic/builder"
+import { ttlCounter, ttlFullAdder } from "@/schematic/examples/ttl"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
-import { ttlCounter, ttlFullAdder } from "@/schematic/examples/ttl"
-import { LogicStore } from "@/components/logic/logic-store"
 import { SimLoop } from "@/sim/loop"
-import type { TimingSettings } from "@/sim/timing"
-import { pinPartition } from "../lib/pin-partition"
-import { COUNTER_TIMING, DECODER_GLYPHS, FLIP_FLOP_TIMING, GATE_SPECS, LsCounter, LsDecoder, LsFlipFlops, LsGates, SEGMENTS, type GatePart, type TtlChip, type TtlSnapshot } from "@/sim/ttl"
+import { LsCounter, LsGates, SEGMENTS, type TtlSnapshot } from "@/sim/ttl"
+import { MOTOROLA_BARS, TTL_SHEETS } from "../data/ttl-sheets"
+import { each, GND, inputsOf, NS, outputsOf, ttlBench, US, VCC, type End, type Pulse } from "../lib/ttl-bench"
+import { DELAY_PATHS, delayRigs, FIRST_EDGE, GATES, HIGH, ICC_ENDS, LIGHT, LOW, words } from "../lib/ttl-rigs"
 
-/**
- * The 74LS parts (src/sim/ttl.ts, src/schematic/components/ttl.ts) against their TI datasheets:
- * the logic and timing on the models themselves, the pins' voltages and currents on the bench.
- */
-
-const NS = 1e-9
-const US = 1e-6
-
-/** Powered at 5 V with nothing wired: every input open, so high, as a fresh chip on the bench. */
-function on<T extends TtlChip>(chip: T): T {
-  chip.senseSupply(5, () => NaN, 0)
-  chip.out.length = 0
-  return chip
-}
-const take = (chip: TtlChip) => chip.out.splice(0)
-const snap = (chip: TtlChip) => chip.snapshot()
-const warned = (chip: TtlChip, re: RegExp) => snap(chip).warnings.some((w) => re.test(w))
-/** A pulse low then back high: a falling edge at `t`, the rising one `width` later. */
-function low(chip: TtlChip, pin: string, t: number, width = 100 * NS) {
-  chip.input(pin, false, t)
-  chip.input(pin, true, t + width)
+const PARTS = Object.keys(TTL_SHEETS)
+const TOTEM = PARTS.filter((def) => TTL_SHEETS[def].outputs)
+const STEP = 60 * US
+const bothOf = (cells: string[]): string[][] => {
+  const k = cells.indexOf("X")
+  return k < 0 ? [cells] : ["L", "H"].flatMap((v) => bothOf(cells.with(k, v)))
 }
 
-describe("74LS gates", () => {
-  const FN: Record<GatePart, (a: boolean, b: boolean) => boolean> = {
-    "74LS00": (a, b) => !(a && b),
-    "74LS08": (a, b) => a && b,
-    "74LS32": (a, b) => a || b,
-    "74LS86": (a, b) => a !== b,
-    "74LS04": (a) => !a,
+describe("74LS packages and datasheet cards", () => {
+  it.each(PARTS)("%s has the pins, bars, NC pins and limits its sheet prints", (def) => {
+    const sheet = TTL_SHEETS[def]
+    const { pins, info, datasheet } = getDef(def)!
+    const printed = words(sheet.pinout.pins).map((name, k) => ({ number: k + 1, name: name.replace(/^\//, ""), bar: name.startsWith("/") }))
+    const motorola = words(MOTOROLA_BARS[def] ?? "")
+    const drawn = pins.map((p) => ({ number: p.connectorPin!, name: p.label || p.id, bar: !!p.inverted })).sort((a, b) => a.number - b.number)
+    expect(drawn, `${sheet.sheet} p${sheet.pinout.page}`).toEqual(printed.filter((p) => p.name !== "NC").map((p) => ({ ...p, bar: p.bar || motorola.includes(p.name) })))
+    const [body, unconnected = ""] = String(info!.Package).split(" (")
+    expect.soft(body).toBe(`PDIP-${printed.length}`)
+    expect.soft([...unconnected.matchAll(/\d+/g)].map(Number), "NC pins named with the package").toEqual(printed.filter((p) => p.name === "NC").map((p) => p.number))
+    for (const { pins: group, iilMa } of sheet.inputs.groups) for (const pin of words(group)) expect.soft(pins.find((p) => p.id === pin)!.note, pin).toContain(`up to ${iilMa} mA pulled low`)
+
+    const card = (kind: string) => datasheet!.characteristics!.find((c) => c.kind === kind)!
+    expect.soft(card("supply").value).toEqual({ min: sheet.supply.volts[0], max: sheet.supply.volts[1] })
+    if (sheet.outputs) {
+      expect.soft(card("outputHigh").value).toEqual({ min: sheet.outputs.vohMin, typ: 3.4 })
+      expect.soft(card("outputLow").value).toEqual({ typ: sheet.outputs.vol8mATyp, max: 0.5 })
+    }
+    const { typMa, maxMa } = sheet.icc.rows.reduce((a, b) => (b.typMa > a.typMa ? b : a))
+    expect.soft([card("supplyCurrent").value!.typ!, card("supplyCurrent").value!.max!].map((amps) => +(amps * 1e3).toFixed(3))).toEqual([typMa, maxMa])
+    const [from, to] = card("delay").at!.flatMap((c) => ("path" in c ? (c.path as string[]) : []))
+    const rows = sheet.delays.paths.filter((p) => words(p.from).some((f) => from.endsWith(f)) && words(p.to).some((t) => to.endsWith(t))).flatMap((p) => [p.plh!, p.phl!])
+    const [typ, max] = rows.reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0]! > a[0]!) ? b : a))
+    expect.soft(Math.round(card("delay").value!.max! / NS)).toBe(max)
+    expect.soft(card("delay").value!.typ === undefined ? null : Math.round(card("delay").value!.typ! / NS)).toBe(typ)
+  })
+})
+
+describe("74LS function tables, row by row", () => {
+  it.each(GATES)("%s, every gate", (def) => {
+    const { columns, rows } = TTL_SHEETS[def].table
+    const inputs = words(columns).slice(0, -1)
+    const units = outputsOf(def).length
+    const cases = rows.flatMap((row) => bothOf(words(row)))
+    const bench = ttlBench(def, { ...each(inputsOf(def), { level: false }), ...each(outputsOf(def), LIGHT) })
+    for (let step = 0; step < cases.length; step++) {
+      const row = (g: number) => cases[(step + g) % cases.length]
+      for (let g = 1; g <= units; g++) bench.set(Object.fromEntries(inputs.map((name, k) => [`${g}${name}`, row(g)[k] === "H"])))
+      bench.run(STEP)
+      for (let g = 1; g <= units; g++) expect.soft(bench.high(`${g}Y`), `gate ${g}: ${row(g).join(" ")}`).toBe(row(g).at(-1) === "H")
+    }
+  })
+
+  it.each(["74ls74", "74ls76"])("%s, both flip-flops, from both states", (def) => {
+    const { columns, rows } = TTL_SHEETS[def].table
+    const names = words(columns).slice(0, -2)
+    const active = def === "74ls74" ? "↑" : "↓"
+    const idle = active === "↓"
+    const bench = ttlBench(def, { ...each(inputsOf(def), { level: true }), ...each(outputsOf(def), LIGHT) })
+    const put = (levels: (unit: number) => Record<string, boolean>) => {
+      for (const unit of [1, 2]) bench.set(Object.fromEntries(Object.entries(levels(unit)).map(([name, on]) => [`${unit}${name}`, on])))
+      bench.run(STEP)
+    }
+    for (const row of rows.flatMap((r) => bothOf(words(r))))
+      for (const first of [false, true]) {
+        const before = (unit: number) => (unit === 1 ? first : !first)
+        const cell = Object.fromEntries(names.map((name, k) => [name, row[k]]))
+        put(() => ({ PRE: true, CLR: true, CLK: idle }))
+        put((unit) => ({ [before(unit) ? "PRE" : "CLR"]: false }))
+        put(() => ({ PRE: true, CLR: true }))
+        put(() => Object.fromEntries(names.filter((n) => n !== "CLK").map((n) => [n, cell[n] === "H"])))
+        put(() => ({ CLK: cell.CLK === active ? !idle : cell.CLK === "H" }))
+        for (const unit of [1, 2])
+          for (const [k, pin] of ["Q", "QN"].entries()) {
+            const want = { H: true, L: false, Q0: before(unit), "/Q0": !before(unit) }[row.at(k - 2)!]
+            expect.soft(bench.high(`${unit}${pin}`), `${unit}${pin} from Q = ${+before(unit)}: ${row.join(" ")}`).toBe(want)
+          }
+      }
+  })
+
+  type Bench = ReturnType<typeof ttlBench>
+  const count = (bench: Bench) => ["QD", "QC", "QB", "QA"].map((q) => (bench.high(q) ? "H" : "L")).join("")
+  const pulse = (bench: Bench, clock: string) => {
+    bench.set({ [clock]: true })
+    bench.run(STEP)
+    const risen = count(bench)
+    bench.set({ [clock]: false })
+    bench.run(STEP)
+    return risen
   }
+  const binary = (n: number) => n.toString(2).padStart(4, "0").replaceAll("0", "L").replaceAll("1", "H")
+  const SEQUENCES: { def: string; as: string; clock: string; loop: [string, string]; codes: string[] }[] = [
+    { def: "74ls90", as: "BCD, QA to CKB", clock: "CKA", loop: ["CKB", "QA"], codes: Array.from({ length: 10 }, (_, n) => binary(n)) },
+    { def: "74ls90", as: "bi-quinary, QD to CKA", clock: "CKB", loop: ["CKA", "QD"], codes: ["LLLL", "LLHL", "LHLL", "LHHL", "HLLL", "LLLH", "LLHH", "LHLH", "LHHH", "HLLH"] },
+    { def: "74ls93", as: "binary, QA to CKB", clock: "CKA", loop: ["CKB", "QA"], codes: Array.from({ length: 16 }, (_, n) => binary(n)) },
+  ]
+  it.each(SEQUENCES)("$def counts $as, on falling edges only (SDLS940A p3)", ({ def, clock, loop, codes }) => {
+    const r9 = def === "74ls90" ? { R91: GND, R92: GND } : {}
+    const bench = ttlBench(def, { ...r9, R01: { level: true }, R02: VCC, [clock]: { level: false }, [loop[0]]: { pin: loop[1] }, ...each(outputsOf(def), LIGHT) })
+    bench.run(STEP)
+    bench.set({ R01: false })
+    bench.run(STEP)
+    expect(count(bench)).toBe(codes[0])
+    for (let n = 1; n <= codes.length + 1; n++) {
+      expect.soft(pulse(bench, clock), `the rising edge of pulse ${n}`).toBe(codes[(n - 1) % codes.length])
+      expect.soft(count(bench), `after pulse ${n}`).toBe(codes[n % codes.length])
+    }
+  })
 
-  it.each(Object.keys(FN) as GatePart[])("%s follows its function table on every gate", (part) => {
-    const c = on(new LsGates("U1", part))
-    const single = part === "74LS04"
-    let t = US
-    for (let g = 1; g <= (single ? 6 : 4); g++)
-      for (const a of [false, true])
-        for (const b of single ? [false] : [false, true]) {
-          t += US
-          c.input(`${g}A`, a, t)
-          if (!single) c.input(`${g}B`, b, t)
-          expect(c.drive(`${g}Y`), `${part} gate ${g}: A=${+a} B=${+b}`).toBe(FN[part](a, b))
+  it.each(["74ls90", "74ls93"])("%s resets and counts as its table says", (def) => {
+    const { columns, rows } = TTL_SHEETS[def].table
+    const resets = words(columns).slice(0, -4)
+    const bench = ttlBench(def, { CKA: { level: false }, CKB: { pin: "QA" }, ...each(resets, { level: false }), ...each(outputsOf(def), LIGHT) })
+    const put = (level: (pin: string, k: number) => boolean) => {
+      bench.set(Object.fromEntries(resets.map((r, k) => [r, level(r, k)])))
+      bench.run(STEP)
+    }
+    for (const row of rows.map(words).flatMap((r) => bothOf(r))) {
+      put((pin) => pin.startsWith("R0"))
+      put(() => false)
+      for (let n = 0; n < 5; n++) pulse(bench, "CKA")
+      expect(count(bench)).toBe(binary(5))
+      put((_, k) => row[k] === "H")
+      const held = row.at(-1) === "count" ? undefined : row.slice(-4).join("")
+      expect.soft(count(bench), row.join(" ")).toBe(held ?? binary(5))
+      pulse(bench, "CKA")
+      expect.soft(count(bench), `${row.join(" ")}, a clock later`).toBe(held ?? binary(6))
+    }
+  })
+
+  it("74ls90 returns to its count from the three states outside it, as its logic diagram is wired (SDLS940A p4)", () => {
+    const next: Record<string, string> = { "101": "010", "110": "010", "111": "000" }
+    const seen = new Set<string>()
+    for (let k = 0; k < 400 && seen.size < 3; k++) {
+      const chip = new LsCounter(`U${k}`, "74LS90")
+      for (const pin of ["R01", "R02", "R91", "R92"]) chip.input(pin, false, 0)
+      chip.senseSupply(5, () => NaN, 0)
+      const quinary = () => (chip.count() >> 1).toString(2).padStart(3, "0")
+      const from = quinary()
+      if (!(from in next) || seen.has(from)) continue
+      seen.add(from)
+      chip.input("CKB", false, US)
+      expect(quinary(), `from ${from}`).toBe(next[from])
+    }
+    expect([...seen].sort()).toEqual(Object.keys(next))
+  })
+
+  it("74ls47 lights every row of its table and drives BI/RBO", () => {
+    const rows = TTL_SHEETS["74ls47"].table.rows.map(words)
+    const inputs = ["LT", "RBI", "D", "C", "B", "A"]
+    const ends = { ...each(inputs, { level: true }), ...each(SEGMENTS, { volts: 5, ohms: 330 }) }
+    const free = ttlBench("74ls47", { ...ends, BIRBO: { volts: 5, ohms: 1e6 } })
+    const heldLow = ttlBench("74ls47", { ...ends, BIRBO: GND })
+    const lit = (bench: Bench) => SEGMENTS.filter((s) => bench.i(s) > 5e-3).join("") || "-"
+    const [forced, listed] = [rows.filter((r) => r.slice(0, 6).every((c) => c === "X")), rows.filter((r) => r.slice(0, 6).some((c) => c !== "X"))]
+    for (const cells of bothOf(Array.from({ length: 6 }, () => "X"))) {
+      const row = listed.filter((r) => cells.every((c, k) => r[k] === "X" || r[k] === c))
+      expect(row, cells.join(" ")).toHaveLength(1)
+      for (const bench of [free, heldLow]) {
+        bench.set(Object.fromEntries(inputs.map((pin, k) => [pin, cells[k] === "H"])))
+        bench.run(3 * STEP)
+      }
+      expect.soft(lit(free), cells.join(" ")).toBe(row[0][7])
+      expect.soft(free.v("BIRBO") > 2.4 ? "H" : free.v("BIRBO") < 0.5 ? "L" : free.v("BIRBO"), `BI/RBO at ${cells.join(" ")}`).toBe(row[0][6])
+      expect.soft(lit(heldLow), `${cells.join(" ")}, BI/RBO held low`).toBe(forced[0][7])
+    }
+  })
+})
+
+describe("74LS typical delays", () => {
+  const SPAN = 64 * US
+
+  it.each(DELAY_PATHS)("$name", ({ def, from, path }) => {
+    const seen = { plh: [] as number[], phl: [] as number[] }
+    for (const { ends, cause, outputs } of delayRigs(def, from, words(path.to), path.when)) {
+      const bench = ttlBench(def, ends, { adaptive: true, watch: outputs })
+      bench.run(FIRST_EDGE + SPAN)
+      for (const output of outputs)
+        for (const e of bench.edges(output, FIRST_EDGE)) {
+          const into = (e.time - cause.at) % cause.period!
+          const since = into >= cause.width ? into - cause.width : into
+          if (since < 0.15 * US && e.time < FIRST_EDGE + SPAN) seen[e.level ? "plh" : "phl"].push(since / NS)
         }
-  })
-
-  it("switches after the typical tPLH and tPHL, the 7486's depending on the other input", () => {
-    for (const part of ["74LS00", "74LS08", "74LS32", "74LS04"] as const) {
-      const c = on(new LsGates("U1", part))
-      if (part === "74LS32") c.input("1B", false, US / 2)
-      take(c)
-      const { rise, fall } = GATE_SPECS[part].delays
-      for (const [t, level] of [[2 * US, false], [3 * US, true]] as const) {
-        c.input("1A", level, t)
-        const y = take(c).filter((e) => e.pin === "1Y")
-        expect(y, part).toHaveLength(1)
-        expect((y[0].time - t) / NS, `${part} to ${y[0].level ? "high" : "low"}`).toBeCloseTo((y[0].level ? rise : fall) / NS, 6)
+    }
+    const sumOfTwoStages = path.when === "QA to CKB" ? 1.1 : 0.1
+    for (const edge of ["plh", "phl"] as const) {
+      const limits = path[edge]
+      if (!limits) continue
+      expect.soft(seen[edge].length, `${edge} seen`).toBeGreaterThan(0)
+      for (const ns of seen[edge]) {
+        expect.soft(ns, edge).toBeLessThanOrEqual(limits[1] + 0.1)
+        if (limits[0] !== null) expect.soft(ns, edge).toBeNear(limits[0], sumOfTwoStages)
       }
     }
-    // SDLS124 p4: 12/10 ns with the other input low, 20/13 ns with it high.
-    const x = on(new LsGates("U1", "74LS86"))
-    x.input("1B", false, US)
-    expect((take(x).find((e) => e.pin === "1Y")!.time - US) / NS, "1B falls with 1A high: Y rises").toBeCloseTo(20, 6)
-    x.input("1B", true, 2 * US)
-    expect((take(x).find((e) => e.pin === "1Y")!.time - 2 * US) / NS, "1B rises with 1A high: Y falls").toBeCloseTo(13, 6)
-    x.input("1A", false, 3 * US)
-    expect((take(x).find((e) => e.pin === "1Y")!.time - 3 * US) / NS, "1A falls with 1B high: Y rises").toBeCloseTo(20, 6)
-    x.input("1B", false, 4 * US)
-    expect((take(x).find((e) => e.pin === "1Y")!.time - 4 * US) / NS, "1B falls with 1A low: Y falls").toBeCloseTo(10, 6)
-    x.input("1B", true, 5 * US)
-    expect((take(x).find((e) => e.pin === "1Y")!.time - 5 * US) / NS, "1B rises with 1A low: Y rises").toBeCloseTo(12, 6)
   })
 
-  it("withdraws an edge still on its way when the input returns first: a pulse under the delay vanishes", () => {
-    const c = on(new LsGates("U1", "74LS00"))
-    c.input("1A", false, US)
-    c.input("1A", true, US + 4 * NS)
-    // The rise planned for 9 ns is answered by the old level at once; the loop drops the rise.
-    expect(take(c)).toEqual([
-      { pin: "1Y", level: true, time: US + 9 * NS },
-      { pin: "1Y", level: false, time: US + 4 * NS },
-    ])
-    expect(c.drive("1Y")).toBe(false)
-    // A pulse longer than the delay goes through, delayed.
-    c.input("1A", false, 2 * US)
-    c.input("1A", true, 2 * US + 30 * NS)
-    expect(take(c)).toEqual([
-      { pin: "1Y", level: true, time: 2 * US + 9 * NS },
-      { pin: "1Y", level: false, time: 2 * US + 40 * NS },
-    ])
+  it("swallows a pulse shorter than the delay and passes a longer one, both edges in order (74LS04: 9 and 10 ns, SDLS029C p6)", () => {
+    const out = (width: number) => {
+      const bench = ttlBench("74ls04", { "1A": { pulse: { at: FIRST_EDGE, width, period: 10 * US } }, "1Y": LIGHT }, { adaptive: true, watch: ["1Y"] })
+      bench.run(FIRST_EDGE + 25 * US)
+      return bench.edges("1Y", FIRST_EDGE).map((e) => [e.level, Math.round((e.time - FIRST_EDGE) / NS)])
+    }
+    expect(out(5 * NS)).toEqual([])
+    expect(out(50 * NS)).toEqual([[false, 10], [true, 59], [false, 10_010], [true, 10_059], [false, 20_010], [true, 20_059]])
+  })
+})
+
+describe("74LS timing requirements, a nanosecond either side of the limit", () => {
+  const T = FIRST_EDGE
+  const rises = (over: Partial<Pulse> = {}): End => ({ pulse: { at: T, width: 10 * US, ...over } })
+  const falls: End = { pulse: { at: T - 10 * US, width: 10 * US } }
+  const lowFor = (ns: number): End => ({ pulse: { at: T, width: ns * NS, low: true } })
+  const lowUntil = (ns: number): End => ({ pulse: { at: T - 5 * US, width: 5 * US - ns * NS, low: true } })
+  const D74 = { "1D": VCC, "1PRE": VCC, "1CLR": VCC }
+  const JK76 = { "1J": VCC, "1K": VCC, "1PRE": VCC, "1CLR": VCC }
+  const counter = (def: string): Record<string, End> => ({ ...each(inputsOf(def).filter((p) => p.startsWith("R")), GND), CKA: GND, CKB: GND })
+  type Row = { def: string; what: string; page: number; limit: number; ends: (ns: number) => Record<string, End>; warning: RegExp }
+  const counterRows = (def: string): Row[] => [
+    { def, what: "CKA high", page: 8, limit: 15, ends: (ns) => ({ ...counter(def), CKA: rises({ width: ns * NS }) }), warning: /CKA was high for/ },
+    { def, what: "CKA low", page: 8, limit: 15, ends: (ns) => ({ ...counter(def), CKA: lowFor(ns) }), warning: /CKA was low for/ },
+    { def, what: "CKB high", page: 8, limit: 30, ends: (ns) => ({ ...counter(def), CKB: rises({ width: ns * NS }) }), warning: /CKB was high for/ },
+    { def, what: "R0 high", page: 8, limit: 30, ends: (ns) => ({ ...counter(def), R01: rises({ width: ns * NS }), R02: VCC }), warning: /R0\(1\) was high for/ },
+    { def, what: "reset inactive before the count", page: 8, limit: 25, ends: (ns) => ({ ...counter(def), CKA: falls, R01: { pulse: { at: T - 5 * US, width: 5 * US - ns * NS } }, R02: VCC }), warning: /after the reset let go/ },
+    { def, what: "count period at A, 32 MHz", page: 8, limit: 31.25, ends: (ns) => ({ ...counter(def), CKA: rises({ width: 15.5 * NS, period: ns * NS }) }), warning: /CKA counts faster/ },
+    { def, what: "count period at B, 16 MHz", page: 8, limit: 62.5, ends: (ns) => ({ ...counter(def), CKB: rises({ width: 31 * NS, period: ns * NS }) }), warning: /CKB counts faster/ },
+  ]
+  const ROWS: Row[] = [
+    { def: "74ls74", what: "D before CLK", page: 5, limit: 20, ends: (ns) => ({ ...D74, "1D": { pulse: { at: T - ns * NS, width: 50 * US } }, "1CLK": rises() }), warning: /1D changed .* before 1CLK/ },
+    { def: "74ls74", what: "D after CLK", page: 5, limit: 5, ends: (ns) => ({ ...D74, "1D": { pulse: { at: T - 50 * US, width: 50 * US + ns * NS } }, "1CLK": rises() }), warning: /1D changed .* after the clock edge/ },
+    { def: "74ls74", what: "CLK high", page: 5, limit: 25, ends: (ns) => ({ ...D74, "1CLK": rises({ width: ns * NS }) }), warning: /1CLK was high for/ },
+    { def: "74ls74", what: "PRE low", page: 5, limit: 25, ends: (ns) => ({ ...D74, "1CLK": GND, "1PRE": lowFor(ns) }), warning: /\/1PRE was low for/ },
+    { def: "74ls74", what: "CLR low", page: 5, limit: 25, ends: (ns) => ({ ...D74, "1CLK": GND, "1CLR": lowFor(ns) }), warning: /\/1CLR was low for/ },
+    { def: "74ls74", what: "clock period, 25 MHz", page: 5, limit: 40, ends: (ns) => ({ ...D74, "1CLK": rises({ width: 26 * NS, period: ns * NS }) }), warning: /1CLK clocks faster/ },
+    { def: "74ls76", what: "J before CLK", page: 6, limit: 20, ends: (ns) => ({ ...JK76, "1J": { pulse: { at: T - ns * NS, width: 50 * US } }, "1CLK": falls }), warning: /1J changed .* before 1CLK/ },
+    { def: "74ls76", what: "K before CLK", page: 6, limit: 20, ends: (ns) => ({ ...JK76, "1K": { pulse: { at: T - ns * NS, width: 50 * US } }, "1CLK": falls }), warning: /1K changed .* before 1CLK/ },
+    { def: "74ls76", what: "CLR inactive before CLK", page: 6, limit: 20, ends: (ns) => ({ ...JK76, "1CLR": lowUntil(ns), "1CLK": falls }), warning: /\/1CLR went high .* before the clock edge/ },
+    { def: "74ls76", what: "PRE inactive before CLK", page: 6, limit: 25, ends: (ns) => ({ ...JK76, "1PRE": lowUntil(ns), "1CLK": falls }), warning: /\/1PRE went high .* before the clock edge/ },
+    { def: "74ls76", what: "CLK high", page: 6, limit: 20, ends: (ns) => ({ ...JK76, "1CLK": rises({ width: ns * NS }) }), warning: /1CLK was high for/ },
+    { def: "74ls76", what: "PRE low", page: 6, limit: 25, ends: (ns) => ({ ...JK76, "1CLK": GND, "1PRE": lowFor(ns) }), warning: /\/1PRE was low for/ },
+    { def: "74ls76", what: "CLR low", page: 6, limit: 25, ends: (ns) => ({ ...JK76, "1CLK": GND, "1CLR": lowFor(ns) }), warning: /\/1CLR was low for/ },
+    { def: "74ls76", what: "clock period, 30 MHz", page: 6, limit: 100 / 3, ends: (ns) => ({ ...JK76, "1CLK": rises({ width: 21 * NS, period: ns * NS }) }), warning: /1CLK clocks faster/ },
+    ...counterRows("74ls90"),
+    { def: "74ls90", what: "R9 high", page: 8, limit: 30, ends: (ns) => ({ ...counter("74ls90"), R91: rises({ width: ns * NS }), R92: VCC }), warning: /R9\(1\) was high for/ },
+    ...counterRows("74ls93"),
+  ]
+  const after = (def: string, ends: Record<string, End>, watch: string[] = []) => {
+    const bench = ttlBench(def, { ...ends, ...(def.startsWith("74ls7") && { "1Q": LIGHT }) }, { adaptive: true, watch })
+    bench.run(T + 0.5 * US)
+    return bench
+  }
+  it.each(ROWS)("$def: $what, $limit ns (sheet p$page)", ({ def, limit, ends, warning }) => {
+    expect.soft(after(def, ends(limit - 1)).warnings(), `${limit - 1} ns`).toMatch(warning)
+    expect.soft(after(def, ends(limit + 1)).warnings(), `${limit + 1} ns`).toBe("")
   })
 
-  it("reads open inputs as high", () => {
-    for (const part of Object.keys(FN) as GatePart[]) {
-      const c = on(new LsGates("U1", part))
-      expect(c.drive("1Y"), part).toBe(FN[part](true, true))
-      expect(snap(c).inputs.every((i) => i.level), part).toBe(true)
+  const clearedBefore: End = { pulse: { at: 20 * US, width: 10 * US, low: true } }
+  const fallsWithTheClock: End = { pulse: { at: 40 * US, width: T - 40 * US } }
+  it("74ls76 needs no hold: J may fall with the clock's own edge, and its old level counts (SDLS121 p6)", () => {
+    const bench = after("74ls76", { ...JK76, "1K": GND, "1CLR": clearedBefore, "1J": fallsWithTheClock, "1CLK": falls }, ["1Q"])
+    expect(bench.edges("1Q", T).map((e) => e.level)).toEqual([true])
+    expect(bench.warnings()).toBe("")
+  })
+
+  it("74ls74 does: D falling with the clock's own edge is told off (5 ns, SDLS119 p5)", () => {
+    expect(after("74ls74", { ...D74, "1D": fallsWithTheClock, "1CLK": rises() }).warnings()).toMatch(/1D changed/)
+  })
+
+  it("PRE and CLR let go together after both were low leave a state the sheets call nonstable (SDLS119 p1, SDLS121 p1)", () => {
+    for (const [def, ends] of [["74ls74", D74], ["74ls76", JK76]] as const) {
+      const both: End = { pulse: { at: T - 10 * US, width: 10 * US, low: true } }
+      expect.soft(after(def, { ...ends, "1CLK": GND, "1PRE": both, "1CLR": both }).warnings(), def).toMatch(/went high together/)
     }
   })
+})
 
-  it("says so when a used gate's input is left open, and not for a gate nobody wired", () => {
-    const c = on(new LsGates("U1", "74LS00"))
-    c.senseSupply(5, (pin) => (pin === "1Y" || pin === "1B" ? 0 : NaN), US)
-    expect(warned(c, /1A is not connected/)).toBe(true)
-    expect(warned(c, /2A is not connected/)).toBe(false)
-  })
+describe("74LS inputs on the bench", () => {
+  type Group = (typeof TTL_SHEETS)[string]["inputs"]["groups"][number]
+  const groupsOf = (def: string) => TTL_SHEETS[def].inputs.groups.flatMap((g) => words(g.pins).map((pin) => [pin, g] as const))
+  const every = (def: string, end: (group: Group) => End) => Object.fromEntries(groupsOf(def).map(([pin, g]) => [pin, end(g)]))
+  const ONE_PULL_UP_PER_GATE = ["74ls00", "74ls08"]
+  const oneInputAtATime = (def: string, ends: Record<string, End>) =>
+    ONE_PULL_UP_PER_GATE.includes(def) ? ["A", "B"].map((side) => Object.fromEntries(Object.entries(ends).map(([pin, end]) => [pin, pin.endsWith(side) ? end : VCC]))) : [ends]
+  const settled = (def: string, ends: Record<string, End>, volts = 5) => {
+    const bench = ttlBench(def, ends, { volts })
+    bench.run(2e-3)
+    return bench
+  }
 
-  it("powers up from about 3.5 V and warns outside 4.75–5.25 V", () => {
-    const c = new LsGates("U1", "74LS04")
-    c.reset()
-    c.senseSupply(3.4, () => NaN, 0)
-    expect(snap(c).powered).toBe(false)
-    expect(c.drive("1Y")).toBeNull()
-    c.senseSupply(3.6, () => NaN, US)
-    expect(snap(c).powered).toBe(true)
-    expect(c.drive("1Y")).toBe(false)
-    expect(warned(c, /below the 4\.75 V minimum/)).toBe(true)
-    c.senseSupply(5.5, () => NaN, 2 * US)
-    expect(warned(c, /above the 5\.25 V maximum/)).toBe(true)
-    c.senseSupply(3.0, () => NaN, 3 * US)
-    expect(snap(c).powered).toBe(false)
-    expect(c.drive("1Y")).toBeNull()
-  })
-
-  it("wakes its gates one by one within a nanosecond of power-up, differently each power-up", () => {
-    for (const part of ["74LS00", "74LS04"] as const) {
-      const c = new LsGates("U1", part)
-      c.reset()
-      const wakes = (t: number) => {
-        c.senseSupply(5, () => NaN, t)
-        return take(c).map((e) => e.time - t)
+  it.each(PARTS)("%s: IIL through its equivalent resistor, IIH, clamp and absolute maximum of every input", (def) => {
+    for (const ends of oneInputAtATime(def, every(def, () => ({ volts: 0.4 })))) {
+      const bench = settled(def, ends, 5.25)
+      for (const [pin, g] of groupsOf(def).filter(([pin]) => ends[pin] !== VCC)) {
+        const schottkyDrop = 0.4
+        expect.soft(-bench.i(pin), `${pin} IIL`).toBeNearRel((5.25 - 0.4 - schottkyDrop) / g.ohms, 0.1)
+        expect.soft(-bench.i(pin) * 1e3, `${pin} IIL`).toBeLessThanOrEqual(g.iilMa)
       }
-      const first = wakes(US)
-      expect(first.length, part).toBe(part === "74LS04" ? 6 : 4)
-      const sorted = [...first].sort((a, b) => a - b)
-      expect(sorted[0], part).toBeGreaterThanOrEqual(0)
-      expect(sorted.at(-1)!, part).toBeLessThan(NS)
-      for (let i = 1; i < sorted.length; i++) expect(sorted[i] - sorted[i - 1], `${part}: two gates awake together`).toBeGreaterThan(0.08 * NS)
-      c.senseSupply(0, () => NaN, 2 * US)
-      take(c)
-      expect(wakes(3 * US), part).not.toEqual(first)
     }
+    const high = settled(def, every(def, () => ({ volts: 2.7 })), 5.25)
+    const clamped = settled(def, every(def, () => ({ volts: -18.65, ohms: 1000 })), 4.75)
+    for (const [pin, g] of groupsOf(def)) {
+      expect.soft(high.i(pin) * 1e6, `${pin} IIH`).toBeGreaterThanOrEqual(0)
+      expect.soft(high.i(pin) * 1e6, `${pin} IIH`).toBeLessThanOrEqual(g.iihUa)
+      expect.soft(clamped.i(pin), `${pin} clamped`).toBeNearRel(-18e-3, 0.02)
+      expect.soft(clamped.v(pin), `${pin} VIK, typically −0.65 V (Motorola DL121)`).toBeNear(-0.65, 0.05)
+    }
+    expect.soft(settled(def, every(def, (g) => ({ volts: g.absoluteV - 0.1 }))).damage(), "just inside the absolute maximum").toBeUndefined()
+    for (const g of TTL_SHEETS[def].inputs.groups) expect.soft(settled(def, { [words(g.pins)[0]]: { volts: g.absoluteV + 0.1 } }).damage(), `${g.pins} past ${g.absoluteV} V`).toBeDefined()
+  })
+
+  it.each(PARTS)("%s: a resistor of VIL over IIL to ground is a clean low on every input", (def) => {
+    for (const ends of oneInputAtATime(def, every(def, (g) => ({ volts: 0, ohms: Math.floor((0.8 / g.iilMa) * 1e3) })))) {
+      const bench = settled(def, ends)
+      expect.soft(bench.warnings()).toBe("")
+      for (const { pin, level } of bench.chip().inputs) if (ends[pin] && ends[pin] !== VCC) expect.soft(level, pin).toBe(false)
+    }
+  })
+
+  const seen = (end: End) => {
+    const bench = settled("74ls04", { "1A": end, "1Y": LIGHT })
+    return { readsLow: bench.high("1Y"), v: bench.v("1A"), warnings: bench.warnings() }
+  }
+  it("a bigger one stops working: 4.7 kΩ still reads low and 10 kΩ reads high, both off the guaranteed levels (Motorola DL121 fig. 2-4 and 2-5)", () => {
+    const [below, above] = [4700, 10e3].map((ohms) => seen({ volts: 0, ohms }))
+    expect([below.readsLow, above.readsLow]).toEqual([true, false])
+    for (const { warnings } of [below, above]) expect(warnings).toMatch(/1A at .* sits between VIL 800 mV and VIH 2 V/)
+  })
+  it("switches between 0.95 and 1.15 V: 1.0 V in Motorola DL121 table 2-1, about 1.1 V in SDYA009C p10", () => {
+    expect([0.95, 1.15].map((volts) => seen({ volts }).readsLow)).toEqual([true, false])
+  })
+  it("on a wire nothing drives it floats above that and below VIH, reads high and says so (SDYA009C p10)", () => {
+    const open = seen({ volts: 0, ohms: 10e6 })
+    expect(open.v).toBeGreaterThan(1.1)
+    expect(open.v).toBeLessThan(1.4)
+    expect(open.readsLow).toBe(false)
+    expect(open.warnings).toMatch(/1A sits at 1\.\d+ V, where an open TTL input floats/)
+  })
+
+  it("below −0.5 V it says so, and its clamp diode takes a few milliamps but no more than 30 mA (Motorola DL121 p2-3, p3-6)", () => {
+    const pulledBelowGround = (volts: number, ohms: number) => {
+      const bench = settled("74ls04", { "1A": { volts, ohms }, "1Y": LIGHT })
+      bench.run(0.5)
+      return { ma: -bench.i("1A") * 1e3, warnings: bench.warnings(), damage: bench.damage()?.fail }
+    }
+    const belowGround = /1A is pulled down to -\d+.*keep inputs above -500 mV/
+    const shallow = pulledBelowGround(-0.45, 1)
+    expect.soft(shallow).toMatchObject({ damage: undefined, warnings: "" })
+    const fewMilliamps = pulledBelowGround(-5, 1000)
+    expect.soft(fewMilliamps.ma).toBeNear(4.4, 0.2)
+    expect.soft(fewMilliamps.warnings).toMatch(belowGround)
+    expect.soft(fewMilliamps.damage).toBeUndefined()
+    expect.soft(pulledBelowGround(-5, 170), "26 mA").toMatchObject({ damage: undefined })
+    expect.soft(pulledBelowGround(-5, 130), "33 mA").toMatchObject({ damage: "short" })
+  })
+
+  it.each(PARTS)("%s asks for every open input of a unit in use, and for no other", (def) => {
+    const label = (id: string) => getDef(def)!.pins.find((p) => p.id === id)!.label || id
+    const asked = (used: string[]) => [...settled(def, each(used, { volts: 5, ohms: 10e3 })).warnings().matchAll(/(\S+) is not connected/g)].map((m) => m[1].replace("/", "")).sort()
+    const mayStayOpen = def === "74ls47" ? ["RBI", "BIRBO"] : []
+    const all = inputsOf(def).filter((id) => !mayStayOpen.includes(id))
+    expect(asked(outputsOf(def))).toEqual(all.map(label).sort())
+    if (all.some((id) => id.startsWith("2"))) expect(asked([outputsOf(def)[0]])).toEqual(all.filter((id) => id.startsWith("1")).map(label).sort())
   })
 })
 
-describe("74LS74 D flip-flop", () => {
-  const t74 = FLIP_FLOP_TIMING["74LS74"]
-  const cleared = () => {
-    const c = on(new LsFlipFlops("U1", "74LS74"))
-    low(c, "1CLR", US)
-    take(c)
-    return c
+describe("74LS outputs on the bench", () => {
+  const pinOf = (def: string) => outputsOf(def)[0]
+  const loaded = (def: string, state: Record<string, End>, pin: string, end: End, volts = 5) => {
+    const bench = ttlBench(def, { ...state, [pin]: end }, { volts })
+    bench.run(2e-3)
+    return { v: bench.v(pin), ma: bench.i(pin) * 1e3, load: bench.chip().warnings.filter((w) => /sinks|sources/.test(w)).join(" ") }
   }
+  const saidMa = (warning: string) => {
+    const [, amount, prefix] = /about ([\d.]+) (.)A/.exec(warning) ?? []
+    return +amount * (prefix === "m" ? 1 : 1e-3)
+  }
+  const sinking = (def: string, pin: string, ma: number, volts = 5) => loaded(def, LOW[def], pin, { volts, ohms: volts / (ma / 1e3) - 44 }, volts)
 
-  it("takes D on the rising clock edge and holds it otherwise", () => {
-    const c = cleared()
-    expect(c.drive("1Q")).toBe(false)
-    expect(c.drive("1QN")).toBe(true)
-    c.input("1D", true, 2 * US)
-    c.input("1CLK", false, 3 * US)
-    expect(c.drive("1Q"), "a falling edge does nothing").toBe(false)
-    c.input("1CLK", true, 4 * US)
-    expect(c.drive("1Q")).toBe(true)
-    expect(c.drive("1QN")).toBe(false)
-    c.input("1D", false, 5 * US)
-    expect(c.drive("1Q"), "D alone does nothing").toBe(true)
-    low(c, "1CLK", 6 * US)
-    expect(c.drive("1Q")).toBe(false)
-    expect(c.drive("2Q"), "the other flip-flop is its own").not.toBeNull()
+  it.each(TOTEM)("%s: VOH, IOS, VOL, and no word at the rated load", (def) => {
+    const pin = pinOf(def)
+    const sourcing = (ohms: number, volts = 5) => loaded(def, HIGH[def], pin, { volts: 0, ohms }, volts)
+    const rated = sourcing(8e3, 4.75)
+    expect.soft(-rated.ma).toBeNear(0.4, 0.02)
+    expect.soft(rated.v, "VOH at 0.4 mA, VCC 4.75 V").toBeGreaterThanOrEqual(TTL_SHEETS[def].outputs!.vohMin)
+    expect.soft(sourcing(8.7e3).v, "VOH typical").toBeNear(3.4, 0.1)
+    expect.soft(sourcing(9.2e3).load, "0.38 mA").toBe("")
+    const overloaded = sourcing(7.5e3)
+    expect.soft(overloaded.load, "0.46 mA").toMatch(/sources about .* over the 400 .A/)
+    expect.soft(saidMa(overloaded.load), "the current it names is the one that flows").toBeNearRel(-overloaded.ma, 0.01)
+    const shorted = loaded(def, HIGH[def], pin, GND, 5.25)
+    expect.soft(-shorted.ma, "IOS: 20 to 100 mA, 35 mA typical (SDYA009C table 2)").toBeNear(35, 3.5)
+    expect.soft(saidMa(shorted.load)).toBeNearRel(-shorted.ma, 0.01)
+    expect.soft(shorted.load).toContain("sags to 0 V")
+    expect.soft(sinking(def, pin, 4, 4.75).v, "VOL at 4 mA").toBeLessThanOrEqual(0.4)
+    const full = sinking(def, pin, 8, 4.75)
+    expect.soft(full.ma).toBeNear(8, 0.1)
+    expect.soft(full.v, "VOL at 8 mA: 0.35 V typical, the 74LS04's in Motorola DL121 p5-11 since its TI sheet prints 0.25 V").toBeNear(0.35, 0.05)
   })
 
-  it("sets and clears at once through PRE and CLR, and both low drive Q and Q̄ high", () => {
-    const c = cleared()
-    c.input("1PRE", false, 2 * US)
-    const e = take(c)
-    expect(e.find((x) => x.pin === "1Q")).toEqual({ pin: "1Q", level: true, time: 2 * US + t74.rise })
-    expect(e.find((x) => x.pin === "1QN")).toEqual({ pin: "1QN", level: false, time: 2 * US + t74.fall })
-    low(c, "1CLK", 3 * US)
-    expect(c.drive("1Q"), "the clock is ignored while PRE is low").toBe(true)
-    c.input("1CLR", false, 4 * US)
-    expect([c.drive("1Q"), c.drive("1QN")]).toEqual([true, true])
-    expect(snap(c).state[0].value).toBe("both forced high")
-    c.input("1PRE", true, 5 * US)
-    c.input("1CLR", true, 5 * US)
-    expect(warned(c, /went high together/)).toBe(true)
-  })
-
-  it("follows the typical delays: 13 ns to high, 25 ns to low", () => {
-    const c = cleared()
-    c.input("1D", true, 2 * US)
-    c.input("1CLK", false, 3 * US)
-    take(c)
-    c.input("1CLK", true, 4 * US)
-    const e = take(c)
-    expect(e.find((x) => x.pin === "1Q")!.time - 4 * US).toBeCloseTo(13 * NS, 15)
-    expect(e.find((x) => x.pin === "1QN")!.time - 4 * US).toBeCloseTo(25 * NS, 15)
-  })
-
-  it("warns on setup, hold, pulse widths and clocks past 25 MHz", () => {
-    let c = cleared()
-    c.input("1D", false, 1.5 * US)
-    c.input("1CLK", false, 2 * US)
-    c.input("1D", true, 3 * US - 10 * NS)
-    c.input("1CLK", true, 3 * US)
-    expect(warned(c, /1D changed 10 ns before/)).toBe(true)
-    c.input("1D", false, 3 * US + 2 * NS)
-    expect(warned(c, /1D changed 2 ns after the clock edge/)).toBe(true)
-    c.input("1CLK", false, 3 * US + 10 * NS)
-    expect(warned(c, /1CLK was high for 10 ns/)).toBe(true)
-    c.input("1CLK", true, 3 * US + 30 * NS)
-    expect(warned(c, /faster than the 25 MHz/)).toBe(true)
-    c = cleared()
-    c.input("1PRE", false, 2 * US)
-    c.input("1PRE", true, 2 * US + 10 * NS)
-    expect(warned(c, /\/1PRE was low for 10 ns/)).toBe(true)
-    c = cleared()
-    c.input("1D", true, 2 * US)
-    c.input("1CLK", false, 3 * US)
-    c.input("1CLK", true, 4 * US)
-    expect(snap(c).warnings).toEqual([])
-    expect(t74.setup).toBe(20 * NS)
-  })
-
-  it("wakes in a state of its own, different chip to chip, the same for the same chip", () => {
-    const state = (id: string) => {
-      const c = on(new LsFlipFlops(id, "74LS74"))
-      return `${+c.drive("1Q")!}${+c.drive("2Q")!}`
+  it.each(TOTEM)("%s warns past the sink current its sheet allows, a counter's QA carrying CKB's input on top", (def) => {
+    const ckb = TTL_SHEETS[def].inputs.groups.find((g) => g.pins === "CKB")?.iilMa
+    const ratings: [string, number][] = ckb ? [["QA", 8 + ckb], ["QD", 8]] : [[pinOf(def), 8]]
+    for (const [pin, ma] of ratings) {
+      expect.soft(sinking(def, pin, ma * 0.98).load, `${pin} at ${ma * 0.98} mA`).toBe("")
+      const past = sinking(def, pin, ma * 1.1)
+      expect.soft(past.load, `${pin} at ${ma * 1.1} mA`).toMatch(new RegExp(`${pin} sinks about .* over its ${ma} mA rating`))
+      expect.soft(saidMa(past.load)).toBeNearRel(past.ma, 0.01)
     }
-    const states = new Set(Array.from({ length: 16 }, (_, k) => state(`U${k}`)))
-    expect(states.size).toBeGreaterThan(1)
-    expect(state("U3")).toBe(state("U3"))
+  })
+
+  it("rides out a second's short to ground, and burns when a low output is held on +5 V (IOS is at most 100 mA for a second, SDLS029C p6)", () => {
+    const shorted = ttlBench("74ls04", { ...HIGH["74ls04"], "1Y": GND })
+    shorted.run(1.5)
+    expect(shorted.damage()).toBeUndefined()
+    const forced = ttlBench("74ls04", { ...LOW["74ls04"], "1Y": VCC })
+    forced.run(2.5)
+    expect(forced.damage()).toBeDefined()
+  })
+
+  const decoder = (pin: string, end: End, { rbi = VCC, volts = 5 } = {}) => {
+    const bench = ttlBench("74ls47", { ...each(["A", "B", "C", "D"], GND), LT: VCC, RBI: rbi, [pin]: end }, { volts })
+    bench.run(2e-3)
+    return { v: bench.v(pin), ma: bench.i(pin) * 1e3, warnings: bench.warnings() }
+  }
+  it("74ls47: a segment sinks 24 mA at 0.35 V, holds off 15 V, and is told off past either (SDLS111 p11)", () => {
+    const half = decoder("a", { volts: 5, ohms: 400 })
+    expect.soft(half.ma).toBeNear(12, 0.2)
+    expect.soft(half.v).toBeLessThanOrEqual(0.4)
+    const full = decoder("a", { volts: 5, ohms: 195 })
+    expect.soft(full.ma).toBeNear(23.8, 0.2)
+    expect.soft(full.v).toBeNear(0.35, 0.05)
+    expect.soft(full.warnings).toBe("")
+    expect.soft(decoder("a", { volts: 5, ohms: 175 }).warnings).toMatch(/segment a sinks about .* over its 24 mA rating/)
+    const off = decoder("g", { volts: 14.9, ohms: 1000 })
+    expect.soft(Math.abs(off.ma)).toBeLessThan(0.25)
+    expect.soft(off.warnings).toBe("")
+    expect.soft(decoder("g", { volts: 15.1, ohms: 1000 }).warnings).toMatch(/segment output g sits at .* it is rated 15 V/)
+  })
+  it("74ls47: BI/RBO sinks 3.2 mA at 0.35 V, rises to 4.2 V, and is told off past 3.2 mA (SDLS111 p11)", () => {
+    const rated = decoder("BIRBO", { volts: 5, ohms: 1480 }, { rbi: GND })
+    expect.soft(rated.ma).toBeNear(3.15, 0.05)
+    expect.soft(rated.v).toBeNear(0.35, 0.05)
+    expect.soft(rated.warnings).toBe("")
+    expect.soft(decoder("BIRBO", { volts: 5, ohms: 1300 }, { rbi: GND }).warnings).toMatch(/\/BI\/RBO sinks about .* over its 3\.2 mA rating/)
+    const high = decoder("BIRBO", { volts: 0, ohms: 80e3 })
+    expect.soft(-high.ma * 1e3).toBeNear(50, 1)
+    expect.soft(high.v).toBeNear(4.2, 0.25)
+    const held = decoder("BIRBO", { volts: 0.4 }, { volts: 5.25 })
+    expect.soft(-held.ma, "IIL").toBeNearRel((5.25 - 0.4) / 20 + (5.25 - 0.4 - 0.4) / 10, 0.1)
+    expect.soft(-held.ma, "IIL at most 1.2 mA").toBeLessThanOrEqual(1.2)
+    expect.soft(decoder("BIRBO", { volts: 1.2 }).warnings, "its own pull-up lifts an open one to VCC, so 1.2 V is no open input").toMatch(/\/BI\/RBO at 1\.2 V sits between VIL 800 mV and VIH 2 V/)
+    const shorted = decoder("BIRBO", GND, { volts: 5.25 })
+    expect.soft(-shorted.ma, "IOS").toBeGreaterThanOrEqual(0.3)
+    expect.soft(-shorted.ma, "IOS").toBeLessThanOrEqual(2)
   })
 })
 
-describe("74LS76 J-K flip-flop", () => {
-  const cleared = () => {
-    const c = on(new LsFlipFlops("U1", "74LS76"))
-    low(c, "1CLR", US)
-    take(c)
-    return c
-  }
-  const clock = (c: TtlChip, t: number) => low(c, "1CLK", t)
+describe("74LS supply", () => {
+  const INPUTS_ALONE_DRAW_MORE = ["74ls00 allLow", "74ls04 allLow"]
+  const CASES = PARTS.flatMap((def) => TTL_SHEETS[def].icc.rows.map((row) => ({ def, ...row, page: `${TTL_SHEETS[def].sheet} p${TTL_SHEETS[def].icc.page}` })))
 
-  it("acts on the falling clock edge: J and K high toggle, one of them sets or resets, both low hold", () => {
-    const c = cleared()
-    // Open J and K read high: it toggles.
-    clock(c, 2 * US)
-    expect(c.drive("1Q")).toBe(true)
-    clock(c, 3 * US)
-    expect(c.drive("1Q")).toBe(false)
-    c.input("1K", false, 4 * US)
-    clock(c, 5 * US)
-    expect(c.drive("1Q"), "J alone sets").toBe(true)
-    clock(c, 6 * US)
-    expect(c.drive("1Q"), "and keeps it set").toBe(true)
-    c.input("1J", false, 7 * US)
-    clock(c, 8 * US)
-    expect(c.drive("1Q"), "both low hold").toBe(true)
-    c.input("1K", true, 9 * US)
-    clock(c, 10 * US)
-    expect(c.drive("1Q"), "K alone resets").toBe(false)
-    c.input("1CLK", false, 11 * US)
-    expect(c.drive("1Q")).toBe(false)
-    c.input("1J", true, 12 * US)
-    c.input("1K", false, 12 * US)
-    c.input("1CLK", true, 13 * US)
-    expect(c.drive("1Q"), "a rising edge does nothing").toBe(false)
+  it.each(CASES)("$def draws $typMa mA, $maxMa mA at most, $at ($page)", ({ def, at, typMa, maxMa }) => {
+    const draws = (volts: number) => {
+      const bench = ttlBench(def, ICC_ENDS[at](def), { volts })
+      bench.run(2e-3)
+      return bench.i("VCC") * 1e3
+    }
+    if (!INPUTS_ALONE_DRAW_MORE.includes(`${def} ${at}`)) expect.soft(draws(5)).toBeNearRel(typMa, 0.05)
+    expect.soft(draws(TTL_SHEETS[def].supply.volts[1])).toBeLessThanOrEqual(maxMa)
   })
 
-  it("switches 15 ns after the edge, and PRE and CLR at once", () => {
-    const c = cleared()
-    c.input("1CLK", false, 2 * US)
-    const e = take(c)
-    expect(e.find((x) => x.pin === "1Q")).toEqual({ pin: "1Q", level: true, time: 2 * US + 15 * NS })
-    c.input("1CLR", false, 3 * US)
-    expect(take(c).find((x) => x.pin === "1Q")).toEqual({ pin: "1Q", level: false, time: 3 * US + 15 * NS })
+  it.each(PARTS)("%s works from 3.5 V (SDYA009C p7), warns outside its sheet's range and dies above 7 V", (def) => {
+    const [min, max] = TTL_SHEETS[def].supply.volts
+    const at = (volts: number) => {
+      const bench = ttlBench(def, {}, { volts })
+      bench.run(2e-3)
+      return { powered: bench.chip().powered, warning: bench.chip().warnings.filter((w) => w.startsWith("VCC")).join(), damage: bench.damage()?.fail }
+    }
+    expect.soft([at(3.4).powered, at(3.6).powered]).toEqual([false, true])
+    expect.soft(at(min - 0.05).warning).toContain(`below the ${min} V minimum`)
+    expect.soft([at(min).warning, at(max).warning], "the limits themselves are allowed").toEqual(["", ""])
+    expect.soft(at(max + 0.05).warning).toContain(`above the ${max} V maximum`)
+    expect.soft([at(6.9).damage, at(7.1).damage]).toEqual([undefined, "short"])
   })
 
-  it("warns when the clock comes too soon after CLR or PRE lets go, or J changes too late", () => {
-    const c = cleared()
-    c.input("1CLR", false, 2 * US)
-    c.input("1CLR", true, 3 * US)
-    c.input("1CLK", false, 3 * US + 10 * NS)
-    expect(warned(c, /\/1CLR went high 10 ns before the clock edge; it needs 20 ns/)).toBe(true)
-    c.input("1CLK", true, 4 * US)
-    c.input("1J", false, 5 * US - 5 * NS)
-    c.input("1CLK", false, 5 * US)
-    expect(warned(c, /1J changed 5 ns before 1CLK; it needs 20 ns/)).toBe(true)
+  it.each(["74ls74", "74ls76", "74ls90", "74ls93"])("%s wakes in a state its sheet leaves open: chip to chip a different one, the same chip in the same one", (def) => {
+    const idle = Object.fromEntries(inputsOf(def).map((pin): [string, End] => [pin, /PRE|CLR/.test(pin) ? VCC : GND]))
+    const wakes = (id: string) => {
+      const bench = ttlBench(def, { ...idle, ...each(outputsOf(def), LIGHT) }, { id })
+      bench.run(STEP)
+      return outputsOf(def).map((pin) => +bench.high(pin)!).join("")
+    }
+    const states = Array.from({ length: 8 }, (_, k) => wakes(`U${k + 1}`))
+    expect(new Set(states).size).toBeGreaterThan(1)
+    expect(wakes("U3")).toBe(states[2])
   })
 })
 
-describe("74LS90 and 74LS93 counters", () => {
-  /** Powered with the reset inputs already low (open they read high and hold the count): it wakes at a count of its own. */
-  function counting(part: "74LS90" | "74LS93", id = "U1") {
-    const c = new LsCounter(id, part)
-    for (const r of part === "74LS90" ? ["R01", "R02", "R91", "R92"] : ["R01", "R02"]) c.input(r, false, 0)
-    return on(c)
-  }
-  /** Both R0 high for 50 ns from `t`. */
-  function zero(c: LsCounter, t: number) {
-    c.input("R01", true, t)
-    c.input("R02", true, t)
-    c.input("R01", false, t + 50 * NS)
-    take(c)
-  }
-  /** One count with QA wired to CKB, as the sheet's BCD and binary counts are made. */
-  function count(c: LsCounter, t: number) {
-    const qa = c.drive("QA")
-    low(c, "CKA", t)
-    if (qa && !c.drive("QA")) low(c, "CKB", t + 20 * NS)
-  }
-
-  it("holds 9 while both R9 are high and 0 while both R0 are, R9 first; open ones read high", () => {
-    const c = on(new LsCounter("U1", "74LS90"))
-    expect(c.count(), "everything open: R9 holds it at 9").toBe(9)
-    c.input("R91", false, US)
-    expect(c.count(), "R0 both open").toBe(0)
-    low(c, "CKA", 2 * US)
-    expect(c.count(), "no count while held").toBe(0)
-    const d = on(new LsCounter("U2", "74LS93"))
-    expect(d.count()).toBe(0)
+describe("74LS warnings about a level the chip did not expect", () => {
+  it("an edge that lingers between VIL and VIH (15 ns/V, SDYA009C p15)", () => {
+    const chip = new LsGates("U1", "74LS04")
+    for (const [step, volts] of [0.2, 0.2, 1.5, 1.5].entries()) chip.senseSupply(5, () => volts, step * 20 * US)
+    expect(chip.snapshot().warnings.join()).toMatch(/spends more than one solver step between VIL and VIH/)
   })
 
-  it("counts 0–9 in BCD, and 0–15 in binary, with QA wired to CKB", () => {
-    const c = counting("74LS90")
-    zero(c, US)
-    expect(c.count()).toBe(0)
-    const seen: number[] = []
-    for (let n = 0; n < 20; n++) {
-      count(c, (2 + n) * US)
-      seen.push(c.count())
-    }
-    expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0])
-    const b = counting("74LS93")
-    zero(b, US)
-    const bin: number[] = []
-    for (let n = 0; n < 16; n++) {
-      count(b, (2 + n) * US)
-      bin.push(b.count())
-    }
-    expect(bin).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0])
-  })
-
-  it("divides by ten with a square QA in bi-quinary, QD wired to CKA", () => {
-    const c = counting("74LS90")
-    zero(c, US)
-    const qa: boolean[] = []
-    for (let n = 0; n < 10; n++) {
-      const qd = c.drive("QD")
-      low(c, "CKB", (2 + n) * US)
-      if (qd && !c.drive("QD")) low(c, "CKA", (2 + n) * US + 30 * NS)
-      qa.push(c.drive("QA")!)
-    }
-    expect(qa.map(Number).join("")).toBe("0000111110")
-  })
-
-  it("counts on falling edges only", () => {
-    const c = counting("74LS93", "U7")
-    const n = c.count()
-    c.input("CKA", false, US)
-    expect(c.count()).toBe(n ^ 1)
-    c.input("CKA", true, 2 * US)
-    expect(c.count()).toBe(n ^ 1)
-  })
-
-  it("finds its way back from the states outside the decade, as its logic diagram does", () => {
-    // QD QC QB = 101 → 010, 110 → 010, 111 → 000 on the next CKB edge.
-    const want: Record<number, number> = { 5: 2, 6: 2, 7: 0 }
-    const found = new Set<number>()
-    for (let k = 0; k < 400 && found.size < 3; k++) {
-      const c = counting("74LS90", `U${k}`)
-      const quinary = c.count() >> 1
-      if (!(quinary in want) || found.has(quinary)) continue
-      found.add(quinary)
-      low(c, "CKB", US)
-      expect(c.count() >> 1, `from ${quinary.toString(2)}`).toBe(want[quinary])
-    }
-    expect([...found].sort()).toEqual([5, 6, 7])
-  })
-
-  it("ripples with the typical delays of each output, and resets with its own", () => {
-    const t90 = COUNTER_TIMING["74LS90"]
-    const c = counting("74LS90")
-    zero(c, US / 2)
-    c.input("R91", true, US)
-    c.input("R92", true, US)
-    const nine = take(c)
-    expect(nine.find((e) => e.pin === "QA")).toEqual({ pin: "QA", level: true, time: US + t90.set9.rise })
-    expect(nine.find((e) => e.pin === "QD")).toEqual({ pin: "QD", level: true, time: US + t90.set9.rise })
-    c.input("R91", false, 2 * US)
-    c.input("R01", true, 3 * US)
-    c.input("R02", true, 3 * US)
-    const cleared = take(c)
-    expect(cleared.find((e) => e.pin === "QD")).toEqual({ pin: "QD", level: false, time: 3 * US + t90.reset })
-    c.input("R01", false, 4 * US)
-    // 0 → 1 → 2 → 3 on CKB alone (the quinary section): then 3 → 4 drops QB and QC and raises QD.
-    for (let k = 0; k < 3; k++) low(c, "CKB", (5 + k) * US)
-    take(c)
-    c.input("CKB", false, 10 * US)
-    const e = take(c)
-    const at = (pin: string) => e.find((x) => x.pin === pin)!.time - 10 * US
-    expect(at("QB")).toBeCloseTo(t90.b.QB.fall, 15)
-    expect(at("QC")).toBeCloseTo(t90.b.QC.fall, 15)
-    expect(at("QD")).toBeCloseTo(t90.b.QD.rise, 15)
-    const b = counting("74LS93")
-    zero(b, US)
-    for (let k = 0; k < 3; k++) low(b, "CKB", (3 + k) * US)
-    take(b)
-    b.input("CKB", false, 10 * US)
-    expect(take(b).find((x) => x.pin === "QD")!.time - 10 * US, "the '93's QD ripples through QC").toBeCloseTo(34 * NS, 15)
-  })
-
-  it("warns on short pulses, a count too soon after reset, and counting past fmax", () => {
-    const c = counting("74LS90")
-    c.input("CKA", false, US)
-    c.input("CKA", true, US + 10 * NS)
-    expect(warned(c, /CKA was low for 10 ns; the datasheet asks for 15 ns/)).toBe(true)
-    c.input("R01", true, 2 * US)
-    c.input("R02", true, 2 * US)
-    c.input("R01", false, 2 * US + 20 * NS)
-    expect(warned(c, /R0\(1\) was high for 20 ns; the datasheet asks for 30 ns/)).toBe(true)
-    c.input("CKA", false, 2 * US + 30 * NS)
-    expect(warned(c, /fell 10 ns after the reset let go; it needs 25 ns/)).toBe(true)
-    c.input("CKB", false, 3 * US)
-    c.input("CKB", true, 3 * US + 30 * NS)
-    c.input("CKB", false, 3 * US + 60 * NS)
-    expect(warned(c, /CKB counts faster than the 16 MHz/)).toBe(true)
-    expect(warned(c, /CKB was (low|high)/), "30 ns each way is wide enough").toBe(false)
+  it("a high output dragged down to a low: the next input reads what is there", () => {
+    const bench = ttlBench("74ls04", { "1A": GND, "2A": { pin: "1Y" }, "1Y": { volts: 0, ohms: 22 }, "2Y": LIGHT })
+    bench.run(2e-3)
+    expect(bench.high("2Y")).toBe(true)
+    expect(bench.warnings()).toMatch(/2A is driven high but sits at .* which this chip reads as low/)
   })
 })
 
-describe("74LS47 decoder", () => {
-  const decoder = () => on(new LsDecoder("U1"))
-  const set = (c: LsDecoder, code: number, t: number) => {
-    for (const [k, pin] of ["A", "B", "C", "D"].entries()) c.input(pin, ((code >> k) & 1) === 1, t)
-  }
-
-  it("lights the segments of its function table for every code, 10–15 included", () => {
-    const c = decoder()
-    const shown: string[] = []
-    for (let code = 0; code < 16; code++) {
-      set(c, code, (1 + code) * US)
-      shown.push(c.lit())
-    }
-    expect(shown).toEqual([...DECODER_GLYPHS])
-    expect(DECODER_GLYPHS.slice(0, 10)).toEqual(["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "cdefg", "abc", "abcdefg", "abcfg"])
-  })
-
-  it("blanks on BI, blanks a 0 on RBI and says so on RBO, and lights all on LT", () => {
-    const c = decoder()
-    set(c, 0, US)
-    expect(c.lit()).toBe("abcdef")
-    c.input("RBI", false, 2 * US)
-    expect(c.lit(), "RBI low and a 0: blank").toBe("")
-    expect(c.drive("BIRBO"), "RBO pulled low").toBe(false)
-    set(c, 5, 3 * US)
-    c.input("BIRBO", true, 3 * US + 100 * NS)
-    expect(c.drive("BIRBO"), "a 5 is shown: RBO let go").toBeNull()
-    expect(c.lit()).toBe("acdfg")
-    c.input("BIRBO", false, 4 * US)
-    expect(c.lit(), "BI low blanks anything").toBe("")
-    c.input("BIRBO", true, 5 * US)
-    c.input("LT", false, 6 * US)
-    expect(c.lit(), "lamp test").toBe("abcdefg")
-    expect(snap(c).state.find((r) => r.label === "Shows")?.value).toBe("8 (lamp test)")
-  })
-
-  it("answers 100 ns after the code changes, the sheet's maximum", () => {
-    const c = decoder()
-    set(c, 0, US / 2)
-    take(c)
-    c.input("A", true, US)
-    const e = take(c)
-    expect(e.map((x) => x.pin).sort(), "0 → 1 puts out a, d, e and f").toEqual(["a", "d", "e", "f"])
-    for (const x of e) {
-      expect(x.level).toBeNull()
-      expect(x.time - US).toBeCloseTo(100 * NS, 15)
-    }
-  })
-
-  it("leaves LT, RBI and BI/RBO open without a word, as the sheet allows", () => {
-    const c = decoder()
-    c.senseSupply(5, (pin) => (SEGMENTS.includes(pin as never) || ["A", "B", "C", "D"].includes(pin) ? 1 : NaN), US)
-    expect(snap(c).warnings).toEqual([])
-  })
-})
-
-// --- on the bench ---------------------------------------------------------------------------
-
-/** Runs the loop on until its own time reaches `seconds` (the wall clock it is handed runs whole steps). */
-function runner(loop: SimLoop) {
-  let clock = 0
-  loop.advance(0)
-  return (seconds: number) => {
-    for (;;) {
-      loop.advance((clock += 0.02))
-      const s = loop.snapshot()!
-      if (s.time >= seconds) return s
-    }
-  }
-}
-const runTo = (loop: SimLoop, seconds: number) => runner(loop)(seconds)
-
-type End = "gnd" | "vcc" | { ohms: number; to: "gnd" | "vcc" } | { volts: number }
-
-/**
- * The chip on its own supply, and on each pin named what it is tied to, on the pin's own row: a
- * ground or a +5 V rail symbol, a resistor to one, or a source. No wire crosses another row, so
- * no wire runs through a pin it should not touch.
- */
-function bench(def: string, ends: Record<string, End>, volts = 5) {
-  const b = builder(GRID)
-  const X = 20
-  const Y = 10
-  const u = b.place(def, X, Y)
-  const at = Object.fromEntries(getDef(def)!.pins.map((p) => [p.id, { x: X + p.x, y: Y + p.y, left: p.side === "left" }]))
-  const ground = (x: number, y: number) => b.place("ground", x - 1, y)
-  const rail = (x: number, y: number) => b.place("supply", x - 1, y - 2, { value: "+5V", voltage: "5 V" })
-  // The supply: its + up and over to VCC, its − on a ground; GND on a ground of its own.
-  const src = b.place("dc-source", at.VCC.x + 5, Y - 8, { value: `${volts} V`, rint: "0.01 Ω", imax: "3 A" })
-  b.wire(src, "+", u, "VCC", [[at.VCC.x + 6, Y - 10], [at.VCC.x, Y - 10]])
-  ground(at.VCC.x + 6, Y - 4)
-  ground(at.GND.x, at.GND.y)
-  for (const [pin, end] of Object.entries(ends)) {
-    const p = at[pin]
-    const out = (cells: number) => p.x + (p.left ? -cells : cells)
-    if (end === "gnd" || end === "vcc") {
-      const x = out(3)
-      b.wire(u, pin, end === "gnd" ? ground(x, p.y) : rail(x, p.y), end === "gnd" ? "GND" : "V")
-    } else if ("volts" in end) {
-      const s = b.place("dc-source", out(4) - 1, p.y, { value: `${end.volts} V`, rint: "0.01 Ω", imax: "3 A" })
-      b.wire(u, pin, s, "+")
-      ground(out(4), p.y + 4)
-    } else {
-      const r = b.place("resistor", p.left ? out(7) : out(3), p.y - 1, { value: `${end.ohms} Ω` })
-      b.wire(u, pin, r, p.left ? "2" : "1")
-      const x = out(7)
-      if (end.to === "gnd") ground(x, p.y)
-      else rail(x, p.y)
-    }
-  }
-  const loop = new SimLoop()
-  loop.setDoc(b.doc)
-  loop.setParts(b.doc.parts)
-  loop.setLogic(true)
-  loop.setRunning(true)
-  let clock = 0
-  loop.advance(clock)
-  const run = (ms: number) => {
-    const end = clock + ms
-    while (clock < end) loop.advance((clock = Math.min(end, clock + 5)))
-    return loop.snapshot()!
-  }
-  const s = run(10)
-  return {
-    u,
-    run,
-    s,
-    v: (pin: string) => s.pinVoltage[pinKey(u.id, pin)],
-    i: (pin: string) => s.pinCurrent[pinKey(u.id, pin)],
-    chip: () => s.digital[u.id] as TtlSnapshot,
-  }
-}
-
-const QUAD_IN = ["1A", "1B", "2A", "2B", "3A", "3B", "4A", "4B"]
-const all = (pins: readonly string[], end: End) => Object.fromEntries(pins.map((p) => [p, end]))
-
-describe("74LS pins on the bench", () => {
-  it("lets an open input float near 1.2 V and reads it high", () => {
-    const b = bench("74ls00", { "1A": { ohms: 1e9, to: "gnd" }, "1Y": { ohms: 4700, to: "vcc" } })
-    expect(b.v("1A")).toBeGreaterThan(1.15)
-    expect(b.v("1A")).toBeLessThan(1.35)
-    expect(b.v("1Y"), "NAND of two highs").toBeLessThan(0.2)
-  })
-
-  it("switches at about 1.1 V: 1.2 V reads high, 0.9 V low", () => {
-    expect(bench("74ls04", { "1A": { volts: 1.2 }, "1Y": { ohms: 4700, to: "vcc" } }).v("1Y")).toBeLessThan(0.2)
-    expect(bench("74ls04", { "1A": { volts: 0.9 }, "1Y": { ohms: 10e3, to: "gnd" } }).v("1Y")).toBeGreaterThan(3)
-  })
-
-  it("pulls an input low only through a small resistor, sourcing no more than IIL", () => {
-    expect(bench("74ls04", { "1A": { ohms: 1000, to: "gnd" }, "1Y": { ohms: 10e3, to: "gnd" } }).v("1Y"), "1 kΩ: low").toBeGreaterThan(3)
-    expect(bench("74ls04", { "1A": { ohms: 100e3, to: "gnd" }, "1Y": { ohms: 4700, to: "vcc" } }).v("1Y"), "100 kΩ: still high").toBeLessThan(0.2)
-    // IIL maximum per input (each sheet's electrical characteristics).
-    const iil: [string, string, number][] = [
-      ["74ls00", "1A", 0.4e-3],
-      ["74ls04", "1A", 0.4e-3],
-      ["74ls08", "1A", 0.4e-3],
-      ["74ls32", "1A", 0.4e-3],
-      ["74ls86", "1A", 0.8e-3],
-      ["74ls74", "1D", 0.4e-3],
-      ["74ls74", "1CLK", 0.4e-3],
-      ["74ls74", "1PRE", 0.8e-3],
-      ["74ls76", "1J", 0.4e-3],
-      ["74ls76", "1CLK", 0.8e-3],
-      ["74ls90", "CKA", 2.4e-3],
-      ["74ls90", "CKB", 3.2e-3],
-      ["74ls90", "R01", 0.4e-3],
-      ["74ls93", "CKB", 1.6e-3],
-      ["74ls47", "A", 0.4e-3],
-      ["74ls47", "BIRBO", 1.2e-3],
-    ]
-    for (const [def, pin, max] of iil) {
-      const amps = -bench(def, { [pin]: "gnd" }).i(pin)
-      expect.soft(amps, `${def} ${pin}`).toBeGreaterThan(max / 4)
-      expect.soft(amps, `${def} ${pin}`).toBeLessThanOrEqual(max)
-    }
-  })
-
-  it("drives about 3.4 V at 0.4 mA and 0.35 V sinking 8 mA", () => {
-    const hi = bench("74ls00", { ...all(QUAD_IN, "gnd"), "1Y": { ohms: 8500, to: "gnd" } })
-    expect(-hi.i("1Y")).toBeCloseTo(0.4e-3, 4)
-    expect(hi.v("1Y")).toBeGreaterThan(3.3)
-    expect(hi.v("1Y")).toBeLessThan(3.6)
-    const lo = bench("74ls00", { "1Y": { ohms: 580, to: "vcc" } })
-    expect(lo.i("1Y")).toBeCloseTo(8e-3, 3)
-    expect(lo.v("1Y")).toBeGreaterThan(0.3)
-    expect(lo.v("1Y")).toBeLessThan(0.4)
-  })
-
-  it("sources about 33 mA into a short, from 3.5 V behind 100 Ω (SDYA009C Table 2), and survives it", () => {
-    const b = bench("74ls04", { ...all(["1A"], "gnd"), "1Y": "gnd" })
-    expect(-b.i("1Y")).toBeGreaterThan(30e-3)
-    expect(-b.i("1Y")).toBeLessThan(36e-3)
-    expect(b.run(1500).damage[b.u.id]).toBeUndefined()
-  })
-
-  it("burns an output that sinks more than 100 mA for a second, driven low into the supply", () => {
-    const b = bench("74ls04", { "1Y": "vcc" })
-    expect(b.i("1Y")).toBeGreaterThan(0.1)
-    const s = b.run(2500)
-    expect(s.damage[b.u.id]).toBeDefined()
-  })
-
-  it("warns when an output sources past 0.4 mA or sinks past 8 mA, and not within them", () => {
-    const sourcing = bench("74ls04", { "1A": "gnd", "1Y": { ohms: 1000, to: "gnd" } })
-    expect(sourcing.chip().warnings.join(" ")).toMatch(/1Y sources about 3(\.\d+)? mA, over the 400 .A a TTL output is rated to source/)
-    const sinking = bench("74ls04", { "1A": "vcc", "1Y": { ohms: 220, to: "vcc" } })
-    expect(sinking.chip().warnings.join(" ")).toMatch(/1Y sinks about 1\d(\.\d+)? mA, over its 8 mA rating/)
-    expect(bench("74ls04", { "1A": "vcc", "1Y": { ohms: 680, to: "vcc" } }).chip().warnings, "7 mA into a low output").toEqual([])
-    expect(bench("74ls04", { "1A": "gnd", "1Y": { ohms: 10e3, to: "gnd" } }).chip().warnings, "0.35 mA out of a high one").toEqual([])
-  })
-
-  it("draws its typical supply current under the sheet's conditions", () => {
-    // [part, inputs tied as the sheet's ICC note says, typical ICC]
-    const cases: [string, Record<string, End>, number][] = [
-      ["74ls00", all(QUAD_IN, "vcc"), 2.4e-3],
-      ["74ls04", all(["1A", "2A", "3A", "4A", "5A", "6A"], "vcc"), 3.6e-3],
-      ["74ls08", all(QUAD_IN, "vcc"), 2.4e-3],
-      ["74ls08", all(QUAD_IN, "gnd"), 4.4e-3],
-      ["74ls32", { ...all(["1A", "2A", "3A", "4A"], "vcc"), ...all(["1B", "2B", "3B", "4B"], "gnd") }, 3.1e-3],
-      ["74ls32", all(QUAD_IN, "gnd"), 4.9e-3],
-      ["74ls86", all(QUAD_IN, "gnd"), 6.1e-3],
-      ["74ls74", all(["1CLK", "2CLK"], "gnd"), 4e-3],
-      ["74ls76", all(["1CLK", "2CLK"], "gnd"), 4e-3],
-      ["74ls90", all(["CKA", "CKB", "R01", "R02", "R91", "R92"], "gnd"), 9e-3],
-      ["74ls93", all(["CKA", "CKB", "R01", "R02"], "gnd"), 9e-3],
-      ["74ls47", all(["A", "B", "C", "D", "LT", "RBI", "BIRBO"], "vcc"), 7e-3],
-    ]
-    for (const [def, ends, typ] of cases) expect.soft(bench(def, ends).i("VCC") / typ, `${def} ${JSON.stringify(Object.values(ends)[0])}`).toBeCloseTo(1, 1)
-    // Where the pin models alone draw more than the typical ICCH, it stays under the maximum.
-    expect(bench("74ls00", all(QUAD_IN, "gnd")).i("VCC")).toBeLessThan(1.6e-3)
-    expect(bench("74ls04", all(["1A", "2A", "3A", "4A", "5A", "6A"], "gnd")).i("VCC")).toBeLessThan(2.4e-3)
-  })
-
-  it("works from about 3.5 V and warns below 4.75 V", () => {
-    const b = bench("74ls00", { "1Y": { ohms: 4700, to: "vcc" } }, 3.7)
-    expect(b.chip().powered).toBe(true)
-    expect(b.v("1Y")).toBeLessThan(0.2)
-    expect(b.chip().warnings.join(" ")).toMatch(/below the 4\.75 V minimum/)
-    expect(bench("74ls00", {}, 3.2).chip().powered).toBe(false)
-  })
-
-  it("dies above 7 V on VCC, an input above 7 V, and a counter's clock above 5.5 V", () => {
-    const supply = bench("74ls00", {}, 7.5)
-    expect(supply.s.damage[supply.u.id]?.fail).toBe("short")
-    expect(bench("74ls00", { "1A": { volts: 6.5 } }).s.damage).toEqual({})
-    expect(bench("74ls00", { "1A": { volts: 7.5 } }).s.damage[bench("74ls00", {}).u.id]).toBeUndefined()
-    const input = bench("74ls00", { "1A": { volts: 7.5 } })
-    expect(input.s.damage[input.u.id]).toBeDefined()
-    const clock = bench("74ls90", { CKA: { volts: 6 } })
-    expect(clock.s.damage[clock.u.id]).toBeDefined()
-    expect(bench("74ls90", { R01: { volts: 6 } }).s.damage).toEqual({})
-  })
-
-  it("sinks a segment at about 0.35 V and 24 mA, and warns past that", () => {
-    const zero = all(["A", "B", "C", "D"], "gnd")
-    const rated = bench("74ls47", { ...zero, a: { ohms: 193, to: "vcc" } })
-    expect(rated.i("a")).toBeCloseTo(24e-3, 3)
-    expect(rated.v("a")).toBeGreaterThan(0.3)
-    expect(rated.v("a")).toBeLessThan(0.4)
-    expect(bench("74ls47", { ...zero, a: { ohms: 330, to: "vcc" } }).chip().warnings).toEqual([])
-    const over = bench("74ls47", { ...zero, a: { ohms: 100, to: "vcc" } })
-    expect(over.chip().warnings.join(" ")).toMatch(/segment a sinks about 4\d(\.\d+)? mA, over its 24 mA rating/)
-  })
-})
-
-describe("the 74LS47's ripple blanking on the bench", () => {
-  it("blanks a 0 with RBI low and pulls RBO low, then lets RBO go and shows a 1", () => {
-    const b = builder(GRID)
-    const u = b.place("74ls47", 20, 10)
-    const at = Object.fromEntries(getDef("74ls47")!.pins.map((p) => [p.id, { x: 20 + p.x, y: 10 + p.y }]))
-    const ground = (x: number, y: number) => b.place("ground", x - 1, y)
-    const rail = (x: number, y: number) => b.place("supply", x - 1, y - 2, { value: "+5V", voltage: "5 V" })
-    b.wire(u, "VCC", rail(at.VCC.x, at.VCC.y - 2), "V")
-    ground(at.GND.x, at.GND.y)
-    for (const pin of ["B", "C", "D", "RBI"]) b.wire(u, pin, ground(at[pin].x - 3, at[pin].y), "GND")
-    const a = b.place("logic-state", at.A.x - 7, at.A.y - 1, { vdd: "5 V" })
-    b.wire(a, "OUT", u, "A")
-    const r = b.place("resistor", at.b.x + 3, at.b.y - 1, { value: "470 Ω" })
-    b.wire(u, "b", r, "1")
-    b.wire(r, "2", rail(at.b.x + 7, at.b.y), "V")
-    const loop = new SimLoop()
-    loop.setDoc(b.doc)
-    const set = (on: boolean) => loop.setParts({ ...b.doc.parts, [partKey(a.id, "S")]: { on } })
-    set(false)
-    loop.setLogic(true)
-    loop.setRunning(true)
-    const run = runner(loop)
-    let s = run(100 * US)
-    const chip = () => s.digital[u.id] as TtlSnapshot
-    expect(chip().state.find((x) => x.label === "Shows")?.value).toBe("blank (zero blanked, RBO low)")
-    expect(s.pinVoltage[pinKey(u.id, "BIRBO")], "RBO low").toBeLessThan(0.5)
-    expect(Math.abs(s.pinCurrent[pinKey(u.id, "b")]), "segment b off").toBeLessThan(1e-4)
-    set(true)
-    s = run(300 * US)
-    expect(chip().state.find((x) => x.label === "Shows")?.value).toBe("1")
-    expect(s.pinVoltage[pinKey(u.id, "BIRBO")], "RBO let go, pulled up inside").toBeGreaterThan(3.5)
-    expect(s.pinCurrent[pinKey(u.id, "b")], "segment b sinking").toBeGreaterThan(5e-3)
-  })
-})
-
-describe("a 74LS90 counting into a 74LS47 and a common-anode display", () => {
-  function counter(edges: number) {
-    const b = builder(GRID)
-    const src = b.place("dc-source", 0, 0, { value: "5 V", rint: "0.01 Ω", imax: "3 A" })
-    const gnd = b.place("ground", 4, 60)
-    b.wire(src, "-", gnd, "GND")
-    const clock = b.place("pulse-source", 0, 20, { high: "5 V", low: "0 V", freq: "10 kHz", duty: "50", delay: "100 us", rint: "25 Ω" })
-    const reset = b.place("pulse-source", 0, 40, { high: "5 V", low: "0 V", freq: "1 Hz", width: "50 us", rint: "25 Ω" })
-    const cnt = b.place("74ls90", 20, 0)
-    const dec = b.place("74ls47", 40, 0)
-    const ds = b.place("seven-segment-ca", 80, 0)
-    const power = (u: PlacedObject) => {
-      b.wire(src, "+", u, "VCC")
-      b.wire(u, "GND", gnd, "GND")
-    }
-    power(cnt)
-    power(dec)
-    b.wire(clock, "+", cnt, "CKA")
-    b.wire(clock, "-", gnd, "GND")
-    b.wire(reset, "+", cnt, "R01")
-    b.wire(reset, "+", cnt, "R02")
-    b.wire(reset, "-", gnd, "GND")
-    b.wire(cnt, "R91", gnd, "GND")
-    b.wire(cnt, "R92", gnd, "GND")
-    b.wire(cnt, "QA", cnt, "CKB")
-    for (const [q, d] of [["QA", "A"], ["QB", "B"], ["QC", "C"], ["QD", "D"]]) b.wire(cnt, q, dec, d)
-    b.wire(src, "+", dec, "LT")
-    b.wire(src, "+", dec, "RBI")
-    for (const [k, s] of SEGMENTS.entries()) {
-      const r = b.place("resistor", 60, 2 + 4 * k, { value: "330 Ω" })
-      b.wire(dec, s, r, "1")
-      b.wire(r, "2", ds, s)
-    }
-    b.wire(src, "+", ds, "COM3")
-    const loop = new SimLoop()
-    loop.setDoc(b.doc)
-    loop.setParts(b.doc.parts)
-    loop.setLogic(true)
-    loop.setRunning(true)
-    // The clock's falling edges come at 150 µs, 250 µs…: stop 30 µs past the last one to count.
-    const s = runTo(loop, (50 + 100 * edges + 30) * US)
-    // A segment is lit when its LED carries current (the display's own brightness is the eye's slow average).
-    const lit = SEGMENTS.filter((seg) => Math.abs(s.pinCurrent[pinKey(ds.id, seg)] ?? 0) > 5e-3).join("")
-    return { s, lit, count: (s.digital[cnt.id] as TtlSnapshot).state[0]?.value, damage: s.damage }
-  }
-
-  it("shows the count: seven edges after the reset it reads 7, twelve edges 2", () => {
-    const seven = counter(7)
-    expect(seven.count).toMatch(/= 7$/)
-    expect(seven.lit).toBe("abc")
-    expect(seven.damage).toEqual({})
-    const twelve = counter(12)
-    expect(twelve.count).toMatch(/= 2$/)
-    expect(twelve.lit).toBe("abdeg")
-  })
-})
-
-describe("a race between two paths, chip to chip", () => {
-  /**
-   * A rising A reaches one input of a gate at once and the other through inverters. NAND(A, A
-   * through three inverters) drops for the chain's 28 ns: a hazard the gate passes. OR(A, A
-   * through one inverter) would drop for the inverter's 9 ns, shorter than the OR's 14 ns: the
-   * gate never moves.
-   */
-  function race() {
-    const b = builder(GRID)
-    const src = b.place("dc-source", 0, 0, { value: "5 V", rint: "0.01 Ω", imax: "3 A" })
-    const gnd = b.place("ground", 4, 60)
-    const inv = b.place("74ls04", 20, 0)
-    const nand = b.place("74ls00", 40, 0)
-    const or = b.place("74ls32", 60, 0)
-    const a = b.place("pulse-source", 0, 20, { high: "5 V", low: "0 V", freq: "10 kHz", duty: "50", rint: "25 Ω" })
-    b.wire(src, "-", gnd, "GND")
-    for (const u of [inv, nand, or]) {
-      b.wire(src, "+", u, "VCC")
-      b.wire(u, "GND", gnd, "GND")
-    }
-    b.wire(a, "-", gnd, "GND")
-    b.wire(a, "+", inv, "1A")
-    b.wire(inv, "1Y", inv, "2A")
-    b.wire(inv, "2Y", inv, "3A")
-    b.wire(a, "+", nand, "1A")
-    b.wire(inv, "3Y", nand, "1B")
-    b.wire(a, "+", or, "1A")
-    b.wire(inv, "1Y", or, "1B")
-    for (const [u, pin] of [[nand, "1Y"], [or, "1Y"]] as const) {
-      const r = b.place("resistor", 80, u === nand ? 0 : 6, { value: "10 kΩ" })
-      b.wire(u, pin, r, "1")
-      b.wire(r, "2", gnd, "GND")
-    }
-    const loop = new SimLoop()
-    loop.setDoc(b.doc)
-    loop.setParts(b.doc.parts)
-    loop.setProbes([
-      { id: "nand", a: pinKey(nand.id, "1Y"), b: null },
-      { id: "or", a: pinKey(or.id, "1Y"), b: null },
-    ])
-    loop.setLogic(true)
-    loop.setRunning(true)
-    const store = new LogicStore()
+describe("74LS chips wired together", () => {
+  function runner(loop: SimLoop) {
     let clock = 0
     loop.advance(0)
-    while (clock < 0.35) {
-      loop.advance((clock += 0.01))
-      const s = loop.snapshot()!
+    return (untilSeconds: number) => {
+      for (;;) {
+        loop.advance((clock += 0.02))
+        const s = loop.snapshot()!
+        if (s.time >= untilSeconds) return s
+      }
+    }
+  }
+  type Snap = ReturnType<ReturnType<typeof runner>>
+  const chipIn = (s: Snap, o: PlacedObject) => s.digital[o.id] as TtlSnapshot
+  const started = (doc: Parameters<SimLoop["setDoc"]>[0], mode: "fixed" | "adaptive" = "fixed") => {
+    const loop = new SimLoop()
+    loop.setTiming({ mode, precision: 1 })
+    loop.setDoc(doc)
+    loop.setParts(doc.parts)
+    loop.setLogic(true)
+    loop.setRunning(true)
+    return loop
+  }
+  const powered = (b: ReturnType<typeof builder>, ...chips: PlacedObject[]) => {
+    for (const u of chips) {
+      const at = (id: string) => getDef(u.def)!.pins.find((p) => p.id === id)!
+      b.place("supply", u.x / GRID + at("VCC").x - 1, u.y / GRID + at("VCC").y - 2, { value: "+5V", voltage: "5 V" })
+      b.place("ground", u.x / GRID + at("GND").x - 1, u.y / GRID + at("GND").y)
+    }
+  }
+
+  it("a NAND passes the 28 ns hazard of three inverters, an OR swallows the 9 ns one of a single inverter", () => {
+    const b = builder(GRID)
+    const [inv, nand, or] = [b.place("74ls04", 20, 0), b.place("74ls00", 50, 0), b.place("74ls32", 80, 0)]
+    powered(b, inv, nand, or)
+    const a = b.place("pulse-source", 0, 20, { high: "5 V", low: "0 V", freq: "10 kHz", duty: "50", rint: "25 Ω" })
+    b.wire(a, "-", b.place("ground", 0, 26), "GND")
+    for (const [u, p, v, q] of [[a, "+", inv, "1A"], [inv, "1Y", inv, "2A"], [inv, "2Y", inv, "3A"], [a, "+", nand, "1A"], [inv, "3Y", nand, "1B"], [a, "+", or, "1A"], [inv, "1Y", or, "1B"]] as const) b.wire(u, p, v, q)
+    const loop = started(b.doc)
+    loop.setProbes([nand, or].map((u) => ({ id: u.id, a: pinKey(u.id, "1Y"), b: null })))
+    const store = new LogicStore()
+    const run = runner(loop)
+    for (let t = 0; t < 350 * US; ) {
+      const s = run(t + 10 * US)
+      t = s.time
       if (s.logic) store.push(s.logic, s.traceProbes)
     }
-    /** Low pulses, once the chips have settled after power-up: from each fall to the rise after it. */
-    const lows = (id: string) => {
-      const e = store.edges(id)
+    const lowPulses = (u: PlacedObject) => {
+      const e = store.edges(u.id)
       const out: number[] = []
       if (e) for (let i = 1; i + 1 < e.count; i++) if (e.times[i] > 50 * US && e.levels[i - 1] && !e.levels[i]) out.push(e.times[i + 1] - e.times[i])
       return out
     }
-    return { nand: lows("nand"), or: lows("or") }
-  }
-
-  it("passes the NAND's 28 ns hazard and swallows the OR's 9 ns one", () => {
-    const r = race()
-    expect(r.nand.length, "one hazard per rising edge of A").toBeGreaterThanOrEqual(3)
-    for (const w of r.nand) expect(w / NS).toBeCloseTo(28, 6)
-    expect(r.or, "the OR's output never drops").toEqual([])
+    const threeInverters = 10 + 9 + 10
+    const nandRises = 9
+    const nandFalls = 10
+    expect(lowPulses(nand).length, "one per rising edge of A").toBeGreaterThanOrEqual(3)
+    const spreadOfFiveDelays = 0.25
+    for (const w of lowPulses(nand)) expect(w / NS).toBeNear(threeInverters + nandRises - nandFalls, spreadOfFiveDelays)
+    expect(lowPulses(or)).toEqual([])
   })
-})
 
-describe("an SR latch of two 74LS00 gates", () => {
-  // The latch lab: /S and /R from switches, each NAND's output into the other's second input.
-  // With both inputs high it holds, and at power-up it must fall into one state, not toggle in step.
-  it.each(["fixed", "adaptive"] as const)("powers up into one state, then sets, resets and holds, under %s timing", (mode) => {
+  it.each(["fixed", "adaptive"] as const)("an SR latch of two 74LS00 gates powers up into one state, then sets, resets and holds, under %s timing", (mode) => {
     const b = builder(GRID)
-    const u = b.place("74ls00", 30, 10, { ref: "U1" })
-    b.place("supply", 34, 9, { value: "+5V", voltage: "5 V" })
-    b.place("ground", 34, 27)
-    const s = b.place("logic-state", 20, 11, { vdd: "5 V", ref: "S" })
-    const r = b.place("logic-state", 20, 17, { vdd: "5 V", ref: "R" })
+    const u = b.place("74ls00", 30, 10)
+    powered(b, u)
+    const [s, r] = [b.place("logic-state", 20, 11, { vdd: "5 V" }), b.place("logic-state", 20, 17, { vdd: "5 V" })]
     b.wire(s, "OUT", u, "1A")
     b.wire(r, "OUT", u, "2B")
     b.wire(u, "1Y", u, "2A", [[41, 13], [41, 21], [27, 21], [27, 16]])
     b.wire(u, "2Y", u, "1B", [[44, 17], [44, 8], [29, 8], [29, 14]])
-    const nets = pinPartition(b.doc).map((n) => n.filter((p) => /^(U1|S|R)\./.test(p)).sort().join(" ")).filter((n) => n.includes("U1.")).sort()
-    expect(nets).toEqual(["R.OUT U1.2B", "S.OUT U1.1A", "U1.1B U1.2Y", "U1.1Y U1.2A", "U1.GND", "U1.VCC"])
-
-    const loop = new SimLoop()
-    loop.setTiming({ mode, precision: 1 })
-    loop.setDoc(b.doc)
+    for (const pin of ["1Y", "2Y"] as const) b.wire(u, pin, b.place("resistor", 50, pin === "1Y" ? 12 : 16, { value: "100 kΩ" }), "1")
+    const loop = started(b.doc, mode)
     const inputs = (sLow: boolean, rLow: boolean) => loop.setParts({ ...b.doc.parts, [partKey(s.id, "S")]: { on: !sLow }, [partKey(r.id, "S")]: { on: !rLow } })
     inputs(false, false)
-    loop.setProbes([
-      { id: "Q", a: pinKey(u.id, "1Y"), b: null },
-      { id: "QN", a: pinKey(u.id, "2Y"), b: null },
-    ])
-    loop.setLogic(true)
-    loop.setRunning(true)
+    loop.setProbes([{ id: "Q", a: pinKey(u.id, "1Y"), b: null }, { id: "QN", a: pinKey(u.id, "2Y"), b: null }])
     const store = new LogicStore()
-    let clock = 0
+    const advance = runner(loop)
     let from = 0
-    loop.advance(0)
-    /** Runs to `until`: Q and /Q as levels (null between them), and each one's edges since the last run. */
     const run = (until: number) => {
-      let snap = loop.snapshot()!
-      while (snap.time < until) {
-        loop.advance((clock += 0.02))
-        snap = loop.snapshot()!
+      let snap: Snap
+      do {
+        snap = advance(0)
         if (snap.logic) store.push(snap.logic, snap.traceProbes)
-      }
-      const level = (pin: string) => {
-        const v = snap.pinVoltage[pinKey(u.id, pin)]
-        return v > 3 ? true : v < 0.4 ? false : null
-      }
-      const edges = (id: string) => {
+      } while (snap.time < until)
+      const level = (pin: string) => (snap.pinVoltage[pinKey(u.id, pin)] > 3 ? true : snap.pinVoltage[pinKey(u.id, pin)] < 0.4 ? false : null)
+      let edges = 0
+      for (const id of ["Q", "QN"]) {
         const e = store.edges(id)
-        let n = 0
-        if (e) for (let i = 0; i < e.count; i++) if (e.times[i] > from && e.times[i] <= snap.time) n++
-        return n
+        if (e) for (let i = 0; i < e.count; i++) if (e.times[i] > from && e.times[i] <= snap.time) edges++
       }
-      const out = { q: level("1Y"), qn: level("2Y"), edges: edges("Q") + edges("QN"), warnings: (snap.digital[u.id] as TtlSnapshot).warnings }
       from = snap.time
-      return out
+      return { q: level("1Y"), qn: level("2Y"), edges, warnings: chipIn(snap, u).warnings }
     }
-
     const up = run(200 * US)
     expect(up.q, "Q settles high or low").not.toBeNull()
-    expect(up.qn, "/Q is Q's complement").toBe(!up.q)
+    expect(up.qn).toBe(!up.q)
     expect(up.edges, "a few edges as it powers up, not a 50 MHz ring").toBeLessThanOrEqual(6)
     expect(run(400 * US)).toEqual({ q: up.q, qn: up.qn, edges: 0, warnings: [] })
     inputs(true, false)
@@ -936,169 +630,122 @@ describe("an SR latch of two 74LS00 gates", () => {
     inputs(false, false)
     expect(run(1000 * US), "holds reset").toEqual({ q: false, qn: true, edges: 0, warnings: [] })
   })
-})
 
-describe("the TTL decade counter example", () => {
-  it("shows its count on the display, and RESET clears it", () => {
-    const doc = ttlCounter.build(GRID)
-    const find = (def: string) => doc.objects.find((o) => o.def === def)!
-    const clock = find("pulse-source")
-    // Its 2 Hz, sped up to 10 kHz so a millisecond shows ten counts.
-    clock.props = { ...clock.props, freq: "10 kHz" }
-    const reset = find("logic-state")
-    const counter = find("74ls90")
-    const display = find("seven-segment-ca")
-    const loop = new SimLoop()
-    loop.setDoc(doc)
-    const flip = (on: boolean) => loop.setParts({ ...doc.parts, [partKey(reset.id, "S")]: { on } })
-    flip(true)
-    loop.setLogic(true)
-    loop.setRunning(true)
+  const atRest = (loop: SimLoop, chip: PlacedObject, pins: string[], from: number, until: number) => {
+    loop.setProbes(pins.map((pin) => ({ id: pin, a: pinKey(chip.id, pin), b: null })))
+    const store = new LogicStore()
     const run = runner(loop)
-    const count = (s: ReturnType<typeof run>) => (s.digital[counter.id] as TtlSnapshot).state[0].value
-    const lit = (s: ReturnType<typeof run>) => SEGMENTS.filter((seg) => Math.abs(s.pinCurrent[pinKey(display.id, seg)] ?? 0) > 3e-3).join("")
-    // The clock falls at 50 µs, 150 µs, 250 µs…: RESET holds the first, then lets go well before the next.
-    let s = run(100 * US)
-    expect(count(s)).toMatch(/^0000 = 0 \(held at 0/)
-    expect(lit(s)).toBe("abcdef")
-    flip(false)
-    s = run(380 * US)
-    expect(count(s)).toBe("0011 = 3")
-    expect(lit(s)).toBe("abcdg")
-    expect(s.damage).toEqual({})
-    expect((s.digital[counter.id] as TtlSnapshot).warnings).toEqual([])
-  })
-})
+    let s: Snap
+    do {
+      s = run(0)
+      if (s.logic) store.push(s.logic, s.traceProbes)
+    } while (s.time < until)
+    return pins.every((pin) => {
+      const e = store.edges(pin)!
+      return e.count === 0 || e.times[e.count - 1] < from
+    })
+  }
 
-describe("the TTL full adder example", () => {
-  it.each(["fixed", "adaptive"] as const)("shows A + B + CIN on its S and COUT LEDs for every input, under %s timing", (mode) => {
-    const doc = ttlFullAdder.build(GRID)
-    const byRef = (ref: string) => doc.objects.find((o) => o.props?.ref === ref)!
-    const [a, b, cin, sum, carry] = ["A", "B", "CIN", "S", "COUT"].map(byRef)
-    const chips = doc.objects.filter((o) => o.def.startsWith("74ls"))
-    expect(chips.map((o) => o.def).sort()).toEqual(["74ls04", "74ls08", "74ls32", "74ls86"])
-    const loop = new SimLoop()
-    loop.setTiming({ mode, precision: 1 })
-    loop.setDoc(doc)
-    const set = (bits: number) =>
-      loop.setParts({ ...doc.parts, [partKey(a.id, "S")]: { on: (bits & 4) > 0 }, [partKey(b.id, "S")]: { on: (bits & 2) > 0 }, [partKey(cin.id, "S")]: { on: (bits & 1) > 0 } })
-    set(0)
-    loop.setLogic(true)
-    loop.setRunning(true)
+  it("a ring of six inverters comes to rest after power-up, whichever chip it is", () => {
+    const n = 6
+    for (let k = 0; k < 6; k++) {
+      const b = builder(GRID)
+      const u = b.place("74ls04", 30, 10)
+      u.id = `U${k + 1}`
+      powered(b, u)
+      const at = (id: string) => getDef(u.def)!.pins.find((p) => p.id === id)!
+      for (let g = 1; g <= n; g++) {
+        const [from, to] = [at(`${g}Y`), at(`${(g % n) + 1}A`)]
+        const lane = 45 + g
+        b.wire(u, from.id, u, to.id, [[lane, 10 + from.y], [lane, 6 - g], [27 - g, 6 - g], [27 - g, 10 + to.y]])
+      }
+      expect(atRest(started(b.doc), u, Array.from({ length: n }, (_, g) => `${g + 1}Y`), 0.8e-3, 1e-3), u.id).toBe(true)
+    }
+  })
+
+  it("an SR latch of two 74LS00 gates takes one state when S and R are let go by one switch, whichever chip it is", () => {
+    for (let k = 0; k < 6; k++) {
+      const b = builder(GRID)
+      const u = b.place("74ls00", 30, 10)
+      u.id = `U${k + 1}`
+      powered(b, u)
+      const both = b.place("pulse-source", 14, 30, { high: "5 V", low: "0 V", freq: "1 Hz", width: "0.5 s", delay: "200 µs" })
+      b.wire(both, "-", b.place("ground", 14, 36), "GND")
+      b.wire(both, "+", u, "1A")
+      b.wire(both, "+", u, "2B")
+      b.wire(u, "1Y", u, "2A", [[41, 13], [41, 21], [27, 21], [27, 16]])
+      b.wire(u, "2Y", u, "1B", [[44, 17], [44, 8], [29, 8], [29, 14]])
+      const loop = started(b.doc)
+      expect(atRest(loop, u, ["1Y", "2Y"], 0.8e-3, 1e-3), u.id).toBe(true)
+      const { pinVoltage } = loop.snapshot()!
+      expect([pinVoltage[pinKey(u.id, "1Y")] > 2, pinVoltage[pinKey(u.id, "2Y")] > 2].sort(), "one high, one low").toEqual([false, true])
+    }
+  })
+
+  it("two 74LS47s blank a leading zero through RBO to RBI, and only a leading one (SDLS111 p2, p3)", () => {
+    const b = builder(GRID)
+    const [tens, units] = [b.place("74ls47", 40, 0), b.place("74ls47", 100, 0)]
+    powered(b, tens, units)
+    const switches = new Map<string, string>()
+    for (const [k, u] of [tens, units].entries()) {
+      for (const [j, pin] of ["A", "B", "C", "D"].entries()) {
+        const s = b.place("logic-state", 60 * k + 8 * j, 1 + 2 * j, { vdd: "5 V" })
+        switches.set(`${k}${j}`, partKey(s.id, "S"))
+        b.wire(s, "OUT", u, pin)
+      }
+      b.wire(u, "LT", b.place("supply", u.x / GRID - 8, 8, { value: "+5V", voltage: "5 V" }), "V")
+    }
+    b.wire(tens, "RBI", b.place("ground", tens.x / GRID - 6, 12), "GND")
+    b.wire(tens, "BIRBO", units, "RBI", [[38, 14], [38, 24], [92, 24], [92, 12]])
+    const loop = started(b.doc)
     const run = runner(loop)
     let t = 0
-    for (let bits = 0; bits < 8; bits++) {
-      set(bits)
+    const shows = (value: number) => {
+      const digits = [Math.floor(value / 10), value % 10]
+      loop.setParts({ ...b.doc.parts, ...Object.fromEntries([...switches].map(([key, part]) => [part, { on: ((digits[+key[0]] >> +key[1]) & 1) === 1 }])) })
       const s = run((t += 200 * US))
-      const total = (bits >> 2) + ((bits >> 1) & 1) + (bits & 1)
-      // Each LED sinks into its 74LS04 output: about 6 mA when lit, inside the output's 8 mA.
+      return [tens, units].map((u) => chipIn(s, u).state.find((row) => row.label === "Shows")!.value.replace(/^blank.*/, "blank")).join(" ")
+    }
+    expect([5, 50, 0, 7].map(shows)).toEqual(["blank 5", "5 0", "blank blank", "blank 7"])
+  })
+
+  it("the decade counter example shows 0 to 9 and over again, and RESET holds it at 0", () => {
+    const doc = ttlCounter.build(GRID)
+    const [clock, reset, counter, decoder, display] = ["pulse-source", "logic-state", "74ls90", "74ls47", "seven-segment-ca"].map((def) => doc.objects.find((o) => o.def === def)!)
+    clock.props = { ...clock.props, freq: "10 kHz" }
+    const loop = started(doc)
+    const flip = (on: boolean) => loop.setParts({ ...doc.parts, [partKey(reset.id, "S")]: { on } })
+    const run = runner(loop)
+    const lit = (s: Snap) => SEGMENTS.filter((seg) => Math.abs(s.pinCurrent[pinKey(display.id, seg)] ?? 0) > 3e-3).join("")
+    const glyphs = TTL_SHEETS["74ls47"].table.rows.slice(0, 10).map((row) => words(row).at(-1))
+    flip(true)
+    expect(lit(run(100 * US)), "the clock's first fall comes at 50 µs, under RESET").toBe(glyphs[0])
+    flip(false)
+    for (let n = 1; n <= 12; n++) {
+      const s = run((80 + 100 * n) * US)
+      expect.soft(lit(s), `after ${n} clocks`).toBe(glyphs[n % 10])
+      expect.soft([...chipIn(s, counter).warnings, ...chipIn(s, decoder).warnings]).toEqual([])
+      expect.soft(s.damage).toEqual({})
+    }
+  })
+
+  it.each(["fixed", "adaptive"] as const)("the full adder example shows A + B + CIN for every input, its LEDs inside a low output's 8 mA, under %s timing", (mode) => {
+    const doc = ttlFullAdder.build(GRID)
+    const [a, b, cin, sum, carry] = ["A", "B", "CIN", "S", "COUT"].map((ref) => doc.objects.find((o) => o.props?.ref === ref)!)
+    const chips = doc.objects.filter((o) => o.def.startsWith("74ls"))
+    const loop = started(doc, mode)
+    const run = runner(loop)
+    for (let bits = 0; bits < 8; bits++) {
+      loop.setParts({ ...doc.parts, ...Object.fromEntries([a, b, cin].map((o, k) => [partKey(o.id, "S"), { on: ((bits >> (2 - k)) & 1) === 1 }])) })
+      const s = run((bits + 1) * 200 * US)
+      const total = [...bits.toString(2)].filter((d) => d === "1").length
       for (const [led, on] of [[sum, total % 2 === 1], [carry, total >= 2]] as const) {
-        const amps = Math.abs(s.pinCurrent[pinKey(led.id, "1")] ?? 0)
-        if (on) expect(amps, `${led.props!.ref} at ${bits.toString(2).padStart(3, "0")}`).toBeGreaterThan(4e-3)
-        if (on) expect(amps).toBeLessThan(8e-3)
-        else expect(amps, `${led.props!.ref} at ${bits.toString(2).padStart(3, "0")}`).toBeLessThan(1e-4)
+        const ma = Math.abs(s.pinCurrent[pinKey(led.id, "1")]) * 1e3
+        expect.soft(ma, `${led.props!.ref} at ${bits.toString(2).padStart(3, "0")}`).toBeGreaterThanOrEqual(on ? 4 : 0)
+        expect.soft(ma, `${led.props!.ref} at ${bits.toString(2).padStart(3, "0")}`).toBeLessThan(on ? 8 : 0.1)
       }
-      expect(s.damage).toEqual({})
-      for (const chip of chips) expect((s.digital[chip.id] as TtlSnapshot).warnings, chip.def).toEqual([])
+      expect.soft(s.damage).toEqual({})
+      for (const chip of chips) expect.soft(chipIn(s, chip).warnings, chip.def).toEqual([])
     }
-  })
-})
-
-/**
- * A chip with pulse sources on some inputs, each from below on its pin's own row, and a 10 kΩ load
- * on each output watched; the rest open. Its nets are checked first: no wire runs through a pin.
- */
-function timingRig(def: string, timing: TimingSettings, drive: Record<string, Record<string, string>>, watch: string[]) {
-  const b = builder(GRID)
-  const X = 40
-  const Y = 10
-  const u = b.place(def, X, Y)
-  const pins = getDef(def)!.pins
-  const at = Object.fromEntries(pins.map((p) => [p.id, { x: X + p.x, y: Y + p.y }]))
-  const below = Math.max(...pins.map((p) => p.y)) + Y + 4
-  b.place("supply", at.VCC.x - 1, at.VCC.y - 2, { value: "+5V", voltage: "5 V" })
-  b.place("ground", at.GND.x - 1, at.GND.y)
-  for (const [k, [pin, props]] of Object.entries(drive).entries()) {
-    const x = X - 12 - 4 * k
-    const src = b.place("pulse-source", x, below, { high: "5 V", low: "0 V", rint: "25 Ω", ...props })
-    b.wire(src, "+", u, pin, [[x + 1, at[pin].y]])
-    b.place("ground", x, below + 4)
-  }
-  for (const pin of watch) {
-    const r = b.place("resistor", at[pin].x + 3, at[pin].y - 1, { value: "10 kΩ" })
-    b.wire(u, pin, r, "1")
-    b.wire(r, "2", b.place("ground", at[pin].x + 8, at[pin].y), "GND")
-  }
-  for (const net of pinPartition(b.doc)) expect(net.filter((n) => n.startsWith("U1.")).length, net.join(" ")).toBeLessThanOrEqual(1)
-  const loop = new SimLoop()
-  loop.setTiming(timing)
-  loop.setDoc(b.doc)
-  loop.setParts(b.doc.parts)
-  loop.setProbes(watch.map((pin) => ({ id: pin, a: pinKey(u.id, pin), b: null })))
-  loop.setLogic(true)
-  loop.setRunning(true)
-  const store = new LogicStore()
-  let clock = 0
-  loop.advance(0)
-  const run = (seconds: number) => {
-    let s = loop.snapshot()!
-    while (s.time < seconds) {
-      loop.advance((clock += 0.02))
-      s = loop.snapshot()!
-      if (s.logic) store.push(s.logic, s.traceProbes)
-    }
-    return s
-  }
-  /** The edges `pin` made after `from`: [level, time] in the order they came. */
-  const edges = (pin: string, from: number) => {
-    const e = store.edges(pin)
-    const out: [boolean, number][] = []
-    if (e) for (let i = 0; i < e.count; i++) if (e.times[i] > from) out.push([e.levels[i] > 0, e.times[i]])
-    return out
-  }
-  return { u, run, edges }
-}
-
-describe("74LS parts under adaptive timing: a pulse source's edges at their own time", () => {
-  const ADAPTIVE: TimingSettings = { mode: "adaptive", precision: 1 }
-  const near = (t: number, want: number) => Math.abs(t - want) < 0.1 * NS
-
-  it("swallows a 5 ns pulse into a 74LS04 (shorter than its 10 ns delay) and passes a 50 ns one, edges in order", () => {
-    const short = timingRig("74ls04", ADAPTIVE, { "1A": { freq: "100 kHz", width: "5 ns" } }, ["1Y"])
-    short.run(45 * US)
-    expect(short.edges("1Y", 5 * US)).toEqual([])
-    const long = timingRig("74ls04", ADAPTIVE, { "1A": { freq: "100 kHz", width: "50 ns" } }, ["1Y"])
-    long.run(45 * US)
-    // The first four pulses after power-up (a tick may run past the 45 µs asked).
-    const e = long.edges("1Y", 5 * US).slice(0, 8)
-    expect(e.map(([level]) => level)).toEqual([false, true, false, true, false, true, false, true])
-    // Each pulse comes out 10 ns after it starts (tPHL) and ends 9 ns after it does (tPLH).
-    for (let k = 0; k < 4; k++) {
-      expect(near(e[2 * k][1], (10 + 10 * k) * US + 10 * NS), `fall ${k}: ${e[2 * k][1]}`).toBe(true)
-      expect(near(e[2 * k + 1][1], (10 + 10 * k) * US + 59 * NS), `rise ${k}: ${e[2 * k + 1][1]}`).toBe(true)
-    }
-  })
-
-  it("clocks a 74LS74 on D set 4 µs before the edge (inside one 20 µs step), with no set-up warning", () => {
-    // D: high 101–201 µs, low to 301, high to 401. CLK rises at 105, 205, 305 and 405 µs.
-    const rig = timingRig(
-      "74ls74",
-      ADAPTIVE,
-      { "1D": { freq: "5 kHz", duty: "50", delay: "101 us" }, "1CLK": { freq: "10 kHz", duty: "50", delay: "105 us" } },
-      ["1Q"],
-    )
-    // 1Q after each edge (1PRE and 1CLR open, so high).
-    const q: string[] = []
-    for (const t of [110, 210, 310, 410]) {
-      const chip = rig.run(t * US).digital[rig.u.id] as TtlSnapshot
-      q.push(chip.state[0].value)
-      expect(chip.warnings.filter((w) => /needs|changed on/.test(w))).toEqual([])
-    }
-    expect(q).toEqual(["1", "0", "1", "0"])
-    const e = rig.edges("1Q", 150 * US)
-    expect(e.map(([level]) => level)).toEqual([false, true, false])
-    expect(near(e[0][1], 205 * US + FLIP_FLOP_TIMING["74LS74"].fall)).toBe(true)
-    expect(near(e[1][1], 305 * US + FLIP_FLOP_TIMING["74LS74"].rise)).toBe(true)
-    expect(near(e[2][1], 405 * US + FLIP_FLOP_TIMING["74LS74"].fall)).toBe(true)
   })
 })
