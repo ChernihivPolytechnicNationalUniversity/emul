@@ -136,7 +136,9 @@ function pins(part: TtlPart, dip: string, height: number, list: Pin[], vcc: numb
   ]
 }
 
-const IN_NOTE = "LS-TTL input: reads high when left open, sources up to 0.4 mA pulled low"
+/** An input's IIL maximum, from its row of the sheet. */
+const sources = (ma: number) => `sources up to ${ma} mA pulled low`
+const inputNote = (ma: number) => `LS-TTL input: reads high when left open, ${sources(ma)}`
 const OUT_NOTE = "Totem-pole output, 8 mA sink, 0.4 mA source rated"
 
 // --- gates ----------------------------------------------------------------------------------
@@ -163,12 +165,13 @@ const DIP_QUAD = [[1, 2, 3], [4, 5, 6], [9, 10, 8], [12, 13, 11]] as const
 function quadGate({ id, shape, dip, description, keywords }: GateDef): ComponentDef {
   const part = GATE_IDS[id]
   const spec = GATE_SPECS[part]
+  const note = inputNote(shape === "xor" ? 0.8 : 0.4)
   const list: Pin[] = [1, 2, 3, 4].flatMap((g) => {
     const [ya, yy, yb] = quadRows(g - 1)
     const [a, b, y] = dip[g - 1]
     return [
-      { id: `${g}A`, y: ya, side: "left" as const, connectorPin: a, note: IN_NOTE },
-      { id: `${g}B`, y: yb, side: "left" as const, connectorPin: b, note: IN_NOTE },
+      { id: `${g}A`, y: ya, side: "left" as const, connectorPin: a, note },
+      { id: `${g}B`, y: yb, side: "left" as const, connectorPin: b, note },
       { id: `${g}Y`, y: yy, side: "right" as const, connectorPin: y, note: `${spec.name} of ${g}A and ${g}B. ${OUT_NOTE}` },
     ]
   })
@@ -196,7 +199,7 @@ const DIP_04 = [[1, 2], [3, 4], [5, 6], [9, 8], [11, 10], [13, 12]] as const
 
 export const ls04: ComponentDef = (() => {
   const list: Pin[] = HEX_ROWS.flatMap((y, k) => [
-    { id: `${k + 1}A`, y, side: "left" as const, connectorPin: DIP_04[k][0], note: IN_NOTE },
+    { id: `${k + 1}A`, y, side: "left" as const, connectorPin: DIP_04[k][0], note: inputNote(0.4) },
     { id: `${k + 1}Y`, y, side: "right" as const, connectorPin: DIP_04[k][1], note: `NOT ${k + 1}A. ${OUT_NOTE}` },
   ])
   const symbol = icSymbol({ width: W, height: HEX_H, title: "74LS04", subtitle: "hex NOT", pins: pins("74LS04", "PDIP-14", HEX_H, list, 14, 7) })
@@ -231,19 +234,20 @@ function flipFlop(part: "74ls74" | "74ls76"): ComponentDef {
   const at = (id: string) => dip[id]
   // Equivalent inputs: the 'LS74A's D 31 kΩ and CLK 18 kΩ, PRE and CLR two pull-ups each, near 8 kΩ together (SDLS119 p3); the 'LS76A's J and K 30 kΩ, the rest 8.25 kΩ (SDLS121 p4).
   const req = d ? { data: 31e3, clk: 18e3, pre: 8e3 } : { data: 30e3, clk: 8.25e3, pre: 8.25e3 }
+  const iil = d ? { data: 0.4, clk: 0.4, pre: 0.8 } : { data: 0.4, clk: 0.8, pre: 0.8 }
   const list: Pin[] = [1, 2].flatMap((n) => {
     const y = n === 1 ? 2 : 10
     const data: Pin[] = d
-      ? [{ id: `${n}D`, y: y + 1, side: "left", connectorPin: at(`${n}D`), note: `Data, taken on the ${edge} CLK edge; ${t.setup * 1e9} ns setup, ${t.hold * 1e9} ns hold` }]
+      ? [{ id: `${n}D`, y: y + 1, side: "left", connectorPin: at(`${n}D`), note: `Data, taken on the ${edge} CLK edge; ${t.setup * 1e9} ns setup, ${t.hold * 1e9} ns hold; ${sources(iil.data)}` }]
       : [
-          { id: `${n}J`, y: y + 1, side: "left", connectorPin: at(`${n}J`), note: `J, taken on the ${edge} CLK edge; ${t.setup * 1e9} ns setup` },
-          { id: `${n}K`, y: y + 3, side: "left", connectorPin: at(`${n}K`), note: `K, taken on the ${edge} CLK edge; J = K = 1 toggles` },
+          { id: `${n}J`, y: y + 1, side: "left", connectorPin: at(`${n}J`), note: `J, taken on the ${edge} CLK edge; ${t.setup * 1e9} ns setup; ${sources(iil.data)}` },
+          { id: `${n}K`, y: y + 3, side: "left", connectorPin: at(`${n}K`), note: `K, taken on the ${edge} CLK edge; J = K = 1 toggles; ${sources(iil.data)}` },
         ]
     return [
-      { id: `${n}PRE`, label: `${n}PRE`, y, side: "left", inverted: true, connectorPin: at(`${n}PRE`), note: "Preset, active low and asynchronous: Q goes high" },
+      { id: `${n}PRE`, label: `${n}PRE`, y, side: "left", inverted: true, connectorPin: at(`${n}PRE`), note: `Preset, active low and asynchronous: Q goes high; ${sources(iil.pre)}` },
       ...data,
-      { id: `${n}CLK`, y: y + 2, side: "left", inverted: !d, connectorPin: at(`${n}CLK`), note: `Clock, ${edge} edge; at most ${t.fmax / 1e6} MHz` },
-      { id: `${n}CLR`, label: `${n}CLR`, y: y + 4, side: "left", inverted: true, connectorPin: at(`${n}CLR`), note: "Clear, active low and asynchronous: Q goes low" },
+      { id: `${n}CLK`, y: y + 2, side: "left", inverted: !d, connectorPin: at(`${n}CLK`), note: `Clock, ${edge} edge; at most ${t.fmax / 1e6} MHz; ${sources(iil.clk)}` },
+      { id: `${n}CLR`, label: `${n}CLR`, y: y + 4, side: "left", inverted: true, connectorPin: at(`${n}CLR`), note: `Clear, active low and asynchronous: Q goes low; ${sources(iil.pre)}` },
       { id: `${n}Q`, y: y + 1, side: "right", connectorPin: at(`${n}Q`), note: OUT_NOTE },
       { id: `${n}QN`, label: `${n}Q`, y: y + 3, side: "right", inverted: true, connectorPin: at(`${n}QN`), note: `Inverted output. ${OUT_NOTE}` },
     ]
@@ -284,17 +288,17 @@ function counter(part: "74ls90" | "74ls93"): ComponentDef {
   const height = decade ? 16 : 14
   // SDLS940A p1; the '93 has no R9 inputs (pins 6 and 7 are NC).
   const list: Pin[] = [
-    { id: "CKA", y: 2, side: "left", inverted: true, connectorPin: 14, note: `Count input of the divide-by-two (QA), falling edge, up to ${t.fmax.a / 1e6} MHz; 5.5 V absolute maximum` },
-    { id: "CKB", y: 4, side: "left", inverted: true, connectorPin: 1, note: `Count input of the divide-by-${decade ? "five" : "eight"} (QB–QD), falling edge, up to ${t.fmax.b / 1e6} MHz; wire QA here to count ${decade ? "0–9" : "0–15"}` },
-    { id: "R01", label: "R0(1)", y: 8, side: "left", connectorPin: 2, note: "Reset to 0 while both R0 inputs are high; an open input reads high" },
-    { id: "R02", label: "R0(2)", y: 9, side: "left", connectorPin: 3, note: "Reset to 0 while both R0 inputs are high; an open input reads high" },
+    { id: "CKA", y: 2, side: "left", inverted: true, connectorPin: 14, note: `Count input of the divide-by-two (QA), falling edge, up to ${t.fmax.a / 1e6} MHz; ${sources(2.4)}; 5.5 V absolute maximum` },
+    { id: "CKB", y: 4, side: "left", inverted: true, connectorPin: 1, note: `Count input of the divide-by-${decade ? "five" : "eight"} (QB–QD), falling edge, up to ${t.fmax.b / 1e6} MHz; wire QA here to count ${decade ? "0–9" : "0–15"}; ${sources(t.ckbLoad * 1e3)}; 5.5 V absolute maximum` },
+    { id: "R01", label: "R0(1)", y: 8, side: "left", connectorPin: 2, note: `Reset to 0 while both R0 inputs are high; an open input reads high; ${sources(0.4)}` },
+    { id: "R02", label: "R0(2)", y: 9, side: "left", connectorPin: 3, note: `Reset to 0 while both R0 inputs are high; an open input reads high; ${sources(0.4)}` },
     ...(decade
       ? [
-          { id: "R91", label: "R9(1)", y: 12, side: "left" as const, connectorPin: 6, note: "Set to 9 while both R9 inputs are high, over R0; an open input reads high" },
-          { id: "R92", label: "R9(2)", y: 13, side: "left" as const, connectorPin: 7, note: "Set to 9 while both R9 inputs are high, over R0; an open input reads high" },
+          { id: "R91", label: "R9(1)", y: 12, side: "left" as const, connectorPin: 6, note: `Set to 9 while both R9 inputs are high, over R0; an open input reads high; ${sources(0.4)}` },
+          { id: "R92", label: "R9(2)", y: 13, side: "left" as const, connectorPin: 7, note: `Set to 9 while both R9 inputs are high, over R0; an open input reads high; ${sources(0.4)}` },
         ]
       : []),
-    { id: "QA", y: 2, side: "right", connectorPin: 12, note: `Bit 0, toggled by CKA. ${OUT_NOTE}` },
+    { id: "QA", y: 2, side: "right", connectorPin: 12, note: `Bit 0, toggled by CKA. ${OUT_NOTE}, with CKB's ${t.ckbLoad * 1e3} mA on top` },
     { id: "QB", y: 4, side: "right", connectorPin: 9, note: `Bit 1. ${OUT_NOTE}` },
     { id: "QC", y: 6, side: "right", connectorPin: 8, note: `Bit 2. ${OUT_NOTE}` },
     { id: "QD", y: 8, side: "right", connectorPin: 11, note: `Bit 3. ${OUT_NOTE}` },
@@ -321,7 +325,7 @@ function counter(part: "74ls90" | "74ls93"): ComponentDef {
     prefix: "U",
     ...symbol,
     model,
-    info: { Package: "PDIP-14" },
+    info: { Package: `PDIP-14 (pins ${decade ? "4/13" : "4/6/7/13"} NC)` },
   }
 }
 
@@ -337,10 +341,10 @@ const SEGMENT_PINS: Record<string, number> = { a: 13, b: 12, c: 11, d: 10, e: 9,
 export const ls47: ComponentDef = (() => {
   // SDLS111 p1.
   const list: Pin[] = [
-    ...(["A", "B", "C", "D"] as const).map((id, k): Pin => ({ id, y: 2 + 2 * k, side: "left", connectorPin: { A: 7, B: 1, C: 2, D: 6 }[id], note: `BCD input, weight ${1 << k}` })),
-    { id: "LT", y: 10, side: "left", inverted: true, connectorPin: 3, note: "Lamp test: low lights every segment while BI/RBO is high" },
-    { id: "RBI", y: 12, side: "left", inverted: true, connectorPin: 5, note: "Ripple-blanking input: low blanks a 0 and pulls RBO low" },
-    { id: "BIRBO", label: "BI/RBO", y: 14, side: "left", inverted: true, connectorPin: 4, note: "Wired-AND: pulled low it blanks the display (BI); the chip pulls it low when it blanks a 0 (RBO)" },
+    ...(["A", "B", "C", "D"] as const).map((id, k): Pin => ({ id, y: 2 + 2 * k, side: "left", connectorPin: { A: 7, B: 1, C: 2, D: 6 }[id], note: `BCD input, weight ${1 << k}; ${sources(0.4)}` })),
+    { id: "LT", y: 10, side: "left", inverted: true, connectorPin: 3, note: `Lamp test: low lights every segment while BI/RBO is high; ${sources(0.4)}` },
+    { id: "RBI", y: 12, side: "left", inverted: true, connectorPin: 5, note: `Ripple-blanking input: low blanks a 0 and pulls RBO low; ${sources(0.4)}` },
+    { id: "BIRBO", label: "BI/RBO", y: 14, side: "left", inverted: true, connectorPin: 4, note: `Wired-AND: pulled low it blanks the display (BI); the chip pulls it low when it blanks a 0 (RBO), 3.2 mA rated; ${sources(1.2)}` },
     ...Object.entries(SEGMENT_PINS).map(([id, n], k): Pin => ({ id, y: 2 + 2 * k, side: "right", inverted: true, connectorPin: n, note: `Segment ${id}: open collector, low while lit; sinks up to 24 mA, 15 V off` })),
   ]
   const symbol = icSymbol({ width: W, height: DECODER_H, title: "74LS47", subtitle: "BCD to 7-segment", pins: pins("74LS47", "PDIP-16", DECODER_H, list, 16, 8) })
@@ -392,7 +396,7 @@ function familyClaims({ abs, roc, elec }: { abs: At; roc: At; elec?: At }, dies 
   const test = TEST
   return [
     { what: "Open inputs read high", cite: { doc: LOGIC.key, page: 10, at: "§3 Unused Inputs" }, test },
-    { what: "Switches at about 1.1 V", cite: { doc: LOGIC.key, page: 10, at: "§3 Unused Inputs" }, test },
+    { what: "Switches at about 1 V", cite: { doc: LOGIC.key, page: 10, at: "§3 Unused Inputs" }, test },
     ...(elec ? [{ what: "VOH, VOL, IOS near typical", cite: elec, test }] : []),
     { what: "Works from about 3.5 V", cite: { doc: LOGIC.key, page: 7, at: "§2.2" }, test },
     { what: elec ? "Warns past supply, load ratings" : "Warns outside 4.75–5.25 V", cite: roc, test },
@@ -405,11 +409,12 @@ const COMMON_NOT_MODELLED = [
   { what: "Transition times and load delays" },
   { what: "Noise on a floating input", cite: { doc: LOGIC.key, page: 10, at: "§3 Unused Inputs" } },
   { what: "Slow edges never oscillate", cite: { doc: LOGIC.key, page: 15, at: "Table 1" } },
+  { what: "Unpowered outputs drive nothing", cite: { doc: LOGIC.key, page: 6, at: "§2.1" } },
 ]
 
 type GateRecord = { doc: string; abs: At; roc: At; elec: At; sw: At; table: At }
 
-function gateRecord(r: GateRecord, values: { voh: number; icc: { typ: number; max: number }; delay: { typ: number; max: number } }): Datasheet {
+function gateRecord(r: GateRecord, values: { voh: number; vol: number; icc: { typ: number; max: number }; delay: { typ: number; max: number } }): Datasheet {
   const cite = (c: At) => ({ page: c.page, at: c.at })
   return {
     maker: MAKER,
@@ -421,7 +426,7 @@ function gateRecord(r: GateRecord, values: { voh: number; icc: { typ: number; ma
       { kind: "inputHigh", value: { min: 2 }, cite: cite(r.roc) },
       { kind: "inputLow", value: { max: 0.8 }, cite: cite(r.roc) },
       { kind: "outputHigh", value: { min: values.voh, typ: 3.4 }, at: [{ load: { amps: 0.4e-3 } }], cite: cite(r.elec) },
-      { kind: "outputLow", value: { typ: 0.35, max: 0.5 }, at: [{ load: { amps: 8e-3 } }], cite: cite(r.elec) },
+      { kind: "outputLow", value: { typ: values.vol, max: 0.5 }, at: [{ load: { amps: 8e-3 } }], cite: cite(r.elec) },
       { kind: "shortCircuit", value: { min: 0.02, max: 0.1 }, cite: cite(r.elec) },
       { kind: "supplyCurrent", value: values.icc, at: [{ supply: 5.25 }, { state: "outputLow" }], cite: cite(r.elec) },
       { kind: "delay", value: values.delay, at: [{ path: ["1A", "1Y"] }], cite: cite(r.sw) },
@@ -442,23 +447,23 @@ function gateRecord(r: GateRecord, values: { voh: number; icc: { typ: number; ma
 const RECORDS: Record<string, Datasheet> = {
   "74ls00": gateRecord(
     { doc: "ti-sdls025d", abs: { page: 4, at: "§6.1" }, roc: { page: 4, at: "§6.3" }, elec: { page: 6, at: "§6.6" }, sw: { page: 7, at: "§6.9" }, table: { page: 10, at: "Table 1" } },
-    { voh: 2.5, icc: { typ: 2.4e-3, max: 4.4e-3 }, delay: { typ: 10e-9, max: 15e-9 } },
+    { voh: 2.5, vol: 0.35, icc: { typ: 2.4e-3, max: 4.4e-3 }, delay: { typ: 10e-9, max: 15e-9 } },
   ),
   "74ls04": gateRecord(
     { doc: "ti-sdls029c", abs: { page: 5, at: "Absolute maximum ratings" }, roc: { page: 6, at: "Recommended operating conditions" }, elec: { page: 6, at: "Electrical characteristics" }, sw: { page: 6, at: "Switching characteristics" }, table: { page: 2, at: "Function table" } },
-    { voh: 2.7, icc: { typ: 3.6e-3, max: 6.6e-3 }, delay: { typ: 10e-9, max: 15e-9 } },
+    { voh: 2.7, vol: 0.25, icc: { typ: 3.6e-3, max: 6.6e-3 }, delay: { typ: 10e-9, max: 15e-9 } },
   ),
   "74ls08": gateRecord(
     { doc: "ti-sdls033", abs: { page: 2, at: "Absolute maximum ratings" }, roc: { page: 4, at: "Recommended operating conditions" }, elec: { page: 4, at: "Electrical characteristics" }, sw: { page: 4, at: "Switching characteristics" }, table: { page: 1, at: "Function table" } },
-    { voh: 2.7, icc: { typ: 4.4e-3, max: 8.8e-3 }, delay: { typ: 10e-9, max: 20e-9 } },
+    { voh: 2.7, vol: 0.35, icc: { typ: 4.4e-3, max: 8.8e-3 }, delay: { typ: 10e-9, max: 20e-9 } },
   ),
   "74ls32": gateRecord(
     { doc: "ti-sdls100", abs: { page: 2, at: "Absolute maximum ratings" }, roc: { page: 4, at: "Recommended operating conditions" }, elec: { page: 4, at: "Electrical characteristics" }, sw: { page: 4, at: "Switching characteristics" }, table: { page: 1, at: "Function table" } },
-    { voh: 2.7, icc: { typ: 4.9e-3, max: 9.8e-3 }, delay: { typ: 14e-9, max: 22e-9 } },
+    { voh: 2.7, vol: 0.35, icc: { typ: 4.9e-3, max: 9.8e-3 }, delay: { typ: 14e-9, max: 22e-9 } },
   ),
   "74ls86": gateRecord(
     { doc: "ti-sdls124", abs: { page: 4, at: "Absolute maximum ratings" }, roc: { page: 4, at: "Recommended operating conditions" }, elec: { page: 4, at: "Electrical characteristics" }, sw: { page: 4, at: "Switching characteristics" }, table: { page: 2, at: "Function table" } },
-    { voh: 2.7, icc: { typ: 6.1e-3, max: 10e-3 }, delay: { typ: 10e-9, max: 17e-9 } },
+    { voh: 2.7, vol: 0.35, icc: { typ: 6.1e-3, max: 10e-3 }, delay: { typ: 20e-9, max: 30e-9 } },
   ),
   "74ls74": {
     maker: MAKER,
@@ -492,14 +497,14 @@ const RECORDS: Record<string, Datasheet> = {
     docs: [DOCS["ti-sdls121"], LOGIC],
     specs: [],
     characteristics: [
-      { kind: "supply", value: { min: 4.75, max: 5.25 }, limit: { max: 7 }, cite: { page: 6, at: "Recommended operating conditions" }, limitCite: { page: 4, at: "Absolute maximum ratings" } },
+      { kind: "supply", value: { min: 4.75, max: 5.75 }, limit: { max: 7 }, cite: { page: 6, at: "Recommended operating conditions" }, limitCite: { page: 4, at: "Absolute maximum ratings" } },
       { kind: "inputHigh", value: { min: 2 }, cite: { page: 6, at: "Recommended operating conditions" } },
       { kind: "inputLow", value: { max: 0.8 }, cite: { page: 6, at: "Recommended operating conditions" } },
       { kind: "outputHigh", value: { min: 2.7, typ: 3.4 }, at: [{ load: { amps: 0.4e-3 } }], cite: { page: 6, at: "Electrical characteristics" } },
       { kind: "outputLow", value: { typ: 0.35, max: 0.5 }, at: [{ load: { amps: 8e-3 } }], cite: { page: 6, at: "Electrical characteristics" } },
       { kind: "clock", value: { min: 30e6, typ: 45e6 }, cite: { page: 6, at: "Switching characteristics" } },
       { kind: "delay", value: { typ: 15e-9, max: 20e-9 }, at: [{ path: ["1CLK", "1Q"] }], cite: { page: 6, at: "Switching characteristics" } },
-      { kind: "supplyCurrent", value: { typ: 4e-3, max: 6e-3 }, at: [{ supply: 5.25 }], cite: { page: 6, at: "Electrical characteristics" } },
+      { kind: "supplyCurrent", value: { typ: 4e-3, max: 6e-3 }, at: [{ supply: 5.75 }], cite: { page: 6, at: "Electrical characteristics" } },
     ],
     modelled: [
       { what: "Function table, falling edge", cite: { page: 1, at: "Function table" }, test: TEST },
