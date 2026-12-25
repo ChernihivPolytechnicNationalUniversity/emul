@@ -178,12 +178,25 @@ Ethernet…); what is still to build is in `plan.md`.
 **Digital fast path.** The analog engine steps every 20 µs; a 115200-baud bit is 8.7 µs. Serial
 bits therefore travel between an MCU pad and a terminal (or another MCU's pad on the same net, or another pad of the same MCU wired to it: a TX-to-RX or MOSI-to-MISO loopback) as exact-time edges, not as sampled voltages; the analog side still sees the levels for the
 scope and the loads. Likewise a PWM faster than the step is sampled at a random instant of each
-step, so loads see the true duty instead of an aliased one.
+step, so loads see the true duty instead of an aliased one. What a digital part makes of such a PWM
+(a 74LS04's output, a 74HC595's behind /OE) is drawn by its share of the time and keeps the duty
+too: 20 kHz at 30 % comes out of an inverter 70 % high (`tests/sim/adaptive-timing.test.ts`). **Limits
+of the 20 µs step:** its edges stay on the grid, and an output slower than 2 kHz is drawn as each
+step leaves it, up to a step off an edge (2 % of a 1 kHz period). Adaptive timing puts each such edge
+at its own time. **Limits there:** what a part answers to a crossing of the circuit's own (a pulse
+source, an RC, a comparator into its input) is exact in the logic and up to the precision's lead late
+in the circuit (50 µs draft, 20 normal, 5 fine, 1 very fine), so a 50 ns pulse from a source leaves a
+74LS04 49 ns wide in the logic and 10, 10, 5 and 1 µs wide on the wire; a net with only chips on it is
+drawn once a lead, its average right and its edges not; and one a core's pad shares with a part is
+drawn as the lead ends, so that PWM's own 30 % reads 100 % in draft, 40 in normal and 30 from fine on,
+its logic exact throughout.
 
 **Digital parts** (the 24Cxx EEPROM, the addressable LEDs) sit on the same exact-time path: each net
 with a part, a terminal or a second pad on it is resolved as a wired-AND of its drivers
 (open-drain pulls low or releases, push-pull wins, otherwise the pull-ups decide — read off the
-analog circuit, so a bus without pull-ups stays low and the firmware times out, as on the bench).
+analog circuit, so a bus without pull-ups stays low and the firmware times out, as on the bench, and
+so does one that a closed switch, a 0 V rail or a transistor holds low; a diode holding it, which
+carries nothing until the line has risen on it, is heard up to three steps after a part lets go).
 A net that joins only MCU pads goes back to the analog sampler whenever none of them drives it, so
 a DAC sweeping a lead into another pad crosses that pad's own thresholds; the pull classification
 alone would take an LED on the net (1 kΩ to an anode near 0 V) for a pull-down and pin the level low.

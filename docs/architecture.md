@@ -328,15 +328,18 @@ floating circuit whose failures the fallback cannot cure pays about a tenth more
 regulator grounded while it runs).
 
 The same continuation takes a step whose iteration stops on a singular matrix after its first iterate
-(`strayedSingular`). The step's own matrix factorized, but an iterate linearized the circuit into one that does
-not. MOSFETs thrown into saturation stamp large one-sided transconductances, and a node that only GMIN holds then
-leaves no pivot within 10⁻³ of its column's largest entry. The anchors make that matrix regular again. A matrix
-that is singular from the step's start (a loop of voltage sources) is still given up at once: no anchor makes that
-circuit solvable. The transistor-logic example shows the case: 24 MOSFETs and no capacitor, so every step is a DC
-solve, the first from every node at 0 V. Its eighth or ninth iterate would not factorize, and the first two steps
-kept non-solutions: NOR's output at 0.74 V where it is at 4.99 V, then 72 V and −62 V on a 5 V circuit. Adaptive
-timing held the wrong state for 3 ms. Now the first step takes 23 pseudo-steps, about a hundred factorizations
-(19 ms, once: the steps after it reuse its operating point), and every node is within a millivolt of TINA-TI's
+(`strayedSingular`). The step's own matrix factorized, but an iterate strayed to where the circuit's does not. A
+guess volts past a junction's knee is enough: a MOSFET's body diode 2.56 V forward is a pair of 1.4·10¹⁹ S
+conductances, beside which the rest of its two rows is lost in a double's sixteen digits. In exact arithmetic that
+matrix is regular; in doubles nothing left of it after elimination is above the 10⁻¹⁸ `sparse-lu.ts` takes for a
+pivot. The continuation starts again from the span's first point, and its anchors keep each guess near the last one
+that settled. A matrix that is singular from the step's start (a loop of voltage sources) is still given up at
+once: no anchor makes that circuit solvable. The transistor-logic example shows the case: 24 MOSFETs and no
+capacitor, so every step is a DC solve, the first from every node at 0 V. Its eighth or ninth iterate would not
+factorize, and the first two steps kept non-solutions: NOR's output at 0.74 V where it is at 4.99 V, then 72 V and
+−62 V on a 5 V circuit. Adaptive timing held the wrong state for 3 ms. Now the first step takes 23 pseudo-steps,
+about a hundred factorizations, none of which fails, with no guess past 12 V where the free iteration had reached
+37 V (19 ms, once: the steps after it reuse its operating point), and every node is within a millivolt of TINA-TI's
 from the first sample (`pnpm tina compare logic`; `tests/sim/logic-power-up.test.ts`). Across the examples' first
 hundred steps and the example's 128 input combinations, no other step takes this path.
 
@@ -607,7 +610,12 @@ the Open746I-C's touch demo from 0.86× to 1.26× and its lab 1 from 1.5× to 2.
 The bench keeps time one of two ways (`src/sim/timing.ts`, chosen per browser in the speed menu and
 sent to the worker as `timing`). **Fixed**, the default, is the 20 µs step above: every core runs a
 step ahead of the solver, a pad's change reaches the circuit at the step's end, a PWM pad is
-sampled at a random instant of each step. **Adaptive** drops the step:
+sampled at a random instant of each step. A digital part's output is drawn, each step, as the step
+leaves it. One that changes faster than the steps can follow (a change under 25 steps after the
+one before last) is drawn in the state that has had least of the time it is owed, so the circuit
+keeps its average while its edges stay on the grid (`PulsedOutput`): a 20 kHz, 30 % PWM through a
+74LS04 is high 70 % of the time in the circuit too, where the step's end alone, two and a half
+steps to the period, made it 60 %. **Adaptive** drops the step:
 
 - **Edges at their time.** Every pad wired to an analog net (not a pure digital net, which is exact
   already) is watched like a digital one: the core hands each change over with its time
@@ -666,11 +674,20 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   before the level that crossed in the same step is handed over; a line every part has let
   go of is such a net again (a PING)))'s SIG after its echo), in both timings, once the circuit has
   reached the level it was let go to. A drive a part has planned (an echo, a 1-Wire slave's hold)
-  ends a step and reaches the circuit at its own time, however long the window; a pulse source driving
-  a part's net ends a window on each edge, since a part takes an edge as it comes where a core
-  schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
-  the instant it lets go) and is read against the circuit at a window's start, as the fixed step
-  reads it at a step's.
+  ends a step and reaches the circuit at its own time, however long the window, and so does what a part makes of a
+  core's edge inside it (a PWM through a 74LS04), on a net with no pad and with anything but
+  digital parts on it; a pulse source driving a part's net ends a window on each edge, since a part
+  takes an edge as it comes where a core schedules it. A pad's own net keeps its level from the
+  core's edges (a released I²C line is high the instant it lets go) and is read against the circuit
+  at a window's start, as the fixed step reads it at a step's.
+- **What an adaptive window still blurs.** A crossing of the circuit's own is found once the step
+  it falls in is solved, so what a part answers to it is right in the logic and up to
+  `precision.lead` late in the circuit: a 50 ns pulse from a source into a 74LS04 leaves it 49 ns
+  wide in the logic, 10 µs in the circuit (draft and normal; 5 µs fine, 1 µs very fine), and a
+  74HC595 clocked at 100 kHz by a source moves its outputs 2 µs late (1 µs very fine). A net with only
+  chips on it is drawn once a window, by the shares of `PulsedOutput`: its average holds, its edges are
+  up to a window off. One shared by a core's pad and a part is drawn as the window ends: only its logic
+  is exact.
 - **Ratings.** The fixed step's 20 µs lets by what is faster than that — the inrush into a rail's
   capacitors through a supply's 0.1 Ω, tens of amps for a microsecond — and the ratings a part
   breaks at at once (a surge, a voltage, a current far past its own) were set against what it
