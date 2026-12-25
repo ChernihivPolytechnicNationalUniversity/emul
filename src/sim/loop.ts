@@ -102,13 +102,15 @@ type ExactAnalog = { pad: PadRef; node: number; source: Extract<Resolved, { kind
 /** A core's pad change on its way to the solver (adaptive timing): when, whose, which pad, and what it drives from then on. */
 type AnalogEdge = { time: number; inst: McuInstance; key: number; drive: GpioState }
 
+type PartEdge = { time: number; driver: string; level: boolean | null }
+
 /** The timing a preload asks every new loop to start with (scripts/lib/adaptive-preload.ts), if any. */
 const presetTiming = () => (globalThis as { __emulTiming?: TimingSettings }).__emulTiming
 
 /** What can end an adaptive step, in the order `solveWindow` weighs them (`SimLoop.stepReasons`). */
-const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part", "part's planned drive"]
+const STEP_REASONS = ["window end", "core edge", "pulse edge", "part event", "terminal bit", "error estimate", "longest step", "sine source", "analog-fed part", "part's planned drive", "part's edge"]
 
-const LANDINGS = new Set(["core edge", "pulse edge", "part event", "terminal bit", "part's planned drive"].map((why) => STEP_REASONS.indexOf(why)))
+const LANDINGS = new Set(["core edge", "pulse edge", "part event", "terminal bit", "part's planned drive", "part's edge"].map((why) => STEP_REASONS.indexOf(why)))
 
 /** What a pad drives after an exact-time edge: the core's own word for it when it gave one, else read off the level and pull. */
 function edgeDrive(e: { level: boolean | null; pull?: boolean; drive?: GpioState }): GpioState {
@@ -207,6 +209,7 @@ class DigitalNet {
   stillLettingGo(volts: number, circuitLevel: boolean, time: number) {
     const was = this.lettingGo
     if (!was) return false
+    if (time < was.since - EDGE_EPS) return true
     if (circuitLevel !== this.level) {
       if (time - was.since < DT - EDGE_EPS) return true
       const moved = Math.abs(volts - was.volts)
@@ -764,6 +767,8 @@ export class SimLoop {
    */
   private readonly appliedDrive = new Map<string, boolean | null>()
   private readonly driveBeforeFirstEdge = new Map<string, boolean | null>()
+  private readonly landedDrivers = new Set<string>()
+  private partEdges: PartEdge[] = []
   /** The present of the digital path: the time of the core whose edges are being delivered, or the solver's. */
   private digitalNow = 0
   private dispatching = 0
@@ -1425,6 +1430,7 @@ export class SimLoop {
       // A part answers an edge at the edge's own time, so the core must hand edges over as it makes them.
       inst.mcu.yieldOnOutput = inst.coupled || inst.partPads.size > 0
     }
+    this.mapLandedDrivers(engine, nets, root)
     this.mapReadback(engine, nets, root)
     // A relocated core is a new host: the panels wired to it must point at the new one.
     for (const panel of this.panels.values())
@@ -1541,6 +1547,21 @@ export class SimLoop {
       }
     this.dispatching--
     this.flushPartEdges()
+  }
+
+  private mapLandedDrivers(engine: Engine | null, nets: Map<number, DigitalNet>, root: (node: number) => number) {
+    this.landedDrivers.clear()
+    if (!engine || this.timingMode !== "adaptive") return
+    const { elements, pinNet, nodeNet } = engine.net
+    const loaded = new Set<number>()
+    for (const el of elements) {
+      if (this.digitalParts.has(el.object)) continue
+      for (const key of el.keys) {
+        const net = pinNet.get(key) ?? nodeNet.get(key)
+        if (net !== undefined) loaded.add(root(net))
+      }
+    }
+    for (const [node, net] of nets) if (!net.pads.length && loaded.has(node)) for (const { part, pin } of net.parts) this.landedDrivers.add(`${part.object}/${pin}`)
   }
 
   private mapReadback(engine: Engine | null, nets: Map<number, DigitalNet>, root: (node: number) => number) {
@@ -1891,8 +1912,7 @@ export class SimLoop {
       // The net is looked up when the drive lands, not when it is planned: a contact changing in
       // between (a RESET button) rebuilds the digital nets, and a drive on the old object is lost.
       const apply = () => {
-        if (this.appliedDrive.get(driver) !== edge.level) this.padsDirty = true
-        this.appliedDrive.set(driver, edge.level)
+        this.showDrive(driver, edge.level, edge.time)
         const now = this.digitalNet(node) ?? net
         this.setDriver(now, driver, edge.level, edge.time, false, node!)
       }
@@ -1901,12 +1921,36 @@ export class SimLoop {
       // output's delay is up: the pulse never reaches the pin).
       if (this.deferred.length) this.deferred = this.deferred.filter((d) => d.driver !== driver || d.time < edge.time)
       if (this.pendingEdges.length) this.pendingEdges = this.pendingEdges.filter((d) => d.driver !== driver || d.time < edge.time)
+      if (this.partEdges.length) this.partEdges = this.partEdges.filter((d) => d.driver !== driver || d.time < edge.time)
       if (edge.time > this.digitalNow + EDGE_EPS) {
-        if (!this.appliedDrive.has(driver)) this.appliedDrive.set(driver, this.driveBeforeFirstEdge.get(driver) ?? null)
+        this.keepShowing(driver)
         this.defer(edge.time, driver, apply)
       } else this.queueEdge(edge.time, apply, driver)
     }
     if (!this.dispatching) this.flushPartEdges()
+  }
+
+  private keepShowing(driver: string) {
+    if (!this.appliedDrive.has(driver)) this.appliedDrive.set(driver, this.driveBeforeFirstEdge.get(driver) ?? null)
+  }
+
+  private showDrive(driver: string, level: boolean | null, time: number) {
+    if (this.landedDrivers.has(driver) && time > this.engine!.time + this.precision.gap) {
+      this.keepShowing(driver)
+      let k = this.partEdges.length
+      while (k > 0 && this.partEdges[k - 1].time > time) k--
+      this.partEdges.splice(k, 0, { time, driver, level })
+      return
+    }
+    if (this.appliedDrive.get(driver) === level) return
+    this.appliedDrive.set(driver, level)
+    this.padsDirty = true
+  }
+
+  private showPartEdges(limit: number) {
+    let due = 0
+    while (due < this.partEdges.length && this.partEdges[due].time <= limit) due++
+    for (const { driver, level, time } of this.partEdges.splice(0, due)) this.showDrive(driver, level, Math.min(time, this.engine!.time))
   }
 
   /** A part's bus events, onto the probes of the net they happened on (nothing without the analyser or a probe there). */
@@ -3140,6 +3184,7 @@ export class SimLoop {
     this.deferred.length = 0
     this.appliedDrive.clear()
     this.driveBeforeFirstEdge.clear()
+    this.partEdges.length = 0
     this.digitalNow = 0
     this.dropAnalog()
     this.gridNext = 0
@@ -3164,6 +3209,7 @@ export class SimLoop {
     this.deferred.length = 0
     for (const [driver, level] of this.appliedDrive) this.driveBeforeFirstEdge.set(driver, level)
     this.appliedDrive.clear()
+    this.partEdges.length = 0
     this.digitalNow = 0
     this.pinReaders = []
     const prev = this.engine
@@ -3546,9 +3592,11 @@ export class SimLoop {
         if (this.pendingEdges.length && !this.dispatching) this.flushPartEdges()
         if (this.sensed.length) this.senseSupplies(engine.time)
         if (this.digitalNets.size) this.refreshReleased(engine, engine.time)
-        end = this.runCores(engine, active, coupled, end, quiet > this.precision.lead)
+        const long = quiet > this.precision.lead
+        const quietStart = long && !this.padsDirty
+        end = this.runCores(engine, active, coupled, end, long)
         const refresh = this.padRefresh(mcus, end - engine.time)
-        const taken = this.solveWindow(engine, end, read, refresh)
+        const taken = this.solveWindow(engine, end, read, refresh, quietStart ? end - this.precision.lead : engine.time)
         steps += Math.abs(taken)
         if (taken < 0) return steps
         for (const inst of mcus) this.checkView(inst)
@@ -3606,7 +3654,7 @@ export class SimLoop {
     if (!mcus.length) return Infinity
     if (active.length !== 1 || mcus.length !== 1 || coupled.length) return 0
     const inst = active[0]
-    if (this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || !inst.padsLive || inst.sampled.size) return 0
+    if (this.padsDirty || this.heldReleases.size || this.bouncing.size || this.contactPlan.length || this.deferred.length || this.partEdges.length || !inst.padsLive || inst.sampled.size) return 0
     for (const t of [...this.terminals.values(), ...this.ports.values()]) if (t.txEdges.length) return 0
     let until = engine.settledUntil()
     if (until <= engine.time) return 0
@@ -3655,16 +3703,22 @@ export class SimLoop {
    * it begins with a change (`Engine.step` returns what it took). Returns the steps taken, negated when one broke
    * a part and the bench was rebuilt.
    */
-  private solveWindow(engine: Engine, end: number, read: PartReader, refresh: boolean): number {
+  private solveWindow(engine: Engine, end: number, read: PartReader, refresh: boolean, unchangedUntil: number): number {
     const p = this.precision
     let steps = 0
-    let fresh = refresh
+    let fresh = false
     let landed = true
+    let refreshAt = refresh ? unchangedUntil : Infinity
     while (end - engine.time > ADAPTIVE_MIN_STEP / 2) {
       const t = engine.time
       this.digitalNow = t
       this.releaseDeferred(t)
+      if (t >= refreshAt - ADAPTIVE_MIN_STEP) {
+        fresh = true
+        refreshAt = Infinity
+      }
       if (this.applyAnalogEdges(t + p.gap)) fresh = true
+      this.showPartEdges(t + p.gap)
       this.serviceTerminals(t)
       const h = engine.proposedStep
       // A digital part reading a net no pad drives (a 74HC595 clocked by a pulse source) hears a
@@ -3674,7 +3728,7 @@ export class SimLoop {
       // cannot foresee (a switch, a fuse) is kept to it by the engine.
       // Each in the order of STEP_REASONS.
       const bounds = this.stepBounds
-      bounds[0] = end
+      bounds[0] = Math.min(end, refreshAt)
       bounds[1] = this.nextAnalogEdge()
       bounds[2] = engine.nextEdge(t)
       bounds[3] = this.partsQuietUntil(t)
@@ -3684,6 +3738,7 @@ export class SimLoop {
       bounds[7] = t + engine.sourceStep()
       bounds[8] = this.analogFed && (landed || fresh || this.padsDirty || !engine.settled) ? t + p.lead : Infinity
       bounds[9] = this.nextDeferred()
+      bounds[10] = this.partEdges.length ? this.partEdges[0].time : Infinity
       let stop = Infinity
       let reason = 0
       for (let k = 0; k < bounds.length; k++)
