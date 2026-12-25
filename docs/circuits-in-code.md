@@ -124,6 +124,8 @@ A document has no list of connections. What is connected follows from where wire
 | Seven-segment displays | The top row takes the rightmost column, and the rightmost driver takes the highest header row, so the wires nest |
 | Nucleo with an SPI chip | NSS sits between SCK and MISO on CN9, so the chip select has to cross MISO and MOSI. Each wire takes its own column |
 | Logic gates | 5 V turns both transistor types fully on: the N-channel needs 2 V on its gate, the P-channel 3.7 V below its source. Input B passes between the two rail symbols of a NAND and under the two grounds of a NOR |
+| TTL decade counter | QA drives CKB as well as input A of the decoder, so its wire goes back over the top of the 74LS90. LT and RBI share one tie to +5 V; BI/RBO is an output here and stays open |
+| TTL full adder | The XOR and AND chips stand in one column, so A, B, CIN and the first XOR's output each go down in a column of their own. Every spare gate input goes to a ground bus on the chip's left |
 | Open746I-C with the 7" module | The module docks onto P15 with its pins touching, without wires, and the OTG VBUS cap is off |
 
 ## What holds it in place

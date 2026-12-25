@@ -299,7 +299,8 @@ export type Reading = {
   charge?: number
 }
 
-const Q_IS = 1e-14
+/** A BJT's saturation current and reverse beta (Ebers–Moll transport; the forward beta is the part's). */
+export const Q_IS = 1e-14
 const Q_VCRIT = VT * Math.log(VT / (Math.SQRT2 * Q_IS))
 
 /**
@@ -310,7 +311,7 @@ const Q_VCRIT = VT * Math.log(VT / (Math.SQRT2 * Q_IS))
 function diodeExpCap(vcritOverNvt: number) {
   return Math.max(80, vcritOverNvt + 10)
 }
-const Q_BR = 3
+export const Q_BR = 3
 const BJT_REGIONS = ["cut-off", "saturation", "reverse", "active"] as const
 const MOS_REGIONS = ["off", "ohmic", "reverse", "saturation"] as const
 
@@ -2446,7 +2447,7 @@ export class Engine {
       if (!leafOnly) this.leafSettled = false
       this.restartStiffCapacitors(dt)
     } else if (loadMoved) this.settledRun = 0
-    this.lastBreak = disturbed
+    this.lastBreak = disturbed || leafOnly
     if (this.precision) this.planAdaptive(dt, disturbed)
 
     if (this.settledRun >= SETTLED_STEPS) {
@@ -2922,7 +2923,7 @@ export class Engine {
       this.stampLinear(dt, parts, false, true)
       converged = this.substitute()
     } else {
-      converged = this.newton(dt, parts, 0, MAX_ITER) || (this.luValid && this.pseudoTransient(dt, parts))
+      converged = this.newton(dt, parts, 0, MAX_ITER) || ((this.luValid || this.strayedSingular) && this.pseudoTransient(dt, parts))
       this.luDt = dt
       this.luTheta = this.theta
       this.luSwitches = mask
@@ -2942,6 +2943,7 @@ export class Engine {
     let converged = false
     /** Smallest error any iterate reached, and with it the `best` solution vector. */
     let bestErr = Infinity
+    this.strayedSingular = false
     for (let iter = 0; iter < iterations; iter++) {
       this.frozen = iter >= MODE_FREEZE
       A.fill(0)
@@ -3053,7 +3055,10 @@ export class Engine {
         }
       }
 
-      if (!this.factorize()) break
+      if (!this.factorize()) {
+        this.strayedSingular = iter > 0
+        break
+      }
       this.substitute()
 
       let maxErr = 0
@@ -3567,6 +3572,13 @@ export class Engine {
   /** The operating points by switch/pad state, a few of the last distinct ones. */
   private readonly memo = new Map<number, OperatingPoint>()
   private frozen = false
+  /**
+   * Whether the last Newton iteration stopped on a singular matrix after its first: the step's
+   * own matrix factorized, but an iterate linearized it into one that does not (MOSFETs flung into
+   * saturation with only GMIN under a node). The anchors of `pseudoTransient` make that regular
+   * again, so the step is not given up as one with a singular circuit would be.
+   */
+  private strayedSingular = false
   private remember(mask: number) {
     const live = this.liveElements
     const point = this.memo.get(mask) ?? {
@@ -3757,7 +3769,7 @@ export class Engine {
     }
     // A step that begins with a change starts where it ends: a node with nothing to hold it jumps
     // with the change (a capacitor's node moves, but such a step is short for it, `firstStepAfter`).
-    const jumped = this.breakStep
+    const jumped = this.lastBreak
     for (let p = 0; p < probes; p++) {
       const d1 = this.vol(nodes[p * 2], this.v) - this.vol(nodes[p * 2 + 1], this.v)
       const d0 = jumped || Number.isNaN(end[p]) ? d1 : end[p]
@@ -4681,6 +4693,12 @@ export class Engine {
     return { low, high: low + out[at] }
   }
 
+  drawnFrom(index: number, end: number): number {
+    const el = this.net.elements[index]
+    const amps = el.kind === "Q" ? el.polarity * (this.rCurrent[index] + end * this.rIb[index]) : this.rCurrent[index]
+    return end ? -amps : amps
+  }
+
   sourceAt(node: number): { ohms: number; farads: number } | null {
     if (node === GROUND || !this.luValid || !(this.luDt > 0)) return null
     const unit = (this.unitRhs ??= new Float64Array(this.size))
@@ -4713,6 +4731,24 @@ export class Engine {
 }
 
 export type { Resolved }
+
+export function currentEnds(el: Resolved): [number, number] | null {
+  switch (el.kind) {
+    case "R":
+    case "SW":
+      return [el.a, el.b]
+    case "V":
+      return [el.plus, el.minus]
+    case "D":
+      return [el.anode, el.cathode]
+    case "Q":
+      return [el.c, el.e]
+    case "M":
+      return [el.d, el.s]
+    default:
+      return null
+  }
+}
 
 /** The nodes an element's terminals are on. */
 function nodesOf(el: Resolved): (number | undefined)[] {

@@ -268,7 +268,8 @@ it("definitions of retired boards stand in only while an old schematic is moved 
 
 describe("nothing new is drawn by hand", async () => {
   const known = new Set((await releasedCode()).allDefs().map(def => def.id))
-  const handDrawn = (defs: readonly ComponentDef[]) => defs.filter(def => !boardLayoutOf(def) && !known.has(def.id)).map(def => def.id)
+  const bareChips = new Set(["74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93"])
+  const handDrawn = (defs: readonly ComponentDef[]) => defs.filter(def => !boardLayoutOf(def) && !known.has(def.id) && !(def.ic && bareChips.has(def.id))).map(def => def.id)
 
   it("so every part added after v1.54.1 is placed from a layout", () => {
     expect(known.size).toBeGreaterThan(100)

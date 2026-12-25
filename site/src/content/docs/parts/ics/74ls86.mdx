@@ -1,0 +1,98 @@
+---
+title: "74LS86"
+description: "74LS86 quad 2-input XOR gate in εmul: truth table, inverting on demand, parity, adding bits, TTL levels, delays, limits and three worked examples."
+part: 74ls86
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls86" />
+
+The 74LS86 holds four exclusive-OR gates, XOR for short, with two inputs each. The output of an XOR gate is high while its two inputs differ. That one rule is enough to compare bits, to invert them on command, to add them and to find errors in them.
+
+## Pinout
+
+<Pinout id="74ls86" notes={{
+  "1A": "Input A of gate 1.",
+  "1B": "Input B of gate 1.",
+  "1Y": "Output of gate 1: high while 1A and 1B differ.",
+  "2A": "Input A of gate 2.",
+  "2B": "Input B of gate 2.",
+  "2Y": "Output of gate 2: high while 2A and 2B differ.",
+  "3A": "Input A of gate 3.",
+  "3B": "Input B of gate 3.",
+  "3Y": "Output of gate 3: high while 3A and 3B differ.",
+  "4A": "Input A of gate 4.",
+  "4B": "Input B of gate 4.",
+  "4Y": "Output of gate 4: high while 4A and 4B differ.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+| A | B | Y |
+| --- | --- | --- |
+| 0 | 0 | 0 |
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 1 | 1 | 0 |
+
+$$
+Y = A \oplus B = \overline{A} \cdot B + A \cdot \overline{B}
+$$
+
+The circled plus means XOR. Take B as a command and the table reads: while B is 0, Y equals A; while B is 1, Y is the opposite of A. Take A and B as two digits to add and Y is the last digit of the sum in binary, with an AND gate such as the [74LS08](part:74ls08) for the carry. Put several gates in a row and the last output is 1 when the number of ones among all the bits is odd. The three examples show these three uses.
+
+An XOR input loads its driver twice as much as an input of the 74LS00, 74LS08 or 74LS32. Up to 0.8 mA flows out of a low one, so a pull-down [resistor](part:resistor) may have 1 kΩ at most, and an LS output can drive ten of these inputs instead of 20. Never leave a B input open to mean 0. Open reads high, and the gate then inverts. Tie B to [ground](part:ground) to pass A on, or to VCC to invert it.
+
+## In the simulator
+
+Select the chip while the circuit runs to see every input and output as 1 or 0, the supply voltage and current, and any warning. *Variant* turns it into a [74LS00](part:74ls00), 74LS08 or [74LS32](part:74ls32) and keeps the wires. The output levels, the switching points and the supply limits are described on the 74LS00 page.
+
+- **Delay.** How long a change takes depends on the other input. While it is low, the output goes high after 12 ns and low after 10 ns. While it is high, the same changes take 20 ns and 13 ns.
+- **Inputs.** An open one stands at 1.2 V and reads high. One held at 0.4 V gives out 0.33 mA.
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS86A |
+| --- | --- | --- |
+| Input current at 0.4 V | 0.33 mA | max 0.8 mA |
+| Going high, other input low | 12 ns | typ 12 ns, max 23 ns |
+| Going low, other input low | 10 ns | typ 10 ns, max 17 ns |
+| Going high, other input high | 20 ns | typ 20 ns, max 30 ns |
+| Going low, other input high | 13 ns | typ 13 ns, max 22 ns |
+| Supply current, inputs low | 6.1 mA | typ 6.1 mA, max 10 mA |
+
+εmul follows the typical column, so plan a real circuit with the maximum. Rise and fall times, the effect of the load on the delay, temperature and noise are not modelled.
+
+## Examples
+
+<Example id="74ls86-true-complement" title="Invert four bits with one click">
+D0 to D3 go to the A inputs, and INV goes to all four B inputs. An [LED](part:led) here lights when its output is low. In the picture INV is 1, so the outputs are inverted and a lit LED marks a 1: LED0, LED2 and LED3 are on and LED1 is dark, because D1 is 0.
+
+Click the [logic state](part:logic-state) INV to 0. The four bits have not changed, yet now only LED1 is on. This is how a circuit that adds learns to subtract: it gets the second number inverted, plus a carry of 1, and one signal chooses between the two.
+</Example>
+
+<Example id="74ls86-parity" title="Catch a wrong bit with parity">
+Three data bits D0 to D2 arrive together with a fourth bit P. The sender chose P so that the number of ones is even, and three gates check it:
+
+$$
+3Y = D0 \oplus D1 \oplus D2 \oplus P
+$$
+
+In the picture D0 and D1 are 1. Two ones are an even number, 3Y is low and the green LED is on. Click any one of the four bits: the LED goes out, the error is caught. Now click a second one and the LED is back. Two wrong bits cancel out, so parity finds a single error and cannot tell which bit it was.
+</Example>
+
+<Example id="ttl-full-adder" title="Add three bits" app="ttl-full-adder">
+The circuit adds A, B and the carry CIN from the digit before.
+
+$$
+S = A \oplus B \oplus C_{\text{IN}} \qquad C_{\text{OUT}} = A \cdot B + C_{\text{IN}} \cdot (A \oplus B)
+$$
+
+Two XOR gates make the sum S. Two AND gates and an OR gate make the carry COUT, and two inverters of the [74LS04](part:74ls04) drive the LEDs, so light means 1. In the picture A and B are 1. Their sum is 10 in binary: COUT is lit, S is dark. Click CIN to 1 and both light, because 1 + 1 + 1 is 11. Chain four of these, each COUT into the next CIN, and you can add numbers of four bits.
+</Example>

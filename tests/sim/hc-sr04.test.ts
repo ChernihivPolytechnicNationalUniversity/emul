@@ -109,7 +109,10 @@ function bench(target: PartState, trig = "12 us") {
   const vcc = place("dc-source", 0, 0, { value: "5 V", rint: "0.1 Ω", imax: "1 A" })
   const sensor = place("hc-sr04", 14, 0)
   const gnd = place("ground", 4, 20)
-  const pulse = place("pulse-source", 8, 12, { high: "5 V", low: "0 V", freq: "20 Hz", width: trig, rint: "25 Ω" })
+  // The first trigger comes 1 ms in. One at the very start would end before the fixed step has
+  // sensed the module's supply (ignored) but after the adaptive one has (answered), and the
+  // probe, which learns its net's level from the first change, would not count it.
+  const pulse = place("pulse-source", 8, 12, { high: "5 V", low: "0 V", freq: "20 Hz", width: trig, delay: "1 ms", rint: "25 Ω" })
   wire(vcc, "+", sensor, "VCC")
   wire(vcc, "-", gnd, "GND")
   wire(sensor, "GND", gnd, "GND")

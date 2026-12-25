@@ -1,0 +1,88 @@
+---
+title: "74LS93"
+description: "74LS93 4-bit binary counter in εmul: dividing by 2, 4, 8 and 16, reset, a count shortened to twelve, LS-TTL levels and limits."
+part: 74ls93
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls93" />
+
+The 74LS93 counts clock pulses from 0 to 15 in binary. Each of its outputs runs at half the frequency of the one before, so the same chip that counts also divides a clock by 2, 4, 8 and 16.
+
+## Pinout
+
+<Pinout id="74ls93" notes={{
+  CKB: "Clock of the divide-by-eight (QB, QC, QD), falling edge. Wire it to QA to count from 0 to 15. At most 5.5 V.",
+  "R0(1)": "With R0(2) also high, resets the count to 0. Tie at least one of the two low to count.",
+  "R0(2)": "With R0(1) also high, resets the count to 0. Tie at least one of the two low to count.",
+  QA: "Bit 0, value 1: the output of the divide-by-two. It can drive CKB on top of its full load.",
+  QB: "Bit 1, value 2: half the frequency of CKB.",
+  QC: "Bit 2, value 4: half the frequency of QB.",
+  QD: "Bit 3, value 8: half the frequency of QC.",
+  CKA: "Clock of the divide-by-two (QA), falling edge. At most 5.5 V, where the R0 inputs take 7 V.",
+  VCC: "Supply, 4.75–5.25 V, on pin 5 and not in a corner. Above 7 V εmul destroys the chip.",
+  GND: "Ground, on pin 10.",
+}} />
+
+## How it works
+
+Inside are four flip-flops, and each one turns over when its clock falls from high to low. The first has a clock input of its own, CKA, and the output QA. The other three form a chain behind CKB: QB clocks QC, and QC clocks QD. Wire QA to CKB, feed the pulses to CKA, and QD, QC, QB and QA read as a binary number with the values 8, 4, 2 and 1.
+
+Only the first flip-flop sees the clock. A change therefore runs along the chain, and on the way from 15 to 0 the outputs pass through 14, 12 and 8 within 46 ns. On a display nobody notices. A gate that watches the outputs does, and it can answer with a short false pulse, so do not use such a signal as a clock.
+
+While both R0 inputs are high the count is held at 0. One of them has to be low before the chip counts, and an open TTL input reads high, so tie them to [ground](part:ground) when you do not need them. You can also wire outputs to them. QC and QD are both 1 for the first time at 12, so with these two the counter jumps back to 0 there and divides by twelve. The reset ends as soon as it has worked, after about 26 ns, and the datasheet asks for 30 ns. It works in εmul, but a real chip does not promise it.
+
+The [74LS90](part:74ls90) has almost the same pinout and counts to 9.
+
+## In the simulator
+
+Select the chip while the circuit runs. The panel shows the count, for example "1111 = 15", every pin, the supply and any warning. For the voltages and currents at its LS-TTL pins see the [74LS00](part:74ls00) page.
+
+- **Power-up.** The count starts at a random number. Reset the chip before you rely on it.
+- **Reset.** While both R0 inputs are high the panel says "held at 0".
+- **Clock inputs.** They need a strong driver. A [resistor](part:resistor) that pulls CKA low may have 333 Ω at most, one at CKB 500 Ω, one at an R0 input 2 kΩ. More than 5.5 V on a clock input destroys the chip.
+- **QA.** It can drive CKB on top of its full 8 mA.
+- **Fast clocks.** With *Fixed step*, the default timing, a [pulse source](part:pulse-source) above 25 kHz loses pulses. Choose *Adaptive* under *Timing* in the speed menu.
+
+### Timing checks
+
+A pulse shorter than these minimum times brings a warning, and the count goes on.
+
+| Check | Minimum |
+| --- | --- |
+| CKA high, CKA low | 15 ns |
+| CKB high, CKB low | 30 ns |
+| Both R0 inputs high | 30 ns |
+| Reset over before a clock falls | 25 ns |
+| CKA, from one fall to the next | 31.25 ns (32 MHz) |
+| CKB, from one fall to the next | 62.5 ns (16 MHz) |
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS93 |
+| --- | --- | --- |
+| CKA to QA going high | 10 ns | typ 10 ns, max 16 ns |
+| CKA to QA going low | 12 ns | typ 12 ns, max 18 ns |
+| CKA to QD, high or low | 46 ns | typ 46 ns, max 70 ns |
+| R0 to an output | 26 ns | typ 26 ns, max 40 ns |
+| Supply current | 9.0 mA | typ 9 mA, max 15 mA |
+
+εmul uses the typical delays, so on a real board wait 70 ns, not 46 ns, before you read all four outputs. A reset that is too short clears the whole counter in εmul, and a slow clock edge counts once. Neither is certain on a real chip. Rise and fall times, the effect of the load on the delay, and temperature are not modelled.
+
+## Examples
+
+<Example id="74ls93-divide-by-sixteen" title="One clock, four frequencies">
+G1 clocks CKA at 16 Hz and QA is wired to CKB. The *Logic* tab shows one second, a full round of the counter. Follow it from top to bottom: each row changes only where the row above it falls, so the outputs run at 8, 4, 2 and 1 Hz.
+
+Now read the same rows downwards at one moment. They are the bits of the count, with the values 1, 2, 4 and 8. The picture was taken at the last step, with all four high, and the card of the chip says "1111 = 15". The next falling edge brings them back to 0. To record rows like these yourself, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
+</Example>
+
+<Example id="74ls93-divide-by-twelve" title="Why does QC have a thin spike?">
+QC and QD are wired to R0(1) and R0(2), and G1 clocks the counter at 24 Hz. After 11 comes 12, both outputs are 1, and they reset the chip at once. The 12 lasts just 26 ns, and in the *Logic* tab it is the thin spike on QC.
+
+QD rises at 8 and falls at the reset, once per round, so it runs at 2 Hz, a twelfth of the clock. Take QD if you want to clock another chip with the result: QC would give it one pulse too many in every round. The panel warns each time that the reset was shorter than the 30 ns the datasheet asks for.
+</Example>

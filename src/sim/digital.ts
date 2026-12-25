@@ -14,6 +14,7 @@ import { HdlPart } from "./hdl"
 import { chainFor } from "./addressable/chain"
 import { chipCount, partOf, productById } from "./addressable/products"
 import { ShiftRegister595, shiftRegisterOfDef } from "./hc595"
+import { createTtl, ttlOfDef } from "./ttl"
 import { Buzzer, buzzerOfDef } from "./buzzer"
 import { Servo } from "./servo"
 import { LcdBackpack, LcdParallel } from "./hd44780"
@@ -408,6 +409,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
       if (onboard) return onboard
       const shiftRegister = shiftRegisterOfDef(def)
       if (shiftRegister) return new ShiftRegister595(object, shiftRegister)
+      const ttl = ttlOfDef(def)
+      if (ttl) return createTtl(object, ttl)
       const buzzer = buzzerOfDef(def)
       if (buzzer) return new Buzzer(object, buzzer, props)
       const product = productById(def)

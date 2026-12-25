@@ -1,0 +1,93 @@
+---
+title: "74LS74"
+description: "74LS74 dual D flip-flop in εmul: rising-edge clock, preset and clear, divide-by-two and shift-register circuits, LS-TTL levels and limits."
+part: 74ls74
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls74" />
+
+The 74LS74 holds two D flip-flops. Each one remembers a single bit: it looks at its input D at the moment the clock rises, stores what it sees and shows it at Q until the next rise. Counters, shift registers and the registers of a processor are all built from this idea.
+
+## Pinout
+
+<Pinout id="74ls74" notes={{
+  "1CLR": "Clear, active low. With 1PRE high, a low here sets 1Q to 0 without a clock. Tie it high when unused.",
+  "1D": "Data. Its level is copied to 1Q on the rising edge of 1CLK.",
+  "1CLK": "Clock. Only the rising edge counts; a steady level or a falling edge stores nothing.",
+  "1PRE": "Preset, active low. A low here sets 1Q to 1 without a clock. Tie it high when unused.",
+  "1Q": "The stored bit.",
+  "1QN": "The inverse of 1Q, except while 1PRE and 1CLR are both low.",
+  "2Q": "The stored bit.",
+  "2QN": "The inverse of 2Q, except while 2PRE and 2CLR are both low.",
+  "2PRE": "Preset of the second flip-flop, active low. Tie it high when unused.",
+  "2CLK": "Clock of the second flip-flop, rising edge.",
+  "2D": "Data of the second flip-flop.",
+  "2CLR": "Clear of the second flip-flop, active low. Tie it high when unused.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+The moment that counts is the **rising edge** of CLK, when the clock goes from low to high. Between two edges D may change as it likes and Q does not follow. That makes the timing of a circuit predictable: whatever happens at the inputs, all outputs change together, just after the edge.
+
+Because Q changes only *after* the edge, an output can safely feed an input clocked by the same edge. Wire Q̄ back to D and every edge stores the opposite of the present bit, so Q runs at half the clock frequency. Wire Q to the D of the next flip-flop and the bits move on by one stage per pulse, which makes a shift register. The next stage still sees the old bit, because Q takes 13–25 ns to change and D has to hold for only 5 ns.
+
+PRE and CLR do not wait for the clock. A low at PRE sets Q to 1, a low at CLR sets it to 0, and the clock has no effect until both are high again. Pull both low and both outputs go high, which is not a stored state: the input that goes high last decides what remains. Tie the ones you do not use to +5 V.
+
+The outputs are those of the LS-TTL family, strong only towards [ground](part:ground). Connect an [LED](part:led) from +5 V through a [resistor](part:resistor) into the output. Put it on Q̄ and it lights while Q is 1.
+
+## In the simulator
+
+Select the chip while the circuit runs. The panel shows the bits 1Q and 2Q, every pin, the supply and any warning. Input and output levels, load ratings and supply limits are explained on the [74LS00](part:74ls00) page and hold here too.
+
+- **Power-up.** The datasheet does not say which bits the chip starts with. εmul picks them at random, so use PRE or CLR if the start matters.
+- **D on the edge.** If D changes at the very instant of the edge, εmul stores the level from before it and warns.
+- **PRE and CLR released together.** The result is undefined. εmul settles on one of the two states and warns.
+- **Pull-downs.** D and CLK need 2 kΩ or less to read low, PRE and CLR 1 kΩ or less.
+- **Fast clocks.** With *Fixed step*, the default timing, a [pulse source](part:pulse-source) above 25 kHz loses pulses. Choose *Adaptive* under *Timing* in the speed menu.
+
+### Timing checks
+
+εmul warns when the circuit breaks one of the datasheet's minimum times. The chip keeps working.
+
+| Check | Minimum |
+| --- | --- |
+| CLK high | 25 ns |
+| PRE or CLR low | 25 ns |
+| D steady before CLK rises | 20 ns |
+| D steady after CLK rises | 5 ns |
+| One rising edge to the next | 40 ns (25 MHz) |
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS74A |
+| --- | --- | --- |
+| Clock to output going high | 13 ns | typ 13 ns, max 25 ns |
+| Clock to output going low | 25 ns | typ 25 ns, max 40 ns |
+| Supply current | 4.1 mA | typ 4 mA, max 8 mA |
+
+Where they disagree:
+
+- **Metastability.** When D changes too close to the edge, the output of a real flip-flop can hang between low and high for a while. In εmul it always takes a definite level.
+- **Slow clock edges.** With noise on it, a slow edge can clock a real chip more than once. εmul clocks once.
+- **Not modelled.** The spread between chips, rise and fall times, the effect of the load on the delay, and temperature.
+
+## Examples
+
+<Example id="74ls74-divide-by-two" title="Half the clock frequency">
+1Q̄ is wired back to 1D, so the flip-flop is always offered the opposite of the bit it holds. Pulse source G1 clocks it at 8 Hz. Compare the two rows of the *Logic* tab: 1Q changes only where 1CLK rises, not where it falls. One period of 1Q therefore takes two clock periods, and 1Q runs at 4 Hz.
+
+LED D1 hangs on 1Q̄ and is lit while 1Q is 1. Click the [logic state](part:logic-state) CLR to 0 and it goes dark at once, without waiting for an edge. To record rows like these yourself, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
+</Example>
+
+<Example id="74ls74-shift" title="The same signal, one clock later">
+Both flip-flops share the 8 Hz clock of G1, and 1Q feeds 2D. The data comes from G2, a 1.5 Hz square wave that is not in step with the clock. In the *Logic* tab 1D changes at moments of its own, while 1Q takes its level only when the clock rises. 2Q draws the same shape as 1Q, 125 ms later.
+
+Why does the bit not run through both stages at one edge? When the clock rises, 2D still carries the old 1Q. The new one appears 13–25 ns later, and by then the second flip-flop has stored its bit. Add stages and you get a longer register; the [74HC595](part:hc595) has eight.
+</Example>

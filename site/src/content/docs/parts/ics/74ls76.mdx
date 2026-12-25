@@ -1,0 +1,99 @@
+---
+title: "74LS76"
+description: "74LS76 dual J-K flip-flop in εmul: hold, set, reset and toggle on the falling edge, a ripple counter, LS-TTL levels and limits."
+part: 74ls76
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls76" />
+
+The 74LS76 holds two J-K flip-flops. Like a D flip-flop, each one remembers a bit and changes it only on a clock edge. But instead of being told the new bit, it is told what to do with the old one: keep it, set it, clear it or turn it over.
+
+## Pinout
+
+<Pinout id="74ls76" notes={{
+  "1CLK": "Clock. Only the falling edge counts; a steady level or a rising edge stores nothing.",
+  "1PRE": "Preset, active low. A low here sets 1Q to 1 without a clock. Tie it high when unused.",
+  "1CLR": "Clear, active low. With 1PRE high, a low here sets 1Q to 0 without a clock. Tie it high when unused.",
+  "1J": "With 1K low, a high here sets 1Q to 1 on the falling edge of 1CLK.",
+  "1K": "With 1J low, a high here sets 1Q to 0 on the falling edge of 1CLK. With both high 1Q toggles.",
+  "1Q": "The stored bit.",
+  "1QN": "The inverse of 1Q, except while 1PRE and 1CLR are both low.",
+  "2CLK": "Clock of the second flip-flop, falling edge.",
+  "2PRE": "Preset of the second flip-flop, active low. Tie it high when unused.",
+  "2CLR": "Clear of the second flip-flop, active low. Tie it high when unused.",
+  "2J": "J of the second flip-flop.",
+  "2K": "K of the second flip-flop.",
+  "2Q": "The stored bit.",
+  "2QN": "The inverse of 2Q, except while 2PRE and 2CLR are both low.",
+  VCC: "Supply, on pin 5 and not in a corner. Keep it at 4.75–5.25 V; above 7 V εmul destroys the chip.",
+  GND: "Ground, on pin 13.",
+}} />
+
+## How it works
+
+J and K give the order, and the **falling edge** of CLK carries it out:
+
+| J | K | Q after the falling edge |
+| --- | --- | --- |
+| 0 | 0 | unchanged |
+| 1 | 0 | 1 |
+| 0 | 1 | 0 |
+| 1 | 1 | the opposite of before |
+
+Between the edges J and K may change freely; they only have to be steady for the last 20 ns before the edge. Watch out if you replace the chip with a standard 7476, without LS in its name. That one takes J and K in during the whole time the clock is high.
+
+The last row makes the chip useful for counting. With J and K both high, Q turns over on every falling edge and runs at half the clock frequency. Wire this Q to the CLK of the second flip-flop, and that one turns over each time the first goes from 1 back to 0, exactly when a binary number carries into its next digit. Such a chain is called a ripple counter, because a change runs through it stage by stage.
+
+PRE and CLR work without the clock. A low at PRE sets Q to 1, a low at CLR sets it to 0, and the clock has no effect until both are high again. With both low both outputs are high, and the one released last decides what remains. Tie the ones you do not use to +5 V. An [LED](part:led) goes from +5 V through a [resistor](part:resistor) into the output, because LS-TTL outputs are strong only towards [ground](part:ground).
+
+## In the simulator
+
+Select the chip while the circuit runs. The panel shows the bits 1Q and 2Q, every pin, the supply and any warning. Input and output levels, load ratings and what happens beyond them are described on the [74LS00](part:74ls00) page.
+
+- **Power-up.** εmul starts each flip-flop with a random bit, since the datasheet does not name one. Use PRE or CLR if the start matters.
+- **J or K on the edge.** If one of them changes at the very instant of the edge, εmul takes the level from before it.
+- **Open inputs.** They read high, so a flip-flop with J and K open toggles. The panel warns if its output is in use.
+- **Pull-downs.** CLK, PRE and CLR need 1 kΩ or less to read low, J and K 2 kΩ or less.
+- **Supply.** TI allows up to 5.75 V for this chip, and εmul warns beyond that. Motorola stops at 5.25 V, which is the safer choice.
+- **Fast clocks.** With *Fixed step*, the default timing, a [pulse source](part:pulse-source) above 25 kHz loses pulses. Choose *Adaptive* under *Timing* in the speed menu.
+
+### Timing checks
+
+The panel warns when a signal is shorter or later than the datasheet allows. The chip keeps working.
+
+| Check | Minimum |
+| --- | --- |
+| CLK high | 20 ns |
+| PRE or CLR low | 25 ns |
+| J and K steady before CLK falls | 20 ns |
+| PRE high before CLK falls | 25 ns |
+| CLR high before CLK falls | 20 ns |
+| One falling edge to the next | 33.3 ns (30 MHz) |
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS76A |
+| --- | --- | --- |
+| Clock to output, high or low | 15 ns | typ 15 ns, max 20 ns |
+| Supply current | 4.1 mA | typ 4 mA, max 6 mA |
+
+The delay in εmul is always the typical one, so two stages take 30 ns where a slow real chip can need 40 ns. An output that hangs between two levels after J or K moved too late, a second count on a slow clock edge, and the effects of load and temperature are not modelled.
+
+## Examples
+
+<Example id="74ls76-jk-table" title="Set, hold, reset and toggle">
+G1 clocks the first flip-flop at 8 Hz. G2 and G3 drive 1J and 1K so that the four orders come by once a second, each for two falling edges. Read the *Logic* tab from left to right and look at 1Q only where 1CLK falls. With J at 1 and K at 0, 1Q is 1. With both at 0 two edges change nothing. With K alone at 1, 1Q goes to 0 and stays there. With both at 1 every edge turns it over.
+
+J and K change where the clock rises, half a period before the edge that counts, and 1Q takes no notice until that edge comes. To record rows like these yourself, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
+</Example>
+
+<Example id="74ls76-ripple-counter" title="Two flip-flops count from 0 to 3">
+All J and K inputs are high, so both flip-flops toggle. G1 clocks the first at 8 Hz and 1Q clocks the second. 1Q runs at 4 Hz, 2Q at 2 Hz. Read 2Q and 1Q together as a two-bit number and the *Logic* tab counts 00, 01, 10, 11. In the picture both LEDs are lit, which makes 3.
+
+The two bits never change at the same moment. 1Q moves 15 ns after the clock and 2Q another 15 ns later, so on the way from 1 to 2 the counter reads 0 for 15 ns. The eye cannot see that, but a gate could. The [74LS93](part:74ls93) has four such stages in one package.
+</Example>
