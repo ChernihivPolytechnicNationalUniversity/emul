@@ -210,7 +210,7 @@ export abstract class TtlChip implements DigitalPart {
       const w = this.watch.get(id) ?? { inBand: 0, floating: 0, against: 0 }
       const floats = !pulledUp && v > LS_FLOATING[0] && v < LS_FLOATING[1]
       w.floating = floats ? w.floating + 1 : 0
-      w.inBand = !floats && v > LS_VIL && v < LS_VIH ? w.inBand + 1 : 0
+      w.inBand = !floats && v > LS_VIL && v < LS_VIH - MEASURING_LINKS_DROP ? w.inBand + 1 : 0
       const held = this.level.get(id)!
       const against = held ? v < falling : v > rising
       w.against = against && time - this.changedAt.get(id)! >= SETTLED_AFTER ? w.against + 1 : 0

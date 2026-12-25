@@ -327,6 +327,14 @@ describe("74LS inputs on the bench", () => {
     }
   })
 
+  it.each(PARTS)("%s: 0.8 V and 2 V themselves are a good low and a good high on every input (VIL max, VIH min on every sheet)", (def) => {
+    for (const [volts, high] of [[0.8, false], [2, true]] as const) {
+      const bench = settled(def, each(inputsOf(def), { volts }))
+      expect.soft(bench.warnings(), `at ${volts} V`).toBe("")
+      for (const { pin, level } of bench.chip().inputs) expect.soft(level, `${pin} at ${volts} V`).toBe(high)
+    }
+  })
+
   const seen = (end: End) => {
     const bench = settled("74ls04", { "1A": end, "1Y": LIGHT })
     return { readsLow: bench.high("1Y"), v: bench.v("1A"), warnings: bench.warnings() }
