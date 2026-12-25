@@ -13,6 +13,7 @@ const stories = {
   "olimex-stm-32-h-405": "olimex-stm32-h405", "netduino-plus-2": "netduino-plus-2", "open-746-i-c": "open746i-c",
 }
 
+const framedHeaders: Record<string,string[]> = { "open746i-c": ["base:CN2","base:CN3"], "nucleo-l476rg": ["CN6","CN8"] }
 const captions: Record<string,string[]> = {
   "arduino-uno": ["ICSP"],
   "arduino-nano": [],
@@ -111,7 +112,7 @@ for (const [slug,id] of Object.entries(stories)) {
     expect(await root.locator("[data-reserved] :is([data-pin],[tabindex],[role=button])").count()).toBe(0)
     expect(await root.locator("[data-header-name]").allTextContents()).toEqual(captions[id])
     expect(await root.locator("[data-bracket]").evaluateAll(nodes => nodes.map(n => n.closest("[data-ref]")?.getAttribute("data-ref"))))
-      .toEqual(id === "open746i-c" ? ["base:CN2","base:CN3"] : [])
+      .toEqual(framedHeaders[id] ?? [])
     const expected = board.parts.flatMap(p => p.kind === "PinHeader" || p.kind === "TemporaryRibbon" ? assemblyHeader(source,p).rows.flat().map(pin => pin.id) : [])
     for (let step = 0; step < 2; step++) {
       const result = await root.evaluate((node, fit) => {
@@ -356,7 +357,8 @@ for (const [slug,id] of Object.entries(stories)) {
         const changed = await fitted()
         expect(changed[i],link).toBe(!initial[i])
         await cap.click()
-        for (const [j,on] of initial.entries()) if (on && !changed[j] && j !== i) await caps.nth(j).click()
+        const left = await fitted()
+        for (const [j,on] of initial.entries()) if (on && !left[j]) await caps.nth(j).click()
         expect(await fitted(),link).toEqual(initial)
       }
     }
