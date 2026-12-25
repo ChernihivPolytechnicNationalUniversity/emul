@@ -17,9 +17,6 @@
  *                  and the ST-LINK's VCP on USART3 beside it (tests/sim/nucleo-usb.test.ts)
  *   usb-cdc-disco  the same CDC program on the STM32F4-Discovery's CN5: HSE 8 MHz → 168 MHz, PLLQ 7, and VBUS
  *                  sensing on PA9 as CubeMX sets it up for the board (tests/sim/discovery-usb.test.ts)
- *   l476-…         a NUCLEO-L476RG at 80 MHz, printf on the ST-LINK's port: -clocks asks for HSE and LSE and prints
- *                  the clock tree, -button counts B1 in EXTI13, -analog has TIM6 start ADC1 into DMA and TIM2 follow
- *                  A0, -eeprom writes a 24C02 and reads it back by DMA (tests/firmware/nucleo-l476rg-hal.test.ts)
  */
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
