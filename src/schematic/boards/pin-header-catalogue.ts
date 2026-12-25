@@ -6,6 +6,7 @@ import { lcd1602 } from "@/schematic/components/lcd1602"
 import { LOGIC_ANALYSER } from "@/schematic/components/logic-analyser"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
 import { nucleoF429zi } from "@/schematic/components/nucleo-f429zi"
+import { nucleoL476rg } from "@/schematic/components/nucleo-l476rg"
 import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { stm32f4Discovery } from "@/schematic/components/stm32f4-discovery"
@@ -16,7 +17,7 @@ import { boardHeader, headerOf, legends, powerRails, type HeaderExample } from "
 
 export type { HeaderExample }
 
-const boards = [arduinoUno, arduinoNano, weactBlackpillF411, stm32f4Discovery, nucleoF429zi, olimexStm32H405, netduinoPlus2, open746ic]
+const boards = [arduinoUno, arduinoNano, weactBlackpillF411, stm32f4Discovery, nucleoF429zi, nucleoL476rg, olimexStm32H405, netduinoPlus2, open746ic]
 
 export const headerExample = (board: ComponentDef, ref: string) => boardHeader(board,ref)!
 

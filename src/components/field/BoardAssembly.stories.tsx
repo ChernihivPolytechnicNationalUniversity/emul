@@ -44,6 +44,7 @@ export const ArduinoNano = meta.story({ name: "Arduino Nano", parameters: exampl
 export const WeactBlackpill = meta.story({ name: "WeAct Black Pill", parameters: example, render: () => <Example model="weact-blackpill-f411" /> })
 export const Stm32f4Discovery = meta.story({ name: "STM32F4 Discovery", parameters: example, render: () => <Example model="stm32f4-discovery" /> })
 export const NucleoF429zi = meta.story({ name: "Nucleo-F429ZI", parameters: example, render: () => <Example model="nucleo-f429zi" /> })
+export const NucleoL476rg = meta.story({ name: "Nucleo-L476RG", parameters: example, render: () => <Example model="nucleo-l476rg" /> })
 export const OlimexStm32H405 = meta.story({ name: "Olimex STM32-H405", parameters: example, render: () => <Example model="olimex-stm32-h405" /> })
 export const NetduinoPlus2 = meta.story({ name: "Netduino Plus 2", parameters: example, render: () => <Example model="netduino-plus-2" /> })
 export const Open746iC = meta.story({ name: "Open746I-C", parameters: example, render: () => <Example model="open746i-c" /> })

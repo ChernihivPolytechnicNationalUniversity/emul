@@ -42,7 +42,7 @@ Use the [part standard](part-standard.md) before adding a component, variant or 
 | Field / Contacts, Connectors, Indicators and further functional groups | One component page per shared part, including examples of that part on real devices |
 | Field / Symbols / IcSymbol | A schematic symbol for a complete object. The physical case has its own IcPackage page. |
 | Field / Assemblies / ModuleAssembly | [Twenty-six module models in twenty-five layouts](board-assembly.md#modules) |
-| Field / Assemblies / BoardAssembly | [Ten board models in eight interactive layouts](board-assembly.md) |
+| Field / Assemblies / BoardAssembly | [Eleven board models in nine interactive layouts](board-assembly.md) |
 | [Guides / Board and module assembly](http://localhost:6006/?path=/docs/guides-board-and-module-assembly--docs) | A task that spans several component pages |
 
 The [Field library](../src/schematic/part-library.ts) reserves the two assembly names. The [sidebar order](../.storybook/main.ts) uses [nested title groups](https://storybook.js.org/docs/api/main-config/main-config-story-sorts). The directory lists only published components. Publish each assembly page with its first reviewed layout. A PinHeader shown on a keypad remains a PinHeader example. A complete keypad belongs under ModuleAssembly.

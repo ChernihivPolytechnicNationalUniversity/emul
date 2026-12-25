@@ -91,7 +91,7 @@ describe("PCB profiles in millimetres", () => {
   it("builds every example without degenerate paths", () => {
     expect.soft(sampleShapes).toHaveLength(11)
     expect.soft(openingKinds).toHaveLength(21)
-    expect.soft(Object.keys(boardProfiles)).toHaveLength(8)
+    expect.soft(Object.keys(boardProfiles)).toHaveLength(9)
     for (const shape of sampleShapes) for (const kind of openingKinds) {
       const board = sampleBoard({ shape, kind, width: 64, height: 42, radius: 4, size: 3.2, angle: 25, dx: 0, dy: 0 })
       for (const path of [board.outline, ...board.openings.map(h => h.path)]) {

@@ -189,6 +189,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | Crystal | 2 × 6 | 6 × 2 | 2 | [KDS DT](https://ftp.kds.info/products/DT_en.pdf) |
 | Crystal | 5032 | 5 × 3.2 | 2 | [Abracon ABM3](https://abracon.com/Resonators/abm3.pdf) |
 | Crystal | 6035 | 6 × 3.5 | 2 | [Abracon ABM7](https://abracon.com/Resonators/abm7.pdf) |
+| Crystal | 8038 | 8 × 3.8 | 2 | [Abracon ABS25](https://abracon.com/Resonators/ABS25.pdf) |
 | Crystal | 3 × 8 | 8 × 3 | 2 | [KDS DT](https://ftp.kds.info/products/DT_en.pdf) |
 | Crystal | HC-49/US | 10.9 × 4.65 | 2 | [Binarytech HC-49](https://binarytech-dz.com/wp-content/uploads/2020/04/crystal-quartz-HC-49S-Datasheet.pdf) |
 | Crystal | HC-49/US-SMD | 13 × 4.7 | 2 | [Binarytech HC-49](https://binarytech-dz.com/wp-content/uploads/2020/04/crystal-quartz-HC-49S-Datasheet.pdf) |

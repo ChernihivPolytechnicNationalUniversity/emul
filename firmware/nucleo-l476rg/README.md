@@ -24,7 +24,7 @@ Leave **JP5** on U5V for USB power. The other position selects E5V, supplied fro
 
 ## Blink an external LED on D6
 
-[d6.emul](d6.emul) includes the circuit and [d6.elf](d6.elf). To wire the same circuit on a board, connect **D6 (PB10, CN9 pin 7)** through a **330 Ω** resistor to the red LED's anode (long lead). Connect the cathode (short lead) to **GND (CN10 pin 20)**. The firmware drives D6 high for 500 ms and low for 500 ms. Try changing both delays in [d6.rs](src/bin/d6.rs) to 250 ms to double the blink rate.
+[d6.emul](d6.emul) includes the circuit and [d6.elf](d6.elf). To wire the same circuit on a board, connect **D6 (PB10, CN9 pin 7)** through a **330 Ω** resistor to the red LED's anode (long lead). Connect the cathode (short lead) to **GND (CN10 pin 20)**. The project takes PB10 from CN10 pin 25, which is the same net. The firmware drives D6 high for 500 ms and low for 500 ms. Try changing both delays in [d6.rs](src/bin/d6.rs) to 250 ms to double the blink rate.
 
 ## Follow an analog signal from input to output
 
@@ -68,10 +68,12 @@ The packaging script refreshes the ELF files and embeds each in its own project.
 
 ## Model scope
 
-The board uses the MB1136 rev C layout with extra horizontal space for pin labels. USART2 uses PA2/PA3 via ST-LINK. D0 and D1 stay disconnected with SB62 and SB63 open. Use MSI, HSI16 or the main PLL for the CPU. X2 supplies the low-speed crystal. X3 is unpopulated.
+The board follows build C-05 of MB1136 rev C, with extra room for the pin names. USART2 (PA2, PA3) goes to the ST-LINK through SB13 and SB14. D0 and D1 are not connected, because SB62 and SB63 are open. Use MSI, HSI16 or the main PLL for the CPU. X2 supplies the low-speed crystal. X3 is unpopulated.
+
+Click JP5, JP6, SB1 and SB2 on the board to open or close them. The bridges on the underside that change a pin or a supply are fields in the inspector: SB13 with SB14, SB62 with SB63, SB51 and SB56 against SB46 and SB52 for A4 and A5, SB17, SB21, SB45 and SB57.
 
 The six firmware labs exercise GPIO, SysTick, PLL setup, ADC scanning, DMA, PWM, DAC, USART2, I²C1 and SPI1. Register tests also cover timer triggers, simultaneous ADC1/2 conversion, ADC3 injection, DMA interrupts, LPUART1, low-power timer clocks, wake flags, flash double-word programming and page erase.
 
-The simulator approximates analog acquisition, clock startup, flash stalls, DMA timing and supply current. Calibration words and the device ID data are simulated. ST-LINK provides the virtual COM port and USB power. SWD, target USB, SDMMC, differential and interleaved ADC modes, comparator and op-amp blocks, flash option programming, ECC and solder bridge changes remain unsupported. Use a physical board for power and timing measurements.
+The simulator approximates analog acquisition, clock startup, flash stalls, DMA timing and supply current. Calibration words and the device ID data are simulated. ST-LINK provides the virtual COM port and USB power. SWD, target USB, SDMMC, differential and interleaved ADC modes, comparator and op-amp blocks, flash option programming, ECC and the other solder bridges remain unsupported. Use a physical board for power and timing measurements.
 
-Board connections follow [UM1724, tables 23 and 32](https://www.st.com/resource/en/user_manual/dm00105823.pdf) and the [MB1136 C-04 schematic](https://www.st.com/resource/en/schematic_pack/mb1136-default-c04_schematic.pdf). MCU details come from [DS10198](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf) and [RM0351](https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).
+Board connections follow [UM1724 Rev 17, tables 23 and 32](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf) and the [MB1136 C-05 schematic](https://www.st.com/resource/en/schematic_pack/mb1136-default-c05_schematic.pdf). MCU details come from [DS10198](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf) and [RM0351](https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).

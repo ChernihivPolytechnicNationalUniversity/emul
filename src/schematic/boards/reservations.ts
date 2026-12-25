@@ -67,6 +67,20 @@ const nucleoLink = [
   rect(metal,90,28.5,94,35),rect(black,90,26.5,94,37),
 ]
 
+const nucleo64Link = [
+  rect(black,0,28.6,7.8,97.2),...pins(6,3.9,28.6,97.2,1.8,2.6),
+  rect(black,11.7,77.1,19.6,100),...pins(2,15.65,77.1,100,1.8,2.6),
+  ...upright(shunt,43.1,0,50.9,22.9),...upright(shunt,43.1,22.9,50.9,45.7),
+  hole(metal,56.75,56.2,7.25,10.6),hole(metal,56.75,83.3,7.25,10.6),rect(metal,49.5,56.2,64,83.3),rect(light,51.7,57,61.8,82.5),
+  rect(black,76.3,0,92,11.4),hole(light,80.2,5.7,1.8,2.6),hole(light,88.1,5.7,1.8,2.6),
+  rect(metal,72.3,47.6,100,78.1),rect(metal,75.8,42.6,96.5,83.1),rect(black,75.4,47.1,96.9,78.6),hole(light,78,50.9,1.1,1.6),
+]
+
+const twoColourLed = [
+  ...[6,56].flatMap(x => [rect(metal,x,0,x+38,20),rect(metal,x,80,x+38,100)]),
+  rect(light,0,9,100,91),...[30,70].flatMap(x => [hole(metal,x,34,13,11),hole(metal,x,66,13,11)]),
+]
+
 const pads = [rect(light,0,2,40,98),rect(light,60,2,100,98)]
 const openBridge = [rect(metal,0,0,100,100),...pads]
 const fittedLink = [...pads,rect(dark,20,6,80,94)]
@@ -125,6 +139,7 @@ const drawings: Record<string,Record<string,Drawing>> = {
     SB4: across(fittedLink), SB7: across(fittedLink), SB13: { shapes:fittedLink },
     SB8: across(openBridge), SB9: across(openBridge), SB16: across(openBridge), SB17: across(openBridge),
   },
+  "nucleo-l476rg": { "ST-LINK": { shapes:nucleo64Link }, LD1: { shapes:twoColourLed } },
   "usb-i2c-spi-ch341a": { MODE: header(3,1), V3: header(3,1) },
   "open746i-c": {
     "core:P1": header(10,2,true),

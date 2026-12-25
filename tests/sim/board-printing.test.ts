@@ -21,6 +21,7 @@ const faces = [
   ["weact-blackpill",0,["SW"]],
   ["stm32f4-discovery",2,["MB997A"]],
   ["nucleo-f429zi",3,["Nucleo","MB1137 Rev B","CN7","CN8","CN9","CN10"]],
+  ["nucleo-l476rg",3,["Nucleo","MB1136","rev C","CN5","CN6","CN7","CN8","CN9","CN10","CN11","CN12"]],
   ["olimex-stm32-h405",3,["WWW.OLIMEX.COM","STM32-H405","Rev. C"]],
   ["netduino-plus-2",2,["www.netduino.com","REV.A","MicroSD","7.5-9.0V"]],
   ["open746i-c",2,["WaveShare","Open7XXI-C","Cortex-M7"]],
@@ -79,6 +80,7 @@ it("Discovery, Nucleo and Core746I each carry the ST logo version and size of th
   const photographed: [string,SilkMark[],keyof typeof boardLogos,number,number][] = [
     ["stm32f4-discovery",marksOf(layouts["stm32f4-discovery"]),"st",4.81,0],
     ["nucleo-f429zi",marksOf(layouts["nucleo-f429zi"]),"stRounded",6.17,0],
+    ["nucleo-l476rg",marksOf(layouts["nucleo-l476rg"]),"stRounded",6.1,0],
     ["Core746I",coreMarks,"stClosed",5.49,90],
   ]
   for (const [name,marks,version,height,angle] of photographed) {

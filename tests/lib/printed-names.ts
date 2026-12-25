@@ -21,6 +21,8 @@ const ring = (file: Parameters<typeof photo>[0]): PrintedNames => ({ seen: photo
 const blackPill = photo("weact-blackpill")
 const discovery = photo("stm32f4-discovery")
 const nucleo = photo("nucleo-f429zi")
+const nucleo64 = photo("nucleo-l476rg")
+const um1724 = textIn("st-um1724","table 32",undefined,62)
 const netduino = photo("netduino-plus-2")
 
 export const printedNames: NamesOnBoards = {
@@ -62,6 +64,21 @@ export const printedNames: NamesOnBoards = {
     CN10: { seen: nucleo,document: um1974,why: "kept for wiring on 2026-12-24: the board prints two names, ours is the Arduino number",rows: [
       "AVDD AGND GND (A6) (A7) (A8) (D26) (D27) (GND) (D28) (D29) (D30) (D31) GND (D32) (D33) (D34)",
       "[D7] [PWM/D6]=D6 [PWM/D5]=D5 [D4] [PWM/D3]=D3 [D2] [TX/D1]=D1 [RX/D0]=D0 (D42) (D41) (GND) (D40) (D39) (D38) (D37) (D36) (D35)"] },
+    "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
+  },
+  "nucleo-l476rg": {
+    CN5: { seen: nucleo64,rows: ["SCL/D15 SDA/D14 AVDD GND SCK/D13 MISO/D12 PWM/MOSI/D11 PWM/CS/D10 PWM/D9 D8"] },
+    CN6: { seen: nucleo64,document: textIn("st-um1724","table 23",undefined,53),rows: ["(NC) IOREF NRST 3V3 5V GND GND VIN"] },
+    CN7: { seen: nucleo64,document: um1724,why: "a dash there is an unconnected pin, NC here, and of the two pads named at 36 and 38 SB56 and SB51 bring out PC1 and PC0 as shipped",rows: [
+      "(PC10) (PC12) (VDD) (BOOT0) (-)=NC (-)=NC (PA13) (PA14) (PA15) (GND) (PB7) (PC13) (PC14) (PC15) (PH0) (PH1) (VBAT) (PC2) (PC3)",
+      "(PC11) (PD2) E5V GND (-)=NC (IOREF) (RESET) (+3.3V) (+5V) (GND) (GND) (VIN) (-)=NC (PA0) (PA1) (PA4) (PB0) (PC1/PB9)=PC1 (PC0/PB8)=PC0"] },
+    CN8: { seen: nucleo64,rows: ["A0 A1 A2 A3 A4 A5"] },
+    CN9: { seen: nucleo64,rows: ["D7 PWM/D6 PWM/D5 D4 PWM/D3 D2 TX/D1 RX/D0"] },
+    CN10: { document: um1724,why: "a dash there is an unconnected pin, NC here",rows: [
+      "(PC9) (PB8) (PB9) (AVDD) (GND) (PA5) (PA6) (PA7) (PB6) (PC7) (PA9) (PA8) (PB10) (PB4) (PB5) (PB3) (PA10) (PA2) (PA3)",
+      "(PC8) (PC6) (PC5) (U5V) (-)=NC (PA12) (PA11) (PB12) (PB11) (GND) (PB2) (PB1) (PB15) (PB14) (PB13) (AGND) (PC4) (-)=NC (-)=NC"] },
+    CN11: { seen: noted(nucleo64,"one word beside both posts"),rows: ["GND GND"] },
+    CN12: { seen: noted(nucleo64,"one word under both posts"),rows: ["GND GND"] },
     "loose pins": { document: serialLine,rows: ["(TX) (RX)"] },
   },
   "olimex-stm32-h405": {

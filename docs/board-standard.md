@@ -40,9 +40,9 @@ The later IPC-7351 revisions and IEC 61188-7 were not available for checking, so
 | Port edge | The mouth of a USB or DC socket reaches the edge of its board or module, within 0.05 mm | House, a plug has to get in |
 | Under module | No carrier part under a plugged module, except the contact it plugs into | House |
 | Mounting hole | No body over a hole | House |
-| Angle | Multiples of 45° | House, from the eight boards |
+| Angle | Multiples of 45° | House, from the nine boards |
 | Ring angle | On a round board with a round hole at its centre, the LEDs of the chain all stand at the same turn to the radius, 0, 90, 180 or 270°, on one circle and evenly spaced. Every other part is turned by a multiple of 45° or along the radius, with no rule for spacing | [Adafruit ring CAD](https://github.com/adafruit/Adafruit-NeoPixel-Ring). House for the tolerances, 0.1° and 0.05 mm |
-| Designator | The letter matches the part, for example C for a capacitor. Boards keep their own names, so H and SB are allowed for links. Lamps, buttons, switches, sockets, headers and jumpers may carry a word such as PWR, but not the designator of another part | KLC S6.1 |
+| Designator | The letter matches the part, for example C for a capacitor. Boards keep their own names, so H and SB are allowed for links, and Q or T for a transistor in a chip's case, such as T2 of the Nucleo-L476RG. Lamps, buttons, switches, sockets, headers and jumpers may carry a word such as PWR, but not the designator of another part | KLC S6.1 |
 | Text height | At least 1 mm for board print, captions and the names of jumper posts | KLC F5.1 |
 | Covered text | No print or caption under a body | KLC F5.1 |
 | Covered name | No body over the printed name of a header contact or a jumper post, tables included, and at least 0.15 mm between them. A plugged module counts as a body | KLC F5.1 for the overlap, House for the gap |

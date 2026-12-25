@@ -106,7 +106,7 @@ describe("the same on every board with a header of two rows or more", () => {
   const headed = allDefs().filter((d) => d.pinsAreSockets && crowdedSockets(board(d.id)).length > 0).map((d) => d.id)
 
   it("guard: several boards are among them", () => {
-    expect(headed).toEqual(expect.arrayContaining(["open746i-c", "nucleo-f429zi", "stm32f4-discovery", "olimex-stm32-h405", "lcd7-f"]))
+    expect(headed).toEqual(expect.arrayContaining(["open746i-c", "nucleo-f429zi", "nucleo-l476rg", "stm32f4-discovery", "olimex-stm32-h405", "lcd7-f"]))
   })
 
   it.each(headed.flatMap((def) => ([0, 90] as const).map((rotation) => [def, rotation] as const)))("%s turned %i: an inner socket with its row and both lanes taken", (def, rotation) => {

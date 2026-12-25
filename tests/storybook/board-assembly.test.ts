@@ -9,7 +9,7 @@ let page: Page
 const prefix = "field-assemblies-boardassembly--"
 const stories = {
   "arduino-uno": "arduino-uno", "arduino-nano": "arduino-nano", "weact-blackpill": "weact-blackpill-f411",
-  "nucleo-f-429-zi": "nucleo-f429zi", "stm-32-f-4-discovery": "stm32f4-discovery",
+  "nucleo-f-429-zi": "nucleo-f429zi", "nucleo-l-476-rg": "nucleo-l476rg", "stm-32-f-4-discovery": "stm32f4-discovery",
   "olimex-stm-32-h-405": "olimex-stm32-h405", "netduino-plus-2": "netduino-plus-2", "open-746-i-c": "open746i-c",
 }
 
@@ -18,6 +18,7 @@ const captions: Record<string,string[]> = {
   "arduino-nano": [],
   "weact-blackpill-f411": [],
   "nucleo-f429zi": [],
+  "nucleo-l476rg": ["POWER","AIN"],
   "stm32f4-discovery": ["P1","P2"],
   "olimex-stm32-h405": ["JTAG"],
   "netduino-plus-2": ["Digital I/O","Analog In","Power"],
@@ -795,7 +796,7 @@ it("every PCB profile opens the same assembly as its named example and can retur
   const choices = root.getByRole("combobox",{ name:"PCB profile" })
   const toggle = root.getByRole("checkbox",{ name:"Show assembly" })
   const boards = {
-    "Open746I-C":"open746i-c", "Black Pill":"weact-blackpill-f411", "Nucleo-F429ZI":"nucleo-f429zi",
+    "Open746I-C":"open746i-c", "Black Pill":"weact-blackpill-f411", "Nucleo-F429ZI":"nucleo-f429zi", "Nucleo-L476RG":"nucleo-l476rg",
     "Arduino Uno":"arduino-uno", "Arduino Nano":"arduino-nano", "STM32F4 Discovery":"stm32f4-discovery",
     "STM32-H405":"olimex-stm32-h405", "Netduino Plus 2":"netduino-plus-2",
   }

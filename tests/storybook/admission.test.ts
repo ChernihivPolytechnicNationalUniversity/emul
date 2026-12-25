@@ -30,7 +30,7 @@ it("a page alone never admits an unapproved part to an assembly", () => {
 
 it("board and module inventory: classify every addition and require a reviewed layout outside the legacy inventory", () => {
   const legacyBoards = [
-    "open746i-c", "nucleo-f429zi", "stm32f4-discovery", "olimex-stm32-h405", "netduino-plus-2",
+    "open746i-c", "nucleo-f429zi", "nucleo-l476rg", "stm32f4-discovery", "olimex-stm32-h405", "netduino-plus-2",
     "weact-blackpill-f411", "weact-blackpill-f401ce", "weact-blackpill-f401cc", "arduino-uno", "arduino-nano",
   ]
   const singleParts = [

@@ -1,0 +1,7 @@
+{
+  "source": "example nucleo-l476rg-blink",
+  "objects": [
+    "U1 (nucleo-l476rg)"
+  ],
+  "nets": []
+}

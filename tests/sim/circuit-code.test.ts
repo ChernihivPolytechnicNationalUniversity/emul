@@ -96,7 +96,7 @@ describe("the gate of a circuit written in code", () => {
     expect(() => readDesign(d)).toThrow(/^lamp: .*LED1:2: is neither connected nor declared free \[open-pin\]/)
   })
 
-  it.each(["nucleo-f429zi", "open746i-c", "arduino-uno", "arduino-nano", "stm32f4-discovery", "weact-blackpill-f411", "netduino-plus-2", "olimex-stm32-h405"])("%s: every power pin joined to a ground is a short", (id) => {
+  it.each(["nucleo-f429zi", "nucleo-l476rg", "open746i-c", "arduino-uno", "arduino-nano", "stm32f4-discovery", "weact-blackpill-f411", "netduino-plus-2", "olimex-stm32-h405"])("%s: every power pin joined to a ground is a short", (id) => {
     const powers = need(id).pins.filter((p) => p.kind === "power")
     expect(powers.length).toBeGreaterThan(0)
     for (const power of powers) {

@@ -2,75 +2,85 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { projectFile } from "@/project/project-store"
-import { builder } from "@/schematic/builder"
-import { GRID } from "@/schematic/geometry"
-import { ensureDefs } from "@/schematic/registry"
+import { circuit, uart, type Circuit, type Part } from "@/schematic/code/circuit"
+import { draw } from "@/schematic/code/draw"
+import { ledWithResistor } from "@/schematic/examples/blocks"
+import { GRID } from "@/schematic/grid"
+import { withDefs } from "@/schematic/registry"
+
+type Board = Part<"nucleo-l476rg">
+
+function ledOnD6(c: Circuit, board: Board) {
+  const led = c.use(ledWithResistor, { at: [36, 24], settings: { resistance: "330 Ω" } })
+  c.wire(board.pin("CN10-25"), led.anode)
+  c.wire(led.cathode, board.pin("CN10-20"), [{ y: 22 }])
+}
+
+function terminalOnStLink(c: Circuit, board: Board) {
+  const terminal = c.part("serial-terminal", { ref: "TERM1", at: [28, -10], props: { baud: "38400" } })
+  c.join(uart(board.pin("VCP-TX"), board.pin("VCP-RX")), uart(terminal.pin("TX"), terminal.pin("RX")), { tx: [{ y: -9 }], rx: [{ y: -7 }] })
+}
+
+function potOnA0(c: Circuit, board: Board) {
+  const pot = c.part("potentiometer", { ref: "RV1", at: [-9, 25], rotation: 90, props: { value: "10 kΩ", pos: "0.3", power: "0.25" } })
+  c.wire(board.pin("CN7-16"), pot.pin("1"), [{ x: -7 }])
+  c.wire(board.pin("CN7-28"), pot.pin("W"))
+  c.wire(pot.pin("2"), c.ground(-7, 30))
+}
+
+function voltmeterOnA2(c: Circuit, board: Board) {
+  const meter = c.part("voltmeter", { ref: "PV1", at: [-9, 34], mirror: true })
+  c.wire(board.pin("CN7-32"), meter.pin("+"), [{ x: -3 }, { y: 35 }])
+  c.wire(meter.pin("-"), c.ground(-9, 37))
+}
+
+function eepromOnI2c1(c: Circuit, board: Board) {
+  const pullUp = { rotation: 90, props: { value: "4.7 kΩ", power: "0.25" } } as const
+  const memory = c.part("eeprom-24c", { ref: "U2", at: [44, 13], props: { value: "24C02" } })
+  const onScl = c.part("resistor", { ref: "R1", at: [36, 9], ...pullUp })
+  const onSda = c.part("resistor", { ref: "R2", at: [39, 9], ...pullUp })
+  const [scl, sda, rail, overSda, low, a1, a2] = [c.node(38, 14), c.node(41, 15), c.node(38, 7), c.node(41, 7), c.node(47, 20), c.node(51, 15), c.node(51, 16)]
+  c.chain(board.pin("CN10-3"), scl, memory.pin("SCL"))
+  c.chain(board.pin("CN10-5"), sda, memory.pin("SDA"))
+  c.wire(onScl.pin("2"), scl)
+  c.wire(onSda.pin("2"), sda)
+  c.wire(board.pin("CN7-16"), rail, [{ x: -2 }, { y: -12 }, { x: 38 }])
+  c.chain(onScl.pin("1"), rail, overSda, onSda.pin("1"))
+  c.wire(overSda, memory.pin("VCC"), [{ x: 47 }])
+  c.wire(memory.pin("A0"), a1, [{ x: 51 }])
+  c.chain(memory.pin("A1"), a1, a2, memory.pin("A2"))
+  c.wire(a2, low, [{ y: 20 }])
+  c.wire(memory.pin("WP"), low, [{ x: 43 }, { y: 20 }])
+  c.wire(memory.pin("GND"), low)
+  c.wire(low, board.pin("CN10-20"), [{ y: 22 }])
+}
+
+const mosiToMiso = (c: Circuit, board: Board) => c.wire(board.pin("CN10-15"), board.pin("CN10-13"))
+
+const labs = {
+  blink: [],
+  button: [],
+  d6: [ledOnD6],
+  analog: [ledOnD6, potOnA0, voltmeterOnA2, terminalOnStLink],
+  serial: [terminalOnStLink],
+  buses: [eepromOnI2c1, mosiToMiso, terminalOnStLink],
+}
+
+function drawn(lab: string, wiring: readonly ((c: Circuit, board: Board) => void)[]) {
+  return draw(circuit(`nucleo-l476rg-${lab}`, (c) => {
+    const board = c.part("nucleo-l476rg", { ref: "U1", at: [0, 0] })
+    for (const connect of wiring) connect(c, board)
+  }), GRID)
+}
 
 const dir = import.meta.dirname
-const board = "nucleo-l476rg"
-await ensureDefs([board, "resistor", "led", "serial-terminal", "potentiometer", "ground", "voltmeter", "eeprom-24c", "supply"])
-for (const lab of ["blink", "button", "d6", "analog", "serial", "buses"]) {
-  const bytes = await readFile(join(dir, "build", "thumbv7em-none-eabihf", "release", lab))
-  const firmware = lab + ".elf"
-  await writeFile(join(dir, firmware), bytes)
-  const { doc, place, wire } = builder(GRID)
-  const object = place(board, 0, 0, { firmware, firmwareData: bytes.toString("base64") })
-  object.id = "U1" // Repeatable project exports.
-  if (lab === "d6" || lab === "analog") {
-    const resistor = place("resistor", 36, 29, { value: "330 Ω", power: "0.25" })
-    const led = place("led", 43, 29, { value: "red", imax: "20 mA" })
-    resistor.id = "R1"
-    led.id = "LED1"
-    wire(object, "CN9-7", resistor, "1")
-    wire(resistor, "2", led, "1")
-    wire(led, "2", object, "CN10-20", [[50, 30], [50, 27]])
-  }
-  if (lab === "analog") {
-    const pot = place("potentiometer", -10, 27, { value: "10 kΩ", pos: "0.3", power: "0.25" })
-    const ground = place("ground", -5, 29)
-    pot.id = "RV1"
-    ground.id = "GND1"
-    wire(pot, "1", object, "CN6-4", [[-12, 28], [-12, 25]])
-    wire(pot, "W", object, "CN8-1", [[-8, 26], [-2, 26], [-2, 31]])
-    wire(pot, "2", ground, "GND", [[-4, 28]])
-    const meter = place("voltmeter", -10, 31, { vmax: "600 V" }, 180)
-    const meterGround = place("ground", -13, 35)
-    meter.id = "PV1"
-    meterGround.id = "GND2"
-    wire(meter, "+", object, "CN8-3")
-    wire(meter, "-", meterGround, "GND", [[-12, 33]])
-  }
-  if (lab === "buses") {
-    const mem = place("eeprom-24c", 44, 17, { value: "24C02" })
-    const rail = place("supply", 41, 8, { value: "+3V3", voltage: "3.3 V" })
-    const scl = place("resistor", 39, 12, { value: "4.7 kΩ", power: "0.25" }, 90)
-    const sda = place("resistor", 42, 12, { value: "4.7 kΩ", power: "0.25" }, 90)
-    const gnd = place("ground", 46, 27)
-    mem.id = "U2"
-    rail.id = "V1"
-    scl.id = "R1"
-    sda.id = "R2"
-    gnd.id = "GND1"
-    wire(object, "CN5-10", mem, "SCL")
-    wire(object, "CN5-9", mem, "SDA")
-    wire(rail, "V", scl, "1", [[42, 11], [40, 11]])
-    wire(rail, "V", sda, "1", [[42, 11], [43, 11]])
-    wire(scl, "2", mem, "SCL", [[40, 18]])
-    wire(sda, "2", mem, "SDA", [[43, 19]])
-    wire(rail, "V", mem, "VCC", [[42, 11], [47, 11]])
-    wire(mem, "GND", gnd, "GND")
-    wire(mem, "A0", gnd, "GND", [[52, 18], [52, 26]])
-    wire(mem, "A1", gnd, "GND", [[52, 19]])
-    wire(mem, "A2", gnd, "GND", [[52, 20]])
-    wire(mem, "WP", gnd, "GND", [[43, 21], [43, 25], [47, 25]])
-    wire(object, "CN5-4", object, "CN5-5", [[36, 24], [36, 23]])
-  }
-  if (lab === "analog" || lab === "serial" || lab === "buses") {
-    const terminal = place("serial-terminal", 38, 4, { baud: "38400" })
-    terminal.id = "TERM1"
-    wire(object, "VCP-TX", terminal, "RX", [[20, -2], [36, -2], [36, 5]])
-    wire(object, "VCP-RX", terminal, "TX", [[24, -1], [34, -1], [34, 7]])
-  }
-  const project = await projectFile("Nucleo-L476RG · " + lab, doc)
-  await writeFile(join(dir, lab + ".emul"), new Uint8Array(await project.arrayBuffer()))
+for (const [lab, wiring] of Object.entries(labs)) {
+  const image = await readFile(join(dir, "build", "thumbv7em-none-eabihf", "release", lab))
+  const firmware = `${lab}.elf`
+  await writeFile(join(dir, firmware), image)
+  const doc = structuredClone({ ...(await withDefs(() => drawn(lab, wiring))) })
+  doc.objects.forEach((object, i) => { object.id = object.props?.ref ?? `${object.def}${i}` })
+  Object.assign(doc.objects[0].props!, { firmware, firmwareData: image.toString("base64") })
+  const project = await projectFile(`Nucleo-L476RG ${lab}`, doc)
+  await writeFile(join(dir, `${lab}.emul`), new Uint8Array(await project.arrayBuffer()))
 }

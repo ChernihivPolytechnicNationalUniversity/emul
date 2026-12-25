@@ -28,7 +28,7 @@ The limit of 40 shapes is a local editor choice. The editor uses tenths of a per
 
 ## Assembly drawings
 
-The [24 reserved areas](../src/schematic/boards/reservations.ts) use the field palette. Rectangles and ellipses describe the housings, openings, latches, chips and shunts. A bounded socket array draws at most 80 hollow marks in a single path. They have no hit targets. The default assembly badge shows only the clock and status. A reservation has a separate optional caption. Its full service name is still available through the accessible image name.
+The [26 reserved areas](../src/schematic/boards/reservations.ts) use the field palette. Rectangles and ellipses describe the housings, openings, latches, chips and shunts. A bounded socket array draws at most 80 hollow marks in a single path. They have no hit targets. The default assembly badge shows only the clock and status. A reservation has a separate optional caption. Its full service name is still available through the accessible image name.
 
 The assembly limits blur to 0.32 drawing units, 0.19 for sockets, and one fourteenth of the short side for small details. Long strips are drawn at a reduced internal scale and enlarged as a group. The standalone editor keeps its original blur and four neutral colour choices. [Assembly tests](../tests/sim/board-reservations.test.ts) cover shape bounds, rotations, contact counts and the independent caption. In the Open assembly the [temporary P15](board-assembly.md) replaces the standalone review rectangle below.
 
