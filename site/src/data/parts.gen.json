@@ -16344,6 +16344,7 @@
     {
      "id": "SRCLR",
      "label": "SRCLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 10
@@ -16358,6 +16359,7 @@
     {
      "id": "OE",
      "label": "OE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 13
@@ -16482,6 +16484,7 @@
     {
      "id": "SRCLR",
      "label": "SRCLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 10
@@ -16496,6 +16499,7 @@
     {
      "id": "OE",
      "label": "OE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 13
@@ -17207,6 +17211,7 @@
     {
      "id": "1PRE",
      "label": "1PRE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-14",
      "connectorPin": 4
@@ -17228,6 +17233,7 @@
     {
      "id": "1CLR",
      "label": "1CLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-14",
      "connectorPin": 1
@@ -17242,6 +17248,7 @@
     {
      "id": "1QN",
      "label": "1Q",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-14",
      "connectorPin": 6
@@ -17249,6 +17256,7 @@
     {
      "id": "2PRE",
      "label": "2PRE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-14",
      "connectorPin": 10
@@ -17270,6 +17278,7 @@
     {
      "id": "2CLR",
      "label": "2CLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-14",
      "connectorPin": 13
@@ -17284,6 +17293,7 @@
     {
      "id": "2QN",
      "label": "2Q",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-14",
      "connectorPin": 8
@@ -17329,6 +17339,7 @@
     {
      "id": "1PRE",
      "label": "1PRE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 2
@@ -17357,6 +17368,7 @@
     {
      "id": "1CLR",
      "label": "1CLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 3
@@ -17371,6 +17383,7 @@
     {
      "id": "1QN",
      "label": "1Q",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 14
@@ -17378,6 +17391,7 @@
     {
      "id": "2PRE",
      "label": "2PRE",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 7
@@ -17406,6 +17420,7 @@
     {
      "id": "2CLR",
      "label": "2CLR",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 8
@@ -17420,6 +17435,7 @@
     {
      "id": "2QN",
      "label": "2Q",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 10
@@ -17695,6 +17711,7 @@
     {
      "id": "LT",
      "label": "LT",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 3
@@ -17702,6 +17719,7 @@
     {
      "id": "RBI",
      "label": "RBI",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 5
@@ -17709,6 +17727,7 @@
     {
      "id": "BIRBO",
      "label": "BI/RBO",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-16",
      "connectorPin": 4
@@ -17803,6 +17822,7 @@
     {
      "id": "RESET",
      "label": "RESET",
+     "inverted": true,
      "kind": "digital",
      "connector": "PDIP-8",
      "connectorPin": 4
@@ -23334,6 +23354,7 @@
     {
      "id": "RES",
      "label": "RES",
+     "inverted": true,
      "kind": "digital"
     },
     {
@@ -23344,6 +23365,7 @@
     {
      "id": "CS",
      "label": "CS",
+     "inverted": true,
      "kind": "digital"
     }
    ],

@@ -24,7 +24,7 @@ export async function docsDataSource(): Promise<string> {
   const parts = CATALOGUE.filter((p) => !p.retired).map((p) => {
     const def = getDef(p.id)
     if (!def) throw new Error(`${p.id}: no definition`)
-    const pins = def.pins.map(({ id, label, kind, mcu, signal, fn, connector, connectorPin }) => ({ id, label, kind, mcu, signal, fn, connector, connectorPin }))
+    const pins = def.pins.map(({ id, label, inverted, kind, mcu, signal, fn, connector, connectorPin }) => ({ id, label, inverted, kind, mcu, signal, fn, connector, connectorPin }))
     return { id: p.id, pins, ...partDocuments(def) }
   })
   const families = FAMILIES.map((f) => ({ id: f.id, name: f.name, variants: f.variants.map(([id, label]) => ({ id, label })) }))
