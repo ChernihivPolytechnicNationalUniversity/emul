@@ -4,7 +4,7 @@ import { builder } from "@/schematic/builder"
 import { ttlCounter, ttlFullAdder } from "@/schematic/examples/ttl"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
-import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
+import { partKey, pinKey, type Datasheet, type PlacedObject, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { LsCounter, LsGates, SEGMENTS, type TtlSnapshot } from "@/sim/ttl"
 import { TTL_SHEETS } from "../data/ttl-sheets"
@@ -23,6 +23,7 @@ describe("74LS packages and datasheet cards", () => {
   it.each(PARTS)("%s has the pins, bars, NC pins and limits its sheet prints", (def) => {
     const sheet = TTL_SHEETS[def]
     const { pins, info, datasheet } = getDef(def)!
+    const { characteristics, modelled } = datasheet as Datasheet
     const printed = words(sheet.pinout.pins).map((name, k) => ({ number: k + 1, name: name.replace(/^\//, ""), bar: name.startsWith("/") }))
     const drawn = pins.map((p) => ({ number: p.connectorPin!, name: p.label || p.id, bar: !!p.inverted })).sort((a, b) => a.number - b.number)
     expect(drawn, `${sheet.sheet} p${sheet.pinout.page}`).toEqual(printed.filter((p) => p.name !== "NC"))
@@ -31,21 +32,23 @@ describe("74LS packages and datasheet cards", () => {
     expect.soft([...unconnected.matchAll(/\d+/g)].map(Number), "NC pins named with the package").toEqual(printed.filter((p) => p.name === "NC").map((p) => p.number))
     for (const { pins: group, iilMa } of sheet.inputs.groups) for (const pin of words(group)) expect.soft(pins.find((p) => p.id === pin)!.note, pin).toContain(`up to ${iilMa} mA pulled low`)
 
-    const card = (kind: string) => datasheet!.characteristics!.find((c) => c.kind === kind)!
-    expect.soft(card("supply").value).toEqual({ min: sheet.supply.volts[0], max: sheet.supply.volts[1] })
+    const card = (kind: string) => characteristics!.find((c) => c.kind === kind)!
+    const value = (kind: string) => card(kind).value as { min?: number; typ?: number; max?: number }
+    expect.soft(value("supply")).toEqual({ min: sheet.supply.volts[0], max: sheet.supply.volts[1] })
     if (sheet.outputs) {
-      expect.soft(card("outputHigh").value).toEqual({ min: sheet.outputs.vohMin, typ: 3.4 })
-      expect.soft(card("outputLow").value).toEqual({ typ: sheet.outputs.vol8mATyp, max: 0.5 })
+      expect.soft(value("outputHigh")).toEqual({ min: sheet.outputs.vohMin, typ: 3.4 })
+      expect.soft(value("outputLow")).toEqual({ typ: sheet.outputs.vol8mATyp, max: 0.5 })
     }
     const { typMa, maxMa } = sheet.icc.rows.reduce((a, b) => (b.typMa > a.typMa ? b : a))
-    expect.soft([card("supplyCurrent").value!.typ!, card("supplyCurrent").value!.max!].map((amps) => +(amps * 1e3).toFixed(3))).toEqual([typMa, maxMa])
-    const [from, to] = card("delay").at!.flatMap((c) => ("path" in c ? (c.path as string[]) : []))
+    expect.soft([value("supplyCurrent").typ!, value("supplyCurrent").max!].map((amps) => +(amps * 1e3).toFixed(3))).toEqual([typMa, maxMa])
+    const [from, to] = card("delay").at!.flatMap((c) => ("path" in c ? [...c.path] : []))
     const rows = sheet.delays.paths.filter((p) => words(p.from).some((f) => from.endsWith(f)) && words(p.to).some((t) => to.endsWith(t))).flatMap((p) => [p.plh!, p.phl!])
     const [typ, max] = rows.reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0]! > a[0]!) ? b : a))
-    expect.soft(Math.round(card("delay").value!.max! / NS)).toBe(max)
-    expect.soft(card("delay").value!.typ === undefined ? null : Math.round(card("delay").value!.typ! / NS)).toBe(typ)
+    const delay = value("delay")
+    expect.soft(Math.round(delay.max! / NS)).toBe(max)
+    expect.soft(delay.typ === undefined ? null : Math.round(delay.typ / NS)).toBe(typ)
 
-    const cited = (at: RegExp) => [...new Set([...datasheet!.characteristics!, ...datasheet!.modelled].flatMap(({ cite }) => (cite && !cite.doc && at.test(cite.at ?? "") ? [cite.page] : [])))]
+    const cited = (at: RegExp) => [...new Set([...characteristics!, ...modelled].flatMap(({ cite }) => (cite && !cite.doc && at.test(cite.at ?? "") ? [cite.page] : [])))]
     expect.soft(cited(/function table|^Table 1$/i), "page of the function table").toEqual([sheet.table.page])
     expect.soft(cited(/^Recommended operating conditions|^§6\.3/), "page of the recommended operating conditions").toEqual([sheet.supply.page])
     expect.soft(cited(/^Electrical characteristics|^§6\.6/), "page of the electrical characteristics").toEqual([sheet.inputs.page])
@@ -118,7 +121,7 @@ describe("74LS function tables, row by row", () => {
     { def: "74ls93", as: "binary, QA to CKB", clock: "CKA", loop: ["CKB", "QA"], codes: Array.from({ length: 16 }, (_, n) => binary(n)) },
   ]
   it.each(SEQUENCES)("$def counts $as, on falling edges only (SDLS940A p3)", ({ def, clock, loop, codes }) => {
-    const r9 = def === "74ls90" ? { R91: GND, R92: GND } : {}
+    const r9: Record<string, End> = def === "74ls90" ? { R91: GND, R92: GND } : {}
     const bench = ttlBench(def, { ...r9, R01: { level: true }, R02: VCC, [clock]: { level: false }, [loop[0]]: { pin: loop[1] }, ...each(outputsOf(def), LIGHT) })
     bench.run(STEP)
     bench.set({ R01: false })
@@ -554,7 +557,7 @@ describe("74LS supply", () => {
 
 describe("74LS warnings about a level the chip did not expect", () => {
   const SLOWEST_CROSSING = 15 * (2 - 0.8)
-  const TIMINGS = [["fixed"], ["Draft", 0], ["Normal", 1], ["Fine", 2], ["Very fine", 3]] as const
+  const TIMINGS: [name: string, precision: number | undefined][] = [["fixed", undefined], ["Draft", 0], ["Normal", 1], ["Fine", 2], ["Very fine", 3]]
   const timing = (precision?: number) => (precision === undefined ? {} : { adaptive: true, precision })
 
   it.each<{ edge: string; read: [ns: number, volts: number][]; slow: boolean }>([
@@ -617,7 +620,7 @@ describe("74LS chips wired together", () => {
   }
   type Snap = ReturnType<ReturnType<typeof runner>>
   const chipIn = (s: Snap, o: PlacedObject) => s.digital[o.id] as TtlSnapshot
-  const started = (doc: Parameters<SimLoop["setDoc"]>[0], mode: "fixed" | "adaptive" = "fixed") => {
+  const started = (doc: Schematic, mode: "fixed" | "adaptive" = "fixed") => {
     const loop = new SimLoop()
     loop.setTiming({ mode, precision: 1 })
     loop.setDoc(doc)
