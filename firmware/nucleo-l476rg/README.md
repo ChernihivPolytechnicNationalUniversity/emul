@@ -52,7 +52,7 @@ You need [Rust](https://rustup.rs) and [Git](https://git-scm.com/downloads). Car
    copy build\thumbv7em-none-eabihf\release\blink my-blink.elf
    ```
 
-5. Open `blink.emul` in εmul and select the board. Under **Firmware**, click **Replace**, pick `my-blink.elf` and click **Run**. LD2 now changes every 100 ms.
+5. Open `blink.emul` in εmul and select the board. Under **Firmware**, click **Replace** and pick `my-blink.elf`. Click **Run** if the simulation is not running yet. LD2 now changes every 100 ms.
 
 For a program of your own, add `src/bin/my_lab.rs` and build again. Cargo turns every file in that folder into a program. Place a **Nucleo-L476RG** on an empty field and load your ELF with **Firmware → Load…**. Take the clock from MSI, HSI16 or the PLL. The board has no HSE clock, so a program that calls `.hse(…)` waits for it forever.
 
@@ -71,7 +71,7 @@ The wires in the projects start at the long outer connectors, CN7 and CN10. Ever
 
 LD2 is on PA5, together with D13 (CN5-6) and CN10-11. The MCU runs at 4 MHz from its own MSI oscillator, so SysTick counts 2,000,000 ticks in 500 ms.
 
-Click jumper **JP6** while the lab runs to open it. It feeds only the MCU, so LD2 stops, and the red LD3 stays on because the board still has 5 V. Close JP6 and the program starts again. Leave **JP5** on U5V: the board is powered from USB. The black button B2 (RESET) stops the MCU while you hold it.
+Click jumper **JP6** while the lab runs to open it. It sits above the print **IDD**. It feeds only the MCU, so LD2 stops, and the red LD3 stays on because the board still has 5 V. Close JP6 and the program starts again. Leave **JP5** (printed **PWR**) on U5V: the board is powered from USB. The black button B2 (RESET) stops the MCU while you hold it.
 
 ### Button
 
