@@ -490,7 +490,7 @@ class McuInstance {
   status(): McuStatus {
     const wiring = { grounded: this.vrefNet === GROUND, wired: this.vrefWired }
     const rules = "line" in this.mcu.chip && this.mcu.chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE
-    const reference = this.vref === undefined || this.vrefNet === undefined ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
+    const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
     return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply }
   }

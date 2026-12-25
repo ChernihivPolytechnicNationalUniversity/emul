@@ -174,6 +174,17 @@ describe("the power tree of the Nucleo-L476RG (UM1724 Rev 17 §7.5–7.8, MB1136
     for (const pin of ["CN11-1", "CN11-2", "CN12-1", "CN12-2"]) expect.soft(volts(pin), pin).toBe(0)
   })
 
+  it.each([["JP5 to E5V", { JP5: off }], ["JP6 off", { JP6: off }], ["SB2 open", { SB2: off }]] as const)("%s while the program runs cuts the supply and leaves no warning about VREF+, which is AVDD on this board (Table 32, p. 62)", (_, cut) => {
+    const { mcu, set, run } = onBench({ firmware: readFileSync(join(FIRMWARE, "nucleo-l476rg", "blink.elf")) }, () => ({}))
+    expect.soft(mcu(), "before").toMatchObject({ powered: true, reference: null })
+    set(cut)
+    run(200)
+    expect.soft(mcu(), "with the supply cut").toMatchObject({ powered: false, reference: null })
+    set(Object.fromEntries(Object.keys(cut).map((id) => [id, on])))
+    run(200)
+    expect.soft(mcu(), "with the supply back").toMatchObject({ powered: true, reference: null })
+  })
+
   it("a jumper from CN7 pin 5 to pin 7 sets BOOT0 high (Table 32 note, p. 62)", () => {
     const { volts } = onBench({}, (c, board) => {
       c.wire(board.pin("CN7-5"), board.pin("CN7-7"))
