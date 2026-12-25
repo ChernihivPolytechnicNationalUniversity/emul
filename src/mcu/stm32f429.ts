@@ -15,10 +15,11 @@ import { CpuHalt, emulatorError } from "./faults"
 import type { BlockInfo, CoreDebugCommand, CoreRegisters, DebugStop, DebugWrite, InspectReply, InspectRequest, MemoryChunk } from "@/debug/protocol"
 import { RegBlock } from "./periph/regblock"
 import { Lptim } from "./periph/lptim"
-import { Exti, Gpio, GPIO_PORTS, type PadDrive } from "./periph/gpio"
+import { Exti, f4ExtiMap, Gpio, GPIO_PORTS, L4_EXTI_MAP, type PadDrive } from "./periph/gpio"
 import { parsePad, type PadRef } from "./pads"
 import { FlashIf } from "./periph/flash"
 import { Dbgmcu, Dwt, Pwr, Syscfg } from "./periph/misc"
+import { L4Syscfg } from "./periph/syscfg-l4"
 import { Crc } from "./periph/crc"
 import { BxCan, CAN_PADS, CAN_SPECS } from "./periph/can"
 import { L4Rcc } from "./periph/rcc-l4"
@@ -98,6 +99,9 @@ class Unmodelled implements Peripheral {
 const AMBIENT_CELSIUS = 25
 const PVD_EXTI_LINE = 16
 const LPTIM_EXTI_LINE = 23
+const F4_RTC_EXTI = { alarm: 17, tamper: 21, wakeup: 22 }
+const L4_RTC_EXTI = { alarm: 18, tamper: 19, wakeup: 20 }
+const L4_SRAM2_BASE = 0x10000000
 const AHB1ENR_BKPSRAMEN = 18
 const AHB1ENR_CRCEN = 12
 const AHB2ENR_OTGFSEN = 7
@@ -271,7 +275,7 @@ export class Stm32 {
     const f40x = chip.line === "f40x" || chip.line === "f411" || chip.line === "f401"
     const l4 = chip.line === "l4"
     const blocks = blocksOf(chip)
-    this.syscfg = new Syscfg(chip.line)
+    this.syscfg = l4 ? new L4Syscfg() : new Syscfg(chip.line)
     this.fmc = new Fmc(blocks.fmc === "sdram")
     this.rcc = l4 ? new L4Rcc(chip.lptim) : new Rcc(chip.lptim, chip.rccResets, !f40x, chip.line === "f411" || chip.line === "f401", chip.line === "f411", chip.line === "f7")
     this.rtc = new Rtc(chip.rtcBackupRegisters)
@@ -340,7 +344,12 @@ export class Stm32 {
     bus.attach(this.flash)
     this.syscfg.onRemap = (mode) => {
       if (mode === 2) this.unmodelled.feature("SYSCFG remap of the FMC at address 0")
-      else bus.remap(mode === 0 ? "flash" : mode === 1 ? "system" : "sram")
+      else if (mode === 6) this.unmodelled.feature("SYSCFG remap of the QUADSPI at address 0")
+      else if (mode < 4) bus.remap(mode === 0 ? "flash" : mode === 1 ? "system" : "sram")
+    }
+    if (this.syscfg instanceof L4Syscfg) {
+      this.syscfg.onUnsupported = (what) => this.unmodelled.feature(what)
+      this.syscfg.onSram2Erase = () => bus.memoryAt(L4_SRAM2_BASE)!.bytes.fill(0)
     }
     bus.attach(this.syscfg)
     this.crc = new Crc(l4 || chip.line === "f7")
@@ -361,14 +370,15 @@ export class Stm32 {
         bus.attach(c)
       }
     }
-    this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), l4 ? 21 : chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE, l4 ? 0x40010400 : undefined)
+    this.exti = new Exti(this.syscfg, (irq) => this.cpu.scs.raiseIrq(irq), l4 ? L4_EXTI_MAP : f4ExtiMap(chip.lptim ? LPTIM_EXTI_LINE + 1 : LPTIM_EXTI_LINE))
     this.exti.onEvent = () => {
       this.cpu.eventRegister = true
     }
     this.exti.onLine = (line) => this.timerEvent(`EXTI${line}`)
-    // In Standby only the RTC lines (alarm 17, tamper/timestamp 21, wake-up 22) reach the chip.
+    const rtcExti = l4 ? L4_RTC_EXTI : F4_RTC_EXTI
+    const wakesFromStandby = l4 ? Object.values(rtcExti) : [17, 18, 19, 20, 21, 22, 23]
     this.exti.onWake = (line) => {
-      if (this.lowPower === "standby" && line >= 17) this.wakeFromStandby(-1)
+      if (this.lowPower === "standby" && wakesFromStandby.includes(line)) this.wakeFromStandby(-1)
       if (this.lowPower === "stop" && line === LPTIM_EXTI_LINE) this.releaseLptimInterrupt()
     }
     bus.attach(this.exti)
@@ -385,11 +395,12 @@ export class Stm32 {
       const g = new Gpio(i, drainSpeed, l4)
       const rcc = this.rcc
       if (rcc instanceof L4Rcc) g.clocked = () => rcc.gate(0x4c, i)
+      g.onPad = (port, pin, level) => {
+        if (this.lowPower !== "standby") return
+        const wkup = this.pwr.wakeupPin(port, pin, level)
+        if (wkup >= 0) this.wakeFromStandby(wkup)
+      }
       g.onInput = (port, pin, level) => {
-        if (this.lowPower === "standby") {
-          const wkup = this.pwr.wakeupPin(port, pin, level)
-          if (wkup >= 0) this.wakeFromStandby(wkup)
-        }
         this.exti.onPinChange(port, pin, level)
         for (const timer of this.lowPowerTimers) {
           for (const p of timer.spec.pads) {
@@ -615,7 +626,7 @@ export class Stm32 {
     this.rtc.reschedule = () => this.schedule()
     this.rtc.onActive = (on) => this.setActive(this.rtc, on)
     this.rtc.onUnsupported = (what) => this.unmodelled.feature(what)
-    this.rtc.onExti = (line) => this.exti.event(l4 ? (line === 17 ? 18 : 20) : line)
+    this.rtc.onExti = (source) => this.exti.event(rtcExti[source])
     this.rtc.clockHz = () => this.rcc.rtcHz()
     bus.attach(this.rtc)
     if (this.rcc instanceof L4Rcc) this.connectL4Gates(this.rcc)
@@ -956,6 +967,7 @@ export class Stm32 {
     add(this.dac, 0x58, 29)
     add(this.wwdg, 0x58, 11)
     add(this.crc, 0x48, 12)
+    add(this.syscfg, 0x60, 0)
     const adc = this.adcBlock
     if (!(adc instanceof L4AdcBlock)) return
     adc.clocked = () => rcc.gate(0x4c, 13)
@@ -1310,7 +1322,11 @@ export class Stm32 {
     if (this.firmware) {
       const vector = this.flash.bootAddress(this.boot0, this.gpio[1].inputLevel(2))
       // The F4 aliases the booted memory at address 0 (the F7 keeps its fixed ITCM map).
-      if (this.chip.boot === "pins") this.bus.remap(vector === 0x20000000 ? "sram" : vector === this.chip.flash.system.base ? "system" : "flash")
+      if (this.chip.boot === "pins") {
+        const booted = vector === 0x20000000 ? "sram" : vector === this.chip.flash.system.base ? "system" : "flash"
+        this.bus.remap(booted)
+        this.syscfg.bootedFrom(booted)
+      }
       this.cpu.reset(vector)
       if (vector === this.chip.flash.system.base) this.unmodelled.feature("system bootloader (BOOT0 high)")
       if (this.flash.iwdgHardware()) this.iwdg.hardwareStart()

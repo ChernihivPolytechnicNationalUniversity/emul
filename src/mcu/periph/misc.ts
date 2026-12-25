@@ -223,27 +223,34 @@ export class Pwr extends RegBlock {
 
 // --- SYSCFG (RM0090 §9) -------------------------------------------------------------------
 
+function syscfgRegs(line: ChipProfile["line"]): RegDef[] {
+  const f40x = line === "f40x"
+  // F401: the same MEMRMP/PMC as the F411 (RM0368 Rev 6 §7.2.1, §7.2.2).
+  const f411 = line === "f411" || line === "f401"
+  return [
+    // F40x: MEM_MODE[1:0] only, PMC MII_RMII_SEL only (RM0090 §9.2.1, §9.2.2).
+    // F411: MEM_MODE[1:0] only, PMC ADC1DC2 (bit 16) only (RM0383 Rev 4 §7.2.1, §7.2.2).
+    f40x || f411 ? { name: "MEMRMP", offset: 0x00, rw: 0x3 } : { name: "MEMRMP", offset: 0x00 },
+    f40x ? { name: "PMC", offset: 0x04, rw: 0x00800000 } : f411 ? { name: "PMC", offset: 0x04, rw: 0x00010000 } : { name: "PMC", offset: 0x04 },
+    { name: "EXTICR1", offset: 0x08, rw: 0xffff },
+    { name: "EXTICR2", offset: 0x0c, rw: 0xffff },
+    { name: "EXTICR3", offset: 0x10, rw: 0xffff },
+    { name: "EXTICR4", offset: 0x14, rw: 0xffff },
+    { name: "CMPCR", offset: 0x20, rw: 1 },
+  ]
+}
+
 export class Syscfg extends RegBlock {
-  constructor(line: ChipProfile["line"] = "f42x") {
-    const f40x = line === "f40x"
-    // F401: the same MEMRMP/PMC as the F411 (RM0368 Rev 6 §7.2.1, §7.2.2).
-    const f411 = line === "f411" || line === "f401"
-    super("SYSCFG", line === "l4" ? 0x40010000 : 0x40013800, 0x400, [
-      // F40x: MEM_MODE[1:0] only, PMC MII_RMII_SEL only (RM0090 §9.2.1, §9.2.2).
-      // F411: MEM_MODE[1:0] only, PMC ADC1DC2 (bit 16) only (RM0383 Rev 4 §7.2.1, §7.2.2).
-      f40x || f411 ? { name: "MEMRMP", offset: 0x00, rw: 0x3 } : { name: "MEMRMP", offset: 0x00 },
-      line === "l4" ? { name: "CFGR1", offset: 0x04 } : f40x ? { name: "PMC", offset: 0x04, rw: 0x00800000 } : f411 ? { name: "PMC", offset: 0x04, rw: 0x00010000 } : { name: "PMC", offset: 0x04 },
-      { name: "EXTICR1", offset: 0x08, rw: 0xffff },
-      { name: "EXTICR2", offset: 0x0c, rw: 0xffff },
-      { name: "EXTICR3", offset: 0x10, rw: 0xffff },
-      { name: "EXTICR4", offset: 0x14, rw: 0xffff },
-      ...(line === "l4" ? [] : [{ name: "CMPCR", offset: 0x20, rw: 1 }]),
-    ])
+  constructor(line: ChipProfile["line"] = "f42x", base = 0x40013800, regs = syscfgRegs(line)) {
+    super("SYSCFG", base, 0x400, regs)
   }
   /** MEMRMP.MEM_MODE written: what address 0 should alias (0 flash, 1 system memory, 3 SRAM; 2 = FMC, unmodelled). */
   onRemap: (mode: number) => void = () => {}
+  bootedFrom(memory: "flash" | "system" | "sram") {
+    this.regs[0] = (this.regs[0] & ~7) | { flash: 0, system: 1, sram: 3 }[memory]
+  }
 
-  protected onWrite(d: RegDef, next: number, old: number): void {
+  protected onWrite(d: RegDef, next: number, old: number, _written: number): number | void {
     if (d.name === "MEMRMP" && (next & 3) !== (old & 3)) this.onRemap(next & 3)
   }
 

@@ -90,8 +90,7 @@ export class Rtc extends RegBlock implements Clocked {
   sync: () => void = () => {}
   reschedule: () => void = () => {}
   raiseIrq: (irq: number) => void = () => {}
-  /** An EXTI line pulse (17 alarm, 22 wake-up). */
-  onExti: (line: number) => void = () => {}
+  onExti: (source: "alarm" | "wakeup") => void = () => {}
   onAlarm: (alarm: "A" | "B", level: boolean) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
   /** Whether RCC has the RTC clocked, and at what rate (Hz); 0 when off. */
@@ -323,11 +322,11 @@ export class Rtc extends RegBlock implements Clocked {
   private checkAlarms() {
     const cr = this.cr()
     if (cr & CR_ALRAE && this.alarmMatches(this.regs[0x1c >>> 2])) {
-      this.flag(ISR_ALRAF, CR_ALRAIE, 17)
+      this.flag(ISR_ALRAF, CR_ALRAIE, "alarm")
       this.onAlarm("A", true)
     }
     if (cr & CR_ALRBE && this.alarmMatches(this.regs[0x20 >>> 2])) {
-      this.flag(ISR_ALRBF, CR_ALRBIE, 17)
+      this.flag(ISR_ALRBF, CR_ALRBIE, "alarm")
       this.onAlarm("B", true)
     }
   }
@@ -348,9 +347,9 @@ export class Rtc extends RegBlock implements Clocked {
     return true
   }
 
-  private flag(bit: number, enable: number, line: number) {
+  private flag(bit: number, enable: number, source: "alarm" | "wakeup") {
     this.regs[3] |= bit
-    if (this.cr() & enable) this.onExti(line)
+    if (this.cr() & enable) this.onExti(source)
   }
 
   // --- clocking -------------------------------------------------------------------------------
@@ -380,7 +379,7 @@ export class Rtc extends RegBlock implements Clocked {
         this.wutClocks -= div
         if (this.wutCount === 0) {
           this.wutCount = this.regs[5] & 0xffff
-          this.flag(ISR_WUTF, CR_WUTIE, 22)
+          this.flag(ISR_WUTF, CR_WUTIE, "wakeup")
         } else this.wutCount--
       }
     }
