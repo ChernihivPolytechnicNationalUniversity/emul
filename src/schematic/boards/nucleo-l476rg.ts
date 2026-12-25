@@ -99,7 +99,7 @@ export default readLayout({
     { ref: "U3", kind: "IcPackage", x: 36.19, y: 38.1, angle: 90, width: 6.5, height: 7, layout: "SOT-223", pins: 3, print: { first: "LD50" } },
     { ref: "U4", kind: "IcPackage", x: 52.7, y: 40.64, angle: 90, width: 3, height: 3, layout: "Leadless two sides", pins: 6 },
     { ref: "U5", kind: "IcPackage", x: 39.37, y: 59.69, angle: 270, width: 12, height: 12, layout: "Four sides", pins: 64, print: { first: "STM32L476", second: "RGT6U" } },
-    { ref: "X2", kind: "Crystal", x: 27.3, y: 74.93, width: 8, height: 3.8, form: "SMD metal", color: "Ink" },
+    { ref: "X2", kind: "Crystal", x: 28.3, y: 74.93, width: 8, height: 3.8, form: "SMD metal", color: "Ink" },
     { ref: "CN1", kind: "UsbConnector", x: 53.34, y: 3.1, bind: "USB" },
     { ref: "LD2", kind: "SmdLed", x: 51.43, y: 44.45, angle: 90, bind: "LD2", color: "green", length: 1.6, label: { text: "LD2", side: "bottom", size: 1.4 } },
     { ref: "LD3", kind: "SmdLed", x: 29.65, y: 45.72, angle: 90, bind: "LD3", color: "red", length: 1.6, label: { text: "LD3", side: "top", size: 1.4 } },
