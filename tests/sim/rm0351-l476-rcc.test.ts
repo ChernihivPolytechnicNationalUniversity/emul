@@ -55,7 +55,6 @@ const PLL = 3
 
 const hex = (v: number) => `0x${(v >>> 0).toString(16).padStart(8, "0")}`
 const crystal = (hz: number, startup: number): ClockSource => ({ hz, kind: "crystal", startup })
-const externalClock = (hz: number): ClockSource => ({ hz, kind: "clock", startup: 0 })
 
 const sysclk = (chip: L476) => chip.mcu.clockStatus().sysclk
 const systemClock = (chip: L476) => (chip.read(CFGR) >>> 2) & 3
