@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"nucleo-f429zi","x":960,"y":960,"rotation":180,"mirror":true,"props":{"ref":"U1"}},{"id":"P2","def":"resistor","x":1392,"y":2256,"rotation":180,"props":{"ref":"R3"}}],"wires":[],"parts":{}}

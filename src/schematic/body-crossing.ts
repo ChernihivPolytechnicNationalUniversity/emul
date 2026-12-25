@@ -5,7 +5,7 @@ import { getDef } from "./registry"
 import { BoxIndex } from "./spatial"
 import type { PlacedObject, Schematic } from "./types"
 import type { Closed } from "./wires/clear-path"
-import { contains, crossingOf, segmentsMeet, type WirePin } from "./wires/segment"
+import { contains, crossingOf, HALF_CELL, segmentsMeet, type WirePin } from "./wires/segment"
 
 const EPS = 1e-6
 
@@ -68,11 +68,23 @@ function insideOf(s: Segment, corners: readonly Point[]): readonly [number, numb
 
 const samePoint = (a: Point, b: Point) => Math.abs(a.x - b.x) < EPS && Math.abs(a.y - b.y) < EPS
 
+function leavesItsHeader(s: Segment, body: Body): boolean {
+  return body.pins.some((pin) => {
+    if (!pin.socket || !pin.out) return false
+    const out = pin.out
+    const ahead = (p: Point) => (p.x - pin.at.x) * out.x + (p.y - pin.at.y) * out.y
+    const aside = (p: Point) => Math.abs((p.x - pin.at.x) * out.y - (p.y - pin.at.y) * out.x)
+    const besideThePin = [s.a, s.b].every((p) => Math.abs(ahead(p)) < EPS && aside(p) <= HALF_CELL + EPS)
+    const straightOut = Math.abs(aside(s.a) - aside(s.b)) < EPS && aside(s.a) <= HALF_CELL + EPS && Math.abs(s.a.x - s.b.x) * Math.abs(s.a.y - s.b.y) < EPS && Math.min(ahead(s.a), ahead(s.b)) > -EPS
+    return besideThePin || straightOut
+  })
+}
+
 function crossingIntervals(s: Segment, body: Body): [number, number][] {
   const length = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y)
   const slack = EPS / Math.max(length, EPS)
   const exitsAt = (at: Point, towards: Point) => body.pins.some((p) => samePoint(p.at, at) && p.out && (towards.x - at.x) * p.out.x + (towards.y - at.y) * p.out.y > EPS)
-  return body.contour.flatMap((corners): [number, number][] => {
+  const crossed = body.contour.flatMap((corners): [number, number][] => {
     const inside = insideOf(s, corners)
     if (!inside) return []
     const [lo, hi] = inside
@@ -80,21 +92,10 @@ function crossingIntervals(s: Segment, body: Body): [number, number][] {
     const fromPinB = hi >= 1 - slack && lo > slack && exitsAt(s.b, s.a)
     return fromPinA || fromPinB ? [] : [[lo, hi]]
   })
+  return crossed.length && leavesItsHeader(s, body) ? [] : crossed
 }
 
-export function runsThrough(s: Segment, body: Body): boolean {
-  const length = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y)
-  const slack = EPS / Math.max(length, EPS)
-  const exitsAt = (at: Point, towards: Point) => body.pins.some((p) => samePoint(p.at, at) && p.out && (towards.x - at.x) * p.out.x + (towards.y - at.y) * p.out.y > EPS)
-  return body.contour.some((corners) => {
-    const inside = insideOf(s, corners)
-    if (!inside) return false
-    const [lo, hi] = inside
-    const fromPinA = lo <= slack && hi < 1 - slack && exitsAt(s.a, s.b)
-    const fromPinB = hi >= 1 - slack && lo > slack && exitsAt(s.b, s.a)
-    return !fromPinA && !fromPinB
-  })
-}
+export const runsThrough = (s: Segment, body: Body): boolean => crossingIntervals(s, body).length > 0
 
 export const crossable = (body: Body): boolean => !getDef(body.object.def)?.pinsAreSockets
 
@@ -170,11 +171,24 @@ export function closedBodies(objects: readonly PlacedObject[]): Closed[] {
     .map((body) => ({ box: body.box, blocks: (a: Point, b: Point) => runsThrough({ a, b }, body) || body.leads.some((lead) => touchesLead({ a, b }, lead)) }))
 }
 
-export function crossedBody(s: Segment, bodies: Iterable<Body>): Body | null {
+export function crossedBody(s: Segment, bodies: Iterable<Body>, allowed: (s: Segment, body: Body) => boolean = () => false): Body | null {
   const box = segmentBox(s)
-  for (const body of bodies) if (crossable(body) && boxesMeet(body.box, box) && runsThrough(s, body)) return body
+  for (const body of bodies) if (crossable(body) && boxesMeet(body.box, box) && runsThrough(s, body) && !allowed(s, body)) return body
   return null
 }
+
+export function socketLeftUnderTheBody(s: Segment, body: Body): string | null {
+  for (const pin of body.pins) {
+    if (!pin.socket || !pin.out) continue
+    const far = samePoint(s.a, pin.at) ? s.b : samePoint(s.b, pin.at) ? s.a : null
+    if (!far) continue
+    const away = { x: far.x - pin.at.x, y: far.y - pin.at.y }
+    if (Math.abs(away.x * pin.out.y - away.y * pin.out.x) < EPS && away.x * pin.out.x + away.y * pin.out.y < -EPS) return pin.key
+  }
+  return null
+}
+
+export const leftUnderTheBody = (s: Segment, body: Body) => socketLeftUnderTheBody(s, body) !== null
 
 export type BodyRefusal = { readonly refused: "body"; readonly at: Point; readonly nets: readonly [string, string] }
 
@@ -238,10 +252,16 @@ export function bodyRefusal(before: Schematic, after: Schematic, touched?: Touch
     previous.set(key, spans)
     return spans
   }
+  const wasLeftUnderTheBody = (wire: Segment, body: Body) => {
+    const key = socketLeftUnderTheBody(wire, body)
+    if (key === null) return false
+    const old = bodiesOf(before.objects.filter((o) => o.id === body.object.id))
+    return old.some((was) => before.wires.some((w) => socketLeftUnderTheBody(w, was) === key))
+  }
   const refusalFor = (wire: Segment & { readonly id?: string }, body: Body): BodyRefusal | null => {
     if (!boxesMeet(body.box, segmentBox(wire))) return null
     const spans = crossingSpans(wire, body)
-    if (!spans.some((span) => !coveredBy(span, oldSpans(body)))) return null
+    if (!spans.some((span) => !coveredBy(span, oldSpans(body))) || wasLeftUnderTheBody(wire, body)) return null
     return { refused: "body", at: { x: body.box.x + body.box.w / 2, y: body.box.y + body.box.h / 2 }, nets: [wire.id ?? "", body.object.id] }
   }
   const wiresArea = unionBox(freshWires.map(segmentBox))

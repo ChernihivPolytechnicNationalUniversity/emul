@@ -1,0 +1,72 @@
+---
+title: "WS2915"
+description: "Decode a 106-bit WS2915 frame in εmul and use the gain settings to match the currents of two LEDs on different outputs."
+part: ws2915
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2915" />
+
+The WS2915 drives five external [LEDs](part:led) over one data line. Each channel has two controls. The **gain** sets the current while the LED is on. The **level** sets the fraction of each cycle it spends on. An LED can stay dark even at the highest level.
+
+## Pinout
+
+<Pinout id="ws2915" notes={{
+  DIN: "Pin 9. Serial data from the board or the previous driver's DO.",
+  SET: "Pin 8. Leave open for five channels. Connecting it to GND selects four channels on the chip.",
+  OUTR: "Pin 1. Current sink for the red LED's cathode.",
+  OUTG: "Pin 2. Current sink for the green LED's cathode.",
+  OUTB: "Pin 3. Current sink for the blue LED's cathode.",
+  OUTW1: "Pin 4. First white channel. Connect the LED cathode here.",
+  OUTW2: "Pin 5. Second white channel. Connect the LED cathode here.",
+  DO: "Pin 7. Data output to the next driver's DIN. Leave open on the last driver.",
+  VDD: "Pin 10. Logic supply. Feed it from 5 V through 150 Ω.",
+  GND: "Pin 6. Common return for power and data. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+With SET open, you can control the two white channels independently alongside red, green and blue. Each output draws current through its LED to GND. The driver uses pulse-width modulation (PWM) at 4 kHz. Each cycle lasts 250 µs. A hexadecimal level of `0000` keeps the channel off, `8000` selects about half a cycle and `ffff` selects the whole cycle.
+
+Send **R, G, B, W1, W2** in that order, most significant bit first, in both parts of the [frame](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=5).
+
+- Start with one **26-bit header** for the whole chain. Send five 5-bit gain codes followed by a check bit set to one.
+- Follow with one **80-bit word** per driver. Each word contains five 16-bit levels. Each driver reads the header, keeps its own word and forwards the header and remaining words through DO.
+
+A bit lasts at least 1.25 µs. Start with 220–380 ns high for a zero or 580–1000 ns high for a one. Follow either with 580–1000 ns low. After the frame, keep DIN low for more than 280 µs to apply the new settings.
+
+## In the simulator
+
+Select the WS2915 and open *LEDs*. The *gain* line shows decimal codes from 0 to 31. The row below shows hexadecimal levels. The inspector labels W1 as `W` and W2 as `W2`. *Supply* shows the controller's 300 µA. Select an LED to read its current.
+
+εmul scales the current in equal steps up to 30 mA on each RGB output and 60 mA on each white output. For a gain code $g$, the current during the on part of the cycle is
+
+$$
+I_{\mathrm{on}} = I_{\mathrm{full}} \times \frac{g}{31}
+$$
+
+[Worldsemi's electrical table](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=3) labels the 60 mA entry as a parallel connection, while [page 2](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=2) gives 120 mA for the pair in four-channel mode. εmul models only five independent channels, even with SET connected to GND.
+
+The model accepts either value of the check bit. It forwards the header immediately, then holds DO low while taking its own word. At 1.25 µs per bit this adds a 100 µs gap after the header, so the next simulated driver can report *T1L long*.
+
+## Examples
+
+<Example id="ws2915-zero-gain" title="Why is LED2 dark at full PWM level?">
+Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN and G to GND. Leave SET open. The 5V pin feeds both red LED anodes directly and VDD through a 150 Ω [resistor](part:resistor). The examples omit the 0.1 µF [capacitor](part:capacitor) across VDD and GND and the series resistors on the data and LED lines in [Worldsemi's circuit](https://www.world-semi.com/downloads/datasheets/en/ws2915-v1.1.pdf#page=6).
+
+Select U2. Under *Input*, the 3.30 V high clears the 2.62 V threshold, 55% of the measured 4.77 V at VDD. Under *Frames*, look for `last 106 bits` and `26 passed on`. Those 26 bits are the header `01000 00000 00000 00000 00000 1`.
+
+Both R and W2 read `ffff`. Only R has a nonzero gain, 8. Trace the current from 5V through LED1 into OUTR and back through GND. LED1 carries 7.74 mA. The zero gain on W2 keeps LED2 dark.
+</Example>
+
+<Example id="ws2915-equal-gain" title="Match the currents on OUTR and OUTW2">
+Change just the last gain field from `00000` to `01000`. Both channels now have gain 8 and level `ffff`. Will they draw equal currents?
+
+Select each LED in turn. The upper one still draws 7.74 mA. The lower one draws 15.48 mA because OUTW2 has twice the full-scale current of OUTR. The white channel drives a red LED here so you can compare two identical loads.
+
+To match the currents, halve the W2 gain. In *Code*, change the third byte of `frame` from `0x04` to `0x02`, click *Compile* and run again. Check that W2 now shows gain 4 and both LEDs draw 7.74 mA.
+</Example>

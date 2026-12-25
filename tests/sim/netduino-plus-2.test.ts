@@ -22,13 +22,13 @@ describe("Netduino Plus 2 pins (CW0034 §Arduino headers)", () => {
     expect(pin("AREF").kind).toBe("nc")
   })
 
-  it("puts D0–D7 on one row, 0.1\" apart, D8–SCL beside them, power and analog on the other edge", () => {
+  it("puts D0–D7 on one row, 0.1\" apart, D8–SCL beside them, power and analog on the other edge four cells further than the real 19 to fit the names", () => {
     expect(pin("D0").x - pin("D7").x).toBe(7)
     expect(pin("D8").x).toBeLessThan(pin("D7").x)
     expect(pin("SCL").x - pin("D8").x).toBe(-9)
     expect(pin("A5").x - pin("A0").x).toBe(5)
     expect(pin("D0").y).toBe(pin("SCL").y)
-    expect(pin("VIN").y - pin("D0").y).toBe(19)
+    expect(pin("VIN").y - pin("D0").y).toBe(19 + 4)
   })
 
   it("carries the F405RG with a 25 MHz crystal and no LSE", () => {

@@ -1,0 +1,66 @@
+---
+title: "WS2811"
+description: "在 εmul 中用 Arduino Nano 和 WS2811 驱动两颗外接 LED。比较两个版本，看看为什么相同的三个字节会点亮不同颜色的灯。"
+part: ws2811
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2811" />
+
+WS2811 用一根数据线控制三颗外接 [LED](part:led)，每路输出分别调节一颗灯的电流。在 εmul 中，默认版本用第一个字节设置绿色通道，2011 年版则用它设置红色通道。接线保持不变，就能看到两者的区别。
+
+## 引脚
+
+<Pinout id="ws2811" notes={{
+  DIN: "6 脚。数据输入，接开发板或上一级驱动器的 DO。",
+  SET: "7 脚。默认版本为空脚（NC），应悬空。2011 年版悬空选 800 kHz，接 VDD 选 400 kHz。",
+  OUTR: "1 脚。接红色 LED 的阴极。",
+  OUTG: "2 脚。接绿色 LED 的阴极。",
+  OUTB: "3 脚。接蓝色 LED 的阴极。",
+  DO: "5 脚。数据输出，接下一级驱动器的 DIN。最后一级留空。",
+  VDD: "8 脚。芯片供电端，两个示例中都经 100 Ω 电阻接至 5V 引脚。",
+  GND: "4 脚。芯片和各路 LED 的公共回流端，接开发板的 GND。",
+}} />
+
+## 工作原理
+
+把各颗 LED 的阳极接到电源正极。某个通道导通时，电流流过对应的 LED，从 OUT 引脚流入芯片，再经 GND 返回。这种输出方式叫作**灌电流**。驱动器通过缩短每个周期内电流导通的时间来调暗 LED，这就是脉宽调制（PWM）。
+
+每颗驱动器占三个字节，每个字节都先发最高位。DIN 上较短的高电平脉冲表示零，较长的表示一。每颗驱动器取走收到的前 24 位，把余下的脉冲整形后从 DO 转发。DIN 持续一段较长的低电平表示帧结束，所有驱动器同时更新亮度，并保持到下一次更新。
+
+## 在仿真器中
+
+选中 WS2811，在 *Properties → Part* 中查看版本。两个版本在图上都标为 WS2811。下表列出模型中每个通道全亮时的电流，以及一帧结束后需要保持低电平的时间。
+
+| 版本 | 字节顺序 | 通道电流 | 复位间隔 |
+| --- | --- | --- | --- |
+| V1.1（2017 年，默认） | GRB | 16.5 mA | 超过 280 µs |
+| 2011 年版 | RGB | 18.5 mA | 超过 50 µs |
+
+在 *LEDs* 栏查看 *Input*，将输入高电平与门限 $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$ 比较。VDD 为 5 V 时，门限为 3.5 V。*Supply* 显示 VDD 电压和芯片自身的电流，两个示例中该电流均为 600 µA。要读出每颗外接 LED 的电流，请选中那颗 LED。
+
+### 模型与数据手册
+
+[2017 年版手册第 4 页](https://prod-parts-data.s3.amazonaws.com/HC-F12V-WS2811-7515/datasheet/1_HC-F12V-WS2811-7515-Worldsemi-datasheet-151710616.pdf#page=4)的表格写的是 RGB，注释写的是 GRB。默认模型采用注释中的顺序。[Worldsemi V1.52 第 4–5 页](https://www.world-semi.com/downloads/datasheets/en/ws2811-2.5.pdf#page=4)规定按 **RGB** 顺序发送，发送一时低电平持续 **580–1000 ns**。默认模型要求这段低电平持续 **220–420 ns**。默认模型的 PWM 频率为 2 kHz，V1.52 第 1 页给出的是 4 kHz。在实物上使用示例中的时序前，请先核对芯片版本。
+
+默认模型在 3.5 V 即可启动。V1.52 把这个数值列在绝对最大额定值表中，电气参数的测试条件为 4.5–5.5 V。2011 年版模型至少需要 4.5 V，静态电流沿用默认模型的 600 µA。
+
+V1.52 的 5 V 应用电路经 150 Ω [电阻](part:resistor)向 VDD 供电。下面两个示例均采用 [2011 年版手册第 5 页](https://cdn-shop.adafruit.com/datasheets/WS2811.pdf#page=5)所示的 100 Ω 电阻。为简化接线，示例省略了两份手册中 DIN 串联的 33 Ω 电阻和 VDD 与 GND 之间的 100 nF 旁路[电容](part:capacitor)。
+
+## 示例
+
+<Example id="ws2811-grb" title="沿着绿灯的电流路径看电路">
+[Arduino Nano](part:arduino-nano) 从 D7 向 DIN 连发四帧 `ff 00 00`，帧间保持约 0.5 ms 低电平。每位占 1.25 µs，发送零时 D7 的高电平持续 312.5 ns，发送一时持续 875 ns。选中 U2，在 *LEDs* 栏可以读到 `G ff R 00 B 00`。第一个字节把绿色通道设为最大值 255。
+
+从 5V 引脚出发，沿着绕过开发板下方的导线找到 LED2。电流流过下方的这颗绿灯，从 OUTG 流入芯片，再经 GND 返回 Nano。选中 LED2，可读到 16.5 mA。R1 位于给 VDD 供电的另一条支路上，绿灯的电流不经过它。
+</Example>
+
+<Example id="ws2811-rgb" title="为什么同一个字节这次点亮了红灯？">
+接线和发送的三个字节 `ff 00 00` 都保持不变。选用 **WS2811 (2011)** 并让 SET 悬空，U2 读到的是 `R ff G 00 B 00`。现在上方的红灯 LED1 通过 18.5 mA 电流。选中 U2，在 *Supply* 栏可以看到带载时 VDD 约为 4.56 V。
+
+第二个程序还把发送一的时序改为高电平和低电平各 625 ns。要看出这样做的原因，回到第一个电路，只将 U2 换成 2011 年版，然后重新运行。LED1 仍会亮起，但 *LEDs* 栏会提示 `T1H long` 和 `T1L short`。第一个程序发送一时只留了 375 ns 低电平，而 SET 悬空的 2011 年版模型要求至少 500 ns。
+</Example>

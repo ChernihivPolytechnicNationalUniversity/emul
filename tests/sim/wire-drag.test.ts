@@ -1045,7 +1045,7 @@ describe("a turned chip's wires go round it (found on the morning sheet after th
 })
 
 describe("found by the verification of phase 4's fixes (Codex)", () => {
-  it("a far drop whose blocked wires cannot all be laid is still taken where it was dropped, the wires that could not follow kept where they were and named (design.md §13.19 Q9)", async () => {
+  it("a far drop whose wires are blocked on the way is taken where it was dropped, and every wire is laid anew with no piece left behind (design.md §13.19 Q9)", async () => {
     const { examples } = await import("@/schematic/examples")
     const { unexplainedJoins } = await import("../lib/explained-joins")
     const doc = examples.find((e) => e.id === "battery-life")!.build(GRID)
@@ -1053,7 +1053,9 @@ describe("found by the verification of phase 4's fixes (Codex)", () => {
     const landed = new PartDrag(doc, wiringOf(new WireGraph(), doc), { objects: new Set([bt1.id]) }).landed(-2 * GRID, -12 * GRID, counter("v"))
     expect.soft(landed.refused, "not refused").toBeUndefined()
     expect.soft(landed.at, "where it was dropped").toEqual({ x: -2 * GRID, y: -12 * GRID })
-    expect.soft(landed.unlaid.length > 0 && landed.unlaid.every((u) => u.kept), "some wires left where they were, each named").toBe(true)
+    expect.soft(landed.unlaid, "every wire follows").toEqual([])
+    expect.soft(pinPartition(wireNets(landed.doc.wires, wirePins(landed.doc.objects))), "every net kept").toEqual(pinPartition(wireNets(doc.wires, wirePins(doc.objects))))
+    expect.soft(danglingEnds(wireNets(landed.doc.wires, wirePins(landed.doc.objects))), "no piece of the old wires left").toEqual([])
     expect.soft(unexplainedJoins(doc, landed.doc, new Set([bt1.id])), "nothing joined").toEqual([])
   })
 

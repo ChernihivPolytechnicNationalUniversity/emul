@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "opamp-generic",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

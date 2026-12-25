@@ -1,0 +1,74 @@
+---
+title: "WS2916A-RGBW"
+description: "Read a 96-bit WS2916A-RGBW frame in εmul. Change one gain bit to add white to blue and predict the extra supply current."
+part: ws2916a-rgbw
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2916a-rgbw" />
+
+The WS2916A-RGBW has a separate white [LED](part:led) alongside red, green and blue. You can add white to a colour without changing any of the three RGB levels. Each channel has its own brightness level and current gain.
+
+## Pinout
+
+<Pinout id="ws2916a-rgbw" notes={{
+  DIN: "Pin 3. Main data input from the board or the previous pixel's DOUT.",
+  BIN: "Pin 2. Backup input. Connect to GND on the first pixel and to the previous pixel's DIN after that.",
+  DOUT: "Pin 6, called DO in the datasheet. Data output to the next DIN. Leave open on the last pixel.",
+  VCC: "Leave open. The simulator labels this pin VCC, but pin 5 on the WS2916A-RGBW is NC.",
+  VDD: "Pin 4. Connect the 5 V supply here.",
+  GND: "Pin 1. Common return for power and data. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+A frame starts with a **32-bit header** shared by all pixels. Send four 5-bit gain codes in **green, red, blue, white** (GRBW) order, then twelve zeros. Each gain sets the current through that channel while it is on.
+
+Next send one **64-bit colour word** per pixel, again in GRBW order. Send the most significant bit of each field first. Each pixel keeps the first colour word it receives and forwards the header and the remaining words. If a pixel fails, the next one can receive the data through BIN.
+
+The controller uses pulse-width modulation (PWM) at 2 kHz. Each 16-bit level sets how long its channel stays on during a cycle. In hexadecimal, `0000` means off, `8000` means about half the cycle and `ffff` means the whole cycle.
+
+| Bit | High | Low |
+| --- | --- | --- |
+| 0 | 220–380 ns | 580–1000 ns |
+| 1 | 520–1000 ns | 580–1000 ns |
+
+Allow at least 1.25 µs for each complete bit. Hold DIN low for more than 280 µs after the last bit to display the new frame.
+
+## In the simulator
+
+Select LED1 and look under *LEDs*. Compare the measured high in *Input* with the threshold $V_{\mathrm{IH}} = 0.55 V_{\mathrm{DD}}$. At 5 V the threshold is 2.75 V. The *gain* line shows decimal codes from 0 to 31. The row below shows the four levels in hexadecimal. εmul ignores the twelve check bits, so use the zeros shown on page 5 of the datasheet even if other values work here.
+
+*Supply* includes 0.3 mA for the controller. At full gain, each RGB channel draws 30.46 mA while on and white draws 60.7 mA. For each channel, εmul scales that current by the gain code divided by 31 and averages it over the PWM cycle.
+
+### Model and datasheet
+
+**Never run all four channels at maximum brightness together.** [Worldsemi warns of overheating and failure on page 1](https://www.world-semi.com/downloads/datasheets/en/ws2916a-rgbw-1.0.pdf#page=1). εmul does not model that heating. On hardware, follow the circuit on page 8 with a 100 nF [capacitor](part:capacitor) across VDD and GND at each pixel.
+
+The [gain table on page 7](https://www.world-semi.com/downloads/datasheets/en/ws2916a-rgbw-1.0.pdf#page=7) has uneven steps. εmul uses a straight line between the endpoints. It also draws white by adding equal amounts of red, green and blue, without modelling the different white colour temperatures on page 4.
+
+The pixel turns off below 3.5 V. Page 3 limits the input voltage to $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$. The model uses a fixed upper limit of 6.4 V. At a 5 V supply the actual limit is 5.7 V.
+
+In a chain, εmul forwards the header immediately, then holds DOUT low while taking 64 bits. At 1.25 µs per bit this adds an 80 µs gap. The next pixel can report *T0L long* even when the board sends every bit on time.
+
+## Examples
+
+<Example id="ws2916a-rgbw-blue" title="Why is the pixel blue when W is ffff?">
+Connect 5V on the [WeAct Black Pill F411](part:weact-blackpill-f411) to VDD, G to both GND and BIN, and A8 to DIN. Leave VCC open. A8 sends `ff fe 00 00 00 00 00 00 80 00 ff ff`. Each bit lasts 1.25 µs, with 312.5 ns high for a zero or 625 ns for a one.
+
+Look at *Frames*. Of the 96 bits received, the 32 passed on are the gain header. The last eight bytes give `G 0000 R 0000 B 8000 W ffff`. White has full duty but zero gain, so it draws no current. Blue has full gain and runs for about half the cycle. Its 15.23 mA plus the controller's 0.3 mA explain the *Supply* reading of 15.530 mA.
+</Example>
+
+<Example id="ws2916a-rgbw-white-gain" title="Add white by changing one bit">
+Keep the wiring and all four levels unchanged. Change the second byte from `fe` to `ff`. The first 15 bits set the green, red and blue gains. The very next bit starts the white gain, so this single change turns `00000` into `10000`, or 16 in decimal.
+
+The pixel now looks pale blue. Check the *gain* line, then subtract the first *Supply* reading of 15.530 mA from the new 46.859 mA. The extra 31.329 mA flows through white alone. At the same code (`10` in hexadecimal), Worldsemi's table gives 32.59 mA.
+
+$$
+I_{\mathrm{W}} = 60.7\,\mathrm{mA} \times \frac{16}{31} \approx 31.329\,\mathrm{mA}
+$$
+</Example>

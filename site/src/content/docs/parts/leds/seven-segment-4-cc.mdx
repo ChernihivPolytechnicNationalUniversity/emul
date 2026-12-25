@@ -1,0 +1,66 @@
+---
+title: "4-digit 7-segment display, common cathode"
+description: "Wire a Kingbright CC56-12EWA or CC56-12SRWA in εmul. Select a digit, measure how two digits share current and scan them to display 17."
+part: seven-segment-4-cc
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="seven-segment-4-cc" />
+
+How can four digits show different numbers when they share the same seven segment lines? The Kingbright CC56-12 gives each digit a separate common cathode. Pull one cathode low at a time and you can change the pattern between digits.
+
+## Pinout
+
+<Pinout id="seven-segment-4-cc" notes={{
+  a: "Shared anode for the top bar.",
+  b: "Shared anode for the upper right bar.",
+  c: "Shared anode for the lower right bar.",
+  d: "Shared anode for the bottom bar.",
+  e: "Shared anode for the lower left bar.",
+  f: "Shared anode for the upper left bar.",
+  g: "Shared anode for the middle bar.",
+  DP: "Shared anode for the decimal point to the right of each digit.",
+  D1: "Common cathode of the leftmost digit. Pull low to select it.",
+  D2: "Common cathode of the second digit from the left. Pull low to select it.",
+  D3: "Common cathode of the third digit from the left. Pull low to select it.",
+  D4: "Common cathode of the rightmost digit. Pull low to select it.",
+}} />
+
+## How it works
+
+Each digit contains eight [LEDs](part:led), one for each bar and one for the decimal point. All four top bars connect to pin a. Current entering a can leave through D1, D2, D3 or D4, depending on which cathode you pull low. The [common-anode version](part:seven-segment-4-ca) reverses both polarities.
+
+Put a [resistor](part:resistor) in series with each segment line you use. A single resistor in the common lead would limit the **total** current, so each bar would get less current in an 8 than in a 1. The common lead must carry the sum of the segment currents.
+
+To display four different digits, turn off the previous digit, set the segment lines and enable the next digit. Repeat this sequence, called **multiplexing**. With four equal slots of 1 ms, a full scan takes 4 ms. Each digit lights for 25 % of the time and refreshes 250 times a second.
+
+## In the simulator
+
+Under *Part*, choose one of two red displays. εmul fits a separate current–voltage curve for each model and uses it for all 32 segments. The figures below come from the Kingbright datasheets at 25 °C.
+
+| Part | Typical $V_F$ at 10 mA | Peak current |
+| --- | --- | --- |
+| CC56-12EWA (default) | 1.9 V | 160 mA |
+| CC56-12SRWA | 1.8 V | 155 mA |
+
+At 25 °C both parts have the same absolute maximum ratings per segment, 30 mA DC, 75 mW and 5 V in reverse. Kingbright specifies the peak currents only for 0.1 ms pulses at 10 % duty. **A 1 ms slot at 25 % duty falls outside those conditions.** εmul checks peak current and accumulated overload separately. A successful simulation cannot establish that a different pulse pattern meets the rating.
+
+*Ambient temperature* changes the DC current limit while the voltage curve stays fixed. For the EWA, the limit falls from about 30 mA at 25 °C to 5.13 mA at 85 °C. If a segment fails, it goes open and the other segments can still work. The display smooths the current over time to draw the light. Its brightness does not reproduce Kingbright’s light intensity curves.
+
+## Examples
+
+<Example id="seven-segment-4-cc-select" title="Choose where the 1 appears">
+Follow the two paths from the 3.3 V [power rail](part:supply) through R1 and R2 to b and c. Only D3 connects to [ground](part:ground), so the two right bars light in the third position. Select either 150 Ω resistor to read about 9.45 mA. Both currents return through D3, about 18.9 mA in all. Move the ground wire from D3 to D4. The 1 moves one place to the right without any change to the segment wiring.
+</Example>
+
+<Example id="seven-segment-4-cc-share" title="Why a second 1 draws so little extra current">
+Connect D4 to ground as well. Now the display reads **11**. Check R1 again. Its current rises only to 9.99 mA because both upper right bars share that resistor. In εmul the two bars have identical characteristics, so each takes about 5 mA. The same split occurs at R2. Both positions have to show the same pattern while their cathodes are tied together. How could you add the top bar to the last digit alone?
+</Example>
+
+<Example id="seven-segment-4-cc-scan" title="Make 17 by alternating two digits">
+Trace the wire from G1 to both D3 and R3. The two [pulse sources](part:pulse-source) run from 0 to 3.3 V at 250 Hz and 50 % duty. Set *First rising edge at* to 2 ms on G1 and 0 s on G2. For the first 2 ms, G1 is low, so D3 shows 1 and the top bar stays off. For the next 2 ms, G2 pulls D4 low while G1 feeds a through R3. D4 shows 7. At full speed the two positions appear to show **17** continuously. To see the two steps separately, change both frequencies to 1 Hz and G1’s delay to 500 ms.
+</Example>

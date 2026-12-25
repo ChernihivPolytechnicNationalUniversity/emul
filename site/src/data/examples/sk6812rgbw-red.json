@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "arduino-nano",
+  "sk6812rgbw"
+ ]
+}

@@ -1,0 +1,214 @@
+---
+title: "STM32F746IG"
+description: "Drive an LED from a GPIO pin, count TIM2 interrupts and measure pulse width on PA0 with the STM32F746IG in εmul."
+part: stm32f746ig
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f746ig" />
+
+The STM32F746IG combines an Arm Cortex-M7 core, 1 MiB of Flash and 140 GPIO pins in a 176-pin package. Its timers can both set the pace of a program and measure the timing of an outside signal. You can try both jobs with the same timer, TIM2.
+
+## Pinout
+
+<Pinout id="stm32f746ig" notes={{
+  VDD: "Main supply, 3.3 V here.",
+  VDDA: "Analog supply, tie to VDD.",
+  VDDUSB: "USB supply, 3.3 V here.",
+  VBAT: "Backup supply, VDD here.",
+  VSS: "Supply return.",
+  VSSA: "Analog ground, tie to VSS.",
+  NRST: "Reset low, pulled up.",
+  BOOT0: "Low for Flash by default.",
+  PA0: "AF1, TIM2 channel 1.",
+  PA1: "TIM2 channel 2 (AF1).",
+  PA2: "USART2 transmit (AF7).",
+  PA3: "USART2 receive (AF7).",
+  PA4: "DAC output 1.",
+  PA5: "DAC output 2.",
+  PA6: "SPI1 MISO data (AF5).",
+  PA7: "SPI1 MOSI data (AF5).",
+  PA8: "TIM1 channel 1 (AF1).",
+  PA9: "USART1 transmit (AF7).",
+  PA10: "USART1 receive (AF7).",
+  PA11: "TIM1 channel 4 (AF1).",
+  PA12: "TIM1 external trigger (AF1).",
+  PA13: "SWD data (AF0).",
+  PA14: "SWD clock (AF0).",
+  PA15: "SPI1 chip select (AF5).",
+  PB0: "TIM3 channel 3 (AF2).",
+  PB1: "TIM3 channel 4 (AF2).",
+  PB2: "SPI3 MOSI data (AF7).",
+  PB3: "SPI1 clock (AF5).",
+  PB4: "SPI1 MISO data (AF5).",
+  PB5: "SPI1 MOSI data (AF5).",
+  PB6: "I2C1 clock (AF4).",
+  PB7: "I2C1 data (AF4).",
+  PB8: "TIM4 channel 3 (AF2).",
+  PB9: "TIM4 channel 4 (AF2).",
+  PB10: "I2C2 clock (AF4).",
+  PB11: "I2C2 data (AF4).",
+  PB12: "SPI2 chip select (AF5).",
+  PB13: "SPI2 clock (AF5).",
+  PB14: "SPI2 MISO data (AF5).",
+  PB15: "SPI2 MOSI data (AF5).",
+  PC0: "ADC1 input 10.",
+  PC1: "ADC1 input 11.",
+  PC2: "ADC1 input 12.",
+  PC3: "ADC1 input 13.",
+  PC4: "ADC1 input 14.",
+  PC5: "ADC1 input 15.",
+  PC6: "USART6 transmit (AF8).",
+  PC7: "USART6 receive (AF8).",
+  PC8: "TIM3 channel 3 (AF2).",
+  PC9: "TIM3 channel 4 (AF2).",
+  PC10: "SPI3 clock (AF6).",
+  PC11: "SPI3 MISO data (AF6).",
+  PC12: "SPI3 MOSI data (AF6).",
+  PC13: "Wakeup input 4.",
+  PC14: "LSE oscillator input.",
+  PC15: "LSE oscillator output.",
+  PD0: "FMC data D2 (AF12).",
+  PD1: "FMC data D3 (AF12).",
+  PD2: "UART5 receive (AF8).",
+  PD3: "SPI2 clock (AF5).",
+  PD4: "FMC output enable (AF12).",
+  PD5: "USART2 transmit (AF7).",
+  PD6: "USART2 receive (AF7).",
+  PD7: "FMC chip select 1 (AF12).",
+  PD8: "USART3 transmit (AF7).",
+  PD9: "USART3 receive (AF7).",
+  PD10: "FMC data D15 (AF12).",
+  PD11: "FMC address A16 (AF12).",
+  PD12: "TIM4 channel 1 (AF2).",
+  PD13: "TIM4 channel 2 (AF2).",
+  PD14: "TIM4 channel 3 (AF2).",
+  PD15: "TIM4 channel 4 (AF2).",
+  PE0: "UART8 receive (AF8).",
+  PE1: "UART8 transmit (AF8).",
+  PE2: "Green LED output.",
+  PE3: "FMC address A19 (AF12).",
+  PE4: "SPI4 chip select (AF5).",
+  PE5: "SPI4 MISO data (AF5).",
+  PE6: "SPI4 MOSI data (AF5).",
+  PE7: "UART7 receive (AF8).",
+  PE8: "UART7 transmit (AF8).",
+  PE9: "TIM1 channel 1 (AF1).",
+  PE10: "Red LED output.",
+  PE11: "TIM1 channel 2 (AF1).",
+  PE12: "SPI4 clock (AF5).",
+  PE13: "TIM1 channel 3 (AF1).",
+  PE14: "TIM1 channel 4 (AF1).",
+  PE15: "TIM1 break input (AF1).",
+  PF0: "I2C2 data (AF4).",
+  PF1: "I2C2 clock (AF4).",
+  PF2: "FMC address A2 (AF12).",
+  PF3: "ADC3 input 9.",
+  PF4: "ADC3 input 14.",
+  PF5: "ADC3 input 15.",
+  PF6: "SPI5 chip select (AF5).",
+  PF7: "SPI5 clock (AF5).",
+  PF8: "SPI5 MISO data (AF5).",
+  PF9: "SPI5 MOSI data (AF5).",
+  PF10: "ADC3 input 8.",
+  PF11: "SPI5 MOSI data (AF5).",
+  PF12: "FMC address A6 (AF12).",
+  PF13: "FMC address A7 (AF12).",
+  PF14: "I2C4 clock (AF4).",
+  PF15: "I2C4 data (AF4).",
+  PG0: "FMC address A10 (AF12).",
+  PG1: "FMC address A11 (AF12).",
+  PG2: "FMC address A12 (AF12).",
+  PG3: "FMC address A13 (AF12).",
+  PG4: "FMC address A14 (AF12).",
+  PG5: "FMC address A15 (AF12).",
+  PG6: "LCD red bit 7 (AF14).",
+  PG7: "LCD pixel clock (AF14).",
+  PG8: "SPI6 chip select (AF5).",
+  PG9: "USART6 receive (AF8).",
+  PG10: "LCD blue bit 2 (AF14).",
+  PG11: "LCD blue bit 3 (AF14).",
+  PG12: "SPI6 MISO data (AF5).",
+  PG13: "SPI6 clock (AF5).",
+  PG14: "SPI6 MOSI data (AF5).",
+  PG15: "SDRAM column strobe (AF12).",
+  PH0: "HSE oscillator input.",
+  PH1: "HSE oscillator output.",
+  PH2: "LCD red bit 0 (AF14).",
+  PH3: "LCD red bit 1 (AF14).",
+  PH4: "I2C2 clock (AF4).",
+  PH5: "I2C2 data (AF4).",
+  PH6: "SPI5 clock (AF5).",
+  PH7: "I2C3 clock (AF4).",
+  PH8: "I2C3 data (AF4).",
+  PH9: "TIM12 channel 2 (AF9).",
+  PH10: "TIM5 channel 1 (AF2).",
+  PH11: "TIM5 channel 2 (AF2).",
+  PH12: "TIM5 channel 3 (AF2).",
+  PH13: "TIM8 complementary output 1 (AF3).",
+  PH14: "TIM8 complementary output 2 (AF3).",
+  PH15: "TIM8 complementary output 3 (AF3).",
+  PI0: "TIM5 channel 4 (AF2).",
+  PI1: "SPI2 clock (AF5).",
+  PI2: "SPI2 MISO data (AF5).",
+  PI3: "SPI2 MOSI data (AF5).",
+  PI4: "TIM8 break input (AF3).",
+  PI5: "TIM8 channel 1 (AF3).",
+  PI6: "TIM8 channel 2 (AF3).",
+  PI7: "TIM8 channel 3 (AF3).",
+  PI8: "Wakeup input 5.",
+  PI9: "LCD vertical sync (AF14).",
+  PI10: "LCD horizontal sync (AF14).",
+  PI11: "Wakeup input 6."
+}} />
+
+## How it works
+
+PE2 means bit 2 of port E. After enabling the port clock, the program sets the pin's two mode bits in `MODER` to `01` for output. Writing a one to bit 2 of `BSRR` drives PE2 high. Writing a one to bit 18 drives it low. Both writes leave the other pins alone.
+
+TIM2 has a 32-bit counter. Its prescaler divides the incoming clock by one more than the value in `PSC`. In upcounting mode the counter visits every value from zero through `ARR`, then starts over. The timer can request an interrupt at each restart. The core runs a short function in response, then returns to the interrupted program.
+
+For **input capture**, an edge on a pin makes the timer save the current count in a register. The timer records the instant of the edge even if the core takes a little longer to start the interrupt handler.
+
+## In the simulator
+
+Connect a 3.3 V [DC source](part:dc-source) to VDD, VDDA, VDDUSB and VBAT. Join the negative terminal, VSS, VSSA and BOOT0 to [ground](part:ground). The internal pull-up keeps NRST high when left open. Each circuit runs its own firmware and keeps the internal 16 MHz clock selected at reset. The pictures show the top of DD1, where all the connections fit.
+
+εmul powers the core from VDD and joins VSSA to VSS internally. The symbol groups repeated supply pins and omits pins such as VCAP_1 and VCAP_2. For a physical board, use the full power supply diagram and pin list in ST's DS10916. The model leaves out the system bootloader. The bare chip symbol has no USB connection to a computer.
+
+## Examples
+
+<Example id="stm32f746ig-gpio" title="Measure the current from PE2">
+
+The program sets PE2 high once, then waits for an interrupt. Current keeps flowing through [resistor](part:resistor) R1, the green [LED](part:led) and the [ammeter](part:ammeter). The meter reads about **3.56 mA**.
+
+Probe PE2 and check LED1 in the inspector. The pin supplies about 3.23 V under load and the LED drops about 2.05 V. Only the remaining voltage appears across R1. Change R1 from 330 Ω to 680 Ω and run again. The current falls to about **1.82 mA**, even though the program still drives PE2 high.
+
+</Example>
+
+<Example id="stm32f746ig-interrupt" title="Why ten interrupts give five flashes">
+
+Probe PE2, open *Logic* and set the span to **1 s**. Count the five high intervals. The program sets `PSC` to 15999, so 16,000 clock pulses at 16 MHz give one timer tick every millisecond. With `ARR` set to 99, TIM2 counts 100 ticks per interrupt.
+
+Each time `TIM2_IRQHandler` runs, it reverses the level on PE2. One interrupt turns LED1 on and the next turns it off. Two 100 ms intervals make a 200 ms cycle, which explains the **5 Hz** trace.
+
+</Example>
+
+<Example id="stm32f746ig-capture" title="Measure a pulse between two edges">
+
+Connect [pulse source](part:pulse-source) G2 to PA0. Set the levels to 0 V and 3.3 V, the frequency to 25 Hz and the first rising edge to 10 ms. Leave *Pulse width* blank. Probe PA0 and select **100 ms** in *Logic*. Each division is 10 ms.
+
+The program selects alternate function 1 on PA0 and feeds the same signal to two TIM2 channels. With `PSC` at 15, each tick lasts 1 µs. A rising edge restarts the count. The falling edge saves the count in `CCR2`. The handler lights green for pulses at least 15 ms long and red for shorter ones.
+
+Change *Duty cycle* from 50% to 25%. The rising edges stay 40 ms apart. Watch the high interval shrink from two divisions to one.
+
+| Duty cycle | High time | CCR2 | Lit LED |
+| --- | --- | --- | --- |
+| 50% | 20 ms | 20000 | LED1, green |
+| 25% | 10 ms | 10000 | LED2, red |
+
+</Example>

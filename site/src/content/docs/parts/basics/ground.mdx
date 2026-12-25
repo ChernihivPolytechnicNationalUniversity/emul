@@ -1,0 +1,67 @@
+---
+title: "Ground"
+description: "Ground in εmul: the 0 V reference node, why every ground symbol is the same node, and what happens to a circuit with no path to it."
+part: ground
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ground" />
+
+Ground is not a component you can buy: it is a name for one node of the circuit, the one whose voltage is called 0 V. In εmul every ground symbol on the sheet is that same node, joined without any wire, and every voltage εmul shows is measured from it.
+
+## Pinout
+
+<Pinout id="ground" notes={{
+  GND: "The only pin. Whatever is wired to it joins the one ground node of the sheet, at 0 V.",
+}} />
+
+## How it works
+
+Voltage is always a difference between two points. To speak of "the voltage at a node" you first have to choose the point it is measured from, and that point is ground. Which node you pick is up to you: it is usually the minus side of the supply, but any node will do. Picking it does not change any current or any voltage across a part; it only decides which number each node is given.
+
+Because ground is one node, a schematic can draw it as many small symbols instead of one long wire. Every part that needs a connection to the supply's minus side gets its own ground symbol, and the reader knows they are all joined. A circuit still needs a closed loop for current to flow: current that leaves a source must come back to it, and when the way back runs through ground symbols, those symbols are part of the loop.
+
+## In the simulator
+
+The ground symbol has one pin and no settings. In the model it is a single element that ties its pin to the sheet's ground node. When εmul builds the netlist, every such element, from every ground symbol on the sheet, is merged into one node. The join is ideal: no resistance, no current limit, and no damage can break it. The solver uses that node as its 0 V reference and computes every other voltage relative to it.
+
+Some parts carry the same tie inside. The [power rail](part:supply) is a source whose minus side is ground, so a rail only drives a load whose other end reaches a ground symbol. The [logic state](part:logic-state) takes its low level from that node too. Boards such as the Arduino Uno, and the USB bridges, tie their GND pins to it, so those pins are ground even before you wire a symbol to them.
+
+Which node is 0 V depends on what the sheet has:
+
+| Sheet | 0 V reference |
+| --- | --- |
+| Ground wired into the circuit | The ground node |
+| No ground wired in | Minus of the first source |
+| Part with no path to ground | Floats on 10 GΩ leaks |
+
+- **No ground at all.** A circuit made of a [DC source](part:dc-source) or a [battery](part:battery) runs without a ground symbol; εmul then measures from the minus pin of the first source on the sheet.
+- **Floating parts.** Every node has a leak of $10^{-10}\ \text{S}$, that is $10\ \text{G}\Omega$, to ground, so the solver can always find a solution. A loop with no path to ground still works, and the voltages across its parts are right, but its voltages to ground are set only by these leaks and mean nothing.
+- **Unwired nets.** A net that no conducting part touches is not solved and reads 0 V.
+- **Unwired symbol.** A ground symbol whose pin meets no wire is listed in εmul's problems as not connected.
+
+## Examples
+
+<Example id="ground-same-node" title="Two ground symbols are one node">
+A 5 V source drives a red [LED](part:led) through 150 Ω and an [ammeter](part:ammeter). The source's minus goes to the ground symbol on the left, the ammeter's minus to the ground symbol on the right, and no wire joins them along the bottom of the sheet: εmul joins them for you, because every ground symbol is the same node. Still the loop is closed, the LED lights and PA1 reads 20.4 mA. Watch the animated current: it runs into the right symbol and out of the left one, because both are the same node. Any number of ground symbols behave like this, which is why a real schematic can scatter them wherever a part needs one. The symbol is only a drawing shorthand: on a breadboard or a PCB every point marked with ground must still be joined by a real conductor, a wire, a rail or a ground plane. The schematic simply does not draw it.
+
+$$
+I = \frac{5\ \text{V} - 1.93\ \text{V}}{150\ \Omega + 0.5\ \Omega + 0.01\ \Omega} \approx 20.4\ \text{mA}
+$$
+</Example>
+
+<Example id="ground-return-path" title="Current needs a way back to its source">
+Three rows, each a red LED behind 150 Ω. The top two hang from a +5V power rail. In the top row the cathode goes to ground and the LED carries 20.4 mA: the rail's source has its minus on ground, so the ground symbol at the end of the row is the rail's way back. In the middle row the cathode is left open, drawn as a hollow circle at pin K. There is no way back, so the LED stays dark, and εmul lists LED2's pin K among its problems as not connected. The bottom row uses a DC source and no ground at all: the wire from the LED's cathode back to the source's minus closes the loop, and the LED lights with the same 20.4 mA. Ground is not what makes current flow; a closed loop is.
+</Example>
+
+<Example id="ground-reference-point" title="Where you put ground decides what reads 0 V">
+Two identical circuits: 10 V across two 1 kΩ [resistors](part:resistor), with a [voltmeter](part:voltmeter) from each node to ground. Only the place of ground differs. On the left the ground symbol hangs from the source's minus, below G1, so the meters read 9.997 V, 4.998 V and 0 V. On the right it hangs from the middle node, the short wire to the left of R3 and R4, and the same nodes read 4.999 V, 0 V and −4.999 V: the bottom is now below ground, a negative voltage. The current did not change, both circuits carry 5.00 mA, and each resistor still drops 5.00 V. Moving ground renames the nodes; it does not change the circuit. The difference between any two meters stays the same on both sides.
+
+$$
+V_{\text{top}} - V_{\text{bottom}} = 4.999\ \text{V} - (-4.999\ \text{V}) \approx 10\ \text{V}
+$$
+</Example>

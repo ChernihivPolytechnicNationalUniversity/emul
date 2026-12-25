@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ammeter",
+  "buzzer-cmt-0904-83t",
+  "diode",
+  "ground",
+  "nmos",
+  "pulse-source",
+  "supply"
+ ]
+}

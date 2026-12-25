@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "olimex-stm32-h405",
+  "potentiometer",
+  "voltmeter"
+ ]
+}

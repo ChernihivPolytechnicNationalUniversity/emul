@@ -1,17 +1,18 @@
 import { drawsAsField } from "@/schematic/fields"
-import { partBox, printedBox } from "@/schematic/printed-text"
+import { PIN_NAME_CELLS, PIN_NAME_OFFSET_CELLS, partBox, printedBox } from "@/schematic/printed-text"
 import { DIR, intersects, objectPins, orientationOf, orientPin, orientOffset, placedText, UPRIGHT, unorientOffset, type Direction, type Orientation, type PlacedPin, type Point } from "@/schematic/geometry"
+import { boardLayoutOf } from "@/schematic/boards/seal"
 import { getDef } from "@/schematic/registry"
 import type { BodyShape, ComponentDef, Fill, PlacedObject } from "@/schematic/types"
 import { entersBox } from "@/schematic/wires/segment"
 
-export const PIN_LABEL_CELLS = 0.4
+export const PIN_LABEL_CELLS = PIN_NAME_CELLS
 export const MAX_PIN_LABEL_CELLS = 0.8
 
 export const MONO_ADVANCE_EM = 0.6
 export const KNOCKOUT_OPACITY = 0.8
 
-const LABEL_OFFSET_CELLS = 0.45
+const LABEL_OFFSET_CELLS = PIN_NAME_OFFSET_CELLS
 const MARKER_CLEARANCE_CELLS = 0.25
 const KNOCKOUT_PAD_EM = 0.15
 const KNOCKOUT_FADE_EM = 0.5
@@ -55,6 +56,7 @@ export type PinLabel = {
 }
 
 type Placement = Pick<PinLabel, "dir" | "angle" | "anchor">
+export type PinLabelPlacement = Placement | { offset: Point; angle: number; anchor: LabelAnchor }
 
 export function labelKnockout(text: string, anchor: LabelAnchor, size: number, advanceEm = MONO_ADVANCE_EM): LabelKnockout {
   const width = text.length * advanceEm * size
@@ -96,18 +98,19 @@ export function overbarSpan(text: string, anchor: LabelAnchor, size: number, adv
   ]
 }
 
-export function overbar(label: Placement, text: string, size: number, advanceEm = MONO_ADVANCE_EM): [Point, Point] {
+export function overbar(label: PinLabelPlacement, text: string, size: number, advanceEm = MONO_ADVANCE_EM): [Point, Point] {
   const frame = labelFrame(label, size)
   const [from, to] = overbarSpan(text, label.anchor, size, advanceEm)
   return [frame(from), frame(to)]
 }
 
-export function labelOrigin(label: Placement, size: number): Point {
+export function labelOrigin(label: PinLabelPlacement, size: number): Point {
+  if ("offset" in label) return label.offset
   const reach = label.anchor === "middle" ? Math.max(LABEL_OFFSET_CELLS, MARKER_CLEARANCE_CELLS + KNOCKOUT_HALF_HEIGHT_EM * size) : LABEL_OFFSET_CELLS
   return { x: label.dir.x * reach, y: label.dir.y * reach }
 }
 
-export function labelFrame(label: Placement, size: number): (p: Point) => Point {
+export function labelFrame(label: PinLabelPlacement, size: number): (p: Point) => Point {
   const origin = labelOrigin(label, size)
   const cos = Math.cos(label.angle / DEGREES)
   const sin = Math.sin(label.angle / DEGREES)
@@ -169,15 +172,24 @@ export function boundsOf(points: readonly Point[]): Box {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
-function across(labelAt: Direction): Placement {
+export function pinLabelPlacement(labelAt: Direction): Placement {
   return { dir: DIR[labelAt], angle: 0, anchor: ACROSS_ANCHOR[labelAt] }
+}
+
+export const SECONDARY_LABEL_SCALE = 0.9
+export const LABEL_LINE_HEIGHT = 1.16
+
+export function firstLabelLine(placement: PinLabelPlacement, size: number): PinLabelPlacement {
+  const side = "dir" in placement && placement.anchor === "middle" ? placement.dir.y : 0
+  const offset = labelFrame(placement, size)({ x: 0, y: (side - 1) * LABEL_LINE_HEIGHT * size / 2 })
+  return { offset, angle: placement.angle, anchor: placement.anchor }
 }
 
 export const PIN_NUMBER_SCALE = 0.75
 
 export const numbersItsPins = (def: ComponentDef) => def.pins.length >= 2 && def.pins.every((pin) => !pin.label && pin.kind !== "node")
 
-export const pinNumberPlacement = (pin: Pick<PlacedPin, "labelAt">): Placement => across(pin.labelAt)
+export const pinNumberPlacement = (pin: Pick<PlacedPin, "labelAt">): Placement => pinLabelPlacement(pin.labelAt)
 
 function along(labelAt: Direction): Placement {
   const dir = DIR[labelAt]
@@ -296,9 +308,10 @@ function groundUnder(def: ComponentDef, raw: { x: number; y: number }, pin: Plac
 }
 
 function layOut(def: ComponentDef, orientation: Orientation): readonly PinLabel[] {
+  if (boardLayoutOf(def)) return []
   const raws = def.pins.filter((pin) => pin.label && !pin.printed)
   const pins = raws.map((raw) => orientPin(raw, def, orientation))
-  const level = pins.map((pin) => footprintOn(pin, across(pin.labelAt), MAX_PIN_LABEL_CELLS))
+  const level = pins.map((pin) => footprintOn(pin, pinLabelPlacement(pin.labelAt), MAX_PIN_LABEL_CELLS))
   const hit = crowded(level)
   const crowdedRuns = runsOf(pins).filter((run) => run.some((i) => hit.has(i)))
   const upright = pins.map((pin) => footprintOn(pin, along(pin.labelAt), MAX_PIN_LABEL_CELLS))
@@ -308,7 +321,7 @@ function layOut(def: ComponentDef, orientation: Orientation): readonly PinLabel[
   for (const run of crowdedRuns) if (crowding(run, placed, upright) < crowding(run, placed, level)) for (const i of run) turned.add(i)
   return pins.map((pin, i) => {
     const run: LabelRun = turned.has(i) ? "along" : "across"
-    const placement = run === "along" ? along(pin.labelAt) : across(pin.labelAt)
+    const placement = run === "along" ? along(pin.labelAt) : pinLabelPlacement(pin.labelAt)
     return { id: pin.id, text: pin.label, ...placement, run, ground: groundUnder(def, raws[i], pin, placement, orientation) }
   })
 }

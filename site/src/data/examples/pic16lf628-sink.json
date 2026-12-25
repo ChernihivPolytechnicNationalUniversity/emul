@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ground",
+  "logic-state",
+  "pic16lf628",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

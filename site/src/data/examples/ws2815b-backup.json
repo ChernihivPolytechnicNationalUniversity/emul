@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "dc-source",
+  "weact-blackpill-f411",
+  "ws2815b"
+ ]
+}

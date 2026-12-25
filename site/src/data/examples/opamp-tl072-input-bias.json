@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ground",
+  "opamp-tl072",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

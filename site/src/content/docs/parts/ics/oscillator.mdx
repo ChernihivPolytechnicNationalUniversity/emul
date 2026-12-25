@@ -1,0 +1,59 @@
+---
+title: "Clock oscillator"
+description: "Clock oscillator in εmul: a powered module whose OUT pin gives a bare MCU a ready-made clock in HSE bypass mode; no clock without supply or without HSEBYP."
+part: oscillator
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="oscillator" />
+
+A clock oscillator is a small package with a crystal, or a silicon resonator, and its driving electronics inside. Give it power and it puts a finished clock on one pin. Unlike a bare [crystal](part:crystal), it needs nothing around it, and the microcontroller only has to listen. In εmul it is a marker, like the crystal: it does not draw a waveform, it tells the emulated chip that a clock of the marked frequency is present on its oscillator input.
+
+## Pinout
+
+<Pinout id="oscillator" notes={{
+  "VCC": "Supply, 3.3 V. Without power the module gives no clock; above the maximum supply it fails.",
+  "GND": "Ground. Wire it to the ground of the board or chip.",
+  "OUT": "Clock output. Wire it to the chip's OSC_IN (an STM32's PH0). Not drawn as a waveform.",
+}} />
+
+## How it works
+
+A bare crystal needs the chip's own amplifier to start oscillating, and the [capacitors](part:capacitor) and layout around it decide how well it does. A clock oscillator moves all of that into the package: the resonator, the amplifier and an output stage are inside, so the pin delivers a clean square wave a few milliseconds after the supply comes up. The price is a supply pin and a few milliamps of current, which a plain crystal does not draw.
+
+The chip then must not run its own amplifier against it. Microcontrollers have a bypass mode for this: the input pin is connected straight to the clock path and the on-chip amplifier is off. On an STM32 this is the HSEBYP bit of the RCC clock control register, set by the HAL option `RCC_HSE_BYPASS`. A crystal wired to the chip is the opposite case, with bypass off. The two modes exclude each other, so the firmware must say which one the board has.
+
+## In the simulator
+
+The module has three pins and two settings: *Frequency* (8 MHz by default) and *Max supply voltage* (4 V by default). In the analog circuit only the supply is modelled: VCC to GND is a 1 kΩ load, so 3.3 mA at 3.3 V. OUT drives nothing the solver can follow, and no waveform is drawn.
+
+- **Where it counts.** A bare chip takes the module as its clock when OUT is wired to its oscillator input: OSC_IN (PH0) for the HSE or OSC32_IN (PC14) for the LSE on an STM32, XTAL1 on an AVR such as the [ATmega328P](part:atmega328p), RA7 on a PIC. A crystal needs both pins, the module only OUT.
+- **Supply.** The clock is there only while the VCC net is above 2.0 V. Open, grounded or below that, the chip sees no clock. The check runs all the time, so removing the supply mid-run stops the clock.
+- **Start-up.** Zero: the clock is ready the moment the firmware asks for it. A crystal takes 2 ms in the model. A real module needs time after power-up as well: the SiT8008B up to 5 ms.
+- **Bypass.** On an STM32 the module drives the HSE only while the firmware has HSEBYP set. With the oscillator on and HSEBYP clear, the chip's inspector shows *No clock* with "HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)". The opposite mistake, bypass with a crystal wired, has its own message.
+- **Supply limit.** Past *Max supply voltage* the module fails as a short circuit. At 5 V on the 4 V default, εmul reports it broken and the clock is gone.
+- **Boards.** The [Nucleo-F429ZI](part:nucleo-f429zi) carries its own 8 MHz clock for HSE bypass, and its starting program sets `RCC_HSE_BYPASS`. The [WeAct Black Pill](part:weact-blackpill-f411) carries a crystal, and its starting program does not set bypass. A module is for bare chips.
+
+The generic part is no single product, but its figures are close to those of a real 3.3 V module, the SiTime SiT8008B: 4 V absolute maximum supply and 3.8 mA typical without a load at 20 MHz. The model leaves out the waveform, frequency tolerance and jitter.
+
+## Examples
+
+<Example id="oscillator-bypass-hse" title="An 8 MHz oscillator clocks a bare STM32F411CE">
+A bare [STM32F411CE](part:stm32f411ce) is fed from a 3.3 V [supply](part:supply) and blinks an [LED](part:led) on PC13 through a 1 kΩ [resistor](part:resistor). The oscillator G1 has its VCC on a 3.3 V rail, its GND on [ground](part:ground) and OUT on PH0, and the firmware sets `RCC_HSE_BYPASS`. Select U1 and read the inspector: SYSCLK is 100 MHz from the PLL, fed by HSE 8 MHz, marked as a clock rather than a crystal. The program divides 8 MHz by 8, multiplies by 200 and divides by 2. The LED blinks once a second. Its delays depend on one more line: the project's HAL assumes a 25 MHz HSE, so the program corrects `SystemCoreClock` and the tick after the clock is set up. Without that the period would be 3.1 s. There is no start-up wait and no load [capacitor](part:capacitor) to fit; the module is the whole clock circuit.
+
+$$
+f_{\text{SYSCLK}} = 8\ \text{MHz} \cdot \frac{200}{8 \cdot 2} = 100\ \text{MHz}
+$$
+</Example>
+
+<Example id="oscillator-unpowered" title="An oscillator without supply gives no clock">
+The same circuit and program, but VCC of the oscillator is wired to nothing. OUT is on PH0 and the firmware asks for bypass, yet the module has no power, so nothing arrives. After about 0.1 s of model time the program gives up and stops in its error handler. The inspector shows Core stopped, SYSCLK 16 MHz from the internal HSI oscillator and a *No clock* warning: "HSE bypass on: no external clock on OSC_IN". The LED stays dark. A crystal has no supply pin, so this failure is new with modules: when the clock does not start, check the module's VCC and GND first, then the chip's pins.
+</Example>
+
+<Example id="oscillator-crystal-mode" title="A module on OSC_IN while the firmware is in crystal mode">
+The oscillator is powered and wired correctly, but the firmware asks for the HSE with `RCC_HSE_ON`, the crystal setting, instead of `RCC_HSE_BYPASS`. This single line of the program is the only difference from the first lesson. The chip never reports the oscillator ready, so the program stays on the 16 MHz internal oscillator and stops in its error handler, and the LED stays dark. The *No clock* card says: "HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)". εmul is strict here; a real chip may start all the same, but the reference manual asks for HSEBYP with an external clock (RM0383, section 6.2.1). The wiring and the firmware must agree on the mode.
+</Example>

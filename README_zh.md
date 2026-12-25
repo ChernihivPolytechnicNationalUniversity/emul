@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="https://emul.digituni.org/"><b>在线体验</b></a> ·
+  <a href="https://emul.digituni.org/docs/zh-cn/"><b>元件文档</b></a> ·
   <a href="#参与贡献">参与贡献</a> ·
   <a href="README.md">English</a>
 </p>

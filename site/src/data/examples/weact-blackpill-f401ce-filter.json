@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "capacitor",
+  "resistor",
+  "voltmeter",
+  "weact-blackpill-f401ce"
+ ]
+}

@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"lcd-1602","x":744,"y":1008,"rotation":90,"props":{"ref":"DS1"}},{"id":"U2","def":"weact-blackpill-f401cc","x":624,"y":1440,"rotation":90,"props":{"ref":"U1"}},{"id":"P3","def":"capacitor","x":936,"y":1416,"rotation":270,"mirror":true,"props":{"ref":"C5"}}],"wires":[],"parts":{},"version":5}

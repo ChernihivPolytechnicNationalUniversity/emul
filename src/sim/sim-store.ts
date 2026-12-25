@@ -157,7 +157,7 @@ export class SimStore {
   private refresh(objectId: string) {
     let changed = false
     if (this.viewListeners.has(objectId)) {
-      const next = this.buildView(objectId)
+      const next = this.latestOf(objectId)
       if (!sameView(this.viewOf(objectId), next)) {
         this.views.set(objectId, next)
         changed = true
@@ -179,7 +179,7 @@ export class SimStore {
     }
   }
 
-  private buildView(objectId: string): ObjectSim {
+  latestOf(objectId: string): ObjectSim {
     const readout = this.readout
     if (!readout?.live) return IDLE
     const digital = readout.digital(objectId)
@@ -200,6 +200,16 @@ export function useObjectSim(store: SimStore, objectId: string): ObjectSim {
   const subscribe = React.useCallback((listener: () => void) => store.subscribe(objectId, listener), [store, objectId])
   const read = React.useCallback(() => store.viewOf(objectId), [store, objectId])
   return React.useSyncExternalStore(subscribe, read)
+}
+
+export function useObjectLive(store: SimStore, objectId: string): boolean {
+  const subscribe = React.useCallback((listener: () => void) => store.subscribe(objectId, listener), [store, objectId])
+  return React.useSyncExternalStore(subscribe, () => store.viewOf(objectId).live)
+}
+
+export function useObjectDamage(store: SimStore, objectId: string): Damage | undefined {
+  const subscribe = React.useCallback((listener: () => void) => store.subscribe(objectId, listener), [store, objectId])
+  return React.useSyncExternalStore(subscribe, () => store.viewOf(objectId).damage)
 }
 
 export function useObjectReadings(store: SimStore, objectId: string): readonly Reading[] {

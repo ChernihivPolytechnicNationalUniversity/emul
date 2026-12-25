@@ -1,28 +1,35 @@
 import * as React from "react"
 import { FlameIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { bodyCentre, drawnBody, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
-import { drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/schematic/fields"
+import { bodyCentre, drawnBody, objectRect, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
+import { drawnReach, drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/schematic/fields"
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
 import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
-import { DcConnector } from "./DcConnector"
-import { UsbConnector } from "./UsbConnector"
+import { isSymbolPart, type SymbolPart } from "@/schematic/symbol-parts"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
-import type { DisplayFrame } from "@/sim/use-simulation"
-import { screenCanvas, type Screen } from "@/sim/screen"
-import { useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
+import { useObjectDamage, useObjectLive, useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
+import type { LiveView } from "./live-view"
+import type { Patch } from "@/schematic/boards/controls"
+import { boardLayoutOf } from "@/schematic/boards/seal"
+import { withSettings } from "@/schematic/part-settings"
+import { faceOffset } from "@/schematic/boards/mirror"
+import type { BoardLayout } from "@/schematic/boards/model"
+import type { HeaderRotation } from "@/schematic/pin-header"
+import { MM_PER_CELL } from "@/schematic/usb-connectors"
+import { BoardFace } from "./board/BoardFace"
+import { useBandedScale, useLivePaint, useLiveScale, useNamesReady, useOutOfSight } from "./board/board-scale"
+import { lampsOf, usePartStates } from "./board/live-board"
 import { formatSI } from "@/sim/units"
-import { fixedText, soonBadgeText } from "./symbol-raster"
-import { GLOW_OPACITY, glowOf, HALO_OPACITY, visible } from "./led-glow"
+import { fixedText } from "./symbol-raster"
+import { GLOW_OPACITY, glowOf, visible } from "./led-glow"
 import { selectionOutline } from "./selection-geometry"
 import { bodyBounds } from "@/schematic/body"
 import { toPartFrame, type LeadCut } from "./part-frame"
 import { bodyTextScale } from "./pin-label"
-import { LUCIDE_CLOCK, SOON_BADGE, soonBadge, soonImage, textBoost } from "./body-paint"
-import { readFieldPalette, useThemeName, type FieldPalette } from "./field-palette"
+import { textBoost } from "./body-paint"
 import { SWITCH_CONTACT_CELLS } from "./pin-marker"
 import { CASING_PX, WIRE_PX } from "./wire-style"
 
@@ -65,6 +72,7 @@ export type BodyPointerHandler = (e: React.PointerEvent<SVGSVGElement>, objectId
 export type FieldPointerHandler = (e: React.PointerEvent<SVGTextElement>, objectId: string, key: FieldKey) => void
 
 type ComponentViewProps = {
+  live?: LiveView
   definition?: ComponentDef
   object: PlacedObject
   grid: number
@@ -78,6 +86,7 @@ type ComponentViewProps = {
   onBodyPointerUp: BodyPointerHandler
   onBodyContextMenu: (objectId: string) => void
   onPartChange: (objectId: string, partId: string, patch: PartState) => void
+  mayTurn?: (objectId: string, patches: readonly Patch[]) => boolean
   onFieldPointerDown?: FieldPointerHandler
   leadCuts?: readonly LeadCut[]
 }
@@ -101,27 +110,68 @@ function LeadCutMask({ id, cuts, toLocal, w, h }: { id: string; cuts: readonly L
   )
 }
 
-/** Generic renderer: draws any ComponentDef from its body shapes, pins and parts. */
-export const ComponentView = React.memo(function ComponentView({
-  definition,
-  object,
-  grid,
-  detail,
-  sheeted,
-  selected,
-  parts,
-  sim,
-  onBodyPointerDown,
-  onBodyPointerMove,
-  onBodyPointerUp,
-  onBodyContextMenu,
-  onPartChange,
-  onFieldPointerDown,
-  leadCuts,
-}: ComponentViewProps) {
+type FrameProps = Pick<ComponentViewProps, "object" | "grid" | "detail" | "selected" | "onBodyPointerDown" | "onBodyPointerMove" | "onBodyPointerUp" | "onBodyContextMenu" | "onFieldPointerDown"> & {
+  def: ComponentDef
+  damage?: Damage
+  unmirrored?: boolean
+  boost: number
+  children: (hit: React.ReactNode) => React.ReactNode
+}
+
+function Frame({ object, def, grid, detail, selected, damage, unmirrored, boost, children, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, onFieldPointerDown }: FrameProps) {
+  const w = def.width * grid
+  const h = def.height * grid
+  const g = (v: number) => v * grid
+  const orientation = orientationOf(object)
+  const { rotation } = orientation
+  const mirror = orientation.mirror && !unmirrored
+  const centre = bodyCentre(def, orientation)
+  const hit = def.ic?.frame ?? bodyBounds(def)
+  const ref = object.props?.ref ?? def.defaults?.ref ?? def.name
+  return (
+    <>
+      <svg
+        data-slot="component"
+        data-def={def.id}
+        data-selected={selected || undefined}
+        data-damaged={damage ? "" : undefined}
+        className="pointer-events-none absolute overflow-visible select-none"
+        style={{ left: object.x + centre.x * grid - w / 2, top: object.y + centre.y * grid - h / 2, width: w, height: h, transform: rotation || mirror ? `rotate(${rotation}deg)${mirror ? " scaleX(-1)" : ""}` : undefined }}
+        strokeWidth={1}
+        viewBox={`0 0 ${w} ${h}`}
+        onPointerDown={(e) => onBodyPointerDown(e, object.id)}
+        onPointerMove={(e) => onBodyPointerMove(e, object.id)}
+        onPointerUp={(e) => onBodyPointerUp(e, object.id)}
+        onPointerCancel={(e) => onBodyPointerUp(e, object.id)}
+        onContextMenu={() => onBodyContextMenu(object.id)}
+      >
+        {damage && <title>{`${ref} burnt: ${damage.reason}`}</title>}
+        {children(<rect data-hit="" x={hit.x * grid} y={hit.y * grid} width={hit.w * grid} height={hit.h * grid} fill="transparent" pointerEvents="all" className="cursor-move" />)}
+        {damage && (
+          <g pointerEvents="none">
+            <rect x={0} y={0} width={w} height={h} rx={g(0.6)} className="fill-destructive/15 stroke-destructive" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeDasharray={`${g(0.25)} ${g(0.25)}`} />
+            <FlameIcon
+              x={w / 2 - g(0.6)}
+              y={h / 2 - g(0.6)}
+              width={g(1.2)}
+              height={g(1.2)}
+              className="fill-destructive/20 stroke-destructive"
+              strokeWidth={1.5}
+              transform={uprightAt(w / 2, h / 2, 0, { rotation, mirror })}
+            />
+          </g>
+        )}
+      </svg>
+      {detail.labels && <Fields object={object} def={def} grid={grid} boost={boost} onPointerDown={onFieldPointerDown} />}
+    </>
+  )
+}
+
+const burnt = "opacity-50 saturate-0"
+
+function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) {
+  const { object, grid, detail, sheeted, parts, sim, onPartChange, leadCuts } = view
   const live = useObjectSim(sim, object.id)
-  const def = definition ?? getDef(object.def)
-  if (!def) return null
   const w = def.width * grid
   const h = def.height * grid
   const g = (v: number) => v * grid
@@ -130,95 +180,89 @@ export const ComponentView = React.memo(function ComponentView({
   const growth = printedGrowth(def)
   const boost = bodyTextScale(def, detail.textBoost)
   const orientation = orientationOf(object)
-  const { rotation, mirror } = orientation
   const levelText = placedText("middle", 0, orientation).angle
   const partText = (x: number, y: number) => uprightAt(x, y, levelText, orientation)
   const damage: Damage | undefined = live.damage
-  const centre = bodyCentre(def, orientation)
-  const hit = def.ic?.frame ?? bodyBounds(def)
-  const left = object.x + centre.x * grid - w / 2
-  const top = object.y + centre.y * grid - h / 2
 
   return (
-    <>
-    <svg
-      data-slot="component"
-      data-def={def.id}
-      data-selected={selected || undefined}
-      data-damaged={damage ? "" : undefined}
-      className="pointer-events-none absolute overflow-visible select-none"
-      style={{ left, top, width: w, height: h, transform: rotation || mirror ? `rotate(${rotation}deg)${mirror ? " scaleX(-1)" : ""}` : undefined }}
-      strokeWidth={1}
-      viewBox={`0 0 ${w} ${h}`}
-      onPointerDown={(e) => onBodyPointerDown(e, object.id)}
-      onPointerMove={(e) => onBodyPointerMove(e, object.id)}
-      onPointerUp={(e) => onBodyPointerUp(e, object.id)}
-      onPointerCancel={(e) => onBodyPointerUp(e, object.id)}
-      onContextMenu={() => onBodyContextMenu(object.id)}
-    >
-      {damage && <title>{`${props.ref ?? def.name} burnt: ${damage.reason}`}</title>}
-      {leadCuts?.length ? <LeadCutMask id={leadCutId(object.id)} cuts={leadCuts} toLocal={toPartFrame(object, def, grid)} w={w} h={h} /> : null}
-      <g className={cn("body", damage && "opacity-50 saturate-0")} mask={leadCuts?.length ? `url(#${leadCutId(object.id)})` : undefined}>
-        <HollowBackdrop def={def} grid={grid} />
-        {drawnBody(def, orientation).filter((s) => !drawsAsField(s)).map((s, i) => (
-          <Shape key={i} shape={s} g={g} grid={grid} labels={detail.labels} boost={boost} growth={growth.get(s)} sheeted={sheeted} props={props} orientation={orientation} />
-        ))}
-      </g>
-      <rect data-hit="" x={hit.x * grid} y={hit.y * grid} width={hit.w * grid} height={hit.h * grid} fill="transparent" pointerEvents="all" className="cursor-move" />
-      <g className="parts" pointerEvents="visiblePainted">
-        {detail.pins && def.parts.map((p) => {
-          const key = partKey(object.id, p.id)
-          const mixed = p.type === "led" && p.mix ? rgbLedGlow(p.mix.map((id) => live.parts[partKey(object.id, id)]), ambientOf(props)) : undefined
-          const simulated = mixed ? { on: true, level: mixed.level } : live.parts[key]
-          return (
-            <Part
-              key={p.id}
-              part={p.type === "led" ? { ...p, color: mixed?.color ?? resolveColor(template(p.color, props)) } : p}
-              g={g}
-              state={simulated ?? parts[key] ?? partInitial(def, p.id)}
-              level={
-                p.type === "display" || p.type === "screen"
-                  ? live.live
-                    ? p.backlight
-                      ? (live.parts[partKey(object.id, p.backlight)]?.level ?? 0)
-                      : 1
-                    : 0
-                  : simulated?.level
-              }
-              display={p.type === "display" ? live.display : undefined}
-              screen={p.type === "screen" ? live.screen : undefined}
-              angle={p.type === "horn" ? live.angle : p.type === "knob" ? ((parts[key]?.turns ?? 0) * 360) / (Number(props.detents) || 20) : undefined}
-              pixel={p.type === "pixel" ? (live.pixels?.[p.index] ?? (live.live ? 0 : undefined)) : undefined}
-              status={p.type === "status" ? (live.live ? live.status : p.idle ? { text: p.idle(props, parts[key] ?? {}), tone: "idle", title: `${p.label} · set` } : undefined) : undefined}
-              statusLive={live.live}
-              mirror={mirror}
-              textScale={detail.textScale}
-              partText={partText}
-              onChange={simulated ? undefined : (patch) => onPartChange(object.id, p.id, patch)}
-            />
-          )
-        })}
-      </g>
-      {def.meter && detail.labels && <Meter def={def} objectId={object.id} sim={sim} live={live.live} g={g} orientation={orientation} textScale={detail.textScale} />}
-      {damage && (
-        <g pointerEvents="none">
-          <rect x={0} y={0} width={w} height={h} rx={g(0.6)} className="fill-destructive/15 stroke-destructive" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeDasharray={`${g(0.25)} ${g(0.25)}`} />
-          <FlameIcon
-            x={w / 2 - g(0.6)}
-            y={h / 2 - g(0.6)}
-            width={g(1.2)}
-            height={g(1.2)}
-            className="fill-destructive/20 stroke-destructive"
-            strokeWidth={1.5}
-            transform={uprightAt(w / 2, h / 2, 0, orientation)}
-          />
-        </g>
+    <Frame {...view} def={def} damage={damage} boost={def.ic ? Math.min(boost, 1) : boost}>
+      {(hit) => (
+        <>
+          {leadCuts?.length ? <LeadCutMask id={leadCutId(object.id)} cuts={leadCuts} toLocal={toPartFrame(object, def, grid)} w={w} h={h} /> : null}
+          <g className={cn("body", damage && burnt)} mask={leadCuts?.length ? `url(#${leadCutId(object.id)})` : undefined}>
+            <HollowBackdrop def={def} grid={grid} />
+            {drawnBody(def, orientation).filter((s) => !drawsAsField(s)).map((s, i) => (
+              <Shape key={i} shape={s} g={g} grid={grid} labels={detail.labels} boost={boost} growth={growth.get(s)} sheeted={sheeted} props={props} orientation={orientation} />
+            ))}
+          </g>
+          {hit}
+          <g className="parts" pointerEvents="visiblePainted">
+            {(detail.pins ? def.parts.filter(isSymbolPart) : []).map((p) => {
+              const key = partKey(object.id, p.id)
+              const mixed = p.type === "led" && p.mix ? rgbLedGlow(p.mix.map((id) => live.parts[partKey(object.id, id)]), ambientOf(props)) : undefined
+              const simulated = mixed ? { on: true, level: mixed.level } : live.parts[key]
+              return (
+                <Part
+                  key={p.id}
+                  part={p.type === "led" ? { ...p, color: mixed?.color ?? resolveColor(template(p.color, props)) } : p}
+                  g={g}
+                  state={simulated ?? parts[key] ?? partInitial(def, p.id)}
+                  level={simulated?.level}
+                  angle={p.type === "horn" ? live.angle : p.type === "knob" ? ((parts[key]?.turns ?? 0) * 360) / (Number(props.detents) || 20) : undefined}
+                  pixel={p.type === "pixel" ? (live.pixels?.[p.index] ?? (live.live ? 0 : undefined)) : undefined}
+                  status={p.type === "status" ? (live.live ? live.status : p.idle ? { text: p.idle(props, parts[key] ?? {}), tone: "idle", title: `${p.label} · set` } : undefined) : undefined}
+                  statusLive={live.live}
+                  textScale={detail.textScale}
+                  partText={partText}
+                  onChange={simulated ? undefined : (patch) => onPartChange(object.id, p.id, patch)}
+                />
+              )
+            })}
+          </g>
+          {def.meter && detail.labels && <Meter def={def} objectId={object.id} sim={sim} live={live.live} g={g} orientation={orientation} textScale={detail.textScale} />}
+        </>
       )}
-    </svg>
-    {detail.labels && <Fields object={object} def={def} grid={grid} boost={def.ic ? Math.min(boost, 1) : boost} onPointerDown={onFieldPointerDown} />}
-    </>
+    </Frame>
   )
+}
+
+export const ComponentView = React.memo(function ComponentView(view: ComponentViewProps) {
+  const def = view.definition ?? getDef(view.object.def)
+  if (!def) return null
+  const layout = boardLayoutOf(def)
+  return layout ? <BoardView {...view} def={def} layout={layout} /> : <PartView {...view} def={def} />
 })
+
+function BoardView({ def, layout, ...view }: ComponentViewProps & { def: ComponentDef; layout: BoardLayout }) {
+  const { object, grid, detail, live, parts, sim, onPartChange, mayTurn } = view
+  const damage = useObjectDamage(sim, object.id)
+  const running = useObjectLive(sim, object.id)
+  const lamps = React.useMemo(() => (running ? lampsOf(sim, object.id) : undefined), [running, sim, object.id])
+  const placed = usePartStates(parts, object.id)
+  const states = React.useMemo(() => withSettings(def, object.props, placed), [def, object.props, placed])
+  const change = React.useCallback((id: string, state: PartState) => onPartChange(object.id, id, state), [onPartChange, object.id])
+  const allow = React.useCallback((patches: readonly Patch[]) => mayTurn?.(object.id, patches) ?? true, [mayTurn, object.id])
+  const { rotation, mirror } = orientationOf(object)
+  const offset = faceOffset(layout, mirror)
+  const boardScale = useLiveScale(live, objectRect(object, grid), grid) ?? detail.cellPx / MM_PER_CELL
+  const px = useBandedScale(boardScale)
+  const names = useNamesReady(boardScale)
+  const face = React.useRef<SVGGElement>(null)
+  useOutOfSight(face, live, drawnReach(object, grid, def))
+  useLivePaint(face, boardScale, layout, def, !!mirror)
+  return (
+    <Frame {...view} def={def} damage={damage} unmirrored boost={detail.textBoost}>
+      {(hit) => (
+        <>
+          {hit}
+          <g ref={face} className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
+            <BoardFace focus early={!!live} namesDrawn={names.drawn} namesReachable={names.reachable} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={px} contacts={false} states={states} change={change} mayTurn={allow} lamps={lamps} />
+          </g>
+        </>
+      )}
+    </Frame>
+  )
+}
 
 function Fields({ object, def, grid, boost, onPointerDown }: { object: PlacedObject; def: ComponentDef; grid: number; boost: number; onPointerDown?: FieldPointerHandler }) {
   const fields = placedFields(object, grid, def)
@@ -331,7 +375,7 @@ function Shape({
         />
       )
     case "soon":
-      return <SoonShape shape={shape} g={g} labels={labels} boost={boost} sheeted={sheeted} orientation={orientation} />
+      return null
     case "path":
       return (
         <path
@@ -386,67 +430,6 @@ function Shape({
   }
 }
 
-const documentPalettes = new Map<string, FieldPalette>()
-
-function documentPalette(theme: string) {
-  const cached = documentPalettes.get(theme)
-  if (cached) return cached
-  const palette = readFieldPalette(document.documentElement, theme)
-  documentPalettes.set(theme, palette)
-  return palette
-}
-
-export function SoonShape({
-  shape,
-  g,
-  labels,
-  boost,
-  sheeted,
-  orientation,
-}: {
-  shape: Extract<BodyShape, { type: "soon" }>
-  g: (v: number) => number
-  labels: boolean
-  boost: number
-  sheeted: boolean
-  orientation: Orientation
-}) {
-  const theme = useThemeName()
-  const image = soonImage(shape, documentPalette(theme))
-  const badge = soonBadge(shape)
-  const text = soonBadgeText(shape)
-  const placed = placedText("middle", 0, orientation)
-  const unit = g(SOON_BADGE.icon) / LUCIDE_CLOCK.box
-  return (
-    <g>
-      <title>{`${shape.label}: drawn, not modelled yet`}</title>
-      {image?.url && <image href={image.url} x={g(shape.x)} y={g(shape.y)} width={g(shape.w)} height={g(shape.h)} preserveAspectRatio="none" />}
-      <rect x={g(badge.x)} y={g(badge.y)} width={g(badge.w)} height={g(badge.h)} rx={g(badge.h / 2)} vectorEffect="non-scaling-stroke" className="fill-background stroke-border" />
-      <g transform={`translate(${g(badge.iconX)} ${g(badge.iconY)}) scale(${unit})`} className="fill-none stroke-foreground" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-        <circle cx={LUCIDE_CLOCK.circle.cx} cy={LUCIDE_CLOCK.circle.cy} r={LUCIDE_CLOCK.circle.r} />
-        <path d={LUCIDE_CLOCK.hands} />
-      </g>
-      {labels && !sheeted && (
-        <text
-          x={g(text.x)}
-          y={g(text.y)}
-          fontSize={g((text.size ?? 0.4) * textBoost(text, boost))}
-          textAnchor={placed.anchor}
-          dominantBaseline="middle"
-          transform={uprightAt(g(text.x), g(text.y), placed.angle, orientation)}
-          className="fill-foreground stroke-none font-sans"
-        >
-          {text.text}
-        </text>
-      )}
-    </g>
-  )
-}
-
-/**
- * A display panel: the frame the simulation composed, drawn on a canvas inside the SVG,
- * scaled by the backlight; the pointer on it is a touch with panel coordinates.
- */
 /**
  * An addressable LED: a square package with a round lens that takes the latched colour,
  * scaled up so a dim pixel still reads, with a halo as bright as its brightest channel.
@@ -470,140 +453,6 @@ function Pixel({ part, g, color }: { part: Extract<PartDef, { type: "pixel" }>; 
       <circle cx={cx} cy={cy} r={s * 0.36} fill={lens} className={cn(!lens && "fill-muted", "stroke-foreground/30")} strokeWidth={1} vectorEffect="non-scaling-stroke" />
     </g>
   )
-}
-
-function DisplayPanel({ part, g, level, display, mirror, onChange }: { part: Extract<PartDef, { type: "display" }>; g: (v: number) => number; level: number; display: DisplayFrame | undefined; mirror: boolean; onChange?: (patch: PartState) => void }) {
-  const canvas = React.useRef<HTMLCanvasElement>(null)
-  const drawn = React.useRef(-1)
-  React.useEffect(() => {
-    const c = canvas.current
-    if (!c) return
-    const ctx = c.getContext("2d")
-    if (!ctx) return
-    if (!display || !display.frame) {
-      if (drawn.current !== -1) ctx.clearRect(0, 0, c.width, c.height)
-      drawn.current = -1
-      return
-    }
-    if (display.seq === drawn.current) return
-    drawn.current = display.seq
-    ctx.putImageData(new ImageData(display.frame as unknown as Uint8ClampedArray<ArrayBuffer>, display.width, display.height), 0, 0)
-  }, [display])
-  // Panel pixel under the pointer. Measured through the component's SVG: Chrome reports a
-  // canvas inside a scaled foreignObject at its unscaled size, so its own rect is useless.
-  const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const svg = e.currentTarget.closest("svg")
-    const r = (svg ?? e.currentTarget).getBoundingClientRect()
-    const vw = svg?.viewBox.baseVal.width || r.width
-    const vh = svg?.viewBox.baseVal.height || r.height
-    const wx = ((e.clientX - r.left) / r.width) * vw
-    const wy = ((e.clientY - r.top) / r.height) * vh
-    const left = mirror ? vw - g(part.x) - g(part.w) : g(part.x)
-    return { x: ((wx - left) / g(part.w)) * part.width, y: ((wy - g(part.y)) / g(part.h)) * part.height }
-  }
-  return (
-    <foreignObject x={g(part.x)} y={g(part.y)} width={g(part.w)} height={g(part.h)}>
-      <div className={cn("relative h-full w-full bg-black", onChange && "cursor-precise")} style={{ transform: mirror ? "scaleX(-1)" : undefined }}>
-        <canvas
-          ref={canvas}
-          width={part.width}
-          height={part.height}
-          className="block h-full w-full"
-          style={{ opacity: level, imageRendering: "auto" }}
-          onPointerDown={(e) => {
-            e.stopPropagation()
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId)
-            } catch {
-              // A synthetic pointer cannot be captured; the press still counts.
-            }
-            onChange?.({ pressed: true, ...at(e) })
-          }}
-          onPointerMove={(e) => {
-            if (e.buttons & 1) onChange?.({ pressed: true, ...at(e) })
-          }}
-          onPointerUp={(e) => onChange?.({ pressed: false, ...at(e) })}
-          onPointerCancel={() => onChange?.({ pressed: false })}
-        />
-      </div>
-    </foreignObject>
-  )
-}
-
-/**
- * A passive LCD or OLED: the dots its model reports, each coloured between the glass and the
- * ink by how strongly it is driven, character cells set apart by a dot-wide gap.
- */
-function ScreenGlass({ part, g, screen, backlight }: { part: Extract<PartDef, { type: "screen" }>; g: (v: number) => number; screen: Screen | undefined; backlight: number }) {
-  const canvas = React.useRef<HTMLCanvasElement>(null)
-  const width = screen ? screenCanvas(screen).width : 1
-  const height = screen ? screenCanvas(screen).height : 1
-  React.useEffect(() => {
-    const c = canvas.current
-    const ctx = c?.getContext("2d")
-    if (!c || !ctx) return
-    if (!screen) {
-      ctx.clearRect(0, 0, c.width, c.height)
-      return
-    }
-    const img = ctx.createImageData(width, height)
-    // The backlight's level (as the eye sees it) moves the colours from unlit to lit.
-    const k = screen.unlit ? glowOf(backlight) : 1
-    const mix = (lit: string, unlit: string | undefined) => {
-      const a = parseColor(lit)
-      if (!unlit || k >= 1) return a
-      const b = parseColor(unlit)
-      return [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k] as [number, number, number]
-    }
-    const glass = mix(screen.glass, screen.unlit?.glass)
-    const ink = mix(screen.ink, screen.unlit?.ink)
-    const data = img.data
-    for (let i = 0; i < data.length; i += 4) {
-      data[i] = glass[0]
-      data[i + 1] = glass[1]
-      data[i + 2] = glass[2]
-      data[i + 3] = 255
-    }
-    const rowInk = Array.from({ length: screen.height }, (_, y) => {
-      const band = screen.bands?.filter((b) => b.from <= y).at(-1)
-      return band ? parseColor(band.ink) : ink
-    })
-    const cw = screen.cell?.w ?? screen.width
-    const ch = screen.cell?.h ?? screen.height
-    for (let y = 0; y < screen.height; y++) {
-      const py = y + Math.floor(y / ch) * (screen.cell ? 1 : 0)
-      for (let x = 0; x < screen.width; x++) {
-        const v = screen.dots[y * screen.width + x] / 255
-        if (!v) continue
-        const px = x + Math.floor(x / cw) * (screen.cell ? 1 : 0)
-        const o = (py * width + px) * 4
-        const c = rowInk[y]
-        data[o] = glass[0] + (c[0] - glass[0]) * v
-        data[o + 1] = glass[1] + (c[1] - glass[1]) * v
-        data[o + 2] = glass[2] + (c[2] - glass[2]) * v
-      }
-    }
-    ctx.putImageData(img, 0, 0)
-  }, [screen, width, height, backlight])
-  return (
-    <foreignObject x={g(part.x)} y={g(part.y)} width={g(part.w)} height={g(part.h)} pointerEvents="none">
-      <div className="h-full w-full bg-neutral-900">
-        <canvas ref={canvas} width={width} height={height} className="block h-full w-full" style={{ imageRendering: "pixelated" }} />
-      </div>
-    </foreignObject>
-  )
-}
-
-const colorCache = new Map<string, [number, number, number]>()
-
-/** "#rrggbb" → its channels (the screens' colours are always given this way). */
-function parseColor(css: string): [number, number, number] {
-  const known = colorCache.get(css)
-  if (known) return known
-  const n = Number.parseInt(css.slice(1), 16)
-  const rgb: [number, number, number] = [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]
-  colorCache.set(css, rgb)
-  return rgb
 }
 
 const STATUS_TONE: Record<PartStatus["tone"], { box: string; text: string; bar: string }> = {
@@ -767,39 +616,31 @@ function SoundArcs({ cx, cy, g, level }: { cx: number; cy: number; g: (v: number
   )
 }
 
-export function Part({
+function Part({
   part,
   g,
   state,
   level,
-  display,
   pixel,
-  screen,
   angle,
   status,
   statusLive,
-  mirror,
   textScale,
   partText,
   onChange,
 }: {
-  part: PartDef
+  part: SymbolPart
   g: (v: number) => number
   state: PartState
   /** 0..1 brightness from the simulation; undefined when not simulated. */
   level?: number
-  /** The frame a display shows. */
-  display?: DisplayFrame
   /** The colour an addressable pixel shows (0xRRGGBB, 0 dark); undefined when not simulated. */
   pixel?: number
-  /** The glass a screen part shows. */
-  screen?: Screen
   /** A horn's or knob's angle in degrees, clockwise from straight up. */
   angle?: number
   /** A status tag's content: the model's while it runs, the set value before. */
   status?: PartStatus
   statusLive?: boolean
-  mirror: boolean
   textScale: number
   partText: (x: number, y: number) => string | undefined
   /** Undefined while the simulation owns this part. */
@@ -812,25 +653,13 @@ export function Part({
 
   if (part.type === "pixel") return <Pixel part={part} g={g} color={pixel} />
 
-  if (part.type === "display") return <DisplayPanel part={part} g={g} level={level ?? 0} display={display} mirror={mirror} onChange={onChange} />
-
   if (part.type === "sound") return level ? <SoundArcs cx={cx} cy={cy} g={g} level={level} /> : null
-
-  if (part.type === "screen") return <ScreenGlass part={part} g={g} screen={screen} backlight={level ?? 0} />
 
   if (part.type === "horn") return <Horn part={part} g={g} angle={angle} />
 
   if (part.type === "status") return status ? <StatusTag part={part} g={g} status={status} live={!!statusLive} textScale={textScale} partText={partText} /> : null
 
   if (part.type === "knob") return <Knob part={part} g={g} angle={angle ?? 0} turns={state.turns ?? 0} title={title} onChange={onChange} />
-
-  if (part.type === "link")
-    return (
-      <g data-link={part.id} onPointerDown={stop}>
-        <title>{title}</title>
-        <rect x={cx - g(part.w / 2)} y={cy - g(part.h / 2)} width={g(part.w)} height={g(part.h)} className="fill-transparent stroke-none" />
-      </g>
-    )
 
   if (part.type === "led" && part.style === "segment") {
     const glow = glowOf(level ?? 0)
@@ -845,41 +674,8 @@ export function Part({
   }
 
   if (part.type === "led") {
-    const glow = glowOf(level ?? (state.on ? 1 : 0))
-    const halo = (part.style === "glow" ? GLOW_OPACITY : HALO_OPACITY) * glow
-    if (part.style === "glow") {
-      return visible(halo) ? <circle cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
-    }
-    return (
-      <g
-        className={cn(onChange && "cursor-pointer")}
-        onPointerDown={stop}
-        onClick={(e) => {
-          stop(e)
-          onChange?.({ on: !state.on })
-        }}
-      >
-        <title>{title}</title>
-        {visible(halo) && <circle cx={cx} cy={cy} r={g(0.7)} fill={part.color} opacity={halo} stroke="none" />}
-        <rect
-          x={cx - g(0.35)}
-          y={cy - g(0.25)}
-          width={g(0.7)}
-          height={g(0.5)}
-          rx={g(0.08)}
-          fill={part.color}
-          opacity={0.35 + 0.65 * glow}
-          className="stroke-foreground/50"
-          strokeWidth={1}
-          vectorEffect="non-scaling-stroke"
-        />
-        {!part.printed && (
-          <text x={cx} y={cy + g(0.65)} fontSize={g(0.28 * textScale)} textAnchor="middle" transform={partText(cx, cy + g(0.65))} className="fill-muted-foreground stroke-none font-mono">
-            {part.label}
-          </text>
-        )}
-      </g>
-    )
+    const halo = GLOW_OPACITY * glowOf(level ?? 0)
+    return visible(halo) ? <circle cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
   }
 
   if (part.type === "switch" && part.throws) return <Changeover part={part} throws={part.throws} g={g} on={!!state.on} title={title} onChange={onChange} />
@@ -915,10 +711,6 @@ export function Part({
       </g>
     )
   }
-
-  if (part.type === "usb") return <UsbConnector part={part} g={g} plugged={!!state.on} title={title} textScale={textScale} partText={partText} onToggle={onChange && (() => onChange({ on: !state.on }))} />
-
-  if (part.type === "dc") return <DcConnector part={part} g={g} plugged={!!state.on} title={title} onToggle={onChange && (() => onChange({ on: !state.on }))} />
 
   if (part.type === "logic") {
     // A logic-level box: reads 1 or 0, click flips it.

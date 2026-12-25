@@ -1,0 +1,63 @@
+---
+title: "WS2812B"
+description: "Drive WS2812B pixels from a Black Pill in εmul. Read the GRB bytes, check the input voltage for your revision and trace a fault along a chain."
+part: ws2812b
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812b" />
+
+The WS2812B combines an RGB [LED](part:led) and a controller in one package. A single data pin on your board can set a different colour for every pixel in a chain. Each pixel's position determines which three bytes it keeps.
+
+## Pinout
+
+<Pinout id="ws2812b" notes={{
+  DIN: "Data input from the board or the preceding pixel. Pin 4 on the V5 in the 5050 package.",
+  DOUT: "Data output to the next DIN. Leave open on the last pixel. Pin 2 on the V5 in the 5050 package.",
+  VDD: "Power for the controller and all three colours. Pin 1 on the V5 in the 5050 package.",
+  VSS: "Common return for power and data. Connect to the board's G pin. Pin 3 on the V5 in the 5050 package.",
+}} />
+
+## How it works
+
+A frame contains one 24-bit word per pixel. Send **green, red, blue** (GRB), eight bits each, most significant bit first. Each pixel takes the first word it receives, reshapes the remaining pulses and sends them on through DOUT. To change just the third pixel, send the first two words again before its new colour.
+
+The width of each high pulse carries the bit. On the **V5**, a zero stays high for 220–380 ns and a one for 580–1000 ns. Both end with 580–1000 ns low. Hold DIN low for more than 280 µs after the last word to make the pixels display the new frame. This reset gap leaves the colours on. Each controller uses pulse-width modulation (PWM) to set the brightness of its three channels.
+
+## In the simulator
+
+Select a pixel and choose its revision under *Properties → Part*. The default is the 2013 WS2812B. The examples use **WS2812B-V5 · 5050**. Check the minimum high input voltage $V_{\mathrm{IH}}$ before driving DIN from a 3.3 V pin.
+
+| Part in εmul | Minimum VDD | $V_{\mathrm{IH}}$ at 5 V |
+| --- | --- | --- |
+| WS2812B (2013) | 3.5 V | 3.50 V |
+| V5 | 3.7 V | 2.70 V |
+| V6 and V7 | 3.3 V | 2.75 V |
+| Mini-V3 | 3.7 V | 3.15 V |
+| 2020 | 3.7 V | 3.25 V |
+
+The V5 model follows [Worldsemi's 2019 V5 datasheet](https://www.rcscomponents.kiev.ua/datasheets/WS2812B-V5.pdf) for the 2.7 V threshold. The later [V5/W datasheet](https://media.ledyi.com/ws2812b-v5w-datasheet_01e61408de6271e685fe51d9b5c05fa85edd5ae53082284f8d9e2c57782c29b8.pdf#page=3) (V6.1, page 3) specifies $0.63 V_{\mathrm{DD}}$, or 3.15 V at 5 V. The V5 link in the document list above now opens the V6 sheet, so use these two copies. For the 2020, [page 3 of its V1.5 datasheet](https://datasheet.lcsc.com/datasheet/pdf/fa8a6e6f798ba5cc95814978f8bc7219.pdf?productCode=C965555#page=3) gives $0.65 V_{\mathrm{DD}}$. Check the exact revision on your reel.
+
+Under *LEDs*, compare *Input* with the threshold and watch *Frames* advance. εmul can decode a frame before it has sampled the voltage of a short high pulse. A pixel can therefore light up, then keep that colour even when *Data below VIH* appears and later pulses are ignored. A lit pixel alone does not prove that the voltage or timing meets the datasheet limits.
+
+*Supply* shows the pixel's average current over a PWM cycle. The V5 model uses 0.6 mA at idle plus 12 mA per channel at full brightness. The 2013 sheet omits these currents, so εmul estimates 0.6 mA at idle and 18.5 mA per full channel for that revision.
+
+## Examples
+
+<Example id="ws2812b-red" title="Why does 00 ff 00 light up red?">
+Connect 5V and G on the [WeAct Black Pill F411](part:weact-blackpill-f411) to VDD and VSS. A8 drives DIN. The program sends the three hexadecimal bytes `00 ff 00` in each frame. Its 16 MHz timer counts 20 ticks per bit, holding A8 high for 5 ticks (312.5 ns) for a zero or 10 ticks (625 ns) for a one.
+
+Look at the red pixel below the board, then select LED1. The inspector reads `G 00 R ff B 00`. The middle byte sets red to 255, its maximum, leaving green and blue off. Under *Supply* you should see 12.6 mA for one full channel plus the controller.
+</Example>
+
+<Example id="ws2812b-pair" title="Follow the second colour through DOUT">
+Connect the first pixel's DOUT to the second pixel's DIN. Both pixels share the two power wires. A8 now sends 48 bits per frame, `00 ff 00` followed by `00 00 ff`. LED1 keeps the first 24 bits and lights red. Its *Frames* line reads `last 24 bits` and `24 passed on`. The last 24 bits reach LED2 as its first word, so only the pixel on the right lights blue.
+</Example>
+
+<Example id="ws2812b-dead" title="Why are both pixels dark when only one has failed?">
+Before starting the same two-pixel circuit, set *Chip* on LED1 to *Dead (no output)*. The inspector still shows 4.86 V across LED1 and a 3.30 V high on DIN, above the 2.70 V threshold. Yet the frame count stays at zero. Trace the wire from DOUT to LED2. With no pulses arriving there, the second pixel has power but never receives its blue word. Set LED1 back to *Working* and run again to restore both colours.
+</Example>

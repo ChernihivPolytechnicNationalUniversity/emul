@@ -98,13 +98,6 @@ export function copied(doc: Schematic): Schematic {
 }
 
 /** Small DSL over the document: place components by cell, wire them by pin. */
-export type HandPlacedField = readonly [ref: string, key: FieldKey, x: number, y: number, anchor?: TextAnchor]
-
-export function placedByHand(doc: Schematic, grid: number, fields: readonly HandPlacedField[]): Schematic {
-  for (const o of doc.objects) for (const [ref, key, x, y, anchor] of fields) if (o.props?.ref === ref) o.fieldAt = withFieldAt(o, key, { x: x * grid, y: y * grid }, grid, need(o.def), anchor).fieldAt
-  return doc
-}
-
 export function builder(grid: number) {
   const parts: Record<string, PartState> = {}
   const doc = { objects: [], parts } as unknown as Schematic
@@ -138,8 +131,8 @@ export function builder(grid: number) {
     state.connections.push(w)
     return w
   }
-  const field = (o: PlacedObject, key: FieldKey, x: number, y: number) => {
-    Object.assign(o, withFieldAt(o, key, { x: x * grid, y: y * grid }, grid, need(o.def)))
+  const field = (o: PlacedObject, key: FieldKey, x: number, y: number, anchor?: TextAnchor) => {
+    Object.assign(o, withFieldAt(o, key, { x: x * grid, y: y * grid }, grid, need(o.def), anchor))
   }
   const straight = (a: PlacedObject, pinA: string, b: PlacedObject, pinB: string): void => {
     state.straights.push({ from: { object: a.id, pin: pinA }, to: { object: b.id, pin: pinB } })

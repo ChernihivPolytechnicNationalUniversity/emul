@@ -1,0 +1,69 @@
+---
+title: "Resettable fuse (PTC)"
+description: "Measure the voltage drop, trip delay and residual current of a Bourns MF-MSMF050 in εmul. See how cooling time changes the next trip."
+part: polyfuse
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="polyfuse" />
+
+A resettable fuse limits current by heating up. After it trips, most of the source voltage can appear across the fuse. Even a current below the hold current can then keep it hot. In εmul you can measure how long it takes to recover.
+
+## Pinout
+
+<Pinout id="polyfuse" notes={{
+  "1": "One end of the fuse. In the examples this end faces the source.",
+  "2": "The other end goes to the load. The two terminals are interchangeable.",
+}} />
+
+## How it works
+
+PTC stands for *positive temperature coefficient*. As the polymer in this fuse heats up, its resistance rises sharply. With the fuse in series with the load, that leaves less voltage across the load and reduces the current. Interrupting the current lets the fuse cool and recover.
+
+Heating takes time. At a fixed resistance $R$, doubling the current $I$ gives four times the heating power, $P = I^2 R$. A large overload can trip the fuse much sooner than a small one.
+
+The [Bourns MF-MSMF datasheet](https://www.bourns.com/docs/product-datasheets/mf-msmf.pdf) gives two current ratings for the MF-MSMF050 at 23 °C. At the **hold current** of 0.50 A the part must pass a 30-minute test in still air without tripping. The **trip current** is 1.00 A. The maximum trip time of 0.15 s applies to a separate test at **8 A** and 15 V in still air (pages 1 and 3).
+
+## In the simulator
+
+Choose one of six models under *Part*. The default MF-MSMF050 starts at the datasheet minimum of 0.15 Ω and returns to that value after a reset. Select F1 and open *Readings* to follow *state* and *heat*. The *heat* percentage measures progress towards a trip. At 100 % the model changes from *conducting* to *tripped*. The display rounds *heat*, so use *state* to tell when the change occurs. The separate *of rating* bar shows the larger of two percentages, voltage relative to 15 V and current relative to 100 A.
+
+For heating, εmul uses 0.75 A, halfway between the hold and trip currents. It divides each current reading by that value, squares the result and takes a running average that gives more weight to recent readings. After a trip it adjusts the resistance to try to dissipate 0.8 W, the typical tripped power.
+
+### Model and datasheet
+
+- Bourns reduces the **hold current** to 0.37 A at 60 °C (page 9). εmul keeps the 23 °C ratings.
+- εmul sets the **heating rate** from the maximum trip time at 8 A. The typical curves on page 7 can give different times. The model assumes the same time constant for cooling, about 17 s. Bourns gives no fixed reset time.
+- To see why the **current after a trip** matters, try 2.5 Ω for R1 in the first example. At 15 s F1 says *tripped*, yet PA1 still reads about 1 A. This circuit can deliver at most 0.79 W to F1. The model cannot maintain 0.8 W and the resistance falls back to about 0.15 Ω. Check the current as well as the state.
+
+Keep these overload experiments in εmul. Bourns specifies the part for temporary faults within its ratings and excludes repeated or prolonged overloads (page 15).
+
+## Examples
+
+<Example id="polyfuse-cold-drop" title="Measure the cold resistance">
+Set the [DC source](part:dc-source) G1 to 3 V with 0.34 Ω internal resistance. Put F1, the [ammeter](part:ammeter) PA1 and a 7 Ω [resistor](part:resistor) R1 in series. Set R1's *Power rating* to 5 W. Connect the [voltmeter](part:voltmeter) PV1 across F1 and add [ground](part:ground) at G1's negative terminal. Both meters show instantaneous DC readings.
+
+Click *Run*. PA1 holds at **400 mA**, below the hold current, and PV1 reads **60 mV**. Divide the voltage drop by the current to find F1's resistance. The voltmeter draws just 6 nA, too little to affect this result at the precision shown.
+
+$$
+R_{\mathrm{F1}} \approx \frac{60\ \mathrm{mV}}{400\ \mathrm{mA}} = 0.15\ \Omega
+$$
+</Example>
+
+<Example id="polyfuse-trip-delay" title="Watch the current drop as the fuse trips">
+Change only R1 to **0.7 Ω** and start a fresh run. Open F1's *Readings* and watch the two meters. At 1 s the current is still **2.500 A** and F1 drops 375 mV. Look for *heat* near 63 % at this point.
+
+About **1.60 s** after the start, F1 trips. The picture shows the settled readings of **297.221 mA** and **2.688 V**. Multiply them to get about 0.80 W. F1 now takes most of the 3 V, leaving only about 208 mV across R1. That smaller current still supplies enough power to keep F1 hot.
+</Example>
+
+<Example id="polyfuse-reset" title="Time the next trip while F1 is still warm">
+Add the [switch](part:switch) SW1 in the return wire. Its contacts add 0.01 Ω, so reduce G1's internal resistance to 0.33 Ω. Start with SW1 closed. The picture shows **2.500 A** and **375 mV** before the first trip.
+
+At 5 s, open SW1 and leave the simulation running. PA1 reads zero. Watch F1's *heat* fall. After about 14 s without current, *state* returns to *conducting* at around 44 % heat.
+
+Close SW1 at 20 s, after 15 s without power. PA1 jumps back to **2.500 A**. This time the current falls to about **297 mA** in roughly **0.96 s**. F1 has reset, but its remaining heat shortens the delay.
+</Example>

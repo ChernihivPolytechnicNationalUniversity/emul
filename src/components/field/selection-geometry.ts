@@ -10,7 +10,7 @@ export type Outline = { strokes: string; hollow: string }
 
 const outlines = new WeakMap<ComponentDef, Outline>()
 
-function circlePath(x: number, y: number, r: number) {
+export function circlePath(x: number, y: number, r: number) {
   return `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0Z`
 }
 

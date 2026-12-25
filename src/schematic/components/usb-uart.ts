@@ -3,8 +3,7 @@
  * second UART. Plugged in, the PC gets one more serial port (listed with the boards' own in the
  * Computer tab) with no terminal on the bench: the adapter IS the PC's end of the line.
  *
- * Each is drawn as the board most sold under its chip, to scale (1 cell = 2.54 mm, the header's
- * pitch), from top-view photos of the real boards (2026-11-05):
+ * Each is the board most sold under its chip; src/schematic/boards/modules places its parts:
  * - CH340G "HW-597": USB-A plug, six pins 5V, VCC, 3V3, TXD, RXD, GND (printed on the back only);
  *   the jumper cap sits on the header itself, VCC to 5V or to 3V3, and ships on 3V3. No DTR.
  * - CP2102 six-pin: USB-A plug, DTR, RXD, TXD, +5V, GND, 3V3; no jumper, I/O always 3.3 V.
@@ -16,20 +15,20 @@
 import { UsbUartIcon } from "../icons"
 import { LED_COLORS } from "./basic"
 import { DOCS } from "../datasheets/docs"
-import type { BodyShape, Claim, ComponentDef, Datasheet, ModelElement, PartDef, PinDef, Side } from "../types"
+import { boardDef, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
+import { smdLedColors } from "../smd-led"
+import type { Claim, ComponentDef, Datasheet, ModelElement, PinDef, Side } from "../types"
 
 /** USB VBUS from a PC's port. */
 const VBUS = 5
-/** Millimetres to cells. */
-const mm = (v: number) => Math.round((v / 2.54) * 100) / 100
 /** The LEDs' resistors: 1.5 kΩ ("152") as read off the CH340G board's photo, taken for all three. */
 const LED_OHMS = 1.5e3
 
 type Rail = "5V" | "VCC" | "3V3"
-type At = { x: number; y: number }
 
 type Bridge = {
-  id: string
+  id: keyof typeof moduleLayouts
   chip: string
   name: string
   description: string
@@ -39,18 +38,9 @@ type Bridge = {
   header: { id: string; label?: string; kind: PinDef["kind"]; note: string }[]
   /** Which edge the header is on; the USB end is the other one. */
   headerSide: "left" | "right"
-  /** The board's outline without the plug, mm. */
-  pcb: { w: number; h: number }
-  /** A USB-A plug reaching `reach` mm past the board's end, or a mini-B receptacle on its edge. */
-  plug: { kind: "usb-a" | "mini-b"; reach: number; width: number }
-  /** The jumper that picks the I/O rail: its middle pin (cells, from the board's corner). */
-  jumper?: { at: At; shipsOn5V: boolean }
-  /** Cells from the board's top-left corner. */
-  chipBox: At & { w: number; h: number }
-  crystal?: At & { w: number; h: number }
-  leds: { PWR: At; TXL: At; RXL: At }
-  /** Pads drawn but not brought out (the FT232RL's side rows). */
-  pads?: At[]
+  plug: { connector: "usb-a-plug"; reach: number } | { connector: "mini-b" }
+  jumper?: { shipsOn5V: boolean }
+  capOnHeader?: true
   /** Operating supply current at `supplyVolts`, drawn from `supplyRail`. */
   supply: number
   supplyVolts: number
@@ -70,25 +60,11 @@ const railNode = (b: Bridge, rail: Rail) => (b.header.some((p) => p.id === rail)
 const vio = (b: Bridge) => (b.jumper ? railNode(b, "VCC") : railNode(b, "3V3"))
 const has = (b: Bridge, pin: string) => b.header.some((p) => p.id === pin)
 
-function geometry(b: Bridge) {
-  const pcbW = mm(b.pcb.w)
-  const pcbH = mm(b.pcb.h)
-  const H = b.header.length + 1
-  const plugLeft = b.headerSide === "right"
-  // A USB-A plug sticks out past the board's USB end; the header's pins sit on the other edge.
-  const pcbX = plugLeft && b.plug.kind === "usb-a" ? mm(b.plug.reach) : 0
-  const W = Math.ceil(pcbX + pcbW)
-  return { H, W, pcbX, pcbW, pcbH, top: (H - pcbH) / 2, plugLeft }
-}
-
-function pinsOf(b: Bridge): PinDef[] {
-  const { W } = geometry(b)
+function pinsOf(b: Bridge): BoardPin[] {
   const side: Side = b.headerSide
-  return b.header.map((p, i) => ({
+  return b.header.map((p) => ({
     id: p.id,
     label: p.label ?? p.id,
-    x: side === "right" ? W : 0,
-    y: i + 1,
     side,
     labelAt: side === "right" ? "left" : "right",
     kind: p.kind,
@@ -97,35 +73,14 @@ function pinsOf(b: Bridge): PinDef[] {
   }))
 }
 
-function bodyOf(b: Bridge): BodyShape[] {
-  const { pcbX, pcbW, pcbH, top } = geometry(b)
-  const shapes: BodyShape[] = [{ type: "rect", x: pcbX, y: top, w: pcbW, h: pcbH, rx: 0.2, fill: "board" }]
-  if (b.crystal) shapes.push({ type: "rect", x: b.crystal.x + pcbX, y: b.crystal.y + top, w: b.crystal.w, h: b.crystal.h, rx: b.crystal.h / 2, fill: "connector" })
-  for (const pad of b.pads ?? []) shapes.push({ type: "circle", cx: pad.x + pcbX, cy: pad.y + top, r: 0.22 })
-  const c = b.chipBox
-  shapes.push(
-    { type: "rect", x: c.x + pcbX, y: c.y + top, w: c.w, h: c.h, rx: 0.08, fill: "chip" },
-    { type: "text", x: c.x + pcbX + c.w / 2, y: c.y + top + c.h / 2 + 0.12, text: b.chip, size: Math.min(0.34, c.w / 6), inverse: true },
-    { type: "text", x: pcbX + pcbW / 2, y: top - 0.25, text: "{ref}", size: 0.3, muted: true },
-  )
-  return shapes
-}
-
-const usbConnector = (b: Bridge) => (b.plug.kind === "usb-a" ? { connector: "usb-a-plug" as const, reach: b.plug.reach } : { connector: "mini-b" as const })
-
-function partsOf(b: Bridge): PartDef[] {
-  const { H, W, pcbX, top, plugLeft } = geometry(b)
-  const parts: PartDef[] = [
-    { type: "usb", id: "USB", label: "USB", x: plugLeft ? 0 : W, y: H / 2, side: plugLeft ? "left" : "right", ...usbConnector(b), initial: { on: true } },
-    ...(["PWR", "TXL", "RXL"] as const).map((id): PartDef => ({ type: "led", id, label: id === "PWR" ? "PWR" : id === "TXL" ? "TX" : "RX", x: b.leds[id].x + pcbX, y: b.leds[id].y + top, color: id === "PWR" ? "red" : "green" })),
+function partsOf(b: Bridge): BoardPart[] {
+  return [
+    { type: "usb", id: "USB", label: "USB", side: b.headerSide === "right" ? "left" : "right", ...b.plug, initial: { on: true } },
+    { type: "led", id: "PWR", label: "PWR", color: smdLedColors.red },
+    { type: "led", id: "TXL", label: "TX", color: smdLedColors.green },
+    { type: "led", id: "RXL", label: "RX", color: smdLedColors.green },
+    ...(b.jumper ? [{ type: "switch" as const, id: "VIO", label: "VCC jumper: 5V (up) or 3V3 (down)", initial: { on: b.jumper.shipsOn5V } }] : []),
   ]
-  if (b.jumper) {
-    // The cap on VCC, thrown to the 5 V pin above it or the 3.3 V pin below it.
-    const x = b.jumper.at.x + pcbX
-    const y = b.jumper.at.y + top
-    parts.push({ type: "switch", id: "VIO", label: "VCC jumper: 5V (up) or 3V3 (down)", x, y, span: 1, throws: { on: { x, y: y - 1 }, off: { x, y: y + 1 } }, initial: { on: b.jumper.shipsOn5V } })
-  }
-  return parts
 }
 
 function modelOf(b: Bridge): ModelElement[] {
@@ -167,8 +122,8 @@ function modelOf(b: Bridge): ModelElement[] {
 }
 
 function adapter(b: Bridge): ComponentDef {
-  const { W, H } = geometry(b)
-  return {
+  const onJumper = b.capOnHeader ? 3 : 0
+  return boardDef(moduleLayouts[b.id], {
     id: b.id,
     name: b.name,
     description: b.description,
@@ -176,15 +131,13 @@ function adapter(b: Bridge): ComponentDef {
     category: "instruments",
     icon: UsbUartIcon,
     prefix: "U",
-    width: W,
-    height: H,
-    body: bodyOf(b),
+    headers: { UART: vertical(b.header.slice(onJumper).map((p) => p.id)) },
     pins: pinsOf(b),
     parts: partsOf(b),
     model: modelOf(b),
     hideIdle: true,
     datasheet: b.record,
-  }
+  })
 }
 
 const TEST = "tests/sim/usb-uart.test.ts"
@@ -219,15 +172,9 @@ const CH340G: Bridge = {
     { id: "GND", kind: "gnd", note: "Ground: tie it to the target's, or nothing the adapter sends means anything" },
   ],
   headerSide: "right",
-  pcb: { w: 28.7, h: 17 },
-  plug: { kind: "usb-a", reach: 17, width: 12 },
-  // The cap rides on the header: VCC (pin 2) to 5V (pin 1) or 3V3 (pin 3).
-  // Drawn just inside the header's names, level with VCC; the real cap rides on pins 1–3.
-  jumper: { at: { x: 9.3, y: 2 - (7 - mm(17)) / 2 }, shipsOn5V: false },
-  // SOP-16 (10 × 6 mm) above the HC-49S 12 MHz crystal (11 × 4.6 mm); the LEDs in a column by the header.
-  chipBox: { x: 3.6, y: 0.6, w: mm(10), h: mm(6) },
-  crystal: { x: 3.4, y: 4.3, w: mm(11), h: mm(4.6) },
-  leds: { PWR: { x: 8.3, y: 1.4 }, TXL: { x: 8.3, y: 3.4 }, RXL: { x: 8.3, y: 5.4 } },
+  plug: { connector: "usb-a-plug", reach: 19 },
+  jumper: { shipsOn5V: false },
+  capOnHeader: true,
   supply: 7e-3,
   supplyVolts: 5,
   supplyRail: "VCC",
@@ -272,10 +219,7 @@ const CP2102: Bridge = {
     { id: "3V3", kind: "power", note: "The CP2102's regulator: 100 mA, its own draw included" },
   ],
   headerSide: "right",
-  pcb: { w: 26, h: 15.5 },
-  plug: { kind: "usb-a", reach: 16, width: 12 },
-  chipBox: { x: 4.4, y: 2.1, w: 2, h: 2 },
-  leds: { PWR: { x: 1.2, y: 1.2 }, TXL: { x: 7.4, y: 2.0 }, RXL: { x: 7.4, y: 4.2 } },
+  plug: { connector: "usb-a-plug", reach: 19 },
   supply: 20e-3,
   supplyVolts: 3.3,
   supplyRail: "3V3",
@@ -321,13 +265,8 @@ const FT232RL: Bridge = {
     { id: "GND", kind: "gnd", note: "Ground: tie it to the target's" },
   ],
   headerSide: "left",
-  pcb: { w: 35, h: 18 },
-  plug: { kind: "mini-b", reach: 2.6, width: 7.7 },
-  // The jumper block between the header's names and the chip; SSOP-28 (10.2 × 5.3 mm); TX and RX LEDs past it.
-  jumper: { at: { x: 2.6, y: 3.1 }, shipsOn5V: true },
-  chipBox: { x: 3.4, y: 2.0, w: mm(10.2), h: mm(5.3) },
-  leds: { PWR: { x: 12.6, y: 0.6 }, TXL: { x: 8.3, y: 2.3 }, RXL: { x: 9.3, y: 2.3 } },
-  pads: [...Array.from({ length: 8 }, (_, i) => ({ x: 2.4 + i * 1.08, y: 0.75 })), ...Array.from({ length: 9 }, (_, i) => ({ x: 2.4 + i * 1.08, y: 6.35 }))],
+  plug: { connector: "mini-b" },
+  jumper: { shipsOn5V: true },
   supply: 15e-3,
   supplyVolts: 5,
   supplyRail: "5V",

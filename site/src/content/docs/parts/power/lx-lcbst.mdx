@@ -1,0 +1,78 @@
+---
+title: "LX-LCBST charger + boost"
+description: "Measure the input, load and cell currents of the LX-LCBST in εmul. See why the cell can discharge while the red CHRG light is on."
+part: lx-lcbst
+notParts: [switch]
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="lx-lcbst" />
+
+Can a cell discharge while the red CHRG [LED](part:led) is on? In εmul the LX-LCBST charger and boost converter share a connection to a single Li-ion [cell](part:battery). The answer depends on how much power the load draws.
+
+## Pinout
+
+<Pinout id="lx-lcbst" notes={{
+  "VO+": "Boosted output. Measure its voltage relative to VO−.",
+  "VO−": "Load return. Connected to IN− inside the module.",
+  "B+": "Positive terminal of the cell. The charger output and boost input meet here.",
+  "B−": "Negative terminal of the cell. The protection circuit sits between B− and VO−.",
+  "IN−": "Charger input return. Use this as the circuit reference in the examples.",
+  "IN+": "Positive charger input. The simulated USB-C plug also feeds this pin.",
+}} />
+
+## How it works
+
+The [TP4056](part:tp4056) supplies current to B+. As the voltage at B+ relative to IN− approaches 4.2 V, the charger holds the voltage steady and the current tapers. The [MT3608](part:mt3608) draws current from that same point to produce a higher voltage at VO+. This takes more current on the low-voltage side than the load receives on the high-voltage side.
+
+The cell takes any current left over at B+. If the converter needs more than the charger supplies, the cell makes up the difference. The red light tells you the charger is in a charge cycle. To tell which way current flows through the cell, measure it in the B+ lead.
+
+The [DW03](part:dw03) controls the return path through B−. It can interrupt discharge when the cell voltage falls too low or the discharge current rises too high. Connecting B− directly to VO− or IN− would bypass that protection.
+
+## In the simulator
+
+The pin positions and wiring here describe the εmul module. The three datasheets cover the individual chips. Keep these experiments in the simulator.
+
+- **Input and charge.** Click the USB-C plug to connect a 5 V source through 0.15 Ω. εmul skips USB-C negotiation. Leave USB-C unplugged when using a separate source on IN+ and IN−. Red CHRG lights during the charge cycle and blue STDBY lights when the cycle ends. Near 4.2 V the model checks whether the charger's own current has fallen below 100 mA. A load on the converter can keep it above this threshold even when very little current enters the cell.
+- **Output.** *Output voltage* sets the target, initially 5 V. To measure the output, select *Probe* and click VO+ followed by VO−. The converter model averages the switching cycles, uses 90 % efficiency for power conversion and adds 1 mA of running current. Its approximate 2 A limit applies at the converter input.
+- **Protection.** The model uses 2.4 V for overdischarge and 4.3 V for overcharge, the typical detection thresholds on page 3 of the DW03 datasheet. The *Readings* panel for A1 hides the protection state and the voltage at B−. Use *Probe* on B− and then VO− to measure the drop along the return path.
+
+### Model and datasheets
+
+For the module's 1.2 kΩ programming [resistor](part:resistor), εmul sets a 1 A target. The TP4056 Rev 2.4 table on page 9 gives **900 mA** for 1.2 kΩ. The model uses a current multiplier of 1200 where pages 7 and 9 use 1100. It also omits the charger's thermal regulation and the DW03's overtemperature protection.
+
+A full cell can give a misleading light at startup. With the second circuit set to 100 % *Charge* and 500 Ω, CHRG is still red after one second even though the model delivers zero charger current and PA1 reads −14.6 mA. The model checks for charge termination only once the charger is regulating the voltage.
+
+The MT3608 datasheet gives a typical 4 A limit for the internal switch at 5 V input and 50 % duty cycle (page 3). Its efficiency curves vary with load and input voltage (page 4). Neither current limit specifies how much current the whole module can deliver at VO+.
+
+## Examples
+
+<Example id="lx-lcbst-cell" title="Compare the cell and load currents">
+Leave USB-C unplugged and IN+ open. Set BT1 to one Li-ion cell, 2 Ah and 50 % *Charge*. Connect [ground](part:ground) to IN−. Set A1 to 5 V and R1 to 50 Ω with a 5 W rating. Put [ammeter](part:ammeter) PA1 in the cell lead with its + terminal facing B+. Put PA2 in series with R1.
+
+Click *Run*. The meters show instantaneous DC currents. The sign tells you the direction. PA1 reads about **−150 mA**, so current leaves the cell. PA2 shows about **100 mA** through the load. Probe VO+ relative to VO− for 5.00 V, then B+ relative to VO− for about 3.73 V. Estimate the current needed to deliver 0.50 W to R1 at 90 % efficiency.
+
+$$
+I_\text{in} \approx \frac{0.50\ \text{W}}{0.90 \times 3.73\ \text{V}} \approx 149\ \text{mA}
+$$
+
+Add the converter's 1 mA running current and the estimate agrees with PA1.
+</Example>
+
+<Example id="lx-lcbst-charge" title="Trace the current from the charging input">
+Keep the same cell and load. Add [DC source](part:dc-source) G1 at 5 V with *Internal resistance* set to 0.15 Ω. Connect its positive terminal through PA3 to IN+ and its negative terminal to IN−. Three seconds into the run, PA3 shows about **995 mA** and the red CHRG light is on. Probe IN+ relative to IN−. The source resistance and PA3 drop about 0.16 V together, leaving 4.84 V at A1.
+
+Select A1 and open *Readings*. Under *Charger*, read *Current* (about 992 mA). A few milliamps from PA3 also feed the indicator and input circuitry. Find *Input current* under *Boost converter* (about 145 mA). Subtracting that from the charger current gives **847 mA** into the cell, just as PA1 shows. PA2 still reads 100 mA on the other side of the converter.
+</Example>
+
+<Example id="lx-lcbst-load" title="Find where the cell current reverses">
+Start again with BT1 at 50 % and change only R1 to **6 Ω**, keeping its 5 W rating. PA3 reads about **999 mA**, PA2 reads about **832 mA** and CHRG still glows red. Predict the sign of PA1 before you look at it.
+
+PA3 and PA2 measure currents at different voltages. To find the cell current, compare the two currents at B+ in A1's *Readings* after about three seconds. The converter draws about **1.24 A** from B+ while the charger supplies only **996 mA** there. The cell supplies the difference. PA1 reads about **−248 mA**. The last digits drift as the cell discharges. As a cross-check, probe B− relative to VO−. The drop has changed sign from about +32 mV in the previous circuit to −9.9 mV.
+
+Try 7 Ω and then 8 Ω with the same starting charge. PA1 goes from about −64 mA to +72 mA. That puts the change of direction between those two loads for this cell and input setting.
+</Example>

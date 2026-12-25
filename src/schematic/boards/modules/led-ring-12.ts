@@ -1,0 +1,32 @@
+import { readLayout, type BoardLayout } from "../layout"
+
+export default readLayout({
+  version: 1, models: ["led-ring-12"], main: "D1", width: 39.4, height: 39.4,
+  frame: { x: 1.92, y: 1.92, width: 35.56, height: 35.56 },
+  print: [],
+  parts: [
+    { ref: "DIN", kind: "Pin", x: 1.92, y: 19.7, bind: "DIN" },
+    { ref: "DO", kind: "Pin", x: 37.48, y: 19.7, bind: "DO" },
+    { ref: "VDD", kind: "Pin", x: 19.7, y: 1.92, bind: "VDD" },
+    { ref: "GND", kind: "Pin", x: 19.7, y: 37.48, bind: "GND" },
+    { ref: "D1", kind: "AddressableLed", x: 5.47, y: 15.8871, bind: "P0", package: "5050", angle: 105 },
+    { ref: "D2", kind: "AddressableLed", x: 9.2829, y: 9.2829, bind: "P1", package: "5050", angle: 135 },
+    { ref: "D3", kind: "AddressableLed", x: 15.8871, y: 5.47, bind: "P2", package: "5050", angle: 165 },
+    { ref: "D4", kind: "AddressableLed", x: 23.5129, y: 5.47, bind: "P3", package: "5050", angle: 195 },
+    { ref: "D5", kind: "AddressableLed", x: 30.1171, y: 9.2829, bind: "P4", package: "5050", angle: 225 },
+    { ref: "D6", kind: "AddressableLed", x: 33.93, y: 15.8871, bind: "P5", package: "5050", angle: 255 },
+    { ref: "D7", kind: "AddressableLed", x: 33.93, y: 23.5129, bind: "P6", package: "5050", angle: 285 },
+    { ref: "D8", kind: "AddressableLed", x: 30.1171, y: 30.1171, bind: "P7", package: "5050", angle: 315 },
+    { ref: "D9", kind: "AddressableLed", x: 23.5129, y: 33.93, bind: "P8", package: "5050", angle: 345 },
+    { ref: "D10", kind: "AddressableLed", x: 15.8871, y: 33.93, bind: "P9", package: "5050", angle: 15 },
+    { ref: "D11", kind: "AddressableLed", x: 9.2829, y: 30.1171, bind: "P10", package: "5050", angle: 45 },
+    { ref: "D12", kind: "AddressableLed", x: 5.47, y: 23.5129, bind: "P11", package: "5050", angle: 75 },
+    { ref: "C2", kind: "ChipCapacitor", x: 11.445, y: 5.4019, width: 1.6, height: 0.8, angle: 60 },
+    { ref: "C4", kind: "ChipCapacitor", x: 27.955, y: 5.4019, width: 1.6, height: 0.8, angle: 120 },
+    { ref: "C6", kind: "ChipCapacitor", x: 33.9981, y: 27.955, width: 1.6, height: 0.8, angle: 30 },
+    { ref: "C9", kind: "ChipCapacitor", x: 27.955, y: 33.9981, width: 1.6, height: 0.8, angle: 60 },
+    { ref: "C10", kind: "ChipCapacitor", x: 11.445, y: 33.9981, width: 1.6, height: 0.8, angle: 120 },
+    { ref: "R1", kind: "ChipResistor", x: 5.8956, y: 11.73, width: 1.6, height: 0.8, angle: 30 },
+  ],
+  soon: [],
+} satisfies BoardLayout)

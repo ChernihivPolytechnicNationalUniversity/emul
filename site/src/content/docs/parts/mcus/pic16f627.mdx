@@ -1,0 +1,63 @@
+---
+title: "PIC16F627"
+description: "Set the PIC16F627 clock with a resistor on RA7, predict the LED blink period from Timer0 and test a configuration override in εmul."
+part: pic16f627
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16f627" />
+
+The original PIC16F627 can set its clock rate with a single external [resistor](part:resistor). Change that resistor and even a program that never reads the pin runs at a different speed.
+
+## Pinout
+
+<Pinout id="pic16f627" notes={{
+  VDD: "Positive supply. The examples use 5 V.",
+  VSS: "Supply return and reference for pin voltages.",
+  RA0: "Digital I/O or comparator input AN0.",
+  RA1: "Digital I/O or comparator input AN1.",
+  RA2: "Comparator input AN2 or reference output VREF. Set TRISA bit 2 for VREF.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "Pin 4. R1 holds reset high.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Pin 16. In ER mode a resistor to VSS sets the oscillator frequency.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "USART receive input or synchronous data line.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Pin 9. Software toggles this output every four Timer0 overflows.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+This 8-bit controller has 1,024 words of Flash. In external resistor (ER) mode the bias on RA7 sets the rate of the on-chip oscillator. The [PIC16F627A](part:pic16f627a) uses a different external timing circuit. Its RC mode needs a resistor to VDD and a [capacitor](part:capacitor) to VSS.
+
+Timer0 can count instruction cycles. Each cycle takes four oscillator periods. Here a prescaler passes one tick to Timer0 for every 256 cycles. Another factor of 256 comes from the eight-bit counter wrapping back to zero. The program waits for four wraps before toggling RB3, so a full blink takes eight wraps.
+
+$$
+T_{\text{blink}} = \frac{8 \cdot 256 \cdot 256 \cdot 4}{f_{\text{osc}}}
+$$
+
+## In the simulator
+
+Connect a 5 V [supply](part:supply) to VDD, connect VSS to [ground](part:ground) and pull MCLR high through R1. Compile the assembly listing in *Code*. Leave *Configuration word* empty for the program's `3F3A` setting. Select DD1 during the run. *SYSCLK* shows the oscillator frequency and *Fuses* identifies the selected mode.
+
+εmul uses the nominal points from [Microchip DS40300C, table 14-3](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=96) and interpolates between them. A real ER oscillator also responds to temperature and leakage. For these measurements use elapsed simulation time, since the speed of the simulation can vary.
+
+## Examples
+
+<Example id="pic16f627-er-clock" title="Predict the blink period at 3 MHz">
+Follow R3 from RA7 to ground. With **47 kΩ**, DD1 reports **3 MHz** and the clock label identifies the resistor on RA7. Timer0 overflows about every 87.4 ms. Four overflows turn the red [LED](part:led) off and four more turn it back on. Put a probe on RB3 relative to VSS and compare successive rising edges. They are about **0.70 s** apart.
+</Example>
+
+<Example id="pic16f627-slow" title="Change the clock without editing the program">
+Raise R3 to **220 kΩ**. The inspector now shows **800 kHz**. The LED stays in each state for about 1.31 s, giving a **2.62 s** period. Stop the simulation and enter `3F38` in DD1's *Configuration word*. Run again. With the same resistor attached, the internal 4 MHz clock now gives a period of about 0.52 s. Select DD1 again and check that *SYSCLK* names the internal oscillator. Clear the field to restore the ER setting from the program.
+</Example>

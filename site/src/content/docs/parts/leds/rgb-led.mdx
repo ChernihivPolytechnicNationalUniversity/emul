@@ -1,0 +1,63 @@
+---
+title: "RGB LED, common cathode"
+description: "Wire a Kingbright L-154A4SURKQBDZGW in εmul, choose a resistor for each colour and see how three different currents give an almost white light."
+part: rgb-led
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="rgb-led" />
+
+The Kingbright L-154A4SURKQBDZGW packs three [LEDs](part:led) into one 5 mm lamp. Red, blue and green each have their own anode. The three cathodes join inside the lamp, so one wire carries the current from all three colours back to the source.
+
+## Pinout
+
+<Pinout id="rgb-led" notes={{
+  R: "Red anode. Connect to the positive supply through its own resistor.",
+  K: "Common cathode. The longest lead on this lamp goes to the negative terminal of the source.",
+  B: "Blue anode. This is the middle branch on the right of the symbol. Give it its own resistor.",
+  G: "Green anode. This is the bottom branch on the symbol. Give it its own resistor.",
+}} />
+
+## How it works
+
+Each tiny semiconductor chip, or die, emits light as current flows through it. The diffusing lens mixes the light. To change the colour, change the share of light each die contributes.
+
+The red die needs less forward voltage than the other two at the same current. With a single [resistor](part:resistor) on K and all three anodes tied together, the red die can take most of the current. Put a resistor in each anode branch instead. For a supply voltage $V_S$, look up the forward voltage $V_F$ of that colour at your chosen current $I_F$. The resistor takes the remaining voltage.
+
+$$
+R = \frac{V_S - V_F}{I_F}
+$$
+
+Kingbright gives these values at 25 °C. The voltage and luminous intensity are typical values at a test current of 20 mA. The last column gives the absolute maximum continuous current for each die.
+
+| Die | $V_F$ | Intensity | DC limit |
+| --- | --- | --- | --- |
+| Red | 1.95 V | 200 mcd | 30 mA |
+| Blue | 3.3 V | 300 mcd | 30 mA |
+| Green | 3.3 V | 1300 mcd | 25 mA |
+
+## In the simulator
+
+While the circuit runs, select the lamp and open *Readings*. Check the pin labels on the three [diode](part:diode) readings. They appear in R, G, B order, while the symbol shows R, B, G from top to bottom. The coloured disc over the middle branch shows the **combined light** of the whole lamp.
+
+εmul fits each die to its own current–voltage curve. To mix the colours it uses the dominant wavelengths and the starred intensity values in Kingbright's selection guide. For red, that row gives 200 mcd at 20 mA. The unstarred row gives 700 mcd. The model scales each intensity with current and omits the spread between individual lamps, so a physical lamp may need different resistors for the same tint.
+
+*Ambient temperature* defaults to 25 °C and ranges from −40 to 85 °C. Above 25 °C the permissible current falls. Temperature also changes the light output, while the electrical curves stay fixed. Each die has a 5 V reverse voltage limit. If a die fails, εmul opens that branch and the others can still light.
+
+## Examples
+
+<Example id="rgb-led-red" title="Trace the red current from R to K">
+Connect the positive terminal of a 5 V [DC source](part:dc-source) to R through R1, 220 Ω. Wire K to the negative terminal and add [ground](part:ground) there. Leave B and G open. Click *Run* and select LED1. The disc is red even though it sits over the unconnected blue branch. Check *Readings* to find the active path. About 13.95 mA flows from R to K, with 1.92 V across the red die. The other two currents are zero.
+</Example>
+
+<Example id="rgb-led-magenta" title="Add blue without changing the red resistor">
+Connect B through R2, 1.5 kΩ, to the same positive terminal. Follow the two paths from the junction on the right. The red current has barely changed. It now reads 13.94 mA. Blue drops 2.56 V, leaving about 2.43 V across R2, so its current is only 1.62 mA. Even that small contribution turns the disc magenta. Both currents return through K, which now carries about 15.56 mA.
+</Example>
+
+<Example id="rgb-led-white" title="Balance three colours for a nearly white glow">
+Connect G through R3, 400 Ω, to the positive terminal. The source's default 0.5 Ω internal resistance takes about 0.01 V, and the green die drops 2.95 V. The remaining 2.04 V across R3 gives 5.10 mA. The nearly white glow blends into the background. Look at the middle triangle on LED1. It appears grey beside the two black triangles. Select LED1 and check *Readings* to confirm that all three colours are on. Red draws 13.93 mA, green 5.10 mA and blue 1.62 mA. Green needs much less current than red because it gives more luminous intensity per milliamp. Try setting *Ambient temperature* to 60 °C and run again. The currents stay the same, but red loses more of its intensity than blue or green, so the glow shifts towards cyan.
+</Example>

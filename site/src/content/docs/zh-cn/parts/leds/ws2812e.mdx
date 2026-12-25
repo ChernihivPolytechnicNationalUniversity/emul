@@ -1,0 +1,62 @@
+---
+title: "WS2812E"
+description: "在 εmul 中比较 WS2812E 和 WS2812E-V5 的输入电平与时序。先点亮蓝色通道，再把红光和蓝光混成紫光，看看为什么平均电流相同。"
+part: ws2812e
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812e" />
+
+WS2812E 把红、绿、蓝三个 [LED](part:led) 通道和控制器集成在一个 5050 封装里。开发板只用一个数据引脚就能给整串灯珠逐颗设置颜色。能否用 3.3 V 信号直接驱动第一颗灯珠，取决于它的版本。
+
+## 引脚
+
+<Pinout id="ws2812e" notes={{
+  DIN: "4 脚。数据输入，接开发板或上一颗灯珠的 DOUT。",
+  DOUT: "2 脚。输出整形后的数据，接下一颗灯珠的 DIN。最后一颗的这个引脚留空。",
+  VDD: "1 脚。给控制器和三个发光通道供电。",
+  VSS: "3 脚。电源和信号共用的地，接开发板的 G 引脚。",
+}} />
+
+## 工作原理
+
+每颗灯珠取走自己收到的前 24 位，把剩余的数据从 DOUT 传给下一颗。发送时按**绿、红、蓝**（GRB）的顺序，每种颜色占一个字节，高位先发。发完最后一颗的数据后，让 DIN 保持低电平超过 280 µs。这段间隔通知所有灯珠显示新的颜色。两帧之间，控制器会继续驱动各个发光通道。
+
+以 800 kbit/s 发送时，每位占 1.25 µs。发送 0 时，高电平持续 220–380 ns，发送 1 时则持续 580–1000 ns。两个版本对 0 码的低电平时间要求相同，都是 580–1000 ns。1 码的低电平时间因版本而异，设置定时器前要先核对。
+
+## 在仿真器中
+
+选中灯珠，打开 *Properties → Part*。默认型号为 [2018 年的 WS2812E](https://datasheet.lcsc.com/datasheet/pdf/68d57a6979e57c1a75683b6ba9f6516b.pdf?productCode=C139127#page=2)。两个示例都选用 **WS2812E-V5 · 5050**。两个模型都要求 VDD 至少为 3.7 V，超过 5.3 V 就会损坏并短路。
+
+| εmul 中的参数 | WS2812E | WS2812E-V5 |
+| --- | --- | --- |
+| DIN 最低高电平 | $0.7 V_{\mathrm{DD}}$ | 2.7 V |
+| 1 码低电平时间（T1L） | 220–420 ns | 580–1000 ns |
+| 静态电流 | 0.7 mA | 0.6 mA |
+| 单通道全亮电流 | 16 mA | 12.5 mA |
+
+**使用实物时要核对这批灯珠的数据手册。** V5 模型的电压、时序和电流取自 [2020 年 V1.0 数据手册](https://datasheet.lcsc.com/datasheet/pdf/95221045da86451e076c0bc0d6e62dd0.pdf?productCode=C2920042#page=2)第 2–3 页，其中静态电流标为低于 0.6 mA。[Worldsemi V1.5 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2812e-2.1.pdf#page=3)封面写的是 WS2812E-V5，第 3 页的页眉却是 [WS2812B](part:ws2812b)-V6。该页表格列出的静态电流为 0.3 mA，输入高电平最低为 $0.7 V_{\mathrm{DD}}$。按这个门限算，5 V 供电时需要 3.5 V，开发板的 3.3 V 输出达不到。直接连接前请先确认门限。
+
+在 *LEDs* 面板中，*Supply* 显示一个脉宽调制（PWM）周期内的平均电流，PWM 频率为 2 kHz。通道设为 255 时，整个周期都导通。设为 128 时，导通时间略多于半个周期。对于 V5 灯珠，把三个通道的设定值（0 到 255）代入下式，就能算出这个读数。
+
+$$
+I_{\mathrm{avg}} = 0.6\ \mathrm{mA} + 12.5\ \mathrm{mA}\cdot\frac{G+R+B}{255}
+$$
+
+## 示例
+
+<Example id="ws2812e-blue" title="用十六个 0 和八个 1 点亮蓝灯">
+把 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 5V 和 G 分别接到 VDD 和 VSS，用 A8 驱动 DIN。每帧先发十六个短脉冲（高电平 312.5 ns），代表两个 `00` 字节，再发八个较长的脉冲（高电平 625 ns），代表 `ff`。选中亮蓝光的灯珠，检查收到的数据是否为 `G 00 R 00 B ff`。只有蓝色通道全亮，因此 *Supply* 显示 13.1 mA。
+
+试着换回默认型号 WS2812E，程序保持不变。发送 1 时，低电平持续 625 ns，超过该型号的上限 420 ns，检查器会提示 `T1L long`。等 εmul 采到 3.30 V 的高电平，再看 *Input* 里的门限。3.30 V 高于 V5 的 2.70 V 门限，但在实测供电电压 4.79 V 下，默认型号的门限为 3.35 V，3.30 V 就不够了。即使后续脉冲被忽略，灯珠仍可能保持前几帧的蓝色。观察 *Frames* 的计数是否还在增加。
+</Example>
+
+<Example id="ws2812e-equal-current" title="蓝灯和紫灯的平均电流为什么相同？">
+让两颗 V5 共用电源线和地线。现在 A8 每帧发送 48 位。沿着数据线从 LED1 的 DOUT 找到 LED2 的 DIN。LED1 留下蓝色数据，检查器显示 `24 passed on`，表示它把后 24 位传给了下一颗。右边的灯珠收到 `G 00 R 80 B 7f`，发出紫光。
+
+选中 LED2 之前，先猜猜它的 *Supply* 会显示多大电流。把两个十六进制数换算成十进制，红色是 128，蓝色是 127。两者相加正好是 255，等于 LED1 的蓝色通道设定值。因此这两个通道的平均电流合计为 12.5 mA。再加上控制器的 0.6 mA，两颗灯珠的平均电流都是 13.1 mA。
+</Example>

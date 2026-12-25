@@ -1,0 +1,110 @@
+---
+title: "Resistor"
+description: "Resistor in εmul: an ideal Ohm's-law element with a power rating, how it heats and burns out, and what the datasheets add that the model leaves out."
+part: resistor
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="resistor" />
+
+In εmul the resistor is an ideal resistance between its two pins: it obeys Ohm's law exactly, at any voltage and frequency. The only real-world limit it carries is its power rating: too much power heats it, and a resistor that stays too hot burns out and opens the circuit.
+
+## Pinout
+
+<Pinout id="resistor" notes={{
+  "1": "One end. A resistor has no polarity: pins 1 and 2 can be swapped without changing anything.",
+  "2": "The other end. The current that flows in at one pin flows out at the other.",
+}} />
+
+## How it works
+
+A resistor is a piece of material that resists the flow of current. The parts εmul lists are film resistors: in the Vishay NFR25, for example, a thin metal film is laid on a ceramic body and a helical groove is cut in it to set the value. The voltage across a resistor and the current through it are tied by Ohm's law:
+
+$$
+V = I \cdot R
+$$
+
+Everything the resistor takes from the circuit becomes heat. The power is
+
+$$
+P = V \cdot I = I^2 R = \frac{V^2}{R}
+$$
+
+The heat has to leave through the body and the leads, so every resistor has a *power rating*: the power it can take continuously at a given ambient temperature, usually 70 °C. A hotter room leaves less margin, which is why datasheets derate the power above 70 °C. Resistors in series add up; in parallel their conductances add up:
+
+$$
+R_{\text{series}} = R_1 + R_2 \qquad \frac{1}{R_{\text{parallel}}} = \frac{1}{R_1} + \frac{1}{R_2}
+$$
+
+Two resistors in series from a supply form a *voltage divider*: the same current flows through both, so the supply voltage splits in the ratio of their resistances.
+
+## In the simulator
+
+The resistor is one resistance element between pins 1 and 2. You set two fields in the inspector:
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Resistance | 1 kΩ | Exact value, no tolerance |
+| Power rating | 0.25 W | 0.125, 0.25, 0.5, 1, 2 or 5 W |
+
+- **Ideal.** The resistance does not change with temperature, voltage or frequency, and has no tolerance, inductance or capacitance.
+- **Readings.** Select the resistor while the circuit runs to read its voltage, current and power. The power is also shown as a percentage of *Power rating*: amber from 70 %, red from 100 %.
+- **Heating.** εmul keeps a heat value for the resistor that moves towards the ratio $P / P_{\text{rated}}$ with a time constant $\tau = 40\ \text{s}$, and falls back the same way when the load drops. When the heat passes 1, the resistor burns out. It is drawn greyed with a flame, a message names the cause, and it fails open: no current flows through it any more.
+- **No instant failure.** Unlike an [LED](part:led), a resistor never breaks at once, however large the overload; it always heats first. At or below its rating it never breaks.
+
+From a cold start at a steady power $P$ above the rating, the time to burn out is
+
+$$
+t = \tau \ln \frac{P}{P - P_{\text{rated}}}
+$$
+
+so twice the rating takes $40\ \text{s} \cdot \ln 2$, about 28 s, and six times the rating about 7 s.
+
+### Model and datasheets
+
+| Property | εmul | Yageo CFR-25 | Vishay MBB 0207 |
+| --- | --- | --- | --- |
+| Tolerance | none, exact | ±2 %, ±5 % | ±0.5 % to ±5 % |
+| Power at 70 °C | 0.125 to 5 W, chosen | 0.25 W | 0.4 W, or 0.6 W |
+| Above 70 °C | no derating | derated to 0 at 155 °C | derated |
+| Max. working voltage | not modelled | 250 V | 350 V |
+| Temp. coefficient | 0 | −500 to +350 ppm/°C, to 100 kΩ | ±50 or ±25 ppm/K |
+| Overload failure | opens after heating | not specified | not specified |
+
+Where they disagree:
+
+- **Voltage limit.** Both datasheets limit the continuous voltage to $\sqrt{P R}$ or the maximum working voltage, whichever is less. A 1 MΩ, 0.25 W CFR-25 would reach its power rating only at 500 V, but its 250 V voltage limit comes first. εmul checks only the power, so a high-value resistor in εmul survives voltages a real one is not rated for.
+- **Tolerance and temperature.** A real 1 kΩ, ±5 % resistor can be anywhere from 950 Ω to 1050 Ω, and its value drifts with temperature. εmul's resistor is exactly its value, so real measurements will differ a little from εmul's numbers.
+- **Derating.** The ratings hold up to 70 °C ambient. εmul has no ambient temperature and always allows the full rating.
+- **Heating time.** The datasheets listed give no thermal time constant, so εmul's 40 s cannot be checked against them. The Yageo short-time overload test, 2.5 times the rated voltage (6.25 times the power) for 5 s, agrees with it: in εmul that load takes about 7 s to burn the resistor out, so it survives the test as the real part does.
+- **How it fails.** The Vishay NFR25 is a fusible resistor: under overload it is built to fuse, its resistance rising at least 100 times, without risk of fire. εmul's open failure behaves like that. The CFR and MBB datasheets do not say how their parts fail under overload, so for them the open failure is εmul's choice, not a datasheet value.
+
+## Examples
+
+<Example id="resistor-ohms-law" title="Ohm's law: resistance sets the current">
+Two resistors hang from the same 5 V source, each with an [ammeter](part:ammeter) in series: R1 is 1 kΩ, R2 is 10 kΩ. Both see the same 5 V, so the only thing that differs is the resistance. Read the two ammeters: PA1 shows 4.997 mA, PA2 shows 499.7 µA. Ten times the resistance gives a tenth of the current. The readings are a little below 5 mA and 500 µA because the source's own 0.5 Ω internal resistance drops 2.75 mV while it delivers the total 5.5 mA; the ammeters' 0.01 Ω shunts barely count. Note that the current is set by the resistor, not by the source: the source offers a voltage, and each resistor takes the current Ohm's law gives it.
+
+$$
+I = \frac{V}{R} = \frac{5\ \text{V}}{1\ \text{k}\Omega} = 5\ \text{mA}
+$$
+</Example>
+
+<Example id="resistor-voltage-divider" title="A voltage divider, and what a load does to it">
+The left column is a divider: 10 kΩ on top, 4.7 kΩ below, and a [voltmeter](part:voltmeter) on the middle node. The same current flows through both resistors, so the 5 V splits in the ratio of their resistances and PV1 reads 1.598 V. The right column is the same divider with a second 4.7 kΩ hung on its output as a load. Compare the voltmeters: PV2 reads only 0.951 V. The load sits in parallel with the lower resistor, and two 4.7 kΩ in parallel make 2.35 kΩ, so the divider now divides differently. This is the classic mistake with dividers: the formula holds only while the load takes much less current than the divider itself. The voltmeters' own 10 MΩ inputs are such light loads that they hardly change the result.
+
+$$
+V_{\text{out}} = 5\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{10\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 1.60\ \text{V}
+$$
+</Example>
+
+<Example id="resistor-power-rating" title="Too much power burns a resistor out">
+Two 100 Ω resistors hang from 12 V, each with an ammeter. They differ only in their power rating, which the picture does not show: R1 is rated 0.25 W, R2 is rated 2 W. Both carry 118.8 mA at first and take 1.41 W. For R2 that is 71 % of its rating, so it runs warm but safe. For R1 it is 565 %: its heat climbs for about 7.8 s, then it burns out. In the picture, taken after that, R1 is drawn greyed with a flame, its card names the cause, and PA1 has fallen to about 1 nA: the burnt resistor is an open circuit. PA2 has risen to 119.4 mA, because the source now feeds only one load. Always compute the power before picking a resistor, and choose a rating with margin.
+
+$$
+P = \frac{V^2}{R} = \frac{(11.9\ \text{V})^2}{100\ \Omega} \approx 1.41\ \text{W} \qquad t = 40\ \text{s} \cdot \ln \frac{5.65}{4.65} \approx 7.8\ \text{s}
+$$
+</Example>

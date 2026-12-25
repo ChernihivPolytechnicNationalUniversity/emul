@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "buzzer-pkb24spch3601-b0",
+  "dc-source",
+  "ground"
+ ]
+}

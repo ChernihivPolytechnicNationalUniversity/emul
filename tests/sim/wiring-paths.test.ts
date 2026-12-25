@@ -119,7 +119,7 @@ describe("the kept-up turns at pins are derived from the pins, not carried along
     return { objects: [a, { ...probe, x: meet.x - top.x, y: meet.y - top.y }], wires: [], parts: {} }
   }
   const documents: [string, () => Schematic][] = [
-    ...["system-exam", "nucleo-serial", "open746-touch"].map((id): [string, () => Schematic] => [id, () => ({ ...examples.find((e) => e.id === id)!.build(GRID) })]),
+    ...["system-exam", "nano-ds18b20", "open746-touch"].map((id): [string, () => Schematic] => [id, () => ({ ...examples.find((e) => e.id === id)!.build(GRID) })]),
     ["two resistors butted at a right angle", buttedAtARightAngle],
   ]
   it.each(documents)("%s: a hundred and twenty moves of the whole sheet leave every lead and corner where a fresh derivation puts it", (id, build) => {

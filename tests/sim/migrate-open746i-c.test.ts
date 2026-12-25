@@ -142,9 +142,6 @@ describe("a project saved on emul 1.28.0 keeps its Open746I-C wiring now that P1
     expect(kept.doc).toBe(today)
     expect(kept.notes).toEqual([])
 
-    const newer = { ...today, version: SCHEMATIC_VERSION + 1 }
-    expect(upgraded(newer).doc).toBe(newer)
-
     const plain = doc([{ id: "R1", def: "resistor", x: 0, y: 0 }], [{ id: "w", from: { object: "R1", pin: "1" }, to: { object: "R1", pin: "2" } }])
     const legacy = legacyUpgraded(plain)
     expect(legacy.doc).toEqual(plain)

@@ -1,9 +1,9 @@
 /**
  * The USB to I²C/SPI adapter a hobbyist buys to be the bus master from the PC: LC Technology's
- * blue "USB conversion module" (LCT-150) on a WCH CH341A, drawn from its photos (emul-kb protocols/
- * research/analyser-adapter-boards.md): a USB-A plug on the left, about 45 × 26 mm of board, a
+ * blue "USB conversion module" (LCT-150) on a WCH CH341A: a USB-A plug on the left, a
  * 2×8 header on the right end with, top to bottom, VCC/VCC, GND/SDA, CS0/SCL, CS1/GND, CS2/VCC,
  * SCK/TXD, MOSI/RXD, MISO/GND, and the jumper that picks 3.3 or 5 V for the lines.
+ * src/schematic/boards/modules places its parts.
  *
  * Plugged in, the Bus tab's Send… drives it (src/sim/ch341.ts): I²C transfers at 20–750 kHz
  * with the chip's own weak pull-ups on SDA and SCL (100–500 µA, about 25 kΩ: an I²C bus wants
@@ -11,18 +11,10 @@
  */
 import { UsbI2cIcon } from "../icons"
 import { DOCS } from "../datasheets/docs"
-import type { BodyShape, ComponentDef, ModelElement, PartDef, PinDef } from "../types"
-
-const mm = (v: number) => Math.round((v / 2.54) * 100) / 100
-
-/** The plug past the board's left end, the board, the header's columns at its right end. */
-const PLUG = 6
-const BOARD_W = mm(45)
-const W = Math.ceil(PLUG + BOARD_W) + 2
-const H = 10
-/** The header's two columns, drawn four cells apart (the real pitch is one) so each pin keeps its printed name beside it. */
-const INNER_X = W - 4
-const OUTER_X = W
+import { boardDef, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
+import { smdLedColors } from "../smd-led"
+import type { ComponentDef, ModelElement } from "../types"
 
 const ROWS: [inner: string, outer: string][] = [
   ["VCC", "VCC2"],
@@ -55,8 +47,8 @@ const NOTES: Record<string, string> = {
   RXD: "UART receive, in the jumper's UART mode only: not modelled",
 }
 
-function pins(): PinDef[] {
-  const out: PinDef[] = []
+function pins(): BoardPin[] {
+  const out: BoardPin[] = []
   ROWS.forEach(([inner, outer], row) => {
     for (const [id, isOuter] of [
       [inner, false],
@@ -68,10 +60,8 @@ function pins(): PinDef[] {
       out.push({
         id,
         label: base,
-        x: isOuter ? OUTER_X : INNER_X,
-        y: row + 1,
-        side: isOuter ? "right" : "left",
-        labelAt: isOuter ? "left" : "right",
+        side: "right",
+        labelAt: isOuter ? "right" : "left",
         kind,
         connector: "2×8 header",
         connectorPin: row * 2 + (isOuter ? 2 : 1),
@@ -84,28 +74,12 @@ function pins(): PinDef[] {
   return out
 }
 
-function body(): BodyShape[] {
-  const top = (H - mm(26)) / 2
+function parts(): BoardPart[] {
   return [
-    { type: "rect", x: PLUG, y: top, w: W - PLUG - 0.5, h: mm(26), rx: 0.2, fill: "board" },
-    // The CH341A (SOP-28, 18 × 7.5 mm) above its 12 MHz crystal; the AMS1117 by the plug.
-    { type: "rect", x: PLUG + 2.6, y: top + 1.2, w: mm(18), h: mm(7.5), rx: 0.08, fill: "chip" },
-    { type: "text", x: PLUG + 2.6 + mm(18) / 2, y: top + 1.2 + mm(7.5) / 2 + 0.12, text: "CH341A", size: 0.38, inverse: true },
-    { type: "rect", x: PLUG + 3.2, y: top + 5.4, w: mm(11), h: mm(4.6), rx: mm(4.6) / 2, fill: "connector" },
-    { type: "rect", x: PLUG + 0.6, y: top + 5.6, w: mm(6.5), h: mm(3.5), rx: 0.08, fill: "chip" },
-    { type: "text", x: PLUG + W / 2 - 3, y: top - 0.3, text: "{ref}", size: 0.3, muted: true },
-  ]
-}
-
-function parts(): PartDef[] {
-  const x = PLUG + 1.6
-  const y = H - 1.6
-  return [
-    { type: "usb", id: "USB", label: "USB", x: 0, y: H / 2, side: "left", connector: "usb-a-plug", reach: PLUG * 2.54, initial: { on: true } },
-    { type: "led", id: "PWR", label: "PWR", x: PLUG + 9.6, y: 1.1, color: "blue" },
-    { type: "led", id: "ACT", label: "ACT", x: PLUG + 10.8, y: 1.1, color: "red" },
-    // The voltage jumper: up 5 V, down 3.3 V (as hpaluch sets it for 3.3 V parts).
-    { type: "switch", id: "VIO", label: "Voltage jumper: 5V (up) or 3V3 (down)", x, y, span: 1, throws: { on: { x, y: y - 1 }, off: { x, y: y + 1 } }, initial: { on: false } },
+    { type: "usb", id: "USB", label: "USB", side: "left", connector: "usb-a-plug", reach: 19, initial: { on: true } },
+    { type: "led", id: "PWR", label: "PWR", color: smdLedColors.blue },
+    { type: "led", id: "ACT", label: "ACT", color: smdLedColors.red },
+    { type: "switch", id: "VIO", label: "Voltage jumper: 5V (left) or 3V3 (right)", initial: { on: false } },
   ]
 }
 
@@ -132,7 +106,7 @@ function model(): ModelElement[] {
 
 const TEST = "tests/sim/ch341a.test.ts"
 
-export const CH341A: ComponentDef = {
+export const CH341A: ComponentDef = boardDef(moduleLayouts["usb-i2c-spi-ch341a"], {
   id: "usb-i2c-spi-ch341a",
   name: "CH341A USB-I²C/SPI adapter",
   description: "The PC as bus master",
@@ -140,9 +114,8 @@ export const CH341A: ComponentDef = {
   category: "instruments",
   icon: UsbI2cIcon,
   prefix: "U",
-  width: W,
-  height: H,
-  body: body(),
+  headers: { P1: vertical(ROWS.map(([inner]) => inner), ROWS.map(([, outer]) => outer)) },
+  soon: ["UART mode jumper", "Chip supply jumper"],
   pins: pins(),
   parts: parts(),
   model: model(),
@@ -166,7 +139,7 @@ export const CH341A: ComponentDef = {
     ],
     notModelled: [{ what: "UART mode not modelled" }, { what: "No 10-bit addresses" }, { what: "SPI modes 1–3 absent" }, { what: "USB packet gaps simplified" }],
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [CH341A]

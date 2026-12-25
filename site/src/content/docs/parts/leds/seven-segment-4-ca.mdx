@@ -1,0 +1,68 @@
+---
+title: "4-digit 7-segment display, common anode"
+description: "Wire a Kingbright CA56-12EWA or CA56-12SRWA in εmul. Scan two digits and use the shared DP pin to put the decimal point in the right place."
+part: seven-segment-4-ca
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="seven-segment-4-ca" />
+
+The Kingbright CA56-12 has four decimal points but only one DP pin. How do you light just the first point to display **1.1**? Choose a digit with D1 through D4, then follow the current through DP as the digits take turns.
+
+## Pinout
+
+<Pinout id="seven-segment-4-ca" notes={{
+  a: "Shared cathode for the top bar.",
+  b: "Shared cathode for the upper right bar.",
+  c: "Shared cathode for the lower right bar.",
+  d: "Shared cathode for the bottom bar.",
+  e: "Shared cathode for the lower left bar.",
+  f: "Shared cathode for the upper left bar.",
+  g: "Shared cathode for the middle bar.",
+  DP: "Shared cathode for the decimal point to the right of each digit.",
+  D1: "Common anode of the leftmost digit. Drive high to select it.",
+  D2: "Common anode of the second digit from the left. Drive high to select it.",
+  D3: "Common anode of the third digit from the left. Drive high to select it.",
+  D4: "Common anode of the rightmost digit. Drive high to select it.",
+}} />
+
+## How it works
+
+Each digit has eight [LEDs](part:led). Their anodes join at that digit’s common pin. The cathodes of all four decimal points join at DP. Each of the seven bars has a shared line of its own.
+
+To light the first point, drive D1 high and give DP a path to [ground](part:ground) through a [resistor](part:resistor). Use a separate resistor on each segment line you drive. The common anode carries the sum of the currents through the lit segments. The [common-cathode version](part:seven-segment-4-cc) uses the opposite polarity for both digits and segments.
+
+To give each digit its own pattern, select one digit at a time. Turn it off, set the segment lines for the next digit and select that digit. This is **multiplexing**. The position of the decimal point depends on which digit is active when DP draws current.
+
+## In the simulator
+
+Select DS1 and choose a red display under *Part*. εmul models all 32 LEDs individually using the current–voltage curve of the selected part. The table gives Kingbright’s figures at 25 °C.
+
+| Part | Typical $V_F$ at 10 mA | Peak current |
+| --- | --- | --- |
+| CA56-12EWA (default) | 1.9 V | 160 mA |
+| CA56-12SRWA | 1.8 V | 155 mA |
+
+At 25 °C the absolute limits per segment on both parts are 30 mA DC, 75 mW and 5 V in reverse. Kingbright also advises against prolonged reverse bias.
+
+The peak ratings apply to 0.1 ms pulses at 10 % duty. **Do not use those peak values for the 2 ms pulses at 50 % duty in the examples.** εmul checks peak current and accumulated overload separately. It does not check that the pulse width and duty cycle match the datasheet conditions.
+
+Raising *Ambient temperature* reduces the DC current limit without changing the voltage curve. For the EWA the limit falls to about 5.1 mA at 85 °C. A failed segment goes open and the others can still work. εmul smooths the current over time to draw each segment. You can see the result of a fast scan, but the brightness on screen does not reproduce Kingbright’s luminous intensity curves.
+
+## Examples
+
+<Example id="seven-segment-4-ca-point" title="Light a 1 and its decimal point">
+Connect the 3.3 V [power rail](part:supply) to D1 and leave D2 through D4 open. The two right bars of the leftmost digit return current through b and c. Trace the third path from D1 through the point to DP and R3. Each 150 Ω resistor carries about 9.45 mA, so D1 supplies about 28.3 mA in total. Even though all four points share DP, only the first has power at its anode.
+</Example>
+
+<Example id="seven-segment-4-ca-both" title="Why do both points light?">
+Replace the rail with two [pulse sources](part:pulse-source). Connect G1 to D1 and G2 to D2, with both negative terminals grounded. Both sources run from 0 to 3.3 V at 250 Hz and 50 % duty. Set *First rising edge at* to 0 s on G1 and 2 ms on G2. D1 and D2 each get 2 ms of the 4 ms cycle. R3 still connects DP to ground throughout the cycle, so the point lights in both positions in turn. Look for the extra dot after the second 1. How could you turn off just that dot?
+</Example>
+
+<Example id="seven-segment-4-ca-scan" title="Move one wire to display 1.1">
+Move the grounded end of R3 to the positive output of G2. Trace the long wire around the left edge. While D1 is high, about 9.23 mA flows from the first point through R3 into the low output of G2. When G2 goes high, it raises both D2 and DP to about 3.28 V. The second point has almost no voltage across it, so it stays dark. To watch the two steps, change both frequencies to 1 Hz and set G2’s *First rising edge at* to 500 ms.
+</Example>

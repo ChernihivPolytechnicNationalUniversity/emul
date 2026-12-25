@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ammeter",
+  "battery",
+  "ground",
+  "lx-lcbst",
+  "resistor"
+ ]
+}

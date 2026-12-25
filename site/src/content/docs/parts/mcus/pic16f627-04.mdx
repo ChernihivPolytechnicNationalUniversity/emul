@@ -1,0 +1,65 @@
+---
+title: "PIC16F627-04"
+description: "Explore Timer0 on the PIC16F627-04 in εmul. Time a blink on RB3, then clock the same counter by hand and see it wrap from 255 to 0."
+part: pic16f627-04
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16f627-04" />
+
+The PIC16F627-04 is an 8-bit microcontroller with a 4 MHz speed rating and space for 1,024 instruction words. Its **Timer0** can measure elapsed time or count events. The difference is the source of the clock pulses.
+
+## Pinout
+
+<Pinout id="pic16f627-04" notes={{
+  "RA2": "AN2 comparator input or VREF output.",
+  "RA3": "AN3 comparator input or CMP1 output.",
+  "RA4": "T0CKI input from LS1 in the counter. An output here has an open drain.",
+  "RA5/MCLR": "Active-low reset in these programs. Input only, also accepts VPP during programming.",
+  "VSS": "Ground and reference for all pin voltages.",
+  "RB0": "INT input or digital I/O. LED1 shows bit 0 of the counter.",
+  "RB1/RX": "Serial input or data line. LED2 shows bit 1 of the counter.",
+  "RB2/TX": "USART transmit or synchronous clock.",
+  "RB3/CCP1": "The timing program toggles this output. Also capture, compare or PWM.",
+  "RB4": "Digital I/O when low-voltage programming is off. Otherwise PGM.",
+  "RB5": "Digital I/O with interrupt on input change.",
+  "RB6": "Timer1 clock input, Timer1 oscillator output or programming clock.",
+  "RB7": "Timer1 oscillator input or programming data.",
+  "VDD": "Supply, 3.0–5.5 V. The examples use 5 V.",
+  "RA6/OSC2": "Digital I/O with the clock setting used here. Also OSC2 or CLKOUT.",
+  "RA7/OSC1": "Digital I/O here. Other clock modes use it for OSC1, CLKIN or an external timing resistor.",
+  "RA0": "AN0 comparator input or digital I/O.",
+  "RA1": "AN1 comparator input or digital I/O.",
+}} />
+
+## How it works
+
+Timer0 holds an eight-bit number in `TMR0`. It counts up from 0 to 255 and then returns to 0. On that transition, called an **overflow**, the hardware sets the `T0IF` flag. A program can check the flag, clear it and start waiting again while the timer keeps counting.
+
+In timer mode, four oscillator cycles make one instruction cycle. At 4 MHz that gives Timer0 one pulse every microsecond. A **prescaler** can pass just one pulse in 256 to the counter. Each increment then takes 256 µs, and a full turn through all 256 values takes 65.536 ms.
+
+In counter mode the pulses come from RA4. Bit 4 of `OPTION_REG` selects which edge counts. Clear it for rising edges or set it for falling edges. Holding the pin high produces no further counts.
+
+## In the simulator
+
+Use a 5 V [supply rail](part:supply), connect VSS to [ground](part:ground) and pull MCLR up to VDD through a 10 kΩ [resistor](part:resistor). Select DD1 and open *Code*. Put the program for each circuit in `main.asm`, click *Compile* and then *Run*. Leave *Configuration word* blank to use `3F38` from the HEX image. DD1's *SYSCLK* should show the internal 4 MHz clock.
+
+εmul uses the nominal internal frequency. A real oscillator varies with temperature and supply voltage ([DS40300C, section 14.2.6](https://ww1.microchip.com/downloads/en/DeviceDoc/40300C.pdf#page=97)). Use the simulation clock to time the light, especially if εmul runs slower than real time.
+
+## Examples
+
+<Example id="pic16f627-04-overflow" title="How many overflows make one blink?">
+Connect RB3 to a red [LED](part:led) through 1 kΩ. The dot in `movlw .4` marks a decimal number. The program writes `0x87` to `OPTION_REG` for internal timing with a 256-fold prescaler. It toggles RB3 every four overflows, about **262 ms** apart. A full blink takes twice as long.
+
+Press **O** for *Scope*, then press **M** and click RB3. Click the pin icon (*Hold as channel*), select **100 ms/div** and *Trig*. Two rising edges sit about 5.24 divisions apart. Change `movlw .4` to `movlw .2` in the loop, compile and run again. The period drops from about **524 ms to 262 ms**.
+</Example>
+
+<Example id="pic16f627-04-counter" title="Step through overflow by hand">
+Connect [Logic state](part:logic-state) LS1 to RA4 and set *High level* to **5 V**. Start at 0. The second program sets `OPTION_REG` to `0xA8`, so every rising edge adds one. It starts `TMR0` at 254 and copies its two lowest bits to LED1 on RB0 and LED2 on RB1. Only LED2 lights at first.
+
+Click the digit on LS1. Both lights come on at 255. Click again to return to 0 on LS1. The lights stay on because this edge falls. Click once more for the next rising edge. The count wraps to **0** and both lights go out. Which one comes on at the next rising edge?
+</Example>

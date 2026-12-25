@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "nucleo-f429zi",
+  "serial-terminal"
+ ]
+}

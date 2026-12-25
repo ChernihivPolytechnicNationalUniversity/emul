@@ -1,0 +1,72 @@
+---
+import { pathToFileURL } from "node:url"
+import { partData, type PinInfo } from "../data"
+import { partById } from "../catalogue"
+import { UI } from "../i18n"
+import { remarkPartLinks } from "../remark-part-links"
+import { createMarkdownProcessor } from "@astrojs/markdown-remark"
+import remarkMath from "remark-math"
+import rehypeKatex from "rehype-katex"
+
+const COLLAPSE_ABOVE = 16
+const { id, notes = {} } = Astro.props as { id: string; notes?: Record<string, string> }
+const part = partData(id)
+if (!part) throw new Error(`no data for ${id}`)
+const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
+const t = UI[lang]
+const category = partById(id)?.category
+const board = category === "boards"
+const chip = category === "mcus"
+// Keep each board header together, in the order of its numbered contacts.
+const pins = [...part.pins].sort((a: PinInfo, b: PinInfo) => {
+  if (board && a.connector !== b.connector) return (a.connector ?? "").localeCompare(b.connector ?? "", "en", { numeric: true })
+  return (a.connectorPin ?? 1e9) - (b.connectorPin ?? 1e9)
+})
+const numbered = pins.some((p) => p.connectorPin != null)
+const name = (p: PinInfo) => p.label || p.id
+const commonPackage = chip && pins.every(p => p.connector === pins[0]?.connector) ? pins[0]?.connector : undefined
+// A bare chip already shows its pad name in the label (e.g. RA5/MCLR).
+const withMcu = !board && pins.some((p) => p.mcu && (!chip || !name(p).split("/").includes(p.mcu)))
+const known = new Set(pins.map(name))
+const stray = Object.keys(notes).filter((k) => !known.has(k))
+if (stray.length) throw new Error(`${id}: notes for pins it does not have: ${stray.join(", ")}`)
+const md = await createMarkdownProcessor({ remarkPlugins: [remarkMath, remarkPartLinks], rehypePlugins: [[rehypeKatex, { output: "htmlAndMathml" }]] })
+// Resolve part: links relative to the same language as the surrounding article.
+const fileURL = pathToFileURL(Astro.locals.starlightRoute.entry.filePath)
+const noteHtml = Object.fromEntries(await Promise.all(Object.entries(notes).map(async ([k, v]) => {
+  const { code } = await md.render(v, { fileURL })
+  return [k, code.replace(/^<p>([\s\S]*)<\/p>\s*$/, "$1")]
+})))
+const withFn = pins.some((p) => p.fn || p.signal || notes[name(p)])
+const long = pins.length > COLLAPSE_ABOVE
+---
+<div class="not-content pinout" data-part={id} data-chip={chip || undefined} data-board={board || undefined}>
+  <details open={!long}>
+    <summary>{commonPackage ? `${commonPackage} · ${t.modelPinCount(pins.length)}` : t.pinCount(pins.length)}</summary>
+    <table>
+      <thead>
+        <tr>
+          {numbered && <th>{t.pinNo}</th>}
+          <th>{board ? t.boardPin : t.pin}</th>
+          <th>{t.kind}</th>
+          {withMcu && <th>{t.mcuPin}</th>}
+          {withFn && <th>{t.fn}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {pins.map((p) => (
+          <tr>
+            {numbered && <td>{p.connectorPin != null && (p.connector && !commonPackage ? `${p.connector} ${p.connectorPin}` : p.connectorPin)}</td>}
+            <td>
+              <code>{name(p)}</code>
+              {board && p.mcu && p.mcu !== name(p) && <code class="pad">{p.mcu}</code>}
+            </td>
+            <td>{t.kinds[p.kind as keyof typeof t.kinds] ?? p.kind}</td>
+            {withMcu && <td>{p.mcu}</td>}
+            {withFn && (noteHtml[name(p)] ? <td set:html={noteHtml[name(p)]} /> : <td>{[p.fn, p.signal].filter(Boolean).join(" · ")}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>
+</div>

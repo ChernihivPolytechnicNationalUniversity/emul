@@ -1,14 +1,18 @@
 import { GRID, objectIndex, objectPins, objectRect, resolvePinIn, unionOf, type Point } from "./geometry"
+import { coversOf } from "./board-wires"
+import { colourNote, coloursOf, whereItRan, withColoursKept } from "./colours-kept"
 import { corners, isJunction, laidAgain, wirePins, type Lay } from "./freeze"
 import { pinContacts } from "./contacts"
 import { legacyNets } from "./nets"
 import { bodiesOf, closedBodies, crossable, runsThrough } from "./body-crossing"
 import { getDef } from "./registry"
-import { pinKey, type LegacySchematic, type LegacyWire, type PlacedObject, type Schematic } from "./types"
+import { netsIn, type Net } from "./topology"
+import { pinKey, type LegacySchematic, type LegacyWire, type PinDef, type PlacedObject, type Schematic } from "./types"
 import { listed, nameOf, pinName, refOf } from "./upgrade-names"
 import { clearOf, Conductors } from "./wires/conductors"
 import { pinPartition, WireGraph, wireNets } from "./wires/graph"
 import { normalise } from "./wires/normal-form"
+import { Crowd, NOBODY, UNMOVABLE, type HeldPoint, type Bank } from "./wires/pressed-route"
 import { HALF_CELL, onLattice, passesInside, pointKey, seededIds, type WirePin, type WireSegment } from "./wires/segment"
 import { routeThroughBends, type RouteEnd } from "./wires/router"
 import { wiringOf } from "./wire-edits"
@@ -29,7 +33,7 @@ function asDrawn(through: readonly Point[]): Point[] {
 
 type Laid = Lay & { net: string; pts: Point[]; ends: readonly [RouteEnd, RouteEnd] }
 
-function expectedNets(doc: LegacySchematic): (key: string) => string {
+export function netsOfLegacyWires(doc: LegacySchematic, joins: (pin: Pick<PinDef, "kind">) => boolean = () => true): (key: string) => string {
   const nets = legacyNets(doc.objects, doc.wires, GRID)
   const parent = new Map<string, string>()
   const find = (k: string): string => {
@@ -48,6 +52,7 @@ function expectedNets(doc: LegacySchematic): (key: string) => string {
   const firstAt = new Map<string, string>()
   for (const o of doc.objects)
     for (const p of objectPins(o, GRID)) {
+      if (!joins(p.pin)) continue
       const at = pointKey(p.point)
       const other = firstAt.get(at)
       if (other === undefined) firstAt.set(at, p.key)
@@ -61,7 +66,7 @@ function throughMissingPins(doc: LegacySchematic, byId: ReadonlyMap<string, Plac
   const ghostly = doc.wires.filter((w) => !real(w, "from") || !real(w, "to"))
   if (!ghostly.length) return { wires: doc.wires, notes: [] }
   const drawn = doc.wires.filter((w) => !ghostly.includes(w))
-  const joined = expectedNets({ ...doc, wires: drawn })
+  const joined = netsOfLegacyWires({ ...doc, wires: drawn })
   const parent = new Map<string, string>()
   const find = (k: string): string => {
     const p = parent.get(k)
@@ -253,6 +258,34 @@ function partsMoved(doc: LegacySchematic, why: ReadonlyMap<string, Why>, netOf: 
   return { objects, wires, notes }
 }
 
+const LONG_WIRE = 400 * GRID
+const STATES_FOR_A_LONG_WIRE = 2_000_000
+const OWN = 1
+
+const lengthOf = (points: readonly Point[]) => points.slice(1).reduce((sum, p, i) => sum + Math.abs(p.x - points[i].x) + Math.abs(p.y - points[i].y), 0)
+
+const isLong = (l: Laid) => lengthOf([l.from, ...(l.wire.points ?? []), l.to]) > LONG_WIRE
+
+type HeldByANet = { readonly at: Point; readonly net: string; readonly isIdleSocket: boolean }
+
+const standingAt = (at: Point): Bank => ({ points: [at], boxes: [{ ...at, w: 0, h: 0 }] })
+
+function longWay(l: Laid, pins: readonly HeldByANet[], laid: readonly { net: string; segment: WireSegment }[], objects: readonly PlacedObject[]): Point[] | null {
+  const held = pins.map((p): HeldPoint => ({ at: p.at, owner: p.net === l.net ? OWN : NOBODY, holding: p.isIdleSocket ? "socket" : "solid" }))
+  const crowd = new Crowd(held, coversOf(objects))
+  for (const { net, segment } of laid) crowd.lay(net === l.net ? OWN : UNMOVABLE, segment)
+  return crowd.way(OWN, standingAt(l.from), standingAt(l.to), STATES_FOR_A_LONG_WIRE).path
+}
+
+function netsOfSeveralColours(laid: readonly Laid[], pins: readonly WirePin[], netOf: (key: string) => string): Net[] {
+  const drawnIn = new Map<string, WireSegment[]>()
+  for (const { net, pts, wire } of laid) drawnIn.set(net, [...(drawnIn.get(net) ?? []), ...pts.slice(1).map((b, k): WireSegment => ({ id: wire.id, a: pts[k], b, ...(wire.color && { color: wire.color }) }))])
+  return [...drawnIn].flatMap(([net, wires]) => {
+    const pin = coloursOf(wires).length > 1 && pins.find((p) => netOf(p.key) === net)
+    return pin ? [{ pins: [pin.key], wires, openEnds: [] }] : []
+  })
+}
+
 const PASSES_STUCK_FIRST = 8
 
 const FRUITLESS_PASSES = 2
@@ -269,12 +302,13 @@ export function wiresAsSegments(saved: LegacySchematic, ids?: () => string): Fro
   const byId = objectIndex(doc.objects)
   const objects = doc.objects.filter((o) => !isJunction(o))
   const pins = wirePins(objects)
-  const netOf = expectedNets(doc)
+  const netOf = netsOfLegacyWires(doc)
   const rejoined = throughMissingPins(doc, byId, newId)
   const wiredEnds = new Set(rejoined.wires.flatMap((w) => [pinKey(w.from.object, w.from.pin), pinKey(w.to.object, w.to.pin)]))
   const wiredSockets = new Set(pins.filter((p) => p.socket && wiredEnds.has(p.key)).map((p) => p.key))
   const hubs = new Map(doc.objects.filter(isJunction).map((j) => [j.id, j]))
   const hubPins = [...hubs.values()].flatMap((j) => objectPins(j, GRID).filter((p) => wiredEnds.has(p.key)).map((p) => ({ at: p.point, net: netOf(p.key) })))
+  const heldPoints = [...pins.map((p): HeldByANet => ({ at: p.at, net: netOf(p.key), isIdleSocket: !!p.socket && !wiredSockets.has(p.key) })), ...hubPins.map((h): HeldByANet => ({ ...h, isIdleSocket: false }))]
   const wiring = wiringOf(new WireGraph(), { objects, wires: [], ...(doc.library && { library: doc.library }) })
   const endOf = (ref: LegacyWire["from"], point: Point): RouteEnd => (hubs.has(ref.object) ? { at: point } : { pin: ref })
   const laid: Laid[] = []
@@ -299,6 +333,10 @@ export function wiresAsSegments(saved: LegacySchematic, ids?: () => string): Fro
     const crossed = new Map<number, string[]>()
     const pts = new Map<number, Point[]>()
     const routed = (l: Laid, bends: readonly Point[]) => {
+      if (isLong(l)) {
+        const route = bends.length ? null : longWay(l, heldPoints, segments, objects)
+        return route && clearOf(field, l.own, route) ? corners(route) : null
+      }
       const stops = hubPins.filter((h) => h.net !== l.net).map((h) => h.at)
       const around = { settle: true, extra: segments.filter((s) => s.net !== l.net).map((s) => s.segment), own: segments.filter((s) => s.net === l.net).map((s) => s.segment), taken: wiredSockets, stops, passable: (pin: WirePin) => !pin.socket && netOf(pin.key) === l.net }
       const route = routeThroughBends(wiring, l.ends[0], l.ends[1], bends, around, (key) => netOf(key) === l.net)
@@ -355,9 +393,11 @@ export function wiresAsSegments(saved: LegacySchematic, ids?: () => string): Fro
       used.add(id)
       segments.push(l.wire.color ? { id, a, b, color: l.wire.color } : { id, a, b })
     }
-  const wires = normalise(segments, pins, undefined, newId)
+  const drawn = normalise(segments, pins, undefined, newId)
+  const coloured = withColoursKept(netsOfSeveralColours(laid, pins, netOf), netsIn(drawn, pins), pins, newId, whereItRan)
+  const wires = coloured.wires ? normalise(coloured.wires, pins, undefined, newId) : drawn
   const upgraded: Schematic = { ...doc, objects, wires: [...wires] }
-  const notes: string[] = [...placed.notes, ...rejoined.notes]
+  const notes: string[] = [...placed.notes, ...rejoined.notes, ...coloured.gone.map((colour) => colourNote(colour, byId))]
   const ends = (l: Laid) => `${pinName(pinKey(l.wire.from.object, l.wire.from.pin), byId)} and ${pinName(pinKey(l.wire.to.object, l.wire.to.pin), byId)}`
   for (const i of [...unbentWires, ...relaidWires].sort((a, b) => a - b)) {
     const through = best.crossed.get(i)

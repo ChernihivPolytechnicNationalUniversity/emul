@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { getObject, putObject } from "emul-shared/s3"
-import type { FastifyInstance, FastifyRequest } from "fastify"
+import type { FastifyInstance } from "fastify"
+import { clientIp } from "../client-ip.ts"
 
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
 const ID = /^[A-Za-z0-9]{8}$/
@@ -12,8 +13,6 @@ function newShareId() {
   return Array.from(randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join("")
 }
 
-const clientIp = (req: FastifyRequest) => String(req.headers["x-real-ip"] ?? req.ip)
-
 export async function shares(app: FastifyInstance) {
   app.addContentTypeParser("application/zstd", { parseAs: "buffer" }, (_req, body, done) => done(null, body))
 
@@ -21,7 +20,7 @@ export async function shares(app: FastifyInstance) {
     const body = req.body
     if (!Buffer.isBuffer(body) || body.length < 8 || !body.subarray(0, 4).equals(ZSTD_MAGIC))
       return reply.code(400).send({ ok: false, error: "not an emul project" })
-    const bucket = `shares:ip:${clientIp(req)}`
+    const bucket = `shares:ip:${clientIp(req.headers, req.ip)}`
     const count = await app.redis.incr(bucket)
     if (count === 1) await app.redis.expire(bucket, 3600)
     if (count > PER_HOUR) return reply.code(429).send({ ok: false, error: "too many links this hour" })

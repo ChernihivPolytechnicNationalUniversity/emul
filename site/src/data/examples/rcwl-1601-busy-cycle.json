@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "logic-analyser-8ch",
+  "pulse-source",
+  "rcwl-1601"
+ ]
+}

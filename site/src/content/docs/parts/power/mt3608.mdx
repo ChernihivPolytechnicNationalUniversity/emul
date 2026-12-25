@@ -1,0 +1,62 @@
+---
+title: "MT3608"
+description: "Use the MT3608 boost converter in εmul to get 5 V from 3.3 V, trace the path through the diode with EN low and compare input and load currents."
+part: mt3608
+notParts: [switch]
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mt3608" />
+
+The MT3608 raises a DC voltage. Where do you measure the 5 V output if the chip has no OUT pin? Follow the wire from SW through the [diode](part:diode). The bar on the diode symbol marks the cathode, where the load connects.
+
+## Pinout
+
+<Pinout id="mt3608" notes={{
+  IN: "Pin 5, called VIN on the chip. The operating input range is 2–24 V.",
+  EN: "Pin 4. High enables boosting. Connect to IN for automatic start or to GND to stop boosting.",
+  SW: "Pin 1. The inductor from the input and the anode of the Schottky diode meet here.",
+  FB: "Pin 3. Senses the midpoint of the voltage divider. The target is 0.6 V.",
+  GND: "Pin 2. Common return for the input, output and feedback divider.",
+}} />
+
+## How it works
+
+When the internal switch conducts, current rises in the [inductor](part:inductor) L1, storing energy in its magnetic field. D1 blocks and the output [capacitor](part:capacitor) C2 supplies the load. When the switch opens, current in L1 continues in the same direction. The voltage at SW rises until D1 conducts, letting L1 and the source deliver energy to the load and recharge C2.
+
+Two [resistors](part:resistor) feed a fraction of the output back to FB. R1 runs from the output to FB and R2 from FB to [ground](part:ground). If FB falls below the reference, the controller allows a higher peak current in L1. The extra energy raises the output until FB returns to about 0.6 V. In regulation the nominal output is
+
+$$
+V_{\text{out}} = 0.6\,\text{V}\left(1 + \frac{R_1}{R_2}\right).
+$$
+
+## In the simulator
+
+The symbol shows the five connected pins. The SOT-23-6 package also has an unused pin 6. εmul finds the output by looking for a diode with its anode wired directly to SW. It delivers the calculated boost current at the cathode. In the first example D1 therefore shows about −16 µA of leakage while R3 draws 50 mA. Measure load current in the R3 branch.
+
+### Model and datasheet
+
+- **Switching.** εmul averages the switching cycles. The meters below show steady DC values. A probe at SW cannot show the chip's 1.2 MHz pulses or the change in pulse frequency at light loads.
+- **Current.** εmul assumes 90 % conversion efficiency, adds 1 mA of running current and limits the average input current to about 2 A at 3.3 V. Aerosemi gives a typical 4 A limit for the internal switch at 5 V input and 50 % duty cycle. Neither figure is a load current rating. The efficiency curves on page 4 vary with input voltage and load.
+- **Enable.** εmul uses a single 1.5 V threshold. The datasheet guarantees low up to 0.4 V and high from 1.5 V. In between, the chip's response is unspecified.
+- **Startup.** Aerosemi shows 22 µF at both input and output in Figure 1 and describes a soft start on page 5. εmul omits soft start. With the fixed 20 µs step, changing C2 in the first circuit to 22 µF makes εmul report a 30.61 A surge and a shorted D1. The examples use 10 µF at C2 to study steady operation in εmul. The simulated surge does not predict the startup current of a real circuit.
+
+## Examples
+
+For all three simulations, keep the [DC source](part:dc-source) at its default internal resistance of 0.5 Ω. Set L1's current rating to 3 A. For D1, use the generic diode and enter *Schottky* as its name. Set *Forward voltage* to 0.30 V, maximum average forward current to 3 A and maximum reverse voltage to 40 V. Leave the surge setting at 4 A. R3 is a 100 Ω load rated at 0.5 W.
+
+<Example id="mt3608-feedback" title="Set a 5 V output from 3.3 V">
+Set G1 to 3.3 V and connect EN to IN. The [voltmeter](part:voltmeter) PV1 reads **5.000 V** across R3. Select U1 and find FB under *Pin voltages*. The 600 mV across R2 gives about 40 µA through both divider resistors. That current produces a 4.4 V drop across R1. Change just R1 from 110 kΩ to 90 kΩ. Predict the new reading before you run again. The controller still holds FB near 600 mV, so the same 40 µA flows through R2. The smaller R1 now drops 3.6 V. Add the two drops and you get the new PV1 reading of **4.200 V**.
+</Example>
+
+<Example id="mt3608-enable" title="Why is there still voltage with EN low?">
+Restore R1 to 110 kΩ. Disconnect EN from IN and wire it to GND. PV1 still reads **2.935 V** across R3. Trace the path along the top from G1 through L1 and D1. It carries about 29.4 mA even with boosting disabled. PV2 measures the drop across D1, about 350 mV. Add that to PV1 and you recover the 3.285 V input under load. U1's inspector shows *undervoltage* because εmul uses that label for a low EN too. Check both IN and EN before diagnosing a weak source.
+</Example>
+
+<Example id="mt3608-current" title="Why does the input draw more current?">
+Move EN from GND back to IN. The [ammeter](part:ammeter) PA1 measures **86.4 mA** from G1 while PA2 measures **50.0 mA** through R3. Use the voltage at IN under load, about 3.26 V. Multiplying by the PA1 reading gives about 0.28 W at the input. R3 receives about 0.25 W at 5 V. The difference includes conversion losses and power for the controller and feedback divider. Now lower G1 to 3.0 V. PA1 rises to **95.2 mA** while PA2 stays near 50 mA. The converter draws more current at the lower input voltage to keep delivering the same load power.
+</Example>

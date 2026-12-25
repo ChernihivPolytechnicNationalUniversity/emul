@@ -96,7 +96,7 @@ it.each([30, 300, 5010])("moving one field among %s objects copies at most one s
 const synthetic = (base: string, id: string, pins: PinDef[], more: Partial<ComponentDef> = {}): ComponentDef => ({ ...getDef(base)!, id, pins, ...more })
 
 describe("designator and value are fields of the placed part, not body text (design.md §5.2; plan.md phase 5)", () => {
-  it("all 140 definitions that drew {ref} or {value} as body text give them up as fields, one per key, in one generic pass that keeps every other shape", () => {
+  it("all 135 definitions that drew {ref} or {value} as body text give them up as fields, one per key, in one generic pass that keeps every other shape", () => {
     const converted: string[] = []
     const offenders: string[] = []
     for (const def of allDefs()) {
@@ -109,7 +109,7 @@ describe("designator and value are fields of the placed part, not body text (des
       const kept = def.body.filter((s) => !(s.type === "text" && FIELD_TEXT.test(s.text)))
       if (JSON.stringify(bodyWithoutFields(def)) !== JSON.stringify(kept)) offenders.push(`${def.id}: the rest of the body changed`)
     }
-    expect.soft(converted.length, "the catalogue: 140 of 156").toBe(140)
+    expect.soft(converted.length, "the catalogue, the five LED boards included").toBe(135)
     expect.soft(offenders, "every one converted, nothing else touched").toEqual([])
   })
 

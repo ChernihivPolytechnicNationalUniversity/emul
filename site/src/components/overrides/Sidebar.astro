@@ -1,0 +1,22 @@
+---
+import MobileMenuFooter from "@astrojs/starlight/components/MobileMenuFooter.astro"
+import SidebarPersister from "@astrojs/starlight/components/SidebarPersister.astro"
+import SidebarItems from "../SidebarItems.astro"
+import { FAMILIES, familyLabel, familyPath } from "../../family"
+
+const { sidebar, entry, lang } = Astro.locals.starlightRoute
+const base = import.meta.env.BASE_URL.replace(/\/$/, "")
+const families = new Map(FAMILIES.map(({ id }) => [
+  familyLabel(id, lang),
+  { href: base + familyPath(id, lang), current: entry.data.family === id },
+]))
+---
+<SidebarPersister>
+  <SidebarItems entries={sidebar} families={families} />
+</SidebarPersister>
+<div class="md:sl-hidden"><MobileMenuFooter /></div>
+
+<script is:inline>
+  // Starlight may have restored a closed group from an earlier visit.
+  for (const group of document.querySelectorAll("#starlight__sidebar details[data-current]")) group.open = true
+</script>

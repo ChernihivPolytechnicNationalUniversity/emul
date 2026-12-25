@@ -23,12 +23,13 @@ type FieldCanvasProps = {
   marks?: WireMarks
   /** A search is on: these objects stay bright, the rest of the field dims. */
   lit?: ReadonlySet<string> | null
+  covered?: ReadonlySet<string>
 }
 
 const NONE: ReadonlySet<string> = new Set()
 const NO_PLATES: readonly WirePlate[] = []
 
-export function FieldCanvas({ objects, routes, view, grid, scale, colorOf, netOf, raster, selectedObjects = NONE, selectedWires = NONE, plates = NO_PLATES, marks, lit = null }: FieldCanvasProps) {
+export function FieldCanvas({ objects, routes, view, grid, scale, colorOf, netOf, raster, selectedObjects = NONE, selectedWires = NONE, plates = NO_PLATES, marks, lit = null, covered }: FieldCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const bucket = rasterBucket(scale)
   const theme = useThemeName()
@@ -47,8 +48,8 @@ export function FieldCanvas({ objects, routes, view, grid, scale, colorOf, netOf
     if (!context) return
 
     context.clearRect(0, 0, width, height)
-    paintField(context, canvas, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection: { objects: selectedObjects, wires: selectedWires, plates }, marks, lit })
-  }, [objects, routes, view, grid, bucket, theme, colorOf, netOf, raster, selectedObjects, selectedWires, plates, marks, lit])
+    paintField(context, canvas, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection: { objects: selectedObjects, wires: selectedWires, plates }, marks, lit, covered })
+  }, [objects, routes, view, grid, bucket, theme, colorOf, netOf, raster, selectedObjects, selectedWires, plates, marks, lit, covered])
 
   if (view.w <= 0) return null
   return (

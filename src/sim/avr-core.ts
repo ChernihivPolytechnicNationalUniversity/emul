@@ -79,6 +79,9 @@ export class AvrCore implements CoreHost {
     this.mcu.yieldOnOutput = v
   }
 
+  attachImage(data: ArrayBuffer, name: string) {
+    this.mcu.attachImage(data, name)
+  }
   load(data: ArrayBuffer, name: string) {
     try {
       this.mcu.load(data, name)
@@ -137,7 +140,7 @@ export class AvrCore implements CoreHost {
   }
   /** The loop releases reset: a power-on (supply came up) or the RESET pin going high (supply kept). */
   reset(opts: { backup?: boolean; supplyKept?: boolean } = {}) {
-    this.mcu.time = 0
+    this.mcu.restartClock()
     this.mcu.reset(opts.supplyKept ? "external" : "power-on")
     this.meter = { cycles: 0, sleep: 0 }
     this.statusMeter = { cycles: 0, sleep: 0 }

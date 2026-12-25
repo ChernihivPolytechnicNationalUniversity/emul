@@ -1,5 +1,7 @@
 import type { BuildOptions, SourceFile, Target } from "emul-shared/source"
 import type { SynthOptions } from "emul-shared/hdl"
+import { HttpError, download, downloadResuming, gunzip, pause, persistently, type Progress } from "./download"
+import { browserParts } from "./download-store"
 
 /**
  * The build service, as the site sees it: `POST /api/jobs` with the project, then poll
@@ -51,9 +53,12 @@ export async function submitSynth(files: SourceFile[], options: SynthOptions = {
   return body.id
 }
 
-export async function getJob(id: string): Promise<JobStatus> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(id)}`)
-  if (!res.ok) throw new Error(await readError(res))
+const POLL_TIMEOUT_MS = 30_000
+
+export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatus> {
+  const timeout = AbortSignal.timeout(POLL_TIMEOUT_MS)
+  const res = await fetch(`/api/jobs/${encodeURIComponent(id)}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
+  if (!res.ok) throw new HttpError(res.status, await readError(res))
   return (await res.json()) as JobStatus
 }
 
@@ -62,26 +67,43 @@ const DONE = new Set(["completed", "failed"])
 /** Resolves with the job's final status; `signal` aborts the wait (the job itself runs on). */
 export async function waitForJob(id: string, signal?: AbortSignal, intervalMs = 1000): Promise<JobStatus> {
   for (;;) {
-    const job = await getJob(id)
+    const job = await persistently(() => getJob(id, signal), signal)
     if (DONE.has(job.state)) return job
-    await new Promise<void>((resolve, reject) => {
-      const t = setTimeout(resolve, intervalMs)
-      signal?.addEventListener("abort", () => {
-        clearTimeout(t)
-        reject(new DOMException("aborted", "AbortError"))
-      })
-    })
+    await pause(intervalMs, signal)
   }
 }
 
-export async function fetchArtifact(artifact: JobArtifact, signal?: AbortSignal): Promise<Uint8Array> {
-  const res = await fetch(artifact.url, { signal })
-  if (!res.ok) throw new Error(`${artifact.name}: ${res.status} ${res.statusText}`)
-  return new Uint8Array(await res.arrayBuffer())
+type Fetching = { signal?: AbortSignal; onProgress?: (p: Progress) => void }
+
+function urls(id: string, artifact: JobArtifact, signal?: AbortSignal): () => Promise<string> {
+  let fresh: string | null = artifact.url
+  return async () => {
+    const url = fresh ?? (await getJob(id, signal)).artifacts.find((a) => a.name === artifact.name)?.url
+    fresh = null
+    if (!url) throw new HttpError(404, `${artifact.name} is gone`)
+    return url
+  }
 }
 
-export async function fetchText(artifact: JobArtifact, signal?: AbortSignal): Promise<string> {
-  const res = await fetch(artifact.url, { signal })
-  if (!res.ok) throw new Error(`${artifact.name}: ${res.status} ${res.statusText}`)
-  return res.text()
+async function fetchArtifact(id: string, artifact: JobArtifact, options: Fetching = {}): Promise<Uint8Array> {
+  const urlOf = urls(id, artifact, options.signal)
+  if (!artifact.name.endsWith(".gz")) return persistently(async () => download(await urlOf(), { ...options, total: artifact.size }), options.signal)
+  return gunzip(await downloadResuming(urlOf, { ...options, key: `${id}/${artifact.name}`, total: artifact.size, store: browserParts }))
+}
+
+export async function fetchFirmware(id: string, job: JobStatus, options: Fetching = {}): Promise<{ bytes: Uint8Array; slim: boolean }> {
+  const named = (name: string) => job.artifacts.find((a) => a.name === name)
+  const run = named("firmware.run.elf.gz")
+  if (run) return { bytes: await fetchArtifact(id, run, options), slim: true }
+  return { bytes: await fetchFullFirmware(id, job, options), slim: false }
+}
+
+export async function fetchFullFirmware(id: string, job: JobStatus, options: Fetching = {}): Promise<Uint8Array> {
+  const elf = job.artifacts.find((a) => a.name === "firmware.elf.gz") ?? job.artifacts.find((a) => a.name === "firmware.elf")
+  if (!elf) throw new HttpError(404, "firmware.elf is gone")
+  return fetchArtifact(id, elf, options)
+}
+
+export async function fetchText(id: string, artifact: JobArtifact, signal?: AbortSignal): Promise<string> {
+  return new TextDecoder().decode(await fetchArtifact(id, artifact, { signal }))
 }

@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "pushbutton",
+  "resistor",
+  "seven-segment-ca",
+  "weact-blackpill-f401cc"
+ ]
+}

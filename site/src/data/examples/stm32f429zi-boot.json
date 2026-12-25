@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ground",
+  "pushbutton",
+  "serial-terminal",
+  "stm32f429zi",
+  "supply"
+ ]
+}

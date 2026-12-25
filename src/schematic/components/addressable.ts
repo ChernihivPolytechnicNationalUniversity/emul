@@ -13,8 +13,11 @@
 import { SINK_K, sinkGate, SUPPLY_KEY } from "@/sim/addressable/light"
 import { chipCount, partOf, PRODUCTS, SHEETS, type Layout as LayoutId, type Product, type SheetAt, type SheetColours, type SheetNumbers } from "@/sim/addressable/products"
 import { wordBits } from "@/sim/addressable/spec"
+import { boardDef, boardLayoutOf, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
 import type { Characteristic, Value } from "../characteristics"
 import { PixelIcon, PixelMatrixIcon, PixelRingIcon, PixelStickIcon, ChipIcon } from "../icons"
+import { pixelContent } from "../ic-content"
 import { chipFootprint, icSymbol } from "../ic-symbol"
 import type { ComponentDef, Element, PinKind } from "../types"
 import { DOCS } from "../datasheets/docs"
@@ -178,33 +181,29 @@ const layoutOf = (p: Product) => (p.layout === "module" ? MODULE_LAYOUT : LAYOUT
 
 // --- symbol -------------------------------------------------------------------------------------
 
-/** Keep the module's original pitch and pin order. The common symbol owns the outline and labels. */
 function geometry(p: Product) {
   const layout = layoutOf(p)
-  const { shape } = p
   const rows = Math.max(layout.left.length, layout.right.length)
-  const driver = shape.kind === "driver"
-  const single = shape.kind === "pixel"
-  // Two and a half cells at either end of a strip clear even the largest DOUT label.
-  const first = 3.9
-  const radius = shape.kind === "ring" ? Math.max(2, shape.count / (2 * Math.PI)) : 0
-  const width = driver ? 8 : single ? 9 : shape.kind === "ring" ? 2 * Math.ceil(radius + first)
-    : 7 + (shape.kind === "stick" ? shape.count : shape.columns)
-  const height = driver ? rows + 3 : single ? rows + 4 : shape.kind === "ring" ? width
-    : shape.kind === "stick" ? 4 : shape.rows + 3
-  const start = single || driver ? 2 : Math.floor(height / 2)
-  const side = (pins: PinSpec[]) => pins.map((pin, i) => ({ ...pin, at: start + i }))
-  const suffix = shape.kind === "stick" ? " ×" + shape.count : shape.kind === "matrix" ? " " + shape.columns + "×" + shape.rows : ""
+  const driver = p.shape.kind === "driver"
+  const width = driver ? 8 : 9
+  const height = rows + (driver ? 3 : 4)
+  const side = (pins: PinSpec[]) => pins.map((pin, i) => ({ ...pin, at: 2 + i }))
   return icSymbol({
     width, height, footprint: chipFootprint(width, height),
-    title: "{part}" + suffix, subtitle: driver ? "LED driver" : undefined,
+    title: "{part}", subtitle: driver ? "LED driver" : undefined,
     left: side(layout.left), right: side(layout.right), top: layout.top, bottom: layout.bottom,
-    fields: single || driver ? ["ref"] : [],
-    content: driver ? undefined : shape,
-    contentAt: single ? { x: width / 2 - 0.65, y: height / 2 - 0.55 }
-      : shape.kind === "matrix" || shape.kind === "stick" ? { x: first - 0.4, y: shape.kind === "matrix" ? 1.3 : 1.4 }
-      : undefined,
+    content: driver ? undefined : pixelContent,
+    contentAt: driver ? undefined : { x: width / 2 - 0.65, y: height / 2 - 0.55 },
   })
+}
+
+const INWARD = { left: "right", right: "left", top: "bottom", bottom: "top" } as const
+
+function boardPins(p: Product): BoardPin[] {
+  const { left, right, top, bottom } = MODULE_LAYOUT
+  const at = (side: BoardPin["side"], pins: PinSpec[]) => pins.map((pin): BoardPin => ({ kind: "digital", ...pin, side, labelAt: INWARD[side] }))
+  const supplies = p.shape.kind === "stick" ? at("left", [...top, ...bottom]) : [...at("top", top), ...at("bottom", bottom)]
+  return [...at("left", left), ...at("right", right), ...supplies]
 }
 
 // --- electrical model ---------------------------------------------------------------------------
@@ -275,9 +274,7 @@ function searchWords(p: Product): string[] {
 }
 
 function addressableDef(p: Product): ComponentDef {
-  const g = geometry(p)
-  const layout = layoutOf(p)
-  return {
+  const electrical: Omit<ComponentDef, keyof ReturnType<typeof icSymbol>> = {
     id: p.id,
     name: p.name,
     description: p.description,
@@ -294,13 +291,20 @@ function addressableDef(p: Product): ComponentDef {
       // A single chip can be marked dead: what a broken pixel does to the rest of a chain, and what a backup line saves.
       ...(chipCount(p.shape) === 1 ? [{ key: "fault", label: "Chip", type: "select" as const, options: [{ value: "ok", label: "Working" }, { value: "dead", label: "Dead (no output)" }] }] : []),
     ],
-    ...g,
-    model: model(p, layout),
+    model: model(p, layoutOf(p)),
     hideIdle: true,
   }
+  if (p.layout !== "module") return { ...electrical, ...geometry(p) }
+  return boardDef(moduleLayouts[p.id as keyof typeof moduleLayouts], {
+    ...electrical,
+    headers: {},
+    pins: boardPins(p),
+    parts: Array.from({ length: chipCount(p.shape) }, (_, index) => ({ type: "pixel" as const, id: "P" + index, label: "D" + (index + 1), index })),
+  })
 }
 
 export const addressableComponents: ComponentDef[] = PRODUCTS.map(addressableDef)
+export const addressableModules = addressableComponents.filter((d) => boardLayoutOf(d))
 
 /** Whether a definition id is one of these (the inspector shows their latched words). */
 export const isAddressableDef = (id: string) => PRODUCTS.some((p) => p.id === id)

@@ -1,0 +1,12 @@
+{
+ "parts": [
+  "ammeter",
+  "capacitor",
+  "dc-source",
+  "diode",
+  "ground",
+  "inductor",
+  "mt3608",
+  "resistor"
+ ]
+}

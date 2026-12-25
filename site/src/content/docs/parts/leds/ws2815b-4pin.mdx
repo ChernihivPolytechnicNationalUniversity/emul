@@ -1,0 +1,60 @@
+---
+title: "WS2815B (4-pin)"
+description: "Drive a 12 V single-input pixel in εmul. Follow the white byte through a mixed RGBW and RGB chain and see what happens when the first pixel stops forwarding data."
+part: ws2815b-4pin
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2815b-4pin" />
+
+In εmul the four-pin WS2815B is a 12 V addressable [LED](part:led) with just one data input. Every pixel after the first depends on the preceding DOUT. For a second path around a failed pixel, see the [dual-input WS2815B](part:ws2815b).
+
+## Pinout
+
+<Pinout id="ws2815b-4pin" notes={{
+  DIN: "Data input from the board or the preceding DOUT. Maximum 5.7 V in εmul.",
+  DOUT: "Data output to the next DIN. Leave open on the last pixel.",
+  VDD: "Positive terminal of the separate 12 V supply.",
+  VSS: "Common return for the 12 V supply and the board. Connect to the board’s G pin.",
+}} />
+
+## How it works
+
+Each pixel takes the first complete colour word it receives on DIN and forwards the remaining pulses through DOUT. The width of each high pulse distinguishes a zero from a one. Send each byte most significant bit first, then hold the line low for more than 280 µs **after the entire frame**. This tells the pixels to display their new colours.
+
+An RGB pixel takes three bytes in **green, red, blue** order. An RGBW pixel takes a fourth byte for its separate white channel. Send that byte even when white is off. If you omit it, the first byte meant for the next pixel becomes the white level instead.
+
+## In the simulator
+
+**Both variants have their own datasheet, in Chinese.** The [RGB sheet](https://datasheet.lcsc.com/datasheet/pdf/8390b96c041eade331a09e9d9587752c.pdf?productCode=C42417620#page=2) and the [RGBW sheet](https://atta.szlcsc.com/upload/public/pdf/source/20241220/915E9BA431BA510859E675F486779C42.pdf#page=2), both V1.0 of 2023-06-26, are hosted by the distributor LCSC. They give the four pins, the 9.5–13.5 V supply, the 5.7 V input limit and the 2.7 V minimum high that εmul uses. The *Part* tab still says that no sheet was found. The six-pin RGBW version differs: its sheet asks for a 3.0 V high.
+
+Select a pixel and choose *Properties → Part*. The two variants use the same pins and different word lengths.
+
+| Part | Bits per pixel | Byte order |
+| --- | --- | --- |
+| WS2815B-V1-4P | 24 | GRB |
+| WS2815B-RGBW-4P | 32 | GRBW |
+
+Both models use 9.5–13.5 V on VDD. **Never pull DIN up to 12 V.** That exceeds the 5.7 V input limit. The suggestion in *Data below VIH* to pull up to the LED supply does not apply here.
+
+The examples send one bit every 1.25 µs. A zero stays high for 312.5 ns and a one for 625 ns. Under *LEDs*, *Frames* counts complete words. A partial word leaves the previous colour in place. *Supply* shows the average current over a pulse-width modulation (PWM) cycle. The model adds 12 mA per fully lit channel to 2 mA at idle.
+
+## Examples
+
+<Example id="ws2815b-4pin-green" title="Can three bytes light either version?">
+Connect the positive terminal of the 12 V [DC source](part:dc-source) to VDD. Join its negative terminal, VSS and G on the [WeAct Black Pill F411](part:weact-blackpill-f411) to form a common [ground](part:ground). A8 drives DIN directly. Select the green pixel. *Input* shows a 3.30 V high, above the 2.70 V threshold. The word `G ff R 00 B 00` turns green fully on, so *Supply* reads 14 mA.
+
+Stop, change just *Part* to WS2815B-RGBW-4P and start again. The pixel stays dark. *Frames* shows `last 24 bits` but the count stays at zero. Each reset gap arrives before the white byte.
+</Example>
+
+<Example id="ws2815b-4pin-mixed" title="Where does the fourth byte go?">
+Connect an RGBW pixel’s DOUT to an RGB pixel’s DIN. A8 now sends seven bytes, `ff 00 00 40 00 ff 00`. The left pixel keeps `ff 00 00 40`. Its white channel adds a little white to the green, raising the average current to 17 mA. Look for `last 32 bits` and `24 passed on`. The right pixel gets `00 ff 00` and lights red.
+
+Stop and change only LED1 to the RGB version. Predict LED2’s colour before restarting. LED1 now passes on `40 00 ff 00`. LED2 reads `G 40 R 00 B ff`, lights blue with a little green and passes on the final eight bits.
+
+Now set LED1’s *Chip* to *Dead (no output)* and restart. LED2 still has 12 V but receives no frames. The wire between the pixels was its only data path.
+</Example>

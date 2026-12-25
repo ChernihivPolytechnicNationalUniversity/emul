@@ -101,7 +101,7 @@ describe("the canvas painter and the PNG export draw the same diagonal path, and
 
   it("exported, the wire is stroked along the rounded diagonal path", async () => {
     const r = route()
-    await exportPng({ host: {} as Element, theme: "diagonal-export", objects: [], routes: [r], grid: GRID, colorOf: () => "black", symbols: new SymbolRaster(), texts: new TextRaster(), textScale: 1 })
+    await exportPng({ host: {} as Element, live: { parts: {}, lampsOf: () => undefined }, theme: "diagonal-export", objects: [], routes: [r], grid: GRID, colorOf: () => "black", symbols: new SymbolRaster(), texts: new TextRaster(), textScale: 1 })
     const stroked = paths.filter((d) => d.includes("Q"))
     expect.soft(stroked.length, "the wire's path and its casing's").toBeGreaterThanOrEqual(1)
     expectBend(runPath(r.pts, R), at(3, 1), at(1, 1), at(5, 3), R * Math.tan(Math.PI / 8), "the path the painter is given")

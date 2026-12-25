@@ -1,0 +1,97 @@
+---
+title: "LMV358"
+description: "LMV358 in εmul: the low-voltage cousin of the LM358, with the same pinout, a 2.7 V to 5.5 V supply and an output that swings almost to the rails."
+part: opamp-lmv358
+notParts: [diode]
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="opamp-lmv358" />
+
+The LMV358 is a dual [op amp](part:opamp-generic) for low supplies, and εmul models it from the Texas Instruments LMV3xx datasheet. It has the same pinout as the [LM358](part:opamp-lm358) and the datasheet presents it as the low-voltage counterpart: on 3.3 V and 5 V its output reaches almost to the positive supply, where the LM358's stops 1.4 V short. The trade is a supply limited to 5.5 V and inputs that must stay 0.8 V below the positive supply: it is not a rail-to-rail input part like the [MCP6002](part:opamp-mcp6002).
+
+## Pinout
+
+<Pinout id="opamp-lmv358" notes={{
+  "−": "Inverting input, pin 2. With negative feedback the circuit keeps it at the voltage of the + input.",
+  "+": "Non-inverting input, pin 3. Works from 0.2 V below ground up to 0.8 V below V+.",
+  OUT: "Output of this amplifier, pin 1. Its current is limited to 40 mA, sourced or sunk.",
+  "V+": "Positive supply, pin 8. 2.7 V to 5.5 V: more destroys the part. The output reaches almost to it.",
+  "V-": "Negative supply, pin 4. Ground on a single supply. Pins 5 to 7 belong to the second amplifier.",
+}} />
+
+## How it works
+
+An [ideal op amp](part:opamp-generic) multiplies the difference between its inputs by a very large gain, and negative feedback makes the output do whatever keeps that difference near zero, so [resistors](part:resistor) alone set the gain. The generic page derives the gain formulas and the gain-bandwidth limit. A real part adds limits, and the LMV358's are those of a low-voltage design.
+
+Its output stage swings close to both rails, and its input range includes [ground](part:ground). That is what a single 3.3 V or 5 V supply needs: a signal that lives between 0 V and the supply can be amplified without a negative supply. The inputs and the output are not equally generous. The output reaches the top rail to within about 10 mV into 10 kΩ, but stops about 60 mV above V− at the bottom. The inputs reach 0.2 V below V−, but stop 0.8 V below V+. On 5 V the inputs may therefore go from −0.2 V to 4.2 V, while the output goes from about 60 mV to nearly 5 V. A circuit that keeps its inputs in the lower four volts is happy; a follower or a sensor near the top rail is not.
+
+The other limit is the supply. 2.7 V to 5.5 V is the whole range, and 5.5 V is also the absolute maximum. The [LM358](part:opamp-lm358) tolerates 30 V but its output stops 1.4 V below the top rail and its inputs 1.5 V below it; the LMV358 gives up the high voltage to gain the output swing. A circuit moved from an LM358 on 9 V or 12 V to an LMV358 destroys it. For inputs that reach the top rail too, see the [MCP6002](part:opamp-mcp6002).
+
+## In the simulator
+
+εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. The figures are the datasheet's typical values at 25 °C and 5 V:
+
+- **Gain and bandwidth.** Open-loop gain 100 V/mV (100 dB), gain-bandwidth 1 MHz. A circuit with gain 100 is therefore 3 dB down at about 10 kHz.
+- **Slew rate.** 1 V/µs. εmul steps time in 20 µs, so the limit is 20 V a step: it never matters on a supply of 5.5 V or less.
+- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle, and nothing above 25 kHz can be shown. Near the corner frequency the response comes out a few percent low, and a gain-of-10 circuit, whose corner is at 100 kHz, is beyond what the step can follow.
+- **Offset and bias.** 1.7 mV of input offset, as if in series with +. Each input draws 15 nA, flowing out of the pin, and it fades to zero within the top 0.8 V below V+. There is no input resistance between the inputs.
+- **Output swing.** Unloaded, the output reaches V+ and stops 60 mV above V−. A 42 Ω output resistance makes it sag under load: at 5 V, into 2 kΩ to 2.5 V it is about 50 mV below V+ and 110 mV above V−.
+- **Current limit.** The output sources up to 40 mA and sinks up to 40 mA; beyond that it holds that current and its voltage gives way. An output shorted to ground does not break the part.
+- **Input range.** The common-mode range is from 0.2 V below V− to 0.8 V below V+: 4.2 V at a 5 V supply, 2.5 V at 3.3 V. The inspector flags an input outside it, but the output still follows: the datasheet gives no figure for what the output does there. An input more than 0.2 V past either rail is held near that rail through an assumed 1 kΩ and flagged as past the absolute maximum.
+- **Supply.** The part is specified for 2.7 V to 5.5 V, and 5.5 V is also its absolute maximum. Below 2.7 V it loses drive, and below half of that it shows no output. There is no warning zone: 5.5 V is accepted, and 5.6 V destroys the die at once, shorting the supply. A supply wired backwards burns the part through its substrate [diode](part:diode). Each placed amplifier draws 70 µA at 2.7 V and 105 µA at 5 V.
+- **Power.** The package rating is 0.62 W, for the VSSOP-8. Dissipation above it heats the die with a 1 s time constant, and the part is destroyed once the heat passes its rating.
+
+Not modelled: common-mode and supply rejection, noise, input offset current, the differential input limit of ±5.5 V, drift with temperature, heating from an output shorted to V+, phase margin and ringing with capacitive loads, and the supply current of the amplifier you did not place.
+
+### Model and datasheet
+
+| Figure | εmul | Datasheet, LMV358, 5 V, 25 °C |
+| --- | --- | --- |
+| Open-loop gain | 100 V/mV | 100 V/mV typ, 15 min |
+| Input offset | 1.7 mV | 1.7 mV typ, 7 mV max |
+| Input bias | 15 nA out of the pin | 15 nA typ, 250 nA max |
+| Gain-bandwidth | 1 MHz | 1 MHz typ |
+| Slew rate | 1 V/µs | 1 V/µs typ |
+| Input range | −0.2 V to 4.2 V | −0.2 to 4.2 V typ, 0 to 4 V |
+| Below V+, 10 kΩ to 2.5 V | about 10 mV | 10 mV typ, 100 mV max |
+| Below V+, 2 kΩ to 2.5 V | about 50 mV | 40 mV typ, 300 mV max |
+| Above V−, 10 kΩ to 2.5 V | about 70 mV | 65 mV typ, 180 mV max |
+| Above V−, 2 kΩ to 2.5 V | about 110 mV | 120 mV typ, 300 mV max |
+| Output current | 40 mA out, 40 mA in | 40 mA typ both ways |
+| Supply current, one amplifier | 105 µA | 210 µA typ for the pair |
+
+Where they disagree:
+
+- **Input range.** εmul uses the typical figures, −0.2 V to 4.2 V. The datasheet guarantees only 0 V to 4 V at 5 V, and gives the range only at 2.7 V and 5 V; εmul keeps the same 0.8 V margin from V+ at every supply.
+- **Output swing.** One output resistance cannot fit all four swing figures. εmul's 42 Ω puts each within 15 mV of the typical value: a little lower than the datasheet into 2 kΩ at the top, a little higher into 2 kΩ at the bottom.
+- **Absolute input voltage.** The datasheet gives −0.2 V to 5.7 V for either input whatever the supply is. εmul ties it to the supply, 0.2 V past either rail through the assumed 1 kΩ, so at 3.3 V an input above 3.5 V is flagged where the datasheet would allow it.
+- **Gain.** The datasheet guarantees only 15 V/mV into 2 kΩ; εmul uses the typical 100 V/mV.
+- **Supply current.** εmul takes half of the datasheet's 210 µA, one amplifier of the pair.
+- **Other versions.** The datasheet points to an upgraded LMV358A. εmul uses the LMV358 columns, and the −40 °C to 125 °C limits are not modelled.
+
+## Examples
+
+<Example id="opamp-lmv358-rail-output" title="Output reaches the 3.3 V rail; an LM358 stops at 1.9 V">
+This is the single-supply amplifier of the LM358 lessons, now on 3.3 V. G1 puts 0.5 V on +, and R1 (100 kΩ) and R2 (10 kΩ) set a gain of 11, which asks for 5.5 V. The [voltmeter](part:voltmeter) PV2 reads 3.299 V: the output goes to within about a millivolt of V+ and stops, and the inspector shows U1 as saturated. The same circuit with an LM358 reads 1.899 V, 1.4 V under the rail. The LMV358 follows the input up to 0.3 V, where 11 times the input reaches the supply; the LM358 stops at about 0.17 V. This is the reason to choose it on 3.3 V.
+
+$$
+V_{\text{out,max}} \approx V_+ = 3.3\ \text{V} \qquad \text{LM358: } V_+ - 1.4\ \text{V} = 1.9\ \text{V}
+$$
+</Example>
+
+<Example id="opamp-lmv358-output-low" title="Following 20 mV: the output stops 60 mV above ground">
+The output reaches the top rail, but not the bottom. Here the LMV358 is a voltage follower on 5 V: the output is wired to −, so it copies the input. G1 gives only 20 mV, yet PV2 reads 60.0 mV, and the inspector shows U1 saturated low. The output cannot go below 60 mV, so every input under about 60 mV comes out as 60 mV. An LM358 in the same circuit follows to 22.0 mV, since it comes within 5 mV of ground. Into 2 kΩ to 2.5 V the floor rises to about 110 mV. Plan for it when a signal must reach 0 V, such as a sensor that reads from ground.
+</Example>
+
+<Example id="opamp-lmv358-input-top" title="Inputs near the top: 0.8 V below the supply is the limit">
+The follower on 5 V now gets 4.5 V from G1. The common-mode range ends 0.8 V below V+, at 4.2 V, so 4.5 V is outside it: select U1 and the inspector reports both inputs outside the common-mode range, from V− − 200 mV to V+ − 800 mV. The output still follows, and PV2 reads 4.502 V, the input plus the 1.7 mV offset. εmul does not turn the amplifier off there, because the datasheet gives no figure for what the output does above 4.2 V: it only guarantees the common-mode rejection up to 4 V. A real part may be less accurate; treat the flag as a warning. An LM358 on 5 V gives 3.60 V here.
+</Example>
+
+<Example id="opamp-lmv358-over-voltage" title="A 9 V supply destroys it: the limit is 5.5 V">
+The LM358 circuit again, with the supply raised to 9 V as an LM358 would happily allow. The LMV358 is rated for 5.5 V at most, which is also the highest supply it is recommended for, so there is no warning zone as on the [MCP6002](part:opamp-mcp6002). At 9 V it fails at once and shorts the supply, and PV2 reads 0 V. The supply here has 10 Ω of output resistance, so it survives and delivers 0.9 A into the shorted die. At 5.5 V the same circuit works, and at 5.6 V it is destroyed. Check the supply before swapping an LM358 for an LMV358: anything above 5.5 V, such as a 9 V or 12 V rail, needs the LM358.
+</Example>

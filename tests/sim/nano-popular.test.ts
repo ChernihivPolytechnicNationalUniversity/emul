@@ -10,7 +10,7 @@
  *   LiquidCrystal_I2C HelloWorld (johnrickman 1.1.3), Adafruit_NeoPixel simple (1.15.5),
  *   Adafruit_SSD1306 ssd1306_128x64_i2c (2.5.17), Keypad HelloKeypad (3.1.1) — the libraries'
  *     own examples
- *   ShftOut11 (docs.arduino.cc guide to shiftOut), the KY-040 sketch of lastminuteengineers.com
+ *   ShftOut11 (docs.arduino.cc guide to shiftOut), our own KY-040 sketch (firmware/arduino/examples/encoder)
  */
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -457,15 +457,10 @@ describe("ShftOut11 (docs.arduino.cc): a 74HC595 counting on eight LEDs", () => 
   })
 })
 
-describe("KY-040 rotary encoder (lastminuteengineers.com): CLK D2, DT D3, SW D4", () => {
-  // Turned clockwise a KY-040's CLK falls first and DT follows a quarter cycle later (Wokwi's
-  // KY-040 docs, components101), so CLK also rises first, with DT still low. The tutorial's sketch
-  // reads only CLK's rising edge and calls DT ≠ CLK counterclockwise — against its own theory
-  // section (B ≠ A is clockwise, which holds on the falling edge). On the real module it counts
-  // a clockwise turn down, as here.
-  it("counts a clockwise turn as CCW, as the published sketch does on a real module, and the button", () => {
+describe("KY-040 rotary encoder (firmware/arduino/examples/encoder): CLK D2, DT D3, SW D4", () => {
+  it("counts up clockwise and down counterclockwise, reading DT as CLK falls, and sees the button", () => {
     let ky!: PlacedObject
-    const t = nanoBench("rotary-encoder", (b) => {
+    const t = nanoBench("encoder", (b) => {
       ky = b.place("ky-040", 16, 4)
       to(b, "D2", ky, "CLK")
       to(b, "D3", ky, "DT")
@@ -483,11 +478,11 @@ describe("KY-040 rotary encoder (lastminuteengineers.com): CLK D2, DT D3, SW D4"
     t.set(ky, "PUSH", { pressed: false })
     t.run(0.1)
     expect(t.lines().filter(Boolean)).toEqual([
-      "Direction: CCW | Counter: -1",
-      "Direction: CCW | Counter: -2",
-      "Direction: CCW | Counter: -3",
-      "Direction: CW | Counter: -2",
-      "Direction: CW | Counter: -1",
+      "Direction: CW | Counter: 1",
+      "Direction: CW | Counter: 2",
+      "Direction: CW | Counter: 3",
+      "Direction: CCW | Counter: 2",
+      "Direction: CCW | Counter: 1",
       "Button pressed!",
     ])
   })

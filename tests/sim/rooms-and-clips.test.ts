@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import * as Y from "yjs"
-import { formatOf, guestRoom, hostRoom, join as joinRoom, newerPeers, newerThanThis, olderPeers, onNewerFormat, pushTo, readRoom, reloadForNewer, ROOM_FORMAT, ROOM_VERSION, roomOf, shelfName, split, type NewerSeen, type Room } from "@/collab/elements"
+import { join as joinRoom, newerPeers, olderPeers, onNewerFormat, reloadForNewer, ROOM_FORMAT, ROOM_VERSION, shelfName, type NewerSeen } from "@/collab/elements"
+import { cellsIn, drawn as drawnRoom, formatOf, lookAt, newerThanThis, pushTo, roomOf, type Room } from "@/collab/room"
 import { readProjectFile } from "@/project/project-store"
 import { GRID, objectPins } from "@/schematic/geometry"
 import { legacyUpgraded, SCHEMATIC_VERSION, SEGMENTS_VERSION } from "@/schematic/migrate"
@@ -12,9 +13,15 @@ import { inNormalForm, withSegments } from "@/schematic/wire-edits"
 import { normalFormViolations } from "../lib/wire-reference"
 import type { WireSegment } from "@/schematic/wires/segment"
 import { pinPartition } from "../lib/pin-partition"
+import { releasedCode, type SchematicCode } from "../lib/released/code"
 
 const OLD = join(import.meta.dirname, "..", "data", "emul-1.42.0")
 const LATTICE_FORMAT = 3
+
+let released: SchematicCode
+beforeAll(async () => {
+  released = await releasedCode()
+})
 
 async function rawOld(file: string): Promise<LegacySchematic> {
   const { Zstd } = await import("@hpcc-js/wasm-zstd")
@@ -31,6 +38,21 @@ async function opened(file: string) {
 const placements = (doc: Pick<Schematic, "objects">) => doc.objects.map((o) => [o.id, o.x, o.y, o.rotation ?? 0]).sort()
 const drawn = (wires: readonly WireSegment[]) => wires.map((s) => [s.a.x, s.a.y, s.b.x, s.b.y].join(",")).sort()
 
+
+function guestRoom(room: Room) {
+  const seen = lookAt(room)
+  if (seen.is === "new") return null
+  if (seen.is === "current") return { doc: drawnRoom(cellsIn(room)), notes: [], rewired: [], setOut: [] }
+  pushTo(room, seen.doc)
+  return seen
+}
+
+function hostRoom(room: Room, doc: Schematic) {
+  const entered = guestRoom(room)
+  if (!entered) pushTo(room, doc)
+  return entered
+}
+
 function emptyRoom(): Room {
   const ydoc = new Y.Doc()
   return roomOf(ydoc, ydoc.getMap<string>("meta"))
@@ -39,7 +61,7 @@ function emptyRoom(): Room {
 function roomAnOlderTabFilled(doc: LegacySchematic, stamp?: string): Room {
   const room = emptyRoom()
   const legacy = room.ydoc.getMap<string>(shelfName(LATTICE_FORMAT))
-  for (const [k, v] of split(doc as unknown as Schematic)) legacy.set(k, v)
+  for (const [k, v] of released.split(doc as unknown as Schematic)) legacy.set(k, v)
   if (stamp) room.meta.set(ROOM_VERSION, stamp)
   return room
 }
@@ -61,9 +83,9 @@ describe("a live room keeps a shelf per format, so a tab of an older εmul never
     expect.soft(placements(entered.doc), "the file's placements").toEqual(placements(file.doc))
     expect.soft(drawn(entered.doc.wires), "the file's wires").toEqual(drawn(file.doc.wires))
     expect.soft(formatOf(room), "the room's format").toBe(SCHEMATIC_VERSION)
-    expect.soft(drawn(joinRoom(new Map(room.elements.entries())).wires), "written to this version's shelf").toEqual(drawn(file.doc.wires))
+    expect.soft(drawn(joinRoom(cellsIn(room)).wires), "written to this version's shelf").toEqual(drawn(file.doc.wires))
     expect.soft(legacyShelf(room), "the old shelf untouched").toEqual(before)
-    const again = readRoom(room)
+    const again = guestRoom(room)!
     expect.soft(again.notes, "read again: nothing to say").toEqual([])
     expect.soft(placements(again.doc), "nor anything moved").toEqual(placements(file.doc))
   })
@@ -72,7 +94,7 @@ describe("a live room keeps a shelf per format, so a tab of an older εmul never
     const saved = JSON.parse(readFileSync(join(import.meta.dirname, "..", "data", "before-the-dc-jack", "uno-jack-wired.json"), "utf8")) as Schematic
     const room = emptyRoom()
     const shelf = room.ydoc.getMap<string>(shelfName(SEGMENTS_VERSION))
-    for (const [k, v] of split(saved)) shelf.set(k, v)
+    for (const [k, v] of released.split(saved)) shelf.set(k, v)
     room.meta.set(ROOM_FORMAT, String(SEGMENTS_VERSION))
     const entered = guestRoom(room)!
     const uno = entered.doc.objects.find((o) => o.def === "arduino-uno")!
@@ -240,8 +262,8 @@ describe("found by phase 3's reviews", () => {
     expect.soft(guestRoom(room)!.doc.objects.length, "the first entry upgrades the old shelf").toBeGreaterThan(0)
     pushTo(room, { objects: [], wires: [], parts: {} })
     room.ydoc.getMap<string>(shelfName(LATTICE_FORMAT)).set("o:old-tab-edit", JSON.stringify({ id: "old-tab-edit", def: "resistor", x: 0, y: 0, z: 99 }))
-    expect.soft(readRoom(room).doc.objects, "emptied on purpose, it stays empty").toEqual([])
-    expect.soft(hostRoom(room, { objects: [], wires: [], parts: {} }), "a host finds nothing to take back").toBeNull()
+    expect.soft(guestRoom(room)!.doc.objects, "emptied on purpose, it stays empty").toEqual([])
+    expect.soft(hostRoom(room, { objects: [], wires: [], parts: {} })?.doc.objects, "a host finds it empty").toEqual([])
   })
 
   it("two tabs splitting one wire at once end up with one normal drawing, the same in both (findings 3.R4)", () => {
@@ -256,10 +278,10 @@ describe("found by phase 3's reviews", () => {
     pushTo(right, branch("b", 7))
     Y.applyUpdate(left.ydoc, Y.encodeStateAsUpdate(right.ydoc))
     Y.applyUpdate(right.ydoc, Y.encodeStateAsUpdate(left.ydoc))
-    const merged = joinRoom(new Map(left.elements.entries()))
+    const merged = joinRoom(cellsIn(left))
     expect.soft(normalFormViolations(merged.wires, []).length, "the raw merge overlaps itself").toBeGreaterThan(0)
     const fromLeft = inNormalForm(merged)
-    const fromRight = inNormalForm(joinRoom(new Map(right.elements.entries())))
+    const fromRight = inNormalForm(joinRoom(cellsIn(right)))
     expect.soft(normalFormViolations(fromLeft.wires, []), "normal").toEqual([])
     expect.soft(fromRight.wires, "the same drawing, ids and all, in both tabs").toEqual(fromLeft.wires)
     expect.soft(inNormalForm(fromLeft), "and already normal stays as it is").toBe(fromLeft)
@@ -286,12 +308,12 @@ describe("found by phase 3's reviews", () => {
     expect.soft(fromRight.objects.map((o) => o.id), "the parts in one order").toEqual(fromLeft.objects.map((o) => o.id))
     expect.soft(fromRight.wires, "the same segments under the same ids").toEqual(fromLeft.wires)
     Y.applyUpdate(left.ydoc, Y.encodeStateAsUpdate(right.ydoc))
-    expect.soft([...left.elements.keys()].filter((k) => k.startsWith("w:")).length, "each segment once on the shelf").toBe(fromLeft.wires.length)
+    expect.soft([...cellsIn(left).keys()].filter((k) => k.startsWith("w:")).length, "each segment once on the shelf").toBe(fromLeft.wires.length)
   })
 
   it("a room keeps a part's firmware, project, debugger settings and part state, and the wires in their order, through the shelf (findings 3.R12, 3.L13)", () => {
     const doc: Schematic = {
-      objects: [{ id: "U1", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1", firmware: "app.elf", firmwareData: "AAAA", firmwareBuild: "debug" }, project: { files: [] } as never, debug: { breakpoints: [] } as never }],
+      objects: [{ id: "U1", def: "nucleo-f429zi", x: 0, y: 0, props: { ref: "U1", firmware: "app.elf", firmwareData: "AAAA", firmwareBuild: "debug" }, project: [{ path: "Core/Src/main.c", content: "int main(void) {}" }], debug: { breakpoints: [] } as never }],
       wires: [
         { id: "w", a: { x: 0, y: 0 }, b: { x: GRID, y: 0 }, color: "red" },
         { id: "a", a: { x: 0, y: 2 * GRID }, b: { x: GRID, y: 2 * GRID } },
@@ -300,6 +322,6 @@ describe("found by phase 3's reviews", () => {
     }
     const room = emptyRoom()
     pushTo(room, doc)
-    expect.soft(joinRoom(new Map(room.elements.entries())), "the document as it went").toEqual(doc)
+    expect.soft(joinRoom(cellsIn(room)), "the document as it went").toEqual(doc)
   })
 })

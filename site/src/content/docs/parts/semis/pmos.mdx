@@ -1,0 +1,104 @@
+---
+title: "P-channel MOSFET"
+description: "P-channel MOSFET in εmul: a voltage-controlled switch for the positive side, turned on by pulling the gate below the source, with a body diode and the limits that break it."
+part: pmos
+notParts: [switch, battery]
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pmos" />
+
+In εmul the P-channel MOSFET is a voltage-controlled [switch](part:switch) for the positive side of a circuit: it conducts when the gate is pulled below the source, the gate itself takes no current, and a body [diode](part:diode) sits across the channel. You set the threshold, the on-resistance and the ratings in the inspector.
+
+## Pinout
+
+<Pinout id="pmos" notes={{
+  G: "Gate. Pulled below S by more than the threshold, it opens the channel; no current, no capacitance.",
+  S: "Source, drawn at the top: the reference for the gate voltage, normally on the positive supply.",
+  D: "Drain, drawn at the bottom, where the load hangs. The body diode points from D to S.",
+}} />
+
+## How it works
+
+A MOSFET has a channel between drain and source that the gate controls through an electric field, not through a current. In a P-channel part every polarity of the [N-channel MOSFET](part:nmos) is reversed. The channel opens when the source is higher than the gate by more than the threshold: $V_{SG} > |V_{GS(th)}|$. The overdrive is $V_{ov} = V_{SG} - |V_{GS(th)}|$, and the current flows from source to drain. Below the threshold the part is off. Above it, with a small $V_{SD}$ the channel behaves like a [resistor](part:resistor) whose value falls as $V_{ov}$ grows. With a larger $V_{SD}$ the current is set by the gate alone: the part acts as a current source. A switch wants the first region, with the gate far below the source, so that the part loses little voltage and wastes little power.
+
+With the voltages taken as magnitudes, the square-law model gives (ignoring $\lambda$, which comes below):
+
+$$
+I_D = k\left(2 V_{ov} V_{SD} - V_{SD}^2\right) \quad (V_{SD} < V_{ov}), \qquad I_D = k V_{ov}^2 \quad (V_{SD} \ge V_{ov})
+$$
+
+For small $V_{SD}$ this reduces to a resistance:
+
+$$
+R_{DS(on)} \approx \frac{1}{2k\,(V_{SG} - |V_{GS(th)}|)}
+$$
+
+### P-channel: polarities and the high-side switch
+
+A P-channel part turns on when the gate is negative relative to the source, so with the source on a 12 V rail the gate must go below 12 V, and the lower it goes the harder the part turns on. The usual use is the high-side switch: the source goes to the positive supply, the drain feeds the load, the load returns to [ground](part:ground), and a gate at the supply voltage is off while a gate pulled to ground is on. The gate drive is therefore inverted compared with the low-side switch, and it has to reach the source voltage to switch the part fully off. The bipolar relative is the [PNP transistor](part:pnp); the [NPN transistor](part:npn) goes with the N-channel part.
+
+## In the simulator
+
+The part is generic: no single product sets its numbers, they come from the inspector. The defaults are labelled IRF9540N and are a threshold of 3.7 V, 117 mΩ at $V_{GS}$ = −10 V, 23 A, 100 V, 140 W and an avalanche energy of 430 mJ. The listed datasheet, Infineon PD-94790A, gives the same maximum $R_{DS(on)}$, drain current, breakdown voltage, dissipation and avalanche energy; for the threshold it gives only a range, −2.0 to −4.0 V, and 3.7 V lies inside it.
+
+- **Channel.** A level-1 square-law model with channel-length modulation $\lambda = 0.01\ \text{V}^{-1}$, which makes the current in saturation rise slightly with $V_{SD}$. It has no subthreshold current: at or below the threshold the current is exactly zero.
+- **Transconductance.** εmul computes $k$ from the inspector's values so that the on-resistance at $|V_{GS}|$ = 10 V comes out as the one you typed:
+
+$$
+k = \frac{1}{2\,R_{DS(on)}\,(10\ \text{V} - |V_{GS(th)}|)}
+$$
+
+With the defaults $k$ is about 0.678 A/V². At 12 V from source to gate the channel measures 89 mΩ, at 5 V it measures 0.57 Ω, and at 3.7 V or less it is off.
+- **Either way round.** If the drain goes above the source, εmul swaps the roles of the two, so the channel conducts in reverse as well when the gate is far enough below the higher end.
+- **Gate.** The gate takes no current and has no capacitance. An unconnected gate sits at 0 V, and with the source on a 12 V rail that is 12 V below the source: the part is on. Gate charge and switching times are not modelled, and nor is the rise of $R_{DS(on)}$ with temperature.
+- **Body diode.** A [diode](part:diode) from drain to source with a 0.8 V forward setting sits across the channel. It carries current whenever the drain goes above the source and the gate is off. It breaks down at 1.2 times *Max Vds*.
+- **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *Avalanche energy, single pulse (EAS)* empty it gets *Max dissipation* for 1 ms.
+- **Not checked.** The gate-source voltage is not limited: with the source on 12 V, a gate at −20 V, 32 V below it, did not damage the part in the model. The datasheet limit is ±20 V.
+
+### Model and datasheets
+
+The datasheet listed for the part is the Infineon IRF9540NPbF, a TO-220 power part. The table sets it against εmul with the default inspector values. The currents at the lower gate voltages are for $V_{DS}$ = −25 V. The datasheet values are read off the log scale of Fig. 3 at 25 °C, so they are approximate; the εmul values follow from the model with an ideal source, e.g. $0.678 \cdot 1.3^2 \cdot (1 + 0.01 \cdot 25) = 1.43$ A.
+
+| Quantity | IRF9540N datasheet | εmul |
+| --- | --- | --- |
+| $R_{DS(on)}$, $V_{GS}$ = −10 V | max 0.117 Ω at 11 A | 0.117 Ω; 0.13 Ω at 10.6 A |
+| Threshold | −2.0 to −4.0 V | 3.7 V, one value |
+| $I_D$ at $V_{GS}$ = −5 V | about 4 A | 1.43 A |
+| $I_D$ at $V_{GS}$ = −4 V | about 0.4 A | 0.076 A |
+| Body diode drop | max 1.6 V at 11 A | 0.8 V setting |
+| Gate leakage, capacitance | ±100 nA max, 1300 pF | none |
+
+Where they disagree:
+
+- **Gate voltages below 10 V.** The model fixes $R_{DS(on)}$ at 10 V and uses a single threshold of 3.7 V, which is near the top of the datasheet's range. A simulated IRF9540N on a 5 V gate passes about a third of the current the datasheet curve shows, and at 4 V about a fifth of it. Do not size a real design for a low gate voltage from the simulator: use the datasheet curve.
+- **Channel at high current.** The 117 mΩ is the small-signal value. At 10.6 A the model drops 1.38 V across the part, which is 0.13 Ω, and the datasheet's maximum is 0.117 Ω at 11 A.
+- **Body diode.** The model has a fixed 0.8 V setting, and the datasheet allows up to 1.6 V at 11 A.
+- **Threshold spread.** A real part has a threshold anywhere in a range, and the model has the single value you type.
+- **Gate rating.** The datasheet limits $V_{GS}$ to ±20 V continuous. εmul does not.
+
+## Examples
+
+<Example id="pmos-high-side-switch" title="Switching a 12 V load on the high side">
+A 12 V rail feeds the source, and the drain feeds a 560 Ω resistor and a red [LED](part:led) in series down to ground. The box at the left is a [logic state](part:logic-state) set to 12 V and showing 0: the gate sits 12 V below the source, 8.3 V more than the 3.7 V threshold needs, so the channel is open and the LED lights at 18 mA. Click the box to make it 1 and the gate rises to the source voltage: the part turns off and the LED goes out. The card of Q1 shows how little it wastes: it drops only 1.6 mV, the current times a channel of about 89 mΩ, and takes 29 µW. Compare the [N-channel low-side switch](part:nmos): there the load hangs from the supply and a high gate turns it on; here the load sits on ground and a low gate does.
+
+$$
+R_{DS(on)} \approx \frac{1}{2 \cdot 0.678\ \text{A/V}^2 \cdot (12\ \text{V} - 3.7\ \text{V})} \approx 89\ \text{m}\Omega
+$$
+</Example>
+
+<Example id="pmos-logic-cannot-turn-off" title="A logic high of 3.3 V cannot turn it off">
+Two identical high-side switches on a 12 V rail, both with their logic box set to 1. The left box is a 12 V signal and the right one is 3.3 V; the [voltmeter](part:voltmeter) on each gate shows 12.000 V and 3.300 V. On the left the gate is at the source voltage, $V_{SG}$ is 0, and the LED is dark. A 3.3 V signal is a perfectly good logic high, and the LED on the right is lit at 18 mA all the same. The gate is only 3.3 V above ground, which is still 8.7 V below the 12 V source, 5 V beyond the threshold, and the channel is almost as open as with the gate at 0 V: Q2 drops only 2.65 mV. To turn this part off the gate has to rise above 12 − 3.7 = 8.3 V. The usual remedy is a level shifter: a pull-up resistor from the gate to 12 V and an [N-channel part](part:nmos) from the gate to ground, driven by the 3.3 V signal. It is not drawn here. It inverts the signal, so a 1 turns the load on.
+
+$$
+V_{SG} = 12\ \text{V} - 3.3\ \text{V} = 8.7\ \text{V} \;>\; |V_{GS(th)}| = 3.7\ \text{V} \;\Rightarrow\; \text{still on}
+$$
+</Example>
+
+<Example id="pmos-reverse-protection" title="Protecting a load from a reversed battery">
+The part sits in the positive line with the drain on the battery side, the source on the load and the gate on the common return line at the bottom. In the upper circuit the battery (a [DC source](part:dc-source)) is connected the right way round. The gate is about 12 V below the source, so the channel is on. It drops only 32 mV at 363 mA and wastes 12 mW, and the [voltmeter](part:voltmeter) on the load reads 11.964 V. In the lower circuit the battery is turned round, so its + is on the return line. The body diode is blocked, because it points from the drain to the source and the drain is now the negative side. The gate is not below the source, so the channel is off too: the voltmeter reads a few nanovolts, which is nothing, and no current flows. A plain [diode](part:diode) in series would also block it, but it would drop its forward voltage all the time, where the MOSFET drops under 0.1 V.
+</Example>

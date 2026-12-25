@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "oled-ssd1306-i2c",
+  "weact-blackpill-f411"
+ ]
+}

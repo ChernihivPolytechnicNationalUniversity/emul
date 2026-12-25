@@ -1,0 +1,16 @@
+---
+title: "七段数码管"
+description: "比较 Kingbright 单位数码管的公共端接法和点亮各段所需的电平，选择适合电路的共阴极或共阳极型号。"
+family: seven-segment
+---
+
+import Family from "~/components/Family.astro"
+
+要显示 **1**，只需点亮右侧的 **b** 段和 **c** 段。两种数码管的这两个段引脚位置相同，电流方向却相反。
+
+- [SC56-11 共阴极数码管](part:seven-segment-cc)的 COM [接地](part:ground)。给 **b** 和 **c** 各串联一个[电阻](part:resistor)，再分别接高电平。
+- [SA56-11 共阳极数码管](part:seven-segment-ca)的 COM 接电源正极。给 **b** 和 **c** 各串联一个电阻，再分别接低电平。
+
+如果手头已有数码管，可以按外壳上的型号来选。两种型号的第 3 脚和第 8 脚都在内部连到同一个公共端 COM。
+
+<Family id="seven-segment" />

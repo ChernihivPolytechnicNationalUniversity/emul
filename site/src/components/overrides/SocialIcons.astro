@@ -1,0 +1,10 @@
+---
+import Default from "@astrojs/starlight/components/SocialIcons.astro"
+import { appUrl } from "../../app-url"
+import { UI } from "../../i18n"
+import ArrowIcon from "../ArrowIcon.astro"
+
+const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
+---
+<a class="app-link" href={appUrl("/?utm_source=docs&utm_medium=header")} data-track="docs-open-app" data-track-place="header"><ArrowIcon back />{UI[lang].backToApp}</a>
+<Default />

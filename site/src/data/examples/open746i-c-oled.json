@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "oled-ssd1306-i2c",
+  "open746i-c"
+ ]
+}

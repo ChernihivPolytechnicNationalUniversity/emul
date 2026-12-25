@@ -1,0 +1,27 @@
+---
+import { partData } from "../data"
+import { UI } from "../i18n"
+
+const { id } = Astro.props as { id: string }
+const part = partData(id)
+if (!part) throw new Error(`no data for ${id}`)
+const lang = Astro.locals.starlightRoute.lang === "zh-CN" ? "zh-CN" : "en"
+const t = UI[lang]
+const none = part.noDatasheet
+const reason = none && (lang === "en" ? none.none : t.noDatasheet[none.basis as keyof typeof t.noDatasheet])
+---
+<div class="documents" data-part={id}>
+  <p class="documents-title">{t.documents}</p>
+  {reason && <p class="documents-none">{reason}{part.documents.length > 0 && ` ${t.drawnFrom}`}</p>}
+  {part.documents.length > 0 && (
+    <ul>
+      {part.documents.map((d) => (
+        <li>
+          <a href={d.url} target="_blank" rel="noopener" data-track="docs-datasheet" data-track-part={id} data-track-doc={d.id}>{d.maker} {d.id}</a>
+          <span>{t.docKinds[d.kind as keyof typeof t.docKinds] ?? d.kind}{d.rev ? ` · ${d.rev}` : ""}</span>
+          {d.archive && <a class="documents-archive" href={d.archive} target="_blank" rel="noopener" aria-label={`${t.archivedCopy}: ${d.maker} ${d.id}`} data-track="docs-datasheet-archive" data-track-part={id} data-track-doc={d.id}>{t.archivedCopy}</a>}
+        </li>
+      ))}
+    </ul>
+  )}
+</div>

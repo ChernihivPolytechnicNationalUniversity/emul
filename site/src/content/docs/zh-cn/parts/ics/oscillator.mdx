@@ -1,0 +1,59 @@
+---
+title: "有源晶振"
+description: "εmul 中的有源晶振：上电后由 OUT 引脚给裸单片机一个现成时钟，需 HSE 旁路模式；没有供电或没设 HSEBYP 就没有时钟。"
+part: oscillator
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="oscillator" />
+
+有源晶振是一个小小的封装，里面有晶体（或硅谐振器）和驱动电路。接上电源，它就在一个引脚上输出做好的时钟。和裸[晶振](part:crystal)不同，它周围不需要任何元件，单片机只需要接收。在 εmul 中它和晶振一样是个标记：不画波形，只告诉仿真的芯片：振荡输入脚上有一个标注频率的时钟。
+
+## 引脚
+
+<Pinout id="oscillator" notes={{
+  "VCC": "电源，3.3 V。没有电源就没有时钟；超过最大供电电压会损坏。",
+  "GND": "地。接到开发板或芯片的地。",
+  "OUT": "时钟输出。接芯片的 OSC_IN（STM32 的 PH0）。不画波形。",
+}} />
+
+## 工作原理
+
+裸晶振需要芯片自带的放大器才能起振，周围的电容和布线决定起振的好坏。有源晶振把这些都装进封装：谐振器、放大器和输出级都在里面，所以上电几毫秒后，引脚上就是干净的方波。代价是多一个电源引脚，以及几毫安的电流，普通晶振不需要这些。
+
+这时芯片自己的放大器不能再去驱动它。单片机为此有旁路模式：输入脚直接连到时钟通路，片上放大器关闭。STM32 上这是 RCC 时钟控制寄存器的 HSEBYP 位，在 HAL 中用选项 `RCC_HSE_BYPASS` 设置。接晶体则是相反的情形，旁路关闭。两种模式互相排斥，所以固件必须说明板子用的是哪一种。
+
+## 在仿真器中
+
+这个元件有三个引脚和两个设置项：*Frequency*（频率，默认 8 MHz）和 *Max supply voltage*（最大供电电压，默认 4 V）。在模拟电路中只模拟供电：VCC 到 GND 是一个 1 kΩ 负载，3.3 V 时为 3.3 mA。OUT 不驱动求解器能跟踪的任何东西，也不画波形。
+
+- **何时生效。** 当 OUT 接在裸芯片的振荡输入脚时，芯片就把它当作时钟：STM32 上是 OSC_IN（PH0，HSE）或 OSC32_IN（PC14，LSE），AVR（例如 [ATmega328P](part:atmega328p)）上是 XTAL1，PIC 上是 RA7。晶振要接两个引脚，有源晶振只接 OUT。
+- **供电。** 只有 VCC 网络高于 2.0 V 时才有时钟。悬空、接地或低于此值，芯片都看不到时钟。检查一直在进行，所以运行中拿掉电源，时钟就停。
+- **起振。** 零延时：固件一要求，时钟就就绪。模型里晶振需要 2 ms。真实元件上电后也需要时间：SiT8008B 最长 5 ms。
+- **旁路。** 在 STM32 上，只有固件设置了 HSEBYP，有源晶振才驱动 HSE。振荡器已开启而 HSEBYP 未设时，芯片的检查器显示 *No clock*，内容为“HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)”。相反的错误（接了晶体却开旁路）有它自己的提示。
+- **电压上限。** 超过 *Max supply voltage* 时，元件以短路方式损坏。在默认 4 V 的上限下加 5 V，εmul 会报告它已损坏，时钟消失。
+- **开发板。** [Nucleo-F429ZI](part:nucleo-f429zi) 自带一个 8 MHz 时钟用于 HSE 旁路，它的初始程序设置了 `RCC_HSE_BYPASS`。[WeAct Black Pill](part:weact-blackpill-f411) 自带晶体，它的初始程序没有设置旁路。有源晶振是给裸芯片用的。
+
+这个通用元件不对应某一个产品，但数值接近真实的 3.3 V 元件 SiTime SiT8008B：电源绝对最大值 4 V，20 MHz 空载时典型电流 3.8 mA。模型不包含：波形、频率误差和抖动。
+
+## 示例
+
+<Example id="oscillator-bypass-hse" title="8 MHz 有源晶振为裸 STM32F411CE 提供时钟">
+一个裸 [STM32F411CE](part:stm32f411ce) 由 3.3 V [电源](part:supply)供电，通过 1 kΩ [电阻](part:resistor)让 PC13 上的 [LED](part:led) 闪烁。有源晶振 G1 的 VCC 接 3.3 V 电源轨，GND 接[地](part:ground)，OUT 接 PH0，固件设置了 `RCC_HSE_BYPASS`。选中 U1，看检查器：SYSCLK 是 100 MHz，来自 PLL，输入是 HSE 8 MHz，标注为时钟而不是晶体。程序把 8 MHz 除以 8、乘以 200、再除以 2。LED 每秒闪一次。延时还取决于另一处：工程的 HAL 假定 HSE 为 25 MHz，所以程序在设置时钟后修正 `SystemCoreClock` 和系统节拍，否则周期会是 3.1 s。没有起振等待，也不用配负载[电容](part:capacitor)：这个元件就是整个时钟电路。
+
+$$
+f_{\text{SYSCLK}} = 8\ \text{MHz} \cdot \frac{200}{8 \cdot 2} = 100\ \text{MHz}
+$$
+</Example>
+
+<Example id="oscillator-unpowered" title="没有供电的有源晶振没有时钟">
+同样的电路和程序，但有源晶振的 VCC 什么都没接。OUT 接在 PH0 上，固件也要求旁路，但元件没有电，什么也送不到。大约 0.1 s 的模型时间后，程序放弃，停在错误处理函数里。检查器显示 Core 为 stopped，SYSCLK 是内部 HSI 振荡器的 16 MHz，并有 *No clock* 警告：“HSE bypass on: no external clock on OSC_IN”。LED 始终不亮。晶体没有电源引脚，所以这种故障是有源晶振特有的：时钟不起来时，先查元件的 VCC 和 GND，再查芯片的引脚。
+</Example>
+
+<Example id="oscillator-crystal-mode" title="有源晶振接在 OSC_IN 上，固件却是晶体模式">
+有源晶振有供电，接线也对，但固件用 `RCC_HSE_ON`（晶体设置）而不是 `RCC_HSE_BYPASS` 去开启 HSE。程序里只有这一行不同，其余与第一个示例完全相同。芯片始终不报告振荡器就绪，程序留在 16 MHz 内部振荡器上，停在错误处理函数里，LED 不亮。*No clock* 卡片写着：“HSE in crystal mode, but OSC_IN carries an external clock (needs HSEBYP)”。εmul 在这里很严格；真实芯片也许仍能启动，但参考手册要求外部时钟使用 HSEBYP（RM0383 第 6.2.1 节）。接线和固件必须对模式达成一致。
+</Example>

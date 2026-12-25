@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"open746i-c","x":1152,"y":984,"props":{"ref":"U1"}},{"id":"P2","def":"stm32f746ig","x":2208,"y":1104,"mirror":true,"props":{"ref":"DD5"}}],"wires":[],"parts":{},"version":5}

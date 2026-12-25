@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "buzzer-at-1224-twt-5v-2",
+  "diode",
+  "ground",
+  "nmos",
+  "pulse-source",
+  "resistor",
+  "supply"
+ ]
+}

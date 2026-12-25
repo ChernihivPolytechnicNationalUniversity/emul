@@ -9,7 +9,8 @@
  * pulsed by the host. The controller's inputs carry the sheet's VDD + 0.3 V absolute maximum.
  */
 import { OLED_SUPPLY_KEY } from "@/sim/ssd1306"
-import { displaySymbol, type IcSpec } from "../ic-symbol"
+import { boardDef, horizontal, vertical, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
 import { OledIcon } from "../icons"
 import type { ComponentDef, ModelElement } from "../types"
 import { DOCS } from "../datasheets/docs"
@@ -31,17 +32,21 @@ const supply: ModelElement[] = [
   { kind: "R", a: "$vdd", b: "GND", value: 1e9, live: OLED_SUPPLY_KEY, label: "SSD1306 and panel" },
 ]
 
-function i2cModule(id: string, name: string, rows: 64 | 32): ComponentDef {
-  const w = 12
-  const glassH = rows === 64 ? 4.8 : 2.4
-  const h = rows === 64 ? glassH + 3.2 : 6
-  const top: IcSpec["top"] = [
-    "GND",
-    { id: "VCC", note: "3.3–5 V into the board's 3.3 V regulator" },
-    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, note: "I²C clock, 400 kHz maximum; pulled up on the board" },
-    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, note: "I²C data; pulled up on the board" },
-  ]
-  return {
+const glass = [{ type: "screen" as const, id: "GLASS", label: "Display" }]
+const above = (pin: Pick<BoardPin, "id" | "note" | "bus" | "inverted"> & { kind?: BoardPin["kind"] }): BoardPin =>
+  ({ label: pin.id, kind: "digital", ...pin, side: "top", labelAt: "bottom" })
+const ground = above({ id: "GND", kind: "gnd" })
+const power = above({ id: "VCC", kind: "power", note: "3.3–5 V into the board's 3.3 V regulator" })
+const clock = above({ id: "SCL", bus: { protocol: "i2c", role: "scl" }, note: "I²C clock, 400 kHz maximum; pulled up on the board" })
+const data = above({ id: "SDA", bus: { protocol: "i2c", role: "sda" }, note: "I²C data; pulled up on the board" })
+
+const placed = {
+  64: { pins: [ground, power, clock, data], headers: { J1: horizontal(["GND", "VCC", "SCL", "SDA"]) } },
+  32: { pins: [ground, power, clock, data].map((pin): BoardPin => ({ ...pin, side: "left", labelAt: "right" })), headers: { J1: vertical(["SDA", "SCL", "VCC", "GND"]) } },
+}
+
+function i2cModule(id: "oled-ssd1306-i2c" | "oled-ssd1306-i2c-32", name: string, rows: 64 | 32): ComponentDef {
+  return boardDef(moduleLayouts[id], {
     id,
     name,
     description: `128×${rows} I²C OLED display`,
@@ -51,7 +56,8 @@ function i2cModule(id: string, name: string, rows: 64 | 32): ComponentDef {
     prefix: "DS",
     defaults: { address: "0x3C", colour: rows === 64 ? "white" : "white" },
     fields: [{ key: "address", label: "Address", type: "select", options: [{ value: "0x3C", label: "0x3C (as shipped)" }, { value: "0x3D", label: "0x3D (resistor moved)" }] }, COLOUR_FIELD],
-    ...displaySymbol(w, h, { top }, glassH, `SSD1306 · 128×${rows} · I²C · {address}`),
+    ...placed[rows],
+    parts: glass,
     model: [
       ...supply,
       { kind: "GPIO", node: "SDA", vddNode: "$vdd", gndNode: "GND", drive: { ohms: 0.4 / 3e-3 }, clamp: INPUT_CLAMP },
@@ -60,17 +66,13 @@ function i2cModule(id: string, name: string, rows: 64 | 32): ComponentDef {
       { kind: "R", a: "$vdd", b: "SCL", value: 10e3, label: "SCL pull-up" },
     ],
     // info Source (in the datasheet record): "Solomon Systech SSD1306 Rev 1.1; board as vendor manuals and forums describe it (no maker's schematic)"
-  }
+  })
 }
 
 export const oledI2c = i2cModule("oled-ssd1306-i2c", "OLED 0.96\" I²C (SSD1306)", 64)
 export const oledI2c32 = i2cModule("oled-ssd1306-i2c-32", "OLED 0.91\" I²C (SSD1306)", 32)
 
-const SPI_W = 14
-const SPI_GLASS = 4.8
-const SPI_H = SPI_GLASS + 3.2
-
-export const oledSpi: ComponentDef = {
+export const oledSpi: ComponentDef = boardDef(moduleLayouts["oled-ssd1306-spi"], {
   id: "oled-ssd1306-spi",
   name: "OLED 0.96\" SPI (SSD1306)",
   description: "128×64 SPI OLED display",
@@ -80,18 +82,20 @@ export const oledSpi: ComponentDef = {
   prefix: "DS",
   defaults: { colour: "white" },
   fields: [COLOUR_FIELD],
-  ...displaySymbol(SPI_W, SPI_H, { top: [
-    "GND",
-    { id: "VCC", note: "3.3–5 V into the board's 3.3 V regulator" },
-    { id: "D0", bus: { protocol: "spi", role: "sck" }, note: "SCLK" },
-    { id: "D1", bus: { protocol: "spi", role: "mosi" }, note: "SDIN (MOSI)" },
-    { id: "RES", inverted: true, note: "Reset, active low: at least 3 µs" },
-    { id: "DC", bus: { protocol: "spi", role: "dc" }, note: "Data (1) or command (0)" },
-    { id: "CS", bus: { protocol: "spi", role: "cs" }, inverted: true, note: "Chip select, active low" },
-  ] }, SPI_GLASS, "SSD1306 · 128×64 · SPI"),
+  headers: { J1: horizontal(["GND", "VCC", "D0", "D1", "RES", "DC", "CS"]) },
+  parts: glass,
+  pins: [
+    ground,
+    power,
+    above({ id: "D0", bus: { protocol: "spi", role: "sck" }, note: "SCLK" }),
+    above({ id: "D1", bus: { protocol: "spi", role: "mosi" }, note: "SDIN (MOSI)" }),
+    above({ id: "RES", inverted: true, note: "Reset, active low: at least 3 µs" }),
+    above({ id: "DC", bus: { protocol: "spi", role: "dc" }, note: "Data (1) or command (0)" }),
+    above({ id: "CS", bus: { protocol: "spi", role: "cs" }, inverted: true, note: "Chip select, active low" }),
+  ],
   model: [...supply, ...["D0", "D1", "RES", "DC", "CS"].map((node): ModelElement => ({ kind: "GPIO", node, vddNode: "$vdd", gndNode: "GND", clamp: INPUT_CLAMP }))],
   // info Source (in the datasheet record): "Solomon Systech SSD1306 Rev 1.1; board as vendor manuals and forums describe it (no maker's schematic)"
-}
+})
 
 export const oledModules: ComponentDef[] = [oledI2c, oledI2c32, oledSpi]
 

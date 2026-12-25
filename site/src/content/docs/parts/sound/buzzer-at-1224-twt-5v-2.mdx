@@ -1,0 +1,62 @@
+---
+title: "AT-1224-TWT-5V-2-R"
+description: "Drive the AT-1224-TWT-5V-2-R in εmul at 2400, 1200 and 800 Hz. See why the third harmonic makes an 800 Hz square wave louder than a 1200 Hz one."
+part: buzzer-at-1224-twt-5v-2
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="buzzer-at-1224-twt-5v-2" />
+
+The AT-1224-TWT-5V-2-R is a passive magnetic buzzer. Drive it with a square wave and lower the frequency from 2400 Hz to 1200 Hz. The sound gets much quieter. Lower it again to 800 Hz and the sound gets louder. Why?
+
+## Pinout
+
+<Pinout id="buzzer-at-1224-twt-5v-2" notes={{
+  "1": "Start of the coil, marked + on the symbol. Connect it to the positive rail.",
+  "2": "Coil return. Connect it to the drain of Q1 in the circuits below.",
+}} />
+
+## How it works
+
+Each pulse of current through the coil creates a magnetic field that pulls on a diaphragm. As the current falls, the diaphragm springs back. This motion pushes air and makes sound. Steady DC produces a click when you connect it, then the diaphragm settles and the coil keeps heating.
+
+The diaphragm vibrates most strongly near its **resonant frequency**, around 2400 Hz. A square wave can excite this resonance in more than one way. An ideal square wave with equal high and low times contains its fundamental frequency $f$ and odd harmonics at $3f$, $5f$ and so on. Even when the pulses arrive slowly, one of those harmonics can be close to resonance.
+
+## In the simulator
+
+εmul models the coil as a [resistor](part:resistor) in series with an [inductor](part:inductor). The coil current drives the model of the diaphragm. Select BZ1 while the circuit runs and open **Sound** under **Properties**.
+
+- *Tone* estimates how often the coil current repeats. The reading can vary slightly around the pulse frequency.
+- *Level at 10 cm* gives the A-weighted sound pressure level in free air. It includes the contributions of the harmonics.
+- *Coil voltage* estimates the drive from recent peaks in voltage and current. It can read a little below the rail voltage.
+
+### Model and datasheet
+
+| Property | εmul | PUI Audio rev. C |
+| --- | --- | --- |
+| Coil resistance | 47 Ω | 47 ± 7 Ω |
+| Coil inductance | 2.48 mH | Unspecified |
+| Main resonance | 2422.5 Hz | 2400 ± 500 Hz |
+| Rated drive | 5 V, 2400 Hz | 5 V, 2400 Hz |
+
+Page 1 gives an operating range of 3–7 V for the pulse amplitude. PUI specifies at least 87 dB(A) at 10 cm and a maximum current draw of 40 mA with a 5 V square wave at 2400 Hz. The test circuit uses an [NPN transistor](part:npn) and a [diode](part:diode) across the coil.
+
+The typical response curve on page 2 uses dB. εmul takes 95.3 dB **without weighting** at 2400 Hz as its calibration point. With the [N-channel MOSFET](part:nmos) circuit below and a 5 V rail at 2400 Hz, the inspector reads about 96.5 dB(A) after A-weighting. The rail supplies about 40 mA on average, while the peak coil current exceeds 100 mA. The examples use a 3.3 V rail to keep the average supply current below 40 mA at all three frequencies.
+
+## Examples
+
+<Example id="buzzer-at-1224-twt-5v-2-resonance" title="Drive the buzzer near resonance">
+Set [pulse source](part:pulse-source) G1 to 0–5 V, 2400 Hz and 50% duty. The pulses reach the gate of Q1 through the 100 Ω resistor. When Q1 conducts, trace the current from the 3.3 V [power rail](part:supply) through BZ1 and Q1 to [ground](part:ground). When Q1 turns off, diode D1 gives the current a path back to the top of the coil. Its cathode K faces the positive rail. The fundamental is close to resonance, so the inspector shows about 93 dB(A).
+</Example>
+
+<Example id="buzzer-at-1224-twt-5v-2-half" title="Halve the pulse frequency to 1200 Hz">
+Change only the frequency of G1 to 1200 Hz. Watch *Coil voltage* and *Level at 10 cm* on BZ1. The voltage stays around 3.2 V, yet the sound level falls by about 20 dB. At this pulse rate, 2400 Hz is the second harmonic. An ideal square wave at 50% duty has no second harmonic, and the coil current in this circuit has only a small one. The third harmonic is stronger, but at 3600 Hz it misses the main resonance.
+</Example>
+
+<Example id="buzzer-at-1224-twt-5v-2-third" title="Reach 2400 Hz with the third harmonic">
+Lower G1 to 800 Hz. *Tone* now reads 800 Hz because the current repeats 800 times a second. The strongest frequency in the sound is 2400 Hz. The third harmonic of the square wave puts energy close to the main resonance, since $3 \times 800\ \text{Hz} = 2400\ \text{Hz}$. The level rises to about 84 dB(A), roughly 11 dB above the 1200 Hz example, with the same voltage and duty cycle.
+</Example>

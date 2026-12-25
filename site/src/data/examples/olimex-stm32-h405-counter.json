@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "oled-ssd1306-i2c",
+  "olimex-stm32-h405"
+ ]
+}

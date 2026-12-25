@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState } from "@/schematic/types"
 import { LogicStore } from "@/components/logic/logic-store"
+import { Engine } from "@/sim/engine"
 import { SimLoop } from "@/sim/loop"
-import { HCSR04, HCSR04_AIR, HCSR04_TARGET, HcSr04, SONARS, usPerCm, type HcSr04Snapshot } from "@/sim/hcsr04"
+import { HCSR04, HCSR04_AIR, HCSR04_TARGET, HcSr04, SONARS, hcSr04EchoWidth, usPerCm, type HcSr04Snapshot } from "@/sim/hcsr04"
 import { UartReceiver, encodeFrame, uartFormat } from "@/sim/uart-frame"
 
 function powered(vcc = 5) {
@@ -147,6 +148,43 @@ function bench(target: PartState, trig = "12 us") {
   return { loop, sensor, doc, run, pulses }
 }
 
+describe.each(["fixed", "adaptive"] as const)("the ECHO pin's voltage in %s timing", (mode) => {
+  it.each([5, 20, 50])("rises and falls at the echo's own times, the bench called every %i ms", (callEveryMs) => {
+    const { doc, place, wire } = builder(GRID)
+    const vcc = place("dc-source", 0, 0, { value: "5 V", rint: "0.1 Ω", imax: "1 A" })
+    const sensor = place("hc-sr04", 14, 0)
+    const gnd = place("ground", 4, 20)
+    const pulse = place("pulse-source", 8, 12, { high: "5 V", low: "0 V", freq: "20 Hz", width: "20 us", rint: "25 Ω" })
+    const r = place("resistor", 60, 10, { value: "10 kΩ", power: "0.25" })
+    const c = place("capacitor", 70, 10, { value: "1 µF", vmax: "16 V" })
+    wire(vcc, "+", sensor, "VCC")
+    wire(vcc, "-", gnd, "GND")
+    wire(sensor, "GND", gnd, "GND")
+    wire(pulse, "+", sensor, "TRIG")
+    wire(pulse, "-", gnd, "GND")
+    wire(sensor, "ECHO", r, "1")
+    wire(r, "2", c, "1")
+    wire(c, "2", gnd, "GND")
+    const loop = new SimLoop()
+    loop.setTiming({ mode, precision: 1 })
+    loop.setDoc(doc)
+    loop.setParts(doc.parts)
+    loop.setRunning(true)
+    loop.advance(0)
+    let peak = 0
+    const step = Engine.prototype.step
+    const watched = vi.spyOn(Engine.prototype, "step").mockImplementation(function (this: Engine, ...args) {
+      const took = step.apply(this, args)
+      peak = Math.max(peak, this.v[this.net.pinNet.get(pinKey(c.id, "1"))!])
+      return took
+    })
+    for (let ms = callEveryMs; ms <= 200; ms += callEveryMs) loop.advance(ms)
+    watched.mockRestore()
+    const width = hcSr04EchoWidth({ cm: 100, present: true })
+    expect(peak, "what the echo charges 10 kΩ and 1 µF to").toBeNear(4.99 * (1 - Math.exp(-width / 10e-3)), 0.04)
+  })
+})
+
 describe("HC-SR04 on the bench", () => {
   it("answers each trigger with an ECHO as wide as the distance", () => {
     const b = bench({ value: 50 })
@@ -277,5 +315,74 @@ describe("HC-SR04 variants", () => {
     s.tick(0.1)
     s.tick(0.2)
     expect(bytesOn(s.out.splice(0))).toEqual([0xff, 0x01, 0xf4, 0xf4, 0xff, 0x01, 0xf4, 0xf4])
+  })
+})
+
+const PING_TRIGGER_HZ = 10
+const PING_SECONDS = 0.55
+const PINGS = Math.floor(PING_TRIGGER_HZ * PING_SECONDS)
+
+type Host = "1 kΩ" | "10 kΩ" | "a diode and a pull-down"
+
+function pingBench(host: Host, mode: "fixed" | "adaptive", triggerUs = 20) {
+  const { doc, place, wire } = builder(GRID)
+  const vcc = place("dc-source", 0, 0, { value: "5 V", rint: "0.1 Ω", imax: "1 A" })
+  const ping = place("parallax-ping", 14, 0)
+  const gnd = place("ground", 4, 30)
+  const pulse = place("pulse-source", 40, 20, { high: "5 V", low: "0 V", freq: `${PING_TRIGGER_HZ} Hz`, width: `${triggerUs} us`, rint: "1 Ω" })
+  wire(vcc, "+", ping, "VCC")
+  wire(vcc, "-", gnd, "GND")
+  wire(ping, "GND", gnd, "GND")
+  wire(pulse, "-", gnd, "GND")
+  if (host === "a diode and a pull-down") {
+    const diode = place("diode", 40, 10, { value: "1N4148" })
+    const down = place("resistor", 60, 34, { value: "10 kΩ", power: "0.25" })
+    wire(pulse, "+", diode, "1")
+    wire(diode, "2", ping, "SIG")
+    wire(down, "1", ping, "SIG")
+    wire(down, "2", gnd, "GND")
+  } else {
+    const series = place("resistor", 40, 10, { value: host, power: "0.25" })
+    wire(pulse, "+", series, "1")
+    wire(series, "2", ping, "SIG")
+  }
+  const loop = new SimLoop()
+  loop.setTiming({ mode, precision: 1 })
+  loop.setDoc(doc)
+  loop.setParts(doc.parts)
+  loop.setProbes([{ id: "sig", a: pinKey(ping.id, "SIG"), b: null }])
+  loop.setLogic(true)
+  loop.setRunning(true)
+  loop.advance(0)
+  const store = new LogicStore()
+  for (let ms = 10; ms <= PING_SECONDS * 1000; ms += 10) {
+    loop.advance(ms)
+    const s = loop.snapshot()!
+    if (s.logic) store.push(s.logic, s.traceProbes)
+  }
+  const e = store.edges("sig")!
+  const highs: number[] = []
+  for (let i = 0; i + 1 < e.count; i++) if (e.levels[i] && !e.levels[i + 1]) highs.push((e.times[i + 1] - e.times[i]) * 1e6)
+  return { sensor: loop.snapshot()!.digital[ping.id] as HcSr04Snapshot, highs }
+}
+
+describe("PING))) answers every trigger on its one line", () => {
+  for (const mode of ["fixed", "adaptive"] as const)
+    it.each(["1 kΩ", "10 kΩ", "a diode and a pull-down"] as const)(`${mode} timing, the host behind %s`, (host) => {
+      const { sensor, highs } = pingBench(host, mode)
+      expect.soft(sensor.measurements, "measurements in 0.55 s at 10 Hz").toBeGreaterThanOrEqual(PINGS)
+      expect.soft(sensor.shortTriggers, "triggers taken as too short").toBe(0)
+      const echoes = highs.filter((us) => us > 1000)
+      expect.soft(echoes.length, "echoes on the line").toBeGreaterThanOrEqual(PINGS)
+      for (const us of echoes) expect.soft(us, "the echo of 100 cm, µs").toBeCloseTo(5822.42, 0)
+      const triggers = highs.filter((us) => us <= 1000)
+      expect.soft(triggers.length, "one trigger to an echo, no edge besides").toBe(sensor.measurements)
+      if (mode === "adaptive") for (const us of triggers) expect.soft(us, "the trigger's width, µs").toBeCloseTo(20, 0)
+    })
+  it.each([[2.5, "measurements"], [1.5, "shortTriggers"]] as const)("adaptive timing keeps the width of a %s µs trigger through 1 kΩ: counted in %s", (us, counter) => {
+    const { sensor } = pingBench("1 kΩ", "adaptive", us)
+    expect.soft(sensor[counter]).toBeGreaterThanOrEqual(PINGS)
+    expect.soft(sensor[counter === "measurements" ? "shortTriggers" : "measurements"]).toBe(0)
+    if (sensor.lastTrigger !== null) expect.soft(sensor.lastTrigger * 1e6, "the trigger's width, µs").toBeCloseTo(us, 1)
   })
 })

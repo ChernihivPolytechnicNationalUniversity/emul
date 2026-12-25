@@ -1,5 +1,6 @@
 import { DIR, framePoint, GRID, objectPins, orientationOf, orientationSlot, ownBodies, routeObstacles, unionOf, type Direction, type Orientation, type Point, type Rect } from "./geometry"
 import { getDef } from "./registry"
+import { socketsOf } from "./sockets"
 import type { ComponentDef, LegacyWire, PlacedObject } from "./types"
 import { clearPath, type Box, type Closed } from "./wires/clear-path"
 import { clearOf, type Conductors } from "./wires/conductors"
@@ -62,9 +63,10 @@ export function wirePins(objects: readonly PlacedObject[]): WirePin[] {
   return objects.flatMap((o) => {
     if (isJunction(o)) return []
     const def = getDef(o.def)
-    const socket = !!def?.pinsAreSockets
+    const sockets = def && socketsOf(def)
     return objectPins(o, GRID).flatMap((p) => {
       if (!onLattice(p.point)) return []
+      const socket = !!sockets?.has(p.pin.id)
       const shunt = socket && def?.parts ? shuntFrom(o, def, p.point) : undefined
       return [{ key: p.key, at: p.point, socket, kind: p.pin.kind, ...(p.pin.side in DIR && { out: DIR[p.pin.side as Direction] }), ...(shunt && { shunt }) }]
     })

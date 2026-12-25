@@ -1,0 +1,16 @@
+.soon-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; border-bottom: 1px solid var(--border); }
+.soon-actions { margin-left: auto; display: flex; gap: 6px; }
+.soon-editor .soon-badge-toggle { flex-direction: row; align-items: center; gap: 6px; color: var(--foreground); }
+.soon-editor .soon-badge-toggle input[type=checkbox] { height: 16px; width: 16px; accent-color: var(--foreground); }
+.soon-tools button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.soon-editor .soon-tools button[aria-pressed=true]:hover { background: var(--primary); }
+.soon-editor button:disabled { opacity: .5; cursor: default; }
+.soon-editor .board-stage { height: 408px; }
+.soon-editor .board-stage svg { touch-action: none; user-select: none; overflow: visible; outline: 1px dashed var(--muted-foreground); background: var(--card); }
+.soon-editor svg:not([data-tool=Select]) { cursor: crosshair; }
+.soon-editor [data-tool=Select] [data-index] { cursor: move; }
+.soon-editor .board-inspector { gap: 6px; padding: 12px; min-height: 408px; }
+.soon-editor .board-pick { flex-wrap: wrap; }
+@container (max-width: 650px) {
+  .soon-editor .board-stage { height: 248px; }
+}

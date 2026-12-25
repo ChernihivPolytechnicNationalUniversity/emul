@@ -5,16 +5,29 @@
 - `src/mcu/` — the emulator: `cpu.ts`, `decode.ts`, `jit.ts` (blocks compiled to JavaScript), `scs.ts` (NVIC/SysTick/SCB), `mpu.ts` (the MPU and the unprivileged PPB rule, checked in front of the bus only while they can refuse something), `bus.ts`, `periph/*`, `chip.ts` (profiles), `supply.ts` (the supply-current tables a profile may carry: base by HCLK, per-peripheral µA/MHz, low-power and VBAT rows), `stm32f429.ts` (the SoC class `Stm32`), `debugger.ts` (breakpoints and stepping, beside the core), `core-worker.ts` (one core in a worker of its own)
 - `src/sim/` — analog engine (`engine.ts`), netlist, the current on wires and in pin leads (`flow.ts`), the co-simulation loop (`loop.ts`) and its worker, `core-host.ts` (a core in this thread or in a worker, over a SharedArrayBuffer), digital parts (`digital.ts`)
 - `src/schematic/` — component definitions (`components/*`, each file loaded the first time one of its parts is wanted: listed in `parts.ts`, named in the generated `catalogue.gen.ts` that the palette and search run on; `pnpm catalogue` after changing a part or an example, a test fails while it is stale), examples, `mcu-model.ts`, and the schematic model:
-  - `wires/` — wiring stored as segments on the half-cell lattice: `segment.ts` (the segment, exact integer geometry at any angle), `normal-form.ts` (the normal form after every edit, and `commitEdit`'s delta), `graph.ts` (nets, junction dots, dangling ends and the pin partition, updated from each delta), `sheet.ts` (the index of segments and pins by row, column and slope), `drag.ts` (the rubber band: a plan at pointer-down, a frame per offset, the release audit), `router.ts` (A* over whole cells and headings: the completion while drawing, re-route, the upgrade) with `headers.ts` (a board header's sides and printed names), `lattice-route.ts` (a dragged wire's private run laid again), `clear-path.ts` and `conductors.ts` (the half-cell search that lays a wire clear of other nets), `overlay-map.ts` (immutable layered maps for the kept indexes)
+  - `wires/` — wiring stored as segments on the half-cell lattice: `segment.ts` (the segment, exact integer geometry at any angle), `normal-form.ts` (the normal form after every edit, and `commitEdit`'s delta), `graph.ts` (nets, junction dots, dangling ends and the pin partition, updated from each delta), `sheet.ts` (the index of segments and pins by row, column and slope), `drag.ts` (the rubber band: a plan at pointer-down, a frame per offset, the release audit), `router.ts` (A* over whole cells and headings: the completion while drawing, re-route, the upgrade) with `headers.ts` (a board header's sides and printed names), `lattice-route.ts` (a dragged wire's private run laid again), `clear-path.ts` and `conductors.ts` (the half-cell search that lays a wire clear of other nets), `relay.ts` and `pressed-route.ts` (the board step's wires: each net keeps the segments that still fit and is joined up again by a search from both ends at once over 32 × 32 tiles made only where it passes, and in the last resort, `set-out.ts`, from one end; nets that want the same place push one another aside at a rising price), `overlay-map.ts` (immutable layered maps for the kept indexes)
+  - `code/` — [circuits in code](circuits-in-code.md): every example and the schematic of an imported CubeMX project is written through `circuit()`, checked by the rules in `rules.ts`, drawn by `draw.ts` and compared with its drawing
+  - Wires at a header. `sockets.ts` says which pins are sockets: every pin of a board with `pinsAreSockets`, and on any other part the pins of one connector that stand one behind another. `wires/router.ts` routes on whole cells with a half-cell slip. When that finds nothing, or a way more than 8 cells longer than the direct one, `wires/header-route.ts` searches the half-cell lattice near the header, and `boxedIn` tells at once when an end has no way out. A route that passes over a contact of another socket (`contactsPassed`) is compared with one searched clear of contacts, in the lanes between them or round the header; that one is laid when it is at most 8 cells longer and has no more than 4 bends, or no more than the direct one, runs at most 2 cells further over a board and covers no more of its parts and printed names (`isAFairDetour`, `board-face.ts`). The contacts straight ahead of an end in its own row do not count: an inner socket still leaves over its outer neighbour. If a socket is still shut in, `wire-draw.ts` (`boxingRuns`, `planMoving`) lays the wires in its way anew, first one at a time, then together; `previewOf` shows them moving and the click lays the same. After a drop, `wires/rejoin.ts` lays again every wire that came off, and keeps the result only if every net is the same. When a turn or a mirror still loses a wire or joins two nets, or a drop shorts a part by its own wire, `relaid` lays all the wires of the moved parts from nothing under the same condition.
   - `circuit.ts` — runs (chains of segments), the flow graph and the `Circuit` the solver takes: the pin partition, the wired pins, the flow graph
   - `wire-edits.ts` (connect, tap, delete, move, turn, copy, `withSegments`, and `wiringOf`: the runs, routes, net map, dots and circuit a commit derives, net by net), `wire-draw.ts` (drawing as a pure state: ends, posture, line modes 90°/45°/any, completion, refusals, shortening), `rubber-band.ts` (`PartDrag`, `SegmentDrag`, `TurnRun`, flips: the rubber band on documents), `wire-select.ts` (what a click and the marquee select, and the selection carried through edits), `junction-tool.ts` (`J` on a crossing), `splice.ts` (a two-pin part dropped into a wire), `body-crossing.ts` (no wire through a part's body), `conflict-marks.ts`, `wire-look.ts` (turns at pins, rounded run paths), `wire-colors.ts` (palette, shortcuts, the automatic rule)
   - `geometry.ts` (orientation, the 3 × 3 diagonal, pin placement, boxes and paths), `pin-index.ts` (placed pins kept per object), `placement.ts` and `body.ts` (a part occupies its drawn body and leads; where it may land), `fields.ts` (designator and value as fields, KiCad's autoplacer), `checker.ts` (the light ERC behind the explorer's Problems), `contacts.ts` (pins on pins), `spatial.ts` (bucket indexes), `field-state.ts` (the commit pipeline the store and the benches share), `use-schematic.ts` (the document, selection and undo)
-  - `migrate.ts` (version steps on load), `migrate-lattice.ts` (old parts onto the pin lattice), `migrate-wires.ts` and `freeze.ts` (old pin-to-pin wires frozen into segments), `nets.ts` (the net map's type and the old model's nets, which only the upgrade reads)
+  - `migrate.ts` (version steps on load), `migrate-lattice.ts` (old parts onto the pin lattice), `migrate-wires.ts` and `freeze.ts` (old pin-to-pin wires frozen into segments), `migrate-pins.ts` (contacts that moved or went), `migrate-boards.ts` (version 6: boards and modules moved to their layouts, docked parts and wires with them; it reads the old geometry from `former-boards.ts` and nothing else does. A part whose pins, size or outline change after a release needs its entry in `VERSION_5_PARTS` there: `pnpm former-part <id>` prints it from the newest release, and `migrate-pins.test.ts` fails without it). The board step tries a ladder of placements and stops at the first that keeps every net: the boards where they stand, more room round what is blocked, the boards that lost a net on free space, every board there. `board-places.ts` finds the places (`covering.ts` says what a part covers), `board-wires.ts` lays the wires, and `set-out.ts` is the last resort: the connected parts in a row beside the drawing, a column for each wired pin and a row for each net. The work is counted in search states, one allowance for a document (`statesFor`) and one for the row that grows with its pins (`statesToSetOut`), so the result does not depend on the machine. `colours-kept.ts` paints the wires that were laid again with the colours the net had. The notes are written from the drawing that came out, not from the attempts before it. `topology.ts` compares the nets before and after, loose wires included, and `rewired.ts` names the parts whose nets differ from the saved ones. An `Upgrade` carries `rewired` and `setOut` (parts whose places were given up); a caller replaces a saved original by itself only when both are empty
+  - `boards/` — the layouts. `boardDef(layout, spec)` in `board-def.ts` is the only way to make a board definition: the layout gives the size, contacts, controls and silhouette, the specification gives the electrical side and may state nothing else, a chip symbol or a readout included. The pad classes of the board's MCU go into the circuit before it is sealed, so the registry keeps the very definition it admitted, and it refuses one made any other way (`seal.ts`). `model.ts` lists every board and module definition, for the tests and Storybook. Code the page starts with takes its types and helpers from `layout.ts` and `headers.ts`, so a definition loads only when a schematic wants it. To move a contact, record its old position in `former-boards.ts`, add a migration step, raise the format version and record the new positions in `tests/data/board-contacts/`
+  - `nets.ts` — the net map's type and the old model's nets, which only the upgrade reads
 - `src/components/` — the React UI; `field/` is the schematic field (`DotField.tsx` and its layers: `WireLayer.tsx`, `PinLayer.tsx`, `SelectionLayer.tsx`, `FieldCanvas.tsx` with `field-paint.ts` for the canvas band and the PNG export, `rubber-band-layer.ts` for a drag frame written straight to the DOM, `move-drag.ts`, `wire-flow.ts`, `wire-paths.ts`, `wire-plate.ts`, `FieldToolbar.tsx`), `code/` is the editor panel (Monaco, explorer, tabs, build output), `debug/` its debugger toolbar and panes
 - `src/debug/` — the debugger's reading of an image: `dwarf/*` (DWARF 2–5: units, line programs, range and location lists, call frame information, expressions, macros), `lines.ts` (the line table, shared by the core and the editor), `info.ts`, `unwind.ts`, `values.ts` and `eval.ts` (values and C expressions over a stop's memory), `disasm.ts`, `sources.ts` (where a file the image names comes from); `session.ts` is the UI's controller for the whole bench
 - `src/project/` — a board's firmware project: file operations that mirror the API's rules, the template, the build-service client, and the STM32 project import and export (`cubemx.ts` reads the `.ioc` and decides what to keep; `entries.ts` turns a picked folder, a drop or a `.zip` into files, `.zip`s through `src/lib/zip.ts`; `cubeide.ts` makes an STM32CubeIDE project from a board's code, its `.cproject` and `.project` from the templates in `cubeide/`, the drivers and the build service's files from the site's `/st/` through `st-sources`' index)
 - `firmware/` — test firmware and HAL apps (`hal/Src/main.c` blink, `square.c`, `pwm.c`, `uart.c`, `spi.c`, `spi-slave.c`, `i2c.c`, `dma.c`, `adc.c`, `wdg.c`), the lab's CubeIDE project (`lab1/`), the Open746I-C demos (`lcd/`), the ADC benches (`adc/`: an idle core for register-level tests, the sample-and-hold scan, the lecturer's F767 ADC exemplar ported), the labs' variants (`labs/`), and their built images in `examples/` for the test scripts; the site bundles the sources as the examples' projects (`src/schematic/projects.ts`)
 - `scripts/` — the test drivers above, and `tina.ts`: TINA-TI as a reference simulator, through a REST service on the same machine that drives TINA (`lib/tina.ts` the client and what the service answers, `lib/spice.ts` εmul's own netlist as SPICE with the engine's laws, `lib/curves.ts` two waveforms compared, `lib/compare.ts` one circuit run in εmul and read against the reference pin by pin)
+- `src/docs/` and `.storybook/` provide the [Storybook library](storybook.md). Component stories live beside the components. The [document template](storybook-presentation.md) uses native Canvas and Controls. The interactive board editor runs in its own Storybook story. The [shared part contract](part-standard.md) separates author settings, direct actions, view settings and device bindings.
+- Board layouts, their reader, printing and the [placement standard](board-standard.md) live under `src/schematic/boards/`, the renderers under `src/components/field/board/` and the [viewer](board-assembly.md) in `src/docs/BoardAssembly.tsx`. `src/schematic/detail.ts` holds every drawing threshold and `src/schematic/focus.ts` ranks the parts of any scene by role. The Storybook entry point imports a checked layout per top face and resolves the selected board against its schematic definition. The optional Core746I substrate reuses PCB and PinHeader. The temporary P15 adapter places the existing field outline and Pin outside the carrier. Every populated board example uses the same viewer. Focus caches the neighbourhood, clearance and reveal thresholds per layout and model. It evaluates opacity from projected size and pin selection. The viewer keeps the preview state of the controls. The camera transforms the whole board. The board and module definitions of the application are built from the same layouts.
+- [BicolourLed](bicolour-led.md) shares the SmdLed lens, palette and light response. The two preview inputs stay outside the solver. [Soon](soon.md) reserves a drawing area. Its editor supplies a list of simple shapes. The SVG preview and the field canvas share the blur scale and inset rule. The approved LED can enter a reviewed layout. The area marker is drawn on the field too. Neither adds a simulated device.
+- [AddressableLed](addressable-led.md), [DisplayPanel](display-panel.md) and [UltrasonicTransducer](ultrasonic-transducer.md) keep their sizes in a catalogue under `src/schematic/`. The LED colour and the glass tint are CSS variables, and the picture is a child of the panel, so live data can reach all of them without rendering the part again.
+- [Trimmer](trimmer.md), [PushEncoder](push-encoder.md), [Membrane and MembraneKey](membrane-keypad.md), [SealedProbe](sealed-probe.md), [InstrumentCase](instrument-case.md) and [FfcTail](ffc-tail.md) describe their drawing as a list of [shapes](../src/schematic/part-shape.ts) with one [renderer](../src/components/field/PartShapes.tsx). Press and turn gestures share [one input module](../src/components/field/turn-input.ts).
+- `src/schematic/pcb.ts` defines millimetre profiles and cuts. `src/components/field/PCB.tsx` renders them in [Field / Boards / PCB](pcb.md). The Storybook examples keep mechanical data separate from schematic contacts.
+- [Mounted parts](mounted-parts.md) expose independent components for fixed board devices. The shared renderer and print fitting serve both boards and modules. Only the preview chooses an example and inspection scale.
+- [SlideSwitch](slide-switch.md) models two or three stable positions. [SolderBridge](solder-bridge.md) and [zero-ohm chips](zero-ohm.md) have separate public components for joining pads, removing a chip and moving a chip. [IcPackage](ic-package.md) keeps the physical pin count independent from the spacing and number of marks in the drawing. IcSymbol remains responsible for schematic symbols.
+- [Silkscreen](silkscreen.md) renders inside the PCB cut mask. [Jumper](jumper.md) derives post positions and cap pairs from the bank layout. [PushButton](push-button.md) and Jumper share [label placement](../src/schematic/part-label.ts). [Joystick](joystick.md) implements a five-way switch. Its Open746I-C example binds the contacts to KEY JMP and GPIO. These previews have no worker connection.
 - `backend/` — the services below: `api/`, `worker/` (firmware builds, and HDL synthesis in a second image), `shared/`
 
 ## Services
@@ -29,7 +42,7 @@ each from its own Dockerfile and built in parallel by CI:
   `GET /api/shares/:id` serves it back. The site opens `/s/<id>` as a read-only view of that project.
 - `api/src/collab.ts` — live sessions, a second process from the same image (`pnpm collab`, port 8788), on the site's host
   under `/collab`. Hocuspocus over WebSocket: one Yjs document per room (`/r/<10 chars>`), the bench split into one entry
-  per object, wire, part state and HDL module (`src/collab/elements.ts`), last writer wins per entry. Rooms are kept in
+  for each thing two people can change apart, one writer wins per entry ([Live rooms](#live-rooms)). Rooms are kept in
   Redis for 7 days and fanned out across replicas through Redis. Cursors, names and in-progress drags travel as
   awareness, never as document edits.
 - `worker/` — BullMQ consumer; one handler per job kind in `worker/src/handlers.ts` (`echo` lists the project back, `build` compiles it),
@@ -57,6 +70,98 @@ Locally: `pnpm api`, `pnpm worker`; the Vite dev server proxies `/api` to the AP
 the site image does this at build time, a dev checkout without it has the project's own symbols only. The debugger's ST
 sources (`public/st/`, the files the images name as `/opt/st/…`, the build service's own files with its linker scripts and `target.json`, and an `index.json` listing them, which the STM32CubeIDE export packs from) and peripheral register maps
 (`public/peripherals/<chip>.json`, from the CMSIS device headers) come the same way: `pnpm st-sources /tmp/st public/st && pnpm peripherals /tmp/st public/peripherals`.
+
+## Projects in the browser
+
+`src/project/storage.ts` is the only code that touches IndexedDB (`emul`), `src/hooks/use-projects.ts` decides when, `src/project/project-store.ts` reads and writes `.emul` files and shares.
+
+| Store | Key | What |
+|---|---|---|
+| `projects` | id | name, times, thumbnail |
+| `docs` | id | the schematic as text, with its `version` |
+| `originals` | `[project, version, saved at]` | the project as it was before an update replaced it, byte for byte |
+| `prefs` | `last` | the project to open next |
+
+**An upgrade never costs the original.** A project of an older version is upgraded in memory. Opening it writes nothing; the first real edit does. `writeProject` puts the old text into `originals` in the transaction that replaces it, so a tab that dies leaves both or neither. The original stays until its project is deleted, and Undo brings both back. A duplicate takes a copy along. In the project list, Before the update opens it as a new project (stored as it was, so opening it does not upgrade it again) or saves it as a file an older εmul can read. A file or share of an older version keeps its original the same way once it becomes a project.
+
+**A part belongs to the project it was put into.** A paste, or a part from the palette, may wait for the part's file. Opening another project, or leaving a room, first waits for `settled()` of the field: everything queued has landed, is drawn, and has been reported to the store and the room. Any number of callers may wait at once. A wait starts over only for what this tab queues meanwhile, not for another wait and not for a collaborator's change, so it always ends; what was queued before the call is on the field when it does.
+
+**The PNG export reads the simulation once.** `lampsNow` (`board/live-board.ts`) takes each board's state from `SimStore.latestOf` at the moment of the export, so boards off the screen or painted on the canvas show their lamps and displays too. It subscribes to nothing: the field itself still builds a view only for the parts it has mounted.
+
+**The upgrade runs on the page's own thread, under a notice.** Most documents take a fraction of a second, the slowest recorded one several. `whileUpdating` (`src/lib/while-updating.ts`) shows “Updating the schematic…”, waits until it is painted, and only then starts. Until the new drawing is up, or a second has passed without one, it swallows clicks, keys, paste and drop, because the browser queues them during the freeze and would hand them to whatever comes next. A file the page itself saves is let through, and a project that is only read, to be saved to a file, gives the page back at once. Each update holds the page on its own, so the drawing of one never lets go of the page for another. A change made after that second is saved to the project that is still on the screen. Projects, files and shares go through it in `project-store.ts`; a document of the current version shows nothing. When several projects are asked for before the first has opened, the last one asked for stays.
+
+**A project whose circuit comes out different is never replaced.** The upgrade names the parts whose connections changed (`rewired`) and the parts it had to set out beside the drawing for want of room, still connected (`setOut`). When it names any, the stored project stays as it is, and the updated one becomes a project of its own, “X updated” (`updatedFrom` in its row), with the parts to check in the message. The next visit to X opens that one again instead of making another.
+
+**Every part has an id of its own.** Old files can hold two parts with one id, and a room, which keeps a part under its id, would keep only one of them. `eachPartWithItsOwnId` (`src/schematic/own-ids.ts`) settles this in one place, before anything else in `upgraded()`, for files of every version and for clips. The last part with an id keeps it, the ones before it become `U1~2`, `U1~3`. An id that a wire, a saved state or a bus tap mentions is never given out, so a state left behind by a deleted part stays without one. The taps and the wires of old files go to the part that has the pin, a switch's state to every part that has the switch, both looked up with the document's own HDL library. A document whose ids are all different is returned as it is.
+
+**Two tabs on one project never overwrite each other.** Every row carries the time of its last save. `writeProject` gets the time this tab last saw and compares it inside the write transaction. If another tab has saved since, the write is refused, and this tab's version goes on as “X copy” with a message. This tab becomes the copy first and stores it second: if the copy cannot be stored, the tab goes on as an unsaved project of its own, and nothing it does reaches the other tab's version. Save to file, Rename, Duplicate or Delete act on the project that was on the screen when they were asked for and follow it to the copy (`onScreen` in `src/hooks/use-projects.ts`). Saves run one after another. A drawing counts as saved only after its transaction has completed, so a failed save is tried again every 5 s, with the next edit, on leaving the page and before another project opens. If it fails before another project opens, the user decides whether to go on without it.
+
+There is no expiry, because a browser never evicts part of an origin: ["all of its data, not parts of it, is deleted at the same time"](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria). A quota is a share of the disk (up to 60 % in Chrome and Safari; in Firefox 10 % or 10 GiB, whichever is less, before `persist()` is granted), so originals of a few megabytes rarely matter. When a write does exceed it, the whole transaction aborts. The document stays as it was, and the user chooses: free some space, or take the original out to a file and go on without it here.
+
+**The database's number carries the schematic's version**: `SCHEMATIC_VERSION * 100` plus the layout of the stores. A tab with an older schematic version is cut off at the moment a newer one opens, and cannot open the database again. It can still save to a file. This version first saves what is pending when a newer one asks for the storage, then says it can no longer save. Released versions up to 1.54 close at once without saving, so the first visit after them waits 0.8 s before it takes the storage: longer than their 0.5 s save delay. Raise the layout number when the stores change and the schematic does not.
+
+**A document newer than the running version is refused** and left alone: a project, a file, a share, a room, the clipboard. Files and shares of this version are named `emul-project-2`, because released readers check the name and not the version. Every reader keeps accepting `emul-project`.
+
+### Rolling a release back
+
+Roll forward if at all possible. After a release that raised the schematic version:
+
+- **The previous build as it was** finds a database it cannot open. It shows no projects and warns that nothing is saved. Nothing is damaged, and the next build that knows the version shows everything again.
+- **The previous build with only its database number raised destroys schematics.** It takes a newer document for a current one, draws it with the old pins and stamps it with the old version, and the next release upgrades it a second time.
+- **A rollback build that is safe** needs three changes on the old code: the raised database number, a refusal of any document whose `version` is above its own in `parseProject` and `readProjectBytes`, and the `emul-project-2` name in its reader so the refusal can say why. Projects not edited since the release open as before. The others are refused until the release returns; `originals` still holds what they were.
+
+`scripts/two-versions.ts` runs this against a real released build.
+
+## Live rooms
+
+`src/collab/cells.ts` turns a drawing into cells and back, `src/collab/older-elements.ts` reads the drawings of older releases, `src/collab/room.ts` reads and writes a room, `src/collab/session.ts` is one tab in a room, `src/collab/crossed.ts` finds what two people's wiring left connected by nobody, `src/collab/stacking.ts` gives the stacking places, `src/collab/use-live.ts` holds the connection and the messages.
+
+| In the room | What |
+|---|---|
+| `meta` | `name`, `format` (the schematic version, read by every release since 1.46), `shelf@6` |
+| `elements@6/<digest>` | a drawing of version 6 as it was published. `<digest>` is the digest of its content. Nothing in it is ever changed or deleted |
+| `edits@6/<digest>` | every change made to that drawing since |
+| `elements@5`, `elements@4`, `elements` | the drawings of older releases. This version never writes to them |
+
+**What two people can change apart has a cell of its own.** The cells of a part: that it exists, its kind, its place, its turn, its stacking, the place of each of its two labels, each property, the firmware image, the debugger settings and each source file of its project. A module has one for each of its files. A wire has one for being there, one for each end, one for its stacking and one for its colour. So a value typed by one person and a move by another both stay, whichever comes last. Two changes of one cell at the same moment keep one of the two, the same one in every tab. A part is there only while its first cell is, and only adding or deleting the part writes that cell: a part deleted by one person while another moves it is gone whole, never half there. The same goes for a wire.
+
+**Moving one thing to the front writes one cell.** Stacking places are numbers with gaps between them. The longest run that is still in order keeps its numbers, and what moved gets one between its new neighbours. So two people who move different parts to the front both keep it. Everything is numbered again only when no number is left between two neighbours.
+
+**A tab sends what its user changed, never its own way of drawing.** Opening a drawing can join segments or drop a wire to a pin this build does not know. As long as the user changes nothing, none of that is sent. Tabs with different sets of parts used to rewrite each other's wires for ever.
+
+**Two people on the two ends of one wire.** Each end is a cell, so both moves stay. A straight wire dragged along its own line by both holds. A free drag of both ends can leave a gap, and the circuit is then neither the one nor the other. The tab whose changes were not confirmed yet when the other's came in compares the nets before, with either change and with both. When pins that somebody had connected are apart, or pins that nobody connected are together, it names the parts in a message, and so does every other tab in the session. Every two pins of a net are compared, not each with the first, without going through the pairs (`src/collab/crossed.ts`). Of what came apart, all the parts away from the largest piece are named and one part of that piece. Nothing is repaired by itself: a value that lost is no longer in the room.
+
+**Undo takes back your own steps.** Every step in the history carries what others have changed since, and an undo or a redo puts those changes on top (`src/schematic/history.ts`). A trimmer turned on its board is not a step. It stays where it was turned to, unless the step taken back is the one that typed its value in the inspector. A host whose project gave way to the room's drawing starts with an empty history, so it cannot undo its own project into the session.
+
+**What a tab cannot show, it leaves alone.** A cell without its part, an element that cannot be read, and a bus or a module of a kind this build does not know are not among the cells the tab has agreed on, so its own edits never delete them. The same goes for the buses past the 16 a schematic shows, when two people each add the last one: every tab shows the same 16, and the next one appears when one of them is removed.
+
+**A room is updated once, whoever does it.** Every tab that updates a room publishes its result under the digest of its content and names that digest in `shelf@6`, in one transaction. Tabs that updated the same drawing get the same digest, write the same values and are on the same drawing from the start, so an edit made with any of them is there for all. The maintainer of Yjs advises that ["You can only have one instance running the migration at the same time"](https://discuss.yjs.dev/t/pause-observers/1047), and to let the server do it. Our server cannot: it does not have the parts, and released tabs would not wait for it. A fixed client id, the other common answer, is [ruled out by him](https://discuss.yjs.dev/t/initial-offline-value-of-a-shared-document/465) and by the [Yjs FAQ](https://docs.yjs.dev/api/faq): it can damage a document for good.
+
+**Two tabs that updated different drawings** (an older tab drew something in between) have two digests. A Yjs map keeps one value per key, the same one for everybody, so all tabs end on one of the two. Edits made on the other one are not mixed in. Every tab in the room, and every tab that comes later, sees that the other drawing has edits and offers it as a file, even when the person who made them has left.
+
+`shelf@6` also holds the digests of the older drawings at that moment. If an older drawing no longer matches, an older tab has gone on drawing. Every tab of this version says so and offers that drawing as a file.
+
+**Joining is looking first.** Until the user has let go of the project on screen, a tab only reads: nothing is observed and nothing is written. The parts are loaded for the drawing that is updated, and it is checked again right before it is published. While an older drawing is brought up to date the tab shows "Updating the schematic…" and takes no input; what arrives in the room before that step is read by it. A room that does not answer in 15 s, a newer room and an older drawing with an element that cannot be read all end the connection with a message. If the update would change the wiring, the tab disconnects, shows the result, and publishes it only on Update the session.
+
+**The field knows whose drawing it shows.** The state of the field has an `origin` next to the document. Only entering a room sets it, and loading a project clears it. A change goes to the room only with that room's origin, and a room's change lands only on it, whatever order things finish in. The origin also remembers the cells the tab and the room last agreed on. A tab sends the difference to those, so it cannot delete a part it has not been shown yet. A guest's field shows the room's drawing before the session begins, and it gets its origin the moment the tab enters: what the guest changes before the first merge goes into the room and counts as unsent until the server has confirmed it.
+
+**While the field shows a room, the list of projects leaves it alone.** A save in another tab is read when the session is over. If another drawing does take the field, the tab leaves the session and says so instead of showing it as live.
+
+**A room belongs to one project.** The tab remembers which one it hosts (`emul-live-project` next to `emul-live-room`, both in the tab's session storage). When that project has been deleted, or another one opens instead, the session is not opened again: the page says so and offers to join it as a guest. A tab that comes from a release without this takes the project it had open.
+
+**A host that comes back gets the room's drawing.** The project in its browser may have changes the room never got. If it differs from the room's drawing, it is offered as a file. A page that is only reloaded says nothing: the tab remembers the digest of the drawing it closed with, as long as everything was sent.
+
+**Nothing is thrown away unsent.** A guest's drawing is stored nowhere but in the room. A tab that leaves waits up to 2 s for the server to confirm the guest's changes, and offers them as a file if they did not arrive. The automatic reload for a newer εmul waits in the same way and does not happen if they cannot be sent. The browser asks before a guest closes a tab with unsent changes. A session that is gone when a guest wants to update it is said to have ended, and the drawing stays on the screen.
+
+**Too big for a session.** The server closes the connection on a message over its limit. The page then says that the drawing is too big for a live session and keeps the drawing.
+
+**What nobody needs is cleared by whoever is alone.** A change to a part that someone deletes at the same moment leaves a cell without its part. A tab that has been the only one in the room for 5 s removes such cells. The marks of deleted things stay until the room expires, 7 days after its last use.
+
+**An empty room is empty.** A drawing with a format or a shelf is there even with nothing in it. A host coming back to a cleared room gets the empty drawing and can save its own copy to a file.
+
+**Older releases that stay connected** see `format` 6, reload themselves once, and warn if the page they get is still the old one. Nothing in the room can stop them from drawing on `elements@5`, and they do not see this version's edits. If such a tab closes before anyone saves the old drawing, it stays in the room for as long as the room does, 7 days after its last change.
+
+`scripts/live-versions.ts` runs a released build and this one in one room.
 
 ## The build
 
@@ -518,7 +623,13 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   nodes see. The step after a change is backward Euler, cut to `precision.first` of the time
   constants near what changed (`firstStepAfter`); those are the circuit's before the change, so
   the step is read again on the matrix the change built and solved again shorter if the change
-  made something fast (a MOSFET closing a buzzer's coil onto its supply). Each step may leave
+  made something fast (a MOSFET closing a buzzer's coil onto its supply). That share assumes a
+  full swing; where only pads changed and nothing but capacitors stores, the step may be longer
+  (`Engine.reachAfterEdge`): backward Euler is off by ½·(h/τ)² of what the edge moves a capacitor
+  by, so the last edge into the same state says how far a step can reach with that under a
+  hundredth of a step's own share, and the solve is checked against it and cut back to the usual
+  first step if it moved more. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by microvolts:
+  one or two steps an edge, no further from Very fine than before (`tests/sim/engine-tail.test.ts`). Each step may leave
   `precision.share` of the precision's volts (or amps, for a coil); held so, an RC behind a 7 kHz
   square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and a buzzer's
   coil current and sound are the same at every preset. No integrator is exact on a curve, hence
@@ -528,25 +639,30 @@ sampled at a random instant of each step. **Adaptive** drops the step:
   moves are left to the error estimate, as a cut after each would move them again.
 - **At rest** is judged against the precision, not the fixed step's microvolt: once what the
   capacitors still have to move any node by (`tailUnder`, its factorization kept per switch and
-  pad state) is under a quarter of it, the circuit is settled at once, the step that took the
+  pad state, a live load within a tenth of its value counting as the same state) is under a quarter of it, the circuit is settled at once, the step that took the
   change included. Settled steps cost no solve, so a PWM into an LED costs one solve an edge.
 - **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
   20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
   oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
   the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
   a step of any length.
+- **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core
+  with a digital part on its nets stops at the edge itself, so it is run on to the window's end:
+  behind the solver, its next edge would reach a part late, and a DS18B20's 30 µs answer would be
+  over before the core read the line (`tests/sim/ds18b20-boards.test.ts`).
 - **Digital parts.** A part's clock is read a hair before each step's end, as the fixed step reads
   it at the end (its next event ends the step), and never goes back when the solver cuts a step
   short. A net no pad drives (a pulse source into a 74HC595, an RC into a Schmitt input) gives its
   parts the level at the instant the node crossed the threshold, read off the step it crossed in,
-  and while a part listens on one the steps are kept to `precision.lead`. What a part plans from
-  such a level lands when the solver reaches its time (`solverAt`), and the solver ends a step
-  there: the window's cores and exact edges already stand at its end, but a crossing is only
-  known after its step, so a drive put on the net at once could not be withdrawn by the next
-  step's crossing (a pulse shorter than a TTL gate's delay). The parts' ticks likewise take the
-  tick as the present: a 1-Wire slave answering another part's pull plans its release 60 µs on,
-  and without that the release landed at once, the window's end being well past it, and the line
-  rose when the master let go (`tests/sim/loop-deferred-drives.test.ts`). A pulse source driving
+  and while a part listens on one the steps are kept to `precision.lead` as long as that net can
+  move: with the circuit not at rest, after an event a step landed on, and after a change only the
+  engine sees (a switch, a fuse), whose step `Engine.step` cuts to the lead itself. At rest the
+  steps are as long as anywhere else, so a part's supply and strapped pins cost nothing. Reads
+  come at uneven times, so a part measures seconds, never reads (`hc595.ts`): it sees its pins
+  before the level that crossed in the same step is handed over; a line every part has let
+  go of is such a net again (a PING)))'s SIG after its echo), in both timings, once the circuit has
+  reached the level it was let go to. A drive a part has planned (an echo, a 1-Wire slave's hold)
+  ends a step and reaches the circuit at its own time, however long the window; a pulse source driving
   a part's net ends a window on each edge, since a part takes an edge as it comes where a core
   schedules it. A pad's own net keeps its level from the core's edges (a released I²C line is high
   the instant it lets go) and is read against the circuit at a window's start, as the fixed step
@@ -573,13 +689,17 @@ resolved (−9.6 V at 20 µs), a buzzer's drive-level warnings read its peak and
 grid, where an edge off the grid lands differently, and an op amp's output checked against its
 input once per 10 ms lands on another phase of their 1 kHz.
 
-Measured (`pnpm bench "" 3 --speed=100 [--adaptive] [--precision=0]`, Node, in-process), adaptive at
-Normal ran nucleo-blink 22.1× against the fixed step's 13.7× (Draft 50×: a quiet board takes a
-thousand steps a second for the fixed step's fifty thousand), the lab 1 stand 8.9× against 5.7×
-(Draft 21×), nucleo-adc 6.9× against 4.2× (Draft 8.9×); a 20 kHz PWM into an LED (nucleo-pwm) 1.5×
-against 2.2× (Draft 2.2×), and a piezo's resonance resolved to the precision (nucleo-melody) 1.0×
-against 2.9× (Draft 2.0×): a resonator rings through every step, and an error held to a millivolt
-takes about forty of them a cycle. `EMUL_TIMING=adaptive` runs the test suite with every bench
+What adaptive costs is counted in solver steps, which no other load on the machine changes (Normal
+precision, per simulated second, against the fixed step's 50 000): nucleo-pwm, a 20 kHz PWM into
+an LED, takes 100 200 steps, 74 300 factorizations against 65 100; nucleo-melody, a piezo's
+resonance resolved to the precision, about 151 000 to 158 000 steps and 300 000 to 314 000
+factorizations: a resonator rings through every step, and an error held to a millivolt takes about
+forty of them a cycle. A Nano reading a DS18B20 takes 24 000 steps. A step's own cost grows with
+the circuit: the Nucleo's solder bridges took its model from 44 unknowns to 57, and each of its
+steps with them. In real time, `pnpm bench <id> 3 --speed=100 --adaptive` on 12th Gen Intel(R)
+Core(TM) i7-12650H under WSL2, Node 26.8.1, one bench at a time with a dev server idling beside
+it, December 2026: nucleo-blink 11.8×, lab1-f746 6.2×, nucleo-i2c 2.1×, nucleo-adc 1.5×,
+nucleo-pwm 0.35×, nucleo-melody 0.16×. `EMUL_TIMING=adaptive` runs the test suite with every bench
 adaptive (`scripts/lib/adaptive-preload.ts`).
 
 ## Threads
