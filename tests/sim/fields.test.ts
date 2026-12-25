@@ -228,11 +228,21 @@ describe("fields are autoplaced as KiCad's autoplacer does on place and turn (de
     expect.soft(Math.abs(left.ref.box.x + left.ref.box.w - (left.value.box.x + left.value.box.w)) < 1e-6, "both end at one x").toBe(true)
   })
 
-  it("on a top side that has a pin the stack is left-justified beside the pin, two paddings to its right (fieldBoxPlacement with pins > 0; justifyField as SIDE_RIGHT)", () => {
+  it("on a top side that has a pin the stack is left-justified to the right of the pin (fieldBoxPlacement with pins > 0; justifyField as SIDE_RIGHT), half a cell from it on a chip: KiCad's two paddings put the text on the connection dot (the user, 2026-12-25)", () => {
     const ref = byKey(placedFields(part("U1", "hc595", 0, 0), GRID)).ref
     expect.soft(ref.side, "top").toBe("top")
     expect.soft(ref.anchor, "left-justified").toBe("start")
-    expect.soft(Math.abs(ref.box.x - c(4.2)) < 1e-6, "right of VCC's pin at x = 4 by two gaps of 0.1 cell").toBe(true)
+    expect.soft(Math.abs(ref.box.x - c(4.5)) < 1e-6, "right of VCC's pin at x = 4 by half a cell").toBe(true)
+  })
+
+  it("on a chip with one terminal in the middle of its top edge, the reference stands clear of the terminal's connection dot and of a rail set on it", () => {
+    for (const def of ["74ls00", "74ls47", "74ls90", "hc595"]) {
+      const chip = getDef(def)!
+      const terminal = chip.pins.find((pin) => pin.side === "top")!
+      const [ref] = placedFields(part("U1", def, 0, 0), GRID)
+      expect.soft(ref.box.x - c(terminal.x), `${def}: from the terminal to the text`).toBeGreaterThanOrEqual(c(0.45))
+      expect.soft(ref.box.y, `${def}: under the bar of the rail`).toBeGreaterThan(c(terminal.y - 0.9))
+    }
   })
 
   it("on a right side that has a pin the stack is centred above that side's pins by two paddings (fieldBoxPlacement; justifyField as SIDE_TOP)", () => {

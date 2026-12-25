@@ -16,6 +16,7 @@ const KEYS: readonly FieldKey[] = ["ref", "value"]
 const FIELD_TEXT = /\{(ref|value)\}/
 const DEFAULT_SIZE = 0.4
 const FIELD_GAP = 0.1
+const IC_TERMINAL_CLEARANCE = 0.5
 const DRAWN_BEYOND_THE_BODY = 16
 const LINE_GAP = 0.05
 const WIDE = 3
@@ -192,7 +193,7 @@ function autoplaced(p: Placement, fields: readonly Sized[]): Placed[] {
   let x = side.x ? (side.x > 0 ? p.body.x + p.body.w + FIELD_GAP : p.body.x - width - FIELD_GAP) : centre.x - width / 2
   let y = side.y ? (side.y > 0 ? p.body.y + p.body.h + FIELD_GAP : p.body.y - height - FIELD_GAP) : centre.y - height / 2
   if (pins > 0) {
-    if (side.y) x = maxX + FIELD_GAP * 2
+    if (side.y) x = maxX + (p.def.ic ? IC_TERMINAL_CLEARANCE : FIELD_GAP * 2)
     else y = minY - (height + FIELD_GAP * 2)
   }
   const justified: TextAnchor = pins > 0 ? (side.y ? "start" : "middle") : side.x > 0 ? "start" : side.x < 0 ? "end" : "middle"

@@ -11,7 +11,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="74ls74" />
 
-The 74LS74 holds two independent D flip-flops. Each one stores a single bit: on the rising edge of its clock it copies the level at D to its output Q and holds it there while D changes. Frequency dividers and shift registers are built from it. In εmul it is a model of TI's SN74LS74A: its function table, typical delays, timing checks, and the voltages and currents at its pins.
+The 74LS74 holds two D flip-flops. Each one remembers a single bit: it looks at its input D at the moment the clock rises, stores what it sees and shows it at Q until the next rise. Counters, shift registers and the registers of a processor are all built from this idea.
 
 ## Pinout
 
@@ -34,45 +34,27 @@ The 74LS74 holds two independent D flip-flops. Each one stores a single bit: on 
 
 ## How it works
 
-A D flip-flop is a one-bit memory that looks at its input D at one instant only. In the 74LS74 that instant is the **rising edge** of CLK, when the clock goes from low to high: the level at D is stored and appears at Q. Away from the edge D may change freely and Q does not follow. This is what sets a flip-flop apart from a latch, whose output follows its input for as long as it is enabled.
+The moment that counts is the **rising edge** of CLK, when the clock goes from low to high. Between two edges D may change as it likes and Q does not follow. That makes the timing of a circuit predictable: whatever happens at the inputs, all outputs change together, just after the edge.
 
-Two more inputs work without a clock. A low at PRE (preset) sets Q to 1 and a low at CLR (clear) sets it to 0, whatever CLK and D do, and until they are high again the clock has no effect. With both low, both outputs are high, which is not a stored state. The input that goes high last then decides the state, and if both go high together the result is unpredictable.
+Because Q changes only *after* the edge, an output can safely feed an input clocked by the same edge. Wire Q̄ back to D and every edge stores the opposite of the present bit, so Q runs at half the clock frequency. Wire Q to the D of the next flip-flop and the bits move on by one stage per pulse, which makes a shift register. The next stage still sees the old bit, because Q takes 13–25 ns to change and D has to hold for only 5 ns.
 
-Two connections show what the chip is good for. Wire Q̄ back to D, and every rising edge stores the opposite of the present bit: Q changes once per clock pulse and has half the clock frequency. Wire Q to the D of the next flip-flop and clock both together, and the bits move on by one stage per pulse: that is a shift register. The second flip-flop takes the old bit, not the new one, because Q changes typically 13–25 ns after the edge and D has to hold for only 5 ns.
+PRE and CLR do not wait for the clock. A low at PRE sets Q to 1, a low at CLR sets it to 0, and the clock has no effect until both are high again. Pull both low and both outputs go high, which is not a stored state: the input that goes high last decides what remains. Tie the ones you do not use to +5 V.
 
-LS-TTL outputs are strong only towards [ground](part:ground): a low output may sink 8 mA, a high one is rated to source 0.4 mA. An [LED](part:led) therefore goes from +5 V through a [resistor](part:resistor) into the output, and lights while the output is low. TI asks for every unused input to be tied high or low, so tie an unused PRE or CLR to +5 V and give the inputs of an unused flip-flop any fixed level.
+The outputs are those of the LS-TTL family, strong only towards [ground](part:ground). Connect an [LED](part:led) from +5 V through a [resistor](part:resistor) into the output. Put it on Q̄ and it lights while Q is 1.
 
 ## In the simulator
 
-εmul models the function table, the typical delays, the timing checks and the electrical limits. Select the chip while the circuit runs: the panel shows the bits 1Q and 2Q, the level at every input and output, the supply voltage and current, and any warning.
+Select the chip while the circuit runs. The panel shows the bits 1Q and 2Q, every pin, the supply and any warning. Input and output levels, load ratings and supply limits are explained on the [74LS00](part:74ls00) page and hold here too.
 
-### Logic and clocks
-
-- Only the rising edge of CLK stores D. If D changes at the very instant of the edge, εmul stores the level from before it and the panel warns.
-- PRE and CLR act without a clock. With both low both outputs are high and the panel reads "both forced high". If both go high at the same instant, εmul settles on one of the two states and warns that the state is not defined.
-- The datasheet does not say which bits the chip holds after power-up. εmul picks them pseudo-randomly, and they can differ each time the supply comes back, so use PRE or CLR to start from a known state.
-- The chip counts as powered from VCC = 3.5 V, where TI says TTL becomes stable, and as off again below 3.2 V, which is εmul's own number.
-
-### Outputs and limits
-
-- The panel warns when an output sources or sinks more than its rating, with a margin of 5 %. The output still works, but its level moves: an LED with 470 Ω from a high output to ground takes 2.8 mA and pulls the output down to 3.1 V.
-- An output forced to carry more than 100 mA burns and fails open. A low output wired straight to +5 V takes 113 mA.
-
-### Supply and input levels
-
-VCC must be 4.75–5.25 V; outside it the panel warns. More than 7 V on VCC or on an input destroys the chip. The datasheet guarantees a high at or above VIH = 2.0 V and a low at or below VIL = 0.8 V. A level that stays between 0.8 V and 2.0 V gives a warning, because the datasheet does not say how a chip reads it. A 3.3 V signal is safely above 2.0 V.
-
-An open input reads high, but it picks up noise. The panel warns about it when an output of that flip-flop is connected.
-
-An input held low sends current out of its pin, and whatever holds it low has to carry that current to ground. At 0.4 V, TI's sheet puts this current at no more than 0.4 mA from D and CLK and 0.8 mA from PRE and CLR. A pull-down resistor may drop at most 0.8 V at that current, which for D and CLK means
-
-$$R \le \frac{V_{IL}}{I_{IL}} = \frac{0.8\ \mathrm{V}}{0.4\ \mathrm{mA}} = 2\ \mathrm{k\Omega}$$
-
-and 1 kΩ for PRE and CLR. The 10 kΩ pull-down that works with CMOS chips is too large: in εmul it leaves D between 0.8 V and 2.0 V.
+- **Power-up.** The datasheet does not say which bits the chip starts with. εmul picks them at random, so use PRE or CLR if the start matters.
+- **D on the edge.** If D changes at the very instant of the edge, εmul stores the level from before it and warns.
+- **PRE and CLR released together.** The result is undefined. εmul settles on one of the two states and warns.
+- **Pull-downs.** D and CLK need 2 kΩ or less to read low, PRE and CLR 1 kΩ or less.
+- **Fast clocks.** With *Fixed step*, the default timing, a [pulse source](part:pulse-source) above 25 kHz loses pulses. Choose *Adaptive* under *Timing* in the speed menu.
 
 ### Timing checks
 
-εmul checks the datasheet's minimum times and warns when the circuit breaks one; the chip keeps working.
+εmul warns when the circuit breaks one of the datasheet's minimum times. The chip keeps working.
 
 | Check | Minimum |
 | --- | --- |
@@ -82,34 +64,30 @@ and 1 kΩ for PRE and CLR. The 10 kΩ pull-down that works with CMOS chips is to
 | D steady after CLK rises | 5 ns |
 | One rising edge to the next | 40 ns (25 MHz) |
 
-With *Fixed step*, the default timing, a [pulse source](part:pulse-source) changes only every 20 µs, so a square wave of more than 25 kHz loses pulses. For faster clocks, open the speed menu and choose *Adaptive* under *Timing*.
-
-### Model and datasheets
+### Model and datasheet
 
 | Quantity | εmul | TI SN74LS74A |
 | --- | --- | --- |
 | Clock to output going high | 13 ns | typ 13 ns, max 25 ns |
 | Clock to output going low | 25 ns | typ 25 ns, max 40 ns |
-| High output at 0.4 mA | 3.47 V | typ 3.4 V, min 2.7 V |
-| Low output at 4 mA | 0.18 V | typ 0.25 V, max 0.4 V |
-| Low output at 8 mA | 0.35 V | typ 0.35 V, max 0.5 V |
 | Supply current | 4.1 mA | typ 4 mA, max 8 mA |
 
-Where they disagree or the model leaves something out:
+Where they disagree:
 
-- **Typical values only.** εmul uses the typical delays and levels. A real chip may need the maximum, so leave room for it: 40 ns after the clock edge, not 25 ns.
-- **Low level.** εmul's low output behaves like a 44 Ω resistor to ground. That gives TI's typical 0.35 V at 8 mA, but only 0.18 V at 4 mA, where TI has 0.25 V.
-- **Metastability.** If D changes too close to the clock edge, the output of a real flip-flop can hang between low and high for a while and then fall to either side. εmul always stores a definite level, the one just before the edge, and warns.
-- **Slow edges.** TI asks for input edges of 15 ns/V or faster. A slow clock edge with noise on it can cross the threshold several times and clock a real chip more than once. εmul always clocks once. With *Fixed step* the panel warns only about edges that take tens of microseconds.
-- **No supply.** Outputs without power drive nothing in εmul. TI's application report *Designing With Logic* says that the outputs of most TTL chips then have a low resistance and pull their line low.
-- **Not modelled:** rise and fall times, the effect of the load on the delay, and the influence of temperature.
+- **Metastability.** When D changes too close to the edge, the output of a real flip-flop can hang between low and high for a while. In εmul it always takes a definite level.
+- **Slow clock edges.** With noise on it, a slow edge can clock a real chip more than once. εmul clocks once.
+- **Not modelled.** The spread between chips, rise and fall times, the effect of the load on the delay, and temperature.
 
 ## Examples
 
 <Example id="74ls74-divide-by-two" title="Half the clock frequency">
-1Q̄ is wired back to 1D, so the flip-flop is always offered the opposite of the bit it holds. Pulse source G1 clocks it at 8 Hz, and each rising edge of 1CLK stores that opposite. In the *Logic* tab below the circuit, compare the two rows: 1Q changes only where 1CLK rises, so one period of 1Q takes two clock periods, and 1Q runs at 4 Hz. LED D1 goes from +5 V through 470 Ω into 1Q̄. It is lit while 1Q̄ is low, that is while 1Q is 1, and takes 6 mA, which is within the 8 mA the output may sink. Click the [logic state](part:logic-state) CLR to 0: 1Q goes to 0 at once, D1 goes dark, and the clock has no effect until CLR is 1 again. 1PRE is tied to +5 V, and the inputs of the unused second flip-flop have fixed levels too, because no TTL input should be left open. To record a row like these, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
+1Q̄ is wired back to 1D, so the flip-flop is always offered the opposite of the bit it holds. Pulse source G1 clocks it at 8 Hz. Compare the two rows of the *Logic* tab: 1Q changes only where 1CLK rises, not where it falls. One period of 1Q therefore takes two clock periods, and 1Q runs at 4 Hz.
+
+LED D1 hangs on 1Q̄ and is lit while 1Q is 1. Click the [logic state](part:logic-state) CLR to 0 and it goes dark at once, without waiting for an edge. To record rows like these yourself, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
 </Example>
 
-<Example id="74ls74-shift" title="Two stages of a shift register">
-Both clock inputs are wired to G1, which runs at 8 Hz, and 1Q goes to 2D. G2 supplies the data: a 1.5 Hz square wave that is not in step with the clock. Follow the rows of the *Logic* tab from top to bottom. 1D changes at moments of its own, but 1Q takes its level only when 1CLK rises, so 1Q always changes in step with the clock. 2Q draws the same shape as 1Q, one clock period (125 ms) later. Both flip-flops see the same edge, yet the bit does not run through both of them at once: at the edge 2D still carries the old 1Q, and the new one appears 13–25 ns later, when the second flip-flop has already stored its bit. More stages in a row make a longer register; the [74HC595](part:hc595) has eight of them.
+<Example id="74ls74-shift" title="The same signal, one clock later">
+Both flip-flops share the 8 Hz clock of G1, and 1Q feeds 2D. The data comes from G2, a 1.5 Hz square wave that is not in step with the clock. In the *Logic* tab 1D changes at moments of its own, while 1Q takes its level only when the clock rises. 2Q draws the same shape as 1Q, 125 ms later.
+
+Why does the bit not run through both stages at one edge? When the clock rises, 2D still carries the old 1Q. The new one appears 13–25 ns later, and by then the second flip-flop has stored its bit. Add stages and you get a longer register; the [74HC595](part:hc595) has eight.
 </Example>
