@@ -45,6 +45,12 @@ describe("74LS packages and datasheet cards", () => {
     expect.soft(Math.round(card("delay").value!.max! / NS)).toBe(max)
     expect.soft(card("delay").value!.typ === undefined ? null : Math.round(card("delay").value!.typ! / NS)).toBe(typ)
   })
+
+  it.each(PARTS)("%s names its pins in the inspector as its sheet prints them, a bar as a slash", (def) => {
+    const { inputs, outputs } = ttlBench(def, {}).chip()
+    const named = new Set([...inputs, ...outputs].map((p) => p.label))
+    expect([...named].sort()).toEqual(words(TTL_SHEETS[def].pinout.pins).filter((name) => !["VCC", "GND", "NC"].includes(name)).sort())
+  })
 })
 
 describe("74LS function tables, row by row", () => {

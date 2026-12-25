@@ -487,7 +487,7 @@ export class LsFlipFlops extends TtlChip {
       object,
       part,
       units.flatMap((u) => [...u.data.map((id) => ({ id })), { id: u.clk }, { id: u.pre, activeLow: true }, { id: u.clr, activeLow: true }]),
-      units.flatMap((u) => [{ id: u.q }, { id: u.qn, label: `${u.q}̄` }]),
+      units.flatMap((u) => [{ id: u.q }, { id: u.qn, label: u.q, activeLow: true }]),
     )
     this.kind = kind
     this.t = FLIP_FLOP_TIMING[part]
