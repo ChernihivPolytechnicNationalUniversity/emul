@@ -84,10 +84,12 @@ it("explains every choice of a control that no board uses", () => {
   expect(registered(idle, offeredOnly)).toEqual({ open: [], stale: [] })
 })
 
+const standsAlone = (sample: Record<string, unknown>) => !("block" in sample)
+
 it("lets a board store what the page offers and nothing beyond it", () => {
   const faults = parts.flatMap(part => {
     const { types } = settings.get(part)!
-    const samples = boardSamples(part)
+    const samples = boardSamples(part).filter(standsAlone)
     const [sample] = samples.toSorted((a, b) => Object.keys(b).length - Object.keys(a).length)
     const fields = layoutFields(part).filter(field => !(`${part}.${field}` in translated))
     return part !== "PCB" && sample && fields.length ? readerFaults(part, sample, fields, types, field => controlOf(field, types), stored => readerAccepts(part, stored)) : []

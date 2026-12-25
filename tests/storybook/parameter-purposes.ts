@@ -125,6 +125,7 @@ const maker = "library option, a version of the EC11E or its shaft"
 
 export const offeredOnly: Readonly<Record<string, string>> = {
   "BoardText.anchor: middle": left, "PinHeader.mounting: Straight": left, "PinHeader.nameSize: 0": left, "PushButton.capColor: Ink": left,
+  "Crystal.color: Auto": finish, "Crystal.color: Silver": finish, "Crystal.color: Ivory": finish,
   "Fuse.color: Auto": finish, "Fuse.color: Silver": finish, "Fuse.color: Ivory": finish, "IcPackage.color: Ink": finish, "IcPackage.color: Ivory": finish,
   "TantalumCapacitor.color: Auto": finish, "TantalumCapacitor.color: Silver": finish, "TantalumCapacitor.color: Ivory": finish,
   "SmdLed.color: amber": palette, "SmdLed.color: yellow-green": palette, "SmdLed.color: cyan": palette, "SmdLed.color: violet": palette, "SmdLed.color: warm-white": palette,
