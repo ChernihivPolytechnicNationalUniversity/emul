@@ -10,7 +10,7 @@ import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
 import { parseValue } from "./units"
 import { DT } from "./speeds"
 import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
-import { Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
+import { Engine, GMIN, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { FlowSolver } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
@@ -475,6 +475,7 @@ const LINK_OHMS = 1
  * keeps the nets apart.
  */
 const SERIES_OHMS = 1000
+const isOpenCircuit = (ohms: number) => ohms > 1 / GMIN
 /** Most steps a core runs ahead of the solver in one go (`quietSteps`). */
 const QUIET_STEPS = 500
 /** Time constant of the achieved-speed average, wall-clock seconds. */
@@ -1358,7 +1359,7 @@ export class SimLoop {
       n.lone = n.pads.length === 1 && n.padsOnly()
       if (engine)
         for (const el of engine.net.elements) {
-          if (el.kind !== "R" || root(el.a) === root(el.b)) continue
+          if (el.kind !== "R" || isOpenCircuit(el.value) || root(el.a) === root(el.b)) continue
           if (root(el.a) === node) n.pulls.push(el.b)
           else if (root(el.b) === node) n.pulls.push(el.a)
         }
