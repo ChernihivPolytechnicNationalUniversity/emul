@@ -552,10 +552,46 @@ describe("74LS supply", () => {
 })
 
 describe("74LS warnings about a level the chip did not expect", () => {
-  it("an edge that lingers between VIL and VIH (15 ns/V, SDYA009C p15)", () => {
+  const SLOWEST_CROSSING = 15 * (2 - 0.8)
+  const TIMINGS = [["fixed"], ["Draft", 0], ["Normal", 1], ["Fine", 2], ["Very fine", 3]] as const
+  const timing = (precision?: number) => (precision === undefined ? {} : { adaptive: true, precision })
+
+  it.each<{ edge: string; read: [ns: number, volts: number][]; slow: boolean }>([
+    { edge: "1 ns less", read: [[0, 0.81], [SLOWEST_CROSSING - 1, 1.95], [SLOWEST_CROSSING, 3.4]], slow: false },
+    { edge: "1 ns more", read: [[0, 0.81], [SLOWEST_CROSSING + 1, 1.95], [SLOWEST_CROSSING + 2, 3.4]], slow: true },
+    { edge: "44 us, read once where an open input floats", read: [[0, 0.9], [20e3, 1.2], [40e3, 1.7], [60e3, 3.4]], slow: true },
+    { edge: "3 ns off an open wire at rest", read: [[0, 1.17], [1e6, 1.17], [1e6 + 1, 1.5], [1e6 + 3, 1.95], [1e6 + 4, 3.4]], slow: false },
+  ])("an edge may take 18 ns between VIL and VIH (15 ns/V, SDYA009C p15, table 1): $edge", ({ read, slow }) => {
     const chip = new LsGates("U1", "74LS04")
-    for (const [step, volts] of [0.2, 0.2, 1.5, 1.5].entries()) chip.senseSupply(5, () => volts, step * 20 * US)
-    expect(chip.snapshot().warnings.join()).toMatch(/spends more than one solver step between VIL and VIH/)
+    chip.senseSupply(5, () => 0.2, 0)
+    for (const [ns, volts] of read) chip.senseSupply(5, () => volts, 1e-3 + ns * NS)
+    expect(chip.snapshot().warnings.filter((w) => /^1A .*between VIL/.test(w))).toEqual(slow ? [expect.stringContaining("spends more than 18 ns")] : [])
+  })
+
+  it.each(TIMINGS)("%s timing: RC edges on either side of those 18 ns", (_name, precision) => {
+    const ohms = 100
+    const slow = (seconds: number) => {
+      const period = Math.max(20 * US, 60 * seconds)
+      const bench = ttlBench("74ls04", { "1A": { pulse: { at: 0.4 * period, width: 0.5 * period, period }, ohms, farads: seconds / ohms / Math.log(2 / 0.8) }, "1Y": LIGHT }, timing(precision))
+      bench.run(4 * period)
+      return /1A spends/.test(bench.warnings())
+    }
+    expect(slow(12 * NS), "12 ns").toBe(false)
+    expect(slow(60 * US), "60 us").toBe(true)
+    if (precision === 3) expect(slow(30 * NS), "30 ns, in steps short enough to see it").toBe(true)
+  })
+
+  it.each(TIMINGS)("%s timing: a level at rest is told after 2 ms, and 100 pF on an output is no overload (Motorola DL121 p27, fig. 2-11a)", (_name, precision) => {
+    const at = (volts: number) => {
+      const bench = ttlBench("74ls04", { "1A": { volts, ohms: 10 }, "1Y": LIGHT }, timing(precision))
+      bench.run(2e-3)
+      return bench.warnings()
+    }
+    expect.soft(at(1.5)).toMatch(/1A at 1\.5 V sits between VIL 800 mV and VIH 2 V/)
+    expect.soft(at(1.2)).toMatch(/1A sits at 1\.2 V, where an open TTL input floats/)
+    const loaded = ttlBench("74ls04", { "1A": { pulse: { at: 5 * US, width: 10 * US, period: 20 * US } }, "1Y": { farads: 100e-12 } }, timing(precision))
+    loaded.run(100 * US)
+    expect.soft(loaded.warnings()).toBe("")
   })
 
   it("a high output dragged down to a low: the next input reads what is there", () => {

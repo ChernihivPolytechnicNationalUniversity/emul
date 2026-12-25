@@ -56,7 +56,10 @@ function sourced(vcc: number, v: number): number {
 }
 
 const WARNING_HOLD = 0.25
-const STUCK_STEPS = 50
+/** 15 ns/V (SDYA009C p15, table 1). */
+const SLOWEST_CROSSING = 15e-9 * (LS_VIH - LS_VIL)
+const AT_REST_AFTER = 1e-3
+const OVERLOADED_AFTER = 1e-6
 const SETTLED_AFTER = 40e-6
 const SAME_INSTANT = 1e-12
 
@@ -77,7 +80,7 @@ export type TtlSnapshot = {
 
 export type TtlPin = { id: string; label?: string; activeLow?: boolean; iol?: number; pulledUp?: boolean }
 
-type Watch = { inBand: number; floating: number; against: number }
+type Watch = { at: "defined" | "between" | "floating"; between: number; floating: number; against: number }
 
 export abstract class TtlChip implements DigitalPart {
   readonly object: string
@@ -106,7 +109,7 @@ export abstract class TtlChip implements DigitalPart {
   private readonly watch = new Map<string, Watch>()
   private sensedAt = -Infinity
   private sensedBefore = -Infinity
-  private readonly loaded = new Map<string, number>()
+  private readonly overloadedSince = new Map<string, number>()
   private readonly warnings = new Map<string, { text: string; at: number }>()
 
   constructor(object: string, part: TtlPart, inputs: readonly TtlPin[], outputs: readonly TtlPin[]) {
@@ -142,7 +145,7 @@ export abstract class TtlChip implements DigitalPart {
     this.sensedBefore = -Infinity
     this.open.clear()
     this.watch.clear()
-    this.loaded.clear()
+    this.overloadedSince.clear()
     this.warnings.clear()
     this.clear(0)
   }
@@ -182,7 +185,8 @@ export abstract class TtlChip implements DigitalPart {
 
   senseSupply(vcc: number, read: (pin: string) => number, time: number) {
     this.time = Math.max(this.time, time)
-    if (time > this.sensedAt + SAME_INSTANT) {
+    const elapsed = time > this.sensedAt + SAME_INSTANT ? time - this.sensedAt : 0
+    if (elapsed > 0) {
       this.sensedBefore = this.sensedAt
       this.sensedAt = time
     }
@@ -208,10 +212,12 @@ export abstract class TtlChip implements DigitalPart {
         continue
       }
       if (this.open.delete(id) && v < falling) this.input(id, false, time)
-      const w = this.watch.get(id) ?? { inBand: 0, floating: 0, against: 0 }
-      const floats = !pulledUp && v > LS_FLOATING[0] && v < LS_FLOATING[1]
-      w.floating = floats ? w.floating + 1 : 0
-      w.inBand = !floats && v > LS_VIL && v < LS_VIH - MEASURING_LINKS_DROP ? w.inBand + 1 : 0
+      const w = this.watch.get(id) ?? { at: "defined", between: 0, floating: 0, against: 0 }
+      const at = v <= LS_VIL || v >= LS_VIH - MEASURING_LINKS_DROP ? "defined" : !pulledUp && v > LS_FLOATING[0] && v < LS_FLOATING[1] ? "floating" : "between"
+      w.floating = at === "floating" && w.at === "floating" ? w.floating + elapsed : 0
+      if (at === "defined") w.between = 0
+      else if (at === "between" && w.at !== "defined") w.between += elapsed
+      w.at = at
       const held = this.level.get(id)!
       const against = held ? v < falling : v > rising
       w.against = against && time - this.changedAt.get(id)! >= SETTLED_AFTER ? w.against + 1 : 0
@@ -221,13 +227,14 @@ export abstract class TtlChip implements DigitalPart {
         w.against = 0
         this.input(id, !held, time)
       }
-      if (w.floating >= STUCK_STEPS && !this.mayFloat(id))
+      if (w.floating >= AT_REST_AFTER && !this.mayFloat(id))
         this.warn(`float ${id}`, `${this.label(id)} sits at ${volts(v)}, where an open TTL input floats: it reads high but picks up noise; drive it, or tie it high or low`, time)
       if (v < LS_VI_MIN)
         this.warn(`below ${id}`, `${this.label(id)} is pulled down to ${volts(v)}: its clamp diode conducts, and a few milliamps for more than 500 ns can upset the chip; keep inputs above ${volts(LS_VI_MIN)}`, time)
-      if (w.inBand >= STUCK_STEPS)
+      if (at === "between" && w.between >= AT_REST_AFTER)
         this.warn(`band ${id}`, `${this.label(id)} at ${volts(v)} sits between VIL ${volts(LS_VIL)} and VIH ${volts(LS_VIH)}: the level is undefined on a real part`, time)
-      else if (w.inBand >= 2) this.warn(`slow ${id}`, `${this.label(id)} spends more than one solver step between VIL and VIH; TTL wants an edge faster than 15 ns/V, and a slow clock edge can count twice`, time)
+      else if (at === "between" && w.between > SLOWEST_CROSSING)
+        this.warn(`slow ${id}`, `${this.label(id)} spends more than ${si(SLOWEST_CROSSING, "s")} between VIL and VIH; TTL wants an edge faster than 15 ns/V, and a slow clock edge can count twice`, time)
     }
     this.senseOutputs(read, time)
   }
@@ -266,10 +273,9 @@ export abstract class TtlChip implements DigitalPart {
       if (Number.isNaN(v) || level == null) continue
       const amps = level ? sourced(this.vcc, v) : v / LS_OUTPUT.switchOhms
       const rated = level ? LS_OUTPUT.ioh : iol
-      const over = amps > rated * 1.05
-      const n = over ? (this.loaded.get(id) ?? 0) + 1 : 0
-      this.loaded.set(id, n)
-      if (n < 2) continue
+      const since = amps > rated * 1.05 ? Math.min(this.overloadedSince.get(id) ?? Infinity, time) : Infinity
+      this.overloadedSince.set(id, since)
+      if (time - since < OVERLOADED_AFTER) continue
       if (level)
         this.warn(`load ${id}`, `${this.label(id)} sources about ${si(amps, "A")}, over the ${si(rated, "A")} a TTL output is rated to source: its high level sags to ${volts(v)}. TTL lights an LED from +5 V into a low output`, time)
       else this.warn(`load ${id}`, `${this.label(id)} sinks about ${si(amps, "A")}, over its ${si(rated, "A")} rating: its low level rises to ${volts(v)}; a larger series resistor brings it down`, time)

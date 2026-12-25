@@ -10,7 +10,7 @@ export const NS = 1e-9
 export const US = 1e-6
 
 export type Pulse = { at: number; width: number; period?: number; low?: boolean }
-export type End = { volts: number; ohms?: number } | { level: boolean } | { pulse: Pulse } | { pin: string }
+export type End = { volts: number; ohms?: number } | { level: boolean } | { pulse: Pulse; ohms?: number; farads?: number } | { farads: number } | { pin: string }
 
 export const GND: End = { volts: 0 }
 export const VCC: End = { volts: 5 }
@@ -20,7 +20,7 @@ export const outputsOf = (def: string) => getDef(def)!.pins.filter((p) => p.side
 
 const COLUMN = 8
 
-export function ttlBench(def: string, ends: Record<string, End>, { volts = 5, adaptive = false, watch = [] as string[], id = "" } = {}) {
+export function ttlBench(def: string, ends: Record<string, End>, { volts = 5, adaptive = false, precision = 1, watch = [] as string[], id = "" } = {}) {
   const b = builder(GRID)
   const X = 120
   const Y = 40
@@ -51,9 +51,16 @@ export function ttlBench(def: string, ends: Record<string, End>, { volts = 5, ad
       const { at: first, width, low, period = low ? first + width : 1 } = end.pulse
       const high = low ? period - width : width
       const rise = low ? (first + width) % period : first
-      const s = b.place("pulse-source", near - 1, below, { high: "5 V", low: "0 V", freq: `${1 / period} Hz`, width: `${high / NS} ns`, delay: `${rise / NS} ns` })
+      const s = b.place("pulse-source", near - 1, below, { high: "5 V", low: "0 V", freq: `${1 / period} Hz`, width: `${high / NS} ns`, delay: `${rise / NS} ns`, rint: `${end.ohms ?? 1} Ω` })
       b.wire(s, "+", u, pin, [[near, p.y]])
       b.place("ground", near - 1, below + 4)
+      if (end.farads) {
+        b.wire(s, "+", b.place("capacitor", near + 2, below + 1, { value: `${end.farads * 1e12} pF` }), "1", [[near + 2, below]])
+        b.place("ground", near + 5, below + 2)
+      }
+    } else if ("farads" in end) {
+      b.wire(u, pin, b.place("capacitor", near, p.y - 1, { value: `${end.farads * 1e12} pF` }), "1")
+      b.place("ground", near + 3, p.y)
     } else {
       const q = at[end.pin]
       const [left, right] = p.side < 0 ? [pin, end.pin] : [end.pin, pin]
@@ -61,7 +68,7 @@ export function ttlBench(def: string, ends: Record<string, End>, { volts = 5, ad
     }
   }
   const loop = new SimLoop()
-  if (adaptive) loop.setTiming({ mode: "adaptive", precision: 1 })
+  if (adaptive) loop.setTiming({ mode: "adaptive", precision })
   loop.setDoc(b.doc)
   const parts = { ...b.doc.parts }
   for (const [pin, end] of Object.entries(ends)) if ("level" in end) parts[switches.get(pin)!] = { on: end.level }
