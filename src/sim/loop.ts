@@ -1585,16 +1585,22 @@ export class SimLoop {
       const at = (ref: string) => nodeNet.get(pinKey(part.object, ref)) ?? pinNet.get(pinKey(part.object, ref))
       const vcc = at(part.supply.vcc)
       const gnd = at(part.supply.gnd)
-      const pins = new Map<string, number | null>()
+      const netOf = (pin: string) => pinNet.get(pinKey(part.object, pin)) ?? nodeNet.get(pinKey(part.object, pin))
+      const pins = new Map<string, { net: number; ownPinsOnly: string[] | null }>()
       for (const pin of part.pins) {
-        const net = pinNet.get(pinKey(part.object, pin)) ?? nodeNet.get(pinKey(part.object, pin))
-        const wired = net === GROUND || (net !== undefined && [...(owners.get(net) ?? [])].some((o) => o !== part.object))
-        pins.set(pin, wired ? net! : null)
+        const net = netOf(pin)
+        if (net === undefined) continue
+        const reachesOthers = net === GROUND || [...(owners.get(net) ?? [])].some((o) => o !== part.object)
+        pins.set(pin, { net, ownPinsOnly: reachesOthers ? null : part.pins.filter((other) => netOf(other) === net) })
       }
       const ground = () => volts(gnd)
+      const drives = (pin: string) => part.outputs?.includes(pin) ?? part.drive(pin) !== null
       const read = (pin: string) => {
-        const net = pins.get(pin)
-        return net === null || net === undefined ? NaN : volts(net) - volts(gnd)
+        const wiring = pins.get(pin)
+        if (!wiring) return NaN
+        const { net, ownPinsOnly } = wiring
+        const connected = !ownPinsOnly || (ownPinsOnly.length > 1 && ownPinsOnly.some(drives))
+        return connected ? volts(net) - volts(gnd) : NaN
       }
       this.sensed.push({ part, read, supply: () => volts(vcc) - volts(gnd), ground })
       this.sensedBy.set(part, { ground })
