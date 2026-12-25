@@ -1,79 +1,122 @@
 # Rust labs for the Nucleo-L476RG
 
-Open a project with **File → Open file…** in a build of εmul that includes the Nucleo-L476RG. Click **Run**. Each project contains the compiled firmware and starts with USB power connected.
+Six programs for ST's NUCLEO-L476RG board, written in Rust with [stm32l4xx-hal 0.7.1](https://docs.rs/stm32l4xx-hal/0.7.1). Each lab is a source file, the compiled ELF and an εmul project that holds the board, its circuit and the firmware.
 
-| Project | Exercise | Expected result |
+## Run a lab
+
+1. Click a project in the table. The browser saves its `.emul` file.
+2. Open [emul.digituni.org](https://emul.digituni.org), choose **File → Open file…** and pick the file you saved.
+3. Click **Run**.
+
+| Project | Program | What it does |
 | --- | --- | --- |
-| [blink.emul](blink.emul) | [SysTick delay](src/bin/blink.rs) at 4 MHz | Green LD2 is on for 500 ms and off for 500 ms. |
-| [d6.emul](d6.emul) | [Drive D6](src/bin/d6.rs) at 4 MHz | External red LED1 blinks once per second. Green LD2 stays off. |
-| [button.emul](button.emul) | [Poll B1](src/bin/button.rs) at 80 MHz | Hold the blue USER button to light LD2. Release it to turn LD2 off. |
+| [blink.emul](blink.emul?raw=true) | [blink.rs](src/bin/blink.rs) | Green LD2 is on for 500 ms and off for 500 ms. |
+| [button.emul](button.emul?raw=true) | [button.rs](src/bin/button.rs) | LD2 is lit while you hold the blue button B1. |
+| [d6.emul](d6.emul?raw=true) | [d6.rs](src/bin/d6.rs) | A red LED on D6 is on for 500 ms and off for 500 ms. LD2 stays off. |
+| [serial.emul](serial.emul?raw=true) | [serial.rs](src/bin/serial.rs) | The board answers your text in capitals. |
+| [analog.emul](analog.emul?raw=true) | [analog.rs](src/bin/analog.rs) | A potentiometer on A0 sets the LED brightness on D6 and the voltage on A2. |
+| [buses.emul](buses.emul?raw=true) | [buses.rs](src/bin/buses.rs) | A byte goes to an EEPROM over I²C, comes back and makes a round trip over SPI. |
 
-For the following labs, click the **COM** badge above the wired terminal to open **Computer**. Use **38400 baud, 8N1**. The terminal is already wired to the TX and RX sockets beside the USB cable.
+The last three talk to the serial terminal TERM1 at **38400 baud, 8N1**. Click the COM number above it to read and type in **Computer**.
 
-| Project | Exercise | Expected result |
-| --- | --- | --- |
-| [serial.emul](serial.emul) | [USART2 and circular DMA](src/bin/serial.rs) | Send `hello` to TERM1. The board echoes `HELLO`. |
-| [analog.emul](analog.emul) | [ADC1, DMA1, DAC and PWM](src/bin/analog.rs) | Adjust RV1 to change the voltage on A2 and LED brightness on D6. |
-| [buses.emul](buses.emul) | [I²C EEPROM and SPI loopback](src/bin/buses.rs) | The terminal prints `I2C1 read A5. SPI1 received A5.` about twice a second. |
+## Change a lab and build it
 
-## Find the controls
+You need [Rust](https://rustup.rs) and [Git](https://git-scm.com/downloads). Cargo also needs a linker for your own computer. On Windows, accept the Visual Studio C++ tools the Rust installer offers. On Ubuntu, run `sudo apt install build-essential`. On macOS, run `xcode-select --install`.
 
-The red LD3 indicates power on the 5 V rail. The black B2 button holds the MCU in reset. To observe the digital signals, probe D13 (PA5, CN5-6 or CN10-11) and PC13 (CN7-23). The board pulls PC13 high through R30. B1 pulls it low.
+1. Download this folder without the rest of the repository.
 
-Leave **JP5** on U5V for USB power. The other position selects E5V, supplied from VIN or CN7 pin 6. **JP6** connects the MCU to the 3.3 V rail. Open it during the blink lab and watch LD2 stop while the red power LED stays on. Close it to restart the MCU.
+   ```sh
+   git clone --depth 1 --filter=blob:none --sparse https://github.com/ChernihivPolytechnicNationalUniversity/emul
+   cd emul
+   git sparse-checkout set firmware/nucleo-l476rg
+   cd firmware/nucleo-l476rg
+   ```
 
-## Blink an external LED on D6
+2. Open `src/bin/blink.rs` and change both `500_u32` to `100_u32`.
 
-[d6.emul](d6.emul) includes the circuit and [d6.elf](d6.elf). To wire the same circuit on a board, connect **D6 (PB10, CN9 pin 7)** through a **330 Ω** resistor to the red LED's anode (long lead). Connect the cathode (short lead) to **GND (CN10 pin 20)**. The project takes PB10 from CN10 pin 25, which is the same net. The firmware drives D6 high for 500 ms and low for 500 ms. Try changing both delays in [d6.rs](src/bin/d6.rs) to 250 ms to double the blink rate.
+3. Build the labs. The first build takes a few minutes. It downloads Rust 1.98.1 for the Cortex-M4F, as [rust-toolchain.toml](rust-toolchain.toml) asks, and the libraries listed in [Cargo.lock](Cargo.lock).
 
-## Follow an analog signal from input to output
+   ```sh
+   cargo build --release --locked
+   ```
 
-1. In [analog.emul](analog.emul), select **RV1** and set **Wiper position** to 0.30. The wiper starts about 70% of the way up from ground because terminal 1 connects to 3.3 V.
-2. Compare the reading on A0 (PA0) with the meter on A2 (PA4). Expect about **2.31 V** on both. The 12-bit ADC reports about **2866** counts. DMA1 channel 1 stores A0 and the internal reference in a two-element buffer.
-3. Probe D6 (PB10) with the scope. TIM2 channel 3 produces a 1 kHz square wave with about 70% duty. The DAC produces a steady voltage on A2.
-4. Increase the wiper position to 1.00. A0 falls to ground, A2 follows, and the external LED goes dark. The reference reading stays near 1502.
+4. Copy the program to a name ending in `.elf`. Cargo adds no extension, and εmul needs one.
 
-On this chip the GPIO analog switch must also be closed. The [Rust example](src/bin/analog.rs) sets `GPIOA_ASCR.ASC0` explicitly after the HAL switches PA0 to analog mode.
+   ```sh
+   cp build/thumbv7em-none-eabihf/release/blink my-blink.elf
+   ```
 
-## Check the two buses
+   In the Windows Command Prompt:
 
-In [buses.emul](buses.emul), PB8 (D15) and PB9 (D14) connect the I²C clock and data lines to a 24C02 with 4.7 kΩ pull-ups. Each reset writes **0xA5** to EEPROM offset **0x40** at device address **0x50**. The loop reads it back, sends it on MOSI (D11) and listens on MISO (D12). Disconnect the D11–D12 wire to see the SPI diagnostic. D13 is the SPI clock and shares PA5 with LD2.
+   ```bat
+   copy build\thumbv7em-none-eabihf\release\blink my-blink.elf
+   ```
 
-## Use the built-in C editor
+5. Open `blink.emul` in εmul and select the board. Under **Firmware**, click **Replace**, pick `my-blink.elf` and click **Run**. LD2 now changes every 100 ms.
 
-Open **Examples → STM32 · Nucleo-L476RG → Nucleo-L476RG blink** and press **Run**, or start a project on a fresh Nucleo-L476RG. The C starter uses the STM32L4 HAL at 4 MHz. Hold B1 to shorten the LD2 toggle interval from 500 ms to 100 ms. The build worker needs the L4 target installed. CubeMX import and CubeIDE export use STM32L476RGTx.
+For a program of your own, add `src/bin/my_lab.rs` and build again. Cargo turns every file in that folder into a program. Place a **Nucleo-L476RG** on an empty field and load your ELF with **Firmware → Load…**.
 
-## Load your own firmware
+The editor in εmul builds C and C++, not Rust. For the same board in C, open the [Nucleo-L476RG blink](https://emul.digituni.org/?example=nucleo-l476rg-blink) example.
 
-Place **Nucleo-L476RG** from Boards or search for **MB1136**. Select the board and choose **Firmware → Load** or **Replace**. Use an externally built ELF for the STM32L476RG. Cargo produces an extensionless executable, so copy it to a file ending in `.elf`. The browser build service does not compile this Rust project.
+## What to look at
 
-All labs use `stm32l4xx-hal = 0.7.1` with features `stm32l476` and `rt`. [memory.x](memory.x) places the stack in the 96 KiB SRAM1 bank. The other 32 KiB are at `0x10000000`. A stack set for 128 KiB contiguous RAM will fault.
+### Blink
 
-## Rebuild the labs
+LD2 is on PA5, together with D13 (CN5-6) and CN10-11. The MCU runs at 4 MHz from its own MSI oscillator, so SysTick counts 2,000,000 ticks in 500 ms.
 
-To try changes from the lab archive, open a terminal in the folder containing `Cargo.toml` and run the two Rust commands below. In `build/thumbv7em-none-eabihf/release/`, copy the executable matching your lab name to a file ending in `.elf` and load it on the board.
+Open jumper **JP6** while the lab runs. It feeds only the MCU, so LD2 stops, and the red LD3 stays on because the board still has 5 V. Close JP6 and the program starts again. Leave **JP5** on U5V: the board is powered from USB. The black button B2 holds the MCU in reset.
 
-To regenerate the projects in the εmul repository, install the JavaScript dependencies, then run the full sequence from the repository root. These builds were tested with Rust 1.98.1.
+### Button
+
+B1 connects PC13 (CN7-23) to ground. Resistor R30 pulls the pin up to 3.3 V, so the program sees a low level while you press. This lab runs at 80 MHz, the most the chip allows, from HSI16 through the PLL.
+
+### LED on D6
+
+The project already has the circuit. On a real board, connect **D6** (PB10, CN9-7) through a **330 Ω** resistor to the long lead of a red LED and the short lead to **GND** (CN10-20). About 4 mA flows.
+
+### Serial port
+
+USART2 on PA2 and PA3 goes to the ST-LINK. A real board shows up in the PC as a COM port, with no extra wires. DMA1 channel 6 writes what you type into a ring of 64 bytes, and the program empties it every millisecond.
+
+### Analog
+
+1. Select **RV1** and set **Wiper position** to 0.30. Its terminal 1 is on 3.3 V, so A0 gets 70% of that, 2.31 V. The terminal shows about 2866 of 4095 counts.
+2. Compare the meter on A2 (PA4). The program copies each reading to the DAC, so it also shows 2.31 V.
+3. Probe D6 with the oscilloscope. TIM2 channel 3 makes a 1 kHz square wave that is high 70% of the time.
+4. Set the position to 1.00. A0 falls to 0 V and the LED goes dark. VREFINT, the internal 1.2 V reference, stays near 1500 counts. On a real board A2 stops at about 0.2 V: the DAC output buffer does not reach ground (DS10198, table 82).
+
+The STM32L476 has an extra switch between a pin and the ADC, `GPIOx_ASCR`. This version of the HAL leaves it open, so the [program](src/bin/analog.rs) closes it for PA0.
+
+### I²C and SPI
+
+D15 (PB8) is the I²C clock and D14 (PB9) the data line of a 24C02 at address **0x50**, each with a 4.7 kΩ pull-up. After every reset the program writes **0xA5** to offset **0x40** once. Then, twice a second, it reads the byte back, sends it out on D11 and expects it on D12. The terminal prints `I2C1 read A5. SPI1 received A5.`
+
+Delete the wire between D11 and D12 to get `Check D11 to D12.` The SPI clock is on D13, the pin that also drives LD2.
+
+## Files
+
+| File | What it sets |
+| --- | --- |
+| [Cargo.toml](Cargo.toml) | The HAL, `=0.7.1` with features `stm32l476` and `rt`. |
+| [.cargo/config.toml](.cargo/config.toml) | The target `thumbv7em-none-eabihf`, the `build` folder and the linker script of `cortex-m-rt`. |
+| [memory.x](memory.x) | 1 MB of flash and the two RAM banks: 96 KB at `0x20000000` and 32 KB at `0x10000000`. |
+
+The stack starts at the top of the first bank. The chip has 128 KB of RAM in total, but writing `128K` there puts the stack at addresses with no memory, and the program faults as soon as it uses it.
+
+## Limits
+
+εmul has no debug probe, so `cargo run`, probe-rs, RTT and semihosting have nothing to connect to. `hprintln!` stops the core at `bkpt #171`. Print over USART2, as [serial.rs](src/bin/serial.rs) does.
+
+[What is modelled](../../docs/coverage.md) lists what εmul does and does not simulate. The inspector names any block a program uses that is missing. Measure power consumption and exact timing on a real board.
+
+Connections follow [UM1724](https://www.st.com/resource/en/user_manual/dm00105823.pdf) and the [MB1136 schematic](https://www.st.com/resource/en/schematic_pack/mb1136-default-c04_schematic.pdf). MCU details come from [DS10198](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf) and [RM0351](https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).
+
+## Rebuild the projects
+
+After a change to a lab or its circuit, run this from the root of a full clone with `pnpm install` done. [package.ts](package.ts) copies the new ELF files here and puts each into its project.
 
 ```sh
-cd firmware/nucleo-l476rg
-rustup toolchain install 1.98 --target thumbv7em-none-eabihf
-cargo +1.98 build --release --locked
-cd ../..
+(cd firmware/nucleo-l476rg && cargo build --release --locked)
 pnpm exec tsx --tsconfig tsconfig.app.json firmware/nucleo-l476rg/package.ts
 pnpm exec vitest run tests/sim/nucleo-l476rg.test.ts tests/firmware/stm32l476.test.ts
 ```
-
-The packaging script refreshes the ELF files and embeds each in its own project. The tests open those files and run the firmware against the simulated circuit.
-
-## Model scope
-
-The board follows build C-05 of MB1136 rev C, with extra room for the pin names. USART2 (PA2, PA3) goes to the ST-LINK through SB13 and SB14. D0 and D1 are not connected, because SB62 and SB63 are open. Use MSI, HSI16 or the main PLL for the CPU. X2 supplies the low-speed crystal. X3 is unpopulated.
-
-Click JP5, JP6, SB1 and SB2 on the board to open or close them. The bridges on the underside that change a pin or a supply are fields in the inspector: SB13 with SB14, SB62 with SB63, SB51 and SB56 against SB46 and SB52 for A4 and A5, SB17, SB21, SB45 and SB57.
-
-The six firmware labs exercise GPIO, SysTick, PLL setup, ADC scanning, DMA, PWM, DAC, USART2, I²C1 and SPI1. Register tests also cover timer triggers, simultaneous ADC1/2 conversion, ADC3 injection, DMA interrupts, LPUART1, low-power timer clocks, wake flags, flash double-word programming and page erase.
-
-The simulator approximates analog acquisition, clock startup, flash stalls, DMA timing and supply current. Calibration words and the device ID data are simulated. ST-LINK provides the virtual COM port and USB power. SWD, target USB, SDMMC, differential and interleaved ADC modes, comparator and op-amp blocks, flash option programming, ECC and the other solder bridges remain unsupported. Use a physical board for power and timing measurements.
-
-Board connections follow [UM1724 Rev 17, tables 23 and 32](https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf) and the [MB1136 C-05 schematic](https://www.st.com/resource/en/schematic_pack/mb1136-default-c05_schematic.pdf). MCU details come from [DS10198](https://www.st.com/resource/en/datasheet/stm32l476rg.pdf) and [RM0351](https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).
