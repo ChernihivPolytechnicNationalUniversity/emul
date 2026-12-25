@@ -1870,7 +1870,7 @@ export class SimLoop {
       if (pull === "pullup") padPullUps++
       else if (pull === "pulldown") down = true
     }
-    if ((up || padPullUps || n.level) && this.heldLow(engine, n, padPullUps * PAD_PULL_UP_AMPS)) return false
+    if (n.parts.length && (up || padPullUps || n.level) && this.heldLow(engine, n, padPullUps * PAD_PULL_UP_AMPS)) return false
     return up || padPullUps ? true : down ? false : null
   }
 
