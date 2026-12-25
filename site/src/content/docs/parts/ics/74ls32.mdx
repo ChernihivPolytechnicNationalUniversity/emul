@@ -60,9 +60,9 @@ Select the chip while the circuit runs. The *Logic* section of the inspector sho
 
 ### Levels and currents
 
-- TI guarantees that a level up to 0.8 V reads as low and a level from 2 V reads as high. In εmul an input becomes high at 1.1 V on the way up and low at 1.0 V on the way down. An input that stays between 0.8 V and 2 V brings a warning, because a real chip may read it either way.
-- An open input reads high and stands at 1.24 V. The panel warns about it when the output of its gate is connected.
-- An input held at 0.4 V gives out 0.22 mA, about half of what TI allows.
+- TI guarantees that a level up to 0.8 V reads as low and a level from 2 V reads as high. In εmul an input becomes high at 1.05 V on the way up and low at 1.0 V on the way down. An input that stays between 0.8 V and 2 V brings a warning, because a real chip may read it either way.
+- An open input reads high and stands at 1.17 V. The panel warns about it when the output of its gate is connected.
+- An input held at 0.4 V gives out 0.2 mA, about half of what TI allows.
 - A high output stands at 3.7 V with no load and at 3.5 V with 0.4 mA. A low output stands at 0.18 V with 4 mA and at 0.35 V with 8 mA.
 - An output that carries a few percent more than its rating brings a warning. The gate keeps working, but its high level sags or its low level rises.
 
@@ -70,6 +70,7 @@ Select the chip while the circuit runs. The *Logic* section of the inspector sho
 
 - The chip starts to work when VCC reaches 3.5 V and stops below 3.2 V. The panel warns while VCC is under 4.75 V or over 5.25 V.
 - More than 7 V on VCC or on an input destroys the chip.
+- An input pulled below −0.5 V brings a warning, because its clamp [diode](part:diode) then conducts. In εmul more than 30 mA through that diode destroys the chip.
 - A high output wired to ground gives 33 mA. The panel warns and the chip survives. TI allows this for one output at a time and for one second at most.
 - A low output wired straight to +5 V takes 114 mA, and the chip burns out after about 1.5 s. The limit in εmul is 100 mA for one output.
 
@@ -82,9 +83,9 @@ Select the chip while the circuit runs. The *Logic* section of the inspector sho
 
 | Quantity | εmul | TI typical | TI limit |
 | --- | --- | --- | --- |
-| Open input | 1.24 V | about 1.1 V | not given |
-| Input current at 0.4 V | 0.22 mA | not given | 0.4 mA max |
-| Input current at 2.7 V | 0.6 µA | not given | 20 µA max |
+| Open input | 1.17 V | about 1.1 V | not given |
+| Input current at 0.4 V | 0.2 mA | not given | 0.4 mA max |
+| Input current at 2.7 V | 8.8 µA | not given | 20 µA max |
 | Low output at 4 mA | 0.18 V | 0.25 V | 0.4 V max |
 | Low output at 8 mA | 0.35 V | 0.35 V | 0.5 V max |
 | High output at 0.4 mA | 3.5 V | 3.4 V | 2.7 V min |
@@ -96,8 +97,8 @@ Where they disagree:
 
 - **Levels between 0.8 V and 2 V.** TI promises nothing there, while εmul always picks a side. A circuit can work in εmul and fail on the bench, so take the warning seriously.
 - **Low output.** In εmul a low output behaves like 44 Ω to ground, so at 4 mA it stands lower than TI's typical value.
-- **Typical values only.** Every gate in εmul has TI's typical delays. A real gate may take 22 ns even under TI's test conditions, and a real input may give out up to 0.4 mA. Design with the limits.
-- **Slow edges.** TI asks for input edges of 15 ns per volt or faster. In εmul even a slow edge changes the output exactly once, which a real chip does not promise. The panel warns only about edges that take tens of microseconds.
+- **Typical values only.** Every gate in εmul has TI's typical delays to within 0.05 ns. A real gate may take 22 ns even under TI's test conditions, and a real input may give out up to 0.4 mA. Design with the limits.
+- **Slow edges.** TI asks for input edges of 15 ns per volt or faster. In εmul even a slow edge changes the output exactly once, which a real chip does not promise. With *Fixed step* the panel warns only about edges that take tens of microseconds.
 - **No supply.** Without power the outputs drive nothing in εmul. TI's application report says that an output of an unpowered LS chip has a low impedance, so on a real board it can pull down a line that another chip still drives.
 - **Not modelled.** Rise and fall times, the effect of the load on the delay, temperature, and noise on an open input.
 
