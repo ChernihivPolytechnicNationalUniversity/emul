@@ -185,6 +185,7 @@ export type ChipProfile = {
   spi: "v1" | "v2"
   /** I²C register map: "v1" (F4: CR1 START/STOP, SR1/SR2, CCR) or "v2" (F7: CR2 NBYTES, ISR, TIMINGR). */
   i2c: "v1" | "v2"
+  i2cAnalogFilterSeconds?: readonly [min: number, max: number]
   /** PWR register map: "v1" (F4: CR/CSR, one WKUP pin) or "v2" (F7: CR1/CSR1 plus CR2/CSR2 for six WKUP pins). */
   pwr: "v1" | "v2" | "l4"
   tim: "v1" | "v2"
@@ -297,7 +298,12 @@ const ADC_NOISE_ON_THE_BENCH_2026_10_06 = {
   throughDacBuffer: { weights: [0.5523, 0.4409, 0.0068], sigmasLsb: [1.309, 8.379, 28.965] },
 }
 
+const DS10916_I2C_ANALOG_FILTER_SECONDS = [50e-9, 150e-9] as const
+const DS10198_I2C_ANALOG_FILTER_SECONDS = [50e-9, 260e-9] as const
+
 const DAC_BUFFER_ON_THE_BENCH_2026_10_06 = { gain: 1.0165, offsetCodes: -29.6, floorVolts: 0.0262, headroomVolts: 0.0243 }
+
+const DS10198_TABLE_82_DAC_BUFFER = { gain: 1, offsetCodes: 0, floorVolts: 0.2, headroomVolts: 0.2 }
 
 /** STM32F429ZIT6 (NUCLEO-F429ZI): 2 MB flash, 192 KB SRAM + 64 KB CCM. RM0090 §2.3.1. */
 export const STM32F429ZI: ChipProfile = {
@@ -622,6 +628,7 @@ export const STM32F746IG: ChipProfile = {
   usart: "v2",
   spi: "v2",
   i2c: "v2",
+  i2cAnalogFilterSeconds: DS10916_I2C_ANALOG_FILTER_SECONDS,
   pwr: "v2",
   tim: "v2",
   af: "f74x",
@@ -738,6 +745,7 @@ export const STM32L476RG: ChipProfile = {
   usart: "v2",
   spi: "v2",
   i2c: "v2",
+  i2cAnalogFilterSeconds: DS10198_I2C_ANALOG_FILTER_SECONDS,
   pwr: "l4",
   tim: "v2",
   af: "l4",
@@ -748,7 +756,7 @@ export const STM32L476RG: ChipProfile = {
     regularTriggers: ["TIM1_CH1", "TIM1_CH2", "TIM1_CH3", "TIM2_CH2", "TIM3_TRGO", "TIM4_CH4", "EXTI11", "TIM8_TRGO", "TIM8_TRGO2", "TIM1_TRGO", "TIM1_TRGO2", "TIM2_TRGO", "TIM4_TRGO", "TIM6_TRGO", "TIM15_TRGO", "TIM3_CH4"],
     injectedTriggers: ["TIM1_TRGO", "TIM1_CH4", "TIM2_TRGO", "TIM2_CH1", "TIM3_CH4", "TIM4_TRGO", "EXTI15", "TIM8_CH4", "TIM1_TRGO2", "TIM8_TRGO", "TIM8_TRGO2", "TIM3_CH3", "TIM3_TRGO", "TIM3_CH1", "TIM6_TRGO", "TIM15_TRGO"],
   },
-  dac: {},
+  dac: { buffered: DS10198_TABLE_82_DAC_BUFFER },
   // DS10198 Tables 20–21. Supply and wake-up figures are estimates for the bench.
   electrical: {
     vdd: 3.3, vddMax: 4, pinVoltageMax: 5.5, pinCurrentMax: 0.02, pinCapacitance: 5e-12,

@@ -106,10 +106,10 @@ describe("HAL programs on the Nucleo-L476RG, built by the build service's own co
     const tick = 2 * kernel
     const low = (0xec + 1) * tick
     const high = (0x9c + 1) * tick
-    const slowestSync = 2 * (260e-9 + 3 * kernel)
+    const sync = (50e-9 + 260e-9) / 2 + 2.5 * kernel
     const clocks = b.pulses("SCL").filter((p) => p.period < 1.5 * (low + high))
     expect.soft(clocks.length, "clocks inside transfers").toBeGreaterThan(300)
-    expect.soft(median(clocks.map((p) => p.high)), "SCL high").toBeNear(high + slowestSync / 4, slowestSync / 4)
-    expect.soft(median(clocks.map((p) => p.low)), "SCL low").toBeNear(low + slowestSync / 4, slowestSync / 4)
+    expect.soft(median(clocks.map((p) => p.high)), "SCL high").toBeNear(high + sync, 2 * kernel)
+    expect.soft(median(clocks.map((p) => p.low)), "SCL low").toBeNear(low + sync, 2 * kernel)
   })
 })

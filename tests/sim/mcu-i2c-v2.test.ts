@@ -95,9 +95,7 @@ describe("I2C v2 register map against a 24C02", () => {
 
   it("clocks SCL from TIMINGR", () => {
     const period = sclRises.length > 12 ? (sclRises[11] - sclRises[2]) / 9 : 0
-    // (SCLL+1 + SCLH+1) × 222 ns = 8 µs; the remaining 2 µs of a real 100 kHz bus are the pull-up
-    // rise times, which the digital path does not model.
-    expect(period * 1e6).toBeNear(8, 0.5)
+    expect(period * 1e6, "(SCLL+1 + SCLH+1) × 222 ns and three I2CCLK periods to see each edge").toBeNear(8 + 6 / 54, 0.02)
   })
 
   it("reads 2 bytes after a word address and a repeated START", () => {

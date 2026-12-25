@@ -90,13 +90,13 @@ USART2 on PA2 and PA3 goes to the ST-LINK. A real board shows up in the PC as a 
 1. Select **RV1** and set **Wiper position** to 0.30. Its terminal 1 is on 3.3 V, so A0 gets 70% of that, 2.31 V. The terminal shows about 2866 of 4095 counts.
 2. Compare the meter on A2 (PA4). The program copies each reading to the DAC, so it also shows 2.31 V.
 3. Probe D6 with the oscilloscope. TIM2 channel 3 makes a 1 kHz square wave that is high 70% of the time.
-4. Set the position to 1.00. A0 falls to 0 V and the LED goes dark. VREFINT, the internal 1.2 V reference, stays near 1500 counts. On a real board A2 stops at about 0.2 V: the DAC output buffer does not reach ground (DS10198, table 82).
+4. Set the position to 1.00. A0 falls to 0 V and the LED goes dark, but A2 stops at 0.2 V. ST specifies the buffered DAC output only from 0.2 V up to 0.2 V below the reference (DS10198, table 82), and εmul ends it there. A real chip may get a little closer to ground. VREFINT, the internal 1.2 V reference, stays near 1500 counts.
 
 The STM32L476 has an extra switch between a pin and the ADC, `GPIOx_ASCR`. This version of the HAL leaves it open, so the [program](src/bin/analog.rs) closes it for PA0.
 
 ### I²C and SPI
 
-D15 (PB8) is the I²C clock and D14 (PB9) the data line of a 24C02 at address **0x50**, each with a 4.7 kΩ pull-up. After every reset the program writes **0xA5** to offset **0x40** once. Then, twice a second, it reads the byte back, sends it out on D11 and expects it on D12. The terminal prints `I2C1 read A5. SPI1 received A5.`
+D15 (PB8) is the I²C clock and D14 (PB9) the data line of a 24C02 at address **0x50**, each with a 4.7 kΩ pull-up. The clock runs at about 95 kHz. After every reset the program writes **0xA5** to offset **0x40** once. Then, twice a second, it reads the byte back, sends it out on D11 and expects it on D12. The terminal prints `I2C1 read A5. SPI1 received A5.`
 
 Delete the wire between D11 and D12 to get `Check D11 to D12.` The SPI clock is on D13, the pin that also drives LD2.
 

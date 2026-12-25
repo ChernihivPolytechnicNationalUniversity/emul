@@ -92,6 +92,8 @@ const V2_CR1_TCIE = 1 << 6
 const V2_CR1_ERRIE = 1 << 7
 const V2_CR1_DMA = (1 << 14) | (1 << 15)
 const V2_CR1_SMBUS = (1 << 20) | (1 << 21) | (1 << 22) | (1 << 23)
+const V2_CR1_ANFOFF = 1 << 12
+const SYNCHRONISER_CYCLES = 2
 const V2_CR2_RD_WRN = 1 << 10
 const V2_CR2_ADD10 = 1 << 11
 const V2_CR2_START = 1 << 13
@@ -173,7 +175,7 @@ export class I2c extends RegBlock implements Clocked {
   private active = false
 
   /** `noiseFilter` false: no I2C_FLTR, as on F405/F407 (RM0090 §27.6.10: "F42xxx and F43xxx only"). */
-  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true) {
+  constructor(spec: I2cSpec, flavour: I2cFlavour, noiseFilter = true, private readonly analogFilterSeconds: readonly [min: number, max: number] = [0, 0]) {
     super(spec.name, spec.base, 0x400, flavour === "v2" ? V2_REGS : noiseFilter ? V1_REGS : V1_REGS.filter((d) => d.name !== "FLTR"))
     this.spec = spec
     this.flavour = flavour
@@ -235,7 +237,16 @@ export class I2c extends RegBlock implements Clocked {
     const presc = ((t >>> 28) & 0xf) + 1
     const scll = (t & 0xff) + 1
     const sclh = ((t >>> 8) & 0xff) + 1
-    return { low: presc * scll * scale, high: presc * sclh * scale }
+    const sync = this.edgeDetectionCycles() * scale
+    return { low: presc * scll * scale + sync, high: presc * sclh * scale + sync }
+  }
+  private edgeDetectionCycles(): number {
+    const cr1 = this.regs[0]
+    const [shortest, longest] = this.analogFilterSeconds
+    const analogFilter = cr1 & V2_CR1_ANFOFF ? 0 : ((shortest + longest) / 2) * this.pclkHz
+    const digitalFilter = (cr1 >>> 8) & 0xf
+    const firstSampleAfterFilter = Math.floor(analogFilter) + 1
+    return firstSampleAfterFilter + digitalFilter + SYNCHRONISER_CYCLES
   }
 
   // --- register file ------------------------------------------------------------------------
@@ -427,12 +438,15 @@ export class I2c extends RegBlock implements Clocked {
     return (this.busy || this.lineBusy ? SR2_BUSY : 0) | (this.busy ? SR2_MSL : 0) | (this.transmitter && this.busy ? SR2_TRA : 0)
   }
 
+  private clearRequest(bit: number) {
+    if (this.flavour === "v1") this.regs[0] &= ~bit
+  }
   /** Something was requested while the engine is idle: START, STOP, or data. */
   private kick() {
     if (this.op !== null || !this.enabled()) return
     if (this.pendingStop && this.busy) {
       this.pendingStop = false
-      this.regs[0] &= ~V1_CR1_STOP
+      this.clearRequest(V1_CR1_STOP)
       this.beginOp({ kind: "stop" })
       return
     }
@@ -443,7 +457,7 @@ export class I2c extends RegBlock implements Clocked {
       // stuck holding SDA low keeps it waiting, and HAL times out with HAL_BUSY.
       if (!this.busy && this.lineBusy) return
       this.pendingStart = false
-      this.regs[0] &= ~V1_CR1_START
+      this.clearRequest(V1_CR1_START)
       this.beginOp({ kind: "start", repeated: this.busy })
     }
   }
@@ -855,7 +869,7 @@ export class I2c extends RegBlock implements Clocked {
     this.due = Infinity
     this.busy = false
     this.pendingStart = this.pendingStop = false
-    this.regs[0] &= ~(V1_CR1_START | V1_CR1_STOP)
+    this.clearRequest(V1_CR1_START | V1_CR1_STOP)
     this.sr1 = 0
     this.dr = -1
     this.held = -1
