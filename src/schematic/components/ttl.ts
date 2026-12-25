@@ -18,7 +18,7 @@
  *   typical VOH and VOL). A bleed of 180 kΩ keeps the pull-up biased with nothing on the pin.
  * - The 7447's segment outputs are open collectors, 15 Ω to ground while on (0.35 V at 24 mA).
  */
-import { COUNTER_TIMING, DECODER_SINK, FLIP_FLOP_TIMING, GATE_SPECS, LS_OUTPUT, type GatePart } from "@/sim/ttl"
+import { COUNTER_TIMING, DECODER_RBO, DECODER_SINK, FLIP_FLOP_TIMING, GATE_SPECS, LS_OUTPUT, lsSupply, type GatePart, type TtlPart } from "@/sim/ttl"
 import { CounterIcon, DecoderIcon, FlipFlopIcon, InverterIcon, LogicGateIcon } from "../icons"
 import { icSymbol, type FixedIcPin } from "../ic-symbol"
 import type { BodyShape, ComponentDef, Datasheet, ModelElement } from "../types"
@@ -26,10 +26,11 @@ import { DOCS } from "../datasheets/docs"
 
 // --- the pins' electrical model -------------------------------------------------------------
 
-/** Two base-emitter drops in series behind each input: the level an open input floats at. */
-const BASE_CLAMP = { vf: 1.45, emission: 2 } as const
-const SCHOTTKY_VF = 0.45
-const INPUT_CLAMP_VF = 0.75
+/** Two base-emitter drops behind each input, as in the output's Darlington. */
+const BASE_CLAMP = LS_OUTPUT.darlington
+const INPUT_DIODE = { vf: 0.45, emission: 1 } as const
+/** About 0.4 V at a small current (SDYA009C p12), 0.65 V at 18 mA (Motorola DL121's typical VIK); at most 30 mA DC (DL121 p. 3-6). */
+const INPUT_CLAMP = { vf: 0.6, emission: 3.3, limits: { current: 0.03, fail: "short" } } as const
 /** The totem pole's pull-up: resistor, the Darlington's two drops, a bleed to keep them biased (`LS_OUTPUT`). */
 const { pullUp: PULL_UP, darlington: DARLINGTON, bleed: BLEED, switchOhms: SWITCH_OHMS } = LS_OUTPUT
 /** IOS is at most 100 mA, and a short is to last a second at most (the sheets' IOS footnote). */
@@ -49,8 +50,8 @@ function power(): ModelElement[] {
 /** The pin side of an input: its Schottky diode from the node, the clamp from ground, and the pin itself. */
 function entry(base: string, pin: string, rated: number): ModelElement[] {
   return [
-    { kind: "D", anode: base, cathode: pin, vf: SCHOTTKY_VF, hidden: true },
-    { kind: "D", anode: "$gnd", cathode: pin, vf: INPUT_CLAMP_VF, hidden: true },
+    { kind: "D", anode: base, cathode: pin, ...INPUT_DIODE, hidden: true },
+    { kind: "D", anode: "$gnd", cathode: pin, ...INPUT_CLAMP, hidden: true, label: `${pin} clamp diode` },
     { kind: "GPIO", node: pin, vddNode: "$vcc", gndNode: "$gnd", limits: { voltage: rated, fail: "open" }, label: `${pin} input` },
   ]
 }
@@ -127,10 +128,10 @@ function gateArt(shape: Shape, ys: readonly number[], yo: number): BodyShape[] {
 type Pin = Omit<FixedIcPin, "side" | "x"> & { side: "left" | "right" | "top" | "bottom"; x?: number }
 
 /** Pins on a W-wide package, VCC on top and GND below in the middle, each with its DIP number. */
-function pins(dip: string, height: number, list: Pin[], vcc: number, gnd: number): FixedIcPin[] {
+function pins(part: TtlPart, dip: string, height: number, list: Pin[], vcc: number, gnd: number): FixedIcPin[] {
   return [
     ...list.map((p): FixedIcPin => ({ ...p, x: p.x ?? (p.side === "left" ? 1 : W - 1), connector: dip })),
-    { id: "VCC", x: W / 2, y: 1, side: "top", connector: dip, connectorPin: vcc, note: "4.75–5.25 V; 7 V absolute maximum" },
+    { id: "VCC", x: W / 2, y: 1, side: "top", connector: dip, connectorPin: vcc, note: `${lsSupply(part).join("–")} V; 7 V absolute maximum` },
     { id: "GND", x: W / 2, y: height - 1, side: "bottom", connector: dip, connectorPin: gnd },
   ]
 }
@@ -171,7 +172,7 @@ function quadGate({ id, shape, dip, description, keywords }: GateDef): Component
       { id: `${g}Y`, y: yy, side: "right" as const, connectorPin: y, note: `${spec.name} of ${g}A and ${g}B. ${OUT_NOTE}` },
     ]
   })
-  const symbol = icSymbol({ width: W, height: QUAD_H, title: part, subtitle: `quad ${spec.name}`, pins: pins("PDIP-14", QUAD_H, list, 14, 7) })
+  const symbol = icSymbol({ width: W, height: QUAD_H, title: part, subtitle: `quad ${spec.name}`, pins: pins(part, "PDIP-14", QUAD_H, list, 14, 7) })
   symbol.body.push(...[0, 1, 2, 3].flatMap((g) => gateArt(shape, [quadRows(g)[0], quadRows(g)[2]], quadRows(g)[1])))
   const model: ModelElement[] = [...power()]
   for (const g of [1, 2, 3, 4]) {
@@ -198,7 +199,7 @@ export const ls04: ComponentDef = (() => {
     { id: `${k + 1}A`, y, side: "left" as const, connectorPin: DIP_04[k][0], note: IN_NOTE },
     { id: `${k + 1}Y`, y, side: "right" as const, connectorPin: DIP_04[k][1], note: `NOT ${k + 1}A. ${OUT_NOTE}` },
   ])
-  const symbol = icSymbol({ width: W, height: HEX_H, title: "74LS04", subtitle: "hex NOT", pins: pins("PDIP-14", HEX_H, list, 14, 7) })
+  const symbol = icSymbol({ width: W, height: HEX_H, title: "74LS04", subtitle: "hex NOT", pins: pins("74LS04", "PDIP-14", HEX_H, list, 14, 7) })
   symbol.body.push(...HEX_ROWS.flatMap((y) => gateArt("not", [y], y)))
   const model: ModelElement[] = [...power(), ...HEX_ROWS.flatMap((_, k) => [...input(`${k + 1}A`, 20e3), ...output(`${k + 1}Y`)])]
   return {
@@ -248,7 +249,7 @@ function flipFlop(part: "74ls74" | "74ls76"): ComponentDef {
     ]
   })
   const name = d ? "74LS74" : "74LS76"
-  const symbol = icSymbol({ width: W, height: FF_H, title: name, subtitle: d ? "dual D flip-flop" : "dual J-K flip-flop", pins: pins(d ? "PDIP-14" : "PDIP-16", FF_H, list, d ? 14 : 5, d ? 7 : 13) })
+  const symbol = icSymbol({ width: W, height: FF_H, title: name, subtitle: d ? "dual D flip-flop" : "dual J-K flip-flop", pins: pins(name, d ? "PDIP-14" : "PDIP-16", FF_H, list, d ? 14 : 5, d ? 7 : 13) })
   const model: ModelElement[] = [...power()]
   for (const n of [1, 2]) {
     if (d) model.push(...input(`${n}D`, req.data))
@@ -298,7 +299,7 @@ function counter(part: "74ls90" | "74ls93"): ComponentDef {
     { id: "QC", y: 6, side: "right", connectorPin: 8, note: `Bit 2. ${OUT_NOTE}` },
     { id: "QD", y: 8, side: "right", connectorPin: 11, note: `Bit 3. ${OUT_NOTE}` },
   ]
-  const symbol = icSymbol({ width: W, height, title: name, subtitle: decade ? "decade counter" : "binary counter", pins: pins("PDIP-14", height, list, 5, 10) })
+  const symbol = icSymbol({ width: W, height, title: name, subtitle: decade ? "decade counter" : "binary counter", pins: pins(name, "PDIP-14", height, list, 5, 10) })
   const resets = decade ? ["R01", "R02", "R91", "R92"] : ["R01", "R02"]
   // Equivalent inputs (p5): each reset 20 kΩ; CKA three 10 kΩ, CKB 6.7, 6.7 and 5 kΩ ('90) or 15, 15 and 10 kΩ ('93), in parallel.
   const model: ModelElement[] = [
@@ -342,19 +343,18 @@ export const ls47: ComponentDef = (() => {
     { id: "BIRBO", label: "BI/RBO", y: 14, side: "left", inverted: true, connectorPin: 4, note: "Wired-AND: pulled low it blanks the display (BI); the chip pulls it low when it blanks a 0 (RBO)" },
     ...Object.entries(SEGMENT_PINS).map(([id, n], k): Pin => ({ id, y: 2 + 2 * k, side: "right", inverted: true, connectorPin: n, note: `Segment ${id}: open collector, low while lit; sinks up to 24 mA, 15 V off` })),
   ]
-  const symbol = icSymbol({ width: W, height: DECODER_H, title: "74LS47", subtitle: "BCD to 7-segment", pins: pins("PDIP-16", DECODER_H, list, 16, 8) })
+  const symbol = icSymbol({ width: W, height: DECODER_H, title: "74LS47", subtitle: "BCD to 7-segment", pins: pins("74LS47", "PDIP-16", DECODER_H, list, 16, 8) })
   const model: ModelElement[] = [
     ...power(),
     ...(["A", "B", "C", "D"] as const).flatMap((p) => input(p, 25e3)),
     ...input("LT", 20e3),
     ...input("RBI", 20e3),
-    // BI/RBO (p8): 20 kΩ straight to the pin, an input through a Schottky into a 10 kΩ node, and the RBO sink.
-    { kind: "R", a: "$vcc", b: "BIRBO", value: 20e3, hidden: true },
-    { kind: "R", a: "$vcc", b: "$b_BIRBO", value: 10e3, hidden: true },
+    { kind: "R", a: "$vcc", b: "BIRBO", value: DECODER_RBO.pullUp, hidden: true },
+    { kind: "R", a: "$vcc", b: "$b_BIRBO", value: DECODER_RBO.inputPullUp, hidden: true },
     { kind: "D", anode: "$b_BIRBO", cathode: "$gnd", ...BASE_CLAMP, hidden: true },
-    { kind: "D", anode: "$b_BIRBO", cathode: "BIRBO", vf: SCHOTTKY_VF, hidden: true },
-    { kind: "D", anode: "$gnd", cathode: "BIRBO", vf: INPUT_CLAMP_VF, hidden: true },
-    { kind: "GPIO", node: "BIRBO", vdd: 5, gndNode: "$gnd", drive: { ohms: 110 }, limits: { voltage: 7, fail: "open" }, label: "BI/RBO" },
+    { kind: "D", anode: "$b_BIRBO", cathode: "BIRBO", ...INPUT_DIODE, hidden: true },
+    { kind: "D", anode: "$gnd", cathode: "BIRBO", ...INPUT_CLAMP, emission: 2, hidden: true, label: "BI/RBO clamp diode" },
+    { kind: "GPIO", node: "BIRBO", vdd: 5, gndNode: "$gnd", drive: { ohms: DECODER_RBO.ohms }, limits: { voltage: 7, fail: "open" }, label: "BI/RBO" },
     // Segment sinks: 200 mA peak for at most 1 ms (absolute maximum, p11).
     ...Object.keys(SEGMENT_PINS).map((s): ModelElement => ({ kind: "GPIO", node: s, vdd: 5, gndNode: "$gnd", drive: { ohms: DECODER_SINK.ohms }, limits: { current: 0.2, tau: 1e-3, fail: "open" }, label: `segment ${s}` })),
   ]
