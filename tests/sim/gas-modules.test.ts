@@ -5,33 +5,34 @@ import { boardFaults } from "@/schematic/boards/standard"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
-import { DEFAULT_THRESHOLD, GAS_MODULES, GasModule, gasModuleOf, gasThreshold, HEATER_LOW, type GasModuleSnapshot } from "@/sim/gas-module"
+import { DEFAULT_THRESHOLD, GAS_MODULES, GasModule, gasLoad, gasModuleOf, gasThreshold, HEATER_LOW, type GasModuleSnapshot } from "@/sim/gas-module"
 import { partKey } from "@/schematic/types"
 import { GAS_SENSORS, gasRatio } from "@/sim/gas-sensor"
 import { SimLoop } from "@/sim/loop"
 
 const every = Object.values(GAS_MODULES)
 const all = every.filter(({ board }) => board === "FC-22")
+const gravity = every.filter(({ board }) => board === "Gravity")
 const waveshare = every.filter(({ board }) => board === "Waveshare")
 
 function bench(def: string, props: Record<string, string> = {}, supply = "5 V", pull?: string) {
   const { doc, place, wire } = builder(GRID)
-  const { analog, digital } = GAS_MODULES[def]
+  const { analog, digital, rail } = GAS_MODULES[def]
   const source = place("dc-source", 0, 0, { value: supply, rint: "0.01 Ω", imax: "5 A" })
   const board = place(def, 14, 0, props)
   const gnd = place("ground", 6, 28)
   wire(source, "-", gnd, "GND")
-  wire(source, "+", board, "VCC")
+  wire(source, "+", board, rail === "5V" ? "5V" : "VCC")
   wire(board, "GND", gnd, "GND")
   if (pull) {
     const load = place("resistor", 34, 4, { value: pull })
-    wire(board, digital, load, "1")
+    wire(board, digital!, load, "1")
     wire(load, "2", gnd, "GND")
   }
   const sim = new SimLoop()
   sim.setDoc(doc)
   sim.setParts(doc.parts)
-  sim.setProbes([["AO", analog], ["DO", digital]].map(([id, pin]) => ({ id, a: `${board.id}:${pin}`, b: null })))
+  sim.setProbes([["AO", analog], ["DO", digital ?? analog]].map(([id, pin]) => ({ id, a: `${board.id}:${pin}`, b: null })))
   sim.setRunning(true)
   sim.advance(0)
   for (let ms = 50; ms <= 30_000; ms += 50) sim.advance(ms)
@@ -70,7 +71,7 @@ describe("FC-22", () => {
   })
 
   it("keeps DO released below the comparator's least supply", () => {
-    const module = new GasModule("U1", GAS_MODULES["fc22-mq-2"], { threshold: "0" })
+    const module = new GasModule("U1", { ...GAS_MODULES["fc22-mq-2"], digital: "DO" }, { threshold: "0" })
     const at = (vcc: number, time: number) => module.sense(pin => ({ VCC: vcc, GND: 0, AO: vcc / 2, [HEATER_LOW]: vcc * .15 })[pin]!, time)
     at(1.5, .01)
     expect(module.drive("DO")).toBeNull()
@@ -82,7 +83,7 @@ describe("FC-22", () => {
   })
 
   it("moves the threshold live", () => {
-    const module = new GasModule("U1", GAS_MODULES["fc22-mq-2"], { threshold: "50" })
+    const module = new GasModule("U1", { ...GAS_MODULES["fc22-mq-2"], digital: "DO" }, { threshold: "50" })
     const read = (time: number) => module.sense(pin => ({ VCC: 5, GND: 0, AO: 2, [HEATER_LOW]: .75 })[pin]!, time)
     read(.01)
     expect(module.drive("DO")).toBeNull()
@@ -147,6 +148,30 @@ describe("Waveshare", () => {
     for (const { id } of waveshare) {
       const def = getDef(id)!, layout = boardLayoutOf(def)!
       expect(def.pins.map(({ id: pin }) => pin)).toEqual(["DOUT", "AOUT", "GND", "VCC"])
+      for (const turn of [0, 90, 180, 270]) for (const mirror of [false, true]) expect.soft(boardFaults(layout, def, { turn, mirror }), `${id} ${turn} ${mirror}`).toEqual([])
+    }
+  })
+})
+
+describe("Gravity", () => {
+  it.each(gravity)("$id heats straight from 5 V and divides against its trimmer", ({ id, sensor }) => {
+    const [gas, curve] = Object.entries(sensor.curves)[0]
+    const concentration = curve[1][0], ohms = sensor.air * gasRatio(curve, concentration)
+    for (const load of ["2", "10"]) {
+      const now = bench(id, { gas, concentration: String(concentration), load })
+      expect.soft(now.snap.heater, load).toBeCloseTo(5, 1)
+      expect.soft(now.snap.alarm, load).toBeUndefined()
+      expect.soft(now.ao, load).toBeCloseTo(5 * +load * 1e3 / (+load * 1e3 + ohms), 1)
+    }
+  })
+
+  it("keeps the load on the 10 kΩ track", () => {
+    expect([undefined, "", "lots", "0", "25", "4.7"].map(load => gasLoad(load === undefined ? {} : { load }))).toEqual([5e3, 5e3, 5e3, 10, 10e3, 4.7e3])
+  })
+
+  it("follows the board rules in every turn", () => {
+    for (const { id } of gravity) {
+      const def = getDef(id)!, layout = boardLayoutOf(def)!
       for (const turn of [0, 90, 180, 270]) for (const mirror of [false, true]) expect.soft(boardFaults(layout, def, { turn, mirror }), `${id} ${turn} ${mirror}`).toEqual([])
     }
   })

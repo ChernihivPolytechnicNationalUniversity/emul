@@ -6,6 +6,9 @@ import oledSpi from "./modules/oled-ssd1306-spi"
 import fc22 from "./modules/fc22"
 import fc22Mq3 from "./modules/fc22-mq-3"
 import fc22Mq9 from "./modules/fc22-mq-9"
+import gravityGas from "./modules/gravity-gas"
+import gravityGasMq9b from "./modules/gravity-gas-mq-9b"
+import gravityGasRed from "./modules/gravity-gas-red"
 import hcSr04 from "./modules/hc-sr04"
 import hcSr04p from "./modules/hc-sr04p"
 import jsnSr04t from "./modules/jsn-sr04t"
@@ -33,6 +36,9 @@ export const moduleLayouts = {
   "fc22": fc22,
   "fc22-mq-3": fc22Mq3,
   "fc22-mq-9": fc22Mq9,
+  "gravity-gas": gravityGas,
+  "gravity-gas-mq-9b": gravityGasMq9b,
+  "gravity-gas-red": gravityGasRed,
   "hc-sr04": hcSr04,
   "hc-sr04p": hcSr04p,
   "lcd-1602": lcd1602,

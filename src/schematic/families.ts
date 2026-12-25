@@ -87,6 +87,20 @@ export const FAMILIES: readonly Family[] = [
     ],
   },
   {
+    id: "gravity-gas",
+    name: "Gravity gas sensor board",
+    variants: [
+      ["gravity-mq-2", "MQ-2"],
+      ["gravity-mq-3b", "MQ-3B"],
+      ["gravity-mq-4", "MQ-4"],
+      ["gravity-mq-5", "MQ-5"],
+      ["gravity-mq-6", "MQ-6"],
+      ["gravity-mq-7b", "MQ-7B"],
+      ["gravity-mq-8", "MQ-8"],
+      ["gravity-mq-9b", "MQ-9B"],
+    ],
+  },
+  {
     id: "weact-blackpill",
     name: "WeAct Black Pill",
     variants: [

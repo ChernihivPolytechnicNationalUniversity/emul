@@ -138,5 +138,37 @@
   "waveshare-mq135": {
     "size": [14, 7],
     "pins": [["DOUT",14,2,"right"],["AOUT",14,3,"right"],["GND",14,4,"right"],["VCC",14,5,"right"]]
+  },
+  "gravity-mq-2": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-3b": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-4": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-5": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-6": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-7b": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-8": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-9b": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
   }
 }

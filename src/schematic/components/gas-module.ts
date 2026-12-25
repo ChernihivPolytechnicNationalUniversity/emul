@@ -7,8 +7,11 @@
  * threshold is a field and the LEDs only draw their current.
  *
  * Waveshare: its own schematic, the same for all five sensors. A PT1301 makes 5 V out of the supply.
+ *
+ * DFRobot Gravity V2: heater straight on 5 V, a trimmer for a load, no comparator. The sensors are read off the stickers on DFRobot's
+ * photos: MQ-3B and MQ-7B where the shop says MQ3 and MQ7; MQ9 shows a plastic case without a readable sticker and is taken for an MQ-9B.
  */
-import { DEFAULT_THRESHOLD, GAS_MODULES, HEATER_LOW, LM393, type GasModuleProfile } from "@/sim/gas-module"
+import { DEFAULT_THRESHOLD, GAS_LOAD, GAS_MODULES, gasLoad, HEATER_LOW, LM393, type GasModuleProfile } from "@/sim/gas-module"
 import { GAS_SENSOR_KEY, HEATER_OVERLOAD } from "@/sim/gas-sensor"
 import { boardDef, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
 import type { BoardLayout } from "../boards/layout"
@@ -17,7 +20,7 @@ import type { Characteristic } from "../characteristics"
 import { DOCS } from "../datasheets/docs"
 import { GasSensorIcon } from "../icons"
 import { smdLedColors } from "../smd-led"
-import type { Cite, Claim, ComponentDef, Datasheet, DocRecord, ModelElement } from "../types"
+import type { Cite, Claim, ComponentDef, Datasheet, DocRecord, ModelElement, PropField } from "../types"
 import { LED_COLORS } from "./basic"
 import { gasFields, sheets } from "./gas-sensor"
 
@@ -28,12 +31,15 @@ type Board = {
   side: Side
   pins: [id: string, kind: BoardPin["kind"], note: string][]
   keywords: string[]
-  threshold: string
-  leds: BoardPart[]
+  /** The trimmer: the comparator's threshold, or the load itself. */
+  trimmer: PropField & { key: "threshold" | "load" }
+  parts: BoardPart[]
   /** What makes the rail, the indicators and the output network; the sensor and the comparator are shared. */
   model: ModelElement[]
   record: { maker: string; package: string; docs: [DocRecord, ...DocRecord[]]; supply: Characteristic; modelled: Claim[]; notModelled: Claim[]; schematic: Cite }
 }
+
+const thresholdField = (label: string) => ({ key: "threshold", label, type: "range", min: 0, max: 100, step: 1, unit: "%", entry: true }) as const
 
 const FC22: Board = {
   side: "left",
@@ -44,8 +50,8 @@ const FC22: Board = {
     ["AO", "analog", "Sensor over its 1 kΩ load: rises with the gas"],
   ],
   keywords: ["FC22"],
-  threshold: "DO threshold of VCC (bottom)",
-  leds: [],
+  trimmer: thresholdField("DO threshold of VCC (bottom)"),
+  parts: [],
   model: [
     { kind: "R", a: "VCC", b: "DO", value: 10e3, label: "FC-22 DO pull-up" },
     { kind: "R", a: "VCC", b: "$pwr", value: 1e3, label: "PWR-LED resistor" },
@@ -76,8 +82,8 @@ const WAVESHARE: Board = {
     ["VCC", "power", "Supply, 2.5–5 V: the board makes its own 5 V from it"],
   ],
   keywords: ["PT1301"],
-  threshold: "DOUT threshold of 5 V (bottom)",
-  leds: [
+  trimmer: thresholdField("DOUT threshold of 5 V (bottom)"),
+  parts: [
     { type: "led", id: "DAT", label: "DAT", color: smdLedColors.green },
     { type: "led", id: "PWR", label: "PWR", color: smdLedColors.red },
   ],
@@ -106,24 +112,50 @@ const WAVESHARE: Board = {
   },
 }
 
-const boards: Record<string, Board> = { "FC-22": FC22, Waveshare: WAVESHARE }
+/** The MQ-9 board on DFRobot's photo carries an older maker's mark instead of the robot's head; it is left out there. */
+const GRAVITY: Board = {
+  side: "right",
+  pins: [
+    ["GND", "gnd", "Ground"],
+    ["5V", "power", "Supply, 5 V: straight to the heater and the sensor"],
+    ["OUT", "analog", "Sensor over the trimmer's resistance: rises with the gas"],
+  ],
+  keywords: ["DFRobot", "SEN0127", "SEN0128", "SEN0129", "SEN0130", "SEN0131", "SEN0132", "SEN0133", "SEN0134"],
+  trimmer: { key: "load", label: "Load trimmer", type: "range", min: 0, max: GAS_LOAD.track / 1e3, step: .1, unit: "kΩ", entry: true },
+  parts: [{ type: "trimmer", id: "RP", label: "Load", property: "load", position: load => gasLoad({ load }) / GAS_LOAD.track * 100, setting: position => String(Math.round(position * GAS_LOAD.track / 1e4) / 10) }],
+  model: [{ kind: "C", a: "5V", b: "GND", value: 100e-9, label: "C1" }],
+  record: {
+    maker: "DFRobot",
+    package: "36.4 × 26.6 mm module",
+    docs: [DOCS["dfrobot-mq-v2-sch"], DOCS["dfrobot-sen0127"]],
+    schematic: { doc: "dfrobot-mq-v2-sch", page: 1 },
+    supply: { kind: "supply", value: { typ: 5 }, cite: { doc: "dfrobot-mq-v2-sch", page: 1 } },
+    modelled: [{ what: "Trimmer sets the load", cite: { doc: "dfrobot-mq-v2-sch", page: 1 }, test: TEST }],
+    notModelled: [{ what: "Three-pin cable socket" }],
+  },
+}
+
+const boards: Record<string, Board> = { "FC-22": FC22, Waveshare: WAVESHARE, Gravity: GRAVITY }
 
 function modelOf({ board, sensor, heaterSeries, load, rail, analog, digital }: GasModuleProfile): ModelElement[] {
   const { heater, name, loopVolts } = sensor
-  return [
-    { kind: "R", a: rail, b: HEATER_LOW, value: heater.ohms, label: `${name} heater`, limits: { power: HEATER_OVERLOAD * heater.watts, fail: "open" } },
-    { kind: "R", a: HEATER_LOW, b: "GND", value: heaterSeries, label: `${board} heater resistor` },
-    { kind: "R", a: rail, b: analog, value: 1e9, live: GAS_SENSOR_KEY, label: `${name} sensing element`, limits: { voltage: loopVolts, fail: "open" } },
-    { kind: "R", a: analog, b: "GND", value: load, label: `${board} load resistor` },
+  const comparator = (out: string): ModelElement[] => [
     { kind: "R", a: rail, b: "GND", value: 10e3, label: `${board} trimmer` },
     { kind: "R", a: rail, b: "GND", value: 5 / LM393.supply, label: "LM393 supply", limits: { voltage: LM393.maxVolts, fail: "open" } },
-    { kind: "GPIO", node: digital, vddNode: rail, gndNode: "GND", drive: { ohms: LM393.sinkOhms }, limits: { voltage: LM393.maxVolts, fail: "open" }, label: "LM393 output" },
-    { kind: "C", a: digital, b: "GND", value: 100e-9, label: `${board} ${digital} capacitor` },
+    { kind: "GPIO", node: out, vddNode: rail, gndNode: "GND", drive: { ohms: LM393.sinkOhms }, limits: { voltage: LM393.maxVolts, fail: "open" }, label: "LM393 output" },
+    { kind: "C", a: out, b: "GND", value: 100e-9, label: `${board} ${out} capacitor` },
+  ]
+  return [
+    { kind: "R", a: rail, b: heaterSeries === undefined ? "GND" : HEATER_LOW, value: heater.ohms, label: `${name} heater`, limits: { power: HEATER_OVERLOAD * heater.watts, fail: "open" } },
+    ...heaterSeries === undefined ? [] : [{ kind: "R", a: HEATER_LOW, b: "GND", value: heaterSeries, label: `${board} heater resistor` }] satisfies ModelElement[],
+    { kind: "R", a: rail, b: analog, value: 1e9, live: GAS_SENSOR_KEY, label: `${name} sensing element`, limits: { voltage: loopVolts, fail: "open" } },
+    { kind: "R", a: analog, b: "GND", value: load ?? gasLoad, label: `${board} load resistor` },
+    ...digital ? comparator(digital) : [],
     ...boards[board].model,
   ]
 }
 
-function recordOf({ board, sensor, digital }: GasModuleProfile): Datasheet {
+function recordOf({ board, sensor, digital, heaterSeries }: GasModuleProfile): Datasheet {
   const { doc, pages: [table, chart], cycleWatts } = sheets[sensor.id]
   const { heater } = sensor
   const { record } = boards[board]
@@ -131,24 +163,23 @@ function recordOf({ board, sensor, digital }: GasModuleProfile): Datasheet {
   return {
     maker: record.maker,
     package: record.package,
-    docs: [...record.docs, DOCS[doc], DOCS["ti-lm393"]],
+    docs: [...record.docs, DOCS[doc], ...digital ? [DOCS["ti-lm393"]] : []],
     specs: [],
     characteristics: [
       record.supply,
       { kind: "coil", value: { typ: heater.ohms }, cite: { doc, page: table, at: "Heater resistance" } },
       { kind: "dissipation", value: { max: cycleWatts ?? heater.watts }, cite: { doc, page: table, at: "Heater consumption" } },
-      { kind: "outputLow", value: { typ: .13, max: .4 }, cite: { doc: "ti-lm393", page: 8, at: "§5.8 VOL" } },
+      digital ? { kind: "outputLow", value: { typ: .13, max: .4 }, cite: { doc: "ti-lm393", page: 8, at: "§5.8 VOL" } } : { kind: "output", value: { min: 0, max: 5 }, cite },
     ],
     modelled: [
-      { what: "Heater through 5.1 Ω", cite, test: TEST },
+      { what: heaterSeries === undefined ? "Heater straight across 5 V" : "Heater through 5.1 Ω", cite, test: TEST },
       { what: "Resistance follows the sensitivity chart", cite: { doc, page: chart }, test: TEST },
-      { what: `${digital} low over the threshold`, cite, test: TEST },
-      { what: "LM393 only pulls down", cite, test: TEST },
+      ...digital ? [{ what: `${digital} low over the threshold`, cite, test: TEST }, { what: "LM393 only pulls down", cite, test: TEST }] : [],
       ...record.modelled,
     ],
     notModelled: [
       ...record.notModelled,
-      { what: "Comparator offset and delay", cite: { doc: "ti-lm393", page: 8 } },
+      ...digital ? [{ what: "Comparator offset and delay", cite: { doc: "ti-lm393", page: 8 } }] : [],
       { what: "Warm-up time is estimated" },
       { what: "Air temperature and humidity", cite: { doc, page: chart } },
       ...heater.low === undefined ? [] : [{ what: "No low-voltage heating phase", cite }],
@@ -158,7 +189,7 @@ function recordOf({ board, sensor, digital }: GasModuleProfile): Datasheet {
 
 function gasModule(p: GasModuleProfile): ComponentDef {
   const { board, sensor } = p
-  const { side, pins, keywords, threshold, leds } = boards[board]
+  const { side, pins, keywords, trimmer, parts } = boards[board]
   const { about, words = [] } = sheets[sensor.id]
   const layout = Object.values<BoardLayout>(moduleLayouts).find(({ models }) => models.includes(p.id))!
   return boardDef(layout, {
@@ -169,12 +200,12 @@ function gasModule(p: GasModuleProfile): ComponentDef {
     keywords: [board, ...keywords, ...p.id === "fc22-mq-2" ? ["Flying-Fish"] : [], sensor.name, sensor.name.replace("-", ""), "gas", "module", "LM393", ...words],
     icon: GasSensorIcon,
     prefix: "U",
-    defaults: { gas: Object.keys(sensor.curves)[0], concentration: "0", threshold: String(DEFAULT_THRESHOLD) },
+    defaults: { gas: Object.keys(sensor.curves)[0], concentration: "0", [trimmer.key]: String(trimmer.key === "load" ? GAS_LOAD.normal : DEFAULT_THRESHOLD) },
     derive: ({ ref }) => ({ ref: ref ? `${ref} ${sensor.name}` : sensor.name }),
-    fields: [...gasFields(sensor), { key: "threshold", label: threshold, type: "range", min: 0, max: 100, step: 1, unit: "%", entry: true }],
+    fields: [...gasFields(sensor), trimmer],
     headers: { J1: vertical(pins.map(([id]) => id)) },
     pins: pins.map(([id, kind, note]) => ({ id, label: id, side, labelAt: side === "left" ? "right" : "left", kind, note })),
-    parts: leds,
+    parts,
     model: modelOf(p),
     datasheet: recordOf(p),
   })

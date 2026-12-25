@@ -22,7 +22,7 @@ import { OledI2c, OledSpi } from "./ssd1306"
 import { boardParts } from "./boards"
 import { Ch341Master } from "./ch341"
 import { Ds18b20 } from "./ds18b20"
-import { GasModule, gasModuleOf } from "./gas-module"
+import { gasModuleOf, gasModulePart } from "./gas-module"
 import { GasSensor, gasSensorProfile } from "./gas-sensor"
 import { HcSr04, sonarProfile } from "./hcsr04"
 
@@ -410,7 +410,7 @@ export function createDigitalPart(def: string, object: string, props: Record<str
       const gasSensor = gasSensorProfile(def)
       if (gasSensor) return new GasSensor(object, gasSensor, props)
       const gasModule = gasModuleOf(def)
-      if (gasModule) return new GasModule(object, gasModule, props)
+      if (gasModule) return gasModulePart(object, gasModule, props)
       const onboard = boardParts(def, object, props)
       if (onboard) return onboard
       const shiftRegister = shiftRegisterOfDef(def)
