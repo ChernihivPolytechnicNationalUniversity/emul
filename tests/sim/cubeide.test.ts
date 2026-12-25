@@ -25,6 +25,8 @@ const site: StSite = (() => {
     "f4/hal/Src/stm32f4xx_hal.c",
     "f4/hal/Inc/stm32f4xx_hal.h",
     "f4/cmsis/Include/stm32f429xx.h",
+    "l4/hal/Inc/stm32l4xx_hal.h",
+    "l4/cmsis/Include/stm32l476xx.h",
   ]
   return {
     files: [...real.keys(), ...drivers],
@@ -39,7 +41,7 @@ const text = (exported: CubeIdeExport, path: string) => {
 }
 const paths = (exported: CubeIdeExport) => exported.entries.map((e) => e.path.slice(exported.name.length + 1)).sort()
 const listed = (cproject: string, option: string) =>
-  [...new RegExp(`${option}\\.\\d+"[^>]*>\\n((?:\\s*<listOptionValue[^\\n]*\\n)+)`).exec(cproject)![1]!.matchAll(/value="([^"]*)"/g)].map((m) => m[1])
+  [...new RegExp(`${option}\\.\\d+"[^>]*>\\r?\\n((?:\\s*<listOptionValue[^\\n]*\\n)+)`).exec(cproject)![1]!.matchAll(/value="([^"]*)"/g)].map((m) => m[1])
 
 async function exportOf(files: SourceFile[], options: Partial<Parameters<typeof cubeIdeProject>[0]> = {}) {
   return cubeIdeProject({ name: "bench", target: "stm32f746ig", files, opt: "-O0", site, ...options })
@@ -152,6 +154,21 @@ describe("a board's code exported as an STM32CubeIDE project", () => {
     expect(text(exported, "STM32CubeIDE/STM32F746IGTX_FLASH.ld")).toBe("MEMORY { FLASH : ORIGIN = 0x08008000 }")
   })
 
+  it("exports the Nucleo-L476RG template with its L4 drivers and startup, the single-precision FPU of a Cortex-M4 and 80 MHz (DS10198 Rev 11 p. 1)", async () => {
+    const exported = await exportOf(template("stm32l476rg"), { target: "stm32l476rg" })
+    const cproject = text(exported, ".cproject")
+    expect(cproject).toContain('value="STM32L476RGTx"')
+    expect(listed(cproject, "c.compiler.option.definedsymbols")).toContain("STM32L476xx")
+    expect(cproject).toContain("fpu.value.fpv4-sp-d16")
+    expect(/\.cpuclock"[^>]*value="(\d+)"/.exec(cproject)?.[1]).toBe("80")
+    expect(paths(exported)).toEqual(expect.arrayContaining([
+      "Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal.h",
+      "Drivers/CMSIS/Device/ST/STM32L4xx/Include/stm32l476xx.h",
+      "Core/Startup/startup_stm32l476rgtx.s",
+      "STM32L476RGTX_FLASH.ld",
+    ]))
+  })
+
   it("makes a project with no .ioc whole from the build service's files: a Nucleo's template", async () => {
     const exported = await exportOf(template("stm32f429zi"), { name: "Nucleo blink", target: "stm32f429zi" })
     const cproject = text(exported, ".cproject")
@@ -191,11 +208,16 @@ describe("a board's code exported as an STM32CubeIDE project", () => {
     expect((await exportOf(template("stm32f746ig"), { name: "lab1.v2" })).name).toBe("lab1_v2")
   })
 
-  it("gives the assembler the include paths and defines too, and searches a board support package's headers", async () => {
-    const files = [...template("stm32f746ig"), { path: "Drivers/BSP/Custom/board.h", content: "#pragma once" }, { path: "Core/Src/delay.S", content: '#include "main.h"' }]
+  it("gives the assembler the include paths and defines too, and searches a board support package's headers and the folder a library is included from", async () => {
+    const files = [
+      ...template("stm32f746ig"),
+      { path: "Drivers/BSP/Custom/board.h", content: "#pragma once" },
+      { path: "Middlewares/Third_Party/lwip/opt.h", content: "#pragma once" },
+      { path: "Core/Src/delay.S", content: '#include "main.h"\n#include "lwip/opt.h"' },
+    ]
     const cproject = text(await exportOf(files), ".cproject")
     const includes = listed(cproject, "c.compiler.option.includepaths")
-    expect(includes).toContain("../Drivers/BSP/Custom")
+    expect(includes.filter((folder) => !/_HAL_Driver|CMSIS/.test(folder!))).toEqual(["../Core/Inc", "../Drivers/BSP/Custom", "../Middlewares/Third_Party", "../Middlewares/Third_Party/lwip"])
     expect(listed(cproject, "assembler.option.includepaths")).toEqual(includes)
     expect(listed(cproject, "assembler.option.definedsymbols")).toEqual(["DEBUG", "STM32F746xx", "USE_HAL_DRIVER", "HSE_VALUE=8000000"])
     expect(cproject.match(/assembler\.option\.includepaths\.\d+/g)).toHaveLength(2)

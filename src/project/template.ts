@@ -13,6 +13,11 @@ export const template = (target: Target): SourceFile[] =>
     ? [{ path: "main.c", content: PIC_MAIN_C }]
     : target === "atmega328p"
     ? [{ path: "Blink.ino", content: NANO_SKETCH }]
+    : target === "stm32l476rg"
+    ? [
+        { path: "Core/Inc/main.h", content: L4_MAIN_H },
+        { path: "Core/Src/main.c", content: L4_MAIN_C },
+      ]
     : target === "stm32f746ig"
     ? [
         { path: "Core/Inc/main.h", content: F7_MAIN_H },
@@ -40,6 +45,41 @@ export const template = (target: Target): SourceFile[] =>
 
 /** The file the editor opens first. */
 export const TEMPLATE_MAIN = "Core/Src/main.c"
+
+const L4_MAIN_H = `#ifndef MAIN_H
+#define MAIN_H
+
+#include "stm32l4xx_hal.h"
+
+#endif /* MAIN_H */
+`
+
+const L4_MAIN_C = `/* Nucleo-L476RG, 4 MHz MSI. Hold B1 to blink LD2 faster. */
+#include "main.h"
+
+int main(void)
+{
+  HAL_Init();
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+
+  GPIO_InitTypeDef led = {0};
+  led.Pin = GPIO_PIN_5;
+  led.Mode = GPIO_MODE_OUTPUT_PP;
+  HAL_GPIO_Init(GPIOA, &led);
+
+  GPIO_InitTypeDef button = {0};
+  button.Pin = GPIO_PIN_13;
+  button.Mode = GPIO_MODE_INPUT;
+  HAL_GPIO_Init(GPIOC, &button);
+
+  while (1)
+  {
+    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
+    HAL_Delay(HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13) == GPIO_PIN_RESET ? 100 : 500);
+  }
+}
+`
 
 const MAIN_H = `#ifndef MAIN_H
 #define MAIN_H

@@ -20,7 +20,7 @@ const pinOf = (def: ComponentDef, id: string) => def.pins.find(p => p.id === id)
 
 const asMade: Record<keyof typeof layouts,[width: number,height: number]> = {
   "arduino-uno": [68.58,53.34],"arduino-nano": [17.78,43.18],"weact-blackpill": [52.81,20.78],"stm32f4-discovery": [66,97],
-  "nucleo-f429zi": [70,133.32],"olimex-stm32-h405": [60.96,34.29],"netduino-plus-2": [68.58,53.34],"open746i-c": [185,135],
+  "nucleo-f429zi": [70,133.32],"nucleo-l476rg": [70,82.5],"olimex-stm32-h405": [60.96,34.29],"netduino-plus-2": [68.58,53.34],"open746i-c": [185,135],
 }
 
 const rightOf = [1,0], under = [0,1], leftOf = [-1,0], above = [0,-1]
@@ -29,6 +29,8 @@ const strides: Record<string,[from: string,to: string,step: number[]][]> = {
   "netduino-plus-2": [["SCL","SDA",rightOf],["D9","D8",rightOf],["D8","D7",[2,0]],["D7","D6",rightOf],["NC","IOREF",rightOf],["A0","A1",rightOf]],
   "stm32f4-discovery": [["P1-1","P1-2",rightOf],["P1-1","P1-3",under],["P2-1","P2-2",rightOf],["P2-1","P2-49",[0,24]]],
   "nucleo-f429zi": [["CN8-1","CN8-2",rightOf],["CN8-1","CN8-3",under],["CN9-1","CN9-2",rightOf],["CN7-1","CN7-2",rightOf],["CN10-1","CN10-2",rightOf],["CN10-1","CN10-33",[0,16]]],
+  "nucleo-l476rg": [["CN5-1","CN5-10",[0,-9]],["CN9-1","CN9-8",[0,-7]],["CN6-1","CN6-8",[0,7]],["CN8-1","CN8-6",[0,5]],["CN7-1","CN7-2",rightOf],["CN7-1","CN7-37",[0,18]],
+    ["CN10-1","CN10-2",rightOf],["CN10-1","CN10-37",[0,18]],["CN11-1","CN11-2",above],["CN12-1","CN12-2",above]],
   "olimex-stm32-h405": [["EXT2-1","EXT2-2",above],["EXT2-1","EXT2-3",leftOf],["EXT1-1","EXT1-2",under],["EXT1-1","EXT1-3",rightOf],["JTAG-1","JTAG-2",rightOf],["JTAG-1","JTAG-19",[0,9]]],
   "weact-blackpill-f411": [["P1-1","P1-2",rightOf],["P2-1","P2-2",rightOf],["P1-1","P2-1",[0,7]],["P3-1","P3-2",above]],
   "open746i-c": [["P2-1","P2-7",[0,-6]],["P8-1","P8-4",[0,-3]],["P4-1","P4-2",leftOf],["P4-1","P4-9",[0,-4]],["P13-1","P13-2",leftOf],["P13-1","P13-23",[0,-11]],

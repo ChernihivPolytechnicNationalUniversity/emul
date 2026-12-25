@@ -2,6 +2,7 @@ import { cut, pcb, roundedBox, type OpeningKind, type PcbOpening } from "@/schem
 
 const uno = { w: 68.58, h: 53.34 }
 const netduino = { w: 68.58, h: 53.34 }
+const nucleo64 = { w: 70, h: 82.5 }
 
 const mounts = (points: [number, number][], size = 3.2) => points.map(([x, y]) => cut("Mount", x, y, size))
 const rounded = ({ w, h, corner = 0 }: { w: number; h: number; corner?: number }, holes: PcbOpening[] = []) =>
@@ -13,6 +14,14 @@ function shieldOutline(width: number, height: number, ethernet: boolean, hole = 
   if (!ethernet) return `M1 0${step}V${height-1}A1 1 0 0 1 ${x-1} ${height}H1A1 1 0 0 1 0 ${height-1}V1A1 1 0 0 1 1 0Z`
   const dy = (height-netduino.h)/2
   return `M0 0${step}V${height}H0V${16.992854+dy}H8.619998A1 1 0 0 0 9.619996 ${15.992856+dy}V${11.69289+dy}A1 1 0 0 0 8.619998 ${10.692892+dy}H0Z`
+}
+
+function tabbedOutline(width: number, height: number) {
+  const corner = 2, depth = 2.01
+  const shoulder = height-depth, widened = (width-nucleo64.w)/2
+  const [from,fromFoot,toFoot,to] = [11.34,13.48,46.47,48.45].map(x => x+widened)
+  const arc = `a${corner} ${corner} 0 0 1`
+  return `M${corner} 0H${width-corner}${arc} ${corner} ${corner}V${shoulder-corner}${arc} ${-corner} ${corner}H${to}L${toFoot} ${height}H${fromFoot}L${from} ${shoulder}H${corner}${arc} ${-corner} ${-corner}V${corner}${arc} ${corner} ${-corner}Z`
 }
 
 export const boardProfiles = {
@@ -30,6 +39,13 @@ export const boardProfiles = {
     cut("Edge slot", 62.51, 25, 1.02, { length: 17.02 }),
     cut("Slot", 46.17, 25, 1.02, { length: 8.5 }),
   ]),
+  "Nucleo-L476RG": pcb(nucleo64.w, nucleo64.h, [
+    ...mounts([[10.87, 27.93], [59.13, 29.2], [43.89, 80]]),
+    cut("Edge slot", 7.485, 25.02, 1.02, { length: 17.01 }),
+    cut("Slot", 28.49, 25.02, 1.02, { length: 20.02 }),
+    cut("Edge slot", 62.25, 25.02, 1.02, { length: 17.54 }),
+    cut("Slot", 46.285, 25.02, 1.02, { length: 8.29 }),
+  ], tabbedOutline(nucleo64.w, nucleo64.h)),
   "Netduino Plus 2": pcb(netduino.w, netduino.h, mounts([[15.24, 2.54], [66.04, 17.78], [66.04, 45.72]]),
     shieldOutline(netduino.w,netduino.h,true)),
   "STM32F4 Discovery": rounded({ w: 66, h: 97, corner: .6 }),
@@ -39,7 +55,8 @@ export const boardProfiles = {
 
 export function boardOutline(name: keyof typeof boardProfiles, width: number, height: number, hole?: number) {
   const profile = boardProfiles[name]
-  return "corner" in profile ? roundedBox(width,height,profile.corner) : shieldOutline(width,height,name === "Netduino Plus 2",hole)
+  if ("corner" in profile) return roundedBox(width,height,profile.corner)
+  return name === "Nucleo-L476RG" ? tabbedOutline(width,height) : shieldOutline(width,height,name === "Netduino Plus 2",hole)
 }
 
 export const sampleShapes = ["Rectangle", "Rounded", "Chamfer", "Disc", "Ring", "Capsule", "L board", "Fork", "Shield", "Castellated", "Freeform"] as const

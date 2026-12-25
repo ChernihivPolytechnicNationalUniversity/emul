@@ -1,41 +1,53 @@
-/**
- * RTC (RM0090 §26, RM0385 §29 — the same "RTC v2"): BCD calendar with the async/sync
- * prescalers, initialization mode behind the write-protection keys, shadow-register sync
- * flag, subseconds, alarms A and B with their masks, the wake-up timer, the 20 backup
- * registers, daylight-saving ±1 h, 12/24 h format. Alarm and wake-up flags also pulse EXTI
- * lines 17 and 22, as the interrupts need.
- *
- * The clock comes from RCC's BDCR: LSE (32768 Hz), LSI (32 kHz) or HSE/RTCPRE; the calendar
- * runs only with RTCEN set. The backup domain — these registers and BDCR — survives system
- * resets and goes only on power-on.
- *
- * Not modelled (reported through `onUnsupported`): timestamp and tamper, calibration
- * (CALIBR/CALR, the calibration output), the reference clock input, the alarm output pin.
- */
 import type { Clocked } from "./clocked"
-import { RegBlock, type RegDef } from "./regblock"
+import { keepBits, RegBlock, type RegDef } from "./regblock"
 
-const REGS: RegDef[] = [
+export type RtcGeneration = "f4" | "f7" | "l4"
+export type RtcLine = "alarm" | "wakeup"
+
+const COMMON_REGS: RegDef[] = [
   { name: "TR", offset: 0x00, rw: 0x007f7f7f },
-  { name: "DR", offset: 0x04, reset: 0x2101, rw: 0x00ffff3f },
-  { name: "CR", offset: 0x08, rw: 0x00ffffff },
-  { name: "ISR", offset: 0x0c, reset: 0x7, rw: 0x0000ff9f },
+  { name: "DR", offset: 0x04, rw: 0x00ffff3f },
+  { name: "ISR", offset: 0x0c },
   { name: "PRER", offset: 0x10, reset: 0x007f00ff, rw: 0x007f7fff },
   { name: "WUTR", offset: 0x14, reset: 0xffff, rw: 0xffff },
-  { name: "CALIBR", offset: 0x18, rw: 0x9f },
   { name: "ALRMAR", offset: 0x1c },
   { name: "ALRMBR", offset: 0x20 },
-  { name: "WPR", offset: 0x24, rw: 0xff },
+  { name: "WPR", offset: 0x24, rw: 0 },
   { name: "SSR", offset: 0x28, rw: 0 },
   { name: "SHIFTR", offset: 0x2c, rw: 0 },
   { name: "TSTR", offset: 0x30, rw: 0 },
   { name: "TSDR", offset: 0x34, rw: 0 },
   { name: "TSSSR", offset: 0x38, rw: 0 },
-  { name: "CALR", offset: 0x3c, rw: 0xffff },
-  { name: "TAFCR", offset: 0x40, rw: 0x00fcffff },
+  { name: "CALR", offset: 0x3c, rw: 0xe1ff },
   { name: "ALRMASSR", offset: 0x44, rw: 0x0f007fff },
   { name: "ALRMBSSR", offset: 0x48, rw: 0x0f007fff },
 ]
+const GENERATION_REGS: Record<RtcGeneration, RegDef[]> = {
+  f4: [
+    { name: "CR", offset: 0x08, rw: 0x00ffffff },
+    { name: "CALIBR", offset: 0x18, rw: 0x9f },
+    { name: "TAFCR", offset: 0x40, rw: 0x0007ff9f },
+  ],
+  f7: [
+    { name: "CR", offset: 0x08, rw: 0x01ffff7f },
+    { name: "TAMPCR", offset: 0x40, rw: 0x01ffffff },
+    { name: "OR", offset: 0x4c, rw: 0xe },
+  ],
+  l4: [
+    { name: "CR", offset: 0x08, rw: 0x01ffff7f },
+    { name: "TAMPCR", offset: 0x40, rw: 0x01ffffff },
+    { name: "OR", offset: 0x4c, rw: 0x3 },
+  ],
+}
+
+const TR = 0x00
+const DR = 0x04
+const SSR = 0x28
+const CR_WORD = 0x08 >>> 2
+const ISR_WORD = 0x0c >>> 2
+const PRER_WORD = 0x10 >>> 2
+const WUTR_WORD = 0x14 >>> 2
+const DR_RESET = 0x2101
 
 const ISR_ALRAWF = 1 << 0
 const ISR_ALRBWF = 1 << 1
@@ -47,24 +59,53 @@ const ISR_INIT = 1 << 7
 const ISR_ALRAF = 1 << 8
 const ISR_ALRBF = 1 << 9
 const ISR_WUTF = 1 << 10
+const ISR_EVENT_FLAGS = 0x0002ff00
+const ISR_COMPUTED = ISR_INITS | ISR_ALRAWF | ISR_ALRBWF | ISR_WUTWF
+
+const CR_WUCKSEL = 7
+const CR_WUCKSEL_CK_SPRE = 4
+const CR_WUCKSEL_17TH_BIT = 2
+const CR_REFCKON = 1 << 4
+const CR_BYPSHAD = 1 << 5
 const CR_FMT = 1 << 6
+const CR_DCE = 1 << 7
 const CR_ALRAE = 1 << 8
 const CR_ALRBE = 1 << 9
 const CR_WUTE = 1 << 10
 const CR_TSE = 1 << 11
-const CR_ALRAIE = 1 << 12
-const CR_ALRBIE = 1 << 13
-const CR_WUTIE = 1 << 14
 const CR_ADD1H = 1 << 16
 const CR_SUB1H = 1 << 17
+const CR_OSEL = 3 << 21
 const CR_COE = 1 << 23
+const CR_ITSE = 1 << 24
+const CR_INIT_MODE_ONLY = CR_DCE | CR_FMT | CR_REFCKON
+const INTERRUPT_ENABLE_ABOVE_ITS_FLAG = 4
+
+const TAMPER_ENABLES = (1 << 0) | (1 << 3) | (1 << 5)
+
+const CLOCKS_TO_ENTER_INIT = 2
+const CLOCKS_TO_RESTART = 4
+const CLOCKS_TO_STOP_WAKEUP_TIMER = 2
+
+const ALARMS = [
+  { name: "A", enable: CR_ALRAE, flag: ISR_ALRAF, fields: 0x1c >>> 2, subsecond: 0x44 >>> 2 },
+  { name: "B", enable: CR_ALRBE, flag: ISR_ALRBF, fields: 0x20 >>> 2, subsecond: 0x48 >>> 2 },
+] as const
+type Alarm = (typeof ALARMS)[number]
+
+const UNMODELLED_CONTROLS: [number, string][] = [
+  [CR_TSE | CR_ITSE, "RTC timestamp"],
+  [CR_COE, "RTC calibration output"],
+  [CR_OSEL, "RTC alarm output"],
+  [CR_REFCKON, "RTC reference clock input"],
+  [CR_DCE, "RTC calibration"],
+]
 
 const bcd = (n: number) => ((Math.floor(n / 10) & 0xf) << 4) | n % 10
 const unbcd = (b: number) => ((b >>> 4) & 0xf) * 10 + (b & 0xf)
 const daysInMonth = (y: number, m: number) => [31, y % 4 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
 
 export class Rtc extends RegBlock implements Clocked {
-  /** Calendar as numbers (the registers are BCD views of it). Years count from 2000. */
   private sec = 0
   private min = 0
   private hour = 0
@@ -72,347 +113,442 @@ export class Rtc extends RegBlock implements Clocked {
   private month = 1
   private year = 0
   private weekday = 1
-  /** Subsecond position inside the current second, in synchronous prescaler ticks. */
+  private hourShift = 0
+
+  private asyncPrescaler = 0
   private subTicks = 0
+  private initDelay = 0
+  private restartDelay = 0
+
   private wutCount = 0
-  /** Core cycles per RTC clock and phase accumulator (RTCCLK ticks are fractional in core cycles). */
+  private wutPrescaler = 0
+  private wutStopDelay = 0
+
+  private shadow = { SSR: 0, TR: 0, DR: DR_RESET }
+  private held = { TR: false, DR: false }
+  private lines: Record<RtcLine, boolean> = { alarm: false, wakeup: false }
+  private key: "locked" | "half" | "open" = "locked"
+
   private hclkHz = 16e6
-  private rtcHz = 32768
+  private rtcHz = 0
   private acc = 0
-  private active = false
-  /** Write-protection key sequence: 0 locked, 1 after 0xCA, 2 unlocked. */
-  private key = 0
-  private rsfArmed = false
-  /** Set before a reset that should keep the backup domain (system reset) or clear it (power-on). */
+
   powerOn = true
 
   onActive: (on: boolean) => void = () => {}
   sync: () => void = () => {}
   reschedule: () => void = () => {}
-  raiseIrq: (irq: number) => void = () => {}
-  /** An EXTI line pulse (17 alarm, 22 wake-up). */
-  onExti: (line: number) => void = () => {}
+  onLine: (line: RtcLine, level: boolean) => void = () => {}
   onAlarm: (alarm: "A" | "B", level: boolean) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
-  /** Whether RCC has the RTC clocked, and at what rate (Hz); 0 when off. */
   clockHz: () => number = () => 0
+  backupDomainWritable: () => boolean = () => true
+  shadowRegistersClocked: () => boolean = () => true
 
-  constructor(backupRegisters = 20) {
-    super("RTC", 0x40002800, 0x400, [...REGS, ...Array.from({ length: backupRegisters }, (_, i) => ({ name: `BKP${i}R`, offset: 0x50 + i * 4 }))])
+  constructor(backupRegisters = 20, generation: RtcGeneration = "f4") {
+    super("RTC", 0x40002800, 0x400, [...COMMON_REGS, ...GENERATION_REGS[generation], ...Array.from({ length: backupRegisters }, (_, i) => ({ name: `BKP${i}R`, offset: 0x50 + i * 4 }))])
+  }
+
+  get running() {
+    return this.rtcHz > 0
+  }
+
+  requestsWakeup() {
+    return this.lines.alarm || this.lines.wakeup
   }
 
   setClock(hclkHz: number) {
+    this.acc *= hclkHz / this.hclkHz
     this.hclkHz = hclkHz
   }
 
-  reset() {
-    if (this.subTicks === undefined) {
-      super.reset()
-      return
-    }
-    if (!this.powerOn) {
-      // System reset: the backup domain keeps everything; only the key sequence restarts.
-      this.key = 0
-      return
-    }
-    super.reset()
-    this.sec = this.min = this.hour = 0
-    this.day = this.month = 1
-    this.year = 0
-    this.weekday = 1
-    this.subTicks = 0
-    this.wutCount = 0
-    this.acc = 0
-    this.key = 0
-    this.rsfArmed = false
-    this.setActive(false)
-  }
-
-  // --- configuration ------------------------------------------------------------------------
-
-  private cr() {
-    return this.regs[2]
-  }
-  private isr() {
-    return this.regs[3]
-  }
-  private predivA() {
-    return ((this.regs[4] >>> 16) & 0x7f) + 1
-  }
-  private predivS() {
-    return (this.regs[4] & 0x7fff) + 1
-  }
-  private inInit() {
-    return (this.isr() & ISR_INIT) !== 0
-  }
-  /** The calendar counts when clocked, enabled and not in initialization. */
-  private counting() {
-    return this.rtcHz > 0 && !this.inInit()
-  }
-  /** RTC clocks per second and per wake-up tick (WUCKSEL). */
-  private wutDivider(): number {
-    const sel = this.cr() & 7
-    if (sel < 4) return 16 >> sel // RTCCLK / 16, 8, 4, 2
-    return this.predivA() * this.predivS() // ck_spre (1 Hz)
-  }
-
-  /** RCC changed the RTC clock: refresh our rate. */
   refreshClock() {
     const hz = this.clockHz()
-    if (hz !== this.rtcHz) {
-      this.rtcHz = hz
-      this.updateActive()
-    }
+    if (hz === this.rtcHz) return
+    this.rtcHz = hz
+    this.onActive(this.running)
   }
 
-  // --- register file ------------------------------------------------------------------------
+  reset() {
+    if (this.shadow === undefined) super.reset()
+    else if (this.powerOn) this.resetBackupDomain()
+    else this.resetSystemDomain()
+  }
+
+  resetBackupDomain() {
+    const alarmsUp = ALARMS.filter(({ flag }) => this.isr() & flag)
+    super.reset()
+    for (const { name } of alarmsUp) this.onAlarm(name, false)
+    this.sec = this.min = this.hour = this.hourShift = 0
+    this.day = this.month = this.weekday = 1
+    this.year = 0
+    this.asyncPrescaler = this.subTicks = this.initDelay = this.restartDelay = 0
+    this.wutCount = this.wutPrescaler = this.wutStopDelay = 0
+    this.acc = 0
+    this.key = "locked"
+    this.resetShadow()
+    this.driveLines()
+    if (!this.running) return
+    this.rtcHz = 0
+    this.onActive(false)
+  }
+
+  private resetSystemDomain() {
+    if (this.initRequested()) this.restartDelay = CLOCKS_TO_RESTART
+    this.regs[ISR_WORD] &= ~(ISR_INIT | ISR_INITF)
+    this.resetShadow()
+  }
+
+  private resetShadow() {
+    this.regs[ISR_WORD] &= ~ISR_RSF
+    this.shadow = { SSR: 0, TR: 0, DR: DR_RESET }
+    this.held = { TR: false, DR: false }
+  }
+
+  private cr() {
+    return this.regs[CR_WORD]
+  }
+  private isr() {
+    return this.regs[ISR_WORD]
+  }
+  private predivA() {
+    return ((this.regs[PRER_WORD] >>> 16) & 0x7f) + 1
+  }
+  private predivS() {
+    return (this.regs[PRER_WORD] & 0x7fff) + 1
+  }
+  private initRequested() {
+    return (this.isr() & ISR_INIT) !== 0
+  }
+  private inInit() {
+    return (this.isr() & ISR_INITF) !== 0
+  }
+  private bypassesShadow() {
+    return (this.cr() & CR_BYPSHAD) !== 0
+  }
+  private wakeupWritable() {
+    return !(this.cr() & CR_WUTE) && this.wutStopDelay === 0
+  }
+  private alarmWritable(alarm: Alarm) {
+    return !(this.cr() & alarm.enable) || this.inInit()
+  }
 
   read(offset: number, size: 1 | 2 | 4): number {
     this.sync()
-    // The shadow registers are in sync whenever the calendar runs; after software clears RSF
-    // (to force a resync) the flag comes back on the next read, one clock later in effect.
-    if (this.rsfArmed) this.rsfArmed = false
-    else if (this.counting()) this.regs[3] |= ISR_RSF
-    return super.read(offset, size)
+    const value = super.read(offset, size)
+    this.holdHigherCalendarRegisters(offset & ~3)
+    return value
   }
-  /** The calendar as it stands, without the read that brings RSF back. */
   peek(offset: number, size: 1 | 2 | 4): number {
     this.sync()
     return super.peek(offset, size)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
+    if (!this.backupDomainWritable()) return
     this.sync()
     super.write(offset, value, size)
     this.reschedule()
   }
 
-  private unlocked() {
-    return this.key === 2
+  private holdHigherCalendarRegisters(justRead: number) {
+    if (justRead === DR) this.held = { TR: false, DR: false }
+    if (this.bypassesShadow()) return
+    if (justRead === SSR) this.held = { TR: true, DR: true }
+    if (justRead === TR) this.held.DR = true
   }
 
   protected onRead(d: RegDef, current: number): number {
     switch (d.name) {
       case "TR":
-        return this.timeBcd()
       case "DR":
-        return this.dateBcd()
       case "SSR":
-        return Math.max(0, this.predivS() - 1 - this.subTicks)
+        return this.bypassesShadow() ? this.counters()[d.name] : this.shadow[d.name]
       case "ISR":
-        return (current & ~(ISR_INITS | ISR_ALRAWF | ISR_ALRBWF | ISR_WUTWF)) | (this.year || this.month > 1 || this.day > 1 ? ISR_INITS : 0) | (this.cr() & CR_ALRAE ? 0 : ISR_ALRAWF) | (this.cr() & CR_ALRBE ? 0 : ISR_ALRBWF) | (this.cr() & CR_WUTE ? 0 : ISR_WUTWF)
+        return this.status(current)
       default:
         return current
     }
   }
 
+  private status(isr: number) {
+    let status = isr & ~ISR_COMPUTED
+    if (this.year !== 0) status |= ISR_INITS
+    if (this.wakeupWritable()) status |= ISR_WUTWF
+    if (!this.inInit() && !(this.cr() & CR_ALRAE)) status |= ISR_ALRAWF
+    if (!this.inInit() && !(this.cr() & CR_ALRBE)) status |= ISR_ALRBWF
+    return status
+  }
+
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
-    if (d.name === "WPR") {
-      const k = written & 0xff
-      this.key = k === 0xca ? 1 : k === 0x53 && this.key === 1 ? 2 : 0
-      return 0
+    if (d.name === "WPR") return this.turnKey(written & 0xff)
+    if (d.name === "ISR") return this.writeStatus(old, written)
+    if (d.name.startsWith("BKP") || d.name === "OR") return next
+    if (d.name === "TAFCR" || d.name === "TAMPCR") {
+      if (next & ~old & TAMPER_ENABLES) this.onUnsupported("RTC tamper detection")
+      return next
     }
-    if (d.name.startsWith("BKP") || d.name === "TAFCR") return
-    if (d.name === "ISR") {
-      // INIT is writable always; the flags are write-zero-to-clear; the rest is read-only.
-      let v = old
-      if (written & ISR_INIT) v |= ISR_INIT | ISR_INITF
-      else if (old & ISR_INIT) v &= ~(ISR_INIT | ISR_INITF)
-      if (!(written & ISR_RSF) && old & ISR_RSF) {
-        v &= ~ISR_RSF
-        this.rsfArmed = true
-      }
-      v &= ~(~written & (ISR_ALRAF | ISR_ALRBF | ISR_WUTF | (0xf << 11)))
-      if (old & ISR_ALRAF && !(v & ISR_ALRAF)) this.onAlarm("A", false)
-      if (old & ISR_ALRBF && !(v & ISR_ALRBF)) this.onAlarm("B", false)
-      this.regs[3] = v >>> 0
-      this.updateActive()
-      return v >>> 0
-    }
-    if (!this.unlocked()) return old
+    if (this.key !== "open") return old
     switch (d.name) {
       case "TR":
-        if (!this.inInit()) return old
-        this.setTimeBcd(next)
+        if (this.inInit()) this.setTime(next)
         return old
       case "DR":
-        if (!this.inInit()) return old
-        this.setDateBcd(next)
+        if (this.inInit()) this.setDate(next)
         return old
       case "PRER":
         return this.inInit() ? next : old
-      case "CR": {
-        if (next & CR_TSE && !(old & CR_TSE)) this.onUnsupported("RTC timestamp")
-        if (next & CR_COE && !(old & CR_COE)) this.onUnsupported("RTC calibration output")
-        if (next & CR_ADD1H) this.addHours(1)
-        if (next & CR_SUB1H) this.addHours(-1)
-        const v = (next & ~(CR_ADD1H | CR_SUB1H)) >>> 0
-        if (v & CR_WUTE && !(old & CR_WUTE)) this.wutCount = this.regs[5] & 0xffff
-        this.regs[2] = v
-        this.updateActive()
-        return v
-      }
+      case "CR":
+        return this.writeControl(next, old)
       case "WUTR":
-        return this.cr() & CR_WUTE ? old : next
+        return this.wakeupWritable() ? next : old
       case "ALRMAR":
       case "ALRMASSR":
-        return this.cr() & CR_ALRAE ? old : next
+        return this.alarmWritable(ALARMS[0]) ? next : old
       case "ALRMBR":
       case "ALRMBSSR":
-        return this.cr() & CR_ALRBE ? old : next
+        return this.alarmWritable(ALARMS[1]) ? next : old
       case "CALIBR":
+        if (!this.inInit()) return old
+        if (next !== old) this.onUnsupported("RTC calibration")
+        return next
       case "CALR":
         if (next !== old) this.onUnsupported("RTC calibration")
-        return
+        return next
       case "SHIFTR":
         this.onUnsupported("RTC shift")
         return 0
     }
   }
 
-  // --- calendar ---------------------------------------------------------------------------------
-
-  private timeBcd() {
-    const fmt12 = (this.cr() & CR_FMT) !== 0
-    let h = this.hour
-    let pm = 0
-    if (fmt12) {
-      pm = h >= 12 ? 1 : 0
-      h = h % 12 === 0 ? 12 : h % 12
-    }
-    return (pm << 22) | (bcd(h) << 16) | (bcd(this.min) << 8) | bcd(this.sec)
+  private turnKey(written: number) {
+    this.key = written === 0xca ? "half" : written === 0x53 && this.key === "half" ? "open" : "locked"
+    return 0
   }
-  private dateBcd() {
+
+  private writeStatus(old: number, written: number) {
+    let isr = old & ~(~written & ISR_EVENT_FLAGS)
+    if (this.key === "open") {
+      if (!(written & ISR_RSF)) isr &= ~ISR_RSF
+      if (written & ISR_INIT && !(old & ISR_INIT)) {
+        isr |= ISR_INIT
+        this.initDelay = CLOCKS_TO_ENTER_INIT
+      }
+      if (!(written & ISR_INIT) && old & ISR_INIT) {
+        isr &= ~(ISR_INIT | ISR_INITF)
+        this.restartDelay = CLOCKS_TO_RESTART
+      }
+    }
+    this.regs[ISR_WORD] = isr
+    for (const alarm of ALARMS) if (old & alarm.flag && !(isr & alarm.flag)) this.onAlarm(alarm.name, false)
+    this.driveLines()
+    return isr >>> 0
+  }
+
+  private writeControl(next: number, old: number) {
+    let cr = next & ~(CR_ADD1H | CR_SUB1H)
+    if (!this.inInit()) cr = keepBits(cr, old, CR_INIT_MODE_ONLY)
+    if (!this.wakeupWritable()) cr = keepBits(cr, old, CR_WUCKSEL)
+    if (next & CR_ADD1H) this.hourShift = 1
+    if (next & CR_SUB1H && this.hour !== 0) this.hourShift = -1
+    for (const [bits, what] of UNMODELLED_CONTROLS) if (cr & ~old & bits) this.onUnsupported(what)
+    this.regs[CR_WORD] = cr
+    if (cr & CR_WUTE && !(old & CR_WUTE)) this.reloadWakeupTimer()
+    if (!(cr & CR_WUTE) && old & CR_WUTE) this.wutStopDelay = CLOCKS_TO_STOP_WAKEUP_TIMER
+    if (cr & CR_BYPSHAD) this.regs[ISR_WORD] &= ~ISR_RSF
+    this.driveLines()
+    return cr >>> 0
+  }
+
+  private counters() {
+    return { SSR: this.subsecondCounter(), TR: this.time(), DR: this.date() }
+  }
+  private subsecondCounter() {
+    return Math.max(0, this.predivS() - 1 - this.subTicks)
+  }
+  private time() {
+    const twelveHours = (this.cr() & CR_FMT) !== 0
+    const pm = twelveHours && this.hour >= 12
+    const hour = twelveHours ? this.hour % 12 || 12 : this.hour
+    return (Number(pm) << 22) | (bcd(hour) << 16) | (bcd(this.min) << 8) | bcd(this.sec)
+  }
+  private date() {
     return (bcd(this.year) << 16) | (this.weekday << 13) | (bcd(this.month) << 8) | bcd(this.day)
   }
-  private setTimeBcd(v: number) {
-    this.sec = Math.min(59, unbcd(v & 0x7f))
-    this.min = Math.min(59, unbcd((v >>> 8) & 0x7f))
-    let h = unbcd((v >>> 16) & 0x3f)
-    if (this.cr() & CR_FMT) h = (h % 12) + (v & (1 << 22) ? 12 : 0)
-    this.hour = Math.min(23, h)
-    this.subTicks = 0
+  private hourOf(register: number) {
+    const hour = unbcd((register >>> 16) & 0x3f)
+    return this.cr() & CR_FMT ? (hour % 12) + (register & (1 << 22) ? 12 : 0) : hour
   }
-  private setDateBcd(v: number) {
-    this.day = Math.max(1, unbcd(v & 0x3f))
-    this.month = Math.max(1, Math.min(12, unbcd((v >>> 8) & 0x1f)))
-    this.weekday = Math.max(1, (v >>> 13) & 7)
-    this.year = unbcd((v >>> 16) & 0xff)
+  private setTime(register: number) {
+    this.sec = Math.min(59, unbcd(register & 0x7f))
+    this.min = Math.min(59, unbcd((register >>> 8) & 0x7f))
+    this.hour = Math.min(23, this.hourOf(register))
+    this.subTicks = this.asyncPrescaler = 0
+    this.shadow.TR = this.time()
   }
-  private addHours(n: number) {
-    this.hour = (this.hour + n + 24) % 24
+  private setDate(register: number) {
+    this.day = Math.max(1, unbcd(register & 0x3f))
+    this.month = Math.max(1, Math.min(12, unbcd((register >>> 8) & 0x1f)))
+    this.weekday = Math.max(1, (register >>> 13) & 7)
+    this.year = unbcd((register >>> 16) & 0xff)
+    this.shadow.DR = this.date()
   }
 
-  /** One second passed. */
-  private tickSecond() {
-    if (++this.sec < 60) return this.checkAlarms()
+  private nextSecond() {
+    this.advanceCalendar()
+    this.hour = (this.hour + this.hourShift + 24) % 24
+    this.hourShift = 0
+    if (this.cr() & CR_WUTE && this.cr() & CR_WUCKSEL_CK_SPRE) this.countWakeup(1)
+  }
+  private advanceCalendar() {
+    if (++this.sec < 60) return
     this.sec = 0
-    if (++this.min < 60) return this.checkAlarms()
+    if (++this.min < 60) return
     this.min = 0
-    if (++this.hour < 24) return this.checkAlarms()
+    if (++this.hour < 24) return
     this.hour = 0
     this.weekday = (this.weekday % 7) + 1
-    if (++this.day <= daysInMonth(this.year, this.month)) return this.checkAlarms()
+    if (++this.day <= daysInMonth(this.year, this.month)) return
     this.day = 1
-    if (++this.month <= 12) return this.checkAlarms()
+    if (++this.month <= 12) return
     this.month = 1
     this.year = (this.year + 1) % 100
-    this.checkAlarms()
   }
 
-  /** Alarm A/B compare on every second: fields not masked must match. */
-  private checkAlarms() {
-    const cr = this.cr()
-    if (cr & CR_ALRAE && this.alarmMatches(this.regs[0x1c >>> 2])) {
-      this.flag(ISR_ALRAF, CR_ALRAIE, 17)
-      this.onAlarm("A", true)
-    }
-    if (cr & CR_ALRBE && this.alarmMatches(this.regs[0x20 >>> 2])) {
-      this.flag(ISR_ALRBF, CR_ALRBIE, 17)
-      this.onAlarm("B", true)
+  private checkAlarms(secondIncremented: boolean) {
+    for (const alarm of ALARMS) {
+      if (!(this.cr() & alarm.enable)) continue
+      const comparedBits = (1 << this.comparedSubsecondBits(alarm)) - 1
+      const due = comparedBits === 0 ? secondIncremented : ((this.subsecondCounter() ^ this.regs[alarm.subsecond]) & comparedBits) === 0
+      if (due && this.calendarMatches(this.regs[alarm.fields])) this.raise(alarm.flag)
     }
   }
-  private alarmMatches(a: number) {
-    if (!(a & (1 << 7)) && unbcd(a & 0x7f) !== this.sec) return false
-    if (!(a & (1 << 15)) && unbcd((a >>> 8) & 0x7f) !== this.min) return false
-    if (!(a & (1 << 23))) {
-      let h = unbcd((a >>> 16) & 0x3f)
-      if (this.cr() & CR_FMT) h = (h % 12) + (a & (1 << 22) ? 12 : 0)
-      if (h !== this.hour) return false
-    }
-    if (!(a & (1 << 31))) {
-      const v = (a >>> 24) & 0x3f
-      if (a & (1 << 30)) {
-        if (v !== this.weekday) return false
-      } else if (unbcd(v) !== this.day) return false
-    }
-    return true
+  private comparedSubsecondBits(alarm: Alarm) {
+    return (this.regs[alarm.subsecond] >>> 24) & 0xf
+  }
+  private calendarMatches(fields: number) {
+    if (!(fields & (1 << 7)) && unbcd(fields & 0x7f) !== this.sec) return false
+    if (!(fields & (1 << 15)) && unbcd((fields >>> 8) & 0x7f) !== this.min) return false
+    if (!(fields & (1 << 23)) && this.hourOf(fields) !== this.hour) return false
+    if (fields & (1 << 31)) return true
+    const byWeekday = (fields & (1 << 30)) !== 0
+    return byWeekday ? ((fields >>> 24) & 0xf) === this.weekday : unbcd((fields >>> 24) & 0x3f) === this.day
   }
 
-  private flag(bit: number, enable: number, line: number) {
-    this.regs[3] |= bit
-    if (this.cr() & enable) this.onExti(line)
+  private raise(flag: number) {
+    if (this.isr() & flag) return
+    this.regs[ISR_WORD] |= flag
+    for (const alarm of ALARMS) if (alarm.flag === flag) this.onAlarm(alarm.name, true)
+    this.driveLines()
   }
-
-  // --- clocking -------------------------------------------------------------------------------
-
-  private updateActive() {
-    this.setActive(this.rtcHz > 0 && (!this.inInit() || (this.cr() & CR_WUTE) !== 0))
+  private driveLines() {
+    const requests = this.isr() & (this.cr() >>> INTERRUPT_ENABLE_ABOVE_ITS_FLAG)
+    this.drive("alarm", (requests & (ISR_ALRAF | ISR_ALRBF)) !== 0)
+    this.drive("wakeup", (requests & ISR_WUTF) !== 0)
   }
-  private setActive(on: boolean) {
-    if (on === this.active) return
-    this.active = on
-    this.onActive(on)
+  private drive(line: RtcLine, level: boolean) {
+    if (this.lines[line] === level) return
+    this.lines[line] = level
+    this.onLine(line, level)
   }
 
   tick(cycles: number) {
-    if (this.rtcHz <= 0) return
-    // RTC clocks elapsed, kept as a fraction in core cycles.
+    if (!this.running) return
     this.acc += cycles * this.rtcHz
     const clocks = Math.floor(this.acc / this.hclkHz)
     if (clocks <= 0) return
     this.acc -= clocks * this.hclkHz
-    const cr = this.cr()
-    // Wake-up timer, in its own units.
-    if (cr & CR_WUTE) {
-      const div = this.wutDivider()
-      this.wutClocks += clocks
-      while (this.wutClocks >= div) {
-        this.wutClocks -= div
-        if (this.wutCount === 0) {
-          this.wutCount = this.regs[5] & 0xffff
-          this.flag(ISR_WUTF, CR_WUTIE, 22)
-        } else this.wutCount--
-      }
+    this.wutStopDelay = Math.max(0, this.wutStopDelay - clocks)
+    this.clockWakeupPrescaler(clocks)
+    this.clockCalendar(this.clocksOutsideInitMode(clocks))
+    this.copyToShadow()
+  }
+
+  tickSeconds(seconds: number) {
+    if (this.running) this.tick(seconds * this.hclkHz)
+  }
+
+  private clocksOutsideInitMode(clocks: number) {
+    if (this.initRequested()) {
+      const beforeInitf = Math.min(clocks, this.initDelay)
+      this.initDelay -= beforeInitf
+      if (this.initDelay === 0) this.regs[ISR_WORD] = (this.isr() | ISR_INITF) & ~ISR_RSF
+      return beforeInitf
     }
-    if (this.counting()) {
-      // Calendar: PREDIV_A × PREDIV_S clocks per second; the subsecond counter runs at ck_apre.
-      this.calClocks += clocks
-      const a = this.predivA()
-      while (this.calClocks >= a) {
-        this.calClocks -= a
-        if (++this.subTicks >= this.predivS()) {
-          this.subTicks = 0
-          this.tickSecond()
-        }
+    const beforeRestart = Math.min(clocks, this.restartDelay)
+    this.restartDelay -= beforeRestart
+    return clocks - beforeRestart
+  }
+
+  private clockCalendar(clocks: number) {
+    this.asyncPrescaler += clocks
+    const perTick = this.predivA()
+    while (this.asyncPrescaler >= perTick) {
+      this.asyncPrescaler -= perTick
+      const secondOver = ++this.subTicks >= this.predivS()
+      if (secondOver) {
+        this.subTicks = 0
+        this.nextSecond()
+      }
+      this.checkAlarms(secondOver)
+    }
+  }
+
+  private copyToShadow() {
+    if (this.initRequested() || this.bypassesShadow() || !this.shadowRegistersClocked()) return
+    const { SSR, TR, DR } = this.counters()
+    this.shadow.SSR = SSR
+    if (!this.held.TR) this.shadow.TR = TR
+    if (!this.held.DR) this.shadow.DR = DR
+    this.regs[ISR_WORD] |= ISR_RSF
+  }
+
+  private wakeupPrescalerRatio() {
+    return 16 >> (this.cr() & CR_WUCKSEL)
+  }
+  private clockWakeupPrescaler(clocks: number) {
+    const cr = this.cr()
+    if (!(cr & CR_WUTE) || cr & CR_WUCKSEL_CK_SPRE) return
+    const ratio = this.wakeupPrescalerRatio()
+    this.wutPrescaler += clocks
+    const ticks = Math.floor(this.wutPrescaler / ratio)
+    this.wutPrescaler -= ticks * ratio
+    this.countWakeup(ticks)
+  }
+  private countWakeup(ticks: number) {
+    for (let left = ticks; left > 0; left--) {
+      if (this.wutCount > 0) this.wutCount--
+      else {
+        this.reloadWakeupCount()
+        this.raise(ISR_WUTF)
       }
     }
   }
-  private wutClocks = 0
-  private calClocks = 0
-
-  /** Advance by a stretch of wall time with no core cycles behind it (VDD off, VBAT on). */
-  tickSeconds(seconds: number) {
-    if (this.rtcHz <= 0 || this.hclkHz <= 0) return
-    this.tick(seconds * this.hclkHz)
+  private reloadWakeupTimer() {
+    this.wutPrescaler = 0
+    this.reloadWakeupCount()
+  }
+  private reloadWakeupCount() {
+    const cr = this.cr()
+    this.wutCount = this.regs[WUTR_WORD] + (cr & CR_WUCKSEL_CK_SPRE && cr & CR_WUCKSEL_17TH_BIT ? 0x10000 : 0)
   }
 
   cyclesUntilEvent(): number {
-    if (this.rtcHz <= 0) return Infinity
-    // Next subsecond tick (ck_apre) is the finest event; a second is PREDIV_S of them.
-    const a = this.predivA()
-    const wut = this.cr() & CR_WUTE ? this.wutDivider() - this.wutClocks : Infinity
-    const cal = this.counting() ? a - this.calClocks : Infinity
-    const clocks = Math.max(1, Math.min(wut, cal))
+    if (!this.running) return Infinity
+    const clocks = Math.min(this.clocksUntilWakeup(), this.clocksUntilCalendarEvent())
     return Math.max(1, Math.ceil((clocks * this.hclkHz - this.acc) / this.rtcHz))
+  }
+  private clocksUntilWakeup() {
+    const cr = this.cr()
+    if (!(cr & CR_WUTE) || cr & CR_WUCKSEL_CK_SPRE) return Infinity
+    return (this.wutCount + 1) * this.wakeupPrescalerRatio() - this.wutPrescaler
+  }
+  private clocksUntilCalendarEvent() {
+    const cr = this.cr()
+    const everySecond = (cr & (CR_ALRAE | CR_ALRBE)) !== 0 || ((cr & CR_WUTE) !== 0 && (cr & CR_WUCKSEL_CK_SPRE) !== 0)
+    if (!everySecond || this.initRequested()) return Infinity
+    const untilTick = this.restartDelay + this.predivA() - this.asyncPrescaler
+    const everyTick = ALARMS.some((alarm) => cr & alarm.enable && this.comparedSubsecondBits(alarm) > 0)
+    if (everyTick) return untilTick
+    return untilTick + Math.max(0, this.predivS() - 1 - this.subTicks) * this.predivA()
   }
 }

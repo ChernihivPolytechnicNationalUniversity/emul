@@ -918,8 +918,10 @@ export class Dac extends RegBlock {
   onDmaRequest: (channel: number) => void = () => {}
   onUnsupported: (what: string) => void = () => {}
 
-  constructor(profile: DacProfile = {}) {
-    super("DAC", 0x40007400, 0x400, DAC_REGS)
+  private readonly l4: boolean
+  constructor(profile: DacProfile = {}, l4 = false) {
+    super("DAC", 0x40007400, 0x400, l4 ? [...DAC_REGS, { name: "CCR", offset: 0x38 }, { name: "MCR", offset: 0x3c }] : DAC_REGS)
+    this.l4 = l4
     this.profile = profile
   }
 
@@ -957,6 +959,7 @@ export class Dac extends RegBlock {
     return Math.min(12, ((this.field(ch) >>> 8) & 0xf) + 1)
   }
   buffered(ch: number): boolean {
+    if (this.l4) return !(this.regs[0x3c / 4] & (2 << (ch * 16)))
     return (this.field(ch) & 2) === 0
   }
   triggerOf(ch: number): string | null {

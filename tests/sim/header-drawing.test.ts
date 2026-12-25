@@ -122,7 +122,7 @@ describe("corners put by hand are kept", () => {
 })
 
 describe("wiring a whole header by hand", () => {
-  const headed = ["open746i-c", "nucleo-f429zi", "stm32f4-discovery", "olimex-stm32-h405", "lcd7-f", "logic-analyser-8ch", "usb-i2c-spi-ch341a"]
+  const headed = ["open746i-c", "nucleo-f429zi", "nucleo-l476rg", "stm32f4-discovery", "olimex-stm32-h405", "lcd7-f", "logic-analyser-8ch", "usb-i2c-spi-ch341a"]
   it.each(headed)("%s: random pins to random places, every wire drawn joins only its own pin and crosses no body", (def) => {
     const random = mulberry(def.length * 7919)
     let doc: Schematic = { objects: [placed("U1", def)], wires: [], parts: {} }

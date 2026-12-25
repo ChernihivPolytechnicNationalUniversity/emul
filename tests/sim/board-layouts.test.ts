@@ -12,6 +12,7 @@ const aliases: Record<string, Record<string,string>> = {
   "weact-blackpill": { SW2: "BOOT0", SW3: "NRST", D2: "C13", D3: "PWR", J1: "USB" },
   "stm32f4-discovery": { CN1: "USB" },
   "nucleo-f429zi": { B2: "RESET", CN1: "USB" },
+  "nucleo-l476rg": { B2: "RESET", CN1: "USB" },
   "netduino-plus-2": { SW1: "BTN", D2: "PWR", D3: "LED", D7: "ACT", J1: "DC", J3: "USB" },
   "open746i-c": {
     "base:P17": "BOOT0", "base:Power1": "DC", "core:USB.J1": "MUSB", "base:POW_LED1": "PWR",
@@ -21,11 +22,11 @@ const aliases: Record<string, Record<string,string>> = {
   },
 }
 
-it("publishes every active board once across the eight reviewed top faces", () => {
+it("publishes every active board once across the nine reviewed top faces", () => {
   const expected = CATALOGUE.filter(b => b.board && !b.retired).map(b => b.id).sort()
   expect(Object.values(layouts).flatMap(l => l.models).sort()).toEqual(expected)
   expect([...byModel.keys()].sort()).toEqual(expected)
-  expect(Object.keys(layouts)).toHaveLength(8)
+  expect(Object.keys(layouts)).toHaveLength(9)
 })
 
 for (const [key,layout] of Object.entries(layouts)) {
@@ -79,19 +80,19 @@ for (const [key,layout] of Object.entries(layouts)) {
   })
 }
 
-it("Open746I-C and MB997 assign each removable cap to the shipped circuit", () => {
+it("Open746I-C, MB997 and MB1136 assign each removable cap to the shipped circuit", () => {
   const bindings = Object.values(layouts).flatMap(l => l.parts.flatMap(p => p.kind === "Jumper" ? [[p.ref,p.links]] : []))
   const strip = (bank: number, n: number) => Object.fromEntries(Array.from({ length: n },(_,i) =>
     [`base:JMP${bank}.${2*i+1}-${2*i+2}`, [`JMP${bank}_${i+1}`]]))
   expect(Object.fromEntries(bindings)).toEqual({
-    JP1: ["JP1"], ...strip(2,4), ...strip(3,4), ...strip(4,5),
+    JP1: ["JP1"], JP5: ["JP5","JP5"], JP6: ["JP6"], ...strip(2,4), ...strip(3,4), ...strip(4,5),
     "base:JMP5": ["JMP5_A5_PB8","JMP5_A5","JMP5_A4_PB9","JMP5_A4"], "base:JMP6.1-2": ["JMP6"],
     "core:POWER JMP": ["VBATJ","VREFJ"], "core:USB.P1.1-2": ["OTG_PWR"],
     "core:USB.P2.1-2": ["OTG_FLG"], "core:USB.P3.1-2": ["OTG_VBUS"],
   })
 })
 
-it.each(["arduino-uno","arduino-nano","nucleo-f429zi"])("%s shows both VCP pins outside the USB socket", id => {
+it.each(["arduino-uno","arduino-nano","nucleo-f429zi","nucleo-l476rg"])("%s shows both VCP pins outside the USB socket", id => {
   const board = byModel.get(id)!
   const serial = board.parts.filter(p => p.kind === "Pin" && p.bind.startsWith("VCP-"))
   expect(serial.map(p => p.ref).sort()).toEqual(["VCP-RX","VCP-TX"])
@@ -186,20 +187,32 @@ it("WeAct BS31 keeps P1 and P2 seven pitches apart and SWD centred between their
 })
 
 it("preserves the mechanical corner radii on the working grid and reaches the outer edges of both Nucleo break slots", () => {
-  const corners = { "open746i-c":12.7, "weact-blackpill":.43, "stm32f4-discovery":.6, "nucleo-f429zi":2 }
+  const corners = { "open746i-c":12.7, "weact-blackpill":.43, "stm32f4-discovery":.6, "nucleo-f429zi":2, "nucleo-l476rg":2 }
   for (const [id,r] of Object.entries(corners)) {
     const board = workingProfile(layouts[id as keyof typeof layouts])
     expect.soft(board.outline.split("a"+r+" "+r+" 0 0 1").length-1,id).toBe(4)
   }
   const square = layouts["olimex-stm32-h405"]
   expect.soft(workingProfile(square).outline,"olimex-stm32-h405").toBe(`M0 0h${square.width}v${square.height}h${-square.width}Z`)
-  const nucleo = workingProfile(layouts["nucleo-f429zi"])
-  const [left,right] = nucleo.openings.filter(o => o.kind === "Edge slot")
-  expect.soft(left.x-left.length/2).toBeCloseTo(-1.02,5)
-  expect.soft(right.x+right.length/2).toBeCloseTo(nucleo.width+1.02,5)
-  const slots = nucleo.openings.filter(o => o.y === 25).sort((a,b) => a.x-b.x)
-  expect(slots).toHaveLength(4)
-  for (let i=1;i<slots.length;i++) expect(slots[i].x-slots[i-1].x).toBeGreaterThan((slots[i].length+slots[i-1].length)/2)
+  for (const [id,line] of [["nucleo-f429zi",25],["nucleo-l476rg",25.02]] as const) {
+    const nucleo = workingProfile(layouts[id])
+    const [left,right] = nucleo.openings.filter(o => o.kind === "Edge slot")
+    expect.soft(left.x-left.length/2,id).toBeCloseTo(-1.02,5)
+    expect.soft(right.x+right.length/2,id).toBeCloseTo(nucleo.width+1.02,5)
+    const slots = nucleo.openings.filter(o => o.y === line).sort((a,b) => a.x-b.x)
+    expect(slots,id).toHaveLength(4)
+    for (let i=1;i<slots.length;i++) expect.soft(slots[i].x-slots[i-1].x,id).toBeGreaterThan((slots[i].length+slots[i-1].length)/2)
+  }
+})
+
+it("keeps the foot of the Nucleo-64 at its own size: 33 mm wide at the edge, 2 mm deep and centred 5 mm left of the middle (UM1724 Rev 17, figure 5, page 16, and the board outline of MB1136C)", () => {
+  const layout = layouts["nucleo-l476rg"], { outline,width,height } = workingProfile(layout)
+  const [to,toFoot,bottom,fromFoot,from,shoulder] = /H([\d.]+)L([\d.]+) ([\d.]+)H([\d.]+)L([\d.]+) ([\d.]+)H/.exec(outline)!.slice(1).map(Number)
+  expect.soft(bottom).toBe(height)
+  expect.soft(toFoot-fromFoot).toBeCloseTo(33,1)
+  expect.soft(height-shoulder).toBeCloseTo(2,1)
+  expect.soft(to-from).toBeGreaterThan(toFoot-fromFoot+3.9)
+  expect.soft(width/2-(fromFoot+toFoot)/2).toBeCloseTo(35-29.975,1)
 })
 
 it("keeps the Uno and Netduino shield steps and notch at their physical depth as the rows spread", () => {
@@ -217,4 +230,5 @@ it("bounds the unused rows and columns on Open, Nano and Nucleo without changing
   expect.soft(open.height-135).toBeLessThan(2*2.54)
   expect.soft(layouts["arduino-nano"].width).toBeLessThanOrEqual(25.4)
   expect.soft(layouts["nucleo-f429zi"].width).toBeLessThanOrEqual(86.36)
+  expect.soft(layouts["nucleo-l476rg"].width).toBeLessThanOrEqual(83.82)
 })

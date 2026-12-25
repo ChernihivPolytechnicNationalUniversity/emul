@@ -16,6 +16,7 @@ const gallery: Record<string, ProjectLoader> = {
   "discovery-tilt": discoveryProject("tilt"),
   "discovery-audio": discoveryProject("audio"),
   "h405-blink": async () => template("stm32f405rg"),
+  "nucleo-l476rg-blink": async () => template("stm32l476rg"),
   "netduino-blink": netduinoProject,
   "blackpill-blink": async () => template("stm32f411ce"),
   "blackpill-f401ce-blink": async () => template("stm32f401ce"),

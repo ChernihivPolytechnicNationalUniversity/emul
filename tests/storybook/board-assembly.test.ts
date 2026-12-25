@@ -9,15 +9,17 @@ let page: Page
 const prefix = "field-assemblies-boardassembly--"
 const stories = {
   "arduino-uno": "arduino-uno", "arduino-nano": "arduino-nano", "weact-blackpill": "weact-blackpill-f411",
-  "nucleo-f-429-zi": "nucleo-f429zi", "stm-32-f-4-discovery": "stm32f4-discovery",
+  "nucleo-f-429-zi": "nucleo-f429zi", "nucleo-l-476-rg": "nucleo-l476rg", "stm-32-f-4-discovery": "stm32f4-discovery",
   "olimex-stm-32-h-405": "olimex-stm32-h405", "netduino-plus-2": "netduino-plus-2", "open-746-i-c": "open746i-c",
 }
 
+const framedHeaders: Record<string,string[]> = { "open746i-c": ["base:CN2","base:CN3"], "nucleo-l476rg": ["CN6","CN8"] }
 const captions: Record<string,string[]> = {
   "arduino-uno": ["ICSP"],
   "arduino-nano": [],
   "weact-blackpill-f411": [],
   "nucleo-f429zi": [],
+  "nucleo-l476rg": ["POWER","AIN"],
   "stm32f4-discovery": ["P1","P2"],
   "olimex-stm32-h405": ["JTAG"],
   "netduino-plus-2": ["Digital I/O","Analog In","Power"],
@@ -110,7 +112,7 @@ for (const [slug,id] of Object.entries(stories)) {
     expect(await root.locator("[data-reserved] :is([data-pin],[tabindex],[role=button])").count()).toBe(0)
     expect(await root.locator("[data-header-name]").allTextContents()).toEqual(captions[id])
     expect(await root.locator("[data-bracket]").evaluateAll(nodes => nodes.map(n => n.closest("[data-ref]")?.getAttribute("data-ref"))))
-      .toEqual(id === "open746i-c" ? ["base:CN2","base:CN3"] : [])
+      .toEqual(framedHeaders[id] ?? [])
     const expected = board.parts.flatMap(p => p.kind === "PinHeader" || p.kind === "TemporaryRibbon" ? assemblyHeader(source,p).rows.flat().map(pin => pin.id) : [])
     for (let step = 0; step < 2; step++) {
       const result = await root.evaluate((node, fit) => {
@@ -355,7 +357,8 @@ for (const [slug,id] of Object.entries(stories)) {
         const changed = await fitted()
         expect(changed[i],link).toBe(!initial[i])
         await cap.click()
-        for (const [j,on] of initial.entries()) if (on && !changed[j] && j !== i) await caps.nth(j).click()
+        const left = await fitted()
+        for (const [j,on] of initial.entries()) if (on && !left[j]) await caps.nth(j).click()
         expect(await fitted(),link).toEqual(initial)
       }
     }
@@ -795,7 +798,7 @@ it("every PCB profile opens the same assembly as its named example and can retur
   const choices = root.getByRole("combobox",{ name:"PCB profile" })
   const toggle = root.getByRole("checkbox",{ name:"Show assembly" })
   const boards = {
-    "Open746I-C":"open746i-c", "Black Pill":"weact-blackpill-f411", "Nucleo-F429ZI":"nucleo-f429zi",
+    "Open746I-C":"open746i-c", "Black Pill":"weact-blackpill-f411", "Nucleo-F429ZI":"nucleo-f429zi", "Nucleo-L476RG":"nucleo-l476rg",
     "Arduino Uno":"arduino-uno", "Arduino Nano":"arduino-nano", "STM32F4 Discovery":"stm32f4-discovery",
     "STM32-H405":"olimex-stm32-h405", "Netduino Plus 2":"netduino-plus-2",
   }

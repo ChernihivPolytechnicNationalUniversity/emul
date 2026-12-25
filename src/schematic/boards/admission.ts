@@ -1,5 +1,5 @@
 export const placedParts: readonly string[] = Object.freeze([
-  "open746i-c","nucleo-f429zi","stm32f4-discovery","olimex-stm32-h405","netduino-plus-2","weact-blackpill-f411","weact-blackpill-f401ce",
+  "open746i-c","nucleo-f429zi","nucleo-l476rg","stm32f4-discovery","olimex-stm32-h405","netduino-plus-2","weact-blackpill-f411","weact-blackpill-f401ce",
   "weact-blackpill-f401cc","arduino-uno","arduino-nano","lcd7-f","led-stick-8","led-ring-12","led-ring-16","led-ring-24","led-matrix-8x8","lx-lcbst",
   "usb-uart-ch340g","usb-uart-cp2102","usb-uart-ft232rl","logic-analyser-8ch","usb-i2c-spi-ch341a","hc-sr04","hc-sr04-slow","hc-sr04p","rcwl-1601",
   "parallax-ping","us-100","jsn-sr04t","keypad-4x4","ky-040","lcd-1602","lcd-1602-i2c","oled-ssd1306-i2c","oled-ssd1306-i2c-32","oled-ssd1306-spi",

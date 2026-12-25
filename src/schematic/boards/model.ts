@@ -5,6 +5,7 @@ import { arduinoNano } from "@/schematic/components/arduino-nano"
 import { defs as blackPills } from "@/schematic/components/weact-blackpill"
 import { stm32f4Discovery } from "@/schematic/components/stm32f4-discovery"
 import { nucleoF429zi } from "@/schematic/components/nucleo-f429zi"
+import { nucleoL476rg } from "@/schematic/components/nucleo-l476rg"
 import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
 import { open746ic } from "@/schematic/components/open746i-c"
@@ -28,7 +29,7 @@ import { boardLayoutOf, boardSpecOf } from "./seal"
 export * from "./layout"
 export { assemblyHeader }
 
-export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Discovery, nucleoF429zi, olimexStm32H405, netduinoPlus2, open746ic]
+export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Discovery, nucleoF429zi, nucleoL476rg, olimexStm32H405, netduinoPlus2, open746ic]
 
 export const moduleSources = [...usbUarts, ...busAdapters, ...sonarModules, ...lcdModules, ...oledModules, lcd7f, chargeBoostModule, ...addressableModules, ky040, LOGIC_ANALYSER, keypad4x4]
 

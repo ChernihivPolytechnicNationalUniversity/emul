@@ -4872,6 +4872,952 @@
    "noDatasheet": null
   },
   {
+   "id": "nucleo-l476rg",
+   "pins": [
+    {
+     "id": "VCP-TX",
+     "label": "TX",
+     "kind": "digital",
+     "mcu": "PA2",
+     "signal": "STLK_RX",
+     "fn": "USART2_TX"
+    },
+    {
+     "id": "VCP-RX",
+     "label": "RX",
+     "kind": "digital",
+     "mcu": "PA3",
+     "signal": "STLK_TX",
+     "fn": "USART2_RX"
+    },
+    {
+     "id": "CN7-1",
+     "label": "PC10",
+     "kind": "digital",
+     "mcu": "PC10",
+     "connector": "CN7",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN7-3",
+     "label": "PC12",
+     "kind": "digital",
+     "mcu": "PC12",
+     "connector": "CN7",
+     "connectorPin": 3
+    },
+    {
+     "id": "CN7-5",
+     "label": "VDD",
+     "kind": "power",
+     "connector": "CN7",
+     "connectorPin": 5
+    },
+    {
+     "id": "CN7-7",
+     "label": "BOOT0",
+     "kind": "digital",
+     "connector": "CN7",
+     "connectorPin": 7
+    },
+    {
+     "id": "CN7-9",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN7",
+     "connectorPin": 9
+    },
+    {
+     "id": "CN7-11",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN7",
+     "connectorPin": 11
+    },
+    {
+     "id": "CN7-13",
+     "label": "PA13",
+     "kind": "digital",
+     "mcu": "PA13",
+     "fn": "SWDIO",
+     "connector": "CN7",
+     "connectorPin": 13
+    },
+    {
+     "id": "CN7-15",
+     "label": "PA14",
+     "kind": "digital",
+     "mcu": "PA14",
+     "fn": "SWCLK",
+     "connector": "CN7",
+     "connectorPin": 15
+    },
+    {
+     "id": "CN7-17",
+     "label": "PA15",
+     "kind": "digital",
+     "mcu": "PA15",
+     "connector": "CN7",
+     "connectorPin": 17
+    },
+    {
+     "id": "CN7-19",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN7",
+     "connectorPin": 19
+    },
+    {
+     "id": "CN7-21",
+     "label": "PB7",
+     "kind": "digital",
+     "mcu": "PB7",
+     "connector": "CN7",
+     "connectorPin": 21
+    },
+    {
+     "id": "CN7-23",
+     "label": "PC13",
+     "kind": "digital",
+     "mcu": "PC13",
+     "connector": "CN7",
+     "connectorPin": 23
+    },
+    {
+     "id": "CN7-25",
+     "label": "PC14",
+     "kind": "nc",
+     "fn": "OSC32_IN",
+     "connector": "CN7",
+     "connectorPin": 25
+    },
+    {
+     "id": "CN7-27",
+     "label": "PC15",
+     "kind": "nc",
+     "fn": "OSC32_OUT",
+     "connector": "CN7",
+     "connectorPin": 27
+    },
+    {
+     "id": "CN7-29",
+     "label": "PH0",
+     "kind": "digital",
+     "mcu": "PH0",
+     "connector": "CN7",
+     "connectorPin": 29
+    },
+    {
+     "id": "CN7-31",
+     "label": "PH1",
+     "kind": "digital",
+     "mcu": "PH1",
+     "connector": "CN7",
+     "connectorPin": 31
+    },
+    {
+     "id": "CN7-33",
+     "label": "VBAT",
+     "kind": "power",
+     "connector": "CN7",
+     "connectorPin": 33
+    },
+    {
+     "id": "CN7-35",
+     "label": "PC2",
+     "kind": "digital",
+     "mcu": "PC2",
+     "connector": "CN7",
+     "connectorPin": 35
+    },
+    {
+     "id": "CN7-37",
+     "label": "PC3",
+     "kind": "digital",
+     "mcu": "PC3",
+     "connector": "CN7",
+     "connectorPin": 37
+    },
+    {
+     "id": "CN7-2",
+     "label": "PC11",
+     "kind": "digital",
+     "mcu": "PC11",
+     "connector": "CN7",
+     "connectorPin": 2
+    },
+    {
+     "id": "CN7-4",
+     "label": "PD2",
+     "kind": "digital",
+     "mcu": "PD2",
+     "connector": "CN7",
+     "connectorPin": 4
+    },
+    {
+     "id": "CN7-6",
+     "label": "E5V",
+     "kind": "power",
+     "fn": "5V in",
+     "connector": "CN7",
+     "connectorPin": 6
+    },
+    {
+     "id": "CN7-8",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN7",
+     "connectorPin": 8
+    },
+    {
+     "id": "CN7-10",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN7",
+     "connectorPin": 10
+    },
+    {
+     "id": "CN7-12",
+     "label": "IOREF",
+     "kind": "power",
+     "fn": "3.3V ref",
+     "connector": "CN7",
+     "connectorPin": 12
+    },
+    {
+     "id": "CN7-14",
+     "label": "RESET",
+     "kind": "digital",
+     "mcu": "NRST",
+     "fn": "RESET",
+     "connector": "CN7",
+     "connectorPin": 14
+    },
+    {
+     "id": "CN7-16",
+     "label": "+3V3",
+     "kind": "power",
+     "fn": "3.3V in/out",
+     "connector": "CN7",
+     "connectorPin": 16
+    },
+    {
+     "id": "CN7-18",
+     "label": "+5V",
+     "kind": "power",
+     "fn": "5V out",
+     "connector": "CN7",
+     "connectorPin": 18
+    },
+    {
+     "id": "CN7-20",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN7",
+     "connectorPin": 20
+    },
+    {
+     "id": "CN7-22",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN7",
+     "connectorPin": 22
+    },
+    {
+     "id": "CN7-24",
+     "label": "VIN",
+     "kind": "power",
+     "fn": "Power in",
+     "connector": "CN7",
+     "connectorPin": 24
+    },
+    {
+     "id": "CN7-26",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN7",
+     "connectorPin": 26
+    },
+    {
+     "id": "CN7-28",
+     "label": "PA0",
+     "kind": "digital",
+     "mcu": "PA0",
+     "connector": "CN7",
+     "connectorPin": 28
+    },
+    {
+     "id": "CN7-30",
+     "label": "PA1",
+     "kind": "digital",
+     "mcu": "PA1",
+     "connector": "CN7",
+     "connectorPin": 30
+    },
+    {
+     "id": "CN7-32",
+     "label": "PA4",
+     "kind": "digital",
+     "mcu": "PA4",
+     "connector": "CN7",
+     "connectorPin": 32
+    },
+    {
+     "id": "CN7-34",
+     "label": "PB0",
+     "kind": "digital",
+     "mcu": "PB0",
+     "connector": "CN7",
+     "connectorPin": 34
+    },
+    {
+     "id": "CN7-36",
+     "label": "PC1",
+     "kind": "digital",
+     "mcu": "PC1",
+     "connector": "CN7",
+     "connectorPin": 36
+    },
+    {
+     "id": "CN7-38",
+     "label": "PC0",
+     "kind": "digital",
+     "mcu": "PC0",
+     "connector": "CN7",
+     "connectorPin": 38
+    },
+    {
+     "id": "CN10-1",
+     "label": "PC9",
+     "kind": "digital",
+     "mcu": "PC9",
+     "connector": "CN10",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN10-3",
+     "label": "PB8",
+     "kind": "digital",
+     "mcu": "PB8",
+     "connector": "CN10",
+     "connectorPin": 3
+    },
+    {
+     "id": "CN10-5",
+     "label": "PB9",
+     "kind": "digital",
+     "mcu": "PB9",
+     "connector": "CN10",
+     "connectorPin": 5
+    },
+    {
+     "id": "CN10-7",
+     "label": "AVDD",
+     "kind": "power",
+     "connector": "CN10",
+     "connectorPin": 7
+    },
+    {
+     "id": "CN10-9",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN10",
+     "connectorPin": 9
+    },
+    {
+     "id": "CN10-11",
+     "label": "PA5",
+     "kind": "digital",
+     "mcu": "PA5",
+     "connector": "CN10",
+     "connectorPin": 11
+    },
+    {
+     "id": "CN10-13",
+     "label": "PA6",
+     "kind": "digital",
+     "mcu": "PA6",
+     "connector": "CN10",
+     "connectorPin": 13
+    },
+    {
+     "id": "CN10-15",
+     "label": "PA7",
+     "kind": "digital",
+     "mcu": "PA7",
+     "connector": "CN10",
+     "connectorPin": 15
+    },
+    {
+     "id": "CN10-17",
+     "label": "PB6",
+     "kind": "digital",
+     "mcu": "PB6",
+     "connector": "CN10",
+     "connectorPin": 17
+    },
+    {
+     "id": "CN10-19",
+     "label": "PC7",
+     "kind": "digital",
+     "mcu": "PC7",
+     "connector": "CN10",
+     "connectorPin": 19
+    },
+    {
+     "id": "CN10-21",
+     "label": "PA9",
+     "kind": "digital",
+     "mcu": "PA9",
+     "connector": "CN10",
+     "connectorPin": 21
+    },
+    {
+     "id": "CN10-23",
+     "label": "PA8",
+     "kind": "digital",
+     "mcu": "PA8",
+     "connector": "CN10",
+     "connectorPin": 23
+    },
+    {
+     "id": "CN10-25",
+     "label": "PB10",
+     "kind": "digital",
+     "mcu": "PB10",
+     "connector": "CN10",
+     "connectorPin": 25
+    },
+    {
+     "id": "CN10-27",
+     "label": "PB4",
+     "kind": "digital",
+     "mcu": "PB4",
+     "connector": "CN10",
+     "connectorPin": 27
+    },
+    {
+     "id": "CN10-29",
+     "label": "PB5",
+     "kind": "digital",
+     "mcu": "PB5",
+     "connector": "CN10",
+     "connectorPin": 29
+    },
+    {
+     "id": "CN10-31",
+     "label": "PB3",
+     "kind": "digital",
+     "mcu": "PB3",
+     "connector": "CN10",
+     "connectorPin": 31
+    },
+    {
+     "id": "CN10-33",
+     "label": "PA10",
+     "kind": "digital",
+     "mcu": "PA10",
+     "connector": "CN10",
+     "connectorPin": 33
+    },
+    {
+     "id": "CN10-35",
+     "label": "PA2",
+     "kind": "digital",
+     "fn": "USART2_TX",
+     "connector": "CN10",
+     "connectorPin": 35
+    },
+    {
+     "id": "CN10-37",
+     "label": "PA3",
+     "kind": "digital",
+     "fn": "USART2_RX",
+     "connector": "CN10",
+     "connectorPin": 37
+    },
+    {
+     "id": "CN10-2",
+     "label": "PC8",
+     "kind": "digital",
+     "mcu": "PC8",
+     "connector": "CN10",
+     "connectorPin": 2
+    },
+    {
+     "id": "CN10-4",
+     "label": "PC6",
+     "kind": "digital",
+     "mcu": "PC6",
+     "connector": "CN10",
+     "connectorPin": 4
+    },
+    {
+     "id": "CN10-6",
+     "label": "PC5",
+     "kind": "digital",
+     "mcu": "PC5",
+     "connector": "CN10",
+     "connectorPin": 6
+    },
+    {
+     "id": "CN10-8",
+     "label": "U5V",
+     "kind": "power",
+     "fn": "5V of CN1",
+     "connector": "CN10",
+     "connectorPin": 8
+    },
+    {
+     "id": "CN10-10",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN10",
+     "connectorPin": 10
+    },
+    {
+     "id": "CN10-12",
+     "label": "PA12",
+     "kind": "digital",
+     "mcu": "PA12",
+     "connector": "CN10",
+     "connectorPin": 12
+    },
+    {
+     "id": "CN10-14",
+     "label": "PA11",
+     "kind": "digital",
+     "mcu": "PA11",
+     "connector": "CN10",
+     "connectorPin": 14
+    },
+    {
+     "id": "CN10-16",
+     "label": "PB12",
+     "kind": "digital",
+     "mcu": "PB12",
+     "connector": "CN10",
+     "connectorPin": 16
+    },
+    {
+     "id": "CN10-18",
+     "label": "PB11",
+     "kind": "digital",
+     "mcu": "PB11",
+     "connector": "CN10",
+     "connectorPin": 18
+    },
+    {
+     "id": "CN10-20",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN10",
+     "connectorPin": 20
+    },
+    {
+     "id": "CN10-22",
+     "label": "PB2",
+     "kind": "digital",
+     "mcu": "PB2",
+     "connector": "CN10",
+     "connectorPin": 22
+    },
+    {
+     "id": "CN10-24",
+     "label": "PB1",
+     "kind": "digital",
+     "mcu": "PB1",
+     "connector": "CN10",
+     "connectorPin": 24
+    },
+    {
+     "id": "CN10-26",
+     "label": "PB15",
+     "kind": "digital",
+     "mcu": "PB15",
+     "connector": "CN10",
+     "connectorPin": 26
+    },
+    {
+     "id": "CN10-28",
+     "label": "PB14",
+     "kind": "digital",
+     "mcu": "PB14",
+     "connector": "CN10",
+     "connectorPin": 28
+    },
+    {
+     "id": "CN10-30",
+     "label": "PB13",
+     "kind": "digital",
+     "mcu": "PB13",
+     "connector": "CN10",
+     "connectorPin": 30
+    },
+    {
+     "id": "CN10-32",
+     "label": "AGND",
+     "kind": "gnd",
+     "connector": "CN10",
+     "connectorPin": 32
+    },
+    {
+     "id": "CN10-34",
+     "label": "PC4",
+     "kind": "digital",
+     "mcu": "PC4",
+     "connector": "CN10",
+     "connectorPin": 34
+    },
+    {
+     "id": "CN10-36",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN10",
+     "connectorPin": 36
+    },
+    {
+     "id": "CN10-38",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN10",
+     "connectorPin": 38
+    },
+    {
+     "id": "CN6-1",
+     "label": "NC",
+     "kind": "nc",
+     "connector": "CN6",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN6-2",
+     "label": "IOREF",
+     "kind": "power",
+     "fn": "3.3V ref",
+     "connector": "CN6",
+     "connectorPin": 2
+    },
+    {
+     "id": "CN6-3",
+     "label": "RESET",
+     "kind": "digital",
+     "mcu": "NRST",
+     "fn": "RESET",
+     "connector": "CN6",
+     "connectorPin": 3
+    },
+    {
+     "id": "CN6-4",
+     "label": "+3V3",
+     "kind": "power",
+     "fn": "3.3V in/out",
+     "connector": "CN6",
+     "connectorPin": 4
+    },
+    {
+     "id": "CN6-5",
+     "label": "+5V",
+     "kind": "power",
+     "fn": "5V out",
+     "connector": "CN6",
+     "connectorPin": 5
+    },
+    {
+     "id": "CN6-6",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN6",
+     "connectorPin": 6
+    },
+    {
+     "id": "CN6-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN6",
+     "connectorPin": 7
+    },
+    {
+     "id": "CN6-8",
+     "label": "VIN",
+     "kind": "power",
+     "fn": "Power in",
+     "connector": "CN6",
+     "connectorPin": 8
+    },
+    {
+     "id": "CN8-1",
+     "label": "A0",
+     "kind": "analog",
+     "mcu": "PA0",
+     "fn": "ADC12_IN5",
+     "connector": "CN8",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN8-2",
+     "label": "A1",
+     "kind": "analog",
+     "mcu": "PA1",
+     "fn": "ADC12_IN6",
+     "connector": "CN8",
+     "connectorPin": 2
+    },
+    {
+     "id": "CN8-3",
+     "label": "A2",
+     "kind": "analog",
+     "mcu": "PA4",
+     "fn": "ADC12_IN9",
+     "connector": "CN8",
+     "connectorPin": 3
+    },
+    {
+     "id": "CN8-4",
+     "label": "A3",
+     "kind": "analog",
+     "mcu": "PB0",
+     "fn": "ADC12_IN15",
+     "connector": "CN8",
+     "connectorPin": 4
+    },
+    {
+     "id": "CN8-5",
+     "label": "A4",
+     "kind": "analog",
+     "mcu": "PC1",
+     "fn": "ADC123_IN2",
+     "connector": "CN8",
+     "connectorPin": 5
+    },
+    {
+     "id": "CN8-6",
+     "label": "A5",
+     "kind": "analog",
+     "mcu": "PC0",
+     "fn": "ADC123_IN1",
+     "connector": "CN8",
+     "connectorPin": 6
+    },
+    {
+     "id": "CN5-10",
+     "label": "D15",
+     "kind": "digital",
+     "mcu": "PB8",
+     "fn": "I2C1_SCL",
+     "connector": "CN5",
+     "connectorPin": 10
+    },
+    {
+     "id": "CN5-9",
+     "label": "D14",
+     "kind": "digital",
+     "mcu": "PB9",
+     "fn": "I2C1_SDA",
+     "connector": "CN5",
+     "connectorPin": 9
+    },
+    {
+     "id": "CN5-8",
+     "label": "AREF",
+     "kind": "power",
+     "fn": "AVDD",
+     "connector": "CN5",
+     "connectorPin": 8
+    },
+    {
+     "id": "CN5-7",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN5",
+     "connectorPin": 7
+    },
+    {
+     "id": "CN5-6",
+     "label": "D13",
+     "kind": "digital",
+     "mcu": "PA5",
+     "fn": "SPI1_SCK",
+     "connector": "CN5",
+     "connectorPin": 6
+    },
+    {
+     "id": "CN5-5",
+     "label": "D12",
+     "kind": "digital",
+     "mcu": "PA6",
+     "fn": "SPI1_MISO",
+     "connector": "CN5",
+     "connectorPin": 5
+    },
+    {
+     "id": "CN5-4",
+     "label": "D11",
+     "kind": "digital",
+     "mcu": "PA7",
+     "fn": "TIM17_CH1 or SPI1_MOSI",
+     "connector": "CN5",
+     "connectorPin": 4
+    },
+    {
+     "id": "CN5-3",
+     "label": "D10",
+     "kind": "digital",
+     "mcu": "PB6",
+     "fn": "TIM4_CH1 or SPI1_CS",
+     "connector": "CN5",
+     "connectorPin": 3
+    },
+    {
+     "id": "CN5-2",
+     "label": "D9",
+     "kind": "digital",
+     "mcu": "PC7",
+     "fn": "TIM3_CH2",
+     "connector": "CN5",
+     "connectorPin": 2
+    },
+    {
+     "id": "CN5-1",
+     "label": "D8",
+     "kind": "digital",
+     "mcu": "PA9",
+     "connector": "CN5",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN9-8",
+     "label": "D7",
+     "kind": "digital",
+     "mcu": "PA8",
+     "connector": "CN9",
+     "connectorPin": 8
+    },
+    {
+     "id": "CN9-7",
+     "label": "D6",
+     "kind": "digital",
+     "mcu": "PB10",
+     "fn": "TIM2_CH3",
+     "connector": "CN9",
+     "connectorPin": 7
+    },
+    {
+     "id": "CN9-6",
+     "label": "D5",
+     "kind": "digital",
+     "mcu": "PB4",
+     "fn": "TIM3_CH1",
+     "connector": "CN9",
+     "connectorPin": 6
+    },
+    {
+     "id": "CN9-5",
+     "label": "D4",
+     "kind": "digital",
+     "mcu": "PB5",
+     "connector": "CN9",
+     "connectorPin": 5
+    },
+    {
+     "id": "CN9-4",
+     "label": "D3",
+     "kind": "digital",
+     "mcu": "PB3",
+     "fn": "TIM2_CH2",
+     "connector": "CN9",
+     "connectorPin": 4
+    },
+    {
+     "id": "CN9-3",
+     "label": "D2",
+     "kind": "digital",
+     "mcu": "PA10",
+     "connector": "CN9",
+     "connectorPin": 3
+    },
+    {
+     "id": "CN9-2",
+     "label": "D1",
+     "kind": "digital",
+     "fn": "USART2_TX",
+     "connector": "CN9",
+     "connectorPin": 2
+    },
+    {
+     "id": "CN9-1",
+     "label": "D0",
+     "kind": "digital",
+     "fn": "USART2_RX",
+     "connector": "CN9",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN11-1",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN11",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN11-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN11",
+     "connectorPin": 2
+    },
+    {
+     "id": "CN12-1",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN12",
+     "connectorPin": 1
+    },
+    {
+     "id": "CN12-2",
+     "label": "GND",
+     "kind": "gnd",
+     "connector": "CN12",
+     "connectorPin": 2
+    }
+   ],
+   "documents": [
+    {
+     "kind": "userManual",
+     "maker": "STMicroelectronics",
+     "id": "UM1724",
+     "title": "STM32 Nucleo-64 boards (MB1136) user manual",
+     "rev": "17 (September 2025)",
+     "url": "https://www.st.com/resource/en/user_manual/um1724-stm32-nucleo64-boards-mb1136-stmicroelectronics.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "STMicroelectronics",
+     "id": "MB1136",
+     "title": "STM32 Nucleo-64 board (MB1136) schematic, 5 sheets",
+     "rev": "C-05 (17-AUG-2022)",
+     "url": "https://www.st.com/resource/en/schematic_pack/mb1136-default-c05_schematic.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "STMicroelectronics",
+     "id": "DS10198",
+     "title": "STM32L476xx datasheet",
+     "rev": "11 (July 2024)",
+     "url": "https://www.st.com/resource/en/datasheet/stm32l476rg.pdf"
+    },
+    {
+     "kind": "referenceManual",
+     "maker": "STMicroelectronics",
+     "id": "RM0351",
+     "title": "STM32L47xxx and STM32L48xxx reference manual",
+     "rev": "11 (April 2026)",
+     "url": "https://www.st.com/resource/en/reference_manual/dm00083560-stm32l47xxx-and-stm32l48xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
    "id": "stm32f4-discovery",
    "pins": [
     {

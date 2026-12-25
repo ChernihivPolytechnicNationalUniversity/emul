@@ -30,6 +30,6 @@ The field card has a 3 px outline. Selection follows the outer contour with a 3.
 
 ## Reference limits
 
-The [eight examples](../src/schematic/boards/pcb-examples.ts) show mechanical features. The Uno example reuses the mounting coordinates in its artwork. Nano uses the V3.3 drawing. The Netduino outline includes the notch below the Ethernet jack. The Open746I-C mounts, the Nucleo mount below the MCU and the fourth Nucleo break slot are photo estimates. The remaining rectangular examples without documented openings show their outlines only. The custom shapes, plating and section diagrams are illustrative. The library does not check machining tolerances or infer electrical connections from holes.
+The [nine examples](../src/schematic/boards/pcb-examples.ts) show mechanical features. The Uno example reuses the mounting coordinates in its artwork. Nano uses the V3.3 drawing. The Netduino outline includes the notch below the Ethernet jack. The Open746I-C mounts, the Nucleo-F429ZI mount below the MCU and its fourth break slot are photo estimates. The outline, holes and break slots of the Nucleo-L476RG come from ST's MB1136C Gerber files. The remaining rectangular examples without documented openings show their outlines only. The custom shapes, plating and section diagrams are illustrative. The library does not check machining tolerances or infer electrical connections from holes.
 
 The live field draws boards and modules with the same component.

@@ -30,7 +30,7 @@ export const ioc = (name: string, mcu: string) =>
     "#MicroXplorer Configuration settings - do not modify",
     "File.Version=6",
     `Mcu.CPN=${mcu.replace(/x$/, "6")}`,
-    "Mcu.Family=STM32F7",
+    `Mcu.Family=${mcu.slice(0, "STM32F7".length)}`,
     `Mcu.Name=${mcu}`,
     `Mcu.UserName=${mcu}`,
     `ProjectManager.ProjectName=${name}`,
@@ -50,7 +50,7 @@ function tree(dir: string, prefix: string): ProjectEntry[] {
     .map((d) => entry(`${prefix}/${relative(dir, join(d.parentPath, d.name)).replace(/\\/g, "/")}`, readFileSync(join(d.parentPath, d.name))))
 }
 
-export const battery = (name: string) => readFileSync(join(TARGETS, "stm32f746ig", name), "utf8")
+export const battery = (name: string, target = "stm32f746ig") => readFileSync(join(TARGETS, target, name), "utf8").replace(/\r\n/g, "\n")
 
 export function cubeIdeFolder(root = "Lab1", mcu = "STM32F746IGTx"): ProjectEntry[] {
   const name = root.slice(root.lastIndexOf("/") + 1)
@@ -80,3 +80,45 @@ export function cubeIdeFolder(root = "Lab1", mcu = "STM32F746IGTx"): ProjectEntr
   ]
 }
 
+const NUCLEO_L476 = join(FIRMWARE, "stm32", "l476-hal")
+const NO_LSEEK = `#include <sys/stat.h>
+
+int _close(int file) { (void)file; return -1; }
+int _fstat(int file, struct stat *st) { (void)file; st->st_mode = S_IFCHR; return 0; }
+int _isatty(int file) { (void)file; return 1; }
+int _read(int file, char *ptr, int len) { (void)file; (void)ptr; (void)len; return 0; }
+`
+
+export const cubeIdeSwitch = (name: string, on: boolean) => {
+  const option = `com.st.stm32cube.ide.mcu.gnu.managedbuild.option.${name}`
+  return `<option id="${option}.2049186937" superClass="${option}" useByScannerDiscovery="false" value="${on}" valueType="boolean"/>`
+}
+
+export function nucleoL476Folder(root = "B1Counter", main?: string): ProjectEntry[] {
+  const own = (name: string) => readFileSync(join(NUCLEO_L476, name), "utf8")
+  const st = (name: string) => battery(name, "stm32l476rg")
+  const cproject = CPROJECT.replaceAll("STM32F7xx", "STM32L4xx")
+    .replace('name="App"', 'name="Middlewares"')
+    .replace('kind="sourcePath" name="Core"', 'excluding="Src/main-ex2.c" kind="sourcePath" name="Core"')
+    .replace("<option ", `${cubeIdeSwitch("nanoprintffloat", true)}<option `)
+  return [
+    entry(`${root}/${root}.ioc`, ioc(root, "STM32L476RGTx")),
+    entry(`${root}/.project`, "<projectDescription/>"),
+    entry(`${root}/.cproject`, cproject),
+    entry(`${root}/Core/Inc/stm32l4xx_hal_conf.h`, st("stm32l4xx_hal_conf.h").replace(/\n/g, "\r\n")),
+    entry(`${root}/Core/Src/main-ex1.c`, main ?? `#define BUTTON\n${own("button.c")}`),
+    entry(`${root}/Core/Src/main-ex2.c`, `#define CLOCKS\n${own("clocks.c")}`),
+    entry(`${root}/Core/Src/stm32l4xx_hal_msp.c`, st("stm32l4xx_hal_msp.c")),
+    entry(`${root}/Core/Src/stm32l4xx_it.c`, st("stm32l4xx_it.c")),
+    entry(`${root}/Core/Src/syscalls.c`, NO_LSEEK),
+    entry(`${root}/Core/Src/system_stm32l4xx.c`, st("system_stm32l4xx.c")),
+    entry(`${root}/Core/Startup/startup_stm32l476rgtx.s`, st("startup_stm32l476xx.s")),
+    entry(`${root}/Middlewares/nucleo/board.c`, own("board.c")),
+    entry(`${root}/Middlewares/nucleo/board.h`, own("board.h")),
+    entry(`${root}/STM32L476RGTX_FLASH.ld`, st("STM32L476RGTX_FLASH.ld")),
+    entry(`${root}/STM32L476RGTX_RAM.ld`, st("STM32L476RGTX_FLASH.ld").replace(/>\s*ROM/g, ">RAM")),
+    entry(`${root}/Drivers/STM32L4xx_HAL_Driver/Src/stm32l4xx_hal.c`, "#error the build service brings its own HAL"),
+    entry(`${root}/Drivers/CMSIS/Device/ST/STM32L4xx/Include/stm32l476xx.h`, "#error the build service brings its own CMSIS"),
+    entry(`${root}/Debug/${root}.elf`, new Uint8Array([0x7f, 0x45, 0x4c, 0x46])),
+  ]
+}

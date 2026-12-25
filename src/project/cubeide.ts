@@ -1,4 +1,4 @@
-import type { OptLevel, SourceFile, Stm32Target } from "emul-shared/source"
+import { includeFolders, type OptLevel, type SourceFile, type Stm32Target } from "emul-shared/source"
 import type { ZipInput } from "@/lib/zip"
 import { safeName } from "@/components/hdl/files"
 import { partOf } from "./cubemx"
@@ -13,6 +13,7 @@ type TargetSpec = { family: string; defines: string[] }
 
 const CUBEIDE: Record<Stm32Target, { fpu: string; clockMHz: number }> = {
   stm32f429zi: { fpu: "fpv4-sp-d16", clockMHz: 180 },
+  stm32l476rg: { fpu: "fpv4-sp-d16", clockMHz: 80 },
   stm32f746ig: { fpu: "fpv5-sp-d16", clockMHz: 216 },
   // DS8626 Table 14: 168 MHz.
   stm32f407vg: { fpu: "fpv4-sp-d16", clockMHz: 168 },
@@ -37,7 +38,6 @@ const ST_DRIVERS = /^Drivers\/(CMSIS|STM32[^/]*_HAL_Driver)\//i
 const CUBEIDE_SUBFOLDER = /^STM32CubeIDE\/Application\/User\/Core\/([^/]+)$/
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1)
-const dirOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "")
 const topFolder = (path: string) => (path.includes("/") ? path.slice(0, path.indexOf("/")) : "")
 const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
 
@@ -115,6 +115,9 @@ async function batteries(site: StSite, target: Stm32Target, project: SourceFile[
 function driverPath(sitePath: string, family: string, familyDir: string): string | null {
   const hal = `${family}/hal/`
   const cmsis = `${family}/cmsis/Include/`
+  if (sitePath === `${hal}LICENSE.md`) return `Drivers/${familyDir}_HAL_Driver/LICENSE.txt`
+  if (sitePath === `${family}/cmsis/LICENSE.md`) return `Drivers/CMSIS/Device/ST/${familyDir}/LICENSE.txt`
+  if (sitePath === "core/LICENSE.md") return "Drivers/CMSIS/LICENSE.txt"
   if (sitePath.startsWith(hal)) return `Drivers/${familyDir}_HAL_Driver/${sitePath.slice(hal.length)}`
   if (sitePath.startsWith(cmsis)) return `Drivers/CMSIS/Device/ST/${familyDir}/Include/${sitePath.slice(cmsis.length)}`
   if (sitePath.startsWith("core/Include/")) return `Drivers/CMSIS/Include/${sitePath.slice("core/Include/".length)}`
@@ -236,9 +239,9 @@ export async function cubeIdeProject(options: { name: string; target: Stm32Targe
   const paths = [...project.map((f) => f.path), ...added.map((f) => f.path), ...drivers.map((f) => f.path)]
   const linker = paths.find((p) => FLASH_LINKER.test(p)) ?? paths.find((p) => LINKER.test(p))
   if (!linker) throw new Error("No linker script found.")
-  const headerDirs = [...new Set(paths.filter((p) => HEADER.test(p) && !ST_DRIVERS.test(p)).map(dirOf))].sort()
+  const searched = [...project, ...added.map(({ path }) => ({ path, content: "" }))].filter((f) => !ST_DRIVERS.test(f.path))
   const includes = [
-    ...headerDirs.map((d) => (d ? `../${d}` : "..")),
+    ...includeFolders(searched).sort().map((d) => (d ? `../${d}` : "..")),
     `../Drivers/${familyDir}_HAL_Driver/Inc`,
     `../Drivers/${familyDir}_HAL_Driver/Inc/Legacy`,
     `../Drivers/CMSIS/Device/ST/${familyDir}/Include`,

@@ -7,7 +7,7 @@ const CLEARANCE = 0.3
 const across = (side: Side) => side === "top" || side === "bottom"
 
 describe("a board's virtual serial port sits on the board either side of the USB that carries it, clear of the receptacle, its names outward", () => {
-  it.each(["arduino-uno", "arduino-nano", "nucleo-f429zi"])("%s", (id) => {
+  it.each(["arduino-uno", "arduino-nano", "nucleo-f429zi", "nucleo-l476rg"])("%s", (id) => {
     const def = getDef(id)!
     const usb = def.parts!.find((p): p is Extract<PartDef, { type: "usb" }> => p.type === "usb" && p.id === "USB")!
     const { w, cableHalf } = usbGeometry(usb)

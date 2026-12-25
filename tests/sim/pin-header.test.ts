@@ -16,7 +16,7 @@ const find = (board: string, ref: string) => boardHeaders.find(h => h.board === 
 
 describe("PinHeader", () => {
   it("keeps every complete board strip and all four module headers tied to their source pins", () => {
-    const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [3,72], [4,32], [25,358]]
+    const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [8,112], [3,72], [4,32], [25,358]]
     const ids = new Set<string>()
     const boards = [...new Set(boardHeaders.map(h => h.board))]
     expect.soft(boards.map(id => {

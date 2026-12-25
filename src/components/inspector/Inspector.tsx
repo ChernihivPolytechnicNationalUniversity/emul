@@ -62,8 +62,8 @@ import { AddressField } from "./AddressField"
 function clockLabel(c: ClockStatus): string {
   const src = (s: ClockSource | null) => (s ? `${formatSI(s.hz, "Hz", 4)} ${s.kind === "crystal" ? "crystal" : s.kind === "clock" ? "clock" : "bench"}` : "none")
   if (c.source === "HSE") return `HSE ${src(c.hse)}`
-  if (c.source === "PLL") return `PLL ← ${c.pllSource === "HSE" ? `HSE ${src(c.hse)}` : "HSI"}`
-  return "HSI 16 MHz"
+  if (c.source === "PLL") return `PLL ← ${c.pllSource === "HSE" ? `HSE ${src(c.hse)}` : c.pllSource}`
+  return c.source === "MSI" ? "MSI" : "HSI 16 MHz"
 }
 
 type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {

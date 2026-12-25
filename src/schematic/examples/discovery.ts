@@ -130,3 +130,14 @@ export const blackpillF401ceBlink = example({
     c.part("weact-blackpill-f401ce", { at: [0, 0] })
   },
 })
+
+export const nucleoL476Blink = example({
+  id: "nucleo-l476rg-blink",
+  name: "Nucleo-L476RG blink",
+  description: "LD2 toggles every 500 ms. Hold B1 USER to shorten the interval to 100 ms.",
+  icon: CpuIcon,
+  projects: [{ ref: "U1", load: async () => template("stm32l476rg") }],
+  circuit(c) {
+    c.part("nucleo-l476rg", { at: [0, 0] })
+  },
+})

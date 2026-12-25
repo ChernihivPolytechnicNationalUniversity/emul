@@ -5,7 +5,7 @@ import { readZip, writeZip } from "@/lib/zip"
 import { BOARD_FOR, cubeBench, importNotes, parseIoc, readCubeProject, unsupportedChip } from "@/project/cubemx"
 import { mainFile } from "@/project/files"
 import { GRID } from "@/schematic/geometry"
-import { battery, cubeIdeFolder, entry, ioc } from "../lib/cubemx"
+import { battery, cubeIdeFolder, cubeIdeSwitch, entry, ioc } from "../lib/cubemx"
 import { zip } from "../lib/zip"
 
 describe("a CubeMX project opened in the editor", () => {
@@ -105,7 +105,7 @@ describe("a CubeMX project opened in the editor", () => {
     expect(project.target).toBeNull()
     expect(unsupportedChip(project)).toEqual({
       title: "STM32F767ZITx not supported",
-      description: "Supported: STM32F429ZIT6 (Nucleo-F429ZI), STM32F746IGT6 (Open746I-C), STM32F407VGT6 (STM32F4 Discovery), STM32F405RGT6 (Olimex STM32-H405), STM32F411CEU6 (WeAct Black Pill F411), STM32F401CCU6 (WeAct Black Pill F401CC), STM32F401CEU6 (WeAct Black Pill F401CE).",
+      description: "Supported: STM32F429ZIT6 (Nucleo-F429ZI), STM32F746IGT6 (Open746I-C), STM32F407VGT6 (STM32F4 Discovery), STM32F405RGT6 (Olimex STM32-H405), STM32F411CEU6 (WeAct Black Pill F411), STM32F401CCU6 (WeAct Black Pill F401CC), STM32F401CEU6 (WeAct Black Pill F401CE), STM32L476RGT6 (Nucleo-L476RG).",
     })
   })
 
@@ -293,6 +293,33 @@ describe("a CubeMX project opened in the editor", () => {
       expect(importNotes(project, "stm32f746ig")[0]).toBe(
         "Skipped, not built by the CubeIDE project: Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_1.c, Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_2.c, Tests/test_main.c.",
       )
+    })
+
+    it("takes float printf and scanf from the first configuration, the one whose sources it builds, and names the symbols it cannot pass on", async () => {
+      const configuration = (printf: boolean, scanf: boolean, symbols: string[]) => `<configuration name="Debug"><folderInfo>
+${cubeIdeSwitch("nanoprintffloat", printf)}${cubeIdeSwitch("nanoscanffloat", scanf)}
+<option IS_BUILTIN_EMPTY="false" IS_VALUE_EMPTY="false" name="Define symbols (-D)" valueType="definedSymbols">
+${symbols.map((s) => `<listOptionValue builtIn="false" value="${s}"/>`).join("\n")}
+</option></folderInfo><sourceEntries><entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Core"/></sourceEntries></configuration>`
+      const imported = async (...configurations: string[]) => {
+        const project = await readCubeProject([
+          ...core("lab"),
+          entry("lab/.cproject", `<cproject>${configurations.join("")}</cproject>`),
+          entry("lab/Core/Src/lab.c", "#ifdef DEBUG\nint verbose = LEVEL;\n#endif\n#ifdef SECOND\n#endif"),
+          entry("lab/STM32F746IGTX_FLASH.ld", "ENTRY(Reset_Handler)\n"),
+        ])
+        return { script: project.files.find((f) => f.path.endsWith(".ld"))!.content, notes: importNotes(project, "stm32f746ig") }
+      }
+      const second = configuration(true, true, ["SECOND"])
+      expect(await imported(configuration(true, false, ["DEBUG", "USE_HAL_DRIVER", "STM32F746xx", "&quot;LEVEL=2&quot;", "UNUSED"]), second)).toEqual({
+        script: "EXTERN(_printf_float)\nENTRY(Reset_Handler)\n",
+        notes: [
+          "Float printf on, as in the CubeIDE project: EXTERN(_printf_float) added to STM32F746IGTX_FLASH.ld.",
+          "The CubeIDE project defines DEBUG, LEVEL; the build here does not. Add a #define where they are used.",
+        ],
+      })
+      expect((await imported(configuration(true, true, []))).script).toBe("EXTERN(_printf_float _scanf_float)\nENTRY(Reset_Handler)\n")
+      expect(await imported(configuration(false, false, ["USE_HAL_DRIVER", "STM32F746xx"]), second)).toEqual({ script: "ENTRY(Reset_Handler)\n", notes: [] })
     })
 
     it("refuses an .ioc over the size of a source before reading it", async () => {

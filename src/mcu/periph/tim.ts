@@ -11,6 +11,7 @@ export type TimSpec = {
   kind: TimKind
   apb: 1 | 2
   rccBit: number
+  breakOutput?: boolean
   irq: number | { brk: number; up: number; trg: number; cc: number }
 }
 
@@ -216,14 +217,14 @@ export class Tim extends RegBlock {
     this.spec = spec
     this.version = version
     this.channels = spec.kind === "basic" ? 0 : spec.kind === "gp2" ? 2 : spec.kind === "gp1" ? 1 : 4
-    this.advanced = spec.kind === "advanced"
-    this.extended = this.advanced && version === "v2"
+    this.advanced = spec.kind === "advanced" || !!spec.breakOutput
+    this.extended = spec.kind === "advanced" && version === "v2"
     this.compares = this.extended ? 6 : this.channels
     this.is32 = spec.kind === "gp32"
     this.mask = this.is32 ? 0xffffffff : 0xffff
     this.hasSlave = spec.kind === "advanced" || spec.kind === "gp32" || spec.kind === "gp16" || spec.kind === "gp2"
     this.hasEncoderAndEtr = spec.kind === "advanced" || spec.kind === "gp32" || spec.kind === "gp16"
-    this.hasMaster = spec.kind === "advanced" || spec.kind === "gp32" || spec.kind === "gp16" || spec.kind === "basic"
+    this.hasMaster = spec.name === "TIM15" || spec.kind === "advanced" || spec.kind === "gp32" || spec.kind === "gp16" || spec.kind === "basic"
     this.reset()
   }
 
@@ -1419,7 +1420,19 @@ export const TIM_SPECS: TimSpec[] = [
   { name: "TIM14", base: 0x40002000, kind: "gp1", apb: 1, rccBit: 8, irq: 45 },
 ]
 
+export const L4_TIM_SPECS: TimSpec[] = [
+  { ...TIM_SPECS[0], base: 0x40012c00, rccBit: 11 },
+  ...TIM_SPECS.slice(1, 7),
+  { ...TIM_SPECS[7], base: 0x40013400, rccBit: 13 },
+  { name: "TIM15", base: 0x40014000, kind: "gp2", breakOutput: true, apb: 2, rccBit: 16, irq: 24 },
+  { name: "TIM16", base: 0x40014400, kind: "gp1", breakOutput: true, apb: 2, rccBit: 17, irq: 25 },
+  { name: "TIM17", base: 0x40014800, kind: "gp1", breakOutput: true, apb: 2, rccBit: 18, irq: 26 },
+]
+
 const PADS: Record<string, string> = {
+  TIM15: "CH1 PA2 PB14; CH2 PA3 PB15; CH1n PA1 PB13 @14",
+  TIM16: "CH1 PA6 PB8; CH1n PB6 @14",
+  TIM17: "CH1 PA7 PB9; CH1n PB7 @14",
   TIM1: "CH1 PA8 PE9; CH2 PA9 PE11; CH3 PA10 PE13; CH4 PA11 PE14; CH1n PA7 PB13 PE8; CH2n PB0 PB14 PE10; CH3n PB1 PB15 PE12 @1",
   TIM2: "CH1 PA0 PA5 PA15; CH2 PA1 PB3; CH3 PA2 PB10; CH4 PA3 PB11 @1",
   TIM3: "CH1 PA6 PB4 PC6; CH2 PA7 PB5 PC7; CH3 PB0 PC8; CH4 PB1 PC9 @2",
@@ -1457,14 +1470,24 @@ function parsePads(spec: string | undefined) {
   return out
 }
 
-export function timPads(name: string): TimPad[] {
-  return parsePads(PADS[name]).map(({ tag, port, pin, af }) => {
+export function timPads(name: string, map?: AfMap): TimPad[] {
+  return parsePads(PADS[name]).filter((p) => map !== "l4" || p.port <= 2).map(({ tag, port, pin, af }) => {
     const m = /^CH(\d)(n?)$/.exec(tag)!
     return { port, pin, af, channel: Number(m[1]) - 1, complementary: m[2] === "n" }
   })
 }
 
 export function timAuxPads(name: string, map: AfMap): TimAuxPad[] {
+  if (map === "l4") {
+    const pads: Record<string, string[]> = {
+      TIM1: ["ETR PA12; BKIN PA6 PB12 @1", "BKIN2 PA11 @2"],
+      TIM2: ["ETR PA0 @14", "ETR PA5 PA15 @2"],
+      TIM3: ["ETR PD2 @2"],
+      TIM8: ["ETR PA0; BKIN PA6 PB7; BKIN2 PB6 @3", "BKIN2 PC9 @1"],
+      TIM15: ["BKIN PA9 PB12 @14"], TIM16: ["BKIN PB5 @14"], TIM17: ["BKIN PA10 PB4 @14"],
+    }
+    return (pads[name] ?? []).flatMap(parsePads).map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))
+  }
   return parsePads(AUX_PADS[name])
     .filter(({ tag }) => tag !== "BKIN2" || map === "f74x")
     .map(({ tag, port, pin, af }) => ({ port, pin, af, line: tag as TimAuxLine }))

@@ -7,6 +7,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
+import { LineTable } from "@/debug/lines"
+import { siteUrlFor } from "@/debug/sources"
+import { elfAllocRanges, elfSections } from "@/mcu/elf"
 import { exampleBench, fileHashes, prebuilt, prebuiltFor } from "@/project/prebuilt"
 import { examples } from "@/schematic/examples"
 import { GRID } from "@/schematic/geometry"
@@ -37,6 +40,17 @@ describe("prebuilt example firmware", () => {
       expect.soft(existsSync(elf) && statSync(elf).size, `${b.ref}: ${entry.elf}`).toBe(entry.bytes)
       expect.soft(prebuiltFor(example.id, b), `${b.ref}: the site would put it on`).toBe(entry)
     }
+  })
+
+  const images = Object.entries(prebuilt).flatMap(([id, refs]) => Object.entries(refs).map(([ref, entry]) => ({ name: `${id} ${ref}`, ...entry })))
+
+  it.each(images.filter((i) => i.target.startsWith("stm32")))("$name comes from the build image: Debian 12's GCC 12.2 (backend/worker/Dockerfile), ST's files where the site serves them", ({ elf }) => {
+    const image = new Uint8Array(readFileSync(join(PREBUILT_DIR, elf)))
+    const sections = elfSections(image)
+    expect.soft(new TextDecoder().decode(sections.get(".comment")), "compiler").toContain("GCC: (15:12.2.rel1-1) 12.2.1")
+    const st = LineTable.fromSections(sections, elfAllocRanges(image)).files.filter((f) => /\/(opt\/st|worker\/targets)\//.test(f))
+    expect(st.length, "files of ST's in the line table").toBeGreaterThan(0)
+    expect(st.filter((f) => !siteUrlFor(f)), "files the debugger cannot open").toEqual([])
   })
 
   it("has no image for an example or board that is gone", () => {

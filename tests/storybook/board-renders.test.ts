@@ -85,7 +85,7 @@ afterAll(async () => browser?.close())
 
 const WATCHED_ZOOM_LIMIT_MS = 90_000
 
-const stories = { "nucleo-f-429-zi": "nucleo-f429zi","open-746-i-c": "open746i-c","stm-32-f-4-discovery": "stm32f4-discovery","netduino-plus-2": "netduino-plus-2" }
+const stories = { "nucleo-f-429-zi": "nucleo-f429zi","nucleo-l-476-rg": "nucleo-l476rg","open-746-i-c": "open746i-c","stm-32-f-4-discovery": "stm32f4-discovery","netduino-plus-2": "netduino-plus-2" }
 
 for (const [slug,id] of Object.entries(stories)) it(id+" redraws a part only when its drawing changes", async () => {
   await open(slug)

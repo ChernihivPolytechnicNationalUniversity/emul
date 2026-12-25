@@ -10,7 +10,7 @@ import { crystalStartup, RESONATOR_STARTUP } from "@/schematic/clock-startup"
 import { parseValue } from "./units"
 import { DT } from "./speeds"
 import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
-import { currentEnds, Engine, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
+import { currentEnds, Engine, GMIN, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { FlowSolver } from "./flow"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
@@ -490,7 +490,7 @@ class McuInstance {
   status(): McuStatus {
     const wiring = { grounded: this.vrefNet === GROUND, wired: this.vrefWired }
     const rules = "line" in this.mcu.chip && this.mcu.chip.line === "f40x" ? DS8626_REFERENCE : DS10916_REFERENCE
-    const reference = this.vref === undefined || this.vrefNet === undefined ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
+    const reference = this.vref === undefined || this.vrefNet === undefined || this.vddDown || this.vddaDown ? null : this.mcu.referenceProblem ? this.mcu.referenceProblem(this.vref, wiring) : referenceProblem(this.vref, this.vdda, wiring, rules)
     const analogSupply = this.vddaDown && !this.vddDown ? `VDDA is at ${this.vdda.toFixed(2)} V` : null
     return { ...this.mcu.status(), firmware: this.name, powered: this.powered, reference, analogSupply }
   }
@@ -524,6 +524,7 @@ const LINK_OHMS = 1
  * keeps the nets apart.
  */
 const SERIES_OHMS = 1000
+const isOpenCircuit = (ohms: number) => ohms > 1 / GMIN
 /** Most steps a core runs ahead of the solver in one go (`quietSteps`). */
 const QUIET_STEPS = 500
 /** Time constant of the achieved-speed average, wall-clock seconds. */
@@ -1421,7 +1422,7 @@ export class SimLoop {
       ends.forEach((node, end) => {
         const n = node === GROUND ? undefined : nets.get(root(node))
         n?.loads.push({ element, end })
-        if (el.kind === "R") n?.pulls.push(ends[1 - end])
+        if (el.kind === "R" && !isOpenCircuit(el.value)) n?.pulls.push(ends[1 - end])
       })
     })
     for (const [node, n] of nets) {

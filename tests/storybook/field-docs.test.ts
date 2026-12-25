@@ -78,7 +78,7 @@ describe('Field/Boards/PCB', () => {
     await expect.poll(() => line.getAttribute('stroke-width')).toBe('3')
     expect(await viewport.locator('[data-opening=Mount]').count()).toBe(8)
     const picker = layouts.getByRole('combobox', { name: 'PCB profile' })
-    expect(await picker.locator('option').count()).toBe(8)
+    expect(await picker.locator('option').count()).toBe(9)
     await picker.selectOption('Arduino Nano')
     await expect.poll(() => viewport.locator('[data-pcb]').getAttribute('viewBox')).toBe('0 0 17.78 43.18')
     await picker.selectOption('Open746I-C')

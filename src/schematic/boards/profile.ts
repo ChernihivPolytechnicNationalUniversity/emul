@@ -6,7 +6,7 @@ import { moduleProfiles } from "./module-profiles"
 
 export const profiles: Record<string, keyof typeof boardProfiles> = {
   "arduino-uno": "Arduino Uno", "arduino-nano": "Arduino Nano", "weact-blackpill-f411": "Black Pill",
-  "stm32f4-discovery": "STM32F4 Discovery", "nucleo-f429zi": "Nucleo-F429ZI",
+  "stm32f4-discovery": "STM32F4 Discovery", "nucleo-f429zi": "Nucleo-F429ZI", "nucleo-l476rg": "Nucleo-L476RG",
   "olimex-stm32-h405": "STM32-H405", "netduino-plus-2": "Netduino Plus 2", "open746i-c": "Open746I-C",
 }
 

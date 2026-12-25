@@ -13,7 +13,7 @@ const reviewedParts = new Map<string, readonly string[]>()
 const partsOnly = entries.filter(e => !e.title.startsWith("Field/Assemblies/"))
 const slugs = {
   "arduino-uno": "arduino-uno", "arduino-nano": "arduino-nano", "weact-blackpill": "weact-blackpill",
-  "stm32f4-discovery": "stm-32-f-4-discovery", "nucleo-f429zi": "nucleo-f-429-zi",
+  "stm32f4-discovery": "stm-32-f-4-discovery", "nucleo-f429zi": "nucleo-f-429-zi", "nucleo-l476rg": "nucleo-l-476-rg",
   "olimex-stm32-h405": "olimex-stm-32-h-405", "netduino-plus-2": "netduino-plus-2", "open746i-c": "open-746-i-c",
 }
 for (const key of Object.keys(boards) as (keyof typeof boards)[]) {
