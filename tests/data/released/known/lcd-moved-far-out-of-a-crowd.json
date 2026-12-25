@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"ky-040","x":1008,"y":528,"rotation":180,"mirror":true,"props":{"ref":"SW1"}},{"id":"P2","def":"lcd7-f","x":1200,"y":504,"rotation":180,"props":{"ref":"LCD1"}},{"id":"P3","def":"ground","x":1896,"y":888,"rotation":90,"mirror":true},{"id":"P4","def":"nmos","x":1560,"y":2064,"rotation":0,"props":{"ref":"Q3"}}],"wires":[],"parts":{},"version":5}

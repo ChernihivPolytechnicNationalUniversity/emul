@@ -1,0 +1,70 @@
+---
+title: "WS2818"
+description: "Trace current through an external LED, compare WS2818B and WS2818F input thresholds and use DIN2 to bypass a failed driver in εmul."
+part: ws2818
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2818" />
+
+The WS2818 controls three external [LEDs](part:led) from a single data stream. Its second input lets a driver receive its colour even if the previous driver stops forwarding pulses. The two inputs tap the same stream at different points in the chain.
+
+## Pinout
+
+<Pinout id="ws2818" notes={{
+  DIN1: "Pin 5. Main data input from the board or the previous driver's DO.",
+  DIN2: "Pin 7. Backup input. Connect to GND on the first driver and to the previous driver's DIN1 after that.",
+  OUTR: "Pin 1. Constant-current sink for the red LED's cathode.",
+  OUTG: "Pin 2. Constant-current sink for the green LED's cathode.",
+  OUTB: "Pin 3. Constant-current sink for the blue LED's cathode.",
+  DO: "Pin 4. Sends the remaining data to the next driver's DIN1. Leave open on the last driver.",
+  VDD: "Pin 8. Logic supply. Feed it from 5 V through 150 Ω on the WS2818B.",
+  GND: "Pin 6. Common return for logic and LED current. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+Follow the current from the positive rail through an LED to its output pin. When the channel is on, the driver draws a regulated current through that pin to GND. This is called **sinking** current. Pulse-width modulation (PWM) changes how long the channel conducts in each cycle. At half duty the average current is half the on-state current.
+
+Send one 24-bit word per driver in **red, green, blue** order, eight bits each, most significant bit first. A zero starts with 220–380 ns high and a one with 580–1000 ns high. Both end with 580–1000 ns low. Each driver takes the first word on DIN1 and reshapes the remaining pulses for DO. Hold the line low for more than 280 µs to update all outputs together.
+
+DIN2 receives the data **before** the preceding driver takes its word. That extra word explains how the second driver can still find its own colour when the first falls silent.
+
+## In the simulator
+
+Choose the version under *Properties → Part*. The examples use the default WS2818B. Compare the high level under *LEDs → Input* with the minimum $V_{\mathrm{IH}}$ for the selected part.
+
+| Part | $V_{\mathrm{IH}}$ at 5 V | Current per channel | PWM |
+| --- | --- | --- | --- |
+| WS2818B | 2.50 V | 16 mA | 4 kHz |
+| WS2818F | 3.50 V | 16.5 mA | 2 kHz |
+
+The thresholds are $0.5 V_{\mathrm{DD}}$ and $0.7 V_{\mathrm{DD}}$ respectively. Try the F version in the first circuit. At 4.73 V on VDD it needs 3.31 V, just above A8's 3.30 V. εmul can latch a word before it samples the pulse voltage. The LED can stay lit while *Data below VIH* appears and *Frames* stops advancing.
+
+The inspector calls DIN1 **DIN** and DIN2 **BIN**. If DIN1 stays silent through two words on DIN2, εmul misses that frame. From the next frame it skips the first word on DIN2 and takes the second. It keeps using DIN2 until power is cycled.
+
+### Model and datasheets
+
+*Supply* shows the driver's own current. εmul uses 350 µA for both versions. The [WS2818B datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2818b-2.3.pdf#page=3) gives this typical value at 5 V. The [WS2818F datasheet](https://datasheet.lcsc.com/datasheet/pdf/2b327b20304f1cbd711e8b42ae6a9614.pdf?productCode=C5446693#page=3) omits it.
+
+εmul uses the 9 V withstand figure from the feature lists as the data input damage limit. For hardware, follow the tighter logic input limits on page 2 of both sheets, from −0.7 V to $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$.
+
+The examples keep the 150 Ω [resistor](part:resistor) feeding each VDD. [Worldsemi's 5 V circuit](https://www.world-semi.com/downloads/datasheets/en/ws2818b-2.3.pdf#page=5) also shows a 1 µF [capacitor](part:capacitor) from each VDD to GND and 33 Ω in series with the incoming data line. The examples omit these two components.
+
+## Examples
+
+<Example id="ws2818-red" title="Why does LED1 carry more current than R1?">
+Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN1 and G to both GND and DIN2. A8 sends `ff 00 00` in 1.25 µs per bit. The high pulse lasts 312.5 ns for a zero and 625 ns for a one. The first byte sets red to its maximum, so OUTR conducts continuously. Select LED1 to see 16.0 mA and a forward voltage of 1.92 V.
+
+Trace the two branches at the red dot under 5V. One feeds VDD through R1, which carries about 0.35 mA. The other goes straight to LED1's anode. Its current flows through the cathode into OUTR and back to the board through GND. That path bypasses R1 entirely.
+</Example>
+
+<Example id="ws2818-backup" title="How does the green LED survive a failed driver?">
+A8 now repeats two words, `ff 00 00` for U2 and `00 ff 00` for U3. Set U2's *Chip* to *Dead (no output)* before starting. LED1 stays dark and U2 sends nothing to U3's DIN1. Follow the lower wire from A8 to U3's DIN2. It crosses the return wire without a dot, so the wires are separate.
+
+Select U3. *Input* reads `BIN` and the word reads `R 00 G ff B 00`. U3 skips the red word and draws 16.0 mA through the green LED on OUTG. Stop, restore U2 to *Working* and run again. Both LEDs light and U3 now receives the same green word through `DIN`.
+</Example>

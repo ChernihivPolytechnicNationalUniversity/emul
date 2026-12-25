@@ -1,0 +1,113 @@
+---
+title: "Op amp"
+description: "Ideal op amp in εmul: the textbook amplifier with gain, bandwidth, slew rate, offset, swing, current limit and supply rating set in the inspector."
+part: opamp-generic
+notParts: [diode]
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="opamp-generic" />
+
+This is the textbook [op amp](part:opamp-generic), listed as "Ideal" in the palette. It has no part number and no datasheet. Out of the box its gain is a million, its offset and input currents are zero, and its output reaches both supply rails, but it still cannot leave them. Seven figures are set in the inspector, so you can start from the ideal amplifier and spoil it one property at a time. The named op amps beside it, such as the [LM358](part:opamp-lm358), are real parts with the faults of real parts.
+
+## Pinout
+
+<Pinout id="opamp-generic" notes={{
+  "−": "Inverting input. With negative feedback it is held at the voltage of the + input. Draws no current.",
+  "+": "Non-inverting input. The output moves in the same direction as the voltage here. It draws no current.",
+  OUT: "Output. Reaches the rails, 40 mA limit each way. Its 10 Ω output resistance sags under load.",
+  "V+": "Positive supply. The output stops at it, not short of it, unless you set a swing in the inspector.",
+  "V-": "Negative supply. [Ground](part:ground) on a single supply. The total from V+ to V− is 1 V to 36 V.",
+}} />
+
+## How it works
+
+An operational amplifier is a differential amplifier with a very large gain $A$. Its output tries to be $A$ times the difference between its two inputs, but it can never leave the range its supply allows:
+
+$$
+V_{\text{out}} = A\,(V_+ - V_-)
+$$
+
+With $A$ in the hundreds of thousands, a few microvolts between the inputs already drive the output to a limit. Alone, an op amp is therefore a comparator. Linear circuits instead feed part of the output back to the − input. This negative feedback moves the output until the difference between the inputs is almost zero, $V_+ - V_- = V_{\text{out}}/A \approx 0$. The inputs draw almost no current, so the circuit behaves as if they were joined by a wire, a virtual short. The gain is then set by [resistors](part:resistor) alone.
+
+In the non-inverting amplifier the signal goes to +, and a divider of $R_f$ from the output to − and $R_g$ from − to ground puts $V_{\text{out}} R_g / (R_f + R_g)$ on −. Setting that equal to $V_{\text{in}}$ gives
+
+$$
+G = 1 + \frac{R_f}{R_g}
+$$
+
+In the inverting amplifier + is tied to the reference and the signal reaches − through $R_{\text{in}}$. The feedback holds − at the reference, a virtual ground, so the current $V_{\text{in}} / R_{\text{in}}$ must flow on through $R_f$:
+
+$$
+G = -\frac{R_f}{R_{\text{in}}}
+$$
+
+Gain is not free at high frequency. The open-loop gain falls with frequency and reaches 1 at the gain-bandwidth product, GBW. A circuit with closed-loop gain $G$ stays flat only up to about
+
+$$
+f_c \approx \frac{\text{GBW}}{G}
+$$
+
+and the output cannot change faster than the slew rate.
+
+Real amplifiers depart from the formulas in a few standard ways, and the datasheet of every real op amp lists them. The input offset voltage $V_{OS}$ is a small voltage that acts as if in series with one input (the + input in εmul), and the feedback amplifies it along with the signal. In a real amplifier each input draws a small bias current, which flows through the resistors around it and adds an error; the ideal part here draws none. The input common-mode range is the span of input voltages, measured from the supplies, over which the amplifier works normally. The output swing says how close the output gets to each supply rail, and the output current limit says how hard it can drive a load. A split supply, such as +12 V and −12 V, lets the signal swing around ground. A single supply, with V− on ground, needs an amplifier whose inputs and output reach down to it.
+
+The ideal amplifier is the one the formulas describe. Its inputs take any voltage from V− to V+, its output goes all the way to a rail, and the only things that separate it from the formulas are the figures you leave in the inspector. A real part gives something up at each of those points: the LM358, for example, stops its output 1.4 V short of V+.
+
+## In the simulator
+
+εmul draws a single-pole model of the amplifier. The input stage amplifies $V_+ - V_- + V_{OS}$ and moves an internal target at $2\pi \cdot \text{GBW}$ volts a second per volt of input, never faster than the slew rate, settling at the open-loop gain times the input. The target stays a fixed distance short of each rail, and the output stage drives it through an output resistance, up to a current limit. For this part there is no datasheet to take the figures from: seven of them come from the inspector, and the rest are fixed.
+
+- **Gain and bandwidth.** Open-loop gain 120 dB (a million) and gain-bandwidth 10 MHz by default. A circuit with gain 10 stays flat to about 1 MHz, far above anything a 20 µs step can show, so by default bandwidth does not matter. Lower GBW to make it matter.
+- **Slew rate.** 10 V/µs by default. εmul steps time in 20 µs, so the limit is 200 V a step: it never matters unless you set a much lower slew rate.
+- **Time resolution.** With 20 µs steps a 7 kHz signal gets about 7 steps a cycle. The response comes out a few percent low near the corner: almost 3 % at 900 Hz in the third example below.
+- **Offset and bias.** 0 V of input offset by default. When set, it acts as if in series with +. The inputs draw no current, and there is no input resistance between them.
+- **Output swing.** With the swing at 0 V the unloaded output reaches V+ and V− exactly. The 10 Ω output resistance makes it sag under load. A swing of 1.5 V makes it stop 1.5 V short of each rail, on both.
+- **Current limit.** The output sources and sinks up to 40 mA by default, set with one figure for both directions. Beyond that it holds that current and its voltage gives way.
+- **Input range.** The common-mode range is from V− to V+. The inspector flags an input more than 10 mV outside it, but the output still behaves normally. An input more than 0.3 V past either rail is flagged as past the absolute maximum, and nothing breaks.
+- **Supply.** The part is specified for 1 V to 36 V in total. Below 1 V the inspector says so and the output has less drive; below 0.5 V it shows no output. A supply above the figure set in "Absolute maximum supply", 36 V by default, destroys the die, and it shorts the supply. A supply wired backwards burns the part through its substrate diode. The amplifier draws 1 mA from the supply.
+- **Power.** The die has a 1 W package rating. Dissipation above it heats the die with a 1 s time constant, and the part is destroyed once the heat passes its rating.
+
+Not modelled: input bias and offset currents, common-mode and supply rejection, noise, drift with temperature, phase margin and ringing with capacitive loads.
+
+### Properties and defaults
+
+| Inspector field | Default | What it sets |
+| --- | --- | --- |
+| Open-loop gain | 120 dB | Gain at DC, in dB |
+| Gain-bandwidth product | 10 MHz | Where the gain falls to 1 |
+| Slew rate | 10 V/µs | Fastest output change |
+| Input offset voltage | 0 V | Offset in series with + |
+| Output swing short of each rail | 0 V | How far the output stops short |
+| Output current limit | 40 mA | Source and sink limit |
+| Absolute maximum supply | 36 V | V+ − V− that destroys the part |
+
+### Why there is no datasheet
+
+No real op amp has a gain of a million, zero offset, zero bias current and an output that reaches the rail, so no datasheet could be the source of these figures. The record εmul keeps for this part says so: an idealised op amp, close to the textbook's, with every figure set in the inspector. The textbook circuits on this page, inverting, non-inverting and summing amplifiers, the integrator and the comparator, are checked against the formulas in εmul's tests. For a real part, with a datasheet to compare against, use one of the named op amps: [LM358](part:opamp-lm358), [LM741](part:opamp-lm741), [TL072](part:opamp-tl072), [MCP6002](part:opamp-mcp6002) or [LMV358](part:opamp-lmv358).
+
+## Examples
+
+<Example id="opamp-generic-inverting" title="Inverting amplifier: gain −10 and a virtual ground">
+The op amp runs from +12 V and −12 V. G1 puts 0.5 V on R1 (10 kΩ), the + input is on ground, and R2 (100 kΩ) feeds the output back to −. The gain is $-100/10 = -10$, so the [voltmeter](part:voltmeter) PV2 reads −5.000 V. PV3 sits on the − input and reads 5.000 µV, not 0: the feedback holds − at the voltage of +, ground, up to the output divided by the gain, $5\ \text{V} / 10^6$. This is the virtual ground. The 50 µA that R1 takes from G1 goes on through R2, because nothing flows into the input. The LM358 example has an offset and a bias current that add an error; here there are none.
+
+$$
+V_{\text{out}} = -\frac{R_f}{R_{\text{in}}}\,V_{\text{in}} = -\frac{100\ \text{k}\Omega}{10\ \text{k}\Omega} \cdot 0.5\ \text{V} = -5\ \text{V}
+$$
+</Example>
+
+<Example id="opamp-generic-comparator" title="A comparator needs no feedback: 1 mV flips the output">
+There is no feedback resistor now. The supply is 5 V, G2 puts 2.500 V on the − input as a reference, and G1 puts 2.501 V on +. With a gain of a million, 1 mV between the inputs asks for far more than the supply allows, so the output goes all the way to V+ and PV2 reads 5.000 V. Set G1 to 2.499 V and it drops to 0 V. The inspector shows U1 as saturated high or saturated low. With the default swing of 0 V the output reaches both rails, where the LM358 would stop 1.4 V short of V+.
+
+$$
+V_{\text{out}} = \begin{cases} V_+ & \text{if } V_{\text{in}} > V_{\text{ref}} \\ V_- & \text{if } V_{\text{in}} < V_{\text{ref}} \end{cases}
+$$
+</Example>
+
+<Example id="opamp-generic-gain-bandwidth" title="One property changed: GBW of 10 kHz narrows the band">
+The circuit is the inverting amplifier of the first example, with G1 now an [AC source](part:ac-source) of 0.5 V RMS at 900 Hz. Only one thing differs from the default: the GBW of U1, set to 10 kHz in the inspector instead of 10 MHz. With the default, PV2 would read 5.00 V, the full gain of 10. Here the signal sees a noise gain of $1 + 100/10 = 11$, so the corner is $f_c = 10\ \text{kHz} / 11 \approx 909\ \text{Hz}$, and at 900 Hz PV2 reads about 3.46 V, 3 dB below 5 V. PV3 on the − input reads 311 mV instead of a few microvolts: with the gain this low the virtual ground is no longer so good. At 90 Hz the same circuit gives 4.98 V; at 9 kHz it gives 0.50 V, a gain of 1. Nothing else changed, so any such loss is the GBW.
+</Example>

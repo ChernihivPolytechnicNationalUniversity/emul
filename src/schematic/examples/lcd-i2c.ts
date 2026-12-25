@@ -1,5 +1,6 @@
 import { CpuIcon } from "lucide-react"
-import { builder } from "../builder"
+import { i2c } from "../code/circuit"
+import { example } from "../example"
 import { nucleoApp } from "../projects"
 
 /**
@@ -10,25 +11,17 @@ import { nucleoApp } from "../projects"
  * take as five-volt-tolerant pads driven open-drain — no external pull-ups or level shifter.
  * Select the display to see its DDRAM and the busy-flag and bus-timing checks.
  */
-export const nucleoLcdI2c = {
+export const nucleoLcdI2c = example({
   id: "nucleo-lcd-i2c",
   name: "Nucleo I²C LCD 1602",
   description: "I2C1 at 100 kHz to a 1602 LCD on a PCF8574 backpack (0x27): HD44780 4-bit initialisation by instruction, a greeting and a seconds counter. The module runs on +5V with its own pull-ups.",
   icon: CpuIcon,
   projects: [{ ref: "U1", load: nucleoApp("lcd-i2c") }],
-  build(grid: number) {
-    const { doc, place, wire } = builder(grid)
-    const u = place("nucleo-f429zi", 0, 0)
-    // The backpack's pins face the board: GND (36,12), VCC (36,13), SDA (36,14), SCL (36,15),
-    // stubs ending at x 35. CN7-2 (D15, SCL) leaves at (29,13), CN7-4 (D14, SDA) at (29,14):
-    // SCL has to cross SDA, the two pin orders are opposite.
-    const lcd = place("lcd-1602-i2c", 36, 9)
-    wire(u, "CN7-4", lcd, "SDA")
-    wire(u, "CN7-2", lcd, "SCL", [[31, 13], [31, 15]])
-    // +5V (CN8-9) and GND (CN8-11) leave at (0,21) and (0,22) from the far side, over the top of the
-    // board above the USB cable, nested so they do not cross.
-    wire(u, "CN8-9", lcd, "VCC", [[-2, 21], [-2, -8], [33, -8], [33, 13]])
-    wire(u, "CN8-11", lcd, "GND", [[-3, 22], [-3, -9], [34, -9], [34, 12]])
-    return doc
+  circuit(c) {
+    const u = c.part("nucleo-f429zi", { at: [0, 0] })
+    const lcd = c.part("lcd-1602-i2c", { at: [41, 9] })
+    c.join(i2c(u.pin("D15"), u.pin("D14")), i2c(lcd.pin("SCL"), lcd.pin("SDA")), { scl: [{ x: 36 }, { y: 15 }] })
+    c.wire(u.pin("+5V"), lcd.pin("VCC"), [{ x: -2 }, { y: -8 }, { x: 38 }, { y: 13 }])
+    c.wire(u.pin("CN8-11"), lcd.pin("GND"), [{ x: -3 }, { y: -9 }, { x: 39 }, { y: 12 }])
   },
-}
+})

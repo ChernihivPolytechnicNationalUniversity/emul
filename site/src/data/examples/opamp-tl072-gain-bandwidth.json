@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ac-source",
+  "capacitor",
+  "ground",
+  "opamp-tl072",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

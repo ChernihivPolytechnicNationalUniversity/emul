@@ -1,5 +1,8 @@
+import { promisify } from "node:util"
+import { gzip } from "node:zlib"
 import type { Job } from "bullmq"
-import { jobKeys, type Artifact, type JobData, type JobKind, type Outcome } from "emul-shared/jobs"
+import { withoutDebug } from "emul-shared/elf"
+import { FULL_IMAGE, RUN_IMAGE, jobKeys, type Artifact, type JobData, type JobKind, type Outcome } from "emul-shared/jobs"
 import type { SourceFile } from "emul-shared/source"
 import { build } from "./build.ts"
 import { synth } from "./synth.ts"
@@ -12,14 +15,18 @@ async function sources(job: Job<JobData>): Promise<SourceFile[]> {
   return Promise.all(job.data.sources.map(async (s) => ({ path: s.path, content: (await download(s.url)).toString("utf8") })))
 }
 
+const packed = promisify(gzip)
+
 /** Puts one file into the job's `out/` by its presigned URL and describes it for the result. */
 async function emit(job: Job<JobData>, name: string, body: Buffer | string, contentType: string): Promise<Artifact> {
   const url = job.data.outputs[name]
   if (!url) throw new Error(`no output URL for ${name}`)
-  await upload(url, body, contentType)
+  if (contentType === GZIP) await upload(url, body, contentType)
+  else await upload(url, await packed(body), contentType, "gzip")
   return { name, key: jobKeys(job.id!).out(name), size: Buffer.byteLength(body), contentType }
 }
 
+const GZIP = "application/gzip"
 const TEXT = "text/plain; charset=utf-8"
 
 /**
@@ -38,6 +45,9 @@ export const handlers: Record<JobKind, Handler> = {
     if (!job.data.target) throw new Error("a build job needs a target")
     const out = await build(job.data.target, await sources(job), job.data.options)
     const artifacts = [await emit(job, "build.log", out.log, TEXT)]
+    const run = out.elf ? withoutDebug(out.elf) : null
+    for (const [name, image] of [[RUN_IMAGE, run], [FULL_IMAGE, out.elf]] as const)
+      if (image && job.data.outputs[name]) artifacts.push(await emit(job, name, await packed(image), GZIP))
     if (out.elf) artifacts.push(await emit(job, "firmware.elf", out.elf, "application/octet-stream"))
     if (out.map) artifacts.push(await emit(job, "firmware.map", out.map, TEXT))
     return { ok: out.ok, artifacts, error: out.error }

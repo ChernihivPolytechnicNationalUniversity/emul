@@ -1,0 +1,67 @@
+import { instrumentOutline } from "@/schematic/instrument-case"
+import { keypadTail, membraneOutline, sheets } from "@/schematic/membrane"
+import { cut, type PcbOpening } from "@/schematic/pcb"
+
+export type ModuleProfile = { openings: PcbOpening[] } & ({ corner: number } | { outline: string })
+
+const holes = (count: number, x: number, ys: number[], size = 1) =>
+  ys.flatMap(y => Array.from({ length: count },(_,i) => cut("Plated bore",x+2.54*i,y,size)))
+
+const corners = (width: number, height: number, inset: number, size: number) =>
+  [inset,height-inset].flatMap(y => [inset,width-inset].map(x => cut("Unplated bore",x,y,size)))
+
+const around = (width: number, height: number, inset: number, size: number) =>
+  corners(width,height,inset,size).map(hole => ({ ...hole,kind: "Plated bore" as const }))
+
+const ear = { width: 8, height: 8.625, crown: 1.53, radius: 6 }
+
+function earedOutline(width: number, height: number) {
+  const { width: w, height: h, crown, radius } = ear
+  const [side, inner] = [h-crown, width-2*w]
+  const arc = `a${radius} ${radius} 0 0 1 `
+  return `M0 ${crown}${arc}${w} 0v${side}h${inner}v${-side}${arc}${w} 0v${height-2*crown}${arc}${-w} 0v${-side}h${-inner}v${side}${arc}${-w} 0Z`
+}
+
+function ring(radius: number, inside: number): ModuleProfile {
+  const eighth = Array.from({ length: 8 },(_,i) => {
+    const turn = (i+1)*Math.PI/4
+    return `A${radius} ${radius} 0 0 1 ${radius+radius*Math.cos(turn)} ${radius+radius*Math.sin(turn)}`
+  })
+  return { outline: `M${2*radius} ${radius}${eighth.join("")}Z`,openings: [cut("Unplated bore",radius,radius,2*inside)] }
+}
+
+const matrixHoles = [
+  ...[2.54,68.58].flatMap(x => [17.78,53.34].map(y => [x,y])),
+  ...[26.67,44.45].flatMap(x => [8.89,35.56,62.23].map(y => [x,y])),
+].map(([x,y]) => cut("Unplated bore",x,y,2.8))
+
+export const moduleProfiles: Record<string, ModuleProfile> = {
+  "hc-sr04": { corner: .5, openings: corners(45,20,1.35,1.55) },
+  "hc-sr04p": { corner: .5, openings: corners(45,20,1.35,1.55) },
+  "jsn-sr04t": { corner: .5, openings: [...corners(42,29,2.55,2.6),...[15.75,26.25].map(x => cut("Plated bore",x,14.3,1.47))] },
+  "keypad-4x4": { outline: membraneOutline(sheets["27899"].width,sheets["27899"].height,keypadTail), openings: [] },
+  "logic-analyser-8ch": { outline: instrumentOutline(54.7,27.4), openings: [] },
+  "ky-040": { corner: 0, openings: [4.35,21.1].map(x => cut("Plated bore",x,16.55,3.2)) },
+  "lcd-1602": { corner: 0, openings: around(80,37.6,2.5,2.5) },
+  "lcd-1602-i2c": { corner: 0, openings: around(86,36,2.5,2.5) },
+  "oled-ssd1306-i2c": { corner: 0, openings: [...around(27,28.4,1.8,2.2),cut("Edge slot",13.5,28.4,2.6,{ length: 14 })] },
+  "oled-ssd1306-i2c-32": { corner: 0, openings: [] },
+  "oled-ssd1306-spi": { corner: 0, openings: [...around(27.2,28.4,1.9,2.2),cut("Edge slot",13.6,28.4,3.8,{ length: 14.4 })] },
+  "lcd7-f": {
+    outline: earedOutline(164.9,124.27),
+    openings: [4.655,119.615].flatMap(y => [4,160.9].map(x => cut("Unplated bore",x,y,3.9))),
+  },
+  "led-matrix-8x8": { corner: 0, openings: matrixHoles },
+  "led-ring-12": ring(19.7,11.685),
+  "led-ring-16": ring(22.225,15.875),
+  "led-ring-24": ring(32.766,26.16),
+  "led-stick-8": { corner: 0, openings: [19.05,44.45].map(x => cut("Plated bore",x,2.032,2.2)) },
+  "lx-lcbst": { corner: 0, openings: [0,30.48].map(x => cut("Edge slot",x,22.9,2.2,{ length: 2.2 })) },
+  "parallax-ping": { corner: .5, openings: [cut("Plated bore",2.65,19.4,3.28),cut("Plated bore",43.35,2.6,3.28)] },
+  "rcwl-1601": { corner: .5, openings: corners(42,18,1.25,1.55) },
+  "us-100": { corner: .5, openings: [cut("Unplated bore",1.35,18.65,1.8),cut("Unplated bore",46.65,1.35,1.8)] },
+  "usb-i2c-spi-ch341a": { corner: 0, openings: holes(10,12.43,[1.4,24.27]) },
+  "usb-uart-ch340g": { corner: 0, openings: [] },
+  "usb-uart-cp2102": { corner: 0, openings: holes(4,12.5,[1.4,14.1]) },
+  "usb-uart-ft232rl": { corner: 0, openings: holes(9,7.14,[1.38,16.62]) },
+}

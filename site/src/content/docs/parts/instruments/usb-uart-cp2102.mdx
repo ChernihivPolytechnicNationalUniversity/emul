@@ -1,0 +1,66 @@
+---
+title: "CP2102 USB-UART adapter"
+description: "Measure +5V, 3V3 and idle TXD on the CP2102 in εmul. Watch DTR go low when the port opens, then use it to light an LED."
+part: usb-uart-cp2102
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="usb-uart-cp2102" />
+
+The CP2102 gives a computer a serial port over USB. This six-pin adapter has two power outputs and a 3.3 V UART. You can also control a separate pin, **DTR**, from the computer without sending a single byte.
+
+## Pinout
+
+<Pinout id="usb-uart-cp2102" notes={{
+  DTR: "Data Terminal Ready output. The pin goes low when the computer asserts DTR.",
+  RXD: "Data going to the computer. Connect to the other device’s transmit output.",
+  TXD: "Data from the computer. Connect to the other device’s receive input. Idles high at about 3.3 V.",
+  "+5V": "5 V from the USB port. This pin also feeds the regulator on the chip.",
+  GND: "Common voltage reference. Wire it to the other device’s GND.",
+  "3V3": "Regulator output. The 100 mA limit includes the chip’s own current.",
+}} />
+
+## How it works
+
+USB supplies 5 V to the adapter. The CP2102’s regulator steps that down to 3.3 V for the chip and its output drivers. Both voltages are available at the same time. Keep **+5V** and **3V3** separate. The [CH340G adapter](part:usb-uart-ch340g) has a jumper to select its signal voltage. This CP2102 board has no jumper and uses 3.3 V logic even when you power another device from +5V.
+
+The CP2102 sends bytes from the computer one bit at a time on TXD. Between bytes, TXD rests high. RXD carries data in the other direction. Set both ends to the same baud rate and frame format.
+
+DTR is **active low**. When the computer asserts the signal, the CP2102 pulls DTR towards 0 V. When the computer releases it, the pin returns high. The computer can hold either state while TXD stays idle.
+
+## In the simulator
+
+Leave USB plugged in and click **Run**. To open the serial port, press **P** and select the CP2102 in *Computer*. The COM number may vary. By default, showing the port opens it at 115200 baud, 8N1, and asserts DTR. If the port is closed, click **Open**.
+
+A highlighted **DTR** button means the signal is active. Closing the port releases DTR. In a narrow panel, use **⋯** → *DTR asserted*. To start with DTR high, click **Close**, clear *Assert DTR and RTS on opening (resets an Uno or a Nano)* under **⋯**, then click **Open**. The six-pin header has no RTS pin. Leave this option checked for the examples below.
+
+### Model and datasheet
+
+- **Power.** εmul draws 20 mA for the chip at 3.3 V. Silicon Labs gives 20 mA typical and 26 mA maximum in normal operation (Table 3). The regulator supplies up to 100 mA in total. Its output can range from 3.0 to 3.6 V (Table 6).
+- **Output voltage.** εmul uses about 233 Ω for both high and low on TXD and DTR. This comes from the 0.7 V drop allowed at 3 mA when driving high. With 8.5 mA flowing into a pin driven low, εmul gives 1.98 V. The chip specifies at most 0.6 V at that current (Table 4). Under load, a simulated low can therefore be too high.
+- **RXD.** εmul assumes a 132 kΩ pull-up to 3V3. Table 4 lists 25 µA as typical input leakage. It gives no pull-up resistance.
+- **USB and UART.** εmul provides the port directly and omits USB enumeration, drivers and hardware flow control.
+
+## Examples
+
+<Example id="usb-uart-cp2102-levels" title="Which supply sets the idle voltage on TXD?">
+Connect the **+** terminals of three [voltmeters](part:voltmeter) to TXD, +5V and 3V3, from top to bottom. Join all three **−** terminals to GND. Click **Run** and leave TXD idle.
+
+Read the middle meter first. PV2 shows **4.999 V** from USB. The modelled USB plug drops about 1 mV. The bottom meter, PV3, shows **3.300 V** from the regulator. Now compare PV1 at the top with those readings. Its **3.300 V** matches PV3 because the regulator powers the TXD output driver.
+</Example>
+
+<Example id="usb-uart-cp2102-dtr" title="Why does DTR on give 0 V?">
+Use two meters this time. Connect PV1’s **+** to DTR and PV2’s **+** to TXD. Connect both **−** terminals to GND. Run the circuit and open the port with the default settings. The log says *DTR on*. PV1 reads **0 V** while PV2 reads **3.300 V**.
+
+Click **DTR** once. The log says *DTR off* and PV1 rises to **3.300 V**. Click again to return to the state shown. PV2 stays at **3.300 V** and both byte counters stay at zero because DTR carries a control signal on a separate wire. RXD is unwired, which explains the message about the missing MCU pin.
+</Example>
+
+<Example id="usb-uart-cp2102-indicator" title="Light an LED when DTR goes low">
+Keep PV1 between DTR and GND. Remove PV2. Connect 3V3 through a 1 kΩ [resistor](part:resistor) to **+** on the [ammeter](part:ammeter). Wire **−** to the anode **A** of a red [LED](part:led) and its cathode **K** to DTR.
+
+Click **Run**, open the port and turn on **DTR** if needed. Current flows from 3V3 through the resistor, meter and LED into DTR. The LED lights and PA1 reads **1.215 mA**. PV1 now reads about **283 mV** because current flows through the output’s internal resistance. Click **DTR** to release the signal. Both ends of the branch are now near 3.3 V, the current falls almost to zero and the LED goes dark.
+</Example>

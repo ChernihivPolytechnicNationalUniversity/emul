@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "pushbutton",
+  "stm32f405rg",
+  "voltmeter"
+ ]
+}

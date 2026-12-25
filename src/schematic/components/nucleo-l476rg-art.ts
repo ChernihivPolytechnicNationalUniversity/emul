@@ -1,7 +1,7 @@
 import { NUCLEO_LOGO } from "../nucleo-logo"
 import { Artwork } from "../pcb-art"
 import { stLogo } from "../st-logo"
-import { ESD_CUTS, ESD_PIECES } from "./stm32f4-discovery-art"
+import { ESD_CUTS, ESD_PIECES } from "../boards/logo-shapes"
 
 // MB1136 rev C, component side. Keep the working controls and their footprints together.
 // Positions are in bench cells to preserve the grid and clearance for the Morpho labels.

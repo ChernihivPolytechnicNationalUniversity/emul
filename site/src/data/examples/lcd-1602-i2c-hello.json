@@ -1,0 +1,6 @@
+{
+ "parts": [
+  "lcd-1602-i2c",
+  "weact-blackpill-f411"
+ ]
+}

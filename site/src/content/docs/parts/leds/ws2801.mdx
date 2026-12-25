@@ -1,0 +1,70 @@
+---
+title: "WS2801"
+description: "Drive external LEDs with a WS2801 in εmul. Set the on-current with a feedback resistor, clock in three bytes and compare two PWM duty cycles."
+part: ws2801
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2801" />
+
+The WS2801 controls three external [LEDs](part:led) over a clock line and a data line. Each channel has two settings. A [resistor](part:resistor) sets how much current flows while the LED is on. A byte from the board sets how long it stays on in each cycle.
+
+## Pinout
+
+<Pinout id="ws2801" notes={{
+  CKI: "Clock input, pin 1. Each rising edge samples SDI. Maximum clock frequency 25 MHz.",
+  SDI: "Serial data input, pin 2. Set each bit before the rising edge of CKI.",
+  POL: "Output polarity, pin 3. In εmul, leave open or tie to VCC for normal operation. Tie to GND to invert.",
+  RFB: "Pin 4. Connect a resistor to GND to set the on-current at ROUT.",
+  GFB: "Pin 5. Connect a resistor to GND to set the on-current at GOUT.",
+  BFB: "Pin 6. Connect a resistor to GND to set the on-current at BOUT.",
+  ROUT: "Pin 10. Sinks current through the LED on the first channel. Connect its cathode here.",
+  GOUT: "Pin 9. Connect the cathode of the LED controlled by the second byte.",
+  BOUT: "Pin 8. Connect the cathode of the LED controlled by the third byte.",
+  CKO: "Clock output, pin 13. Connect to CKI on the next driver.",
+  SDO: "Data output, pin 12. Connect to SDI on the next driver.",
+  VCC: "Driver supply, pin 14. Operating range 3.3–5.5 V.",
+  GND: "Pin 7. Common return for the board and the LEDs. Pin 11 is unused and omitted from the symbol.",
+}} />
+
+## How it works
+
+Send **red, green, blue** in that order, eight bits per channel, most significant bit first. The WS2801 reads SDI on each rising edge of CKI. After 24 edges it forwards subsequent clock and data signals through CKO and SDO to the next driver. Hold CKI low for **more than 500 µs** to make all the drivers apply their new values together.
+
+Each output draws current through an LED from its anode to its cathode. A feedback resistor from the matching pin (RFB, GFB or BFB) to GND sets the on-current. The driver then uses pulse-width modulation (PWM) at 2.5 kHz to adjust the average current. With normal polarity, a byte of value $N$ turns the channel on for $N$ of every 256 time slots. Even the largest value, 255, leaves one slot off.
+
+$$
+I_{\text{on}} = \frac{0.6\ \text{V}}{R_{\text{FB}}}
+\qquad
+I_{\text{avg}} = I_{\text{on}} \cdot \frac{N}{256}
+$$
+
+## In the simulator
+
+Select the WS2801 and open *LEDs*. The *Supply* reading of 1 mA covers the driver alone. Select an external LED to check its current, which can vary over a PWM cycle. Under *Input*, εmul shows the high voltage sampled on CKI against the threshold $0.8 V_{\text{CC}}$. It reads SDI as a digital signal, so check the voltage on that wire separately.
+
+If *Supply too low* appears at 3.30 V, the displayed voltage has rounded up. The model turns off below 3.3 V. The examples keep VCC above this limit by using the board's 5V pin.
+
+### Model and datasheets
+
+- **Current range.** εmul models only constant-current operation. The [electrical characteristics](https://www.world-semi.com/downloads/datasheets/en/ws2801-v2.0.pdf#page=3) specify 5–30 mA per channel. The model caps the current at the absolute maximum of 50 mA.
+- **Feedback.** The typical feedback voltage is 0.6 V. In εmul the reference has 100 Ω in series, so a probe on RFB with 30 Ω to GND reads just 138 mV. The model accounts for the internal resistance when it calculates the output current. Use the nominal 0.6 V in the formula above.
+- **Polarity.** The [WS2801S datasheet, page 6](https://www.world-semi.com/downloads/datasheets/en/ws2801-v2.0.pdf#page=6) gives conflicting instructions for POL held high. εmul follows the [2008 WS2801 datasheet, page 5](https://cdn-shop.adafruit.com/datasheets/WS2801.pdf#page=5). A 30 kΩ pull-up keeps an open POL high. Pulling POL low inverts each channel's duty cycle.
+
+## Examples
+
+<Example id="ws2801-current" title="Set the current through one red LED">
+On the [WeAct Black Pill F411](part:weact-blackpill-f411), connect 5V to VCC and G to GND. At 5 V the WS2801 needs a 4 V high, above the 3.3 V a push-pull output on this board can provide. The program configures A8 (SDI) and A9 (CKI) as open-drain outputs. When a pin releases its line, a 4.7 kΩ resistor (R1 or R2) pulls it up to the board's 5V rail. Both pins tolerate 5 V in this mode ([STM32F411 datasheet, Table 8](https://www.st.com/resource/en/datasheet/stm32f411ce.pdf#page=44)).
+
+Follow the current from 3V3 through LED1 into ROUT and back through GND. The 30 Ω resistor R3 from RFB to GND sets the on-current to 20 mA. The program holds CKI low for about 21 ms between frames. Select U2. Under *Input* the clock high is about 4.78 V, above the 3.82 V threshold at this supply voltage. Watch *Frames* advance with `last 24 bits`. The bytes `R ff G 00 B 00` keep ROUT on for 255 of every 256 slots. That gives the red LED an average current of about 19.9 mA.
+</Example>
+
+<Example id="ws2801-duty" title="Why is the second red LED dimmer?">
+Connect another red LED from 3V3 to GOUT and add R4 from GFB to GND. Both feedback resistors are 30 Ω, so both channels draw 20 mA when on. Compare the two red glows on the right, then check U2. The inspector reads `R ff G 10 B 00`. The letter G tells you which output the second byte controls. The LED wired to it determines the colour.
+
+Hexadecimal `10` means 16. The lower LED conducts for only 16 of the 256 slots, giving an average of 1.25 mA. Predict which LED will be brighter if you swap the first two bytes.
+</Example>

@@ -1,9 +1,10 @@
-import { GRID, orientationOf, orientPin, type Point } from "./geometry"
+import { GRID, objectIndex, objectPins, orientationOf, orientPin, type Point } from "./geometry"
 import { pinsOf } from "./pin-index"
 import { getDef } from "./registry"
-import { partKey, pinKey, type LegacySchematic, type PinDef, type PlacedObject, type Schematic } from "./types"
+import { partKey, pinKey, type LegacySchematic, type LegacyWire, type PinDef, type PlacedObject, type Schematic } from "./types"
+import { pinName, refOf } from "./upgrade-names"
 import { pinPartition, wireNets } from "./wires/graph"
-import { seededIds, type WireSegment } from "./wires/segment"
+import { seededIds, type WirePin, type WireSegment } from "./wires/segment"
 
 type Moved = { def: string; pin: string; was: Point }
 type Retired = { def: string; pin: string; was: Point; plug: string; volts: string }
@@ -53,9 +54,9 @@ function supplyVolts(objects: readonly PlacedObject[], keys: readonly string[]):
   return undefined
 }
 
-function plugged(doc: Schematic, obj: PlacedObject, r: Retired, volts: string | undefined, notes: string[]): Schematic {
+function plugged(doc: Schematic, obj: PlacedObject, r: Retired, volts: string | undefined, notes: string[], held = "the wire that went to"): Schematic {
   const props = volts ? { ...obj.props, [r.volts]: volts } : obj.props
-  notes.push(`${boardName(obj)}: the ${r.pin} pin is gone, the DC plug is plugged in instead${volts ? ` at ${volts}` : ""}; the wire that went to ${r.pin} is left in place`)
+  notes.push(`${boardName(obj)}: the ${r.pin} pin is gone, the DC plug is plugged in instead${volts ? ` at ${volts}` : ""}; ${held} ${r.pin} is left in place`)
   return {
     ...doc,
     objects: doc.objects.map((o) => (o === obj ? { ...o, ...(props && { props }) } : o)),
@@ -63,31 +64,80 @@ function plugged(doc: Schematic, obj: PlacedObject, r: Retired, volts: string | 
   }
 }
 
-export function pinsAsTheyAreNow(doc: Schematic): { doc: Schematic; notes: string[] } {
-  const notes: string[] = []
-  const ids = seededIds([...doc.objects.map((o) => o.id), ...doc.wires.map((w) => w.id)], new Set(doc.wires.map((w) => w.id)))
+const endsAt = (wires: readonly WireSegment[], at: Point) => wires.find((w) => samePoint(w.a, at) || samePoint(w.b, at))
+
+const ownerOf = (key: string) => key.slice(0, key.indexOf(":"))
+
+type StandingPin = Pick<WirePin, "key" | "at">
+type MovedPin = { readonly key: string; readonly from: Point; readonly to: Point }
+
+const movedPinsOf = (objects: readonly PlacedObject[], pins: readonly StandingPin[]): MovedPin[] =>
+  objects.flatMap((obj) =>
+    MOVED_PINS.filter((m) => m.def === obj.def).flatMap((m) => {
+      const key = pinKey(obj.id, m.pin)
+      const [from, to] = [wasAt(obj, m.pin, m.was), pins.find((p) => p.key === key)?.at]
+      return from && to && !samePoint(from, to) && !pins.some((p) => samePoint(p.at, from) && ownerOf(p.key) === obj.id) ? [{ key, from, to }] : []
+    }),
+  )
+
+const touchingAt = (pins: readonly StandingPin[], key: string, at: Point) => pins.filter((p) => samePoint(p.at, at) && ownerOf(p.key) !== ownerOf(key))
+
+const newIdsFor = (doc: { objects: readonly PlacedObject[]; wires: readonly { id: string }[] }) => seededIds([...doc.objects.map((o) => o.id), ...doc.wires.map((w) => w.id)], new Set(doc.wires.map((w) => w.id)))
+
+export function wiresFollowingMovedPins(doc: Schematic): Schematic {
   const pins = pinsOf(doc.objects)
-  const added: WireSegment[] = []
+  const newId = newIdsFor(doc)
+  const added = movedPinsOf(doc.objects, pins).flatMap(({ from, to }): WireSegment[] => {
+    const wire = pins.some((p) => samePoint(p.at, from)) ? undefined : endsAt(doc.wires, from)
+    return wire ? [{ id: newId(), a: from, b: to, ...(wire.color && { color: wire.color }) }] : []
+  })
+  return added.length ? { ...doc, wires: [...doc.wires, ...added] } : doc
+}
+
+const mayHaveTouched = (other: string, key: string, byId: ReadonlyMap<string, PlacedObject>) => `${pinName(other, byId)} stands where ${pinName(key, byId)} was in some earlier versions and may have touched it there: draw a wire if they belong together.`
+
+export function contactsOfEarlierReleases(objects: readonly PlacedObject[]): string[] {
+  const pins = objects.flatMap((o) => objectPins(o, GRID).map((p): StandingPin => ({ key: p.key, at: p.point })))
+  const byId = objectIndex(objects)
+  return movedPinsOf(objects, pins).flatMap(({ key, from }) => touchingAt(pins, key, from).map((other) => mayHaveTouched(other.key, key, byId)))
+}
+
+function plugsForRetiredPins(doc: Schematic, notes: string[]): Schematic {
+  const pins = pinsOf(doc.objects)
   let out = doc
-  for (const obj of doc.objects) {
-    for (const m of MOVED_PINS.filter((m) => m.def === obj.def)) {
-      const from = wasAt(obj, m.pin, m.was)
-      const to = pins.find((p) => p.key === pinKey(obj.id, m.pin))?.at
-      if (!from || !to || samePoint(from, to)) continue
-      const touching = doc.wires.find((w) => samePoint(w.a, from) || samePoint(w.b, from))
-      if (!touching || pins.some((p) => samePoint(p.at, from))) continue
-      added.push({ id: ids(), a: from, b: to, ...(touching.color && { color: touching.color }) })
-    }
+  for (const obj of doc.objects)
     for (const r of RETIRED_PINS.filter((r) => r.def === obj.def)) {
       const from = wasAt(obj, r.pin, r.was)
-      if (!from || !doc.wires.some((w) => samePoint(w.a, from) || samePoint(w.b, from))) continue
+      if (!from) continue
+      const isWired = !!endsAt(doc.wires, from)
+      if (!isWired && !touchingAt(pins, pinKey(obj.id, r.pin), from).length) continue
       const probe = `\0${obj.id}`
-      const nets = pinPartition(wireNets(doc.wires, [...pins, { key: probe, at: from }]))
-      const net = nets.find((n) => n.includes(probe)) ?? []
-      out = plugged(out, out.objects.find((o) => o.id === obj.id)!, r, supplyVolts(doc.objects, net), notes)
+      const net = pinPartition(wireNets(doc.wires, [...pins, { key: probe, at: from }])).find((n) => n.includes(probe)) ?? []
+      const volts = supplyVolts(doc.objects, net)
+      if (isWired || volts) out = plugged(out, out.objects.find((o) => o.id === obj.id)!, r, volts, notes, isWired ? undefined : "what touched")
     }
-  }
-  return { doc: added.length ? { ...out, wires: [...out.wires, ...added] } : out, notes }
+  return out
+}
+
+export const retiredPinKeys = (objects: readonly PlacedObject[]): string[] => objects.flatMap((o) => RETIRED_PINS.filter((r) => r.def === o.def).map((r) => pinKey(o.id, r.pin)))
+
+export function pinsAsTheyAreNow(doc: Schematic): { doc: Schematic; notes: string[] } {
+  const notes: string[] = []
+  const plugged = plugsForRetiredPins(doc, notes)
+  return { doc: wiresFollowingMovedPins(plugged), notes: [...notes, ...contactsOfEarlierReleases(doc.objects)] }
+}
+
+export function retiredPinContactsAsWires(doc: LegacySchematic): LegacySchematic {
+  const pins = doc.objects.flatMap((o) => objectPins(o, GRID).map((p): StandingPin => ({ key: p.key, at: p.point })))
+  const newId = newIdsFor(doc)
+  const wires = doc.objects.flatMap((obj) =>
+    RETIRED_PINS.filter((r) => r.def === obj.def).flatMap((r) => {
+      const [key, from] = [pinKey(obj.id, r.pin), wasAt(obj, r.pin, r.was)]
+      const supplies = from ? touchingAt(pins, key, from).filter((p) => supplyVolts(doc.objects, [p.key])) : []
+      return supplies.map((p): LegacyWire => ({ id: newId(), from: refOf(key), to: refOf(p.key) }))
+    }),
+  )
+  return wires.length ? { ...doc, wires: [...doc.wires, ...wires] } : doc
 }
 
 export function retiredPinsInLegacy(doc: LegacySchematic): { doc: LegacySchematic; notes: string[] } {

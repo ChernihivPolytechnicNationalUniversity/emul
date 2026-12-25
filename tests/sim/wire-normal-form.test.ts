@@ -6,8 +6,8 @@ import type { WireColorKey } from "@/schematic/wire-colors"
 import { danglingEnds, junctionsOf, pinPartition, WireGraph, wireNets } from "@/schematic/wires/graph"
 import { commitEdit, normalise, type Touched } from "@/schematic/wires/normal-form"
 import { HALF_CELL, type WirePin, type WireSegment } from "@/schematic/wires/segment"
-import { canonical, geometricGroups, joiningContactsOfNcPads, renamed } from "../lib/pin-partition"
-import { partitionDocuments, readFixture } from "../lib/partition-documents"
+import { canonical, geometricGroups, renamed } from "../lib/pin-partition"
+import { circuitFrozen, partitionDocuments, readFixture } from "../lib/partition-documents"
 import { bruteDangling, bruteJunctions, counter, geometryOf, normalFormViolations, paintOf, random, referencePartition, sortedPoints } from "../lib/wire-reference"
 
 const c = (x: number, y: number): Point => ({ x: x * GRID, y: y * GRID })
@@ -403,7 +403,7 @@ describe("random edit sequences against the brute-force reference (junctions.md 
 
 describe("today's examples and files, every wire frozen into segments", () => {
   it("are in normal form and give exactly the circuit phase 0 froze, with no register of exceptions", async () => {
-    for (const { name, doc } of await partitionDocuments()) {
+    for (const { name, doc, stood } of await partitionDocuments()) {
       const fixture = readFixture(name)
       if (!fixture) continue
       const pins = wirePins(doc.objects)
@@ -411,7 +411,7 @@ describe("today's examples and files, every wire frozen into segments", () => {
       const got = renamed(doc.objects, pinPartition(wireNets(doc.wires, pins)))
       const raw = renamed(doc.objects, geometricGroups(pins.map((p) => ({ key: p.key, at: p.at, socket: p.socket })), doc.wires))
       expect.soft(got, `${name}: the graph agrees with the brute-force reference`).toEqual(raw)
-      expect.soft(got, `${name}: the circuit phase 0 froze, NC pads' contacts joined`).toEqual(joiningContactsOfNcPads(fixture.nets, doc.objects))
+      expect.soft(got, `${name}: the circuit phase 0 froze, NC pads' contacts joined`).toEqual(circuitFrozen(fixture, { doc, stood }))
     }
   })
 })

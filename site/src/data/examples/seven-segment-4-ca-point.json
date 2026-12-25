@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ground",
+  "resistor",
+  "seven-segment-4-ca",
+  "supply"
+ ]
+}

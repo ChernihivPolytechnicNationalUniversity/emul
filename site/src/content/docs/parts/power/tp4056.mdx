@@ -1,0 +1,76 @@
+---
+title: "TP4056"
+description: "Follow a TP4056 charge cycle in εmul. Measure cell current, see it taper near 4.2 V and read the CHRG and STDBY indicators."
+part: tp4056
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="tp4056" />
+
+The TP4056 is a linear charger for one lithium-ion cell. When BAT reaches about 4.2 V, the cell can still be taking current. In εmul, watch the current fall and the status lights change to see when charging actually stops.
+
+## Pinout
+
+<Pinout id="tp4056" notes={{
+  VCC: "Pin 4. Positive supply input. The examples use 5 V.",
+  CE: "Pin 8. High enables the charger. Low shuts it down.",
+  TEMP: "Pin 1. Voltage from the cell temperature sensor. Grounding this pin disables that check.",
+  PROG: "Pin 2. The resistance from here to GND sets the charge current.",
+  BAT: "Pin 5. Charge output and voltage sense at the positive side of the cell.",
+  CHRG: "Pin 7. Open-drain output. Pulls low during charging.",
+  STDBY: "Pin 6. Open-drain output. Pulls low when the charge cycle ends.",
+  GND: "Pin 3. Common return for the input supply and the cell.",
+}} />
+
+## How it works
+
+A [resistor](part:resistor) on PROG sets the current for the **constant current** stage. With the cell below about 2.9 V the charger starts at a lower current, called trickle charge. As the cell voltage rises past that threshold, the charger allows the programmed current.
+
+Near 4.2 V the charger starts holding BAT at nearly constant voltage. The current then falls as the cell charges. Once it drops below the termination threshold, the charger stops supplying current and enters standby. A subsequent drop below 4.05 V starts another cycle.
+
+CHRG and STDBY each have an **open-drain** output. The active pin provides a path to GND for current from the supply through a resistor and an [LED](part:led). The other pin goes to high impedance, so its light goes out.
+
+## In the simulator
+
+Select U1 during a run. *State* tells you which stage is active. *Set current* gives the target for constant current charging. The meters in these DC circuits show instantaneous readings. To measure current entering the cell, look at the [ammeter](part:ammeter) in the BAT lead.
+
+$$
+I_{\text{set}}=\frac{1200\ \text{V}}{R_{\text{PROG}}}
+$$
+
+- **Start.** εmul needs CE above 1.2 V and VCC at least 3.8 V and at least 100 mV above BAT. TEMP must be between 45% and 80% of VCC, or below 10% to bypass the check. The examples connect TEMP to [ground](part:ground), disabling cell temperature monitoring.
+- **Charge.** Below 2.9 V the initial current limit is one tenth of the setting. In constant current mode the actual current falls slightly short of the target as the gap between VCC and BAT narrows.
+- **Stop.** During voltage regulation εmul uses one tenth of the setting as the termination threshold, with a 1 ms filter. Starting with a 2 Ah cell at exactly 100% can leave *State* at *constant voltage* and CHRG low even at zero charge current. Use 99% to observe the transition in the last example.
+
+### Model and datasheet
+
+Use these circuits only in εmul. The symbol groups pins by function. The numbers above follow the package drawing on page 4 of the [Top Power datasheet, REV_2.4](https://datasheet.lcsc.com/datasheet/pdf/d328ee101cbb1f3719611cd61db479c2.pdf?productCode=C16581#page=4). Page 5 gives a 4–8 V supply range. The chip is rated for programmable charge currents up to 1 A and reduces current when its die gets hot. εmul can exceed 1 A and omits thermal regulation and the 20 µs soft start.
+
+| Quantity | εmul | Datasheet |
+| --- | --- | --- |
+| Current gain | 1200 | 1100, pp. 7 and 9 |
+| Setting at 1.2 kΩ | 1 A | 900 mA in the p. 9 table |
+| Termination filter | 1 ms | 1.8 ms typical, p. 5 |
+| TEMP bypass | Below 10% of VCC | Grounded pin, p. 7 |
+
+Page 7 describes PROG as a current monitor. In εmul it stays at 1 V even as current tapers and after charging ends. To shut down the simulated charger, pull CE low. Disconnecting PROG fails to trigger the shutdown described on page 11.
+
+The datasheet contains conflicting values. Figure 1 on page 10 shows CHRG low in standby and a 4.12 V restart threshold. εmul follows the status table on that page and the text on pages 9 and 11, with STDBY low after charging and restart below 4.05 V. Page 2 lists 0.7 V as the BAT maximum, which conflicts with the 4.2 V regulated output on page 5.
+
+## Examples
+
+<Example id="tp4056-current" title="Double the resistance on PROG">
+Set the [DC source](part:dc-source) G1 to 5 V and leave its internal resistance at 0.5 Ω. Set [battery](part:battery) BT1 to one Li-ion cell with *Capacity* 2 Ah and *Charge* 50%. With R1 at 2.4 kΩ, U1 shows *constant current* and a target of 500 mA. PA1 reads about **496 mA**. After four seconds, probe VCC and BAT separately against GND. They are about 4.75 V and 3.80 V. Multiply the 0.95 V drop by 496 mA to get the power dissipated in the charger, about **0.47 W**. Now double R1 to 4.8 kΩ and run again. The target halves to 250 mA and PA1 reads about **249 mA**.
+</Example>
+
+<Example id="tp4056-taper" title="Watch the current fall near 4.2 V">
+Restore R1 to 2.4 kΩ, keep BT1 at 2 Ah and set *Charge* to 99%. Connect the positive lead of [voltmeter](part:voltmeter) PV1 to BAT on the charger side of PA1 and the negative lead to GND. U1 now shows *constant voltage*. PV1 holds near **4.2 V** (4.199 V in the picture) while PA1 falls from about **177 mA** at one second to **152 mA** at five seconds and **140 mA** at ten seconds. U1 still shows 500 mA under *Set current*. Holding BAT near the voltage limit requires less current as the cell fills.
+</Example>
+
+<Example id="tp4056-status" title="From CHRG to STDBY">
+Keep the 99% starting charge and reduce BT1's *Capacity* to 0.5 Ah. The smaller simulated cell has more internal resistance, so the initial current is lower. The 500 mA setting still gives a **50 mA** termination threshold. Each indicator has its own 1 kΩ resistor to VCC. At one second, red LED1 is lit and PA1 reads **53.6 mA**. Around 2.2 seconds U1 changes to *charged*. Green LED2 now carries **2.79 mA** through STDBY, and LED1 goes dark. The charger supplies zero current to BAT. The tiny negative reading on PA1, about −0.42 nA, comes from the simulator's small leakage path to ground.
+</Example>

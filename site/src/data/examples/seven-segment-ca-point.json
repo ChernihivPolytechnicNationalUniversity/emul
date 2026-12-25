@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "logic-state",
+  "resistor",
+  "seven-segment-ca",
+  "supply"
+ ]
+}

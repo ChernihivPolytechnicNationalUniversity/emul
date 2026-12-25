@@ -1,0 +1,102 @@
+---
+title: "EEPROM 24Cxx"
+description: "The 24Cxx I²C serial EEPROM in εmul: device address from A0–A2, byte and page writes, the 5 ms write cycle, the WP pin and the 24C01 to 24C256 sizes."
+part: eeprom-24c
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="eeprom-24c" />
+
+The 24Cxx is a small memory chip that keeps its bytes with the power off. It sits on a two-wire I²C bus and answers only when a master, such as a microcontroller or a PC adapter, calls its address. In εmul it is a behavioural model of the Microchip 24LC02 and 24LC256 family, from 128 bytes to 32 KB.
+
+## Pinout
+
+<Pinout id="eeprom-24c" notes={{
+  SCL: "I²C clock from the master. The chip only listens to it, so the bus needs a pull-up resistor on this line.",
+  SDA: "I²C data both ways. Open drain: the chip pulls it low to acknowledge, so it needs a pull-up resistor.",
+  WP: "Write protect. High: writes are accepted but nothing is stored. Low: normal. Read-only memory when high.",
+  A0: "Address bit 0 of the device address (DIP pin 1). On 24C04 and up it is a memory block bit instead.",
+  A1: "Address bit 1 of the device address (DIP pin 2). On 24C08 and up it is a memory block bit.",
+  A2: "Address bit 2 of the device address (DIP pin 3). On 24C16 it is a memory block bit.",
+  VCC: "Supply, 1.7–5.5 V (24AA02) or 2.5–5.5 V (24LC02B). The model breaks the part above 6.5 V on VCC or on any pin.",
+  GND: "Ground. Join it to the ground of the master.",
+}} />
+
+## How it works
+
+The memory is a grid of cells that hold a charge. A write programs a cell with a pulse inside the chip, which takes a few milliseconds, so the chip is slow to write and fast to read. Because the charge stays in the cell, the data survives when the supply is removed.
+
+Every transfer starts with a START condition and a control byte. For the 24Cxx the control byte holds the 7-bit device address $1010\,A_2A_1A_0$ and a read/write bit. With all three address pins at [ground](part:ground) the address is 0x50, which on the wire is 0xA0 for a write and 0xA1 for a read. Eight chips can share one bus, one per value of the three pins.
+
+A write sends a word address, which says where to store the data, and then the data. On the small parts (up to 24C16) the word address is one byte. From 24C32 up it is two. A page write sends several data bytes in a row inside one transfer. The chip keeps them in a buffer and starts its internal write cycle only when the master sends the STOP condition. The address counter inside the chip wraps at the end of the page, so bytes sent past the page boundary overwrite the start of the same page.
+
+A read sends the word address, a repeated START and the read control byte. The chip then shifts out bytes while the master acknowledges each one, and the counter moves on by itself. The master ends the read by not acknowledging the last byte.
+
+While the internal write runs the chip does not acknowledge its address. A master uses that: it repeats START and the control byte until the chip answers. This is acknowledge polling.
+
+## In the simulator
+
+The model is the Microchip 24LC02B datasheet (DS21709J) for the 2 Kbit part and the 24LC256 datasheet (DS21203M) for the large ones. The chip is a digital part: the pins are 3.3 V logic, SDA is open drain, and SCL, A0–A2 and WP are only read.
+
+| Part | Bytes | Page | Word address |
+| --- | --- | --- | --- |
+| 24C01 | 128 | 8 | 1 byte |
+| 24C02 | 256 | 8 | 1 byte |
+| 24C04 | 512 | 16 | 1 byte |
+| 24C08 | 1024 | 16 | 1 byte |
+| 24C16 | 2048 | 16 | 1 byte |
+| 24C32 | 4096 | 32 | 2 bytes |
+| 24C64 | 8192 | 32 | 2 bytes |
+| 24C128 | 16384 | 64 | 2 bytes |
+| 24C256 | 32768 | 64 | 2 bytes |
+
+Choose the part in the *Part* field. The datasheets cover only 24C02 (8-byte page) and 24C256 (64-byte page); the other rows are the model's own table.
+
+- **Address.** The device address is 0x50 plus the value of A2 A1 A0, from 0x50 to 0x57. An unconnected pin reads low. On 24C04 to 24C16 the low address bits select a 256-byte block instead of a chip, so one of those parts takes several addresses.
+- **Write.** The bytes are stored when the STOP arrives. The page counter wraps inside the page.
+- **Write cycle.** After a write STOP the chip refuses its address for 5 ms. A transfer started then gets a NACK on the address byte, the acknowledge polling of the datasheet.
+- **Write protect.** With WP high the chip acknowledges the whole write, stores nothing, and starts no write cycle.
+- **Read.** The address counter moves past every byte sent and wraps at the end of the memory.
+- **Contents.** A new chip holds 0xFF everywhere. The *Memory* panel in the part inspector shows a live hex dump and the count of bytes written.
+- **Limits.** The model breaks the part at more than 6.5 V on VCC or on a pin.
+
+The supply is a 10 kΩ resistor between VCC and GND, so the chip draws 330 µA at 3.3 V.
+
+### Model and datasheet
+
+| Property | εmul | Datasheet |
+| --- | --- | --- |
+| A0–A2 on a 24C02 | Set the address | Not used (24XX02) |
+| Bus clock | Not checked | 400 kHz max. |
+| Write cycle | Always 5 ms | 5 ms max. |
+| Supply current | 330 µA at 3.3 V | write 0.1 mA typ., 3 mA max. |
+| Overvoltage | 6.5 V on VCC and pins | 6.5 V VCC, VCC + 1 V on pins |
+
+Where they disagree:
+
+- **Address pins on the 24C02.** DS21709J says the 24XX02 does not use A0, A1 and A2: they may be left floating or tied to either rail. The model always uses them. A real 24LC02B also ignores those three bits of the control byte (section 5.0) and answers every address from 0x50 to 0x57. Two of them on one bus would answer together, while in εmul different pin levels keep them apart.
+- **Bus speed.** The datasheet allows 400 kHz at 2.5 V and up, and 100 kHz from 1.7 to 2.5 V (24AA02). The model checks no bus timing, so the 750 kHz setting of the PC adapter writes a byte without any warning.
+- **Write cycle.** The datasheet gives 5 ms as the worst case. The model always spends the full 5 ms.
+- **Wear.** The datasheet gives 1 million write cycles at 25 °C. The model does not count them, so no cell ever wears out. Data retention is not modelled either.
+
+## Examples
+
+<Example id="eeprom-24c-byte-write" title="Write two bytes and read them back from the PC">
+A [USB I²C adapter](part:usb-i2c-spi-ch341a) is the I²C master, so the circuit needs no firmware. Its header has several VCC pins and several GND pins, each group one net. One VCC pin feeds the EEPROM and two [resistors](part:resistor), R1 the SDA pull-up and R2 the SCL pull-up; one GND pin is wired to the EEPROM GND, which also takes A0, A1, A2 and WP. All three address pins low give 0x50. The datasheet gives 10 kΩ typical at 100 kHz (DS21709J §2.1); 4.7 kΩ works as well. Where wires cross without a dot they are not connected. In the *Bus* tab, *Send…* sent `[0xA0 0x10 0x48 0x69]`: the address with the write bit, word address 0x10, then 48 69, "Hi". Later `[0xA0 0x10 [0xA1 r:2]` read them back. See both transfers in the log and "Hi" in the hex dump. "NACK last" is the master ending the read, not a fault.
+</Example>
+
+<Example id="eeprom-24c-write-cycle" title="Busy for 5 ms: the chip refuses its address">
+The wiring is the same, and this lesson adds time. A one-byte write `[0xA0 0x10 0x55]` was sent twice, the second time less than 5 ms after the first. The log shows the second transfer as "busy: write cycle (ACK polling)": after the STOP the chip does not acknowledge its address for 5 ms, so the master gets a NACK and no data. A read `[0xA0 0x10 [0xA1 r:1]` sent later returns 55, and the hex dump shows "U" at 0x10. A program does this on purpose: it repeats the control byte until the chip answers, and only then goes on. At real time a hand is slower than 5 ms. To see the busy answer yourself, open the speed menu and drag the slider to its left end, 0.01×: the 5 ms now last half a second, enough to press *Send* twice.
+</Example>
+
+<Example id="eeprom-24c-page-wrap" title="A page write wraps inside its 8-byte page">
+Now four bytes 01 02 03 04 are written in one transfer starting at 0x06. A 24C02 page is 8 bytes, 0x00 to 0x07, so only two bytes fit before the end of the page. The address counter wraps to the start of the same page, so 01 and 02 land at 0x06 and 0x07 and 03 and 04 land at 0x00 and 0x01. The hex dump shows it: row 0000 starts with 03 04 and ends with 01 02. The first read from 0x06 returns 01 02 FF FF, and a read from 0x00 returns 03 04. Nothing was written to the next page, which starts at 0x08. A program must split a long write at page boundaries.
+</Example>
+
+<Example id="eeprom-24c-write-protect" title="WP at VCC: the write is acknowledged and lost">
+Same circuit as the first lesson, but WP is wired to a second VCC pin of the adapter instead of to ground. The *Bus* tab sends the same `[0xA0 0x10 0x48 0x69]`, and the log shows "ok": the chip acknowledges every byte, as the 24LC256 datasheet describes. But the hex dump shows only FF at 0x10, the Memory header counts 0 bytes written and the read returns FF FF. A master that does not read back sees no error at all, which is why firmware should verify what it writes. In εmul a write-protected write also starts no write cycle, so the chip answers the next transfer at once.
+</Example>

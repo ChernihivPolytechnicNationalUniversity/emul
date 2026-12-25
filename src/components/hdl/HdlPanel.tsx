@@ -96,13 +96,13 @@ export function HdlPanel({ module, placed, onChange, onDelete, onClose, classNam
       const jobId = await submitSynth(m.files, { top: m.top || undefined, generics })
       const job = await waitForJob(jobId)
       const logArtifact = job.artifacts.find((a) => a.name === "build.log")
-      const log = logArtifact ? await fetchText(logArtifact) : ""
+      const log = logArtifact ? await fetchText(jobId, logArtifact) : ""
       const ok = !!job.result?.ok
       const error = job.result?.error ?? job.error
       if (ok) {
         const netArtifact = job.artifacts.find((a) => a.name === "netlist.json")
         if (!netArtifact) throw new Error("the service returned no netlist")
-        const netlist = JSON.parse(await fetchText(netArtifact)) as HdlNetlist
+        const netlist = JSON.parse(await fetchText(jobId, netArtifact)) as HdlNetlist
         onChange({ ...latest.current, netlist, built: jobId, builtFrom: key })
       }
       setBuilds((b) => ({ ...b, [id]: { phase: "done", ok, log, error, diagnostics: parseDiagnostics(error && !log.includes(error) ? `${log}\n${error}` : log) } }))

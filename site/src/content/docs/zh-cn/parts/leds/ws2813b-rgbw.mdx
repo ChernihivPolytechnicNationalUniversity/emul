@@ -1,0 +1,65 @@
+---
+title: "WS2813B-RGBW"
+description: "在 εmul 中用 Arduino Nano 驱动 WS2813B-RGBW。看看同一个字节怎样给一颗灯珠加白光，或让下一颗灯珠亮绿灯，再试试备用输入。"
+part: ws2813b-rgbw
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2813b-rgbw" />
+
+WS2813B-RGBW 是一款带独立白光通道的可寻址 [LED](part:led)。即使不用白光，每颗灯珠也要占四个字节。如果一颗灯珠停止转发数据，下一颗仍能通过备用输入收到自己的颜色数据。
+
+**给实物接线前，先核对封装。** 示例采用 εmul 中带 VCC 引脚的元件符号。[Worldsemi 的 WS2813B-RGBW-V1 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=3)给出了另一种引脚排列，V1 没有 VCC 引脚。
+
+## 引脚
+
+<Pinout id="ws2813b-rgbw" notes={{
+  DIN: "主数据输入，接开发板或上一颗灯珠的 DOUT。",
+  BIN: "备用数据输入。第一颗灯珠接 GND，后面每颗都接上一颗的 DIN。",
+  DOUT: "数据输出，接下一颗灯珠的 DIN。最后一颗留空。",
+  VCC: "εmul 中的控制器电源，示例中与 VDD 相连。V1 封装没有这个引脚。",
+  VDD: "给四个发光通道供电，接开发板的 5V 引脚。",
+  GND: "电源和数据共用的地，接开发板的 GND。",
+}} />
+
+## 工作原理
+
+每颗灯珠占 32 位，按**绿、红、蓝、白**（GRBW）的顺序发送。每个字节设置一个通道的亮度，取值范围为 0 到 255，最高位先发。灯珠取走 DIN 收到的前 32 位，把剩余的脉冲整形后从 DOUT 送出。下一颗灯珠还可以通过 BIN 读到原始数据，其中仍包含上一颗灯珠的颜色。
+
+每一位都从高电平开始。发送零时高电平持续 220–380 ns，发送一时持续 580–1000 ns，随后都要保持低电平 580–1000 ns。每位的总时长至少为 1.25 µs。发完最后一颗灯珠的数据后，让 DIN 保持低电平超过 280 µs。灯珠随即显示新的颜色，并保持到下一次更新或断电。
+
+## 在仿真器中
+
+选中灯珠，展开 *LEDs*。*Supply* 中的电压是 VCC。即使 VDD 已经接通，只要 VCC 低于 3.7 V，控制器就不会工作。*Input* 中的高电平门限为 $0.7 V_{\mathrm{CC}}$。两个电源引脚都接 5 V 时，DIN 的高电平至少要达到 3.5 V。示例中开发板带负载时的供电电压约为 4.6 V，所以门限约为 3.2 V。
+
+*Supply* 中的电流是 VDD 在一个脉宽调制（PWM）周期内的平均电流。模型的静态电流为 0.7 mA，每个全亮的通道再增加 15 mA。VCC 上另有一个 10 kΩ 的负载，会额外消耗少量电流。εmul 在屏幕上给红、绿、蓝各加相同的亮度来表现白光。要判断实际有哪些通道在耗电，可以查看四个通道各自的数值。
+
+### 模型与数据手册
+
+εmul 模拟的是 2021 年的型号，依据是 [V1.4 数据手册存档](https://web.archive.org/web/20260610122041id_/http://www.world-semi.com/web/userfiles/productfile/WS2813B_RGBWDatasheet_V1.4_EN.pdf#page=2)。第 2 页中 1 脚为 VCC，直接或经[电阻](part:resistor)接 VDD，BIN 在手册中叫 `DIN2`。第 3 页给出每通道 15 mA，静态电流低于 0.6 mA。模型采用 0.7 mA。
+
+页首文档列表中的 V1.4 链接现在打开的是 2026 年 8 月的 [**WS2813B-RGBW-V1** 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=3)。该手册第 2–3 页列出的 V1 引脚从 1 到 6 依次为 **GND、BIN、DIN、VDD、NC、DO**。V1 的 5 脚要留空，DIN 的高电平门限为 $0.7 V_{\mathrm{DD}}$。εmul 把输入过压损坏的门限固定在 6 V，使用 V1 实物时应把输入电压控制在 $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$ 以下。第 1 页和第 3 页分别给出 4 kHz 的刷新频率和 0.6 mA 的典型静态电流。εmul 的 PWM 频率为 2 kHz，与 V1.4 一致。
+
+[V1 手册第 6 页](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=6)介绍了备用线路，但没有规定切换所需的时间。在 εmul 中，如果 BIN 已收到 64 位而 DIN 仍没有信号，灯珠就会错过这一帧，改用 BIN，直到重新上电。此后每帧它都跳过前 32 位，再读取自己的颜色。
+
+## 示例
+
+<Example id="ws2813b-rgbw-pink" title="红光为什么变成了粉色？">
+在 εmul 中，把 [Arduino Nano](part:arduino-nano) 的 5V 同时接到 LED1 的 VCC 和 VDD，开发板的 GND 同时接到灯珠的 GND 和 BIN。用 D7 驱动 DIN。开发板连续四次发送相同的帧 `00 ff 00 80`，随后进入休眠，D7 保持低电平。
+
+选中粉色灯珠，检查器显示 `G 00 R ff B 00 W 80`。红色通道全亮，最后一个字节是十六进制的 `80`，把白光亮度设为 128，满量程为 255。白光通道在每个 PWM 周期内导通约一半时间，平均增加约 7.5 mA。加上红光通道和控制器消耗的 15.7 mA，此时 *Supply* 中的读数应为 **23.2 mA** 左右。
+</Example>
+
+<Example id="ws2813b-rgbw-pair" title="把 80 从第四个字节移到第五个">
+把 LED1 的 DOUT 接到 LED2 的 DIN。沿着从 D7 绕到下方的导线，可以找到 LED2 的 BIN。这根线与地线两次交叉，交叉处都没有圆点，两根线彼此不相连。
+
+现在 D7 先发 `00 ff 00 00`，紧接着发 `80 00 00 00`。猜猜这次谁会收到 `80`？LED1 留下四个字节，*Frames* 一栏显示 `32 passed on`。它的白光通道已关闭，所以只亮红灯。第五个字节成了 LED2 收到的第一个字节，即 `G 80`，所以右边的灯珠亮绿灯。
+
+如果只发送两组 24 位的 GRB 数据 `00 ff 00 80 00 00`，会怎样？LED1 又会把 `80` 当成白光亮度。传给 LED2 的只剩 16 位，无法更新它的颜色。
+
+要测试备用线路，把 LED1 的 *Chip* 设为 *Dead (no output)*，重新启动仿真。LED2 依然亮绿灯。它的 *Input* 变成了 BIN。看 *Frames* 可以发现，开发板发送了四帧，LED2 更新了三次。
+</Example>

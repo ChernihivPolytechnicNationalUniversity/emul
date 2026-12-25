@@ -1,0 +1,53 @@
+---
+title: "TMB12A05"
+description: "Power the TMB12A05 active magnetic buzzer from 5 V in εmul. Read its tone and sound level, then see why pulsing the supply changes the rhythm."
+part: buzzer-tmb12a05
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="buzzer-tmb12a05" />
+
+The TMB12A05 is an active magnetic buzzer. Give it 5 V DC and it produces a continuous tone near 2.4 kHz. To make it beep twice, power it twice with a pause in between.
+
+## Pinout
+
+<Pinout id="buzzer-tmb12a05" notes={{
+  "1": "Positive lead (+). Connect to 5 V DC. The longer lead in the datasheet drawing is positive.",
+  "2": "Negative lead (−). Connect to the supply return. In εmul, reversing the leads at 5 V silences the buzzer.",
+}} />
+
+## How it works
+
+The two leads supply power. Inside the buzzer, an oscillator pulses the current through a coil. The changing magnetic field drives a vibrating diaphragm. That is how a steady voltage at the pins can produce thousands of vibrations per second.
+
+The oscillator runs while power is present. Cutting the power and restoring it starts a fresh burst of the same tone. For a melody where the signal sets the note, choose a passive buzzer such as the [CEM-1203(42)](part:buzzer-cem-1203-42).
+
+## In the simulator
+
+Select BZ1 and open *Properties → Sound*. The arcs beside the symbol follow the sound level. *Tone* gives the frequency of the internal oscillator while it runs. *Level at 10 cm* uses A-weighting, which gives different weight to different frequencies. At 5 V it reads about 97.8 dB(A), corresponding to 96.6 dB before weighting.
+
+### Model and datasheet
+
+| At 5 V DC | εmul | Huaneng, page 2 |
+| --- | --- | --- |
+| Tone | 2407 Hz | 2400 ± 300 Hz |
+| Mean current | 23.04 mA | 30 mA maximum |
+| Sound level at 10 cm | 96.6 dB | 95 dB minimum |
+
+The defaults come from the averages of the ten samples on page 6. The sound level graph on page 3 gives only about 90 dB at 5 V, below the specified minimum. εmul uses the graph to calculate **changes** in sound level with voltage and anchors it at the measured 96.6 dB. It scales the current curve to the measured mean as well.
+
+Huaneng specifies **3–7 V**. In εmul the oscillator starts at 2.4 V and stops below 2.16 V. These are model thresholds. A simulated buzzer can sound at 2.5 V and still show a low voltage warning. The datasheet gives no curve for pitch against voltage, so εmul estimates the drift from the [SDC1610M5-01](part:buzzer-sdc1610m5-01).
+
+## Examples
+
+<Example id="buzzer-tmb12a05-dc" title="A steady supply makes a continuous tone">
+Follow the red wire from the 5 V [DC source](part:dc-source) G1 to the plus sign on BZ1. The black wire completes the circuit. Set the internal resistance of G1 to 0.1 Ω. Even though G1 supplies DC, the *Sound* panel shows 2.407 kHz. The internal oscillator draws current in pulses, alternating between about 46 mA and almost zero. Averaged over a full cycle, the current is about 23 mA. The screenshot catches a 46 mA pulse. It drops 4.6 mV across the internal resistance of G1, which explains the *Supply* reading of 4.995 V.
+</Example>
+
+<Example id="buzzer-tmb12a05-gated" title="Why 100 Hz still gives a 2.407 kHz tone">
+Replace G1 with a [pulse source](part:pulse-source) set to 0 V and 5 V, 100 Hz, 50 % duty cycle and 0.1 Ω internal resistance. Each 10 ms period gives BZ1 power for 5 ms, enough for about twelve cycles of its own tone. Look at *Tone* during that interval. It still reads 2.407 kHz. As the warning explains, the 100 Hz signal starts a hundred short bursts each second. The sound level swings between about 91 and 94 dB(A) with the bursts, so the picture shows just one moment in the cycle. Between two bursts *State* changes to *Off* and *Tone* to *no steady tone*.
+</Example>

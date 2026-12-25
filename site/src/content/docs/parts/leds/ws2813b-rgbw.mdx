@@ -1,0 +1,65 @@
+---
+title: "WS2813B-RGBW"
+description: "Drive a WS2813B-RGBW from an Arduino Nano in εmul. See how one byte can add white to one pixel or light the next one green, and test the backup input."
+part: ws2813b-rgbw
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2813b-rgbw" />
+
+The WS2813B-RGBW is an addressable [LED](part:led) with a separate white channel. Each pixel needs four bytes, even when white is off. A second data input lets the next pixel keep receiving its own colour if this one stops sending.
+
+**Check the package before wiring hardware.** The examples use εmul’s symbol with a VCC pin. The [Worldsemi WS2813B-RGBW-V1 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=3) shows a different pinout with no VCC.
+
+## Pinout
+
+<Pinout id="ws2813b-rgbw" notes={{
+  DIN: "Main data input from the board or the previous pixel’s DOUT.",
+  BIN: "Backup input. Connect to GND on the first pixel and to the previous pixel’s DIN on each later one.",
+  DOUT: "Data output to the next pixel’s DIN. Leave open on the last pixel.",
+  VCC: "Controller supply in εmul. Connect to VDD in these examples. The V1 package has no VCC pin.",
+  VDD: "Power for the four light channels. Connect to the board’s 5V pin.",
+  GND: "Common return for power and data. Connect to the board’s GND.",
+}} />
+
+## How it works
+
+Send one 32-bit word per pixel in **green, red, blue, white** order (GRBW). Each byte sets one channel from 0 to 255, most significant bit first. A pixel takes the first word arriving at DIN, reshapes the remaining pulses and sends them through DOUT. The next pixel can also read the original stream on BIN, which still contains the previous pixel’s word.
+
+Each bit starts high for 220–380 ns for a zero or 580–1000 ns for a one. Both end with 580–1000 ns low. Allow at least 1.25 µs for the whole bit. After the last word, hold DIN low for more than 280 µs. The pixels then display the new colours and keep them until the next update or power loss.
+
+## In the simulator
+
+Select a pixel and open *LEDs*. The voltage under *Supply* is VCC. Below 3.7 V the controller stays off, even with power on VDD. The minimum high at *Input* is $0.7 V_{\mathrm{CC}}$. With both pins at 5 V, DIN needs at least 3.5 V. In these examples the board supplies about 4.6 V under load, so the threshold is about 3.2 V.
+
+*Supply* shows the average VDD current over a pulse-width modulation (PWM) cycle. εmul uses 0.7 mA at idle plus 15 mA per fully lit channel. A separate 10 kΩ load on VCC draws a little extra. The model draws white by adding equal amounts of red, green and blue on screen. Read the four channel values to see which ones actually draw current.
+
+### Model and datasheet
+
+εmul models the 2021 part from the [archived V1.4 datasheet](https://web.archive.org/web/20260610122041id_/http://www.world-semi.com/web/userfiles/productfile/WS2813B_RGBWDatasheet_V1.4_EN.pdf#page=2). Page 2 shows VCC on pin 1, tied to VDD directly or through a [resistor](part:resistor), and calls BIN `DIN2`. Page 3 gives 15 mA per channel and an idle current below 0.6 mA. The model uses 0.7 mA.
+
+The V1.4 link in the document list above now opens the [**WS2813B-RGBW-V1** datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=3) (August 2026). Its pages 2–3 give the V1 pinout in order from 1 to 6 as **GND, BIN, DIN, VDD, NC, DO**. Leave pin 5 open on V1. Its DIN threshold is $0.7 V_{\mathrm{DD}}$. Keep the V1 input below $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$ even though εmul uses a fixed 6 V damage threshold. Pages 1 and 3 list a 4 kHz refresh rate and 0.6 mA typical idle current. εmul uses 2 kHz PWM, as in V1.4.
+
+[Page 6 of the V1 sheet](https://www.world-semi.com/downloads/datasheets/en/ws2813b-rgbw-v1-1.0.pdf#page=6) describes the backup path but gives no delay for changing inputs. In εmul, if DIN stays silent for 64 bits on BIN, the pixel misses that frame and uses BIN until power is cycled. It skips the first 32 bits of each new frame to reach its own word.
+
+## Examples
+
+<Example id="ws2813b-rgbw-pink" title="Why does red turn pink?">
+Connect 5V on the [Arduino Nano](part:arduino-nano) to both VCC and VDD in εmul. Connect GND to both GND and BIN on LED1. D7 drives DIN. The Nano sends four identical frames of `00 ff 00 80` and then sleeps with D7 low.
+
+Select the pink pixel. The inspector reads `G 00 R ff B 00 W 80`. Red is fully on. The last byte, hexadecimal `80`, sets white to 128 out of 255. White runs for about half of each PWM cycle, adding about 7.5 mA to the 15.7 mA for red and the controller. Look for about **23.2 mA** under *Supply*.
+</Example>
+
+<Example id="ws2813b-rgbw-pair" title="Move 80 from byte four to byte five">
+Connect LED1’s DOUT to LED2’s DIN. Follow the lower loop from D7 to LED2’s BIN. It crosses the GND wire twice without a dot, so the wires stay separate.
+
+D7 now sends `00 ff 00 00` followed by `80 00 00 00`. Predict where the `80` goes. LED1 keeps four bytes and shows `32 passed on` under *Frames*. Its white channel is off, so it lights red. The fifth byte becomes LED2’s first byte, `G 80`, lighting the right pixel green.
+
+What if you sent just two 24-bit GRB words, `00 ff 00 80 00 00`? LED1 would take `80` as white again. Only 16 bits would reach LED2, too few to change its colour.
+
+To test the backup, set LED1’s *Chip* to *Dead (no output)* and restart. LED2 stays green. Its *Input* changes to BIN and *Frames* shows three updates from the four transmissions.
+</Example>

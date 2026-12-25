@@ -139,6 +139,11 @@ export class CoreDebugger {
     this.resolve()
   }
 
+  onImage(fw: Firmware) {
+    this.firmware = fw
+    this.resolve()
+  }
+
   setBreakpoints(list: BreakpointSpec[]) {
     this.specs = list
     this.resolve()

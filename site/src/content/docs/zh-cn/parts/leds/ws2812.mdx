@@ -1,0 +1,62 @@
+---
+title: "WS2812"
+description: "在 εmul 中用 Arduino Nano 驱动四脚 WS2812。核对 DIN 电平，读懂点亮绿色灯珠的字节，再看第二组颜色数据怎样通过 DOUT 传给下一颗灯珠。"
+part: ws2812
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812" />
+
+四脚 WS2812 把 RGB [LED](part:led) 和控制器集成在一个 5050 封装里，两者共用一路电源。开发板只需一根数据线就能设置颜色。开发板停止发送数据后，控制器仍会让灯珠保持原来的颜色。
+
+## 引脚
+
+<Pinout id="ws2812" notes={{
+  DIN: "4 脚。数据输入，接开发板或上一颗灯珠的 DOUT。",
+  DOUT: "2 脚。把剩余的数据送到下一颗灯珠的 DIN。最后一颗的这个引脚留空。",
+  VDD: "1 脚。给控制器和三个发光通道供电。",
+  VSS: "3 脚。电源和数据信号共用的地，接开发板的 GND。",
+}} />
+
+## 工作原理
+
+每颗灯珠取走自己从 DIN 收到的前 24 位，作为一组颜色数据。三个字节依次代表**绿、红、蓝**（GRB），每个字节都先发最高位，取值从 0 到 255。灯珠把剩余的脉冲整形后从 DOUT 送出。这样，开发板发出的第二组数据就成了下一颗灯珠收到的第一组。
+
+高电平持续的时间决定这一位是零还是一。两种脉冲都以低电平结束。
+
+| 数据位 | 高电平时间 | 低电平时间 |
+| --- | --- | --- |
+| 0 | 220–380 ns | 580–1000 ns |
+| 1 | 580–1000 ns | 580–1000 ns |
+
+把所有灯珠的颜色数据放在一帧里连续发送，发完后让 DIN 保持低电平至少 280 µs。灯珠收到这段复位信号后就会显示新的颜色。每颗灯珠的控制器通过脉宽调制（PWM）分别调节三个通道的亮度。
+
+## 在仿真器中
+
+选中灯珠，打开 *LEDs*，先看 *Supply*。供电电压低于 3.7 V 时，模型停止工作。DIN 所需的最低高电平取决于实际供电电压，$V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$。供电为 5 V 时，输入高电平至少要达到 3.5 V，3.3 V 就不够了。
+
+把 *Input* 中的高电平读数与门限比较。εmul 采样电压时可能错过很短的高电平脉冲，却仍能根据脉宽解码。如果 *Input* 只显示 `DIN`，可以查看 *Frames* 和 GRB 字节，确认灯珠收到了哪些数据。
+
+### 模型与数据手册
+
+[Worldsemi 的 WS2812 V1.1 数据手册](https://datasheet.lcsc.com/datasheet/pdf/be06c6d3cf62bd3243dbd52cc5d69566.pdf?productCode=C42417498#page=2)规定，DIN 的低电平最高为 0.7 V，输入电压的极限范围为 −0.3 V 至 $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$。供电为 5 V 时，上限是 5.7 V。模型把 DIN 的损坏门限固定为 6 V，搭建实际电路前要按手册核对输入电压。
+
+*Supply* 显示一个 PWM 周期内的平均电流。εmul 按每个全亮通道 12.5 mA 计算，再加上控制器的 0.6 mA。手册第 3 页给出的静态电流小于 0.6 mA。
+
+## 示例
+
+<Example id="ws2812-green" title="为什么发送 ff 00 00 会亮绿灯？">
+把 [Arduino Nano](part:arduino-nano) 的 5V 和 GND 分别接到 VDD 和 VSS，用 D7 驱动 DIN。程序连续发送四帧相同的 `ff 00 00`，然后让 D7 保持低电平。选中 LED1，可以读到 `G ff R 00 B 00`。第一个字节把绿色通道设为最大值 255。帧计数停止增加后，灯珠仍然亮着绿光。
+
+用 *Supply* 中的电压核对信号电平。灯珠供电约为 4.63 V，因此 DIN 的高电平至少要达到 3.24 V。发送数据时，D7 的高电平约为 4.6 V。
+</Example>
+
+<Example id="ws2812-forward" title="哪些字节能到达第二颗灯珠？">
+把 LED1 的 DOUT 接到 LED2 的 DIN，两颗灯珠共用电源线和地线。D7 发送 `ff 00 00`，紧接着发送 `00 ff ff`。运行电路前，先猜猜右边的灯珠会点亮哪两个通道。
+
+LED1 仍然发绿光。它的 *Frames* 栏显示 `last 24 bits` 和 `24 passed on`。选中 LED2，可以看到 `G 00 R ff B ff`。红光和蓝光混合成了品红色。再比较两颗灯珠的 *Supply* 读数。LED2 多点亮了一个通道，电流也从 LED1 的 13.1 mA 增至 25.6 mA。
+</Example>

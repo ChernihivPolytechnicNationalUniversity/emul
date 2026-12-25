@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "capacitor-polarized",
+  "dc-source",
+  "ground",
+  "led",
+  "resistor"
+ ]
+}

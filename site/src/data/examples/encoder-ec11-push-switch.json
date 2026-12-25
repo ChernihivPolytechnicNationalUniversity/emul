@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "encoder-ec11",
+  "ground",
+  "led",
+  "resistor",
+  "supply"
+ ]
+}

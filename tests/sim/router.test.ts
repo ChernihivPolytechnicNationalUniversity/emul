@@ -8,16 +8,17 @@ import { upgraded, type SavedSchematic } from "@/schematic/migrate"
 import { wirePins, wiresAsSegments } from "@/schematic/migrate-wires"
 import { footprints, placementCheck } from "@/schematic/placement"
 import { bodiesOf, crossedBody } from "@/schematic/body-crossing"
-import { isPrintedName, printedBox, printedGrowth } from "@/schematic/printed-text"
-import { allDefs, getDef } from "@/schematic/registry"
-import type { BodyShape, LegacySchematic, PinDef, PlacedObject, Rotation, Schematic } from "@/schematic/types"
+import { allDefs, getDef, withStandIns } from "@/schematic/registry"
+import type { LegacySchematic, PinDef, PlacedObject, Rotation, Schematic } from "@/schematic/types"
 import { drawEndAt, drawnTo, isRefusal, pointerAt, previewOf, startDrawing, withLineMode, type Drawing } from "@/schematic/wire-draw"
 import { inNormalForm, removed, wiringOf, type Wiring } from "@/schematic/wire-edits"
 import { danglingEnds, junctionsOf, pinPartition, WireGraph, wireNets } from "@/schematic/wires/graph"
+import { headerOfPin } from "@/schematic/wires/headers"
 import { isRerouteRefusal, REROUTE_REFUSED, rerouted, reroutedRuns, routeBetween, type RerouteRefusal, type RouteEnd } from "@/schematic/wires/router"
 import { KEYMAP } from "@/lib/keymap"
 import { sourceCallback } from "../lib/source-callback"
 import type { WireSegment } from "@/schematic/wires/segment"
+import { columnClearOfNames } from "../lib/drawn-names"
 import { bestShape, cells, shapeOf } from "../lib/route-reference"
 import { geometryOf, normalFormViolations, random } from "../lib/wire-reference"
 
@@ -280,8 +281,10 @@ describe("deterministic (design.md §7; plan.md phase 6 tests)", () => {
 const nucleoScene = (resetWired: boolean, d45: WireSegment[] = []): Schematic =>
   docOf([board("nucleo-f429zi"), resistor("R1", -6, 18), resistor("R4", -12, 19)], [...(resetWired ? path(at(5, 19), at(-2, 19)) : []), ...d45])
 
-const STRAIGHT_D45 = () => path(at(6, 19), at(3, 19), at(3, 20), at(-8, 20))
-const SLIPPED_D45 = () => path(at(6, 19), at(6, 19.5), at(3, 19.5), at(3, 20), at(-8, 20))
+const pastCN8 = () => columnClearOfNames("nucleo-f429zi", outerPins("nucleo-f429zi", "CN8"))
+const pastCN9 = () => columnClearOfNames("nucleo-f429zi", outerPins("nucleo-f429zi", "CN9"))
+const STRAIGHT_D45 = () => path(at(6, 19), at(pastCN8(), 19), at(pastCN8(), 20), at(-8, 20))
+const SLIPPED_D45 = () => path(at(6, 19), at(6, 19.5), at(pastCN8(), 19.5), at(pastCN8(), 20), at(-8, 20))
 
 describe("board sockets: the jumper rule and the half-cell slip on the Nucleo's CN8 (design.md §4.5, §13.5, §13.9; junctions.md 33–35; boards/socket-order.json, scripts/socket-order-shots.mts)", () => {
   it("guard: the approved pictures are clean — D45's straight wire passes the free RESET socket and joins nothing; on the slip beside RESET's wire the two nets stay two; laid literally they would join (design.md §13.9)", () => {
@@ -306,13 +309,13 @@ describe("board sockets: the jumper rule and the half-cell slip on the Nucleo's 
   })
 
   it("junctions.md 33, the approved picture (socket-order-shots.mts, order-1-d45-first): with R1 on row 19, D45 runs over RESET's socket and turns onto R4's row right after the pin names", () => {
-    expect.soft(cells(routeBetween(nucleoScene(false), pin("U1", "CN8-6"), pin("R4", "2"))), "(6, 19) → (3, 19) → (3, 20) → (−8, 20)").toEqual(cells(pointsOf(STRAIGHT_D45())))
+    expect.soft(cells(routeBetween(nucleoScene(false), pin("U1", "CN8-6"), pin("R4", "2"))), `(6, 19) → (${pastCN8()}, 19) → (${pastCN8()}, 20) → (−8, 20)`).toEqual(cells(pointsOf(STRAIGHT_D45())))
   })
 
   it("junctions.md 34: RESET wired, D45 takes the half-cell slip — straight out between RESET and +3V3 half a cell off the grid, back on a whole row right after the pin names (design.md §13.5, mockups/row-taken-options.png B, boards/row-taken-half.png)", () => {
     const doc = nucleoScene(true)
     const route = routeBetween(doc, pin("U1", "CN8-6"), pin("R4", "2"))
-    expect.soft(cells(route), "(6, 19) → (6, 19.5) → (3, 19.5) → (3, 20) → (−8, 20)").toEqual(cells(pointsOf(SLIPPED_D45())))
+    expect.soft(cells(route), `(6, 19) → (6, 19.5) → (${pastCN8()}, 19.5) → (${pastCN8()}, 20) → (−8, 20)`).toEqual(cells(pointsOf(SLIPPED_D45())))
     expect.soft(route && partition(laid(doc, route)), "two nets").toEqual([
       ["R1:2", "U1:CN8-5"],
       ["R4:2", "U1:CN8-6"],
@@ -490,20 +493,26 @@ function escapes(route: readonly (readonly [number, number])[], pin: readonly [n
   return outward(p1) === 0 && sideways(p1) === 0.5 && isWholeCell(p1) ? null : `not half a cell sideways onto whole cells: ${JSON.stringify(route.slice(0, 2))}`
 }
 
+const onHalfCells = <T>(run: () => T): T => {
+  const pill = getDef("weact-blackpill-f411")!
+  const { board: _whole, ...shifted } = { ...pill, pins: pill.pins.map((p) => ({ ...p, x: p.x + 0.5, y: p.y + 0.5 })) }
+  return withStandIns(new Map([[pill.id, shifted]]), run)
+}
+
 describe("pins off the whole-cell lattice: a half-cell step out of the pin onto whole cells, then whole cells (design.md §4.2: boards keep their half cells; the user's decision on phase 6's question 12)", () => {
-  it("a Black Pill's SWD pin, on a half cell both ways, to a resistor: half a cell out, half a cell across onto the target's row, straight on to its pin", () => {
-    const doc = docOf([board("weact-blackpill-f411"), resistor("T", 24, 6)])
+  it("a Black Pill's SWD pin, on a half cell both ways, to a resistor: half a cell out, half a cell across onto the target's row, straight on to its pin", () => onHalfCells(() => {
+    const doc = docOf([board("weact-blackpill-f411"), resistor("T", 24, 7)])
     const route = routeBetween(doc, pin("U1", "P3-1"), pin("T", "1"))
-    expect.soft(cells(route), "(19.5, 6.5) → (20, 6.5) → (20, 7) → (24, 7)").toEqual([
-      [19.5, 6.5],
-      [20, 6.5],
-      [20, 7],
-      [24, 7],
+    expect.soft(cells(route), "(19.5, 7.5) → (20, 7.5) → (20, 8) → (24, 8)").toEqual([
+      [19.5, 7.5],
+      [20, 7.5],
+      [20, 8],
+      [24, 8],
     ])
     expect.soft(route && partition(laid(doc, route)), "one net").toEqual([["T:1", "U1:P3-1"]])
-  })
+  }))
 
-  it("a half-cell pin to another half-cell pin: each end leaves by its half-cell step onto whole cells, the route between them on whole cells and clean, one net", () => {
+  it("a half-cell pin to another half-cell pin: each end leaves by its half-cell step onto whole cells, the route between them on whole cells and clean, one net", () => onHalfCells(() => {
     const turned = { ...board("weact-blackpill-f411"), id: "U2", rotation: 180 as Rotation, props: { ref: "U2" } }
     const swdAt = (o: PlacedObject) => pointOf(o, "P3-1")
     const u2 = { ...turned, x: c(27.5) - swdAt(turned).x }
@@ -518,7 +527,7 @@ describe("pins off the whole-cell lattice: a half-cell step out of the pin onto 
     expect.soft(middle.length > 0 && middle.every((p) => isWholeCell([p.x / GRID, p.y / GRID])), "every point between the two steps on whole cells").toBe(true)
     expect.soft(middle.length > 1 ? shapeOf(doc, middle).faults : ["no whole-cell route"], "the whole-cell route between them is clean").toEqual([])
     expect.soft(route && partition(laid(doc, route)), "one net").toEqual([["U1:P3-1", "U2:P3-1"]])
-  })
+  }))
 })
 
 describe("the board's escape direction is a cost, not a reserved length (design.md §4.1: «a preferred escape direction, priced, not a mandatory run»)", () => {
@@ -541,23 +550,7 @@ describe("the board's escape direction is a cost, not a reserved length (design.
   })
 })
 
-type Printed = Extract<BodyShape, { type: "text" }>
-
 const outerPins = (def: string, connector: string) => getDef(def)!.pins.filter((p) => p.connector === connector && p.labelAt === p.side)
-
-function columnClearOfNames(def: string, pins: readonly PinDef[]): number {
-  const d = getDef(def)!
-  const growth = printedGrowth(d)
-  const names = d.body.filter((s): s is Printed => isPrintedName(s))
-  const outward = OUT[pins[0].side].x
-  const edges = pins.map((p) => {
-    const name = names.find((s) => Math.abs(s.y - p.y) < 0.5 && (s.x - p.x) * outward > 0 && Math.abs(s.x - p.x) < 2)
-    if (!outward || OUT[p.side].x !== outward || !name) throw new Error(`${def} ${p.id}: no printed name beside it on the header's left or right side`)
-    const box = printedBox(name, growth.get(name) ?? 1)
-    return outward < 0 ? box.x : box.x + box.w
-  })
-  return outward < 0 ? Math.ceil(Math.min(...edges)) - 1 : Math.floor(Math.max(...edges)) + 1
-}
 
 const FAN = [
   { inner: "CN9-2", row: 26 },
@@ -565,46 +558,87 @@ const FAN = [
   { inner: "CN9-16", row: 33 },
   { inner: "CN9-22", row: 36 },
 ]
+const SHORT_NAMED_FAN = [
+  { inner: "CN8-2", over: "CN8-1", row: 17 },
+  { inner: "CN8-8", over: "CN8-7", row: 20 },
+  { inner: "CN8-14", over: "CN8-13", row: 23 },
+]
+
+function fanned(fan: readonly { inner: string; row: number }[]) {
+  let doc = docOf([board("nucleo-f429zi"), ...fan.map((f, i) => resistor(`R${i + 1}`, -3 - 2 * i, f.row - 3, 90))])
+  const got = fan.map((f, i) => {
+    const route = routeBetween(doc, pin("U1", f.inner), pin(`R${i + 1}`, "2"))
+    if (route) doc = laid(doc, route)
+    return cells(route)
+  })
+  return { doc, got }
+}
+
+const fanOn = (column: number, fan: readonly { row: number }[]) =>
+  fan.map((f, i) => [
+    [6, f.row],
+    [column, f.row],
+    [column, f.row + 1],
+    [-2 - 2 * i, f.row + 1],
+  ])
 
 describe("a wire leaving a header turns onto its final row at the first whole column clear of that header side's longest printed name (design.md §13.22, questions 3, 4 and 6; mockups/phase6-questions.png 4 and 6)", () => {
-  it("guard: the names, read from the Nucleo's own art — CN8's longest (RESET, IOREF) and CN9's (D72 … D65, GND) clear at x = 3, where both approved CN8 pictures turn; A0 with A1 and A3 with A4 alone would clear at x = 4, so the fan-out below tells question 4's B from A", () => {
+  it("guard: the names, read from the headers as the field draws them — CN8's longest (NRST, IOREF) clear at x = 2, CN9's at x = 3; NC, 3V3 and GND alone would each clear at x = 3, so CN8's fan-out below tells question 4's B from A", () => {
     const nucleo = getDef("nucleo-f429zi")!
-    const byLabel = (connector: string, ...labels: string[]) => outerPins("nucleo-f429zi", connector).filter((p) => labels.includes(p.label))
-    expect.soft(columnClearOfNames("nucleo-f429zi", outerPins("nucleo-f429zi", "CN8")), "CN8's left side").toBe(3)
-    expect.soft(columnClearOfNames("nucleo-f429zi", outerPins("nucleo-f429zi", "CN9")), "CN9's left side").toBe(3)
-    expect.soft(columnClearOfNames("nucleo-f429zi", byLabel("CN9", "A0", "A1")), "A0 and A1 alone (reading A)").toBe(4)
-    expect.soft(columnClearOfNames("nucleo-f429zi", byLabel("CN9", "A3", "A4")), "A3 and A4 alone (reading A)").toBe(4)
-    expect.soft(FAN.map((f) => nucleo.pins.find((p) => p.id === f.inner)!).map((p) => [p.label, p.x, p.y]), "the fan's four inner pins").toEqual([
+    const byId = (...ids: string[]) => ids.map((id) => nucleo.pins.find((p) => p.id === id)!)
+    expect.soft(pastCN8(), "CN8's left side").toBe(2)
+    expect.soft(pastCN9(), "CN9's left side").toBe(3)
+    for (const f of SHORT_NAMED_FAN) expect.soft(columnClearOfNames("nucleo-f429zi", byId(f.over)), `${f.over} alone (reading A)`).toBe(3)
+    expect.soft(byId(...FAN.map((f) => f.inner)).map((p) => [p.label, p.x, p.y]), "the fan's four inner pins").toEqual([
       ["D51", 6, 26],
       ["D54", 6, 29],
       ["D57", 6, 33],
       ["D60", 6, 36],
     ])
+    expect.soft(byId(...SHORT_NAMED_FAN.flatMap((f) => [f.inner, f.over])).map((p) => [p.x, p.y]), "CN8's inner pins, each behind its short-named one").toEqual(SHORT_NAMED_FAN.flatMap((f) => [[6, f.row], [5, f.row]]))
+  })
+
+  it("on every board, each header side's column is the first one clear of the names the field draws there", () => {
+    const checkedSides: string[] = []
+    for (const def of allDefs().filter((d) => d.board && d.pinsAreSockets)) {
+      const object = board(def.id)
+      const pins = new Map(wirePins([object]).map((p) => [p.key, p]))
+      const sides = new Map<string, PinDef[]>()
+      for (const p of def.pins.filter((q) => q.connector && (q.side === "left" || q.side === "right") && q.labelAt === q.side)) {
+        const name = `${def.id} ${p.connector} ${p.side}`
+        sides.set(name, [...(sides.get(name) ?? []), p])
+      }
+      for (const [name, outer] of sides) {
+        const header = headerOfPin(object, outer[0].id, (o, id) => pins.get(`${o.id}:${id}`))
+        if (!header || header.outerAt !== Math.max(...outer.map((p) => p.x * header.out.x))) continue
+        checkedSides.push(name)
+        expect.soft(header.clearAt * header.out.x + 0, name).toBe(columnClearOfNames(def.id, outer) + 0)
+      }
+    }
+    expect(checkedSides.toSorted()).toEqual([
+      "nucleo-f429zi CN10 right", "nucleo-f429zi CN7 right", "nucleo-f429zi CN8 left", "nucleo-f429zi CN9 left",
+      "olimex-stm32-h405 JTAG right",
+      "open746i-c JMP2 right", "open746i-c P17 left", "open746i-c P18 right", "open746i-c P19 right", "open746i-c P20 left", "open746i-c P21 left",
+      "stm32f4-discovery P1 left", "stm32f4-discovery P2 right",
+    ])
+  })
+
+  it("question 4 on CN8: three wires over the free NC, 3V3 and GND turn past NRST and IOREF, the header's longest names, not each after its own", () => {
+    const { doc, got } = fanned(SHORT_NAMED_FAN)
+    expect.soft(got).toEqual(fanOn(pastCN8(), SHORT_NAMED_FAN))
+    expect.soft(partition(doc), "three nets, no outer socket joined").toEqual(SHORT_NAMED_FAN.map((f, i) => [`R${i + 1}:2`, `U1:${f.inner}`]))
   })
 
   it("question 4, the fan-out: four wires from CN9's inner row — D51, D54, D57, D60, over the free A0, A3, D71, D68 — to four parts a row lower all turn on one column, the first whole column clear of CN9's longest printed name, not each after its own name (the user: B, «every wire of one header bends on one column»)", () => {
-    const parts = FAN.map((f, i) => resistor(`R${i + 1}`, -3 - 2 * i, f.row - 3, 90))
-    const column = columnClearOfNames("nucleo-f429zi", outerPins("nucleo-f429zi", "CN9"))
-    let doc = docOf([board("nucleo-f429zi"), ...parts])
-    const got = FAN.map((f, i) => {
-      const route = routeBetween(doc, pin("U1", f.inner), pin(`R${i + 1}`, "2"))
-      if (route) doc = laid(doc, route)
-      return cells(route)
-    })
-    expect.soft(got, `out over the outer socket, down a row at x = ${column}, along to the part's bottom pin; the parts stand across the inner rows, so no one-corner route exists`).toEqual(
-      FAN.map((f, i) => [
-        [6, f.row],
-        [column, f.row],
-        [column, f.row + 1],
-        [-2 - 2 * i, f.row + 1],
-      ]),
-    )
+    const column = pastCN9()
+    const { doc, got } = fanned(FAN)
+    expect.soft(got, `out over the outer socket, down a row at x = ${column}, along to the part's bottom pin; the parts stand across the inner rows, so no one-corner route exists`).toEqual(fanOn(column, FAN))
     expect.soft(partition(doc), "four nets, no outer socket joined").toEqual(FAN.map((f, i) => [`R${i + 1}:2`, `U1:${f.inner}`]))
   })
 
   it("question 6, the jumper: RESET to A0, both on CN8's and CN9's outer column x = 5, goes out past the names and back — two bends, the upright leg on the first whole column clear of both headers' names — never along the column over +3V3, +5V, GND, GND and VIN (design.md §13.22: «a U, never along the column over the sockets between»)", () => {
     const doc = docOf([board("nucleo-f429zi")])
-    const column = Math.min(columnClearOfNames("nucleo-f429zi", outerPins("nucleo-f429zi", "CN8")), columnClearOfNames("nucleo-f429zi", outerPins("nucleo-f429zi", "CN9")))
+    const column = Math.min(pastCN8(), pastCN9())
     const route = routeBetween(doc, pin("U1", "CN8-5"), pin("U1", "CN9-1"))
     expect.soft(cells(route), `(5, 19) → (${column}, 19) → (${column}, 26) → (5, 26)`).toEqual([
       [5, 19],
@@ -923,9 +957,9 @@ describe("the migration's fallback: the router first, today's half-cell search o
     const { doc } = upgraded(saved)
     const d45 = runsOf(doc.wires, wirePins(doc.objects)).find((r) => r.points.some((p) => p.x === c(6) && p.y === c(19)))
     const got = d45 && cells(d45.points[0].x === c(6) ? d45.points : [...d45.points].reverse())
-    expect.soft(got?.slice(0, 4), `D45 out on the slip, back on a whole row at x = 3: ${JSON.stringify(got)}`).toSatisfy((start: unknown) => {
+    expect.soft(got?.slice(0, 4), `D45 out on the slip, back on a whole row at x = ${pastCN8()}: ${JSON.stringify(got)}`).toSatisfy((start: unknown) => {
       const s = start as number[][] | undefined
-      return !!s && s.length === 4 && s[0][0] === 6 && s[0][1] === 19 && s[1][0] === 6 && Math.abs(s[1][1] - 19) === 0.5 && s[2][0] === 3 && s[2][1] === s[1][1] && s[3][0] === 3 && Math.abs(s[3][1] - 19) === 1
+      return !!s && s.length === 4 && s[0][0] === 6 && s[0][1] === 19 && s[1][0] === 6 && Math.abs(s[1][1] - 19) === 0.5 && s[2][0] === pastCN8() && s[2][1] === s[1][1] && s[3][0] === pastCN8() && Math.abs(s[3][1] - 19) === 1
     })
     expect.soft(partition(doc), "two nets").toEqual([
       ["R1:2", "U1:CN8-5"],
@@ -1048,15 +1082,16 @@ describe("board routing through the editor and a selected run (design.md §4.5, 
 
   it("completion of the same-header jumper offers the U past the printed names", () => {
     const doc = docOf([board("nucleo-f429zi")])
+    const column = Math.min(pastCN8(), pastCN9())
     const after = drawn(doc, at(5, 19), at(5, 26))
-    expect.soft(geometryOf(after.wires), "the U, never along five sockets").toEqual(geometryOf(path(at(5, 19), at(3, 19), at(3, 26), at(5, 26))))
+    expect.soft(geometryOf(after.wires), "the U, never along five sockets").toEqual(geometryOf(path(at(5, 19), at(column, 19), at(column, 26), at(5, 26))))
     expect.soft(partition(after), "only the two requested sockets").toEqual([["U1:CN8-5", "U1:CN9-1"]])
   })
 
   it("a header name column comes from the board art rather than a fixed two-cell distance (§13.22 question 4)", () => {
     const pins = outerPins("open746i-c", "P20").filter((p) => p.side === "left")
     const column = columnClearOfNames("open746i-c", pins)
-    expect.soft(column, "P20’s longest printed name clears at 7, not 8").toBe(7)
+    expect.soft(column, "P20’s longest printed name clears three cells out of its outer row, not two").toBe(pins[0].x - 3)
     const p = pins.find((p) => p.y > 15)!
     const doc = docOf([board("open746i-c"), resistor("T", -4, p.y - 3, 90)])
     expect.soft(cells(routeBetween(doc, pin("U1", p.id), pin("T", "2"))), "the whole header shares its names column").toEqual([[p.x, p.y], [column, p.y], [column, p.y + 1], [-3, p.y + 1]])

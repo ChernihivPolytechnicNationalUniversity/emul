@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "netduino-plus-2",
+  "potentiometer",
+  "serial-terminal"
+ ]
+}

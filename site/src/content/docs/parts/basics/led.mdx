@@ -1,0 +1,101 @@
+---
+title: "LED"
+description: "LED in εmul: how the diode model sets current and forward voltage, how brightness is drawn, and the limits that break it."
+part: led
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="led" />
+
+In εmul the LED is an electrical model, not a lamp that is simply on or off: the current comes from the [diode](part:diode) equation, the brightness drawn follows that current, and too much current or reverse voltage breaks the part.
+
+## Pinout
+
+<Pinout id="led" notes={{
+  A: "Anode, pin 1. Current flows into it when the LED is lit.",
+  K: "Cathode, pin 2, the side drawn with the bar. Turned the wrong way round the LED blocks and stays dark.",
+}} />
+
+## How it works
+
+A light-emitting diode is a diode whose junction gives off light when current flows from anode to cathode. Like any diode it hardly conducts until the voltage across it reaches its forward voltage $V_F$; past that point a small rise in voltage brings a large rise in current. That is why an LED is never wired straight across a supply: something else, usually a [resistor](part:resistor), has to set the current. The light it gives grows with the current, and the colour of the die decides $V_F$.
+
+To pick the series resistor for a supply $V_S$ and a target current $I_F$:
+
+$$
+R = \frac{V_S - V_F}{I_F}
+$$
+
+## In the simulator
+
+The LED is a Shockley diode with emission coefficient $n = 1.8$ and thermal voltage $V_T = 25.852\ \text{mV}$:
+
+$$
+I = I_S\left(e^{\frac{V}{n V_T}} - 1\right)
+$$
+
+$I_S$ is chosen so that the diode carries exactly 10 mA at the forward voltage of its colour. The colour is the value you pick in the inspector:
+
+| Colour | $V_F$ at 10 mA | Reverse rating |
+| --- | --- | --- |
+| red | 1.9 V | 15 V |
+| yellow | 2.0 V | 15 V |
+| green | 2.1 V | 15 V |
+| blue | 3.0 V | 5 V |
+| white | 3.0 V | 5 V |
+
+Every doubling of the current adds $n V_T \ln 2$, about 32 mV, to the voltage, so a red LED at 20 mA drops 1.93 V. The model has no series resistance and no temperature dependence: $V_F$ stays the same however warm the part runs.
+
+- **Brightness.** εmul draws the light from the current, relative to the light the same LED gives at 20 mA. The current is first passed through a model of the eye, a chain of nine low-pass stages of 4.94 ms each, so a fast PWM signal or AC reads as a steady glow. Red, yellow and green (below 2.4 V) use the AlGaInP curve of the OSRAM LS Q976; blue and white use the InGaN curve of the OSRAM LB Q39G. The brightness is the square root of the relative light, so a quarter of the light looks half as bright.
+- **When it counts as on.** The LED is shown lit from about 44 µA for red, yellow and green, and from about 15 µA for blue and white.
+- **Current limit.** *Max current* is 30 mA unless you change it. Above it the part heats with a 35 ms time constant and fails open once the heat passes its rating: at twice the rating that takes about 24 ms. Twenty times the rating breaks it at once.
+- **Reverse limit.** A reverse voltage above the rating in the table breaks the LED at once, and it fails open.
+- **Readings.** Select the LED while the circuit runs to read its current and $V_F$.
+
+### Model and datasheets
+
+| Source | $V_F$, typical | $I_F$ max, DC | $V_R$ max |
+| --- | --- | --- | --- |
+| εmul, red | 1.93 V at 20 mA | 30 mA | 15 V |
+| εmul, blue | 2.97 V at 5 mA | 30 mA | 5 V |
+| Kingbright APT1608SURCK, red | 1.95 V at 20 mA (max 2.5 V) | 30 mA | 5 V |
+| OSRAM LS Q976, red | 2.00 V at 20 mA (max 2.50 V) | 25 mA | 12 V |
+| Vishay TLHR540., red | 2 V at 20 mA (max 3 V) | 30 mA, $T_{amb}$ to 65 °C | 6 V |
+| OSRAM LB Q39G, blue | 2.85 V at 5 mA (2.60–3.10 V) | 15 mA | 5 V |
+
+Where they disagree:
+
+- **Reverse voltage of red, yellow and green.** εmul lets them take 15 V in reverse. The absolute maximum ratings of the red parts listed are 5 V, 6 V and 12 V. Vishay gives 15 V only as the *typical* reverse voltage at 10 µA of leakage, with a minimum of 6 V. The OSRAM datasheets also say that any continuous reverse bias should be avoided. A red LED in εmul therefore survives reverse voltages that would be out of rating for a real one: keep reverse voltage off the LED in your own designs.
+- **Current of blue.** The default 30 mA limit is twice the 15 mA of the LB Q39G. For a blue LED of that kind, set *Max current* to 15 mA.
+- **Temperature.** The datasheets give $V_F$ falling with temperature (about 2 mV per kelvin for the Kingbright and LS Q976); εmul keeps $V_F$ fixed.
+- The LS Q976 and LB Q39G datasheets are marked discontinued; they are used here for their curves of light against current.
+
+## Examples
+
+<Example id="led-series-resistor" title="One resistor sets the current">
+A 5 V source drives a red LED through a 150 Ω resistor. Follow the loop: the LED takes about 1.93 V, the resistor takes the remaining 3.06 V, and the same current flows through both. Ohm's law on the resistor gives that current, about 20.4 mA; the extra 0.5 Ω in the sum is the source's own internal resistance. The card of LED1 shows the current and $V_F$. The LED glows at full strength and works at 68 % of its 30 mA rating. Try 47 Ω instead: the current jumps to about 63 mA, more than twice the rating, and εmul breaks the LED within about 23 ms. The resistor is what keeps it alive.
+
+$$
+I = \frac{5\ \text{V} - 1.93\ \text{V}}{150\ \Omega + 0.5\ \Omega} \approx 20.4\ \text{mA}
+$$
+</Example>
+
+<Example id="led-colours" title="Same resistor, three colours">
+Three LEDs, red, green and blue, each with its own 150 Ω resistor, hang from the same 5 V. Look at what changes from row to row: only the colour. Red drops 1.93 V and carries 20.3 mA, green drops 2.13 V and carries 19.0 mA, blue drops 3.01 V and carries only 13.1 mA. A higher forward voltage leaves less voltage across the resistor, so less current flows, and the blue LED is drawn a little paler than the other two. To give each colour the current you want, compute the resistor from its own $V_F$. For example, 10 mA in the blue one needs about 200 Ω, because at 10 mA the model's drop is exactly 3.0 V.
+
+$$
+R = \frac{5\ \text{V} - 3.0\ \text{V}}{10\ \text{mA}} = 200\ \Omega
+$$
+</Example>
+
+<Example id="led-pwm" title="Dimming with PWM">
+Both LEDs are red and both have 150 Ω, but the lower one is fed by a [pulse source](part:pulse-source): 5 V for a tenth of each 1 ms period, 0 V for the rest. While the pulse is high the LED carries the same 20.3 mA as the upper one; while it is low it carries nothing. At 1 kHz the switching is far too fast to see, so εmul's eye model averages it: the LED is seen at about 2 mA, which gives about a tenth of the light and, after the square root, about a third of the brightness. Compare the two LEDs on the screenshot: the lower one is clearly paler, though not ten times dimmer. Brightness follows the average current, which is the duty cycle times the peak, and that is how a microcontroller dims an LED without changing the resistor.
+
+$$
+\bar{I} = D \cdot I_{\text{peak}} = 0.10 \cdot 20.3\ \text{mA} \approx 2.0\ \text{mA}
+$$
+</Example>

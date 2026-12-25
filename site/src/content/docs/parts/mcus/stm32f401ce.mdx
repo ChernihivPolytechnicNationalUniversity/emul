@@ -1,0 +1,108 @@
+---
+title: "STM32F401CE"
+description: "Read a voltage on PA0 with the STM32F401CE's 12-bit ADC. Try a single LED threshold, then use two thresholds to keep the light steady."
+part: stm32f401ce
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f401ce" />
+
+The STM32F401CE is a Cortex-M4F microcontroller with 512 KB of flash, 96 KB of SRAM and a 12-bit analog-to-digital converter (ADC). Feed a voltage into PA0 and the program can use the result to decide when to light an [LED](part:led). With two thresholds, the same voltage can leave the LED either on or off.
+
+## Pinout
+
+<Pinout id="stm32f401ce" notes={{
+  VDD: "Digital supply. One symbol pin covers package pins 24, 36 and 48.",
+  VDDA: "Analog supply and positive ADC reference on the physical chip.",
+  VBAT: "Backup supply. Both examples connect it to VDD.",
+  VSS: "Digital ground. One symbol pin covers package pins 23, 35 and 47.",
+  VSSA: "Analog ground and negative ADC reference on the physical chip.",
+  NRST: "Pull low to reset. The internal pull-up holds it high when left open.",
+  BOOT0: "Tie low to boot from flash.",
+  PA0: "ADC1 channel 0. Both circuits measure this voltage.",
+  PA1: "ADC1 channel 1.",
+  PA2: "ADC1 channel 2.",
+  PA3: "ADC1 channel 3.",
+  PA4: "ADC1 channel 4.",
+  PA5: "ADC1 channel 5.",
+  PA6: "ADC1 channel 6.",
+  PA7: "ADC1 channel 7.",
+  PA8: "TIM1 channel 1 or clock output MCO1.",
+  PA9: "USART1 transmit or TIM1 channel 2.",
+  PA10: "USART1 receive or TIM1 channel 3.",
+  PA11: "USART6 transmit or TIM1 channel 4.",
+  PA12: "USART6 receive or TIM1 external trigger input.",
+  PA13: "Serial wire debug data (SWDIO) on the physical chip.",
+  PA14: "Serial wire debug clock (SWCLK) on the physical chip.",
+  PA15: "TIM2 channel 1 or SPI1 chip select.",
+  PB0: "ADC1 channel 8.",
+  PB1: "ADC1 channel 9.",
+  PB2: "BOOT1 input on the physical chip. Used for boot selection when BOOT0 is high.",
+  PB3: "SPI1 clock or TIM2 channel 2.",
+  PB4: "SPI1 MISO or TIM3 channel 1.",
+  PB5: "SPI1 MOSI or TIM3 channel 2.",
+  PB6: "Push-pull output. A high level lights the LED.",
+  PB7: "I²C1 data or TIM4 channel 2.",
+  PB8: "I²C1 clock or TIM4 channel 3.",
+  PB9: "I²C1 data or TIM4 channel 4.",
+  PB10: "I²C2 clock or TIM2 channel 3.",
+  PB12: "SPI2 chip select.",
+  PB13: "SPI2 clock.",
+  PB14: "SPI2 MISO.",
+  PB15: "SPI2 MOSI.",
+  PC13: "Backup domain GPIO. Do not use it to source current.",
+  PC14: "Low-speed clock input OSC32_IN. Do not use this pin to source current.",
+  PC15: "Low-speed clock output OSC32_OUT. Do not use this pin to source current.",
+  PH0: "External high-speed clock input OSC_IN.",
+  PH1: "External high-speed crystal connection OSC_OUT.",
+}} />
+
+## How it works
+
+An ADC compares an input voltage with a reference. A 12-bit conversion gives one of 4096 codes, from 0 at the lower reference to 4095 at full scale. With a 3.3 V reference, a code near 2048 means the input is close to 1.65 V.
+
+The program puts PA0 in analog mode, selects channel 0 on ADC1 and sets the sampling time to 480 ADC clock cycles. Once per millisecond it starts a conversion with `SWSTART`, waits for the end-of-conversion flag `EOC` and reads `ADC1->DR`. The code in that register is a number the program can compare directly with a threshold.
+
+## In the simulator
+
+Wire VDD, VDDA and VBAT to the 3.3 V [supply rail](part:supply). Connect VSS, VSSA and BOOT0 to [ground](part:ground) and leave NRST open. Both programs run on the 16 MHz internal clock. Each drives PB6 high to light LED1 through a 470 Ω [resistor](part:resistor).
+
+For an input between ground and VDD, εmul rounds the result to the nearest whole code. Use the reading on [voltmeter](part:voltmeter) PV1 to estimate the code at PA0.
+
+$$
+N = \operatorname{round}\left(4095 \cdot \frac{V_{\mathrm{PA0}}}{V_{\mathrm{DD}}}\right)
+$$
+
+### Model and datasheet
+
+The ADC uses VDDA as its reference. On the UFQFPN48 package VDDA and VSSA are also the reference pins, as shown in [DS10086, Table 8](https://www.st.com/resource/en/datasheet/stm32f401re.pdf#page=39). Connect both supplies: with VDDA open the chip stays in reset. The symbol groups the repeated supply pins and omits `VCAP_1` at pin 22. Use the datasheet's power supply circuit for hardware.
+
+## Examples
+
+<Example id="stm32f401ce-level" title="Move the wiper across a single threshold">
+The 10 kΩ [potentiometer](part:potentiometer) RV1 has pin 1 at 3.3 V and pin 2 at ground. The wiper feeds PA0. Select RV1 and change *Wiper position* in the inspector. The position counts from pin 1, so increasing it lowers the voltage. Watch PV1 as you move the slider. The arrow on the symbol stays in the middle.
+
+| Position | PV1 | ADC code | LED1 |
+| --- | --- | --- | --- |
+| 0.30 | 2.310 V | 2866 | On |
+| 0.70 | 0.990 V | 1228 | Off |
+
+The program lights LED1 for codes of 2048 or more. Return the slider to 0.30, select DD1 and open *Code…*. Change `THRESHOLD` from `2048u` to `3072u`, choose *Compile* and run again. PV1 still reads 2.310 V. The new threshold exceeds 2866, so LED1 stays dark.
+</Example>
+
+<Example id="stm32f401ce-hysteresis" title="Two thresholds give the output a memory">
+Four equal 10 kΩ resistors divide the supply in half at PA0. PV1 draws a small current, bringing the midpoint down to 1.648 V. The program starts with LED1 on. Press one [pushbutton](part:pushbutton) at a time. SW2 bypasses R3 to lower the voltage, and SW1 bypasses R2 to raise it.
+
+| Action | PV1 | ADC code, about | LED1 |
+| --- | --- | --- | --- |
+| Hold SW2 | 1.099 V | 1364 | Off |
+| Release SW2 | 1.648 V | 2045 | Off |
+| Hold SW1 | 2.199 V | 2728 | On |
+| Release SW1 | 1.648 V | 2045 | On |
+
+Compare the two release readings. The program clears `lit` at 1638 or below and sets it at 2457 or above. Between those limits it keeps the previous value. This is *hysteresis*. Small changes around 1.65 V can no longer make the LED flicker.
+</Example>

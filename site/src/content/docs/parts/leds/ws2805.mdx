@@ -1,0 +1,61 @@
+---
+title: "WS2805"
+description: "Drive two white channels independently with the WS2805 in εmul. Decode a 40-bit word from a Black Pill and trace the current through each external LED."
+part: ws2805
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2805" />
+
+The WS2805 drives five external [LEDs](part:led) from one data line. Alongside red, green and blue, it has two independent white channels. Connect a cool white LED to one and a warm white LED to the other to adjust their mix.
+
+## Pinout
+
+<Pinout id="ws2805" notes={{
+  DIN: "Pin 9. Main data input from the board or the previous driver's DOUT.",
+  BIN: "Pin 8. Backup data input. Connect to GND on the first driver and to the previous DIN on later ones.",
+  OUTR: "Pin 1. Current sink for the red LED's cathode.",
+  OUTG: "Pin 2. Current sink for the green LED's cathode.",
+  OUTB: "Pin 3. Current sink for the blue LED's cathode.",
+  OUTW1: "Pin 4. Connect the first white LED's cathode here. Byte 4 sets its brightness.",
+  OUTW2: "Pin 5. Connect the second white LED's cathode here. Byte 5 sets its brightness.",
+  DOUT: "Pin 7. Data output to the next driver's DIN. Leave open on the last driver.",
+  VDD: "Pin 10. Logic supply. For a 5 V circuit, feed this pin through 150 Ω.",
+  GND: "Pin 6. Common return for the driver, LEDs and data. Connect to the board's G pin.",
+}} />
+
+## How it works
+
+Connect the LED anodes to the positive rail. When an output turns on, current flows through its LED into the output pin and returns through GND. Each output regulates its own current, typically 16 mA while on. The driver adjusts brightness by varying the fraction of each 4 kHz pulse-width modulation (PWM) cycle that the output stays on.
+
+Send one **40-bit word** per driver in the order **R, G, B, W1, W2**, eight bits each, most significant bit first. Each driver keeps the first 40 bits it receives and forwards the rest through DOUT. Even if you use only W1, include the final W2 byte.
+
+Each bit lasts at least 1.25 µs. Keep DIN high for 220–380 ns for a zero or 580–1000 ns for a one, then low for 580–1000 ns in either case. After the last bit, hold DIN low for more than 280 µs. The drivers then apply their new settings together.
+
+## In the simulator
+
+Select the WS2805 and open *LEDs*. The inspector labels W1 as `W` and W2 as `W2`. Check *Frames* for `last 40 bits`. If the driver receives only four bytes, εmul keeps the previous settings for all five channels.
+
+*Supply* shows the controller's 600 µA. Select each LED to measure its branch current. The model uses 16 mA at full drive. [Worldsemi's V1.6 datasheet, page 3](https://www.world-semi.com/downloads/datasheets/en/ws2805-1.6.pdf#page=3) gives a range of 14.5–17.5 mA at 5 V.
+
+Compare *Input* with the minimum high level $V_{\mathrm{IH}} = 0.55 V_{\mathrm{DD}}$. The model uses a fixed 6.5 V damage limit for DIN. The datasheet sets the upper limit at $V_{\mathrm{DD}} + 0.7\ \mathrm{V}$, only 5.7 V at a 5 V logic supply.
+
+εmul checks the high and low times separately. A zero with 312.5 ns high and 625 ns low passes both checks, but its 937.5 ns total falls short of the 1.25 µs minimum on page 4. The examples give a zero 937.5 ns **low** after the same high pulse.
+
+## Examples
+
+<Example id="ws2805-w1" title="Why does the blue LED light with B set to zero?">
+Use blue and yellow LEDs to tell the two white channels apart. Connect A8 on the [WeAct Black Pill F411](part:weact-blackpill-f411) to DIN and G to both GND and BIN. The 5V pin feeds both anodes directly and VDD through a 150 Ω [resistor](part:resistor). For hardware, [Worldsemi's 5 V circuit](https://www.world-semi.com/downloads/datasheets/en/ws2805-1.6.pdf#page=5) also includes a 1 µF [capacitor](part:capacitor) from VDD to GND.
+
+Select U2. With VDD at 4.70 V, the 3.30 V high on DIN clears the 2.58 V threshold. A8 sends `00 00 00 ff 00`. Follow the upper LED's cathode to OUTW1. The fourth byte turns that output fully on, so blue LED1 carries 16 mA even though OUTB is unused. The last byte keeps yellow LED2 off.
+</Example>
+
+<Example id="ws2805-w2" title="Turn on W2 without changing W1">
+Keep the wiring and change only the last byte to send `00 00 00 ff ff`. Predict what happens to the current in LED1 when LED2 lights. Does the pair share 16 mA?
+
+Select each LED in turn. LED1 still carries 16 mA and LED2 now carries another 16 mA. Trace the two paths back to the junction below the 5V pin. Both bypass R1, which feeds only the controller. The two LED branches now draw 32 mA together, while *Supply* on U2 still reads 600 µA.
+</Example>

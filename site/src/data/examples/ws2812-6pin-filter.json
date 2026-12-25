@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "arduino-nano",
+  "capacitor",
+  "ground",
+  "resistor",
+  "ws2812-6pin"
+ ]
+}

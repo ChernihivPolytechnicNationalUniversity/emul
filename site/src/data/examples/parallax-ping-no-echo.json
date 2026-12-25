@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "logic-analyser-8ch",
+  "parallax-ping",
+  "pulse-source",
+  "resistor"
+ ]
+}

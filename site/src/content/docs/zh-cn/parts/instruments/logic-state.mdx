@@ -1,0 +1,58 @@
+---
+title: "逻辑电平"
+description: "在 εmul 中点击 LS1 切换高低电平，测量带负载时的输出电压，再用两个 LED 观察同一个引脚怎样输出和吸收电流。"
+part: logic-state
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="logic-state" />
+
+想知道数字输入端分别接高电平和低电平时，电路会有什么反应？把逻辑电平源 LS1 接到输入端，点击方框里的数字就能改变电平。下次点击前，LS1 会保持当前状态，方便你逐项读数。
+
+## 引脚
+
+<Pinout id="logic-state" notes={{
+  OUT: "右侧没有标注名称的输出引脚。接到要驱动的输入端或负载。",
+}} />
+
+## 工作原理
+
+LS1 内部有两条通路可选。选 **1** 时，OUT 接到内部电源。如果把负载接在 OUT 和[地](part:ground)之间，电流就会从引脚流出，经过负载流向地。这叫**拉电流**。
+
+选 **0** 时，OUT 接地。如果把负载接在正[电源轨](part:supply)与 OUT 之间，电流就会从电源轨经过负载流入 OUT，再经引脚内部的通路流向地。这叫**灌电流**。
+
+两条通路都有电阻。高电平时，流出的电流越大，引脚电压就比内部电源电压低得越多。低电平时，流入的电流会使引脚电压高于零。方框里的数字表示选中了哪条通路。要知道负载两端的实际电压，可以用[电压表](part:voltmeter)测量。
+
+## 在仿真器中
+
+LS1 内部已经接到电路的公共地。两条通路的电阻各为 **25 Ω**。每次点击只改变一次连接，没有触点抖动。
+
+点击方框上方的 **LS1** 标号，打开检查器。在 *Properties* 中，*High level* 设置内部电源电压，默认为 3.3 V。*Max output current* 默认为 100 mA。
+
+**电流额定值。** εmul 检查流过内部电源的电流。选 1 时，持续过载会使 LS1 损坏，输出端开路。选 0 时，流入 OUT 的电流经另一条 25 Ω 通路流向地，绕过了这项检查。例如，选 1 时，在 OUT 和地之间接入 5 Ω 负载，约有 110 mA 从引脚流出，LS1 因过载而损坏。选 0 时，把同样的负载接在 +3V3 与 OUT 之间，约有 110 mA 流入引脚，LS1 仍能工作。这是模型的局限。使用实际器件时，要分别查明两个方向的额定电流。
+
+## 示例
+
+<Example id="logic-state-toggle" title="点击一次，测出高低两个电平">
+把电压表 PV1 的正端（+）接到 OUT，负端（−）接地。点击 *Run*。LS1 显示 0 时，PV1 的读数为 **0 V**。点击 0，方框变成图中的橙色，数字变为 1。PV1 现在显示 **3.300 V**。电压表的输入电阻为 10 MΩ，流过它的电流只有约 330 nA。这点电流在内部 25 Ω 电阻上产生的压降很小，所以 OUT 的电压几乎等于内部电源的 3.3 V。再点击 1，读数就回到 0 V。
+</Example>
+
+<Example id="logic-state-loading" title="同样是 1，为什么电压只剩一半？">
+保留 PV1 的接线，在 OUT 和地之间接一个[电阻](part:resistor) R1，与 PV1 并联。将 *Resistance* 设为 25 Ω，让 LS1 显示 1。此时电压表显示 **1.650 V**。点击 LS1 标号，打开 *Readings*。对比两处电压，*Source 1* 下显示 3.30 V，*Pin voltages* 下的 OUT 只有 1.65 V。
+
+另外的 1.65 V 降在哪里？R1 与 LS1 内部的 25 Ω 电阻组成分压器。流过两者的电流都约为 66 mA，阻值也相等，所以两者各分到一半电压。
+
+$$
+I \approx \frac{3.3\ \text{V}}{25\ \Omega + 25\ \Omega} = 66\ \text{mA}
+$$
+</Example>
+
+<Example id="logic-state-source-sink" title="输出低电平时，哪个 LED 会亮？">
+新建一个电路。把 OUT 接到[电流表](part:ammeter) PA1 的正端（+）。选用两个红色 [LED](part:led)。将 LED1 的阳极（A）和 LED2 的阴极（K）一起接到 PA1 的负端（−）。把 LED1 的 K 经 R1 接地，把 LED2 的 A 经 R2 接到 +3V3 电源轨。两个电阻均设为 220 Ω。
+
+选 **0** 时，沿上方支路看，电流从 +3V3 经 R2 和 LED2 流入 PA1 的负端，最后流入 LS1。因此 LED2 点亮，PA1 显示 **−5.817 mA**。点击 0，数字变为 **1**。此时电流从 LS1 流出，进入 PA1 的正端，再经 LED1 和 R1 流向地。现在只有 LED1 亮，PA1 显示 **5.817 mA**。
+</Example>

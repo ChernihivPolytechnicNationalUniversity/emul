@@ -3,7 +3,7 @@ import { DOCS } from "../datasheets/docs"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
 import { boardArt, controls } from "./nucleo-l476rg-art"
-import type { ComponentDef, ModelElement, PinDef } from "../types"
+import type { ComponentDef, ModelElement, PinDef, PlacedBoard } from "../types"
 import { usbPort } from "../usb-connectors"
 import { LED_COLORS } from "./basic"
 
@@ -95,7 +95,7 @@ const peripheralTest = "tests/firmware/stm32l476.test.ts"
 export const nucleoL476rg: ComponentDef = {
   id: "nucleo-l476rg", name: "Nucleo-L476RG", description: "STM32L476RG",
   keywords: ["STM32", "STM32L4", "STM32L476RG", "STM32L476RGT6", "Nucleo-64", "MB1136", "Cortex-M4", "ST-LINK"],
-  board: { vendor: "STMicroelectronics", mcu: "STM32L476RG", mhz: 80, volts: 3.3, tags: ["ST-LINK", "ADC + DMA"], photo: "nucleo-l476rg.png", core: "Cortex-M4F", memory: "1 MB / 128 KB", onBoard: ["LD2 LED", "USER button", "ST-LINK"], alias: "Nucleo-64", printed: "MB1136" },
+  board: { vendor: "STMicroelectronics", mcu: "STM32L476RG", mhz: 80, volts: 3.3, tags: ["ST-LINK", "ADC + DMA"], photo: "nucleo-l476rg.png", core: "Cortex-M4F", memory: "1 MB / 128 KB", onBoard: ["LD2 LED", "USER button", "ST-LINK"], alias: "Nucleo-64", printed: "MB1136" } as PlacedBoard,
   category: "boards", icon: BoardIcon, prefix: "U", width: 32, height: 39,
   body: art.shapes().concat(port.body), pins, model, pinsAreSockets: true, hideIdle: true,
   parts: [

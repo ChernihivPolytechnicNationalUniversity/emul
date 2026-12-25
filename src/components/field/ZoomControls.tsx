@@ -31,10 +31,12 @@ export function ZoomControls({
         {Math.round(scale * 100)}%
       </Badge>
       {/* A phone zooms with a pinch: the steps would only crowd the run controls, so the view reset stands alone. */}
-      <Button variant="outline" size="icon" className="md:hidden" onClick={onReset} aria-label="Reset view">
-        <MaximizeIcon />
-      </Button>
-      <ButtonGroup className="max-md:hidden">
+      <div className="rounded-lg bg-background md:hidden">
+        <Button variant="outline" size="icon" onClick={onReset} aria-label="Reset view">
+          <MaximizeIcon />
+        </Button>
+      </div>
+      <ButtonGroup className="rounded-lg bg-background max-md:hidden">
         <Tooltip>
           <TooltipTrigger render={<Button variant="outline" size="icon" onClick={onZoomOut} />}>
             <MinusIcon />

@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "jsn-sr04t",
+  "logic-analyser-8ch",
+  "pulse-source"
+ ]
+}

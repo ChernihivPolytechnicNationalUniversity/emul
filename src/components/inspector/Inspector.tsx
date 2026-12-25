@@ -1,4 +1,7 @@
 import type { EepromSnapshot } from "@/sim/digital"
+import { docsLink } from "@/lib/docs-link"
+import { isPaletteCategory } from "@/schematic/categories"
+import { track } from "@/lib/analytics"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { PartTab } from "@/components/parts/PartTab"
 import { flipFavourite, useQuickLists } from "@/components/palette/recents"
@@ -8,7 +11,7 @@ import { BUZZER_KINDS, buzzerOfDef, type BuzzerSnapshot } from "@/sim/buzzer"
 import { productById } from "@/sim/addressable/products"
 import type { ClockStatus, PowerStatus } from "@/mcu/stm32f429"
 import * as React from "react"
-import { ChevronDownIcon, CodeIcon, CpuIcon, FlameIcon, FlipHorizontal2Icon, FlipVertical2Icon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon, UploadIcon, XIcon, StarIcon } from "lucide-react"
+import { ChevronDownIcon, CodeIcon, CpuIcon, FlameIcon, FlipHorizontal2Icon, FlipVertical2Icon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TriangleAlertIcon, UploadIcon, XIcon, StarIcon, BookOpenIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { KEYMAP, labelFor } from "@/lib/keymap"
 import { chipById } from "@/mcu/chip"
@@ -52,6 +55,7 @@ import { Ds18b20Panel } from "./Ds18b20Panel"
 import { HcSr04Panel } from "./HcSr04Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
+import { AddressField } from "./AddressField"
 
 /** "PLL ← HSE 8 MHz clock", "HSI": the system clock source and what feeds the oscillator it hangs on. */
 function clockLabel(c: ClockStatus): string {
@@ -170,6 +174,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
         {open && def && maker(def) && <CardDescription className="col-span-2 -mt-1 text-xs">{maker(def)}</CardDescription>}
         <CardAction className="row-span-1">
           <ButtonGroup>
+            {def && isPaletteCategory(def.category) && (
+              <Button variant="ghost" size="icon-sm" nativeButton={false} aria-label="Pinout & examples" title="Pinout & examples" render={<a href={docsLink(def)} target="_blank" rel="noopener" onClick={() => track("docs-click", { place: "inspector", part: def.id })} />}>
+                <BookOpenIcon />
+              </Button>
+            )}
             {def && <PinStar defId={def.id} name={def.name} />}
             <Button variant="ghost" size="icon-sm" onClick={() => sections.setOpen("panel", !open)} aria-label={open ? "Collapse the inspector" : "Expand the inspector"} aria-expanded={open}>
               <ChevronDownIcon className={cn("transition-transform duration-200 ease-out motion-reduce:transition-none", open && "rotate-180")} />
@@ -271,6 +280,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
                   onChange={(v) => onChange(object.id, { [f.key]: v })}
                 />
               ))}
+              <AddressField def={def} object={object} />
               <Field data-slot="orientation">
                 <FieldLabel>Orientation</FieldLabel>
                 <FieldDescription className="tabular-nums">{`Rotated ${object.rotation ?? 0}°${object.mirror ? " · mirrored" : ""}`}</FieldDescription>
@@ -702,7 +712,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
             {data ? "Replace" : "Load…"}
           </Button>
           {data && (
-            <Button variant="outline" size="icon-xs" aria-label="Remove firmware" onClick={() => onChange(object.id, { firmware: "", firmwareData: "", firmwareBuild: "" })}>
+            <Button variant="outline" size="icon-xs" aria-label="Remove firmware" onClick={() => onChange(object.id, { firmware: "", firmwareData: "", firmwareBuild: "", firmwareDebug: "" })}>
               <XIcon />
             </Button>
           )}
@@ -791,6 +801,15 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
             {status.labels?.noClock
               ? `The core does not run: ${status.labels.noClock}.`
               : "The program is waiting for an oscillator that cannot start — wire a crystal across OSC_IN/OSC_OUT (an oscillator module into OSC_IN for bypass mode), or it times out into its error handler."}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {status?.analogSupply ? (
+        <Alert variant="destructive" data-slot="analog-supply-alert">
+          <TriangleAlertIcon />
+          <AlertTitle>No analog supply</AlertTitle>
+          <AlertDescription>
+            {status.analogSupply}. It feeds the reset circuit, the internal oscillators, the PLL and the ADC, so the chip stays in reset. Connect VDDA to VDD.
           </AlertDescription>
         </Alert>
       ) : null}

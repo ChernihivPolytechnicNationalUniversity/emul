@@ -1,0 +1,53 @@
+---
+title: "DC source"
+description: "Measure the voltage lost inside a DC source, add a second load and use two supplies to make positive and negative voltages in εmul."
+part: dc-source
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="dc-source" />
+
+A DC source lets you set the voltage between two terminals. Set it to 5 V and measure across them with a [voltmeter](part:voltmeter). Connect a load and watch the reading fall. The difference tells you how much voltage the source loses internally as it delivers current.
+
+## Pinout
+
+<Pinout id="dc-source" notes={{
+  "+": "Higher potential for a positive setting. Conventional current leaves here when the source delivers power.",
+  "−": "Reference for the voltage setting. Connect it to the point you want to measure from.",
+}} />
+
+## How it works
+
+Imagine an ideal source of voltage $E$ in series with a small [resistor](part:resistor) $r$. The current $I$ that flows through the load also flows through $r$. Each ampere costs the load $r$ volts. With a single load of resistance $R$, the current and terminal voltage are
+
+$$
+I = \frac{E}{R+r}, \qquad V_{\text{out}} = E - Ir.
+$$
+
+A larger load resistance draws less current. Disconnect the load and the terminal voltage returns to $E$. A meter draws a tiny current of its own, so this measurement only approximates an open circuit.
+
+## In the simulator
+
+- **Voltage** sets $E$. The symbol shows this setting even when the terminal voltage changes. The default is 5 V.
+- **Internal resistance** starts at 0.5 Ω. Increase it to make the voltage drop easier to measure. The resistance stays fixed. For a source that changes as it discharges, use a [battery](part:battery).
+- **Max current** sets the current rating, initially 3 A. The load can draw more than this. A sustained overload heats the simulated source until it fails open. A large surge can cause immediate failure.
+
+Both terminals are available on the drawing. You choose the [ground](part:ground) connection. A [power rail](part:supply) already has its return connected to ground internally.
+
+## Examples
+
+<Example id="dc-source-sag" title="Where did the missing 0.238 V go?">
+Set G1 to 5 V with 5 Ω internal resistance and a 75 mA rating. Connect the [ammeter](part:ammeter) PA1 in series with the 100 Ω load R1, rated at 0.5 W. Wire PV1 directly across G1 so it measures everything available outside the source. PA1 reads **47.614 mA**. Multiply by 5 Ω to find the internal drop of about 0.238 V. Subtract that from 5 V and you get the **4.762 V** on PV1. Try changing only the internal resistance back to 0.5 Ω. Which way should each reading move?
+</Example>
+
+<Example id="dc-source-overload" title="Why does a second load turn both loads off?">
+Set the internal resistance back to 5 Ω and add another 100 Ω, 0.5 W resistor in parallel with R1. The two branches together present 50 Ω. The current initially rises to about **90.9 mA**, including the effect of the 5 Ω inside G1 and 0.01 Ω inside PA1. The 75 mA rating allows only a brief overload. About 40 ms after startup G1 fails. The flame on G1 explains why both instruments now read zero. To keep both branches powered in this simulation, start again with the rating set to 150 mA.
+</Example>
+
+<Example id="dc-source-midpoint" title="Make a negative voltage with two positive settings">
+Connect the − terminal of the 3 V source G1 to the + terminal of the 2 V source G2. Ground that junction. The negative leads of PV1 and PV2 share this reference. PV1 reads **+3 V** at the top. To reach the bottom from ground you go from + to − through G2, so PV2 reads **−2 V**. PV3 spans both sources. It subtracts the bottom potential from the top and reads **5 V**. Moving the ground connection changes the two potentials while their difference stays the same.
+</Example>

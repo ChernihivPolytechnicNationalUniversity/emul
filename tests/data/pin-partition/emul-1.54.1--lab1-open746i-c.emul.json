@@ -1,0 +1,7 @@
+{
+  "source": "tests/data/emul-1.54.1/lab1-open746i-c.emul",
+  "objects": [
+    "U1 (open746i-c)"
+  ],
+  "nets": []
+}

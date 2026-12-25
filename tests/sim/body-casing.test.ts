@@ -136,7 +136,7 @@ describe("canvas crossing casings use the SVG body mask", () => {
     const texts = new TextRaster()
     vi.spyOn(symbols, "get").mockReturnValue(null)
     vi.spyOn(texts, "get").mockReturnValue(null)
-    await exportPng({ host: {} as Element, theme: "test", objects: [part], routes, grid: GRID, colorOf: () => "black", symbols, texts, textScale: 1 })
+    await exportPng({ host: {} as Element, live: { parts: {}, lampsOf: () => undefined }, theme: "test", objects: [part], routes, grid: GRID, colorOf: () => "black", symbols, texts, textScale: 1 })
     assertMasked(recording.strokes, [part])
   })
 })

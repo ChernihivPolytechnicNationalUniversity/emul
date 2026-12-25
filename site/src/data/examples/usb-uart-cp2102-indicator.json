@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "ammeter",
+  "led",
+  "resistor",
+  "usb-uart-cp2102",
+  "voltmeter"
+ ]
+}

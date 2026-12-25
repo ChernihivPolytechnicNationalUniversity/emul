@@ -1,0 +1,330 @@
+---
+title: "Open746I-C"
+description: "Follow a key press to the serial port, control four LEDs, read an analog level and drive two displays from the Waveshare Open746I-C in εmul."
+part: open746i-c
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="open746i-c" />
+
+Why can the program report that it has switched on a light while the light stays dark? The Waveshare Open746I-C puts removable jumpers between its [STM32F746IG](part:stm32f746ig) and the four red [LEDs](part:led). The first experiment lets you open one of those connections and follow the signal on either side.
+
+## Pinout
+
+<Pinout id="open746i-c" notes={{
+  "3V3": "3.3 V supply rail.",
+  "5V": "5 V supply rail.",
+  A0: "ADC input also connected to K1 through JMP6.",
+  A1: "Digital I/O and card detect. No analog input here.",
+  A2: "ADC3 input 7.",
+  A3: "ADC3 input 6.",
+  A4: "JMP5 selects ADC3 input 5 by default, or I2C1 data on PB9.",
+  A5: "JMP5 selects ADC3 input 4 by default, or I2C1 clock on PB8.",
+  ALE: "FMC address latch enable, address line 17.",
+  AVDD: "Analog supply tied to the 3.3 V rail.",
+  B0: "LCD blue bit 0.",
+  B1: "LCD blue bit 1.",
+  B2: "LCD blue bit 2.",
+  B3: "LCD blue bit 3.",
+  B4: "LCD blue bit 4.",
+  B5: "LCD blue bit 5.",
+  B6: "LCD blue bit 6.",
+  B7: "LCD blue bit 7.",
+  BL: "LCD backlight PWM line.",
+  BOOT0: "Boot selection. FLASH pulls low, SYSTEM pulls high.",
+  CD: "Card detect, shared with A1.",
+  CLE: "FMC command latch enable, address line 16.",
+  CMD: "SDMMC1 command line.",
+  CRSDV: "Ethernet carrier sense and receive data valid.",
+  DE: "LCD data enable.",
+  DIR: "ULPI data direction.",
+  FS_A: "SAI1 block A frame sync.",
+  FS_B: "SAI1 block B frame sync.",
+  G0: "LCD green bit 0.",
+  G1: "LCD green bit 1.",
+  G2: "LCD green bit 2.",
+  G3: "LCD green bit 3.",
+  G4: "LCD green bit 4.",
+  G5: "LCD green bit 5.",
+  G6: "LCD green bit 6.",
+  G7: "LCD green bit 7.",
+  GND: "Common return for the board and external circuits.",
+  HS: "LCD horizontal sync.",
+  HSYNC: "Camera horizontal sync on PA4.",
+  INT: "GT911 touch interrupt.",
+  IO0: "Quad-SPI data line 0 on bank 1.",
+  IO1: "Quad-SPI data line 1 on bank 1.",
+  IO2: "Quad-SPI data line 2 on bank 1.",
+  IO3: "Quad-SPI data line 3 on bank 1.",
+  IOREF: "Logic reference tied to the 3.3 V rail.",
+  MCLK_A: "SAI1 block A master clock.",
+  MCLK_B: "SAI1 block B master clock.",
+  MDC: "Ethernet management clock.",
+  MDIO: "Ethernet management data.",
+  NC: "No connection.",
+  NCE: "FMC chip enable.",
+  NCS: "Quad-SPI chip select, shared with LED1.",
+  NOE: "FMC output enable, shared with joystick C.",
+  NRST: "Pull low to reset the microcontroller.",
+  NWE: "FMC write enable, shared with joystick D.",
+  NWT: "FMC wait input.",
+  NXT: "ULPI next byte.",
+  "P22-1": "5 V supply rail.",
+  "P22-2": "5 V supply rail.",
+  "P22-3": "5 V supply rail.",
+  "P23-1": "3.3 V supply rail.",
+  "P23-2": "3.3 V supply rail.",
+  "P23-3": "3.3 V supply rail.",
+  "P24-1": "Common ground.",
+  "P24-2": "Common ground.",
+  "P24-3": "Common ground.",
+  PA0: "K1 through JMP6. Also A0.",
+  PA1: "TIM2 channel 2 (AF1).",
+  PA2: "USART2 transmit (AF7).",
+  PA3: "LCD backlight PWM, P15 pin 35.",
+  PA4: "ADC1 input 4. Also NSS on the SPI connector and camera HSYNC.",
+  PA5: "DAC output 2.",
+  PA6: "SPI1 MISO data (AF5).",
+  PA7: "SPI1 MOSI data (AF5).",
+  PA8: "TIM1 channel 1 (AF1).",
+  PA9: "USART1 TX through JMP2. Leave OTG VBUS open for serial output.",
+  PA10: "USART1 RX through JMP2.",
+  PA11: "USB D− and CAN1 RX.",
+  PA12: "USB D+ and CAN1 TX.",
+  PA13: "SWD data (AF0).",
+  PA14: "SWD clock (AF0).",
+  PA15: "SPI1 chip select (AF5).",
+  PB0: "TIM3 channel 3 (AF2).",
+  PB1: "LCD R6, P15 pin 11.",
+  PB2: "SPI3 MOSI data (AF7).",
+  PB3: "SPI1 clock (AF5).",
+  PB4: "SPI1 MISO data (AF5).",
+  PB5: "SPI1 MOSI data (AF5).",
+  PB6: "LED1 through JMP3. Active high.",
+  PB7: "LED2 through JMP3. Active high.",
+  PB8: "I2C1 clock on P4 pin 8.",
+  PB9: "I2C1 data on P4 pin 6.",
+  PB10: "I2C2 clock (AF4).",
+  PB11: "I2C2 data (AF4).",
+  PB12: "SPI2 chip select (AF5).",
+  PB13: "SPI2 clock (AF5).",
+  PB14: "SPI2 MISO data (AF5).",
+  PB15: "SPI2 MOSI data (AF5).",
+  PC0: "LCD R5, P15 pin 10.",
+  PC1: "ADC1 input 11.",
+  PC2: "ADC1 input 12.",
+  PC3: "ADC1 input 13.",
+  PC4: "ADC1 input 14.",
+  PC5: "ADC1 input 15.",
+  PC6: "USART6 transmit (AF8).",
+  PC7: "USART6 receive (AF8).",
+  PC8: "TIM3 channel 3 (AF2).",
+  PC9: "TIM3 channel 4 (AF2).",
+  PC10: "SPI3 clock (AF6).",
+  PC11: "SPI3 MISO data (AF6).",
+  PC12: "SPI3 MOSI data (AF6).",
+  PC13: "Card detect and A1.",
+  PC14: "LSE oscillator input.",
+  PC15: "LSE oscillator output.",
+  PD0: "Module SDRAM DQ2.",
+  PD1: "Module SDRAM DQ3.",
+  PD2: "UART5 receive (AF8).",
+  PD3: "SPI2 clock (AF5).",
+  PD4: "Joystick C through JMP4. Active low with a pull-up.",
+  PD5: "Joystick D through JMP4. Active low with a pull-up.",
+  PD6: "LCD B2, P15 pin 23.",
+  PD7: "LCD touch interrupt, P15 pin 40.",
+  PD8: "Module SDRAM DQ13.",
+  PD9: "Module SDRAM DQ14.",
+  PD10: "Module SDRAM DQ15.",
+  PD11: "LCD touch reset, P15 pin 39.",
+  PD12: "LCD touch SCL, P15 pin 38.",
+  PD13: "LCD touch SDA, P15 pin 37.",
+  PD14: "Module SDRAM DQ0.",
+  PD15: "Module SDRAM DQ1.",
+  PE0: "Module SDRAM LDQM.",
+  PE1: "Module SDRAM UDQM.",
+  PE2: "USB power switch enable through OTG PWR OUT.",
+  PE3: "USB power switch fault flag through OTG FLG.",
+  PE4: "LCD B0, P15 pin 21.",
+  PE5: "LCD G0, P15 pin 13.",
+  PE6: "LCD G1, P15 pin 14.",
+  PE7: "Module SDRAM DQ4.",
+  PE8: "Module SDRAM DQ5.",
+  PE9: "Module SDRAM DQ6.",
+  PE10: "Module SDRAM DQ7.",
+  PE11: "Module SDRAM DQ8.",
+  PE12: "Module SDRAM DQ9.",
+  PE13: "Module SDRAM DQ10.",
+  PE14: "Module SDRAM DQ11.",
+  PE15: "Module SDRAM DQ12.",
+  PF0: "Module SDRAM A0.",
+  PF1: "Module SDRAM A1.",
+  PF2: "Module SDRAM A2.",
+  PF3: "Module SDRAM A3.",
+  PF4: "Module SDRAM A4.",
+  PF5: "Module SDRAM A5.",
+  PF6: "ADC3 input 4, routed to A5 by default.",
+  PF7: "ADC3 input 5, routed to A4 by default.",
+  PF8: "SPI5 MISO data (AF5).",
+  PF9: "SPI5 MOSI data (AF5).",
+  PF10: "LCD DE, P15 pin 34.",
+  PF11: "Module SDRAM RAS.",
+  PF12: "Module SDRAM A6.",
+  PF13: "Module SDRAM A7.",
+  PF14: "Module SDRAM A8.",
+  PF15: "Module SDRAM A9.",
+  PG0: "Module SDRAM A10.",
+  PG1: "Module SDRAM A11.",
+  PG2: "Joystick A through JMP4. Active low with a pull-up.",
+  PG3: "Joystick B through JMP4. Active low with a pull-up.",
+  PG4: "Module SDRAM BA0.",
+  PG5: "Module SDRAM BA1.",
+  PG6: "LCD R7, P15 pin 12.",
+  PG7: "LCD pixel clock, P15 pin 30.",
+  PG8: "Module SDRAM CLK.",
+  PG9: "USART6 receive (AF8).",
+  PG10: "LCD G3, P15 pin 16.",
+  PG11: "LCD B3, P15 pin 24.",
+  PG12: "LCD B1, P15 pin 22.",
+  PG13: "SPI6 clock (AF5).",
+  PG14: "SPI6 MOSI data (AF5).",
+  PG15: "Module SDRAM CAS.",
+  PH0: "HSE oscillator input.",
+  PH1: "HSE oscillator output.",
+  PH2: "LCD R0, P15 pin 5.",
+  PH3: "LCD R1, P15 pin 6.",
+  PH4: "LED3 through JMP3. Active high.",
+  PH5: "Module SDRAM WE.",
+  PH6: "Module SDRAM CS.",
+  PH7: "Module SDRAM CKE.",
+  PH8: "LCD R2, P15 pin 7.",
+  PH9: "LCD R3, P15 pin 8.",
+  PH10: "LCD R4, P15 pin 9.",
+  PH11: "TIM5 channel 2 (AF2).",
+  PH12: "TIM5 channel 3 (AF2).",
+  PH13: "LCD G2, P15 pin 15.",
+  PH14: "TIM8 complementary output 2 (AF3).",
+  PH15: "LCD G4, P15 pin 17.",
+  PI0: "LCD G5, P15 pin 18.",
+  PI1: "LCD G6, P15 pin 19.",
+  PI2: "LCD G7, P15 pin 20.",
+  PI3: "SPI2 MOSI data (AF5).",
+  PI4: "LCD B4, P15 pin 25.",
+  PI5: "LCD B5, P15 pin 26.",
+  PI6: "LCD B6, P15 pin 27.",
+  PI7: "LCD B7, P15 pin 28.",
+  PI8: "LED4 through JMP3. Active high.",
+  PI9: "LCD VSYNC, P15 pin 33.",
+  PI10: "LCD HSYNC, P15 pin 32.",
+  PI11: "Joystick centre through JMP4. Active low with a pull-up.",
+  PIXCLK: "Camera pixel clock.",
+  PWDN: "Camera power-down control.",
+  R0: "LCD red bit 0.",
+  R1: "LCD red bit 1.",
+  R2: "LCD red bit 2.",
+  R3: "LCD red bit 3.",
+  R4: "LCD red bit 4.",
+  R5: "LCD red bit 5.",
+  R6: "LCD red bit 6.",
+  R7: "LCD red bit 7.",
+  REFCLK: "Ethernet reference clock.",
+  RESET: "Board reset line, active low.",
+  RST: "Reset: the MCU's NRST on ICSP, the LCD touch reset (PD11) on P15.",
+  RXD: "USART1 RX through JMP2 from the CP2102 transmit output.",
+  RXD0: "Ethernet receive bit 0.",
+  RXD1: "Ethernet receive bit 1.",
+  SCK_A: "SAI1 block A serial clock.",
+  SCK_B: "SAI1 block B serial clock.",
+  SD_A: "SAI1 block A data.",
+  SD_B: "SAI1 block B data.",
+  SIOC: "Camera control clock, I2C2.",
+  SIOD: "Camera control data, I2C2.",
+  STP: "ULPI stop.",
+  TXD: "USART1 TX through JMP2 to the CP2102 receive input.",
+  TXD0: "Ethernet transmit bit 0.",
+  TXD1: "Ethernet transmit bit 1.",
+  TXEN: "Ethernet transmit enable.",
+  VBAT: "Backup supply. The VBAT jumper ties it to 3.3 V.",
+  VIN: "Open in this model. The link to 5Vin is absent.",
+  "VREF+": "ADC and DAC reference. The VREF+ jumper ties it to 3.3 V.",
+  VS: "LCD vertical sync.",
+  VSYNC: "Camera vertical sync.",
+  XCLK: "Camera clock from MCO1."
+}} />
+
+## How it works
+
+The Core746I module carries the microcontroller and 8 MiB of external SDRAM. The larger board brings the 140 GPIO pins to strips P18–P21. Many signals also reach a second connector. For example, P19 pin 4, NSS in the SPI1 column and the camera connector's HSYNC pin all reach PA4. Select analog mode on PA4 and you can measure a voltage at any of them.
+
+Each user LED connects to its output through a jumper in JMP3 and a 1 kΩ series [resistor](part:resistor). Driving the pin high lights it. The joystick works the other way round. Its contacts connect to [ground](part:ground) through JMP4, so the program enables pull-ups and looks for a low level. The separate WAKEUP key K1 drives PA0 **high** through JMP6.
+
+| Control | MCU pins in order | Link |
+| --- | --- | --- |
+| LED1 to LED4 | PB6, PB7, PH4, PI8 | JMP3 |
+| Joystick A, B, C, D | PG2, PG3, PD4, PD5 | JMP4 |
+| Centre | PI11 | JMP4 |
+| WAKEUP | PA0 | JMP6 |
+
+## In the simulator
+
+The top USB socket powers a [CP2102](part:usb-uart-cp2102) serial bridge. JMP2 connects USART1 to that bridge. The USB socket on the Core746I module serves a separate USB controller. Leave the module's **OTG VBUS** jumper open for serial output. Fitting it with the module USB plugged in puts 5 V on PA9, the USART1 transmit pin. If a program drives PA9 high at that moment, current flows back into the 3.3 V supply and εmul burns out the microcontroller.
+
+The module's **SW1** selects its own USB supply or the board's 5Vin. The board's **S2** selects the USART1 USB supply or the DC jack for 5Vin. To restart a loaded program with RESET, set **BOOT** to **FLASH** first. The real chip can boot into ST's loader at SYSTEM. In εmul the core idles there.
+
+Two markings deserve attention when wiring external devices. The board schematic labels one row of P4 **I2C2**. The simulator labels it **I2C4** to match the peripheral on this chip. On P6 the card-detect line stays connected to PC13. The schematic draws JMP1 as a removable link, but εmul reproduces the soldered connection on the lab board.
+
+## Examples
+
+<Example id="open746i-c-key" title="Trace a key press through a jumper">
+
+Open the Open746I-C's CP2102 port in the **Computer** tab at 115200 baud, 8N1. Hold **WAKEUP**, the black key just left of the joystick, then release it. The program samples PA0 every 20 ms. It reports `K1 down` when PA0 goes high and `K1 up` when it returns low. Watch LED1 follow the key.
+
+The log may also mention an unknown USB device. JMP2 ties the bridge's RTS output to PA12, which is the D+ line of the module's USB socket, so the PC sees a device that never answers. The message does no harm here. Pulling the jumper between **PA12** and **RTS** stops it.
+
+Pull the jumper between **PB6** and **LED1** in the LED JMP block and press again. The terminal still reports `PB6=1` and a probe on P21 pin 27 reads about 3.29 V, yet LED1 stays dark. The jumper breaks the current path. Fit it again to restore the light.
+
+</Example>
+
+<Example id="open746i-c-running" title="Set the direction and pace with the joystick" app="lab1-running-light">
+
+The gallery's running light starts with LED1 lit and waits for a direction. Press **C** on the left of the joystick. The light advances from LED1 to LED4, one step per second, then wraps to LED1. Press **B** to reverse it.
+
+Try **A** once to lengthen each step to two seconds. **D** shortens it again. The range is one to five seconds. Press the centre to stop the light on its current LED. Mechanical contacts can bounce, so each edge restarts timer TIM7. The program reads the contacts only after 20 ms without another edge.
+
+</Example>
+
+<Example id="open746i-c-level" title="Read a voltage on the SPI connector">
+
+Connect terminal 1 of a 10 kΩ [potentiometer](part:potentiometer) to 3.3V on the SPI connector (P1 pin 2), terminal 2 to GND on the SAI1 connector (P9 pin 4) and the wiper to NSS in the SPI1 column (P1 pin 12). Place a [voltmeter](part:voltmeter) between the wiper and the same ground. The program reads PA4 as ADC1 channel 4.
+
+The four LEDs turn on in order at 20%, 40%, 60% and 80% of the reference voltage. Keep the VREF+ jumper fitted. Increasing **Wiper position** adds resistance between terminal 1 and the wiper, so the voltage falls.
+
+| Wiper position | Meter | Lit LEDs |
+| --- | --- | --- |
+| 0.25 | 2.47 V | LED1 to LED3 |
+| 0.75 | 0.82 V | LED1 |
+
+</Example>
+
+<Example id="open746i-c-oled" title="Check whether the OLED answers on I²C">
+
+Power the [128 × 64 OLED](part:oled-ssd1306-i2c) from 3.3V and GND on the QUADSPI connector (P3 pins 1 and 2). Connect SCL and SDA to the I2S2 row of the I2S connector (P5 pins 8 and 6). These are PB8 and PB9, the I2C1 pair. The display module supplies the pull-ups.
+
+At address `0x3C` the program sends eight pages of data, each eight pixels tall. Look for eight bars and LED1. Change the module's **Address** to `0x3D` and start the simulation over from 0 s. The program still sends to `0x3C`. With no acknowledgement, it lights LED2 instead. Restore `0x3C` and start over to redraw the bars.
+
+</Example>
+
+<Example id="open746i-c-lcd" title="Find space for a full screen in SDRAM" app="open746-lcd">
+
+The gallery's [7-inch LCD](part:lcd7-f) docks directly on P15. Pin 31 holds the display enable signal high at 3.3 V. Look for blue lettering on a red background. The line that says `1024x6000` is a typo in the demo's greeting. The actual image is **1024 × 600** pixels.
+
+The program uses RGB565, which takes two bytes per pixel. One picture needs 1,228,800 bytes, more than the chip's 320 KiB of internal SRAM. The program puts the picture in external SDRAM at `0xD0000000`. The LCD controller reads it repeatedly, so the text stays visible even after the program finishes drawing.
+
+The demo also enables FIFO mode on DMA2. εmul flags this setting as unsupported. You can inspect the rendered picture here, but FIFO transfer timing cannot be measured in this model.
+
+</Example>

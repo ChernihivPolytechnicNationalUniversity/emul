@@ -1,0 +1,168 @@
+---
+title: "STM32F407VG"
+description: "在 εmul 中用 PD12 点亮 LED，一次写入 D 口的七个输出位来显示数字，再用 PD0 读取按钮状态，记录按下次数。"
+part: stm32f407vg
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="stm32f407vg" />
+
+STM32F407VG 是一款采用 Cortex-M4F 内核的单片机，内置 1 MB 闪存和 192 KB SRAM。它采用 100 引脚封装，引出 82 个通用输入输出引脚（GPIO）。只用 D 口就能控制一位数码管的七个笔段，还能接一个[按钮](part:pushbutton)作为输入。
+
+## 引脚
+
+<Pinout id="stm32f407vg" notes={{
+  VDD: "数字电源，代表第 11、19、28、50、75、100 脚。",
+  VSS: "数字地，代表第 10、27、74、99 脚。",
+  VDDA: "模拟电源，本例与 VDD 一起接 3.3 V。",
+  VSSA: "模拟地，接 VSS。",
+  VBAT: "备用电源，使用单电源时接 VDD。",
+  BOOT0: "复位时拉低，芯片从主闪存启动。",
+  NRST: "低电平复位，内部有上拉。",
+  PA0: "TIM5_CH1（AF2）或 UART4_TX（AF8）。",
+  PA1: "TIM5_CH2（AF2）或 UART4_RX（AF8）。",
+  PA2: "USART2_TX（AF7）。",
+  PA3: "USART2_RX（AF7）。",
+  PA4: "SPI1_NSS（AF5），模拟模式下可用作 DAC_OUT1。",
+  PA5: "SPI1_SCK（AF5），模拟模式下可用作 DAC_OUT2。",
+  PA6: "SPI1_MISO（AF5）或 TIM3_CH1（AF2）。",
+  PA7: "SPI1_MOSI（AF5）或 TIM3_CH2（AF2）。",
+  PA8: "I2C3_SCL（AF4）或 TIM1_CH1（AF1）。",
+  PA9: "USART1_TX（AF7）。",
+  PA10: "USART1_RX（AF7）。",
+  PA11: "OTG_FS_DM（AF10）。",
+  PA12: "OTG_FS_DP（AF10）。",
+  PA13: "SWDIO（AF0），调试数据。",
+  PA14: "SWCLK（AF0），调试时钟。",
+  PA15: "SPI1_NSS（AF5）。",
+  PB0: "TIM3_CH3（AF2）。",
+  PB1: "TIM3_CH4（AF2）。",
+  PB2: "复位时用作 BOOT1。",
+  PB3: "SPI1_SCK（AF5）。",
+  PB4: "SPI1_MISO（AF5）。",
+  PB5: "SPI1_MOSI（AF5）。",
+  PB6: "I2C1_SCL（AF4）或 USART1_TX（AF7）。",
+  PB7: "I2C1_SDA（AF4）或 USART1_RX（AF7）。",
+  PB8: "I2C1_SCL（AF4）或 TIM4_CH3（AF2）。",
+  PB9: "I2C1_SDA（AF4）或 TIM4_CH4（AF2）。",
+  PB10: "I2C2_SCL（AF4）或 USART3_TX（AF7）。",
+  PB11: "I2C2_SDA（AF4）或 USART3_RX（AF7）。",
+  PB12: "SPI2_NSS（AF5）。",
+  PB13: "SPI2_SCK（AF5）。",
+  PB14: "SPI2_MISO（AF5）。",
+  PB15: "SPI2_MOSI（AF5）。",
+  PC0: "ADC1、ADC2 或 ADC3 的模拟输入通道 10。",
+  PC1: "ADC1、ADC2 或 ADC3 的模拟输入通道 11。",
+  PC2: "ADC1、ADC2 或 ADC3 的模拟输入通道 12。",
+  PC3: "ADC1、ADC2 或 ADC3 的模拟输入通道 13。",
+  PC4: "ADC1 或 ADC2 的模拟输入通道 14。",
+  PC5: "ADC1 或 ADC2 的模拟输入通道 15。",
+  PC6: "USART6_TX（AF8）或 TIM3_CH1（AF2）。",
+  PC7: "USART6_RX（AF8）或 TIM3_CH2（AF2）。",
+  PC8: "TIM3_CH3（AF2）或 SDIO_D0（AF12）。",
+  PC9: "TIM3_CH4（AF2）或 SDIO_D1（AF12）。",
+  PC10: "SPI3_SCK（AF6）或 USART3_TX（AF7）。",
+  PC11: "SPI3_MISO（AF6）或 USART3_RX（AF7）。",
+  PC12: "SPI3_MOSI（AF6）或 UART5_TX（AF8）。",
+  PC13: "RTC_OUT 输出或 RTC_TS 时间戳输入。",
+  PC14: "OSC32_IN，低速振荡器输入。",
+  PC15: "OSC32_OUT，低速振荡器输出。",
+  PD0: "按钮输入，按下时读到低电平。",
+  PD1: "CAN1_TX（AF9）。",
+  PD2: "UART5_RX（AF8）或 SDIO_CMD（AF12）。",
+  PD3: "USART2_CTS（AF7）。",
+  PD4: "USART2_RTS（AF7）。",
+  PD5: "USART2_TX（AF7）。",
+  PD6: "USART2_RX（AF7）。",
+  PD7: "USART2_CK（AF7）。",
+  PD8: "接 a 段，位于顶部。",
+  PD9: "接 b 段，位于右上方。",
+  PD10: "接 c 段，位于右下方。",
+  PD11: "接 d 段，位于底部。",
+  PD12: "先驱动红色 LED，后接左下方的 e 段。",
+  PD13: "接 f 段，位于左上方。",
+  PD14: "接 g 段，位于中间。",
+  PD15: "TIM4_CH4（AF2）。",
+  PE0: "TIM4_ETR（AF2）。",
+  PE1: "FSMC_NBL1（AF12）。",
+  PE2: "TRACECLK（AF0）。",
+  PE3: "TRACED0（AF0）。",
+  PE4: "TRACED1（AF0）。",
+  PE5: "TIM9_CH1（AF3）。",
+  PE6: "TIM9_CH2（AF3）。",
+  PE7: "TIM1_ETR（AF1）。",
+  PE8: "TIM1_CH1N（AF1）。",
+  PE9: "TIM1_CH1（AF1）。",
+  PE10: "TIM1_CH2N（AF1）。",
+  PE11: "TIM1_CH2（AF1）。",
+  PE12: "TIM1_CH3N（AF1）。",
+  PE13: "TIM1_CH3（AF1）。",
+  PE14: "TIM1_CH4（AF1）。",
+  PE15: "TIM1_BKIN（AF1）。",
+  PH0: "OSC_IN，高速振荡器输入。",
+  PH1: "OSC_OUT，高速振荡器输出。"
+}} />
+
+## 工作原理
+
+PD12 表示 D 口的第 12 位，在这款封装上对应第 59 脚。复位后，D 口的引脚都处于输入模式。要用 PD12 点亮 [LED](part:led)，程序先将 `RCC_AHB1ENR` 寄存器的 `GPIODEN` 位置为 1，打开 D 口时钟，然后配置引脚并输出高电平。
+
+| 寄存器 | 操作 | PD12 的状态 |
+| --- | --- | --- |
+| `MODER` | 第 25、24 位写入 `01` | 输出模式 |
+| `OTYPER` | 第 12 位清零 | 推挽输出 |
+| `BSRR` | 第 12 位写 1 | 输出高电平 |
+| `BSRR` | 第 28 位写 1 | 输出低电平 |
+
+推挽输出既能向负载提供电流，也能从负载吸收电流。输出数据寄存器 `ODR` 的每一位对应一个引脚。写一次 `BSRR` 就能同时改动多个输出位。低 16 位中写 1 会将对应的输出位置为 1，高 16 位中写 1 会将对应的输出位清零，写 0 则保持原值。要读取引脚上的高低电平，可以读 `IDR`。
+
+## 在仿真器中
+
+引脚表列出了 DS8626 表 7 和表 9 中的部分硬件功能。AF 编号用于选择引脚的复用功能。εmul 只模拟其中一部分功能。
+
+三个示例都使用内部 16 MHz 振荡器。更改时钟配置后，芯片的主频最高可达 168 MHz。将 VDD、VDDA 和 VBAT 一起接到 [3.3 V 电源轨](part:supply)，将 VSS、VSSA 和 BOOT0 一起[接地](part:ground)。
+
+原理图符号分别合并了各个 VDD 和 VSS 引脚，省略了 VREF+、VCAP_1 和 VCAP_2。εmul 通过 VDD 给内核供电，并在芯片内部将 VSS 和 VSSA 相连。制作实物电路板时，请根据 DS8626 的 [LQFP100 引脚图](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=44)和[图 21 的供电方案](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf#page=79)接线，并按图接好[电容](part:capacitor)。
+
+εmul 用 25 Ω 的串联电阻模拟输出级，用 40 kΩ 的电阻模拟内部上拉。实际芯片的输出电压随负载电流变化，DS8626 表 49 列出了相应的保证值。GPIO 寄存器的详细说明见 [RM0090 第 8.4 节](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=283)。
+
+## 示例
+
+<Example id="stm32f407vg-drive" title="输出高电平时，引脚电压有多高？">
+
+PD12 通过一个 330 Ω 的[电阻](part:resistor)点亮红色 LED。找到标有 **A** 的[电流表](part:ammeter) PA1，读数为 **4.061 mA**。[电压表](part:voltmeter)测出 PD12 对地电压为 **3.198 V**。
+
+把 R1 改成 **1 kΩ**，再运行一次。电流降到 **1.453 mA**，引脚电压却升到 **3.264 V**。程序仍然输出高电平。流过输出级内阻的电流减小，内阻上的压降也随之减小，所以引脚电压更接近电源电压。
+
+</Example>
+
+<Example id="stm32f407vg-digit" title="改一个数值，把 5 变成 3">
+
+沿着 PD8 到 PD14 的连线，可以依次找到[共阴极七段数码管](part:seven-segment-cc)的 **a** 到 **g** 段。每段各串联一个 330 Ω 的电阻。电流表接在公共阴极的回路上，测出的是各段电流之和。
+
+`pattern` 的最低位控制 **a** 段。将整个数值左移八位，这一位就对准了 PD8。取值为 `0x6D` 时，**a、c、d、f、g** 五段点亮，显示数字 **5**。
+
+打开 *Code…*，把 `pattern` 改成 `0x4F`，点击 *Compile* 编译后再运行。左上方的 **f** 段熄灭，右上方的 **b** 段点亮，数字变成 **3**。两个数字都点亮了五段，所以电流表仍显示 **21.326 mA**。
+
+</Example>
+
+<Example id="stm32f407vg-counter" title="用 PD0 计数，按住按钮只加一次">
+
+初始数字为 **0**。按住 SW1，数字变成 **1** 后就停住了。松开再按一次，数字变成 **2**。注意观察电流表，随着点亮的段数先减少再增加，流过公共阴极的电流也先减小再增大。
+
+| 数字 | 点亮段数 | 电流 |
+| --- | --- | --- |
+| 0 | 6 | 25.589 mA |
+| 1 | 2 | 8.532 mA |
+| 2 | 5 | 21.326 mA |
+| 8 | 7 | 29.852 mA |
+
+程序通过 `PUPDR` 启用 PD0 的内部上拉。在 PD0 上接一个探针，松开 SW1 时读数为 **3.3 V**，按下时接近 **0 V**。程序每毫秒读取一次 `IDR` 的第 0 位，连续十次读到同一新状态才确认变化。按下时计数加一，松开后才能再次计数。
+
+显示 **9** 时再按一次，数字回到 **0**。程序一次写入 `BSRR` 的高低两部分，让旧数字中多余的段熄灭，同时点亮新数字所需的段。
+
+</Example>

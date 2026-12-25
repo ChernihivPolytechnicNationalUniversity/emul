@@ -10,7 +10,7 @@ import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type ModelElement, type PlacedObject } from "@/schematic/types"
 import { Engine } from "@/sim/engine"
 import { SimLoop, type Snapshot } from "@/sim/loop"
-import { buildNetlist } from "@/sim/netlist"
+import { buildNetlist, GROUND } from "@/sim/netlist"
 import { DT } from "@/sim/speeds"
 import { EYE_SETTLED } from "../lib/eye"
 import { FIRMWARE } from "../lib/firmware"
@@ -26,12 +26,12 @@ describe("Olimex STM32-H405 pins (UM §6.3)", () => {
     for (const [name, list] of [["EXT1", EXT1], ["EXT2", EXT2]] as const) list.split(" ").forEach((label, i) => expect(pin(`${name}-${i + 1}`).label, `${name}-${i + 1}`).toBe(label))
   })
 
-  it("lays the headers out as the dimension drawing does: 0.1\" pitch, EXT2 pin 1 above EXT1 pin 25; EXT1 seven cells lower than the drawing's 1000 mil, to make room for the two name tables between them", () => {
+  it("lays the headers out as the dimension drawing does: 0.1\" pitch, EXT2 pin 1 above EXT1 pin 25; EXT1 nine cells further from EXT2 than the drawing's 1000 mil (UM §6.3), the layout's room for the two name tables between them", () => {
     expect(pin("EXT2-3").x - pin("EXT2-1").x).toBe(-1)
     expect(pin("EXT1-3").x - pin("EXT1-1").x).toBe(1)
     expect(pin("EXT2-1").y - pin("EXT2-2").y).toBe(1)
     expect(pin("EXT1-2").y - pin("EXT1-1").y).toBe(1)
-    expect((pin("EXT1-1").y + pin("EXT1-2").y) / 2 - (pin("EXT2-1").y + pin("EXT2-2").y) / 2).toBe(17)
+    expect((pin("EXT1-1").y + pin("EXT1-2").y) / 2 - (pin("EXT2-1").y + pin("EXT2-2").y) / 2).toBe(10 + 9)
     expect(pin("EXT2-1").x).toBe(pin("EXT1-25").x)
   })
 
@@ -393,6 +393,22 @@ describe("Olimex STM32-H405 circuits beyond the headers' own pins", () => {
 })
 
 describe("JTAG 11 and 17 are wired pins, not NC (R24/R2 10 kΩ to GND, Rev. C schematic)", () => {
+  it("matches each 10k→GND caption to a single fixed resistor on the simulated net", () => {
+    const b = builder(GRID)
+    const board = b.place("olimex-stm32-h405", 0, 0)
+    const net = buildNetlist(b.doc)
+    for (const id of ["JTAG-11", "JTAG-17"]) {
+      expect.soft(pin(id).secondaryLabel, id).toBe("10k→GND")
+      expect.soft(pin(id).mcu, id).toBeUndefined()
+      const node = net.pinNet.get(pinKey(board.id, id))
+      expect.soft(node, id).toBeGreaterThanOrEqual(0)
+      const connected = net.elements.filter(el => el.keys.some(key => net.nodeNet.get(key) === node))
+      expect.soft(connected, id).toMatchObject([{ kind: "R", value: 10_000, live: undefined, ptc: undefined }])
+      const [resistor] = connected
+      if (resistor?.kind === "R") expect.soft(new Set([resistor.a, resistor.b]), id).toEqual(new Set([node, GROUND]))
+    }
+  })
+
   function divider(pin: string, by: "contact" | "wire") {
     const b = builder(GRID)
     const board = b.place("olimex-stm32-h405", 0, 0)

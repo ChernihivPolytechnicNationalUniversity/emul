@@ -1,5 +1,6 @@
+import { propsOf } from "./object-props"
 import { bodyAndLeads } from "./body"
-import { DIR, framePoint, orientationOf, orientPin, standsOnItsDiagonal, unionOf, unorientOffset, type Direction, type Orientation, type Point, type Rect, type TextAnchor } from "./geometry"
+import { DIR, framePoint, objectRect, orientationOf, orientPin, standsOnItsDiagonal, unionOf, unorientOffset, type Direction, type Orientation, type Point, type Rect, type TextAnchor } from "./geometry"
 import { getDef } from "./registry"
 import type { BodyShape, ComponentDef, PlacedObject } from "./types"
 
@@ -15,6 +16,7 @@ const KEYS: readonly FieldKey[] = ["ref", "value"]
 const FIELD_TEXT = /\{(ref|value)\}/
 const DEFAULT_SIZE = 0.4
 const FIELD_GAP = 0.1
+const DRAWN_BEYOND_THE_BODY = 16
 const LINE_GAP = 0.05
 const WIDE = 3
 
@@ -160,11 +162,6 @@ function advanceOf(char: string): number {
 
 export const widthOf = (text: string, size: number) => [...text].reduce((sum, char) => sum + advanceOf(char), 0) * size
 
-function propsOf(def: ComponentDef, object: PlacedObject): Record<string, string> {
-  const props = { ...def.defaults, ...object.props }
-  return def.derive ? { ...props, ...def.derive(props) } : props
-}
-
 type Sized = { template: FieldTemplate; text: string; w: number; h: number }
 
 const boxAt = (at: Point, anchor: TextAnchor, w: number, h: number): Rect => ({ x: anchor === "start" ? at.x : anchor === "end" ? at.x - w : at.x - w / 2, y: at.y - h / 2, w, h })
@@ -251,7 +248,7 @@ function layoutOf(object: PlacedObject, def: ComponentDef): readonly FieldLayout
   const known = layouts.get(owner)
   const same = known?.find((l) => l.def === def && l.rotation === object.rotation && l.mirror === object.mirror && l.fieldAt === object.fieldAt)
   if (same) return same.layout
-  const props = propsOf(def, object)
+  const props = propsOf(def, object.props)
   const sized = fieldTemplates(def).flatMap((template): Sized[] => {
     const text = template.text.replace(/\{(\w+)\}/g, (_, key: string) => props[key] ?? "")
     return text.trim() ? [{ template, text, w: widthOf(text, template.size), h: template.size }] : []
@@ -277,6 +274,12 @@ export function placedFields(object: PlacedObject, grid: number, def: ComponentD
   })
   placedCache.set(object, { grid, def, fields })
   return fields
+}
+
+export function drawnReach(object: PlacedObject, grid: number, def?: ComponentDef): Rect {
+  const { x, y, w, h } = unionOf([objectRect(object, grid), ...placedFields(object, grid, def).map((field) => field.box)])
+  const beyond = DRAWN_BEYOND_THE_BODY * grid
+  return { x: x - beyond, y: y - beyond, w: w + 2 * beyond, h: h + 2 * beyond }
 }
 
 export function withFieldAt(object: PlacedObject, key: FieldKey, at: Point, grid: number, def: ComponentDef, anchor: TextAnchor = "middle"): PlacedObject {

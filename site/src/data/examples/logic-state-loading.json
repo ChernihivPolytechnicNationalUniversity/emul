@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ground",
+  "logic-state",
+  "resistor",
+  "voltmeter"
+ ]
+}

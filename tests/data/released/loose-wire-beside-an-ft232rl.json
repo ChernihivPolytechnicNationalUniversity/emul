@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"usb-uart-ft232rl","x":1248,"y":1752,"props":{"ref":"U5"}}],"wires":[{"id":"w1","a":{"x":1584,"y":1704},"b":{"x":1584,"y":1872}}],"parts":{},"version":5}

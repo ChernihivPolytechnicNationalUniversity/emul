@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "buzzer-sdc1610m5-01",
+  "dc-source",
+  "ground"
+ ]
+}

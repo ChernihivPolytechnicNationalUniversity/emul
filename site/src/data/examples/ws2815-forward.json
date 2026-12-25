@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "arduino-nano",
+  "dc-source",
+  "ws2815"
+ ]
+}

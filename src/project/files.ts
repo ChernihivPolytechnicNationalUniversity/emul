@@ -8,7 +8,7 @@ import { TEMPLATE_MAIN } from "./template"
  */
 
 /** Folder-aware order: `Core/Inc/main.h` before `Core/Src/main.c`, stable for the explorer and the manifest. */
-const byPath = (a: SourceFile, b: SourceFile) => a.path.localeCompare(b.path, "en")
+export const byPath = (a: SourceFile, b: SourceFile) => a.path.localeCompare(b.path, "en")
 
 const NOT_A_PATH = (raw: string) => `"${raw}" is not a source path (letters, digits, . _ -, a source extension)`
 

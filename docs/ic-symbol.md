@@ -1,6 +1,8 @@
 # IC symbols
 
-Run `pnpm storybook` and open [Field / IcSymbol](http://localhost:6006/?path=/story/field-icsymbol--playground). The model selector uses the registry and includes every definition built with [icSymbol](../src/schematic/ic-symbol.ts). The catalogue currently has 18 plain packages, 21 microcontrollers, 24 addressable LED devices and five LCD or OLED modules.
+`IcSymbol` renders the same body, parts, fields and [pins](pin.md) as the schematic field.
+
+Run `pnpm storybook` and open [Field / Symbols / IcSymbol](http://localhost:6006/?path=/story/field-symbols-icsymbol--playground). The model selector uses the registry and includes every definition built with [icSymbol](../src/schematic/ic-symbol.ts). The catalogue currently has 18 plain packages, 21 microcontrollers and 24 addressable LED devices.
 
 ## Add a package
 
@@ -26,7 +28,7 @@ const layout = icSymbol({
 
 ## Add content
 
-Use `content: { kind: "pixel" }`, `{ kind: "stick", count: 8 }`, `{ kind: "ring", count: 16 }` or `{ kind: "matrix", columns: 8, rows: 8 }` for addressable pixels. Their indices and part IDs start at zero. [displaySymbol](../src/schematic/ic-symbol.ts) builds the LCD and OLED bezel around the live screen.
+Use `content: pixelContent` from [ic-content.ts](../src/schematic/ic-content.ts) for one addressable pixel. LED sticks, rings and the matrix are boards and come from a [layout](board-assembly.md).
 
 For a custom drawing, return ordinary schematic shapes or parts from the assigned area. Coordinates are in grid cells.
 
@@ -47,4 +49,4 @@ const sample = icSymbol({
 
 Keep IDs, terminal coordinates, array order, model and part IDs stable. Use `at` for a fixed row or column. For unusual packages supply `pins` with explicit coordinates in place of the side lists. A legacy `footprint` preserves mechanical and routing clearances while the visible frame reaches the terminals. Use `contentAt` to preserve a live surface's existing origin.
 
-The [layout tests](../tests/sim/ic-symbol.test.ts) cover the whole catalogue. The [stories](../src/components/field/IcSymbol.stories.tsx) use the field renderer and sample simulation frames. Check **Connections** for wired pins, **Edge Header** for corner spacing and **Custom** for drawing in the content area.
+The [layout tests](../tests/sim/ic-symbol.test.ts) cover the whole catalogue. The [stories](../src/components/field/IcSymbol.stories.tsx) use the field renderer and sample simulation frames. Check **Connections** for wired pins and **Custom** for drawing in the content area.

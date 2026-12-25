@@ -1,14 +1,12 @@
 import type { BodyShape } from "@/schematic/types"
+import { SOON_BLUR_CELLS, soonInset } from "../../schematic/soon.ts"
 import type { FieldPalette } from "./field-palette"
 
 const SYMBOL_STROKE_PX = 2
 const HAIRLINE_PX = 1
 
-export const SOON_BADGE = { w: 2.7, h: 0.95, text: "soon", textSize: 0.5, icon: 0.62 } as const
-export const SOON_BLUR_CELLS = 0.22
+export { SOON_BLUR_CELLS }
 const SOON_PX_PER_CELL = 14
-
-export const LUCIDE_CLOCK = { box: 24, circle: { cx: 12, cy: 12, r: 10 }, hands: "M12 6v6l4 2" } as const
 
 type Text = Extract<BodyShape, { type: "text" }>
 type Soon = Extract<BodyShape, { type: "soon" }>
@@ -47,7 +45,7 @@ function paintArt(context: CanvasRenderingContext2D, shape: Extract<BodyShape, {
 export function paintShape(context: CanvasRenderingContext2D, shape: BodyShape, grid: number, scale: number, palette: FieldPalette) {
   if (shape.type === "text") return
   if (shape.type === "soon") {
-    paintSoon(context, shape, grid, scale, palette)
+    paintSoon(context, shape, grid, palette)
     return
   }
   if (shape.type === "art") {
@@ -107,11 +105,11 @@ function makeCanvas(width: number, height: number): HTMLCanvasElement | Offscree
   return new OffscreenCanvas(width, height)
 }
 
-export type SoonImage = { canvas: HTMLCanvasElement | OffscreenCanvas; url: string | null }
+type SoonImage = HTMLCanvasElement | OffscreenCanvas
 
 const soonImages = new WeakMap<Soon, Map<string, SoonImage>>()
 
-export function soonImage(shape: Soon, palette: FieldPalette): SoonImage | null {
+function soonImage(shape: Soon, palette: FieldPalette): SoonImage | null {
   const byTheme = soonImages.get(shape) ?? new Map<string, SoonImage>()
   soonImages.set(shape, byTheme)
   const cached = byTheme.get(palette.theme)
@@ -131,12 +129,10 @@ export function soonImage(shape: Soon, palette: FieldPalette): SoonImage | null 
   const blurPx = SOON_BLUR_CELLS * SOON_PX_PER_CELL
   context.filter = `blur(${blurPx}px)`
   context.drawImage(sharp, 0, 0)
-  // Feather the edges: a blurred inset rectangle as the alpha mask, so what reaches the box's edge
-  // fades out there instead of stopping on a line where the blur was cut off.
   const mask = makeCanvas(width, height)
   const maskContext = mask.getContext("2d") as CanvasRenderingContext2D | null
   if (maskContext) {
-    const inset = Math.min(blurPx * 1.5, width / 4, height / 4)
+    const inset = soonInset(blurPx, width, height)
     maskContext.filter = `blur(${blurPx}px)`
     maskContext.fillStyle = "#fff"
     maskContext.fillRect(inset, inset, width - 2 * inset, height - 2 * inset)
@@ -145,41 +141,11 @@ export function soonImage(shape: Soon, palette: FieldPalette): SoonImage | null 
     context.drawImage(mask, 0, 0)
     context.globalCompositeOperation = "source-over"
   }
-  const url = "toDataURL" in blurred ? blurred.toDataURL() : null
-  const image = { canvas: blurred, url }
-  byTheme.set(palette.theme, image)
-  return image
+  byTheme.set(palette.theme, blurred)
+  return blurred
 }
 
-export function soonBadge(shape: Soon) {
-  const x = shape.x + (shape.w - SOON_BADGE.w) / 2
-  const y = shape.y + (shape.h - SOON_BADGE.h) / 2
-  const textFrom = x + 0.22 + SOON_BADGE.icon + 0.12
-  return { x, y, w: SOON_BADGE.w, h: SOON_BADGE.h, iconX: x + 0.22, iconY: y + (SOON_BADGE.h - SOON_BADGE.icon) / 2, textX: (textFrom + x + SOON_BADGE.w - 0.18) / 2, textY: y + SOON_BADGE.h / 2 }
-}
-
-function paintSoon(context: CanvasRenderingContext2D, shape: Soon, grid: number, scale: number, palette: FieldPalette) {
+function paintSoon(context: CanvasRenderingContext2D, shape: Soon, grid: number, palette: FieldPalette) {
   const image = soonImage(shape, palette)
-  if (image) context.drawImage(image.canvas, shape.x * grid, shape.y * grid, shape.w * grid, shape.h * grid)
-  const badge = soonBadge(shape)
-  context.beginPath()
-  context.roundRect(badge.x * grid, badge.y * grid, badge.w * grid, badge.h * grid, (badge.h / 2) * grid)
-  context.fillStyle = palette.text.inverse
-  context.fill()
-  context.strokeStyle = palette.body.board.stroke ?? palette.mutedStroke
-  context.lineWidth = HAIRLINE_PX / scale
-  context.stroke()
-  const unit = (SOON_BADGE.icon * grid) / LUCIDE_CLOCK.box
-  context.save()
-  context.translate(badge.iconX * grid, badge.iconY * grid)
-  context.scale(unit, unit)
-  context.strokeStyle = palette.text.plain
-  context.lineWidth = 2
-  context.lineCap = "round"
-  context.lineJoin = "round"
-  context.beginPath()
-  context.arc(LUCIDE_CLOCK.circle.cx, LUCIDE_CLOCK.circle.cy, LUCIDE_CLOCK.circle.r, 0, Math.PI * 2)
-  context.stroke()
-  context.stroke(new Path2D(LUCIDE_CLOCK.hands))
-  context.restore()
+  if (image) context.drawImage(image, shape.x * grid, shape.y * grid, shape.w * grid, shape.h * grid)
 }

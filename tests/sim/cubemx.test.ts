@@ -1,8 +1,8 @@
 import { crc32 } from "node:zlib"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { SOURCE_LIMITS } from "emul-shared/source"
 import { readZip, writeZip } from "@/lib/zip"
-import { cubeBench, importNotes, parseIoc, readCubeProject, unsupportedChip } from "@/project/cubemx"
+import { BOARD_FOR, cubeBench, importNotes, parseIoc, readCubeProject, unsupportedChip } from "@/project/cubemx"
 import { mainFile } from "@/project/files"
 import { GRID } from "@/schematic/geometry"
 import { battery, cubeIdeFolder, entry, ioc } from "../lib/cubemx"
@@ -47,8 +47,8 @@ describe("a CubeMX project opened in the editor", () => {
       expect(mainFile(project.files)).toBe("Core/Src/main.c")
     })
 
-    it("becomes a bench of its own: the Open746I-C carrying the files, nothing precompiled", () => {
-      const { doc, board } = cubeBench({ ...project, target: "stm32f746ig" }, GRID)
+    it("becomes a bench of its own: the Open746I-C carrying the files, nothing precompiled", async () => {
+      const { doc, board } = await cubeBench({ ...project, target: "stm32f746ig" }, GRID)
       expect(doc.objects).toHaveLength(1)
       expect(board.def).toBe("open746i-c")
       expect(board.props?.ref).toBe("U1")
@@ -83,7 +83,7 @@ describe("a CubeMX project opened in the editor", () => {
     expect(project.target).toBe("stm32f429zi")
     expect(importNotes(project, "stm32f429zi")).toEqual([])
     expect(mainFile(project.files)).toBe("Src/main.c")
-    expect(cubeBench({ ...project, target: "stm32f429zi" }, GRID).board.def).toBe("nucleo-f429zi")
+    expect((await cubeBench({ ...project, target: "stm32f429zi" }, GRID)).board.def).toBe("nucleo-f429zi")
   })
 
   it("opens the shallowest .ioc's project and leaves out another project kept inside it", async () => {
@@ -299,5 +299,20 @@ describe("a CubeMX project opened in the editor", () => {
       const huge = { path: "big/big.ioc", size: 50 * 1024 * 1024, read: async () => { throw new Error("read") } }
       await expect(readCubeProject([huge, entry("big/Core/Src/main.c", "int main;")])).rejects.toThrow("big/big.ioc is over 1 MB.")
     })
+  })
+})
+
+describe("a CubeMX project opened as the first thing on the page, before any board has loaded", () => {
+  it.each(Object.entries(BOARD_FOR))("%s stands on its board, %s", async (target, board) => {
+    vi.resetModules()
+    const page = await import("@/project/cubemx")
+    const registry = await import("@/schematic/registry")
+    expect(registry.loadedFiles()).toEqual([])
+    const project = await page.readCubeProject(cubeIdeFolder())
+    const bench = await page.cubeBench({ ...project, target: target as keyof typeof BOARD_FOR }, GRID)
+    expect(bench.board).toMatchObject({ def: board, project: project.files, props: { ref: "U1" } })
+    expect(bench.doc.objects).toEqual([bench.board])
+    expect(registry.getDef(board)?.chip).toBeDefined()
+    expect(registry.loadedFiles()).toHaveLength(1)
   })
 })

@@ -1,6 +1,6 @@
 import type { CatalogueEntry, ComponentDef, HdlModule, PartDef, PartState, PinDef, PinRef, PlacedObject } from "./types"
+import { admitDef } from "./boards/seal"
 import { hdlDef } from "./hdl"
-import { withPadClasses } from "./mcu-model"
 import * as ICONS from "./icons"
 import type { Icon } from "./icons"
 import { CATALOGUE } from "./catalogue.gen"
@@ -33,12 +33,24 @@ const library = new Map<string, { module: HdlModule; def: ComponentDef | null }>
 const listeners = new Set<() => void>()
 let libraryVersion = 0
 
+let standIns: ReadonlyMap<string, ComponentDef> | null = null
+
 const defListeners = new Set<() => void>()
 let defsVersion = 0
 
 /** A part's full definition, or undefined while its file has not loaded (or for an id nobody knows). */
 export function getDef(id: string): ComponentDef | undefined {
-  return byId.get(id) ?? library.get(id)?.def ?? undefined
+  return standIns?.get(id) ?? byId.get(id) ?? library.get(id)?.def ?? undefined
+}
+
+export function withStandIns<T>(defs: ReadonlyMap<string, ComponentDef>, run: () => T): T {
+  const before = standIns
+  standIns = defs
+  try {
+    return run()
+  } finally {
+    standIns = before
+  }
 }
 
 /** What the palette, search and menus need of a part: there from the start, no file to wait for. */
@@ -56,7 +68,7 @@ function loadFile(file: string): Promise<void> {
   if (!pending) {
     const load = PART_FILES[file]
     pending = load().then(({ defs }) => {
-      for (const def of defs) byId.set(def.id, withPadClasses(def))
+      for (const def of defs) byId.set(def.id, admitDef(def))
       loaded.push(file)
       defsVersion++
       for (const l of defListeners) l()
@@ -81,16 +93,6 @@ export function ensureDefs(ids: Iterable<string>): Promise<void> | null {
     if (file) files.add(file)
   }
   return files.size ? Promise.all([...files].map(loadFile)).then(() => {}) : null
-}
-
-/**
- * Run now if these parts are here, else once their files have loaded: for a click that places a
- * part, which must not wait when nothing is missing. A failed load goes to onError.
- */
-export function afterDefs(ids: Iterable<string>, run: () => void, onError: (e: unknown) => void = console.error): void {
-  const pending = ensureDefs(ids)
-  if (pending) pending.then(run, onError)
-  else run()
 }
 
 /**

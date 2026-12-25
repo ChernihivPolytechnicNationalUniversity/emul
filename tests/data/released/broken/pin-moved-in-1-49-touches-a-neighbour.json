@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"arduino-nano","x":1944,"y":2664,"rotation":270,"props":{"ref":"U4"}},{"id":"P2","def":"stm32f411ce","x":1416,"y":2520,"rotation":270,"props":{"ref":"DD1"}}],"wires":[],"parts":{},"version":4}

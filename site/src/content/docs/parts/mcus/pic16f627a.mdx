@@ -1,0 +1,59 @@
+---
+title: "PIC16F627A"
+description: "Learn to set a PIC16F627A output mask in εmul. Drive two LEDs with one write, then let a switch on RA7 choose the colour."
+part: pic16f627a
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16f627a" />
+
+Two bits in one byte are enough to select red, green or both [LEDs](part:led). Try a fixed pattern on the PIC16F627A, then let a [switch](part:switch) choose the pattern while the program runs.
+
+## Pinout
+
+<Pinout id="pic16f627a" notes={{
+  VDD: "Positive supply. The examples use 5 V.",
+  VSS: "Supply return and reference for pin voltages.",
+  RA0: "Digital I/O or comparator input AN0.",
+  RA1: "Digital I/O or comparator input AN1.",
+  RA2: "Comparator input AN2 or reference output VREF. Set TRISA bit 2 for VREF.",
+  RA3: "Comparator input AN3 or comparator 1 output.",
+  RA4: "Open-drain output. Also accepts the Timer0 clock or outputs comparator 2.",
+  "RA5/MCLR": "Pin 4. R1 pulls this reset input up to VDD.",
+  "RA6/OSC2": "Oscillator output or digital I/O, depending on the clock mode.",
+  "RA7/OSC1": "Pin 16. Reads SW1 when the internal oscillator frees this pin for digital input.",
+  RB0: "Digital I/O or INT external interrupt input.",
+  "RB1/RX": "Pin 7. Bit 1 drives the red LED.",
+  "RB2/TX": "USART transmit output or synchronous clock line.",
+  "RB3/CCP1": "Capture input, compare output or PWM output.",
+  RB4: "Low-voltage programming input PGM when LVP is set.",
+  RB5: "A change at this input can trigger an interrupt.",
+  RB6: "Pin 12. Bit 6 drives the green LED.",
+  RB7: "Timer1 oscillator input or programming data.",
+}} />
+
+## How it works
+
+The PIC16F627A has 1,024 words of program Flash and 224 bytes of working RAM. The CPU can write all eight PORTB latch bits in one instruction. Each pin also has a direction bit. In TRISB, zero selects an output. A mask of `10111101` in binary therefore enables just RB6 and RB1.
+
+When a program reads PORTB it samples the pins. Modifying a single bit with a read-modify-write instruction can accidentally copy a loaded pin's voltage back into its latch. Building the next byte in the working register W and writing it with `movwf PORTB` avoids that readback. See [Microchip DS40044G, section 5.3.1](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=46).
+
+## In the simulator
+
+Give DD1 a 5 V [supply](part:supply), connect VSS to [ground](part:ground) and pull MCLR high through a 10 kΩ [resistor](part:resistor). Open *Code* and use `main.asm` for the assembly program. Click *Compile*. Keep *Configuration word* empty to use `3F38` from the program. The internal 4 MHz oscillator leaves RA7 available to read SW1.
+
+In εmul a driven pin has about 71 Ω of series resistance in either direction. The high level therefore depends on the LED current. In hardware the two directions have separate drive specifications in [DS40044G, page 140](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=140).
+
+## Examples
+
+<Example id="pic16f627a-mask" title="Light two LEDs with one byte">
+Each lamp has its own 1 kΩ series resistor. Run the program with `0x02` in the first write to PORTB. Only bit 1 is set, so red LED1 lights and green LED2 stays dark. Add bit 6 by changing the value to `0x42`. Compile again and run. Both light up. Probe the pins against VSS. RB1 measures **4.79 V** and RB6 **4.80 V** because the two colours draw slightly different currents.
+</Example>
+
+<Example id="pic16f627a-select" title="Let RA7 choose the colour">
+SW1 starts closed, so RA7 reads high. In the loop, `btfsc PORTA,7` tests bit 7 and skips the next instruction only if the bit is clear. Here it allows `movlw 0x40` to replace the red pattern, lighting green LED2. Open SW1. R4 pulls RA7 low, the program skips that replacement and writes `0x02` instead. Only red LED1 lights. Probe RA7 while you operate SW1 to match the input voltage to each colour.
+</Example>

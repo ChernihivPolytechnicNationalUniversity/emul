@@ -1,0 +1,15 @@
+{
+  "VCP-TX": "Pin",
+  "VCP-RX": "Pin",
+  "IC3": "IcPackage",
+  "SW1": "PushButton",
+  "J1": "PinHeader",
+  "J2": "PinHeader",
+  "J4": "PinHeader",
+  "J3": "UsbConnector",
+  "Y1": "Crystal",
+  "PWR": "SmdLed",
+  "RX": "SmdLed",
+  "TX": "SmdLed",
+  "L": "SmdLed"
+}

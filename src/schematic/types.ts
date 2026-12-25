@@ -12,7 +12,6 @@ import type { WireSegment } from "./wires/segment"
 /** Direction pointing outward from the component; wires leave the pin this way. */
 export type Side = "left" | "right" | "top" | "bottom"
 
-/** "node" is a bare wire node — a junction dot rather than a component terminal. */
 export type PinKind = "power" | "gnd" | "digital" | "analog" | "node" | "nc"
 
 /** A connection point. Coordinates are in grid cells relative to the component's top-left corner. */
@@ -20,6 +19,7 @@ export type PinDef = {
   id: string
   /** Short label drawn next to the pin (D13, A0, GND). */
   label: string
+  secondaryLabel?: string
   x: number
   y: number
   side: Side
@@ -105,6 +105,16 @@ export type BodyShape =
 /** Interactive element on a component. State lives in the schematic, not in the definition. */
 export type PartDef =
   | {
+      type: "trimmer"
+      id: string
+      label: string
+      x: number
+      y: number
+      property: string
+      position: (value: string) => number
+      setting: (position: number) => string
+    }
+  | {
       type: "led"
       id: string
       label: string
@@ -116,6 +126,7 @@ export type PartDef =
        * seven-segment display's bar or point) in the colour as it lights; default draws an SMD package.
        */
       style?: "package" | "glow" | "segment"
+      smd?: { lengthMm: number; widthMm: number; angle: number }
       /** The lit area's outline for `style: "segment"`, an SVG path in cells. */
       d?: string
       mix?: string[]
@@ -152,6 +163,7 @@ export type PartDef =
       initial?: PartState
       vertical?: boolean
       throws?: { on: Point; off: Point }
+      positions?: readonly string[]
     }
   | {
       /** Logic level indicator/toggle: a box reading 1 or 0, clicked to flip `on`. */
@@ -393,11 +405,11 @@ export type Element =
    */
   | { kind: "M"; polarity: "nmos" | "pmos"; g: NodeRef; d: NodeRef; s: NodeRef; vth: Value; k: Value; lambda?: Value; limits?: Limits }
   /**
-   * Switch driven by a part: closed while the part is `on`, `pressed`, or (`off`) not on, through
+   * Switch driven by a part: closed while the part is `on`, `pressed`, (`off`) not on, or at one of its positions, through
    * `ron` of contact resistance. Open, the gap arcs over when the voltage across it reaches
    * `strike` volts (an inductive load let go), unless it is `ideal` (an instrument's switch).
    */
-  | { kind: "SW"; a: NodeRef; b: NodeRef; part: string; closed: "on" | "pressed" | "off"; ron?: Value; strike?: Value; ideal?: boolean; limits?: Limits }
+  | { kind: "SW"; a: NodeRef; b: NodeRef; part: string; closed: SwitchContact; ron?: Value; strike?: Value; ideal?: boolean; limits?: Limits }
   | { kind: "GND"; node: NodeRef }
   /**
    * MCU pad: driven by the emulated MCU's GPIO block; high-impedance without firmware.
@@ -518,7 +530,8 @@ export type NoDatasheet = {
 }
 
 /** A part as the generated catalogue lists it (catalogue.gen.ts): the icon by name, the file its definition loads from. */
-export type CatalogueEntry = Pick<ComponentDef, "id" | "name" | "description" | "category" | "keywords" | "width" | "height" | "prefix" | "chip" | "board" | "retired"> & {
+export type CatalogueEntry = Pick<ComponentDef, "id" | "name" | "description" | "category" | "keywords" | "width" | "height" | "prefix" | "chip" | "retired"> & {
+  board?: BoardCard
   icon: string
   file: string
 }
@@ -610,10 +623,16 @@ export type ComponentDef = {
   /** Where the part's numbers come from and what the model leaves out: the hover card and the Part tab read it (src/schematic/datasheets.ts). */
   datasheet?: Datasheet | NoDatasheet
   /** A ready-to-run board's palette tile; every part in the "boards" group has one. */
-  board?: BoardCard
+  board?: PlacedBoard
+  assembly?: PlacedAssembly
 }
 
+export type PlacedAssembly = { readonly headers: Readonly<Record<string, readonly string[]>>; readonly numbers?: Readonly<Record<string, string>> }
+
 /** What a board's palette tile says about it, so that a student knows which board it is. */
+declare const placed: unique symbol
+export type PlacedBoard = BoardCard & { readonly [placed]: true }
+
 export type BoardCard = {
   /** Who makes it. */
   vendor: string
@@ -738,7 +757,8 @@ export type PartStatus = {
   title: string
 }
 
-export type PartState = { on?: boolean; pressed?: boolean; x?: number; y?: number; turns?: number; value?: number }
+export type SwitchContact = "on" | "pressed" | "off" | { at: number; of: number }
+export type PartState = { on?: boolean; position?: number; pressed?: boolean; x?: number; y?: number; turns?: number; value?: number }
 
 /** A component destroyed by the simulation. Lives in the simulation, not the document. */
 /** One broken model element: what it became and why. */
@@ -820,6 +840,9 @@ export const pinKey = (object: string, pin: string) => `${object}:${pin}`
 export type LegacySchematic = Omit<Schematic, "wires"> & { wires: LegacyWire[] }
 
 export const emptySchematic = (): Schematic => ({ objects: [], wires: [], parts: {} })
+
+export const holdsNothing = ({ objects, wires, parts, library, buses }: Omit<Schematic, "wires"> & { wires: readonly unknown[] }) =>
+  !objects.length && !wires.length && !Object.keys(parts ?? {}).length && !library?.length && !buses?.length
 
 export type UsbConnectorKind = "usb-c" | "usb-b" | "mini-b" | "micro-b" | "micro-ab" | "usb-a-plug"
 

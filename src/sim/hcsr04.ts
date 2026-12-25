@@ -177,6 +177,7 @@ export class HcSr04 implements DigitalPart {
     this.outputs = profile.singlePin ? ["SIG"] : ["ECHO"]
     this.target = hcSr04Target(undefined, profile)
     this.mode = sonarMode(profile, props)
+    this.reset()
   }
 
   configure(props: Record<string, string>) {

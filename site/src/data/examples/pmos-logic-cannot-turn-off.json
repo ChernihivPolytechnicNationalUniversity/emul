@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "logic-state",
+  "pmos",
+  "resistor",
+  "supply",
+  "voltmeter"
+ ]
+}

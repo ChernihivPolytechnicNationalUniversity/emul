@@ -1,0 +1,65 @@
+---
+title: "DS18B20 thermometer"
+description: "DS18B20 in εmul: a 1-Wire digital thermometer with a 64-bit address, programmable resolution, parasite power and the 85 °C power-on value."
+part: ds18b20
+verified: 2026-12-24
+notParts: [supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ds18b20" />
+
+The DS18B20 is a digital thermometer in a three-lead TO-92 package. It measures the temperature itself and sends the number to a microcontroller over a single data wire. It does nothing on its own: a master, such as an [Arduino Nano](part:arduino-nano) running a program, has to ask it to measure and then read the result back. In εmul you set the temperature the sensor "feels" in the inspector and watch the master read it.
+
+## Pinout
+
+<Pinout id="ds18b20" notes={{
+  GND: "Ground, pin 1. Join it to the ground of the board that reads the sensor.",
+  DQ: "1-Wire data, pin 2. Open drain: it only pulls low, so a pull-up resistor of 4.7 kΩ to VDD is needed.",
+  VDD: "Supply, pin 3, 3.0 to 5.5 V. Tie it to ground instead for parasite power.",
+}} />
+
+## How it works
+
+All the communication of the DS18B20 runs on one wire, DQ, in the 1-Wire protocol. The line rests high through a [pull-up resistor](part:resistor), and every device on it, master or sensor, can only pull it low. The master starts with a reset pulse; a sensor that is present answers with a presence pulse. Every sensor carries its own 64-bit ROM code, so many of them can share one wire and the master picks one by its code.
+
+To measure, the master sends the command CONVERT T. The sensor takes the temperature and, after the conversion time, stores it in its scratchpad, a nine-byte memory the master then reads with READ SCRATCHPAD. The temperature is a 16-bit two's complement number in steps of 0.0625 °C. The resolution can be set to 9, 10, 11 or 12 bits; fewer bits give coarser steps (0.5, 0.25, 0.125 or 0.0625 °C) and a faster conversion, at most 93.75 ms at 9 bits and 750 ms at 12 bits. At power-on the register holds +85 °C, so a reading of exactly 85.0 °C often means that no conversion has happened yet.
+
+Normally VDD is wired to the supply. In parasite power VDD is tied to [ground](part:ground) and the sensor lives off the data line, storing charge while the line is high. The datasheet then requires a strong pull-up (a transistor or a pin driven high) for the whole conversion, because a 4.7 kΩ resistor cannot deliver the current, 1 mA and up to 1.5 mA.
+
+## In the simulator
+
+- **Temperature.** The inspector's Sensor section sets the temperature the sensor feels. A tag above the body shows it, with the sensor's state: a progress bar while converting, `↺… →85` while the register still holds the power-on 85 °C, and `▲` when the alarm flag is set. The sensor measures between −55 and +125 °C and the model clamps to that range.
+- **What is modelled.** The ROM commands and search, the scratchpad with TH, TL and the configuration byte, writing and recalling the EEPROM, the alarm search, the conversion time by resolution, and the READ POWER SUPPLY answer. The ROM code starts with family code 0x28 and gets its serial from the part's own id, so every copy has its own address.
+- **Power is read from the wiring.** VDD above about 2.8 V is external power; VDD at ground with DQ held high is parasite power; with neither, the sensor is off. The sensor's supply current (1 mA while converting, 750 nA otherwise) is a real load on VDD or, in parasite power, on DQ. A parasite-powered conversion whose DQ sags below about 2.8 V through a resistor does not finish and the register falls back to 85 °C. A reset pulse longer than 960 µs on parasite power also resets the sensor.
+- **Limits.** VDD outside 3.0 to 5.5 V gives a warning; any pin above 6 V is beyond the absolute maximum and the part fails.
+- **Not modelled.** The measurement error, cable capacitance and the behaviour of counterfeit sensors.
+
+### Model and datasheets
+
+| Source | Conversion at 12 bits | Accuracy |
+| --- | --- | --- |
+| εmul, external power | done after 600 ms | exact, no error |
+| εmul, parasite master | waits 750 ms | exact, no error |
+| Datasheet 19-7487 | 750 ms at most | ±0.5 °C from −10 to +85 °C |
+
+- **Conversion time.** The datasheet gives 750 ms as the maximum. An externally powered εmul sensor reports "done" after 600 ms, the figure Chris Petrich measured on genuine parts; a master that cannot poll (parasite power) waits the full datasheet maximum.
+- **Accuracy.** A real sensor is off by up to ±0.5 °C near room temperature; εmul returns the set temperature rounded to the step of the register.
+- **Factory limits.** The alarm limits TH = +75 °C and TL = +70 °C that εmul starts with come from Petrich's measurements of genuine parts; the datasheet does not state factory values. With TL at +70 °C, any room temperature raises the alarm flag (`▲`): it is a register state, not a fault.
+
+## Examples
+
+<Example id="ds18b20-nano-readout" title="Reading the temperature with an Arduino Nano">
+A DS18B20 hangs on pin D2 of an Arduino Nano, powered from the 5V pin, with a 4.7 kΩ resistor between DQ and VDD as the pull-up. The Nano runs the Simple example of the DallasTemperature library, so every couple of seconds the [serial terminal](part:serial-terminal), wired to the Nano pins TX1 and RX0, prints "Requesting temperatures...DONE" and then "Temperature for the device 1 (index 0) is: 36.63". The sensor is set to 36.6 °C. The printed 36.63 is not a rounding mistake: the register holds 36.625, the nearest step of 0.0625 °C. The log under the circuit is the Computer panel of εmul, showing what the terminal received. Two pairs of wires cross without a dot and are not connected: D2 over the ground wire, and the two serial lines, where TX goes to RX and RX to TX. The `▲` after the temperature on the tag is the alarm flag: the last conversion was at or below the alarm limit TL (+70 °C from the factory) or at or above TH (+75 °C), which is true for any room temperature. It is a register state, not a fault. Change the sensor's temperature in the inspector and the next reading follows.
+</Example>
+
+<Example id="ds18b20-no-pullup" title="Without the pull-up nobody answers">
+The same circuit with one change: the 4.7 kΩ resistor is removed. The sensor can only pull DQ low, so with no pull-up the line never returns to high and the master's reset gets no answer. The Nano prints "Error: Could not read temperature data" again and again. Look at the tag above the sensor: `↺36.6 °C →85` says that no conversion has ever run and a read would return the power-on 85.0 °C. The sensor is powered and healthy, the wire is simply not a bus yet. Always check the pull-up first when a 1-Wire device does not appear.
+</Example>
+
+<Example id="ds18b20-below-zero" title="Below zero: a negative reading">
+The pull-up is back and the sensor is set to −10.1 °C. The log now reads "Temperature for the device 1 (index 0) is: -10.13": the sensor handles negative temperatures without any extra wiring or command. The register is a 16-bit two's complement number, so the sign is part of the value and the library turns it back into a signed number. The tag on the sensor shows `▲` again, because −10.1 °C is below TL too; during each conversion a progress bar takes its place. The sensor reports down to −55 °C, the lower end of its range.
+</Example>

@@ -1,4 +1,3 @@
-import { ledContent, type LedShape } from "./ic-content"
 import type { Rect } from "./geometry"
 import type { BodyShape, PartDef, PinDef, PinKind, Side } from "./types"
 
@@ -25,7 +24,6 @@ export type FixedIcPin = Omit<IcPin, "at"> & Pick<PinDef, "x" | "y" | "side">
 export type IcContent = {
   width: number
   height: number
-  captionInside?: boolean
   /** Coordinates in the same grid as the pins. Return ordinary SVG primitives and/or live parts. */
   draw: (area: Rect) => { body?: BodyShape[]; parts?: PartDef[] }
 }
@@ -33,7 +31,7 @@ export type IcSpec = Sides & {
   title: string
   subtitle?: string
   orientationDot?: boolean
-  content?: IcContent | LedShape
+  content?: IcContent
   /** Origin of an existing live surface, retained when migrating fixed layouts. */
   contentAt?: { x: number; y: number }
   /** For a pre-existing layout or a package with fixed grid positions. */
@@ -135,7 +133,7 @@ function packageFrame(pins: readonly PinDef[], base: Rect): Frame {
 /** Start with a name and lists of pins. Fixed pins preserve the order, IDs and coordinates of existing circuits. */
 export function icSymbol(spec: IcSpec): IcSymbol {
   const { title, subtitle, footprint } = spec
-  const content = spec.content && ("kind" in spec.content ? ledContent(spec.content) : spec.content)
+  const { content } = spec
   const columns = Math.max(spec.top?.length ?? 0, spec.bottom?.length ?? 0)
   const rows = Math.max(spec.left?.length ?? 0, spec.right?.length ?? 0)
   const names = (side: Side) => Math.max(0, ...(spec[side] ?? []).map(asPin).map((p) => (p.label ?? p.id).length * 0.24 + 0.8))
@@ -164,14 +162,14 @@ export function icSymbol(spec: IcSpec): IcSymbol {
   const lines = Number(!!title) + Number(!!subtitle)
   const area = content && {
     x: spec.contentAt?.x ?? cx - content.width / 2,
-    y: spec.contentAt?.y ?? cy - (content.height + (content.captionInside ? 0 : lines * 0.65)) / 2,
+    y: spec.contentAt?.y ?? cy - (content.height + lines * 0.65) / 2,
     w: content.width, h: content.height,
   }
   const drawn = content && area ? content.draw(area) : undefined
   if (drawn?.body) body.push(...drawn.body)
-  const titleY = area && !content?.captionInside ? area.y + area.h + 0.48 + (lines - 1) * IC_STYLE.lineGap / 2 : cy
+  const titleY = area ? area.y + area.h + 0.48 + (lines - 1) * IC_STYLE.lineGap / 2 : cy
   const margins = pins.reduce((max, p) => Math.abs(p.y - titleY) < (subtitle ? 0.75 : 0.55) && (p.side === "left" || p.side === "right") ? Math.max(max, 0.55 + p.label.length * 0.24) : max, 0.15)
-  const available = content?.captionInside ? content.width - 2.6 : w - 2 * margins
+  const available = w - 2 * margins
   body.push(...caption(title, subtitle, cx, titleY, Math.max(1, available)))
   for (const field of spec.fields ?? ["ref"]) body.push(text(cx, y - 0.3, "{" + field + "}", IC_STYLE.ref, true))
   return { width, height, pins, body, parts: drawn?.parts ?? [], ic: { frame, numbers, ...(footprint && { footprint: board(footprint) }) } }
@@ -210,28 +208,5 @@ export function mcuSymbol(spec: {
   const height = Math.max(...pins.map(p => p.y)) + 1
   const symbol = icSymbol({ width, height, pins, title: "", orientationDot: true, footprint: { x: 0, y: 0, w: width, h: height } })
   symbol.body.push(...caption(title, subtitle, width / 2, IC_STYLE.header / 2, width - 2.6), ...rules)
-  return symbol
-}
-
-/** The LCD/OLED model still owns GLASS and BL. The frame, bezel and legend share a centre. */
-export function displaySymbol(width: number, height: number, header: Pick<Sides, "top" | "left">, glassHeight: number, legend: string, lcd = false): IcSymbol {
-  const edgeX = lcd ? 0.5 : 0.6, edgeY = lcd ? 1.4 : 0.3
-  const bottom = height - (lcd ? 0.5 : edgeY)
-  const inset = lcd ? 0.4 : 0.2
-  const glassY = lcd ? 3 : 1.7
-  const glassWidth = width - (lcd ? 4 : 3.2)
-  const symbol = icSymbol({
-    width, height, ...header, title: "",
-    footprint: { x: edgeX, y: edgeY, w: width - 2 * edgeX, h: bottom - edgeY },
-    content: {
-      width: glassWidth, height: glassHeight,
-      draw({ x, w, h }) {
-        const glass = { x, y: glassY, w, h }
-        const bezel: BodyShape = { type: "rect", x: x - inset, y: glass.y - inset, w: w + 2 * inset, h: h + 2 * inset, rx: 0.15, fill: "chip" }
-        const label = text(x + w / 2, (bottom + glass.y + h + inset) / 2, legend, IC_STYLE.ref, true)
-        return { body: [bezel, label], parts: [{ type: "screen", id: "GLASS", label: "Display", ...glass, ...(lcd && { backlight: "BL" }) }] }
-      },
-    },
-  })
   return symbol
 }

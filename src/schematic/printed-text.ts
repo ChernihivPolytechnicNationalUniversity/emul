@@ -1,5 +1,6 @@
 import type { BodyShape, ComponentDef, Fill, PartDef, PinDef, Point } from "./types"
 import { dcFootprint } from "./dc-jack"
+import { smdLedBox, isSmdLed } from "./smd-led"
 import { MM_PER_CELL, USB_LABEL_CELLS, usbFootprint, usbLabelAt } from "./usb-connectors"
 
 export type Box = { x: number; y: number; w: number; h: number }
@@ -9,6 +10,8 @@ type Text = Extract<BodyShape, { type: "text" }>
 export type Block = { fill: Exclude<Fill, "none" | "grip">; points: Point[]; box: Box; area: number }
 
 export const PRINTED_ADVANCE_EM = 0.6
+export const PIN_NAME_CELLS = 0.4
+export const PIN_NAME_OFFSET_CELLS = 0.45
 const SANS_ADVANCE_EM = { narrow: 0.3, lower: 0.56, wide: 0.86, other: 0.68 }
 
 const sansAdvance = (char: string) =>
@@ -293,6 +296,7 @@ export function partBox(part: PartDef): Box | null {
   const at = { x: part.x, y: part.y }
   switch (part.type) {
     case "led":
+      if (isSmdLed(part)) return smdLedBox(part)
       return part.style === "glow" ? null : { x: part.x - 0.35, y: part.y - 0.25, w: 0.7, h: 0.5 }
     case "button":
       return around(at, (part.size ?? 1.6) / 2)

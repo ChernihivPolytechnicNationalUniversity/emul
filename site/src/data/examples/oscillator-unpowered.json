@@ -1,0 +1,10 @@
+{
+ "parts": [
+  "ground",
+  "led",
+  "oscillator",
+  "resistor",
+  "stm32f411ce",
+  "supply"
+ ]
+}

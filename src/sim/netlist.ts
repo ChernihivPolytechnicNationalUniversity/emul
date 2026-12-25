@@ -1,6 +1,6 @@
 import { circuitIn, type Circuit } from "@/schematic/circuit"
 import { getDef } from "@/schematic/registry"
-import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type Value } from "@/schematic/types"
+import { pinKey, type ComponentDef, type Damage, type Element, type Limits, type NodeRef, type PlacedObject, type ProtChip, type Schematic, type SwitchContact, type Value } from "@/schematic/types"
 import { chemistryById, defaultResistance, type Chemistry } from "./battery"
 import { JUNCTION_VT as VT, saturationCurrent } from "./junction"
 import { opampSpec, type OpampSpec } from "./opamp"
@@ -69,7 +69,7 @@ export type Resolved =
   | (Base & { kind: "Q"; polarity: 1 | -1; b: number; c: number; e: number; beta: number; cPin: number; keys: [string, string, string] })
   | (Base & { kind: "M"; polarity: 1 | -1; g: number; d: number; s: number; vth: number; k: number; lambda: number; keys: [string, string, string] })
   /** `ron` is the contact resistance; `strike` the voltage the open gap arcs over at (Infinity for an ideal switch). */
-  | (Base & { kind: "SW"; a: number; b: number; part: string; closed: "on" | "pressed" | "off"; ron: number; strike: number; keys: [string, string] })
+  | (Base & { kind: "SW"; a: number; b: number; part: string; closed: SwitchContact; ron: number; strike: number; keys: [string, string] })
   /** MCU pad; what it drives is read live from the pin reader on every step. `vddNet` is the rail it switches to, when it has one. */
   | (Base & { kind: "GPIO"; node: number; nodeKey: string; vdd: number; vddNet: number | undefined; gndNet: number | undefined; ohms: number; ohmsAt: number; pull: number; keys: string[] })
   /** `index` is the extra unknown (through current, in → out) like a source's. */
@@ -129,6 +129,8 @@ export type GroundTie = "schematic" | "reference"
 
 /** Contact resistance of a switch that does not state its own. */
 const SW_RON = 0.05
+const LEAST_OHMS = 1e-6
+const conducting = (ohms: number) => Math.max(LEAST_OHMS, ohms)
 /**
  * Voltage at which the open gap of a small switch arcs over: the Paschen minimum for air is
  * ~330 V, and a snap-action contact opens a fraction of a millimetre — an inductive load
@@ -464,13 +466,16 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
       case "C":
       case "L": {
         const value = resolveValue(el.value, props)
-        if (Number.isFinite(value) && value > 0)
+        const wireLink = el.kind === "L" && value === 0
+        const kind = wireLink ? "R" : el.kind
+        const leadsCurrent = kind === "R" ? value >= 0 : value > 0
+        if (Number.isFinite(value) && leadsCurrent)
           elements.push({
             ...base,
-            kind: el.kind,
+            kind,
             a: netOf(obj, el.a),
             b: netOf(obj, el.b),
-            value,
+            value: kind === "R" ? conducting(value) : value,
             live: el.kind === "R" ? el.live : undefined,
             euler: el.kind === "C" ? el.euler : undefined,
             ptc: el.kind === "R" && el.ptc ? ptcModel(...([el.ptc.hold, el.ptc.trip, el.ptc.at, el.ptc.within, el.ptc.pd].map((v) => resolveValue(v, props)) as [number, number, number, number, number])) : undefined,
@@ -520,7 +525,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
           cells,
           capacity,
           soc0: Number.isFinite(soc) ? Math.min(1, Math.max(0, soc / 100)) : 1,
-          rFull: Number.isFinite(rint) && rint > 0 ? rint : defaultResistance(chem, cells, capacity),
+          rFull: Number.isFinite(rint) && rint >= 0 ? conducting(rint) : defaultResistance(chem, cells, capacity),
           temp: opt(el.temp, 25),
           cycles: Math.max(0, opt(el.cycles, 0)),
           years: Math.max(0, opt(el.years, 0)),
@@ -585,7 +590,7 @@ export function buildNetlist(input: Schematic | Circuit, damage: Record<string, 
       case "SW": {
         const ron = el.ron === undefined ? SW_RON : resolveValue(el.ron, props)
         const strike = el.ideal ? Infinity : el.strike === undefined ? SW_STRIKE : resolveValue(el.strike, props)
-        elements.push({ ...base, kind: "SW", a: netOf(obj, el.a), b: netOf(obj, el.b), part: el.part, closed: el.closed, ron: Number.isFinite(ron) && ron > 0 ? ron : SW_RON, strike: Number.isFinite(strike) && strike > 0 ? strike : Infinity, keys: [node(obj, el.a), node(obj, el.b)] })
+        elements.push({ ...base, kind: "SW", a: netOf(obj, el.a), b: netOf(obj, el.b), part: el.part, closed: el.closed, ron: Number.isFinite(ron) && ron >= 0 ? conducting(ron) : SW_RON, strike: Number.isFinite(strike) && strike > 0 ? strike : Infinity, keys: [node(obj, el.a), node(obj, el.b)] })
         break
       }
       case "GPIO": {

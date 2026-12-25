@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "capacitor",
+  "dc-source",
+  "resistor",
+  "weact-blackpill-f411",
+  "ws2812d"
+ ]
+}

@@ -1,0 +1,58 @@
+---
+title: "Logic state"
+description: "Click LS1 in εmul to drive a signal high or low. Measure the voltage under load and see how the same output can light an LED in either state."
+part: logic-state
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="logic-state" />
+
+Use Logic state to try both levels on a digital input by hand. Click the digit on LS1 to change the level. It stays where you set it, so you can take a reading before the next click.
+
+## Pinout
+
+<Pinout id="logic-state" notes={{
+  OUT: "The unlabelled pin on the right. Connect it to the input or load you want to drive.",
+}} />
+
+## How it works
+
+Think of the output as a choice between two paths. At **1**, OUT connects to an internal voltage source. If you connect a load from OUT to [ground](part:ground), current flows out of the pin. The output **sources** current.
+
+At **0**, OUT connects to ground. A load between a positive [power rail](part:supply) and OUT now has a path to ground through the pin. Current flows into OUT. The output **sinks** current.
+
+Both paths have resistance. The more current flows out of a high output, the further its voltage falls below the internal source voltage. Current flowing into a low output raises its voltage above ground. The digit tells you which path you selected. A [voltmeter](part:voltmeter) tells you the voltage the load actually sees.
+
+## In the simulator
+
+LS1 shares the circuit’s ground internally. Each path has **25 Ω** of resistance. A click changes the connection once, with no contact bounce.
+
+Click the **LS1** label above the digit to open the inspector. Under *Properties*, *High level* sets the internal source voltage (3.3 V by default). *Max output current* defaults to 100 mA.
+
+**Current rating.** εmul checks the current through the internal source. At 1, a sustained overload makes LS1 fail open. At 0, current goes straight to ground through the other 25 Ω path and bypasses this check. For example, at 1 a 5 Ω load from OUT to ground draws about 110 mA and LS1 fails. At 0, with the same load between +3V3 and OUT, LS1 sinks about 110 mA without failing. This is a limitation of the model. For a real output, check the device’s ratings for both directions.
+
+## Examples
+
+<Example id="logic-state-toggle" title="Measure both levels with one click">
+Connect the + terminal of voltmeter PV1 to OUT and the − terminal to ground. Click *Run*. With LS1 at 0, PV1 reads **0 V**. Click the 0 to get the orange 1 shown here. PV1 now reads **3.300 V**. Its 10 MΩ input draws only about 330 nA. That current creates a tiny drop across the internal 25 Ω, so almost the entire 3.3 V appears at OUT. Click the 1 to return to 0 V.
+</Example>
+
+<Example id="logic-state-loading" title="Why does a 1 now give only half the voltage?">
+Keep PV1 in place. Connect a [resistor](part:resistor) R1 from OUT to ground, in parallel with PV1. Set *Resistance* to 25 Ω and select 1 on LS1. The meter now reads **1.650 V**. Click the LS1 label and open *Readings*. Compare the 3.30 V under *Source 1* with the 1.65 V at OUT under *Pin voltages*.
+
+Where did the other 1.65 V go? R1 and the 25 Ω inside LS1 form a voltage divider. About 66 mA flows through both, so the two equal resistances split the voltage equally.
+
+$$
+I \approx \frac{3.3\ \text{V}}{25\ \Omega + 25\ \Omega} = 66\ \text{mA}
+$$
+</Example>
+
+<Example id="logic-state-source-sink" title="Which LED lights when the output is low?">
+Start a new circuit. Connect OUT to the + terminal of [ammeter](part:ammeter) PA1. Use two red [LEDs](part:led). Connect the anode (A) of LED1 and the cathode (K) of LED2 to PA1’s − terminal. Connect LED1’s K through R1 to ground and LED2’s A through R2 to the +3V3 rail. Set both resistors to 220 Ω.
+
+At **0**, follow the upper branch from +3V3 through R2 and LED2 into PA1’s − terminal. LED2 lights and PA1 reads **−5.817 mA** because current flows into LS1. Click the 0. At **1**, current leaves LS1, enters PA1’s + terminal and flows through LED1 and R1 to ground. Now only LED1 lights and PA1 reads **5.817 mA**.
+</Example>

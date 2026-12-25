@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
+import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { getDef } from "@/schematic/registry"
 import { partKey, pinKey, type Schematic } from "@/schematic/types"
 import { SimLoop, type Snapshot } from "@/sim/loop"
@@ -51,7 +52,9 @@ describe("Keypad 4×4", () => {
     expect(def.pins.map((p) => [p.id, p.connectorPin])).toEqual([
       ["R1", 8], ["R2", 7], ["R3", 6], ["R4", 5], ["C1", 4], ["C2", 3], ["C3", 2], ["C4", 1],
     ])
-    expect(def.parts.map((p) => (p.type === "button" ? p.face : "")).join("")).toBe("123A456B789C*0#D")
+    const legends = moduleLayouts["keypad-4x4"].parts.flatMap((part) => (part.kind === "MembraneKey" ? [[part.bind, part.legend]] : []))
+    expect(legends.map(([, legend]) => legend).join("")).toBe("123A456B789C*0#D")
+    expect(def.parts.map((p) => [p.id, "label" in p && p.label])).toEqual(legends.map(([id, legend]) => [id, `Key ${legend}`]))
   })
 
   it("key 6 joins row 2 to column 3 and nothing else", () => {

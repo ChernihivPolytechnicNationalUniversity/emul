@@ -1,0 +1,22 @@
+{
+  "VIO": "Jumper",
+  "UART": "PinHeader",
+  "USB": "UsbConnector",
+  "U1": "IcPackage",
+  "Y1": "Crystal",
+  "C1": "ChipCapacitor",
+  "C2": "ChipCapacitor",
+  "PWR": "SmdLed",
+  "R1": "ChipResistor",
+  "TXL": "SmdLed",
+  "R2": "ChipResistor",
+  "RXL": "SmdLed",
+  "R3": "ChipResistor",
+  "R4": "ChipResistor",
+  "D1": "ChipDiode",
+  "D2": "ChipDiode",
+  "C3": "ChipCapacitor",
+  "C4": "ChipCapacitor",
+  "C5": "ChipCapacitor",
+  "C6": "ChipCapacitor"
+}

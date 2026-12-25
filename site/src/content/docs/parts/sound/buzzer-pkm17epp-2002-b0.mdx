@@ -1,0 +1,60 @@
+---
+title: "PKM17EPP-2002-B0"
+description: "Drive Murata’s PKM17EPP-2002-B0 piezo sounder in εmul with 0 to 3 V pulses at 2 kHz. See how a transistor driver discharges the disc between pulses."
+part: buzzer-pkm17epp-2002-b0
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="buzzer-pkm17epp-2002-b0" />
+
+The PKM17EPP-2002-B0 is a passive piezoelectric sounder. To sustain a tone, the driver must both charge the disc and let it discharge between pulses. The + mark tells you which pin should go positive during each pulse.
+
+## Pinout
+
+<Pinout id="buzzer-pkm17epp-2002-b0" notes={{
+  "1": "Marked +. Connect to the positive pulse output or to the positive rail in a low-side driver.",
+  "2": "Return. Connect to ground for direct drive or to the transistor collector in a low-side driver.",
+}} />
+
+## How it works
+
+A voltage across the piezoelectric disc makes it flex. As the voltage rises and falls, the disc vibrates and moves air. A constant voltage holds the disc in one position once the vibration dies away.
+
+Electrically, the disc stores charge like a [capacitor](part:capacitor). A [pulse source](part:pulse-source) can charge it on the high half of a cycle and draw charge back out on the low half. A transistor that pulls one pin down to [ground](part:ground) can charge the disc, but when it turns off, it leaves that pin floating. A [resistor](part:resistor) across the two pins gives the charge a way out.
+
+## In the simulator
+
+Select BZ1 while the circuit runs and open **Sound** in **Properties**. *Tone* estimates how often the voltage across the pins repeats. *Drive, peak to peak* estimates the swing by doubling the average absolute deviation from the mean voltage. It can miss short peaks and tells you nothing about the DC voltage left on the disc. *Level at 10 cm* shows the A-weighted sound pressure level in free air.
+
+εmul puts a capacitor in parallel with a series branch containing a resistor, an [inductor](part:inductor) and a second capacitor. That branch represents the motion of the disc. Together they give the specified 34 nF at 120 Hz. The sound model includes several resonances, so the level can change even when the pulse height stays the same.
+
+### Model and datasheet
+
+| Property | εmul | Murata P37E, PDF p. 11 |
+| --- | --- | --- |
+| Capacitance at 120 Hz | 34 nF | 34 nF ±30% |
+| Test signal | 0 to 3 V, 2 kHz | $3\ \mathrm{V}_{0\text{-p}}$, 2 kHz square |
+| Level at 10 cm | 82 dB reference | 70 dB minimum |
+| Polarity | Unchecked | + on the positive side |
+
+Murata’s drawing on PDF p. 10 identifies the + terminal. The test voltage runs from zero to a positive peak of 3 V on that pin. Reversing the leads in εmul still produces a tone. Follow the marking on the real part.
+
+The square-wave curve on PDF p. 11 and the sine-wave curve on PDF p. 12 both show a higher peak near 2.75 kHz. This explains the *Resonance* setting of 2746 Hz alongside the 2 kHz test frequency. εmul uses an unweighted level of 82 dB for calibration. The inspector applies A-weighting, so it reads about 83 dB(A) in the first circuit.
+
+Murata specifies a maximum of $25\ \mathrm{V}_{0\text{-p}}$ with the indicated polarity. εmul can warn about overdrive but uses a separate 50 V threshold for an open-circuit failure. Keep to Murata’s limit. The handling notes on PDF p. 14 also warn against prolonged DC because it can cause silver migration. εmul can warn about steady DC but does not simulate that damage.
+
+## Examples
+
+<Example id="buzzer-pkm17epp-2002-b0-tone" title="Drive the marked pin with 2 kHz pulses">
+Set the pulse source G1 to 0 V low, 3 V high, 2 kHz, 50% duty and 25 Ω internal resistance. Follow the upper wire from G1 to the + on BZ1. Each pulse lasts 250 µs and the disc has another 250 µs to discharge. Look for 2.000 kHz and 83.1 dB(A) in the inspector. Now change only G1’s frequency to 2746 Hz. The level rises to about 89 dB(A) as the drive reaches the stronger resonance.
+</Example>
+
+<Example id="buzzer-pkm17epp-2002-b0-driver" title="Give the disc a discharge path">
+Connect pin 1 to the 3 V [power rail](part:supply). Set G1’s internal resistance back to the default 1 Ω. G1 sends 0 to 3 V pulses at 2 kHz and 50% duty through R2 (10 kΩ) to the base of the [NPN transistor](part:npn). When Q1 conducts, it pulls pin 2 low. When Q1 turns off, R1 (1 kΩ) pulls pin 2 back towards 3 V, discharging BZ1. Trace R1’s leads to see how it sits in parallel with BZ1, as in the circuits at the top of PDF p. 14. The inspector shows a swing of about 2.7 V and a level near 82 dB(A).
+
+In εmul, remove just R1 and run the circuit again. The tone dies away and *Drive* falls nearly to zero. Choose **Simulate → Probe two points** and click pin 1, then pin 2 of BZ1. The *Average* reading is still about 2.99 V. The disc stays charged even though G1 keeps pulsing. The inspector says *Silent* here and does not warn about the DC.
+</Example>

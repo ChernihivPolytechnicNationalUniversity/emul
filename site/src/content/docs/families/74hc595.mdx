@@ -1,0 +1,11 @@
+---
+title: "74HC595"
+description: "Drive eight outputs from three microcontroller pins. Compare the 74HC595 and the 74HCT595 by input level and pick one for 3.3 V or 5 V logic."
+family: 74hc595
+---
+
+import Family from "~/components/Family.astro"
+
+The 74HC595 is a shift register with output latches: three pins from a microcontroller drive eight outputs, and chips can be chained for more. The 74HCT595 has the same pinout but TTL-level inputs: with a 5 V supply it takes anything above 2 V as high, so a 3.3 V microcontroller can drive it directly. A 74HC595 at 5 V needs about 3.5 V.
+
+<Family id="74hc595" />

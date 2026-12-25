@@ -1,0 +1,63 @@
+---
+title: "WS2813"
+description: "在 εmul 中用 Black Pill 驱动两颗 WS2813A-V7。沿着 DIN 追踪颜色数据，看看为什么 LED1 损坏后 LED2 仍能显示原来的颜色。"
+part: ws2813
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2813" />
+
+WS2813 把 RGB [LED](part:led) 和带有两个数据输入端的控制器封装在一起。如果一颗灯珠停止转发数据，下一颗仍能从备用输入端 BIN 收到自己的颜色数据。开发板只用一个数据引脚就能驱动这两条线路。
+
+## 引脚
+
+<Pinout id="ws2813" notes={{
+  DIN: "4 脚，主数据输入端。接开发板或上一颗灯珠的 DOUT。",
+  BIN: "6 脚，备用数据输入端。第一颗接 GND，后面每一颗接上一颗的 DIN。",
+  DOUT: "3 脚，数据手册中标为 DO。接下一颗的 DIN，最后一颗留空。",
+  VCC: "1 脚。V1.4 和 Mini 用它给控制器供电。A-V7、WS2813E 和 2016 年的型号留空。",
+  VDD: "2 脚，接开发板的 5V。A-V7 数据手册把这个引脚标为 VCC。",
+  GND: "5 脚，电源和数据共用的地。接开发板的 G 引脚。",
+}} />
+
+## 工作原理
+
+每颗灯珠占 24 位，按**绿、红、蓝**（GRB）的顺序发送，每种颜色占八位，高位先发。每个控制器从 DIN 收到的数据中取走前 24 位，把剩下的脉冲整形后从 DOUT 发出去。
+
+沿着第二颗灯珠的两条输入线往回看。DIN 接在第一颗的**输出端**，第一颗已经取走了自己的颜色数据。BIN 接在第一颗的**输入端**，因此会多收到一组数据。用 BIN 接收时跳过这组数据，后面的颜色就不会错位。[WS2813B](part:ws2813b) 则有独立的 BO 输出端，专门接下一颗的 BI。
+
+对于 **WS2813A-V7**，发送零时高电平持续 220–380 ns，发送一时持续 580–1000 ns。两者随后都要保持低电平 580–1000 ns。每一位的总时长至少为 1.25 µs。发完一帧后，让数据线保持低电平超过 280 µs，灯珠就会显示新的颜色。
+
+## 在仿真器中
+
+下面两个示例都在 *Properties → Part* 里选用 **WS2813A-V7**。**把 VCC 留空，给 VDD 供电。** 仿真器的元件符号沿用了默认型号 V1.4 的引脚名称。[Worldsemi 的 A-V7 引脚表](https://www.world-semi.com/downloads/datasheets/en/ws2813a-v7-1.1.pdf#page=3)把 1 脚标为 NC，2 脚标为 VCC。供电 5 V 时，输入高电平门限为 2.75 V，3.3 V 信号能达到这个要求。
+
+εmul 分别检查高、低电平的持续时间，总时长需要自己核对。下面两个示例发送零时，高电平持续 312.5 ns，低电平持续 937.5 ns。发送一时，高、低电平各持续 625 ns。两种情况下，每一位的总时长都是 1.25 µs。
+
+在 *LEDs* 栏查看 *Input* 和 *Frames*。如果 BIN 收到前 48 位期间 DIN 一直没有信号，εmul 就改用 BIN，直到断电重启。这一帧会丢失，从下一帧起，每帧都跳过前 24 位。A-V7 数据手册介绍了备用线路的工作方式，没有规定切换时会延迟一帧。
+
+**DOUT 电压。** 对于 A-V7，εmul 仍用闲置的 VCC 引脚电压来决定输出的模拟电压。下一颗灯珠即使能解码数字脉冲，*Input* 也可能只显示 DIN，没有高电平读数。此时请查看 *Frames* 确认数据是否到达，1 脚仍然留空。
+
+### 版本差异
+
+- V1.4 的推荐电路把 1 脚通过 150–390 Ω 的[电阻](part:resistor)接到 5 V。Mini 可用 100–300 Ω 的电阻，也可直接接到 VDD。两份数据手册都规定最低输入高电平为 $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$。εmul 按 1 脚的电压计算，所以电阻产生的压降会让仿真中的门限降低。
+- εmul 采用旧版 WS2813E 的参数，最低供电电压为 3.5 V，静态电流为 0.7 mA，发送一时低电平持续 220–420 ns。[WS2813E V2.2 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2813e-1.0.pdf#page=3)第 3 页给出 3.7 V 和典型值 0.6 mA，第 4 页给出 580–1000 ns。
+- 对于 A-V7，εmul 把损坏门限设为 7 V。实际供电请保持在额定值表列出的 3.3–5.3 V 范围内。
+
+## 示例
+
+<Example id="ws2813-pair" title="哪条线传送了两种颜色？">
+把 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 5V 和 G 分别接到两颗灯珠的 VDD 和 GND。把 LED1 的 BIN 接到 GND。找到 A8 引出的导线上的黑点。一条支路通向 LED1 的 DIN，另一条从 LED1 下方绕到 LED2 的 BIN。它和地线交叉的地方没有圆点，两条线互不相连。
+
+A8 先发 `ff 00 00`，再发 `00 ff ff`。这 48 位都会到达 LED2 的 BIN。LED1 亮绿灯，检查器显示 `24 passed on`。LED2 从 DIN 收到第二组数据，红光和蓝光混合成品红色。比较两颗灯珠的 *Supply* 读数。模型在 1 µA 静态电流的基础上，每个全亮的通道再加 16 mA。因此 LED2 的读数为 32.0 mA，LED1 为 16.0 mA。
+</Example>
+
+<Example id="ws2813-bypass" title="为什么第二颗灯珠仍然亮品红色？">
+保留原来的接线和程序，启动前把 LED1 的 *Chip* 设成 *Dead (no output)*。左边的灯珠不亮，DOUT 也没有输出，右边的灯珠却仍然亮品红色。选中 LED2，*Input* 现在显示 BIN，高电平为 3.30 V，高于 2.62 V 的门限。LED2 跳过绿色数据，留下 `G 00 R ff B ff`。
+
+沿着备用线越过没有圆点的交叉处，可以看到它从 A8 直通 BIN。停止仿真，把 LED2 的 BIN 与 A8 断开，再把它接到 GND。重新运行，LED2 仍有供电，帧计数却一直为零，两颗灯珠都不亮。
+</Example>

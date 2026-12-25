@@ -1,0 +1,11 @@
+{
+ "parts": [
+  "ammeter",
+  "ground",
+  "led",
+  "resistor",
+  "stm32f407vg",
+  "supply",
+  "voltmeter"
+ ]
+}

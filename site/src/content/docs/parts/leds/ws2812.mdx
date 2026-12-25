@@ -1,0 +1,62 @@
+---
+title: "WS2812"
+description: "Drive a four-pin WS2812 from an Arduino Nano in εmul. Check the voltage at DIN, decode a green pixel and follow a second colour through DOUT."
+part: ws2812
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ws2812" />
+
+The four-pin WS2812 combines an RGB [LED](part:led) and a controller in a 5050 package. They share one supply. A single data wire sets the colour, and the controller keeps the pixel lit after the board stops sending data.
+
+## Pinout
+
+<Pinout id="ws2812" notes={{
+  DIN: "Pin 4. Data from the board or the previous pixel's DOUT.",
+  DOUT: "Pin 2. Sends the remaining data to the next DIN. Leave open on the last pixel.",
+  VDD: "Pin 1. Supply for the controller and all three colour channels.",
+  VSS: "Pin 3. Common return for power and data. Connect to the board's GND.",
+}} />
+
+## How it works
+
+Each pixel takes the first 24 bits it receives on DIN. They form one colour word in **green, red, blue** order (GRB). Each byte starts with its most significant bit and sets one channel from 0 to 255. The pixel reshapes the remaining pulses and sends them through DOUT. That makes the second word on the board's wire the first word at the next pixel.
+
+The length of the high pulse distinguishes a zero from a one. Both bits end with a low pulse.
+
+| Bit | High | Low |
+| --- | --- | --- |
+| 0 | 220–380 ns | 580–1000 ns |
+| 1 | 580–1000 ns | 580–1000 ns |
+
+Send all the words in one frame, then hold DIN low for at least 280 µs. This reset interval tells the pixels to display their new colours. Each controller adjusts the brightness of its channels by pulse-width modulation (PWM).
+
+## In the simulator
+
+Select the pixel and open *LEDs*. Check *Supply* first. The model turns off below 3.7 V. The minimum high on DIN depends on the actual supply voltage, $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$. At 5 V the input needs at least 3.5 V, so a 3.3 V high falls short.
+
+Compare *Input* with that threshold. εmul can miss a short high pulse when sampling voltage and still decode its duration. If *Input* shows only `DIN`, check *Frames* and the GRB bytes to see what arrived.
+
+### Model and datasheet
+
+[Worldsemi's WS2812 V1.1 datasheet](https://datasheet.lcsc.com/datasheet/pdf/be06c6d3cf62bd3243dbd52cc5d69566.pdf?productCode=C42417498#page=2) limits a low on DIN to 0.7 V and sets the absolute input range from −0.3 V to $V_{\mathrm{DD}} + 0.7\,\mathrm{V}$. At a 5 V supply the upper limit is 5.7 V. The model uses a fixed 6 V damage threshold for DIN, so check the actual limits before wiring hardware.
+
+*Supply* shows average current over a PWM cycle. εmul uses 12.5 mA per fully lit channel plus 0.6 mA for the controller. Page 3 of the datasheet specifies an idle current below 0.6 mA.
+
+## Examples
+
+<Example id="ws2812-green" title="Why does ff 00 00 light up green?">
+Connect 5V and GND on the [Arduino Nano](part:arduino-nano) to VDD and VSS. D7 drives DIN. The program sends four identical frames of `ff 00 00`, then holds D7 low. Select LED1 and read `G ff R 00 B 00`. The first byte sets green to 255. The pixel stays green even after the frame count stops changing.
+
+Use the voltage in *Supply* to check the signal level. With about 4.63 V at the pixel, DIN needs a high of 3.24 V. D7 reaches about 4.6 V during transmission.
+</Example>
+
+<Example id="ws2812-forward" title="Which bytes reach the second pixel?">
+Connect LED1's DOUT to LED2's DIN and share the two power wires. D7 sends `ff 00 00` followed immediately by `00 ff ff`. Before running the circuit, predict which two channels will light on the right.
+
+LED1 stays green. Its *Frames* line shows `last 24 bits` and `24 passed on`. Select LED2 to see `G 00 R ff B ff`. Red and blue together make magenta. Check *Supply* on both pixels. The extra channel raises the current from 13.1 mA on LED1 to 25.6 mA on LED2.
+</Example>

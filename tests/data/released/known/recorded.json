@@ -1,0 +1,89 @@
+{
+ "modules-v1.45.1-1040": {
+  "random 5213": [
+   "connected wire across a part of a crowd: DS3"
+  ],
+  "random 5220": [
+   "connected wire across the charger module despite a cheaper way round: A5"
+  ],
+  "random 5625": [
+   "connected wire across a part of a crowd: U4"
+  ],
+  "random 5634": [
+   "connected wire across the charger module despite a cheaper way round: A4"
+  ],
+  "random 5805": [
+   "connected wire across a part outside a crowd: A3"
+  ],
+  "random 5843": [
+   "connected wire across a part of a crowd: DS1"
+  ]
+ },
+ "modules-v1.48.0-208": {
+  "drawn otherwise 5369": [
+   "loose wire under or across a module drawn anew: LED1"
+  ],
+  "module whose pins move 5283": [
+   "loose wire left under a module with new pin places: Плата №1 <b>"
+  ],
+  "module whose pins move 5292": [
+   "connected wire across a part of a crowd: Q3"
+  ],
+  "module whose pins move 5356": [
+   "connected wire across a part of a crowd: Ground"
+  ],
+  "module whose pins move 5368": [
+   "connected wire across a part of a crowd: BT1"
+  ],
+  "module whose pins move 5401": [
+   "loose wire under or across a module drawn anew: LED1"
+  ]
+ },
+ "modules-v1.49.0-208": {
+  "drawn otherwise 5369": [
+   "loose wire under or across a module drawn anew: LED1"
+  ],
+  "module whose pins move 5283": [
+   "loose wire left under a module with new pin places: Плата №1 <b>"
+  ],
+  "module whose pins move 5292": [
+   "connected wire across a part of a crowd: Q3"
+  ],
+  "module whose pins move 5356": [
+   "connected wire across a part of a crowd: Ground"
+  ],
+  "module whose pins move 5368": [
+   "connected wire across a part of a crowd: BT1"
+  ],
+  "module whose pins move 5401": [
+   "loose wire under or across a module drawn anew: LED1"
+  ]
+ },
+ "random-v1.28.0-from-5000": {
+  "random 5094": [
+   "connected wire across an LCD despite a cheaper way round: LCD7"
+  ]
+ },
+ "modules-v1.49.0": {
+  "drawn otherwise 1116": [
+   "loose wire left under a module with new pin places: LED1"
+  ],
+  "module whose pins move 1091": [
+   "connected wire across a part of a crowd: Ground"
+  ],
+  "module whose pins move 1104": [
+   "loose wire left under a module with new pin places: LED1"
+  ],
+  "module whose pins move 1118": [
+   "loose wire left under a module with new pin places: LED1"
+  ],
+  "module whose pins move 1138": [
+   "loose wire under or across a module drawn anew: LED1"
+  ]
+ },
+ "random-v1.49.0-from-1000": {
+  "off the grid 1170": [
+   "moved far out of a crowd, reported: U3 by 42 cells"
+  ]
+ }
+}

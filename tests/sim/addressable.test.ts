@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest"
 import { chainFor, NrzChain, type AddressableChain, type AddressableSnapshot } from "@/sim/addressable/chain"
 import { onFraction, SINK_REFERENCE, SUPPLY_KEY, sinkGate } from "@/sim/addressable/light"
 import { specByPart } from "@/sim/addressable/parts"
+import { SHEETS } from "@/sim/addressable/products"
 import type { ChipSpec } from "@/sim/addressable/spec"
 
 const WS2812B = specByPart("WS2812B")!
@@ -56,6 +57,56 @@ function latch(p: Probe, spec: ChipSpec) {
   p.part.tick(p.t)
   return p.part.snapshot() as AddressableSnapshot
 }
+
+describe("a pixel whose LEDs have their own supply", () => {
+  const WS2812_6PIN = specByPart("WS2812-6P")!
+  const WHITE = byteBits(0xff, 0xff, 0xff)
+  const TICK = 20e-6
+
+  function pixel() {
+    const p = bench(WS2812_6PIN)
+    let vdd = 5
+    const settle = () => {
+      p.part.sense((pin) => (pin === "GND" ? 0 : pin === "VDD" ? vdd : 5), p.t)
+      const due = p.part.quietUntil(p.t) <= p.t
+      p.t += TICK
+      p.part.tick(p.t)
+      return due
+    }
+    const at = (volts: number) => {
+      vdd = volts
+      const due = settle()
+      const ohms = p.part.analog(SUPPLY_KEY)!
+      return { due, load: vdd / ohms, ...p.part.snapshot() }
+    }
+    send(p, WS2812_6PIN, WHITE)
+    latch(p, WS2812_6PIN)
+    return { p, at }
+  }
+
+  it("lights each colour from the forward voltage the sheet gives it (WS2812 2012 p. 4: red 1.8 V, green 3.0 V, blue 3.2 V)", () => {
+    const sheet = SHEETS["ws2812-6pin"].forwardVoltage!
+    const { at } = pixel()
+    const shown = (volts: number) => at(volts).colors[0]
+    expect.soft(shown(sheet.R!.min! - 0.01), "under red").toBe(0)
+    expect.soft(shown(sheet.R!.min!), "red").toBe(0xff0000)
+    expect.soft(shown(sheet.G!.min!), "red and green").toBe(0xffff00)
+    expect.soft(shown(sheet.B!.min!), "all three").toBe(0xffffff)
+    expect.soft(shown(0), "VDD gone").toBe(0)
+  })
+
+  it("shows its latched colour as soon as VDD comes back, with no new frame, and draws the same current as VDD climbs", () => {
+    const { at } = pixel()
+    expect.soft(at(0).load, "nothing without VDD").toBeLessThan(1e-9)
+    const back = at(3.3)
+    expect.soft(back.due, "wakes a resting bench").toBe(true)
+    expect.soft(back.colors[0]).toBe(0xffffff)
+    const full = 3 * 18.5e-3 + WS2812_6PIN.quiescent
+    expect.soft(back.load, "at 3.3 V").toBeNearRel(full, 0.01)
+    expect.soft(at(5).load, "at 5 V").toBeNearRel(full, 0.01)
+    expect.soft(at(5).due, "then rests").toBe(false)
+  })
+})
 
 describe("NRZ chain", () => {
   it("takes 24 bits GRB, MSB first, and latches on the reset low", () => {

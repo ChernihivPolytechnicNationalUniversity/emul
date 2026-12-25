@@ -1,0 +1,59 @@
+---
+title: "PIC16F648A"
+description: "比较 PIC16F648A 的两页程序闪存和 256 字节数据 EEPROM，用两只电压表观察返回到 PORTB 的位组合。"
+part: pic16f648a
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="pic16f648a" />
+
+一组输出电平可以存在哪里？PIC16F648A 可以从第二页程序闪存返回一个常量，也可以从数据 EEPROM 读取一个字节。用两只[电压表](part:voltmeter)就能看出两段程序取回的数值有何不同。
+
+## 引脚
+
+<Pinout id="pic16f648a" notes={{
+  VDD: "正电源。示例使用 5 V。",
+  VSS: "电源回路的地，也是测量引脚电压的参考点。",
+  RA0: "数字输入输出或比较器输入 AN0。",
+  RA1: "数字输入输出或比较器输入 AN1。",
+  RA2: "可作比较器输入 AN2 或参考电压输出 VREF。输出参考电压时将 TRISA 第 2 位置一。",
+  RA3: "可作比较器输入 AN3 或比较器 1 的输出。",
+  RA4: "漏极开路输出。也可接收 Timer0 时钟或输出比较器 2 的结果。",
+  "RA5/MCLR": "4 脚。10 kΩ 上拉电阻让复位输入保持高电平。",
+  "RA6/OSC2": "可作振荡器输出或数字输入输出，功能由时钟模式决定。",
+  "RA7/OSC1": "可作振荡器输入或数字输入输出，功能由时钟模式决定。",
+  RB0: "数字输入输出或外部中断输入 INT。",
+  "RB1/RX": "7 脚。PV1 显示输出字节的第 1 位。",
+  "RB2/TX": "串口发送输出或同步时钟线。",
+  "RB3/CCP1": "捕获输入、比较输出或 PWM 输出。",
+  RB4: "LVP 置一时用作低压编程输入 PGM。",
+  RB5: "设为输入时，电平变化可触发中断。",
+  RB6: "12 脚。PV2 显示输出字节的第 6 位。",
+  RB7: "可作 Timer1 振荡器输入或编程数据线。",
+}} />
+
+## 工作原理
+
+PIC16F648A 的程序闪存分成两页，共能存放 4096 个指令字。`call` 指令只带 11 位地址，能从 2048 个字中选出一个。目标地址的高位来自 PCLATH。汇编伪指令 `pagesel` 在调用前设置这些位。返回指令从硬件堆栈取回完整的返回地址。
+
+数据 EEPROM 有独立的地址空间。处理器用 EEADR 选中 256 字节中的一个，通过 EEDATA 读取其内容。[PIC16F628A](part:pic16f628a) 只有一页程序闪存和 128 字节的数据 EEPROM。详见 [Microchip DS40044G 第 4.1、4.3 节](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=17)和[第 13 节](https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ProductDocuments/DataSheets/40044G.pdf#page=91)。
+
+## 在仿真器中
+
+VDD 接 5 V [电源](part:supply)，VSS [接地](part:ground)，在 VDD 和 MCLR 之间接一只 10 kΩ [电阻](part:resistor)。在 *Code* 中编译 `main.asm` 里的汇编程序。将 *Configuration word* 留空。εmul 会从 HEX 映像中加载程序字和预先写入的 EEPROM 数据。
+
+程序只把 RB1 和 RB6 设为输出。每只电压表的输入电阻为 10 MΩ，因此即使是高电平，引脚也只需提供约 0.5 µA 的电流。读数接近电源电压表示对应位为一。
+
+## 示例
+
+<Example id="pic16f648a-page-two" title="调用第二页的第一条指令">
+在程序中找到 `org 0x0800`。这里的 `retlw 0x40` 把工作寄存器 W 的第 6 位置位并返回。调用者将 W 复制到 PORTB。运行电路，接在 RB1 上的 PV1 显示 **0 V**，接在 RB6 上的 PV2 显示 **5.000 V**。将返回的常量改成 `0x02`，重新编译并运行。两只表的读数互换了，因为这次返回时置位的是第 1 位。
+</Example>
+
+<Example id="pic16f648a-eeprom" title="读取数据 EEPROM 的最后一个字节">
+程序映像在 EEPROM 的零地址存入 `0x02`，在地址 `0xFF` 存入 `0x42`。找到程序中的 `org 0x21FF`。映像给 EEPROM 保留的区域从 `0x2100` 开始，所以程序只需向 EEADR 写入 `0xFF` 就能选中最后一个字节。运行时两只表都显示 **5.000 V**。把 `movlw 0xFF` 改成 `movlw 0x00`，重新编译并运行。PV1 仍为高电平，PV2 降到了零。
+</Example>

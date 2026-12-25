@@ -25,8 +25,8 @@ async function buildFor(files: SourceFile[]) {
   return out.elf!
 }
 
-function bench(project: CubeProject, elf: Buffer) {
-  const { doc, board } = cubeBench({ ...project, target: "stm32f746ig" }, GRID)
+async function bench(project: CubeProject, elf: Buffer) {
+  const { doc, board } = await cubeBench({ ...project, target: "stm32f746ig" }, GRID)
   board.props = { ...board.props, firmware: "firmware.elf", firmwareData: elf.toString("base64") }
   const loop = new SimLoop()
   let clock = 0
@@ -66,8 +66,8 @@ describe("a CubeIDE project opened in the editor, built by the build service, on
     expect(elf.length).toBeGreaterThan(0)
   })
 
-  it("boots from the 8 MHz crystal to 50 MHz and runs the light on the joystick", () => {
-    const b = bench(project, elf)
+  it("boots from the 8 MHz crystal to 50 MHz and runs the light on the joystick", async () => {
+    const b = await bench(project, elf)
     b.run(0.2)
     const mcu = b.loop.snapshot()!.mcus[b.board.id]
     expect(mcu?.halted, "halted").toBeFalsy()
@@ -81,7 +81,7 @@ describe("a CubeIDE project opened in the editor, built by the build service, on
   it("links against the flash script when the RAM one comes along", async () => {
     const ram = { path: "STM32F746IGTX_RAM.ld", content: battery("STM32F746IGTX_FLASH.ld").replace(/>\s*ROM/g, ">RAM") }
     const withRam = await buildFor([ram, ...project.files])
-    const b = bench(project, withRam)
+    const b = await bench(project, withRam)
     b.run(0.2)
     expect(b.leds(), "after boot").toBe("●○○○")
   })

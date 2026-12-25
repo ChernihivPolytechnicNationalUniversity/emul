@@ -1,0 +1,67 @@
+---
+title: "Servo SG90"
+description: "Set the SG90 horn angle with 50 Hz pulses in εmul. Measure the supply current to tell when the servo is holding position or pushing against its end stop."
+part: servo-sg90
+verified: 2026-12-24
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="servo-sg90" />
+
+The SG90 is a 9 g servo. A pulse on the orange wire tells the output arm, called the **horn**, where to turn. In εmul you can watch the horn move and measure how much current the servo draws to get there.
+
+## Pinout
+
+<Pinout id="servo-sg90" notes={{
+  GND: "Brown wire. Connect the negative terminals of the supply and signal source here.",
+  "+": "Red wire. The motor and control circuit draw power here. Both datasheets specify 4.8 V.",
+  SIG: "Orange wire. Send a high pulse lasting 1–2 ms every 20 ms. A 1.5 ms pulse selects the centre.",
+}} />
+
+## How it works
+
+The servo uses feedback to compare the position of its output shaft with the position you request. The motor turns the shaft through a set of gears until the horn reaches the requested angle. Repeating the same command keeps the horn there.
+
+The TowerPro timing diagram shows one pulse every 20 ms, or 50 pulses per second. The servo measures the **pulse width**, the time from the rising edge to the falling edge. A 1.5 ms pulse centres the horn. Shorter pulses turn it left and longer ones turn it right. At 50 Hz the centre command takes up just 7.5% of the period.
+
+## In the simulator
+
+Look at the long end of the horn with three holes. On an unrotated SG90 it points straight up at zero. εmul converts the high time $t$ into a target angle measured clockwise from that position.
+
+$$
+\theta_{\text{target}} = 90^\circ \cdot \frac{t - 1.5\ \text{ms}}{0.5\ \text{ms}}
+$$
+
+| Pulse width | Target | Horn points |
+| --- | --- | --- |
+| 1 ms | −90° | Left |
+| 1.5 ms | 0° | Up |
+| 1.75 ms | +45° | Up and right |
+| 2 ms | +90° | Right |
+
+**Small changes.** The model has a 10 µs dead band. After a 1500 µs command, a 1509 µs pulse leaves the target at zero. A 1511 µs pulse changes it to +1.98°. The comparison is with the last accepted command, so the ignored 9 µs change does not shift the reference.
+
+**Lost signal.** With a 50 Hz signal, εmul stops driving the horn once more than 40 ms have passed since the last rising edge. The horn stays where it stopped. The model measures the period but does not require exactly 50 Hz.
+
+### Model and datasheets
+
+TowerPro gives approximate pulse widths for the ends of travel. εmul places the stops at exactly ±90° and uses a linear scale between 1 and 2 ms. It turns the horn at the speed Rapid specifies at 4.8 V, 60° in 0.1 s. The model keeps that speed even if you change the supply voltage. Below 3 V it stops responding. Neither SG90 sheet specifies operation at 3 V.
+
+Both sheets give a stall torque of 1.8 kgf·cm. εmul leaves the horn unloaded, so it cannot tell you whether the servo can lift a particular weight. It models a stall when the horn reaches a stop and the target lies more than one dead band beyond it. The model uses 4 mA at rest, 90 mA in motion and 750 mA at stall. Neither sheet specifies these currents. The model omits heating and wear.
+
+## Examples
+
+<Example id="servo-sg90-centre" title="Centre the horn with a 1.5 ms pulse">
+Connect the 4.8 V [DC source](part:dc-source) G1 through [ammeter](part:ammeter) PA1 to the servo's + pin. Set G1's internal resistance to 0.01 Ω. Connect the [pulse source](part:pulse-source) G2 to SIG and give both sources and M1 a common [ground](part:ground). In G2's inspector, set the low and high levels to 0 and 4.8 V, the frequency to 50 Hz and *Pulse width* to 1.5 ms. An explicit pulse width overrides the *Duty cycle* slider. The long end of the horn points up. PA1 reads about 4 mA because the control circuit still draws power while the horn rests at the centre.
+</Example>
+
+<Example id="servo-sg90-end-stop" title="Reach the right stop with a 2 ms pulse">
+Keep G2 at 50 Hz and increase *Pulse width* to 2 ms. The extra 0.5 ms commands a 90° turn to the right. From the centre that takes 0.15 s, with about 90 mA flowing through PA1 during the move. The reading of PA1 is averaged over time, so it climbs gradually and takes a moment to settle. By the time shown here the horn is horizontal and the current has fallen back to about 4 mA. The target is exactly at the stop. Try 1.75 ms to put the horn halfway between the two positions.
+</Example>
+
+<Example id="servo-sg90-stall" title="Spot a stall from the supply current">
+Try this in εmul only. Extend the pulse to 2.2 ms. That asks for +126°, but the horn can travel only to +90°. Compare the long arm with the previous picture. It points in exactly the same direction, yet PA1 now reads about 748 mA. The motor keeps pushing against the stop. The source and meter each add 0.01 Ω in series, so the current falls slightly short of the model's nominal 750 mA. Return to 2 ms and compare the final readings. The same horn position now takes only about 4 mA to hold.
+</Example>

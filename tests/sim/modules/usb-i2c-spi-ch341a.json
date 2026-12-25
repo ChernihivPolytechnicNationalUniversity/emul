@@ -1,0 +1,22 @@
+{
+  "P1": "PinHeader",
+  "USB": "UsbConnector",
+  "VIO": "Jumper",
+  "U1": "IcPackage",
+  "U3": "IcPackage",
+  "Y1": "Crystal",
+  "R2": "ChipResistor",
+  "R1": "ChipResistor",
+  "D2": "SmdLed",
+  "D1": "SmdLed",
+  "C9": "ChipCapacitor",
+  "C5": "ChipCapacitor",
+  "R3": "ChipResistor",
+  "C4": "ChipCapacitor",
+  "C3": "ChipCapacitor",
+  "C2": "ChipCapacitor",
+  "C1": "ChipCapacitor",
+  "C6": "ChipCapacitor",
+  "C7": "ChipCapacitor",
+  "C8": "ChipCapacitor"
+}
