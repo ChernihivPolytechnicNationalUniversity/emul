@@ -44,6 +44,12 @@ describe("74LS packages and datasheet cards", () => {
     const [typ, max] = rows.reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0]! > a[0]!) ? b : a))
     expect.soft(Math.round(card("delay").value!.max! / NS)).toBe(max)
     expect.soft(card("delay").value!.typ === undefined ? null : Math.round(card("delay").value!.typ! / NS)).toBe(typ)
+
+    const cited = (at: RegExp) => [...new Set([...datasheet!.characteristics!, ...datasheet!.modelled].flatMap(({ cite }) => (cite && !cite.doc && at.test(cite.at ?? "") ? [cite.page] : [])))]
+    expect.soft(cited(/function table|^Table 1$/i), "page of the function table").toEqual([sheet.table.page])
+    expect.soft(cited(/^Recommended operating conditions|^§6\.3/), "page of the recommended operating conditions").toEqual([sheet.supply.page])
+    expect.soft(cited(/^Electrical characteristics|^§6\.6/), "page of the electrical characteristics").toEqual([sheet.inputs.page])
+    expect.soft(cited(/^Switching characteristics|^§6\.9/), "page of the switching characteristics").toEqual([sheet.delays.page])
   })
 
   it.each(PARTS)("%s names its pins in the inspector as its sheet prints them, a bar as a slash", (def) => {
@@ -236,6 +242,7 @@ describe("74LS timing requirements, a nanosecond either side of the limit", () =
     { def, what: "CKA high", page: 8, limit: 15, ends: (ns) => ({ ...counter(def), CKA: rises({ width: ns * NS }) }), warning: /CKA was high for/ },
     { def, what: "CKA low", page: 8, limit: 15, ends: (ns) => ({ ...counter(def), CKA: lowFor(ns) }), warning: /CKA was low for/ },
     { def, what: "CKB high", page: 8, limit: 30, ends: (ns) => ({ ...counter(def), CKB: rises({ width: ns * NS }) }), warning: /CKB was high for/ },
+    { def, what: "CKB low", page: 8, limit: 30, ends: (ns) => ({ ...counter(def), CKB: lowFor(ns) }), warning: /CKB was low for/ },
     { def, what: "R0 high", page: 8, limit: 30, ends: (ns) => ({ ...counter(def), R01: rises({ width: ns * NS }), R02: VCC }), warning: /R0\(1\) was high for/ },
     { def, what: "reset inactive before the count", page: 8, limit: 25, ends: (ns) => ({ ...counter(def), CKA: falls, R01: { pulse: { at: T - 5 * US, width: 5 * US - ns * NS } }, R02: VCC }), warning: /after the reset let go/ },
     { def, what: "count period at A, 32 MHz", page: 8, limit: 31.25, ends: (ns) => ({ ...counter(def), CKA: rises({ width: 15.5 * NS, period: ns * NS }) }), warning: /CKA counts faster/ },
