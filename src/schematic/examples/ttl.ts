@@ -9,7 +9,7 @@ export const ttlCounter = example({
   icon: HashIcon,
   circuit(c) {
     const clock = c.part("pulse-source", { at: [4, 8], props: { high: "5 V", low: "0 V", freq: "2 Hz", duty: "50", rint: "50 Ω" } })
-    const reset = c.part("logic-state", { at: [6, 11], props: { vdd: "5 V", ref: "RESET" } })
+    const reset = c.part("logic-state", { at: [6, 11], props: { vdd: "5 V", ref: "RESET" }, labels: { ref: [7, 10.6, "middle"] } })
     const counter = c.part("74ls90", { at: [12, 4] })
     const decoder = c.part("74ls47", { at: [30, 4] })
     const display = c.part("seven-segment-ca", { at: [54, 5] })
@@ -53,9 +53,9 @@ export const ttlFullAdder = example({
   description: "A one-bit full adder from a 74LS86, a 74LS08 and a 74LS32: flip A, B and CIN and the S and COUT LEDs show the sum, lit through a 74LS04 that sinks their current. The inputs of the spare gates are tied to ground.",
   icon: SigmaIcon,
   circuit(c) {
-    const swA = c.part("logic-state", { at: [4, 3], props: { vdd: "5 V", ref: "A" } })
-    const swB = c.part("logic-state", { at: [4, 11], props: { vdd: "5 V", ref: "B" } })
-    const swC = c.part("logic-state", { at: [4, 19], props: { vdd: "5 V", ref: "CIN" } })
+    const swA = c.part("logic-state", { at: [4, 3], props: { vdd: "5 V", ref: "A" }, labels: { ref: [5, 2.6, "middle"] } })
+    const swB = c.part("logic-state", { at: [4, 11], props: { vdd: "5 V", ref: "B" }, labels: { ref: [5, 10.6, "middle"] } })
+    const swC = c.part("logic-state", { at: [4, 19], props: { vdd: "5 V", ref: "CIN" }, labels: { ref: [5, 18.6, "middle"] } })
     const xor = c.part("74ls86", { at: [21, 2] })
     const and = c.part("74ls08", { at: [21, 26] })
     const or = c.part("74ls32", { at: [35, 27] })
