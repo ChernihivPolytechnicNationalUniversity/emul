@@ -1272,10 +1272,11 @@ export class SimLoop {
     for (const s of pulseSources) netFor(root(s.node)).source = true
     const driver = (object: string, node: string) =>
       engine?.net.elements.findIndex((el) => el.kind === "GPIO" && el.object === object && el.nodeKey === node) ?? -1
+    const audible = (node: number | undefined) => (node === GROUND ? undefined : node)
     for (const t of this.terminals.values()) {
       t.txPad = driver(t.object, "TX")
       t.rxNet = engine?.net.pinNet.get(pinKey(t.object, "RX"))
-      t.txNet = engine?.net.pinNet.get(pinKey(t.object, "TX"))
+      t.txNet = audible(engine?.net.pinNet.get(pinKey(t.object, "TX")))
       if (t.txNet !== undefined) netFor(root(t.txNet)).terminal = true
       if (t.rxNet !== undefined) netFor(root(t.rxNet)).rx.push(t)
     }
@@ -1288,7 +1289,7 @@ export class SimLoop {
       // A pin nothing is wired to has no pin net; the board's own node behind it still does.
       const node = (pin: string) => engine?.net.pinNet.get(pinKey(port.board, pin)) ?? engine?.net.nodeNet.get(pinKey(port.board, pin))
       port.rxNet = rx && node(rx.id)
-      port.txNet = tx && node(tx.id)
+      port.txNet = tx && audible(node(tx.id))
       if (tx) port.txPad = driver(port.board, tx.hostDriver ?? tx.id)
       if (port.rxNet !== undefined) netFor(root(port.rxNet)).rx.push(port)
       // The TX net joins the exact-time path once the PC has sent something: until then the bridge

@@ -1,7 +1,7 @@
 /**
  * What the loop makes of the wires on a digital part's pins: a pin fed by its own package is
- * connected, one nothing drives is not, and a pin on ground stays low with an output shorted there,
- * while the short's current flows.
+ * connected, one nothing drives is not, and a pin on ground stays low whatever else is put there —
+ * a shorted output, a serial terminal's TX — while the short's current flows.
  */
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
@@ -117,5 +117,16 @@ describe.each(TIMINGS)("a digital part's own wiring, $mode timing", (timing) => 
     b.wire(b.u, "QA", b.gnd, "GND")
     const { snapshot } = start(b.doc, timing).run(4)
     expect(Math.abs(snapshot.pinCurrent[pinKey(b.u.id, "QA")])).toBeGreaterThan(0.1)
+  })
+
+  it("a terminal sending into ground moves no input strapped there", () => {
+    const b = register("VCC")
+    b.load("QA")
+    const term = b.place("serial-terminal", 90, 30, { baud: "9600" })
+    b.wire(term, "TX", b.gnd, "GND")
+    const bench = start(b.doc, timing, pinKey(b.u.id, "QA"))
+    bench.run(10)
+    bench.loop.sendSerial(term.id, "U")
+    expect(bench.run(5).lowest, "QA's lowest, /OE low throughout").toBeGreaterThan(4.5)
   })
 })
