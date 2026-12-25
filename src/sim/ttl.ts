@@ -131,6 +131,7 @@ export abstract class TtlChip implements DigitalPart {
   private powerUps = 0
   protected readonly level = new Map<string, boolean>()
   /** When each input took its present level (−∞: at power-up, or before). */
+  private seed = 0
   protected readonly changedAt = new Map<string, number>()
   /** When the level an input has just left began: a pulse's width is the time since. */
   protected readonly heldSince = new Map<string, number>()
@@ -290,7 +291,8 @@ export abstract class TtlChip implements DigitalPart {
     const settling = !this.powered || time <= this.poweredAt
     this.changedAt.set(pin, settling ? -Infinity : time)
     if (!this.powered) return
-    if (!settling) this.edge(pin, level, time)
+    if (settling) this.clear(this.seed)
+    else this.edge(pin, level, time)
     this.settle(time, pin)
   }
 
@@ -416,7 +418,8 @@ export abstract class TtlChip implements DigitalPart {
     this.powerUps++
     let h = 0x811c9dc5 ^ this.powerUps
     for (let i = 0; i < this.object.length; i++) h = Math.imul(h ^ this.object.charCodeAt(i), 0x01000193)
-    this.clear(h >>> 0)
+    this.seed = h >>> 0
+    this.clear(this.seed)
     this.update(time)
   }
 
