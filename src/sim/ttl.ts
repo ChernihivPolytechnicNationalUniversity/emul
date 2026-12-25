@@ -173,7 +173,7 @@ export abstract class TtlChip implements DigitalPart {
       part: this.part,
       powered: this.powered,
       vcc: this.vcc,
-      inputs: this.inputPins.map((p) => ({ pin: p.id, label: this.label(p.id), level: this.level.get(p.id)!, open: this.open.has(p.id) })),
+      inputs: this.inputPins.map((p) => ({ pin: p.id, label: this.label(p.id), level: this.open.has(p.id) || this.level.get(p.id)!, open: this.open.has(p.id) })),
       outputs: this.outputPins.map((p) => ({ pin: p.id, label: this.label(p.id), level: this.planned.get(p.id) ?? null })),
       state: this.powered ? this.rows() : [],
       warnings,
@@ -741,7 +741,7 @@ export class LsDecoder extends TtlChip {
       object,
       "74LS47",
       [{ id: "A" }, { id: "B" }, { id: "C" }, { id: "D" }, { id: "LT", activeLow: true }, { id: "RBI", activeLow: true }, { id: "BIRBO", label: "BI/RBO", activeLow: true, pulledUp: true }],
-      [...SEGMENTS.map((id) => ({ id, activeLow: true })), { id: "BIRBO", label: "BI/RBO", activeLow: true }],
+      [...SEGMENTS.map((id) => ({ id })), { id: "BIRBO", label: "BI/RBO", activeLow: true }],
     )
     this.reset()
   }

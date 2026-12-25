@@ -371,6 +371,12 @@ describe("74LS inputs on the bench", () => {
     expect.soft(pulledBelowGround(-5, 130), "33 mA").toMatchObject({ damage: "short" })
   })
 
+  it.each(["74ls00", "74ls08"])("%s shows an open input high beside a low one, as its warning says", (def) => {
+    const bench = settled(def, { "1A": { level: false }, "1Y": { volts: 5, ohms: 10e3 } })
+    expect(bench.chip().inputs.find((p) => p.pin === "1B")).toMatchObject({ open: true, level: true })
+    expect(bench.warnings()).toMatch(/1B is not connected: an open TTL input reads high/)
+  })
+
   it.each(PARTS)("%s asks for every open input of a unit in use, and for no other", (def) => {
     const label = (id: string) => getDef(def)!.pins.find((p) => p.id === id)!.label || id
     const asked = (used: string[]) => [...settled(def, each(used, { volts: 5, ohms: 10e3 })).warnings().matchAll(/(\S+) is not connected/g)].map((m) => m[1].replace("/", "")).sort()
