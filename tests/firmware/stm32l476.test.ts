@@ -220,7 +220,7 @@ describe("STM32L476 analog peripherals", () => {
     write(APB1, 1 << 29)
     write(dac, 0x3d << 16)
     write(dac + 0x14, 2048)
-    expect(m.dac.volts(1)).toBe(0)
+    expect(m.dac.volts(1)).toBe(0.2)
     write(dac + 4, 2)
     expect(m.dac.volts(1)).toBeCloseTo(1.65, 2)
     write(RCC + 0x38, 1 << 29)
