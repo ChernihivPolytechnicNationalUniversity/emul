@@ -9,7 +9,7 @@ export const ttlCounter = example({
   icon: HashIcon,
   circuit(c) {
     const clock = c.part("pulse-source", { at: [4, 8], props: { high: "5 V", low: "0 V", freq: "2 Hz", duty: "50", rint: "50 Ω" } })
-    const reset = c.part("logic-state", { at: [6, 11], props: { vdd: "5 V", ref: "RESET" }, labels: { ref: [7, 10.6, "middle"] } })
+    const reset = c.part("logic-state", { at: [6, 11], props: { vdd: "5 V", ref: "RESET" }, labels: { ref: [7, 13.3, "middle"] } })
     const counter = c.part("74ls90", { at: [12, 4] })
     const decoder = c.part("74ls47", { at: [30, 4] })
     const display = c.part("seven-segment-ca", { at: [54, 5] })
