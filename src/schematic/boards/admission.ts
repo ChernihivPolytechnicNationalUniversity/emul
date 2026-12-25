@@ -3,6 +3,8 @@ export const placedParts: readonly string[] = Object.freeze([
   "weact-blackpill-f401cc","arduino-uno","arduino-nano","lcd7-f","led-stick-8","led-ring-12","led-ring-16","led-ring-24","led-matrix-8x8","lx-lcbst",
   "usb-uart-ch340g","usb-uart-cp2102","usb-uart-ft232rl","logic-analyser-8ch","usb-i2c-spi-ch341a","hc-sr04","hc-sr04-slow","hc-sr04p","rcwl-1601",
   "parallax-ping","us-100","jsn-sr04t","keypad-4x4","ky-040","lcd-1602","lcd-1602-i2c","oled-ssd1306-i2c","oled-ssd1306-i2c-32","oled-ssd1306-spi",
+  "mq-2","mq-2b","mq-5","mq-5b","mq-6","mq-4","mq-4b","mq-8","mq-7","mq-7b","mq-9","mq-9b",
+  "mq-3","mq-3b","mq303b","mq316","mq135","mq136","mq137","mq138","mq131-l","mq131-h",
 ])
 
 export const drawnByHand: readonly string[] = Object.freeze([

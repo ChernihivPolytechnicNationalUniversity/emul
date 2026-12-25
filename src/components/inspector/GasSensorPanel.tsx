@@ -1,0 +1,25 @@
+import type { PlacedObject } from "@/schematic/types"
+import type { GasSensorSnapshot, GasSensorState } from "@/sim/gas-sensor"
+import { formatSI } from "@/sim/units"
+import type { SimReadout } from "@/sim/use-simulation"
+
+const states: Record<GasSensorState, string> = { cold: "Cold", warming: "Warming up", ready: "Ready", overheated: "Too hot" }
+
+export function GasSensorPanel({ object, sim }: { object: PlacedObject; sim: SimReadout }) {
+  const snap = sim.live ? sim.digital(object.id) as GasSensorSnapshot | undefined : undefined
+  if (!snap) return <p className="text-xs text-muted-foreground">Set the gas below. Run the simulation to see how the sensor answers.</p>
+  const warn = "text-amber-700 dark:text-amber-300"
+  return (
+    <div className="flex flex-col gap-3">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-xs">
+        <dt className="text-muted-foreground">State</dt>
+        <dd className={snap.state === "ready" ? undefined : warn} title={snap.status.title}>{states[snap.state]}</dd>
+        <dt className="text-muted-foreground">Heater</dt>
+        <dd>{snap.heater.toFixed(2)} V</dd>
+        <dt className="text-muted-foreground">Resistance</dt>
+        <dd>{formatSI(snap.ohms, "Ω")}</dd>
+      </dl>
+      {snap.wrongPhase && <p className={`text-xs ${warn}`}>The datasheet measures carbon monoxide with the heater at 1.5 V. At this heater voltage the reading is only approximate.</p>}
+    </div>
+  )
+}

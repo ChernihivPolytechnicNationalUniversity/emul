@@ -36,6 +36,7 @@ export const PART_FILES: Record<string, () => Promise<{ defs: ComponentDef[] }>>
   "ch341a": () => import("./components/ch341a"),
   "ds18b20": () => import("./components/ds18b20"),
   "hc-sr04": () => import("./components/hc-sr04"),
+  "gas-sensor": () => import("./components/gas-sensor"),
   "basic": () => import("./components/basic"),
   "polyfuse": () => import("./components/polyfuse"),
   "rgb-led": () => import("./components/rgb-led"),

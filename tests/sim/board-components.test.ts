@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 import { layouts } from "@/schematic/boards/layouts"
+import { bareLayouts } from "@/schematic/boards/bare-layouts"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { readBoard, sourceFor } from "@/schematic/boards/model"
 import { fieldGroups, partPolicies, partPolicy } from "@/schematic/part-library"
@@ -54,7 +55,7 @@ function foreignDrawing(text: string) {
   return found
 }
 
-describe.each([...Object.keys(layouts),...Object.keys(moduleLayouts).map(id => "modules/"+id)])("%s", id => {
+describe.each([...Object.keys(layouts),...Object.keys(moduleLayouts).map(id => "modules/"+id),...Object.keys(bareLayouts).map(id => "bare/"+id)])("%s", id => {
   it("is nothing but placement data", () => {
     expect(dataOnly(readFileSync(new URL(id+".ts",boards),"utf8"))).toBe(true)
   })

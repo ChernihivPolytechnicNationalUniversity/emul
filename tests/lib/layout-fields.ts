@@ -8,6 +8,7 @@ import { sourceFor } from "@/schematic/boards/model"
 import { displayPanels } from "@/schematic/display-panel"
 import { sheets } from "@/schematic/membrane"
 import { crystalForms } from "@/schematic/mounted-part"
+import { gasSensorPlastics, gasSensorSizes } from "@/schematic/gas-sensor"
 import { headerMountings, headerPlacements } from "@/schematic/pin-header"
 import { buttonColors, buttonPackages } from "@/schematic/push-button"
 import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
@@ -61,7 +62,7 @@ const known: Readonly<Record<string, readonly unknown[]>> = {
   "PinHeader.side": ["Left", "Right"], "Pin.labelSide": ["Left", "Right"], "PinHeader.mounting": headerMountings, "PinHeader.placement": headerPlacements,
   "PinHeader.nameSize": [1, 1.5], "PinHeader.caption": ["Q7"], "PinHeader.showName": [true, false], "PinHeader.table": [true, undefined],
   "PushButton.package": Object.keys(buttonPackages), "PushButton.capColor": Object.keys(buttonColors), "SlideSwitch.package": Object.keys(slideCases),
-  "UltrasonicTransducer.package": Object.keys(transducerSizes), "Trimmer.package": Object.keys(trimmerPackages), "Membrane.package": Object.keys(sheets),
+  "UltrasonicTransducer.package": Object.keys(transducerSizes), "GasSensor.package": Object.keys(gasSensorSizes), "GasSensor.plastic": Object.keys(gasSensorPlastics), "Trimmer.package": Object.keys(trimmerPackages), "Membrane.package": Object.keys(sheets),
   "AddressableLed.package": Object.keys(addressableLeds), "DisplayPanel.package": Object.keys(displayPanels),
   "PushEncoder.shaft": encoderShafts, "PushEncoder.detents": encoderDetents, "SealedProbe.socket": [true, undefined],
   "InstrumentCase.channels": [[["1", "2"], ["3", "4"]]], "BoardText.inverse": [true, false], "BoardText.anchor": ["start", "middle", "end"],

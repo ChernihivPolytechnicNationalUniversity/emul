@@ -5,6 +5,7 @@ import { DcConnector } from "@/components/field/DcConnector"
 import type { GlassPart } from "@/components/field/DisplayGlass"
 import { DisplayPanel } from "@/components/field/DisplayPanel"
 import { FfcTail } from "@/components/field/FfcTail"
+import { GasSensor } from "@/components/field/GasSensor"
 import { InstrumentCase } from "@/components/field/InstrumentCase"
 import { Membrane } from "@/components/field/Membrane"
 import { MembraneKey } from "@/components/field/MembraneKey"
@@ -241,6 +242,8 @@ const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribb
     }
     case "UltrasonicTransducer":
       return <UltrasonicTransducer name={name} package={p.package} angle={angle} tier={tier} label={label} />
+    case "GasSensor":
+      return <GasSensor name={name} package={p.package} plastic={p.plastic} angle={angle} tier={tier} label={label} />
     case "Trimmer":
       return <Trimmer name={p.bind} package={p.package} value={Number(reading)} angle={angle} tier={tier} label={label} minHitSize={hit} onChange={turn} />
     case "PushEncoder":
@@ -399,7 +402,7 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
   }
   const surface = selected ? "color-mix(in srgb, var(--selection) calc(100% * var(--pcb-selection-opacity)), var(--card))" : "var(--card)"
   return <g textRendering="geometricPrecision" className="[&_text]:pointer-events-none" style={{ "--header-surface": surface } as React.CSSProperties}>
-    <Plate rotation={rotation} mirror={mirror} layout={board} name={source.name} step={step} labelled={labels} selected={selected} select={select} />
+    {!board.bare && <Plate rotation={rotation} mirror={mirror} layout={board} name={source.name} step={step} labelled={labels} selected={selected} select={select} />}
     {layout.daughter && <DaughterBoard mirror={mirror} mount={layout.daughter} step={step} px={px} rotation={rotation} />}
     {parts.filter(p => !layer(p)).map(device)}
     {layout.soon.map(area => <Area key={area.ref} model={source.id} area={area} px={step} rotation={rotation} mirror={mirror} />)}

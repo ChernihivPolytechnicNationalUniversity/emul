@@ -65,6 +65,8 @@ function stepped(ref: keyof typeof netduinoRows, depths: number[], caption: stri
 
 const blackPill: Legends = { P1: "P1", P2: "P2", P3: "SWD" }
 
+const gasPins = { J1: "J1", J2: "J2" }
+
 export const legends: Record<string, Legends> = {
   "arduino-uno": {
     POWER: { name: "POWER", layout: "individual", table: { side: "Right", frame: "Open", merge: [["POWER-6","POWER-7"]] } },
@@ -96,6 +98,8 @@ export const legends: Record<string, Legends> = {
   "open746i-c": open746,
   "hc-sr04": { J1: "J1" }, "hc-sr04-slow": { J1: "J1" }, "hc-sr04p": { J1: "J1" }, "parallax-ping": { J1: "J1" }, "rcwl-1601": { J1: "J1" }, "us-100": { J1: "J1" },
   "ky-040": { J1: "J1" },
+  "mq-2": gasPins, "mq-2b": gasPins, "mq-5": gasPins, "mq-5b": gasPins, "mq-6": gasPins, "mq-4": gasPins, "mq-4b": gasPins, "mq-8": gasPins, "mq-7": gasPins, "mq-7b": gasPins, "mq-9": gasPins, "mq-9b": gasPins, "mq-3": gasPins, "mq-3b": gasPins, "mq135": gasPins, "mq136": gasPins, "mq137": gasPins, "mq138": gasPins, "mq131-l": gasPins, "mq131-h": gasPins,
+  "mq303b": { J1: "J1" }, "mq316": { J1: "J1" },
   "logic-analyser-8ch": { "2×5 header": { name: "INPUT", layout: "individual", unnamed: ["CH0","CH1","CH2","CH3","CH4","CH5","CH6","CH7","GND","GND2"] } },
   "keypad-4x4": { "8-pin header": "8-pin header" }, "jsn-sr04t": { J1: "J1" },
   "lcd7-f": { FFC: "FFC" },

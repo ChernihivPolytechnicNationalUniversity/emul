@@ -1,5 +1,6 @@
 import { addressableLeds, type AddressableLedPackage } from "@/schematic/addressable-led"
 import { trimmerPackages, type TrimmerPackage } from "@/schematic/trimmer"
+import { gasSensorPlastics, gasSensorSizes, type GasSensorPlastic, type GasSensorSize } from "@/schematic/gas-sensor"
 import { GRID } from "@/schematic/grid"
 import type { ZeroMark } from "@/schematic/fixed-link"
 import { displayPanels, type DisplayPanelName } from "@/schematic/display-panel"
@@ -51,6 +52,7 @@ export type Placement = Location & { angle?: number } & (
   | { kind: "AddressableLed"; package: AddressableLedPackage } & Bound & Labelled & Mirrored
   | { kind: "UsbConnector" | "DcConnector" } & Bound
   | { kind: "UltrasonicTransducer"; package: TransducerSize } & Labelled
+  | { kind: "GasSensor"; package: GasSensorSize; plastic?: GasSensorPlastic } & Labelled
   | { kind: "Trimmer"; package: TrimmerPackage } & Bound & Labelled
   | { kind: "PushEncoder"; push: string; shaft: EncoderShaft; detents: EncoderDetents } & Bound & Labelled
   | { kind: "DisplayPanel"; package: DisplayPanelName } & Bound & Labelled
@@ -64,6 +66,8 @@ export type Reservation = Location & Size & { name: string; label?: string; angl
 export type Daughter = { profile: "Core746I"; x: number; y: number; print: BoardPrint[] }
 export type BoardLayout = Size & {
   version: 1
+  /** No board under the parts: the size only bounds the drawing. */
+  bare?: true
   frame?: Size & { x: number; y: number }
   models: string[]
   main: string
@@ -112,7 +116,7 @@ const keys = {
   SolderBridge: [...dimensions,"bind","pads","label","mirror"],
   ZeroOhmLink: [...dimensions,"bind","print","label"], ZeroOhmSelector: [...dimensions,"bind","print","label","mirror"],
   SmdLed: ["bind","length","color","label"], AddressableLed: ["bind","package","label","mirror"], UsbConnector: ["bind"], DcConnector: ["bind"],
-  UltrasonicTransducer: ["package","label"], Trimmer: ["bind","package","label"], PushEncoder: ["bind","push","shaft","detents","label"], DisplayPanel: ["bind","package","label"], FfcTail: ["cable","label"],
+  UltrasonicTransducer: ["package","label"], GasSensor: ["package","plastic","label"], Trimmer: ["bind","package","label"], PushEncoder: ["bind","push","shaft","detents","label"], DisplayPanel: ["bind","package","label"], FfcTail: ["cable","label"],
   SealedProbe: ["cable","socket","label"], Membrane: ["package","cable","label"], MembraneKey: [...dimensions,"bind","legend","label"],
   InstrumentCase: [...dimensions,"channels","print","label","mirror"],
 }
@@ -221,6 +225,9 @@ function checkPart(part: Placement, models: readonly string[]) {
       break
     case "UltrasonicTransducer":
       if (!Object.hasOwn(transducerSizes,part.package)) fail()
+      break
+    case "GasSensor":
+      if (!Object.hasOwn(gasSensorSizes,part.package) || part.plastic !== undefined && (part.package !== "Ø 16.7" || !Object.hasOwn(gasSensorPlastics,part.plastic))) fail()
       break
     case "Trimmer":
       if (!Object.hasOwn(trimmerPackages,part.package)) fail()
@@ -393,10 +400,11 @@ export const standsOnCable = (parts: readonly Placement[], p: Placement) => p.ki
 export function readLayout(input: unknown): BoardLayout {
   checkData(input)
   const data = input as BoardLayout
-  only(data, ["version","width","height","frame","models","main","mounts","shieldStep","print","modelPrint","parts","soon","daughter"])
+  only(data, ["version","bare","width","height","frame","models","main","mounts","shieldStep","print","modelPrint","parts","soon","daughter"])
   if (data.version !== 1 || !within(data.width,1,500) || !within(data.height,1,500) ||
       !Array.isArray(data.models) || !data.models.length || new Set(data.models).size !== data.models.length ||
       !Array.isArray(data.parts) || !data.parts.length || !Array.isArray(data.soon)) throw Error("Invalid board layout")
+  if (data.bare !== undefined && (data.bare !== true || data.print.length || data.soon.length || data.daughter || data.mounts)) throw Error("A part without a board carries only parts")
   const refs = new Set<string>()
   for (const p of [...data.parts,...data.soon]) {
     const tab = "kind" in p && p.kind === "TemporaryRibbon"

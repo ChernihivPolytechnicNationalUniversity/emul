@@ -22,6 +22,7 @@ import { OledI2c, OledSpi } from "./ssd1306"
 import { boardParts } from "./boards"
 import { Ch341Master } from "./ch341"
 import { Ds18b20 } from "./ds18b20"
+import { GasSensor, gasSensorProfile } from "./gas-sensor"
 import { HcSr04, sonarProfile } from "./hcsr04"
 
 export type { DigitalEdge, DigitalPart } from "./digital-part"
@@ -405,6 +406,8 @@ export function createDigitalPart(def: string, object: string, props: Record<str
     default: {
       const sonar = sonarProfile(def)
       if (sonar) return new HcSr04(object, sonar, props)
+      const gasSensor = gasSensorProfile(def)
+      if (gasSensor) return new GasSensor(object, gasSensor, props)
       const onboard = boardParts(def, object, props)
       if (onboard) return onboard
       const shiftRegister = shiftRegisterOfDef(def)

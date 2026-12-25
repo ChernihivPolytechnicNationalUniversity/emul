@@ -8,6 +8,7 @@ import { caseSizes, caseFault, markingFault, type DrawnCase } from "@/schematic/
 import { headerNameAngle, type HeaderRotation } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
 import { trimmerPackages } from "@/schematic/trimmer"
+import { gasSensorSizes } from "@/schematic/gas-sensor"
 import { slideCases, slidePins } from "@/schematic/slide-switch"
 import { displayPanels } from "@/schematic/display-panel"
 import { ledBody } from "@/schematic/smd-led"
@@ -102,6 +103,7 @@ function drawnCase(p: Placement): DrawnCase | undefined {
     return { width,height }
   }
   if (p.kind === "UltrasonicTransducer") return { width: transducerSizes[p.package],height: transducerSizes[p.package] }
+  if (p.kind === "GasSensor") return { width: gasSensorSizes[p.package],height: gasSensorSizes[p.package] }
   if (p.kind === "DisplayPanel") return displayPanels[p.package]
   if ("width" in p) return { ...p,height: p.height || p.width }
 }

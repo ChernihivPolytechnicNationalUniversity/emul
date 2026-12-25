@@ -10,7 +10,7 @@ export const sharedParts = {
   Passives: ["ChipCapacitor", "ChipResistor", "ElectrolyticCan", "FerriteBead", "Inductor", "PolarisedCapacitor", "ResistorArray", "TantalumCapacitor", "Transformer"],
   Protection: ["EsdSuppressor", "Fuse", "Varistor"],
   Semiconductors: ["ChipDiode", "Transistor"],
-  Sensors: ["Accelerometer", "SealedProbe", "UltrasonicTransducer"],
+  Sensors: ["Accelerometer", "GasSensor", "SealedProbe", "UltrasonicTransducer"],
   Timing: ["Crystal"],
 } as const
 
@@ -56,6 +56,7 @@ export const partPolicies: Record<PartName, PartPolicy> = {
   ChipDiode: { status: "approved" },
   Transistor: { status: "approved" },
   Accelerometer: { status: "approved" },
+  GasSensor: { status: "approved" },
   Crystal: { status: "approved" },
   BicolourLed: { status: "approved" },
   AddressableLed: { status: "approved" },

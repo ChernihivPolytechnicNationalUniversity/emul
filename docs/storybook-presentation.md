@@ -56,6 +56,7 @@ Exact upstream values below come from the installed `@storybook/addon-docs@11.0.
 | AddressableLed | Three shares set one colour word. Packages, colours, orientation and zoom are examples. | [Worldsemi drawings](addressable-led.md) |
 | DisplayPanel | One panel with a sample picture. The dark glass has its own example. | [Outline drawings](display-panel.md) |
 | UltrasonicTransducer | One can. The transmitter and receiver pair is an example. | [Pro-Wave and CTDCO sizes](ultrasonic-transducer.md) |
+| GasSensor | One sensor. The five cases, the angles and the zoom are examples. | [Winsen sizes and Hanwei drawing](gas-sensor.md) |
 | Trimmer | Turn one trimmer. Packages, travel and zoom are examples. | [Bourns and Murata drawings](trimmer.md) |
 | PushEncoder | Turn and press one encoder. Shafts, states and zoom are examples. | [Alps drawing](push-encoder.md) |
 | MembraneKey, Membrane | Hold one key or inspect the sheet. The complete keypad is an example of Membrane. | [Keypad sizes](membrane-keypad.md) |

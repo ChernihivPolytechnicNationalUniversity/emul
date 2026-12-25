@@ -116,6 +116,7 @@ export const translated: Readonly<Record<string, string>> = {
 
 export const unplaced: Readonly<Record<string, string>> = {
   BicolourLed: "made for Discovery LD1 and Nucleo LD4, both reserved as Soon until ST-LINK is modelled",
+  GasSensor: "stands on the field without a board, the modules that carry it are not drawn yet",
 }
 
 const left = "a board leaves the field out for this choice"

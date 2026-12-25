@@ -27,14 +27,16 @@ function outlineOf(models: readonly string[]) {
   return { key,module }
 }
 
-export function cornerOf({ models }: BoardLayout) {
+export function cornerOf({ models, bare }: BoardLayout) {
+  if (bare) return 0
   const { key,module } = outlineOf(models)
   if (module) return "corner" in module ? module.corner : undefined
   const profile = boardProfiles[key]
   return "corner" in profile ? profile.corner : undefined
 }
 
-export function workingProfile({ width, height, models, mounts, shieldStep }: BoardLayout) {
+export function workingProfile({ width, height, models, mounts, shieldStep, bare }: BoardLayout) {
+  if (bare) return pcb(width,height,[],roundedBox(width,height,0))
   const { key,module } = outlineOf(models)
   if (module) return pcb(width,height,module.openings,"corner" in module ? roundedBox(width,height,module.corner) : module.outline)
   const source = boardProfiles[key]

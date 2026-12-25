@@ -23,6 +23,7 @@ export const cellRules = {
   AddressableLed: socket,
   DisplayPanel: moulded,
   UltrasonicTransducer: socket,
+  GasSensor: socket,
   UsbConnector: socket,
   DcConnector: socket,
   Soon: socket,

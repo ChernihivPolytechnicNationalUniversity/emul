@@ -47,7 +47,7 @@ export function boardSilhouette(layout: BoardLayout, source: ComponentDef): Body
     else if (!drawnByTheirPart.has(p.kind)) housings[p.kind === "IcPackage" ? "chip" : "connector"] += partBoxes(p,source).map(box => polygon(boxOutline(box),from)).join("")
   }
   return [
-    plate(layout,from),
+    ...layout.bare ? [] : [plate(layout,from)],
     ...daughter ? [{ ...box(daughter.x,daughter.y,MODULE_MM.w,MODULE_MM.h,from), rx: cells(.6), fill: "zone" } satisfies BodyShape] : [],
     ...(["connector","chip"] as const).flatMap((fill): BodyShape[] => housings[fill] ? [{ type: "art", d: housings[fill], fill }] : []),
     ...layout.soon.map(area => reserved(source.id,area,from)),

@@ -40,6 +40,7 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [AddressableLed](addressable-led.md) | Red, green and blue shares, package, angle, mirror, caption and view | The package fixes the body, lens and contacts. The live colour is a value, written without a render. |
 | [DisplayPanel](display-panel.md) | Panel, sample picture, angle, caption and view | The panel fixes the body, window and active area. No mirror, because a picture never reflects. |
 | [UltrasonicTransducer](ultrasonic-transducer.md) | Can diameter, angle, caption and view | The can is round, so there is no mirror. The angle turns the mesh. |
+| [GasSensor](gas-sensor.md) | Case, plastic, angle, caption and view | The case is round, so there is no mirror. The angle turns the mesh, the vents or the tab. |
 | [Trimmer](trimmer.md) | Package, wiper position, angle, caption and view | The package fixes the body, slot and travel. Turning ends at the stops. |
 | [PushEncoder](push-encoder.md) | Shaft, detents, starting detent, held override, angle, caption and view | The body is fixed. Turning is endless and works while the switch is held. The press ends on release, cancellation or focus loss. |
 | [MembraneKey](membrane-keypad.md) | Dimensions, legend, held override, angle, caption and view | A momentary press, as on PushButton. The legend turns with the key. |
@@ -256,6 +257,10 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | UltrasonicTransducer | Ø 16 | 16.2 × 16.2 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
 | UltrasonicTransducer | Ø 18 | 18.2 × 18.2 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
 | UltrasonicTransducer | Ø 24 | 24 × 24 | 2 | [Pro-Wave open types](http://www.prowave.com.tw/english/products/ut/open.htm) |
+| GasSensor | Ø 9.4 | 9.4 × 9.4 | 3 | [Winsen MQ316](https://www.winsen-sensor.com/product/mq316.html) |
+| GasSensor | Ø 16 | 16 × 16 | 6 | [Winsen MQ131-L](https://www.winsen-sensor.com/product/mq131-l.html) |
+| GasSensor | Ø 16.7 | 16.7 × 16.7 | 6 | [Winsen MQ-7B](https://www.winsen-sensor.com/product/mq-7b.html) |
+| GasSensor | Ø 19 | 19 × 19 | 6 | [Winsen MQ-2](https://www.winsen-sensor.com/product/mq-2.html) |
 | Trimmer | PVZ3A | 3.1 × 3.6 | 3 | [Murata PVZ3](https://media.digikey.com/pdf/Data%20Sheets/Murata%20PDFs/PVZ3%20Trimpot.pdf) |
 | Trimmer | TC33X | 3 × 3.8 | 3 | [Bourns TC33](https://www.bourns.com/docs/product-datasheets/tc33.pdf) |
 | PushEncoder | EC11E | 11.7 × 12 | 5 | [Alps EC11E](https://d2sni0x5a02us0.cloudfront.net/assets/catalog/product-catalog-ec-all.en.pdf) |
