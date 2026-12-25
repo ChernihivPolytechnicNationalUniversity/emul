@@ -186,11 +186,12 @@ export type GasSensorSnapshot = {
 
 export class GasSensor implements DigitalPart {
   readonly object: string
-  readonly pins = [] as const
-  readonly outputs = [] as const
-  readonly senses = ["H1", "H2"] as const
+  readonly pins: readonly string[] = []
+  readonly outputs: readonly string[] = []
+  readonly senses: readonly string[]
   readonly out: DigitalEdge[] = []
   private readonly profile: GasSensorProfile
+  private readonly heaterPins: readonly [string, string]
   private air: GasAir
   private time = 0
   private sensedAt = 0
@@ -204,9 +205,12 @@ export class GasSensor implements DigitalPart {
   private settled = false
   private shown: number
 
-  constructor(object: string, profile: GasSensorProfile, props: Record<string, string> = {}) {
+  /** `heaterPins`: the nodes the heater hangs between, which on a module are not pins. */
+  constructor(object: string, profile: GasSensorProfile, props: Record<string, string> = {}, heaterPins: readonly [string, string] = ["H1", "H2"]) {
     this.object = object
     this.profile = profile
+    this.heaterPins = heaterPins
+    this.senses = heaterPins
     this.air = gasAir(profile, props)
     this.shown = this.ohms()
   }
@@ -224,14 +228,14 @@ export class GasSensor implements DigitalPart {
     this.shown = this.ohms()
   }
 
-  drive() {
+  drive(_pin: string): boolean | null {
     return null
   }
 
   input() {}
 
   sense(volts: (pin: string) => number, time: number) {
-    const square = (volts("H1") - volts("H2")) ** 2
+    const square = (volts(this.heaterPins[0]) - volts(this.heaterPins[1])) ** 2
     if (this.settled) {
       if (Math.abs(square - this.square) <= SETTLED * this.profile.heater.volts ** 2) return
       this.settled = false

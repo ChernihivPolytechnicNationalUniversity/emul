@@ -8,7 +8,7 @@ import { bareLayouts } from "../boards/bare-layouts"
 import type { BoardLayout } from "../boards/layout"
 import { DOCS } from "../datasheets/docs"
 import { GasSensorIcon } from "../icons"
-import type { Claim, ComponentDef, Datasheet, ModelElement } from "../types"
+import type { Claim, ComponentDef, Datasheet, ModelElement, PropField } from "../types"
 
 const TEST = "tests/sim/gas-sensors.test.ts"
 
@@ -24,7 +24,7 @@ type Sheet = {
   cycleWatts?: number
 }
 
-const sheets: Record<string, Sheet> = {
+export const sheets: Record<string, Sheet> = {
   "mq-2": { doc: "winsen-mq-2", pages: [3, 4], about: "Flammable gas and smoke sensor", words: ["LPG", "smoke", "propane"] },
   "mq-2b": { doc: "winsen-mq-2b", pages: [3, 4], about: "Flammable gas and smoke sensor", words: ["LPG", "smoke", "propane"] },
   "mq-5": { doc: "winsen-mq-5", pages: [3, 4], about: "Propane and methane sensor", words: ["LPG", "natural gas"] },
@@ -106,9 +106,13 @@ function modelOf({ heater, loopVolts, name }: GasSensorProfile, small: boolean):
   ]
 }
 
+export const gasFields = (p: GasSensorProfile): PropField[] => [
+  { key: "gas", label: "Gas", type: "select", options: Object.keys(p.curves).map(value => ({ value, label: value })) },
+  { key: "concentration", label: "Concentration", type: "range", min: 0, max: p.max, step: p.max / 200, unit: p.unit, entry: true },
+]
+
 function sensor(layout: BoardLayout, id: string): ComponentDef {
   const p = GAS_SENSORS[id], sheet = sheets[id], small = layout === bareLayouts["mq303b"]
-  const gases = Object.keys(p.curves)
   const spec: BoardSpec = {
     id,
     name: `${p.name} gas sensor`,
@@ -117,12 +121,9 @@ function sensor(layout: BoardLayout, id: string): ComponentDef {
     keywords: [p.name, p.name.replace("-", ""), "gas", ...sheet.words ?? []],
     icon: GasSensorIcon,
     prefix: "U",
-    defaults: { gas: gases[0], concentration: "0" },
+    defaults: { gas: Object.keys(p.curves)[0], concentration: "0" },
     derive: ({ ref }) => ({ ref: ref ? `${ref} ${p.name}` : p.name }),
-    fields: [
-      { key: "gas", label: "Gas", type: "select", options: gases.map(value => ({ value, label: value })) },
-      { key: "concentration", label: "Concentration", type: "range", min: 0, max: p.max, step: p.max / 200, unit: p.unit, entry: true },
-    ],
+    fields: gasFields(p),
     headers: small ? { J1: horizontal(["H1", "S", "H2"]) } : { J1: vertical(["A1", "H1", "A2"]), J2: vertical(["B1", "H2", "B2"]) },
     pins: small ? threePins : sixPins,
     parts: [],

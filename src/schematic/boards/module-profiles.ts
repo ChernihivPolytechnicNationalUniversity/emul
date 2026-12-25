@@ -13,6 +13,8 @@ const corners = (width: number, height: number, inset: number, size: number) =>
 const around = (width: number, height: number, inset: number, size: number) =>
   corners(width,height,inset,size).map(hole => ({ ...hole,kind: "Plated bore" as const }))
 
+const fc22: ModuleProfile = { corner: 0, openings: corners(32,20,2.35,3) }
+
 const ear = { width: 8, height: 8.625, crown: 1.53, radius: 6 }
 
 function earedOutline(width: number, height: number) {
@@ -36,6 +38,7 @@ const matrixHoles = [
 ].map(([x,y]) => cut("Unplated bore",x,y,2.8))
 
 export const moduleProfiles: Record<string, ModuleProfile> = {
+  "fc22-mq-2": fc22, "fc22-mq-3": fc22, "fc22-mq-9": fc22, "fc22-mq135": fc22,
   "hc-sr04": { corner: .5, openings: corners(45,20,1.35,1.55) },
   "hc-sr04p": { corner: .5, openings: corners(45,20,1.35,1.55) },
   "jsn-sr04t": { corner: .5, openings: [...corners(42,29,2.55,2.6),...[15.75,26.25].map(x => cut("Plated bore",x,14.3,1.47))] },

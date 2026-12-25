@@ -66,6 +66,16 @@ export const FAMILIES: readonly Family[] = [
     hint: "MQ-2 · MQ-7 · MQ135 …",
   },
   {
+    id: "fc-22",
+    name: "FC-22 gas sensor board",
+    variants: [
+      ["fc22-mq-2", "MQ-2"],
+      ["fc22-mq-3", "MQ-3"],
+      ["fc22-mq-9", "MQ-9"],
+      ["fc22-mq135", "MQ135"],
+    ],
+  },
+  {
     id: "weact-blackpill",
     name: "WeAct Black Pill",
     variants: [

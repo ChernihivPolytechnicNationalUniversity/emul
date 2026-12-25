@@ -102,5 +102,21 @@
   "jsn-sr04t": {
     "size": [17, 23],
     "pins": [["VCC",7,21,"bottom"],["TRIG",8,21,"bottom"],["ECHO",9,21,"bottom"],["GND",10,21,"bottom"]]
+  },
+  "fc22-mq-2": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
+  },
+  "fc22-mq-3": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
+  },
+  "fc22-mq-9": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
+  },
+  "fc22-mq135": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
   }
 }

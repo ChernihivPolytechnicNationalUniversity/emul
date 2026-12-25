@@ -34,6 +34,7 @@ import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
 import type { FlipAxis, Turn } from "@/schematic/geometry"
 import { partKey, type ComponentDef, type Damage, type PartState, type PlacedObject, type PropField } from "@/schematic/types"
+import { gasModuleOf } from "@/sim/gas-module"
 import { gasSensorProfile } from "@/sim/gas-sensor"
 import { HCSR04_AIR, HCSR04_TARGET, sonarProfile } from "@/sim/hcsr04"
 import type { ClockSource } from "@/mcu/periph/rcc"
@@ -240,7 +241,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
               <HcSr04Panel object={object} profile={sonarProfile(def.id)!} sim={sim} state={parts?.[partKey(object.id, HCSR04_TARGET)]} air={parts?.[partKey(object.id, HCSR04_AIR)]} onPart={(patch) => onPart(object.id, HCSR04_TARGET, patch)} onAir={(patch) => onPart(object.id, HCSR04_AIR, patch)} />
             </Section>
           )}
-          {gasSensorProfile(def.id) && (
+          {(gasSensorProfile(def.id) || gasModuleOf(def.id)) && (
             <Section id="sensor" label="Sensor" sections={sections}>
               <GasSensorPanel object={object} sim={sim} />
             </Section>

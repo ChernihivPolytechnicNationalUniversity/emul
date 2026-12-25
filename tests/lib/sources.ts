@@ -45,6 +45,8 @@ const photographs = {
   "oled-ssd1306-i2c": { photo: "0.96\" OLED with four pins", url: "https://epartners.co.nz/cdn/shop/files/oled-i2c-128x64-096-inch-display-module-583115.jpg?v=1726482152" },
   "oled-ssd1306-i2c-32": { photo: "EastRising 0.91\" OLED 128×32", url: "https://www.buydisplay.com/media/catalog/product/i/2/i2c_blue_0.91_inch_oled_display_module_128x32_arduino_raspberry_pi.jpg" },
   "oled-ssd1306-spi": { photo: "0.96\" OLED with seven pins", url: "https://www.beemong.com/wp-content/uploads/2026/05/FA21271.jpg" },
+  "fc22-top": { photo: "FC-22 with an MQ-2, sensor side", url: "https://einstronic.com/wp-content/uploads/2020/11/MQ-2-Smoke-Gas-Sensor-Module-3.jpg" },
+  "fc22-back": { photo: "FC-22 with an MQ-2, back", url: "https://einstronic.com/wp-content/uploads/2020/11/MQ-2-Smoke-Gas-Sensor-Module-5.jpg" },
   "rcwl-1601": { photo: "RCWL-1601 sold as Adafruit #4007", url: "https://cdn-shop.adafruit.com/970x728/4007-05.jpg" },
   "usb-i2c-spi-ch341a": { photo: "LC Technology CH341A module", url: "https://raw.githubusercontent.com/wiki/hpaluch/hpaluch.github.io/files/ch341-5v-i2c-spi.jpg" },
   "usb-uart-cp2102": { photo: "CP2102 USB-A adapter with six pins", url: "https://calcuttaelectronics.com/wp-content/uploads/2018/09/CP2102-6Pin-001.jpg" },

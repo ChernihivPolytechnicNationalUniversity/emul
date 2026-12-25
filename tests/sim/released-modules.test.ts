@@ -141,7 +141,9 @@ const backlightOf = (id: string, display: string) =>
 const controlsOf = (id: string, layout: BoardLayout) => layout.parts.flatMap(part =>
   part.kind === "Jumper" ? part.links : part.kind === "PushEncoder" ? [part.bind, part.push] : "bind" in part && part.bind ? [part.bind, ...backlightOf(id, part.bind)] : [])
 
-const converted = Object.values<BoardLayout>(moduleLayouts).flatMap(layout => layout.models.map(id => [id, layout] as const))
+/** Modules that never had a hand-made drawing, so there is nothing for them to keep. */
+const neverReleased = new Set(["fc22-mq-2", "fc22-mq-3", "fc22-mq-9", "fc22-mq135"])
+const converted = Object.values<BoardLayout>(moduleLayouts).flatMap(layout => layout.models.filter(id => !neverReleased.has(id)).map(id => [id, layout] as const))
 
 describe("a converted module keeps what the released drawing shows", () => {
   it.each(converted)("%s", (id, layout) => {

@@ -1,3 +1,4 @@
+import { gasSensorPlastics } from "@/schematic/gas-sensor"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -148,6 +149,7 @@ const changed: Record<string,(now: never) => unknown> = {
   cable: now => now*1.2,socket: () => undefined,legend: () => "Q",channels: now => (now as string[][]).map(row => row.map(() => "Q7")),
   shaft: now => other(encoderShafts,now),detents: now => other(encoderDetents,now),mounting: now => other(headerMountings,now),
   core: now => other(["Round","None"],now),postLabelSize: now => now*.7,nameSize: now => now*.8,
+  plastic: now => other(Object.keys(gasSensorPlastics),now),
 }
 const structural = new Set(["ref","kind","x","y","bind","push","links","posts","numbers","pattern","package","layout","form"])
 

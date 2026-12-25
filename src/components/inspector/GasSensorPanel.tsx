@@ -1,4 +1,5 @@
 import type { PlacedObject } from "@/schematic/types"
+import type { GasModuleSnapshot } from "@/sim/gas-module"
 import type { GasSensorSnapshot, GasSensorState } from "@/sim/gas-sensor"
 import { formatSI } from "@/sim/units"
 import type { SimReadout } from "@/sim/use-simulation"
@@ -6,7 +7,7 @@ import type { SimReadout } from "@/sim/use-simulation"
 const states: Record<GasSensorState, string> = { cold: "Cold", warming: "Warming up", ready: "Ready", overheated: "Too hot" }
 
 export function GasSensorPanel({ object, sim }: { object: PlacedObject; sim: SimReadout }) {
-  const snap = sim.live ? sim.digital(object.id) as GasSensorSnapshot | undefined : undefined
+  const snap = sim.live ? sim.digital(object.id) as GasSensorSnapshot & Partial<GasModuleSnapshot> | undefined : undefined
   if (!snap) return <p className="text-xs text-muted-foreground">Set the gas below. Run the simulation to see how the sensor answers.</p>
   const warn = "text-amber-700 dark:text-amber-300"
   return (
@@ -18,6 +19,16 @@ export function GasSensorPanel({ object, sim }: { object: PlacedObject; sim: Sim
         <dd>{snap.heater.toFixed(2)} V</dd>
         <dt className="text-muted-foreground">Resistance</dt>
         <dd>{formatSI(snap.ohms, "Ω")}</dd>
+        {snap.alarm && (
+          <>
+            <dt className="text-muted-foreground">AO</dt>
+            <dd>{snap.alarm.ao.toFixed(2)} V</dd>
+            <dt className="text-muted-foreground">DO switches at</dt>
+            <dd>{snap.alarm.threshold.toFixed(2)} V</dd>
+            <dt className="text-muted-foreground">DO</dt>
+            <dd>{snap.alarm.low ? "Low, gas over the threshold" : "High"}</dd>
+          </>
+        )}
       </dl>
       {snap.wrongPhase && <p className={`text-xs ${warn}`}>The datasheet measures carbon monoxide with the heater at 1.5 V. At this heater voltage the reading is only approximate.</p>}
     </div>

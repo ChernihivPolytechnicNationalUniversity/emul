@@ -84,6 +84,7 @@ export const printEvidence: Evidence = {
     ...readFrom(photo("adafruit-3942"),"HC-SR04"),
     ...readFrom(photo("hc-sr04"),"T","R"),
   },
+  "fc22": readFrom(photo("fc22-top"),"Flying-Fish"),
   "hc-sr04p": {
     ...readFrom(photo("hc-sr04p"),"T","R"),
     ...readFrom(noted(photo("hc-sr04p"),"partly covered: -SR04 is readable, the can hides HC",photo("adafruit-3942")),"HC-SR04"),

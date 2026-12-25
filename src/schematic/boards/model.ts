@@ -10,6 +10,7 @@ import { olimexStm32H405 } from "@/schematic/components/olimex-stm32-h405"
 import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { defs as busAdapters } from "@/schematic/components/ch341a"
+import { defs as gasModules } from "@/schematic/components/gas-module"
 import { ky040 } from "@/schematic/components/encoder"
 import { keypad4x4 } from "@/schematic/components/keypad"
 import { LOGIC_ANALYSER } from "@/schematic/components/logic-analyser"
@@ -31,7 +32,7 @@ export { assemblyHeader }
 
 export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Discovery, nucleoF429zi, nucleoL476rg, olimexStm32H405, netduinoPlus2, open746ic]
 
-export const moduleSources = [...usbUarts, ...busAdapters, ...sonarModules, ...lcdModules, ...oledModules, lcd7f, chargeBoostModule, ...addressableModules, ky040, LOGIC_ANALYSER, keypad4x4]
+export const moduleSources = [...usbUarts, ...busAdapters, ...sonarModules, ...lcdModules, ...oledModules, lcd7f, chargeBoostModule, ...addressableModules, ky040, LOGIC_ANALYSER, keypad4x4, ...gasModules]
 
 export function sourceFor(id: string) {
   const source = [...boardSources,...moduleSources].find(s => s.id === id)

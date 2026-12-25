@@ -3,6 +3,9 @@ import lcd1602I2c from "./modules/lcd-1602-i2c"
 import oledI2c from "./modules/oled-ssd1306-i2c"
 import oledI2c32 from "./modules/oled-ssd1306-i2c-32"
 import oledSpi from "./modules/oled-ssd1306-spi"
+import fc22 from "./modules/fc22"
+import fc22Mq3 from "./modules/fc22-mq-3"
+import fc22Mq9 from "./modules/fc22-mq-9"
 import hcSr04 from "./modules/hc-sr04"
 import hcSr04p from "./modules/hc-sr04p"
 import jsnSr04t from "./modules/jsn-sr04t"
@@ -25,6 +28,9 @@ import cp2102 from "./modules/usb-uart-cp2102"
 import ft232rl from "./modules/usb-uart-ft232rl"
 
 export const moduleLayouts = {
+  "fc22": fc22,
+  "fc22-mq-3": fc22Mq3,
+  "fc22-mq-9": fc22Mq9,
   "hc-sr04": hcSr04,
   "hc-sr04p": hcSr04p,
   "lcd-1602": lcd1602,

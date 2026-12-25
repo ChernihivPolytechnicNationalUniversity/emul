@@ -1,0 +1,120 @@
+/** MQ sensors on breakout boards: the heater behind its resistor, the load, and the comparator that only pulls down. */
+import { describe, expect, it } from "vitest"
+import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { boardFaults } from "@/schematic/boards/standard"
+import { builder } from "@/schematic/builder"
+import { GRID } from "@/schematic/geometry"
+import { getDef } from "@/schematic/registry"
+import { DEFAULT_THRESHOLD, GAS_MODULES, GasModule, gasModuleOf, gasThreshold, HEATER_LOW, type GasModuleSnapshot } from "@/sim/gas-module"
+import { GAS_SENSORS, gasRatio } from "@/sim/gas-sensor"
+import { SimLoop } from "@/sim/loop"
+
+const all = Object.values(GAS_MODULES)
+
+function bench(def: string, props: Record<string, string> = {}, supply = "5 V", pull?: string) {
+  const { doc, place, wire } = builder(GRID)
+  const source = place("dc-source", 0, 0, { value: supply, rint: "0.01 Ω", imax: "5 A" })
+  const board = place(def, 14, 0, props)
+  const gnd = place("ground", 6, 28)
+  wire(source, "-", gnd, "GND")
+  wire(source, "+", board, "VCC")
+  wire(board, "GND", gnd, "GND")
+  if (pull) {
+    const load = place("resistor", 34, 4, { value: pull })
+    wire(board, "DO", load, "1")
+    wire(load, "2", gnd, "GND")
+  }
+  const sim = new SimLoop()
+  sim.setDoc(doc)
+  sim.setParts(doc.parts)
+  sim.setProbes(["AO", "DO"].map(pin => ({ id: pin, a: `${board.id}:${pin}`, b: null })))
+  sim.setRunning(true)
+  sim.advance(0)
+  for (let ms = 50; ms <= 30_000; ms += 50) sim.advance(ms)
+  const shot = sim.snapshot()!
+  expect(shot.damage).toEqual({})
+  return { ao: shot.probes.AO.v!, do: shot.probes.DO.v!, snap: shot.digital[board.id] as GasModuleSnapshot }
+}
+
+describe("FC-22", () => {
+  it.each(all)("$id warms up through its 5.1 Ω resistor and reads the chart over 1 kΩ", ({ id, sensor }) => {
+    const [gas, curve] = Object.entries(sensor.curves)[0]
+    const concentration = curve[1][0]
+    const now = bench(id, { gas, concentration: String(concentration) })
+    expect(now.snap.state).toBe("ready")
+    expect(now.snap.heater).toBeCloseTo(5 * sensor.heater.ohms / (sensor.heater.ohms + 5.1), 1)
+    const ohms = sensor.air * gasRatio(curve, concentration)
+    expect(now.snap.ohms / ohms).toBeCloseTo(1, 1)
+    expect(now.ao).toBeCloseTo(5 * 1e3 / (1e3 + ohms), 1)
+  })
+
+  it("pulls DO low over the trimmer's voltage and lets it go under it", () => {
+    const smoke = { gas: "Propane", concentration: "5000" }
+    const alarm = bench("fc22-mq-2", smoke)
+    expect(alarm.ao).toBeGreaterThan(5 * DEFAULT_THRESHOLD / 100)
+    expect(alarm.do).toBeLessThan(.4)
+    expect(alarm.snap.alarm.low).toBe(true)
+    expect(alarm.do).toBeGreaterThan(.02)
+    const higher = bench("fc22-mq-2", { ...smoke, threshold: "90" })
+    expect(higher.ao).toBeCloseTo(alarm.ao, 2)
+    expect(higher.do).toBeGreaterThan(4.5)
+    expect(bench("fc22-mq-2").do).toBeGreaterThan(4.5)
+  })
+
+  it("never drives DO high: a resistor to ground drags it down", () => {
+    expect(bench("fc22-mq-2", {}, "5 V", "1 kΩ").do).toBeLessThan(3)
+  })
+
+  it("keeps DO released below the comparator's least supply", () => {
+    const module = new GasModule("U1", GAS_MODULES["fc22-mq-2"], { threshold: "0" })
+    const at = (vcc: number, time: number) => module.sense(pin => ({ VCC: vcc, GND: 0, AO: vcc / 2, [HEATER_LOW]: vcc * .15 })[pin]!, time)
+    at(1.5, .01)
+    expect(module.drive("DO")).toBeNull()
+    at(5, .02)
+    expect(module.drive("DO")).toBe(false)
+    at(1.5, .03)
+    expect(module.drive("DO")).toBeNull()
+    expect(module.out.map(({ level }) => level)).toEqual([false, null])
+  })
+
+  it("moves the threshold live", () => {
+    const module = new GasModule("U1", GAS_MODULES["fc22-mq-2"], { threshold: "50" })
+    const read = (time: number) => module.sense(pin => ({ VCC: 5, GND: 0, AO: 2, [HEATER_LOW]: .75 })[pin]!, time)
+    read(.01)
+    expect(module.drive("DO")).toBeNull()
+    module.configure({ threshold: "30" })
+    read(.02)
+    expect(module.drive("DO")).toBe(false)
+    module.reset()
+    expect(module.drive("DO")).toBeNull()
+  })
+
+  it("warns that MQ-9 cannot read carbon monoxide in the right phase here", () => {
+    expect(bench("fc22-mq-9", { gas: "Carbon monoxide", concentration: "200" }).snap.wrongPhase).toBe(true)
+  })
+
+  it("reads a stray threshold as the default", () => {
+    expect([undefined, "", "lots", "-5", "250", "35"].map(threshold => gasThreshold(threshold === undefined ? {} : { threshold }))).toEqual([20, 20, 20, 0, 100, 35])
+  })
+
+  it("follows the board rules in every turn", () => {
+    for (const { id } of all) {
+      const def = getDef(id)!, layout = boardLayoutOf(def)!
+      for (const turn of [0, 90, 180, 270]) for (const mirror of [false, true]) expect.soft(boardFaults(layout, def, { turn, mirror }), `${id} ${turn} ${mirror}`).toEqual([])
+    }
+  })
+
+  it("prints Flying-Fish on the MQ-2 board alone, as on the photos", () => {
+    const printed = all.filter(({ id }) => boardLayoutOf(getDef(id)!)!.print.length).map(({ id }) => id)
+    expect(printed).toEqual(["fc22-mq-2"])
+  })
+
+  it("is found by its own id only", () => {
+    expect(gasModuleOf("mq-2")).toBeUndefined()
+    expect(gasModuleOf("toString")).toBeUndefined()
+    for (const { id, sensor } of all) {
+      expect(getDef(id)?.pins.map(({ id: pin }) => pin)).toEqual(["VCC", "GND", "DO", "AO"])
+      expect(GAS_SENSORS[sensor.id]).toBe(sensor)
+    }
+  })
+})
