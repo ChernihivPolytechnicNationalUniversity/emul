@@ -1,42 +1,17 @@
-/**
- * The 74LS TTL parts of the digital-logic labs: the 7400, 7404, 7408, 7432 and 7486 gates, the
- * 7474 and 7476 flip-flops, the 7490 and 7493 counters and the 7447 seven-segment decoder, as TI's
- * SN74LS datasheets give them. The logic, timing and warnings are `src/sim/ttl.ts`; this file is
- * the package (functional pin layout with the DIP numbers), the electrical model around the pins
- * and the datasheet records.
- *
- * The pins are modelled as the datasheets draw them ("equivalent of each input", "typical of all
- * outputs"):
- * - An input is a pull-up of the sheet's Req into a node held two base-emitter drops above
- *   ground, reaching the pin through a Schottky diode, with a clamp diode from ground (VIK). Pulled
- *   low it sources IIL (about 0.23 mA through 20 kΩ); left open it floats at the clamp, about
- *   1.2 V, which the chip reads as high (SDYA009C §3). The 7400 and 7408 share one pull-up between
- *   a gate's two inputs, as their schematics do.
- * - A totem-pole output pulls up through 56 Ω and a Darlington's two base-emitter drops, then the
- *   pin's 44 Ω: about 3.5 V behind 100 Ω and 33 mA into a short, as SDYA009C Table 2 gives an
- *   SN74LS00 (35 mA, 100 Ω), 3.5 V at the rated 0.4 mA, and 0.35 V sinking 8 mA (the sheets'
- *   typical VOH and VOL). A bleed of 180 kΩ keeps the pull-up biased with nothing on the pin.
- * - The 7447's segment outputs are open collectors, 15 Ω to ground while on (0.35 V at 24 mA).
- */
 import { COUNTER_TIMING, DECODER_RBO, DECODER_SINK, FLIP_FLOP_TIMING, GATE_SPECS, LS_OUTPUT, lsSupply, type GatePart, type TtlPart } from "@/sim/ttl"
 import { CounterIcon, DecoderIcon, FlipFlopIcon, InverterIcon, LogicGateIcon } from "../icons"
 import { icSymbol, type FixedIcPin } from "../ic-symbol"
 import type { BodyShape, ComponentDef, Datasheet, ModelElement } from "../types"
 import { DOCS } from "../datasheets/docs"
 
-// --- the pins' electrical model -------------------------------------------------------------
-
-/** Two base-emitter drops behind each input, as in the output's Darlington. */
 const BASE_CLAMP = LS_OUTPUT.darlington
 const INPUT_DIODE = { vf: 0.45, emission: 1 } as const
-/** About 0.4 V at a small current (SDYA009C p12), 0.65 V at 18 mA (Motorola DL121's typical VIK); at most 30 mA DC (DL121 p. 3-6). */
+/** 0.4 V at a small current (SDYA009C p12), 0.65 V at 18 mA (Motorola DL121, VIK); at most 30 mA DC (DL121 p. 3-6). */
 const INPUT_CLAMP = { vf: 0.6, emission: 3.3, limits: { current: 0.03, fail: "short" } } as const
-/** The totem pole's pull-up: resistor, the Darlington's two drops, a bleed to keep them biased (`LS_OUTPUT`). */
 const { pullUp: PULL_UP, darlington: DARLINGTON, bleed: BLEED, switchOhms: SWITCH_OHMS } = LS_OUTPUT
-/** IOS is at most 100 mA, and a short is to last a second at most (the sheets' IOS footnote). */
+/** IOS is at most 100 mA, for a second at most (SDLS029C p6). */
 const OUTPUT_LIMITS = { current: 0.1, tau: 1, fail: "open" } as const
 
-/** VCC and GND through measuring links (elements TTL_LINKS.vcc and .gnd), the 7 V supply rating, and the live load for ICC. */
 function power(): ModelElement[] {
   return [
     { kind: "R", a: "VCC", b: "$vcc", value: 0.05, hidden: true },
@@ -46,8 +21,6 @@ function power(): ModelElement[] {
   ]
 }
 
-
-/** The pin side of an input: its Schottky diode from the node, the clamp from ground, and the pin itself. */
 function entry(base: string, pin: string, rated: number): ModelElement[] {
   return [
     { kind: "D", anode: base, cathode: pin, ...INPUT_DIODE, hidden: true },
@@ -56,13 +29,11 @@ function entry(base: string, pin: string, rated: number): ModelElement[] {
   ]
 }
 
-/** An input with a pull-up of its own (Req, the sheet's equivalent input). */
 function input(pin: string, req: number, rated = 7): ModelElement[] {
   const base = `$b_${pin}`
   return [{ kind: "R", a: "$vcc", b: base, value: req, hidden: true }, { kind: "D", anode: base, cathode: "$gnd", ...BASE_CLAMP, hidden: true }, ...entry(base, pin, rated)]
 }
 
-/** A gate's two inputs on one pull-up, the 7400's and 7408's diode AND. */
 function pairInput(a: string, b: string, gate: string): ModelElement[] {
   const base = `$b_${gate}`
   return [{ kind: "R", a: "$vcc", b: base, value: 20e3, hidden: true }, { kind: "D", anode: base, cathode: "$gnd", ...BASE_CLAMP, hidden: true }, ...entry(base, a, 7), ...entry(base, b, 7)]
@@ -79,15 +50,12 @@ function output(pin: string): ModelElement[] {
   ]
 }
 
-// --- drawing --------------------------------------------------------------------------------
-
 const W = 10
 const f3 = (v: number) => Math.round(v * 1000) / 1000
 const ring = (cx: number, cy: number, r: number) => `M${f3(cx - r)} ${f3(cy)}A${r} ${r} 0 1 0 ${f3(cx + r)} ${f3(cy)}A${r} ${r} 0 1 0 ${f3(cx - r)} ${f3(cy)}Z`
 
 type Shape = "nand" | "and" | "or" | "xor" | "not"
 
-/** Leads start clear of the pin labels and stop short of the right-hand ones. */
 const LEAD_IN = 2.4
 const LEAD_OUT = W - 2.4
 const BODY_X = 3.7
@@ -95,7 +63,6 @@ const BODY_W = 2.3
 const BODY_H = 2.3
 const BUBBLE = 0.2
 
-/** A gate drawn inside the package between its input pins (at `ys`) and its output pin row `yo`. */
 function gateArt(shape: Shape, ys: readonly number[], yo: number): BodyShape[] {
   const muted = true
   if (shape === "not") {
@@ -127,7 +94,6 @@ function gateArt(shape: Shape, ys: readonly number[], yo: number): BodyShape[] {
 
 type Pin = Omit<FixedIcPin, "side" | "x"> & { side: "left" | "right" | "top" | "bottom"; x?: number }
 
-/** Pins on a W-wide package, VCC on top and GND below in the middle, each with its DIP number. */
 function pins(part: TtlPart, dip: string, height: number, list: Pin[], vcc: number, gnd: number): FixedIcPin[] {
   return [
     ...list.map((p): FixedIcPin => ({ ...p, x: p.x ?? (p.side === "left" ? 1 : W - 1), connector: dip })),
@@ -136,21 +102,16 @@ function pins(part: TtlPart, dip: string, height: number, list: Pin[], vcc: numb
   ]
 }
 
-/** An input's IIL maximum, from its row of the sheet. */
 const sources = (ma: number) => `sources up to ${ma} mA pulled low`
 const inputNote = (ma: number) => `LS-TTL input: reads high when left open, ${sources(ma)}`
 const OUT_NOTE = "Totem-pole output, 8 mA sink, 0.4 mA source rated"
 
-// --- gates ----------------------------------------------------------------------------------
-
 const QUAD_H = 18
-/** Gate g's rows: A, Y, B (a spare row between gates, and the caption between the second and third). */
 const quadRows = (g: number) => [2 + 4 * g, 3 + 4 * g, 4 + 4 * g] as const
 
 type GateDef = {
   id: keyof typeof GATE_IDS
   shape: Shape
-  /** DIP numbers of A, B, Y for each gate (the sheet's pinout). */
   dip: readonly (readonly [number, number, number])[]
   description: string
   keywords: string[]
@@ -158,7 +119,7 @@ type GateDef = {
 
 const GATE_IDS = { "74ls00": "74LS00", "74ls08": "74LS08", "74ls32": "74LS32", "74ls86": "74LS86" } as const satisfies Record<string, GatePart>
 
-/** The 7400 sheet (SDLS025D, p3) numbers gate 3's and 4's inputs the other way round from the 1988 sheets. */
+/** SDLS025D p3 swaps the A and B of gates 3 and 4 against the older sheets. */
 const DIP_00 = [[1, 2, 3], [4, 5, 6], [10, 9, 8], [13, 12, 11]] as const
 const DIP_QUAD = [[1, 2, 3], [4, 5, 6], [9, 10, 8], [12, 13, 11]] as const
 
@@ -192,9 +153,7 @@ export const ls32 = quadGate({ id: "74ls32", shape: "or", dip: DIP_QUAD, descrip
 export const ls86 = quadGate({ id: "74ls86", shape: "xor", dip: DIP_QUAD, description: "Quad 2-input XOR gate", keywords: ["7486", "SN74LS86A", "74LS86A", "XOR", "exclusive OR", "quad XOR"] })
 
 const HEX_H = 18
-/** A row clear of the VCC and GND labels above the first and below the last, the caption between the third and fourth. */
 const HEX_ROWS = [3, 5, 7, 11, 13, 15] as const
-/** SN74LS04 pinout (SDLS029C p1): A, Y per inverter. */
 const DIP_04 = [[1, 2], [3, 4], [5, 6], [9, 8], [11, 10], [13, 12]] as const
 
 export const ls04: ComponentDef = (() => {
@@ -219,20 +178,16 @@ export const ls04: ComponentDef = (() => {
   }
 })()
 
-// --- flip-flops -----------------------------------------------------------------------------
-
 const FF_H = 16
 
 function flipFlop(part: "74ls74" | "74ls76"): ComponentDef {
   const d = part === "74ls74"
   const edge = d ? "rising" : "falling"
   const t = FLIP_FLOP_TIMING[d ? "74LS74" : "74LS76"]
-  // SN74LS74A (SDLS119 p1) and SN74LS76A (SDLS121 p1) pinouts.
   const dip: Record<string, number> = d
     ? { "1CLR": 1, "1D": 2, "1CLK": 3, "1PRE": 4, "1Q": 5, "1QN": 6, "2QN": 8, "2Q": 9, "2PRE": 10, "2CLK": 11, "2D": 12, "2CLR": 13 }
     : { "1CLK": 1, "1PRE": 2, "1CLR": 3, "1J": 4, "2CLK": 6, "2PRE": 7, "2CLR": 8, "2J": 9, "2QN": 10, "2Q": 11, "2K": 12, "1QN": 14, "1Q": 15, "1K": 16 }
   const at = (id: string) => dip[id]
-  // Equivalent inputs: the 'LS74A's D 31 kΩ and CLK 18 kΩ, PRE and CLR two pull-ups each, near 8 kΩ together (SDLS119 p3); the 'LS76A's J and K 30 kΩ, the rest 8.25 kΩ (SDLS121 p4).
   const req = d ? { data: 31e3, clk: 18e3, pre: 8e3 } : { data: 30e3, clk: 8.25e3, pre: 8.25e3 }
   const iil = d ? { data: 0.4, clk: 0.4, pre: 0.8 } : { data: 0.4, clk: 0.8, pre: 0.8 }
   const list: Pin[] = [1, 2].flatMap((n) => {
@@ -279,14 +234,11 @@ function flipFlop(part: "74ls74" | "74ls76"): ComponentDef {
 export const ls74 = flipFlop("74ls74")
 export const ls76 = flipFlop("74ls76")
 
-// --- counters -------------------------------------------------------------------------------
-
 function counter(part: "74ls90" | "74ls93"): ComponentDef {
   const decade = part === "74ls90"
   const name = decade ? "74LS90" : "74LS93"
   const t = COUNTER_TIMING[name]
   const height = decade ? 16 : 14
-  // SDLS940A p1; the '93 has no R9 inputs (pins 6 and 7 are NC).
   const list: Pin[] = [
     { id: "CKA", y: 2, side: "left", inverted: true, connectorPin: 14, note: `Count input of the divide-by-two (QA), falling edge, up to ${t.fmax.a / 1e6} MHz; ${sources(2.4)}; 5.5 V absolute maximum` },
     { id: "CKB", y: 4, side: "left", inverted: true, connectorPin: 1, note: `Count input of the divide-by-${decade ? "five" : "eight"} (QB–QD), falling edge, up to ${t.fmax.b / 1e6} MHz; wire QA here to count ${decade ? "0–9" : "0–15"}; ${sources(t.ckbLoad * 1e3)}; 5.5 V absolute maximum` },
@@ -305,7 +257,6 @@ function counter(part: "74ls90" | "74ls93"): ComponentDef {
   ]
   const symbol = icSymbol({ width: W, height, title: name, subtitle: decade ? "decade counter" : "binary counter", pins: pins(name, "PDIP-14", height, list, 5, 10) })
   const resets = decade ? ["R01", "R02", "R91", "R92"] : ["R01", "R02"]
-  // Equivalent inputs (p5): each reset 20 kΩ; CKA three 10 kΩ, CKB 6.7, 6.7 and 5 kΩ ('90) or 15, 15 and 10 kΩ ('93), in parallel.
   const model: ModelElement[] = [
     ...power(),
     ...input("CKA", 10e3 / 3, 5.5),
@@ -332,14 +283,10 @@ function counter(part: "74ls90" | "74ls93"): ComponentDef {
 export const ls90 = counter("74ls90")
 export const ls93 = counter("74ls93")
 
-// --- the 7447 -------------------------------------------------------------------------------
-
-/** A free row above GND, so its label stays clear of BI/RBO's and g's. */
 const DECODER_H = 18
 const SEGMENT_PINS: Record<string, number> = { a: 13, b: 12, c: 11, d: 10, e: 9, f: 15, g: 14 }
 
 export const ls47: ComponentDef = (() => {
-  // SDLS111 p1.
   const list: Pin[] = [
     ...(["A", "B", "C", "D"] as const).map((id, k): Pin => ({ id, y: 2 + 2 * k, side: "left", connectorPin: { A: 7, B: 1, C: 2, D: 6 }[id], note: `BCD input, weight ${1 << k}; ${sources(0.4)}` })),
     { id: "LT", y: 10, side: "left", inverted: true, connectorPin: 3, note: `Lamp test: low lights every segment while BI/RBO is high; ${sources(0.4)}` },
@@ -359,7 +306,6 @@ export const ls47: ComponentDef = (() => {
     { kind: "D", anode: "$b_BIRBO", cathode: "BIRBO", ...INPUT_DIODE, hidden: true },
     { kind: "D", anode: "$gnd", cathode: "BIRBO", ...INPUT_CLAMP, emission: 2, hidden: true, label: "BI/RBO clamp diode" },
     { kind: "GPIO", node: "BIRBO", vdd: 5, gndNode: "$gnd", drive: { ohms: DECODER_RBO.ohms }, limits: { voltage: 7, fail: "open" }, label: "BI/RBO" },
-    // Segment sinks: 200 mA peak for at most 1 ms (absolute maximum, p11).
     ...Object.keys(SEGMENT_PINS).map((s): ModelElement => ({ kind: "GPIO", node: s, vdd: 5, gndNode: "$gnd", drive: { ohms: DECODER_SINK.ohms }, limits: { current: 0.2, tau: 1e-3, fail: "open" }, label: `segment ${s}` })),
   ]
   return {
@@ -376,10 +322,7 @@ export const ls47: ComponentDef = (() => {
   }
 })()
 
-/** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [ls00, ls08, ls32, ls86, ls04, ls74, ls76, ls90, ls93, ls47]
-
-// --- datasheet records ----------------------------------------------------------------------
 
 const TEST = "tests/sim/ttl.test.ts"
 const MAKER = "Texas Instruments"
@@ -387,11 +330,6 @@ const LOGIC = DOCS["ti-sdya009c"]
 
 type At = { page: number; at: string }
 
-/**
- * Claims every LS part shares: open inputs, the threshold and the supply that TI's logic handbook
- * gives for the family; the output, warnings and ratings each from the part's own sheet (`elec`,
- * `roc`, `abs`). The 7447 has no totem-pole output: its own claims say how its outputs behave.
- */
 function familyClaims({ abs, roc, elec }: { abs: At; roc: At; elec?: At }, dies = "Dies above 7 V") {
   const test = TEST
   return [

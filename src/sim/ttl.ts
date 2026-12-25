@@ -1,27 +1,6 @@
-/**
- * 74LS low-power Schottky TTL for the digital-logic labs: the 7400, 7404, 7408, 7432 and 7486
- * gates, the 7474 and 7476 flip-flops, the 7490 and 7493 counters and the 7447 BCD-to-seven-
- * segment decoder, each after its TI datasheet (the component file cites them page by page) and
- * TI's "Designing With Logic" (SDYA009C) for what the datasheets leave to the family.
- *
- * Like the 74HC595, a chip is a digital part with a supply of its own: the loop hands it every
- * level on its input nets with its time, and it answers with drives that carry the datasheet's
- * typical propagation delay. What makes it TTL:
- *
- * - An input left open reads high (SDYA009C §3). Its analog model is the datasheets' equivalent
- *   input (a pull-up behind a Schottky diode into a node clamped two base-emitter drops above
- *   ground), so an open input floats near 1.2 V and a resistor to ground has to be small to pull
- *   it low; on a net nothing drives the chip reads the voltage against the family's threshold,
- *   about 1.1 V (SDYA009C §3).
- * - The chip works from about 3.5 V (SDYA009C §2.2) and warns outside 4.75–5.25 V.
- * - An output changes a propagation delay after its cause, and a pulse shorter than that delay
- *   never reaches the pin (the pending edge is withdrawn), as a gate's inertia swallows it.
- */
-
 import type { DigitalEdge, DigitalPart } from "./digital-part"
 import { formatSI } from "./units"
 
-/** The parts, by component definition id. */
 export const TTL_DEFS = {
   "74ls00": "74LS00",
   "74ls08": "74LS08",
@@ -37,37 +16,29 @@ export const TTL_DEFS = {
 
 export type TtlPart = (typeof TTL_DEFS)[keyof typeof TTL_DEFS]
 
-/** The model elements that carry the supply current in and out: the first two of every part's model. */
 export const TTL_LINKS = { vcc: 0, gnd: 1 } as const
 
 export const ttlOfDef = (def: string): TtlPart | undefined => (Object.hasOwn(TTL_DEFS, def) ? TTL_DEFS[def as keyof typeof TTL_DEFS] : undefined)
 
-/** Each sheet's recommended operating conditions; the SN74LS76A's prints 5.75 V (SDLS121 p6). */
+/** Recommended operating conditions; the SN74LS76A's sheet prints 5.75 V (SDLS121 p6). */
 export const lsSupply = (part: TtlPart): readonly [min: number, max: number] => (part === "74LS76" ? [4.75, 5.75] : [4.75, 5.25])
-/** "TTL devices attain stability with a supply voltage of about 3.5 V" (SDYA009C §2.2); off a little lower, so a sagging rail does not chatter. */
+/** "TTL devices attain stability with a supply voltage of about 3.5 V" (SDYA009C p7). */
 export const LS_POWER_ON = 3.5
 const LS_POWER_OFF = 3.2
-/** VIL max and VIH min (recommended operating conditions). */
 export const LS_VIL = 0.8
 export const LS_VIH = 2
-/** Where an input switches: typically 1.0 V (Motorola DL121 table 2-1), about 1.1 V (SDYA009C §3). */
+/** 1.0 V typical (Motorola DL121 table 2-1), about 1.1 V (SDYA009C p10). */
 export const LS_THRESHOLDS: [falling: number, rising: number] = [1.0, 1.05]
-/** Where the input circuit rests with nothing on the pin, from the 7474's D to the 7490's CKB. */
 export const LS_FLOATING: readonly [number, number] = [1.14, 1.3]
 const MEASURING_LINKS_DROP = 0.01
-/** The lowest DC input voltage (Motorola DL121 p. 3-6): below it the clamp diode carries milliamps. */
+/** The lowest DC input voltage (Motorola DL121 p. 3-6). */
 const LS_VI_MIN = -0.5
 
-/**
- * The totem-pole output the component file builds (SDYA009C Table 2's SN74LS00: about 3.5 V behind
- * 100 Ω, 35 mA into a short): a pull-up resistor and the Darlington's two base-emitter drops to the
- * switch's high side, the switch itself, a bleed keeping the pull-up biased; and the load ratings
- * of every SN74LS sheet's recommended operating conditions.
- */
+/** About 3.5 V behind 100 Ω, 35 mA into a short (SDYA009C table 2, SN74LS00). */
 export const LS_OUTPUT = { pullUp: 56, darlington: { vf: 1.65, emission: 2 }, switchOhms: 44, bleed: 180e3, ioh: 0.4e-3, iol: 8e-3 } as const
 
 const THERMAL_VOLTAGE = 0.025852
-/** What a high output sources when its pin sits at `v`: the output stage's curve, inverted. */
+
 function sourced(vcc: number, v: number): number {
   const { pullUp, darlington, switchOhms, bleed } = LS_OUTPUT
   const stage = (i: number) => vcc - pullUp * i - (darlington.vf + darlington.emission * THERMAL_VOLTAGE * Math.log(i / 0.01))
@@ -86,11 +57,9 @@ function sourced(vcc: number, v: number): number {
 
 const WARNING_HOLD = 0.25
 const STUCK_STEPS = 50
-const STABLE = 40e-6
-/** Two edges this close are one instant: the loop delivers same-time edges one after another. */
-const SAME = 1e-12
+const SETTLED_AFTER = 40e-6
+const SAME_INSTANT = 1e-12
 
-/** A reading without trailing zeros: "10 ns", "25 MHz", "1.24 V". */
 const si = (v: number, unit: string) => formatSI(v, unit).replace(/\.(\d*?)0+ /, (_, d: string) => (d ? `.${d} ` : " "))
 const volts = (v: number) => si(Math.round(v * 1e3) / 1e3, "V")
 
@@ -100,25 +69,16 @@ export type TtlSnapshot = {
   part: TtlPart
   powered: boolean
   vcc: number
-  /** Input levels as the chip reads them, in pin order; an open input reads high. */
   inputs: { pin: string; label: string; level: boolean; open: boolean }[]
-  /** What each output drives: high, low, or nothing (unpowered, or an open collector off). */
   outputs: { pin: string; label: string; level: boolean | null }[]
-  /** What a sequential part holds (a flip-flop's Q, a counter's count, the decoder's digit). */
   state: TtlRow[]
   warnings: string[]
 }
 
-/** A pin as the chip names it: an active-low one with its bar ("/CLR"), the rest as they are; `iol` where an output may sink more than 8 mA. */
 export type TtlPin = { id: string; label?: string; activeLow?: boolean; iol?: number; pulledUp?: boolean }
 
 type Watch = { inBand: number; floating: number; against: number }
 
-/**
- * The shared part of every LS chip: supply, input levels, warnings, and outputs that change a
- * delay after their cause. A chip says what its outputs should be (`settle`) and what an edge on
- * an input does (`edge`); the base does the rest.
- */
 export abstract class TtlChip implements DigitalPart {
   readonly object: string
   readonly part: TtlPart
@@ -133,25 +93,19 @@ export abstract class TtlChip implements DigitalPart {
   private powerUps = 0
   private seed = 0
   protected readonly level = new Map<string, boolean>()
-  /** When each input took its present level (−∞: at power-up, or before). */
   protected readonly changedAt = new Map<string, number>()
-  /** When the level an input has just left began: a pulse's width is the time since. */
   protected readonly heldSince = new Map<string, number>()
-  /** The level an input had before its last change: what a clock edge at the same instant still sees. */
   protected readonly before = new Map<string, boolean>()
   private readonly inputPins: readonly TtlPin[]
   private readonly outputPins: readonly TtlPin[]
   private readonly isInput: ReadonlySet<string>
-  /** Per output: the newest level planned, when it lands, and the level before it. */
   private readonly planned = new Map<string, boolean | null>()
   private readonly plannedAt = new Map<string, number>()
   private readonly plannedFrom = new Map<string, boolean | null>()
   private readonly open = new Set<string>()
   private readonly watch = new Map<string, Watch>()
-  /** This sense and the one before: the voltages read now were solved over the time between. */
   private sensedAt = -Infinity
   private sensedBefore = -Infinity
-  /** Per output, steps in a row it has been loaded past its rating. */
   private readonly loaded = new Map<string, number>()
   private readonly warnings = new Map<string, { text: string; at: number }>()
 
@@ -161,7 +115,6 @@ export abstract class TtlChip implements DigitalPart {
     this.inputPins = inputs
     this.outputPins = outputs
     this.isInput = new Set(inputs.map((p) => p.id))
-    // A pin both read and driven (the 7447's BI/RBO) is listed once.
     this.pins = [...new Set([...inputs.map((p) => p.id), ...outputs.map((p) => p.id)])]
     this.outputs = outputs.map((p) => p.id)
   }
@@ -202,7 +155,6 @@ export abstract class TtlChip implements DigitalPart {
     return LS_THRESHOLDS
   }
 
-  /** The live supply load (`icc`): the current the chip draws besides what its input and output models carry. */
   analog(key: string): number | undefined {
     if (key !== "icc") return undefined
     const amps = this.powered ? this.supplyCurrent() : 0
@@ -230,7 +182,7 @@ export abstract class TtlChip implements DigitalPart {
 
   senseSupply(vcc: number, read: (pin: string) => number, time: number) {
     this.time = Math.max(this.time, time)
-    if (time > this.sensedAt + SAME) {
+    if (time > this.sensedAt + SAME_INSTANT) {
       this.sensedBefore = this.sensedAt
       this.sensedAt = time
     }
@@ -261,7 +213,7 @@ export abstract class TtlChip implements DigitalPart {
       w.inBand = !floats && v > LS_VIL && v < LS_VIH ? w.inBand + 1 : 0
       const held = this.level.get(id)!
       const against = held ? v < falling : v > rising
-      w.against = against && time - this.changedAt.get(id)! >= STABLE ? w.against + 1 : 0
+      w.against = against && time - this.changedAt.get(id)! >= SETTLED_AFTER ? w.against + 1 : 0
       this.watch.set(id, w)
       if (w.against >= 2) {
         this.warn(`against ${id}`, `${this.label(id)} is driven ${held ? "high" : "low"} but sits at ${volts(v)}, which this chip reads as ${held ? "low" : "high"}`, time)
@@ -283,12 +235,10 @@ export abstract class TtlChip implements DigitalPart {
     if (!this.isInput.has(pin)) return
     const was = this.level.get(pin)!
     if (was === level) return
-    // A level timed before the chip came up (found along the step it powered up in) is taken at power-up.
     if (this.powered && time < this.poweredAt) time = this.poweredAt
     this.before.set(pin, was)
     this.heldSince.set(pin, this.changedAt.get(pin)!)
     this.level.set(pin, level)
-    // A read against the old level says nothing about the new one.
     const w = this.watch.get(pin)
     if (w) w.against = 0
     this.time = Math.max(this.time, time)
@@ -300,24 +250,14 @@ export abstract class TtlChip implements DigitalPart {
     this.settle(time, pin)
   }
 
-  // --- for the chips ------------------------------------------------------------------------
-
-  /** Power-on state of a sequential part (`seed` differs chip to chip and power-up to power-up). */
   protected abstract clear(seed: number): void
-  /** An input changed (not at power-up): clock edges, timing checks. */
   protected abstract edge(pin: string, level: boolean, time: number): void
-  /** Plan every output from the inputs and the state, the change caused by `cause` (absent at power-up). */
   protected abstract settle(time: number, cause?: string): void
-  /** The supply current not carried by the input and output models, for the outputs as they are now. */
   protected abstract supplyCurrent(): number
-  /** What the inspector lists beside the pins. */
   protected rows(): TtlRow[] {
     return []
   }
-  /**
-   * Checks on the outputs after a solver step: a totem-pole output sourcing more than its 0.4 mA
-   * or sinking more than its 8 mA (the decoder's open collectors check their own).
-   */
+
   protected senseOutputs(read: (pin: string) => number, time: number) {
     for (const { id, iol = LS_OUTPUT.iol } of this.outputPins) {
       const v = read(id)
@@ -334,11 +274,11 @@ export abstract class TtlChip implements DigitalPart {
       else this.warn(`load ${id}`, `${this.label(id)} sinks about ${si(amps, "A")}, over its ${si(rated, "A")} rating: its low level rises to ${volts(v)}; a larger series resistor brings it down`, time)
     }
   }
-  /** Whether an input belongs to something in use: its unit's output is wired. */
+
   protected inUse(_pin: string, wired: (pin: string) => boolean): boolean {
     return this.outputs.some(wired)
   }
-  /** Inputs the datasheet lets float: the 7447's RBI and BI/RBO, "open or held at a high logic level" (SDLS111 p3, note 1). */
+
   protected mayFloat(_pin: string): boolean {
     return false
   }
@@ -347,43 +287,29 @@ export abstract class TtlChip implements DigitalPart {
     return this.level.get(pin)!
   }
 
-  /** The level `pin` had at `time`: its old level when it changed at that instant. */
   protected levelAt(pin: string, time: number): boolean {
-    return this.changedAt.get(pin)! >= time - SAME ? this.before.get(pin)! : this.level.get(pin)!
+    return this.changedAt.get(pin)! >= time - SAME_INSTANT ? this.before.get(pin)! : this.level.get(pin)!
   }
 
-  /** What an output drives, the newest plan. */
   protected driving(pin: string): boolean | null {
     return this.planned.get(pin) ?? null
   }
 
-  /**
-   * What an output has driven since before the previous sense, or undefined while it changes (or
-   * a change is on its way): the pin's voltage read now was solved from the drive before it, so
-   * a load is judged a sense later.
-   */
   protected steady(pin: string): boolean | null | undefined {
-    return this.plannedAt.get(pin)! > this.sensedBefore + SAME ? undefined : (this.planned.get(pin) ?? null)
+    return this.plannedAt.get(pin)! > this.sensedBefore + SAME_INSTANT ? undefined : (this.planned.get(pin) ?? null)
   }
 
-  /**
-   * Plan `pin` to go to `level` `delay` after `time`. When that undoes a change still on its
-   * way, the pending edge is withdrawn instead: a pulse shorter than the delay never shows.
-   */
   protected plan(pin: string, level: boolean | null, time: number, delay: number) {
     const now = this.planned.get(pin) ?? null
     if (now === level) return
-    const pending = this.plannedAt.get(pin)! > time + SAME
+    const pending = this.plannedAt.get(pin)! > time + SAME_INSTANT
     if (pending && this.plannedFrom.get(pin) === level) {
-      // The loop drops a driver's planned edges from the new edge's time on: this one lands now, unchanged.
       this.planned.set(pin, level)
       this.plannedAt.set(pin, time)
       this.out.push({ pin, level, time })
       return
     }
-    // A change for the very moment of the one on its way replaces it (a gate at power-up, its
-    // inputs found at that instant): the loop drops the old one, and the pin changes from where it was.
-    if (!pending || Math.abs(this.plannedAt.get(pin)! - (time + delay)) > SAME) this.plannedFrom.set(pin, now)
+    if (!pending || Math.abs(this.plannedAt.get(pin)! - (time + delay)) > SAME_INSTANT) this.plannedFrom.set(pin, now)
     this.planned.set(pin, level)
     this.plannedAt.set(pin, time + delay)
     this.out.push({ pin, level, time: time + delay })
@@ -399,21 +325,19 @@ export abstract class TtlChip implements DigitalPart {
     this.warnings.set(key, { text, at: time })
   }
 
-  /** A pulse on `pin` that just ended lasted at least `min`. */
   protected checkWidth(pin: string, time: number, min: number, what: string) {
     const from = this.heldSince.get(pin)!
-    if (from > -Infinity && time - from < min - SAME) this.warn(`width ${pin}`, `${what} for ${si(time - from, "s")}; the datasheet asks for ${si(min, "s")}`, time)
+    if (from > -Infinity && time - from < min - SAME_INSTANT) this.warn(`width ${pin}`, `${what} for ${si(time - from, "s")}; the datasheet asks for ${si(min, "s")}`, time)
   }
 
-  /** `pin` held still for `setup` before the clock edge at `time`; one that changes with the edge itself keeps its old level, which a hold time forbids. */
   protected checkSetup(pin: string, time: number, { setup, hold }: { setup: number; hold: number }, clock: string) {
-    const withTheEdge = this.changedAt.get(pin)! >= time - SAME
+    const withTheEdge = this.changedAt.get(pin)! >= time - SAME_INSTANT
     if (withTheEdge && hold > 0) {
       this.warn(`hold ${pin}`, `${this.label(pin)} changed on the ${clock} edge itself: the old level is taken`, time)
       return
     }
     const still = time - (withTheEdge ? this.heldSince : this.changedAt).get(pin)!
-    if (still < setup - SAME) this.warn(`setup ${pin}`, `${this.label(pin)} changed ${si(still, "s")} before ${clock}; it needs ${si(setup, "s")}`, time)
+    if (still < setup - SAME_INSTANT) this.warn(`setup ${pin}`, `${this.label(pin)} changed ${si(still, "s")} before ${clock}; it needs ${si(setup, "s")}`, time)
   }
 
   private powerUp(time: number) {
@@ -427,7 +351,6 @@ export abstract class TtlChip implements DigitalPart {
     this.update(time)
   }
 
-  /** Outputs as they are now, at once: power coming or going. */
   private update(time: number) {
     if (!this.powered) {
       for (const { id } of this.outputPins) this.plan(id, null, time, 0)
@@ -437,31 +360,22 @@ export abstract class TtlChip implements DigitalPart {
   }
 }
 
-// --- gates ----------------------------------------------------------------------------------
-
 type Gate = { inputs: readonly string[]; output: string }
 
 const QUAD: readonly Gate[] = [1, 2, 3, 4].map((g) => ({ inputs: [`${g}A`, `${g}B`], output: `${g}Y` }))
 const HEX: readonly Gate[] = [1, 2, 3, 4, 5, 6].map((g) => ({ inputs: [`${g}A`], output: `${g}Y` }))
 
-/** A gate's typical delays (s) to a high and to a low output; the 7486's depend on the other input. */
 type GateDelays = { rise: number; fall: number; otherHigh?: { rise: number; fall: number } }
 
 type GateSpec = {
   gates: readonly Gate[]
   fn: (inputs: readonly boolean[]) => boolean
   delays: GateDelays
-  /** Typical supply current per gate besides its inputs' own pull-ups, output high and low (A). */
   current: { high: number; low: number }
   name: string
 }
 
-/**
- * Typical switching characteristics (VCC 5 V, 25 °C, RL 2 kΩ, CL 15 pF), and the supply current
- * each gate draws besides what the pin models carry (input pull-ups, the output's bias): set so
- * the chip draws the sheet's typical ICCH and ICCL under the sheet's own conditions. Where the
- * pin models alone draw more (the 7400's and 7404's ICCH), nothing is added.
- */
+/** SDLS025D p7, SDLS033 p4, SDLS100 p4, SDLS124 p4, SDLS029C p6; `current` is the typical ICC less what the pin models draw. */
 export const GATE_SPECS = {
   "74LS00": { gates: QUAD, fn: ([a, b]) => !(a && b), delays: { rise: 9e-9, fall: 10e-9 }, current: { high: 0, low: 0.402e-3 }, name: "NAND" },
   "74LS08": { gates: QUAD, fn: ([a, b]) => a && b, delays: { rise: 8e-9, fall: 10e-9 }, current: { high: 0.402e-3, low: 0.846e-3 }, name: "AND" },
@@ -472,23 +386,19 @@ export const GATE_SPECS = {
 
 export type GatePart = keyof typeof GATE_SPECS
 
-/** No two gates are quite alike: a gate's two delays differ from the sheet's by up to this (s), so a pulse caught in a loop of gates dies out. */
+/** With equal gates a pulse caught in a loop of them would run round it for ever. */
 const MISMATCH = 0.05e-9
 const scattered = (seed: number, k: number) => {
   let h = Math.imul(seed ^ k ^ (seed >>> 16), 0x85ebca6b)
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
   return ((h ^ (h >>> 16)) >>> 0) / 2 ** 31 - 1
 }
-/** How far apart a chip's gates come alive at power-up (s): well inside one propagation delay. */
 const WAKE_SPREAD = 1e-9
-/** The golden ratio's fractional part: gate k wakes k of these around the spread from a random start, so no two coincide. */
 const WAKE_STRIDE = 0.6180339887498949
 
 export class LsGates extends TtlChip {
   private readonly spec: GateSpec
-  /** When each gate drives its output after power-up, past the moment the chip came up (s). */
   private wake: number[] = []
-  /** What each gate's delay to a high is over the sheet's, and to a low under it (s). */
   private skew: number[] = []
 
   constructor(object: string, part: GatePart) {
@@ -503,16 +413,6 @@ export class LsGates extends TtlChip {
     this.reset()
   }
 
-  /**
-   * The gates of a real chip are never quite alike, and at power-up that decides where two of them
-   * cross-coupled into a latch come to rest. If all of them woke at once, a latch's two gates would
-   * leave power-up in step and stay so: both outputs falling together, then rising together, every
-   * 19 ns for ever. Each gate wakes at its own moment within WAKE_SPREAD instead, at least 0.09 ns
-   * from the chip's other gates, and drives what its inputs ask for then, those found at the
-   * power-up instant included. The first one awake decides, and the latch falls into a state.
-   * The moments follow the power-up's seed, so the state can differ from one power-up to the
-   * next, as on a bench.
-   */
   protected clear(seed: number) {
     const start = seed / 2 ** 32
     this.wake = this.spec.gates.map((_, k) => ((start + k * WAKE_STRIDE) % 1) * WAKE_SPREAD)
@@ -522,7 +422,7 @@ export class LsGates extends TtlChip {
   protected edge() {}
 
   protected settle(time: number, cause?: string) {
-    const waking = cause === undefined || time <= this.poweredAt + SAME
+    const waking = cause === undefined || time <= this.poweredAt + SAME_INSTANT
     for (const [k, g] of this.spec.gates.entries()) {
       if (cause !== undefined && !g.inputs.includes(cause)) continue
       const y = this.spec.fn(g.inputs.map((p) => this.high(p)))
@@ -545,10 +445,7 @@ export class LsGates extends TtlChip {
   }
 }
 
-// --- flip-flops -------------------------------------------------------------------------------
-
 type FlipFlopTiming = {
-  /** Delay to a high and to a low output (s), from PRE, CLR or CLK alike. */
   rise: number
   fall: number
   fmax: number
@@ -556,30 +453,18 @@ type FlipFlopTiming = {
   presetLow: number
   setup: number
   hold: number
-  /** Setup of PRE and CLR going inactive before the clock edge, where the sheet gives one. */
   recovery?: { pre: number; clr: number }
-  /** Typical supply current besides the input pull-ups (A). */
   current: number
 }
 
 type FlipFlop = { pre: string; clr: string; clk: string; q: string; qn: string; data: readonly string[] }
 
-/**
- * SN74LS74A (SDLS119 p5) and SN74LS76A (SDLS121 p6): typical delays, the minimum widths, setup
- * and hold, and what the chip draws besides its pin models, so ICC comes to the 4 mA typical with
- * the clocks grounded.
- */
+/** SDLS119 p5, SDLS121 p6. */
 export const FLIP_FLOP_TIMING = {
   "74LS74": { rise: 13e-9, fall: 25e-9, fmax: 25e6, clockHigh: 25e-9, presetLow: 25e-9, setup: 20e-9, hold: 5e-9, current: 1.415e-3 },
   "74LS76": { rise: 15e-9, fall: 15e-9, fmax: 30e6, clockHigh: 20e-9, presetLow: 25e-9, setup: 20e-9, hold: 0, recovery: { pre: 25e-9, clr: 20e-9 }, current: 0.616e-3 },
 } satisfies Record<"74LS74" | "74LS76", FlipFlopTiming>
 
-/**
- * Dual flip-flops with preset and clear: the 7474 D type, clocked on the rising edge, and the
- * 7476 J-K type, clocked on the falling edge (the 'LS76A is edge-triggered; the standard 7476 is
- * a pulse-triggered master-slave, which this is not). PRE and CLR are asynchronous; both low put
- * both outputs high, a state that does not outlast them.
- */
 export class LsFlipFlops extends TtlChip {
   private readonly kind: "D" | "JK"
   private readonly t: FlipFlopTiming
@@ -624,22 +509,20 @@ export class LsFlipFlops extends TtlChip {
       if (!level) return
       this.checkWidth(pin, time, t.presetLow, `${this.label(pin)} was low`)
       const other = pin === u.pre ? u.clr : u.pre
-      // Both lows let go at one instant: nonstable, the sheets' footnote; the latch falls either way.
-      if (this.high(other) && this.changedAt.get(other)! >= time - SAME && this.before.get(other) === false)
+      if (this.high(other) && this.changedAt.get(other)! >= time - SAME_INSTANT && this.before.get(other) === false)
         this.warn(`both ${k}`, `${this.label(u.pre)} and ${this.label(u.clr)} went high together after both were low: the state that follows is not defined`, time)
       return
     }
     if (u.data.includes(pin)) {
       const since = time - this.clockedAt[k]
-      if (since >= -SAME && since < t.hold - SAME)
+      if (since >= -SAME_INSTANT && since < t.hold - SAME_INSTANT)
         this.warn(`hold ${pin}`, `${this.label(pin)} changed ${si(Math.max(0, since), "s")} after the clock edge; it must hold ${si(t.hold, "s")}`, time)
       return
     }
-    // The clock: the 7474 takes its rising edge, the 7476 its falling one; the other edge ends a high pulse.
     const active = this.kind === "D" ? level : !level
     if (!level) this.checkWidth(pin, time, t.clockHigh, `${this.label(pin)} was high`)
     if (!active) return
-    if (time - this.clockedAt[k] < 1 / t.fmax - SAME) this.warn(`fmax ${k}`, `${this.label(pin)} clocks faster than the ${si(t.fmax, "Hz")} maximum`, time)
+    if (time - this.clockedAt[k] < 1 / t.fmax - SAME_INSTANT) this.warn(`fmax ${k}`, `${this.label(pin)} clocks faster than the ${si(t.fmax, "Hz")} maximum`, time)
     this.clockedAt[k] = time
     if (!this.high(u.pre) || !this.high(u.clr)) return
     if (t.recovery)
@@ -647,7 +530,7 @@ export class LsFlipFlops extends TtlChip {
         [u.pre, t.recovery.pre],
         [u.clr, t.recovery.clr],
       ] as const)
-        if (time - this.changedAt.get(p)! < need - SAME) this.warn(`recovery ${p}`, `${this.label(p)} went high ${si(time - this.changedAt.get(p)!, "s")} before the clock edge; it needs ${si(need, "s")}`, time)
+        if (time - this.changedAt.get(p)! < need - SAME_INSTANT) this.warn(`recovery ${p}`, `${this.label(p)} went high ${si(time - this.changedAt.get(p)!, "s")} before the clock edge; it needs ${si(need, "s")}`, time)
     for (const p of u.data) this.checkSetup(p, time, t, this.label(pin))
     if (this.kind === "D") this.q[k] = this.levelAt(u.data[0], time)
     else {
@@ -662,7 +545,6 @@ export class LsFlipFlops extends TtlChip {
     for (const [k, u] of this.units.entries()) {
       const pre = this.high(u.pre)
       const clr = this.high(u.clr)
-      // An active preset or clear sets the latch; with both low it is left as the one released last leaves it.
       if (!pre && clr) this.q[k] = true
       else if (pre && !clr) this.q[k] = false
       const q = !pre ? true : !clr ? false : this.q[k]
@@ -691,33 +573,21 @@ export class LsFlipFlops extends TtlChip {
   }
 }
 
-// --- counters ---------------------------------------------------------------------------------
-
-/** Typical delays to a high and a low output (s). */
 type Edge = { rise: number; fall: number }
 
 type CounterTiming = {
-  /** CKA → QA, and CKB → QB, QC, QD (the '93's QD ripples through QC). */
   a: Edge
   b: Record<"QB" | "QC" | "QD", Edge>
-  /** Set-to-0 → any output; set-to-9 → QA, QD (high) and QB, QC (low). */
   reset: number
   set9: Edge
   fmax: { a: number; b: number }
   width: { a: number; b: number; reset: number }
-  /** Reset inactive-state setup before a count edge. */
   recovery: number
-  /** CKB's IIL, which QA sinks on top of its 8 mA (SDLS940A p8 and p9, ¶). */
   ckbLoad: number
-  /** Typical supply current besides the input pull-ups (A). */
   current: number
 }
 
-/**
- * SN74LS90 and SN74LS93 (SDLS940A): typical switching characteristics (p9), recommended timing
- * (p8), and what the chip draws besides its pin models, so ICC comes to the 9 mA typical with
- * every input grounded and the outputs open (Note 3).
- */
+/** SDLS940A p8 and p9. */
 export const COUNTER_TIMING = {
   "74LS90": {
     a: { rise: 10e-9, fall: 12e-9 },
@@ -746,20 +616,10 @@ export const COUNTER_TIMING = {
 const COUNT = ["QA", "QB", "QC", "QD"] as const
 type Q = (typeof COUNT)[number]
 
-/**
- * The 7490 decade and 7493 binary ripple counters: a divide-by-two (CKA → QA) and a second
- * section clocked by CKB, every flip-flop taking the falling edge (SDLS940A p4). The '93's second
- * section is three toggles in a ripple (QB clocks QC, QC clocks QD). The '90's divides by five as
- * its logic diagram wires it: QB is a J-K with J = Q̄D and K high, QC toggles on QB falling, and QD
- * takes QB·QC when it is low and clears when it is high, so a state outside the count (101, 110,
- * 111 on QD QC QB after power-up) finds its way back. Both R0 inputs high clear it; on the '90
- * both R9 high set it to 9, which wins over R0 (p3). Count with QA wired to CKB for 0–9 / 0–15.
- */
 export class LsCounter extends TtlChip {
   private readonly t: CounterTiming
   private readonly decade: boolean
   private readonly q: Record<Q, boolean> = { QA: false, QB: false, QC: false, QD: false }
-  /** Per output, the delay of the change the last event made. */
   private readonly delay: Record<Q, number> = { QA: 0, QB: 0, QC: 0, QD: 0 }
   private readonly clockedAt = { CKA: -Infinity, CKB: -Infinity }
   private releasedAt = -Infinity
@@ -782,7 +642,6 @@ export class LsCounter extends TtlChip {
     this.reset()
   }
 
-  /** The count as the outputs hold it, QD the most significant bit. */
   count() {
     return (this.q.QA ? 1 : 0) | (this.q.QB ? 2 : 0) | (this.q.QC ? 4 : 0) | (this.q.QD ? 8 : 0)
   }
@@ -808,7 +667,6 @@ export class LsCounter extends TtlChip {
     const t = this.t
     if (pin !== "CKA" && pin !== "CKB") {
       if (level) return
-      // A reset let go: it must have lasted, and the next count edge must wait for it.
       this.checkWidth(pin, time, t.width.reset, `${this.label(pin)} was high`)
       if (!this.zero() && !this.nine()) this.releasedAt = time
       return
@@ -816,10 +674,10 @@ export class LsCounter extends TtlChip {
     const a = pin === "CKA"
     this.checkWidth(pin, time, a ? t.width.a : t.width.b, `${pin} was ${level ? "low" : "high"}`)
     if (level) return
-    if (time - this.clockedAt[pin] < 1 / (a ? t.fmax.a : t.fmax.b) - SAME) this.warn(`fmax ${pin}`, `${pin} counts faster than the ${si(a ? t.fmax.a : t.fmax.b, "Hz")} maximum`, time)
+    if (time - this.clockedAt[pin] < 1 / (a ? t.fmax.a : t.fmax.b) - SAME_INSTANT) this.warn(`fmax ${pin}`, `${pin} counts faster than the ${si(a ? t.fmax.a : t.fmax.b, "Hz")} maximum`, time)
     this.clockedAt[pin] = time
     if (this.zero() || this.nine()) return
-    if (time - this.releasedAt < t.recovery - SAME) this.warn("recovery", `${pin} fell ${si(time - this.releasedAt, "s")} after the reset let go; it needs ${si(t.recovery, "s")}`, time)
+    if (time - this.releasedAt < t.recovery - SAME_INSTANT) this.warn("recovery", `${pin} fell ${si(time - this.releasedAt, "s")} after the reset let go; it needs ${si(t.recovery, "s")}`, time)
     const q = this.q
     if (a) {
       q.QA = !q.QA
@@ -831,7 +689,6 @@ export class LsCounter extends TtlChip {
       q.QB = !QD ? !QB : false
       q.QD = QD ? false : QB && QC
     } else q.QB = !QB
-    // QC toggles on QB falling; on the '93 QD toggles on QC falling.
     if (QB && !q.QB) q.QC = !QC
     if (!this.decade && QC && !q.QC) q.QD = !QD
     for (const o of ["QB", "QC", "QD"] as const) this.delay[o] = q[o] ? t.b[o].rise : t.b[o].fall
@@ -861,34 +718,23 @@ export class LsCounter extends TtlChip {
   }
 }
 
-// --- the 7447 -------------------------------------------------------------------------------
-
 export const SEGMENTS = ["a", "b", "c", "d", "e", "f", "g"] as const
 export type Segment = (typeof SEGMENTS)[number]
 
-/** Segments lit for each code 0–15, a to g (SDLS111 p3, function table and "resultant displays"). */
+/** SDLS111 p3. */
 export const DECODER_GLYPHS: readonly string[] = [
   "abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "cdefg", "abc",
   "abcdefg", "abcfg", "deg", "cdg", "bfg", "adfg", "defg", "",
 ]
 
-/** The sheet gives only a maximum for the decoder (100 ns, SDLS111 p11): the model takes it. */
+/** The sheet gives no typical value, only this maximum (SDLS111 p11). */
 const DECODER_DELAY = 100e-9
-/** ICC 7 mA typical with every input high and the outputs off (p11): what the input model does not already draw. */
 const DECODER_CURRENT = 5.697e-3
-/** IO(on) maximum per segment (p11), and the output resistance the component file gives the sinks. */
 export const DECODER_SINK = { rated: 24e-3, ohms: 15 }
-/** BI/RBO: its two pull-ups (SDLS111 p8), its IOL and the resistance that gives the typical 0.35 V there (p11). */
+/** The pull-ups of SDLS111 p8; 0.35 V at 3.2 mA (p11). */
 export const DECODER_RBO = { pullUp: 20e3, inputPullUp: 10e3, rated: 3.2e-3, ohms: 90 }
 const INPUT_DIODE_DROP = 0.4
 
-/**
- * The 7447 BCD-to-seven-segment decoder/driver: open-collector outputs a–g that sink a common-anode
- * display's segments, active low. BI/RBO is a wired-AND node (SDLS111 p3 †): pulled low from
- * outside it blanks the display (BI); the chip pulls it low itself when RBI is low, the code is 0
- * and LT is high, blanking that zero and passing the blanking on (RBO). LT low with BI/RBO high
- * lights every segment.
- */
 export class LsDecoder extends TtlChip {
   constructor(object: string) {
     super(
@@ -900,17 +746,14 @@ export class LsDecoder extends TtlChip {
     this.reset()
   }
 
-  /** The BCD code on A–D. */
   code() {
     return (this.high("A") ? 1 : 0) | (this.high("B") ? 2 : 0) | (this.high("C") ? 4 : 0) | (this.high("D") ? 8 : 0)
   }
 
-  /** What the display shows: the lit segments, a to g. */
   lit(): string {
     return SEGMENTS.filter((s) => this.driving(s) === false).join("")
   }
 
-  /** The low on BI/RBO is the chip's own, so it blanks nothing once RBO lets go. */
   private ownLow = false
 
   protected clear() {
@@ -975,7 +818,6 @@ export class LsDecoder extends TtlChip {
   }
 }
 
-/** The digital model of a 74LS part. */
 export function createTtl(object: string, part: TtlPart): TtlChip {
   switch (part) {
     case "74LS74":
