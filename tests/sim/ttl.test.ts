@@ -173,7 +173,7 @@ describe("74LS function tables, row by row", () => {
     const inputs = ["LT", "RBI", "D", "C", "B", "A"]
     const ends = { ...each(inputs, { level: true }), ...each(SEGMENTS, { volts: 5, ohms: 330 }) }
     const free = ttlBench("74ls47", { ...ends, BIRBO: { volts: 5, ohms: 1e6 } })
-    const heldLow = ttlBench("74ls47", { ...ends, BIRBO: GND })
+    const heldLow = ttlBench("74ls47", { ...ends, BIRBO: GND }, { watch: [...SEGMENTS] })
     const lit = (bench: Bench) => SEGMENTS.filter((s) => bench.i(s) > 5e-3).join("") || "-"
     const [forced, listed] = [rows.filter((r) => r.slice(0, 6).every((c) => c === "X")), rows.filter((r) => r.slice(0, 6).some((c) => c !== "X"))]
     for (const cells of bothOf(Array.from({ length: 6 }, () => "X"))) {
@@ -187,6 +187,7 @@ describe("74LS function tables, row by row", () => {
       expect.soft(free.v("BIRBO") > 2.4 ? "H" : free.v("BIRBO") < 0.5 ? "L" : free.v("BIRBO"), `BI/RBO at ${cells.join(" ")}`).toBe(row[0][6])
       expect.soft(lit(heldLow), `${cells.join(" ")}, BI/RBO held low`).toBe(forced[0][7])
     }
+    expect(SEGMENTS.flatMap((s) => heldLow.edges(s, STEP)), "no segment flashes while BI/RBO is held low").toEqual([])
   })
 })
 
