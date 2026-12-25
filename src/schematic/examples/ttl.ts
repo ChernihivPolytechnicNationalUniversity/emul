@@ -17,6 +17,7 @@ export const ttlCounter = example({
     c.touch(c.supply(35, 5, 5), decoder.pin("VCC"))
     c.touch(c.ground(35, 21), decoder.pin("GND"))
     c.wire(display.pin("COM3"), c.supply(58, 3, 5))
+    c.free(decoder.pin("LT"), decoder.pin("RBI"), decoder.pin("BIRBO"), display.pin("DP"), display.pin("COM8"))
     c.wire(clock.pin("+"), counter.pin("CKA"), [[5, 6]])
     c.wire(clock.pin("-"), c.ground(5, 14))
     const qa = c.node(24, 6)
@@ -58,6 +59,9 @@ export const ttlFullAdder = example({
       c.touch(c.supply(x, top, 5), chip.pin("VCC"))
       c.touch(c.ground(x, bottom), chip.pin("GND"))
     }
+    for (const chip of [xor, and]) c.free(chip.pin("3A"), chip.pin("3B"), chip.pin("3Y"), chip.pin("4A"), chip.pin("4B"), chip.pin("4Y"))
+    c.free(...(["2A", "2B", "2Y", "3A", "3B", "3Y", "4A", "4B", "4Y"] as const).map((pin) => or.pin(pin)))
+    c.free(...(["2A", "2Y", "4A", "4Y", "5A", "5Y", "6A", "6Y"] as const).map((pin) => not.pin(pin)))
     const a = c.node(11, 4)
     c.chain(swA.pin("OUT"), a, xor.pin("1A"))
     c.wire(a, and.pin("2B"), [[11, 34]])
@@ -80,7 +84,8 @@ export const ttlFullAdder = example({
     for (const [pin, y, ref, value] of [["1Y", 9, "S", "red"], ["3Y", 13, "COUT", "yellow"]] as const) {
       const led = c.part("led", { at: [58, y - 1], rotation: 180, props: { value, ref } })
       const r = c.part("resistor", { at: [64, y - 1], props: { value: "470 Ω" } })
-      c.chain(not.pin(pin), led.pin("K"), r.pin("1"))
+      c.wire(not.pin(pin), led.pin("K"))
+      c.wire(led.pin("A"), r.pin("1"))
       c.wire(r.pin("2"), c.supply(70, y, 5))
     }
   },
