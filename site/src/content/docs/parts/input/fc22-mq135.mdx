@@ -1,0 +1,87 @@
+---
+title: "FC-22 MQ135 gas sensor board"
+description: "The FC-22 board with an MQ135 air quality sensor in εmul: why AO is only tens of millivolts on a 1 kΩ load, and how to set the threshold so that DO reacts."
+part: fc22-mq135
+verified: 2026-12-26
+notParts: [supply, ground, capacitor, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="fc22-mq135" />
+
+This FC-22 board carries an [MQ135](part:mq135), sold as an air quality sensor. It reacts to ammonia, alcohol, solvent vapours and other gases, all at low concentrations. It also differs from its sister boards in one practical way: the sensor's resistance is very high, while the load on the board is the same 1 kΩ. The analog output is therefore tiny, tens of millivolts, and the digital output does nothing until you lower the threshold. This page shows how to work with that.
+
+## Pinout
+
+<Pinout id="fc22-mq135" notes={{
+  VCC: "Supply, 5 V, for the heater, the sensor and the comparator. The heater alone takes 131 mA.",
+  GND: "Ground. Keep this wire short: AO is so small that a voltage lost here is visible in it.",
+  DO: "Digital output: low while AO is over the threshold. Lower the threshold to a few percent to use it.",
+  AO: "Analog output over a 1 kΩ load: 18 mV in clean air, 64 mV in 100 ppm of ammonia at 5 V.",
+}} />
+
+## How it works
+
+### A large resistance over a small load
+
+A heater of 33 Ω keeps a layer of tin dioxide hot. Gas lowers the resistance $R_S$ of the layer, and the board turns it into a voltage with a fixed load [resistor](part:resistor) $R_L$ of 1 kΩ:
+
+$$
+V_{AO} = V_{CC} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+The Hanwei datasheet allows $R_S$ to be anywhere from 30 to 200 kΩ in 100 ppm of ammonia. εmul takes 77.5 kΩ, which makes 279 kΩ in clean air. Put these into the formula:
+
+$$
+V_{AO} = 5\ \text{V} \cdot \frac{1}{77.5 + 1} \approx 64\ \text{mV}
+$$
+
+Compare that with 1.18 V from the same board with an MQ-2 in propane. The board is not broken; its load is simply small for this sensor. A larger load would give a larger voltage, but on this board it is soldered. The wide range in the datasheet also means that two real boards may differ several times.
+
+### The threshold must be small too
+
+An LM393 comparator pulls DO low when AO is over the voltage set by the trimmer. At the default 20 % that voltage is 1 V, which this sensor does not reach. One percent of 5 V is 50 mV, and that fits between clean air and 100 ppm of ammonia.
+
+### "Air quality" is not one gas
+
+| Gas, 100 ppm | Sensor | AO at 5 V |
+| --- | --- | --- |
+| Acetone | 57.4 kΩ | 86 mV |
+| Toluene | 62.0 kΩ | 79 mV |
+| Alcohol | 72.1 kΩ | 68 mV |
+| Ammonia | 77.5 kΩ | 64 mV |
+| Carbon dioxide | 81.4 kΩ | 61 mV |
+| Carbon monoxide | 120 kΩ | 41 mV |
+
+Most of these are close together. The output says that something is in the air, not what it is, and it cannot be read as "the CO₂ level".
+
+## In the simulator
+
+- **Settings.** *Gas* lists the six gases of the table, *Concentration* goes from 0 to 1000 ppm, and *DO threshold of VCC* is the trimmer on the back, in steps of 1 %, so 50 mV at 5 V.
+- **Where the chart ends.** The datasheet curves are drawn from 10 to 200 ppm. Beyond 200 ppm εmul draws the last line on, so take such values as a rough guess.
+- **In the inspector.** *Resistance* is the most useful line here, because *Analog out* is rounded to 0.01 V.
+- **Assumed.** The circuit is the FC-22 schematic from the Olimex guide; the 10 kΩ of the trimmer and the 100 nF at DO are assumptions, and the clean-air resistance is a typical value. Warming up takes some seconds; the datasheet asks for over 24 hours of preheating.
+- **Not modelled.** Humidity and temperature, mixtures, ageing, and the comparator's offset. The last one matters here: a real comparator has an error of its own of a few millivolts, which is not small beside 50 mV.
+
+## Examples
+
+<Example id="fc22-mq135-first" title="First bench: a small voltage and a silent DO">
+A [DC source](part:dc-source) of 5 V powers the board, and each output has its own [voltmeter](part:voltmeter). There are 100 ppm of ammonia in the air. AO1 shows 63.7 mV. That is not much, but it is a clear signal: set the concentration to 0 and it falls to 17.9 mV, three and a half times less. Now look at DO1: 4.994 V, high, "no gas". The threshold is the default 20 %, which is 1 V, and AO is about sixteen times lower. A beginner would think that the board is faulty. It works, but the threshold does not suit this sensor. The next lesson fixes that.
+</Example>
+
+<Example id="fc22-mq135-threshold" title="Lower the threshold to one percent">
+Two copies of the first circuit in the same 100 ppm of ammonia. U1 keeps its threshold of 20 %; on U2 the trimmer is turned down to 1 %, which is 50 mV. AO1 and AO2 are equal, 63.7 mV, because the trimmer does not change the sensor's voltage. But DO2 is now low, 108 mV, while DO1 is still high. The threshold must lie between the reading in clean air and the reading in gas: 17.9 mV and 63.7 mV here. So measure AO in both cases first and turn the trimmer afterwards. Lower the concentration on U2 and look for the point where DO lets go; it lies between 50 and 70 ppm.
+</Example>
+
+<Example id="fc22-mq135-lcd" title="Small steps of the ADC on a screen">
+The [Arduino Nano](part:arduino-nano) reads AO on A0 and DO on A1 and writes them on an [LCD 1602](part:lcd-1602-i2c). The threshold stays at 1 %, and the ammonia is doubled to 200 ppm. The calculated voltage is 83.5 mV; the screen says 0.08 V and "DO LOW!". Why so rough? The Nano's converter divides 5 V into 1023 steps, so one step is 4.9 mV:
+
+$$
+\frac{83.5\ \text{mV}}{4.9\ \text{mV}} \approx 17\ \text{steps}
+$$
+
+The whole way from clean air to 200 ppm is about 13 steps. A program that measures with this board should average many readings, or give the converter a lower reference voltage. The source, not USB, supplies the 5 V here because of the heater. Set the concentration to 0: only three steps remain, about 0.01 V, with "DO high".
+</Example>

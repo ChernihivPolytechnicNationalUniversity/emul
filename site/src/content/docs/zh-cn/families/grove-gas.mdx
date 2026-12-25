@@ -1,0 +1,11 @@
+---
+title: "Grove 气体传感器模块"
+description: "Seeed 的 Grove MQ 模块有一个模拟输出、可调负载，以及为传感器保持 5 V 的转换器。比较四种传感器。"
+family: grove-gas
+---
+
+import Family from "~/components/Family.astro"
+
+Seeed 的 Grove 模块有一个模拟输出 SIG，并用最大 10 kΩ 的电位器作负载。ETA1036 转换器从 4.9 至 5.1 V 的电源产生加热器和传感器所需的 5 V。模块上没有比较器，所以要由程序自己把电压与界限比较。四个引脚中的 NC 不连接。四种型号电路相同，区别在于传感器：MQ-2、MQ-3、MQ-5 或 MQ-9B。
+
+<Family id="grove-gas" />

@@ -1,0 +1,101 @@
+---
+title: "Waveshare MQ135 gas sensor board"
+description: "Waveshare MQ135 board in εmul: an air quality sensor with a high resistance, so small voltages on the 4.7 kΩ load, and a threshold that has to be set low."
+part: waveshare-mq135
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="waveshare-mq135" />
+
+The Waveshare MQ135 board carries an [MQ135 gas sensor](part:mq135), sold as an "air quality" sensor. It answers to many gases at once: ammonia, carbon dioxide, alcohol, toluene, acetone and carbon monoxide. The board around it is the same as for the other Waveshare sensors, and that has a consequence worth learning. This sensor has a much higher resistance than its siblings, so the voltages are small and the default threshold never trips.
+
+## Pinout
+
+<Pinout id="waveshare-mq135" notes={{
+  DOUT: "Digital output: low while AOUT is above the threshold. Released, only the DAT LED pulls it up.",
+  AOUT: "Analog output, the voltage on the 4.7 kΩ load. Small here: 0.08 V in clean air, 0.28 V in 100 ppm of ammonia.",
+  GND: "Ground. Join it to the ground of the board that reads the outputs.",
+  VCC: "Supply, 2.5 to 5 V. The converter on the board makes 5 V from it for the heater and the sensor.",
+}} />
+
+## How it works
+
+### Many gases, one number
+
+A heater keeps the tin-oxide element hot, and gases lower its resistance. εmul uses 279 kΩ in clean air, about eight times the value of an MQ-2. At 100 ppm the gases of the chart lie close together:
+
+| Gas, 100 ppm | Sensor | AOUT |
+| --- | --- | --- |
+| Carbon monoxide | 120 kΩ | 0.19 V |
+| Carbon dioxide | 81.4 kΩ | 0.27 V |
+| Ammonia | 77.5 kΩ | 0.28 V |
+| Alcohol | 72.1 kΩ | 0.30 V |
+| Toluene | 62.0 kΩ | 0.35 V |
+| Acetone | 57.4 kΩ | 0.38 V |
+
+From 0.28 V alone nobody can say whether it is ammonia or carbon dioxide. "The air has changed" is all an MQ135 can honestly report.
+
+### Why the voltages are small
+
+The element and the 4.7 kΩ load [resistor](part:resistor) divide the internal rail of 4.96 V:
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{R_S + 4.7\ \text{k}\Omega}
+$$
+
+A divider gives its largest change when the load is about as large as the sensor. Here the load is many times smaller, so nearly all of the voltage stays on the sensor. A larger load would suit the MQ135 better, but on this board the resistor is fixed.
+
+### Rail and threshold
+
+A PT1301 boost converter makes the rail from a supply of 2.5 to 5 V. It also feeds the heater, through a 5.1 Ω resistor. An LM393 comparator pulls DOUT low, and lights the DAT [LED](part:led), while AOUT is above the trimmer's voltage. One percent of the trimmer is 0.05 V, a large step beside signals of 0.1 to 0.4 V, so the trimmer needs a careful hand.
+
+## In the simulator
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | six gases | Chooses the curve |
+| Concentration | 0–1000 ppm | 0 is clean air |
+| DOUT threshold of 5 V | 0–100 %, default 20 % | Trimmer, a share of the rail |
+
+- **Clean air means zero.** In εmul a concentration of 0 means none of the chosen gas. Real outdoor air always holds some carbon dioxide, so a real board never sees this zero.
+- **Chart.** Taken from the Hanwei sheet of the MQ135, drawn for 10 to 200 ppm. Beyond 200 ppm εmul draws the last stretch on.
+- **Clean-air resistance.** The value is typical. Among real sensors it differs a lot, so measure your own board in fresh air first and compare later readings with that.
+- **Assumed.** The colours of the LEDs. The trimmer is on the back of the real board and is a field here.
+- **Not modelled.** Humidity and temperature, which a real MQ135 feels, mixtures of gases, long preheating, the comparator's offset. The offset matters more on this board than on others, because the voltages are small.
+
+Do not use the reading as a measure of CO₂ in a classroom or of a poison at work. It shows a change in the air and nothing more.
+
+## Examples
+
+<Example id="waveshare-mq135-ammonia" title="First reading: gas without an alarm">
+A [DC source](part:dc-source) of 5 V feeds the board and a [voltmeter](part:voltmeter) shows AOUT. The air holds 100 ppm of ammonia, yet the voltmeter reads only 0.28 V. The sensor works. Its resistance has fallen from 279 kΩ to 77.5 kΩ, but it is still sixteen times the load.
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{77.5\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 0.28\ \text{V}
+$$
+
+PWR is lit, DAT is dark. The default threshold of 20 % is 0.99 V, and AOUT is far below it. Beginners often take this for a broken board. Set the concentration to 0 to see the difference: clean air gives 0.08 V, so the ammonia has more than tripled the voltage.
+</Example>
+
+<Example id="waveshare-mq135-threshold" title="The same air, a threshold that fits">
+The same circuit and the same 100 ppm of ammonia. Only the threshold has changed, from 20 % to 4 %. The voltmeter still shows 0.28 V, and now DAT is lit, so DOUT is low and the board gives an alarm.
+
+$$
+V_{\text{threshold}} = 0.04 \cdot 4.96\ \text{V} \approx 0.20\ \text{V} < 0.28\ \text{V}
+$$
+
+A threshold has to lie between the voltage in clean air and the voltage at which you want the alarm. For this sensor the gap is narrow, from 0.08 V to 0.28 V, so only settings of 2 to 5 % work. Try 6 %, which is 0.30 V: DAT goes out again. On a real board you would turn the trimmer until DAT just goes out in fresh air.
+</Example>
+
+<Example id="waveshare-mq135-lcd" title="Air quality on a screen">
+An [Arduino Nano](part:arduino-nano) reads both outputs, AOUT on A0 and DOUT on A1, and shows them on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c). The threshold stays at 4 %. The gas is now toluene, a vapour from paints and glues, at 100 ppm.
+
+The screen shows 0.39 V and "DO LOW!". By the formula AOUT is 0.35 V. The extra comes from the Nano, whose 5V pin is below the 5 V that the sketch assumes. One step of the converter in the Nano is about 5 mV, so the whole distance from clean air to this gas is only some fifty steps of 1023. That is enough to see a change, not enough for fine measurements.
+
+Set the gas to acetone, then to alcohol, and watch the number move by a few hundredths of a volt. The title on the first line is only text in the sketch: the program has no way to know which gas it is.
+</Example>

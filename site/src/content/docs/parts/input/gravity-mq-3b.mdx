@@ -1,0 +1,79 @@
+---
+title: "Gravity MQ-3B gas sensor board"
+description: "Gravity MQ-3B board in εmul: DFRobot's alcohol vapour board, sold as MQ3, with an analog output and a load trimmer worth turning down."
+part: gravity-mq-3b
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-3b" />
+
+This board from DFRobot (SEN0128) measures alcohol vapour. The shop calls it MQ3, but the sticker on the maker's photo reads MQ-3B, so εmul puts an [MQ-3B](part:mq-3b) on it: a sensor in a low red plastic case. The board has one output, OUT, a voltage that rises with the vapour. It answers to hundredths of a percent of alcohol in the air, far less than the flammable gas sensors of this family need.
+
+## Pinout
+
+<Pinout id="gravity-mq-3b" notes={{
+  GND: "Ground, common to the heater and to OUT.",
+  "5V": "Supply, 5 V. Heater and sensor take it directly, about 170 mA.",
+  OUT: "Analog output. High even in weak vapour when the trimmer stands at 5 kΩ.",
+}} />
+
+## How it works
+
+### From vapour to resistance
+
+The sensor is a heated layer of tin oxide. In clean air it resists strongly, 34.2 kΩ in εmul. Alcohol vapour lets it conduct: in 50 ppm (parts per million) the resistance is 5.64 kΩ, in 500 ppm only 0.77 kΩ. That is a wide swing, forty-four times between clean air and the top of the range.
+
+Other gases on the sensor's chart hardly matter. In 200 ppm of carbon monoxide the resistance keeps 85 % of its clean air value, in 200 ppm of hydrogen 75 %, but in 200 ppm of alcohol only 4.6 %. A sensor that prefers one gas is called selective.
+
+### From resistance to voltage
+
+The board puts the sensor between 5V and OUT, and a [trimmer](part:potentiometer), a variable [resistor](part:resistor), between OUT and [ground](part:ground). They form a voltage divider:
+
+$$
+V_{OUT} = 5\ \text{V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+A divider sees changes best when its two resistances are of the same size. If the load $R_L$ is much larger than $R_S$, OUT is already near 5 V and has no room left. In strong vapour this sensor drops below 1 kΩ, so a load of about 1 kΩ suits it better than the 5 kΩ in the middle of the trimmer.
+
+### The heater
+
+A 29 Ω heater sits right across the supply. It draws 172 mA as long as the board has power, and without it the sensor does not work.
+
+## In the simulator
+
+- **Setting the air.** *Gas* offers alcohol, carbon monoxide and hydrogen; *Concentration* goes from 0 to 500 ppm, the top of the sensor's range.
+- **Turning the trimmer.** *Load trimmer* in the inspector, or the screw on the board, sets $R_L$ between 0 and 10 kΩ. It starts at 5 kΩ.
+- **Waiting.** A cold sensor reads too low. At 5 V it needs about five seconds to be *Ready*, then a second or so to follow a rise and a few seconds to follow a fall.
+- **Too much voltage.** Over 5.5 V the inspector warns *Too hot*; at about 6.3 V the heater burns out.
+- **Left out.** Humidity and temperature of the air, two gases at once, ageing, and the long preheating of a new sensor.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Sensor type | sticker on DFRobot's photo | MQ-3B |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+| Chart and heater | Winsen MQ-3B | typical curve, 29 Ω |
+| Range | 25 to 500 ppm | 0 to 500 ppm |
+
+- **Name.** Only the photo tells which sensor is fitted. A board from another batch may carry an MQ-3.
+- **Estimates.** The warming time and the resistance of a cold sensor are not from the datasheet.
+- **Not a breath tester.** A real sensor spreads widely around the typical curve and changes with humidity. Never use such a board, or its simulation, to decide whether somebody may drive.
+
+## Examples
+
+<Example id="gravity-mq-3b-first" title="First reading: 100 ppm of alcohol vapour">
+A 5 V [DC source](part:dc-source) feeds the board, and a [voltmeter](part:voltmeter) between OUT and GND reads it. The air holds 100 ppm of alcohol vapour, and the trimmer is where a new board has it, at 5 kΩ. The meter shows 3.13 V. The sensor has dropped from 34.2 kΩ to 2.98 kΩ, so more than half of the supply now falls on the load. Look at the board while it runs: nothing moves and no light goes on, the only sign is the voltage. Next, set *Concentration* to 0 and wait a few seconds for the vapour to clear. The meter goes back to 0.64 V, the clean air level you should always note first.
+</Example>
+
+<Example id="gravity-mq-3b-steps" title="Three concentrations: the scale gets crowded">
+The same circuit with three boards on one source, all with the trimmer at 5 kΩ. The vapour is 50 ppm at the top, 200 ppm in the middle and 500 ppm at the bottom. The [voltmeter](part:voltmeter)s read 2.35 V, 3.80 V and 4.33 V. From 50 to 200 ppm the voltage gains 1.45 V, from 200 to 500 ppm only 0.53 V, although the second step is twice as big. The sensor is not to blame, its resistance falls steadily: 5.64, 1.57 and 0.77 kΩ. The divider is: OUT cannot pass 5 V, and with a load of 5 kΩ it is close to that limit early. Next, set *Load trimmer* to 1 kΩ on all three. You get 0.75 V, 1.94 V and 2.83 V, spread much more evenly.
+</Example>
+
+<Example id="gravity-mq-3b-lcd" title="Load turned down, reading on a screen">
+The last lesson showed that 1 kΩ suits this sensor better, so here the trimmer is already set to 1 kΩ. The vapour is 200 ppm. An [Arduino Nano](part:arduino-nano) supplies the board from its 5V pin, reads OUT on A0 and prints two things on the [LCD](part:lcd-1602-i2c): the voltage, 1.94 V, and the raw number of its analog-to-digital converter, 397 out of 1023. With 200 ppm the screen stands below the middle of the scale and leaves room up to 500 ppm. The volts are computed from a nominal 5 V; the real 5V pin on USB is lower, but the sensor and the converter both hang on it, so the error cancels. Next, turn the screw on the board towards MAX and see how the same vapour gives a much larger number.
+</Example>

@@ -1,0 +1,99 @@
+---
+title: "MQ136 gas sensor"
+description: "The MQ136 hydrogen sulfide sensor in εmul: pins, heater, load resistor, the chart from 1 to 200 ppm, and how it tells hydrogen sulfide from carbon monoxide."
+part: mq136
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq136" />
+
+The MQ136 reacts to hydrogen sulfide, H₂S, the gas that smells of rotten eggs. Its range starts at only 1 ppm, one part of gas in a million parts of air. The sensor is a resistor made of tin dioxide which must be kept hot, so it has two pairs of contacts: one for the heater and one for the sensing element. In εmul you set the gas in the inspector and measure how the resistance answers. Treat the result as a rough figure. Neither this model nor a bare sensor on a breadboard can protect anybody from a poisonous gas.
+
+## Pinout
+
+<Pinout id="mq136" notes={{
+  A1: "Sensing element, side A (pin 1). In the lessons it goes to +5 V.",
+  H1: "Heater (pin 2), 5 V. It draws about 170 mA all the time.",
+  A2: "Side A again (pin 3), joined to A1 inside. May stay open.",
+  B2: "Side B again (pin 4), joined to B1 inside. May stay open.",
+  H2: "The other end of the heater (pin 5). In the lessons it goes to ground.",
+  B1: "Sensing element, side B (pin 6): the output, with the load resistor to ground.",
+}} />
+
+## How it works
+
+### From gas to volts
+
+In clean air the hot tin dioxide conducts poorly. Hydrogen sulfide makes it conduct better: the resistance $R_S$ between A and B falls. To see this as a voltage, put a load resistor $R_L$ in series and measure across it:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+With $V_C$ at 5 V the output is low in clean air and rises with the gas. The Winsen manual draws its own output curve with a load of 4.7 kΩ, and the lessons below use the same value.
+
+The heater is a separate circuit of 29 Ω. At 5 V it draws $5\ \text{V} / 29\ \Omega \approx 172\ \text{mA}$. Without it the element does not answer.
+
+### A curve that flattens
+
+The chart of the manual compares $R_S$ with $R_0$, the resistance of the same sensor in clean air:
+
+| H₂S | Ratio to clean air |
+| --- | --- |
+| 1 ppm | 0.58 |
+| 10 ppm | 0.32 |
+| 50 ppm | 0.208 |
+| 200 ppm | 0.145 |
+
+The first single ppm already takes away 42 % of the resistance. The next steps need ten times more gas for a smaller change. On the chart, which has logarithmic axes, this is almost a straight line. In practice the MQ136 is good at noticing the first traces, and poor at telling 150 ppm from 200.
+
+### Another gas on the same chart
+
+The chart also has a line for carbon monoxide. It stays high: even 200 ppm lowers the resistance only to 0.64. A sensor that answers strongly to one gas and weakly to another is called selective. The MQ136 is selective only in part, as the second lesson shows. The manual adds that it responds to organic vapours with sulfur too; εmul has no curve for them.
+
+## In the simulator
+
+- **Gas.** *Gas* offers hydrogen sulfide and carbon monoxide, the two lines of the chart. *Concentration* runs from 0 to 200 ppm, the range in the manual. Below 1 ppm the first part of the line is continued towards clean air.
+- **Clean air** gives 40.2 kΩ, a typical value taken for a 4.7 kΩ load. A real sensor has its own $R_0$, which you find by measuring in clean air.
+- **Time.** The element warms up in seconds, and then follows the gas: the resistance moves with a time constant of 2 s when gas arrives and 2.5 s when it leaves. The answer times come from the response graph of the manual, the warm-up time is an estimate. The manual asks for over 48 hours of preheating before an exact measurement.
+- **Cold element.** Without the heater the resistance is a hundred times higher, also an estimate.
+- **Heater limits.** Over 5.5 V the inspector says *Too hot*. The heater burns out near 6.3 V, where it takes 1.5 times the 900 mW of the manual; that factor is an assumption.
+- **Not modelled.** Air temperature and humidity, mixtures of gases, ageing, and the damage that a high concentration of hydrogen sulfide does to a real sensor. The manual warns about this corrosion.
+
+## Examples
+
+<Example id="mq136-first-reading" title="The first bench: what clean air looks like">
+A [DC source](part:dc-source) of 5 V heats the sensor through H1 and H2 and feeds the sensing element through A1. The 4.7 kΩ [resistor](part:resistor) from B1 to [ground](part:ground) is the load, and the [voltmeter](part:voltmeter) reads the voltage on it. That is everything the sensor needs.
+
+*Concentration* is 0, and the meter shows 523 mV. From it you can calculate the resistance of the sensor:
+
+$$
+R_S = R_L \cdot \left(\frac{V_C}{V_{RL}} - 1\right) = 4.7\ \text{k}\Omega \cdot \left(\frac{5}{0.523} - 1\right) \approx 40.2\ \text{k}\Omega
+$$
+
+Write this number down: it is $R_0$, the base for every later calculation. Select the sensor and compare it with *Resistance* in the inspector. Then set 1 ppm of hydrogen sulfide, the smallest amount in the range. The voltage climbs to about 0.84 V.
+</Example>
+
+<Example id="mq136-monoxide-against-sulfide" title="A lot of one gas, a little of another">
+The same circuit twice. The upper sensor is in 200 ppm of carbon monoxide, the lower one in only 10 ppm of hydrogen sulfide.
+
+Look at the meters: 771 mV above, 1.34 V below. Twenty times less gas gives the higher voltage, so the sensor is much more sensitive to hydrogen sulfide. Yet carbon monoxide has moved the output too: it was 0.52 V in clean air. A program that knows only the voltage would take 0.77 V for a trace of hydrogen sulfide, less than 1 ppm. This is a false alarm caused by another gas.
+
+Try it: change *Gas* of the lower sensor to carbon monoxide, still 10 ppm. The reading falls to about 0.67 V. From these small differences you see why the threshold of an alarm must lie well above the clean air reading.
+</Example>
+
+<Example id="mq136-lcd-hydrogen-sulfide" title="Hydrogen sulfide on a screen">
+Now the task from practice: the sensor and load from the first lesson, read by an [Arduino Nano](part:arduino-nano). B1 goes to A0, and a [16×2 LCD](part:lcd-1602-i2c) shows the reading. The gas is 50 ppm of hydrogen sulfide, the point at which the manual states the sensitivity.
+
+The screen shows "1.80 V" and "ADC 368". The ADC value is a share of the supply, with 1023 for all of it. By calculation, with $R_S = 0.208 \cdot 40.2\ \text{k}\Omega = 8.36\ \text{k}\Omega$:
+
+$$
+1023 \cdot \frac{4.7\ \text{k}\Omega}{8.36\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 368
+$$
+
+The sketch prints volts as if the supply were exactly 5 V. The 5V pin of a Nano on USB is lower, and the heater pulls it down further, so a voltmeter would show less than the screen. The share stays right, because sensor and ADC live on the same supply. Clean air gives about 107 here, and 10 ppm about 274. Try the concentrations in between and make your own table for the program.
+</Example>

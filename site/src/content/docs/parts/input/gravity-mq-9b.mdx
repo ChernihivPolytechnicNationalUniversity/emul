@@ -1,0 +1,80 @@
+---
+title: "Gravity MQ-9B gas sensor board"
+description: "Gravity MQ-9B board in εmul: DFRobot's board for carbon monoxide and methane, two gases on one analog output, with a load trimmer."
+part: gravity-mq-9b
+verified: 2026-12-26
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-9b" />
+
+The Gravity MQ-9B (sold by DFRobot as the MQ9, SEN0134) carries one sensor for two dangers: carbon monoxide, CO, which poisons, and methane, which burns. The [MQ-9B](part:mq-9b) answers to both with the same change of resistance, and the board passes it on as one voltage, OUT. The question to keep in mind on this page is therefore: which gas is it?
+
+## Pinout
+
+<Pinout id="gravity-mq-9b" notes={{
+  GND: "Ground, also the lower end of the heater and of the trimmer.",
+  "5V": "Supply, 5 V, for the heater (172 mA) and for the sensing layer.",
+  OUT: "Analog output. One voltage for both gases: it does not say which of them is in the air.",
+}} />
+
+## How it works
+
+### One layer, two gases
+
+The sensing layer has a resistance $R_S$ of 29.9 kΩ in clean air. Carbon monoxide lowers it already in tiny amounts: 100 ppm (parts per million) give 1.94 kΩ. Methane does the same only when there is much more of it: 1000 ppm give 3.29 kΩ. For every amount of methane there is a small amount of CO with the same resistance.
+
+### How the datasheet tells them apart
+
+By heating. The heater gets 5 V for 60 s, and then 1.5 V for 90 s; the carbon monoxide is read in the low phase. A circuit built for this switches the heater and looks at the output twice in each cycle.
+
+### What this board can do
+
+It has no switch. The 29 Ω heater is joined to 5V and GND, always hot. The layer and the [trimmer](part:potentiometer), a variable [resistor](part:resistor) to [ground](part:ground) called the load $R_L$, divide the same supply:
+
+$$
+V_{OUT} = 5\ \text{V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+So the board can warn that something is in the air, and how strongly the sensor reacts. It cannot name the gas.
+
+## In the simulator
+
+- **One gas at a time.** *Gas* is carbon monoxide, methane or hydrogen; *Concentration* 0 to 10 000 ppm. Mixtures are not modelled.
+- **Trimmer.** *Load trimmer* is $R_L$, from 0 to 10 kΩ, at first 5 kΩ. Turning the screw on the board changes the same value.
+- **Approximate CO.** With carbon monoxide and a heater above 3 V the inspector reminds you that the datasheet measures it at 1.5 V.
+- **Same curve hot and cool.** εmul keeps one chart for both heating phases, so the difference by which a real circuit separates the gases does not appear in the model.
+- **Slow answer.** Time constant 2.5 s for rising gas and 7 s for falling.
+- **Overvoltage.** *Too hot* above 5.5 V; the heater burns at about 6.3 V.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Sensor type | red case on DFRobot's photo | assumed to be an MQ-9B |
+| CO range | Winsen, 10 to 500 ppm | 0 to 10 000 ppm |
+| Methane range | Winsen, 300 to 10 000 ppm | 0 to 10 000 ppm |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+
+- **The sensor is a guess.** The photo of this board shows a plastic case and no readable sticker. The [MQ-9](part:mq-9) also exists in such a case and has other numbers.
+- **Same chart as the MQ-7B.** εmul gives this board the curves of the [MQ-7B](part:mq-7b). Below 400 ppm of methane they are extended beyond the chart.
+- **Estimated.** The warming time and the cold resistance. Not modelled: humidity, temperature, ageing.
+- **Safety.** For real protection from carbon monoxide or a gas leak use a certified alarm.
+
+## Examples
+
+<Example id="gravity-mq-9b-first" title="First reading: 1000 ppm of methane">
+The board, a 5 V [DC source](part:dc-source) and a [voltmeter](part:voltmeter) between OUT and GND. The gas is methane, 1000 ppm, and the trimmer stands at 5 kΩ. The meter settles at 3.01 V. In clean air it would be 0.72 V. The sensor has gone from 29.9 kΩ down to 3.29 kΩ, which is less than the load, so OUT is above the middle of the supply. Give it time: this sensor follows gas with a time constant of 2.5 s and lets go of it even more slowly, with 7 s. Next, set *Concentration* to 0 while it runs and count the seconds until the meter comes to rest. A real leak is over sooner than the reading says.
+</Example>
+
+<Example id="gravity-mq-9b-monoxide" title="Another gas, the same voltage">
+The same circuit, nothing moved; only the gas in the inspector is now carbon monoxide, and just 40 ppm of it. The [voltmeter](part:voltmeter) shows 3.00 V, practically the 3.01 V of the first lesson. There it was a thousand parts of a gas that burns, here forty parts of a gas that poisons. For the board they are the same: both make the sensing layer about 3.3 kΩ. You cannot see the difference on OUT, whatever meter you use. The inspector shows one more thing: a note that carbon monoxide should be measured with the heater at 1.5 V, which this board cannot switch to. Next, try hydrogen and look for the amount that gives about 3 V. You do not find it: even 10 000 ppm stay at 1.79 V.
+</Example>
+
+<Example id="gravity-mq-9b-lcd" title="One reading, two possible answers">
+An [Arduino Nano](part:arduino-nano) now reads the board on A0, and the program is honest about the last lesson. From the voltage it computes the sensor's resistance, using the 5 kΩ load, and then looks it up on both curves of the chart. The [LCD](part:lcd-1602-i2c) shows the two answers with question marks: 100 ppm if the gas is carbon monoxide, 4175 ppm if it is methane. Set in the inspector are 100 ppm of carbon monoxide, but nothing in the signal says so. A program that prints only one of the lines would look more certain than it is. Such a board can say "something is wrong, open the window", and no more. Next, change the gas to methane, 1000 ppm, and see that the first line still offers carbon monoxide, about 40 ppm.
+</Example>

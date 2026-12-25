@@ -14,6 +14,11 @@ export const CATEGORY_ZH: Record<string, string> = {
 
 export const FAMILY_ZH: Record<string, string> = {
   ultrasonic: "超声波传感器",
+  "gas-sensor": "气体传感器 (MQ)",
+  "fc-22": "FC-22 气体传感器模块",
+  "waveshare-gas": "微雪气体传感器模块",
+  "gravity-gas": "Gravity 气体传感器模块",
+  "grove-gas": "Grove 气体传感器模块",
   opamp: "运算放大器",
   "74ls-quad-gate": "74LS 四路门电路",
   buzzer: "蜂鸣器",

@@ -1,0 +1,92 @@
+---
+title: "MQ-2 gas sensor"
+description: "The MQ-2 gas sensor in εmul: how a heated tin-oxide element answers propane, methane, smoke and alcohol, how to wire it with a load resistor, and how to read it."
+part: mq-2
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-2" />
+
+The MQ-2 is a sensor for flammable gases and smoke. Inside its metal case, under a steel mesh, sits a small element of tin dioxide (SnO₂) and a heater that keeps it hot. In clean air the element conducts poorly; when gas reaches it, its resistance falls. The MQ-2 has no electronics of its own, so it gives a resistance, not a voltage and not a number of ppm. This page shows how to turn that resistance into a reading, starting with one [voltmeter](part:voltmeter). It is a good first gas sensor, because it answers four different things in εmul: propane, methane, smoke and alcohol.
+
+## Pinout
+
+<Pinout id="mq-2" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### A heater and a resistance
+
+The MQ-2 is two parts in one case. The first is the heater, 29 Ω between H1 and H2. On 5 V it takes
+
+$$
+I_H = \frac{5\ \text{V}}{29\ \Omega} \approx 172\ \text{mA}
+$$
+
+which is too much for an output pin of a microcontroller: the heater goes straight to the 5 V supply. The second is the sensing element between electrode A and electrode B. Its resistance is called $R_S$, and it means something only while the element is hot.
+
+### The load resistor makes a voltage
+
+A [resistor](part:resistor) $R_L$ in series with the element makes a voltage divider. With $V_C$ on electrode B and $R_L$ from electrode A to [ground](part:ground), the output is the voltage on $R_L$:
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+More gas means a smaller $R_S$ and a higher output voltage. The datasheet leaves $R_L$ to the user and draws its own curves with 4.7 kΩ.
+
+### Reading the chart
+
+The datasheet does not print one formula. It gives a chart of $R_S/R_0$ against the concentration, where $R_0$ is the resistance in clean air. Both axes are logarithmic, and concentration is in ppm, parts per million: 1000 ppm is 0.1 % of the air. These are the values εmul takes from the chart at 1000 ppm:
+
+| Gas at 1000 ppm | $R_S/R_0$ |
+| --- | --- |
+| Propane | 0.093 |
+| Smoke | 0.125 |
+| Methane | 0.165 |
+| Alcohol | 0.225 |
+
+A lower ratio is a stronger answer, so propane is what this sensor sees best. The four lines lie close together. One voltage therefore cannot tell which gas is in the air: 1000 ppm of smoke and a smaller amount of propane give the same reading. The range in the datasheet is 300 to 10 000 ppm of flammable gas.
+
+## In the simulator
+
+- **Gas and concentration.** The inspector has a *Gas* list (propane, methane, smoke, alcohol) and a *Concentration* slider from 0 to 10 000 ppm. Zero is clean air. The drawing does not show the gas, so select the sensor to see what it feels.
+- **What the inspector shows.** While the circuit runs: the state (*Cold*, *Warming up*, *Ready*, *Too hot*), the heater voltage and the present resistance.
+- **Clean air is 34.8 kΩ.** This is a typical value worked out from the datasheet's output curve on 4.7 kΩ. Real sensors differ from one to the next, and each has to be measured in clean air.
+- **Warming up.** A cold element has 100 times the resistance of a warm one, and it is fully ready at 60 % of the rated heating power. After switching on at 5 V that takes about 5 s. The time and both figures are estimates; the datasheet does not give them.
+- **Answer in time.** Gas acts with a time constant of 1 s and leaves with 2.5 s, so a new setting takes several seconds to show in full.
+- **Limits.** Above 5.5 V on the heater the state is *Too hot*. The heater burns out at 1.5 times the largest consumption in the datasheet (950 mW), which is about 6.4 V; that factor is a choice of the model. More than 24 V across the element breaks it.
+- **Not modelled.** Air temperature and humidity, mixtures of gases, ageing, and the 48 hours of preheating that the datasheet asks for before a measurement.
+
+The reading is a rough concentration for learning. Do not build a gas or fire alarm that people depend on from this model.
+
+## Examples
+
+<Example id="mq-2-clean-air" title="The first bench: MQ-2 in clean air">
+This is the smallest circuit that works. A [DC source](part:dc-source) of 5 V feeds two things: the heater, between H2 and H1, and the sensing element, through B1. The 4.7 kΩ resistor R1 from A1 to ground is the load, and the voltmeter reads the voltage on it. The *Concentration* in the inspector is 0 ppm, which is clean air. The meter shows about 0.59 V, because the element has 34.8 kΩ and leaves the small resistor only a small share of the 5 V:
+
+$$
+V_{\text{out}} = 5\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{34.8\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 0.59\ \text{V}
+$$
+
+Remember this number: it is the starting point for every later reading. Stop the circuit and run it again, and watch the voltage climb from almost zero while the element warms up.
+</Example>
+
+<Example id="mq-2-air-and-propane" title="One change: the same sensor in propane">
+On the left is the circuit of the first lesson, still at 0.59 V. On the right is an exact copy with one change: its *Concentration* is 1000 ppm of propane. That meter shows about 2.96 V. Nothing in the wiring differs, only $R_S$: the chart gives a ratio of 0.093, so the element falls from 34.8 kΩ to 3.24 kΩ, less than the load. Now most of the 5 V is on the load. Move the slider of the right sensor to 2000 ppm: the gas doubles, but the voltage does not, because the chart is not a straight proportion. Then choose *Alcohol* at 1000 ppm and see a lower voltage for the same number of ppm.
+</Example>
+
+<Example id="mq-2-nano-smoke" title="Smoke on a screen with an Arduino Nano">
+The same divider with the same 4.7 kΩ load, but an [Arduino Nano](part:arduino-nano) takes the place of the voltmeter. Its pin A0 measures the output, and the program writes the result on an [LCD 1602](part:lcd-1602-i2c): the volts and the raw number of the ADC, the converter that turns 0 to 5 V into 0 to 1023. The gas is now smoke, 1000 ppm. The screen reads 2.60 V and ADC 531. By the formula, $R_S$ is 4.35 kΩ and the ADC number should be 531. The number is a ratio to the Nano's own 5 V, which also feeds the divider, so it stays right even though the USB supply sags a little under the heater. The printed volts assume exactly 5 V and are slightly off. Set the concentration to 0 and find the number for clean air, 122. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

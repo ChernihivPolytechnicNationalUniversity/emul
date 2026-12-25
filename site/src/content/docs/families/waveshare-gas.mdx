@@ -1,0 +1,11 @@
+---
+title: "Waveshare gas sensor board"
+description: "Waveshare's MQ breakouts make their own 5 V for the heater, so they run from 2.5 to 5 V. Compare the MQ-2, MQ-3, MQ-5, MQ-7 and MQ135 boards."
+family: waveshare-gas
+---
+
+import Family from "~/components/Family.astro"
+
+Waveshare's board carries a PT1301 boost converter that makes 5 V for the heater and the sensor, so it works the same on a 3.3 V supply as on 5 V. The load is 4.7 kΩ, and an LM393 comparator pulls DOUT low when the analog output passes the trimmer's level; the DAT LED then lights. Mind that AOUT can rise close to 5 V even on a 3.3 V supply, more than many microcontroller inputs take. The variants share one circuit and differ in the sensor.
+
+<Family id="waveshare-gas" />

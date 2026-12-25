@@ -30,6 +30,8 @@ The mesh is the one of [UltrasonicTransducer](ultrasonic-transducer.md), with th
 
 The author chooses the package, angle and [caption](../src/components/field/label-controls.ts). Only Ø 16.7 has a choice of plastic. Gas concentration and heating are not shown.
 
+The 22 bare sensors and 22 breakout boards on the field use this case. Their electrical model is in [`gas-sensor.ts`](../src/sim/gas-sensor.ts) and [`gas-module.ts`](../src/sim/gas-module.ts).
+
 ## Scale
 
 | Pixels per cell | Drawing |

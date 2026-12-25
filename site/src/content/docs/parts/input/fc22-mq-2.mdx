@@ -1,0 +1,86 @@
+---
+title: "FC-22 MQ-2 gas sensor board"
+description: "The FC-22 board with an MQ-2 flammable gas and smoke sensor in εmul: the analog output over 1 kΩ, the comparator threshold and the digital output that goes low."
+part: fc22-mq-2
+verified: 2026-12-26
+notParts: [supply, ground, capacitor, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="fc22-mq-2" />
+
+This small board carries an [MQ-2](part:mq-2), a sensor for flammable gases and smoke, and the few parts it needs to be used straight away. Three wires are enough: power, ground and one output. It has two outputs. AO is a voltage that rises with the gas; DO is a yes-or-no signal that goes low when AO passes a level you choose. The front of this version is printed "Flying-Fish". No maker documents the board, so εmul follows the FC-22 schematic that Olimex publishes in its guide to MQ sensors.
+
+## Pinout
+
+<Pinout id="fc22-mq-2" notes={{
+  VCC: "Supply, 5 V. Feeds the heater, the sensor and the comparator. The heater alone takes about 147 mA.",
+  GND: "Ground. Join it to the ground of the board that reads the outputs.",
+  DO: "Digital output: near 0 V while AO is over the threshold, otherwise pulled up to VCC by 10 kΩ.",
+  AO: "Analog output: 0.14 V in clean air, 1.18 V in 1000 ppm of propane at 5 V.",
+}} />
+
+## How it works
+
+### The sensor and its load
+
+Inside the metal cap is a layer of tin dioxide kept hot by a small heater. In clean air the layer conducts poorly. When a flammable gas reaches it, its resistance $R_S$ falls. A resistance is awkward to read, so the board puts a fixed [resistor](part:resistor) $R_L$ of 1 kΩ, the *load*, between AO and ground. The two make a voltage divider:
+
+$$
+V_{AO} = V_{CC} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+εmul takes 34.8 kΩ for the sensor in clean air. That gives 0.14 V on AO. In 1000 ppm of propane (ppm means parts per million) $R_S$ falls to 3.24 kΩ and AO rises to 1.18 V.
+
+### The threshold and DO
+
+The second half of the board is an LM393 comparator, a chip that compares two voltages. One is AO. The other is the *threshold*, which the blue trimmer on the back takes from VCC. While AO is higher, the comparator joins DO to ground. The output is active low: gas means **low**. When AO is lower, the comparator lets go, and a 10 kΩ resistor pulls DO up to VCC. The comparator never drives DO high by itself. This arrangement is called an open collector.
+
+The trimmer moves only the threshold. It does not make the sensor more sensitive and does not change AO.
+
+### The heater
+
+The heater of 29 Ω is in series with 5.1 Ω, so at 5 V it gets
+
+$$
+V_H = 5\ \text{V} \cdot \frac{29}{29 + 5.1} \approx 4.25\ \text{V}
+$$
+
+and draws 147 mA. That is too much for a microcontroller pin: feed VCC from a supply, never from an output pin.
+
+## In the simulator
+
+- **Gas and concentration.** Select the board and choose *Gas* (propane, methane, smoke or alcohol) and *Concentration*, 0 to 10 000 ppm. Zero is clean air. The MQ-2 datasheet promises a range of 300 to 10 000 ppm; below it the reading is only an extension of the chart.
+- **DO threshold of VCC.** This is the trimmer, in percent of VCC. The default of 20 % is 1 V on a 5 V supply. It is a field in the inspector because the real trimmer sits on the back.
+- **What the inspector shows while running.** The sensor's state, the heater voltage, the resistance, AO, the threshold in volts and the state of DO.
+- **Warm-up.** A cold sensor reads too low. εmul warms it in some seconds, which is an estimate to keep lessons short. The datasheet asks for at least 48 hours of preheating before a real one is measured.
+- **Assumed.** The capacitor on DO is taken as 100 nF and the trimmer as 10 kΩ, because the schematic does not settle them. The two [LEDs](part:led) on the back draw their current but are not drawn.
+- **Not modelled.** Air temperature and humidity, mixtures of gases, ageing, and the comparator's own small error and delay.
+
+At 1000 ppm and 5 V the same board gives a different voltage for each gas:
+
+| Gas, 1000 ppm | Sensor | AO |
+| --- | --- | --- |
+| Propane | 3.24 kΩ | 1.18 V |
+| Smoke | 4.35 kΩ | 0.93 V |
+| Methane | 5.74 kΩ | 0.74 V |
+| Alcohol | 7.83 kΩ | 0.57 V |
+
+So AO does not say which gas is in the air, and the ppm behind it is rough: the chart is a typical one, and every real sensor differs. Use the model for learning, not as a gas alarm that people rely on.
+
+## Examples
+
+<Example id="fc22-mq-2-first" title="First bench: power and two voltmeters">
+A [DC source](part:dc-source) of 5 V feeds VCC and GND. One [voltmeter](part:voltmeter), AO1, measures the analog output, and the other, DO1, the digital one. The gas is set to 1000 ppm of propane. Read AO1 first: 1.180 V. That is the divider of 3.24 kΩ and 1 kΩ. Now DO1: 108 mV, almost zero. The threshold is 20 % of 5 V, which is 1 V, and AO is over it, so the comparator holds DO low: gas found. After you press Run the reading climbs while the sensor warms up, so wait until it stops. Then set the concentration to 0. AO drops to 0.14 V and DO jumps up to about 5 V.
+</Example>
+
+<Example id="fc22-mq-2-threshold" title="Turn the trimmer: AO stays, DO changes">
+The same circuit, built twice from one source. Both boards smell the same 1000 ppm of propane, and one thing differs: the threshold is 20 % on U1 and 40 % on U2. Compare the lower meters of each pair, AO1 and AO2: both show 1.179 V, because the trimmer does not touch the sensor. Compare DO1 and DO2: 108 mV against 4.992 V. For U2 the comparator waits for 40 % of 5 V, which is 2 V, and 1.18 V is not enough. The same air is "gas" for one board and "clean" for the other. Raise the concentration of U2 in steps and find where its DO falls: it should happen between 3000 and 4000 ppm.
+</Example>
+
+<Example id="fc22-mq-2-lcd" title="Gas alarm on a screen with an Arduino Nano">
+Now a program reads both outputs. AO goes to pin A0 of an [Arduino Nano](part:arduino-nano), which turns the voltage into a number from 0 to 1023, and DO goes to A1, read as a plain digital input. The result is shown on an [LCD 1602](part:lcd-1602-i2c). The concentration is raised to 5000 ppm of propane, and the threshold is back at 20 %. The screen shows 2.40 V and "DO LOW!". Five times more gas than in the first lesson only doubled the voltage: the sensor's answer is not a straight line. The 5 V source feeds everything, because the heater would pull down the 5V pin of a Nano powered from USB. In your own program remember that low means gas. Try smoke at 1000 ppm: 0.93 V, just under the threshold, and DO goes high.
+</Example>

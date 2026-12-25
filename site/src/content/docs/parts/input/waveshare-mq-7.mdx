@@ -1,0 +1,103 @@
+---
+title: "Waveshare MQ-7 gas sensor board"
+description: "Waveshare MQ-7 board in εmul: a carbon monoxide sensor on a board that boosts 2.5 to 5 V to its own 5 V, and what is lost when the heater never cools."
+part: waveshare-mq-7
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="waveshare-mq-7" />
+
+The Waveshare MQ-7 board detects carbon monoxide (CO), a gas without colour or smell, with an [MQ-7 gas sensor](part:mq-7). It is a good board for two lessons. The first is energy: the board makes 5 V even from a 3.3 V supply, and an [ammeter](part:ammeter) shows what this costs. The second is a limit of the board: the sensor's datasheet wants a heater voltage that goes up and down in a cycle, and this board keeps it constant.
+
+## Pinout
+
+<Pinout id="waveshare-mq-7" notes={{
+  DOUT: "Digital output: low while AOUT is above the threshold. Released, only the DAT LED pulls it up.",
+  AOUT: "Analog output, the voltage on the 4.7 kΩ load. 0.67 V in clean air, 3.51 V in 100 ppm of CO.",
+  GND: "Ground. Join it to the ground of the board that reads the outputs.",
+  VCC: "Supply, 2.5 to 5 V. The converter on the board makes 5 V from it for the heater and the sensor.",
+}} />
+
+## How it works
+
+### Carbon monoxide on a hot element
+
+The MQ-7 has a tin-oxide element whose resistance falls in CO. εmul uses 29.9 kΩ in clean air and 1.94 kΩ at 100 ppm. Together with the 4.7 kΩ load [resistor](part:resistor) of the board it divides the internal 5 V rail:
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{R_S + 4.7\ \text{k}\Omega}
+$$
+
+This gives 0.67 V in clean air and 1.91 V at 10 ppm, so even a little CO is easy to see. Hydrogen moves the output much less: 1.19 V at 1000 ppm. Methane is another matter: 1000 ppm gives 2.92 V, a value that CO reaches at a few tens of ppm.
+
+### The missing half of the heating cycle
+
+Winsen's manual heats the MQ-7 in a cycle: 5 V for 60 s, then 1.5 V for 90 s. CO is measured in the second, cooler part. The board has no circuit for this. Its heater hangs on the constant rail through a 5.1 Ω resistor and gets about 4.2 V all the time. The board does react to CO, but a concentration read from the datasheet chart is then only approximate. In a project, treat the output as "more CO" or "less CO", not as an exact number of ppm.
+
+### A boost converter does not give energy away
+
+The PT1301 raises the supply to 4.96 V, but the power has to come from somewhere. If $\eta$ is the efficiency, the share of the power that gets through, the current from the supply is
+
+$$
+I_{\text{in}} = \frac{V_{\text{rail}} \cdot I_{\text{rail}}}{\eta \cdot V_{\text{in}}}
+$$
+
+The lower the supply voltage, the higher the current. εmul uses an efficiency of 90 %.
+
+### Digital output
+
+An LM393 comparator pulls DOUT low and lights the DAT [LED](part:led) while AOUT is above the trimmer's voltage. When it lets go, only the LED and its 1 kΩ resistor pull DOUT up.
+
+## In the simulator
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | CO, methane, hydrogen | Chooses the curve |
+| Concentration | 0–10000 ppm | 0 is clean air |
+| DOUT threshold of 5 V | 0–100 %, default 20 % | Trimmer, a share of the rail |
+
+- **A warning in the inspector.** With CO chosen, the inspector says that the datasheet measures at a heater voltage of 1.5 V and that this reading is approximate. εmul uses the same chart for both phases, so it cannot show how large the error is.
+- **Range.** Winsen names 10 to 500 ppm for CO. The slider goes further, because the curves of the other gases do.
+- **Slower than its siblings.** The MQ-7 answers to a change of gas more slowly than the MQ-2 or the MQ-3 on the same kind of board. Waveshare tells you to warm the sensor up for a minute. The warm-up in εmul is shorter, and it is an estimate.
+- **Not modelled.** The low-voltage phase, the ripple and start-up of the converter, air temperature and humidity, mixtures of gases. The LED colours are assumed.
+
+Carbon monoxide kills. A room with a stove or a boiler needs a certified alarm, and neither this board nor its model is one.
+
+## Examples
+
+<Example id="waveshare-mq-7-five-volts" title="First reading: voltage and current on 5 V">
+A [DC source](part:dc-source) of 5 V powers the board. A [voltmeter](part:voltmeter) shows AOUT, and an ammeter in the VCC wire shows how much current the whole board takes. The air holds 100 ppm of CO. The voltmeter reads 3.51 V, far above the 0.67 V of clean air, and DAT is lit because the threshold is only 0.99 V.
+
+The ammeter reads 171 mA. Nearly all of it goes into the heater, which takes 145 mA from the rail. The rest feeds the LEDs, the comparator and the divider, and some is lost in the converter. Set the concentration to 0: the voltage drops, but the current hardly changes. The heater works just as hard in clean air.
+</Example>
+
+<Example id="waveshare-mq-7-low-supply" title="The same board on 3.3 V">
+One change: the source gives 3.3 V instead of 5 V. The voltmeter still reads 3.51 V. That is more than the supply itself, and it is possible only because the board makes its own 5 V rail. The heater is as hot as before, so the sensor answers in the same way.
+
+The price is on the ammeter: 262 mA instead of 171 mA. The power stays the same, so a lower voltage needs a higher current.
+
+$$
+171\ \text{mA} \cdot \frac{5\ \text{V}}{3.3\ \text{V}} \approx 260\ \text{mA}
+$$
+
+The ammeter shows a little more, because some voltage is lost inside the source on the way to the board. Here is a typical mistake: a board on 3.3 V is wired to an input that takes no more than 3.3 V, on the belief that nothing can be higher than the supply. AOUT is higher, so put a voltage divider in between.
+</Example>
+
+<Example id="waveshare-mq-7-lcd" title="Carbon monoxide on a screen">
+The same sensor in the same 100 ppm of CO, now read by a program. An [Arduino Nano](part:arduino-nano) feeds the board from its 5V pin, reads AOUT on A0 and prints the volts and the raw number on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c). DOUT is left open.
+
+The screen shows 3.96 V and ADC 810. The voltmeter showed 3.51 V. The board has not changed; the ruler has. The Nano measures against its 5V pin, and the raw number tells what that pin really is:
+
+$$
+V_{\text{5V pin}} = \frac{3.51\ \text{V} \cdot 1023}{810} \approx 4.43\ \text{V}
+$$
+
+The sketch believes in 5 V, so it prints too much. A careful program measures its own supply first.
+
+Choose methane at 1000 ppm. AOUT is then 2.92 V: a dangerous amount of CO and a much larger amount of another gas look alike to the program. Remember also the note in the inspector: the heater never cools to 1.5 V here, so the program should not turn this voltage into ppm and show it as a fact.
+</Example>

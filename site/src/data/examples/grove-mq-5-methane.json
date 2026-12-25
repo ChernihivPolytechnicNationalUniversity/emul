@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "ammeter",
+  "dc-source",
+  "grove-mq-5",
+  "voltmeter"
+ ]
+}

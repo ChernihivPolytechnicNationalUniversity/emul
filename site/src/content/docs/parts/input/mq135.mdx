@@ -1,0 +1,99 @@
+---
+title: "MQ135 gas sensor"
+description: "The MQ135 air quality sensor in εmul: heater and sensing pins, the load resistor, the chart for ammonia, carbon dioxide and other gases, and why it cannot name the gas."
+part: mq135
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq135" />
+
+The MQ135 is sold as an air quality sensor. It reacts to many gases at once: ammonia, carbon dioxide, alcohol, toluene, acetone, carbon monoxide. Inside is a small ceramic tube covered with tin dioxide and warmed by a heater. The more gas there is in the air, the lower the resistance of the tin dioxide. The sensor has no chip and no digital output, so you add one [resistor](part:resistor) and measure a voltage. In εmul you choose the gas and its concentration in the inspector and see what the circuit reads.
+
+## Pinout
+
+<Pinout id="mq135" notes={{
+  A1: "Side A of the sensing element (pin 1). Joined to A2 inside, so one of the two is enough.",
+  H1: "Heater (pin 2). 5 V here; about 150 mA flows to H2. Either direction works.",
+  A2: "The same contact as A1 (pin 3). Never put a voltage between A1 and A2.",
+  B2: "The same contact as B1 (pin 4). Never put a voltage between B1 and B2.",
+  H2: "The other end of the heater (pin 5), usually ground.",
+  B1: "Side B of the sensing element (pin 6). The load resistor goes from here to ground.",
+}} />
+
+## How it works
+
+### Two circuits in one case
+
+The **heater** lies between H1 and H2. It is a plain resistor of 33 Ω that keeps the element hot. At 5 V it draws
+
+$$
+I_H = \frac{5\ \text{V}}{33\ \Omega} \approx 152\ \text{mA}
+$$
+
+all the time, whether there is gas or not. That is far too much for a pin of a microcontroller, so the heater is fed straight from the supply.
+
+The **sensing element** lies between A and B. Its resistance is called $R_S$, and this is what the gas changes. A microcontroller cannot measure resistance directly, so $R_S$ is joined in series with a fixed resistor, the load $R_L$. The two make a voltage divider, and the voltage on the load is the output:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+$V_C$ is the voltage over the whole divider, 5 V here. More gas means a smaller $R_S$ and a higher output. The Hanwei datasheet recommends a load of about 20 kΩ, and 10 to 47 kΩ as the usable range.
+
+### The chart and the word "ratio"
+
+Two sensors from one box differ a lot: the datasheet allows 30 to 200 kΩ in 100 ppm of ammonia. The abbreviation ppm means parts per million: 100 ppm is 100 parts of gas in a million parts of air. Because of this spread the chart does not give ohms. It gives the ratio $R_S/R_0$, where $R_0$ is the resistance of the same sensor in 100 ppm of ammonia. In clean air the ratio is 3.6. To turn a reading into ppm you first have to find $R_0$ of your own sensor.
+
+### One number for many gases
+
+At 100 ppm the ratio is 1.0 for ammonia, 1.05 for carbon dioxide and 0.93 for alcohol. The three lines nearly lie on each other. The MQ135 therefore says "the air has changed", but not what changed it.
+
+It is often used as a carbon dioxide meter. The chart is a poor basis for that: its line ends at 200 ppm, while ordinary outdoor air already holds over 400 ppm of carbon dioxide.
+
+## In the simulator
+
+- **Air.** In the inspector choose *Gas* (ammonia, carbon dioxide, alcohol, toluene, acetone or carbon monoxide) and *Concentration*, 0 to 1000 ppm. Zero is clean air. There is one gas at a time; mixtures are not modelled.
+- **What you can read.** While the circuit runs, the inspector shows the state of the element, the voltage on the heater and the present resistance.
+- **Resistance.** Clean air gives 279 kΩ. This is a typical value: the middle, on a logarithmic scale, of the 30 to 200 kΩ range, times 3.6. Between the points of the chart εmul draws straight lines on logarithmic axes.
+- **Above 200 ppm** the datasheet chart has no data. εmul continues the last part of each line, so readings from 200 to 1000 ppm are a guess.
+- **Warm-up.** A cold element has a hundred times the resistance of a warm one. After switching on it takes several seconds to settle. Both figures are estimates; the real sensor needs more than 24 hours of preheating before it can be measured properly.
+- **Heater.** It draws its real current. Over 5.5 V the inspector says *Too hot*, and at about 6.3 V the heater burns out. The burn-out point is an assumption: one and a half times the 800 mW that the datasheet allows.
+- **Not modelled.** Air temperature and humidity, ageing, and the difference between one sensor and the next.
+
+## Examples
+
+<Example id="mq135-first-reading" title="The first bench: a reading in clean air">
+The simplest circuit that works. A [DC source](part:dc-source) of 5 V feeds two things: the heater through H1, and the sensing element through A1. H2 returns to [ground](part:ground). B1 goes to ground through the 20 kΩ load, and a [voltmeter](part:voltmeter) sits across the load. A2 and B2 stay free, because they are joined to A1 and B1 inside.
+
+The voltmeter shows 334 mV. The concentration is 0, so $R_S$ is 279 kΩ, and the divider gives
+
+$$
+V_{RL} = 5\ \text{V} \cdot \frac{20\ \text{k}\Omega}{279\ \text{k}\Omega + 20\ \text{k}\Omega} \approx 0.33\ \text{V}
+$$
+
+Remember that clean air is not 0 V. Every later reading is compared with this one. Press Run again and watch the first seconds: the voltage starts near zero and climbs while the element warms up. Then move *Concentration* and watch the voltage rise.
+</Example>
+
+<Example id="mq135-three-gases" title="Three gases, almost one reading">
+The same circuit, now built three times on one source. Only the gas differs: 100 ppm of ammonia at the top, 100 ppm of carbon dioxide in the middle, 100 ppm of acetone at the bottom.
+
+All three voltages are far above the 0.33 V of clean air, so each sensor has noticed that the air is not clean. Now imagine that you do not know the gas and have only the voltmeter. Ammonia gives 1.02 V and carbon dioxide 984 mV: the difference is smaller than the difference between two real sensors. Acetone gives more, 1.29 V, but a little more ammonia would give the same. So the voltage tells how strongly the sensor reacts, not to what.
+
+Try it: raise the ammonia until the top voltmeter shows the same as the bottom one. A little over 200 ppm is enough.
+</Example>
+
+<Example id="mq135-lcd-ammonia" title="An air monitor with a Nano and a screen">
+The circuit from the first lesson again, but the voltmeter has become an [Arduino Nano](part:arduino-nano). The output goes to its analog input A0, and a [16×2 LCD](part:lcd-1602-i2c) shows the result. The air holds 100 ppm of ammonia.
+
+The Nano turns the voltage into a number from 0 to 1023, the ADC value. The full 1023 stands for its own supply voltage. The screen shows "1.03 V" and "ADC 210". The calculation gives nearly the same:
+
+$$
+1023 \cdot \frac{20\ \text{k}\Omega}{77.5\ \text{k}\Omega + 20\ \text{k}\Omega} \approx 210
+$$
+
+The volts on the screen are less exact. The sketch multiplies by 5 V, but the 5V pin of a Nano on USB is a little lower and sinks under the heater current. The ADC value does not suffer, since the divider and the ADC are fed from the same pin. For a program it is therefore better to compare ADC values. Set the gas to 0 and the value falls to about 68. A threshold of 140, half way, makes a simple "open the window" alarm.
+</Example>

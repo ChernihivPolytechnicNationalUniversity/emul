@@ -1,0 +1,100 @@
+---
+title: "Grove MQ-2 gas sensor board"
+description: "Grove MQ-2 board in εmul: a flammable gas and smoke sensor with one analog output and a trimmer that is the load resistor itself."
+part: grove-mq-2
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="grove-mq-2" />
+
+The Grove MQ-2 board by Seeed Studio puts an [MQ-2 gas sensor](part:mq-2) for flammable gases and smoke behind a four-pin Grove connector. It is one of the simplest gas boards there is: a converter for 5 V, the sensor, one trimmer and one output, SIG. There is no comparator, no digital output and no [LED](part:led). The trimmer does not set an alarm here. It changes the output voltage itself, and this page shows how.
+
+## Pinout
+
+<Pinout id="grove-mq-2" notes={{
+  SIG: "Analog output, the voltage on the trimmer. 0.63 V in clean air, 3.03 V in 1000 ppm of propane with 5 kΩ.",
+  NC: "Not connected. The Grove cable has a wire here, but the board does not use it.",
+  VCC: "Supply, 4.9 to 5.1 V. A converter on the board makes the sensor's 5 V from it.",
+  GND: "Ground. Join it to the ground of the board that reads SIG.",
+}} />
+
+## How it works
+
+### The sensor
+
+A heater keeps a layer of tin oxide hot. In clean air this layer has a high resistance, 34.8 kΩ in εmul. Propane, methane, smoke and alcohol vapour lower it. At 1000 ppm, which is 0.1 % of the air, propane leaves 3.24 kΩ, smoke 4.35 kΩ, methane 5.74 kΩ and alcohol 7.83 kΩ.
+
+### The trimmer is the load
+
+To turn a resistance into a voltage you need a second [resistor](part:resistor), called the load. On this board the load is the trimmer R1, between SIG and GND, and you can set it from almost nothing to 10 kΩ:
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{R_1}{R_S + R_1}
+$$
+
+Turning R1 changes SIG although the air has not changed. So a voltage from this board means nothing until you know the load:
+
+| 1000 ppm of propane | SIG |
+| --- | --- |
+| R1 = 2 kΩ | 1.91 V |
+| R1 = 5 kΩ | 3.03 V |
+| R1 = 10 kΩ | 3.78 V |
+
+A larger load gives a larger voltage and shows small amounts of gas better. A smaller one leaves more room before the output runs up against 5 V. Set it once, write the value down and leave it alone.
+
+### Power
+
+An ETA1036 converter on the board makes the 5 V for the heater and the element. The heater stands directly across it, without a series resistor, and takes about 170 mA. Seeed asks for a supply of 4.9 to 5.1 V. SIG can rise close to 5 V, too much for an input that takes only 3.3 V.
+
+## In the simulator
+
+The inspector has three fields:
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | propane, methane, smoke, alcohol | Chooses the curve |
+| Concentration | 0–10000 ppm | 0 is clean air |
+| Load trimmer | up to 10 kΩ, default 5 kΩ | Sets R1 |
+
+- **The trimmer on the drawing.** You can also turn R1 on the board itself. At the zero end εmul keeps 10 Ω.
+- **Curves.** They come from the Winsen datasheet of the MQ-2, 300 to 10000 ppm. The first stretch is drawn on to lower values.
+- **Start.** The element is cold when the power comes on and hardly conducts, so SIG begins near zero. Wait until the inspector says *Ready*. The length of the warm-up is an estimate.
+- **Converter.** Its current limit and its efficiency of 90 % are assumptions, as the schematic does not state them.
+- **Not modelled.** Temperature and humidity of the air, mixtures of gases, ageing. The connector is drawn as four pins, without the plastic socket.
+
+The model is for learning. It does not replace a gas or smoke alarm.
+
+## Examples
+
+<Example id="grove-mq-2-propane" title="First reading: propane on a voltmeter">
+A [DC source](part:dc-source) gives 5 V to VCC and GND, and a [voltmeter](part:voltmeter) measures SIG against GND. The NC pin stays free. The gas is propane at 1000 ppm and the trimmer is in the middle, at 5 kΩ. The voltmeter settles at 3.03 V:
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{5\ \text{k}\Omega}{3.24\ \text{k}\Omega + 5\ \text{k}\Omega} \approx 3.03\ \text{V}
+$$
+
+The sensor has less resistance than the trimmer, so more than half of the 5 V falls on the trimmer. Set the concentration to 0 and compare: in clean air SIG is 0.63 V. The difference between the two is what a program will look for.
+</Example>
+
+<Example id="grove-mq-2-trimmer" title="The same gas, the trimmer turned up">
+The circuit and the gas stay as they were: 1000 ppm of propane. Only R1 has changed, from 5 kΩ to 10 kΩ. Look at the cross on the trimmer at the right of the board: it has turned. The voltmeter now shows 3.78 V instead of 3.03 V, without any more gas.
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{10\ \text{k}\Omega}{3.24\ \text{k}\Omega + 10\ \text{k}\Omega} \approx 3.78\ \text{V}
+$$
+
+The voltage did not double, although the load did, because the sensor still takes its share. Clean air rises as well, from 0.63 V to 1.12 V. So whoever turns the trimmer has to measure clean air again. Try 2 kΩ next: SIG drops to 1.91 V. If you see a reading jump on a real board, check first whether somebody has touched R1.
+</Example>
+
+<Example id="grove-mq-2-alarm" title="An alarm in the program">
+The board has no digital output, so the program has to decide. An [Arduino Nano](part:arduino-nano) reads SIG on A0, compares it with a limit of 2.0 V written in the sketch, and shows the voltage and one word on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c). The gas is now smoke at 1000 ppm, with the trimmer back at 5 kΩ.
+
+The screen shows 3.03 V and ALARM. By the formula SIG is 2.67 V. The number is too high because the sketch assumes 5 V as the reference of the Nano. On USB, with the heater as a load, the 5V pin is at about 4.4 V. A limit found with a voltmeter is therefore not the limit to write in the program: find it with the same Nano that will use it.
+
+Set the concentration to 0 and the word becomes "quiet". Then keep the smoke and turn the trimmer down to 2 kΩ: SIG falls to 1.57 V and the alarm goes silent in the same smoke. The limit in the program and the load on the board belong together, and a change of one needs a change of the other.
+</Example>

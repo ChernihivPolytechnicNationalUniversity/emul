@@ -1,0 +1,83 @@
+---
+title: "Gravity MQ-5 gas sensor board"
+description: "Gravity MQ-5 board in εmul: DFRobot's propane and methane board with an analog output, a load trimmer and a heater that takes 192 mA."
+part: gravity-mq-5
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-5" />
+
+The Gravity MQ-5 (DFRobot SEN0130) reports propane and methane, the gases of bottles and of town pipes. An [MQ-5](part:mq-5) in a metal case does the sensing, and the board gives the result as a voltage on OUT. It is also, with its twin for propane, the hungriest board of the series: the heater alone takes almost 0.2 A. That is why this page looks closely at the supply.
+
+## Pinout
+
+<Pinout id="gravity-mq-5" notes={{
+  GND: "Ground. The heater current of 192 mA returns through it.",
+  "5V": "Supply, 5 V, for the heater and the sensor. Needs a source good for at least 0.2 A.",
+  OUT: "Analog output: more gas, higher voltage. The trimmer sets the scale.",
+}} />
+
+## How it works
+
+### Two circuits in one can
+
+The sensor has two separate parts. One is a heater, a plain 26 Ω wire. The other is the sensing layer of tin oxide, whose resistance $R_S$ follows the gas: 32.4 kΩ in clean air, 5.35 kΩ in 1000 ppm of methane, 3.40 kΩ in 1000 ppm of propane (ppm means parts per million). The heater does not measure anything; it only brings the layer to the temperature at which it reacts.
+
+### Reading the layer
+
+A [resistor](part:resistor) in series turns $R_S$ into a voltage. On this board it is the [trimmer](part:potentiometer) between OUT and [ground](part:ground), called the load $R_L$:
+
+$$
+V_{OUT} = 5\ \text{V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+Alcohol vapour lowers $R_S$ as well, about as much as a third of the same amount of propane would. The board cannot tell a leak from a cleaning liquid.
+
+### Feeding the heater
+
+The current of the heater comes from Ohm's law:
+
+$$
+I_H = \frac{5\ \text{V}}{26\ \Omega} = 192\ \text{mA}
+$$
+
+The sensing layer takes less than 1 mA next to it. The board has no resistor in series with the heater, so all of its 0.96 W is spent inside the metal case. Every wire and every supply with some resistance of its own loses voltage under this current, and OUT is a share of whatever voltage arrives.
+
+## In the simulator
+
+- **What you set.** *Gas* (propane, methane, alcohol), *Concentration* (0 to 10 000 ppm) and *Load trimmer* (0 to 10 kΩ, first 5 kΩ).
+- **What loads the supply.** The heater is a real 26 Ω load on 5V, from the first moment. A source with internal resistance sags under it.
+- **What takes time.** The layer warms up in about five seconds and then answers within seconds.
+- **What breaks.** The heater, at about 6.1 V. This is the lowest limit among the Gravity boards, because its resistance is the lowest. A warning, *Too hot*, comes at 5.5 V.
+- **What is left out.** The change of heater resistance with temperature, gas mixtures, humidity and ageing.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+| Chart | Winsen MQ-5 | typical curves |
+| Heater | Winsen MQ-5 | 26 Ω, constant |
+| Range | 300 to 10 000 ppm | 0 to 10 000 ppm |
+
+- **MQ-5 and MQ-6.** εmul uses the same chart, clean air value and heater for this sensor and for the [MQ-6](part:mq-6). In the simulator the two boards read alike.
+- **Estimates.** The warm-up time, the cold resistance and the burning point of the heater are not datasheet figures.
+- **Calibration.** A typical curve gives a rough concentration. Do not build a safety alarm on it.
+
+## Examples
+
+<Example id="gravity-mq-5-first" title="First reading: 1000 ppm of methane">
+The board stands between a 5 V [DC source](part:dc-source) and a [voltmeter](part:voltmeter). Plus goes to 5V, minus to GND, and the meter measures from OUT to GND. The air holds 1000 ppm of methane, the trimmer is at 5 kΩ, and the meter shows 2.42 V: a little less than half of the supply, because the sensor's 5.35 kΩ is a little more than the load's 5 kΩ. When both resistances are equal, OUT is exactly half. Keep this picture in mind, it lets you guess the sensor's resistance at a glance. Next, change *Gas* to propane without touching the concentration. The voltage goes up to 2.97 V, since this sensor answers to propane more strongly.
+</Example>
+
+<Example id="gravity-mq-5-heater" title="What the heater costs: 193 mA">
+The same circuit, now with an [ammeter](part:ammeter) in the wire from the source to 5V, so that all the current of the board flows through it. It shows 193 mA. Of this, 192 mA go to the 26 Ω heater, and only about 0.5 mA through the sensing layer to the load. The [voltmeter](part:voltmeter) still reads 2.41 V, as good as unchanged: an ammeter hardly disturbs the circuit. The board takes this current all the time, with gas or without, day and night. A pin of a microcontroller, made for a few tens of milliamperes, must never feed it. Next, set *Concentration* to 0. The voltage falls, and the ammeter hardly moves: the current says nothing about the gas, only about the heater.
+</Example>
+
+<Example id="gravity-mq-5-lcd" title="On the Nano's 5V pin: a supply that sags">
+The heater from the last lesson now hangs on the 5V pin of an [Arduino Nano](part:arduino-nano) that itself lives on USB. The gas is 1000 ppm of propane, OUT goes to A0 and the [LCD](part:lcd-1602-i2c) shows the result. The [voltmeter](part:voltmeter) at the top right measures the 5V pin: 4.45 V instead of 5 V. Current and the resistances on its way have cost the difference. Yet the screen says 2.98 V, the same as with a perfect 5 V supply. The program assumes 5 V, and the Nano's converter compares OUT with the same sagging pin, so the two errors cancel. The true voltage on OUT is lower: 2.98 V times 4.45 and divided by 5, about 2.65 V. Next, move the plus of the voltmeter to OUT and check. Remember it when a meter and a screen disagree.
+</Example>

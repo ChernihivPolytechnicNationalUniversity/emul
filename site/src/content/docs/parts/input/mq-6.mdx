@@ -1,0 +1,82 @@
+---
+title: "MQ-6 gas sensor"
+description: "The MQ-6 propane sensor in εmul: how to choose the load resistor of a gas sensor, and why alcohol vapour can look like propane."
+part: mq-6
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-6" />
+
+The MQ-6 is a sensor for LPG, the bottled gas of stoves and heaters. Its datasheet names one target, propane, from 300 to 10 000 ppm. It has a metal case with a mesh, six pins, a 5 V heater and an element whose resistance falls when gas is present. Like all bare MQ sensors it needs one more part, the load resistor, and the datasheet says only that this resistor is "adjustable". So this page is about that choice: what a small, a medium and a large load do to the same reading. The last lesson shows a false alarm from alcohol.
+
+## Pinout
+
+<Pinout id="mq-6" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### The divider
+
+The element, resistance $R_S$ between electrodes A and B, stands in series with the load [resistor](part:resistor) $R_L$. With $V_C$ on B and the load from A to [ground](part:ground), the output is
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+In clean air the element is large, in gas it is small. In εmul it has 32.4 kΩ in clean air and 3.40 kΩ in 1000 ppm of propane.
+
+### Choosing the load
+
+The output can only move between clean air and strong gas, and the load decides which part of the 0 to 5 V range this uses:
+
+| Load | Clean air | 1000 ppm propane |
+| --- | --- | --- |
+| 1 kΩ | 0.15 V | 1.14 V |
+| 4.7 kΩ | 0.63 V | 2.90 V |
+| 20 kΩ | 1.91 V | 4.27 V |
+
+A small load keeps the output low, and there is room for very strong gas. A large load gives a high voltage early, but then little is left above it: at 20 kΩ everything over 1000 ppm has to fit into the last 0.7 V. The voltage moves most when $R_L$ is close to the $R_S$ at the concentration you care about. The 4.7 kΩ of the datasheet curves is near the 3.40 kΩ of 1000 ppm.
+
+### The heater
+
+The heater is 26 Ω. On 5 V it takes 192 mA and gives about 0.96 W of heat, close to the 950 mW of the datasheet. The load resistor has no effect on it.
+
+### Other gases
+
+The chart also has lines for methane and alcohol. At 1000 ppm the ratio of $R_S$ to clean air is 0.105 in propane, 0.165 in methane and 0.225 in alcohol. The answer to alcohol is weaker, but it is far from zero. It is the same chart as that of the [MQ-5 gas sensor](part:mq-5).
+
+## In the simulator
+
+- **Settings.** *Gas* is propane, methane or alcohol, *Concentration* is 0 to 10 000 ppm. The inspector shows the present resistance, so you can check the divider by hand.
+- **Clean air is 32.4 kΩ.** It is a typical value from the datasheet's output curve; a real sensor has its own, and the load is best chosen after measuring it.
+- **The load is yours.** The sensor has no resistor inside. If electrode A has no path to ground, there is no divider and the output means nothing.
+- **Time.** The time constant is 1 s when gas comes and 2.5 s when it goes. The element warms up with an estimated constant of 5 s, and answers in full from 60 % of the rated heating power. Colder than that, it has up to 100 times the resistance.
+- **Limits.** The heater is *Too hot* above 5.5 V and burns out near 6.1 V, which is 1.5 times its largest consumption; the factor belongs to the model. The element takes 24 V at most.
+- **Not modelled.** Air temperature and humidity, mixtures, ageing, the 48 hours of preheating.
+
+εmul uses one typical sensor. A real gas alarm needs calibration with real gas and approved parts.
+
+## Examples
+
+<Example id="mq-6-first-reading" title="The first bench: propane on a 4.7 kΩ load">
+The 5 V [DC source](part:dc-source) feeds the heater, H2 to H1, and the element through B1. From A1 the load R1 of 4.7 kΩ goes to ground, and the [voltmeter](part:voltmeter) shows the voltage on it. The sensor is in 1000 ppm of propane and the meter reads about 2.90 V. The element has 3.40 kΩ, a little less than the load, so the load has a little more than half of the 5 V. Set the concentration to 0 and wait: the reading falls to 0.63 V. The difference between the two, more than 2 V, is the signal you have to work with. The next lesson changes it without touching the gas.
+</Example>
+
+<Example id="mq-6-load-resistor" title="One change: three different loads">
+Three benches stand one under another on one supply. The middle one is the first bench. The top one has a load of 1 kΩ, the bottom one 20 kΩ. All three sensors are in the same 1000 ppm of propane and have the same resistance, but the meters show about 1.14 V, 2.90 V and 4.27 V. So a voltage from an MQ sensor means nothing until you know the load. It also explains why two boards with the same sensor can print different numbers. Set all three to 10 000 ppm and compare how far each voltage moves: the top one gains the most, about 2 V, and the bottom one only about 0.6 V, because it was already near the top. Choose a small load for strong gas and a large one for traces.
+</Example>
+
+<Example id="mq-6-nano-wrong-gas" title="A typical mistake: ppm of the wrong gas">
+An [Arduino Nano](part:arduino-nano) reads the 4.7 kΩ divider on A0, calculates $R_S/R_0$ and turns it into ppm with the propane line of the chart. The [LCD 1602](part:lcd-1602-i2c) says C3H8 300 ppm, that is 300 ppm of propane. But there is no propane here: look at the setting of the sensor, 1000 ppm of *Alcohol*. The ratio in this alcohol is 0.225, and the propane line has the same 0.225 at 300 ppm. The program did its sum correctly and gave a false answer. On a real bench, spirit used for cleaning can do the same. Set the gas to *Propane* at 1000 ppm, and the number on the screen becomes true. When you print ppm, always write for which gas. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

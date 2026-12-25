@@ -1,0 +1,11 @@
+---
+title: "FC-22 gas sensor board"
+description: "The cheap four-pin MQ breakout with an analog and a digital output. Compare the FC-22 with the MQ-2, MQ-3, MQ-9 and MQ135 sensors."
+family: fc-22
+---
+
+import Family from "~/components/Family.astro"
+
+The FC-22 is the common low-cost board for MQ sensors: a 1 kΩ load gives an analog voltage on AO, and an LM393 comparator pulls DO low when that voltage passes the level set by a trimmer. The board is the same for every sensor, so the variants differ only in the gas they answer to. The comparator, the trimmer and the two LEDs are on the back. The MQ-9 variant has no low-voltage heating phase, which that sensor needs to measure carbon monoxide.
+
+<Family id="fc-22" />

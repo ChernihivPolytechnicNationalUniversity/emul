@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "arduino-nano",
+  "lcd-1602-i2c",
+  "waveshare-mq-3"
+ ]
+}
