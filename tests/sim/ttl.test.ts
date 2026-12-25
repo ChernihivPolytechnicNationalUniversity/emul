@@ -145,7 +145,7 @@ describe("74LS function tables, row by row", () => {
     for (let k = 0; k < 400 && seen.size < 3; k++) {
       const chip = new LsCounter(`U${k}`, "74LS90")
       for (const pin of ["R01", "R02", "R91", "R92"]) chip.input(pin, false, 0)
-      chip.senseSupply(5, () => NaN, 0)
+      chip.senseSupply(5, () => 0, 0)
       const quinary = () => (chip.count() >> 1).toString(2).padStart(3, "0")
       const from = quinary()
       if (!(from in next) || seen.has(from)) continue
@@ -371,10 +371,28 @@ describe("74LS inputs on the bench", () => {
     expect.soft(pulledBelowGround(-5, 130), "33 mA").toMatchObject({ damage: "short" })
   })
 
-  it.each(["74ls00", "74ls08"])("%s shows an open input high beside a low one, as its warning says", (def) => {
-    const bench = settled(def, { "1A": { level: false }, "1Y": { volts: 5, ohms: 10e3 } })
-    expect(bench.chip().inputs.find((p) => p.pin === "1B")).toMatchObject({ open: true, level: true })
-    expect(bench.warnings()).toMatch(/1B is not connected: an open TTL input reads high/)
+  it.each(["74ls00", "74ls08"].flatMap((def) => [false, true].map((adaptive) => ({ def, adaptive, timing: adaptive ? "adaptive" : "fixed" }))))("$def, $timing timing: an open input reads high beside a low one on the same resistor, and leaves the gate its delay (SDYA009C p10)", ({ def, adaptive }) => {
+    const [path] = TTL_SHEETS[def].delays.paths
+    const bench = ttlBench(def, { "1A": { pulse: { at: FIRST_EDGE, width: 100 * US } }, "1B": VCC, "2A": { pin: "1Y" }, "2Y": LIGHT }, { adaptive, watch: ["1Y", "2Y"] })
+    const low = def === "74ls08" ? FIRST_EDGE / 2 : FIRST_EDGE + 80 * US
+    bench.run(low)
+    expect.soft(bench.high("2A"), "the input beside it").toBe(false)
+    expect.soft(bench.chip().inputs.find((p) => p.pin === "2B")).toMatchObject({ open: true, level: true })
+    bench.run(FIRST_EDGE + 200 * US - low)
+    const [from, to] = ["1Y", "2Y"].map((pin) => bench.edges(pin, FIRST_EDGE - 20 * US))
+    expect([from.length, to.length]).toEqual([2, 2])
+    for (const [k, e] of to.entries()) expect.soft((e.time - from[k].time) / NS, e.level ? "tPLH" : "tPHL").toBeLessThanOrEqual(path[e.level ? "plh" : "phl"]![1])
+  })
+
+  it("an input that gets its wire to ground while the circuit runs reads low from then on, without a word", () => {
+    const chip = new LsGates("U1", "74LS04")
+    const level = () => chip.snapshot().inputs.find((p) => p.pin === "1A")!.level
+    chip.senseSupply(5, () => NaN, 0)
+    chip.input("1A", false, 1e-3)
+    expect(level(), "still open").toBe(true)
+    for (const time of [1e-3, 2e-3]) chip.senseSupply(5, (pin) => (pin === "1A" ? 0 : NaN), time)
+    expect(level(), "at 0 V").toBe(false)
+    expect(chip.snapshot().warnings).toEqual([])
   })
 
   it.each(PARTS)("%s asks for every open input of a unit in use, and for no other", (def) => {

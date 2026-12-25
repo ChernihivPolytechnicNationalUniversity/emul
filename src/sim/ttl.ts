@@ -173,7 +173,7 @@ export abstract class TtlChip implements DigitalPart {
       part: this.part,
       powered: this.powered,
       vcc: this.vcc,
-      inputs: this.inputPins.map((p) => ({ pin: p.id, label: this.label(p.id), level: this.open.has(p.id) || this.level.get(p.id)!, open: this.open.has(p.id) })),
+      inputs: this.inputPins.map((p) => ({ pin: p.id, label: this.label(p.id), level: this.level.get(p.id)!, open: this.open.has(p.id) })),
       outputs: this.outputPins.map((p) => ({ pin: p.id, label: this.label(p.id), level: this.planned.get(p.id) ?? null })),
       state: this.powered ? this.rows() : [],
       warnings,
@@ -202,11 +202,12 @@ export abstract class TtlChip implements DigitalPart {
       const v = read(id)
       if (Number.isNaN(v)) {
         this.open.add(id)
+        this.input(id, true, time)
         if (!this.mayFloat(id) && this.inUse(id, wired))
           this.warn(`open ${id}`, `${this.label(id)} is not connected: an open TTL input reads high, but TI asks for every unused input to be tied high or low`, time)
         continue
       }
-      this.open.delete(id)
+      if (this.open.delete(id) && v < falling) this.input(id, false, time)
       const w = this.watch.get(id) ?? { inBand: 0, floating: 0, against: 0 }
       const floats = !pulledUp && v > LS_FLOATING[0] && v < LS_FLOATING[1]
       w.floating = floats ? w.floating + 1 : 0
@@ -232,7 +233,7 @@ export abstract class TtlChip implements DigitalPart {
   }
 
   input(pin: string, level: boolean, time: number) {
-    if (!this.isInput.has(pin)) return
+    if (!this.isInput.has(pin) || (!level && this.open.has(pin))) return
     const was = this.level.get(pin)!
     if (was === level) return
     if (this.powered && time < this.poweredAt) time = this.poweredAt
