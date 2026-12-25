@@ -6,13 +6,17 @@ import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import { DEFAULT_THRESHOLD, GAS_MODULES, GasModule, gasModuleOf, gasThreshold, HEATER_LOW, type GasModuleSnapshot } from "@/sim/gas-module"
+import { partKey } from "@/schematic/types"
 import { GAS_SENSORS, gasRatio } from "@/sim/gas-sensor"
 import { SimLoop } from "@/sim/loop"
 
-const all = Object.values(GAS_MODULES)
+const every = Object.values(GAS_MODULES)
+const all = every.filter(({ board }) => board === "FC-22")
+const waveshare = every.filter(({ board }) => board === "Waveshare")
 
 function bench(def: string, props: Record<string, string> = {}, supply = "5 V", pull?: string) {
   const { doc, place, wire } = builder(GRID)
+  const { analog, digital } = GAS_MODULES[def]
   const source = place("dc-source", 0, 0, { value: supply, rint: "0.01 Ω", imax: "5 A" })
   const board = place(def, 14, 0, props)
   const gnd = place("ground", 6, 28)
@@ -21,19 +25,19 @@ function bench(def: string, props: Record<string, string> = {}, supply = "5 V", 
   wire(board, "GND", gnd, "GND")
   if (pull) {
     const load = place("resistor", 34, 4, { value: pull })
-    wire(board, "DO", load, "1")
+    wire(board, digital, load, "1")
     wire(load, "2", gnd, "GND")
   }
   const sim = new SimLoop()
   sim.setDoc(doc)
   sim.setParts(doc.parts)
-  sim.setProbes(["AO", "DO"].map(pin => ({ id: pin, a: `${board.id}:${pin}`, b: null })))
+  sim.setProbes([["AO", analog], ["DO", digital]].map(([id, pin]) => ({ id, a: `${board.id}:${pin}`, b: null })))
   sim.setRunning(true)
   sim.advance(0)
   for (let ms = 50; ms <= 30_000; ms += 50) sim.advance(ms)
   const shot = sim.snapshot()!
   expect(shot.damage).toEqual({})
-  return { ao: shot.probes.AO.v!, do: shot.probes.DO.v!, snap: shot.digital[board.id] as GasModuleSnapshot }
+  return { ao: shot.probes.AO.v!, do: shot.probes.DO.v!, snap: shot.digital[board.id] as GasModuleSnapshot, lit: (led: string) => shot.parts[partKey(board.id, led)]?.on ?? false }
 }
 
 describe("FC-22", () => {
@@ -115,6 +119,35 @@ describe("FC-22", () => {
     for (const { id, sensor } of all) {
       expect(getDef(id)?.pins.map(({ id: pin }) => pin)).toEqual(["VCC", "GND", "DO", "AO"])
       expect(GAS_SENSORS[sensor.id]).toBe(sensor)
+    }
+  })
+})
+
+describe("Waveshare", () => {
+  it.each(waveshare)("$id heats and reads the same on 3.3 V and on 5 V", ({ id, sensor }) => {
+    const [gas, curve] = Object.entries(sensor.curves)[0]
+    const concentration = curve[1][0], props = { gas, concentration: String(concentration) }
+    const ohms = sensor.air * gasRatio(curve, concentration)
+    for (const supply of ["3.3 V", "5 V"]) {
+      const now = bench(id, props, supply)
+      expect.soft(now.snap.state, supply).toBe("ready")
+      expect.soft(now.snap.heater, supply).toBeCloseTo(4.96 * sensor.heater.ohms / (sensor.heater.ohms + 5.1), 1)
+      expect.soft(now.ao, supply).toBeCloseTo(4.96 * 4.7e3 / (4.7e3 + ohms), 1)
+    }
+  })
+
+  it("lights DAT while DOUT is low, and PWR always", () => {
+    const quiet = bench("waveshare-mq-2"), alarm = bench("waveshare-mq-2", { gas: "Propane", concentration: "5000" })
+    expect(quiet.do).toBeGreaterThan(3)
+    expect(alarm.do).toBeLessThan(.4)
+    expect([quiet, alarm].map(({ lit }) => [lit("DAT"), lit("PWR")])).toEqual([[false, true], [true, true]])
+  })
+
+  it("follows the board rules in every turn", () => {
+    for (const { id } of waveshare) {
+      const def = getDef(id)!, layout = boardLayoutOf(def)!
+      expect(def.pins.map(({ id: pin }) => pin)).toEqual(["DOUT", "AOUT", "GND", "VCC"])
+      for (const turn of [0, 90, 180, 270]) for (const mirror of [false, true]) expect.soft(boardFaults(layout, def, { turn, mirror }), `${id} ${turn} ${mirror}`).toEqual([])
     }
   })
 })

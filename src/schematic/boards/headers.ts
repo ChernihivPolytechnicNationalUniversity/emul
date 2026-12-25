@@ -100,6 +100,7 @@ export const legends: Record<string, Legends> = {
   "ky-040": { J1: "J1" },
   "mq-2": gasPins, "mq-2b": gasPins, "mq-5": gasPins, "mq-5b": gasPins, "mq-6": gasPins, "mq-4": gasPins, "mq-4b": gasPins, "mq-8": gasPins, "mq-7": gasPins, "mq-7b": gasPins, "mq-9": gasPins, "mq-9b": gasPins, "mq-3": gasPins, "mq-3b": gasPins, "mq135": gasPins, "mq136": gasPins, "mq137": gasPins, "mq138": gasPins, "mq131-l": gasPins, "mq131-h": gasPins,
   "fc22-mq-2": { J1: "J1" }, "fc22-mq-3": { J1: "J1" }, "fc22-mq-9": { J1: "J1" }, "fc22-mq135": { J1: "J1" },
+  "waveshare-mq-2": { J1: "J1" }, "waveshare-mq-3": { J1: "J1" }, "waveshare-mq-5": { J1: "J1" }, "waveshare-mq-7": { J1: "J1" }, "waveshare-mq135": { J1: "J1" },
   "mq303b": { J1: "J1" }, "mq316": { J1: "J1" },
   "logic-analyser-8ch": { "2×5 header": { name: "INPUT", layout: "individual", unnamed: ["CH0","CH1","CH2","CH3","CH4","CH5","CH6","CH7","GND","GND2"] } },
   "keypad-4x4": { "8-pin header": "8-pin header" }, "jsn-sr04t": { J1: "J1" },

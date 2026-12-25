@@ -48,6 +48,8 @@ export const RCWL1601 = meta.story({ name: "RCWL-1601", parameters: example, ren
 export const FC22 = meta.story({ name: "FC-22", parameters: example, render: () => <Example model="fc22-mq-2" /> })
 export const FC22MQ3 = meta.story({ name: "FC-22 MQ-3", parameters: example, render: () => <Example model="fc22-mq-3" /> })
 export const FC22MQ9 = meta.story({ name: "FC-22 MQ-9", parameters: example, render: () => <Example model="fc22-mq-9" /> })
+export const WaveshareGas = meta.story({ name: "Waveshare gas sensor", parameters: example, render: () => <Example model="waveshare-mq-2" /> })
+export const WaveshareGasMQ3 = meta.story({ name: "Waveshare gas sensor MQ-3", parameters: example, render: () => <Example model="waveshare-mq-3" /> })
 export const PING = meta.story({ name: "PING)))", parameters: example, render: () => <Example model="parallax-ping" /> })
 export const LCD7F = meta.story({ name: "7inch LCD (F)", parameters: example, render: () => <Example model="lcd7-f" /> })
 export const LCD1602 = meta.story({ name: "LCD 1602", parameters: example, render: () => <Example model="lcd-1602" /> })

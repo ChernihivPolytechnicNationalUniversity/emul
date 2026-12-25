@@ -28,7 +28,7 @@ for (const key of Object.keys(boards) as (keyof typeof boards)[]) {
 }
 
 const moduleSlugs: Record<keyof typeof moduleLayouts,string> = {
-  "fc22": "fc-22", "fc22-mq-3": "fc-22-mq-3", "fc22-mq-9": "fc-22-mq-9",
+  "fc22": "fc-22", "fc22-mq-3": "fc-22-mq-3", "fc22-mq-9": "fc-22-mq-9", "waveshare-gas": "waveshare-gas", "waveshare-gas-mq-3": "waveshare-gas-mq-3",
   "hc-sr04": "hcsr-04", "hc-sr04p": "hcsr-04-p", "parallax-ping": "ping", "rcwl-1601": "rcwl-1601", "us-100": "us-100",
   "usb-i2c-spi-ch341a": "ch-341-a", "lcd7-f": "lcd-7-f", "lx-lcbst": "lxlcbst", "ky-040": "ky-040",
   "led-stick-8": "led-stick-8", "led-ring-12": "led-ring-12", "led-ring-16": "led-ring-16", "led-ring-24": "led-ring-24", "led-matrix-8x8": "led-matrix-8-x-8",

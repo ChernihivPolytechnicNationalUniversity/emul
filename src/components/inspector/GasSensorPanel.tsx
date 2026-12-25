@@ -21,11 +21,11 @@ export function GasSensorPanel({ object, sim }: { object: PlacedObject; sim: Sim
         <dd>{formatSI(snap.ohms, "Ω")}</dd>
         {snap.alarm && (
           <>
-            <dt className="text-muted-foreground">AO</dt>
+            <dt className="text-muted-foreground">Analog out</dt>
             <dd>{snap.alarm.ao.toFixed(2)} V</dd>
-            <dt className="text-muted-foreground">DO switches at</dt>
+            <dt className="text-muted-foreground">Threshold</dt>
             <dd>{snap.alarm.threshold.toFixed(2)} V</dd>
-            <dt className="text-muted-foreground">DO</dt>
+            <dt className="text-muted-foreground">Digital out</dt>
             <dd>{snap.alarm.low ? "Low, gas over the threshold" : "High"}</dd>
           </>
         )}

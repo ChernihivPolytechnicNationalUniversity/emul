@@ -46,6 +46,7 @@ const photographs = {
   "oled-ssd1306-i2c-32": { photo: "EastRising 0.91\" OLED 128×32", url: "https://www.buydisplay.com/media/catalog/product/i/2/i2c_blue_0.91_inch_oled_display_module_128x32_arduino_raspberry_pi.jpg" },
   "oled-ssd1306-spi": { photo: "0.96\" OLED with seven pins", url: "https://www.beemong.com/wp-content/uploads/2026/05/FA21271.jpg" },
   "fc22-top": { photo: "FC-22 with an MQ-2, sensor side", url: "https://einstronic.com/wp-content/uploads/2020/11/MQ-2-Smoke-Gas-Sensor-Module-3.jpg" },
+  "waveshare-mq-2": { photo: "Waveshare Gas Sensor with an MQ-2, sensor side", url: "https://www.waveshare.com/media/catalog/product/m/q/mq-2-gas-sensor-3_5.jpg" },
   "fc22-back": { photo: "FC-22 with an MQ-2, back", url: "https://einstronic.com/wp-content/uploads/2020/11/MQ-2-Smoke-Gas-Sensor-Module-5.jpg" },
   "rcwl-1601": { photo: "RCWL-1601 sold as Adafruit #4007", url: "https://cdn-shop.adafruit.com/970x728/4007-05.jpg" },
   "usb-i2c-spi-ch341a": { photo: "LC Technology CH341A module", url: "https://raw.githubusercontent.com/wiki/hpaluch/hpaluch.github.io/files/ch341-5v-i2c-spi.jpg" },

@@ -64,6 +64,8 @@ export const partPrints: PartPrints = {
   "lx-lcbst": {
     L1: "100", D1: "SS34", U1: "MT3608", U2: "TP4056", U3: "DW03",
   },
+  "waveshare-gas": { DAT: "DAT", PWR: "PWR" },
+  "waveshare-gas-mq-3": { DAT: "DAT", PWR: "PWR" },
   "rcwl-1601": {
     J1: "SCL | Rx | Tx | SDA",
   },

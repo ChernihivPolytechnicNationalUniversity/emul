@@ -26,6 +26,7 @@ const logoNames: Record<LogoChoice, string> = {
   ping: "PING)))",
   jsn: "JSN",
   adafruit: "Adafruit",
+  waveCloud: "Waveshare cloud",
 }
 
 const meta = preview.meta({

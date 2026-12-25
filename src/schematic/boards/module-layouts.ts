@@ -26,6 +26,8 @@ import ch341a from "./modules/usb-i2c-spi-ch341a"
 import ch340g from "./modules/usb-uart-ch340g"
 import cp2102 from "./modules/usb-uart-cp2102"
 import ft232rl from "./modules/usb-uart-ft232rl"
+import waveshareGas from "./modules/waveshare-gas"
+import waveshareGasMq3 from "./modules/waveshare-gas-mq-3"
 
 export const moduleLayouts = {
   "fc22": fc22,
@@ -56,4 +58,6 @@ export const moduleLayouts = {
   "usb-uart-ch340g": ch340g,
   "usb-uart-cp2102": cp2102,
   "usb-uart-ft232rl": ft232rl,
+  "waveshare-gas": waveshareGas,
+  "waveshare-gas-mq-3": waveshareGasMq3,
 }

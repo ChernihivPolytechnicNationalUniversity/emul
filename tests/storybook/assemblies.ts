@@ -7,6 +7,7 @@ export const moduleModels = new Set([
   "lx-lcbst", "ky-040", "keypad-4x4", "lcd-1602", "lcd-1602-i2c", "oled-ssd1306-i2c", "oled-ssd1306-i2c-32",
   "oled-ssd1306-spi", "lcd7-f", "led-stick-8", "led-matrix-8x8", "led-ring-12", "led-ring-16", "led-ring-24",
   "fc22-mq-2", "fc22-mq-3", "fc22-mq-9", "fc22-mq135",
+  "waveshare-mq-2", "waveshare-mq-3", "waveshare-mq-5", "waveshare-mq-7", "waveshare-mq135",
 ])
 
 const boards = new Set(CATALOGUE.filter(model => !model.retired && model.board).map(model => model.id))

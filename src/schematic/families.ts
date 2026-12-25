@@ -76,6 +76,17 @@ export const FAMILIES: readonly Family[] = [
     ],
   },
   {
+    id: "waveshare-gas",
+    name: "Waveshare gas sensor board",
+    variants: [
+      ["waveshare-mq-2", "MQ-2"],
+      ["waveshare-mq-3", "MQ-3"],
+      ["waveshare-mq-5", "MQ-5"],
+      ["waveshare-mq-7", "MQ-7"],
+      ["waveshare-mq135", "MQ135"],
+    ],
+  },
+  {
     id: "weact-blackpill",
     name: "WeAct Black Pill",
     variants: [

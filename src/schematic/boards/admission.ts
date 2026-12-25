@@ -6,6 +6,7 @@ export const placedParts: readonly string[] = Object.freeze([
   "mq-2","mq-2b","mq-5","mq-5b","mq-6","mq-4","mq-4b","mq-8","mq-7","mq-7b","mq-9","mq-9b",
   "mq-3","mq-3b","mq303b","mq316","mq135","mq136","mq137","mq138","mq131-l","mq131-h",
   "fc22-mq-2","fc22-mq-3","fc22-mq-9","fc22-mq135",
+  "waveshare-mq-2","waveshare-mq-3","waveshare-mq-5","waveshare-mq-7","waveshare-mq135",
 ])
 
 export const drawnByHand: readonly string[] = Object.freeze([
