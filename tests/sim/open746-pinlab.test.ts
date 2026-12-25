@@ -94,7 +94,7 @@ async function pinLab(target: string, inverterOnTheLead = false, timing: (typeof
     loop.advance(clock)
     const { samples, count } = loop.snapshot()!.trace
     for (let k = 0; inverterOnTheLead && k < count; k++) {
-      const [line, output] = [samples[2 * k], samples[2 * k + 1]]
+      const [line, output] = [samples![2 * k], samples![2 * k + 1]]
       const creeping = Math.abs(line - lineWas) * 1000 < 4 * LSB_MV
       if (creeping && outputWas > TTL_OUTPUT_MIDDLE !== output > TTL_OUTPUT_MIDDLE) inverterFlipsOnTheSweepAt.push(line)
       ;[lineWas, outputWas] = [line, output]
