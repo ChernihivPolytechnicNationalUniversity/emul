@@ -1,0 +1,99 @@
+---
+title: "Grove MQ-3 gas sensor board"
+description: "Grove MQ-3 board in εmul: an alcohol vapour sensor whose output flattens near 5 V, and how the load trimmer gives it room again."
+part: grove-mq-3
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="grove-mq-3" />
+
+The Grove MQ-3 board by Seeed Studio reads alcohol vapour with an [MQ-3 gas sensor](part:mq-3) in a red plastic case. It has one analog output, SIG, and one trimmer. Alcohol changes the resistance of this sensor so strongly that the output soon crowds up near 5 V. The page is about this effect, called saturation, and about the trimmer, which helps against it.
+
+## Pinout
+
+<Pinout id="grove-mq-3" notes={{
+  SIG: "Analog output, the voltage on the trimmer. 0.64 V in clean air, 3.80 V in 200 ppm of alcohol with 5 kΩ.",
+  NC: "Not connected. The Grove cable has a wire here, but the board does not use it.",
+  VCC: "Supply, 4.9 to 5.1 V. A converter on the board makes the sensor's 5 V from it.",
+  GND: "Ground. Join it to the ground of the board that reads SIG.",
+}} />
+
+## How it works
+
+### A very steep sensor
+
+The heated tin-oxide element of the MQ-3 has 34.2 kΩ in clean air in εmul. Alcohol vapour lowers this fast: 5.64 kΩ at 50 ppm, 1.57 kΩ at 200 ppm and only 770 Ω at 500 ppm. Hydrogen and carbon monoxide do little. At 500 ppm they still leave 68 % and 75 % of the clean-air value.
+
+### Why the output flattens
+
+SIG is the voltage on the trimmer R1, which stands in series with the element across 5 V:
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{R_1}{R_S + R_1}
+$$
+
+SIG can never pass 5 V. Once the sensor's resistance is small beside R1, nearly all of the voltage is on R1 already, and more vapour adds almost nothing. This is **saturation**. Compare two settings of the trimmer:
+
+| Alcohol | R1 = 5 kΩ | R1 = 2 kΩ |
+| --- | --- | --- |
+| 0 ppm | 0.64 V | 0.28 V |
+| 50 ppm | 2.35 V | 1.31 V |
+| 200 ppm | 3.80 V | 2.80 V |
+| 500 ppm | 4.33 V | 3.61 V |
+
+From 200 to 500 ppm the output gains 0.53 V with 5 kΩ and 0.81 V with 2 kΩ. A small load suits strong vapour, a large load suits traces.
+
+### Power and connector
+
+The board makes the 5 V of the sensor with an ETA1036 converter from a supply of 4.9 to 5.1 V. The heater is wired straight across this rail. Of the four pins of the Grove connector the board uses three, and NC stays empty. There is no comparator, so an alarm is a job for the program.
+
+## In the simulator
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | alcohol, CO, hydrogen | Chooses the curve |
+| Concentration | 0–500 ppm | 0 is clean air |
+| Load trimmer | up to 10 kΩ, default 5 kΩ | Sets R1 |
+
+- **What the inspector shows.** The state of the sensor, the heater voltage, here a full 5 V, and the resistance of the element. The resistance does not depend on the trimmer, so it is the best way to see what the gas alone is doing.
+- **Curves.** From Winsen's MQ-3 manual, 50 to 500 ppm. The line is drawn on below 50 ppm.
+- **Time.** The element takes seconds to warm up, and it lets go of the vapour more slowly than it takes it in. The warm-up time is an estimate.
+- **Converter.** Efficiency and current limit are assumed.
+- **Not modelled.** Moisture in breath, temperature, mixtures, ageing, and the plastic socket of the connector.
+
+The number tells how much vapour is in the air at the sensor, and only roughly. It does not tell how much alcohol is in somebody's blood, so it must not decide whether a person may drive.
+
+## Examples
+
+<Example id="grove-mq-3-low" title="First reading: a little vapour">
+The board gets 5 V from a [DC source](part:dc-source), and a [voltmeter](part:voltmeter) shows SIG. The trimmer is at 5 kΩ. The air holds 50 ppm of alcohol, the first point of the datasheet chart. The voltmeter reads 2.35 V:
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{5\ \text{k}\Omega}{5.64\ \text{k}\Omega + 5\ \text{k}\Omega} \approx 2.35\ \text{V}
+$$
+
+The element and the trimmer have almost the same resistance here, so SIG is close to half of the supply. This is where a divider reacts best to a change. Clean air gives 0.64 V, so even this small amount of vapour moves the output by 1.7 V. Set 100 ppm and see: 3.13 V.
+</Example>
+
+<Example id="grove-mq-3-high" title="Four times the vapour">
+The same circuit, now with 200 ppm of alcohol instead of 50 ppm. The voltmeter shows 3.80 V. Four times as much vapour, but the voltage has grown only 1.6 times.
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{5\ \text{k}\Omega}{1.57\ \text{k}\Omega + 5\ \text{k}\Omega} \approx 3.80\ \text{V}
+$$
+
+The first 50 ppm added 1.7 V, the next 150 ppm only 1.45 V. Go on to 500 ppm and SIG creeps up to 4.33 V, with 5 V as a ceiling that it never reaches. A program that multiplies the voltage by a constant to get ppm is therefore wrong nearly everywhere. It has to go back to the resistance of the sensor and to its curve.
+</Example>
+
+<Example id="grove-mq-3-lcd" title="Room for strong vapour, on a screen">
+The vapour stays at 200 ppm, but the trimmer goes down from 5 kΩ to 2 kΩ, and an [Arduino Nano](part:arduino-nano) takes over from the voltmeter. It reads SIG on A0 and shows the volts and the raw number of its converter, 0 to 1023, on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c).
+
+The screen shows 3.17 V and ADC 649. By the formula SIG is 2.80 V instead of the 3.80 V before, so there is more room above it. The screen adds an error of its own: the sketch counts with 5 V, but the 5V pin of the Nano is at about 4.4 V on USB, and the reading grows by the same share. It would even run out of numbers: with SIG above 4.4 V the converter stops at 1023. One more reason for the smaller load.
+
+Now set 500 ppm. SIG goes to 3.61 V, a step that is easy to read. With the trimmer at 10 kΩ the same change would be only from 4.32 V to 4.64 V. Choose the load for the amount of vapour you expect, then write the program for that load.
+</Example>

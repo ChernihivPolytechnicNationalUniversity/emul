@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "dc-source",
+  "gravity-mq-8",
+  "ground",
+  "voltmeter"
+ ]
+}

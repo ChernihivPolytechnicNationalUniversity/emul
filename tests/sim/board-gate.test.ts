@@ -4,6 +4,7 @@ import { boardDef, boardLayoutOf, count, horizontal, vertical, type BoardPart, t
 import { drawnByHand, placedParts } from "@/schematic/boards/admission"
 import { admitted, readLayout, type BoardLayout, type Placement } from "@/schematic/boards/layout"
 import { layouts } from "@/schematic/boards/layouts"
+import { bareLayouts } from "@/schematic/boards/bare-layouts"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { cornerOf, workingProfile } from "@/schematic/boards/profile"
 import { admitDef } from "@/schematic/boards/seal"
@@ -276,7 +277,7 @@ describe("only the gate makes a board", () => {
   })
 
   it("and knows the parts from its own lists, which match the layouts and the registry", () => {
-    const placed = [...Object.values(layouts),...Object.values(moduleLayouts)].flatMap(layout => layout.models)
+    const placed = [...Object.values(layouts),...Object.values(moduleLayouts),...Object.values<BoardLayout>(bareLayouts)].flatMap(layout => layout.models)
     expect([...placedParts].sort()).toEqual([...placed].sort())
     expect([...placedParts,...drawnByHand].sort()).toEqual(CATALOGUE.map(entry => entry.id).sort())
     for (const list of [placedParts,drawnByHand]) expect.soft(() => (list as string[]).push("x")).toThrow()

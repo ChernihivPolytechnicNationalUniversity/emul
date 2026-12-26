@@ -1,0 +1,93 @@
+---
+title: "MQ-2B gas sensor"
+description: "The MQ-2B gas sensor in εmul: the MQ-2 in a low plastic case, why its heater must be on, and how to calculate Rs/R0 from a reading."
+part: mq-2b
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-2b" />
+
+The MQ-2B is the flammable gas and smoke sensor of the [MQ-2 gas sensor](part:mq-2) in another case: a black plastic cylinder 16.7 mm wide and 9.4 mm high, instead of a metal one 19 mm wide and 24.2 mm high. The six pins, the 5 V heater and the sensitivity chart are the same. It is a bare element without electronics, so you add a load resistor to get a voltage. The lessons on this page look at two things every MQ sensor needs: a hot element, and the ratio $R_S/R_0$, the number that the datasheet chart is drawn in.
+
+## Pinout
+
+<Pinout id="mq-2b" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### Why it has to be hot
+
+The sensing element is tin dioxide, a semiconductor. At its working temperature it conducts poorly in clean air and better when a flammable gas is present. Cold, it hardly conducts at all, and it cannot react to gas as the chart says. So the heater between H1 and H2 is not an option for winter: it runs all the time. Its resistance is 29 Ω, so 5 V drives 172 mA through it, and it turns this into heat:
+
+$$
+P_H = \frac{(5\ \text{V})^2}{29\ \Omega} \approx 0.86\ \text{W}
+$$
+
+The MQ-2B datasheet allows 900 mW, a little less than the 950 mW of the metal version. The heater works on DC or AC, 5.0 ± 0.1 V.
+
+### From volts back to resistance
+
+The element between A and B, called $R_S$, and a load [resistor](part:resistor) $R_L$ to [ground](part:ground) share the supply $V_C$:
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+To use the chart you go the other way, from the voltage to the resistance:
+
+$$
+R_S = R_L \cdot \left(\frac{V_C}{V_{\text{out}}} - 1\right)
+$$
+
+Divide the result by $R_0$, the resistance of the same sensor in clean air, and you have the number on the chart's vertical axis. For propane the chart gives these points:
+
+| Propane | $R_S/R_0$ |
+| --- | --- |
+| 300 ppm | 0.215 |
+| 1000 ppm | 0.093 |
+| 5000 ppm | 0.031 |
+| 10 000 ppm | 0.018 |
+
+From one end of the range to the other the concentration grows 33 times, and the resistance falls about 12 times. The range is 300 to 10 000 ppm.
+
+## In the simulator
+
+- **Settings.** *Gas* is propane, methane, smoke or alcohol; *Concentration* goes from 0 (clean air) to 10 000 ppm and can be changed while the circuit runs.
+- **Same curves as the MQ-2.** The two datasheets print the same chart, so in εmul both sensors give the same reading for the same gas. Clean air is 34.8 kΩ, a typical value worked out from the output curve on 4.7 kΩ.
+- **The heater decides.** The model follows the heating power. At 60 % of the rated power or more the element is *Ready*. Below that it is *Cold* and its resistance is up to 100 times higher. Warming up follows a time constant of 5 s. These three figures are estimates, not datasheet values.
+- **Gas takes time.** The answer has a time constant of 1 s when gas arrives and 2.5 s when it leaves.
+- **Limits.** The heater burns out at 1.5 times its largest allowed consumption, about 6.3 V; the state says *Too hot* from 5.5 V. The element breaks above 24 V.
+- **Not modelled.** Humidity and air temperature, gas mixtures, ageing and the 48 hours of preheating named in the datasheet.
+
+Real sensors spread widely around the typical resistance, so the reading here is for learning and must not be used for safety.
+
+## Examples
+
+<Example id="mq-2b-first-reading" title="The first bench: a lot of propane">
+A 5 V [DC source](part:dc-source) feeds the heater through H2 and the element through B1. The output is A1, with the load R1 of 4.7 kΩ to ground, and the [voltmeter](part:voltmeter) shows the voltage on the load. The sensor is set to 5000 ppm of propane, a strong answer, and the meter reads about 4.07 V. Check it with the formula: at a ratio of 0.031 the element has 1.08 kΩ, so nearly all of the supply is left for the load. In clean air the same bench would give 0.59 V. Move the *Concentration* slider to 0 and watch the voltage go down over several seconds: the gas leaves the element more slowly than it arrives.
+</Example>
+
+<Example id="mq-2b-cold-heater" title="A typical mistake: the heater is not connected">
+On the left is the bench of the first lesson, 4.07 V in 5000 ppm of propane. On the right is the same sensor in the same gas, but its pin H2 is left open. No current flows in the heater and the element stays cold. The meter shows only about 0.21 V, less than a warm sensor gives in clean air. This is the danger of the mistake: the circuit looks alive, but the gas is there and the reading is low. The drawing gives no hint except the empty pin H2. Select the right sensor, and the inspector says *Cold* and 0.00 V on the heater. When an MQ sensor reads far too low, check the heater voltage first.
+</Example>
+
+<Example id="mq-2b-nano-ratio" title="The Arduino Nano calculates Rs and Rs/R0">
+The bench of the first lesson again, now read by pin A0 of an [Arduino Nano](part:arduino-nano), which does the calculation from "How it works". The propane is 1000 ppm. The first line of the [LCD 1602](part:lcd-1602-i2c) is the resistance of the element and the second is the ratio to clean air: 3.23k, which is 3.23 kΩ, and 0.093. The chart value for 1000 ppm is 0.093. With an ADC of 1023 steps the program finds the resistance without knowing the supply voltage at all:
+
+$$
+R_S = R_L \cdot \left(\frac{1023}{\text{ADC}} - 1\right)
+$$
+
+This works because the divider and the ADC use the same 5V pin. $R_0$ is written in the program as 34 800 Ω. For a real sensor you would measure it in clean air first. Set the gas to 0 ppm, and the ratio goes to 1. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

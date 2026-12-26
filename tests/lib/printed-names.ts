@@ -25,6 +25,11 @@ const nucleo64 = photo("nucleo-l476rg")
 const um1724 = textIn("st-um1724","table 32",undefined,62)
 const netduino = photo("netduino-plus-2")
 
+const fc22Names: PrintedNames = { seen: noted(photo("fc22-back"),"printed on the back, beside the same holes"),rows: ["VCC GND DO AO"] }
+const gravityGasNames: PrintedNames = { document: textIn("dfrobot-mq-v2-sch","connector J1",undefined,1),why: "the board prints no names",rows: ["(GND) (5V) (OUT)"] }
+const groveGasNames: PrintedNames = { seen: photo("grove-mq9"),document: textIn("seeed-grove-gas-sch","connector J2",undefined,1),rows: ["[SIG] [NC] [VCC] [GND]"],why: "the socket hides the first letters; the schematic calls SIG OUT" }
+const waveshareGasNames: PrintedNames = { seen: photo("waveshare-mq-2"),rows: ["DOUT AOUT GND VCC"] }
+
 export const printedNames: NamesOnBoards = {
   "arduino-uno": {
     AD: { seen: photo("arduino-uno"),rows: ["A0 A1 A2 A3 A4 A5"] },
@@ -142,6 +147,17 @@ export const printedNames: NamesOnBoards = {
     CN5: { seen: wholeBase,rows: ["GND MOSI VCC","NRST CLK MISO"] },
     "loose pins": { seen: onOurCore("whole top side under a microscope"),rows: ["BOOT0"] },
   },
+  "fc22": { J1: fc22Names },
+  "fc22-mq-3": { J1: fc22Names },
+  "fc22-mq-9": { J1: fc22Names },
+  "gravity-gas": { J1: gravityGasNames },
+  "gravity-gas-red": { J1: gravityGasNames },
+  "gravity-gas-mq-9b": { J1: gravityGasNames },
+  "grove-gas": { J2: groveGasNames },
+  "grove-gas-red": { J2: groveGasNames },
+  "ks0040": { J1: { seen: photo("ks0040-pins"),rows: ["VCC GND DO AO"] } },
+  "waveshare-gas": { J1: waveshareGasNames },
+  "waveshare-gas-mq-3": { J1: waveshareGasNames },
   "hc-sr04": { J1: { seen: photo("hc-sr04"),rows: ["Vcc Trig Echo Gnd"] } },
   "hc-sr04p": { J1: { seen: noted(photo("hc-sr04p"),"the header hides the edge of the first letters"),rows: ["Vcc Trig Echo Gnd"] } },
   "rcwl-1601": { J1: { seen: photo("adafruit-4742"),rows: ["Vcc Trig+SCL+Rx Echo+Tx+SDA Gnd"] } },

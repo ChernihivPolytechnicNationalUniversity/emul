@@ -32,7 +32,7 @@ Use the [part standard](part-standard.md) before adding a component, variant or 
 | Field / Passives | [ChipCapacitor, ChipResistor, ElectrolyticCan, FerriteBead, Inductor, PolarisedCapacitor, ResistorArray, TantalumCapacitor and Transformer](mounted-parts.md) |
 | Field / Protection | [EsdSuppressor, Fuse and Varistor](mounted-parts.md) |
 | Field / Semiconductors | [ChipDiode and Transistor](mounted-parts.md) |
-| Field / Sensors | [Accelerometer](mounted-parts.md), [SealedProbe](sealed-probe.md) and [UltrasonicTransducer](ultrasonic-transducer.md) |
+| Field / Sensors | [Accelerometer](mounted-parts.md), [GasSensor](gas-sensor.md), [SealedProbe](sealed-probe.md) and [UltrasonicTransducer](ultrasonic-transducer.md) |
 | Field / Displays | [DisplayPanel](display-panel.md) |
 | Field / Mechanical | [InstrumentCase](instrument-case.md) and [Membrane](membrane-keypad.md) |
 | Field / Connectors / FfcTail | [Flat cable of a display](ffc-tail.md) |

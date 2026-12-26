@@ -1,0 +1,77 @@
+---
+title: "KS0040 gas sensor board"
+description: "The Keyestudio KS0040 board with an MQ-2 in εmul: a 1.5 kΩ load, a trimmer and LEDs on the front, AO and DO, and a comparison with the FC-22."
+part: ks0040
+verified: 2026-12-26
+notParts: [supply, ground, capacitor, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ks0040" />
+
+The KS0040 is Keyestudio's board for the [MQ-2](part:mq-2), the sensor for flammable gas and smoke. Compared with the FC-22 it is easier to learn on: the trimmer and both LEDs are on the front, so you see at once that the board has power and that it has found gas. Its load is larger too, 1.5 kΩ, and the same gas gives a higher voltage. Keyestudio publishes no schematic of this board. εmul uses the one of the MQ-2 module in the maker's KS4027 kit, whose [resistors](part:resistor) R1 to R3 have the same values.
+
+## Pinout
+
+<Pinout id="ks0040" notes={{
+  VCC: "Supply, 5 V. The order follows the print on the board; the drawing in the maker's wiki swaps VCC and GND.",
+  GND: "Ground. Check the print before you connect power, since that drawing shows it in the first place.",
+  DO: "Digital output: low and led2 lit while AO is over the threshold, otherwise 10 kΩ up to VCC.",
+  AO: "Analog output over 1.5 kΩ and 100 nF: 0.21 V in clean air, 1.58 V in 1000 ppm of propane at 5 V.",
+}} />
+
+## How it works
+
+### The path of the signal
+
+Follow the parts printed on the board. The sensor sits between VCC and AO. R2, marked 152 (1.5 kΩ), joins AO to ground. Gas lowers the sensor's resistance $R_S$, so more of the supply voltage falls on R2:
+
+$$
+V_{AO} = V_{CC} \cdot \frac{1.5\ \text{k}\Omega}{R_S + 1.5\ \text{k}\Omega}
+$$
+
+C2 beside it smooths AO. The FC-22 schematic has its capacitor on DO instead.
+
+AO then goes to the comparator, the chip marked 10393. Its other input is the threshold voltage from the blue trimmer. While AO is higher, the chip connects DO to ground, and current flows through [led2](part:led). While AO is lower, DO is let go, R1 (10 kΩ) pulls it up to VCC and led2 is dark. So a **lit led2 and a low DO are the same message**. The other light, led1, only shows that there is power.
+
+R3, marked 5R1, is 5.1 Ω in series with the heater. The heater of 29 Ω gets 4.25 V of the 5 V and draws 147 mA.
+
+### What a larger load does
+
+Compare 1000 ppm of propane, where $R_S$ is 3.24 kΩ:
+
+$$
+V_{1\,\text{k}\Omega} = 5 \cdot \frac{1}{4.24} \approx 1.18\ \text{V}, \quad V_{1.5\,\text{k}\Omega} = 5 \cdot \frac{1.5}{4.74} \approx 1.58\ \text{V}
+$$
+
+The sensor is the same and the gas is the same. Only the divider differs, so a voltage alone means nothing until you know the board.
+
+## In the simulator
+
+- **Trimmer on the board.** Turn the cross-shaped trimmer with the mouse or set *DO threshold of VCC* in the inspector. The default of 20 % is 1 V at 5 V.
+- **LEDs on the board.** Both are live: led1 shines while there is power, led2 while DO is low.
+- **Gas.** Choose propane, methane, smoke or alcohol and 0 to 10 000 ppm. The MQ-2 datasheet covers 300 to 10 000 ppm.
+- **Taken from the KS4027 module.** How the parts are connected, including that R2 is the load and R3 is in the heater's path. Nobody has published a measurement of the KS0040 itself, so a real board may differ.
+- **Other assumptions.** Both LEDs are drawn red, the chip BA10393F is treated as an LM393, and the warm-up of some seconds is an estimate. Before measuring a real sensor the datasheet asks for at least 48 hours of preheating.
+- **Not modelled.** Air temperature and humidity, mixtures of gases, ageing, and the comparator's offset and delay. Treat the board as a teaching model, not as a safety device.
+
+## Examples
+
+<Example id="ks0040-first" title="First bench: clean air">
+Join a 5 V [DC source](part:dc-source) to VCC and GND, and put a [voltmeter](part:voltmeter) on each output. The concentration is 0, so this is clean air. First look at the board: led1 is lit, there is power; led2 is dark, no gas. The meters agree. AO1 shows 206.5 mV, which is the divider of 34.8 kΩ and 1.5 kΩ, far below the threshold of 1 V. DO1 shows 4.993 V: the comparator has let the pin go and R1 holds it up. The analog output is not zero even in clean air, so a program should compare it with this resting value. Now raise the concentration slowly and watch led2.
+</Example>
+
+<Example id="ks0040-propane" title="Add gas until led2 lights">
+The same circuit twice, now with propane: 300 ppm on U1 and 1000 ppm on U2. Everything else is equal. AO1 has risen to 834 mV, four times the value in clean air, but it is still under 1 V. DO1 stays high and led2 of U1 is dark. On U2 the analog voltage is 1.582 V. That is over the threshold, so DO2 has dropped to 216 mV and led2 is lit. U1 also has gas in its air; its board just does not call it an alarm. Turn the trimmer of U1 down to 15 %, which is 0.75 V, and its led2 lights too, while AO1 does not move.
+</Example>
+
+<Example id="ks0040-and-fc22" title="Two boards, one gas, two answers">
+The KS0040 is above, an [FC-22 with an MQ-2](part:fc22-mq-2) below. Both have the same sensor, the same 1000 ppm of methane and the same threshold of 20 %. AO1 shows 1.035 V and AO2 741 mV. The difference comes from the load: 1.5 kΩ here, 1 kΩ there. The threshold of 1 V happens to lie between them, so the KS0040 reports gas (DO1 at 216 mV, led2 lit) and the FC-22 does not (DO2 at 4.992 V). This is a typical trap when a board is replaced: the program and the trimmer setting do not carry over. To make the FC-22 answer alike, scale its threshold by the two voltages: 20 % becomes about 14 %.
+</Example>
+
+<Example id="ks0040-lcd" title="Smoke indicator with an Arduino Nano">
+Now the readings go to a screen. AO is wired to A0 of an [Arduino Nano](part:arduino-nano), DO to A1, and an [LCD 1602](part:lcd-1602-i2c) shows both. The gas is smoke, 1000 ppm. The second line reads 1.28 V and "DO LOW!", and led2 on the board is lit at the same time: the program and the LED see the same pin. Propane of the same concentration gave 1.58 V, so the sensor is a little weaker for smoke. In a program, test for LOW, not for HIGH, to find gas. The 5 V source feeds the heater, the Nano and the screen; the 5V pin of a Nano on USB would sag. Set the concentration to 0: led2 goes out and the screen changes to about 0.21 V and "DO high".
+</Example>

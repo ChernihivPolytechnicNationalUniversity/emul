@@ -5,6 +5,7 @@ import { ffcBoxes, ffcSize } from "@/schematic/ffc-tail"
 import { instrumentBoxes } from "@/schematic/instrument-case"
 import { membraneBoxes, membraneSize, sheets } from "@/schematic/membrane"
 import { probeBoxes, probeSize } from "@/schematic/sealed-probe"
+import { gasSensorSizes } from "@/schematic/gas-sensor"
 import { icPackageSize } from "@/schematic/ic-package"
 import { jumperPatterns } from "@/schematic/jumper"
 import { rotatedSize } from "@/schematic/part-label"
@@ -27,7 +28,7 @@ const roles = {
   IcPackage: "package", Transformer: "landmark", Crystal: "landmark", Accelerometer: "landmark", Inductor: "landmark",
   ElectrolyticCan: "anchor", PinHeader: "live", TemporaryRibbon: "live", Pin: "live", Joystick: "live", Jumper: "live",
   SolderBridge: "live", ZeroOhmSelector: "live", ZeroOhmLink: "live", PushButton: "live", SlideSwitch: "live",
-  SmdLed: "live", AddressableLed: "live", UsbConnector: "live", DcConnector: "live", UltrasonicTransducer: "live", Trimmer: "live", PushEncoder: "live", DisplayPanel: "live", FfcTail: "live",
+  SmdLed: "live", AddressableLed: "live", UsbConnector: "live", DcConnector: "live", UltrasonicTransducer: "live", GasSensor: "live", Trimmer: "live", PushEncoder: "live", DisplayPanel: "live", FfcTail: "live",
   SealedProbe: "live", Membrane: "live", MembraneKey: "live", InstrumentCase: "live",
   ChipResistor: "minor", ChipCapacitor: "minor", PolarisedCapacitor: "minor", TantalumCapacitor: "minor", ResistorArray: "minor",
   FerriteBead: "minor", Fuse: "minor", EsdSuppressor: "minor", Varistor: "minor", ChipDiode: "minor", Transistor: "minor",
@@ -82,6 +83,7 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
       return box(d,w,USB_TURN[port.side])
     }
     case "UltrasonicTransducer": return { ...box(transducerSizes[p.package],transducerSizes[p.package]),round: true }
+    case "GasSensor": return { ...box(gasSensorSizes[p.package],gasSensorSizes[p.package]),round: true }
     case "Trimmer": {
       const { width,height } = trimmerPackages[p.package]
       return box(width,height)

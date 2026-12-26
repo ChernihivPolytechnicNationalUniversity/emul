@@ -1,0 +1,89 @@
+---
+title: "Gravity MQ-8 gas sensor board"
+description: "Gravity MQ-8 board in εmul: DFRobot's hydrogen board with an analog output and a load trimmer; other gases barely move it."
+part: gravity-mq-8
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-8" />
+
+The Gravity MQ-8 (DFRobot SEN0133) looks for hydrogen, the lightest gas, which leaks from batteries on charge and from fuel cells. The sensor on it is an [MQ-8](part:mq-8) in a metal case. The board's single output, OUT, is a voltage that rises with hydrogen and stays almost still in methane or alcohol. That makes it the clearest board of the series for learning what selectivity is.
+
+## Pinout
+
+<Pinout id="gravity-mq-8" notes={{
+  GND: "Ground, shared by the supply and the reader of OUT.",
+  "5V": "Supply, 5 V. Powers the 29 Ω heater and the sensing layer.",
+  OUT: "Analog output. About 0.7 V in clean air with a 5 kΩ load, above 2 V in 100 ppm of hydrogen.",
+}} />
+
+## How it works
+
+### Hydrogen against the rest
+
+The sensing layer has 29.4 kΩ in clean air. Its resistance $R_S$ divided by that clean air value is the ratio printed on datasheet charts; it starts at 1 and falls with the gas. For 1000 ppm (one part in a thousand) the ratios are:
+
+| Gas, 1000 ppm | Ratio | Resistance |
+| --- | --- | --- |
+| Hydrogen | 0.09 | 2.65 kΩ |
+| Methane | 0.76 | 22.2 kΩ |
+| Alcohol | 0.86 | 25.3 kΩ |
+
+Hydrogen takes away nine tenths of the resistance, the others a quarter or less.
+
+### The straight line on the chart
+
+The chart has logarithmic axes: each step along an axis multiplies by ten. Between two points of such a chart the curve is nearly a straight line, and a straight line there is a power law. A program can therefore find the concentration $C$ from the ratio with one power. Near 200 ppm, between the chart points 100 and 300 ppm:
+
+$$
+C = 100\ \text{ppm} \cdot \left(\frac{R_S}{29.4\ \text{k}\Omega \cdot 0.25}\right)^{-2.02}
+$$
+
+### The board
+
+The layer and the [trimmer](part:potentiometer) form a voltage divider on the supply. The trimmer is used as a variable [resistor](part:resistor) from OUT to [ground](part:ground), the load $R_L$:
+
+$$
+V_{OUT} = 5\ \text{V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+The heater stands next to it, straight across the supply, and takes 172 mA.
+
+## In the simulator
+
+- **Air.** Hydrogen, alcohol or methane up to 10 000 ppm. The sensor itself is specified for 100 to 1000 ppm of hydrogen; the chart goes further, and so does εmul.
+- **Load.** *Load trimmer* from 0 to 10 kΩ, 5 kΩ when you place the board.
+- **Warming.** The sensor needs about five seconds at 5 V. Before that it reads as if there were less gas than there is.
+- **Damage.** Too high a supply burns the heater, at about 6.3 V. The warning *Too hot* comes at 5.5 V.
+- **Missing.** Two gases together, humidity, temperature and ageing.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Chart | Winsen MQ-8 | typical curves |
+| Clean air | from the Winsen sheet | 29.4 kΩ, typical |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+| Warm-up | no figure used | 5 s time constant, estimate |
+
+- **Load.** The trimmer's resistance is not printed anywhere on the board. On real hardware measure it with the power off before you put it into a formula.
+- **Spread.** εmul uses 29.4 kΩ for every MQ-8. Real ones differ, and the formula works only with the clean air value of your own sensor.
+- **Safety.** A mixture of hydrogen and air explodes easily. This model teaches the principle and does not replace a hydrogen detector.
+
+## Examples
+
+<Example id="gravity-mq-8-first" title="First reading: 1000 ppm of hydrogen">
+Connect a 5 V [DC source](part:dc-source) to 5V and GND and a [voltmeter](part:voltmeter) from OUT to GND; nothing else is needed. The air holds 1000 ppm of hydrogen, the upper end of the range this sensor is made for, and the trimmer is at 5 kΩ. The meter shows 3.27 V. In clean air the same board gives 0.73 V, so the gas has raised OUT more than four times. The heater has to warm the sensor first: right after the start the meter shows much less, and that is not a sign of clean air. Next, set *Concentration* to 100 ppm, the lower end of the range. The meter shows 2.02 V, already well away from the clean air level.
+</Example>
+
+<Example id="gravity-mq-8-gases" title="Selective: hydrogen counts, the rest hardly">
+The first circuit three times, with one thing changed: the gas. Each board has 1000 ppm and a load of 5 kΩ; from top to bottom hydrogen, alcohol and methane. The [voltmeter](part:voltmeter)s show 3.27 V, 0.82 V and 0.92 V. Compare with 0.73 V in clean air: alcohol adds 0.09 V, methane 0.19 V, hydrogen 2.54 V. A sensor that reacts to one gas and almost ignores others is selective. On most boards of this series the same test gives three voltages that are much closer together. Still, almost is not never: at 10 000 ppm of methane the meter would read 1.00 V. Next, find out how little hydrogen gives the same 1.00 V. In εmul it is only about 13 ppm, on the part of the curve drawn on below the chart.
+</Example>
+
+<Example id="gravity-mq-8-lcd" title="A small hydrogen meter">
+The sensor is selective, so a program may dare to call the result hydrogen. An [Arduino Nano](part:arduino-nano) powers the board and reads OUT on A0. It finds the sensor's resistance from the load of 5 kΩ, then uses the power formula of this page. The [LCD](part:lcd-1602-i2c) shows the resistance, 5.21 kΩ, and 200 ppm, just what is set in the inspector. The result is so good only because every MQ-8 in εmul has the typical clean air value the program expects. With a real board you would first measure the resistance in clean air and put that number into the program. The formula holds between 100 and 300 ppm. Next, set 1000 ppm: the program prints a smaller number, because the curve is flatter there. A better program needs a second line for that part.
+</Example>

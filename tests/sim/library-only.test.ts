@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { boardDef, boardLayoutOf, type BoardSpec } from "@/schematic/boards/board-def"
 import { printKinds, readLayout, type BoardLayout } from "@/schematic/boards/layout"
 import { layouts } from "@/schematic/boards/layouts"
+import { bareLayouts } from "@/schematic/boards/bare-layouts"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { admitDef, boardSpecOf } from "@/schematic/boards/seal"
 import { CATALOGUE } from "@/schematic/catalogue.gen"
@@ -184,7 +185,7 @@ describe("only the owner approves a part", () => {
 })
 
 describe("a board or a module comes from a registered layout", () => {
-  const registered = new Set<BoardLayout>([...Object.values(layouts),...Object.values(moduleLayouts)])
+  const registered = new Set<BoardLayout>([...Object.values(layouts),...Object.values(moduleLayouts),...Object.values(bareLayouts)])
   const strays = (defs: readonly ComponentDef[]) => defs.filter(def => {
     const layout = boardLayoutOf(def)
     return layout && !registered.has(layout)
@@ -192,7 +193,7 @@ describe("a board or a module comes from a registered layout", () => {
   const nano = getDef("arduino-nano")!
   const make = (layout: BoardLayout = layouts["arduino-nano"], spec: BoardSpec = boardSpecOf(nano)!) => boardDef(layout,spec)
 
-  it("listed in layouts.ts or module-layouts.ts, where its file is checked to be plain data", () => {
+  it("listed in layouts.ts, module-layouts.ts or bare-layouts.ts, where its file is checked to be plain data", () => {
     expect(strays(allDefs())).toEqual([])
     const computed = readLayout({ ...structuredClone(layouts["arduino-nano"]),height: layouts["arduino-nano"].height+0 })
     expect(strays([make(computed)])).toEqual(["arduino-nano"])

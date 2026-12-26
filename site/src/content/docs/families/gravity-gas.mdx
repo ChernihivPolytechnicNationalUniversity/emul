@@ -1,0 +1,11 @@
+---
+title: "Gravity gas sensor board"
+description: "DFRobot's three-pin Gravity MQ boards with one analog output and an adjustable load. Compare eight sensors from the MQ-2 to the MQ-9B."
+family: gravity-gas
+---
+
+import Family from "~/components/Family.astro"
+
+DFRobot's Gravity boards are the simplest here: three pins, one analog output and no comparator. The heater sits straight across the 5 V supply, and a trimmer is itself the load resistor, up to 10 kΩ. Turning it changes how far the output swings, so two boards read alike only with their trimmers set alike. The circuit is the same on all eight boards. Pick one by the gas you want to see: propane, methane, alcohol, carbon monoxide or hydrogen.
+
+<Family id="gravity-gas" />

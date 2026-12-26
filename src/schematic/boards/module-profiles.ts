@@ -13,6 +13,15 @@ const corners = (width: number, height: number, inset: number, size: number) =>
 const around = (width: number, height: number, inset: number, size: number) =>
   corners(width,height,inset,size).map(hole => ({ ...hole,kind: "Plated bore" as const }))
 
+const fc22: ModuleProfile = { corner: 0, openings: corners(32,20,2.35,3) }
+const waveshareGas: ModuleProfile = { corner: 0, openings: around(40,21,2.35,2) }
+const gravityGas: ModuleProfile = { corner: 3, openings: around(36.4,26.6,3.3,3.5) }
+/** The outline of Seeed's v1.4 board file: an ear with a hole on three sides, a round notch opposite each. Turned as the photos show it, an ear at the socket. */
+const groveGas: ModuleProfile = {
+  outline: "M2.72 1.925L9.22 1.925A.3 .3 0 0 1 9.52 2.225A2.419 2.419 0 0 0 14.32 2.225A.3 .3 0 0 1 14.62 1.925L29.72 1.925A.3 .3 0 0 0 30.02 1.625A1.924 1.924 0 0 1 33.82 1.625A.3 .3 0 0 0 34.12 1.925L41.12 1.925A.8 .8 0 0 1 41.92 2.725L41.92 9.225A.3 .3 0 0 1 41.62 9.525A2.419 2.419 0 0 0 41.62 14.325A.3 .3 0 0 1 41.92 14.625L41.92 21.125A.8 .8 0 0 1 41.12 21.925L34.12 21.925A.3 .3 0 0 0 33.82 22.225A1.924 1.924 0 0 1 30.02 22.225A.3 .3 0 0 0 29.72 21.925L14.62 21.925A.3 .3 0 0 1 14.32 21.625A2.419 2.419 0 0 0 9.52 21.625A.3 .3 0 0 1 9.22 21.925L2.72 21.925A.8 .8 0 0 1 1.92 21.125L1.92 14.025A.2 .2 0 0 0 1.72 13.825A1.91 1.91 0 0 1 1.72 10.025A.2 .2 0 0 0 1.92 9.825L1.92 2.725A.8 .8 0 0 1 2.72 1.925Z",
+  openings: [[1.92,11.925],[31.92,1.925],[31.92,21.925]].map(([x,y]) => cut("Unplated bore",x,y,2.2)),
+}
+
 const ear = { width: 8, height: 8.625, crown: 1.53, radius: 6 }
 
 function earedOutline(width: number, height: number) {
@@ -36,11 +45,16 @@ const matrixHoles = [
 ].map(([x,y]) => cut("Unplated bore",x,y,2.8))
 
 export const moduleProfiles: Record<string, ModuleProfile> = {
+  "fc22-mq-2": fc22, "fc22-mq-3": fc22, "fc22-mq-9": fc22, "fc22-mq135": fc22,
+  "waveshare-mq-2": waveshareGas, "waveshare-mq-3": waveshareGas, "waveshare-mq-5": waveshareGas, "waveshare-mq-7": waveshareGas, "waveshare-mq135": waveshareGas,
+  "gravity-mq-2": gravityGas, "gravity-mq-3b": gravityGas, "gravity-mq-4": gravityGas, "gravity-mq-5": gravityGas, "gravity-mq-6": gravityGas, "gravity-mq-7b": gravityGas, "gravity-mq-8": gravityGas, "gravity-mq-9b": gravityGas,
+  "grove-mq-2": groveGas, "grove-mq-3": groveGas, "grove-mq-5": groveGas, "grove-mq-9b": groveGas,
   "hc-sr04": { corner: .5, openings: corners(45,20,1.35,1.55) },
   "hc-sr04p": { corner: .5, openings: corners(45,20,1.35,1.55) },
   "jsn-sr04t": { corner: .5, openings: [...corners(42,29,2.55,2.6),...[15.75,26.25].map(x => cut("Plated bore",x,14.3,1.47))] },
   "keypad-4x4": { outline: membraneOutline(sheets["27899"].width,sheets["27899"].height,keypadTail), openings: [] },
   "logic-analyser-8ch": { outline: instrumentOutline(54.7,27.4), openings: [] },
+  "ks0040": { outline: "M0 2.5L33.086 2.5A10 10 0 1 1 33.086 17.5L0 17.5Z", openings: [cut("Unplated bore",11.1,10,3)] },
   "ky-040": { corner: 0, openings: [4.35,21.1].map(x => cut("Plated bore",x,16.55,3.2)) },
   "lcd-1602": { corner: 0, openings: around(80,37.6,2.5,2.5) },
   "lcd-1602-i2c": { corner: 0, openings: around(86,36,2.5,2.5) },

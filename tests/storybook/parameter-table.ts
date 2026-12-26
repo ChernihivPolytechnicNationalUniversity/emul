@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import ts from "typescript"
 import { layouts } from "../../src/schematic/boards/layouts"
 import { placementFields, printFields, readLayout, upright } from "../../src/schematic/boards/layout"
+import { bareLayouts } from "../../src/schematic/boards/bare-layouts"
 import { moduleLayouts } from "../../src/schematic/boards/module-layouts"
 import { cornerOf, ringOf, workingProfile } from "../../src/schematic/boards/profile"
 import { isMounted } from "../../src/schematic/mounted-part"
@@ -33,7 +34,7 @@ export function componentProps(parts: readonly string[]) {
 }
 
 type Placed = { kind: string } & Record<string, unknown>
-const boards = Object.entries({ ...layouts, ...moduleLayouts })
+const boards = Object.entries({ ...layouts, ...moduleLayouts, ...bareLayouts })
 
 export type BoardValue = { board: string; field: string; value: unknown }
 

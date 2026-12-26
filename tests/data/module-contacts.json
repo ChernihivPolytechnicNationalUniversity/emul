@@ -102,5 +102,93 @@
   "jsn-sr04t": {
     "size": [17, 23],
     "pins": [["VCC",7,21,"bottom"],["TRIG",8,21,"bottom"],["ECHO",9,21,"bottom"],["GND",10,21,"bottom"]]
+  },
+  "fc22-mq-2": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
+  },
+  "fc22-mq-3": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
+  },
+  "fc22-mq-9": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
+  },
+  "fc22-mq135": {
+    "size": [12, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
+  },
+  "waveshare-mq-2": {
+    "size": [14, 7],
+    "pins": [["DOUT",14,2,"right"],["AOUT",14,3,"right"],["GND",14,4,"right"],["VCC",14,5,"right"]]
+  },
+  "waveshare-mq-3": {
+    "size": [14, 7],
+    "pins": [["DOUT",14,2,"right"],["AOUT",14,3,"right"],["GND",14,4,"right"],["VCC",14,5,"right"]]
+  },
+  "waveshare-mq-5": {
+    "size": [14, 7],
+    "pins": [["DOUT",14,2,"right"],["AOUT",14,3,"right"],["GND",14,4,"right"],["VCC",14,5,"right"]]
+  },
+  "waveshare-mq-7": {
+    "size": [14, 7],
+    "pins": [["DOUT",14,2,"right"],["AOUT",14,3,"right"],["GND",14,4,"right"],["VCC",14,5,"right"]]
+  },
+  "waveshare-mq135": {
+    "size": [14, 7],
+    "pins": [["DOUT",14,2,"right"],["AOUT",14,3,"right"],["GND",14,4,"right"],["VCC",14,5,"right"]]
+  },
+  "gravity-mq-2": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-3b": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-4": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-5": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-6": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-7b": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-8": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "gravity-mq-9b": {
+    "size": [12, 10],
+    "pins": [["GND",12,4,"right"],["5V",12,5,"right"],["OUT",12,6,"right"]]
+  },
+  "grove-mq-2": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "grove-mq-3": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "grove-mq-5": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "grove-mq-9b": {
+    "size": [14, 9],
+    "pins": [["SIG",0,3,"left"],["NC",0,4,"left"],["VCC",0,5,"left"],["GND",0,6,"left"]]
+  },
+  "ks0040": {
+    "size": [17, 7],
+    "pins": [["VCC",0,2,"left"],["GND",0,3,"left"],["DO",0,4,"left"],["AO",0,5,"left"]]
   }
 }

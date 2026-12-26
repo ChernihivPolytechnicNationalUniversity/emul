@@ -112,6 +112,7 @@
     --wire-blue: oklch(0.55 0.185 255);
     --button-cap-blue: oklch(0.55 0.185 255);
     --button-cap-ivory: oklch(0.95 0.025 95);
+    --sensor-red: oklch(0.62 0.17 36);
     --button-ink-dark: oklch(0.145 0 0);
     --button-ink-light: oklch(0.985 0 0);
     --wire-violet: oklch(0.52 0.215 300);

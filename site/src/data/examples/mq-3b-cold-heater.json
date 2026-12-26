@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "arduino-nano",
+  "dc-source",
+  "lcd-1602-i2c",
+  "mq-3b",
+  "resistor"
+ ]
+}

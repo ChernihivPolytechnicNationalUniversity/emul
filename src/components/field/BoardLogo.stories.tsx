@@ -26,6 +26,10 @@ const logoNames: Record<LogoChoice, string> = {
   ping: "PING)))",
   jsn: "JSN",
   adafruit: "Adafruit",
+  waveCloud: "Waveshare cloud",
+  dfrobotHead: "DFRobot",
+  dfrobotGas: "DFRobot gas",
+  turnArrow: "Turn clockwise",
 }
 
 const meta = preview.meta({

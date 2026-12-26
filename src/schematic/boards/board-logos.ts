@@ -1,6 +1,6 @@
 import { Artwork } from "@/schematic/pcb-art"
 import { ST_LOGO_ASPECT, stLogo } from "@/schematic/st-logo"
-import { ADAFRUIT_MARK, CENTRE_POSITIVE, crossedBin, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, JSN_MARK, NETDUINO, NUCLEO_LOGO, PARALLAX_MARK, PING_MARK, RCWL_MARK, REGISTERED, ST_CLOSED, ST_ROUNDED, wMark } from "./logo-shapes"
+import { ADAFRUIT_MARK, CENTRE_POSITIVE, crossedBin, DFROBOT_GAS, DFROBOT_HEAD, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, JSN_MARK, NETDUINO, NUCLEO_LOGO, PARALLAX_MARK, PING_MARK, RCWL_MARK, REGISTERED, ST_CLOSED, ST_ROUNDED, TURN_ARROW, WAVE_CLOUD, wMark } from "./logo-shapes"
 
 function vector(draw: (art: Artwork) => void) {
   const art = new Artwork({ originX: 0, originY: 0, cellsPerMm: 1 })
@@ -27,6 +27,10 @@ export const boardLogos = {
   stRounded:{ path:ST_ROUNDED, height:6.13 },
   stClosed:{ path:ST_CLOSED, height:5.57 },
   wave:{ path:wave, height:9.32 },
+  waveCloud:{ path:WAVE_CLOUD, height:4.69 },
+  dfrobotHead:{ path:DFROBOT_HEAD, height:4.81 },
+  dfrobotGas:{ path:DFROBOT_GAS, height:4.53 },
+  turnArrow:{ path:TURN_ARROW, height:2.76 },
   registered:{ path:REGISTERED, height:2.37 },
   netduino:{ path:NETDUINO, height:9.09 },
   centrePositive:{ path:CENTRE_POSITIVE, height:1.58 },

@@ -393,6 +393,15 @@ export const UltrasonicIcon = make(
   </>,
 )
 
+export const GasSensorIcon = make(
+  "GasSensorIcon",
+  <>
+    <circle cx={12} cy={12} r={9} />
+    <circle cx={12} cy={12} r={5} />
+    <path d="M9 9l6 6M15 9l-6 6M2 9v6M22 9v6" />
+  </>,
+)
+
 export const CharacterLcdIcon = make(
   "CharacterLcdIcon",
   <>

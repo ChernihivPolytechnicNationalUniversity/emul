@@ -376,6 +376,15 @@ export const guides: Record<string, Guide> = {
     },
     controls: { Package: ["Package", "Angle (°)"], Label: label, View: view },
   },
+  GasSensor: {
+    purpose: "Place an MQ gas sensor by the case it is sold in.",
+    rules: {
+      Cases: "Match the case to a photo of the sensor. One model can come in metal or in plastic, so the case does not tell the gas.",
+      Label: "Name the model with the label. The drawing does not show the gas or the heater.",
+      Orientation: "The case is round. The mesh, the four vents or the tab show its angle.",
+    },
+    controls: { Package: ["Package", "Plastic", "Angle (°)"], Label: label, View: view },
+  },
   FfcTail: {
     purpose: "Place the flat cable of a display with its forty contacts on the field grid.",
     rules: {

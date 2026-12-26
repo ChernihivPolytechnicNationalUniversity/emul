@@ -1,0 +1,77 @@
+---
+title: "KS0040 气体传感器模块"
+description: "εmul 中带 MQ-2 的 Keyestudio KS0040 模块：1.5 kΩ 负载、正面的微调电位器和 LED、AO 与 DO，以及与 FC-22 的比较。"
+part: ks0040
+verified: 2026-12-26
+notParts: [supply, ground, capacitor, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="ks0040" />
+
+KS0040 是 Keyestudio 为可燃气体和烟雾传感器 [MQ-2](part:mq-2) 做的模块。与 FC-22 相比，用它学习更容易：微调[电位器](part:potentiometer)和两个 LED 都在正面，有没有电、有没有发现气体，一眼就能看到。它的负载也更大，为 1.5 kΩ，同样的气体给出更高的电压。Keyestudio 没有公布这块板的原理图。εmul 采用同一厂家 KS4027 套件中 MQ-2 模块的原理图，两者的 R1 至 R3 [电阻](part:resistor)的阻值相同。
+
+## 引脚
+
+<Pinout id="ks0040" notes={{
+  VCC: "电源，5 V。顺序以板上印字为准；厂家 wiki 的图把 VCC 和 GND 画反了。",
+  GND: "地。通电前先核对板上印字，因为那张图把它画在第一位。",
+  DO: "数字输出：AO 高于阈值时为低且 led2 点亮，否则经 10 kΩ 上拉到 VCC。",
+  AO: "1.5 kΩ 和 100 nF 上的模拟输出：5 V 时洁净空气 0.21 V，1000 ppm 丙烷 1.58 V。",
+}} />
+
+## 工作原理
+
+### 信号的路径
+
+可以对着板上的印字看。传感器接在 VCC 与 AO 之间。标着 152（1.5 kΩ）的 R2 把 AO 接到地。气体降低传感器电阻 $R_S$，R2 上分到的电压就更多：
+
+$$
+V_{AO} = V_{CC} \cdot \frac{1.5\ \text{k}\Omega}{R_S + 1.5\ \text{k}\Omega}
+$$
+
+旁边的 C2 使 AO 平滑。FC-22 原理图中的电容则在 DO 上。
+
+接着 AO 进入比较器，即标着 10393 的芯片。它的另一个输入是蓝色微调电位器给出的阈值电压。AO 较高时，芯片把 DO 接到地，电流流过 [led2](part:led)。AO 较低时，DO 被松开，R1（10 kΩ）把它拉到 VCC，led2 熄灭。所以 **led2 点亮和 DO 为低是同一个消息**。另一个灯 led1 只表示有电。
+
+标着 5R1 的 R3 是 5.1 Ω，与加热器串联。29 Ω 的加热器从 5 V 中得到 4.25 V，电流 147 mA。
+
+### 负载更大会怎样
+
+比较 1000 ppm 丙烷，此时 $R_S$ 为 3.24 kΩ：
+
+$$
+V_{1\,\text{k}\Omega} = 5 \cdot \frac{1}{4.24} \approx 1.18\ \text{V}, \quad V_{1.5\,\text{k}\Omega} = 5 \cdot \frac{1.5}{4.74} \approx 1.58\ \text{V}
+$$
+
+传感器相同，气体也相同，不同的只有分压器。所以不知道是哪块板，单独一个电压没有意义。
+
+## 在仿真器中
+
+- **板上的电位器。** 用鼠标转动十字形的电位器，或在检查器中设定 *DO threshold of VCC*。默认 20 %，5 V 时为 1 V。
+- **板上的 LED。** 两个都会真的亮：有电时 led1 亮，DO 为低时 led2 亮。
+- **气体。** 可选丙烷、甲烷、烟雾或酒精，0 至 10 000 ppm。MQ-2 数据手册覆盖 300 至 10 000 ppm。
+- **取自 KS4027 模块的部分。** 元件之间的连接，包括 R2 是负载、R3 在加热回路中。没有人公布过对 KS0040 本身的测量，真实的板子可能不同。
+- **其他假设。** 两个 LED 都画成红色，芯片 BA10393F 按 LM393 处理，预热时间是估计值。数据手册要求真实传感器至少预热 48 小时后再测量。
+- **未建模。** 空气的温度和湿度、混合气体、老化，以及比较器的失调和延迟。请把它当作教学模型，不要当作安全设备。
+
+## 示例
+
+<Example id="ks0040-first" title="第一个电路：洁净空气">
+把 5 V [直流电源](part:dc-source)接到 VCC 和 GND，每个输出接一只[电压表](part:voltmeter)。浓度为 0，即洁净空气。先看板子：led1 亮，有电；led2 灭，没有气体。两只表也这样说。AO1 显示 206.5 mV，这是 34.8 kΩ 与 1.5 kΩ 的分压，远低于 1 V 的阈值。DO1 显示 4.993 V：比较器松开了引脚，R1 把它拉高。即使在洁净空气中模拟输出也不为零，所以程序应当与这个静止值比较。现在慢慢提高浓度，观察 led2。
+</Example>
+
+<Example id="ks0040-propane" title="增加气体，直到 led2 点亮">
+同一电路做两份，现在有了丙烷：U1 为 300 ppm，U2 为 1000 ppm，其他都一样。AO1 升到 834 mV，是洁净空气的四倍，但仍低于 1 V。DO1 保持高电平，U1 的 led2 不亮。U2 的模拟电压是 1.582 V，超过了阈值，所以 DO2 降到 216 mV，led2 点亮。U1 周围其实也有气体，只是它的板子还不认为要报警。把 U1 的电位器调低到 15 %，即 0.75 V，它的 led2 也会亮，而 AO1 不动。
+</Example>
+
+<Example id="ks0040-and-fc22" title="两块板，一种气体，两个答案">
+上面是 KS0040，下面是[装有 MQ-2 的 FC-22](part:fc22-mq-2)。两者的传感器相同，都在 1000 ppm 甲烷中，阈值都是 20 %。AO1 显示 1.035 V，AO2 显示 741 mV。差别来自负载：这里是 1.5 kΩ，那里是 1 kΩ。1 V 的阈值恰好在两者之间，所以 KS0040 报告有气体（DO1 为 216 mV，led2 点亮），FC-22 却没有（DO2 为 4.992 V）。更换模块时常会遇到这个陷阱：程序和电位器的设定不能照搬。要让 FC-22 给出同样的回答，就按两个电压的比例缩小它的阈值：20 % 变为约 14 %。
+</Example>
+
+<Example id="ks0040-lcd" title="用 Arduino Nano 显示烟雾">
+现在读数送到屏幕上。AO 接 [Arduino Nano](part:arduino-nano) 的 A0，DO 接 A1，[LCD 1602](part:lcd-1602-i2c) 显示两者。气体是 1000 ppm 烟雾。第二行为 1.28 V 和“DO LOW!”，同时板上的 led2 点亮：程序和 LED 看的是同一个引脚。同样浓度的丙烷是 1.58 V，可见传感器对烟雾稍弱。在程序里要判断 LOW 而不是 HIGH，才表示发现气体。5 V 电源供给加热器、Nano 和屏幕；若用 USB，Nano 的 5V 引脚会被拉低。把浓度设为 0：led2 熄灭，屏幕变成约 0.21 V 和“DO high”。
+</Example>

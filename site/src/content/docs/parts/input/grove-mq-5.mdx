@@ -1,0 +1,105 @@
+---
+title: "Grove MQ-5 gas sensor board"
+description: "Grove MQ-5 board in εmul: a propane and methane sensor, the current its heater takes from 5 V, and the analog output over a trimmer."
+part: grove-mq-5
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="grove-mq-5" />
+
+The Grove MQ-5 board by Seeed Studio carries an [MQ-5 gas sensor](part:mq-5) for propane and methane, the fuels of gas cookers and heaters. It has one analog output and a trimmer. Among the four Grove gas boards in εmul this one takes the most current, because its sensor has the strongest heater. The first two examples therefore put an [ammeter](part:ammeter) beside the [voltmeter](part:voltmeter): one shows what the heater needs, the other what the gas does.
+
+## Pinout
+
+<Pinout id="grove-mq-5" notes={{
+  SIG: "Analog output, the voltage on the trimmer. 0.67 V in clean air, 2.42 V in 1000 ppm of methane with 5 kΩ.",
+  NC: "Not connected. The Grove cable has a wire here, but the board does not use it.",
+  VCC: "Supply, 4.9 to 5.1 V. A converter on the board makes the sensor's 5 V from it.",
+  GND: "Ground. Join it to the ground of the board that reads SIG.",
+}} />
+
+## How it works
+
+### Two circuits in one sensor
+
+An MQ-5 has two separate parts. The **heater** is a wire that must stay hot all the time. The **element** is a layer of tin oxide on top, whose resistance falls in fuel gas. Mixing the two up is a common source of confusion: the large current goes into the heater and has nothing to do with the gas, and the useful signal comes from the element, where the current is tiny.
+
+The heater has 26 Ω in εmul and stands straight across the internal 5 V:
+
+$$
+I_{\text{heater}} = \frac{5\ \text{V}}{26\ \Omega} \approx 192\ \text{mA}
+$$
+
+That is about five times what one pin of an [ATmega328P](part:atmega328p) may deliver at most, so the board must be fed from the 5 V supply and never from a digital pin.
+
+### The signal
+
+The element stands in series with the trimmer R1, and SIG is the voltage on R1:
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{R_1}{R_S + R_1}
+$$
+
+With R1 at 5 kΩ:
+
+| Gas | Element | SIG |
+| --- | --- | --- |
+| Clean air | 32.4 kΩ | 0.67 V |
+| Methane, 1000 ppm | 5.35 kΩ | 2.42 V |
+| Propane, 1000 ppm | 3.40 kΩ | 2.98 V |
+| Methane, 5000 ppm | 2.04 kΩ | 3.55 V |
+
+### Converter
+
+An ETA1036 makes the internal 5 V. Seeed names 4.9 to 5.1 V for VCC. The converter loses a part of the power, so the supply gives a little more current than the sensor takes.
+
+## In the simulator
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | propane, methane, alcohol | Chooses the curve |
+| Concentration | 0–10000 ppm | 0 is clean air |
+| Load trimmer | up to 10 kΩ, default 5 kΩ | Sets R1 |
+
+- **Heater.** The current is a real load on your supply. If VCC sags in the simulation, the heater is the likely reason. The heater resistance in εmul is chosen so that the power stays within the datasheet.
+- **Current is constant.** εmul keeps the resistance of the heater the same when it is cold and when it is hot. A real heater wire changes a little.
+- **Assumptions.** The converter's efficiency, 90 %, its current limit and the warm-up time of the sensor.
+- **Curves.** From the MQ-5 manual by Winsen, 300 to 10000 ppm.
+- **Not modelled.** Air temperature and humidity, gas mixtures, ageing. The Grove socket is drawn as four pins.
+
+Use the board to learn how a gas sensor behaves. It is no substitute for a certified gas detector in a kitchen.
+
+## Examples
+
+<Example id="grove-mq-5-clean-air" title="First reading: what the board takes in clean air">
+A [DC source](part:dc-source) of 5 V feeds the board through an ammeter, and a voltmeter shows SIG. The concentration is 0 and the trimmer is at 5 kΩ. The voltmeter reads 0.67 V, the output in clean air:
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{5\ \text{k}\Omega}{32.4\ \text{k}\Omega + 5\ \text{k}\Omega} \approx 0.67\ \text{V}
+$$
+
+The ammeter reads 219 mA, although there is no gas at all. The heater takes 192 mA of the internal rail, and the converter, which εmul gives an efficiency of 90 %, needs a little more at its input. The heater works from the first moment, while SIG climbs slowly from near zero. Run the simulation again and watch both meters: one jumps, the other creeps.
+</Example>
+
+<Example id="grove-mq-5-methane" title="The same circuit in methane">
+The only change is the air: 1000 ppm of methane. The voltmeter goes from 0.67 V to 2.42 V. The ammeter reads 219 mA, the same as before.
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{5\ \text{k}\Omega}{5.35\ \text{k}\Omega + 5\ \text{k}\Omega} \approx 2.42\ \text{V}
+$$
+
+This shows the two circuits inside the sensor. The gas changes only the element, and through the element flows less than 0.5 mA. The heater does not notice the gas. So the supply current cannot tell you whether there is gas, but it can tell you whether the sensor is alive: if a board reads zero volts and takes almost no current, look for a loose supply wire or a burnt heater. Try propane at the same concentration: 2.98 V, and the current stays.
+</Example>
+
+<Example id="grove-mq-5-lcd" title="A strong leak on a screen">
+Now the board works with a microcontroller. An [Arduino Nano](part:arduino-nano) on USB feeds it from the 5V pin, reads SIG on A0 and prints volts and the raw number on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c). The methane is at 5000 ppm, 0.5 % of the air, and the trimmer is still at 5 kΩ.
+
+The screen shows 4.04 V and ADC 827, where the formula gives 3.55 V. The sketch assumes a reference of 5 V, but the 5V pin has sagged to about 4.4 V. The heater of this board, the hungriest of the four, is a part of the reason: its current flows through the cable and the Nano.
+
+Compare with the second example: five times the methane, but 3.55 V against 2.42 V. Set 10000 ppm and you get 3.91 V. Let the program compare SIG with clean air and raise an alarm early, long before the curve goes flat.
+</Example>

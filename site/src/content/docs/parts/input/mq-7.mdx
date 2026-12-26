@@ -1,0 +1,85 @@
+---
+title: "MQ-7 gas sensor"
+description: "MQ-7 in εmul: a heated carbon monoxide sensor, its 1.5 V measuring phase and 5 V cleaning phase, the load resistor and reading ppm with an Arduino Nano."
+part: mq-7
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-7" />
+
+The MQ-7 is a sensor for carbon monoxide (CO), a gas without colour or smell. Inside is a small piece of tin dioxide with a heater. The more CO there is in the air, the better the heated material conducts. So the sensor is a resistor that depends on gas, and your circuit has to turn that resistance into a voltage. The concentration is counted in ppm, parts per million: 100 ppm is 100 litres of gas in a million litres of air. The datasheet gives a range of 10 to 500 ppm.
+
+## Pinout
+
+<Pinout id="mq-7" notes={{
+  A1: "One end of the sensing element. Connect it to the 5 V loop supply. A2 is the same point.",
+  H1: "Heater, one end: 1.5 V while CO is measured, 5 V while the element is cleaned.",
+  A2: "Joined to A1 inside. Leave it open, or use it as a second wire to the same point.",
+  B2: "Joined to B1 inside.",
+  H2: "Heater, the other end. Goes to ground. The heater has no polarity.",
+  B1: "The other end of the sensing element. The load resistor and the output are here.",
+}} />
+
+## How it works
+
+### A divider
+
+In clean air the element has a high resistance, and CO lowers it. A [resistor](part:resistor) from B1 to [ground](part:ground), the load $R_L$, makes a voltage divider with the element $R_S$. The output is the voltage on the load:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+$V_C$ is the loop voltage, 5 V in the datasheet's test and never above 10 V. More gas means a lower $R_S$ and a higher output.
+
+### Two heater voltages
+
+The heater is a separate circuit between H1 and H2. The MQ-7 measures CO in a cool phase and cleans itself in a hot one. One cycle in the datasheet is 60 s at 5 V, which drives off the gases that settled on the element, and then 90 s at 1.5 V, when CO is read. A sensor held at 5 V all the time is not used as its datasheet describes.
+
+### From resistance to ppm
+
+The datasheet's chart shows $R_S$ divided by $R_0$, the resistance in clean air. Both axes are logarithmic, so the curve is nearly a straight line.
+
+| CO | Rs / R0 | Rs in εmul | Output, 4.7 kΩ at 5 V |
+| --- | --- | --- | --- |
+| clean air | 1 | 29.9 kΩ | 0.68 V |
+| 10 ppm | 0.25 | 7.5 kΩ | 1.93 V |
+| 100 ppm | 0.065 | 1.94 kΩ | 3.54 V |
+| 400 ppm | 0.031 | 927 Ω | 4.18 V |
+
+The step from 0 to 10 ppm moves the output more than the step from 100 to 400 ppm. The sensor also reacts to other gases: the chart has a line for methane and a weak one for hydrogen.
+
+## In the simulator
+
+- **Gas.** Select the sensor and set *Gas* and *Concentration* in the inspector, also while running. It offers carbon monoxide, methane and hydrogen, one at a time. The inspector shows the state, the heater voltage and the resistance.
+- **Heater.** It is a 29 Ω resistor: 52 mA at 1.5 V and 172 mA at 5 V. The element warms with a time constant of 5 s. A cold element has up to 100 times the resistance. These two figures are estimates, not datasheet values.
+- **Response.** The resistance follows the gas with a time constant of 2.5 s when gas arrives and 7 s when it leaves.
+- **Phases.** εmul uses one and the same chart at 1.5 V and at 5 V. With CO selected and more than 3 V on the heater, the inspector warns that the reading is only approximate.
+- **Limits.** The heater burns out at 1.35 W, about 6.3 V. More than 10 V across the element breaks it.
+- **Not modelled.** Air temperature and humidity, gas mixtures, ageing, and the 48 hours of preheating that the datasheet asks for. The clean-air resistance is a typical value; a real sensor needs its own calibration.
+
+εmul draws the metal case with a tall mesh; the MQ-7 is also sold in red plastic. This is a model for learning. Do not build a CO alarm that protects people on it. The [MQ-7B](part:mq-7b) has the same chart and heater, and allows a higher loop voltage.
+
+## Examples
+
+<Example id="mq-7-first-reading" title="The first reading: 150 ppm of CO">
+The smallest circuit that works. It has two [DC sources](part:dc-source), because the sensor has two circuits. G1 gives the heater its 1.5 V on H1. G2 gives 5 V to A1; the current goes through the element, out at B1 and through R1, 4.7 kΩ, to ground. A [voltmeter](part:voltmeter) shows the voltage on R1. The gas is carbon monoxide, 150 ppm, and the meter reads 3.751 V. The datasheet promises 2.5 to 4.3 V at this concentration and load. Start the circuit and watch: the reading climbs for some seconds while the heater warms the element. Then set the concentration to 0. The output falls to 0.68 V, the level of clean air.
+</Example>
+
+<Example id="mq-7-heater-phase" title="The same circuit with 5 V on the heater">
+Two changes: G1 is now 5 V, as in the cleaning phase, and an [ammeter](part:ammeter) stands in the heater wire. It reads 172.295 mA. At 1.5 V the same heater takes only 52 mA. The power grows with the square of the voltage, from 0.08 W to 0.86 W, which is why the element gets so much hotter.
+
+$$
+I = \frac{5\ \text{V}}{29\ \Omega} \approx 172\ \text{mA}
+$$
+
+The voltmeter still reads 3.751 V, and here you must be careful. εmul keeps one chart for both phases, so the number does not move. A real MQ-7 is specified for CO only at 1.5 V. Select the sensor and the inspector says so. Also note the current: a microcontroller pin cannot feed this heater.
+</Example>
+
+<Example id="mq-7-lcd-ppm" title="CO in ppm on a screen">
+The divider of the first lesson, read by an [Arduino Nano](part:arduino-nano). The output goes to the analog input A0, G1 supplies 5 V to the Nano, the element and the [LCD](part:lcd-1602-i2c), and G2 keeps the heater at 1.5 V. The gas is now 50 ppm of CO. The screen shows 3.08 V and 50 ppm. The program does the lesson backwards: from the ADC number it finds $R_S$, divides it by 29.9 kΩ and looks up the ppm on the line between two chart points, 10 and 100 ppm. The ADC compares A0 with the same 5 V that feeds the divider, so a small error of the supply cancels out. Try 20 ppm, then 300 ppm: beyond 100 ppm the chart bends, the program does not know it, and for 300 ppm it shows only about 270.
+</Example>

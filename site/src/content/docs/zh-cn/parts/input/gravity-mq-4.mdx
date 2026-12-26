@@ -1,0 +1,85 @@
+---
+title: "Gravity MQ-4 气体传感器模块"
+description: "εmul 中的 Gravity MQ-4 模块：DFRobot 的甲烷传感器板，带模拟输出和负载微调，采用 Hanwei MQ-4 平缓的曲线。"
+part: gravity-mq-4
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-4" />
+
+Gravity MQ-4（DFRobot SEN0129）是测甲烷的小板，甲烷是天然气的主要成分。板上是金属外壳的 [MQ-4](part:mq-4)，OUT 的电压随气体升高。在这一系列的可燃气体板中，它变化最平缓：甲烷增加到五倍，传感器的电阻还降不到一半。正因为如此，它很适合用来学习怎样从电压倒推电阻。
+
+## 引脚
+
+<Pinout id="gravity-mq-4" notes={{
+  GND: "电源和输出的地。",
+  "5V": "电源，5 V。31 Ω 加热器从中取 161 mA。",
+  OUT: "模拟输出，负载 5 kΩ 时洁净空气中约 0.5 V，有气体时更高。",
+}} />
+
+## 工作原理
+
+### 敏感元件
+
+从内部加热的氧化锡层碰到甲烷时电阻下降。洁净空气中 εmul 取 48.8 kΩ，是八块 Gravity 板中最高的，所以 OUT 的起点很低。1000 ppm 甲烷（千分之一）时为 11.1 kΩ，5000 ppm 时为 6.3 kΩ。
+
+液化石油气（LPG，瓶装的丙烷和丁烷混合物）和氢气也起作用，但较弱：1000 ppm 时电阻分别为 16.6 kΩ 和 32.2 kΩ。正是这个次序使它成为甲烷传感器。对比一下 [MQ-5](part:mq-5)：它对丙烷的反应比对甲烷强。
+
+### 分压器，以及倒推
+
+OUT 与[地](part:ground)之间是 10 kΩ [微调电位器](part:potentiometer)，当作可变[电阻](part:resistor)使用，这就是负载 $R_L$。传感器电阻 $R_S$ 从 5V 接到 OUT，中间的电压为
+
+$$
+V_{OUT} = 5\ \text{V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+程序知道 $R_L$，又测出 OUT，就可以把公式倒过来求传感器的电阻：
+
+$$
+R_S = R_L \cdot \left(\frac{5\ \text{V}}{V_{OUT}} - 1\right)
+$$
+
+数据手册的曲线讲的正是这个电阻。有了它，就能从图上大致查出浓度。
+
+### 加热器
+
+加热器为 31 Ω，直接接在 5 V 电源上：161 mA，0.81 W。这个电流与气体无关。
+
+## 在仿真器中
+
+- **空气。** 在 *Gas* 中选甲烷、LPG 或氢气，*Concentration* 最高 10 000 ppm。
+- **负载。** *Load trimmer* 为 0 至 10 kΩ，新放的板子是 5 kΩ。这只传感器电阻高，用 10 kΩ 能更充分地利用电压范围。
+- **状态。** 5 V 下 *Warming up* 约持续五秒，这段时间 OUT 低于最终值。
+- **极限。** 高于 5.5 V 时状态为 *Too hot*，约 6.5 V 时加热器损坏。
+- **模型中没有。** 混合气体、湿度、温度、老化和新传感器的长时间预热。
+
+### 模型与数据手册
+
+| 项目 | 来源 | εmul |
+| --- | --- | --- |
+| 板上电路 | DFRobot，MQ-X Sensor V2 | 相同 |
+| 曲线 | Hanwei MQ-4，200 ppm 起 | 典型曲线 |
+| 洁净空气 | 由 Hanwei 手册得出 | 48.8 kΩ，典型值 |
+| 加热器 | Hanwei MQ-4 | 31 Ω，恒定 |
+
+- **哪家的数据。** 数字取自 Hanwei 的 MQ-4。εmul 中的 [MQ-4B](part:mq-4b) 依据另一家的手册，曲线更陡，所以两者读数不同。
+- **200 ppm 以下。** 曲线图从这里开始。εmul 把线向下延长，直到与洁净空气的数值相接。
+- **估计。** 预热时间和冷传感器的行为是估计的。真实的板子需要标定，不能因为有了这个仿真就把它当作燃气报警器来信赖。
+
+## 示例
+
+<Example id="gravity-mq-4-clean-air" title="从洁净空气开始">
+最简单的电路：5 V [直流电源](part:dc-source)、小板，以及从 OUT 接到地的[电压表](part:voltmeter)。*Concentration* 为 0，也就是洁净空气。微调在 5 kΩ 时电压表显示 0.46 V。这是小板的零点，但它不是 0 V：传感器的 48.8 kΩ 仍让一点电流流过负载。在拿气体靠近之前先记下这个电压，高出它的部分才是气体造成的。如果小板显示几乎 0 V，说明它还是冷的，或者没有通电。接着把 *Concentration* 升到 1000 ppm 甲烷，看电压表在几秒内升到 1.55 V。
+</Example>
+
+<Example id="gravity-mq-4-gases" title="三种气体，各 1000 ppm">
+三份相同的电路共用一个电源，微调都在 5 kΩ，浓度都是 1000 ppm。不同的只有气体：上面甲烷，中间 LPG，下面氢气。三只[电压表](part:voltmeter)显示 1.55 V、1.15 V 和 0.67 V。甲烷对传感器影响最大，氢气比洁净空气的 0.46 V 高不了多少，所以它作为甲烷传感器出售。但请看中间的电压表：LPG 给出的电压，较少的甲烷也能给出，小板分不清是哪一种。接着把第一块板的甲烷调低，直到它也显示 1.15 V，大约 330 ppm 就够了。
+</Example>
+
+<Example id="gravity-mq-4-lcd" title="让程序算出电阻">
+现在由 [Arduino Nano](part:arduino-nano) 来计算。小板处在 5000 ppm 甲烷中，由 Nano 供电；OUT 接 A0，[LCD 1602](part:lcd-1602-i2c) 第一行显示电压，第二行显示传感器的电阻：2.21 V 和 6.3 kΩ。程序用的是本页倒过来的公式，$R_L$ = 5 kΩ。它只需要 OUT 与电源的比值，而 Nano 的转换器测的正是这个比值，所以 USB 供电时 5V 引脚偏低也没有影响。与 1000 ppm 时的 11.1 kΩ 相比：气体多到五倍，电阻还没降到一半。接着把 *Load trimmer* 改为 10 kΩ。程序仍以为是 5 kΩ，会显示约 3.2 kΩ。负载写错是典型错误，而屏幕上看不出任何提示。
+</Example>

@@ -1,5 +1,6 @@
 import { addressableLeds } from "./addressable-led.ts"
 import { displayPanels } from "./display-panel.ts"
+import { gasSensorSizes } from "./gas-sensor.ts"
 import type { IcPackageSpec } from "./ic-package.ts"
 import type { CrystalForm } from "./mounted-part.ts"
 import { slideCases, slidePins } from "./slide-switch.ts"
@@ -91,6 +92,7 @@ export const caseSizes = {
   AddressableLed: sizesOf(addressableLeds,({ body }) => [body,body,4]),
   DisplayPanel: sizesOf(displayPanels,({ width,height }) => [width,height,[]]),
   UltrasonicTransducer: sizesOf(transducerSizes,diameter => [diameter,diameter]),
+  GasSensor: { ...sizesOf({ "Ø 9.4": gasSensorSizes["Ø 9.4"] },d => [d,d,3]), ...sizesOf({ "Ø 16": gasSensorSizes["Ø 16"], "Ø 16.7": gasSensorSizes["Ø 16.7"], "Ø 19": gasSensorSizes["Ø 19"] },d => [d,d,6]) },
   Trimmer: cases({ TC33X: [3,3.8,3], PVZ3A: [3.1,3.6,3] }),
   PushEncoder: cases({ EC11E: [11.7,12,5] }),
   Membrane: cases({ "27899": [69,76,8], MP013547: [95,100,8] }),

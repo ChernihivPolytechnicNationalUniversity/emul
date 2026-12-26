@@ -1,0 +1,13 @@
+{
+  "SENSOR": "GasSensor",
+  "U1": "IcPackage",
+  "VR1": "Trimmer",
+  "LED1": "SmdLed",
+  "LED2": "SmdLed",
+  "R1": "ChipResistor",
+  "C1": "ChipCapacitor",
+  "C2": "ChipCapacitor",
+  "R2": "ChipResistor",
+  "R3": "ChipResistor",
+  "J1": "PinHeader"
+}

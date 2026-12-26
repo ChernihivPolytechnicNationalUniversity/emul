@@ -1,0 +1,81 @@
+---
+title: "Gravity MQ-6 gas sensor board"
+description: "Gravity MQ-6 board in εmul: DFRobot's propane board with an analog output, a load trimmer and a heater that needs the full 5 V."
+part: gravity-mq-6
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-6" />
+
+The Gravity MQ-6 (DFRobot SEN0131) is meant for propane and LPG, the gas of camping bottles. It holds an [MQ-6](part:mq-6) and has three pins: supply, ground and an analog output that rises with the gas. The board has nothing that could raise or steady the supply voltage. Whatever you connect to 5V goes straight to the heater, so this page shows what a wrong supply does to the reading.
+
+## Pinout
+
+<Pinout id="gravity-mq-6" notes={{
+  GND: "Ground for the board and for the instrument on OUT.",
+  "5V": "Supply, exactly 5 V. On 3.3 V the heater stays too cold and the reading is wrong.",
+  OUT: "Analog output. Its voltage is a share of the supply, set by the gas and the trimmer.",
+}} />
+
+## How it works
+
+### The hot layer
+
+The sensor works by chemistry on a hot surface. In clean air oxygen holds on to the electrons of the tin oxide layer, and its resistance is high: 32.4 kΩ in εmul. Propane removes that oxygen and frees electrons, and the resistance falls: to 7.29 kΩ in 300 ppm, 3.40 kΩ in 1000 ppm and 0.58 kΩ in 10 000 ppm. (1000 ppm is one part of gas in a thousand parts of air.) On a chart with logarithmic axes these points lie almost on a straight line.
+
+### Why the heat matters
+
+A cold layer hardly reacts and hardly conducts. The heater, 26 Ω, must bring it to the working temperature, and that takes 5 V and 192 mA. Heating power goes with the square of the voltage, so a little less voltage means a lot less heat:
+
+$$
+\frac{P_{3.3}}{P_5} = \left(\frac{3.3}{5}\right)^2 = 0.44
+$$
+
+At 3.3 V less than half of the heat is left.
+
+### The output
+
+The [trimmer](part:potentiometer) is the load $R_L$, a variable [resistor](part:resistor) from OUT to [ground](part:ground). With the layer's resistance $R_S$ it divides the supply $V$:
+
+$$
+V_{OUT} = V \cdot \frac{R_L}{R_S + R_L}
+$$
+
+## In the simulator
+
+- **Gas and amount.** Propane, methane or alcohol, from 0 to 10 000 ppm. Alcohol is the weakest of the three.
+- **Trimmer.** *Load trimmer* moves $R_L$ from 0 to 10 kΩ. The default is 5 kΩ.
+- **Too little heat.** The sensor is *Ready* only when it gets at least 60 % of its rated heating power, about 3.9 V. Below that the panel says *Cold*, and the resistance is higher than it should be, up to a hundred times with no heat at all.
+- **Too much heat.** *Too hot* from 5.5 V, and a burnt heater from about 6.1 V.
+- **Left out.** Humidity, air temperature, mixtures of gases, ageing and long preheating.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+| Propane curve | Winsen MQ-6 | typical, 300 ppm and up |
+| Cold sensor | no figure | estimate, 60 % of the power |
+| Warm-up | no figure used | 5 s time constant, estimate |
+
+- **The 60 % limit** is a round number chosen for the model. A real sensor has no sharp border; it only gets worse.
+- **Same as the MQ-5.** The [MQ-5](part:mq-5) in εmul has the same curves, so do not look for a difference between the two in the simulator.
+- **Rough values.** The curve is typical, not that of your sensor. It is not good enough for a safety device.
+
+## Examples
+
+<Example id="gravity-mq-6-first" title="First reading with the right supply">
+A [DC source](part:dc-source) set to 5 V, the board, and a [voltmeter](part:voltmeter) on OUT. The air holds 1000 ppm of propane; the trimmer stands at 5 kΩ. The meter shows 2.97 V. The sensor has 3.40 kΩ now, a tenth of its clean air value, and the load takes the larger part of the supply. Click the board and look at the inspector: *State* is Ready and *Heater* is 5.00 V. These two lines are worth a look before you believe any reading. Next, try 300 ppm and 10 000 ppm. You get 2.03 V and 4.48 V: thirty-three times more gas, but only about twice the voltage.
+</Example>
+
+<Example id="gravity-mq-6-cold" title="A typical mistake: the board on 3.3 V">
+Exactly the same circuit and the same 1000 ppm of propane; only the [DC source](part:dc-source) is set to 3.3 V, as if the board were wired to the 3.3 V pin of a controller. The [voltmeter](part:voltmeter) shows 0.97 V. A lower supply alone would explain 1.96 V, because OUT is a share of it. The rest is lost to the cold: the heater gets 44 % of its power, the state in the inspector is Cold, and the sensor has about 12 kΩ instead of 3.40 kΩ. Such a board seems to work, it even reacts to gas, but it reports far too little. That is dangerous. Next, turn the source up slowly in the inspector: from about 3.9 V the state changes to Ready. How cold the sensor really gets is an estimate of the model; the mistake is real.
+</Example>
+
+<Example id="gravity-mq-6-lcd" title="From the resistance to ppm on a screen">
+With the heater fed properly from the 5V pin of an [Arduino Nano](part:arduino-nano), the reading can become a concentration. OUT goes to A0. The program computes the sensor's resistance from the load of 5 kΩ, divides it by 32.4 kΩ, the clean air value, and follows the straight line between the chart points at 300 and 1000 ppm. The [LCD](part:lcd-1602-i2c) shows the resistance, 5.27 kΩ, and the propane, 501 ppm; 500 ppm are set in the inspector. The small difference comes from the converter, which counts in whole steps. In εmul every sensor follows the typical curve, so the answer is close. A real sensor would need its own clean air value, and even then the ppm would be rough. Next, change *Gas* to alcohol: the program goes on calling it C3H8, propane, because it cannot know better.
+</Example>

@@ -1,0 +1,11 @@
+---
+title: "Gravity 气体传感器模块"
+description: "DFRobot 的三针 Gravity MQ 模块，只有一个模拟输出，负载可调。比较从 MQ-2 到 MQ-9B 的八种传感器。"
+family: gravity-gas
+---
+
+import Family from "~/components/Family.astro"
+
+DFRobot 的 Gravity 模块是这里最简单的：三个引脚、一个模拟输出，没有比较器。加热器直接接在 5 V 电源上，电位器本身就是负载电阻，最大 10 kΩ。转动它会改变输出的变化幅度，所以两块模块只有在电位器位置相同时读数才一致。八种模块的电路相同，按想检测的气体选择即可：丙烷、甲烷、酒精、一氧化碳或氢气。
+
+<Family id="gravity-gas" />

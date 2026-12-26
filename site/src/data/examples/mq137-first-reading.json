@@ -1,0 +1,9 @@
+{
+ "parts": [
+  "dc-source",
+  "ground",
+  "mq137",
+  "resistor",
+  "voltmeter"
+ ]
+}

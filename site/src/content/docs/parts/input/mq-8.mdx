@@ -1,0 +1,78 @@
+---
+title: "MQ-8 gas sensor"
+description: "The MQ-8 hydrogen sensor in εmul: a strong answer to hydrogen from 100 ppm, almost none to methane and alcohol, and the concentration on an LCD."
+part: mq-8
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-8" />
+
+The MQ-8 is a sensor for hydrogen, H₂, the lightest gas. It is the most selective of the flammable gas sensors in this group: a small amount of hydrogen changes it more than a hundred times as much methane. It also starts lower, at 100 ppm, where the others start at 300 ppm. Outside it looks like any MQ sensor in a metal case, with six pins, a heater and a sensing element without electronics. The lessons use this strong side: first a little hydrogen, then a lot of the wrong gas.
+
+## Pinout
+
+<Pinout id="mq-8" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### How it is read
+
+A heater of 29 Ω between H1 and H2 keeps a tin dioxide element hot; it takes 172 mA from 5 V, about 0.86 W. Between the electrodes A and B is the sensing resistance $R_S$. In series with a load [resistor](part:resistor) $R_L$ to [ground](part:ground) it gives
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+Hydrogen lowers $R_S$ and raises the output. According to the datasheet the output in 1000 ppm of hydrogen is 2.5 to 4.0 V, and the resistance there is at least five times lower than in air.
+
+### One steep line and two flat ones
+
+The chart shows $R_S/R_0$, where $R_0$ is the resistance in clean air:
+
+| Gas | 100 ppm | 1000 ppm | 10 000 ppm |
+| --- | --- | --- | --- |
+| Hydrogen | 0.25 | 0.09 | 0.04 |
+| Alcohol | 0.94 | 0.86 | 0.72 |
+| Methane | 0.90 | about 0.75 | 0.68 |
+
+Hydrogen is far below the others everywhere. Already at 100 ppm it cuts the resistance to a quarter, while 10 000 ppm of methane leave two thirds of it. So a clear signal from an MQ-8 almost always means hydrogen. The word for this is selectivity.
+
+### Range
+
+The datasheet names a detection range of 100 to 1000 ppm, narrower than that of the other sensors here. Its chart, however, is drawn up to 10 000 ppm. Read values above 1000 ppm as a line on a chart, not as a promise of the maker.
+
+## In the simulator
+
+- **Settings.** *Gas* is hydrogen, alcohol or methane. The datasheet chart also has a flat line for carbon monoxide, which εmul does not offer.
+- **Slider past the range.** *Concentration* goes to 10 000 ppm, the end of the chart, ten times the detection range of the datasheet. Below 100 ppm the first piece of the line is continued.
+- **Clean air is 29.4 kΩ,** the lowest of the MQ sensors for flammable gas in εmul. It is a typical value from the output curve on 4.7 kΩ, and real parts differ.
+- **Time.** Hydrogen acts with a time constant of 1 s and clears with 2.5 s. After switching on, the element warms up with a time constant of 5 s and is *Ready* at 60 % of the rated power. A cold one has up to 100 times the resistance. The warm-up figures are estimates.
+- **Limits.** The heater is *Too hot* above 5.5 V and burns out at about 6.3 V, 1.5 times the 900 mW of the datasheet; the factor is the model's. The element takes 24 V at most.
+- **Not modelled.** Mixtures of gases, temperature and humidity, ageing, preheating for more than 48 hours.
+
+Hydrogen burns and explodes easily. Nothing on this page is a safe way to watch for it.
+
+## Examples
+
+<Example id="mq-8-first-reading" title="The first bench: a little hydrogen">
+A [DC source](part:dc-source) of 5 V feeds the heater (H2, with H1 at ground) and electrode B1. The load R1, 4.7 kΩ, is on A1, and the [voltmeter](part:voltmeter) shows the voltage on it. The sensor is in 100 ppm of hydrogen, the bottom of its range: one part of hydrogen in ten thousand parts of air. The meter already reads about 1.95 V. The element has gone from 29.4 kΩ to a quarter of it, 7.35 kΩ. For comparison, clean air gives 0.69 V; set the concentration to 0 to see it. So the smallest amount in the datasheet range almost triples the output.
+</Example>
+
+<Example id="mq-8-hydrogen-or-methane" title="One change: a hundred times more methane">
+The left circuit is the first bench, 100 ppm of hydrogen and about 1.95 V. The right one is a copy in 10 000 ppm of methane, a hundred times more gas. Its meter shows only about 0.95 V, a little above the 0.69 V of clean air. The methane line of the chart is so flat that even this much gas leaves 68 % of the resistance. This is what a selective sensor looks like. An alarm set at 1.5 V would react to the hydrogen and stay quiet in the methane. Choose *Alcohol* at 10 000 ppm on the right: the meter goes to 0.91 V, and the result is the same.
+</Example>
+
+<Example id="mq-8-nano-hydrogen" title="Hydrogen in ppm on a screen">
+The first bench is now read by an [Arduino Nano](part:arduino-nano), with 1000 ppm of hydrogen, the top of the datasheet range. The program on the Nano takes the ADC value of A0, calculates $R_S$, divides it by the 29.4 kΩ of clean air and looks the ratio up on the hydrogen line, between the points for 300 and 1000 ppm. The [LCD 1602](part:lcd-1602-i2c) shows Rs 2.64k and H2 1005 ppm. The chart ratio of 0.09 makes 2.65 kΩ, one ADC step away from the screen. Because other gases hardly move the element, the number means more here than on a sensor for all flammable gases. Now set 10 000 ppm of methane: the screen shows about 13 ppm of hydrogen that is not there, which is far below the range and can be ignored. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

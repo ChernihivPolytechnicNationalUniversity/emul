@@ -78,6 +78,7 @@ const operations: { [K in Kind]: Presses<K> | null } = {
   SmdLed: null,
   AddressableLed: null,
   UltrasonicTransducer: null,
+  GasSensor: null,
   FfcTail: null,
   SealedProbe: null,
   Membrane: null,

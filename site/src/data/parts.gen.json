@@ -35,6 +35,208 @@
    ]
   },
   {
+   "id": "gas-sensor",
+   "name": "Gas sensor (MQ)",
+   "variants": [
+    {
+     "id": "mq-2",
+     "label": "MQ-2"
+    },
+    {
+     "id": "mq-2b",
+     "label": "MQ-2B"
+    },
+    {
+     "id": "mq-5",
+     "label": "MQ-5"
+    },
+    {
+     "id": "mq-5b",
+     "label": "MQ-5B"
+    },
+    {
+     "id": "mq-6",
+     "label": "MQ-6"
+    },
+    {
+     "id": "mq-4",
+     "label": "MQ-4"
+    },
+    {
+     "id": "mq-4b",
+     "label": "MQ-4B"
+    },
+    {
+     "id": "mq-8",
+     "label": "MQ-8"
+    },
+    {
+     "id": "mq-7",
+     "label": "MQ-7"
+    },
+    {
+     "id": "mq-7b",
+     "label": "MQ-7B"
+    },
+    {
+     "id": "mq-9",
+     "label": "MQ-9"
+    },
+    {
+     "id": "mq-9b",
+     "label": "MQ-9B"
+    },
+    {
+     "id": "mq-3",
+     "label": "MQ-3"
+    },
+    {
+     "id": "mq-3b",
+     "label": "MQ-3B"
+    },
+    {
+     "id": "mq303b",
+     "label": "MQ303B"
+    },
+    {
+     "id": "mq316",
+     "label": "MQ316"
+    },
+    {
+     "id": "mq135",
+     "label": "MQ135"
+    },
+    {
+     "id": "mq136",
+     "label": "MQ136"
+    },
+    {
+     "id": "mq137",
+     "label": "MQ137"
+    },
+    {
+     "id": "mq138",
+     "label": "MQ138"
+    },
+    {
+     "id": "mq131-l",
+     "label": "MQ131-L"
+    },
+    {
+     "id": "mq131-h",
+     "label": "MQ131-H"
+    }
+   ]
+  },
+  {
+   "id": "fc-22",
+   "name": "FC-22 gas sensor board",
+   "variants": [
+    {
+     "id": "fc22-mq-2",
+     "label": "MQ-2"
+    },
+    {
+     "id": "fc22-mq-3",
+     "label": "MQ-3"
+    },
+    {
+     "id": "fc22-mq-9",
+     "label": "MQ-9"
+    },
+    {
+     "id": "fc22-mq135",
+     "label": "MQ135"
+    }
+   ]
+  },
+  {
+   "id": "waveshare-gas",
+   "name": "Waveshare gas sensor board",
+   "variants": [
+    {
+     "id": "waveshare-mq-2",
+     "label": "MQ-2"
+    },
+    {
+     "id": "waveshare-mq-3",
+     "label": "MQ-3"
+    },
+    {
+     "id": "waveshare-mq-5",
+     "label": "MQ-5"
+    },
+    {
+     "id": "waveshare-mq-7",
+     "label": "MQ-7"
+    },
+    {
+     "id": "waveshare-mq135",
+     "label": "MQ135"
+    }
+   ]
+  },
+  {
+   "id": "gravity-gas",
+   "name": "Gravity gas sensor board",
+   "variants": [
+    {
+     "id": "gravity-mq-2",
+     "label": "MQ-2"
+    },
+    {
+     "id": "gravity-mq-3b",
+     "label": "MQ-3B"
+    },
+    {
+     "id": "gravity-mq-4",
+     "label": "MQ-4"
+    },
+    {
+     "id": "gravity-mq-5",
+     "label": "MQ-5"
+    },
+    {
+     "id": "gravity-mq-6",
+     "label": "MQ-6"
+    },
+    {
+     "id": "gravity-mq-7b",
+     "label": "MQ-7B"
+    },
+    {
+     "id": "gravity-mq-8",
+     "label": "MQ-8"
+    },
+    {
+     "id": "gravity-mq-9b",
+     "label": "MQ-9B"
+    }
+   ]
+  },
+  {
+   "id": "grove-gas",
+   "name": "Grove gas sensor board",
+   "variants": [
+    {
+     "id": "grove-mq-2",
+     "label": "MQ-2"
+    },
+    {
+     "id": "grove-mq-3",
+     "label": "MQ-3"
+    },
+    {
+     "id": "grove-mq-5",
+     "label": "MQ-5"
+    },
+    {
+     "id": "grove-mq-9b",
+     "label": "MQ-9B"
+    }
+   ]
+  },
+  {
    "id": "weact-blackpill",
    "name": "WeAct Black Pill",
    "variants": [
@@ -22534,6 +22736,2175 @@
      "id": "JSN-SR04T-3.0",
      "title": "JSN-SR04T-3.0 evaluation: modes and measured behaviour",
      "url": "https://www.hestore.hu/prod_getfile.php?id=18743"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-2",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-2b",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2B",
+     "title": "MQ-2B flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2B-Ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-5",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5",
+     "title": "MQ-5 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-5b",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5B",
+     "title": "MQ-5B flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5B-Ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-6",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-6",
+     "title": "MQ-6 propane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-6-Ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-4",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-4",
+     "title": "MQ-4 semiconductor sensor for natural gas (as kept by Pololu)",
+     "url": "https://www.pololu.com/file/0J311/MQ4.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-4b",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-4B",
+     "title": "MQ-4B methane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-4B-Ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-8",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-8",
+     "title": "MQ-8 hydrogen sensor manual",
+     "rev": "1.4 (2015-03-10)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-8-Ver1.4-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-7",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-7",
+     "title": "MQ-7 carbon monoxide sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-7%20Ver1.3%20-%20Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-7b",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-7B",
+     "title": "MQ-7B carbon monoxide sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-7B-Ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-9",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-9",
+     "title": "MQ-9 semiconductor sensor for CO and combustible gas",
+     "url": "https://www.kyohritsu.com/eclib/OTHER/DATASHEET/SENSOR/mq9.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-9b",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-9B",
+     "title": "MQ-9B carbon monoxide and methane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-9BVer1.5-Manual-1.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-3",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3",
+     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq-3b",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3B",
+     "title": "MQ-3B alcohol gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-3B-ver1.5-Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq303b",
+   "pins": [
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "S",
+     "label": "S",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ303B",
+     "title": "MQ303B alcohol gas sensor manual",
+     "rev": "1.4 (2017-09-20)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ303B-Manual-Ver1.4.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq316",
+   "pins": [
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "S",
+     "label": "S",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ316",
+     "title": "MQ316 smell sensor manual",
+     "rev": "1.6 (2021-07-01)",
+     "url": "https://www.winsen-sensor.com/d/files/manual/mq316.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq135",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-135",
+     "title": "MQ-135 gas sensor technical data (as kept by Waveshare)",
+     "url": "https://files.waveshare.com/upload/7/71/MQ-135.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq136",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ136",
+     "title": "MQ136 hydrogen sulfide sensor manual (as kept by SparkFun)",
+     "rev": "1.4 (2015-03-10)",
+     "url": "https://cdn.sparkfun.com/assets/d/e/3/8/6/MQ136__Ver1.4__-_Manual.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq137",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ137",
+     "title": "MQ137 ammonia sensor manual (as kept by SparkFun)",
+     "rev": "1.4 (2015-03-10)",
+     "url": "https://cdn.sparkfun.com/assets/b/6/7/5/8/MQ137_datasheet.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq138",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-138",
+     "title": "MQ-138 gas sensor technical data (as kept by MySensors)",
+     "url": "https://mysensors.org/dl/57c3ebeb071cb0e34c90057a/design/MQ-138.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq131-l",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ131-L",
+     "title": "MQ131 low-concentration ozone sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/assets/9/9/6/e/4/mq131-datasheet-low.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "mq131-h",
+   "pins": [
+    {
+     "id": "A1",
+     "label": "A1",
+     "kind": "node"
+    },
+    {
+     "id": "H1",
+     "label": "H1",
+     "kind": "node"
+    },
+    {
+     "id": "A2",
+     "label": "A2",
+     "kind": "node"
+    },
+    {
+     "id": "B2",
+     "label": "B2",
+     "kind": "node"
+    },
+    {
+     "id": "H2",
+     "label": "H2",
+     "kind": "node"
+    },
+    {
+     "id": "B1",
+     "label": "B1",
+     "kind": "node"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ131",
+     "title": "MQ131 semiconductor sensor for ozone (as kept by Turibot)",
+     "url": "https://www.turibot.es/downloads/MQ-131-datasheet.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "fc22-mq-2",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "DO",
+     "label": "DO",
+     "kind": "digital"
+    },
+    {
+     "id": "AO",
+     "label": "AO",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Olimex",
+     "id": "SNS-MQ",
+     "title": "MQ gas and air quality sensors, with the FC-22 schematic (as kept by Electrónicos Caldas)",
+     "rev": "A",
+     "url": "https://www.electronicoscaldas.com/datasheet/FC-22_MQ-135.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Arduino Forum",
+     "id": "400772 #6",
+     "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
+     "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "fc22-mq-3",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "DO",
+     "label": "DO",
+     "kind": "digital"
+    },
+    {
+     "id": "AO",
+     "label": "AO",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3",
+     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Olimex",
+     "id": "SNS-MQ",
+     "title": "MQ gas and air quality sensors, with the FC-22 schematic (as kept by Electrónicos Caldas)",
+     "rev": "A",
+     "url": "https://www.electronicoscaldas.com/datasheet/FC-22_MQ-135.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Arduino Forum",
+     "id": "400772 #6",
+     "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
+     "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "fc22-mq-9",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "DO",
+     "label": "DO",
+     "kind": "digital"
+    },
+    {
+     "id": "AO",
+     "label": "AO",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-9",
+     "title": "MQ-9 semiconductor sensor for CO and combustible gas",
+     "url": "https://www.kyohritsu.com/eclib/OTHER/DATASHEET/SENSOR/mq9.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Olimex",
+     "id": "SNS-MQ",
+     "title": "MQ gas and air quality sensors, with the FC-22 schematic (as kept by Electrónicos Caldas)",
+     "rev": "A",
+     "url": "https://www.electronicoscaldas.com/datasheet/FC-22_MQ-135.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Arduino Forum",
+     "id": "400772 #6",
+     "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
+     "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "fc22-mq135",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "DO",
+     "label": "DO",
+     "kind": "digital"
+    },
+    {
+     "id": "AO",
+     "label": "AO",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-135",
+     "title": "MQ-135 gas sensor technical data (as kept by Waveshare)",
+     "url": "https://files.waveshare.com/upload/7/71/MQ-135.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Olimex",
+     "id": "SNS-MQ",
+     "title": "MQ gas and air quality sensors, with the FC-22 schematic (as kept by Electrónicos Caldas)",
+     "rev": "A",
+     "url": "https://www.electronicoscaldas.com/datasheet/FC-22_MQ-135.pdf"
+    },
+    {
+     "kind": "appNote",
+     "maker": "Arduino Forum",
+     "id": "400772 #6",
+     "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
+     "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "waveshare-mq-2",
+   "pins": [
+    {
+     "id": "DOUT",
+     "label": "DOUT",
+     "kind": "digital"
+    },
+    {
+     "id": "AOUT",
+     "label": "AOUT",
+     "kind": "analog"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Waveshare",
+     "id": "Gas Sensor",
+     "title": "Gas Sensor schematic, one for MQ-2, MQ-3, MQ-5, MQ-7 and MQ-135",
+     "url": "https://files.waveshare.com/upload/8/8b/Gas-Sensor-Schematic.pdf"
+    },
+    {
+     "kind": "userManual",
+     "maker": "Waveshare",
+     "id": "MQ-7 Gas Sensor",
+     "title": "MQ-7 Gas Sensor user manual",
+     "url": "https://files.waveshare.com/upload/7/7a/MQ-7-Gas-Sensor-UserManual.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "CR PowTech",
+     "id": "PT1301",
+     "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
+     "rev": "EN_3.5",
+     "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "waveshare-mq-3",
+   "pins": [
+    {
+     "id": "DOUT",
+     "label": "DOUT",
+     "kind": "digital"
+    },
+    {
+     "id": "AOUT",
+     "label": "AOUT",
+     "kind": "analog"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3",
+     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Waveshare",
+     "id": "Gas Sensor",
+     "title": "Gas Sensor schematic, one for MQ-2, MQ-3, MQ-5, MQ-7 and MQ-135",
+     "url": "https://files.waveshare.com/upload/8/8b/Gas-Sensor-Schematic.pdf"
+    },
+    {
+     "kind": "userManual",
+     "maker": "Waveshare",
+     "id": "MQ-7 Gas Sensor",
+     "title": "MQ-7 Gas Sensor user manual",
+     "url": "https://files.waveshare.com/upload/7/7a/MQ-7-Gas-Sensor-UserManual.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "CR PowTech",
+     "id": "PT1301",
+     "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
+     "rev": "EN_3.5",
+     "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "waveshare-mq-5",
+   "pins": [
+    {
+     "id": "DOUT",
+     "label": "DOUT",
+     "kind": "digital"
+    },
+    {
+     "id": "AOUT",
+     "label": "AOUT",
+     "kind": "analog"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5",
+     "title": "MQ-5 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Waveshare",
+     "id": "Gas Sensor",
+     "title": "Gas Sensor schematic, one for MQ-2, MQ-3, MQ-5, MQ-7 and MQ-135",
+     "url": "https://files.waveshare.com/upload/8/8b/Gas-Sensor-Schematic.pdf"
+    },
+    {
+     "kind": "userManual",
+     "maker": "Waveshare",
+     "id": "MQ-7 Gas Sensor",
+     "title": "MQ-7 Gas Sensor user manual",
+     "url": "https://files.waveshare.com/upload/7/7a/MQ-7-Gas-Sensor-UserManual.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "CR PowTech",
+     "id": "PT1301",
+     "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
+     "rev": "EN_3.5",
+     "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "waveshare-mq-7",
+   "pins": [
+    {
+     "id": "DOUT",
+     "label": "DOUT",
+     "kind": "digital"
+    },
+    {
+     "id": "AOUT",
+     "label": "AOUT",
+     "kind": "analog"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-7",
+     "title": "MQ-7 carbon monoxide sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-7%20Ver1.3%20-%20Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Waveshare",
+     "id": "Gas Sensor",
+     "title": "Gas Sensor schematic, one for MQ-2, MQ-3, MQ-5, MQ-7 and MQ-135",
+     "url": "https://files.waveshare.com/upload/8/8b/Gas-Sensor-Schematic.pdf"
+    },
+    {
+     "kind": "userManual",
+     "maker": "Waveshare",
+     "id": "MQ-7 Gas Sensor",
+     "title": "MQ-7 Gas Sensor user manual",
+     "url": "https://files.waveshare.com/upload/7/7a/MQ-7-Gas-Sensor-UserManual.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "CR PowTech",
+     "id": "PT1301",
+     "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
+     "rev": "EN_3.5",
+     "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "waveshare-mq135",
+   "pins": [
+    {
+     "id": "DOUT",
+     "label": "DOUT",
+     "kind": "digital"
+    },
+    {
+     "id": "AOUT",
+     "label": "AOUT",
+     "kind": "analog"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-135",
+     "title": "MQ-135 gas sensor technical data (as kept by Waveshare)",
+     "url": "https://files.waveshare.com/upload/7/71/MQ-135.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Waveshare",
+     "id": "Gas Sensor",
+     "title": "Gas Sensor schematic, one for MQ-2, MQ-3, MQ-5, MQ-7 and MQ-135",
+     "url": "https://files.waveshare.com/upload/8/8b/Gas-Sensor-Schematic.pdf"
+    },
+    {
+     "kind": "userManual",
+     "maker": "Waveshare",
+     "id": "MQ-7 Gas Sensor",
+     "title": "MQ-7 Gas Sensor user manual",
+     "url": "https://files.waveshare.com/upload/7/7a/MQ-7-Gas-Sensor-UserManual.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "CR PowTech",
+     "id": "PT1301",
+     "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
+     "rev": "EN_3.5",
+     "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-2",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-3b",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3B",
+     "title": "MQ-3B alcohol gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-3B-ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-4",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-4",
+     "title": "MQ-4 semiconductor sensor for natural gas (as kept by Pololu)",
+     "url": "https://www.pololu.com/file/0J311/MQ4.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-5",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5",
+     "title": "MQ-5 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-6",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-6",
+     "title": "MQ-6 propane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-6-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-7b",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-7B",
+     "title": "MQ-7B carbon monoxide sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-7B-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-8",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-8",
+     "title": "MQ-8 hydrogen sensor manual",
+     "rev": "1.4 (2015-03-10)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-8-Ver1.4-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "gravity-mq-9b",
+   "pins": [
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "5V",
+     "label": "5V",
+     "kind": "power"
+    },
+    {
+     "id": "OUT",
+     "label": "OUT",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-9B",
+     "title": "MQ-9B carbon monoxide and methane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-9BVer1.5-Manual-1.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "DFRobot",
+     "id": "MQ-X Sensor",
+     "title": "MQ-X Sensor schematic and parts list, one for every Gravity MQ board",
+     "rev": "V2",
+     "url": "https://img.dfrobot.com.cn/wikicn/62b2fb5caa613609f271523c/5e6cfe3d7adc0ab8993b325ca52075e5.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "DFRobot",
+     "id": "SEN0127",
+     "title": "Gravity: Analog Gas Sensor (MQ2)",
+     "url": "https://wiki.dfrobot.com/sen0127/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "grove-mq-2",
+   "pins": [
+    {
+     "id": "SIG",
+     "label": "SIG",
+     "kind": "analog"
+    },
+    {
+     "id": "NC",
+     "label": "NC",
+     "kind": "nc"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor",
+     "title": "Grove Gas Sensor schematic, one for MQ2, MQ3, MQ5 and MQ9",
+     "rev": "v1.4",
+     "url": "https://files.seeedstudio.com/wiki/Grove-Gas_Sensor-MQ3/res/Gas_Sensor_Schematic.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor MQ2",
+     "title": "Grove - Gas Sensor (MQ2)",
+     "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "grove-mq-3",
+   "pins": [
+    {
+     "id": "SIG",
+     "label": "SIG",
+     "kind": "analog"
+    },
+    {
+     "id": "NC",
+     "label": "NC",
+     "kind": "nc"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3",
+     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor",
+     "title": "Grove Gas Sensor schematic, one for MQ2, MQ3, MQ5 and MQ9",
+     "rev": "v1.4",
+     "url": "https://files.seeedstudio.com/wiki/Grove-Gas_Sensor-MQ3/res/Gas_Sensor_Schematic.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor MQ2",
+     "title": "Grove - Gas Sensor (MQ2)",
+     "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "grove-mq-5",
+   "pins": [
+    {
+     "id": "SIG",
+     "label": "SIG",
+     "kind": "analog"
+    },
+    {
+     "id": "NC",
+     "label": "NC",
+     "kind": "nc"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5",
+     "title": "MQ-5 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor",
+     "title": "Grove Gas Sensor schematic, one for MQ2, MQ3, MQ5 and MQ9",
+     "rev": "v1.4",
+     "url": "https://files.seeedstudio.com/wiki/Grove-Gas_Sensor-MQ3/res/Gas_Sensor_Schematic.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor MQ2",
+     "title": "Grove - Gas Sensor (MQ2)",
+     "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "grove-mq-9b",
+   "pins": [
+    {
+     "id": "SIG",
+     "label": "SIG",
+     "kind": "analog"
+    },
+    {
+     "id": "NC",
+     "label": "NC",
+     "kind": "nc"
+    },
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-9B",
+     "title": "MQ-9B carbon monoxide and methane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-9BVer1.5-Manual-1.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor",
+     "title": "Grove Gas Sensor schematic, one for MQ2, MQ3, MQ5 and MQ9",
+     "rev": "v1.4",
+     "url": "https://files.seeedstudio.com/wiki/Grove-Gas_Sensor-MQ3/res/Gas_Sensor_Schematic.pdf"
+    },
+    {
+     "kind": "productPage",
+     "maker": "Seeed Studio",
+     "id": "Grove-Gas Sensor MQ2",
+     "title": "Grove - Gas Sensor (MQ2)",
+     "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
+    }
+   ],
+   "noDatasheet": null
+  },
+  {
+   "id": "ks0040",
+   "pins": [
+    {
+     "id": "VCC",
+     "label": "VCC",
+     "kind": "power"
+    },
+    {
+     "id": "GND",
+     "label": "GND",
+     "kind": "gnd"
+    },
+    {
+     "id": "DO",
+     "label": "DO",
+     "kind": "digital"
+    },
+    {
+     "id": "AO",
+     "label": "AO",
+     "kind": "analog"
+    }
+   ],
+   "documents": [
+    {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
+     "kind": "schematic",
+     "maker": "Keyestudio",
+     "id": "KS4027/KS4028",
+     "title": "Analog gas (MQ-2) sensor module schematic, project 12 of the kit",
+     "url": "https://docs.keyestudio.com/projects/KS4027-KS4028/en/latest/_images/42a27e658a946a1d9845c5846db4b4121.png"
+    },
+    {
+     "kind": "productPage",
+     "maker": "Keyestudio",
+     "id": "KS0040",
+     "title": "KS0040 keyestudio Analog Gas Sensor",
+     "url": "https://docs.keyestudio.com/projects/KS0040/en/latest/docs/KS0040.html"
+    },
+    {
+     "kind": "datasheet",
+     "maker": "Texas Instruments",
+     "id": "SLCS005AH",
+     "title": "LM393 dual differential comparator",
+     "rev": "AH",
+     "url": "https://www.ti.com/lit/ds/symlink/lm393.pdf"
     }
    ],
    "noDatasheet": null

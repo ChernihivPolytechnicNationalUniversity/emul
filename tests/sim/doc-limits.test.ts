@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { allDefs, getDef } from "@/schematic/registry"
 import { hasDatasheet } from "@/schematic/datasheets"
+import { gasModuleOf } from "@/sim/gas-module"
 import type { ComponentDef, DocKind, DocRecord } from "@/schematic/types"
 
 /**
@@ -30,6 +31,8 @@ function ruleOf(def: ComponentDef): Rule {
     return { min: 1, max: 5, required: [["datasheet"]], first: ["datasheet"] }
   }
   if (def.category === "power" && def.id === "lx-lcbst") return { ...SIMPLE, max: 4 }
+  // A gas sensor board cites its sensor, the schematic, the maker's page, and the chips it carries.
+  if (gasModuleOf(def.id)) return { min: 2, max: 5, required: [["datasheet", "catalogue"], ["schematic"]], first: DATASHEET_FIRST }
   if (def.id === "hc-sr04") return { ...SIMPLE, max: 4 }
   return SIMPLE
 }

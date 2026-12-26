@@ -1,0 +1,101 @@
+---
+title: "Waveshare MQ-2 gas sensor board"
+description: "Waveshare MQ-2 board in εmul: a flammable gas and smoke sensor with its own 5 V converter, a 4.7 kΩ load, an analog output and a digital alarm output."
+part: waveshare-mq-2
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="waveshare-mq-2" />
+
+The Waveshare MQ-2 board carries an [MQ-2 gas sensor](part:mq-2), which answers to flammable gases and smoke, together with everything the sensor needs to work: a 5 V supply for its heater, a load [resistor](part:resistor) and a comparator. It has two outputs. AOUT is a voltage that rises with the gas, and DOUT is a yes-or-no signal that goes low when the voltage passes a threshold you set. This page starts with a voltmeter on AOUT and ends with an alarm on a screen.
+
+## Pinout
+
+<Pinout id="waveshare-mq-2" notes={{
+  DOUT: "Digital output: low while AOUT is above the threshold. Released, only the DAT LED pulls it up.",
+  AOUT: "Analog output, the voltage on the 4.7 kΩ load. 0.59 V in clean air, 2.94 V in 1000 ppm of propane.",
+  GND: "Ground. Join it to the ground of the board that reads the outputs.",
+  VCC: "Supply, 2.5 to 5 V. The converter on the board makes 5 V from it for the heater and the sensor.",
+}} />
+
+## How it works
+
+### A resistance that falls in gas
+
+The sensing element of an MQ-2 is a layer of tin oxide that a heater keeps hot. In clean air it conducts poorly. A flammable gas makes it conduct better, so its resistance $R_S$ falls. εmul takes 34.8 kΩ for clean air and 3.24 kΩ for 1000 ppm of propane. The unit ppm means parts per million: 1000 ppm is 0.1 % of the air.
+
+A microcontroller cannot read a resistance, so the board turns it into a voltage. The element and a fixed 4.7 kΩ resistor, the load $R_L$, stand in series between the 5 V rail and ground, and AOUT is the point between them:
+
+$$
+V_{\text{AOUT}} = V_{\text{rail}} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+Less resistance in the sensor leaves more of the voltage on the load, so AOUT rises with the gas.
+
+### The board makes its own 5 V
+
+A PT1301 chip on the board is a boost converter: it raises the supply voltage. Two resistors tell it what to make, and with the values on Waveshare's schematic the rail comes to
+
+$$
+V_{\text{rail}} = 1.25\ \text{V} \cdot \left(1 + \frac{2.7\ \text{M}\Omega}{910\ \text{k}\Omega}\right) \approx 4.96\ \text{V}
+$$
+
+The heater, the divider and the threshold all use this rail, so a supply anywhere from 2.5 to 5 V gives the same reading. The heater gets a little less than the rail, 4.2 V, because a 5.1 Ω resistor stands in series with it.
+
+### The digital output
+
+An LM393 comparator compares AOUT with the voltage of a trimmer. When AOUT is higher, the comparator connects DOUT to ground and the DAT [LED](part:led) lights. When AOUT is lower, it lets DOUT go. It never drives DOUT high: the only path upwards is through the DAT LED and its 1 kΩ resistor. The level is therefore the opposite of what many expect: **low means gas**.
+
+## In the simulator
+
+Select the board to set the air around it and the trimmer:
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | propane, methane, smoke, alcohol | Chooses the curve |
+| Concentration | 0–10000 ppm | 0 is clean air |
+| DOUT threshold of 5 V | 0–100 %, default 20 % | Trimmer, a share of the rail |
+
+The real trimmer sits on the back of the board, so here it is a field. The inspector also shows the state of the sensor, the heater voltage, the resistance, AOUT, the threshold in volts and the state of DOUT.
+
+- **Reading the chart.** The resistance follows the curves of the Winsen datasheet from 300 to 10000 ppm. Below 300 ppm the first stretch of each curve is drawn on.
+- **Warming up.** A cold element hardly conducts, so AOUT starts near zero and climbs during the first seconds. The warm-up time is an estimate of εmul. Do not trust a reading before the inspector says *Ready*.
+- **LEDs.** PWR shows that the board has a supply, DAT that DOUT is low. Their colours are assumed.
+- **Not modelled.** Air temperature and humidity, gas mixtures, ageing, ripple of the converter, and the offset and delay of the comparator.
+
+The chart gives only a rough concentration, and a real sensor differs from piece to piece. Use this board to learn how a gas sensor works, not to protect people.
+
+## Examples
+
+<Example id="waveshare-mq-2-clean-air" title="First reading: the board in clean air">
+The smallest bench that works. A [DC source](part:dc-source) gives the board 5 V between VCC and GND, and a [voltmeter](part:voltmeter) stands between AOUT and GND. The concentration is 0, so this is clean air. The voltmeter settles at 0.59 V, not at zero: even clean air leaves the element some conductance.
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{34.8\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 0.59\ \text{V}
+$$
+
+The PWR LED is lit and DAT is dark, because the default threshold, 20 % of the rail or 0.99 V, is higher than AOUT. Remember this number: every later reading is compared with clean air. Stop the simulation and run it again to watch AOUT climb while the heater warms the element.
+</Example>
+
+<Example id="waveshare-mq-2-propane" title="The same board in 1000 ppm of propane">
+The same circuit with one change: the concentration of propane is now 1000 ppm. Nothing is rewired, yet the voltmeter shows 2.94 V, five times as much as in clean air. The gas has brought the element down from 34.8 kΩ to 3.24 kΩ, less than the load, so more than half of the rail now falls on the load.
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{3.24\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 2.94\ \text{V}
+$$
+
+Look at the DAT LED too: it is lit, because AOUT has passed the threshold of 0.99 V. Now set 5000 ppm. Five times the gas gives only 4.03 V, because the output is not proportional to the concentration. Then try methane at 1000 ppm: 2.23 V, a different gas on the same sensor.
+</Example>
+
+<Example id="waveshare-mq-2-lcd" title="A smoke alarm with a screen">
+Now a program reads both outputs. An [Arduino Nano](part:arduino-nano) powers the board from its 5V pin, measures AOUT on A0 and reads DOUT on A1, used here as a digital input. A [LCD 1602 (I²C backpack)](part:lcd-1602-i2c) shows the result. The gas is smoke at 1000 ppm and the threshold is raised to 40 % of the rail, 1.98 V.
+
+The second line reads 2.90 V and "DO LOW!": smoke has pushed AOUT over the threshold, and DAT is lit as well. The formula gives 2.58 V. The screen shows more because the sketch takes the 5V pin of the Nano for exactly 5 V. That pin is the yardstick of the converter in the Nano, and on USB it is only about 4.4 V here, so every reading comes out about 13 % too high. DOUT does not depend on this, since the comparator on the board makes that decision with its own rail.
+
+Set the threshold to 60 %, which is 2.98 V, and the screen changes to "DO high" although the smoke is the same. That is what the trimmer is for: you choose how much gas is worth an alarm.
+</Example>

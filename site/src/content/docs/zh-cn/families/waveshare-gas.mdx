@@ -1,0 +1,11 @@
+---
+title: "微雪气体传感器模块"
+description: "微雪的 MQ 模块自己为加热器产生 5 V，可以用 2.5 至 5 V 供电。比较 MQ-2、MQ-3、MQ-5、MQ-7 和 MQ135 模块。"
+family: waveshare-gas
+---
+
+import Family from "~/components/Family.astro"
+
+微雪模块上的 PT1301 升压转换器为加热器和传感器产生 5 V，所以用 3.3 V 供电时与 5 V 供电时表现相同。负载电阻为 4.7 kΩ，模拟输出超过电位器设定的电平时，LM393 比较器把 DOUT 拉低，DAT 指示灯随之点亮。请注意，即使用 3.3 V 供电，AOUT 也可能升到接近 5 V，超过许多微控制器输入允许的电压。各型号电路相同，区别在于传感器。
+
+<Family id="waveshare-gas" />

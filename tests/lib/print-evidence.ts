@@ -11,6 +11,9 @@ const olimexCover = printIn("olimex-h405-um","cover photograph",1)
 const socket = ours("names the socket in the drawing, not printed on the board")
 const weactHeading = textIn("weact-minif4x1-readme","heading","STM32F401CCU6 / STM32F401CEU6 / STM32F411CEU6 Core Board")
 
+const gravityGasPrint = readFrom(photo("gravity-sen0132"),"Gas Sensor V2","MAX","A","logo dfrobotGas","logo turnArrow")
+const waveshareGasPrint = readFrom(photo("waveshare-mq-2"),"Gas Sensor","DAT","PWR","logo wave","logo registered","logo waveCloud")
+
 export const printEvidence: Evidence = {
   "arduino-uno": {
     ...readFrom(photo("arduino-uno"),"R3","ARDUINO.CC","DIGITAL - PWM~","POWER","ANALOG IN","GND"),
@@ -84,6 +87,13 @@ export const printEvidence: Evidence = {
     ...readFrom(photo("adafruit-3942"),"HC-SR04"),
     ...readFrom(photo("hc-sr04"),"T","R"),
   },
+  "fc22": readFrom(photo("fc22-top"),"Flying-Fish"),
+  "gravity-gas": { ...gravityGasPrint,...readFrom(photo("gravity-sen0132"),"logo dfrobotHead") },
+  "gravity-gas-red": { ...gravityGasPrint,...readFrom(photo("gravity-sen0132"),"logo dfrobotHead") },
+  "gravity-gas-mq-9b": gravityGasPrint,
+  "ks0040": readFrom(photo("ks0040"),"Keyestudio","10393","led1","led2","R1","R2","R3","C1","C2","103","152","5R1"),
+  "waveshare-gas": waveshareGasPrint,
+  "waveshare-gas-mq-3": waveshareGasPrint,
   "hc-sr04p": {
     ...readFrom(photo("hc-sr04p"),"T","R"),
     ...readFrom(noted(photo("hc-sr04p"),"partly covered: -SR04 is readable, the can hides HC",photo("adafruit-3942")),"HC-SR04"),

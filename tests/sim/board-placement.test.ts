@@ -138,7 +138,7 @@ describe("boards are drawn from their layouts alone", () => {
 
   it("every board definition imports its layout and passes it to boardDef", () => {
     const defs = files.filter(f => /^schematic\/components\/.*\.ts$/.test(f) && /\bboardDef\(/.test(readFileSync(new URL(f,root),"utf8")))
-    const modules = defs.filter(f => importsOf(f).some(path => path.endsWith("/module-layouts")))
+    const modules = defs.filter(f => importsOf(f).some(path => /\/(module|bare)-layouts$/.test(path)))
     expect(defs.length-modules.length).toBe(Object.keys(layouts).length)
     for (const [id] of boards) expect(boardLayoutOf(getDef(id)!)?.models).toContain(id)
   })
