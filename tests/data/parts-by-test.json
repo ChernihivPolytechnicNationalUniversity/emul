@@ -74,6 +74,7 @@
   "tests/sim/addressable-symbols.test.ts": [],
   "tests/sim/addressable-variants.test.ts": [],
   "tests/sim/addressable.test.ts": [],
+  "tests/sim/affected-parts.test.ts": [],
   "tests/sim/air.test.ts": [],
   "tests/sim/analyser.test.ts": ["dc-source","eeprom-24c","ground","nucleo-f429zi","pulse-source","pushbutton","resistor","serial-terminal","supply"],
   "tests/sim/astable-solver.test.ts": ["capacitor","ground","npn","resistor","supply"],
