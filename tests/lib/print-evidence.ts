@@ -15,6 +15,34 @@ const gravityGasPrint = readFrom(photo("gravity-sen0132"),"Gas Sensor V2","MAX",
 const waveshareGasPrint = readFrom(photo("waveshare-mq-2"),"Gas Sensor","DAT","PWR","logo wave","logo registered","logo waveCloud")
 
 export const printEvidence: Evidence = {
+  "nodemcu-devkit": {
+    ...readFrom(photo("nodemcu-devkit"),"A0","RSV","SD3","SD2","SD1","CMD","SD0","CLK","GND","3V3","EN","RST","Vin","D0","D1","D2"),
+    ...readFrom(photo("nodemcu-devkit"),"D3","D4","D5","D6","D7","D8","RX","TX","FLASH","CP2102","AMS1117","3.3 H915NK"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "nodemcu-v3": {
+    ...readFrom(photo("nodemcu-v3"),"A0","G","VU","S3","S2","S1","SC","S0","SK","3V","EN","RST","VIN","D0","D1","D2"),
+    ...readFrom(photo("nodemcu-v3"),"D3","D4","D5","D6","D7","D8","RX","TX","Ver 0.1","LoLin","FLASH","+","AMS1117","3.3","CH340G","12.000 MHZ"),
+    ...readFrom(photo("nodemcu-v3"),"107J","J3Y","SL","224","01D","103","471"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "d1-mini": {
+    ...readFrom(photo("d1-mini"),"RST","A0","D0","D5","D6","D7","D8","3V3","TX","RX","D1","D2","D3","D4","GND","5V"),
+    ...readFrom(photo("d1-mini"),"D1 mini","4MB","RESET","ESP8266EX","26.000","SL"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "d1-r1": {
+    ...readFrom(photo("d1-r1"),"D15/SCL","D14/SDA","GND","D13/SCK","D12/MISO","D11/MOSI","D10/SS","TX1/D9","D8","D11/MOSI/D7","D12/MISO/D6","D13/SCK/D5","D14/SDA/D4","D15/SCL/D3","D2","TX→D1"),
+    ...readFrom(photo("d1-r1"),"RX←D0","5V","RESET","3.3V","VIN","A0","ON","SCK","D1","WiFi","CH340G","12.000","0","LM358","SS24","4R7"),
+    ...readFrom(photo("d1-r1"),"100","16V","47","35V","AMS1117","3.3","471","103","224","104"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
+  "d1-r2": {
+    ...readFrom(photo("d1-r2"),"SCL/D1","SDA/D2","GND","SCK/D5","MISO/D6","MOSI/D7","SS/D8","D7","D6","D5","D4","D3","D0","TX","RX","IOREF"),
+    ...readFrom(photo("d1-r2"),"RST","3V3","5V","VIN","A0","SDA","SCL","RESET","ON","SCK","WeMos","D1","Powered by","WeMos.cc","4R7","100"),
+    ...readFrom(photo("d1-r2"),"10V","47","35V"),
+    ...readFrom(socket,"port Micro-USB"),
+  },
   "arduino-uno": {
     ...readFrom(photo("arduino-uno"),"R3","ARDUINO.CC","DIGITAL - PWM~","POWER","ANALOG IN","GND"),
     ...readFrom(photo("arduino-uno"),"logo arduino","logo unoR3","ICSP","8","47","25V","RESET","RST EN","103","102","220","ATMEGA328P U","L","ON","RX","TX"),

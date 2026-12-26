@@ -7,6 +7,9 @@ import { unoPrint } from "@/schematic/boards/uno-print"
 
 const logoNames: Record<LogoChoice, string> = {
   epsilon: "εmul",
+  espressif: "Espressif",
+  fcc: "FCC",
+  wifi: "Wi-Fi",
   arduino: "Arduino",
   unoR3: "Uno R3",
   st: "ST",

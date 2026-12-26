@@ -7,6 +7,7 @@ import { layouts } from "@/schematic/boards/layouts"
 import { bareLayouts } from "@/schematic/boards/bare-layouts"
 import { moduleLayouts } from "@/schematic/boards/module-layouts"
 import { admitDef, boardSpecOf } from "@/schematic/boards/seal"
+import { mcuSymbol } from "@/schematic/ic-symbol"
 import { CATALOGUE } from "@/schematic/catalogue.gen"
 import { partPolicies, sharedParts } from "@/schematic/part-library"
 import { caseFault, caseSizes } from "@/schematic/part-standard"
@@ -322,13 +323,28 @@ it("definitions of retired boards stand in only while an old schematic is moved 
 
 describe("nothing new is drawn by hand", async () => {
   const known = new Set((await releasedCode()).allDefs().map(def => def.id))
-  const bareChips = new Set(["74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93"])
+  const bareChips = new Set(["esp-01","esp-01s","esp-12e","74ls00","74ls04","74ls08","74ls32","74ls47","74ls74","74ls76","74ls86","74ls90","74ls93"])
   const handDrawn = (defs: readonly ComponentDef[]) => defs.filter(def => !boardLayoutOf(def) && !known.has(def.id) && !(def.ic && bareChips.has(def.id))).map(def => def.id)
 
   it("so every part added after v1.54.1 is placed from a layout", () => {
     expect(known.size).toBeGreaterThan(100)
     expect(handDrawn(allDefs()),"Build it with boardDef from a layout of library parts. A bare chip needs the owner's decision.").toEqual([])
     expect(CATALOGUE.filter(entry => !entry.retired).length).toBe(allDefs().length)
+  })
+
+  it.each(["esp-01","esp-01s","esp-12e"])("%s uses the complete MCU symbol without custom artwork", id => {
+    const def = getDef(id)!
+    const large = id === "esp-12e"
+    const symbol = mcuSymbol({
+      title: def.name, subtitle: large ? "ESP8266EX · 4 MB" : "ESP8266EX · 1 MB", width: large ? 10 : 9,
+      left: [{ names: ["VCC"] },{ names: ["GND"] },{ names: ["EN","RST"] },
+        ...large ? [{ names: ["ADC"] },{ names: ["CS0","MISO","MOSI","SCLK","IO9","IO10"] }] : []],
+      right: [{ names: ["TXD","RXD"] },...large ? [{ names: ["IO0","IO2","IO15"] },{ names: ["IO4","IO5","IO12","IO13","IO14","IO16"] }] : [{ names: ["IO0","IO2"] }]],
+      pin: name => ({ id: name, connectorPin: def.pins.find(pin => pin.id === name)!.connectorPin }),
+    })
+    expect(def.body).toEqual(symbol.body)
+    expect(def.ic).toEqual(symbol.ic)
+    expect(def.parts.every(part => part.type === "led" && part.style === "glow")).toBe(true)
   })
 
   it("and a module passed off as a chip or a display is reported", () => {

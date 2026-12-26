@@ -33,6 +33,7 @@ describe("PushButton", () => {
       [4.5, 4.5, 3.1, 3.1, 4, "round"],
       [6, 6, 3.6, 3.6, 4, "round"],
       [6, 3.5, 2.65, 1.5, 2, "rectangular"],
+      [4.5, 3, 2.1, .5, 2, "side"],
     ])
   })
 
@@ -56,7 +57,8 @@ describe("PushButton", () => {
       const released = buttonShapes(part, tier, false)
       const held = buttonShapes(part, tier, true)
       expect.soft(held.slice(0, -1)).toEqual(released.slice(0, -1))
-      expect.soft(held.at(-1)?.width).toBeLessThan(released.at(-1)!.width)
+      if (part.form === "side") expect.soft(held.at(-1)?.width).toBe(released.at(-1)!.width)
+      else expect.soft(held.at(-1)?.width).toBeLessThan(released.at(-1)!.width)
       expect.soft(held.at(-1)?.height).toBeLessThan(released.at(-1)!.height)
       expect.soft(released.length).toBeLessThan(count)
       count = released.length
@@ -148,4 +150,17 @@ it("keeps the offset print inside the rotated actuator and rejects an unregister
     expect.soft(-rest.y + extent(2.4, 2.6)).toBeLessThanOrEqual(part.capHeight / 2)
   }
   expect(() => buttonShapes({ ...part, capColor: "lime" as never }, "full", false)).toThrow(RangeError)
+})
+
+it("withdraws the side actuator 0.15 mm without moving the rear terminals", () => {
+  const button = buttonPackages["4.5 × 3, cap 2.1 × 0.5"]
+  const rest = buttonShapes(button, "full", false)
+  expect(rest.filter(p => p.role === "lead")).toHaveLength(2)
+  expect(rest.filter(p => p.role === "tab")).toHaveLength(2)
+  const tip = (pressed: boolean) => {
+    const cap = buttonShapes(button, "full", pressed).at(-1)!
+    expect(buttonPrint(button, { first: "R" }, pressed).y).toBeCloseTo(cap.y)
+    return cap.y + cap.height / 2
+  }
+  expect(tip(false) - tip(true)).toBeCloseTo(.15)
 })

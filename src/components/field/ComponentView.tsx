@@ -7,11 +7,6 @@ import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, typ
 import { LED_COLORS } from "@/schematic/led-colors"
 import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
 import { isSymbolPart, type SymbolPart } from "@/schematic/symbol-parts"
-import { partTier } from "@/schematic/detail"
-import { isSmdLed } from "@/schematic/smd-led"
-import { DcConnector } from "./DcConnector"
-import { SmdLed } from "./SmdLed"
-import { UsbConnector } from "./UsbConnector"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import { useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
@@ -134,21 +129,8 @@ function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) 
           </g>
           {hit}
           <g className="parts" pointerEvents="visiblePainted">
-            {def.parts.map((p) => {
+            {(detail.pins ? def.parts.filter(isSymbolPart) : []).map((p) => {
               const key = partKey(object.id, p.id)
-              if (p.type === "usb" || p.type === "dc") {
-                const value = !!(parts[key] ?? partInitial(def, p.id)).on
-                const port = { g, value, name: p.label, keyboard: true, onChange: () => onPartChange(object.id, p.id, { on: !value }) }
-                return (
-                  <g key={p.id} data-ref={p.id}>
-                    {p.type === "usb"
-                      ? <UsbConnector {...port} part={p} tier={partTier("UsbConnector", detail.cellPx)} textScale={detail.textScale} partText={partText} />
-                      : <DcConnector {...port} part={p} tier={partTier("DcConnector", detail.cellPx)} />}
-                  </g>
-                )
-              }
-              if (isSmdLed(p)) return <SmdLed key={p.id} part={p} g={g} name={p.label} tier={partTier("SmdLed", detail.cellPx)} level={live.parts[key]?.level ?? 0} partText={partText} />
-              if (!detail.pins || !isSymbolPart(p)) return null
               const mixed = p.type === "led" && p.mix ? rgbLedGlow(p.mix.map((id) => live.parts[partKey(object.id, id)]), ambientOf(props)) : undefined
               const simulated = mixed ? { on: true, level: mixed.level } : live.parts[key]
               return (
@@ -571,7 +553,7 @@ function Part({
 
   if (part.type === "led") {
     const halo = GLOW_OPACITY * glowOf(level ?? 0)
-    return visible(halo) ? <circle cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
+    return visible(halo) ? <circle data-led={part.id} data-lit="" cx={cx} cy={cy} r={g(0.9)} fill={part.color} opacity={halo} stroke="none" pointerEvents="none" /> : null
   }
 
   if (part.type === "switch" && part.throws) return <Changeover part={part} throws={part.throws} g={g} on={!!state.on} title={title} onChange={onChange} />

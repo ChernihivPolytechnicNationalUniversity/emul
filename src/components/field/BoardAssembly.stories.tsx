@@ -48,3 +48,8 @@ export const NucleoL476rg = meta.story({ name: "Nucleo-L476RG", parameters: exam
 export const OlimexStm32H405 = meta.story({ name: "Olimex STM32-H405", parameters: example, render: () => <Example model="olimex-stm32-h405" /> })
 export const NetduinoPlus2 = meta.story({ name: "Netduino Plus 2", parameters: example, render: () => <Example model="netduino-plus-2" /> })
 export const Open746iC = meta.story({ name: "Open746I-C", parameters: example, render: () => <Example model="open746i-c" /> })
+export const NodemcuDevkit = meta.story({ name: "NodeMCU DevKit 1.0", parameters: example, render: () => <Example model="nodemcu-devkit" /> })
+export const NodemcuV3 = meta.story({ name: "NodeMCU V3", parameters: example, render: () => <Example model="nodemcu-v3" /> })
+export const D1Mini = meta.story({ name: "LOLIN D1 mini", parameters: example, render: () => <Example model="d1-mini" /> })
+export const D1R1 = meta.story({ name: "WeMos D1 R1", parameters: example, render: () => <Example model="d1-r1" /> })
+export const D1R2 = meta.story({ name: "WeMos D1 R2", parameters: example, render: () => <Example model="d1-r2" /> })

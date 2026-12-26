@@ -1,3 +1,4 @@
+import { boardOutline } from "./pcb-examples"
 import { instrumentOutline } from "@/schematic/instrument-case"
 import { keypadTail, membraneOutline, sheets } from "@/schematic/membrane"
 import { cut, type PcbOpening } from "@/schematic/pcb"
@@ -44,7 +45,25 @@ const matrixHoles = [
   ...[26.67,44.45].flatMap(x => [8.89,35.56,62.23].map(y => [x,y])),
 ].map(([x,y]) => cut("Unplated bore",x,y,2.8))
 
+const d1Outline = boardOutline("Arduino Uno",71.68,53.4,18)
+const mounts = (size: number, points: [number,number][]) => points.map(([x,y]) => cut("Mount",x,y,size))
+
 export const moduleProfiles: Record<string, ModuleProfile> = {
+  "nodemcu-devkit": { corner: 2, openings: mounts(2.921,[[6.096,3.556],[26.924,3.556],[6.096,47.244],[26.924,47.244]]) },
+  "nodemcu-v3": { corner: 2, openings: mounts(3.3,[[6.879,4.848],[31.951,4.889],[6.865,56.862],[31.919,56.964]]) },
+  "d1-mini": {
+    outline: "M0 4A4 4 0 0 1 4 0H29.02A4 4 0 0 1 33.02 4V37.1A1 1 0 0 1 32.02 38.1H6.1A1 1 0 0 1 5.1 37.1V31.5A.8 .8 0 0 0 4.3 30.7L.9 30A1.1 1.1 0 0 1 0 28.9Z",
+    openings: mounts(2.2,[[6.737,5.627],[26.287,33.736]]),
+  },
+  "d1-r1": { outline: d1Outline, openings: mounts(3.3,[[16.726,2.403],[68.905,18.147],[68.941,46.133],[16.506,51.38]]) },
+  "d1-r2": {
+    outline: d1Outline,
+    openings: [
+      ...mounts(3.3,[[16.617,2.366],[68.644,17.834],[68.77,45.934],[16.374,50.752]]),
+      ...holes(10,20.32,[5.08],.92), ...holes(8,48.26,[5.08],.92),
+      ...holes(8,30.48,[48.26],.92), ...holes(6,53.34,[48.26],.92),
+    ],
+  },
   "fc22-mq-2": fc22, "fc22-mq-3": fc22, "fc22-mq-9": fc22, "fc22-mq135": fc22,
   "waveshare-mq-2": waveshareGas, "waveshare-mq-3": waveshareGas, "waveshare-mq-5": waveshareGas, "waveshare-mq-7": waveshareGas, "waveshare-mq135": waveshareGas,
   "gravity-mq-2": gravityGas, "gravity-mq-3b": gravityGas, "gravity-mq-4": gravityGas, "gravity-mq-5": gravityGas, "gravity-mq-6": gravityGas, "gravity-mq-7b": gravityGas, "gravity-mq-8": gravityGas, "gravity-mq-9b": gravityGas,

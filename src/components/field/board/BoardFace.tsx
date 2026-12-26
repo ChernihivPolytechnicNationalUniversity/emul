@@ -21,6 +21,8 @@ import { joystickAxes } from "@/components/field/joystick-input"
 import { pinLabelPlacement } from "@/components/field/pin-label"
 import { PushButton } from "@/components/field/PushButton"
 import { SlideSwitch } from "@/components/field/SlideSwitch"
+import { RadioModule } from "@/components/field/RadioModule"
+import { PrintedAntenna } from "@/components/field/PrintedAntenna"
 import { SmdLed } from "@/components/field/SmdLed"
 import { SolderBridge } from "@/components/field/SolderBridge"
 import { Soon } from "@/components/field/Soon"
@@ -146,6 +148,7 @@ type DeviceProps = {
   ribbonLabels?: boolean
   zero?: ZeroMark
   labelled: boolean
+  pxPerMm?: number
   growth?: number
   resolveLeads?: boolean
   print?: CasePrint
@@ -162,7 +165,7 @@ const unpowered: Lamps = {
   },
 }
 
-const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribbonLabels = false, zero, labelled, growth, resolveLeads, print, reading, mirror, onTurn, lamps }: DeviceProps) {
+const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribbonLabels = false, zero, labelled, growth, pxPerMm, resolveLeads, print, reading, mirror, onTurn, lamps }: DeviceProps) {
   const value = !!reading
   const turn = onTurn && ((next: Reading) => onTurn(p,next))
   const angle = p.angle ?? 0
@@ -239,6 +242,10 @@ const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribb
         tier={tier} label={label} onChange={turn} />
     case "InstrumentCase":
       return <InstrumentCase name={name} width={p.width} height={p.height} mirror={p.mirror} viewRotation={rotation} channels={p.channels} print={print} tier={tier} label={label} />
+    case "RadioModule":
+      return <RadioModule model={p.model} tier={tier} angle={angle} viewRotation={rotation} mirror={mirror} pxPerMm={pxPerMm} />
+    case "PrintedAntenna":
+      return <PrintedAntenna trace={p.trace} tier={tier} angle={angle} mirror={mirror} />
     case "IcPackage":
       return <IcPackage name={name} part={p} angle={angle} mirror={p.mirror} print={print} label={label} tier={tier} />
     default: {
@@ -338,9 +345,13 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
   const mounts = useMemo(() => focus && early ? focusPlan(layout,source,nextScaleStep(step)) : plan,[layout,source,step,focus,early,plan])
   const overrides = layout.modelPrint?.[source.id]
   const marked = useMemo(() => new Map(parts.map(p => [p.ref,markOf(p,rotation,overrides?.[p.ref])])),[parts,rotation,overrides])
-  const legible = (ref: string, right: boolean, tier: Tier) => {
-    const mark = marked.get(ref)
-    return tier === "full" && mark && (full || textReadable(mark.size(right)*step)) ? { print: mark.print,zero: mark.zero } : undefined
+  const canLettering = useMemo(() => Math.min(...parts.flatMap(p =>
+    p.kind === "ElectrolyticCan" ? [marked.get(p.ref)?.size(false) ?? Infinity] : [])),[parts,marked])
+  const legible = (p: Placement, right: boolean, tier: Tier) => {
+    const mark = marked.get(p.ref)
+    if (!mark || tier !== "full") return
+    const size = p.kind === "ElectrolyticCan" ? canLettering : mark.size(right)
+    return full || textReadable(size*step) ? { print: mark.print,zero: mark.zero } : undefined
   }
   const drawn = useMemo(() => new Map(parts.map(p => [p.ref,{
     tier: full ? "full" as const : naturalTier(p,step),
@@ -364,7 +375,7 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
           {!labels && bank(p,false)}
           {(labels || namesDrawn) && <g key="named" aria-hidden={!labels || undefined} opacity={labels ? undefined : 0} className={labels && namesReachable ? undefined : "[interactivity:inert]"}>{bank(p,true)}</g>}
         </> : bank(p,labels) :
-        (mounts?.get(p.ref)?.opacity ?? 1) > 0 && <Device part={p} source={source} rotation={rotation} {...marks} {...legible(p.ref,!!reading,tier)} tier={tier}
+        (mounts?.get(p.ref)?.opacity ?? 1) > 0 && <Device part={p} pxPerMm={p.kind === "RadioModule" ? step : undefined} source={source} rotation={rotation} {...marks} {...legible(p,!!reading,tier)} tier={tier}
           labelled={led ? full || indicatorLabelShown(cell) : p.kind === "Pin" && labels}
           growth={p.kind === "SmdLed" && focus ? beaconLength(p.length,px,room.get(p.ref)!)/p.length : undefined}
           reading={reading} mirror={mirror} onTurn={change ? turn : undefined} lamps={live ? lamps : undefined} />}

@@ -1,4 +1,5 @@
 import { boardLayoutOf } from "@/schematic/boards/board-def"
+import { frameOrigin } from "@/schematic/boards/layout"
 import { focusItems } from "@/schematic/boards/focus"
 import { assemblyHeader } from "@/schematic/boards/headers"
 import { dcFootprint } from "@/schematic/dc-jack"
@@ -30,10 +31,11 @@ export function keptClear(def: ComponentDef): Area[] {
     if (part.type === "dc") return [around(`${part.id} and its plug`, dcFootprint(part))]
     return []
   })
+  const origin = frameOrigin(layout)
   const printed = new Map(focusItems(layout, def).map((item) => [item.ref, item.box]))
   const headers = layout.parts.flatMap((p) => {
     if (p.kind !== "PinHeader") return []
-    const corners = boxCorners({ angle: 0, ...printed.get(p.ref)! }).map(({ x, y }) => ({ x: x / MM_PER_CELL, y: y / MM_PER_CELL }))
+    const corners = boxCorners({ angle: 0, ...printed.get(p.ref)! }).map(({ x, y }) => ({ x: (x - origin.x) / MM_PER_CELL, y: (y - origin.y) / MM_PER_CELL }))
     const own = def.pins.filter((pin) => assemblyHeader(def, p).rows.flat().some((contact) => contact.id === pin.id))
     return [around(`${p.ref} and its names`, corners, own.map((pin) => pin.id))]
   })

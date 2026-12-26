@@ -1,13 +1,20 @@
 import { afterEach, expect, it } from "vitest"
+import { flushSync } from "react-dom"
+import { createRoot } from "react-dom/client"
 import { StagedBoard } from "@/components/field/board/board-picture"
+import { SymbolPreview } from "@/components/parts/PartFacts"
 import { assemblyLamps } from "@/docs/assembly-lamps"
+import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { GRID } from "@/schematic/grid"
+import { need } from "@/schematic/registry"
 import { partKey, type PartState } from "@/schematic/types"
+import { showBoard, unmountAll } from "./board"
 import "@/index.css"
 
 const PIXELS = 1.5
 const hosts: HTMLElement[] = []
 afterEach(() => hosts.splice(0).forEach((host) => host.remove()))
+afterEach(unmountAll)
 
 function stage(def: string, part: string, state: PartState) {
   const host = document.createElement("div")
@@ -38,6 +45,27 @@ function writeMovesAsAttributes(host: Element) {
   }
   return moved.length
 }
+
+it.each(["nodemcu-devkit", "nodemcu-v3", "d1-mini", "d1-r1", "d1-r2"])("%s uses the same placements on the field, in the card and in PNG export", async id => {
+  const def = need(id)
+  const layout = boardLayoutOf(def)!
+  const expected = layout.parts.map(p => [p.ref, p.kind, `translate(${p.x} ${p.y})`]).sort()
+  const field = showBoard(id, 96)
+  const preview = document.createElement("div")
+  const card = createRoot(preview)
+  const { host, board } = stage(id, "USB", { on: true })
+  try {
+    flushSync(() => card.render(<SymbolPreview def={def} size={200} />))
+    for (const root of [field.host, preview, host]) {
+      const parts = root.querySelectorAll<SVGGElement>("[data-face] [data-part][data-ref]")
+      expect([...parts].map(p => [p.dataset.ref, p.dataset.part, p.getAttribute("transform")]).sort()).toEqual(expected)
+    }
+    expect((await pixelsOf(board)).some(value => value > 0)).toBe(true)
+  } finally {
+    card.unmount()
+    board.remove()
+  }
+})
 
 it("exports the original halo only when its lamp is lit", async () => {
   const host = document.createElement("div")

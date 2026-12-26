@@ -8,6 +8,7 @@ let browser: Browser
 let page: Page
 const prefix = "field-assemblies-boardassembly--"
 const stories = {
+  "nodemcu-devkit": "nodemcu-devkit", "nodemcu-v-3": "nodemcu-v3", "d-1-mini": "d1-mini", "d-1-r-1": "d1-r1", "d-1-r-2": "d1-r2",
   "arduino-uno": "arduino-uno", "arduino-nano": "arduino-nano", "weact-blackpill": "weact-blackpill-f411",
   "nucleo-f-429-zi": "nucleo-f429zi", "nucleo-l-476-rg": "nucleo-l476rg", "stm-32-f-4-discovery": "stm32f4-discovery",
   "olimex-stm-32-h-405": "olimex-stm32-h405", "netduino-plus-2": "netduino-plus-2", "open-746-i-c": "open746i-c",
@@ -15,6 +16,7 @@ const stories = {
 
 const framedHeaders: Record<string,string[]> = { "open746i-c": ["base:CN2","base:CN3"], "nucleo-l476rg": ["CN6","CN8"] }
 const captions: Record<string,string[]> = {
+  "nodemcu-devkit": [], "nodemcu-v3": [], "d1-mini": [], "d1-r1": [], "d1-r2": [],
   "arduino-uno": ["ICSP"],
   "arduino-nano": [],
   "weact-blackpill-f411": [],
@@ -951,7 +953,7 @@ for (const [slug,id] of Object.entries(stories)) {
             const repeats = new Map<string,number>()
             const visible = new Set<string>()
             for (const node of face.querySelectorAll<SVGTextPositioningElement>("text,tspan")) {
-              if (!node.textContent?.trim() || node.closest('[aria-hidden="true"],[opacity="0"]')) continue
+              if (!node.textContent?.trim() || node.closest('[aria-hidden="true"]:not([data-silkscreen]),[opacity="0"]')) continue
               const part = node.closest<SVGGElement>("[data-ref],[data-reserved]")
               const kind = part?.dataset.part ?? (part ? "Soon" : "Print")
               const contact = node.closest<SVGGElement>("[data-pin],[data-cell],[data-contacts]")?.dataset

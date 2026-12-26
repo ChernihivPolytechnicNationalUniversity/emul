@@ -35,7 +35,7 @@ export type Footprint = { orientation: "Horizontal" | "Vertical"; rows: readonly
 
 const electricalKeys = [
   "id","name","retired","description","category","keywords","icon","prefix","defaults","noCopy","derive","fields","bounces","model","hideIdle",
-  "pinsAreSockets","chip","onboardBuses","analyser","nativeUsb","mcuPower","mcuReset","mcuBoot0","mcuProgramBoot","mcuVbat","mcuVref","mcuVdda",
+  "pinsAreSockets","chip","onboardBuses","analyser","nativeUsb","mcuPower","mcuReset","mcuEnable","mcuBoot0","mcuProgramBoot","mcuVbat","mcuVref","mcuVdda",
   "mcuClocks","mcuMemory","panel","info","datasheet",
 ] as const satisfies readonly (keyof ComponentDef)[]
 
@@ -296,7 +296,12 @@ function printedNumbers(layout: BoardLayout, { pins }: BoardSpec) {
   return { numbers: Object.fromEntries(pins.flatMap(pin => pin.connector && numbered.has(pin.connector) && pin.connectorPin !== undefined ? [[pin.id,String(pin.connectorPin)]] : [])) }
 }
 
-const coveredAreas = (layout: BoardLayout, def: ComponentDef) => focusItems(layout,def).map(({ box: { x,y,width,height } }) => ({ x: cells(x-width/2),y: cells(y-height/2),w: cells(width),h: cells(height) }))
+function coveredAreas(layout: BoardLayout, def: ComponentDef) {
+  const origin = frameOrigin(layout)
+  return focusItems(layout,def).map(({ box: { x,y,width,height } }) => ({
+    x: cells(x-origin.x-width/2), y: cells(y-origin.y-height/2), w: cells(width), h: cells(height),
+  }))
+}
 
 export function boardDef(layout: BoardLayout, spec: BoardSpec): ComponentDef {
   if (!cameFromReader(layout)) throw Error("The layout of "+spec.id+" must come from readLayout, unchanged")

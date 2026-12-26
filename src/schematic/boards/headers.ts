@@ -67,7 +67,17 @@ const blackPill: Legends = { P1: "P1", P2: "P2", P3: "SWD" }
 
 const gasPins = { J1: "J1", J2: "J2" }
 
+const separatePrint = (name: string, count: number, labelSide: Header["labelSide"] = "Right"): Legend => ({
+  name, labelSide, layout: "individual", unnamed: Array.from({ length: count }, (_,i) => name+"-"+(i+1)),
+})
+const d1Headers = { IOH: separatePrint("IOH",10,"Left"), IOL: separatePrint("IOL",8,"Left"), POWER: separatePrint("POWER",8), AD: separatePrint("AD",6) }
+
 export const legends: Record<string, Legends> = {
+  "nodemcu-devkit": { J1: separatePrint("J1",15,"Left"), J2: separatePrint("J2",15) },
+  "nodemcu-v3": { L: separatePrint("L",15,"Left"), R: separatePrint("R",15) },
+  "d1-mini": { L: separatePrint("L",8,"Left"), R: separatePrint("R",8) },
+  "d1-r1": d1Headers,
+  "d1-r2": { ...d1Headers, JP1: separatePrint("JP1",4,"Left"), JP2: separatePrint("JP2",4) },
   "arduino-uno": {
     POWER: { name: "POWER", layout: "individual", table: { side: "Right", frame: "Open", merge: [["POWER-6","POWER-7"]] } },
     AD: { name: "ANALOG IN", layout: "individual", table: { side: "Right", frame: "Open" } },
@@ -114,6 +124,7 @@ export const legends: Record<string, Legends> = {
 }
 
 const printedNames: Record<string, Record<string, string>> = {
+  "d1-r1": { "IOL-8": "D11/MOSI/D7", "IOL-7": "D12/MISO/D6", "IOL-6": "D13/SCK/D5", "IOL-5": "D14/SDA/D4", "IOL-4": "D15/SCL/D3" },
   "arduino-nano": { "J1-1": "TX1→", "J1-2": "RX0←", "J2-14": "3.3V" },
   "arduino-uno": { "POWER-8": "Vin" },
   "us-100": { VCC: "Vcc", TRIG: "Trig/Tx", ECHO: "Echo/Rx" },

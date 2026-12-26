@@ -10571,7 +10571,7 @@
      "mcu": "GPIO12",
      "fn": "HSPIMISO",
      "connector": "IOH",
-     "connectorPin": 1
+     "connectorPin": 10
     },
     {
      "id": "IOH-2",
@@ -10580,7 +10580,7 @@
      "mcu": "GPIO13",
      "fn": "HSPIMOSI / U0CTS",
      "connector": "IOH",
-     "connectorPin": 2
+     "connectorPin": 9
     },
     {
      "id": "IOH-3",
@@ -10589,7 +10589,7 @@
      "mcu": "GPIO15",
      "fn": "HSPICS / U0RTS",
      "connector": "IOH",
-     "connectorPin": 3
+     "connectorPin": 8
     },
     {
      "id": "IOH-4",
@@ -10598,7 +10598,7 @@
      "mcu": "GPIO13",
      "fn": "HSPIMOSI / U0CTS",
      "connector": "IOH",
-     "connectorPin": 4
+     "connectorPin": 7
     },
     {
      "id": "IOH-5",
@@ -10607,7 +10607,7 @@
      "mcu": "GPIO12",
      "fn": "HSPIMISO",
      "connector": "IOH",
-     "connectorPin": 5
+     "connectorPin": 6
     },
     {
      "id": "IOH-6",
@@ -10616,21 +10616,21 @@
      "mcu": "GPIO14",
      "fn": "HSPICLK",
      "connector": "IOH",
-     "connectorPin": 6
+     "connectorPin": 5
     },
     {
      "id": "IOH-7",
      "label": "GND",
      "kind": "gnd",
      "connector": "IOH",
-     "connectorPin": 7
+     "connectorPin": 4
     },
     {
      "id": "IOH-8",
      "label": "NC",
      "kind": "analog",
      "connector": "IOH",
-     "connectorPin": 8
+     "connectorPin": 3
     },
     {
      "id": "IOH-9",
@@ -10639,7 +10639,7 @@
      "mcu": "GPIO4",
      "fn": "SDA",
      "connector": "IOH",
-     "connectorPin": 9
+     "connectorPin": 2
     },
     {
      "id": "IOH-10",
@@ -10648,7 +10648,7 @@
      "mcu": "GPIO5",
      "fn": "SCL",
      "connector": "IOH",
-     "connectorPin": 10
+     "connectorPin": 1
     },
     {
      "id": "IOL-1",
@@ -10657,7 +10657,7 @@
      "mcu": "GPIO3",
      "fn": "U0RXD",
      "connector": "IOL",
-     "connectorPin": 1
+     "connectorPin": 8
     },
     {
      "id": "IOL-2",
@@ -10666,7 +10666,7 @@
      "mcu": "GPIO1",
      "fn": "U0TXD",
      "connector": "IOL",
-     "connectorPin": 2
+     "connectorPin": 7
     },
     {
      "id": "IOL-3",
@@ -10675,7 +10675,7 @@
      "mcu": "GPIO16",
      "fn": "WAKE",
      "connector": "IOL",
-     "connectorPin": 3
+     "connectorPin": 6
     },
     {
      "id": "IOL-4",
@@ -10684,7 +10684,7 @@
      "mcu": "GPIO5",
      "fn": "SCL",
      "connector": "IOL",
-     "connectorPin": 4
+     "connectorPin": 5
     },
     {
      "id": "IOL-5",
@@ -10693,7 +10693,7 @@
      "mcu": "GPIO4",
      "fn": "SDA",
      "connector": "IOL",
-     "connectorPin": 5
+     "connectorPin": 4
     },
     {
      "id": "IOL-6",
@@ -10701,7 +10701,7 @@
      "kind": "digital",
      "mcu": "GPIO0",
      "connector": "IOL",
-     "connectorPin": 6
+     "connectorPin": 3
     },
     {
      "id": "IOL-7",
@@ -10710,7 +10710,7 @@
      "mcu": "GPIO2",
      "fn": "U1TXD",
      "connector": "IOL",
-     "connectorPin": 7
+     "connectorPin": 2
     },
     {
      "id": "IOL-8",
@@ -10719,7 +10719,7 @@
      "mcu": "GPIO14",
      "fn": "HSPICLK",
      "connector": "IOL",
-     "connectorPin": 8
+     "connectorPin": 1
     },
     {
      "id": "POWER-1",
@@ -10962,7 +10962,7 @@
      "kind": "digital",
      "mcu": "GPIO0",
      "connector": "IOH",
-     "connectorPin": 1
+     "connectorPin": 10
     },
     {
      "id": "IOH-2",
@@ -10971,7 +10971,7 @@
      "mcu": "GPIO2",
      "fn": "U1TXD",
      "connector": "IOH",
-     "connectorPin": 2
+     "connectorPin": 9
     },
     {
      "id": "IOH-3",
@@ -10980,7 +10980,7 @@
      "mcu": "GPIO15",
      "fn": "HSPICS / U0RTS",
      "connector": "IOH",
-     "connectorPin": 3
+     "connectorPin": 8
     },
     {
      "id": "IOH-4",
@@ -10989,7 +10989,7 @@
      "mcu": "GPIO13",
      "fn": "HSPIMOSI / U0CTS",
      "connector": "IOH",
-     "connectorPin": 4
+     "connectorPin": 7
     },
     {
      "id": "IOH-5",
@@ -10998,7 +10998,7 @@
      "mcu": "GPIO12",
      "fn": "HSPIMISO",
      "connector": "IOH",
-     "connectorPin": 5
+     "connectorPin": 6
     },
     {
      "id": "IOH-6",
@@ -11007,21 +11007,21 @@
      "mcu": "GPIO14",
      "fn": "HSPICLK",
      "connector": "IOH",
-     "connectorPin": 6
+     "connectorPin": 5
     },
     {
      "id": "IOH-7",
      "label": "GND",
      "kind": "gnd",
      "connector": "IOH",
-     "connectorPin": 7
+     "connectorPin": 4
     },
     {
      "id": "IOH-8",
      "label": "NC",
      "kind": "analog",
      "connector": "IOH",
-     "connectorPin": 8
+     "connectorPin": 3
     },
     {
      "id": "IOH-9",
@@ -11030,7 +11030,7 @@
      "mcu": "GPIO4",
      "fn": "SDA",
      "connector": "IOH",
-     "connectorPin": 9
+     "connectorPin": 2
     },
     {
      "id": "IOH-10",
@@ -11039,7 +11039,7 @@
      "mcu": "GPIO5",
      "fn": "SCL",
      "connector": "IOH",
-     "connectorPin": 10
+     "connectorPin": 1
     },
     {
      "id": "IOL-1",
@@ -11048,7 +11048,7 @@
      "mcu": "GPIO3",
      "fn": "U0RXD",
      "connector": "IOL",
-     "connectorPin": 1
+     "connectorPin": 8
     },
     {
      "id": "IOL-2",
@@ -11057,7 +11057,7 @@
      "mcu": "GPIO1",
      "fn": "U0TXD",
      "connector": "IOL",
-     "connectorPin": 2
+     "connectorPin": 7
     },
     {
      "id": "IOL-3",
@@ -11066,7 +11066,7 @@
      "mcu": "GPIO16",
      "fn": "WAKE",
      "connector": "IOL",
-     "connectorPin": 3
+     "connectorPin": 6
     },
     {
      "id": "IOL-4",
@@ -11075,7 +11075,7 @@
      "mcu": "GPIO5",
      "fn": "SCL",
      "connector": "IOL",
-     "connectorPin": 4
+     "connectorPin": 5
     },
     {
      "id": "IOL-5",
@@ -11084,7 +11084,7 @@
      "mcu": "GPIO4",
      "fn": "SDA",
      "connector": "IOL",
-     "connectorPin": 5
+     "connectorPin": 4
     },
     {
      "id": "IOL-6",
@@ -11093,7 +11093,7 @@
      "mcu": "GPIO14",
      "fn": "HSPICLK",
      "connector": "IOL",
-     "connectorPin": 6
+     "connectorPin": 3
     },
     {
      "id": "IOL-7",
@@ -11102,7 +11102,7 @@
      "mcu": "GPIO12",
      "fn": "HSPIMISO",
      "connector": "IOL",
-     "connectorPin": 7
+     "connectorPin": 2
     },
     {
      "id": "IOL-8",
@@ -11111,7 +11111,7 @@
      "mcu": "GPIO13",
      "fn": "HSPIMOSI / U0CTS",
      "connector": "IOL",
-     "connectorPin": 8
+     "connectorPin": 1
     },
     {
      "id": "POWER-1",

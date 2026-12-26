@@ -29,8 +29,23 @@ The [index](../src/schematic/boards/layouts.ts) maps every active board model to
 | [Olimex STM32-H405](../src/schematic/boards/olimex-stm32-h405.ts) | 1 |
 | [Netduino Plus 2](../src/schematic/boards/netduino-plus-2.ts) | 1 |
 | [Open746I-C](../src/schematic/boards/open746i-c.ts) | 1 |
+| [NodeMCU DevKit 1.0](../src/schematic/boards/nodemcu-devkit.ts) | 1 |
+| [LoLin NodeMCU V3](../src/schematic/boards/nodemcu-v3.ts) | 1 |
+| [LOLIN D1 mini](../src/schematic/boards/d1-mini.ts) | 1 |
+| [WeMos D1 R1](../src/schematic/boards/d1-r1.ts) | 1 |
+| [WeMos D1 R2](../src/schematic/boards/d1-r2.ts) | 1 |
 
 These coordinates describe the working grid. They include estimates, translated banks and extended outlines for readable labels. Use the original hardware drawings for fabrication. The [placement standard](board-standard.md) checks every layout. Hidden rear parts, empty sites and silk decorations outside the approved library are outside this view. Physical sources and visual contracts are recorded with the [PCB](pcb.md), [headers](pin-header.md), [controls](push-button.md), [packages](ic-package.md), [fixed devices](mounted-parts.md) and [reservations](soon.md).
+
+### ESP8266 boards
+
+The [saved projects](../tests/data/esp8266-v5) use the version 5 contact grid. The working frame starts 2.54 mm inside the left edge on both NodeMCUs and the mini, and 5.08 mm to the left of the PCB on the full-size D1s. The extra room carries pin legends and keeps the two virtual serial contacts on the grid. The [placement measurements](../tests/data/board-centres.json) record the adjustments to clear the serial contacts and bring the sockets to the edge.
+
+On D1 R1 and R2 the IOH and IOL numbers increase from left to right. The internal IDs still run from right to left so an existing reference to IOH-10 addresses contact 1. R2 has a parallel row of plated holes one pitch inside each of its four shield headers. The header sockets remain the wiring targets. The LoLin V3 uses S3 on GPIO10, S2 on GPIO9 and SK on GPIO6. These assignments describe the simulator. Continuity on other V3 variants is unconfirmed.
+
+The shielded radio and the mini’s standalone antenna await owner approval. The [footprint checks](../tests/sim/esp-radio-layouts.test.ts) keep their positions free. The working LEDs use SmdLed and remain connected. Case markings follow the shared readability rule when a board turns.
+
+The [photographs](../tests/lib/sources.ts) identify the front print and cases. The R1 specimen has LM358 on the case and a zero link at the fuse site. The circuit still models the MCP6002 from the schematic. Printed case markings alone do not establish electrical ratings.
 
 ## Focus and All parts
 

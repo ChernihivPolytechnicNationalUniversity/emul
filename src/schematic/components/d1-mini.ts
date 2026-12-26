@@ -1,13 +1,12 @@
-import { legacyEspBoard } from "../boards/seal"
+import { boardDef, vertical, type BoardPart, type BoardPin } from "../boards/board-def"
+import layout from "../boards/d1-mini"
 import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { DOCS } from "../datasheets/docs"
 import { BoardIcon } from "../icons"
-import { Artwork, type BoardFrame, type TextStyle } from "../pcb-art"
-import type { BodyShape, ComponentDef, PartDef, PinDef, PinKind } from "../types"
-import { MM_PER_CELL as PITCH, usbPort } from "../usb-connectors"
-import { smdLed } from "../smd-led"
+import type { ComponentDef, PinKind } from "../types"
+import { LED_COLORS } from "./basic"
 import { ESP_RAM_BYTES } from "./esp-12e"
-import { ch340Serial, ESP_NOT_MODELLED, espBoardModel, espClaims, gridCell, ledPads, soic } from "./esp-board"
+import { ESP_NOT_MODELLED, espBoardModel, espClaims, espSerial, espUsb } from "./esp-board"
 import { MF_MSMF } from "./polyfuse"
 import { schottky1n5819 } from "./schottky-1n5819"
 
@@ -33,17 +32,11 @@ const RIGHT: Row[] = [
   { label: "5V", note: "Out from USB through a Schottky diode and a 0.5 A fuse, or 5 V in" },
 ]
 
-const FRAME: BoardFrame = { originX: 1.27, originY: 2.46, cellsPerMm: 1 / PITCH }
-const BOARD = { w: 25.4, h: 34.2 }
-const ROW_X = { left: 1.27, right: 24.13 }
-const rowY = (i: number) => 7.7 + i * PITCH
-const cell = gridCell(FRAME)
 const kindOf = ({ label }: Row): PinKind => (label === "GND" ? "gnd" : label === "3V3" || label === "5V" ? "power" : label === "A0" ? "analog" : "digital")
-const header = (side: "left" | "right", rows: Row[]): PinDef[] =>
+const header = (side: "left" | "right", rows: Row[]): BoardPin[] =>
   rows.map((row, i) => ({
     id: `${side === "left" ? "L" : "R"}-${i + 1}`,
     label: row.label,
-    ...cell(ROW_X[side], rowY(i)),
     side,
     labelAt: side === "left" ? "right" : "left",
     kind: kindOf(row),
@@ -55,39 +48,12 @@ const header = (side: "left" | "right", rows: Row[]): PinDef[] =>
     printed: true,
   }))
 
-const USB_X = 13.6
-const EDGE = cell(0, BOARD.h).y
-const PORT = usbPort({ type: "usb", id: "USB", label: "Micro-USB", x: cell(USB_X, 0).x, y: EDGE, side: "bottom", connector: "micro-b", mouth: 0.6, initial: { on: true }, serial: { edge: EDGE, ...ch340Serial("CH340C", "", " through 470 Ω") } })
-const usbPins = PORT.pins.map((p) => ({ ...p, x: p.id === "VCP-TX" ? 3 : 8 }))
-const usbNames: BodyShape[] = PORT.body.map((s, i) => (s.type === "text" ? { ...s, x: s.x + usbPins[i].x - PORT.pins[i].x } : s))
-const pins: PinDef[] = [...usbPins, ...header("left", LEFT), ...header("right", RIGHT)]
+const pins = [...espSerial("CH340C", 0, 470), ...header("left", LEFT), ...header("right", RIGHT)]
 
-const NAME: TextStyle = { size: 0.42, mono: true }
-const RESET = { x: 3.4, y: 30.5 }
-const LED = { x: 8.5, y: 18.8 }
-function art(): BodyShape[] {
-  const a = new Artwork(FRAME)
-  a.polygon("board", [{ x: 0, y: 0 }, { x: BOARD.w, y: 0 }, { x: BOARD.w, y: BOARD.h }, { x: 2, y: BOARD.h }, { x: 2, y: 27.5 }, { x: 0, y: 26.6 }], 1)
-  const names = a.grouped()
-  LEFT.forEach((r, i) => names.text(r.label, ROW_X.left + 1.35, rowY(i), { ...NAME, anchor: "start" }))
-  RIGHT.forEach((r, i) => names.text(r.label, ROW_X.right - 1.35, rowY(i), { ...NAME, anchor: "end" }))
-  a.circle("mark", 2.9, 3.2, 1.1).circle("mark", 22.4, 31.4, 1.1)
-  a.line([{ x: 6.8, y: 5.6 }, { x: 6.8, y: 1 }, { x: 9.2, y: 1 }, { x: 9.2, y: 4 }, { x: 11.6, y: 4 }, { x: 11.6, y: 1 }, { x: 14, y: 1 }, { x: 14, y: 4 }, { x: 16.4, y: 4 }, { x: 16.4, y: 1 }, { x: 18.8, y: 1 }, { x: 18.8, y: 5 }])
-  a.polygon("chip", [{ x: 12.4, y: 8.4 }, { x: 16.7, y: 12.7 }, { x: 12.4, y: 17 }, { x: 8.1, y: 12.7 }], 0.2)
-  a.text("ESP8266EX", 12.4, 12.7, { size: 0.36, mono: true, inverse: true })
-  a.text("D1 mini", 14.6, 17.9, { size: 0.5 })
-  soic(a, 16.4, 22.2, "4 MB", 4, { w: 4.6, h: 4.4 })
-  a.rect("chip", 6.2, 22.2, 8.4, 24.8, 0.1)
-  ledPads(a, LED)
-  a.rect("connector", RESET.x - 1.2, RESET.y - 2.2, RESET.x + 1.2, RESET.y + 2.2, 0.2)
-  a.text("RESET", 4.9, 27.2, { ...NAME, size: 0.36, anchor: "start" })
-  return a.shapes()
-}
-
-const parts: PartDef[] = [
-  PORT.part,
-  { type: "button", id: "RESET", label: "RESET", ...cell(RESET.x, RESET.y), size: 0.7, printed: true },
-  smdLed({ id: "LED", label: "D4", ...cell(LED.x, LED.y), color: "blue", printed: true, pin: "R-6", mcu: "GPIO2" }),
+const parts: BoardPart[] = [
+  espUsb(),
+  { type: "button", id: "RESET", label: "RESET", printed: true },
+  { type: "led", id: "LED", label: "D4", color: LED_COLORS.blue.css, printed: true, pin: "R-6", mcu: "GPIO2" },
 ]
 
 const GND = "R-7"
@@ -97,7 +63,7 @@ const RST = "L-1"
 const F1 = MF_MSMF["MF-MSMF050"]
 const e = ESP8266EX.electrical
 
-export const d1Mini: ComponentDef = legacyEspBoard({
+export const d1Mini: ComponentDef = boardDef(layout, {
   id: "d1-mini",
   name: "D1 mini",
   board: { vendor: "LOLIN (WEMOS)", mcu: "ESP8266EX", mhz: 80, volts: 3.3, tags: ["breadboard", "Wi-Fi"], core: "Xtensa LX106", memory: "4 MB / 80 KB", photo: "d1-mini.webp", onBoard: ["USB serial", "LED"] },
@@ -106,9 +72,7 @@ export const d1Mini: ComponentDef = legacyEspBoard({
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
-  width: Math.ceil(cell(BOARD.w, 0).x),
-  height: Math.ceil(EDGE),
-  body: [...art(), ...usbNames],
+  headers: { L: vertical(LEFT.map((_, i) => `L-${i + 1}`)), R: vertical(RIGHT.map((_, i) => `R-${i + 1}`)) },
   pins,
   parts,
   model: [

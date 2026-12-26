@@ -12,6 +12,7 @@ const layouts: Record<string, Layout> = {}
 const reviewedParts = new Map<string, readonly string[]>()
 const partsOnly = entries.filter(e => !e.title.startsWith("Field/Assemblies/"))
 const slugs = {
+  "nodemcu-devkit": "nodemcu-devkit", "nodemcu-v3": "nodemcu-v-3", "d1-mini": "d-1-mini", "d1-r1": "d-1-r-1", "d1-r2": "d-1-r-2",
   "arduino-uno": "arduino-uno", "arduino-nano": "arduino-nano", "weact-blackpill": "weact-blackpill",
   "stm32f4-discovery": "stm-32-f-4-discovery", "nucleo-f429zi": "nucleo-f-429-zi", "nucleo-l476rg": "nucleo-l-476-rg",
   "olimex-stm32-h405": "olimex-stm-32-h-405", "netduino-plus-2": "netduino-plus-2", "open746i-c": "open-746-i-c",

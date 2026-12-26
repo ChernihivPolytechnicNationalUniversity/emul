@@ -21,7 +21,6 @@ function onField({ object, scale, live, parts = {} }: Drawn) {
 }
 
 export function partOnField(bind: string, drawn: Drawn) {
-  const layout = boardLayoutOf(getDef(drawn.object.def)!)
-  const ref = layout ? layout.parts.find((part) => "bind" in part && part.bind === bind)!.ref : bind
-  return onField(drawn).split('<g data-ref="').find((markup) => markup.startsWith(`${ref}"`))!
+  const placed = boardLayoutOf(getDef(drawn.object.def)!)!.parts.find((part) => "bind" in part && part.bind === bind)!
+  return onField(drawn).split('<g data-ref="').find((markup) => markup.startsWith(`${placed.ref}"`))!
 }

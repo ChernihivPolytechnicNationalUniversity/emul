@@ -12,7 +12,7 @@ export type PushButtonPackage = {
   capHeight: number
   mount?: "SMD" | "Through-hole"
   leads: 2 | 4 | 5
-  form: "round" | "slotted" | "rectangular"
+  form: "round" | "slotted" | "rectangular" | "side"
 }
 
 function tactile(width: number, height: number, leads: PushButtonPackage["leads"], capWidth: number, capHeight = capWidth, form: PushButtonPackage["form"] = "round"): PushButtonPackage {
@@ -30,27 +30,38 @@ export const buttonPackages = {
   "4.5 × 4.5, cap Ø 3.1": tactile(4.5, 4.5, 4, 3.1),
   "6 × 6, cap Ø 3.6": tactile(6, 6, 4, 3.6),
   "6 × 3.5, cap 2.65 × 1.5": tactile(6, 3.5, 2, 2.65, 1.5, "rectangular"),
+  "4.5 × 3, cap 2.1 × 0.5": tactile(4.5, 3, 2, 2.1, .5, "side"),
 }
 
 const padWidth = (part: PushButtonPackage) => Math.min(part.width, part.height) * .2
 
 export function buttonWidth(part: PushButtonPackage, tier: Tier) {
-  return part.width + (tier === "full" && part.mount ? 2 * padWidth(part) : 0)
+  return part.width + (tier === "full" && part.mount && part.form !== "side" ? 2 * padWidth(part) : 0)
 }
 
 const travel = .82
+const sideTravel = .15
+
+function actuator(part: PushButtonPackage, pressed: boolean) {
+  const side = part.form === "side"
+  const scale = pressed && !side ? travel : 1
+  const width = part.capWidth * scale
+  const height = side && pressed ? part.capHeight - sideTravel : part.capHeight * scale
+  const y = side ? part.height / 2 - part.capHeight + height / 2 : 0
+  return { width, height, y }
+}
 
 export function buttonPrint(part: PushButtonPackage, mark: CasePrint, pressed: boolean) {
   const lines = printLines(mark)
   const { angle = 0, scale: percent = printScale } = mark
   const text = rotatedSize(Math.max(1, ...lines.map(line => line.length * .65)), lines.length * 1.2, angle)
-  const fit = Math.min(part.capWidth / text.width, part.capHeight / text.height)
+  const cap = actuator(part, pressed)
+  const fit = Math.min(cap.width / text.width, cap.height / text.height)
   const inset = part.form === "round" ? Math.SQRT1_2 : .88
-  const scale = pressed ? travel : 1
-  const size = fit * inset * percent / 100 * scale
-  const room = (length: number, extent: number) => Math.max(0, length * inset * scale - extent * size) / 2
-  const x = room(part.capWidth, text.width) * (mark.x ?? 0) / 100
-  const y = room(part.capHeight, text.height) * (mark.y ?? 0) / 100
+  const size = fit * inset * percent / 100
+  const room = (length: number, extent: number) => Math.max(0, length * inset - extent * size) / 2
+  const x = room(cap.width, text.width) * (mark.x ?? 0) / 100
+  const y = cap.y + room(cap.height, text.height) * (mark.y ?? 0) / 100
   return { lines, angle, size, x, y }
 }
 
@@ -64,6 +75,23 @@ export function buttonShapes(part: PushButtonPackage, tier: Tier, pressed: boole
   const round = form === "round"
   const feature = (role: string, x: number, y: number, width: number, height: number, rx: number, fill: string, stroke = "none") =>
     ({ role, x, y, width, height, rx, fill, stroke })
+  const color = part.capColor ?? "Ink"
+  if (!Object.hasOwn(buttonColors, color)) throw new RangeError("Unknown actuator colour")
+  const cap = actuator(part, pressed)
+  const edge = color === "Ivory" ? "var(--muted-foreground)" : "none"
+  const metal = "color-mix(in oklch, var(--foreground) 43%, var(--secondary))"
+  if (form === "side") {
+    if (leads !== 2 || capHeight <= sideTravel || height <= capHeight + .4) throw new RangeError("Invalid side actuator")
+    const body = height - capHeight - .4
+    const y = (.4 - capHeight) / 2
+    const shapes = [feature("case", 0, y, width, body, .1, "var(--secondary)", "var(--border)")]
+    if (tier !== "silhouette") for (const side of [-1, 1]) {
+      shapes.push(feature("tab", side * (width - .5) / 2, y, .5, body, .06, metal))
+      if (tier === "full") shapes.push(feature("lead", side * .85, (.4 - height) / 2, .5, .4, .04, metal))
+    }
+    shapes.push(feature("cap", 0, cap.y, cap.width, cap.height, .05, buttonColors[color], edge))
+    return shapes
+  }
   const shapes = [feature("case", 0, 0, width, height, span * .15, "var(--secondary)", "var(--border)")]
   if (tier !== "silhouette") {
     const wellWidth = Math.min(width, capWidth * 1.22)
@@ -72,7 +100,6 @@ export function buttonShapes(part: PushButtonPackage, tier: Tier, pressed: boole
       "color-mix(in oklch, var(--foreground) 12%, var(--secondary))"))
   }
   if (tier === "full") {
-    const metal = "color-mix(in oklch, var(--foreground) 43%, var(--secondary))"
     const slot = form === "slotted"
     if (part.mount) {
       const size = padWidth(part)
@@ -102,10 +129,7 @@ export function buttonShapes(part: PushButtonPackage, tier: Tier, pressed: boole
     }
     if (leads === 5 && !slot) shapes.push(feature("tab", -width * .45, 0, width * .075, height * .19, span * .022, metal))
   }
-  const scale = pressed ? travel : 1
   const radius = round ? Math.min(capWidth, capHeight) / 2 : Math.min(span * .055, Math.min(capWidth, capHeight) * .16)
-  const color = part.capColor ?? "Ink"
-  if (!Object.hasOwn(buttonColors, color)) throw new RangeError("Unknown actuator colour")
-  shapes.push(feature("cap", 0, 0, capWidth * scale, capHeight * scale, radius * scale, buttonColors[color], color === "Ivory" ? "var(--muted-foreground)" : "none"))
+  shapes.push(feature("cap", 0, 0, cap.width, cap.height, radius * (pressed ? travel : 1), buttonColors[color], edge))
   return shapes
 }

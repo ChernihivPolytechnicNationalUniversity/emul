@@ -3,7 +3,7 @@ import { coarser, type Tier } from "./detail.ts"
 export const focusRoles = ["live", "main", "anchor", "package", "landmark", "minor"] as const
 export type FocusRole = typeof focusRoles[number]
 export type FocusBox = { x: number; y: number; width: number; height: number; round?: true }
-export type FocusItem = { ref: string; role: FocusRole; box: FocusBox }
+export type FocusItem = { ref: string; role: FocusRole; box: FocusBox; anchorSpan?: number }
 type Emphasis = { opacity: number; cap: Tier }
 
 type Reveal = { ref: string; role: FocusRole; span: number; start: number; detail: number; full: number }
@@ -44,10 +44,10 @@ export function focusSchedule(items: readonly FocusItem[], occupied: readonly Fo
   const reserved = [...occupied, ...items.filter(item => held(item.role)).map(item => item.box)]
   const background = items.filter(item => !held(item.role))
   const boxes = background.map(item => item.box)
-  return background.map(({ ref, role, box }) => {
+  return background.map(({ ref, role, box, anchorSpan }) => {
     const span = Math.min(box.width, box.height)
     if (role === "anchor") {
-      const full = Math.min(FOCUS_FULL_PX, 24 / span)
+      const full = Math.min(FOCUS_FULL_PX, 24 / (anchorSpan ?? span))
       return { ref, role, span, start: 0, detail: full / 6, full }
     }
     const size = (role === "package" ? 2 : 6) / span

@@ -17,6 +17,8 @@ For every row, specify what the author changes, what the hardware fixes and what
 
 | Family and evidence | Author settings | State, dependencies and fixed features |
 |---|---|---|
+| PrintedAntenna | Trace, angle and detail | The D1 mini trace can stand alone. RadioModule also places a trace inside its outline. The line follows the photographed copper pattern. |
+| RadioModule | Carrier, angle and detail | Carrier selects the shield print, lands and trace. The board places an independent SmdLed on the module. Lands carry no pins. |
 | [PCB](pcb.md) | Outline, dimensions, corner radius, individual openings, coordinates, dimensions and angles | Board editor owns its list and guides. Selection is a separate example. |
 | [BoardText, BoardLine, BoardBracket, BoardLogo](silkscreen.md) | Independent position, angle, size, visibility and zoom. Text and plate, length and thickness, or SVG and height | The mask clips ink. No hit regions, pins or handlers. Pictures keep their aspect ratio. |
 | [Pin](pin.md) | Electrical role, socket or lead, two lines, side, connection, wire palette, zoom | Contact type and Connection are native Controls. Contact diameter and typography follow the field. |
@@ -53,6 +55,14 @@ For every row, specify what the author changes, what the hardware fixes and what
 Use [Args](https://storybook.js.org/docs/writing-stories/args) for serialisable settings. Give each one a default, type, effect, group, unit and bounds or closed choices where applicable. Express dependencies with [conditional controls](https://storybook.js.org/docs/essentials/controls). A visibility switch preserves hidden settings. Distinguish an initial condition from a live action. A control labelled as an initial value resets its own state when edited. Other edits preserve the current state. Reset restores both controls and local interaction state. Check the value on the drawing after editing, clearing, changing groups, resetting and editing again.
 
 Use the [field palette](../src/index.css), [wire colours](../src/schematic/wire-colors.ts) and [emission colours](../src/schematic/smd-led.ts). Offer a choice only for a role with evidence. Neutral surface and outline tokens stay fixed. The physical arrangement and circuit are separate from zoom, comparison and simulated traces. In an assembly, fit each label once in drawing coordinates. Vary visibility with the detail level and keep the visible label anchored to its component. Check the projected size and position throughout a zoom cycle.
+
+### Radio modules and markings
+
+The [shield marks](../src/schematic/boards/radio-logos.ts) use the same [logo registry](../src/schematic/boards/board-logos.ts) and [silkscreen rules](silkscreen.md) as the PCB. The [FCC product symbol](https://commons.wikimedia.org/wiki/File:FCC-Symbol.svg) and [Wi-Fi badge](https://commons.wikimedia.org/wiki/File:Wi-Fi.svg) are public-domain geometry and lettering according to the file pages. The [Espressif mark](https://github.com/simple-icons/simple-icons/blob/develop/icons/espressif.svg) comes from the [CC0 Simple Icons collection](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). [Brand rights](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) remain with the respective owners. Paths are centred and normalized to ten units of height. The Wi-Fi path uses opposite winding for cutouts and omits the separate TM.
+
+A board places the module and its LED separately. A child reference such as `U1:LED2` names its parent. The complete footprint must fit on that module, including when rotated. Siblings still require clearance from each other. The board supplies the LED's electrical binding and the shared renderer handles its light.
+
+A board supplies the case angle and the marking text. The layout reader rejects a separate print angle. The renderer fits the words automatically so that a square package keeps its marking level when turned or mirrored.
 
 ### Shared vocabulary
 
@@ -207,6 +217,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | QFN-28 | 5 × 5 | 28 | [Silicon Labs CP2102](https://www.silabs.com/documents/public/data-sheets/CP2102-9.pdf) |
 | IcPackage | QFN-32 | 5 × 5 | 32 | [Microchip ATmega328P](https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf) |
 | IcPackage | SOIC-8 | 4.9 × 6 | 8 | [TI LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf) |
+| IcPackage | SOIC-8 208 mil | 5.28 × 7.9 | 8 | [Winbond W25Q32FV, §10.1, p. 87](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/1775/W25Q32FV.pdf#page=88) |
 | IcPackage | TSSOP-14 | 5 × 6.4 | 14 | [TI LMV358](https://www.ti.com/lit/ds/symlink/lmv358.pdf) |
 | IcPackage | TSSOP-16 | 5 × 6.4 | 16 | [TI SN74HC595](https://www.ti.com/lit/ds/symlink/sn74hc595.pdf) |
 | IcPackage | QFN-40 | 6 × 6 | 40 | [Cirrus CS43L22](https://statics.cirrus.com/pubs/proDatasheet/CS43L22_F2.pdf) |
@@ -229,6 +240,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | LQFP-176 | 26 × 26 | 176 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
 | IcPackage | LQFP-208 | 30 × 30 | 208 | [ST STM32F429ZI](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf) |
 | PushButton | 4 × 2.5 | 4 × 2.5 | 2 | [Omron B3U](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf) |
+| PushButton | 4.5 × 3 | 4.5 × 3 | 2 | [Alps Alpine SKSL, drawing 1, p. 58](https://tech.alpsalpine.com/assets/catalog/product-catalog-ta-02.en.pdf#page=58) |
 | PushButton | 4.2 × 2.8 | 4.2 × 2.8 | 4, 5 | [C&K KMR2](https://www.tti.com/content/dam/ttiinc/manufacturers/c-k-components/doc/ck-kmr2-microminiature-smt-tactile-switches-datasheet-specifications.pdf) |
 | PushButton | 4.2 × 3.2 | 4.2 × 3.2 | 4 | [C&K PTS810](https://www.littelfuse.com/assetdocs/littelfuse-ck-tactile-pts810-series-datasheet?assetguid=f1e4bc97-66e9-4beb-99c6-eaef0bd3bff4) |
 | PushButton | 4.5 × 4.5 | 4.5 × 4.5 | 4 | [Hua-Jie TSX-S](https://www.hua-jie.com/en/products/47) |

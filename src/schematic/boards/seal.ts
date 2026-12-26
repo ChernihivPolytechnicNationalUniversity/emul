@@ -44,17 +44,7 @@ export const coveredAreasOf = (def: ComponentDef): readonly CoveredArea[] => sea
 
 export const boardNameReach = (def: ComponentDef, pin: string, side: Side): number | null | undefined => sealOf(def)?.reach(def,pin,side)
 
-const legacyEspBoards = new WeakSet<ComponentDef>()
-
-export function legacyEspBoard(def: Omit<ComponentDef, "board" | "assembly"> & { board: BoardCard }): ComponentDef {
-  if (!["nodemcu-devkit", "nodemcu-v3", "d1-mini", "d1-r1", "d1-r2"].includes(def.id) || def.chip !== "ESP8266EX" || def.category !== "boards") throw Error(`Unknown ESP board ${def.id}`)
-  const board = { ...def, board: def.board as PlacedBoard }
-  legacyEspBoards.add(board)
-  return board
-}
-
 export function admitDef(def: ComponentDef): ComponentDef {
-  if (legacyEspBoards.has(def)) return def
   if (!comesFromLayout(def.id)) {
     if (!mayBeDrawnByHand(def.id)) throw Error(`${def.id} is on no list of parts: build it with boardDef from a layout and name it in admission.ts`)
     if (def.category === "boards" || def.board || def.assembly) throw Error(`${def.id} may be drawn by hand only as a bare part: a board must come from boardDef`)

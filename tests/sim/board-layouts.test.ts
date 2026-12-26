@@ -7,6 +7,11 @@ import { partBody } from "../../src/schematic/boards/focus"
 import { workingProfile } from "../../src/schematic/boards/profile"
 
 const aliases: Record<string, Record<string,string>> = {
+  "nodemcu-devkit": { "J101": "USB", "S1": "RST", "S2": "FLASH" },
+  "nodemcu-v3": { "U2:D3": "LED", "J1": "USB", "S1": "RST", "S2": "FLASH" },
+  "d1-mini": { "LED1": "LED", "J1": "USB" },
+  "d1-r1": { "S101": "RESET", "J1": "USB", "J2": "DC", "LED101": "ON", "LED102": "SCK", "MOD1:LED1": "LED" },
+  "d1-r2": { "S101": "RESET", "J1": "USB", "J2": "DC", "LED101": "ON", "LED102": "SCK", "MOD1:LED1": "LED" },
   "arduino-uno": { RX: "RXLED", TX: "TXLED", X1: "DC", X2: "USB" },
   "arduino-nano": { SW1: "RESET", J3: "USB", RX: "RXLED", TX: "TXLED" },
   "weact-blackpill": { SW2: "BOOT0", SW3: "NRST", D2: "C13", D3: "PWR", J1: "USB" },
@@ -22,11 +27,11 @@ const aliases: Record<string, Record<string,string>> = {
   },
 }
 
-it("publishes every active board once across the nine reviewed top faces", () => {
+it("publishes every active board once across the fourteen reviewed top faces", () => {
   const expected = CATALOGUE.filter(b => b.board && !b.retired).map(b => b.id).sort()
   expect(Object.values(layouts).flatMap(l => l.models).sort()).toEqual(expected)
   expect([...byModel.keys()].sort()).toEqual(expected)
-  expect(Object.keys(layouts)).toHaveLength(9)
+  expect(Object.keys(layouts)).toHaveLength(14)
 })
 
 for (const [key,layout] of Object.entries(layouts)) {
@@ -92,7 +97,7 @@ it("Open746I-C, MB997 and MB1136 assign each removable cap to the shipped circui
   })
 })
 
-it.each(["arduino-uno","arduino-nano","nucleo-f429zi","nucleo-l476rg"])("%s shows both VCP pins outside the USB socket", id => {
+it.each(["arduino-uno","arduino-nano","nucleo-f429zi","nucleo-l476rg","nodemcu-devkit","nodemcu-v3","d1-mini","d1-r1","d1-r2"])("%s shows both VCP pins outside the USB socket", id => {
   const board = byModel.get(id)!
   const serial = board.parts.filter(p => p.kind === "Pin" && p.bind.startsWith("VCP-"))
   expect(serial.map(p => p.ref).sort()).toEqual(["VCP-RX","VCP-TX"])
