@@ -50,16 +50,15 @@ export function fieldEntry(o: PlacedObject): FieldEntry {
   const props = { ...def?.defaults, ...o.props }
   const quantities = def?.fields?.filter((f) => f.type === "quantity") ?? []
   const numbers = quantities.map((f) => valueNumber(props[f.key] ?? "")).filter((n) => Number.isFinite(n))
-  // The part's own value first (a resistance, an LED's colour), else its first quantity.
   const main = def?.fields?.find((f) => f.key === "value")
-  const shown = main?.type === "select" ? main.options.find((x) => x.value === props.value)?.label : main ? props.value : quantities.find((f) => props[f.key]) && props[quantities.find((f) => props[f.key])!.key]
+  const label = main?.type === "select" ? main.options.find((x) => x.value === props.value)?.label : undefined
   return {
     id: o.id,
     ref: o.props?.ref ?? "",
     name: meta?.name ?? o.def,
     defId: o.def,
     group: groupOf(o.def, meta?.category),
-    value: shown || props.value || undefined,
+    value: label || props.value || undefined,
     numbers,
   }
 }

@@ -1,4 +1,7 @@
-import type { BodyShape } from "@/schematic/types"
+import { partKey, type BodyShape, type ComponentDef, type PartState } from "@/schematic/types"
+import { boardLayoutOf } from "@/schematic/boards/seal"
+import { partInitial } from "@/schematic/registry"
+import { switchClosed } from "@/schematic/switch-position"
 import { SOON_BLUR_CELLS, soonInset } from "../../schematic/soon.ts"
 import type { FieldPalette } from "./field-palette"
 
@@ -6,6 +9,24 @@ const SYMBOL_STROKE_PX = 2
 const HAIRLINE_PX = 1
 
 export { SOON_BLUR_CELLS }
+
+const NONE: readonly string[] = []
+
+export function closedContacts(def: ComponentDef, id: string, parts?: Record<string, PartState>, live?: Record<string, PartState>): readonly string[] {
+  if (!def.parts.length || boardLayoutOf(def)) return NONE
+  const closed: string[] = []
+  for (const part of def.parts) {
+    if (part.type !== "button" && part.type !== "switch") continue
+    const key = partKey(id, part.id)
+    const state = live?.[key] ?? parts?.[key] ?? partInitial(def, part.id)
+    if (switchClosed(part.type === "button" ? "pressed" : "on", state)) closed.push(part.id)
+  }
+  return closed
+}
+
+export function contactShape(shape: BodyShape, closed: readonly string[]): BodyShape {
+  return shape.type === "path" && shape.pressed && closed.includes(shape.pressed.part) ? { ...shape, d: shape.pressed.d } : shape
+}
 const SOON_PX_PER_CELL = 14
 
 type Text = Extract<BodyShape, { type: "text" }>

@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Rect, RoutedWire } from "@/schematic/geometry"
-import type { PlacedObject } from "@/schematic/types"
+import type { PartState, PlacedObject } from "@/schematic/types"
 import type { WireColorKey } from "@/schematic/wire-colors"
 import { paintField } from "./field-paint"
 import type { WireMarks } from "./wire-marks"
@@ -10,6 +10,7 @@ import { deviceScale, MAX_CANVAS_PX, rasterBucket, type SymbolRaster } from "./s
 
 type FieldCanvasProps = {
   objects: readonly PlacedObject[]
+  parts?: Record<string, PartState>
   routes: readonly RoutedWire[]
   view: Rect
   grid: number
@@ -29,7 +30,7 @@ type FieldCanvasProps = {
 const NONE: ReadonlySet<string> = new Set()
 const NO_PLATES: readonly WirePlate[] = []
 
-export function FieldCanvas({ objects, routes, view, grid, scale, colorOf, netOf, raster, selectedObjects = NONE, selectedWires = NONE, plates = NO_PLATES, marks, lit = null, covered }: FieldCanvasProps) {
+export function FieldCanvas({ objects, parts, routes, view, grid, scale, colorOf, netOf, raster, selectedObjects = NONE, selectedWires = NONE, plates = NO_PLATES, marks, lit = null, covered }: FieldCanvasProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const bucket = rasterBucket(scale)
   const theme = useThemeName()
@@ -48,8 +49,8 @@ export function FieldCanvas({ objects, routes, view, grid, scale, colorOf, netOf
     if (!context) return
 
     context.clearRect(0, 0, width, height)
-    paintField(context, canvas, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection: { objects: selectedObjects, wires: selectedWires, plates }, marks, lit, covered })
-  }, [objects, routes, view, grid, bucket, theme, colorOf, netOf, raster, selectedObjects, selectedWires, plates, marks, lit, covered])
+    paintField(context, canvas, { objects, parts, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection: { objects: selectedObjects, wires: selectedWires, plates }, marks, lit, covered })
+  }, [objects, parts, routes, view, grid, bucket, theme, colorOf, netOf, raster, selectedObjects, selectedWires, plates, marks, lit, covered])
 
   if (view.w <= 0) return null
   return (

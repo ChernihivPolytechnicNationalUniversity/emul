@@ -110,7 +110,7 @@ export async function exportPng(picture: ExportImage): Promise<Blob | null> {
   }
 }
 
-async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage, boards: ReadonlyMap<string, StagedBoard>, contacts: ReadonlyMap<string, string>): Promise<Blob | null> {
+async function paintPng({ host, theme, objects, live, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage, boards: ReadonlyMap<string, StagedBoard>, contacts: ReadonlyMap<string, string>): Promise<Blob | null> {
   const view = bounds(objects, routes, [...boards.values()], grid)
   if (!view) return null
   const largest = Math.max(...objects.map((o) => Math.max(objectRect(o, grid).w, objectRect(o, grid).h)), 1)
@@ -126,7 +126,7 @@ async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, 
 
   context.fillStyle = cssColor(host, "var(--background)")
   context.fillRect(0, 0, canvas.width, canvas.height)
-  paintField(context, host, { objects, routes, view, grid, pixels, device: pixels, theme, colorOf, raster: symbols, marks, pictures, veils: veilsOverNames(objects, routes, grid) })
+  paintField(context, host, { objects, parts: live.parts, routes, view, grid, pixels, device: pixels, theme, colorOf, raster: symbols, marks, pictures, veils: veilsOverNames(objects, routes, grid) })
 
   const palette = readFieldPalette(host, theme)
   texts.setPalette(palette)

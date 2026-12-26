@@ -183,17 +183,45 @@ async function press(control: Locator, whileHeld: () => Promise<void>) {
   }
 }
 
+async function contactClosed() {
+  return part("pushbutton").locator(".body").evaluate((body) => {
+    const bar = body.querySelector("path:last-of-type")!.getBoundingClientRect()
+    const contacts = [...body.querySelectorAll("circle")].map((dot) => dot.getBoundingClientRect())
+    return contacts.length === 2 && contacts.every(({ left, right, top, bottom }) =>
+      bar.left <= (left + right) / 2 && bar.right >= (left + right) / 2 && bar.top >= top && bar.bottom <= bottom)
+  })
+}
+
+async function wiresOverValue(resistor: Locator) {
+  const value = await resistor.locator("..").locator('[data-field$=":value"]').boundingBox()
+  expect(value).toBeTruthy()
+  return wires().evaluateAll((paths, box) => paths.filter((node) => {
+    const path = node as SVGPathElement
+    const matrix = path.getScreenCTM()!
+    const length = path.getTotalLength()
+    for (let d = 0; d <= length; d++) {
+      const { x, y } = path.getPointAtLength(d).matrixTransform(matrix)
+      if (x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height) return true
+    }
+    return false
+  }).length, value!)
+}
+
 async function buttonLed() {
   if (await button(/^Show the field/).isVisible()) await button(/^Show the field/).click()
   await choose("View", "Fit all")
   await shot("field")
+  expect.soft(await listed("U1").innerText()).toContain("Arduino Uno R3")
   const lamp = async () => /lit|off|burnt/.exec((await listed("LED1").textContent())!)?.[0]
   await expect.poll(lamp).toBe("off")
+  expect.soft(await contactClosed(), "SW1 starts open").toBe(false)
   await press(part("pushbutton").locator(".parts circle"), async () => {
     await expect.poll(lamp).toBe("lit")
+    expect.soft(await contactClosed(), "SW1 bridges both contacts while lit").toBe(true)
     await shot("pressed-lit")
   })
   await expect.poll(lamp).toBe("off")
+  expect.soft(await contactClosed(), "SW1 opens on release").toBe(false)
   await shot("released-dark")
 }
 
@@ -246,6 +274,7 @@ it.runIf(api)("Button follows Arduino Button on D2 and D13 through file and shar
   await wire(r1, "2", led, "1")
   await wire(led, "2", uno, "IOH-7")
   await wire(uno, "POWER-5", sw, "2")
+  expect.soft(await wiresOverValue(r2), "the automatic 5 V wire clears R2's printed value").toBe(0)
   await wire(uno, "IOL-3", sw, "1")
   await wire(r2, "1", sw, "1")
   await wire(r2, "2", uno, "POWER-6")

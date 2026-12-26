@@ -1,12 +1,13 @@
 import { bodyCentre, drawnBody, objectRect, objectSize, orientPin, placedText, type Orientation, type Point, type Rect } from "@/schematic/geometry"
 import type { BodyShape, ComponentDef, PlacedObject } from "@/schematic/types"
-import { paintShape, textBoost, textColor, textFont } from "./body-paint"
+import { contactShape, paintShape, textBoost, textColor, textFont } from "./body-paint"
 import type { FieldPalette } from "./field-palette"
 import { selectionOutline } from "./selection-geometry"
 import { bodyTextScale, pinTextSize, boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOrigin, OVERBAR_WEIGHT_EM, overbarSpan, pinLabels, type Box, type LabelGround, type LabelKnockout, type PinLabel } from "./pin-label"
 import { printedNames } from "./printed-names"
-import { grownAt, printedGrowth } from "@/schematic/printed-text"
-import { PIN_MARK_CELLS } from "./pin-marker"
+import { grownAt, printedGrowth, switchContacts } from "@/schematic/printed-text"
+import { boardLayoutOf } from "@/schematic/boards/seal"
+import { PIN_MARK_CELLS, SWITCH_CONTACT_CELLS } from "./pin-marker"
 
 export { PIN_MARK_CELLS }
 const MARGIN_PX = 4
@@ -67,18 +68,18 @@ export class SymbolRaster {
     return this.cache.size
   }
 
-  get(def: ComponentDef, orientation: Orientation, grid: number, scale: number, covered: readonly string[] = NONE_COVERED): Symbol | null {
+  get(def: ComponentDef, orientation: Orientation, grid: number, scale: number, covered: readonly string[] = NONE_COVERED, closed: readonly string[] = []): Symbol | null {
     const palette = this.palette
     if (!palette) return null
-    const id = covered.length ? `${key(def, orientation, palette.theme, scale)}|${covered.join(" ")}` : key(def, orientation, palette.theme, scale)
+    const id = `${key(def, orientation, palette.theme, scale)}|${covered.join(" ")}|${closed.join(" ")}`
     const cached = this.cache.get(id)
     if (cached) return cached
-    const drawn = this.draw(def, orientation, grid, scale, palette, covered)
+    const drawn = this.draw(def, orientation, grid, scale, palette, covered, closed)
     if (drawn) this.cache.set(id, drawn)
     return drawn
   }
 
-  private draw(def: ComponentDef, orientation: Orientation, grid: number, scale: number, palette: FieldPalette, covered: readonly string[]): Symbol | null {
+  private draw(def: ComponentDef, orientation: Orientation, grid: number, scale: number, palette: FieldPalette, covered: readonly string[], closed: readonly string[]): Symbol | null {
     const box = objectSize(def, orientation.rotation)
     const worldWidth = box.w * grid
     const worldHeight = box.h * grid
@@ -99,7 +100,7 @@ export class SymbolRaster {
     turnInto(context, orientation)
     context.scale(scale, scale)
     context.translate(-unrotatedWidth / 2, -unrotatedHeight / 2)
-    this.paintBody(context, def, orientation, grid, scale, palette)
+    this.paintBody(context, def, orientation, grid, scale, palette, closed)
     context.restore()
 
     context.save()
@@ -110,7 +111,7 @@ export class SymbolRaster {
     return { image: canvas, originX: MARGIN_PX, originY: MARGIN_PX, scale, width, height }
   }
 
-  private paintBody(context: CanvasRenderingContext2D, def: ComponentDef, orientation: Orientation, grid: number, scale: number, palette: FieldPalette) {
+  private paintBody(context: CanvasRenderingContext2D, def: ComponentDef, orientation: Orientation, grid: number, scale: number, palette: FieldPalette, closed: readonly string[]) {
     const { hollow } = selectionOutline(def)
     if (hollow) {
       const backdrop = new Path2D()
@@ -118,7 +119,16 @@ export class SymbolRaster {
       context.fillStyle = palette.text.inverse
       context.fill(backdrop)
     }
-    for (const shape of drawnBody(def, orientation)) paintShape(context, shape, grid, scale, palette)
+    for (const shape of drawnBody(def, orientation)) paintShape(context, contactShape(shape, closed), grid, scale, palette)
+    if (boardLayoutOf(def)) return
+    for (const part of def.parts) {
+      if (part.type !== "switch") continue
+      const [pivot, on, off] = switchContacts(part)
+      const end = closed.includes(part.id) ? on : off
+      for (const { x, y } of part.throws ? [pivot, on, off] : [pivot, on])
+        paintShape(context, { type: "circle", cx: x, cy: y, r: SWITCH_CONTACT_CELLS, fill: "foreground" }, grid, scale, palette)
+      paintShape(context, { type: "path", d: `M${pivot.x} ${pivot.y} L${end.x} ${end.y}` }, grid, scale, palette)
+    }
   }
 
   private paintPinMarks(context: CanvasRenderingContext2D, def: ComponentDef, orientation: Orientation, grid: number, palette: FieldPalette, covered: readonly string[]) {
