@@ -31,8 +31,6 @@ export function headerNameAngle(placement: HeaderPlacement | "Printed", orientat
 
 export type Numbering = "Interleaved" | "Row by row" | "Serpentine"
 export type HeaderSide = "Left" | "Right"
-export const headerMountings = ["Straight","Right angle"] as const
-export type HeaderMounting = typeof headerMountings[number]
 export type HeaderTable = {
   side: HeaderSide
   frame?: "Outline" | "Grid" | "Open"
@@ -70,7 +68,6 @@ export type Header = {
   span?: Span
   separate?: boolean
   shroud?: HeaderSide
-  mounting?: HeaderMounting
   unnamed?: readonly string[]
   nameSize?: number
   pitchMm?: number
@@ -144,13 +141,6 @@ export function headerFootprint({ rows, rowPitch = 1, shroud }: Pick<Header, "ro
   return { across: 1 + (rows.length - 1) * rowPitch + 2 * side, along: rows[0].length + 2 * end }
 }
 
-export const HEADER_LEG = { gap: .012, depth: .374, plate: .906, plateRadius: .079, tip: .197, tipDepth: .354, tipRadius: .03 } as const
-export const HEADER_LEG_REACH = HEADER_LEG.gap + HEADER_LEG.depth
-
-export function headerLegSide({ mounting, labelSide }: Pick<Header, "mounting" | "labelSide">): HeaderSide | undefined {
-  if (mounting === "Right angle") return labelSide === "Left" ? "Right" : "Left"
-}
-
 type PrintedCell = ReturnType<typeof printCells>["cells"][number]
 
 export function headerLabelSize(label: string, font: number, room = HEADER_TEXT_CELLS) {
@@ -210,9 +200,7 @@ export function headerNameReach(header: Header, side: HeaderSide): number | null
   return edge + HEADER_PIN_GAP + Math.max(...names.map(name => printedLength(name,headerNameFont(header,name))),...branches)
 }
 
-export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud, nameSize, mounting }: Header) {
-  if (mounting !== undefined && !headerMountings.includes(mounting)) throw new Error("Invalid header mounting")
-  if (mounting === "Right angle" && (rows.length !== 1 || table || layout !== "individual" || rows[0].some(pin => pin.kind === "key"))) throw new Error("Right-angle legs need a single strip with separate names")
+export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud, nameSize }: Header) {
   if (nameSize !== undefined && (!Number.isFinite(nameSize) || nameSize <= 0 || nameSize > .6 || table)) throw new Error("Invalid header name size")
   if (shroud && rows.length !== 2) throw new Error("A box header has two rows")
   if (captionOffset !== undefined && !Number.isFinite(captionOffset)) throw new Error("Invalid header caption offset")

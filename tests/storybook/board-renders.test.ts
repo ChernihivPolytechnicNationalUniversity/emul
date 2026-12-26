@@ -32,7 +32,7 @@ function watchRenders() {
       const refs = new Set<string>()
       if (current.alternate) drawn(current,current.alternate,refs)
       if (refs.size) host.root = root
-      const zoom = document.querySelector<SVGElement>("svg[data-zoom]")?.dataset.zoom
+      const zoom = document.querySelector<HTMLElement>("[data-zoom]")?.dataset.zoom
       for (const ref of refs) {
         const drawing = drawingOf(ref)
         if (host.drawings.get(ref) === drawing) host.needless.push(ref+" at "+zoom+" %")
@@ -64,16 +64,21 @@ const watched = () => page.evaluate(() => {
 async function open(slug: string) {
   const root = await visit(page,"field-assemblies-boardassembly--"+slug)
   await root.locator("[data-pcb]").first().waitFor()
-  const box = (await root.locator("svg[data-zoom]").boundingBox())!
+  const box = (await root.locator("[data-zoom]").boundingBox())!
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
 }
 
 async function zoom(ticks: number, delta: number) {
-  for (let tick = 0; tick < ticks; tick++) {
-    await page.mouse.wheel(0,delta)
-    await page.waitForTimeout(16)
+  await page.keyboard.down("Control")
+  try {
+    for (let tick = 0; tick < ticks; tick++) {
+      await page.mouse.wheel(0,delta)
+      await page.waitForTimeout(16)
+    }
+  } finally {
+    await page.keyboard.up("Control")
   }
-  await page.waitForTimeout(200)
+  await page.locator("[data-board-view][data-view-moving]").waitFor({ state: "detached" })
 }
 
 beforeAll(async () => {
@@ -89,7 +94,7 @@ const stories = { "nucleo-f-429-zi": "nucleo-f429zi","nucleo-l-476-rg": "nucleo-
 
 for (const [slug,id] of Object.entries(stories)) it(id+" redraws a part only when its drawing changes", async () => {
   await open(slug)
-  for (const [way,delta] of [["in",-20],["out",20]] as const) {
+  for (const [way,delta] of [["in",-3.6],["out",3.6]] as const) {
     await startWatching()
     await zoom(80,delta)
     const { redraws,needless } = await watched()
@@ -104,6 +109,6 @@ it("a planted needless redraw is caught", async () => {
   const { parts } = byModel.get("nucleo-f429zi")!
   const planted = parts.find(p => p.kind === "IcPackage")!.ref
   await startWatching(planted)
-  await zoom(1,-1)
+  await zoom(1,-20)
   expect((await watched()).needless.map(fault => fault.split(" ")[0])).toEqual([planted])
 })

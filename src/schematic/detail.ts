@@ -9,6 +9,7 @@ const chip = { simple: 6, full: 14 }
 const moulded = { simple: 4, full: 10 }
 const leaded = { simple: 5, full: 10 }
 const socket = { simple: 5, full: 12 }
+const indicator = { simple: 3, full: 5 }
 
 export const cellRules = {
   PushButton: moulded,
@@ -18,9 +19,9 @@ export const cellRules = {
   SolderBridge: leaded,
   ZeroOhmLink: leaded,
   ZeroOhmSelector: chip,
-  SmdLed: socket,
-  BicolourLed: socket,
-  AddressableLed: socket,
+  SmdLed: indicator,
+  BicolourLed: indicator,
+  AddressableLed: indicator,
   DisplayPanel: moulded,
   UltrasonicTransducer: socket,
   GasSensor: socket,
@@ -71,6 +72,8 @@ export function tierAt(rule: DetailRule, px: number): Tier {
 export function partTier(kind: CellDetailed, cellPx: number): Tier {
   return tierAt(cellRules[kind], cellPx)
 }
+
+export const indicatorTier = (cellPx: number) => tierAt(indicator, cellPx)
 
 export function leadedTier(bodyPx: number, leadPitchPx: number): Tier {
   if (reaches(leadPitchPx, packageRule.leadPitchPx)) return "full"

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { tiers } from "@/schematic/detail"
-import { beaconLength, FOCUS_FULL_PX, focusedTier, focusEmphasis, focusRoles, focusSchedule, neighbourFade, type FocusItem } from "@/schematic/focus"
+import { beaconLength, FOCUS_FULL_PX, focusedTier, focusEmphasis, focusRoles, focusSchedule, type FocusItem } from "@/schematic/focus"
 import { GRID } from "@/schematic/grid"
 import { rotatedSize } from "@/schematic/part-label"
 import { ledBody } from "@/schematic/smd-led"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { byModel, layouts } from "@/schematic/boards/layouts"
 import { sourceFor } from "@/schematic/boards/model"
-import { focusItems, focusPlan, ledRoom, pinEmphasis } from "@/schematic/boards/focus"
+import { focusItems, focusPlan, ledRoom } from "@/schematic/boards/focus"
 
 const pxAt = (zoom: number) => GRID * zoom / (100*MM_PER_CELL)
 const at = (id: string, zoom: number) => focusPlan(byModel.get(id)!,sourceFor(id),pxAt(zoom))
@@ -129,16 +129,6 @@ it("a focus cap can lower a tier and never raise it", () => {
     expect(rank[tier]).toBe(Math.min(rank[natural],rank[cap]))
   }
   expect(focusedTier("full")).toBe("full")
-})
-
-it("the selected pin bank keeps its contrast while other banks fade with distance", () => {
-  const { parts } = layouts["nucleo-f429zi"]
-  const bank = (name: string) => parts.find(p => p.ref === name)!
-  const current = bank("CN8")
-  for (const ref of ["U8","B1","B2","CN8"]) expect(pinEmphasis(bank(ref),current,4),ref).toBe(1)
-  expect(pinEmphasis(bank("CN7"),current,4)).toBeLessThan(pinEmphasis(bank("CN9"),current,4))
-  expect(pinEmphasis(bank("CN7"),undefined,4)).toBe(1)
-  expect(neighbourFade(1e6)).toBeCloseTo(.76)
 })
 
 it.each(Object.entries(layouts))("%s indicators grow at most by half, shrink back and never reach each other", (_,layout) => {

@@ -130,6 +130,7 @@ export const ArduinoUno = meta.story({
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('[data-pin="POWER-1"] [data-nc]')).toBeInTheDocument())
     await expect(canvasElement.querySelectorAll("[data-nc]")).toHaveLength(1)
-    await expect(canvasElement.querySelectorAll("[data-pin]")).toHaveLength(arduinoUno.pins.length)
+    await expect(canvasElement.querySelectorAll("[data-object][data-pin]")).toHaveLength(arduinoUno.pins.length)
+    await expect(canvasElement.querySelectorAll("[data-marker]")).toHaveLength(arduinoUno.pins.length)
   },
 })

@@ -4,7 +4,7 @@ import { bodyCentre, objectPins, objectRect, orientationOf, orientOffset, placed
 import { getDef } from "@/schematic/registry"
 import type { PlacedObject } from "@/schematic/types"
 import type { WireColorKey } from "@/schematic/wire-colors"
-import { StagedBoard, type BoardPicture, type LiveBoards } from "./board/board-picture"
+import { StagedBoard, type BoardPicture, type BoardTerminals, type LiveBoards } from "./board/board-picture"
 import { veilsOverNames } from "./board/board-names"
 import { cssColor, paintField } from "./field-paint"
 import type { WireMarks } from "./wire-marks"
@@ -32,6 +32,7 @@ type ExportImage = {
   showPinNumbers?: boolean
   marks?: WireMarks
   live: LiveBoards
+  terminals?: BoardTerminals
 }
 
 const ALIGN = { start: "left", middle: "center", end: "right" } as const
@@ -95,19 +96,21 @@ function bounds(objects: readonly PlacedObject[], routes: readonly RoutedWire[],
 export async function exportPng(picture: ExportImage): Promise<Blob | null> {
   await document.fonts?.ready
   const { host, objects, grid, live } = picture
+  const contacts = picture.terminals?.contacts ?? pinContacts(objects, grid).groups
+  const terminals = { ...picture.terminals, contacts, routes: picture.routes }
   const boards = new Map<string, StagedBoard>()
   try {
     for (const object of objects) {
-      const board = StagedBoard.mount(host, object, grid, MAX_PIXELS, live)
+      const board = StagedBoard.mount(host, object, grid, live, terminals)
       if (board) boards.set(object.id, board)
     }
-    return await paintPng(picture, boards)
+    return await paintPng(picture, boards, contacts)
   } finally {
     boards.forEach((board) => board.remove())
   }
 }
 
-async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage, boards: ReadonlyMap<string, StagedBoard>): Promise<Blob | null> {
+async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, texts, textScale, showPinNumbers = DEFAULT_PIN_NUMBERS, marks }: ExportImage, boards: ReadonlyMap<string, StagedBoard>, contacts: ReadonlyMap<string, string>): Promise<Blob | null> {
   const view = bounds(objects, routes, [...boards.values()], grid)
   if (!view) return null
   const largest = Math.max(...objects.map((o) => Math.max(objectRect(o, grid).w, objectRect(o, grid).h)), 1)
@@ -128,7 +131,6 @@ async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, 
   const palette = readFieldPalette(host, theme)
   texts.setPalette(palette)
   const sheetText = { boost: textScale, pinSize: Math.min(MAX_PIN_LABEL_CELLS, PIN_LABEL_CELLS * textScale) }
-  const contacts = pinContacts(objects, grid).groups
   const underDocked = namesUnderDocked(objects, contacts, { grid, boost: textScale, advanceEm: monoAdvanceEm() })
   const wiresAt = wiresAtPins(routes)
   for (const object of objects) {
@@ -150,6 +152,7 @@ async function paintPng({ host, theme, objects, routes, grid, colorOf, symbols, 
       }
       context.restore()
     }
+    if (boards.has(object.id)) continue
     const sheet = def && texts.get(def, orientationOf(object), grid, pixels, sheetText, underDocked(object), labelsOnTheirWires(object, sheetText.pinSize, monoAdvanceEm(), grid, wiresAt))
     if (!sheet) continue
     const stretch = pixels / sheet.scale

@@ -14,17 +14,16 @@ import { assemblyHeader, placementLabel, readBoard, sourceFor, type BoardLayout,
 import { isSymbolPart } from "@/schematic/symbol-parts"
 import { ledBody } from "@/schematic/smd-led"
 import { penetration } from "@/schematic/oriented-box"
-import { headerFootprint, headerMountings } from "@/schematic/pin-header"
+import { headerFootprint } from "@/schematic/pin-header"
 import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
 import { allDefs } from "@/schematic/registry"
 import { partOnField } from "../lib/on-field"
 
 vi.mock("@/sim/sim-store", async original => ({ ...await original<typeof import("@/sim/sim-store")>(),useObjectDamage: () => undefined,useObjectLive: () => false }))
 
-const noop = () => {}
 const rotations = [0,90,180,270] as const
 function draw(layout: BoardLayout, px: number, focus = true, rotation: typeof rotations[number] = 0, states = {}) {
-  return renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation,px,focus,selected: false,pick: noop,select: noop,states }))
+  return renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation,px,focus,states }))
 }
 
 const everything = Object.entries({ ...layouts,...moduleLayouts })
@@ -147,7 +146,7 @@ const changed: Record<string,(now: never) => unknown> = {
   capColor: now => other(["Ink","Ivory"],now),pads: now => now === 2 ? 3 : 2,side: now => other(["Left","Right"],now),labelSide: now => other(["Left","Right"],now),
   showName: now => !now,caption: () => "Q7",placement: now => other(["End","Bracket"],now),table: () => undefined,postLabels: now => (now as string[]).map(() => "Q7"),
   cable: now => now*1.2,socket: () => undefined,legend: () => "Q",channels: now => (now as string[][]).map(row => row.map(() => "Q7")),
-  shaft: now => other(encoderShafts,now),detents: now => other(encoderDetents,now),mounting: now => other(headerMountings,now),
+  shaft: now => other(encoderShafts,now),detents: now => other(encoderDetents,now),
   core: now => other(["Round","None"],now),postLabelSize: now => now*.7,nameSize: now => now*.8,
   plastic: now => other(Object.keys(gasSensorPlastics),now),
 }

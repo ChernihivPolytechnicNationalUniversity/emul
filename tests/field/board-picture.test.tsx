@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vitest"
 import { StagedBoard } from "@/components/field/board/board-picture"
+import { assemblyLamps } from "@/docs/assembly-lamps"
 import { GRID } from "@/schematic/grid"
 import { partKey, type PartState } from "@/schematic/types"
 import "@/index.css"
@@ -12,7 +13,7 @@ function stage(def: string, part: string, state: PartState) {
   const host = document.createElement("div")
   document.body.append(host)
   hosts.push(host)
-  const board = StagedBoard.mount(host, { id: "B", def, x: 0, y: 0, props: {} }, GRID, PIXELS, { parts: { [partKey("B", part)]: state }, lampsOf: () => undefined })!
+  const board = StagedBoard.mount(host, { id: "B", def, x: 0, y: 0, props: {} }, GRID, { parts: { [partKey("B", part)]: state }, lampsOf: () => undefined })!
   return { host, board }
 }
 
@@ -37,6 +38,23 @@ function writeMovesAsAttributes(host: Element) {
   }
   return moved.length
 }
+
+it("exports the original halo only when its lamp is lit", async () => {
+  const host = document.createElement("div")
+  document.body.append(host)
+  hosts.push(host)
+  const lamps = assemblyLamps("L")
+  const board = StagedBoard.mount(host, { id: "B", def: "arduino-uno", x: 0, y: 0 }, GRID, { parts: {}, lampsOf: () => lamps })!
+  const halo = host.querySelector<SVGCircleElement>("[data-led=L] .led-halo")!
+  expect(halo.getAttribute("r")).toBe("24")
+  const lit = await pixelsOf(board)
+  halo.style.opacity = "0"
+  expect(differing(lit, await pixelsOf(board))).toBeGreaterThan(0)
+  lamps.toggle!("L")
+  const dark = await pixelsOf(board)
+  halo.style.removeProperty("opacity")
+  expect(differing(dark, await pixelsOf(board))).toBe(0)
+})
 
 it.each([
   ["an unplugged USB plug", "arduino-uno", "USB", { on: false }],

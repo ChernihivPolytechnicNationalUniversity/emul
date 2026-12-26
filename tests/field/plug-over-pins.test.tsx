@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest"
+import { StagedBoard } from "@/components/field/board/board-picture"
 import { paintField } from "@/components/field/field-paint"
 import { SymbolRaster } from "@/components/field/symbol-raster"
 import { objectPins } from "@/schematic/geometry"
@@ -37,18 +38,24 @@ function solid(colour: string) {
   return image
 }
 
-it("the exported picture keeps an earlier board's pins over a later board's picture, and nothing else of it", () => {
+it("the exported picture keeps only the earlier board's pins above a later board and the wires", async () => {
   const [under, over] = [encoder, { ...uno, x: encoder.x, y: encoder.y }]
+  const pins = objectPins(under, GRID)
+  const routes = pins.map(({ key, point }) => ({ id: key, pts: [point, { x: point.x - GRID, y: point.y }], owner: [0] }))
+  const board = StagedBoard.mount(document.body, under, GRID, { parts: {}, lampsOf: () => undefined }, {
+    routes, connected: () => true, netColor: () => "#00ff00", contacts: new Map(pins.map(({ key }) => [key, key])),
+  })!
+  const picture = await board.paint(1).finally(() => board.remove())
   const at = { x: encoder.x - GRID, y: encoder.y - GRID, w: 40 * GRID, h: 40 * GRID }
   const canvas = document.createElement("canvas")
   canvas.width = canvas.height = 960
   const context = canvas.getContext("2d")!
   paintField(context, document.body, {
-    objects: [under, over], routes: [], view: at, grid: GRID, pixels: 1, device: 1, theme: "light", colorOf: () => "signal", raster: new SymbolRaster(),
-    pictures: new Map([["K", { image: solid("#00ff00"), at }], ["B", { image: solid("#ff0000"), at }]]),
-  } as unknown as Parameters<typeof paintField>[2])
+    objects: [under, over], routes, view: at, grid: GRID, pixels: 1, device: 1, theme: "light", colorOf: () => "black", raster: new SymbolRaster(),
+    pictures: new Map([["K", picture], ["B", { image: solid("#ff0000"), pins: solid("transparent"), at }]]),
+  })
   const colour = (x: number, y: number) => [...context.getImageData(Math.round(x - at.x), Math.round(y - at.y), 1, 1).data].slice(0, 3)
-  for (const { point } of objectPins(under, GRID)) {
+  for (const { point } of pins) {
     expect(colour(point.x, point.y)).toEqual([0, 255, 0])
     expect(colour(point.x + GRID / 2, point.y)).toEqual([255, 0, 0])
   }

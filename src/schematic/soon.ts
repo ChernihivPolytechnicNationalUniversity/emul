@@ -43,6 +43,7 @@ export function soonInset(blur: number, width: number, height: number) {
 }
 
 export type SoonArea = {
+  full?: boolean
   width: number
   height: number
   angle: number
@@ -61,17 +62,17 @@ export function soonLayout(area: SoonArea) {
   const width = dimension(area.width), height = dimension(area.height)
   const angle = Number.isFinite(area.angle) ? (area.angle % 360 + 360) % 360 : 0
   const px = Number.isFinite(area.pxPerMm) && area.pxPerMm > 0 ? area.pxPerMm : GRID / MM_PER_CELL
-  const tier = area.tier ?? partTier("Soon", px * MM_PER_CELL)
+  const tier = area.full ? "full" : area.tier ?? partTier("Soon", px * MM_PER_CELL)
   const radians = angle * Math.PI / 180
   const square = Math.min(width, height) / (Math.abs(Math.sin(radians)) + Math.abs(Math.cos(radians)))
   const span = angle % 90 ? square : angle % 180 ? height : width
   const depth = angle % 90 ? square : angle % 180 ? width : height
   const label = area.label.trim()
-  const font = Math.min(1.32, span / 6, depth / 4)
-  const status = tier === "full" && font * px >= 11
+  const font = Math.min(1.32, span / 6, depth / 4, area.full ? span / (1.5 + Array.from(label).length * .65) : Infinity)
+  const status = tier === "full" && (area.full || font * px >= 11)
   const room = Math.floor((span / font - 1.5) / .65)
   const letters = Array.from(label)
-  const caption = !status || depth < font * 3.9 || room < 4 ? "" :
+  const caption = area.full ? label : !status || depth < font * 3.9 || room < 4 ? "" :
     letters.length <= room ? label : letters.slice(0, room - 1).join("") + "…"
   const icon = Math.min(span * .63, depth * .63, 1.6 * font)
   const blur = Math.min(SOON_BLUR_CELLS * MM_PER_CELL, width / 6, height / 6)

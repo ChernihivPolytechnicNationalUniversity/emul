@@ -1,9 +1,7 @@
 import * as React from "react"
-import { FlameIcon } from "lucide-react"
-import { damageText } from "@/schematic/damage"
 import { cn } from "@/lib/utils"
-import { bodyCentre, drawnBody, objectRect, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
-import { drawnReach, drawsAsField, fieldTemplates, placedFields, type FieldKey } from "@/schematic/fields"
+import { drawnBody, orientationOf, placedText, type Orientation, type Point } from "@/schematic/geometry"
+import { drawsAsField, type FieldKey } from "@/schematic/fields"
 import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
@@ -15,25 +13,19 @@ import { DcConnector } from "./DcConnector"
 import { SmdLed } from "./SmdLed"
 import { UsbConnector } from "./UsbConnector"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
-import { useObjectDamage, useObjectLive, useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
+import { useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
 import type { LiveView } from "./live-view"
 import type { Patch } from "@/schematic/boards/controls"
 import { boardLayoutOf } from "@/schematic/boards/seal"
-import { withSettings } from "@/schematic/part-settings"
-import { faceOffset } from "@/schematic/boards/mirror"
-import type { BoardLayout } from "@/schematic/boards/model"
-import type { HeaderRotation } from "@/schematic/pin-header"
-import { MM_PER_CELL } from "@/schematic/usb-connectors"
-import { BoardFace } from "./board/BoardFace"
-import { useBandedScale, useLivePaint, useLiveScale, useNamesReady, useOutOfSight } from "./board/board-scale"
-import { lampsOf, usePartStates } from "./board/live-board"
+import { BoardView } from "./BoardView"
+import { PartContacts, type Terminals } from "./PinLayer"
+import { ComponentFrame } from "./ComponentFrame"
 import { formatSI } from "@/sim/units"
 import { fixedText } from "./symbol-raster"
 import { GLOW_OPACITY, glowOf, visible } from "./led-glow"
 import { selectionOutline } from "./selection-geometry"
-import { bodyBounds } from "@/schematic/body"
-import { toPartFrame, type LeadCut } from "./part-frame"
+import { uprightAt, toPartFrame, type LeadCut } from "./part-frame"
 import { bodyTextScale } from "./pin-label"
 import { textBoost } from "./body-paint"
 import { SWITCH_CONTACT_CELLS } from "./pin-marker"
@@ -57,12 +49,6 @@ function HollowBackdrop({ def, grid }: { def: ComponentDef; grid: number }) {
   return hollow ? <path d={hollow} transform={`scale(${grid})`} className="fill-background stroke-none" pointerEvents="none" /> : null
 }
 
-function uprightAt(x: number, y: number, angle: number, { rotation, mirror }: Orientation) {
-  const turn = angle - rotation
-  if (!turn && !mirror) return undefined
-  return `translate(${x} ${y})${mirror ? " scale(-1 1)" : ""}${turn ? ` rotate(${turn})` : ""} translate(${-x} ${-y})`
-}
-
 /** Named LED colours resolve to CSS; anything else is passed through. */
 const resolveColor = (c: string) => LED_COLORS[c]?.css ?? c
 
@@ -77,7 +63,9 @@ export type BodyPointerHandler = (e: React.PointerEvent<SVGSVGElement>, objectId
 
 export type FieldPointerHandler = (e: React.PointerEvent<SVGTextElement>, objectId: string, key: FieldKey) => void
 
-type ComponentViewProps = {
+export type ComponentViewProps = {
+  terminals?: Partial<Terminals>
+  children?: React.ReactNode
   live?: LiveView
   definition?: ComponentDef
   object: PlacedObject
@@ -116,63 +104,6 @@ function LeadCutMask({ id, cuts, toLocal, w, h }: { id: string; cuts: readonly L
   )
 }
 
-type FrameProps = Pick<ComponentViewProps, "object" | "grid" | "detail" | "selected" | "onBodyPointerDown" | "onBodyPointerMove" | "onBodyPointerUp" | "onBodyContextMenu" | "onFieldPointerDown"> & {
-  def: ComponentDef
-  damage?: Damage
-  unmirrored?: boolean
-  boost: number
-  children: (hit: React.ReactNode) => React.ReactNode
-}
-
-function Frame({ object, def, grid, detail, selected, damage, unmirrored, boost, children, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, onFieldPointerDown }: FrameProps) {
-  const w = def.width * grid
-  const h = def.height * grid
-  const g = (v: number) => v * grid
-  const orientation = orientationOf(object)
-  const { rotation } = orientation
-  const mirror = orientation.mirror && !unmirrored
-  const centre = bodyCentre(def, orientation)
-  const hit = def.ic?.frame ?? bodyBounds(def)
-  const ref = object.props?.ref ?? def.defaults?.ref ?? def.name
-  return (
-    <>
-      <svg
-        data-slot="component"
-        data-def={def.id}
-        data-selected={selected || undefined}
-        data-damaged={damage ? "" : undefined}
-        className="pointer-events-none absolute overflow-visible select-none"
-        style={{ left: object.x + centre.x * grid - w / 2, top: object.y + centre.y * grid - h / 2, width: w, height: h, transform: rotation || mirror ? `rotate(${rotation}deg)${mirror ? " scaleX(-1)" : ""}` : undefined }}
-        strokeWidth={1}
-        viewBox={`0 0 ${w} ${h}`}
-        onPointerDown={(e) => onBodyPointerDown(e, object.id)}
-        onPointerMove={(e) => onBodyPointerMove(e, object.id)}
-        onPointerUp={(e) => onBodyPointerUp(e, object.id)}
-        onPointerCancel={(e) => onBodyPointerUp(e, object.id)}
-        onContextMenu={() => onBodyContextMenu(object.id)}
-      >
-        {damage && <title>{`${ref} burnt: ${damageText(def, damage)}`}</title>}
-        {children(<rect data-hit="" x={hit.x * grid} y={hit.y * grid} width={hit.w * grid} height={hit.h * grid} fill="transparent" pointerEvents="all" className="cursor-move" />)}
-        {damage && (
-          <g pointerEvents="none">
-            <rect x={0} y={0} width={w} height={h} rx={g(0.6)} className="fill-destructive/15 stroke-destructive" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeDasharray={`${g(0.25)} ${g(0.25)}`} />
-            <FlameIcon
-              x={w / 2 - g(0.6)}
-              y={h / 2 - g(0.6)}
-              width={g(1.2)}
-              height={g(1.2)}
-              className="fill-destructive/20 stroke-destructive"
-              strokeWidth={1.5}
-              transform={uprightAt(w / 2, h / 2, 0, { rotation, mirror })}
-            />
-          </g>
-        )}
-      </svg>
-      {detail.labels && <Fields object={object} def={def} grid={grid} boost={boost} onPointerDown={onFieldPointerDown} />}
-    </>
-  )
-}
-
 const burnt = "opacity-50 saturate-0"
 
 function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) {
@@ -191,7 +122,7 @@ function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) 
   const damage: Damage | undefined = live.damage
 
   return (
-    <Frame {...view} def={def} damage={damage} boost={def.ic ? Math.min(boost, 1) : boost}>
+    <ComponentFrame {...view} def={def} damage={damage} boost={def.ic ? Math.min(boost, 1) : boost}>
       {(hit) => (
         <>
           {leadCuts?.length ? <LeadCutMask id={leadCutId(object.id)} cuts={leadCuts} toLocal={toPartFrame(object, def, grid)} w={w} h={h} /> : null}
@@ -241,75 +172,21 @@ function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) 
           {def.meter && detail.labels && <Meter def={def} objectId={object.id} sim={sim} live={live.live} g={g} orientation={orientation} textScale={detail.textScale} />}
         </>
       )}
-    </Frame>
+    </ComponentFrame>
   )
 }
 
 export const ComponentView = React.memo(function ComponentView(view: ComponentViewProps) {
   const def = view.definition ?? getDef(view.object.def)
   if (!def) return null
-  const layout = boardLayoutOf(def)
-  return layout ? <BoardView {...view} def={def} layout={layout} /> : <PartView {...view} def={def} />
+  if (boardLayoutOf(def)) return <BoardView {...view} def={def} fields />
+  const { children, terminals, ...body } = view
+  return <>
+    <PartView {...body} def={def} />
+    {children}
+    {terminals && <PartContacts object={view.object} def={def} grid={view.grid} detail={view.detail} terminals={terminals} />}
+  </>
 })
-
-function BoardView({ def, layout, ...view }: ComponentViewProps & { def: ComponentDef; layout: BoardLayout }) {
-  const { object, grid, detail, live, parts, sim, onPartChange, mayTurn } = view
-  const damage = useObjectDamage(sim, object.id)
-  const running = useObjectLive(sim, object.id)
-  const lamps = React.useMemo(() => (running ? lampsOf(sim, object.id) : undefined), [running, sim, object.id])
-  const placed = usePartStates(parts, object.id)
-  const states = React.useMemo(() => withSettings(def, object.props, placed), [def, object.props, placed])
-  const change = React.useCallback((id: string, state: PartState) => onPartChange(object.id, id, state), [onPartChange, object.id])
-  const allow = React.useCallback((patches: readonly Patch[]) => mayTurn?.(object.id, patches) ?? true, [mayTurn, object.id])
-  const { rotation, mirror } = orientationOf(object)
-  const offset = faceOffset(layout, mirror)
-  const boardScale = useLiveScale(live, objectRect(object, grid), grid) ?? detail.cellPx / MM_PER_CELL
-  const px = useBandedScale(boardScale)
-  const names = useNamesReady(boardScale)
-  const face = React.useRef<SVGGElement>(null)
-  useOutOfSight(face, live, drawnReach(object, grid, def))
-  useLivePaint(face, boardScale, layout, def, !!mirror)
-  return (
-    <Frame {...view} def={def} damage={damage} unmirrored boost={detail.textBoost}>
-      {(hit) => (
-        <>
-          {hit}
-          <g ref={face} className={cn("cursor-move", damage && burnt)} pointerEvents="visiblePainted" transform={`scale(${grid / MM_PER_CELL}) translate(${offset.x} ${offset.y})`}>
-            <BoardFace focus early={!!live} namesDrawn={names.drawn} namesReachable={names.reachable} layout={layout} source={def} rotation={rotation as HeaderRotation} mirror={mirror} px={px} contacts={false} states={states} change={change} mayTurn={allow} lamps={lamps} />
-          </g>
-        </>
-      )}
-    </Frame>
-  )
-}
-
-function Fields({ object, def, grid, boost, onPointerDown }: { object: PlacedObject; def: ComponentDef; grid: number; boost: number; onPointerDown?: FieldPointerHandler }) {
-  const fields = placedFields(object, grid, def)
-  if (!fields.length) return null
-  const templates = fieldTemplates(def)
-  return (
-    <svg data-slot="fields" className="pointer-events-none absolute top-0 left-0 z-[1] overflow-visible select-none" width={1} height={1}>
-      {fields.map((f) => {
-        const template = templates.find((t) => t.key === f.key)!
-        return (
-          <text
-            key={f.key}
-            data-field={`${object.id}:${f.key}`}
-            x={f.at.x}
-            y={f.at.y}
-            fontSize={template.size * grid * boost}
-            textAnchor={f.anchor}
-            dominantBaseline="middle"
-            className={cn("pointer-events-auto cursor-move stroke-none font-sans", template.muted ? "fill-muted-foreground" : "fill-foreground")}
-            onPointerDown={onPointerDown && ((e) => onPointerDown(e, object.id, f.key))}
-          >
-            {f.text}
-          </text>
-        )
-      })}
-    </svg>
-  )
-}
 
 /**
  * A meter's live readout: the operating point of one of its model elements (voltage across,

@@ -10,6 +10,7 @@ import { workingProfile } from "@/schematic/boards/profile"
 import { boardFaults } from "@/schematic/boards/standard"
 import { boxCorners, outsideBy, type OrientedBox } from "@/schematic/oriented-box"
 import { outlinePoints } from "@/schematic/outline-points"
+import { paint } from "@/schematic/part-shape"
 import { probeBoxes, probeShapes, probeSize } from "@/schematic/sealed-probe"
 import { walk } from "./markup-frame"
 
@@ -22,7 +23,7 @@ const moved = (layout: BoardLayout, ref: string, patch: object): BoardLayout =>
   ({ ...layout,parts: layout.parts.map(p => p.ref === ref ? { ...p,...patch } as Placement : p) })
 const faults = (id: string, layout: BoardLayout) => boardFaults(layout,sourceFor(id)).map(({ rule,ref,detail }) => `${rule} ${ref} ${detail}`)
 const draw = (id: string, layout: BoardLayout, rotation: 0 | 90 | 180 | 270 = 0, mirror = false) =>
-  renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(id),rotation,mirror,px: 60,focus: false,contacts: true,states: {} }))
+  renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(id),rotation,mirror,px: 60,focus: false,states: {} }))
 
 describe.each(carried)("%s is a part that carries the others", (id,layout) => {
   const carrier = carrierOf(layout)
@@ -98,15 +99,19 @@ describe("words on a turned carrier", () => {
 })
 
 describe("the socket of the sealed probe", () => {
-  it("lies under the plug, wider than it, and leaves the flange and cable where they were", () => {
-    const [free,plugged] = [probeBoxes(17.8),probeBoxes(17.8,true)]
+  it("lies under the plug, wider than it, with a smaller probe on the same length of cable", () => {
+    const [free,plugged] = [probeBoxes(17.3),probeBoxes(17.3,true)]
     expect(free).not.toHaveProperty("socket")
     const { socket,plug } = plugged
     expect([socket!.x,socket!.y]).toEqual([plug.x,plug.y])
     expect(socket!.width).toBeGreaterThan(plug.width)
-    expect(plugged.plug.y-plugged.flange.y).toBeCloseTo(free.plug.y-free.flange.y)
-    expect(socket!.y+socket!.height/2).toBeCloseTo(probeSize(17.8,true).height/2)
-    expect(probeShapes(17.8,"full",true)[0].role).toBe("socket")
+    expect([free.flange.width,plugged.flange.width]).toEqual([25,10])
+    expect(plugged.cable.height).toBe(free.cable.height)
+    expect(socket!.y+socket!.height/2).toBeCloseTo(probeSize(17.3,true).height/2)
+    const shapes = probeShapes(17.3,"full",true)
+    expect(shapes[0].role).toBe("socket")
+    expect(shapes.find(s => s.role === "case")).toMatchObject({ r: 5 })
+    expect(shapes.find(s => s.role === "cable")?.fill).toBe(paint.rubber)
   })
 
   it("stands on the JSN-SR04T board between its two holes, with the flange beside the board", () => {
@@ -116,7 +121,9 @@ describe("the socket of the sealed probe", () => {
     expect(holes).toHaveLength(2)
     expect((holes[0].x+holes[1].x)/2).toBeCloseTo(socket.x)
     for (const hole of holes) expect.soft(hole.y).toBeCloseTo(socket.y,0)
-    expect(flange.y+flange.height/2).toBeLessThan(0)
+    expect(socket.y).toBeCloseTo(14.5)
+    expect(flange.y+flange.height/2).toBeCloseTo(-1)
+    expect(sonar.height-(flange.y-flange.height/2)).toBeCloseTo(40)
     expect(faults("jsn-sr04t",sonar)).toEqual([])
   })
 

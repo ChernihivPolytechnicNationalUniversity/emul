@@ -14,12 +14,13 @@ import { LED_RATED_AMPS, ledLight } from "@/sim/led-light"
 import preview from "../../../.storybook/preview"
 import { caseControl, whenCustom } from "./case-controls"
 import { SmdLed } from "./SmdLed"
+import { ledHaloRadius, ledUnit } from "./smd-led-detail"
 import { useThemeName } from "./field-palette"
 
 const colors = Object.keys(smdLedColors) as SmdLedColor[]
 const levels = [0, 1, 5, 10, 25, 50, 75, 90, 100]
 const ledBudgets: { name: Tier; budget: number }[] = [
-  { name: "full", budget: 20 }, { name: "simple", budget: 6 }, { name: "silhouette", budget: 2 },
+  { name: "full", budget: 20 }, { name: "simple", budget: 6 }, { name: "silhouette", budget: 3 },
 ]
 const maxCurrent = LED_RATED_AMPS * 1000
 const lit = { arg: "active" }
@@ -48,13 +49,14 @@ function Sample({ led, size, scale, caption }: { led: Example; size: number; sca
   const { brightness, tier, ...spec } = led
   const part = smdLed({ ...spec, id: "LED", x: 0, y: 0, label: caption ? "" : spec.label ?? "" })
   const { widthMm, lengthMm } = part.smd
+  const haloRadius = ledHaloRadius(scale * MM_PER_CELL, ledUnit(lengthMm))
   const { print, left, top, right, bottom } = partLayout(widthMm, lengthMm, led.angle ?? 0, tier === "full" ? caption : undefined)
   const width = Math.max(size, (right - left) * scale + 8)
   const height = Math.max(size, (bottom - top) * scale + 8)
   return (
     <svg width={width} height={height} className="overflow-visible" viewBox={[(left + right - width / scale) / 2, (top + bottom - height / scale) / 2, width / scale, height / scale].join(" ")} role="img"
       aria-label={`${led.label || "LED"}, ${led.color}, ${+led.brightness.toFixed(2)}%, ${led.tier}`}>
-      <SmdLed part={part} g={(cells) => cells * MM_PER_CELL} level={brightness / 100} tier={tier} partText={() => undefined} />
+      <SmdLed part={part} g={(cells) => cells * MM_PER_CELL} level={brightness / 100} tier={tier} haloRadius={haloRadius} partText={() => undefined} />
       <PartLabel print={print} />
     </svg>
   )
@@ -257,7 +259,7 @@ export const Detail = meta.story({
       <div className="grid grid-cols-4 justify-items-center pb-2 font-medium">
         <span>Detail</span><span>SVG</span><span>Canvas</span><span>Field size</span>
       </div>
-      {[100, 25, 10].map((zoom) => <DetailRow key={zoom} zoom={zoom} />)}
+      {[100, 20, 10].map((zoom) => <DetailRow key={zoom} zoom={zoom} />)}
     </div>
   ),
   play: async ({ canvasElement }) => {
@@ -288,17 +290,19 @@ export const ArduinoNano = meta.story({
     await waitFor(() => expect(canvasElement.querySelectorAll("[data-led]")).toHaveLength(4))
     const lamps = [...canvasElement.querySelectorAll<SVGElement>("[data-led]")]
     await expect(lamps.map((lamp) => lamp.dataset.led)).toEqual(["L", "PWR", "RXLED", "TXLED"])
-    const view = canvasElement.querySelector<SVGGElement>("[data-board-view]")!
-    const tier = partTier("SmdLed", MM_PER_CELL * view.transform.baseVal.getItem(1).matrix.a)
+    const view = canvasElement.querySelector<HTMLElement>("[data-board-view]")!
+    const tier = partTier("SmdLed", GRID * new DOMMatrix(getComputedStyle(view).transform).a)
     if (!args.zoom) {
-      const frame = view.ownerSVGElement!.getBoundingClientRect()
-      const board = view.getBoundingClientRect()
-      await expect(board.top).toBeGreaterThanOrEqual(frame.top)
-      await expect(board.bottom).toBeLessThanOrEqual(frame.bottom)
+      const frame = view.closest("[data-zoom]")!.getBoundingClientRect()
+      for (const layer of ["[data-face]", "[data-pins]"]) {
+        const box = view.querySelector(layer)!.getBoundingClientRect()
+        await expect(box.top).toBeGreaterThanOrEqual(frame.top)
+        await expect(box.bottom).toBeLessThanOrEqual(frame.bottom)
+      }
     }
     for (const lamp of lamps) await expect(lamp.dataset.tier).toBe(tier)
     const power = lamps[1]
-    const glow = () => Number(power.style.getPropertyValue("--led-glow"))
+    const glow = () => Number(getComputedStyle(power).getPropertyValue("--led-glow"))
     await expect(glow()).toBeCloseTo(1)
     await userEvent.click(power)
     await expect(glow()).toBe(0)

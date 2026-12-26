@@ -83,7 +83,7 @@ function Clock({ x, y, size, px }: { x: number; y: number; size: number; px: num
 
 function Content({ layout }: { layout: Layout }) {
   const { caption, span, depth, status, font, icon, px, tier } = layout
-  if (tier === "silhouette" || Math.min(span, depth) * px < 6) return null
+  if (tier === "silhouette" || !status && Math.min(span, depth) * px < 6) return null
   if (!status) return <>
     <circle r={icon * .68} fill={paper} />
     <Clock x={0} y={0} size={icon} px={px} />
