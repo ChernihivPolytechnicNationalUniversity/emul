@@ -17,6 +17,8 @@ import { slideCases } from "@/schematic/slide-switch"
 import { smdLedColors, type SmdLedColor } from "@/schematic/smd-led"
 import { transducerSizes, type TransducerSize } from "@/schematic/ultrasonic-transducer"
 import { MM_PER_CELL } from "@/schematic/usb-connectors"
+import { antennaTraces, type AntennaTrace } from "@/schematic/printed-antenna"
+import { radioModules, type RadioModel } from "@/schematic/radio-module"
 import { partPolicy } from "@/schematic/part-library"
 import { readingFlip, type CasePrint, type PartLabelSpec } from "@/schematic/part-label"
 import { MODULE_MM } from "./core-module"
@@ -38,7 +40,9 @@ export type Placement = Location & { angle?: number } & (
   | HeaderPart
   | { kind: "TemporaryRibbon" }
   | { kind: "Pin"; bind: string; labelSide?: "Left" | "Right" }
-  | { kind: "IcPackage" } & IcPackageSpec & Printed & Labelled & Mirrored
+  | { kind: "RadioModule"; model: RadioModel }
+  | { kind: "PrintedAntenna"; trace: AntennaTrace }
+  | { kind: "IcPackage" } & IcPackageSpec & { print?: CasePrint } & Labelled & Mirrored
   | Mounted & Printed & Labelled & Mirrored
   | { kind: "PushButton"; package: keyof typeof buttonPackages; capColor?: ButtonColor } & Bound & Printed & Labelled
   | { kind: "Joystick" }
@@ -91,6 +95,7 @@ export const cells = (mm: number) => Math.round(mm/pitch*1e4)/1e4
 const dimensions = ["width","height"]
 const keys = {
   PinHeader: ["side","table","placement","showName","caption","nameSize","numbers"], TemporaryRibbon: [], Pin: ["bind","labelSide"],
+  RadioModule: ["model"], PrintedAntenna: ["trace"],
   IcPackage: [...dimensions,"pins","layout","color","print","label","mirror"], Joystick: [],
   PushButton: ["bind","package","capColor","print","label"], SlideSwitch: ["bind","package","label","mirror"],
   Jumper: ["links","pattern","posts","postLabels","postLabelSize","label","mirror"],
@@ -177,7 +182,14 @@ function checkPart(part: Placement, models: readonly string[]) {
   if (!fields) throw Error("Unknown part " + kind)
   only(part, [...common, "kind", ...fields])
   if (!angle(part.angle) || "angle" in part && upright.has(kind)) fail()
-  if ("print" in part) checkPrint(part.print!,kind.startsWith("ZeroOhm") ? ["scale"] : ["first","second","scale","x","y"])
+  if ("print" in part) {
+    const fields = kind.startsWith("ZeroOhm") ? ["scale"] : ["first","second","scale","x","y"]
+    if (part.kind === "IcPackage") {
+      if (part.print?.angle !== undefined && ![0,90].includes(part.print.angle)) fail()
+      fields.push("angle")
+    }
+    checkPrint(part.print!,fields)
+  }
   if ("label" in part) checkLabel(part.label!)
   if ("mirror" in part && !flag(part.mirror) || "bind" in part && !name(part.bind)) fail()
   switch (part.kind) {
@@ -257,6 +269,12 @@ function checkPart(part: Placement, models: readonly string[]) {
         if (!within(part.postLabelSize ?? 1.1,.25,pitch/1.2)) fail()
         postLegends(part.pattern,part.postLabels,pitch,part.postLabelSize ?? 1.1)
       } else if (part.postLabelSize !== undefined) fail()
+      break
+    case "RadioModule":
+      if (!Object.hasOwn(radioModules,part.model)) fail()
+      break
+    case "PrintedAntenna":
+      if (!Object.hasOwn(antennaTraces,part.trace)) fail()
       break
     case "IcPackage":
       icPackageSize(part)

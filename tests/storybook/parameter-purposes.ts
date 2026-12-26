@@ -47,6 +47,7 @@ export const reasons: Reasons = {
     "BoardText.block": "joins the lines of one name, the page shows one line",
   },
   "field no board uses": {
+    "RadioModule.model": "candidate pending owner approval", "PrintedAntenna.trace": "candidate pending owner approval",
     angle: shared, color: shared, label: shared, mirror: shared, print: shared,
     "PinHeader.caption": "library option for a header with a printed name of its own",
   },
@@ -116,6 +117,8 @@ export const translated: Readonly<Record<string, string>> = {
 }
 
 export const unplaced: Readonly<Record<string, string>> = {
+  PrintedAntenna: "candidate for the D1 mini and the shielded radio, pending design review",
+  RadioModule: "candidate for NodeMCU and D1 carriers, pending design review",
   BicolourLed: "made for Discovery LD1 and Nucleo LD4, both reserved as Soon until ST-LINK is modelled",
 }
 
@@ -125,6 +128,7 @@ const finish = "library option, a finish of the shared set"
 const maker = "library option, a version of the EC11E or its shaft"
 
 export const offeredOnly: Readonly<Record<string, string>> = {
+  "BoardLogo.logo: wifi": "radio shield", "BoardLogo.logo: espressif": "radio shield", "BoardLogo.logo: fcc": "radio shield",
   "BoardText.anchor: middle": left, "PinHeader.nameSize: 0": left, "PushButton.capColor: Ink": left,
   "Crystal.color: Auto": finish, "Crystal.color: Silver": finish, "Crystal.color: Ivory": finish,
   "Fuse.color: Auto": finish, "Fuse.color: Silver": finish, "Fuse.color: Ivory": finish, "IcPackage.color: Ink": finish, "IcPackage.color: Ivory": finish,

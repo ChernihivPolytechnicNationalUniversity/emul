@@ -138,9 +138,10 @@ it("a header side or table that would change nothing is refused", () => {
 const other = <T,>(options: readonly T[], now: T) => options.find(option => option !== now)
 const nested: Record<string,Record<string,(now: never) => unknown>> = {
   label: { text: () => "Q7",side: now => other(["top","bottom"],now),angle: now => (now+90)%360,size: now => now*1.3,gap: now => now+.7,offset: now => now+.7 },
-  print: { first: now => other(["8","7"],now),second: now => other(["8","7"],now),scale: now => now*.7,x: now => -now,y: now => -now },
+  print: { angle: now => now === 0 ? 90 : 0,first: now => other(["8","7"],now),second: now => other(["8","7"],now),scale: now => now*.7,x: now => -now,y: now => -now },
 }
 const changed: Record<string,(now: never) => unknown> = {
+  model: now => other(["NodeMCU V3","D1 R2"],now),trace: now => other(["D1 mini","ESP-12E"],now),
   angle: now => (now+90)%360,mirror: now => !now,width: now => now*1.2,height: now => now*1.2,length: now => now*1.2,value: now => !now,
   pins: now => ({ 3: 6,4: 8,5: 6,6: 3,8: 4 } as Record<number,number>)[now] ?? now+4,color: now => other(["Ivory","Silver"],now),
   capColor: now => other(["Ink","Ivory"],now),pads: now => now === 2 ? 3 : 2,side: now => other(["Left","Right"],now),labelSide: now => other(["Left","Right"],now),

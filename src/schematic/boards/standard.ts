@@ -18,7 +18,7 @@ import { transducerSizes } from "@/schematic/ultrasonic-transducer"
 import { spelled, uprightMarks } from "@/schematic/silkscreen"
 import { MM_PER_CELL, USB_TURN } from "@/schematic/usb-connectors"
 import { MODULE_MM } from "./core-module"
-import { isCarrier, partBody, partBoxes, standsOn } from "./focus"
+import { isCarrier, isShell, partBody, partBoxes, standsOn } from "./focus"
 import { assemblyHeader, headerNames, seenHeader, tableNames, type HeaderName } from "./headers"
 import { mirrorLayout } from "./mirror"
 import { centeredSocket } from "./ports"
@@ -265,7 +265,7 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
   }
   if (view.turn || view.mirror) faults.push(...readingFaults(seenTexts(layout,source,view)))
   const onCable = new Set(layout.parts.filter(p => standsOnCable(layout.parts,p)).map(p => p.ref))
-  const carriedBy = new Map(layout.parts.filter(isCarrier).map(carrier => [carrier.ref,new Set(layout.parts.filter(p => p !== carrier && standsOn(carrier,p)).map(p => p.ref))]))
+  const carriedBy = new Map(layout.parts.filter(isCarrier).map(carrier => [carrier.ref,new Set(layout.parts.filter(p => p !== carrier && standsOn(carrier,p,source)).map(p => p.ref))]))
   const carries = (a: { ref: string; kind: string }, b: { ref: string }) => a.kind === "FfcTail" && onCable.has(b.ref) || !!carriedBy.get(a.ref)?.has(b.ref)
   const bodies = layout.parts.flatMap(p => partBoxes(p,source).map(box => ({ ref: p.ref, kind: p.kind as string, box: p.kind === "Joystick" ? { ...box,round: true as const } : box })))
   const areas = layout.soon.flatMap(area => reservedBoxes(source.id,area).map(box => ({ ref: area.ref,kind: "Soon",box })))
@@ -292,7 +292,7 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
     if (short > contact) fault("port edge",p.ref,short.toFixed(2)+" mm inside the board")
   })
   for (const p of all) {
-    if (!edgeMounted.has(p.kind) && !isCarrier(p) && !onCable.has(p.ref) && overhang(p.box,contour) > contact) fault("edge",p.ref,"extends past the board")
+    if (!edgeMounted.has(p.kind) && !isShell(p) && !onCable.has(p.ref) && overhang(p.box,contour) > contact) fault("edge",p.ref,"extends past the board")
     for (const hole of cuts) if (penetration(p.box,hole.box) > contact) fault("hole",p.ref,"covers the "+hole.kind+" at "+hole.box.x+", "+hole.box.y)
   }
   for (const p of layout.parts) {

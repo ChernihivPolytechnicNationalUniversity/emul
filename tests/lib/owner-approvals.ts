@@ -9,7 +9,9 @@ export const ownerApproved: readonly string[] = [
   "SolderBridge","Soon","TantalumCapacitor","Transformer","Transistor","Trimmer","UltrasonicTransducer","UsbConnector","Varistor","ZeroOhmLink","ZeroOhmSelector",
 ]
 
-export const withoutApproval: Readonly<Record<string,Exclude<Status,"approved">>> = { TemporaryRibbon: "temporary" }
+export const withoutApproval: Readonly<Record<string,Exclude<Status,"approved">>> = {
+  TemporaryRibbon: "temporary", PrintedAntenna: "candidate", RadioModule: "candidate",
+}
 
 export function approvalFaults(policies: Readonly<Record<string,{ status: Status }>> = partPolicies): string[] {
   const listed = new Map<string,Status>([...ownerApproved.map(name => [name,"approved"] as const),...Object.entries(withoutApproval)])

@@ -12,6 +12,8 @@ const socket = { simple: 5, full: 12 }
 const indicator = { simple: 3, full: 5 }
 
 export const cellRules = {
+  PrintedAntenna: chip,
+  RadioModule: leaded,
   PushButton: moulded,
   Joystick: socket,
   SlideSwitch: leaded,

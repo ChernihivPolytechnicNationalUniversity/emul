@@ -1,3 +1,4 @@
+import { ESPRESSIF, FCC_SYMBOL, WI_FI } from "./radio-logos"
 import { Artwork } from "@/schematic/pcb-art"
 import { ST_LOGO_ASPECT, stLogo } from "@/schematic/st-logo"
 import { ADAFRUIT_MARK, CENTRE_POSITIVE, crossedBin, DFROBOT_GAS, DFROBOT_HEAD, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, JSN_MARK, NETDUINO, NUCLEO_LOGO, PARALLAX_MARK, PING_MARK, RCWL_MARK, REGISTERED, ST_CLOSED, ST_ROUNDED, TURN_ARROW, WAVE_CLOUD, wMark } from "./logo-shapes"
@@ -23,6 +24,9 @@ const esd = outlines([...ESD_PIECES,...ESD_CUTS],.5,.433,100)
 const leadFree = vector(art => leadFreeRoundel(art.shifted({ x: -LEAD_FREE.x, y: -LEAD_FREE.y })))
 
 export const boardLogos = {
+  espressif: { path: ESPRESSIF, height: 10 },
+  fcc: { path: FCC_SYMBOL, height: 10 },
+  wifi: { path: WI_FI, height: 10 },
   st:{ path:st, height:100*ST_LOGO_ASPECT },
   stRounded:{ path:ST_ROUNDED, height:6.13 },
   stClosed:{ path:ST_CLOSED, height:5.57 },

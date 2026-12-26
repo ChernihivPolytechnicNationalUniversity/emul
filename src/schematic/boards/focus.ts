@@ -9,7 +9,9 @@ import { gasSensorSizes } from "@/schematic/gas-sensor"
 import { icPackageSize } from "@/schematic/ic-package"
 import { jumperPatterns } from "@/schematic/jumper"
 import { rotatedSize } from "@/schematic/part-label"
-import { penetration, type OrientedBox } from "@/schematic/oriented-box"
+import { antennaTraces } from "@/schematic/printed-antenna"
+import { radioSize } from "@/schematic/radio-module"
+import { boxCorners, overhang, penetration, type OrientedBox } from "@/schematic/oriented-box"
 import { branchedNames, HEADER_LANE_CELLS, headerFootprint } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
 import { slideCases } from "@/schematic/slide-switch"
@@ -25,6 +27,7 @@ import { assemblyHeader } from "./headers"
 import { centeredSocket } from "./ports"
 
 const roles = {
+  RadioModule: "anchor", PrintedAntenna: "landmark",
   IcPackage: "package", Transformer: "landmark", Crystal: "landmark", Accelerometer: "landmark", Inductor: "landmark",
   ElectrolyticCan: "anchor", PinHeader: "live", TemporaryRibbon: "live", Pin: "live", Joystick: "live", Jumper: "live",
   SolderBridge: "live", ZeroOhmSelector: "live", ZeroOhmLink: "live", PushButton: "live", SlideSwitch: "live",
@@ -53,6 +56,11 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
       return h.orientation === "Horizontal" ? box(along*pitch,across*pitch) : box(across*pitch,along*pitch)
     }
     case "Pin": return { ...box(pitch,pitch),round: true }
+    case "RadioModule": return box(radioSize.width,radioSize.height)
+    case "PrintedAntenna": {
+      const { width,height } = antennaTraces[p.trace].bounds
+      return box(width,height)
+    }
     case "SmdLed": {
       const { width,height } = ledBody(p.length)
       return box(width,height)
@@ -132,11 +140,19 @@ export function partBoxes(p: Placement, source?: ComponentDef): OrientedBox[] {
   return piecesOf(p)?.map(piece => ({ ...piece,x: p.x+piece.x,y: p.y+piece.y,angle: 0 })) ?? [partBody(p,source)]
 }
 
-const carriers = new Set<Placement["kind"]>(["Membrane","InstrumentCase"])
-export const isCarrier = (p: { kind: string }) => carriers.has(p.kind as Placement["kind"])
+const shells = new Set<string>(["Membrane","InstrumentCase"])
+const modules = new Set<string>(["RadioModule"])
+export const isShell = (p: { kind: string }) => shells.has(p.kind)
+export const isCarrier = (p: { kind: string }) => isShell(p) || modules.has(p.kind)
 
-export function standsOn(carrier: Placement, { x,y }: Placement) {
-  return isCarrier(carrier) && partBoxes(carrier).some(box => Math.abs(x-box.x) <= box.width/2+1e-6 && Math.abs(y-box.y) <= box.height/2+1e-6)
+export function standsOn(carrier: Placement, part: Placement, source?: ComponentDef) {
+  if (modules.has(carrier.kind)) {
+    if (isCarrier(part) || !part.ref.startsWith(carrier.ref+":")) return false
+    const edge = boxCorners(partBody(carrier,source))
+    return partBoxes(part,source).every(box => overhang(box,edge) <= 1e-6)
+  }
+  const { x,y } = part
+  return isShell(carrier) && partBoxes(carrier).some(box => Math.abs(x-box.x) <= box.width/2+1e-6 && Math.abs(y-box.y) <= box.height/2+1e-6)
 }
 
 function bounds(p: Placement, source: ComponentDef): FocusBox {

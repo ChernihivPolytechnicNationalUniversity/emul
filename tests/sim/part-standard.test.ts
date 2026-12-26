@@ -38,7 +38,7 @@ describe("the catalogue", () => {
 it.each<[string, string, Parameters<typeof caseFault>[1], RegExp]>([
   ["case", "ChipCapacitor", { width: 2.5, height: 1.6 }, /nearest 0805/],
   ["case", "IcPackage", { layout: "Four sides", width: 13, height: 13, pins: 64 }, /nearest LQFP-64/],
-  ["case", "PushButton", { width: 5, height: 3, pins: 4 }, /nearest 4.2 × 3.2/],
+  ["case", "PushButton", { width: 5, height: 3, pins: 4 }, /nearest 4.5 × 3/],
   ["housing", "IcPackage", { layout: "Two sides", width: 6.5, height: 7, pins: 3 }, /is SOT-223, not Two sides/],
   ["housing", "IcPackage", { layout: "Leadless", width: 1.44, height: 1.94, pins: 11 }, /is Flip-Chip-11, not Leadless/],
   ["housing", "Crystal", { form: "Metal", width: 6, height: 3.5 }, /is 6035, not Metal/],

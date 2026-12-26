@@ -218,6 +218,23 @@ export const guides: Record<string, Guide> = {
     },
     controls: { Print: ["Show text", "Text", "Text size (mm)", "Align text", "Show plate"], Placement: placement },
   },
+  PrintedAntenna: {
+    purpose: "Compare the antenna on a D1 mini with the lines on a shielded radio.",
+    rules: {
+      Trace: "The D1 mini has its own antenna. NodeMCU and D1 use a trace inside the module outline.",
+      Review: "The routes follow the visible copper. Dimensions between bends are estimates.",
+    },
+    controls: { Pattern: ["Trace", "Angle (°)"], View: view },
+  },
+  RadioModule: {
+    purpose: "Inspect the shield print, antenna and exposed solder lands.",
+    rules: {
+      Carrier: "NodeMCU antennas face north. Both D1 revisions mount the radio at 90°.",
+      Review: "The board places its own SmdLed over the module. The lands carry no field connections.",
+      Zoom: "Lines need seven pixels of text height. Marks need twelve pixels.",
+    },
+    controls: { Module: ["Carrier", "Angle (°)"], View: view },
+  },
   IcPackage: {
     purpose: "Place an IC body, its terminals and a readable marking on a board.",
     rules: {
