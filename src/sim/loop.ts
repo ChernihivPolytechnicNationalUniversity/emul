@@ -846,6 +846,8 @@ export class SimLoop {
   private flowSolver: FlowSolver | null = null
   private flowSigned = new Float64Array(0)
   private flowAbs = new Float64Array(0)
+  /** What each wire carried at the end of the last step, NaN before the first (`Engine.stepStraight`). */
+  private flowEnd = new Float64Array(0)
   private flowSpeedAmps = new Float64Array(0)
   private flowSpeedCached = new Float64Array(0)
   private flowPhase = new Float64Array(0)
@@ -3371,6 +3373,7 @@ export class SimLoop {
     })
     this.flowSigned = new Float64Array(this.flow.length)
     this.flowAbs = new Float64Array(this.flow.length)
+    this.flowEnd = new Float64Array(this.flow.length).fill(NaN)
     this.flowSpeedAmps = new Float64Array(this.flow.length)
     this.flowSpeedCached = new Float64Array(this.flow.length)
     // Marker positions survive a rebuild so the dashes do not jump when a part is edited.
@@ -3401,10 +3404,13 @@ export class SimLoop {
   private accumulateFlow(engine: Engine, dt: number) {
     const tc = engine.terminalSlots.current
     const flow = this.flow
+    const straight = engine.stepStraight
     for (let i = 0; i < flow.length; i++) {
       const { slots, coefs } = flow[i]
-      let amps = 0
-      for (let k = 0; k < slots.length; k++) amps += coefs[k] * tc[slots[k]]
+      let end = 0
+      for (let k = 0; k < slots.length; k++) end += coefs[k] * tc[slots[k]]
+      const amps = straight && !Number.isNaN(this.flowEnd[i]) ? (this.flowEnd[i] + end) / 2 : end
+      this.flowEnd[i] = end
       this.flowSigned[i] += amps * dt
       this.flowAbs[i] += Math.abs(amps) * dt
       if (amps > FLOW_MIN || amps < -FLOW_MIN) this.flowPhase[i] += Math.sign(amps) * this.cachedFlowSpeed(i, Math.abs(amps)) * dt

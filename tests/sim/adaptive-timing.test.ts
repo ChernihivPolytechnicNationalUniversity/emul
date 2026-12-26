@@ -5,12 +5,14 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
-import { cubeDemo, lab1Board, lab1RunningLight, lcdDemo, nucleoAdc, nucleoBlink, nucleoI2c, nucleoPwm, nucleoSerial, nucleoSquare, touchDemo, type Example } from "@/schematic/examples"
+import { cubeDemo, examples, lab1Board, lab1RunningLight, lcdDemo, nucleoAdc, nucleoBlink, nucleoI2c, nucleoPwm, nucleoSerial, nucleoSquare, touchDemo, type Example } from "@/schematic/examples"
 import { nucleoMelody } from "@/schematic/buzzers"
 import { nucleoShiftRegister } from "@/schematic/timers"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState, type Schematic } from "@/schematic/types"
+import { Engine } from "@/sim/engine"
 import { SimLoop, type Probe } from "@/sim/loop"
+import { buildNetlist } from "@/sim/netlist"
 import { PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { lowSide, sound } from "../lib/buzzer-bench"
 import { exampleBase64 } from "../lib/firmware"
@@ -65,10 +67,10 @@ function rcBench(freq: string, r: string, c: string) {
   const cap = place("capacitor", 20, 0, { value: c, vmax: "16 V" })
   const g = place("ground", 0, 20)
   wire(src, "+", res, "1")
-  wire(res, "2", cap, "1")
+  const feed = wire(res, "2", cap, "1")
   wire(cap, "2", g, "GND")
   wire(src, "-", g, "GND")
-  return { doc, cap }
+  return { doc, cap, feed }
 }
 
 /** The RC's periodic steady state under a 50 % square of `period` between 0 and `high`, at time `t`. */
@@ -188,6 +190,26 @@ describe("adaptive timing", () => {
       expect(runs[k].worst, runs[k].p.label).toBeLessThan(runs[k - 1].worst)
       expect(runs[k].steps, runs[k].p.label).toBeGreaterThan(runs[k - 1].steps)
     }
+  })
+
+  it("shows a wire the mean current that carried its capacitor's charge, at every precision", () => {
+    // Every half period moves C·ΔV through the wire, in and out again: 2·C·ΔV a period.
+    const tau = 1001 * 100e-9
+    const mean = 2 * 1000 * 100e-9 * 3.3 * Math.tanh(1e-3 / (4 * tau))
+    PRECISIONS.forEach((p, precision) => {
+      const { doc, feed } = rcBench("1 kHz", "1 kΩ", "100 nF")
+      const loop = new SimLoop()
+      loop.setTiming({ mode: "adaptive", precision })
+      loop.setDoc(doc)
+      loop.setRunning(true)
+      for (const ms of [0, 5]) loop.advance(ms)
+      loop.snapshot()
+      loop.advance(15)
+      const { wireCurrent, wireCurrentAbs } = loop.snapshot()!
+      loop.dispose()
+      expect(Math.abs(wireCurrentAbs[feed.id] / mean - 1), p.label).toBeLessThan(0.002)
+      expect(Math.abs(wireCurrent[feed.id] / mean), p.label).toBeLessThan(1e-4)
+    })
   })
 
   it("switches between fixed and adaptive steps mid-run, the core and the clock carrying on", () => {
@@ -341,6 +363,243 @@ describe("adaptive timing and what the fixed step smoothed over", () => {
     expect(f1?.extra?.state, "F1").toBe("tripped")
     expect(snap.pinVoltage[pinKey(uno.id, "POWER-5")], "+5V collapses").toBeLessThan(1)
     expect(snap.damage[uno.id], "nothing on the board damaged").toBeUndefined()
+  })
+})
+
+/**
+ * What moves together has one time constant, however it is wired: a capacitor split in two, behind
+ * its ESR or behind a closed switch follows the same curve in about the same steps as the single
+ * one, and so do coils in series. Every solver step is checked against the exact solution.
+ */
+describe("adaptive timing with capacitors and coils that share a node", () => {
+  /** A part between two named nodes. */
+  type Part = [kind: "R" | "C" | "L" | "switch", value: string, from: string, to: string]
+
+  /** What each kind is placed as, rated far past what it sees here. */
+  const PLACED: Record<Part[0], (value: string) => [type: string, props: Record<string, string>]> = {
+    R: (value) => ["resistor", { value, power: "100" }],
+    C: (value) => ["capacitor", { value, vmax: "50 V" }],
+    L: (value) => ["inductor", { value, imax: "10 A" }],
+    switch: (value) => ["switch", { rcontact: value }],
+  }
+
+  /** `parts`, and 5 V between the nodes `in` and `0`. */
+  function circuit(parts: Part[]) {
+    const { doc, place, wire } = builder(GRID)
+    const src = place("dc-source", 0, 0, { value: "5 V", rint: "1 mΩ", imax: "100 A" })
+    const g = place("ground", 0, 40)
+    wire(src, "-", g, "GND")
+    const at = new Map<string, [typeof src, string]>([
+      ["in", [src, "+"]],
+      ["0", [g, "GND"]],
+    ])
+    for (const [i, [kind, value, from, to]] of parts.entries()) {
+      const [type, props] = PLACED[kind](value)
+      const o = place(type, 12 * (i + 1), 0, props)
+      for (const [node, pin] of [[from, "1"], [to, "2"]] as const) {
+        const known = at.get(node)
+        if (known) wire(...known, o, pin)
+        else at.set(node, [o, pin])
+      }
+    }
+    return { doc, key: (node: string) => pinKey(at.get(node)![0].id, at.get(node)![1]) }
+  }
+
+  /** The solver alone from power-on, switches closed, taking every step it proposes: how far `node` is off `exact` at worst, and in how many steps. */
+  function off(parts: Part[], node: string, precision: number, seconds: number, exact: (t: number) => number) {
+    const { doc, key } = circuit(parts)
+    const net = buildNetlist(doc)
+    const at = net.pinNet.get(key(node))!
+    const e = new Engine(net)
+    e.setPrecision(PRECISIONS[precision])
+    let worst = 0
+    let steps = 0
+    for (; e.time < seconds - 1e-12; steps++) {
+      e.step(Math.min(seconds - e.time, Math.max(e.proposedStep, 1e-12)), () => ({ on: true }), () => null)
+      worst = Math.max(worst, Math.abs(e.v[at] - exact(e.time)))
+    }
+    return { worst, steps }
+  }
+
+  /** What a precision holds 5 V to, twice: the steps' errors add up along a curve. */
+  const held = (precision: number) => 2 * (PRECISIONS[precision].volts + PRECISIONS[precision].relative * 5)
+
+  it.each([1, 3])("charges 1 µF along one curve however it is drawn, at precision %i", (precision) => {
+    const run = (ohms: number, ...parts: Part[]) => off([["R", "1 kΩ", "in", "a"], ...parts], "c", precision, 8e-3, (t) => 5 * (1 - Math.exp(-t / (ohms * 1e-6))))
+    const one = off([["R", "1 kΩ", "in", "c"], ["C", "1 µF", "c", "0"]], "c", precision, 8e-3, (t) => 5 * (1 - Math.exp(-t / 1000.001e-6)))
+    expect(one.worst, "a single capacitor").toBeLessThan(held(precision))
+    for (const [name, r] of [
+      ["500 nF twice behind a closed switch", run(1000.011, ["switch", "10 mΩ", "a", "c"], ["C", "500 nF", "c", "0"], ["C", "500 nF", "c", "0"])],
+      ["900 nF and 100 nF behind a closed switch", run(1000.011, ["switch", "10 mΩ", "a", "c"], ["C", "900 nF", "c", "0"], ["C", "100 nF", "c", "0"])],
+      ["with 50 mΩ of ESR", run(1000.051, ["R", "50 mΩ", "a", "c"], ["C", "1 µF", "c", "0"])],
+    ] as const) {
+      expect(r.worst, name).toBeLessThan(1.25 * one.worst)
+      expect(r.steps, `${name}: steps`).toBeLessThan(1.25 * one.steps)
+    }
+  })
+
+  it.each([1, 3])("rings a tank of 1 mH and 1 µF along one curve however it is drawn, at precision %i", (precision) => {
+    const run = (ohms: number, ...parts: Part[]) => {
+      const a = ohms / 2e-3
+      const w = Math.sqrt(1e9 - a * a)
+      return off([["R", "10 Ω", "in", "a"], ...parts], "c", precision, 1e-3, (t) => 5 * (1 - Math.exp(-a * t) * (Math.cos(w * t) + (a / w) * Math.sin(w * t))))
+    }
+    const one = run(10.001, ["L", "1 mH", "a", "c"], ["C", "1 µF", "c", "0"])
+    for (const [name, r] of [
+      ["two capacitors in parallel", run(10.001, ["L", "1 mH", "a", "c"], ["C", "500 nF", "c", "0"], ["C", "500 nF", "c", "0"])],
+      ["50 mΩ of ESR", run(10.051, ["L", "1 mH", "a", "b"], ["R", "50 mΩ", "b", "c"], ["C", "1 µF", "c", "0"])],
+      ["two coils in series", run(10.001, ["L", "500 µH", "a", "b"], ["L", "500 µH", "b", "c"], ["C", "1 µF", "c", "0"])],
+    ] as const) {
+      expect(r.worst, name).toBeLessThan(1.25 * one.worst)
+      expect(r.steps, `${name}: steps`).toBeLessThan(1.5 * one.steps)
+    }
+  })
+
+  /** Node a of two from rest, C v′ = I − G v with `amps` into a and each matrix as [aa, ab, bb]: its two exponentials. */
+  function twoNodes(c: number[], g: number[], amps: number) {
+    const det = c[0] * c[2] - c[1] * c[1]
+    const sum = (c[2] * g[0] - 2 * c[1] * g[1] + c[0] * g[2]) / det
+    const root = Math.sqrt(sum * sum - (4 * (g[0] * g[2] - g[1] * g[1])) / det)
+    const [fast, slow] = [(sum + root) / 2, (sum - root) / 2]
+    const end = (amps * g[2]) / (g[0] * g[2] - g[1] * g[1])
+    const a = (slow * end - (amps * c[2]) / det) / (fast - slow)
+    return (t: number) => end + a * Math.exp(-fast * t) - (end + a) * Math.exp(-slow * t)
+  }
+
+  it.each([1, 3])("sizes the first step on the fastest time constant though a slower one hides it, and what follows without ringing, at precision %i", (precision) => {
+    const g = 1 / 1000.001
+    for (const [name, r] of [
+      // 100 µs feeding 100 ms: at the end of a long step the first capacitor already follows the second.
+      ["an RC into a slower one", off([["R", "1 kΩ", "in", "a"], ["C", "100 nF", "a", "0"], ["R", "10 kΩ", "a", "b"], ["C", "10 µF", "b", "0"]], "a", precision, 0.5, twoNodes([1e-7, 0, 1e-5], [g + 1e-4, -1e-4, 1e-4], 5 * g))],
+      // 5 µs and 20 ms: the grounded capacitor first moves away from the 0 V it ends at.
+      ["a capacitive divider", off([["R", "1 kΩ", "in", "a"], ["C", "10 nF", "a", "b"], ["C", "10 nF", "b", "0"], ["R", "1 MΩ", "b", "0"]], "a", precision, 0.1, twoNodes([1e-8, -1e-8, 2e-8], [g, 0, 1e-6], 5 * g))],
+      // 9 µs and 11 ms, a loop of three capacitors.
+      ["1 µF coupling 10 nF to 100 pF", off([["R", "1 kΩ", "in", "a"], ["C", "10 nF", "a", "0"], ["C", "1 µF", "a", "b"], ["C", "100 pF", "b", "0"], ["R", "10 kΩ", "b", "0"]], "a", precision, 0.05, twoNodes([1.01e-6, -1e-6, 1.0001e-6], [g, 0, 1e-4], 5 * g))],
+    ] as const) {
+      expect(r.worst, name).toBeLessThan(held(precision))
+      // Two time constants, each in about the steps a single RC takes.
+      expect(r.steps, `${name}: steps`).toBeLessThan(precision === 1 ? 90 : 600)
+    }
+  })
+
+  it("switches a MOSFET with its three capacitors drawn beside it as LTspice does: 1.06 µs on, 1.67 µs off behind 1 kΩ", () => {
+    const { doc, place, wire } = builder(GRID)
+    const v = place("dc-source", 40, 0, { value: "5 V", rint: "1 mΩ" })
+    const gate = place("pulse-source", 0, 0, { high: "5 V", low: "0 V", freq: "10 kHz", duty: "50", rint: "1 Ω", delay: "10 µs" })
+    const rg = place("resistor", 8, 6, { value: "1 kΩ" })
+    const rd = place("resistor", 28, 0, { value: "100 Ω", power: "1" })
+    const q = place("nmos", 20, 10)
+    const g = place("ground", 0, 30)
+    wire(gate, "+", rg, "1")
+    wire(rg, "2", q, "G")
+    wire(v, "+", rd, "2")
+    wire(rd, "1", q, "D")
+    for (const [o, pin] of [[q, "S"], [gate, "-"], [v, "-"]] as const) wire(o, pin, g, "GND")
+    for (const [i, [value, from, to]] of ([["1.55 nF", "G", "S"], ["150 pF", "G", "D"], ["250 pF", "D", "S"]] as const).entries()) {
+      const c = place("capacitor", 30 + 10 * i, 20, { value, vmax: "50 V" })
+      wire(c, "1", q, from)
+      wire(c, "2", q, to)
+    }
+    const b = benchLoop(doc, ADAPTIVE, [{ id: "drain", a: pinKey(q.id, "D"), b: null }])
+    b.loop.setTraceBucket(1e-8)
+    const x: number[] = []
+    const y: number[] = []
+    let steps = 0
+    for (let clock = 0.02; clock < 0.085; clock += 0.02) {
+      steps += b.loop.advance(clock)
+      const { trace } = b.loop.snapshot()!
+      for (let k = 0; k < trace.count; k++) {
+        x.push(trace.start + (k + 1) * trace.bucket)
+        y.push(trace.samples![k])
+      }
+    }
+    b.loop.dispose()
+    const edges = crossings({ x, y }, 2.5).filter((c) => c.t > 10e-6)
+    // LTspice 26 on the netlist scripts/lib/spice.ts writes for this circuit: 1058 ns and 1667 ns.
+    expect((edges.find((c) => !c.rising)!.t - 10e-6) * 1e9, "on (ns)").toBeNear(1058, 20)
+    expect((edges.find((c) => c.rising)!.t - 60e-6) * 1e9, "off (ns)").toBeNear(1667, 20)
+    expect(steps).toBeLessThan(500)
+  })
+
+  /** When a pin of a free-running circuit falls through `level` between `from` and `to`, in the app's loop, and how high it gets. */
+  function falls(doc: Schematic, pin: string, precision: number, level: number, from: number, to: number) {
+    const b = benchLoop(doc, { mode: "adaptive", precision }, [{ id: "pin", a: pin, b: null }])
+    b.loop.setTraceBucket(2e-6)
+    const x: number[] = []
+    const y: number[] = []
+    b.run(to, () => {
+      const { trace } = b.loop.snapshot()!
+      for (let k = 0; k < trace.count; k++) {
+        const t = trace.start + (k + 1) * trace.bucket
+        if (t <= from || t > to) continue
+        x.push(t)
+        y.push(trace.samples![k])
+      }
+    })
+    b.loop.dispose()
+    return { times: crossings({ x, y }, level).filter((c) => !c.rising).map((c) => c.t), high: Math.max(...y) }
+  }
+
+  it("keeps an astable's flips at Draft: as many in 40 ms as at Very fine, none that flips straight back", () => {
+    const { doc, place, wire } = builder(GRID)
+    const v = place("dc-source", 0, 0, { value: "5 V", rint: "10 mΩ" })
+    const g = place("ground", 0, 90)
+    const q1 = place("npn", 30, 50)
+    const q2 = place("npn", 90, 50)
+    const c1 = place("capacitor", 45, 30, { value: "10 nF", vmax: "50 V" })
+    const c2 = place("capacitor", 75, 30, { value: "12 nF", vmax: "50 V" })
+    for (const [x, value, q, pin] of [[30, "1 kΩ", q1, "C"], [90, "1 kΩ", q2, "C"], [50, "100 kΩ", q1, "B"], [70, "100 kΩ", q2, "B"]] as const) {
+      const r = place("resistor", x, 0, { value })
+      wire(v, "+", r, "1")
+      wire(r, "2", q, pin)
+    }
+    wire(c1, "1", q1, "C")
+    wire(c1, "2", q2, "B")
+    wire(c2, "1", q2, "C")
+    wire(c2, "2", q1, "B")
+    for (const [o, pin] of [[q1, "E"], [q2, "E"], [v, "-"]] as const) wire(o, pin, g, "GND")
+    const fine = falls(doc, pinKey(q1.id, "C"), 3, 2.5, 0, 0.04).times.length
+    expect(fine).toBeNear(25, 1)
+    expect(falls(doc, pinKey(q1.id, "C"), 0, 2.5, 0, 0.04).times.length).toBeNear(fine, 2)
+  })
+
+  it("starts a Colpitts oscillator of 1 mH, 10 nF and 100 nF, as LTspice does: 52.9 kHz, up to 17.8 V", () => {
+    const { doc, place, wire } = builder(GRID)
+    const v = place("dc-source", 0, 0, { value: "9 V", rint: "10 mΩ" })
+    const g = place("ground", 0, 80)
+    const q = place("npn", 60, 30)
+    const l = place("inductor", 60, 0, { value: "1 mH", imax: "1 A" })
+    wire(v, "-", g, "GND")
+    wire(v, "+", l, "1")
+    wire(l, "2", q, "C")
+    for (const [i, [value, a, aPin, b, bPin]] of ([["47 kΩ", v, "+", q, "B"], ["10 kΩ", q, "B", g, "GND"], ["1 kΩ", q, "E", g, "GND"], ["10 kΩ", v, "+", q, "C"]] as const).entries()) {
+      const r = place("resistor", 90 + 12 * i, 0, { value })
+      wire(a, aPin, r, "1")
+      wire(r, "2", b, bPin)
+    }
+    for (const [i, [value, a, aPin, b, bPin]] of ([["10 nF", q, "C", q, "E"], ["100 nF", q, "E", g, "GND"], ["1 µF", q, "B", g, "GND"]] as const).entries()) {
+      const c = place("capacitor", 90 + 12 * i, 40, { value, vmax: "50 V" })
+      wire(a, aPin, c, "1")
+      wire(c, "2", b, bPin)
+    }
+    // It takes 6 ms to build up; the start's own ringing is long gone by then.
+    const { times, high } = falls(doc, pinKey(q.id, "C"), 2, 9, 0.007, 0.008)
+    expect(times.length, "periods in the last millisecond").toBeNear(53, 1)
+    expect((times.length - 1) / (times[times.length - 1] - times[0]) / 1e3, "kHz").toBeNear(52.9, 0.5)
+    expect(high).toBeNear(17.8, 0.2)
+  })
+
+  it("steps a 555's buzzer by its curves, not by the trapezoid ringing on its 10 nF: under 3000 steps for 40 ms", () => {
+    const doc = examples.find((e) => e.id === "buzzer-tone-generator")!.build(GRID)
+    const loop = new SimLoop()
+    loop.setTiming(ADAPTIVE)
+    loop.setDoc(doc)
+    loop.setParts(doc.parts)
+    loop.setRunning(true)
+    loop.advance(0)
+    const steps = runFor(loop, 0.04)
+    loop.dispose()
+    expect(steps).toBeLessThan(3000)
   })
 })
 

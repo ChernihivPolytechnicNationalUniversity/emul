@@ -631,22 +631,36 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   on in leads until it changes something (`quietLead`, as `quietSteps` for the fixed step).
 - **Steps between edges** are sized from the local truncation error of every capacitor and
   inductor (`Engine.adaptiveEstimate`): one the step resolves is trapezoidal (second order), one
-  quicker than `precision.resolve` or than half the step is backward Euler (it settles within the
-  step and cannot ring) — a capacitor's time constant is C/G, an inductor's L·G, against what its
-  nodes see. The step after a change is backward Euler, cut to `precision.first` of the time
-  constants near what changed (`firstStepAfter`); those are the circuit's before the change, so
-  the step is read again on the matrix the change built and solved again shorter if the change
-  made something fast (a MOSFET closing a buzzer's coil onto its supply). That share assumes a
-  full swing; where only pads changed and nothing but capacitors stores, the step may be longer
-  (`Engine.reachAfterEdge`): backward Euler is off by ½·(h/τ)² of what the edge moves a capacitor
-  by, so the last edge into the same state says how far a step can reach with that under a
-  hundredth of a step's own share, and the solve is checked against it and cut back to the usual
-  first step if it moved more. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by microvolts:
-  one or two steps an edge, no further from Very fine than before (`tests/sim/engine-tail.test.ts`). Each step may leave
-  `precision.share` of the precision's volts (or amps, for a coil); held so, an RC behind a 7 kHz
-  square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and a buzzer's
-  coil current and sound are the same at every preset. No integrator is exact on a curve, hence
-  the precision slider; edges need none.
+  quicker than half the step is backward Euler (it settles within the step and cannot ring), and
+  one quicker than `precision.resolve` is backward Euler too and left out of the estimate. Each
+  step may leave `precision.share` of the precision's volts (or amps, for a coil); held so, an RC
+  behind a 7 kHz square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and
+  a buzzer's coil current and sound are the same at every preset. No integrator is exact on a
+  curve, hence the precision slider; edges need none.
+- **Time constants** (`Engine.refreshTaus`). A capacitor's is C/G and an inductor's L·G, against
+  what its nodes see, unless that comes out too quick for the step to follow. It takes the nodes
+  beside as standing still, so a capacitor behind its ESR or a closed switch, or in parallel with
+  another, comes out quicker than any step, and with all of them left out of the estimate nothing
+  would limit the step. The time constants are then raised to what the solution shows: how far a
+  capacitor's voltage or a coil's current still has to go (one solve, the capacitors open and the
+  coils shorted) over how fast it is going. What moves together has the same one however it is
+  wired, and what is moving away from where it will end is not quick at all.
+- **The first step after a change** is backward Euler, cut to `precision.first` of the time constants
+  near what changed (`firstStepAfter`). Those are the circuit's before the change, so the step is
+  then held to the error it shows (`Engine.firstStepWithin`): half the difference between what it moved
+  an element by and what a second one as long would, one more solve on the same factorization. More
+  than twice as long as that allows, it is solved again shorter, as when a MOSFET closes a buzzer's
+  coil onto its supply, or an RC's 100 µs hid behind the 100 ms of the RC it feeds. Where only pads
+  changed and nothing but capacitors stores, it may also be longer than that share: the last edge
+  into the same state says how far a step can reach with an error under a hundredth of a step's own
+  share, and the solve is checked against it. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by
+  microvolts: one or two steps an edge, no further from Very fine than before
+  (`tests/sim/engine-tail.test.ts`).
+- **Ringing.** The trapezoid carries each element's current over from step to step, and nothing
+  damps one left going round a loop of capacitors, or on a node that has turned stiff since. It
+  flips at every step while the voltages stay smooth, and the estimate shrinks the steps until the
+  flipping no longer counts. Once the element that limits the step has flipped by as much three
+  times running, one step of backward Euler for all of them, which carries nothing over, ends it.
 - **Loads that follow a part's state** (a live resistor: a WS2812's supply as its PWM share of
   each step, an MCU's) are a change only when they move by a fifth or more (`LOAD_EDGE`); smaller
   moves are left to the error estimate, as a cut after each would move them again.
@@ -657,6 +671,8 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
 - **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
   20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
   oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
+  a wire's mean current takes from each step what moved the capacitors in it, the mean of the
+  step's two ends for the trapezoid and its end for backward Euler (`Engine.stepStraight`);
   the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
   a step of any length.
 - **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core

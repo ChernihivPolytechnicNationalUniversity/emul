@@ -201,6 +201,15 @@ const STEP_SAFETY = 0.9
 const STEP_GROW = 4
 const STEP_SHRINK = 0.1
 const STIFF_SHARE = 2
+/**
+ * When the trapezoid counts as ringing (`adaptiveEstimate`): for `RING_TURNS` steps in a row, the
+ * current that limits the step bent the other way than in the step before by as much, to within
+ * `RING_SHARE`.
+ */
+const RING_TURNS = 3
+const RING_SHARE = 0.1
+/** The conductance that stands for a coil, a short once all is at rest, in the adaptive tail (`factorizeOpen`), S. */
+const COIL_SHORT = 1e3
 /** What an adaptive step may leave the capacitors to move by and still be at rest, as a share of the precision's volts (`settledWithin`). */
 const TAIL_SHARE = 0.25
 /** How far a node's own conductance may have moved for an adaptive step to take a cached open-circuit factorization (`cachedTail`), and how many states are kept. */
@@ -220,11 +229,12 @@ const NEAR_HOPS = 3
 const LOAD_EDGE = 0.2
 /**
  * A break's first step, sized on the time constants of the circuit before the change, is solved
- * again shorter when the circuit after it shows one this many times faster (`firstStepAfter`).
+ * again shorter when it is this many times longer than its error allows (`firstStepWithin`).
  */
 const RECUT_SHARE = 2
-/** …and no shorter than this share of the step it replaces. */
+/** …no shorter than this share of the step it replaces, and this many times at most. */
 const MIN_RECUT = 1e-6
+const MAX_RECUTS = 8
 /** A sine source's step: the sine through a step bulges by A·(ωh)²/8 off the chord, held to the precision's volts. */
 const SINE_CHORD = 8
 type OperatingPoint = { v: Float64Array; x: Float64Array; region: Uint8Array; jA: Float64Array; jB: Float64Array; live: Float64Array }
@@ -679,8 +689,23 @@ export class Engine {
   /** First difference of each capacitor's current (inductor's voltage) over the last step, and that step's length; 0: no history. */
   private readonly slope1: Float64Array
   private lteDt = 0
+  /** Per element: by how much its current's (a coil's voltage's) last change differs from the one before, and for how many steps in a row that has flipped (`RING_TURNS`). */
+  private readonly bend: Float64Array
+  private readonly turns: Uint8Array
+  /** In the last adaptive step the capacitors' currents changed no less by the trapezoid than by backward Euler (`stepStraight`). */
+  private trapezoidal = false
+  /** The trapezoid rings, so the next step is backward Euler for every element; `calming` during that step. */
+  private ringing = false
+  private calming = false
+  /** Scratch of `refreshTaus`, per element: a capacitor's current or a coil's voltage, 0 at rest. */
+  private readonly rateOf: Float64Array
+  /** Per element: the time constant `refreshTaus` read off the step before, and the factorization it read it with (null: none). */
+  private readonly tauWas: Float64Array
+  private tauLu: SparseLU | null = null
   private readonly reactive: Int32Array
   private readonly inductors: Int32Array
+  /** Both: what stores something. */
+  private readonly stores: readonly Int32Array[]
   /** Each pulse source's timing, for its edges as breakpoints. */
   private readonly pulseTimings: PulseTiming[]
   /** Probes' values at the end of the last step, for the readings and the trace between steps (adaptive). */
@@ -805,6 +830,7 @@ export class Engine {
     this.capacitors = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "C" && !el.euler ? [i] : [])))
     this.reactive = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "C" ? [i] : [])))
     this.inductors = Int32Array.from(net.elements.flatMap((el, i) => (el.kind === "L" ? [i] : [])))
+    this.stores = [this.reactive, this.inductors]
     this.pulseTimings = Array.from(this.pulseElements, (i) => pulseTiming(net.elements[i] as Extract<Resolved, { kind: "V" }>))
     this.stiff = new Uint8Array(m)
     this.overFor = new Float64Array(m)
@@ -815,6 +841,10 @@ export class Engine {
     this.capI0 = new Float64Array(m)
     this.indV0 = new Float64Array(m)
     this.slope1 = new Float64Array(m)
+    this.bend = new Float64Array(m)
+    this.turns = new Uint8Array(m)
+    this.rateOf = new Float64Array(m)
+    this.tauWas = new Float64Array(m)
     for (const i of this.timers) this.ctlT.fill(NaN, i * 3, i * 3 + 3)
     this.ohms = new Float64Array(m)
     this.batSoc = new Float64Array(m * MAX_CELLS)
@@ -1143,7 +1173,7 @@ export class Engine {
         // θ-method companions: i = C/(θ dt) · (v − v₀) − (1−θ)/θ · i₀ for a capacitor,
         // i = i₀ + dt/L · (θ v + (1−θ) v₀) for an inductor.
         case "C": {
-          const theta = el.euler || this.stiff[i] ? 1 : this.capTheta
+          const theta = (this.precision ? this.stiff[i] : el.euler) ? 1 : this.capTheta
           const geq = el.value / (theta * dt)
           if (withA) {
             this.addG(el.a, el.b, geq)
@@ -1498,6 +1528,15 @@ export class Engine {
     return this.lastBreak
   }
 
+  /**
+   * What flowed in the last step is the mean of the currents at its two ends, not the one it ended
+   * with. The trapezoid moves a capacitor by the mean, backward Euler (the fixed step's readings,
+   * a step that began with a change) by the end; a step of both goes by the one with more to misjudge.
+   */
+  get stepStraight(): boolean {
+    return this.precision !== null && !this.lastBreak && this.trapezoidal
+  }
+
   /** At its fixed point, nothing driving it: a step changes nothing but the running quantities. */
   get settled(): boolean {
     return this.settledRun >= SETTLED_STEPS
@@ -1559,21 +1598,64 @@ export class Engine {
     return !this.breakGlobal && !this.sine && !this.inductors.length && !this.timers.length && !this.opamps.length
   }
 
-  private reachAfterEdge(span: number): number {
-    const p = this.precision!
-    const tolerance = EDGE_SHARE * p.share * p.volts
-    let reach = Infinity
-    const caps = this.reactive
-    for (let k = 0; k < caps.length; k++) {
-      const i = caps[k]
-      const tau = this.tauOf[i]
-      if (tau < p.resolve) continue
-      const el = this.net.elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-      const moved = Math.abs(this.vol(el.a, this.v) - this.vol(el.b, this.v) - this.vol(el.a, this.subV) + this.vol(el.b, this.subV))
-      const swing = moved * (1 + tau / span)
-      if (swing > 0) reach = Math.min(reach, tau * Math.sqrt((2 * tolerance) / swing))
+  /**
+   * How far each node would move in another step like the one just solved (backward Euler
+   * throughout, not taken yet), the circuit linearized where it ended: one solve on the matrix at
+   * hand, for what the step changed in the companions' currents. Null without a factorization.
+   */
+  private nextMove(): Float64Array | null {
+    if (!this.luValid) return null
+    const rhs = (this.tailRhs ??= new Float64Array(this.size))
+    const next = (this.tailOut ??= new Float64Array(this.size))
+    const elements = this.net.elements
+    rhs.fill(0)
+    for (const list of this.stores) {
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k]
+        const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+        const volts = this.vol(el.a, this.v) - this.vol(el.b, this.v)
+        const amps = this.capG[i] * (el.kind === "L" ? -volts : volts - this.capV[i])
+        if (el.a !== GROUND) rhs[el.a] += amps
+        if (el.b !== GROUND) rhs[el.b] -= amps
+      }
     }
-    return reach
+    return this.lu.solve(rhs, next) ? next : null
+  }
+
+  /**
+   * How long the first step after a break may be, judged on the one of `span` just solved: `first`
+   * holds its error to a quarter of the precision's volts (a coil's: amps), or to what
+   * `precision.first` makes of the swing where that is more, `reach` to `EDGE_SHARE` of a step's own.
+   * Backward Euler takes the rate at the step's end for all of it, so it is off by half the
+   * difference between what this step moved a capacitor's voltage or a coil's current by and what
+   * a second one as long would (`next`, from `nextMove`). That holds however they are wired and
+   * whichever way they go, a coil and a capacitor swinging included. An element that did nearly
+   * all it had to do in this step has a time constant under the precision's `resolve` and does not
+   * count.
+   */
+  private firstStepWithin(span: number, next: Float64Array): { first: number; reach: number } {
+    const p = this.precision!
+    const elements = this.net.elements
+    const share = (p.first * p.first) / 2
+    let least = Infinity
+    let most = 0
+    for (const list of this.stores) {
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k]
+        const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+        const now = this.vol(el.a, this.v) - this.vol(el.b, this.v)
+        const then = this.vol(el.a, next) - this.vol(el.b, next)
+        const moved = el.kind === "L" ? this.capG[i] * now : now - this.capV[i]
+        const moves = el.kind === "L" ? this.capG[i] * (now + then) : then
+        const apart = Math.abs(moved - moves)
+        // An exponential of time constant τ moves by swing·span/(span + τ), and then by τ/(span + τ) of that.
+        if (!(apart > 0) || span * Math.abs(moves) < p.resolve * apart) continue
+        const swing = (moved * moved) / apart
+        least = Math.min(least, Math.max((el.kind === "L" ? p.amps : p.volts) / 4, share * swing) / apart)
+        most = Math.max(most, apart)
+      }
+    }
+    return { first: span * Math.sqrt(2 * least), reach: span * Math.sqrt((2 * EDGE_SHARE * p.share * p.volts) / most) }
   }
 
   /**
@@ -1677,17 +1759,19 @@ export class Engine {
   /**
    * Which capacitors this step of `dt` takes by backward Euler: one the precision does not resolve,
    * or one whose time constant the step passes by `STIFF_SHARE` (the θ-method would ring on it).
-   * A break takes them all so, and starts the error estimate's history over.
+   * A break takes them all so, and starts the error estimate's history over; so does a step
+   * against ringing (`calming`).
    */
   private planAdaptive(dt: number, disturbed: boolean) {
     const p = this.precision!
+    this.calming = this.ringing && !disturbed
+    this.ringing = false
     const caps = this.reactive
-    const elements = this.net.elements
     let key = LANE_A_SEED
     for (let k = 0; k < caps.length; k++) {
       const i = caps[k]
       const tau = this.tauOf[i]
-      const s = (elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>).euler || tau < p.resolve || STIFF_SHARE * tau < dt ? 1 : 0
+      const s = this.calming || tau < p.resolve || STIFF_SHARE * tau < dt ? 1 : 0
       this.stiff[i] = s
       if (s) key = mixA(key, i)
     }
@@ -1695,33 +1779,102 @@ export class Engine {
     for (let k = 0; k < inds.length; k++) {
       const i = inds[k]
       const tau = this.tauOf[i]
-      const s = tau < p.resolve || STIFF_SHARE * tau < dt ? 1 : 0
+      const s = this.calming || tau < p.resolve || STIFF_SHARE * tau < dt ? 1 : 0
       this.stiff[i] = s
       if (s) key = mixA(key, i)
     }
     this.stiffKey = key
     this.breakStep = disturbed
-    if (disturbed) this.lteDt = 0
+    if (disturbed) {
+      this.lteDt = 0
+      this.tauLu = null
+    }
   }
 
   /**
    * Each capacitor's and inductor's time constant against what its nodes see on the matrix just
    * solved: C/G, and L·G — a coil let go into a gap of next to nothing changes in no time.
    */
-  private refreshTaus() {
-    const caps = this.reactive
+  private boundTaus() {
     const elements = this.net.elements
+    for (const list of this.stores) {
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k]
+        const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+        const g = Math.min(this.conductanceBeside(el.a, this.capG[i]), this.conductanceBeside(el.b, this.capG[i]))
+        this.tauOf[i] = el.kind === "L" ? el.value * g : el.value / g
+      }
+    }
+  }
+
+  /**
+   * The time constants after a step: `boundTaus`, raised to what the solution shows, which is how
+   * far each capacitor's voltage and each coil's current still has to go, over how fast it is
+   * going. The bound takes the conductance to a neighbouring node as if that node stood still. A
+   * capacitor behind its ESR or a closed switch, or in parallel with another one, then looks
+   * quicker than any step and is left out of the error estimate, and with none left in it nothing
+   * limits the step. Where everything is heading takes one solve, as in `tailUnder`: the circuit
+   * linearized where the step left it, its capacitors open and its coils shorted. Elements that
+   * move together get the same time constant that way, however they are wired.
+   */
+  private refreshTaus() {
+    this.boundTaus()
+    const p = this.precision!
+    const { rateOf, tauOf } = this
+    const elements = this.net.elements
+    const caps = this.reactive
+    const inds = this.inductors
+    // Only an element the bound would leave out of the estimate, or take off the trapezoid, is worth the solve.
+    let doubt = false
+    for (const list of this.stores) {
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k]
+        const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+        const rate = el.kind === "L" ? this.indV[i] : this.capI[i]
+        rateOf[i] = Math.abs(rate) > el.value * SETTLED_DRIFT ? rate : 0
+        if (rateOf[i] !== 0 && (tauOf[i] < p.resolve || STIFF_SHARE * tauOf[i] < this.proposedDt)) doubt = true
+      }
+    }
+    const lu = doubt ? this.cachedTail() : null
+    // The reading before is of this circuit only if its factorization still stands: a transistor
+    // that turned on by itself takes a new one (and `planAdaptive` drops it at a break).
+    const again = lu !== null && lu === this.tauLu
+    this.tauLu = null
+    if (!lu) return
+    const rhs = (this.tailRhs ??= new Float64Array(this.size))
+    const e = (this.tailOut ??= new Float64Array(this.size))
+    rhs.fill(0)
     for (let k = 0; k < caps.length; k++) {
       const i = caps[k]
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-      const g = Math.min(this.conductanceBeside(el.a, this.capG[i]), this.conductanceBeside(el.b, this.capG[i]))
-      this.tauOf[i] = el.value / g
+      if (el.a !== GROUND) rhs[el.a] -= rateOf[i]
+      if (el.b !== GROUND) rhs[el.b] += rateOf[i]
     }
-    const inds = this.inductors
     for (let k = 0; k < inds.length; k++) {
       const i = inds[k]
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-      this.tauOf[i] = el.value * Math.min(this.conductanceBeside(el.a, this.capG[i]), this.conductanceBeside(el.b, this.capG[i]))
+      if (el.a !== GROUND) rhs[el.a] += COIL_SHORT * rateOf[i]
+      if (el.b !== GROUND) rhs[el.b] -= COIL_SHORT * rateOf[i]
+    }
+    if (!lu.solve(rhs, e)) return
+    this.tauLu = lu
+    // One still moving away from where it is heading settles in no step, however short the way back
+    // is yet. A tank's voltage swinging through its final value has nothing left to go at that
+    // instant but is no quicker for it, so the reading before counts too.
+    const show = (i: number, left: number) => {
+      const tau = rateOf[i] === 0 ? 0 : left * rateOf[i] < 0 ? Infinity : (elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>).value * (left / rateOf[i])
+      tauOf[i] = Math.max(tauOf[i], tau, again ? this.tauWas[i] : 0)
+      this.tauWas[i] = tau
+    }
+    for (let k = 0; k < caps.length; k++) {
+      const i = caps[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      show(i, this.vol(el.b, e) - this.vol(el.a, e))
+    }
+    for (let k = 0; k < inds.length; k++) {
+      const i = inds[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+      show(i, COIL_SHORT * (rateOf[i] - this.vol(el.a, e) + this.vol(el.b, e)))
     }
   }
 
@@ -1736,65 +1889,84 @@ export class Engine {
    * `STEP_SHRINK`…`STEP_GROW` of this one. An inductor is the same with its voltage, L, its own
    * time constant and the current tolerance. After a break the step's change includes the jump
    * itself, which is no error: it grows by `STEP_GROW` and the history starts with the next one.
+   *
+   * The trapezoid carries each current over from step to step, and nothing damps one that goes round
+   * a loop of capacitors or was left on a node that has turned stiff since. Once a step has mixed
+   * the two methods, such a current flips at every step after it, on voltages that stay smooth, and
+   * the estimate shrinks the step until the flipping no longer counts. One step of backward Euler for
+   * every element, which carries nothing over, ends that. It is as long as backward Euler may be on
+   * the currents' trend with the flipping averaged out (`calm`).
    */
   private adaptiveEstimate(dt: number) {
     const p = this.precision!
     const elements = this.net.elements
-    // A step a latch switched in has the switch in its change of current, as a break has its jump.
-    const blind = this.breakStep || this.eventful
+    // A step a latch switched in has the switch in its change of current, as a break has its jump
+    // and a step against ringing the last flip.
+    const blind = this.breakStep || this.eventful || this.calming
     const history = this.lteDt > 0
     const prevDt = this.lteDt
     let best = Infinity
-    // A capacitor whose current changed, with neither a step before nor a time constant to tell
-    // how fast that change changes: the trapezoid's error is in the second, so the step only
-    // grows by STEP_GROW.
+    let holds = -1
+    let calm = Infinity
+    // An element whose current (a coil's voltage) changed, with neither a step before nor a time
+    // constant to tell how fast that change changes, as when it still moves away from where it is
+    // heading: the trapezoid's error is in the second, so the step only grows by STEP_GROW.
     let unknown = false
+    let byTrapezoid = 0
+    let byEuler = 0
+    const weigh = (i: number, now: number, was: number, size: number, tol: number) => {
+      const d1 = (now - was) / dt
+      const before = this.slope1[i]
+      this.slope1[i] = d1
+      const tau = this.tauOf[i]
+      if (blind || tau < p.resolve) {
+        this.bend[i] = this.turns[i] = 0
+        return
+      }
+      const theta = this.stiff[i] ? 1 : ADAPTIVE_CAP_THETA
+      const e1 = (Math.abs(theta - 0.5) * dt * dt * Math.abs(d1)) / size
+      // I″ from the last two steps; with no step before (just after a break), from the
+      // capacitor's own time constant: |I″| = |I′|/τ as it eases off exponentially.
+      const d2 = history ? (2 * (d1 - before)) / (dt + prevDt) : Number.isFinite(tau) ? d1 / tau : 0
+      const e2 = (Math.abs(theta / 2 - 1 / 6) * dt * dt * dt * Math.abs(d2)) / size
+      const h = dt * Math.min(e1 > 0 ? Math.sqrt(tol / e1) : Infinity, e2 > 0 ? Math.cbrt(tol / e2) : Infinity)
+      if (h < best) {
+        best = h
+        holds = i
+      }
+      if (history) {
+        const bend = d1 * dt - before * prevDt
+        this.turns[i] = Math.abs(bend + this.bend[i]) < RING_SHARE * Math.abs(bend) ? Math.min(this.turns[i] + 1, RING_TURNS) : 0
+        this.bend[i] = bend
+        calm = Math.min(calm, Math.sqrt((2 * tol * size * (dt + prevDt)) / Math.abs(d1 * dt + before * prevDt)))
+      } else if (!Number.isFinite(tau) && d1 !== 0) unknown = true
+    }
     const caps = this.reactive
     for (let k = 0; k < caps.length; k++) {
       const i = caps[k]
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-      const d1 = (this.capI[i] - this.capI0[i]) / dt
-      if (blind || this.tauOf[i] < p.resolve) {
-        this.slope1[i] = d1
-        continue
-      }
-      const theta = this.stiff[i] ? 1 : ADAPTIVE_CAP_THETA
-      const tol = p.share * (p.volts + p.relative * Math.abs(this.capV[i]))
-      const e1 = (Math.abs(theta - 0.5) * dt * dt * Math.abs(d1)) / el.value
-      if (e1 > 0) best = Math.min(best, dt * Math.sqrt(tol / e1))
-      // I″ from the last two steps; with no step before (just after a break), from the
-      // capacitor's own time constant: |I″| = |I′|/τ as it eases off exponentially.
-      const tau = this.tauOf[i]
-      const d2 = history ? (2 * (d1 - this.slope1[i])) / (dt + prevDt) : Number.isFinite(tau) ? d1 / tau : 0
-      const e2 = (Math.abs(theta / 2 - 1 / 6) * dt * dt * dt * Math.abs(d2)) / el.value
-      if (e2 > 0) best = Math.min(best, dt * Math.cbrt(tol / e2))
-      else if (!history && (dt * dt * Math.abs(d1)) / el.value > tol) unknown = true
-      this.slope1[i] = d1
+      if (this.stiff[i]) byEuler += Math.abs(this.capI[i] - this.capI0[i])
+      else byTrapezoid += Math.abs(this.capI[i] - this.capI0[i])
+      weigh(i, this.capI[i], this.capI0[i], el.value, p.share * (p.volts + p.relative * Math.abs(this.capV[i])))
     }
+    this.trapezoidal = byTrapezoid >= byEuler
     const inds = this.inductors
     for (let k = 0; k < inds.length; k++) {
       const i = inds[k]
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-      const d1 = (this.indV[i] - this.indV0[i]) / dt
-      if (blind || this.tauOf[i] < p.resolve) {
-        this.slope1[i] = d1
-        continue
-      }
-      const theta = this.stiff[i] ? 1 : ADAPTIVE_CAP_THETA
-      const tol = p.share * (p.amps + p.relative * Math.abs(this.indI[i]))
-      const e1 = (Math.abs(theta - 0.5) * dt * dt * Math.abs(d1)) / el.value
-      if (e1 > 0) best = Math.min(best, dt * Math.sqrt(tol / e1))
-      const tau = this.tauOf[i]
-      const d2 = history ? (2 * (d1 - this.slope1[i])) / (dt + prevDt) : Number.isFinite(tau) ? d1 / tau : 0
-      const e2 = (Math.abs(theta / 2 - 1 / 6) * dt * dt * dt * Math.abs(d2)) / el.value
-      if (e2 > 0) best = Math.min(best, dt * Math.cbrt(tol / e2))
-      else if (!history && (dt * dt * Math.abs(d1)) / el.value > tol) unknown = true
-      this.slope1[i] = d1
+      weigh(i, this.indV[i], this.indV0[i], el.value, p.share * (p.amps + p.relative * Math.abs(this.indI[i])))
     }
     if (this.breakStep) this.proposedDt = this.edgeStretched ? Math.min(STEP_GROW * dt, Math.max(dt, this.edgeSpan)) : STEP_GROW * dt
     else if (this.eventful) this.proposedDt = dt
+    else if (this.calming) this.proposedDt = STEP_GROW * dt
     else if (best === Infinity) this.proposedDt = unknown ? STEP_GROW * dt : Infinity
-    else this.proposedDt = Math.min(STEP_GROW * dt, Math.max(STEP_SHRINK * dt, STEP_SAFETY * best))
+    else {
+      this.proposedDt = Math.min(STEP_GROW * dt, Math.max(STEP_SHRINK * dt, STEP_SAFETY * best))
+      if (this.turns[holds] === RING_TURNS && this.proposedDt < STEP_GROW * dt) {
+        this.ringing = true
+        this.proposedDt = Math.min(dt, STEP_SAFETY * calm)
+      }
+    }
     this.lteDt = blind ? 0 : dt
   }
 
@@ -1937,19 +2109,23 @@ export class Engine {
     if (!this.luValid) return false
     const size = this.size
     const elements = this.net.elements
-    const lu = this.precision ? this.cachedTail() : this.freshTail()
-    if (!lu) return false
-    const rhs = (this.tailRhs ??= new Float64Array(size))
     const e = (this.tailOut ??= new Float64Array(size))
-    rhs.fill(0)
-    for (let i = 0; i < elements.length; i++) {
-      const el = elements[i]
-      if (el.kind !== "C" || Math.abs(this.capI[i]) <= el.value * SETTLED_DRIFT) continue
-      if (leaves && ((el.a !== GROUND && this.fastLeaf(el.a, dt)) || (el.b !== GROUND && this.fastLeaf(el.b, dt)))) continue
-      if (el.a !== GROUND) rhs[el.a] -= this.capI[i]
-      if (el.b !== GROUND) rhs[el.b] += this.capI[i]
+    // An adaptive step that read its time constants off the solution has just solved the same
+    // (`refreshTaus`; the coils are at rest here).
+    if (leaves || !this.precision || !this.tauLu) {
+      const lu = this.precision ? this.cachedTail() : this.freshTail()
+      if (!lu) return false
+      const rhs = (this.tailRhs ??= new Float64Array(size))
+      rhs.fill(0)
+      for (let i = 0; i < elements.length; i++) {
+        const el = elements[i]
+        if (el.kind !== "C" || Math.abs(this.capI[i]) <= el.value * SETTLED_DRIFT) continue
+        if (leaves && ((el.a !== GROUND && this.fastLeaf(el.a, dt)) || (el.b !== GROUND && this.fastLeaf(el.b, dt)))) continue
+        if (el.a !== GROUND) rhs[el.a] -= this.capI[i]
+        if (el.b !== GROUND) rhs[el.b] += this.capI[i]
+      }
+      if (!lu.solve(rhs, e)) return false
     }
-    if (!lu.solve(rhs, e)) return false
     const n = this.net.nodes
     for (let i = 0; i < n; i++) if (!(Math.abs(e[i]) <= limit)) return false
     return true
@@ -1965,9 +2141,10 @@ export class Engine {
     return this.tailValid ? this.tailLu : null
   }
 
-  /** `G` as the step's matrix with every capacitor's companion taken out, factorized into `lu`. */
+  /** `G` as the step's matrix with every capacitor's companion taken out (with adaptive steps, also every coil a short), factorized into `lu`. */
   private factorizeOpen(G: Float64Array, lu: SparseLU): boolean {
     const elements = this.net.elements
+    this.tauLu = null
     G.set(this.A)
     lu.adopt(this.lu)
     lu.register(G)
@@ -1975,6 +2152,7 @@ export class Engine {
       const el = elements[i]
       // Adaptive steps choose backward Euler per capacitor: take out what each was stamped with.
       if (el.kind === "C") this.openCapacitor(G, el.a, el.b, this.precision ? this.capG[i] : el.value / ((el.euler ? 1 : this.luTheta) * this.luDt))
+      else if (el.kind === "L" && this.precision) this.openCapacitor(G, el.a, el.b, this.capG[i] - COIL_SHORT)
     }
     return lu.factorize(G)
   }
@@ -2011,6 +2189,14 @@ export class Engine {
       const i = caps[k]
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
       if (el.kind !== "C") continue
+      if (el.a !== GROUND) d[el.a] -= this.capG[i]
+      if (el.b !== GROUND) d[el.b] -= this.capG[i]
+    }
+    // A coil's companion depends on the step, the short that replaces it does not.
+    const inds = this.inductors
+    for (let k = 0; k < inds.length; k++) {
+      const i = inds[k]
+      const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
       if (el.a !== GROUND) d[el.a] -= this.capG[i]
       if (el.b !== GROUND) d[el.b] -= this.capG[i]
     }
@@ -2434,8 +2620,10 @@ export class Engine {
     this.edgeStretched = false
     const edge = this.precision && disturbed && this.onlyCapacitorsStore() ? this.tailKey() : undefined
     if (edge !== undefined) this.edgeSpan = EDGE_SAFETY * (this.edgeReach.get(edge) ?? 0)
+    let quickest = Infinity
     if (this.precision && disturbed) {
-      const first = Math.max(this.firstStepAfter(), this.edgeSpan)
+      quickest = this.firstStepAfter()
+      const first = Math.max(quickest, this.edgeSpan)
       if (first < dt) {
         dt = first
         this.stepEnd = this.time + dt / 2
@@ -2477,15 +2665,15 @@ export class Engine {
     for (let k = 0; k < this.timers.length; k++) this.burst[this.timers[k]] = 0
     for (let k = 0; k < this.opamps.length; k++) this.burst[this.opamps[k]] = 0
     const latches = this.timers.length + this.opamps.length
-    // Adaptive break steps: the first is solved again shorter, once, if the change made something fast (`recut`).
-    let recut = !(this.precision && this.breakStep)
+    // Adaptive steps: a break's first step is solved again shorter while its error is too big.
+    let recuts = this.precision && this.breakStep ? MAX_RECUTS : 0
     let left = dt
     for (let events = 0; ; ) {
       const controlled = this.subSpan > 0
       const span = controlled ? Math.min(left, this.subSpan) : left
       this.theta = (controlled && this.subBackward) || this.breakStep ? 1 : THETA
       this.subV.set(this.v)
-      if (latches || !recut) this.arcStart.set(this.arc)
+      if (latches || recuts) this.arcStart.set(this.arc)
       const wasStruck: boolean = this.struck
       this.regionAtStart.set(this.rRegion)
       this.solveFrom(span, parts)
@@ -2504,22 +2692,28 @@ export class Engine {
         this.solveFrom(span, parts)
       }
       // The first step after a change was sized on the time constants of the circuit before it.
-      // The change can make one fast that was not — a switch closing a coil onto its supply takes
-      // its L·G from next to nothing to tens of µs — so they are read again on the matrix just
-      // built, and the step solved again shorter if one needs it.
-      if (!recut && events === 0 && span === dt) {
-        recut = true
-        this.refreshTaus()
-        const first = this.firstStepAfter()
-        const reach = edge === undefined ? 0 : this.reachAfterEdge(span)
+      // The change can make one fast that was not (a switch closing a coil onto its supply takes
+      // its L·G from next to nothing to tens of µs) or bring out one that a slower one hid, so the
+      // step is held to the error it shows. One that did not converge shows none, and goes by the
+      // time constants on the matrix it left.
+      if (recuts && events === 0 && span === dt) {
+        const next = this.converged ? this.nextMove() : null
+        if (!next) this.boundTaus()
+        const within = next ? this.firstStepWithin(span, next) : { first: this.firstStepAfter(), reach: 0 }
+        const first = within.first
+        const reach = edge === undefined ? 0 : within.reach
         if (edge !== undefined) {
           if (this.edgeReach.size >= EDGES_KNOWN) this.edgeReach.clear()
           this.edgeReach.set(edge, reach)
         }
         this.edgeSpan = reach
-        this.edgeStretched = first < span && reach >= span
-        if (RECUT_SHARE * first < span && reach < span) {
-          dt = left = Math.max(first, MIN_RECUT * span)
+        // A step stretched on the last such edge's word is held to that much smaller error instead:
+        // edges repeat, and what each leaves adds up. At worst it is the usual first step.
+        const stretched = quickest < span
+        this.edgeStretched = stretched && reach >= span
+        if (stretched ? reach < span : RECUT_SHARE * first < span) {
+          recuts--
+          dt = left = Math.max(stretched ? Math.min(first, Math.max(quickest, EDGE_SAFETY * reach)) : first, MIN_RECUT * span)
           this.stepEnd = this.time + dt / 2
           this.stepDt = dt
           this.v.set(this.subV)
@@ -2527,6 +2721,7 @@ export class Engine {
           this.struck = wasStruck
           continue
         }
+        recuts = 0
       }
       if (events >= TMR_MAX_EVENTS * latches || !this.converged || !this.findTimerEvent()) {
         if (span === left) break
@@ -3858,7 +4053,7 @@ export class Engine {
         }
         case "C": {
           const vNow = this.vol(el.a, this.v) - this.vol(el.b, this.v)
-          const theta = el.euler || this.stiff[i] ? 1 : this.capTheta
+          const theta = (this.precision ? this.stiff[i] : el.euler) ? 1 : this.capTheta
           const cur = (el.value / (theta * dt)) * (vNow - this.capV[i]) - ((1 - theta) / theta) * this.capI[i]
           tc[this.termOf[base]] += cur
           tc[this.termOf[base + 1]] -= cur

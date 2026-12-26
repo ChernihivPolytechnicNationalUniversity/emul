@@ -190,14 +190,22 @@ step, so loads see the true duty instead of an aliased one. What a digital part 
 (a 74LS04's output, a 74HC595's behind /OE) is drawn by its share of the time and keeps the duty
 too: 20 kHz at 30 % comes out of an inverter 70 % high (`tests/sim/adaptive-timing.test.ts`). **Limits
 of the 20 µs step:** its edges stay on the grid, and an output slower than 2 kHz is drawn as each
-step leaves it, up to a step off an edge (2 % of a 1 kHz period). Adaptive timing puts each such edge
-at its own time. **Limits there:** what a part answers to a crossing of the circuit's own (a pulse
+step leaves it, up to a step off an edge (2 % of a 1 kHz period). A capacitor in parallel with
+another, or behind less than 20 µs / C (a closed switch, a ceramic's ESR; an electrolytic's own is
+more), is taken as settled within a step whatever charges it, so the step after any change of a pad,
+a switch or a pulse source on the bench drops the current it remembers, and with that half the
+step's charge (`Engine.restartStiffCapacitors`): 1 µF behind 10 kΩ and a closed switch reads 1 % low
+after 11 ms beside a 1 kHz square, 34 % low beside 25 kHz. Adaptive timing has neither: it puts each
+edge at its own time and charges such a capacitor right. **Limits there:** what a part answers to a crossing of the circuit's own (a pulse
 source, an RC, a comparator into its input) is exact in the logic and up to the precision's lead late
 in the circuit (50 µs draft, 20 normal, 5 fine, 1 very fine), so a 50 ns pulse from a source leaves a
 74LS04 49 ns wide in the logic and 10, 10, 5 and 1 µs wide on the wire; a net with only chips on it is
 drawn once a lead, its average right and its edges not; and one a core's pad shares with a part is
 drawn as the lead ends, so that PWM's own 30 % reads 100 % in draft, 40 in normal and 30 from fine on,
-its logic exact throughout.
+its logic exact throughout. Only the first step after a change is solved again when its error is too
+big. A later one stands, so what a circuit does by itself between edges (an astable's flip) lands at
+the end of a step, and the errors of a high-Q tank's steps add up: 5 V into 1 Ω, 1 mH and 1 µF (Q 31)
+is up to 68 mV off its curve in 5 ms at normal, 1 mV at very fine.
 
 **Digital parts** (the 24Cxx EEPROM, the addressable LEDs) sit on the same exact-time path: each net
 with a part, a terminal or a second pad on it is resolved as a wired-AND of its drivers
