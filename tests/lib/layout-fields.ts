@@ -60,7 +60,7 @@ const known: Readonly<Record<string, readonly unknown[]>> = {
   "ResistorArray.pins": [4, 8], "Transistor.pins": [3, 6], "IcPackage.pins": [8, 16], "IcPackage.layout": ["Two sides", "Leadless"],
   "ZeroOhmLink.print": [{ scale: 60 }], "ZeroOhmSelector.print": [{ scale: 60 }], "SolderBridge.pads": [2, 3],
   "PinHeader.side": ["Left", "Right"], "Pin.labelSide": ["Left", "Right"], "PinHeader.placement": headerPlacements,
-  "PinHeader.nameSize": [1, 1.5], "PinHeader.caption": ["Q7"], "PinHeader.showName": [true, false], "PinHeader.table": [true, undefined],
+  "PinHeader.nameSize": [1, 1.5], "PinHeader.parallelNames": [true, undefined], "PinHeader.caption": ["Q7"], "PinHeader.showName": [true, false], "PinHeader.table": [true, undefined],
   "PushButton.package": Object.keys(buttonPackages), "PushButton.capColor": Object.keys(buttonColors), "SlideSwitch.package": Object.keys(slideCases),
   "UltrasonicTransducer.package": Object.keys(transducerSizes), "GasSensor.package": Object.keys(gasSensorSizes), "GasSensor.plastic": Object.keys(gasSensorPlastics), "Trimmer.package": Object.keys(trimmerPackages), "Membrane.package": Object.keys(sheets),
   "AddressableLed.package": Object.keys(addressableLeds), "DisplayPanel.package": Object.keys(displayPanels),

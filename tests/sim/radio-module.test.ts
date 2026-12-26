@@ -2,6 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BoardFace } from "@/components/field/board/BoardFace"
+import { PrintedAntenna } from "@/components/field/PrintedAntenna"
 import { RadioModule } from "@/components/field/RadioModule"
 import { standsOn } from "@/schematic/boards/focus"
 import { admitted, type BoardLayout, type Placement } from "@/schematic/boards/layout"
@@ -9,12 +10,20 @@ import { uprightMark } from "@/schematic/boards/marking"
 import { sourceFor } from "@/schematic/boards/model"
 import { boardFaults } from "@/schematic/boards/standard"
 import { antennaTraces, type AntennaTrace } from "@/schematic/printed-antenna"
-import { radioModules, type RadioModel } from "@/schematic/radio-module"
+import { radioModules, radioSize, shield, type RadioModel } from "@/schematic/radio-module"
 
 describe("PrintedAntenna", () => {
   it("keeps the second feed on the mini", () => {
-    expect(antennaTraces["D1 mini"].bounds).toEqual({ width: 14.6, height: 5 })
+    expect(antennaTraces["D1 mini"].bounds).toEqual({ width: 14.5, height: 4.95 })
     expect(antennaTraces["D1 mini"].path.split("M")).toHaveLength(3)
+  })
+
+  it.each([["D1 mini",.53],["ESP-12E",.6],["D1 R2",.54]] as const)("scales the measured %s copper with the board", (trace,width) => {
+    const svg = renderToStaticMarkup(createElement(PrintedAntenna,{ trace,tier: "full" }))
+    expect(svg).toContain(`stroke-width="${width}"`)
+    expect(svg).toContain('stroke-linejoin="miter"')
+    expect(svg).not.toContain("non-scaling-stroke")
+    if (trace === "D1 mini") expect(svg).toContain('stroke-width="0.94"')
   })
 
   it.each(Object.keys(antennaTraces) as AntennaTrace[])("%s has only straight orthogonal runs", trace => {
@@ -39,6 +48,15 @@ describe("RadioModule", () => {
     expect(svg.match(/<rect /g)).toHaveLength(24)
     expect(svg.match(/<circle /g)).toHaveLength(16)
     expect(svg.match(/data-silk-role="logo"/g)).toHaveLength(model === "D1 R2" ? 1 : model === "NodeMCU V3" ? 2 : 3)
+  })
+
+  it.each(Object.keys(radioModules) as RadioModel[])("%s keeps the copper inside the board and above the can", model => {
+    const { trace, antenna: [x,y] } = radioModules[model]
+    const { width,height } = antennaTraces[trace].bounds
+    const [across,along] = trace === "D1 R2" ? [height,width] : [width,height]
+    expect(Math.abs(x)+across/2).toBeLessThan(radioSize.width/2)
+    expect(y-along/2).toBeGreaterThan(-radioSize.height/2)
+    expect(y+along/2).toBeLessThan(shield.y-shield.height/2)
   })
 
   it("hides the small lines and then the marks by their own projected heights", () => {

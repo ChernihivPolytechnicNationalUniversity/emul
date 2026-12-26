@@ -12,6 +12,7 @@ const logoNames: Record<LogoChoice, string> = {
   wifi: "Wi-Fi",
   arduino: "Arduino",
   unoR3: "Uno R3",
+  wemosD1: "WeMos D1",
   st: "ST",
   stRounded: "ST, rounded",
   stClosed: "ST, closed",

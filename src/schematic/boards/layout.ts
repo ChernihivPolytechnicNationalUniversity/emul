@@ -33,7 +33,7 @@ type ZeroPrinted = { print?: Omit<ZeroMark,"angle"> }
 type Labelled = { label?: Partial<PartLabelSpec> & { text: string } }
 type Mirrored = { mirror?: boolean }
 type Bound = { bind: string }
-export type HeaderPart = { kind: "PinHeader"; side?: HeaderSide; table?: true; placement?: HeaderPlacement; showName?: boolean; caption?: string; nameSize?: number; numbers?: true }
+export type HeaderPart = { kind: "PinHeader"; side?: HeaderSide; table?: true; placement?: HeaderPlacement; showName?: boolean; caption?: string; nameSize?: number; parallelNames?: true; numbers?: true }
 type Mounted = { kind: MountedName; bind?: string; width: number; height?: number; color?: MountedColor; pins?: number; form?: CrystalForm; core?: InductorCore }
 type Link = Size & Labelled & Mirrored
 export type Placement = Location & { angle?: number } & (
@@ -94,7 +94,7 @@ export const cells = (mm: number) => Math.round(mm/pitch*1e4)/1e4
 
 const dimensions = ["width","height"]
 const keys = {
-  PinHeader: ["side","table","placement","showName","caption","nameSize","numbers"], TemporaryRibbon: [], Pin: ["bind","labelSide"],
+  PinHeader: ["side","table","placement","showName","caption","nameSize","parallelNames","numbers"], TemporaryRibbon: [], Pin: ["bind","labelSide"],
   RadioModule: ["model"], PrintedAntenna: ["trace"],
   IcPackage: [...dimensions,"pins","layout","color","print","label","mirror"], Joystick: [],
   PushButton: ["bind","package","capColor","print","label"], SlideSwitch: ["bind","package","label","mirror"],
@@ -194,6 +194,7 @@ function checkPart(part: Placement, models: readonly string[]) {
   if ("mirror" in part && !flag(part.mirror) || "bind" in part && !name(part.bind)) fail()
   switch (part.kind) {
     case "PinHeader":
+      if (part.parallelNames !== undefined && (part.parallelNames !== true || part.table)) fail()
       if (part.nameSize !== undefined && !within(part.nameSize,1,1.5)) fail()
       if (!flag(part.showName) || part.table !== undefined && part.table !== true || part.numbers !== undefined && part.numbers !== true ||
         part.side !== undefined && !["Left","Right"].includes(part.side) ||

@@ -70,6 +70,7 @@ export type Header = {
   shroud?: HeaderSide
   unnamed?: readonly string[]
   nameSize?: number
+  parallelNames?: true
   pitchMm?: number
 }
 
@@ -150,6 +151,8 @@ export function headerLabelSize(label: string, font: number, room = HEADER_TEXT_
   return Math.floor(limit * 100) / 100 || limit
 }
 
+export const headerPinGap = (header: Header) => header.parallelNames ? HEADER_TABLE_GAP : HEADER_PIN_GAP
+
 export const headerNameFont = ({ nameSize }: Pick<Header,"nameSize">, name: string) => nameSize ?? headerLabelSize(name,HEADER_FONT_CELLS)
 
 export function fitHeaderCell(cell: PrintedCell, font: number, lane: number) {
@@ -197,10 +200,12 @@ export function headerNameReach(header: Header, side: HeaderSide): number | null
   const names = row.flatMap((pin,j) => header.unnamed?.includes(pin.id) ? [] : header.positions?.[j] ?? pin.label)
   const branches = row.flatMap(pin => branchedNames(header,pin)?.reach ?? [])
   if (!names.length && !branches.length) return null
+  if (header.parallelNames) return edge + headerPinGap(header) + Math.max(...names.map(name => headerNameFont(header,name)))
   return edge + HEADER_PIN_GAP + Math.max(...names.map(name => printedLength(name,headerNameFont(header,name))),...branches)
 }
 
-export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud, nameSize }: Header) {
+export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud, nameSize, parallelNames }: Header) {
+  if (parallelNames && (table || rows.length !== 1 || layout !== "individual" || rows[0].some(pin => pin.branches || pin.secondaryLabel))) throw Error("Parallel names need one strip with single labels")
   if (nameSize !== undefined && (!Number.isFinite(nameSize) || nameSize <= 0 || nameSize > .6 || table)) throw new Error("Invalid header name size")
   if (shroud && rows.length !== 2) throw new Error("A box header has two rows")
   if (captionOffset !== undefined && !Number.isFinite(captionOffset)) throw new Error("Invalid header caption offset")

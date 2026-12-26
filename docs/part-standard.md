@@ -240,7 +240,7 @@ Every case in the [catalogue](../src/schematic/part-standard.ts) has a row here,
 | IcPackage | LQFP-176 | 26 × 26 | 176 | [ST STM32F746](https://www.st.com/resource/en/datasheet/dm00037051.pdf) |
 | IcPackage | LQFP-208 | 30 × 30 | 208 | [ST STM32F429ZI](https://www.st.com/resource/en/datasheet/stm32f429zi.pdf) |
 | PushButton | 4 × 2.5 | 4 × 2.5 | 2 | [Omron B3U](https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf) |
-| PushButton | 4.5 × 3 | 4.5 × 3 | 2 | [Alps Alpine SKSL, drawing 1, p. 58](https://tech.alpsalpine.com/assets/catalog/product-catalog-ta-02.en.pdf#page=58) |
+| PushButton | 4.5 × 3.6 | 4.5 × 3.6 | 2 | D1 mini V3.1.0 front and rear photos, 1.1 mm actuator on the [Alps Alpine SKSL, drawing 1, p. 58](https://tech.alpsalpine.com/assets/catalog/product-catalog-ta-02.en.pdf#page=58) |
 | PushButton | 4.2 × 2.8 | 4.2 × 2.8 | 4, 5 | [C&K KMR2](https://www.tti.com/content/dam/ttiinc/manufacturers/c-k-components/doc/ck-kmr2-microminiature-smt-tactile-switches-datasheet-specifications.pdf) |
 | PushButton | 4.2 × 3.2 | 4.2 × 3.2 | 4 | [C&K PTS810](https://www.littelfuse.com/assetdocs/littelfuse-ck-tactile-pts810-series-datasheet?assetguid=f1e4bc97-66e9-4beb-99c6-eaef0bd3bff4) |
 | PushButton | 4.5 × 4.5 | 4.5 × 4.5 | 4 | [Hua-Jie TSX-S](https://www.hua-jie.com/en/products/47) |
