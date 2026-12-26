@@ -3,6 +3,7 @@ import { turnedBy } from "./oriented-box"
 import type { AntennaTrace } from "./printed-antenna"
 
 export const radioSize = { width: 16, height: 24 }
+export const firstSideLandY = -3.5
 export const shield = { width: 12.5, height: 15.5, y: 3.25 }
 type Face = {
   angle: number

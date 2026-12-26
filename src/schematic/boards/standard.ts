@@ -6,6 +6,7 @@ import { jumperExtent, POST_NAME_MM, postLegends } from "@/schematic/jumper"
 import { partLayout, readable, signedTurn, type BoardView } from "@/schematic/part-label"
 import { caseSizes, caseFault, markingFault, type DrawnCase } from "@/schematic/part-standard"
 import { headerNameAngle, type HeaderRotation } from "@/schematic/pin-header"
+import { firstSideLandY, radioModules, shield } from "@/schematic/radio-module"
 import { buttonPackages } from "@/schematic/push-button"
 import { trimmerPackages } from "@/schematic/trimmer"
 import { gasSensorSizes } from "@/schematic/gas-sensor"
@@ -296,6 +297,11 @@ function edgeHeaderFaults(layout: BoardLayout, source: ComponentDef, names: Head
 }
 
 function supportedBox(part: Placement, box: OrientedBox) {
+  if (part.kind === "RadioModule") {
+    const firstLand = firstSideLandY - radioModules[part.model].side[0]/2
+    const freeEnd = box.height/2 + Math.min(firstLand,shield.y-shield.height/2)
+    return { ...box,...turnedBy(box.angle,box)({ x: 0,y: freeEnd/2 }),height: box.height-freeEnd }
+  }
   if (part.kind !== "PushButton") return box
   const { form,capHeight } = buttonPackages[part.package]
   if (form !== "side") return box

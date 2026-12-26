@@ -33,6 +33,9 @@ const logoNames: Record<LogoChoice, string> = {
   waveCloud: "Waveshare cloud",
   dfrobotHead: "DFRobot",
   dfrobotGas: "DFRobot gas",
+  resetArrow: "D1 mini reset arrow",
+  usbArrow: "D1 mini USB arrow",
+  flashArrow: "D1 mini flash arrow",
   turnArrow: "Turn clockwise",
 }
 

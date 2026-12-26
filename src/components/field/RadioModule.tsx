@@ -1,5 +1,5 @@
 import type { Tier } from "@/schematic/detail"
-import { radioModules, radioSize, shield, shieldMarks, type RadioModel } from "@/schematic/radio-module"
+import { firstSideLandY, radioModules, radioSize, shield, shieldMarks, type RadioModel } from "@/schematic/radio-module"
 import { mirrorMarks, uprightMarks } from "@/schematic/silkscreen"
 import { PrintedAntenna } from "./PrintedAntenna"
 import { Silkscreen } from "./Silkscreen"
@@ -21,7 +21,7 @@ function Lands({ model }: Pick<Props, "model">) {
   const { side: [width, depth], base: [endWidth, endDepth] } = radioModules[model]
   return <g data-feature="lands" fill={metal} stroke={lead} strokeWidth={.05}>
     {[-1, 1].map(side => <g key={side} transform={`scale(${side} 1)`}>
-      {Array.from({ length: 8 }, (_, i) => <g key={i} transform={`translate(8 ${-3.5 + 2*i})`}>
+      {Array.from({ length: 8 }, (_, i) => <g key={i} transform={`translate(8 ${firstSideLandY + 2*i})`}>
         <rect x={-depth} y={-width/2} width={depth} height={width} rx={.06} />
         <circle cx={-depth*.57} r={width*.25} fill={lead} stroke="none" />
       </g>)}
