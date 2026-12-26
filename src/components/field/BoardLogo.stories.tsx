@@ -12,6 +12,7 @@ const logoNames: Record<LogoChoice, string> = {
   wifi: "Wi-Fi",
   arduino: "Arduino",
   unoR3: "Uno R3",
+  wemosD1: "WeMos D1",
   st: "ST",
   stRounded: "ST, rounded",
   stClosed: "ST, closed",
@@ -32,6 +33,9 @@ const logoNames: Record<LogoChoice, string> = {
   waveCloud: "Waveshare cloud",
   dfrobotHead: "DFRobot",
   dfrobotGas: "DFRobot gas",
+  resetArrow: "D1 mini reset arrow",
+  usbArrow: "D1 mini USB arrow",
+  flashArrow: "D1 mini flash arrow",
   turnArrow: "Turn clockwise",
 }
 

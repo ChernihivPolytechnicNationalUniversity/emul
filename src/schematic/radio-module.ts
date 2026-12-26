@@ -3,10 +3,12 @@ import { turnedBy } from "./oriented-box"
 import type { AntennaTrace } from "./printed-antenna"
 
 export const radioSize = { width: 16, height: 24 }
+export const firstSideLandY = -3.5
 export const shield = { width: 12.5, height: 15.5, y: 3.25 }
 type Face = {
   angle: number
   trace: AntennaTrace
+  antenna: [x: number, y: number]
   side: [width: number, depth: number]
   base: [width: number, depth: number]
   print: BoardPrint[]
@@ -33,11 +35,11 @@ function identification(ai: boolean): BoardPrint[] {
 }
 
 export const radioModules = {
-  "NodeMCU DevKit": { angle: 90, trace: "ESP-12E", side: [1.1,1.4], base: [.95,.65], print: identification(false) },
-  "NodeMCU V3": { angle: -90, trace: "ESP-12E", side: [1.3,1.45], base: [1.3,.7], print: identification(true) },
-  "D1 R1": { angle: 90, trace: "ESP-12E", side: [1.05,1.45], base: [1,.75], print: identification(false) },
+  "NodeMCU DevKit": { angle: 90, trace: "ESP-12E", antenna: [.82,-8.62], side: [1.1,1.4], base: [.95,.65], print: identification(false) },
+  "NodeMCU V3": { angle: -90, trace: "ESP-12E", antenna: [.94,-8.28], side: [1.3,1.45], base: [1.3,.7], print: identification(true) },
+  "D1 R1": { angle: 90, trace: "ESP-12E", antenna: [.94,-8.54], side: [1.05,1.45], base: [1,.75], print: identification(false) },
   "D1 R2": {
-    angle: -90, trace: "D1 R2", side: [1.1,1.5], base: [.95,.65],
+    angle: -90, trace: "D1 R2", antenna: [.3,-9.14], side: [1.1,1.5], base: [.95,.65],
     print: [
       line("WeMos", 0, -3.15, 3.6),
       line("MODEL ESP-8266", 0, .42, 1.4),

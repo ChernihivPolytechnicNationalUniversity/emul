@@ -70,6 +70,7 @@ export type Header = {
   shroud?: HeaderSide
   unnamed?: readonly string[]
   nameSize?: number
+  parallelNames?: true
   pitchMm?: number
 }
 
@@ -84,10 +85,7 @@ export function validHeaderSpan([start, end]: NonNullable<Header["span"]>, lengt
   return Number.isInteger(start) && Number.isInteger(end) && start >= 1 && start <= end && end <= length
 }
 
-function printCells(rows: Header["rows"], table: HeaderTable) {
-  const { depths } = table
-  if (depths && (rows.length !== 1 || depths.length !== rows[0].length ||
-    !Array.from(depths).every(d => Number.isFinite(d) && d > 0))) throw new Error("Expected one positive depth per position on a single strip")
+function printCells(rows: Header["rows"], table: HeaderTable, nameSize?: number) {
   const pins = rows.flatMap((row,i) => row.map((pin,j) => ({ pin, i, j })))
   const byId = new Map(pins.map(entry => [entry.pin.id,entry]))
   const lookup = (id: string) => {
@@ -100,6 +98,11 @@ function printCells(rows: Header["rows"], table: HeaderTable) {
     if (text !== null && text.split("\n").some(line => !line.trim())) throw new Error("Empty table label")
   }
   const text = (pin: HeaderPin) => table.labels && Object.hasOwn(table.labels,pin.id) ? table.labels[pin.id] : pin.label
+  if (nameSize && (table.frame !== "Open" || table.depths || rows.length !== 1 || rows[0].some(pin => pin.secondaryLabel || text(pin)?.includes("\n"))))
+    throw new Error("Fixed table names need one open strip with single lines and automatic depths")
+  const depths = nameSize ? rows[0].map(pin => printedLength(text(pin) ?? " ",nameSize)) : table.depths
+  if (depths && (rows.length !== 1 || depths.length !== rows[0].length ||
+    !Array.from(depths).every(d => Number.isFinite(d) && d > 0))) throw new Error("Expected one positive depth per position on a single strip")
   const used = new Set<string>()
   const cell = (ids: readonly string[]) => {
     const group = ids.map(lookup)
@@ -118,7 +121,7 @@ function printCells(rows: Header["rows"], table: HeaderTable) {
       used.add(pin.id)
     }
     if (depths && ys.some(y => depths[y] !== depths[j])) throw new Error("A merged cell cannot cross a step")
-    return { i,j,w,h,ids,lines: (text(first) ?? "").split("\n"), secondary: first.secondaryLabel }
+    return { i,j,w,h,ids,lines: (text(first) ?? "").split("\n"), secondary: first.secondaryLabel,nameSize }
   }
   const cells = (table.merge ?? []).map(ids => {
     if (ids.length < 2) throw new Error("A merge needs at least two contacts")
@@ -131,7 +134,7 @@ function printCells(rows: Header["rows"], table: HeaderTable) {
       throw new Error("A divider must separate adjacent cells along a row")
     return { i: a.i, j: Math.max(a.j,b.j) }
   })
-  return { ...table, cells, dividers }
+  return { ...table, depths, cells, dividers }
 }
 
 export const HEADER_SHROUD = { side: .77, end: 1.51, key: 1.77 } as const
@@ -150,9 +153,12 @@ export function headerLabelSize(label: string, font: number, room = HEADER_TEXT_
   return Math.floor(limit * 100) / 100 || limit
 }
 
+export const headerPinGap = (header: Header) => header.parallelNames ? HEADER_TABLE_GAP : HEADER_PIN_GAP
+
 export const headerNameFont = ({ nameSize }: Pick<Header,"nameSize">, name: string) => nameSize ?? headerLabelSize(name,HEADER_FONT_CELLS)
 
 export function fitHeaderCell(cell: PrintedCell, font: number, lane: number) {
+  if (cell.nameSize) return { ...cell, font: cell.nameSize, secondaryFont: cell.nameSize, lineHeight: cell.nameSize * 1.05 }
   const room = lane * cell.w - 2 * Math.min(textInset, lane * 0.12)
   const lines = cell.lines.length + (cell.secondary ? 1 : 0)
   const size = Math.min(font, (cell.lines.length > 1 ? .76 : .88) * cell.h / lines)
@@ -197,11 +203,13 @@ export function headerNameReach(header: Header, side: HeaderSide): number | null
   const names = row.flatMap((pin,j) => header.unnamed?.includes(pin.id) ? [] : header.positions?.[j] ?? pin.label)
   const branches = row.flatMap(pin => branchedNames(header,pin)?.reach ?? [])
   if (!names.length && !branches.length) return null
+  if (header.parallelNames) return edge + headerPinGap(header) + Math.max(...names.map(name => headerNameFont(header,name)))
   return edge + HEADER_PIN_GAP + Math.max(...names.map(name => printedLength(name,headerNameFont(header,name))),...branches)
 }
 
-export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud, nameSize }: Header) {
-  if (nameSize !== undefined && (!Number.isFinite(nameSize) || nameSize <= 0 || nameSize > .6 || table)) throw new Error("Invalid header name size")
+export function validateHeader({ name, rows, rowNames, layout, positions, rowPitch = 1, span, pitchMm, table, ranges, captionOffset, placement, shroud, nameSize, parallelNames }: Header) {
+  if (parallelNames && (table || rows.length !== 1 || layout !== "individual" || rows[0].some(pin => pin.branches || pin.secondaryLabel))) throw Error("Parallel names need one strip with single labels")
+  if (nameSize !== undefined && (!Number.isFinite(nameSize) || nameSize <= 0 || nameSize > .6)) throw new Error("Invalid header name size")
   if (shroud && rows.length !== 2) throw new Error("A box header has two rows")
   if (captionOffset !== undefined && !Number.isFinite(captionOffset)) throw new Error("Invalid header caption offset")
   if (placement !== undefined && !headerPlacements.includes(placement)) throw new Error("Invalid header placement")
@@ -237,7 +245,7 @@ export function validateHeader({ name, rows, rowNames, layout, positions, rowPit
     throw new Error(name + " needs a consistent label along each strip")
   if (layout === "matrix" && !namedAxis(positions, length)) throw new Error(name + " needs a distinct name for every position")
   if (positions && layout !== "matrix") throw new Error(name + " needs a matrix for position labels")
-  if (table) return printCells(rows, table)
+  if (table) return printCells(rows, table, nameSize)
 }
 
 const opposite: Record<string,string> = { "←": "→", "→": "←" }

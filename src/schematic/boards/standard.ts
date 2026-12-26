@@ -6,6 +6,7 @@ import { jumperExtent, POST_NAME_MM, postLegends } from "@/schematic/jumper"
 import { partLayout, readable, signedTurn, type BoardView } from "@/schematic/part-label"
 import { caseSizes, caseFault, markingFault, type DrawnCase } from "@/schematic/part-standard"
 import { headerNameAngle, type HeaderRotation } from "@/schematic/pin-header"
+import { firstSideLandY, radioModules, shield } from "@/schematic/radio-module"
 import { buttonPackages } from "@/schematic/push-button"
 import { trimmerPackages } from "@/schematic/trimmer"
 import { gasSensorSizes } from "@/schematic/gas-sensor"
@@ -27,7 +28,7 @@ import { boardMarks, type BoardPrint } from "./printing"
 import { ringOf, workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 
-export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap" | "print stub" | "bracket ends" | "far caption" | "covered name" | "port edge" | "under module" | "separator" | "filled text" | "reading direction"
+export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap" | "print stub" | "bracket ends" | "far caption" | "covered name" | "pin side" | "pin name size" | "port edge" | "under module" | "separator" | "filled text" | "reading direction"
 type StandardFault = { rule: StandardRule; ref: string; detail: string }
 
 const contact = .05
@@ -149,7 +150,7 @@ function printBoxes(prints: readonly BoardPrint[], { turn,mirror }: BoardView, d
     const width = text.text.length*.6*text.size*scale
     const shift = text.anchor === "start" ? width/2 : text.anchor === "end" ? -width/2 : 0
     const x = text.x*scale+(text.turned ? -shift : shift), y = text.y*scale
-    return { print: prints[i],text: text.text,size: text.size*scale,box: inkBox(text.text,text.size*scale,onBoard({ x,y }),(mark.angle ?? 0)+(text.turned ? 180 : 0)) }
+    return { print: prints[i],pins: mark.role === "contact" ? mark.pins : undefined,text: text.text,size: text.size*scale,box: inkBox(text.text,text.size*scale,onBoard({ x,y }),(mark.angle ?? 0)+(text.turned ? 180 : 0)) }
   }))
 }
 
@@ -167,7 +168,7 @@ function namesSeen(p: Placement, source: ComponentDef, view: BoardView): SeenTex
   const { header,placement } = seenHeader(source,p,turn as HeaderRotation,mirror)
   const name = p.showName === false ? "" : p.caption ?? header.caption ?? header.name
   return [{ ref: p.ref,text: name,shown: headerNameAngle(placement,header.orientation,view) },
-    ...header.rows.flat().map(pin => ({ ref: p.ref,text: pin.label,shown: header.orientation === "Horizontal" ? -90 : 0 }))]
+    ...header.rows.flat().map(pin => ({ ref: p.ref,text: pin.label,shown: (header.orientation === "Horizontal") !== !!header.parallelNames ? -90 : 0 }))]
 }
 
 export function seenTexts(layout: BoardLayout, source: ComponentDef, view: BoardView): SeenText[] {
@@ -256,6 +257,57 @@ function wordsOf(layout: BoardLayout, source: ComponentDef): { ref: string; text
     ...layout.soon.flatMap(area => [area.name,area.label].flatMap(text => text ? [{ ref: area.ref,text }] : []))]
 }
 
+function edgeHeaderFaults(layout: BoardLayout, source: ComponentDef, names: HeaderName[], prints: ReturnType<typeof printBoxes>) {
+  const faults: StandardFault[] = []
+  const replaced = new Set(prints.flatMap(p => p.pins ?? []))
+  for (const part of layout.parts) {
+    if (part.kind !== "PinHeader") continue
+    const header = assemblyHeader(source,part)
+    const { rows,orientation,rowPitch = 1 } = header
+    const bothSides = rows.length > 1 && header.layout === "individual" && !header.table
+    const vertical = orientation === "Vertical"
+    const across = vertical ? "x" : "y", along = vertical ? "y" : "x"
+    const start = part[across], end = (vertical ? layout.width : layout.height)-start
+    const half = (rows.length-1)*rowPitch*MM_PER_CELL/2
+    if (Math.min(start,end)-half > 2*MM_PER_CELL+contact || Math.abs(start-end) < contact) continue
+    const direction = start < end ? -1 : 1
+    const sizes = new Set<number>()
+    const check = ({ box,text,size }: Pick<HeaderName,"box" | "text" | "size">) => {
+      sizes.add(Number(size.toFixed(4)))
+      if (!bothSides && (box[across]-start)*direction > half)
+        faults.push({ rule: "pin side",ref: part.ref,detail: text+" between the header and the board edge" })
+    }
+    const assigned = names.filter(name => name.header === part.ref && !replaced.has(name.pin))
+    assigned.forEach(check)
+    for (const entry of prints) {
+      const { print,box,text,pins } = entry
+      if (print.kind !== "BoardText") continue
+      const position = (box[along]-part[along])/MM_PER_CELL+(rows[0].length-1)/2
+      if (rows.some(row => row.some((pin,j) => {
+        if (pins) return pins.includes(pin.id)
+        if (Math.abs(position-j) > .5+1e-6) return false
+        if ((box[across]-start)*direction <= half && assigned.some(name => name.pin === pin.id)) return false
+        return [pin.label,pin.secondaryLabel,pin.id,header.positions?.[j],header.table?.labels?.[pin.id],...pin.branches ?? []]
+          .some(label => label?.toUpperCase() === text.toUpperCase())
+      }))) check(entry)
+    }
+    if (sizes.size > 1) faults.push({ rule: "pin name size",ref: part.ref,detail: [...sizes].sort((a,b) => a-b).join(", ")+" mm" })
+  }
+  return faults
+}
+
+function supportedBox(part: Placement, box: OrientedBox) {
+  if (part.kind === "RadioModule") {
+    const firstLand = firstSideLandY - radioModules[part.model].side[0]/2
+    const freeEnd = box.height/2 + Math.min(firstLand,shield.y-shield.height/2)
+    return { ...box,...turnedBy(box.angle,box)({ x: 0,y: freeEnd/2 }),height: box.height-freeEnd }
+  }
+  if (part.kind !== "PushButton") return box
+  const { form,capHeight } = buttonPackages[part.package]
+  if (form !== "side") return box
+  return { ...box,...turnedBy(box.angle,box)({ x: 0,y: -capHeight/2 }),height: box.height-capHeight }
+}
+
 export function boardFaults(layout: BoardLayout, source: ComponentDef, view: BoardView = {}): StandardFault[] {
   const faults: StandardFault[] = []
   const fault = (rule: StandardRule, ref: string, detail: string) => faults.push({ rule,ref,detail })
@@ -267,8 +319,8 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
   const onCable = new Set(layout.parts.filter(p => standsOnCable(layout.parts,p)).map(p => p.ref))
   const carriedBy = new Map(layout.parts.filter(isCarrier).map(carrier => [carrier.ref,new Set(layout.parts.filter(p => p !== carrier && standsOn(carrier,p,source)).map(p => p.ref))]))
   const carries = (a: { ref: string; kind: string }, b: { ref: string }) => a.kind === "FfcTail" && onCable.has(b.ref) || !!carriedBy.get(a.ref)?.has(b.ref)
-  const bodies = layout.parts.flatMap(p => partBoxes(p,source).map(box => ({ ref: p.ref, kind: p.kind as string, box: p.kind === "Joystick" ? { ...box,round: true as const } : box })))
-  const areas = layout.soon.flatMap(area => reservedBoxes(source.id,area).map(box => ({ ref: area.ref,kind: "Soon",box })))
+  const bodies = layout.parts.flatMap(p => partBoxes(p,source).map(box => ({ ref: p.ref, kind: p.kind as string, support: supportedBox(p,box), box: p.kind === "Joystick" ? { ...box,round: true as const } : box })))
+  const areas = layout.soon.flatMap(area => reservedBoxes(source.id,area).map(box => ({ ref: area.ref,kind: "Soon",box,support: box })))
   const all = [...bodies,...areas]
   all.forEach((a,i) => all.slice(i+1).forEach(b => {
     const depth = a.ref === b.ref || carries(a,b) || carries(b,a) ? 0 : penetration(a.box,b.box)
@@ -282,7 +334,7 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
   for (const p of module ? all : []) {
     const plugged = p.ref.startsWith("core:")
     if (!plugged && p.kind !== "Pin" && penetration(p.box,module!) > contact) fault("under module",p.ref,"sits under the plugged module")
-    if (plugged && !edgeMounted.has(p.kind) && overhang(p.box,boxCorners(module!)) > contact) fault("edge",p.ref,"extends past the module")
+    if (plugged && !edgeMounted.has(p.kind) && overhang(p.support,boxCorners(module!)) > contact) fault("edge",p.ref,"extends past the module")
   }
   const ring = ringOf(profile)
   for (const { ref,detail } of ring ? ringAngles(layout.parts,ring) : squareAngles(layout.parts)) fault("angle",ref,detail)
@@ -292,7 +344,7 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
     if (short > contact) fault("port edge",p.ref,short.toFixed(2)+" mm inside the board")
   })
   for (const p of all) {
-    if (!edgeMounted.has(p.kind) && !isShell(p) && !onCable.has(p.ref) && overhang(p.box,contour) > contact) fault("edge",p.ref,"extends past the board")
+    if (!edgeMounted.has(p.kind) && !isShell(p) && !onCable.has(p.ref) && overhang(p.support,contour) > contact) fault("edge",p.ref,"extends past the board")
     for (const hole of cuts) if (penetration(p.box,hole.box) > contact) fault("hole",p.ref,"covers the "+hole.kind+" at "+hole.box.x+", "+hole.box.y)
   }
   for (const p of layout.parts) {
@@ -306,8 +358,9 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
       if (wrong) fault("marking",p.ref,wrong)
     }
   }
+  const boardPrints = printBoxes(layout.print,view)
   const texts: { print?: BoardPrint; ref: string; size: number; box: OrientedBox; under?: OrientedBox; within?: OrientedBox }[] = [
-    ...printBoxes(layout.print,view).map(({ print,text,size,box }) => ({ print,ref: text,size,box,under: module })),
+    ...boardPrints.map(({ print,text,size,box }) => ({ print,ref: text,size,box,under: module })),
     ...layout.daughter ? printBoxes(layout.daughter.print,view,layout.daughter.x,layout.daughter.y).map(({ print,text,size,box }) => ({ print,ref: text,size,box,within: module })) : [],
     ...layout.parts.flatMap(p => {
       const box = captionBox(p)
@@ -318,6 +371,8 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
     if ((!a.print || a.print !== b.print) && penetration(a.box,b.box) > -printGap) fault("print gap",a.ref,b.ref)
   }))
   const names = layout.parts.flatMap(p => p.kind === "PinHeader" ? headerNames(source,p) : [])
+  const tables = layout.parts.flatMap(p => p.kind === "PinHeader" ? tableNames(source,p) : [])
+  if (!layout.bare) faults.push(...edgeHeaderFaults(layout,source,[...names,...tables],boardPrints))
   names.forEach((a,i) => names.slice(i+1).forEach(b => {
     if (a.header === b.header) return
     const space = PRINTED_ADVANCE_EM*Math.max(a.size,b.size)
@@ -326,7 +381,7 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
   const posts = layout.parts.flatMap(p => p.kind === "Jumper" ? postNames(p) : [])
   for (const { header,text,size } of posts) if (size < 1) fault("text height",header+" "+text,size.toFixed(2)+" mm")
   const plugged = { ref: "the module",kind: "Module",box: module! }
-  for (const { header,text,box } of [...names.map(name => withSecondLine(name,source)),...posts,...layout.parts.flatMap(p => p.kind === "PinHeader" ? tableNames(source,p) : [])]) {
+  for (const { header,text,box } of [...names.map(name => withSecondLine(name,source)),...posts,...tables]) {
     const board = module && header.startsWith("core:") ? boxCorners(module) : contour
     const past = Math.max(...boxCorners(box).map(at => outsideBy(at,board)))
     if (past > -printGap && !onCable.has(header)) fault("text edge",header+" "+text,past > 0 ? "leaves the board" : `only ${(-past).toFixed(2)} mm from the edge`)

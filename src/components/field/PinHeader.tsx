@@ -1,6 +1,6 @@
 import { CENTRED } from "./text-baseline"
 import { GRID } from "@/schematic/grid"
-import { branchedNames, HEADER_FONT_CELLS, HEADER_PIN_GAP, headerNameAngle, headerNameFont, HEADER_SHROUD, validateHeader, type Header, type HeaderPin, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
+import { branchedNames, HEADER_FONT_CELLS, headerNameAngle, headerNameFont, headerPinGap, HEADER_SHROUD, validateHeader, type Header, type HeaderPin, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
 import { HeaderLegend, HeaderRangeLabel } from "./HeaderLegend"
 import { HEADER_TEXT_CELLS, headerLabelSize, headerTableSections, rangeLayout } from "./header-legend"
 import { Pin, type PinProps } from "./Pin"
@@ -58,7 +58,7 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
   const { rows, rowNames, positions, layout, rowPitch = 1 } = header
   const printed = placement === "Printed"
   const wall = header.shroud ? HEADER_SHROUD.side : 0
-  const gap = HEADER_PIN_GAP + wall
+  const gap = headerPinGap(header) + wall
   const name = printed ? "" : caption.trim()
   const horizontal = header.orientation === "Horizontal"
   const individual = layout === "individual"
@@ -85,6 +85,7 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
     const branches = rows[i].flatMap(pin => branchedNames(header, pin)?.reach ?? [])
     if (branches.length) return gap + Math.max(...branches, ...rows[i].map((_,j) => legend(i,j).length * MONO_ADVANCE_EM * headerNameFont(header, legend(i,j))))
     const labels = rows[i].flatMap((pin,j) => [legend(i,j), pin.secondaryLabel ?? ""])
+    if (header.parallelNames) return gap + Math.max(...labels.map(text => headerNameFont(header,text)))
     if (header.nameSize) return gap + Math.max(0, ...labels.map(text => (text.length * MONO_ADVANCE_EM + 0.15) * header.nameSize!))
     return gap + (labels.some(text => text.length >= 4) ? HEADER_TEXT_CELLS + 0.15 * font : longest(labels))
   }
@@ -197,7 +198,9 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
                   stroke={state.color} strokeWidth={WIRE_PX} vectorEffect="non-scaling-stroke" strokeLinecap="round" />)}
                 <Pin {...state} labelOnly={!contacts} hitArea={contacts && !onSelect} kind={pin.kind} x={x} y={y} grid={1} label={label} secondaryLabel={label ? pin.secondaryLabel : undefined}
                   labelSize={nameSize} selected={onSelect ? active : undefined}
-                  labelAt={{ offset: { x: dx, y: 0 }, anchor: before ? "end" : "start", angle: 0 }} />
+                  labelAt={header.parallelNames
+                    ? { offset: { x: dx + side * nameSize / 2, y: 0 }, anchor: "middle", angle: endAngle }
+                    : { offset: { x: dx, y: 0 }, anchor: before ? "end" : "start", angle: 0 }} />
                 {branch && <g data-branches="" pointerEvents="none" className="font-mono">
                   <path data-fork="" d={`M${x + dx + side * branch.fork.to} ${y - branch.fork.spread}L${x + dx + side * branch.fork.from} ${y - branch.fork.root}V${y + branch.fork.root}L${x + dx + side * branch.fork.to} ${y + branch.fork.spread}`}
                     fill="none" stroke="var(--muted-foreground)" strokeWidth={0.047} strokeLinejoin="round" strokeLinecap="round" />

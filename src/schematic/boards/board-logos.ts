@@ -1,7 +1,7 @@
-import { ESPRESSIF, FCC_SYMBOL, WI_FI } from "./radio-logos"
+import { ESPRESSIF, FCC_SYMBOL, WEMOS_D1, WI_FI } from "./radio-logos"
 import { Artwork } from "@/schematic/pcb-art"
 import { ST_LOGO_ASPECT, stLogo } from "@/schematic/st-logo"
-import { ADAFRUIT_MARK, CENTRE_POSITIVE, crossedBin, DFROBOT_GAS, DFROBOT_HEAD, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, JSN_MARK, NETDUINO, NUCLEO_LOGO, PARALLAX_MARK, PING_MARK, RCWL_MARK, REGISTERED, ST_CLOSED, ST_ROUNDED, TURN_ARROW, WAVE_CLOUD, wMark } from "./logo-shapes"
+import { ADAFRUIT_MARK, CENTRE_POSITIVE, crossedBin, DFROBOT_GAS, DFROBOT_HEAD, ESD_CUTS, ESD_PIECES, esdOutline, LEAD_FREE, leadFreeRoundel, JSN_MARK, NETDUINO, NUCLEO_LOGO, PARALLAX_MARK, PING_MARK, RCWL_MARK, REGISTERED, ST_CLOSED, ST_ROUNDED, TURN_ARROW, RESET_ARROW, USB_ARROW, FLASH_ARROW, WAVE_CLOUD, wMark } from "./logo-shapes"
 
 function vector(draw: (art: Artwork) => void) {
   const art = new Artwork({ originX: 0, originY: 0, cellsPerMm: 1 })
@@ -27,6 +27,7 @@ export const boardLogos = {
   espressif: { path: ESPRESSIF, height: 10 },
   fcc: { path: FCC_SYMBOL, height: 10 },
   wifi: { path: WI_FI, height: 10 },
+  wemosD1: { path: WEMOS_D1, height: 6 },
   st:{ path:st, height:100*ST_LOGO_ASPECT },
   stRounded:{ path:ST_ROUNDED, height:6.13 },
   stClosed:{ path:ST_CLOSED, height:5.57 },
@@ -34,6 +35,9 @@ export const boardLogos = {
   waveCloud:{ path:WAVE_CLOUD, height:4.69 },
   dfrobotHead:{ path:DFROBOT_HEAD, height:4.81 },
   dfrobotGas:{ path:DFROBOT_GAS, height:4.53 },
+  resetArrow: { path: RESET_ARROW, height: 2.19, directional: true },
+  usbArrow: { path: USB_ARROW, height: 1.78, directional: true },
+  flashArrow: { path: FLASH_ARROW, height: 2.6, directional: true },
   turnArrow:{ path:TURN_ARROW, height:2.76 },
   registered:{ path:REGISTERED, height:2.37 },
   netduino:{ path:NETDUINO, height:9.09 },

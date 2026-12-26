@@ -33,7 +33,7 @@ describe("PushButton", () => {
       [4.5, 4.5, 3.1, 3.1, 4, "round"],
       [6, 6, 3.6, 3.6, 4, "round"],
       [6, 3.5, 2.65, 1.5, 2, "rectangular"],
-      [4.5, 3, 2.1, .5, 2, "side"],
+      [4.5, 3.6, 2.1, 1.1, 2, "side"],
     ])
   })
 
@@ -153,8 +153,9 @@ it("keeps the offset print inside the rotated actuator and rejects an unregister
 })
 
 it("withdraws the side actuator 0.15 mm without moving the rear terminals", () => {
-  const button = buttonPackages["4.5 × 3, cap 2.1 × 0.5"]
+  const button = buttonPackages["4.5 × 3.6, cap 2.1 × 1.1"]
   const rest = buttonShapes(button, "full", false)
+  expect(rest[0].height).toBeCloseTo(2.1)
   expect(rest.filter(p => p.role === "lead")).toHaveLength(2)
   expect(rest.filter(p => p.role === "tab")).toHaveLength(2)
   const tip = (pressed: boolean) => {

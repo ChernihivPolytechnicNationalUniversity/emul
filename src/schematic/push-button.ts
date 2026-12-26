@@ -30,7 +30,7 @@ export const buttonPackages = {
   "4.5 × 4.5, cap Ø 3.1": tactile(4.5, 4.5, 4, 3.1),
   "6 × 6, cap Ø 3.6": tactile(6, 6, 4, 3.6),
   "6 × 3.5, cap 2.65 × 1.5": tactile(6, 3.5, 2, 2.65, 1.5, "rectangular"),
-  "4.5 × 3, cap 2.1 × 0.5": tactile(4.5, 3, 2, 2.1, .5, "side"),
+  "4.5 × 3.6, cap 2.1 × 1.1": tactile(4.5, 3.6, 2, 2.1, 1.1, "side"),
 }
 
 const padWidth = (part: PushButtonPackage) => Math.min(part.width, part.height) * .2

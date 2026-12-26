@@ -1,4 +1,4 @@
-import { branchedNames, fitHeaderCell, HEADER_FONT_CELLS, HEADER_LANE_CELLS, HEADER_PIN_GAP, HEADER_SHROUD, HEADER_TABLE_GAP, headerGrid, headerNameFont, orientHeader, orientPlacement, validateHeader, type Header, type HeaderPin, type HeaderRotation, type HeaderTable } from "@/schematic/pin-header"
+import { branchedNames, fitHeaderCell, HEADER_FONT_CELLS, HEADER_LANE_CELLS, HEADER_SHROUD, HEADER_TABLE_GAP, headerGrid, headerNameFont, headerPinGap, orientHeader, orientPlacement, validateHeader, type Header, type HeaderPin, type HeaderRotation, type HeaderTable } from "@/schematic/pin-header"
 import type { OrientedBox } from "@/schematic/oriented-box"
 import { PRINTED_ADVANCE_EM } from "@/schematic/printed-text"
 import type { ComponentDef } from "@/schematic/types"
@@ -204,7 +204,7 @@ export function assemblyHeader(source: ComponentDef, part: (HeaderPart | { kind:
   const header: Header | undefined = boardHeader(source,ref)
   if (!header) throw Error("Unknown header "+part.ref)
   const side = part.side ?? header.table?.side ?? header.labelSide ?? "Right"
-  return { ...header, ...part.nameSize && { nameSize: part.nameSize/MM_PER_CELL }, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
+  return { ...header, parallelNames: part.parallelNames, ...part.nameSize && { nameSize: part.nameSize/MM_PER_CELL }, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
 }
 
 export const seenTurn = ({ orientation }: Header, rotation: HeaderRotation, mirror: boolean) =>
@@ -224,7 +224,7 @@ export function headerNames(source: ComponentDef, part: HeaderPart & Location): 
   if (header.table || layout === "strips" || layout === "matrix") return []
   const last = rows.length-1
   const facing = layout === "individual" && last > 0 ? [[0,-1],[last,1]] : labelSide === "Left" ? [[0,-1]] : [[last,1]]
-  const start = .5+last*rowPitch/2+(shroud ? HEADER_SHROUD.side : 0)+HEADER_PIN_GAP
+  const start = .5+last*rowPitch/2+(shroud ? HEADER_SHROUD.side : 0)+headerPinGap(header)
   return facing.flatMap(([row,side]) => rows[row].flatMap((pin,j) => {
     const text = header.positions?.[j] ?? pin.label
     if (!text || unnamed?.includes(pin.id)) return []
@@ -232,9 +232,9 @@ export function headerNames(source: ComponentDef, part: HeaderPart & Location): 
     const centre = (j-(rows[row].length-1)/2)*MM_PER_CELL
     const name = (text: string, size: number, from: number, across: number): HeaderName => {
       const width = text.length*PRINTED_ADVANCE_EM*size
-      const out = side*((start+from)*MM_PER_CELL+width/2), along = centre+across*MM_PER_CELL
+      const out = side*((start+from)*MM_PER_CELL+(header.parallelNames ? size : width)/2), along = centre+across*MM_PER_CELL
       const at = orientation === "Horizontal" ? { x: part.x+along,y: part.y-out,angle: 270 } : { x: part.x+out,y: part.y+along,angle: 0 }
-      return { header: part.ref,pin: pin.id,text,size,box: { ...at,width,height: .75*size } }
+      return { header: part.ref,pin: pin.id,text,size,box: { ...at,angle: header.parallelNames ? orientation === "Horizontal" ? 0 : 270 : at.angle,width,height: .75*size } }
     }
     const branch = branchedNames(header,pin)
     return [name(text,size,0,0),...branch?.names.map(b => name(b.text,branch.font*MM_PER_CELL,b.start,b.across)) ?? []]

@@ -25,6 +25,7 @@ type Controls = {
   beside?: boolean
   numbered?: boolean
   sided?: boolean
+  sized?: boolean
   labels: Preset["labels"]
   stagger: boolean
   nameSize?: number
@@ -68,7 +69,8 @@ function HeaderDemo(props: Controls) {
     ...branchNames(source,""), table: undefined, rowPitch, labelSide, span: invalid ? undefined : span, captionOffset:props.captionOffset,
     rowNames: names, rowNamesAt, rowNamesAcross: source.rowNamesAcross && names?.every(n => n.length === 1),
     stagger: labels === "Inline" && props.stagger, shroud: undefined,
-    nameSize: labels === "Inline" && props.nameSize ? props.nameSize/MM_PER_CELL : undefined,
+    nameSize: props.nameSize && (labels === "Inline" || source.rows.length === 1 && tableFrame === "Open" && !props.depths?.trim())
+      ? props.nameSize/MM_PER_CELL : undefined,
   }
   let warning
   try {

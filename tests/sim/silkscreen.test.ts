@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest"
 import { PCB } from "@/components/field/PCB"
 import { boardProfiles } from "@/schematic/boards/pcb-examples"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
+import { boardLogos } from "@/schematic/boards/board-logos"
 import { boardBracket } from "@/schematic/board-print"
-import { contactPrint, printTier, printTransform } from "@/schematic/silkscreen"
+import { contactPrint, mirrorMarks, printTier, printTransform } from "@/schematic/silkscreen"
 import { unoGrounds, unoPrint } from "@/schematic/boards/uno-print"
 
 const ground = arduinoUno.pins.filter(p => p.connector === "POWER" && p.kind === "gnd")
@@ -14,6 +15,12 @@ const image = (pxPerMm: number) => renderToStaticMarkup(createElement(PCB, {
 }))
 
 describe("Silkscreen", () => {
+  it("turns an arrow over with its board and leaves a maker's mark readable", () => {
+    const flipped = (name: keyof typeof boardLogos) => mirrorMarks([{ role: "logo",x: 4,y: 6,angle: 30,...boardLogos[name] }],20)[0]
+    for (const arrow of ["resetArrow","usbArrow","flashArrow"] as const) expect.soft(flipped(arrow),arrow).toMatchObject({ x: 16,angle: -30,mirror: true })
+    expect.soft(flipped("espressif")).toMatchObject({ x: 16,angle: -30,mirror: false })
+  })
+
   it("shows a group bracket exactly when the names of its pins are shown", () => {
     const bracket = boardBracket({ x: 20,y: 20,angle: 90,scale: 1 },{ text: "ADC_IN",size: 1.35,length: 5.23,stroke: .15,arm: .3,gap: .2 })
     const drawn = (pxPerMm: number, contactLabels?: boolean) => renderToStaticMarkup(createElement(PCB,{
