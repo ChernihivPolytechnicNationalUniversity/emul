@@ -1,10 +1,14 @@
+import type { boardLogos } from "./boards/board-logos.ts"
 import { leadedTier, type Tier } from "./detail.ts"
 import { facingRows, type LeadRow } from "./lead-rows.ts"
+import { turnedBy } from "./oriented-box.ts"
 import { printLines, printScale, rotatedSize, type CasePrint } from "./part-label.ts"
 import { standardCase } from "./part-standard.ts"
 
 export const icLayouts = ["Two sides", "Four sides", "Leadless", "Leadless two sides", "Bumps", "DIP socket", "SOT-223", "DPAK"] as const
 export const icColors = ["Ink", "Silver", "Ivory"] as const
+export const icLogos = ["espressif"] as const satisfies readonly (keyof typeof boardLogos)[]
+export type IcPrint = CasePrint & { logo?: typeof icLogos[number] }
 
 export type IcPackageSpec = {
   layout: typeof icLayouts[number]
@@ -111,21 +115,52 @@ function clearOfIndex(part: IcPackageSpec, mirror: boolean, text: { width: numbe
     ? (along - reach) / (text.width / 2) : (across - reach) / (text.height / 2))
 }
 
-export function icPackagePrint(part: IcPackageSpec, mark: CasePrint, mirror = false) {
+function logoClearance(part: IcPackageSpec, mirror: boolean, angle: number, x: number, y: number, rows: { y: number; width: number; height: number }[]) {
+  const dot = icIndex(part)
+  if (!dot) return 1
+  const local = turnedBy(-angle)
+  const pin = local({ x: mirror ? -dot.x : dot.x, y: dot.y })
+  const centre = local({ x, y })
+  const limit = (at: number, offset: number, span: number) => {
+    const edge = span / 2 + Math.sign(at) * offset
+    return edge <= 0 ? 1 : Math.max(0, Math.abs(at) - dot.r * 1.6) / edge
+  }
+  return Math.min(1, ...rows.map(row => Math.max(limit(pin.x, centre.x, row.width), limit(pin.y, centre.y + row.y, row.height))))
+}
+
+export function icPackagePrint(part: IcPackageSpec, mark: IcPrint, mirror = false) {
   const lines = printLines(mark)
   const { angle = 0, scale = printScale } = mark
   if (!lines.length) return null
   const dip = part.layout === "DIP socket"
   const tab = tabbed(part.layout)
-  const span = part.width * (dip ? .57 : tab ? .65 : .62)
-  const depth = part.height * (dip ? .64 : tab ? .4 : .6)
-  const box = rotatedSize(Math.max(...lines.map(t => t.length * .64)), lines.length === 2 ? 2.14 : 1, angle)
+  const leadlessLogo = mark.logo && part.layout === "Leadless"
+  const span = part.width * (dip ? .57 : tab ? .65 : leadlessLogo ? .8 : .62)
+  const depth = part.height * (dip ? .64 : tab ? .4 : leadlessLogo ? .8 : .6)
+  const logoSide = mark.logo ? 3.28 : 0
+  const linePitch = mark.logo ? .86 : 1.14
+  const textHeight = .75 + (lines.length - 1) * linePitch
+  const printHeight = mark.logo ? logoSide + .18 + textHeight : lines.length === 2 ? 2.14 : 1
+  const box = rotatedSize(Math.max(logoSide, ...lines.map(t => t.length * .64)), printHeight, angle)
   const fitted = Math.min(dip ? 1.32 : part.height * .55, span / box.width, depth / box.height) * scale / 100
   const place = (size: number) => ({
     x: (span - box.width * size) * (mark.x ?? 0) / 200, y: (depth - box.height * size) * (mark.y ?? 0) / 200,
   })
+  if (mark.logo) {
+    const { x, y } = place(fitted)
+    const logoY = (logoSide - printHeight) / 2
+    const lineY = lines.map((_, i) => (printHeight - .75) / 2 - (lines.length - 1 - i) * linePitch)
+    const shrink = logoClearance(part, mirror, angle, x, y, [
+      { y: logoY * fitted, width: logoSide * fitted, height: logoSide * fitted },
+      ...lines.map((line, i) => ({ y: lineY[i] * fitted, width: line.length * .6 * fitted, height: .75 * fitted })),
+    ])
+    const size = fitted * shrink
+    const logo = { name: mark.logo, y: logoY * size, height: logoSide * size }
+    return { lines, size, width: box.width * size, height: box.height * size, x: x * shrink, y: y * shrink, angle, logo, lineY: lineY.map(y => y * size) }
+  }
   const ink = { width: Math.max(...lines.map(t => t.length * .6)) * fitted, height: (lines.length === 2 ? 1.89 : .75) * fitted }
   const size = fitted * clearOfIndex(part, mirror, { ...ink, ...place(fitted), angle })
   const width = box.width * size, height = box.height * size
-  return { lines, size, width, height, ...place(size), angle }
+  const lineY = lines.map((_, i) => (i - (lines.length - 1) / 2) * size * linePitch)
+  return { lines, size, width, height, ...place(size), angle, lineY }
 }

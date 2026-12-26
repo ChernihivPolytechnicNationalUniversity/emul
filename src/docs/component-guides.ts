@@ -244,7 +244,7 @@ export const guides: Record<string, Guide> = {
     },
     controls: {
       Package: ["Package", "Layout", "Width (mm)", "Height (mm)", "Pins", "Angle (°)", "Mirror", "Case colour"],
-      Print: ["Show print", "First line", "Second line", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
+      Print: ["Show print", "First line", "Second line", "Logo", "Print X (%)", "Print Y (%)", "Print scale (%)", "Print angle (°)"],
       Label: label, View: view,
     },
   },

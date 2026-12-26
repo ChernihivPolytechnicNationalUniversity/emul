@@ -192,3 +192,13 @@ it("accepts either IC marking axis and rejects arbitrary turns",() => {
   const resistor = nucleo.parts.find(p => p.kind === "ChipResistor")!
   expect(() => read(resistor.ref,90)).toThrow()
 })
+
+it("accepts a known maker's mark on an IC alone",() => {
+  const nucleo = layouts["nucleo-f429zi"]
+  const read = (ref: string, logo: string) => readBoard({
+    ...nucleo,parts: nucleo.parts.map(p => p.ref === ref ? { ...p,print: { first: "STM32",logo } } : p),
+  })
+  expect(() => read(nucleo.main,"espressif")).not.toThrow()
+  expect(() => read(nucleo.main,"unknown")).toThrow()
+  expect(() => read(nucleo.parts.find(p => p.kind === "ChipResistor")!.ref,"espressif")).toThrow()
+})

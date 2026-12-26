@@ -65,6 +65,7 @@ const printing = (text: string): BoardLayout => ({ ...uno,print: [{ kind: "Board
 const broken: [StandardRule,string,BoardLayout][] = [
   ["overlap","a capacitor on top of the reset button",change("C1",{ x: 6.35,y: 3.94 })],
   ["pin side","a table between the top row and the board edge",change("IOH",{ side: "Right" })],
+  ["pin name size","a header with names of two sizes",uno],
   ["overlap","a part under a reserved area",change("C1",{ x: 19.05,y: 23.95 })],
   ["overlap","a crystal under the rim of a round can",crystalAt(16.4,12)],
   ["overlap","two cans that touch",{ ...sonar,parts: sonar.parts.map(p => p.ref === "R" ? { ...p,x: 25 } : p) }],
@@ -171,7 +172,7 @@ it("reports a vertical text that reads against the names beside it on a turned b
 
 it("every rule has a failing example", () => {
   const rules: Record<StandardRule,true> = { overlap: true,edge: true,hole: true,angle: true,designator: true,case: true,housing: true,leads: true,
-    marking: true,"text height": true,"covered text": true,"text edge": true,"covered print": true,"print edge": true,"print gap": true,"print stub": true,"bracket ends": true,"far caption": true,"covered name": true,"pin side": true,"port edge": true,"under module": true,separator: true,"filled text": true,"reading direction": true }
+    marking: true,"text height": true,"covered text": true,"text edge": true,"covered print": true,"print edge": true,"print gap": true,"print stub": true,"bracket ends": true,"far caption": true,"covered name": true,"pin side": true,"pin name size": true,"port edge": true,"under module": true,separator: true,"filled text": true,"reading direction": true }
   expect(new Set([...broken.map(([rule]) => rule),...onTurnedBoards])).toEqual(new Set(Object.keys(rules)))
 })
 

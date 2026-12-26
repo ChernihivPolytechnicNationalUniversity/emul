@@ -72,6 +72,8 @@ const operations: { [K in Kind]: Presses<K> | null } = {
   PushButton: springs,
   MembraneKey: springs,
   PinHeader: null,
+  PrintedAntenna: null,
+  RadioModule: null,
   TemporaryRibbon: null,
   Pin: null,
   IcPackage: null,

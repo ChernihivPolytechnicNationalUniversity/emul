@@ -87,6 +87,16 @@ describe("components mounted on a module", () => {
     expect(boardFaults({ ...layout,parts },source).filter(f => f.rule === "overlap")).toHaveLength(1)
   })
 
+  it("lets the bare antenna end reach past the edge, never the soldered part, on every side", () => {
+    const edges = (part: Placement) => boardFaults({ ...layout,parts: [part] },source).filter(f => f.rule === "edge")
+    for (const past of [.6,3]) for (const [angle,x,y] of [[0,25,12-past],[90,38+past,25],[180,25,38+past],[270,12-past,25]]) {
+      const at = { ...radio,x,y,angle }
+      expect.soft(edges(at),`${angle}° antenna out ${past}`).toEqual([])
+      expect.soft(edges({ ...at,angle: (angle+180)%360 }),`${angle}° lands out ${past}`).toHaveLength(1)
+    }
+    expect(edges({ ...radio,angle: 0,y: 2 })).toHaveLength(1)
+  })
+
   it("paints the actual SmdLed above its module regardless of input order", () => {
     const svg = renderToStaticMarkup(createElement(BoardFace,{ layout,source,rotation: 0,px: 12,focus: false,states: {} }))
     expect(svg).toContain("data-radio-module")

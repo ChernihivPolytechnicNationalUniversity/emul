@@ -5,7 +5,7 @@ import type { ZeroMark } from "@/schematic/fixed-link"
 import { displayPanels, type DisplayPanelName } from "@/schematic/display-panel"
 import { ffcBoxes, ffcSize } from "@/schematic/ffc-tail"
 import type { ChannelRow } from "@/schematic/instrument-case"
-import { icPackageSize, type IcPackageSpec } from "@/schematic/ic-package"
+import { icLogos, icPackageSize, type IcPackageSpec, type IcPrint } from "@/schematic/ic-package"
 import { jumperPatterns, postLegends, type JumperPattern } from "@/schematic/jumper"
 import { hasDirection, isMounted, mountedSize, type MountedName, type CrystalForm, type InductorCore, type MountedColor } from "@/schematic/mounted-part"
 import { headerPlacements, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
@@ -42,7 +42,7 @@ export type Placement = Location & { angle?: number } & (
   | { kind: "Pin"; bind: string; labelSide?: "Left" | "Right" }
   | { kind: "RadioModule"; model: RadioModel }
   | { kind: "PrintedAntenna"; trace: AntennaTrace }
-  | { kind: "IcPackage" } & IcPackageSpec & { print?: CasePrint } & Labelled & Mirrored
+  | { kind: "IcPackage" } & IcPackageSpec & { print?: IcPrint } & Labelled & Mirrored
   | Mounted & Printed & Labelled & Mirrored
   | { kind: "PushButton"; package: keyof typeof buttonPackages; capColor?: ButtonColor } & Bound & Printed & Labelled
   | { kind: "Joystick" }
@@ -186,7 +186,8 @@ function checkPart(part: Placement, models: readonly string[]) {
     const fields = kind.startsWith("ZeroOhm") ? ["scale"] : ["first","second","scale","x","y"]
     if (part.kind === "IcPackage") {
       if (part.print?.angle !== undefined && ![0,90].includes(part.print.angle)) fail()
-      fields.push("angle")
+      if (part.print?.logo !== undefined && !icLogos.includes(part.print.logo)) fail()
+      fields.push("angle","logo")
     }
     checkPrint(part.print!,fields)
   }

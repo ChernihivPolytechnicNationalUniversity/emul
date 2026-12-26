@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { IcPackage } from "@/components/field/IcPackage"
-import { icBanks, icBumps, icIndex, icLayouts, icPackageExamples, icPackagePitch, icPackageTier, icPackageSize, icPackagePrint, type IcPackageSpec } from "@/schematic/ic-package"
+import { icBanks, icBumps, icIndex, icLayouts, icPackageExamples, icPackagePitch, icPackageTier, icPackageSize, icPackagePrint, type IcPackageSpec, type IcPrint } from "@/schematic/ic-package"
 import { rowSpan } from "@/schematic/lead-rows"
 
 const reference = [
@@ -22,6 +22,49 @@ const draw = (part: IcPackageSpec, tier: "full" | "simple" | "silhouette") => re
   print: { first: "A<", second: "B&", scale: 100, angle: -135 },
   label: { text: "U1", side: "right", gap: .45, offset: 0, size: 1.1, angle: 0 },
 }))
+
+const esp: IcPackageSpec = { layout: "Leadless", width: 5, height: 5, pins: 32 }
+const espPrint: IcPrint = { first: "ESP8266EX", second: "442017", logo: "espressif", angle: 0 }
+const drawEsp = (print: IcPrint, tier: "full" | "simple" | "silhouette" = "full", mirror = false) =>
+  renderToStaticMarkup(createElement(IcPackage, { part: esp, tier, name: "U4", angle: 45, mirror, print }))
+
+describe("the maker's mark on a case", () => {
+  it("has the size and place measured on the D1 mini photograph", () => {
+    const print = icPackagePrint(esp, { ...espPrint, scale: 100 })!
+    expect.soft(Math.abs(print.logo!.height - 2.2), "mark height in mm").toBeLessThan(.15)
+    expect.soft(Math.abs(print.lineY[0] - print.logo!.y - 1.375), "mark to part number").toBeLessThan(.15)
+    expect.soft(Math.abs(print.lineY[1] - print.lineY[0] - .582), "line pitch").toBeLessThan(.05)
+    expect.soft(Math.abs(.6 * 9 * print.size - 3.836), "part number width").toBeLessThan(.15)
+  })
+
+  it("stays above the lines, off the pin 1 dot and inside the case at every angle, mirrored or not", () => {
+    const dot = icIndex(esp)!
+    for (const mirror of [false, true]) for (const [x, y] of [[0, 0], [100, 100], [-100, -100]]) for (let angle = -180; angle < 180; angle += 15) {
+      const at = `${angle}° ${mirror} ${x} ${y}`
+      const print = icPackagePrint(esp, { ...espPrint, angle, x, y }, mirror)!
+      const { height, y: logoY } = print.logo!
+      expect.soft(logoY + height / 2, at).toBeLessThan(print.lineY[0] - .37 * print.size)
+      const turn = angle * Math.PI / 180, dx = (mirror ? -dot.x : dot.x) - print.x, dy = dot.y - print.y
+      const along = dx * Math.cos(turn) + dy * Math.sin(turn), across = dy * Math.cos(turn) - dx * Math.sin(turn)
+      expect.soft(Math.max(Math.abs(along), Math.abs(across - logoY)) - height / 2, at).toBeGreaterThanOrEqual(dot.r - 1e-6)
+      expect.soft(Math.abs(print.x) + print.width / 2, at).toBeLessThanOrEqual(esp.width / 2)
+      expect.soft(Math.abs(print.y) + print.height / 2, at).toBeLessThanOrEqual(esp.height / 2)
+    }
+  })
+
+  it("shows and hides with the lines, in their colour, and is never mirrored", () => {
+    for (const mirror of [false, true]) {
+      const svg = drawEsp(espPrint, "full", mirror)
+      const stamp = svg.slice(svg.indexOf('data-feature="print-logo"') - 200)
+      expect.soft(svg.match(/data-feature="print-logo"/g)).toHaveLength(1)
+      expect.soft(svg.match(/data-feature="print"/g)).toHaveLength(2)
+      expect.soft(stamp).toMatch(/data-feature="print-logo"[^>]*fill="var\(--background\)"/)
+      expect.soft(stamp).not.toContain("scale(-")
+    }
+    for (const tier of ["simple", "silhouette"] as const) expect.soft(drawEsp(espPrint, tier)).not.toContain("print")
+    expect.soft(drawEsp({ ...espPrint, logo: undefined })).not.toContain("print-logo")
+  })
+})
 
 describe("physical packages in the eight-board inventory", () => {
   it("has one example of every layout", () => {
