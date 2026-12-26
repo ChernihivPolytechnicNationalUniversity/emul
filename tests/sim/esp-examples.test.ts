@@ -4,9 +4,12 @@ import { describe, expect, it } from "vitest"
 import { ESP8266EX, ESP8266EX_1MB } from "@/mcu/esp8266/chip"
 import { flashImageOf } from "@/mcu/esp8266/image"
 import { esp8266Examples } from "@/schematic/examples/esp8266"
+import { nodemcuWebLamp } from "@/schematic/examples/nodemcu-web-lamp"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
+import { inspectorAfterBoot } from "../lib/esp8266"
+import { FIRMWARE } from "../lib/firmware"
 
 function run(id: string) {
   const example = esp8266Examples.find((e) => e.id === id)!
@@ -41,6 +44,11 @@ it("OTA writes the selected flash profile to both ELF headers and preserves a su
 })
 
 describe("the ESP8266 examples run as their descriptions say", () => {
+  it.each([nodemcuWebLamp, ...esp8266Examples])("$id has no inspector warnings after five seconds", ({ id, projects }) => {
+    const elf = readFileSync(path.join(FIRMWARE, "prebuilt", `${id}.${projects![0].ref}.elf`))
+    expect(inspectorAfterBoot(elf, id === "esp-clock" ? ESP8266EX_1MB : ESP8266EX)).toEqual([])
+  })
+
   it("the distance meter reads its sensor's metre without hurting D5", () => {
     const b = run("esp-distance")
     b.until(2)

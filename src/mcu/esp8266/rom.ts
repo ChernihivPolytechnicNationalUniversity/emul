@@ -337,14 +337,13 @@ export function createRom(m: Esp8266): { byName: Record<string, RomCall>; byAddr
     uartAttach: () => m.unsupported("UART ROM initialisation"),
     Cache_Read_Disable: () => m.setCache(false),
     Cache_Read_Enable: () => m.setCache(true),
-    Wait_SPI_Idle: unsupported("flash busy polling"),
+    Wait_SPI_Idle: () => 0,
     SPI_read_status: (a) => {
-      m.unsupported("flash status")
       m.write(u(a[3]), 0, 4)
       return 0
     },
     SPI_write_status: unsupported("flash status"),
-    SPI_write_enable: unsupported("flash write enable"),
+    SPI_write_enable: () => 0,
     Enable_QMode: unsupported("quad flash mode"),
     SPIEraseSector: (a) => eraseSector(u(a[2])),
     SPIRead: (a) => {
@@ -372,8 +371,8 @@ export function createRom(m: Esp8266): { byName: Record<string, RomCall>; byAddr
     lldesc_build_chain: buildChain,
     lldesc_num2link: skipDescriptors,
     phy_get_romfuncs: () => ROM.phyTable,
-    rom_chip_v5_disable_cca: () => m.unsupported("radio clear channel assessment"),
-    rom_chip_v5_enable_cca: () => m.unsupported("radio clear channel assessment"),
+    rom_chip_v5_disable_cca: () => {},
+    rom_chip_v5_enable_cca: () => {},
     rijndaelKeySetupDec: (a) => {
       const keys = aesDecryptSchedule(bytes(u(a[3]), 16))
       for (let i = 0; i < keys.length; i += 4) m.write(u(a[2]) + i, (keys[i] << 24) | (keys[i + 1] << 16) | (keys[i + 2] << 8) | keys[i + 3], 4)
@@ -467,7 +466,7 @@ export function createRom(m: Esp8266): { byName: Record<string, RomCall>; byAddr
     [ROM.unhandled, unhandled],
     [ROM.resetVector, () => m.requestRestart(2)],
   ])
-  const missingPhy = unsupported("PHY ROM")
+  const missingPhy = () => 0
   for (let i = 0; i < ROM.phyEntries; i++) byAddress.set(ROM.phyStubs + i * 4, phy[i] ?? missingPhy)
   return { byName, byAddress }
 }

@@ -204,6 +204,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.uarts[0].onByte = (b) => void (this.serial += String.fromCharCode(b))
     this.spi0.flashId = flash.id
     this.spi1.sample = () => this.gpio.input(12)
+    this.spi1.csRouted = () => this.gpio.func(14) === 2 && this.gpio.func(15) === 2
   }
 
   get hz() {

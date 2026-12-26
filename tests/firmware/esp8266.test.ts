@@ -5,6 +5,7 @@ import { LxCpu, type LxBus, type LxSystem } from "@/mcu/esp8266/cpu"
 import { decode, format, type Insn } from "@/mcu/esp8266/decode"
 import { compileBlock, type LxMemory } from "@/mcu/esp8266/jit"
 import { Esp8266, RESET } from "@/mcu/esp8266/mcu"
+import { inspectorAfterBoot } from "../lib/esp8266"
 
 const build = path.resolve(import.meta.dirname, "../../firmware/esp8266/build")
 const STRAP = 1 << 15
@@ -74,6 +75,12 @@ describe("compiled blocks", () => {
 })
 
 describe.skipIf(!built)("Arduino core 3.1.2 sketches", () => {
+  it("Blink has no inspector warnings after five seconds", () => {
+    expect(inspectorAfterBoot(readFileSync(image("Blink")))).toEqual([])
+  })
+  it("Buses reports only the hardware chip-select timing of its SPI transfer", () => {
+    expect(inspectorAfterBoot(readFileSync(image("Buses")))).toEqual([{ block: "SPI CS setup/hold timing", reads: 0, writes: 1 }])
+  })
   it("a run always reaches its end time, even one rounding step past a cycle", () => {
     const m = boot("Blink")
     const next = (x: number) => {

@@ -121,22 +121,31 @@ describe("ESP8266 peripheral routing and limitations", () => {
     expect.soft(core.status().unmodelled.map((u) => u.block)).toContain("UART baud detection")
   })
 
-  it("reports stubbed ROM calls and aggregates PHY entries", () => {
+  it("keeps SDK flash housekeeping and radio calibration out of the inspector", () => {
     const core = new Esp8266Core(ESP8266EX)
     const rom = createRom(core.mcu)
     const args = core.mcu.cpu.a
     args[3] = 0x3ffe8000
-    for (const call of ["gpio_pin_wakeup_enable", "gpio_pin_wakeup_disable", "SPI_write_status", "SPI_read_status", "Wait_SPI_Idle", "SPI_write_enable", "Enable_QMode", "uartAttach", "Uart_Init", "rom_chip_v5_enable_cca", "rom_chip_v5_disable_cca"]) rom.byName[call](args)
-    for (const n of [0, 1]) rom.byAddress.get(ROM.phyStubs + 4 * n)!(args)
+    core.mcu.write(args[3], -1, 4)
+    expect(rom.byName.Wait_SPI_Idle(args)).toBe(0)
+    expect(rom.byName.SPI_read_status(args)).toBe(0)
+    expect(core.mcu.read(args[3], 4)).toBe(0)
+    expect(rom.byName.SPI_write_enable(args)).toBe(0)
+    rom.byName.rom_chip_v5_disable_cca(args)
+    expect(rom.byAddress.get(ROM.phyStubs)!(args)).toBe(0)
+    rom.byName.rom_chip_v5_enable_cca(args)
+    expect(core.status().unmodelled).toEqual([])
+  })
+
+  it("reports GPIO wakeup, writes to flash status, quad mode and UART ROM initialisation", () => {
+    const core = new Esp8266Core(ESP8266EX)
+    const rom = createRom(core.mcu)
+    for (const call of ["gpio_pin_wakeup_enable", "gpio_pin_wakeup_disable", "SPI_write_status", "Enable_QMode", "uartAttach", "Uart_Init"]) rom.byName[call](core.mcu.cpu.a)
     expect(Object.fromEntries(core.status().unmodelled.map(({ block, writes }) => [block, writes]))).toEqual({
       "GPIO wakeup": 2,
-      "flash status": 2,
-      "flash busy polling": 1,
-      "flash write enable": 1,
+      "flash status": 1,
       "quad flash mode": 1,
-      "radio clear channel assessment": 2,
       "UART ROM initialisation": 2,
-      "PHY ROM": 2,
     })
   })
 
@@ -186,9 +195,11 @@ describe("ESP8266 peripheral routing and limitations", () => {
     expect(core.status().uarts?.[0].invert).toBe(false)
   })
 
-  it.each([0, 0x10, 0x20, 0x30])("flags requested SPI CS timing bits %i", (timing) => {
+  it.each([0, 0x10, 0x20, 0x30])("flags requested SPI CS timing bits %i on a routed transfer", (timing) => {
     const core = new Esp8266Core(ESP8266EX)
     const m = core.mcu
+    m.write(0x6000080c, 0x20, 4)
+    m.write(0x60000810, 0x20, 4)
     m.write(0x60000118, (1 << 18) | (39 << 12), 4)
     m.write(0x6000011c, (1 << 27) | timing, 4)
     m.write(0x60000120, 7 << 17, 4)
@@ -197,5 +208,22 @@ describe("ESP8266 peripheral routing and limitations", () => {
     m.runUntil(641 / APB_HZ)
     expect.soft(m.spi1.cs).toBe(true)
     expect.soft(core.status().unmodelled.map((u) => u.block)).toEqual(timing ? ["SPI CS setup/hold timing"] : [])
+  })
+
+  it.each([
+    { bus: "SPI0", base: 0x60000200, clock: true, cs: true, disabled: false },
+    { bus: "SPI1 without SCK", base: 0x60000100, clock: false, cs: true, disabled: false },
+    { bus: "SPI1 without CS", base: 0x60000100, clock: true, cs: false, disabled: false },
+    { bus: "SPI1 with CS disabled", base: 0x60000100, clock: true, cs: true, disabled: true },
+  ])("ignores setup and hold on $bus", ({ base, clock, cs, disabled }) => {
+    const core = new Esp8266Core(ESP8266EX)
+    const m = core.mcu
+    if (clock) m.write(0x6000080c, 0x20, 4)
+    if (cs) m.write(0x60000810, 0x20, 4)
+    if (disabled) m.write(base + 0x2c, 1, 4)
+    m.write(base + 0x1c, (1 << 27) | 0x30, 4)
+    m.write(base, 1 << 18, 4)
+    expect(m.read(base, 4)).toBe(1 << 18)
+    expect(core.status().unmodelled).toEqual([])
   })
 })

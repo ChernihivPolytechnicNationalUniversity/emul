@@ -12,6 +12,7 @@ import { template } from "@/project/template"
 import { getDef } from "@/schematic/registry"
 import { Esp8266Core } from "@/sim/esp8266-core"
 import { buildEsp8266 } from "../../backend/worker/src/esp8266"
+import { inspectorAfterBoot } from "../lib/esp8266"
 
 const ready = existsSync(path.join(process.env.ESP8266_ROOT ?? "/opt/esp8266", "built", "libraries.json"))
 const closing: (() => void)[] = []
@@ -34,6 +35,24 @@ describe("ESP8266 projects", () => {
 })
 
 describe.skipIf(!ready)("ESP8266 build service", () => {
+  it("an empty sketch has no inspector warnings after five seconds", async () => {
+    const out = await buildEsp8266(sketch("void setup() {}\nvoid loop() {}\n"))
+    expect(out.error, out.log).toBeUndefined()
+    expect(inspectorAfterBoot(out.elf!)).toEqual([])
+  })
+
+  it("reports the sketch's explicit baud detection and inverted TX", async () => {
+    const out = await buildEsp8266(sketch(`void setup() {
+  Serial.detectBaudrate(100);
+  Serial.begin(115200, SERIAL_8N1, SERIAL_FULL, 1, true);
+  Serial.println("inverted");
+}
+void loop() { delay(100); }
+`))
+    expect(out.error, out.log).toBeUndefined()
+    expect(inspectorAfterBoot(out.elf!).map((u) => u.block).sort()).toEqual(["UART baud detection", "UART0 inverted TX at the terminal"])
+  })
+
   it.each([
     { board: "nodemcu-devkit", chip: ESP8266EX, led: 2 },
     { board: "esp-01", chip: ESP8266EX_1MB, led: 1 },
