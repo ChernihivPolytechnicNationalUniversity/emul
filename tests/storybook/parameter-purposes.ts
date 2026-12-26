@@ -86,7 +86,7 @@ export const reasons: Reasons = {
     shapes: "drawn in the shape editor",
     mirror: "both ends are alike, a whole board may still be mirrored",
     "Pin.labelSize": given, "TemporaryRibbon.pins": given, "Transformer.pins": "every drawn transformer has sixteen leads",
-    "UsbConnector.tier": given, "DcConnector.tier": given,
+    "UsbConnector.tier": given, "DcConnector.tier": given, "PrintedAntenna.tier": given,
     "AddressableLed.index": given, "AddressableLed.feed": given,
     "AddressableLed.rgb": "set by the red, green and blue sliders",
     "DisplayPanel.glass": "set by the package",

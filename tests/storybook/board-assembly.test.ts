@@ -324,8 +324,11 @@ for (const theme of ["light","dark"]) it("board controls never paint a scaled br
   }
 })
 
+const CHROME_SNAPS_A_TAP_TO_A_BUTTON_WITHIN_PX = 16
+const aroundFinger = [0,5,CHROME_SNAPS_A_TAP_TO_A_BUTTON_WITHIN_PX].flatMap(r => [[r,0],[-r,0],[0,r],[0,-r],[r,r],[r,-r],[-r,r],[-r,-r]])
+
 async function bareSpot(root: Locator) {
-  return root.locator("[data-perimeter]").first().evaluate(node => {
+  return root.locator("[data-perimeter]").first().evaluate((node,aroundFinger) => {
     const plate = node as SVGPathElement
     const hit = plate.closest("[data-def]")!.querySelector("[data-hit]")!
     const { left,top,width,height } = plate.getBoundingClientRect()
@@ -333,10 +336,10 @@ async function bareSpot(root: Locator) {
     for (let row=3; row<57; row++) for (let column=3; column<57; column++) {
       const x = Math.round(left+width*column/60), y = Math.round(top+height*row/60)
       if (!plate.isPointInFill(new DOMPoint(x,y).matrixTransform(inverse))) continue
-      if ([[0,0],[0,5],[0,-5],[5,0],[-5,0]].every(([dx,dy]) => document.elementFromPoint(x+dx,y+dy) === hit)) return { x,y }
+      if (aroundFinger.every(([dx,dy]) => document.elementFromPoint(x+dx,y+dy) === hit)) return { x,y }
     }
     throw Error("No bare board to press")
-  })
+  },aroundFinger)
 }
 
 for (const [slug,id] of Object.entries(stories)) {
