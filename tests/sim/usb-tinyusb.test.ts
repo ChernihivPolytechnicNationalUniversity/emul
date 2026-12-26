@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * USB OTG FS under TinyUSB 0.21.0's DWC2 driver instead of ST's PCD: firmware/stm32/tinyusb-cdc-hid,
  * a composite CDC port + HID keyboard on a Black Pill F411 (`pnpm firmware-stm32`). TinyUSB sizes

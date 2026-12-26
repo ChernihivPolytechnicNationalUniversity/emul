@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * A DS18B20 on the bench with real firmware, end to end through the loop, the wiring and the
  * analog solver:

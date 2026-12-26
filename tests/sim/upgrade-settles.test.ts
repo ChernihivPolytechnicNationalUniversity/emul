@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { openedFile, parseProject, projectFile, schematicText } from "@/project/project-store"
 import { VERSION_5_PARTS } from "@/schematic/former-boards"

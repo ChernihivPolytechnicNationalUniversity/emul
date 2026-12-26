@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /** MQ sensors on breakout boards: the heater behind its resistor, the load, and the comparator that only pulls down. */
 import { describe, expect, it } from "vitest"
 import { boardLayoutOf } from "@/schematic/boards/board-def"

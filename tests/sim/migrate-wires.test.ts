@@ -66,7 +66,7 @@ describe("every example, case and saved file keeps its circuit through the freez
     expect.soft(netlistShape(buildNetlist(doc)), `${example.id}: the solver's elements on the same nets`).toEqual(netlistShape(buildNetlist(legacyCircuit(legacy)), hubs))
   })
 
-  it("the power supply, the system exam, the bridge and the op-amp amplifier simulate to the same readings, reading by reading", () => {
+  it("the power supply, the system exam, the bridge and the op-amp amplifier simulate to the same readings, reading by reading", { tags: ["slow"] }, () => {
     for (const id of ["power-supply", "system-exam", "bridge", "opamp-amplifier"]) {
       const built = examples.find((e) => e.id === id)!.build(GRID)
       const run = (input: Parameters<SimLoop["setDoc"]>[0]) => {
@@ -91,7 +91,7 @@ describe("every example, case and saved file keeps its circuit through the freez
     }
   })
 
-  it("only the documents with a wire laid again say so, each naming that wire, and keep their circuits; phase 0's register of five is gone now that every document agrees (design.md §10 item 4)", async () => {
+  it("only the documents with a wire laid again say so, each naming that wire, and keep their circuits; phase 0's register of five is gone now that every document agrees (design.md §10 item 4)", { tags: ["slow"] }, async () => {
     const relaid: string[] = []
     for (const e of examples) {
       const { notes } = wiresAsSegments(legacyOf(e.build(GRID)))

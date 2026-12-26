@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * A NUCLEO-F429ZI on the bench running firmware/stm32/usb-cdc-nucleo (CubeMX CDC on OTG FS with
  * VBUS sensing on PA9, and the ST-LINK's VCP on USART3, `pnpm firmware-stm32`). Two USB cables,

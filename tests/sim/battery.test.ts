@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * Battery chemistry on the bench: an alkaline pair's terminal voltage and its time left at a
  * light and at a heavy load (Peukert), a lead-acid block, a coin cell sagging under a load it

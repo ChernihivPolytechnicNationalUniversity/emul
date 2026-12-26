@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * A Black Pill on the bench running firmware/stm32/tinyusb-cdc-hid (TinyUSB CDC + keyboard,
  * `pnpm firmware-stm32`): the PC holds a COM port and a keyboard from the one cable. The keyboard's

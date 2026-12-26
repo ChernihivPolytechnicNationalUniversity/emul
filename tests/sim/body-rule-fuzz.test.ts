@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { checked } from "@/schematic/checker"
 import { bodiesOf } from "@/schematic/body-crossing"

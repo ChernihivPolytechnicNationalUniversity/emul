@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The "Nucleo servo SG90" example co-simulated: unmodified HAL firmware drives TIM1 CH1 on D6
  * at 50 Hz, the SG90 model measures each pulse at its edges' own times and turns the horn at

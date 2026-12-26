@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * Where a core runs when cores may run in workers (the browser's arrangement). A core with
  * nothing on its nets to answer its edges runs in its worker, pipelined a step ahead. One that

@@ -412,7 +412,7 @@ describe("LPTIM1 firmware on the Open746I-C strips", () => {
     ["LSI", 1, 32000, 0, 127, 31],
     ["HSI", 2, 16e6, 5, 499, 124],
     ["LSE", 3, 32768, 0, 127, 31],
-  ] as const)("outputs PWM on PD13 and PG13 from %s with the configured frequency and duty", async (_, source, hz, presc, arr, cmp) => {
+  ] as const)("outputs PWM on PD13 and PG13 from %s with the configured frequency and duty", { tags: ["slow"] }, async (_, source, hz, presc, arr, cmp) => {
     const bench = await boardBench()
     await bench.command(1, { source, cfgr: presc << 9, arr, cmp, start: 4 }, source === 3 ? 2.1 : 0.02)
     const after = bench.store.end
@@ -471,7 +471,7 @@ describe("LPTIM1 firmware on the Open746I-C strips", () => {
     bench.loop.setRunning(false)
   })
 
-  it.each([1, 3])("runs from low-speed clock selection %i during Stop and wakes firmware through EXTI line 23 and its compare interrupt", async (source) => {
+  it.each([1, 3])("runs from low-speed clock selection %i during Stop and wakes firmware through EXTI line 23 and its compare interrupt", { tags: ["slow"] }, async (source) => {
     const bench = await boardBench()
     const hz = source === 1 ? 32000 : 32768
     await bench.command(1, { source, cfgr: 0, arr: hz - 1, cmp: hz / 2 - 1, start: 2, ier: FLAG.CMPM }, source === 3 ? 2.1 : 0.01)

@@ -203,7 +203,7 @@ describe("backup SRAM on the Open746I-C with a CR2032 on VBAT, through two power
   const wakeup = { [partKey(u.id, "WAKEUP")]: { pressed: true } }
   const led1 = (s: Snapshot) => s.parts[partKey(u.id, "LED1")]?.on ?? false
 
-  it("boots with WAKEUP held, which turns the backup regulator on, and finds nothing kept", () => {
+  it("boots with WAKEUP held, which turns the backup regulator on, and finds nothing kept", { tags: ["slow"] }, () => {
     loop.setDoc(doc)
     loop.setParts({ ...battery, ...wakeup })
     loop.setRunning(true)
@@ -213,7 +213,7 @@ describe("backup SRAM on the Open746I-C with a CR2032 on VBAT, through two power
     expect.soft(led1(s), "LED1").toBe(false)
   })
 
-  it("finds its pattern after a cut with the cell holding VBAT", () => {
+  it("finds its pattern after a cut with the cell holding VBAT", { tags: ["slow"] }, () => {
     loop.setParts({ ...battery, ...unplugged })
     expect(ticks(5).mcus[u.id].powered, "core off").toBe(false)
     loop.setParts(battery)
@@ -222,7 +222,7 @@ describe("backup SRAM on the Open746I-C with a CR2032 on VBAT, through two power
     expect.soft(led1(s), "LED1").toBe(true)
   })
 
-  it("loses it over the next cut, which that boot made with the regulator off", () => {
+  it("loses it over the next cut, which that boot made with the regulator off", { tags: ["slow"] }, () => {
     loop.setParts({ ...battery, ...unplugged })
     ticks(5)
     loop.setParts(battery)
@@ -231,7 +231,7 @@ describe("backup SRAM on the Open746I-C with a CR2032 on VBAT, through two power
     expect.soft(led1(s), "LED1").toBe(false)
   })
 
-  it("keeps it through a RESET press with the regulator off: VDD stays, so does the backup SRAM", () => {
+  it("keeps it through a RESET press with the regulator off: VDD stays, so does the backup SRAM", { tags: ["slow"] }, () => {
     loop.setParts({ ...battery, [partKey(u.id, "RESET")]: { pressed: true } })
     expect(ticks(3).mcus[u.id].powered, "held in reset").toBe(false)
     loop.setParts(battery)

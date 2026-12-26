@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { LogicStore } from "@/components/logic/logic-store"
 import { writeZip } from "@/lib/zip"

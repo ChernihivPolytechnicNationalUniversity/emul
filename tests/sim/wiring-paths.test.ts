@@ -138,7 +138,7 @@ describe("the kept-up turns at pins are derived from the pins, not carried along
 })
 
 describe("routes read through the kept field are the routes a fresh field gives (design.md §7, §11; plan.md phase 6: the router reads the field's maintained indexes)", () => {
-  it.each(["metronome", "nucleo-74hc595", "power-supply", "nucleo-serial"])("%s: after each of twenty kept moves, deletions and recolourings, routes between random pins and the re-route of a random run equal those of a fresh wiring", (id) => {
+  it.each(["metronome", "nucleo-74hc595", "power-supply", "nucleo-serial"])("%s: after each of twenty kept moves, deletions and recolourings, routes between random pins and the re-route of a random run equal those of a fresh wiring", { tags: ["slow"] }, (id) => {
     const rng = random(id.length * 4057 + 11)
     let doc: Schematic = { ...examples.find((e) => e.id === id)!.build(GRID) }
     const graph = new WireGraph()

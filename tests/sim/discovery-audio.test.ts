@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The "Discovery audio" example on the board model (firmware/discovery/audio): the CS43L22 set up
  * over I2C1 (its ID read back), fed a 400 Hz tone by I2S3 + DMA with MCK on, heard at the

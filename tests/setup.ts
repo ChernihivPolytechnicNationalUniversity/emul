@@ -1,8 +1,19 @@
-import { expect } from "vitest"
+import { relative } from "node:path"
+import { afterAll, expect } from "vitest"
 import { loadAllDefs } from "@/schematic/registry"
+import { noteParts, readPartsByTest, unlisted } from "./lib/parts-asked"
 
 // Tests read the whole catalogue at once; a page loads parts as they are wanted (src/schematic/registry.ts).
 await loadAllDefs()
+
+const asked = globalThis.__partsAsked = new Set<string>()
+afterAll(() => {
+  const file = relative(process.cwd(), expect.getState().testPath!)
+  const listed = readPartsByTest()[file]
+  const missing = unlisted(asked, listed)
+  if (missing.length && process.env.CI) throw new Error(`${file} now uses ${missing.join(", ")}, so an edit of them would not select it. Run it once without CI and commit tests/data/parts-by-test.json`)
+  if (missing.length || !listed) noteParts(file, [...asked])
+})
 
 expect.extend({
   toBeNear(received: number, want: number, tol: number) {

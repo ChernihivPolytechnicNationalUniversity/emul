@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The "System exam" schematic run headlessly through the same SimLoop the worker uses, against
  * the textbook answers.

@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The "Nucleo 4×4 keypad" example co-simulated: unmodified HAL firmware scans the membrane
  * keypad (open-drain rows driven low one at a time, columns on the internal pull-ups), debounces

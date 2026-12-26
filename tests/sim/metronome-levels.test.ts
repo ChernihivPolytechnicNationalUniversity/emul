@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"

@@ -3,6 +3,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 import { mouse } from './tests/field/mouse.ts'
+import { leavesPartsOutOfTheGraph, notesPartsAsked } from './tests/lib/parts-asked.ts'
 
 export const storybookProject = {
   plugins: [storybookTest({ configDir: path.resolve(import.meta.dirname, '.storybook'), initialGlobals: { exercise: true } })],
@@ -15,7 +16,10 @@ export const storybookProject = {
   },
 }
 
+const selecting = process.env.EMUL_SELECTING_TESTS === 'yes'
+
 export default defineConfig({
+  plugins: [selecting ? leavesPartsOutOfTheGraph() : notesPartsAsked()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
@@ -24,16 +28,17 @@ export default defineConfig({
   test: {
     environment: 'node',
     pool: 'forks',
-    testTimeout: 600_000,
+    testTimeout: 60_000,
     hookTimeout: 600_000,
+    tags: [{ name: 'slow', timeout: 600_000 }],
     setupFiles: [
       './tests/setup.ts',
       ...(process.env.EMUL_WORKERS ? ['./scripts/lib/workers-preload.ts'] : []),
       ...(process.env.EMUL_TIMING === 'adaptive' ? ['./scripts/lib/adaptive-preload.ts'] : []),
     ],
     projects: [
-      { extends: true, test: { name: 'sim', include: ['tests/sim/**/*.test.ts'] } },
-      { extends: true, test: { name: 'firmware', include: ['tests/firmware/**/*.test.ts'] } },
+      { extends: true, test: { name: 'sim', globalSetup: './tests/global-setup.ts', include: ['tests/sim/**/*.test.ts'] } },
+      { extends: true, test: { name: 'firmware', globalSetup: './tests/global-setup.ts', include: ['tests/firmware/**/*.test.ts'] } },
       { extends: false, resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } }, test: { name: 'storybook-docs', maxWorkers: 4, maxConcurrency: 16, include: ['tests/storybook/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000, expect: { poll: { timeout: 5000 } } } },
       { extends: false, resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } }, test: { name: 'app', include: ['tests/app/**/*.test.ts'], testTimeout: 60_000, hookTimeout: 30_000, expect: { poll: { timeout: 10_000 } } } },
       { extends: './vite.ui.ts', ...storybookProject },
