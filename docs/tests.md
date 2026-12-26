@@ -12,6 +12,13 @@
 6. **A count of the catalogue proves nothing.** Name the parts that must be there and check a property of all of them.
 7. **Tests are removed on evidence.** Delete one when another catches the same deliberate faults. Coverage alone [is not enough](https://onlinelibrary.wiley.com/doi/10.1002/stvr.256).
 
+## When adding a part or board
+
+- Start with File → New project. Find the part, read its card and wire a published circuit by mouse. Check rotate, copy, paste, delete, undo and redo.
+- Run the closest example with the new part. Use Arduino Button for switches and LEDs, HC-SR04 for sensors and serial, or Nucleo HAL blink for an STM32 board. Check the visible response as you operate it.
+- Pause, save to file, reload, open the file and repeat the check. Try the share link in a fresh browser.
+- With a local API, worker, Redis and S3 running, run `EMUL_API=http://127.0.0.1:8787 pnpm test:app tests/app/human-flow.test.ts`.
+
 ## What runs
 
 `pnpm test` runs every test under vitest, a file per worker: `tests/sim` needs only the repository, `tests/firmware` needs the images `pnpm firmware` builds (GNU Arm 14.2 and ST's HAL under `~/tools`, as CI stages them with `backend/worker/toolchain/stage-st.sh`). `pnpm test:sim` runs the first alone, `pnpm vitest run tests/sim/wires.test.ts` one file, `pnpm test:watch` watches. `pnpm test:storybook` runs every Storybook story in headless Chromium, once in the light theme (`--project storybook` in `vitest.config.ts`, the project the sidebar's Run tests button uses) and once in the dark (`vitest.dark.config.ts`); `pnpm test` leaves them out. `pnpm test:visual` compares a screenshot of every story in both themes with its committed baseline in the pinned Playwright container, and `pnpm test:visual:update` rewrites the baselines.
