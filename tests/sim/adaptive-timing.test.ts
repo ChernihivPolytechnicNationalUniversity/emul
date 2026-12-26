@@ -212,6 +212,42 @@ describe("adaptive timing", () => {
     })
   })
 
+  it("counts what a wire carried on either side of a 555's flip, at every precision", () => {
+    // 10 nF between a third and two thirds of 5 V through RB, there and back every ln 2 · (RA + 2RB) · C.
+    const mean = (2 * 10e-9 * (5 / 3)) / (Math.LN2 * (10e3 + 2 * 47e3) * 10e-9)
+    PRECISIONS.forEach((p, precision) => {
+      const { doc, place, wire } = builder(GRID)
+      const u = place("ne555", 20, 10)
+      const supply = place("dc-source", 0, 10, { value: "5 V", rint: "1 mΩ" })
+      const gnd = place("ground", 0, 30)
+      const ra = place("resistor", 40, 2, { value: "10 kΩ" })
+      const rb = place("resistor", 40, 8, { value: "47 kΩ" })
+      const c = place("capacitor", 40, 14, { value: "10 nF" })
+      wire(supply, "+", u, "VCC")
+      wire(u, "RESET", u, "VCC")
+      wire(u, "TRIG", u, "THRES")
+      wire(u, "VCC", ra, "1")
+      wire(ra, "2", u, "DIS")
+      const feed = wire(u, "DIS", rb, "1")
+      wire(rb, "2", u, "THRES")
+      wire(u, "THRES", c, "1")
+      for (const [o, pin] of [[supply, "-"], [u, "GND"], [c, "2"]] as const) wire(o, pin, gnd, "GND")
+      const loop = new SimLoop()
+      loop.setTiming({ mode: "adaptive", precision })
+      loop.setDoc(doc)
+      loop.setRunning(true)
+      for (const ms of [0, 5]) loop.advance(ms)
+      loop.snapshot()
+      let charge = 0
+      for (let ms = 15; ms <= 55; ms += 10) {
+        loop.advance(ms)
+        charge += loop.snapshot()!.wireCurrentAbs[feed.id] * 10e-3
+      }
+      loop.dispose()
+      expect.soft(charge / 50e-3 / mean - 1, `${p.label}: off its mean current by`).toBeNear(0, 0.01)
+    })
+  })
+
   it("switches between fixed and adaptive steps mid-run, the core and the clock carrying on", () => {
     const loop = boardLoop(nucleoSerial, "nucleo-uart.elf", FIXED)
     runFor(loop, 0.1)

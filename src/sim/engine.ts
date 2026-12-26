@@ -566,6 +566,10 @@ export class Engine {
   private readonly arcStart: Uint8Array
   private readonly capacitors: Int32Array
   onTimer?: (object: string, high: boolean, time: number) => void
+  /** Adaptive steps a latch switches in are taken in parts: called at the end of each but the last (`stepTail`), what flows at that instant in `terminalSlots`. */
+  onPart?: (span: number) => void
+  /** How long the last part of the last step was: the step itself, unless a latch switched in it. */
+  stepTail = 0
 
   /** Current leaving the net into an element, per terminal node key. */
   private readonly termCurrent: Float64Array
@@ -1529,12 +1533,13 @@ export class Engine {
   }
 
   /**
-   * What flowed in the last step is the mean of the currents at its two ends, not the one it ended
-   * with. The trapezoid moves a capacitor by the mean, backward Euler (the fixed step's readings,
-   * a step that began with a change) by the end; a step of both goes by the one with more to misjudge.
+   * What flowed in the last step, or the part of it just taken (`onPart`), is the mean of the
+   * currents at its two ends, not the one it ended with. The trapezoid moves a capacitor by the
+   * mean, backward Euler (the fixed step's readings, a step that began with a change, what follows
+   * a latch's switch) by the end; a step of both goes by the one with more to misjudge.
    */
   get stepStraight(): boolean {
-    return this.precision !== null && !this.lastBreak && this.trapezoidal
+    return this.precision !== null && !this.lastBreak && this.luTheta !== 1 && this.trapezoidal
   }
 
   /** At its fixed point, nothing driving it: a step changes nothing but the running quantities. */
@@ -2643,6 +2648,7 @@ export class Engine {
       // solution is the previous one: only the running quantities move on.
       this.struck = false
       this.converged = true
+      this.stepTail = dt
       if (!this.settledTick(dt)) this.updateState(dt, parts)
       else if (this.ac) for (let i = 0; i < n; i++) this.v2[i] = this.ema(this.v2[i], this.v[i] * this.v[i], dt)
       this.updateProbes(dt)
@@ -2726,6 +2732,7 @@ export class Engine {
       if (events >= TMR_MAX_EVENTS * latches || !this.converged || !this.findTimerEvent()) {
         if (span === left) break
         this.updateState(span, parts)
+        if (this.precision) this.onPart?.(span)
         this.time += span
         left -= span
         this.subSpan = this.nextSubSpan(span, dt)
@@ -2739,6 +2746,7 @@ export class Engine {
       if (this.eventFraction * span > TMR_MIN_STEP) {
         const sub = this.settleEvent(span, parts) * span
         this.updateState(sub, parts)
+        if (this.precision) this.onPart?.(sub)
         this.time += sub
         left -= sub
       } else this.v.set(this.subV)
@@ -2752,6 +2760,7 @@ export class Engine {
         break
       }
     }
+    this.stepTail = left
     if (left > 0) {
       const controlled = this.subSpan > 0
       this.updateState(left, parts)

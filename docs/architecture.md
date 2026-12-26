@@ -672,7 +672,8 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
   oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
   a wire's mean current takes from each step what moved the capacitors in it, the mean of the
-  step's two ends for the trapezoid and its end for backward Euler (`Engine.stepStraight`);
+  step's two ends for the trapezoid and its end for backward Euler (`Engine.stepStraight`), a step
+  a timer switches in part by part (`Engine.onPart`);
   the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
   a step of any length.
 - **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core

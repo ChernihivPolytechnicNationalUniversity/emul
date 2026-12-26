@@ -3331,6 +3331,7 @@ export class SimLoop {
     if (adopt && prev) next.adopt(prev)
     next.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
     this.engine = next
+    next.onPart = (span) => this.accumulateFlow(next, span)
     this.stale = false
     this.applyProbes()
     this.mapInputs()
@@ -3400,7 +3401,7 @@ export class SimLoop {
     return this.flowSpeedCached[i]
   }
 
-  /** Accumulate every wire's current over a step just taken. */
+  /** Accumulate every wire's current over a step just taken, or over a part of it (`Engine.onPart`). */
   private accumulateFlow(engine: Engine, dt: number) {
     const tc = engine.terminalSlots.current
     const flow = this.flow
@@ -3409,10 +3410,12 @@ export class SimLoop {
       const { slots, coefs } = flow[i]
       let end = 0
       for (let k = 0; k < slots.length; k++) end += coefs[k] * tc[slots[k]]
-      const amps = straight && !Number.isNaN(this.flowEnd[i]) ? (this.flowEnd[i] + end) / 2 : end
+      const start = straight && !Number.isNaN(this.flowEnd[i]) ? this.flowEnd[i] : end
+      const amps = (start + end) / 2
       this.flowEnd[i] = end
       this.flowSigned[i] += amps * dt
-      this.flowAbs[i] += Math.abs(amps) * dt
+      // A line from one to the other that crosses zero has more size than its mean.
+      this.flowAbs[i] += (start * end < 0 ? (start * start + end * end) / (2 * Math.abs(start - end)) : Math.abs(amps)) * dt
       if (amps > FLOW_MIN || amps < -FLOW_MIN) this.flowPhase[i] += Math.sign(amps) * this.cachedFlowSpeed(i, Math.abs(amps)) * dt
     }
     this.flowSeconds += dt
@@ -3939,7 +3942,7 @@ export class SimLoop {
         const name = short ? "first step after a change" : STEP_REASONS[reason]
         this.stepReasons[name] = (this.stepReasons[name] ?? 0) + 1
       }
-      this.accumulateFlow(engine, stop - t)
+      this.accumulateFlow(engine, engine.stepTail)
       this.senseParts(engine, false)
       if (gridded) this.senseGrid(engine, t, stop, engine.stepBroke)
       // What the step did to the digital parts' supplies and to the nets no pad drives, in the
