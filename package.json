@@ -41,7 +41,6 @@
     "route-bench": "tsx --tsconfig tsconfig.app.json scripts/route-bench.ts",
     "router-baseline": "tsx --tsconfig tsconfig.app.json scripts/router-baseline.ts",
     "pin-partitions": "tsx --tsconfig tsconfig.app.json scripts/pin-partitions.ts",
-    "tina": "tsx --tsconfig tsconfig.app.json scripts/tina.ts",
     "wire-bench": "tsx --tsconfig tsconfig.app.json scripts/wire-bench.ts",
     "mcu-jit": "tsx --tsconfig tsconfig.app.json scripts/mcu-jit.ts",
     "released": "tsx --tsconfig tsconfig.app.json scripts/released.ts",
