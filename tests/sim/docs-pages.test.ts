@@ -38,7 +38,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
 
 function modelDate(file: string): string | null {
   try {
-    return execFileSync("git", ["log", "-1", "--format=%cs", "--", `src/schematic/components/${file}.ts`], { cwd: ROOT, encoding: "utf8" }).trim() || null
+    return execFileSync("git", ["log", "-1", "--date=format-local:%Y-%m-%d", "--format=%cd", "--", `src/schematic/components/${file}.ts`], { cwd: ROOT, encoding: "utf8", env: { ...process.env, TZ: "UTC" } }).trim() || null
   } catch {
     return null
   }
