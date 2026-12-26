@@ -45,7 +45,7 @@ For every row, specify what the author changes, what the hardware fixes and what
 | [PushEncoder](push-encoder.md) | Shaft, detents, starting detent, held override, angle, caption and view | The body is fixed. Turning is endless and works while the switch is held. The press ends on release, cancellation or focus loss. |
 | [MembraneKey](membrane-keypad.md) | Dimensions, legend, held override, angle, caption and view | A momentary press, as on PushButton. The legend turns with the key. |
 | [Membrane](membrane-keypad.md) | Package, cable length, angle, caption and view | The package fixes the sheet. The cable carries eight contacts on the field pitch. |
-| [SealedProbe](sealed-probe.md) | Visible cable, socket, angle, caption and view | The flange and body are fixed. The probe is round, so there is no mirror. |
+| [SealedProbe](sealed-probe.md) | Visible cable, socket, angle, caption and view | The free probe has a 25 mm flange. The socketed probe head is drawn at 40% size. The probe is round, so there is no mirror. |
 | [InstrumentCase](instrument-case.md) | Dimensions, mirror, print, channel names, angle, caption and view | The label and header follow the case. The header is a separate PinHeader. |
 | [FfcTail](ffc-tail.md) | Cable length, angle, caption and view | Forty conductors and the contact plate are fixed. Contacts are a separate PinHeader. |
 | [SmdLed](../src/schematic/smd-led.ts) | Current, forward voltage, on/off, emission palette, package or custom length and width, angle, caption and view | Current drives the light. Manual brightness is a separate example. A layout gives the length, and the nearest package gives the width. The cathode is at the top at 0°. |

@@ -2,10 +2,13 @@ import * as React from "react"
 import { ArchiveIcon, CheckIcon, ExternalLinkIcon, MinusIcon } from "lucide-react"
 import { cn } from "cn"
 import { citedDoc, citeLabel, docUrl, hasDatasheet, shortRev } from "@/schematic/datasheets"
-import { GRID, objectRect } from "@/schematic/geometry"
+import { assemblyRect } from "@/schematic/boards/fit"
+import { boardLayoutOf } from "@/schematic/boards/seal"
+import { placedFields } from "@/schematic/fields"
+import { GRID, objectPins, objectRect, orientationOf, unionOf } from "@/schematic/geometry"
 import type { Claim, ComponentDef, Datasheet, DocKind, DocRecord, NoDatasheet, PlacedObject } from "@/schematic/types"
 import { PartDrawing } from "@/components/field/GhostLayer"
-import { fieldDetail } from "@/components/field/detail"
+import { fullDetail } from "@/components/field/detail"
 import { SimStore } from "@/sim/sim-store"
 
 // What a part is, as the hover card and the inspector's Part tab show it: the symbol as the field
@@ -13,6 +16,7 @@ import { SimStore } from "@/sim/sim-store"
 
 /** Nothing runs in a preview: no readings, no glow. */
 const idle = new SimStore()
+const detail = fullDetail(GRID)
 
 /**
  * The part's own symbol as the field draws it (body, labels, pins), fitted into a box of `size`
@@ -39,16 +43,23 @@ export function SymbolPreview({ def, size, width = size, height = size, maxHeigh
   const fit = (bw: number, bh: number) => Math.min(w / (bw + 2 * GRID), h / (bh + 2 * GRID))
   const quarter = !!turn && fit(upright.h, upright.w) > fit(upright.w, upright.h) * 1.15
   const object = React.useMemo<PlacedObject>(() => ({ id: "preview", def: def.id, x: 0, y: 0, rotation: quarter ? 90 : 0, props: { ...def.defaults } }), [def, quarter])
-  const box = objectRect(object, GRID)
+  const box = React.useMemo(() => {
+    const layout = boardLayoutOf(def)
+    return unionOf([
+      layout ? assemblyRect(layout, def, orientationOf(object), GRID) : objectRect(object, GRID),
+      ...placedFields(object, GRID, def).map(field => field.box),
+      ...objectPins(object, GRID, def).map(({ point }) => ({ ...point, w: 0, h: 0 })),
+    ])
+  }, [object, def])
   const view = { x: box.x - GRID, y: box.y - GRID, w: box.w + 2 * GRID, h: box.h + 2 * GRID }
-  const scale = Math.min(w / view.w, h / view.h)
-  // A preview is never a crowd of parts: always the drawn detail, never the zoomed-out canvas.
-  const detail = React.useMemo(() => ({ ...fieldDetail(GRID, scale, 1), canvas: false }), [scale])
+  const innerWidth = fill && measured ? measured : w - 2
+  const innerHeight = h - 2
+  const scale = Math.min(innerWidth / view.w, innerHeight / view.h)
   return (
     <div ref={frame} className={cn("relative shrink-0 overflow-hidden rounded-[10px] border bg-muted/40", fill && "w-full", className)} style={{ width: fill ? undefined : w, height: h }} aria-hidden>
       <div
         className="absolute top-0 left-0 origin-top-left drop-shadow-[0_0_0.6px_rgba(0,0,0,.55)] dark:drop-shadow-[0_0_0.6px_rgba(255,255,255,.5)]"
-        style={{ transform: `translate(${(w - view.w * scale) / 2}px, ${(h - view.h * scale) / 2}px) scale(${scale}) translate(${-view.x}px, ${-view.y}px)` }}
+        style={{ transform: `translate(${(innerWidth - view.w * scale) / 2}px, ${(innerHeight - view.h * scale) / 2}px) scale(${scale}) translate(${-view.x}px, ${-view.y}px)` }}
       >
         <PartDrawing object={object} grid={GRID} detail={detail} sim={idle} />
       </div>

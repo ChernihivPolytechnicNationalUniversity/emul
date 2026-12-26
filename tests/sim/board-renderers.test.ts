@@ -42,7 +42,7 @@ const faces: [folder: string,key: string,layout: BoardLayout][] = [
 const lamps: LiveFeed = { watch: () => () => {},subscribe: () => () => {} }
 const uses: [string,Partial<ComponentProps<typeof BoardFace>>][] = [
   ["still",{}],
-  ["live",{ lamps,change: () => {},contacts: false }],
+  ["live",{ lamps,change: () => {} }],
   ["mirrored",{ mirror: true,lamps,change: () => {} }],
   ["prepared names",{ early: true,namesReachable: true,change: () => {} }],
 ]
@@ -58,9 +58,7 @@ for (const [folder,key,layout] of faces) {
       expect(partPolicy(kind)?.status,ref).toBe(temporary ? "temporary" : "approved")
     }
     for (const [use,more] of uses) for (const rotation of [0,90,180,270] as const) for (const [focus,px] of [[false,10],[true,30],[true,.48]] as const) {
-      const selected = focus
-      const image = renderToStaticMarkup(createElement(BoardFace,{ layout,source:sourceFor(id),rotation,px,focus,selected,
-        pick:() => {}, select:() => {}, states:{},...more }))
+      const image = renderToStaticMarkup(createElement(BoardFace,{ layout,source:sourceFor(id),rotation,px,focus,states:{},...more }))
       const actual = trace(image)
       const expected = [...parts,...substrate].sort()
       if (px > 1) expect(actual,use).toEqual(expected)
@@ -77,7 +75,7 @@ it("every part that shows a live value gets the feed of its board", () => {
   const showing = new Set(["SmdLed","AddressableLed","DisplayPanel"]), seen = new Set<string>()
   for (const [,,layout] of faces) {
     fed.length = 0
-    renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation: 0,px: 30,focus: true,selected: false,pick: () => {},select: () => {},states: {},lamps }))
+    renderToStaticMarkup(createElement(BoardFace,{ layout,source: sourceFor(layout.models[0]),rotation: 0,px: 30,focus: true,states: {},lamps }))
     for (const { name,feed } of fed.filter(part => showing.has(part.name))) {
       seen.add(name)
       expect.soft(feed,layout.models[0]+" "+name).toBe(lamps)

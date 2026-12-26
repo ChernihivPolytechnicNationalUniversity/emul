@@ -27,18 +27,18 @@ const mates = [
   { x:51.7, y:42.21, header:strip("P16",[MODULE_COLUMNS.rightInner,MODULE_COLUMNS.rightOuter]) },
 ]
 
-type Props = { mount: Daughter; px: number; step: number; rotation: HeaderRotation; mirror?: boolean }
+type Props = { full?: boolean; mount: Daughter; px: number; step: number; rotation: HeaderRotation; mirror?: boolean }
 
-export const DaughterBoard = memo(function DaughterBoard({ mount,px,step,rotation,mirror }: Props) {
+export const DaughterBoard = memo(function DaughterBoard({ full,mount,px,step,rotation,mirror }: Props) {
   const plate = useMemo(() => <g transform={`scale(${1/step})`}>
-    <PCB profile={core} printing={boardMarks(mount.print)} name={mount.profile} pxPerMm={step} turn={rotation} mirror={mirror} />
-  </g>,[mount,step,rotation,mirror])
+    <PCB full={full} profile={core} printing={boardMarks(mount.print)} name={mount.profile} pxPerMm={step} turn={rotation} mirror={mirror} />
+  </g>,[mount,step,rotation,mirror,full])
   const pads = useMemo(() => mates.map(({ x,y,header }) => <g key={header.name} data-mate={header.name} aria-hidden="true"
     transform={`translate(${mirror ? w-x : x} ${y}) rotate(${-rotation})`}>
     <PinHeader centered visualPads caption="" grid={contactPitch} header={orientHeader(header,rotation,mirror)} placement="Printed" />
   </g>),[rotation,mirror])
   return <g data-daughter={mount.profile} pointerEvents="none" transform={`translate(${mount.x} ${mount.y})`}>
     {plate}
-    <g opacity={padsOpacity(px)} data-mating="">{pads}</g>
+    <g opacity={full ? 1 : padsOpacity(px)} data-mating="">{pads}</g>
   </g>
 })

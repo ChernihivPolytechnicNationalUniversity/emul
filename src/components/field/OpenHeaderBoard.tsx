@@ -34,7 +34,7 @@ export function OpenHeaderBoard() {
   return <div className="@container mx-auto max-w-5xl text-sm">
     <div className="grid items-center gap-4 @[54rem]:grid-cols-[minmax(0,1fr)_15rem]">
       <div className="min-w-0" role="group" aria-label="Open746I-C connectors">
-        <BoardPreview model={open746ic.id} inspect={{ id, choose:next => { if (connectors.has(next)) select(next) } }} />
+        <BoardPreview model={open746ic.id} inspect={{ id, pins: connectors, choose: select }} />
       </div>
       <div className="flex min-w-0 flex-col items-center gap-3">
         <select aria-label="Open746I-C connector" className="h-8 max-w-full rounded-md border bg-background px-2 text-foreground"

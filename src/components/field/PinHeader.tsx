@@ -1,6 +1,6 @@
 import { CENTRED } from "./text-baseline"
 import { GRID } from "@/schematic/grid"
-import { branchedNames, HEADER_FONT_CELLS, HEADER_LEG, HEADER_LEG_REACH, HEADER_PIN_GAP, headerLegSide, headerNameAngle, headerNameFont, HEADER_SHROUD, validateHeader, type Header, type HeaderPin, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
+import { branchedNames, HEADER_FONT_CELLS, HEADER_PIN_GAP, headerNameAngle, headerNameFont, HEADER_SHROUD, validateHeader, type Header, type HeaderPin, type HeaderPlacement, type HeaderSide } from "@/schematic/pin-header"
 import { HeaderLegend, HeaderRangeLabel } from "./HeaderLegend"
 import { HEADER_TEXT_CELLS, headerLabelSize, headerTableSections, rangeLayout } from "./header-legend"
 import { Pin, type PinProps } from "./Pin"
@@ -44,17 +44,6 @@ function Shroud({ width, count, side }: { width: number; count: number; side: He
   </g>
 }
 
-function Legs({ count, side }: { count: number; side: HeaderSide }) {
-  const { gap, depth, plate, plateRadius, tip, tipDepth, tipRadius } = HEADER_LEG
-  const left = (reach: number) => side === "Left" ? -gap - reach : 1 + gap
-  return <g data-legs={side} pointerEvents="none">
-    {Array.from({ length: count }, (_,j) => <g key={j}>
-      <rect x={left(depth)} y={j + (1 - plate) / 2} width={depth} height={plate} rx={plateRadius} fill="var(--muted)" stroke="var(--border)" vectorEffect="non-scaling-stroke" />
-      <rect x={left(tipDepth)} y={j + (1 - tip) / 2} width={tipDepth} height={tip} rx={tipRadius} fill="var(--muted-foreground)" />
-    </g>)}
-  </g>
-}
-
 function Pads({ pins, x }: { pins: readonly HeaderPin[]; x: number }) {
   const contacts = pins.flatMap((pin,j) => pin.kind === "key" ? [] : [{ kind: pin.kind,y: j+.5 }])
   const marker = contacts.length ? pinMarker(undefined,contacts[0].kind,false,false,undefined) : undefined
@@ -70,8 +59,6 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
   const printed = placement === "Printed"
   const wall = header.shroud ? HEADER_SHROUD.side : 0
   const gap = HEADER_PIN_GAP + wall
-  const legs = headerLegSide(header)
-  const legRoom = (side: HeaderSide) => legs === side && !printed ? HEADER_LEG_REACH : 0
   const name = printed ? "" : caption.trim()
   const horizontal = header.orientation === "Horizontal"
   const individual = layout === "individual"
@@ -102,8 +89,8 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
     return gap + (labels.some(text => text.length >= 4) ? HEADER_TEXT_CELLS + 0.15 * font : longest(labels))
   }
   const extent = (i: number) => laneWidth(i) * (header.stagger ? 2 : 1)
-  const leftEdge = table ? Math.min(0,...tables.map(t => t.x)) : onBothSides || labelsLeft ? -extent(0) : -legRoom("Left")
-  const rightEdge = table ? Math.max(width,...tables.map(t => t.x+t.w)) : width + (strips ? 0 : labelsLeft ? legRoom("Right") : extent(last))
+  const leftEdge = table ? Math.min(0,...tables.map(t => t.x)) : onBothSides || labelsLeft ? -extent(0) : 0
+  const rightEdge = table ? Math.max(width,...tables.map(t => t.x+t.w)) : width + (strips || labelsLeft ? 0 : extent(last))
   const left = leftEdge - Math.max(0,...ranges.map(r => r.side === "Left" ? r.depth : 0))
   const right = rightEdge + Math.max(0,...ranges.map(r => r.side === "Right" ? r.depth : 0))
   const atStart = header.rowNamesAt === "Start" || header.rowNamesAt === "Both"
@@ -158,7 +145,6 @@ export function PinHeader({ header, grid = GRID, centered, visualPads, caption =
         {tables.map(t => <HeaderLegend key={t.start} layout={t} grid={grid} selected={selected} />)}
         {ranges.map(r => <HeaderRangeLabel key={r.side + r.span[0]} range={r} grid={grid} edge={r.side === "Left" ? leftEdge : rightEdge} />)}
         {header.shroud && <Shroud width={width} count={count} side={header.shroud} />}
-        {legs && !printed && <Legs count={count} side={legs} />}
         {separate ? rows.map((_,i) => stripe(i, 1)) : stripe(0, width)}
         {rows.map((row,i) => {
           const x = i * rowPitch + 0.5

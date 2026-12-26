@@ -81,10 +81,6 @@ export function focusedTier(natural: Tier, emphasis?: Emphasis): Tier {
   return emphasis ? coarser(natural, emphasis.cap) : natural
 }
 
-export function neighbourFade(distancePx: number) {
-  return .76 + .24 * Math.exp(-.5 * (distancePx / 64) ** 2)
-}
-
 const growth = 1.5
 
 export function beaconLength(length: number, px: number, room: number, readablePx = 16) {

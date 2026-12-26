@@ -15,32 +15,31 @@ export type SmdLedProps = {
   level?: number
   tier: Tier
   name?: string
-  button?: boolean
   label?: PartLabelSpec & { x: number; y: number }
   partText?: (x: number, y: number) => string | undefined
   lamps?: Lamps
   growth?: number
-  onChange?: () => void
 }
 
-function Lamp({ id, lamps, children }: { id: string; lamps: Lamps; children: ReactNode }) {
+function Lamp({ id, name, lamps, children }: { id: string; name?: string; lamps: Lamps; children: ReactNode }) {
   const lamp = useRef<SVGGElement>(null)
-  useLayoutEffect(() => lamps.subscribe(id, (level) => shine(lamp.current!, level)), [id, lamps])
-  return <g ref={lamp} data-lamp={id}>{children}</g>
+  const { toggle } = lamps
+  useLayoutEffect(() => lamps.subscribe(id, (level) => {
+    shine(lamp.current!, level)
+    if (toggle) lamp.current!.setAttribute("aria-pressed", String(level > 0))
+  }), [id, lamps, toggle])
+  const input = toggle && { role: "button", "aria-label": name, ...caseInput(() => toggle(id)) }
+  return <g ref={lamp} data-lamp={id} {...input}>{children}</g>
 }
 
 export function SmdLed(props: SmdLedProps) {
   const lamp = emitter(props)
-  const glowing = props.lamps ? <Lamp id={props.part.id} lamps={props.lamps}>{lamp}</Lamp> : lamp
+  const glowing = props.lamps ? <Lamp id={props.part.id} name={props.name} lamps={props.lamps}>{lamp}</Lamp> : lamp
   const lit = props.growth === undefined ? glowing : <g data-grow="" transform={`scale(${props.growth})`}>{glowing}</g>
-  const drawing = props.label ? <><PartLabel print={props.label} />{lit}</> : lit
-  if (!props.button || !props.onChange) return drawing
-  return <g role="button" aria-label={props.name} aria-pressed={props.level !== undefined && props.level > 0} {...caseInput(props.onChange)}>
-    {drawing}
-  </g>
+  return props.label ? <><PartLabel print={props.label} />{lit}</> : lit
 }
 
-function emitter({ part, g, level, tier, name: title, partText, onChange: onToggle }: SmdLedProps) {
+function emitter({ part, g, level, tier, name: title, partText }: SmdLedProps) {
   const { color, x, y, label, smd } = part
   const mm = g(1) / MM_PER_CELL
   const length = smd.lengthMm * mm
@@ -50,7 +49,6 @@ function emitter({ part, g, level, tier, name: title, partText, onChange: onTogg
     transform: `translate(${g(x)} ${g(y)}) rotate(${smd.angle})`,
     "data-led": part.id,
     "data-tier": tier,
-    style: onToggle ? { ...lens.style, cursor: "pointer" } : lens.style,
   }
   const width = smd.widthMm * mm
   if (tier === "silhouette") {

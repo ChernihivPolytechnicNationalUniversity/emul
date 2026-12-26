@@ -10,11 +10,11 @@ import { icPackageSize } from "@/schematic/ic-package"
 import { jumperPatterns } from "@/schematic/jumper"
 import { rotatedSize } from "@/schematic/part-label"
 import { penetration, type OrientedBox } from "@/schematic/oriented-box"
-import { branchedNames, HEADER_LANE_CELLS, HEADER_LEG_REACH, headerFootprint, headerLegSide } from "@/schematic/pin-header"
+import { branchedNames, HEADER_LANE_CELLS, headerFootprint } from "@/schematic/pin-header"
 import { buttonPackages } from "@/schematic/push-button"
 import { slideCases } from "@/schematic/slide-switch"
 import { ledBody } from "@/schematic/smd-led"
-import { focusEmphasis, focusSchedule, neighbourFade, type FocusBox, type FocusItem, type FocusRole } from "@/schematic/focus"
+import { focusEmphasis, focusSchedule, type FocusBox, type FocusItem, type FocusRole } from "@/schematic/focus"
 import type { ComponentDef } from "@/schematic/types"
 import { transducerSizes } from "@/schematic/ultrasonic-transducer"
 import { MM_PER_CELL as pitch, USB_TURN, usbGeometry } from "@/schematic/usb-connectors"
@@ -50,9 +50,7 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
     case "PinHeader": {
       const h = assemblyHeader(live(),p)
       const { across,along } = headerFootprint(h)
-      const legs = headerLegSide(h), reach = legs ? HEADER_LEG_REACH*pitch : 0
-      const shift = (legs === "Left" ? -1 : 1)*reach/2
-      return h.orientation === "Horizontal" ? { ...box(along*pitch,across*pitch+reach),y: p.y-shift } : { ...box(across*pitch+reach,along*pitch),x: p.x+shift }
+      return h.orientation === "Horizontal" ? box(along*pitch,across*pitch) : box(across*pitch,along*pitch)
     }
     case "Pin": return { ...box(pitch,pitch),round: true }
     case "SmdLed": {
@@ -174,13 +172,6 @@ export function focusOpacities(layout: BoardLayout, source: ComponentDef, px: nu
 
 export function focusPlan(layout: BoardLayout, source: ComponentDef, px: number) {
   return new Map(revealsOf(layout,source).filter(item => px < item.full).map(item => [item.ref,focusEmphasis(item,px)]))
-}
-
-const contacts = new Set<Placement["kind"]>(["PinHeader","TemporaryRibbon","Pin"])
-
-export function pinEmphasis(p: Placement, selected: Placement | undefined, px: number) {
-  if (!selected || !contacts.has(p.kind)) return 1
-  return neighbourFade(Math.hypot(p.x-selected.x,p.y-selected.y)*px)
 }
 
 const ledGap = .2

@@ -67,7 +67,7 @@ function HeaderDemo(props: Controls) {
   let base: Header = {
     ...branchNames(source,""), table: undefined, rowPitch, labelSide, span: invalid ? undefined : span, captionOffset:props.captionOffset,
     rowNames: names, rowNamesAt, rowNamesAcross: source.rowNamesAcross && names?.every(n => n.length === 1),
-    stagger: labels === "Inline" && props.stagger, shroud: undefined, mounting: undefined,
+    stagger: labels === "Inline" && props.stagger, shroud: undefined,
     nameSize: labels === "Inline" && props.nameSize ? props.nameSize/MM_PER_CELL : undefined,
   }
   let warning
@@ -87,10 +87,6 @@ function HeaderDemo(props: Controls) {
   if (props.shroud && props.shroud !== "None") {
     if (base.rows.length === 2) base.shroud = props.shroud
     else warning = "Only two-row headers come with a box."
-  }
-  if (props.mounting === "Right angle") {
-    if (base.rows.length === 1 && labels === "Inline") base.mounting = props.mounting
-    else warning = "Right-angle legs need a single strip with names beside the pins."
   }
   if (labels === "Table") {
     const depths = props.depths?.trim() ? props.depths.split(",").map(Number) : undefined

@@ -300,7 +300,8 @@ describe("a held grip", () => {
     const root = await visit(page, "field-assemblies-boardassembly--open-746-i-c")
     const part = root.locator('[data-ref="core:SW1"] [data-slide-switch]')
     await part.waitFor()
-    const board = async () => [await root.locator("[data-board-view]").getAttribute("transform"), await root.locator("[data-pcb]").first().getAttribute("data-selected")]
+    const board = () => root.locator("[data-board-view]").evaluate(node =>
+      [getComputedStyle(node).transform,node.querySelector("[data-def]")!.getAttribute("data-selected")])
     const before = await board()
     for (const hand of [mouse, await finger()]) for (const [from, to] of [[1, 0], [0, -1], [-1, 1]]) {
       await drag(part, hand, from * threeWay, to * threeWay)

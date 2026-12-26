@@ -190,11 +190,12 @@ export function drawingFaults(sources: Sources, { parts, others }: Library): str
     if (board) for (const tag of plain) if (tag !== "g" && !(tag === "svg" && roleOf(file) === "picture")) faults.push(`${file} draws <${tag}> by itself: a board draws only with library parts`)
 
     const needs = new Set<string>()
-    for (const { from, names, whole } of importsOf(file, text, sources)) {
+    for (const { from, names, whole, passedOn } of importsOf(file, text, sources)) {
       if (/\.(?:svg|png|webp|jpe?g|gif)$/.test(from) || board && from.endsWith(".css")) faults.push(`${file} brings its own artwork ${from}: draw it in a library part`)
       if (from === "a computed path") faults.push(`${file} loads ${from}: import library parts by name`)
       if (!from.startsWith("src/") && !/\.\w+$/.test(from) && !/^(?:react|react-dom|cn)(?:\/|$)/.test(from)) faults.push(`${file} imports ${from}: a board and its parts are drawn with this library only`)
       if (!from.endsWith(".tsx") || board && from.startsWith(BOARD)) continue
+      if (roleOf(file) === "picture" && from === FIELD + "BoardView.tsx" && !whole && !passedOn && names.length === 1 && names[0] === "BoardView") continue
       const available = owned.get(from)
       if (!available && !(roleOf(from) === "piece" && !board)) {
         faults.push(`${file} draws with ${names.join(", ") || "everything"} from ${from}, which is no library part: add the part to the library or use an existing one`)

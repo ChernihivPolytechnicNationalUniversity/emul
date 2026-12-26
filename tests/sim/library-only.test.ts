@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 import { boardDef, boardLayoutOf, type BoardSpec } from "@/schematic/boards/board-def"
 import { printKinds, readLayout, type BoardLayout } from "@/schematic/boards/layout"
@@ -11,7 +12,7 @@ import { partPolicies, sharedParts } from "@/schematic/part-library"
 import { caseFault, caseSizes } from "@/schematic/part-standard"
 import { allDefs, getDef } from "@/schematic/registry"
 import type { ComponentDef } from "@/schematic/types"
-import { definedTokens, drawingFaults, importsOf, paintFaults, partFiles, sizeTables, storyFaults, type Library, type Role, type Sources } from "../lib/library-guard"
+import { definedTokens, drawingFaults, each, importsOf, paintFaults, parse, partFiles, sizeTables, storyFaults, type Library, type Role, type Sources } from "../lib/library-guard"
 import { approvalFaults, ownerApproved } from "../lib/owner-approvals"
 import { releasedCode } from "../lib/released/code"
 
@@ -21,7 +22,7 @@ const sources: Sources = new Map((readdirSync("src",{ recursive: true }) as stri
 
 const roles: Record<Role, string[]> = {
   piece: ["DisplayGlass","FixedLink","HeaderLegend","LedLens","PartLabel","PartShapes","Silkscreen"],
-  editor: ["BodyMask","ComponentView","DotField","FieldCanvas","FieldToolbar","IcSymbol","MeasureLayer","NameVeils","PinLayer","SelectionLayer","SoonEditor","TextCanvas","WireLayer"],
+  editor: ["BodyMask","ComponentFrame","ComponentView","DotField","FieldCanvas","FieldToolbar","IcSymbol","MeasureLayer","NameVeils","PinLayer","SelectionLayer","SoonEditor","TextCanvas","WireLayer"],
   page: ["ConnectorPreview","PCBPreview","PinPreview","PrintPreview","PrintSample"],
   picture: ["board/board-picture"],
 }
@@ -102,6 +103,58 @@ describe("a part, a board and their pieces are drawn in one place", () => {
     expect(drawingFaults(sources,longer).join()).toMatch(/Relay\.tsx no longer needs its place/)
     expect(drawingFaults(sources,longer).join()).toMatch(/Jumper\.tsx, which is no library part/)
   })
+})
+
+it("every assembly uses the field board, with its own contacts and full fitted previews", () => {
+  const view = FIELD+"BoardView.tsx"
+  const face = FIELD+"board/BoardFace.tsx"
+  const preview = "src/components/parts/PartFacts.tsx"
+  const story = "src/docs/BoardAssembly.tsx"
+  const picture = FIELD+"board/board-picture.tsx"
+  const component = FIELD+"ComponentView.tsx"
+  const pins = FIELD+"PinLayer.tsx"
+  const uses = new Map<string, Set<string>>()
+  for (const [file,text] of sources) {
+    if (!/\.tsx?$/.test(file)) continue
+    const imports = importsOf(file,text,sources)
+    for (const { from,names,whole } of imports) {
+      if (from === face) expect.soft(file,"private board face").toBe(view)
+      if ((file === preview || file === picture) && from === FIELD+"detail.ts") {
+        expect.soft(whole || names.includes("fieldDetail"),file+" must not derive detail from zoom").toBe(false)
+      }
+    }
+    const calls = new Set<string>()
+    each(parse(file,text), node => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) calls.add(node.tagName.getText())
+      if (ts.isCallExpression(node)) {
+        const target = node.expression
+        calls.add(ts.isPropertyAccessExpression(target) ? target.expression.getText() : target.getText())
+      }
+    })
+    uses.set(file,new Set(imports.flatMap(({ from,names }) => names.filter(name => calls.has(name)).map(name => from+"#"+name))))
+  }
+  const draws = (host: string, owner: string, name: string) =>
+    expect.soft(uses.get(host)?.has(owner+"#"+name),host+" must use "+name+" from "+owner).toBe(true)
+  for (const name of ["BoardAssembly","ModuleAssembly"]) {
+    draws(FIELD+name+".stories.tsx",story,"BoardAssembly")
+    draws(FIELD+name+".stories.tsx",story,"Example")
+  }
+  for (const host of ["BoardBracket.stories","BoardLine.stories","OpenHeaderBoard","PCBPreview","PinPreview","PushButton.stories","SmdLed.stories"]) {
+    draws(FIELD+host+".tsx",story,"BoardPreview")
+  }
+  for (const host of ["DotField","GhostLayer","IcSymbol"]) draws(FIELD+host+".tsx",component,"ComponentView")
+  for (const host of [component,story,picture]) draws(host,view,"BoardView")
+  for (const host of [story,FIELD+"DotField.tsx"]) {
+    draws(host,FIELD+"use-viewport.ts","useViewport")
+    draws(host,"src/schematic/use-schematic.ts","useSchematic")
+  }
+  draws(FIELD+"export-image.ts",picture,"StagedBoard")
+  draws("src/components/palette/PartCard.tsx",preview,"SymbolPreview")
+  draws("src/components/parts/PartTab.tsx",preview,"SymbolPreview")
+  draws(view,face,"BoardFace")
+  draws(view,pins,"PartContacts")
+  draws(preview,FIELD+"GhostLayer.tsx","PartDrawing")
+  for (const host of [preview,picture]) draws(host,FIELD+"detail.ts","fullDetail")
 })
 
 describe("paint and lettering come from the design tokens", () => {

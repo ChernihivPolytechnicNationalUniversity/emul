@@ -12,7 +12,7 @@ function stage(def: string, part: string, state: PartState) {
   const host = document.createElement("div")
   document.body.append(host)
   hosts.push(host)
-  const board = StagedBoard.mount(host, { id: "B", def, x: 0, y: 0, props: {} }, GRID, PIXELS, { parts: { [partKey("B", part)]: state }, lampsOf: () => undefined })!
+  const board = StagedBoard.mount(host, { id: "B", def, x: 0, y: 0, props: {} }, GRID, { parts: { [partKey("B", part)]: state }, lampsOf: () => undefined })!
   return { host, board }
 }
 

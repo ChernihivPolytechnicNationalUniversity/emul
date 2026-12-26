@@ -26,7 +26,7 @@ import { veilsOverNames } from "@/components/field/board/board-names"
 import { contactLabelsShown } from "@/schematic/detail"
 import { fieldDetail } from "./detail"
 import { labelsOnTheirWires, wiresAtPins } from "./pin-label"
-import { monoAdvanceEm } from "./printed-names"
+import { monoAdvanceEm, namesUnderDocked } from "./printed-names"
 import { savedTextScale, saveTextScale } from "./text-scale"
 import { autoNetColor, semanticNetColor, wireColorVar, AUTO_COLOR_ORDER, DEFAULT_SIGNAL_COLOR, wireColorFor, type WireColorKey } from "@/schematic/wire-colors"
 import { MAX_BUSES, partKey, pinKey, type PinRef, type PlacedObject, type Schematic } from "@/schematic/types"
@@ -106,6 +106,7 @@ import { wirePlates as platesOf, type Axis as PlateAxis } from "./wire-plate"
 import { BodyMask } from "./BodyMask"
 import { MeasureLayer } from "./MeasureLayer"
 import { DEFAULT_PIN_NUMBERS } from "./package-number"
+import { boardLayoutOf } from "@/schematic/boards/seal"
 import { PinLayer } from "./PinLayer"
 import { FieldReadout, type RunEnds, ProbeReadout, type HoverTarget } from "./Readout"
 import { useElementSize } from "@/hooks/use-element-size"
@@ -115,7 +116,7 @@ import { FieldCanvas } from "./FieldCanvas"
 import { marksBesideTheBand, wireMarks } from "./wire-marks"
 import { dotRadius, OPEN_END_CELLS, openEndReach, WIRE_HIT_PX, WIRE_PX, wireCornerRadius } from "./wire-style"
 import { exportPng } from "./export-image"
-import { lampsNow } from "./board/live-board"
+import { BoardPinPlane, lampsNow } from "./board/live-board"
 import { useThemeName } from "./field-palette"
 import { TextCanvas } from "./TextCanvas"
 import { labelArea, labelCanvasFits, SymbolRaster, TextRaster } from "./symbol-raster"
@@ -938,7 +939,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const exportImage = useEvent(async () => {
     const host = containerRef.current
     if (!host) return null
-    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => lampsNow(simStore, id) } })
+    return exportPng({ host, theme, terminals: { connected: nets.connected, contacts: nets.contacts, covered, netColor: pinNetColor }, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => lampsNow(simStore, id) } })
   })
 
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
@@ -2760,6 +2761,19 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       for (const id of owners.get(pointKey(cut.pin)) ?? []) byObject.set(id, [...(byObject.get(id) ?? []), [cut.from, cut.to, cut.pin]])
     return byObject
   }, [visibleRoutes, wiring.corners, visibleObjects, grid])
+  const [boardPins, setBoardPins] = React.useState<HTMLDivElement | null>(null)
+  const symbols = React.useMemo(() => visibleObjects.filter(o => {
+    const def = getDef(o.def)
+    return !def || !boardLayoutOf(def)
+  }), [visibleObjects])
+  const wiresAt = React.useMemo(() => wiresAtPins(visibleRoutes), [visibleRoutes])
+  const underDocked = React.useMemo(() => namesUnderDocked(visibleObjects, nets.contacts, { grid, boost: detail.textBoost, advanceEm: monoAdvanceEm() }), [visibleObjects, nets.contacts, grid, detail.textBoost])
+  const wirePreview = showPinNumbers && detail.labels ? preview?.points : undefined
+  const terminals = React.useMemo(() => ({
+    showPinNumbers, wirePreview, connected: nets.connected, contacts: nets.contacts, covered, selected: selectedObjects,
+    sheeted: onSheet, routes: visibleRoutes, wiresAt, underDocked, netColor: pinNetColor, onPinPointerDown, onPinPointerMove, onPinPointerUp,
+  }), [showPinNumbers, wirePreview, nets, covered, selectedObjects, onSheet, visibleRoutes, wiresAt, underDocked, pinNetColor, onPinPointerDown, onPinPointerMove, onPinPointerUp])
+  const pinPlane = React.useMemo(() => ({ target: boardPins, terminals }), [boardPins, terminals])
   const objectViews = React.useMemo(
     () =>
       visibleObjects.map((o) => (
@@ -2991,7 +3005,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 </>
               ) : (
                 <>
-                  {objectViews}
+                  <BoardPinPlane value={pinPlane}>{objectViews}</BoardPinPlane>
                   <div ref={dragLayerRef} data-slot="field-drag-layer" className="pointer-events-none absolute top-0 left-0">
                     {liftedArea && <TextCanvas objects={liftedLabels} view={liftedArea} grid={grid} scale={scale} text={sheetText} raster={textRaster} bare={bareLabels} />}
                   </div>
@@ -3033,23 +3047,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               )}
               <PendingWireLayer pending={pendingLook} grid={grid} scale={scale} part="route" />
               {/* Above the wires: a pin on a wire has to stay visible and clickable. */}
-              <PinLayer
-                showPinNumbers={showPinNumbers}
-                wirePreview={showPinNumbers && detail.labels ? preview?.points : undefined}
-                objects={visibleObjects}
-                grid={grid}
-                detail={detail}
-                connected={nets.connected}
-                contacts={nets.contacts}
-                covered={covered}
-                selected={sch.selectedObjects}
-                sheeted={onSheet}
-                routes={visibleRoutes}
-                netColor={pinNetColor}
-                onPinPointerDown={onPinPointerDown}
-                onPinPointerMove={onPinPointerMove}
-                onPinPointerUp={onPinPointerUp}
-              />
+              <div ref={setBoardPins} className="contents" />
+              {symbols.length > 0 && <PinLayer {...terminals} objects={symbols} grid={grid} detail={detail} />}
               <OpenEndCue cue={shownCue} grid={grid} scale={scale} />
               <PendingWireLayer pending={pendingLook} grid={grid} scale={scale} part="marks" />
               {lineModeAt && (

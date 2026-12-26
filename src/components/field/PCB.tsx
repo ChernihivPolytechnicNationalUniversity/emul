@@ -13,9 +13,9 @@ function placement({ x, y, angle, scale }: PcbOpening) {
   return `translate(${x} ${y}) rotate(${angle}) scale(${scale})`
 }
 
-function Lip({ hole, px }: { hole: PcbOpening; px: number }) {
+function Lip({ hole, px, full }: { full?: boolean; hole: PcbOpening; px: number }) {
   const { kind, path, size } = hole
-  const tier = openingTier(hole, px)
+  const tier = full ? "full" : openingTier(hole, px)
   const ring = plated.has(kind)
   const land = kind === "Square land"
   const copper = platedRing(size)
@@ -50,6 +50,7 @@ function mountCutouts(drills: PcbOpening[]) {
 }
 
 type PCBProps = {
+  full?: boolean
   profile: PcbProfile
   printing?: readonly SilkMark[]
   contactLabels?: boolean
@@ -61,7 +62,7 @@ type PCBProps = {
   onSelect?: (selected: boolean) => void
 }
 
-export function PCB({ profile, printing, contactLabels, pxPerMm, turn, mirror, selected = false, name: label = "PCB", onSelect: onSelectionChange }: PCBProps) {
+export function PCB({ full, profile, printing, contactLabels, pxPerMm, turn, mirror, selected = false, name: label = "PCB", onSelect: onSelectionChange }: PCBProps) {
   const uid = useId()
   const { width, height, outline, openings } = profile
   const pad = 8 / pxPerMm
@@ -94,9 +95,9 @@ export function PCB({ profile, printing, contactLabels, pxPerMm, turn, mirror, s
         </g>}
         <path {...shell} data-perimeter="" fill="var(--card)" stroke={selected ? "var(--selection)" : "var(--border)"} strokeWidth={selected ? selectionWidth : 3} />
         <g clipPath={`url(#${uid}-edge)`}>
-          {marks && <g transform={flip}><Silkscreen marks={marks} pxPerMm={pxPerMm} contactLabels={contactLabels} /></g>}
+          {marks && <g transform={flip}><Silkscreen full={full} marks={marks} pxPerMm={pxPerMm} contactLabels={contactLabels} /></g>}
           {selected && <path data-plate-fill="" d={outline} fill="var(--selection)" opacity="var(--pcb-selection-opacity)" />}
-          {openings.map((hole, i) => <Lip key={i} hole={hole} px={pxPerMm} />)}
+          {openings.map((hole, i) => <Lip full={full} key={i} hole={hole} px={pxPerMm} />)}
         </g>
       </g>
       {onSelectionChange && <>

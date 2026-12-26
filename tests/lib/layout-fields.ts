@@ -9,7 +9,7 @@ import { displayPanels } from "@/schematic/display-panel"
 import { sheets } from "@/schematic/membrane"
 import { crystalForms } from "@/schematic/mounted-part"
 import { gasSensorPlastics, gasSensorSizes } from "@/schematic/gas-sensor"
-import { headerMountings, headerPlacements } from "@/schematic/pin-header"
+import { headerPlacements } from "@/schematic/pin-header"
 import { buttonColors, buttonPackages } from "@/schematic/push-button"
 import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
 import { slideCases } from "@/schematic/slide-switch"
@@ -59,7 +59,7 @@ const known: Readonly<Record<string, readonly unknown[]>> = {
   "label.angle": [0, 90, 270], angle: [30, 45, 90], mirror: [true, false], color: ["Ink", "Silver", "red", "blue"], core: ["Round"], form: crystalForms,
   "ResistorArray.pins": [4, 8], "Transistor.pins": [3, 6], "IcPackage.pins": [8, 16], "IcPackage.layout": ["Two sides", "Leadless"],
   "ZeroOhmLink.print": [{ scale: 60 }], "ZeroOhmSelector.print": [{ scale: 60 }], "SolderBridge.pads": [2, 3],
-  "PinHeader.side": ["Left", "Right"], "Pin.labelSide": ["Left", "Right"], "PinHeader.mounting": headerMountings, "PinHeader.placement": headerPlacements,
+  "PinHeader.side": ["Left", "Right"], "Pin.labelSide": ["Left", "Right"], "PinHeader.placement": headerPlacements,
   "PinHeader.nameSize": [1, 1.5], "PinHeader.caption": ["Q7"], "PinHeader.showName": [true, false], "PinHeader.table": [true, undefined],
   "PushButton.package": Object.keys(buttonPackages), "PushButton.capColor": Object.keys(buttonColors), "SlideSwitch.package": Object.keys(slideCases),
   "UltrasonicTransducer.package": Object.keys(transducerSizes), "GasSensor.package": Object.keys(gasSensorSizes), "GasSensor.plastic": Object.keys(gasSensorPlastics), "Trimmer.package": Object.keys(trimmerPackages), "Membrane.package": Object.keys(sheets),

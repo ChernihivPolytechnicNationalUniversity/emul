@@ -2,6 +2,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { objectPins, objectSize, orientationOf, routeBox, touches, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
+import { coveredAsShipped } from "@/schematic/covered-posts"
 import { placedFields } from "@/schematic/fields"
 import { DEFAULT_PIN_NUMBERS, numberGap, packageNumber, packageNumbers } from "./package-number"
 import type { ComponentDef, PinKind, PlacedObject } from "@/schematic/types"
@@ -76,7 +77,12 @@ function LabelKnockouts({ items, grid }: { items: Knockout[]; grid: number }) {
   )
 }
 
+export type PinInspection = { id: string; choose: (pin: string) => void; pins: ReadonlyMap<string, unknown> }
+
 type PinLayerProps = {
+  wiresAt?: ReturnType<typeof wiresAtPins>
+  underDocked?: ReturnType<typeof namesUnderDocked>
+  inspect?: PinInspection
   objects: readonly PlacedObject[]
   definition?: ComponentDef
   showPinNumbers?: boolean
@@ -127,6 +133,9 @@ function routesOver(routes: readonly RoutedWire[], object: PlacedObject, def: No
 export const PinLayer = React.memo(function PinLayer({
   objects,
   definition,
+  inspect: inspector,
+  wiresAt: index,
+  underDocked: docked,
   showPinNumbers = DEFAULT_PIN_NUMBERS,
   wirePreview,
   grid,
@@ -143,7 +152,7 @@ export const PinLayer = React.memo(function PinLayer({
   onPinPointerUp,
 }: PinLayerProps) {
   const g = (v: number) => v * grid
-  const wiresAt = React.useMemo(() => wiresAtPins(routes ?? []), [routes])
+  const wiresAt = React.useMemo(() => index ?? wiresAtPins(routes ?? []), [index, routes])
   if (!detail.pins) {
     if (!detail.pinMarks || detail.canvas) return null
     return (
@@ -157,10 +166,10 @@ export const PinLayer = React.memo(function PinLayer({
     )
   }
   const metrics = { grid, boost: detail.textBoost, advanceEm: monoAdvanceEm() }
-  const underDocked = namesUnderDocked(objects, contacts, metrics)
+  const underDocked = docked ?? namesUnderDocked(objects, contacts, metrics)
   return (
     <svg data-slot="pins" className="pointer-events-none absolute top-0 left-0 overflow-visible" width={1} height={1}>
-      <KnockoutFades />
+      {!definition?.assembly && <KnockoutFades />}
       {objects.map((object) => {
         const def = definition ?? getDef(object.def)
         const names = detail.labels && !sheeted?.(object)
@@ -220,6 +229,7 @@ export const PinLayer = React.memo(function PinLayer({
           )}
           {labelled.length > 0 && <LabelKnockouts items={labelled} grid={grid} />}
           {pins.map(({ key, pin, point }) => {
+            const inspect = inspector?.pins.has(pin.id) ? inspector : undefined
             const live = connected(key)
             const contact = contacts.has(key)
             const color = live ? netColor?.(key) : undefined
@@ -234,13 +244,23 @@ export const PinLayer = React.memo(function PinLayer({
               <g
                 key={key}
                 data-object={object.id}
+                role={inspect && "button"}
+                tabIndex={inspect && 0}
+                aria-label={inspect && [pin.id, pin.label].filter(Boolean).join(", ")}
+                aria-pressed={inspect && inspect.id === pin.id}
+                onClick={inspect && (() => inspect.choose(pin.id))}
+                onKeyDown={inspect && (event => {
+                  if (event.key !== "Enter" && event.key !== " ") return
+                  event.preventDefault()
+                  if (!event.repeat) inspect.choose(pin.id)
+                })}
                 data-pin={pin.id}
                 className="group/pin pointer-events-auto cursor-precise"
                 onPointerDown={(e) => onPinPointerDown(e, object.id, pin.id)}
                 onPointerMove={(e) => onPinPointerMove(e, object.id, pin.id)}
                 onPointerUp={(e) => onPinPointerUp(e, object.id, pin.id)}
               >
-                <Pin definition={def} kind={pin.kind} x={point.x} y={point.y} grid={grid} connected={live}
+                <Pin selected={inspect && inspect.id === pin.id} definition={def} kind={pin.kind} x={point.x} y={point.y} grid={grid} connected={live}
                   pinId={pin.id} label={label?.text} labelAt={label} labelSize={pinSize} inverted={pin.inverted}
                   touching={contact} junction={junction} color={color} switchContact={underCaps?.has(pin.id)} />
                 {physical && (
@@ -270,3 +290,26 @@ export const PinLayer = React.memo(function PinLayer({
     </svg>
   )
 })
+
+export type Terminals = Omit<PinLayerProps, "objects" | "definition" | "grid" | "detail">
+
+const ignore = () => {}
+const unconnected = () => false
+const noContacts = new Map<string, string>()
+const unselected = new Set<string>()
+
+export function PartContacts({ object, def, grid, detail, terminals }: {
+  object: PlacedObject
+  def: ComponentDef
+  grid: number
+  detail: FieldDetail
+  terminals?: Partial<Terminals>
+}) {
+  const objects = React.useMemo(() => [object], [object])
+  const covered = React.useMemo(() => terminals?.covered ?? coveredAsShipped(object), [terminals?.covered, object])
+  return <PinLayer
+    connected={unconnected} contacts={noContacts} selected={unselected}
+    onPinPointerDown={ignore} onPinPointerMove={ignore} onPinPointerUp={ignore}
+    {...terminals} objects={objects} definition={def} grid={grid} detail={detail} covered={covered}
+  />
+}

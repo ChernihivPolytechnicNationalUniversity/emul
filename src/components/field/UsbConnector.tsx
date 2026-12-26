@@ -1,5 +1,6 @@
 import { CENTRED } from "./text-baseline"
 import { partTier, type Tier } from "@/schematic/detail"
+import { paint } from "@/schematic/part-shape"
 import { caseInput } from "./case-input"
 import { cn } from "cn"
 import type * as React from "react"
@@ -11,8 +12,6 @@ type UsbPart = Extract<PartDef, { type: "usb" }>
 
 const EDGE = "color-mix(in oklch, var(--foreground) 42%, var(--secondary))"
 const FOLD = "color-mix(in oklch, var(--foreground) 23%, var(--secondary))"
-const RUBBER = "color-mix(in oklch, var(--foreground) 78%, var(--background))"
-const RIB = "color-mix(in oklch, var(--foreground) 52%, var(--background))"
 
 const pen = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const }
 const both = (fn: (s: 1 | -1) => React.ReactNode) => [fn(-1), fn(1)]
@@ -55,10 +54,10 @@ function Cable({ rear, grip, cord, tier }: { tier: Tier; rear: number; grip: { w
   const neck = cord / 2 + 0.67
   return (
     <g>
-      <rect x={end - USB_NECK_MM - USB_CABLE_MM} y={-cord / 2} width={USB_CABLE_MM + 0.2} height={cord} fill={RUBBER} />
-      <rect x={end - USB_NECK_MM} y={-neck} width={USB_NECK_MM + 0.13} height={neck * 2} rx={0.43} fill={RUBBER} />
-      <rect x={end} y={-grip.w / 2} width={grip.l} height={grip.w} rx={Math.round(grip.w * 0.98) / 10} fill={RUBBER} />
-      {tier === "full" && <path d={`M${rear - 1.22} ${0.07 - grip.w / 2}V${grip.w / 2 - 0.07}${[0, 1, 2].map((i) => `M${end - i * 1.17} ${-neck}V${neck}`).join("")}`} fill="none" stroke={RIB} {...pen} />}
+      <rect x={end - USB_NECK_MM - USB_CABLE_MM} y={-cord / 2} width={USB_CABLE_MM + 0.2} height={cord} fill={paint.rubber} />
+      <rect x={end - USB_NECK_MM} y={-neck} width={USB_NECK_MM + 0.13} height={neck * 2} rx={0.43} fill={paint.rubber} />
+      <rect x={end} y={-grip.w / 2} width={grip.l} height={grip.w} rx={Math.round(grip.w * 0.98) / 10} fill={paint.rubber} />
+      {tier === "full" && <path d={`M${rear - 1.22} ${0.07 - grip.w / 2}V${grip.w / 2 - 0.07}${[0, 1, 2].map((i) => `M${end - i * 1.17} ${-neck}V${neck}`).join("")}`} fill="none" stroke={paint.rib} {...pen} />}
     </g>
   )
 }

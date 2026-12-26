@@ -29,7 +29,7 @@ const boards = [
 const several = ["nucleo-f429zi", "open746i-c", "nucleo-f429zi", "nucleo-f429zi", "open746i-c", "nucleo-f429zi"]
 
 type Frame = { at: number; scale: number; opacity: Record<string, number>; lens: Record<string, number>; names: number; tiers: string }
-type Scene = { name: string; root: string; view: string; pxPerScale: number }
+type Scene = { name: string; root: string }
 
 let failed = 0
 function check(what: string, ok: boolean, detail: string) {
@@ -45,14 +45,14 @@ function chromiumExecutable() {
   return executable
 }
 
-const record = (page: Page, { root, view }: Scene) => page.evaluate(({ root, view }) => {
+const record = (page: Page, { root }: Scene) => page.evaluate(root => {
   const host = window as unknown as { frames: Frame[]; recording: number }
   host.frames = []
   const numbers = (nodes: NodeListOf<Element>, read: (node: Element) => [string, number]) => Object.fromEntries([...nodes].map(read))
   const sample = (at: number) => {
     const board = document.querySelector(root)!
-    const moved = document.querySelector(view)!
-    const transform = moved instanceof SVGElement ? moved.getAttribute("transform")! : (moved as HTMLElement).style.transform
+    const moved = board.closest<HTMLElement>("[data-slot=dot-field-content]")!
+    const transform = moved.style.transform
     host.frames.push({
       at,
       scale: Number(/scale\(([^)]+)\)/.exec(transform)![1]),
@@ -64,7 +64,7 @@ const record = (page: Page, { root, view }: Scene) => page.evaluate(({ root, vie
     host.recording = requestAnimationFrame(sample)
   }
   host.recording = requestAnimationFrame(sample)
-}, { root, view })
+}, root)
 
 const recorded = (page: Page) => page.evaluate(() => {
   const host = window as unknown as { frames: Frame[]; recording: number }
@@ -94,13 +94,13 @@ function judgePeak(name: string, limit: number) {
   check(`${name} peak frame`, runs.length === REPEATS && runs[0].ms <= limit, runs.map(({ ms, scale }) => `${ms.toFixed(1)} ms at ${(scale * 100).toFixed(0)} %`).join(", "))
 }
 
-function judge(name: string, id: string, frames: Frame[], pxPerScale: number, p95Limit: number | undefined) {
+function judge(name: string, id: string, frames: Frame[], p95Limit: number | undefined) {
   const layout = byModel.get(id)!
   const source = getDef(id)!
   const room = ledRoom(layout)
   const leds = layout.parts.filter((p) => p.kind === "SmdLed")
   const model = frames.map(({ scale }) => {
-    const px = scale * pxPerScale
+    const px = scale * GRID / MM_PER_CELL
     return {
       opacity: new Map(focusOpacities(layout, source, px)),
       lens: new Map(leds.map((p) => [p.ref, beaconLength(p.length, px, room.get(p.ref)!) / p.length])),
@@ -165,14 +165,14 @@ async function openField(page: Page, ids: string[]) {
 
 const browser = await chromium.launch({ executablePath: chromiumExecutable() })
 for (const theme of ["light", "dark"] as const) for (const { id, story, p95 } of boards) {
-  const scenes: (Scene & { open: (page: Page) => Promise<void>; control: boolean })[] = [
-    { name: "field", root: "[data-body=A]", view: "[data-slot=dot-field-content]", pxPerScale: GRID / MM_PER_CELL, open: (page) => openField(page, [id]), control: true },
+  const scenes: (Scene & { open: (page: Page) => Promise<void> })[] = [
+    { name: "field", root: "[data-body=A]", open: (page) => openField(page, [id]) },
   ]
   if (STORYBOOK) scenes.push({
-    name: "Storybook", root: "[data-board-view]", view: "[data-board-view]", pxPerScale: 1, control: false,
+    name: "Storybook", root: "[data-board-view] [data-body]",
     open: async (page) => {
       await page.goto(`${STORYBOOK}iframe.html?viewMode=story&id=field-assemblies-boardassembly--${story}&globals=theme:${theme}`)
-      await page.waitForSelector("[data-board-view]")
+      await page.waitForSelector("[data-board-view] [data-pcb]")
       await page.waitForTimeout(2000)
     },
   })
@@ -182,9 +182,9 @@ for (const theme of ["light", "dark"] as const) for (const { id, story, p95 } of
     page.on("pageerror", (error) => check(`${scene.name} ${id} page error`, false, error.message))
     await scene.open(page)
     await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark")
-    const box = (await page.locator(scene.root === "[data-body=A]" ? "[data-body=A] [data-slot=component]" : scene.root).first().boundingBox())!
+    const box = (await page.locator(`${scene.root} [data-slot=component]`).first().boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    if (scene.control) await page.keyboard.down("Control")
+    await page.keyboard.down("Control")
     for (let i = 0; i < 6; i++) {
       await page.mouse.wheel(0, 100)
       await page.waitForTimeout(NOTCH_MS)
@@ -197,7 +197,7 @@ for (const theme of ["light", "dark"] as const) for (const { id, story, p95 } of
       const frames = await recorded(page)
       const peak = peakOf(frames)
       if (peak) peaks.set(name, [...peaks.get(name) ?? [], peak])
-      judge(name, id, frames, scene.pxPerScale, scene.name === "field" ? p95 : undefined)
+      judge(name, id, frames, scene.name === "field" ? p95 : undefined)
       if (scene.name === "field" && run === REPEATS - 1) judgePeak(name, p95)
     }
     await page.close()
@@ -225,7 +225,7 @@ for (const theme of ["light", "dark"] as const) {
     const root = `[data-body=${"ABCDEF"[at]}]`
     const box = (await page.locator(`${root} [data-slot=component]`).boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    const scene = { name: "several", root, view: "[data-slot=dot-field-content]", pxPerScale: GRID / MM_PER_CELL }
+    const scene = { name: "several", root }
     for (let run = 0; run < REPEATS; run++) for (const [label, direction] of [["in", -1], ["out", 1]] as const) {
       await record(page, scene)
       await gesture(page, direction)
@@ -233,7 +233,7 @@ for (const theme of ["light", "dark"] as const) {
       const frames = await recorded(page)
       const peak = peakOf(frames)
       if (peak) peaks.set(name, [...peaks.get(name) ?? [], peak])
-      judge(name, id, frames, scene.pxPerScale, 51)
+      judge(name, id, frames, 51)
       if (run === REPEATS - 1) judgePeak(name, 51)
     }
   }

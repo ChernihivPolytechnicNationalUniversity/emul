@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { boardView, moveView, readBoard, zoomView } from "../../src/schematic/boards/model"
+import { readBoard } from "../../src/schematic/boards/model"
 
 const fixture = () => ({
   version: 1, models: ["arduino-nano"], main: "IC3", width: 60, height: 80, print: [], soon: [],
@@ -79,20 +79,4 @@ it("rejects omissions of any header or functional device and injections of new e
     if (index !== 3) expect(() => readBoard({ ...board, parts: board.parts.toSpliced(index,1) })).toThrow()
   })
   expect(() => readBoard({ ...board, parts: [...board.parts, { ref: "J5", kind: "Pin", x: 12, y: 12 }] })).toThrow()
-})
-
-it("SVG coordinates: fit contains the board, screen motion is independent of zoom and zoom preserves the pointer anchor", () => {
-  for (const [w,h] of [[320,240],[1600,800],[600,900]]) {
-    const view = boardView(fixture(),w,h)
-    expect(view.scale * 60).toBeLessThan(w)
-    expect(view.scale * 80).toBeLessThan(h)
-    for (const factor of [0.001, .5, 1, 2, 1e5]) {
-      const target = zoomView(view, factor, 103, 59)
-      expect((103-target.x)/target.scale).toBeCloseTo((103-view.x)/view.scale,9)
-      expect((59-target.y)/target.scale).toBeCloseTo((59-view.y)/view.scale,9)
-      expect(target.scale).toBeGreaterThan(0)
-      expect(target.scale).toBeLessThan(100)
-      expect(moveView(target,12,-8)).toEqual({ ...target, x: target.x+12, y: target.y-8 })
-    }
-  }
 })

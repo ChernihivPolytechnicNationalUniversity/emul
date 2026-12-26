@@ -1,4 +1,4 @@
-import { partTier, type Tier } from "@/schematic/detail"
+import { scaleStep, partTier, type Tier } from "@/schematic/detail"
 import { controlsFor } from "@/docs/component-guides"
 import { BoardPreview } from "@/docs/BoardAssembly"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
@@ -288,17 +288,19 @@ export const ArduinoNano = meta.story({
     await waitFor(() => expect(canvasElement.querySelectorAll("[data-led]")).toHaveLength(4))
     const lamps = [...canvasElement.querySelectorAll<SVGElement>("[data-led]")]
     await expect(lamps.map((lamp) => lamp.dataset.led)).toEqual(["L", "PWR", "RXLED", "TXLED"])
-    const view = canvasElement.querySelector<SVGGElement>("[data-board-view]")!
-    const tier = partTier("SmdLed", MM_PER_CELL * view.transform.baseVal.getItem(1).matrix.a)
+    const view = canvasElement.querySelector<HTMLElement>("[data-board-view]")!
+    const tier = partTier("SmdLed", MM_PER_CELL * scaleStep(GRID * new DOMMatrix(getComputedStyle(view).transform).a / MM_PER_CELL))
     if (!args.zoom) {
-      const frame = view.ownerSVGElement!.getBoundingClientRect()
-      const board = view.getBoundingClientRect()
-      await expect(board.top).toBeGreaterThanOrEqual(frame.top)
-      await expect(board.bottom).toBeLessThanOrEqual(frame.bottom)
+      const frame = view.closest("[data-zoom]")!.getBoundingClientRect()
+      for (const layer of ["[data-face]", "[data-pins]"]) {
+        const box = view.querySelector(layer)!.getBoundingClientRect()
+        await expect(box.top).toBeGreaterThanOrEqual(frame.top)
+        await expect(box.bottom).toBeLessThanOrEqual(frame.bottom)
+      }
     }
     for (const lamp of lamps) await expect(lamp.dataset.tier).toBe(tier)
     const power = lamps[1]
-    const glow = () => Number(power.style.getPropertyValue("--led-glow"))
+    const glow = () => Number(getComputedStyle(power).getPropertyValue("--led-glow"))
     await expect(glow()).toBeCloseTo(1)
     await userEvent.click(power)
     await expect(glow()).toBe(0)

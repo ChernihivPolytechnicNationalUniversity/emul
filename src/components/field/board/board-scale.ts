@@ -95,7 +95,7 @@ export function useNamesReady(scale: BoardScale): NamesReady {
   return { drawn: useInTurn(near), reachable: useInTurn(shown, shown) }
 }
 
-export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardScale, board: BoardLayout, definition: ComponentDef, mirror: boolean) {
+export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardScale, board: BoardLayout, definition: ComponentDef, mirror: boolean, focus: boolean) {
   const marks = useMemo(() => {
     const layout = mirror ? mirrorLayout(board, MODULE_MM.w) : board
     const source = mirror ? mirrorSource(definition) : definition
@@ -119,8 +119,10 @@ export function useLivePaint(root: RefObject<SVGGElement | null>, scale: BoardSc
     }
     const paint = () => {
       const px = scale.now()
-      for (const [ref, opacity] of marks.opacity(px)) write(parts.get(ref), "opacity", String(opacity))
-      for (const [ref, growth] of marks.growth(px)) write(lenses.get(ref), "transform", `scale(${growth})`)
+      if (focus) {
+        for (const [ref, opacity] of marks.opacity(px)) write(parts.get(ref), "opacity", String(opacity))
+        for (const [ref, growth] of marks.growth(px)) write(lenses.get(ref), "transform", `scale(${growth})`)
+      }
       write(pads, "opacity", String(padsOpacity(px)))
     }
     paint()

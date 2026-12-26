@@ -1,6 +1,6 @@
 import { useArgs, useEffect, useRef } from "storybook/preview-api"
 import { expect, waitFor } from "storybook/test"
-import { headerMountings, headerPlacements } from "@/schematic/pin-header"
+import { headerPlacements } from "@/schematic/pin-header"
 import { liveArgs } from "@/docs/live-args"
 import preview from "../../../.storybook/preview"
 import { OpenHeaderBoard } from "./OpenHeaderBoard"
@@ -18,7 +18,7 @@ const meta = preview.meta({
     name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
     labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "", depths: "", captionOffset: 0,
     rowNames: "", rowNamesAt: "End", stagger: false, nameSize: 0, branches: "",
-    rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, shroud: "None", mounting: "Straight", zoom: 100,
+    rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, shroud: "None", zoom: 100,
   },
   argTypes: {
     example: { name: "Pin bank", description: "Load the pinout, label positions and row names for a bank.", options: headerBanks, control: "select" },
@@ -50,7 +50,6 @@ const meta = preview.meta({
     twoRows: { table: { disable: true } },
     rowPitch: { name: "Row spacing (cells)", if: { arg: "multipleRows" }, control: { type: "range", min: 1, max: 2, step: 0.25 }, description: "Changes the distance between parallel rows." },
     shroud: { name: "Box side", if: { arg: "twoRows" }, options: ["None","Left","Right"], control: "inline-radio", description: "Put a keyed box around a two-row header. The key faces the chosen side at 0°." },
-    mounting: { name: "Mounting", if: { arg: "sided" }, options: headerMountings, control: "inline-radio", description: "Draw the bent legs of a right-angle header. They leave on the side away from the names." },
     zoom: { name: "Field zoom (%)", control: { type: "range", min: 75, max: 250, step: 5 }, description: "Scale the bank and contact spacing together." },
   },
 })
@@ -132,14 +131,6 @@ export const BranchedNames = bank.extend({
   },
 })
 
-export const RightAngle = bank.extend({
-  name: "Right-angle legs",
-  args: { example: "POWER", ...headerPreset("POWER"), name: "POWER", named: true, bracketed: true, mounting: "Right angle", zoom: 200 },
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelectorAll("[data-legs] > *")).toHaveLength(canvasElement.querySelectorAll("[data-pin]").length)
-  },
-})
-
 export const MultipleRows = meta.story({
   name: "Multiple rows",
   parameters: examples,
@@ -190,8 +181,8 @@ export const OpenBoard = meta.story({
   render: () => <OpenHeaderBoard />,
   play: async ({ globals, canvasElement, canvas, userEvent }) => {
     if (!globals.exercise) return
-    await waitFor(() => expect(canvasElement.querySelectorAll("[data-part=PinHeader] [data-pin]")).toHaveLength(358))
-    await userEvent.click(canvasElement.querySelector('[data-ref="base:P4"] [data-pin]')!)
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-object][data-pin][role=button]")).toHaveLength(358))
+    await userEvent.click(canvasElement.querySelector('[data-object][data-pin^="P4-"]')!)
     await expect(canvasElement.querySelector("[data-header-detail] [data-header]")).toHaveAttribute("data-header", "I2C")
     await userEvent.selectOptions(canvas.getByRole("combobox"), "CN2")
     await expect(canvasElement.querySelector("[data-header-detail] [data-header]")).toHaveAttribute("data-header", "POWER")

@@ -12,13 +12,13 @@ type Props = {
   selected?: string
   onSelect?: (id: string) => void
   contacts?: boolean
-  px: number
   rotation: HeaderRotation
   mirror?: boolean
-}
+} & ({ px: number } | { labels: boolean })
 
-export function TemporaryRibbon({ pins, selected, onSelect, contacts = true, px, rotation, mirror }: Props) {
-  const { labels } = fieldDetail(PITCH,px,1)
+export function TemporaryRibbon(props: Props) {
+  const { pins, selected, onSelect, contacts = true, rotation, mirror } = props
+  const labels = "labels" in props ? props.labels : fieldDetail(PITCH,props.px,1).labels
   const ribbon = ribbonOn(pins)
   const angle = placedText("middle",0,{ rotation, mirror: false }).angle - rotation
   const across = (x: number) => mirror ? 2*ribbon.x-x : x

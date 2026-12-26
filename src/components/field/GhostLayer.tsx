@@ -6,7 +6,6 @@ import type { PlacedObject } from "@/schematic/types"
 import type { WireColorKey } from "@/schematic/wire-colors"
 import { FieldCanvas } from "./FieldCanvas"
 import { ComponentView } from "./ComponentView"
-import { PinLayer } from "./PinLayer"
 import type { FieldDetail } from "./detail"
 import type { SimStore } from "@/sim/sim-store"
 import type { SymbolRaster } from "./symbol-raster"
@@ -70,11 +69,8 @@ function placementObject(defId: string, at: { x: number; y: number }, grid: numb
   return { id: "placing", def: defId, x: snap(at.x - (def.width * grid) / 2, grid), y: snap(at.y - (def.height * grid) / 2, grid) }
 }
 
-const NOTHING = new Set<string>()
-const NO_CONTACTS = new Map<string, string>()
 const NO_PARTS = {}
 const ignore = () => {}
-const unconnected = () => false
 
 /**
  * The part in hand, drawn as the field draws a placed one (its body and its pins, at the field's
@@ -110,6 +106,7 @@ export function PartDrawing({ object, grid, detail, sim, showPinNumbers }: { sho
           object={object}
           grid={grid}
           detail={detail}
+          terminals={{ showPinNumbers }}
           sheeted={false}
           selected={false}
           parts={NO_PARTS}
@@ -121,7 +118,6 @@ export function PartDrawing({ object, grid, detail, sim, showPinNumbers }: { sho
           onPartChange={ignore}
         />
       </div>
-      <PinLayer showPinNumbers={showPinNumbers} objects={[object]} grid={grid} detail={detail} connected={unconnected} contacts={NO_CONTACTS} covered={coveredAsShipped(object)} selected={NOTHING} onPinPointerDown={ignore} onPinPointerMove={ignore} onPinPointerUp={ignore} />
     </div>
   )
 }

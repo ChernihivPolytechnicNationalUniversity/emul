@@ -193,7 +193,7 @@ export function assemblyHeader(source: ComponentDef, part: (HeaderPart | { kind:
   const header: Header | undefined = boardHeader(source,ref)
   if (!header) throw Error("Unknown header "+part.ref)
   const side = part.side ?? header.table?.side ?? header.labelSide ?? "Right"
-  return { ...header, ...part.nameSize && { nameSize: part.nameSize/MM_PER_CELL }, ...part.mounting && { mounting: part.mounting }, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
+  return { ...header, ...part.nameSize && { nameSize: part.nameSize/MM_PER_CELL }, labelSide: side, table: header.table ? { ...header.table,side } : part.table ? { side,frame:"Open" } : undefined }
 }
 
 export const seenTurn = ({ orientation }: Header, rotation: HeaderRotation, mirror: boolean) =>

@@ -7,7 +7,7 @@ import { seenHeader } from "@/schematic/boards/headers"
 import type { Placement } from "@/schematic/boards/layout"
 import { boardHeaders, cortexDebug, moduleHeaders, oneWire, powerBanks, servoBank, uartBank, xmega } from "@/schematic/boards/pin-header-catalogue"
 import { boardLayoutOf } from "@/schematic/boards/seal"
-import { branchedNames, contactNumber, headerLegSide, headerNameReach, orientHeader, validateHeader, type Header, type HeaderPin, type HeaderTable } from "@/schematic/pin-header"
+import { branchedNames, contactNumber, headerNameReach, orientHeader, validateHeader, type Header, type HeaderTable } from "@/schematic/pin-header"
 import { getDef } from "@/schematic/registry"
 import printedTables from "../data/before-the-layouts/open746i-c-tables.json"
 
@@ -358,34 +358,5 @@ describe("two more names on a branch", () => {
   it("refuses an empty name and a header that prints a table", () => {
     expect(() => validateHeader({ ...header, rows: [[pin("A", ["SCL", " "])]] })).toThrow(/two names/)
     expect(() => validateHeader({ ...header, nameSize: undefined, table: { side: "Right" } })).toThrow(/branch/)
-  })
-})
-
-describe("right-angle legs", () => {
-  const pin = (id: string): HeaderPin => ({ id, label: id, kind: "digital" })
-  const header: Header = { name: "J1", layout: "individual", orientation: "Horizontal", mounting: "Right angle", rows: [["A", "B", "C"].map(pin)] }
-  const draw = (h: Header, placement?: "Printed") => renderToStaticMarkup(createElement(PinHeader, { header: h, placement }))
-
-  it("leave away from the names and follow them through every turn", () => {
-    expect.soft(headerLegSide(header)).toBe("Left")
-    expect.soft(headerLegSide({ ...header, labelSide: "Left" })).toBe("Right")
-    expect.soft(headerLegSide({ ...header, mounting: "Straight" })).toBeUndefined()
-    for (const turn of [0, 90, 180, 270] as const) for (const mirror of [false, true]) {
-      const turned = orientHeader({ ...header, labelSide: "Right" }, turn, mirror)
-      expect.soft(headerLegSide(turned)).toBe(turned.labelSide === "Left" ? "Right" : "Left")
-    }
-  })
-
-  it("draw one leg per pin, none on a straight header or a printed one", () => {
-    const legs = (svg: string) => svg.split('fill="var(--muted-foreground)"').length - 1
-    expect.soft(draw(header)).toContain('data-legs="Left"')
-    expect.soft(legs(draw(header))).toBe(3)
-    expect.soft(draw({ ...header, mounting: undefined })).not.toContain("data-legs")
-    expect.soft(draw(header, "Printed")).not.toContain("data-legs")
-  })
-
-  it("need a single strip with separate names", () => {
-    expect.soft(() => validateHeader({ ...header, rows: [["A"].map(pin), ["B"].map(pin)] })).toThrow(/single strip/)
-    expect.soft(() => validateHeader({ ...header, table: { side: "Right" } })).toThrow(/single strip/)
   })
 })

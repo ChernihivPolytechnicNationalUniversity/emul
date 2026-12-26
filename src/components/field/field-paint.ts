@@ -1,4 +1,4 @@
-import { bodyCentre, objectPins, objectRect, orientationOf, routeBox, stretchedLeads, toPath, trimRouteEnds, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
+import { bodyCentre, objectRect, orientationOf, routeBox, stretchedLeads, toPath, trimRouteEnds, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { runPath } from "@/schematic/wire-look"
 import { getDef } from "@/schematic/registry"
 import { postedPins } from "@/schematic/covered-posts"
@@ -365,30 +365,11 @@ function onLayer(context: CanvasRenderingContext2D, layer: Layer | null, size: {
   context.restore()
 }
 
-const PICTURED_PIN_CELLS = 0.26
-
-function paintPictures(context: CanvasRenderingContext2D, objects: readonly PlacedObject[], pictures: ReadonlyMap<string, BoardPicture>, view: Rect, grid: number, pixels: number) {
-  const place = ({ image, at }: BoardPicture) => context.drawImage(image, (at.x - view.x) * pixels, (at.y - view.y) * pixels, at.w * pixels, at.h * pixels)
-  const pictured = objects.flatMap((object) => {
-    const picture = pictures.get(object.id)
-    return picture ? [{ object, picture }] : []
-  })
-  for (const { picture } of pictured) place(picture)
-  pictured.forEach(({ object, picture }, i) => {
-    const over = pictured.slice(i + 1).map((later) => later.picture.at)
-    const covered = objectPins(object, grid).filter(({ point }) => over.some(({ x, y, w, h }) => point.x > x && point.x < x + w && point.y > y && point.y < y + h))
-    if (!covered.length) return
-    context.save()
-    context.beginPath()
-    for (const { point } of covered) {
-      const [x, y, r] = [(point.x - view.x) * pixels, (point.y - view.y) * pixels, PICTURED_PIN_CELLS * grid * pixels]
-      context.moveTo(x + r, y)
-      context.arc(x, y, r, 0, 2 * Math.PI)
-    }
-    context.clip()
-    place(picture)
-    context.restore()
-  })
+function paintPictures(context: CanvasRenderingContext2D, pictures: ReadonlyMap<string, BoardPicture>, layer: "image" | "pins", view: Rect, pixels: number) {
+  for (const picture of pictures.values()) {
+    const { at } = picture
+    context.drawImage(picture[layer], (at.x - view.x) * pixels, (at.y - view.y) * pixels, at.w * pixels, at.h * pixels)
+  }
 }
 
 export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, covered, layer, pictures, veils }: FieldPaint) {
@@ -427,7 +408,7 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
       paintSelection(target, host, objects, plates, selection, grid, view, screenPx)
     })
 
-  if (pictures) paintPictures(context, objects, pictures, view, grid, pixels)
+  if (pictures) paintPictures(context, pictures, "image", view, pixels)
 
   if (routes.length) {
     const masks = casingMaskIndex(objects, grid)
@@ -485,4 +466,6 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
     paintMarks(context, routes, marks, { strokeTurned: (route) => strokeWire(context, route, screenPx(WIRE_PX), VEIL_OVER_VEIL), radius, screenPx, pixels, device, grid, casing, ink: cssColor(host, "var(--foreground)"), colorFor, colorOf })
     context.restore()
   }
+
+  if (pictures) paintPictures(context, pictures, "pins", view, pixels)
 }
