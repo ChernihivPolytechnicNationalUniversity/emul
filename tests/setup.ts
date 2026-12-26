@@ -31,5 +31,5 @@ interface NearMatchers<R = unknown> {
 }
 
 declare module "vitest" {
-  interface Matchers<T = any> extends NearMatchers<T> {}
+  interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown> extends NearMatchers<R> {}
 }
