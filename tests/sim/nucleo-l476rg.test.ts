@@ -1,4 +1,3 @@
-/** @module-tag slow */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -129,19 +128,19 @@ const OPEN_AS_SHIPPED = ["CN7-25", "CN7-27", "CN10-35", "CN10-37", "CN9-1", "CN9
 const isIoPin = (name: string) => IO_PINS.includes(name)
 
 describe("the headers of the Nucleo-L476RG carry the pins of UM1724 Rev 17, Table 23 (pp. 53–54) and Table 32 (p. 62)", () => {
-  it("as shipped each header pin follows its STM32 pin, but PC14, PC15, PA2 and PA3 stay behind the open SB49, SB48, SB63 and SB62 (Table 10, pp. 27–28)", () => {
+  it("as shipped each header pin follows its STM32 pin, but PC14, PC15, PA2 and PA3 stay behind the open SB49, SB48, SB63 and SB62 (Table 10, pp. 27–28)", { tags: ["slow"] }, () => {
     const reached = pinsReachedBy()
     for (const [pin, name] of listed) expect.soft(reached.get(pin), `${pin} ${name}`).toBe(isIoPin(name) && !OPEN_AS_SHIPPED.includes(pin) ? name : undefined)
     expect.soft(reached.get("VCP-TX"), "the ST-LINK listens to PA2 through SB13").toBe("PA2")
   })
 
-  it("SB62 and SB63 closed with SB13 and SB14 open give PA3 and PA2 to D0 and D1 and free the ST-LINK (Table 10, p. 28)", () => {
+  it("SB62 and SB63 closed with SB13 and SB14 open give PA3 and PA2 to D0 and D1 and free the ST-LINK (Table 10, p. 28)", { tags: ["slow"] }, () => {
     const reached = pinsReachedBy({ sb13: "open", sb62: "closed" }, [])
     expect.soft(["CN9-1", "CN9-2", "CN10-35", "CN10-37"].map((pin) => reached.get(pin))).toEqual(["PA3", "PA2", "PA2", "PA3"])
     expect.soft(["VCP-TX", "VCP-RX"].map((pin) => reached.get(pin))).toEqual([undefined, undefined])
   })
 
-  it("SB46 and SB52 closed with SB56 and SB51 open give PB9 and PB8 to A4 and A5 (Table 10, p. 27)", () => {
+  it("SB46 and SB52 closed with SB56 and SB51 open give PB9 and PB8 to A4 and A5 (Table 10, p. 27)", { tags: ["slow"] }, () => {
     const reached = pinsReachedBy({ a4a5: "i2c" })
     expect.soft(["CN8-5", "CN7-36", "CN8-6", "CN7-38"].map((pin) => reached.get(pin))).toEqual(["PB9", "PB9", "PB8", "PB8"])
   })
@@ -330,7 +329,7 @@ describe("the six Rust labs on the Nucleo-L476RG (stm32l4xx-hal 0.7.1; the figur
     if (name === "d6") expect.soft(b.outsideLed(), "LED1 off").toBe(false)
   })
 
-  it("button runs at 80 MHz from HSI16 and the PLL and lights LD2 while B1 is held", async () => {
+  it("button runs at 80 MHz from HSI16 and the PLL and lights LD2 while B1 is held", { tags: ["slow"] }, async () => {
     const b = await lab("button")
     expect.soft(b.mcu()).toMatchObject({ sysclk: 80e6, clock: { source: "PLL", pllSource: "HSI" } })
     for (const pressed of [false, true, false]) {
@@ -340,7 +339,7 @@ describe("the six Rust labs on the Nucleo-L476RG (stm32l4xx-hal 0.7.1; the figur
     }
   })
 
-  it("analog: ADC1 converts A0 and VREFINT, DAC1 repeats A0 on A2 and TIM2 dims D6", async () => {
+  it("analog: ADC1 converts A0 and VREFINT, DAC1 repeats A0 on A2 and TIM2 dims D6", { tags: ["slow"] }, async () => {
     const b = await lab("analog")
     const report = () => /A0=(\d+) {2}VREFINT=(\d+) {2}D6=(\d+)%\r?\n?$/.exec(b.terminal().text.trimEnd())!.slice(1).map(Number)
     const volts = (code: number) => code / 4095 * b.volts("CN5-8")

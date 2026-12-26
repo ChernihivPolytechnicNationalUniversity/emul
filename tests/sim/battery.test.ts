@@ -1,4 +1,3 @@
-/** @module-tag slow */
 /**
  * Battery chemistry on the bench: an alkaline pair's terminal voltage and its time left at a
  * light and at a heavy load (Peukert), a lead-acid block, a coin cell sagging under a load it
@@ -107,7 +106,7 @@ describe("battery chemistry", () => {
     expect.soft(hours(timeLeft(snap2, bat2.id)) / 8766, "at 3 µA it is self-discharge that sets the life (years)").toBeNear(7.5, 1.5)
   })
 
-  it("a nearly flat Li-ion cell (5 mAh, 2 %) into an LED: it dims, dies, and then is exhausted", () => {
+  it("a nearly flat Li-ion cell (5 mAh, 2 %) into an LED: it dims, dies, and then is exhausted", { tags: ["slow"] }, () => {
     const { doc, place, wire } = builder(GRID)
     // A toy-sized cell so the run-down takes seconds.
     const bat = place("battery", 0, 0, { chem: "li-ion", cells: "1", capacity: "5 mAh", soc: "2" })
@@ -211,7 +210,7 @@ describe("battery chemistry", () => {
     expect.soft(parseValue(extra(snap2, bat2.id, "Internal R")) * 1e3, "at 60 °C the resistance is 0.7× (mΩ)").toBeNear(196, 4)
   })
 
-  it("diffusion: the AA pair on 3 Ω sags on for a while, and rests back up when the load goes", () => {
+  it("diffusion: the AA pair on 3 Ω sags on for a while, and rests back up when the load goes", { tags: ["slow"] }, () => {
     const { doc, place, wire } = builder(GRID)
     const bat = place("battery", 0, 0, { chem: "alkaline", cells: "2", capacity: "2.5 Ah", soc: "100" })
     const sw = place("switch", 6, 0)
@@ -239,7 +238,7 @@ describe("battery chemistry", () => {
     expect.soft(ocv - reading(snap, bat.id).voltage, "2 min on, the slow branch is still creeping up (V below OCV)").toBeNear(0.035, 0.015)
   })
 
-  it("a 500 mAh Li-ion pouch shorted through a wire heats into thermal runaway", () => {
+  it("a 500 mAh Li-ion pouch shorted through a wire heats into thermal runaway", { tags: ["slow"] }, () => {
     const { doc, bat } = bench({ chem: "li-ion", cells: "1", capacity: "500 mAh", soc: "100" }, "50 mΩ", "100")
     const t = start(doc)
     let snap = t.run(0.05)
@@ -262,7 +261,7 @@ describe("battery chemistry", () => {
     expect.soft(hours(timeLeft(snap2, bat2.id)) / hours(timeLeft(snap, bat.id)), "a fresh one has 24 % more time left (h)").toBeNear(1.32, 0.05)
   })
 
-  it("a 3S pack with 30 % cell mismatch is empty when its weakest cell is", () => {
+  it("a 3S pack with 30 % cell mismatch is empty when its weakest cell is", { tags: ["slow"] }, () => {
     // 350 / 500 / 650 mAh cells at 4 %, ~1 A: the small one is flat in under a minute.
     const { doc, bat } = bench({ chem: "li-ion", cells: "3", capacity: "500 mAh", soc: "4", spread: "30" }, "10 Ω", "20")
     const t = start(doc)

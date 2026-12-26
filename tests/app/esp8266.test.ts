@@ -66,6 +66,7 @@ it.each([[lamp, "Lamp"], ["D1 mini Wi-Fi relay", "Relay"]])("%s switches from it
 }, 120_000)
 
 it.skipIf(!existsSync(mqttSketch))("the MQTT sketch switches D4, leaves its topics behind and reconnects on return", async () => {
+  const light = (id: string) => page.locator(`[data-def=nodemcu-devkit] [data-led=${id}] .led-core`).evaluate((lens) => Number(getComputedStyle(lens).opacity))
   const publish = async () => {
     await tab("MQTT")
     const mqtt = page.getByRole("region", { name: "MQTT" })
@@ -76,7 +77,7 @@ it.skipIf(!existsSync(mqttSketch))("the MQTT sketch switches D4, leaves its topi
       await mqtt.getByLabel("Message", { exact: true }).fill(state)
       await mqtt.getByRole("button", { name: "Send", exact: true }).click()
       await mqtt.getByRole("button", { name: /^lamp\/state/ }).getByText(state, { exact: true }).waitFor()
-      await page.locator("[data-def=nodemcu-devkit] [data-led=LED2][data-lit]").waitFor({ state: state === "on" ? "visible" : "detached" })
+      await expect.poll(async () => (await light("LED2")) > 0, { timeout: 30_000 }).toBe(state === "on")
     }
   }
   await open("Examples", lamp)

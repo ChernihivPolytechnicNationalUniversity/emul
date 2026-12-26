@@ -1,4 +1,3 @@
-/** @module-tag slow */
 /** MQ sensors on breakout boards: the heater behind its resistor, the load, and the comparator that only pulls down. */
 import { describe, expect, it } from "vitest"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
@@ -54,7 +53,7 @@ describe("FC-22", () => {
     expect(now.ao).toBeCloseTo(5 * 1e3 / (1e3 + ohms), 1)
   })
 
-  it("pulls DO low over the trimmer's voltage and lets it go under it", () => {
+  it("pulls DO low over the trimmer's voltage and lets it go under it", { tags: ["slow"] }, () => {
     const smoke = { gas: "Propane", concentration: "5000" }
     const alarm = bench("fc22-mq-2", smoke)
     expect(alarm.ao).toBeGreaterThan(5 * DEFAULT_THRESHOLD / 100)
@@ -126,7 +125,7 @@ describe("FC-22", () => {
 })
 
 describe("Waveshare", () => {
-  it.each(waveshare)("$id heats and reads the same on 3.3 V and on 5 V", ({ id, sensor }) => {
+  it.each(waveshare)("$id heats and reads the same on 3.3 V and on 5 V", { tags: ["slow"] }, ({ id, sensor }) => {
     const [gas, curve] = Object.entries(sensor.curves)[0]
     const concentration = curve[1][0], props = { gas, concentration: String(concentration) }
     const ohms = sensor.air * gasRatio(curve, concentration)
@@ -138,7 +137,7 @@ describe("Waveshare", () => {
     }
   })
 
-  it("lights DAT while DOUT is low, and PWR always", () => {
+  it("lights DAT while DOUT is low, and PWR always", { tags: ["slow"] }, () => {
     const quiet = bench("waveshare-mq-2"), alarm = bench("waveshare-mq-2", { gas: "Propane", concentration: "5000" })
     expect(quiet.do).toBeGreaterThan(3)
     expect(alarm.do).toBeLessThan(.4)
@@ -155,7 +154,7 @@ describe("Waveshare", () => {
 })
 
 describe("Gravity and Grove", () => {
-  it.each(gravity)("$id heats straight from 5 V and divides against its trimmer", ({ id, sensor }) => {
+  it.each(gravity)("$id heats straight from 5 V and divides against its trimmer", { tags: ["slow"] }, ({ id, sensor }) => {
     const [gas, curve] = Object.entries(sensor.curves)[0]
     const concentration = curve[1][0], ohms = sensor.air * gasRatio(curve, concentration)
     for (const load of ["2", "10"]) {
@@ -170,7 +169,7 @@ describe("Gravity and Grove", () => {
     expect([undefined, "", "lots", "0", "25", "4.7"].map(load => gasLoad(load === undefined ? {} : { load }))).toEqual([5e3, 5e3, 5e3, 10, 10e3, 4.7e3])
   })
 
-  it("follows the board rules in every turn", () => {
+  it("follows the board rules in every turn", { tags: ["slow"] }, () => {
     for (const { id } of gravity) {
       const def = getDef(id)!, layout = boardLayoutOf(def)!
       for (const turn of [0, 90, 180, 270]) for (const mirror of [false, true]) expect.soft(boardFaults(layout, def, { turn, mirror }), `${id} ${turn} ${mirror}`).toEqual([])
