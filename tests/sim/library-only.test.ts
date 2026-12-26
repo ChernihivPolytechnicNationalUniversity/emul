@@ -1,3 +1,4 @@
+import { isSmdLed } from "@/schematic/smd-led"
 import { readdirSync, readFileSync } from "node:fs"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
@@ -344,7 +345,7 @@ describe("nothing new is drawn by hand", async () => {
     })
     expect(def.body).toEqual(symbol.body)
     expect(def.ic).toEqual(symbol.ic)
-    expect(def.parts.every(part => part.type === "led" && part.style === "glow")).toBe(true)
+    expect(def.parts.filter(part => !isSmdLed(part))).toEqual([])
   })
 
   it("and a module passed off as a chip or a display is reported", () => {

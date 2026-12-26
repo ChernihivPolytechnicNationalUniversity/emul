@@ -4,6 +4,7 @@ import { mcuSymbol } from "../ic-symbol"
 import { ChipIcon } from "../icons"
 import type { Claim, ComponentDef, ModelElement, PartDef } from "../types"
 import { LED_COLORS } from "./basic"
+import { smdLed } from "../smd-led"
 import { ESP_RAM_BYTES, espMcuModel, moduleLed } from "./esp-12e"
 
 type Pin = { n: number; gpio?: number; note: string }
@@ -28,7 +29,7 @@ const WIDTH = 9
 const PULL = 12e3
 const EN_LEAK_OHMS = 10e6
 const TEST = "tests/sim/esp-01.test.ts"
-const led = (id: string, label: string, color: "blue" | "red", x: number, pin?: string, mcu?: string): PartDef => ({ type: "led", style: "glow", id, label, x, y: 1, color: LED_COLORS[color].css, pin, mcu })
+const led = (id: string, label: string, color: "blue" | "red", x: number, pin?: string, mcu?: string): PartDef => smdLed({ id, label, color, x, y: 1, angle: 90, pin, mcu })
 
 function esp01(m: Module): ComponentDef {
   const pins: Record<string, Pin> = {

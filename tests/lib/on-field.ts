@@ -13,7 +13,7 @@ const ignore = () => {}
 
 type Drawn = { object: PlacedObject; scale: number; live?: LiveView; parts?: Record<string, PartState> }
 
-function onField({ object, scale, live, parts = {} }: Drawn) {
+export function onField({ object, scale, live, parts = {} }: Drawn) {
   return renderToStaticMarkup(createElement(ComponentView, {
     object, grid: GRID, detail: fieldDetail(GRID, scale, 1), live, sheeted: false, selected: false, parts, sim: new SimStore(), onPartChange: ignore,
     onBodyPointerDown: ignore, onBodyPointerMove: ignore, onBodyPointerUp: ignore, onBodyContextMenu: ignore,

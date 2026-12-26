@@ -17,7 +17,7 @@ import { penetration } from "@/schematic/oriented-box"
 import { headerFootprint } from "@/schematic/pin-header"
 import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
 import { allDefs } from "@/schematic/registry"
-import { partOnField } from "../lib/on-field"
+import { onField, partOnField } from "../lib/on-field"
 
 vi.mock("@/sim/sim-store", async original => ({ ...await original<typeof import("@/sim/sim-store")>(),useObjectDamage: () => undefined,useObjectLive: () => false }))
 
@@ -122,6 +122,10 @@ it.each(ports)("%s on the field draws its %s port coarser as it is zoomed out", 
 
 it("nothing drawn as a symbol holds a part that only a board can draw", () => {
   expect(allDefs().filter(def => !boardLayoutOf(def)).flatMap(def => def.parts.filter(p => !isSymbolPart(p)).map(p => def.id+" "+p.id))).toEqual([])
+})
+
+it.each([["esp-01",["PWR","LED"]],["esp-01s",["LED"]],["esp-12e",["LED"]]] as const)("%s shows its LEDs with the power off", (id,leds) => {
+  for (const led of leds) expect(onField({ object: { id: "U1",def: id,x: 0,y: 0 },scale: 1 }),led).toContain(`data-led="${led}"`)
 })
 
 it("a header side or table that would change nothing is refused", () => {

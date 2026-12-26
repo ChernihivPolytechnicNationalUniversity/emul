@@ -6,7 +6,9 @@ import { getDef, partInitial } from "@/schematic/registry"
 import { partKey, type BodyShape, type ComponentDef, type Damage, type Fill, type PartDef, type PartState, type PartStatus, type PlacedObject } from "@/schematic/types"
 import { LED_COLORS } from "@/schematic/led-colors"
 import { grownAt, isPrintedName, printedGrowth } from "@/schematic/printed-text"
+import { isSmdLed } from "@/schematic/smd-led"
 import { isSymbolPart, type SymbolPart } from "@/schematic/symbol-parts"
+import { SmdLed } from "./SmdLed"
 import { ambientOf, rgbLedGlow } from "@/sim/rgb-led-light"
 import { useObjectReadings, useObjectSim, type SimStore } from "@/sim/sim-store"
 import type { FieldDetail } from "./detail"
@@ -551,6 +553,8 @@ function Part({
       </g>
     )
   }
+
+  if (isSmdLed(part)) return <SmdLed part={part} g={g} level={level ?? 0} tier="full" name={title} partText={partText} />
 
   if (part.type === "led") {
     const halo = GLOW_OPACITY * glowOf(level ?? 0)
