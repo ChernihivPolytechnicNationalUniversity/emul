@@ -11,7 +11,6 @@ import { builder } from "@/schematic/builder"
 import { pinKey } from "@/schematic/types"
 import type { DigitalEdge, DigitalPart } from "@/sim/digital-part"
 import { LogicStore } from "@/components/logic/logic-store"
-import { crossings } from "../../scripts/lib/curves"
 
 const overrides = new Map<string, DigitalPart>()
 vi.mock("@/sim/digital", async (importOriginal) => {
@@ -19,7 +18,7 @@ vi.mock("@/sim/digital", async (importOriginal) => {
   return { ...real, createDigitalPart: (def: string, object: string, props: Record<string, string>) => overrides.get(object) ?? real.createDigitalPart(def, object, props) }
 })
 const { SimLoop } = await import("@/sim/loop")
-const { runLoop } = await import("../../scripts/lib/compare")
+const { crossings, runLoop } = await import("../lib/loop-trace")
 
 const PINS = ["SDA", "SCL", "A0", "A1", "A2", "WP"] as const
 

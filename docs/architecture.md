@@ -19,7 +19,7 @@
 - `src/debug/` — the debugger's reading of an image: `dwarf/*` (DWARF 2–5: units, line programs, range and location lists, call frame information, expressions, macros), `lines.ts` (the line table, shared by the core and the editor), `info.ts`, `unwind.ts`, `values.ts` and `eval.ts` (values and C expressions over a stop's memory), `disasm.ts`, `sources.ts` (where a file the image names comes from); `session.ts` is the UI's controller for the whole bench
 - `src/project/` — a board's firmware project: file operations that mirror the API's rules, the template, the build-service client, and the STM32 project import and export (`cubemx.ts` reads the `.ioc` and decides what to keep; `entries.ts` turns a picked folder, a drop or a `.zip` into files, `.zip`s through `src/lib/zip.ts`; `cubeide.ts` makes an STM32CubeIDE project from a board's code, its `.cproject` and `.project` from the templates in `cubeide/`, the drivers and the build service's files from the site's `/st/` through `st-sources`' index)
 - `firmware/` — test firmware and HAL apps (`hal/Src/main.c` blink, `square.c`, `pwm.c`, `uart.c`, `spi.c`, `spi-slave.c`, `i2c.c`, `dma.c`, `adc.c`, `wdg.c`), the lab's CubeIDE project (`lab1/`), the Open746I-C demos (`lcd/`), the ADC benches (`adc/`: an idle core for register-level tests, the sample-and-hold scan, the lecturer's F767 ADC exemplar ported), the labs' variants (`labs/`), and their built images in `examples/` for the test scripts; the site bundles the sources as the examples' projects (`src/schematic/projects.ts`)
-- `scripts/` — the test drivers above, and `tina.ts`: TINA-TI as a reference simulator, through a REST service on the same machine that drives TINA (`lib/tina.ts` the client and what the service answers, `lib/spice.ts` εmul's own netlist as SPICE with the engine's laws, `lib/curves.ts` two waveforms compared, `lib/compare.ts` one circuit run in εmul and read against the reference pin by pin)
+- `scripts/` — the test drivers above
 - `src/docs/` and `.storybook/` provide the [Storybook library](storybook.md). Component stories live beside the components. The [document template](storybook-presentation.md) uses native Canvas and Controls. The interactive board editor runs in its own Storybook story. The [shared part contract](part-standard.md) separates author settings, direct actions, view settings and device bindings.
 - Board layouts, their reader, printing and the [placement standard](board-standard.md) live under `src/schematic/boards/`, the renderers under `src/components/field/board/` and the [viewer](board-assembly.md) in `src/docs/BoardAssembly.tsx`. `src/schematic/detail.ts` holds every drawing threshold and `src/schematic/focus.ts` ranks the parts of any scene by role. The Storybook entry point imports a checked layout per top face and resolves the selected board against its schematic definition. The optional Core746I substrate reuses PCB and PinHeader. The temporary P15 adapter places the existing field outline and Pin outside the carrier. Every populated board example uses the same viewer. Focus caches the neighbourhood, clearance and reveal thresholds per layout and model. It evaluates opacity from projected size and pin selection. The viewer keeps the preview state of the controls. The camera transforms the whole board. The board and module definitions of the application are built from the same layouts.
 - [BicolourLed](bicolour-led.md) shares the SmdLed lens, palette and light response. The two preview inputs stay outside the solver. [Soon](soon.md) reserves a drawing area. Its editor supplies a list of simple shapes. The SVG preview and the field canvas share the blur scale and inset rule. The approved LED can enter a reviewed layout. The area marker is drawn on the field too. Neither adds a simulated device.
@@ -225,13 +225,22 @@ after the switch. The control carries over into the next step when a switch land
 end of one. The latch states are part of the switch mask, so the operating-point memo and the settled path see a
 flip as a change of circuit. `onTimer` reports every output transition with its exact time.
 
-A pad or a switch changing state between steps is the same kind of edge, and the step after it starts every
-capacitor that settled faster than a step under the old drive (its capacitance over what its nodes see on the last
-matrix, as above) from its charge alone: its remembered current is dropped (`restartStiffCapacitors`). The
-θ-method carries the last step's current into the next, and a capacitor a 25 Ω pad has just charged carries a
-large one; when the pad lets go the next step — a reset, a power-up — that memory has nothing to flow into but
-the capacitor and throws the node: a piezo's 5 nF on a Nucleo pin, charged as the USB came back and released by
-the reset, jumped to 6.2 V and burnt the pin. Capacitors in a resonance are not stiff and keep their history (`tests/sim/physics.test.ts`, a capacitor on a PWM pin through USB replugs).
+A pad or a switch changing state between steps is the same kind of edge. The θ-method carries the last step's
+current into the next, and a capacitor a 25 Ω pad has just charged carries a large one; when the pad lets go the
+next step — a reset, a power-up — that memory has nothing to flow into but the capacitor and throws the node: a
+piezo's 5 nF on a Nucleo pin, charged as the USB came back and released by the reset, jumped to 6.2 V and burnt
+the pin (`tests/sim/physics.test.ts`, a capacitor on a PWM pin through USB replugs). A capacitor still charging
+needs its memory: without it every change on the bench costs it half a step's charge. So the fixed step asks the
+circuit as it was before the change (`restartStiffCapacitors`). A capacitor quicker than a step by its
+capacitance over what its nodes see on the last matrix (as above) is only a candidate, because one in parallel
+with another or behind a closed switch looks that quick whatever charges it. Two more steps of the old circuit,
+a solve each on the factorization at hand, show where a candidate's current was going. One that runs on is kept: it
+bends over the two by no more than one settling with a time constant of a step (`SMOOTH_BEND`), as a resonance's
+does from ten steps a period. A leftover, which turns round at every step, is replaced by the mean current of its
+next step, so the memory never moves a node further than the old drive would have. Just after a timer's flip the
+matrix at hand is of a shorter step, and both are scaled to it (`tests/sim/engine-restart.test.ts`, and a 555
+beside a square wave in `tests/sim/ne555.test.ts`). An adaptive step takes a change by backward Euler, which
+remembers no current.
 
 Digital parts with a supply of their own (the 74HC595) declare its model nodes (`supply`) and get `sense` called
 each step with their VCC and their pin voltages: power-on and power-off, VCC out of range, an input sitting
@@ -340,8 +349,8 @@ capacitor, so every step is a DC solve, the first from every node at 0 V. Its ei
 factorize, and the first two steps kept non-solutions: NOR's output at 0.74 V where it is at 4.99 V, then 72 V and
 −62 V on a 5 V circuit. Adaptive timing held the wrong state for 3 ms. Now the first step takes 23 pseudo-steps,
 about a hundred factorizations, none of which fails, with no guess past 12 V where the free iteration had reached
-37 V (19 ms, once: the steps after it reuse its operating point), and every node is within a millivolt of TINA-TI's
-from the first sample (`pnpm tina compare logic`; `tests/sim/logic-power-up.test.ts`). Across the examples' first
+37 V (19 ms, once: the steps after it reuse its operating point), and every output is at its logic level
+from the first sample (`tests/sim/logic-power-up.test.ts`). Across the examples' first
 hundred steps and the example's 128 input combinations, no other step takes this path.
 
 ## Buzzers
@@ -631,22 +640,36 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   on in leads until it changes something (`quietLead`, as `quietSteps` for the fixed step).
 - **Steps between edges** are sized from the local truncation error of every capacitor and
   inductor (`Engine.adaptiveEstimate`): one the step resolves is trapezoidal (second order), one
-  quicker than `precision.resolve` or than half the step is backward Euler (it settles within the
-  step and cannot ring) — a capacitor's time constant is C/G, an inductor's L·G, against what its
-  nodes see. The step after a change is backward Euler, cut to `precision.first` of the time
-  constants near what changed (`firstStepAfter`); those are the circuit's before the change, so
-  the step is read again on the matrix the change built and solved again shorter if the change
-  made something fast (a MOSFET closing a buzzer's coil onto its supply). That share assumes a
-  full swing; where only pads changed and nothing but capacitors stores, the step may be longer
-  (`Engine.reachAfterEdge`): backward Euler is off by ½·(h/τ)² of what the edge moves a capacitor
-  by, so the last edge into the same state says how far a step can reach with that under a
-  hundredth of a step's own share, and the solve is checked against it and cut back to the usual
-  first step if it moved more. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by microvolts:
-  one or two steps an edge, no further from Very fine than before (`tests/sim/engine-tail.test.ts`). Each step may leave
-  `precision.share` of the precision's volts (or amps, for a coil); held so, an RC behind a 7 kHz
-  square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and a buzzer's
-  coil current and sound are the same at every preset. No integrator is exact on a curve, hence
-  the precision slider; edges need none.
+  quicker than half the step is backward Euler (it settles within the step and cannot ring), and
+  one quicker than `precision.resolve` is backward Euler too and left out of the estimate. Each
+  step may leave `precision.share` of the precision's volts (or amps, for a coil); held so, an RC
+  behind a 7 kHz square stays within each preset's volts (`tests/sim/adaptive-timing.test.ts`), and
+  a buzzer's coil current and sound are the same at every preset. No integrator is exact on a
+  curve, hence the precision slider; edges need none.
+- **Time constants** (`Engine.refreshTaus`). A capacitor's is C/G and an inductor's L·G, against
+  what its nodes see, unless that comes out too quick for the step to follow. It takes the nodes
+  beside as standing still, so a capacitor behind its ESR or a closed switch, or in parallel with
+  another, comes out quicker than any step, and with all of them left out of the estimate nothing
+  would limit the step. The time constants are then raised to what the solution shows: how far a
+  capacitor's voltage or a coil's current still has to go (one solve, the capacitors open and the
+  coils shorted) over how fast it is going. What moves together has the same one however it is
+  wired, and what is moving away from where it will end is not quick at all.
+- **The first step after a change** is backward Euler, cut to `precision.first` of the time constants
+  near what changed (`firstStepAfter`). Those are the circuit's before the change, so the step is
+  then held to the error it shows (`Engine.firstStepWithin`): half the difference between what it moved
+  an element by and what a second one as long would, one more solve on the same factorization. More
+  than twice as long as that allows, it is solved again shorter, as when a MOSFET closes a buzzer's
+  coil onto its supply, or an RC's 100 µs hid behind the 100 ms of the RC it feeds. Where only pads
+  changed and nothing but capacitors stores, it may also be longer than that share: the last edge
+  into the same state says how far a step can reach with an error under a hundredth of a step's own
+  share, and the solve is checked against it. A DS18B20's line under 4.7 kΩ moves a Nano's 100 nF by
+  microvolts: one or two steps an edge, no further from Very fine than before
+  (`tests/sim/engine-tail.test.ts`).
+- **Ringing.** The trapezoid carries each element's current over from step to step, and nothing
+  damps one left going round a loop of capacitors, or on a node that has turned stiff since. It
+  flips at every step while the voltages stay smooth, and the estimate shrinks the steps until the
+  flipping no longer counts. Once the element that limits the step has flipped by as much three
+  times running, one step of backward Euler for all of them, which carries nothing over, ends it.
 - **Loads that follow a part's state** (a live resistor: a WS2812's supply as its PWM share of
   each step, an MCU's) are a change only when they move by a fifth or more (`LOAD_EDGE`); smaller
   moves are left to the error estimate, as a cut after each would move them again.
@@ -657,6 +680,9 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
 - **What samples at a rate** keeps it: a buzzer's filters run on 20 µs, so it is sensed at each
   20 µs point a step crosses, its nodes interpolated along the step (`senseGrid`). Probes and the
   oscilloscope weigh each step by its length, and a trace bucket a step crosses is interpolated;
+  a wire's mean current takes from each step what moved the capacitors in it, the mean of the
+  step's two ends for the trapezoid and its end for backward Euler (`Engine.stepStraight`), a step
+  a timer switches in part by part (`Engine.onPart`);
   the eye's cascade behind an LED's brightness is stepped in closed form (`seeExact`), exact for
   a step of any length.
 - **A long window** (a circuit at rest) ends after the lead in which the core made an edge. A core

@@ -15,7 +15,7 @@ import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
 import { Engine } from "@/sim/engine"
 import { buildNetlist, type Netlist } from "@/sim/netlist"
 import { DT } from "@/sim/speeds"
-import { runLoop } from "../../scripts/lib/compare"
+import { runLoop } from "../lib/loop-trace"
 
 /** A body diode's drop below ground and above the 5 V rail: as far as this circuit can reach. */
 const FLOOR = -1
