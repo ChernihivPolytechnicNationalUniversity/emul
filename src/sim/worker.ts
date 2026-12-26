@@ -2,10 +2,11 @@
 import type { PartState } from "@/schematic/types"
 import type { Circuit, FlowGraph } from "@/schematic/circuit"
 import type { Failure } from "./engine"
-import type { CoreTransport, FromCore } from "./core-host"
+import { loadEsp8266, type CoreTransport, type FromCore } from "./core-host"
+import { espChipById } from "@/mcu/esp8266/chip"
 import { LoadProfile, type SimLoad } from "./load-profile"
 import { SimLoop, type Probe, type Snapshot } from "./loop"
-import { defIds, defsQueue } from "@/schematic/registry"
+import { defIds, defsQueue, getMeta } from "@/schematic/registry"
 import type { SoundMessage } from "./sound-stream"
 import type { TimingSettings } from "./timing"
 import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "@/debug/protocol"
@@ -158,7 +159,9 @@ const inOrder = defsQueue()
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const msg = e.data
-  inOrder(msg.t === "circuit" ? defIds(msg.circuit) : [], () => handle(msg))
+  const ids = msg.t === "circuit" ? defIds(msg.circuit) : []
+  const esp = ids.some((id) => espChipById(getMeta(id)?.chip ?? ""))
+  inOrder(ids, () => handle(msg), esp ? loadEsp8266() : undefined)
 }
 
 function handle(msg: ToWorker) {

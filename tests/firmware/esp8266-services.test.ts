@@ -72,8 +72,8 @@ async function online(sketch: string, doc: NetDoc = DEFAULT_NETWORK) {
   return { ...b, serial: () => serial[0], ip: b.network.boardOf(BOARD)!.ip! }
 }
 
-describe.skipIf(!existsSync(built("Ota")))("a new sketch over Wi-Fi", () => {
-  it.each([["bin", nextBin], ["elf", next]])("ArduinoOTA takes a .%s with the right password, and the new sketch survives RST", async (_, file) => {
+describe("a new sketch over Wi-Fi", () => {
+  it.skipIf(!existsSync(built("Ota")) || !existsSync(nextBin) || !existsSync(next)).each([["bin", nextBin], ["elf", next]])("ArduinoOTA takes a .%s with the right password, and the new sketch survives RST", async (_, file) => {
     const { network, cores, run, during, serial } = await online("Ota")
     const image = flashImageOf(bytes(file))
     await expect(during(network.updateBoard("computer-1", BOARD, image, "", () => {}))).rejects.toThrow("wants the password")
@@ -86,7 +86,7 @@ describe.skipIf(!existsSync(built("Ota")))("a new sketch over Wi-Fi", () => {
     cores[0].reset({ supplyKept: true })
     expect(await run(() => serial().match(/version 2/g)?.length === 2, 5)).toBe(true)
   })
-  it("the board's /update page takes a file", async () => {
+  it.skipIf(!existsSync(built("Ota")) || !existsSync(nextBin))("the board's /update page takes a file", async () => {
     const { network, run, during, serial, ip } = await online("Ota")
     const page = await during(network.browse("computer-1", { method: "GET", url: `http://${ip}/update` }))
     expect(new TextDecoder().decode(page.body)).toContain("Update Firmware")
@@ -98,22 +98,22 @@ describe.skipIf(!existsSync(built("Ota")))("a new sketch over Wi-Fi", () => {
     expect(new TextDecoder().decode(answer.body)).toContain("Update Success")
     expect(await run(() => serial().includes("version 2"), 15)).toBe(true)
   })
-  it("a sketch fetches its update from the computer", async () => {
+  it.skipIf(!existsSync(built("Pull")) || !existsSync(nextBin))("a sketch fetches its update from the computer", async () => {
     const doc = changed(DEFAULT_NETWORK, "computer-1", { files: [{ name: "OtaNext.bin", data: bytesToBase64(bytes(nextBin)) }] })
     const { run, serial } = await online("Pull", doc)
     expect(await run(() => serial().includes("version 2"), 60)).toBe(true)
   })
 })
 
-describe.skipIf(!existsSync(built("Fetch")))("HTTPS", () => {
-  it("a sketch checks the computer's certificate, reads a file and posts data", async () => {
+describe("HTTPS", () => {
+  it.skipIf(!existsSync(built("Fetch")))("a sketch checks the computer's certificate, reads a file and posts data", async () => {
     const { network, run, serial } = await online("Fetch")
     expect(await run(() => /posted -?\d+ .*\n/.test(serial()), 60)).toBe(true)
     expect(serial()).toContain("checked 200 Hello from the bench!")
     expect(serial()).toContain("posted 200 Received 6 bytes.")
     expect(network.shelfOf("computer-1")!.received.at(-1)).toMatchObject({ how: "HTTPS", what: "POST /data", text: "t=21.5" })
   })
-  it("the browser opens a page of an HTTPS server on the board", async () => {
+  it.skipIf(!existsSync(built("SecureLed")))("the browser opens a page of an HTTPS server on the board", async () => {
     const { network, cores, during, ip } = await online("SecureLed")
     const page = await during(network.browse("computer-1", { method: "GET", url: `https://${ip}/` }))
     expect(new TextDecoder().decode(page.body)).toContain("Secure lamp")
@@ -122,13 +122,13 @@ describe.skipIf(!existsSync(built("Fetch")))("HTTPS", () => {
   })
 })
 
-describe.skipIf(!existsSync(built("FtpBox")))("FTP", () => {
-  it("a sketch saves a file on the computer", async () => {
+describe("FTP", () => {
+  it.skipIf(!existsSync(built("FtpSend")))("a sketch saves a file on the computer", async () => {
     const { network, run, serial } = await online("FtpSend")
     expect(await run(() => serial().includes("226"), 20)).toBe(true)
     expect(new TextDecoder().decode(network.shelfOf("computer-1")!.find("log.csv")!.data)).toBe("time,value\n1,21.5\n")
   })
-  it("the browser lists, reads and sends files of an FTP server on the board", async () => {
+  it.skipIf(!existsSync(built("FtpBox")))("the browser lists, reads and sends files of an FTP server on the board", async () => {
     const { network, during, ip } = await online("FtpBox")
     const ask = async (path: string, more = {}) => new TextDecoder().decode((await during(network.browse("computer-1", { method: "GET", url: `ftp://esp:ftp-pass@${ip}${path}`, ...more }))).body)
     await expect(during(network.browse("computer-1", { method: "GET", url: `ftp://${ip}/` }))).rejects.toThrow("name and a password")

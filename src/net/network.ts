@@ -2,6 +2,7 @@ import { fetchHttp, type HttpRequest, type HttpResponse } from "./http"
 import { describeMqtt, MQTT_PORT, MqttBroker } from "./mqtt"
 import { openSocket, type Socket, type SocketEvents } from "./websocket"
 import { Computer, Lan, Router, type Port } from "./lan"
+import { BoardClock, wallClock } from "./clock"
 import { base64ToBytes } from "@/lib/bytes"
 import { Shelf } from "./shelf"
 import { updateOverAir } from "./ota"
@@ -16,7 +17,7 @@ const TLS_PORT = 443
 const TLS_NAMES: Record<number, string> = { 1: "Client hello", 2: "Server hello", 11: "Certificate", 16: "Key exchange" }
 const DHCP_NAMES: Record<number, string> = { 1: "Discover", 2: "Offer", 3: "Request", 5: "Ack", 6: "Nak" }
 
-type Board = { ap: string; mac: string; ip: string | null; lan: Lan; port: Port }
+type Board = { ap: string; mac: string; ip: string | null; lan: Lan; port: Port; clock: BoardClock }
 type Phone = { ssid: string; host: Computer; port: Port; timer: ReturnType<typeof setInterval> }
 type Hotspot = { ssid: string; secured: boolean }
 type Node = { key: string; lan: Lan; host: Router | Computer | null }
@@ -132,9 +133,13 @@ export class Network {
       case "left":
         this.leave(m.board)
         break
+      case "clock":
+        this.boards.get(m.board)?.clock.advance(m.timeUs)
+        return
       case "up": {
         const b = this.boards.get(m.board)
         if (!b || b.ap !== m.ap) return
+        b.clock.advance(m.timeUs)
         this.learn(b, m.frame)
         this.note(wirelessId(m.board), m.board, m.ap, m.frame)
         b.port.send(m.frame)
@@ -241,7 +246,7 @@ export class Network {
       this.note(wirelessId(board), ap, board, frame)
       this.send({ t: "down", board, ap, frame })
     })
-    return { ap, mac, ip: null, lan, port }
+    return { ap, mac, ip: null, lan, port, clock: new BoardClock() }
   }
   private learn(b: Board, frame: Uint8Array) {
     const p = decode(frame)
@@ -251,6 +256,7 @@ export class Network {
   private leave(board: string) {
     const b = this.boards.get(board)
     if (!b) return
+    b.clock.detach()
     b.port.detach()
     this.boards.delete(board)
     const ip = b.ip ? parseIp(b.ip) : null
@@ -349,9 +355,8 @@ export class Network {
     for (const [id, b] of this.boards) {
       const lan = this.nodes.get(b.ap)?.lan
       if (lan === b.lan) continue
-      b.port.detach()
+      this.leave(id)
       if (lan) this.boards.set(id, this.attached(id, b.ap, b.mac, lan))
-      else this.boards.delete(id)
     }
     const offers = this.offers()
     const announced = JSON.stringify(offers)
@@ -435,6 +440,10 @@ export class Network {
     const ip = d.ip ? parseIp(d.ip) : null
     if (d.kind === "router") {
       const router = new Router(lan, mac, ip!, maskOf(d))
+      router.clockOf = (mac) => {
+        for (const b of this.boards.values()) if (b.mac === mac) return b.clock
+        return wallClock
+      }
       router.pool = poolOf(d)
       router.dhcp = d.dhcp !== false
       router.lookup = (name) => {

@@ -621,6 +621,7 @@ export function useSchematic(grid: number) {
 
   return {
     doc,
+    bench: history.bench,
     origin: history.origin,
     wiring,
     edits,

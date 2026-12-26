@@ -87,16 +87,19 @@ async function exec(file: string, args: string[], cwd: string): Promise<{ output
   }
 }
 
-async function each<T>(list: T[], limit: number, work: (item: T, i: number) => Promise<void>) {
+async function each<T>(list: T[], limit: number, work: (item: T, i: number) => Promise<void | string>) {
   let next = 0
+  let failed: string | undefined
   await Promise.all(
     Array.from({ length: Math.min(limit, list.length) }, async () => {
-      while (next < list.length) {
+      while (next < list.length && !failed) {
         const i = next++
-        await work(list[i], i)
+        const error = await work(list[i], i)
+        if (error) failed ??= error
       }
     }),
   )
+  return failed
 }
 
 function compiler(file: string, level: string[], board: Board): { driver: string; args: string[] } {
@@ -111,14 +114,15 @@ const compile = (file: string, out: string, includes: string[], level: string[],
   return exec(driver, [...args, ...includes.map((i) => `-I${i}`), "-c", file, "-o", out], cwd)
 }
 
-async function usedBy(file: string, own: string[], all: Pick<Library, "name" | "includes" | "headers">[], used: Set<string>, cwd: string, board: Board = BOARDS.nodemcuv2) {
-  const { driver, args } = compiler(file, ["-w"], board)
-  for (let i = 0; i < MAX_LIBRARIES; i++) {
+async function usedBy(file: string, own: string[], all: Pick<Library, "name" | "includes" | "headers">[], used: Set<string>, cwd: string, board: Board = BOARDS.nodemcuv2, opt = "-Os") {
+  const { driver, args } = compiler(file, [opt, "-w"], board)
+  for (let i = 0; i <= MAX_LIBRARIES; i++) {
     const includes = [...own, ...all.filter((l) => used.has(l.name)).flatMap((l) => l.includes)]
     const out = await exec(driver, [...args, ...includes.map((p) => `-I${p}`), "-E", file, "-o", "/dev/null"], cwd)
+    if (!out.error) return
     const header = MISSING.exec(out.output)?.[1]
     const library = header && all.find((l) => !used.has(l.name) && l.headers.includes(header))
-    if (!library) return
+    if (!library || i === MAX_LIBRARIES) return out
     used.add(library.name)
   }
 }
@@ -195,7 +199,13 @@ export async function prepare(parallel: number): Promise<{ libraries: Library[];
     const dir = path.join(built, "libraries", lib.name)
     await mkdir(dir, { recursive: true })
     const used = new Set([lib.name])
-    for (const file of lib.sources) await usedBy(file, [], all, used, built)
+    for (const file of lib.sources) {
+      const failure = await usedBy(file, [], all, used, built)
+      if (failure) {
+        skipped.push({ name: lib.name, log: failure.output })
+        return
+      }
+    }
     const includes = [...lib.includes, ...all.filter((l) => l !== lib && used.has(l.name)).flatMap((l) => l.includes)]
     const out: string[] = []
     for (const [i, file] of lib.sources.entries()) {
@@ -241,27 +251,44 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
 
     const own = files.filter((f) => C.test(f.path) || CXX.test(f.path) || ASM.test(f.path)).map((f) => f.path)
     const folders = [...new Set([".", ...files.filter((f) => HEADER.test(f.path)).map((f) => path.dirname(f.path))])]
+    const lines: string[] = []
+    let remaining = MAX_LOG
+    const append = (text: string) => {
+      if (!remaining || !text.trim()) return
+      const line = lines.length ? "\n" + text : text
+      const bytes = Buffer.byteLength(line)
+      if (bytes <= remaining) {
+        lines.push(line)
+        remaining -= bytes
+      } else {
+        const prefix = Buffer.allocUnsafe(remaining)
+        lines.push(prefix.toString("utf8", 0, prefix.write(line)))
+        remaining = 0
+      }
+    }
+    append(`# ESP8266EX (${board.name}), ${opt}, F_CPU 80000000 Hz`)
+    append(`# sketch: ${files.filter((f) => INO.test(f.path)).map((f) => f.path).join(" ")}${own.length ? ` + ${own.join(" ")}` : ""}`)
     const used = new Set<string>()
-    for (const file of [sketch, ...own]) await usedBy(file, folders, all, used, src, board)
+    const sources = [sketch, ...own]
+    for (const file of sources) {
+      const failure = await usedBy(file, folders, all, used, src, board, opt)
+      if (failure) {
+        append(failure.output)
+        return { ok: false, log: lines.join(""), error: failure.error }
+      }
+    }
     for (const name of used) for (const next of all.find((l) => l.name === name)?.uses ?? []) used.add(next)
     const libraries = all.filter((l) => used.has(l.name))
 
-    const lines = [
-      `# ESP8266EX (${board.name}), ${opt}, F_CPU 80000000 Hz`,
-      `# sketch: ${files.filter((f) => INO.test(f.path)).map((f) => f.path).join(" ")}${own.length ? ` + ${own.join(" ")}` : ""}`,
-      `# libraries: ${libraries.map((l) => l.name).join(", ") || "none"}; core: ESP8266 Arduino 3.1.2`,
-      "",
-    ]
+    append(`# libraries: ${libraries.map((l) => l.name).join(", ") || "none"}; core: ESP8266 Arduino 3.1.2\n`)
     const includes = [...folders, ...libraries.flatMap((l) => l.includes)]
-    const sources = [sketch, ...own]
     const objects = sources.map((f, i) => path.join("..", "obj", `${i}-${path.basename(f)}.o`))
-    let failed: string | undefined
-    await each(sources, PARALLEL, async (file, i) => {
+    const failed = await each(sources, PARALLEL, async (file, i) => {
       const out = await compile(file, objects[i], includes, [opt, "-Wall", "-g"], src, board)
-      if (out.output.trim()) lines.push(out.output)
-      failed ??= out.error
+      append(out.output)
+      return out.error
     })
-    if (failed) return { ok: false, log: lines.join("\n"), error: failed }
+    if (failed) return { ok: false, log: lines.join(""), error: failed }
 
     const link = await exec(
       tool("gcc"),
@@ -296,11 +323,11 @@ export async function buildEsp8266(files: SourceFile[], options: BuildOptions = 
       ],
       src,
     )
-    if (link.output.trim()) lines.push(link.output)
-    if (link.error) return { ok: false, log: lines.join("\n"), error: link.error }
+    append(link.output)
+    if (link.error) return { ok: false, log: lines.join(""), error: link.error }
     const size = await exec(tool("size"), ["firmware.elf"], src)
-    lines.push(size.output)
-    return { ok: true, log: lines.join("\n"), elf: await readFile(path.join(src, "firmware.elf")), map: await readFile(path.join(src, "firmware.map")) }
+    append(size.output)
+    return { ok: true, log: lines.join(""), elf: await readFile(path.join(src, "firmware.elf")), map: await readFile(path.join(src, "firmware.map")) }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

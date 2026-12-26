@@ -36,16 +36,16 @@ export function appImageOf({ entry, segments }: Pick<Firmware, "entry" | "segmen
   out[end] = sum
   return out
 }
-export function flashImageOf(file: Uint8Array): Uint8Array {
+export function flashImageOf(file: Uint8Array, header: EspFlash["header"] = DEFAULT_HEADER): Uint8Array {
   const own = file.slice()
   if (own.length < 4 || new DataView(own.buffer).getUint32(0) !== ELF_MAGIC) {
     parseFlashImage(own.buffer)
     return own
   }
-  const app = appImageOf(parseFirmware(own.buffer, "firmware.elf", [EM_XTENSA]))
+  const app = appImageOf(parseFirmware(own.buffer, "firmware.elf", [EM_XTENSA]), header)
   const out = new Uint8Array(APP_OFFSET + app.length).fill(0xff)
   const view = new DataView(out.buffer)
-  out.set([...DEFAULT_HEADER, 0, 0, 0, 0])
+  out.set(header)
   view.setUint32(4, EBOOT_ENTRY, true)
   view.setUint32(8, EBOOT_ENTRY, true)
   view.setUint32(12, 4, true)

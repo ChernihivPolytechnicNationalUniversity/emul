@@ -1,13 +1,14 @@
 import * as React from "react"
 import { UploadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import type { EspFlash } from "@/mcu/esp8266/chip"
 import { flashImageOf } from "@/mcu/esp8266/image"
 import { PasswordWanted } from "@/net/ota"
 
 export type Update = (image: Uint8Array, password: string, onProgress: (done: number) => void) => Promise<void>
 type State = { kind: "idle" } | { kind: "sending"; share: number } | { kind: "locked"; image: Uint8Array; text: string } | { kind: "done" } | { kind: "failed"; text: string }
 
-export function BoardUpdate({ update }: { update: Update }) {
+export function BoardUpdate({ flash, update }: { flash: EspFlash; update: Update }) {
   const [state, setState] = React.useState<State>({ kind: "idle" })
   const [password, setPassword] = React.useState("")
   const input = React.useRef<HTMLInputElement>(null)
@@ -26,7 +27,7 @@ export function BoardUpdate({ update }: { update: Update }) {
     e.target.value = ""
     if (!file) return
     try {
-      await send(flashImageOf(new Uint8Array(await file.arrayBuffer())))
+      await send(flashImageOf(new Uint8Array(await file.arrayBuffer()), flash.header))
     } catch {
       setState({ kind: "failed", text: "Pick a sketch built for the ESP8266, a .bin or .elf file." })
     }

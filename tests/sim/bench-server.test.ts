@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { checkedNetwork, changed, DEFAULT_NETWORK } from "@/net/doc"
-import { ftpRows } from "@/net/ftp"
+import { ftpRows, serveFtp } from "@/net/ftp"
+import { HttpReader } from "@/net/http"
+import { Computer, Lan } from "@/net/lan"
 import { Network } from "@/net/network"
 import { cleanName, Shelf } from "@/net/shelf"
+import { TcpConnection } from "@/net/tcp"
 import { bytesToBase64 } from "@/lib/bytes"
 
 const utf8 = (s: string) => new TextEncoder().encode(s)
@@ -22,6 +25,28 @@ const ask = async (network: Network, url: string, more = {}) => {
 }
 
 describe("the server on a computer", () => {
+  it.each(["STOR", "APPE"])("rejects an interrupted %s and preserves the previous file", async (verb) => {
+    const shelf = new Shelf()
+    shelf.share([{ name: "sample.bin", data: Uint8Array.of(9) }])
+    const server = new Computer(new Lan(), "02:00:00:00:00:01")
+    const control = new TcpConnection(21, 50001, () => true)
+    const replies: number[] = []
+    control.write = (data) => void replies.push(Number(text(data).slice(0, 3)))
+    serveFtp(server, control, 1, shelf)
+    control.onData(utf8("EPSV\r\n"))
+    const [port, accept] = [...server.listeners][0]
+    const data = new TcpConnection(port, 50002, () => true)
+    accept(data, 1, "02:00:00:00:00:02")
+    control.onData(utf8(verb + " sample.bin\r\n"))
+    await Promise.resolve()
+    data.onData(Uint8Array.of(1))
+    data.abort("The device dropped the connection.")
+    await Promise.resolve()
+    control.onData(utf8("NOOP\r\n"))
+    expect.soft(replies).toEqual([229, 150, 426, 200])
+    expect.soft(shelf.find("sample.bin")?.data).toEqual(Uint8Array.of(9))
+    expect.soft(shelf.received).toHaveLength(0)
+  })
   it("works with nothing set up, over HTTP, HTTPS and FTP", async () => {
     const network = open()
     for (const scheme of ["http", "https", "ftp"]) expect((await ask(network, `${scheme}://computer-1.lan/hello.txt`)).body).toBe("Hello from the bench!\n")
@@ -48,6 +73,26 @@ describe("the server on a computer", () => {
   it("does not run a page's name as HTML", async () => {
     const network = open(changed(two, "computer-1", { files: [{ name: "<img src=x>.txt", data: "" }] }))
     for (const scheme of ["http", "ftp"]) expect((await ask(network, `${scheme}://computer-1.lan/`)).body).not.toContain("<img")
+  })
+})
+
+describe("chunked HTTP bodies", () => {
+  it.each(["", "X-Test: complete\r\n"])("waits for the final empty line after %j", (trailer) => {
+    const reader = new HttpReader()
+    reader.add(utf8("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\n"))
+    expect.soft(reader.read(false, false)).toBeNull()
+    reader.add(utf8(trailer + "\r"))
+    expect.soft(reader.read(true, false)).toBeNull()
+    reader.add(utf8("\n"))
+    expect.soft(reader.read(false, false)).toMatchObject({ status: 200, body: utf8("a") })
+  })
+  it("keeps the next request after the trailer section", () => {
+    const reader = new HttpReader()
+    reader.add(utf8("POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Test: complete\r\n"))
+    expect.soft(reader.readRequest(1024)).toBeNull()
+    reader.add(utf8("\r\nGET /b HTTP/1.1\r\n\r\n"))
+    expect.soft(reader.readRequest(1024)?.path).toBe("/a")
+    expect.soft(reader.readRequest(1024)?.path).toBe("/b")
   })
 })
 

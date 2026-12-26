@@ -12,6 +12,24 @@
 6. **A count of the catalogue proves nothing.** Name the parts that must be there and check a property of all of them.
 7. **Tests are removed on evidence.** Delete one when another catches the same deliberate faults. Coverage alone [is not enough](https://onlinelibrary.wiley.com/doi/10.1002/stvr.256).
 
+## ESP8266
+
+`pnpm firmware-esp8266` builds the Arduino fixtures in `firmware/esp8266/build`. Tests guarded by those files skip when they are absent. The build service tests use a prepared SDK at `ESP8266_ROOT` or `/opt/esp8266`. The prebuilt example tests use the checked-in images.
+
+| Test | What it checks |
+|---|---|
+| [Core and peripheral limits](../tests/sim/esp8266-core.test.ts) | Flash mapping, cache disable and re-enable, warm PC aliases, instruction boundaries, unaligned MMIO, cycle counter wrap, UART routing, idle autobaud and unsupported operations in the inspector. |
+| [Arduino sketches](../tests/firmware/esp8266.test.ts) | Blink, arithmetic, UART timing during erase, PWM, tone, interrupts, EEPROM, SPI clocks, an empty I²C bus, reset causes, boot straps and flash image validation. |
+| [I²S](../tests/firmware/esp8266-i2s.test.ts) and [sigma-delta](../tests/firmware/esp8266-sigma-delta.test.ts) | Sound word timing and loopback, register reads, pulse width and duty, zero output and detach. |
+| [DevKit](../tests/sim/nodemcu.test.ts), [V3 and D1](../tests/sim/esp-boards.test.ts), [ESP-12E](../tests/sim/esp-12e.test.ts), [ESP-01 and ESP-01S](../tests/sim/esp-01.test.ts) | Board power, serial reset and ADC divider checks, module boot pins, the ESP-01 power and TXD LED currents and ESP-01S IO2 transitions. |
+| [Examples](../tests/sim/esp-examples.test.ts) | Power and strap levels, distance reading, advancing serial counts matched to all eight LEDs, OLED power, knob and radar movement, radar ring colours and both OTA header profiles. |
+| [Several boards](../tests/firmware/esp8266-boards.test.ts) and [late debug information](../tests/sim/attach-image.test.ts) | Compare pin timing with fixed and adaptive stepping and wired boards. Attaching the full ELF leaves a running sketch in progress locally and in a worker. |
+| [Build service](../tests/firmware/esp8266-build.test.ts) and [compiler failures](../tests/firmware/esp8266-errors.test.ts) | Starter blink and page control on NodeMCU and ESP-01, supply measurement warning with an external ADC control, library discovery, compile and link diagnostics, scheduling after failure and the returned log limit. |
+| [Wi-Fi](../tests/firmware/esp8266-wifi.test.ts) and [radio lifecycle](../tests/sim/air.test.ts) | Join, disconnect, address assignment, page controls, WebSocket and MQTT exchanges, access points, mesh, range, ESP-NOW after a peer leaves and per-board timestamps on frames and silent beacon intervals. |
+| [Services](../tests/firmware/esp8266-services.test.ts), [LAN](../tests/sim/lan.test.ts), [computer server](../tests/sim/bench-server.test.ts), [MQTT](../tests/sim/mqtt.test.ts) and [WebSocket](../tests/sim/websocket.test.ts) | OTA, HTTPS and FTP sketches, DHCP release and expiry, stalled TCP writes, interrupted uploads, chunk trailers and upgrade validation. MQTT and DHCP checks cover a paused board, timely pings at 0.1× speed, a single will on timeout, browser wall time and the remaining lease after a board leaves. |
+| [Browser and MQTT tabs](../tests/app/esp8266.test.ts) | In the built app, switch the Web lamp and Relay from their own pages. Replace the lamp firmware with the MQTT sketch when built, wait for its subscription, publish and check D4. Switch to a power supply and return to each project. |
+| [Network documents](../tests/sim/network.test.ts), [autosave](../tests/storage/projects.test.tsx) and [changing projects](../tests/storage/settled.test.tsx) | Preserve empty networks and distances in a room, save a router move on an otherwise empty bench, and discard uploads, topics and the old Browser page on project load. |
+
 ## What runs
 
 `pnpm test` runs every test under vitest, a file per worker: `tests/sim` needs only the repository, `tests/firmware` needs the images `pnpm firmware` builds (GNU Arm 14.2 and ST's HAL under `~/tools`, as CI stages them with `backend/worker/toolchain/stage-st.sh`). `pnpm test:sim` runs the first alone, `pnpm vitest run tests/sim/wires.test.ts` one file, `pnpm test:watch` watches. `pnpm test:storybook` runs every Storybook story in headless Chromium, once in the light theme (`--project storybook` in `vitest.config.ts`, the project the sidebar's Run tests button uses) and once in the dark (`vitest.dark.config.ts`); `pnpm test` leaves them out. `pnpm test:visual` compares a screenshot of every story in both themes with its committed baseline in the pinned Playwright container, and `pnpm test:visual:update` rewrites the baselines.

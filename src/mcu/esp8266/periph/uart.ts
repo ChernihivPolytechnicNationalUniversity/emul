@@ -56,6 +56,9 @@ export class Uart {
   get baud() {
     return APB_HZ / Math.max(1, this.clkdiv)
   }
+  get txInverted() {
+    return (this.conf0 & (1 << 22)) !== 0
+  }
   get format() {
     return { data: this.dataBits, parity: this.conf0 & 2 ? (this.conf0 & 1 ? "odd" : "even") : "none", stop: this.stopBits } as const
   }
@@ -104,7 +107,7 @@ export class Uart {
     this.plan()
   }
   private drive(level: boolean) {
-    if (this.conf0 & (1 << 22)) level = !level
+    if (this.txInverted) level = !level
     if (level === this.txLevel) return
     this.txLevel = level
     this.soc.padsChanged(0xffff)
@@ -225,6 +228,7 @@ export class Uart {
         break
       case 0x20:
         this.conf0 = v
+        if (this.txInverted) this.soc.unsupported(`UART${this.index} inverted TX at the terminal`)
         if (v & (1 << 17)) this.rx.length = 0
         if (v & (1 << 18)) this.tx.length = 0
         break

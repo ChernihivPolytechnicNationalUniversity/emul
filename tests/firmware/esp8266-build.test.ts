@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { ESP8266EX } from "@/mcu/esp8266/chip"
+import { ESP8266EX, ESP8266EX_1MB } from "@/mcu/esp8266/chip"
 import { openAir } from "@/net/air"
 import { AIR_PROP, OBJECT_PROP } from "@/net/air-props"
 import { DEFAULT_NETWORK } from "@/net/doc"
@@ -34,8 +34,11 @@ describe("ESP8266 projects", () => {
 })
 
 describe.skipIf(!ready)("ESP8266 build service", () => {
-  it("builds the starting sketch; it joins the Wi-Fi, blinks, and its page switches the LED", async () => {
-    const out = await buildEsp8266(template("esp8266ex"))
+  it.each([
+    { board: "nodemcu-devkit", chip: ESP8266EX, led: 2 },
+    { board: "esp-01", chip: ESP8266EX_1MB, led: 1 },
+  ])("the starting sketch on $board joins Wi-Fi, blinks and switches its LED from the page", async ({ board, chip, led }) => {
+    const out = await buildEsp8266(template("esp8266ex"), buildOptions({ id: "b", def: board, x: 0, y: 0 }, getDef(board)!, "esp8266ex"))
     expect(out.error).toBeUndefined()
     expect(out.log).toContain("# libraries: ESP8266WebServer, ESP8266WiFi;")
     expect(out.log).not.toContain("warning:")
@@ -46,7 +49,7 @@ describe.skipIf(!ready)("ESP8266 build service", () => {
     network.send = (m) => line.post(m)
     line.listen((m) => network.take(m))
     network.apply(DEFAULT_NETWORK)
-    const core = new Esp8266Core(ESP8266EX)
+    const core = new Esp8266Core(chip)
     closing.push(() => {
       network.unplugBoards()
       core.dispose()
@@ -67,12 +70,12 @@ describe.skipIf(!ready)("ESP8266 build service", () => {
       }
       return until()
     }
-    expect(await run(() => serial.includes("Open http://"), 10)).toBe(true)
+    expect(await run(() => led === 1 ? !!network.boardOf("board")?.ip : serial.includes("Open http://"), 10)).toBe(true)
     const flips: number[] = []
-    let level = core.mcu.gpio.drive[2]
+    let level = core.mcu.gpio.drive[led]
     await run(() => {
-      if (core.mcu.gpio.drive[2] !== level) {
-        level = core.mcu.gpio.drive[2]
+      if (core.mcu.gpio.drive[led] !== level) {
+        level = core.mcu.gpio.drive[led]
         flips.push(core.time)
       }
       return flips.length === 3
@@ -85,7 +88,7 @@ describe.skipIf(!ready)("ESP8266 build service", () => {
     page.catch(() => {})
     await run(() => done, 20)
     expect(new TextDecoder().decode((await page).body)).toContain("The LED is on")
-    expect(core.mcu.gpio.drive[2]).toBe("low")
+    expect(core.mcu.gpio.drive[led]).toBe("low")
   })
 
   it("links the Wi-Fi library as an archive, so an unused WPS does not cost the sketch 4 KB of heap", async () => {
@@ -120,5 +123,24 @@ describe.skipIf(!ready)("ESP8266 build service", () => {
     const out = await buildEsp8266(sketch("char big[90000];\nvoid setup() { big[millis() % 90000] = 1; Serial.println(big[3]); }\nvoid loop() {}\n"))
     expect(out.ok).toBe(false)
     expect(out.log).toMatch(/dram0_0_seg|will not fit/)
+  })
+  it.each(["ADC_VCC", "ADC_TOUT"])("distinguishes supply and external ADC reads in %s mode", async (mode) => {
+    const sample = mode === "ADC_VCC" ? "ESP.getVcc()" : "analogRead(A0)"
+    const out = await buildEsp8266(sketch(`ADC_MODE(${mode});
+void setup() { Serial.begin(115200); }
+void loop() { Serial.println(${sample}); delay(100); }
+`))
+    expect(out.error, out.log).toBeUndefined()
+    const core = new Esp8266Core(ESP8266EX)
+    const elf = out.elf!
+    core.load(elf.buffer.slice(elf.byteOffset, elf.byteOffset + elf.byteLength) as ArrayBuffer, "firmware.elf")
+    const m = core.mcu
+    m.gpio.wired = 1 << 15
+    m.gpio.setExternal(15, false)
+    if (mode === "ADC_TOUT") m.analogVolts = 0.5
+    m.uarts[0].onByte = (b) => void (m.serial += String.fromCharCode(b))
+    expect(m.runUntil(0.7), m.cpu.halted?.message).toBe(true)
+    expect(m.serial).toMatch(/^\d+\r?$/m)
+    expect(core.status().unmodelled.some((u) => u.block === "ADC_VCC supply measurement")).toBe(mode === "ADC_VCC")
   })
 })

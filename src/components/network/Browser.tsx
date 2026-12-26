@@ -39,6 +39,8 @@ export function Browser({ name, start, kept = null, source, auto, waiting, actio
     visit.current = onVisit
   }, [load, dial, onVisit])
 
+  React.useLayoutEffect(() => () => { latest.current++ }, [])
+
   const go = React.useCallback(async (request: HttpRequest, keep = true) => {
     const turn = ++latest.current
     setBusy(true)

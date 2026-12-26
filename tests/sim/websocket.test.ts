@@ -36,6 +36,14 @@ async function pair(answer: (key: string) => string, protocols: string[] = []) {
 const good = (key: string) => `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptOf(key)}\r\n\r\n`
 
 describe("WebSocket", () => {
+  it.each(["", "Connection: keep-alive\r\n", "Connection: not-upgrade\r\n"])("rejects a 101 without the Upgrade connection token in %j", async (header) => {
+    const { events } = await pair((key) => good(key).replace("Connection: Upgrade\r\n", header))
+    expect(events).toEqual([["close", 1006, "", false, expect.any(String)]])
+  })
+  it.each(["keep-alive, uPgRaDe", "Upgrade\r\nConnection: keep-alive"])("recognizes the Upgrade token in %j", async (value) => {
+    const { events } = await pair((key) => good(key).replace("Connection: Upgrade", "Connection: " + value))
+    expect(events).toEqual([["open", ""]])
+  })
   it("the handshake key matches RFC 6455", () => expect(acceptOf("dGhlIHNhbXBsZSBub25jZQ==")).toBe("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="))
   it("a masked frame matches RFC 6455", () => expect([...frameOf(1, bytes("Hello"), Uint8Array.of(0x37, 0xfa, 0x21, 0x3d))]).toEqual([0x81, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58]))
   it("reads whole, split and long messages, answers a ping and closes cleanly", async () => {

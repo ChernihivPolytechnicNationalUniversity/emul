@@ -1,12 +1,12 @@
 import { SR, type LxCpu } from "./cpu"
 import { decode, type Insn } from "./decode"
+import { FLASH, FLASH_WINDOW } from "./soc"
 
 const DRAM = 0x3ffe8000
 const DRAM_SIZE = 0x18000
 const IRAM = 0x40100000
 const IRAM_END = 0x40110000
-const FLASH = 0x40200000
-const FLASH_END = 0x40600000
+const FLASH_END = FLASH + FLASH_WINDOW
 const LONGEST = 6_000
 const PRICE = 100
 const QUIET_VISITS = 3

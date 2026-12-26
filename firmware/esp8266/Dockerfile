@@ -1,5 +1,5 @@
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git python3 ca-certificates curl \
+RUN apt-get update && apt-get install -y --no-install-recommends git python3 ca-certificates curl openssl \
   && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
 ENV ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://arduino.esp8266.com/stable/package_esp8266com_index.json

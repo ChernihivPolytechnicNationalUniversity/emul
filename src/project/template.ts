@@ -625,14 +625,18 @@ void setLed(bool lit) {
 void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
   setLed(false);
-  Serial.begin(115200);
-  Serial.println();
+  if (LED_BUILTIN != 1) {
+    Serial.begin(115200);
+    Serial.println();
+  }
 
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_NAME, WIFI_PASSWORD);
   while (WiFi.status() != WL_CONNECTED) delay(100);
-  Serial.print("Open http://");
-  Serial.println(WiFi.localIP());
+  if (LED_BUILTIN != 1) {
+    Serial.print("Open http://");
+    Serial.println(WiFi.localIP());
+  }
 
   server.on("/", showPage);
   server.on("/on", []() { blinking = false; setLed(true); showPage(); });

@@ -1,4 +1,5 @@
 import { ByteQueue } from "./bytes"
+import { wallClock, type Clock } from "./clock"
 import { joined } from "./crypto"
 
 export const MQTT_PORT = 1883
@@ -122,6 +123,8 @@ class Client {
   readonly pipe: Pipe
   session: Session | null = null
   will: Message | null = null
+  keepAliveMs = 0
+  cancelExpiry?: () => void
   constructor(pipe: Pipe) {
     this.pipe = pipe
   }
@@ -168,7 +171,7 @@ export class MqttBroker {
     for (const c of [...this.clients]) this.drop(c, false)
   }
 
-  accept(pipe: Pipe) {
+  accept(pipe: Pipe, clock: Clock = wallClock) {
     const client = new Client(pipe)
     const queue = new ByteQueue()
     pipe.patient = true
@@ -184,6 +187,10 @@ export class MqttBroker {
           if (h.length > MAX_PACKET) throw new Error("too large")
           if (queue.view.length < h.start + h.length) return
           this.take(client, h.type, h.flags, new Reader(queue.take(h.start + h.length).slice(h.start)))
+          if (client.keepAliveMs && this.clients.has(client)) {
+            client.cancelExpiry?.()
+            client.cancelExpiry = clock.after(1.5 * client.keepAliveMs, () => this.drop(client, true))
+          }
         }
       } catch {
         this.drop(client, true)
@@ -196,6 +203,7 @@ export class MqttBroker {
   }
   private gone(client: Client, abrupt: boolean) {
     if (!this.clients.delete(client)) return
+    client.cancelExpiry?.()
     const { session, will } = client
     if (session?.client === client) {
       session.client = null
@@ -270,7 +278,7 @@ export class MqttBroker {
     if (LEVELS[protocol] !== level) return refuse(REFUSED.VERSION)
     const flags = body.byte()
     if (flags & 1) throw new Error("bad flags")
-    body.word()
+    client.keepAliveMs = body.word() * 1000
     const clean = (flags & 2) !== 0
     const given = body.text()
     if (flags & 4) {

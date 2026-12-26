@@ -354,7 +354,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   // --- the dock: Computer, Logic, Scope as tabs, one pane or two ---------------
   const [dock, setDock] = useDockLayout()
-  const { network, air, version: networkVersion } = useNetwork(sch.doc.network ?? DEFAULT_NETWORK)
   const [visited, setVisited] = React.useState("")
   const [keptPage, setKeptPage] = React.useState<Page | null>(null)
   const visit = React.useCallback((page: Page) => {
@@ -599,7 +598,27 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return auto
     },
   )
-  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning, {
+  const wirelessBoards = React.useMemo<WirelessBoard[]>(
+    () =>
+      docObjects.flatMap((o) => {
+        const def = getDef(o.def)
+        const chip = espChipById(def?.chip ?? "")
+        return chip ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · "), flash: chip.flash }] : []
+      }),
+    [docObjects],
+  )
+  const netDoc = sch.doc.network ?? DEFAULT_NETWORK
+  const needsNetwork = !!sch.doc.network || wirelessBoards.length > 0 || isVisible(dock, "network") || isVisible(dock, "browser") || isVisible(dock, "mqtt")
+  const { network, air, version: networkVersion, resetNetwork } = useNetwork(netDoc, needsNetwork)
+  const [networkBench, setNetworkBench] = React.useState(sch.bench)
+  if (networkBench !== sch.bench) {
+    setNetworkBench(sch.bench)
+    resetNetwork()
+    setVisited("")
+    setKeptPage(null)
+    setBrowseFrom(null)
+  }
+  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!wirelessBoards.length || !!network), {
     speed,
     air,
     probes: simProbes,
@@ -618,17 +637,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
   React.useEffect(() => {
-    if (!sim.live) network.unplugBoards()
+    if (!sim.live) network?.unplugBoards()
   }, [sim.live, network])
-  const wirelessBoards = React.useMemo<WirelessBoard[]>(
-    () =>
-      docObjects.flatMap((o) => {
-        const def = getDef(o.def)
-        return espChipById(def?.chip ?? "") ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · ") }] : []
-      }),
-    [docObjects],
-  )
   const provideNetwork = useEvent((board: string) => {
+    if (!network) return
     const wanted = network.wantedBy(board)
     if (wanted) sch.setNetwork((net) => (wanted.board ? placedApart(net, board, wanted.board) : provided(net, wanted, network.busyRouters(), crypto.randomUUID())))
   })
@@ -1077,9 +1089,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           logic.clear()
           // Another bench: its buses come with it (B1), and the logs of this one mean nothing there.
           dropBenchLogs()
-          setVisited("")
-          setKeptPage(null)
-          setBrowseFrom(null)
           load(next)
           const rects = next.objects.map((o) => objectRect(o, grid))
           if (rects.length === 0) return
@@ -2236,9 +2245,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const checkFound = React.useMemo(() => checkProblems(findings), [findings])
   // The solver reports many times a second; the list follows a few times a second.
   const runtimeSim = useSampled(sim, 250)
-  const netDoc = sch.doc.network ?? DEFAULT_NETWORK
   const networkFound = React.useMemo(
-    () => (wirelessBoards.length || sch.doc.network ? networkProblems(netDoc, network, wirelessBoards, sim.live) : []),
+    () => (network && (wirelessBoards.length || sch.doc.network) ? networkProblems(netDoc, network, wirelessBoards, sim.live) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [netDoc, network, networkVersion, wirelessBoards, sim.live],
   )
@@ -2749,9 +2757,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const busUnseen = busShown ? 0 : busSession.errorsTotal - busSeen
 
   const browserShown = isVisible(dock, "browser")
-  const onlineNames = wirelessBoards.filter((b) => network.boardOf(b.id)?.ip || network.hotspotOf(b.id)?.ip).map((b) => b.name).join("\n")
+  const onlineNames = wirelessBoards.filter((b) => network?.boardOf(b.id)?.ip || network?.hotspotOf(b.id)?.ip).map((b) => b.name).join("\n")
   const onlineBoards = React.useMemo(() => (onlineNames ? onlineNames.split("\n") : []), [onlineNames])
-  const servedIps = wirelessBoards.flatMap((b) => [network.boardOf(b.id)?.ip, network.hotspotOf(b.id)?.ip]).filter(Boolean).join(" ")
+  const servedIps = wirelessBoards.flatMap((b) => [network?.boardOf(b.id)?.ip, network?.hotspotOf(b.id)?.ip]).filter(Boolean).join(" ")
   const [servedBefore, setServedBefore] = React.useState(servedIps)
   if (servedBefore !== servedIps) {
     setServedBefore(servedIps)
@@ -2817,21 +2825,24 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           />
         )
       case "browser":
+        if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <BrowserTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} kept={keptPage} onVisit={visit} from={browseFrom} onFrom={setBrowseFrom} />
+            <BrowserTab doc={netDoc} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} kept={keptPage} onVisit={visit} from={browseFrom} onFrom={setBrowseFrom} />
           </React.Suspense>
         )
       case "mqtt":
+        if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <MqttTab doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} onChange={sch.setNetwork} />
+            <MqttTab doc={netDoc} network={network} onChange={sch.setNetwork} />
           </React.Suspense>
         )
       case "network":
+        if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
+            <NetworkPanel doc={netDoc} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":

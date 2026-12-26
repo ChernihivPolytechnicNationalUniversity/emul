@@ -96,7 +96,10 @@ export function serveFtp(computer: Computer, control: TcpConnection, from: numbe
             size += d.length
             if (size <= MAX_FILE) parts.push(d)
           }
-          c.onClose = () => resolve(size <= MAX_FILE && shelf.put("FTP", name, joined(...parts)) ? "226 Saved." : "552 This computer has no more room.")
+          c.onClose = (error) => {
+            if (error !== null) return resolve("426 Connection closed. Transfer aborted.")
+            resolve(size <= MAX_FILE && shelf.put("FTP", name, joined(...parts)) ? "226 Saved." : "552 This computer has no more room.")
+          }
         }),
     )
   const commands: Record<string, (arg: string) => unknown> = {

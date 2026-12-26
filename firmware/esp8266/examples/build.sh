@@ -7,12 +7,7 @@ if [ ! -f SecureLed/cert.h ]; then
 fi
 for sketch in ${SKETCHES:-*/}; do
   name=$(basename "$sketch")
-  arduino-cli compile -b "$(cat "$name/board.txt" 2>/dev/null || echo esp8266:esp8266:nodemcuv2)" --output-dir "/tmp/out/$name" "$name" >"/tmp/$name.log" 2>&1 &
-done
-wait
-for sketch in ${SKETCHES:-*/}; do
-  name=$(basename "$sketch")
-  cp "/tmp/out/$name/$name.ino.elf" /w/build/ || { cat "/tmp/$name.log"; exit 1; }
-  cp "/tmp/out/$name/$name.ino.bin" /w/build/
+  arduino-cli compile -b "$(cat "$name/board.txt" 2>/dev/null || echo esp8266:esp8266:nodemcuv2)" --output-dir "/tmp/out/$name" "$name"
+  cp "/tmp/out/$name/$name.ino.elf" "/tmp/out/$name/$name.ino.bin" /w/build/
 done
 chown -R "$HOST_ID" /w/build SecureLed/cert.h

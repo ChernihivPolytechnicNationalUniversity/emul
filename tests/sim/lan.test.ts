@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { Computer, Host, Lan, Router } from "@/net/lan"
 import { MqttBroker } from "@/net/mqtt"
-import { checksum, decode, encode, formatIp, macsOf, parseIp } from "@/net/packet"
+import { checksum, decode, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, encode, encodeDhcp, formatIp, ipBytes, macsOf, parseIp } from "@/net/packet"
+import { ACK, SYN, TcpConnection } from "@/net/tcp"
 
 const ip = (text: string) => parseIp(text)!
 const mac = (n: number) => `02:00:00:00:00:${n.toString(16).padStart(2, "0")}`
@@ -97,4 +98,75 @@ it("a finished connection ends without a reset", async () => {
   const flags = frames.flatMap((f) => decode(f)?.ip?.tcp?.flags ?? [])
   expect(flags.some((f) => f & 1)).toBe(true)
   expect(flags.some((f) => f & 4)).toBe(false)
+})
+
+function leasedNetwork() {
+  const { lan, router, pcs: [a] } = home(1)
+  const ip = router.address!.ip
+  router.pool.size = 1
+  const b = new Computer(lan, mac(11))
+  const address = a.address!.ip
+  const send = (type: number, client = address, server = ip) => {
+    const options = new Map([[53, Uint8Array.of(type)], [54, ipBytes(server)]])
+    if (type === 3) options.set(12, new TextEncoder().encode("lamp"))
+    const data = encodeDhcp({ request: true, xid: 2, broadcast: false, client, offered: 0, mac: a.mac, options })
+    a.send({ dst: ip, udp: { from: DHCP_CLIENT_PORT, to: DHCP_SERVER_PORT, data } })
+  }
+  return { router, a, b, send, address, ip }
+}
+
+describe("a DHCP pool with one address", () => {
+  it("a matching release frees the address and its hostname even after ARP", () => {
+    const { router, a, b, send, address, ip } = leasedNetwork()
+    send(3)
+    expect(router.hosts.get(a.mac)).toBe("lamp")
+    send(7, address + 1)
+    send(7, address, ip + 1)
+    b.requestAddress()
+    expect.soft(b.address).toBeNull()
+    send(7)
+    expect.soft(router.leases.has(a.mac)).toBe(false)
+    expect.soft(router.hosts.has(a.mac)).toBe(false)
+    b.requestAddress()
+    expect.soft(b.address?.ip).toBe(address)
+  })
+  it("a renewed lease outlives the first deadline, then expires", () => {
+    vi.useFakeTimers()
+    try {
+      const { a, b, send, address } = leasedNetwork()
+      const day = 86_400_000
+      vi.advanceTimersByTime(day / 2)
+      send(3)
+      a.detach()
+      vi.advanceTimersByTime(day - 1)
+      b.requestAddress()
+      expect.soft(b.address).toBeNull()
+      vi.advanceTimersByTime(1)
+      b.requestAddress()
+      expect.soft(b.address?.ip).toBe(address)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+it("a patient TCP stream reports a full send buffer and releases the unacknowledged bytes", () => {
+  let start = 0
+  const stream = new TcpConnection(1883, 50000, (packet) => {
+    if (packet.flags & SYN) start = packet.seq
+    return true
+  })
+  const closed: (string | null)[] = []
+  stream.onClose = (error) => closed.push(error)
+  stream.patient = true
+  stream.open()
+  stream.take({ from: 50000, to: 1883, seq: 1, ack: (start + 1) >>> 0, flags: SYN | ACK, window: 4096, data: new Uint8Array() })
+  const data = new Uint8Array(8 * 1024 * 1024)
+  stream.write(data)
+  stream.write(data)
+  expect.soft(stream.unsent).toBe(2 * data.length)
+  stream.write(Uint8Array.of(1))
+  expect.soft(closed).toEqual([expect.stringContaining("buffer")])
+  expect.soft(stream.unsent).toBe(0)
+  stream.abort("end")
 })

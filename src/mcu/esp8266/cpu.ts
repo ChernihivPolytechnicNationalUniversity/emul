@@ -39,7 +39,7 @@ export interface LxSystem {
   interrupts(): number
   clearInterrupts(mask: number): void
   setInterrupts(mask: number): void
-  ccompareWritten(value: number): void
+  ccompareWritten(value: number, clearPending?: boolean): void
 }
 
 const PAGE_BITS = 10
@@ -47,11 +47,12 @@ const PAGE_SIZE = 1 << PAGE_BITS
 const CODE_MASK = 0x7fffff
 const HOT = 24
 
-type Page = { ops: (LxOp | undefined)[]; blocks: (LxBlock | number | undefined)[] }
+type Page = { number: number; ops: (LxOp | undefined)[]; blocks: (LxBlock | number | undefined)[] }
 
 export class LxCpu {
   readonly a = new Int32Array(16)
   readonly sr = new Int32Array(256)
+  readonly onEntry = new Map<number, () => void>()
   pc = 0
   sar = 0
   ps = 0x20
@@ -66,6 +67,7 @@ export class LxCpu {
   limit = 0
   codeEpoch = 0
   compiled = true
+  cacheEnabled = true
   memory: LxMemory | null = null
   dbg: CoreDebugger | null = null
   stops: ReadonlySet<number> | null = null
@@ -97,7 +99,21 @@ export class LxCpu {
   }
 
   private page(pc: number): Page {
-    return (this.pages[(pc & CODE_MASK) >>> PAGE_BITS] ??= { ops: new Array(PAGE_SIZE), blocks: new Array(PAGE_SIZE) })
+    const index = (pc & CODE_MASK) >>> PAGE_BITS
+    const page = this.pages[index]
+    const number = pc >>> PAGE_BITS
+    if (page?.number === number) return page
+    return (this.pages[index] = { number, ops: new Array(PAGE_SIZE), blocks: new Array(PAGE_SIZE) })
+  }
+
+  private operation(pc: number): LxOp {
+    const op = compile(decode(this.bus.fetch(pc), pc), pc)
+    const notify = this.onEntry.get(pc)
+    if (!notify) return op
+    return (c) => {
+      notify()
+      op(c)
+    }
   }
 
   step() {
@@ -106,7 +122,7 @@ export class LxCpu {
     this.cycles++
     this.instructions++
     try {
-      const op = (ops[pc & (PAGE_SIZE - 1)] ??= compile(decode(this.bus.fetch(pc), pc), pc))
+      const op = (ops[pc & (PAGE_SIZE - 1)] ??= this.operation(pc))
       op(this)
     } catch (e) {
       if (!(e instanceof LxException)) throw e
@@ -117,7 +133,7 @@ export class LxCpu {
 
   runTo(limit: number, romPage: number) {
     this.limit = limit
-    const memory = this.compiled ? this.memory : null
+    const memory = this.compiled && this.cacheEnabled ? this.memory : null
     const { a, pages, stops } = this
     const from = this.pc
     while (this.cycles < this.limit && !this.attention && !this.waiting) {
@@ -126,7 +142,7 @@ export class LxCpu {
       let block: LxBlock | null = null
       if (memory) {
         const page = pages[(pc & CODE_MASK) >>> PAGE_BITS]
-        const found = page === null ? undefined : page.blocks[pc & (PAGE_SIZE - 1)]
+        const found = page?.number === pc >>> PAGE_BITS ? page.blocks[pc & (PAGE_SIZE - 1)] : undefined
         block = typeof found === "object" ? found : this.warm(pc)
       }
       if (block === null || this.cycles + block.cycles - 1 >= this.limit) {
@@ -149,7 +165,7 @@ export class LxCpu {
     blocks[at] = seen
     if (seen !== HOT) return null
     try {
-      const block = compileBlock(pc, (a) => decode(this.bus.fetch(a), a), pc - at + PAGE_SIZE, this.stops)
+      const block = compileBlock(pc, (a) => this.onEntry.has(a) ? null : decode(this.bus.fetch(a), a), pc - at + PAGE_SIZE, this.stops)
       if (block) blocks[at] = block
       return block
     } catch (e) {
@@ -217,7 +233,7 @@ export class LxCpu {
   readSr(n: number): number {
     if (n === SR.SAR) return this.sar
     if (n === SR.PS) return this.ps
-    if (n === SR.CCOUNT) return this.cycles | 0
+    if (n === SR.CCOUNT) return (this.cycles + this.sr[n]) | 0
     if (n === SR.INTERRUPT) return this.system.interrupts()
     return this.sr[n]
   }
@@ -237,6 +253,10 @@ export class LxCpu {
       case SR.INTENABLE:
         this.sr[n] = v
         this.attention = true
+        return
+      case SR.CCOUNT:
+        this.sr[n] = v - this.cycles
+        this.system.ccompareWritten(this.sr[SR.CCOMPARE0], false)
         return
       case SR.CCOMPARE0:
         this.sr[n] = v

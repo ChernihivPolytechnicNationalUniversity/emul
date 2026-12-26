@@ -16,6 +16,8 @@ const MOSI = 1 << 27
 const MOSI_HIGH = 1 << 25
 const MISO_HIGH = 1 << 24
 const OUT_EDGE = 1 << 7
+const CS_SETUP = 1 << 5
+const CS_HOLD = 1 << 4
 const DUPLEX = 1
 const TRANS_DONE = 1 << 4
 
@@ -111,6 +113,7 @@ export class Spi {
       for (let i = 0; i < inBits; i++) steps.push({ out: 0, into: inAt(i) })
     }
     if (!steps.length) return
+    if (user & (CS_SETUP | CS_HOLD)) this.soc.unsupported("SPI CS setup/hold timing")
     this.steps = steps
     this.busy = true
     this.cs = false

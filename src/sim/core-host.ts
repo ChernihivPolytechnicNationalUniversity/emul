@@ -25,7 +25,6 @@ import { AvrCore } from "./avr-core"
 import { picChipById } from "@/mcu/pic/chip"
 import { PicCore } from "./pic-core"
 import { espChipById, RESET_PULLUPS } from "@/mcu/esp8266/chip"
-import { Esp8266Core } from "./esp8266-core"
 import { CpuHalt } from "@/mcu/faults"
 import { backupDomainAmps } from "@/mcu/supply"
 import type { PadDrive } from "@/mcu/periph/gpio"
@@ -36,6 +35,14 @@ import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest, StopRea
 import type { PanelSignal, PanelSpec } from "@/schematic/types"
 import { PanelInstance } from "./display"
 import type { UsbCommand, UsbDeviceInfo, UsbEvent, UsbHostState } from "@/usb/host"
+
+let Esp8266Core: typeof import("./esp8266-core").Esp8266Core
+
+export async function loadEsp8266() {
+  Esp8266Core = (await import("./esp8266-core")).Esp8266Core
+}
+
+if (typeof WorkerGlobalScope === "undefined") await loadEsp8266()
 
 /** What the UI shows about a core: where it is and how it is doing. */
 /**
@@ -1197,6 +1204,10 @@ export class RemoteCore implements CoreHost {
     })
   }
   dispose() {
+    if (this.chip.family === "esp8266" && this.ready && !this.deaf) {
+      this.configure?.({})
+      if (!this.transport.blocking) this.settle()
+    }
     this.transport.terminate()
     for (const done of this.inspecting.values()) done({ regs: null, memory: [], stop: null, time: 0, halted: "the core is gone" })
     this.inspecting.clear()

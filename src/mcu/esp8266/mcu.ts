@@ -5,7 +5,7 @@ import { parseFirmware, type Firmware } from "../elf"
 import type { PadDrive } from "../periph/gpio"
 import { CAUSE, LxCpu, LxException, PS_EXCM, PS_INTLEVEL, PS_UM, SR, VEC_KERNEL, VEC_USER, type LxBus, type LxSystem } from "./cpu"
 import { LxDebugTarget } from "./debug"
-import { decode, type Insn } from "./decode"
+import { decode, instructionLength, type Insn } from "./decode"
 import { Gpio } from "./periph/gpio"
 import { I2s } from "./periph/i2s"
 import { stagedUpdate } from "./boot"
@@ -22,11 +22,12 @@ import { ROM_ADDRESSES } from "./rom-addresses"
 import { AES_ROUNDS, AES_TABLE, createRom, ROM, ROM_TEXTS, type RomCall, type RomRoutine } from "./rom"
 import { IdleLoop } from "./idle"
 import { TRAP, WAIT } from "./rom-exits"
-import { APB_HZ, INT, type Soc } from "./soc"
+import { APB_HZ, FLASH, FLASH_WINDOW, INT, type Soc } from "./soc"
 
 const DRAM = 0x3ffe8000
 const REGISTERS = 0x60000000
 const REGISTERS_END = 0x60001000
+const unmapped = (addr: number) => addr < 0x20000000 || (addr >= FLASH && addr < FLASH + ESP8266EX.flash.bytes)
 const AUDIO_CLOCK = "103.4.4"
 const AUDIO_CLOCK_ON = 0x80
 const STATION_NAME = 32
@@ -35,8 +36,6 @@ const HOTSPOT_PASSWORD = 44
 const DRAM_SIZE = 0x18000
 const IRAM = 0x40100000
 const IRAM_SIZE = 0x10000
-const FLASH = 0x40200000
-const FLASH_WINDOW = 0x400000
 const APP_OFFSET = 0x1000
 const BOOT_COMMAND = 0x200
 const STACK_TOP = 0x3ffffff0
@@ -89,7 +88,6 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   readonly cpu = new LxCpu(this, this)
   readonly dram = new Uint8Array(DRAM_SIZE)
   readonly iram = new Uint8Array(IRAM_SIZE)
-  private readonly window = new Uint8Array(FLASH_WINDOW)
   readonly flash: Uint8Array
   private readonly chipFlash: EspFlash
   readonly rtcMemory = new Uint8Array(RTC_MEM_SIZE)
@@ -118,7 +116,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private startLag = 0
   private efuse = efuseOf(DEFAULT_MAC)
   readonly unmodelled = new Map<number, { reads: number; writes: number }>()
-  readonly radio = new Map<string, number>()
+  readonly limitations = new Map<string, number>()
   readonly analogRegisters = new Map<string, number>()
   readonly handlers = new Map<number, { fn: number; arg: number }>()
   firmware: Firmware | null = null
@@ -163,15 +161,16 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
 
   constructor(flash: EspFlash = ESP8266EX.flash) {
     this.chipFlash = flash
-    this.flash = this.window.subarray(0, flash.bytes)
-    const memory = (bytes: Uint8Array, base: number, byteAccess: boolean, readonly = false): Memory => ({ bytes, view: new DataView(bytes.buffer), base, byteAccess, readonly })
-    this.memories = [memory(this.dram, DRAM, true), memory(this.window, FLASH, false, true), memory(this.iram, IRAM, false), memory(this.rtcMemory, RTC_MEM, false)]
+    this.flash = new Uint8Array(flash.bytes)
+    const mappedFlash = this.flash.subarray(0, FLASH_WINDOW)
+    const memory = (bytes: Uint8Array, base: number, byteAccess: boolean, readonly = false): Memory => ({ bytes, view: new DataView(bytes.buffer, bytes.byteOffset, bytes.length), base, byteAccess, readonly })
+    this.memories = [memory(this.dram, DRAM, true), memory(mappedFlash, FLASH, false, true), memory(this.iram, IRAM, false), memory(this.rtcMemory, RTC_MEM, false)]
     this.cpu.memory = {
       dram: new Int32Array(this.dram.buffer),
       dram16: new Uint16Array(this.dram.buffer),
       dram8: this.dram,
       iram: new Int32Array(this.iram.buffer),
-      flash: new Int32Array(this.window.buffer),
+      flash: new Int32Array(this.flash.buffer, 0, mappedFlash.length / 4),
     }
     this.idle = new IdleLoop(this.cpu, this.cpu.memory.dram, {
       epoch: () => this.epoch,
@@ -274,7 +273,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     if (bin && bin.flash.length > this.flash.length) throw new Error(`the image is larger than the ${this.flash.length >> 20} MB flash`)
     if (fw.entry === null) throw new Error("the image has no entry point")
     for (const { addr, data } of fw.segments) {
-      const m = this.memory(addr)
+      const m = this.memory(addr, true)
       if (!m || addr + data.length > m.base + m.bytes.length) throw new Error(`segment outside memory: 0x${addr.toString(16)}`)
     }
     const end = Math.max(0, ...fw.segments.filter((s) => s.addr >= FLASH).map((s) => s.addr + s.data.length - FLASH))
@@ -285,7 +284,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     for (const s of fw.symbols) this.symbols.set(s.name, s.value)
     const app = bin ? null : appImageOf(fw, this.chipFlash.header)
     if (app && APP_OFFSET + app.length > this.flash.length) throw new Error(`the image is larger than the ${this.flash.length >> 20} MB flash`)
-    this.window.fill(0xff)
+    this.flash.fill(0xff)
     this.flash.set(bin?.flash ?? this.chipFlash.header)
     if (app) this.flash.set(app, APP_OFFSET)
     this.reset()
@@ -305,7 +304,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.edges.length = 0
     this.inputs.length = 0
     this.unmodelled.clear()
-    this.radio.clear()
+    this.limitations.clear()
     if (reason === RESET.POWER_ON) this.rtcMemory.fill(0)
     this.rtc.reset()
     this.seed = this.ownSeed
@@ -345,6 +344,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     const fw = this.firmware!
     this.idle.reset()
     this.cpu.reset()
+    this.cpu.cacheEnabled = true
     this.dram.fill(0)
     this.iram.fill(0)
     this.regs.clear()
@@ -431,8 +431,10 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   private installRom(fw: Firmware) {
     const { byName, byAddress } = createRom(this)
     this.hooks.fill(undefined)
+    this.cpu.onEntry.clear()
     for (const [name, addr] of Object.entries(ROM_ADDRESSES)) this.hooks[addr - ROM_BASE] = byName[name]
     for (const s of fw.symbols) {
+      if (s.name === "system_get_vdd33" && s.type === "func" && s.value) this.cpu.onEntry.set(s.value, () => this.unsupported("ADC_VCC supply measurement"))
       const call = byName[s.name]
       if (call && s.value >= ROM_BASE && s.value < ROM_BASE + ROM_SIZE) this.hooks[s.value - ROM_BASE] = call
     }
@@ -639,9 +641,9 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   setInterrupts(mask: number) {
     if (mask & (1 << INT.SOFT)) this.latch(INT.SOFT)
   }
-  ccompareWritten(value: number) {
-    this.latched &= ~(1 << INT.CCOMPARE)
-    const ahead = (value - (this.cpu.cycles | 0)) >>> 0 || 2 ** 32
+  ccompareWritten(value: number, clearPending = true) {
+    if (clearPending) this.latched &= ~(1 << INT.CCOMPARE)
+    const ahead = (value - this.cpu.readSr(SR.CCOUNT)) >>> 0 || 2 ** 32
     this.ccompareAt = this.cpu.cycles + ahead
     this.reschedule()
   }
@@ -804,11 +806,15 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   get swapped() {
     return (this.regs.get(0x3ff00028)! & 4) !== 0
   }
+  txUart(pin: number, fn = this.gpio.func(pin)) {
+    if (pin === 2 && fn === 2) return this.uarts[1]
+    if (this.swapped) return pin === 15 && fn === 4 ? this.uarts[0] : null
+    return (pin === 1 && fn === 0) || (pin === 2 && fn === 4) ? this.uarts[0] : null
+  }
   private alternate(pin: number, fn: number): { drive: PadDrive } | null {
     const level = (v: boolean) => ({ drive: (v ? "high" : "low") as PadDrive })
-    if (pin === 1 && fn === 0) return this.swapped ? null : level(this.uarts[0].txLevel)
-    if (pin === 15 && fn === 4) return this.swapped ? level(this.uarts[0].txLevel) : null
-    if (pin === 2 && fn === 2) return level(this.uarts[1].txLevel)
+    const uart = this.txUart(pin, fn)
+    if (uart) return level(uart.txLevel)
     if (fn === 2) {
       if (pin === 13) return level(this.spi1.mosi)
       if (pin === 14) return level(this.spi1.clk)
@@ -820,7 +826,14 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     this.gpio.refresh(mask)
   }
 
-  private memory(addr: number): Memory | null {
+  setCache(enabled: boolean) {
+    if (enabled === this.cpu.cacheEnabled) return
+    this.cpu.cacheEnabled = enabled
+    this.cpu.invalidate()
+    this.epoch++
+  }
+  private memory(addr: number, loading = false): Memory | null {
+    if (!loading && !this.cpu.cacheEnabled && addr >= FLASH && addr < FLASH + FLASH_WINDOW) return null
     for (const m of this.memories) if (addr >= m.base && addr < m.base + m.bytes.length) return m
     return null
   }
@@ -828,19 +841,20 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     const m = this.memory(addr)
     if (!m || m.byteAccess) throw new LxException(CAUSE.FETCH, addr)
     const o = addr - m.base
+    if (o + instructionLength(m.bytes[o]) > m.bytes.length) throw new LxException(CAUSE.FETCH, addr)
     return m.bytes[o] | (m.bytes[o + 1] << 8) | (m.bytes[o + 2] << 16)
   }
   read(addr: number, size: 1 | 2 | 4): number {
     const m = this.memory(addr)
-    if (!m) return this.readReg(addr)
     this.check(addr, size, m)
+    if (!m) return this.readReg(addr)
     const o = addr - m.base
     return size === 4 ? m.view.getInt32(o, true) : size === 2 ? m.view.getUint16(o, true) : m.bytes[o]
   }
   write(addr: number, value: number, size: 1 | 2 | 4) {
     const m = this.memory(addr)
-    if (!m) return this.writeReg(addr, value)
     this.check(addr, size, m)
+    if (!m) return this.writeReg(addr, value)
     if (m.readonly) throw new LxException(CAUSE.STORE_PROHIBITED, addr)
     const o = addr - m.base
     if (size === 4) m.view.setInt32(o, value, true)
@@ -848,9 +862,9 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     else m.bytes[o] = value
     if (m.base === IRAM) this.cpu.invalidate(addr)
   }
-  private check(addr: number, size: number, m: Memory) {
+  private check(addr: number, size: number, m: Memory | null) {
     if (addr % size !== 0) throw new LxException(CAUSE.UNALIGNED, addr)
-    if (size !== 4 && !m.byteAccess) throw new LxException(CAUSE.LOAD_STORE, addr)
+    if (size !== 4 && m && !m.byteAccess) throw new LxException(CAUSE.LOAD_STORE, addr)
   }
   peek(addr: number): number | null {
     const m = this.memory(addr)
@@ -891,7 +905,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
   }
 
   private readReg(addr: number): number {
-    if (addr < 0x20000000) throw new LxException(CAUSE.LOAD_PROHIBITED, addr)
+    if (unmapped(addr)) throw new LxException(CAUSE.LOAD_PROHIBITED, addr)
     if (addr >>> 13 === WDEV >>> 13) {
       const v = this.mac.read(addr - WDEV) ?? this.wifi.read(addr - WDEV)
       if (v !== null) return v
@@ -936,7 +950,7 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     return this.regs.get(addr) ?? 0
   }
   private writeReg(addr: number, v: number) {
-    if (addr < 0x20000000) throw new LxException(CAUSE.STORE_PROHIBITED, addr)
+    if (unmapped(addr)) throw new LxException(CAUSE.STORE_PROHIBITED, addr)
     if (addr >>> 13 === WDEV >>> 13 && (this.mac.write(addr - WDEV, v) || this.wifi.write(addr - WDEV, v))) return
     const block = addr >>> 8
     const offset = addr & 0xff
@@ -986,6 +1000,9 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     x ^= x << 5
     this.seed = x | 0 || RANDOM_SEED
     return this.seed
+  }
+  unsupported(block: string) {
+    this.limitations.set(block, (this.limitations.get(block) ?? 0) + 1)
   }
   private note(addr: number) {
     let n = this.unmodelled.get(addr)
