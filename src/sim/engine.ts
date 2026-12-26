@@ -188,6 +188,13 @@ const LEAF_TAU_SHARE = 0.05
 /** `leafWas` of a pad that has not changed this step. */
 const LEAF_UNMARKED = 255
 const SETTLED_DRIFT = 1e-3
+/**
+ * A capacitor's current is one it carries on with, not a leftover of the θ-method's
+ * (`restartStiffCapacitors`), while it bends over the next two steps by no more than this share of
+ * itself: what one settling with a time constant of a step bends by. A leftover turns round at
+ * every step, which is a bend of almost four times itself.
+ */
+const SMOOTH_BEND = 1 / (1 + THETA) ** 2
 /** Operating points remembered by switch/pad state (see `solve`). */
 const MEMO_POINTS = 64
 /**
@@ -1604,11 +1611,12 @@ export class Engine {
   }
 
   /**
-   * How far each node would move in another step like the one just solved (backward Euler
-   * throughout, not taken yet), the circuit linearized where it ended: one solve on the matrix at
-   * hand, for what the step changed in the companions' currents. Null without a factorization.
+   * How far each node would move in another step like the last one solved, the circuit linearized
+   * where that ended: one solve on its factorization, for what the companions remember of it, each
+   * capacitor's current and each coil's voltage at its end (`rates`). Null without a factorization.
+   * The sources hold what they have, a sine too unless the step's start is given.
    */
-  private nextMove(): Float64Array | null {
+  private nextMove(rates: Float64Array, start?: number): Float64Array | null {
     if (!this.luValid) return null
     const rhs = (this.tailRhs ??= new Float64Array(this.size))
     const next = (this.tailOut ??= new Float64Array(this.size))
@@ -1618,13 +1626,48 @@ export class Engine {
       for (let k = 0; k < list.length; k++) {
         const i = list[k]
         const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-        const volts = this.vol(el.a, this.v) - this.vol(el.b, this.v)
-        const amps = this.capG[i] * (el.kind === "L" ? -volts : volts - this.capV[i])
+        const amps = el.kind === "L" ? (this.luDt / el.value) * -rates[i] : rates[i] / (el.euler ? 1 : this.luTheta)
         if (el.a !== GROUND) rhs[el.a] += amps
         if (el.b !== GROUND) rhs[el.b] -= amps
       }
     }
+    if (start !== undefined && this.sine) {
+      for (const el of elements) {
+        if (el.kind === "V" && el.shape !== "pulse") rhs[this.net.nodes + el.index] = this.sourceVoltage(el, start + this.luDt) - this.sourceVoltage(el, start)
+      }
+    }
     return this.lu.solve(rhs, next) ? next : null
+  }
+
+  /** One more step of the circuit as the last one left it, from `start`: `rates` (`nextMove`) go from what they were there to what they are at its end. */
+  private runOn(rates: Float64Array, start: number): boolean {
+    const move = this.nextMove(rates, start)
+    if (!move) return false
+    const elements = this.net.elements
+    for (const list of this.stores) {
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k]
+        const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+        const volts = this.vol(el.a, move) - this.vol(el.b, move)
+        const theta = el.euler ? 1 : this.luTheta
+        rates[i] = el.kind === "L" ? rates[i] + volts : (el.value / (theta * this.luDt)) * volts - ((1 - theta) / theta) * rates[i]
+      }
+    }
+    return true
+  }
+
+  /** What the step just solved ends with, before it is taken: each capacitor's current and each coil's voltage (backward Euler). */
+  private ratesNow(): Float64Array {
+    const elements = this.net.elements
+    for (const list of this.stores) {
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k]
+        const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
+        const volts = this.vol(el.a, this.v) - this.vol(el.b, this.v)
+        this.rateOf[i] = el.kind === "L" ? volts : this.capG[i] * (volts - this.capV[i])
+      }
+    }
+    return this.rateOf
   }
 
   /**
@@ -2638,7 +2681,8 @@ export class Engine {
     if (disturbed) {
       this.settledRun = 0
       if (!leafOnly) this.leafSettled = false
-      this.restartStiffCapacitors(dt)
+      // An adaptive step takes a change by backward Euler, which remembers no current.
+      if (!this.precision) this.restartStiffCapacitors(dt)
     } else if (loadMoved) this.settledRun = 0
     this.lastBreak = disturbed || leafOnly
     if (this.precision) this.planAdaptive(dt, disturbed)
@@ -2703,7 +2747,7 @@ export class Engine {
       // step is held to the error it shows. One that did not converge shows none, and goes by the
       // time constants on the matrix it left.
       if (recuts && events === 0 && span === dt) {
-        const next = this.converged ? this.nextMove() : null
+        const next = this.converged ? this.nextMove(this.ratesNow()) : null
         if (!next) this.boundTaus()
         const within = next ? this.firstStepWithin(span, next) : { first: this.firstStepAfter(), reach: 0 }
         const first = within.first
@@ -2812,15 +2856,48 @@ export class Engine {
     return false
   }
 
+  /**
+   * A pad, a switch or a source has changed. The θ-method carries each capacitor's last current
+   * into the step that takes the change, and one that settled within a step still remembers a large
+   * one with nothing left behind it: let go of by the pad that charged it, its node would be thrown
+   * past the supply. Such a capacitor starts from what the circuit, left as it was, would have given
+   * it over one more step.
+   *
+   * C over what its nodes see only names the candidates. It takes the nodes beside as standing
+   * still, so a capacitor in parallel with another or behind a closed switch looks quick whatever
+   * charges it. Two more steps of the circuit as it was tell the two apart (`SMOOTH_BEND`): a
+   * current that runs on is kept, and a change elsewhere on the bench costs its capacitor nothing.
+   *
+   * Just after a timer's flip the matrix at hand is of a shorter step (`luDt`). Over a whole one a
+   * current bends by the square of their ratio more, and what is left of one that does not run on
+   * is taken to flow in the short one alone.
+   */
   private restartStiffCapacitors(dt: number) {
     const elements = this.net.elements
+    const { capI, rateOf, luDt, luTheta } = this
+    const quick: number[] = []
     for (let k = 0; k < this.capacitors.length; k++) {
       const i = this.capacitors[k]
       const el = elements[i] as Extract<Resolved, { kind: "R" | "C" | "L" }>
-      const companion = el.value / (THETA * dt)
+      // One that can move it by no more than counts as settled may stay, whatever it is.
+      if ((1 - THETA) * dt * Math.abs(capI[i]) <= SETTLED_TAIL * el.value) continue
+      const companion = el.value / (luTheta * luDt)
       const seen = Math.min(this.conductanceBeside(el.a, companion), this.conductanceBeside(el.b, companion))
-      if (el.value / seen < dt) this.capI[i] = 0
+      if (el.value / seen < dt) quick.push(i)
     }
+    if (!quick.length) return
+    for (const list of this.stores) for (const i of list) rateOf[i] = elements[i].kind === "L" ? this.indV[i] : capI[i]
+    if (!this.runOn(rateOf, this.time)) {
+      for (const i of quick) capI[i] = 0
+      return
+    }
+    const next = quick.map((i) => rateOf[i])
+    this.runOn(rateOf, this.time + luDt)
+    const share = Math.min(1, luDt / dt)
+    quick.forEach((i, k) => {
+      const bend = Math.abs(capI[i] - 2 * next[k] + rateOf[i]) / (share * share)
+      if (bend > SMOOTH_BEND * Math.max(Math.abs(capI[i]), Math.abs(next[k]), Math.abs(rateOf[i]))) capI[i] = share * (luTheta * next[k] + (1 - luTheta) * capI[i])
+    })
   }
 
   private conductanceBeside(node: number, companion: number) {

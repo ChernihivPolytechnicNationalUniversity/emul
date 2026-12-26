@@ -293,6 +293,24 @@ describe("NE555 timing", () => {
     expect.soft(run.period - run.high, "low").toBeNearRel(tL, 0.005)
   })
 
+  it.each([
+    ["10 nF", ["10 nF"]],
+    ["two 5 nF", ["5 nF", "5 nF"]],
+  ] as const)("keeps its period on %s whatever another circuit switches beside it", (_, caps) => {
+    const period = (khz: number) => {
+      const b = astable(5, "1 kΩ", "10 kΩ", caps[0])
+      for (const c of caps.slice(1)) b.capacitor(c, [b.u, "THRES"], [b.gnd, "GND"])
+      if (khz) {
+        const square = b.place("pulse-source", 100, 100, { high: "5 V", low: "0 V", freq: `${khz} kHz`, duty: "50" })
+        b.wire(square, "-", b.gnd, "GND")
+        b.resistor("1 kΩ", [square, "+"], [b.gnd, "GND"])
+      }
+      return cycles(simulate(b.doc, 20e-3).edges).period
+    }
+    const quiet = period(0)
+    for (const khz of [1, 5, 25]) expect.soft(period(khz), `beside a ${khz} kHz square wave`).toBeNearRel(quiet, 1e-3)
+  })
+
   it("resolves a 190 kHz astable, four periods a solver step, to 2 %", () => {
     const b = astable(5, "1 kΩ", "3.3 kΩ", "1 nF")
     const { e, edges } = simulate(b.doc, 2e-3)

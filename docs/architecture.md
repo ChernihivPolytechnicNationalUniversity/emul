@@ -225,13 +225,22 @@ after the switch. The control carries over into the next step when a switch land
 end of one. The latch states are part of the switch mask, so the operating-point memo and the settled path see a
 flip as a change of circuit. `onTimer` reports every output transition with its exact time.
 
-A pad or a switch changing state between steps is the same kind of edge, and the step after it starts every
-capacitor that settled faster than a step under the old drive (its capacitance over what its nodes see on the last
-matrix, as above) from its charge alone: its remembered current is dropped (`restartStiffCapacitors`). The
-θ-method carries the last step's current into the next, and a capacitor a 25 Ω pad has just charged carries a
-large one; when the pad lets go the next step — a reset, a power-up — that memory has nothing to flow into but
-the capacitor and throws the node: a piezo's 5 nF on a Nucleo pin, charged as the USB came back and released by
-the reset, jumped to 6.2 V and burnt the pin. Capacitors in a resonance are not stiff and keep their history (`tests/sim/physics.test.ts`, a capacitor on a PWM pin through USB replugs).
+A pad or a switch changing state between steps is the same kind of edge. The θ-method carries the last step's
+current into the next, and a capacitor a 25 Ω pad has just charged carries a large one; when the pad lets go the
+next step — a reset, a power-up — that memory has nothing to flow into but the capacitor and throws the node: a
+piezo's 5 nF on a Nucleo pin, charged as the USB came back and released by the reset, jumped to 6.2 V and burnt
+the pin (`tests/sim/physics.test.ts`, a capacitor on a PWM pin through USB replugs). A capacitor still charging
+needs its memory: without it every change on the bench costs it half a step's charge. So the fixed step asks the
+circuit as it was before the change (`restartStiffCapacitors`). A capacitor quicker than a step by its
+capacitance over what its nodes see on the last matrix (as above) is only a candidate, because one in parallel
+with another or behind a closed switch looks that quick whatever charges it. Two more steps of the old circuit,
+a solve each on the factorization at hand, show where a candidate's current was going. One that runs on is kept: it
+bends over the two by no more than one settling with a time constant of a step (`SMOOTH_BEND`), as a resonance's
+does from ten steps a period. A leftover, which turns round at every step, is replaced by the mean current of its
+next step, so the memory never moves a node further than the old drive would have. Just after a timer's flip the
+matrix at hand is of a shorter step, and both are scaled to it (`tests/sim/engine-restart.test.ts`, and a 555
+beside a square wave in `tests/sim/ne555.test.ts`). An adaptive step takes a change by backward Euler, which
+remembers no current.
 
 Digital parts with a supply of their own (the 74HC595) declare its model nodes (`supply`) and get `sense` called
 each step with their VCC and their pin voltages: power-on and power-off, VCC out of range, an input sitting
