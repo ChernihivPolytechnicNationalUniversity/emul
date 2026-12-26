@@ -31,15 +31,27 @@ export function each(node: ts.Node, visit: (node: ts.Node) => void) {
 const exported = (node: ts.Node) => ts.canHaveModifiers(node) && !!ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)
 const isFunction = (node: ts.Expression | undefined): boolean => !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isCallExpression(node) && node.arguments.some(isFunction))
 
-export function componentsOf(file: string, text: string): string[] {
-  return parse(file, text).statements.flatMap(s => {
+function perSource<T>(analyse: (source: ts.SourceFile) => T) {
+  const results = new WeakMap<ts.SourceFile, T>()
+  return (file: string, text: string) => {
+    const source = parse(file, text)
+    const cached = results.get(source)
+    if (cached !== undefined) return cached
+    const result = analyse(source)
+    results.set(source, result)
+    return result
+  }
+}
+
+export const componentsOf = perSource(source => {
+  return source.statements.flatMap(s => {
     if (ts.isExportAssignment(s)) return ["default"]
     if (!exported(s)) return []
     if (ts.isFunctionDeclaration(s)) return [s.name?.text ?? "default"]
     if (ts.isVariableStatement(s)) return s.declarationList.declarations.filter(d => /[a-z]/.test(d.name.getText()) || isFunction(d.initializer)).map(d => d.name.getText())
     return []
   }).filter(name => name === "default" || /^[A-Z]/.test(name))
-}
+})
 
 type Import = { from: string; names: string[]; whole: boolean; passedOn?: true }
 
@@ -77,19 +89,19 @@ type Found = { node: ts.Node; file: string }
 const peeled = (node: ts.Expression): ts.Expression => ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) ? peeled(node.expression) : node
 const rootOf = (node: ts.Expression): ts.Expression => ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) ? rootOf(peeled(node.expression)) : node
 
-function bindingsOf(file: string, text: string) {
+const bindingsOf = perSource(source => {
   const found = new Map<string, ts.Node[]>()
   const add = (name: ts.Node | undefined, node: ts.Node) => { if (name && ts.isIdentifier(name)) found.set(name.text, [...found.get(name.text) ?? [], node]) }
-  each(parse(file, text), node => {
+  each(source, node => {
     if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isImportSpecifier(node) || ts.isImportClause(node) || ts.isNamespaceImport(node)) add(node.name, node)
   })
   return found
-}
+})
 
 const isImported = (node: ts.Node) => ts.isImportSpecifier(node) || ts.isImportClause(node) || ts.isNamespaceImport(node)
 
-export function tagsOf(file: string, text: string): { plain: string[]; unread: string[]; icons: string[] } {
-  const bindings = bindingsOf(file, text)
+export const tagsOf = perSource(source => {
+  const bindings = bindingsOf(source.fileName, source.text)
   const plain = new Set<string>(), unread = new Set<string>(), icons = new Set<string>()
 
   function follow(value: ts.Expression, tag: string, seen: ReadonlySet<ts.Node>): void {
@@ -121,24 +133,24 @@ export function tagsOf(file: string, text: string): { plain: string[]; unread: s
     unread.add(tag)
   }
 
-  each(parse(file, text), node => {
+  each(source, node => {
     if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
     const tag = node.tagName.getText()
     if (/^[a-z][\w:-]*$/.test(tag)) plain.add(tag)
     else follow(node.tagName as ts.Expression, tag, new Set())
   })
   return { plain: [...plain], unread: [...unread], icons: [...icons] }
-}
+})
 
 const drawsItself = (file: string, text: string) => tagsOf(file, text).plain.filter(tag => drawn.has(tag))
 
 const markupSinks = new Set(["dangerouslySetInnerHTML", "innerHTML", "outerHTML", "insertAdjacentHTML", "setHTMLUnsafe", "createContextualFragment"])
 
-function handMade(file: string, text: string): string[] {
+const handMade = perSource(source => {
   const found: string[] = []
-  const bindings = bindingsOf(file, text)
+  const bindings = bindingsOf(source.fileName, source.text)
   const fromReact = (node: ts.Expression) => ts.isIdentifier(node) && (node.text === "React" || !!bindings.get(node.text)?.some(at => (ts.isImportClause(at) ? at.parent : ts.isNamespaceImport(at) ? at.parent.parent : undefined)?.moduleSpecifier.getText().slice(1, -1).startsWith("react")))
-  each(parse(file, text), node => {
+  each(source, node => {
     if (ts.isImportSpecifier(node) && byHand.has((node.propertyName ?? node.name).text)) found.push(node.getText())
     if (ts.isPropertyAccessExpression(node) && fromReact(node.expression) && byHand.has(node.name.text)) found.push(node.getText())
     if (ts.isElementAccessExpression(node) && fromReact(node.expression)) found.push(node.getText())
@@ -146,15 +158,15 @@ function handMade(file: string, text: string): string[] {
     if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && markupSinks.has(node.text)) found.push(node.text)
   })
   return found
-}
+})
 
-function builtInTheDocument(file: string, text: string): string[] {
+const builtInTheDocument = perSource(source => {
   const found: string[] = []
-  each(parse(file, text), node => {
+  each(source, node => {
     if (ts.isPropertyAccessExpression(node) && ["createElement", "createElementNS", "appendChild", "append", "prepend", "replaceChildren", "insertBefore"].includes(node.name.text)) found.push(node.name.text)
   })
   return found
-}
+})
 
 export const partFiles = (sources: Sources, { parts, others }: Library) => new Map([...sources].flatMap(([file, text]) =>
   !file.startsWith(FIELD) || file.startsWith(BOARD) || !/^(?!.*stories).*\.tsx$/.test(file) || Object.hasOwn(others, file.slice(FIELD.length, -4)) ? []

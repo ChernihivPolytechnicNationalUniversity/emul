@@ -38,9 +38,9 @@ const defs = (doc: Schematic) => doc.objects.map((o) => o.def).sort()
 const live = () => vi.waitFor(() => expect(document.body.textContent).toContain("Live session: your edits reach everyone"), 10_000)
 const copyOf = async (says: string) => savedBy(await see<HTMLButtonElement>("[data-sonner-toast] button", says))
 
-async function joinAsAGuest() {
+async function joinAsAGuest(storage: "current" | "released" = "current") {
   openRoom()
-  await visit(`/r/${ROOM}`)
+  await visit(`/r/${ROOM}`, undefined, storage)
   await live()
   await pause(300)
 }
@@ -59,7 +59,7 @@ function reloads(): string[] {
 
 it("a host that comes back with a drawing of its own sees the session's, and its own can be saved to a file", async () => {
   openRoom()
-  await visit("/", ROOM)
+  await visit("/", ROOM, "released")
   await see("[data-sonner-toast]", REPLACED)
   const mine = await copyOf("Save my copy")
   expect(mine.objects.map((o) => o.id)).toEqual(["mine"])
@@ -121,7 +121,7 @@ it("a guest that changed nothing leaves without a word, connected or not", async
 const aNewerTabComes = () => service.ydoc.getMap<string>("meta").set(ROOM_FORMAT, String(SCHEMATIC_VERSION + 1))
 
 it("the reload for a newer εmul waits until the changes made without a connection are in the room", async () => {
-  await joinAsAGuest()
+  await joinAsAGuest("released")
   const reloaded = reloads()
   service.goOffline()
   paste("capacitor")
@@ -134,7 +134,7 @@ it("the reload for a newer εmul waits until the changes made without a connecti
 })
 
 it("and does not happen when they cannot be sent: the drawing stays, and a copy is offered", async () => {
-  await joinAsAGuest()
+  await joinAsAGuest("released")
   const reloaded = reloads()
   service.goOffline()
   paste("capacitor")
@@ -170,7 +170,7 @@ it("a session that is gone when the user agrees to update it is said to have end
   service.ydoc.getMap<string>("elements@5").set("o:theirs", JSON.stringify({ ...resistor("theirs").objects[0], z: 0 }))
   service.ydoc.getMap<string>("meta").set("name", "Room")
   verdict.wiringChanges = true
-  await visit(`/r/${ROOM}`)
+  await visit(`/r/${ROOM}`, undefined, "released")
   const agree = await see<HTMLButtonElement>("[data-sonner-toast] button", "Update the session")
   await pause(1200)
   paste("capacitor")
@@ -228,7 +228,7 @@ it("the project a session belongs to is remembered by itself, whatever the tab s
 })
 
 it("a project saved by another tab does not take the place of the session's drawing (second review, 8)", async () => {
-  const mine = await visit("/", ROOM)
+  const mine = await visit("/", ROOM, "released")
   await vi.waitFor(() => expect(inTheRoom()).toContain("mine"), 10_000)
   await pause(AUTOSAVE_MS)
   const at = Date.now() + 1000
@@ -256,7 +256,7 @@ it("two guests that agree to the update at once both keep what they drew (second
   service.ydoc.getMap<string>("elements@5").set("o:theirs", JSON.stringify({ ...resistor("theirs").objects[0], z: 0 }))
   service.ydoc.getMap<string>("meta").set("name", "Room")
   verdict.wiringChanges = true
-  await visit(`/r/${ROOM}`)
+  await visit(`/r/${ROOM}`, undefined, "released")
   const agree = await see<HTMLButtonElement>("[data-sonner-toast] button", "Update the session")
   await pause(1200)
   paste("capacitor")
@@ -291,7 +291,7 @@ it("a drawing the service refuses for its size is said, and stays (second review
 })
 
 it("wires that two people changed at once are said to everyone in the session, once", async () => {
-  await joinAsAGuest()
+  await joinAsAGuest("released")
   service.someoneSays({ crossed: { parts: ["R1", "U2"], at: 5 } })
   await see("[data-sonner-toast]", "Check the wiring of R1 and U2")
   toast.dismiss()
