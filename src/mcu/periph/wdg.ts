@@ -50,6 +50,10 @@ export class Iwdg extends RegBlock implements Clocked {
     this.setActive(false)
   }
 
+  get running(): boolean {
+    return this.started
+  }
+
   /** The hardware-watchdog option byte: the dog runs from reset with the reset PR/RLR (512 ms). */
   hardwareStart() {
     this.write(0, 0xcccc, 4)

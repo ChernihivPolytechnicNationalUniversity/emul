@@ -1,0 +1,80 @@
+---
+title: "FC-22 MQ-3 gas sensor board"
+description: "The FC-22 board with an MQ-3 alcohol vapour sensor in εmul: how AO follows alcohol from 50 to 500 ppm, why other gases hardly move it, and how DO signals a threshold."
+part: fc22-mq-3
+verified: 2026-12-26
+notParts: [supply, ground, capacitor, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="fc22-mq-3" />
+
+This is the FC-22 board with an [MQ-3](part:mq-3), a sensor for alcohol vapour in a red plastic case. Its strong side is selectivity: alcohol moves its reading a lot, while hydrogen and carbon monoxide hardly move it. The board gives the reading in two forms, a voltage on AO and an on-off signal on DO. Use it to learn how a sensor with a comparator works. It is **not** a breath tester: it must never decide whether someone may drive.
+
+## Pinout
+
+<Pinout id="fc22-mq-3" notes={{
+  VCC: "Supply, 5 V, for the heater, the sensor and the comparator. Plan for 150 mA or more.",
+  GND: "Ground, common to both outputs.",
+  DO: "Digital output, active low: low while AO is over the threshold, otherwise pulled up to VCC by 10 kΩ.",
+  AO: "Analog output over a 1 kΩ load: 0.14 V in clean air, 1.26 V in 100 ppm of alcohol at 5 V.",
+}} />
+
+## How it works
+
+### From vapour to a voltage
+
+The sensing layer of tin dioxide is heated all the time. Alcohol vapour lowers its resistance $R_S$. From VCC the current flows through the sensor to AO, and from AO through a fixed [resistor](part:resistor) of 1 kΩ to ground. This is a voltage divider, so AO rises as $R_S$ falls:
+
+$$
+V_{AO} = V_{CC} \cdot \frac{1\ \text{k}\Omega}{R_S + 1\ \text{k}\Omega}
+$$
+
+In clean air εmul uses 34.2 kΩ. The datasheet gives the MQ-3 a range of 25 to 500 ppm of alcohol, where the MQ-2 goes up to 10 000 ppm. In this range the voltage grows like this:
+
+| Alcohol | Sensor | AO at 5 V |
+| --- | --- | --- |
+| 0 | 34.2 kΩ | 0.14 V |
+| 50 ppm | 5.64 kΩ | 0.75 V |
+| 100 ppm | 2.98 kΩ | 1.26 V |
+| 200 ppm | 1.57 kΩ | 1.94 V |
+| 500 ppm | 0.77 kΩ | 2.83 V |
+
+Each doubling of the gas adds less than a doubling of the voltage, so a program needs the curve, not one multiplier.
+
+### From a voltage to yes or no
+
+An LM393 comparator watches AO. A trimmer on the back sets the voltage it compares with, the threshold. Over the threshold the comparator connects DO to ground; under it DO is released and a 10 kΩ resistor lifts it to VCC. So a low DO means "more alcohol than I allowed", and a high DO means "less".
+
+### The load decides the scale
+
+The datasheet draws its voltage curve with a load of 4.7 kΩ. This board has 1 kΩ, so its voltages are lower for the same vapour. Do not copy a voltage table from the datasheet or from another board. Work back to the resistance:
+
+$$
+R_S = 1\ \text{k}\Omega \cdot \left(\frac{V_{CC}}{V_{AO}} - 1\right)
+$$
+
+## In the simulator
+
+- **Settings.** *Gas* offers alcohol, carbon monoxide and hydrogen; *Concentration* goes from 0 to 500 ppm. *DO threshold of VCC* is the trimmer, 20 % by default, which is 1 V at 5 V.
+- **Speed.** When vapour arrives, the reading follows with a time constant of 1 s; when it leaves, 2.5 s. Clearing takes longer than detecting.
+- **Heater.** The 29 Ω heater sits behind 5.1 Ω and gets 4.25 V of the 5 V. If VCC falls below about 4.55 V, the simulated element becomes too cool and AO reads low. This limit is an estimate of the model, and so is the warm-up time of some seconds. A real MQ-3 is preheated for over 48 hours before it is measured.
+- **Board data.** The circuit is the FC-22 schematic from the Olimex guide. The 100 nF at DO and the 10 kΩ of the trimmer are assumptions. The [LEDs](part:led) of the back take their current but are not visible.
+- **Not modelled.** Breath, humidity, temperature, mixtures, ageing, comparator error. The number you see comes from a typical chart; a real sensor needs its own calibration.
+
+## Examples
+
+<Example id="fc22-mq-3-first" title="First bench: 100 ppm of alcohol">
+Connect a 5 V [DC source](part:dc-source) to VCC and GND, and a [voltmeter](part:voltmeter) to each output. The board is set to 100 ppm of alcohol. When the sensor is warm, AO1 shows 1.257 V. The threshold is the default 20 % of 5 V, so 1 V. The analog voltage is over it, and DO1 shows only 108 mV: the output is low, which on this board means "detected". Why not exactly zero? The LED on the back sends about 3 mA through the comparator, and its output has a small resistance. Now lower the concentration to 50 ppm. AO settles at 0.75 V, under the threshold, and DO rises to about 5 V.
+</Example>
+
+<Example id="fc22-mq-3-selectivity" title="Same amount, another gas: hydrogen">
+The first circuit twice, with one change. U1 is still in 100 ppm of alcohol, but U2 is in 100 ppm of hydrogen. AO1 shows 1.257 V and AO2 only 176 mV, hardly more than the 142 mV of clean air. DO1 is low and DO2 is high at 4.992 V. The amounts are equal, but this sensing layer reacts strongly to alcohol and weakly to hydrogen. That property is called selectivity. It is good here but not perfect: hydrogen did move the reading a little. Choose carbon monoxide for U2 and go up to 500 ppm. AO reaches only 0.19 V, which 100 ppm of alcohol passes easily.
+</Example>
+
+<Example id="fc22-mq-3-lcd" title="Alcohol on a screen, with a limit">
+The two outputs now go to an [Arduino Nano](part:arduino-nano): AO to A0, where the voltage is measured, and DO to A1, where only high or low matters. The program writes both on an [LCD 1602](part:lcd-1602-i2c). This time there are 50 ppm in the air. The screen shows 0.75 V and "DO high": the vapour is there and AO proves it, yet it is under the limit of 1 V, so the comparator is silent. This is why a project often uses both pins: DO for a quick decision, AO to see how close it is. Set the concentration to 100 ppm and the second line changes to about 1.26 V and "DO LOW!". Or keep 50 ppm and lower the threshold to 10 %: AO stays, DO goes low. The source holds the whole bench at 5 V, since the heater is a heavy load for a USB-powered Nano.
+</Example>

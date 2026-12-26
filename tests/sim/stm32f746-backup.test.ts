@@ -4,6 +4,10 @@ import { Stm32 } from "@/mcu/stm32f429"
 import { buffer, example } from "../lib/firmware"
 
 const value = (index: number) => (0xa5c30000 | (index << 8) | (31 - index)) >>> 0
+const RCC_APB1ENR = 0x40023840
+const PWREN = 1 << 28
+const PWR_CR = 0x40007000
+const DBP = 1 << 8
 const backupAddress = (index: number) => 0x40002850 + index * 4
 
 describe.each([STM32F429ZI, STM32F746IG])("$name RTC backup registers and DBGMCU", (chip) => {
@@ -25,6 +29,8 @@ describe.each([STM32F429ZI, STM32F746IG])("$name RTC backup registers and DBGMCU
 
   it("retains the full backup bank through a system reset and a VBAT-backed power cycle", () => {
     const mcu = new Stm32(chip)
+    mcu.bus.write(RCC_APB1ENR, PWREN, 4)
+    mcu.bus.write(PWR_CR, DBP, 4)
     for (let i = 0; i < chip.rtcBackupRegisters; i++) mcu.bus.write(backupAddress(i), value(i), 4)
     mcu.reset("system")
     for (let i = 0; i < chip.rtcBackupRegisters; i++) expect(mcu.bus.read(backupAddress(i), 4) >>> 0).toBe(value(i))

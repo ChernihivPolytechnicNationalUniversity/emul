@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/telemetry/report"
 import { FieldState as FieldCommit } from "@/schematic/field-state"
 import * as React from "react"
 import { createPortal, flushSync } from "react-dom"
@@ -21,6 +22,8 @@ import { opensQuickInsert, type KeyTarget, type Rect as ScreenRect } from "@/com
 import { DIR, GRID as FIELD_GRID, objectPins, objectRect, resolvePin, snap, unionOf, type FlipAxis, type Point, type Turn } from "@/schematic/geometry"
 import type { PinCorner } from "@/schematic/wire-look"
 import type { FieldKey } from "@/schematic/fields"
+import { veilsOverNames } from "@/components/field/board/board-names"
+import { contactLabelsShown } from "@/schematic/detail"
 import { fieldDetail } from "./detail"
 import { labelsOnTheirWires, wiresAtPins } from "./pin-label"
 import { monoAdvanceEm } from "./printed-names"
@@ -29,7 +32,7 @@ import { autoNetColor, semanticNetColor, wireColorVar, AUTO_COLOR_ORDER, DEFAULT
 import { damageText } from "@/schematic/damage"
 import type { Failure } from "@/sim/engine"
 import { MAX_BUSES, partKey, pinKey, type PinRef, type PlacedObject, type Schematic } from "@/schematic/types"
-import { afterDefs, defIds, defsQueue, ensureDefs, getDef, getMeta, notifyLibrary, partInitial, pinName, setLibrary } from "@/schematic/registry"
+import { defIds, defsQueue, ensureDefs, getDef, getMeta, notifyLibrary, partInitial, pinName, setLibrary } from "@/schematic/registry"
 import { newModuleId, TEMPLATES } from "@/schematic/hdl"
 import type { HdlLanguage } from "emul-shared/hdl"
 import { languageOf } from "emul-shared/hdl"
@@ -38,8 +41,10 @@ import { bytesToBase64 } from "@/lib/bytes"
 import { composing, dispatch, keepsPageInPlace, matches, matchesAny, matchesDigitPlace, ownsKeys, typesAhead } from "@/lib/keys"
 import { KEYMAP, historyKey, labelFor, stopUnlessAppCommand } from "@/lib/keymap"
 import { addsToSelection, primaryClick } from "@/lib/pointer"
+import { useBuilds } from "@/hooks/use-builds"
+import { useDebugImages } from "@/hooks/use-debug-images"
 import { useEvent } from "@/hooks/use-event"
-import { clipboardDefIds, clipboardText, clipFromClipboard, pasteLanding, useSchematic, type Clip } from "@/schematic/use-schematic"
+import { clipboardDefIds, clipboardText, clipFromClipboard, clipboardIsNewer, pasteLanding, useSchematic, type Clip, type FollowedDoc } from "@/schematic/use-schematic"
 import { pressedOn, travellingWires } from "@/schematic/wire-edits"
 import { CONTACT_OPENED, DRAG_REFUSED, PartDrag, SegmentDrag, TURN_CROWDED, TURN_REFUSED, UNLAID, WIRE_MOVE_REFUSED, WIRES_REFUSED, type Landed } from "@/schematic/rubber-band"
 import { DEFAULT_LINE_MODE, DRAW_REFUSED, PASTE_REFUSED, backAlong, cutBack, laysClear, drawEndAt, flipPosture, isRefusal, lineModeTag, nextLineMode, pointerAt, previewOf, startDrawing, withCorner, withLineMode, withoutCorner, type CutBack, type DrawEnd, type Drawing, type DrawRefusal, type LineMode, type MovedRun } from "@/schematic/wire-draw"
@@ -104,6 +109,7 @@ const MqttTab = React.lazy(() => import("@/components/network/MqttTab"))
 const NetworkPanel = React.lazy(() => import("@/components/network/NetworkPanel"))
 const HdlPanel = React.lazy(() => import("@/components/hdl/HdlPanel").then((m) => ({ default: m.HdlPanel })))
 import { ComponentView } from "./ComponentView"
+import { useCanvasPress } from "./canvas-press"
 import type { LeadCut } from "./part-frame"
 import { turnedLeads } from "./wire-paths"
 import { SelectionLayer } from "./SelectionLayer"
@@ -120,15 +126,18 @@ import { FieldCanvas } from "./FieldCanvas"
 import { marksBesideTheBand, wireMarks } from "./wire-marks"
 import { dotRadius, OPEN_END_CELLS, openEndReach, WIRE_HIT_PX, WIRE_PX, wireCornerRadius } from "./wire-style"
 import { exportPng } from "./export-image"
+import { lampsNow } from "./board/live-board"
 import { useThemeName } from "./field-palette"
 import { TextCanvas } from "./TextCanvas"
 import { labelArea, labelCanvasFits, SymbolRaster, TextRaster } from "./symbol-raster"
 import { OpenEndCue, PendingWireLayer, PinTurnLayer, WireLayer, type ContinueCue, type PendingLook } from "./WireLayer"
 import { RubberBandLayer, type RubberLook } from "./rubber-band-layer"
-import { GhostLayer, PlacementGhost, type Ghost } from "./GhostLayer"
+import { GhostLayer, LoadingGhost, PlacementGhost, type Ghost } from "./GhostLayer"
 import { MoveDrag, planMove } from "./move-drag"
 import { ContactPreview } from "./contact-preview"
 import { contactsAfterMove } from "@/schematic/contacts"
+import type { Patch } from "@/schematic/boards/controls"
+import { capsFit, coveredPins, POST_COVERED, POST_TAKEN, type EditRefusal } from "@/schematic/covered-posts"
 import { WireFlow } from "./wire-flow"
 import { ZoomControls } from "./ZoomControls"
 import { useMeasure, MAX_HELD, PROBE_ID, type ProbePoint } from "./use-measure"
@@ -145,6 +154,7 @@ import { FieldToolbar, ToolHint } from "./FieldToolbar"
 import { TOOLBAR_CLEARANCE } from "./use-viewport"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 import { track } from "@/lib/analytics"
+import { useBenchTelemetry } from "@/lib/telemetry/use-bench-telemetry"
 
 type FieldTool = Exclude<ToolId, "part" | "probe">
 
@@ -159,7 +169,8 @@ export type DotFieldHandle = {
   addAtCenter: (defId: string) => void
   /** Replace the schematic and bring it into view. */
   load: (doc: Schematic) => void
-  merge: (doc: Schematic) => void
+  settled: () => Promise<void>
+  follow: (take: (now: FollowedDoc) => FollowedDoc) => void
   /** The document as it stands, for saving. */
   doc: () => Schematic
   exportPng: () => Promise<Blob | null>
@@ -179,7 +190,10 @@ export type DotFieldHandle = {
   zoomOut: () => void
   resetView: () => void
   toggleRun: () => void
-  restart: () => void
+  /** `auto` when no one pressed anything: an example that starts by itself. */
+  restart: (how?: { auto: boolean }) => void
+  /** Where the bench came from, for telemetry: an example's id, or "project". */
+  cameFrom: (from: string) => void
   setSpeed: (speed: number) => void
   setTextScale: (scale: number) => void
   togglePinNumbers: () => void
@@ -240,7 +254,7 @@ type DotFieldProps = Omit<React.ComponentProps<typeof ContextMenuTrigger>, "ref"
   grid?: number
   onSelectionChange?: (rect: Rect | null) => void
   /** Called whenever the schematic document changes. */
-  onChange?: (doc: Schematic) => void
+  onChange?: (doc: Schematic, origin: object | null) => void
   /** Called whenever something the menu shows changes. */
   onStateChange?: (state: FieldState) => void
   onPointerWorld?: (point: Point | null) => void
@@ -264,6 +278,8 @@ type DotFieldProps = Omit<React.ComponentProps<typeof ContextMenuTrigger>, "ref"
   onFieldPicked?: () => void
   /** How many problems the field has, for the sheet's tab. */
   onProblemCount?: (count: number) => void
+  projectId?: string
+  live?: boolean
   projectName?: string
   belowBanner?: boolean
   paletteToggle?: boolean
@@ -289,6 +305,7 @@ const savedFieldOpen = () => {
 /** How far a finger may wander and still have tapped, px. */
 const TAP_SLOP = 8
 const DOUBLE_CLICK_MS = 500
+const CANVAS_PRESS_REACH_CELLS = 24
 
 const CLEAR_OF_CONTROLS_PX = 80
 /** The field's bottom strip the scale bar and zoom controls take (bottom-4 … bottom-14 and the bar's label). */
@@ -311,9 +328,11 @@ const keyRef = (key: string): PinRef => ({ object: key.slice(0, key.indexOf(":")
 
 type Pending = { d: Drawing; mode: "drag" | "click"; target: DrawEnd | null; moved: boolean }
 
+const steppedBack = (held: Pending): Pending | null => (held.d.corners.length ? { ...held, d: withoutCorner(held.d) } : null)
 
-export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, belowBanner = false, paletteToggle = false, toolSlot = null, children, ...props }: DotFieldProps) {
-  const { containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
+
+export function DotField({ ref, className, grid = GRID, onSelectionChange, onChange, onStateChange, onPointerWorld, onMovePreview, onWirePreview, ghosts, armed = null, onArmedChange, onPlaced, onHdlImport, peerSelections = NO_PEERS, onSelectionShare, fieldSlot = null, onFieldPicked, onProblemCount, projectName, projectId, live: isLiveRoom = false, belowBanner = false, paletteToggle = false, toolSlot = null, children, ...props }: DotFieldProps) {
+  const { live, containerRef, contentRef, overlayRef, scale, view, worldPerPixel, panning, spaceHeld, zoomIn, zoomOut, reset, fitTo, reveal, show, toWorld, isPanStart, startPan, movePan, endPan, setOnPinchStart } = useViewport(grid, undefined, toolSlot ? 0 : TOOLBAR_CLEARANCE)
   const marquee = useSelection(toWorld, worldPerPixel)
   const { boxRef: marqueeRef } = marquee
   const sch = useSchematic(grid)
@@ -497,6 +516,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   // --- code panel -------------------------------------------------------------
   const [codeOpen, setCodeOpen] = React.useState(false)
+  const [pending, setPending] = React.useState<Pending | null>(null)
+  const canUndo = pending !== null || sch.canUndo
+  const canRedo = pending === null && sch.canRedo
   /** The board whose code the panel shows: the last one selected, kept while other things are picked. */
   const [codeBoardId, setCodeBoardId] = React.useState<string | null>(null)
   const boards = React.useMemo(() => sch.doc.objects.filter((o) => getDef(o.def)?.chip), [sch.doc.objects])
@@ -506,7 +528,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const codeBoard = boards.find((o) => o.id === codeBoardId) ?? (boards.length === 1 ? boards[0]! : null)
   // An image goes onto the board with what it was built from, which the debugger reads (nothing
   // for one from elsewhere, whose sources the debugger then asks for).
-  const onFirmware = useEvent((id: string, name: string, bytes: Uint8Array, build?: BuildRecord) => {
+  const onFirmware = useEvent((id: string, name: string, bytes: Uint8Array, build?: BuildRecord, debugFrom: string = "") => {
     const obj = sch.doc.objects.find((o) => o.id === id)
     const def = obj && getDef(obj.def)
     const boot = def?.mcuProgramBoot
@@ -516,10 +538,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       })
       return false
     }
-    sch.setProps(id, { firmware: name, firmwareData: bytesToBase64(bytes), firmwareBuild: build ? JSON.stringify(build) : "" })
+    sch.setProps(id, { firmware: name, firmwareData: bytesToBase64(bytes), firmwareBuild: build ? JSON.stringify(build) : "", firmwareDebug: debugFrom })
     if (!build) track("firmware-load", { ext: name.split(".").pop()?.toLowerCase() ?? "", chip: def?.chip ?? "" })
     return true
   })
+
+  const builds = useBuilds(projectId, isLiveRoom, boards, onFirmware)
+  const debugImages = useDebugImages(boards, codeOpen, builds.ours, sch.attachImage)
 
   // --- the debugger ----------------------------------------------------------------
   // One controller for the bench: it reaches the cores through the simulation worker (set
@@ -536,11 +561,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   React.useEffect(() => debug.sync(boards.map((o) => boardFromObject(o, getDef(o.def)?.chip ?? ""))), [debug, boards])
   React.useEffect(() => debug.onRunning(simRunning), [debug, simRunning])
+  const startedByItself = React.useRef(false)
+  const benchFrom = React.useRef("project")
   const wasRunning = React.useRef(false)
   React.useEffect(() => {
     if (simRunning && !wasRunning.current) {
       const chips = [...new Set(boards.map((o) => getDef(o.def)?.chip).filter(Boolean))].sort().join(",")
-      track("sim-start", { chips: chips || "none" })
+      track("sim-start", { chips: chips || "none", auto: startedByItself.current })
     }
     wasRunning.current = simRunning
   }, [simRunning, boards])
@@ -553,6 +580,25 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   )
   // The scope's probes, each watched bus's on its lines and each analyser channel (read against ground, recorded exactly).
   const simProbes = React.useMemo(() => (buses.length || analysers.length ? [...measure.probes, ...analysers.map((c) => c.probe), ...busProbes(buses)] : measure.probes), [measure.probes, buses, analysers])
+  const onSecond = useBenchTelemetry(
+    simRunning,
+    {
+      from: () => benchFrom.current,
+      chips: [...new Set(boards.map((o) => getDef(o.def)?.chip).filter(Boolean))].sort().join(","),
+      parts: docObjects.length,
+      wires: sch.doc.wires.length,
+      speed,
+      scope: scopeOpen,
+      logic: logicOpen,
+      code: codeOpen,
+      defOf: (object) => docObjects.find((o) => o.id === object)?.def,
+    },
+    () => {
+      const auto = startedByItself.current
+      startedByItself.current = false
+      return auto
+    },
+  )
   const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning, {
     speed,
     air,
@@ -568,6 +614,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onUsbLog,
     onDebugStop: (stops) => debug.onStop(stops),
     onRunning: setSimRunning,
+    onSecond,
   })
   React.useLayoutEffect(() => debug.attach(debugApi), [debug, debugApi])
   React.useEffect(() => {
@@ -608,6 +655,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setBusVersion(busSession.version)
     setSimRunning(true)
   })
+  const coveredKeys = React.useMemo(() => coveredPins(sch.doc).join("\n"), [sch.doc])
+  const covered = React.useMemo<ReadonlySet<string>>(() => new Set(coveredKeys ? coveredKeys.split("\n") : []), [coveredKeys])
   const index = committedField.index
   const wireById = wiring.segmentsById
   const runById = wiring.runById
@@ -637,6 +686,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const bare = new Map([...wired].map((object) => [object, labelsOnTheirWires(object, detail.pinLabelSize, monoAdvanceEm(), grid, wiresAt)]))
     return (object: PlacedObject) => bare.get(object) ?? EMPTY_IDS
   }, [wiring, detail.pinLabelSize, grid])
+
+  const boardNamesShown = contactLabelsShown(detail.cellPx)
+  const nameVeils = React.useMemo(() => (boardNamesShown ? veilsOverNames(visibleObjects, visibleRoutes, grid) : undefined), [boardNamesShown, visibleObjects, visibleRoutes, grid])
 
   const dragLayerRef = React.useRef<HTMLDivElement>(null)
   const [lifted, setLifted] = React.useState<ReadonlySet<string>>(() => new Set())
@@ -738,9 +790,35 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (landed.length) reveal(unionOf(landed.flatMap((o) => [objectRect(o, grid), ...designatorRects(o, grid)])), CLEAR_OF_CONTROLS_PX)
   }
   /** A part's file failed to load (the network dropped): say so, nothing is placed. */
-  const cannotLoad = useEvent((e: unknown) => toast.error("Cannot load the part", { description: `${(e as Error)?.message ?? e}. Check the connection and try again.` }))
+  const cannotLoad = useEvent((e: unknown) => {
+    reportError("part-load", e)
+    toast.error("Cannot load the part", { description: `${(e as Error)?.message ?? e}. Check the connection and try again.` })
+  })
   /** Documents, merges and pastes go in in the order they came, each once its parts have loaded. */
-  const inOrder = React.useMemo(() => defsQueue((e) => cannotLoad(e)), [cannotLoad])
+  const queued = React.useRef(0)
+  const inTurn = React.useMemo(() => defsQueue((e) => cannotLoad(e)), [cannotLoad])
+  const inOrder = React.useCallback(
+    (ids: Iterable<string>, run: () => void) => {
+      queued.current++
+      inTurn(ids, run)
+    },
+    [inTurn],
+  )
+  const [onceShown, setOnceShown] = React.useState<(() => void)[]>([])
+  const everythingShown = React.useCallback(
+    () => new Promise<void>((resolve) => inTurn([], () => setOnceShown((waiting) => [...waiting, resolve]))),
+    [inTurn],
+  )
+  const settled = React.useCallback(async () => {
+    for (let last = -1; last !== queued.current; ) {
+      last = queued.current
+      await everythingShown()
+    }
+  }, [everythingShown])
+  const refuseEdit = ({ refused }: EditRefusal, otherwise: typeof POST_COVERED) => {
+    const text = refused === "covered" ? POST_COVERED : otherwise
+    toast.error(text.title, { description: text.why })
+  }
   const pasteFree = useEvent((saved: Clip, dx: number, dy: number) =>
     inOrder(defIds(saved), () => {
       const shifted = (clip: Clip, at: Point) => clip.wires.map((s) => ({ a: { x: s.a.x + at.x, y: s.a.y + at.y }, b: { x: s.b.x + at.x, y: s.b.y + at.y } }))
@@ -749,7 +827,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         toast.error(PASTE_REFUSED.title, { description: PASTE_REFUSED.why })
         return
       }
-      if (!pasteClip(c, at.x, at.y, () => toast.error(PASTE_REFUSED.title, { description: PASTE_REFUSED.why }))) return
+      if (!pasteClip(c, at.x, at.y, (refusal) => refuseEdit(refusal, PASTE_REFUSED))) return
       revealPlaced(c.objects, snap(at.x, grid), snap(at.y, grid))
     }),
   )
@@ -758,15 +836,23 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (!def) return sch.add(defId, center)
     const probe: PlacedObject = { id: "placing", def: defId, x: snap(center.x - (def.width * grid) / 2, grid), y: snap(center.y - (def.height * grid) / 2, grid) }
     const at = freeSpot(scene(), [probe])
-    const added = sch.add(defId, { x: center.x + at.x, y: center.y + at.y }, { onRefused: () => toast.error(DRAG_REFUSED.title, { description: DRAG_REFUSED.why }) })
+    const added = sch.add(defId, { x: center.x + at.x, y: center.y + at.y }, { onRefused: (refusal) => refuseEdit(refusal, DRAG_REFUSED) })
     if (added) revealPlaced([added], 0, 0)
     return added
   })
+  const [arriving, setArriving] = React.useState<readonly { key: string; defId: string; at: Point }[]>([])
+  const whenLoaded = useEvent((defId: string, at: Point, run: () => void) => {
+    if (getDef(defId)) return inOrder([defId], run)
+    const key = crypto.randomUUID()
+    setArriving((list) => [...list, { key, defId, at }])
+    inOrder([defId], run)
+    inTurn([], () => setArriving((list) => list.filter((a) => a.key !== key)))
+  })
   /** Place a part in the first free spot near a point, once its file has loaded. */
   const addFreeLoaded = useEvent((defId: string, center: Point, then?: () => void) =>
-    afterDefs([defId], () => {
+    whenLoaded(defId, center, () => {
       if (addFree(defId, center)) then?.()
-    }, cannotLoad),
+    }),
   )
   // Stable for the menu's handle, which is built once.
   const placed = useEvent((defId: string) => onPlaced?.(defId))
@@ -777,12 +863,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const suppressSplice = e.altKey
     if (!more) onArmedChange?.(null)
     lastPress.current = null
-    afterDefs([defId], () => {
-      const added = sch.add(defId, at, { suppressSplice, onRefused: () => toast.error(DRAG_REFUSED.title, { description: DRAG_REFUSED.why }) })
+    whenLoaded(defId, at, () => {
+      const added = sch.add(defId, at, { suppressSplice, onRefused: (refusal) => refuseEdit(refusal, DRAG_REFUSED) })
       if (!added) return
       sch.selectObject(added.id)
       placed(defId)
-    }, cannotLoad)
+    })
   })
   // A part taken in hand starts loading at once: by the click it is usually here.
   React.useEffect(() => {
@@ -819,16 +905,21 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
 
   const initialDoc = React.useRef(sch.doc)
   React.useEffect(() => {
-    if (sch.doc !== initialDoc.current) onChange?.(sch.doc)
-  }, [sch.doc, onChange])
+    if (sch.doc !== initialDoc.current) onChange?.(sch.doc, sch.origin)
+  }, [sch.doc, sch.origin, onChange])
+  React.useEffect(() => {
+    if (!onceShown.length) return
+    for (const resolve of onceShown) resolve()
+    setOnceShown((waiting) => waiting.filter((resolve) => !onceShown.includes(resolve)))
+  }, [onceShown])
   React.useEffect(
     () =>
       onStateChange?.({
         hasSelection,
         hasObjects,
         isEmpty,
-        canUndo: sch.canUndo,
-        canRedo: sch.canRedo,
+        canUndo,
+        canRedo,
         canPaste: clip !== null,
         running: simRunning,
         started,
@@ -844,7 +935,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
-    [onStateChange, hasSelection, hasObjects, isEmpty, sch.canUndo, sch.canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, benchHidden, scopeOpen, logicOpen, dock, codeOpen],
+    [onStateChange, hasSelection, hasObjects, isEmpty, canUndo, canRedo, clip, simRunning, started, speed, textScale, showPinNumbers, measure.active, benchHidden, scopeOpen, logicOpen, dock, codeOpen],
   )
 
   /** The net under the last right-click, if it was on a wire or a pin: "Watch bus…" offers to watch it. */
@@ -873,12 +964,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
   /** A part from Quick Insert: centred on its point (or the nearest free spot), selected, so R and X act on it next. */
   const insertAt = useEvent((defId: string, at: Point) =>
-    afterDefs([defId], () => {
+    whenLoaded(defId, at, () => {
       const added = addFree(defId, at)
       if (!added) return
       sch.selectObject(added.id)
       placed(defId)
-    }, cannotLoad),
+    }),
   )
 
   const viewCenter = React.useCallback((): Point => {
@@ -891,13 +982,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const exportImage = useEvent(async () => {
     const host = containerRef.current
     if (!host) return null
-    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true) })
+    return exportPng({ host, theme, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => lampsNow(simStore, id) } })
   })
 
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
   const reportLanding = useEvent((landed: Landed, gesture: "drop" | "turn" | "wire" = "drop") => {
     if (landed.refused) {
-      const text = landed.crowded ? TURN_CROWDED : landed.refused.length ? { drop: DRAG_REFUSED, turn: TURN_REFUSED, wire: WIRE_MOVE_REFUSED }[gesture] : WIRES_REFUSED
+      const text = landed.crowded ? TURN_CROWDED : landed.refused.some((c) => c.reason === "covered") ? POST_COVERED : landed.refused.length ? { drop: DRAG_REFUSED, turn: TURN_REFUSED, wire: WIRE_MOVE_REFUSED }[gesture] : WIRES_REFUSED
       toast.error(text.title, { description: text.why })
     }
     if (!landed.unlaid.length) return
@@ -943,8 +1034,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     const where = unseen(slice)
     if (where) toast(`${way}: a change in ${where}`, { id: "history" })
   }
-  const undo = useEvent(() => stepped("Undone", sch.undoes, sch.undo))
-  const redo = useEvent(() => stepped("Redone", sch.redoes, sch.redo))
+  const undo = useEvent(() => pending ? setPending(steppedBack(pending)) : stepped("Undone", sch.undoes, sch.undo))
+  const redo = useEvent(() => !pending && stepped("Redone", sch.redoes, sch.redo))
   const onHistoryKey = useEvent((e: KeyboardEvent) => {
     const way = composing(e) ? null : historyKey(e)
     if (!way) return
@@ -1002,7 +1093,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             h: Math.max(...rects.map((r) => r.y + r.h)) + grid - y,
           })
         }),
-      merge: (next) => inOrder(defIds(next), () => sch.replace(next)),
+      follow: (take) => inTurn([], () => sch.follow(take)),
+      settled,
       doc: () => sch.doc,
       exportPng: exportImage,
       clear: () => {
@@ -1028,7 +1120,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       zoomOut,
       resetView: reset,
       toggleRun: () => setSimRunning((r) => !r),
-      restart: restartBench,
+      restart: (how) => {
+        startedByItself.current = how?.auto === true && !wasRunning.current
+        restartBench()
+      },
+      cameFrom: (from) => (benchFrom.current = from),
       setSpeed,
       setTextScale,
       togglePinNumbers: () => setShowPinNumbers(on => !on),
@@ -1073,7 +1169,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, toggleProbe, exportImage, newHdl, dropBenchLogs, toggleTab, setDock, turn, mirror],
+    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, toggleProbe, exportImage, newHdl, dropBenchLogs, toggleTab, setDock, turn, mirror],
   )
 
   // --- moving objects -------------------------------------------------------
@@ -1171,7 +1267,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (band.size) setBanded(band)
     drag.begin({
       ...planMove(content, docObjects, EMPTY_IDS, EMPTY_IDS, toWorld(press.x, press.y), grid),
-      rubber: rubberFor(content, (dx, dy) => segmentDrag.frame(dx, dy), band),
+      rubber: rubberFor(content, (dx, dy) => segmentDrag.shown(dx, dy), band),
     })
   })
 
@@ -1228,7 +1324,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   })
 
   const onBodyPointerDown = useEvent((e: React.PointerEvent<SVGSVGElement>, id: string) => {
-    if (armed) return
+    if (armed || pending) return
     if (!primaryClick(e) || spaceHeld) return
     e.stopPropagation()
     beginMove(e, id, addsToSelection(e))
@@ -1252,10 +1348,16 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     }
     return found
   })
+  const pressOnCanvas = (e: React.PointerEvent) => {
+    const at = toWorld(e.clientX, e.clientY)
+    const reach = CANVAS_PRESS_REACH_CELLS * grid
+    const near = new Set(index.query({ x: at.x - reach, y: at.y - reach, w: 2 * reach, h: 2 * reach }))
+    return canvasPress.press(e, at, docObjects.filter((object) => near.has(object)))
+  }
   const onBodyContextMenu = useEvent((id: string) => sch.selectObject(id))
 
   const onFieldPointerDown = useEvent((e: React.PointerEvent<SVGTextElement>, id: string, key: FieldKey) => {
-    if (armed) return
+    if (armed || pending) return
     if (!primaryClick(e) || spaceHeld) return
     e.stopPropagation()
     const text = e.currentTarget
@@ -1372,7 +1474,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   }))
 
   // --- wiring: drag from pin to pin, or click bend by bend ------------------
-  const [pending, setPending] = React.useState<Pending | null>(null)
   const [wireArmed, setWireArmed] = React.useState<Point | null>(null)
   const [lineMode, setLineMode] = React.useState<LineMode>(DEFAULT_LINE_MODE)
   const preview = React.useMemo(() => (pending ? previewOf(sch.doc, wiring, pending.d, pending.target ?? undefined, (area) => index.query(area)) : null), [pending, sch.doc, wiring, index])
@@ -1472,7 +1573,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       if (pin) return { kind: "pin", key, at: pin.at }
     }
     const on = under?.kind === "wire" ? pressOnWire(under.id, world) : null
-    return drawEndAt(wiring, on ?? snapPoint(world))
+    return drawEndAt(wiring, on ?? snapPoint(world), covered)
   }
 
   const reachOfEnd = (end: Point) => {
@@ -1526,7 +1627,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const backUnder = (clientX: number, clientY: number): Point | null => (pending ? backAlong(pending.d, toWorld(clientX, clientY), backReach(), grid) : null)
   const drawTargetUnder = (clientX: number, clientY: number): DrawEnd => {
     const back = backUnder(clientX, clientY)
-    return back ? drawEndAt(wiring, back) : endUnder(clientX, clientY)
+    return back ? drawEndAt(wiring, back, covered) : endUnder(clientX, clientY)
   }
 
   const refuse = (refusal: DrawRefusal) => {
@@ -1719,7 +1820,14 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   /** Where a finger came down on bare field: lifted there without travelling, it was a tap. */
   const tap = React.useRef<Point | null>(null)
   // A second finger turns whatever the first one started into a pinch: nothing it began lands.
+  const mayTurn = useEvent((object: string, patches: readonly Patch[]) => {
+    const fits = capsFit(sch.doc, object, patches)
+    if (!fits) toast.error(POST_TAKEN.title, { description: POST_TAKEN.why })
+    return fits
+  })
+  const canvasPress = useCanvasPress({ grid, detail, parts: sch.doc.parts, sim: simStore, onPartChange: sch.setPart, mayTurn })
   const cancelGesture = useEvent(() => {
+    canvasPress.dropClick()
     toggledOffOnClick.current = null
     if (drag.active) abandonDrag()
     dragging.current = null
@@ -1756,7 +1864,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       if (isRefusal(cornered)) refuse(cornered)
       else setPending({ ...pending, d: cornered, target: null })
     } else if (primaryClick(e)) {
-      const onCanvas = detail.canvas ? objectAt(e.clientX, e.clientY) : null
+      const pressed = detail.canvas ? pressOnCanvas(e) : undefined
+      if (pressed?.by === "control") return
+      const onCanvas = pressed?.object ?? (detail.canvas ? objectAt(e.clientX, e.clientY) : null)
       if (onCanvas) {
         e.currentTarget.setPointerCapture(e.pointerId)
         beginMove(e, onCanvas, addsToSelection(e))
@@ -2033,10 +2143,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (ownsKeys(e.target) || benchHidden) return
     e.preventDefault()
     const text = e.clipboardData?.getData("text/plain")
+    if (clipboardIsNewer(text)) return void toast.error("That was copied from a newer εmul", { description: "Reload the page to paste it here." })
     inOrder(clipboardDefIds(text), () => {
-      const external = clipFromClipboard(text)
-      if (external) announceUpgrade(external.notes)
-      paste(external?.clip)
+      try {
+        const external = clipFromClipboard(text)
+        if (external) announceUpgrade(external)
+        paste(external?.clip)
+      } catch (e) {
+        toast.error("That could not be brought up to this version of εmul", { description: `${(e as Error)?.message ?? e}. Nothing was pasted.` })
+      }
     })
   })
   React.useEffect(() => {
@@ -2716,7 +2831,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       case "network":
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} history={{ undo, redo, canUndo: sch.canUndo, canRedo: sch.canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
+            <NetworkPanel doc={sch.doc.network ?? DEFAULT_NETWORK} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":
@@ -2790,6 +2905,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             object={o}
             grid={grid}
             detail={detail}
+            live={live}
             sheeted={labelsOnCanvas && sheeted(o)}
             selected={selectedObjects.has(o.id)}
             parts={schDoc.parts}
@@ -2799,12 +2915,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onBodyPointerUp={onBodyPointerUp}
             onBodyContextMenu={onBodyContextMenu}
             onPartChange={setPart}
+            mayTurn={mayTurn}
             onFieldPointerDown={onFieldPointerDown}
             leadCuts={leadCuts.get(o.id)}
           />
         </div>
       )),
-    [leadCuts, visibleObjects, grid, detail, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, onFieldPointerDown, lit],
+    [leadCuts, visibleObjects, grid, detail, live, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, mayTurn, onFieldPointerDown, lit],
   )
   const across = (a: ProbePoint, b: ProbePoint | null) => `${a.label} → ${b ? b.label : "ground"}`
   const scopeChannels = [
@@ -2868,7 +2985,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     onPart={sch.setPart}
     onVariant={sch.setVariant}
     wiredPinsOf={sch.wiredPinsOf}
-    onFirmware={onFirmware}
+    onFirmware={(id, name, bytes) => {
+      builds.cancel(id)
+      return onFirmware(id, name, bytes)
+    }}
     serialOf={serialOf}
     onOpenSerial={openSerial}
     onCode={(id) => {
@@ -2907,7 +3027,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             floating panel (the inspector, the probe's readout) scrolled the whole stage up out of view. */}
         <div ref={stageRef} data-slot="dot-field-stage" onPointerDownCapture={takeKeys} className={cn("relative min-h-0 flex-1 overflow-clip", dock.maximized && "h-0 flex-none")} aria-hidden={dock.maximized || undefined}>
           {signals?.picking && (
-            <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
+            <div data-slot="pick-hint" className="absolute bottom-16 left-1/2 z-20 pointer-events-none flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 px-3 py-1 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm">
               <span className="truncate">
                 Click the wire or pin for <span className="font-mono font-semibold">{signals.picking.toUpperCase()}</span>
                 <span className="text-muted-foreground"> · Esc goes back</span>
@@ -2917,7 +3037,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           {armed && (
             <div
               data-slot="placement-hint"
-              className="absolute bottom-16 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm pointer-coarse:top-3 pointer-coarse:bottom-auto pointer-coarse:rounded-full pointer-coarse:border-foreground pointer-coarse:bg-foreground pointer-coarse:text-background"
+              className="absolute bottom-16 left-1/2 z-20 pointer-events-none flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-md border bg-background/95 py-1 pr-1 pl-3 text-xs whitespace-nowrap shadow-sm backdrop-blur-sm pointer-coarse:top-3 pointer-coarse:bottom-auto pointer-coarse:rounded-full pointer-coarse:border-foreground pointer-coarse:bg-foreground pointer-coarse:text-background"
             >
               <span className="truncate">
                 <span className="pointer-coarse:hidden">Click the field to place </span>
@@ -2926,7 +3046,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 <span className="text-muted-foreground pointer-coarse:hidden"> · Shift+click places more · Esc cancels</span>
                 <span className="hidden opacity-75 pointer-coarse:inline"> · tap the bench</span>
               </span>
-              <button type="button" onClick={() => onArmedChange?.(null)} className="shrink-0 rounded px-2 py-0.5 font-medium hover:bg-muted pointer-coarse:hover:bg-transparent">
+              <button type="button" onClick={() => onArmedChange?.(null)} className="pointer-events-auto shrink-0 rounded px-2 py-0.5 font-medium hover:bg-muted pointer-coarse:hover:bg-transparent">
                 Cancel
               </button>
             </div>
@@ -2937,6 +3057,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             className={cn("absolute inset-0 touch-none select-none", cursor)}
             style={{ ["--wire-cursor" as string]: shownCue ? "var(--cursor-precise)" : "move" }}
             onPointerDownCapture={(e) => {
+              if (canvasPress.isPassing()) return
               countPress(e)
               // A long press opens the field menu without a contextmenu event on iOS: add there.
               if (e.pointerType === "touch") {
@@ -2956,9 +3077,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 e.stopPropagation()
                 releaseDrawing(e.clientX, e.clientY)
               } else if (!pending && !armed && !measure.active && !spaceHeld && (wireArmed || tool === "wire")) {
+                const under = endUnder(e.clientX, e.clientY)
+                if (wiring.sheet.pinsAt(under.at).some((pin) => covered.has(pin.key))) return
                 e.stopPropagation()
                 setWireArmed(null)
-                startAt(endUnder(e.clientX, e.clientY), "click")
+                startAt(under, "click")
               }
             }}
             onPointerDown={onPointerDown}
@@ -2998,9 +3121,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               </svg>
               {detail.canvas ? (
                 <>
-                  <FieldCanvas objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
+                  <FieldCanvas objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
                   <div ref={dragLayerRef} data-slot="field-drag-layer" className="pointer-events-none absolute top-0 left-0">
-                    {lifted.size > 0 && <FieldCanvas objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
+                    {lifted.size > 0 && <FieldCanvas objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
                   </div>
                 </>
               ) : (
@@ -3011,6 +3134,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                   </div>
                 </>
               )}
+              {canvasPress.layer}
               <PinTurnLayer corners={detail.canvas ? NO_CORNERS : wiring.corners} scale={scale} grid={grid} conflict={pendingLook?.conflict} />
               {!detail.canvas && <SelectionLayer objects={visibleObjects} wires={wirePlates} selectedObjects={selectedObjects} grid={grid} />}
               {!detail.canvas && (
@@ -3026,6 +3150,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 dangling={wiring.dangling}
                 corners={wiring.corners}
                 flow={flow}
+                veils={nameVeils}
                 lifted={!!pendingLook}
                 onWirePointerDown={onWirePointerDown}
                 onWirePointerEnter={onWirePointerEnter}
@@ -3053,6 +3178,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 detail={detail}
                 connected={nets.connected}
                 contacts={nets.contacts}
+                covered={covered}
                 selected={sch.selectedObjects}
                 sheeted={onSheet}
                 routes={visibleRoutes}
@@ -3073,6 +3199,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
                 </div>
               )}
               <PortBadges sources={serialList} objects={docObjects} grid={grid} scale={scale} unread={serialUnread} onOpen={openSerial} />
+              {arriving.map((a) => <LoadingGhost key={a.key} defId={a.defId} at={a.at} grid={grid} scale={scale} placed />)}
               {armed && armedAt && <PlacementGhost showPinNumbers={showPinNumbers} defId={armed} at={armedAt} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
               {quick && quickPreview && <PlacementGhost showPinNumbers={showPinNumbers} defId={quickPreview} at={quick.world} grid={grid} scale={scale} detail={detail} sim={simStore} colorOf={colorOf} raster={symbolRaster} />}
               {markRect && (
@@ -3178,11 +3305,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           <ContextMenuShortcut>{labelFor(KEYMAP.joinHere)}</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem disabled={!sch.canUndo} onClick={undo}>
+        <ContextMenuItem disabled={!canUndo} onClick={undo}>
           Undo
           <ContextMenuShortcut>{labelFor(KEYMAP.undo)}</ContextMenuShortcut>
         </ContextMenuItem>
-        <ContextMenuItem disabled={!sch.canRedo} onClick={redo}>
+        <ContextMenuItem disabled={!canRedo} onClick={redo}>
           Redo
           <ContextMenuShortcut>{labelFor(KEYMAP.redo)}</ContextMenuShortcut>
         </ContextMenuItem>
@@ -3352,10 +3479,13 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             boards={boards}
             onPick={(id) => sch.selectObject(id)}
             onFiles={sch.setProject}
-            onFirmware={onFirmware}
+            progress={codeBoard ? builds.progress.get(codeBoard.id) : undefined}
+            onBuildJob={builds.run}
+            onBuildCancel={builds.cancel}
             onBuild={sch.setBuild}
             onDebug={sch.setDebug}
             debug={debug}
+            debugImage={codeBoard ? debugImages.get(codeBoard.id) : undefined}
             onClose={() => setCodeOpen(false)}
             projectName={projectName}
           />

@@ -24,10 +24,13 @@ export const QUEUES = [QUEUE, HDL_QUEUE] as const
 export type QueueName = (typeof QUEUES)[number]
 export const queueOf = (kind: JobKind): QueueName => (kind === "synth" ? HDL_QUEUE : QUEUE)
 
+export const RUN_IMAGE = "firmware.run.elf.gz"
+export const FULL_IMAGE = "firmware.elf.gz"
+
 /** The files each kind may leave in `out/`; the API presigns a PUT for each before the job runs. */
 export const OUTPUTS: Record<JobKind, string[]> = {
   echo: ["build.log"],
-  build: ["build.log", "firmware.elf", "firmware.map"],
+  build: ["build.log", RUN_IMAGE, FULL_IMAGE, "firmware.elf", "firmware.map"],
   synth: ["build.log", "netlist.json"],
 }
 

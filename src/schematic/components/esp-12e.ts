@@ -3,6 +3,7 @@ import { DOCS } from "../datasheets/docs"
 import { mcuSymbol } from "../ic-symbol"
 import { ChipIcon } from "../icons"
 import type { ComponentDef, Datasheet, Element, ModelElement } from "../types"
+import { smdLed } from "../smd-led"
 import { LED_COLORS } from "./basic"
 
 const PAD_PULL_OHMS = 50e3
@@ -100,7 +101,7 @@ export const esp12e: ComponentDef = {
   icon: ChipIcon,
   prefix: "DD",
   ...symbol,
-  parts: [{ type: "led", id: "LED", label: "IO2", x: WIDTH - 1, y: 1, color: LED_COLORS.blue.css, pin: "IO2", mcu: "GPIO2" }],
+  parts: [smdLed({ id: "LED", label: "IO2", x: WIDTH - 1, y: 1, color: "blue", pin: "IO2", mcu: "GPIO2" })],
   model: [
     { kind: "GND", node: "GND" },
     { kind: "R", a: "VCC", b: "RST", value: PAD_PULL_OHMS, hidden: true },

@@ -50,7 +50,7 @@ const T_MASS_ERASE = 8
 export type FlashSector = { snb: number; bank: number; start: number; size: number }
 
 export class FlashIf extends RegBlock {
-  readonly map: "v1" | "v2"
+  readonly map: ChipProfile["flash"]["map"]
   readonly geometry: ChipProfile["flash"]
   readonly flashBase: number
   readonly sectors: FlashSector[] = []
@@ -63,6 +63,7 @@ export class FlashIf extends RegBlock {
   /** ACR changed: wait states, prefetch, the instruction/data caches (and their reset bits). */
   onAcr: (acr: number, reset: boolean) => void = () => {}
   private keyStage = 0
+  private firstWord: { address: number; value: number } | null = null
   private optKeyStage = 0
   /** The programmed option bytes, kept across resets. */
   private optcr: number
@@ -78,10 +79,10 @@ export class FlashIf extends RegBlock {
   readonly f40x: boolean
   readonly variant: "full" | "f40x" | "f411"
 
-  constructor(map: "v1" | "v2", geometry: ChipProfile["flash"], flashBase: number, variant: "full" | "f40x" | "f411" = "full") {
+  constructor(map: ChipProfile["flash"]["map"], geometry: ChipProfile["flash"], flashBase: number, variant: "full" | "f40x" | "f411" = "full") {
     const f40x = variant !== "full"
     const regs: RegDef[] = [
-      { name: "ACR", offset: 0x00, reset: 0, rw: 0x00001f00 | ((1 << geometry.latencyBits) - 1) },
+      { name: "ACR", offset: 0x00, reset: map === "l4" ? 0x600 : 0, rw: 0x00001f00 | ((1 << geometry.latencyBits) - 1) },
       { name: "KEYR", offset: 0x04 },
       { name: "OPTKEYR", offset: 0x08 },
       { name: "SR", offset: 0x0c, reset: 0, w1c: SR_ERRORS | SR_EOP | (variant === "f40x" ? 0 : 1 << 8) },
@@ -93,7 +94,17 @@ export class FlashIf extends RegBlock {
         : { name: "OPTCR", offset: 0x14, reset: map === "v1" ? 0x0fffaaed : 0xc0ffaafd },
     ]
     if (!f40x) regs.push({ name: "OPTCR1", offset: 0x18, reset: map === "v1" ? 0x0fff0000 : 0x00400080 })
-    super("FLASH", 0x40023c00, 0x400, regs)
+    // RM0351 §3.7. The option configuration stays at the default dual-bank setting.
+    const l4: RegDef[] = [
+      regs[0],
+      { name: "KEYR", offset: 0x08 },
+      { name: "OPTKEYR", offset: 0x0c, rw: 0 },
+      { name: "SR", offset: 0x10, rw: 0, w1c: 0xc3fb },
+      { name: "CR", offset: 0x14, reset: 0xc0000000, rw: 0x87058fff },
+      { name: "ECCR", offset: 0x18, rw: 0 },
+      { name: "OPTR", offset: 0x20, reset: 0xffeff8aa, rw: 0 },
+    ]
+    super("FLASH", map === "l4" ? 0x40022000 : 0x40023c00, 0x400, map === "l4" ? l4 : regs)
     this.f40x = f40x
     this.variant = variant
     this.map = map
@@ -106,7 +117,7 @@ export class FlashIf extends RegBlock {
     let offset = 0
     for (let bank = 0; bank < geometry.banks; bank++)
       geometry.sectors.forEach((size, i) => {
-        this.sectors.push({ snb: bank * 16 + i, bank, start: offset, size })
+        this.sectors.push({ snb: bank * (map === "l4" ? geometry.sectors.length : 16) + i, bank, start: offset, size })
         offset += size
       })
     this.reset()
@@ -116,7 +127,9 @@ export class FlashIf extends RegBlock {
     super.reset()
     if (this.optcr === undefined) return
     this.keyStage = this.optKeyStage = 0
-    this.onAcr(0, true)
+    this.firstWord = null
+    this.onAcr(this.regs[0], true)
+    if (this.map === "l4") return
     // Option bytes come back locked with what was programmed into them.
     this.regs[0x14 >>> 2] = (this.optcr | OPT_LOCK) >>> 0
     if (!this.f40x) this.regs[0x18 >>> 2] = this.optcr1 >>> 0
@@ -139,7 +152,7 @@ export class FlashIf extends RegBlock {
       return (add << 14) >>> 0
     }
     if (!boot0) return this.flashBase
-    return boot1 ? 0x20000000 : this.geometry.system.base
+    return boot1 && this.map !== "l4" ? 0x20000000 : this.geometry.system.base
   }
   /** WDG_SW (F4) / IWDG_SW (F7) clear: the independent watchdog runs from reset. */
   iwdgHardware() {
@@ -182,6 +195,13 @@ export class FlashIf extends RegBlock {
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
+    if (this.map === "l4" && d.name === "CR") {
+      if (old & CR_LOCK) return old
+      if (!(next & CR_PG) || (next & CR_LOCK)) this.firstWord = null
+      if (next & CR_STRT) this.eraseL4(next)
+      return next & ~CR_STRT
+    }
+    if (this.map === "l4" && d.name === "OPTKEYR") return 0
     switch (d.name) {
       case "ACR":
         this.onAcr(next, (written & 0x1800) !== 0)
@@ -190,7 +210,7 @@ export class FlashIf extends RegBlock {
         if (this.keyStage === 0 && written === KEY1) this.keyStage = 1
         else if (this.keyStage === 1 && written === KEY2) {
           this.keyStage = 0
-          this.regs[0x10 >>> 2] &= ~CR_LOCK
+          this.regs[this.map === "l4" ? 5 : 4] &= ~CR_LOCK
         } else this.keyStage = 0
         return 0
       case "OPTKEYR":
@@ -255,8 +275,52 @@ export class FlashIf extends RegBlock {
     if ((flags & SR_EOP && cr & CR_EOPIE) || (flags & SR_ERRORS && cr & CR_ERRIE)) this.raiseIrq(4)
   }
 
+  private finishL4(flags: number) {
+    this.firstWord = null
+    this.regs[4] |= flags
+    if (this.regs[5] & (flags === SR_EOP ? CR_EOPIE : CR_ERRIE)) this.raiseIrq(4)
+  }
+
+  private eraseL4(cr: number) {
+    const mass = cr & (CR_MER | CR_MER1)
+    if ((cr & CR_PG) || !!mass === !!(cr & CR_SER)) return this.finishL4(SR_PGSERR)
+    const page = (cr >>> 3) & 0x1ff // PNB[7:0] followed by BKER
+    const pages = mass ? this.sectors.filter((s) => cr & (s.bank ? CR_MER1 : CR_MER)) : [this.sectors[page]]
+    for (const sector of pages) {
+      const at = this.bus!.bytesAt(this.flashBase + sector.start)!
+      at.bytes.fill(0xff, at.offset, at.offset + sector.size)
+    }
+    this.bus!.flashDirty = true
+    this.onBusy(mass ? 0.025 : 0.022, 3)
+    this.finishL4(SR_EOP)
+  }
+
+  /** The two consecutive stores form one aligned double word. An interrupted
+   * sequence or invalid second address must not leave a half-programmed page. */
+  private programL4(addr: number, value: number, size: number) {
+    const cr = this.regs[5]
+    if ((cr & (CR_LOCK | CR_PG | CR_SER | CR_MER | CR_MER1)) !== CR_PG) return this.finishL4(SR_PGSERR)
+    if (size !== 4) return this.finishL4(1 << 6) // SIZERR
+    if (!this.firstWord) {
+      if (addr & 7) return this.finishL4(SR_PGAERR)
+      this.firstWord = { address: addr, value }
+      return
+    }
+    const first = this.firstWord
+    if (addr !== first.address + 4) return this.finishL4(SR_PGAERR)
+    const at = this.bus!.bytesAt(first.address)!
+    const data = new DataView(at.bytes.buffer, at.bytes.byteOffset + at.offset, 8)
+    if ((first.value || value) && (data.getUint32(0) !== 0xffffffff || data.getUint32(4) !== 0xffffffff)) return this.finishL4(1 << 3) // PROGERR
+    data.setUint32(0, first.value, true)
+    data.setUint32(4, value, true)
+    this.bus!.flashDirty = true
+    this.onBusy(82e-6, 3)
+    this.finishL4(SR_EOP)
+  }
+
   /** A store into flash (from the bus): programs the word when the sequence is right. */
   programWrite(addr: number, value: number, size: 1 | 2 | 4) {
+    if (this.map === "l4") return this.programL4(addr, value, size)
     const cr = this.regs[0x10 >>> 2]
     if (cr & CR_LOCK || !(cr & CR_PG)) {
       this.finish(SR_PGSERR)

@@ -2,7 +2,7 @@
 title: "RCWL-1601 ultrasonic sensor"
 description: "The RCWL-1601 ultrasonic range finder in εmul: a 3 V to 5.5 V part with ECHO at the supply level, a 450 cm range, and where the model and the documents differ."
 part: rcwl-1601
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [ground, switch]
 ---
 
@@ -57,7 +57,7 @@ The inspector also shows the sound speed, the ECHO width for the current setting
 
 - **Trigger.** TRIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when TRIG falls after a pulse of at least 10 µs. A shorter pulse is ignored and counted as *Short TRIG*. A trigger that arrives while ECHO is still high is ignored too and counted as *While busy*.
 - **Echo.** ECHO rises 450 µs after TRIG falls and stays high for $2d/c$. At 20 °C that is 58.22 µs per cm: 116 µs at 2 cm, 5822 µs at 100 cm, 26.20 ms at 450 cm. ECHO swings between ground and VCC, so with a 3.3 V supply the high level is 3.3 V, and it is low between measurements.
-- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 38 ms, whatever the distance. The distance is limited to 2–450 cm; the model has no blind zone and no too-far echo, so "nothing" is always the [switch](part:switch).
+- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 38 ms, whatever the distance was; the *Distance* field is hidden while the obstacle is off. The distance is limited to 2–450 cm; the model has no blind zone and no too-far echo, so "nothing" is always the [switch](part:switch).
 - **Temperature.** The width follows $c$: for 100 cm it is 6033 µs at 0 °C, 5822 µs at 20 °C and 5626 µs at 40 °C.
 - **Supply.** The module needs 3 V or more; below that it does nothing and the inspector shows *Off*. It draws 2.2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens. A source set to exactly 3.0 V does not start the module: the voltage at the pin is a hair under 3 V and the inspector shows *Off · 3.00 V*. Use 3.05 V or more.
 

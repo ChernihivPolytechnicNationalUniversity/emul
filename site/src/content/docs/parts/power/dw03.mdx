@@ -2,7 +2,7 @@
 title: "DW03"
 description: "Measure the DW03 return path in εmul. Use the voltage at VM and the load current to distinguish normal operation, over-discharge and overcurrent."
 part: dw03
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -42,7 +42,7 @@ These are the model's thresholds and delays for a steady fault starting in the *
 | overcurrent | VM above 140 mV, up to 800 mV | 10 ms |
 | short circuit | VM above 800 mV | 200 µs |
 
-A drop below 4.1 V at VDD clears the overcharge flag. After an over-discharge trip with no charger, VDD must rise above 3.0 V to restore discharge. The gap between the trip and release voltages is called **hysteresis**.
+A drop below 4.1 V at VDD clears the overcharge flag. While a load draws current, 4.3 V or less is enough. After an over-discharge trip with no charger, VDD must rise above 3.0 V to restore discharge. The gap between the trip and release voltages is called **hysteresis**.
 
 After an overcurrent trip, the model connects a 20 kΩ [resistor](part:resistor) from VM to GND. Removing the load lets this resistor pull VM below 140 mV and clear the fault.
 

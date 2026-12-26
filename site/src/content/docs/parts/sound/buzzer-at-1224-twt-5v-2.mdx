@@ -2,7 +2,7 @@
 title: "AT-1224-TWT-5V-2-R"
 description: "Drive the AT-1224-TWT-5V-2-R in εmul at 2400, 1200 and 800 Hz. See why the third harmonic makes an 800 Hz square wave louder than a 1200 Hz one."
 part: buzzer-at-1224-twt-5v-2
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -54,7 +54,7 @@ Set [pulse source](part:pulse-source) G1 to 0–5 V, 2400 Hz and 50% duty. The p
 </Example>
 
 <Example id="buzzer-at-1224-twt-5v-2-half" title="Halve the pulse frequency to 1200 Hz">
-Change only the frequency of G1 to 1200 Hz. Watch *Coil voltage* and *Level at 10 cm* on BZ1. The voltage stays around 3.2 V, yet the sound level falls by about 20 dB. At this pulse rate, 2400 Hz is the second harmonic. An ideal square wave at 50% duty has no second harmonic. The coil current in this circuit has a small one, so it excites the diaphragm only weakly at 2400 Hz.
+Change only the frequency of G1 to 1200 Hz. Watch *Coil voltage* and *Level at 10 cm* on BZ1. The voltage stays around 3.2 V, yet the sound level falls by about 20 dB. At this pulse rate, 2400 Hz is the second harmonic. An ideal square wave at 50% duty has no second harmonic, and the coil current in this circuit has only a small one. The third harmonic is stronger, but at 3600 Hz it misses the main resonance.
 </Example>
 
 <Example id="buzzer-at-1224-twt-5v-2-third" title="Reach 2400 Hz with the third harmonic">

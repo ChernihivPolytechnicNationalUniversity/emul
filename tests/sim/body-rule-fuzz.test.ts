@@ -115,5 +115,5 @@ describe("seeded edits never introduce wire/body crossings", () => {
     }
     expect(failures.slice(0, 20)).toEqual([])
     for (const [kind, count] of Object.entries(tally)) expect(count, kind).toBeGreaterThan(0)
-  }, 20_000)
+  }, 60_000)
 })

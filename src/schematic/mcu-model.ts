@@ -14,13 +14,13 @@ import type { ComponentDef, ModelElement, NodeRef } from "./types"
  * maximum blows its protection diode onto the rail, and the die behind it goes with it. The
  * simulation loop then stops the core.
  */
-export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pads: NodeRef[]; nrst?: NodeRef; boot0?: NodeRef; vbat?: NodeRef; vcap?: NodeRef }): ModelElement[] {
+export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pads: NodeRef[]; nrst?: NodeRef; boot0?: NodeRef; vbat?: NodeRef; vcap?: NodeRef; vddusb?: NodeRef }): ModelElement[] {
   const e = chip.electrical
   const pin = { voltage: e.pinVoltageMax, current: e.pinCurrentMax, fail: "short" } as const
   const out: ModelElement[] = [
-    // Supply current as a load the loop sets by power mode (run at HSI until firmware says
+    // Supply current as a load the loop sets by power mode (run at the reset clock until firmware says
     // otherwise); over-voltage destroys the part.
-    { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / (e.supply ? resetRunAmps(e.supply) : e.idd.run[0] + e.idd.run[1] * 16), live: "$idd", supply: true, limits: { voltage: e.vddMax, fail: "short" } },
+    { kind: "R", a: at.vdd, b: at.gnd, value: e.vdd / (e.supply ? resetRunAmps(e.supply) : e.idd.run[0] + e.idd.run[1] * (chip.resetMHz ?? 16)), live: "$idd", supply: true, limits: { voltage: e.vddMax, fail: "short" } },
   ]
   if (at.vbat && e.supply) out.push({ kind: "R", a: at.vbat, b: at.gnd, value: BACKUP_DOMAIN_IDLE_OHMS, live: "$vbat", hidden: true })
   if (at.vcap && e.coreRegulator) out.push({ kind: "REG", in: at.vdd, out: at.vcap, gnd: at.gnd, value: e.coreRegulator.volts, imax: e.coreRegulator.inrushAmps, label: "Core regulator (VCAP)" })
@@ -28,10 +28,11 @@ export function mcuModel(chip: ChipProfile, at: { vdd: NodeRef; gnd: NodeRef; pa
   if (at.nrst) out.push({ kind: "R", a: at.nrst, b: at.vdd, value: e.nrstPullUp, limits: pin })
   if (at.boot0 && e.boot0PullDown) out.push({ kind: "R", a: at.boot0, b: at.gnd, value: e.boot0PullDown, limits: { ...pin, voltage: e.bootVoltageMax ?? pin.voltage } })
   const drive = e.outputOhms ? { ohms: e.outputOhms } : undefined
-  for (const node of at.pads) out.push({ kind: "GPIO", node, vddNode: at.vdd, drive, capacitance: e.pinCapacitance, limits: pin })
+  for (const node of at.pads) out.push({ kind: "GPIO", node, vddNode: at.vddusb && USB_TRANSCEIVER_PADS.has(node) ? at.vddusb : at.vdd, drive, capacitance: e.pinCapacitance, limits: pin })
   return out
 }
 
+const USB_TRANSCEIVER_PADS: ReadonlySet<NodeRef> = new Set(["PA11", "PA12", "PB14", "PB15"])
 const BACKUP_DOMAIN_IDLE_OHMS = 1e12
 const BACKUP_DOMAIN_SUPPLY = "$backup-domain"
 const BACKUP_DOMAIN_SWITCH = "$backup-domain-switch"
@@ -53,7 +54,7 @@ function classify(el: Pad, pad: string, classes: PadClasses): Pad {
   }
 }
 
-export function withPadClasses(def: ComponentDef): ComponentDef {
+export function withPadClasses<T extends Pick<ComponentDef, "chip" | "model" | "pins">>(def: T): T {
   const classes = def.chip ? chipById(def.chip)?.electrical.pads : undefined
   if (!classes || !def.model) return def
   const padOf = (node: NodeRef) => (node.startsWith("$") ? node.slice(1) : def.pins.find((p) => p.id === node)?.mcu)

@@ -2,7 +2,7 @@
 title: "Keypad 4×4"
 description: "Keypad 4×4 in εmul: sixteen keys on four rows and four columns, how a scan finds the pressed key, and why three keys ghost a fourth."
 part: keypad-4x4
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -38,7 +38,7 @@ The keypad's rows and columns are brought out on an 8-pin header. Parallax's she
 
 ## In the simulator
 
-Every key is a switch element between its row pin and its column pin. Pressed, it is a resistor of *Contact resistance*; released, there is nothing between the two pins at all. To press a key, hold the mouse button on it while the circuit runs; a pressed key is drawn darker, as keys 1, 2 and 5 are in the examples below. Nothing inside the keypad pulls a line high or low: a row or column that nothing else holds floats.
+Every key is a switch element between its row pin and its column pin. Pressed, it is a resistor of *Contact resistance*; released, there is nothing between the two pins at all. To press a key, hold the mouse button on it while the circuit runs; a pressed key is drawn black, as keys 1, 2 and 5 are in the second example. Nothing inside the keypad pulls a line high or low: a row or column that nothing else holds floats.
 
 | Field | Default | What it does |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Every key is a switch element between its row pin and its column pin. Pressed, i
 - **No diodes.** The sixteen switches share the row and column pins, so ghosting happens in εmul as on the real part: three pressed corners of a rectangle also close the fourth.
 - **Rating.** Select a key while the circuit runs to read its current and its percentage of *Contact rating*. A key that carries more than 30 mA reads over 100 %. It does **not** break: no sheet gives a carry limit or a failure for a printed membrane contact, so εmul only reports it.
 - **Contact resistance.** Every pressed key has the same resistance, and several pressed keys in one path add up. The default is the 100 Ω that Adafruit gives as the limit, so a real key is usually better than the model.
-- **Bounce.** With *Contact bounce* on, a press and a release become a short burst of contacts as long as *Bounce time*. It is off by default.
+- **Bounce.** With *Contact bounce* on, a press and a release become a short burst of contacts, at most as long as *Bounce time*. It is off by default.
 
 ### Model and datasheet
 
@@ -61,7 +61,7 @@ Every key is a switch element between its row pin and its column pin. Pressed, i
 | Rating | 30 mA, only shown | 30 mA at 24 V DC |
 | Bounce time | 5 ms, off by default | Not given by the maker |
 | Temperature | Not checked | 0 to 50 °C |
-| Actuation force and travel | Not modelled | Given by Adafruit |
+| Actuation force | Not modelled | 160 to 180 g (Adafruit) |
 
 Where they disagree:
 
@@ -72,7 +72,7 @@ Where they disagree:
 ## Examples
 
 <Example id="keypad-4x4-one-key" title="One key joins one row to one column">
-Row 2 is wired to 5 V, and each of the four columns goes through a 330 Ω resistor and a red [LED](part:led) to [ground](part:ground). Key 6, the darker one on the screenshot, is held down: it sits where row 2 crosses column 3, so only the LED on column 3 lights. The other three columns are joined to nothing and stay dark, and rows 1, 3 and 4 are not connected to anything. The current runs from the 5 V supply through the pressed key and R3 into D3. It is about 7.2 mA, so the 100 Ω contact drops 0.72 V and the key works at 24 % of its 30 mA rating.
+Row 2 is wired to 5 V, and each of the four columns goes through a 330 Ω resistor and a red [LED](part:led) to [ground](part:ground). Key 6, the black one on the screenshot, is held down: it sits where row 2 crosses column 3, so only the LED on column 3 lights. The other three columns are joined to nothing and stay dark, and rows 1, 3 and 4 are not connected to anything. The current runs from the 5 V supply through the pressed key and R3 into D3. It is about 7.2 mA, so the 100 Ω contact drops 0.72 V and the key works at 24 % of its 30 mA rating.
 
 $$
 I = \frac{5\ \text{V} - 1.88\ \text{V}}{330\ \Omega + 100\ \Omega} \approx 7.2\ \text{mA}
@@ -80,7 +80,7 @@ $$
 </Example>
 
 <Example id="keypad-4x4-ghosting" title="Three keys at corners ghost a fourth">
-The circuit is the same, with row 2 on 5 V, but now keys 1, 2 and 5 are held down, the three darker ones on the screenshot. Key 5 joins row 2 to column 2, so D2 lights, as expected. Key 4 is not pressed, yet D1 on column 1 lights too: the current goes from row 2 through key 5 to column 2, back through key 2 to row 1, and out to column 1 through key 1. This is the ghost, and a microcontroller scanning row 2 would read key 4 as pressed. D1 is dimmer, 4.0 mA against 6.3 mA, because its path crosses three 100 Ω contacts and shares key 5 with D2.
+The circuit is the same, with row 2 on 5 V, but now keys 1, 2 and 5 are held down, the three black ones on the screenshot. Key 5 joins row 2 to column 2, so D2 lights, as expected. Key 4 is not pressed, yet D1 on column 1 lights too: the current goes from row 2 through key 5 to column 2, back through key 2 to row 1, and out to column 1 through key 1. This is the ghost, and a microcontroller scanning row 2 would read key 4 as pressed. D1 is dimmer, 4.0 mA against 6.3 mA, because its path crosses three 100 Ω contacts and shares key 5 with D2.
 
 $$
 V_{\text{C2}} = 5\ \text{V} - 100\ \Omega \cdot (6.3 + 4.0)\ \text{mA} \approx 3.97\ \text{V}
@@ -88,7 +88,7 @@ $$
 </Example>
 
 <Example id="keypad-4x4-scan" title="Scanning the matrix with a Black Pill">
-A [WeAct Black Pill](part:weact-blackpill-f411) runs a small program that scans the keypad over and over. Pins B1, B0, A7 and A6 drive rows 1 to 4: the row being scanned is pulled low and the other three are released, so nothing drives them. Pins A5, A4, A3 and A2 read columns 1 to 4 with the chip's internal pull-ups on, so a column reads high until a pressed key joins it to the low row. After pulling a row low the program waits a moment so the column can follow, then reads all four columns and releases the row. Keys 1, 6 and D are held down, the darker ones. The board is powered through its USB-C port, and pin A9 sends text to the [serial terminal](part:serial-terminal); open the Computer panel at the bottom to read it.
+A [WeAct Black Pill](part:weact-blackpill-f411) runs a small program that scans the keypad over and over. Pins B1, B0, A7 and A6 drive rows 1 to 4: the row being scanned is pulled low and the other three are released, so nothing drives them. Pins A5, A4, A3 and A2 read columns 1 to 4 with the chip's internal pull-ups on, so a column reads high until a pressed key joins it to the low row. After pulling a row low the program waits a moment so the column can follow, then reads all four columns and releases the row. Keys 1, 6 and D are held down, the black ones. The board is powered through its USB-C port, and pin A9 sends text to the [serial terminal](part:serial-terminal); open the Computer panel at the bottom to read it.
 
-A key counts as pressed only after two scans in a row agree, which skips contact bounce. Then the program prints one line per new key. The terminal shows `R1 C1 = 1`, `R2 C3 = 6` and `R4 C4 = D`: the row being scanned and the column that read low name the key. No two of these keys share a row or a column, so nothing ghosts. The program is not in the εmul gallery, so this lesson cannot be opened to try. The ghost of the previous lesson is not run on this firmware: it shows only that the current path exists, so a program that scans row 2 with keys 1, 2 and 5 held would see column 1 low too.
+A key counts as pressed only after two scans in a row agree, which skips contact bounce. Then the program prints one line per new key. The terminal shows `R1 C1 = 1`, `R2 C3 = 6` and `R4 C4 = D`: the row being scanned and the column that read low name the key. No two of these keys share a row or a column, so nothing ghosts. Hold keys 1, 2 and 5 instead, and the ghost of the previous lesson fools this program: it also prints `R2 C1 = 4`, a key nobody pressed.
 </Example>

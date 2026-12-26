@@ -2,7 +2,7 @@
 title: "Potentiometer"
 description: "Potentiometer in εmul: a resistive track split at the wiper, how the position sets the voltage, why a load on the wiper pulls it down, and the wiper current limit."
 part: potentiometer
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -93,7 +93,7 @@ $$
 </Example>
 
 <Example id="potentiometer-rheostat" title="As a rheostat, mind the wiper current">
-Here each potentiometer is a variable resistor: pin 1 on the supply, and the wiper tied to pin 2, as the Bourns primer advises for the unused end. In series follow 150 Ω and a red [LED](part:led). Both are set to 200 Ω between pin 1 and the wiper; the orange marks give the positions: RV1 is 10 kΩ at 0.02, RV2 is 1 kΩ at 0.20. Each loop would carry 8.86 mA. For RV2 that is 56 % of its 15.8 mA limit, and LED2 lights. For RV1 it is 177 % of only 5 mA, so after about 13 ms its upper half breaks open: εmul draws RV1 burnt and LED1 stays dark. The same resistance setting is safe on a low-value potentiometer and fatal on a high-value one. When you use a pot as a rheostat, check the wiper current against $\sqrt{P/R}$ of the whole track.
+Here each potentiometer is a variable resistor: pin 1 on the supply, and the wiper tied to pin 2, as the Bourns primer advises for the unused end. In series follow 150 Ω and a red [LED](part:led). Both are set to 200 Ω between pin 1 and the wiper, which the symbol does not show: RV1 is 10 kΩ at position 0.02, RV2 is 1 kΩ at 0.20. Each loop would carry 8.86 mA. For RV2 that is 56 % of its 15.8 mA limit, and LED2 lights. For RV1 it is 177 % of only 5 mA, so after about 13 ms the half between pin 1 and the wiper breaks open: εmul draws RV1 burnt and LED1 stays dark. The same resistance setting is safe on a low-value potentiometer and fatal on a high-value one. When you use a pot as a rheostat, check the wiper current against $\sqrt{P/R}$ of the whole track.
 
 $$
 I = \frac{5\ \text{V} - 1.89\ \text{V}}{200\ \Omega + 150\ \Omega + 0.5\ \Omega} \approx 8.86\ \text{mA}

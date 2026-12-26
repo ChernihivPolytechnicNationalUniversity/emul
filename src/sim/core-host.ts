@@ -149,6 +149,7 @@ export interface CoreHost {
   /** Runs in step with the loop rather than pipelined (a remote core with digital traffic to answer). */
   readonly sync: boolean
   load(data: ArrayBuffer, name: string): void
+  attachImage?(data: ArrayBuffer, name: string): void
   /** The reset pin resets the part (false: a fuse made it an I/O or debug pin — RSTDISBL, DWEN on an AVR). */
   readonly resetPin?: boolean
   /**
@@ -306,6 +307,9 @@ export class LocalCore implements CoreHost {
   }
   set yieldOnOutput(v: boolean) {
     this.mcu.yieldOnOutput = v
+  }
+  attachImage(data: ArrayBuffer, name: string) {
+    this.mcu.attachImage(data, name)
   }
   load(data: ArrayBuffer, name: string) {
     try {
@@ -608,6 +612,7 @@ export function decodeClock(bank: Float64Array, at: number): ClockSource | null 
 export type ToCore =
   | { t: "init"; chip: string; external: MemoryRegion[]; shm: SharedArrayBuffer }
   | { t: "load"; data: ArrayBuffer; name: string }
+  | { t: "image"; data: ArrayBuffer; name: string }
   | { t: "configure"; props: Record<string, string> }
   | { t: "rc"; hz: number | null; erOhms: number | null }
   | { t: "watch"; keys: number[] }
@@ -830,6 +835,11 @@ export class RemoteCore implements CoreHost {
     return this.yieldOnOutput
   }
 
+  attachImage(data: ArrayBuffer, name: string) {
+    this.finish()
+    this.post({ t: "image", data, name }, [data])
+    this.keepDeafHalted()
+  }
   load(data: ArrayBuffer, name: string) {
     // The worker's load ends in a reset, as the local core's does (`Stm32.load`): the program
     // runs from time 0 the moment it lands. Mirror that here, or a core loaded without a reset
@@ -852,8 +862,12 @@ export class RemoteCore implements CoreHost {
     if (this.chip.family !== "esp8266") return
     for (let p = 0; p < 16; p++) if (RESET_PULLUPS & (1 << p)) this.outBank[OUT.DRIVE + p] = encodeDrive("pullup")
   }
+  private dropQueuedLevels() {
+    Atomics.store(this.ctl, CTL.IN_HEAD, Atomics.load(this.ctl, CTL.IN_TAIL))
+  }
   reset(opts: { backup?: boolean; supplyKept?: boolean } = {}) {
     this.finish()
+    this.dropQueuedLevels()
     this.resetPending = true
     this.resetBackup = !!opts.backup
     if (!opts.backup) this.backupLost = true

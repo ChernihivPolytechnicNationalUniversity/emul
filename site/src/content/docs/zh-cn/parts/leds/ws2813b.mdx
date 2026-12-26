@@ -3,7 +3,7 @@ title: "WS2813B"
 description: "在 εmul 中给两颗 WS2813B 接上主数据线和备用数据线。断开一根线，观察检查器，看看第二颗灯珠靠哪个输入端继续接收颜色数据。"
 part: ws2813b
 notParts: [ws2813]
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -43,7 +43,7 @@ WS2813B 把 RGB [LED](part:led) 和控制器封装在一起。开发板用一个
 
 在 *LEDs* 栏中比较 *Input* 的高电平和 *VIH*。V6 的门限是实际供电电压的 55%。第一个示例中，灯珠的供电电压为 4.743 V，所以高电平门限为 2.608 V。开发板输出的高电平为 3.300 V。
 
-页首的 V5 链接会跳转到 V6 数据手册。V5 的门限为供电电压的 70%，见 [V5/W 数据手册存档](https://web.archive.org/web/20260213045855id_/http://www.world-semi.com/web/userfiles/productfile/WS2813B-V5WDatasheet_V6.0_EN.pdf#page=3)第 3 页。
+页首文档列表中的 V5 链接现在打开的是 V6 数据手册。V5 的门限为供电电压的 70%，见 [V5/W 数据手册存档](https://web.archive.org/web/20260213045855id_/http://www.world-semi.com/web/userfiles/productfile/WS2813B-V5WDatasheet_V6.0_EN.pdf#page=3)第 3 页。
 
 请把供电电压控制在表中范围内。[V6 手册第 3 页](https://www.world-semi.com/downloads/datasheets/en/ws2813b-v6-1.0.pdf#page=3)列出的供电上限为 5.3 V。εmul 采用第 1 页提到的 7 V 作为损坏门限，因此供电电压已经超出额定范围时，仿真中的 V6 仍可能完好。
 
@@ -62,11 +62,11 @@ WS2813B 把 RGB [LED](part:led) 和控制器封装在一起。开发板用一个
 <Example id="ws2813b-dual" title="沿着主线追踪两组颜色数据">
 把 [WeAct Black Pill F411](part:weact-blackpill-f411) 的 5V 和 G 分别接到两颗灯珠的 VDD 和 GND。第一颗的 BI 也接 GND。A8 先向 LED1 发送 `ff 00 00`，再发送 `00 ff ff`。第一组数据让 LED1 亮绿灯。第二组数据让 LED2 的红、蓝两个通道同时点亮，混合成品红色。
 
-两颗灯珠之间，上方的导线从 DO 接到 DI。LED1 的 *Frames* 栏显示 `last 24 bits` 和 `24 passed on`，LED2 的 *Input* 栏显示 `DIN`。图中两颗灯珠都收到了 253 帧。再比较它们的 *Supply* 读数，V6 模型中一个通道全亮时的电流约为 16 mA，两个通道全亮时约为 32 mA。
+两颗灯珠之间，上方的导线从 DO 接到 DI。LED1 的 *Frames* 栏显示 `last 24 bits` 和 `24 passed on`，LED2 的 *Input* 栏显示 `DIN`。暂停仿真，可以看到两颗灯珠的帧计数相同。再比较它们的 *Supply* 读数，V6 模型中一个通道全亮时的电流约为 16 mA，两个通道全亮时约为 32 mA。
 </Example>
 
 <Example id="ws2813b-backup" title="少了上面那根线，为什么 LED2 仍然亮品红色？">
 启动前，两颗灯珠之间只保留下方从 BO 接到 BI 的数据线。程序仍然反复发送相同的 48 位。LED2 的 DI 没有收到脉冲，BI 却收到了两组颜色数据。在 εmul 中，LED2 用第一帧检测到主线中断。从下一帧开始，它会跳过绿色数据，取出第二组品红色数据。
 
-暂停后比较两颗灯珠的 *Frames*。图中 LED1 收到了 358 帧，LED2 只收到 357 帧。LED2 的 *Input* 现在显示 `BIN`，直到重新上电才会恢复。即使 DO 已经没有接线，LED1 仍显示 `24 passed on`，因为这里统计的是 LED1 从 DO 发出的位数。
+暂停后比较两颗灯珠的 *Frames*。LED2 的计数比 LED1 少一帧。LED2 的 *Input* 现在显示 `BIN`，直到重新上电才会恢复。即使 DO 已经没有接线，LED1 仍显示 `24 passed on`，因为这里统计的是 LED1 从 DO 发出的位数。
 </Example>

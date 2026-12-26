@@ -2,7 +2,7 @@
 title: "电源轨"
 description: "εmul 中的电源轨：一个引脚背后接到地的电压源，电压由 Voltage 字段设定，带有很小的输出电阻和会跳闸的电流上限。"
 part: supply
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -70,9 +70,9 @@ $$
 </Example>
 
 <Example id="supply-max-current" title="超过最大电流时电源轨跳闸">
-两个 5 V 电源轨各自接一个[电流表](part:ammeter)和一个 3.3 Ω 负载。唯一的区别是图上看不到的 *Max current*：左边的电源轨 2 A，右边的 1 A。左边的电源轨输出 1.504 A，是上限的 75 %，一直正常工作；它的 15 mΩ 和电流表的 10 mΩ 之后，R1 两端是 4.96 V。右边的电源轨同样要输出 1.5 A，但上限只有 1 A。它的保护逐渐发热，约 20 ms 后跳闸：电源轨显示为烧毁，εmul 报告过流，PA2 读数为 0 A，因为已经没有东西驱动电路。真实电源过载时也会这样，所以给每个电源轨设置它所代表的电源的上限。
+两个 3.3 V 电源轨各自接一个[电流表](part:ammeter)和一个 2.2 Ω、5 W 的负载。唯一的区别是图上看不到的 *Max current*：左边的电源轨 2 A，右边的 1 A。左边的电源轨输出 1.483 A，是上限的 74 %，一直正常工作；经过它的 15 mΩ 和电流表的 10 mΩ 之后，R1 两端是 3.26 V。右边的电源轨同样要输出 1.48 A，但上限只有 1 A。它的保护逐渐发热，约 21 ms 后跳闸：电源轨显示为烧毁，εmul 报告过流，PA2 读数为 0 A，因为已经没有东西驱动电路。有过流保护的真实电源过载时也会这样，所以给每个电源轨设置它所代表的电源的上限。
 
 $$
-t_{\text{trip}} = -35\ \text{ms} \cdot \ln\left(1 - \frac{(1\ \text{A})^2}{(1.504\ \text{A})^2}\right) \approx 20\ \text{ms}
+t_{\text{trip}} = -35\ \text{ms} \cdot \ln\left(1 - \frac{(1\ \text{A})^2}{(1.483\ \text{A})^2}\right) \approx 21\ \text{ms}
 $$
 </Example>

@@ -32,6 +32,7 @@ import { SPEEDS, formatSpeed } from "@/sim/speeds"
 import { TEXT_SCALES } from "@/components/field/text-scale"
 import { KEYMAP, labelFor } from "@/lib/keymap"
 import { track } from "@/lib/analytics"
+import { setTelemetryAllowed, useTelemetryAllowed } from "@/lib/telemetry"
 
 // A desktop menu is compact: small type, one line per command, a check column on the left
 // that every row shares so labels line up, and a shortcut column on the right. The generated
@@ -126,6 +127,7 @@ export function MenuBar({
   ...props
 }: MenuBarProps) {
   const config = useConfig()
+  const telemetryAllowed = useTelemetryAllowed()
   const act = (run: (f: DotFieldHandle) => void) => () => {
     const f = field.current
     if (f) run(f)
@@ -408,6 +410,11 @@ export function MenuBar({
               Keyboard shortcuts
               <MenubarShortcut>{labelFor(KEYMAP.shortcuts)}</MenubarShortcut>
             </MenubarItem>
+            {config.telemetry && (
+              <MenubarCheckboxItem checked={telemetryAllowed} onClick={() => setTelemetryAllowed(!telemetryAllowed)} title="Speed, load times and errors. Never your schematic, code or firmware.">
+                Send performance data
+              </MenubarCheckboxItem>
+            )}
             <MenubarSeparator />
             <MenubarItem closeOnClick={false}>
               Version

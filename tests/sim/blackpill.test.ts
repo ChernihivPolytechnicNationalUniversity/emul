@@ -2,6 +2,7 @@
  * The WeAct Black Pill (MiniF4x1Cx V3.1) board model against the V3.1 schematic and board-shape
  * drawing (docs/blackpill-f411/SUMMARY.md), without firmware.
  */
+import { boardLayoutOf } from "@/schematic/boards/board-def"
 import { describe, expect, it } from "vitest"
 import { STM32F401CC, STM32F401CE, STM32F411CE } from "@/mcu/chip"
 import { weactBlackpillF401cc, weactBlackpillF401ce, weactBlackpillF411 } from "@/schematic/components/weact-blackpill"
@@ -29,11 +30,12 @@ describe("WeAct Black Pill pins (S31, BS31)", () => {
     expect(pin("P1-16").mcu).toBe("NRST")
   })
 
-  it("lays the rows out as BS31 does: 0.1\" pitch, 15.2 mm (6 cells) apart, pin 1 of both rows at the USB end", () => {
+  it("lays the rows out as BS31 does: 0.1\" pitch, seven cells apart so that the debug header stands in the middle, pin 1 of both rows at the USB end", () => {
     expect(pin("P1-2").x - pin("P1-1").x).toBe(1)
     expect(pin("P1-20").x - pin("P1-1").x).toBe(19)
     expect(pin("P2-1").x).toBe(pin("P1-1").x)
-    expect(pin("P2-1").y - pin("P1-1").y).toBe(6)
+    expect(pin("P2-1").y - pin("P1-1").y).toBe(7)
+    expect((pin("P3-1").y + pin("P3-4").y) / 2).toBe((pin("P1-1").y + pin("P2-1").y) / 2)
   })
 
   it("leaves PA13/PA14 (SWD) and PH0/PH1 (HSE) off the rows; the UFQFPN48 has no PB11", () => {
@@ -52,13 +54,12 @@ describe("WeAct Black Pill pins (S31, BS31)", () => {
 })
 
 describe.each([
-  { def: weactBlackpillF401cc, chip: STM32F401CC, marking: ["STM32F401", "CCU6"] },
-  { def: weactBlackpillF401ce, chip: STM32F401CE, marking: ["STM32F401", "CEU6"] },
+  { def: weactBlackpillF401cc, chip: STM32F401CC, marking: "STM32F401CCU6" },
+  { def: weactBlackpillF401ce, chip: STM32F401CE, marking: "STM32F401CEU6" },
 ])("$def.name: the same V3.1 PCB with an F401 (STM32F4X1CXU6 on every schematic)", ({ def, chip, marking }) => {
   it("carries its chip, marked on U1", () => {
     expect(def.chip).toBe(chip.id)
-    const texts = def.body.filter((b) => b.type === "text").map((b) => (b as { text: string }).text)
-    expect(texts).toEqual(expect.arrayContaining(marking))
+    expect(boardLayoutOf(def)!.modelPrint![def.id].U1.first).toBe(marking)
   })
   it("has the F411 board's pins, rails and parts", () => {
     expect(def.pins.map((p) => [p.id, p.label, p.mcu ?? null])).toEqual(weactBlackpillF411.pins.map((p) => [p.id, p.label, p.mcu ?? null]))

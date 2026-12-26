@@ -3,7 +3,7 @@ title: "TL072"
 description: "TL072 in εmul: a JFET-input op amp with picoamp input bias, higher bandwidth than the LM358, a ±15 V supply and a 1.5 V loss at each rail."
 part: opamp-tl072
 notParts: [diode]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -42,7 +42,7 @@ The price is the input range. The inputs may go up to the positive supply but no
 
 - **Gain and bandwidth.** Open-loop gain 200 V/mV (106 dB), gain-bandwidth 3 MHz. A circuit with gain 1000 is therefore 3 dB down at about 3 kHz.
 - **Slew rate.** 20 V/µs. εmul steps time in 20 µs, so the limit is 400 V a step: it never matters for a ±15 V output.
-- **Time resolution.** With 20 µs steps a 3 kHz signal gets about 17 steps a cycle. The response comes out a few percent low near the corner: about 7 % at 3 kHz in the example below.
+- **Time resolution.** With 20 µs steps a 3 kHz signal gets about 17 steps a cycle. The response comes out a few percent low near the corner: about 8 % at 3 kHz in the example below.
 - **Offset and bias.** 3 mV of input offset, as if in series with +. Each input draws 65 pA, flowing into the pin, and it fades to zero within the lowest 3 V above V−. There is no input resistance between the inputs.
 - **Output swing.** Unloaded, the output stops 1.06 V short of each rail. A 323 Ω output resistance makes it sag further under load: on ±15 V it reaches ±13.5 V into 10 kΩ and ±12 V into 2 kΩ.
 - **Current limit.** The output sources and sinks up to 26 mA; beyond that it holds that current and its voltage gives way. An output shorted to ground does not break the part.
@@ -69,13 +69,13 @@ Not modelled: the diodes that clamp each input to the supply rails, common-mode 
 
 Where they disagree:
 
-- **Bandwidth.** εmul uses 3 MHz, the figure for the SO packages. The datasheet gives 5.25 MHz for the other packages, which include the 8-pin DIP that εmul draws. A real DIP part is 1.75 times faster than εmul shows: a gain of 1000 stays flat to about 5 kHz, not 3 kHz.
+- **Bandwidth.** εmul uses 3 MHz, the figure for the SO packages (NS and PS). The datasheet gives 5.25 MHz for the other packages, which include the 8-pin DIP that εmul draws. A real DIP part is 1.75 times faster than εmul shows: a gain of 1000 stays flat to about 5 kHz, not 3 kHz.
 - **Supply minimum.** εmul's 10 V is the SO figure too. The datasheet allows the DIP from 4.5 V, where εmul already warns and weakens the output.
 - **Input range.** εmul's V− + 3 V matches the typical −12 V at ±15 V. The datasheet recommends inputs at least 4 V above V− for the DIP.
 - **Output into 2 kΩ.** The datasheet gives only a minimum, ±10 V. εmul's ±12 V lies above it.
 - **Short circuit.** The TL07xC table gives no short-circuit current. εmul uses the ±26 mA of the TL07xH version in the same datasheet, which also calls the short to ground continuous.
 - **Other versions.** The datasheet also covers the TL07xH, with 1 mV typical offset and 940 µA per amplifier. εmul uses the TL07xC column.
-- **Input clamps.** The datasheet says the inputs are diode-clamped to both rails and asks to limit the current to 10 mA when they go more than 0.5 V past a rail. εmul only flags such an input.
+- **Input clamps.** The datasheet says that on parts with the new die the inputs are diode-clamped to both rails, and asks to limit the current to 10 mA when they go more than 0.5 V past a rail. εmul only flags such an input.
 - **Temperature.** The bias current of 65 pA is for 25 °C. Over 0 °C to 70 °C the maximum is 7 nA, and εmul does not model the rise.
 
 ## Examples
@@ -89,7 +89,7 @@ $$
 </Example>
 
 <Example id="opamp-tl072-gain-bandwidth" title="Gain 1000 keeps 3 kHz, four times the LM358">
-The circuit is the gain-1001 amplifier you would build with an LM358: R1 (100 kΩ) and R2 (100 Ω), two [resistors](part:resistor),, with C1 (470 µF) in R2's leg so that the 3 mV offset is not amplified into 3 V. G1 gives 0.707 mV RMS, and the supply is ±15 V. At 300 Hz the voltmeter PV2 reads 0.700 V, the full gain of 990. At 3 kHz it reads 459 mV: about 3.7 dB down, the corner at $f_c = 3\ \text{MHz} / 1001 \approx 3\ \text{kHz}$ (the 20 µs steps read it a little low). At 7 kHz only 249 mV remains. The LM358 on the same circuit (gain 1001) is 3 dB down at 700 Hz, so the TL072 keeps about four times the bandwidth.
+The circuit is the gain-1001 amplifier you would build with an LM358: R1 (100 kΩ) and R2 (100 Ω), two [resistors](part:resistor), with C1 (470 µF) in R2's leg so that the 3 mV offset is not amplified into 3 V. G1 gives 0.707 mV RMS, and the supply is ±15 V. At 300 Hz the voltmeter PV2 reads about 0.70 V, the full gain of 990. At 3 kHz it reads 459 mV: about 3.7 dB down, the corner at $f_c = 3\ \text{MHz} / 1001 \approx 3\ \text{kHz}$ (the 20 µs steps read it a little low). At 7 kHz only 249 mV remains. The LM358 on the same circuit (gain 1001) is 3 dB down at 700 Hz, so the TL072 keeps about four times the bandwidth.
 
 $$
 f_c = \frac{\text{GBW}}{G} = \frac{3\ \text{MHz}}{1001} \approx 3\ \text{kHz}

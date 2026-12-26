@@ -2,7 +2,7 @@
 title: "四位七段数码管，共阳极"
 description: "在 εmul 中连接 Kingbright CA56-12EWA 或 CA56-12SRWA，用动态扫描控制两位数字，借助共用的 DP 引脚让小数点只在指定位置点亮。"
 part: seven-segment-4-ca
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -47,7 +47,7 @@ Kingbright CA56-12 有四个小数点，却只有一个 DP 引脚。要显示 **
 | CA56-12EWA（默认） | 1.9 V | 160 mA |
 | CA56-12SRWA | 1.8 V | 155 mA |
 
-在 25 °C 下，两个型号每段的绝对最大额定值均为直流电流 30 mA、耗散功率 75 mW、反向电压 5 V。Kingbright 建议，即使反向电压低于 5 V，也应避免长时间施加反向偏压。
+在 25 °C 下，两个型号每段的绝对最大额定值均为直流电流 30 mA、耗散功率 75 mW、反向电压 5 V。Kingbright 还建议避免长时间施加反向偏压。
 
 表中的峰值电流适用于脉宽 0.1 ms、占空比 10 % 的情况。**下面的示例采用 2 ms 脉宽和 50 % 占空比，不能套用表中的峰值。** εmul 分别检查峰值电流和累积过载，并不核对脉宽和占空比是否符合手册规定的条件。
 

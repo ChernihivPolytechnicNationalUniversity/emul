@@ -1,13 +1,13 @@
+import { legacyEspBoard } from "../boards/seal"
 import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { DOCS } from "../datasheets/docs"
 import { BoardIcon } from "../icons"
 import { Artwork, type BoardFrame, type TextStyle } from "../pcb-art"
 import type { BodyShape, ComponentDef, PartDef, PinDef, PinKind } from "../types"
-import { usbPort } from "../usb-connectors"
-import { LED_COLORS } from "./basic"
+import { MM_PER_CELL as PITCH, usbPort } from "../usb-connectors"
+import { smdLed } from "../smd-led"
 import { ESP_RAM_BYTES } from "./esp-12e"
 import { ch340Serial, ESP_NOT_MODELLED, espBoardModel, espClaims, espModuleArt, gridCell, soic } from "./esp-board"
-import { PITCH } from "./open746i-c-art"
 import { schottky1n5819 } from "./schottky-1n5819"
 
 type Row = { label: string; mcu?: string; fn?: string; note?: string }
@@ -104,7 +104,7 @@ const parts: PartDef[] = [
   PORT.part,
   { type: "button", id: "RST", label: "RST", ...cell(BUTTONS.RST.x, BUTTONS.RST.y), size: 0.8, printed: true },
   { type: "button", id: "FLASH", label: "FLASH", ...cell(BUTTONS.FLASH.x, BUTTONS.FLASH.y), size: 0.8, printed: true },
-  { type: "led", id: "LED", label: "D4", ...cell(LED.x, LED.y), color: LED_COLORS.blue.css, printed: true, pin: "R-5", mcu: "GPIO2" },
+  smdLed({ id: "LED", label: "D4", ...cell(LED.x, LED.y), color: "blue", printed: true, pin: "R-5", mcu: "GPIO2" }),
 ]
 
 const GND = "L-10"
@@ -114,7 +114,7 @@ const RST = "L-13"
 const e = ESP8266EX.electrical
 const TEST = "tests/sim/esp-boards.test.ts"
 
-export const nodemcuV3: ComponentDef = {
+export const nodemcuV3: ComponentDef = legacyEspBoard({
   id: "nodemcu-v3",
   name: "NodeMCU V3",
   board: { vendor: "LoLin", mcu: "ESP8266EX", mhz: 80, volts: 3.3, tags: ["Wi-Fi"], core: "Xtensa LX106", memory: "4 MB / 80 KB", photo: "nodemcu-v3.webp", onBoard: ["USB serial"] },
@@ -167,5 +167,5 @@ export const nodemcuV3: ComponentDef = {
     modelled: [...espClaims("nodemcu-v3-lma-sch", TEST), { what: "VU and VIN through diodes", cite: { doc: "nodemcu-v3-lma-sch", page: 1 }, test: TEST }],
     notModelled: [...ESP_NOT_MODELLED, { what: "No flash bus on GPIO6–GPIO11" }, { what: "Circuit from a user's schematic", cite: { doc: "nodemcu-v3-lma-sch", page: 1 } }],
   },
-}
+})
 export const defs: ComponentDef[] = [nodemcuV3]

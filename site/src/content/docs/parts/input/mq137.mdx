@@ -1,0 +1,101 @@
+---
+title: "MQ137 gas sensor"
+description: "The MQ137 ammonia sensor in εmul: pins, heater, load resistor, the logarithmic answer from 5 to 500 ppm, and what a sensor without its heater reads."
+part: mq137
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq137" />
+
+The MQ137 is a sensor for ammonia, NH₃, the sharp-smelling gas of cleaning liquids and stables. The manual gives it a range of 5 to 500 ppm, where ppm means parts of gas per million parts of air. It looks and is wired like the other round metal MQ sensors: a heater, and a layer of tin dioxide whose resistance falls when ammonia reaches it. This page uses it to learn two things that hold for the whole family: the answer to gas is logarithmic, and a sensor without heat is blind.
+
+## Pinout
+
+<Pinout id="mq137" notes={{
+  A1: "One side of the sensing layer (pin 1). Here it is fed with 5 V.",
+  H1: "Heater (pin 2). Needs 5.0 V ± 0.1 V, DC or AC, and takes about 170 mA.",
+  A2: "Second contact of side A (pin 3), joined to A1 inside the case.",
+  B2: "Second contact of side B (pin 4), joined to B1 inside the case.",
+  H2: "Heater return (pin 5). The current of the heater flows to ground here.",
+  B1: "The other side of the sensing layer (pin 6). Output, once a load resistor is added.",
+}} />
+
+## How it works
+
+### Heat first, then a measurement
+
+The layer of tin dioxide works only when it is hot. The heater, 29 Ω between H1 and H2, does nothing else. It turns $5^2 / 29 \approx 0.86\ \text{W}$ into heat, which is why a real sensor is warm to the touch.
+
+The layer itself is the resistance $R_S$ between the A and B contacts. With a load resistor $R_L$ behind it, the supply is divided between the two:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+Ammonia makes $R_S$ smaller, so more of the supply is left for $R_L$ and the output rises.
+
+### Why the scale is logarithmic
+
+The manual shows $R_S/R_0$, the resistance compared with the one in clean air, on a chart where each step along the axis multiplies the concentration by ten. On such a chart the line for ammonia is almost straight. From 1 to 10 ppm the ratio falls from 0.58 to 0.32, and from 10 to 100 ppm from 0.32 to 0.17. Each time ten times more gas leaves a little over half of the resistance.
+
+So the same 45 ppm matter a lot between 5 and 50 ppm and almost nothing between 455 and 500. A program that turns volts into ppm has to use a logarithm or a table, not a straight line.
+
+### Other gases
+
+The manual says that the MQ137 also responds to organic amines such as trimethylamine. Its chart has only ammonia and air, so nothing more exact is known from it. The [MQ135](part:mq135) also reacts to ammonia, but has published lines for five other gases; the MQ137 is the one that is made for ammonia.
+
+## In the simulator
+
+- **Gas.** Ammonia is the only choice, because it is the only gas on the chart. Set *Concentration* from 0 to 500 ppm.
+- **End of the chart.** The published line runs from 1 to 200 ppm. Up to 500 ppm εmul continues its last part. The other graph in the manual shows about 2.4 V at 500 ppm on 4.7 kΩ, and the model gives 2.49 V.
+- **Clean air** gives 40.2 kΩ, a typical value. The chart in this manual has the same line as that of the [MQ136](part:mq136) for hydrogen sulfide, so the two models read alike in volts.
+- **Warm-up.** At power-on the inspector says *Warming up*, then *Ready*. In εmul this takes seconds, an estimate; the manual asks for more than 48 hours of preheating.
+- **Cold sensor.** With no heater voltage the state is *Cold* and the resistance is a hundred times higher. The factor is an estimate, not a datasheet figure.
+- **Too much voltage.** *Too hot* appears over 5.5 V. The heater is taken to burn out at 1.5 times its 900 mW, close to 6.3 V.
+- **Not modelled.** Temperature and humidity of the air, other gases, ageing.
+
+## Examples
+
+<Example id="mq137-first-reading" title="The first bench: 50 ppm of ammonia">
+Start with the basic circuit from the manual. A [DC source](part:dc-source) gives 5 V to the heater (H1) and to the sensing layer (A1). H2 goes to [ground](part:ground). The 4.7 kΩ [resistor](part:resistor) takes the output B1 to ground, and a [voltmeter](part:voltmeter) reads the voltage on it. The air holds 50 ppm of ammonia.
+
+The meter shows 1.80 V. The chart gives a ratio of 0.208 at 50 ppm, so $R_S$ is 0.208 of 40.2 kΩ, or 8.36 kΩ, and
+
+$$
+V_{RL} = 5\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{8.36\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 1.80\ \text{V}
+$$
+
+Now set *Concentration* to 0. The voltage does not jump but slides down to 0.52 V, the clean air reading, within some seconds. A gas sensor is slow, and a program should wait before it trusts a change.
+</Example>
+
+<Example id="mq137-three-concentrations" title="Ten times the gas, one step in volts">
+The same circuit three times, with one thing changed: the ammonia is 5 ppm at the top, 50 ppm in the middle and 500 ppm at the bottom. This is the full range in the manual.
+
+The meters show 1.17 V, 1.80 V and 2.49 V. The gas has grown a hundredfold, the voltage only a little more than twofold. And look at the steps: from 5 to 50 ppm it is 0.63 V, from 50 to 500 ppm 0.69 V. Each multiplication by ten adds about the same. This is what a logarithmic answer looks like on a meter.
+
+Try it: set the top sensor to 25 ppm. That is about half of 50, yet the reading is only about 0.2 V lower than in the middle. Then set the middle one to 275 ppm, half way to 500 in ppm, and see that its voltage is already close to the bottom one.
+</Example>
+
+<Example id="mq137-cold-heater" title="A typical mistake: the heater is not connected">
+Two sensors in the same 50 ppm of ammonia. The upper one is the circuit from the first lesson with one addition, an [ammeter](part:ammeter) in the wire to H1. The lower one has its heater left open, as if the wire had fallen out.
+
+The ammeter shows 172 mA, the current of a healthy 29 Ω heater at 5 V. The upper output is 1.80 V as before. The lower one is only 28 mV: a cold layer has a hundred times the resistance, so nearly nothing reaches the load.
+
+The danger is that a reading near zero looks like very clean air. It is not: clean air gives 0.52 V. If your sensor reads far below its clean air value, measure the heater current first. Connect H1 and H2 of the lower sensor and watch it warm up.
+</Example>
+
+<Example id="mq137-lcd-ammonia" title="An ammonia meter with a Nano">
+The last step puts the parts together. The sensor and the 4.7 kΩ load stay as they were, and an [Arduino Nano](part:arduino-nano) takes the place of the voltmeter: B1 goes to A0, and a [16×2 LCD](part:lcd-1602-i2c) shows the voltage and the ADC value. The air holds 100 ppm.
+
+The screen shows "2.04 V" and "ADC 417". The ADC divides the Nano's supply into 1023 parts, and the expected number is
+
+$$
+1023 \cdot \frac{4.7\ \text{k}\Omega}{6.83\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 417
+$$
+
+Trust the ADC value more than the volts. The sketch counts with 5 V, while the 5V pin of a Nano on USB gives less, all the more with a heater on it. That lower voltage feeds the divider and the ADC alike, so the ratio is not affected. For a table use these numbers: about 107 in clean air, 239 at 5 ppm, 368 at 50 ppm. A value far below 107 means a cold sensor, as in the lesson before, and a good program checks for that too.
+</Example>

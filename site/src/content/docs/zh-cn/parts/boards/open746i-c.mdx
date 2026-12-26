@@ -2,7 +2,7 @@
 title: "Open746I-C"
 description: "在 εmul 中使用 Waveshare Open746I-C，从串口观察按键状态，用摇杆控制四盏灯，测量模拟电压，并驱动两种显示屏。"
 part: open746i-c
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -54,7 +54,7 @@ import Example from "~/components/Example.astro"
   G7: "液晶屏绿色数据位 7。",
   GND: "主板与外接电路共地。",
   HS: "液晶屏行同步。",
-  HSYNC: "摄像头行同步。电平表实验用作 ADC1 输入通道 4。",
+  HSYNC: "摄像头行同步，接 PA4。",
   INT: "GT911 触摸中断。",
   IO0: "四线 SPI 第 1 组数据线 0。",
   IO1: "四线 SPI 第 1 组数据线 1。",
@@ -85,8 +85,8 @@ import Example from "~/components/Example.astro"
   PA0: "通过 JMP6 接 K1，也接 A0。",
   PA1: "TIM2 通道 2（AF1）。",
   PA2: "USART2 发送（AF7）。",
-  PA3: "液晶屏 背光 PWM，接 P15 的第 35 脚。",
-  PA4: "ADC1 输入通道 4，也接 P13 的第 6 脚。",
+  PA3: "液晶屏背光 PWM，接 P15 的第 35 脚。",
+  PA4: "ADC1 输入通道 4，也接 SPI 接口的 NSS 和摄像头 HSYNC。",
   PA5: "DAC 输出 2。",
   PA6: "SPI1 MISO 数据（AF5）。",
   PA7: "SPI1 MOSI 数据（AF5）。",
@@ -137,13 +137,13 @@ import Example from "~/components/Example.astro"
   PD4: "通过 JMP4 接摇杆 C，启用上拉后按下为低电平。",
   PD5: "通过 JMP4 接摇杆 D，启用上拉后按下为低电平。",
   PD6: "液晶屏 B2，接 P15 的第 23 脚。",
-  PD7: "液晶屏 触摸中断，接 P15 的第 40 脚。",
+  PD7: "液晶屏触摸中断，接 P15 的第 40 脚。",
   PD8: "模块上的 SDRAM DQ13。",
   PD9: "模块上的 SDRAM DQ14。",
   PD10: "模块上的 SDRAM DQ15。",
-  PD11: "液晶屏 触摸复位，接 P15 的第 39 脚。",
-  PD12: "液晶屏 触摸时钟，接 P15 的第 38 脚。",
-  PD13: "液晶屏 触摸数据，接 P15 的第 37 脚。",
+  PD11: "液晶屏触摸复位，接 P15 的第 39 脚。",
+  PD12: "液晶屏触摸时钟，接 P15 的第 38 脚。",
+  PD13: "液晶屏触摸数据，接 P15 的第 37 脚。",
   PD14: "模块上的 SDRAM DQ0。",
   PD15: "模块上的 SDRAM DQ1。",
   PE0: "模块上的 SDRAM LDQM。",
@@ -185,7 +185,7 @@ import Example from "~/components/Example.astro"
   PG4: "模块上的 SDRAM BA0。",
   PG5: "模块上的 SDRAM BA1。",
   PG6: "液晶屏 R7，接 P15 的第 12 脚。",
-  PG7: "液晶屏 像素时钟，接 P15 的第 30 脚。",
+  PG7: "液晶屏像素时钟，接 P15 的第 30 脚。",
   PG8: "模块上的 SDRAM CLK。",
   PG9: "USART6 接收（AF8）。",
   PG10: "液晶屏 G3，接 P15 的第 16 脚。",
@@ -221,7 +221,7 @@ import Example from "~/components/Example.astro"
   PI8: "通过 JMP3 接 LED4，高电平点亮。",
   PI9: "液晶屏 VSYNC，接 P15 的第 33 脚。",
   PI10: "液晶屏 HSYNC，接 P15 的第 32 脚。",
-  PI11: "通过 JMP4 接摇杆 中键，启用上拉后按下为低电平。",
+  PI11: "通过 JMP4 接摇杆中键，启用上拉后按下为低电平。",
   PIXCLK: "摄像头像素时钟。",
   PWDN: "摄像头掉电控制。",
   R0: "液晶屏红色数据位 0。",
@@ -234,6 +234,7 @@ import Example from "~/components/Example.astro"
   R7: "液晶屏红色数据位 7。",
   REFCLK: "以太网参考时钟。",
   RESET: "主板复位线，低电平有效。",
+  RST: "复位：ICSP 上为单片机 NRST，P15 上为液晶屏触摸复位（PD11）。",
   RXD: "USART1 通过 JMP2 接收 CP2102 的数据。",
   RXD0: "以太网接收数据位 0。",
   RXD1: "以太网接收数据位 1。",
@@ -258,7 +259,7 @@ import Example from "~/components/Example.astro"
 
 ## 工作原理
 
-Core746I 核心板上装有微控制器和 8 MiB 外部 SDRAM。底板通过 P18 至 P21 四排插针引出 140 个通用输入输出引脚。许多信号还通往其他接口。例如，P19 的第 4 脚和摄像头接口的 HSYNC 都接到 PA4。把 PA4 配置成模拟输入后，从任一处接入信号都能测量电压。
+Core746I 核心板上装有微控制器和 8 MiB 外部 SDRAM。底板通过 P18 至 P21 四排插针引出 140 个通用输入输出引脚。许多信号还通往其他接口。例如，P19 的第 4 脚、SPI1 一列的 NSS 和摄像头接口的 HSYNC 都接到 PA4。把 PA4 配置成模拟输入后，从其中任一处接入信号都能测量电压。
 
 每个用户指示灯都通过 JMP3 上的一根跳线和一个 1 kΩ 串联[电阻](part:resistor)接到输出引脚。引脚输出高电平时灯亮。摇杆的动作恰好相反。每个触点按下时会通过 JMP4 将对应的引脚[接地](part:ground)，所以程序启用内部上拉，检测低电平。单独的 WAKEUP 按键 K1 按下时，则会通过 JMP6 把 PA0 拉到**高电平**。
 
@@ -271,7 +272,7 @@ Core746I 核心板上装有微控制器和 8 MiB 外部 SDRAM。底板通过 P18
 
 ## 在仿真器中
 
-上边缘的 USB 接口给板载 [CP2102](part:usb-uart-cp2102) 串口桥供电，JMP2 将它与 USART1 相连。Core746I 核心板上的 USB 接口通往另一套 USB 控制器。使用串口输出时，请让核心板上标有 **OTG VBUS** 的跳线保持断开。如果已插入核心板的 USB 线，再接上这根跳线，USART1 发送引脚 PA9 上就会出现 5 V 电压。
+上边缘的 USB 接口给板载 [CP2102](part:usb-uart-cp2102) 串口桥供电，JMP2 将它与 USART1 相连。Core746I 核心板上的 USB 接口通往另一套 USB 控制器。使用串口输出时，请让核心板上标有 **OTG VBUS** 的跳线保持断开。如果已插入核心板的 USB 线，再接上这根跳线，USART1 发送引脚 PA9 上就会出现 5 V 电压。如果此时程序让 PA9 输出高电平，电流会倒灌进 3.3 V 电源，εmul 中的微控制器就会烧毁。
 
 核心板的 **SW1** 在自身的 USB 电源和底板的 5Vin 之间切换。底板的 **S2** 选择由 USART1 的 USB 接口还是直流输入插座为 5Vin 供电。要用 RESET 重新运行已载入的程序，请先把 **BOOT** 拨到 **FLASH**。拨到 SYSTEM 时，实物芯片可以进入 ST 的系统引导程序，εmul 中的内核则会停在空闲状态。
 
@@ -281,9 +282,11 @@ Core746I 核心板上装有微控制器和 8 MiB 外部 SDRAM。底板通过 P18
 
 <Example id="open746i-c-key" title="沿着跳线追踪按键信号">
 
-在电脑面板（**Computer**）中打开 Open746I-C 的 CP2102 串口，选择 115200 波特和 8N1 格式。按住摇杆旁的蓝色 **WAKEUP** 键，再松开。程序每 20 ms 读取一次 PA0。电平变高时，串口发出 `K1 down`，恢复低电平时发出 `K1 up`。观察 LED1 怎样随按键亮灭。
+在电脑标签页（**Computer**）中打开 Open746I-C 的 CP2102 串口，选择 115200 波特和 8N1 格式。按住摇杆左侧的黑色按键 **WAKEUP**，再松开。程序每 20 ms 读取一次 PA0。电平变高时，串口发出 `K1 down`，恢复低电平时发出 `K1 up`。观察 LED1 怎样随按键亮灭。
 
-断开 LED JMP 中标有 **PB6** 的跳线，再按住按键。终端仍显示 `PB6=1`，用探针测量 P21 的第 27 脚也能读到约 3.29 V。跳线断开后，电流无法流过 LED1，所以灯不亮。重新接好跳线，灯就能恢复工作。
+日志中还可能提到一个未知 USB 设备。JMP2 把串口桥的 RTS 输出接到 PA12，而它正是核心板 USB 接口的 D+ 线，所以电脑会发现一个始终不应答的设备。这条提示不影响本实验。拔掉 **PA12** 和 **RTS** 之间的跳线帽，提示就不再出现。
+
+拔掉 LED JMP 中 **PB6** 和 **LED1** 之间的跳线帽，再按住按键。终端仍显示 `PB6=1`，用探针测量 P21 的第 27 脚也能读到约 3.29 V。跳线断开后，电流无法流过 LED1，所以灯不亮。重新插好跳线帽，灯就能恢复工作。
 
 </Example>
 
@@ -295,9 +298,9 @@ Core746I 核心板上装有微控制器和 8 MiB 外部 SDRAM。底板通过 P18
 
 </Example>
 
-<Example id="open746i-c-level" title="从摄像头接口测量电压">
+<Example id="open746i-c-level" title="从 SPI 接口测量电压">
 
-将 10 kΩ [电位器](part:potentiometer)的 1 脚接 P4 第 2 脚的 3V3，2 脚接 P13 第 2 脚的 GND，滑动端接 P13 第 6 脚的 HSYNC。在滑动端和同一个地之间接入[电压表](part:voltmeter)。程序通过 ADC1 的通道 4 读取 PA4 上的电压。
+将 10 kΩ [电位器](part:potentiometer)的 1 脚接 SPI 接口的 3.3V（P1 第 2 脚），2 脚接 SAI1 接口的 GND（P9 第 4 脚），滑动端接 SPI1 一列的 NSS（P1 第 12 脚）。在滑动端和同一个地之间接入[电压表](part:voltmeter)。程序通过 ADC1 的通道 4 读取 PA4 上的电压。
 
 保持 VREF+ 跳线接通。滑动端电压每达到参考电压的 20%、40%、60%、80% 中的一个门槛，就多亮一盏灯。调大滑动端位置（**Wiper position**）时，1 脚到滑动端的电阻增大，所以电压反而下降。
 
@@ -310,9 +313,9 @@ Core746I 核心板上装有微控制器和 8 MiB 外部 SDRAM。底板通过 P18
 
 <Example id="open746i-c-oled" title="检查 OLED 是否应答 I²C 地址">
 
-用 P7 第 1 脚的 3V3 和第 2 脚的 GND 给 [128 × 64 OLED 显示屏](part:oled-ssd1306-i2c)供电。SCL 接 P4 第 8 脚，SDA 接 P4 第 6 脚，对应 I2C1 的 PB8 和 PB9。显示模块上已有上拉电阻。
+用 QUADSPI 接口的 3.3V 和 GND（P3 第 1、2 脚）给 [128 × 64 OLED 显示屏](part:oled-ssd1306-i2c)供电。SCL 和 SDA 接 I2S 接口的 I2S2 一排（P5 第 8、6 脚），对应 I2C1 的 PB8 和 PB9。显示模块上已有上拉电阻。
 
-地址设为 `0x3C` 时，程序向屏幕写入八页数据，每页对应八行像素。屏上会出现八根条形柱，LED1 亮起。将模块的地址（**Address**）改成 `0x3D`，再重新启动程序。程序仍向 `0x3C` 发送数据，收不到应答就点亮 LED2。把地址恢复为 `0x3C` 后重新启动，即可再次画出条形图。
+地址设为 `0x3C` 时，程序向屏幕写入八页数据，每页对应八行像素。屏上会出现八根条形柱，LED1 亮起。将模块的地址（**Address**）改成 `0x3D`，再让仿真从 0 s 重新开始。程序仍向 `0x3C` 发送数据，收不到应答就点亮 LED2。把地址恢复为 `0x3C` 并重新开始仿真，即可再次画出条形图。
 
 </Example>
 

@@ -1,0 +1,30 @@
+import { readLayout, type BoardLayout } from "../layout"
+
+export default readLayout({
+  version: 1, models: ["usb-uart-ch340g"], main: "U1", width: 31.24, height: 17,
+  frame: { x: -15.88, y: -0.39, width: 45.72, height: 17.78 },
+  print: [],
+  parts: [
+    { ref: "VIO", kind: "Jumper", x: 29.84, y: 4.69, angle: 90, pattern: "Three posts", links: ["VIO", "VIO"], posts: ["5V", "VCC", "3V3"], postLabels: ["5V", "VCC", "3V3"], postLabelSize: 1.5 },
+    { ref: "UART", kind: "PinHeader", x: 29.84, y: 12.31, side: "Left", showName: false },
+    { ref: "USB", kind: "UsbConnector", x: -5.6, y: 8.5, bind: "USB" },
+    { ref: "U1", kind: "IcPackage", x: 16.1, y: 5.8, width: 9.9, height: 6, pins: 16, layout: "Two sides", print: { first: "CH340G" } },
+    { ref: "Y1", kind: "Crystal", x: 16.4, y: 13.2, width: 10.9, height: 4.65, form: "Metal", print: { first: "12.000" } },
+    { ref: "C1", kind: "ChipCapacitor", x: 23.6, y: 1.1, width: 1.6, height: 0.8 },
+    { ref: "C2", kind: "ChipCapacitor", x: 23.6, y: 2.95, width: 1.6, height: 0.8 },
+    { ref: "PWR", kind: "SmdLed", x: 23.6, y: 4.8, angle: 90, bind: "PWR", color: "red", length: 1.6 },
+    { ref: "R1", kind: "ChipResistor", x: 23.6, y: 6.65, width: 1.6, height: 0.8 },
+    { ref: "TXL", kind: "SmdLed", x: 23.6, y: 8.5, angle: 90, bind: "TXL", color: "green", length: 1.6 },
+    { ref: "R2", kind: "ChipResistor", x: 23.6, y: 10.35, width: 1.6, height: 0.8 },
+    { ref: "RXL", kind: "SmdLed", x: 23.6, y: 12.2, angle: 90, bind: "RXL", color: "green", length: 1.6 },
+    { ref: "R3", kind: "ChipResistor", x: 23.6, y: 14.05, width: 1.6, height: 0.8 },
+    { ref: "R4", kind: "ChipResistor", x: 23.6, y: 15.9, width: 1.6, height: 0.8 },
+    { ref: "D1", kind: "ChipDiode", x: 9.4, y: 8.4, angle: 90, width: 3.5, height: 1.5 },
+    { ref: "D2", kind: "ChipDiode", x: 6.9, y: 8.4, angle: 90, width: 3.5, height: 1.5 },
+    { ref: "C3", kind: "ChipCapacitor", x: 8.3, y: 13.2, width: 1.6, height: 0.8 },
+    { ref: "C4", kind: "ChipCapacitor", x: 8.3, y: 15, width: 1.6, height: 0.8 },
+    { ref: "C5", kind: "ChipCapacitor", x: 8, y: 2.4, width: 3.2, height: 1.6 },
+    { ref: "C6", kind: "ChipCapacitor", x: 8.3, y: 4.7, width: 1.6, height: 0.8 },
+  ],
+  soon: [],
+} satisfies BoardLayout)

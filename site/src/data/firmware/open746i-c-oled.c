@@ -48,7 +48,7 @@ int main(void)
     RCC->APB1ENR |= RCC_APB1ENR_I2C1EN;
     (void)RCC->APB1ENR;
 
-    // PB6 and PB7 drive LED1 and LED2. PB8 and PB9 use I2C1 on P4.
+    // PB6 and PB7 drive LED1 and LED2. PB8 and PB9 use I2C1 on P5.
     GPIOB->OTYPER |= (1u << 8) | (1u << 9);
     GPIOB->AFR[1] = (GPIOB->AFR[1] & ~0xffu) | 0x44u;
     GPIOB->MODER = (GPIOB->MODER & ~(0xffu << 12)) | (0xa5u << 12);

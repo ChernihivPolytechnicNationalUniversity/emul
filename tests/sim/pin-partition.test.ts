@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest"
 import { GRID, objectPins } from "@/schematic/geometry"
 import { wiresAsSegments } from "@/schematic/migrate-wires"
 import type { LegacySchematic, LegacyWire as Wire, PlacedObject, Point } from "@/schematic/types"
-import { canonical, duplicateRefs, geometricGroups, inventory, joiningContactsOfNcPads, legacyPinPartition, partitionDiff, pinPartition, polylineSegments, stableNames, type Partition, type RefPin, type RefSegment } from "../lib/pin-partition"
-import { fixturePath, PARTITIONS, partitionDocuments, readFixture } from "../lib/partition-documents"
+import { canonical, duplicateRefs, geometricGroups, inventory, legacyPinPartition, partitionDiff, pinPartition, polylineSegments, stableNames, type Partition, type RefPin, type RefSegment } from "../lib/pin-partition"
+import { circuitFrozen, fixturePath, PARTITIONS, partitionDocuments, readFixture } from "../lib/partition-documents"
 import { SCHEMATIC_CASES } from "../lib/schematic-cases"
 
 const documents = await partitionDocuments()
@@ -23,12 +23,12 @@ describe("the pin partition every later phase must keep: the groups of pins on o
   })
 
   it("every example and every .emul under tests/data has its partition frozen, and today's model still gives exactly that", () => {
-    for (const { name, doc } of documents) {
+    for (const { name, doc, stood } of documents) {
       const fixture = readFixture(name)
       expect.soft(fixture, `${name}: no fixture at ${fixturePath(name)} — run pnpm pin-partitions`).not.toBeNull()
       if (!fixture) continue
       expect.soft(inventory(doc.objects), `${name}: every part, so that a part gone missing cannot pass for one left unwired`).toEqual(fixture.objects)
-      expect.soft(pinPartition(doc), `${name}: partition from the stored wires and the contacts, exactly, with no register of exceptions (NC pads' contacts joined, design.md §1.2)`).toEqual(joiningContactsOfNcPads(fixture.nets, doc.objects))
+      expect.soft(pinPartition(doc), `${name}: partition from the stored wires and the contacts, exactly, with no register of exceptions (NC pads' contacts joined, design.md §1.2)`).toEqual(circuitFrozen(fixture, { doc, stood }))
     }
   })
 

@@ -2,7 +2,7 @@
 title: "PIC16F627-04"
 description: "Explore Timer0 on the PIC16F627-04 in εmul. Time a blink on RB3, then clock the same counter by hand and see it wrap from 255 to 0."
 part: pic16f627-04
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,7 +55,7 @@ Use a 5 V [supply rail](part:supply), connect VSS to [ground](part:ground) and p
 <Example id="pic16f627-04-overflow" title="How many overflows make one blink?">
 Connect RB3 to a red [LED](part:led) through 1 kΩ. The dot in `movlw .4` marks a decimal number. The program writes `0x87` to `OPTION_REG` for internal timing with a 256-fold prescaler. It toggles RB3 every four overflows, about **262 ms** apart. A full blink takes twice as long.
 
-Press **O** for *Scope*, then press **M** and click RB3. Click *Hold as channel*, select **100 ms/div** and *Trig*. Two rising edges sit about 5.24 divisions apart. Change `movlw .4` to `movlw .2` in the loop, compile and run again. The period drops from about **524 ms to 262 ms**.
+Press **O** for *Scope*, then press **M** and click RB3. Click the pin icon (*Hold as channel*), select **100 ms/div** and *Trig*. Two rising edges sit about 5.24 divisions apart. Change `movlw .4` to `movlw .2` in the loop, compile and run again. The period drops from about **524 ms to 262 ms**.
 </Example>
 
 <Example id="pic16f627-04-counter" title="Step through overflow by hand">

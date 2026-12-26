@@ -1,0 +1,6 @@
+{
+  "SENSOR": "GasSensor",
+  "DAT": "SmdLed",
+  "PWR": "SmdLed",
+  "J1": "PinHeader"
+}

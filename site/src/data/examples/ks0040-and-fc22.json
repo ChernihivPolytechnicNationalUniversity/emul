@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "dc-source",
+  "fc22-mq-2",
+  "ks0040",
+  "voltmeter"
+ ]
+}

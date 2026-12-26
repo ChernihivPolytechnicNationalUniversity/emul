@@ -1,0 +1,20 @@
+{
+  "SHEET": "Membrane",
+  "K11": "MembraneKey",
+  "K12": "MembraneKey",
+  "K13": "MembraneKey",
+  "K14": "MembraneKey",
+  "K21": "MembraneKey",
+  "K22": "MembraneKey",
+  "K23": "MembraneKey",
+  "K24": "MembraneKey",
+  "K31": "MembraneKey",
+  "K32": "MembraneKey",
+  "K33": "MembraneKey",
+  "K34": "MembraneKey",
+  "K41": "MembraneKey",
+  "K42": "MembraneKey",
+  "K43": "MembraneKey",
+  "K44": "MembraneKey",
+  "8-pin header": "PinHeader"
+}

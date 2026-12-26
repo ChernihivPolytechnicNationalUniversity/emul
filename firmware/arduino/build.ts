@@ -4,7 +4,7 @@
  * libraries: `pnpm firmware-arduino` (in the emul-arduino image, firmware/arduino/Dockerfile).
  * The ELFs land in firmware/arduino/build/, not in git: Keypad is GPL-3.0 and LiquidCrystal_I2C
  * carries no licence at all, so nothing here is redistributed, only fetched. Every source is
- * pinned (a commit or a release tag); the one web page is checked against its hash.
+ * pinned to a commit or a release tag, or is this repository's own.
  *
  * Sources and wiring: tests/sim/nano-popular.test.ts.
  */
@@ -18,7 +18,7 @@ const AE = "https://raw.githubusercontent.com/arduino/arduino-examples/50b66a3ce
 const DOCS = "https://raw.githubusercontent.com/arduino/docs-content/c220122bbfa28da3f61a7547d089524386d34a29/content"
 const GH = "https://raw.githubusercontent.com"
 
-type Source = { url: string; as: string; local?: boolean; extract?: "first-arduino-block" | "first-pre"; sha256?: string }
+type Source = { url: string; as: string; local?: boolean; extract?: "first-arduino-block" }
 type Sketch = { name: string; files: Source[] }
 
 const SKETCHES: Sketch[] = [
@@ -48,24 +48,11 @@ const SKETCHES: Sketch[] = [
   { name: "ds18b20-tester", files: [{ url: `${GH}/milesburton/Arduino-Temperature-Control-Library/v4.0.6/examples/Tester/Tester.ino`, as: "Tester.ino" }] },
   // The palette's own example (src/schematic/examples/nano-dimmer.ts), from this repository.
   { name: "dimmer", files: [{ url: "examples/dimmer/Dimmer.ino", as: "Dimmer.ino", local: true }] },
-  {
-    name: "rotary-encoder",
-    files: [{ url: "https://lastminuteengineers.com/rotary-encoder-arduino-tutorial/", as: "RotaryEncoder.ino", extract: "first-pre" }],
-  },
+  { name: "encoder", files: [{ url: "examples/encoder/Encoder.ino", as: "Encoder.ino", local: true }] },
 ]
 
 /** LiquidCrystal_I2C has no licence, so the image does not carry it: fetched for this build only. */
 const EXTRA_LIBRARIES = [{ repo: "johnrickman/LiquidCrystal_I2C", tag: "1.1.3", as: "LiquidCrystal_I2C" }]
-
-const decode = (s: string) =>
-  s
-    .replace(/<[^>]+>/g, "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&#8217;|&rsquo;/g, "'")
-    .replace(/&#8220;|&#8221;/g, '"')
-    .replace(/&amp;/g, "&")
 
 async function fetchSource(s: Source): Promise<string> {
   if (s.local) return readFileSync(path.join(import.meta.dirname, s.url), "utf8")
@@ -73,7 +60,6 @@ async function fetchSource(s: Source): Promise<string> {
   if (!res.ok) throw new Error(`${s.url}: ${res.status}`)
   const text = await res.text()
   if (s.extract === "first-arduino-block") return /```arduino\n([\s\S]*?)```/.exec(text)![1]
-  if (s.extract === "first-pre") return decode(/<pre[^>]*>([\s\S]*?)<\/pre>/.exec(text)![1])
   return text
 }
 

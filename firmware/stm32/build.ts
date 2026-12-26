@@ -51,6 +51,10 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-f746-vbus", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
   { name: "usb-cdc-nucleo", target: "stm32f429zi", usbd: ["CDC"] },
   { name: "usb-cdc-disco", target: "stm32f407vg", usbd: ["CDC"] },
+  { name: "l476-clocks", dir: "l476-hal", target: "stm32l476rg", defines: { CLOCKS: "1" } },
+  { name: "l476-button", dir: "l476-hal", target: "stm32l476rg", defines: { BUTTON: "1" } },
+  { name: "l476-analog", dir: "l476-hal", target: "stm32l476rg", defines: { ANALOG: "1" } },
+  { name: "l476-eeprom", dir: "l476-hal", target: "stm32l476rg", defines: { EEPROM: "1" } },
 ]
 const USBD_ROOT = process.env.USBD_ROOT ?? "/opt/st/usbd"
 const MIDDLEWARE = "Middlewares/ST/STM32_USB_Device_Library"

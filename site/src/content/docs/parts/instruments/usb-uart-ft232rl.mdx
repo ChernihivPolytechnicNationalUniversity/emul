@@ -2,7 +2,7 @@
 title: "FT232RL USB-UART adapter"
 description: "Measure how the FT232RL jumper changes VCC and idle TX in εmul, then send Ping to a serial terminal and wire up the reply."
 part: usb-uart-ft232rl
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -50,7 +50,7 @@ The green line marked `›` shows what you sent. To check delivery, read the **R
 <Example id="usb-uart-ft232rl-jumper" title="Which voltages change with the jumper?">
 Place two [voltmeters](part:voltmeter) to the left of the adapter. To put **+** on the right as shown, select each meter in turn and press **X**. Connect PV1’s **+** to TX, PV2’s **+** to VCC and both **−** terminals to GND.
 
-Click **Run** and leave TX idle. The two pictures show the same circuit before and after one click. In the top picture the black jumper joins the upper two dots beside the chip. Both meters read **4.999 V**. Click the jumper to join the lower two dots. Both readings fall to **3.300 V** because the regulator now supplies both the header’s VCC pin and the TX driver. The red PWR light stays on because USB still supplies 5 V.
+Click **Run** and leave TX idle. The black jumper cap to the left of the chip covers the upper two of three contacts, as shipped. Both meters read **4.999 V**, as in the picture. Click the cap to move it to the lower two contacts. Both readings fall to **3.300 V** because the regulator now supplies both the header’s VCC pin and the TX driver. The red power LED stays on because USB still supplies 5 V.
 </Example>
 
 <Example id="usb-uart-ft232rl-send" title="Follow Ping from TX to RX">

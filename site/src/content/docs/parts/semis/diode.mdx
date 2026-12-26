@@ -3,7 +3,7 @@ title: "Diode"
 description: "Diode in εmul: a Shockley junction with an adjustable forward voltage, a constant leakage, and ratings that short it when passed."
 part: diode
 notParts: [switch, capacitor]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -58,9 +58,9 @@ At the default 0.7 V the drop rises by $n V_T \ln 10 \approx 107\ \text{mV}$ for
 | 300 mA | 0.86 V |
 
 - **Reverse.** The reverse current is the constant $-I_S$, 2.9 nA at the default: it does not grow with the voltage and there is no breakdown knee. Reading the part at 9 V and at 99 V reverse gives the same 2.9 nA. This matters in series: with a part that leaks even less, such as an εmul [LED](part:led), whose leakage is about $10^{-20}$ A, the diode's 2.9 nA drops almost all of the reverse voltage across the LED, not across the diode. A blue LED behind a reversed 1N4148 was still broken by 9 V. Give such a diode a load that conducts, as a resistor does.
-- **Heating.** The heat follows the size of the current itself, not its square, smoothed with a 3 s time constant, so brief peaks count by their average. The part fails when that passes the *Max average forward current*. At 393 mA, 1.31 times the rating, εmul broke it after more than 3 s and before 5 s. At 596 mA, twice the rating, after more than 1.8 s and before 2.5 s. An overloaded part is flagged before it breaks.
-- **Surge.** A current above *Surge current* breaks the part at once, with a surge-current message. A 5 V source with its 0.5 Ω internal resistance, through a further 0.1 Ω, would push about 8 A and broke it.
-- **Reverse voltage.** A reverse voltage above *Max reverse voltage* breaks it at once; a forward voltage never counts. At 99 V the part held, at 120 V it broke.
+- **Heating.** The heat follows the size of the current itself, not its square, smoothed with a 3 s time constant, so brief peaks count by their average. The part fails when that passes the *Max average forward current*. At 393 mA, 1.31 times the rating, it breaks after about 4.3 s; at 596 mA, twice the rating, after about 2.1 s. An overloaded part is flagged before it breaks.
+- **Surge.** A current above *Surge current* breaks the part at once, with a surge-current message. A 5 V source with its 0.5 Ω internal resistance, through a further 0.1 Ω, pushes 6.7 A and breaks it.
+- **Reverse voltage.** A reverse voltage above *Max reverse voltage* breaks it at once; a forward voltage never counts. At 99 V the part holds, at 120 V it breaks.
 - **How it fails.** Always short: the part becomes 0.01 Ω between the pins and εmul draws it as burnt out.
 - **Not modelled.** The forward voltage does not change with temperature, there is no series resistance, no junction capacitance, no reverse recovery and no breakdown conduction. A diode in εmul switches off instantly.
 - **Readings.** Select the diode while the circuit runs to read its voltage, current and the share of its rating in use.
@@ -98,7 +98,7 @@ That is why a designer guesses 0.7 V for a diode before computing the resistor, 
 </Example>
 
 <Example id="diode-or-supplies" title="Two supplies share one load through diodes">
-A 9 V and a 5 V source each feed the same 1 kΩ load through a 1N4148, with a [voltmeter](part:voltmeter) across each diode and across the load. The load sits at 8.30 V: the higher source wins, minus the 0.69 V its diode drops at the 8.3 mA load current. Look at the lower diode: it reads −3.30 V, the 8.30 V at the load against the 5 V source. It is reversed and blocks, so the 5 V source supplies only about 0.3 µA, the leakage and the meter, and the 9 V source cannot push current back into it. Without the diodes the two sources would be wired together and fight. This is how a board takes power from either of two supplies, and it shows the cost of a diode too: the load gets 0.7 V less than the supply it follows. If the 9 V source is removed or fails, D2 takes over and the load drops to about 4.3 V.
+A 9 V and a 5 V source each feed the same 1 kΩ load through a 1N4148, with a [voltmeter](part:voltmeter) across each diode and across the load. The load sits at 8.30 V: the higher source wins, minus the 0.69 V its diode drops at the 8.3 mA load current. Look at the lower diode: it reads −3.30 V, the 8.30 V at the load against the 5 V source. It is reversed and blocks: the 5 V source supplies nothing, and only about 0.3 µA flows back into it, almost all of it through the meter. Without the diodes the two sources would be wired together and fight. This is how a board takes power from either of two supplies, and it shows the cost of a diode too: the load gets 0.7 V less than the supply it follows. If the 9 V source is removed or fails, D2 takes over and the load drops to about 4.3 V.
 
 $$
 V_{\text{load}} = 9\ \text{V} - 0.69\ \text{V} \approx 8.3\ \text{V}, \qquad V_{\text{D2}} = 5\ \text{V} - 8.3\ \text{V} = -3.3\ \text{V}
@@ -106,11 +106,11 @@ $$
 </Example>
 
 <Example id="diode-half-wave" title="A half-wave rectifier on the scope">
-A 6 V RMS, 50 Hz [AC source](part:ac-source) feeds a 1 kΩ load through a diode. The scope shows two traces against [ground](part:ground): the orange one at the source, the blue one at the load. Look at the positive half-cycles: the blue trace follows the orange one a little below it, and during the negative half-cycles blue stays flat at 0 V because the diode blocks. The source peak is the RMS value times the square root of two, and the load peak is lower by the diode's drop at that current:
+A 6 V RMS, 50 Hz [AC source](part:ac-source) feeds a 1 kΩ load through a diode. The scope shows two traces against [ground](part:ground), in the colours of the two marks on the circuit: orange at the source, blue at the load. Look at the positive half-cycles: the blue trace follows the orange one a little below it. During the negative half-cycles blue stays flat at 0 V, because the diode blocks. The source peak is the RMS value times the square root of two, and the load peak is lower by the diode's drop at that current:
 
 $$
 V_{\text{peak}} = 6\ \text{V} \cdot \sqrt{2} = 8.49\ \text{V}, \qquad 8.49\ \text{V} - 0.69\ \text{V} \approx 7.8\ \text{V}
 $$
 
-The scope readouts, 8.48 V and 7.79 V, match. The reversed diode holds up to 8.5 V, far below its 100 V rating. The load gets pulses of one polarity only, whose average is about $7.8\ \text{V}/\pi \approx 2.5$ V. Each period takes 20 ms, two divisions at 10 ms per division. The screenshot joins the circuit with εmul's scope panel.
+The run gives peaks of 8.48 V and 7.79 V. The reversed diode holds up to 8.5 V, far below its 100 V rating. The load gets pulses of one polarity only. Their average is 2.4 V, a little less than the $7.8\ \text{V}/\pi \approx 2.5\ \text{V}$ of perfect half sines, because the diode starts to conduct only once the source has passed its drop. Each period takes 20 ms, four divisions at 5 ms per division.
 </Example>

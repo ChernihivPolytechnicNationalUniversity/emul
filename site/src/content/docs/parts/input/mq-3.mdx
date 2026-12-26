@@ -1,0 +1,79 @@
+---
+title: "MQ-3 gas sensor"
+description: "MQ-3 in εmul: an alcohol vapour sensor with a 5 V heater, the load resistor, its weak answer to other gases and ppm on an LCD."
+part: mq-3
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-3" />
+
+The MQ-3 senses alcohol vapour in the air. The datasheet gives a range of 25 to 500 ppm; one ppm is one part in a million parts of air. Its element is tin dioxide, kept hot by a small heater. Alcohol makes the hot element conduct better, and a simple circuit turns that into a voltage. One 5 V supply is enough for everything, which makes the MQ-3 a good first gas sensor.
+
+## Pinout
+
+<Pinout id="mq-3" notes={{
+  A1: "One end of the sensing element. To the 5 V supply; the limit of the loop is 24 V.",
+  H1: "Heater, one end. 5 V, all the time.",
+  A2: "Joined to A1 inside.",
+  B2: "Joined to B1 inside.",
+  H2: "Heater, the other end. To ground.",
+  B1: "The other end of the sensing element. Load resistor to ground; this is the output.",
+}} />
+
+## How it works
+
+### Two circuits in one case
+
+The heater, between H1 and H2, only makes heat. The sensing element, between A and B, is a resistance $R_S$ that depends on the gas. They do not touch inside, but in most circuits both run on the same 5 V. A load [resistor](part:resistor) $R_L$ from B1 to [ground](part:ground) makes the element into a voltage divider:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+### Reading the chart
+
+The datasheet gives the ratio $R_S / R_0$ for each gas, where $R_0$ is the resistance in clean air. For alcohol the ratio falls quickly, for the other gases on the chart it hardly moves.
+
+| Gas, 100 ppm | Rs / R0 | Output, 4.7 kΩ at 5 V |
+| --- | --- | --- |
+| clean air | 1 | 0.60 V |
+| Carbon monoxide | 0.9 | 0.66 V |
+| Hydrogen | 0.8 | 0.73 V |
+| Alcohol | 0.087 | 3.06 V |
+
+This is called selectivity: the sensor reacts strongly to one gas and weakly to others. Selectivity is never perfect. A strong enough dose of another gas looks like a little alcohol.
+
+## In the simulator
+
+- **Settings.** *Gas*: alcohol, carbon monoxide or hydrogen. *Concentration*: 0 to 500 ppm, in steps of 2.5 on the slider, or typed.
+- **Element.** 34.2 kΩ in clean air, read off the datasheet's output chart for a 4.7 kΩ load. The ratio comes from the sensitivity chart, with straight lines between its points on logarithmic axes.
+- **Heater.** 29 Ω, 172 mA at 5 V, 0.86 W. A USB port or a small regulator feels such a load.
+- **Time.** The element warms with a time constant of 5 s and has up to 100 times the resistance when cold; both are estimates. The answer to gas has time constants of 1 s for rising and 2.5 s for falling.
+- **Damage.** The heater burns out at 1.35 W, about 6.3 V. More than 24 V across the element breaks it.
+- **Not modelled.** Air temperature and humidity, mixtures of gases, ageing and the 48 hours of preheating from the datasheet.
+
+The number is a rough concentration in the air near the sensor. It is not blood alcohol, and no circuit on this page can tell whether a person may drive. εmul draws the MQ-3 in its red plastic case. The [MQ-3B](part:mq-3b) has the same electrical values.
+
+## Examples
+
+<Example id="mq-3-first-reading" title="The first reading: 100 ppm of alcohol">
+One [DC source](part:dc-source), G1, gives 5 V to the heater (H1) and to the element (A1). H2 goes to ground. The current through the element leaves at B1 and flows through R1, 4.7 kΩ. The [voltmeter](part:voltmeter) shows the voltage on R1: 3.062 V. Press Run and watch it: at first the element is cold and the meter shows almost nothing, then the voltage climbs and comes to rest. Always wait for that before you trust a number. Now open the inspector and set the concentration to 0. The output sinks to 0.60 V. This is your zero, the voltage of clean air.
+</Example>
+
+<Example id="mq-3-other-gas" title="The same circuit with hydrogen">
+The wires are the same and the concentration is still 100 ppm. Only the *Gas* field has changed, from alcohol to hydrogen, and the meter shows 0.733 V instead of 3.062 V. That is close to the 0.60 V of clean air. The sensor does see hydrogen, but weakly. Raise the hydrogen to 500 ppm, the top of the scale: 0.84 V. A program that knows only the alcohol line would take this for about 10 ppm of alcohol. So a small reading can mean a little alcohol or a lot of something else, while 3 V can hardly come from the other two gases.
+</Example>
+
+<Example id="mq-3-lcd-ppm" title="Alcohol in ppm on a screen">
+The divider stays, and an [Arduino Nano](part:arduino-nano) takes the place of the voltmeter. Its input A0 is wired to B1, the load R1 now hangs on B2, which is the same point inside the sensor. An [LCD](part:lcd-1602-i2c) shows the result for 150 ppm of alcohol: 3.48 V and 150 ppm. The ADC gives a number from 0 to 1023. The program finds the element's resistance from it:
+
+$$
+R_S = R_L \cdot \left( \frac{1023}{\text{ADC}} - 1 \right)
+$$
+
+Then it divides by 34.2 kΩ and follows the alcohol line between the chart points for 100 and 200 ppm. Set the gas to 0 ppm: the screen says "&lt;25 ppm", because the datasheet promises nothing below 25. Then choose hydrogen and see how the program is fooled.
+</Example>

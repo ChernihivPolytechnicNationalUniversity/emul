@@ -1,8 +1,8 @@
 ---
 title: "LCD 1602 (HD44780)"
-description: "LCD 1602 (HD44780) in εmul: the 16-pin parallel character module, its 4- and 8-bit bus, the contrast voltage on V0, the font and the timing the model checks."
+description: "LCD 1602 (HD44780) in εmul: the 16-pin parallel character module, its 4- and 8-bit bus, the contrast voltage on VO, the font and the timing the model checks."
 part: lcd-1602
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -11,17 +11,17 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="lcd-1602" />
 
-The LCD 1602 is a 16 × 2 character display with an HD44780-compatible controller on its back and a 16-pin header. A microcontroller writes instructions and character codes over a parallel bus, and the controller keeps the text on the glass by itself. In εmul the controller, the glass and the backlight are all modelled: the text appears only if the program talks to the bus correctly and V0 sets a usable contrast.
+The LCD 1602 is a 16 × 2 character display with an HD44780-compatible controller on its back and a 16-pin header. A microcontroller writes instructions and character codes over a parallel bus, and the controller keeps the text on the glass by itself. In εmul the controller, the glass and the backlight are all modelled: the text appears only if the program talks to the bus correctly and VO sets a usable contrast.
 
 ## Pinout
 
 <Pinout id="lcd-1602" notes={{
   VSS: "Ground for the logic and the glass drive.",
   VDD: "+5 V supply (4.7–5.3 V). On 3.3 V the controller runs but the glass stays blank.",
-  V0: "Contrast. The glass is driven with $V_{\\text{LCD}} = V_{\\text{DD}} - V_0$: 0.8 V on V0 gives 4.2 V from 5 V.",
+  VO: "Contrast. The glass is driven with $V_{\\text{LCD}} = V_{\\text{DD}} - V_0$: 0.8 V on VO gives 4.2 V from 5 V.",
   RS: "Register select: 0 sends an instruction, 1 sends a character or reads data.",
-  "R/W": "0 writes to the module, 1 reads from it. Tie it or drive it low and the module only listens.",
-  E: "Enable. The module takes RS, R/W and the data when E falls from high to low.",
+  RW: "0 writes to the module, 1 reads from it. Tie it or drive it low and the module only listens.",
+  E: "Enable. The module takes RS, RW and the data when E falls from high to low.",
   D0: "Data bit 0. Only in 8-bit mode; in 4-bit mode it may stay open.",
   D1: "Data bit 1. Only in 8-bit mode.",
   D2: "Data bit 2. Only in 8-bit mode.",
@@ -50,17 +50,18 @@ $$
 V_{\text{off}} = \frac{V_{\text{LCD}}}{a}\sqrt{\frac{(a-2)^2 + N - 1}{N}} = 0.245\,V_{\text{LCD}}
 $$
 
-$V_{\text{LCD}} = V_{\text{DD}} - V_0$ has to be large enough to darken the lit dots and small enough to leave the unlit ones clear. That is what the contrast [potentiometer](part:potentiometer) on V0 adjusts. The backlight is an [LED](part:led) behind the glass; common modules put a [resistor](part:resistor) in series with it.
+$V_{\text{LCD}} = V_{\text{DD}} - V_0$ has to be large enough to darken the lit dots and small enough to leave the unlit ones clear. That is what the contrast [potentiometer](part:potentiometer) on VO adjusts. The backlight is an [LED](part:led) behind the glass; common modules put a [resistor](part:resistor) in series with it.
 
 ## In the simulator
 
 εmul models the controller after the Hitachi HD44780U sheet and the glass after the Vishay LCD-016M002B module:
 
-- **Instructions and data.** The whole instruction set with its execution times at 270 kHz, 8- and 4-bit buses, CGRAM, the busy flag and reads of the address counter and data. A byte or nibble sent while the controller is busy is ignored, and the display shows a warning.
+- **Instructions and data.** The whole instruction set with its execution times at 270 kHz, 8- and 4-bit buses, CGRAM, the busy flag and reads of the address counter and data. A byte or nibble sent while the controller is busy is ignored.
 - **Font.** ROM code A00, 5 × 8. Codes 0x00–0x0F show the eight CGRAM patterns.
-- **Bus timing.** Each E pulse is checked against the sheet's minimums for the supply in use (at 4.5–5.5 V: E high 230 ns, cycle 500 ns, RS set up 40 ns before E rises, data 80 ns before it falls). A violation shows as a warning; the byte is still taken.
-- **Inputs.** RS, R/W and D0–D7 have the controller's pull-ups, 125 µA at 5 V, modelled as 40 kΩ to VDD; E has none. At 4.5–5.5 V an input reads high above 2.2 V and low below 0.6 V, so 3.3 V outputs drive it. The module drives D0–D7 only while R/W is high.
-- **Power.** The module draws a fixed 1.2 mA and breaks above 7 V. The controller starts at 2.7 V and resets itself: 8-bit, one line, display off, busy for 10 ms after VDD reaches 4.5 V. If VDD rose faster than 0.1 ms or slower than 10 ms, a warning says to initialise by instruction.
+- **Bus timing.** Each E pulse is checked against the sheet's minimums for the supply in use (at 4.5–5.5 V: E high 230 ns, cycle 500 ns, RS set up 40 ns before E rises, data 80 ns before it falls). The byte is taken even when a time is too short.
+- **Inputs.** RS, RW and D0–D7 have the controller's pull-ups, 125 µA at 5 V, modelled as 40 kΩ to VDD; E has none. At 4.5–5.5 V an input reads high above 2.2 V and low below 0.6 V, so 3.3 V outputs drive it. The module drives D0–D7 only while RW is high.
+- **Power.** The module draws a fixed 1.2 mA and breaks above 7 V. The controller starts at 2.7 V and resets itself: 8-bit, one line, display off, busy for 10 ms after VDD reaches 4.5 V.
+- **Notes stay hidden.** The model keeps a note about a byte lost while busy, a bus time that is too short and a supply that rose too fast or too slowly for the reset, but this version of εmul shows these notes nowhere. A program that breaks the timing gets no message.
 - **Glass.** Each dot's darkness follows the formulas above. The clear edge is $V_{\text{off}}$ at the top of Vishay's $V_{\text{LCD}}$ window, the full-dark edge is $V_{\text{on}}$ at its bottom. One-line mode on this two-line glass blacks out the unlit dots of the first row, and a 3.3 V supply leaves the glass blank.
 - **Inspector.** *Glass* is blue (negative, readable only with the backlight) or yellow-green (positive). *Ambient temperature* from 0 to 50 °C moves the contrast window.
 - **Backlight.** A 100 Ω resistor in series with an LED of 4.2 V at 20 mA (Vishay). From 5 V it draws about 8.4 mA.
@@ -80,23 +81,23 @@ Where they disagree, or the model leaves something out:
 - **Backlight resistor.** No datasheet gives the 100 Ω. It comes from a forum note (forum.arduino.cc) that almost all common modules carry one. The Vishay module has no resistor and specifies 20 mA for its backlight; from 5 V the model gets less than half of that.
 - **Clear display time.** Hitachi's table does not give it; εmul takes 1.52 ms from the Sitronix ST7066U, the KS0066-type controller these modules carry.
 - **Oscillator.** A real controller runs anywhere from 190 to 350 kHz, so its instructions can take longer than the times above. εmul runs at exactly 270 kHz, so a program with no margin works in the simulator and can fail on a real module.
-- **Power-on reset.** The sheet promises the internal reset only for a supply that rises in 0.1–10 ms. εmul resets the controller anyway and only warns.
+- **Power-on reset.** The sheet promises the internal reset only for a supply that rises in 0.1–10 ms. εmul resets the controller at any rise time, so a program that skips the initialisation by instruction can work here and fail on a real module.
 - **Not modelled:** ROM code A02, the 5 × 10 font's lower rows, a supply current that varies, the address hold time and E's rise and fall times, the power-off time, and temperatures outside 0–50 °C.
 
 ## Examples
 
 <Example id="lcd-1602-four-bit-bus" title="Seven wires and a 4-bit bus">
-A [WeAct Black Pill](part:weact-blackpill-f411) drives the module with seven signal wires from the lower header: RS, R/W and E from B12, B13 and B14, D4–D7 from B15, A8, A9 and A10. The program holds R/W low, so the module only listens. D0–D3 stay open: the controller's pull-ups hold them high and 4-bit mode ignores them. The board runs at 3.3 V, and the pull-ups pull its pins towards 5 V, so all seven are 5 V tolerant ones (on this board only A0 and B5 are not). A wire from the board's G pin goes to VSS, so the board and the module share one ground. VDD and A take power from the board's 5V pin, which is USB's 5 V after the board's Schottky [diode](part:diode): 4.81 V in the model. K goes to [ground](part:ground). The 10 kΩ potentiometer at 16 % puts V0 at 0.77 V, so the glass gets $4.81 - 0.77 = 4.04$ V, inside the 3.8–4.6 V window. From 4.81 V the backlight draws 6.6 mA, not the 8.4 mA it would take from a full 5 V. The program initialises by instruction, then sends each byte as two nibbles, high first, with an E pulse for each. Look at the screen: `emul eats nibble` and `two per byte :-P` are exactly 16 characters each and fill their rows. The second row does not start at address 16 but at 0x40, so the program jumps there with Set DDRAM address, $0x80 + 0x40 = 0xC0$. A 17th character on the first row would go to address 0x10, which the glass does not show.
+A [WeAct Black Pill](part:weact-blackpill-f411) drives the module with seven signal wires from the lower header: RS, RW and E from B12, B13 and B14, D4–D7 from B15, A8, A9 and A10. The program holds RW low, so the module only listens. D0–D3 stay open: the controller's pull-ups hold them high and 4-bit mode ignores them. The board runs at 3.3 V, and the pull-ups pull its pins towards 5 V, so all seven are 5 V tolerant ones (of the chip's pins on the headers, A0 and B5 are not). VSS and K go to the board's two G pins, so the board and the module share one [ground](part:ground). VDD and A take power from its two 5V pins, which carry USB's 5 V after the board's Schottky [diode](part:diode): 4.82 V in the model. The 10 kΩ potentiometer at 16 % puts VO at 0.77 V, so the glass gets $4.82 - 0.77 = 4.05$ V, inside the 3.8–4.6 V window. From 4.82 V the backlight draws 6.7 mA, not the 8.4 mA it would take from a full 5 V. The program initialises by instruction, then sends each byte as two nibbles, high first, with an E pulse for each. Look at the screen: `emul eats nibble` and `two per byte :-P` are exactly 16 characters each and fill their rows. The second row does not start at address 16 but at 0x40, so the program jumps there with Set DDRAM address, $0x80 + 0x40 = 0xC0$. A 17th character on the first row would go to address 0x10, which the glass does not show.
 </Example>
 
-<Example id="lcd-1602-contrast" title="Contrast is a voltage on V0">
-The same circuit, with the potentiometer's wiper moved to 1 %, almost to its ground end. V0 is now 0.05 V, so the glass gets 4.76 V, above the 4.6 V top of the window. At 5 % it would get 4.57 V and stay clean: the board's 5V pin gives only 4.81 V, so the window starts close to the ground end. Look at the screen: the text, `emul sees ghosts` and `V0 up please o_O`, is still bright, but every cell now shows a pale box, even the spaces between the words. The unlit dots get more RMS voltage than the threshold, so they turn half dark:
+<Example id="lcd-1602-contrast" title="Contrast is a voltage on VO">
+The same circuit, with the potentiometer's wiper moved to 1 %, almost to its ground end. VO is now 0.05 V, so the glass gets 4.77 V, above the 4.6 V top of the window. At 5 % it would get 4.58 V and stay clean: the board's 5V pin gives only 4.82 V, so the window starts close to the ground end. Look at the screen: the text, `emul sees ghosts` and `VO up please o_O`, is still bright, but every cell now shows a pale box, even the spaces between the words. The unlit dots get more RMS voltage than the threshold, so they turn half dark:
 
 $$
-V_{\text{off}} = 0.245 \cdot 4.76\ \text{V} = 1.17\ \text{V} > 0.245 \cdot 4.6\ \text{V} = 1.13\ \text{V}
+V_{\text{off}} = 0.245 \cdot 4.77\ \text{V} = 1.17\ \text{V} > 0.245 \cdot 4.6\ \text{V} = 1.13\ \text{V}
 $$
 
-At 25 °C and 4.81 V the text is clean for V0 from 0.21 to 1.01 V, a wiper at about 4–21 %. Turn it the other way and the text fades, then vanishes above about 1.24 V. The window moves with temperature: set *Ambient temperature* to 0 °C and these same 4.76 V give a clean screen again.
+At 25 °C and 4.82 V the text is clean for VO from 0.22 to 1.02 V, a wiper at about 5–21 %. Turn it further from ground and the text fades, then vanishes above about 1.25 V. The window moves with temperature: set *Ambient temperature* to 0 °C and these same 4.77 V give a clean screen again.
 </Example>
 
 <Example id="lcd-1602-custom-glyph" title="What the font can draw, and a glyph of your own">

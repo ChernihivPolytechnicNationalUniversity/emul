@@ -1,0 +1,82 @@
+---
+title: "MQ303B gas sensor"
+description: "MQ303B in εmul: a small three-pin alcohol sensor with a 0.9 V heater, the load on the supply side, and an output that falls when gas comes."
+part: mq303b
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq303b" />
+
+The MQ303B is an alcohol sensor in a metal case only 9.4 mm wide, made for portable detectors. The range is 20 to 500 ppm. It differs from the larger MQ sensors in two ways that you must know before you connect it: the heater wants 0.9 V and not 5 V, and there are three pins instead of six, so the heater and the sensing element share one of them.
+
+## Pinout
+
+<Pinout id="mq303b" notes={{
+  H1: "Pin 1. Heater, and also one end of the sensing resistance. In these circuits it is ground.",
+  S: "Pin 2. The other end of the sensing resistance. To the loop supply through the load resistor.",
+  H2: "Pin 3. Heater, the other end: 0.9 V. Never 5 V, the heater burns out.",
+}} />
+
+## How it works
+
+### Three pins, two circuits
+
+Between H1 and H2 is the heater. Between S and H1 is the sensing resistance $R_S$, which falls when alcohol comes. H1 belongs to both circuits. If H1 is [ground](part:ground), the two supplies do not disturb each other: 0.9 V for the heater, 3 V for the loop.
+
+### The load is on top
+
+In the circuit of the datasheet the load [resistor](part:resistor) $R_L$ stands between the loop supply $V_C$ and S, not between the sensor and ground. The voltage on the load is still the familiar
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+But a microcontroller measures from ground, and there it finds the rest, $V_S = V_C - V_{RL}$. So with more gas $V_{RL}$ rises and the voltage at pin S falls.
+
+| Alcohol | Rs | On the load | At pin S |
+| --- | --- | --- | --- |
+| clean air | 33.2 kΩ | 0.37 V | 2.63 V |
+| 50 ppm | 5.48 kΩ | 1.39 V | 1.61 V |
+| 125 ppm | 2.35 kΩ | 2.00 V | 1.00 V |
+| 500 ppm | 747 Ω | 2.59 V | 0.41 V |
+
+The table is for a 3 V loop and 4.7 kΩ.
+
+### A heater of a few ohms
+
+The datasheet gives 4 Ω for a cold heater and at most 140 mW. At 0.9 V a resistance of 4 Ω would take 200 mW, so the hot heater must have a higher resistance. This is normal for a metal wire.
+
+## In the simulator
+
+- **Settings.** *Gas*: alcohol, carbon monoxide or hydrogen. *Concentration*: 0 to 500 ppm.
+- **Heater.** 5.8 Ω, the value that meets 140 mW at 0.9 V. It does not change with temperature in the model. The current is 155 mA. The warm-up time constant is 1 s, an estimate: the small element is much faster than a big one.
+- **Boost at the start.** The datasheet asks for 2 V on the heater for 5 to 10 s before measuring, so that the sensor settles sooner. You can do this in εmul: the state in the inspector is *Start boost*, and the element heats up sooner. Then go back to 0.9 V. A real sensor suffers if the boost lasts too long; the one in εmul does not. At about 2.3 V the heater burns out.
+- **Response.** Time constants of 1 s when gas arrives and 2.5 s when it leaves.
+- **Loop.** More than 6 V across the sensing resistance breaks it.
+- **Not modelled.** Temperature, humidity, mixtures, ageing and the 48 hours of preheating. The 33.2 kΩ of clean air is a typical value.
+
+The reading is a rough concentration in the air and says nothing about blood alcohol. The [MQ316](part:mq316) has the same case and the same pins, but another chart.
+
+## Examples
+
+<Example id="mq303b-first-reading" title="The first reading: 125 ppm of alcohol">
+Follow the two circuits. G2, a [DC source](part:dc-source) of 0.9 V, heats the sensor through H2 and H1. G1, 3 V, sends a small current through R1, 4.7 kΩ, into S and out at H1. Both sources meet at the ground wire. The [voltmeter](part:voltmeter) stands across R1, as in the datasheet, and reads 1.999 V at 125 ppm of alcohol. The datasheet expects 1.0 to 2.5 V. Now find the voltage at pin S without moving the meter: 3 V minus 2 V is 1 V. Press Run again and note how soon the reading is steady: this small element warms up in a few seconds.
+</Example>
+
+<Example id="mq303b-clean-air" title="The same circuit in clean air: the zero point">
+One change: the concentration is 0. The meter falls from 2 V to 0.372 V. The datasheet calls this voltage the zero point and allows 0.01 to 0.45 V for it. It is not zero, because the element conducts a little even without alcohol. The allowed range is wide, so two sensors of the same type can have different zero points. For a real device you measure this voltage in clean air first and compare later readings with it. Now raise the concentration in small steps, 20, 40, 60 ppm, and watch how the first steps move the meter most.
+</Example>
+
+<Example id="mq303b-lcd-ppm" title="A Nano reads an output that falls">
+An [Arduino Nano](part:arduino-nano) replaces the voltmeter, and an [LCD](part:lcd-1602-i2c) shows the result. The loop now runs on the Nano's own 5 V, below the limit of 6 V; the heater keeps its separate 0.9 V. A0 is wired to pin S, so it measures the sensor's side of the divider: 2.69 V at 50 ppm. Raise the gas to 100 ppm and the voltage goes down, to 1.90 V, while the ppm go up. A program written for a six-pin sensor would show this the wrong way round. Here the program uses
+
+$$
+R_S = R_L \cdot \frac{\text{ADC}}{1023 - \text{ADC}}
+$$
+
+and then the alcohol line of the chart. The common mistake with this sensor is to feed the heater from the 5 V as well: it burns out at once.
+</Example>

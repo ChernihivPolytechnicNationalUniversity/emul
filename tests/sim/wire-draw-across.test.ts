@@ -125,7 +125,7 @@ describe("drawing through connection points connects them", () => {
     expect.soft(junctionsOf(viewOf(after)), "the pin keeps its dot after continuation").toEqual([at(0, 4)])
   })
 
-  it.each(["pin", "end", "half-cell end", "diagonal end", "half-cell diagonal end", "bend", "T"] as const)("completion connects through %s on its route and lays exactly that preview", (kind) => {
+  it.each(["pin", "end", "half-cell end", "diagonal end", "half-cell diagonal end", "bend", "T"] as const)("completion goes round %s on its way, joins nothing and lays exactly that preview", (kind) => {
     const objects = [resistor("R1", 0, 0), resistor("R2", 10, 4), resistor("R9", 6, -2, 90)]
     const base = docOf(objects)
     const start = at(4, 1)
@@ -146,10 +146,10 @@ describe("drawing through connection points connects them", () => {
       : docOf(objects, wires)
     const { after, preview } = lay(doc, start, target)
     expect.soft(preview.routed, "completion still handles the obstructed plain L").toBe(true)
-    expect.soft(preview.points, "a connection point on the route does not force a detour").toEqual(baseline.points)
-    expect.soft(junctionsOf(viewOf(after)), "the completion joins the passed contact").toEqual([contact])
-    if (kind === "pin") expect.soft(pinPartition(viewOf(after)), "the routed wire also connects R3").toEqual([["R1:2", "R2:1", "R3:1"]])
-    else expect.soft(viewOf(after).nets.length, "the routed wire and stub merge").toBe(1)
+    expect.soft(preview.points, "a route of its own, off the contact").not.toEqual(baseline.points)
+    expect.soft(junctionsOf(viewOf(after)), "no dot but the ones there before").toEqual(junctionsOf(viewOf(doc)))
+    expect.soft(pinPartition(viewOf(after)), "only the two pins asked for are joined").toEqual([["R1:2", "R2:1"]])
+    if (kind !== "pin") expect.soft(viewOf(after).nets.length, "the stub keeps its own net").toBe(2)
   })
 
   it("keeps wire interiors crossing without a connection or a dot", () => {

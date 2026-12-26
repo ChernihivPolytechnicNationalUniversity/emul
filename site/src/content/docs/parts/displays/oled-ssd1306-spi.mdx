@@ -3,7 +3,7 @@ title: "OLED 0.96\" SPI (SSD1306)"
 description: "The seven-pin 128×64 SSD1306 OLED on 4-wire SPI in εmul: chip select, data/command and reset lines, a write-only bus up to 10 MHz, and what the model checks."
 part: oled-ssd1306-spi
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -47,7 +47,7 @@ What the model does at the edges of the interface:
 - **Clock.** The model compares every clock period with the 100 ns of Table 13-4. A faster clock is noted, and the byte is still taken.
 - **Notes stay hidden.** The model keeps a note about a short reset pulse, a loose RES pin or a fast clock, but this version of εmul does not show these notes: neither the inspector nor the problems list has them. A clock above 10 MHz therefore works on screen without a word.
 - **Dark screen.** Until the firmware sends 8Dh 14h and AFh, the panel shows nothing.
-- **Colour.** The inspector offers a white, a blue and a two-colour panel; on the two-colour one the top 16 rows are yellow.
+- **Colour.** *Colour* in the inspector offers *White*, *Blue* and *Yellow top band, blue*; on the last one the top 16 rows are yellow.
 
 The model also draws the supply current. With the display on and the charge pump running, it is the controller's own current plus the panel's: $N$ lit pixels, each getting a segment current set by the contrast $C$ for one row in 64, raised by the charge pump from 3.3 V to 7.5 V:
 
@@ -72,7 +72,7 @@ With the display off the controller draws 20 µA.
 ## Examples
 
 <Example id="oled-ssd1306-spi-hello" title="Text over four wires and a reset">
-A [WeAct Black Pill F411](part:weact-blackpill-f411) drives the module from SPI1. The upper header gives the signals: A5 (PA5, the SPI1 clock) to D0, A7 (PA7, SPI1 data out) to D1, B0 to RES, B1 to DC and B10 to CS. The lower header gives the power: its G pin to GND and its 3V3 pin to VCC, two short wires, just as on a breadboard. A6 between the two SPI pins stays free: it is the SPI1 data input, and the display never answers. The firmware holds RES low for a millisecond, sends 26 command bytes with DC low (charge pump on, display on), then the 1024 bytes of the picture with DC high. Look at the screen: four lines of text on pages 0, 2, 4 and 7, each one page of 8 pixels tall. A character is 5 pixels wide plus a 1-pixel gap, so 21 fit in a row, and the bottom line fills it exactly. The display knows nothing about letters: the font is a table in the firmware, and the ε of εmul is a glyph drawn by hand into that table.
+A [WeAct Black Pill F411](part:weact-blackpill-f411) drives the module from SPI1. The upper header gives the signals: A5 (PA5, the SPI1 clock) to D0, A7 (PA7, SPI1 data out) to D1, B0 to RES, B1 to DC and B10 to CS. The lower header gives the power: its G pin to GND and its 3V3 pin to VCC. A6 between the two SPI pins stays free: it is the SPI1 data input, and the display never answers. The firmware holds RES low for a millisecond, sends 26 command bytes with DC low (charge pump on, display on), then the 1024 bytes of the picture with DC high. Look at the screen: four lines of text on pages 0, 2, 4 and 7, each one page of 8 pixels tall. A character is 5 pixels wide plus a 1-pixel gap, so 21 fit in a row, and the bottom line fills it exactly. The display knows nothing about letters: the font is a table in the firmware, and the ε of εmul is a glyph drawn by hand into that table.
 
 $$
 \left\lfloor \frac{128}{6} \right\rfloor = 21 \text{ characters}, \qquad \frac{64}{8} = 8 \text{ lines}
@@ -80,11 +80,11 @@ $$
 </Example>
 
 <Example id="oled-ssd1306-spi-no-clear" title="Skip the clear and the RAM shows through">
-Same wiring and the same start-up, with one change in the firmware: the write window covers pages 0 and 1 only, and just 256 bytes are sent. The two lines of text appear at the top, and the six pages below show whatever the RAM held at power-up. The datasheet promises no content there, and εmul fills it with a pseudo-random pattern, so you see confetti instead of a black screen. The reset pulse does not help either: it restores the registers, not the RAM. A program should therefore clear all 1024 bytes right after the init. The noise also costs power: the model draws current for each lit pixel, and this run takes 10.3 mA against 2.58 mA for the first example.
+Same wiring and the same start-up, with one change in the firmware: the write window covers pages 0 and 1 only, and just 256 bytes are sent. The two lines of text appear at the top, and the six pages below show whatever the RAM held at power-up. The datasheet promises no content there, and εmul fills it with a pseudo-random pattern, so you see confetti instead of a black screen. The reset pulse does not help either: it restores the registers, not the RAM. A program should therefore clear all 1024 bytes right after the init. The noise also costs power: the model draws current for each lit pixel, and this run takes 10.8 mA against 2.54 mA for the first example.
 </Example>
 
 <Example id="oled-ssd1306-spi-speed" title="A whole frame in 1.4 ms">
-The same circuit now sends the full frame over and over, counts the frames in each 100 ms and prints the result. The firmware's clock setup runs the core at 100 MHz from the board's 25 MHz [crystal](part:crystal) and leaves the APB2 bus, where SPI1 sits, undivided; SPI1 divides it by 16. A frame is 6 command bytes for the window plus 1024 bytes of pixels: 1030 bytes, or 8240 bits. The clock alone needs 1.32 ms for them. The screen reads 702 frames a second, about 1.42 ms each, shown as 1.4 ms: the remaining 0.1 ms is the time between bytes and the switching of CS and DC. The I²C board runs at 400 kHz at most, so the 8192 pixel bits alone take 20.5 ms there, which leaves fewer than 49 frames a second. A divider of 8 would give 12.5 MHz, an 80 ns period, below the 100 ns of the datasheet. In εmul that firmware still draws a clean picture, now 1400 frames a second, and nothing warns you.
+The same circuit now sends the full frame over and over, counts the frames in each 100 ms and prints the result. The firmware's clock setup runs the core at 100 MHz from the board's 25 MHz [crystal](part:crystal) and leaves the APB2 bus, where SPI1 sits, undivided; SPI1 divides it by 16. A frame is 6 command bytes for the window plus 1024 bytes of pixels: 1030 bytes, or 8240 bits. The clock alone needs 1.32 ms for them. The screen reads 720 frames a second, about 1.39 ms each, shown as 1.4 ms: the remaining 0.07 ms goes to the program around the bytes and the switching of CS and DC. The I²C board runs at 400 kHz at most, so the 8192 pixel bits alone take 20.5 ms there, which leaves fewer than 49 frames a second. A divider of 8 would give 12.5 MHz, an 80 ns period, below the 100 ns of the datasheet. In εmul that firmware still draws a clean picture, now 1410 frames a second, and nothing warns you.
 
 $$
 f_{\text{SCK}} = \frac{100\ \text{MHz}}{16} = 6.25\ \text{MHz}, \qquad t = \frac{1030 \cdot 8\ \text{bit}}{6.25\ \text{MHz}} \approx 1.32\ \text{ms}

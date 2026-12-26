@@ -2,7 +2,7 @@
 title: "Power rail"
 description: "Power rail in εmul: a voltage source to ground behind one pin, set by its Voltage field, with a small output resistance and a current limit that trips it."
 part: supply
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -70,9 +70,9 @@ Two rails, both labelled +5V, each drive a [voltmeter](part:voltmeter) to ground
 </Example>
 
 <Example id="supply-max-current" title="A rail trips past its max current">
-Two 5 V rails each feed an [ammeter](part:ammeter) and a 3.3 Ω load. The only difference, which the drawing does not show, is *Max current*: 2 A on the left rail, 1 A on the right one. The left rail carries 1.504 A, 75 % of its limit, and keeps running; its 15 mΩ and the ammeter's 10 mΩ leave 4.96 V across R1. The right rail is asked for the same 1.5 A against a 1 A limit. Its protection heats up and trips after about 20 ms: the rail is drawn burnt out, εmul reports the overcurrent, and PA2 reads 0 A because nothing drives the circuit any more. A real supply behaves like this when it is overloaded, so give each rail the limit of the supply it stands for.
+Two 3.3 V rails each feed an [ammeter](part:ammeter) and a 2.2 Ω, 5 W load. The only difference, which the drawing does not show, is *Max current*: 2 A on the left rail, 1 A on the right one. The left rail carries 1.483 A, 74 % of its limit, and keeps running; its 15 mΩ and the ammeter's 10 mΩ leave 3.26 V across R1. The right rail is asked for the same 1.48 A against a 1 A limit. Its protection heats up and trips after about 21 ms: the rail is drawn burnt out, εmul reports the overcurrent, and PA2 reads 0 A because nothing drives the circuit any more. A real supply with overcurrent protection behaves like this, so give each rail the limit of the supply it stands for.
 
 $$
-t_{\text{trip}} = -35\ \text{ms} \cdot \ln\left(1 - \frac{(1\ \text{A})^2}{(1.504\ \text{A})^2}\right) \approx 20\ \text{ms}
+t_{\text{trip}} = -35\ \text{ms} \cdot \ln\left(1 - \frac{(1\ \text{A})^2}{(1.483\ \text{A})^2}\right) \approx 21\ \text{ms}
 $$
 </Example>

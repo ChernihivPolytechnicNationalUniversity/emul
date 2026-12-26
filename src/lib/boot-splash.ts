@@ -1,3 +1,5 @@
+import { stage } from "./telemetry/report"
+
 /**
  * Dismisses the boot splash from index.html once the app has painted its first frame.
  *
@@ -31,6 +33,7 @@ export function dismissBootSplash(): void {
   void stylesheetsReady().then(() =>
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
+        stage("painted")
         const from = Number(getComputedStyle(boot).opacity)
         boot.getAnimations().forEach((a) => a.cancel())
         if (from === 0) return boot.remove()

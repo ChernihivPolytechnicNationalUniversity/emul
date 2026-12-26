@@ -1,14 +1,56 @@
+import { legacyEspBoard } from "../boards/seal"
 import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { DOCS } from "../datasheets/docs"
 import { dcJack } from "../dc-jack"
 import { BoardIcon } from "../icons"
-import { Artwork, type Mm, type TextStyle } from "../pcb-art"
+import { Artwork, type BoardFrame, type Mm, type TextStyle } from "../pcb-art"
 import type { ComponentDef, ModelElement, PartDef, PinDef, PinKind } from "../types"
-import { usbPort } from "../usb-connectors"
-import { CORNER_R, FRAME, HOLE_R, HOLES, IOH_SHIFT, JACK, maleBlock, OUTLINE, PITCH, ROWS, rowXs, socketRow } from "./arduino-uno-art"
+import { MM_PER_CELL as PITCH, usbPort } from "../usb-connectors"
+import { smdLed } from "../smd-led"
 import { LED_COLORS } from "./basic"
 import { ESP_RAM_BYTES } from "./esp-12e"
 import { ch340Serial, ESP_NOT_MODELLED, espBoardModel, espClaims, gridCell, ledPads, soic } from "./esp-board"
+
+const FRAME: BoardFrame = { originX: 3 * PITCH, originY: 0, cellsPerMm: 1 / PITCH }
+
+const OUTLINE: Mm[] = [
+  { x: 0, y: 0 },
+  { x: 64.516, y: 0 },
+  { x: 66.04, y: 1.524 },
+  { x: 66.04, y: 12.954 },
+  { x: 68.58, y: 15.494 },
+  { x: 68.58, y: 48.26 },
+  { x: 66.04, y: 50.8 },
+  { x: 66.04, y: 53.34 },
+  { x: 0, y: 53.34 },
+]
+const HOLES: Mm[] = [
+  { x: 66.04, y: 17.78 },
+  { x: 66.04, y: 45.72 },
+  { x: 15.24, y: 2.54 },
+  { x: 13.97, y: 50.8 },
+]
+const HOLE_R = 1.6
+const CORNER_R = 1.0
+
+const ROWS = {
+  iol: { x: 63.5, y: 2.54, step: -PITCH, count: 8 },
+  ioh: { x: 41.656, y: 2.54, step: -PITCH, count: 10 },
+  power: { x: 27.94, y: 50.8, step: PITCH, count: 8 },
+  ad: { x: 50.8, y: 50.8, step: PITCH, count: 6 },
+} as const
+const IOH_SHIFT = -0.4 * PITCH
+const JACK = { mouth: -PITCH, y: 18 * PITCH, depth: 14.2, h: 9.0 }
+
+const rowXs = (row: { x: number; step: number; count: number }) => Array.from({ length: row.count }, (_, i) => row.x + i * row.step)
+
+function socketRow(a: Artwork, xs: number[], y: number, trimLeft = 1.25) {
+  a.rect("connector", Math.min(...xs) - trimLeft, y - 1.25, Math.max(...xs) + 1.25, y + 1.25, 0.3)
+}
+
+function maleBlock(a: Artwork, xs: readonly number[], ys: readonly number[]) {
+  a.rect("connector", Math.min(...xs) - 1.25, Math.min(...ys) - 1.25, Math.max(...xs) + 1.25, Math.max(...ys) + 1.25, 0.3)
+}
 
 type Row = { label: string; mcu?: string; note?: string }
 type Strip = "IOH" | "IOL" | "POWER" | "AD"
@@ -141,11 +183,11 @@ function board(r: Revision): ComponentDef {
     rows[1].forEach((row, i) => a.text(row.label, at.x + i * PITCH, at.y + PITCH + 1.9, { size: 0.3, mono: true }))
   }
 
-  const led = (id: "ON" | "SCK" | "LED", label: string, color: "blue" | "red", gpio?: number): PartDef => ({ type: "led", id, label, ...cell(LEDS[id].x, LEDS[id].y), color: LED_COLORS[color].css, printed: true, ...(gpio === undefined ? {} : { pin: pins.find((p) => p.mcu === `GPIO${gpio}`)!.id, mcu: `GPIO${gpio}` }) })
+  const led = (id: "ON" | "SCK" | "LED", label: string, color: "blue" | "red", gpio?: number): PartDef => smdLed({ id, label, ...cell(LEDS[id].x, LEDS[id].y), color, printed: true, ...(gpio === undefined ? {} : { pin: pins.find((p) => p.mcu === `GPIO${gpio}`)!.id, mcu: `GPIO${gpio}` }) })
   const e = ESP8266EX.electrical
   const TEST = "tests/sim/esp-boards.test.ts"
   const sckPin = pins.find((p) => p.mcu === "GPIO14")!.id
-  return {
+  return legacyEspBoard({
     id: r.id,
     name: r.name,
     board: { vendor: "WeMos", mcu: "ESP8266EX", mhz: 80, volts: 3.3, tags: ["Uno shape", "Wi-Fi"], core: "Xtensa LX106", memory: "4 MB / 80 KB", photo: r.photo, onBoard: ["USB serial", "DC jack", "LEDs"] },
@@ -219,7 +261,7 @@ function board(r: Revision): ComponentDef {
       ],
       notModelled: [...ESP_NOT_MODELLED, { what: "Converter draws like a linear" }, { what: "No 0.5 A USB fuse" }, { what: "LED colours, Q3, U2 assumed" }, ...r.notModelled.map((what) => ({ what }))],
     },
-  }
+  })
 }
 
 export const d1R1 = board({

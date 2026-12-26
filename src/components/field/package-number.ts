@@ -1,21 +1,29 @@
 import { DIR, intersects, type PlacedPin, type Point, type Rect } from "@/schematic/geometry"
 import { IC_STYLE } from "@/schematic/ic-symbol"
 import { entersBox, samePoint } from "@/schematic/wires/segment"
+import type { ComponentDef } from "@/schematic/types"
 import type { WiresAtPins } from "./pin-label"
 
 export const DEFAULT_PIN_NUMBERS = false
 
+const besideStub = 0.31
+const pastHeader = 0.54
+
+export const numberGap = (def: ComponentDef | undefined) => def?.assembly ? pastHeader : besideStub
+
+export const packageNumbers = (def: ComponentDef | undefined) => def?.ic?.numbers ?? def?.assembly?.numbers
+
 /** The same world-space placement is used by SVG (also over cached name sheets) and PNG. */
 export function packageNumber(
   value: string, pin: PlacedPin, at: Point, grid: number, boost: number, advance: number,
-  wires: WiresAtPins, fields: readonly { box: Rect }[], preview?: readonly Point[],
+  wires: WiresAtPins, fields: readonly { box: Rect }[], preview?: readonly Point[], gap = besideStub,
 ) {
   const size = IC_STYLE.number * Math.min(boost, 1.25) * grid
   const w = value.length * advance * size
   const h = size * 1.2
   const dir = DIR[pin.side]
   const side = !!dir.x
-  const reach = 0.31 * grid + (side ? w : h) / 2
+  const reach = gap * grid + (side ? w : h) / 2
   const offset = (side ? h : w) / 2 + 0.13 * grid
   const committed = wires.get(at.x + "," + at.y) ?? []
   const drawing = preview?.length && (samePoint(at, preview[0]) || samePoint(at, preview[preview.length - 1]))

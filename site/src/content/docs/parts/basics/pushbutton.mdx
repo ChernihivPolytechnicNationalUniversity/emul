@@ -2,7 +2,7 @@
 title: "Pushbutton"
 description: "Pushbutton in εmul: a momentary contact that closes only while pressed, its contact resistance, bounce and rating, and why an input needs a pull-up."
 part: pushbutton
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -45,7 +45,7 @@ The button is a switch element between pins 1 and 2. Pressed, it is a resistor o
 - **Contact rating.** Select the button while the circuit runs to read its current, voltage and state (open, closed or arcing). The current is also shown as a percentage of *Contact rating*, in red above 100 %. Exceeding the rating does **not** break the button: εmul only reports it.
 - **Welding.** The contacts weld when the voltage across the closed contact spot reaches 0.37 V, the value the model uses for melting a silver contact. The heat follows the current squared with a 1 ms time constant. A welded button fails short: it stays closed after you let go.
 - **Bounce.** With *Contact bounce* on, every press and every release starts a burst of up to 9 impacts. The burst lasts between 15 % and 100 % of *Bounce time*, the gaps shrink like a bouncing ball, and no two flips are closer than 60 µs.
-- **Arcing.** If an open gap sees 300 V, as when an inductive load is switched off, it arcs: it then drops 15 V across 20 Ω until the current falls below 20 mA.
+- **Arcing.** If an open gap sees 300 V, as when an inductive load is switched off, it arcs: it then conducts as 15 V in series with 20 Ω until the current falls below 20 mA.
 
 A steady current therefore welds the button with the default contact resistance once it passes
 
@@ -74,7 +74,7 @@ Where they disagree:
 ## Examples
 
 <Example id="pushbutton-led" title="The button closes the circuit">
-Two identical rows hang from the same 5 V source: a button, a 150 Ω resistor and a red [LED](part:led). SW1 is held down, SW2 is not: the orange marks on the screenshot say which, because εmul draws a pressed cap only a little smaller. Look at the two LEDs: only LED1 lights, and the animated current runs only through the lower row. The closed button is almost a wire: 20.4 mA through its 100 mΩ drops just 2.04 mV, and it works at 41 % of its 50 mA rating. The open button takes the opposite role: SW2 has 4.99 V across it and no current, because an open contact passes nothing. Select either button while it runs to read its state, open or closed.
+Two identical rows hang from the same 5 V source: a button, a 150 Ω resistor and a red [LED](part:led). SW1 is held down, SW2 is not: the orange marks on the screenshot say which, because εmul draws a pressed cap only a little smaller. Look at the two LEDs: only LED1 lights, and the animated current runs only through the upper row. The closed button is almost a wire: 20.4 mA through its 100 mΩ drops just 2.04 mV, and it works at 41 % of its 50 mA rating. The open button takes the opposite role: SW2 has 4.99 V across it and no current, because an open contact passes nothing. Select either button while it runs to read its state, open or closed.
 
 $$
 I = \frac{5\ \text{V} - 1.93\ \text{V}}{150\ \Omega + 0.5\ \Omega + 0.1\ \Omega} \approx 20.4\ \text{mA}
@@ -82,7 +82,7 @@ $$
 </Example>
 
 <Example id="pushbutton-pull-up" title="A pull-up gives the button a voltage to read">
-Each button now goes to ground, and a 10 kΩ resistor pulls the wire above it up to 5 V. A [voltmeter](part:voltmeter) reads that wire. The orange marks show which button is held: SW1 is released: nothing pulls the wire down, so PV1 reads 4.995 V; only the voltmeter's own 10 MΩ load takes the last 5 mV. SW2 is pressed: its 0.1 Ω contact wins against 10 kΩ and PV2 reads about 50 µV. The wire is now high when released and low when pressed: a defined level in both states, where the bare button gave one only when closed. The price is current: while pressed, 0.5 mA flows through the pull-up, and a larger resistor would waste less.
+Each button now goes to ground, and a 10 kΩ resistor pulls the wire above it up to 5 V. A [voltmeter](part:voltmeter) reads that wire. The orange marks show which button is held. SW1 is released: nothing pulls the wire down, so PV1 reads 4.995 V; only the voltmeter's own 10 MΩ load takes the last 5 mV. SW2 is pressed: its 0.1 Ω contact wins against 10 kΩ and PV2 reads about 50 µV. The wire is now high when released and low when pressed: a defined level in both states, where the bare button gave one only when closed. The price is current: while pressed, 0.5 mA flows through the pull-up, and a larger resistor would waste less.
 
 $$
 V_{\text{pressed}} = 5\ \text{V} \cdot \frac{0.1\ \Omega}{10\ \text{k}\Omega} \approx 50\ \mu\text{V}
@@ -90,7 +90,7 @@ $$
 </Example>
 
 <Example id="pushbutton-contact-rating" title="A tactile button is a signal switch">
-Both buttons are pressed, as the orange marks show, each in series with an [ammeter](part:ammeter) and a load. SW1 feeds 1 kΩ and carries 4.92 mA, 10 % of its 50 mA rating. SW2 feeds 33 Ω and carries 148.7 mA, a little less than 5 V over 33 Ω because the source's 0.5 Ω and the contact's 0.1 Ω sit in the loop too. Select SW2 while it runs: its reading shows 297 % of rating in red. εmul keeps it working, because it welds only at about 3.7 A, but a real B3F is rated 50 mA at most. Let a button switch small signal currents, and let a transistor or relay carry a load like this.
+Both buttons are pressed, as the orange marks show, each in series with an [ammeter](part:ammeter) and a load. SW1 feeds 1 kΩ and carries 4.92 mA, 10 % of its 50 mA rating. SW2 feeds 33 Ω and carries 148.7 mA, a little less than 5 V over 33 Ω because the source's 0.5 Ω and the contact's 0.1 Ω sit in the loop too. R2 is a 1 W part, because it takes 0.73 W. Select SW2 while it runs: its reading shows 297 % of rating in red. εmul keeps it working, because it welds only at about 3.7 A, but a real B3F is rated 50 mA at most. Let a button switch small signal currents, and let a transistor or relay carry a load like this.
 
 $$
 \frac{148.7\ \text{mA}}{50\ \text{mA}} \approx 297\ \%

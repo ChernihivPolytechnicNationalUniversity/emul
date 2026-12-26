@@ -1,13 +1,13 @@
+import { legacyEspBoard } from "../boards/seal"
 import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { DOCS } from "../datasheets/docs"
 import { BoardIcon } from "../icons"
 import { Artwork, type BoardFrame, type TextStyle } from "../pcb-art"
 import type { BodyShape, ComponentDef, PartDef, PinDef, PinKind } from "../types"
-import { usbPort } from "../usb-connectors"
-import { LED_COLORS } from "./basic"
+import { MM_PER_CELL as PITCH, usbPort } from "../usb-connectors"
+import { smdLed } from "../smd-led"
 import { ESP_RAM_BYTES } from "./esp-12e"
 import { ch340Serial, ESP_NOT_MODELLED, espBoardModel, espClaims, gridCell, ledPads, soic } from "./esp-board"
-import { PITCH } from "./open746i-c-art"
 import { MF_MSMF } from "./polyfuse"
 import { schottky1n5819 } from "./schottky-1n5819"
 
@@ -87,7 +87,7 @@ function art(): BodyShape[] {
 const parts: PartDef[] = [
   PORT.part,
   { type: "button", id: "RESET", label: "RESET", ...cell(RESET.x, RESET.y), size: 0.7, printed: true },
-  { type: "led", id: "LED", label: "D4", ...cell(LED.x, LED.y), color: LED_COLORS.blue.css, printed: true, pin: "R-6", mcu: "GPIO2" },
+  smdLed({ id: "LED", label: "D4", ...cell(LED.x, LED.y), color: "blue", printed: true, pin: "R-6", mcu: "GPIO2" }),
 ]
 
 const GND = "R-7"
@@ -97,7 +97,7 @@ const RST = "L-1"
 const F1 = MF_MSMF["MF-MSMF050"]
 const e = ESP8266EX.electrical
 
-export const d1Mini: ComponentDef = {
+export const d1Mini: ComponentDef = legacyEspBoard({
   id: "d1-mini",
   name: "D1 mini",
   board: { vendor: "LOLIN (WEMOS)", mcu: "ESP8266EX", mhz: 80, volts: 3.3, tags: ["breadboard", "Wi-Fi"], core: "Xtensa LX106", memory: "4 MB / 80 KB", photo: "d1-mini.webp", onBoard: ["USB serial", "LED"] },
@@ -145,5 +145,5 @@ export const d1Mini: ComponentDef = {
     modelled: [...espClaims("lolin-d1-mini-sch", "tests/sim/esp-boards.test.ts"), { what: "ME6211 and the LED", cite: { doc: "lolin-d1-mini-sch", page: 1 }, test: "tests/sim/esp-boards.test.ts" }],
     notModelled: [...ESP_NOT_MODELLED, { what: "F1 taken for an MF-MSMF050" }, { what: "No sleep jumper" }],
   },
-}
+})
 export const defs: ComponentDef[] = [d1Mini]

@@ -1,0 +1,21 @@
+import preview from "../../../.storybook/preview"
+import { mountedStories } from "./MountedPreview"
+
+const stories = mountedStories("Transistor", {
+  width: 1.6, height: 1.6, pins: 3, angle: 270, caption: "Q1", labelSize: .6, zoom: 750,
+})
+
+const meta = preview.meta({
+  title: "Field/Semiconductors/Transistor",
+  ...stories.meta,
+})
+
+export const Playground = meta.story(stories.playground)
+
+export const Packages = meta.story(stories.comparison([
+  ["Netduino Q1", {}],
+  ["Netduino Q2", { width: 2, height: 2.1, pins: 6, showPrint: true, first: "MAY", zoom: 600 }],
+  ["Uno T1", { width: 2.9, height: 2.4, angle: 90, zoom: 450 }],
+]))
+
+export const Zoom = meta.story(stories.zoom)

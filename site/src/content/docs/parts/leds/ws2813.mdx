@@ -2,7 +2,7 @@
 title: "WS2813"
 description: "Wire two WS2813A-V7 pixels to a Black Pill in εmul. Follow the colour data through DIN and find out why LED2 keeps its colour when LED1 fails."
 part: ws2813
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -45,7 +45,7 @@ Under *LEDs*, check *Input* and *Frames*. If DIN stays silent for the first 48 b
 ### Revision differences
 
 - The recommended V1.4 circuit feeds pin 1 through a 150–390 Ω [resistor](part:resistor) from 5 V. The Mini allows 100–300 Ω or a direct connection to VDD. Both datasheets specify $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$ as the minimum. εmul uses the voltage at pin 1 instead, so a drop across the resistor lowers the simulated threshold.
-- εmul models the older WS2813E with a 3.5 V minimum, 0.7 mA at idle and 220–420 ns low after a one. The [WS2813E V2.2 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2813e-1.0.pdf#page=3) lists 3.7 V, 0.6 mA typical and 580–1000 ns respectively.
+- εmul models the older WS2813E with a 3.5 V minimum, 0.7 mA at idle and 220–420 ns low after a one. The [WS2813E V2.2 datasheet](https://www.world-semi.com/downloads/datasheets/en/ws2813e-1.0.pdf#page=3) lists 3.7 V and 0.6 mA typical on page 3 and 580–1000 ns on page 4.
 - For A-V7, εmul uses 7 V as the damage threshold. Keep within the 3.3–5.3 V range in the ratings table.
 
 ## Examples

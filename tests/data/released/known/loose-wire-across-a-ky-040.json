@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"ky-040","x":576,"y":648,"rotation":0,"props":{"ref":"SW1"}},{"id":"U2","def":"arduino-uno","x":768,"y":768,"rotation":90,"props":{"ref":"U1"}}],"wires":[{"id":"w1","a":{"x":600,"y":624},"b":{"x":576,"y":624}}],"parts":{},"version":5}

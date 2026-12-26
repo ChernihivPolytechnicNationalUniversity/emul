@@ -2,7 +2,7 @@
 title: "CP2102 USB 转串口模块"
 description: "在 εmul 中测量 CP2102 的 +5V、3V3 和 TXD 空闲电压，观察打开串口时 DTR 如何变为低电平，再用它点亮 LED。"
 part: usb-uart-cp2102
-verified: 2026-12-20
+verified: 2026-12-24
 notParts: [logic-state, pushbutton]
 ---
 
@@ -37,7 +37,7 @@ DTR **低电平有效**。电脑使 DTR 有效时，CP2102 把引脚电压拉到
 
 保持 USB 插头接通，点击 **Run**。按 **P** 打开 *Computer* 选项卡，选择 CP2102。COM 编号可能与图中不同。默认情况下，选中串口后它会自动打开，波特率为 115200，帧格式为 8N1，同时 DTR 生效。如果串口仍处于关闭状态，点击 **Open**。
 
-**DTR** 按钮高亮表示信号有效。关闭串口时，DTR 恢复高电平。面板较窄时，点击 **⋯**，选择 *DTR asserted*。如果想让 DTR 在打开串口时保持高电平，先点击 **Close**，在 **⋯** 菜单中取消勾选 *Assert DTR and RTS on opening*，再点击 **Open**。模块的六根引脚里没有 RTS。做下面的实验时，请保持该选项勾选。
+**DTR** 按钮高亮表示信号有效。关闭串口时，DTR 恢复高电平。面板较窄时，点击 **⋯**，选择 *DTR asserted*。如果想让 DTR 在打开串口时保持高电平，先点击 **Close**，在 **⋯** 菜单中取消勾选 *Assert DTR and RTS on opening (resets an Uno or a Nano)*，再点击 **Open**。模块的六根引脚里没有 RTS。做下面的实验时，请保持该选项勾选。
 
 ### 模型与数据手册
 

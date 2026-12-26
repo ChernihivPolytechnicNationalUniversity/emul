@@ -1,0 +1,105 @@
+---
+title: "MQ138 gas sensor"
+description: "The MQ138 organic vapour sensor in εmul: pins, heater, the chart for benzene, hexane, alcohol and three more gases, and how to choose the load resistor."
+part: mq138
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq138" />
+
+The MQ138 is made for organic vapours: benzene, hexane, alcohol and other solvents that evaporate from paint, glue and cleaning liquids. Among the MQ sensors it has a very high resistance, 632 kΩ in clean air in εmul. A load that suits another sensor can be far too small for it, so this page is also a lesson in choosing the load [resistor](part:resistor). The sensor itself is simple: a heater and a layer of tin dioxide whose resistance falls when vapour reaches it.
+
+## Pinout
+
+<Pinout id="mq138" notes={{
+  A1: "Side A of the tin dioxide layer (pin 1). The lessons connect it to +5 V.",
+  H1: "Heater (pin 2), 31 Ω to H2. About 160 mA at 5 V.",
+  A2: "Side A once more (pin 3). A1 and A2 are one point inside the sensor.",
+  B2: "Side B once more (pin 4). B1 and B2 are one point inside the sensor.",
+  H2: "Heater, second end (pin 5), to ground.",
+  B1: "Side B of the layer (pin 6). Load resistor to ground; the output is taken here.",
+}} />
+
+## How it works
+
+### Vapour changes a resistance
+
+The heater between H1 and H2 keeps the layer hot. Its 31 Ω draw about 161 mA from 5 V, in clean air just as in gas. The layer between A and B is a resistance $R_S$ that gets smaller as the vapour gets denser. It is measured with a divider: 5 V, then $R_S$, then a fixed load $R_L$ to ground. The output is the voltage on the load:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+### Choosing the load
+
+The formula shows two bad choices. If $R_L$ is much smaller than $R_S$, the output stays near 0 V whatever the gas does. If it is much larger, the output stays near 5 V. A good load has the same order of size as $R_S$ at the concentration you care about. For the MQ138 the Hanwei datasheet recommends about 47 kΩ and allows 20 to 100 kΩ. It also gives $R_S$ in 1000 ppm of benzene: anything from 20 to 200 kΩ, depending on the sensor. That is why ready-made boards often have an adjustable load. (ppm is parts of gas per million parts of air.)
+
+### Six gases on one chart
+
+The datasheet compares $R_S$ with $R_0$, the resistance in 1000 ppm of benzene. In clean air the ratio is 10. At 1000 ppm of each gas it is:
+
+| Gas, 1000 ppm | Ratio $R_S/R_0$ |
+| --- | --- |
+| Hexane | 0.78 |
+| Propane | 0.82 |
+| Benzene | 1 |
+| Alcohol | 1.6 |
+| Methane | 1.8 |
+| Carbon monoxide | 3.2 |
+
+A smaller number means a stronger answer. Propane, a fuel gas and not a solvent, is stronger than benzene, so the sensor cannot tell a gas leak from an open tin of solvent.
+
+## In the simulator
+
+- **Gas.** Choose one of the six gases of the table and a concentration from 0 to 10 000 ppm, the end of the chart. Mixtures are not modelled.
+- **Low concentrations.** The chart starts at 200 ppm. Below that εmul continues the first part of each line until it meets clean air. The datasheet states a range from 10 ppm of benzene, but shows no curve there.
+- **Clean air** is 632 kΩ. εmul takes the middle of the 20 to 200 kΩ range on a logarithmic scale, 63.2 kΩ, as $R_0$ and multiplies it by 10. Your own sensor may differ several times.
+- **Heating.** *Warming up* in the inspector lasts some seconds. This time, and the hundredfold resistance of a cold layer, are estimates. The datasheet wants over 24 hours of preheating.
+- **Limits.** Over 5.5 V on the heater the state is *Too hot*. It burns out at about 6.3 V, by the assumption that it stands 1.5 times the 850 mW of the datasheet.
+- **Not modelled.** Humidity and temperature, ageing, and ammonia and smoke: the datasheet names them but has no curves.
+
+## Examples
+
+<Example id="mq138-first-reading" title="The first bench: 1000 ppm of benzene">
+One [DC source](part:dc-source) of 5 V, one sensor, one resistor. The source heats the sensor through H1 and feeds the layer through A1; H2 goes to [ground](part:ground). The load between B1 and ground is 47 kΩ, the value the datasheet recommends. The [voltmeter](part:voltmeter) across it is the output.
+
+The air holds 1000 ppm of benzene, the reference point of the chart, so here $R_S = R_0 = 63.2\ \text{k}\Omega$. The meter shows 2.13 V, and the formula gives nearly the same:
+
+$$
+V_{RL} = 5\ \text{V} \cdot \frac{47\ \text{k}\Omega}{63.2\ \text{k}\Omega + 47\ \text{k}\Omega} \approx 2.13\ \text{V}
+$$
+
+Set *Concentration* to 0 and the output falls to about 0.35 V. Clean air is low, vapour is high, and the space between the two is what you have to work with. The next lesson makes that space larger and smaller.
+</Example>
+
+<Example id="mq138-choosing-the-load" title="The same vapour on three loads">
+The same circuit three times in the same 1000 ppm of benzene. Only the load differs: 20 kΩ, 47 kΩ and 100 kΩ, the lowest, recommended and highest value in the datasheet.
+
+The meters show 1.20 V, 2.13 V and 3.05 V. The sensors are in the same state; only the divider has changed. So a voltage means nothing until you know the load. Compare also what clean air gives:
+
+| Load | Clean air | Benzene, 1000 ppm |
+| --- | --- | --- |
+| 20 kΩ | 0.15 V | 1.20 V |
+| 47 kΩ | 0.35 V | 2.13 V |
+| 100 kΩ | 0.68 V | 3.05 V |
+
+The large load gives the biggest change for weak vapour. At high concentration it runs out of room: from 1000 to 5000 ppm its output grows by 0.81 V, with 47 kΩ by 0.96 V. Set all three sensors to 5000 ppm and check it. Then try a load of 1 kΩ and see how little is left.
+</Example>
+
+<Example id="mq138-lcd-alcohol" title="Alcohol vapour on a screen">
+The 47 kΩ circuit from the first lesson, now read by an [Arduino Nano](part:arduino-nano). The output B1 goes to A0 and a [16×2 LCD](part:lcd-1602-i2c) shows the result. The gas is changed as well: 1000 ppm of alcohol instead of benzene.
+
+The screen shows "1.58 V" and "ADC 324". Alcohol has a ratio of 1.6, so $R_S$ is 101 kΩ and
+
+$$
+1023 \cdot \frac{47\ \text{k}\Omega}{101\ \text{k}\Omega + 47\ \text{k}\Omega} \approx 325
+$$
+
+The ADC drops the fraction, so one step less is normal. Benzene of the same concentration would give about 436. If the program is written for benzene, it takes this alcohol for a smaller amount of benzene. The Nano sees one number and cannot know the gas, so the user has to know what is in the air.
+
+The volts on the screen are counted from 5 V and are therefore only rough: the 5V pin of a Nano on USB is lower. The ADC value does not depend on it, as the divider is fed from the same pin. Change the gas to hexane, then to carbon monoxide, and put the six values in order. You will get the table from above.
+</Example>

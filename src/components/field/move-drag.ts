@@ -185,7 +185,10 @@ export class MoveDrag {
   private paint(plan: MovePlan, dx: number, dy: number) {
     const moved = dx !== 0 || dy !== 0
     const cssTranslate = moved ? `translate(${dx}px, ${dy}px)` : ""
-    for (const body of plan.bodies) body.style.transform = cssTranslate
+    for (const body of plan.bodies) {
+      body.style.transform = cssTranslate
+      body.toggleAttribute("data-moved", moved)
+    }
     const svgTranslate = moved ? `translate(${dx} ${dy})` : ""
     reattach(plan)
     for (const group of plan.svgGroups) group.setAttribute("transform", svgTranslate)

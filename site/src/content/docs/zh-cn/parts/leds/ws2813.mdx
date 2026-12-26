@@ -2,7 +2,7 @@
 title: "WS2813"
 description: "在 εmul 中用 Black Pill 驱动两颗 WS2813A-V7。沿着 DIN 追踪颜色数据，看看为什么 LED1 损坏后 LED2 仍能显示原来的颜色。"
 part: ws2813
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -45,7 +45,7 @@ WS2813 把 RGB [LED](part:led) 和带有两个数据输入端的控制器封装�
 ### 版本差异
 
 - V1.4 的推荐电路把 1 脚通过 150–390 Ω 的[电阻](part:resistor)接到 5 V。Mini 可用 100–300 Ω 的电阻，也可直接接到 VDD。两份数据手册都规定最低输入高电平为 $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$。εmul 按 1 脚的电压计算，所以电阻产生的压降会让仿真中的门限降低。
-- εmul 采用旧版 WS2813E 的参数，最低供电电压为 3.5 V，静态电流为 0.7 mA，发送一时低电平持续 220–420 ns。[WS2813E V2.2 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2813e-1.0.pdf#page=3)给出的对应数值为 3.7 V、典型值 0.6 mA 和 580–1000 ns。
+- εmul 采用旧版 WS2813E 的参数，最低供电电压为 3.5 V，静态电流为 0.7 mA，发送一时低电平持续 220–420 ns。[WS2813E V2.2 数据手册](https://www.world-semi.com/downloads/datasheets/en/ws2813e-1.0.pdf#page=3)第 3 页给出 3.7 V 和典型值 0.6 mA，第 4 页给出 580–1000 ns。
 - 对于 A-V7，εmul 把损坏门限设为 7 V。实际供电请保持在额定值表列出的 3.3–5.3 V 范围内。
 
 ## 示例

@@ -3,7 +3,7 @@ title: "LX-LCBST charger + boost"
 description: "Measure the input, load and cell currents of the LX-LCBST in εmul. See why the cell can discharge while the red CHRG light is on."
 part: lx-lcbst
 notParts: [switch]
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -72,7 +72,7 @@ Select A1 and open *Readings*. Under *Charger*, read *Current* (about 992 mA). A
 <Example id="lx-lcbst-load" title="Find where the cell current reverses">
 Start again with BT1 at 50 % and change only R1 to **6 Ω**, keeping its 5 W rating. PA3 reads about **999 mA**, PA2 reads about **832 mA** and CHRG still glows red. Predict the sign of PA1 before you look at it.
 
-PA3 and PA2 measure currents at different voltages. To find the cell current, compare the two currents at B+ in A1's *Readings* after about three seconds. The converter draws about **1.24 A** from B+ while the charger supplies only **996 mA** there. The cell supplies the difference. PA1 reads **−248.640 mA** in the picture. The last digits drift as the cell discharges. As a cross-check, probe B− relative to VO−. The drop has changed sign from about +32 mV in the previous circuit to −9.9 mV.
+PA3 and PA2 measure currents at different voltages. To find the cell current, compare the two currents at B+ in A1's *Readings* after about three seconds. The converter draws about **1.24 A** from B+ while the charger supplies only **996 mA** there. The cell supplies the difference. PA1 reads about **−248 mA**. The last digits drift as the cell discharges. As a cross-check, probe B− relative to VO−. The drop has changed sign from about +32 mV in the previous circuit to −9.9 mV.
 
 Try 7 Ω and then 8 Ω with the same starting charge. PA1 goes from about −64 mA to +72 mA. That puts the change of direction between those two loads for this cell and input setting.
 </Example>

@@ -2,7 +2,7 @@
 title: "PIC16F628A"
 description: "Keep an LED lit while a PIC16F628A sleeps. Use the current meter and reset indicator in εmul to see what the output latch remembers."
 part: pic16f628a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -51,9 +51,9 @@ Select DD1 during the run and compare *Power* with the external [ammeter](part:a
 ## Examples
 
 <Example id="pic16f628a-first-light" title="Measure the current while the core sleeps">
-Wire RB3 through 1 kΩ, the red LED and PA1 to ground. The program writes `0x08` to PORTB and clears bit 3 of TRISB. Click *Run* and select DD1. The inspector shows *Sleep* while PA1 reads **2.949 mA**. A probe from RB3 to VSS reads about 4.79 V. The latch holds RB3 high without a loop continually writing to the port.
+Wire RB3 through 1 kΩ, the red LED and PA1 to ground. The program writes `0x08` to PORTB and clears bit 3 of TRISB. Click *Run* and select DD1. The inspector shows *Sleep* while PA1 reads **2.949 mA**. A probe from RB3 to VSS reads about 4.79 V. The supply still feeds the lamp through the output driver. The latch holds RB3 high without a loop continually writing to the port.
 </Example>
 
 <Example id="pic16f628a-reset" title="Hold MCLR low, then release it">
-The [switch](part:switch) now connects MCLR to ground. Start with SW1 closed as shown. VDD still measures 5 V, but DD1 reports *in reset* and PA1 reads **0 A**. The current through R1 goes through SW1 to ground. Open SW1 and R1 pulls MCLR high. DD1 starts from the reset vector, sets RB3 again and goes back to Sleep. PA1 returns to **2.949 mA**.
+The [switch](part:switch) now connects MCLR to ground. Start with SW1 closed as shown. VDD still measures 5 V, but DD1 reports *in reset* and PA1 reads **0 A**. Reset turns the port pins back into inputs, so RB3 no longer drives the lamp. The current through R1 goes through SW1 to ground. Open SW1 and R1 pulls MCLR high. DD1 starts from the reset vector, sets RB3 again and goes back to Sleep. PA1 returns to **2.949 mA**. On a real board, put 50–100 Ω in series with the switch (DS40044G, page 135).
 </Example>

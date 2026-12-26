@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "dc-source",
+  "voltmeter",
+  "waveshare-mq-5"
+ ]
+}

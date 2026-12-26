@@ -2,7 +2,7 @@
 title: "STM32F4 Discovery"
 description: "Use the STM32F4 Discovery LEDs, measure current through JP1, detect the second USB cable and test the accelerometer, audio output and microphone in εmul."
 part: stm32f4-discovery
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -23,38 +23,38 @@ The STM32F4 Discovery board connects an [STM32F407VG](part:stm32f407vg) to four 
   PC0: "Active-low USB power switch enable on hardware. Pulled high.",
   PC3: "PDM data from the digital microphone.",
   PC2: "Analog input 12 for ADC1, ADC2 or ADC3.",
-  PA1: "AF2 · TIM5_CH2 / AF8 · UART4_RX",
+  PA1: "TIM5_CH2 (AF2), UART4_RX (AF8).",
   PA0: "B1 User. High while pressed, with a 220 kΩ pull-down.",
-  PA3: "AF7 · USART2_RX",
-  PA2: "AF7 · USART2_TX",
+  PA3: "USART2_RX (AF7).",
+  PA2: "USART2_TX (AF7).",
   PA5: "SPI1_SCK clock for the accelerometer.",
   PA4: "I2S3_WS selects the audio channel on the codec.",
   PA7: "SPI1_MOSI data to the accelerometer.",
   PA6: "SPI1_MISO data from the accelerometer.",
   PC5: "Analog input 15 for ADC1 or ADC2.",
   PC4: "Analog input 14 for ADC1 or ADC2.",
-  PB1: "AF2 · TIM3_CH4",
-  PB0: "AF2 · TIM3_CH3",
+  PB1: "TIM3_CH4 (AF2).",
+  PB0: "TIM3_CH3 (AF2).",
   PB2: "BOOT1 at reset. Pulled high through 10 kΩ.",
-  PE7: "AF1 · TIM1_ETR",
-  PE8: "AF1 · TIM1_CH1N",
-  PE9: "AF1 · TIM1_CH1",
-  PE10: "AF1 · TIM1_CH2N",
-  PE11: "AF1 · TIM1_CH2",
-  PE12: "AF1 · TIM1_CH3N",
-  PE13: "AF1 · TIM1_CH3",
-  PE14: "AF1 · TIM1_CH4",
-  PE15: "AF1 · TIM1_BKIN",
+  PE7: "TIM1_ETR (AF1).",
+  PE8: "TIM1_CH1N (AF1).",
+  PE9: "TIM1_CH1 (AF1).",
+  PE10: "TIM1_CH2N (AF1).",
+  PE11: "TIM1_CH2 (AF1).",
+  PE12: "TIM1_CH3N (AF1).",
+  PE13: "TIM1_CH3 (AF1).",
+  PE14: "TIM1_CH4 (AF1).",
+  PE15: "TIM1_BKIN (AF1).",
   PB10: "Clock for the MP45DT02 digital microphone.",
-  PB11: "AF4 · I2C2_SDA / AF7 · USART3_RX",
-  PB12: "AF5 · SPI2_NSS",
-  PB13: "AF5 · SPI2_SCK",
-  PB14: "AF5 · SPI2_MISO",
-  PB15: "AF5 · SPI2_MOSI",
-  PD8: "AF7 · USART3_TX",
-  PD9: "AF7 · USART3_RX",
-  PD10: "AF7 · USART3_CK",
-  PD11: "AF7 · USART3_CTS",
+  PB11: "I2C2_SDA (AF4), USART3_RX (AF7).",
+  PB12: "SPI2_NSS (AF5).",
+  PB13: "SPI2_SCK (AF5).",
+  PB14: "SPI2_MISO (AF5).",
+  PB15: "SPI2_MOSI (AF5).",
+  PD8: "USART3_TX (AF7).",
+  PD9: "USART3_RX (AF7).",
+  PD10: "USART3_CK (AF7).",
+  PD11: "USART3_CTS (AF7).",
   PD12: "LD4 green, active high through 510 Ω.",
   PD13: "LD3 orange, active high through 680 Ω.",
   PD14: "LD5 red, active high through 680 Ω.",
@@ -66,42 +66,42 @@ The STM32F4 Discovery board connects an [STM32F407VG](part:stm32f407vg) to four 
   PH1: "OSC_OUT. Solder bridge SB14 is open, isolating this header pin.",
   PC14: "OSC32_IN via SB16. Crystal X3 is absent.",
   PC15: "OSC32_OUT via SB15. Crystal X3 is absent.",
-  PE6: "AF3 · TIM9_CH2",
+  PE6: "TIM9_CH2 (AF3).",
   PC13: "RTC_OUT output or RTC_TS timestamp input.",
-  PE4: "AF0 · TRACED1",
-  PE5: "AF3 · TIM9_CH1",
-  PE2: "AF0 · TRACECLK",
+  PE4: "TRACED1 (AF0).",
+  PE5: "TIM9_CH1 (AF3).",
+  PE2: "TRACECLK (AF0).",
   PE3: "SPI1 chip select for the accelerometer.",
   PE0: "INT1 from the accelerometer.",
   PE1: "INT2 from the accelerometer.",
-  PB8: "AF4 · I2C1_SCL / AF2 · TIM4_CH3",
+  PB8: "I2C1_SCL (AF4), TIM4_CH3 (AF2).",
   PB9: "I2C1_SDA audio control data, 4.7 kΩ pull-up.",
   BOOT0: "Pulled low for startup from flash.",
   PB6: "I2C1_SCL audio control clock, 4.7 kΩ pull-up.",
-  PB7: "AF4 · I2C1_SDA / AF7 · USART1_RX",
-  PB4: "AF5 · SPI1_MISO",
-  PB5: "AF5 · SPI1_MOSI",
-  PD7: "AF7 · USART2_CK",
+  PB7: "I2C1_SDA (AF4), USART1_RX (AF7).",
+  PB4: "SPI1_MISO (AF5).",
+  PB5: "SPI1_MOSI (AF5).",
+  PD7: "USART2_CK (AF7).",
   PB3: "SWO trace to the ST-LINK on hardware.",
   PD5: "LD8 lights when low. USB overcurrent signal on hardware.",
-  PD6: "AF7 · USART2_RX",
-  PD3: "AF7 · USART2_CTS",
+  PD6: "USART2_RX (AF7).",
+  PD3: "USART2_CTS (AF7).",
   PD4: "Active-low CS43L22 reset. A 10 kΩ pull-down holds it low at startup.",
-  PD1: "AF9 · CAN1_TX",
-  PD2: "AF8 · UART5_RX / AF12 · SDIO_CMD",
+  PD1: "CAN1_TX (AF9).",
+  PD2: "UART5_RX (AF8), SDIO_CMD (AF12).",
   PC12: "I2S3_SD digital audio to the CS43L22.",
-  PD0: "AF9 · CAN1_RX",
+  PD0: "CAN1_RX (AF9).",
   PC10: "I2S3_CK bit clock for the CS43L22.",
-  PC11: "AF6 · SPI3_MISO / AF7 · USART3_RX",
+  PC11: "SPI3_MISO (AF6), USART3_RX (AF7).",
   PA14: "SWCLK debug clock on the physical board.",
-  PA15: "AF5 · SPI1_NSS",
+  PA15: "SPI1_NSS (AF5).",
   PA10: "USB ID on CN5. Floating with a Micro-B plug.",
   PA13: "SWDIO debug data on the physical board.",
-  PA8: "AF4 · I2C3_SCL / AF1 · TIM1_CH1",
+  PA8: "I2C3_SCL (AF4), TIM1_CH1 (AF1).",
   PA9: "VBUS from CN5. Keep this pin as an input when sensing the cable.",
-  PC8: "AF2 · TIM3_CH3 / AF12 · SDIO_D0",
-  PC9: "AF2 · TIM3_CH4 / AF12 · SDIO_D1",
-  PC6: "AF8 · USART6_TX / AF2 · TIM3_CH1",
+  PC8: "TIM3_CH3 (AF2), SDIO_D0 (AF12).",
+  PC9: "TIM3_CH4 (AF2), SDIO_D1 (AF12).",
+  PC6: "USART6_TX (AF8), TIM3_CH1 (AF2).",
   PC7: "I2S3_MCK master clock for the CS43L22.",
 }} />
 
@@ -132,7 +132,7 @@ Check the board revision before using the sensor and audio programs on hardware.
 
 <Example id="stm32f4-discovery-running-light" title="Reverse the running light" app="discovery-running-light">
 
-Follow the four close-ups from top to bottom. The light moves from green to orange, red and blue. The program waits **150 ms** at each step, so a lap takes about **0.6 seconds** of simulated time.
+The four user LEDs sit around the accelerometer. Starting at green on the left, the light moves clockwise to orange, red and blue. The program waits **150 ms** at each step, so a lap takes about **0.6 seconds** of simulated time.
 
 Press **User** once. The rising edge on PA0 reverses the direction. After green you now see blue. Hold the button down and the light keeps moving in that direction until the next press.
 
@@ -171,10 +171,10 @@ RV1 is a 10 kΩ [potentiometer](part:potentiometer) between VDD and GND. Its wip
 
 | Position | PV1 | ADC count | LED |
 | --- | --- | --- | --- |
-| 0.90 | 0.301 V | 409 | LD4 |
-| 0.60 | 1.204 V | 1638 | LD3 |
-| 0.40 | 1.806 V | 2456 | LD5 |
-| 0.10 | 2.713 V | 3685 | LD6 |
+| 0.90 | 0.30 V | 409 | LD4 |
+| 0.60 | 1.20 V | 1638 | LD3 |
+| 0.40 | 1.81 V | 2456 | LD5 |
+| 0.10 | 2.71 V | 3685 | LD6 |
 
 ADC1 samples channel 11. The expression `sample >> 10` keeps the top two bits of the 12-bit result. Each light covers 1024 counts. At the pictured setting, **2456** falls in the third range, so the red light comes on.
 

@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/telemetry/report"
 import * as React from "react"
 import { TriangleAlertIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -25,6 +26,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     // Kept in the console with the component stack: the report a user can paste.
+    reportError(`panel: ${this.props.name}`, error)
     console.error(`${this.props.name} failed`, error, info.componentStack)
   }
 

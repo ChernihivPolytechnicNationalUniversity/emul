@@ -8,7 +8,8 @@ import { wirePins } from "@/schematic/migrate-wires"
 import { withLibrary } from "@/schematic/registry"
 import type { Point, Schematic } from "@/schematic/types"
 import { junctionsOf, wireNets } from "@/schematic/wires/graph"
-import { joiningContactsOfNcPads, pinPartition } from "../lib/pin-partition"
+import { circuitFrozen, standingBeforeTheLayouts } from "../lib/partition-documents"
+import { pinPartition } from "../lib/pin-partition"
 import { geometryOf, normalFormViolations } from "../lib/wire-reference"
 
 const CORPUS = join(homedir(), "tmp", "emul-p3-corpus")
@@ -51,8 +52,9 @@ describe.skipIf(!existsSync(CORPUS) || !process.env.RUN_CORPUS)("review A: the 1
         read++
         const doc = opened.doc
         const fixture = JSON.parse(readFileSync(join(CORPUS, entry.partition), "utf8")) as { nets: string[][] }
+        const stood = await standingBeforeTheLayouts(opened.original)
         withLibrary(doc.library, () => {
-          if (JSON.stringify(pinPartition(doc)) !== JSON.stringify(joiningContactsOfNcPads(fixture.nets, doc.objects))) wrong.push(`${entry.name}: the circuit changed`)
+          if (JSON.stringify(pinPartition(doc)) !== JSON.stringify(circuitFrozen(fixture, { doc, stood }))) wrong.push(`${entry.name}: the circuit changed`)
           const pins = wirePins(doc.objects)
           const nf = normalFormViolations(doc.wires, pins)
           if (nf.length) wrong.push(`${entry.name}: ${nf[0]}`)

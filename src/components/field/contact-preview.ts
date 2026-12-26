@@ -108,9 +108,9 @@ export class ContactPreview {
       setOrRemove(circle, "stroke", marker.stroke)
     } else if (circle) circle.setAttribute("display", "none")
     if (contact) {
-      for (const text of group.querySelectorAll(":scope > text")) {
-        restore.push(keepAttributes(text, ["display"]))
-        text.setAttribute("display", "none")
+      for (const detail of group.querySelectorAll(":scope > text, :scope > [data-overbar], :scope > [data-pin-junction], :scope > [data-switch-contact]")) {
+        restore.push(keepAttributes(detail, ["display"]))
+        detail.setAttribute("display", "none")
       }
     }
     return () => {

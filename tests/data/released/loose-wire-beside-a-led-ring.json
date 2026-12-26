@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"led-ring-12","x":672,"y":624,"props":{"ref":"LED1"}}],"wires":[{"id":"w1","a":{"x":960,"y":552},"b":{"x":960,"y":1128}}],"parts":{},"version":5}

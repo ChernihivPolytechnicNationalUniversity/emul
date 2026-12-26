@@ -1,0 +1,84 @@
+---
+title: "MQ-4B gas sensor"
+description: "The MQ-4B methane sensor in εmul: a steep methane line, a weaker answer to propane and alcohol, and methane in ppm on an LCD."
+part: mq-4b
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-4b" />
+
+The MQ-4B is a methane sensor in a low black plastic case, 16.7 mm wide and 9.4 mm high. Methane is the main part of natural gas, and the datasheet promises that the sensor is not easily disturbed by alcohol and other gases. The word for this is *selectivity*, and this page measures it. The MQ-4B is not simply an [MQ-4 gas sensor](part:mq-4) in plastic: in εmul the two follow different datasheets, with different charts, and they give different voltages in the same gas.
+
+## Pinout
+
+<Pinout id="mq-4b" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### Element, heater and load
+
+The heater between H1 and H2 has 26 Ω: 192 mA on 5 V, close to the 950 mW that the datasheet allows. It keeps the tin dioxide element hot. The resistance $R_S$ of the element, between A and B, falls when gas is present, and a load [resistor](part:resistor) $R_L$ from A to [ground](part:ground) turns it into a voltage:
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+The clean air resistance is high, 53.9 kΩ in εmul, so in clean air the output is only about 0.40 V on 4.7 kΩ. The datasheet expects 2.5 to 4.0 V in 5000 ppm of methane.
+
+### Selectivity on the chart
+
+The chart gives $R_S/R_0$, with $R_0$ for clean air. At the same 1000 ppm the three gases are well apart:
+
+| Gas at 1000 ppm | $R_S/R_0$ | $R_S$ |
+| --- | --- | --- |
+| Methane | 0.10 | 5.39 kΩ |
+| Propane | 0.225 | 12.1 kΩ |
+| Alcohol | 0.31 | 16.7 kΩ |
+
+To make the sensor read like 1000 ppm of methane, far more propane is needed, about 6500 ppm. This is a better separation than on a sensor for all flammable gases, but it is not a filter: enough of another gas still looks like methane.
+
+### From ratio to ppm
+
+Between two points of the chart the line is straight on logarithmic axes. From 1000 to 5000 ppm methane goes from 0.10 to 0.041, which gives
+
+$$
+C = 1000\ \text{ppm} \cdot \left(\frac{R_S/R_0}{0.10}\right)^{-1.8}
+$$
+
+The power of −1.8 means that an error of 1 % in the resistance becomes 1.8 % in ppm.
+
+## In the simulator
+
+- **Settings.** *Gas*: methane, propane or alcohol. *Concentration*: 0 to 10 000 ppm. The datasheet range begins at 300 ppm; under it εmul continues the first piece of the line.
+- **Clean air is 53.9 kΩ,** worked out from the datasheet's output curve for methane on a 4.7 kΩ load. It is a typical value, not a promise for each sensor.
+- **Time.** A change of gas settles with a time constant of 1 s, clean air returns with 2.5 s. The heater warms the element with an estimated constant of 5 s. At less than 60 % of the rated power, also an estimate, the element is too cold and its resistance rises up to 100 times.
+- **Heater load.** The 192 mA are drawn from your circuit. The heater is *Too hot* above 5.5 V and burns out at about 6.1 V, 1.5 times the largest consumption, a limit chosen for the model.
+- **Element limit.** 24 V at most between A and B.
+- **Not modelled.** Two gases at once, humidity and temperature of the air, ageing, and the 48 hours of preheating before a measurement.
+
+Even with a ppm number on the screen, this is a teaching model of a typical sensor and not a gas detector.
+
+## Examples
+
+<Example id="mq-4b-first-reading" title="The first bench: 1000 ppm of methane">
+The [DC source](part:dc-source) gives 5 V to the heater pin H2 and to electrode B1. H1 is at ground. The output is A1 with its 4.7 kΩ load R1, and the [voltmeter](part:voltmeter) shows it. In 1000 ppm of methane the meter reads about 2.33 V. The chart ratio is 0.10, so the element has a tenth of its clean air resistance, 5.39 kΩ, and shares the 5 V with the load almost equally. Set the concentration to 0 and the reading goes down to about 0.40 V. The rise from 0.40 V to 2.33 V is the signal of this gas. Now we can ask how large it is for others.
+</Example>
+
+<Example id="mq-4b-three-gases" title="One change: three gases, the same ppm">
+The top circuit is the first bench in 1000 ppm of methane. The other two are copies of it with only the *Gas* changed: propane in the middle, alcohol at the bottom, both 1000 ppm. The meters show about 2.33 V, 1.39 V and 1.10 V. Methane gives the highest voltage, so the sensor prefers the gas it is made for. But the other two are well above the 0.40 V of clean air, so they are seen too. If an alarm were set at 1.5 V, 1000 ppm of methane would start it and the same amount of propane or alcohol would not. Raise the alcohol to 10 000 ppm and check: its meter goes to about 1.76 V, and the alarm would be false.
+</Example>
+
+<Example id="mq-4b-nano-methane-ppm" title="Methane in ppm on a screen">
+The divider of the first lesson goes to pin A0 of an [Arduino Nano](part:arduino-nano). The program calculates $R_S$, divides by 53.9 kΩ and applies the formula of the methane line. The sensor is set to 5000 ppm, the test point of the datasheet, and the [LCD 1602](part:lcd-1602-i2c) shows Rs 2.21k and CH4 5007 ppm. The number is close to the setting but not equal to it, and the reason is the ADC: at this voltage one step of 1023 changes the result by some tens of ppm. So the last digits on the screen carry no information, and a good program would round them. Try 300 and 10 000 ppm, the ends of the datasheet range, and then alcohol, to see the formula give a wrong number. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

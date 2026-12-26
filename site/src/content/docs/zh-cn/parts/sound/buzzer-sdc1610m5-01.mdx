@@ -2,7 +2,7 @@
 title: "SDC1610M5-01"
 description: "在 εmul 中比较 SDC1610M5-01 在 5 V 和 7 V 下的表现，观察声音变响时音调如何降低，再看看为什么接上 3 V 电源时蜂鸣器不响。"
 part: buzzer-sdc1610m5-01
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -28,7 +28,7 @@ SDC1610M5-01 是一款有源电磁蜂鸣器。接上 5 V 直流电源，它就�
 
 ## 在仿真器中
 
-运行仿真，选中 BZ1，打开 *Properties → Sound*。*Tone* 显示发声频率，*Supply* 显示两脚之间的电压。分别用 5 V 和 7 V 供电时，BZ1 上方的弧线看起来一样。要看出差别，可以比较 *Level at 10 cm* 一栏的读数。这里显示距蜂鸣器 10 cm 处的 A 计权声压级，单位为 dB(A)，与 TDK 手册使用的单位相同。
+运行仿真，选中 BZ1，打开 *Properties → Sound*。*Tone* 显示发声频率，*Supply* 显示两脚之间的电压。分别用 5 V 和 7 V 供电时，BZ1 旁边的弧线看起来一样。要看出差别，可以比较 *Level at 10 cm* 一栏的读数。这里显示距蜂鸣器 10 cm 处的 A 计权声压级，单位为 dB(A)，与 TDK 手册使用的单位相同。
 
 ### 模型与数据手册
 
@@ -41,6 +41,8 @@ SDC1610M5-01 是一款有源电磁蜂鸣器。接上 5 V 直流电源，它就�
 表中的规格限值适用于额定电压 5 V。电压变化时，εmul 根据 [TDK 的 SDC 系列产品目录第 3 页](https://product.tdk.com/en/system/files/dam/doc/product/sw_piezo/sw_piezo/em-buzzer/catalog/electromagnetic_buzzer_sdc_en.pdf#page=3)的三张图计算各项读数。每张图都要看标有 **SDC1610M5-01** 的曲线，另一条曲线对应的是 12 V 型号。模型没有考虑不同样品之间的差异，也没有模拟安装方式对声压的影响。
 
 TDK 规定的工作电压为 **4–8 V**。εmul 估算的起振电压为 3.2 V，电压降到 2.88 V 以下才会停振。因此，仿真中的蜂鸣器接上 3.3 V 也能发声，同时会出现欠压警告。
+
+TDK 已宣布 SDC 系列停产。目录注明，最后订购日期为 2025 年 9 月 30 日，最后发货日期为 2027 年 9 月 30 日。新设计请选用仍在生产的蜂鸣器。
 
 实物内部的线圈是感性负载。TDK 在手册第 5 页建议给蜂鸣器并联保护[二极管](part:diode)。为了让二极管在正常供电时保持反向偏置，把二极管的阴极（K）接到蜂鸣器的正极（+），阳极（A）接到蜂鸣器的负极（−）。
 

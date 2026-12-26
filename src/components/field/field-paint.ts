@@ -1,15 +1,18 @@
-import { bodyCentre, objectRect, orientationOf, stretchedLeads, toPath, trimRouteEnds, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
+import { bodyCentre, objectPins, objectRect, orientationOf, routeBox, stretchedLeads, toPath, trimRouteEnds, type Point, type Rect, type RoutedWire } from "@/schematic/geometry"
 import { runPath } from "@/schematic/wire-look"
 import { getDef } from "@/schematic/registry"
-import type { ComponentDef, PlacedObject } from "@/schematic/types"
+import { postedPins } from "@/schematic/covered-posts"
+import { pinKey, type ComponentDef, type PlacedObject } from "@/schematic/types"
 import { wireColorVar, type WireColorKey } from "@/schematic/wire-colors"
 import { readFieldPalette } from "./field-palette"
+import type { BoardPicture } from "./board/board-picture"
 import { SELECTION_BANDS, selectionOutline } from "./selection-geometry"
 import { PIN_MARK_CELLS, type SymbolRaster } from "./symbol-raster"
 import { CASING_PX, casingTrim, casingWidth, dotRadius, OPEN_END_CELLS, SELECTED_WIRE_PX, WIRE_PX, wireCornerRadius } from "./wire-style"
 import type { WireMarks } from "./wire-marks"
 import { BODY_EDGE_CELLS, bodyMaskShapes } from "./body-mask"
 import { BoxIndex } from "@/schematic/spatial"
+import { UNDER_NAME, veilStops, type NameVeil, type NameVeils } from "./board/board-names"
 import { notchPath, PLATE_REACH, type WirePlate } from "./wire-plate"
 
 const wirePaths = new WeakMap<RoutedWire, Path2D>()
@@ -143,7 +146,10 @@ export type FieldPaint = {
   marks?: WireMarks
   /** A search is on: these objects are drawn at full strength, the rest of the field faint. */
   lit?: ReadonlySet<string> | null
+  covered?: ReadonlySet<string>
   layer?: (width: number, height: number) => CanvasRenderingContext2D | null
+  pictures?: ReadonlyMap<string, BoardPicture>
+  veils?: NameVeils
 }
 
 function byNet(routes: readonly RoutedWire[], netOf: ((wireId: string) => string | undefined) | undefined): RoutedWire[][] {
@@ -248,16 +254,49 @@ export function cutTurnedLeads(context: CanvasRenderingContext2D, routes: readon
   context.restore()
 }
 
-export type MarkPaint = { radius: number; screenPx: (px: number) => number; pixels: number; device: number; grid: number; casing: string; ink: string; colorFor: (key: WireColorKey) => string; colorOf: (wireId: string) => WireColorKey }
+type Stroke = { path: Path2D; color: string; width: number }
+
+const VEIL_OVER_VEIL = 1 / (1 - UNDER_NAME)
+
+const grown = ({ x, y, w, h }: Rect, by: number): Rect => ({ x: x - by, y: y - by, w: w + 2 * by, h: h + 2 * by })
+
+function strokePath(context: CanvasRenderingContext2D, { path, color, width }: Stroke) {
+  context.strokeStyle = color
+  context.lineWidth = width
+  context.stroke(path)
+}
+
+function strokeUnderNames(context: CanvasRenderingContext2D, stroke: Stroke, veils: readonly NameVeil[], { box, pixels, strength }: { box: Rect; pixels: number; strength: number }) {
+  const canvas = document.createElement("canvas")
+  canvas.width = Math.ceil(box.w * pixels)
+  canvas.height = Math.ceil(box.h * pixels)
+  const wire = canvas.getContext("2d")
+  if (!wire) return strokePath(context, stroke)
+  wire.setTransform(pixels, 0, 0, pixels, -box.x * pixels, -box.y * pixels)
+  wire.lineJoin = "round"
+  wire.lineCap = "round"
+  strokePath(wire, stroke)
+  wire.globalCompositeOperation = "destination-out"
+  for (const veil of veils) {
+    const { axis, box: over } = veil
+    const fade = wire.createLinearGradient(over.x, over.y, axis === "x" ? over.x + over.w : over.x, axis === "y" ? over.y + over.h : over.y)
+    for (const [offset, kept] of veilStops(veil)) fade.addColorStop(offset, `rgb(0 0 0 / ${(1 - kept) * strength})`)
+    wire.fillStyle = fade
+    wire.fillRect(over.x, over.y, over.w, over.h)
+  }
+  context.drawImage(canvas, box.x, box.y, canvas.width / pixels, canvas.height / pixels)
+}
+
+export type MarkPaint = { radius: number; screenPx: (px: number) => number; pixels: number; device: number; grid: number; casing: string; ink: string; colorFor: (key: WireColorKey) => string; colorOf: (wireId: string) => WireColorKey; strokeTurned?: (route: RoutedWire) => void }
 
 export function paintMarks(context: CanvasRenderingContext2D, routes: readonly RoutedWire[], marks: WireMarks, wire: MarkPaint) {
-  const { radius, screenPx, grid, casing, ink, colorFor, colorOf } = wire
+  const { radius, screenPx, grid, casing, ink, colorFor, colorOf, strokeTurned } = wire
   const turning = routes.filter((r) => r.leads)
   context.lineCap = "round"
   context.lineWidth = screenPx(WIRE_PX)
   for (const r of turning) {
-    context.strokeStyle = colorFor(colorOf(r.id))
-    context.stroke(wirePath(r, radius))
+    if (strokeTurned) strokeTurned(r)
+    else strokePath(context, { path: wirePath(r, radius), color: colorFor(colorOf(r.id)), width: screenPx(WIRE_PX) })
   }
   context.strokeStyle = ink
   for (const c of marks.corners) {
@@ -326,7 +365,33 @@ function onLayer(context: CanvasRenderingContext2D, layer: Layer | null, size: {
   context.restore()
 }
 
-export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, layer }: FieldPaint) {
+const PICTURED_PIN_CELLS = 0.26
+
+function paintPictures(context: CanvasRenderingContext2D, objects: readonly PlacedObject[], pictures: ReadonlyMap<string, BoardPicture>, view: Rect, grid: number, pixels: number) {
+  const place = ({ image, at }: BoardPicture) => context.drawImage(image, (at.x - view.x) * pixels, (at.y - view.y) * pixels, at.w * pixels, at.h * pixels)
+  const pictured = objects.flatMap((object) => {
+    const picture = pictures.get(object.id)
+    return picture ? [{ object, picture }] : []
+  })
+  for (const { picture } of pictured) place(picture)
+  pictured.forEach(({ object, picture }, i) => {
+    const over = pictured.slice(i + 1).map((later) => later.picture.at)
+    const covered = objectPins(object, grid).filter(({ point }) => over.some(({ x, y, w, h }) => point.x > x && point.x < x + w && point.y > y && point.y < y + h))
+    if (!covered.length) return
+    context.save()
+    context.beginPath()
+    for (const { point } of covered) {
+      const [x, y, r] = [(point.x - view.x) * pixels, (point.y - view.y) * pixels, PICTURED_PIN_CELLS * grid * pixels]
+      context.moveTo(x + r, y)
+      context.arc(x, y, r, 0, 2 * Math.PI)
+    }
+    context.clip()
+    place(picture)
+    context.restore()
+  })
+}
+
+export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, covered, layer, pictures, veils }: FieldPaint) {
   raster.setPalette(readFieldPalette(host, theme))
   const size = { width: Math.max(1, Math.round(view.w * pixels)), height: Math.max(1, Math.round(view.h * pixels)) }
   const scratchFor = layer ?? scratchLayer
@@ -347,6 +412,13 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
   const selectedWire = (id: string) => selection?.wires.has(id) ?? false
   const widthOf = (id: string) => (selectedWire(id) ? SELECTED_WIRE_PX : WIRE_PX)
 
+  const strokeWire = (target: CanvasRenderingContext2D, route: RoutedWire, width: number, strength = 1) => {
+    const stroke = { path: wirePath(route, radius), color: colorFor(colorOf(route.id)), width }
+    const crossed = veils?.get(route.id)
+    if (crossed) strokeUnderNames(target, stroke, crossed, { box: grown(routeBox(route), grid), pixels, strength })
+    else strokePath(target, stroke)
+  }
+
   const plates = platesAmong(routes, selection?.plates)
   if (selection && (selection.objects.size || plates.length))
     onLayer(context, scratchFor(size.width, size.height), size, plateOpacity(host), (target) => {
@@ -354,6 +426,8 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
       target.lineJoin = "round"
       paintSelection(target, host, objects, plates, selection, grid, view, screenPx)
     })
+
+  if (pictures) paintPictures(context, objects, pictures, view, grid, pixels)
 
   if (routes.length) {
     const masks = casingMaskIndex(objects, grid)
@@ -373,9 +447,7 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
         target.restore()
         target.lineCap = "round"
         for (const route of net) {
-          target.strokeStyle = colorFor(colorOf(route.id))
-          target.lineWidth = screenPx(widthOf(route.id))
-          target.stroke(wirePath(route, radius))
+          strokeWire(target, route, screenPx(widthOf(route.id)))
         }
       }
     })
@@ -385,11 +457,11 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
   onLayer(context, objects.length ? scratchFor(size.width, size.height) : null, size, 1, (target) => {
     for (const object of objects) {
       const def = getDef(object.def)
-      if (!def) continue
-      const symbol = raster.get(def, orientationOf(object), grid, pixels)
+      if (!def || pictures?.has(object.id)) continue
+      target.globalAlpha = lit && !lit.has(object.id) ? DIMMED : 1
+      const symbol = raster.get(def, orientationOf(object), grid, pixels, covered && postedPins(def).filter((pin) => covered.has(pinKey(object.id, pin))))
       if (!symbol) continue
       const rect = objectRect(object, grid)
-      target.globalAlpha = lit && !lit.has(object.id) ? DIMMED : 1
       target.drawImage(
         symbol.image,
         (rect.x - view.x) * pixels - symbol.originX,
@@ -410,7 +482,7 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
     world(context)
     context.lineJoin = "round"
     if (lit) context.globalAlpha = DIMMED
-    paintMarks(context, routes, marks, { radius, screenPx, pixels, device, grid, casing, ink: cssColor(host, "var(--foreground)"), colorFor, colorOf })
+    paintMarks(context, routes, marks, { strokeTurned: (route) => strokeWire(context, route, screenPx(WIRE_PX), VEIL_OVER_VEIL), radius, screenPx, pixels, device, grid, casing, ink: cssColor(host, "var(--foreground)"), colorFor, colorOf })
     context.restore()
   }
 }

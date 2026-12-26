@@ -2,7 +2,7 @@
 title: "FT232RL USB 转串口模块"
 description: "在 εmul 中测量 FT232RL 跳线对 VCC 和 TX 空闲电压的影响，再向串口终端发送 Ping，接上另一根线接收回复。"
 part: usb-uart-ft232rl
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -50,7 +50,7 @@ FT232RL 芯片有两个供电引脚。USB 通过芯片的 **VCC** 引脚给内�
 <Example id="usb-uart-ft232rl-jumper" title="移动跳线帽，哪些电压会变？">
 在模块左侧放两只[电压表](part:voltmeter)。要像图中那样让 **+** 端朝右，可以依次选中每只表，按 **X** 键水平翻转。把 PV1 的 **+** 端接到 TX，PV2 的 **+** 端接到 VCC，两只表的 **−** 端都接 GND。
 
-点击 **Run**，让 TX 保持空闲。上下两幅图是同一电路在点击跳线帽前后的状态。上图中，黑色跳线帽连着芯片旁边的上面两个圆点，两只表都显示 **4.999 V**。点击跳线帽，让它连通下面两个圆点。现在排针上的 VCC 和 TX 的驱动电路都由稳压器供电，因此两个读数一起降到 **3.300 V**。USB 仍然提供 5 V，红色的 PWR 灯一直亮着。
+点击 **Run**，让 TX 保持空闲。芯片左侧有三个触点，出厂时黑色跳线帽套在上面两个触点上。此时两只表都显示 **4.999 V**，如图所示。点击跳线帽，把它移到下面两个触点上。现在排针上的 VCC 和 TX 的驱动电路都由稳压器供电，因此两个读数一起降到 **3.300 V**。USB 仍然提供 5 V，红色的电源指示灯一直亮着。
 </Example>
 
 <Example id="usb-uart-ft232rl-send" title="沿着导线看 Ping 怎样从 TX 到达 RX">

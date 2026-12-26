@@ -1,0 +1,82 @@
+---
+title: "FC-22 MQ-9 gas sensor board"
+description: "The FC-22 board with an MQ-9 sensor for carbon monoxide and flammable gas in εmul: AO and DO, the constant heating, and why this board cannot run the 1.5 V phase."
+part: fc22-mq-9
+verified: 2026-12-26
+notParts: [supply, ground, capacitor, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="fc22-mq-9" />
+
+The [MQ-9](part:mq-9) is a sensor for two jobs: carbon monoxide (CO) and flammable gases such as methane and LPG. On the FC-22 board it comes with a load, a comparator and four pins, so it can be connected in a minute. But the board also takes something away. The sensor's datasheet wants its heater switched between two voltages, and this board heats it at one voltage all the time. Learn the board on flammable gas first, then look at why its CO reading is only approximate.
+
+## Pinout
+
+<Pinout id="fc22-mq-9" notes={{
+  VCC: "Supply, 5 V: heater, sensor and comparator together. The heater takes 139 mA all the time.",
+  GND: "Ground.",
+  DO: "Digital output, low while AO is over the trimmer's voltage. A 10 kΩ resistor pulls it up otherwise.",
+  AO: "Analog output over a 1 kΩ load: 0.18 V in clean air, 0.84 V in 1000 ppm of methane at 5 V.",
+}} />
+
+## How it works
+
+### Reading a flammable gas
+
+The heated tin dioxide layer has a high resistance in clean air, 27 kΩ in εmul. Gas lowers it. The board connects the layer from VCC to AO and a 1 kΩ [resistor](part:resistor) from AO to ground, so the voltage at AO rises with the gas:
+
+$$
+V_{AO} = V_{CC} \cdot \frac{R_L}{R_S + R_L}, \quad R_L = 1\ \text{k}\Omega
+$$
+
+An LM393 comparator checks AO against the threshold, a voltage set by the trimmer on the back. Over it, DO is pulled low. Under it, DO is released and its 10 kΩ pull-up brings it to VCC.
+
+### Two temperatures in the datasheet
+
+The Hanwei datasheet of the MQ-9 describes a cycle. For 60 s the heater gets 5 V: the layer is hot, measures methane and propane, and burns off what has settled on it. For the next 90 s the heater gets 1.5 V, and carbon monoxide is measured in this cooler phase.
+
+The FC-22 has no switch, no timer and no separate heater pin. The heater of 31 Ω goes to ground through 5.1 Ω and stays on:
+
+$$
+V_H = 5\ \text{V} \cdot \frac{31}{31 + 5.1} \approx 4.29\ \text{V}
+$$
+
+So the board always works near the hot phase. The datasheet conditions for CO are never met.
+
+## In the simulator
+
+- **Settings.** *Gas* is carbon monoxide, LPG or methane, *Concentration* 0 to 10 000 ppm. The datasheet covers 10 to 1000 ppm of CO and 100 to 10 000 ppm of flammable gas; outside that the curve is only extended. *DO threshold of VCC* is the trimmer. The lessons below use 15 %, which is 0.75 V at 5 V.
+- **CO warning.** With carbon monoxide selected and the heater near 5 V, the inspector says that the reading is only approximate. εmul keeps the same chart in both phases; it does not calculate how CO behaves on a hot layer.
+- **Slow answer.** The time constants are 2.5 s when gas comes and 7 s when it goes, so give each change half a minute.
+- **Assumptions.** The circuit follows the FC-22 schematic in the Olimex guide. The trimmer value (10 kΩ), the capacitor at DO (100 nF) and the time to warm up are assumed. The [LEDs](part:led) on the back are counted in the current but not drawn.
+- **Not modelled.** Humidity, temperature, mixtures of gases, ageing and the comparator's error. The real sensor is preheated for over 48 hours before a measurement.
+
+| At 1000 ppm, 5 V | Sensor | AO |
+| --- | --- | --- |
+| Carbon monoxide | 2.15 kΩ | 1.59 V |
+| LPG | 2.76 kΩ | 1.33 V |
+| Methane | 4.96 kΩ | 0.84 V |
+
+Carbon monoxide is deadly and has no smell. This model teaches how the board behaves; it says nothing about whether a real one would warn anybody in time.
+
+## Examples
+
+<Example id="fc22-mq-9-first" title="First bench: methane in the air">
+A [DC source](part:dc-source) gives the board 5 V, and a [voltmeter](part:voltmeter) hangs on each output. The board is in 1000 ppm of methane, and its threshold is set to 15 %. AO1 shows 839 mV: the sensor is at 4.96 kΩ and shares the 5 V with the 1 kΩ load. The threshold is 15 % of 5 V, so 0.75 V. AO is a little over it, and DO1 reads 108 mV: low, gas detected. Now change one number, the concentration, to 500 ppm, and wait: this sensor needs time to settle. AO falls to 0.68 V, crosses the threshold on the way, and DO goes up to about 5 V.
+</Example>
+
+<Example id="fc22-mq-9-two-gases" title="Two different gases, one voltage">
+The same circuit twice, and only the air is different. U1 stands in 1000 ppm of carbon monoxide, U2 in 1700 ppm of LPG. Look at AO1 and AO2: 1.587 V and 1.594 V, practically the same, and both DO pins are low. From these voltages nobody can tell a poisonous gas from a cooking gas, nor a smaller amount of one from a larger amount of the other. A sensor of this kind reports "something that lowers my resistance". The name of the gas is something you must already know. Select U1 and read the note in the inspector about carbon monoxide; the last lesson explains it. Then change U2 to methane: at the same 1700 ppm the voltage drops.
+</Example>
+
+<Example id="fc22-mq-9-lcd" title="LPG detector with a screen">
+An [Arduino Nano](part:arduino-nano) takes the place of the voltmeters. It measures AO on A0, reads DO on A1 as high or low, and prints both on an [LCD 1602](part:lcd-1602-i2c). The air holds 1000 ppm of LPG and the threshold is still 15 %. The screen shows 1.33 V and "DO LOW!", as the table above predicts. The voltage tells how strong the reading is; DO only tells that the limit of 0.75 V has been passed. Set the concentration to 200 ppm: AO goes to 0.74 V, just below the limit, and the text becomes "DO high". Everything runs from one 5 V source, because the heater's 139 mA would lower the 5V pin of a Nano fed by USB.
+</Example>
+
+<Example id="fc22-mq-9-low-heat" title="A tempting mistake: lower VCC for the CO phase">
+The datasheet wants 1.5 V on the heater for carbon monoxide. Why not simply lower the supply? Here the first circuit gets 1.75 V instead of 5 V, and an [ammeter](part:ammeter) joins the VCC wire. The air holds 200 ppm of CO. The ammeter shows 49 mA, of which 48 mA go through the heater, and that does give it 1.5 V. But the same wire feeds the rest. AO falls to 315 mV, where 5 V would give 0.90 V. That is still 18 % of VCC, over the 15 % threshold, so DO should be low. Yet it stays at 1.747 V: the LM393 needs at least 2 V, and the comparator has stopped working. The heater has no pin of its own, so the cycle needs a bare [MQ-9](part:mq-9) with a separate heater supply. Raise the source to 5 V and DO goes low again.
+</Example>

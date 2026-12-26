@@ -1,0 +1,101 @@
+---
+title: "Grove MQ-9B gas sensor board"
+description: "Grove MQ-9B board in εmul: a sensor for carbon monoxide and methane on one output, why the two look alike, and the heating phase the board leaves out."
+part: grove-mq-9b
+verified: 2026-12-26
+notParts: [ground, supply, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="grove-mq-9b" />
+
+The Grove MQ-9B board by Seeed Studio is sold as the Grove gas sensor MQ9. In εmul it holds an [MQ-9B gas sensor](part:mq-9b) in a red plastic case. The sensor is made for two very different dangers: carbon monoxide (CO), which poisons, and methane, which burns. That sounds like two sensors in one, but the board has a single output. The examples show what one voltage can tell about two gases, and what it cannot.
+
+## Pinout
+
+<Pinout id="grove-mq-9b" notes={{
+  SIG: "Analog output, the voltage on the trimmer. 0.72 V in clean air, 3.60 V in 100 ppm of CO with 5 kΩ.",
+  NC: "Not connected. The Grove cable has a wire here, but the board does not use it.",
+  VCC: "Supply, 4.9 to 5.1 V. A converter on the board makes the sensor's 5 V from it.",
+  GND: "Ground. Join it to the ground of the board that reads SIG.",
+}} />
+
+## How it works
+
+### One element, two gases
+
+The heated tin-oxide element has 29.9 kΩ in clean air in εmul. CO lowers it from very small amounts on, methane only in much larger ones. SIG is the voltage on the trimmer R1, the load of the sensor:
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{R_1}{R_S + R_1}
+$$
+
+With R1 at 5 kΩ:
+
+| Gas | Element | SIG |
+| --- | --- | --- |
+| Clean air | 29.9 kΩ | 0.72 V |
+| CO, 10 ppm | 7.48 kΩ | 2.00 V |
+| CO, 100 ppm | 1.94 kΩ | 3.60 V |
+| Methane, 1000 ppm | 3.29 kΩ | 3.02 V |
+| Hydrogen, 1000 ppm | 15.0 kΩ | 1.25 V |
+
+The voltage for 1000 ppm of methane lies between those for 10 and 100 ppm of CO. Two causes, one number.
+
+### How the datasheet separates them
+
+Winsen's manual heats the MQ-9B in a cycle: 60 s at 5 V, then 90 s at 1.5 V. As the Hanwei sheet of the related MQ-9 explains, methane is measured in the hot phase and CO in the cool one. That is the trick of this sensor, two temperatures instead of two elements.
+
+The Grove board cannot do it. An ETA1036 converter makes a steady 5 V, and the heater stands straight across it, so it is always in the hot phase. Lowering VCC would not help either, because the converter would keep the rail at 5 V. The board reacts to CO, but the concentration you would read from the datasheet chart is only approximate.
+
+### The trimmer
+
+R1 goes up to 10 kΩ. It is no alarm threshold: turning it changes SIG itself. Note its setting next to every reading.
+
+## In the simulator
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | CO, methane, hydrogen | Chooses the curve |
+| Concentration | 0–10000 ppm | 0 is clean air |
+| Load trimmer | up to 10 kΩ, default 5 kΩ | Sets R1 |
+
+- **One gas at a time.** The model takes the gas you choose and nothing else. In real air both may be present, and then their effects mix.
+- **The same chart in both phases.** εmul has no separate curve for the hot heater. For CO the inspector warns that the datasheet measures at 1.5 V.
+- **Range.** Winsen gives 10 to 500 ppm for CO and 300 to 10000 ppm for methane.
+- **Slow answer.** This sensor follows a change of gas more slowly than an MQ-2 or MQ-3.
+- **Assumed.** Efficiency and current limit of the converter, the warm-up time, and the sensor itself: Seeed calls the board MQ9, and εmul fits an MQ-9B with a red case to it.
+- **Not modelled.** The 1.5 V phase, temperature, humidity, ageing.
+
+CO has no smell and kills in sleep. Do not trust a life to this board. Buy a certified CO alarm.
+
+## Examples
+
+<Example id="grove-mq-9b-monoxide" title="First reading: a little carbon monoxide">
+A [DC source](part:dc-source) feeds the board with 5 V, and a [voltmeter](part:voltmeter) shows SIG. The trimmer stands at 5 kΩ. The gas is carbon monoxide at 30 ppm, a very small amount: 30 parts in a million parts of air. The voltmeter still shows 2.80 V, against 0.72 V in clean air.
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{5\ \text{k}\Omega}{3.93\ \text{k}\Omega + 5\ \text{k}\Omega} \approx 2.80\ \text{V}
+$$
+
+So the sensor is very sensitive to CO. Open the inspector and read the note about the heater: the board holds it at 5 V, while the datasheet measures CO at 1.5 V. The reaction is there, but do not take 30 ppm from this voltage as a measured value. Remember 2.80 V for the next example.
+</Example>
+
+<Example id="grove-mq-9b-methane" title="Another gas, the same voltage">
+The same circuit and the same trimmer. The gas is now methane, and its concentration is 670 ppm. The voltmeter shows 2.80 V again, exactly as with 30 ppm of CO. Two different gases, one more than twenty times as concentrated as the other, bring the element to the same resistance, 3.93 kΩ, and from there on everything is equal.
+
+$$
+V_{\text{SIG}} = 5\ \text{V} \cdot \frac{5\ \text{k}\Omega}{3.93\ \text{k}\Omega + 5\ \text{k}\Omega} \approx 2.80\ \text{V}
+$$
+
+No program can undo this, because SIG carries only one number. The trimmer does not help either: turn it and both gases move together. To tell them apart you need a second fact, such as the second heater temperature that the datasheet uses, or another sensor beside this one. Look for more such pairs: 100 ppm of CO gives 3.60 V, and methane passes the same voltage above 1000 ppm.
+</Example>
+
+<Example id="grove-mq-9b-lcd" title="The reading on a screen, with honest words">
+An [Arduino Nano](part:arduino-nano) powers the board, reads SIG on A0 and shows it on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c). The gas is CO at 100 ppm with the trimmer at 5 kΩ. The screen shows 4.08 V and ADC 835, where the formula gives 3.60 V. The Nano counts in parts of its own 5V pin, which is at about 4.4 V on USB, and the sketch takes it for 5 V.
+
+Look at the first line of the screen: "CO, MQ-9B". This is a typical mistake. The word CO is only text that the author typed into the sketch. Switch the gas to methane at 5000 ppm: the voltage stays high and the screen still says CO. An honest program would write "gas" and compare the voltage with the clean air it measured at the start.
+</Example>

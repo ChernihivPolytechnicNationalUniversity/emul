@@ -2,7 +2,7 @@
 title: "CMI-9650C-030"
 description: "Wire the CMI-9650C-030 active magnetic buzzer to 3 V in εmul. Use the sign of the supply reading to distinguish reversed leads from low voltage."
 part: buzzer-cmi-9650c-030
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -45,11 +45,11 @@ Run the circuit, select BZ1 and open *Properties → Sound*. The *Supply* readin
 ## Examples
 
 <Example id="buzzer-cmi-9650c-030-dc" title="Follow the plus signs from G1 to BZ1">
-Set G1 to 3 V with 0.01 Ω internal resistance. Follow the red wire from the positive terminal of G1 to the plus sign on the left of BZ1. The black wire returns to the negative terminal, which is also connected to [ground](part:ground). Look for the arcs above BZ1 and the state *Sounding*. The panel shows 3.000 V across the buzzer and a steady 2.850 kHz tone from its internal oscillator.
+Set G1 to 3 V with 0.01 Ω internal resistance. Follow the red wire from the positive terminal of G1 to the plus sign at the upper pin of BZ1. The black wire returns to the negative terminal, which is also connected to [ground](part:ground). Look for the arcs beside BZ1 and the state *Sounding*. The panel shows 3.000 V across the buzzer and a steady 2.850 kHz tone from its internal oscillator.
 </Example>
 
 <Example id="buzzer-cmi-9650c-030-reversed" title="Why a 3 V source gives a negative reading">
-Try this wiring **only in the simulator**. The wires still follow the same paths, but BZ1 is mirrored. Find the plus sign on the right. The black wire now holds that pin at 0 V while the red wire takes pin 2 to 3 V. Subtracting those voltages gives the −3.000 V shown under *Supply*. The oscillator cannot start. To clear the reversal warning, reconnect pin 1 to positive and pin 2 to negative, leaving G1 at 3 V.
+Try this wiring **only in the simulator**. The wires still follow the same paths, but BZ1 is flipped. Find the plus sign, now at the lower pin. The black wire holds that pin at 0 V while the red wire takes pin 2 to 3 V. Subtracting those voltages gives the −3.000 V shown under *Supply*. The oscillator cannot start. To clear the reversal warning, reconnect pin 1 to positive and pin 2 to negative, leaving G1 at 3 V.
 </Example>
 
 <Example id="buzzer-cmi-9650c-030-low" title="Is the buzzer silent because the voltage is low?">

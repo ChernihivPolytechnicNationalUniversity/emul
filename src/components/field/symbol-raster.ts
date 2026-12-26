@@ -1,15 +1,17 @@
 import { bodyCentre, drawnBody, objectRect, objectSize, orientPin, placedText, type Orientation, type Point, type Rect } from "@/schematic/geometry"
 import type { BodyShape, ComponentDef, PlacedObject } from "@/schematic/types"
-import { paintShape, SOON_BADGE, soonBadge, textBoost, textColor, textFont } from "./body-paint"
+import { paintShape, textBoost, textColor, textFont } from "./body-paint"
 import type { FieldPalette } from "./field-palette"
 import { selectionOutline } from "./selection-geometry"
 import { bodyTextScale, pinTextSize, boxCorners, KNOCKOUT_OPACITY, labelKnockout, labelOrigin, OVERBAR_WEIGHT_EM, overbarSpan, pinLabels, type Box, type LabelGround, type LabelKnockout, type PinLabel } from "./pin-label"
 import { printedNames } from "./printed-names"
 import { grownAt, printedGrowth } from "@/schematic/printed-text"
+import { PIN_MARK_CELLS } from "./pin-marker"
 
-export const PIN_MARK_CELLS = 0.16
+export { PIN_MARK_CELLS }
 const MARGIN_PX = 4
 const MAX_SYMBOL_PX = 4096
+const NONE_COVERED: readonly string[] = []
 
 export const MAX_CANVAS_PX = 16384
 
@@ -65,18 +67,18 @@ export class SymbolRaster {
     return this.cache.size
   }
 
-  get(def: ComponentDef, orientation: Orientation, grid: number, scale: number): Symbol | null {
+  get(def: ComponentDef, orientation: Orientation, grid: number, scale: number, covered: readonly string[] = NONE_COVERED): Symbol | null {
     const palette = this.palette
     if (!palette) return null
-    const id = key(def, orientation, palette.theme, scale)
+    const id = covered.length ? `${key(def, orientation, palette.theme, scale)}|${covered.join(" ")}` : key(def, orientation, palette.theme, scale)
     const cached = this.cache.get(id)
     if (cached) return cached
-    const drawn = this.draw(def, orientation, grid, scale, palette)
+    const drawn = this.draw(def, orientation, grid, scale, palette, covered)
     if (drawn) this.cache.set(id, drawn)
     return drawn
   }
 
-  private draw(def: ComponentDef, orientation: Orientation, grid: number, scale: number, palette: FieldPalette): Symbol | null {
+  private draw(def: ComponentDef, orientation: Orientation, grid: number, scale: number, palette: FieldPalette, covered: readonly string[]): Symbol | null {
     const box = objectSize(def, orientation.rotation)
     const worldWidth = box.w * grid
     const worldHeight = box.h * grid
@@ -102,7 +104,7 @@ export class SymbolRaster {
 
     context.save()
     context.scale(scale, scale)
-    this.paintPinMarks(context, def, orientation, grid, palette)
+    this.paintPinMarks(context, def, orientation, grid, palette, covered)
     context.restore()
 
     return { image: canvas, originX: MARGIN_PX, originY: MARGIN_PX, scale, width, height }
@@ -119,9 +121,10 @@ export class SymbolRaster {
     for (const shape of drawnBody(def, orientation)) paintShape(context, shape, grid, scale, palette)
   }
 
-  private paintPinMarks(context: CanvasRenderingContext2D, def: ComponentDef, orientation: Orientation, grid: number, palette: FieldPalette) {
+  private paintPinMarks(context: CanvasRenderingContext2D, def: ComponentDef, orientation: Orientation, grid: number, palette: FieldPalette, covered: readonly string[]) {
     const r = grid * PIN_MARK_CELLS
     for (const raw of def.pins) {
+      if (covered.includes(raw.id)) continue
       const pin = orientPin(raw, def, orientation)
       context.fillStyle = palette.pinMark[pin.kind]
       context.fillRect(pin.x * grid - r, pin.y * grid - r, r * 2, r * 2)
@@ -158,15 +161,10 @@ type BodyText = Extract<BodyShape, { type: "text" }>
 
 const sheetTextCache = new WeakMap<ComponentDef, readonly BodyText[]>()
 
-export const soonBadgeText = (shape: Extract<BodyShape, { type: "soon" }>): BodyText => {
-  const badge = soonBadge(shape)
-  return { type: "text", x: badge.textX, y: badge.textY, text: SOON_BADGE.text, size: SOON_BADGE.textSize, printed: true }
-}
-
 export function sheetTexts(def: ComponentDef): readonly BodyText[] {
   const cached = sheetTextCache.get(def)
   if (cached) return cached
-  const texts = def.body.flatMap((shape): BodyText[] => (shape.type === "text" && fixedText(shape.text) ? [shape] : shape.type === "soon" ? [soonBadgeText(shape)] : []))
+  const texts = def.body.filter((shape): shape is BodyText => shape.type === "text" && fixedText(shape.text))
   sheetTextCache.set(def, texts)
   return texts
 }

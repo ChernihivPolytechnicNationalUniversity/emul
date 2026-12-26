@@ -33,6 +33,8 @@
       needs no request at all and plays before the bundle has even started downloading.
     -->
     <style>
+      /* A two-finger swipe sideways moves the field or a panel; at a panel's edge it must not become the browser's Back. */
+      html { overscroll-behavior-x: none; }
       #boot {
         position: fixed;
         inset: 0;

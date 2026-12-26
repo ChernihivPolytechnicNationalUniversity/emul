@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"open746i-c","x":528,"y":1440,"rotation":180,"props":{"ref":"U1","firmware":"blink.elf","firmwareData":"AAECAw==","clock":"8 MHz"}}],"wires":[{"id":"w1","a":{"x":528,"y":1824},"b":{"x":2112,"y":1824}},{"id":"w2","a":{"x":2112,"y":1512},"b":{"x":2112,"y":1920}},{"id":"w3","a":{"x":1032,"y":1512},"b":{"x":2112,"y":1512}}],"parts":{},"version":5}

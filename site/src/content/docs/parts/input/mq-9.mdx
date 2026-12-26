@@ -1,0 +1,77 @@
+---
+title: "MQ-9 gas sensor"
+description: "MQ-9 in εmul: Hanwei's sensor for carbon monoxide and combustible gas, two heater phases, LPG against methane, and CO on an LCD."
+part: mq-9
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-9" />
+
+The MQ-9 answers to two kinds of danger: carbon monoxide (CO) and combustible gases such as LPG and methane. It has one sensing element, and the heater decides what to look for. Hot, at 5 V, it detects combustible gas. Cooler, at 1.5 V, it detects CO. This page follows the datasheet of Hanwei, which gives 10 to 1000 ppm of CO and 100 to 10 000 ppm of combustible gas. One ppm is one part in a million parts of air.
+
+## Pinout
+
+<Pinout id="mq-9" notes={{
+  A1: "One end of the sensing element. To the loop supply, 10 V at most.",
+  H1: "Heater, one end. 5 V to detect combustible gas, 1.5 V to detect CO.",
+  A2: "Joined to A1 inside.",
+  B2: "Joined to B1 inside.",
+  H2: "Heater, the other end. Usually ground.",
+  B1: "The other end of the sensing element. Put the load resistor from here to ground and read here.",
+}} />
+
+## How it works
+
+### Resistance to voltage
+
+The element is tin dioxide. Any of these gases lowers its resistance $R_S$. In series with a load [resistor](part:resistor) $R_L$ it divides the loop voltage $V_C$, and you can go back from the output to the resistance:
+
+$$
+R_S = R_L \cdot \left( \frac{V_C}{V_{RL}} - 1 \right)
+$$
+
+### A chart with another zero
+
+Be careful with the word $R_0$ on this datasheet. On most MQ charts it is the resistance in clean air. Here it is the resistance in 1000 ppm of LPG, so clean air stands at 9.8 and not at 1.
+
+| At 1000 ppm | Rs / R0 | Rs in εmul | Output, 4.7 kΩ at 5 V |
+| --- | --- | --- | --- |
+| clean air | 9.8 | 27 kΩ | 0.74 V |
+| Methane | 1.8 | 4.96 kΩ | 2.43 V |
+| LPG | 1 | 2.76 kΩ | 3.15 V |
+| CO | 0.78 | 2.15 kΩ | 3.43 V |
+
+### The cycle
+
+A full cycle takes 150 s: 60 s at 5 V, then 90 s at 1.5 V. The hot phase shows combustible gas and also cleans the element of what settled on it in the cooler phase. The output does not say which gas is there. Only the phase, and your knowledge of the place, help to tell.
+
+## In the simulator
+
+- **Gas.** *Gas* offers carbon monoxide, LPG and methane; *Concentration* goes to 10 000 ppm. One gas at a time.
+- **Chart.** The CO line starts at 200 ppm in the datasheet. Below that εmul continues it as a straight line. At 100 ppm this gives a resistance 4.3 times lower than in air, while the datasheet promises at least 5 times.
+- **Clean air.** The datasheet gives only a range, 2 to 20 kΩ at 100 ppm of CO. εmul takes a value from the middle, which leads to 27 kΩ in clean air. A real sensor can be far from it.
+- **Heater.** 31 Ω: 161 mA at 5 V, 48 mA at 1.5 V. Hanwei prints a consumption of at most 350 mW, but 5 V on 31 Ω is 806 mW. The mean over the 150 s cycle is close to 350 mW, so εmul reads the figure as a mean and takes 900 mW as the limit for the hot phase.
+- **Time.** Warming has a time constant of 5 s, an estimate. The answer takes 2.5 s when gas arrives and 7 s when it leaves.
+- **Phases.** Both phases use the same chart. For CO with more than 3 V on the heater the inspector adds a warning.
+- **Damage.** More than 10 V across the element, or 1.35 W in the heater, about 6.5 V.
+- **Not modelled.** Mixtures, temperature, humidity, ageing and preheating.
+
+εmul draws the metal case; the MQ-9 is also sold in red plastic. The [MQ-9B](part:mq-9b) is a Winsen part with its own chart. None of these models is a basis for a safety device.
+
+## Examples
+
+<Example id="mq-9-first-reading" title="The first reading: LPG with one supply">
+For combustible gas the heater needs 5 V, the same as the loop, so one [DC source](part:dc-source) is enough. G1 feeds A1 and H1. H2 goes to [ground](part:ground), and R1, 4.7 kΩ, is the load at B1. The gas is LPG, 1000 ppm, and the [voltmeter](part:voltmeter) shows 3.151 V. From this voltage the formula gives $R_S$ = 2.76 kΩ, the point where this chart has its 1. Set the concentration to 0: the meter goes down to 0.74 V. Clean air is not zero volts, because the element always conducts a little. Then try 10 000 ppm, the end of the range.
+</Example>
+
+<Example id="mq-9-methane" title="The same circuit, the same ppm, another gas">
+Only the *Gas* field has changed, from LPG to methane. It is still 1000 ppm, but the meter falls from 3.15 V to 2.433 V. The element is less sensitive to methane. Now think of a program that reads this voltage and assumes LPG: it would report about 280 ppm instead of 1000. The voltage alone does not name the gas, and a ppm number is right only for the gas whose line you used. When you test a real sensor, always ask which gas the scale was made for. Choose carbon monoxide as well: the output rises to 3.43 V, and the inspector warns that CO belongs to the 1.5 V phase.
+</Example>
+
+<Example id="mq-9-lcd-co" title="Now CO: the heater at 1.5 V and a screen">
+To measure CO by the datasheet the heater needs 1.5 V, so it gets its own source, G2. G1 stays at 5 V for the element, the [Arduino Nano](part:arduino-nano) and the [LCD](part:lcd-1602-i2c). The gas is 200 ppm of CO. The Nano reads the load voltage at A0, 2.54 V, works out $R_S$ with the formula above and finds the ppm on the CO line. The screen shows both numbers. Then make the mistake of the second lesson on purpose: leave the program as it is and change the gas to LPG. The screen still says "CO", with a wrong number. A label on a screen is only as true as the assumption behind it.
+</Example>

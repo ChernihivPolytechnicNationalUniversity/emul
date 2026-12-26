@@ -13,9 +13,11 @@ import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
-import { partKey } from "@/schematic/types"
+import { parseElf } from "@/mcu/elf"
+import { partKey, pinKey, type PlacedObject } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import { FIRMWARE } from "../lib/firmware"
+import { patchWords } from "../lib/patch-elf"
 
 const LQFP100 = { VBAT: 6, PC13: 7, PH0: 12, PH1: 13, NRST: 14, VSSA: 20, VDDA: 22, PA0: 23, PA13: 72, PA14: 76, PD2: 83, BOOT0: 94, PE1: 98, PE2: 1 }
 const LQFP64 = { VBAT: 1, PC13: 2, PH0: 5, PH1: 6, NRST: 7, VSSA: 12, VDDA: 13, PA0: 14, PA13: 46, PA14: 49, PD2: 54, BOOT0: 60, PB9: 62 }
@@ -50,6 +52,128 @@ describe.each(CHIPS)("bare $id ($pkg)", ({ id, name, pkg, io, at, vdd, vss, port
     for (const [pin, n] of Object.entries(at)) expect.soft(def.pins.find((p) => p.id === pin)?.connectorPin, pin).toBe(n)
     expect(def.pins.find((p) => p.id === "VDD")!.note).toBe(`all ${vdd.length} VDD pads: pins ${vdd.join(", ")}`)
     expect(def.pins.find((p) => p.id === "VSS")!.note).toBe(`all ${vss.length} VSS pads: pins ${vss.join(", ")}`)
+  })
+})
+
+describe.each(["stm32f401cc", "stm32f401ce", "stm32f405rg", "stm32f407vg", "stm32f411ce", "stm32f429zi", "stm32f746ig"])("%s with a supply pin missing", (id) => {
+  const firmware = "exam-pvd.elf"
+  const image = patchWords(readFileSync(join(FIRMWARE, "examples", firmware)), { g_pfnVectors: 0x20010000 })
+  const chipOn = (pins: string[], more?: (at: { dd: PlacedObject; gnd: PlacedObject; v33: PlacedObject } & ReturnType<typeof builder>) => void) => {
+    const b = builder(GRID)
+    const dd = b.place(id, 0, 0, { firmware, firmwareData: image.toString("base64") })
+    const v33 = b.place("supply", -10, 0, { value: "+3V3", voltage: "3.3 V" })
+    const gnd = b.place("ground", -10, 10)
+    b.wire(dd, "VSS", gnd, "GND")
+    for (const pin of pins) b.wire(v33, "V", dd, pin)
+    more?.({ ...b, dd, v33, gnd })
+    const loop = new SimLoop()
+    loop.setDoc(b.doc)
+    loop.setParts(b.doc.parts)
+    loop.setRunning(true)
+    let clock = 0
+    const run = (ms: number) => {
+      for (const end = clock + ms; clock < end; ) loop.advance((clock += 1))
+      return loop.snapshot()!
+    }
+    return { ...b, dd, loop, run, status: () => loop.snapshot()!.mcus[dd.id] }
+  }
+
+  it("runs on VDD and VDDA, and stays in reset without either, saying which", () => {
+    const both = chipOn(["VDD", "VDDA"])
+    both.run(5)
+    expect.soft(both.status(), "both").toMatchObject({ powered: true, running: true, halted: null, analogSupply: null })
+    expect.soft(both.status().instructions, "both: runs").toBeGreaterThan(0)
+    const digital = chipOn(["VDD"])
+    digital.run(5)
+    expect.soft(digital.status(), "VDD alone").toMatchObject({ powered: false, analogSupply: "VDDA is at 0.00 V" })
+    expect.soft(digital.status().instructions, "VDD alone: runs nothing").toBe(0)
+    const analog = chipOn(["VDDA"])
+    analog.run(5)
+    expect.soft(analog.status(), "VDDA alone").toMatchObject({ powered: false, analogSupply: null })
+  })
+
+  it("starts when VDDA is switched on and stops when it is switched off", () => {
+    const b = chipOn(["VDD"], ({ place, wire, dd, v33 }) => {
+      const sw = place("switch", -20, -10)
+      wire(v33, "V", sw, "1")
+      wire(sw, "2", dd, "VDDA")
+    })
+    const lever = b.doc.objects.find((o) => o.def === "switch")!
+    const turn = (on: boolean) => {
+      b.loop.setParts({ [partKey(lever.id, "SW")]: { on } })
+      b.run(3)
+      return b.status().powered
+    }
+    expect([turn(false), turn(true), turn(false), turn(true)]).toEqual([false, true, false, true])
+  })
+})
+
+describe("supplies of a bare chip that feed only some of its circuits", () => {
+  const STACK_INSIDE_128K = 0x20010000
+  const image = patchWords(readFileSync(join(FIRMWARE, "examples", "open746-ports.elf")), { g_pfnVectors: STACK_INSIDE_128K })
+  const bench = parseElf(new Uint8Array(image).buffer).symbols.find((s) => s.name === "bench")!.value
+  const DRIVE = 1
+  const MEASURE = 4
+  const ANALOG = bench + 34
+  const powered = async (id: string, rails: Record<string, string>, more?: (b: ReturnType<typeof builder>, chip: PlacedObject, gnd: PlacedObject) => void) => {
+    const b = builder(GRID)
+    const dd = b.place(id, 0, 0, { firmware: "open746-ports.elf", firmwareData: image.toString("base64") })
+    const gnd = b.place("ground", -10, 40)
+    b.wire(dd, "VSS", gnd, "GND")
+    Object.entries(rails).forEach(([pin, voltage], i) => b.wire(b.place("supply", -10, 4 * i, { voltage }), "V", dd, pin))
+    more?.(b, dd, gnd)
+    const loop = new SimLoop()
+    loop.setDoc(b.doc)
+    loop.setParts(b.doc.parts)
+    loop.setRunning(true)
+    let clock = 0
+    const run = (ms: number) => {
+      for (const end = clock + ms; clock < end; ) loop.advance((clock += 1))
+      return loop.snapshot()!
+    }
+    run(5)
+    let sequence = 0
+    const order = async (command: number, pad = 0xffff) => {
+      const word = (value: number) => new Uint8Array(new Uint32Array([value]).buffer)
+      await loop.inspect(dd.id, { write: [[8, command], [12, pad], [0, ++sequence]].map(([at, value]) => ({ kind: "memory" as const, addr: bench + at, bytes: word(value) })) })
+      return run(5)
+    }
+    const word = async (addr: number, size: 2 | 4) => {
+      const { bytes } = (await loop.inspect(dd.id, { ranges: [{ addr, size }] }))!.memory[0]
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      return size === 2 ? view.getUint16(0, true) : view.getUint32(0, true)
+    }
+    return { dd, order, word }
+  }
+
+  it.each([
+    ["3.3 V", 3.3],
+    ["1.8 V", 1.8],
+    [null, 0],
+  ])("the F746 drives PA11, PA12, PB14 and PB15 from VDDUSB at %s and the pads beside them from VDD", async (vddusb, high) => {
+    const { dd, order, word } = await powered("stm32f746ig", { VDD: "3.3 V", VDDA: "3.3 V", ...(vddusb ? { VDDUSB: vddusb } : {}) }, (b, chip, gnd) => {
+      ;["PA11", "PA12", "PB14", "PB15", "PA10", "PB13"].forEach((pin, i) => {
+        const load = b.place("resistor", 40, 4 * i, { value: "100 kΩ" })
+        b.wire(chip, pin, load, "1")
+        b.wire(load, "2", gnd, "GND")
+      })
+    })
+    for (const [pin, pad, volts] of [["PA11", 11, high], ["PA12", 12, high], ["PB14", 30, high], ["PB15", 31, high], ["PA10", 10, 3.3], ["PB13", 29, 3.3]] as const) {
+      const snap = await order(DRIVE, pad)
+      expect.soft(await word(bench + 12, 4), `${pin}: ordered`).toBe(pad)
+      expect.soft(await word(bench + 4, 4), `${pin}: applied`).toBe(await word(bench, 4))
+      expect.soft(snap.pinVoltage[pinKey(dd.id, pin)], `${pin} driven high`).toBeNear(volts, 0.02)
+    }
+  })
+
+  it.each([
+    ["3.3 V", 1551],
+    ["2.5 V", 2048],
+  ])("the F405 in LQFP64, whose VREF+ is bonded to VDDA, converts 1.25 V against VDDA at %s", async (vdda, code) => {
+    const { order, word } = await powered("stm32f405rg", { VDD: "3.3 V", VDDA: vdda, PA0: "1.25 V" })
+    await order(MEASURE)
+    expect.soft(await word(bench + 4, 4), "applied").toBe(1)
+    expect(await word(ANALOG, 2)).toBeNear(code, 8)
   })
 })
 

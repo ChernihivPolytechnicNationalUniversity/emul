@@ -1,0 +1,6 @@
+{
+  "SENSOR": "GasSensor",
+  "RP": "Trimmer",
+  "C1": "ChipCapacitor",
+  "J1": "PinHeader"
+}

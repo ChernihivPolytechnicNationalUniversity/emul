@@ -1,0 +1,81 @@
+---
+title: "MQ-7B gas sensor"
+description: "MQ-7B in εmul: a carbon monoxide sensor in a low red case, with a 24 V loop limit and the full 60 s and 90 s heater cycle run by an Arduino Nano."
+part: mq-7b
+verified: 2026-12-26
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-7b" />
+
+The MQ-7B measures carbon monoxide (CO). It has the same tin dioxide element, heater and sensitivity chart as the [MQ-7](part:mq-7), in a low plastic case 16.7 mm wide. The one electrical difference between the two datasheets is the loop voltage: up to 24 V here, 10 V there. This page starts with one reading and ends with a circuit that heats the sensor the way the datasheet wants.
+
+## Pinout
+
+<Pinout id="mq-7b" notes={{
+  A1: "One end of the sensing element. To the loop supply, 24 V at most. Joined to A2 inside.",
+  H1: "Heater, one end. 5 V for 60 s, then 1.5 V for 90 s.",
+  A2: "The same point as A1.",
+  B2: "The same point as B1. Handy for the load when B1 goes to an input.",
+  H2: "Heater, the other end. To ground, or to a transistor that switches the heater.",
+  B1: "The other end of the sensing element: the output, with the load resistor to ground.",
+}} />
+
+## How it works
+
+### What the gas changes
+
+Tin dioxide conducts poorly in clean air. When CO reaches the warm surface, the resistance $R_S$ falls. A load [resistor](part:resistor) $R_L$ in series turns this into a voltage:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+The output is a fixed share of the loop voltage $V_C$. If you double $V_C$, the output doubles too, but the share, and what you learn about the gas, stays the same.
+
+| CO | Rs / R0 | Share on 4.7 kΩ |
+| --- | --- | --- |
+| clean air | 1 | 14 % |
+| 50 ppm | 0.098 | 62 % |
+| 100 ppm | 0.065 | 71 % |
+| 400 ppm | 0.031 | 84 % |
+
+### The heater cycle
+
+CO is measured with the heater at 1.5 V. But at this low temperature other gases settle on the element too. So the datasheet alternates: 60 s at 5 V to clean, 90 s at 1.5 V to measure. The heater may run on AC or DC. This means it can also run on short pulses of 5 V: what counts is the mean power. Pulses that are on for a share $D$ of the time heat like a steady voltage of
+
+$$
+V = 5\ \text{V} \cdot \sqrt{D}
+$$
+
+For 1.5 V the share is 9 %.
+
+## In the simulator
+
+- **Settings.** *Gas* (carbon monoxide, methane or hydrogen) and *Concentration* are in the inspector. The datasheet's range for CO is 10 to 500 ppm. The slider goes further because methane has a chart up to 10 000 ppm.
+- **Element.** 29.9 kΩ in clean air, multiplied by the ratio from the chart. Between chart points εmul draws a straight line on logarithmic axes.
+- **Heater.** 29 Ω. The model averages the power, so pulses and AC heat correctly. The warm-up time constant, 5 s, and the 100 times higher resistance of a cold element are estimates.
+- **Response.** Time constants of 2.5 s when gas arrives, 7 s when it leaves.
+- **One chart.** The reading is the same in both phases, although the datasheet measures CO only at 1.5 V. Above 3 V on the heater the inspector shows a note.
+- **Damage.** Above 24 V the element opens; at 1.35 W, about 6.3 V, the heater burns out.
+- **Not modelled.** Gases that settle on the element, temperature, humidity, oxygen content, gas mixtures, ageing and the 48 hours of preheating.
+
+The readings are for learning. They do not replace a certified CO alarm.
+
+## Examples
+
+<Example id="mq-7b-first-reading" title="The first reading: 50 ppm of CO">
+Start with a constant heater voltage; the cycle comes in the last lesson. G1, a [DC source](part:dc-source), holds the heater at 1.5 V, the measuring phase. G2 gives 5 V to A1. The element and R1, 4.7 kΩ, form a divider, and the [voltmeter](part:voltmeter) on R1 shows 3.086 V, which is 62 % of 5 V. That matches 50 ppm in the table above. Select the sensor and look at its resistance in the inspector: 2.92 kΩ. Now put your own numbers in the formula for the divider and compare. Then set 100 ppm. Twice as much gas does not give twice the voltage: the meter goes only to 3.54 V.
+</Example>
+
+<Example id="mq-7b-loop-12v" title="The same circuit with a 12 V loop">
+Only G2 has changed, from 5 V to 12 V. The meter now shows 7.406 V. Divide it by 12 V and you get 62 % again: the gas and the resistance are the same, only the scale has grown. The heater still has its own 1.5 V and must not be connected to 12 V. Two things to remember. First, a [MQ-7](part:mq-7) in this place breaks: its element allows 10 V, and in clean air or while still cold it gets more than that. The MQ-7B allows 24 V. Second, 7.4 V would damage a 5 V analog input. A higher loop voltage is useful for a comparator that runs on 12 V, not for a microcontroller.
+</Example>
+
+<Example id="mq-7b-heater-cycle" title="A Nano runs the whole heater cycle">
+Now the real task. The loop is back at 5 V and one source feeds everything. An [Arduino Nano](part:arduino-nano) switches the heater through an [N-channel MOSFET](part:nmos), Q1, because a pin cannot give 172 mA. For 60 s the transistor stays on: 5 V, cleaning. For the next 90 s it is on for only 9 % of the time, a hundred pulses a second, which heats like 1.5 V. The [LCD](part:lcd-1602-i2c) shows the phase with the seconds left, and under it the last CO value. The Nano waits 20 s after the switch before it reads A0, so that the element can cool. The picture shows the measuring phase and 50 ppm. Let it run into the next cleaning phase: the number stays on the screen, but it is an old one.
+</Example>

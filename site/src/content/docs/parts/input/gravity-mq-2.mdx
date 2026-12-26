@@ -1,0 +1,80 @@
+---
+title: "Gravity MQ-2 gas sensor board"
+description: "Gravity MQ-2 board in εmul: a DFRobot board for flammable gas and smoke with one analog output and a trimmer that sets the load."
+part: gravity-mq-2
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-2" />
+
+The Gravity MQ-2 is a DFRobot board (SEN0127) with an [MQ-2](part:mq-2) on it: a sensor whose resistance falls when propane, methane, smoke or alcohol vapour is in the air. The board turns that resistance into a voltage on one pin, OUT. More gas, more volts. There is no digital output and no alarm on the board, so the voltage has to be read by a meter or by a microcontroller.
+
+## Pinout
+
+<Pinout id="gravity-mq-2" notes={{
+  GND: "Ground. Join it to the ground of whatever reads OUT.",
+  "5V": "Supply, 5 V. The heater takes about 170 mA from this pin all the time.",
+  OUT: "Analog output, 0 to 5 V. Rises with the gas; how far depends on the trimmer.",
+}} />
+
+## How it works
+
+### A resistance that follows the gas
+
+Inside the metal mesh is a small tube coated with tin oxide. A heater keeps it hot, and hot tin oxide conducts better when a flammable gas reaches it. So the sensing resistance $R_S$ is high in clean air and low in gas. In εmul it is 34.8 kΩ in clean air and 3.24 kΩ in 1000 ppm of propane. One ppm is one part of gas in a million parts of air.
+
+The four gases of the chart do not act equally. At the same 1000 ppm propane pulls the resistance down the most, then smoke, methane and alcohol. The sensor gives one number and cannot say which gas caused it.
+
+### The board makes a voltage divider
+
+$R_S$ stands between 5V and OUT. Between OUT and [ground](part:ground) stands the load $R_L$, a second [resistor](part:resistor). The two divide the supply:
+
+$$
+V_{OUT} = 5\ \text{V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+When gas lowers $R_S$, a larger share of the 5 V falls on $R_L$, and OUT rises. On this board $R_L$ is the 10 kΩ [trimmer](part:potentiometer), a small variable resistor turned with a screwdriver. Many other MQ boards have a fixed load and use their trimmer for an alarm threshold; here the trimmer changes the reading itself.
+
+### The heater
+
+The heater, 29 Ω, is joined straight to 5V and GND, without a resistor in series. By Ohm's law it takes 172 mA, 0.86 W, whether there is gas or not. The board is warm to the touch in real life, and a weak supply sags under it.
+
+## In the simulator
+
+- **Gas.** In the inspector choose *Gas* (propane, methane, smoke or alcohol) and *Concentration*, 0 to 10 000 ppm. The panel shows the state of the sensor, the heater voltage and the resistance.
+- **Load.** *Load trimmer* sets $R_L$ from 0 to 10 kΩ, 5 kΩ at first. The screw on the board does the same. εmul never lets it go below 10 Ω.
+- **Time.** After the start the sensor is cold and its resistance is up to a hundred times too high; it is *Ready* after about five seconds at 5 V. A change of gas takes a few seconds too. Reset starts the warming again.
+- **Damage.** Above 5.5 V the panel says *Too hot*. The heater burns out when its power passes 1.43 W, which is about 6.4 V.
+- **Not modelled.** Mixtures of gases, air temperature and humidity, ageing, and the long preheating of a new sensor.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+| Load trimmer | DFRobot, 10 kΩ | 0 to 10 kΩ |
+| Resistance against gas | Winsen MQ-2, chart | the typical curve |
+| Range | 300 to 10 000 ppm | from 0, line drawn on |
+| Warm-up | no figure used | 5 s time constant, estimate |
+
+- **Clean air.** The 34.8 kΩ is a typical value. Real sensors differ from one another, so a real board has to be calibrated in a known gas.
+- **Cold sensor.** The high resistance of a cold element and the point where the heater burns are estimates.
+- **Use.** The numbers are good for learning how such a board works, not for a gas alarm that people rely on.
+
+## Examples
+
+<Example id="gravity-mq-2-first" title="First reading: 1000 ppm of propane">
+Three parts are enough: a 5 V [DC source](part:dc-source), the board and a [voltmeter](part:voltmeter) from OUT to ground. The plus of the source goes to 5V, the minus to GND. The air is set to 1000 ppm of propane and the trimmer stands at 5 kΩ. The meter shows 3.03 V. Check it with the formula: the sensor has 3.24 kΩ, so 5 kΩ out of 8.24 kΩ get their share of 5 V, and that is 3.03 V. Watch the first seconds after the start too: the voltage climbs from almost nothing while the heater warms the sensor. Next, set *Concentration* to 0. In clean air the meter settles at 0.63 V, not at zero, because the sensor still conducts a little.
+</Example>
+
+<Example id="gravity-mq-2-load" title="Same gas, three positions of the trimmer">
+The same circuit three times on one source, with the same 1000 ppm of propane. Only the load differs: 1 kΩ on top, 5 kΩ in the middle, 10 kΩ at the bottom. The [voltmeter](part:voltmeter)s show 1.18 V, 3.03 V and 3.77 V. The sensor has 3.24 kΩ in all three cases; the larger the load, the larger its share of the 5 V. So a voltage alone says nothing about the gas until you know where the trimmer stands. After any turn of the screw the old readings are no longer valid. Next, set all three boards to clean air: 0.14 V, 0.63 V and 1.12 V. The 5 kΩ board has the widest gap between clean air and gas, and that is a good way to choose a load.
+</Example>
+
+<Example id="gravity-mq-2-lcd" title="An Arduino Nano shows smoke on a screen">
+Now a program takes the place of the meter. The board with its trimmer at 5 kΩ is powered from the 5V pin of an [Arduino Nano](part:arduino-nano), and OUT goes to the analog input A0. The Nano turns the voltage into a number from 0 to 1023 (this is the ADC, the analog-to-digital converter) and writes it on the [LCD](part:lcd-1602-i2c). The gas is 1000 ppm of smoke this time: the screen says 2.67 V and ADC 547, less than the 3.03 V of propane, because smoke moves this sensor less. The program computes the volts as if the 5V pin had exactly 5 V. On USB it has less, but the board and the ADC share that pin, so the ratio, and with it the printed number, stays right. Next, change *Gas* back to propane and watch the screen follow within seconds.
+</Example>

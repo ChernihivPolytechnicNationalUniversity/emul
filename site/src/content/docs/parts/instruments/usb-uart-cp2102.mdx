@@ -2,7 +2,7 @@
 title: "CP2102 USB-UART adapter"
 description: "Measure +5V, 3V3 and idle TXD on the CP2102 in εmul. Watch DTR go low when the port opens, then use it to light an LED."
 part: usb-uart-cp2102
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -36,7 +36,7 @@ DTR is **active low**. When the computer asserts the signal, the CP2102 pulls DT
 
 Leave USB plugged in and click **Run**. To open the serial port, press **P** and select the CP2102 in *Computer*. The COM number may vary. By default, showing the port opens it at 115200 baud, 8N1, and asserts DTR. If the port is closed, click **Open**.
 
-A highlighted **DTR** button means the signal is active. Closing the port releases DTR. In a narrow panel, use **⋯** → *DTR asserted*. To start with DTR high, click **Close**, clear *Assert DTR and RTS on opening* under **⋯**, then click **Open**. The six-pin header has no RTS pin. Leave this option checked for the examples below.
+A highlighted **DTR** button means the signal is active. Closing the port releases DTR. In a narrow panel, use **⋯** → *DTR asserted*. To start with DTR high, click **Close**, clear *Assert DTR and RTS on opening (resets an Uno or a Nano)* under **⋯**, then click **Open**. The six-pin header has no RTS pin. Leave this option checked for the examples below.
 
 ### Model and datasheet
 

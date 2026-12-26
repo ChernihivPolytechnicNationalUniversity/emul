@@ -1,0 +1,85 @@
+---
+title: "Gravity MQ-4 gas sensor board"
+description: "Gravity MQ-4 board in εmul: DFRobot's methane board with an analog output, a load trimmer and the slowly falling chart of the Hanwei MQ-4."
+part: gravity-mq-4
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-4" />
+
+The Gravity MQ-4 (DFRobot SEN0129) is a small board for methane, the main part of natural gas. It carries an [MQ-4](part:mq-4) in a metal case and gives a voltage on OUT that grows with the gas. Of the flammable gas boards in this series it changes most gently: a fivefold rise of methane does not even halve the sensor's resistance. This makes it a good board for learning how to work back from a voltage to a resistance.
+
+## Pinout
+
+<Pinout id="gravity-mq-4" notes={{
+  GND: "Ground of the supply and of the output.",
+  "5V": "Supply, 5 V. The 31 Ω heater takes 161 mA of it.",
+  OUT: "Analog output, about 0.5 V in clean air with the load at 5 kΩ, more in gas.",
+}} />
+
+## How it works
+
+### The sensing element
+
+A tin oxide layer, heated from inside, loses resistance when methane reaches it. In clean air εmul gives it 48.8 kΩ, the highest of the eight Gravity boards, so OUT starts low. In 1000 ppm of methane (one part in a thousand) it is 11.1 kΩ, in 5000 ppm 6.3 kΩ.
+
+LPG, the bottled mixture of propane and butane, and hydrogen act on it too, but less: at 1000 ppm they leave 16.6 kΩ and 32.2 kΩ. The order is what makes it a methane sensor. Compare the [MQ-5](part:mq-5), which answers to propane more strongly than to methane.
+
+### The divider, and the way back
+
+Between OUT and [ground](part:ground) the board has a 10 kΩ [trimmer](part:potentiometer), used as a variable [resistor](part:resistor). This is the load $R_L$. The sensor's resistance $R_S$ goes from 5V to OUT, and the voltage between them is
+
+$$
+V_{OUT} = 5\ \text{V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+A program knows $R_L$ and measures OUT, so it can turn the formula round and find the sensor's resistance:
+
+$$
+R_S = R_L \cdot \left(\frac{5\ \text{V}}{V_{OUT}} - 1\right)
+$$
+
+The resistance is what the datasheet's chart is about. With it the concentration can be read off the chart, roughly.
+
+### The heater
+
+The heater has 31 Ω and hangs directly on the 5 V supply: 161 mA, 0.81 W. The current does not depend on the gas.
+
+## In the simulator
+
+- **Air.** Pick methane, LPG or hydrogen in *Gas* and set *Concentration* up to 10 000 ppm.
+- **Load.** *Load trimmer* gives 0 to 10 kΩ; new boards stand at 5 kΩ. With 10 kΩ this high-resistance sensor uses more of the voltage range.
+- **State.** *Warming up* lasts about five seconds at 5 V. While it lasts, OUT is below its final value.
+- **Limits.** Above 5.5 V the state is *Too hot*, and at about 6.5 V the heater fails.
+- **Not in the model.** Gas mixtures, humidity, temperature, ageing and a new sensor's long preheating.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+| Chart | Hanwei MQ-4, 200 ppm and up | typical curve |
+| Clean air | from the Hanwei sheet | 48.8 kΩ, typical |
+| Heater | Hanwei MQ-4 | 31 Ω, constant |
+
+- **Which maker.** The numbers are those of the Hanwei MQ-4. The [MQ-4B](part:mq-4b) in εmul follows another maker's sheet and a steeper chart, so the two do not read alike.
+- **Below 200 ppm.** The chart starts there. εmul extends the line down until it meets the clean air value.
+- **Guesses.** The time to warm up and the behaviour of a cold sensor are estimated. A real board needs calibration and must not be trusted as a gas alarm because of this simulation.
+
+## Examples
+
+<Example id="gravity-mq-4-clean-air" title="Start with clean air">
+The simplest bench: a [DC source](part:dc-source) of 5 V, the board, and a [voltmeter](part:voltmeter) from OUT to ground. *Concentration* is 0, so this is clean air. The meter shows 0.46 V with the trimmer at 5 kΩ. This is the zero point of the board, and it is not 0 V: the sensor's 48.8 kΩ still let a small current through the load. Write this voltage down before you bring any gas near; everything above it is the gas. If a board shows almost 0 V, it is still cold or not powered. Next, raise *Concentration* to 1000 ppm of methane and watch the meter climb to 1.55 V in a few seconds.
+</Example>
+
+<Example id="gravity-mq-4-gases" title="1000 ppm of three different gases">
+Three copies of the same circuit share one source; every trimmer is at 5 kΩ and every board gets 1000 ppm. Only the gas differs: methane at the top, LPG in the middle, hydrogen at the bottom. The [voltmeter](part:voltmeter)s show 1.55 V, 1.15 V and 0.67 V. Methane moves the sensor most, hydrogen hardly more than clean air with its 0.46 V. This is why it is sold as a methane sensor. But look at the middle meter: LPG gives a voltage that a smaller amount of methane would give as well. The board cannot tell which it is. Next, lower the methane on the first board until it also shows 1.15 V. It takes about 330 ppm.
+</Example>
+
+<Example id="gravity-mq-4-lcd" title="The program works out the resistance">
+Now an [Arduino Nano](part:arduino-nano) does the arithmetic. The board gets 5000 ppm of methane and its supply from the Nano; OUT goes to A0, and the [LCD](part:lcd-1602-i2c) shows the voltage on the first line and the sensor's resistance on the second: 2.21 V and 6.3 kΩ. The program uses the formula from the page turned round, with $R_L$ = 5 kΩ. It needs only the ratio of OUT to the supply, and the Nano's converter measures just that, so the lower 5V pin on USB does no harm. Compare with 1000 ppm, 11.1 kΩ: five times the gas, not even half the resistance. Next, change *Load trimmer* to 10 kΩ. The program still believes in 5 kΩ and prints about 3.2 kΩ. A wrong load is a typical mistake, and the screen gives no hint of it.
+</Example>

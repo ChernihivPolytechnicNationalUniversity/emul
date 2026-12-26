@@ -7,6 +7,7 @@ import { PartTab } from "@/components/parts/PartTab"
 import { flipFavourite, useQuickLists } from "@/components/palette/recents"
 import type { HdlSnapshot } from "@/sim/hdl"
 import { HC595_LINKS, HC595_OUTPUTS, shiftRegisterOfDef, type ShiftRegisterSnapshot } from "@/sim/hc595"
+import { TTL_LINKS, ttlOfDef, type TtlSnapshot } from "@/sim/ttl"
 import { BUZZER_KINDS, buzzerOfDef, type BuzzerSnapshot } from "@/sim/buzzer"
 import { productById } from "@/sim/addressable/products"
 import type { ClockStatus, PowerStatus } from "@/mcu/stm32f429"
@@ -34,6 +35,8 @@ import { getDef, hdlModule } from "@/schematic/registry"
 import { isHdlDef, isModified } from "@/schematic/hdl"
 import type { FlipAxis, Turn } from "@/schematic/geometry"
 import { partKey, type ComponentDef, type Damage, type PartState, type PlacedObject, type PropField } from "@/schematic/types"
+import { gasModuleOf } from "@/sim/gas-module"
+import { gasSensorProfile } from "@/sim/gas-sensor"
 import { HCSR04_AIR, HCSR04_TARGET, sonarProfile } from "@/sim/hcsr04"
 import type { ClockSource } from "@/mcu/periph/rcc"
 import type { SimReadout } from "@/sim/use-simulation"
@@ -53,16 +56,18 @@ function powerLabel(p: PowerStatus): string {
 import { LiveReadings } from "./LiveReadings"
 import { RangeEditor } from "./RangeEditor"
 import { Ds18b20Panel } from "./Ds18b20Panel"
+import { GasSensorPanel } from "./GasSensorPanel"
 import { HcSr04Panel } from "./HcSr04Panel"
 import { useSectionsOpen, type SectionsOpen } from "./collapsed-sections"
 import { AddressablePanel } from "./AddressablePanel"
+import { AddressField } from "./AddressField"
 
 /** "PLL ← HSE 8 MHz clock", "HSI": the system clock source and what feeds the oscillator it hangs on. */
 function clockLabel(c: ClockStatus): string {
   const src = (s: ClockSource | null) => (s ? `${formatSI(s.hz, "Hz", 4)} ${s.kind === "crystal" ? "crystal" : s.kind === "clock" ? "clock" : "bench"}` : "none")
   if (c.source === "HSE") return `HSE ${src(c.hse)}`
-  if (c.source === "PLL") return `PLL ← ${c.pllSource === "HSE" ? `HSE ${src(c.hse)}` : "HSI"}`
-  return "HSI 16 MHz"
+  if (c.source === "PLL") return `PLL ← ${c.pllSource === "HSE" ? `HSE ${src(c.hse)}` : c.pllSource}`
+  return c.source === "MSI" ? "MSI" : "HSI 16 MHz"
 }
 
 type InspectorProps = Omit<React.ComponentProps<typeof Card>, "onChange"> & {
@@ -237,6 +242,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
               <HcSr04Panel object={object} profile={sonarProfile(def.id)!} sim={sim} state={parts?.[partKey(object.id, HCSR04_TARGET)]} air={parts?.[partKey(object.id, HCSR04_AIR)]} onPart={(patch) => onPart(object.id, HCSR04_TARGET, patch)} onAir={(patch) => onPart(object.id, HCSR04_AIR, patch)} />
             </Section>
           )}
+          {(gasSensorProfile(def.id) || gasModuleOf(def.id)) && (
+            <Section id="sensor" label="Sensor" sections={sections}>
+              <GasSensorPanel object={object} sim={sim} />
+            </Section>
+          )}
           {def.id === "eeprom-24c" && (
             <Section id="memory" label="Memory" sections={sections}>
               <EepromPanel object={object} sim={sim} />
@@ -245,6 +255,11 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
           {shiftRegisterOfDef(def.id) && (
             <Section id="outputs" label="Outputs" sections={sections}>
               <ShiftRegisterPanel object={object} sim={sim} />
+            </Section>
+          )}
+          {ttlOfDef(def.id) && (
+            <Section id="logic" label="Logic" sections={sections}>
+              <TtlPanel object={object} sim={sim} />
             </Section>
           )}
           {buzzerOfDef(def.id) && (
@@ -280,6 +295,7 @@ export function Inspector({ onReach, selected, damage, sim, onChange, parts, onP
                   onChange={(v) => onChange(object.id, { [f.key]: v })}
                 />
               ))}
+              <AddressField def={def} object={object} />
               <Field data-slot="orientation">
                 <FieldLabel>Orientation</FieldLabel>
                 <FieldDescription className="tabular-nums">{`Rotated ${object.rotation ?? 0}°${object.mirror ? " · mirrored" : ""}`}</FieldDescription>
@@ -606,6 +622,64 @@ function ShiftRegisterPanel({ object, sim }: { object: PlacedObject; sim: SimRea
   )
 }
 
+/** A pin's level as the chip has it: 1, 0, or Z for an output that drives nothing (an open collector off, no supply). */
+function TtlLevel({ label, level, open }: { label: string; level: boolean | null; open?: boolean }) {
+  return (
+    <div className="contents">
+      <span className="truncate font-mono text-muted-foreground">{label}</span>
+      <span
+        title={open ? "Not connected: reads high" : undefined}
+        className={cn("rounded-sm text-center font-mono tabular-nums", level ? "bg-foreground text-background" : "bg-muted", level === null && "text-muted-foreground", open && "opacity-50")}
+      >
+        {level === null ? "Z" : level ? "1" : "0"}
+      </span>
+    </div>
+  )
+}
+
+/** A 74LS chip: what it holds, its pins as it reads and drives them, its supply current and its warnings. */
+function TtlPanel({ object, sim }: { object: PlacedObject; sim: SimReadout }) {
+  const snap = sim.digital(object.id) as TtlSnapshot | undefined
+  if (!sim.live || !snap) return <div className="text-xs text-muted-foreground">Run the simulation to see the pins.</div>
+  const icc = Math.abs(sim.readings(object.id).find((r) => r.kind === "R" && r.element === TTL_LINKS.vcc)?.current ?? 0)
+  const outputs = snap.outputs.filter((o) => !snap.inputs.some((i) => i.pin === o.pin))
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="text-xs text-muted-foreground">
+        {snap.part} · VCC {formatSI(snap.vcc, "V")} · {snap.powered ? `ICC ${formatSI(icc, "A")}` : "unpowered"}
+      </div>
+      {snap.state.length > 0 && (
+        <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+          {snap.state.map((r) => (
+            <React.Fragment key={r.label}>
+              <span className="text-muted-foreground">{r.label}</span>
+              <span className="font-mono tabular-nums">{r.value}</span>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-x-4 text-[10.5px]">
+        <div className="grid grid-cols-[minmax(0,1fr)_1.5rem] content-start gap-x-1 gap-y-0.5">
+          {snap.inputs.map((p) => (
+            <TtlLevel key={p.pin} label={p.label} level={p.level} open={p.open} />
+          ))}
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_1.5rem] content-start gap-x-1 gap-y-0.5">
+          {outputs.map((p) => (
+            <TtlLevel key={p.pin} label={p.label} level={snap.powered ? p.level : null} />
+          ))}
+        </div>
+      </div>
+      {snap.warnings.map((w) => (
+        <Alert key={w}>
+          <TriangleAlertIcon />
+          <AlertDescription>{w}</AlertDescription>
+        </Alert>
+      ))}
+    </div>
+  )
+}
+
 const decibels = (db: number) => `${db.toFixed(1)} dB(A)`
 const hertz = (hz: number | null) => (hz === null ? "no steady tone" : formatSI(hz, "Hz", 3))
 
@@ -711,7 +785,7 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
             {data ? "Replace" : "Load…"}
           </Button>
           {data && (
-            <Button variant="outline" size="icon-xs" aria-label="Remove firmware" onClick={() => onChange(object.id, { firmware: "", firmwareData: "", firmwareBuild: "" })}>
+            <Button variant="outline" size="icon-xs" aria-label="Remove firmware" onClick={() => onChange(object.id, { firmware: "", firmwareData: "", firmwareBuild: "", firmwareDebug: "" })}>
               <XIcon />
             </Button>
           )}
@@ -800,6 +874,15 @@ function FirmwarePanel({ object, chip, sim, sections, onChange, onFirmware, onCo
             {status.labels?.noClock
               ? `The core does not run: ${status.labels.noClock}.`
               : "The program is waiting for an oscillator that cannot start — wire a crystal across OSC_IN/OSC_OUT (an oscillator module into OSC_IN for bypass mode), or it times out into its error handler."}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {status?.analogSupply ? (
+        <Alert variant="destructive" data-slot="analog-supply-alert">
+          <TriangleAlertIcon />
+          <AlertTitle>No analog supply</AlertTitle>
+          <AlertDescription>
+            {status.analogSupply}. It feeds the reset circuit, the internal oscillators, the PLL and the ADC, so the chip stays in reset. Connect VDDA to VDD.
           </AlertDescription>
         </Alert>
       ) : null}

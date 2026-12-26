@@ -1,0 +1,109 @@
+---
+title: "74LS90"
+description: "74LS90 decade counter in εmul: counting 0 to 9 in BCD, dividing by ten, reset to 0 and set to 9, shortened counts, LS-TTL levels and limits."
+part: 74ls90
+verified: 2026-12-25
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls90" />
+
+The 74LS90 counts clock pulses from 0 to 9 and starts again. Inside are two separate counters, one that divides by two and one that divides by five. You join them with a wire, and the way you do it decides whether the chip counts digits or makes a clean square wave.
+
+## Pinout
+
+<Pinout id="74ls90" notes={{
+  CKB: "Clock of the divide-by-five (QB, QC, QD), falling edge. Wire it to QA to count from 0 to 9. At most 5.5 V.",
+  "R0(1)": "With R0(2) also high, resets the count to 0. Tie at least one of the two low to count.",
+  "R0(2)": "With R0(1) also high, resets the count to 0. Tie at least one of the two low to count.",
+  "R9(1)": "With R9(2) also high, sets the count to 9, even against R0. Tie at least one of the two low to count.",
+  "R9(2)": "With R9(1) also high, sets the count to 9, even against R0. Tie at least one of the two low to count.",
+  QA: "Bit 0, value 1: the output of the divide-by-two. It can drive CKB on top of its full load.",
+  QB: "Bit 1, value 2: first output of the divide-by-five.",
+  QC: "Bit 2, value 4: second output of the divide-by-five.",
+  QD: "Bit 3, value 8: third output of the divide-by-five.",
+  CKA: "Clock of the divide-by-two (QA), falling edge. At most 5.5 V, where the R inputs take 7 V.",
+  VCC: "Supply, 4.75–5.25 V, on pin 5 and not in a corner. Above 7 V εmul destroys the chip.",
+  GND: "Ground, on pin 10.",
+}} />
+
+## How it works
+
+CKA clocks the first counter, whose output is QA. CKB clocks the second, with the outputs QB, QC and QD. Both move on the **falling edge**, when their clock goes from high to low.
+
+To count from 0 to 9, wire QA to CKB and feed the pulses to CKA. QD, QC, QB and QA then have the values 8, 4, 2 and 1, one decimal digit in BCD, which is what a decoder such as the [74LS47](part:74ls47) expects. To divide a frequency by ten, wire QD to CKA and feed the pulses to CKB. QA is then low for five pulses and high for the next five:
+
+| Pulses | 0 to 9: QD QC QB QA | By ten: QA QD QC QB |
+| --- | --- | --- |
+| 0 | 0000 | 0000 |
+| 1 | 0001 | 0001 |
+| 2 | 0010 | 0010 |
+| 3 | 0011 | 0011 |
+| 4 | 0100 | 0100 |
+| 5 | 0101 | 1000 |
+| 6 | 0110 | 1001 |
+| 7 | 0111 | 1010 |
+| 8 | 1000 | 1011 |
+| 9 | 1001 | 1100 |
+
+Two pairs of inputs override the clocks. With both R0 inputs high the count is 0, with both R9 inputs high it is 9. Each pair needs at least one low input before the chip counts, and since an open TTL input reads high, a chip with these pins left open stays at 9. Tie them to [ground](part:ground).
+
+R0 can also shorten the count. Wire QB and QC to it and the counter jumps back as soon as both are 1, which happens at 6, so it counts from 0 to 5. The trick has a weak point: the reset ends as soon as it has worked, after about 26 ns, while the datasheet asks for a pulse of 30 ns. On a real chip it is not guaranteed.
+
+## In the simulator
+
+Select the chip while the circuit runs. The panel shows the count, for example "1001 = 9", every pin, the supply and any warning. The levels and the supply limits of its LS-TTL pins are explained on the [74LS00](part:74ls00) page.
+
+- **Count.** The panel always reads QD, QC, QB and QA as 8, 4, 2 and 1, whichever way the counters are joined. While a pair of R inputs holds the chip, it says "held at 0" or "held at 9".
+- **Power-up.** The count starts at a random state, which can be above 9. Reset the chip before you rely on it.
+- **Clock inputs.** They are heavier than other LS inputs. A [resistor](part:resistor) that pulls CKB low may have 250 Ω at most, one at CKA 333 Ω, one at an R input 2 kΩ. The clocks also stand only 5.5 V, where the R inputs take 7 V.
+- **QA.** It can drive CKB on top of its full 8 mA.
+- **Fast clocks.** With *Fixed step*, the default timing, a [pulse source](part:pulse-source) above 25 kHz loses pulses. Choose *Adaptive* under *Timing* in the speed menu.
+
+### Timing checks
+
+εmul warns when a pulse is shorter than the datasheet allows. The chip keeps counting.
+
+| Check | Minimum |
+| --- | --- |
+| CKA high, CKA low | 15 ns |
+| CKB high, CKB low | 30 ns |
+| Both R0 or both R9 high | 30 ns |
+| R0, R9 over before a clock falls | 25 ns |
+| CKA, from one fall to the next | 31.25 ns (32 MHz) |
+| CKB, from one fall to the next | 62.5 ns (16 MHz) |
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS90 |
+| --- | --- | --- |
+| CKA to QA going high | 10 ns | typ 10 ns, max 16 ns |
+| CKA to QA going low | 12 ns | typ 12 ns, max 18 ns |
+| CKA to QD going high | 33 ns | typ 32 ns, max 48 ns |
+| CKA to QD going low | 35 ns | typ 34 ns, max 50 ns |
+| R0 to an output | 26 ns | typ 26 ns, max 40 ns |
+| Supply current | 9.0 mA | typ 9 mA, max 15 mA |
+
+Where they disagree:
+
+- **Short resets.** In εmul a reset of less than 30 ns always clears the whole counter, and the panel warns.
+- **Slow clock edges.** With noise on it, a slow edge can make a real chip count twice. εmul counts once.
+- **Not modelled.** The spread between chips, rise and fall times, the effect of the load on the delay, and temperature.
+
+## Examples
+
+<Example id="74ls90-decade" app="ttl-counter" title="Count from 0 to 9 on a display">
+G1 sends two pulses a second to CKA, and QA is wired to CKB. The four outputs go to a 74LS47, which turns the number into the segments of a [common-anode display](part:seven-segment-ca). Click *Run* and watch it count.
+
+Then click the [logic state](part:logic-state) RESET to 1. Both R0 inputs go high, and the display jumps to 0 and stays there, although the clock keeps running. It counts on when RESET is back at 0. The two R9 inputs are tied to ground. Without those wires they would read high, and the display would never leave 9.
+</Example>
+
+<Example id="74ls90-divide-by-ten" title="Which output gives a clean square wave?">
+Here the 10 Hz of G1 go to CKB, and QD clocks CKA. Look at the rows of the *Logic* tab. QD already has a fifth of the frequency, 2 Hz, but it is high for only one clock period out of five. Each time it falls it turns QA over, so QA is low for five periods and high for five: 1 Hz, high for exactly half of the time.
+
+In the counting order the slowest output is QD, and it is high only at 8 and 9, a fifth of the time. Use this order when the shape matters and the number does not. To record rows like these yourself, choose *Probe*, click a pin, then click the pin symbol (*Hold as channel*) in the tab.
+</Example>

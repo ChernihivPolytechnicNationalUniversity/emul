@@ -2,7 +2,7 @@
 title: "Netduino Plus 2"
 description: "在 εmul 中找出开发板运行时 3V3 和 5V 引脚电压为零的原因，用 A0 驱动两颗 LED，通过串口读取 A2 的电压，再识别板载以太网芯片的版本。"
 part: netduino-plus-2
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -75,7 +75,7 @@ PA10 接有一只 10 kΩ 上拉电阻，所以程序还没开始执行，蓝色 
 
 实物板上的 PA8 为以太网控制器提供 25 MHz 时钟。εmul 假定芯片通电后就有这个时钟。可以通过 SPI 读取芯片寄存器，但网线另一端没有可通信的主机。模型也没有模拟 microSD 卡、MiniJTAG 和 USB 引导程序。
 
-最后一个示例中，处理器主频为 16 MHz，SPI1 的时钟频率为 2 MHz。做寄存器读取实验时请保留这个分频设置。将 SPI1 的时钟调到 8 MHz 时，同一程序在 εmul 中没能读到时钟就绪位。
+最后一个示例中，处理器主频为 16 MHz，SPI1 的时钟频率为 2 MHz。做寄存器读取实验时请保留这个分频设置。在 εmul 中把 SPI1 的时钟调到 8 MHz，同一程序就会读取失败，三颗灯都不亮。实物芯片的数据手册允许的最高频率是 20 MHz（[DS39662E](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/39662e.pdf)）。
 
 ## 示例
 
@@ -92,7 +92,7 @@ PA10 接有一只 10 kΩ 上拉电阻，所以程序还没开始执行，蓝色 
 </Example>
 
 <Example id="netduino-plus-2-indicator" title="用一个输出引脚点亮两种颜色的灯">
-把 A0 配置成数字输出。沿着下方支路看，3V3 依次通过 470 Ω [电阻](part:resistor) R1 和红色 LED D1 接到 A0。上方支路从 A0 出发，经过绿色 D2 和 R2 接到 GND。图中两颗 LED 的朝向相反。
+把 A0 配置成数字输出。沿着左侧支路看，3V3 依次通过 470 Ω [电阻](part:resistor) R1 和红色 LED D1 接到 A0。右侧支路从 A0 出发，经过绿色 D2 和 R2 接到 GND。图中两颗 LED 的朝向相反。
 
 运行程序。A0 输出低电平，电流经过 D1 **流入**引脚。按住 **BTN**，A0 变为高电平，电流从引脚**流出**，经过 D2。两只电阻分别限制各自支路的电流。
 

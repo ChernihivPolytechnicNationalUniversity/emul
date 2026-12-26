@@ -1,6 +1,6 @@
 import type { BuildOptions, SourceFile, Target } from "emul-shared/source"
 import { contentHash, type BuildRecord } from "@/debug/sources"
-import { bytesToBase64 } from "@/lib/bytes"
+import { HttpError, download, persistently, type Progress } from "@/project/download"
 import { buildOptions, buildTarget } from "@/project/board-build"
 import type { Example } from "@/schematic/examples"
 import { defIds, ensureDefs, getDef, withDefs } from "@/schematic/registry"
@@ -33,15 +33,24 @@ export type PrebuiltManifest = Record<string, Record<string, PrebuiltEntry>>
 
 export const prebuilt = manifest as PrebuiltManifest
 
-// As hashed assets, so they are cached for good and only fetched for the example opened. The
-// try is for the test scripts under tsx, outside Vite (see projects.ts).
-const images: Record<string, () => Promise<string>> = (() => {
+type Loaders = Record<string, () => Promise<string>>
+const globbed = (glob: () => unknown): Loaders => {
   try {
-    return import.meta.glob("../../firmware/prebuilt/*.elf", { query: "?url", import: "default" }) as Record<string, () => Promise<string>>
+    return glob() as Loaders
   } catch {
     return {}
   }
-})()
+}
+const images = globbed(() => import.meta.glob("../../firmware/prebuilt/*.elf", { query: "?url", import: "default" }))
+const runImages = globbed(() => import.meta.glob("../../firmware/prebuilt/*.elf", { query: "?run", import: "default" }))
+const pathOf = (entry: PrebuiltEntry) => `../../firmware/prebuilt/${entry.elf}`
+
+export async function prebuiltImage(id: string, ref: string, options: { signal?: AbortSignal; onProgress?: (p: Progress) => void } = {}): Promise<Uint8Array> {
+  const entry = prebuilt[id]?.[ref]
+  const load = entry && images[pathOf(entry)]
+  if (!load) throw new HttpError(404, `${id}/${ref} has no image`)
+  return persistently(async () => download(await load(), { ...options, total: entry.bytes }), options.signal)
+}
 
 /** A board an example programs: what the Compile button would send for it. */
 export type ExampleBoard = { ref: string; board: PlacedObject; target: Target; options: BuildOptions; files: SourceFile[] }
@@ -101,19 +110,16 @@ export async function programExample(exampleId: string, boards: readonly Example
   let all = boards.length > 0
   for (const b of boards) {
     const entry = prebuiltFor(exampleId, b)
-    const load = entry && images[`../../firmware/prebuilt/${entry.elf}`]
+    const load = entry && runImages[pathOf(entry)]
     if (!entry || !load) {
       all = false
       continue
     }
     try {
-      const res = await fetch(await load())
-      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
-      const bytes = new Uint8Array(await res.arrayBuffer())
+      const image = await persistently(load, undefined, [1_000, 3_000])
       const record: BuildRecord = { opt: b.options.opt ?? "", files: entry.files }
-      b.board.props = { ...b.board.props, firmware: "firmware.elf", firmwareData: bytesToBase64(bytes), firmwareBuild: JSON.stringify(record) }
+      b.board.props = { ...b.board.props, firmware: "firmware.elf", firmwareData: image, firmwareBuild: JSON.stringify(record), firmwareDebug: `example:${exampleId}/${b.ref}` }
     } catch {
-      // Offline or the asset is gone: the board is left for Compile, as without an image.
       all = false
     }
   }

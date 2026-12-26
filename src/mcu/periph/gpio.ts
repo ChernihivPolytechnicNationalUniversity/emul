@@ -54,10 +54,29 @@ const REGS: RegDef[] = [
 ]
 
 /** Reset values differ per port because of the debug pins (RM0090 §8.4). */
+const L4_MODER = [0xabffffff, 0xfffffebf, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x0000000f]
+const L4_OSPEEDR = [0x0c000000]
 const RESET_MODER = [0xa8000000, 0x00000280, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 const RESET_OSPEEDR = [0x0c000000, 0x000000c0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 const RESET_PUPDR = [0x64000000, 0x00000100, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 const NEVER = 4
+const LCKK = 1 << 16
+const ANALOG = 3
+
+function analogPinsOf(moder: number): number {
+  let analog = 0
+  for (let pin = 0; pin < 16; pin++) if (((moder >>> (pin * 2)) & 3) === ANALOG) analog |= 1 << pin
+  return analog
+}
+
+const PIN_FIELDS: Record<string, { bits: number; firstPin: number }> = {
+  MODER: { bits: 2, firstPin: 0 },
+  OTYPER: { bits: 1, firstPin: 0 },
+  OSPEEDR: { bits: 2, firstPin: 0 },
+  PUPDR: { bits: 2, firstPin: 0 },
+  AFRL: { bits: 4, firstPin: 0 },
+  AFRH: { bits: 4, firstPin: 8 },
+}
 
 export class Gpio extends RegBlock {
   readonly index: number
@@ -82,11 +101,20 @@ export class Gpio extends RegBlock {
   version = 0
   /** Fired on IDR bit changes for EXTI and the debugger. */
   onInput: PinChangeListener | null = null
+  onPad: PinChangeListener | null = null
   /** Fired after a register write that may have changed what the pads drive. */
   onOutput: ((port: number) => void) | null = null
 
-  constructor(index: number, drainSpeed: readonly number[] = []) {
-    super(`GPIO${PORT_NAMES[index]}`, GPIO_BASE + index * 0x400, 0x400, REGS)
+  private analog = 0
+  private locked = 0
+  private lockStep = 0
+  private lockPins = 0
+  private readonly l4: boolean
+  clocked: () => boolean = () => true
+  constructor(index: number, drainSpeed: readonly number[] = [], l4 = false) {
+    const regs = l4 ? [...REGS, { name: "BRR", offset: 0x28, rw: 0xffff }, { name: "ASCR", offset: 0x2c, rw: 0xffff }] : REGS
+    super(`GPIO${PORT_NAMES[index]}`, (l4 ? 0x48000000 : GPIO_BASE) + index * 0x400, 0x400, regs)
+    this.l4 = l4
     this.index = index
     this.drainSpeed = Array.from({ length: 16 }, (_, pin) => drainSpeed[pin] ?? NEVER)
     this.drainable = this.drainSpeed.reduce((mask, speed, pin) => (speed < NEVER ? mask | (1 << pin) : mask), 0)
@@ -109,9 +137,11 @@ export class Gpio extends RegBlock {
   }
   private resetPort() {
     if (!this.regs) return
-    this.regs[0] = RESET_MODER[this.index] ?? 0
-    this.regs[2] = RESET_OSPEEDR[this.index] ?? 0
+    this.regs[0] = (this.l4 ? L4_MODER : RESET_MODER)[this.index] ?? 0
+    this.regs[2] = (this.l4 ? L4_OSPEEDR : RESET_OSPEEDR)[this.index] ?? 0
     this.regs[3] = RESET_PUPDR[this.index] ?? 0
+    this.analog = analogPinsOf(this.regs[0])
+    this.locked = this.lockStep = 0
     this.ownHigh = 0
     this.draining = 0
     this.drainSeen = 0
@@ -120,14 +150,48 @@ export class Gpio extends RegBlock {
   }
 
   protected onRead(d: RegDef, current: number): number {
-    if (d.name === "IDR") return this.input & ~this.analogPins()
+    if (!this.clocked() || d.name === "BRR") return 0
+    if (d.name === "IDR") return this.input & ~this.analog
     if (d.name === "BSRR") return 0
     return current
   }
 
+  private keepLocked(field: { bits: number; firstPin: number }, next: number, old: number): number {
+    let frozen = 0
+    for (let i = 0; i < 32 / field.bits; i++) if (this.locked & (1 << (field.firstPin + i))) frozen |= ((1 << field.bits) - 1) << (i * field.bits)
+    return ((old & frozen) | (next & ~frozen)) >>> 0
+  }
+
+  private lockWrite(written: number): number {
+    const pins = written & 0xffff
+    if (this.locked) return this.regs[7]
+    const keyExpected = this.lockStep !== 1
+    const inSequence = ((written & LCKK) !== 0) === keyExpected && (this.lockStep === 0 || pins === this.lockPins)
+    this.lockStep = inSequence ? this.lockStep + 1 : 0
+    this.lockPins = pins
+    if (this.lockStep < 3) return pins
+    this.lockStep = 0
+    this.locked = pins
+    return pins | LCKK
+  }
+
+  private showDigitalInputs(moder: number) {
+    const before = this.analog
+    this.analog = analogPinsOf(moder)
+    const switched = (before ^ this.analog) & this.input
+    if (!switched) return
+    for (let pin = 0; pin < 16; pin++) if (switched & (1 << pin)) this.onInput?.(this.index, pin, !(this.analog & (1 << pin)))
+  }
+
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
+    if (!this.clocked()) return old
+    if (this.locked && PIN_FIELDS[d.name]) next = this.keepLocked(PIN_FIELDS[d.name], next, old)
     switch (d.name) {
+      case "LCKR":
+        return this.lockWrite(written)
+      case "BRR":
       case "BSRR": {
+        if (d.name === "BRR") written <<= 16
         // Set bits win over reset bits (RM0090: BSx has priority).
         const set = written & 0xffff
         const clr = (written >>> 16) & 0xffff
@@ -151,10 +215,13 @@ export class Gpio extends RegBlock {
           // output must go out as an edge now, not at the next ODR write).
           this.regs[d.offset >>> 2] = next >>> 0
           this.version++
+          if (d.name === "MODER") this.showDigitalInputs(next)
           this.onOutput?.(this.index)
           this.followOwnDrive()
         }
-        return
+        return next
+      case "OSPEEDR":
+        return next
     }
   }
 
@@ -232,13 +299,8 @@ export class Gpio extends RegBlock {
     const cur = (this.input & bit) !== 0
     if (cur === level) return
     this.input = level ? this.input | bit : this.input & ~bit
-    this.onInput?.(this.index, pin, level)
-  }
-  private analogPins() {
-    const moder = this.regs[0]
-    let analog = 0
-    for (let pin = 0; pin < 16; pin++) if (((moder >>> (pin * 2)) & 3) === 3) analog |= 1 << pin
-    return analog
+    this.onPad?.(this.index, pin, level)
+    if (!(this.analog & bit)) this.onInput?.(this.index, pin, level)
   }
   private followOwnDrive() {
     if (!this.regs) return
@@ -340,39 +402,76 @@ export function extiIrq(line: number): number {
   }
 }
 
-const F4_EXTI_LINES = 23
-const lineMask = (lines: number) => 2 ** lines - 1
+const L4_INTERNAL_LINE_IRQ: Record<number, number> = { 16: 1, 18: 41, 19: 2, 20: 3, 21: 64, 22: 64, 35: 1, 36: 1, 37: 1, 38: 1 }
+
+type ExtiBank = { at: number; suffix: string; configurable: number; direct: number }
+export type ExtiMap = { base: number; banks: ExtiBank[]; irq: (line: number) => number }
+
+export function f4ExtiMap(lines: number): ExtiMap {
+  return { base: 0x40013c00, banks: [{ at: 0, suffix: "", configurable: 2 ** lines - 1, direct: 0 }], irq: extiIrq }
+}
+
+export const L4_EXTI_MAP: ExtiMap = {
+  base: 0x40010400,
+  banks: [
+    { at: 0x00, suffix: "1", configurable: 0x007dffff, direct: 0xff820000 },
+    { at: 0x20, suffix: "2", configurable: 0x00000078, direct: 0x00000087 },
+  ],
+  irq: (line) => (line < 16 ? extiIrq(line) : (L4_INTERNAL_LINE_IRQ[line] ?? -1)),
+}
+
+const IMR = 0
+const EMR = 1
+const RTSR = 2
+const FTSR = 3
+const SWIER = 4
+const PR = 5
 
 export class Exti extends RegBlock {
   private raise: (irq: number) => void
   private syscfg: Syscfg
-  private readonly lines: number
+  private readonly map: ExtiMap
 
-  constructor(syscfg: Syscfg, raise: (irq: number) => void, lines = F4_EXTI_LINES) {
-    super("EXTI", 0x40013c00, 0x400, [
-      { name: "IMR", offset: 0x00, rw: lineMask(lines) },
-      { name: "EMR", offset: 0x04, rw: lineMask(lines) },
-      { name: "RTSR", offset: 0x08, rw: lineMask(lines) },
-      { name: "FTSR", offset: 0x0c, rw: lineMask(lines) },
-      { name: "SWIER", offset: 0x10, rw: lineMask(lines) },
-      { name: "PR", offset: 0x14, rw: 0, w1c: lineMask(lines) },
-    ])
+  constructor(syscfg: Syscfg, raise: (irq: number) => void, map = f4ExtiMap(23)) {
+    super(
+      "EXTI",
+      map.base,
+      0x400,
+      map.banks.flatMap(({ at, suffix, configurable, direct }) => {
+        const masks = (configurable | direct) >>> 0
+        return [
+          { name: `IMR${suffix}`, offset: at, reset: direct, rw: masks },
+          { name: `EMR${suffix}`, offset: at + 0x04, rw: masks },
+          { name: `RTSR${suffix}`, offset: at + 0x08, rw: configurable },
+          { name: `FTSR${suffix}`, offset: at + 0x0c, rw: configurable },
+          { name: `SWIER${suffix}`, offset: at + 0x10, rw: configurable },
+          { name: `PR${suffix}`, offset: at + 0x14, rw: 0, w1c: configurable },
+        ]
+      }),
+    )
     this.syscfg = syscfg
     this.raise = raise
-    this.lines = lines
+    this.map = map
+  }
+
+  private reg(line: number, which: number): number {
+    return (this.map.banks[line >>> 5].at >>> 2) + which
+  }
+  private isSet(line: number, which: number): boolean {
+    return (this.regs[this.reg(line, which)] & (1 << (line & 31))) !== 0
   }
 
   protected onWrite(d: RegDef, next: number, old: number, written: number): number | void {
-    if (d.name === "SWIER") {
+    const bank = d.offset >>> 5
+    const which = (d.offset & 0x1f) >>> 2
+    if (which === SWIER) {
       // Rising edge on a SWIER bit triggers the line.
       const newly = next & ~old
-      for (let line = 0; line < this.lines; line++) if (newly & (1 << line)) this.trigger(line)
+      for (let bit = 0; bit < 32; bit++) if (newly & (1 << bit)) this.trigger(32 * bank + bit)
       return
     }
-    if (d.name === "PR") {
-      // Clearing the pending bit also clears SWIER for that line.
-      this.regs[4] &= ~(written & lineMask(this.lines))
-    }
+    // Clearing the pending bit also clears SWIER for that line.
+    if (which === PR) this.regs[(this.map.banks[bank].at >>> 2) + SWIER] &= ~written
   }
 
   /** A line in event mode fired: a WFE wake-up event for the core. */
@@ -387,12 +486,11 @@ export class Exti extends RegBlock {
    */
   trigger(line: number) {
     this.onLine(line)
-    const bit = 1 << line
-    const irqMode = (this.regs[0] & bit) !== 0
-    const eventMode = (this.regs[1] & bit) !== 0
+    const irqMode = this.isSet(line, IMR)
+    const eventMode = this.isSet(line, EMR)
     if (irqMode) {
-      this.regs[5] |= bit
-      const irq = extiIrq(line)
+      this.regs[this.reg(line, PR)] |= 1 << (line & 31)
+      const irq = this.map.irq(line)
       if (irq >= 0) this.raise(irq)
     }
     if (eventMode) this.onEvent()
@@ -401,18 +499,28 @@ export class Exti extends RegBlock {
 
   /** A peripheral's rising edge on an internal line (RTC alarm 17, wake-up 22): armed by RTSR. */
   event(line: number) {
-    if (this.regs[2] & (1 << line)) this.trigger(line)
+    if (this.isSet(line, RTSR)) this.trigger(line)
   }
 
   edge(line: number, rising: boolean) {
-    if (this.regs[rising ? 2 : 3] & (1 << line)) this.trigger(line)
+    if (this.isSet(line, rising ? RTSR : FTSR)) this.trigger(line)
+  }
+
+  wakeFromStop(line: number): boolean {
+    const irqMode = this.isSet(line, IMR)
+    const eventMode = this.isSet(line, EMR)
+    if (eventMode) this.onEvent()
+    if (irqMode || eventMode) this.onWake(line)
+    return irqMode
+  }
+
+  pendingLines(): boolean {
+    return this.map.banks.some(({ at }) => this.regs[(at >>> 2) + PR] !== 0)
   }
 
   /** A GPIO input changed; fire when this port is selected for the line and the edge is armed. */
   onPinChange(port: number, pin: number, level: boolean) {
     if (pin > 15 || this.syscfg.extiPort(pin) !== port) return
-    const bit = 1 << pin
-    const armed = level ? this.regs[2] & bit : this.regs[3] & bit
-    if (armed) this.trigger(pin)
+    this.edge(pin, level)
   }
 }

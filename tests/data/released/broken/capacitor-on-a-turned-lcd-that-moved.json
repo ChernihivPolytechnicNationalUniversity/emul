@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"lcd-1602","x":1200,"y":672,"rotation":270,"mirror":true,"props":{"ref":"DS1"}},{"id":"U2","def":"stm32f4-discovery","x":1440,"y":696,"props":{"ref":"U1"}},{"id":"P3","def":"capacitor","x":1200,"y":816,"rotation":180,"props":{"ref":"C3"}}],"wires":[],"parts":{},"version":5}

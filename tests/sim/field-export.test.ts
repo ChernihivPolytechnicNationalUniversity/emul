@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { exportPng } from "@/components/field/export-image"
-import { printedNameLayout, printedNames } from "@/components/field/printed-names"
 import { SymbolRaster, TextRaster } from "@/components/field/symbol-raster"
 import { bodyBounds } from "@/schematic/body"
 import { examples } from "@/schematic/examples"
-import { objectPins, orientationOf, type Point } from "@/schematic/geometry"
+import { objectPins, objectRect } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import type { PlacedObject, Schematic } from "@/schematic/types"
 import { wiringOf } from "@/schematic/wire-edits"
@@ -13,7 +12,19 @@ import { wireMarks } from "@/components/field/wire-marks"
 
 const GRID = 24
 
-type Recording = { texts: string[]; closedPaths: number; arcs: number }
+const { BOARD_PICTURE } = vi.hoisted(() => ({ BOARD_PICTURE: { board: true } }))
+
+vi.mock("@/components/field/board/board-picture", () => ({
+  StagedBoard: {
+    mount(_host: Element, object: PlacedObject, grid: number) {
+      if (!getDef(object.def)?.board) return undefined
+      const at = objectRect(object, grid)
+      return { at, paint: async () => ({ image: BOARD_PICTURE, at }), remove() {} }
+    },
+  },
+}))
+
+type Recording = { pictures: unknown[]; texts: string[]; closedPaths: number; arcs: number }
 
 let canvases: Recording[] = []
 
@@ -22,6 +33,7 @@ function recordingContext(recording: Recording): CanvasRenderingContext2D {
   let pathArcs = 0
   return new Proxy(state, {
     get(target, key) {
+      if (key === "drawImage") return (image: unknown) => recording.pictures.push(image)
       if (key === "fillText") return (text: string) => recording.texts.push(text)
       if (key === "closePath") return () => recording.closedPaths++
       if (key === "beginPath") return () => { pathArcs = 0 }
@@ -40,7 +52,7 @@ function recordingContext(recording: Recording): CanvasRenderingContext2D {
 }
 
 function fakeCanvas(width = 1, height = 1) {
-  const recording: Recording = { texts: [], closedPaths: 0, arcs: 0 }
+  const recording: Recording = { pictures: [], texts: [], closedPaths: 0, arcs: 0 }
   canvases.push(recording)
   const context = recordingContext(recording)
   return { width, height, getContext: () => context, toBlob: (done: (blob: Blob | null) => void) => done(null) }
@@ -74,61 +86,35 @@ async function painted(objects: readonly PlacedObject[], showPinNumbers?: boolea
     texts: new TextRaster(),
     textScale: 1,
     showPinNumbers,
+    live: { parts: {}, lampsOf: () => undefined },
   })
-  return { texts: canvases.flatMap((c) => c.texts), closedPaths: canvases.reduce((sum, c) => sum + c.closedPaths, 0), arcs: canvases.reduce((sum, c) => sum + c.arcs, 0) }
+  return { pictures: canvases[0].pictures, texts: canvases.flatMap((c) => c.texts), closedPaths: canvases.reduce((sum, c) => sum + c.closedPaths, 0), arcs: canvases.reduce((sum, c) => sum + c.arcs, 0) }
 }
 
-function missingFrom(painting: readonly string[], expected: readonly string[]) {
-  const left = new Map<string, number>()
-  for (const text of painting) left.set(text, (left.get(text) ?? 0) + 1)
-  const missing: string[] = []
-  for (const text of expected) {
-    const count = left.get(text) ?? 0
-    if (count) left.set(text, count - 1)
-    else missing.push(text)
-  }
-  return missing.sort()
-}
-
-describe("the PNG export leaves out the names a docked 7\" LCD covers, as the field does (review, 2026-10-13)", () => {
+describe("the PNG export layers a board and a docked 7\" LCD as the field does (review, 2026-10-13)", () => {
   const doc = examples.find((e) => e.id === "open746-lcd")!.build(GRID)
-  const board = getDef("open746i-c")!
-  const boardObject = doc.objects.find((o) => o.def === "open746i-c")!
-  const lcdObject = doc.objects.find((o) => o.def === "lcd7-f")!
-  const lcdBody = bodyBounds(getDef("lcd7-f")!)
-  const underLcd = (p: Point) => p.x > lcdObject.x / GRID + lcdBody.x && p.x < lcdObject.x / GRID + lcdBody.x + lcdBody.w && p.y > lcdObject.y / GRID + lcdBody.y && p.y < lcdObject.y / GRID + lcdBody.y + lcdBody.h
-  const namesUnderLcd = printedNameLayout(board, orientationOf(boardObject))
-    .filter((name) => underLcd({ x: boardObject.x / GRID + name.x, y: boardObject.y / GRID + name.y }))
-    .map((name) => name.shape.text)
-    .sort()
+  const board = doc.objects.find((o) => o.def === "open746i-c")!
+  const lcd = doc.objects.find((o) => o.def === "lcd7-f")!
 
-  it("P15's forty names are the ones under the LCD's tail", () => {
-    expect(namesUnderLcd).toHaveLength(board.pins.filter((p) => p.connector === "P15").length)
+  it("the LCD's tail covers all forty contacts of P15, and with them the names the board prints there", () => {
+    const body = bodyBounds(getDef("lcd7-f")!)
+    const left = lcd.x + body.x * GRID
+    const top = lcd.y + body.y * GRID
+    const p15 = objectPins(board, GRID).filter((p) => p.pin.connector === "P15")
+    expect(p15).toHaveLength(40)
+    expect(p15.filter(({ point }) => !(point.x > left && point.x < left + body.w * GRID && point.y > top && point.y < top + body.h * GRID)).map((p) => p.pin.id)).toEqual([])
   })
 
-  it("the board alone paints every name it prints, P15's included", async () => {
-    const alone = await painted([boardObject])
-    expect.soft(missingFrom(alone.texts, printedNames(board).map((n) => n.shape.text)), "names left out").toEqual([])
+  it("the board is one picture, names included, and no name is written over it", async () => {
+    const alone = await painted([board])
+    expect(alone.pictures.filter((image) => image === BOARD_PICTURE)).toHaveLength(1)
+    expect(alone.texts.filter((text) => getDef("open746i-c")!.pins.some((p) => p.label === text))).toEqual([])
   })
 
-  it("docked, the forty and their plates are left out, and every other name is still painted", async () => {
-    const alone = await painted([boardObject])
-    const lcd = await painted([lcdObject])
-    const docked = await painted([boardObject, lcdObject])
-    const apart = [...alone.texts, ...lcd.texts]
-    expect.soft(missingFrom(docked.texts, apart), "left out of the docked export").toEqual(namesUnderLcd)
-    expect.soft(missingFrom(apart, docked.texts), "painted only when docked").toEqual([])
-    expect.soft(alone.closedPaths + lcd.closedPaths - docked.closedPaths, "plates left out with them").toBe(namesUnderLcd.length)
-  })
-
-  it("a board placed over the LCD keeps them: they are printed on the topmost body", async () => {
-    const alone = await painted([boardObject])
-    const lcd = await painted([lcdObject])
-    const over = await painted([lcdObject, boardObject])
-    const apart = [...alone.texts, ...lcd.texts]
-    expect.soft(missingFrom(over.texts, apart), "left out").toEqual([])
-    expect.soft(missingFrom(apart, over.texts), "added").toEqual([])
-    expect.soft(over.closedPaths, "plates").toBe(alone.closedPaths + lcd.closedPaths)
+  it("the LCD is painted over the board, whichever was placed first: boards lie under the wires and the other parts", async () => {
+    const order = async (objects: readonly PlacedObject[]) => (await painted(objects)).pictures.map((image) => (image === BOARD_PICTURE ? "board" : "lcd")).slice(0, 2)
+    expect(await order([board, lcd])).toEqual(["board", "lcd"])
+    expect(await order([lcd, board])).toEqual(["board", "lcd"])
   })
 })
 
@@ -143,7 +129,7 @@ describe("the PNG export paints the wiring's marks through the field's own paint
     const doc: Schematic = { objects: [r1, r2], wires: [{ id: "l", a, b: mid }, { id: "r", a: mid, b }, { id: "s", a: mid, b: { x: mid.x, y: mid.y + 3 * GRID } }], parts: {} }
     const w = wiringOf(new WireGraph(), doc)
     canvases = []
-    await exportPng({ host: {} as Element, theme: `export-${exported++}`, objects: doc.objects, routes: w.routes, grid: GRID, colorOf: () => "black", symbols: new SymbolRaster(), texts: new TextRaster(), textScale: 1, marks: wireMarks(w.routes, w.dots, w.dangling, w.corners, () => "black", true) })
+    await exportPng({ host: {} as Element, live: { parts: {}, lampsOf: () => undefined }, theme: `export-${exported++}`, objects: doc.objects, routes: w.routes, grid: GRID, colorOf: () => "black", symbols: new SymbolRaster(), texts: new TextRaster(), textScale: 1, marks: wireMarks(w.routes, w.dots, w.dangling, w.corners, () => "black", true) })
     expect.soft(canvases.reduce((sum, c) => sum + c.arcs, 0), "the dot and the open end, no white ring round the dot (the user, 2026-11-11)").toBe(2)
   })
 })
@@ -154,4 +140,11 @@ it("exports physical package numbers only when enabled in View", async () => {
   const on = await painted([chip], true)
   expect(off.texts).not.toContain("9")
   expect(on.texts.filter(s => /^\d+$/.test(s)).map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1))
+})
+
+it("exports the sixteen numbers of the character LCD only when enabled in View", async () => {
+  const lcd: PlacedObject = { id: "lcd", def: "lcd-1602", x: 0, y: 0, props: { ref: "DS1" } }
+  const numbersOf = ({ texts }: Recording) => texts.filter(text => /^\d+$/.test(text)).map(Number)
+  expect(numbersOf(await painted([lcd]))).toEqual([])
+  expect(numbersOf(await painted([lcd], true))).toEqual(Array.from({ length: 16 }, (_, i) => i + 1))
 })

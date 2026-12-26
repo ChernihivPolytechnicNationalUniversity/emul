@@ -1,0 +1,74 @@
+---
+title: "MQ-5B gas sensor"
+description: "The MQ-5B gas sensor in εmul: propane and methane in a low plastic case, and why one reading cannot tell the two gases apart."
+part: mq-5b
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-5b" />
+
+The MQ-5B is the plastic version of the [MQ-5 gas sensor](part:mq-5): the same target gases, LPG and methane, the same chart and the same six pins, in a black case 16.7 mm wide and only 9.4 mm high. Its heater is a little weaker, 29 Ω instead of 26 Ω. It has no electronics, only a heated element that changes its resistance. The lessons start with methane, which is what natural gas mostly consists of, and then ask a question that matters for every sensor of this kind: which gas is it?
+
+## Pinout
+
+<Pinout id="mq-5b" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### From gas to voltage
+
+The heater between H1 and H2 keeps a layer of tin dioxide hot. In clean air this layer has a high resistance $R_S$ between electrodes A and B; propane, methane or alcohol make it lower. A load [resistor](part:resistor) $R_L$ from A to [ground](part:ground) completes a voltage divider with $V_C$ on B:
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+The heater takes 5 V through 29 Ω, which is 172 mA and 0.86 W, within the 900 mW of the datasheet. The metal MQ-5 takes 192 mA, so on a supply with little to spare the B version is easier.
+
+### One number, several gases
+
+The datasheet chart has one line for each gas. At 1000 ppm the ratio of $R_S$ to the clean air resistance $R_0$ is 0.105 in propane, 0.165 in methane and 0.225 in alcohol. The lines run side by side, so for any reading there is a concentration of each gas that gives it:
+
+| $R_S/R_0$ | Propane | Methane |
+| --- | --- | --- |
+| 0.165 | about 490 ppm | 1000 ppm |
+| 0.063 | about 1960 ppm | 5000 ppm |
+
+The sensor is *sensitive* to these gases, but it is not *selective* between them. The user decides which line to use, from what can be in the air at that place. With natural gas it is the methane line.
+
+## In the simulator
+
+- **Settings.** *Gas*: propane, methane or alcohol. *Concentration*: 0 to 10 000 ppm, with 0 for clean air. The datasheet range starts at 300 ppm; below it εmul draws the chart line on.
+- **One gas at a time.** The model has no mixtures. Real air can hold several gases, and they act on the element together.
+- **Clean air is 32.4 kΩ,** taken from the datasheet's output curve with a 4.7 kΩ load. It is a typical figure, and real sensors spread around it.
+- **Time.** The answer settles with a time constant of 1 s for arriving gas and 2.5 s for leaving gas. The heater needs its own time: with an estimated constant of 5 s, the element is *Ready* about 5 s after the 5 V is switched on.
+- **Cold element.** Below 60 % of the rated heating power the resistance rises, up to 100 times. Both figures are estimates.
+- **Limits.** *Too hot* from 5.5 V, burnt out at about 6.3 V on the heater (1.5 times the largest consumption, chosen for the model). At most 24 V across the element.
+- **Not modelled.** Temperature and humidity of the air, ageing, and the 48 hours of preheating.
+
+The model teaches how the sensor behaves. It does not make the MQ-5B or your program fit to guard a gas pipe.
+
+## Examples
+
+<Example id="mq-5b-first-reading" title="The first bench: methane">
+A [DC source](part:dc-source) of 5 V powers the heater through H2 and the element through B1; H1 goes to ground. The 4.7 kΩ load R1 hangs on A1, and the [voltmeter](part:voltmeter) across it shows the output. The sensor feels 1000 ppm of methane, and the meter reads about 2.34 V. The chart gives a ratio of 0.165 for this gas, so the element has 5.35 kΩ, a little more than the load, and the output is a little under half of 5 V. Raise the *Concentration* and the voltage rises. Leave it at 1000 ppm before you go to the next lesson, because there only the gas changes.
+</Example>
+
+<Example id="mq-5b-propane-or-methane" title="One change: propane instead of methane">
+Two copies of the first bench. Both sensors feel 1000 ppm, but the left one is in propane and the right one in methane, as before. The left meter shows about 2.90 V and the right one 2.34 V. The same concentration of a different gas gives a different voltage, because propane lowers the resistance more: to 3.40 kΩ instead of 5.35 kΩ. Now lower the propane until the left meter also shows 2.34 V. You will stop near 490 ppm. At that moment the two circuits are the same to a voltmeter, and no program could tell which gas is which. This is what is meant by a sensor that is not selective.
+</Example>
+
+<Example id="mq-5b-nano-methane" title="Rs and the ratio on a screen">
+An [Arduino Nano](part:arduino-nano) now reads the same divider on pin A0, and the [LCD 1602](part:lcd-1602-i2c) shows the resistance of the element and its ratio to clean air. The methane is raised to 5000 ppm. The screen shows Rs 2.04k, which is 2.04 kΩ, and Rs/R0 0.063. Look for this ratio in the methane column of the chart: 0.063 belongs to 5000 ppm. In the propane column the same number means about 1960 ppm. The program is honest and prints the ratio, not ppm, because it cannot know the gas. If you know that your place has natural gas, add the conversion for methane. Change the gas to propane at the same 5000 ppm and see the ratio fall to 0.031. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

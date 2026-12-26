@@ -3,6 +3,7 @@ import { bodiesOf } from "@/schematic/body-crossing"
 import { checked } from "@/schematic/checker"
 import { examples } from "@/schematic/examples"
 import { GRID, type Point } from "@/schematic/geometry"
+import { getDef } from "@/schematic/registry"
 import { wirePins, wiresAsSegments } from "@/schematic/migrate-wires"
 import { placementCheck } from "@/schematic/placement"
 import { SegmentDrag } from "@/schematic/rubber-band"
@@ -13,6 +14,7 @@ import { inNormalForm, wiringOf, type Wiring } from "@/schematic/wire-edits"
 import { junctionsOf, pinPartition, WireGraph, wireNets } from "@/schematic/wires/graph"
 import { isRerouteRefusal, rerouted, reroutedRuns, routeBetween, type RouteEnd } from "@/schematic/wires/router"
 import type { WireSegment } from "@/schematic/wires/segment"
+import { columnClearOfNames } from "../lib/drawn-names"
 import { bestShape, shapeOf } from "../lib/route-reference"
 import { random } from "../lib/wire-reference"
 
@@ -91,9 +93,10 @@ const laidOrThrow = (r: ReturnType<typeof draw>) => {
 const throughBodies = (doc: Schematic) => checked(doc).filter((f) => f.kind === "wire-through-body").length
 
 describe("A1, new scene: CN8-7/CN8-8 with the names column and the next column both carrying other nets", () => {
+  const past = () => columnClearOfNames("nucleo-f429zi", getDef("nucleo-f429zi")!.pins.filter((p) => p.connector === "CN8" && p.labelAt === p.side))
   const rails = () => [
-    { id: "x3", a: at(3, 15), b: at(3, 27) },
-    { id: "x2", a: at(2, 15), b: at(2, 27) },
+    { id: "past", a: at(past(), 15), b: at(past(), 27) },
+    { id: "next", a: at(past() - 1, 15), b: at(past() - 1, 27) },
   ]
   const scene = () => docOf([board("nucleo-f429zi"), resistor("Ra", -6, 19), resistor("Rb", -12, 20)], rails())
   const nets = [
@@ -114,7 +117,7 @@ describe("A1, new scene: CN8-7/CN8-8 with the names column and the next column b
     expect.soft(partition(outerFirst), "outer first: two nets").toEqual(nets)
     expect.soft(picture(innerFirst), "one picture whichever was drawn first").toEqual(picture(outerFirst))
     const halfRow = outerFirst.wires.filter((s) => s.a.y === s.b.y && Math.abs(s.a.y / GRID - 20) === 0.5)
-    expect.soft(halfRow.map(segKey), "the half-row leg runs from the inner socket out past x = 2").toEqual(expect.arrayContaining([expect.stringMatching(/^1,20\.5-6,20\.5$|^1,19\.5-6,19\.5$/)]))
+    expect.soft(halfRow.map(segKey), `the half-row leg runs from the inner socket out past x = ${past() - 1}`).toEqual([expect.toBeOneOf([19.5, 20.5].map((y) => `${past() - 2},${y}-6,${y}`))])
   })
 })
 
@@ -370,15 +373,28 @@ describe("B1, new scenes: no route between pins of leadless chips runs along the
 })
 
 describe("B5, new scene: CN8-7 with both slip landings taken", () => {
+  const passedSocket = (tracks: Schematic["wires"]) =>
+    docOf([board("nucleo-f429zi"), resistor("Rb", -12, 19), resistor("Ra", -6, 16)], [{ id: "pass", a: at(6, 20), b: at(-8, 20) }, ...tracks])
+
+  it("drawing to the outer socket while another net passes it and wires lie on both half-cell tracks: they make way, every net kept", () => {
+    const doc = passedSocket([
+      { id: "up", a: at(1, 19.5), b: at(4, 19.5) },
+      { id: "down", a: at(1, 20.5), b: at(4, 20.5) },
+    ])
+    const r = draw(doc, at(-2, 17), at(5, 20))
+    expect.soft(r.preview.refused, "preview").toBeNull()
+    if (isRefusal(r.laid)) throw new Error(r.laid.refused)
+    const before = partition(doc)
+    expect.soft(partition(r.laid), "one net more, the others as they were").toEqual([...before, ["Ra:2", "U1:CN8-7"]].sort())
+  })
+
   it("drawing to the outer socket while another net passes it and cannot step aside: refused as «socket», in its own words", () => {
-    const doc = docOf(
-      [board("nucleo-f429zi"), resistor("Rb", -12, 19), resistor("Ra", -6, 16)],
-      [
-        { id: "pass", a: at(6, 20), b: at(-8, 20) },
-        { id: "up", a: at(1, 19.5), b: at(4, 19.5) },
-        { id: "down", a: at(1, 20.5), b: at(4, 20.5) },
-      ],
-    )
+    const doc = passedSocket([
+      { id: "up", a: at(4, 19.5), b: at(5.5, 19.5) },
+      { id: "down", a: at(4, 20.5), b: at(5.5, 20.5) },
+      { id: "upInside", a: at(6, 19.5), b: at(8, 19.5) },
+      { id: "downInside", a: at(6, 20.5), b: at(8, 20.5) },
+    ])
     const r = draw(doc, at(-2, 17), at(5, 20))
     expect.soft(r.preview.refused?.refused, "preview").toBe("socket")
     expect.soft(isRefusal(r.laid) && r.laid.refused, "click").toBe("socket")

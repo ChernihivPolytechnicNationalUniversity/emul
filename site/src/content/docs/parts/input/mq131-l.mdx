@@ -1,0 +1,104 @@
+---
+title: "MQ131-L gas sensor"
+description: "The MQ131-L ozone sensor in εmul: a resistance that rises with ozone, an output that falls, the 1 MΩ load, and concentrations in parts per billion."
+part: mq131-l
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq131-l" />
+
+The MQ131-L detects ozone, O₃, in very small amounts: from 10 to 1000 ppb. One ppb is one part of gas in a billion parts of air, a thousand times less than one ppm. It also works the other way round from most MQ sensors. Ozone **raises** its resistance, so in the usual circuit the output voltage **falls** when there is more gas. The sensing layer is tungsten trioxide, not tin dioxide, and the case is a black plastic cap with four small holes instead of a metal mesh.
+
+## Pinout
+
+<Pinout id="mq131-l" notes={{
+  A1: "Side A of the sensing layer (pin 1), to +5 V in the lessons.",
+  H1: "Heater (pin 2), 34 Ω to H2: about 150 mA at 5 V.",
+  A2: "Joined to A1 inside (pin 3). A voltage between A1 and A2 would break the lead.",
+  B2: "Joined to B1 inside (pin 4). A voltage between B1 and B2 would break the lead.",
+  H2: "Heater, second end (pin 5), to ground in the lessons.",
+  B1: "Side B of the sensing layer (pin 6). Output with a 1 MΩ load to ground; it falls with ozone.",
+}} />
+
+## How it works
+
+### A sensor that answers downwards
+
+Between A and B lies the sensing layer with the resistance $R_S$. In series with a load resistor $R_L$ it divides the supply $V_C$, and the output is the voltage on the load:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+This is the same formula as for every MQ sensor. The difference is in $R_S$. Ozone is a strong oxidiser and makes the hot layer conduct worse. $R_S$ grows, a larger part of the supply stays on the sensor, and less is left for the load:
+
+| Ozone | $R_S$ against clean air |
+| --- | --- |
+| 10 ppb | 1.2 times |
+| 100 ppb | 2.6 times |
+| 200 ppb | 4 times |
+| 1000 ppb | 7.8 times |
+
+The Winsen manual says that chlorine and nitrogen dioxide, also oxidisers, act in the same way, and that organic gases act in the opposite direction. Organic vapour could therefore hide some ozone.
+
+### Hundreds of kilohms
+
+The sensing layer has about 250 kΩ in clean air and far more in ozone. The load has to match, and the manual uses 1 MΩ. In such a circuit only a few millionths of an ampere flow, and a measuring instrument becomes part of it: a voltmeter with an input of 10 MΩ in parallel with 1 MΩ leaves only 909 kΩ. Its reading is a little too low.
+
+### The heater
+
+Its 34 Ω draw $5\ \text{V} / 34\ \Omega \approx 147\ \text{mA}$, in a circuit separate from the measurement. The heater needs 5.0 V ± 0.1 V, direct or alternating.
+
+## In the simulator
+
+- **Gas.** Ozone only. *Concentration* runs from 0 to 1000 **ppb**, while the other MQ sensors in εmul, the [MQ131-H](part:mq131-h) among them, use ppm. Below 10 ppb the first part of the curve is continued to clean air.
+- **Resistance.** 250 kΩ in clean air: with 1 MΩ this gives the 4 V with which the output graph of the manual begins. The ratio follows the sensitivity chart, with straight lines on logarithmic axes between its points.
+- **Speed.** The resistance moves with a time constant of 2 s when ozone arrives and 5 s when it leaves.
+- **Cold.** An unheated layer has a hundred times the resistance, by estimate. On this sensor that looks like a lot of ozone, not like clean air. The warm-up of a few seconds is an estimate too; the manual asks for over 48 hours.
+- **Too hot** is shown over 5.5 V on the heater. It burns out near 6.8 V, which assumes that it stands 1.5 times its 900 mW.
+- **A slip in the manual.** Its table gives the sensitivity as $R_S$ in air over $R_S$ in ozone, at least 2. The chart, the output graph and the text all show the resistance rising, so εmul follows them.
+- **Not modelled.** Other gases, temperature and humidity, ageing.
+
+## Examples
+
+<Example id="mq131-l-first-reading" title="The first bench: clean air reads high">
+A [DC source](part:dc-source) of 5 V feeds the heater at H1 and the sensing layer at A1, and H2 goes to [ground](part:ground). From B1 a [resistor](part:resistor) of 1 MΩ leads to ground, with a [voltmeter](part:voltmeter) across it. *Concentration* is 0.
+
+The meter shows 3.92 V. If you have used another MQ sensor, this is a surprise: clean air gives the highest voltage, not the lowest. The sensor has 250 kΩ, much less than the load, so most of the 5 V reaches the load.
+
+The formula with 1 MΩ gives exactly 4.0 V. The meter shows a little less, because its own 10 MΩ lie in parallel with the load:
+
+$$
+V_{RL} = 5\ \text{V} \cdot \frac{909\ \text{k}\Omega}{250\ \text{k}\Omega + 909\ \text{k}\Omega} \approx 3.92\ \text{V}
+$$
+
+Start the simulation again and watch the first seconds. The voltage starts near zero, because a cold layer hardly conducts, and then climbs.
+</Example>
+
+<Example id="mq131-l-falling-output" title="More ozone, less voltage">
+The same circuit three times. The top sensor is in clean air as before, the middle one in 100 ppb of ozone, the bottom one in 1000 ppb, the end of its range.
+
+Read the meters from top to bottom: 3.92 V, 2.91 V, 1.59 V. The voltage goes down as the ozone goes up. The resistance has grown from 250 kΩ to 650 kΩ and then to 1.95 MΩ, and each time the sensor keeps a larger share of the 5 V for itself.
+
+Look at the size of the steps too. The first 100 ppb cost about 1 V, the next 900 ppb only 1.3 V. The sensor answers most strongly where there is little ozone.
+
+Try it: set the middle sensor to 200 ppb. Its resistance becomes 1 MΩ, equal to the load. You would expect half of the supply, 2.5 V, but the meter shows 2.38 V. The missing part is once more the effect of the meter.
+</Example>
+
+<Example id="mq131-l-lcd-ozone" title="Ozone on a screen: watch the direction">
+The sensor and load from the first lesson with an [Arduino Nano](part:arduino-nano) in place of the voltmeter. B1 goes to the analog input A0, a [16×2 LCD](part:lcd-1602-i2c) shows the reading, and the air holds 200 ppb of ozone.
+
+The screen shows "2.50 V" and "ADC 511". With 200 ppb the sensor has 1 MΩ like the load, so the Nano sees half of its supply:
+
+$$
+1023 \cdot \frac{1\ \text{M}\Omega}{1\ \text{M}\Omega + 1\ \text{M}\Omega} \approx 512
+$$
+
+The ADC drops the fraction, so the screen may show one less. Clean air would give about 818. An alarm must therefore trigger when the value falls **below** a threshold. With the usual "greater than" from a sketch for another MQ sensor it would sound in clean air and be silent in ozone.
+
+Two remarks. The volts are counted from 5 V, but the 5V pin of a Nano on USB is lower; the ADC value is the one to use. And on a real board a divider of 1 MΩ is a weak source for an ADC, which is made for sources up to about 10 kΩ. A buffer amplifier between B1 and A0 solves that.
+</Example>

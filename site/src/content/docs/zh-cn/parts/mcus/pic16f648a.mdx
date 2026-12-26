@@ -2,7 +2,7 @@
 title: "PIC16F648A"
 description: "比较 PIC16F648A 的两页程序闪存和 256 字节数据 EEPROM，用两只电压表观察返回到 PORTB 的位组合。"
 part: pic16f648a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -51,7 +51,7 @@ VDD 接 5 V [电源](part:supply)，VSS [接地](part:ground)，在 VDD 和 MCLR
 ## 示例
 
 <Example id="pic16f648a-page-two" title="调用第二页的第一条指令">
-在程序中找到 `org 0x0800`。这里的 `retlw 0x40` 把工作寄存器 W 的第 6 位置位并返回。调用者将 W 复制到 PORTB。运行电路，PV1 显示 **0 V**，PV2 显示 **5.000 V**。先想一想，哪一只表对应工作寄存器的第 1 位？将返回的常量改成 `0x02`，重新编译并运行。两只表的读数互换了，因为这次返回时置位的是第 1 位。
+在程序中找到 `org 0x0800`。这里的 `retlw 0x40` 把工作寄存器 W 的第 6 位置位并返回。调用者将 W 复制到 PORTB。运行电路，接在 RB1 上的 PV1 显示 **0 V**，接在 RB6 上的 PV2 显示 **5.000 V**。将返回的常量改成 `0x02`，重新编译并运行。两只表的读数互换了，因为这次返回时置位的是第 1 位。
 </Example>
 
 <Example id="pic16f648a-eeprom" title="读取数据 EEPROM 的最后一个字节">

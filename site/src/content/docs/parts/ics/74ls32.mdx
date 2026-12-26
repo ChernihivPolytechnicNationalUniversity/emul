@@ -1,0 +1,86 @@
+---
+title: "74LS32"
+description: "74LS32 quad 2-input OR gate in εmul: truth table, wider ORs from several gates, active-low signals, TTL levels, delays, limits and two worked examples."
+part: 74ls32
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls32" />
+
+The 74LS32 holds four OR gates with two inputs each. The output of an OR gate is high as soon as one of its inputs is high. It joins several signals into one answer: is there a 1 anywhere?
+
+## Pinout
+
+<Pinout id="74ls32" notes={{
+  "1A": "Input A of gate 1.",
+  "1B": "Input B of gate 1.",
+  "1Y": "Output of gate 1: low only while 1A and 1B are both low.",
+  "2A": "Input A of gate 2.",
+  "2B": "Input B of gate 2.",
+  "2Y": "Output of gate 2: low only while 2A and 2B are both low.",
+  "3A": "Input A of gate 3.",
+  "3B": "Input B of gate 3.",
+  "3Y": "Output of gate 3: low only while 3A and 3B are both low.",
+  "4A": "Input A of gate 4.",
+  "4B": "Input B of gate 4.",
+  "4Y": "Output of gate 4: low only while 4A and 4B are both low.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+| A | B | Y |
+| --- | --- | --- |
+| 0 | 0 | 0 |
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 1 | 1 | 1 |
+
+$$
+Y = A + B = \overline{\overline{A} \cdot \overline{B}}
+$$
+
+The plus means OR here, not addition, so 1 + 1 gives 1. Only one row of the table has a 0 in it, the one where both inputs are low. The second form of the equation, with a bar for NOT and a dot for AND, says just that. If your signals are active when low, such as [switches](part:switch) to [ground](part:ground), the OR gate therefore checks that *all* of them are active.
+
+To look at more signals, feed the outputs of two gates into a third. Three gates make an OR with four inputs, and the delays along the way add up.
+
+A spare input of a gate in use must go to ground. An open TTL input reads high, and one high input is enough to hold the output at 1 for good.
+
+## In the simulator
+
+Select the chip while the circuit runs to see every input and output as 1 or 0, the supply voltage and current, and any warning. *Variant* turns it into a [74LS00](part:74ls00), [74LS08](part:74ls08) or [74LS86](part:74ls86) and keeps the wires. The electrical side is that of the 74LS00: its page has the input and output levels, the load ratings and the supply limits.
+
+The output follows its input after 14 ns in both directions. A shorter pulse does not get through.
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS32 |
+| --- | --- | --- |
+| Delay, both directions | 14 ns | typ 14 ns, max 22 ns |
+| Supply current, outputs low | 4.9 mA | typ 4.9 mA, max 9.8 mA |
+| Supply current, outputs high | 3.1 mA | typ 3.1 mA, max 6.2 mA |
+
+The delay in εmul is always the typical one, whatever hangs on the output. Rise and fall times, temperature and noise are not modelled either.
+
+## Examples
+
+<Example id="74ls32-zero-detector" title="Is the number zero?">
+The four bits D3 to D0 make a number from 0 to 15. Gates 1 and 2 take two bits each and gate 3 joins their outputs:
+
+$$
+3Y = D0 + D1 + D2 + D3
+$$
+
+A 1 anywhere makes 3Y high. It is low only for the number 0, and the low output lights LED1. Click any of the [logic states](part:logic-state) to 1 and the LED goes out. A processor asks the same question about its last result and keeps the answer in its zero flag. Every bit passes two gates here, so the answer is ready after 28 ns.
+</Example>
+
+<Example id="74ls32-both-low" title="Only when both covers are shut">
+SW1 and SW2 stand for contacts that close when a cover is shut. A closed one pulls its input to ground, and a 10 kΩ [resistor](part:resistor) holds the input high while it is open. The output of an OR gate is low only when both inputs are low, so the green [LED](part:led) lights only while both switches are closed, as in the picture.
+
+Open either one and the LED goes out. Now set *Variant* to *74LS08 AND*. The wires stay the same, but the LED already lights when one of the two is closed.
+</Example>

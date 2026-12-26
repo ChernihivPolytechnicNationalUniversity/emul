@@ -1,0 +1,77 @@
+---
+title: "MQ316 gas sensor"
+description: "MQ316 in εmul: a small breath odour sensor for ethanol, methanethiol and hydrogen sulfide, with a 0.9 V heater, a 3 V loop and an LCD readout."
+part: mq316
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq316" />
+
+The MQ316 is a smell sensor for breath odour detectors. It answers to three gases: ethanol, hydrogen sulfide, which smells of rotten eggs, and methanethiol (methyl mercaptan), a gas with a smell of rotten cabbage. It works at a few ppm, where most MQ sensors do not reach: the datasheet's range is 5 to 200 ppm of ethanol, and the chart begins at 1 ppm. The case is a metal can 9.4 mm wide with three pins.
+
+## Pinout
+
+<Pinout id="mq316" notes={{
+  H1: "Pin 1. Heater and one end of the sensing resistance. Ground in these circuits.",
+  S: "Pin 2. The other end of the sensing resistance. Gets 3 V through the load resistor.",
+  H2: "Pin 3. Heater, the other end: 0.9 V. A higher voltage may destroy the sensor.",
+}} />
+
+## How it works
+
+### A ball on a wire
+
+The sensitive part is a tiny ball with the heating wire and an electrode inside. The heater connects to H1 and H2, and the resistance of the ball, $R_S$, is measured between S and H1. Gas lowers it. The loop supply of 3 V feeds S through a load [resistor](part:resistor) $R_L$, and the voltage on the load is
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+### Three lines close together
+
+On the chart of the datasheet the lines of the three gases run side by side. The sensor is good at saying "there is a smell" and bad at saying which one.
+
+| Gas, 10 ppm | Rs / R0 | On 4.7 kΩ at 3 V |
+| --- | --- | --- |
+| clean air | 1 | 0.68 V |
+| Hydrogen sulfide | 0.39 | 1.29 V |
+| Ethanol | 0.313 | 1.45 V |
+| Methanethiol | 0.253 | 1.61 V |
+
+The lines are also flat. From 10 to 100 ppm of ethanol the resistance falls 2.4 times. On the chart of the [MQ303B](part:mq303b), another alcohol sensor in the same case, it falls 7 times from 50 to 500 ppm. A flat line covers a wide range, but a small error in the voltage becomes a large error in ppm.
+
+## In the simulator
+
+- **Settings.** *Gas* has Alcohol (this is ethanol), Methanethiol and Hydrogen sulfide. *Concentration* goes from 0 to 200 ppm in steps of 1. The chart for hydrogen sulfide starts at 10 ppm; below that εmul continues the line.
+- **Clean air.** The datasheet does not print this resistance. εmul assumes 16 kΩ. With it 10 ppm of ethanol gives 1.45 V, inside the datasheet's 1.0 to 3.0 V.
+- **Heater.** 5.4 Ω, so that 0.9 V gives the 150 mW of the datasheet; the 4 Ω printed there is for a cold heater. The current is 167 mA. The warm-up time constant of 1 s is an estimate.
+- **Response.** Time constants of 1 s when gas arrives and 2.5 s when it leaves, a value the MQ sensors in εmul share.
+- **Start boost.** The datasheet wants 2 V on the heater for 5 to 10 s before measuring. You can do this in εmul: the state in the inspector is *Start boost*, and the element heats up sooner. Then go back to 0.9 V. A real sensor suffers if the boost lasts too long; the one in εmul does not. At about 2.3 V the heater burns out.
+- **Loop limit.** The datasheet specifies a 3.0 V loop. In εmul the element opens only above 6 V. Keep to 3 V.
+- **Not modelled.** Several gases at once, as in real breath, and also temperature, humidity, ageing and preheating.
+
+The model is for lessons. It does not diagnose anything and does not decide who may drive.
+
+## Examples
+
+<Example id="mq316-first-reading" title="The first reading: 10 ppm of ethanol">
+Two [DC sources](part:dc-source) are needed. G2 gives 0.9 V to the heater, G1 gives 3 V to the loop: through R1, 4.7 kΩ, into pin S and out at H1, which is [ground](part:ground) for both. The [voltmeter](part:voltmeter) across R1 reads 1.452 V. In clean air it would be 0.68 V, so only 10 ppm, ten parts in a million, have doubled the output. Set the concentration to 0 and then to 1 and 3 ppm. Even these small amounts move the meter clearly. Larger alcohol sensors in the MQ family have charts that begin at 50 ppm.
+</Example>
+
+<Example id="mq316-methanethiol" title="The same circuit, another smell, the same voltage">
+Now the gas is methanethiol and the concentration is 6 ppm instead of 10. The meter shows 1.451 V, the same as before within a thousandth of a volt. Two different gases in two different amounts give one resistance:
+
+$$
+R_S = 4.7\ \text{k}\Omega \cdot \left( \frac{3\ \text{V}}{1.451\ \text{V}} - 1 \right) \approx 5\ \text{k}\Omega
+$$
+
+So the meter cannot name the smell. It tells you only how strong it is, counted in the gas you calibrated for. Try to find the hydrogen sulfide concentration that gives 1.45 V as well: it lies between 10 and 30 ppm.
+</Example>
+
+<Example id="mq316-lcd-ppm" title="Ethanol in ppm on a screen">
+An [Arduino Nano](part:arduino-nano) and an [LCD](part:lcd-1602-i2c) join the circuit of the first lesson, with a third source, G2, of 5 V for them. The loop stays at 3 V (G3) and the heater at 0.9 V (G1). A0 is on pin S and measures from ground, so it sees what R1 leaves over: 1.39 V at 20 ppm of ethanol. This voltage falls when the gas rises. The program takes 3 V minus this value as the voltage on R1, finds $R_S$ and then the ppm on the ethanol line between 10 and 30 ppm. The loop is not the ADC's own 5 V, so an error of the 3 V supply goes straight into the result. Set G3 to 2.9 V and watch the ppm change although the gas is the same.
+</Example>

@@ -5,34 +5,30 @@
  * reading every ~2 s at 9600 baud. Set the temperature in the inspector's Sensor section.
  */
 import { CpuIcon } from "lucide-react"
-import { builder } from "../builder"
+import { uart } from "../code/circuit"
+import { example } from "../example"
 import { arduinoSketch } from "../projects"
 
-export const nanoDs18b20 = {
+export const nanoDs18b20 = example({
   id: "nano-ds18b20",
   name: "Arduino Nano DS18B20 thermometer",
   description: "DallasTemperature's Simple example: a DS18B20 on D2 with a 4.7 kΩ pull-up, the reading printed over the USB serial.",
   icon: CpuIcon,
   projects: [{ ref: "U1", load: arduinoSketch("ds18b20") }],
-  build(grid: number) {
-    const { doc, place, wire } = builder(grid)
-    const u = place("arduino-nano", 0, 0)
-    const term = place("serial-terminal", 10, -8, { baud: "9600" })
-    wire(u, "VCP-TX", term, "RX", [[2, -7]])
-    wire(u, "VCP-RX", term, "TX", [[6, -5]])
-    // Right header: D2 (J1-5) ends at (8,-2); left header: 5V (J2-4) at (0,13), GND (J2-2) at (0,15).
-    // The sensor's leads end at GND (15,9), DQ (16,9), VDD (17,9); the pull-up stands between DQ and VDD.
-    const ds = place("ds18b20", 14, 6, { temperature: "22" })
-    const r = place("resistor", 19, 4, { value: "4.7 kΩ", power: "0.25" }, 90)
-    const gnd = place("ground", 12, 10)
-    const gBoard = place("ground", -3, 16)
+  circuit(c) {
+    const u = c.part("arduino-nano", { at: [0, 0] })
+    const term = c.part("serial-terminal", { at: [12, -10], props: { baud: "9600" } })
+    c.join(uart(u.pin("TX"), u.pin("RX")), uart(term.pin("TX"), term.pin("RX")), { tx: [{ y: -9 }], rx: [{ y: -7 }] })
+    const ds = c.part("ds18b20", { at: [16, 6], props: { temperature: "22" } })
+    const r = c.part("resistor", { at: [21, 4], rotation: 90, props: { value: "4.7 kΩ", power: "0.25" } })
+    const gnd = c.ground(15, 10)
+    const boardGround = c.ground(-2, 16)
     // D2 comes round below the sensor so it never runs past GND's lead.
-    wire(u, "J1-5", ds, "DQ", [[11, -2], [11, 12], [16, 12]])
-    wire(ds, "GND", gnd, "GND", [[15, 10]])
-    wire(u, "J2-2", gBoard, "GND", [[-2, 15]])
-    wire(r, "2", ds, "DQ")
-    wire(r, "1", ds, "VDD")
-    wire(u, "J2-4", ds, "VDD", [[-1, 13], [-1, 18], [17, 18]])
-    return doc
+    c.wire(u.pin("D2"), ds.pin("DQ"), [{ x: 13 }, { y: 12 }, { x: 18 }])
+    c.wire(ds.pin("GND"), gnd, [{ y: 10 }])
+    c.wire(u.pin("J2-2"), boardGround, [{ x: -2 }])
+    c.wire(r.pin("2"), ds.pin("DQ"))
+    c.wire(r.pin("1"), ds.pin("VDD"))
+    c.wire(u.pin("5V"), ds.pin("VDD"), [{ x: -1 }, { y: 22 }, { x: 19 }])
   },
-}
+})

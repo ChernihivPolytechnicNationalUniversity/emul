@@ -2,7 +2,7 @@
 title: "OLED 0.91\" I²C (SSD1306)"
 description: "The 0.91\" 128×32 SSD1306 OLED on I²C in εmul: the same controller as the 128×64 module on half the rows, the two init bytes that must change, and what the wrong ones show."
 part: oled-ssd1306-i2c-32
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [switch, diode]
 ---
 
@@ -46,7 +46,7 @@ That is twice the frame rate of the 128×64 module with the same settings. Each 
 
 εmul runs the same SSD1306 model as for the 128×64 module and gives it a 32-row panel. Everything the controller does is computed from its registers: the multiplex ratio, display offset, start line, COM scan direction and COM pin layout decide which RAM row each panel row shows. A wrong setting therefore scrambles the picture instead of being ignored, as the second and third examples show. The panel stays dark until the firmware switches on the charge pump (8Dh 14h) and the display (AFh).
 
-The module around the controller comes from vendor manuals and forum descriptions, because no maker publishes its schematic: a 3.3 V regulator from VCC, 10 kΩ pull-ups on SCL and SDA to that 3.3 V, and an RC on RES# that resets the controller at power-up. εmul warns when the SCL period is shorter than 2.5 µs, faster than 400 kHz.
+The module around the controller comes from vendor manuals and forum descriptions, because no maker publishes its schematic: a 3.3 V regulator from VCC, 10 kΩ pull-ups on SCL and SDA to that 3.3 V, and an RC on RES# that resets the controller at power-up. The model takes the bytes even when the SCL period is shorter than the 2.5 µs of the datasheet, and εmul shows no message.
 
 The module's supply current is the controller's own operating current plus the panel current, carried through the charge pump as an ideal converter from 7.5 V down to the 3.3 V rail. With $N$ lit pixels and a segment current of 100 µA at contrast FFh:
 
@@ -61,7 +61,7 @@ The brightness εmul draws follows the contrast only. A different MUX changes th
 | Property | εmul | SSD1306 Rev 1.1 |
 | --- | --- | --- |
 | Supply | VCC 3.3–5 V, regulator | VDD 1.65–3.3 V |
-| I²C clock | warns above 400 kHz | 2.5 µs cycle min. |
+| I²C clock | faster is accepted | 2.5 µs cycle min. |
 | Address | 0x3C or 0x3D | 0111100b or 0111101b |
 | Rows | 32, COM pad 31 − row | only 128×64 drawn |
 | Frame rate | scroll timing only | Fosc over D·K·MUX |
@@ -74,21 +74,21 @@ Where they disagree:
 
 ## Examples
 
-All three circuits are the same: a [Black Pill](part:weact-blackpill-f411) drives the module on I2C1, B8 to SCL and B9 to SDA at 400 kHz, and feeds it from its 3V3 pin. Its G pin is wired to the module's GND, as on a breadboard. The board's pins run B8, B9, 5V, G, 3V3 and the module's GND, VCC, SCL, SDA, so the GND and VCC wires go round the module to reach its left-hand pins without crossing SCL and SDA. The firmware keeps a framebuffer in RAM, draws text into it with a 5×7 font and sends it whole once a second. Only the initialisation bytes and the framebuffer size change between the lessons.
+All three circuits are the same: a [Black Pill](part:weact-blackpill-f411) drives the module on I2C1, B8 to SCL and B9 to SDA at 400 kHz, and feeds it from its 3V3 pin. Its G pin is wired to the module's GND, as on a breadboard. The module has its four pins on the left edge, from top to bottom SDA, SCL, VCC and GND. SDA and SCL reach them from above, and the two power wires go round under the module, so no wires cross. The firmware keeps a framebuffer in RAM, draws text into it with a 5×7 font and sends it whole once a second. Only the initialisation bytes and the framebuffer size change between the lessons.
 
 <Example id="oled-ssd1306-i2c-32-rows" title="Four rows of 21 characters">
-The firmware sends the 128×32 initialisation: A8h 1Fh for 32 rows and DAh 02h for sequential COM pins. Its framebuffer is 512 bytes, four pages, and it sends them with the page range 22h 0 3. Look at the screen: four lines, one per page, each 7 pixels of font and 1 blank row. The first line says how much fits, `21 chars fit per row!`, and it is exactly 21 characters: 126 of the 128 columns. The blue C13 [LED](part:led) is on because the module acknowledged the init stream. Select DS1 while it runs: the module draws about 3.46 mA, for 751 lit pixels at contrast 8Fh. The third line is εmul's answer to a wrong wire: `Miswired? Ctrl+Z! :-D`, undo is Ctrl+Z (⌘Z on a Mac).
+The firmware sends the 128×32 initialisation: A8h 1Fh for 32 rows and DAh 02h for sequential COM pins. Its framebuffer is 512 bytes, four pages, and it sends them with the page range 22h 0 3. Look at the screen: four lines, one per page, each 7 pixels of font and 1 blank row. The first line says how much fits, `21 chars fit per row!`, and it is exactly 21 characters: 126 of the 128 columns. The blue C13 [LED](part:led) is on because the module acknowledged the init stream. In εmul the module draws about 3.46 mA, for 752 lit pixels at contrast 8Fh. The third line is εmul's answer to a wrong wire: `Miswired? Ctrl+Z! :-D`, undo is Ctrl+Z (⌘Z on a Mac).
 
 $$
-I = 0.48\ \text{mA} + \frac{55.9\ \mu\text{A} \cdot 751}{32} \cdot \frac{7.5}{3.3} \approx 3.46\ \text{mA}
+I = 0.48\ \text{mA} + \frac{55.9\ \mu\text{A} \cdot 752}{32} \cdot \frac{7.5}{3.3} \approx 3.46\ \text{mA}
 $$
 </Example>
 
 <Example id="oled-ssd1306-i2c-32-mux" title="MUX 64 shows the other half of the RAM">
-One byte is different: A8h 3Fh, a multiplex ratio of 64, as a 128×64 program would send. The firmware now fills all eight pages, one line of text each. With the COM scan reversed (C8h), output $j$ shows RAM row $\text{MUX} - 1 - j$, and the 32 rows of glass hang on the outputs that now show rows 63 down to 32. So the screen shows pages 4 to 7, with `Psst, this is page 4.` on top. Pages 0 to 3 (`Page 0: hello? :-(` and the rest) are in RAM, but no row of glass shows them. The current drops to 1.99 mA with almost the same 763 lit pixels, because each row now gets one 64th of the frame instead of one 32nd. εmul still draws the pixels as bright as before.
+One byte is different: A8h 3Fh, a multiplex ratio of 64, as a 128×64 program would send. The firmware now fills all eight pages, one line of text each. With the COM scan reversed (C8h), output $j$ shows RAM row $\text{MUX} - 1 - j$, and the 32 rows of glass hang on the outputs that now show rows 63 down to 32. So the screen shows pages 4 to 7, with `Psst, this is page 4.` on top. Pages 0 to 3 (`Page 0: hello? :-(` and the rest) are in RAM, but no row of glass shows them. The current drops to 2.02 mA with 777 lit pixels, a few more than before, because each row now gets one 64th of the frame instead of one 32nd. εmul still draws the pixels as bright as before.
 
 $$
-I = 0.48\ \text{mA} + \frac{55.9\ \mu\text{A} \cdot 763}{64} \cdot \frac{7.5}{3.3} \approx 1.99\ \text{mA}
+I = 0.48\ \text{mA} + \frac{55.9\ \mu\text{A} \cdot 777}{64} \cdot \frac{7.5}{3.3} \approx 2.02\ \text{mA}
 $$
 </Example>
 

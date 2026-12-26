@@ -23,7 +23,7 @@ int main(void)
     output(GPIOH, 4);
     output(GPIOI, 8);
 
-    // P13 pin 6 carries PA4, also ADC1 input 4.
+    // P1 pin 12 (NSS) carries PA4, also ADC1 input 4.
     GPIOA->MODER |= 3u << 8;
     ADC1->SQR3 = 4;
     ADC1->SMPR2 = 7u << (3 * 4);  // Long sampling time for the wiper.

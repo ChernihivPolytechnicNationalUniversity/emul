@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "arduino-nano",
+  "dc-source",
+  "fc22-mq-2",
+  "lcd-1602-i2c"
+ ]
+}

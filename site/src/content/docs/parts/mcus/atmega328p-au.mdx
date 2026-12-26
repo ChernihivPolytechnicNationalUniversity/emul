@@ -2,7 +2,7 @@
 title: "ATmega328P TQFP-32"
 description: "Use the ATmega328P TQFP-32 in εmul to measure a voltage on ADC6, set an LED threshold and turn an ADC7 reading into a pulse width and a filtered voltage."
 part: atmega328p-au
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -89,5 +89,5 @@ Move the wiper to ADC7 (pin 22). The program keeps the top eight bits of each re
 
 Probe PD6 before the 10 kΩ resistor. Timer0 takes one tick every 8 µs, so pulses repeat every 2.048 ms, about **488 Hz**. After R1, the 4.7 µF capacitor C1 charges and discharges slowly. The filter's time constant is about 47 ms, much longer than one pulse period.
 
-Wait for the voltage to settle. PV2 shows the instantaneous voltage across C1, **3.726 V** in the picture. A small ripple remains near 3.75 V. Move RV1 to 0.75. The duty cycle falls to 25 % and PV2 settles near 1.25 V. Check that the pulse period stays the same.
+Wait for the voltage to settle. PV2 shows the instantaneous voltage across C1. A small ripple remains, so the reading moves between about **3.71 V and 3.77 V**. Move RV1 to 0.75. The duty cycle falls to 25 % and PV2 settles near 1.25 V. Check that the pulse period stays the same.
 </Example>

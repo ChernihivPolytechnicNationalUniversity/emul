@@ -1,47 +1,38 @@
+import { settingsOf } from "./part-settings"
+import { getDef } from "./registry"
 import type { SourceFile } from "emul-shared/source"
 import type { HdlModule, PartState, PlacedObject, Schematic } from "./types"
 
+export type SinceThen = { and: (later: SinceThen) => SinceThen; in: (doc: Schematic) => Schematic }
+
+export type FollowedDoc = { doc: Schematic; origin: object | null; since?: SinceThen; startsOver?: boolean }
+
 export type Slice = "all" | "bench" | "network" | "buses" | "library" | "parts" | "project" | "build" | "debug"
 export type Edit = { slice: Slice; key?: string; merge?: string; at?: number }
-export type Step = Edit & { doc: Schematic }
-export type History = { past: Step[]; present: Schematic; future: Step[]; edits: number }
+
+type Change = { readonly before: Schematic; readonly after: Schematic }
+
+type Step = Edit & { readonly doc: Schematic; readonly edit: Change; readonly since?: SinceThen }
+
+export type History = { readonly past: readonly Step[]; readonly present: Schematic; readonly future: readonly Step[]; readonly edits: number; readonly origin: object | null }
 
 const HISTORY_LIMIT = 100
 const MERGE_MS = 800
 const BENCH: Edit = { slice: "bench" }
 
-export const startHistory = (present: Schematic, edits = 0): History => ({ past: [], present, future: [], edits })
+const later = (step: Step, since: SinceThen | undefined): Step => (since ? { ...step, since: step.since?.and(since) ?? since } : step)
 
-export function recorded(h: History, present: Schematic, edit: Edit = BENCH): History {
-  if (present === h.present) return h
-  const last = h.past.at(-1)
-  const at = edit.at ?? 0
-  if (edit.merge && !h.future.length && last?.merge === edit.merge && last.slice === edit.slice && last.key === edit.key && at - (last.at ?? 0) < MERGE_MS) {
-    return { past: [...h.past.slice(0, -1), { ...last, at }], present, future: [], edits: h.edits + 1 }
-  }
-  return { past: [...h.past.slice(1 - HISTORY_LIMIT), { ...edit, doc: h.present }], present, future: [], edits: h.edits + 1 }
-}
+const lastLater = (steps: readonly Step[], since: SinceThen | undefined) => (since && steps.length ? [...steps.slice(0, -1), later(steps.at(-1)!, since)] : steps)
 
-export const unrecorded = (h: History, present: Schematic): History => (present === h.present ? h : { ...h, present })
+const firstLater = (steps: readonly Step[], since: SinceThen | undefined) => (since && steps.length ? [later(steps[0], since), ...steps.slice(1)] : steps)
 
-export function undone(h: History): History {
-  const step = h.past.at(-1)
-  if (!step) return h
-  return { past: h.past.slice(0, -1), present: restored(step, h.present), future: [{ ...step, merge: undefined, doc: h.present }, ...h.future], edits: h.edits + 1 }
-}
-
-export function redone(h: History): History {
-  const step = h.future[0]
-  if (!step) return h
-  return { past: [...h.past, { ...step, doc: h.present }], present: restored(step, h.present), future: h.future.slice(1), edits: h.edits + 1 }
-}
-
-function restored({ slice, key, doc: from }: Step, now: Schematic): Schematic {
+function restored({ slice, key, doc, since, edit }: Step, now: Schematic): Schematic {
+  const from = since?.in(doc) ?? doc
   switch (slice) {
     case "all":
       return from
     case "bench":
-      return benchOf(from, now)
+      return keepLive(from, now, edit)
     case "network":
       return { ...now, network: from.network }
     case "buses":
@@ -60,21 +51,72 @@ function restored({ slice, key, doc: from }: Step, now: Schematic): Schematic {
   }
 }
 
-function benchOf(from: Schematic, now: Schematic): Schematic {
-  const live = new Map(now.objects.map((o) => [o.id, o]))
-  const returned = Object.entries(from.parts).filter(([k]) => !live.has(k.split(":")[0]!))
+const settingIn = ({ objects }: Schematic, id: string, setting: string) => objects.find((o) => o.id === id)?.props?.[setting]
+
+function withLiveSettings(o: PlacedObject, now: PlacedObject, { before, after }: Change): PlacedObject {
+  if (now.def !== o.def || now.props === o.props) return o
+  const isTurned = (setting: string) => now.props?.[setting] !== undefined && now.props[setting] !== o.props?.[setting]
+  const turned = settingsOf(getDef(o.def)).filter((setting) => isTurned(setting) && settingIn(before, o.id, setting) === settingIn(after, o.id, setting))
+  return turned.length ? { ...o, props: { ...o.props, ...Object.fromEntries(turned.map((setting) => [setting, now.props![setting]])) } } : o
+}
+
+function keepLive(target: Schematic, current: Schematic, edit: Change): Schematic {
+  const live = new Map(current.objects.map((o) => [o.id, o]))
+  const returned = Object.entries(target.parts).filter(([key]) => !live.has(key.split(":")[0]!))
   return {
-    ...from,
-    parts: returned.length ? { ...now.parts, ...Object.fromEntries(returned) } : now.parts,
-    library: now.library,
-    buses: now.buses,
-    network: now.network,
-    objects: from.objects.map((o) => {
-      const current = live.get(o.id)
-      if (!current || (current.project === o.project && current.build === o.build && current.debug === o.debug)) return o
-      return { ...o, project: current.project, build: current.build, debug: current.debug }
+    ...target,
+    network: current.network,
+    parts: returned.length ? { ...current.parts, ...Object.fromEntries(returned) } : current.parts,
+    library: current.library,
+    buses: current.buses,
+    objects: target.objects.map((saved) => {
+      const now = live.get(saved.id)
+      if (!now) return saved
+      const o = withLiveSettings(saved, now, edit)
+      if (now.project === o.project && now.build === o.build && now.debug === o.debug) return o
+      return { ...o, project: now.project, build: now.build, debug: now.debug }
     }),
   }
+}
+
+export const startingWith = (present: Schematic, edits = 0): History => ({ past: [], present, future: [], edits, origin: null })
+
+export function edited(h: History, present: Schematic, edit: Edit = BENCH): History {
+  if (present === h.present) return h
+  const last = h.past.at(-1)
+  const at = edit.at ?? 0
+  if (edit.merge && !h.future.length && last?.merge === edit.merge && !last.since && last.slice === edit.slice && last.key === edit.key && at - (last.at ?? 0) < MERGE_MS) {
+    return { ...h, past: [...h.past.slice(0, -1), { ...last, at, edit: { ...last.edit, after: present } }], present, future: [], edits: h.edits + 1 }
+  }
+  return { ...h, past: [...h.past.slice(1 - HISTORY_LIMIT), { ...edit, doc: h.present, edit: { before: h.present, after: present } }], present, future: [], edits: h.edits + 1 }
+}
+
+export const unrecorded = (h: History, present: Schematic): History => (present === h.present ? h : { ...h, present })
+
+export function undone(h: History): History {
+  const step = h.past.at(-1)
+  if (!step) return h
+  return { past: lastLater(h.past.slice(0, -1), step.since), present: restored(step, h.present), future: [{ ...step, doc: h.present, since: undefined, merge: undefined }, ...h.future], edits: h.edits + 1, origin: h.origin }
+}
+
+export function redone(h: History): History {
+  const step = h.future.at(0)
+  if (!step) return h
+  return { past: [...h.past, { ...step, doc: h.present, since: undefined, merge: undefined }], present: restored(step, h.present), future: firstLater(h.future.slice(1), step.since), edits: h.edits + 1, origin: h.origin }
+}
+
+export function followed(h: History, take: (now: FollowedDoc) => FollowedDoc): History {
+  const now: FollowedDoc = { doc: h.present, origin: h.origin }
+  const next = take(now)
+  if (next === now) return h
+  const { doc: present, origin, since } = next
+  if (next.startsOver) return { ...startingWith(present, h.edits), origin }
+  return { ...h, past: lastLater(h.past, since), future: firstLater(h.future, since), present, origin }
+}
+
+export function throughout(h: History, change: (doc: Schematic) => Schematic): History {
+  const inStep = (step: Step): Step => ({ ...step, doc: change(step.doc), edit: { before: change(step.edit.before), after: change(step.edit.after) } })
+  return { ...h, past: h.past.map(inStep), present: change(h.present), future: h.future.map(inStep) }
 }
 
 function libraryOf(from: HdlModule[] | undefined, now: HdlModule[] | undefined): HdlModule[] | undefined {

@@ -3,7 +3,7 @@ title: "P-channel MOSFET"
 description: "P-channel MOSFET in εmul: a voltage-controlled switch for the positive side, turned on by pulling the gate below the source, with a body diode and the limits that break it."
 part: pmos
 notParts: [switch, battery]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -57,7 +57,7 @@ With the defaults $k$ is about 0.678 A/V². At 12 V from source to gate the chan
 - **Either way round.** If the drain goes above the source, εmul swaps the roles of the two, so the channel conducts in reverse as well when the gate is far enough below the higher end.
 - **Gate.** The gate takes no current and has no capacitance. An unconnected gate sits at 0 V, and with the source on a 12 V rail that is 12 V below the source: the part is on. Gate charge and switching times are not modelled, and nor is the rise of $R_{DS(on)}$ with temperature.
 - **Body diode.** A [diode](part:diode) from drain to source with a 0.8 V forward setting sits across the channel. It carries current whenever the drain goes above the source and the gate is off. It breaks down at 1.2 times *Max Vds*.
-- **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *EAS* empty it gets *Max dissipation* for 1 ms.
+- **Ratings.** Above *Max drain current* or *Max dissipation* the part fails short, drain to source. The body diode has its own limits on current, power and avalanche energy; with *Avalanche energy, single pulse (EAS)* empty it gets *Max dissipation* for 1 ms.
 - **Not checked.** The gate-source voltage is not limited: with the source on 12 V, a gate at −20 V, 32 V below it, did not damage the part in the model. The datasheet limit is ±20 V.
 
 ### Model and datasheets
@@ -68,14 +68,14 @@ The datasheet listed for the part is the Infineon IRF9540NPbF, a TO-220 power pa
 | --- | --- | --- |
 | $R_{DS(on)}$, $V_{GS}$ = −10 V | max 0.117 Ω at 11 A | 0.117 Ω; 0.13 Ω at 10.6 A |
 | Threshold | −2.0 to −4.0 V | 3.7 V, one value |
-| $I_D$ at $V_{GS}$ = −5 V | about 5 A | 1.43 A |
-| $I_D$ at $V_{GS}$ = −4 V | about 1.3 A | 0.076 A |
+| $I_D$ at $V_{GS}$ = −5 V | about 4 A | 1.43 A |
+| $I_D$ at $V_{GS}$ = −4 V | about 0.4 A | 0.076 A |
 | Body diode drop | max 1.6 V at 11 A | 0.8 V setting |
 | Gate leakage, capacitance | ±100 nA max, 1300 pF | none |
 
 Where they disagree:
 
-- **Gate voltages below 10 V.** The model fixes $R_{DS(on)}$ at 10 V and uses a single threshold of 3.7 V, which is near the top of the datasheet's range. A simulated IRF9540N on a 5 V gate passes about a quarter of the current the datasheet curve shows, and at 4 V it passes a small fraction of it. Do not size a real design for a low gate voltage from the simulator: use the datasheet curve.
+- **Gate voltages below 10 V.** The model fixes $R_{DS(on)}$ at 10 V and uses a single threshold of 3.7 V, which is near the top of the datasheet's range. A simulated IRF9540N on a 5 V gate passes about a third of the current the datasheet curve shows, and at 4 V about a fifth of it. Do not size a real design for a low gate voltage from the simulator: use the datasheet curve.
 - **Channel at high current.** The 117 mΩ is the small-signal value. At 10.6 A the model drops 1.38 V across the part, which is 0.13 Ω, and the datasheet's maximum is 0.117 Ω at 11 A.
 - **Body diode.** The model has a fixed 0.8 V setting, and the datasheet allows up to 1.6 V at 11 A.
 - **Threshold spread.** A real part has a threshold anywhere in a range, and the model has the single value you type.
@@ -84,7 +84,7 @@ Where they disagree:
 ## Examples
 
 <Example id="pmos-high-side-switch" title="Switching a 12 V load on the high side">
-A 12 V rail feeds the source, and the drain feeds a 560 Ω resistor and a red [LED](part:led) in series down to ground. The box at the left is a [logic state](part:logic-state) set to 12 V and showing 0: the gate sits 12 V below the source, 8.3 V more than the 3.7 V threshold needs, so the channel is open and the LED lights at 18 mA. Click the box to make it 1 and the gate rises to the source voltage: the part turns off and the LED goes out. Select Q1 while it runs: it drops only 1.6 mV, the current times a channel of about 89 mΩ, and wastes 29 µW. Compare the [N-channel low-side switch](part:nmos): there the load hangs from the supply and a high gate turns it on; here the load sits on ground and a low gate does.
+A 12 V rail feeds the source, and the drain feeds a 560 Ω resistor and a red [LED](part:led) in series down to ground. The box at the left is a [logic state](part:logic-state) set to 12 V and showing 0: the gate sits 12 V below the source, 8.3 V more than the 3.7 V threshold needs, so the channel is open and the LED lights at 18 mA. Click the box to make it 1 and the gate rises to the source voltage: the part turns off and the LED goes out. The card of Q1 shows how little it wastes: it drops only 1.6 mV, the current times a channel of about 89 mΩ, and takes 29 µW. Compare the [N-channel low-side switch](part:nmos): there the load hangs from the supply and a high gate turns it on; here the load sits on ground and a low gate does.
 
 $$
 R_{DS(on)} \approx \frac{1}{2 \cdot 0.678\ \text{A/V}^2 \cdot (12\ \text{V} - 3.7\ \text{V})} \approx 89\ \text{m}\Omega
@@ -100,5 +100,5 @@ $$
 </Example>
 
 <Example id="pmos-reverse-protection" title="Protecting a load from a reversed battery">
-The part sits in the positive line with the drain on the battery side, the source on the load and the gate grounded. On the left the battery (a [DC source](part:dc-source)) is connected the right way round. The load is at 11.9 V, the gate is that far below the source, so the channel is on, and the channel drops only 89 mV at 992 mA and wastes 88 mW. The source's own 10 mΩ internal resistance takes another 10 mV, so the load, and the voltmeter on it, reads 11.902 V, not 11.911 V. On the right the battery is reversed to −12 V. The body diode is blocked, because it points from the drain to the source and the drain is the negative side, and the gate at 0 V is not below the source, so the channel is off: the [voltmeter](part:voltmeter) reads 0 V and no current flows. A plain [diode](part:diode) in series would also block it, but it would drop its forward voltage all the time, where the MOSFET drops under 0.1 V.
+The part sits in the positive line with the drain on the battery side, the source on the load and the gate on the common return line at the bottom. In the upper circuit the battery (a [DC source](part:dc-source)) is connected the right way round. The gate is about 12 V below the source, so the channel is on. It drops only 32 mV at 363 mA and wastes 12 mW, and the [voltmeter](part:voltmeter) on the load reads 11.964 V. In the lower circuit the battery is turned round, so its + is on the return line. The body diode is blocked, because it points from the drain to the source and the drain is now the negative side. The gate is not below the source, so the channel is off too: the voltmeter reads a few nanovolts, which is nothing, and no current flows. A plain [diode](part:diode) in series would also block it, but it would drop its forward voltage all the time, where the MOSFET drops under 0.1 V.
 </Example>

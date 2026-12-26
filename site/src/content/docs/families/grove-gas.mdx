@@ -1,0 +1,11 @@
+---
+title: "Grove gas sensor board"
+description: "Seeed's Grove MQ boards have one analog output, an adjustable load and a converter that keeps 5 V on the sensor. Compare four sensors."
+family: grove-gas
+---
+
+import Family from "~/components/Family.astro"
+
+Seeed's Grove board has one analog output, SIG, and a trimmer of up to 10 kΩ as the load. An ETA1036 converter makes the 5 V for the heater and the sensor from a supply of 4.9 to 5.1 V. There is no comparator, so a program has to compare the voltage with a limit itself. One of the four pins, NC, is not connected. The four variants share the circuit and differ in the sensor: MQ-2, MQ-3, MQ-5 or MQ-9B.
+
+<Family id="grove-gas" />

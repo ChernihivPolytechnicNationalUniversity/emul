@@ -2,7 +2,7 @@
 title: "Transformer"
 description: "Measure a transformer's voltage ratio in εmul, trace the voltage drop under load and see how frequency affects the current in an unloaded primary."
 part: transformer
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -47,7 +47,7 @@ With half as many turns on the secondary, you get half the voltage. When a [resi
 | Magnetising inductance | 50 H | 5 H |
 | Rated power | 10 VA | 10 VA |
 
-For all three experiments in εmul, set [AC source](part:ac-source) G1 to **6 V RMS**, 50 Hz and 90° phase. Leave its internal resistance at 0.5 Ω and its DC offset at zero. The [voltmeters](part:voltmeter) and [ammeters](part:ammeter) show running root mean square (RMS) values. Their last digits can move as the waveform cycles.
+For all three experiments in εmul, set [AC source](part:ac-source) G1 to **6 V RMS**, 50 Hz and 90° phase. Leave its internal resistance at 0.5 Ω and its DC offset at zero. The [voltmeters](part:voltmeter) and [ammeters](part:ammeter) show running root mean square (RMS) values. These readings drift by about 1 % as the waveform cycles.
 
 Select T1 while the circuit runs and open *Readings*. *Ratio* reads `1 : 500.00 m`. The prefix m means one thousandth, so 500 m means 0.5. *Transformer 1* shows the internal secondary voltage before the drop in the winding resistance. *Resistor 2* shows that drop.
 
@@ -64,11 +64,11 @@ The *Transformer 1* load indicator compares the running average of $|v_s i_s|$ i
 ## Examples
 
 <Example id="transformer-ratio" title="Measure the voltage ratio">
-PV1 measures the primary voltage and PV2 measures the secondary voltage. In the screenshot PV1 reads **5.946 V** and PV2 reads **2.973 V**. Divide the second reading by the first to get about 0.5. With just the 10 MΩ meter on the output there is very little voltage drop in the windings. A two-point probe across S1 and S2 shows about 3 V RMS and 8.49 V peak to peak. Change G1 to 4 V and run again. PV2 now reads about 2 V, still half the input.
+PV1 measures the primary voltage and PV2 measures the secondary voltage. PV1 reads about **6 V** and PV2 about **3 V**. Divide the second reading by the first to get 0.5. With just the 10 MΩ meter on the output there is very little voltage drop in the windings. A two-point probe across S1 and S2 shows about 3 V RMS and 8.49 V peak to peak. Change G1 to 4 V and run again. PV2 now reads about 2 V, still half the input.
 </Example>
 
 <Example id="transformer-load" title="Where did the missing 0.6 V go?">
-Set G1 back to 6 V. Connect PA1 and a 20 Ω resistor rated at 1 W in series between S1 and S2. In the screenshot PA1 reads **119.732 mA** and PV1 measures **2.395 V** across R1. Select T1 and open *Readings* to see where the missing 0.6 V went. The source resistance and the primary winding resistance bring the internal secondary voltage down to about 2.88 V. At about 120 mA, the 4 Ω secondary winding accounts for almost all the remaining difference. The ammeter itself drops just over 1 mV.
+Set G1 back to 6 V. Connect PA1 and a 20 Ω resistor rated at 1 W in series between S1 and S2. PA1 reads about **120 mA** and PV1 measures about **2.4 V** across R1. Select T1 and open *Readings* to see where the missing 0.6 V went. The source resistance and the primary winding resistance bring the internal secondary voltage down to about 2.88 V. At about 120 mA, the 4 Ω secondary winding accounts for almost all the remaining difference. The ammeter itself drops just over 1 mV.
 
 $$
 V_{\text{winding}} \approx 0.120\ \text{A} \times 4\ \Omega = 0.48\ \text{V}
@@ -76,7 +76,7 @@ $$
 </Example>
 
 <Example id="transformer-magnetising" title="Why is there current with the load removed?">
-Leave only PV1 across the secondary and move PA1 into the primary circuit, in series with G1. At 2.982 V the 10 MΩ input of PV1 draws only about 0.3 µA, yet PA1 reads **3.834 mA**. Nearly all of that current goes into the 5 H magnetising inductance. Double the frequency of G1 to 100 Hz and run again. The meter on the secondary still reads about 3 V, while the primary current falls to about **1.9 mA**. Doubling the frequency doubles the [inductive reactance](https://openstax.org/books/college-physics-2e/pages/23-11-reactance-inductive-and-capacitive), so the same voltage produces half as much magnetising current.
+Leave only PV1 across the secondary and move PA1 into the primary circuit, in series with G1. At about 3 V the 10 MΩ input of PV1 draws only about 0.3 µA, yet PA1 reads about **3.8 mA**. Nearly all of that current goes into the 5 H magnetising inductance. Double the frequency of G1 to 100 Hz and run again. The meter on the secondary still reads about 3 V, while the primary current falls to about **1.9 mA**. Doubling the frequency doubles the [inductive reactance](https://openstax.org/books/college-physics-2e/pages/23-11-reactance-inductive-and-capacitive), so the same voltage produces half as much magnetising current.
 
 $$
 I_m \approx \frac{6\ \text{V}}{2\pi \times 50\ \text{Hz} \times 5\ \text{H}} \approx 3.82\ \text{mA}

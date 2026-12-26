@@ -2,7 +2,7 @@
 title: "4-digit 7-segment display, common anode"
 description: "Wire a Kingbright CA56-12EWA or CA56-12SRWA in εmul. Scan two digits and use the shared DP pin to put the decimal point in the right place."
 part: seven-segment-4-ca
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -47,7 +47,7 @@ Select DS1 and choose a red display under *Part*. εmul models all 32 LEDs indiv
 | CA56-12EWA (default) | 1.9 V | 160 mA |
 | CA56-12SRWA | 1.8 V | 155 mA |
 
-At 25 °C the absolute limits per segment on both parts are 30 mA DC, 75 mW and 5 V in reverse. Kingbright advises against prolonged reverse bias even below 5 V.
+At 25 °C the absolute limits per segment on both parts are 30 mA DC, 75 mW and 5 V in reverse. Kingbright also advises against prolonged reverse bias.
 
 The peak ratings apply to 0.1 ms pulses at 10 % duty. **Do not use those peak values for the 2 ms pulses at 50 % duty in the examples.** εmul checks peak current and accumulated overload separately. It does not check that the pulse width and duty cycle match the datasheet conditions.
 

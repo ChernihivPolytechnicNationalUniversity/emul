@@ -2,7 +2,7 @@
 title: "7inch LCD (F)"
 description: "7inch LCD (F) in εmul: a 1024×600 RGB panel that shows the LTDC framebuffer of an STM32, with a GT911 touch controller on I²C. Pins, timing, limits and lessons."
 part: lcd7-f
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -57,7 +57,7 @@ The 7inch LCD (F) is Waveshare's 7-inch colour TFT module: 1024 × 600 pixels on
 
 ## How it works
 
-A TFT panel is a grid of pixels, each made of a red, a green and a blue subpixel that let more or less of the backlight through. This panel has no framebuffer and no command set. It shows whatever arrives on its 24 colour lines, R0–R7, G0–G7 and B0–B7, one pixel per rising edge of CLK. HS marks the start of a line, VS the start of a frame, and DE says which clocks carry visible pixels. Between the visible part of each line and each frame come blank periods, the porches, in which the panel's drivers get ready for the next one.
+A TFT panel is a grid of pixels, each made of a red, a green and a blue subpixel that let more or less of the backlight through. This panel has no framebuffer and no command set. It shows whatever arrives on its 24 colour lines, R0–R7, G0–G7 and B0–B7, one pixel per clock of CLK. HS marks the start of a line, VS the start of a frame, and DE says which clocks carry visible pixels. Between the visible part of each line and each frame come blank periods, the porches, in which the panel's drivers get ready for the next one.
 
 The panel datasheet (FY07024DI26A67, §7.4.1) asks for a dot clock of 45 to 57 MHz, typically 51.2 MHz, 1344 clocks per line (1024 visible, 320 blank) and 635 lines per frame (600 visible, 35 blank). That gives the frame rate:
 
@@ -106,7 +106,7 @@ $$
 </Example>
 
 <Example id="lcd7-f-fonts" title="Five fonts: size against characters per row">
-The same program now writes one line in each of the five fonts that come with the demo, each in its own colour, and every line starts with its font's name. The new idea is the trade-off between size and space. Font24 is 17 × 24 pixels and fits 60 characters on a row. Font20 (14 × 20) fits 73, Font16 (11 × 16) fits 93, Font12 (7 × 12) fits 146 and Font8 (5 × 8) fits 204. The screenshot is cut down to the top left corner of the panel and enlarged so that the magenta Font8 line at the bottom can be read; at the size of the whole panel it is a thin dotted stripe. A 5 × 8 pixel cell leaves room for few details. On the real glass the active area is 154.21 mm wide, so a pixel is about 0.15 mm and a Font8 letter is under a millimetre wide. A colour is just a 16-bit RGB565 number written with each pixel (yellow 0xFFE0, green 0x07E0, cyan 0x07FF, magenta 0xFC1F), and the panel shows it on its 24 colour lines. Choose the font from the distance the screen is read at, not from how much text you want to fit.
+The same program now writes one line in each of the five fonts that come with the demo, each in its own colour, and every line starts with its font's name. The new idea is the trade-off between size and space. Font24 is 17 × 24 pixels and fits 60 characters on a row. Font20 (14 × 20) fits 73, Font16 (11 × 16) fits 93, Font12 (7 × 12) fits 146 and Font8 (5 × 8) fits 204. The screenshot is cut down to the top left corner of the panel and enlarged so that the light magenta Font8 line at the bottom can be read; at the size of the whole panel it is a thin dotted stripe. A 5 × 8 pixel cell leaves room for few details. On the real glass the active area is 154.21 mm wide, so a pixel is about 0.15 mm and a Font8 letter is under a millimetre wide. A colour is just a 16-bit RGB565 number written with each pixel (yellow 0xFFE0, green 0x07E0, cyan 0x07FF, light magenta 0xFC1F), and the panel shows it on its 24 colour lines. Choose the font from the distance the screen is read at, not from how much text you want to fit.
 
 $$
 \text{characters per row} = \left\lfloor \frac{1024\ \text{px}}{\text{font width}} \right\rfloor
@@ -114,5 +114,5 @@ $$
 </Example>
 
 <Example id="lcd7-f-touch" title="Touch: the GT911 reports where you press" app="open746-touch">
-Now the panel talks back. This is Waveshare's GT911 test with a few lines of our own. During reset the firmware holds INT low while it releases RST, so the GT911 takes address 0x5D. It then talks to it over I²C bit-banged on PD12 (SCL) and PD13 (SDA). When a finger is down, the GT911 pulls INT low, an interrupt on PD7 tells the firmware, and it reads the status register 0x814E and the point registers after it, then writes 0 to clear the report. The screenshot was taken while the mouse held the panel at (700, 400). The firmware drew a blue dot with a crosshair through it and printed what the controller said: x = 700, y = 400. Touch coordinates and screen pixels share the same 1024 × 600 grid, so a program can draw exactly under the finger without any conversion. Open the gallery version behind the link, press the panel and drag: the crosshair follows the pointer.
+Now the panel talks back. This is Waveshare's GT911 test. We added the lines of text you see on the screen. During reset the firmware holds INT low while it releases RST, so the GT911 takes address 0x5D. It then talks to it over I²C bit-banged on PD12 (SCL) and PD13 (SDA). When a finger is down, the GT911 pulls INT low, an interrupt on PD7 tells the firmware, and it reads the status register 0x814E and the point registers after it, then writes 0 to clear the report. The screenshot was taken while the mouse held the panel at (700, 400). The firmware drew a blue dot with a crosshair through it, and our lines print what the controller said: x = 700, y = 400. Touch coordinates and screen pixels share the same 1024 × 600 grid, so a program can draw exactly under the finger without any conversion. The gallery version behind the link is Waveshare's program as it is: it prints no coordinates, but press the panel and drag, and the crosshair follows the pointer.
 </Example>

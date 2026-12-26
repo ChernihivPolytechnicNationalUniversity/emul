@@ -1,0 +1,5 @@
+{
+  "SENSOR": "GasSensor",
+  "R1": "Trimmer",
+  "J2": "PinHeader"
+}

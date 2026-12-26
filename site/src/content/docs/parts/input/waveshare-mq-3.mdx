@@ -1,0 +1,99 @@
+---
+title: "Waveshare MQ-3 gas sensor board"
+description: "Waveshare MQ-3 board in εmul: an alcohol vapour sensor in a red case with its own 5 V converter, a 4.7 kΩ load, AOUT and a comparator output DOUT."
+part: waveshare-mq-3
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="waveshare-mq-3" />
+
+The Waveshare MQ-3 board measures alcohol vapour with an [MQ-3 gas sensor](part:mq-3). Its range is 25 to 500 ppm, far lower than that of the boards for flammable gas. Unlike the other four Waveshare boards, its sensor sits in a red plastic case instead of a metal one. The electronics are the same on all five: a 5 V converter, a load [resistor](part:resistor) and a comparator. Here you will read the vapour as a voltage, see that other gases hardly disturb it, and put the result on a screen.
+
+## Pinout
+
+<Pinout id="waveshare-mq-3" notes={{
+  DOUT: "Digital output: low while AOUT is above the threshold. Released, only the DAT LED pulls it up.",
+  AOUT: "Analog output, the voltage on the 4.7 kΩ load. 0.60 V in clean air, 3.04 V in 100 ppm of alcohol.",
+  GND: "Ground. Join it to the ground of the board that reads the outputs.",
+  VCC: "Supply, 2.5 to 5 V. The converter on the board makes 5 V from it for the heater and the sensor.",
+}} />
+
+## How it works
+
+### Why alcohol stands out
+
+The heated tin-oxide layer of the MQ-3 conducts better when alcohol vapour reaches it. Its resistance in clean air is 34.2 kΩ in εmul. At 100 ppm of alcohol only 8.7 % of that is left, 2.98 kΩ. The same amount of hydrogen leaves 80 % and carbon monoxide 90 %. A sensor that answers to one gas much more than to others is called **selective**, and the MQ-3 is selective to alcohol, though not perfectly.
+
+The board puts the element in series with a 4.7 kΩ load resistor. AOUT is the voltage on the load:
+
+$$
+V_{\text{AOUT}} = V_{\text{rail}} \cdot \frac{4.7\ \text{k}\Omega}{R_S + 4.7\ \text{k}\Omega}
+$$
+
+The table shows how the steps shrink as the vapour grows. From 50 to 100 ppm the output gains 0.78 V, from 200 to 500 ppm only 0.55 V.
+
+| Alcohol | Sensor | AOUT |
+| --- | --- | --- |
+| 0 ppm | 34.2 kΩ | 0.60 V |
+| 50 ppm | 5.64 kΩ | 2.25 V |
+| 100 ppm | 2.98 kΩ | 3.04 V |
+| 200 ppm | 1.57 kΩ | 3.72 V |
+| 500 ppm | 770 Ω | 4.26 V |
+
+### Supply, heater and DOUT
+
+A PT1301 boost converter makes the rail, 4.96 V, from any supply between 2.5 and 5 V. The heater takes its current from the same rail through a 5.1 Ω resistor. AOUT can therefore come close to 5 V even when VCC is 3.3 V. An input that takes no more than 3.3 V needs a voltage divider in between.
+
+DOUT belongs to an LM393 comparator. It pulls the pin to ground and lights the DAT [LED](part:led) while AOUT is above the trimmer's voltage. Otherwise it lets the pin go, and only the DAT LED with its resistor pulls it up.
+
+## In the simulator
+
+The fields of the board in the inspector:
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | alcohol, CO, hydrogen | Chooses the curve |
+| Concentration | 0–500 ppm | 0 is clean air |
+| DOUT threshold of 5 V | 0–100 %, default 20 % | Trimmer, a share of the rail |
+
+- **From the datasheet.** The curves and the heater come from Winsen's MQ-3 manual, the circuit from Waveshare's schematic. The chart starts at 50 ppm, and lower values follow the line drawn on from there.
+- **Slow by nature.** The heater needs time, and after the vapour is gone the resistance returns more slowly than it fell. Set the concentration back to 0 while the simulation runs and watch AOUT sink. The warm-up time is an estimate.
+- **Assumed.** The colours of the PWR and DAT LEDs. The trimmer is on the back of the real board, so it is a field here.
+- **Not modelled.** Breath, moisture and air temperature, mixtures of gases, ageing, the ripple of the converter.
+
+The reading is a rough figure for vapour in the air near the sensor. It is not alcohol in blood. Never use this board, real or simulated, to decide whether somebody may drive.
+
+## Examples
+
+<Example id="waveshare-mq-3-alcohol" title="First reading: 100 ppm of alcohol">
+A [DC source](part:dc-source) of 5 V feeds the board, and a [voltmeter](part:voltmeter) shows the voltage between AOUT and GND. The gas is alcohol at 100 ppm. After the sensor has warmed up, the voltmeter reads 3.04 V:
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{2.98\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 3.04\ \text{V}
+$$
+
+Both LEDs are lit. PWR says that the board has power. DAT says that AOUT is above the threshold, which is 0.99 V by default. Set the concentration to 0 and wait: the voltage goes down to 0.60 V and DAT goes out. This is the whole job of the board, a voltage that tells how much vapour there is.
+</Example>
+
+<Example id="waveshare-mq-3-other-gas" title="The same circuit, another gas">
+The circuit and the concentration stay, only the gas changes: hydrogen at 100 ppm instead of alcohol. The voltmeter falls from 3.04 V to 0.73 V, close to the 0.60 V of clean air, and DAT is dark. The hydrogen is there, but it takes the element only from 34.2 kΩ to 27.4 kΩ.
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{27.4\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 0.73\ \text{V}
+$$
+
+This is selectivity: the same amount of two gases, and very different answers. It is not complete, though. Raise the hydrogen to 500 ppm and you get 0.83 V, which a program could take for a trace of alcohol. The sensor gives one voltage and cannot name the gas behind it.
+</Example>
+
+<Example id="waveshare-mq-3-lcd" title="Alcohol on a screen, with a limit">
+The voltmeter gives way to a program. An [Arduino Nano](part:arduino-nano) reads AOUT on A0 and DOUT on A1, and writes both on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c). The gas is alcohol again, now 200 ppm, and the threshold is 60 % of the rail, 2.98 V.
+
+The screen shows 4.19 V and "DO LOW!", because AOUT is over the limit. By the formula AOUT is 3.72 V. The difference is not an error of the sensor. The sketch multiplies by 5 V, but the Nano measures against its own 5V pin, which USB and the heater current bring down to about 4.4 V. The board keeps its rail at 4.96 V, so AOUT does not sink along with it.
+
+Now set 50 ppm. AOUT falls to 2.25 V, below the limit, and the text changes to "DO high". In a sketch the test is `digitalRead(A1) == LOW`. A common mistake is to wait for a high level: then the program raises the alarm in clean air and keeps quiet in vapour.
+</Example>

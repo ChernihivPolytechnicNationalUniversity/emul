@@ -3,7 +3,7 @@ title: "LMV358"
 description: "LMV358 in εmul: the low-voltage cousin of the LM358, with the same pinout, a 2.7 V to 5.5 V supply and an output that swings almost to the rails."
 part: opamp-lmv358
 notParts: [diode]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -28,7 +28,7 @@ The LMV358 is a dual [op amp](part:opamp-generic) for low supplies, and εmul mo
 
 An [ideal op amp](part:opamp-generic) multiplies the difference between its inputs by a very large gain, and negative feedback makes the output do whatever keeps that difference near zero, so [resistors](part:resistor) alone set the gain. The generic page derives the gain formulas and the gain-bandwidth limit. A real part adds limits, and the LMV358's are those of a low-voltage design.
 
-Its output stage swings to within millivolts of both rails, and its input range includes [ground](part:ground). That is what a single 3.3 V or 5 V supply needs: a signal that lives between 0 V and the supply can be amplified without a negative supply. The inputs and the output are not equally generous. The output reaches the top rail to within about 10 mV into 10 kΩ, but stops about 60 mV above V− at the bottom. The inputs reach 0.2 V below V−, but stop 0.8 V below V+. On 5 V the inputs may therefore go from −0.2 V to 4.2 V, while the output goes from about 60 mV to nearly 5 V. A circuit that keeps its inputs in the lower four volts is happy; a follower or a sensor near the top rail is not.
+Its output stage swings close to both rails, and its input range includes [ground](part:ground). That is what a single 3.3 V or 5 V supply needs: a signal that lives between 0 V and the supply can be amplified without a negative supply. The inputs and the output are not equally generous. The output reaches the top rail to within about 10 mV into 10 kΩ, but stops about 60 mV above V− at the bottom. The inputs reach 0.2 V below V−, but stop 0.8 V below V+. On 5 V the inputs may therefore go from −0.2 V to 4.2 V, while the output goes from about 60 mV to nearly 5 V. A circuit that keeps its inputs in the lower four volts is happy; a follower or a sensor near the top rail is not.
 
 The other limit is the supply. 2.7 V to 5.5 V is the whole range, and 5.5 V is also the absolute maximum. The [LM358](part:opamp-lm358) tolerates 30 V but its output stops 1.4 V below the top rail and its inputs 1.5 V below it; the LMV358 gives up the high voltage to gain the output swing. A circuit moved from an LM358 on 9 V or 12 V to an LMV358 destroys it. For inputs that reach the top rail too, see the [MCP6002](part:opamp-mcp6002).
 

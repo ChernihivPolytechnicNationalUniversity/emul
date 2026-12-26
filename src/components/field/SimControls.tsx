@@ -56,7 +56,7 @@ export function SimControls({ sim, speed, started, onToggle, onRestart, onSpeedC
   const lagging = sim.running && sim.rate !== null && sim.rate < speed * LAGGING
   return (
     <div data-slot="sim-controls" className={cn("flex items-center gap-2 max-md:flex-col-reverse max-md:items-start max-md:gap-1", className)} {...props}>
-      <ButtonGroup>
+      <ButtonGroup className="rounded-lg bg-background">
         <Tooltip>
           <TooltipTrigger render={<Button variant={sim.running ? "secondary" : "default"} size="sm" onClick={onToggle} />}>
             {sim.running ? <PauseIcon /> : <PlayIcon />}

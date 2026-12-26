@@ -1,0 +1,7 @@
+{
+ "parts": [
+  "arduino-nano",
+  "gravity-mq-3b",
+  "lcd-1602-i2c"
+ ]
+}

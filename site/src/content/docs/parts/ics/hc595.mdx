@@ -3,7 +3,7 @@ title: "74HC595"
 description: "74HC595 8-bit shift register in εmul: shift clock, storage latch, 3-state outputs, QH' for chaining, CMOS input levels and limits."
 part: hc595
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -88,7 +88,7 @@ Between these points εmul interpolates linearly. A level that sits between VIL 
 | SRCLK rising before RCLK rising | 75 ns | 15 ns | 13 ns |
 | SRCLR high before SRCLK rising | 50 ns | 10 ns | 9 ns |
 
-SER needs no hold time after SRCLK rises (0 ns), so it may change right after the edge; εmul warns if it changes at the very same instant. εmul has no separate maximum-frequency check: pulses that are too narrow are caught by the pulse-width check.
+εmul does not check the set-up time of SRCLR low before RCLK rises. SER needs no hold time after SRCLK rises (0 ns), so it may change right after the edge; εmul warns if it changes at the very same instant. εmul has no separate maximum-frequency check: pulses that are too narrow are caught by the pulse-width check.
 
 ### Model and datasheets
 
@@ -111,7 +111,7 @@ Where they disagree:
 ## Examples
 
 <Example id="hc595-shift-latch" title="Three wires, eight LEDs">
-[Pulse source](part:pulse-source) G2 clocks SRCLK at 8 Hz. G1 holds SER high for three of every eight clock pulses, so three 1s enter the shift register and five 0s follow. G3 raises RCLK once a second, just after the third 1 has been shifted in. SRCLR is held high and OE low by two [logic states](part:logic-state), because an input may not float. Look at the LEDs: only QA, QB and QC are lit, since the latch copied the register at that moment. The card beside the circuit is U1's inspector, with the Shift and Latch rows. The Shift row keeps changing as the 1s march on (here it already holds a 1 in QH), but the Latch row, and with it the LEDs, stays the same: the outputs follow RCLK, not SRCLK. Each LED has a 560 Ω resistor, the value in the datasheet's own application circuit, and takes about 5.3 mA.
+[Pulse source](part:pulse-source) G2 clocks SRCLK at 8 Hz. G1 holds SER high for three of every eight clock pulses, so three 1s enter the shift register and five 0s follow. G3 raises RCLK once a second, just after the third 1 has been shifted in. SRCLR is held high and OE low by two [logic states](part:logic-state), because an input may not float. Look at the LEDs: only QA, QB and QC are lit, since the latch copied the register at that moment. The card beside the circuit is U1's inspector, with the Shift and Latch rows. The Shift row keeps changing as the 1s march on, but the Latch row, and with it the LEDs, stays the same: the outputs follow RCLK, not SRCLK. Each LED has a 560 Ω resistor, the value in the datasheet's own application circuit, and takes about 5.3 mA.
 </Example>
 
 <Example id="hc595-output-enable" title="Outputs off, QH' still on">

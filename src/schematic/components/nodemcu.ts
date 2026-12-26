@@ -1,12 +1,13 @@
+import { legacyEspBoard } from "../boards/seal"
 import { ESP8266EX } from "@/mcu/esp8266/chip"
 import { DOCS } from "../datasheets/docs"
 import { BoardIcon } from "../icons"
 import { Artwork, type BoardFrame, type TextStyle } from "../pcb-art"
 import type { BodyShape, ComponentDef, Datasheet, ModelElement, PartDef, PinDef, PinKind } from "../types"
-import { usbPort } from "../usb-connectors"
+import { MM_PER_CELL as PITCH, usbPort } from "../usb-connectors"
+import { smdLed } from "../smd-led"
 import { LED_COLORS } from "./basic"
 import { ESP_RAM_BYTES, espMcuModel, moduleLed } from "./esp-12e"
-import { PITCH } from "./open746i-c-art"
 import { ncp1117Element } from "./power-ics"
 import { schottky1n5819 } from "./schottky-1n5819"
 
@@ -155,8 +156,8 @@ const parts: PartDef[] = [
   PORT.part,
   { type: "button", id: "RST", label: "RST", ...cell(BUTTONS.RST.x, BUTTONS.RST.y), size: 0.8, printed: true },
   { type: "button", id: "FLASH", label: "FLASH", ...cell(BUTTONS.FLASH.x, BUTTONS.FLASH.y), size: 0.8, printed: true },
-  { type: "led", id: "LED1", label: "D0", ...cell(LED1_AT.x, LED1_AT.y), color: LED_COLORS.blue.css, printed: true, pin: "J2-1", mcu: "GPIO16" },
-  { type: "led", id: "LED2", label: "D4", ...cell(MODULE_LED_AT.x, MODULE_LED_AT.y), color: LED_COLORS.blue.css, printed: true, pin: "J2-5", mcu: "GPIO2" },
+  smdLed({ id: "LED1", label: "D0", ...cell(LED1_AT.x, LED1_AT.y), color: "blue", printed: true, pin: "J2-1", mcu: "GPIO16" }),
+  smdLed({ id: "LED2", label: "D4", ...cell(MODULE_LED_AT.x, MODULE_LED_AT.y), color: "blue", printed: true, pin: "J2-5", mcu: "GPIO2" }),
 ]
 
 const byLabel = (label: string) => pins.filter((p) => p.label === label).map((p) => p.id)
@@ -220,7 +221,7 @@ const model: ModelElement[] = [
   ...espMcuModel(ESP8266EX, { vdd: V33, gnd: GND, adc: ADC, pads: pins.filter((p) => p.mcu?.startsWith("GPIO")).map((p) => p.id) }),
 ]
 
-export const nodemcu: ComponentDef = {
+export const nodemcu: ComponentDef = legacyEspBoard({
   id: "nodemcu-devkit",
   name: "NodeMCU",
   board: { vendor: "NodeMCU", mcu: "ESP8266EX", mhz: 80, volts: 3.3, tags: ["breadboard", "Wi-Fi"], core: "Xtensa LX106", memory: "4 MB / 80 KB", photo: "nodemcu-devkit.webp", onBoard: ["USB serial"] },
@@ -248,7 +249,7 @@ export const nodemcu: ComponentDef = {
     "Boot pins": "D3, D4 high, D8 low",
     "Analog input": "A0, 0–3.2 V",
   },
-}
+})
 
 export const defs: ComponentDef[] = [nodemcu]
 

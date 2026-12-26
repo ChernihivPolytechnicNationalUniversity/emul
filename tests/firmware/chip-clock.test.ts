@@ -110,6 +110,7 @@ describe("clock sources", () => {
       const v33 = place("supply", -6, 0, { value: "+3V3", voltage: "3.3 V" })
       const gnd = place("ground", -6, 10)
       wire(v33, "V", dd, "VDD")
+      wire(v33, "V", dd, "VDDA")
       wire(dd, "VSS", gnd, "GND")
       const g = place("oscillator", 20, 0, { value: "8 MHz" })
       wire(g, "OUT", dd, "PH0")

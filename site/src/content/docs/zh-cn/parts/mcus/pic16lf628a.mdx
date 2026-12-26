@@ -2,7 +2,7 @@
 title: "PIC16LF628A"
 description: "设置 PIC16LF628A 的内部参考电压，从 RA2 测量输出，观察电源电压和负载对读数的影响。"
 part: pic16lf628a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,7 +55,7 @@ $$
 
 ## 在仿真器中
 
-将 VDD 接到 3.3 V [电源轨](part:supply)，VSS 接[地](part:ground)。10 kΩ 的 R1 使 MCLR 保持高电平。配置字（**Configuration word**）留空，仿真器就会采用 HEX 中的 `0x3F38`，使用内部 4 MHz 时钟。
+将 VDD 接到 3.3 V [电源轨](part:supply)，VSS 接[地](part:ground)。10 kΩ 的 R1 使 MCLR 保持高电平。将 *Configuration word* 留空，仿真器就会采用 HEX 中的 `0x3F38`，使用内部 4 MHz 时钟。
 
 εmul 按所选比例计算参考电压，驱动外部电路时采用的输出内阻只有 100 Ω。按 DS40044G 图 11-1 和参数 D312 估算，高量程下 8 号抽头两侧各约有 32 kΩ 的电阻。两条通路并联，等效内阻约为 16 kΩ。因此接上同样的负载，实物的输出电压可能下降得更多。手册第 11.5 节要求外接负载时使用缓冲器。仿真器计算供电电流时也没有计入参考电压模块本身的耗电。
 
@@ -64,7 +64,7 @@ $$
 <Example id="pic16lf628a-reference" title="改变电源电压，观察参考电压如何变化">
 用内阻为 10 MΩ 的[电压表](part:voltmeter) PV1 测量 RA2 对 VSS 的电压。`main.asm` 中的程序先写入 `CMCON = 0x07`，关闭比较器，再写入 `VRCON = 0xE8`，选择低量程的 8 号抽头。此时 PV1 显示 **1.100 V**。
 
-将电源轨的电压（**Voltage**）改为 3.0 V，再次运行，PV1 的读数降至约 **1.00 V**。抽头选定的比例仍是三分之一，参考电压也就随电源电压一起下降。修改标签（**Label**）只会改变图上的文字。
+将电源轨的 *Voltage* 改为 3.0 V，再次运行，PV1 的读数降至约 **1.00 V**。抽头选定的比例仍是三分之一，参考电压也就随电源电压一起下降。修改 *Label* 只会改变图上的文字。
 </Example>
 
 <Example id="pic16lf628a-reference-load" title="接入 10 kΩ 负载后，RA2 的电压会降多少">

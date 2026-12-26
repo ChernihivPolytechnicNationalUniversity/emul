@@ -2,7 +2,7 @@
 title: "WS2812D"
 description: "Identify the four leads of a WS2812D and see why the same three bytes light the F5 green and the F8 red. Check DIN timing and voltage in εmul."
 part: ws2812d
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -67,5 +67,5 @@ The F8 reads `ff 00 00` as `R ff G 00 B 00`. Look at LED1 and compare the first 
 
 Follow the wire from A8 through the 75 Ω [resistor](part:resistor) to DIN. The 100 nF [capacitor](part:capacitor) connects across the pixel’s supply. A separate [DC source](part:dc-source) powers the F8, with its negative terminal connected to VSS and the board’s G pin.
 
-Why set G1 to 4.6 V? The threshold drops to 3.22 V, just 80 mV below the simulated 3.30 V high. Try 5 V in εmul. The threshold rises to 3.50 V. Even if the pixel stays red, watch for *Data below VIH* and a frame count that stops advancing.
+Why set G1 to 4.6 V? The threshold drops to 3.22 V, about 80 mV below the simulated 3.30 V high. Try 5 V in εmul. The threshold rises to 3.50 V. Even if the pixel stays red, watch for *Data below VIH* and a frame count that stops advancing.
 </Example>

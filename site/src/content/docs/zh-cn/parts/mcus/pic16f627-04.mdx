@@ -2,7 +2,7 @@
 title: "PIC16F627-04"
 description: "在 εmul 中用 PIC16F627-04 的 Timer0 定时翻转 RB3，再手动输入脉冲，观察计数器从 255 回到 0。"
 part: pic16f627-04
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,7 +55,7 @@ Timer0 用八位寄存器 `TMR0` 保存计数值。从 255 再加一次就回到
 <Example id="pic16f627-04-overflow" title="闪烁一次需要几次溢出？">
 让 RB3 通过 1 kΩ 电阻驱动红色 [LED](part:led)。`movlw .4` 中的点表示十进制数。程序向 `OPTION_REG` 写入 `0x87`，选用内部时钟并进行 256 分频。每溢出四次，RB3 的电平就翻转一次，间隔约 **262 ms**。一次完整的亮灭周期需要两倍的时间。
 
-按 **O** 打开 *Scope*，再按 **M**，点击 RB3 放置探针。点击 *Hold as channel*，选择 **100 ms/div** 和 *Trig*。图中两个上升沿相隔约 5.24 格。把循环中的 `movlw .4` 改为 `movlw .2`，重新编译并运行。周期就会从约 **524 ms 缩短到 262 ms**。
+按 **O** 打开 *Scope*，再按 **M**，点击 RB3 放置探针。点击图钉图标（*Hold as channel*），选择 **100 ms/div** 和 *Trig*。图中两个上升沿相隔约 5.24 格。把循环中的 `movlw .4` 改为 `movlw .2`，重新编译并运行。周期就会从约 **524 ms 缩短到 262 ms**。
 </Example>
 
 <Example id="pic16f627-04-counter" title="手动输入脉冲，观察计数溢出">

@@ -2,7 +2,7 @@
 title: "HC-SR04 ultrasonic sensor"
 description: "The HC-SR04 ultrasonic range finder in εmul: the TRIG pulse, the ECHO pulse as long as the sound's round trip, the supply, and where the model and the datasheets differ."
 part: hc-sr04
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [ground, switch]
 ---
 
@@ -39,7 +39,7 @@ $$
 
 with $T$ in degrees Celsius, so $c$ is 343.5 m/s at 20 °C. The datasheets boil this down to a rule: the ECHO width in µs divided by 58 is the distance in cm.
 
-A measurement is a short exchange. The program raises TRIG for at least 10 µs and lowers it. The module then sends its burst and raises ECHO. ECHO stays high for exactly the round-trip time and then falls, so the program times the pulse, with a timer in capture mode or a function like `pulseIn`, and converts it with the formula. The next trigger must wait: one datasheet asks for a cycle of at least 50 ms, another for more than 60 ms, so the new burst does not meet the tail of the last echo. When nothing is heard, ECHO goes high for 38 ms (ITEAD datasheet) and falls. That is longer than any real echo of the 4 m range, which is 23.3 ms, so a program can tell "nothing there" from "far".
+A measurement is a short exchange. The program raises TRIG for at least 10 µs and lowers it. The module then sends its burst and raises ECHO. ECHO stays high for exactly the round-trip time and then falls, so the program times the pulse, with a timer in capture mode or a function like `pulseIn`, and converts it with the formula. The next trigger must wait, so that the new burst does not meet the tail of the last echo. The datasheets differ on how long: ITEAD asks for a cycle of at least 50 ms, Elecfreaks for more than 60 ms, KT allows 20 ms. When nothing is heard, ECHO goes high for 38 ms (ITEAD datasheet) and falls. That is longer than any real echo of the 4 m range, which is 23.3 ms, so a program can tell "nothing there" from "far".
 
 The module is a 5 V part. The Cytron manual says it sets ECHO to 5 V, and the Elecfreaks and KT datasheets call TRIG and ECHO TTL levels. A 3.3 V input, such as a pin of a [WeAct Black Pill](part:weact-blackpill-f411), may not take 5 V; in εmul's Black Pill F411 model every pin except PA0 and PB5 is marked 5 V tolerant. Where a pin is not, two [resistors](part:resistor) divide ECHO down. With 1 kΩ in series and 2 kΩ to ground:
 
@@ -61,9 +61,9 @@ The inspector also shows the sound speed, the ECHO width for the current setting
 
 - **Trigger.** TRIG is read with TTL thresholds: low below 0.8 V, high above 2.0 V. A measurement starts when TRIG falls after a pulse of at least 10 µs. A shorter pulse is ignored and counted as *Short TRIG*. A trigger that arrives while ECHO is still high is ignored too and counted as *While busy*.
 - **Echo.** ECHO rises 450 µs after TRIG falls and stays high for $2d/c$. At 20 °C that is 58.22 µs per cm: 116 µs at 2 cm, 5822 µs at 100 cm, 23.29 ms at 400 cm. ECHO swings between ground and VCC, and is low between measurements.
-- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 38 ms, whatever the distance. The distance itself is limited to 2–400 cm; the model has no blind zone and no too-far echo, so "nothing" is always the [switch](part:switch).
+- **Nothing in range.** With *Obstacle in range* off, ECHO rises after the same 450 µs but stays high for 38 ms, whatever the distance was; the *Distance* field is hidden while the obstacle is off. The distance itself is limited to 2–400 cm; the model has no blind zone and no too-far echo, so "nothing" is always the [switch](part:switch).
 - **Temperature.** The width follows $c$: for 100 cm it is 6033 µs at 0 °C, 5822 µs at 20 °C and 5626 µs at 40 °C.
-- **Supply.** The module needs 4.5 V or more; below that it does nothing and the inspector shows it as off. It draws 2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens.
+- **Supply.** The module needs 4.5 V or more; below that it does nothing and the inspector shows it as off. A source set to exactly 4.5 V leaves it off as well, because the voltage at the pin is a hair lower. It draws 2 mA idle and 15 mA from the start of a measurement until ECHO falls. A supply above 7 V, or a voltage above 7 V on TRIG or ECHO, breaks the part: the supply shorts, the pin opens.
 
 ### Model and datasheets
 
@@ -74,7 +74,7 @@ The inspector also shows the sound speed, the ECHO width for the current setting
 | ECHO width | 58.22 µs/cm at 20 °C | 58 µs/cm |
 | No echo | 38 ms | 38 ms (ITEAD), 200 ms (KT) |
 | Supply | 4.5–5.5 V | 4.5–5.5 V (Cytron) |
-| Trigger spacing | not enforced | 50–60 ms |
+| Trigger spacing | not enforced | 20 ms (KT), 50–60 ms |
 
 Where they disagree:
 
@@ -82,7 +82,7 @@ Where they disagree:
 - **Delay.** KT measured the burst leaving 250 µs after the trigger and lasting 200 µs, with ECHO rising after that, 456 µs in all. εmul uses 450 µs.
 - **No echo.** The KT datasheet keeps ECHO high for 200 ms when nothing is heard, ITEAD for 38 ms; εmul follows ITEAD. The model lists the long no-echo revisions as not modelled.
 - **Range.** The datasheets claim 2–300, 2–400 or 2–500 cm. εmul clamps at 400 cm, as Elecfreaks and Cytron do.
-- **Trigger spacing.** ITEAD asks for a cycle of at least 50 ms, Elecfreaks for more than 60 ms. εmul only refuses a trigger while ECHO is high and accepts any later one, however soon.
+- **Trigger spacing.** KT allows a trigger every 20 ms, ITEAD asks for a cycle of at least 50 ms, Elecfreaks for more than 60 ms. εmul only refuses a trigger while ECHO is high and accepts any later one, however soon.
 - **Supply limit.** No datasheet gives an absolute maximum. The 7 V limit is a choice of the model, 1.5 V above the 5.5 V upper supply limit.
 - **Not modelled.** The 15° beam and the shape of the target, humidity, echoes of earlier bursts: the obstacle is a point at the set distance.
 

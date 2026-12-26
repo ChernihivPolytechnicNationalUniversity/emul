@@ -63,8 +63,8 @@ export class Lptim extends RegBlock implements Clocked {
   readInput: (signal: LptimInput) => boolean | null = () => null
   readonly spec: LptimProfile
 
-  constructor(spec: LptimProfile) {
-    super("LPTIM1", spec.base, 0x400, REGS)
+  constructor(spec: LptimProfile, name = "LPTIM1") {
+    super(name, spec.base, 0x400, REGS)
     this.spec = spec
   }
 
@@ -170,10 +170,10 @@ export class Lptim extends RegBlock implements Clocked {
 
   private reportConfiguration() {
     const select = (this.cfgr >>> 13) & 7
-    if (((this.cfgr >>> 17) & 3) && select >= 3) this.onUnsupported(`LPTIM1 trigger ${select < 6 ? `RTC_TAMP${select - 2}_OUT (RTC tamper is not modelled)` : `${select} is reserved`}`)
-    if (this.cfgr & ENC && (this.cfgr & CKSEL || this.divider !== 1)) this.onUnsupported("LPTIM1 encoder requires an internal clock and PRESC /1")
-    if (this.cfgr & COUNTMODE && !(this.cfgr & CKSEL) && this.divider !== 1) this.onUnsupported("LPTIM1 COUNTMODE requires PRESC /1")
-    if (this.cfgr & CKSEL && ((this.cfgr >>> 1) & 3) >= 2) this.onUnsupported("LPTIM1 external kernel clock requires a single active edge")
+    if (((this.cfgr >>> 17) & 3) && select >= 3) this.onUnsupported(`${this.name} trigger ${select < 6 ? `RTC_TAMP${select - 2}_OUT (RTC tamper is not modelled)` : `${select} is reserved`}`)
+    if (this.cfgr & ENC && (this.cfgr & CKSEL || this.divider !== 1)) this.onUnsupported(this.name + " encoder requires an internal clock and PRESC /1")
+    if (this.cfgr & COUNTMODE && !(this.cfgr & CKSEL) && this.divider !== 1) this.onUnsupported(this.name + " COUNTMODE requires PRESC /1")
+    if (this.cfgr & CKSEL && ((this.cfgr >>> 1) & 3) >= 2) this.onUnsupported(this.name + " external kernel clock requires a single active edge")
   }
 
   private samplePads() {

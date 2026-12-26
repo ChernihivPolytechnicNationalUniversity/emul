@@ -3,7 +3,7 @@ title: "LM358"
 description: "LM358 in εmul: a single-supply op amp with datasheet gain, bandwidth, offset, output swing, current limits and supply limits."
 part: opamp-lm358
 notParts: [diode]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ The LM358 is built for a single supply. Its inputs can go down to the negative s
 - **Offset and bias.** 2 mV of input offset, as if in series with +. Each input draws 20 nA, flowing out of the pin, and it fades to zero within the top 1.5 V below V+. There is no input resistance between the inputs.
 - **Output swing.** Unloaded, the output stops 1.4 V below V+ and 5 mV above V−. A 50 Ω output resistance makes it sag further under load: into 2 kΩ at 5 V it is 1.5 V below V+.
 - **Current limit.** The output sources up to 30 mA and sinks up to 20 mA; beyond that it holds that current and its voltage gives way. An output shorted to ground does not break the part.
-- **Input range.** The common-mode range is from V− to V+ − 1.5 V. The inspector flags an input outside it, but the output still behaves normally: only the datasheet says the output phase is then undefined. An input more than 0.3 V below V−, or more than 32 V above it, is flagged too, and nothing breaks.
+- **Input range.** The common-mode range is from V− to V+ − 1.5 V. The inspector flags an input outside it, but the output still behaves normally. The datasheet is stricter: the output phase is right as long as one input is in range, and undefined when both are outside it. An input more than 0.3 V below V−, or more than 32 V above it, is flagged too, and nothing breaks.
 - **Supply.** The part is specified for 3 V to 30 V. Below 3 V it loses drive, and below half of that it shows no output. Above 30 V the inspector warns. Past 32 V the die is destroyed and shorts the supply. A supply wired backwards burns the part through its substrate diode. Each placed amplifier draws 350 µA at 5 V, rising to 500 µA at 30 V.
 - **Power.** The die has a 1.55 W package rating. Dissipation above it heats the die with a 1 s time constant, and the part is destroyed once the heat passes its rating.
 
@@ -86,7 +86,7 @@ $$
 </Example>
 
 <Example id="opamp-lm358-input-range" title="Input range: the inspector flags 4.2 V on 5 V">
-A voltage follower, gain 1, on the 5 V supply: the output is wired straight back to −, so it should copy the input. With 3.4 V from G1 it does, and the output is 3.40 V with no flag. Here G1 gives 4.2 V and PV2 reads 3.60 V. The output limit of 1.4 V below V+ is the same one as in the previous lesson, so look at the card on the right instead. Select U1 and open Readings: Inputs says "IN+, IN− outside the common-mode range, V− to V+ − 1.50 V". That is the real cause, an input above V+ − 1.5 V = 3.5 V. εmul only warns and keeps the amplifier running; the datasheet says the output phase is then undefined. On 5 V, keep LM358 inputs below about 3.5 V.
+A voltage follower, gain 1, on the 5 V supply: the output is wired straight back to −, so it should copy the input. With 3.4 V from G1 it does, and the output is 3.40 V with no flag. Here G1 gives 4.2 V and PV2 reads 3.60 V. The output limit of 1.4 V below V+ is the same one as in the previous lesson, so look at the card on the right instead. Select U1 and open Readings: Inputs says "IN+, IN− outside the common-mode range, V− to V+ − 1.50 V". That is a second limit, an input above V+ − 1.5 V = 3.5 V. εmul only warns and keeps the amplifier running; the datasheet leaves the output phase undefined when both inputs are out of range, as they are here. On 5 V, keep LM358 inputs below about 3.5 V.
 
 $$
 V_{\text{in,max}} = V_+ - 1.5\ \text{V} = 3.5\ \text{V}

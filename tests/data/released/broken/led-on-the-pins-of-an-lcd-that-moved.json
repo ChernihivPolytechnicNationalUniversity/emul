@@ -1,0 +1,1 @@
+{"objects":[{"id":"P1","def":"lcd-1602","x":1176,"y":1080,"mirror":true,"props":{"ref":"DS1"}},{"id":"P2","def":"led","x":1344,"y":1056,"rotation":180,"mirror":true,"props":{"ref":"LED1"}},{"id":"U3","def":"weact-blackpill-f401cc","x":936,"y":1152,"rotation":270,"props":{"ref":"U1"}}],"wires":[],"parts":{},"version":5}

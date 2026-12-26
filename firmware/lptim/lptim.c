@@ -145,12 +145,12 @@ static void command(void) {
       drive_inputs(bench.argument ? 4 : 0);
       break;
     case RTC_ALARM:
-      RCC->BDCR |= (3u << RCC_BDCR_RTCSEL_Pos) | RCC_BDCR_RTCEN;
       RCC->CSR |= RCC_CSR_LSION;
-      RCC->BDCR = (RCC->BDCR & ~RCC_BDCR_RTCSEL) | (2u << RCC_BDCR_RTCSEL_Pos);
+      RCC->BDCR |= (2u << RCC_BDCR_RTCSEL_Pos) | RCC_BDCR_RTCEN;
       RTC->WPR = 0xcau;
       RTC->WPR = 0x53u;
       RTC->ISR = RTC_ISR_INIT;
+      while (!(RTC->ISR & RTC_ISR_INITF)) {}
       RTC->PRER = 31;
       RTC->ALRMAR = 0x80808080u;
       RTC->ALRMBR = 0x80808080u;

@@ -1,3 +1,4 @@
+import { propsOf } from "./object-props"
 import { framePoint, intersects, objectPins, objectRect, orientationOf, placedText, routeBox, standsOnItsDiagonal, unionOf, type Point, type Rect, type RoutedWire } from "./geometry"
 import { getDef } from "./registry"
 import { BoxIndex, BUCKET_CELLS } from "./spatial"
@@ -28,15 +29,10 @@ function frameOf(object: PlacedObject, def: ComponentDef, grid: number) {
 
 const inside = (a: Rect, b: Rect) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h
 
-function propsOf(def: ComponentDef, object: PlacedObject): Record<string, string> {
-  const props = { ...def.defaults, ...object.props }
-  return def.derive ? { ...props, ...def.derive(props) } : props
-}
-
 function textRectsOf(object: PlacedObject, def: ComponentDef, grid: number): Rect[] {
   const at = frameOf(object, def, grid)
   const orientation = orientationOf(object)
-  const props = propsOf(def, object)
+  const props = propsOf(def, object.props)
   const inset = TEXT_INSET_CELLS * grid
   const rects: Rect[] = []
   for (const shape of def.body) {

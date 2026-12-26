@@ -2,7 +2,7 @@
   "source": "example nano-ds18b20",
   "objects": [
     "ground@-3,16 (ground)",
-    "ground@12,10 (ground)",
+    "ground@14,10 (ground)",
     "R1 (resistor)",
     "TERM1 (serial-terminal)",
     "U1 (arduino-nano)",
@@ -10,7 +10,7 @@
   ],
   "nets": [
     ["ground@-3,16.GND","U1.J2-2"],
-    ["ground@12,10.GND","U2.GND"],
+    ["ground@14,10.GND","U2.GND"],
     ["R1.1","U1.J2-4","U2.VDD"],
     ["R1.2","U1.J1-5","U2.DQ"],
     ["TERM1.RX","U1.VCP-TX"],

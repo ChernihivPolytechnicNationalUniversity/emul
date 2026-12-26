@@ -4,7 +4,11 @@ import { useEffect, useState } from "react"
 export type AppConfig = {
   version: string
   analytics?: { host: string; websiteId: string }
+  telemetry?: TelemetryConfig
 }
+
+/** The OpenTelemetry collector's logs endpoint Faro sends to, and the share of visits it reports (all by default). */
+export type TelemetryConfig = { url: string; sampling?: number }
 
 const FALLBACK: AppConfig = { version: "dev" }
 

@@ -2,7 +2,7 @@
 title: "CH340G USB-UART adapter"
 description: "Send bytes through the CH340G in εmul, read the TX and RX counters, and get a distance reading from a US-100 over UART."
 part: usb-uart-ch340g
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,7 +40,7 @@ $$
 
 Start the simulation with **Run**. Click the COM label by the USB plug to open *Computer*, or press **P** and select the CH340G. The port opens automatically by default at 115200 baud, 8N1. The COM number can vary. The green line marked `›` records what you sent. A reply appears on its own line. The **TX** and **RX** counters at the bottom count bytes sent and received, respectively.
 
-The red PWR [LED](part:led) runs from USB. The green TX and RX indicators draw current when their lines go low. The black jumper beside VCC selects the idle voltage on TXD. The lower position gives 3.3 V and the upper position gives 5 V. Match this setting to the other device before connecting it.
+The red power [LED](part:led) runs from USB. The two green LEDs, one for TXD and one for RXD, draw current when their lines go low. The black jumper cap on the header joins VCC to one of its neighbours and so selects the idle voltage on TXD. The lower position gives 3.3 V and the upper position gives 5 V. Match this setting to the other device before connecting it.
 
 ### Model and datasheet
 

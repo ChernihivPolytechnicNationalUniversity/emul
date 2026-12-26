@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
+import { getDef } from "@/schematic/registry"
 import { pinKey, type Schematic } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 import type { AddressableSnapshot } from "@/sim/addressable/chain"
@@ -222,6 +223,49 @@ describe("addressable LEDs on the bench", () => {
     wire(supply, "+", px, "VCC")
     snap = start(doc).run(0.01)
     expect(led(snap, px.id).powered, "VCC and VDD").toBe(true)
+  })
+
+  const pixelOnTwoSupplies = (def: string, value: string | undefined, vdd: string | null) => {
+    const { doc, place, wire } = builder(GRID)
+    const u = nucleo(place)
+    const px = place(def, 60, 10, value ? { value } : {})
+    const gnd = place("ground", 60, 40)
+    const logic = place("dc-source", 80, 0, { value: "4.6 V", imax: "3 A" })
+    wire(u, "CN10-4", px, "DIN")
+    wire(u, "CN10-22", gnd, "GND")
+    wire(px, "GND", gnd, "GND")
+    wire(logic, "-", gnd, "GND")
+    wire(logic, "+", px, "VCC")
+    if (getDef(def)!.pins.some((p) => p.id === "BIN")) wire(px, "BIN", gnd, "GND")
+    if (vdd !== null) {
+      const leds = place("dc-source", 100, 0, { value: vdd, imax: "3 A", rint: "10 mΩ" })
+      wire(leds, "-", gnd, "GND")
+      wire(leds, "+", px, "VDD")
+    }
+    const snap = start(doc).run(0.1)
+    expect(snap.damage).toEqual({})
+    return { ...led(snap, px.id), drawn: snap.pinCurrent[pinKey(px.id, "VDD")] ?? 0 }
+  }
+
+  it.each([
+    ["ws2812-6pin", undefined],
+    ["ws2812s", undefined],
+    ["ws2813", "WS2813"],
+    ["ws2813", "WS2813C"],
+    ["ws2813", "WS2813-Mini"],
+    ["ws2813b-rgbw", undefined],
+  ])("%s %s: VDD feeds the LEDs, so without it the chip takes frames and stays dark", (def, value) => {
+    const lit = pixelOnTwoSupplies(def, value, "4.6 V")
+    expect.soft(lit.colors[0], "both supplies: lit").toBeGreaterThan(0)
+    expect.soft(lit.lowLedSupply, "both supplies: nothing to report").toBeNull()
+    expect.soft(lit.drawn, "both supplies: LED current flows into VDD").toBeGreaterThan(4e-3)
+    const dark = pixelOnTwoSupplies(def, value, null)
+    expect.soft(dark.frames, "VCC alone: frames still latch").toBeGreaterThan(1)
+    expect.soft(dark.words[0].some((f) => f.value > 0), "VCC alone: the word is not black").toBe(true)
+    expect.soft(dark.colors[0], "VCC alone: colour").toBe(0)
+    expect.soft(dark.current, "VCC alone: current shown").toBe(0)
+    expect.soft(Math.abs(dark.drawn), "VCC alone: current into VDD").toBeLessThan(1e-9)
+    expect.soft(dark.lowLedSupply, "VCC alone: reported").toBeNear(0, 1e-6)
   })
 
   it("a WS2818B from 24 V through the datasheet's 7.5 kΩ settles at its regulator, and dies on 24 V direct", () => {

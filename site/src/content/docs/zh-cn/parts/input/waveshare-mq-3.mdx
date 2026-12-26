@@ -1,0 +1,99 @@
+---
+title: "微雪 MQ-3 气体传感器模块"
+description: "εmul 中的微雪 MQ-3 模块：红色外壳的酒精蒸气传感器，自带 5 V 升压、4.7 kΩ 负载、模拟输出 AOUT 和比较器输出 DOUT。"
+part: waveshare-mq-3
+verified: 2026-12-26
+notParts: [ground, supply]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="waveshare-mq-3" />
+
+微雪 MQ-3 模块用 [MQ-3 气体传感器](part:mq-3)测量酒精蒸气。传感器的量程是 25 到 500 ppm，比可燃气体模块低得多；它的外壳是红色塑料，不是金属。五种微雪模块的电路完全相同：5 V 升压转换器、负载[电阻](part:resistor)和比较器。在这里你会先把蒸气读成电压，再看到别的气体对它影响很小，最后把结果显示在屏幕上。
+
+## 引脚
+
+<Pinout id="waveshare-mq-3" notes={{
+  DOUT: "数字输出：AOUT 高于阈值时为低。松开时只有 DAT LED 把它往上拉。",
+  AOUT: "模拟输出，即 4.7 kΩ 负载上的电压。清洁空气中 0.60 V，100 ppm 酒精中 3.04 V。",
+  GND: "地。与读取输出的开发板共地。",
+  VCC: "电源，2.5 到 5 V。板上的转换器用它产生 5 V，供加热丝和传感器使用。",
+}} />
+
+## 工作原理
+
+### 为什么酒精特别明显
+
+MQ-3 内部加热的氧化锡层遇到酒精蒸气时更容易导电。在 εmul 中，它在清洁空气里的电阻是 34.2 kΩ；100 ppm 酒精时只剩 8.7 %，即 2.98 kΩ。同样多的氢气会剩下 80 %，一氧化碳剩下 90 %。对一种气体的反应远强于其他气体，叫做**选择性**。MQ-3 对酒精有选择性，但并不完美。
+
+模块让元件与 4.7 kΩ 负载电阻串联，AOUT 就是负载上的电压：
+
+$$
+V_{\text{AOUT}} = V_{\text{rail}} \cdot \frac{4.7\ \text{k}\Omega}{R_S + 4.7\ \text{k}\Omega}
+$$
+
+从表中可以看到，蒸气越浓，电压的变化越小。从 50 到 100 ppm 升高 0.78 V，从 200 到 500 ppm 只升高 0.55 V。
+
+| 酒精 | 传感器 | AOUT |
+| --- | --- | --- |
+| 0 ppm | 34.2 kΩ | 0.60 V |
+| 50 ppm | 5.64 kΩ | 2.25 V |
+| 100 ppm | 2.98 kΩ | 3.04 V |
+| 200 ppm | 1.57 kΩ | 3.72 V |
+| 500 ppm | 770 Ω | 4.26 V |
+
+### 供电、加热和 DOUT
+
+PT1301 升压转换器把 2.5 到 5 V 之间的任何供电变成 4.96 V 的电源轨。加热丝经过 5.1 Ω 电阻从同一条轨取电。所以即使 VCC 只有 3.3 V，AOUT 也可能接近 5 V。只能承受 3.3 V 的输入，中间需要一个分压器。
+
+DOUT 来自 LM393 比较器。AOUT 高于[电位器](part:potentiometer)的电压时，它把引脚拉到地，并点亮 DAT [LED](part:led)。否则它松开引脚，只剩 DAT LED 和它的电阻把引脚往上拉。
+
+## 在仿真器中
+
+检查器中的栏目：
+
+| 栏目 | 范围 | 作用 |
+| --- | --- | --- |
+| Gas | 酒精、一氧化碳、氢气 | 选择曲线 |
+| Concentration | 0–500 ppm | 0 为清洁空气 |
+| DOUT threshold of 5 V | 0–100 %，默认 20 % | 电位器，占电源轨的比例 |
+
+- **来自资料。** 曲线和加热丝取自 Winsen 的 MQ-3 手册，电路取自微雪的原理图。曲线从 50 ppm 开始，更低的浓度沿着曲线的延长线。
+- **反应不快。** 加热需要时间；蒸气散去以后，电阻恢复得比下降时慢。在仿真运行时把浓度改回 0，可以看到 AOUT 慢慢下降。预热时间是估计值。
+- **假定的内容。** PWR 和 DAT 两个 LED 的颜色。实物的电位器在背面，这里用栏目代替。
+- **未建模。** 呼气、空气的湿度和温度、混合气体、老化、转换器的纹波。
+
+读数只是传感器附近空气中蒸气的大致浓度，不是血液中的酒精。无论实物还是仿真，都不要用这个模块判断某人能不能开车。
+
+## 示例
+
+<Example id="waveshare-mq-3-alcohol" title="第一次读数：100 ppm 酒精">
+5 V 的[直流电源](part:dc-source)给模块供电，[电压表](part:voltmeter)显示 AOUT 与 GND 之间的电压。气体是 100 ppm 的酒精。传感器预热后，电压表显示 3.04 V：
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{2.98\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 3.04\ \text{V}
+$$
+
+两个 LED 都亮着。PWR 表示模块有电；DAT 表示 AOUT 高于阈值，默认阈值是 0.99 V。把浓度设为 0 并等一会儿：电压降到 0.60 V，DAT 熄灭。这就是模块的全部工作：用一个电压说明有多少蒸气。
+</Example>
+
+<Example id="waveshare-mq-3-other-gas" title="同一个电路，换一种气体">
+电路和浓度都不变，只换气体：用 100 ppm 氢气代替酒精。电压表从 3.04 V 降到 0.73 V，接近清洁空气的 0.60 V，DAT 也不亮。氢气确实存在，但它只把元件从 34.2 kΩ 降到 27.4 kΩ。
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{27.4\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 0.73\ \text{V}
+$$
+
+这就是选择性：两种气体一样多，反应却相差很大。但它并不彻底：把氢气加到 500 ppm，电压为 0.83 V，程序可能把它当成少量酒精。传感器只给出一个电压，说不出背后是哪种气体。
+</Example>
+
+<Example id="waveshare-mq-3-lcd" title="把酒精读数显示在屏幕上，并设定界限">
+现在用程序代替电压表。[Arduino Nano](part:arduino-nano) 在 A0 上读 AOUT，在 A1 上读 DOUT，并把两者写到 [LCD 1602（I²C 转接板）](part:lcd-1602-i2c)上。气体仍是酒精，浓度为 200 ppm，阈值为电源轨的 60 %，即 2.98 V。
+
+屏幕显示 4.19 V 和“DO LOW!”，因为 AOUT 超过了界限。按公式计算，AOUT 是 3.72 V。差别不是传感器的错。程序按 5 V 换算，但 Nano 是以自己的 5V 引脚为基准测量的；USB 供电加上加热电流，使这个引脚只有约 4.4 V。模块却把自己的电源轨保持在 4.96 V，所以 AOUT 不会跟着下降。
+
+再设为 50 ppm：AOUT 降到 2.25 V，低于界限，文字变成“DO high”。程序中的判断是 `digitalRead(A1) == LOW`。常见的错误是等待高电平：那样程序会在清洁空气中报警，有蒸气时反而不出声。
+</Example>

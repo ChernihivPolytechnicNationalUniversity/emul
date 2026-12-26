@@ -3,7 +3,7 @@ title: "74HC595"
 description: "εmul 中的 74HC595 8 位移位寄存器：移位时钟、存储锁存、三态输出、用于级联的 QH'、CMOS 输入电平与极限。"
 part: hc595
 notParts: [capacitor]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -88,7 +88,7 @@ VCC 必须在 2–6 V；超出范围面板会警告，超过 7 V 芯片损坏。
 | SRCLK 先于 RCLK 上升 | 75 ns | 15 ns | 13 ns |
 | SRCLR 变高先于 SRCLK | 50 ns | 10 ns | 9 ns |
 
-SER 在 SRCLK 上升后不需要保持时间（0 ns），所以可以在沿之后立即变化；如果它恰好在同一时刻变化，εmul 会警告。εmul 没有单独的最高频率检查：太窄的脉冲由脉宽检查发现。
+εmul 不检查 SRCLR 变低先于 RCLK 上升的建立时间。SER 在 SRCLK 上升后不需要保持时间（0 ns），所以可以在沿之后立即变化；如果它恰好在同一时刻变化，εmul 会警告。εmul 没有单独的最高频率检查：太窄的脉冲由脉宽检查发现。
 
 ### 模型与数据手册
 
@@ -111,7 +111,7 @@ SER 在 SRCLK 上升后不需要保持时间（0 ns），所以可以在沿之�
 ## 示例
 
 <Example id="hc595-shift-latch" title="三根线，八个 LED">
-[脉冲源](part:pulse-source) G2 以 8 Hz 驱动 SRCLK。G1 在每八个时钟脉冲中有三个让 SER 为高，于是三个 1 进入移位寄存器，后面跟着五个 0。G3 每秒把 RCLK 拉高一次，恰好在第三个 1 移入之后。SRCLR 和 OE 由两个[逻辑电平](part:logic-state)分别固定为高和低，因为输入不能悬空。看 LED：只有 QA、QB、QC 亮着，因为锁存器在那一刻复制了寄存器。电路旁边的卡片是 U1 的检查器，显示 Shift 和 Latch 两行。Shift 行随着 1 不断前进而一直在变（图中 QH 已经是 1），而 Latch 行以及 LED 始终不变：输出跟随 RCLK，而不是 SRCLK。每个 LED 串一个 560 Ω 电阻，这是数据手册自己的应用电路所用的值，电流约 5.3 mA。
+[脉冲源](part:pulse-source) G2 以 8 Hz 驱动 SRCLK。G1 在每八个时钟脉冲中有三个让 SER 为高，于是三个 1 进入移位寄存器，后面跟着五个 0。G3 每秒把 RCLK 拉高一次，恰好在第三个 1 移入之后。SRCLR 和 OE 由两个[逻辑电平](part:logic-state)分别固定为高和低，因为输入不能悬空。看 LED：只有 QA、QB、QC 亮着，因为锁存器在那一刻复制了寄存器。电路旁边的卡片是 U1 的检查器，显示 Shift 和 Latch 两行。Shift 行随着 1 不断前进而一直在变，而 Latch 行以及 LED 始终不变：输出跟随 RCLK，而不是 SRCLK。每个 LED 串一个 560 Ω 电阻，这是数据手册自己的应用电路所用的值，电流约 5.3 mA。
 </Example>
 
 <Example id="hc595-output-enable" title="输出关闭，QH' 仍亮">

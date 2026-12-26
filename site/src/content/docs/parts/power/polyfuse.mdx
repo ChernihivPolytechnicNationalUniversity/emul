@@ -2,7 +2,7 @@
 title: "Resettable fuse (PTC)"
 description: "Measure the voltage drop, trip delay and residual current of a Bourns MF-MSMF050 in εmul. See how cooling time changes the next trip."
 part: polyfuse
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,7 +55,7 @@ $$
 </Example>
 
 <Example id="polyfuse-trip-delay" title="Watch the current drop as the fuse trips">
-Change only R1 to **0.7 Ω** and start a fresh run. Open F1's *Readings* and watch the two meters. At 1 s the current is still **2.500 A** and F1 drops 375 mV. Look for *heat* near 64 % at this point.
+Change only R1 to **0.7 Ω** and start a fresh run. Open F1's *Readings* and watch the two meters. At 1 s the current is still **2.500 A** and F1 drops 375 mV. Look for *heat* near 63 % at this point.
 
 About **1.60 s** after the start, F1 trips. The picture shows the settled readings of **297.221 mA** and **2.688 V**. Multiply them to get about 0.80 W. F1 now takes most of the 3 V, leaving only about 208 mV across R1. That smaller current still supplies enough power to keep F1 hot.
 </Example>

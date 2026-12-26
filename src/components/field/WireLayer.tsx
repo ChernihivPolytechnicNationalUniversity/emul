@@ -10,6 +10,8 @@ import { conflictCutPaths, conflictGlowPaths, PENDING_WIRE_CUT_ID, WIRE_LIFT_CUT
 import { wireMarks } from "./wire-marks"
 import type { WireFlow } from "./wire-flow"
 import { netCuts, regionAround } from "./wire-cuts"
+import { NameVeilMask } from "./NameVeils"
+import type { NameVeils } from "./board/board-names"
 
 
 const HANDLE_CELLS = 0.15
@@ -27,6 +29,7 @@ type WireLayerProps = {
   dangling: readonly Point[]
   corners: readonly PinCorner[]
   flow: WireFlow
+  veils?: NameVeils
   lifted?: boolean
   onWirePointerDown: (e: React.PointerEvent<SVGPathElement>, id: string) => void
   onWirePointerEnter: (id: string) => void
@@ -49,6 +52,7 @@ export const WireLayer = React.memo(function WireLayer({
   dangling,
   corners,
   flow,
+  veils,
   lifted = false,
   onWirePointerDown,
   onWirePointerEnter,
@@ -130,8 +134,11 @@ export const WireLayer = React.memo(function WireLayer({
                   const colorKey = colorOf(route.id)
                   const color = wireColorVar(colorKey)
                   const extent = extents.get(route.id)
+                  const crossed = extent && veils?.get(route.id)
+                  const veilId = `${prefix}-veil-${route.id}`
                   return (
-                    <g key={route.id} data-wire={route.id} data-points={route.pts.map((p) => `${p.x},${p.y}`).join(" ")} className="group/wire">
+                    <g key={route.id} mask={crossed ? `url(#${veilId})` : undefined} data-wire={route.id} data-points={route.pts.map((p) => `${p.x},${p.y}`).join(" ")} className="group/wire">
+                      {crossed && <NameVeilMask id={veilId} extent={extent} veils={crossed} />}
                       {extent && <rect data-extent="" {...extent} fill="none" />}
                       <path
                         ref={flow.bodyRef(route.id)}

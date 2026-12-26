@@ -1,4 +1,5 @@
 import * as React from "react"
+import { BenchLoading } from "@/components/field/BenchLoading"
 import { toast } from "sonner"
 import { DotField, type DotFieldHandle, type FieldState } from "@/components/field/DotField"
 import { DEFAULT_PIN_NUMBERS } from "@/components/field/package-number"
@@ -15,12 +16,14 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { exampleBySlug, examples, showcase, type Example } from "@/schematic/examples"
 import { exampleBench, programExample } from "@/project/prebuilt"
-import type { Schematic } from "@/schematic/types"
+import { NewerSchematicError } from "@/schematic/migrate"
+import { emptySchematic, type Schematic } from "@/schematic/types"
 import { HDL_ACCEPT, readHdlFiles } from "@/components/hdl/files"
 import { useEvent } from "@/hooks/use-event"
 import { MENU_H_TOUCH, useIsMobile } from "@/hooks/use-mobile"
-import { announceUpgrade, useProjects } from "@/hooks/use-projects"
+import { announceUpgrade, refuseDocument, tabProject, useProjects } from "@/hooks/use-projects"
 import { fileName, nameFromFile, openedFile, projectFile, shareLink } from "@/project/project-store"
+import type { Original } from "@/project/storage"
 import { cubeBench, importNotes, readCubeProject, unsupportedChip, type ProjectEntry } from "@/project/cubemx"
 import { dropEntries, filesEntries, isProjectDrop, isZip, pickFolder } from "@/project/entries"
 import { downloadBlob } from "@/lib/download"
@@ -29,12 +32,15 @@ import { KEYMAP } from "@/lib/keymap"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ProjectsSheet } from "@/components/projects/ProjectsSheet"
-import { hostedRoom, roomFromPath, useLive } from "@/collab/use-live"
+import { UnreadableRoomError } from "@/collab/room"
+import { forgetHostedRoom, hostedProject, hostedRoom, rememberHostedProject, roomFromPath, roomLink, useLive } from "@/collab/use-live"
 import { LiveCursors } from "@/components/share/LiveCursors"
 import { ShareDialog } from "@/components/share/ShareDialog"
 import { WhatsNew } from "@/components/whats-new/WhatsNew"
 import { useWhatsNew } from "@/components/whats-new/use-whats-new"
 import { track } from "@/lib/analytics"
+import { reportError, stage, timed } from "@/lib/telemetry/report"
+import { reportFiles } from "@/lib/telemetry/visit"
 import { PART_PARAM, partFromSearch } from "@/lib/part-link"
 
 /** Height of the menu bar; the sidebar is fixed, so it has to be told to start below it. */
@@ -103,11 +109,15 @@ export default function App() {
   /** Set while an example that came programmed is on its way to the field: it starts once loaded. */
   const autorun = React.useRef(false)
   const opens = React.useRef<Example["opens"]>(undefined)
+  /** The example on its way to the field; anything else is a saved, shared or new project (a demo kept from an earlier visit too). */
+  const comingExample = React.useRef<string | null>(null)
   const onLoad = React.useCallback((doc: Schematic) => {
+    field.current?.cameFrom(comingExample.current ?? "project")
+    comingExample.current = null
     field.current?.load(doc)
     if (!autorun.current) return
     autorun.current = false
-    field.current?.restart()
+    field.current?.restart({ auto: true })
     if (!opens.current || !matchMedia(ROOM_FOR_DOCK).matches) return
     field.current?.openTab(opens.current)
   }, [])
@@ -118,10 +128,14 @@ export default function App() {
    */
   const benchOf = React.useCallback(async (example: Example) => {
     const { doc, boards, errors } = await exampleBench(example, GRID)
-    for (const e of errors) toast.error("Could not load the example's code", { description: e })
-    const programmed = await programExample(example.id, boards)
+    for (const e of errors) {
+      reportError("example-code", e)
+      toast.error("Could not load the example's code", { description: e })
+    }
+    const programmed = await timed("firmware", example.id, () => programExample(example.id, boards))
     autorun.current = programmed
     opens.current = example.opens
+    comingExample.current = example.id
     return { name: example.name, doc, programmed, code: example.projects?.[0]?.ref }
   }, [])
   /** What a visit opens when it brings no project of its own: the example a link names, else the showcase. */
@@ -138,25 +152,44 @@ export default function App() {
     },
     [benchOf],
   )
-  const store = useProjects(onLoad, landing)
-  const live = useLive(React.useCallback((doc: Schematic) => field.current?.merge(doc), []))
+  const [opening, setOpening] = React.useState(false)
+  const fieldSettled = React.useCallback(() => field.current?.settled() ?? Promise.resolve(), [])
+  const [cameWithProject] = React.useState(tabProject)
+  const live = useLive(React.useCallback(() => field.current, []))
+  const fieldIsShared = useEvent(() => live.room !== null)
+  const store = useProjects(onLoad, landing, fieldSettled, fieldIsShared)
+  React.useEffect(() => {
+    if (!store.ready) return
+    stage("bench-ready")
+    const settled = setTimeout(reportFiles, 3000)
+    return () => clearTimeout(settled)
+  }, [store.ready])
+  const hosting = live.host ? store.current?.id : undefined
+  React.useEffect(() => {
+    if (hosting) rememberHostedProject(hosting)
+  }, [hosting])
+  const leaveRoom = useEvent(async () => {
+    if (live.room) await fieldSettled()
+    await live.leave()
+  })
   const projects = React.useMemo(
     () => ({
       ...store,
       open: async (id: string) => {
-        if (id !== store.current?.id) live.leave()
+        if (id !== store.current?.id) await leaveRoom()
         await store.open(id)
       },
-      create: async (name: string, doc?: Schematic) => {
-        live.leave()
-        await store.create(name, doc)
+      create: async (name: string, doc?: Schematic, original?: string) => {
+        await leaveRoom()
+        await store.create(name, doc, original)
       },
-      remove: async (id: string) => {
-        if (id === store.current?.id) live.leave()
-        await store.remove(id)
+      restore: async (original: Original) => {
+        await leaveRoom()
+        await store.restore(original)
       },
+      remove: (id: string) => store.remove(id, leaveRoom),
     }),
-    [store, live],
+    [store, leaveRoom],
   )
   const ghosts = React.useMemo(
     () => live.peers.flatMap((p) => (p.moving ? [{ key: p.clientId, color: p.color, ...p.moving }] : [])),
@@ -179,14 +212,17 @@ export default function App() {
   const startLive = async () => {
     const doc = field.current?.doc()
     if (!doc) return
+    let started: boolean
     try {
-      await live.start(projects.current?.name ?? "Live bench", doc)
+      started = await live.start(projects.current?.name ?? "Live bench", doc)
     } catch (e) {
       track("live-start", { ok: false })
+      reportError("live-start", e)
       toast.error("Could not start a live session", { description: (e as Error).message })
       return live.leave()
     }
-    track("live-start", { ok: true })
+    track("live-start", { ok: started })
+    if (!started) return
     const link = live.linkFor()
     if (link) await navigator.clipboard.writeText(link).then(() => toast.success("Live session started", { description: "Link copied: send it to whoever joins." }), () => {})
   }
@@ -194,9 +230,9 @@ export default function App() {
   const { onChange: storeChange } = store
   const { onChange: liveChange } = live
   const onFieldChange = React.useCallback(
-    (doc: Schematic) => {
+    (doc: Schematic, origin: object | null) => {
       storeChange(doc)
-      liveChange(doc)
+      liveChange(doc, origin)
     },
     [storeChange, liveChange],
   )
@@ -205,18 +241,42 @@ export default function App() {
   const joinLive = useEvent(async () => {
     const room = roomFromPath()
     if (room) {
-      const got = await live.join(room).catch(() => null)
+      let refusal: unknown = null
+      const got = await live.join(room).catch((e: unknown) => {
+        refusal = e
+        return null
+      })
       track("live-join", { ok: !!got })
       if (!got) {
+        if (!refusal && roomFromPath() !== room) return
         history.replaceState(null, "", "/")
+        if (refusal instanceof NewerSchematicError || refusal instanceof UnreadableRoomError) return refuseDocument("The live session", refusal)
         return void toast.error("That live session is not there", { description: "It has ended, or the link is cut short." })
       }
-      await store.visit(got.name, got.doc)
+      if (!(await store.visit(got.name, got.doc))) return live.leave()
+      await live.enter().catch((e: unknown) => {
+        live.leave()
+        refuseDocument("The live session", e)
+      })
       return
     }
     const hosted = hostedRoom()
     const doc = field.current?.doc()
-    if (hosted && doc) await live.start(store.current?.name ?? "Live bench", doc).catch(() => live.leave())
+    if (!hosted || !doc) return
+    const itsProject = hostedProject() ?? cameWithProject
+    if (!itsProject || ![store.current?.id, store.current?.updatedFrom].includes(itsProject)) {
+      forgetHostedRoom()
+      return void toast.warning("Your live session was not opened again", {
+        description: "The project it belongs to is not the one open here, so nothing of this one was shared. The session goes on for whoever is in it.",
+        duration: Infinity,
+        action: { label: "Join it", onClick: () => location.assign(roomLink(hosted)) },
+      })
+    }
+    await live.start(store.current?.name ?? "Live bench", doc).catch((e: unknown) => {
+      live.leave()
+      if (e instanceof NewerSchematicError || e instanceof UnreadableRoomError) refuseDocument("Your live session", e)
+      else toast.error("Your live session could not be opened again", { description: `${(e as Error).message}. Your project is here as it was.` })
+    })
   })
   const partLinked = React.useRef(false)
   React.useEffect(() => {
@@ -302,10 +362,19 @@ export default function App() {
    * its code, for Compile.
    */
   const loadExample = async (example: Example) => {
-    const { name, doc, programmed, code } = await benchOf(example)
+    setOpening(true)
+    const opened = await benchOf(example).catch((e: unknown) => {
+      reportError("example-open", e)
+      toast.error(`Cannot open ${example.name}`, { description: `${(e as Error).message}. Check the connection and try again.` })
+      return null
+    })
+    setOpening(false)
+    if (!opened) return
+    const { name, doc, programmed, code } = opened
     track("example-open", { example: example.id, via: "menu", programmed })
     await projects.create(name, doc)
     autorun.current = false
+    comingExample.current = null
     if (!code) return
     if (!programmed) return field.current?.openCode(code)
     toast(`${example.name} is running`, {
@@ -328,7 +397,11 @@ export default function App() {
     const { target } = project
     track("project-import", { kind: "cube", chip: target ?? "unsupported" })
     if (!target) return void toast.error(unsupportedChip(project).title, { description: unsupportedChip(project).description })
-    const { doc, board } = cubeBench({ ...project, target }, GRID)
+    const bench = await cubeBench({ ...project, target }, GRID).catch((e: Error) => {
+      toast.error("Cannot open project", { description: e.message })
+    })
+    if (!bench) return
+    const { doc, board } = bench
     await projects.create(project.name, doc)
     field.current?.openCode(board.props!.ref!)
     toast.success(`Opened ${project.name}`, { description: [`${project.files.length} files.`, ...importNotes(project, target)].join(" ") })
@@ -346,9 +419,9 @@ export default function App() {
       toast.error("Cannot open file", { description: read.failure })
       return
     }
-    await projects.create(read.name ?? nameFromFile(file.name), read.doc)
+    await projects.create(read.name ?? nameFromFile(file.name), read.doc, read.original)
     track("project-import", { kind: "emul" })
-    announceUpgrade(read.notes)
+    announceUpgrade(read, read.name ?? nameFromFile(file.name))
   }
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -469,7 +542,7 @@ export default function App() {
                 <span className="text-muted-foreground">
                   {live.room ? "Live session: your edits reach everyone. Keep your own copy too?" : "Opened from a link: changes are not kept until you save it."}
                 </span>
-                <Button size="xs" onClick={() => void projects.keep(field.current?.doc() ?? { objects: [], wires: [], parts: {} })}>
+                <Button size="xs" onClick={() => void projects.keep(field.current?.doc() ?? emptySchematic())}>
                   Save to my projects
                 </Button>
               </div>
@@ -488,19 +561,22 @@ export default function App() {
               onFieldPicked={onFieldPicked}
               onProblemCount={setProblemCount}
               projectName={projects.current?.name}
+              projectId={projects.current?.id}
+              live={!!live.room}
               belowBanner={!!projects.shared}
               paletteToggle={paletteToggle}
               toolSlot={toolSlot}
             >
               <LiveCursors peers={live.peers} />
             </DotField>
+            {(!store.ready || opening) && <BenchLoading />}
           </SidebarInset>
         </SidebarProvider>
       </div>
       <ShareDialog
         open={shareOpen}
         onOpenChange={setShareOpen}
-        live={live}
+        live={{ ...live, leave: leaveRoom }}
         empty={state.isEmpty}
         onStart={() => void startLive()}
         onCopyLink={() => void share()}

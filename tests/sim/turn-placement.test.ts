@@ -3,12 +3,13 @@ import { GRID, intersects, objectPins, type FlipAxis, type Point } from "@/schem
 import { wirePins } from "@/schematic/migrate-wires"
 import { flipSelection, turnedSelection } from "@/schematic/orient"
 import { contactCheck, footprints, placementCheck, turnReach, wireCheck, type PlacementScene } from "@/schematic/placement"
-import { flippedAlone, flippedWithWires, TurnRun, turnedAlone, type Landed } from "@/schematic/rubber-band"
+import { flippedAlone, flippedWithWires, TurnRun, turnedAlone, withinTime, type Landed } from "@/schematic/rubber-band"
 import type { PlacedObject, Schematic } from "@/schematic/types"
 import { inNormalForm, wiringOf } from "@/schematic/wire-edits"
 import { pinPartition, WireGraph, wireNets } from "@/schematic/wires/graph"
 import type { WireSegment } from "@/schematic/wires/segment"
 import { counter } from "../lib/wire-reference"
+import longSearch from "../data/turn-search-is-long.json"
 
 const c = (v: number) => v * GRID
 const at = (x: number, y: number): Point => ({ x: c(x), y: c(y) })
@@ -359,5 +360,33 @@ describe("a turn that puts the part's pins back on the points they held changes 
   it("⇧R four times is the same half turn the other way", () => {
     const doc = docOf([resistor("R1", 0, 0), resistor("R2", 6, 0)], [seg(at(4, 1), at(6, 1))])
     expectOnlyTurned(doc, pressR(doc, R2, 4, -1), "⇧R", 180)
+  })
+})
+
+describe("a turn never freezes the editor while it looks for room", () => {
+  const nowhere = { doc: docOf([]), shift: { x: 0, y: 0 } }
+
+  it("tries the nearest places whatever they cost, then stops laying wires once the time is up", () => {
+    let clock = 0
+    let laid = 0
+    const rejects = withinTime(() => (laid++, (clock += 100), true), () => clock)
+    for (let k = 0; k < 500; k++) expect(rejects(nowhere)).toBe(true)
+    expect(laid).toBe(48)
+  })
+
+  it("goes on past them while the search is quick, so a small drawing still finds a far place", () => {
+    let laid = 0
+    const rejects = withinTime(() => ++laid < 400, () => 0)
+    expect(Array.from({ length: 400 }, () => rejects(nowhere)).indexOf(false)).toBe(399)
+  })
+
+  it("answers on the drawing that took 65 seconds, and leaves it whole when there is no room near", () => {
+    const doc = longSearch.doc as unknown as Schematic
+    const started = performance.now()
+    const landed = pressR(doc, new Set(longSearch.ids), 1)
+    expect(performance.now() - started).toBeLessThan(15_000)
+    expect(landed.crowded || landed.doc !== doc, "turned, or said that there is no room").toBeTruthy()
+    if (landed.crowded) expect(landed.doc).toBe(doc)
+    expect(partition(landed.doc)).toEqual(partition(doc))
   })
 })

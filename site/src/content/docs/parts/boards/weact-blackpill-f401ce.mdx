@@ -2,7 +2,7 @@
 title: "WeAct Black Pill F401CE"
 description: "Measure the Black Pill's KEY voltage, compare two analog inputs, filter a PWM signal and position a servo with a potentiometer."
 part: weact-blackpill-f401ce
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -79,7 +79,7 @@ The optional SPI flash at U3 is absent. The simulator omits the USB DFU bootload
 ## Examples
 
 <Example id="weact-blackpill-f401ce-blink" title="Change the blink rate with KEY" app="blackpill-f401ce-blink">
-Open the gallery example and watch the blue light marked C13 next to KEY. The program changes its state every 500 ms. A complete blink takes two changes, so you see about one flash per second. Hold KEY down. Each state now lasts 100 ms and the light flashes about five times per second.
+Open the gallery example and watch the blue light marked C13 above KEY. The program changes its state every 500 ms. A complete blink takes two changes, so you see about one flash per second. Hold KEY down. Each state now lasts 100 ms and the light flashes about five times per second.
 
 The program enables the internal pull-up on A0. KEY pulls that input low while you hold it. Release KEY to restore the slower rate. The red PWR light stays on throughout. Select the board and look for *SYSCLK* in the inspector to check that this program runs at 84 MHz.
 </Example>
@@ -95,7 +95,7 @@ The program lights C13 for codes below 1200. Change R10 to 330 Ω and press KEY 
 </Example>
 
 <Example id="weact-blackpill-f401ce-compare" title="Compare two wiper voltages">
-RV1 feeds B1 and RV2 sets the reference on A1. PV1 measures B1 relative to A1. Follow the wires above RV2 carefully. The crossing without a dot keeps the ground wire separate from 3V3.
+RV1 feeds B1 and RV2 sets the reference on A1. PV1 measures B1 relative to A1. The ground wire joins the tracks in the middle. The outer end of each track goes to 3V3.
 
 Leave RV1 at 0.25 and change *Wiper position* on RV2. Both tracks start at the positive end, so reducing the setting raises the reference voltage.
 
@@ -109,7 +109,7 @@ The program reads each channel separately and compares the two codes. A negative
 </Example>
 
 <Example id="weact-blackpill-f401ce-filter" title="Measure the average of a pulse train">
-Timer TIM3 drives A6 high for 250 µs out of every millisecond. The 10 kΩ resistor and 10 µF [capacitor](part:capacitor) smooth these pulses. PV1 and the ADC on A1 both measure the voltage across the capacitor. The picture catches PV1 at 808 mV as the capacitor charges. Wait for it to settle near 0.82 V, about a quarter of 3.3 V.
+Timer TIM3 drives A6 high for 250 µs out of every millisecond. The 10 kΩ resistor and 10 µF [capacitor](part:capacitor) smooth these pulses. PV1 and the ADC on A1 both measure the voltage across the capacitor. Give the capacitor about half a second of simulation time to charge. PV1 then settles near 0.82 V, about a quarter of 3.3 V.
 
 Hold KEY to increase the high time to 750 µs. PV1 rises toward 2.47 V. The program lights C13 when the measured voltage passes half scale. Release KEY and watch the voltage fall again. The capacitor takes time to charge and discharge, so the voltage changes gradually even though the duty cycle changes in one step.
 </Example>

@@ -8,9 +8,7 @@ import { SelectionLayer } from "@/components/field/SelectionLayer"
 import { exportPng } from "@/components/field/export-image"
 import { paintField } from "@/components/field/field-paint"
 import { SymbolRaster, TextRaster } from "@/components/field/symbol-raster"
-import { MODULE_PAD } from "@/schematic/components/open746i-c-art"
 import { examples } from "@/schematic/examples"
-import { blocksOf } from "@/schematic/printed-text"
 import { bodyBounds } from "@/schematic/body"
 import { placedFields } from "@/schematic/fields"
 import { allowedRotations, bodyCentre, diagonalSquare, DIR, drawnBody, framePoint, GRID, isDiagonal, objectPins, objectRect, objectSize, orientPin, ownBodies, stretchedLeads, type Orientation, type Point, type Turn } from "@/schematic/geometry"
@@ -43,7 +41,7 @@ const upright0: Orientation = { rotation: 0, mirror: false }
 const refOf = (doc: Schematic, id: string) => doc.objects.find((o) => o.id === id)?.props?.ref
 
 const STANDS_ON_A_DIAGONAL = ["ac-source", "ammeter", "battery", "capacitor", "capacitor-polarized", "crystal", "dc-source", "diode", "inductor", "led", "polyfuse", "pulse-source", "pushbutton", "resistor", "switch", "voltmeter", "zener"]
-const HALF_CELL_BOARDS = ["open746i-c", "weact-blackpill-f401cc", "weact-blackpill-f401ce", "weact-blackpill-f411"]
+const HALF_CELL_BOARDS = ["open746i-c"]
 
 describe("every pin on the lattice, in every orientation a part allows (design.md §4.2, P1)", () => {
   it("every pin of every symbol lies on a whole cell; a board's sockets may lie on half cells, still the lattice a wire connects on", () => {
@@ -58,12 +56,12 @@ describe("every pin on the lattice, in every orientation a part allows (design.m
     expect.soft(off.slice(0, 20), "pins off the lattice").toEqual([])
   })
 
-  it("only the Black Pills' SWD header and the Open746I-C's three test pads use the half cell", () => {
+  it("only the Open746I-C's VBAT and VREF+ pads use the half cell", () => {
     const halfCell = allDefs().filter((def) => def.pins.some((pin) => !whole(pin.x) || !whole(pin.y))).map((def) => def.id)
     expect.soft(halfCell.sort(), "definitions with a pin on a half cell").toEqual(HALF_CELL_BOARDS)
     const board = getDef("open746i-c")!
     const pads = board.pins.filter((pin) => !whole(pin.x) || !whole(pin.y)).map((pin) => `${pin.id} (${pin.x}, ${pin.y})`)
-    expect.soft(pads, "the Open746I-C's test pads, snapped").toEqual(["VBAT (18.5, 12.5)", "VREF+ (19.5, 12.5)", "BOOT0 (15, 33.5)"])
+    expect.soft(pads, "the Open746I-C's test pads, snapped").toEqual(["VBAT (18.5, 12.5)", "VREF+ (19.5, 12.5)"])
   })
 
   it("the six symbols that broke it keep their pins on whole cells now: the oscillator's OUT, the chips' GND and VM, the 0.91-inch OLED's box", () => {
@@ -71,26 +69,9 @@ describe("every pin on the lattice, in every orientation a part allows (design.m
     expect.soft([pin("oscillator", "OUT").x, pin("oscillator", "OUT").y], "oscillator OUT").toEqual([4, 2])
     for (const chip of ["tp4056", "mt3608", "lp2985"]) expect.soft(pin(chip, "GND").x, `${chip} GND`).toBe(5)
     expect.soft([pin("dw03", "GND").y, pin("dw03", "VM").y], "dw03 GND and VM").toEqual([4, 4])
-    expect.soft(getDef("oled-ssd1306-i2c-32")!.height, "the 0.91-inch OLED's box, whole cells so a turned pin stays on one").toBe(6)
+    expect.soft(getDef("oled-ssd1306-i2c-32")!.height, "the 0.91-inch OLED's box, whole cells so a turned pin stays on one").toBe(5)
     const lead = getDef("oscillator")!.body.find((s) => s.type === "path" && s.d.includes("H4"))
     expect.soft(lead?.type === "path" && lead.d.includes("M3.5 2 H4"), "the oscillator's OUT lead drawn to the pin").toBe(true)
-  })
-
-  it("the Open746I-C's drawing moves with its pads: BOOT0's pad dot is drawn under its pin, and the POWER JMP block is centred on its four pins", () => {
-    const board = getDef("open746i-c")!
-    const pin = (id: string) => board.pins.find((p) => p.id === id)!
-    const dots = board.body.flatMap((s) => (s.type === "art" ? s.d.split(/(?=M)/) : [])).flatMap((sub) => {
-      const m = /^M([-\d.]+) ([-\d.]+)A([\d.]+) \3 0 1 0 /.exec(sub)
-      return m ? [{ x: Number(m[1]) + Number(m[3]), y: Number(m[2]) }] : []
-    })
-    const nearest = (p: Point) => Math.min(...dots.map((d) => Math.hypot(d.x - p.x, d.y - p.y)))
-    expect.soft(nearest(pin("BOOT0")), "a pad dot under BOOT0, cells").toBeLessThan(1e-6)
-    expect.soft(Math.hypot(MODULE_PAD.boot0.x - 4.7, MODULE_PAD.boot0.y - 70.5), "the module's left pads moved from the photo by no more than a quarter cell each way, mm").toBeLessThanOrEqual((Math.SQRT2 * 2.54) / 4)
-    const block = blocksOf(board.body).find((b) => b.fill === "connector" && b.box.x < pin("VBAT").x && b.box.x + b.box.w > pin("VREF+").x && b.box.y < pin("VBAT").y && b.box.y + b.box.h > pin("VBAT").y)
-    expect.soft(block, "the POWER JMP block").toBeDefined()
-    if (!block) return
-    expect.soft(block.box.x + block.box.w / 2, "its middle between VBAT and VREF+").toBeNear((pin("VBAT").x + pin("VREF+").x) / 2, 1e-6)
-    expect.soft(block.box.y + block.box.h / 2, "its middle between the rail row and the pin row").toBeNear(pin("VBAT").y - 0.5, 1e-6)
   })
 })
 
@@ -443,7 +424,7 @@ describe("the canvas plate and the PNG export frame a diagonal part where the fi
   it.each(diagonalOrientations.map((o) => [`${o.rotation}${o.mirror ? "m" : ""}`, o] as const))("a voltmeter at %s: the PNG writes its designator where the field puts it", async (_, o) => {
     const meter = placedAs("voltmeter", o, 7, 5, "PV1")
     const raster = new SymbolRaster()
-    await exportPng({ host: {} as Element, theme: "png", objects: [meter], routes: [], grid: GRID, colorOf: () => "black", symbols: raster, texts: new TextRaster(), textScale: 1 })
+    await exportPng({ host: {} as Element, live: { parts: {}, lampsOf: () => undefined }, theme: "png", objects: [meter], routes: [], grid: GRID, colorOf: () => "black", symbols: raster, texts: new TextRaster(), textScale: 1 })
     const view = written.length ? written[0] : null
     expect.soft(view, "text written").not.toBeNull()
     const ref = written.find((w) => w.text === "PV1")

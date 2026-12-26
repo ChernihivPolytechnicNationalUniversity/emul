@@ -78,7 +78,9 @@ describe("low-power modes on the F429", () => {
     run(0.01)
     expect.soft(mA(average(stop1, mcu.time)), "supply in Stop, low-power regulator (mA)").toBeNear(0.55, 0.01)
     wake1 = runUntilMode("run", 0.5)
-    expect.soft((wake1 - stop1) * 1e3, "woke 300 ms + 21 µs later (ms)").toBeNear(300.02, 0.15)
+    expect
+      .soft((wake1 - stop1) * 1e3, "woke (614 + 1) × 16 / 32768 s + 21 µs after WUTE (ms)")
+      .toBeNear(300.31, 0.1)
     run(0.005)
     expect.soft(word("stopTicks"), "HAL tick stood still in Stop").toBeNear(0, 1)
     expect.soft(word("stopElapsed"), "RTC saw the 300 ms (ms)").toBeNear(300, 5)
@@ -121,7 +123,9 @@ describe("low-power modes on the F429", () => {
     run(0.01)
     expect.soft(mA(average(stop4, mcu.time)), "supply in under-drive Stop (mA)").toBeNear(0.13, 0.01)
     wake4 = runUntilMode("run", 0.5)
-    expect.soft((wake4 - stop4) * 1e3, "woke 200 ms + 110 µs later (ms)").toBeNear(200.11, 0.15)
+    expect
+      .soft((wake4 - stop4) * 1e3, "woke (409 + 1) × 16 / 32768 s + 110 µs after WUTE (ms)")
+      .toBeNear(200.31, 0.1)
   })
 
   it("standby 1: RTC wake-up after 0.5 s", () => {

@@ -3,7 +3,7 @@ title: "Capacitor"
 description: "Capacitor in εmul: an ideal capacitance that charges through a resistor with time constant RC, has no ESR or leakage, and fails short above its voltage rating."
 part: capacitor
 notParts: [switch]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -62,13 +62,13 @@ Where they disagree:
 
 - **Breakdown.** εmul breaks the capacitor as soon as the voltage passes its rating. KEMET tests every X7R part at 250 % of its rated voltage for 5 s (the dielectric withstanding voltage test) without breakdown. A real capacitor therefore survives a short overvoltage that kills it in εmul; the rating is still the voltage to design for.
 - **Capacitance is not constant.** The datasheet calls X7R a Class II dielectric whose capacitance changes predictably with time and with applied voltage, and by up to ±15 % over temperature. εmul keeps the value you set under every condition, so the time constant of a real RC circuit built with X7R can differ from the one εmul shows.
-- **Losses and leakage.** The datasheet limits the dissipation factor (2.5 % to 10 %, depending on size and rating) and sets a minimum insulation resistance: for a 100 nF part, 500 MΩ·µF, that is 5 GΩ, so at 50 V it leaks no more than 10 nA. εmul models neither: its capacitor holds its charge for ever when nothing is connected.
+- **Losses and leakage.** The datasheet limits the dissipation factor (2.5 % to 10 %, depending on size and rating) and sets a minimum insulation resistance, 500 or 1000 MΩ·µF depending on case size and rating: a 100 nF part has at least 5 GΩ, so at 50 V it leaks no more than 10 nA. εmul models neither: its capacitor holds its charge for ever when nothing is connected.
 - **Range.** The KEMET series ends at 47 µF. εmul accepts any value, so larger ceramic values in the simulator stand for parts this datasheet does not cover.
 
 ## Examples
 
 <Example id="capacitor-rc-charge" title="Charging through a resistor">
-A 5 V source charges C1, 47 µF, through R1, 10 kΩ, and a [voltmeter](part:voltmeter) reads the voltage across the capacitor. The time constant is $\tau = RC = 0.47\ \text{s}$. εmul gives 3.16 V after 0.47 s (one $\tau$), 4.32 V after 0.94 s, 4.75 V after 1.41 s and 4.96 V after 2.35 s, exactly the curve of the formula below. The screenshot is taken at 4.37 s, about nine time constants, so the meter shows the end of the charge: 4.994 V. Most of the missing 6 mV is the meter itself: its 10 MΩ input draws half a microamp through R1, which drops 5 mV. The voltage creeps up instead of jumping because every volt on C1 has to be carried there by current through R1. Change R1 or C1 and the whole curve stretches or shrinks in proportion to their product.
+A 5 V source charges C1, 47 µF, through R1, 10 kΩ, and a [voltmeter](part:voltmeter) reads the voltage across the capacitor. The time constant is $\tau = RC = 0.47\ \text{s}$. εmul gives 3.16 V after 0.47 s (one $\tau$), 4.32 V after 0.94 s, 4.75 V after 1.41 s and 4.96 V after 2.35 s, exactly the curve of the formula below. The picture is taken after more than nine time constants, so the meter shows the end of the charge: 4.995 V. The missing 5 mV is the meter itself: its 10 MΩ input draws half a microamp through R1. The voltage creeps up instead of jumping because every volt on C1 has to be carried there by current through R1. Change R1 or C1 and the whole curve stretches or shrinks in proportion to their product.
 
 $$
 V_C(0.47\ \text{s}) = 5\ \text{V}\left(1 - e^{-1}\right) \approx 3.16\ \text{V}
@@ -76,7 +76,7 @@ $$
 </Example>
 
 <Example id="capacitor-square-wave" title="A square wave into a fast and a slow RC">
-A pulse source switches between 0 V and 5 V ten times a second: 50 ms high, 50 ms low. It feeds two RC pairs. R1 and C1 (1 kΩ, 1 µF) have $\tau = 1\ \text{ms}$, far shorter than each half-period, so C1 follows the square wave from 0 V to 5 V with only its edges rounded. R2 and C2 (10 kΩ, 10 µF) have $\tau = 100\ \text{ms}$, twice each half-period: C2 never gets near either level. It ripples between about 1.9 V and 3.1 V around the 2.5 V average. The screenshot cannot show a voltage, but it shows current: the moving dashes on both branches mean both capacitors keep charging and discharging. This is what a capacitor is used for when it smooths a signal: it keeps the average and swallows changes that are fast compared with $\tau$. With εmul's probes on both capacitors, C1 reads 0 to 5.00 V and C2 reaches 3.08 V when sampled every 10 ms. The peak follows from the formula:
+A pulse source switches between 0 V and 5 V ten times a second: 50 ms high, 50 ms low. It feeds two RC pairs. R1 and C1 (1 kΩ, 1 µF) have $\tau = 1\ \text{ms}$, far shorter than each half-period, so C1 follows the square wave from 0 V to 5 V with only its edges rounded. R2 and C2 (10 kΩ, 10 µF) have $\tau = 100\ \text{ms}$, twice each half-period: C2 never gets near either level. It ripples between about 1.9 V and 3.1 V around the 2.5 V average. The scope shows it, in the colours of the three marks on the circuit: orange is the source, blue is C1 and lies almost on top of it, and violet is C2. This is what a capacitor is used for when it smooths a signal: it keeps the average and swallows changes that are fast compared with $\tau$. Over a full period C1 runs from 0 to 5.00 V and C2 from 1.89 to 3.11 V. The peak follows from the formula:
 
 $$
 V_{\max} = \frac{5\ \text{V}}{1 + e^{-0.5}} \approx 3.11\ \text{V}

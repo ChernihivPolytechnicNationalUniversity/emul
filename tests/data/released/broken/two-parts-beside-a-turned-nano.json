@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"arduino-nano","x":744,"y":1128,"rotation":270,"mirror":true,"props":{"ref":"U1"}},{"id":"P2","def":"dc-source","x":768,"y":1248,"rotation":90,"mirror":true,"props":{"ref":"G1"}},{"id":"P3","def":"pushbutton","x":864,"y":1200,"rotation":270,"props":{"ref":"SW2"}}],"wires":[],"parts":{},"version":5}

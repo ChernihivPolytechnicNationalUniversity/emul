@@ -250,7 +250,7 @@ export type ObjectPin = { key: string; pin: PlacedPin; point: Point }
 
 const orientedPinsOf = new WeakMap<ComponentDef, (readonly PlacedPin[] | undefined)[]>()
 
-export const orientationSlot = ({ rotation, mirror }: Orientation) => rotation / 45 + (mirror ? 8 : 0)
+export const orientationSlot = ({ rotation, mirror }: Orientation) => (rotation / 45) * 2 + (mirror ? 1 : 0)
 
 export function orientedPins(def: ComponentDef, orientation: Orientation): readonly PlacedPin[] {
   let slots = orientedPinsOf.get(def)

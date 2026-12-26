@@ -2,7 +2,7 @@
 title: "ATmega328P TQFP-32"
 description: "在 εmul 中使用 ATmega328P TQFP-32 的 ADC6 测量电压，设定 LED 点亮阈值，再把 ADC7 读数转换成脉冲宽度，观察滤波后的电压。"
 part: atmega328p-au
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -89,5 +89,5 @@ import Example from "~/components/Example.astro"
 
 把探头放在 10 kΩ 电阻前的 PD6 上。定时器 0 每 8 µs 计数一次，因此脉冲周期为 2.048 ms，频率约为 **488 Hz**。在 R1 另一端，4.7 µF 的电容 C1 缓慢充放电。这个滤波器的时间常数约为 47 ms，远大于脉冲周期。
 
-等待电压稳定。PV2 显示的是 C1 两端的瞬时电压，图中为 **3.726 V**。电压在 3.75 V 附近仍有小幅波动。将 RV1 的位置调到 0.75，占空比就降到 25 %，PV2 的读数也会稳定在 1.25 V 附近。再看一次 PD6 的波形，确认脉冲周期保持不变。
+等待电压稳定。PV2 显示的是 C1 两端的瞬时电压。电压仍有小幅波动，读数在约 **3.71 V 至 3.77 V** 之间变化。将 RV1 的位置调到 0.75，占空比就降到 25 %，PV2 的读数也会稳定在 1.25 V 附近。再看一次 PD6 的波形，确认脉冲周期保持不变。
 </Example>

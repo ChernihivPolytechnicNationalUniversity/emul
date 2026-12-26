@@ -14,6 +14,7 @@ import { HdlPart } from "./hdl"
 import { chainFor } from "./addressable/chain"
 import { chipCount, partOf, productById } from "./addressable/products"
 import { ShiftRegister595, shiftRegisterOfDef } from "./hc595"
+import { createTtl, ttlOfDef } from "./ttl"
 import { Buzzer, buzzerOfDef } from "./buzzer"
 import { Servo } from "./servo"
 import { LcdBackpack, LcdParallel } from "./hd44780"
@@ -21,6 +22,8 @@ import { OledI2c, OledSpi } from "./ssd1306"
 import { boardParts } from "./boards"
 import { Ch341Master } from "./ch341"
 import { Ds18b20 } from "./ds18b20"
+import { gasModuleOf, gasModulePart } from "./gas-module"
+import { GasSensor, gasSensorProfile } from "./gas-sensor"
 import { HcSr04, sonarProfile } from "./hcsr04"
 
 export type { DigitalEdge, DigitalPart } from "./digital-part"
@@ -404,10 +407,16 @@ export function createDigitalPart(def: string, object: string, props: Record<str
     default: {
       const sonar = sonarProfile(def)
       if (sonar) return new HcSr04(object, sonar, props)
+      const gasSensor = gasSensorProfile(def)
+      if (gasSensor) return new GasSensor(object, gasSensor, props)
+      const gasModule = gasModuleOf(def)
+      if (gasModule) return gasModulePart(object, gasModule, props)
       const onboard = boardParts(def, object, props)
       if (onboard) return onboard
       const shiftRegister = shiftRegisterOfDef(def)
       if (shiftRegister) return new ShiftRegister595(object, shiftRegister)
+      const ttl = ttlOfDef(def)
+      if (ttl) return createTtl(object, ttl)
       const buzzer = buzzerOfDef(def)
       if (buzzer) return new Buzzer(object, buzzer, props)
       const product = productById(def)

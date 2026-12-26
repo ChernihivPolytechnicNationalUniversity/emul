@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"nucleo-f429zi","x":1248,"y":1320,"props":{"ref":"U2"}},{"id":"P2","def":"logic-analyser-8ch","x":1560,"y":1224,"rotation":90,"mirror":true,"props":{"ref":"LA1"}}],"wires":[],"parts":{},"version":4}

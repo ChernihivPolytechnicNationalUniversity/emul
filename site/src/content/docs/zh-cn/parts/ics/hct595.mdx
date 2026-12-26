@@ -3,7 +3,7 @@ title: "74HCT595"
 description: "εmul 中的 74HCT595 8 位移位寄存器：移位时钟、存储锁存、三态输出、用于级联的 QH'、TTL 输入电平与极限。"
 part: hct595
 notParts: [capacitor]
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -56,7 +56,7 @@ import Example from "~/components/Example.astro"
 - 如果 RCLK 与 SRCLK 在同一时刻上升，存储寄存器取移位之前的值，与真实芯片时钟相连时一样。
 - VCC 达到 1.2 V 时芯片算作上电，低于 0.8 V 又算作断电；这两个数是 εmul 自己的取值。未上电时所有输出为高阻。
 - 数据手册没有说明上电时寄存器里是什么。εmul 用伪随机位填充两个寄存器，每片芯片各不相同，所以依赖输出之前先锁存一个值。
-- 输出在时钟沿之后经过典型延迟才变化：RCLK 到 QA–QH 和 SRCLK 到 QH' 为 25 ns，SRCLR 到 QH' 为 23 ns，OE 使输出有效或无效为 30 ns。这些延迟不随电源电压变化。
+- 输出在时钟沿之后经过典型延迟才变化：RCLK 到 QA–QH 和 SRCLK 到 QH' 为 25 ns，SRCLR 到 QH' 为 23 ns，OE 使输出有效或无效为 30 ns。这些延迟不随电源电压变化。Nexperia 给出的典型值是：RCLK 到输出 24 ns，使能 21 ns，关断 18 ns，所以 εmul 略慢一些。
 
 ### 输出与极限
 
@@ -109,7 +109,7 @@ HCT 型号只有 Nexperia 的 74HC_HCT595 数据手册；德州仪器没有 74HC
 ## 示例
 
 <Example id="hct595-3v3-drive" title="用 3.3 V 逻辑驱动 5 V 芯片">
-74HCT595 由 5 V 供电（+5 V 的[电源](part:supply)，U1 的卡片上是 VCC 5.00 V），但驱动它的一切都工作在 3.3 V，就像 3.3 V 单片机那样。右侧[脉冲源](part:pulse-source) G2 的卡片显示它的高电平是 3.3 V；G1 和 G3 设置相同，固定 SRCLR 和 OE 的两个[逻辑电平](part:logic-state)也是 3.3 V。G2 以 8 Hz 驱动 SRCLK，G1 在每八个脉冲中有三个让 SER 为高，G3 每秒把 RCLK 拉高一次，于是 QA、QB、QC 点亮，与 74HC595 的示例一样。要看的是缺少了什么：U1 的卡片显示 Shift 和 Latch 寄存器，没有任何警告。输入只需 2.0 V 就算高电平，3.3 V 远高于它，εmul 在 1.6 V 翻转。把芯片换成同样 5 V 供电的 74HC595，它的卡片会警告 3.3 V 落在 VIL 和 VIH 之间，因为那颗芯片至少要 3.15 V，εmul 为它插值得到 3.5 V。这就是 HCT 芯片常被放在 3.3 V 单片机旁边的原因。
+74HCT595 由 5 V 供电（+5 V 的[电源](part:supply)，U1 的卡片上是 VCC 5.00 V），但驱动它的一切都工作在 3.3 V，就像 3.3 V 单片机那样。[脉冲源](part:pulse-source) G1、G2、G3 的高电平都是 3.3 V，固定 SRCLR 和 OE 的两个[逻辑电平](part:logic-state)也是 3.3 V。G2 以 8 Hz 驱动 SRCLK，G1 在每八个脉冲中有三个让 SER 为高，G3 每秒把 RCLK 拉高一次，于是 QA、QB、QC 点亮，与 74HC595 的示例一样。要看的是缺少了什么：U1 的卡片显示 Shift 和 Latch 寄存器，没有任何警告。输入只需 2.0 V 就算高电平，3.3 V 远高于它，εmul 在 1.6 V 翻转。把芯片换成同样 5 V 供电的 74HC595，它的卡片会警告 3.3 V 落在 VIL 和 VIH 之间，因为那颗芯片至少要 3.15 V，εmul 为它插值得到 3.5 V。这就是 HCT 芯片常被放在 3.3 V 单片机旁边的原因。
 </Example>
 
 <Example id="hct595-3v3-supply" title="把 74HCT595 接到 3.3 V 电源上">

@@ -1,0 +1,8 @@
+{
+ "parts": [
+  "arduino-nano",
+  "gravity-mq-5",
+  "lcd-1602-i2c",
+  "voltmeter"
+ ]
+}

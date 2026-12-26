@@ -1,0 +1,112 @@
+---
+title: "74LS00"
+description: "74LS00 quad 2-input NAND gate in εmul: truth table, TTL inputs and outputs, driving an LED, delays, limits and three worked examples."
+part: 74ls00
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls00" />
+
+The 74LS00 holds four NAND gates with two inputs each. The output of a NAND gate is low only while both of its inputs are high. Any other logic function can be built from this one gate, which makes the chip a good start for a lab in digital logic.
+
+## Pinout
+
+<Pinout id="74ls00" notes={{
+  "1A": "Input A of gate 1.",
+  "1B": "Input B of gate 1.",
+  "1Y": "Output of gate 1: low only while 1A and 1B are both high.",
+  "2A": "Input A of gate 2.",
+  "2B": "Input B of gate 2.",
+  "2Y": "Output of gate 2: low only while 2A and 2B are both high.",
+  "3A": "Input A of gate 3.",
+  "3B": "Input B of gate 3.",
+  "3Y": "Output of gate 3: low only while 3A and 3B are both high.",
+  "4A": "Input A of gate 4.",
+  "4B": "Input B of gate 4.",
+  "4Y": "Output of gate 4: low only while 4A and 4B are both high.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+  GND: "Ground.",
+}} />
+
+## How it works
+
+| A | B | Y |
+| --- | --- | --- |
+| 0 | 0 | 1 |
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 1 | 1 | 0 |
+
+$$
+Y = \overline{A \cdot B} = \overline{A} + \overline{B}
+$$
+
+The bar means NOT, the dot AND and the plus OR. The two forms are De Morgan's law, and they describe two ways to use the same gate: as an AND with an inverted output, or as an OR for signals that are active when low. Join the two inputs and you get an inverter.
+
+The chip belongs to the LS-TTL family, and its pins behave differently from those of a CMOS chip such as the [74HC595](part:hc595). A low input pushes current out of the pin, up to 0.4 mA, and whatever holds it low has to carry that current to [ground](part:ground). Disconnect the pin and it drifts up to about 1.1 V, which the gate reads as high. A high input needs almost no current. This is why a [pushbutton](part:pushbutton) in a TTL circuit usually goes to ground: a 10 kΩ [resistor](part:resistor) is enough to hold the input high the rest of the time.
+
+The output is lopsided as well. It can sink 8 mA while low, but it is rated to source only 0.4 mA while high. Connect an [LED](part:led) from +5 V through a resistor into the output, and it lights on a 0. Two outputs must never be joined, because as soon as they disagree a large current flows from one into the other.
+
+On a real board, put a 0.1 µF [capacitor](part:capacitor) between VCC and GND next to the chip and tie the inputs of unused gates to ground, since an open input picks up noise.
+
+## In the simulator
+
+Select the chip while the circuit runs. The inspector shows every input and output as 1 or 0, the supply voltage and current, and any warning. *Variant* swaps the chip for a [74LS08](part:74ls08), [74LS32](part:74ls32) or [74LS86](part:74ls86) and keeps the wires, so you can try four functions in one circuit.
+
+- **Input levels.** A level up to 0.8 V is a low and one from 2 V is a high. The datasheet promises nothing in between. In εmul the input turns high at 1.05 V on the way up and low at 1.0 V on the way down, and the panel warns about one that stays in the gap.
+- **Open inputs.** They read high and stand at 1.17 V. The panel warns if the gate is in use.
+- **Output levels.** A high output gives 3.7 V with no load and 3.5 V at 0.4 mA. A low one behaves like 44 Ω to ground. Beyond the rated current the panel warns and the level moves, but the gate keeps working.
+- **Short circuits.** A high output wired to ground gives 33 mA and survives. A low output wired to +5 V takes 114 mA and burns out after about 1.5 s.
+- **Supply.** The rated range is 4.75–5.25 V. The chip starts at 3.5 V and stops below 3.2 V. More than 7 V on VCC or on an input destroys it.
+- **Negative inputs.** Below −0.5 V the clamp [diode](part:diode) at the input conducts and the panel warns. More than 30 mA through it destroys the chip.
+- **Short pulses.** A pulse shorter than the gate's delay does not reach the output. With *Fixed step*, the default timing, a [pulse source](part:pulse-source) changes only every 20 µs, so choose *Adaptive* under *Timing* in the speed menu for anything faster.
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS00 |
+| --- | --- | --- |
+| Input current at 0.4 V | 0.2 mA | max 0.4 mA |
+| Low output at 4 mA | 0.18 V | typ 0.25 V, max 0.4 V |
+| Low output at 8 mA | 0.35 V | typ 0.35 V, max 0.5 V |
+| High output at 0.4 mA | 3.5 V | typ 3.4 V, min 2.5 V |
+| Delay, output going high | 9 ns | typ 9 ns, max 15 ns |
+| Delay, output going low | 10 ns | typ 10 ns, max 15 ns |
+
+Where they disagree:
+
+- **Typical values.** Every gate in εmul is a typical one. A real gate can be slower and a real input can give out twice the current, so design with the limits.
+- **Slow edges.** The output of a real gate can change several times on an edge slower than 15 ns per volt. In εmul the output changes once.
+- **No supply.** Without power the outputs drive nothing in εmul. On a real board an unpowered LS chip can pull a shared line low.
+- **Not modelled.** Rise and fall times, the effect of the load on the delay, temperature and noise.
+
+## Examples
+
+<Example id="74ls00-truth-table" title="Which gate lights its LED?">
+The four gates have the four rows of the table on their inputs: 0 0, 0 1, 1 0 and 1 1, from gate 1 to gate 4. Every LED hangs from the 5 V [power rail](part:supply) into an output, so it needs a low level to light. Only LED4 has one. The LED takes 1.88 V, the output stands at 0.27 V, and the 470 Ω resistor gets the rest:
+
+$$
+I = \frac{5\ \text{V} - 1.88\ \text{V} - 0.27\ \text{V}}{470\ \Omega} \approx 6.1\ \text{mA}
+$$
+
+The other outputs stand at 3.67 V. That leaves 1.33 V for an LED and its resistor, too little for a red LED to light.
+</Example>
+
+<Example id="74ls00-or-from-nand" title="An OR gate made of NAND gates">
+Gates 1 and 2 have their inputs joined, so they invert A and B. Gate 3 takes the NAND of the two results, and De Morgan's law turns that into an OR:
+
+$$
+\overline{\overline{A} \cdot \overline{B}} = A + B
+$$
+
+Gate 4 inverts 3Y once more, because an LED on a TTL output lights on a 0 and here light should mean 1. In the picture A is 1 and B is 0. Click the [logic states](part:logic-state) through the other rows: LED1 goes out only when both are 0. The price is time. A change of A reaches 3Y after two gates and 19 ns, while a gate of the 74LS32 needs 14 ns.
+</Example>
+
+<Example id="74ls00-sr-latch" title="Two gates that remember a button">
+Each of the two gates has its output wired to an input of the other. Press the button SET. It pulls an input of gate 1 low, so 1Y goes high, gate 2 now has two high inputs, 2Y goes low and LED1 lights. Let go and the LED stays on, as in the picture: the low 2Y is now what keeps 1Y high. RESET does the same from the other side.
+
+This SR latch remembers which button was pressed last. At power-up it can start either way, so press one before you rely on it. Hold both and both outputs go high; the button you release last decides what stays.
+</Example>

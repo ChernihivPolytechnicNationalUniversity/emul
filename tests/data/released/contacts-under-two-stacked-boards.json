@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"arduino-nano","x":1032,"y":1368,"mirror":true,"props":{"ref":"U1"}},{"id":"P2","def":"lcd-1602","x":1152,"y":1440,"rotation":270,"props":{"ref":"DS1"}},{"id":"P3","def":"logic-analyser-8ch","x":576,"y":1440,"props":{"ref":"LA1"}},{"id":"P4","def":"lx-lcbst","x":864,"y":1512,"props":{"ref":"A1"}}],"wires":[],"parts":{},"version":5}

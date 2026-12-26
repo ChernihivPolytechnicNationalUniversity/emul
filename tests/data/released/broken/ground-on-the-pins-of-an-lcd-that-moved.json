@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"stm32f4-discovery","x":3192,"y":552,"rotation":180,"props":{"ref":"U2"}},{"id":"P2","def":"ground","x":2832,"y":1872,"rotation":270},{"id":"P3","def":"lcd-1602","x":2832,"y":1728,"rotation":270,"props":{"ref":"DS1"}}],"wires":[],"parts":{},"version":5}

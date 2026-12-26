@@ -2,7 +2,7 @@
 title: "LED stick ×8"
 description: "Drive eight pixels from one data pin in εmul. Find the two ends of the stick, then build a level bar and predict its current from the colours."
 part: led-stick-8
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -40,9 +40,9 @@ Select the stick and use *Part* to choose the chip fitted at all eight positions
 | WS2812B-V5 | 2.7 V | 280 µs |
 | [SK6812](part:sk6812) | 3.4 V | 80 µs |
 
-The 2013 chip uses $0.7 V_{DD}$, so its threshold changes with the actual supply. The SK6812 datasheet gives 3.4 V as a **typical** value at 5 V. εmul treats it as a fixed threshold. Try SK6812 in the first circuit. The board’s 3.3 V data pulses fall below that threshold, *Frames* stays at zero and the stick stays dark. For the SK6812 reset, εmul follows the 80 µs table entry on page 5. The diagram on page 6 shows a minimum of 50 µs.
+The 2013 chip uses $0.7 V_{DD}$, so its threshold changes with the actual supply. The board’s 5V pin gives about 4.8 V here, and *Input* shows 3.38 V for that chip. Newer sheets for the real V5 ask for more than 2.7 V. The WS2812B page compares them. The SK6812 datasheet gives 3.4 V as a **typical** value at 5 V. εmul treats it as a fixed threshold. Try SK6812 in the first circuit. The board’s 3.3 V data pulses fall below that threshold, *Frames* stays at zero and the stick stays dark. The inspector warns *Data below VIH*. For the SK6812 reset, εmul follows the 80 µs table entry on page 5. The diagram on page 6 shows a minimum of 50 µs.
 
-Adafruit lists more than one pixel type for its #1426 stick. Its product page mentions operation up to 7 V, but the 2013 WS2812B datasheet gives an absolute maximum of **5.3 V**. εmul also models a short circuit above 5.3 V for the V5. Use the 5 V connection shown here. The model omits the stick’s connectors and [capacitors](part:capacitor).
+Adafruit says its #1426 stick changed from WS2812B to SK6812 in April 2023. The product page mentions operation up to 7 V, but the 2013 WS2812B datasheet gives an absolute maximum of **5.3 V**. εmul also models a short circuit above 5.3 V for the V5. Use the 5 V connection shown here. The [capacitors](part:capacitor) and the [resistor](part:resistor) drawn on the stick are not simulated.
 
 ## Examples
 

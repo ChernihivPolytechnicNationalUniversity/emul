@@ -2,7 +2,7 @@
 title: "Arduino Nano"
 description: "在 εmul 中测量 Arduino Nano 用 USB 和 VIN 供电时的电压，比较 A6 和 A7，测试 SPI 回环，再运行调光和数字测温两个内置示例。"
 part: arduino-nano
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -54,7 +54,7 @@ Arduino Nano 使用 16 MHz 的 ATmega328P，板上还有 USB 串口桥和稳压�
 
 ## 工作原理
 
-板上的 **5V** 标记表示主电源线，实际电压取决于供电方式。USB 供电时，电流流过[自恢复保险丝](part:polyfuse)和[肖特基二极管](part:diode)，两者都会产生压降。从 VIN 供电时，输入电压经过 LM1117 稳压器。FT232RL 串口转换芯片由主电源供电，另有一路 **3V3** 输出。
+板上的 **5V** 标记表示主电源线，实际电压取决于供电方式。USB 供电时，电流流过[自恢复保险丝](part:polyfuse)和[肖特基二极管](part:diode)，两者都会产生压降。从 VIN 供电时，输入电压经过 LM1117 稳压器。FT232RL 串口转换芯片由主电源供电，另有一路 **3V3** 输出，板上印作 3.3V。
 
 同一个引脚可以兼有几种用途。D13 既是 SPI 时钟线，又驱动板上标为 **L** 的黄色 [LED](part:led)。D0 和 D1 在板上分别标为 RX0 和 TX1，各自经过一个 1 kΩ 的[电阻](part:resistor)连接到 FT232RL。若外接器件也驱动 RX0，它就会与串口转换芯片共用这条信号线。
 
@@ -62,7 +62,7 @@ Arduino Nano 使用 16 MHz 的 ATmega328P，板上还有 USB 串口桥和稳压�
 
 ## 在仿真器中
 
-默认情况下，Nano 的 Mini-USB 插头已插好。点击 *Run* 并选中 U1，在 *SYSCLK* 一栏核对时钟频率是否为 16 MHz。打开 *Code* 即可查看程序。绿色 **PWR** 指示灯亮起表示板上已有电源。按下板上的 **RESET** [按钮](part:pushbutton)即可让程序重新运行。
+默认情况下，Nano 的 Mini-USB 插头已插好。点击 *Run* 并选中 U1，在 *SYSCLK* 一栏核对时钟频率是否为 16 MHz。打开 *Code…* 即可查看程序。绿色 **ON** 指示灯亮起表示板上已有电源。按下板上的 **RESET** [按钮](part:pushbutton)即可让程序重新运行。
 
 Mini-USB 两旁的 TX 和 RX 接点代表电脑一侧的串口，实物使用 USB 线传输数据。运行下面两个内置示例时，点击[串口终端](part:serial-terminal) TERM1 上方的端口标签，即可在 *Computer* 中查看程序输出。两个示例的波特率均为 9600。若启用了 DTR，打开 U1 自身的串口可能会让处理器复位。
 
@@ -75,14 +75,14 @@ Mini-USB 两旁的 TX 和 RX 接点代表电脑一侧的串口，实物使用 US
 ## 示例
 
 <Example id="arduino-nano-rails" title="5V 引脚的实际电压是多少？">
-先断开[开关](part:switch) SW1，让 USB 给开发板供电。观察接到 5V 的[电压表](part:voltmeter) PV1 和接到 3V3 的 PV2。闭合 SW1，把 9 V [直流电源](part:dc-source) G1 接到 VIN。此时主电源改由稳压器供电。观察 PWR 旁边黄色指示灯 L 的变化。
+先断开[开关](part:switch) SW1，让 USB 给开发板供电。观察接到 5V 的[电压表](part:voltmeter) PV1 和接到 3V3 的 PV2。闭合 SW1，把 9 V [直流电源](part:dc-source) G1 接到 VIN。此时主电源改由稳压器供电。观察 ON 旁边黄色指示灯 L 的变化。
 
 | SW1 | PV1 | PV2 | L |
 | --- | --- | --- | --- |
 | 断开 | 4.635 V | 3.300 V | 亮 |
 | 闭合 | 5.000 V | 3.300 V | 灭 |
 
-程序如何分辨这两种情况？它以主电源为参考，测量芯片内部的 1.1 V 信号。主电源电压升高后，同一个信号占 ADC 量程的比例变小，读数也从 243 降到 225。程序在读数大于或等于 232 时点亮 L。这个阈值依赖于模型中固定的 1.1 V，实际芯片的内部电压存在个体差异，见数据手册表 29-15。
+程序如何分辨这两种情况？它以主电源为参考，测量芯片内部的 1.1 V 信号。主电源电压升高后，同一个信号占 ADC 量程的比例变小，读数也从 243 降到 225。程序在读数大于或等于 232 时点亮 L。这个阈值依赖于模型中固定的 1.1 V，实际芯片的内部电压在 1.0 至 1.2 V 之间，见 DS40002061B 表 29-11。
 </Example>
 
 <Example id="arduino-nano-dimmer" title="读懂调光程序显示的占空比" app="nano-dimmer">

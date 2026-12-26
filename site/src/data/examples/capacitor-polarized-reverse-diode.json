@@ -1,10 +1,1 @@
-{
- "parts": [
-  "capacitor-polarized",
-  "dc-source",
-  "diode",
-  "ground",
-  "resistor",
-  "voltmeter"
- ]
-}
+{"parts":["capacitor-polarized","dc-source","diode","resistor","voltmeter"]}

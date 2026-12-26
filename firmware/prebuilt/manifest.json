@@ -10,9 +10,9 @@
         "Core/Src/main.c": "a9648cc4"
       },
       "sources": "d90dc40a6f0e926b095823c24d2bdec4352bec0772d0646e6e96020702c02d97",
-      "toolchain": "cfdd0d3d9396b5e73fc080d894bcc9fadea443268ffe72f126a05acff2661d9b",
+      "toolchain": "930f3d5084599fd624a4d7b083502a12e162e9505512c7b4eaf424757b07719a",
       "elf": "blackpill-blink.U1.elf",
-      "bytes": 875672
+      "bytes": 876024
     }
   },
   "blackpill-f401cc-blink": {
@@ -26,9 +26,9 @@
         "Core/Src/main.c": "9941881a"
       },
       "sources": "18ec588e09f1595dde9e47292bd096695d177a5822515010a0e3fd34fc9b65be",
-      "toolchain": "0450d8cb0c8a10e79d85bd340d91811a8b6896caf1878e9e1d5c90cf5601628c",
+      "toolchain": "2fa8423c15d415b2747ab06a2006b38e61599c9e50aef60312ff4af2e3282ca7",
       "elf": "blackpill-f401cc-blink.U1.elf",
-      "bytes": 871940
+      "bytes": 872292
     }
   },
   "blackpill-f401ce-blink": {
@@ -42,9 +42,9 @@
         "Core/Src/main.c": "9941881a"
       },
       "sources": "18ec588e09f1595dde9e47292bd096695d177a5822515010a0e3fd34fc9b65be",
-      "toolchain": "1c4856a236ca6d81a236a6a091d857229efae3c45df76478698a73c0445fb7af",
+      "toolchain": "2e5564a6c7524efb6f1446e8215932bc43628074d09b736638ae915771c422ad",
       "elf": "blackpill-f401ce-blink.U1.elf",
-      "bytes": 872200
+      "bytes": 872552
     }
   },
   "blackpill-tinyusb": {
@@ -60,9 +60,9 @@
         "usb_descriptors.h": "4dd89215"
       },
       "sources": "a1223abebe89ba1882897d2bccd94f7127f8fc813b944ce1ef010478d9ce43d3",
-      "toolchain": "cfdd0d3d9396b5e73fc080d894bcc9fadea443268ffe72f126a05acff2661d9b",
+      "toolchain": "930f3d5084599fd624a4d7b083502a12e162e9505512c7b4eaf424757b07719a",
       "elf": "blackpill-tinyusb.U1.elf",
-      "bytes": 1358032
+      "bytes": 1356996
     }
   },
   "discovery-audio": {
@@ -76,9 +76,9 @@
         "Core/Src/main.c": "7db5a109"
       },
       "sources": "d369ac77ad5d80b474043a4d7ca47de1526c7738243715dabdc85f2001ea979d",
-      "toolchain": "1f9feeafdeb3b20a228d7f5f3ddd374005d41fcb74a06600780a2a1b589e9f3f",
+      "toolchain": "1a4164cafc9f39d0f00bf29feee1a6240fd7a9bda00eadb92d440c70dd25812c",
       "elf": "discovery-audio.U1.elf",
-      "bytes": 1387996
+      "bytes": 1387104
     }
   },
   "discovery-running-light": {
@@ -92,9 +92,9 @@
         "Core/Src/main.c": "269cce8f"
       },
       "sources": "ae89ffe7d58bc4bca04ceb05c8965e313e670b9641cfcf982f8545b796d8ee49",
-      "toolchain": "1f9feeafdeb3b20a228d7f5f3ddd374005d41fcb74a06600780a2a1b589e9f3f",
+      "toolchain": "1a4164cafc9f39d0f00bf29feee1a6240fd7a9bda00eadb92d440c70dd25812c",
       "elf": "discovery-running-light.U1.elf",
-      "bytes": 1235544
+      "bytes": 1235896
     }
   },
   "discovery-tilt": {
@@ -108,9 +108,9 @@
         "Core/Src/main.c": "4ce89dc8"
       },
       "sources": "2443de22f6e3720f931b05953d4d1fb1117f0331b8a4fdeb97b6a9214ac55cc6",
-      "toolchain": "1f9feeafdeb3b20a228d7f5f3ddd374005d41fcb74a06600780a2a1b589e9f3f",
+      "toolchain": "1a4164cafc9f39d0f00bf29feee1a6240fd7a9bda00eadb92d440c70dd25812c",
       "elf": "discovery-tilt.U1.elf",
-      "bytes": 1284124
+      "bytes": 1283020
     }
   },
   "esp-clock": {
@@ -233,9 +233,9 @@
         "Core/Src/main.c": "8259927a"
       },
       "sources": "087342b91149b90b6b145d13d6f951420b97f519b9ad6b6ba1907f746fd0ff58",
-      "toolchain": "105c0326053709e6a72d3e38bfeea1825c8c30abf745058f5aa02421815039ec",
+      "toolchain": "dbe89fd452e380f7468976007015ca7cc88e7143f1aae46bb30b78adb1c4efb1",
       "elf": "h405-blink.U1.elf",
-      "bytes": 1156988
+      "bytes": 1157340
     }
   },
   "lab1-f746": {
@@ -254,9 +254,9 @@
         "Core/Src/stm32f7xx_it.c": "81903933"
       },
       "sources": "f7f15ef9936a0e62da350eecb35444d0e3d88135217362fa10b96f76e638bac8",
-      "toolchain": "43ab09fbfb82fdba36a8e1e6cf764912cf73ccc16aab6aae83ad3a69f00b7e12",
+      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
       "elf": "lab1-f746.DD1.elf",
-      "bytes": 1448248
+      "bytes": 1448604
     }
   },
   "lab1-open746i-c": {
@@ -275,9 +275,9 @@
         "Core/Src/stm32f7xx_it.c": "81903933"
       },
       "sources": "f7f15ef9936a0e62da350eecb35444d0e3d88135217362fa10b96f76e638bac8",
-      "toolchain": "43ab09fbfb82fdba36a8e1e6cf764912cf73ccc16aab6aae83ad3a69f00b7e12",
+      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
       "elf": "lab1-open746i-c.U1.elf",
-      "bytes": 1448248
+      "bytes": 1448604
     }
   },
   "lab1-running-light": {
@@ -300,9 +300,9 @@
         "Core/Src/tim.c": "abbbafe3"
       },
       "sources": "0ec8e41399f14b86fa874f2f674a0c00cef94e5a953cf32737383b1a6872227c",
-      "toolchain": "43ab09fbfb82fdba36a8e1e6cf764912cf73ccc16aab6aae83ad3a69f00b7e12",
+      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
       "elf": "lab1-running-light.U1.elf",
-      "bytes": 1567564
+      "bytes": 1568284
     }
   },
   "nano-dimmer": {
@@ -317,9 +317,9 @@
         "Dimmer.ino": "d4b17f89"
       },
       "sources": "988a1284b491120357b2d274946935c197f82c1733bdddd322f2c1ace89b6f12",
-      "toolchain": "a86a270c4d7600c75c73b7dcecca880f41d33155cbbab14b08d66ba006b7917f",
+      "toolchain": "14c933dfe6fddb99b7caa4aed16f14bc9607e7a43eab0455b84595c2805c86d2",
       "elf": "nano-dimmer.U1.elf",
-      "bytes": 71324
+      "bytes": 72024
     }
   },
   "nano-ds18b20": {
@@ -334,9 +334,9 @@
         "Simple.ino": "50ae9011"
       },
       "sources": "41cd7aafad3c8a138abea54d6558a722a4676d168ee8965e4212cae8c0170e84",
-      "toolchain": "a86a270c4d7600c75c73b7dcecca880f41d33155cbbab14b08d66ba006b7917f",
+      "toolchain": "14c933dfe6fddb99b7caa4aed16f14bc9607e7a43eab0455b84595c2805c86d2",
       "elf": "nano-ds18b20.U1.elf",
-      "bytes": 128440
+      "bytes": 129388
     }
   },
   "netduino-blink": {
@@ -351,9 +351,9 @@
         "Core/Src/main.c": "8ea57f82"
       },
       "sources": "930b6af71cc379cfb30dd38b85d9eaa13f0146d58e89d9f16c9b922dcb644025",
-      "toolchain": "105c0326053709e6a72d3e38bfeea1825c8c30abf745058f5aa02421815039ec",
+      "toolchain": "dbe89fd452e380f7468976007015ca7cc88e7143f1aae46bb30b78adb1c4efb1",
       "elf": "netduino-blink.U1.elf",
-      "bytes": 1192096
+      "bytes": 1192564
     }
   },
   "nodemcu-web-lamp": {
@@ -382,9 +382,9 @@
         "Core/Src/main.c": "db67a46a"
       },
       "sources": "e49ec4b66c7c3f5007335ec39fc881a60823e7df7b13d1cb04c89c1a0082bcd9",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-74hc595.U1.elf",
-      "bytes": 1367384
+      "bytes": 1367928
     }
   },
   "nucleo-7seg": {
@@ -398,9 +398,9 @@
         "Core/Src/main.c": "9c2333d6"
       },
       "sources": "c5de8e2fce030a95785feb0871ac420c1f64e76c08f449347212acfa34294d85",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-7seg.U1.elf",
-      "bytes": 1421720
+      "bytes": 1422484
     }
   },
   "nucleo-adc": {
@@ -414,9 +414,9 @@
         "Core/Src/main.c": "93e140a8"
       },
       "sources": "9e8a3dc44f66228a21969546e02c9a0ea17db73cdfbecdaabaf4a0b8aa0b9a92",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-adc.U1.elf",
-      "bytes": 1511552
+      "bytes": 1510960
     }
   },
   "nucleo-blink": {
@@ -430,9 +430,9 @@
         "Core/Src/main.c": "184926ed"
       },
       "sources": "9c8a5535619839aae9912d32c3359c9ab286029e4113e3852039f8066327846b",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-blink.U1.elf",
-      "bytes": 1334840
+      "bytes": 1335244
     }
   },
   "nucleo-encoder": {
@@ -446,9 +446,9 @@
         "Core/Src/main.c": "c701943b"
       },
       "sources": "03f738351b30a9dc69bb18ae86d2b17f091a8efe119ca5ce6046f6ecfea75364",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-encoder.U1.elf",
-      "bytes": 1542108
+      "bytes": 1541484
     }
   },
   "nucleo-i2c": {
@@ -462,9 +462,9 @@
         "Core/Src/main.c": "b41b1186"
       },
       "sources": "275f3bb44bad63038b7af8c12217e8f9aa90a0836f03f8f2e861e150db30a044",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-i2c.U1.elf",
-      "bytes": 1412076
+      "bytes": 1411024
     }
   },
   "nucleo-keypad": {
@@ -478,9 +478,25 @@
         "Core/Src/main.c": "61588d61"
       },
       "sources": "9e1e1e664057e192a38734570a22fe151aa0c39133d7215ddfcdeddb0d92cf49",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-keypad.U1.elf",
-      "bytes": 1386780
+      "bytes": 1387328
+    }
+  },
+  "nucleo-l476rg-blink": {
+    "U1": {
+      "target": "stm32l476rg",
+      "options": {
+        "opt": "-O0"
+      },
+      "files": {
+        "Core/Inc/main.h": "89aaa80d",
+        "Core/Src/main.c": "3f10a1c8"
+      },
+      "sources": "be5407b33ff6ba09d7788998fcf1c17e36f5b5ae045e951796a0188eee29069d",
+      "toolchain": "b44e11dd0b3f413a92e54240d9d41f4b172cc7b2984ebf647e8f41d65bca1574",
+      "elf": "nucleo-l476rg-blink.U1.elf",
+      "bytes": 1483764
     }
   },
   "nucleo-lcd-i2c": {
@@ -494,9 +510,9 @@
         "Core/Src/main.c": "abac8938"
       },
       "sources": "c34c2f36b3c45b340e8f3dc0417dc21b4ca6f77cd55cf1b1a5abb9f612af649b",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-lcd-i2c.U1.elf",
-      "bytes": 1392012
+      "bytes": 1392568
     }
   },
   "nucleo-melody": {
@@ -510,9 +526,9 @@
         "Core/Src/main.c": "6afdec88"
       },
       "sources": "32894d12e919919fee200e8bb1be32a2ef814948c07ba46636a50eca0925b995",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-melody.U1.elf",
-      "bytes": 1399416
+      "bytes": 1400068
     }
   },
   "nucleo-oled": {
@@ -526,9 +542,9 @@
         "Core/Src/main.c": "55c3c474"
       },
       "sources": "6b89d3f0881403857594e3861e9b106b81668c17007e593488d064312ffcfa76",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-oled.U1.elf",
-      "bytes": 1409972
+      "bytes": 1408920
     }
   },
   "nucleo-pwm": {
@@ -542,9 +558,9 @@
         "Core/Src/main.c": "ddec8596"
       },
       "sources": "b38ffacc00c3fd307b19948a119ba5100791f49095d5dbebd494a2f6fb4afd97",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-pwm.U1.elf",
-      "bytes": 1427628
+      "bytes": 1428388
     }
   },
   "nucleo-serial": {
@@ -558,9 +574,9 @@
         "Core/Src/main.c": "4ef4b309"
       },
       "sources": "b7a45b7115206b989734478542339e44fc790aec4c0e907a3eb4297a5359439d",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-serial.U1.elf",
-      "bytes": 1487736
+      "bytes": 1486916
     }
   },
   "nucleo-servo": {
@@ -574,9 +590,9 @@
         "Core/Src/main.c": "c0643d18"
       },
       "sources": "33391ce8ec0775e85845b1cb10540e9e46f20b91f0bf857dcdf2e4f3b398593e",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-servo.U1.elf",
-      "bytes": 1399252
+      "bytes": 1399912
     }
   },
   "nucleo-spi": {
@@ -590,9 +606,9 @@
         "Core/Src/main.c": "2fcb1b46"
       },
       "sources": "30928afee5433bdbbbce845444bffb27515bf16738091ae822c8d100309d1e9d",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-spi.U1.elf",
-      "bytes": 1367272
+      "bytes": 1367824
     },
     "U2": {
       "target": "stm32f429zi",
@@ -604,9 +620,9 @@
         "Core/Src/main.c": "a6cb772c"
       },
       "sources": "73bc95940458714545cdc3ab659c729d2f41047831726c904d8ca27b619f0e6e",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-spi.U2.elf",
-      "bytes": 1367144
+      "bytes": 1367692
     }
   },
   "nucleo-square": {
@@ -620,9 +636,9 @@
         "Core/Src/main.c": "8f6a3a4a"
       },
       "sources": "8ebbf3677b3613e377b86a396b261a5b164837d5b64cf085a0dc2334262e367a",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-square.U1.elf",
-      "bytes": 1334032
+      "bytes": 1334436
     }
   },
   "nucleo-ws2812": {
@@ -636,9 +652,9 @@
         "Core/Src/main.c": "223a80aa"
       },
       "sources": "b673a59a47150c5dfb5a873b6d9220a26b88bd53c861c90515a6d3fb0d281a37",
-      "toolchain": "e0496b0723a6f0f2ca2ee7fa08b7cb29faed91a0208163f6430e2e66761692bc",
+      "toolchain": "4f0180185102756fcf5b711a92736d24353cb98d2e3e1fe80c8badead49d4a1c",
       "elf": "nucleo-ws2812.U1.elf",
-      "bytes": 1415444
+      "bytes": 1416140
     }
   },
   "open746-cube": {
@@ -672,9 +688,9 @@
         "texture.c": "1062d62c"
       },
       "sources": "85bffba0decd6d5a38f44503c1300d9c8bbdb6a8f84a78be724f566bd4a61b75",
-      "toolchain": "43ab09fbfb82fdba36a8e1e6cf764912cf73ccc16aab6aae83ad3a69f00b7e12",
+      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
       "elf": "open746-cube.U1.elf",
-      "bytes": 1903544
+      "bytes": 1865616
     }
   },
   "open746-lcd": {
@@ -714,9 +730,9 @@
         "Src/retarget.c": "c7431070"
       },
       "sources": "3f9cc08ce390740326bd41492cd2a98cef588f66d84a0990b363ebd5b8b5d342",
-      "toolchain": "43ab09fbfb82fdba36a8e1e6cf764912cf73ccc16aab6aae83ad3a69f00b7e12",
+      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
       "elf": "open746-lcd.U1.elf",
-      "bytes": 1711376
+      "bytes": 1711400
     }
   },
   "open746-touch": {
@@ -755,9 +771,9 @@
         "Src/retarget.c": "c7431070"
       },
       "sources": "4060ad5b0d6981c9d54a905f6c09070af9c1ea0d43d8f5b705276efcada72ad8",
-      "toolchain": "43ab09fbfb82fdba36a8e1e6cf764912cf73ccc16aab6aae83ad3a69f00b7e12",
+      "toolchain": "cc2f374b97ff585e9daac5bd21f2d6e59b514d30aa8a0a99b4651aaca5f7716b",
       "elf": "open746-touch.U1.elf",
-      "bytes": 1857212
+      "bytes": 1857268
     }
   }
 }

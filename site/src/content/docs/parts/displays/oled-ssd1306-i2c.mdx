@@ -2,7 +2,7 @@
 title: "OLED 0.96\" I²C (SSD1306)"
 description: "The 0.96\" 128×64 OLED module on I²C in εmul: the SSD1306 controller, its pages of display RAM, addresses 0x3C and 0x3D, the charge pump and the supply current."
 part: oled-ssd1306-i2c
-verified: 2026-12-19
+verified: 2026-12-24
 notParts: [ground]
 ---
 
@@ -39,13 +39,13 @@ The module is a 3.3 V regulator, the SSD1306 behind it, and a 10 kΩ pull-up fro
 
 | Field | Default | What it does |
 | --- | --- | --- |
-| Address | 0x3C | 0x3C, or 0x3D |
-| Colour | White | White, blue, or yellow-blue |
+| *Address* | *0x3C (as shipped)* | or *0x3D (resistor moved)* |
+| *Colour* | *White* | how the glass is drawn |
 
 - **What lights the glass.** The panel stays dark until the display is on (AFh) *and* the charge pump is on (8Dh 14h). Both are off after reset.
-- **Commands.** The whole command table is modelled: page, horizontal and vertical addressing, column and page windows, start line, display offset, segment and COM remap, COM pin layout, inverse, entire display on, contrast and continuous scrolling. A command the model does not support shows a "Not modelled" warning on the part.
-- **I²C.** The module acknowledges only its own address. It reads the control byte's Co and D/C# bits as the datasheet describes. Every SCL period is checked against 2.5 µs (400 kHz); a faster clock raises a warning, but the bytes are still taken.
-- **Brightness.** Lit pixels are drawn brighter or dimmer with the contrast register. The colour field only changes how the glass is drawn. *Yellow-blue* paints rows 0 to 15, RAM pages 0 and 1, yellow, and the rest blue, like the two-colour modules.
+- **Commands.** The whole command table is modelled: page, horizontal and vertical addressing, column and page windows, start line, display offset, segment and COM remap, COM pin layout, inverse, entire display on, contrast and continuous scrolling. The model skips a command it does not support, and εmul shows no message.
+- **I²C.** The module acknowledges only its own address. It reads the control byte's Co and D/C# bits as the datasheet describes. Every SCL period is checked against 2.5 µs (400 kHz); the model takes the bytes of a faster clock too, and εmul shows no message.
+- **Brightness.** Lit pixels are drawn brighter or dimmer with the contrast register. *Colour* changes only the look: *White*, *Blue* or *Yellow top band, blue*. The last one paints rows 0 to 15, RAM pages 0 and 1, yellow, and the rest blue, like the two-colour modules.
 - **Inputs.** SDA and SCL clamp at the 3.3 V rail plus 0.3 V. Current pushed in above that is carried into the rail; the model treats 100 mA as the level a CMOS input survives. So a 5 V board's own pull-ups on this bus are harmless.
 
 The supply current is computed from the picture. With the contrast register $C$ and $N$ lit pixels out of 64 multiplexed rows, the segment current is passed through an ideal 7.5 V charge pump to the 3.3 V rail:
@@ -86,9 +86,9 @@ $$
 </Example>
 
 <Example id="oled-ssd1306-i2c-eight-pages" title="Eight pages make a full screen of text">
-The same wiring, now with a line on every page. The program puts the top of each line at row 0, 8, 16 and so on up to 56, one line per RAM page. The 7-row font plus one blank row fits a page exactly, so the screen holds 8 lines of 21 characters, 168 in all. Read the screenshot as εmul's boot log: wires ok, solder none, bugs 0 with a wink, coffee low. More pixels are lit than in the first example, 1191 instead of 350, so εmul computes about 3.9 mA for the module instead of about 1.5 mA. The supply current follows the picture, not the number of lines.
+The same wiring, now with a line on every page. The program puts the top of each line at row 0, 8, 16 and so on up to 56, one line per RAM page. The 7-row font plus one blank row fits a page exactly, so the screen holds 8 lines of 21 characters, 168 in all. Read the screenshot as εmul's boot log: wires ok, solder none, bugs 0 with a wink, coffee low. More pixels are lit than in the first example, 1190 instead of 350, so εmul computes about 3.9 mA for the module instead of about 1.5 mA. The supply current follows the picture, not the number of lines.
 </Example>
 
 <Example id="oled-ssd1306-i2c-address-scan" title="Address 0x3D and a bus scan">
-The wiring is the same, but DS1 has its *Address* field set to 0x3D, as when the address [resistor](part:resistor) is moved on a real module; the label at the bottom of the module shows it. Before it draws anything, the program asks every address from 0x08 to 0x77 with `HAL_I2C_IsDeviceReady`: it sends the address and checks whether a device pulls SDA low to acknowledge. The module acknowledges only its own address, so 0x3C gets silence and 0x3D answers. The program then sends the start-up commands and the frame to the address it found and prints the result: one acknowledge out of 112 addresses. A program that wrote only to 0x3C would get no acknowledge and leave this module dark. SA0 is a single bit, so at most two of these modules can share one bus.
+The wiring is the same, but DS1 has its *Address* field set to *0x3D (resistor moved)*, as when the address [resistor](part:resistor) is moved on a real module. Before it draws anything, the program asks every address from 0x08 to 0x77 with `HAL_I2C_IsDeviceReady`: it sends the address and checks whether a device pulls SDA low to acknowledge. The module acknowledges only its own address, so 0x3C gets silence and 0x3D answers. The program then sends the start-up commands and the frame to the address it found and prints the result: one acknowledge out of 112 addresses. A program that wrote only to 0x3C would get no acknowledge and leave this module dark. SA0 is a single bit, so at most two of these modules can share one bus.
 </Example>

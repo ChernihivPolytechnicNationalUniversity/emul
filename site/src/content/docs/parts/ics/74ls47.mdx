@@ -1,0 +1,92 @@
+---
+title: "74LS47"
+description: "74LS47 BCD to 7-segment decoder in εmul: driving a common-anode display, codes 0 to 15, lamp test, zero blanking, segment resistors and limits."
+part: 74ls47
+verified: 2026-12-25
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="74ls47" />
+
+The 74LS47 takes a decimal digit written in four bits and lights the segments that draw it. It stands between a counter and a seven-segment display, so nobody has to work out with gates which of the seven segments a 5 needs.
+
+## Pinout
+
+<Pinout id="74ls47" notes={{
+  B: "Bit 1 of the code, value 2.",
+  C: "Bit 2 of the code, value 4.",
+  LT: "Lamp test, active low. A low lights all seven segments unless BI/RBO is low. Tie it high when unused.",
+  "BI/RBO": "Input and output in one. Pulled low, it turns all segments off. The chip pulls it low when it blanks a 0.",
+  RBI: "Ripple-blanking input, active low. A low keeps the display dark for the code 0. High or open: 0 is shown.",
+  D: "Bit 3 of the code, value 8.",
+  A: "Bit 0 of the code, value 1.",
+  GND: "Ground.",
+  e: "Segment e, open collector: low while the segment is lit, off otherwise.",
+  d: "Segment d, open collector: low while the segment is lit, off otherwise.",
+  c: "Segment c, open collector: low while the segment is lit, off otherwise.",
+  b: "Segment b, open collector: low while the segment is lit, off otherwise.",
+  a: "Segment a, open collector: low while the segment is lit, off otherwise.",
+  g: "Segment g, open collector: low while the segment is lit, off otherwise.",
+  f: "Segment f, open collector: low while the segment is lit, off otherwise.",
+  VCC: "Supply, 4.75–5.25 V. The absolute maximum is 7 V; above it εmul destroys the chip.",
+}} />
+
+## How it works
+
+The inputs A, B, C and D have the values 1, 2, 4 and 8. This way of writing a decimal digit is called BCD, and a counter such as the [74LS90](part:74ls90) gives it out. For the code 0101 the chip lights a, c, d, f and g, and you see a 5.
+
+Each output is an **open collector**: a transistor that connects the pin to [ground](part:ground) or leaves it alone, but never pulls it high. The display therefore has to be a [common-anode](part:seven-segment-ca) one. Current enters at its common pin from +5 V, passes one [LED](part:led) and one [resistor](part:resistor), and leaves through the output that is low. A [common-cathode](part:seven-segment-cc) display stays dark. Give every segment its own resistor. A single one at the common pin would share its current among the lit segments, and a 1 would shine brighter than an 8.
+
+Codes above 9 are not digits. They light patterns of their own, so a wrong code does not look like a right one:
+
+| Code | D C B A | Segments lit |
+| --- | --- | --- |
+| 10 | 1 0 1 0 | d e g |
+| 11 | 1 0 1 1 | c d g |
+| 12 | 1 1 0 0 | b f g |
+| 13 | 1 1 0 1 | a d f g |
+| 14 | 1 1 1 0 | d e f g |
+| 15 | 1 1 1 1 | none |
+
+Three more pins, all active low, change what you see. LT lights every segment and so tests the display. RBI hides the digit when it is a 0. BI/RBO is an input and an output at once: pull it low and the display goes dark, and when the chip hides a 0 it pulls the pin low itself. Wire it to RBI of the next lower digit and the zeros in front of a number disappear, while those inside it stay. Never tie it straight to +5 V.
+
+## In the simulator
+
+Select the chip while the circuit runs. The panel shows the code and what the display shows, the level at every pin, with Z for an output that is off, the supply and any warning. The inputs behave like those of the [74LS00](part:74ls00), whose page also has the supply limits.
+
+- **Outputs.** Each is rated for 24 mA, and the panel warns above that. Without a resistor a segment takes 130 mA and burns out. An output that is off stands up to 15 V, so the display can have a higher supply than the chip.
+- **BI/RBO.** As an output it is rated to sink 3.2 mA. A pull-down resistor on it may have 667 Ω at most, on the other inputs 2 kΩ.
+- **Open inputs.** They read high, so with A to D open the code is 15 and the display is dark. Only RBI and BI/RBO may stay open without a warning.
+- **Digits 6 and 9.** They have no bar at the top and at the bottom, as on the real chip.
+
+### Model and datasheet
+
+| Quantity | εmul | TI SN74LS47 |
+| --- | --- | --- |
+| Segment output at 12 mA | 0.18 V | typ 0.25 V, max 0.4 V |
+| Segment output at 24 mA | 0.36 V | typ 0.35 V, max 0.5 V |
+| Input to segment | 100 ns | max 100 ns |
+| Supply current | 7.1 mA | typ 7 mA, max 13 mA |
+
+The datasheet gives only a maximum for the delay, so εmul uses that, and a real chip is usually faster. Rise and fall times, the effect of the load on the delay, and temperature are not modelled.
+
+## Examples
+
+<Example id="74ls47-codes" title="All sixteen codes on one display">
+Six [logic states](part:logic-state) drive the inputs. In the picture the code is 0101 and the display reads 5. Click A to D through the other codes. Up to 9 you get digits, then the patterns from the table above. Click LT to 0 and all seven segments light, whatever the code. Set LT back to 1, the code to 0000 and RBI to 0: the display goes dark, but every other code still shows.
+
+The resistors are chosen for about 6 mA, with 1.9 V for a segment and 0.25 V for the output:
+
+$$R = \frac{V_{CC} - V_F - V_{OL}}{I} = \frac{5\ \mathrm{V} - 1.9\ \mathrm{V} - 0.25\ \mathrm{V}}{6\ \mathrm{mA}} = 475\ \mathrm{\Omega}$$
+
+The nearest standard value is 470 Ω, and in εmul 6.5 mA flow.
+</Example>
+
+<Example id="74ls47-leading-zero" title="Show 7, not 07">
+U1 drives the tens and U2 the units. The number in the picture is 07, but only the 7 is lit. RBI of U1 is tied to ground, so U1 hides its 0. It also pulls BI/RBO low, and that pin goes to RBI of U2. U2 would now hide a 0 as well, but its code is 7.
+
+Click A1 to 1 and set A0, B0 and C0 to 0. The display reads 10, with its zero, because U1 no longer hides anything. Click A1 back to 0 and both digits go dark, since the number is 00. To keep a single 0 visible, wire RBI of U2 to +5 V instead of to U1.
+</Example>

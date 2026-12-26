@@ -1,0 +1,83 @@
+---
+title: "MQ-5 gas sensor"
+description: "The MQ-5 gas sensor in εmul: propane and methane on one tin-oxide element, a 26 Ω heater that takes 192 mA, and a reading in ppm on an LCD."
+part: mq-5
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-5" />
+
+The MQ-5 is a sensor for the two gases people cook and heat with: LPG, whose main part in the datasheet is propane, and methane, the main part of natural gas. It is a bare element in a metal case with a steel mesh: a tin dioxide layer whose resistance falls in gas, and a heater under it. It is close to the [MQ-2 gas sensor](part:mq-2), but its datasheet has no line for smoke, and its heater takes more current. The lessons follow one sensor in one gas, 2000 ppm of propane, the concentration at which the maker tests it.
+
+## Pinout
+
+<Pinout id="mq-5" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### What is measured
+
+Between electrode A and electrode B is the sensing resistance $R_S$. A load [resistor](part:resistor) $R_L$ from A to [ground](part:ground) turns it into a voltage:
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+Gas lowers $R_S$, so the output rises with the concentration. The datasheet states what to expect: on 5 V, with 2000 ppm of propane, the output is between 2.5 and 4.0 V. It also asks that the resistance in this gas be at least five times lower than in air.
+
+### The heater is the main load
+
+The heater, H1 to H2, has 26 Ω at room temperature, less than the 29 Ω of the MQ-2. On 5 V it takes
+
+$$
+I_H = \frac{5\ \text{V}}{26\ \Omega} \approx 192\ \text{mA}
+$$
+
+That is 0.96 W all the time, right at the 950 mW printed in the datasheet. The measuring circuit takes less than 1 mA. When you plan the power supply of an MQ-5, count the heater and forget the rest.
+
+### Two gases, two lines
+
+| Concentration | Propane | Methane |
+| --- | --- | --- |
+| 300 ppm | 0.225 | 0.31 |
+| 1000 ppm | 0.105 | 0.165 |
+| 5000 ppm | 0.031 | 0.063 |
+| 10 000 ppm | 0.018 | 0.043 |
+
+The numbers are $R_S/R_0$, the resistance in gas over the resistance in clean air, as εmul reads them from the chart. Propane is always lower, so it gives the stronger signal, but methane is not far behind. Between two points the chart is a straight line on logarithmic axes. A program can go along that line backwards, from the ratio to the concentration, if it knows which gas is there.
+
+## In the simulator
+
+- **Choosing the gas.** The inspector offers propane, methane and alcohol, from 0 to 10 000 ppm. The datasheet text also names butane, but its chart has no line for it, so εmul does not offer it.
+- **The heater is a real load.** It draws its 192 mA from your supply. A weak source sags, and the element then gets less heat.
+- **Clean air is 32.4 kΩ,** a typical value calculated from the datasheet's output curve on 4.7 kΩ. A real MQ-5 may be far from it.
+- **Time.** Gas arrives with a time constant of 1 s and leaves with 2.5 s. Warming up has a time constant of 5 s, and the element is *Ready* at 60 % of the rated power; until then its resistance is up to 100 times too high. The warm-up figures are estimates.
+- **Limits.** From 5.5 V the heater is shown as *Too hot*, and at about 6.1 V it burns out: 1.5 times the largest consumption, a factor chosen for the model. The loop voltage is 24 V at most.
+- **Not modelled.** Humidity, air temperature, gas mixtures, ageing, and the 48 hours of preheating in the datasheet.
+
+One typical chart is not a calibration. Take the ppm on this page as an exercise, not as a measurement to trust with gas in a house.
+
+## Examples
+
+<Example id="mq-5-first-reading" title="The first bench: 2000 ppm of propane">
+The [DC source](part:dc-source) gives 5 V to the heater (H2, with H1 at ground) and to the sensing element (B1). The output is taken from A1, on the 4.7 kΩ load R1, and a [voltmeter](part:voltmeter) reads it. The sensor is set to 2000 ppm of propane, the test gas of the datasheet. The meter shows about 3.50 V, inside the 2.5 to 4.0 V that the datasheet promises for this test. The element has about 2.0 kΩ here, less than half of the load, so the load gets the larger part of the 5 V. Set the slider to 0: in clean air the element has 32.4 kΩ and the output drops to 0.63 V.
+</Example>
+
+<Example id="mq-5-heater-current" title="One change: an ammeter in the heater line">
+The same circuit with the same gas, and one new part: an [ammeter](part:ammeter) in the wire to H2, so all the heater current passes through it. It shows about 192 mA. The voltmeter still reads about 3.50 V, because the meter in the heater line does not touch the measuring circuit. Compare the two currents: through the load flow only 3.50 V divided by 4.7 kΩ, about 0.7 mA. The heater takes more than 250 times as much. An output pin of a microcontroller cannot feed it, and a small [battery](part:battery) will not last long. Change the concentration and watch both meters: the voltage follows the gas, the heater current does not move.
+</Example>
+
+<Example id="mq-5-nano-propane-ppm" title="The answer in ppm on a screen">
+The divider of the first lesson is now read by an [Arduino Nano](part:arduino-nano), and its program does the last step, from resistance to concentration. It finds $R_S$ from the ADC value on pin A0, divides by the 32.4 kΩ of clean air, and goes along the propane line of the chart backwards. The [LCD 1602](part:lcd-1602-i2c) shows Rs 2.01k, which is 2.01 kΩ, and under it C3H8 2008 ppm; C₃H₈ is propane. The sensor is set to 2000 ppm, as before. A small difference is normal: one step of the ADC is already about 12 ppm here. Now change only the *Gas* to methane and leave 2000 ppm. The program still believes in propane, and its number becomes wrong, about 940 ppm. A gas sensor of this kind gives the right number only for the gas it was told about. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

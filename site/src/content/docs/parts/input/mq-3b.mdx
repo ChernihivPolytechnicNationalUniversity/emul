@@ -1,0 +1,75 @@
+---
+title: "MQ-3B gas sensor"
+description: "MQ-3B in εmul: an alcohol sensor in a low case, how the load resistor sets the scale, and how to recognise a heater without power."
+part: mq-3b
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-3b" />
+
+The MQ-3B is an alcohol vapour sensor for 25 to 500 ppm, in a low plastic case 17 mm wide. Its datasheet has the same electrical values and the same chart as that of the [MQ-3](part:mq-3), and adds that the air must hold at least 18 % oxygen. The two sensors behave alike in εmul, so this page looks at two other questions: which load resistor to choose, and what you see when the heater has no power.
+
+## Pinout
+
+<Pinout id="mq-3b" notes={{
+  A1: "One end of the sensing element. To the loop supply, 24 V at most.",
+  H1: "Heater, one end. Needs 5 V all the time; without it the sensor is blind.",
+  A2: "The same point as A1.",
+  B2: "The same point as B1.",
+  H2: "Heater, the other end. To ground.",
+  B1: "Output. The load resistor from here to ground sets the scale.",
+}} />
+
+## How it works
+
+### Heat first
+
+Tin dioxide reacts with alcohol only when it is hot. The heater, 29 Ω on 5 V, takes 172 mA, far more than the measuring circuit. The heater and the element are separate. If the heater wire breaks, the element is still connected and the circuit still gives a voltage, but this voltage says nothing about the gas.
+
+### Choosing the load
+
+The element $R_S$ and the load [resistor](part:resistor) $R_L$ divide the loop voltage:
+
+$$
+V_{RL} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+The output changes fastest when $R_S$ is close to $R_L$. A large load suits weak concentrations. A small load leaves room at the top of the range, but clean air then gives very little voltage.
+
+| Alcohol | Rs | On 4.7 kΩ | On 1 kΩ |
+| --- | --- | --- | --- |
+| clean air | 34.2 kΩ | 0.60 V | 0.14 V |
+| 50 ppm | 5.64 kΩ | 2.27 V | 0.75 V |
+| 200 ppm | 1.57 kΩ | 3.75 V | 1.94 V |
+| 500 ppm | 770 Ω | 4.30 V | 2.83 V |
+
+From 200 to 500 ppm the first column of volts moves by 0.55 V and the second by 0.88 V. From clean air to 50 ppm it is the other way round.
+
+## In the simulator
+
+- **Settings.** *Gas* (alcohol, carbon monoxide, hydrogen) and *Concentration*, 0 to 500 ppm.
+- **State.** The inspector says *Cold*, *Warming up*, *Ready* or *Too hot*, and gives the heater voltage and the resistance. The element counts as ready when it has 60 % of its rated heating power, which takes about 5 s at 5 V.
+- **Cold element.** εmul gives a fully cold element 100 times the resistance it would have when warm. The datasheet has no such figure; this is an estimate.
+- **Time.** Warm-up time constant 5 s (an estimate), response 1 s up and 2.5 s down.
+- **Damage.** The heater burns out at 1.35 W, about 6.3 V; the element breaks above 24 V.
+- **Not modelled.** Oxygen content, temperature, humidity, mixtures, ageing and the 48 hours of preheating. The clean-air value of 34.2 kΩ is typical, and real sensors differ.
+
+The sensor shows a rough concentration in the air. Do not use it to decide whether somebody may drive.
+
+## Examples
+
+<Example id="mq-3b-first-reading" title="The first reading: 200 ppm of alcohol">
+G1, a [DC source](part:dc-source) of 5 V, feeds the heater at H1 and the element at A1. The load R1 is 4.7 kΩ, the value of the datasheet's test. With 200 ppm of alcohol the [voltmeter](part:voltmeter) shows 3.746 V. Check it against the table. Now set 500 ppm, the top of the range: 4.30 V. The gas has grown two and a half times, the voltage by only 15 %. The output comes close to the supply and has little room left. Keep this in mind for the next lesson, where one part changes.
+</Example>
+
+<Example id="mq-3b-load" title="The same gas on a 1 kΩ load">
+The gas is still 200 ppm and the element still has 1.57 kΩ, but R1 is now 1 kΩ instead of 4.7 kΩ. The meter shows 1.943 V instead of 3.746 V. The sensor has not changed; you have changed the scale. This is why a voltage without the load resistor means nothing, and why a program for one board gives wrong ppm on another. Set 500 ppm again: 2.83 V, a clear step up from 1.94 V. Then try clean air, 0.14 V, and 25 ppm. Weak concentrations are now squeezed into the bottom of the scale. The load is a choice between the two ends of the range.
+</Example>
+
+<Example id="mq-3b-cold-heater" title="A typical mistake: the heater has no power">
+The load is 4.7 kΩ again, and an [Arduino Nano](part:arduino-nano) shows the voltage at A0 on an [LCD](part:lcd-1602-i2c). But H1 has been left without a wire. The gas is 200 ppm, as in the first lesson, and the screen should say about 3.75 V. It shows about 0.15 V. A careless program would report clean air while the room is full of vapour. The number itself gives the mistake away: clean air with a hot sensor is 0.60 V, and nothing in the air can bring the output below that. So a reading far below clean air means a cold sensor, a broken wire or no supply. Connect H1 to 5 V, and in some seconds the reading climbs to its true value.
+</Example>

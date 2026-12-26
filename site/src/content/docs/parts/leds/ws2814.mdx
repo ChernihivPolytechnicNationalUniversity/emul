@@ -2,7 +2,7 @@
 title: "WS2814"
 description: "Use an Arduino Nano to drive external LEDs in εmul. Decode the WS2814A's WRGB bytes, measure the white channel's contribution and check timing for the WS2814F."
 part: ws2814
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -36,7 +36,7 @@ Allow at least 1.25 µs per bit. Start a zero with 220–380 ns high or a one wi
 
 ## In the simulator
 
-Choose the version under *Properties → Part*. Both examples use the default WS2814A. Under *LEDs → Input*, compare the measured high on DIN with $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$. At 5 V the threshold is 3.5 V. In the first circuit *Supply* reads 4.56 V, so the threshold is 3.19 V. D7 clears it at about 4.6 V.
+Choose the version under *Properties → Part*. Both examples use the default WS2814A. Under *LEDs → Input*, compare the measured high on DIN with $V_{\mathrm{IH}} = 0.7 V_{\mathrm{DD}}$. At 5 V the threshold is 3.5 V. In the first circuit *Supply* reads 4.57 V, so the threshold is 3.20 V. D7 clears it at about 4.6 V.
 
 *Supply* shows the driver's own 600 µA. Select an LED to see its current. At full duty εmul uses 15.5 mA, the typical value in both datasheets. A level of `80` in hexadecimal gives 128 of 255, about half duty. Sending just three bytes leaves the previous word in place.
 
@@ -52,7 +52,7 @@ Choose the version under *Properties → Part*. Both examples use the default WS
 <Example id="ws2814-red" title="Which byte lights the red LED?">
 Connect D7 on the [Arduino Nano](part:arduino-nano) through R2 to DIN and join the two GND pins. D7 sends `00 ff 00 00` four times, then stays low. Each bit takes 1.25 µs, with 312.5 ns high for a zero or 625 ns for a one. Select U2. *Frames* shows `4 · last 32 bits`. The second byte holds red at full brightness even after the pulses stop.
 
-Follow the wire from 5V to the dot above R1. One branch feeds VDD through R1. The other goes through [ammeter](part:ammeter) PA1 and LED1 to OUTR. PA1 reads 15.500 mA. The red LED draws all of that current while the driver's *Supply* reads about 4.56 V and 600 µA.
+Follow the wire from 5V round the board to the dot on the right of PA1. One branch goes up and feeds VDD through R1. The other goes through [ammeter](part:ammeter) PA1 and LED1 to OUTR. PA1 reads 15.500 mA. The red LED draws all of that current while the driver's *Supply* reads about 4.57 V and 600 µA.
 </Example>
 
 <Example id="ws2814-white" title="How much current does white add?">

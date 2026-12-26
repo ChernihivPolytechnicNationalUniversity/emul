@@ -6,7 +6,8 @@ import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { pinsOf } from "@/schematic/pin-index"
 import { variantSwapped, wiredPins, wiresOn } from "@/schematic/rubber-band"
-import type { Schematic } from "@/schematic/types"
+import { partKey, pinKey, type Schematic } from "@/schematic/types"
+import { SimLoop } from "@/sim/loop"
 
 describe("every family shows all its variants", () => {
   it("offers every variant of the family from each of its parts, in the family's order", () => {
@@ -84,5 +85,44 @@ describe("swapping a placed part for a variant", () => {
     const untouched = doc.wires.filter((s) => !cut.has(s.id)).map((s) => `${s.a.x},${s.a.y}-${s.b.x},${s.b.y}`)
     const kept = new Set(after.wires.map((s) => `${s.a.x},${s.a.y}-${s.b.x},${s.b.y}`))
     for (const w of untouched) expect.soft(kept.has(w), w).toBe(true)
+  })
+})
+
+describe("swapping a variant while the bench runs", () => {
+  const quadGates = FAMILIES.find((f) => f.id === "74ls-quad-gate")!.variants.map(([id]) => id)
+
+  it.each(["fixed", "adaptive"] as const)("a quad gate becomes the chip it is drawn as (%s timing)", (mode) => {
+    const { doc, place, wire } = builder(GRID)
+    const chip = place("74ls00", 40, 20)
+    const at = (id: string) => getDef("74ls00")!.pins.find((p) => p.id === id)!
+    wire(place("supply", 40 + at("VCC").x - 1, 20 + at("VCC").y - 2, { value: "5 V", voltage: "5 V" }), "V", chip, "VCC")
+    place("ground", 40 + at("GND").x - 1, 20 + at("GND").y)
+    const load = place("resistor", 56, 20 + at("1Y").y - 1, { value: "10 kΩ" })
+    wire(chip, "1Y", load, "1")
+    wire(load, "2", place("ground", 64, 20 + at("1Y").y + 4), "GND")
+    const inputs = ["1A", "1B"].map((pin, k) => {
+      const source = place("logic-state", 26 - 6 * k, 20 + at(pin).y - 1, { vdd: "5 V" })
+      wire(source, "OUT", chip, pin)
+      return partKey(source.id, "S")
+    })
+    const loop = new SimLoop()
+    loop.setTiming({ mode, precision: 1 })
+    let clock = 0
+    const outputFor = (a: boolean, b: boolean) => {
+      loop.setParts({ ...doc.parts, [inputs[0]]: { on: a }, [inputs[1]]: { on: b } })
+      for (let k = 0; k < 5; k++) loop.advance((clock += 1))
+      return loop.snapshot()!.pinVoltage[pinKey(chip.id, "1Y")] > 2
+    }
+    loop.setDoc(doc)
+    loop.setRunning(true)
+    loop.advance(0)
+    const truth = () => [outputFor(false, false), outputFor(false, true), outputFor(true, false), outputFor(true, true)].map(Number).join("")
+    const seen = Object.fromEntries(
+      [...quadGates, "74ls00"].map((id) => {
+        loop.setDoc(variantSwapped(doc, undefined, chip.id, id, {}, false))
+        return [id, truth()]
+      }),
+    )
+    expect(seen).toEqual({ "74ls00": "1110", "74ls08": "0001", "74ls32": "0111", "74ls86": "0110" })
   })
 })

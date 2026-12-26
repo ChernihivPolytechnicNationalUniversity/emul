@@ -2,7 +2,7 @@
 title: "Serial terminal"
 description: "Connect two UART terminals in εmul, exchange a message and a reply, fix a parity error and read the bytes of a UTF-8 character."
 part: serial-terminal
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -68,11 +68,11 @@ Click TERM2’s COM label. When you see `Ready?`, type `OK` and press **Enter**.
 <Example id="serial-terminal-parity" title="Find and fix a parity error">
 Keep the same wires, baud rate and *No line ending*. Select TERM1 and click the eraser (*Clear*) to reset its log and counters. In the frame menu beside the baud rate, choose **8E1**. Select TERM2, clear its log and choose **8O1** (the letter O).
 
-Send a single uppercase `A` from TERM1. Look at TERM2 in *Text* view. The upper panel shows `parity error` in red and **RX 0 B**. Why did the receiver reject the byte?
+Send a single uppercase `A` from TERM1. Look at TERM2 in *Text* view. The log shows `parity error` in red and the counter stays at **RX 0 B**. Why did the receiver reject the byte?
 
 The byte for `A` is `41` in hexadecimal. Count the ones in the data bits in the frame table above. There are already two. TERM1 sends a zero to keep the count even. TERM2 expects a one to make it odd.
 
-Change TERM2 to **8E1** and send `A` again from TERM1. The lower panel shows TERM2 after the change. The old error stays in the log, but the new `A` below it and **RX 1 B** confirm that the second frame passed.
+Change TERM2 to **8E1** and send `A` again from TERM1. The picture shows TERM2 after this second try. The old error stays in the log, but the new `A` below it and **RX 1 B** confirm that the second frame passed.
 </Example>
 
 <Example id="serial-terminal-utf8" title="Why do two characters take three bytes?">

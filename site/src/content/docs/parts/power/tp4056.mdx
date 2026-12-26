@@ -2,7 +2,7 @@
 title: "TP4056"
 description: "Follow a TP4056 charge cycle in εmul. Measure cell current, see it taper near 4.2 V and read the CHRG and STDBY indicators."
 part: tp4056
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -68,7 +68,7 @@ Set the [DC source](part:dc-source) G1 to 5 V and leave its internal resistance
 </Example>
 
 <Example id="tp4056-taper" title="Watch the current fall near 4.2 V">
-Restore R1 to 2.4 kΩ, keep BT1 at 2 Ah and set *Charge* to 99%. Connect the positive lead of [voltmeter](part:voltmeter) PV1 to BAT on the charger side of PA1 and the negative lead to GND. U1 now shows *constant voltage*. PV1 holds near **4.2 V** (4.198 V here) while PA1 falls from about **177 mA** at one second to **152 mA** at five seconds and **140 mA** at ten seconds. U1 still shows 500 mA under *Set current*. Holding BAT near the voltage limit requires less current as the cell fills.
+Restore R1 to 2.4 kΩ, keep BT1 at 2 Ah and set *Charge* to 99%. Connect the positive lead of [voltmeter](part:voltmeter) PV1 to BAT on the charger side of PA1 and the negative lead to GND. U1 now shows *constant voltage*. PV1 holds near **4.2 V** (4.199 V in the picture) while PA1 falls from about **177 mA** at one second to **152 mA** at five seconds and **140 mA** at ten seconds. U1 still shows 500 mA under *Set current*. Holding BAT near the voltage limit requires less current as the cell fills.
 </Example>
 
 <Example id="tp4056-status" title="From CHRG to STDBY">

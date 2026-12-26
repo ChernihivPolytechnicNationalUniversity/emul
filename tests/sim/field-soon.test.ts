@@ -1,27 +1,17 @@
-import * as React from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { soonImage, textBoost } from "@/components/field/body-paint"
-import { SoonShape } from "@/components/field/ComponentView"
+import { paintShape } from "@/components/field/body-paint"
 import type { FieldPalette } from "@/components/field/field-palette"
-import { sheetTexts, TextRaster } from "@/components/field/symbol-raster"
-import { UPRIGHT } from "@/schematic/geometry"
-import { printedGrowth } from "@/schematic/printed-text"
-import { getDef } from "@/schematic/registry"
+import { allDefs } from "@/schematic/registry"
 import type { BodyShape } from "@/schematic/types"
 
 const GRID = 24
 const HAIRLINE_PX = 1
-const SYMBOL_STROKE_PX = 2
-const PIN_LABEL_CELLS = 0.3
-const TEXT_SIZES = [0.5, 0.75, 1, 1.5, 2]
 
 type Soon = Extract<BodyShape, { type: "soon" }>
 type Drawn = { text: string; font: string }
 type Recording = { strokes: number[]; drawn: Drawn[] }
 
-const board = getDef("open746i-c")!
-const soons = board.body.filter((s): s is Soon => s.type === "soon")
+const reserved = allDefs().flatMap((def) => def.body.filter((s): s is Soon => s.type === "soon").map((s) => [def.id, s.label, s] as const))
 
 function recordingContext(recording: Recording): CanvasRenderingContext2D {
   const state: Record<string | symbol, unknown> = { font: "", lineWidth: 1 }
@@ -80,44 +70,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const fontPx = (font: string) => Number(/^([\d.]+)px/.exec(font)?.[1])
-
-describe("a soon image strokes its outlines one canvas pixel wide, as the field does (review: 0.071 px)", () => {
-  it.each(soons.map((s) => [s.label, s] as const))("%s", (_, soon) => {
-    expect(soonImage(soon, palette(`hairline-${soon.label}`)), "drawn").not.toBeNull()
-    const sharp = canvases[0]
+describe("the crowd's picture of a reserved area strokes its outlines one canvas pixel wide, as the field does (review: 0.071 px)", () => {
+  it.each(reserved)("%s %s", (id, label, soon) => {
+    const field: Recording = { strokes: [], drawn: [] }
+    paintShape(recordingContext(field), soon, GRID, 1, palette(`hairline-${id}-${label}`))
+    const [sharp] = canvases
     expect(sharp.strokes.length, "strokes something").toBeGreaterThan(0)
-    for (const width of sharp.strokes) expect([HAIRLINE_PX, SYMBOL_STROKE_PX]).toContain(width)
-    expect(sharp.strokes).toContain(HAIRLINE_PX)
-  })
-})
-
-describe("the soon badge's word is one size in the DOM and on the text sheet, at every text size (review: it jumped at 75 %)", () => {
-  const soon = soons[0]
-  const domPx = (boost: number) => {
-    const html = renderToStaticMarkup(React.createElement(SoonShape, { shape: soon, g: (v: number) => v * GRID, labels: true, boost, sheeted: false, orientation: UPRIGHT }))
-    const word = /<text[^>]*font-size="([\d.]+)"[^>]*>soon<\/text>/.exec(html)
-    expect(word, "the DOM draws the word").not.toBeNull()
-    return Number(word![1])
-  }
-  const sheetPx = (boost: number) => {
-    const raster = new TextRaster()
-    raster.setPalette(palette(`sheet-${boost}`))
-    canvases = []
-    expect(raster.get(board, UPRIGHT, GRID, 1, { boost, pinSize: PIN_LABEL_CELLS }), "the sheet is drawn").not.toBeNull()
-    const words = canvases.flatMap((c) => c.drawn).filter((d) => d.text === "soon")
-    expect(words).toHaveLength(soons.length)
-    return fontPx(words[0].font)
-  }
-
-  it.each(TEXT_SIZES)("at %s × text size", (boost) => {
-    expect(domPx(boost)).toBeCloseTo(sheetPx(boost), 6)
-  })
-
-  it("and that size follows the text size down, never past the badge's own size", () => {
-    const word = sheetTexts(board).find((t) => t.text === "soon")!
-    for (const boost of TEXT_SIZES) expect(domPx(boost)).toBeCloseTo((word.size ?? 0.4) * textBoost(word, boost, printedGrowth(board).get(word)) * GRID, 6)
-    expect(domPx(0.75)).toBeLessThan(domPx(1))
-    expect(domPx(2)).toBe(domPx(1))
+    expect(new Set(sharp.strokes)).toEqual(new Set([HAIRLINE_PX]))
+    expect(field, "no badge and no word: the board's own drawing carries them").toEqual({ strokes: [], drawn: [] })
   })
 })

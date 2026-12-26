@@ -1,0 +1,16 @@
+{
+  "UART": "PinHeader",
+  "USB": "UsbConnector",
+  "U1": "IcPackage",
+  "TXL": "SmdLed",
+  "R1": "ChipResistor",
+  "R2": "ChipResistor",
+  "RXL": "SmdLed",
+  "R3": "ChipResistor",
+  "R4": "ChipResistor",
+  "PWR": "SmdLed",
+  "C1": "ChipCapacitor",
+  "R5": "ChipResistor",
+  "C2": "ChipCapacitor",
+  "C3": "ChipCapacitor"
+}

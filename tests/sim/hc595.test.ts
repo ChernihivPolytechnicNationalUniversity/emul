@@ -6,6 +6,7 @@ import { ShiftRegister595, type ShiftRegisterPart, type ShiftRegisterSnapshot } 
 import { migrated } from "@/schematic/migrate"
 import { getDef } from "@/schematic/registry"
 import { SimLoop, type Snapshot } from "@/sim/loop"
+import { PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { exampleBase64 as fw } from "../lib/firmware"
 import { nucleoShiftRegister } from "@/schematic/timers"
 
@@ -200,6 +201,53 @@ describe("74HC595 timing checks (TI SCLS041J at 25 °C, 4.5 V)", () => {
     expect.soft(warnings(k)).toMatch(/too soon after \/SRCLR/)
   })
 
+  it.each([20, 50, 500, 1000])("takes each clock edge once when its pins are read every %i µs, just before the level that crossed is handed over", (us) => {
+    const k = chip("74HCT595", 5)
+    const pins: Record<string, number> = { SER: 5, SRCLK: 0, RCLK: 0, SRCLR: 5, OE: 0 }
+    const read = (pin: string) => pins[pin] ?? 0
+    k.c.input("SER", true, k.at())
+    const from = 1e-3
+    for (let n = 0; n < 16; n++) {
+      const start = from + n * us * 1e-6
+      const high = n % 2 === 0
+      pins.SRCLK = high ? 5 : 0
+      k.c.senseSupply(5, read, start + us * 1e-6)
+      k.c.input("SRCLK", high, start)
+      expect.soft(k.snap().shift & ((1 << ((n >> 1) + 1)) - 1), `ones shifted in after edge ${n}`).toBe((1 << ((n >> 1) + 1)) - 1)
+    }
+    expect.soft(warnings(k)).toBe("")
+  })
+
+  it("takes the level at the pin when it stands against the one handed over, however far apart the reads", () => {
+    for (const us of [20, 500]) {
+      const k = chip("74HCT595", 5)
+      const read = (pin: string) => (pin === "SRCLR" ? 5 : pin === "SER" ? 5 : 0)
+      k.c.senseSupply(5, read, 1e-3)
+      expect.soft(warnings(k), `one read, ${us} µs apart`).toBe("")
+      k.c.senseSupply(5, read, 1e-3 + us * 1e-6)
+      expect.soft(warnings(k), `two reads, ${us} µs apart`).toMatch(/SER is driven low but sits at 5\.00 V, which this chip reads as high/)
+    }
+  })
+
+  it("times an edge through the undefined band by the clock, not by how often it is read on the way", () => {
+    const k = chip("74HCT595", 5)
+    let clk = 0
+    const read = (pin: string) => (pin === "SRCLK" ? clk : pin === "SRCLR" ? 5 : 0)
+    const from = 1e-3
+    for (let n = 0; n <= 100; n++) {
+      clk = 0.8 + (1.2 * n) / 100
+      k.c.senseSupply(5, read, from + n * 1e-9)
+    }
+    expect.soft(warnings(k), "100 ns through the band, read every nanosecond").toBe("")
+    clk = 1.4
+    k.c.senseSupply(5, read, from + 1e-6)
+    k.c.senseSupply(5, read, from + 21e-6)
+    expect.soft(warnings(k), "21 µs in the band").toMatch(/SRCLK spends more than one solver step between VIL and VIH/)
+    expect.soft(warnings(k), "not yet for good").not.toMatch(/the level is undefined/)
+    k.c.senseSupply(5, read, from + 1.1e-3)
+    expect.soft(warnings(k), "1.1 ms in the band").toMatch(/SRCLK at 1\.40 V sits between VIL/)
+  })
+
   it("is slower at 2 V: 50 ns from RCLK to the outputs", () => {
     const k = chip("74HC595", 2)
     k.shiftIn([1])
@@ -211,8 +259,9 @@ describe("74HC595 timing checks (TI SCLS041J at 25 °C, 4.5 V)", () => {
 })
 
 type Run = { loop: SimLoop; run: (seconds: number, each?: (s: Snapshot) => void) => Snapshot }
-function start(doc: Schematic): Run {
+function start(doc: Schematic, timing?: TimingSettings): Run {
   const loop = new SimLoop()
+  if (timing) loop.setTiming(timing)
   loop.setDoc(doc)
   loop.setParts(doc.parts)
   loop.setRunning(true)
@@ -406,6 +455,48 @@ describe("74HC595 outputs and inputs on the bench", () => {
     for (const [first, second] of seen.slice(15)) if (first !== 0xff) expect.soft(second, `second chip while the first holds ${first.toString(2)}`).toBe(0)
     expect.soft(seen.some(([first, second]) => first === 0xff && ones(second) > 0 && second !== 0xff), "the second chip filling").toBe(true)
     expect.soft([shiftSnap(last, b.u).shift, shiftSnap(last, u2).shift], "both full").toEqual([0xff, 0xff])
+  })
+})
+
+const TIMINGS: { name: string; timing: TimingSettings }[] = [
+  { name: "fixed", timing: { mode: "fixed", precision: 1 } },
+  ...PRECISIONS.slice(0, 3).map((p, precision) => ({ name: `adaptive ${p.id}`, timing: { mode: "adaptive" as const, precision } })),
+]
+
+describe.each(TIMINGS)("74HC595 on a clock from a source in $name timing", ({ timing }) => {
+  it("counts a 10 kHz clock without fault: 500 edges in 50 ms, nothing to warn of", () => {
+    const b = filled(5, "VCC", "74HCT595")
+    const clock = b.doc.objects.find((o) => o.def === "pulse-source")!
+    clock.props = { ...clock.props, freq: "10 kHz" }
+    const t = start(b.doc, timing)
+    const part = (t.loop as unknown as { digitalParts: Map<string, ShiftRegister595> }).digitalParts.get(b.u.id)!
+    const rises: number[] = []
+    const input = part.input.bind(part)
+    part.input = (pin, level, time) => {
+      if (pin === "SRCLK" && level) rises.push(time)
+      input(pin, level, time)
+    }
+    const s = t.run(0.05)
+    expect.soft(shiftSnap(s, b.u).warnings).toEqual([])
+    expect.soft(rises.length, "clock edges").toBeNear(500, 1)
+    const settled = rises.slice(2)
+    const off = settled.slice(1).map((at, k) => Math.abs(at - settled[k] - 100e-6))
+    expect.soft(Math.max(...off) * 1e6, "the period, as the chip hears it (µs off)").toBeLessThan(timing.mode === "fixed" ? 20.1 : 0.1)
+  })
+
+  it("does not call an edge slow that crosses the undefined band in 75 ns", () => {
+    const b = bench(5, "74HCT595")
+    b.wire(b.u, "SER", b.gnd, "GND")
+    b.wire(b.u, "SRCLR", b.u, "VCC")
+    b.wire(b.u, "OE", b.gnd, "GND")
+    const p = b.place("pulse-source", 60, 30, { high: "5 V", low: "0 V", freq: "1 kHz", rint: "10 Ω" })
+    b.wire(p, "-", b.gnd, "GND")
+    b.resistor("1 kΩ", [p, "+"], [b.u, "SRCLK"])
+    const c = b.place("capacitor", 50, 30, { value: "220 pF" })
+    b.wire(c, "1", b.u, "SRCLK")
+    b.wire(c, "2", b.gnd, "GND")
+    b.wire(b.u, "RCLK", b.u, "SRCLK")
+    expect.soft(shiftSnap(start(b.doc, timing).run(0.03), b.u).warnings).toEqual([])
   })
 })
 

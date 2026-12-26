@@ -35,10 +35,10 @@ describe("STM32F4-Discovery pins (UM1472 Table 7)", () => {
     expect(wired.has("PH0") || wired.has("PH1")).toBe(false)
   })
 
-  it("puts the headers 53.34 mm apart and pins on 2.54 mm", () => {
+  it("puts the pins on 2.54 mm and the headers four cells further apart than the real 53.34 mm to fit the names", () => {
     const p1 = stm32f4Discovery.pins.find((p) => p.id === "P1-1")!
     const p2 = stm32f4Discovery.pins.find((p) => p.id === "P2-2")!
-    expect(p2.x - p1.x).toBe(21)
+    expect(p2.x - p1.x).toBe(21 + 4)
     expect(stm32f4Discovery.pins.find((p) => p.id === "P1-49")!.y - p1.y).toBe(24)
   })
 

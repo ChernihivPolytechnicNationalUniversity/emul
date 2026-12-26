@@ -1,0 +1,4 @@
+[build]
+target = "thumbv7em-none-eabihf"
+target-dir = "build"
+rustflags = ["-C", "link-arg=-Tlink.x"]

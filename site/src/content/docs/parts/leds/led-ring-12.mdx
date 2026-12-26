@@ -2,7 +2,7 @@
 title: "LED ring ×12"
 description: "Find pixel 0 on a 12-pixel LED ring in εmul. Follow the data clockwise and use two colours to show hours and minutes on a dial."
 part: led-ring-12
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -11,7 +11,7 @@ import Example from "~/components/Example.astro"
 
 <PartSpecs id="led-ring-12" />
 
-Each of the twelve addressable [LEDs](part:led) sits where an hour mark would go on a clock face. One wire carries all twelve colours. How does the ring know which colour goes at the top?
+Twelve addressable [LEDs](part:led) sit in a circle, as many as there are hours on a clock face. One wire carries all twelve colours. How does the ring know which colour goes where?
 
 ## Pinout
 
@@ -30,20 +30,26 @@ A colour takes three bytes, in **green, red, blue** order. The width of each hig
 
 ## In the simulator
 
-With the ring in its original orientation, εmul puts **pixel 0 at twelve o’clock**. The indices increase clockwise, one step every 30°. Select the ring and open *LEDs* to compare the twelve rows with the colours on the dial. Each row shows the three brightness levels in hexadecimal, from `00` for off to `ff` for full brightness.
+With the ring as drawn, **pixel 0 sits just above DIN**, on the left. The indices increase clockwise, one step every 30°. No pixel stands exactly at the top. The 5V pin is there, between pixels 2 and 3. [Adafruit’s board files](https://github.com/adafruit/Adafruit-NeoPixel-Ring) for the #1643 ring run clockwise too, seen from the LED side. The pads sit in other places on the real board, so light pixel 0 alone to find it. Select the ring and open *LEDs* to compare the twelve rows with the colours on the dial. Each row shows the three brightness levels in hexadecimal, from `00` for off to `ff` for full brightness.
 
-Under *Properties*, set *Part* to **WS2812B-V5** for both examples. The [WeAct Black Pill F411](part:weact-blackpill-f411) drives DIN to 3.3 V, above the V5 model’s 2.7 V high threshold. The default WS2812B (2013) needs $0.7 V_{DD}$, or 3.5 V at a 5 V supply. Check both levels under *Input*.
+Under *Properties*, set *Part* to **WS2812B-V5** for both examples. The [WeAct Black Pill F411](part:weact-blackpill-f411) drives DIN to 3.3 V, above the V5 model’s 2.7 V high threshold. Newer sheets for the real V5 ask for more than 2.7 V. The WS2812B page compares them. The default WS2812B (2013) needs $0.7 V_{DD}$, or 3.5 V at a 5 V supply. The board’s 5V pin gives about 4.8 V here, so *Input* shows 3.37 V for that chip. The 3.3 V pulses still fall short.
 
 Adafruit’s #1643 ring can come with WS2812B or [SK6812](part:sk6812) pixels. The SK6812 datasheet lists a typical high threshold of 3.4 V at 5 V. εmul uses that value as a fixed threshold. Check which chips your ring carries before relying on 3.3 V data.
 
 ## Examples
 
 <Example id="led-ring-12-direction" title="Find the first pixel and the direction of travel">
-Connect A8 to DIN, 5V to 5V and G to GND. Run the program and look for the red pixel at the top. It matches row 0 in *LEDs*, which reads `G 00 R ff B 00`. Row 1 reads `G ff R 00 B 00`. Its green pixel sits one step to the right. Keep counting clockwise and you’ll find pixel 11 just to the left of the red one. The ten dark pixels also have entries. Check *Frames* for `last 288 bits`.
+Connect A8 to DIN, 5V to 5V and G to GND. Run the program and look for the red pixel just above DIN. It matches row 0 in *LEDs*, which reads `G 00 R ff B 00`. Row 1 reads `G ff R 00 B 00`. Its green pixel sits one step clockwise. Keep counting clockwise and you’ll find pixel 11 just below DIN, next to the red one. The ten dark pixels also have entries. Check *Frames* for `last 288 bits`.
 </Example>
 
 <Example id="led-ring-12-time" title="Read the hour in red and the minutes in green">
-Keep the wiring and change the colour sequence. Red now marks the hour and green marks the minutes in five-minute steps. The program repeats a fixed time. Find the two nonzero rows. Red at index 10 gives the hour. Green at index 3 is three steps clockwise from the top, or 15 minutes. The dial reads **10:15**.
+Keep the wiring and change the colour sequence. Red now marks the hour and green marks the minutes in five-minute steps. The program repeats a fixed time. A dial needs a twelve, so the program uses **pixel 3**, just to the right of 5V. A mark $k$ steps after twelve goes to this index:
+
+$$
+i = (3 + k) \bmod 12
+$$
+
+Find the two nonzero rows. Red is at index 1. Ten steps after pixel 3 make 13, which leaves 1, so the hour is ten. Green at index 6 is three steps after twelve, or 15 minutes. The dial reads **10:15**. Every mark sits 15° clockwise of its place on a real clock. On a real ring, turn the board back by 15°.
 
 Compare *Supply* with the first example. Both patterns draw **31.2 mA** in the V5 model. The twelve controllers each draw 0.6 mA, and the two active channels each draw 12 mA wherever they sit on the ring.
 </Example>

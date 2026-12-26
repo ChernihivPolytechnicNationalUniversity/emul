@@ -1,0 +1,101 @@
+---
+title: "Waveshare MQ-5 gas sensor board"
+description: "Waveshare MQ-5 board in εmul: a propane and methane sensor with a 5 V boost converter, a 4.7 kΩ load and an alarm threshold set by a trimmer."
+part: waveshare-mq-5
+verified: 2026-12-26
+notParts: [ground, supply, switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="waveshare-mq-5" />
+
+The Waveshare MQ-5 board is built around an [MQ-5 gas sensor](part:mq-5), made for the gases people cook and heat with: methane, the main part of natural gas, and propane, a part of bottled LPG. The board adds the heater supply, the load [resistor](part:resistor) and a comparator with a trimmer. The examples use it to answer one practical question: how do you turn a slowly changing voltage into a clear signal, gas or no gas?
+
+## Pinout
+
+<Pinout id="waveshare-mq-5" notes={{
+  DOUT: "Digital output: low while AOUT is above the threshold. Released, only the DAT LED pulls it up.",
+  AOUT: "Analog output, the voltage on the 4.7 kΩ load. 0.63 V in clean air, 2.32 V in 1000 ppm of methane.",
+  GND: "Ground. Join it to the ground of the board that reads the outputs.",
+  VCC: "Supply, 2.5 to 5 V. The converter on the board makes 5 V from it for the heater and the sensor.",
+}} />
+
+## How it works
+
+### Two fuel gases, one element
+
+A heater inside the MQ-5 keeps a tin-oxide element hot, and the resistance of the element falls when fuel gas reaches it. In εmul it is 32.4 kΩ in clean air. At 1000 ppm, propane leaves 3.40 kΩ and methane 5.35 kΩ. Both gases give a strong answer, propane the stronger one.
+
+The element and a 4.7 kΩ load stand in series across the internal rail, which is 4.96 V. The voltage on the load is AOUT:
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{R_S + 4.7\ \text{k}\Omega}
+$$
+
+| Gas | 1000 ppm | 5000 ppm |
+| --- | --- | --- |
+| Propane | 2.88 V | 4.09 V |
+| Methane | 2.32 V | 3.46 V |
+| Alcohol | 1.94 V | |
+
+Alcohol is not the target of this sensor, but the sensor does not ignore it. Vapour from a cleaning product can move the reading too.
+
+### From a voltage to a signal
+
+A comparator is a circuit with two inputs that only says which is higher. The LM393 on this board compares AOUT with a trimmer that divides the rail. The threshold in volts is the setting times 4.96 V, so 60 % is 2.98 V. AOUT higher: DOUT is pulled to ground and the DAT [LED](part:led) lights. AOUT lower: DOUT is released.
+
+### Its own 5 V
+
+A PT1301 boost converter makes the rail from a supply of 2.5 to 5 V. The MQ-5 has the lowest heater resistance of the Waveshare boards, 26 Ω in εmul, so its heater takes the most current: about 160 mA from the rail, through a 5.1 Ω resistor. All of it comes from VCC, so a weak supply or a microcontroller pin cannot feed the board.
+
+## In the simulator
+
+What you can set in the inspector:
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| Gas | propane, methane, alcohol | Chooses the curve |
+| Concentration | 0–10000 ppm | 0 is clean air |
+| DOUT threshold of 5 V | 0–100 %, default 20 % | Trimmer, a share of the rail |
+
+The trimmer sits on the back of the real board, so the field stands in for it. While the simulation runs, the inspector shows AOUT and the threshold side by side in volts, which is the easiest way to see how far the alarm is.
+
+- **Heater.** Winsen gives the heater resistance and its power. εmul uses 26 Ω, the value that keeps to the power in the datasheet. The heater gets 4.15 V.
+- **Curves.** Read from the sensitivity chart of the MQ-5 manual, 300 to 10000 ppm.
+- **Start.** For the first seconds the element is cold and AOUT is too low, so DOUT is high even in gas. How long this takes is an estimate.
+- **Assumed or left out.** The LED colours are assumed. Temperature, humidity, gas mixtures, the ripple of the converter and the delay of the comparator are not modelled.
+
+This is a teaching model. A home gas alarm needs a certified device, not this board.
+
+## Examples
+
+<Example id="waveshare-mq-5-methane" title="First reading: methane and the default threshold">
+The board stands on 5 V from a [DC source](part:dc-source), with a [voltmeter](part:voltmeter) between AOUT and GND. The air holds 1000 ppm of methane. The voltmeter settles at 2.32 V, against 0.63 V in clean air.
+
+$$
+V_{\text{AOUT}} = 4.96\ \text{V} \cdot \frac{4.7\ \text{k}\Omega}{5.35\ \text{k}\Omega + 4.7\ \text{k}\Omega} \approx 2.32\ \text{V}
+$$
+
+Now look at the green DAT LED next to the pins. It is lit: the threshold is at its default of 20 %, 0.99 V, and AOUT is far above it, so DOUT is low. Switch the gas to propane and the voltage grows to 2.88 V, with the same concentration. The board says "fuel gas", not which one.
+</Example>
+
+<Example id="waveshare-mq-5-threshold" title="The same gas, a higher threshold">
+The same circuit in the same 1000 ppm of methane, and only the trimmer has moved: the threshold is now 60 % instead of 20 %. The voltmeter still reads 2.32 V, because the trimmer does not touch the sensor. But DAT has gone dark. AOUT is now below the threshold, so the comparator has let DOUT go.
+
+$$
+V_{\text{threshold}} = 0.6 \cdot 4.96\ \text{V} \approx 2.98\ \text{V} > 2.32\ \text{V}
+$$
+
+Look for the point where DAT switches: it lies between 46 % and 47 %, since 2.32 V is 46.8 % of the rail. Then leave the threshold at 60 % and raise the methane instead. At 5000 ppm AOUT is 3.46 V and DAT lights again. A low threshold warns early, a high one gives fewer false alarms.
+</Example>
+
+<Example id="waveshare-mq-5-lcd" title="A gas alarm on a screen">
+An [Arduino Nano](part:arduino-nano) now does the watching. It measures AOUT on A0, reads DOUT on A1 and shows both on a [LCD 1602 (I²C backpack)](part:lcd-1602-i2c). The gas is 1000 ppm of propane, and the trimmer is at 50 %, 2.48 V.
+
+The screen reads 3.26 V and "DO LOW!", an alarm. The formula gives 2.88 V for AOUT. The number on the screen is higher because the sketch counts with 5 V, while the 5V pin of the Nano is at about 4.4 V under this load. The alarm is not affected: the comparator compares two voltages of the same rail.
+
+Change only the gas, to methane. AOUT becomes 2.32 V, the alarm goes away and the screen says "DO high", although there is just as much gas in the air. So a threshold found with one gas is wrong for another. If the board must warn about both, set the trimmer for the one with the weaker answer, methane.
+</Example>

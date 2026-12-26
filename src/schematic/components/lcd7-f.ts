@@ -1,21 +1,9 @@
 import { DisplayIcon } from "../icons"
-import type { BodyShape, ComponentDef, Element, PanelSignal, PinDef } from "../types"
+import { boardDef, count, horizontal, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
+import type { ComponentDef, Element, PanelSignal } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
-
-/**
- * Waveshare 7inch Capacitive Touch LCD (F): a 1024 × 600 panel on a 24-bit parallel RGB
- * interface with a GT911 touch controller on I²C, on a 40-pin 0.5 mm FFC. The FFC is drawn as
- * a tail of two rows of twenty (1–20 above 21–40) sticking four cells out of the top edge, the
- * same two rows as the Open746I-C's P15, so the module docks onto the board's FFC (pins
- * touching conduct) or is wired line by line. The picture comes from the LTDC of whichever MCU drives
- * the pixel clock (`src/sim/display.ts`); the GT911 lives in `src/sim/digital.ts`.
- * Scale: 1 cell = 2.54 mm; the module is 165 × 100 mm ≈ 65 × 40 cells, the glass 154 × 86 mm.
- */
-
-const W = 65
-const H = 40
-const FFC_X = 32
 
 /** [pin, label, signal on the panel, note] */
 type Row = [number, string, PanelSignal | "5V" | "GND" | "3V3" | "DISP" | "BL" | "SDA" | "SCL" | "RST" | "INT", string?]
@@ -39,11 +27,9 @@ const FFC: Row[] = [
   [40, "INT", "INT", "GT911 interrupt out (input during reset: low selects address 0x5D)"],
 ]
 
-const pins: PinDef[] = FFC.map(([pin, label, , note]) => ({
+const pins: BoardPin[] = FFC.map(([pin, label, , note]) => ({
   id: String(pin),
   label,
-  x: FFC_X + ((pin - 1) % 20),
-  y: pin <= 20 ? -4 : -3,
   side: "top",
   labelAt: pin <= 20 ? "top" : "bottom",
   kind: label === "GND" ? "gnd" : label === "5V" || label === "3V3" ? "power" : "digital",
@@ -54,14 +40,6 @@ const pins: PinDef[] = FFC.map(([pin, label, , note]) => ({
 
 const signals: Record<string, PanelSignal> = {}
 for (const [pin, , sig] of FFC) if (/^[RGB]\d$|^(CLK|HS|VS|DE)$/.test(sig)) signals[String(pin)] = sig as PanelSignal
-
-const body: BodyShape[] = [
-  // The module: glass with its bezel, the FFC tail out of the top edge, the name along the bottom.
-  { type: "rect", x: 0, y: 0, w: W, h: H, rx: 0.5, fill: "chip" },
-  { type: "rect", x: FFC_X - 0.5, y: -5.1, w: 20, h: 5.6, rx: 0.3, fill: "connector" },
-  { type: "text", x: W / 2, y: 38.6, text: "7inch Capacitive Touch LCD (F) · 1024 × 600 · 24-bit RGB · GT911", size: 0.42, inverse: true },
-  { type: "text", x: W - 2, y: 1.9, text: "{ref}", size: 0.36, inverse: true, anchor: "end" },
-]
 
 /** Absolute maximum on the panel's and the GT911's 3.3 V inputs. */
 const INPUT = { voltage: 4, fail: "open" } as const
@@ -98,7 +76,7 @@ const model: Element[] = [
   ]),
 ]
 
-export const lcd7f: ComponentDef = {
+export const lcd7f = boardDef(moduleLayouts["lcd7-f"], {
   id: "lcd7-f",
   name: "7inch LCD (F)",
   description: "1024×600 RGB, GT911 touch",
@@ -106,13 +84,11 @@ export const lcd7f: ComponentDef = {
   category: "displays",
   icon: DisplayIcon,
   prefix: "LCD",
-  width: W,
-  height: H,
-  body,
+  headers: { FFC: horizontal(count(21, 40), count(1, 20)) },
   pins,
   parts: [
-    { type: "led", id: "BL", label: "", x: W / 2, y: H / 2, color: "#ffffff", style: "glow" },
-    { type: "display", id: "PANEL", label: "Panel", x: 3.5, y: 2.6, w: 58, h: 34, width: 1024, height: 600, backlight: "BL" },
+    { type: "led", id: "BL", label: "", color: "#ffffff" },
+    { type: "display", id: "PANEL", label: "Panel", width: 1024, height: 600, backlight: "BL" },
   ],
   model,
   hideIdle: true,
@@ -132,7 +108,7 @@ export const lcd7f: ComponentDef = {
     Connector: "40-pin FFC, matches P15",
     // Source: Waveshare 7inch-Capacitive-Touch-LCD-F schematic (GT911 version)
   },
-}
+})
 
 /** This file's parts, in palette order: the catalogue loads them from here. */
 export const defs: ComponentDef[] = [lcd7f]

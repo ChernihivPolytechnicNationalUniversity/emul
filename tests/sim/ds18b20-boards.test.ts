@@ -76,19 +76,19 @@ function nanoBench(opts: { pullUp: boolean; temperature: string; parasite?: bool
 describe("DS18B20 on an Arduino Nano: DallasTemperature Simple.ino", () => {
   it("prints the temperature set on the part, and the new one after a change", () => {
     const t = nanoBench({ pullUp: true, temperature: "23.5" })
-    t.advance(4, () => /device 1 \(index 0\) is: /.test(t.text()))
+    t.advance(4, () => /device 1 \(index 0\) is: -?\d+\.\d\d\r\n/.test(t.text()))
     expect.soft(t.text()).toContain("Temperature for the device 1 (index 0) is: 23.50")
     expect.soft(t.sensor().power, "powered from 5 V").toBe("external")
     t.setProps(t.ds, { temperature: "-10.125" })
     const before = t.text().length
-    t.advance(6, () => /is: -10\.\d\d/.test(t.text().slice(before)))
+    t.advance(6, () => /is: -10\.\d\d\r\n/.test(t.text().slice(before)))
     // 12 bits: −10.125 exactly; Serial.println(float) prints two decimals.
     expect.soft(t.text().slice(before)).toContain("is: -10.13")
   }, 120_000)
 
   it("on parasite power (VDD to GND) the library finds it out with READ POWER SUPPLY and holds DQ high itself through the conversion", () => {
     const t = nanoBench({ pullUp: true, temperature: "36.6", parasite: true })
-    t.advance(5, () => /device 1 \(index 0\) is: /.test(t.text()))
+    t.advance(5, () => /device 1 \(index 0\) is: -?\d+\.\d\d\r\n/.test(t.text()))
     expect.soft(t.sensor().power).toBe("parasite")
     expect.soft(t.sensor().starved, "OneWire's write(0x44, power=1): a strong pull-up").toBe(false)
     expect.soft(t.text()).toContain("is: 36.63")
@@ -171,6 +171,59 @@ describe("DS18B20 on the Nano example, the board reset mid-transfer", () => {
     const restarted = text.slice(text.lastIndexOf("Library Demo"))
     expect(restarted).toContain("Temperature for the device 1 (index 0) is: 22.00")
     expect(restarted).not.toContain("Could not read")
+  }, 120_000)
+})
+
+describe("DS18B20 on the Nano example, started in a bench that is already running", () => {
+  const thermometer = () => {
+    const doc = nanoDs18b20.build(GRID)
+    const u = doc.objects.find((o) => o.def === "arduino-nano")!
+    u.props = { ...u.props, firmwareData: elf(join(FIRMWARE, "prebuilt", "nano-ds18b20.U1.elf"), "pnpm example-firmware-avr nano-ds18b20") }
+    return { doc, usb: partKey(u.id, "USB"), term: doc.objects.find((o) => o.def === "serial-terminal")!.id }
+  }
+  const earlier = () => {
+    const b = builder(GRID)
+    const rail = b.place("supply", 0, 0, { value: "+5V", voltage: "5 V" })
+    const r = b.place("resistor", 6, 0, { value: "1 kΩ", power: "0.25" })
+    const g = b.place("ground", 14, 6)
+    b.wire(rail, "V", r, "1")
+    b.wire(r, "2", g, "GND")
+    return b.doc
+  }
+  const finds = (text: string) => {
+    expect.soft(text, "the sketch prints the temperature").toContain("Temperature for the device 1 (index 0) is: 22.00")
+    expect.soft(text, "no failed reading").not.toContain("Could not read")
+  }
+
+  it.each([0, 60, 100, 300])("the sketch finds the sensor when the schematic is loaded %i ms into the run", (at) => {
+    const { doc, term } = thermometer()
+    const sim = run(at ? earlier() : doc)
+    sim.advance(at / 1000)
+    if (at) {
+      sim.loop.setDoc(doc)
+      sim.loop.setParts(doc.parts)
+    }
+    sim.advance(3)
+    finds(sim.loop.snapshot()!.terminals[term].text)
+  }, 120_000)
+
+  it.each(["fixed", "adaptive"] as const)("the sketch reads the sensor in %s timing", (mode) => {
+    const { doc, term } = thermometer()
+    const sim = run(doc)
+    sim.loop.setTiming({ mode, precision: 1 })
+    sim.advance(3)
+    finds(sim.loop.snapshot()!.terminals[term].text)
+  }, 120_000)
+
+  it("the sketch finds the sensor after the USB cable is out for 20 ms, 60 ms into the run", () => {
+    const { doc, usb, term } = thermometer()
+    const sim = run(doc)
+    sim.advance(0.06)
+    sim.loop.setParts({ ...doc.parts, [usb]: { on: false } })
+    sim.advance(0.02)
+    sim.loop.setParts({ ...doc.parts, [usb]: { on: true } })
+    sim.advance(3)
+    finds(sim.loop.snapshot()!.terminals[term].text)
   }, 120_000)
 })
 

@@ -2,7 +2,7 @@
 title: "LED"
 description: "LED in εmul: how the diode model sets current and forward voltage, how brightness is drawn, and the limits that break it."
 part: led
-verified: 2026-12-19
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -50,7 +50,7 @@ $I_S$ is chosen so that the diode carries exactly 10 mA at the forward voltage o
 
 Every doubling of the current adds $n V_T \ln 2$, about 32 mV, to the voltage, so a red LED at 20 mA drops 1.93 V. The model has no series resistance and no temperature dependence: $V_F$ stays the same however warm the part runs.
 
-- **Brightness.** εmul draws the light from the current, relative to the light the same LED gives at 20 mA. The current is first passed through a model of the eye, a chain of nine low-pass stages of 4.94 ms each, so a fast PWM signal or AC reads as a steady glow. Red, yellow and green (below 2.4 V) use the AlGaInP curve of the OSRAM LS Q976; blue and white use the InGaN curve of the OSRAM LB Q39G. The glow drawn is the square root of the relative light, so a quarter of the light looks half as bright.
+- **Brightness.** εmul draws the light from the current, relative to the light the same LED gives at 20 mA. The current is first passed through a model of the eye, a chain of nine low-pass stages of 4.94 ms each, so a fast PWM signal or AC reads as a steady glow. Red, yellow and green (below 2.4 V) use the AlGaInP curve of the OSRAM LS Q976; blue and white use the InGaN curve of the OSRAM LB Q39G. The brightness is the square root of the relative light, so a quarter of the light looks half as bright.
 - **When it counts as on.** The LED is shown lit from about 44 µA for red, yellow and green, and from about 15 µA for blue and white.
 - **Current limit.** *Max current* is 30 mA unless you change it. Above it the part heats with a 35 ms time constant and fails open once the heat passes its rating: at twice the rating that takes about 24 ms. Twenty times the rating breaks it at once.
 - **Reverse limit.** A reverse voltage above the rating in the table breaks the LED at once, and it fails open.
@@ -77,7 +77,7 @@ Where they disagree:
 ## Examples
 
 <Example id="led-series-resistor" title="One resistor sets the current">
-A 5 V source drives a red LED through a 150 Ω resistor. Follow the loop: the LED takes about 1.93 V, the resistor takes the remaining 3.06 V, and the same current flows through both. Ohm's law on the resistor gives that current, about 20.4 mA; the extra 0.5 Ω in the sum is the source's own internal resistance. Select LED1 while it runs to see the current and $V_F$ yourself. The LED glows at full strength and works at 68 % of its 30 mA rating. Try 47 Ω instead: the current jumps to about 63 mA, more than twice the rating, and εmul breaks the LED after about 23 ms. The resistor is what keeps it alive.
+A 5 V source drives a red LED through a 150 Ω resistor. Follow the loop: the LED takes about 1.93 V, the resistor takes the remaining 3.06 V, and the same current flows through both. Ohm's law on the resistor gives that current, about 20.4 mA; the extra 0.5 Ω in the sum is the source's own internal resistance. The card of LED1 shows the current and $V_F$. The LED glows at full strength and works at 68 % of its 30 mA rating. Try 47 Ω instead: the current jumps to about 63 mA, more than twice the rating, and εmul breaks the LED within about 23 ms. The resistor is what keeps it alive.
 
 $$
 I = \frac{5\ \text{V} - 1.93\ \text{V}}{150\ \Omega + 0.5\ \Omega} \approx 20.4\ \text{mA}
@@ -93,7 +93,7 @@ $$
 </Example>
 
 <Example id="led-pwm" title="Dimming with PWM">
-Both LEDs are red and both have 150 Ω, but the lower one is fed by a [pulse source](part:pulse-source): 5 V for a tenth of each 1 ms period, 0 V for the rest. While the pulse is high the LED carries the same 20.3 mA as the upper one; while it is low it carries nothing. At 1 kHz the switching is far too fast to see, so εmul's eye model averages it: the LED is seen at about 2 mA, which gives about a tenth of the light, and is drawn at about a third of full glow. Compare the two LEDs on the screenshot: the lower one is clearly paler, though not ten times dimmer. Brightness follows the average current, which is the duty cycle times the peak, and that is how a microcontroller dims an LED without changing the resistor.
+Both LEDs are red and both have 150 Ω, but the lower one is fed by a [pulse source](part:pulse-source): 5 V for a tenth of each 1 ms period, 0 V for the rest. While the pulse is high the LED carries the same 20.3 mA as the upper one; while it is low it carries nothing. At 1 kHz the switching is far too fast to see, so εmul's eye model averages it: the LED is seen at about 2 mA, which gives about a tenth of the light and, after the square root, about a third of the brightness. Compare the two LEDs on the screenshot: the lower one is clearly paler, though not ten times dimmer. Brightness follows the average current, which is the duty cycle times the peak, and that is how a microcontroller dims an LED without changing the resistor.
 
 $$
 \bar{I} = D \cdot I_{\text{peak}} = 0.10 \cdot 20.3\ \text{mA} \approx 2.0\ \text{mA}

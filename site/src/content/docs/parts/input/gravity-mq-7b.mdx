@@ -1,0 +1,83 @@
+---
+title: "Gravity MQ-7B gas sensor board"
+description: "Gravity MQ-7B board in εmul: DFRobot's carbon monoxide board, sold as MQ7, whose heater always gets the full supply and has no low phase."
+part: gravity-mq-7b
+verified: 2026-12-26
+notParts: [switch]
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="gravity-mq-7b" />
+
+This DFRobot board (SEN0132) is for carbon monoxide, CO, the poisonous gas without smell that a bad stove makes. The shop name is MQ7, but the sticker on the maker's photo ends in 7B, so εmul gives it an [MQ-7B](part:mq-7b) in a red case. The sensor wants its heater switched between two voltages. The board cannot do that. Learning what this means for the reading is the main point of this page.
+
+## Pinout
+
+<Pinout id="gravity-mq-7b" notes={{
+  GND: "Ground. One end of the heater is joined to it for good.",
+  "5V": "Supply, 5 V. Also the heater voltage: the board has no switch for a 1.5 V phase.",
+  OUT: "Analog output, rises with carbon monoxide. Always a share of the voltage on 5V.",
+}} />
+
+## How it works
+
+### The sensor
+
+The sensing layer has 29.9 kΩ in clean air. Small amounts of CO change it strongly: 7.48 kΩ in 10 ppm (ten parts in a million), 1.94 kΩ in 100 ppm. Methane and hydrogen need far more gas for the same effect: 1000 ppm of methane does less than 100 ppm of CO.
+
+### The heating cycle
+
+The datasheet heats this sensor in a cycle: 60 s at 5 V, then 90 s at 1.5 V. The hot phase cleans the layer. The carbon monoxide is measured in the cool one. In numbers, the 29 Ω heater takes
+
+$$
+I_{5} = \frac{5\ \text{V}}{29\ \Omega} = 172\ \text{mA}, \qquad I_{1.5} = \frac{1.5\ \text{V}}{29\ \Omega} = 52\ \text{mA}
+$$
+
+### What the board does instead
+
+On the board the heater is wired straight between 5V and GND, so it is always in the hot phase. The sensing layer hangs on the same 5V pin, with the [trimmer](part:potentiometer) as its load $R_L$, a variable [resistor](part:resistor) to [ground](part:ground):
+
+$$
+V_{OUT} = V_{5V} \cdot \frac{R_L}{R_S + R_L}
+$$
+
+Lowering the supply to 1.5 V would cool the heater, but it would lower OUT as well. A circuit with the full cycle needs the bare sensor and a separate switch for the heater.
+
+## In the simulator
+
+- **Gas.** Carbon monoxide, methane or hydrogen, 0 to 10 000 ppm. The sensor's own range for CO is 10 to 500 ppm.
+- **Load.** *Load trimmer*, 0 to 10 kΩ, 5 kΩ to begin with.
+- **The note about the phase.** With CO chosen and more than 3 V on the heater, the inspector says that the datasheet measures at 1.5 V and that the reading is only approximate.
+- **One chart for both phases.** εmul uses the same sensitivity curve hot and cool. In reality the curve depends on the heating, so a real board at 5 V would not give these exact volts.
+- **Speed.** This sensor is slower than its relatives: about 2.5 s time constant when gas comes, 7 s when it goes.
+- **Limits.** *Too hot* above 5.5 V, a burnt heater at about 6.3 V.
+
+### Model and datasheets
+
+| Item | Source | εmul |
+| --- | --- | --- |
+| Sensor type | sticker on DFRobot's photo | MQ-7B |
+| Heating | 60 s at 5 V, 90 s at 1.5 V | constant supply voltage |
+| CO range | Winsen, 10 to 500 ppm | 0 to 10 000 ppm |
+| Board circuit | DFRobot, MQ-X Sensor V2 | the same |
+
+- **DFRobot's own range.** The shop page gives 20 to 2000 ppm and links the datasheet of another sensor, a Hanwei MQ-7. εmul follows the Winsen MQ-7B.
+- **Estimates.** The warm-up time and the cold resistance are assumed. Humidity, mixtures and ageing are missing.
+- **Danger.** Carbon monoxide kills. Use a certified alarm at home, never a board like this one.
+
+## Examples
+
+<Example id="gravity-mq-7b-first" title="First reading: 100 ppm of carbon monoxide">
+A 5 V [DC source](part:dc-source) supplies the board. A [voltmeter](part:voltmeter) reads OUT, and an [ammeter](part:ammeter) in the plus wire shows the current. In 100 ppm of carbon monoxide, with the trimmer at 5 kΩ, OUT stands at 3.60 V. The ammeter shows 173 mA; nearly all of it, 172 mA, heats the sensor. It takes longer to settle than on other boards, because this sensor is slow. Click the board: the inspector says that the datasheet measures carbon monoxide with the heater at 1.5 V. We have 5 V, so take the voltage as a sign of gas, not as a measured value. Next, set 10 ppm. The meter falls to 2.00 V, still far above the 0.72 V of clean air: the sensor notices very little gas.
+</Example>
+
+<Example id="gravity-mq-7b-low-heat" title="The same board on 1.5 V">
+The same circuit and the same 100 ppm, with one change: the [DC source](part:dc-source) gives 1.5 V, the voltage of the cool phase in the datasheet. The [ammeter](part:ammeter) drops from 173 mA to 52 mA, and the warning in the inspector is gone. But the [voltmeter](part:voltmeter) shows 1.08 V instead of 3.60 V. The gas did not change. The board feeds the sensing layer from the same pin as the heater, so the output shrinks with the supply. As a share of the supply both readings are 72 %; in εmul one chart serves both phases, a real sensor would answer differently hot and cool. Next, try to get both phases from one supply. You cannot do it on this board; a bare [MQ-7B](part:mq-7b) has separate heater pins for that.
+</Example>
+
+<Example id="gravity-mq-7b-lcd" title="Carbon monoxide on a screen, and its limits">
+Back to 5 V, with an [Arduino Nano](part:arduino-nano) in place of the meters. Its 5V pin supplies the board, A0 reads OUT, and the [LCD](part:lcd-1602-i2c) prints the voltage and the raw number of the analog-to-digital converter. The gas is 50 ppm of carbon monoxide, half of the first lesson, and the screen shows 3.16 V, only 0.44 V less. The scale is squeezed at the top; a smaller load would spread it. The program prints volts and not ppm on purpose: at a constant 5 V the sensor is not used the way its chart was measured. The volts assume a 5V pin of exactly 5 V, but the board and the converter share that pin, so the ratio is right. Next, set the trimmer to 2 kΩ and compare 50 ppm with 100 ppm: 2.03 V and 2.54 V.
+</Example>

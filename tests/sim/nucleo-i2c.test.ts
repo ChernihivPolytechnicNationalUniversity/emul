@@ -4,6 +4,7 @@
  * own times, and its contents visible in the snapshot.
  */
 import { beforeAll, describe, expect, it } from "vitest"
+import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
 import { nucleoI2c } from "@/schematic/examples"
 import { partKey, pinKey } from "@/schematic/types"
@@ -112,5 +113,56 @@ describe("Nucleo I²C EEPROM", () => {
     expect.soft(worst * 1e3, "SDA's pad only ever sinks what the 4.7 kΩ pull-up gives (mA)").toBeLessThan(1)
     expect.soft(Object.values(after.damage).map((d) => d.reason), "nothing burnt").toEqual([])
     expect.soft(after.mcus[board.id].running, "the core runs on").toBe(true)
+  })
+})
+
+function busWithASwitchFromSdaToGround() {
+  const { doc, place, wire } = builder(GRID)
+  const board = place("nucleo-f429zi", 0, 0, { firmware: "nucleo-i2c.elf", firmwareData: exampleBase64("nucleo-i2c.elf") })
+  const mem = place("eeprom-24c", 80, 10, { value: "24C02" })
+  const rail = place("supply", 80, 0, { value: "+3V3", voltage: "3.3 V" })
+  const gnd = place("ground", 80, 60)
+  const contact = place("switch", 100, 40)
+  for (const [k, [pin, header]] of [["SCL", "CN7-2"], ["SDA", "CN7-4"]].entries()) {
+    const pullUp = place("resistor", 110 + 6 * k, 10, { value: "4.7 kΩ", power: "0.25" })
+    wire(board, header, mem, pin)
+    wire(rail, "V", pullUp, "1")
+    wire(pullUp, "2", mem, pin)
+  }
+  wire(rail, "V", mem, "VCC")
+  for (const pin of ["GND", "A0", "A1", "A2", "WP"]) wire(mem, pin, gnd, "GND")
+  wire(board, "CN10-5", gnd, "GND")
+  wire(contact, "1", mem, "SDA")
+  wire(contact, "2", gnd, "GND")
+  return { doc, board, mem, contact }
+}
+
+describe.each([{ mode: "fixed", precision: 1 }, { mode: "adaptive", precision: 1 }] as const)("the I²C bus with SDA shorted to ground, $mode timing", (timing) => {
+  it("stops until the short is gone: BUSY is set while SDA is low and cleared by a Stop (RM0090 Rev 22, p. 864)", () => {
+    const { doc, board, mem, contact } = busWithASwitchFromSdaToGround()
+    const loop = new SimLoop()
+    loop.setTiming(timing)
+    loop.setDoc(doc)
+    loop.setParts(doc.parts)
+    loop.setRunning(true)
+    let clock = 0
+    loop.advance(clock)
+    const { mcu } = (loop as unknown as { mcus: Map<string, { mcu: Core }> }).mcus.get(board.id)!.mcu
+    const word = (name: string) => mcu.bus.read32(mcu.firmware.symbols.find((x) => x.name === name)!.value)
+    const after = (ms: number, on: boolean) => {
+      loop.setParts({ ...doc.parts, [partKey(contact.id, "SW")]: { on } })
+      for (const end = clock + ms; clock < end; ) loop.advance((clock = Math.min(end, clock + 10)))
+      return { counter: (loop.snapshot()!.digital[mem.id] as EepromSnapshot).bytes[0x40], errors: word("errors") }
+    }
+    const before = after(200, false)
+    const during = after(300, true)
+    // HAL_I2C_IsDeviceReady (stm32f4xx_hal_i2c.c) counts its START's 10 ms from before its wait for BUSY: freed later than that into a poll, the bus hangs on a START nobody follows.
+    const polls = word("polls")
+    for (let k = 0; k < 60 && word("polls") === polls; k++) after(1, true)
+    const again = after(300, false)
+    expect.soft(before.errors, "HAL errors before the short").toBe(0)
+    expect.soft(during.counter, "the EEPROM's counter, written every 100 ms, after 300 ms of the short").toBe(before.counter)
+    expect.soft(during.errors, "HAL errors by then").toBeGreaterThan(0)
+    expect.soft(again.counter, "the counter 300 ms after the switch opened").toBeGreaterThan(during.counter)
   })
 })

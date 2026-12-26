@@ -261,6 +261,12 @@ export class Esp8266 implements LxBus, LxSystem, Soc {
     return (this.baseApb + (this.double ? d / 2 : d)) / APB_HZ < time ? cycle + 1 : cycle
   }
 
+  attachImage(image: ArrayBuffer, name: string) {
+    if (this.firmware?.format !== "elf") return
+    this.firmware = parseFirmware(image, name, [EM_XTENSA])
+    this.cpu.dbg?.onImage(this.firmware)
+  }
+
   load(image: ArrayBuffer, name = "firmware.elf") {
     const elf = new DataView(image).byteLength >= 4 && new DataView(image).getUint32(0) === ELF_MAGIC
     const bin = elf ? null : parseFlashImage(image)

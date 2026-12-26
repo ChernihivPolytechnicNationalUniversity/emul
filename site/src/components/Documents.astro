@@ -19,6 +19,7 @@ const reason = none && (lang === "en" ? none.none : t.noDatasheet[none.basis as 
         <li>
           <a href={d.url} target="_blank" rel="noopener" data-track="docs-datasheet" data-track-part={id} data-track-doc={d.id}>{d.maker} {d.id}</a>
           <span>{t.docKinds[d.kind as keyof typeof t.docKinds] ?? d.kind}{d.rev ? ` · ${d.rev}` : ""}</span>
+          {d.archive && <a class="documents-archive" href={d.archive} target="_blank" rel="noopener" aria-label={`${t.archivedCopy}: ${d.maker} ${d.id}`} data-track="docs-datasheet-archive" data-track-part={id} data-track-doc={d.id}>{t.archivedCopy}</a>}
         </li>
       ))}
     </ul>

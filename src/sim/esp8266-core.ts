@@ -95,6 +95,9 @@ export class Esp8266Core implements CoreHost {
     this.mcu.setMac(macFor(board))
     this.air = new BoardAir(board, openAir(name), this.mcu.wifi)
   }
+  attachImage(data: ArrayBuffer, name: string) {
+    this.mcu.attachImage(data, name)
+  }
   load(data: ArrayBuffer, name: string) {
     try {
       this.mcu.load(data, name)

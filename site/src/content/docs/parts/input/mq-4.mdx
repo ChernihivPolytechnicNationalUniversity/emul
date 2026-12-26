@@ -1,0 +1,82 @@
+---
+title: "MQ-4 gas sensor"
+description: "The MQ-4 methane sensor in εmul, modelled on the Hanwei datasheet: a flatter chart, R0 measured in methane instead of clean air, and readings at three concentrations."
+part: mq-4
+verified: 2026-12-26
+---
+
+import PartSpecs from "~/components/PartSpecs.astro"
+import Pinout from "~/components/Pinout.astro"
+import Example from "~/components/Example.astro"
+
+<PartSpecs id="mq-4" />
+
+The MQ-4 is a sensor for methane, CH₄, the main part of natural gas. εmul builds it from the datasheet of Hanwei, and draws it in the metal case with a mesh. The element works like in the other MQ sensors: a heater makes tin dioxide hot, and gas lowers its resistance. Two things in this datasheet are different and easy to miss. The chart does not start from clean air but from 1000 ppm of methane, and it is much flatter than the chart of the later [MQ-4B gas sensor](part:mq-4b). The lessons show what a flat chart means in volts.
+
+## Pinout
+
+<Pinout id="mq-4" notes={{
+  A1: "Sensing electrode A, pin 1. Here it is the output: the load resistor goes from A to ground.",
+  H1: "Heater, pin 2. The heater has no polarity: one end to 5 V, the other to ground.",
+  A2: "Sensing electrode A, pin 3. Joined to A1 inside, so one of the two is enough.",
+  B2: "Sensing electrode B, pin 4. Joined to B1 inside, so one of the two is enough.",
+  H2: "Heater, pin 5. In the lessons it gets 5 V.",
+  B1: "Sensing electrode B, pin 6. The supply of the measuring circuit, 5 V in the lessons, 24 V at most.",
+}} />
+
+## How it works
+
+### The circuit
+
+The heater, between H1 and H2, has 31 Ω and takes 161 mA from 5 V, about 0.81 W. The sensing resistance $R_S$ lies between electrodes A and B. The datasheet's test circuit puts it in series with a load [resistor](part:resistor) $R_L$ to [ground](part:ground):
+
+$$
+V_{\text{out}} = V_C \cdot \frac{R_L}{R_S + R_L}
+$$
+
+and gives the way back:
+
+$$
+R_S = \left(\frac{V_C}{V_{\text{out}}} - 1\right) \cdot R_L
+$$
+
+### What R0 means here
+
+On many MQ charts $R_0$ is the resistance in clean air. In this datasheet $R_0$ is the resistance in 1000 ppm of methane. The methane line therefore passes through 1, and clean air is a flat line at about 4.4. If you take a formula from the internet, check which $R_0$ it uses: with the wrong one the result is wrong by a factor of 4.4 in resistance.
+
+| Methane | $R_S/R_0$ | $R_S$ in εmul |
+| --- | --- | --- |
+| 0 (clean air) | 4.4 | 48.8 kΩ |
+| 200 ppm | 1.8 | 20.0 kΩ |
+| 1000 ppm | 1.0 | 11.1 kΩ |
+| 5000 ppm | 0.57 | 6.32 kΩ |
+| 10 000 ppm | 0.44 | 4.88 kΩ |
+
+### A flat chart
+
+From 1000 to 10 000 ppm, ten times more gas, the resistance falls only 2.3 times. A small error in the resistance is a big error in ppm. The gases also differ less by a factor and more by a step: LPG has 1.5 at 1000 ppm, and hydrogen 2.9, close to clean air. So the MQ-4 sees methane best, LPG clearly, and hydrogen weakly. The datasheet range is 300 to 10 000 ppm.
+
+## In the simulator
+
+- **Settings.** *Gas* is methane, LPG or hydrogen; *Concentration* is 0 to 10 000 ppm. The datasheet's chart also shows carbon monoxide, alcohol and smoke, near the clean air line. εmul does not offer them.
+- **Clean air is 48.8 kΩ, an estimate.** The datasheet gives only a wide range, 2 to 20 kΩ in 5000 ppm of methane. εmul takes the middle of it on a logarithmic scale, about 6.3 kΩ, and calculates clean air from the chart.
+- **Case.** The Hanwei sheet names black bakelite as the standard case. εmul draws the metal case, 19 mm wide, that Winsen shows for its MQ-4.
+- **Time.** Gas arrives with a time constant of 1 s and leaves with 2.5 s. Warming up has an estimated constant of 5 s, and a cold element has up to 100 times the resistance.
+- **Limits.** The heater shows *Too hot* above 5.5 V. It burns out at 1.5 times the 900 mW of the datasheet, about 6.5 V; the factor is the model's. The loop voltage is 24 V at most.
+- **Not modelled.** Air temperature and humidity, mixtures, ageing and the preheating of more than 48 hours.
+
+With such a wide printed range, an MQ-4 out of the box tells "more" or "less" gas. ppm need a calibration, and safety needs an approved detector.
+
+## Examples
+
+<Example id="mq-4-first-reading" title="The first bench: 5000 ppm of methane">
+A 5 V [DC source](part:dc-source) powers the heater through H2 and the element through B1. The load R1, 4.7 kΩ, goes from A1 to ground, and the [voltmeter](part:voltmeter) reads the voltage on it. The sensor is in 5000 ppm of methane, the concentration for which the datasheet gives its resistance range. The meter shows about 2.13 V. Put it into the second formula and you get the element back: 5 divided by 2.13, minus 1, times 4.7 kΩ is about 6.3 kΩ, inside the printed 2 to 20 kΩ. Set the concentration to 0: the output of clean air is 0.44 V.
+</Example>
+
+<Example id="mq-4-three-concentrations" title="One change: three concentrations">
+Three copies of the first bench on one supply, with 200, 1000 and 5000 ppm of methane from top to bottom. The meters show about 0.95 V, 1.49 V and 2.13 V. Each step is five times more gas, and each step adds only about 0.6 V. A sensor of this kind counts multiplications, not additions: this is why its chart has logarithmic axes. It also shows the limit of a simple program that draws a straight line through two readings, because between them it would be wrong. Set the top sensor to 1000 and the middle one to 2000 ppm, and compare how little the voltage changes when the gas doubles.
+</Example>
+
+<Example id="mq-4-nano-methane" title="A microcontroller reads the MQ-4">
+The voltmeter is replaced by an [Arduino Nano](part:arduino-nano) with an [LCD 1602](part:lcd-1602-i2c). The load is still 4.7 kΩ, and the methane is 1000 ppm, as in the middle circuit of the last lesson. The screen shows 1.49 V and ADC 304. The ADC turns 0 to 5 V into 0 to 1023, so by the formula we expect 304. The volts on the screen assume that the 5V pin of the Nano has exactly 5 V. On USB it has a little less, so trust the ADC number: the divider hangs on the same pin and sags with it. In this gas $R_S$ equals $R_0$ of the datasheet. If you calibrate a real MQ-4 with 1000 ppm of methane, this is the number to store in your program. One detail of the wiring: here the load is on A2 and the 5 V on B2, because the wires are shorter that way. Inside the sensor these pins are joined to A1 and B1.
+</Example>

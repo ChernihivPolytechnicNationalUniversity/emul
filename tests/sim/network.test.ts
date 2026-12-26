@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { DEFAULT_LAYOUT, show } from "@/components/dock/dock-layout"
-import { join, split } from "@/collab/elements"
+import { changesBetween, join, read, split, withChanges } from "@/collab/elements"
+import { joinElements, unreadableElements } from "@/collab/older-elements"
+import { parseProject, schematicText } from "@/project/project-store"
 import { cableRefusal, changed, checkedNetwork, DEFAULT_NETWORK, DEVICE_HEIGHT, DEVICE_WIDTH, distanceBetween, freePort, freeSpot, hostProblem, mismatch, newDevice, parseMask, placedApart, plugged, provided, ssidOf, type NetDoc, withCable, withDevice, without } from "@/net/doc"
 import { hops, Network } from "@/net/network"
 import { formatIp } from "@/net/packet"
 import { networkProblems } from "@/components/network/problems"
-import { emptySchematic } from "@/schematic/types"
+import { emptySchematic, holdsNothing } from "@/schematic/types"
 
 const HOME: NetDoc = {
   devices: [DEFAULT_NETWORK.devices[0], { id: "computer-1", kind: "computer", name: "Computer 1", x: 72, y: 144 }, { id: "computer-2", kind: "computer", name: "Computer 2", x: 328, y: 144 }],
@@ -163,6 +165,28 @@ describe("ports", () => {
 })
 
 describe("a saved network", () => {
+  it("preserves a deliberately empty network instead of restoring the default router", async () => {
+    const doc = { ...emptySchematic(), network: { devices: [], cables: [] } }
+    expect(holdsNothing(doc)).toBe(false)
+    expect(join(split(doc)).network).toEqual(doc.network)
+    expect((await parseProject(schematicText(doc)))?.doc.network).toEqual(doc.network)
+  })
+  it("combines a device move and a rename without losing board distances or computer files", () => {
+    const network = placedApart(changed(HOME, "computer-1", { files: [{ name: "empty.txt", data: "" }] }), "board-a", "board-b", 35)
+    const cells = (net: NetDoc) => split({ ...emptySchematic(), network: net })
+    const before = cells(network)
+    const rename = changesBetween(before, cells(changed(network, "computer-1", { name: "Lab" })))
+    const both = read(withChanges(cells(changed(network, "computer-1", { x: 40, y: 50 })), rename))
+    expect(both.unreadable).toEqual([])
+    expect(both.doc.network).toEqual(changed(network, "computer-1", { name: "Lab", x: 40, y: 50 }))
+  })
+  it("reads devices and links from the previous room format", () => {
+    const cells = new Map<string, string>()
+    HOME.devices.forEach((d, z) => cells.set(`n:${d.id}`, JSON.stringify({ ...d, z })))
+    HOME.cables.forEach((l, z) => cells.set(`l:${l.id}`, JSON.stringify({ ...l, z })))
+    expect(unreadableElements(cells)).toEqual([])
+    expect(joinElements(cells).network).toEqual(HOME)
+  })
   it("survives the room and the file", () => {
     const doc = { ...emptySchematic(), network: office() }
     const back = join(split(doc)).network

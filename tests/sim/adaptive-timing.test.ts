@@ -7,12 +7,15 @@ import { builder } from "@/schematic/builder"
 import { arduinoUno } from "@/schematic/components/arduino-uno"
 import { cubeDemo, lab1Board, lab1RunningLight, lcdDemo, nucleoAdc, nucleoBlink, nucleoI2c, nucleoPwm, nucleoSerial, nucleoSquare, touchDemo, type Example } from "@/schematic/examples"
 import { nucleoMelody } from "@/schematic/buzzers"
+import { nucleoShiftRegister } from "@/schematic/timers"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey, type PartState, type Schematic } from "@/schematic/types"
 import { SimLoop, type Probe } from "@/sim/loop"
 import { PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { lowSide, sound } from "../lib/buzzer-bench"
 import { exampleBase64 } from "../lib/firmware"
+import { runLoop } from "../../scripts/lib/compare"
+import { crossings, type Crossing } from "../../scripts/lib/curves"
 
 const ADAPTIVE: TimingSettings = { mode: "adaptive", precision: 1 }
 const FIXED: TimingSettings = { mode: "fixed", precision: 1 }
@@ -338,5 +341,186 @@ describe("adaptive timing and what the fixed step smoothed over", () => {
     expect(f1?.extra?.state, "F1").toBe("tripped")
     expect(snap.pinVoltage[pinKey(uno.id, "POWER-5")], "+5V collapses").toBeLessThan(1)
     expect(snap.damage[uno.id], "nothing on the board damaged").toBeUndefined()
+  })
+})
+
+describe("adaptive timing with a digital part on nets no pad drives", () => {
+  const LEAD = PRECISIONS[ADAPTIVE.precision].lead
+  type Inside = { engine: { time: number; v: Float64Array; net: { pinNet: Map<string, number> } }; stepReasons: Record<string, number>; senseParts: (...args: unknown[]) => void }
+
+  function register(clocked: "source" | "switch" | "strapped") {
+    const { doc, place, wire } = builder(GRID)
+    const u = place("hc595", 20, 10)
+    const rail = place("dc-source", 0, 10, { value: "5 V", rint: "10 mΩ", imax: "5 A" })
+    const gnd = place("ground", 0, 40)
+    wire(rail, "+", u, "VCC")
+    wire(rail, "-", gnd, "GND")
+    wire(u, "GND", gnd, "GND")
+    wire(u, "SER", u, "VCC")
+    wire(u, "SRCLR", u, "VCC")
+    wire(u, "OE", gnd, "GND")
+    const load = place("resistor", 40, 2, { value: "1 kΩ", power: "0.25" })
+    wire(u, "QHS", load, "1")
+    wire(load, "2", gnd, "GND")
+    let sw: ReturnType<typeof place> | undefined
+    if (clocked === "source") {
+      const clock = place("pulse-source", 60, 5, { high: "5 V", low: "0 V", freq: "100 Hz", rint: "10 Ω" })
+      wire(clock, "-", gnd, "GND")
+      wire(clock, "+", u, "SRCLK")
+    } else if (clocked === "switch") {
+      sw = place("switch", 60, 5)
+      const pull = place("resistor", 60, 15, { value: "10 kΩ", power: "0.25" })
+      wire(sw, "1", u, "VCC")
+      wire(sw, "2", u, "SRCLK")
+      wire(pull, "1", u, "SRCLK")
+      wire(pull, "2", gnd, "GND")
+    } else wire(u, "SRCLK", gnd, "GND")
+    wire(u, "RCLK", gnd, "GND")
+    const b = benchLoop(doc, ADAPTIVE)
+    const inside = b.loop as unknown as Inside
+    inside.stepReasons = {}
+    const node = (pin: string) => inside.engine.net.pinNet.get(pinKey(u.id, pin))!
+    const seen: { from: number; to: number; clock: number; out: number }[] = []
+    let from = 0
+    const sense = inside.senseParts.bind(inside)
+    inside.senseParts = (...args) => {
+      seen.push({ from, to: inside.engine.time, clock: inside.engine.v[node("SRCLK")], out: inside.engine.v[node("QHS")] })
+      from = inside.engine.time
+      sense(...args)
+    }
+    return { ...b, inside, seen, sw, steps: () => Object.values(inside.stepReasons).reduce((a, n) => a + n, 0) }
+  }
+
+  it("crosses a still circuit in long steps, its inputs strapped to the rails", () => {
+    const b = register("strapped")
+    b.run(0.1)
+    b.loop.dispose()
+    expect(b.steps(), "steps in 100 ms (20 µs steps are 5000)").toBeLessThan(400)
+  })
+
+  it("steps no more than a few times an edge of a slow clock", () => {
+    const b = register("source")
+    b.run(0.2)
+    b.loop.dispose()
+    expect(b.steps(), "steps in 200 ms of 100 Hz, 40 edges").toBeLessThan(1000)
+  })
+
+  it.each(["source", "switch"] as const)("has the part's answer on the circuit within the lead of a %s's edge", (clocked) => {
+    const b = register(clocked)
+    b.run(0.0123)
+    if (b.sw)
+      for (let n = 0; n < 12; n++) {
+        b.set(partKey(b.sw.id, "SW"), { on: true })
+        b.run(0.0071)
+        b.set(partKey(b.sw.id, "SW"), { on: false })
+        b.run(0.0071)
+      }
+    else b.run(0.2)
+    b.loop.dispose()
+    const lags: number[] = []
+    for (let k = 1; k < b.seen.length; k++) {
+      if (b.seen[k].out > 2.5 === b.seen[k - 1].out > 2.5 || b.seen[k].from < 1e-3) continue
+      let r = k
+      while (r > 0 && !(b.seen[r].clock > 2.5 && b.seen[r - 1].clock < 2.5)) r--
+      lags.push(b.seen[k].from - b.seen[r].from)
+    }
+    expect(lags.length, "QH' moved").toBeGreaterThan(0)
+    expect(Math.max(...lags) * 1e6, "from the clock's rise to QH' (µs)").toBeLessThanOrEqual(LEAD * 1e6 + 0.1)
+  })
+})
+
+describe("a logic chip on a core's pins: D6's PWM is 2700 of 9000 counts at 180 MHz high (TIM1, firmware/hal/Src/pwm.c)", () => {
+  const D6_HIGH_US = 2700 / 180
+  const D6_LOW_US = (9000 - 2700) / 180
+
+  function chipBehindD6(chip: "74ls04" | "hc595") {
+    const { doc, place, wire } = builder(GRID)
+    const n = place("nucleo-f429zi", 0, 0, { firmware: "nucleo-pwm.elf", firmwareData: exampleBase64("nucleo-pwm.elf") })
+    const u = place(chip, 80, 20)
+    const rail = place("supply", 80, 0, { value: "+5V", voltage: "5 V" })
+    const gnd = place("ground", 80, 60)
+    const load = place("resistor", 110, 10, { value: "10 kΩ", power: "0.25" })
+    wire(rail, "V", u, "VCC")
+    wire(u, "GND", gnd, "GND")
+    wire(n, "CN10-5", gnd, "GND")
+    wire(load, "2", gnd, "GND")
+    if (chip === "74ls04") {
+      wire(n, "CN10-4", u, "1A")
+      wire(u, "1Y", load, "1")
+      wire(u, "1Y", u, "2A")
+    } else {
+      const clock = place("pulse-source", 60, 60, { high: "5 V", low: "0 V", freq: "1 kHz", rint: "25 Ω" })
+      wire(clock, "-", gnd, "GND")
+      wire(clock, "+", u, "SRCLK")
+      wire(clock, "+", u, "RCLK")
+      wire(u, "SER", u, "VCC")
+      wire(u, "SRCLR", u, "VCC")
+      wire(n, "CN10-4", u, "OE")
+      wire(u, "QA", load, "1")
+    }
+    return { doc, out: pinKey(u.id, chip === "74ls04" ? "1Y" : "QA"), inverse: pinKey(u.id, "2Y") }
+  }
+
+  function recorded(doc: Schematic, pin: string, timing: TimingSettings, bucket: number, from: number, to: number) {
+    const b = benchLoop(doc, timing, [{ id: "pin", a: pin, b: null }])
+    b.loop.setLogic(true)
+    b.loop.setTraceBucket(bucket)
+    const x: number[] = []
+    const y: number[] = []
+    const logged: Crossing[] = []
+    b.run(to, () => {
+      const { trace, logic } = b.loop.snapshot()!
+      for (let k = 0; k < trace.count; k++) {
+        const t = trace.start + (k + 1) * trace.bucket
+        if (t <= from || t > to) continue
+        x.push(t)
+        y.push(trace.samples![k])
+      }
+      for (let k = 0; k < (logic?.count ?? 0); k++) if (logic!.times[k] > from && logic!.times[k] <= to) logged.push({ t: logic!.times[k], rising: (logic!.codes[k] & 1) === 1 })
+    })
+    b.loop.dispose()
+    return { high: y.filter((v) => v > 1.5).length / y.length, scope: crossings({ x, y }, 1.5), logged }
+  }
+
+  it.each(PRECISIONS.map((p, precision) => ({ id: p.id, precision })))("lands every edge of an inverter's output on a load at $id precision", ({ precision }) => {
+    const { doc, out } = chipBehindD6("74ls04")
+    const { scope } = recorded(doc, out, { mode: "adaptive", precision }, 1e-6, 0.01, 0.03)
+    const phases = scope.slice(1).map((e, i) => ({ high: scope[i].rising, us: (e.t - scope[i].t) * 1e6 }))
+    expect(phases.length, "phases in 20 ms of 20 kHz").toBeGreaterThanOrEqual(798)
+    for (const high of [true, false]) {
+      const lengths = phases.filter((p) => p.high === high).map((p) => p.us)
+      const expected = high ? D6_LOW_US : D6_HIGH_US
+      expect.soft(Math.min(...lengths), `shortest ${high ? "high" : "low"} (µs)`).toBeNear(expected, 1.01)
+      expect.soft(Math.max(...lengths), `longest ${high ? "high" : "low"} (µs)`).toBeNear(expected, 1.01)
+    }
+  })
+
+  it.each(["74ls04", "hc595"] as const)("shows a %s's output on for its share of the time in 20 µs steps, each output of a pair the other's inverse", async (chip) => {
+    const { doc, out, inverse } = chipBehindD6(chip)
+    const { x, ys } = await runLoop(doc, chip === "74ls04" ? [out, inverse] : [out], 0.03, FIXED)
+    const steps = Array.from(x.keys()).filter((k) => x[k] > 0.01)
+    const high = (p: number, k: number) => ys[p][k] > 1.5
+    expect.soft(steps.filter((k) => high(0, k)).length / steps.length, "share of the steps the output is high").toBeNear(D6_LOW_US / 50, 0.01)
+    if (chip === "74ls04") expect.soft(steps.filter((k) => high(0, k) === high(1, k)).length, "steps with 1Y and 2Y alike").toBe(0)
+  })
+
+  it("logs a three-state output's every edge once in the analyser, enabled by the PWM", () => {
+    const { doc, out } = chipBehindD6("hc595")
+    const { high, logged } = recorded(doc, out, { mode: "adaptive", precision: 0 }, 1e-6, 0.01, 0.03)
+    expect.soft(high, "share of the time QA is on").toBeNear(D6_LOW_US / 50, 0.01)
+    expect.soft(logged.length, "edges in 20 ms of 20 kHz").toBeNear(800, 2)
+  })
+
+  it("shows a pin the core shares with a chip at most a lead before its edge, however long the bench had rested", () => {
+    const doc = nucleoShiftRegister.build(GRID)
+    const u = doc.objects.find((o) => o.def === "nucleo-f429zi")!
+    u.props = { ...u.props, firmware: "nucleo-shift.elf", firmwareData: exampleBase64("nucleo-shift.elf") }
+    const chip = doc.objects.find((o) => o.def === "hc595")!
+    const { scope, logged } = recorded(doc, pinKey(chip.id, "RCLK"), { mode: "adaptive", precision: 3 }, 1e-6, 0.02, 0.4)
+    expect(logged.length, "RCLK edges in 380 ms").toBeGreaterThanOrEqual(4)
+    const early = logged.map((e) => scope.filter((s) => s.rising === e.rising).reduce((b, s) => (Math.abs(e.t - s.t) < Math.abs(b) ? e.t - s.t : b), Infinity) * 1e6)
+    const lead = PRECISIONS[3].lead * 1e6
+    expect.soft(Math.max(...early), "earliest on the scope (µs before the edge)").toBeLessThanOrEqual(lead + 1)
+    expect.soft(Math.min(...early), "latest on the scope").toBeGreaterThanOrEqual(-1)
   })
 })

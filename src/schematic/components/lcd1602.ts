@@ -9,13 +9,11 @@
  * that "almost all" eBay 1602 modules carry (forum.arduino.cc; Vishay's own module has none).
  */
 import { CharacterLcdIcon } from "../icons"
-import { displaySymbol } from "../ic-symbol"
+import { boardDef, count, horizontal, vertical, type BoardPin } from "../boards/board-def"
+import { moduleLayouts } from "../boards/module-layouts"
 import type { ComponentDef, ModelElement as Element, PinDef } from "../types"
 import { DOCS } from "../datasheets/docs"
 import type { Datasheet } from "../types"
-
-const W = 20
-const H = 9
 
 /** The backlight LED: VF 4.2 V at 20 mA (Vishay), the engine's default emission for the curve's shape. */
 const BACKLIGHT_EMISSION = 1.8
@@ -40,18 +38,20 @@ const backlight = (a: string, k: string): Element[] => [
 const PARALLEL_PINS: { id: string; label: string; note: string; kind?: PinDef["kind"] }[] = [
   { id: "VSS", label: "VSS", note: "Ground", kind: "gnd" },
   { id: "VDD", label: "VDD", note: "+5 V (4.7–5.3 V), 1.2 mA typical; 7 V absolute", kind: "power" },
-  { id: "V0", label: "V0", note: "Contrast: VDD − V0 of 4.2 V (3.8–4.6 V) at 25 °C", kind: "analog" },
+  { id: "V0", label: "VO", note: "Contrast: VDD − VO of 4.2 V (3.8–4.6 V) at 25 °C", kind: "analog" },
   { id: "RS", label: "RS", note: "Register select: 0 instruction, 1 data; 125 µA pull-up" },
-  { id: "RW", label: "R/W", note: "0 write, 1 read; 125 µA pull-up" },
+  { id: "RW", label: "RW", note: "0 write, 1 read; 125 µA pull-up" },
   { id: "E", label: "E", note: "Enable: data latched on the falling edge; no pull-up" },
   ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: `D${i}`, label: `D${i}`, note: `Data bus bit ${i}${i < 4 ? " (unused in 4-bit mode)" : ""}; 125 µA pull-up` })),
   { id: "A", label: "A", note: "Backlight anode, through the module's 100 Ω R8" },
   { id: "K", label: "K", note: "Backlight cathode", kind: "gnd" },
 ]
 
-const parallelPins = PARALLEL_PINS.map((pin, k) => ({ ...pin, connector: "16-pin header", connectorPin: k + 1 }))
+const parallelPins = PARALLEL_PINS.map((pin, k): BoardPin => ({ kind: "digital", ...pin, connector: "16-pin header", connectorPin: k + 1, side: "top", labelAt: "bottom" }))
 
-export const lcd1602: ComponentDef = {
+const glass = [{ type: "screen" as const, id: "GLASS", label: "Display", backlight: "BL" }]
+
+export const lcd1602: ComponentDef = boardDef(moduleLayouts["lcd-1602"], {
   id: "lcd-1602",
   name: "LCD 1602 (HD44780)",
   description: "16×2 parallel character LCD",
@@ -61,7 +61,9 @@ export const lcd1602: ComponentDef = {
   prefix: "DS",
   defaults: { glass: "blue", temp: "25" },
   fields: GLASS_FIELDS,
-  ...displaySymbol(W, H, { top: parallelPins }, H - 5.2, "LCD 1602 · HD44780", true),
+  headers: { "16-pin header": horizontal(count(1, 16)) },
+  pins: parallelPins,
+  parts: glass,
   model: [
     { kind: "R", a: "VDD", b: "VSS", value: MODULE_LOAD, label: "Module supply", limits: { voltage: 7, fail: "short" } },
     ...["RS", "RW", "E", "V0"].map((node): Element => ({ kind: "GPIO", node, vddNode: "VDD", gndNode: "VSS", limits: CONTROLLER_INPUT })),
@@ -70,12 +72,12 @@ export const lcd1602: ComponentDef = {
     ...backlight("A", "K"),
   ],
   // info Source (in the datasheet record): "Hitachi HD44780U ADE-207-272(Z); Sitronix ST7066U (clear display time); Vishay LCD-016M002B (doc 37217, 01-Oct-02); R8: forum.arduino.cc"
-}
+})
 
-const I2C_W = 20
-const I2C_H = 9
+const beside = (pin: Pick<BoardPin, "id" | "note" | "bus"> & { kind?: BoardPin["kind"] }): BoardPin =>
+  ({ label: pin.id, kind: "digital", ...pin, side: "left", labelAt: "right" })
 
-export const lcd1602I2c: ComponentDef = {
+export const lcd1602I2c: ComponentDef = boardDef(moduleLayouts["lcd-1602-i2c"], {
   id: "lcd-1602-i2c",
   name: "LCD 1602 with I²C backpack",
   description: "16×2 character LCD, I²C",
@@ -92,12 +94,14 @@ export const lcd1602I2c: ComponentDef = {
     { key: "jumper", label: "Backlight jumper", type: "select", options: [{ value: "fitted", label: "Fitted" }, { value: "removed", label: "Removed" }] },
     ...GLASS_FIELDS,
   ],
-  ...displaySymbol(I2C_W, I2C_H, { left: [
-    "GND",
-    { id: "VCC", note: "+5 V for the module; the PCF8574 takes 2.5–6 V, 7 V absolute" },
-    { id: "SDA", bus: { protocol: "i2c", role: "sda" }, note: "4.7 kΩ pull-up to VCC on the backpack" },
-    { id: "SCL", bus: { protocol: "i2c", role: "scl" }, note: "4.7 kΩ pull-up to VCC on the backpack; 100 kHz maximum" },
-  ] }, I2C_H - 5.2, "LCD 1602 · PCF8574 · {address}", true),
+  headers: { J1: vertical(["GND", "VCC", "SDA", "SCL"]) },
+  parts: glass,
+  pins: [
+    beside({ id: "GND", kind: "gnd" }),
+    beside({ id: "VCC", kind: "power", note: "+5 V for the module; the PCF8574 takes 2.5–6 V, 7 V absolute" }),
+    beside({ id: "SDA", bus: { protocol: "i2c", role: "sda" }, note: "4.7 kΩ pull-up to VCC on the backpack" }),
+    beside({ id: "SCL", bus: { protocol: "i2c", role: "scl" }, note: "4.7 kΩ pull-up to VCC on the backpack; 100 kHz maximum" }),
+  ],
   model: [
     { kind: "R", a: "VCC", b: "GND", value: MODULE_LOAD, label: "Module supply", limits: { voltage: 7, fail: "short" } },
     // The contrast pot (10 kΩ on the boards; the schematic prints no value): VCC to ground, V0 on the wiper.
@@ -112,7 +116,7 @@ export const lcd1602I2c: ComponentDef = {
     { kind: "R", a: "$k", b: "GND", value: 1e9, live: "$bl", label: "Backlight transistor (8050)" },
   ],
   // info Source (in the datasheet record): "NXP PCF8574/74A Rev. 5; TI SCPS068K; backpack schematic as playembedded.org redraws it; module as LCD 1602"
-}
+})
 
 export const lcdModules: ComponentDef[] = [lcd1602, lcd1602I2c]
 

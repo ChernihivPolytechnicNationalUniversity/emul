@@ -136,7 +136,7 @@ export function namesUnderDocked(objects: readonly PlacedObject[], contacts: Rea
   }
 }
 
-function segmentMeetsBox(p: Point, q: Point, box: Rect) {
+export function segmentMeetsBox(p: Point, q: Point, box: Rect) {
   let from = 0
   let to = 1
   const dx = q.x - p.x

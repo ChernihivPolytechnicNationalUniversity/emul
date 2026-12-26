@@ -2,7 +2,7 @@
 title: "自恢复保险丝 (PTC)"
 description: "在 εmul 中测量 Bourns MF-MSMF050 的压降、动作时间和动作后的剩余电流，观察冷却时间怎样影响下一次动作。"
 part: polyfuse
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -55,7 +55,7 @@ $$
 </Example>
 
 <Example id="polyfuse-trip-delay" title="观察保险丝动作时电流的变化">
-只把 R1 改成 **0.7 Ω**，从头运行仿真。打开 F1 的 *Readings*，同时观察 PA1 和 PV1。到 1 s 时，电流仍为 **2.500 A**，F1 上的压降为 375 mV。此时 *heat* 已达到约 64 %。
+只把 R1 改成 **0.7 Ω**，从头运行仿真。打开 F1 的 *Readings*，同时观察 PA1 和 PV1。到 1 s 时，电流仍为 **2.500 A**，F1 上的压降为 375 mV。此时 *heat* 已达到约 63 %。
 
 启动约 **1.60 s** 后，F1 动作。图中两块表的示数已稳定在 **297.221 mA** 和 **2.688 V**。两数相乘可得 F1 的耗散功率约为 0.80 W。此时 3 V 电源电压大部分落在 F1 上，R1 两端只剩约 208 mV。电流虽然减小了，产生的热量仍足以让 F1 保持高温。
 </Example>

@@ -194,7 +194,7 @@ describe("the completion is offered from any start and after corners, the corner
     if (isRefusal(started)) throw new Error(started.refused)
     expect.soft(started.from.kind, "guard: the drawing starts on the wire, a branch").toBe("wire")
     const after = offered(doc, started, at(10, 1), [at(4, 3)])
-    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "the completion also connects the passed R3 pin").toEqual([["R1:2", "R2:1", "R3:2"]])
+    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "R1 and R2 joined, R3 and R5 on nothing").toEqual([["R1:2", "R2:1"]])
   })
 
   it("from R1's pin after a corner placed below it: the route continues from the corner, the leg drawn kept, never back up it", () => {
@@ -206,7 +206,7 @@ describe("the completion is offered from any start and after corners, the corner
     if (isRefusal(cornered)) throw new Error(cornered.refused)
     expect.soft(cellsOf(cornered.corners), "guard: one corner, at (4, 4)").toEqual([[4, 4]])
     const after = offered(doc, cornered, at(10, 1), [at(4, 1), at(4, 4)])
-    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "the completion also connects the passed R3 pin").toEqual([["R1:2", "R2:1", "R3:2"]])
+    expect.soft(after && pinPartition(wireNets(after.wires, wirePins(after.objects))), "R1 and R2 joined, R3 and R5 on nothing").toEqual([["R1:2", "R2:1"]])
   })
 })
 
@@ -269,31 +269,33 @@ describe("a wire drawn out of a header's inner socket slips past the outer socke
       const a = points[i]
       return a.y === b.y && a.y === wire.a.y && Math.max(Math.min(a.x, b.x), Math.min(wire.a.x, wire.b.x)) < Math.min(Math.max(a.x, b.x), Math.max(wire.a.x, wire.b.x))
     })
-  const d10: WireSegment = { id: "d10", a: at(24, 20), b: at(34, 20) }
-  const doc = docOf([board("nucleo-f429zi")], [d10, { id: "down", a: at(34, 20), b: at(34, 26) }])
+  const socket = cellsOf([objectPins(board("nucleo-f429zi"), GRID).find((p) => p.pin.label === "D23")!.point])[0]
+  const by = (x: number, y: number) => at(socket[0] + x, y)
+  const d10: WireSegment = { id: "d10", a: by(1, 20), b: by(11, 20) }
+  const doc = docOf([board("nucleo-f429zi")], [d10, { id: "down", a: by(11, 20), b: by(11, 26) }])
   const wiring = wiringOf(new WireGraph(), doc)
 
   it("from D23 along its row and up, as the user drew it: no refusal, nothing laid along D10's wire, ending where the pointer is", () => {
-    let drawing = startDrawing(wiring, drawEndAt(wiring, at(23, 20))) as Drawing
-    for (const p of [at(26, 20), at(31, 20), at(31, 18), at(31, 16)]) drawing = pointerAt(drawing, p)
-    const preview = previewOf(doc, wiring, drawing, drawEndAt(wiring, at(31, 16)))
+    let drawing = startDrawing(wiring, drawEndAt(wiring, by(0, 20))) as Drawing
+    for (const p of [by(3, 20), by(8, 20), by(8, 18), by(8, 16)]) drawing = pointerAt(drawing, p)
+    const preview = previewOf(doc, wiring, drawing, drawEndAt(wiring, by(8, 16)))
     expect.soft(preview.refused, "not refused as along another net's wire").toBeNull()
     expect.soft(preview.routed, "routed round it").toBe(true)
     expect.soft(along(preview.points, d10), `nothing along D10's wire: ${JSON.stringify(cellsOf(preview.points))}`).toBe(false)
-    expect.soft(cellsOf([preview.points[0], preview.points.at(-1)!]), "from D23 to the pointer").toEqual([[23, 20], [31, 16]])
-    const laid = drawnTo(doc, wiring, drawing, drawEndAt(wiring, at(31, 16)))
+    expect.soft(cellsOf([preview.points[0], preview.points.at(-1)!]), "from D23 to the pointer").toEqual(cellsOf([by(0, 20), by(8, 16)]))
+    const laid = drawnTo(doc, wiring, drawing, drawEndAt(wiring, by(8, 16)))
     expect.soft(isRefusal(laid) ? laid.refused : "laid", "the click lays it").toBe("laid")
   })
 
   it("a click there places the corner on the route shown, at once: one click, no refusal (the user, 2026-11-14: «надо прям несколько раз нажать, чтобы вот эту ошибку обойти»)", () => {
-    let drawing = startDrawing(wiring, drawEndAt(wiring, at(23, 20))) as Drawing
-    for (const p of [at(26, 20), at(31, 20), at(31, 18), at(31, 16)]) drawing = pointerAt(drawing, p)
-    const shown = previewOf(doc, wiring, drawing, drawEndAt(wiring, at(31, 16)))
-    const cornered = withCorner(doc, wiring, drawing, at(31, 16))
+    let drawing = startDrawing(wiring, drawEndAt(wiring, by(0, 20))) as Drawing
+    for (const p of [by(3, 20), by(8, 20), by(8, 18), by(8, 16)]) drawing = pointerAt(drawing, p)
+    const shown = previewOf(doc, wiring, drawing, drawEndAt(wiring, by(8, 16)))
+    const cornered = withCorner(doc, wiring, drawing, by(8, 16))
     expect.soft(isRefusal(cornered) ? cornered.refused : "placed", "the first click places it").toBe("placed")
     if (isRefusal(cornered)) return
     expect.soft(cellsOf([cornered.from.at, ...cornered.corners]), "the corners are the route the preview showed").toEqual(cellsOf(shown.points))
-    const next = previewOf(doc, wiring, pointerAt(cornered, at(36, 16)), drawEndAt(wiring, at(36, 16)))
+    const next = previewOf(doc, wiring, pointerAt(cornered, by(13, 16)), drawEndAt(wiring, by(13, 16)))
     expect.soft(next.refused, "and the drawing goes on from there").toBeNull()
   })
 
@@ -306,40 +308,42 @@ describe("a wire drawn out of a header's inner socket slips past the outer socke
 })
 
 describe("an inner socket whose row is closed past a free outer socket is still reached, by the half-cell slip (the user, 2026-11-14: D32 behind D37 with D33's wire running along the row)", () => {
-  const existing = [at(23, 39), at(23, 38.5), at(26, 38.5), at(26, 38), at(30, 38)]
+  const socket = cellsOf([objectPins(board("nucleo-f429zi"), GRID).find((p) => p.pin.label === "D32")!.point])[0]
+  const by = (x: number, y: number) => at(socket[0] + x, y)
+  const existing = [by(0, 39), by(0, 38.5), by(3, 38.5), by(3, 38), by(7, 38)]
   const wires: WireSegment[] = existing.slice(1).map((b, i) => ({ id: `w${i}`, a: existing[i], b }))
   const doc = docOf([board("nucleo-f429zi")], wires)
   const wiring = wiringOf(new WireGraph(), doc)
   const drawn = () => {
-    let drawing = startDrawing(wiring, drawEndAt(wiring, at(30, 36))) as Drawing
-    for (const p of [at(30, 37), at(30, 38), at(27, 38), at(23, 38)]) drawing = pointerAt(drawing, p)
+    let drawing = startDrawing(wiring, drawEndAt(wiring, by(7, 36))) as Drawing
+    for (const p of [by(7, 37), by(7, 38), by(4, 38), by(0, 38)]) drawing = pointerAt(drawing, p)
     return drawing
   }
   const runsAlong = (points: readonly Point[]) =>
     points.slice(1).some((b, i) => wires.some((w) => segmentsMeet({ a: points[i], b }, w) && (points[i].x === b.x ? w.a.x === w.b.x && w.a.x === b.x : w.a.y === w.b.y && w.a.y === b.y)))
 
-  it("guard: D32 is the inner socket (23, 38) behind D37 (24, 38), and the wire runs from D33 (23, 39)", () => {
+  it("guard: D32 is the inner socket on row 38 behind D37, and the wire runs from D33 on the row below", () => {
     const pins = objectPins(board("nucleo-f429zi"), GRID)
     const cell = (label: string) => cellsOf([pins.find((p) => p.pin.label === label)!.point])[0]
-    expect.soft([cell("D32"), cell("D37"), cell("D33")]).toEqual([[23, 38], [24, 38], [23, 39]])
+    expect.soft([cell("D32"), cell("D37"), cell("D33")]).toEqual(cellsOf([by(0, 38), by(1, 38), by(0, 39)]))
   })
 
-  it("from the field at (30, 36) to D32 in 90°: routed, not refused, from the field point to D32, nothing along D33's wire, and the click lays what is shown", () => {
-    const preview = previewOf(doc, wiring, drawn(), drawEndAt(wiring, at(23, 38)))
+  it("from the field seven cells out of D32 in 90°: routed, not refused, from the field point to D32, nothing along D33's wire, and the click lays what is shown", () => {
+    const preview = previewOf(doc, wiring, drawn(), drawEndAt(wiring, by(0, 38)))
     expect.soft(preview.refused, "not refused").toBeNull()
     expect.soft(preview.routed, "routed round the closed row").toBe(true)
-    expect.soft(cellsOf([preview.points[0], preview.points.at(-1)!]), "from the field point to D32").toEqual([[30, 36], [23, 38]])
+    expect.soft(cellsOf([preview.points[0], preview.points.at(-1)!]), "from the field point to D32").toEqual(cellsOf([by(7, 36), by(0, 38)]))
     expect.soft(runsAlong(preview.points), `nothing along D33's wire: ${JSON.stringify(cellsOf(preview.points))}`).toBe(false)
-    const laid = drawnTo(doc, wiring, drawn(), drawEndAt(wiring, at(23, 38)))
+    const laid = drawnTo(doc, wiring, drawn(), drawEndAt(wiring, by(0, 38)))
     expect.soft(isRefusal(laid) ? laid.refused : "laid", "the click lays it").toBe("laid")
   })
 
   it("the same row with nothing past D37 keeps the straight way in along the row", () => {
     const bare = docOf([board("nucleo-f429zi")])
     const bareWiring = wiringOf(new WireGraph(), bare)
-    let drawing = startDrawing(bareWiring, drawEndAt(bareWiring, at(30, 36))) as Drawing
-    for (const p of [at(30, 37), at(30, 38), at(27, 38), at(23, 38)]) drawing = pointerAt(drawing, p)
-    const preview = previewOf(bare, bareWiring, drawing, drawEndAt(bareWiring, at(23, 38)))
-    expect.soft([preview.refused, cellsOf(preview.points)], "the plain L along row 38").toEqual([null, [[30, 36], [30, 38], [23, 38]]])
+    let drawing = startDrawing(bareWiring, drawEndAt(bareWiring, by(7, 36))) as Drawing
+    for (const p of [by(7, 37), by(7, 38), by(4, 38), by(0, 38)]) drawing = pointerAt(drawing, p)
+    const preview = previewOf(bare, bareWiring, drawing, drawEndAt(bareWiring, by(0, 38)))
+    expect.soft([preview.refused, cellsOf(preview.points)], "the plain L along row 38").toEqual([null, cellsOf([by(7, 36), by(7, 38), by(0, 38)])])
   })
 })

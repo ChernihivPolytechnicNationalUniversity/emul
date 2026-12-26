@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { openedFile, projectFile, readProjectFile } from "@/project/project-store"
 import { builder, connect, connections, legacyOf, rewire } from "@/schematic/builder"
 import { examples, lab1Board } from "@/schematic/examples"
-import { GRID, objectIndex, objectPins, type Point } from "@/schematic/geometry"
+import { GRID, objectIndex, objectPins, pinPoint, type Point } from "@/schematic/geometry"
 import { getDef, withLibrary } from "@/schematic/registry"
 import type { HdlNetlist } from "emul-shared/hdl"
 import counter from "./hdl/counter.json"
@@ -19,8 +19,8 @@ import { bodiesOf, closedBodies, crossedBody, staysThrough } from "@/schematic/b
 import { buildNetlist, GROUND, type Netlist } from "@/sim/netlist"
 import { SimLoop } from "@/sim/loop"
 import { legacyCircuit } from "../lib/legacy-circuit"
-import { joiningContactsOfNcPads, legacyPinPartition, netsJoinedThroughNcPads, pinPartition } from "../lib/pin-partition"
-import { emulFiles, partitionDocuments, readFixture } from "../lib/partition-documents"
+import { legacyPinPartition, netsJoinedThroughNcPads, pinPartition } from "../lib/pin-partition"
+import { circuitFrozen, emulFiles, partitionDocuments, readFixture } from "../lib/partition-documents"
 import { normalFormViolations } from "../lib/wire-reference"
 
 const c = (x: number, y: number): Point => ({ x: x * GRID, y: y * GRID })
@@ -48,11 +48,11 @@ async function legacyFile(path: string): Promise<LegacySchematic> {
 
 describe("every example, case and saved file keeps its circuit through the freeze (design.md §10 items 2–4)", () => {
   it("each opens in normal form with exactly the pin partition phase 0 froze, with no register of exceptions", () => {
-    for (const { name, doc } of documents) {
+    for (const { name, doc, stood } of documents) {
       const fixture = readFixture(name)
       if (!fixture) continue
       expect.soft(normalFormViolations(doc.wires, wirePins(doc.objects)), `${name}: normal form`).toEqual([])
-      expect.soft(pinPartition(doc), `${name}: the frozen circuit, NC pads' contacts joined (design.md §1.2)`).toEqual(joiningContactsOfNcPads(fixture.nets, doc.objects))
+      expect.soft(pinPartition(doc), `${name}: the frozen circuit, NC pads' contacts joined (design.md §1.2)`).toEqual(circuitFrozen(fixture, { doc, stood }))
       expect.soft(netsJoinedThroughNcPads(fixture.nets, doc.objects), `${name}: no two of the frozen nets joined through a pad marked not connected (findings 3.L2)`).toEqual([])
       expect.soft(doc.objects.some((o) => o.def === "junction"), `${name}: no junction parts left`).toBe(false)
     }
@@ -113,9 +113,9 @@ describe("every example, case and saved file keeps its circuit through the freez
       "emul-1.42.0--resistor-bridge.emul",
     ])
     for (const name of relaid) {
-      const doc = documents.find((d) => d.name === name)?.doc
+      const document = documents.find((d) => d.name === name)
       const fixture = readFixture(name)
-      expect.soft(doc && fixture && pinPartition(doc), `${name}: the circuit phase 0 froze`).toEqual(doc && fixture && joiningContactsOfNcPads(fixture.nets, doc.objects))
+      expect.soft(document && fixture && pinPartition(document.doc), `${name}: the circuit phase 0 froze`).toEqual(document && fixture && circuitFrozen(fixture, document))
     }
   })
 })
@@ -534,6 +534,20 @@ describe("every old file still opens, and the same way in every tab (findings 3.
     const overlapping: Schematic = { objects: [], wires: [{ id: "a", a: { x: 0, y: 0 }, b: { x: 4 * GRID, y: 0 } }, { id: "b", a: { x: 2 * GRID, y: 0 }, b: { x: 6 * GRID, y: 0 } }], parts: {} }
     const opened = await openedFile(await projectFile("overlapping", overlapping), "overlapping.emul")
     expect.soft("doc" in opened && opened.doc.wires.map((s) => [s.a.x, s.b.x]), "one wire").toEqual([[0, 6 * GRID]])
+  })
+
+  it("two parts saved under one id: a wire goes to the one that has its pin, whichever was saved first, and each part has an id of its own", () => {
+    const part = (id: string, def: string, x: number, y: number): PlacedObject => ({ id, def, x: x * GRID, y: y * GRID, props: { ref: `${def} ${x}` } })
+    const [transistor, led] = [part("P", "npn", 10, 10), part("P", "led", 40, 10)]
+    for (const twins of [[transistor, led], [led, transistor]]) {
+      const saved = { version: 2, objects: [...twins, part("Q", "resistor", 80, 30)], wires: [{ id: "w", from: { object: "P", pin: "B" }, to: { object: "Q", pin: "1" } }], parts: {} } as unknown as LegacySchematic
+      const { doc, rewired } = upgraded(saved)
+      const base = pinPoint(transistor, "B", GRID)!
+      const name = twins.map((o) => o.def).join(", ")
+      expect.soft(doc.wires.some((w) => [w.a, w.b].some((p) => p.x === base.x && p.y === base.y)), `${name}: the wire reaches the base`).toBe(true)
+      expect.soft(doc.objects.map((o) => o.id), name).toEqual(["P~2", "P", "Q"])
+      expect.soft(rewired, name).toEqual([])
+    }
   })
 
   it("two tabs freezing the same old document write the same segments under the same ids", () => {

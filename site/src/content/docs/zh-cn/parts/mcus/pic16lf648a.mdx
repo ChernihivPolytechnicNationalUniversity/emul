@@ -2,7 +2,7 @@
 title: "PIC16LF648A"
 description: "在 3 V 下测量 PIC16LF648A 的休眠电流，启用看门狗，再用 EEPROM 最后一个字节的写入完成中断唤醒处理器。"
 part: pic16lf648a
-verified: 2026-12-20
+verified: 2026-12-24
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -51,13 +51,13 @@ EEPROM 有自己的计时器。保存一个字节时，程序将地址写入 `EE
 ## 示例
 
 <Example id="pic16lf648a-sleep" title="休眠时启用看门狗会多消耗多少电流">
-先将配置字（**Configuration word**）留空。HEX 中的 `0x3F38` 选择内部 4 MHz 时钟，关闭看门狗和欠压复位。程序关闭比较器，将闲置的输出引脚拉低，随后进入休眠。等读数稳定后，PA1 显示 **10.300 nA**。多出的 0.3 nA 来自电路求解器在 VDD 节点添加的一条微小的对地漏电通路。
+先将 *Configuration word* 留空。HEX 中的 `0x3F38` 选择内部 4 MHz 时钟，关闭看门狗和欠压复位。程序关闭比较器，将闲置的输出引脚拉低，随后进入休眠。等读数稳定后，PA1 显示 **10.300 nA**。多出的 0.3 nA 来自电路求解器在 VDD 节点添加的一条微小的对地漏电通路。
 
-将配置字改为 `3F3C`，重新运行。此次只改动了看门狗的使能位。两次唤醒之间，PA1 显示约 **2.01 µA**。每次看门狗超时，处理器都会执行几条指令，随后再次休眠。清空配置字一栏即可恢复原来的设置。
+在 *Configuration word* 中填入 `3F3C`，重新运行。此次只改动了看门狗的使能位。两次唤醒之间，PA1 显示约 **2.01 µA**。每次看门狗超时，处理器都会执行几条指令，随后再次休眠。清空这一栏即可恢复原来的设置。
 </Example>
 
 <Example id="pic16lf648a-eeprom-wake" title="写完 EEPROM 的最后一个字节再唤醒">
 程序向地址 `0xFF` 写入 `0x5A`，在 `EEIE` 和 `PEIE` 都为一的情况下进入休眠。约 4 ms 后，EEPROM 唤醒处理器。由于 `GIE` 为零，处理器从 `sleep` 后面那条指令继续执行。程序读回数据，只有在数据一致时才将 RB6 拉高。[电压表](part:voltmeter) PV1 显示 **3.000 V**。处理器一直执行最后的循环，PA1 稳定在约 **565 µA**。
 
-试着将 `main.asm` 中的 `bsf PIE1,EEIE` 改为 `bcf PIE1,EEIE`，重新汇编并载入新的 HEX。写入仍能完成，但处理器会继续休眠。PV1 保持在 **0 V**，PA1 回到 **10.3 nA**。
+试着将 `main.asm` 中的 `bsf PIE1,EEIE` 改为 `bcf PIE1,EEIE`，点击 *Compile*，再次运行。写入仍能完成，但处理器会继续休眠。PV1 保持在 **0 V**，PA1 回到 **10.3 nA**。
 </Example>

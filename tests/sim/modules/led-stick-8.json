@@ -1,0 +1,22 @@
+{
+  "DIN": "Pin",
+  "DO": "Pin",
+  "VDD": "Pin",
+  "GND": "Pin",
+  "D1": "AddressableLed",
+  "D2": "AddressableLed",
+  "D3": "AddressableLed",
+  "D4": "AddressableLed",
+  "D5": "AddressableLed",
+  "D6": "AddressableLed",
+  "D7": "AddressableLed",
+  "D8": "AddressableLed",
+  "C1": "ChipCapacitor",
+  "C2": "ChipCapacitor",
+  "C3": "ChipCapacitor",
+  "C4": "ChipCapacitor",
+  "C5": "ChipCapacitor",
+  "C6": "ChipCapacitor",
+  "C7": "ChipCapacitor",
+  "R1": "ChipResistor"
+}

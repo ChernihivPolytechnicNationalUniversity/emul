@@ -1,0 +1,1 @@
+{"objects":[{"id":"U1","def":"weact-blackpill-f401cc","x":1416,"y":744,"rotation":270,"mirror":true,"props":{"ref":"U1"}},{"id":"P2","def":"nmos","x":1368,"y":1008,"props":{"ref":"Q4"}},{"id":"P3","def":"nmos","x":1344,"y":960,"rotation":180,"props":{"ref":"Q5"}}],"wires":[],"parts":{},"version":5}

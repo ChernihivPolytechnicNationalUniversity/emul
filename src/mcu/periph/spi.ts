@@ -315,12 +315,14 @@ export class Spi extends RegBlock implements Clocked {
   // --- register file ------------------------------------------------------------------------
 
   read(offset: number, size: 1 | 2 | 4): number {
+    if (this.busEnabled && !this.busEnabled()) return 0
     this.sync()
     if ((offset & ~3) === 0x0c) return this.popRx(size)
     return super.read(offset, size)
   }
   /** DR shows the word at the head of the receive FIFO without popping it; SR without arming or clearing OVR/MODF. */
   peek(offset: number, size: 1 | 2 | 4): number {
+    if (this.busEnabled && !this.busEnabled()) return 0
     this.sync()
     if ((offset & ~3) === 0x0c) return this.i2sMode() ? this.i2sRx : (this.rxFifo[0] ?? 0)
     return super.peek(offset, size)
@@ -329,6 +331,7 @@ export class Spi extends RegBlock implements Clocked {
     return d.name === "SR" ? this.status() : this.onRead(d, current)
   }
   write(offset: number, value: number, size: 1 | 2 | 4): void {
+    if (this.busEnabled && !this.busEnabled()) return
     this.sync()
     if ((offset & ~3) === 0x0c) this.pushTx(value, size)
     else super.write(offset, value, size)
@@ -932,7 +935,13 @@ const DS10086_REV5_PADS: Record<string, string> = {
   SPI3: "NSS PA4 PA15; SCK PB3; MISO PB4; MOSI PB5 @6",
 }
 
-const PADS: Record<AfMap, Record<string, string>> = { f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
+const L4_PADS: Record<string, string> = {
+  SPI1: DS10086_REV5_PADS.SPI1,
+  SPI2: "NSS PB9 PB12; SCK PB10 PB13; MISO PB14 PC2; MOSI PB15 PC3 @5",
+  SPI3: "NSS PA4 PA15; SCK PB3 PC10; MISO PB4 PC11; MOSI PB5 PC12 @6",
+}
+
+const PADS: Record<AfMap, Record<string, string>> = { l4: L4_PADS, f40x: DS8626_REV12_PADS, f401: DS10086_REV5_PADS, f411: DS10314_REV8_PADS, f42x: F42X_PADS, f74x: DS10916_REV5_PADS }
 
 export function spiPads(name: string, map: AfMap): SpiPad[] {
   const spec = PADS[map][name]
@@ -959,6 +968,7 @@ export type I2sPad = { port: number; pin: number; af: number; line: I2sLine }
  * DS9405 for the F42x). None on the F7 map: I²S is not modelled on the v2 blocks.
  */
 const I2S_MCK: Record<AfMap, Record<string, SpiPad[]>> = {
+  l4: {},
   f40x: { SPI2: [{ port: 2, pin: 6, af: 5, line: "MCK" }], SPI3: [{ port: 2, pin: 7, af: 6, line: "MCK" }] },
   f42x: { SPI2: [{ port: 2, pin: 6, af: 5, line: "MCK" }], SPI3: [{ port: 2, pin: 7, af: 6, line: "MCK" }] },
   // DS10086 Rev 5 Table 9: I2S2_MCK and I2S3_MCK only on PC6/PC7, not bonded on the UFQFPN48.

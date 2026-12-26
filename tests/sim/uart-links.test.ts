@@ -53,6 +53,7 @@ describe("direct UART links", () => {
     ["arduino-uno", "VCP-RX", "VCP-TX"],
     ["arduino-nano", "VCP-RX", "VCP-TX"],
     ["nucleo-f429zi", "VCP-RX", "VCP-TX"],
+    ["nucleo-l476rg", "VCP-RX", "VCP-TX"],
     ["open746i-c", "VCP-RX", "VCP-TX"],
     ["open746i-c", "P20-27", "P20-26"],
   ])("%s loops back through a %s–%s jumper without firmware", (model, rx, tx) => {

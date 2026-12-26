@@ -14,7 +14,7 @@ extern uint8_t _end;
 extern uint8_t _estack;
 extern uint32_t _Min_Stack_Size;
 
-void *_sbrk(ptrdiff_t incr)
+void *__attribute__((weak)) _sbrk(ptrdiff_t incr)
 {
   static uint8_t *heap_end;
   const uint8_t *limit = (uint8_t *)&_estack - (uint32_t)&_Min_Stack_Size;

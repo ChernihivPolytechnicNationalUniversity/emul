@@ -7,6 +7,7 @@ import { builder, legacyOf } from "@/schematic/builder"
 import { examples } from "@/schematic/examples"
 import { GRID, objectPins, objectRect, type Orientation, type Point } from "@/schematic/geometry"
 import { legacyUpgraded, migrated, SCHEMATIC_VERSION, upgraded } from "@/schematic/migrate"
+import { underFormerParts } from "@/schematic/migrate-boards"
 import { legacyNets as buildNets } from "@/schematic/nets"
 import { placementCheck } from "@/schematic/placement"
 import { getDef } from "@/schematic/registry"
@@ -193,8 +194,7 @@ describe("the upgrade keeps every old circuit, whatever moved onto the lattice (
       for (const rotation of [0, 90, 180, 270] as Rotation[])
         for (const pin of pins) {
           const part = placedAs(def, upright(rotation), 0, 0, "U1")
-          const lands = at(part, pin)
-          const was = before(part, pin)
+          const [lands, was] = underFormerParts([part], () => [at(part, pin), before(part, pin)])
           if (Math.hypot(was.x - lands.x, was.y - lands.y) < 0.5) continue
           const resistor: PlacedObject = { id: "R1", def: "resistor", x: lands.x, y: lands.y - GRID, props: { ref: "R1" } }
           if (at(resistor, "1").x !== lands.x || at(resistor, "1").y !== lands.y) continue
