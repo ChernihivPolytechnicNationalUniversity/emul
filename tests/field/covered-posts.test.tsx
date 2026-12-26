@@ -37,14 +37,15 @@ const click = async (p: Point) => {
   await step("down", p)
   await step("up", p)
 }
-const settle = () => new Promise((resolve) => setTimeout(resolve, 450))
+const waitForLateChanges = () => new Promise((resolve) => setTimeout(resolve, 450))
+const pendingWire = (field: Field) => field.host.querySelector("[data-slot=pending-wire-route]")
+const waitForWire = (field: Field) => vi.waitFor(() => expect(pendingWire(field)).not.toBeNull(), { timeout: 450, interval: 16 })
 const dragWire = async (from: Point, to: Point) => {
   await step("move", from)
   await step("down", from)
   await step("move", { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })
   await step("move", to)
   await step("up", to)
-  await settle()
 }
 const drawnPin = (field: Field, key: string) => field.host.querySelector(`[data-slot=pins] [data-object="${ref(key).object}"][data-pin="${CSS.escape(ref(key).pin)}"]`)
 const joined = (doc: Schematic, a: string, b: string) => {
@@ -53,33 +54,38 @@ const joined = (doc: Schematic, a: string, b: string) => {
   return net !== undefined && net === view.netOfPin(b)
 }
 
+const expectConnected = (field: Field) => vi.waitFor(() => {
+  expect(joined(field.now(), POST, FREE), "the bare post takes the wire").toBe(true)
+  expect(pendingWire(field)).toBeNull()
+}, { timeout: 450, interval: 16 })
+
 describe.each(turns)("a post on the field at %o", (turn) => {
   it("under a cap is no pin: no wire starts there, the press takes the cap off, and then it is one", async () => {
     const field = await openDrawing(bench(turn), false)
     expect(drawnPin(field, FREE), "an ordinary pin is drawn").not.toBeNull()
     expect(drawnPin(field, POST), "no pin under the cap").toBeNull()
     await dragWire(pinAt(field, POST), pinAt(field, FREE))
+    await waitForLateChanges()
     expect(field.now().wires).toEqual([])
     expect(field.state("VBATJ")?.on).not.toBe(false)
 
     await click(pinAt(field, POST))
     await vi.waitFor(() => expect(field.state("VBATJ")?.on).toBe(false))
     await vi.waitFor(() => expect(drawnPin(field, POST)).not.toBeNull())
-    await settle()
     await dragWire(pinAt(field, POST), pinAt(field, FREE))
-    expect(joined(field.now(), POST, FREE), "the bare post takes the wire").toBe(true)
+    await expectConnected(field)
   })
 
   it("takes the end of a wire only without its cap", async () => {
     const field = await openDrawing(bench(turn), false)
     await dragWire(pinAt(field, FREE), pinAt(field, POST))
+    await waitForLateChanges()
     expect(field.now().wires, "nothing ends on the cap").toEqual([])
     await userEvent.keyboard("{Escape}")
     await click(pinAt(field, POST))
     await vi.waitFor(() => expect(drawnPin(field, POST)).not.toBeNull())
-    await settle()
     await dragWire(pinAt(field, FREE), pinAt(field, POST))
-    expect(joined(field.now(), POST, FREE)).toBe(true)
+    await expectConnected(field)
   })
 
   it("keeps the wire a saved drawing has on it, cap and all", async () => {
@@ -112,7 +118,7 @@ describe.each([["in components", 0], ["on the canvas", 640]] as const)("fitting 
 
     await click(field.at("base:JMP2.1-2"))
     await vi.waitFor(() => expect(refused).toHaveBeenCalledWith(POST_TAKEN.title, { description: POST_TAKEN.why }))
-    await settle()
+    await waitForLateChanges()
     expect(field.state("JMP2_1")?.on, "the cap stays off").toBe(false)
     expect(joined(field.now(), WHOLE_CELL_POST, FREE), "the wire stays").toBe(true)
 
@@ -137,9 +143,9 @@ describe.each(turns)("on the canvas at %o", (turn) => {
     const covered = inked(field, post)
     await userEvent.keyboard("w")
     await click(free)
-    await settle()
+    await waitForWire(field)
     await click(post)
-    await settle()
+    await waitForLateChanges()
     expect(field.now().wires, "nothing ends on the cap").toEqual([])
     await userEvent.keyboard("{Escape}{Escape}{Escape}")
 
@@ -147,10 +153,9 @@ describe.each(turns)("on the canvas at %o", (turn) => {
     await vi.waitFor(() => expect(field.state("JMP2_1")?.on).toBe(false))
     expect(field.now().wires).toEqual([])
     await vi.waitFor(() => expect(inked(field, post), "the mark appears with the pin").not.toBe(covered))
-    await settle()
     await userEvent.keyboard("w")
     await click(free)
-    await settle()
+    await waitForWire(field)
     await click(post)
     await vi.waitFor(() => expect(joined(field.now(), WHOLE_CELL_POST, FREE)).toBe(true))
   })

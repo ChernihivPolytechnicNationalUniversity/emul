@@ -8,11 +8,11 @@ import { withFieldAt } from "@/schematic/fields"
 import { builder } from "@/schematic/builder"
 import { wiringOf } from "@/schematic/wire-edits"
 import { WireGraph } from "@/schematic/wires/graph"
-import { getDef } from "@/schematic/registry"
+import { allDefs, getDef } from "@/schematic/registry"
 import { examples } from "@/schematic/examples"
 import { GRID } from "@/schematic/geometry"
 import type { Damage, PlacedObject, Schematic } from "@/schematic/types"
-import { compareRefs, fieldEntries, searchField, valueNumber } from "@/components/explorer/field-index"
+import { compareRefs, fieldEntries, fieldEntry, searchField, valueNumber } from "@/components/explorer/field-index"
 import { checkKeyOf, checkProblems, countBySeverity, runtimeProblems, sortProblems, staticProblems, type RuntimeReadout } from "@/components/explorer/problems"
 
 const virtualKeys = vi.hoisted(() => ({ current: [] as string[] }))
@@ -82,6 +82,22 @@ describe("the field's rows", () => {
   it("show a part's value", () => {
     const { doc, r2 } = bench()
     expect(fieldEntries(doc.objects).find((e) => e.id === r2.id)?.value).toBe("4.7 kΩ")
+  })
+
+  it("keep secondary quantities searchable without replacing the part name", () => {
+    for (const def of allDefs()) {
+      if (def.fields?.some((f) => f.key === "value")) continue
+      const part = { def: def.id, id: def.id, x: 0, y: 0 }
+      const expected = def.defaults?.value || undefined
+      expect.soft(fieldEntry(part).value, def.name).toBe(expected)
+      for (const field of def.fields ?? []) {
+        if (field.type !== "quantity") continue
+        const configured = { ...part, props: { [field.key]: "123" } }
+        expect.soft(fieldEntry(configured).value, `${def.name} ${field.key}`).toBe(expected)
+        expect.soft(ids(searchField([configured], "123")), field.key).toEqual([def.id])
+      }
+    }
+    expect.soft(fieldEntry({ def: "led", id: "LED1", x: 0, y: 0 }).value).toBe("Red")
   })
 })
 

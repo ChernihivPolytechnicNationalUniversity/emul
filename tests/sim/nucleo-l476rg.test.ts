@@ -53,16 +53,23 @@ function running(doc: Schematic, board: PlacedObject) {
 
 type Bench = { props?: Record<string, string>; states?: States; firmware?: Buffer; ms?: number }
 
-function onBench<T>({ props = {}, states = {}, firmware, ms = 60 }: Bench, wiring: (c: Circuit, board: Board) => T) {
-  const { doc, parts } = bench("nucleo-l476rg bench", (c) => {
+function drawBench<T>(states: States, wiring: (c: Circuit, board: Board) => T) {
+  return bench("nucleo-l476rg bench", (c) => {
     const board = c.part("nucleo-l476rg", { ref: "U1", at: [0, 0], states })
     return { board, wired: wiring(c, board) }
   }, GRID)
+}
+
+function startBench<T>({ doc, parts }: ReturnType<typeof drawBench<T>>, { props = {}, firmware, ms = 60 }: Bench) {
   const { board, wired } = parts as { board: PlacedObject; wired: { [K in keyof T]: PlacedObject } }
   Object.assign(board.props!, props, firmware && { firmware: "bench.elf", firmwareData: firmware.toString("base64") })
   const started = running(doc, board)
   started.run(ms)
   return { ...started, wired }
+}
+
+function onBench<T>(settings: Bench, wiring: (c: Circuit, board: Board) => T) {
+  return startBench(drawBench(settings.states ?? {}, wiring), settings)
 }
 
 const RCC_AHB2ENR = 0x4002104c
@@ -83,18 +90,25 @@ function outputs(isHigh: (pin: string) => boolean, inputs: readonly string[]): B
 
 const wirable = nucleoL476rg.pins.filter(({ kind }) => kind !== "nc").map(({ id }) => id as BoardPin)
 
+function drawProbes() {
+  return drawBench({}, (c, board) => {
+    const ground = c.ground(60, 90)
+    wirable.forEach((id, i) => {
+      const probe = c.part("resistor", { ref: `R${i + 1}`, at: [60 + 6 * (i % 10), 4 * Math.floor(i / 10)], props: { value: "1M" } })
+      c.wire(board.pin(id), probe.pin("1"))
+      c.wire(probe.pin("2"), ground)
+    })
+    return {}
+  })
+}
+
+let probes: ReturnType<typeof drawProbes> | undefined
+
 function pinsReachedBy(props: Record<string, string> = {}, inputs: readonly string[] = ["PA3"]): Map<string, string> {
   const codes = new Map<string, number>()
   for (let bit = 0; bit < 6; bit++) {
-    const { volts, failures } = onBench({ props, firmware: outputs((pin) => !!((IO_PINS.indexOf(pin) + 1) >> bit & 1), inputs) }, (c, board) => {
-      const ground = c.ground(60, 90)
-      wirable.forEach((id, i) => {
-        const probe = c.part("resistor", { ref: `R${i + 1}`, at: [60 + 6 * (i % 10), 4 * Math.floor(i / 10)], props: { value: "1M" } })
-        c.wire(board.pin(id), probe.pin("1"))
-        c.wire(probe.pin("2"), ground)
-      })
-      return {}
-    })
+    const firmware = outputs((pin) => !!((IO_PINS.indexOf(pin) + 1) >> bit & 1), inputs)
+    const { volts, failures } = startBench(structuredClone(probes ??= drawProbes()), { props, firmware })
     expect(failures, `bit ${bit}`).toEqual([])
     for (const id of wirable) codes.set(id, (codes.get(id) ?? 0) | (volts(id) > 1.65 ? 1 << bit : 0))
   }

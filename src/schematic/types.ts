@@ -81,6 +81,7 @@ export type BodyShape =
       /** SVG path; coordinates in cells. Stroke is 2 world px, fill none unless set. */
       type: "path"
       d: string
+      pressed?: { part: string; d: string }
       fill?: Fill
       muted?: boolean
     }

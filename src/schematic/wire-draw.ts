@@ -455,7 +455,11 @@ function planMoving(doc: Schematic, wiring: Wiring, d: Drawing, end: DrawEnd, mo
   const mayGoRound = fromABoard || refused?.refused === "body"
   const staysClearOfOthers = fromABoard && !steeredByHand && joinsOnTheWay(wiring, [d.from, end], points, ignore)
   const routeEnd: RouteEnd | null = end.kind === "pin" ? { pin: keyOf(end.key) } : end.kind === "end" || end.kind === "wire" ? { at: end.at } : end.kind === "field" && d.from.kind === "pin" && !steeredByHand && mayGoRound ? { at: end.at } : null
-  if (modeOf(d) === "90" && start && routeEnd && (refused || staysClearOfOthers || crossesABody(doc, points, near))) {
+  const overPrint = () => !steeredByHand && !d.flipped && end.kind !== "field" && points.slice(1).some((b, i) => {
+    const a = points[i]
+    return wiring.index.fieldsWithin(segmentBox({ a, b })).some((box) => crossesRect(a, b, box))
+  })
+  if (modeOf(d) === "90" && start && routeEnd && (refused || staysClearOfOthers || crossesABody(doc, points, near) || overPrint())) {
     const route = completion(doc, wiring, d, start, routeEnd, ignore, farEnds, !!refused || staysClearOfOthers)
     const mayDetour = refused || staysClearOfOthers || (!steeredByHand && (end.kind !== "field" || crossesASocketRow(wiring, points)))
     if (route && (mayDetour || lengthOf(route) <= lengthOf(points))) {
