@@ -16,8 +16,7 @@ import { buildNetlist } from "@/sim/netlist"
 import { PRECISIONS, type TimingSettings } from "@/sim/timing"
 import { lowSide, sound } from "../lib/buzzer-bench"
 import { exampleBase64 } from "../lib/firmware"
-import { runLoop } from "../../scripts/lib/compare"
-import { crossings, type Crossing } from "../../scripts/lib/curves"
+import { crossings, runLoop, type Crossing } from "../lib/loop-trace"
 
 const ADAPTIVE: TimingSettings = { mode: "adaptive", precision: 1 }
 const FIXED: TimingSettings = { mode: "fixed", precision: 1 }
@@ -551,7 +550,7 @@ describe("adaptive timing with capacitors and coils that share a node", () => {
     }
     b.loop.dispose()
     const edges = crossings({ x, y }, 2.5).filter((c) => c.t > 10e-6)
-    // LTspice 26 on the netlist scripts/lib/spice.ts writes for this circuit: 1058 ns and 1667 ns.
+    // LTspice 26 on this circuit with the same equations: 1058 ns and 1667 ns.
     expect((edges.find((c) => !c.rising)!.t - 10e-6) * 1e9, "on (ns)").toBeNear(1058, 20)
     expect((edges.find((c) => c.rising)!.t - 60e-6) * 1e9, "off (ns)").toBeNear(1667, 20)
     expect(steps).toBeLessThan(500)
