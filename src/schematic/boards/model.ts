@@ -11,6 +11,7 @@ import { netduinoPlus2 } from "@/schematic/components/netduino-plus-2"
 import { open746ic } from "@/schematic/components/open746i-c"
 import { defs as busAdapters } from "@/schematic/components/ch341a"
 import { defs as gasModules } from "@/schematic/components/gas-module"
+import { defs as gasSensors } from "@/schematic/components/gas-sensor"
 import { ky040 } from "@/schematic/components/encoder"
 import { keypad4x4 } from "@/schematic/components/keypad"
 import { LOGIC_ANALYSER } from "@/schematic/components/logic-analyser"
@@ -34,8 +35,11 @@ export const boardSources = [arduinoUno, arduinoNano, ...blackPills, stm32f4Disc
 
 export const moduleSources = [...usbUarts, ...busAdapters, ...sonarModules, ...lcdModules, ...oledModules, lcd7f, chargeBoostModule, ...addressableModules, ky040, LOGIC_ANALYSER, keypad4x4, ...gasModules]
 
+/** Drawn by the same layouts, but with no board under them. */
+export const bareSources = [...gasSensors]
+
 export function sourceFor(id: string) {
-  const source = [...boardSources,...moduleSources].find(s => s.id === id)
+  const source = [...boardSources,...moduleSources,...bareSources].find(s => s.id === id)
   if (!source || !boardLayoutOf(source) || source.retired) throw Error("Unknown or retired board " + id)
   return source
 }

@@ -71,7 +71,7 @@ const FC22: Board = {
     docs: [DOCS["olimex-sns-mq"], DOCS["natong-fc-22"]],
     schematic: { doc: "olimex-sns-mq", page: 7 },
     supply: { kind: "supply", value: { typ: 5 }, cite: { doc: "olimex-sns-mq", page: 7 } },
-    modelled: [{ what: "AO over 1 kΩ load", cite: { page: 7 }, test: TEST }, { what: "Both LEDs draw their current" }],
+    modelled: [{ what: "AO over 1 kΩ load", cite: { doc: "olimex-sns-mq", page: 7 }, test: TEST }, { what: "Both LEDs draw their current" }],
     notModelled: [{ what: "LEDs on the back" }, { what: "DO capacitor assumed 100 nF" }, { what: "Trimmer value assumed 10 kΩ" }],
   },
 }
@@ -163,7 +163,7 @@ const GROVE: Board = {
     package: "40 × 20 mm module",
     docs: [DOCS["seeed-grove-gas-sch"], DOCS["seeed-grove-gas"]],
     schematic: { doc: "seeed-grove-gas-sch", page: 1 },
-    supply: { kind: "supply", value: { min: 4.9, typ: 5, max: 5.1 }, cite: { doc: "seeed-grove-gas" } },
+    supply: { kind: "supply", value: { min: 4.9, typ: 5, max: 5.1 }, cite: { doc: "seeed-grove-gas", at: "Specification" } },
     modelled: [
       { what: "Trimmer sets the load", cite: { doc: "seeed-grove-gas-sch", page: 1 }, test: TEST },
       { what: "ETA1036 makes 5 V", cite: { doc: "seeed-grove-gas-sch", page: 1 }, test: TEST },
@@ -202,7 +202,7 @@ const KS0040: Board = {
     package: "49.7 × 20 mm module",
     docs: [DOCS["keyestudio-ks4027-sch"], DOCS["keyestudio-ks0040"]],
     schematic: { doc: "keyestudio-ks4027-sch" },
-    supply: { kind: "supply", value: { typ: 5 }, cite: { doc: "keyestudio-ks0040" } },
+    supply: { kind: "supply", value: { typ: 5 }, cite: { doc: "keyestudio-ks0040", at: "2. Specification" } },
     modelled: [
       { what: "AO over 1.5 kΩ load", cite: { doc: "keyestudio-ks4027-sch" }, test: TEST },
       { what: "led2 lights with DO low", cite: { doc: "keyestudio-ks4027-sch" }, test: TEST },
@@ -238,7 +238,7 @@ function recordOf({ board, sensor, digital, heaterSeries }: GasModuleProfile): D
   return {
     maker: record.maker,
     package: record.package,
-    docs: [...record.docs, DOCS[doc], ...digital ? [DOCS["ti-lm393"]] : []],
+    docs: [DOCS[doc], ...record.docs, ...digital ? [DOCS["ti-lm393"]] : []],
     specs: [],
     characteristics: [
       record.supply,

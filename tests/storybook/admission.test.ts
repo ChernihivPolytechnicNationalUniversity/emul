@@ -51,6 +51,8 @@ it("board and module inventory: classify every addition and require a reviewed l
     "polyfuse",
     "voltmeter", "ammeter", "logic-state", "serial-terminal",
     "ds18b20", "encoder-ec11",
+    "mq-2", "mq-2b", "mq-3", "mq-3b", "mq-4", "mq-4b", "mq-5", "mq-5b", "mq-6", "mq-7", "mq-7b", "mq-8", "mq-9", "mq-9b",
+    "mq131-l", "mq131-h", "mq135", "mq136", "mq137", "mq138", "mq303b", "mq316",
     "resistor", "potentiometer", "capacitor", "capacitor-polarized", "inductor", "led", "pushbutton", "switch", "ground",
     "supply",
     "diode", "zener", "npn", "pnp", "nmos", "pmos",

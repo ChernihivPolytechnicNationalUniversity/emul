@@ -23743,6 +23743,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Olimex",
      "id": "SNS-MQ",
@@ -23756,14 +23764,6 @@
      "id": "400772 #6",
      "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
      "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-2",
-     "title": "MQ-2 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
     },
     {
      "kind": "datasheet",
@@ -23802,6 +23802,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3",
+     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Olimex",
      "id": "SNS-MQ",
@@ -23815,14 +23823,6 @@
      "id": "400772 #6",
      "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
      "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-3",
-     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
-     "rev": "1.3 (2014-05-01)",
-     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
     },
     {
      "kind": "datasheet",
@@ -23861,6 +23861,13 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-9",
+     "title": "MQ-9 semiconductor sensor for CO and combustible gas",
+     "url": "https://www.kyohritsu.com/eclib/OTHER/DATASHEET/SENSOR/mq9.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Olimex",
      "id": "SNS-MQ",
@@ -23874,13 +23881,6 @@
      "id": "400772 #6",
      "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
      "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Hanwei",
-     "id": "MQ-9",
-     "title": "MQ-9 semiconductor sensor for CO and combustible gas",
-     "url": "https://www.kyohritsu.com/eclib/OTHER/DATASHEET/SENSOR/mq9.pdf"
     },
     {
      "kind": "datasheet",
@@ -23919,6 +23919,13 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-135",
+     "title": "MQ-135 gas sensor technical data (as kept by Waveshare)",
+     "url": "https://files.waveshare.com/upload/7/71/MQ-135.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Olimex",
      "id": "SNS-MQ",
@@ -23932,13 +23939,6 @@
      "id": "400772 #6",
      "title": "Gas sensors MQ series principle: FC-22 schematic and photo of the parts",
      "url": "https://forum.arduino.cc/t/gas-sensors-mq-series-principle/400772/6"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Hanwei",
-     "id": "MQ-135",
-     "title": "MQ-135 gas sensor technical data (as kept by Waveshare)",
-     "url": "https://files.waveshare.com/upload/7/71/MQ-135.pdf"
     },
     {
      "kind": "datasheet",
@@ -23977,6 +23977,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Waveshare",
      "id": "Gas Sensor",
@@ -23997,14 +24005,6 @@
      "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
      "rev": "EN_3.5",
      "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-2",
-     "title": "MQ-2 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
     },
     {
      "kind": "datasheet",
@@ -24043,6 +24043,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3",
+     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Waveshare",
      "id": "Gas Sensor",
@@ -24063,14 +24071,6 @@
      "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
      "rev": "EN_3.5",
      "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-3",
-     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
-     "rev": "1.3 (2014-05-01)",
-     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
     },
     {
      "kind": "datasheet",
@@ -24109,6 +24109,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5",
+     "title": "MQ-5 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Waveshare",
      "id": "Gas Sensor",
@@ -24129,14 +24137,6 @@
      "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
      "rev": "EN_3.5",
      "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-5",
-     "title": "MQ-5 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
     },
     {
      "kind": "datasheet",
@@ -24175,6 +24175,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-7",
+     "title": "MQ-7 carbon monoxide sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-7%20Ver1.3%20-%20Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Waveshare",
      "id": "Gas Sensor",
@@ -24195,14 +24203,6 @@
      "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
      "rev": "EN_3.5",
      "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-7",
-     "title": "MQ-7 carbon monoxide sensor manual (as kept by SparkFun)",
-     "rev": "1.3 (2014-05-01)",
-     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-7%20Ver1.3%20-%20Manual.pdf"
     },
     {
      "kind": "datasheet",
@@ -24241,6 +24241,13 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-135",
+     "title": "MQ-135 gas sensor technical data (as kept by Waveshare)",
+     "url": "https://files.waveshare.com/upload/7/71/MQ-135.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Waveshare",
      "id": "Gas Sensor",
@@ -24261,13 +24268,6 @@
      "title": "PT1301 step-up DC/DC converter (as kept by LCSC)",
      "rev": "EN_3.5",
      "url": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540173091.pdf"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Hanwei",
-     "id": "MQ-135",
-     "title": "MQ-135 gas sensor technical data (as kept by Waveshare)",
-     "url": "https://files.waveshare.com/upload/7/71/MQ-135.pdf"
     },
     {
      "kind": "datasheet",
@@ -24301,6 +24301,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24314,14 +24322,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-2",
-     "title": "MQ-2 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24347,6 +24347,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3B",
+     "title": "MQ-3B alcohol gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-3B-ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24360,14 +24368,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-3B",
-     "title": "MQ-3B alcohol gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-3B-ver1.5-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24393,6 +24393,13 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Hanwei",
+     "id": "MQ-4",
+     "title": "MQ-4 semiconductor sensor for natural gas (as kept by Pololu)",
+     "url": "https://www.pololu.com/file/0J311/MQ4.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24406,13 +24413,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Hanwei",
-     "id": "MQ-4",
-     "title": "MQ-4 semiconductor sensor for natural gas (as kept by Pololu)",
-     "url": "https://www.pololu.com/file/0J311/MQ4.pdf"
     }
    ],
    "noDatasheet": null
@@ -24438,6 +24438,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5",
+     "title": "MQ-5 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24451,14 +24459,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-5",
-     "title": "MQ-5 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24484,6 +24484,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-6",
+     "title": "MQ-6 propane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-6-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24497,14 +24505,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-6",
-     "title": "MQ-6 propane sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-6-Ver1.5-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24530,6 +24530,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-7B",
+     "title": "MQ-7B carbon monoxide sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-7B-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24543,14 +24551,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-7B",
-     "title": "MQ-7B carbon monoxide sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-7B-Ver1.5-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24576,6 +24576,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-8",
+     "title": "MQ-8 hydrogen sensor manual",
+     "rev": "1.4 (2015-03-10)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-8-Ver1.4-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24589,14 +24597,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-8",
-     "title": "MQ-8 hydrogen sensor manual",
-     "rev": "1.4 (2015-03-10)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-8-Ver1.4-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24622,6 +24622,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-9B",
+     "title": "MQ-9B carbon monoxide and methane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-9BVer1.5-Manual-1.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "DFRobot",
      "id": "MQ-X Sensor",
@@ -24635,14 +24643,6 @@
      "id": "SEN0127",
      "title": "Gravity: Analog Gas Sensor (MQ2)",
      "url": "https://wiki.dfrobot.com/sen0127/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-9B",
-     "title": "MQ-9B carbon monoxide and methane sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-9BVer1.5-Manual-1.pdf"
     }
    ],
    "noDatasheet": null
@@ -24673,6 +24673,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Seeed Studio",
      "id": "Grove-Gas Sensor",
@@ -24686,14 +24694,6 @@
      "id": "Grove-Gas Sensor MQ2",
      "title": "Grove - Gas Sensor (MQ2)",
      "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-2",
-     "title": "MQ-2 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24724,6 +24724,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-3",
+     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
+     "rev": "1.3 (2014-05-01)",
+     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Seeed Studio",
      "id": "Grove-Gas Sensor",
@@ -24737,14 +24745,6 @@
      "id": "Grove-Gas Sensor MQ2",
      "title": "Grove - Gas Sensor (MQ2)",
      "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-3",
-     "title": "MQ-3 alcohol gas sensor manual (as kept by SparkFun)",
-     "rev": "1.3 (2014-05-01)",
-     "url": "https://cdn.sparkfun.com/datasheets/Sensors/Biometric/MQ-3%20ver1.3%20-%20Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24775,6 +24775,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-5",
+     "title": "MQ-5 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Seeed Studio",
      "id": "Grove-Gas Sensor",
@@ -24788,14 +24796,6 @@
      "id": "Grove-Gas Sensor MQ2",
      "title": "Grove - Gas Sensor (MQ2)",
      "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-5",
-     "title": "MQ-5 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-5-Ver1.5-Manual.pdf"
     }
    ],
    "noDatasheet": null
@@ -24826,6 +24826,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-9B",
+     "title": "MQ-9B carbon monoxide and methane sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-9BVer1.5-Manual-1.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Seeed Studio",
      "id": "Grove-Gas Sensor",
@@ -24839,14 +24847,6 @@
      "id": "Grove-Gas Sensor MQ2",
      "title": "Grove - Gas Sensor (MQ2)",
      "url": "https://wiki.seeedstudio.com/Grove-Gas_Sensor-MQ2/"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-9B",
-     "title": "MQ-9B carbon monoxide and methane sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-9BVer1.5-Manual-1.pdf"
     }
    ],
    "noDatasheet": null
@@ -24877,6 +24877,14 @@
    ],
    "documents": [
     {
+     "kind": "datasheet",
+     "maker": "Winsen",
+     "id": "MQ-2",
+     "title": "MQ-2 flammable gas sensor manual",
+     "rev": "1.5 (2018-04-01)",
+     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
+    },
+    {
      "kind": "schematic",
      "maker": "Keyestudio",
      "id": "KS4027/KS4028",
@@ -24889,14 +24897,6 @@
      "id": "KS0040",
      "title": "KS0040 keyestudio Analog Gas Sensor",
      "url": "https://docs.keyestudio.com/projects/KS0040/en/latest/docs/KS0040.html"
-    },
-    {
-     "kind": "datasheet",
-     "maker": "Winsen",
-     "id": "MQ-2",
-     "title": "MQ-2 flammable gas sensor manual",
-     "rev": "1.5 (2018-04-01)",
-     "url": "https://cnwinsen.com/wp-content/uploads/2021/08/MQ-2-Ver1.5-Manual.pdf"
     },
     {
      "kind": "datasheet",

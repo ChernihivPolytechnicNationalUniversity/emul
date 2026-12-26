@@ -196,7 +196,7 @@ describe("KS0040", () => {
   })
 
   it("filters AO, not DO", () => {
-    const capacitors = getDef("ks0040")!.model.filter(({ kind }) => kind === "C")
+    const capacitors = getDef("ks0040")!.model!.filter(({ kind }) => kind === "C")
     expect(capacitors).toMatchObject([{ a: "VCC", b: "GND" }, { a: "AO", b: "GND" }])
   })
 

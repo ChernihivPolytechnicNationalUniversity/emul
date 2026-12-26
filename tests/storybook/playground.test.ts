@@ -64,6 +64,7 @@ const subjects: Record<string, string> = {
   "semiconductors-chipdiode": '[data-mounted-part="ChipDiode"]',
   "semiconductors-transistor": '[data-mounted-part="Transistor"]',
   "sensors-accelerometer": '[data-mounted-part="Accelerometer"]',
+  "sensors-gassensor": "[data-gas-sensor]",
   "sensors-sealedprobe": "[data-sealed-probe]",
   "sensors-ultrasonictransducer": "[data-transducer]",
   "timing-crystal": '[data-mounted-part="Crystal"]',
