@@ -28,6 +28,7 @@ type Controls = {
   sized?: boolean
   labels: Preset["labels"]
   stagger: boolean
+  parallelNames?: boolean
   nameSize?: number
   rotation: HeaderRotation
   mirror: boolean
@@ -78,6 +79,12 @@ function HeaderDemo(props: Controls) {
   } catch {
     base.rowNames = source.rowNames
     warning = `Use ${source.rows.length} distinct row names, separated by commas.`
+  }
+  if (labels === "Inline" && props.parallelNames) try {
+    validateHeader({ ...base,parallelNames: true })
+    base.parallelNames = true
+  } catch {
+    warning = "Only a single strip of plain labels can run along the pins."
   }
   if (labels === "Inline" && props.branches?.trim()) try {
     base = branchNames(base,props.branches)

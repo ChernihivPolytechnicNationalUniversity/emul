@@ -4,7 +4,7 @@ export const covered: Record<string, readonly string[]> = {
   angle: ["angle", "rotation"],
   color: ["color", "capColor"],
   label: ["showLabel", "caption", "labelSize", "side", "gap", "offset", "labelAngle"],
-  print: ["showPrint", "showZero", "first", "second", "printX", "printY", "printScale", "printAngle"],
+  print: ["showPrint", "showZero", "first", "second", "logo", "printX", "printY", "printScale", "printAngle"],
   links: ["fitted"],
   width: ["package"],
   length: ["package", "lengthMm", "widthMm"],

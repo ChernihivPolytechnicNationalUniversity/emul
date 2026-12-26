@@ -17,7 +17,7 @@ const meta = preview.meta({
     multipleRows: false, twoRows: false, named: false, bracketed: false, beside: false, numbered: true, sided: true, sized: true,
     name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
     labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "", depths: "", captionOffset: 0,
-    rowNames: "", rowNamesAt: "End", stagger: false, nameSize: 0, branches: "",
+    rowNames: "", rowNamesAt: "End", stagger: false, parallelNames: false, nameSize: 0, branches: "",
     rotation: 0, mirror: false, numbers: false, markFirst: true, rowPitch: 1, shroud: "None", zoom: 100,
   },
   argTypes: {
@@ -35,7 +35,8 @@ const meta = preview.meta({
     bracketEnd: { name: "Bracket end", if: { arg: "bracketed" }, control: { type: "number", min: 1, step: 1 }, description: "Include this position. The bracket follows the pins through rotation." },
     labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "Long names shrink to fit. A table keeps the signals on one side." },
     stagger: { name: "Stagger labels", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Move every other label farther from the pins." },
-    nameSize: { name: "Label size (mm)", if: { arg: "sized" }, options: [0,1,1.1,1.2,1.35,1.5], control: { type: "select", labels: { 0: "Fit each name" } }, description: "A fixed size aligns names against the pins. Open tables need a single strip with cell depths left blank." },
+    parallelNames: { name: "Labels along the strip", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Turn each label to run along a single strip, one after another." },
+    nameSize: { name: "Label size (mm)", if: { arg: "sized" }, options: [0,1,1.1,1.12,1.15,1.2,1.35,1.5], control: { type: "select", labels: { 0: "Fit each name" } }, description: "A fixed size aligns names against the pins. Open tables need a single strip with cell depths left blank." },
     branches: { name: "Branched names", if: { arg: "labels", eq: "Inline" }, control: "text", description: "Two more names for one pin, joined to its label by a small fork. Write 2: SCL/Rx and separate the pins with commas." },
     labelSide: { name: "Label side", if: { arg: "sided" }, options: ["Left","Right"], control: "inline-radio", description: "Place a table or a single list at 0°. Separate rows face outwards." },
     tableFrame: { name: "Table lines", if: { arg: "labels", eq: "Table" }, options: ["Outline","Grid","Open"], control: "inline-radio", description: "An outline marks changes between shared and separate cells." },
