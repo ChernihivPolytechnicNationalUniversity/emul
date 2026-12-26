@@ -56,6 +56,7 @@ it.each(["nodemcu-devkit", "nodemcu-v3", "d1-mini", "d1-r1", "d1-r2"])("%s uses 
   const { host, board } = stage(id, "USB", { on: true })
   try {
     flushSync(() => card.render(<SymbolPreview def={def} size={200} />))
+    expect([...preview.querySelectorAll("[data-tier]")].filter(node => node.getAttribute("data-tier") !== "full").map(node => node.outerHTML.slice(0, 80)), "the card draws every part in full").toEqual([])
     for (const root of [field.host, preview, host]) {
       const parts = root.querySelectorAll<SVGGElement>("[data-face] [data-part][data-ref]")
       expect([...parts].map(p => [p.dataset.ref, p.dataset.part, p.getAttribute("transform")]).sort()).toEqual(expected)
