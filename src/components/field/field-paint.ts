@@ -2,7 +2,8 @@ import { bodyCentre, objectRect, orientationOf, routeBox, stretchedLeads, toPath
 import { runPath } from "@/schematic/wire-look"
 import { getDef } from "@/schematic/registry"
 import { postedPins } from "@/schematic/covered-posts"
-import { pinKey, type ComponentDef, type PlacedObject } from "@/schematic/types"
+import { pinKey, type ComponentDef, type PartState, type PlacedObject } from "@/schematic/types"
+import { closedContacts } from "./body-paint"
 import { wireColorVar, type WireColorKey } from "@/schematic/wire-colors"
 import { readFieldPalette } from "./field-palette"
 import type { BoardPicture } from "./board/board-picture"
@@ -133,6 +134,7 @@ export function cssColor(host: Element, value: string) {
 
 export type FieldPaint = {
   objects: readonly PlacedObject[]
+  parts?: Record<string, PartState>
   routes: readonly RoutedWire[]
   view: Rect
   grid: number
@@ -372,7 +374,7 @@ function paintPictures(context: CanvasRenderingContext2D, pictures: ReadonlyMap<
   }
 }
 
-export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, covered, layer, pictures, veils }: FieldPaint) {
+export function paintField(context: CanvasRenderingContext2D, host: Element, { objects, parts, routes, view, grid, pixels, device, theme, colorOf, netOf, raster, selection, marks, lit, covered, layer, pictures, veils }: FieldPaint) {
   raster.setPalette(readFieldPalette(host, theme))
   const size = { width: Math.max(1, Math.round(view.w * pixels)), height: Math.max(1, Math.round(view.h * pixels)) }
   const scratchFor = layer ?? scratchLayer
@@ -440,7 +442,8 @@ export function paintField(context: CanvasRenderingContext2D, host: Element, { o
       const def = getDef(object.def)
       if (!def || pictures?.has(object.id)) continue
       target.globalAlpha = lit && !lit.has(object.id) ? DIMMED : 1
-      const symbol = raster.get(def, orientationOf(object), grid, pixels, covered && postedPins(def).filter((pin) => covered.has(pinKey(object.id, pin))))
+      const hidden = covered && postedPins(def).filter((pin) => covered.has(pinKey(object.id, pin)))
+      const symbol = raster.get(def, orientationOf(object), grid, pixels, hidden, closedContacts(def, object.id, parts))
       if (!symbol) continue
       const rect = objectRect(object, grid)
       target.drawImage(

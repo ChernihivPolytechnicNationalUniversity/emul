@@ -5,7 +5,7 @@ import type { PinRef, PlacedObject, Point, Schematic } from "@/schematic/types"
 import { withSegments, wiringOf, type NewId, type Wiring } from "@/schematic/wire-edits"
 import { WireGraph } from "@/schematic/wires/graph"
 import { alongOut, headerOfPin, type HeaderSide } from "@/schematic/wires/headers"
-import { contains, HALF_CELL, onLattice, samePoint, type WirePin, type WireSegment } from "@/schematic/wires/segment"
+import { contains, entersBox, HALF_CELL, onLattice, samePoint, type WirePin, type WireSegment } from "@/schematic/wires/segment"
 import { columnCode, rowCode } from "@/schematic/wires/sheet"
 
 export type RouteEnd = { readonly pin: PinRef } | { readonly at: Point }
@@ -335,15 +335,14 @@ class Field {
     }
   }
 
-  body(body: Body) {
-    const box = body.box
+  obstacle(box: Box, blocks: (a: Point, b: Point) => boolean) {
     const [c0, c1] = this.columnRange(box.x - GRID, box.x + box.w + GRID, false)
     const [r0, r1] = this.rowRange(box.y - GRID, box.y + box.h + GRID, false)
     for (let j = r0; j <= r1; j++)
       for (let i = c0; i <= c1; i++) {
         const p = { x: this.x0 + i * GRID, y: this.y0 + j * GRID }
-        if (i + 1 < this.cols && closedBy(body, p, { x: p.x + GRID, y: p.y })) this.hBlock[j * this.cols + i] = 1
-        if (j + 1 < this.rows && closedBy(body, p, { x: p.x, y: p.y + GRID })) this.vBlock[j * this.cols + i] = 1
+        if (i + 1 < this.cols && blocks(p, { x: p.x + GRID, y: p.y })) this.hBlock[j * this.cols + i] = 1
+        if (j + 1 < this.rows && blocks(p, { x: p.x, y: p.y + GRID })) this.vBlock[j * this.cols + i] = 1
       }
   }
 
@@ -415,10 +414,11 @@ function fieldOf(context: Context, box: Box, ends: readonly End[]): Field {
   for (const p of wiring.index.within(box)) if (!context.passable(p)) field.pin(p, context.taken.has(p.key))
   for (const at of context.stops) field.pin({ key: "", at }, true)
   for (const end of ends) if (end.header) field.zone(end.header)
+  for (const label of wiring.index.fieldsWithin(box)) field.obstacle(label, (a, b) => entersBox({ a, b }, label))
   for (const body of bodiesNear(wiring, box)) {
     const b = body.box
     if (b.x > x1 || b.y > y1 || b.x + b.w < box.x || b.y + b.h < box.y) continue
-    field.body(body)
+    field.obstacle(b, (a, b) => closedBy(body, a, b))
     for (const lead of body.leads) field.lead(lead)
   }
   return field
@@ -427,6 +427,7 @@ function fieldOf(context: Context, box: Box, ends: readonly End[]): Field {
 function crossingsOn(context: Context, a: Point, b: Point, own: Point): number {
   const { wiring, ignore, extra } = context
   const box = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }
+  if (wiring.index.fieldsWithin(box).some((label) => entersBox({ a, b }, label))) return -1
   const horizontal = a.y === b.y
   const lines: number[] = []
   if (horizontal) {

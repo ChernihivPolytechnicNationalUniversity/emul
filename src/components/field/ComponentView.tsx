@@ -22,7 +22,7 @@ import { GLOW_OPACITY, glowOf, visible } from "./led-glow"
 import { selectionOutline } from "./selection-geometry"
 import { uprightAt, toPartFrame, type LeadCut } from "./part-frame"
 import { bodyTextScale } from "./pin-label"
-import { textBoost } from "./body-paint"
+import { closedContacts, contactShape, textBoost } from "./body-paint"
 import { SWITCH_CONTACT_CELLS } from "./pin-marker"
 import { CASING_PX, WIRE_PX } from "./wire-style"
 
@@ -104,6 +104,7 @@ const burnt = "opacity-50 saturate-0"
 function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) {
   const { object, grid, detail, sheeted, parts, sim, onPartChange, leadCuts } = view
   const live = useObjectSim(sim, object.id)
+  const closed = closedContacts(def, object.id, parts, live.parts)
   const w = def.width * grid
   const h = def.height * grid
   const g = (v: number) => v * grid
@@ -124,7 +125,7 @@ function PartView({ def, ...view }: ComponentViewProps & { def: ComponentDef }) 
           <g className={cn("body", damage && burnt)} mask={leadCuts?.length ? `url(#${leadCutId(object.id)})` : undefined}>
             <HollowBackdrop def={def} grid={grid} />
             {drawnBody(def, orientation).filter((s) => !drawsAsField(s)).map((s, i) => (
-              <Shape key={i} shape={s} g={g} grid={grid} labels={detail.labels} boost={boost} growth={growth.get(s)} sheeted={sheeted} props={props} orientation={orientation} />
+              <Shape key={i} shape={contactShape(s, closed)} g={g} grid={grid} labels={detail.labels} boost={boost} growth={growth.get(s)} sheeted={sheeted} props={props} orientation={orientation} />
             ))}
           </g>
           {hit}
