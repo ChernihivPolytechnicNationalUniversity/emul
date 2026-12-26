@@ -66,7 +66,11 @@ describe("MB997 LD1 and MB1137 LD4 share a four-terminal indicator", () => {
         expect.soft(svg).toContain("rotate(37.5)")
         expect.soft(svg).toContain("--led-color:" + bicolourLight(channelLight(a), channelLight(b)).color)
         expect.soft(svg).not.toMatch(/NaN|undefined|Infinity|<animate|tabindex/)
-        if (tier !== "full") expect.soft(svg).not.toMatch(/data-pad=|data-feature="cathode"|blur|circle|<text/)
+        expect.soft(svg.match(/class="led-halo"/g)).toHaveLength(1)
+        if (tier !== "full") {
+          expect.soft(svg.match(/<circle/g)).toHaveLength(1)
+          expect.soft(svg).not.toMatch(/data-pad=|data-feature="cathode"|blur|<text/)
+        }
       }
     }
   })

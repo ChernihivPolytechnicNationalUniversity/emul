@@ -12,7 +12,7 @@ import { BicolourLed } from "./BicolourLed"
 import { caseControl, whenCustom } from "./case-controls"
 import { angleControl, detailControl, externalLabel, labelDefaults, labelPlacement, labelText, labelToggle, type LabelControls } from "./label-controls"
 import { PartLabel } from "./PartLabel"
-import "./SmdLed.css"
+import { ledHaloRadius, ledUnit } from "./smd-led-detail"
 
 type Controls = LabelControls & {
   onA: boolean; currentA: number; vfA: number; colorA: SmdLedColor
@@ -43,17 +43,19 @@ function Sample({ args, manual = false }: { args: Controls; manual?: boolean }) 
   const { width, height } = casesOf("BicolourLed")[args.package] ?? { width: within(args.width), height: within(args.height) }
   const cell = GRID * args.zoom / 100
   const scale = cell / MM_PER_CELL
-  const tier = args.tier === "auto" ? partTier("SmdLed", cell) : args.tier
+  const tier = args.tier === "auto" ? partTier("BicolourLed", cell) : args.tier
   const { a, b } = channels(args, manual)
   const caption = tier === "full" ? externalLabel(label, args) : undefined
   const { left, right, top, bottom, print } = partLayout(width, height, angle, caption)
-  const halo = tier === "full" ? Math.min(width / 26, height / 41) * 24 : 0
+  const unit = ledUnit(height, width)
+  const haloRadius = ledHaloRadius(cell, unit)
+  const halo = unit * haloRadius
   const w = Math.max(GRID, (right - left + 2 * Math.max(0, halo - Math.min(right, -left))) * scale + 8)
   const h = Math.max(GRID, (bottom - top + 2 * Math.max(0, halo - Math.min(bottom, -top))) * scale + 8)
   const name = [caption?.text || "Bicolour LED", args.onA ? "A " + a.color + " " + percentage(a.level) : "A off", args.onB ? "B " + b.color + " " + percentage(b.level) : "B off", tier].join(", ")
   return <svg role="img" aria-label={name} className="overflow-visible" width={w} height={h}
     viewBox={[(left + right - w / scale) / 2, (top + bottom - h / scale) / 2, w / scale, h / scale].join(" ")}>
-    <BicolourLed {...{ width, height, angle, tier, a, b }} />
+    <BicolourLed {...{ width, height, angle, tier, a, b, haloRadius }} />
     <PartLabel print={print} />
   </svg>
 }
@@ -151,7 +153,7 @@ export const Orientation = meta.story({
 
 export const Detail = meta.story({
   name: "Zoom", parameters: comparison,
-  render: () => <Strip samples={[100, 25, 10].map(zoom => [zoom + "%", { zoom, onB: true }])} />,
+  render: () => <Strip samples={[100, 20, 10].map(zoom => [zoom + "%", { zoom, onB: true }])} />,
 })
 
 export const Discovery = meta.story({

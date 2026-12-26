@@ -45,8 +45,8 @@ describe("addressable LED packages", () => {
     expect(roles(render("full", { package: name, showCorner: false }))).toEqual(roles(render("full", { package: name })).filter(role => role !== "corner"))
   })
   it("only adds features from silhouette to full", () => {
-    expect(roles(render("silhouette"))).toEqual(["case"])
-    expect(roles(render("simple"))).toEqual(["case", "lens"])
+    expect(roles(render("silhouette"))).toEqual(["halo", "case"])
+    expect(roles(render("simple"))).toEqual(["halo", "case", "lens"])
     expect(roles(render("full"))).toEqual(["contact", "contact", "contact", "contact", "case", "corner", "halo", "lens", "well"])
   })
 })

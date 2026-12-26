@@ -3,7 +3,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { SmdLed } from "@/components/field/SmdLed"
-import { ledAppearance } from "@/components/field/smd-led-detail"
+import { ledAppearance, ledHaloRadius, ledUnit } from "@/components/field/smd-led-detail"
 import { partTier } from "@/schematic/detail"
 import { caseSizes } from "@/schematic/part-standard"
 import { ledBody, smdLed, smdLedColors, isSmdLed, type SmdLedSpec } from "@/schematic/smd-led"
@@ -77,16 +77,36 @@ describe("SMD LED", () => {
     }
   })
 
-  it("uses the nominal detail thresholds on a direct zoom", () => {
-    expect.soft(partTier("SmdLed", 12)).toBe("full")
-    expect.soft(partTier("SmdLed", 11.99)).toBe("simple")
-    expect.soft(partTier("SmdLed", 5)).toBe("simple")
-    expect.soft(partTier("SmdLed", 4.99)).toBe("silhouette")
+  it.each(["SmdLed", "BicolourLed", "AddressableLed"] as const)("%s keeps full detail down to five pixels per cell", kind => {
+    expect.soft(partTier(kind, 11.99)).toBe("full")
+    expect.soft(partTier(kind, 5)).toBe("full")
+    expect.soft(partTier(kind, 4.99)).toBe("simple")
+    expect.soft(partTier(kind, 3)).toBe("simple")
+    expect.soft(partTier(kind, 2.99)).toBe("silhouette")
+  })
+
+  it("leaves the socket thresholds alone", () => {
+    expect.soft(partTier("UsbConnector", 12)).toBe("full")
+    expect.soft(partTier("UsbConnector", 11.99)).toBe("simple")
+    expect.soft(partTier("UsbConnector", 5)).toBe("simple")
+    expect.soft(partTier("UsbConnector", 4.99)).toBe("silhouette")
+  })
+
+  it("keeps the original radius from 100% up and loses less size than the board below it", () => {
+    const unit = ledUnit(1.6)
+    for (const zoom of [1, 1.25, 8]) expect.soft(ledHaloRadius(24 * zoom, unit)).toBe(24)
+    let previous = 24
+    for (const zoom of [.9, .5, .3, .2, .1]) {
+      const radius = ledHaloRadius(24 * zoom, unit) * zoom
+      expect.soft(radius).toBeGreaterThan(24 * zoom)
+      expect.soft(radius).toBeLessThan(previous)
+      previous = radius
+    }
   })
 
   it("has no memory: any zoom path to the same scale ends in the same drawing", () => {
-    for (const path of [[2.4, 5, 12], [192, 12], [11.99, 12], [4.99, 192, 12]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("full")
-    for (const path of [[192, 11.99], [4.99, 11.99]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("simple")
+    for (const path of [[2.4, 3, 5], [192, 5], [4.99, 5], [2.99, 192, 5]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("full")
+    for (const path of [[192, 4.99], [2.99, 4.99]]) expect.soft(path.map(px => partTier("SmdLed", px)).at(-1)).toBe("simple")
   })
 
   it("is dark until a brightness arrives", () => {

@@ -53,7 +53,7 @@ export function BoardView({ def, fields = false, focus = true, lamps: feed, term
   const face = React.useRef<SVGGElement>(null)
   const focused = focus && !detail.full
   useOutOfSight(face, live, drawnReach(object, grid, def))
-  useLivePaint(face, boardScale, layout, def, !!mirror, focused)
+  useLivePaint(face, boardScale, layout, def, !!mirror, focused, !!lamps)
   return (
     <>
       <ComponentFrame {...view} def={def} fields={fields} damage={damage} unmirrored boost={detail.textBoost}>

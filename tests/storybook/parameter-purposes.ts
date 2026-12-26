@@ -8,6 +8,7 @@ export const covered: Record<string, readonly string[]> = {
   links: ["fitted"],
   width: ["package"],
   length: ["package", "lengthMm", "widthMm"],
+  haloRadius: ["zoom"],
   cable: ["cableMm"],
   package: ["package", "width", "height", "leads", "form", "capWidth", "capHeight", "positions"],
   labelSide: ["labelAt"],

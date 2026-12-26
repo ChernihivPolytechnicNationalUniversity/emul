@@ -41,7 +41,7 @@ import { mirrorLayout, mirrorReading, mirrorShapes, mirrorSource } from "@/schem
 import { boardMarks } from "@/schematic/boards/printing"
 import { workingProfile } from "@/schematic/boards/profile"
 import { reservationArt } from "@/schematic/boards/reservations"
-import { contactLabelsShown, indicatorLabelShown, nextScaleStep, partTier, scaleStep, textReadable, type Tier } from "@/schematic/detail"
+import { contactLabelsShown, indicatorLabelShown, indicatorTier, nextScaleStep, partTier, scaleStep, textReadable, type Tier } from "@/schematic/detail"
 import { beaconLength, focusedTier } from "@/schematic/focus"
 import { rotateSide } from "@/schematic/geometry"
 import { icPackageTier } from "@/schematic/ic-package"
@@ -353,9 +353,10 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
   const device = (p: Placement) => {
     const opacity = plan?.get(p.ref)?.opacity ?? 1
     const led = p.kind === "SmdLed"
-    const live = led || p.kind === "DisplayPanel" || p.kind === "AddressableLed"
+    const indicator = led || p.kind === "AddressableLed"
+    const live = indicator || p.kind === "DisplayPanel"
     const { tier: natural,...marks } = drawn.get(p.ref)!
-    const tier = focusedTier(natural,caps?.get(p.ref))
+    const tier = indicator && !full ? indicatorTier(cell) : focusedTier(natural,caps?.get(p.ref))
     const reading = readControl(p,source,states)
     return <g key={p.ref} data-ref={p.ref} data-part={p.kind} opacity={opacity} transform={`translate(${p.x} ${p.y})`}>
       {p.kind === "PinHeader" ?
