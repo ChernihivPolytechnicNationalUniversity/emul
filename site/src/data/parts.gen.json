@@ -11070,7 +11070,7 @@
     },
     {
      "id": "IOL-4",
-     "label": "D15/D3",
+     "label": "D15/SCL/D3",
      "kind": "digital",
      "mcu": "GPIO5",
      "fn": "SCL",
@@ -11079,7 +11079,7 @@
     },
     {
      "id": "IOL-5",
-     "label": "D14/D4",
+     "label": "D14/SDA/D4",
      "kind": "digital",
      "mcu": "GPIO4",
      "fn": "SDA",
@@ -11088,7 +11088,7 @@
     },
     {
      "id": "IOL-6",
-     "label": "D13/D5",
+     "label": "D13/SCK/D5",
      "kind": "digital",
      "mcu": "GPIO14",
      "fn": "HSPICLK",
@@ -11097,7 +11097,7 @@
     },
     {
      "id": "IOL-7",
-     "label": "D12/D6",
+     "label": "D12/MISO/D6",
      "kind": "digital",
      "mcu": "GPIO12",
      "fn": "HSPIMISO",
@@ -11106,7 +11106,7 @@
     },
     {
      "id": "IOL-8",
-     "label": "D11/D7",
+     "label": "D11/MOSI/D7",
      "kind": "digital",
      "mcu": "GPIO13",
      "fn": "HSPIMOSI / U0CTS",

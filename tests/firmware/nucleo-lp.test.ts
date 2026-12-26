@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The low-power firmware on the "Nucleo blink" schematic: the board's supply load follows the
  * core's power mode (the current through the MCU's VDD element is the scope on the supply), the

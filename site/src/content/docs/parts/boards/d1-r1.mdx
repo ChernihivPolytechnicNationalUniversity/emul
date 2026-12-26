@@ -18,19 +18,19 @@ The WeMos D1 R1 has the outline and the headers of an [Arduino Uno](part:arduino
 <Pinout id="d1-r1" notes={{
   "TX": "The USB bridge's end of the GPIO1 line.",
   "RX": "The USB bridge's end of the GPIO3 line.",
-  "D15/SCL": "The same wire as D15/D3. The usual I²C clock.",
-  "D14/SDA": "The same wire as D14/D4. The usual I²C data line.",
-  "D13/SCK": "The same wire as D13/D5. Also lights the red SCK LED when high.",
-  "D12/MISO": "The same wire as D12/D6. SPI data in.",
-  "D11/MOSI": "The same wire as D11/D7. SPI data out.",
+  "D15/SCL": "The same wire as D15/SCL/D3. The usual I²C clock.",
+  "D14/SDA": "The same wire as D14/SDA/D4. The usual I²C data line.",
+  "D13/SCK": "The same wire as D13/SCK/D5. Also lights the red SCK LED when high.",
+  "D12/MISO": "The same wire as D12/MISO/D6. SPI data in.",
+  "D11/MOSI": "The same wire as D11/MOSI/D7. SPI data out.",
   "D10/SS": "Boot pin, held low by 10 kΩ. SPI select.",
   "TX1/D9": "Boot pin, held high by 10 kΩ. Lights the module's blue LED when low.",
   "D8": "Boot pin, held high by 10 kΩ. Low at reset makes the chip wait for an upload.",
-  "D11/D7": "Free for any use. The second contact is D11/MOSI.",
-  "D12/D6": "Free for any use. The second contact is D12/MISO.",
-  "D13/D5": "Free for any use, with the SCK LED watching. The second contact is D13/SCK.",
-  "D14/D4": "Free for any use. The second contact is D14/SDA.",
-  "D15/D3": "Free for any use. The second contact is D15/SCL.",
+  "D11/MOSI/D7": "Free for any use. The second contact is D11/MOSI.",
+  "D12/MISO/D6": "Free for any use. The second contact is D12/MISO.",
+  "D13/SCK/D5": "Free for any use, with the SCK LED watching. The second contact is D13/SCK.",
+  "D14/SDA/D4": "Free for any use. The second contact is D14/SDA.",
+  "D15/SCL/D3": "Free for any use. The second contact is D15/SCL.",
   "D2": "GPIO16. No interrupts. Wakes the chip from deep sleep through RESET.",
   "TX→D1": "Serial output. The USB bridge listens here.",
   "RX←D0": "Serial input. The USB bridge drives it through 470 Ω.",
@@ -84,11 +84,11 @@ The board has 16 numbered contacts but only 11 GPIO pins. Five pins lead to two 
 
 | GPIO | Upper left header | Upper right header |
 | --- | --- | --- |
-| 5 | D15/SCL | D15/D3 |
-| 4 | D14/SDA | D14/D4 |
-| 14 | D13/SCK | D13/D5 |
-| 12 | D12/MISO | D12/D6 |
-| 13 | D11/MOSI | D11/D7 |
+| 5 | D15/SCL | D15/SCL/D3 |
+| 4 | D14/SDA | D14/SDA/D4 |
+| 14 | D13/SCK | D13/SCK/D5 |
+| 12 | D12/MISO | D12/MISO/D6 |
+| 13 | D11/MOSI | D11/MOSI/D7 |
 
 Two contacts of one row are a single wire. An I²C display on SCL and a button on D3 would disturb each other.
 

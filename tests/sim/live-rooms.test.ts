@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import * as Y from "yjs"
 import { join, ROOM_FORMAT, shelfName, split } from "@/collab/elements"

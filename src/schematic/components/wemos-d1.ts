@@ -186,7 +186,7 @@ export const d1R1 = board({
   photo: "d1-r1.webp",
   rows: {
     IOH: [io("D15/SCL", 5), io("D14/SDA", 4), NC, { label: "GND" }, io("D13/SCK", 14), io("D12/MISO", 12), io("D11/MOSI", 13), io("D10/SS", 15), io("TX1/D9", 2), io("D8", 0)],
-    IOL: [io("D11/D7", 13), io("D12/D6", 12), io("D13/D5", 14), io("D14/D4", 4), io("D15/D3", 5), io("D2", 16), io("TX→D1", 1), io("RX←D0", 3)],
+    IOL: [io("D11/MOSI/D7", 13), io("D12/MISO/D6", 12), io("D13/SCK/D5", 14), io("D14/SDA/D4", 4), io("D15/SCL/D3", 5), io("D2", 16), io("TX→D1", 1), io("RX←D0", 3)],
     POWER: power({ label: "5V", note: "The same net as 5V: an Uno has IOREF here" }, "RESET", "3.3V"),
     AD: [A0, NC, NC, NC, NC, NC],
   },
