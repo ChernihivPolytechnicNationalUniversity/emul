@@ -8,7 +8,8 @@ import { useTimingSettings } from "./timing-settings"
 import { getDef } from "@/schematic/registry"
 import type { Failure, ProbeReading, Reading, TraceChunk } from "./engine"
 import type { BenchMark, LinePad, LogicChunk, McuStatus, PortStatus, Probe, Snapshot, UsbLogLine } from "./loop"
-import type { FromWorker, ToWorker } from "./worker"
+import { reportError, stage } from "@/lib/telemetry/report"
+import type { FromWorker, SimSecond, ToWorker } from "./worker"
 import type { SerialDelta } from "./serial-log"
 import type { HidDelta, HidStatus } from "./hid-log"
 import type { DebugStop, InspectReply } from "@/debug/protocol"
@@ -153,6 +154,8 @@ export type SimOptions = {
   onDebugStop?: (stops: { object: string; stop: DebugStop }[]) => void
   /** The bench started or stopped on its own (a debugger stop, a step): what `running` should now be. */
   onRunning?: (running: boolean) => void
+  /** Once a second while running: the speed reached and what took the time. */
+  onSecond?: (second: SimSecond) => void
 }
 
 /** The debugger's line to the cores: commands, and reads of registers and memory. */
@@ -169,7 +172,7 @@ export function useSimulation(
   doc: Schematic,
   circuit: Circuit,
   running: boolean,
-  { speed = 1, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning }: SimOptions = {},
+  { speed = 1, probes = NO_PROBES, onFailure, traceBucket = 0, onTrace, logic = false, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond }: SimOptions = {},
 ) {
   const [readout, setReadout] = React.useState<SimReadout>(idle)
   /** True once the worker has taken a step: there is then state a restart would throw away. */
@@ -186,6 +189,7 @@ export function useSimulation(
   const onUsbLogRef = React.useRef(onUsbLog)
   const onDebugStopRef = React.useRef(onDebugStop)
   const onRunningRef = React.useRef(onRunning)
+  const onSecondRef = React.useRef(onSecond)
   React.useEffect(() => {
     onFailureRef.current = onFailure
     onTraceRef.current = onTrace
@@ -196,7 +200,8 @@ export function useSimulation(
     onUsbLogRef.current = onUsbLog
     onDebugStopRef.current = onDebugStop
     onRunningRef.current = onRunning
-  }, [onFailure, onTrace, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning])
+    onSecondRef.current = onSecond
+  }, [onFailure, onTrace, onLogic, onMarks, onSerial, onHid, onUsbLog, onDebugStop, onRunning, onSecond])
   /**
    * What the worker last said about running (or was last told): the `running` prop is sent
    * only when it differs, so a state the worker reached by itself (a stop, a step) is not
@@ -216,6 +221,12 @@ export function useSimulation(
   React.useEffect(() => {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
     workerRef.current = worker
+    worker.onerror = (e) => {
+      // Reported here with its place; the page's own handler would report it once more.
+      e.preventDefault()
+      console.error("Simulation worker:", e.message)
+      reportError("sim-worker", e.message || "did not load")
+    }
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const msg = e.data
       if (msg.t === "snapshot") {
@@ -239,7 +250,12 @@ export function useSimulation(
         setReadout(msg.snapshot ? toReadout(msg.snapshot, new Map(displaysRef.current)) : idle)
         // A null snapshot is the worker acknowledging a restart: nothing left to start over from.
         if (!msg.snapshot) setStarted(false)
-      } else if (msg.t === "started") setStarted(true)
+      } else if (msg.t === "core-error") reportError("core-worker", msg.message)
+      else if (msg.t === "second") onSecondRef.current?.(msg.second)
+      else if (msg.t === "started") {
+        stage("first-step")
+        setStarted(true)
+      }
       else if (msg.t === "debug-stop") onDebugStopRef.current?.(msg.stops)
       else if (msg.t === "running") {
         workerRunning.current = msg.running

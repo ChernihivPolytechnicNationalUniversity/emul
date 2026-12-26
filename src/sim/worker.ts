@@ -3,6 +3,7 @@ import type { PartState } from "@/schematic/types"
 import type { Circuit, FlowGraph } from "@/schematic/circuit"
 import type { Failure } from "./engine"
 import type { CoreTransport, FromCore } from "./core-host"
+import { LoadProfile, type SimLoad } from "./load-profile"
 import { SimLoop, type Probe, type Snapshot } from "./loop"
 import { defIds, defsQueue } from "@/schematic/registry"
 import type { SoundMessage } from "./sound-stream"
@@ -11,6 +12,7 @@ import type { CoreDebugCommand, DebugStop, InspectReply, InspectRequest } from "
 
 /** How often the worker reports back to the UI. */
 const REPORT_MS = 50
+const SECOND_MS = 1000
 /** Tick period while running; the loop catches up by wall clock, so this only sets the grain. */
 const TICK_MS = 4
 
@@ -56,13 +58,25 @@ export type FromWorker =
   /** The bench started or stopped on its own account (a stop, a step): the UI's Run/Pause follows. */
   | { t: "running"; running: boolean }
   | { t: "inspected"; id: number; reply: InspectReply | null }
+  | { t: "second"; second: SimSecond }
+  /** A core's own worker broke. */
+  | { t: "core-error"; message: string }
+
+/** A second of running: the speed reached, the one asked for, and where the time went. */
+export type SimSecond = { rate: number | null; speed: number; load: SimLoad }
 
 const loop = new SimLoop()
+const profile = new LoadProfile()
+loop.profile = profile
 // Each core in a worker of its own, when the page is cross-origin isolated (SharedArrayBuffer);
 // otherwise every core runs in this thread.
 if (typeof SharedArrayBuffer !== "undefined" && (self as { crossOriginIsolated?: boolean }).crossOriginIsolated)
   loop.spawnCore = (): CoreTransport => {
     const w = new Worker(new URL("../mcu/core-worker.ts", import.meta.url), { type: "module" })
+    w.onerror = (e) => {
+      e.preventDefault()
+      post({ t: "core-error", message: e.message || "did not load" })
+    }
     return {
       post: (msg, transfer) => w.postMessage(msg, transfer ?? []),
       onMessage: (cb) => (w.onmessage = (e) => cb(e.data as FromCore)),
@@ -101,6 +115,7 @@ const sound = (message: SoundMessage, transfer: Transferable[] = []) => audio?.p
 let timer: ReturnType<typeof setInterval> | null = null
 let lastReport = 0
 let announced = false
+let secondFrom = 0
 
 function tick() {
   const now = performance.now()
@@ -111,16 +126,26 @@ function tick() {
     announced = true
     post({ t: "started" })
   }
+  const stepped = performance.now()
   // A debugger stop in this tick has sent its own picture; a paused bench sends none (null means a restart).
-  if (!loop.running || now - lastReport < REPORT_MS) return
-  lastReport = now
-  post({ t: "snapshot", snapshot: loop.snapshot() })
+  if (loop.running && now - lastReport >= REPORT_MS) {
+    lastReport = now
+    post({ t: "snapshot", snapshot: loop.snapshot() })
+  }
+  const done = performance.now()
+  profile.worked(stepped - now, done - stepped)
+  if (!loop.running || done - secondFrom < SECOND_MS) return
+  post({ t: "second", second: { rate: loop.achievedRate, speed: loop.speed, load: profile.take(done - secondFrom) } })
+  secondFrom = done
 }
 
 function setTimer(on: boolean) {
   if (on === (timer !== null)) return
-  if (on) timer = setInterval(tick, TICK_MS)
-  else {
+  if (on) {
+    secondFrom = performance.now()
+    profile.reset()
+    timer = setInterval(tick, TICK_MS)
+  } else {
     clearInterval(timer!)
     timer = null
   }

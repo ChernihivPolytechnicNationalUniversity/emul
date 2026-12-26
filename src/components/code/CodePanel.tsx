@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/telemetry/report"
 import * as React from "react"
 import { Splitter } from "@/components/ui/splitter"
 import { usePanelSize } from "@/hooks/use-panel-size"
@@ -528,6 +529,7 @@ export function CodePanel({ ref, board, boards, onPick, onFiles, progress, onBui
         diagnostics: parseDiagnostics(text),
       }
     } catch (e) {
+      reportError("build-service", e)
       done = { phase: "done", ok: false, log: "", error: (e as Error).message, durationMs: Date.now() - startedAt, diagnostics: [] }
     }
     setBuilds((b) => ({ ...b, [id]: done }))

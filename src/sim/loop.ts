@@ -1,5 +1,6 @@
 import { isWithoutDebug } from "emul-shared/elf"
 import { getDef, setLibrary } from "@/schematic/registry"
+import type { LoadProfile } from "./load-profile"
 import { LOGIC_UNKNOWN } from "./logic-codes"
 import { partKey, pinKey, type ComponentDef, type Damage, type PartState, type Schematic, type SwitchContact } from "@/schematic/types"
 import { circuitIn, type Circuit, type FlowGraph } from "@/schematic/circuit"
@@ -865,6 +866,9 @@ export class SimLoop {
   private stale = true
   /** Wall-clock ms of the last advance; null until the run starts or resumes. */
   private last: number | null = null
+  /** Set by who wants to know where the time goes; the loop then laps it on the ticks it samples. */
+  profile: LoadProfile | null = null
+  private laps: LoadProfile | null = null
   /** Achieved speed, an exponential average over the last RATE_TAU seconds of wall clock. */
   private rate: number | null = null
   /** A terminal or digital part changed what it drives: the engine must read the pads again. */
@@ -3258,6 +3262,10 @@ export class SimLoop {
     return false
   }
 
+  get achievedRate(): number | null {
+    return this.rate
+  }
+
   /** Stop the workers the cores live in (a script that is done with the loop). */
   dispose() {
     for (const inst of this.mcus.values()) inst.mcu.dispose()
@@ -3426,6 +3434,7 @@ export class SimLoop {
     const achieved = (steps * DT) / wall
     this.rate = this.rate === null ? achieved : this.rate + (achieved - this.rate) * (1 - Math.exp(-wall / RATE_TAU))
     const read = this.readPart
+    const laps = (this.laps = this.profile?.sample() ?? null)
     const mcus = [...this.mcus.values()].filter((m) => m.mcu.loaded)
     for (let i = 0; i < steps; i++) {
       this.releaseDeferred(engine.time)
@@ -3448,12 +3457,18 @@ export class SimLoop {
         const inst = active[0]
         const n = this.quietSteps(engine, inst, steps - i)
         if (n > 1) {
-          const k = inst.mcu.runSteps(engine.time, inst.base, DT, n, inst.padVersion, inst.idd, () => this.quietDuty(inst), () => this.quietStep(engine, read))
+          const k = inst.mcu.runSteps(engine.time, inst.base, DT, n, inst.padVersion, inst.idd, () => this.quietDuty(inst), () => {
+            laps?.lap("cores", inst.object)
+            this.quietStep(engine, read)
+            laps?.lap("solver")
+          })
+          laps?.lap("cores", inst.object)
           if (k > 1) i += k - 1
           // An edge that ended the run goes out before the core runs on, as after any run.
           if (k > 0) this.deliverDigital(inst)
         }
       }
+      laps?.lap("bench")
       for (const inst of active) {
         if (inst.coupled) continue
         const target = engine.time + DT - inst.base
@@ -3461,28 +3476,38 @@ export class SimLoop {
         // a part's deferred drive is due so that it reads the line as it is then.
         while (inst.mcu.time < target && inst.mcu.running) {
           inst.mcu.runUntil(Math.min(target, Math.max(inst.mcu.time, this.nextDeferred() - inst.base)))
+          laps?.lap("cores", inst.object)
           this.deliverDigital(inst)
           this.releaseDeferred(inst.mcu.time + inst.base)
+          laps?.lap("digital")
         }
       }
-      if (coupled.length) this.runLockstep(coupled, engine.time + DT)
+      if (coupled.length) {
+        this.runLockstep(coupled, engine.time + DT)
+        laps?.lap("cores")
+      }
       // Whether any pad can read differently from the last step: the engine skips its pad
       // scan otherwise (most steps of a board sitting on a fixed picture).
       const refresh = this.padRefresh(mcus, DT)
       this.releaseDeferred(engine.time + DT)
       this.serviceTerminals(engine.time + DT)
+      laps?.lap("bench")
       for (const part of this.digitalParts.values())
         if (part.tick) {
           if (part.tick(engine.time + DT)) this.padsDirty = true
           if (part.out.length) this.drainPart(part)
+          laps?.lap("digital", part.object)
         }
       if (this.changedAhead.size) this.showShares(engine.time, engine.time + DT)
+      laps?.lap("digital")
       engine.step(DT, read, this.pinState, refresh || this.padsDirty)
+      laps?.lap("solver")
       if (this.latestDrive.size) this.showLatest()
       this.accumulateFlow(engine, DT)
       if (mcus.length) this.sampleInputs(engine)
       this.senseParts(engine)
       this.collectAudio()
+      laps?.lap("bench")
       if (engine.failures.length) {
         this.takeFailures(engine)
         return i + 1
@@ -3670,6 +3695,7 @@ export class SimLoop {
     const target = start + Math.min(want, STEPS_PER_TICK * DT * Math.max(1, this.speed))
     const budget = ADAPTIVE_STEP_BUDGET * STEPS_PER_TICK * Math.max(1, this.speed)
     const read = this.readPart
+    const laps = (this.laps = this.profile?.sample() ?? null)
     const mcus = [...this.mcus.values()].filter((m) => m.mcu.loaded)
     let steps = 0
     try {
@@ -3700,9 +3726,11 @@ export class SimLoop {
         if (this.digitalNets.size) this.refreshReleased(engine, engine.time)
         const long = quiet > this.precision.lead
         const quietStart = long && !this.padsDirty
+        laps?.lap("bench")
         end = this.runCores(engine, active, coupled, end, long)
         const unchangedUntil = quietStart ? end - this.precision.lead : engine.time
         if (this.changedAhead.size) this.showShares(unchangedUntil, end)
+        laps?.lap("digital")
         const refresh = this.padRefresh(mcus, end - engine.time)
         const taken = this.solveWindow(engine, end, read, refresh, unchangedUntil)
         if (this.latestDrive.size) this.showLatest()
@@ -3783,11 +3811,13 @@ export class SimLoop {
    */
   private runCores(engine: Engine, active: McuInstance[], coupled: McuInstance[], end: number, long: boolean): number {
     const lead = this.precision.lead
+    const laps = this.laps
     for (const inst of active) {
       if (inst.coupled) continue
       if (long) {
         const n = Math.max(1, Math.floor((end - engine.time) / lead))
         const k = inst.mcu.runSteps(engine.time, inst.base, lead, n, inst.padVersion, inst.idd, () => true, () => {})
+        laps?.lap("cores", inst.object)
         if (k > 0) this.deliverDigital(inst)
         end = Math.min(end, engine.time + Math.max(k, 1) * lead)
       }
@@ -3796,11 +3826,16 @@ export class SimLoop {
       // a part's deferred drive is due so that it reads the line as it is then.
       while (inst.mcu.time < target && inst.mcu.running) {
         inst.mcu.runUntil(Math.min(target, Math.max(inst.mcu.time, this.nextDeferred() - inst.base)))
+        laps?.lap("cores", inst.object)
         this.deliverDigital(inst)
         this.releaseDeferred(inst.mcu.time + inst.base)
+        laps?.lap("digital")
       }
     }
-    if (coupled.length) this.runLockstep(coupled, end)
+    if (coupled.length) {
+      this.runLockstep(coupled, end)
+      laps?.lap("cores")
+    }
     return end
   }
 
@@ -3814,6 +3849,7 @@ export class SimLoop {
    */
   private solveWindow(engine: Engine, end: number, read: PartReader, refresh: boolean, unchangedUntil: number): number {
     const p = this.precision
+    const laps = this.laps
     let steps = 0
     let fresh = false
     let landed = true
@@ -3864,10 +3900,12 @@ export class SimLoop {
       const tickAt = stop - Math.min(TICK_BEFORE_END, (stop - t) / 2)
       if (tickAt > this.partsTicked || t < this.partsTicked - ADAPTIVE_MAX_STEP) {
         this.partsTicked = tickAt
+        laps?.lap("bench")
         for (const part of this.digitalParts.values())
           if (part.tick) {
             if (part.tick(tickAt)) this.padsDirty = true
             if (part.out.length) this.drainPart(part)
+            laps?.lap("digital", part.object)
           }
       }
       const dirty = fresh || this.padsDirty
@@ -3881,7 +3919,9 @@ export class SimLoop {
         if (this.stepFrom.length !== engine.v.length) this.stepFrom = new Float64Array(engine.v.length)
         this.stepFrom.set(engine.v)
       }
+      laps?.lap("bench")
       const taken = engine.step(stop - t, read, this.pinState, dirty, this.analogFed ? p.lead : Infinity)
+      laps?.lap("solver")
       // Land on the instant itself, whatever the sum of the spans rounded to; a step the engine
       // cut short after a change ends where it says.
       const short = taken < stop - t - ADAPTIVE_MIN_STEP

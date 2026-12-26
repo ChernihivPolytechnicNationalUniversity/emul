@@ -1,3 +1,4 @@
+import { timed } from "@/lib/telemetry/report"
 import type { CatalogueEntry, ComponentDef, HdlModule, PartDef, PartState, PinDef, PinRef, PlacedObject } from "./types"
 import { admitDef } from "./boards/seal"
 import { hdlDef } from "./hdl"
@@ -67,7 +68,7 @@ function loadFile(file: string): Promise<void> {
   let pending = loading.get(file)
   if (!pending) {
     const load = PART_FILES[file]
-    pending = load().then(({ defs }) => {
+    pending = timed("part", file, load).then(({ defs }) => {
       for (const def of defs) byId.set(def.id, admitDef(def))
       loaded.push(file)
       defsVersion++
