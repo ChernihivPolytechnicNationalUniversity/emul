@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import { ESP8266_REGISTERS } from "@/debug/esp8266-registers.gen"
 import { Esp8266 } from "@/mcu/esp8266/mcu"
 
@@ -27,10 +27,16 @@ function board(heard: number) {
 }
 
 describe.skipIf(!existsSync(file))("I²S", () => {
-  const m = board((1 << DATA) | (1 << WS) | (1 << BCK))
-  for (let t = 0.005; t < 1.5 && !m.serial.includes("end\r"); t += 0.005) m.runUntil(t)
-  const marks = m.edges.filter((e) => e.pin === MARK).map((e) => e.time)
-  const [up, down] = [marks.at(-2)!, marks.at(-1)!]
+  let m: Esp8266
+  let up: number
+  let down: number
+  beforeAll(() => {
+    m = board((1 << DATA) | (1 << WS) | (1 << BCK))
+    for (let t = 0.005; t < 1.5 && !m.serial.includes("end\r"); t += 0.005) m.runUntil(t)
+    const marks = m.edges.filter((e) => e.pin === MARK).map((e) => e.time)
+    up = marks.at(-2)!
+    down = marks.at(-1)!
+  })
 
   it("runs the core's own driver at the rate it asks for", () => {
     expect(m.cpu.halted).toBeNull()

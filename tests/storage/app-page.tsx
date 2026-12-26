@@ -46,7 +46,7 @@ export async function clearPage() {
   history.replaceState(null, "", home)
 }
 
-class NoSimulation extends EventTarget {
+export class NoSimulation extends EventTarget {
   postMessage() {}
   terminate() {}
 }

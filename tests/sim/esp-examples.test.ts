@@ -1,10 +1,15 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
+import { ESP8266EX, ESP8266EX_1MB } from "@/mcu/esp8266/chip"
+import { flashImageOf } from "@/mcu/esp8266/image"
 import { esp8266Examples } from "@/schematic/examples/esp8266"
+import { nodemcuWebLamp } from "@/schematic/examples/nodemcu-web-lamp"
 import { GRID } from "@/schematic/geometry"
 import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
+import { inspectorAfterBoot } from "../lib/esp8266"
+import { FIRMWARE } from "../lib/firmware"
 
 function run(id: string) {
   const example = esp8266Examples.find((e) => e.id === id)!
@@ -29,7 +34,21 @@ function run(id: string) {
   return { doc, loop, until, find, mcu: () => loop.snapshot()!.mcus[board.id]!, text: () => loop.snapshot()!.ports[port]!.text }
 }
 
+it("OTA writes the selected flash profile to both ELF headers and preserves a supplied BIN", () => {
+  const elf = readFileSync(path.resolve(import.meta.dirname, "../../firmware/prebuilt/esp-clock.DD1.elf"))
+  for (const { flash } of [ESP8266EX_1MB, ESP8266EX]) {
+    const bin = flashImageOf(elf, flash.header)
+    for (const start of [0, 0x1000]) expect.soft([...bin.subarray(start + 2, start + 4)]).toEqual(flash.header.slice(2))
+    expect(Buffer.from(flashImageOf(bin)).equals(Buffer.from(bin))).toBe(true)
+  }
+})
+
 describe("the ESP8266 examples run as their descriptions say", () => {
+  it.each([nodemcuWebLamp, ...esp8266Examples])("$id has no inspector warnings after five seconds", ({ id, projects }) => {
+    const elf = readFileSync(path.join(FIRMWARE, "prebuilt", `${id}.${projects![0].ref}.elf`))
+    expect(inspectorAfterBoot(elf, id === "esp-clock" ? ESP8266EX_1MB : ESP8266EX)).toEqual([])
+  })
+
   it("the distance meter reads its sensor's metre without hurting D5", () => {
     const b = run("esp-distance")
     b.until(2)
@@ -42,9 +61,15 @@ describe("the ESP8266 examples run as their descriptions say", () => {
   it("the counter's LEDs show the number it prints", () => {
     const b = run("esp-counter")
     const lit = () => Array.from({ length: 8 }, (_, i) => ((b.loop.snapshot()!.parts[partKey(b.find(`LED${i + 1}`).id, "LED")]?.level ?? 0) > 0.05 ? 1 << i : 0)).reduce((sum, bit) => sum + bit, 0)
+    let previous = -1
     for (const seconds of [1.1, 1.9, 2.7]) {
       b.until(seconds)
-      expect(lit(), `at ${seconds} s`).toBe(Number(b.text().trim().split(/\s+/).at(-1)))
+      const line = b.text().trim().split(/\r?\n/).at(-1)!
+      expect(line, `serial at ${seconds} s`).toMatch(/^\d+$/)
+      const count = Number(line)
+      expect.soft(count, `progress at ${seconds} s`).toBeGreaterThan(previous)
+      expect.soft(lit(), `LEDs at ${seconds} s`).toBe(count)
+      previous = count
     }
   })
 

@@ -16,12 +16,14 @@ const BRANCH = ["bnone", "beq", "blt", "bltu", "ball", "bbc", "bbci", "bbci", "b
 
 const signed = (v: number, bits: number) => (v << (32 - bits)) >> (32 - bits)
 
+export const instructionLength = (word: number): 2 | 3 => (word & 8 ? 2 : 3)
+
 export function decode(word: number, pc: number): Insn {
   const op0 = word & 15
   const t = (word >>> 4) & 15
   const s = (word >>> 8) & 15
   const r = (word >>> 12) & 15
-  const len = op0 >= 8 ? 2 : 3
+  const len = instructionLength(word)
   const mk = (op: string, imm = 0): Insn => ({ op, len, r, s, t, imm })
   const target = (offset: number) => (pc + 4 + offset) >>> 0
   const imm8 = (word >>> 16) & 255

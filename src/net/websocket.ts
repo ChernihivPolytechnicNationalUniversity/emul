@@ -124,11 +124,13 @@ class WebSocketClient implements Socket {
     }
     this.queue.take(end + 4)
     const [status, ...lines] = head.slice(0, end).split("\r\n")
-    const headers = new Map(lines.map((l) => [l.slice(0, l.indexOf(":")).trim().toLowerCase(), l.slice(l.indexOf(":") + 1).trim()]))
+    const fields = lines.map((l) => [l.slice(0, l.indexOf(":")).trim().toLowerCase(), l.slice(l.indexOf(":") + 1).trim()] as const)
+    const headers = new Map(fields)
+    const upgrade = fields.some(([name, value]) => name === "connection" && value.split(",").some((t) => t.trim().toLowerCase() === "upgrade"))
     const protocol = headers.get("sec-websocket-protocol") ?? ""
     const problem = !/^HTTP\/1\.1 101\b/.test(status)
       ? `The device refused the WebSocket: ${status}`
-      : headers.get("upgrade")?.toLowerCase() !== "websocket" || headers.get("sec-websocket-accept") !== acceptOf(this.key)
+      : !upgrade || headers.get("upgrade")?.toLowerCase() !== "websocket" || headers.get("sec-websocket-accept") !== acceptOf(this.key)
         ? "The device did not answer as a WebSocket server."
         : protocol && !this.protocols.includes(protocol)
           ? `The device chose the protocol “${protocol}”, which the page did not offer.`

@@ -13,7 +13,8 @@ export type AirMessage =
   | { t: "left"; board: string }
   | { t: "reset"; board: string }
   | { t: "wants"; board: string; ssid: string; password: string }
-  | { t: "up"; board: string; ap: string; frame: Uint8Array }
+  | { t: "up"; board: string; ap: string; frame: Uint8Array; timeUs: number }
+  | { t: "clock"; board: string; timeUs: number }
   | { t: "down"; board: string; ap: string; frame: Uint8Array }
   | { t: "tuned"; board: string; channel: number; addresses: string[] }
   | { t: "radio"; board: string; channel: number; mbps?: number; frame: Uint8Array }
@@ -109,7 +110,10 @@ export class BoardAir {
     }
     radio.onTune = () => this.tell()
     radio.acknowledged = (frame, mbps) => this.reached(macOf(frame, 4), mbps)
-    radio.onReset = () => this.forget()
+    radio.onReset = () => {
+      this.forget()
+      this.tell()
+    }
     line.listen((m) => this.take(m))
     line.post({ t: "hello", board })
     this.tell()
@@ -225,9 +229,9 @@ export class BoardAir {
   }
   private forget() {
     this.wanted = ""
+    this.tuned = ""
     this.line.post({ t: "reset", board: this.board })
     this.fade()
-    this.tell()
     for (const p of this.points.values()) {
       if (p.stations.size) this.line.post({ t: "left", board: this.board })
       p.drop()
@@ -244,10 +248,11 @@ export class BoardAir {
   private take(m: AirMessage) {
     if (m.t === "offers") this.offered(m.offers)
     else if (m.t === "apart") this.moved(m.apart)
-    else if (m.t === "hello" && m.board !== this.board) {
+    else if ((m.t === "hello" || m.t === "reset") && m.board !== this.board) {
       this.peers.delete(m.board)
       this.spots.delete(m.board)
       this.beacons.delete(m.board)
+      if (m.t === "reset") return
       this.tuned = ""
       this.tell()
       if (this.hotspot) {
@@ -291,6 +296,11 @@ export class BoardAir {
           us: first?.beaconUs ?? WATCH_US,
           run: () => {
             this.forgetFar()
+            for (const p of this.points.values()) {
+              if (!p.stations.size) continue
+              this.line.post({ t: "clock", board: this.board, timeUs: this.radio.timeUs })
+              break
+            }
             if (this.hotspot && this.radio.timeUs - this.beaconAt >= SILENT_US) this.fade()
             if (this.radio.listening) for (const p of this.points.values()) if (this.near(p)) p.beacon(this.radio.timeUs)
           },
@@ -320,7 +330,7 @@ export class BoardAir {
   private open(id: string, config: ApConfig) {
     const p = new AccessPoint(config)
     p.send = (frame) => this.sendDown(id, p, frame)
-    p.onEthernet = (frame) => this.line.post({ t: "up", board: this.board, ap: id, frame })
+    p.onEthernet = (frame) => this.line.post({ t: "up", board: this.board, ap: id, frame, timeUs: this.radio.timeUs })
     p.onStation = (mac, joined) => this.line.post(joined ? { t: "joined", board: this.board, ap: id, mac } : { t: "left", board: this.board })
     return p
   }

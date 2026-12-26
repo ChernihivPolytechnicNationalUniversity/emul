@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { changed, checkedNetwork, DEFAULT_NETWORK } from "@/net/doc"
+import { Computer, Lan } from "@/net/lan"
 import { bytesOfHex, describeMqtt, headerOf, isBrokerName, matches, MqttBroker, packetOf, validFilter, type Pipe } from "@/net/mqtt"
 import { Network } from "@/net/network"
 
@@ -7,8 +8,8 @@ const utf8 = new TextEncoder()
 const str = (t: string) => Uint8Array.of(0, utf8.encode(t).length, ...utf8.encode(t))
 const id = (n: number) => Uint8Array.of(n >> 8, n & 255)
 type Will = { topic: string; text: string; retain?: boolean }
-const hello = (name: string, { clean = true, will, protocol = "MQTT", level = 4 }: { clean?: boolean; will?: Will; protocol?: string; level?: number } = {}) =>
-  packetOf(1, 0, str(protocol), Uint8Array.of(level, (clean ? 2 : 0) | (will ? 4 : 0) | (will?.retain ? 32 : 0), 0, 15), str(name), ...(will ? [str(will.topic), str(will.text)] : []))
+const hello = (name: string, { clean = true, will, protocol = "MQTT", level = 4, keepAlive = 15 }: { clean?: boolean; will?: Will; protocol?: string; level?: number; keepAlive?: number } = {}) =>
+  packetOf(1, 0, str(protocol), Uint8Array.of(level, (clean ? 2 : 0) | (will ? 4 : 0) | (will?.retain ? 32 : 0)), id(keepAlive), str(name), ...(will ? [str(will.topic), str(will.text)] : []))
 const publish = (topic: string, text: string, qos = 0, n = 1, retain = false) => packetOf(3, (qos << 1) | (retain ? 1 : 0), str(topic), ...(qos ? [id(n)] : []), utf8.encode(text))
 const subscribe = (filter: string, qos = 0, n = 1) => packetOf(8, 2, id(n), str(filter), Uint8Array.of(qos))
 
@@ -53,6 +54,32 @@ describe("MQTT topics", () => {
 })
 
 describe("the MQTT broker", () => {
+  it("expires a silent client 1.5 keep-alive intervals after its last complete packet and publishes its will once", () => {
+    vi.useFakeTimers()
+    try {
+      const broker = new MqttBroker()
+      const watch = client(broker)
+      watch.send(hello("watch", { keepAlive: 0 }), subscribe("#"))
+      watch.take()
+      const a = client(broker)
+      a.send(hello("lamp", { keepAlive: 1, will: { topic: "lamp/online", text: "no" } }))
+      vi.advanceTimersByTime(900)
+      a.send(packetOf(12, 0))
+      vi.advanceTimersByTime(1499)
+      expect.soft(a.pipe.open).toBe(true)
+      a.send(Uint8Array.of(0xc0))
+      vi.advanceTimersByTime(1)
+      expect.soft(a.pipe.open).toBe(false)
+      expect.soft(broker.online.map((c) => c.id)).toEqual(["watch"])
+      expect.soft(watch.take()).toEqual(["lamp/online=no q0"])
+      a.pipe.onClose(null)
+      vi.advanceTimersByTime(60_000)
+      expect.soft(watch.take()).toEqual([])
+      expect.soft(watch.pipe.open).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it("passes a message to whoever subscribed, at the lower of both QoS", () => {
     const broker = new MqttBroker()
     const [a, b] = [client(broker), client(broker)]
@@ -186,5 +213,114 @@ describe("the broker on the router", () => {
   it("names a packet for the log", () => {
     expect(describeMqtt(publish("lamp/set", "on"))).toBe("Publish lamp/set")
     expect(describeMqtt(packetOf(12, 0))).toBe("Ping")
+  })
+})
+
+function wirelessBench() {
+  const network = new Network()
+  const ap = "router"
+  network.apply({ devices: [{ ...DEFAULT_NETWORK.devices[0], poolSize: 1 }], cables: [] })
+  const down = new Map<string, (frame: Uint8Array) => void>()
+  network.send = (m) => {
+    if (m.t === "down") down.get(m.board)?.(m.frame)
+  }
+  function join(board: string, mac: string) {
+    let timeUs = 5_000_000
+    const lan = new Lan()
+    const host = new Computer(lan, mac)
+    const port = lan.attach((frame) => network.take({ t: "up", board, ap, frame, timeUs }))
+    down.set(board, port.send)
+    network.take({ t: "joined", board, ap, mac })
+    host.requestAddress()
+    function advance(ms: number) {
+      timeUs += ms * 1000
+      network.take({ t: "clock", board, timeUs })
+    }
+    return { host, advance }
+  }
+  const lamp = join("lamp", "02:00:00:00:00:01")
+  const broker = network.brokerOf(ap)!
+  const connect = async () => {
+    const pipe = lamp.host.connect(lamp.host.address!.gateway!, 1883)
+    await Promise.resolve()
+    pipe.write(hello("lamp", { will: { topic: "lamp/online", text: "no" } }))
+    expect(broker.online.map((c) => c.id)).toEqual(["lamp"])
+    return pipe
+  }
+  return { ...lamp, broker, connect, join, network }
+}
+
+describe("deadlines on a wireless board", () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it("keeps the connected lamp during a 30 second pause while a browser client expires", async () => {
+    const { broker, connect, join } = wirelessBench()
+    await connect()
+    const pc = client(broker)
+    pc.send(hello("pc"))
+    join("other", "02:00:00:00:00:02").advance(60_000)
+    vi.advanceTimersByTime(30_000)
+    expect.soft(pc.pipe.open).toBe(false)
+    expect.soft(broker.online.map((c) => c.id)).toEqual(["lamp"])
+    expect.soft(broker.messages).toEqual([])
+  })
+
+  it("accepts PINGREQ every 15 board seconds at a tenth of real time", async () => {
+    const { broker, connect, advance } = wirelessBench()
+    const pipe = await connect()
+    const replies: number[] = []
+    pipe.onData = (data) => replies.push(...data)
+    for (let i = 1; i <= 45; i++) {
+      vi.advanceTimersByTime(10_000)
+      advance(1000)
+      if (i % 15 === 0) pipe.write(packetOf(12, 0))
+    }
+    const pong = packetOf(13, 0)
+    expect.soft(replies).toEqual([...pong, ...pong, ...pong])
+    expect.soft(broker.messages).toEqual([])
+  })
+
+  it("drops a silent lamp once at 22.5 board seconds after its last complete ping", async () => {
+    const { broker, connect, advance, network } = wirelessBench()
+    const pipe = await connect()
+    advance(15_000)
+    pipe.write(packetOf(12, 0))
+    advance(22_499)
+    pipe.write(Uint8Array.of(0xc0))
+    expect(broker.online).toHaveLength(1)
+    advance(1)
+    expect.soft(broker.online).toEqual([])
+    expect.soft(broker.messages).toMatchObject([{ topic: "lamp/online", payload: utf8.encode("no") }])
+    advance(30_000)
+    network.unplugBoards()
+    expect(broker.messages).toHaveLength(1)
+  })
+
+  it("keeps the only DHCP address through a paused day and releases it after one simulated day", () => {
+    const { host, advance, join } = wirelessBench()
+    const day = 86_400_000
+    expect(host.address).not.toBeNull()
+    vi.advanceTimersByTime(day)
+    const other = join("other", "02:00:00:00:00:02").host
+    expect.soft(other.address).toBeNull()
+    advance(day - 1)
+    other.requestAddress()
+    expect.soft(other.address).toBeNull()
+    advance(1)
+    other.requestAddress()
+    expect(other.address?.ip).toBe(host.address!.ip)
+  })
+
+  it("counts the remaining lease on the wall clock once the board leaves", () => {
+    const { host, advance, join, network } = wirelessBench()
+    advance(86_399_000)
+    network.unplugBoards()
+    vi.advanceTimersByTime(999)
+    const other = join("other", "02:00:00:00:00:02").host
+    expect(other.address).toBeNull()
+    vi.advanceTimersByTime(1)
+    other.requestAddress()
+    expect(other.address?.ip).toBe(host.address!.ip)
   })
 })

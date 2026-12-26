@@ -11,6 +11,7 @@ const DEFAULT_MSS = 536
 const RETRY_MS = 1000
 const RETRIES = 5
 const PATIENT_RETRY_MS = 8000
+const MAX_BUFFERED = 16 * 1024 * 1024
 const NOTHING = new Uint8Array(0)
 const add = (a: number, b: number) => (a + b) >>> 0
 const ahead = (a: number, b: number) => (a - b) | 0
@@ -85,6 +86,10 @@ export class TcpConnection implements Stream {
   }
   write(data: Uint8Array) {
     if (this.state === "closed" || this.closing) return
+    if (this.outgoing.length + data.length > MAX_BUFFERED) {
+      if (this.state === "open") this.transmit(RST | ACK, this.next)
+      return this.finish("The TCP send buffer is full.")
+    }
     const all = new Uint8Array(this.outgoing.length + data.length)
     all.set(this.outgoing)
     all.set(data, this.outgoing.length)
@@ -195,6 +200,7 @@ export class TcpConnection implements Stream {
   private finish(error: string | null) {
     if (this.state === "closed") return
     this.state = "closed"
+    this.outgoing = NOTHING
     clearTimeout(this.timer)
     this.onEnd()
     this.onClose(error)

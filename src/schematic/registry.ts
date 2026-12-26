@@ -101,10 +101,11 @@ export function ensureDefs(ids: Iterable<string>): Promise<void> | null {
  * each go in once their parts are here, and never ahead of one that came earlier: a second
  * change whose parts are loaded already waits behind a first that is still loading.
  */
-export function defsQueue(onError: (e: unknown) => void = console.error): (ids: Iterable<string>, run: () => void) => void {
+export function defsQueue(onError: (e: unknown) => void = console.error): (ids: Iterable<string>, run: () => void, ready?: Promise<void>) => void {
   let tail: Promise<void> | null = null
-  return (ids, run) => {
-    const pending = ensureDefs(ids)
+  return (ids, run, ready) => {
+    const parts = ensureDefs(ids)
+    const pending = ready ? Promise.all([parts, ready]).then(() => {}) : parts
     if (!pending && !tail) return run()
     const next = (tail ?? Promise.resolve())
       .then(() => pending)

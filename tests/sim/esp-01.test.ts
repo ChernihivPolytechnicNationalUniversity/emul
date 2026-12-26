@@ -6,7 +6,7 @@ import { ESP8266EX_1MB } from "@/mcu/esp8266/chip"
 import { Esp8266 } from "@/mcu/esp8266/mcu"
 import { builder } from "@/schematic/builder"
 import { GRID } from "@/schematic/geometry"
-import { pinKey } from "@/schematic/types"
+import { partKey, pinKey } from "@/schematic/types"
 import { SimLoop } from "@/sim/loop"
 
 const sketch = path.resolve(import.meta.dirname, "../../firmware/esp8266/build/Esp01.ino.elf")
@@ -39,15 +39,35 @@ function bench(id: string, opts: { enable?: boolean; io0?: boolean; led?: boolea
   loop.setParts(b.doc.parts)
   loop.setRunning(true)
   loop.advance(0)
-  const seen = { IO2: new Set<string>(), TXD: new Set<string>() }
+  const io2 = new Set<string>()
   for (let t = 5; t <= 800; t += 5) {
     loop.advance(t)
     const v = loop.snapshot()!.pinVoltage
-    for (const pin of ["IO2", "TXD"] as const) seen[pin].add(v[pinKey(esp.id, pin)] > 2 ? "high" : "low")
+    io2.add(v[pinKey(esp.id, "IO2")] > 2 ? "high" : "low")
   }
   const s = loop.snapshot()!
-  return { started: s.mcus[esp.id].instructions > 0, io2: [...seen.IO2].sort(), v: (pin: string) => s.pinVoltage[pinKey(esp.id, pin)], mcu: s.mcus[esp.id], objects: b.doc.objects, id: esp.id }
+  return { started: s.mcus[esp.id].instructions > 0, io2: [...io2].sort(), v: (pin: string) => s.pinVoltage[pinKey(esp.id, pin)], mcu: s.mcus[esp.id], objects: b.doc.objects, id: esp.id }
 }
+
+it.each([true, false])("the ESP-01 power and TXD LEDs with TXD low = %s", (low) => {
+  const b = builder(GRID)
+  const esp = b.place("esp-01", 0, 0)
+  const supply = b.place("supply", -14, 4, { voltage: "3.3" })
+  const ground = b.place("ground", 4, 30)
+  b.wire(supply, "V", esp, "VCC")
+  b.wire(esp, "GND", ground, "GND")
+  b.wire(esp, "TXD", low ? ground : supply, low ? "GND" : "V")
+  const loop = new SimLoop()
+  loop.setDoc(b.doc)
+  loop.setRunning(true)
+  loop.advance(0)
+  loop.advance(20)
+  const parts = loop.snapshot()!.parts
+  expect.soft(parts[partKey(esp.id, "PWR")]?.amps).toBeGreaterThan(0)
+  const current = parts[partKey(esp.id, "LED")]?.amps
+  if (low) expect(current).toBeGreaterThan(0)
+  else expect(current ?? 0).toBeCloseTo(0, 7)
+})
 
 describe.skipIf(!existsSync(sketch))("ESP-01S and ESP-01", () => {
   it("an ESP-01S runs from 3.3 V alone and blinks IO2", () => {

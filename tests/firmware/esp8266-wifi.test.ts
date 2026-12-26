@@ -9,6 +9,7 @@ import { Network, phoneId } from "@/net/network"
 import { Esp8266Core } from "@/sim/esp8266-core"
 
 const built = (name: string) => path.resolve(import.meta.dirname, `../../firmware/esp8266/build/${name}.ino.elf`)
+const missing = (...names: string[]) => names.some((name) => !existsSync(built(name)))
 const image = built("WebLed")
 const secured = built("HomeLed")
 const wep = built("WepLed")
@@ -220,7 +221,7 @@ const listening = (cores: Esp8266Core[]) => {
 }
 
 describe.skipIf(!existsSync(built("HotSpot")))("a board as an access point", () => {
-  it.each([["HotSpot", "lamp-ap", true], ["HotOpen", "lamp-open", false]])("%s: a phone joins, gets an address and opens its page", async (sketch, ssid, secured) => {
+  it.skipIf(missing("HotOpen")).each([["HotSpot", "lamp-ap", true], ["HotOpen", "lamp-open", false]])("%s: a phone joins, gets an address and opens its page", async (sketch, ssid, secured) => {
     const { network, cores, run, during } = bench(["board-a"], DEFAULT_NETWORK, built(sketch))
     const serial = listening(cores)
     expect(await run(() => !!network.hotspotOf("board-a")?.phone, 15)).toBe(true)
@@ -245,7 +246,7 @@ describe.skipIf(!existsSync(built("HotSpot")))("a board as an access point", () 
   })
 })
 
-describe.skipIf(!existsSync(built("NowSend")))("ESP-NOW", () => {
+describe.skipIf(missing("NowSend", "NowEcho"))("ESP-NOW", () => {
   it("boards talk without a router, and a message to nobody is reported as lost", async () => {
     const { network, cores, run } = bench(["board-a", "board-b"], DEFAULT_NETWORK, [built("NowSend"), built("NowEcho")])
     const serial = listening(cores)
@@ -326,9 +327,9 @@ describe.skipIf(!existsSync(built("Signal")))("a board far from the router or in
   })
 })
 
-describe.skipIf(!["NowSend", "HotSpot", "HotJoin", "Mesh"].every((n) => existsSync(built(n))))("boards at a distance from each other", () => {
+describe("boards at a distance from each other", () => {
   const apart = (distance: number) => placedApart(DEFAULT_NETWORK, "board-a", "board-b", distance)
-  it("ESP-NOW reports a message as lost while the other board is out of reach, and delivers it again when it is back", async () => {
+  it.skipIf(missing("NowSend", "NowEcho"))("ESP-NOW reports a message as lost while the other board is out of reach, and delivers it again when it is back", async () => {
     const { network, cores, run } = bench(["board-a", "board-b"], apart(50), [built("NowSend"), built("NowEcho")])
     const serial = listening(cores)
     expect(await run(() => serial[0].includes("heard echo"), 15)).toBe(true)
@@ -342,7 +343,7 @@ describe.skipIf(!["NowSend", "HotSpot", "HotJoin", "Mesh"].every((n) => existsSy
     network.apply(apart(1))
     expect(await run(() => serial[0].includes(`sent ${friend} 0`) && serial[0].includes("heard echo"), 5)).toBe(true)
   })
-  it("a board out of reach of another board's Wi-Fi says so, and joins once it is closer", async () => {
+  it.skipIf(missing("HotSpot", "HotJoin"))("a board out of reach of another board's Wi-Fi says so, and joins once it is closer", async () => {
     const { network, cores, run } = bench(["board-a", "board-b"], apart(900), [built("HotSpot"), built("HotJoin")])
     const serial = listening(cores)
     expect(await run(() => network.wantedBy("board-b")?.why === "far", 15)).toBe(true)
@@ -354,7 +355,7 @@ describe.skipIf(!["NowSend", "HotSpot", "HotJoin", "Mesh"].every((n) => existsSy
     expect(network.wantedBy("board-b")).toBeNull()
     expect(network.signalOf("board-b")).toBe(-60)
   })
-  it("a mesh carries messages between two boards that hear only the one in the middle", async () => {
+  it.skipIf(missing("Mesh"))("a mesh carries messages between two boards that hear only the one in the middle", async () => {
     const boards = ["board-a", "board-b", "board-c"]
     const { network, cores, run } = bench(boards, placedApart(DEFAULT_NETWORK, "board-a", "board-c", 1000), built("Mesh"))
     const serial = listening(cores)

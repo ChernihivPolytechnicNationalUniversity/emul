@@ -222,7 +222,6 @@ export function useSimulation(
   React.useEffect(() => {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
     workerRef.current = worker
-    if (air) worker.postMessage({ t: "air", name: air } satisfies ToWorker)
     worker.onerror = (e) => {
       // Reported here with its place; the page's own handler would report it once more.
       e.preventDefault()
@@ -272,7 +271,7 @@ export function useSimulation(
       workerRef.current = null
       worker.terminate()
     }
-  }, [air])
+  }, [])
 
   const send = React.useCallback((msg: ToWorker) => workerRef.current?.postMessage(msg), [])
 
@@ -283,8 +282,9 @@ export function useSimulation(
   const topology = React.useMemo(() => topologyGate.latest({ ...circuit, library }), [circuit, library, topologyGate])
   const flow = React.useMemo(() => flowGate.latest(circuit.flow), [circuit.flow, flowGate])
   React.useEffect(() => {
+    if (air) send({ t: "air", name: air })
     send({ t: "circuit", circuit: topology })
-  }, [send, topology])
+  }, [send, topology, air])
   React.useEffect(() => {
     send({ t: "flow", flow })
   }, [send, flow])

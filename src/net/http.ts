@@ -36,8 +36,8 @@ export class HttpReader {
     const done = (body: Uint8Array): HttpResponse => ({ status: code, reason: status[2], headers, body: body.slice() })
     if (headOnly || code === 204 || code === 304) return done(new Uint8Array(0))
     if (headers["transfer-encoding"]?.toLowerCase().includes("chunked")) {
-      const body = dechunk(rest)
-      return body && done(body)
+      const whole = dechunk(rest)
+      return whole && done(whole.body)
     }
     const length = /^\d+$/.test(headers["content-length"] ?? "") ? Number(headers["content-length"]) : null
     if (length === null) return ended ? done(rest) : null
@@ -57,8 +57,8 @@ export class HttpReader {
     if (headers["transfer-encoding"]?.toLowerCase().includes("chunked")) {
       const whole = dechunk(rest)
       if (!whole) return null
-      body = whole
-      used = rest.length
+      body = whole.body
+      used = whole.used
     } else {
       used = Number(headers["content-length"] ?? 0)
       if (!Number.isInteger(used) || used < 0) throw new Error("Bad length.")
@@ -94,14 +94,20 @@ function indexOf(bytes: Uint8Array, text: string, from = 0) {
   }
   return -1
 }
-function dechunk(bytes: Uint8Array): Uint8Array | null {
+function dechunk(bytes: Uint8Array): { body: Uint8Array; used: number } | null {
   const parts: Uint8Array[] = []
+  let used: number
   for (let at = 0; ; ) {
     const line = indexOf(bytes, "\r\n", at)
     if (line < 0) return null
     const size = parseInt(new TextDecoder("latin1").decode(bytes.subarray(at, line)), 16)
     if (Number.isNaN(size)) throw new Error("The device sent a broken chunked answer.")
-    if (size === 0) break
+    if (size === 0) {
+      const end = indexOf(bytes, "\r\n\r\n", line)
+      if (end < 0) return null
+      used = end + 4
+      break
+    }
     if (bytes.length < line + 2 + size + 2) return null
     parts.push(bytes.subarray(line + 2, line + 2 + size))
     at = line + 2 + size + 2
@@ -112,7 +118,7 @@ function dechunk(bytes: Uint8Array): Uint8Array | null {
     out.set(p, at)
     at += p.length
   }
-  return out
+  return { body: out, used }
 }
 
 const safe = (text: string) => text.replace(/[\r\n]/g, "")

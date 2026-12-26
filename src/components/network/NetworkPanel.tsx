@@ -1,4 +1,5 @@
 import * as React from "react"
+import type { EspFlash } from "@/mcu/esp8266/chip"
 import { BaseEdge, ConnectionMode, EdgeLabelRenderer, getBezierPath, Handle, Position, ReactFlow, useViewport, type Edge, type EdgeProps, type FinalConnectionState, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react"
 import { CableIcon, ChevronRightIcon, CpuIcon, GlobeIcon, ListIcon, LockIcon, MonitorIcon, NetworkIcon, PauseIcon, PlayIcon, RouterIcon, SmartphoneIcon, SquareTerminalIcon, Trash2Icon, XIcon, type LucideIcon } from "lucide-react"
 import { dotGridPosition, dotGridStyle } from "@/components/field/dot-grid"
@@ -76,7 +77,7 @@ type BoardNode = Node<{ name: string; status: string; tone: Tone; phone?: boolea
 type DeviceNode = Node<{ kind: NetKind; name: string; address: string | null; taken: number[]; locked: boolean }, "device">
 type CableEdge = Edge<{ flying?: PacketRow; ms?: number; wireless?: boolean }, "cable">
 type AnyNode = DeviceNode | BoardNode
-export type WirelessBoard = { id: string; name: string; ref?: string }
+export type WirelessBoard = { id: string; name: string; ref?: string; flash: EspFlash }
 type Props = {
   doc: NetDoc
   network: Network
@@ -825,7 +826,7 @@ function BoardInfo({ board, doc, network, running, onUpdate, onOpen, onPhone, on
             <GlobeIcon /> Open its page
           </Button>
         )}
-        {ip && onUpdate && <BoardUpdate key={board.id} update={onUpdate} />}
+        {ip && onUpdate && <BoardUpdate key={board.id} flash={board.flash} update={onUpdate} />}
       </>
     )
   const spot = network.hotspotOf(board.id)

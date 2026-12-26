@@ -419,6 +419,7 @@ export class I2s {
         const clock = 0x0ffff000
         const retimed = (this.conf ^ v) & clock
         this.conf = v
+        if (((v & TX_START) && (v & TX_SLAVE)) || ((v & RX_START) && (v & RX_SLAVE))) this.soc.unsupported("I²S slave mode")
         if (v & TX_FIFO_RESET) {
           this.fifo = []
           this.word = this.pair = 0

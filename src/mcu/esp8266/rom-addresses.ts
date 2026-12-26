@@ -35,6 +35,7 @@ export const ROM_ADDRESSES: Record<string, number> = {
   roundup2: 0x400031b4,
   uartAttach: 0x4000383c,
   uart_buff_switch: 0x400038a4,
+  uart_baudrate_detect: 0x40003924,
   rom_uart_div_modify: 0x400039d8,
   Uart_Init: 0x40003a14,
   SPI_read_status: 0x400043c8,

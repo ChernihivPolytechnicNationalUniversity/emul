@@ -14,7 +14,7 @@ type Change = { readonly before: Schematic; readonly after: Schematic }
 
 type Step = Edit & { readonly doc: Schematic; readonly edit: Change; readonly since?: SinceThen }
 
-export type History = { readonly past: readonly Step[]; readonly present: Schematic; readonly future: readonly Step[]; readonly edits: number; readonly origin: object | null }
+export type History = { readonly bench: symbol; readonly past: readonly Step[]; readonly present: Schematic; readonly future: readonly Step[]; readonly edits: number; readonly origin: object | null }
 
 const HISTORY_LIMIT = 100
 const MERGE_MS = 800
@@ -79,7 +79,7 @@ function keepLive(target: Schematic, current: Schematic, edit: Change): Schemati
   }
 }
 
-export const startingWith = (present: Schematic, edits = 0): History => ({ past: [], present, future: [], edits, origin: null })
+export const startingWith = (present: Schematic, edits = 0): History => ({ bench: Symbol(), past: [], present, future: [], edits, origin: null })
 
 export function edited(h: History, present: Schematic, edit: Edit = BENCH): History {
   if (present === h.present) return h
@@ -96,13 +96,13 @@ export const unrecorded = (h: History, present: Schematic): History => (present 
 export function undone(h: History): History {
   const step = h.past.at(-1)
   if (!step) return h
-  return { past: lastLater(h.past.slice(0, -1), step.since), present: restored(step, h.present), future: [{ ...step, doc: h.present, since: undefined, merge: undefined }, ...h.future], edits: h.edits + 1, origin: h.origin }
+  return { ...h, past: lastLater(h.past.slice(0, -1), step.since), present: restored(step, h.present), future: [{ ...step, doc: h.present, since: undefined, merge: undefined }, ...h.future], edits: h.edits + 1 }
 }
 
 export function redone(h: History): History {
   const step = h.future.at(0)
   if (!step) return h
-  return { past: [...h.past, { ...step, doc: h.present, since: undefined, merge: undefined }], present: restored(step, h.present), future: firstLater(h.future.slice(1), step.since), edits: h.edits + 1, origin: h.origin }
+  return { ...h, past: [...h.past, { ...step, doc: h.present, since: undefined, merge: undefined }], present: restored(step, h.present), future: firstLater(h.future.slice(1), step.since), edits: h.edits + 1 }
 }
 
 export function followed(h: History, take: (now: FollowedDoc) => FollowedDoc): History {

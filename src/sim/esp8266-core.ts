@@ -185,6 +185,7 @@ export class Esp8266Core implements CoreHost {
 
   private unmodelled() {
     const blocks = new Map<string, { reads: number; writes: number }>()
+    for (const [block, writes] of this.mcu.limitations) blocks.set(block, { reads: 0, writes })
     for (const [addr, hit] of this.mcu.unmodelled) {
       if (SDK_INTERNAL.some(([from, to]) => addr >>> 0 >= from && addr >>> 0 < to)) continue
       const block = blockOf(addr >>> 0)
@@ -277,19 +278,21 @@ export class Esp8266Core implements CoreHost {
   }
 
   sendingBaud(pad: PadRef) {
-    const { gpio, uarts, swapped } = this.mcu
-    const pin = keyOf(pad)
-    if (pin === (swapped ? 15 : 1) && gpio.func(pin) === (swapped ? 4 : 0)) return uarts[0].baud || null
-    return pin === 2 && gpio.func(2) === 2 ? uarts[1].baud || null : null
+    return this.mcu.txUart(keyOf(pad))?.baud ?? null
   }
   private uarts(): UsartLine[] {
     const { gpio, uarts, swapped } = this.mcu
     return uarts.map((u, i) => {
       const { data, parity, stop } = u.format
-      const [tx, rx] = i === 0 ? (swapped ? [15, 13] : [1, 3]) : [2, null]
-      const line = (pin: number, dir: "tx" | "rx", fn: number) => ({ pad: padOf(pin), dir, routed: gpio.func(pin) === fn, mode: gpio.func(pin) === fn ? `U${i}${dir === "tx" ? "TXD" : "RXD"}` : "GPIO" })
-      const pads = [line(tx!, "tx", i === 0 ? (swapped ? 4 : 0) : 2), ...(rx === null ? [] : [line(rx, "rx", swapped ? 4 : 0)])]
-      return { name: `UART${i}`, enabled: pads.some((p) => p.routed), tx: pads[0].routed, rx: pads[1]?.routed ?? false, baud: u.baud, dataBits: data, parity, stopBits: stop, invert: false, pads } as UsartLine
+      const txPins = [i === 1 ? 2 : swapped ? 15 : 1]
+      if (i === 0 && this.mcu.txUart(2) === u) txPins.push(2)
+      const line = (pin: number, dir: "tx" | "rx", routed: boolean) => ({ pad: padOf(pin), dir, routed, mode: routed ? `U${i}${dir === "tx" ? "TXD" : "RXD"}` : "GPIO" })
+      const pads = txPins.map((pin) => line(pin, "tx", this.mcu.txUart(pin) === u))
+      const tx = pads.some((p) => p.routed)
+      const rxPin = swapped ? 13 : 3
+      const rx = i === 0 && gpio.func(rxPin) === (swapped ? 4 : 0)
+      if (i === 0) pads.push(line(rxPin, "rx", rx))
+      return { name: `UART${i}`, enabled: tx || rx, tx, rx, baud: u.baud, dataBits: data, parity, stopBits: stop, invert: u.txInverted, pads }
     })
   }
   status(): CoreStatus {

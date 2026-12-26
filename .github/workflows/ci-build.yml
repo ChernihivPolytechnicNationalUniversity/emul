@@ -96,8 +96,9 @@ jobs:
           pnpm firmware-stm32 &
           pnpm firmware-stm32duino &
           for job in $(jobs -p); do wait "$job"; done
+          pnpm firmware-esp8266
       - if: steps.firmware.outputs.cache-hit != 'true' && steps.images.outputs.cache-hit != 'true'
-        run: mkdir -p "$RUNNER_TEMP/images" && docker save emul-avr emul-arduino emul-pic emul-stm32 emul-stm32duino -o "$RUNNER_TEMP/images/images.tar"
+        run: mkdir -p "$RUNNER_TEMP/images" && docker save emul-avr emul-arduino emul-pic emul-stm32 emul-stm32duino emul-esp8266 -o "$RUNNER_TEMP/images/images.tar"
 
   toolchains:
     name: Types and toolchain tests
@@ -160,6 +161,11 @@ jobs:
             firmware/*/build
           key: firmware-${{ hashFiles('firmware/**', 'backend/worker/**', 'backend/shared/**', '.github/workflows/ci-build.yml') }}
           fail-on-cache-miss: true
+      - run: |
+          for sketch in firmware/esp8266/examples/*/; do
+            image="firmware/esp8266/build/$(basename "$sketch").ino"
+            test -s "$image.elf" && test -s "$image.bin" || { echo "Missing ESP8266 fixtures for $sketch"; exit 1; }
+          done
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm exec vitest run --project sim --project firmware --shard=${{ matrix.shard }}/$SHARDS --exclude tests/firmware/cubemx.test.ts --exclude tests/firmware/cubeide.test.ts --exclude tests/firmware/pic-build.test.ts
 

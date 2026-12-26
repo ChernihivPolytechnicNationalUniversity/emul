@@ -16,4 +16,4 @@ console.log({ time: m.time, wall, mips: m.cpu.instructions / wall / 1e6, instruc
 console.log(JSON.stringify(m.serial.slice(0, 600)))
 console.log(m.edges.filter((e) => e.pin !== 1).slice(-12))
 console.log([...m.unmodelled].sort((x, y) => y[1].reads - x[1].reads).slice(0, 25).map(([a, n]) => `${a.toString(16)} r${n.reads} w${n.writes}`).join(", "))
-console.log([...m.radio].map(([n, c]) => `${n}: ${c}`).join(", "))
+console.log([...m.limitations].map(([n, c]) => `${n}: ${c}`).join(", "))

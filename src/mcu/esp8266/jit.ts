@@ -1,5 +1,6 @@
 import type { LxCpu } from "./cpu"
 import type { Insn } from "./decode"
+import { FLASH, FLASH_WINDOW as FLASH_SIZE } from "./soc"
 
 export type LxMemory = { dram: Int32Array; dram16: Uint16Array; dram8: Uint8Array; iram: Int32Array; flash: Int32Array }
 export type LxBlock = { run: (c: LxCpu, a: Int32Array, M: LxMemory) => void; cycles: number }
@@ -11,8 +12,6 @@ const DRAM = 0x3ffe8000
 const DRAM_SIZE = 0x18000
 const IRAM = 0x40100000
 const IRAM_SIZE = 0x10000
-const FLASH = 0x40200000
-const FLASH_SIZE = 0x400000
 const JUMP_CYCLES = 2
 
 const S = (i: Insn) => `a[${i.s}]`
@@ -87,7 +86,7 @@ const LEAVES = new Set(["j", "jx", "ret", "call0", "callx0"])
 
 const plain = (op: string) => (op.endsWith(".n") ? op.slice(0, -2) : op)
 
-export function compileBlock(start: number, decodeAt: (pc: number) => Insn, end: number, stops: ReadonlySet<number> | null = null): LxBlock | null {
+export function compileBlock(start: number, decodeAt: (pc: number) => Insn | null, end: number, stops: ReadonlySet<number> | null = null): LxBlock | null {
   const line: Line[] = []
   const calls: number[] = []
   const seen = new Set<number>()
@@ -95,6 +94,7 @@ export function compileBlock(start: number, decodeAt: (pc: number) => Insn, end:
   for (let pc = start; line.length < MAX_BLOCK && !seen.has(pc); ) {
     if ((pc >= end && start < FLASH) || (pc !== start && stops?.has(pc))) break
     const i = decodeAt(pc)
+    if (!i) break
     const op = plain(i.op)
     if (!(op in PURE || op in CONDITION || op in LOADS || op in STORES || LEAVES.has(op))) break
     seen.add(pc)

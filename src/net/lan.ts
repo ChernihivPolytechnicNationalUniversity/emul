@@ -3,6 +3,7 @@ import {
   decodeDnsAnswer, encode, encodeDhcp, encodeDnsAnswer, encodeDnsQuestion, formatIp, ICMP_ECHO, ICMP_ECHO_REPLY, ipBytes, isMulticast, macsOf, MDNS_IP, MDNS_PORT, multicastMac, NTP_PORT, parseIp, readIp, type Dhcp, type Ip, type Tcp, type Udp,
 } from "./packet"
 import { isTimeServer, ntpAnswer } from "./ntp"
+import { wallClock, type Clock } from "./clock"
 import { isBrokerName, MQTT_PORT, MqttBroker } from "./mqtt"
 import { ACK, FIN, refuse, SYN, TcpConnection } from "./tcp"
 import { serveFtp, FTP_PORT } from "./ftp"
@@ -11,7 +12,7 @@ import { TlsStream } from "./tls/session"
 import { serveWeb } from "./web-server"
 
 const OPTION = { MASK: 1, ROUTER: 3, DNS: 6, HOST: 12, REQUESTED: 50, LEASE: 51, TYPE: 53, SERVER: 54 } as const
-const DHCP = { DISCOVER: 1, OFFER: 2, REQUEST: 3, ACK: 5, NAK: 6 } as const
+const DHCP = { DISCOVER: 1, OFFER: 2, REQUEST: 3, ACK: 5, NAK: 6, RELEASE: 7 } as const
 const LEASE_SECONDS = 86400
 const DNS_A = 1
 const DNS_TIMEOUT_MS = 1500
@@ -77,7 +78,7 @@ export class Host {
   private readonly connections = new Map<string, TcpConnection>()
   private readonly parted = new Map<string, TcpConnection>()
   private lastPort = 49152 + Math.floor(Math.random() * 8000)
-  readonly listeners = new Map<number, (connection: TcpConnection, from: number) => void>()
+  readonly listeners = new Map<number, (connection: TcpConnection, from: number, mac: string) => void>()
 
   constructor(lan: Lan, mac: string, address: Address | null = null) {
     this.mac = mac
@@ -152,14 +153,14 @@ export class Host {
       return
     }
     if (p.ip?.udp) this.udp(p.ip, p.ip.udp)
-    if (p.ip?.tcp && p.ip.dst === own) this.tcp(p.ip, p.ip.tcp)
+    if (p.ip?.tcp && p.ip.dst === own) this.tcp(p.ip, p.ip.tcp, p.src)
     const icmp = p.ip?.icmp
     if (!icmp || p.ip!.dst !== own) return
     if (icmp.type === ICMP_ECHO) this.send({ dst: p.ip!.src, icmp: { type: ICMP_ECHO_REPLY, code: 0, data: icmp.data } })
     else if (icmp.type === ICMP_ECHO_REPLY) this.echoed(p.ip!.src, icmp.data)
   }
   protected udp(_ip: Ip, _udp: Udp) {}
-  private tcp(ip: Ip, tcp: Tcp) {
+  private tcp(ip: Ip, tcp: Tcp, mac: string) {
     const key = `${ip.src}:${tcp.from}:${tcp.to}`
     const fresh = (tcp.flags & (SYN | ACK)) === SYN
     const known = this.connections.get(key)
@@ -171,7 +172,7 @@ export class Host {
     const listener = fresh ? this.listeners.get(tcp.to) : undefined
     if (!listener) return refuse(this, ip, tcp)
     const c = this.held(ip.src, tcp.from, tcp.to)
-    listener(c, ip.src)
+    listener(c, ip.src, mac)
     c.accept(tcp)
   }
   protected echoed(_from: number, _data: Uint8Array) {}
@@ -179,6 +180,8 @@ export class Host {
 
 export class Router extends Host {
   readonly leases = new Map<string, number>()
+  private readonly expires = new Map<string, { clock: Clock; until: number }>()
+  clockOf: (mac: string) => Clock = () => wallClock
   readonly names = new Map<string, number>()
   readonly hosts = new Map<string, string>()
   lookup: (name: string) => number | null = () => null
@@ -193,10 +196,20 @@ export class Router extends Host {
 
   serveMqtt(broker: MqttBroker | null) {
     this.broker = broker
-    if (broker) this.listeners.set(MQTT_PORT, (connection) => broker.accept(connection))
+    if (broker) this.listeners.set(MQTT_PORT, (connection, _, mac) => broker.accept(connection, this.clockOf(mac)))
     else this.listeners.delete(MQTT_PORT)
   }
-  private lease(mac: string): number | null {
+  private release(mac: string) {
+    const ip = this.leases.get(mac)
+    if (ip !== undefined && this.neighbours.get(ip) === mac) this.neighbours.delete(ip)
+    this.leases.delete(mac)
+    this.expires.delete(mac)
+    this.hosts.delete(mac)
+  }
+  private expireLeases() {
+    for (const [mac, { clock, until }] of this.expires) if (until <= clock.now()) this.release(mac)
+  }
+  private offer(mac: string): number | null {
     const known = this.leases.get(mac)
     if (known !== undefined) return known
     const { ip, mask } = this.address!
@@ -207,7 +220,6 @@ export class Router extends Host {
       const candidate = this.pool.start + i
       if (candidate >= last) return null
       if (candidate === ip || used.has(candidate) || (this.neighbours.get(candidate) ?? mac) !== mac) continue
-      this.leases.set(mac, candidate)
       return candidate
     }
     return null
@@ -228,6 +240,7 @@ export class Router extends Host {
     }
   }
   private find(name: string): number | null {
+    this.expireLeases()
     const known = this.names.get(name)
     if (known !== undefined) return known
     if (isTimeServer(name)) return this.address!.ip
@@ -238,12 +251,12 @@ export class Router extends Host {
   private assign(d: Dhcp) {
     const { ip, mask } = this.address!
     const type = d.options.get(OPTION.TYPE)?.[0]
-    if (type !== DHCP.DISCOVER && type !== DHCP.REQUEST) return
     const server = readIp(d.options.get(OPTION.SERVER))
     if (server !== null && server !== ip) return
-    const offered = this.lease(d.mac)
-    const host = new TextDecoder().decode(d.options.get(OPTION.HOST)).replace(/\0+$/, "").toLowerCase()
-    if (host) this.hosts.set(d.mac, host)
+    this.expireLeases()
+    if (type === DHCP.RELEASE && server === ip && d.client === this.leases.get(d.mac)) return this.release(d.mac)
+    if (type !== DHCP.DISCOVER && type !== DHCP.REQUEST) return
+    const offered = this.offer(d.mac)
     if (offered === null) return
     const wanted = readIp(d.options.get(OPTION.REQUESTED)) ?? d.client
     const refused = type === DHCP.REQUEST && wanted !== offered
@@ -252,6 +265,13 @@ export class Router extends Host {
       [OPTION.SERVER, ipBytes(ip)],
     ])
     if (!refused) {
+      if (type === DHCP.REQUEST || !this.leases.has(d.mac)) {
+        const clock = this.clockOf(d.mac)
+        this.expires.set(d.mac, { clock, until: clock.now() + LEASE_SECONDS * 1000 })
+      }
+      this.leases.set(d.mac, offered)
+      const host = new TextDecoder().decode(d.options.get(OPTION.HOST)).replace(/\0+$/, "").toLowerCase()
+      if (host) this.hosts.set(d.mac, host)
       options.set(OPTION.LEASE, ipBytes(LEASE_SECONDS))
       options.set(OPTION.MASK, ipBytes(mask))
       options.set(OPTION.ROUTER, ipBytes(ip))
