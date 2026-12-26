@@ -219,8 +219,6 @@
     }
   html {
     @apply font-sans;
-    /* A two-finger swipe sideways moves the field or a panel; at a panel's edge it must not become the browser's Back. */
-    overscroll-behavior-x: none;
     }
   input:is(:not([type]), [type="text"], [type="search"], [type="number"], [type="email"], [type="password"], [type="url"], [type="tel"]),
   textarea,
