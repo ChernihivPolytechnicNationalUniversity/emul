@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { Lab2Bench, type Joy } from "../lib/lab2-bench"
 

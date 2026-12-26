@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * A core running ahead of the solver over quiet steps (`SimLoop.quietSteps`) must leave the
  * simulation exactly where stepping in lockstep does: every example with firmware runs twice,

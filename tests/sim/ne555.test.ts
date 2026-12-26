@@ -259,7 +259,7 @@ describe("NE555 timing", () => {
     [12, "4.7 kΩ", "47 kΩ", "1 µF", 4.7e3, 47e3, 1e-6],
     [15, "100 kΩ", "220 kΩ", "4.7 nF", 100e3, 220e3, 4.7e-9],
     [5, "2.2 kΩ", "68 kΩ", "22 µF", 2.2e3, 68e3, 22e-6],
-  ] as const)("runs at 1.44 / ((RA + 2RB) C) at %d V with %s, %s, %s", (vcc, ra, rb, c, RA, RB, C) => {
+  ] as const)("runs at 1.44 / ((RA + 2RB) C) at %d V with %s, %s, %s", { tags: ["slow"] }, (vcc, ra, rb, c, RA, RB, C) => {
     const b = astable(vcc, ra, rb, c)
     const period = LN2 * (RA + 2 * RB) * C
     const { edges } = simulate(b.doc, Math.max(4e-3, 8 * period))
@@ -568,7 +568,7 @@ describe("NE555 on the bench", () => {
 })
 
 describe("the NE555 flasher example", () => {
-  it("blinks its two LEDs in turn at about 1 Hz", () => {
+  it("blinks its two LEDs in turn at about 1 Hz", { tags: ["slow"] }, () => {
     const doc = ne555Flasher.build(GRID)
     const u = doc.objects.find((o) => o.def === "ne555")!
     const leds = doc.objects.filter((o) => o.def === "led")

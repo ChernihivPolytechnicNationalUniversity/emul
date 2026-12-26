@@ -1,3 +1,4 @@
+/** @module-tag slow */
 import { describe, expect, it } from "vitest"
 import { checked } from "@/schematic/checker"
 import { examples } from "@/schematic/examples"

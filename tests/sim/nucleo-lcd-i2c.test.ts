@@ -1,3 +1,4 @@
+/** @module-tag slow */
 /**
  * The "Nucleo I²C LCD 1602" example co-simulated: unmodified HAL firmware on I2C1 at 100 kHz
  * drives a PCF8574 backpack at 0x27, which drives the HD44780 in 4-bit mode. After the

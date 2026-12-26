@@ -212,7 +212,7 @@ describe("bench physics", () => {
     expect.soft(t.run(0.5).damage[d.id], "dead by 1.3 s").toBeTruthy()
   })
 
-  it("a transformer with its secondary shorted overheats in seconds, not milliseconds", () => {
+  it("a transformer with its secondary shorted overheats in seconds, not milliseconds", { tags: ["slow"] }, () => {
     const { doc, place, wire } = builder(GRID)
     const mains = place("ac-source", 0, 0)
     const tr = place("transformer", 6, 0)
@@ -616,7 +616,7 @@ describe("bench physics", () => {
     expect.soft(Math.abs(reading(snap, bat.id).current), "the battery now feeds a short").toBeGreaterThan(1)
   })
 
-  it("a capacitor on a Nucleo's PWM pin through USB unplugs and replugs: the pad the reset lets go of is not kicked", () => {
+  it("a capacitor on a Nucleo's PWM pin through USB unplugs and replugs: the pad the reset lets go of is not kicked", { tags: ["slow"] }, () => {
     const { doc, place, wire } = builder(GRID)
     const u = place("nucleo-f429zi", 0, 0, { firmware: "nucleo-pwm.elf", firmwareData: exampleBase64("nucleo-pwm.elf") })
     const c = place("capacitor", 34, 24, { value: "4.7 nF" })
@@ -737,7 +737,7 @@ describe("bench physics", () => {
       expect.soft(failures(snap), "nothing burnt").toBe("")
     })
 
-    it("a 1N4007 bridge (1 A average, 30 A surge) on a 10 VA transformer rides out the inrush", () => {
+    it("a 1N4007 bridge (1 A average, 30 A surge) on a 10 VA transformer rides out the inrush", { tags: ["slow"] }, () => {
       const { doc, q } = regulator({ value: "1N4007", imax: "1 A", ifsm: "30 A", vrev: "1000 V" }, true, {})
       const snap = start(doc).run(3)
       expect.soft(failures(snap), "nothing burnt").toBe("")
@@ -766,7 +766,7 @@ describe("bench physics", () => {
       expect.soft(failures(snap), "nothing burnt").toBe("")
     })
 
-    it("grounded while it runs: the reference moves to the secondary, the output stays", () => {
+    it("grounded while it runs: the reference moves to the secondary, the output stays", { tags: ["slow"] }, () => {
       const { doc, q, c1, ground } = regulator({ value: "1N5408", imax: "3 A", ifsm: "200 A" }, false)
       const t = start(doc)
       t.run(2)

@@ -13,7 +13,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "typecheck": "tsc -b",
-    "test": "vitest run --project sim --project firmware",
+    "test": "node scripts/test-affected.mjs --every",
+    "test:all": "vitest run --project sim --project firmware",
+    "test:affected": "node scripts/test-affected.mjs",
     "test:sim": "vitest run --project sim",
     "test:docs-links": "node --test scripts/docs-links.test.mjs",
     "test:docs-tables": "node --test scripts/docs-tables.test.mjs",
@@ -37,6 +39,7 @@
     "toolbar": "tsx --tsconfig tsconfig.app.json scripts/toolbar.ts",
     "geom-bench": "tsx --tsconfig tsconfig.app.json scripts/geom-bench.ts",
     "route-bench": "tsx --tsconfig tsconfig.app.json scripts/route-bench.ts",
+    "router-baseline": "tsx --tsconfig tsconfig.app.json scripts/router-baseline.ts",
     "pin-partitions": "tsx --tsconfig tsconfig.app.json scripts/pin-partitions.ts",
     "tina": "tsx --tsconfig tsconfig.app.json scripts/tina.ts",
     "wire-bench": "tsx --tsconfig tsconfig.app.json scripts/wire-bench.ts",
@@ -102,7 +105,7 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
-    "@vitest/browser-playwright": "4.1.11",
+    "@vitest/browser-playwright": "5.1.2",
     "husky": "^9.1.7",
     "lexical": "0.53.0",
     "oxlint": "^1.81.0",
@@ -113,6 +116,6 @@
     "typescript": "~6.0.2",
     "vite": "^8.3.0",
     "vite-plugin-compression2": "^2.5.3",
-    "vitest": "^4.1.11"
+    "vitest": "5.1.2"
   }
 }
