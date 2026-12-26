@@ -224,7 +224,7 @@ export const guides: Record<string, Guide> = {
       Trace: "The D1 mini has its own antenna. NodeMCU and D1 use a trace inside the module outline.",
       Review: "The routes follow the visible copper. Dimensions between bends are estimates.",
     },
-    controls: { Pattern: ["Trace", "Angle (°)"], View: view },
+    controls: { Pattern: ["Trace", "Angle (°)"], View: ["Field zoom (%)"] },
   },
   RadioModule: {
     purpose: "Inspect the shield print, antenna and exposed solder lands.",
@@ -347,7 +347,7 @@ export const guides: Record<string, Guide> = {
       Placement: "Bracket positions count from one and include both endpoints. Rotation and mirroring preserve the pinout.",
     },
     controls: {
-      Labels: ["Pin bank", "Group name", "Name position", "Name offset (cells)", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Label size (mm)", "Branched names", "Label side", "Table lines", "Cell depths (cells)", "Shared positions"],
+      Labels: ["Pin bank", "Group name", "Name position", "Name offset (cells)", "Bracket start", "Bracket end", "Pin labels", "Stagger labels", "Labels along the strip", "Label size (mm)", "Branched names", "Label side", "Table lines", "Cell depths (cells)", "Shared positions"],
       Rows: ["Row names", "Row name position", "Pin numbers", "Pin 1 mark", "Row spacing (cells)", "Box side"],
       View: ["Rotation (°)", "Mirror", "Field zoom (%)"],
     },
