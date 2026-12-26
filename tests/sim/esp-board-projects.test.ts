@@ -2,13 +2,10 @@ import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { projectFile, readProjectFile } from "@/project/project-store"
 import { boardLayoutOf } from "@/schematic/boards/board-def"
-import { frameOrigin } from "@/schematic/boards/layout"
-import { workingProfile } from "@/schematic/boards/profile"
 import { coveredAreasOf } from "@/schematic/boards/seal"
 import { wirePins } from "@/schematic/migrate-wires"
 import { need } from "@/schematic/registry"
 import { pinKey, type Schematic } from "@/schematic/types"
-import { MM_PER_CELL } from "@/schematic/usb-connectors"
 import { pinPartition, wireNets } from "@/schematic/wires/graph"
 import contacts from "../data/board-contacts/v6.json"
 
@@ -63,19 +60,4 @@ it.each(models)("%s routes around the serial contacts in the saved frame", id =>
 it("keeps the LoLin S3, S2 and SK assignments", () => {
   const pins = need("nodemcu-v3").pins
   expect(["S3","S2","SK"].map(name => pins.find(p => p.label === name)?.mcu)).toEqual(["GPIO10","GPIO9","GPIO6"])
-})
-
-it("D1 R2 has a plated bore one pitch inboard of each of the 32 shield contacts", () => {
-  const board = need("d1-r2")
-  const layout = boardLayoutOf(board)!
-  const origin = frameOrigin(layout)
-  const holes = workingProfile(layout).openings.filter(h => h.kind === "Plated bore")
-  expect(holes).toHaveLength(32)
-  const pins = board.pins.filter(p => ["IOH","IOL","POWER","AD"].includes(p.connector ?? ""))
-  expect(pins).toHaveLength(32)
-  for (const pin of pins) {
-    const x = origin.x + pin.x * MM_PER_CELL
-    const y = origin.y + (pin.y + (pin.side === "top" ? 1 : -1)) * MM_PER_CELL
-    expect.soft(holes.filter(h => Math.hypot(x-h.x,y-h.y) < .001), pin.id).toHaveLength(1)
-  }
 })

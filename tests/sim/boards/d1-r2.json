@@ -1,4 +1,5 @@
 {
+  "MOD1": "RadioModule",
   "VCP-TX": "Pin",
   "VCP-RX": "Pin",
   "IOH": "PinHeader",

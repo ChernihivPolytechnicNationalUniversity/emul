@@ -13,6 +13,7 @@ import { headerPlacements } from "@/schematic/pin-header"
 import { buttonColors, buttonPackages } from "@/schematic/push-button"
 import { encoderDetents, encoderShafts } from "@/schematic/push-encoder"
 import { slideCases } from "@/schematic/slide-switch"
+import { antennaTraces } from "@/schematic/printed-antenna"
 import { trimmerPackages } from "@/schematic/trimmer"
 import { transducerSizes } from "@/schematic/ultrasonic-transducer"
 
@@ -55,7 +56,7 @@ function write(stored: Stored, [field, key]: string[], value: unknown): Stored {
 const nameOf = (kind: string, path: string[]) => [kind, ...path].join(".")
 
 const known: Readonly<Record<string, readonly unknown[]>> = {
-  "label.side": ["top", "right", "bottom", "left"], "label.text": ["Q7"], "print.first": ["Q7"], "print.second": ["Q7"], label: [{ text: "Q7" }], print: [{ first: "Q7" }],
+  "label.side": ["top", "right", "bottom", "left"], "label.text": ["Q7"], "print.first": ["Q7"], "print.second": ["Q7"], "print.logo": [undefined], "PrintedAntenna.trace": Object.keys(antennaTraces), label: [{ text: "Q7" }], print: [{ first: "Q7" }],
   "label.angle": [0, 90, 270], angle: [30, 45, 90], mirror: [true, false], color: ["Ink", "Silver", "red", "blue"], core: ["Round"], form: crystalForms,
   "ResistorArray.pins": [4, 8], "Transistor.pins": [3, 6], "IcPackage.pins": [8, 16], "IcPackage.layout": ["Two sides", "Leadless"],
   "ZeroOhmLink.print": [{ scale: 60 }], "ZeroOhmSelector.print": [{ scale: 60 }], "SolderBridge.pads": [2, 3],

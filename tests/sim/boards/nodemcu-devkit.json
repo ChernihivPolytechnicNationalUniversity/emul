@@ -1,4 +1,5 @@
 {
+  "U1": "RadioModule",
   "VCP-TX": "Pin",
   "VCP-RX": "Pin",
   "J1": "PinHeader",

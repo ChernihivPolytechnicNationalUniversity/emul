@@ -111,6 +111,7 @@ for (const [slug,id] of Object.entries(stories)) {
     await root.locator('[data-detail="All parts"]').waitFor()
     const rows = await root.locator("[data-ref]").evaluateAll(items => {
       const markers: Record<string,string> = {
+        RadioModule:"[data-radio-module]",PrintedAntenna:"[data-printed-antenna]",
         Pin:"text",PinHeader:"svg[data-header]",TemporaryRibbon:"[data-ribbon]",SmdLed:"[data-led]",
         IcPackage:"[data-ic-package]",PushButton:"[data-push-button]",Jumper:"[data-jumper]",Joystick:".joystick",
         SlideSwitch:"[data-slide-switch]",SolderBridge:"[data-solder-bridge]",ZeroOhmLink:"[data-zero-ohm-link]",

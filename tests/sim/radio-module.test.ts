@@ -35,9 +35,9 @@ describe("PrintedAntenna", () => {
 })
 
 describe("RadioModule", () => {
-  it("keeps both drawings outside ordinary layouts pending owner approval", () => {
-    expect(admitted("RadioModule")).toBe(false)
-    expect(admitted("PrintedAntenna")).toBe(false)
+  it("admits both drawings together after owner approval", () => {
+    expect(admitted("RadioModule")).toBe(true)
+    expect(admitted("PrintedAntenna")).toBe(true)
   })
 
   it.each(Object.keys(radioModules) as RadioModel[])("%s uses the specimen print and carries no lamp drawing", model => {

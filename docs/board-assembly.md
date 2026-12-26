@@ -43,7 +43,7 @@ The [saved projects](../tests/data/esp8266-v5) use the version 5 contact grid. T
 
 On D1 R1 and R2 the IOH and IOL numbers increase from left to right. The internal IDs still run from right to left so an existing reference to IOH-10 addresses contact 1. R2 has a parallel row of plated holes one pitch inside each of its four shield headers. The header sockets remain the wiring targets. The LoLin V3 uses S3 on GPIO10, S2 on GPIO9 and SK on GPIO6. These assignments describe the simulator. Continuity on other V3 variants is unconfirmed.
 
-The shielded radio and the mini’s standalone antenna await owner approval. The [footprint checks](../tests/sim/esp-radio-layouts.test.ts) keep their positions free. The working LEDs use SmdLed and remain connected. Case markings follow the shared readability rule when a board turns.
+Four boards carry a shielded RadioModule. The mini has a PrintedAntenna on its PCB. The [footprint checks](../tests/sim/esp-radio-layouts.test.ts) verify their positions in all eight orientations. The working LEDs use SmdLed and remain connected. Case markings follow the shared readability rule when a board turns.
 
 The [photographs](../tests/lib/sources.ts) identify the front print and cases. The R1 specimen has LM358 on the case and a zero link at the fuse site. The circuit still models the MCP6002 from the schematic. Printed case markings alone do not establish electrical ratings.
 

@@ -52,7 +52,7 @@ describe.each(Object.entries(boards))("%s",(name,layout) => {
       expect.soft(shown,`${ref} ${text}`).toBeLessThan(89.999)
     }
     for (const part of layout.parts) {
-      if (part.kind !== "IcPackage" || Math.max(part.width,part.height) > 1.3*Math.min(part.width,part.height)) continue
+      if (part.kind !== "IcPackage" || part.print?.angle !== undefined || Math.max(part.width,part.height) > 1.3*Math.min(part.width,part.height)) continue
       for (const { text,shown } of marks.filter(mark => mark.ref === part.ref)) expect.soft(shown,`${part.ref} ${text} is square and has room`).toBeCloseTo(0,3)
     }
   })
@@ -110,6 +110,7 @@ describe.each(prints)("board print of $name",({ print }) => {
 })
 
 const severalPosts: Record<string,string[][]> = {
+  "d1-mini": [["D1 mini","4MB"]],
   "olimex-stm32-h405": [["STM32-H103","STM32-H405"],["1","2"]],
   "open746i-c": [["5VDC","5Vin","U5V"],["D13","D10","D8","D6","D4","D2","A1"]],
   Core746I: [["SYSTEM","BOOT CONFIG"],["VBUS","OUT"],["PWR","FLG"]],

@@ -72,8 +72,8 @@ for (const [key,layout] of Object.entries(layouts)) {
         const pad = source.pins.find(contact => contact.id === pin.id)!
         const across = (i-(h.rows.length-1)/2)*(h.rowPitch ?? 1)
         const along = j-(row.length-1)/2
-        const x = p.x/2.54 + (horizontal ? along : across)
-        const y = p.y/2.54 + (horizontal ? -across : along)
+        const x = (p.x-(layout.frame?.x ?? 0))/2.54 + (horizontal ? along : across)
+        const y = (p.y-(layout.frame?.y ?? 0))/2.54 + (horizontal ? -across : along)
         expect.soft(x,pin.id).toBeCloseTo(Math.round(x),8)
         expect.soft(y,pin.id).toBeCloseTo(Math.round(y),8)
         offsets.add([Math.round((x-pad.x)*1e6), Math.round((y-pad.y)*1e6)].join(","))

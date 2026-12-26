@@ -67,17 +67,29 @@ const blackPill: Legends = { P1: "P1", P2: "P2", P3: "SWD" }
 
 const gasPins = { J1: "J1", J2: "J2" }
 
-const separatePrint = (name: string, count: number, labelSide: Header["labelSide"] = "Right"): Legend => ({
-  name, labelSide, layout: "individual", unnamed: Array.from({ length: count }, (_,i) => name+"-"+(i+1)),
-})
-const d1Headers = { IOH: separatePrint("IOH",10,"Left"), IOL: separatePrint("IOL",8,"Left"), POWER: separatePrint("POWER",8), AD: separatePrint("AD",6) }
+const inwardTables = (labels: Record<string, Record<string, string | null>>, merge?: HeaderTable["merge"]): Legends =>
+  Object.fromEntries(Object.entries(labels).map(([name, names]) => {
+    const side = name.startsWith("IO") ? "Left" as const : "Right" as const
+    return [name, { name, layout: "individual", table: { side, frame: "Open", labels: names, ...name === "POWER" && merge && { merge } } }]
+  }))
+const unnamedRow = (name: string): Legend => ({ name, layout: "individual", unnamed: [1,2,3,4].map(n => `${name}-${n}`) })
 
 export const legends: Record<string, Legends> = {
-  "nodemcu-devkit": { J1: separatePrint("J1",15,"Left"), J2: separatePrint("J2",15) },
-  "nodemcu-v3": { L: separatePrint("L",15,"Left"), R: separatePrint("R",15) },
-  "d1-mini": { L: separatePrint("L",8,"Left"), R: separatePrint("R",8) },
-  "d1-r1": d1Headers,
-  "d1-r2": { ...d1Headers, JP1: separatePrint("JP1",4,"Left"), JP2: separatePrint("JP2",4) },
+  "nodemcu-devkit": { J1: "J1", J2: "J2" },
+  "nodemcu-v3": { L: "L", R: "R" },
+  "d1-mini": { L: "L", R: "R" },
+  "d1-r1": inwardTables({
+    IOH: { "IOH-10": "D15/SCL", "IOH-9": "D14/SDA", "IOH-8": null, "IOH-7": "GND", "IOH-6": "D13/SCK", "IOH-5": "D12/MISO", "IOH-4": "D11/MOSI", "IOH-3": "D10/SS", "IOH-2": "TX1/D9", "IOH-1": "D8" },
+    IOL: { "IOL-8": "D11/MOSI/D7", "IOL-7": "D12/MISO/D6", "IOL-6": "D13/SCK/D5", "IOL-5": "D14/SDA/D4", "IOL-4": "D15/SCL/D3", "IOL-3": "D2", "IOL-2": "TX→D1", "IOL-1": "RX←D0" },
+    POWER: { "POWER-1": null, "POWER-2": "5V", "POWER-3": "RESET", "POWER-4": "3.3V", "POWER-5": "5V", "POWER-6": "GND", "POWER-7": "GND", "POWER-8": "VIN" },
+    AD: { "AD-1": "A0", "AD-2": null, "AD-3": null, "AD-4": null, "AD-5": null, "AD-6": null },
+  }),
+  "d1-r2": { ...inwardTables({
+    IOH: { "IOH-10": "SCL/D1", "IOH-9": "SDA/D2", "IOH-8": null, "IOH-7": "GND", "IOH-6": "SCK/D5", "IOH-5": "MISO/D6", "IOH-4": "MOSI/D7", "IOH-3": "SS/D8", "IOH-2": "D7", "IOH-1": "D6" },
+    IOL: { "IOL-8": "D5", "IOL-7": "D4", "IOL-6": "D3", "IOL-5": "SDA/D2", "IOL-4": "SCL/D1", "IOL-3": "D0", "IOL-2": "TX", "IOL-1": "RX" },
+    POWER: { "POWER-1": null, "POWER-2": "IOREF", "POWER-3": "RST", "POWER-4": "3V3", "POWER-5": "5V", "POWER-6": "GND", "POWER-7": "GND", "POWER-8": "VIN" },
+    AD: { "AD-1": "A0", "AD-2": null, "AD-3": null, "AD-4": null, "AD-5": "SDA", "AD-6": "SCL" },
+  }, [["POWER-6", "POWER-7"]]), JP1: unnamedRow("JP1"), JP2: unnamedRow("JP2") },
   "arduino-uno": {
     POWER: { name: "POWER", layout: "individual", table: { side: "Right", frame: "Open", merge: [["POWER-6","POWER-7"]] } },
     AD: { name: "ANALOG IN", layout: "individual", table: { side: "Right", frame: "Open" } },
@@ -124,7 +136,6 @@ export const legends: Record<string, Legends> = {
 }
 
 const printedNames: Record<string, Record<string, string>> = {
-  "d1-r1": { "IOL-8": "D11/MOSI/D7", "IOL-7": "D12/MISO/D6", "IOL-6": "D13/SCK/D5", "IOL-5": "D14/SDA/D4", "IOL-4": "D15/SCL/D3" },
   "arduino-nano": { "J1-1": "TX1→", "J1-2": "RX0←", "J2-14": "3.3V" },
   "arduino-uno": { "POWER-8": "Vin" },
   "us-100": { VCC: "Vcc", TRIG: "Trig/Tx", ECHO: "Echo/Rx" },
