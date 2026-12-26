@@ -1,4 +1,4 @@
-import { pendingPinSides } from "../lib/pending-pin-sides"
+import { pendingHeaderFaults } from "../lib/pending-header-faults"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -19,7 +19,7 @@ import { outlinePieces, outlinePoints } from "@/schematic/outline-points"
 
 describe.each(Object.entries<BoardLayout>({ ...layouts,...moduleLayouts }))("%s", (name,layout) => {
   it.each(layout.models)("%s has exactly the documented findings pending review", id => {
-    expect(boardFaults(layout,sourceFor(id))).toEqual(pendingPinSides(name))
+    expect(boardFaults(layout,sourceFor(id))).toEqual(pendingHeaderFaults(name))
   })
 })
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest"
-import { legends } from "@/schematic/boards/headers"
+import { legends, tableNames } from "@/schematic/boards/headers"
 import type { BoardLayout } from "@/schematic/boards/layout"
 import { sourceFor } from "@/schematic/boards/model"
 import { moduleProfiles } from "@/schematic/boards/module-profiles"
@@ -42,6 +42,43 @@ it("keeps the mini names inside its real width in all eight views", () => {
     for (const turn of [0,90,180,270]) for (const mirror of [false,true]) {
       expect(boardFaults(inside,def,{ turn,mirror })).toEqual([])
     }
+  } finally {
+    delete legends[def.id]
+  }
+})
+
+it("requires one size on an edge strip and keeps the short and long names against the pins", () => {
+  const def = { ...source,id: "d1-strip",pins: pins.map((p,i) => ({ ...p,label: i ? p.label : "D11/MOSI/D7" })) }
+  legends[def.id] = { L: "L" }
+  try {
+    const part = { kind: "PinHeader",ref: "L",x: 2.54,y: 19.05,side: "Right",showName: false } as const
+    const sizes = (layout: BoardLayout) => boardFaults(layout,def).filter(f => f.rule === "pin name size")
+    for (const table of [true,undefined] as const) {
+      const strip = { ...part,table }
+      const layout = { ...old,parts: [strip],print: [] }
+      expect(sizes(layout)).toHaveLength(1)
+      expect(sizes({ ...layout,parts: [{ ...strip,x: 15 }] })).toEqual([])
+      expect(sizes({ ...layout,parts: [{ ...strip,nameSize: 1.5 }] })).toEqual([])
+    }
+    for (const side of ["Left","Right"] as const) {
+      const names = tableNames(def,{ ...part,side,table: true,nameSize: 1.5 })
+      expect(names).toHaveLength(pins.length)
+      for (const { box,size } of names) {
+        expect(size).toBeCloseTo(1.5,8)
+        expect(Math.abs(box.x-part.x)-box.width/2).toBeCloseTo(1.27+.4572,8)
+      }
+    }
+  } finally {
+    delete legends[def.id]
+  }
+})
+
+it("counts separate pin names at their printed size", () => {
+  const def = { ...source,id: "silk-strip" }
+  legends[def.id] = { L: { name: "L",layout: "individual",unnamed: pins.map(p => p.id) } }
+  try {
+    const print = old.print.map((p,i) => ({ ...p,x: 10,size: i ? 1.12 : 1.5 }))
+    expect(boardFaults({ ...old,print },def).filter(f => f.rule === "pin name size")).toHaveLength(1)
   } finally {
     delete legends[def.id]
   }

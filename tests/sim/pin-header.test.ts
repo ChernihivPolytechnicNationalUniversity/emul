@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { headerTableLayout } from "@/components/field/header-legend"
+import { headerTableLayout, headerTableSections } from "@/components/field/header-legend"
 import { PinHeader } from "@/components/field/PinHeader"
 import { seenHeader } from "@/schematic/boards/headers"
 import type { Placement } from "@/schematic/boards/layout"
@@ -15,6 +15,30 @@ const draw = (header: Header) => renderToStaticMarkup(createElement(PinHeader, {
 const find = (board: string, ref: string) => boardHeaders.find(h => h.board === board && h.ref === ref)!
 
 describe("PinHeader", () => {
+  it("sizes an open strip to the printed names, including a blank and a shared ground, in every view", () => {
+    const power = find("arduino-uno","POWER")
+    const table = { ...power.table!,labels: { "POWER-1": null,"POWER-2": "D11/MOSI/D7" } }
+    const strip = { ...power,table,nameSize: .5 }
+    for (const turn of [0,90,180,270] as const) for (const mirror of [false,true]) {
+      const header = orientHeader(strip,turn,mirror)
+      const open = validateHeader(header)!
+      const sections = headerTableSections(open,1,8,1,.59)
+      const cells = sections.flatMap(section => section.cells)
+      expect(cells).toHaveLength(7)
+      expect(cells.find(c => c.ids.includes("POWER-1"))?.lines).toEqual([""])
+      expect(cells.find(c => c.ids.includes("POWER-6"))?.h).toBe(2)
+      for (const { lane,cells } of sections) for (const cell of cells) {
+        expect(cell.font).toBe(.5)
+        if (cell.lines[0]) expect(lane).toBeCloseTo(.3*cell.lines[0].length,8)
+      }
+      expect(headerNameReach(header,open.side)).toBeCloseTo(.5+.18+11*.3,8)
+      const svg = renderToStaticMarkup(createElement(PinHeader,{ header,grid: 24,caption: "" }))
+      expect(svg.match(/font-size="12"/g)).toHaveLength(7)
+    }
+    for (const patch of [{ frame: "Grid" as const },{ depths: Array(8).fill(2) },{ labels: { "POWER-2": "A\nB" } }])
+      expect(() => validateHeader({ ...strip,table: { ...table,...patch } })).toThrow(/Fixed table names/)
+  })
+
   it("keeps every complete board strip and all four module headers tied to their source pins", () => {
     const totals = [[5,38], [3,36], [3,44], [2,100], [4,100], [8,112], [3,72], [4,32], [25,358]]
     const ids = new Set<string>()

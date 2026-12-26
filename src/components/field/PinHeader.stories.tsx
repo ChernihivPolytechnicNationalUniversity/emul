@@ -14,7 +14,7 @@ const meta = preview.meta({
   title: "Field/Contacts/PinHeader",
   component: PinHeaderPreview,
   args: {
-    multipleRows: false, twoRows: false, named: false, bracketed: false, beside: false, numbered: true, sided: true,
+    multipleRows: false, twoRows: false, named: false, bracketed: false, beside: false, numbered: true, sided: true, sized: true,
     name: "", placement: "Bracket", example: "POWER", bracketStart: 4, bracketEnd: 8,
     labels: "Inline", labelSide: "Right", tableFrame: "Outline", sharedPositions: "", depths: "", captionOffset: 0,
     rowNames: "", rowNamesAt: "End", stagger: false, nameSize: 0, branches: "",
@@ -28,13 +28,14 @@ const meta = preview.meta({
     beside: { table: { disable: true } },
     numbered: { table: { disable: true } },
     sided: { table: { disable: true } },
+    sized: { table: { disable: true } },
     placement: { name: "Name position", if: { arg: "named" }, options: headerPlacements, control: "inline-radio", description: "Place the name beside the pins, at either end or on a bracket." },
     captionOffset: { name: "Name offset (cells)", if: { arg: "beside" }, control: { type: "number", min: -20, max: 20, step: .05 }, description: "Shift the name from the centre along the strip." },
     bracketStart: { name: "Bracket start", if: { arg: "bracketed" }, control: { type: "number", min: 1, step: 1 }, description: "Count from the top at 0°. Each position includes all rows." },
     bracketEnd: { name: "Bracket end", if: { arg: "bracketed" }, control: { type: "number", min: 1, step: 1 }, description: "Include this position. The bracket follows the pins through rotation." },
     labels: { name: "Pin labels", options: ["Inline","Table"], control: "inline-radio", description: "Long names shrink to fit. A table keeps the signals on one side." },
     stagger: { name: "Stagger labels", if: { arg: "labels", eq: "Inline" }, control: "boolean", description: "Move every other label farther from the pins." },
-    nameSize: { name: "Label size (mm)", if: { arg: "labels", eq: "Inline" }, options: [0,1,1.1,1.2,1.35,1.5], control: { type: "select", labels: { 0: "Fit each name" } }, description: "Print every name in one size. Fit shrinks a long name to the usual width." },
+    nameSize: { name: "Label size (mm)", if: { arg: "sized" }, options: [0,1,1.1,1.2,1.35,1.5], control: { type: "select", labels: { 0: "Fit each name" } }, description: "A fixed size aligns names against the pins. Open tables need a single strip with cell depths left blank." },
     branches: { name: "Branched names", if: { arg: "labels", eq: "Inline" }, control: "text", description: "Two more names for one pin, joined to its label by a small fork. Write 2: SCL/Rx and separate the pins with commas." },
     labelSide: { name: "Label side", if: { arg: "sided" }, options: ["Left","Right"], control: "inline-radio", description: "Place a table or a single list at 0°. Separate rows face outwards." },
     tableFrame: { name: "Table lines", if: { arg: "labels", eq: "Table" }, options: ["Outline","Grid","Open"], control: "inline-radio", description: "An outline marks changes between shared and separate cells." },
@@ -73,10 +74,11 @@ const bank = meta.story({
     const { rows } = banks[args.example]
     const numbered = rows.flat().some(pin => pin.connectorPin != null)
     const sided = rows.length === 1 || args.labels === "Table" || bracketed
+    const sized = args.labels === "Inline" || rows.length === 1 && args.tableFrame === "Open" && !args.depths?.trim()
     useEffect(() => {
-      const shown = { named, bracketed, beside, numbered, sided }
+      const shown = { named, bracketed, beside, numbered, sided, sized }
       if (Object.entries(shown).some(([key, value]) => args[key as keyof typeof shown] !== value)) updateArgs(shown)
-    }, [args, named, bracketed, beside, numbered, sided, updateArgs])
+    }, [args, named, bracketed, beside, numbered, sided, sized, updateArgs])
     return <Story />
   }],
 })

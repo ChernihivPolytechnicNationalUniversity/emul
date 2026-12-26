@@ -27,7 +27,7 @@ import { boardMarks, type BoardPrint } from "./printing"
 import { ringOf, workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 
-export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap" | "print stub" | "bracket ends" | "far caption" | "covered name" | "pin side" | "port edge" | "under module" | "separator" | "filled text" | "reading direction"
+export type StandardRule = "overlap" | "edge" | "hole" | "angle" | "designator" | "case" | "housing" | "leads" | "marking" | "text height" | "covered text" | "text edge" | "covered print" | "print edge" | "print gap" | "print stub" | "bracket ends" | "far caption" | "covered name" | "pin side" | "pin name size" | "port edge" | "under module" | "separator" | "filled text" | "reading direction"
 type StandardFault = { rule: StandardRule; ref: string; detail: string }
 
 const contact = .05
@@ -256,32 +256,41 @@ function wordsOf(layout: BoardLayout, source: ComponentDef): { ref: string; text
     ...layout.soon.flatMap(area => [area.name,area.label].flatMap(text => text ? [{ ref: area.ref,text }] : []))]
 }
 
-function pinSideFaults(layout: BoardLayout, source: ComponentDef, names: HeaderName[], prints: ReturnType<typeof printBoxes>) {
+function edgeHeaderFaults(layout: BoardLayout, source: ComponentDef, names: HeaderName[], prints: ReturnType<typeof printBoxes>) {
   const faults: StandardFault[] = []
+  const replaced = new Set(prints.flatMap(p => p.pins ?? []))
   for (const part of layout.parts) {
     if (part.kind !== "PinHeader") continue
     const header = assemblyHeader(source,part)
     const { rows,orientation,rowPitch = 1 } = header
-    if (rows.length > 1 && header.layout === "individual" && !header.table) continue
+    const bothSides = rows.length > 1 && header.layout === "individual" && !header.table
     const vertical = orientation === "Vertical"
     const across = vertical ? "x" : "y", along = vertical ? "y" : "x"
     const start = part[across], end = (vertical ? layout.width : layout.height)-start
     const half = (rows.length-1)*rowPitch*MM_PER_CELL/2
     if (Math.min(start,end)-half > 2*MM_PER_CELL+contact || Math.abs(start-end) < contact) continue
     const direction = start < end ? -1 : 1
-    const outside = (box: OrientedBox) => (box[across]-start)*direction > half
-    const wrong = (text: string) => faults.push({ rule: "pin side",ref: part.ref,detail: text+" between the header and the board edge" })
-    for (const name of names) if (name.header === part.ref && outside(name.box)) wrong(name.text)
-    for (const { print,box,text,pins } of prints) {
-      if (print.kind !== "BoardText" || !outside(box)) continue
+    const sizes = new Set<number>()
+    const check = ({ box,text,size }: Pick<HeaderName,"box" | "text" | "size">) => {
+      sizes.add(Number(size.toFixed(4)))
+      if (!bothSides && (box[across]-start)*direction > half)
+        faults.push({ rule: "pin side",ref: part.ref,detail: text+" between the header and the board edge" })
+    }
+    const assigned = names.filter(name => name.header === part.ref && !replaced.has(name.pin))
+    assigned.forEach(check)
+    for (const entry of prints) {
+      const { print,box,text,pins } = entry
+      if (print.kind !== "BoardText") continue
       const position = (box[along]-part[along])/MM_PER_CELL+(rows[0].length-1)/2
       if (rows.some(row => row.some((pin,j) => {
         if (pins) return pins.includes(pin.id)
         if (Math.abs(position-j) > .5+1e-6) return false
+        if ((box[across]-start)*direction <= half && assigned.some(name => name.pin === pin.id)) return false
         return [pin.label,pin.secondaryLabel,pin.id,header.positions?.[j],header.table?.labels?.[pin.id],...pin.branches ?? []]
           .some(label => label?.toUpperCase() === text.toUpperCase())
-      }))) wrong(text)
+      }))) check(entry)
     }
+    if (sizes.size > 1) faults.push({ rule: "pin name size",ref: part.ref,detail: [...sizes].sort((a,b) => a-b).join(", ")+" mm" })
   }
   return faults
 }
@@ -357,7 +366,7 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
   }))
   const names = layout.parts.flatMap(p => p.kind === "PinHeader" ? headerNames(source,p) : [])
   const tables = layout.parts.flatMap(p => p.kind === "PinHeader" ? tableNames(source,p) : [])
-  if (!layout.bare) faults.push(...pinSideFaults(layout,source,[...names,...tables],boardPrints))
+  if (!layout.bare) faults.push(...edgeHeaderFaults(layout,source,[...names,...tables],boardPrints))
   names.forEach((a,i) => names.slice(i+1).forEach(b => {
     if (a.header === b.header) return
     const space = PRINTED_ADVANCE_EM*Math.max(a.size,b.size)

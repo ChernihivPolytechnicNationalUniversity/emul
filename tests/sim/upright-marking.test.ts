@@ -1,4 +1,4 @@
-import { pendingPinSides } from "../lib/pending-pin-sides"
+import { pendingHeaderFaults } from "../lib/pending-header-faults"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -58,7 +58,7 @@ describe.each(Object.entries(boards))("%s",(name,layout) => {
   })
 
   it.each(views)("has the documented findings at %i°, mirrored: %s",(turn,mirror) => {
-    expect(boardFaults(layout,sourceFor(layout.models[0]),{ turn,mirror })).toEqual(pendingPinSides(name))
+    expect(boardFaults(layout,sourceFor(layout.models[0]),{ turn,mirror })).toEqual(pendingHeaderFaults(name))
   })
 })
 
