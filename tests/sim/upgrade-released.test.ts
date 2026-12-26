@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import { currentCode, NEWEST_RELEASE, RELEASED_DATA, releasedCode } from "../lib/released/code"
 import { checkDamaged, damaged, damages } from "../lib/released/damaged"
 import { generated, KINDS, TURNS_OF_A_MODULE, TURNS_OF_A_PILL, TURNS_OF_AN_OUTLINE, type Saved } from "../lib/released/documents"
 import { BOARDS, hasMovedPins, MODULES_WITH_A_NEW_OUTLINE, MODULES_WITH_MOVED_PINS } from "../lib/released/editor"
 import { VERSION_5_PARTS } from "@/schematic/former-boards"
-import { ACROSS_A_CROWDED_PART, ACROSS_A_PART_OUTSIDE_A_CROWD, ACROSS_AN_LCD_WITH_A_WAY_ROUND, ACROSS_THE_CHARGER_WITH_A_WAY_ROUND, ACROSS_A_PART_WITH_A_WAY_ROUND, FAR_OUT_OF_A_CROWD, LOOSE_UNDER_A_MOVED_PART, check, COUNTED_LOOKS, crowdedParts, LEFT_UNDER_A_NEW_OUTLINE, LEFT_UNDER_NEW_PINS, LOOSE_ACROSS_A_CHANGED_MODULE, THROUGH_A_PART } from "../lib/released/findings"
+import { ACROSS_A_CROWDED_PART, ACROSS_A_PART_OUTSIDE_A_CROWD, ACROSS_AN_LCD_WITH_A_WAY_ROUND, ACROSS_THE_CHARGER_WITH_A_WAY_ROUND, ACROSS_A_PART_WITH_A_WAY_ROUND, FAR_OUT_OF_A_CROWD, LOOSE_UNDER_A_MOVED_PART, check, COUNTED_LOOKS, crowdedParts, LEFT_UNDER_A_NEW_OUTLINE, LEFT_UNDER_NEW_PINS, LOOSE_ACROSS_A_CHANGED_MODULE, THROUGH_A_PART, type Finding } from "../lib/released/findings"
 import { differsFromPinned, KNOWN, looksIn, overTheCeiling, pinnedLooks, plugsOverTheCeiling } from "../lib/released/known-looks"
 import { isAskedOfTheLastResort, isBeforeTheBoardsMoved, withoutTheSearch } from "../lib/released/last-resort"
 import { randomFrom } from "../lib/released/random"
@@ -23,23 +23,34 @@ const ONE_TURN_OF_EACH_BOARD = upTo(BOARDS.length).map((i) => i * TURNS + (i % T
 const seedsOf = (kind: string) => (kind === "close to a new outline" ? upTo(TURNS_OF_AN_OUTLINE.length).filter((i) => i % TURNS === Math.floor(i / TURNS) % TURNS) : kind === "black pill" ? upTo(TURNS_OF_A_PILL.length) : kind === "module whose pins move" ? upTo(TURNS_OF_A_MODULE.length) : kind === "every pin of a board" ? ONE_TURN_OF_EACH_BOARD : upTo(DOCUMENTS_PER_KIND))
 const EXPECTED_LOSSES = new Set(["connection lost, as in the last release", "connection made, as in the last release", ...COUNTED_LOOKS])
 
+function unexpected(findings: readonly Finding[]) {
+  return findings.filter((f) => !EXPECTED_LOSSES.has(f.property)).map((f) => `${f.property}: ${f.detail}`)
+}
+
 function brokenIn(saved: Saved, joined?: readonly (readonly string[])[]): string[] {
-  return check(released, current, saved, joined).findings.filter((f) => !EXPECTED_LOSSES.has(f.property)).map((f) => `${f.property}: ${f.detail}`)
+  return unexpected(check(released, current, saved, joined).findings)
 }
 
 const BROKEN = join(RELEASED_DATA, "broken")
 const brokenOnce = readdirSync(BROKEN).map((file) => ({ file, saved: JSON.parse(readFileSync(join(BROKEN, file), "utf8")) as Saved }))
 
-const documents = Object.keys(KINDS).map((kind) => ({ kind, made: seedsOf(kind).map((seed) => ({ seed, ...generated(released, seed, kind) })) }))
+function generatedCase(kind: string, seed: number) {
+  const input = generated(released, seed, kind)
+  let findings: readonly Finding[] | undefined
+  const inspect = () => findings ??= Object.freeze(check(released, current, input.saved).findings.map(({ property, detail }) => Object.freeze({ property, detail })))
+  return { seed, ...input, inspect }
+}
+
+const documents = Object.keys(KINDS).map((kind) => ({ kind, made: seedsOf(kind).map((seed) => generatedCase(kind, seed)) }))
 const all = documents.flatMap(({ made }) => made)
 
 describe(`schematics drawn in ${NEWEST_RELEASE} open as they were`, () => {
   it.each(documents)("$kind", ({ kind, made }) => {
-    for (const { seed, saved } of made) expect.soft(brokenIn(saved), `${kind}, seed ${seed}`).toEqual([])
+    for (const { seed, inspect } of made) expect.soft(unexpected(inspect()), `${kind}, seed ${seed}`).toEqual([])
   })
 
   it("few connected wires run across a part of a crowd", () => {
-    const across = all.filter(({ saved }) => check(released, current, saved).findings.some((f) => f.property === ACROSS_A_CROWDED_PART))
+    const across = all.filter(({ inspect }) => inspect().some((f) => f.property === ACROSS_A_CROWDED_PART))
     expect(across.length).toBeLessThan(0.01 * all.filter(({ saved }) => crowdedParts(released, saved).size).length)
   })
 
@@ -70,13 +81,20 @@ describe(`schematics drawn in ${NEWEST_RELEASE} open as they were`, () => {
 
 describe("with the search switched off, every board and part keeps its nets in the row beside the drawing", () => {
   const outOfStates = withoutTheSearch(current)
+  const failures = new Map<Saved, Finding[]>()
+
+  beforeAll(() => {
+    for (const { saved } of [...all, ...brokenOnce]) {
+      if (isBeforeTheBoardsMoved(saved)) failures.set(saved, check(released, outOfStates, saved).findings.filter((f) => isAskedOfTheLastResort(f.property)))
+    }
+  })
 
   it.each(documents)("$kind", ({ kind, made }) => {
-    for (const { seed, saved } of made.filter((d) => isBeforeTheBoardsMoved(d.saved))) expect.soft(check(released, outOfStates, saved).findings.filter((f) => isAskedOfTheLastResort(f.property)), `${kind}, seed ${seed}`).toEqual([])
+    for (const { seed, saved } of made.filter((d) => isBeforeTheBoardsMoved(d.saved))) expect.soft(failures.get(saved), `${kind}, seed ${seed}`).toEqual([])
   })
 
   it.each(brokenOnce.filter((d) => isBeforeTheBoardsMoved(d.saved)))("$file", ({ saved }) => {
-    expect.soft(check(released, outOfStates, saved).findings.filter((f) => isAskedOfTheLastResort(f.property))).toEqual([])
+    expect.soft(failures.get(saved)).toEqual([])
   })
 
   it("the row was used", () => {
