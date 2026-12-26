@@ -1,3 +1,4 @@
+/** @module-tag needs-stm32 */
 /**
  * An Olimex STM32-H405's DISC circuit on the bench: PC11 low turns Q4 on and R20 (1.5 kΩ) pulls D+
  * up from outside the chip. firmware/stm32/olimex-disc does only that and never starts the OTG

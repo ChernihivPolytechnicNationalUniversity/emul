@@ -188,7 +188,7 @@ describe("the field's search", () => {
     expect(searchField(doc.objects, "g").filter((h) => h.kind === "pin")).toEqual([])
   })
 
-  it("answers within a frame on a bench of 500 parts", () => {
+  it("answers within a frame on a bench of 500 parts", { tags: ["timed"] }, () => {
     const b = builder(GRID)
     for (let i = 0; i < 20; i++) b.place("nucleo-f429zi", (i % 5) * 60, Math.floor(i / 5) * 60)
     for (let i = 0; i < 480; i++) b.place(i % 3 ? "resistor" : "led", 400 + (i % 40) * 6, (i / 40) * 6, i % 3 ? { value: `${(i % 9) + 1} kΩ` } : {})

@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * USART: firmware/hal/Src/uart.c on the F429 model; what USART3 sends on PD8 at 115200 8N1 is
  * decoded, and bytes fed into PD9 are received under interrupt and echoed.

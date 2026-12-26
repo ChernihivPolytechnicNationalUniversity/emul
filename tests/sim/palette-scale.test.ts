@@ -17,7 +17,7 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.len
 
 describe("the palette with 2000 parts", () => {
   // The budget is a frame: the field takes the letters at once and the results follow (useDeferredValue).
-  it("searches as fast as one types: a query in less than a frame", () => {
+  it("searches as fast as one types: a query in less than a frame", { tags: ["timed"] }, () => {
     searchParts(synthetic, "warm the index")
     const times: number[] = []
     for (let round = 0; round < 5; round++)

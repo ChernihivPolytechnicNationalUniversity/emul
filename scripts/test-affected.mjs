@@ -10,7 +10,17 @@ const tests = globSync(["tests/**/*.test.{ts,tsx}", "src/**/*.stories.tsx"]).map
 const site = ["scripts/docs-links.test.mjs", "scripts/docs-tables.test.mjs"]
 const explain = message => console.error(`[affected] ${message}`)
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 })
-const slow = file => file.startsWith("tests/") && /^\/\*\* @module-tag slow \*\/$/m.test(readFileSync(file, "utf8"))
+const tagged = (file, tag) => file.startsWith("tests/") && readFileSync(file, "utf8").split("\n").includes(`/** @module-tag ${tag} */`)
+const slow = file => tagged(file, "slow")
+const FIRMWARE_IMAGES = [
+  ["core", "firmware/build", "pnpm firmware"],
+  ["hal", "firmware/hal/build", "pnpm firmware"],
+  ["avr", "firmware/avr/build", "pnpm firmware-avr"],
+  ["stm32", "firmware/stm32/build", "pnpm firmware-stm32"],
+  ["pic", "firmware/pic/build", "pnpm firmware-pic"],
+  ["arduino", "firmware/arduino/build", "pnpm firmware-arduino"],
+  ["stm32duino", "firmware/stm32/build/stm32duino-usb-serial.elf", "pnpm firmware-stm32duino"],
+]
 const needsBrowser = file => !/^tests\/(sim|firmware)\//.test(file)
 const PARTS_BY_TEST = "tests/data/parts-by-test.json"
 const flag = name => `.vitest/affected/${name}.failed`
@@ -74,7 +84,7 @@ export function partsBuiltFrom(files) {
   const rows = readFileSync("src/schematic/catalogue.gen.ts", "utf8").split("\n").filter(line => line.startsWith('  {"id"')).map(line => JSON.parse(line.trim().replace(/,$/, "")))
   const parts = new Set()
   for (const file of files) if (/^src\/schematic\/boards\/.*\.ts$/.test(file)) {
-    for (const [, models] of readFileSync(file, "utf8").matchAll(/^\s*models: \[([^\]]*)\]/gm)) for (const [, id] of models.matchAll(/"([^"]+)"/g)) parts.add(id)
+    for (const [, models] of readFileSync(file, "utf8").matchAll(/\bmodels: \[([^\]]*)\]/g)) for (const [, id] of models.matchAll(/"([^"]+)"/g)) parts.add(id)
   }
   for (const entry of new Set(rows.map(row => row.file))) {
     const all = reached(`src/schematic/components/${entry}.ts`)
@@ -189,7 +199,7 @@ function execute(plan, files, runsWhole) {
       if (needsBrowser(group[0])) return test("--project", project, "--maxWorkers=2", ...group)
       const whole = group.filter(runsWhole)
       const quick = group.filter(file => !runsWhole(file))
-      return [!whole.length || test("--project", project, ...whole), !quick.length || test("--project", project, "--tags-filter=!slow", ...quick)].every(Boolean)
+      return [!whole.length || test("--project", project, ...whole), !quick.length || test("--project", project, "--tags-filter=!slow && !timed", ...quick)].every(Boolean)
     }
     if (project === "app") check(project, () => (builtOnly("dist") || run("exec", "vite", "build")) && runGroup())
     else if (project === "storybook-docs") check(project, () => (builtOnly("storybook-static") || run("build-storybook")) && runGroup())
@@ -223,7 +233,18 @@ if (import.meta.main) {
   const chosen = values.browser ? withSlow : withSlow.filter(file => !needsBrowser(file) || edited(file))
   const skipped = [[plan.length - withSlow.length, "slow", "--slow"], [withSlow.length - chosen.length, "browser and page", "--browser"]].filter(([count]) => count)
   for (const [count, kind, option] of skipped) explain(`${count} ${kind} files stay for CI. Add ${option} to run them here.`)
-  explain(`${chosen.length} files, ${process.env.VITEST_MAX_WORKERS} workers`)
-  if (values.list) for (const file of chosen) console.log(file)
-  else execute(chosen, [...edits.keys()], file => values.slow || edited(file))
+  const unbuilt = FIRMWARE_IMAGES.filter(([, built]) => !existsSync(built))
+  const lacking = new Map()
+  for (const file of chosen) {
+    const images = unbuilt.find(([name]) => tagged(file, `needs-${name}`))
+    if (images && !edited(file)) lacking.set(file, images[2])
+  }
+  for (const command of new Set(lacking.values())) {
+    const count = [...lacking.values()].filter(needed => needed === command).length
+    explain(`Left out for want of built firmware: ${count} ${count === 1 ? "file" : "files"}. Run ${command} to include ${count === 1 ? "it" : "them"}.`)
+  }
+  const runnable = chosen.filter(file => !lacking.has(file))
+  explain(`${runnable.length} files, ${process.env.VITEST_MAX_WORKERS} workers`)
+  if (values.list) for (const file of runnable) console.log(file)
+  else execute(runnable, [...edits.keys()], file => values.slow || edited(file))
 }

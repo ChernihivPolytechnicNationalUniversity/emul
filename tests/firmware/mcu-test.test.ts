@@ -1,3 +1,4 @@
+/** @module-tag needs-core */
 /**
  * Every firmware/build/*.elf on the bare core: the result array the test leaves at the start of
  * SRAM must match what the same C code produced on the host.

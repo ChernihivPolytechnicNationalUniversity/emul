@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * Flash and boot: firmware/hal/Src/flash.c on the F429 model — a boot counter logged into sector 4
  * across five resets with an erase when the log fills, byte/halfword/word programming, a store while

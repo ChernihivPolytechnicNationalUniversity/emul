@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * The "Nucleo blink" schematic with the HAL blink firmware loaded into U1, run through the same
  * SimLoop the worker uses. The firmware drives PA5 (D13) into the external LED and PB0/PB7 into

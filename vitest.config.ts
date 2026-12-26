@@ -28,9 +28,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     pool: 'forks',
+    ...(!process.env.CI && { maxWorkers: '50%' }),
     testTimeout: 60_000,
     hookTimeout: 600_000,
-    tags: [{ name: 'slow', timeout: 600_000 }],
+    tags: [{ name: 'slow', timeout: 600_000 }, { name: 'timed' }, ...['core', 'hal', 'avr', 'stm32', 'pic', 'arduino', 'stm32duino'].map(images => ({ name: `needs-${images}` }))],
     setupFiles: [
       './tests/setup.ts',
       ...(process.env.EMUL_WORKERS ? ['./scripts/lib/workers-preload.ts'] : []),

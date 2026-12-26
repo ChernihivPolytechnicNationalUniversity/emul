@@ -1,4 +1,6 @@
 /** @module-tag slow */
+/** @module-tag needs-arduino */
+/** @module-tag needs-stm32 */
 /**
  * A DS18B20 on the bench with real firmware, end to end through the loop, the wiring and the
  * analog solver:

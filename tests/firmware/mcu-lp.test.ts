@@ -1,3 +1,4 @@
+/** @module-tag needs-hal */
 /**
  * Low power: firmware/hal/Src/lowpower.c on the F429 model with a "current probe" on the supply —
  * the mode and current estimate sampled every 50 µs — through Sleep, four Stops (RTC wake-up, EXTI

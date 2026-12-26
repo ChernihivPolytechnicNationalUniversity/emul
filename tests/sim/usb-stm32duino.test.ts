@@ -1,4 +1,5 @@
 /** @module-tag slow */
+/** @module-tag needs-stm32duino */
 /**
  * An Arduino sketch on a Black Pill F411 with STM32duino 3.0.0 (ST's Arduino core) and "USB
  * support: CDC (generic Serial supersede U(S)ART)": Serial is the board's own USB, through the

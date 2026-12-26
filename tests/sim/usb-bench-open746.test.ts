@@ -1,3 +1,4 @@
+/** @module-tag needs-stm32 */
 /**
  * An Open746I-C on the bench running firmware/stm32/usb-cdc-f746 (CubeMX CDC, 48 MHz from PLLSAI
  * P, `pnpm firmware-stm32`): the Core746I's micro-USB (MUSB) is the F746's OTG FS port and, with

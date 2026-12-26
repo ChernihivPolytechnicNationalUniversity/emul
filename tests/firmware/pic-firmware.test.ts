@@ -1,3 +1,4 @@
+/** @module-tag needs-pic */
 /**
  * The PIC16 core and SoC on every firmware/pic/build/*.hex: C built with SDCC (pic14) for the
  * PIC16F648A, run from its own configuration word. The results the program leaves at 0A0h must

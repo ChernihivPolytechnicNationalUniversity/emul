@@ -1,4 +1,5 @@
 /** @module-tag slow */
+/** @module-tag needs-arduino */
 /**
  * The circuits people build first on an Arduino Nano, as published, wired as published, with
  * the published sketches and libraries unmodified (fetched and built by `pnpm firmware-arduino`

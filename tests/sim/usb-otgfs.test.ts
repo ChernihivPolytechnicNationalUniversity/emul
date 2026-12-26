@@ -1,3 +1,4 @@
+/** @module-tag needs-stm32 */
 /**
  * USB OTG FS in device mode against the PC's host: firmware/stm32/usb-cdc, the CDC device
  * STM32CubeMX generates for a Black Pill F411 with ST's USB device library v2.11.6 on HAL PCD

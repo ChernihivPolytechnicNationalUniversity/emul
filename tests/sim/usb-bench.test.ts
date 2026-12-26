@@ -1,4 +1,5 @@
 /** @module-tag slow */
+/** @module-tag needs-stm32 */
 /**
  * A Black Pill on the bench running firmware/stm32/usb-cdc (CubeMX CDC, `pnpm firmware-stm32`):
  * its USB-C is both its power and its data, so with the cable in the PC enumerates it and a port
