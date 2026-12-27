@@ -152,7 +152,7 @@ import { FieldPanel, FieldToggle, type FieldTarget, type PeerSelection } from "@
 import { fieldEntries, searchField, type FieldHit } from "@/components/explorer/field-index"
 import { checkProblems, runtimeProblems, sortProblems, staticProblems, type ProblemAction } from "@/components/explorer/problems"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useSizeClass } from "@/hooks/use-size-class"
+import { paletteModeOf, useSizeClass } from "@/hooks/use-size-class"
 import { useSampled } from "@/hooks/use-sampled"
 import { pressesKey, toolSpec, type ToolId } from "@/lib/tools"
 import { FieldToolbar, ToolHint } from "./FieldToolbar"
@@ -255,6 +255,7 @@ export type FieldState = {
   probing: boolean
   benchHidden: boolean
   dockMaximized: boolean
+  dockOpen: boolean
   scope: boolean
   logic: boolean
   bus: boolean
@@ -319,6 +320,8 @@ const savedFieldOpen = () => {
 /** How far a finger may wander and still have tapped, px. */
 const TAP_SLOP = 8
 const DOUBLE_CLICK_MS = 500
+/** Round a bench just opened on a phone held upright, whose width is the first to run out. */
+const PHONE_MARGIN_PX = 16
 const CANVAS_PRESS_REACH_CELLS = 24
 
 const CLEAR_OF_CONTROLS_PX = 80
@@ -368,6 +371,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [textScale, setTextScale] = React.useState(savedTextScale)
   React.useEffect(() => void saveTextScale(textScale), [textScale])
 
+  const isPhone = useIsMobile()
+  const sizeClass = useSizeClass()
+  /** The explorer is a tab of the palette's sheet; on any other screen, a phone on its side too, a panel of its own. */
+  const fieldInSheet = paletteModeOf(sizeClass) === "bottom-sheet"
   // --- the dock: Computer, Logic, Scope as tabs, one pane or two ---------------
   const [dock, setDock] = useDockLayout()
   const [visited, setVisited] = React.useState("")
@@ -958,6 +965,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         probing: measure.active,
         benchHidden,
         dockMaximized: dock.maximized,
+        dockOpen: dock.open,
         scope: scopeOpen,
         logic: logicOpen,
         bus: isVisible(dock, "bus"),
@@ -1126,7 +1134,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             y,
             w: Math.max(...rects.map((r) => r.x + r.w)) + grid - x,
             h: Math.max(...rects.map((r) => r.y + r.h)) + grid - y,
-          })
+          }, fieldInSheet ? PHONE_MARGIN_PX : undefined)
         }),
       follow: (take) => inTurn([], () => sch.follow(take)),
       settled,
@@ -1206,7 +1214,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, clearGraph, toggleProbe, exportImage, newHdl, dropBenchLogs, dropProbes, toggleTab, setDock, turn, mirror],
+    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, fieldInSheet, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, clearGraph, toggleProbe, exportImage, newHdl, dropBenchLogs, dropProbes, toggleTab, setDock, turn, mirror],
   )
 
   // --- moving objects -------------------------------------------------------
@@ -2272,7 +2280,6 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     return platesOf(runs, (id) => routeOf.get(id), selectedWires, wireCornerRadius(grid), (at) => open.has(pointKey(at)), meets)
   }, [selectedRuns, selectedWires, runById, visibleRoutes, grid, wiring.dangling, wiring.sheet])
   // --- field explorer --------------------------------------------------------
-  const isPhone = useIsMobile()
   const [fieldOpen, setFieldOpenState] = React.useState(savedFieldOpen)
   const setFieldOpen = React.useCallback((open: boolean) => {
     setFieldOpenState(open)
@@ -2288,7 +2295,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   if (!codeShown && fieldOverCode) setFieldOverCode(false)
   // Under the large size class the field is too narrow to give a column away: the explorer stays folded,
   // whatever a wider window left saved, until it is opened here on purpose.
-  const { width: widthClass } = useSizeClass()
+  const { width: widthClass } = sizeClass
   const roomy = widthClass === "large" || widthClass === "xl"
   const [fieldOverNarrow, setFieldOverNarrow] = React.useState(false)
   if (roomy && fieldOverNarrow) setFieldOverNarrow(false)
@@ -2969,7 +2976,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     }
   }
 
-  const fieldDocked = fieldShown && !isPhone
+  const fieldDocked = fieldShown && !fieldInSheet
   const markRect = hoverObject ? rectOf({ object: hoverObject }) : null
   const pinRect = markedPin ? rectOf(markedPin) : null
 
@@ -3087,7 +3094,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const inspector = (
   <Inspector
     onReach={fieldDocked ? undefined : setInspectorReach}
-    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : "absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-[4.75rem] max-md:[@media(max-height:460px)]:left-[13.5rem] max-md:w-auto max-md:max-h-[45%]"}
+    className={fieldDocked ? "max-h-none w-full gap-3 rounded-none border-0 py-3 shadow-none ring-0" : cn("absolute top-12 right-3 max-h-[calc(100%-3.75rem)] max-md:top-3 max-md:left-[4.75rem] max-md:[@media(max-height:460px)]:left-[13.5rem] max-md:w-auto max-md:max-h-[max(45%,min(17rem,calc(100%-6.5rem)))]", !fieldInSheet && "max-md:right-12")}
     selected={selectedObjectList}
     damage={sim.damage}
     sim={sim}
@@ -3342,7 +3349,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           />
           {selectedWireList.length > 0 && selectedObjectList.length === 0 && (
             <WirePalette
-              className="absolute top-12 right-3 max-md:top-3 max-md:right-3"
+              className={cn("absolute top-12 right-3 max-md:top-3", !fieldInSheet && "max-md:right-12")}
               active={activeColors}
               overridden={anyOverridden}
               onPick={paintSelected}
@@ -3352,8 +3359,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onTouchStart={(e) => e.stopPropagation()}
             />
           )}
-          {!isPhone && !fieldShown && <FieldToggle problems={problems} onOpen={() => showField(true)} className="absolute top-3 right-3 z-10" />}
-          {!fieldDocked && inspector}
+          {!fieldInSheet && !fieldShown && <FieldToggle problems={problems} onOpen={() => showField(true)} className="absolute top-3 right-3 z-10" />}
+          {!fieldDocked && !(armed && (isPhone || sizeClass.shortHeight)) && inspector}
           {/* A phone has no Escape: a wire left hanging in click mode needs a way out. */}
           {pending?.mode === "click" && (
             <Button
@@ -3373,7 +3380,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           })()}
           {toolHint && <ToolHint text={toolHint} className={belowBanner ? "top-14" : undefined} />}
           <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-          <ScaleBar className={cn("absolute right-4 bottom-14", inspectorFloats && "md:right-[19.5rem]")} scale={scale} grid={grid} />
+          <ScaleBar className={cn("absolute right-4 bottom-14 pointer-coarse:bottom-16", inspectorFloats && "md:right-[19.5rem]")} scale={scale} grid={grid} />
           <ZoomControls className={cn("absolute right-4 bottom-4", inspectorFloats && "md:right-[19.5rem]")} scale={scale} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={reset} />
           {hover && !pending && <FieldReadout target={hover.target} x={hover.x} y={hover.y} objects={sch.doc.objects} runEnds={runEnds} sim={sim} />}
         </div>
@@ -3497,7 +3504,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       </ContextMenuContent>
     </ContextMenu>
       {signalsDialog}
-      {isPhone &&
+      {fieldInSheet &&
         fieldSlot &&
         createPortal(
           <FieldPanel
@@ -3525,7 +3532,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           />,
           fieldSlot,
         )}
-      {!isPhone && (
+      {!fieldInSheet && (
         <FieldPanel
           open={fieldShown}
           onOpenChange={showField}

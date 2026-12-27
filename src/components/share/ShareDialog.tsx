@@ -1,9 +1,10 @@
 import * as React from "react"
-import { CopyIcon, ImageIcon, LinkIcon, PlayIcon, SquareIcon, UsersIcon } from "lucide-react"
+import { CopyIcon, ImageIcon, LinkIcon, PlayIcon, Share2Icon, SquareIcon, UsersIcon } from "lucide-react"
 import type { Live } from "@/collab/use-live"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { sharesNatively } from "@/lib/offer-link"
 import { Avatar } from "./Avatar"
 
 type ShareDialogProps = {
@@ -32,6 +33,7 @@ export function ShareDialog({ open, onOpenChange, live, empty, onStart, onCopyLi
   const copy = () => {
     if (live.link) void navigator.clipboard.writeText(live.link)
   }
+  const native = sharesNatively()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-5 sm:max-w-md">
@@ -84,8 +86,8 @@ export function ShareDialog({ open, onOpenChange, live, empty, onStart, onCopyLi
         <Section icon={<LinkIcon />} title="Link to a copy">
           <p className="text-xs text-muted-foreground">A snapshot to look at: it does not follow your later changes.</p>
           <Button variant="outline" size="sm" className="self-start" disabled={empty} onClick={onCopyLink}>
-            <CopyIcon />
-            Copy link
+            {native ? <Share2Icon /> : <CopyIcon />}
+            {native ? "Share link" : "Copy link"}
           </Button>
         </Section>
         <Section icon={<ImageIcon />} title="Image">

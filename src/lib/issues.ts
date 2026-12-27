@@ -1,4 +1,6 @@
-const NEW_ISSUE = "https://github.com/ChernihivPolytechnicNationalUniversity/emul/issues/new"
+import { REPO_URL } from "./repo"
+
+const NEW_ISSUE = `${REPO_URL}/issues/new`
 
 function issueUrl(title: string, body: string): string {
   return `${NEW_ISSUE}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`

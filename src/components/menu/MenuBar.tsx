@@ -32,6 +32,8 @@ import { SPEEDS, formatSpeed } from "@/sim/speeds"
 import { TEXT_SCALES } from "@/components/field/text-scale"
 import { KEYMAP, labelFor } from "@/lib/keymap"
 import { track } from "@/lib/analytics"
+import { REPO_URL } from "@/lib/repo"
+import { starClicked } from "@/lib/star"
 import { setTelemetryAllowed, useTelemetryAllowed } from "@/lib/telemetry"
 
 // A desktop menu is compact: small type, one line per command, a check column on the left
@@ -139,7 +141,7 @@ export function MenuBar({
       className={cn("relative flex h-7 shrink-0 items-center gap-2 border-b max-md:gap-0 bg-background/80 px-2 backdrop-blur-sm", className)}
       {...props}
     >
-      <Logo className="px-1 text-xs max-[359px]:hidden" />
+      <Logo className="px-1 text-xs max-[389px]:hidden" />
       <Menubar className="h-auto gap-0 rounded-none border-0 bg-transparent p-0">
         <MenubarMenu>
           <MenubarTrigger>File</MenubarTrigger>
@@ -166,30 +168,6 @@ export function MenuBar({
                 ))}
               </MenubarSubContent>
             </MenubarSub>
-            <MenubarSeparator />
-            <MenubarItem onClick={onOpenFile}>
-              Open file…
-              <MenubarShortcut>{labelFor(KEYMAP.open)}</MenubarShortcut>
-            </MenubarItem>
-            <MenubarItem onClick={onOpenCube}>Open STM32 project…</MenubarItem>
-            <MenubarItem onClick={onSaveFile} disabled={state.isEmpty}>
-              Save to file
-              <MenubarShortcut>{labelFor(KEYMAP.save)}</MenubarShortcut>
-            </MenubarItem>
-            <MenubarItem onClick={onLive} disabled={state.isEmpty && live === "off"}>
-              Live session…
-            </MenubarItem>
-            <MenubarItem onClick={onShare} disabled={state.isEmpty}>
-              Copy share link
-            </MenubarItem>
-            <MenubarItem onClick={onExportPng} disabled={state.isEmpty}>
-              Export image (PNG)
-            </MenubarItem>
-            <MenubarSeparator />
-            <MenubarItem onClick={act((f) => f.newHdl("vhdl"))}>New VHDL component</MenubarItem>
-            <MenubarItem onClick={act((f) => f.newHdl("verilog"))}>New Verilog component</MenubarItem>
-            <MenubarItem onClick={onImportHdl}>Import VHDL / Verilog…</MenubarItem>
-            <MenubarSeparator />
             <MenubarSub>
               <MenubarSubTrigger>Examples</MenubarSubTrigger>
               {/* Grouped by the board the firmware runs on; ▶ marks the ones that open programmed and running. */}
@@ -213,6 +191,29 @@ export function MenuBar({
                 ))}
               </MenubarSubContent>
             </MenubarSub>
+            <MenubarSeparator />
+            <MenubarItem onClick={onOpenFile}>
+              Open file…
+              <MenubarShortcut>{labelFor(KEYMAP.open)}</MenubarShortcut>
+            </MenubarItem>
+            <MenubarItem onClick={onOpenCube}>Open STM32 project…</MenubarItem>
+            <MenubarItem onClick={onSaveFile} disabled={state.isEmpty}>
+              Save to file
+              <MenubarShortcut>{labelFor(KEYMAP.save)}</MenubarShortcut>
+            </MenubarItem>
+            <MenubarItem onClick={onLive} disabled={state.isEmpty && live === "off"}>
+              Live session…
+            </MenubarItem>
+            <MenubarItem onClick={onShare} disabled={state.isEmpty}>
+              Copy share link
+            </MenubarItem>
+            <MenubarItem onClick={onExportPng} disabled={state.isEmpty}>
+              Export image (PNG)
+            </MenubarItem>
+            <MenubarSeparator />
+            <MenubarItem onClick={act((f) => f.newHdl("vhdl"))}>New VHDL component</MenubarItem>
+            <MenubarItem onClick={act((f) => f.newHdl("verilog"))}>New Verilog component</MenubarItem>
+            <MenubarItem onClick={onImportHdl}>Import VHDL / Verilog…</MenubarItem>
           </MenubarContent>
         </MenubarMenu>
 
@@ -406,6 +407,7 @@ export function MenuBar({
           </MenubarTrigger>
           <MenubarContent>
             <MenubarItem render={<a href={DOCS_HOME} target="_blank" rel="noopener" />}>Parts documentation</MenubarItem>
+            <MenubarItem render={<a href={REPO_URL} target="_blank" rel="noopener" onClick={() => starClicked("help")} />}>Star on GitHub</MenubarItem>
             <MenubarItem onClick={onWhatsNew}>
               What's new
               {whatsNewUnread && <span className="ml-auto size-1.5 rounded-full bg-primary" />}
@@ -444,7 +446,7 @@ export function MenuBar({
           {project}
         </button>
       )}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-2 max-md:gap-1">
         {live !== "off" && (
           <button type="button" onClick={onShareDialog} className="flex items-center -space-x-1.5" title="Live session">
             {live !== "live" && <span className="mr-2.5 size-1.5 animate-pulse rounded-full bg-amber-500" />}
@@ -458,7 +460,7 @@ export function MenuBar({
           size="xs"
           variant="outline"
           nativeButton={false}
-          className="h-5 gap-1 max-md:h-7 max-[399px]:hidden"
+          className="h-5 gap-1 max-md:h-8 max-[429px]:hidden"
           render={<a href={DOCS_HOME} target="_blank" rel="noopener" title="Every part: pinout and examples" onClick={() => track("docs-click", { place: "menubar" })} />}
         >
           <BookOpen className="size-3" />
@@ -468,21 +470,21 @@ export function MenuBar({
           size="xs"
           variant="ghost"
           nativeButton={false}
-          className="h-5 gap-1 text-muted-foreground hover:text-foreground max-md:hidden"
+          className={cn("h-5 gap-1 text-muted-foreground hover:text-foreground max-md:h-8 max-md:w-8 max-md:px-0 max-[339px]:hidden", live !== "off" && "max-md:hidden")}
           render={
             <a
-              href="https://github.com/ChernihivPolytechnicNationalUniversity/emul"
+              href={REPO_URL}
               target="_blank"
               rel="noopener"
               title="Star εmul on GitHub"
-              onClick={() => track("star-click", { place: "menubar" })}
+              onClick={() => starClicked("menubar")}
             />
           }
         >
-          <Star className="size-3 fill-amber-400 text-amber-400" />
-          <span className="hidden lg:inline">Star on GitHub</span>
+          <Star className="size-3 fill-amber-400 text-amber-400 max-md:size-4" />
+          <span className="max-lg:sr-only">Star on GitHub</span>
         </Button>
-        <Button size="xs" className="h-5 max-md:h-7" onClick={onShareDialog}>
+        <Button size="xs" className="h-5 max-md:h-8" onClick={onShareDialog}>
           Share
         </Button>
       </div>

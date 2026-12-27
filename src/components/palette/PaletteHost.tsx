@@ -25,6 +25,8 @@ type PaletteHostProps = {
   /** On a phone, the sheet's second tab: the field explorer, drawn by the field into this slot. */
   field?: FieldTab
   toolSlot?: (slot: HTMLElement | null) => void
+  /** On a phone, the inspector reaches down to the "+" button: it makes way. */
+  addHidden?: boolean
 }
 
 /** The field explorer as a tab of the phone's sheet. */
@@ -42,8 +44,8 @@ export type FieldTab = {
  * to a column of group icons; that column on a tablet, a group sliding out over the field; a sheet
  * from the side when the screen is short; a sheet from the bottom on a phone held upright.
  */
-export function PaletteHost({ mode, widthClass, open, onOpenChange, width, onWidthChange, sidebar, field, toolSlot }: PaletteHostProps) {
-  if (mode === "bottom-sheet") return <BottomSheet open={open} onOpenChange={onOpenChange} sidebar={sidebar} hasField={!!field} fieldSlot={field?.slot} fieldCount={field?.count ?? 0} fieldPeek={field?.peek ?? 0} />
+export function PaletteHost({ mode, widthClass, open, onOpenChange, width, onWidthChange, sidebar, field, toolSlot, addHidden = false }: PaletteHostProps) {
+  if (mode === "bottom-sheet") return <BottomSheet open={open} onOpenChange={onOpenChange} sidebar={sidebar} hasField={!!field} fieldSlot={field?.slot} fieldCount={field?.count ?? 0} fieldPeek={field?.peek ?? 0} addHidden={addHidden} />
   if (mode === "side-sheet")
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -224,7 +226,7 @@ type Detent = (typeof DETENTS)[number]
 const HEIGHT: Record<Detent, string> = { peek: "11rem", half: "52dvh", full: "calc(100dvh - 3rem)" }
 
 /** A phone's palette: a sheet from the bottom at three heights, the "+" button when it is down. */
-function BottomSheet({ open, onOpenChange, sidebar, hasField, fieldSlot, fieldCount, fieldPeek }: { open: boolean; onOpenChange: (open: boolean) => void; sidebar: SidebarProps; hasField: boolean; fieldSlot?: FieldTab["slot"]; fieldCount: number; fieldPeek: number }) {
+function BottomSheet({ open, onOpenChange, sidebar, hasField, fieldSlot, fieldCount, fieldPeek, addHidden }: { addHidden: boolean; open: boolean; onOpenChange: (open: boolean) => void; sidebar: SidebarProps; hasField: boolean; fieldSlot?: FieldTab["slot"]; fieldCount: number; fieldPeek: number }) {
   const [detent, setDetent] = React.useState<Detent>("half")
   const [tab, setTab] = React.useState<"parts" | "field">("parts")
   // A row of the field tab tapped: down to the lowest height, the field shows what it points at.
@@ -238,6 +240,7 @@ function BottomSheet({ open, onOpenChange, sidebar, hasField, fieldSlot, fieldCo
   const drag = React.useRef<{ y: number; height: number } | null>(null)
   const [live, setLive] = React.useState<number | null>(null)
 
+  if (!open && addHidden) return null
   if (!open)
     return (
       <button
@@ -247,7 +250,7 @@ function BottomSheet({ open, onOpenChange, sidebar, hasField, fieldSlot, fieldCo
           setDetent("half")
           onOpenChange(true)
         }}
-        className="fixed right-3 bottom-[calc(var(--dock-height,0px)+5rem)] z-40 flex size-14 items-center justify-center rounded-2xl bg-foreground text-background shadow-lg active:scale-95 [&>svg]:size-6"
+        className="fixed right-3 bottom-[calc(var(--dock-height,0px)+5.5rem)] z-40 flex size-14 items-center justify-center rounded-2xl bg-foreground text-background shadow-lg active:scale-95 [&>svg]:size-6"
       >
         <PlusIcon />
         {!!fieldCount && <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-semibold text-white tabular-nums ring-2 ring-background">{fieldCount}</span>}
