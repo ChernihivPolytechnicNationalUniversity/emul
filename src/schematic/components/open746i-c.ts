@@ -779,7 +779,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "CP2102 USB serial on USART1", test: "tests/sim/lcd.test.ts" },
       { what: "Backup SRAM kept by CR2032", test: "tests/sim/stm32f746-power.test.ts" },
       { what: "Peripherals reach pads through strips", test: "tests/sim/open746-peripherals.test.ts" },
-      { what: "Module USB as native OTG", test: "tests/sim/usb-bench-open746.test.ts" },
+      { what: "Module USB as native OTG", test: "tests/sim/board-usb.test.ts" },
     ],
     notModelled: [{ what: "No JTAG/SWD debugger" }, { what: "No 4.3\" LCD header P14" }, { what: "No MIC2025 module USB switch" }, { what: "RTS held high" }, { what: "No fast fall on PA13/PB3" }, { what: "No PC USB pull-downs" }, { what: "No PDR_ON jumper COMP.J2" }, { what: "No module decoupling" }],
   },

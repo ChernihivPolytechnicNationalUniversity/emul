@@ -11,7 +11,7 @@
  *   libopencm3-cdc  libopencm3's own USB stack, polled, on a Black Pill (tests/sim/usb-libopencm3.test.ts): as is, it
  *                   turns VBUS sensing on and PA9 is free, so the PC sees nothing; -fix adds NOVBUSSENS
  *   usb-cdc-f746   the same CDC program on the Open746I-C's Core746I, 48 MHz from PLLSAI P (tests/sim/usb-otgfs-f746.test.ts,
- *                  usb-bench-open746.test.ts); -pllq: CK48MSEL left at PLLQ (50 MHz); -42mhz: PLLSAI P at 42 MHz;
+ *                  board-usb.test.ts); -pllq: CK48MSEL left at PLLQ (50 MHz); -42mhz: PLLSAI P at 42 MHz;
  *                  -vbus: VBUS sensing on (PA9 needs the module's OTG JMP VBUS cap)
  *   usb-cdc-nucleo the same CDC program on a NUCLEO-F429ZI's CN13 (8 MHz HSE bypass, 168 MHz, PLLQ 7), VBUS sensing on PA9,
  *                  and the ST-LINK's VCP on USART3 beside it (tests/sim/nucleo-usb.test.ts)
@@ -53,6 +53,9 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-f746-vbus", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
   { name: "usb-cdc-nucleo", target: "stm32f429zi", usbd: ["CDC"] },
   { name: "usb-cdc-disco", target: "stm32f407vg", usbd: ["CDC"] },
+  { name: "usb-cdc-olimex", dir: "usb-cdc-disco", target: "stm32f405rg", usbd: ["CDC"], defines: { NO_VBUS_SENSING: "1" } },
+  { name: "usb-cdc-netduino", dir: "usb-cdc-disco", target: "stm32f405rg", usbd: ["CDC"], defines: { HSE_MHZ: "25" } },
+  { name: "usb-cdc-f401", dir: "usb-cdc", target: "stm32f401cc", usbd: ["CDC"], defines: { USB_CLOCK: "3" } },
   { name: "eth-hello-nucleo", dir: "eth-hello", target: "stm32f429zi" },
   { name: "eth-hello-netduino", dir: "eth-hello", target: "stm32f405rg" },
   { name: "l476-clocks", dir: "l476-hal", target: "stm32l476rg", defines: { CLOCKS: "1" } },

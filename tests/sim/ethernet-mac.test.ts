@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 import * as chips from "@/mcu/chip"
 import { ETH_BASE, ETH_IRQ, type EthEvent, type RmiiPads } from "@/mcu/periph/eth"
 import { NEGOTIATION_S } from "@/mcu/periph/lan8742a"
+import { OBJECT_PROP } from "@/net/air-props"
 import { bareStm32 } from "../lib/bare-stm32"
 
 const PADS: RmiiPads = { refClk: "PA1", mdio: "PA2", mdc: "PC1", crsDv: "PA7", rxd0: "PC4", rxd1: "PC5", txEn: "PG11", txd0: "PG13", txd1: "PB13" }
@@ -264,4 +265,14 @@ describe("receive", () => {
     b.arrive(plain())
     expect(b.read(RX) & OWN).not.toBe(0)
   })
+})
+
+it("two boards of one kind have different unique IDs, from which their firmware makes the MAC", () => {
+  const { at } = chips.STM32F429ZI.factory!.uid
+  const [one, two] = ["U1", "U2"].map((object) => {
+    const { mcu, read } = bareStm32(chips.STM32F429ZI)
+    mcu.configure({ [OBJECT_PROP]: object })
+    return [0, 4, 8].map((o) => read(at + o))
+  })
+  expect(one).not.toEqual(two)
 })

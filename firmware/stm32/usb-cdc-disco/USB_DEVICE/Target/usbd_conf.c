@@ -84,7 +84,11 @@ USBD_StatusTypeDef USBD_LL_Init(USBD_HandleTypeDef *pdev)
     hpcd_USB_OTG_FS.Init.Sof_enable = DISABLE;
     hpcd_USB_OTG_FS.Init.low_power_enable = DISABLE;
     hpcd_USB_OTG_FS.Init.lpm_enable = DISABLE;
+#ifdef NO_VBUS_SENSING
+    hpcd_USB_OTG_FS.Init.vbus_sensing_enable = DISABLE;
+#else
     hpcd_USB_OTG_FS.Init.vbus_sensing_enable = ENABLE;
+#endif
     hpcd_USB_OTG_FS.Init.use_dedicated_ep1 = DISABLE;
     if (HAL_PCD_Init(&hpcd_USB_OTG_FS) != HAL_OK) Error_Handler();
     HAL_PCDEx_SetRxFiFo(&hpcd_USB_OTG_FS, 0x80);

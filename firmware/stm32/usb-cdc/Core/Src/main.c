@@ -9,6 +9,7 @@
  * USB_CLOCK selects the PLL (tests/sim/usb-otgfs.test.ts builds three):
  *   0  96 MHz, PLLQ 4: 48.000 MHz
  *   1  100 MHz, PLLN 200, PLLQ 4: 50 MHz (+4.2 %, the classic F411-at-100-MHz mistake)
+ *   3  84 MHz, PLLN 336, PLLP 4, PLLQ 7: 48.000 MHz, for the F401
  *   2  PLLM 25, PLLN 194, PLLP 2, PLLQ 4: 97 MHz SYSCLK, 48.5 MHz (+1.04 %)
  */
 #include "main.h"
@@ -75,11 +76,18 @@ static void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLN = 200;
 #elif USB_CLOCK == 2
   RCC_OscInitStruct.PLL.PLLN = 194;
+#elif USB_CLOCK == 3
+  RCC_OscInitStruct.PLL.PLLN = 336;
 #else
   RCC_OscInitStruct.PLL.PLLN = 192;
 #endif
+#if USB_CLOCK == 3
+  RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV4;
+  RCC_OscInitStruct.PLL.PLLQ = 7;
+#else
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
   RCC_OscInitStruct.PLL.PLLQ = 4;
+#endif
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK) Error_Handler();
 
   RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;

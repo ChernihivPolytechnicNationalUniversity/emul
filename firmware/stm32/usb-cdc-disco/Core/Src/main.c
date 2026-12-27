@@ -2,7 +2,7 @@
  * USB CDC on the STM32F4-Discovery (MB997, STM32F407VG) through CN5, the micro-AB OTG FS
  * connector, the way STM32CubeMX generates it for the board: HSE 8 MHz (X2), PLLM 8, PLLN 336,
  * PLLP 2 to 168 MHz SYSCLK and PLLQ 7 to 48 MHz, OTG_FS device with ST's USB Device Library (CDC
- * class) and VBUS sensing on PA9 (CN5's VBUS reaches PA9 directly: MB997 schematic G-01 sheet 6).
+ * class) and VBUS sensing on PA9 unless NO_VBUS_SENSING, HSE_MHZ for another crystal (CN5's VBUS reaches PA9 directly: MB997 schematic G-01 sheet 6).
  *
  * The program: while the PC holds DTR, "tick N" every 200 ms; bytes from the PC come back
  * upper-cased; "?" answers with the line coding and DTR the PC set. LD4 (green, PD12, active
@@ -52,6 +52,10 @@ int main(void)
   }
 }
 
+#ifndef HSE_MHZ
+#define HSE_MHZ 8
+#endif
+
 static void SystemClock_Config(void)
 {
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
@@ -63,7 +67,7 @@ static void SystemClock_Config(void)
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
-  RCC_OscInitStruct.PLL.PLLM = 8;
+  RCC_OscInitStruct.PLL.PLLM = HSE_MHZ;
   RCC_OscInitStruct.PLL.PLLN = 336;
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
   RCC_OscInitStruct.PLL.PLLQ = 7;
