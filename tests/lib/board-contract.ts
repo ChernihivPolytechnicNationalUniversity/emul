@@ -8,6 +8,7 @@ import type { ComponentDef } from "@/schematic/types"
 const CAPABILITIES = {
   ethernet: (d: ComponentDef) => !!d.ethernet,
   usb: (d: ComponentDef) => !!d.nativeUsb,
+  power: (d: ComponentDef) => !!d.chip,
 } satisfies Record<string, (d: ComponentDef) => boolean>
 export type Capability = keyof typeof CAPABILITIES
 
@@ -23,7 +24,7 @@ export function eachBoardWith<T>(capability: Capability, setups: Record<string, 
     it("is tested once on every board that has it", () => {
       expect(Object.keys(setups).sort()).toEqual(boardsWith(capability))
       const root = join(import.meta.dirname, "..")
-      const files = globSync("**/*.test.{ts,tsx}", { cwd: root }).filter((file) => readFileSync(join(root, file), "utf8").includes(`eachBoardWith("${capability}"`))
+      const files = globSync("**/*.test.{ts,tsx}", { cwd: root }).filter((file) => new RegExp(`eachBoardWith(<\\w+>)?\\("${capability}"`).test(readFileSync(join(root, file), "utf8")))
       expect(files, "files that test it").toHaveLength(1)
     })
     it.each(Object.entries(setups))("%s", async (board, setup) => test(board, setup))
