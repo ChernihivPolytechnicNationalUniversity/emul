@@ -52,8 +52,13 @@ it.each([
   { print: [{ kind: "BoardLogo", logo: "homemade", x: 5, y: 5 }] }, { print: [{ kind: "BoardText", text: "A", x: 5, y: 5, size: 1, path: "M0 0" }] },
   { print: [{ kind: "BoardText", text: "A", x: 65, y: 5, size: 1 }] }, { print: [{ kind: "Path", x: 5, y: 5 }] },
   { parts: [] }, { soon: [{ ref: "X", name: "Unknown", x: 10, y: 10, width: 5, height: 5 }] },
+  { print: [{ kind: "BoardLogo", logo: "resetArrow", x: 5, y: 5, scale: 0 }] },
 ])("rejects unsupported schema, model or unverified reservation %j", patch => {
   expect(() => readBoard({ ...fixture(), ...patch })).toThrow()
+})
+
+it("takes the same logo at a size that can be seen", () => {
+  expect(() => readBoard({ ...fixture(), print: [{ kind: "BoardLogo", logo: "resetArrow", x: 5, y: 5, scale: 1 }] })).not.toThrow()
 })
 
 it.each([
