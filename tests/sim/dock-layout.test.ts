@@ -11,6 +11,7 @@ import {
   setRatio,
   show,
   splitWith,
+  stripBlocks,
   toggle,
   toggleMaximized,
   unsplit,
@@ -162,5 +163,18 @@ describe("the stored layout", () => {
 
   it("is never maximised while closed", () => {
     expect(parseLayout(JSON.stringify({ open: false, maximized: true })).maximized).toBe(false)
+  })
+})
+
+describe("the beta mark of the network tabs", () => {
+  it("puts Browser, MQTT and Network under one caption", () => {
+    expect(stripBlocks(["computer", "logic", "bus", "scope", "browser", "mqtt", "network"])).toEqual([
+      { beta: false, tabs: ["computer", "logic", "bus", "scope"] },
+      { beta: true, tabs: ["browser", "mqtt", "network"] },
+    ])
+  })
+
+  it("marks every run again when the tabs have been reordered", () => {
+    expect(stripBlocks(["network", "scope", "browser", "mqtt"]).map((b) => [b.beta, b.tabs.length])).toEqual([[true, 1], [false, 1], [true, 2]])
   })
 })
