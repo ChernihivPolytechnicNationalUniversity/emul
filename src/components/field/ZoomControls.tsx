@@ -34,7 +34,7 @@ export function ZoomControls({
       </Badge>
       {/* A phone zooms with a pinch: the steps would only crowd the run controls, so the view reset stands alone. */}
       <div className="rounded-lg bg-background md:hidden">
-        <Button variant="outline" size="icon" onClick={onReset} aria-label="Reset view">
+        <Button variant="outline" size="icon" className="pointer-coarse:size-10" onClick={onReset} aria-label="Reset view">
           <MaximizeIcon />
         </Button>
       </div>

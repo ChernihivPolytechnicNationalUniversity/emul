@@ -145,7 +145,7 @@ type SelectionActionProps = { name: string; keys: Keys; onClick: () => void; Ico
 function SelectionAction({ name, keys, onClick, Icon, className }: SelectionActionProps) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={onClick} aria-label={name} aria-keyshortcuts={labelFor(keys)} data-action={name} className={className} />}>
+      <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={onClick} aria-label={name} aria-keyshortcuts={labelFor(keys)} data-action={name} className={cn("pointer-coarse:size-9", className)} />}>
         <Icon />
       </TooltipTrigger>
       <TooltipContent>

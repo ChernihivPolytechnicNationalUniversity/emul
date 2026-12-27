@@ -39,6 +39,8 @@ import { ShareDialog } from "@/components/share/ShareDialog"
 import { WhatsNew } from "@/components/whats-new/WhatsNew"
 import { useWhatsNew } from "@/components/whats-new/use-whats-new"
 import { track } from "@/lib/analytics"
+import { offerLink, sharesNatively } from "@/lib/offer-link"
+import { praise, useStarPrompt } from "@/hooks/use-star-prompt"
 import { reportError, stage, timed } from "@/lib/telemetry/report"
 import { reportFiles } from "@/lib/telemetry/visit"
 import { PART_PARAM, partFromSearch } from "@/lib/part-link"
@@ -61,6 +63,7 @@ const emptyState: FieldState = {
   probing: false,
   benchHidden: false,
   dockMaximized: false,
+  dockOpen: false,
   scope: false,
   logic: false,
   bus: false,
@@ -113,6 +116,8 @@ export default function App() {
   /** The example on its way to the field; anything else is a saved, shared or new project (a demo kept from an earlier visit too). */
   const comingExample = React.useRef<string | null>(null)
   const onLoad = React.useCallback((doc: Schematic) => {
+    // The bench just opened is what to look at: a sheet of parts left up would cover it.
+    setSheetOpen(false)
     field.current?.cameFrom(comingExample.current ?? "project")
     comingExample.current = null
     field.current?.load(doc)
@@ -209,6 +214,8 @@ export default function App() {
   const [projectsOpen, setProjectsOpen] = React.useState(false)
   const [shareOpen, setShareOpen] = React.useState(false)
   const whatsNew = useWhatsNew({ ready: projects.ready, returning: projects.returning, quiet: projects.shared || !!live.room || location.pathname.startsWith("/r/") })
+
+  useStarPrompt(state.running)
 
   const startLive = async () => {
     const doc = field.current?.doc()
@@ -329,12 +336,15 @@ export default function App() {
       toast.dismiss(pending)
     }
     track("share-create", { ok: true })
-    try {
-      await navigator.clipboard.writeText(url)
-      toast.success("Link copied", { description: url })
-    } catch {
-      toast("Share link", { description: url, action: { label: "Copy", onClick: () => void navigator.clipboard.writeText(url) } })
-    }
+    const name = projects.current?.name ?? "Shared bench"
+    const offered = await offerLink(name, url)
+    if (offered === "copied") toast.success("Link copied", { description: url })
+    if (offered === "blocked")
+      return void toast("Share link", {
+        description: url,
+        action: { label: sharesNatively() ? "Share" : "Copy", onClick: () => void offerLink(name, url).then((o) => o === "copied" && toast.success("Link copied")) },
+      })
+    if (offered !== "dismissed") praise("shared")
   }
 
   const exportImage = async () => {
@@ -519,6 +529,7 @@ export default function App() {
               onWidthChange={setPaletteWidth}
               field={{ slot: setFieldSlot, count: problemCount, peek: fieldPeek }}
               toolSlot={setToolSlot}
+              addHidden={state.hasObjects && state.dockOpen}
               sidebar={{
                 onPick: (item) => {
                   setArmed(null)
@@ -596,7 +607,7 @@ export default function App() {
       <input ref={fileInput} type="file" accept=".emul,.zip" className="hidden" onChange={onFile} />
       <input ref={hdlInput} type="file" multiple accept={HDL_ACCEPT} className="hidden" onChange={onHdlFiles} />
       {/* On a phone toasts stand above the run and zoom controls rather than over them. */}
-      <Toaster position="bottom-center" richColors mobileOffset={{ bottom: 64 }} />
+      <Toaster position="bottom-center" richColors mobileOffset={{ bottom: "calc(var(--dock-height, 0px) + 5.5rem)" }} />
     </TooltipProvider>
   )
 }

@@ -28,6 +28,7 @@ import type { BoardDebug, PlacedObject } from "@/schematic/types"
 import { formatSI } from "@/sim/units"
 import { cn } from "@/lib/utils"
 import { useEvent } from "@/hooks/use-event"
+import { praise } from "@/hooks/use-star-prompt"
 import { MOBILE_PANEL, NARROW_PANEL, useIsMobile, useSidePanel } from "@/hooks/use-mobile"
 import type { BreakpointSpec } from "@/debug/protocol"
 import { provideAnalysis, type DebugController } from "@/debug/session"
@@ -530,6 +531,7 @@ export function CodePanel({ board, boards, onPick, onFiles, progress, onBuildJob
     }
     setBuilds((b) => ({ ...b, [id]: done }))
     track("compile", { chip, ok: done.ok, seconds: Math.round(done.durationMs / 1000) })
+    if (done.ok) praise("compiled")
     if (done.ok && flashed) toast.success(`${boardName(board)} programmed`, { description: `Built at ${opt} in ${formatSI(done.durationMs / 1000, "s", 2)}.` })
   }
 

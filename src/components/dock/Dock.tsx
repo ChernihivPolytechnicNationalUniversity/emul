@@ -38,6 +38,7 @@ export type DockBadge = { count: number; error?: boolean; title?: string }
 
 /** Dragged this far below the minimum, the dock folds into its strip instead of stopping. */
 const FOLD_SLACK = 48
+const TOUCH_ICON = "pointer-coarse:size-9 pointer-coarse:[&_svg]:size-4!"
 const DRAG_TYPE = "application/x-emul-dock-tab"
 
 type Props = Omit<React.ComponentProps<"div">, "children"> & {
@@ -101,13 +102,13 @@ export function Dock({ layout, onLayout, badges, render, cornerFree = false, cla
   const actions = (
     <>
       <Tooltip>
-        <TooltipTrigger render={<Button variant="ghost" size="icon-xs" onClick={() => set(toggleMaximized(layout))} aria-label={layout.maximized ? "Restore dock" : "Maximise dock"} />}>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-xs" className={TOUCH_ICON} onClick={() => set(toggleMaximized(layout))} aria-label={layout.maximized ? "Restore dock" : "Maximise dock"} />}>
           {layout.maximized ? <Minimize2Icon /> : <Maximize2Icon />}
         </TooltipTrigger>
         <TooltipContent>{layout.maximized ? "Restore the bench" : "Maximise (double-click the tab strip)"}</TooltipContent>
       </Tooltip>
       <Tooltip>
-        <TooltipTrigger render={<Button variant="ghost" size="icon-xs" onClick={() => set(layout.open ? setOpen(layout, false) : show(layout, layout.active[0]))} aria-label={layout.open ? "Fold dock" : "Unfold dock"} />}>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-xs" className={TOUCH_ICON} onClick={() => set(layout.open ? setOpen(layout, false) : show(layout, layout.active[0]))} aria-label={layout.open ? "Fold dock" : "Unfold dock"} />}>
           {layout.open ? <ChevronDownIcon /> : <ChevronUpIcon />}
         </TooltipTrigger>
         <TooltipContent>{layout.open ? "Fold into the strip" : "Unfold"}</TooltipContent>
@@ -282,7 +283,8 @@ function BetaNotice() {
   return (
     <p role="note" data-slot="beta-notice" className={cn("flex min-h-7 shrink-0 flex-wrap items-center gap-x-1.5 border-b px-3 py-1 text-xs", BETA_LOOK)}>
       <strong className="font-semibold">Beta.</strong>
-      <span>{BETA_NOTE}</span>
+      <span className="max-md:hidden">{BETA_NOTE}</span>
+      <span className="md:hidden">May differ from real hardware.</span>
       <a href={reportBugUrl("Network")} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2 hover:no-underline">
         Report a problem
       </a>
@@ -348,7 +350,7 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree
               onClick={() => choose(tab)}
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cn(
-                "flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                "flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-hidden pointer-coarse:h-9 pointer-coarse:px-2.5 transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                 selected ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
               )}
             />
@@ -372,7 +374,7 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree
   const clear = layout.maximized && pane !== 1 && !cornerFree
   return (
     <div
-      className={cn("flex h-8 shrink-0 items-center gap-0.5 border-b px-1", clear && "pl-9")}
+      className={cn("flex h-8 shrink-0 items-center gap-0.5 border-b px-1 pointer-coarse:h-10", clear && "pl-9")}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget) onLayout(toggleMaximized(layout))
       }}
@@ -391,7 +393,7 @@ function TabStrip({ layout, pane, badges, onLayout, onReset, actions, cornerFree
       </div>
       {cut && (
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className="shrink-0" aria-label="All tabs" title="All tabs" />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" className={cn("shrink-0", TOUCH_ICON)} aria-label="All tabs" title="All tabs" />}>
             <ChevronsRightIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

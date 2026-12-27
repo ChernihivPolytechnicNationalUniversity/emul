@@ -58,7 +58,7 @@ export function SimControls({ sim, speed, started, onToggle, onRestart, onSpeedC
     <div data-slot="sim-controls" className={cn("flex items-center gap-2 max-md:flex-col-reverse max-md:items-start max-md:gap-1", className)} {...props}>
       <ButtonGroup className="rounded-lg bg-background">
         <Tooltip>
-          <TooltipTrigger render={<Button variant={sim.running ? "secondary" : "default"} size="sm" onClick={onToggle} />}>
+          <TooltipTrigger render={<Button variant={sim.running ? "secondary" : "default"} size="sm" className="pointer-coarse:h-10 pointer-coarse:min-w-11" onClick={onToggle} />}>
             {sim.running ? <PauseIcon /> : <PlayIcon />}
             <span className="max-md:sr-only">{sim.running ? "Pause" : "Run"}</span>
           </TooltipTrigger>
@@ -66,7 +66,7 @@ export function SimControls({ sim, speed, started, onToggle, onRestart, onSpeedC
         </Tooltip>
         <ButtonGroupSeparator />
         <Tooltip>
-          <TooltipTrigger render={<Button variant="outline" size="icon-sm" disabled={!started} onClick={onRestart} />}>
+          <TooltipTrigger render={<Button variant="outline" size="icon-sm" className="pointer-coarse:size-10" aria-label="Start over from 0 s" disabled={!started} onClick={onRestart} />}>
             <RotateCcwIcon />
           </TooltipTrigger>
           <TooltipContent>{started ? "Start over from 0 s" : "Nothing to start over yet"}</TooltipContent>
@@ -75,7 +75,7 @@ export function SimControls({ sim, speed, started, onToggle, onRestart, onSpeedC
           <Tooltip>
             <TooltipTrigger
               render={
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className={cn("tabular-nums", lagging && "text-amber-600 dark:text-amber-400")} />}>
+                <DropdownMenuTrigger render={<Button variant="outline" size="sm" className={cn("tabular-nums pointer-coarse:h-10", lagging && "text-amber-600 dark:text-amber-400")} />}>
                   <GaugeIcon />
                   {format(lagging ? sim.rate! : speed)}
                 </DropdownMenuTrigger>
@@ -182,7 +182,7 @@ function SoundControl() {
       <Tooltip>
         <TooltipTrigger
           render={
-            <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label={silent ? "Sound: muted" : `Sound: ${percent}%`} />}>
+            <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" className="pointer-coarse:size-10" aria-label={silent ? "Sound: muted" : `Sound: ${percent}%`} />}>
               {silent ? <VolumeXIcon /> : <Volume2Icon />}
             </DropdownMenuTrigger>
           }

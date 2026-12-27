@@ -319,3 +319,12 @@
 [data-slot="dot-field-content"][data-dragging] g[mask="url(#field-body-mask)"] {
   mask: none;
 }
+
+/* iOS zooms the page into a field set in type under 16 px, and leaves it zoomed. */
+@media (pointer: coarse) {
+  input:not(.monaco-editor *),
+  textarea:not(.monaco-editor *),
+  select {
+    font-size: 16px;
+  }
+}
