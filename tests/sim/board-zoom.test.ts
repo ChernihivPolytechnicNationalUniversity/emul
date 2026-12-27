@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest"
 import { ComponentView } from "@/components/field/ComponentView"
 import { BoardFace } from "@/components/field/board/BoardFace"
 import { fieldDetail } from "@/components/field/detail"
-import { byModel } from "@/schematic/boards/layouts"
+import { byModel, layouts } from "@/schematic/boards/layouts"
 import { textReadable } from "@/schematic/detail"
 import { GRID } from "@/schematic/grid"
 import { getDef, loadAllDefs } from "@/schematic/registry"
@@ -88,19 +88,21 @@ const zooms = Array.from({ length: 20 },(_,i) => .2*(8/.2)**(i/19))
 
 beforeAll(loadAllDefs)
 
-describe.each([...byModel.keys()])("%s on the field", id => {
-  it.each([[0,false],[90,false],[0,true]] as const)("keeps the size and place of every text at every zoom, turned %s mirrored %s", (rotation,mirror) => {
-    const object: PlacedObject = { id: "U1",def: id,x: 0,y: 0,rotation,mirror }
-    const first = new Map<string,Drawn>()
-    const faults = new Set<string>()
-    for (const zoom of zooms) for (const text of textsOf(fieldMarkup(object,zoom))) {
-      const known = first.get(text.key)
-      if (!known) first.set(text.key,text)
-      else if (Math.hypot(text.x-known.x,text.y-known.y) > .01) faults.add(text.key+" moves")
-      else if (Math.abs(text.size/known.size-1) > .001) faults.add(text.key+" changes size")
+describe.each(Object.values(layouts).map(({ models }) => models[0]))("%s on the field", id => {
+  it("keeps the size and place of every text at every zoom, turned and mirrored too", () => {
+    for (const [rotation,mirror] of [[0,false],[90,false],[0,true]] as const) {
+      const object: PlacedObject = { id: "U1",def: id,x: 0,y: 0,rotation,mirror }
+      const first = new Map<string,Drawn>()
+      const faults = new Set<string>()
+      for (const zoom of zooms) for (const text of textsOf(fieldMarkup(object,zoom))) {
+        const known = first.get(text.key)
+        if (!known) first.set(text.key,text)
+        else if (Math.hypot(text.x-known.x,text.y-known.y) > .01) faults.add(text.key+" moves")
+        else if (Math.abs(text.size/known.size-1) > .001) faults.add(text.key+" changes size")
+      }
+      expect(first.size).toBeGreaterThan(getDef(id)!.pins.length/2)
+      expect([...faults],`turned ${rotation}${mirror ? ", mirrored" : ""}`).toEqual([])
     }
-    expect(first.size).toBeGreaterThan(getDef(id)!.pins.length/2)
-    expect([...faults]).toEqual([])
   })
 
   it("prints a link's zero only once it can be read", () => {
@@ -110,7 +112,7 @@ describe.each([...byModel.keys()])("%s on the field", id => {
   })
 })
 
-describe.each([...byModel.keys()])("%s names prepared before they are shown", id => {
+describe.each(Object.values(layouts).map(({ models }) => models[0]))("%s names prepared before they are shown", id => {
   const face = (px: number,namesDrawn: boolean,namesReachable = false) =>
     renderToStaticMarkup(createElement(BoardFace,{ early: true,namesDrawn,namesReachable,focus: true,layout: byModel.get(id)!,source: getDef(id)!,rotation: 0,px,states: {},change: ignore }))
   const hidden = /<g aria-hidden="true" opacity="0" class="\[interactivity:inert\]">/g

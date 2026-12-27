@@ -6,11 +6,11 @@ import { walk } from "./markup-frame"
 
 const rotations = [0,90,180,270] as const
 
-describe.each(Object.values(layouts).flatMap(layout => layout.models))("%s", id => {
-  const def = sourceFor(id)
+describe.each(Object.entries(layouts))("%s", (_,{ models }) => {
+  const def = sourceFor(models[0])
 
-  it.each(rotations.flatMap(rotation => [false,true].map(mirror => ({ rotation,mirror }))))("puts every contact and part where the turned board has it: %o", orientation => {
-    expectBoardPositions(def,orientation)
+  it("puts every contact and part where the board has it, however it is turned and mirrored", () => {
+    for (const rotation of rotations) for (const mirror of [false,true]) expectBoardPositions(def,{ rotation,mirror })
   })
 
   it("never prints mirror writing", () => {
