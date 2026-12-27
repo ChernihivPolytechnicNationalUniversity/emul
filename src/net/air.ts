@@ -2,6 +2,7 @@ import { AccessPoint, macOf, TYPE, type ApConfig } from "./access-point"
 import { airtimeUs, bestRate, BOARD_DISTANCE, boardLevel, frameLoss, outOfReach, routerLevel, type Interference } from "./signal"
 import type { Apart } from "./doc"
 import { Station } from "./station"
+import type { LinkPartner } from "./wire"
 
 type Reach = { distance?: number; interference?: Interference }
 export type ApOffer = ApConfig & Reach & { id: string }
@@ -23,6 +24,11 @@ export type AirMessage =
   | { t: "guest"; board: string; mac: string; ssid: string | null }
   | { t: "guest-up"; board: string; frame: Uint8Array }
   | { t: "guest-down"; board: string; frame: Uint8Array }
+  | { t: "cabled"; boards: { board: string; partner: LinkPartner }[] }
+  | { t: "wire-hello"; board: string; tenOnly: boolean }
+  | { t: "wire-up"; board: string; frame: Uint8Array; timeUs: number }
+  | { t: "wire-clock"; board: string; timeUs: number }
+  | { t: "wire-down"; board: string; frame: Uint8Array }
 
 export interface AirLine {
   post(message: AirMessage): void

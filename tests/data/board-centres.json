@@ -743,6 +743,13 @@
       "parts": {
         "CN13": [20.8, 131.14]
       }
+    },
+    {
+      "why": "the mouth reaches the edge, measured on the board photo of the Zephyr documentation, scaled by the parts above and corrected for the height of the socket",
+      "shift": [8.2, 4.56],
+      "parts": {
+        "CN14": [44.23, 127.33]
+      }
     }
   ],
   "nucleo-l476rg": [
@@ -909,6 +916,13 @@
     }
   ],
   "netduino-plus-2": [
+    {
+      "why": "the board grew downwards for the names of the digital rows; J9 is read from the top view photograph (cdn-shop.adafruit.com/original/1104-05.jpg), scaled by seven measured parts and corrected for the height of the socket",
+      "shift": [0, 5.08],
+      "parts": {
+        "J9": [7.58, 13.84]
+      }
+    },
     {
       "why": "the board grew downwards to make room for the names of the digital rows",
       "shift": [0, 5.08],

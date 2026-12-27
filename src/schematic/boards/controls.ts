@@ -33,7 +33,7 @@ export const switchStops = (source: ComponentDef, id: string) => switchOf(source
 
 const restsBridged = (p: Placement) => p.kind === "SolderBridge" && p.pads === 3
 
-const notTurnedByHand = new Set<Placement["kind"]>(["SmdLed","AddressableLed","Pin","ChipResistor"])
+const notTurnedByHand = new Set<Placement["kind"]>(["SmdLed","AddressableLed","Pin","ChipResistor","EthernetConnector"])
 
 export const isControl = (p: Placement) => p.kind === "Joystick" || p.kind === "Jumper" || "bind" in p && !!p.bind && !notTurnedByHand.has(p.kind)
 

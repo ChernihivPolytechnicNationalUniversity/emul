@@ -5,12 +5,13 @@ import { Computer, Lan, Router, type Port } from "./lan"
 import { BoardClock, wallClock } from "./clock"
 import { base64ToBytes } from "@/lib/bytes"
 import { Shelf } from "./shelf"
+import type { LinkPartner } from "./wire"
 import { updateOverAir } from "./ota"
 import { FTP_PORT } from "./ftp"
 import { hostsPhone, type AirMessage, type ApOffer } from "./air"
 import { BROADCAST_IP, decode, decodeDhcp, decodeDnsAnswer, decodeDnsQuestion, DHCP_CLIENT_PORT, DHCP_SERVER_PORT, DNS_PORT, formatIp, ICMP_ECHO, MDNS_PORT, NTP_PORT, parseIp, type Packet } from "./packet"
 import { boardLevel, outOfReach, routerLevel } from "./signal"
-import { DEFAULT_CHANNEL, distanceBetween, hostName, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
+import { boardAt, boardEnd, cabledBoards, DEFAULT_CHANNEL, distanceBetween, hostName, maskOf, mismatch, on24, poolOf, reachable, sameNetwork, securityOf, ssidOf, type NetCable, type NetDevice, type NetDoc, type Wanted, type WantedNetwork } from "./doc"
 
 const LOG_LIMIT = 200
 const TLS_PORT = 443
@@ -18,6 +19,8 @@ const TLS_NAMES: Record<number, string> = { 1: "Client hello", 2: "Server hello"
 const DHCP_NAMES: Record<number, string> = { 1: "Discover", 2: "Offer", 3: "Request", 5: "Ack", 6: "Nak" }
 
 type Board = { ap: string; mac: string; ip: string | null; lan: Lan; port: Port; clock: BoardClock }
+type Identity = { mac: string | null; ip: string | null }
+type Wired = { who: Identity; port: Port; clock: BoardClock }
 type Phone = { ssid: string; host: Computer; port: Port; timer: ReturnType<typeof setInterval> }
 type Hotspot = { ssid: string; secured: boolean }
 type Node = { key: string; lan: Lan; host: Router | Computer | null }
@@ -93,6 +96,11 @@ export class Network {
   private announced = ""
   log: PacketRow[] = []
   private readonly boards = new Map<string, Board>()
+  /** The boards with a cable in, by board. */
+  private readonly wired = new Map<string, Wired>()
+  /** Who each board last was on a cable. It is the board's own, so it outlives the cable and ends with the run. */
+  private readonly tenOnly = new Set<string>()
+  private readonly identities = new Map<string, Identity>()
   private readonly spots = new Map<string, Hotspot>()
   private readonly phones = new Map<string, Phone>()
   private readonly stations = new Map<string, { addresses: string[]; member: string | null; talks?: boolean }>()
@@ -114,6 +122,23 @@ export class Network {
         this.send({ t: "offers", offers: this.offers() })
         this.send({ t: "apart", apart: this.doc.apart ?? [] })
         break
+      case "wire-hello":
+        this.unlearn(m.board)
+        if (m.tenOnly) this.tenOnly.add(m.board)
+        else this.tenOnly.delete(m.board)
+        this.send({ t: "cabled", boards: this.cabled })
+        break
+      case "wire-clock":
+        this.wired.get(m.board)?.clock.advance(m.timeUs)
+        return
+      case "wire-up": {
+        const w = this.wired.get(m.board)
+        if (!w) return
+        w.clock.advance(m.timeUs)
+        this.learnWired(w, m.frame)
+        w.port.send(m.frame)
+        break
+      }
       case "joined": {
         this.leave(m.board)
         const lan = this.nodes.get(m.ap)?.lan
@@ -253,6 +278,58 @@ export class Network {
     const ip = p?.arp ? p.arp.ip : p?.ip?.src
     if (ip && p?.src === b.mac) b.ip = formatIp(ip)
   }
+  private learnWired(w: Wired, frame: Uint8Array) {
+    const p = decode(frame)
+    if (!p) return
+    w.who.mac = p.src
+    const ip = p.arp ? p.arp.ip : p.ip?.src
+    if (ip) w.who.ip = formatIp(ip)
+  }
+  /** The router's word that the address is the board's: the board may stay silent long after it. */
+  private leased(board: string, frame: Uint8Array) {
+    const w = this.wired.get(board)
+    const udp = decode(frame)?.ip?.udp
+    if (!w || udp?.to !== DHCP_CLIENT_PORT) return
+    const lease = decodeDhcp(udp.data)
+    if (lease?.offered && lease.mac === w.who.mac && DHCP_NAMES[lease.options.get(53)?.[0] ?? 0] === "Ack") w.who.ip = formatIp(lease.offered)
+  }
+  /** The board started over: who it was no longer holds. */
+  private unlearn(board: string) {
+    this.lose(board)
+    const who = this.identities.get(board)
+    if (who) who.mac = who.ip = null
+  }
+  /** Nobody reaches the board any more: the connections to it end. */
+  private lose(board: string) {
+    const text = this.identities.get(board)?.ip
+    const ip = text ? parseIp(text) : null
+    if (ip !== null) for (const { host } of this.nodes.values()) host?.lost(ip)
+  }
+  wiredOf(board: string): { ip: string | null; mac: string | null } | null {
+    return this.wired.get(board)?.who ?? null
+  }
+  /** The board's address, over the air or a cable. */
+  addressOfBoard(board: string): string | null {
+    return this.boards.get(board)?.ip ?? this.wired.get(board)?.who.ip ?? null
+  }
+  private plugIn(board: string): Node {
+    const lan = new Lan()
+    const port = lan.attach((frame) => {
+      this.leased(board, frame)
+      this.send({ t: "wire-down", board, frame })
+    })
+    const who = this.identities.get(board) ?? { mac: null, ip: null }
+    this.identities.set(board, who)
+    this.wired.set(board, { who, port, clock: new BoardClock() })
+    return { key: board, lan, host: null }
+  }
+  private pullOut(board: string) {
+    const w = this.wired.get(board)
+    if (!w) return
+    w.clock.detach()
+    w.port.detach()
+    this.wired.delete(board)
+  }
   private leave(board: string) {
     const b = this.boards.get(board)
     if (!b) return
@@ -263,7 +340,8 @@ export class Network {
     if (ip !== null) for (const { host } of this.nodes.values()) host?.lost(ip)
   }
   unplugBoards() {
-    if (!this.boards.size && !this.wants.size && !this.spots.size && !this.stations.size) return
+    for (const id of this.identities.keys()) this.unlearn(id)
+    if (!this.wired.size && !this.boards.size && !this.wants.size && !this.spots.size && !this.stations.size) return
     this.wants.clear()
     for (const id of [...this.spots.keys()]) this.dark(id)
     this.stations.clear()
@@ -282,9 +360,12 @@ export class Network {
   }
   nameOf(board: string): string | null {
     const b = this.boards.get(board)
-    const near = b ? reachable(this.doc, b.ap) : new Set<string>()
+    const w = this.wired.get(board)
+    const mac = b?.mac ?? w?.who.mac
+    if (!mac) return null
+    const near = reachable(this.doc, b?.ap ?? boardEnd(board))
     for (const [id, node] of this.nodes) {
-      const name = near.has(id) && node.host instanceof Router ? node.host.hosts.get(b!.mac) : undefined
+      const name = near.has(id) && node.host instanceof Router ? node.host.hosts.get(mac) : undefined
       if (name) return `${name}.lan`
     }
     return null
@@ -299,6 +380,10 @@ export class Network {
   }
   busyRouters(): Set<string> {
     return new Set([...this.boards.values()].map((b) => b.ap))
+  }
+  /** The boards with a cable in, and what is at its other end. */
+  get cabled(): { board: string; partner: LinkPartner }[] {
+    return ends(this.doc).map(([board, other]) => ({ board, partner: this.tenOnly.has(boardAt(other) ?? "") ? "10-half" : "auto" }))
   }
   get apart() {
     return this.doc.apart ?? []
@@ -320,9 +405,13 @@ export class Network {
     const drop = (cable: NetCable) => {
       this.cables.get(cable.id)?.()
       this.cables.delete(cable.id)
+      for (const end of [cable.a, cable.b]) this.lose(boardAt(end) ?? "")
       touched.add(cable.a).add(cable.b)
     }
+    const cabled = new Set(cabledBoards(doc))
     const stale = (id: string) => {
+      const board = boardAt(id)
+      if (board) return !cabled.has(board)
       const d = devices.get(id)
       return !d || this.nodes.get(id)?.key !== keyOf(d)
     }
@@ -334,6 +423,7 @@ export class Network {
       if (stale(id)) {
         this.nodes.get(id)!.host?.detach()
         this.nodes.delete(id)
+        this.pullOut(boardAt(id) ?? "")
         touched.add(id)
       }
     for (const d of doc.devices)
@@ -341,6 +431,8 @@ export class Network {
         this.nodes.set(d.id, this.create(d))
         touched.add(d.id)
       }
+    for (const board of cabled) if (!this.nodes.has(boardEnd(board))) this.nodes.set(boardEnd(board), this.plugIn(board))
+    if (JSON.stringify(ends(before)) !== JSON.stringify(ends(doc))) this.send({ t: "cabled", boards: this.cabled })
     for (const d of doc.devices) this.serve(d)
     for (const id of [...this.shelves.keys()]) if (!devices.has(id)) this.shelves.delete(id)
     for (const id of [...this.brokers.keys()]) if (!devices.has(id)) this.brokers.delete(id)
@@ -442,6 +534,7 @@ export class Network {
       const router = new Router(lan, mac, ip!, maskOf(d))
       router.clockOf = (mac) => {
         for (const b of this.boards.values()) if (b.mac === mac) return b.clock
+        for (const w of this.wired.values()) if (w.who.mac === mac) return w.clock
         return wallClock
       }
       router.pool = poolOf(d)
@@ -556,4 +649,6 @@ export class Network {
   }
 }
 
+/** Each board on a cable with the cable's other end. */
+const ends = (doc: NetDoc) => doc.cables.flatMap((c) => [[c.a, c.b], [c.b, c.a]]).flatMap(([end, other]) => { const board = boardAt(end); return board ? [[board, other] as const] : [] })
 const keyOf = (d: NetDevice) => [d.kind, d.ip ?? "", d.mask ?? "", d.gateway ?? "", d.poolStart ?? "", d.poolSize ?? "", d.dhcp !== false].join("|")

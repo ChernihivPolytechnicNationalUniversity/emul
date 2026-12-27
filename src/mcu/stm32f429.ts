@@ -32,6 +32,8 @@ import { AdcBlock, adcPad, Dac, DAC_PADS, type Adc, type AdcSource } from "./per
 import { BackupSram } from "./periph/bkpsram"
 import { Dma, DMA_SPECS, DMA1_REQUESTS, DMA2_REQUESTS, F401_DMA1_REQUESTS, F401_DMA2_REQUESTS, F411_DMA1_REQUESTS, F411_DMA2_REQUESTS } from "./periph/dma"
 import { Dma2d } from "./periph/dma2d"
+import { Eth, type EthCommand, type EthEvent, type RmiiPads } from "./periph/eth"
+import { Lan8742a } from "./periph/lan8742a"
 import { Fmc } from "./periph/fmc"
 import { Ltdc } from "./periph/ltdc"
 import { I2c, I2C_SPECS, i2cPads, type I2cLine, type I2cPad } from "./periph/i2c"
@@ -41,6 +43,8 @@ import { Usart, USART_SPECS, L4_USART_SPECS, usartPads, type UsartPad } from "./
 import { DP_ATTACH_VOLTS, OTG_FS_F4, OTG_FS_F7, OTG_FS_PADS, OtgFifo, OtgFs, VBUS_VALID_VOLTS } from "./periph/otgfs"
 import { UsbHost, type UsbCommand, type UsbEvent } from "@/usb/host"
 import type { BusLine, UsartLine } from "@/sim/core-host"
+import { OBJECT_PROP } from "@/net/air-props"
+import { crc32 } from "@/net/ciphers"
 
 const LOAD_AVERAGED_OVER_SECONDS = 0.01
 const FLASH_BASE = 0x08000000
@@ -105,6 +109,11 @@ const L4_SRAM2_BASE = 0x10000000
 const AHB1ENR_BKPSRAMEN = 18
 const AHB1ENR_CRCEN = 12
 const AHB2ENR_OTGFSEN = 7
+const AHB1ENR_ETHMACEN = 25
+const AHB1ENR_ETHMACTXEN = 26
+const AHB1ENR_ETHMACRXEN = 27
+const PMC_RMII = 1 << 23
+const AF_ETH = 11
 const VDDA_RESOLUTION = 1e-4
 const INTERNAL_PULL_OHMS = 40e3
 const FLOATING_NODE_LEAK_OHMS = 1e10
@@ -166,6 +175,11 @@ export class Stm32 {
   readonly fmc: Fmc
   readonly ltdc = new Ltdc()
   readonly dma2d = new Dma2d()
+  /** The Ethernet MAC, on the chips that have one, and what is on its wire. */
+  readonly eth = new Eth()
+  private ethPads: { [K in keyof RmiiPads]: PadRef } | null = null
+  private ethEvents: EthEvent[] = []
+  private ethLights = ""
   readonly iwdg = new Iwdg()
   readonly wwdg = new Wwdg()
   /** The USB OTG FS core in device mode, and the PC at the other end of its cable. */
@@ -661,6 +675,28 @@ export class Stm32 {
       bus.attach(this.ltdc)
       bus.attach(this.dma2d)
     }
+    if (chip.ethernet) {
+      const eth = this.eth
+      eth.bus = bus
+      eth.raiseIrq = (irq) => this.cpu.scs.raiseIrq(irq)
+      eth.onUnsupported = (what) => this.unmodelled.feature(what)
+      eth.catchUp = () => this.sync(eth)
+      eth.reschedule = () => this.schedule()
+      eth.now = () => this.now
+      eth.hclk = () => this.clocks.hclk
+      const clock = (bit: number) => this.rcc.enabled("AHB1ENR", bit)
+      eth.clocks = () => ({ mac: clock(AHB1ENR_ETHMACEN), tx: clock(AHB1ENR_ETHMACTXEN), rx: clock(AHB1ENR_ETHMACRXEN) })
+      eth.routed = () => {
+        const pads = this.ethPads
+        if (!pads) return { ref: false, mdio: false, tx: false, rx: false }
+        const on = (...names: (keyof RmiiPads)[]) => names.every((n) => this.padHasAf(pads[n].port, pads[n].pin, AF_ETH))
+        const ref = (this.syscfg.get("PMC") & PMC_RMII) !== 0 && on("refClk")
+        return { ref, mdio: on("mdio", "mdc"), tx: ref && on("txEn", "txd0", "txd1"), rx: ref && on("crsDv", "rxd0", "rxd1") }
+      }
+      eth.onFrame = (frame) => this.ethEvents.push({ kind: "frame", frame, time: this.now })
+      bus.attach(eth)
+      this.synced.set(eth, 0)
+    }
     this.otg = new OtgFs(chip.line === "f7" ? OTG_FS_F7 : OTG_FS_F4)
     this.usbHost = new UsbHost(this.otg)
     {
@@ -1017,6 +1053,25 @@ export class Stm32 {
     }
   }
 
+  private installUid(words: readonly number[]) {
+    const where = this.bus.bytesAt(this.chip.factory!.uid.at)!
+    const view = new DataView(where.bytes.buffer, where.bytes.byteOffset + where.offset)
+    words.forEach((word, i) => view.setUint32(4 * i, word, true))
+  }
+
+  private uidOf: string | undefined
+  /** No two chips share a unique ID, and one keeps its own from run to run: it comes from the board's object. */
+  configure(props: Record<string, string>) {
+    const board = props[OBJECT_PROP]
+    if (board === this.uidOf || !this.chip.factory) return
+    this.uidOf = board
+    const [die, wafer, lot] = this.chip.factory.uid.words
+    if (!board) return this.installUid([die, wafer, lot])
+    // One lot, as chips off one reel: the place on the wafer and the wafer differ (RM0090 §39.1).
+    const h = crc32(new TextEncoder().encode(board))
+    this.installUid([(h & 0xff) | (((h >>> 8) & 0xff) << 16), ((wafer & ~0xff) | (1 + ((h >>> 16) % 25))) >>> 0, lot])
+  }
+
   private installFactoryBytes() {
     const factory = this.chip.factory
     if (!factory) return
@@ -1026,7 +1081,7 @@ export class Stm32 {
     }
     const otp = this.bus.bytesAt(factory.otp.base)!
     otp.bytes.fill(0xff, otp.offset, otp.offset + factory.otp.size)
-    factory.uid.words.forEach((word, i) => viewAt(factory.uid.at + 4 * i).setUint32(0, word, true))
+    this.installUid(factory.uid.words)
     for (const half of [factory.flashSizeKb, factory.vrefintCal, factory.tsCal1, factory.tsCal2, factory.packageData]) if (half) viewAt(half.at).setUint16(0, half.value, true)
   }
 
@@ -1363,6 +1418,11 @@ export class Stm32 {
     this.cpu.dbg?.onReset()
     // The PC on the USB cable lives on through the reset: back on the schedule from the core's new cycle 0.
     this.synced.set(this.usbLink, this.cpu.cycles)
+    if (this.chip.ethernet) {
+      this.eth.reset()
+      this.eth.phy?.reset(0)
+      this.synced.set(this.eth, this.cpu.cycles)
+    }
     if (this.rtc.running) this.synced.set(this.rtc, this.cpu.cycles)
     if (this.oscillators) this.synced.set(this.oscillators, this.cpu.cycles)
     // VBUS on PA9 and what the board holds D+ at are read afresh: a worker core is sent a pad's voltage
@@ -1715,6 +1775,35 @@ export class Stm32 {
     const h = this.usbHost
     const o = this.otg.status()
     return { state: h.state, pulledUp: o.pulledUp, device: h.device, failure: h.failure, problems: o.problems }
+  }
+  /** The board's Ethernet: its PHY, the cable, a frame off it. Taken at the core's present. */
+  ethCommand(cmd: EthCommand) {
+    if (!this.chip.ethernet) return
+    const eth = this.eth
+    this.sync(eth)
+    switch (cmd.kind) {
+      case "phy": {
+        this.ethPads = Object.fromEntries(Object.entries(cmd.pads).map(([line, pad]) => [line, parsePad(pad)!])) as NonNullable<typeof this.ethPads>
+        eth.phy = new Lan8742a()
+        eth.phy.onChange = () => {
+          const link = eth.phy?.link() ?? null
+          const lights = JSON.stringify(link)
+          if (lights === this.ethLights) return
+          this.ethLights = lights
+          this.ethEvents.push({ kind: "link", mbps: link?.mbps ?? null })
+        }
+        break
+      }
+      case "link":
+        eth.phy?.plug(cmd.partner, this.now)
+        break
+      case "frame":
+        eth.arrive(cmd.frame)
+    }
+    this.schedule()
+  }
+  drainEthEvents(): EthEvent[] {
+    return this.ethEvents.length ? this.ethEvents.splice(0) : []
   }
   /** What happened on the cable since the last look (attach, enumeration, data), oldest first. */
   drainUsbEvents(): UsbEvent[] {

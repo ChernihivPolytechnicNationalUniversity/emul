@@ -5,10 +5,10 @@ import type { Network } from "@/net/network"
 import { Browser } from "./Browser"
 import { viewers } from "./browsing"
 import { wifiProblem } from "./problems"
-import type { WirelessBoard } from "./NetworkPanel"
+import type { NetBoard } from "./NetworkPanel"
 import type { Page } from "./page"
 
-type Props = { doc: NetDoc; network: Network; boards: WirelessBoard[]; running: boolean; onRun: () => void; onProblem: (board: string) => void; visited: string; kept: Page | null; onVisit: (page: Page) => void; from: string | null; onFrom: (id: string) => void }
+type Props = { doc: NetDoc; network: Network; boards: NetBoard[]; running: boolean; onRun: () => void; onProblem: (board: string) => void; visited: string; kept: Page | null; onVisit: (page: Page) => void; from: string | null; onFrom: (id: string) => void }
 
 export default function BrowserTab({ doc, network, boards, running, onRun, onProblem, visited, kept, onVisit, from, onFrom }: Props) {
   const computers = viewers(doc, network, boards)
@@ -57,9 +57,11 @@ export default function BrowserTab({ doc, network, boards, running, onRun, onPro
       action={!boards.length ? undefined : !running ? { label: "Run", run: onRun } : seeking && { label: "Show in Problems", run: () => onProblem(seeking.id) }}
       waiting={
         !boards.length
-          ? "Pages served by your board open here. Put a Wi-Fi board on the bench, such as the NodeMCU, and load a web server sketch."
+          ? "Pages served by your board open here. Put a Wi-Fi or Ethernet board on the bench, such as the NodeMCU, and load a web server sketch."
           : !running
-            ? "Run the bench: the page opens here as soon as the board is on Wi-Fi."
+            ? "Run the bench: the page opens here as soon as the board is on the network."
+            : boards.every((b) => b.wired)
+              ? "Waiting for the board to get an address. Its cable is in the Network tab."
             : apart && computer
               ? `${apart.name} is on ${apart.router}, and ${computer.name} is not connected to it. Connect them with a cable in the Network tab.`
             : joining

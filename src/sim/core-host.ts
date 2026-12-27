@@ -19,6 +19,7 @@
  * Transport is a SharedArrayBuffer with Atomics: the loop and the core each write their own
  * side, double-banked by run parity so a bank being read is never the one being written.
  */
+import type { EthCommand, EthEvent } from "@/mcu/periph/eth"
 import { chipById, STM32F429ZI, type ChipProfile, type McuProfile, type MemoryRegion } from "@/mcu/chip"
 import { avrChipById } from "@/mcu/avr/chip"
 import { AvrCore } from "./avr-core"
@@ -225,6 +226,9 @@ export interface CoreHost {
   drainBusEvents?(): CoreBusEvent[]
   /** What the PC does on the core's own USB (the cable, a port opened, bytes typed), at the core's present. */
   usbCommand?(cmd: UsbCommand): void
+  /** The board's Ethernet behind the core's MAC, and what came of it since the last drain (own time). */
+  ethCommand?(cmd: EthCommand): void
+  drainEthEvents?(): EthEvent[]
   /** What happened on that cable since the last drain (own time). */
   drainUsbEvents?(): UsbEvent[]
   supplyCurrent(): number
@@ -430,6 +434,15 @@ export class LocalCore implements CoreHost {
   peekDuty(pad: PadRef, interval: number) {
     return this.mcu.peekDuty(pad, interval)
   }
+  configure(props: Record<string, string>) {
+    this.mcu.configure(props)
+  }
+  ethCommand(cmd: EthCommand) {
+    this.mcu.ethCommand(cmd)
+  }
+  drainEthEvents() {
+    return this.mcu.drainEthEvents()
+  }
   usbCommand(cmd: UsbCommand) {
     this.mcu.usbCommand(cmd)
   }
@@ -632,6 +645,7 @@ export type ToCore =
   | { t: "inspect"; seq: number; req: InspectRequest }
   | { t: "reference"; seq: number; volts: number; wiring: { grounded: boolean; wired: boolean } }
   | { t: "usb"; cmd: UsbCommand }
+  | { t: "eth"; cmd: EthCommand }
 /** Messages from the core worker. */
 export type FromCore =
   | { t: "status"; seq: number; status: CoreStatus }
@@ -642,6 +656,7 @@ export type FromCore =
   | { t: "busEvents"; events: CoreBusEvent[] }
   /** The PC's view of the core's USB since the last report: attach, enumeration, data. */
   | { t: "usbEvents"; events: UsbEvent[] }
+  | { t: "ethEvents"; events: EthEvent[] }
 
 /** How a remote core's messages travel; the environment (browser or node) provides it. */
 export interface CoreTransport {
@@ -746,6 +761,8 @@ export class RemoteCore implements CoreHost {
         // Taken by the loop at its next look; a loop that never looks (no analyser) keeps the newest.
         for (const e of msg.events) this.busEvents.push(e)
         if (this.busEvents.length > 4096) this.busEvents.splice(0, this.busEvents.length - 4096)
+      } else if (msg.t === "ethEvents") {
+        this.ethEvents.push(...msg.events)
       } else if (msg.t === "usbEvents") {
         // Data is not dropped: a loop that never drains is a loop with no Computer tab, and the events stay few.
         for (const e of msg.events) this.usbEvents.push(e)
@@ -1104,6 +1121,13 @@ export class RemoteCore implements CoreHost {
   backupDomainCurrent(vbat: number) {
     const tables = "pads" in this.chip.electrical ? this.chip.electrical.supply : undefined
     return tables ? backupDomainAmps(tables, this.backupDomainState(), vbat) : 0
+  }
+  private ethEvents: EthEvent[] = []
+  ethCommand(cmd: EthCommand) {
+    this.post({ t: "eth", cmd })
+  }
+  drainEthEvents(): EthEvent[] {
+    return this.ethEvents.length ? this.ethEvents.splice(0) : []
   }
   private usbEvents: UsbEvent[] = []
   usbCommand(cmd: UsbCommand) {

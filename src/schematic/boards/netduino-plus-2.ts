@@ -113,9 +113,9 @@ export default readLayout({
     { ref: "D7", kind: "SmdLed", x: 2.75, y: 8.92, angle: 180, bind: "ACT", color: "green", length: 1.6, label: { text: "ACT", side: "top", size: 1.2 } },
     { ref: "J1", kind: "DcConnector", x: 3.95, y: 50.19, bind: "DC" },
     { ref: "J3", kind: "UsbConnector", x: 1.375, y: 35.789, bind: "USB" },
+    { ref: "J9", kind: "EthernetConnector", x: 7.62, y: 18.84, bind: "ETH" },
   ],
   soon: [
-    { ref: "J9", name: "RJ45 network side", x: 7.62, y: 18.84, width: 14.6, height: 20.2, angle: 90 },
     { ref: "J8", name: "MicroSD card", x: 18.62, y: 48.28, width: 14.2, height: 15.9 },
     { ref: "J7", name: "J7 Mini JTAG", x: 70.24, y: 31.13, width: 6.35, height: 2.54, angle: 90 },
   ],

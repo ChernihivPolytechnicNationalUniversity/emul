@@ -1,3 +1,4 @@
+import { OBJECT_PROP } from "@/net/air-props"
 import { describe, expect, it } from "vitest"
 import { STM32F405RG, STM32F407VG, STM32F429ZI, type ChipProfile } from "@/mcu/chip"
 import { Bus } from "@/mcu/bus"
@@ -116,6 +117,16 @@ describe.each([
     const uid = [0, 4, 8].map((o) => mcu.bus.read(0x1fff7a10 + o, 4) >>> 0)
     expect.soft(uid.some((word) => word !== 0), "UID").toBe(true)
     expect.soft(mcu.bus.read(0x1fff7a22, 2), "F_SIZE in KB").toBe(flashKb)
+  })
+
+  it("gives every board a unique ID of its own, the same in every run", () => {
+    const uid = (object?: string) => {
+      const { mcu } = bare(chip)
+      mcu.configure(object ? { [OBJECT_PROP]: object } : {})
+      return [0, 4, 8].map((o) => (mcu.bus.read(0x1fff7a10 + o, 4) >>> 0).toString(16)).join("-")
+    }
+    expect(uid("a")).toBe(uid("a"))
+    expect(new Set([uid(), uid("a"), uid("b"), uid("c")]).size).toBe(4)
   })
 
   it("keeps the OTP blank (0x1FFF7800–0x1FFF7A0F reads 0xFF) and refuses a plain store to the signature", () => {

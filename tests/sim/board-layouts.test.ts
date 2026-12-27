@@ -18,7 +18,7 @@ const aliases: Record<string, Record<string,string>> = {
   "stm32f4-discovery": { CN1: "USB" },
   "nucleo-f429zi": { B2: "RESET", CN1: "USB" },
   "nucleo-l476rg": { B2: "RESET", CN1: "USB" },
-  "netduino-plus-2": { SW1: "BTN", D2: "PWR", D3: "LED", D7: "ACT", J1: "DC", J3: "USB" },
+  "netduino-plus-2": { SW1: "BTN", D2: "PWR", D3: "LED", D7: "ACT", J1: "DC", J3: "USB", J9: "ETH" },
   "open746i-c": {
     "base:P17": "BOOT0", "base:Power1": "DC", "core:USB.J1": "MUSB", "base:POW_LED1": "PWR",
     "base:D2": "RXLED", "base:D1": "TXLED", "base:USERLED1": "LED1", "base:USERLED2": "LED2",

@@ -53,7 +53,7 @@ export const reasons: Reasons = {
   "control no layout can set": {
     zoom: view, tier: view, viewRotation: view, rotation: view, "PinHeader.mirror": view,
     hold: example, position: example, contact: example, contactPost: example, kind: example, state: example,
-    active: example, current: example, vf: example, "Pin.color": example, "UsbConnector.initial": example, "DcConnector.initial": example,
+    active: example, current: example, vf: example, "Pin.color": example, "UsbConnector.initial": example, "DcConnector.initial": example, "EthernetConnector.initial": example,
     "SolderBridge.initial": circuit, "ZeroOhmLink.initial": circuit, "ZeroOhmSelector.initial": circuit,
     "DisplayPanel.showScreen": example, "DisplayPanel.upper": example, "DisplayPanel.lower": example,
     "AddressableLed.showCorner": "boards always show the corner mark",
@@ -66,7 +66,7 @@ export const reasons: Reasons = {
     files: "tries a logo before it is stored",
     example: catalogue, bracketStart: catalogue, bracketEnd: catalogue, captionOffset: catalogue, depths: catalogue, sharedPositions: catalogue,
     rowNames: catalogue, rowNamesAt: catalogue, rowPitch: catalogue, shroud: catalogue, stagger: catalogue, "PinHeader.branches": catalogue, markFirst: catalogue,
-    connector: shape, serial: shape, "UsbConnector.side": shape, "DcConnector.side": shape, "UsbConnector.showLabel": shape,
+    connector: shape, serial: shape, "UsbConnector.side": shape, "DcConnector.side": shape, "EthernetConnector.side": shape, "UsbConnector.showLabel": shape,
     "Pin.mount": example, "Pin.label": example, "UsbConnector.label": shape,
     "DisplayPanel.angle": still, "FfcTail.angle": still, "InstrumentCase.angle": still, "Membrane.angle": still, "MembraneKey.angle": still, "SealedProbe.angle": still,
     "Soon.color": "every board keeps the grey shade", secondaryLabel: example,
@@ -118,7 +118,6 @@ export const translated: Readonly<Record<string, string>> = {
 }
 
 export const unplaced: Readonly<Record<string, string>> = {
-  EthernetConnector: "CN14 and J9 are still reserved as Soon",
   BicolourLed: "made for Discovery LD1 and Nucleo LD4, both reserved as Soon until ST-LINK is modelled",
 }
 

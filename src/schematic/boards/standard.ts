@@ -39,7 +39,7 @@ const portCaptions: Record<string,Placement["kind"]> = { USB: "UsbConnector","US
 const capHeight = .75
 const descent = .2
 const hanging = /[_gjpqy,;()[\]{}|@Q]/
-const edgeMounted = new Set(["UsbConnector","DcConnector","TemporaryRibbon","FfcTail","SealedProbe","Soon"])
+const edgeMounted = new Set(["UsbConnector","DcConnector","EthernetConnector","TemporaryRibbon","FfcTail","SealedProbe","Soon"])
 const drilled = new Set<string>(["Mount","Unplated bore","Plated bore","Via"])
 const designators: Partial<Record<Placement["kind"],RegExp>> = {
   ChipResistor: /^(?:R|H|SB|JMP)\d+$/, ZeroOhmLink: /^(?:R|H|SB|D)\d+$/, ZeroOhmSelector: /^(?:R|H|SB|JP)\d+$/, ResistorArray: /^(?:RN|RP|R|RR)\d+[A-Z]?$/,
@@ -47,9 +47,9 @@ const designators: Partial<Record<Placement["kind"],RegExp>> = {
   FerriteBead: /^(?:FB|L)\d+$/, Inductor: /^L\d+$/, Transformer: /^(?:T|U)\d+$/, Fuse: /^F\d+$/, EsdSuppressor: /^(?:D|ESD|U)\d+$/,
   Varistor: /^(?:RV|Z)\d+$/, ChipDiode: /^(?:D|CR)\d+$/, Transistor: /^(?:Q|T)\d+$/, Crystal: /^(?:Y|X|Q)\d+$/, Accelerometer: /^U\d+$/,
   IcPackage: /^(?:(?:Z?U|IC|D|Q|T)\d+|VR\d*)$/, SmdLed: /^(?:LED|LD|D)\d+$/, AddressableLed: /^(?:LED|LD|D)\d+$/, PushButton: /^(?:SW|S|B|K)\d+$/, SlideSwitch: /^(?:SW|S)\d+$/, Joystick: /^S\d+$/,
-  UsbConnector: /^(?:J|X|CN|P)\d+$/, DcConnector: /^(?:J|X|CN|P)\d+$/, PinHeader: /^(?:J|X|CN|P|JP|EXT)\d+$/, Jumper: /^(?:JP|JMP|J|P)\d+$/, SolderBridge: /^(?:SB|SJ|JP|B)\d+$/,
+  UsbConnector: /^(?:J|X|CN|P)\d+$/, DcConnector: /^(?:J|X|CN|P)\d+$/, EthernetConnector: /^(?:J|X|CN|P)\d+$/, PinHeader: /^(?:J|X|CN|P|JP|EXT)\d+$/, Jumper: /^(?:JP|JMP|J|P)\d+$/, SolderBridge: /^(?:SB|SJ|JP|B)\d+$/,
 }
-const mayCarryWord = new Set<string>(["SmdLed","PushButton","SlideSwitch","Joystick","UsbConnector","DcConnector","PinHeader","Jumper","SolderBridge"])
+const mayCarryWord = new Set<string>(["SmdLed","PushButton","SlideSwitch","Joystick","UsbConnector","DcConnector","EthernetConnector","PinHeader","Jumper","SolderBridge"])
 const readsAsDesignator = /^[A-Z]{1,3}\d+$/
 
 function wrongDesignator({ kind,ref }: Placement) {
@@ -253,7 +253,7 @@ function wordsOf(layout: BoardLayout, source: ComponentDef): { ref: string; text
     return texts.flat(3).flatMap(text => text ? [{ ref: p.ref,text }] : [])
   })
   return [...prints,...parts,...source.pins.flatMap(pin => [pin.label,pin.secondaryLabel].flatMap(text => text ? [{ ref: pin.id,text }] : [])),
-    ...source.parts.flatMap(part => part.type === "usb" || part.type === "dc" ? [{ ref: part.id,text: part.label }] : []),
+    ...source.parts.flatMap(part => part.type === "usb" || part.type === "dc" || part.type === "ethernet" ? [{ ref: part.id,text: part.label }] : []),
     ...layout.soon.flatMap(area => [area.name,area.label].flatMap(text => text ? [{ ref: area.ref,text }] : []))]
 }
 
@@ -339,7 +339,7 @@ export function boardFaults(layout: BoardLayout, source: ComponentDef, view: Boa
   const ring = ringOf(profile)
   for (const { ref,detail } of ring ? ringAngles(layout.parts,ring) : squareAngles(layout.parts)) fault("angle",ref,detail)
   layout.parts.forEach(p => {
-    if (p.kind !== "UsbConnector" && p.kind !== "DcConnector") return
+    if (p.kind !== "UsbConnector" && p.kind !== "DcConnector" && p.kind !== "EthernetConnector") return
     const short = -outsideBy(mouthOf(partBody(p,source),source,p.bind),module && p.ref.startsWith("core:") ? boxCorners(module) : contour)
     if (short > contact) fault("port edge",p.ref,short.toFixed(2)+" mm inside the board")
   })

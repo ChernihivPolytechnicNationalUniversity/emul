@@ -1,3 +1,4 @@
+import { NOT_MODELLED as ETHERNET } from "@/mcu/periph/eth"
 import { STM32F429ZI } from "@/mcu/chip"
 import { BoardIcon } from "../icons"
 import { mcuModel } from "../mcu-model"
@@ -175,6 +176,7 @@ const parts: BoardPart[] = [
   { type: "button", id: "RESET", label: "RESET", mcu: "NRST", printed: true },
   { type: "usb", id: "USB", label: "CN1 USB", side: "top", connector: "micro-b", mouth: 1.09, initial: { on: true } },
   { type: "usb", id: "CN13", label: "CN13 OTG", side: "bottom", connector: "micro-ab", mouth: 1.09, initial: { on: false } },
+  { type: "ethernet", id: "CN14", label: "CN14 Ethernet", side: "bottom", connector: "Shielded" },
   { type: "led", id: "LD7", label: "LD7", color: "#ef4444", printed: true },
   { type: "led", id: "LD8", label: "LD8", color: "#22c55e", printed: true },
   link("SB2", "+3V3 ↔ +3V3_PER, the supply of LD7 and LD8"),
@@ -313,6 +315,8 @@ export const nucleoF429zi: ComponentDef = boardDef(layout, {
   keywords: ["STM32", "STM32F429ZI", "NUCLEO-F429ZI", "Nucleo", "Nucleo-144", "MB1137", "ST-LINK", "Cortex-M4"],
   // OTG FS on PA11/PA12 to CN13 (not CN1, the ST-LINK's): plugged, the PC sees whatever the firmware makes of it.
   nativeUsb: { part: "CN13" },
+  // U9 LAN8742A on the MCU's RMII (UM1974 Table 16), with JP6 and JP7 fitted as shipped. nRST is the board's NRST.
+  ethernet: { part: "CN14", pads: { refClk: "PA1", mdio: "PA2", mdc: "PC1", crsDv: "PA7", rxd0: "PC4", rxd1: "PC5", txEn: "PG11", txd0: "PG13", txd1: "PB13" } },
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
@@ -323,7 +327,7 @@ export const nucleoF429zi: ComponentDef = boardDef(layout, {
     CN10: vertical(count(1, 33, 2), count(2, 34, 2)),
   },
   soon: [
-    "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "CN14 Ethernet", "SB4 to CN11", "SB7 to CN12", "SB8 to X3", "SB9 to X3", "SB13 Ethernet", "SB16 Ethernet", "SB17 Ethernet",
+    "ST-LINK/V2-1 with SWD", "LD4 COM", "CN11 ST morpho", "CN12 ST morpho", "JP3 power source and LD6", "JP5 IDD", "SB4 to CN11", "SB7 to CN12", "SB8 to X3", "SB9 to X3", "SB13 Ethernet", "SB16 Ethernet", "SB17 Ethernet",
     "JP4 OTG", "JP6", "JP7",
   ],
   pins,
@@ -386,7 +390,7 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "CN13 cannot power the board", cite: { page: 27, at: "§7.10 Warning" }, test: "tests/sim/nucleo-usb.test.ts" },
       { what: "U12 VBUS switch on PG6", cite: { doc: "st-mb1137-sch", page: 4, at: "U12" }, test: "tests/sim/nucleo-usb.test.ts" },
     ],
-    notModelled: [{ what: "No ST-LINK SWD protocol" }, { what: "No ST-LINK mass storage" }, { what: "No Ethernet MAC or PHY" }, { what: "No USB host mode" }, { what: "No U12 over-current fault (LD7)" }],
+    notModelled: [{ what: "No ST-LINK SWD protocol" }, { what: "No ST-LINK mass storage" }, ...ETHERNET.map((what) => ({ part: "Ethernet", what })), { what: "No USB host mode" }, { what: "No U12 over-current fault (LD7)" }],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

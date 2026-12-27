@@ -1,3 +1,5 @@
+import type { RmiiPads } from "@/mcu/periph/eth"
+import type { EthernetSocket } from "./ethernet-connector"
 import type { Characteristic } from "./characteristics"
 import type { OptLevel, SourceFile } from "emul-shared/source"
 import type { HdlNetlist } from "emul-shared/hdl"
@@ -234,6 +236,19 @@ export type PartDef =
       mouth?: number
       socket?: { w: number; d: number }
       initial?: PartState
+    }
+  | {
+      /**
+       * An Ethernet socket. Its cable is in the network (`NetDoc.cables`), never in the board's own
+       * parts, so the field only draws it (`withCables`) and nothing on the board plugs it.
+       */
+      type: "ethernet"
+      id: string
+      label: string
+      x: number
+      y: number
+      side: Side
+      connector: EthernetSocket
     }
   | {
       /**
@@ -593,6 +608,12 @@ export type ComponentDef = {
    * the Computer tab, a HID device, or an "Unknown USB Device" and why — with no wire on the field.
    */
   nativeUsb?: { part: string }
+  /**
+   * The board has a modelled Ethernet controller behind its socket `part`, and the Network panel
+   * gives it a port. The controller is the board's digital part (`DigitalPart.ethernet`), or, with
+   * `pads`, the MCU's own MAC with a LAN8742A on those RMII pads.
+   */
+  ethernet?: { part: string; pads?: RmiiPads }
   /** Pin whose voltage powers the on-board MCU; the core holds in reset while it is low. */
   mcuPower?: string
   /** Pin that is the MCU's NRST; the core holds in reset while it is low. */

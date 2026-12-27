@@ -56,6 +56,7 @@ const parts: BoardPart[] = [
   { type: "led", id: "ACT", label: "ACT", color: LED_COLORS.green.css, printed: true },
   { type: "button", id: "BTN", label: "BTN", mcu: "PB11", printed: true },
   { type: "usb", id: "USB", label: "USB", side: "left", connector: "micro-b", mouth: 2.95, initial: { on: true } },
+  { type: "ethernet", id: "ETH", label: "Ethernet", side: "left", connector: "Plastic" },
 ]
 
 // --- electrical model ---------------------------------------------------------
@@ -165,13 +166,15 @@ export const netduinoPlus2: ComponentDef = boardDef(layout, {
   board: { vendor: "Secret Labs", mcu: "STM32F405RG", mhz: 168, volts: 3.3, tags: ["Ethernet"], photo: "netduino-plus-2.webp", core: "Cortex-M4F", memory: "1 MB / 192 KB", onBoard: ["Ethernet", "microSD", "LED", "button"] },
   // OTG FS on PA11/PA12 to the board's USB connector: plugged, the PC sees whatever the firmware makes of it.
   nativeUsb: { part: "USB" },
+  // U5 behind J9: its cable is drawn and plugged in the Network panel.
+  ethernet: { part: "ETH" },
   description: "STM32F405RG",
   keywords: ["STM32", "STM32F405RG", "Netduino", "Ethernet", "ENC28J60", "Cortex-M4"],
   category: "boards",
   icon: BoardIcon,
   prefix: "U",
   headers: Object.fromEntries(Object.entries(netduinoRows).map(([ref, ids]) => [ref, horizontal(ids)])),
-  soon: ["RJ45 network side", "MicroSD card", "J7 Mini JTAG"],
+  soon: ["MicroSD card", "J7 Mini JTAG"],
   pins,
   parts,
   model,
@@ -199,8 +202,7 @@ export const netduinoPlus2: ComponentDef = boardDef(layout, {
     Ethernet: "ENC28J60 on SPI1, CS PC8",
     // microSD: SPI3: SCK PC10, MISO PC11, MOSI PC12, CS PB0; card detect PB5 (low = inserted)
     microSD: "SPI3, CS PB0, CD PB5",
-    // Not modelled: microSD card, the ENC28J60's network side (no cable to another host: what it sends goes nowhere,
-    //   nothing arrives), the MCO1 clock as a signal (the ENC28J60 is clocked whenever it is powered), the VIN/USB
+    // Not modelled: microSD card, the MCO1 clock as a signal (the ENC28J60 is clocked whenever it is powered), the VIN/USB
     //   comparator (both sources feed +5V), the MiniJTAG header
     // Source: Secret Labs CW0034 Rev A schematic; Arduino Uno R3 board file for the outline
   },
@@ -231,11 +233,12 @@ const RECORDS: Record<string, Datasheet> = {
       { what: "User button read by firmware", test: "tests/sim/f405-boards-firmware.test.ts" },
       { what: "Header rails switched by PB2", cite: { doc: "secretlabs-cw0034", page: 1, at: "Header Power Switches" }, test: "tests/sim/netduino-plus-2.test.ts" },
       { what: "Ethernet controller answers on SPI", test: "tests/sim/f405-boards-firmware.test.ts" },
+      { what: "Ethernet frames reach the network", test: "tests/sim/ethernet-wire.test.ts" },
       { what: "RESET through the buffer", test: "tests/sim/netduino-plus-2.test.ts" },
       { what: "BOOT0 low, button raises it", cite: { doc: "secretlabs-cw0034", page: 1, at: "BOOT0" }, test: "tests/sim/netduino-plus-2.test.ts" },
       { what: "D0–D13 and A0–A5 mapped", test: "tests/sim/netduino-plus-2.test.ts" },
     ],
-    notModelled: [{ what: "No microSD card" }, { what: "Ethernet reaches no other host" }, { what: "No MCO1 clock signal" }, { what: "No VIN/USB comparator" }, { what: "No USB bootloader" }, { what: "MiniJTAG header does nothing" }, ...ENC28J60.map((what) => ({ part: "ENC28J60", what }))],
+    notModelled: [{ what: "No microSD card" }, { what: "No MCO1 clock signal" }, { what: "No VIN/USB comparator" }, { what: "No USB bootloader" }, { what: "MiniJTAG header does nothing" }, ...ENC28J60.map((what) => ({ part: "ENC28J60", what }))],
   },
 }
 for (const def of defs) def.datasheet ??= RECORDS[def.id]

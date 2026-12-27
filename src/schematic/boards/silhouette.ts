@@ -9,7 +9,7 @@ import { cornerOf, ringOf, workingProfile } from "./profile"
 import { reservationArt } from "./reservations"
 import { ribbonOutline } from "./ribbon-shape"
 
-const drawnByTheirPart = new Set<Placement["kind"]>(["Pin","SmdLed","UsbConnector","DcConnector"])
+const drawnByTheirPart = new Set<Placement["kind"]>(["Pin","SmdLed","UsbConnector","DcConnector","EthernetConnector"])
 
 const polygon = (points: readonly Point[], from: Point) => "M"+points.map(p => cells(p.x-from.x)+" "+cells(p.y-from.y)).join("L")+"Z"
 

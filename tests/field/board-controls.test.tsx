@@ -69,6 +69,7 @@ const operations: { [K in Kind]: Presses<K> | null } = {
   ZeroOhmSelector: toggles,
   UsbConnector: toggles,
   DcConnector: toggles,
+  EthernetConnector: null,
   PushButton: springs,
   MembraneKey: springs,
   PinHeader: null,

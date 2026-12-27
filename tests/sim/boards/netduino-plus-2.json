@@ -47,6 +47,7 @@
   "J1": "DcConnector",
   "J2": "PinHeader",
   "J3": "UsbConnector",
+  "J9": "EthernetConnector",
   "J4": "PinHeader",
   "J5": "PinHeader",
   "J6": "PinHeader",

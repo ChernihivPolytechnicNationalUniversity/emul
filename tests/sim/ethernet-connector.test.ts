@@ -4,17 +4,33 @@ import { describe, expect, it } from "vitest"
 import { EthernetConnector } from "@/components/field/EthernetConnector"
 import { exchange } from "@/components/field/ethernet-frames"
 import { partTier, type Tier } from "@/schematic/detail"
-import { contactLayout, ethernetFrame, ethernetSockets } from "@/schematic/ethernet-connector"
+import { contactLayout, ethernetFrame, ethernetSockets, withCables } from "@/schematic/ethernet-connector"
 import { layouts } from "@/schematic/boards/layouts"
+import { sourceFor } from "@/schematic/boards/model"
 
 describe("EthernetConnector", () => {
-  it.each([
-    ["Shielded", "nucleo-f429zi", "CN14", 0],
-    ["Plastic", "netduino-plus-2", "J9", 90],
-  ] as const)("fits the reserved %s socket before rotation", (kind, model, ref, turn) => {
-    const area = layouts[model].soon.find(s => s.ref === ref)!
-    const { width, depth } = ethernetSockets[kind]
-    expect([width, depth, turn]).toEqual([area.width, area.height, area.angle ?? 0])
+  it("is placed on every board with a socket, and nothing is reserved for one", () => {
+    const placed = Object.entries(layouts).flatMap(([board, layout]) => layout.parts.filter(p => p.kind === "EthernetConnector").map(p => `${board} ${p.ref}`))
+    expect(placed.sort()).toEqual(["netduino-plus-2 J9", "nucleo-f429zi CN14"])
+    expect(Object.values(layouts).flatMap(l => l.soon).filter(s => /^(CN|J)\d+ Ethernet/i.test(s.name ?? ""))).toEqual([])
+    const { width, depth } = ethernetSockets.Shielded
+    expect([width, depth]).toEqual([16.3, 15.4]) // the photo gives 16.2 × 15.9
+  })
+
+  it("is a passive drawing on a board: the network plugs the cable", () => {
+    const board = (plugged: boolean) => renderToStaticMarkup(createElement(EthernetConnector, { connector: "Plastic", side: "left", tier: "full", value: plugged, name: "Ethernet" }))
+    for (const plugged of [false, true]) {
+      expect(board(plugged)).not.toMatch(/role="button"|tabindex|aria-pressed|cursor-pointer/)
+      expect(board(plugged)).toContain("data-contact=")
+      expect(board(plugged)).toContain(`opacity="${plugged ? 1 : .6}"`)
+    }
+    const placed = [{ id: "a", def: "netduino-plus-2" }, { id: "b", def: "netduino-plus-2" }]
+    const parts = { "a:USB": { on: true } }
+    expect(withCables(parts, placed, [], sourceFor)).toBe(parts)
+    expect(withCables(parts, placed, ["b"], sourceFor)).toEqual({ "a:USB": { on: true }, "b:ETH": { on: true } })
+  })
+
+  it.each(["Shielded", "Plastic"] as const)("turns the preview of the %s socket without resizing it", kind => {
     const frame = (side: "left" | "bottom", zoom: number) => ethernetFrame(kind, side, zoom)
     for (const zoom of [10, 25, 100, 200]) {
       expect(frame("left", zoom).svg.width).toBe(frame("bottom", zoom).svg.height)

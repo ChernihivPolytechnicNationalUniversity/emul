@@ -1,5 +1,4 @@
 import { addressableLeds } from "@/schematic/addressable-led"
-import { dcGeometry } from "@/schematic/dc-jack"
 import { displayPanels } from "@/schematic/display-panel"
 import { ffcBoxes, ffcSize } from "@/schematic/ffc-tail"
 import { instrumentBoxes } from "@/schematic/instrument-case"
@@ -19,19 +18,19 @@ import { ledBody } from "@/schematic/smd-led"
 import { focusEmphasis, focusSchedule, type FocusBox, type FocusItem, type FocusRole } from "@/schematic/focus"
 import type { ComponentDef } from "@/schematic/types"
 import { transducerSizes } from "@/schematic/ultrasonic-transducer"
-import { MM_PER_CELL as pitch, USB_TURN, usbGeometry } from "@/schematic/usb-connectors"
+import { MM_PER_CELL as pitch, USB_TURN } from "@/schematic/usb-connectors"
 import { encoderSize } from "@/schematic/push-encoder"
 import { trimmerPackages } from "@/schematic/trimmer"
 import { placementLabel, type BoardLayout, type Placement } from "./layout"
 import { assemblyHeader } from "./headers"
-import { centeredSocket } from "./ports"
+import { centeredSocket, portSize } from "./ports"
 
 const roles = {
   RadioModule: "anchor", PrintedAntenna: "landmark",
   IcPackage: "package", Transformer: "landmark", Crystal: "landmark", Accelerometer: "landmark", Inductor: "landmark",
   ElectrolyticCan: "anchor", PinHeader: "live", TemporaryRibbon: "live", Pin: "live", Joystick: "live", Jumper: "live",
   SolderBridge: "live", ZeroOhmSelector: "live", ZeroOhmLink: "live", PushButton: "live", SlideSwitch: "live",
-  SmdLed: "live", AddressableLed: "live", UsbConnector: "live", DcConnector: "live", UltrasonicTransducer: "live", GasSensor: "live", Trimmer: "live", PushEncoder: "live", DisplayPanel: "live", FfcTail: "live",
+  SmdLed: "live", AddressableLed: "live", UsbConnector: "live", DcConnector: "live", EthernetConnector: "live", UltrasonicTransducer: "live", GasSensor: "live", Trimmer: "live", PushEncoder: "live", DisplayPanel: "live", FfcTail: "live",
   SealedProbe: "live", Membrane: "live", MembraneKey: "live", InstrumentCase: "live",
   ChipResistor: "minor", ChipCapacitor: "minor", PolarisedCapacitor: "minor", TantalumCapacitor: "minor", ResistorArray: "minor",
   FerriteBead: "minor", Fuse: "minor", EsdSuppressor: "minor", Varistor: "minor", ChipDiode: "minor", Transistor: "minor",
@@ -83,9 +82,10 @@ export function partBody(p: Placement, source?: ComponentDef): OrientedBox {
       return box(width,height)
     }
     case "UsbConnector":
-    case "DcConnector": {
+    case "DcConnector":
+    case "EthernetConnector": {
       const port = centeredSocket(live(),p.bind)
-      const { w,d } = port.type === "dc" ? dcGeometry(port) : usbGeometry(port)
+      const { w,d } = portSize(port)
       return box(d,w,USB_TURN[port.side])
     }
     case "UltrasonicTransducer": return { ...box(transducerSizes[p.package],transducerSizes[p.package]),round: true }

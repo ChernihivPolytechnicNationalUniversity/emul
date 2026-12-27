@@ -51,6 +51,7 @@
   "CN9": "PinHeader",
   "CN10": "PinHeader",
   "CN13": "UsbConnector",
+  "CN14": "EthernetConnector",
   "D3": "ChipDiode",
   "D4": "ChipDiode",
   "D5": "ChipDiode",

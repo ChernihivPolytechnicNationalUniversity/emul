@@ -2,6 +2,7 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react"
 import * as mounted from "@/components/field/MountedParts"
 import { AddressableLed } from "@/components/field/AddressableLed"
 import { DcConnector } from "@/components/field/DcConnector"
+import { EthernetConnector } from "@/components/field/EthernetConnector"
 import type { GlassPart } from "@/components/field/DisplayGlass"
 import { DisplayPanel } from "@/components/field/DisplayPanel"
 import { FfcTail } from "@/components/field/FfcTail"
@@ -101,9 +102,12 @@ function Caps({ part, tier, rotation, mirrored, reading, turn }: CapsProps) {
     onChange={turn && (caps => turn(caps.reduce((mask,i) => mask | 1 << i-1,0)))} />
 }
 
-function Socket({ source, id, tier, value, rotation, turn }: { source: ComponentDef; id: string; tier: Tier; value: boolean; rotation: HeaderRotation; turn?: Turn }) {
+function Socket({ source, id, tier, value, rotation, turn, lamps }: { lamps?: LiveFeed; source: ComponentDef; id: string; tier: Tier; value: boolean; rotation: HeaderRotation; turn?: Turn }) {
   const flip = readable(rotation)
   const port = centeredSocket(source,id)
+  if (port.type === "ethernet") return <g transform={`translate(${port.x*pitch} ${port.y*pitch})`}>
+    <EthernetConnector connector={port.connector} side={port.side} tier={tier} value={value} name={port.label} lamps={lamps && { id, feed: lamps }} />
+  </g>
   const props = { g: mm, tier, keyboard: true, value, name: port.label, onChange: turn && (() => turn(!value)) }
   return port.type === "usb" ? <UsbConnector {...props} part={port} textScale={1} partText={(x,y) => flip ? `rotate(${flip} ${x} ${y})` : undefined} /> : <DcConnector {...props} part={port} />
 }
@@ -185,7 +189,8 @@ const Device = memo(function Device({ source, part: p, tier, rotation, hit, ribb
     }
     case "UsbConnector":
     case "DcConnector":
-      return <Socket rotation={rotation} source={source} id={p.bind} tier={tier} value={value} turn={turn} />
+    case "EthernetConnector":
+      return <Socket rotation={rotation} source={source} id={p.bind} tier={tier} value={value} turn={turn} lamps={lamps} />
     case "PushButton":
       return <PushButton name={p.bind} part={{ ...buttonPackages[p.package], capColor:p.capColor }} angle={angle} tier={tier}
         label={label} print={p.print && uprightButton(p.package,angle+rotation,p.print)} value={value} minHitSize={hit} onChange={turn} />
@@ -365,7 +370,7 @@ export const BoardFace = memo(function BoardFace({ layout: board, source: defini
     const opacity = plan?.get(p.ref)?.opacity ?? 1
     const led = p.kind === "SmdLed"
     const indicator = led || p.kind === "AddressableLed"
-    const live = indicator || p.kind === "DisplayPanel"
+    const live = indicator || p.kind === "DisplayPanel" || p.kind === "EthernetConnector"
     const { tier: natural,...marks } = drawn.get(p.ref)!
     const tier = indicator && !full ? indicatorTier(cell) : focusedTier(natural,caps?.get(p.ref))
     const reading = readControl(p,source,states)

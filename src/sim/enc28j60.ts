@@ -203,6 +203,8 @@ type Phase = "idle" | "skip" | "cmd" | "rcr" | "rbm" | "wcr" | "wbm" | "bfs" | "
 type Tx = { doneAt: number; frame: Uint8Array | null; tsv: number[]; abort: boolean }
 
 export class Enc28j60 implements DigitalPart {
+  /** 10BASE-T without auto-negotiation (§1.0, §9): the other end finds it by its link pulses. */
+  readonly tenOnly = true
   readonly object: string
   readonly pins: readonly string[]
   readonly outputs: readonly string[]

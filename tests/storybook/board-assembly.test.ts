@@ -115,7 +115,7 @@ for (const [slug,id] of Object.entries(stories)) {
         Pin:"text",PinHeader:"svg[data-header]",TemporaryRibbon:"[data-ribbon]",SmdLed:"[data-led]",
         IcPackage:"[data-ic-package]",PushButton:"[data-push-button]",Jumper:"[data-jumper]",Joystick:".joystick",
         SlideSwitch:"[data-slide-switch]",SolderBridge:"[data-solder-bridge]",ZeroOhmLink:"[data-zero-ohm-link]",
-        ZeroOhmSelector:"[data-zero-ohm-selector]",UsbConnector:"[data-usb]",DcConnector:"[data-dc]",
+        ZeroOhmSelector:"[data-zero-ohm-selector]",UsbConnector:"[data-usb]",DcConnector:"[data-dc]",EthernetConnector:"[data-ethernet]",
       }
       return items.map(item => {
         const kind = item.getAttribute("data-part")!

@@ -17,6 +17,8 @@
  *                  and the ST-LINK's VCP on USART3 beside it (tests/sim/nucleo-usb.test.ts)
  *   usb-cdc-disco  the same CDC program on the STM32F4-Discovery's CN5: HSE 8 MHz → 168 MHz, PLLQ 7, and VBUS
  *                  sensing on PA9 as CubeMX sets it up for the board (tests/sim/discovery-usb.test.ts)
+ *   eth-hello-*    a web page over Ethernet and a neighbour found and pinged, with a router or board to board: the
+ *                  NUCLEO-F429ZI's own MAC on ST's HAL, the Netduino Plus 2's ENC28J60 (tests/sim/ethernet-boards.test.ts)
  */
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -51,6 +53,8 @@ const PROGRAMS: Program[] = [
   { name: "usb-cdc-f746-vbus", dir: "usb-cdc-f746", target: "stm32f746ig", usbd: ["CDC"], defines: { VBUS_SENSING: "1" } },
   { name: "usb-cdc-nucleo", target: "stm32f429zi", usbd: ["CDC"] },
   { name: "usb-cdc-disco", target: "stm32f407vg", usbd: ["CDC"] },
+  { name: "eth-hello-nucleo", dir: "eth-hello", target: "stm32f429zi" },
+  { name: "eth-hello-netduino", dir: "eth-hello", target: "stm32f405rg" },
   { name: "l476-clocks", dir: "l476-hal", target: "stm32l476rg", defines: { CLOCKS: "1" } },
   { name: "l476-button", dir: "l476-hal", target: "stm32l476rg", defines: { BUTTON: "1" } },
   { name: "l476-analog", dir: "l476-hal", target: "stm32l476rg", defines: { ANALOG: "1" } },

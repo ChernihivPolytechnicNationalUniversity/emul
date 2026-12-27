@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useEffect, useId, useState } from "react"
 import type { Tier } from "@/schematic/detail"
 import { cableEnd, ethernetSockets, plugTravel, type EthernetSocket } from "@/schematic/ethernet-connector"
 import { paint } from "@/schematic/part-shape"
@@ -6,6 +6,7 @@ import { smdLedColors } from "@/schematic/smd-led"
 import type { Side } from "@/schematic/types"
 import { USB_TURN } from "@/schematic/usb-connectors"
 import { caseInput } from "./case-input"
+import type { Lamps } from "./smd-led-detail"
 
 type Props = {
   connector: EthernetSocket
@@ -13,10 +14,13 @@ type Props = {
   tier: Tier
   value: boolean
   name: string
-  onChange: () => void
+  /** Absent on a board: its cable is plugged in the Network panel. */
+  onChange?: () => void
   activity?: boolean
   link?: boolean
   reach?: number
+  /** The board's own lights: `LINK` blinks with traffic, `SPEED` is lit at 100 Mbit/s. */
+  lamps?: { id: string; feed: Lamps }
 }
 
 const edge = "color-mix(in oklch, var(--foreground) 42%, var(--secondary))"
@@ -29,12 +33,10 @@ const slots = {
 const sides = [-1, 1]
 const brass = "color-mix(in oklch, var(--wire-yellow) 68%, var(--muted-foreground))"
 
-function Plug({ tier, reach, connector }: Pick<Props, "tier" | "connector"> & { reach: number }) {
+function Plug({ tier, connector }: Pick<Props, "tier" | "connector">) {
   const { positions, pins, plugWidth } = ethernetSockets[connector]
   const scale = plugWidth / ethernetSockets.Shielded.plugWidth
-  const start = -reach - plugTravel.seated
   return <g transform={`scale(1 ${scale})`}>
-    <rect x={start} y="-2.62" width={-25 - start} height="5.24" fill={paint.rubber} />
     <rect x="-15" y="-5.72" width="15" height="11.44" rx=".28" fill={paint.soft} stroke={fold} {...pen} />
     {tier !== "silhouette" && <>
       <path d="M-13.8 -5.1H-.65V5.1H-13.8M-4.16 -5.09V5.09" stroke={fold} {...pen} fill="none" />
@@ -66,6 +68,13 @@ function Lens({ y, color, on }: { y: number; color: "green" | "amber"; on: boole
   </g>
 }
 
+function useLamp(lamps: Props["lamps"], name: "LINK" | "SPEED") {
+  const [on, setOn] = useState(false)
+  const { id, feed } = lamps ?? {}
+  useEffect(() => feed?.subscribe(`${id}-${name}`, level => setOn(level > 0)), [feed, id, name])
+  return !!lamps && on
+}
+
 function Housing({ connector, tier, side }: Pick<Props, "connector" | "tier" | "side">) {
   const { width, depth, lights, positions, plugWidth } = ethernetSockets[connector]
   const r = width / 2
@@ -89,27 +98,34 @@ function Housing({ connector, tier, side }: Pick<Props, "connector" | "tier" | "
 }
 
 export function EthernetConnector({
-  connector, side, tier, value, name, onChange, activity = false, link = value, reach = -cableEnd,
+  connector, side, tier, value, name, onChange, activity = false, link = value, reach = -cableEnd, lamps,
 }: Props) {
+  const lit = { green: useLamp(lamps, "LINK"), amber: useLamp(lamps, "SPEED") }
   const clip = useId()
-  const { width, depth, lights } = ethernetSockets[connector]
-  return <g {...caseInput(onChange)} data-ethernet={connector} data-tier={tier} data-plugged={value}
-    role="button" aria-label={name} aria-pressed={value} transform={`rotate(${USB_TURN[side]})`}>
-    <title>{name + (value ? " — unplug" : " — plug in")}</title>
+  const { width, depth, lights, plugWidth } = ethernetSockets[connector]
+  const cord = plugWidth / ethernetSockets.Shielded.plugWidth
+  const control = onChange
+    ? { ...caseInput(onChange), role: "button", "aria-label": name, "aria-pressed": value }
+    : { role: "img", "aria-label": name + (value ? ", cable in" : ", no cable") }
+  return <g {...control} data-ethernet={connector} data-tier={tier} data-plugged={value}
+    transform={`rotate(${USB_TURN[side]})`}>
+    <title>{name + (onChange ? value ? " — unplug" : " — plug in" : value ? " — cable in" : " — connect it in Network")}</title>
     <clipPath id={clip}>
       <rect x={-reach} y={-width / 2} width={reach} height={width} />
     </clipPath>
-    <rect x={-reach} y={-width / 2} width={depth + reach} height={width} fill="transparent" />
+    {onChange && <rect x={-reach} y={-width / 2} width={depth + reach} height={width} fill="transparent" />}
     <Housing connector={connector} tier={tier} side={side} />
-    <g clipPath={`url(#${clip})`}>
+    <g clipPath={`url(#${clip})`} className="transition-opacity duration-300 ease-out motion-reduce:transition-none" opacity={value || reach > -cableEnd ? 1 : .6}>
+      {/* The cord keeps still and ends under the plug, wherever the plug is. */}
+      <rect x={-reach} y={-2.62 * cord} width={reach - 14} height={5.24 * cord} fill={paint.rubber} />
       <g data-plug="" style={{ transform: `translateX(${value ? plugTravel.seated : plugTravel.free}px)` }}
-        className="transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none" opacity={value || reach > -cableEnd ? 1 : .6}>
-        <Plug connector={connector} tier={tier} reach={reach} />
+        className="transition-transform duration-300 ease-out motion-reduce:transition-none">
+        <Plug connector={connector} tier={tier} />
       </g>
     </g>
     {lights && tier !== "silhouette" && <>
-      <Lens color="green" on={link} y={1.17 - width / 2} />
-      <Lens color="amber" on={link && activity} y={width / 2 - 1.17} />
+      <Lens color="green" on={onChange ? link : lit.green} y={1.17 - width / 2} />
+      <Lens color="amber" on={onChange ? link && activity : lit.amber} y={width / 2 - 1.17} />
     </>}
   </g>
 }

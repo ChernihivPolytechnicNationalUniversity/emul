@@ -96,11 +96,12 @@ import { HidStore } from "@/components/computer/hid-store"
 import { UsbLogStore } from "@/components/computer/usb-log-store"
 import { diagnosePort, diagnoseUsbPort, padLabel } from "@/components/computer/port-diagnosis"
 import { espChipById } from "@/mcu/esp8266/chip"
-import { DEFAULT_NETWORK, placedApart, provided } from "@/net/doc"
+import { cabledBoards, DEFAULT_NETWORK, onField, placedApart, provided, type NetDoc } from "@/net/doc"
 import { networkProblems, wifiKey } from "@/components/network/problems"
-import type { WirelessBoard } from "@/components/network/NetworkPanel"
+import type { NetBoard } from "@/components/network/NetworkPanel"
 import type { Page } from "@/components/network/page"
 import { useNetwork } from "@/net/use-network"
+import { withCables } from "@/schematic/ethernet-connector"
 import { PortNamer, serialSources, sourceOnNet, type PortFormat, type SerialSource } from "@/components/computer/sources"
 import { PanelLoading } from "@/components/code/PanelLoading"
 import { Button } from "@/components/ui/button"
@@ -621,17 +622,22 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       return auto
     },
   )
-  const wirelessBoards = React.useMemo<WirelessBoard[]>(
+  const netBoards = React.useMemo<NetBoard[]>(
     () =>
       docObjects.flatMap((o) => {
         const def = getDef(o.def)
         const chip = espChipById(def?.chip ?? "")
-        return chip ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · "), flash: chip.flash }] : []
+        const wired = !!def?.ethernet
+        return chip || wired ? [{ id: o.id, ref: o.props?.ref, name: [o.props?.ref, def?.name].filter(Boolean).join(" · "), flash: chip?.flash, wired }] : []
       }),
     [docObjects],
   )
-  const netDoc = sch.doc.network ?? DEFAULT_NETWORK
-  const needsNetwork = !!sch.doc.network || wirelessBoards.length > 0 || isVisible(dock, "network") || isVisible(dock, "browser") || isVisible(dock, "mqtt")
+  const wirelessBoards = React.useMemo(() => netBoards.filter((b) => !b.wired), [netBoards])
+  const objectIds = React.useMemo(() => new Set(docObjects.map((o) => o.id)), [docObjects])
+  const netDoc = React.useMemo(() => onField(sch.doc.network ?? DEFAULT_NETWORK, objectIds), [sch.doc.network, objectIds])
+  const setNetwork = useEvent((fn: (net: NetDoc) => NetDoc, merge?: string) => sch.setNetwork((net) => fn(onField(net, objectIds)), merge))
+  const drawnParts = React.useMemo(() => withCables(schParts, docObjects, cabledBoards(netDoc), getDef), [schParts, docObjects, netDoc])
+  const needsNetwork = !!sch.doc.network || netBoards.length > 0 || isVisible(dock, "network") || isVisible(dock, "browser") || isVisible(dock, "mqtt")
   const { network, air, version: networkVersion, resetNetwork } = useNetwork(netDoc, needsNetwork)
   const [networkBench, setNetworkBench] = React.useState(sch.bench)
   if (networkBench !== sch.bench) {
@@ -642,7 +648,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setBrowseFrom(null)
   }
   const graph = useTransient({ circuit: committedField.circuit, parts: schParts })
-  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!wirelessBoards.length || !!network), {
+  const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!netBoards.length || !!network), {
     speed,
     air,
     probes: simProbes,
@@ -666,7 +672,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const provideNetwork = useEvent((board: string) => {
     if (!network) return
     const wanted = network.wantedBy(board)
-    if (wanted) sch.setNetwork((net) => (wanted.board ? placedApart(net, board, wanted.board) : provided(net, wanted, network.busyRouters(), crypto.randomUUID())))
+    if (wanted) setNetwork((net) => (wanted.board ? placedApart(net, board, wanted.board) : provided(net, wanted, network.busyRouters(), crypto.randomUUID())))
   })
   // Sends waiting for their bus's probes: this runs after the hook has posted the new probes (its
   // effects come first), so the worker takes the transfer after them.
@@ -1020,7 +1026,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const exportImage = useEvent(async () => {
     const host = containerRef.current
     if (!host) return null
-    return exportPng({ host, theme, terminals: { connected: nets.connected, contacts: nets.contacts, covered, netColor: pinNetColor }, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: sch.doc.parts, lampsOf: (id) => lampsNow(simStore, id) } })
+    return exportPng({ host, theme, terminals: { connected: nets.connected, contacts: nets.contacts, covered, netColor: pinNetColor }, objects: docObjects, routes: wiring.routes, grid, colorOf, symbols: symbolRaster, texts: textRaster, textScale, showPinNumbers, marks: wireMarks(wiring.routes, wiring.dots, wiring.dangling, wiring.corners, colorOf, true), live: { parts: drawnParts, lampsOf: (id) => lampsNow(simStore, id) } })
   })
 
   const [unlaid, setUnlaid] = React.useState<{ at: readonly Point[]; edits: number } | null>(null)
@@ -2260,7 +2266,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const toolHint = armed ? null : tool === "wire" || pending || wireArmed ? wireHint : measure.picking ? PICK_HINT[measure.picking] : measure.active ? hintOf("probe") : tool === "hand" ? hintOf("hand") : null
   const cursor = panning ? "cursor-grabbing" : spaceHeld || tool === "hand" ? "cursor-grab" : armed ? "cursor-copy" : "cursor-precise"
   const probeReading = sim.probe(PROBE_ID)
-  const { selectedObjects, selectedWires, doc: schDoc, setPart } = sch
+  const { selectedObjects, selectedWires, setPart } = sch
   const selectedObjectList = React.useMemo(
     () => docObjects.filter((o) => selectedObjects.has(o.id)),
     [docObjects, selectedObjects],
@@ -2832,9 +2838,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const busUnseen = busShown ? 0 : busSession.errorsTotal - busSeen
 
   const browserShown = isVisible(dock, "browser")
-  const onlineNames = wirelessBoards.filter((b) => network?.boardOf(b.id)?.ip || network?.hotspotOf(b.id)?.ip).map((b) => b.name).join("\n")
+  const onlineNames = netBoards.filter((b) => network?.addressOfBoard(b.id) || network?.hotspotOf(b.id)?.ip).map((b) => b.name).join("\n")
   const onlineBoards = React.useMemo(() => (onlineNames ? onlineNames.split("\n") : []), [onlineNames])
-  const servedIps = wirelessBoards.flatMap((b) => [network?.boardOf(b.id)?.ip, network?.hotspotOf(b.id)?.ip]).filter(Boolean).join(" ")
+  const servedIps = netBoards.flatMap((b) => [network?.addressOfBoard(b.id), network?.hotspotOf(b.id)?.ip]).filter(Boolean).join(" ")
   const [servedBefore, setServedBefore] = React.useState(servedIps)
   if (servedBefore !== servedIps) {
     setServedBefore(servedIps)
@@ -2922,21 +2928,21 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <BrowserTab doc={netDoc} network={network} boards={wirelessBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} kept={keptPage} onVisit={visit} from={browseFrom} onFrom={setBrowseFrom} />
+            <BrowserTab doc={netDoc} network={network} boards={netBoards} running={simRunning} onRun={() => setSimRunning(true)} onProblem={showWifiProblem} visited={visited} kept={keptPage} onVisit={visit} from={browseFrom} onFrom={setBrowseFrom} />
           </React.Suspense>
         )
       case "mqtt":
         if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <MqttTab doc={netDoc} network={network} onChange={sch.setNetwork} />
+            <MqttTab doc={netDoc} network={network} onChange={setNetwork} />
           </React.Suspense>
         )
       case "network":
         if (!network) return null
         return (
           <React.Suspense fallback={null}>
-            <NetworkPanel doc={netDoc} network={network} version={networkVersion} boards={wirelessBoards} running={simRunning} onRun={setSimRunning} onChange={sch.setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
+            <NetworkPanel doc={netDoc} network={network} version={networkVersion} boards={netBoards} running={simRunning} onRun={setSimRunning} onChange={setNetwork} history={{ undo, redo, canUndo, canRedo }} onProblem={showWifiProblem} onBrowse={browse} fullScreen={benchHidden} />
           </React.Suspense>
         )
       case "bus":
@@ -3026,7 +3032,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             live={live}
             sheeted={labelsOnCanvas && sheeted(o)}
             selected={selectedObjects.has(o.id)}
-            parts={schDoc.parts}
+            parts={drawnParts}
             sim={simStore}
             onBodyPointerDown={onBodyPointerDown}
             onBodyPointerMove={onBodyPointerMove}
@@ -3039,7 +3045,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           />
         </div>
       )),
-    [leadCuts, visibleObjects, grid, detail, live, labelsOnCanvas, sheeted, selectedObjects, schDoc.parts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, mayTurn, onFieldPointerDown, lit],
+    [leadCuts, visibleObjects, grid, detail, live, labelsOnCanvas, sheeted, selectedObjects, drawnParts, simStore, onBodyPointerDown, onBodyPointerMove, onBodyPointerUp, onBodyContextMenu, setPart, mayTurn, onFieldPointerDown, lit],
   )
   const across = (a: ProbePoint, b: ProbePoint | null) => `${a.label} → ${b ? b.label : "ground"}`
   const scopeChannels = [
@@ -3239,9 +3245,9 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               </svg>
               {detail.canvas ? (
                 <>
-                  <FieldCanvas parts={schParts} objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
+                  <FieldCanvas parts={drawnParts} objects={staticObjects} routes={staticRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={staticMarks} lit={lit} />
                   <div ref={dragLayerRef} data-slot="field-drag-layer" className="pointer-events-none absolute top-0 left-0">
-                    {lifted.size > 0 && <FieldCanvas parts={schParts} objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
+                    {lifted.size > 0 && <FieldCanvas parts={drawnParts} objects={liftedObjects} routes={liftedRoutes} view={view} grid={grid} scale={scale} colorOf={colorOf} netOf={nets.netOfWire} raster={symbolRaster} covered={covered} selectedObjects={selectedObjects} selectedWires={selectedRuns} plates={wirePlates} marks={liftedMarks} />}
                   </div>
                 </>
               ) : (
@@ -3313,7 +3319,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               )}
               {wireArmed && <PendingWireLayer pending={{ points: [wireArmed], corners: [], color: DEFAULT_SIGNAL_COLOR, refused: false, landing: false }} grid={grid} scale={scale} part="marks" />}
               {ghosts && ghosts.length > 0 && (
-                <GhostLayer ghosts={ghosts} objects={docObjects} parts={schParts} grid={grid} scale={scale} colorOf={colorOf} raster={symbolRaster} />
+                <GhostLayer ghosts={ghosts} objects={docObjects} parts={drawnParts} grid={grid} scale={scale} colorOf={colorOf} raster={symbolRaster} />
               )}
               <MeasureLayer tips={tips} held={heldTips} clamps={clampMarks} grid={grid} taps={busTaps} />
               <BodyMask objects={visibleObjects} grid={grid} />

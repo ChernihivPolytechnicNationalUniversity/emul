@@ -1,4 +1,5 @@
 import { dcFootprint } from "@/schematic/dc-jack"
+import { ethernetFootprint } from "@/schematic/ethernet-connector"
 import { framePoint, GRID, type Orientation } from "@/schematic/geometry"
 import type { OrientedBox } from "@/schematic/oriented-box"
 import { rotatedSize } from "@/schematic/part-label"
@@ -18,9 +19,9 @@ function cornersOf(box: OrientedBox) {
 function assemblyBounds(layout: BoardLayout, source: ComponentDef) {
   const points = layout.parts.flatMap(p => {
     if (p.kind === "TemporaryRibbon") return [{ x: p.x,y: p.y+ribbonBounds.bottom }]
-    if (p.kind !== "UsbConnector" && p.kind !== "DcConnector") return partBoxes(p,source).flatMap(cornersOf)
+    if (p.kind !== "UsbConnector" && p.kind !== "DcConnector" && p.kind !== "EthernetConnector") return partBoxes(p,source).flatMap(cornersOf)
     const port = centeredSocket(source,p.bind)
-    const footprint = port.type === "usb" ? usbFootprint(port) : dcFootprint(port)
+    const footprint = port.type === "usb" ? usbFootprint(port) : port.type === "dc" ? dcFootprint(port) : ethernetFootprint(port)
     if (port.type === "usb") {
       const { kind, mouth, reach } = usbGeometry(port)
       const stop = kind.plug?.stop ?? kind.sleeve!.stop

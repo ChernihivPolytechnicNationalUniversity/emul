@@ -1,5 +1,5 @@
-import type { Side } from "./types"
-import { MM_PER_CELL } from "./usb-connectors"
+import { partKey, type ComponentDef, type PartDef, type PartState, type Point, type Side } from "./types"
+import { MM_PER_CELL, USB_TURN } from "./usb-connectors"
 
 // Contact numbers are one-based. Six-position telephone connectors populate
 // the centre pair first, then the two outer pairs (see docs/ethernet-connector.md).
@@ -38,4 +38,27 @@ export function ethernetFrame(connector: EthernetSocket, side: Side, zoom: numbe
     x: vertical ? w / 2 : origin + inset,
     y: vertical ? origin + inset : h / 2,
   }
+}
+
+export type EthernetPart = Extract<PartDef, { type: "ethernet" }>
+/** The socket and the room its cable takes in front of the mouth, in cells. */
+export function ethernetFootprint(part: EthernetPart): Point[] {
+  const { width, depth } = ethernetSockets[part.connector]
+  const turn = USB_TURN[part.side] * Math.PI / 180
+  const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))]
+  return [cableEnd, depth].flatMap(x => [-width / 2, width / 2].map(y => ({
+    x: part.x + (x * cos - y * sin) / MM_PER_CELL,
+    y: part.y + (x * sin + y * cos) / MM_PER_CELL,
+  })))
+}
+
+/** The parts as the field draws them: a socket is plugged when the network has a cable to its board. */
+export function withCables(parts: Record<string, PartState>, objects: readonly { id: string; def: string }[], cabled: readonly string[], defOf: (id: string) => ComponentDef | undefined): Record<string, PartState> {
+  if (!cabled.length) return parts
+  const plugged = new Set(cabled)
+  const sockets = objects.flatMap(o => {
+    const socket = plugged.has(o.id) ? defOf(o.def)?.ethernet : undefined
+    return socket ? [[partKey(o.id, socket.part), { on: true }] as const] : []
+  })
+  return sockets.length ? { ...parts, ...Object.fromEntries(sockets) } : parts
 }

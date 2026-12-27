@@ -457,7 +457,6 @@ const gap = (what: string, page: number, at: string): Claim => ({ what, cite: { 
 const NOT_MODELLED: Record<string, Claim[]> = {
   stm32f746ig: [
     gap("USB OTG FS and HS", 43, "§3.33, §3.34"),
-    gap("Ethernet MAC", 42, "§3.31"),
     gap("bxCAN controllers", 43, "§3.32"),
     gap("SDMMC card interface", 42, "§3.30"),
     gap("SAI and SPDIFRX audio", 40, "§3.26, §3.27"),
@@ -469,7 +468,6 @@ const NOT_MODELLED: Record<string, Claim[]> = {
   ],
   stm32f429zi: [
     gap("USB OTG FS and HS", 41, "§3.33, §3.34"),
-    gap("Ethernet MAC", 40, "§3.31"),
     gap("bxCAN controllers", 40, "§3.32"),
     gap("SDIO card interface", 40, "§3.30"),
     gap("SAI audio interface", 39, "§3.27"),
@@ -480,7 +478,6 @@ const NOT_MODELLED: Record<string, Claim[]> = {
   ],
   stm32f407vg: [
     gap("USB OTG FS and HS", 39, "§3.30, §3.31"),
-    gap("Ethernet MAC", 38, "§3.28"),
     gap("bxCAN controllers", 39, "§3.29"),
     gap("SDIO card interface", 38, "§3.27"),
     gap("Camera interface (DCMI)", 40, "§3.32"),
