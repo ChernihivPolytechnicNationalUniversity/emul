@@ -2,7 +2,8 @@
 title: "Netduino Plus 2"
 description: "Find out why the 3V3 and 5V pins can read zero while the board runs. Drive two LEDs from A0, send readings from A2 and identify the Ethernet chip in εmul."
 part: netduino-plus-2
-verified: 2026-12-24
+notParts: [switch]
+verified: 2026-12-27
 ---
 
 import PartSpecs from "~/components/PartSpecs.astro"
@@ -73,9 +74,15 @@ Look for the two rows of numbered sockets. The top row is *Digital I/O*. The low
 
 The physical board uses a comparator to select between VIN and USB. In εmul both paths feed the internal 5 V line and the higher voltage wins. Use one source at a time for these experiments.
 
-On the real board PA8 supplies a 25 MHz clock to the Ethernet controller. εmul assumes that clock is present when the chip has power. You can read its registers over SPI, but there is no network host at the other end of the cable. The model also omits the microSD card, MiniJTAG and the USB bootloader.
+On the real board PA8 supplies a 25 MHz clock to the Ethernet controller. εmul assumes that clock is present when the chip has power. The model omits the microSD card, MiniJTAG and the USB bootloader.
 
-The last example runs the processor at 16 MHz and SPI1 at 2 MHz. Keep that divider when trying the register reads. In εmul the same program fails at 8 MHz and all three LEDs stay dark. The data sheet of the physical chip allows up to 20 MHz ([DS39662E](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/39662e.pdf)).
+### Connect Ethernet
+
+Open the *Network* panel and drag from the numbered port of the board to a router, a switch or another board. The grey plug slides into the socket. The network works once the program starts the ENC28J60. **ACT** then blinks with every frame, and *Packets* lists what passes through the cable. The chip has 10 Mbit/s Ethernet only.
+
+Two boards on one cable have no router to give them addresses. Their programs must choose addresses themselves.
+
+The last example runs the processor at 16 MHz and SPI1 at 2 MHz. You can try a smaller divider: at 8 MHz the program reads the same number. The data sheet of the physical chip allows up to 20 MHz ([DS39662E](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/39662e.pdf)).
 
 ## Examples
 

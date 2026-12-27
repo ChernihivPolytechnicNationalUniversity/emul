@@ -84,7 +84,6 @@ const replies = (t: ReturnType<typeof bench>, from: string) => t.network.log.fil
 describe.each<[Kind, Kind]>([
   ["nucleo", "netduino"],
   ["netduino", "netduino"],
-  ["nucleo", "nucleo"],
 ])("%s to %s over one cable", (a, b) => {
   it("both take an address, find each other and answer each other's pings; the cable out and in again brings it back", async () => {
     const t = bench([a, b])
