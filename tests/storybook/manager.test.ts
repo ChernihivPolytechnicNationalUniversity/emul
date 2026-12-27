@@ -29,6 +29,8 @@ const changedArgs = (story: Locator, id: string) => story.evaluate((_, id) => {
   return Object.entries(storyStoreValue.args.get(id)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initialArgs[key])).map(([, value]) => value)
 }, id)
 
+const managerArgs = () => new URL(page.url()).searchParams.get("args") ?? ""
+
 const STORYBOOK_WAITS_FOR_ANIMATIONS_MS = 5000
 const fields = ".docblock-argstable tbody tr:not([title]) td:first-child"
 for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) {
@@ -50,6 +52,8 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
           await field.fill(changed)
           await expect.poll(() => field.inputValue()).toBe(changed)
           await expect.poll(() => changedArgs(story, id), { message: `${id} takes ${changed}`, timeout: 5000 }).toContain(Number(changed))
+          // A control follows only a change that the manager has seen: a reset that arrives together with it leaves the old value in the field.
+          await expect.poll(managerArgs, { message: `the manager hears of ${changed}`, timeout: 5000 }).toContain(changed)
         }
         const old = await story.locator(":scope > *").first().elementHandle()
         await reset.focus()
@@ -60,6 +64,7 @@ for (const { id, title } of entries.filter(e => e.id.endsWith("--playground"))) 
         await reset.waitFor()
         expect(await reset.isEnabled()).toBe(true)
         if (original !== undefined) await expect.poll(() => field.inputValue(), { message: key, timeout: 3 * STORYBOOK_WAITS_FOR_ANIMATIONS_MS }).toBe(original)
+        await expect.poll(managerArgs, { message: `the manager hears of ${key}`, timeout: 5000 }).toBe("")
       }
     }
     expect(await page.locator(fields).allTextContents()).toEqual(names)
