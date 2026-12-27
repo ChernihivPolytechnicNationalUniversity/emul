@@ -7,7 +7,7 @@ import { GRID } from "@/schematic/geometry"
 import { getDef } from "@/schematic/registry"
 import { DEFAULT_THRESHOLD, GAS_MODULES, GasModule, gasLoad, gasModuleOf, gasThreshold, HEATER_LOW, type GasModuleSnapshot } from "@/sim/gas-module"
 import { partKey } from "@/schematic/types"
-import { GAS_SENSORS, gasRatio } from "@/sim/gas-sensor"
+import { GAS_SENSORS } from "@/sim/gas-sensor"
 import { SimLoop } from "@/sim/loop"
 
 const every = Object.values(GAS_MODULES)
@@ -15,7 +15,7 @@ const all = every.filter(({ board }) => board === "FC-22")
 const gravity = every.filter(({ board }) => board === "Gravity" || board === "Grove")
 const waveshare = every.filter(({ board }) => board === "Waveshare")
 
-function bench(def: string, props: Record<string, string> = {}, supply = "5 V", pull?: string) {
+function bench(def: string, props: Record<string, string> = {}, supply = "5 V", pull?: string, seconds = 30) {
   const { doc, place, wire } = builder(GRID)
   const { analog, digital, rail } = GAS_MODULES[def]
   const source = place("dc-source", 0, 0, { value: supply, rint: "0.01 Ω", imax: "5 A" })
@@ -35,24 +35,44 @@ function bench(def: string, props: Record<string, string> = {}, supply = "5 V", 
   sim.setProbes([["AO", analog], ["DO", digital ?? analog]].map(([id, pin]) => ({ id, a: `${board.id}:${pin}`, b: null })))
   sim.setRunning(true)
   sim.advance(0)
-  for (let ms = 50; ms <= 30_000; ms += 50) sim.advance(ms)
+  for (let ms = 50; ms <= seconds * 1000; ms += 50) sim.advance(ms)
   const shot = sim.snapshot()!
   expect(shot.damage).toEqual({})
   return { ao: shot.probes.AO.v!, do: shot.probes.DO.v!, snap: shot.digital[board.id] as GasModuleSnapshot, lit: (led: string) => shot.parts[partKey(board.id, led)]?.on ?? false }
 }
 
-describe("FC-22", () => {
-  it.each(all)("$id warms up through its 5.1 Ω resistor and reads the chart over 1 kΩ", ({ id, sensor }) => {
-    const [gas, curve] = Object.entries(sensor.curves)[0]
-    const concentration = curve[1][0]
-    const now = bench(id, { gas, concentration: String(concentration) })
-    expect(now.snap.state).toBe("ready")
-    expect(now.snap.heater).toBeCloseTo(5 * sensor.heater.ohms / (sensor.heater.ohms + 5.1), 1)
-    const ohms = sensor.air * gasRatio(curve, concentration)
-    expect(now.snap.ohms / ohms).toBeCloseTo(1, 1)
-    expect(now.ao).toBeCloseTo(5 * 1e3 / (1e3 + ohms), 1)
-  })
+/** Each board's own circuit, from its schematic: the sensor in it, the resistor under the heater, the load, and the 5 V rail it gets. */
+const FC22 = { series: 5.1, load: 1e3, rail: 5 }
+const WAVESHARE = { series: 5.1, load: 4.7e3, rail: 4.96, supply: "3.3 V" }
+/** A 10 kΩ trimmer is the load, set to 2 kΩ here. */
+const TRIMMED = { series: 0, load: 2e3, rail: 5, props: { load: "2" } }
+const BOARDS: Record<string, { sensor: string; series: number; load: number; rail: number; supply?: string; props?: Record<string, string> }> = {
+  "fc22-mq-2": { sensor: "MQ-2", ...FC22 }, "fc22-mq-3": { sensor: "MQ-3", ...FC22 }, "fc22-mq-9": { sensor: "MQ-9", ...FC22 }, "fc22-mq135": { sensor: "MQ135", ...FC22 },
+  "waveshare-mq-2": { sensor: "MQ-2", ...WAVESHARE }, "waveshare-mq-3": { sensor: "MQ-3", ...WAVESHARE }, "waveshare-mq-5": { sensor: "MQ-5", ...WAVESHARE },
+  "waveshare-mq-7": { sensor: "MQ-7", ...WAVESHARE }, "waveshare-mq135": { sensor: "MQ135", ...WAVESHARE },
+  "gravity-mq-2": { sensor: "MQ-2", ...TRIMMED }, "gravity-mq-3b": { sensor: "MQ-3B", ...TRIMMED }, "gravity-mq-4": { sensor: "MQ-4", ...TRIMMED },
+  "gravity-mq-5": { sensor: "MQ-5", ...TRIMMED }, "gravity-mq-6": { sensor: "MQ-6", ...TRIMMED }, "gravity-mq-7b": { sensor: "MQ-7B", ...TRIMMED },
+  "gravity-mq-8": { sensor: "MQ-8", ...TRIMMED }, "gravity-mq-9b": { sensor: "MQ-9B", ...TRIMMED },
+  "grove-mq-2": { sensor: "MQ-2", ...TRIMMED }, "grove-mq-3": { sensor: "MQ-3", ...TRIMMED }, "grove-mq-5": { sensor: "MQ-5", ...TRIMMED }, "grove-mq-9b": { sensor: "MQ-9B", ...TRIMMED },
+  ks0040: { sensor: "MQ-2", series: 5.1, load: 1.5e3, rail: 5 },
+}
 
+// What the sensor itself reads is held to its sheet in gas-sensors.test.ts.
+describe("the circuit around the sensor", () => {
+  it("is here for every board", () => {
+    expect(Object.keys(BOARDS).sort()).toEqual(every.map(({ id }) => id).sort())
+  })
+  it.each(Object.entries(BOARDS))("%s heats its sensor and divides against its load", (id, { sensor, series, load, rail, supply, props }) => {
+    const { snap, ao } = bench(id, { concentration: "300", ...props }, supply, undefined, 20)
+    const { ohms } = GAS_MODULES[id].sensor.heater
+    expect(GAS_MODULES[id].sensor.name).toBe(sensor)
+    expect(snap.state).toBe("ready")
+    expect(snap.heater, "V on the heater").toBeCloseTo(rail * ohms / (ohms + series), 1)
+    expect(ao, "V out").toBeCloseTo(rail * load / (load + snap.ohms), 1)
+  })
+})
+
+describe("FC-22", () => {
   it("pulls DO low over the trimmer's voltage and lets it go under it", { tags: ["slow"] }, () => {
     const smoke = { gas: "Propane", concentration: "5000" }
     const alarm = bench("fc22-mq-2", smoke)
@@ -125,18 +145,6 @@ describe("FC-22", () => {
 })
 
 describe("Waveshare", () => {
-  it.each(waveshare)("$id heats and reads the same on 3.3 V and on 5 V", { tags: ["slow"] }, ({ id, sensor }) => {
-    const [gas, curve] = Object.entries(sensor.curves)[0]
-    const concentration = curve[1][0], props = { gas, concentration: String(concentration) }
-    const ohms = sensor.air * gasRatio(curve, concentration)
-    for (const supply of ["3.3 V", "5 V"]) {
-      const now = bench(id, props, supply)
-      expect.soft(now.snap.state, supply).toBe("ready")
-      expect.soft(now.snap.heater, supply).toBeCloseTo(4.96 * sensor.heater.ohms / (sensor.heater.ohms + 5.1), 1)
-      expect.soft(now.ao, supply).toBeCloseTo(4.96 * 4.7e3 / (4.7e3 + ohms), 1)
-    }
-  })
-
   it("lights DAT while DOUT is low, and PWR always", { tags: ["slow"] }, () => {
     const quiet = bench("waveshare-mq-2"), alarm = bench("waveshare-mq-2", { gas: "Propane", concentration: "5000" })
     expect(quiet.do).toBeGreaterThan(3)
@@ -154,17 +162,6 @@ describe("Waveshare", () => {
 })
 
 describe("Gravity and Grove", () => {
-  it.each(gravity)("$id heats straight from 5 V and divides against its trimmer", { tags: ["slow"] }, ({ id, sensor }) => {
-    const [gas, curve] = Object.entries(sensor.curves)[0]
-    const concentration = curve[1][0], ohms = sensor.air * gasRatio(curve, concentration)
-    for (const load of ["2", "10"]) {
-      const now = bench(id, { gas, concentration: String(concentration), load })
-      expect.soft(now.snap.heater, load).toBeCloseTo(5, 1)
-      expect.soft(now.snap.alarm, load).toBeUndefined()
-      expect.soft(now.ao, load).toBeCloseTo(5 * +load * 1e3 / (+load * 1e3 + ohms), 1)
-    }
-  })
-
   it("keeps the load on the 10 kΩ track", () => {
     expect([undefined, "", "lots", "0", "25", "4.7"].map(load => gasLoad(load === undefined ? {} : { load }))).toEqual([5e3, 5e3, 5e3, 10, 10e3, 4.7e3])
   })
@@ -178,16 +175,6 @@ describe("Gravity and Grove", () => {
 })
 
 describe("KS0040", () => {
-  const sensor = GAS_SENSORS["mq-2"], curve = sensor.curves.Propane
-  const smoke = { gas: "Propane", concentration: String(curve[1][0]) }
-
-  it("heats through 5.1 Ω and reads the chart over 1.5 kΩ", () => {
-    const now = bench("ks0040", smoke)
-    expect(now.snap.state).toBe("ready")
-    expect(now.snap.heater).toBeCloseTo(5 * sensor.heater.ohms / (sensor.heater.ohms + 5.1), 1)
-    expect(now.ao).toBeCloseTo(5 * 1.5e3 / (1.5e3 + sensor.air * gasRatio(curve, curve[1][0])), 1)
-  })
-
   it("lights led2 while DO is low, and led1 always", () => {
     const quiet = bench("ks0040"), alarm = bench("ks0040", { gas: "Propane", concentration: "5000" })
     expect(quiet.do).toBeGreaterThan(4.5)

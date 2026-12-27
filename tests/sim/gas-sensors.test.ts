@@ -47,14 +47,66 @@ describe("sensitivity charts", () => {
     for (const { curves, id } of all) for (const [gas, curve] of Object.entries(curves))
       expect.soft(gasRatio(curve, 100) > 1, `${id} ${gas}`).toBe(gas === "Ozone")
   })
-  it.each([
-    ["mq-2", 5, 2000, 2.5, 4], ["mq-3b", 5, 125, 2.5, 4], ["mq-4b", 5, 5000, 2.5, 4], ["mq-5", 5, 2000, 2.5, 4],
-    ["mq-7b", 5, 150, 2.5, 4.3], ["mq-8", 5, 1000, 2.5, 4], ["mq303b", 3, 125, 1, 2.5],
-  ] as const)("%s gives the output its sheet allows on 4.7 kΩ", (id, loop, ppm, least, most) => {
-    const { air, curves } = GAS_SENSORS[id]
-    const out = loop * 4700 / (4700 + air * gasRatio(Object.values(curves)[0], ppm))
-    expect(out).toBeGreaterThanOrEqual(least)
-    expect(out).toBeLessThanOrEqual(most)
+})
+
+type Sheet = {
+  gas: string
+  at: number
+  /** Rs in clean air over Rs in the gas, at least (for ozone, which raises it, the other way up). */
+  sensitivity?: number
+  /** Rs in the gas, kΩ. */
+  ohms?: readonly [least: number, most: number]
+  /** Volts on a 4.7 kΩ load from the loop voltage of the test circuit. */
+  output?: readonly [least: number, most: number, loop: number]
+  /** Rs at the first concentration over Rs at the second, at most. */
+  slope?: readonly [high: number, low: number, most: number]
+  /** Rs over Rs in clean air at the points of the sheet's own chart, for the five whose table asks for more than their chart shows. */
+  chart?: readonly (readonly [at: number, ratio: number])[]
+  /** Heater volts the reading is taken at, 5 V unless given. */
+  heater?: number
+}
+const PROPANE: Sheet = { gas: "Propane", at: 2000, sensitivity: 5, output: [2.5, 4, 5], slope: [3000, 1000, .6] }
+const CO: Sheet = { gas: "Carbon monoxide", at: 150, sensitivity: 5, output: [2.5, 4.3, 5], slope: [300, 50, .6], heater: 1.5 }
+const ETHANOL: Sheet = { gas: "Alcohol", at: 125, sensitivity: 5, output: [2.5, 4, 5], slope: [300, 50, .6] }
+
+/** What each maker's parameter table promises (its page is in src/schematic/components/gas-sensor.ts), not what our chart says. */
+const SHEETS: Record<string, readonly Sheet[]> = {
+  "mq-2": [PROPANE], "mq-2b": [PROPANE], "mq-5": [PROPANE], "mq-5b": [PROPANE], "mq-6": [PROPANE],
+  "mq-4": [{ gas: "Methane", at: 5000, sensitivity: 5, ohms: [2, 20], chart: [[200, .41], [1000, .23], [5000, .13], [10000, .1]] }], // the table: slope 5000/3000 ≤ 0.6, the chart: 0.84
+  "mq-4b": [{ gas: "Methane", at: 5000, sensitivity: 5, output: [2.5, 4, 5], slope: [5000, 1000, .6] }],
+  "mq-8": [{ gas: "Hydrogen", at: 1000, sensitivity: 5, output: [2.5, 4, 5], chart: [[100, .25], [1000, .09], [10000, .04]] }], // the table: slope 1000/400 ≤ 0.6, the chart: 0.7
+  "mq-7": [CO], "mq-7b": [CO],
+  "mq-9": [{ gas: "Carbon monoxide", at: 100, ohms: [2, 20], chart: [[200, .165], [500, .11], [1000, .08]], heater: 1.5 }], // the table: 5 times less at 100 ppm, where the chart has no point and its line gives 4.3
+  "mq-9b": [CO, { gas: "Methane", at: 5000, sensitivity: 3, output: [2, 4, 5], slope: [5000, 1000, .6] }],
+  "mq-3": [ETHANOL], "mq-3b": [ETHANOL],
+  "mq303b": [{ gas: "Alcohol", at: 125, output: [1, 2.5, 3], slope: [300, 50, .6], heater: .9 }],
+  "mq316": [{ gas: "Alcohol", at: 10, sensitivity: 2, output: [1, 3, 3], slope: [50, 10, .6], heater: .9 }],
+  "mq135": [{ gas: "Ammonia", at: 100, ohms: [30, 200] }],
+  "mq136": [{ gas: "Hydrogen sulfide", at: 50, sensitivity: 3, chart: [[1, .58], [10, .32], [50, .21], [200, .145]] }], // the table: slope 200/50 ≤ 0.6, the chart: 0.7
+  "mq137": [{ gas: "Ammonia", at: 50, sensitivity: 2, chart: [[1, .58], [10, .32], [50, .21], [200, .145]] }], // as MQ136
+  "mq138": [{ gas: "Benzene", at: 1000, ohms: [20, 200] }],
+  "mq131-l": [{ gas: "Ozone", at: 200, sensitivity: 2 }],
+  "mq131-h": [{ gas: "Ozone", at: 50, sensitivity: 3, ohms: [50, 500] }],
+}
+
+describe("the maker's parameter table", () => {
+  it("is here for every sensor", () => {
+    expect(Object.keys(SHEETS).sort()).toEqual(all.map(({ id }) => id).sort())
+  })
+  it.each(Object.entries(SHEETS))("%s reads what its sheet promises", (id, sheets) => {
+    for (const { gas, at, sensitivity = 0, ohms = [0, Infinity], output = [0, Infinity, 5], slope, chart = [], heater = 5 } of sheets) {
+      const read = (concentration: number) => powered(id, heater, { gas, concentration: String(concentration) }).run(90).ohms
+      const [air, there] = [read(0), read(at)]
+      expect.soft(there / 1e3, `${gas} ${at}: kΩ`).toBeGreaterThanOrEqual(ohms[0])
+      expect.soft(there / 1e3, `${gas} ${at}: kΩ`).toBeLessThanOrEqual(ohms[1])
+      expect.soft(Math.max(air / there, there / air), `${gas} ${at}: change from clean air`).toBeGreaterThanOrEqual(sensitivity)
+      const volts = output[2] * 4.7e3 / (4.7e3 + there)
+      expect.soft(volts, `${gas} ${at}: V on 4.7 kΩ`).toBeGreaterThanOrEqual(output[0])
+      expect.soft(volts, `${gas} ${at}: V on 4.7 kΩ`).toBeLessThanOrEqual(output[1])
+      for (const [c, ratio] of chart) expect.soft(read(c) / air / ratio, `${gas} ${c}: over the chart's ${ratio}`).toBeNear(1, 0.08)
+      const [high, low, most] = slope ?? [at, at, 1]
+      expect.soft(read(high) / read(low), `${gas}: slope ${high}/${low}`).toBeLessThanOrEqual(most)
+    }
   })
 })
 

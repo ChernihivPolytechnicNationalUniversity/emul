@@ -238,27 +238,46 @@ function sendByte(s: HcSr04, byte: number, at: number) {
   s.tick(at + 2e-3)
 }
 
+type Sheet = { volts: number; trigger: number; delay?: number; perCm: number; range: number; longest?: number }
+/** What each maker prints (the pages are in src/schematic/components/hc-sr04.ts): least supply V, least trigger µs, µs before the echo and per cm, range cm, longest echo ms. */
+const SHEETS: Record<string, Sheet> = {
+  "hc-sr04": { volts: 4.5, trigger: 10, delay: 450, perCm: 58, range: 400, longest: 38 },
+  "hc-sr04-slow": { volts: 4.5, trigger: 10, delay: 2250, perCm: 58, range: 400, longest: 38 },
+  "hc-sr04p": { volts: 3, trigger: 10, delay: 20_000, perCm: 58, range: 450 },
+  "rcwl-1601": { volts: 3, trigger: 10, perCm: 58, range: 450 },
+  "parallax-ping": { volts: 4.5, trigger: 2, delay: 750, perCm: 58, range: 300, longest: 18.5 },
+  "us-100": { volts: 2.4, trigger: 5, perCm: 58.82, range: 450 },
+  "jsn-sr04t": { volts: 3, trigger: 10, perCm: 58, range: 600 },
+}
+
+describe("each rangefinder's own sheet", () => {
+  it("is here for every one", () => {
+    expect(Object.keys(SHEETS).sort()).toEqual(Object.keys(SONARS).sort())
+  })
+  it.each(Object.entries(SHEETS))("%s measures as its sheet says", (id, { volts, trigger: least, delay, perCm, range, longest }) => {
+    const pin = SONARS[id].singlePin ? "SIG" : "TRIG"
+    /** Rise after the trigger and width, µs; null when it stays silent. */
+    const measure = (cm: number | null, { vcc = 5, us = 1.2 * least } = {}) => {
+      const s = sensorOf(id, {}, vcc)
+      s.interact(HCSR04_TARGET, cm === null ? { on: false } : { value: cm })
+      s.input(pin, true, 0)
+      s.input(pin, false, us * 1e-6)
+      const edges = echo(s)
+      const rise = edges.find(({ level }) => level === true)
+      return rise ? { rise: rise.us - us, width: edges.findLast(({ level }) => level === false)!.us - rise.us } : null
+    }
+    const metre = measure(100)!
+    expect(metre.width / 100 / perCm, "µs per cm, the sheet's rounded figure").toBeNear(1, 0.01)
+    expect(metre.rise, "µs before the echo").toBeCloseTo(delay ?? metre.rise, 3)
+    expect(measure(9999)!.width / metre.width * 100, "range, cm").toBeCloseTo(range, 1)
+    expect(measure(null)!.width / 1e3, "longest echo, ms").toBeCloseTo(longest ?? measure(null)!.width / 1e3, 3)
+    expect(measure(100, { us: .8 * least }), "a trigger too short").toBeNull()
+    expect(measure(100, { vcc: volts }), "at its least supply").not.toBeNull()
+    expect(measure(100, { vcc: volts - .2 }), "below it").toBeNull()
+  })
+})
+
 describe("HC-SR04 variants", () => {
-  it("the slow revision raises ECHO 2.25 ms after the trigger", () => {
-    const s = sensorOf("hc-sr04-slow")
-    trigger(s, 0)
-    expect(echo(s)[0].us).toBeCloseTo(10 + 2250, 6)
-  })
-
-  it("HC-SR04P runs from 3.3 V and answers 20 ms after the trigger", () => {
-    const s = sensorOf("hc-sr04p", {}, 3.3)
-    trigger(s, 0)
-    expect(echo(s)[0].us).toBeCloseTo(10 + 20000, 6)
-  })
-
-  it("RCWL-1601 runs from 3.3 V and reaches 450 cm", () => {
-    const s = sensorOf("rcwl-1601", {}, 3.3)
-    s.interact(HCSR04_TARGET, { value: 450 })
-    trigger(s, 0)
-    const [rise, fall] = echo(s)
-    expect(fall.us - rise.us).toBeCloseTo(450 * usPerCm(20), 1)
-  })
-
   it("PING))) answers on SIG after 750 µs and lets the line go 200 µs after", () => {
     const s = sensorOf("parallax-ping")
     s.input("SIG", true, 0)
