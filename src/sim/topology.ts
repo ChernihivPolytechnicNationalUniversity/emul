@@ -1,4 +1,5 @@
 import type { Circuit, FlowGraph } from "@/schematic/circuit"
+import type { PlacedObject } from "@/schematic/types"
 
 function sameNets(a: Circuit["nets"], b: Circuit["nets"]) {
   if (a === b) return true
@@ -14,7 +15,8 @@ function sameNets(a: Circuit["nets"], b: Circuit["nets"]) {
 
 const sameList = (a: readonly string[], b: readonly string[]) => a === b || (a.length === b.length && a.every((v, i) => v === b[i]))
 
-export function sameTopology(a: Circuit, b: Circuit) {
+/** `sameProps` tells whether a part is set the same: unless told otherwise, when nobody has touched it. */
+export function sameTopology(a: Circuit, b: Circuit, sameProps: (a: PlacedObject["props"], b: PlacedObject["props"]) => boolean = Object.is) {
   if (a.objects.length !== b.objects.length) return false
   const la = a.library ?? []
   const lb = b.library ?? []
@@ -24,7 +26,7 @@ export function sameTopology(a: Circuit, b: Circuit) {
     const x = a.objects[i]
     const y = b.objects[i]
     if (x === y) continue
-    if (x.id !== y.id || x.def !== y.def || x.props !== y.props) return false
+    if (x.id !== y.id || x.def !== y.def || !sameProps(x.props, y.props)) return false
   }
   return sameNets(a.nets, b.nets) && sameList(a.wired, b.wired)
 }

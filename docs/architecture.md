@@ -3,7 +3,7 @@
 ## Layout
 
 - `src/mcu/` — the emulator: `cpu.ts`, `decode.ts`, `jit.ts` (blocks compiled to JavaScript), `scs.ts` (NVIC/SysTick/SCB), `mpu.ts` (the MPU and the unprivileged PPB rule, checked in front of the bus only while they can refuse something), `bus.ts`, `periph/*`, `chip.ts` (profiles), `supply.ts` (the supply-current tables a profile may carry: base by HCLK, per-peripheral µA/MHz, low-power and VBAT rows), `stm32f429.ts` (the SoC class `Stm32`), `debugger.ts` (breakpoints and stepping, beside the core), `core-worker.ts` (one core in a worker of its own)
-- `src/sim/` — analog engine (`engine.ts`), netlist, the current on wires and in pin leads (`flow.ts`), the co-simulation loop (`loop.ts`) and its worker, `core-host.ts` (a core in this thread or in a worker, over a SharedArrayBuffer), digital parts (`digital.ts`)
+- `src/sim/` — analog engine (`engine.ts`), netlist, the current on wires and in pin leads (`flow.ts`), the co-simulation loop (`loop.ts`) and its worker, `core-host.ts` (a core in this thread or in a worker, over a SharedArrayBuffer), digital parts (`digital.ts`), the graph's runs (`transient.ts`, `graph-curve.ts`)
 - `src/schematic/` — component definitions (`components/*`, each file loaded the first time one of its parts is wanted: listed in `parts.ts`, named in the generated `catalogue.gen.ts` that the palette and search run on; `pnpm catalogue` after changing a part or an example, a test fails while it is stale), examples, `mcu-model.ts`, and the schematic model:
   - `wires/` — wiring stored as segments on the half-cell lattice: `segment.ts` (the segment, exact integer geometry at any angle), `normal-form.ts` (the normal form after every edit, and `commitEdit`'s delta), `graph.ts` (nets, junction dots, dangling ends and the pin partition, updated from each delta), `sheet.ts` (the index of segments and pins by row, column and slope), `drag.ts` (the rubber band: a plan at pointer-down, a frame per offset, the release audit), `router.ts` (A* over whole cells and headings: the completion while drawing, re-route, the upgrade) with `headers.ts` (a board header's sides and printed names), `lattice-route.ts` (a dragged wire's private run laid again), `clear-path.ts` and `conductors.ts` (the half-cell search that lays a wire clear of other nets), `relay.ts` and `pressed-route.ts` (the board step's wires: each net keeps the segments that still fit and is joined up again by a search from both ends at once over 32 × 32 tiles made only where it passes, and in the last resort, `set-out.ts`, from one end; nets that want the same place push one another aside at a rising price), `overlay-map.ts` (immutable layered maps for the kept indexes)
   - `code/` — [circuits in code](circuits-in-code.md): every example and the schematic of an imported CubeMX project is written through `circuit()`, checked by the rules in `rules.ts`, drawn by `draw.ts` and compared with its drawing
@@ -676,6 +676,11 @@ steps to the period, made it 60 %. **Adaptive** drops the step:
   flips at every step while the voltages stay smooth, and the estimate shrinks the steps until the
   flipping no longer counts. Once the element that limits the step has flipped by as much three
   times running, one step of backward Euler for all of them, which carries nothing over, ends it.
+- **A coil let go with nothing to catch it** (`Engine.releaseCoils`). A transistor that switches a
+  relay off without a diode ends the coil's current within the first step, at hundreds of volts, and
+  those are gone with the current. The trapezoid after it would hold half of them on over its own
+  step: 95 mA through 10 mH turned into −185 mA. So a coil that would all but stand still in one more
+  step like the first starts the next from the voltage it has there.
 - **Loads that follow a part's state** (a live resistor: a WS2812's supply as its PWM share of
   each step, an MCU's) are a change only when they move by a fifth or more (`LOAD_EDGE`); smaller
   moves are left to the error estimate, as a cut after each would move them again.
@@ -756,6 +761,43 @@ Core(TM) i7-12650H under WSL2, Node 26.8.1, one bench at a time with a dev serve
 it, December 2026: nucleo-blink 11.8×, lab1-f746 6.2×, nucleo-i2c 2.1×, nucleo-adc 1.5×,
 nucleo-pwm 0.35×, nucleo-melody 0.16×. `EMUL_TIMING=adaptive` runs the test suite with every bench
 adaptive (`scripts/lib/adaptive-preload.ts`).
+
+## The graph
+
+The dock's Graph tab (`src/components/graph/`) shows a circuit's curves from power-on to a chosen
+time, calculated rather than watched: at the solver's own pace, every point it took.
+
+- **A bench of its own.** `TransientRun` (`src/sim/transient.ts`) gives the circuit to a second
+  `SimLoop`, firmware and digital parts included, and runs it from power-on (`SimLoop.runTo`) under
+  adaptive timing at Fine, whatever the bench on the field is set to. That one is not touched, and may
+  run on meanwhile. The switches stand where they stood when Run was pressed, and stay there. An
+  ESP8266 is told that its edges are looked at, as under the scope (`SimLoop.observed`), and finds no
+  Wi-Fi: its networks are the page's, which no run waits for. The tab says so (`TransientRun.offline`).
+- **In a worker of its own** (`transient-worker.ts`), one a run; Stop ends the worker. It loads part
+  files and the ESP8266's core as the bench's worker does. It reports ten times a second by the wall
+  clock, but where it pauses moves no step: a window is limited in simulated time and in steps
+  (`RUN_WINDOW`, `RUN_WINDOW_STEPS`), so one drawing has one set of curves on any machine.
+- **Nothing breaks** (`SimLoop.partsBreak` off). An element past a rating is named once, with the time
+  the bench would have burnt it at, and works on without its ratings (`Engine.spare`). A voltage past
+  one counts however short it was (`Engine.peaksCount`): on the bench it must last 20 µs.
+- **Every instant the solver accepts** is a point (`SimLoop.onInstant`), the parts of a step a latch
+  switched in among them. `SimLoop.curveReader` reads a voltage off the nodes, and a current from the
+  terminals' sums the wires are animated by.
+- **Jumps stand upright** (`graph-curve.ts`). Where something changes at once, the solver has the value
+  before and the one at the end of the step that took the change (`Engine.jumped`). That step goes at
+  most a tenth of the way to the next event, and the one after it, carried back over it, tells how
+  much of the way was gone at once (`landing`): all of a gate's edge, none of a capacitor's voltage. A
+  charge that was over within the step is drawn as a needle (`spent`), and so is the voltage a contact
+  gap broke down at (`Engine.strikeVolts`).
+- **Thinned.** A point is left out where the line between its neighbours passes within 1/100,000 of
+  what the curve spans, so a rail at rest costs two. A run keeps up to 2,000,000 points in all its
+  curves, 32 MB, and stops there and says so.
+- **Drawn** at most four points to a column of pixels (`curve-math.ts`: where the curve enters, its
+  lowest, its highest, where it leaves), so a million points cost what a few thousand do and no needle
+  is lost between two pixels. Volts and amps have a pane and a scale each over one time axis. Zoom,
+  cursors and CSV read the same points; nothing is calculated again.
+- **Channels.** Voltages are the scope's own probes; currents are clamps on a pin or a wire
+  (`clamp.ts`), which follow their wire through an edit. Both come out of one pool of eight colours.
 
 ## Threads
 

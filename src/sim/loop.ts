@@ -13,6 +13,7 @@ import { DT } from "./speeds"
 import { DEFAULT_PRECISION, PRECISIONS, precisionAt, type Precision, type TimingMode, type TimingSettings } from "./timing"
 import { currentEnds, Engine, GMIN, R_PULL, switchClosed, type Failure, type PartReader, type PinReader, type ProbeReading, type Reading, type TraceChunk } from "./engine"
 import { FlowSolver } from "./flow"
+import type { CurveReader, CurveSource } from "./graph-curve"
 import { buildNetlist, GROUND, type GpioState, type Resolved } from "./netlist"
 import { encodeBreak, encodeFrame, formatName, frameSeconds, parseFormatName, uartFormat, UartReceiver, type Edge, type UartFormat } from "./uart-frame"
 import { SerialOutbox, type SerialDelta } from "./serial-log"
@@ -98,6 +99,19 @@ const ADAPTIVE_MAX_STEP = 1e-3
 const ADAPTIVE_MIN_STEP = 1e-12
 const TICK_BEFORE_END = 1e-12
 const ADAPTIVE_STEP_BUDGET = 10
+/**
+ * A run for the graph (`runTo`). The step taking a change goes at most this share of the way to the
+ * next event, so that the one after it, which nothing interrupts, tells what the change moved at
+ * once (graph-curve.ts).
+ */
+const JUMP_STEP_SHARE = 0.1
+/**
+ * Its windows are no longer than this, nor than about so many steps at the size the solver last
+ * proposed: between them it hands control back. Never by the clock on the wall, which would move
+ * the steps, and with them the curves, from one run to the next.
+ */
+const RUN_WINDOW = 1e-3
+const RUN_WINDOW_STEPS = 256
 
 /** The least a window or a step moves time on from `t`: `ADAPTIVE_MIN_STEP`, or more where a picosecond is below the double's resolution (a run a day long). */
 const leastStep = (t: number) => Math.max(ADAPTIVE_MIN_STEP, Math.abs(t) * 1e-14)
@@ -944,6 +958,14 @@ export class SimLoop {
   stepReasons: Record<string, number> | null = null
   /** Called for every part that burns out, once. */
   onFailure: ((f: Failure) => void) | null = null
+  /** Off, a part past a rating is only reported, each element once, and works on (the graph). */
+  partsBreak = true
+  /**
+   * Called at every instant an adaptive step, or a part of one (`Engine.onPart`), ends at: its time,
+   * whether what led there began with a jump, and every node as a gap broke down on the way, if one did.
+   * Set it before the document: the boards made from that are told their edges are looked at (`observed`).
+   */
+  onInstant: ((time: number, jumped: boolean, strike: Float64Array | null) => void) | null = null
   /** Called when cores stop for the debugger; the bench is paused by then. */
   onDebugStop: ((stops: { object: string; stop: DebugStop }[]) => void) | null = null
   air: string | null = null
@@ -3241,7 +3263,7 @@ export class SimLoop {
   }
 
   private get observed() {
-    return this.logicOn || this.traceBucket > 0
+    return this.logicOn || this.traceBucket > 0 || this.onInstant !== null
   }
   private watchClosely() {
     for (const inst of this.mcus.values()) {
@@ -3404,7 +3426,11 @@ export class SimLoop {
     if (adopt && prev) next.adopt(prev)
     next.setPrecision(this.timingMode === "adaptive" ? this.precision : null)
     this.engine = next
-    next.onPart = (span) => this.accumulateFlow(next, span)
+    next.peaksCount = !this.partsBreak
+    next.onPart = (span) => {
+      this.accumulateFlow(next, span)
+      this.onInstant?.(next.time + span, next.jumped, next.strikeVolts)
+    }
     this.stale = false
     this.applyProbes()
     this.mapInputs()
@@ -3472,6 +3498,34 @@ export class SimLoop {
       this.flowSpeedCached[i] = SimLoop.flowSpeed(amps)
     }
     return this.flowSpeedCached[i]
+  }
+
+  /**
+   * Reads one of the graph's curves off the circuit as it stands, until the next rebuild; null for
+   * a pin or a wire that is not in it.
+   */
+  curveReader(of: CurveSource): CurveReader | null {
+    const engine = this.engine
+    if (!engine) return null
+    if (of.kind === "voltage") {
+      const a = engine.net.pinNet.get(of.a)
+      const b = of.b === null ? GROUND : engine.net.pinNet.get(of.b)
+      if (a === undefined || b === undefined) return null
+      return (at = engine.v) => (a === GROUND ? 0 : at[a]) - (b === GROUND ? 0 : at[b])
+    }
+    const { current, index } = engine.terminalSlots
+    const slot = of.kind === "pin" ? index.get(of.pin) : undefined
+    const form =
+      of.kind === "wire"
+        ? this.flow.find((f) => f.id === of.wire)
+        : (this.leads.find((l) => l.key === of.pin) ?? (slot === undefined ? undefined : { slots: [slot], coefs: [1] }))
+    if (!form) return null
+    const { slots, coefs } = form
+    return () => {
+      let amps = 0
+      for (let k = 0; k < slots.length; k++) amps += coefs[k] * current[slots[k]]
+      return amps
+    }
   }
 
   /** Accumulate every wire's current over a step just taken, or over a part of it (`Engine.onPart`). */
@@ -3591,10 +3645,7 @@ export class SimLoop {
       this.senseParts(engine)
       this.collectAudio()
       laps?.lap("bench")
-      if (engine.failures.length) {
-        this.takeFailures(engine)
-        return i + 1
-      }
+      if (engine.failures.length && this.takeFailures(engine)) return i + 1
       // A core stopped for the debugger freezes the bench at the end of this step: the circuit
       // shows what the core left on its pins (a step over a GPIO write lights the LED), and
       // nothing runs on.
@@ -3732,8 +3783,18 @@ export class SimLoop {
     return refresh
   }
 
-  /** Everything that broke in the step just taken, at once: recorded, burnt out where fatal, and the circuit rebuilt without it. */
-  private takeFailures(engine: Engine) {
+  /**
+   * Everything that broke in the step just taken, at once: recorded, burnt out where fatal, and the
+   * circuit rebuilt without it. False with `partsBreak` off, when it all works on as it was.
+   */
+  private takeFailures(engine: Engine): boolean {
+    if (!this.partsBreak) {
+      for (const f of engine.failures.splice(0)) {
+        engine.spare(f.object, f.damage.element)
+        this.onFailure?.(f)
+      }
+      return false
+    }
     for (const f of engine.failures) {
       const had = this.damage[f.object]
       if (had) {
@@ -3752,6 +3813,7 @@ export class SimLoop {
       this.onFailure?.(f)
     }
     this.rebuild(true)
+    return true
   }
 
   // --- adaptive timing -----------------------------------------------------------------------
@@ -3778,9 +3840,17 @@ export class SimLoop {
     // As the fixed step: a tick shorter than a step waits for the next one.
     if (want < DT) return 0
     this.last = now
-    const start = engine.time
-    const target = start + Math.min(want, STEPS_PER_TICK * DT * Math.max(1, this.speed))
+    const target = engine.time + Math.min(want, STEPS_PER_TICK * DT * Math.max(1, this.speed))
     const budget = ADAPTIVE_STEP_BUDGET * STEPS_PER_TICK * Math.max(1, this.speed)
+    return this.runWindows(engine, target, budget, wall)
+  }
+
+  /**
+   * The bench window by window to `target`, or until about `budget` steps are taken or `pause`
+   * (`runTo`) says so. `wall`: the seconds a tick had for it, null for a run no clock paces. The steps taken.
+   */
+  private runWindows(engine: Engine, target: number, budget: number, wall: number | null, pause?: () => boolean): number {
+    const start = engine.time
     const read = this.readPart
     const laps = (this.laps = this.profile?.sample() ?? null)
     const mcus = [...this.mcus.values()].filter((m) => m.mcu.loaded)
@@ -3803,7 +3873,8 @@ export class SimLoop {
             this.analogRead = true
           }
         const coupled = active.filter((i) => i.coupled)
-        const quiet = this.quietLead(engine, active, mcus, coupled)
+        const longest = pause ? Math.min(RUN_WINDOW, RUN_WINDOW_STEPS * engine.proposedStep) : Infinity
+        const quiet = Math.min(longest, this.quietLead(engine, active, mcus, coupled))
         let end = Math.min(target, this.nextLoopEvent(engine.time), engine.time + Math.max(quiet, this.precision.lead), this.nextPartPulse(engine.time), this.nextDeferred())
         // An event due within a hair of now is taken at the window's end: every window moves on.
         if (end < engine.time + leastStep(engine.time)) end = Math.min(target, engine.time + leastStep(engine.time))
@@ -3826,17 +3897,42 @@ export class SimLoop {
         for (const inst of mcus) if (!inst.held) this.checkView(inst)
         if (mcus.length) this.sampleInputs(engine)
         if (this.debugStops(mcus)) return steps
-        if (steps >= budget) break
+        if (steps >= budget || pause?.()) break
         // Nothing may hold time still; should a window ever fail to move it, the tick ends here
         // rather than spinning, and the next tick tries again.
         if (!(engine.time > before)) break
       }
     } finally {
-      // What this tick delivered against the wall clock, blended in by how long it took.
-      const achieved = (engine.time - start) / wall
-      this.rate = this.rate === null ? achieved : this.rate + (achieved - this.rate) * (1 - Math.exp(-wall / RATE_TAU))
+      if (wall !== null) {
+        // What this tick delivered against the wall clock, blended in by how long it took.
+        const achieved = (engine.time - start) / wall
+        this.rate = this.rate === null ? achieved : this.rate + (achieved - this.rate) * (1 - Math.exp(-wall / RATE_TAU))
+      }
     }
     return steps
+  }
+
+  /** The engine for the document as it is now, before a step is taken in it: what `curveReader` reads. */
+  build() {
+    if (this.stale) this.rebuild(this.engine !== null)
+  }
+
+  /**
+   * Run on to simulated time `until` as fast as this thread goes, whatever the wall clock says: how
+   * the graph runs a bench of its own, under adaptive timing. `pause` is asked after every window
+   * whether to hand control back; where a run pauses changes nothing in it. True once it is there.
+   */
+  runTo(until: number, pause: () => boolean): boolean {
+    this.build()
+    const engine = this.engine
+    if (!engine || !this.running || this.booting) return false
+    this.runWindows(engine, until, Infinity, null, pause)
+    return !(engine.time < until - leastStep(engine.time))
+  }
+
+  /** Where the solver stands, and whether its last step settled. */
+  get now(): { time: number; converged: boolean } {
+    return { time: this.engine?.time ?? 0, converged: this.engine?.converged ?? true }
   }
 
   /**
@@ -4047,7 +4143,8 @@ export class SimLoop {
         this.stepFrom.set(engine.v)
       }
       laps?.lap("bench")
-      const taken = engine.step(stop - t, read, this.pinState, dirty, this.analogFed ? p.lead : Infinity)
+      const changed = this.analogFed ? p.lead : Infinity
+      const taken = engine.step(stop - t, read, this.pinState, dirty, this.onInstant ? Math.min(changed, JUMP_STEP_SHARE * (stop - t)) : changed)
       laps?.lap("solver")
       // Land on the instant itself, whatever the sum of the spans rounded to; a step the engine
       // cut short after a change ends where it says.
@@ -4061,6 +4158,7 @@ export class SimLoop {
         this.stepReasons[name] = (this.stepReasons[name] ?? 0) + 1
       }
       this.accumulateFlow(engine, engine.stepTail)
+      if (engine.stepTail > 0) this.onInstant?.(stop, engine.jumped, engine.strikeVolts)
       this.senseParts(engine, false)
       if (gridded) this.senseGrid(engine, t, stop, engine.stepBroke)
       // What the step did to the digital parts' supplies and to the nets no pad drives, in the
@@ -4072,10 +4170,7 @@ export class SimLoop {
         this.crossJumped = engine.stepBroke
         this.refreshReleased(engine, stop, this.crossAt)
       }
-      if (engine.failures.length) {
-        this.takeFailures(engine)
-        return -steps
-      }
+      if (engine.failures.length && this.takeFailures(engine)) return -steps
     }
     return steps
   }

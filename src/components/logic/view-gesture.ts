@@ -20,7 +20,6 @@ export type View = { end: number; span: number }
 
 export const MIN_SPAN = LOGIC_SPANS[0]
 export const MAX_SPAN = LOGIC_SPANS[LOGIC_SPANS.length - 1]
-export const clampSpan = (s: number) => Math.min(MAX_SPAN, Math.max(MIN_SPAN, s))
 
 /**
  * One notch of a mouse wheel: the span list's next step that way (1-2-5), from a span on a step or
@@ -31,6 +30,12 @@ export function stepSpan(span: number, out: boolean): number {
   if (out) return LOGIC_SPANS.find((s) => s > span + eps) ?? MAX_SPAN
   return [...LOGIC_SPANS].reverse().find((s) => s < span - eps) ?? MIN_SPAN
 }
+
+/** How far a view zooms in and out, and where a mouse's notch takes it: the logic analyser's unless told otherwise. */
+export type Spans = { min: number; max: number; step: (span: number, out: boolean) => number }
+const LOGIC: Spans = { min: MIN_SPAN, max: MAX_SPAN, step: stepSpan }
+const clampSpan = (s: number, { min, max }: Spans) => Math.min(max, Math.max(min, s))
+
 /** Pixels of wheel that double the span, and the most one event may count (a Windows ctrl+notch is 100). */
 const ZOOM_PX = 100
 const PINCH_PX = 50
@@ -40,11 +45,11 @@ const LINE_PX = 40
  * The view zoomed by `factor` (> 1 out, < 1 in) about `frac` of the plot's width, the time there
  * staying where it is. A span past the limits stops there and so does the anchor.
  */
-export const zoomAt = (v: View, factor: number, frac: number): View => zoomTo(v, v.span * factor, frac)
+export const zoomAt = (v: View, factor: number, frac: number, spans = LOGIC): View => zoomTo(v, v.span * factor, frac, spans)
 
 /** The view at `span` exactly (a step of the list stays one, no float drift), anchored as zoomAt. */
-export function zoomTo(v: View, span: number, frac: number): View {
-  const s = clampSpan(span)
+export function zoomTo(v: View, span: number, frac: number, spans = LOGIC): View {
+  const s = clampSpan(span, spans)
   const anchor = v.end - (1 - frac) * v.span
   return { span: s, end: anchor + (1 - frac) * s }
 }
@@ -60,7 +65,7 @@ const clampAbs = (x: number, max: number) => Math.max(-max, Math.min(max, x))
  * A wheel event's effect: up or down zooms, a pinch (ctrlKey) zooms with the fingers, sideways or
  * with Shift it pans by its pixels. A wheel in lines or pages zooms a step of the span list.
  */
-export function onWheel(v: View, e: WheelInput, frac: number, width: number): { view: View; panned: boolean } {
+export function onWheel(v: View, e: WheelInput, frac: number, width: number, spans = LOGIC): { view: View; panned: boolean } {
   const unit = e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? width : 1
   const dx = e.deltaX * unit
   const dy = e.deltaY * unit
@@ -71,19 +76,19 @@ export function onWheel(v: View, e: WheelInput, frac: number, width: number): { 
     return { view: panBy(v, -px, width), panned: true }
   }
   if (!dy) return { view: v, panned: false }
-  if (e.deltaMode !== 0 && !e.ctrlKey) return { view: zoomTo(v, stepSpan(v.span, dy > 0), frac), panned: false }
+  if (e.deltaMode !== 0 && !e.ctrlKey) return { view: zoomTo(v, spans.step(v.span, dy > 0), frac, spans), panned: false }
   const factor = e.ctrlKey ? 2 ** (clampAbs(dy, PINCH_PX) / PINCH_PX) : 2 ** (clampAbs(dy, ZOOM_PX) / ZOOM_PX)
-  return { view: zoomAt(v, factor, frac), panned: false }
+  return { view: zoomAt(v, factor, frac, spans), panned: false }
 }
 
 /**
  * Two fingers moved from `a0`, `b0` to `a1`, `b1` (x in px across the plot): the time that was
  * under their midpoint is under the new midpoint, the span scaled by how much they spread.
  */
-export function pinch(v0: View, a0: number, b0: number, a1: number, b1: number, width: number): View {
+export function pinch(v0: View, a0: number, b0: number, a1: number, b1: number, width: number, spans = LOGIC): View {
   const d0 = Math.max(8, Math.abs(b0 - a0))
   const d1 = Math.max(8, Math.abs(b1 - a1))
-  const span = clampSpan((v0.span * d0) / d1)
+  const span = clampSpan((v0.span * d0) / d1, spans)
   const m0 = (a0 + b0) / 2 / width
   const m1 = (a1 + b1) / 2 / width
   const t = v0.end - (1 - m0) * v0.span

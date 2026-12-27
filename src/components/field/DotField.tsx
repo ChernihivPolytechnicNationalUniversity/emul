@@ -68,6 +68,10 @@ import type { Ch341State, MasterOp } from "@/sim/ch341"
 const CH341A_DEF = "usb-i2c-spi-ch341a"
 import { boardFromObject, DebugController } from "@/debug/session"
 import type { BuildRecord } from "@/debug/sources"
+import { graphChannels as channelsOf } from "@/components/graph/channels"
+import { clampRound, isOnWire, readTheSame, type ClampOn } from "@/components/graph/clamp"
+import { Graph } from "@/components/graph/Graph"
+import { useTransient } from "@/components/graph/use-transient"
 import { Scope, type ScopeMode } from "@/components/scope/Scope"
 import { SCOPE_COLUMNS, TIMEBASES } from "@/components/scope/timebase"
 import { TraceStore } from "@/components/scope/trace-store"
@@ -79,7 +83,7 @@ import { LogicStore } from "@/components/logic/logic-store"
 import { LogicSession } from "@/components/logic/logic-session"
 import { Dock, type DockBadge } from "@/components/dock/Dock"
 import { useDockLayout } from "@/components/dock/use-dock-layout"
-import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, type DockTab } from "@/components/dock/dock-layout"
+import { DEFAULT_LAYOUT, isVisible, revealBeside, show as showDockTab, toggle, toggleMaximized, type DockTab } from "@/components/dock/dock-layout"
 import { ComputerPanel } from "@/components/computer/ComputerPanel"
 import { BusPanel, type RevealResult } from "@/components/bus/BusPanel"
 import { BusSession, type BusRow } from "@/components/bus/bus-session"
@@ -115,7 +119,7 @@ import { turnedLeads } from "./wire-paths"
 import { SelectionLayer } from "./SelectionLayer"
 import { wirePlates as platesOf, type Axis as PlateAxis } from "./wire-plate"
 import { BodyMask } from "./BodyMask"
-import { MeasureLayer } from "./MeasureLayer"
+import { MeasureLayer, type ClampMark } from "./MeasureLayer"
 import { DEFAULT_PIN_NUMBERS } from "./package-number"
 import { boardLayoutOf } from "@/schematic/boards/seal"
 import { PinLayer } from "./PinLayer"
@@ -141,7 +145,7 @@ import type { Patch } from "@/schematic/boards/controls"
 import { capsFit, coveredPins, POST_COVERED, POST_TAKEN, type EditRefusal } from "@/schematic/covered-posts"
 import { WireFlow } from "./wire-flow"
 import { ZoomControls } from "./ZoomControls"
-import { useMeasure, MAX_HELD, PROBE_ID, type ProbePoint } from "./use-measure"
+import { useMeasure, PROBE_ID, type Picking, type ProbePoint } from "./use-measure"
 import { useSelection, type Rect } from "./use-selection"
 import { useViewport } from "./use-viewport"
 import { FieldPanel, FieldToggle, type FieldTarget, type PeerSelection } from "@/components/explorer/FieldPanel"
@@ -161,6 +165,12 @@ type FieldTool = Exclude<ToolId, "part" | "probe">
 
 /** How long the bench waits for a tab opened for it to take its room, before it stops watching for it. */
 const OPEN_SETTLES_MS = 3000
+
+/** While a click on the field adds a curve to the graph. */
+const PICK_HINT = {
+  voltage: "Click pins and wires to add their voltages to the graph · Esc stops",
+  current: "Click a pin for the current into its part, a wire for the current along it · Esc stops",
+}
 
 /** 1 cell = 2.54 mm (0.1"), the standard header pitch, so pins land on grid nodes. */
 const GRID = FIELD_GRID
@@ -201,6 +211,8 @@ export type DotFieldHandle = {
   toggleProbe: () => void
   toggleScope: () => void
   toggleLogic: () => void
+  /** The Graph tab: the circuit calculated from power-on. */
+  toggleGraph: () => void
   openTab: (tab: DockTab) => void
   /** The Computer tab: the PC's serial ports. */
   toggleComputer: () => void
@@ -246,6 +258,7 @@ export type FieldState = {
   scope: boolean
   logic: boolean
   bus: boolean
+  graph: boolean
   computer: boolean
   code: boolean
 }
@@ -342,6 +355,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   const [hdlId, setHdlId] = React.useState<string | null>(null)
   const hdlOpen = sch.doc.library?.find((m) => m.id === hdlId) ?? null
   const measure = useMeasure()
+  /** A click on a pin or a wire reads it, for the probe or for the graph. */
+  const probing = measure.active || measure.picking !== null
   const [simRunning, setSimRunning] = React.useState(false)
   const onFailure = React.useCallback(
     (f: Failure) => toast.error(`${f.ref} burnt out`, { description: damageText(getDef(sch.doc.objects.find((o) => o.id === f.object)?.def ?? ""), f.damage) }),
@@ -619,6 +634,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     setKeptPage(null)
     setBrowseFrom(null)
   }
+  const graph = useTransient({ circuit: committedField.circuit, parts: schParts })
   const { sim, simStore, restart, started, sendSerial, sendSerialBytes, sendBreak, partCommand, setPortFormat, setPortLines, resetPort, hidOutput, setHidLocks, debug: debugApi } = useSimulation(sch.doc, committedField.circuit, simRunning && (!wirelessBoards.length || !!network), {
     speed,
     air,
@@ -945,6 +961,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         scope: scopeOpen,
         logic: logicOpen,
         bus: isVisible(dock, "bus"),
+        graph: isVisible(dock, "graph"),
         computer: isVisible(dock, "computer"),
         code: codeOpen,
       }),
@@ -1065,6 +1082,12 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   /** The explorer's commands, made further down: the menu reaches them through here. */
   const explorerKeys = React.useRef<(Pick<DotFieldHandle, "fitAll" | "zoomToSelection" | "find" | "nextProblem"> & { previousProblem: () => void }) | null>(null)
   const { load } = sch
+  const { clear: clearGraph } = graph
+  /** The same bench come back from another tab keeps its probes and clamps; on another one a wire could lie where one of them was. */
+  const dropProbes = useEvent((next: Schematic) => {
+    const here = new Set(sch.doc.objects.map((o) => o.id))
+    if (!next.objects.some((o) => here.has(o.id))) measure.releaseAll()
+  })
   const dropBenchLogs = useEvent(() => {
     busSession.reset()
     serial.clear()
@@ -1088,8 +1111,10 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
           restart()
           trace.clear()
           logic.clear()
+          clearGraph()
           // Another bench: its buses come with it (B1), and the logs of this one mean nothing there.
           dropBenchLogs()
+          dropProbes(next)
           load(next)
           const rects = next.objects.map((o) => objectRect(o, grid))
           if (rects.length === 0) return
@@ -1112,6 +1137,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         restart()
         trace.clear()
         logic.clear()
+        clearGraph()
         dropBenchLogs()
         sch.clear()
       },
@@ -1155,6 +1181,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         setTimeout(() => seen.disconnect(), OPEN_SETTLES_MS)
       },
       toggleBus: () => toggleTab("bus"),
+      toggleGraph: () => toggleTab("graph"),
       toggleComputer: () => toggleTab("computer"),
       resetDock: () => setDock((l) => ({ ...DEFAULT_LAYOUT, open: l.open, active: [l.active[0], null] })),
       toggleCode: () => setCodeOpen((o) => !o),
@@ -1179,7 +1206,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       find: () => explorerKeys.current?.find(),
       nextProblem: () => explorerKeys.current?.nextProblem(),
     }),
-    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, toggleProbe, exportImage, newHdl, dropBenchLogs, toggleTab, setDock, turn, mirror],
+    [addFreeLoaded, inOrder, inTurn, settled, placed, load, viewCenter, fitTo, grid, sch, undo, redo, cut, copy, paste, duplicate, zoomIn, zoomOut, reset, restart, restartBench, trace, logic, clearGraph, toggleProbe, exportImage, newHdl, dropBenchLogs, dropProbes, toggleTab, setDock, turn, mirror],
   )
 
   // --- moving objects -------------------------------------------------------
@@ -1465,9 +1492,45 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     return { ref, at: toWorld(clientX, clientY), label: pinName(sch.doc.objects, ref), onWire: true }
   }
 
+  /** A tip for the probe, or while the graph waits for a voltage a channel of its own. */
+  const pickTip = (tip: ProbePoint | null) => {
+    if (!tip) return
+    if (measure.picking !== "voltage") return measure.pick(tip)
+    const key = pinKey(tip.ref.object, tip.ref.pin)
+    if (!measure.probes.some((p) => p.id !== PROBE_ID && p.a === key && !p.b)) measure.holdAt([tip])
+  }
+  /** A current for the graph, unless it has it: a double click adds one. */
+  const clampOn = (on: ClampOn) => {
+    if (!measure.clamps.some((c) => readTheSame(c.on, on, wiring.runBySegment))) measure.clamp(on)
+  }
+  const clampOnWire = (runId: string, at: Point) => {
+    const run = runById.get(runId)
+    const segment = run && wireById.get(segmentNearest(run, at))
+    if (segment) clampOn(clampRound(run, segment, at))
+  }
+
+  /** Arm the field to add curves to the graph, or stand it down. */
+  const pickForGraph = useEvent((what: Picking) => {
+    if (what) {
+      if (armed) onArmedChange?.(null)
+      setTool("select")
+      setPending(null)
+      setWireArmed(null)
+      // Under a maximised dock there is no field to click.
+      if (dock.maximized) setDock(toggleMaximized)
+    }
+    measure.pickFor(what)
+  })
+  const graphChannels = React.useMemo(
+    () => channelsOf({ held: measure.held, tips: measure.tips, clamps: measure.clamps }, sch.doc.objects, { runBySegment: wiring.runBySegment, ends: runEnds }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `runEnds` reads the objects and the wiring
+    [measure.held, measure.tips, measure.clamps, sch.doc.objects, wiring],
+  )
+
   // A probe on a pin follows it around the field; one put down on a wire stays where it was
   // clicked, since that point is the net rather than any one terminal.
-  const { drop: dropTips } = measure
+  const { drop: dropTips, follow: followWires } = measure
+  React.useEffect(() => followWires(wiring), [wiring, followWires])
   React.useEffect(() => {
     const ids = new Set(sch.doc.objects.map((o) => o.id))
     dropTips((ref) => !ids.has(ref.object))
@@ -1482,6 +1545,15 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     ...c,
     tips: { a: liveTip(c.tips.a)!, b: liveTip(c.tips.b) },
   }))
+  const clampMarks = measure.clamps.flatMap(({ id, on, color }): ClampMark[] => {
+    if (isOnWire(on)) return [{ id, at: on.at, toward: on.toward, color }]
+    const found = resolvePin(sch.doc.objects, on.pin, grid)
+    if (!found) return []
+    // Into the part, against the way its pin points; beside the pin, where a probe may sit.
+    const out = DIR[found.pin.side]
+    const way = on.turned ? 1 : -1
+    return [{ id, at: { x: found.point.x + 0.8 * grid * out.x, y: found.point.y + 0.8 * grid * out.y }, toward: { x: way * out.x, y: way * out.y }, color }]
+  })
 
   // --- wiring: drag from pin to pin, or click bend by bend ------------------
   const [wireArmed, setWireArmed] = React.useState<Point | null>(null)
@@ -1612,7 +1684,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   }
 
   const continuesFrom = (clientX: number, clientY: number): ContinueCue | null => {
-    if (armed || measure.active || wireArmed || pending || !pressReachesOpenEnds(clientX, clientY)) return null
+    if (armed || probing || wireArmed || pending || !pressReachesOpenEnds(clientX, clientY)) return null
     const end = openEndNear(clientX, clientY)
     const segment = end && wiring.sheet.endsAt(end.at)[0]
     const run = segment && wiring.runBySegment.get(segment.id)
@@ -1727,11 +1799,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (armed) return
     if (!primaryClick(e)) return
     e.stopPropagation()
-    if (measure.active) {
-      const tip = probeAtPin({ object, pin })
-      if (tip) measure.pick(tip)
-      return
-    }
+    if (measure.picking === "current") return clampOn({ pin: { object, pin }, turned: false })
+    if (probing) return pickTip(probeAtPin({ object, pin }))
     const key = pinKey(object, pin)
     const at = wiring.sheet.pin(key)?.at
     if (!at) return
@@ -1764,11 +1833,8 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
     if (armed) return
     if (!primaryClick(e)) return
     e.stopPropagation()
-    if (measure.active) {
-      const tip = probeOnWire(id, e.clientX, e.clientY)
-      if (tip) measure.pick(tip)
-      return
-    }
+    if (measure.picking === "current") return clampOnWire(id, toWorld(e.clientX, e.clientY))
+    if (probing) return pickTip(probeOnWire(id, e.clientX, e.clientY))
     if (pending?.mode === "click") {
       finish(drawTargetUnder(e.clientX, e.clientY))
       return
@@ -1859,7 +1925,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       } else placeArmed(e, armed)
     } else if (isPanStart(e)) startPan(e)
     // A click on bare field while probing is a miss, not a selection.
-    else if (measure.active) return
+    else if (probing) return
     else if (primaryClick(e) && pending?.mode === "click") {
       if (pressedTwice()) {
         finishAtLastPoint()
@@ -1928,7 +1994,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       follow(e.clientX, e.clientY)
       return
     }
-    if (!measure.active && (wireArmed || (tool === "wire" && !armed))) {
+    if (!probing && (wireArmed || (tool === "wire" && !armed))) {
       setWireArmed(endUnder(e.clientX, e.clientY).at)
       return
     }
@@ -1998,7 +2064,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       if (!measure.active) toggleProbe()
       return
     }
-    if (measure.active) measure.stop()
+    if (probing) measure.stop()
     setPending(null)
     setTool(next)
     const pointer = pointerClient.current
@@ -2026,7 +2092,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
         return
       }
       // Nothing opens over a wire being drawn, a probe or a drag under way.
-      if (pending || measure.active || drag.active || paletteDrag.active) return
+      if (pending || probing || drag.active || paletteDrag.active) return
       e.preventDefault()
       return openQuick()
     }
@@ -2062,7 +2128,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       if (armed) return void onArmedChange?.(null)
       if (pending && tool === "wire") return setPending(null)
       if (tool !== "select") return chooseTool("select")
-      if (measure.active) measure.stop()
+      if (probing) measure.stop()
       sch.deselectAll()
       setPending(null)
       setWireArmed(null)
@@ -2122,6 +2188,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
       { keys: KEYMAP.logic, run: () => toggleTab("logic") },
       { keys: KEYMAP.computer, run: () => toggleTab("computer") },
       { keys: KEYMAP.bus, run: () => toggleTab("bus") },
+      { keys: KEYMAP.graph, run: () => toggleTab("graph") },
       { keys: KEYMAP.rotate, when: turnable, run: () => turn(1) },
       { keys: KEYMAP.rotateBack, when: turnable, run: () => turn(-1) },
       { keys: KEYMAP.flipHorizontal, when: turnable, run: () => mirror("horizontal") },
@@ -2178,11 +2245,11 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
   }, [onKey, onCopy, onCut, onPaste])
 
   const shownCue = continueCue && !pending && wiring.dangling.some((p) => samePoint(p, continueCue.at)) ? continueCue : null
-  const lineModeAt = pending?.d.cursor ?? (measure.active ? null : wireArmed)
-  const activeTool: ToolId = measure.active ? "probe" : quick || armed ? "part" : pending || wireArmed ? "wire" : tool
+  const lineModeAt = pending?.d.cursor ?? (probing ? null : wireArmed)
+  const activeTool: ToolId = probing ? "probe" : quick || armed ? "part" : pending || wireArmed ? "wire" : tool
   const hintOf = (id: ToolId) => `${toolSpec(id).hint} · Esc stops`
   const wireHint = `${toolSpec("wire").hint} · / which leg first · Backspace takes a corner back · Enter finishes · 0–9, C, M colour · Esc stops`
-  const toolHint = armed ? null : tool === "wire" || pending || wireArmed ? wireHint : measure.active ? hintOf("probe") : tool === "hand" ? hintOf("hand") : null
+  const toolHint = armed ? null : tool === "wire" || pending || wireArmed ? wireHint : measure.picking ? PICK_HINT[measure.picking] : measure.active ? hintOf("probe") : tool === "hand" ? hintOf("hand") : null
   const cursor = panning ? "cursor-grabbing" : spaceHeld || tool === "hand" ? "cursor-grab" : armed ? "cursor-copy" : "cursor-precise"
   const probeReading = sim.probe(PROBE_ID)
   const { selectedObjects, selectedWires, doc: schDoc, setPart } = sch
@@ -2808,6 +2875,25 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             usbLogVersion={usbLogVersion}
           />
         )
+      case "graph":
+        return (
+          <Graph
+            store={graph.store}
+            channels={graphChannels}
+            stale={graph.stale}
+            picking={measure.picking}
+            onPick={pickForGraph}
+            canAdd={measure.free > 0}
+            onRun={() => graph.run(graphChannels)}
+            onStop={graph.stop}
+            onHold={measure.hold}
+            onRelease={measure.release}
+            onTurn={(id) => {
+              measure.turnClamp(id)
+              graph.store.turn(id)
+            }}
+          />
+        )
       case "scope":
         return (
           <Scope
@@ -2820,7 +2906,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             running={simRunning}
             options={scopeOptions}
             onOptionsChange={setScopeOptions}
-            canHold={measure.held.length < MAX_HELD}
+            canHold={measure.free > 0}
             onHold={measure.hold}
             onRelease={measure.release}
           />
@@ -2875,7 +2961,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             onSpanChange={setLogicSpan}
             decoder={decoder}
             onDecoderChange={changeDecoder}
-            canHold={measure.held.length < MAX_HELD}
+            canHold={measure.free > 0}
             onHold={measure.hold}
             onRelease={measure.release}
           />
@@ -3101,7 +3187,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               } else if (pending?.mode === "drag") {
                 e.stopPropagation()
                 releaseDrawing(e.clientX, e.clientY)
-              } else if (!pending && !armed && !measure.active && !spaceHeld && (wireArmed || tool === "wire")) {
+              } else if (!pending && !armed && !probing && !spaceHeld && (wireArmed || tool === "wire")) {
                 const under = endUnder(e.clientX, e.clientY)
                 if (wiring.sheet.pinsAt(under.at).some((pin) => covered.has(pin.key))) return
                 e.stopPropagation()
@@ -3222,7 +3308,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
               {ghosts && ghosts.length > 0 && (
                 <GhostLayer ghosts={ghosts} objects={docObjects} parts={schParts} grid={grid} scale={scale} colorOf={colorOf} raster={symbolRaster} />
               )}
-              <MeasureLayer tips={tips} held={heldTips} grid={grid} taps={busTaps} />
+              <MeasureLayer tips={tips} held={heldTips} clamps={clampMarks} grid={grid} taps={busTaps} />
               <BodyMask objects={visibleObjects} grid={grid} />
               <div
                 ref={marqueeRef}
@@ -3282,7 +3368,7 @@ export function DotField({ ref, className, grid = GRID, onSelectionChange, onCha
             </Button>
           )}
           {(() => {
-            const bar = <FieldToolbar docked={!!toolSlot} active={activeTool} onTool={chooseTool} wireMode={pending?.d.mode ?? lineMode} onWireMode={chooseLineMode} showAngles={!armed && !measure.active && (tool === "wire" || !!pending)} />
+            const bar = <FieldToolbar docked={!!toolSlot} active={activeTool} onTool={chooseTool} wireMode={pending?.d.mode ?? lineMode} onWireMode={chooseLineMode} showAngles={!armed && !probing && (tool === "wire" || !!pending)} />
             return toolSlot ? createPortal(bar, toolSlot) : bar
           })()}
           {toolHint && <ToolHint text={toolHint} className={belowBanner ? "top-14" : undefined} />}
