@@ -1,0 +1,10 @@
+{
+  "plugins": ["jest"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "jest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*", "assert*", "check*"] }],
+    "jest/no-conditional-expect": "error",
+    "jest/no-disabled-tests": "error",
+    "jest/no-focused-tests": "error"
+  }
+}

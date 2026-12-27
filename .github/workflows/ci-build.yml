@@ -133,6 +133,7 @@ jobs:
       - if: steps.pic.outputs.cache-hit != 'true'
         run: mkdir -p "$RUNNER_TEMP/pic" && docker save emul-pic -o "$RUNNER_TEMP/pic/pic.tar"
       - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm test:rules
       - run: pnpm exec tsc -p tsconfig.test.json
       - run: pnpm exec vitest run tests/firmware/cubemx.test.ts tests/firmware/cubeide.test.ts tests/firmware/pic-build.test.ts
 

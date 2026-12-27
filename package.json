@@ -14,6 +14,7 @@
     "lint": "oxlint",
     "typecheck": "tsc -b",
     "test": "node scripts/test-affected.mjs --every",
+    "test:rules": "node scripts/test-rules.mjs",
     "test:all": "vitest run --project sim --project firmware",
     "test:affected": "node scripts/test-affected.mjs",
     "test:sim": "vitest run --project sim",
