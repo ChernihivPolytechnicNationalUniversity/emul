@@ -74,3 +74,16 @@ it("a phone on its side has the field's parts and problems", async () => {
   await page.locator("[data-slot=field-toggle]").tap()
   await page.getByRole("combobox", { name: "Find a part or a pin on the field" }).waitFor()
 })
+
+it("Open recent looks off while there is nothing to reopen, and opens the last project once there is", async () => {
+  await phone(390, 664)
+  const item = (name: string) => page.getByRole("menuitem", { name: new RegExp(`^${name}`) })
+  await item("File").tap()
+  expect(await item("Open recent").evaluate((el) => [el.getAttribute("aria-disabled"), getComputedStyle(el).opacity])).toEqual(["true", "0.5"])
+  await item("New project").tap()
+  await expect.poll(() => page.title()).toBe("Untitled – εmul")
+  await item("File").tap()
+  await item("Open recent").tap()
+  await item("NodeMCU Wi-Fi radar").tap()
+  await expect.poll(() => page.title()).toBe("NodeMCU Wi-Fi radar – εmul")
+})
