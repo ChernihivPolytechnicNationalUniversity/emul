@@ -77,7 +77,7 @@ Espressif recommends a supply that can deliver 500 mA. A [capacitor](part:capaci
 
 ## In the simulator
 
-Select DD1 to see the state of the core, its clock and its power mode in the inspector. If the boot pins are wrong at reset, εmul names the pin and does not run the sketch. The blue IO2 mark on the symbol is the module's LED.
+Select DD1 to see the state of the core, its clock and its power mode in the inspector. If the boot pins are wrong at reset, εmul names the pin and does not run the sketch. The small LED marked IO2 on the symbol is the module's blue LED.
 
 εmul models the GPIO pins with interrupts and PWM, the ADC, both UARTs, SPI, I²C in software, sigma-delta output, I²S, the watchdog, light sleep and deep sleep. Wi-Fi works too. A sketch can join εmul's own network, called `emul`, with an empty password.
 
@@ -136,7 +136,7 @@ $$
 V_{\mathrm{PV1}} = \frac{64}{256} \times 3.19\ \mathrm{V} \approx 0.80\ \mathrm{V}
 $$
 
-Each pulse lasts only 0.25 ms, while R7 and C2 need about 100 ms to react. That is why the reading is steady. Wait half a second after the start before you read it. Then change `DUTY` in *Code*, click *Compile* and run again.
+Each pulse lasts only 0.25 ms, while R7 and C2 need about 100 ms to react. That is why the reading is steady. Wait one second after the start before you read it. Then change `DUTY` in *Code*, click *Compile* and run again.
 
 | `DUTY` | Duty cycle | PV1 |
 | --- | --- | --- |

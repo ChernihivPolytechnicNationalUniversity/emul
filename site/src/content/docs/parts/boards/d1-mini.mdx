@@ -136,7 +136,7 @@ The [potentiometer](part:potentiometer) RV1 sets the voltage on A0. The sketch t
 
 The picture shows 0.75: four green pixels and two yellow ones. Yellow is green plus red, so it takes twice the current. The code reaches 1024 at the top, so `code * 8 / 1024` gives a full bar of eight.
 
-The stick is powered from 5V, not from a GPIO. Its [WS2812B-V5](part:ws2812b) pixels accept 2.7 V as a high level, so 3.3 V from D1 is enough. Older WS2812B pixels need 70 % of their supply, about 3.4 V here, so they may not work reliably from D1. The ground wire of RV1 crosses the red wire without a dot, so they are not connected.
+The stick is powered from 5V, not from a GPIO. Its [WS2812B-V5](part:ws2812b) pixels accept 2.7 V as a high level, so 3.3 V from D1 is enough. Older WS2812B pixels need 70 % of their supply, about 3.3 V here. That leaves nothing to spare, so they may not work reliably from D1. The ground wire of RV1 crosses the red wire without a dot, so they are not connected.
 </Example>
 
 <Example id="d1-mini-counter" title="Drive eight LEDs with three pins" app="esp-counter">
