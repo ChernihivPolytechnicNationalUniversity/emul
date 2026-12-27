@@ -191,9 +191,10 @@ function execute(plan, files, runsWhole) {
     if (!group.length) continue
     const runGroup = () => {
       if (needsBrowser(group[0])) return test("--project", project, "--maxWorkers=2", ...group)
+      const projects = project === "firmware" ? ["--project", "firmware", "--project", "compilers"] : ["--project", project]
       const whole = group.filter(runsWhole)
       const quick = group.filter(file => !runsWhole(file))
-      return [!whole.length || test("--project", project, ...whole), !quick.length || test("--project", project, "--tags-filter=!slow && !timed", ...quick)].every(Boolean)
+      return [!whole.length || test(...projects, ...whole), !quick.length || test(...projects, "--tags-filter=!slow && !timed", ...quick)].every(Boolean)
     }
     if (project === "app") check(project, () => (builtOnly("dist") || run("exec", "vite", "build")) && runGroup())
     else runGroup()

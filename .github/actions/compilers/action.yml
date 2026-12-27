@@ -1,0 +1,21 @@
+name: "Compilers"
+description: "Projects built by the real STM32 and PIC compilers, then run on the bench."
+
+runs:
+  using: "composite"
+  steps:
+    - uses: ./.github/actions/arm-toolchain
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: pic
+      with:
+        path: ${{ runner.temp }}/pic
+        key: image-pic-${{ hashFiles('firmware/pic/Dockerfile') }}
+    - shell: bash
+      env:
+        CACHED: ${{ steps.pic.outputs.cache-hit }}
+      run: |
+        if [ "$CACHED" = true ]; then docker load -i "$RUNNER_TEMP/pic/pic.tar"; exit; fi
+        docker build -q -t emul-pic firmware/pic
+        mkdir -p "$RUNNER_TEMP/pic" && docker save emul-pic -o "$RUNNER_TEMP/pic/pic.tar"
+    - shell: bash
+      run: pnpm test:compilers

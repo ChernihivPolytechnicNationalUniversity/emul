@@ -1,0 +1,139 @@
+# What a pull request has to pass. Slow tests and those against the clock run in nightly.yml.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      site: ${{ steps.diff.outputs.site }}
+      compilers: ${{ steps.diff.outputs.compilers }}
+      base: ${{ steps.diff.outputs.base }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: sh scripts/ci-changes.sh "$BASE" >> "$GITHUB_OUTPUT"
+
+  standards:
+    name: Standards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0 # a page's date is compared with the last change of its part
+      - uses: ./.github/actions/setup
+      - name: Test rules
+        run: pnpm test:rules
+      - name: Lint
+        run: pnpm lint
+      - name: Types
+        run: pnpm typecheck && pnpm exec tsc -p tsconfig.test.json
+      - name: Parts, boards and their docs
+        run: pnpm test:standards
+
+  firmware:
+    name: Firmware
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: ./.github/actions/firmware
+
+  simulator:
+    name: Simulator ${{ matrix.part }}/4
+    needs: [changes, firmware]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/firmware
+      - name: Quick tests
+        run: pnpm exec vitest run --project sim --project firmware --shard=${{ matrix.part }}/4 --tags-filter="!slow && !timed && !standard"
+      - name: Slow tests this change edits
+        if: matrix.part == 1
+        run: sh scripts/ci-edited-slow.sh "${{ needs.changes.outputs.base }}"
+
+  browser:
+    name: Browser · ${{ matrix.part.name }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --user 1001
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: field, run: "pnpm test:field" }
+          - { name: app, run: "pnpm test:app" }
+          - { name: saved projects, run: "pnpm test:storage" }
+          - { name: components, run: "pnpm test:storybook" }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: ./.github/actions/setup
+      - run: ${{ matrix.part.run }}
+
+  site:
+    name: Docs site
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Build
+        run: sh scripts/model-dates.sh && pnpm --filter emul-site build
+      - name: Links and tables
+        run: pnpm exec playwright install --with-deps chromium && pnpm test:docs-links && pnpm test:docs-tables
+      - name: Served by nginx
+        run: sh scripts/docs-serve.sh && sh scripts/docs-smoke.sh http://localhost:8080
+      - if: failure()
+        run: docker logs web
+
+  compilers:
+    name: Compilers
+    needs: changes
+    if: needs.changes.outputs.compilers == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/compilers
+
+  # The one required check: a skipped job counts as passed.
+  tests:
+    name: Tests
+    needs: [changes, standards, firmware, simulator, browser, site, compilers]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
