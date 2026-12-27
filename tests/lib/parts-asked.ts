@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join, relative } from "node:path"
+import { join, relative, sep } from "node:path"
 import type { Plugin } from "vite"
 
 export const PARTS_BY_TEST = "tests/data/parts-by-test.json"
@@ -11,6 +11,9 @@ declare global {
 }
 
 export type PartsByTest = Record<string, string[]>
+
+/** A file as the list of parts and the tables below name it, on Windows too. */
+export const inRepo = (file: string) => relative(process.cwd(), file).split(sep).join("/")
 
 export const readPartsByTest = (): PartsByTest => JSON.parse(readFileSync(PARTS_BY_TEST, "utf8"))
 
@@ -47,7 +50,7 @@ export const TABLES_OF_PARTS = ["src/schematic/parts.ts", "src/schematic/boards/
 
 const rewriting = (name: string, change: (code: string, file: string) => string | undefined): Plugin => ({
   name, enforce: "pre",
-  transform: { order: "pre", handler: (code, id) => change(code, relative(process.cwd(), id.split("?")[0])) },
+  transform: { order: "pre", handler: (code, id) => change(code, inRepo(id.split("?")[0])) },
 })
 
 export const notesPartsAsked = () => rewriting("notes-parts-asked", (code, file) => noting[file]?.(code, file))
